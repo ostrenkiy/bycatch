@@ -47,8 +47,8 @@ session_id, whatever the environment of the hook process says.
                    block {cmd} prime prints, kept under 2,000 characters
   session-end      gives back every claim of the session; a task without a
                    handoff note gets one that says so; prints nothing
-  --harness NAME   the harness that runs the hook, claude-code or codex;
-                   recorded as the actor
+  --harness NAME   the harness that runs the hook: claude-code or codex.
+                   It is recorded as the actor of what the hook does
 
 A hook never fails its session: the exit code is always 0. Where no project
 file is found it prints nothing. When the backlog cannot be reached,
@@ -91,10 +91,11 @@ var hookBudget = func(event, harness string) time.Duration {
 	switch {
 	case event == hookStart:
 		return 8 * time.Second
-	case harness == project.ActorCodex:
-		return 2500 * time.Millisecond
-	default:
+	case harness == project.ActorClaudeCode:
 		return 4 * time.Second
+	default:
+		// Codex, and any harness whose timeout is not known: the shortest one.
+		return 2500 * time.Millisecond
 	}
 }
 
@@ -117,15 +118,16 @@ func runHook(c *Context) error {
 	if err := c.Err(); err != nil {
 		return err
 	}
-	// The harness is the actor of everything the hook does, under the same two names
-	// that a command run inside the harness is given, so that a session's own commands
-	// and its hooks are one actor in the log.
-	if harness != project.ActorClaudeCode && harness != project.ActorCodex {
-		e := api.Errorf(api.CodeUsage, "--harness has to be %s or %s, got %q", project.ActorClaudeCode, project.ActorCodex, harness)
+	// The harness is the actor of everything the hook does. init writes the two names
+	// that a command run inside those harnesses is given, so that a session's own
+	// commands and its hooks are one actor in the log; any other harness that sends the
+	// same JSON is taken at its word.
+	harness, err := hookName(harness, "--harness")
+	if err != nil {
 		if !c.Has("harness") {
-			e = api.Errorf(api.CodeUsage, "--harness is missing: it names the harness that runs the hook, %s or %s", project.ActorClaudeCode, project.ActorCodex)
+			err = api.Errorf(api.CodeUsage, "--harness is missing: it names the harness that runs the hook, such as %s or %s", project.ActorClaudeCode, project.ActorCodex)
 		}
-		return e.Hint("%s", brand.Cmd("hook", event, "--harness", project.ActorClaudeCode))
+		return api.AsError(err).Hint("%s", brand.Cmd("hook", event, "--harness", project.ActorClaudeCode))
 	}
 
 	budget := hookBudget(event, harness)
@@ -249,25 +251,31 @@ func hookReadInput(ctx context.Context, stdin io.Reader, budget time.Duration) (
 	return in, nil
 }
 
-// hookSession checks the session id a harness sent. It is stored with every event the
-// hook causes and printed on one line, like the ids that come from the environment.
+// hookSession checks the session id a harness sent.
 func hookSession(id string) (string, error) {
-	id = strings.TrimSpace(id)
-	bad := func(what string) (string, error) {
-		// No fallback here: an id made up for the hook could be another session's, and
-		// a session end under it would give that session's claims away.
-		return "", api.Errorf(api.CodeUsage, "the hook input %s", what).
-			Hint("a harness sends its session id as session_id in the JSON on stdin")
-	}
-	switch {
-	case id == "":
-		return bad("has no session_id")
-	case len(id) > 128:
-		return bad("has a session_id longer than 128 bytes")
-	case !utf8.ValidString(id) || strings.ContainsFunc(id, unicode.IsControl):
-		return bad("has a session_id that is not plain one-line text")
+	// No fallback when it is missing: an id made up for the hook could be another
+	// session's, and a session end under it would give that session's claims away.
+	id, err := hookName(id, "the session_id of the hook input")
+	if err != nil {
+		return "", api.AsError(err).Hint("a harness sends its session id as session_id in the JSON on stdin")
 	}
 	return id, nil
+}
+
+// hookName checks a harness name or a session id. Both are stored with every event the
+// hook causes and printed on one line, so the same holds for them as for the identity
+// that other commands take from the environment: plain, one line, not long.
+func hookName(value, what string) (string, error) {
+	value = strings.TrimSpace(value)
+	switch {
+	case value == "":
+		return "", api.Errorf(api.CodeUsage, "%s is empty", what)
+	case len(value) > 128:
+		return "", api.Errorf(api.CodeUsage, "%s is longer than 128 bytes", what)
+	case !utf8.ValidString(value) || strings.ContainsFunc(value, unicode.IsControl):
+		return "", api.Errorf(api.CodeUsage, "%s is not plain one-line text", what)
+	}
+	return value, nil
 }
 
 // hookViews are the forms of the briefing that session-start tries, from everything the

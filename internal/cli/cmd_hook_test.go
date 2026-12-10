@@ -288,29 +288,34 @@ func TestHookNeverFails(t *testing.T) {
 		{
 			name: "no session id at session start", args: []string{"session-start", "--harness", "claude-code"},
 			stdin:      func(s setup) string { return readFixHookJSON(s.x.t, map[string]any{"cwd": s.cwd}) },
-			wantStdout: unavailable + "the hook input has no session_id\n",
+			wantStdout: unavailable + "the session_id of the hook input is empty\n",
 		},
 		{
 			name: "no session id at session end: no claims are released under a made-up one", args: []string{"session-end", "--harness", "codex"},
 			stdin:      func(s setup) string { return readFixHookJSON(s.x.t, map[string]any{"session_id": "  ", "cwd": s.cwd}) },
-			wantStderr: said + "the hook input has no session_id\n",
+			wantStderr: said + "the session_id of the hook input is empty\n",
 		},
 		{
 			name: "a session id with a line break in it", args: []string{"session-end", "--harness", "codex"},
 			stdin: func(s setup) string {
 				return readFixHookJSON(s.x.t, map[string]any{"session_id": "abc\ndef", "cwd": s.cwd})
 			},
-			wantStderr: said + "the hook input has a session_id that is not plain one-line text\n",
+			wantStderr: said + "the session_id of the hook input is not plain one-line text\n",
 		},
 		{
 			name: "no --harness", args: []string{"session-start"},
 			stdin:      valid,
-			wantStderr: said + "--harness is missing: it names the harness that runs the hook, claude-code or codex\n",
+			wantStderr: said + "--harness is missing: it names the harness that runs the hook, such as claude-code or codex\n",
 		},
 		{
-			name: "a harness the hook does not know", args: []string{"session-end", "--harness", "claude"},
+			name: "a harness name with nothing in it", args: []string{"session-end", "--harness", " "},
 			stdin:      valid,
-			wantStderr: said + `--harness has to be claude-code or codex, got "claude"` + "\n",
+			wantStderr: said + "--harness is empty\n",
+		},
+		{
+			name: "a harness name that is not plain text", args: []string{"session-end", "--harness", "co\x1b[1mdex"},
+			stdin:      valid,
+			wantStderr: said + "--harness is not plain one-line text\n",
 		},
 		{
 			name: "no event", args: []string{"--harness", "codex"},
@@ -678,8 +683,8 @@ func TestHookSession(t *testing.T) {
 		{readFixSession, readFixSession, ""},
 		{"  abc \n", "abc", ""},
 		{"wt-1a2b3c4d", "wt-1a2b3c4d", ""},
-		{"", "", "has no session_id"},
-		{" \t ", "", "has no session_id"},
+		{"", "", "the session_id of the hook input is empty"},
+		{" \t ", "", "the session_id of the hook input is empty"},
 		{strings.Repeat("x", 129), "", "longer than 128 bytes"},
 		{"abc\x00def", "", "not plain one-line text"},
 		{"abc\x1b[0m", "", "not plain one-line text"},
@@ -708,6 +713,7 @@ func TestHookBudget(t *testing.T) {
 		{hookStart, project.ActorCodex, 10 * time.Second},
 		{hookEnd, project.ActorClaudeCode, 5 * time.Second},
 		{hookEnd, project.ActorCodex, 3 * time.Second},
+		{hookEnd, "another-harness", 3 * time.Second}, // unknown: the shortest timeout there is
 	}
 	for _, tt := range tests {
 		if got := hookBudget(tt.event, tt.harness); got <= time.Second || got >= tt.harnessTimeout {

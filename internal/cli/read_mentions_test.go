@@ -6,6 +6,7 @@ import (
 
 	"github.com/ostrenkiy/tq/internal/api"
 	"github.com/ostrenkiy/tq/internal/brand"
+	"github.com/ostrenkiy/tq/internal/project"
 	"github.com/ostrenkiy/tq/internal/setup"
 )
 
@@ -110,18 +111,26 @@ func TestSetupTextsHoldForTheReadCommands(t *testing.T) {
 		}
 	})
 
-	t.Run("the hook accepts the two harness names init writes, and no other", func(t *testing.T) {
-		for harness, ok := range map[string]bool{"claude-code": true, "codex": true, "claude": false, "Codex": false, "cursor": false, "": false} {
+	// DESIGN section 2: the hook takes the actor from --harness. The two names init
+	// writes are the ones a command run inside those harnesses gets, so hook and session
+	// are one actor; a harness init does not know is taken at its word.
+	t.Run("the name given to --harness is the actor", func(t *testing.T) {
+		for _, harness := range []string{"claude-code", "codex", "another-harness"} {
 			x := newTestCLI(t)
 			cwd := readFixHookRepo(t, x)
 			x.Stdin = readFixHookJSON(t, map[string]any{"session_id": "abc", "cwd": cwd})
 			r := x.run("hook", "session-end", "--harness", harness)
-			if r.Code != api.ExitOK {
-				t.Errorf("--harness %q: exit %d, want 0 either way", harness, r.Code)
+			if r.Code != api.ExitOK || r.Stderr != "" || len(x.Fake.Calls) != 1 {
+				t.Errorf("--harness %q: exit %d, stderr %q, %d operations", harness, r.Code, r.Stderr, len(x.Fake.Calls))
+				continue
 			}
-			if ran := len(x.Fake.Calls) == 1; ran != ok {
-				t.Errorf("--harness %q: the hook ran: %v, want %v (stderr %q)", harness, ran, ok, r.Stderr)
+			if got := x.Opened[0].Meta; got != (api.Meta{Actor: harness, Kind: api.KindAgent, Session: "abc"}) {
+				t.Errorf("--harness %q acted as %+v", harness, got)
 			}
+		}
+		// The names the texts use are the ones identity gives a command in that harness.
+		if project.ActorClaudeCode != "claude-code" || project.ActorCodex != "codex" {
+			t.Errorf("the harness actors are %q and %q", project.ActorClaudeCode, project.ActorCodex)
 		}
 	})
 }
