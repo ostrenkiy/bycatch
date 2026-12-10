@@ -296,11 +296,25 @@ func userLevel(dir string) string {
 	if filepath.Dir(at) == at {
 		return "it is the top of the file system, and a project file there would name the backlog for every directory on this machine"
 	}
+	root, err := os.Stat(dir)
+	if err != nil {
+		root = nil // nothing there; start says so in its own words
+	}
+	// is reports whether a directory of the root (what stands there, and how its path is
+	// spelt) is the directory at other. Where both exist the file system decides, since
+	// it may know one directory under several spellings; a directory that is not there
+	// yet has only its spelling.
+	is := func(info fs.FileInfo, spelt, other string) bool {
+		if there, err := os.Stat(other); err == nil {
+			return info != nil && os.SameFile(info, there)
+		}
+		return physical(other) == spelt
+	}
 	home, err := os.UserHomeDir()
 	if err != nil {
 		home = ""
 	}
-	if home != "" && physical(home) == at {
+	if home != "" && is(root, at, home) {
 		return fmt.Sprintf("it is your home directory, where %s, %s and the skills are the user-level files that %s and %s read in every session on this machine, and where %s would name the backlog for every directory without a project file of its own",
 			claudeSettingsPath, codexHooksPath, Claude.title(), Codex.title(), brand.ProjectFile())
 	}
@@ -320,13 +334,22 @@ func userLevel(dir string) string {
 		if user == "" && home != "" {
 			user = filepath.Join(home, h.sub)
 		}
-		switch {
-		case user == "":
-		case physical(user) == filepath.Join(at, h.sub):
-			return fmt.Sprintf("its %s directory is where %s keeps the user-level files that it reads in every session on this machine", h.sub, h.harness)
-		case physical(user) == at:
+		if user == "" {
+			continue
+		}
+		if is(root, at, user) {
 			// Codex, for one, reads the AGENTS.md of this directory in every session.
 			return fmt.Sprintf("it is where %s keeps the user-level files that it reads in every session on this machine", h.harness)
+		}
+		// The directory of that name under the root, when it is a directory. A link
+		// there is not looked through: nothing is written through a linked directory
+		// (links.go), so the paths behind it are skipped and the rest can be set up.
+		sub, err := os.Lstat(filepath.Join(dir, h.sub))
+		if err != nil {
+			sub = nil
+		}
+		if is(sub, filepath.Join(at, h.sub), user) {
+			return fmt.Sprintf("its %s directory is where %s keeps the user-level files that it reads in every session on this machine", h.sub, h.harness)
 		}
 	}
 	return ""
@@ -709,15 +732,16 @@ func (r *run) planAgents() {
 			err, brand.MarkerBegin(), brand.MarkerEnd(), fix, r.command()))
 		return
 	}
+	unchanged := f.exists && out == string(f.data)
 	// Two ways the block can be in the file and still not reach a Codex session.
 	note := ""
-	if r.overridden(f) {
+	if r.overridden(f, !unchanged) {
 		note = "Codex reads " + agentsOverridePath + " instead of " + agentsPath + " in this directory, and init does not write there: the block reaches a Codex session only when it is put into that file by hand"
 	}
 	if blocks, _ := findBlocks(out); len(blocks) > 0 && blocks[0].end > codexDocBudget {
 		note = joinNotes(note, "the block sits beyond the first 32 KiB of "+agentsPath+", where Codex stops reading project instructions; move it, markers included, towards the top")
 	}
-	if f.exists && out == string(f.data) {
+	if unchanged {
 		r.report(agentsPath, ActionUnchanged, note)
 		return
 	}
@@ -729,14 +753,28 @@ func (r *run) planAgents() {
 }
 
 // overridden reports whether a Codex session reads another file than the one the block
-// is in: AGENTS.override.md wins over AGENTS.md in a directory. When one of the two paths
-// leads to the other, the block is in the file Codex reads, whichever name it goes by.
-func (r *run) overridden(f file) bool {
+// is in: AGENTS.override.md wins over AGENTS.md in a directory. When the two paths lead
+// to one file, the block is in the file Codex reads, whichever name it goes by. writing
+// says that this run rewrites the file with the block: two names of a hard-linked file
+// are two files after that, and the one Codex reads is then the one without the block.
+func (r *run) overridden(f file, writing bool) bool {
 	if !r.there(agentsOverridePath) {
 		return false
 	}
 	real, err := r.resolve(agentsOverridePath)
-	return err != nil || real != f.real
+	if err != nil {
+		return true
+	}
+	if real == f.real {
+		return false
+	}
+	// Two spellings can be one file, on a file system that ignores case.
+	read, errA := r.root.Lstat(native(real))
+	held, errB := r.root.Lstat(native(f.real))
+	if errA != nil || errB != nil || !os.SameFile(read, held) {
+		return true
+	}
+	return writing && names(held) > 1 && r.twoNames(real, f.real)
 }
 
 // planStoreDir reports the directory of this project's store, <data dir>/<project>. It

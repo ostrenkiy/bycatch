@@ -413,6 +413,38 @@ func TestNoteAboutTheOverrideFile(t *testing.T) {
 		}
 	})
 
+	// Two names of one hard-linked file: while nothing is written they are one file and
+	// the block is in it; a write parts them, and the one Codex reads keeps the old text.
+	t.Run("a hard link to AGENTS.md", func(t *testing.T) {
+		dir := repo(t, map[string]string{"AGENTS.md": "# Agents\n"})
+		hardLink(t, dir, "AGENTS.md", "AGENTS.override.md")
+		a := action(t, install(t, Options{Root: dir, Harnesses: codex}), "AGENTS.md")
+		if a.Action != ActionUpdated || !strings.Contains(a.Note, override) || !strings.Contains(a.Note, "hard link") {
+			t.Errorf("AGENTS.md reported as %+v, want updated with both notes: the write parted the two names", a)
+		}
+		if got := readFile(t, dir, "AGENTS.override.md"); got != "# Agents\n" {
+			t.Errorf("AGENTS.override.md was written through its other name: %q", got)
+		}
+
+		dir = repo(t, map[string]string{"AGENTS.md": "# Agents\n\n" + AgentsBlock() + "\n"})
+		hardLink(t, dir, "AGENTS.md", "AGENTS.override.md")
+		if a := action(t, install(t, Options{Root: dir, Harnesses: codex}), "AGENTS.md"); a.Action != ActionUnchanged || a.Note != "" {
+			t.Errorf("AGENTS.md reported as %+v, want unchanged without a note: the block is in the one file both names are", a)
+		}
+	})
+
+	// A file system that ignores case knows the override file under other spellings too.
+	t.Run("AGENTS.md is a link to it, spelt in another case", func(t *testing.T) {
+		dir := repo(t, map[string]string{"AGENTS.override.md": "# Override\n"})
+		if _, err := os.Stat(filepath.Join(dir, "agents.OVERRIDE.md")); err != nil {
+			t.Skip("this file system tells names apart by case")
+		}
+		link(t, dir, "agents.OVERRIDE.md", "AGENTS.md")
+		if a := action(t, install(t, Options{Root: dir, Harnesses: codex}), "AGENTS.md"); a.Action != ActionUpdated || strings.Contains(a.Note, override) {
+			t.Errorf("AGENTS.md reported as %+v, want updated without the note about the override file", a)
+		}
+	})
+
 	t.Run("a link that leads elsewhere", func(t *testing.T) {
 		dir := repo(t, map[string]string{"AGENTS.md": "# Agents\n", "docs/override.md": "local notes\n"})
 		link(t, dir, "docs/override.md", "AGENTS.override.md")

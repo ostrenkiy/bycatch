@@ -1486,8 +1486,38 @@ func TestUserLevelDirectoryIsNotARepository(t *testing.T) {
 		link(t, top, "home", "me")
 		refused(t, filepath.Join(top, "me"), top, "it is your home directory")
 		refused(t, filepath.Join(dir, ".codex", ".."), top, "it is your home directory")
+		// On a file system that ignores case the home directory has more spellings
+		// than anyone can list, and it is refused under each of them.
+		if _, err := os.Stat(filepath.Join(top, "HOME")); err == nil {
+			refused(t, filepath.Join(top, "HOME"), top, "it is your home directory")
+			t.Setenv("CODEX_HOME", filepath.Join(top, "WORK", ".Codex"))
+			write(t, top, "work/.codex/config.toml", "model = \"gpt-5\"\n", 0o644)
+			refused(t, filepath.Join(top, "work"), top, "its .codex directory is where Codex keeps the user-level files")
+			t.Setenv("CODEX_HOME", "")
+		}
 		t.Chdir(dir)
 		refused(t, ".", top, "it is your home directory")
+	})
+
+	// A harness directory of the repository that is a link to the user-level one is not
+	// a reason to refuse the repository: nothing is written through a linked directory,
+	// so those paths are skipped, as they were, and the rest is set up.
+	t.Run("a repository whose harness directory is a link to the user-level one", func(t *testing.T) {
+		top, dir := home(t)
+		repository := filepath.Join(top, "repo")
+		write(t, repository, "README.md", "hello\n", 0o644)
+		link(t, repository, filepath.Join(dir, ".claude"), ".claude")
+		before := tree(t, dir)
+		res := install(t, Options{Root: repository})
+		for _, p := range []string{".claude/skills/tq/SKILL.md", ".claude/settings.json"} {
+			if a := action(t, res, p); a.Action != ActionSkipped || !strings.Contains(a.Note, "nothing is written through a linked directory") {
+				t.Errorf("%s reported as %+v, want skipped because of the linked directory", p, a)
+			}
+		}
+		if got := actions(res)[".codex/hooks.json"]; got != ActionCreated {
+			t.Errorf(".codex/hooks.json reported as %q, want created", got)
+		}
+		sameTree(t, "the home directory", tree(t, dir), before)
 	})
 
 	t.Run("a directory that holds a harness's user-level directory", func(t *testing.T) {
