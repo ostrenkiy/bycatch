@@ -726,14 +726,14 @@ func TestHookBudget(t *testing.T) {
 // session-start, on stderr for session-end.
 func TestHookSaysWhenTheBacklogDidNotAnswer(t *testing.T) {
 	old := hookBudget
-	hookBudget = func(string, string) time.Duration { return 300 * time.Millisecond }
+	hookBudget = func(string, string) time.Duration { return 120 * time.Millisecond }
 	defer func() { hookBudget = old }()
 
 	for _, tt := range []struct {
 		event, wantStdout, wantStderr string
 	}{
-		{hookStart, brand.Name + " backlog state unavailable: the backlog did not answer within 300ms\n", ""},
-		{hookEnd, "", brand.Name + " hook: the backlog did not answer within 300ms\n"},
+		{hookStart, brand.Name + " backlog state unavailable: the backlog did not answer within 120ms\n", ""},
+		{hookEnd, "", brand.Name + " hook: the backlog did not answer within 120ms\n"},
 	} {
 		x := newTestCLI(t)
 		cwd := readFixHookRepo(t, x)
@@ -741,7 +741,7 @@ func TestHookSaysWhenTheBacklogDidNotAnswer(t *testing.T) {
 		// A client that is still waiting when the budget runs out and then reports, as
 		// the real ones do, that its context ended.
 		x.Fake.Answer = func(string, json.RawMessage) (any, error) {
-			time.Sleep(450 * time.Millisecond)
+			time.Sleep(220 * time.Millisecond)
 			return nil, api.Errorf(api.CodeUnavailable, "interrupted while waiting for the server at http://127.0.0.1:7878")
 		}
 		r := x.run("hook", tt.event, "--harness", "codex")
