@@ -136,9 +136,11 @@ func (w *World) startServer() {
 		case err != nil:
 			w.t.Errorf("the server exited with an error when asked to stop: %v\n--- stderr\n%s", err, stderr.String())
 		}
-		// In served mode no client process may open a store of its own.
+		// In served mode no client process may open a store of its own. A local client
+		// would have made its data directory, and in it the directory of the store.
 		if _, err := os.Stat(w.clientData); err == nil {
-			w.t.Errorf("a client created %s: it used a local store although a server was configured", w.clientData)
+			w.t.Errorf("a client created %s (its local store would be %s): it used a local store although a server was configured",
+				w.clientData, project.StorePath(w.clientData, w.Project))
 		}
 	})
 }

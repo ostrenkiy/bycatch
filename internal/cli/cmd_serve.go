@@ -32,7 +32,8 @@ cannot name a server.
 
   --addr HOST:PORT   where to listen (default 127.0.0.1:7878; port 0 picks one)
   --token-file FILE  accepted bearer tokens, one per line (# starts a comment)
-  --data DIR         the data directory (default: the same as local mode)
+  --data DIR         the data directory (default: the same as local mode);
+                     each project's store has a directory of its own in it
 
 Tokens also come from {env:SERVE_TOKENS}, comma separated; never from the
 command line. With none configured, one is generated and printed once on

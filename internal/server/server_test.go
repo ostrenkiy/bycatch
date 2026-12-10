@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -834,6 +835,100 @@ func TestRun(t *testing.T) {
 		}
 	})
 
+	// DESIGN section 2: a project's store is <data dir>/<project>/<name>.db. The server
+	// learns of a project when the first request for it arrives, and makes its
+	// directory then, before the core opens the store in it.
+	t.Run("each project gets a directory of its own, on first use", func(t *testing.T) {
+		dir := filepath.Join(t.TempDir(), "stores")
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		ready := make(chan string, 1)
+		done := make(chan error, 1)
+		go func() {
+			done <- Run(ctx, Config{Addr: "127.0.0.1:0", DataDir: dir, Tokens: []string{testToken}, Ready: func(url string) { ready <- url }})
+		}()
+		var url string
+		select {
+		case url = <-ready:
+		case err := <-done:
+			t.Fatalf("Run returned early: %v", err)
+		case <-time.After(10 * time.Second):
+			t.Fatal("the server did not become ready")
+		}
+		entries := func() []string {
+			t.Helper()
+			list, err := os.ReadDir(dir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var names []string
+			for _, e := range list {
+				names = append(names, e.Name())
+			}
+			return names
+		}
+		post := func(path, token string) int {
+			t.Helper()
+			req, err := http.NewRequest(http.MethodPost, url+path, strings.NewReader(envelope(testMeta, `{}`)))
+			if err != nil {
+				t.Fatal(err)
+			}
+			req.Header.Set("Authorization", "Bearer "+token)
+			resp, err := http.DefaultClient.Do(req)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer resp.Body.Close()
+			io.Copy(io.Discard, resp.Body)
+			return resp.StatusCode
+		}
+
+		if got := entries(); len(got) != 0 {
+			t.Fatalf("the data directory holds %q before any request", got)
+		}
+		// Requests that are turned away make nothing: a wrong token, a name that cannot
+		// be a project's, an operation that does not exist.
+		for path, token := range map[string]string{
+			"/v1/intruder/ready":  "not-the-token",
+			"/v1/..%2Fescape/add": testToken,
+			"/v1/Bad%20Name/add":  testToken,
+			"/v1/nosuchop/drop":   testToken,
+			"/v1/half":            testToken,
+		} {
+			if status := post(path, token); status < 400 || status >= 500 {
+				t.Errorf("POST %s: status %d, want it refused", path, status)
+			}
+		}
+		if got := entries(); len(got) != 0 {
+			t.Errorf("refused requests left %q in the data directory", got)
+		}
+
+		// A request that reaches the core does. What the core then answers is its own
+		// affair: the stub fails, the directory is there all the same.
+		for _, name := range []string{"demo", "other-0a1b"} {
+			post("/v1/"+name+"/ready", testToken)
+			store := project.StoreDir(dir, name)
+			if want := filepath.Join(dir, name); store != want {
+				t.Fatalf("StoreDir = %q, want %q", store, want)
+			}
+			info, err := os.Stat(store)
+			if err != nil || !info.IsDir() || info.Mode().Perm() != 0o700 {
+				t.Errorf("the directory of %s: %v, %v; want a directory with mode 700", name, info, err)
+			}
+		}
+		if got := entries(); len(got) != 2 {
+			t.Errorf("the data directory holds %q, want the two projects' directories", got)
+		}
+		if _, err := os.Stat(filepath.Join(filepath.Dir(dir), "escape")); err == nil {
+			t.Error("a request created a directory outside the data directory")
+		}
+
+		cancel()
+		if err := <-done; err != nil {
+			t.Errorf("Run = %v", err)
+		}
+	})
+
 	t.Run("a data directory that cannot be created", func(t *testing.T) {
 		file := filepath.Join(t.TempDir(), "file")
 		if err := os.WriteFile(file, nil, 0o644); err != nil {
@@ -842,6 +937,80 @@ func TestRun(t *testing.T) {
 		err := Run(context.Background(), Config{Addr: "127.0.0.1:0", DataDir: filepath.Join(file, "x"), Tokens: []string{testToken}})
 		if e, ok := err.(*api.Error); !ok || e.Code != api.CodeUsage || len(e.Hints) == 0 {
 			t.Errorf("error = %#v", err)
+		}
+	})
+}
+
+func TestStoreDirs(t *testing.T) {
+	t.Run("the directory is made, then the core is called", func(t *testing.T) {
+		dir := t.TempDir()
+		core := &fakeCore{answer: func(c call) (string, error) {
+			// By the time the core runs, the place for its store exists.
+			if info, err := os.Stat(filepath.Join(dir, c.Project)); err != nil || !info.IsDir() {
+				t.Errorf("the core was called before the directory of %s existed: %v", c.Project, err)
+			}
+			return `{"ok":true}`, nil
+		}}
+		d := storeDirs{core: core, dataDir: dir}
+		for range 2 { // the second call finds the directory in place
+			res, err := d.Dispatch(context.Background(), "demo", api.OpReady, testMeta, json.RawMessage(`{}`))
+			if err != nil || string(res) != `{"ok":true}` {
+				t.Fatalf("Dispatch = %s, %v", res, err)
+			}
+		}
+		if core.count() != 2 || core.calls[0].Project != "demo" || core.calls[0].Op != api.OpReady || core.calls[0].Meta != testMeta {
+			t.Errorf("calls = %+v", core.calls)
+		}
+	})
+
+	t.Run("a name that cannot be a project's makes no directory", func(t *testing.T) {
+		dir := filepath.Join(t.TempDir(), "data")
+		if err := os.Mkdir(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		core := &fakeCore{}
+		d := storeDirs{core: core, dataDir: dir}
+		for _, name := range []string{"..", "../escape", "a/b", "", "UPPER", ".hidden", "a b"} {
+			if _, err := d.Dispatch(context.Background(), name, api.OpReady, testMeta, nil); err != nil {
+				t.Errorf("%q: %v", name, err)
+			}
+		}
+		// The core still gets to say what is wrong with the name.
+		if core.count() != 7 {
+			t.Errorf("the core was called %d times, want 7", core.count())
+		}
+		if list, _ := os.ReadDir(dir); len(list) != 0 {
+			t.Errorf("the data directory holds %v", list)
+		}
+		if list, _ := os.ReadDir(filepath.Dir(dir)); len(list) != 1 {
+			t.Errorf("something was created beside the data directory: %v", list)
+		}
+	})
+
+	t.Run("a directory that cannot be made is the server's failure, and the log says where", func(t *testing.T) {
+		file := filepath.Join(t.TempDir(), "not-a-directory")
+		if err := os.WriteFile(file, nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		var logged []string
+		core := &fakeCore{}
+		d := storeDirs{core: core, dataDir: file, logf: func(format string, args ...any) {
+			logged = append(logged, strings.TrimSpace(fmt.Sprintf(format, args...)))
+		}}
+		_, err := d.Dispatch(context.Background(), "demo", api.OpReady, testMeta, nil)
+		e, ok := err.(*api.Error)
+		if !ok || e.Code != api.CodeInternal || len(e.Hints) == 0 {
+			t.Fatalf("error = %#v", err)
+		}
+		// The caller is told what failed, not where the server keeps its files.
+		if strings.Contains(e.Message, file) || !strings.Contains(e.Message, "demo") {
+			t.Errorf("message = %q", e.Message)
+		}
+		if len(logged) != 1 || !strings.Contains(logged[0], filepath.Join(file, "demo")) {
+			t.Errorf("log = %q, want one line naming the directory", logged)
+		}
+		if core.count() != 0 {
+			t.Errorf("the core was called although its store has no directory")
 		}
 	})
 }

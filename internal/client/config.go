@@ -19,14 +19,14 @@ type Config struct {
 	Server string // base URL of a server; empty means the local store
 	Token  string // bearer token for Server
 
-	DataDir string      // local mode: the directory of the stores
+	DataDir string      // local mode: the data directory; the store is project.StorePath(DataDir, Project)
 	Clock   clock.Clock // local mode: nil means the system clock
 	Version string      // local mode: the binary's version, handed to the core
 }
 
 // New returns the client the configuration asks for: HTTP when a server is named,
-// otherwise Local on the store in the data directory. Nothing is opened or created
-// until the first Call.
+// otherwise Local on the project's store under the data directory. Nothing is opened,
+// created or sent until the first Call.
 func New(cfg Config) (Client, error) {
 	if !project.ValidName(cfg.Project) {
 		return nil, api.Errorf(api.CodeUsage, "%q cannot name a project", cfg.Project).

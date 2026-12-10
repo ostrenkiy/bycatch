@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/ostrenkiy/tq/internal/api"
+	"github.com/ostrenkiy/tq/internal/brand"
 	"github.com/ostrenkiy/tq/internal/project"
 )
 
@@ -173,8 +174,9 @@ func TestNew(t *testing.T) {
 			t.Errorf("New returned %T, want *HTTP", c)
 		}
 	})
-	t.Run("no server makes a local client that creates the data directory on first use", func(t *testing.T) {
-		dir := filepath.Join(t.TempDir(), "not", "yet", "there")
+	t.Run("no server makes a local client that creates the store's directory on first use", func(t *testing.T) {
+		parent := filepath.Join(t.TempDir(), "not")
+		dir := filepath.Join(parent, "yet", "there")
 		c, err := New(Config{Project: "demo", Meta: testMeta, DataDir: dir})
 		if err != nil {
 			t.Fatal(err)
@@ -182,34 +184,91 @@ func TestNew(t *testing.T) {
 		if _, ok := c.(*Local); !ok {
 			t.Fatalf("New returned %T, want *Local", c)
 		}
-		if _, err := os.Stat(dir); !os.IsNotExist(err) {
+		if _, err := os.Stat(parent); !os.IsNotExist(err) {
 			t.Errorf("the data directory exists before any operation ran (stat: %v)", err)
 		}
-		// Whether the operation succeeds depends on the core; the directory does not.
+		// Whether the operation succeeds depends on the core; the directories do not.
 		_ = c.Call(context.Background(), api.OpExport, api.ExportArgs{}, &api.ExportResult{})
-		info, err := os.Stat(dir)
-		if err != nil || !info.IsDir() {
-			t.Fatalf("the data directory was not created: %v", err)
+
+		// DESIGN section 2: the store is <data dir>/<project>/<name>.db. The client
+		// makes the project's directory, and the data directory above it, private to
+		// the user; the file in it is the core's to create.
+		store := project.StorePath(dir, "demo")
+		if want := filepath.Join(dir, "demo", brand.Name+".db"); store != want {
+			t.Fatalf("StorePath = %q, want %q", store, want)
 		}
-		if perm := info.Mode().Perm(); perm != 0o700 {
-			t.Errorf("the data directory has mode %o, want 700", perm)
+		for what, path := range map[string]string{"the data directory": dir, "the project's directory": filepath.Dir(store)} {
+			info, err := os.Stat(path)
+			if err != nil || !info.IsDir() {
+				t.Fatalf("%s was not created: %v", what, err)
+			}
+			if perm := info.Mode().Perm(); perm != 0o700 {
+				t.Errorf("%s has mode %o, want 700", what, perm)
+			}
+		}
+		// Nothing else: no store beside the directory, as the layout before this one had.
+		entries, err := os.ReadDir(dir)
+		if err != nil || len(entries) != 1 || entries[0].Name() != "demo" || !entries[0].IsDir() {
+			t.Errorf("the data directory holds %v (%v), want the project's directory alone", entries, err)
 		}
 		if err := c.Close(); err != nil {
 			t.Errorf("Close: %v", err)
 		}
 	})
-	t.Run("a data directory that cannot be created is an error with a hint", func(t *testing.T) {
+	t.Run("two projects get a directory each", func(t *testing.T) {
+		dir := t.TempDir()
+		for _, name := range []string{"one-1111", "two-2222"} {
+			c, err := New(Config{Project: name, Meta: testMeta, DataDir: dir})
+			if err != nil {
+				t.Fatal(err)
+			}
+			_ = c.Call(context.Background(), api.OpExport, nil, nil)
+			c.Close()
+			if info, err := os.Stat(project.StoreDir(dir, name)); err != nil || !info.IsDir() || info.Mode().Perm() != 0o700 {
+				t.Errorf("the directory of %s: %v, %v", name, info, err)
+			}
+		}
+	})
+	t.Run("a data directory that is there already keeps its mode", func(t *testing.T) {
+		dir := filepath.Join(t.TempDir(), "shared")
+		if err := os.Mkdir(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		c, err := New(Config{Project: "demo", Meta: testMeta, DataDir: dir})
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer c.Close()
+		_ = c.Call(context.Background(), api.OpExport, nil, nil)
+		if info, err := os.Stat(dir); err != nil || info.Mode().Perm() != 0o755 {
+			t.Errorf("the data directory: %v, %v; want it left at 755", info, err)
+		}
+		if info, err := os.Stat(project.StoreDir(dir, "demo")); err != nil || info.Mode().Perm() != 0o700 {
+			t.Errorf("the project's directory: %v, %v; want 700", info, err)
+		}
+	})
+	t.Run("a store directory that cannot be created is an error with a hint", func(t *testing.T) {
 		file := filepath.Join(t.TempDir(), "file")
 		if err := os.WriteFile(file, nil, 0o644); err != nil {
 			t.Fatal(err)
 		}
-		c, err := New(Config{Project: "demo", Meta: testMeta, DataDir: filepath.Join(file, "sub")})
-		if err != nil {
-			t.Fatal(err)
-		}
-		e := wantError(t, c.Call(context.Background(), api.OpExport, nil, nil), api.CodeInternal)
-		if !strings.Contains(strings.Join(e.Hints, " "), project.EnvDataDir) {
-			t.Errorf("hints %q should name %s", e.Hints, project.EnvDataDir)
+		for what, dataDir := range map[string]string{
+			"the data directory is under a file":    filepath.Join(file, "sub"),
+			"the data directory is a file":          file,
+			"the project's directory name is taken": takenBy(t, "demo"),
+		} {
+			c, err := New(Config{Project: "demo", Meta: testMeta, DataDir: dataDir})
+			if err != nil {
+				t.Fatal(err)
+			}
+			e := wantError(t, c.Call(context.Background(), api.OpExport, nil, nil), api.CodeInternal)
+			if !strings.Contains(e.Message, project.StoreDir(dataDir, "demo")) {
+				t.Errorf("%s: message %q should name the directory", what, e.Message)
+			}
+			if !strings.Contains(strings.Join(e.Hints, " "), project.EnvDataDir) {
+				t.Errorf("%s: hints %q should name %s", what, e.Hints, project.EnvDataDir)
+			}
+			c.Close()
 		}
 	})
 	t.Run("neither a server nor a data directory", func(t *testing.T) {
@@ -220,6 +279,17 @@ func TestNew(t *testing.T) {
 		_, err := New(Config{Project: "../x", Meta: testMeta, DataDir: t.TempDir()})
 		wantError(t, err, api.CodeUsage)
 	})
+}
+
+// takenBy returns a data directory in which a plain file has the name a project's
+// directory would get.
+func takenBy(t *testing.T, name string) string {
+	t.Helper()
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, name), []byte("not a directory"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return dir
 }
 
 func TestSchemaVersion(t *testing.T) {

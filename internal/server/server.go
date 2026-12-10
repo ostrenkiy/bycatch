@@ -192,7 +192,7 @@ func (h *handler) operation(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	name, op := r.PathValue("project"), r.PathValue("op")
-	// The name becomes a file name in the data directory: nothing that could leave it.
+	// The name becomes a directory name in the data directory: nothing that could leave it.
 	if !project.ValidName(name) {
 		writeError(w, http.StatusBadRequest, api.Errorf(api.CodeUsage, "%q cannot name a project", name).
 			Hint("use 1 to 64 of a-z, 0-9, dot, dash and underscore, starting with a letter or digit"))

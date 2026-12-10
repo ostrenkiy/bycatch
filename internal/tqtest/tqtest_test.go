@@ -113,6 +113,62 @@ func TestWorldLayout(t *testing.T) {
 	})
 }
 
+// DESIGN section 2: the store of a project is <data dir>/<project>/<name>.db, a
+// directory of its own per project. Whoever hands the core its data directory makes
+// that directory, private to the user: the command's own process in local mode, the
+// server in served mode.
+func TestStoreLayout(t *testing.T) {
+	EachMode(t, func(t *testing.T, w *World) {
+		if want := filepath.Join(w.DataDir, w.Project); w.StoreDir() != want {
+			t.Errorf("StoreDir = %q, want %q", w.StoreDir(), want)
+		}
+		if want := filepath.Join(w.DataDir, w.Project, brand.Name+".db"); w.StorePath() != want {
+			t.Errorf("StorePath = %q, want %q", w.StorePath(), want)
+		}
+
+		a := w.Actor("ana", "person", "s-1")
+		// A command that never reaches the core leaves no trace of a store.
+		a.Run("version").OK()
+		a.Run("query", "--help").OK()
+		if _, err := os.Stat(w.StoreDir()); !os.IsNotExist(err) {
+			t.Fatalf("the directory of the store exists before any operation ran (stat: %v)", err)
+		}
+
+		// One that does finds the directory in place, whatever the core then answers.
+		a.Run("export")
+		for what, path := range map[string]string{"the data directory": w.DataDir, "the directory of the store": w.StoreDir()} {
+			info, err := os.Stat(path)
+			if err != nil || !info.IsDir() {
+				t.Fatalf("%s %s was not created: %v", what, path, err)
+			}
+			if perm := info.Mode().Perm(); perm != 0o700 {
+				t.Errorf("%s has mode %o, want 700", what, perm)
+			}
+		}
+		// The data directory holds one directory per project and no store beside them.
+		entries, err := os.ReadDir(w.DataDir)
+		if err != nil || len(entries) != 1 || entries[0].Name() != w.Project || !entries[0].IsDir() {
+			t.Errorf("the data directory holds %v (%v), want the directory %s alone", entries, err, w.Project)
+		}
+		// Whatever the store directory holds, it is the store: the file StorePath names
+		// and what SQLite keeps beside it.
+		inside, err := os.ReadDir(w.StoreDir())
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, e := range inside {
+			if !strings.HasPrefix(e.Name(), filepath.Base(w.StorePath())) {
+				t.Errorf("the directory of the store holds %s, which is not the store", e.Name())
+			}
+		}
+		if w.Mode == Served {
+			if _, err := os.Stat(w.clientData); !os.IsNotExist(err) {
+				t.Errorf("the client made a data directory of its own although a server is used (stat: %v)", err)
+			}
+		}
+	})
+}
+
 // The same command gives the same exit code in both modes. While the core is a stub
 // that is the same failure; with the real core it is the same success.
 func TestModesAgree(t *testing.T) {

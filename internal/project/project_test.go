@@ -316,6 +316,36 @@ func TestDataDir(t *testing.T) {
 	}
 }
 
+// DESIGN section 2: one SQLite file per project, in a directory of its own,
+// <data dir>/<project>/<name>.db, so that a sandbox can be given one project's store.
+func TestStorePath(t *testing.T) {
+	data := filepath.FromSlash("/data/dir")
+	if got, want := StoreDir(data, "myrepo-3fa9"), filepath.Join(data, "myrepo-3fa9"); got != want {
+		t.Errorf("StoreDir = %q, want %q", got, want)
+	}
+	if got, want := StorePath(data, "myrepo-3fa9"), filepath.Join(data, "myrepo-3fa9", brand.Name+".db"); got != want {
+		t.Errorf("StorePath = %q, want %q", got, want)
+	}
+	if got, want := StoreFile(), brand.Name+".db"; got != want {
+		t.Errorf("StoreFile = %q, want %q", got, want)
+	}
+	// The file has the same name for every project: it is the directory that tells
+	// two stores apart, and SQLite's -wal and -shm files stay inside it.
+	a, b := StorePath(data, "a"), StorePath(data, "b")
+	if filepath.Base(a) != filepath.Base(b) || filepath.Dir(a) == filepath.Dir(b) {
+		t.Errorf("two projects: %q and %q", a, b)
+	}
+	// A valid name is one path element directly under the data directory.
+	for _, name := range []string{"a", "0", "myrepo-3fa9", "a.b_c-d", "a..b", strings.Repeat("x", 64)} {
+		if !ValidName(name) {
+			t.Fatalf("%q should be a valid name", name)
+		}
+		if dir := StoreDir(data, name); filepath.Dir(dir) != data || filepath.Base(dir) != name {
+			t.Errorf("StoreDir(%q) = %q, which is not directly under %q", name, dir, data)
+		}
+	}
+}
+
 func TestIdentity(t *testing.T) {
 	const root = "/repo"
 	host := Host{Name: "box", User: "osuser"}

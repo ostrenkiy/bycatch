@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"log"
@@ -16,6 +17,7 @@ import (
 	"github.com/ostrenkiy/tq/internal/brand"
 	"github.com/ostrenkiy/tq/internal/clock"
 	"github.com/ostrenkiy/tq/internal/core"
+	"github.com/ostrenkiy/tq/internal/project"
 )
 
 // DefaultAddr is where the server listens unless told otherwise: loopback only. There
@@ -37,7 +39,7 @@ const (
 // Config is what Run needs to serve one data directory.
 type Config struct {
 	Addr    string      // HOST:PORT; empty means DefaultAddr, port 0 picks a free port
-	DataDir string      // one store per project lives here; created if missing
+	DataDir string      // each project's store lives in a directory of its own in here; created if missing
 	Tokens  []string    // accepted bearer tokens; at least one
 	Clock   clock.Clock // nil means the system clock
 	Version string      // the binary's version, handed to the core
@@ -77,7 +79,7 @@ func Run(ctx context.Context, cfg Config) error {
 		}
 		hub := core.NewHub(core.Options{DataDir: cfg.DataDir, Clock: cfg.Clock, Version: cfg.Version})
 		defer hub.Close()
-		d = hub
+		d = storeDirs{core: hub, dataDir: cfg.DataDir, logf: cfg.Logf}
 	}
 
 	ln, err := net.Listen("tcp", addr)
@@ -116,6 +118,35 @@ func Run(ctx context.Context, cfg Config) error {
 	}
 	<-served
 	return nil
+}
+
+// storeDirs stands between the handler and the core. A project's store is a file in a
+// directory of its own, <data dir>/<project>, and the server learns which projects there
+// are one request at a time: before the core opens a store, its directory is made,
+// private to the user who runs the server. The local client does the same for its one
+// project.
+type storeDirs struct {
+	core    Dispatcher
+	dataDir string
+	logf    func(format string, args ...any) // nil discards
+}
+
+func (s storeDirs) Dispatch(ctx context.Context, name, op string, meta api.Meta, args json.RawMessage) (json.RawMessage, error) {
+	// Only a name that can be a project's makes a directory. The handler has checked
+	// it already; nothing is created here on the word of a request alone.
+	if project.ValidName(name) {
+		dir := project.StoreDir(s.dataDir, name)
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			// The path is the operator's business and goes to the log; the caller
+			// learns what failed and whom to tell.
+			if s.logf != nil {
+				s.logf("cannot create the store directory %s: %v", dir, unwrapPath(err))
+			}
+			return nil, api.Errorf(api.CodeInternal, "the server cannot create the directory for the store of %s: %v", name, unwrapPath(err)).
+				Hint("tell whoever runs the server that its data directory cannot be written")
+		}
+	}
+	return s.core.Dispatch(ctx, name, op, meta, args)
 }
 
 // newHTTPServer applies the connection limits.

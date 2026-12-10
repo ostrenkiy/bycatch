@@ -54,7 +54,7 @@ import (
 type Mode int
 
 const (
-	// Local: each process opens the SQLite file in the data directory.
+	// Local: each process opens the project's SQLite file under the data directory.
 	Local Mode = iota
 	// Served: one server process owns the data directory; actors use HTTP.
 	Served
@@ -85,7 +85,8 @@ type World struct {
 	Project string // the name in every actor's project file
 
 	// DataDir holds the stores: the actors' own in Local mode, the server's in Served
-	// mode. It does not exist until a command or the server creates it.
+	// mode. It does not exist until a command or the server creates it. The world's
+	// one store is the file StorePath names, in the directory StoreDir names.
 	DataDir string
 
 	// Server and Token are the server's base URL and bearer token in Served mode;
@@ -104,10 +105,19 @@ type World struct {
 	now    time.Time
 	actors int
 
-	// clientData is where an actor's process would put a local store in Served mode.
-	// Nothing should ever appear there.
+	// clientData is the data directory of an actor's process in Served mode, where it
+	// would put a local store. Nothing should ever appear there.
 	clientData string
 }
+
+// StoreDir is the directory of the world's store, <DataDir>/<Project>: the one place a
+// sandbox has to be able to write for this backlog. It exists once a command, or in
+// Served mode the server, has used the store.
+func (w *World) StoreDir() string { return project.StoreDir(w.DataDir, w.Project) }
+
+// StorePath is the SQLite file of the world's store, inside StoreDir. The core creates
+// it on first use; a test that seeds or inspects a store directly finds it here.
+func (w *World) StorePath() string { return project.StorePath(w.DataDir, w.Project) }
 
 // NewWorld makes a fresh backlog for one test. Everything it creates lives under the
 // test's temporary directory, and a server it starts is stopped when the test ends.

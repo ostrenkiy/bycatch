@@ -25,7 +25,10 @@ type Local struct {
 	project string
 	meta    api.Meta
 
-	dataDir string // created before the first operation; empty when the caller owns that
+	// dataDir is the data directory the core was given. The project's own directory in
+	// it, where the core keeps the store, is created before the first operation. Empty
+	// when the caller owns that (a Dispatcher of its own).
+	dataDir string
 	once    sync.Once
 	mkErr   error
 }
@@ -60,16 +63,20 @@ func (l *Local) Call(ctx context.Context, op string, args, result any) error {
 	return nil
 }
 
-// prepare creates the data directory the first time an operation runs. Commands that
-// never reach the core (help, version, a usage error) leave no trace on disk.
+// prepare creates the directory of the project's store, <data dir>/<project>, and the
+// data directory above it, the first time an operation runs. The core then opens the
+// store file in it. Commands that never reach the core (help, version, a usage error)
+// leave no trace on disk.
 func (l *Local) prepare() error {
 	if l.dataDir == "" {
 		return nil
 	}
 	l.once.Do(func() {
-		// The stores hold a project's whole history: private to the user.
-		if err := os.MkdirAll(l.dataDir, 0o700); err != nil {
-			l.mkErr = api.Errorf(api.CodeInternal, "cannot create the data directory %s: %v", l.dataDir, pathReason(err)).
+		// A store holds a project's whole history: both directories are private to
+		// the user. One that exists already keeps the mode it has.
+		dir := project.StoreDir(l.dataDir, l.project)
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			l.mkErr = api.Errorf(api.CodeInternal, "cannot create the directory of the store, %s: %v", dir, pathReason(err)).
 				Hint("set %s to a directory that can be written", project.EnvDataDir)
 		}
 	})
