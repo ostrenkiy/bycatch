@@ -514,11 +514,13 @@ func (r *run) load(f *file, t trust) error {
 
 // maxFileSize is the most init reads of one file. The files it works on hold a few
 // thousand bytes, and the largest instruction files some tens of thousands. A file is
-// read into memory whole, and a settings file takes some fifty times its size there
-// while it is being edited, so a file of many megabytes, as an unpacked archive can
-// bring, would end the process for lack of memory. A file beyond the bound is treated
-// like anything else that stands where a file belongs and cannot be worked on: at one of
-// init's paths it stops the run, behind a link it is not followed.
+// read into memory whole, and a settings file can take a few hundred times its size
+// there while it is being edited (a megabyte of it was measured at 300 MB), so a file of
+// many megabytes, as an unpacked archive can bring, would end the process for lack of
+// memory. A file beyond the bound is treated like anything else that stands where a
+// file belongs and cannot be worked on: at a path an install writes it stops the run,
+// behind a link it is not followed, and where init only looks, or removes, it is passed
+// over and reported (consult).
 const maxFileSize = 1 << 20
 
 // read returns what a file holds, up to the bound. The size was looked at before the
