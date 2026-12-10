@@ -65,7 +65,11 @@ func devOutcomesIn(t testing.TB, db *sql.DB) []devOutcome {
 		}
 		o := devOutcome{id: p.ID, paraphrase: paraphrase, margin: math.Inf(-1)}
 		for _, e := range found {
-			if m := e.shared - e.alone; !e.parallel && m > o.margin && (!paraphrase || e.id == stored[p.ID]) {
+			m := e.shared - e.alone
+			if e.same {
+				m = math.Inf(1) // stopped at any margin
+			}
+			if !e.parallel && m > o.margin && (!paraphrase || e.id == stored[p.ID]) {
 				o.margin = m
 			}
 		}

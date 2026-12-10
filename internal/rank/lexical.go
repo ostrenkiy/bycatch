@@ -2,12 +2,14 @@ package rank
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"math"
 	"sort"
 	"strings"
 	"time"
+	"unicode"
 )
 
 // Default returns the ranker the binary uses.
@@ -24,7 +26,10 @@ const (
 
 	searchLimit = 30 // candidates taken from the full-text index, best match first
 	extraLimit  = 40 // siblings and tasks on the same path considered beside them
+	sameLimit   = 10 // tasks with the report's own title considered beside them, oldest first
 	resultLimit = 10 // matches returned, unless more than that are strong
+
+	phraseLimit = 8 // leading words of a title that the index is asked for as one phrase
 )
 
 // lexical ranks by concept-weighted term overlap.
@@ -44,6 +49,10 @@ const (
 // the more in common. Two exceptions keep neighbouring work apart: a scope prefix
 // that both titles carry is not counted as common ground (sharedScope), and titles
 // that are one sentence with one stretch filled in differently are never strong.
+//
+// None of this is asked when the two titles say the same (wording): a report that
+// repeats a stored title is strong whatever the words weigh, and such a task is looked
+// up by its title, not left to the search (sameTitle).
 type lexical struct {
 	margin float64
 }
@@ -177,6 +186,7 @@ func sharedScope(a, b doc) int {
 // evidence is what speaks for and against one candidate being the same work.
 type evidence struct {
 	id            int64
+	same          bool     // its title says the same as the report's
 	shared, alone float64  // weight of the title terms in common and apart, on the better side
 	parallel      bool     // the titles are one sentence with one stretch filled in differently
 	words         []string // the terms in common, as written
@@ -184,8 +194,12 @@ type evidence struct {
 }
 
 // score is 0 with nothing in common and reaches one half exactly when the candidate is
-// strong: when shared - alone reaches the margin and the titles are not parallel.
+// strong: when shared - alone reaches the margin and the titles are not parallel. It is 1
+// for the same title.
 func (e evidence) score(margin float64) float64 {
+	if e.same {
+		return 1
+	}
 	if e.shared <= 0 {
 		return 0
 	}
@@ -197,9 +211,9 @@ func (e evidence) score(margin float64) float64 {
 }
 
 // Duplicates implements Ranker. A candidate is strong when its score is one half or
-// more (evidence.score). Reasons name the shared words as the report wrote them, with
-// "~" and the stored task's word where the two differ, and say when a candidate is on
-// the same path or under the same parent.
+// more (evidence.score). Reasons say "same title", or name the shared words as the
+// report wrote them, with "~" and the stored task's word where the two differ, and say
+// when a candidate is on the same path or under the same parent.
 func (r lexical) Duplicates(ctx context.Context, q Queryer, d Draft, closedSince time.Time) ([]Match, error) {
 	found, err := r.evidence(ctx, q, d, closedSince)
 	if err != nil {
@@ -209,7 +223,9 @@ func (r lexical) Duplicates(ctx context.Context, q Queryer, d Draft, closedSince
 	for _, e := range found {
 		m := Match{TaskID: e.id, Score: e.score(r.margin)}
 		m.Strong = m.Score >= 0.5
-		if words := e.words; len(words) > 0 {
+		if e.same {
+			m.Reasons = append(m.Reasons, "same title")
+		} else if words := e.words; len(words) > 0 {
 			if len(words) > 6 {
 				words = append(words[:6:6], "…")
 			}
@@ -245,12 +261,21 @@ func (r lexical) evidence(ctx context.Context, q Queryer, d Draft, closedSince t
 	if w.tasks == 0 {
 		return nil, nil
 	}
-	cands, err := candidates(ctx, q, d, w.searchQuery(draft, r.margin), closedSince)
+	same, err := sameTitle(ctx, q, d, closedSince)
+	if err != nil {
+		return nil, err
+	}
+	cands, err := candidates(ctx, q, d, w.searchQuery(draft, r.margin), same, closedSince)
 	if err != nil || w.err != nil {
 		return nil, errors.Join(err, w.err)
 	}
+	said := wording(d.Title)
 	var out []evidence
 	for _, c := range cands {
+		if said != "" && wording(c.title) == said {
+			out = append(out, evidence{id: c.id, same: true, path: c.path, sibling: c.sibling})
+			continue
+		}
 		other := newDoc(c.title, c.tags)
 		skip := sharedScope(draft, other)
 		// The report's title against the candidate, then the candidate's title against
@@ -283,32 +308,37 @@ type candidate struct {
 	sibling, path bool
 }
 
+// live is the condition under which a task t is compared with a report at all: open,
+// active or closed since closedSince (?2, in unix seconds), and neither d.Exclude (?1)
+// nor a task merged into another (its title lives on as an alias of the survivor).
+const live = `t.id <> ?1 AND t.dup_of IS NULL AND (t.status IN ('open','active') OR t.closed_at >= ?2)`
+
 // candidates reads the tasks to compare with d: the best full-text matches of query,
-// the siblings of d.Parent and the tasks filed with one of d.Paths or with a directory
-// above it; among them only tasks that are open, active or closed since closedSince,
-// and neither d.Exclude nor a task merged into another (its title lives on as an alias
-// of the survivor).
-func candidates(ctx context.Context, q Queryer, d Draft, query string, closedSince time.Time) ([]candidate, error) {
+// the siblings of d.Parent, the tasks filed with one of d.Paths or with a directory
+// above it, and the tasks listed in same; among them only those that are live.
+func candidates(ctx context.Context, q Queryer, d Draft, query string, same []int64, closedSince time.Time) ([]candidate, error) {
 	if query == "" {
-		query = `""` // matches nothing: siblings and paths may still find candidates
+		query = `""` // matches nothing: siblings, paths and the same title may still find candidates
 	}
-	const live = `t.id <> ?4 AND t.dup_of IS NULL AND (t.status IN ('open','active') OR t.closed_at >= ?5)`
+	listed, _ := json.Marshal(append([]int64{}, same...))
 	rows, err := q.QueryContext(ctx, `
-SELECT t.id, t.title, COALESCE(s.tags, ''), COALESCE(t.parent_id = ?1, 0),
+SELECT t.id, t.title, COALESCE(s.tags, ''), COALESCE(t.parent_id = ?3, 0),
        EXISTS (SELECT 1 FROM tag g WHERE g.task_id = t.id AND g.kind = 'path'
-                  AND g.value IN (SELECT value FROM json_each(?2)))
+                  AND g.value IN (SELECT value FROM json_each(?4)))
   FROM (SELECT id FROM (SELECT s.rowid AS id FROM task_search s JOIN task t ON t.id = s.rowid
-                         WHERE task_search MATCH ?3 AND `+live+` ORDER BY s.rank LIMIT ?6)
+                         WHERE task_search MATCH ?5 AND `+live+` ORDER BY s.rank LIMIT ?6)
         UNION
-        SELECT id FROM (SELECT id FROM task WHERE parent_id = ?1 ORDER BY id DESC LIMIT ?7)
+        SELECT id FROM (SELECT id FROM task WHERE parent_id = ?3 ORDER BY id DESC LIMIT ?7)
         UNION
         SELECT id FROM (SELECT task_id AS id FROM tag
-                         WHERE kind = 'path' AND value IN (SELECT value FROM json_each(?2))
-                         ORDER BY task_id DESC LIMIT ?7)) hit
+                         WHERE kind = 'path' AND value IN (SELECT value FROM json_each(?4))
+                         ORDER BY task_id DESC LIMIT ?7)
+        UNION
+        SELECT value FROM json_each(?8)) hit
   JOIN task t ON t.id = hit.id
   JOIN task_search s ON s.rowid = t.id
  WHERE `+live+`
- ORDER BY t.id`, d.Parent, withParents(d.Paths), query, d.Exclude, closedSince.Unix(), searchLimit, extraLimit)
+ ORDER BY t.id`, d.Exclude, closedSince.Unix(), d.Parent, withParents(d.Paths), query, searchLimit, extraLimit, string(listed))
 	if err != nil {
 		return nil, err
 	}
@@ -322,6 +352,72 @@ SELECT t.id, t.title, COALESCE(s.tags, ''), COALESCE(t.parent_id = ?1, 0),
 		out = append(out, c)
 	}
 	return out, rows.Err()
+}
+
+// plainWords are the runs of letters and digits in a title, as written: what is left of
+// it when spacing and punctuation are set aside. A combining mark belongs to its letter.
+func plainWords(title string) []string {
+	return strings.FieldsFunc(title, func(r rune) bool {
+		return !unicode.IsLetter(r) && !unicode.IsNumber(r) && !unicode.IsMark(r) && !unicode.Is(unicode.Co, r)
+	})
+}
+
+// wording is what a title says, whatever its case, spacing and punctuation: its words in
+// lower case, in order. Two titles of one wording say the same. Nothing looser counts:
+// one more word, another inflection or a synonym makes a paraphrase, and how much a
+// paraphrase has in common is for the weights to say. A title without a letter or digit
+// says only what it is, so it is taken as written; an empty one says nothing.
+func wording(title string) string {
+	if ws := plainWords(title); len(ws) > 0 {
+		return strings.ToLower(strings.Join(ws, " "))
+	}
+	return strings.Trim(title, " ")
+}
+
+// sameTitle finds the live tasks whose title says the same as d.Title, at most sameLimit
+// of them, oldest first.
+//
+// The search cannot be trusted to bring them: a title made of words that every report
+// uses ("Fix it") leaves it nothing to look for, and a title of common words has more
+// matches than it reads. So the index is asked for the title's leading words as a phrase
+// that begins a title, which every title of the same wording matches along with those
+// that merely begin so, and the titles it finds are compared here. A title without a
+// word is not in the index at all; the stored titles are read for it instead.
+func sameTitle(ctx context.Context, q Queryer, d Draft, closedSince time.Time) ([]int64, error) {
+	said := wording(d.Title)
+	if said == "" {
+		return nil, nil
+	}
+	var rows *sql.Rows
+	var err error
+	if ws := plainWords(d.Title); len(ws) > 0 {
+		phrase := `title : ^ "` + strings.Join(ws[:min(len(ws), phraseLimit)], " ") + `"`
+		rows, err = q.QueryContext(ctx, `
+SELECT t.id, t.title
+  FROM task_search s JOIN task t ON t.id = s.rowid
+ WHERE task_search MATCH ?3 AND `+live+`
+ ORDER BY s.rowid`, d.Exclude, closedSince.Unix(), phrase)
+	} else {
+		rows, err = q.QueryContext(ctx, `
+SELECT t.id, t.title FROM task t WHERE trim(t.title) = ?3 AND `+live+` ORDER BY t.id`,
+			d.Exclude, closedSince.Unix(), said)
+	}
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var ids []int64
+	for len(ids) < sameLimit && rows.Next() {
+		var id int64
+		var title string
+		if err := rows.Scan(&id, &title); err != nil {
+			return nil, err
+		}
+		if wording(title) == said {
+			ids = append(ids, id)
+		}
+	}
+	return ids, rows.Err()
 }
 
 // withParents lists paths and the directories that enclose them, as a JSON array: what
