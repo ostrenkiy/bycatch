@@ -1,9 +1,13 @@
 package setup
 
 import (
+	"errors"
+	"fmt"
+	"math/rand"
 	"os"
 	"path/filepath"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -1732,4 +1736,108 @@ func TestAFailureNobodyForesawIsAnErrorToo(t *testing.T) {
 		t.Errorf("message: %s", e.Message)
 	}
 	sameTree(t, "after the failed removal", tree(t, dir), before)
+}
+
+// The two promises of DESIGN section 9 on repositories nobody wrote a test for: a second
+// run writes nothing, for install and for remove, and no failure is an unforeseen one.
+// The repositories are put together at random from files that are ordinary, odd or
+// hostile, each of init's paths getting one of them or none.
+func TestInstallAndRemoveOnRandomRepositories(t *testing.T) {
+	rnd := rand.New(rand.NewSource(20261211))
+	block := AgentsBlock()
+	earlier := "<!-- tq:begin -->\nan earlier text\n<!-- tq:end -->"
+	doubled := `{"hooks": {}, "hooks": ` + strings.TrimSuffix(formatJSON(entries{hooks: harnessHooks(Claude)}.events()), "\n") + "}\n"
+	pool := []struct {
+		path     string
+		contents []string
+	}{
+		{".tq.toml", []string{"project = \"p\"\n", "project = \"team.x\"\nserver = \"https://x\"\n"}},
+		{".claude/settings.json", []string{"{}\n", claudeSettingsBefore, claudeSettingsForeignGrants, claudeSettingsNew, claudeSettingsAfter, doubled,
+			`{"permissions": {"allow": ["Bash(tq prime *)"], "allow": []}}` + "\n", `{"env": {"PATH": "x", "TQ_SERVER": "y"}, "enabledPlugins": {"tq@tq": true}}`,
+			settingsWithComment, `{"hooks": []}`, "[]", "\xef\xbb\xbf{}", `{"permissions": {"allow": []}, "sandbox": {"filesystem": {"allowWrite": []}}}` + "\n"}},
+		{".codex/hooks.json", []string{"{}\n", codexHooksBefore, codexHooksNew, doubled, `{"hooks": {"SessionStart": [], "SessionStart": []}}`, "{", `{"description": "x"}`}},
+		{".codex/config.toml", []string{codexInlineHooksConfig, inlineHooksSnippet(), "model = \n", "[shell_environment_policy]\nset = { PATH = \"x\" }\n",
+			"x = " + strings.Repeat("[", 20000) + strings.Repeat("]", 20000) + "\n"}},
+		{".codex/rules/tq.rules", []string{rulesText(), "an older rule file\n"}},
+		{"AGENTS.md", []string{"# Notes\n", "# Notes", block + "\n", "A\n\n" + earlier + "\n\nB\n", earlier + "\n" + earlier, earlier + "\n\n" + block + "\n",
+			"```\n" + earlier + "\n```\n", "<!-- tq:begin -->\nx\n", "\xef\xbb\xbf" + block + "\n", "    <!-- tq:begin -->\n    x\n    <!-- tq:end -->\n",
+			"T\r\n\r\n" + strings.ReplaceAll(earlier, "\n", "\r\n") + "\r\n"}},
+		{"AGENTS.override.md", []string{"local notes\n"}},
+		{".claude/skills/tq/SKILL.md", []string{"an older skill text\n", SkillText()}},
+		{".agents/skills/tq/SKILL.md", []string{SkillText()}},
+		{"CLAUDE.md", []string{"# Project\n"}},
+	}
+	harnesses := [][]Harness{nil, nil, {Claude}, {Codex}, {ProjectOnly}}
+	top := t.TempDir()
+	for i := range 150 {
+		dir := filepath.Join(top, strconv.Itoa(i), "repo")
+		for _, p := range pool {
+			if rnd.Intn(2) == 0 {
+				write(t, dir, p.path, p.contents[rnd.Intn(len(p.contents))], 0o644)
+			}
+		}
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		// AGENTS.md as a second name of CLAUDE.md, by a symbolic link or by a hard one.
+		if _, err := os.Stat(filepath.Join(dir, "CLAUDE.md")); err == nil && rnd.Intn(3) == 0 {
+			os.Remove(filepath.Join(dir, "AGENTS.md"))
+			if rnd.Intn(2) == 0 {
+				link(t, dir, "CLAUDE.md", "AGENTS.md")
+			} else if err := os.Link(filepath.Join(dir, "CLAUDE.md"), filepath.Join(dir, "AGENTS.md")); err != nil {
+				t.Skipf("no hard links here: %v", err)
+			}
+		}
+		opts := Options{Root: dir, Harnesses: harnesses[rnd.Intn(len(harnesses))], NoAllow: rnd.Intn(4) == 0}
+		before := tree(t, dir)
+		fail := func(format string, args ...any) {
+			t.Helper()
+			t.Fatalf("repository %d (%+v), which held %q: %s", i, opts, before, fmt.Sprintf(format, args...))
+		}
+		// foreseen fails on an error that is not one init makes on purpose.
+		foreseen := func(what string, err error) {
+			t.Helper()
+			var e *api.Error
+			if !errors.As(err, &e) || e.Code == api.CodeInternal || len(e.Hints) == 0 {
+				fail("%s fails with %v", what, err)
+			}
+		}
+
+		opts.Rand = suffix()
+		if _, err := Install(opts); err != nil {
+			foreseen("install", err)
+			sameTree(t, "after an install that was refused", tree(t, dir), before)
+		} else {
+			installed := tree(t, dir)
+			opts.Rand = suffix()
+			second, err := Install(opts)
+			if err != nil {
+				fail("the second install fails: %v", err)
+			}
+			for _, a := range second.Actions {
+				if a.Action != ActionUnchanged && a.Action != ActionSkipped {
+					fail("the second install reports %s as %s (%s)", a.Path, a.Action, a.Note)
+				}
+			}
+			sameTree(t, "after the second install", tree(t, dir), installed)
+		}
+		if _, err := Remove(opts); err != nil {
+			foreseen("remove", err)
+			continue
+		}
+		removed := tree(t, dir)
+		again, err := Remove(opts)
+		if err != nil {
+			fail("the second remove fails: %v", err)
+		}
+		for _, a := range again.Actions {
+			if a.Action != ActionUnchanged && a.Action != ActionSkipped {
+				fail("the second remove reports %s as %s (%s)", a.Path, a.Action, a.Note)
+			}
+		}
+		sameTree(t, "after the second remove", tree(t, dir), removed)
+		if t.Failed() {
+			fail("see above")
+		}
+	}
 }
