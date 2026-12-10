@@ -37,7 +37,12 @@ type HTTP struct {
 
 // NewHTTP returns a client for one project on the server at the given base URL.
 func NewHTTP(server, token, project string, meta api.Meta) *HTTP {
-	transport := http.DefaultTransport.(*http.Transport).Clone()
+	// A transport of its own, so that Close can drop this client's connections without
+	// touching anyone else's. Proxy settings come from the environment as usual.
+	transport := &http.Transport{Proxy: http.ProxyFromEnvironment}
+	if def, ok := http.DefaultTransport.(*http.Transport); ok {
+		transport = def.Clone()
+	}
 	return &HTTP{
 		server:  strings.TrimRight(server, "/"),
 		token:   token,

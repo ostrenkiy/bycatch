@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/spf13/pflag"
 
@@ -414,7 +415,7 @@ func (c *Context) stdinText(what string) string {
 			Hint("pass the %s as an argument instead of -", what))
 		return ""
 	}
-	text := strings.ToValidUTF8(string(data), "�")
+	text := strings.ToValidUTF8(string(data), string(unicode.ReplacementChar))
 	text = strings.ReplaceAll(text, "\r\n", "\n")
 	text = strings.TrimSpace(text)
 	if text == "" {
