@@ -99,10 +99,10 @@ func runCancel(c *Context) error {
 		writeFact(c, "left behind", "%s", what)
 	}
 	if len(res.Orphans) > 0 {
-		writeFact(c, "orphans", "%s (live children; they keep this task as their parent)", strings.Join(res.Orphans, ", "))
+		writeFact(c, "orphans", "%s (live children, left under a canceled parent; %s lists them)", strings.Join(res.Orphans, ", "), brand.Cmd("groom"))
 	}
 	if len(res.Questions) > 0 {
-		writeFact(c, "quiet", "%s (unanswered; they wait for a person again if the task comes back)", strings.Join(res.Questions, ", "))
+		writeFact(c, "quiet", "%s (unanswered questions of this task; they ask nothing of a person while it is closed)", strings.Join(res.Questions, ", "))
 	}
 	undo := res.Undo
 	if undo == "" {

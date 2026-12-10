@@ -112,7 +112,9 @@ func runAdd(c *Context) error {
 		writeFact(c, "similar", "%s %s %s; %s lists the pair until it is merged or linked", s.ID, s.Status, title(s.Title), brand.Cmd("groom"))
 	}
 	if res.Split != "" {
-		writeFact(c, "split", "your claim on %s was given back: it has parts now and is closed after them", res.Split)
+		// A task with live children can be neither closed nor handed out (rule 5), so
+		// the claim on it went back; the work goes on in a child.
+		writeFact(c, "split", "%s has a child now, so your claim on it was given back; claim a child to carry on", res.Split)
 	}
 	writeCheckFailed(c, res.CheckFailed)
 	writeRaised(c, res.Raised)

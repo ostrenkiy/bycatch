@@ -152,7 +152,7 @@ func TestAddText(t *testing.T) {
 		{name: "a part filed under a task the session holds: the claim on the parent is given back",
 			args: []string{"add", "Pin the clock", "--done-when", "x", "--parent", "T-41"},
 			res:  api.AddResult{Created: addCreated.Created, Split: "T-41"},
-			want: "+ T-92 created, ready\n  split: your claim on T-41 was given back: it has parts now and is closed after them\n"},
+			want: "+ T-92 created, ready\n  split: T-41 has a child now, so your claim on it was given back; claim a child to carry on\n"},
 		{name: "new work under a goal held for its check: the check fails, and the cap may be hit",
 			args: []string{"add", "Pin the clock", "--done-when", "x", "--parent", "T-52"},
 			res:  api.AddResult{Created: addCreated.Created, CheckFailed: "T-52", Raised: []api.Question{writeRaisedQ}},

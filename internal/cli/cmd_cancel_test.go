@@ -76,8 +76,8 @@ func TestCancelText(t *testing.T) {
 			args: []string{"cancel", "T-90", "superseded"},
 			res:  api.CancelResult{Task: cancelTask, Orphans: []string{"T-91", "T-93"}, Questions: []string{"Q-7"}, Undo: brand.Cmd("reopen", "T-90")},
 			want: `canceled T-90 "Document the export flag"
-  orphans: T-91, T-93 (live children; they keep this task as their parent)
-  quiet: Q-7 (unanswered; they wait for a person again if the task comes back)
+  orphans: T-91, T-93 (live children, left under a canceled parent; {cmd} groom lists them)
+  quiet: Q-7 (unanswered questions of this task; they ask nothing of a person while it is closed)
   undo: {cmd} reopen T-90
 `},
 		{name: "merged: what moved and what stayed",
