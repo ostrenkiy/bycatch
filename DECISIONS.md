@@ -136,7 +136,7 @@ fixable findings.
 
 ## Storage, modes and identity
 
-- **One SQLite file per project** in the user data directory, WAL mode, pure-Go driver
+- **One SQLite file per project**, in its own directory under the user data directory, WAL mode, pure-Go driver
   `modernc.org/sqlite` (real SQLite, FTS5 compiled in). Chosen over a wasm-based driver for
   its stock file locking and start-up time; measured before the design was fixed.
 - **`tq init` names the project `<directory>-<4 hex digits>`** unless `--project` is given,
@@ -163,10 +163,18 @@ fixable findings.
   `.codex/hooks.json`, an `AGENTS.md` block) rather than requiring a plugin install: it is
   the only route that works for everyone who opens the repo with no extra step. The same
   templates also produce an installable Claude Code plugin under `plugin/`.
-- **`init` also pre-allows the `tq` command** (`Bash(tq *)` and the data directory for
-  Claude Code's sandbox; a prefix rule for Codex, whose default sandbox cannot write
-  outside the workspace, where the spec puts the database). `--no-allow` skips these.
-  Without them every `tq` call prompts, or fails outright under Codex.
+- **`init` pre-allows the everyday `tq` commands, and only those.** Without any allow entry
+  every `tq` call prompts, and under Codex it fails outright, because the default sandbox
+  cannot write outside the workspace, where the spec puts the database. So `init` writes one
+  allow rule per command an agent uses routinely (prime, add, claim, show, note, update,
+  done, reopen, cancel, ask, answer, ready, groom, query) for both harnesses, and for Claude
+  Code's sandbox a write grant for this project's store directory alone. `init`, `serve`,
+  `digest` and `export` are left out: they rewrite configuration, open a port, or can send
+  the backlog off the machine, and those stay a person's decision. `--no-allow` skips all
+  of it. A security review of the first version, which allowed `tq *` and the whole data
+  directory, prompted the narrowing.
+- **Each project's store lives in its own directory** (`<data dir>/<project>/tq.db`), so
+  that the sandbox grant above can name one project and nothing else.
 - **Hook commands are guarded with `command -v tq`** so teammates and cloud sandboxes
   without the binary see no errors.
 

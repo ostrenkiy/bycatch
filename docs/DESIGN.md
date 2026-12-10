@@ -74,10 +74,12 @@ Resolution: `TQ_PROJECT` if set, else walk up from the working directory to the 
 the command belongs inside the repository; `tq init` is mentioned last, as what starts a
 new backlog and adds files to the repo. Nothing ever falls back to a default backlog.
 
-**Store.** One SQLite file per project: `<data dir>/<project>.db`. The data directory is
-`TQ_DATA_DIR`, else `~/Library/Application Support/tq` on macOS, else
-`${XDG_DATA_HOME:-~/.local/share}/tq`. It is outside every working tree and is created on
-first use.
+**Store.** One SQLite file per project, in a directory of its own:
+`<data dir>/<project>/tq.db`. The data directory is `TQ_DATA_DIR`, else
+`~/Library/Application Support/tq` on macOS, else `${XDG_DATA_HOME:-~/.local/share}/tq`. It
+is outside every working tree and is created on first use. Each project has its own
+directory so that a harness sandbox can be given write access to one project's store and
+nothing else (section 9).
 
 - Connection: `busy_timeout` 10 s, `foreign_keys` on, `synchronous` NORMAL, one connection
   per process, write transactions begin IMMEDIATE (`_txlock=immediate`).
@@ -611,7 +613,7 @@ docs through v2.1.341; Codex source at rust-v0.175.0), each cross-checked by a s
 | project hooks file | `.claude/settings.json` (`hooks` key), read only from the directory the session starts in | `.codex/hooks.json`; needs a trusted project and each hook reviewed in `/hooks` |
 | project skill | `.claude/skills/tq/SKILL.md` | `.agents/skills/tq/SKILL.md` (loads without trust) |
 | instructions file | reads `AGENTS.md` only when the repo has no `CLAUDE.md` | `AGENTS.md` |
-| letting `tq` run freely | `permissions.allow: ["Bash(tq *)"]`; with the Bash sandbox on, `sandbox.filesystem.allowWrite` for the data directory | the default sandbox cannot write outside the workspace or reach localhost: `.codex/rules/tq.rules` with `prefix_rule(pattern=["tq"], decision="allow")` |
+| letting `tq` run without a prompt | `permissions.allow` with one `Bash(tq <command> *)` rule per everyday command; with the Bash sandbox on, `sandbox.filesystem.allowWrite` for this project's store directory | the default sandbox cannot write outside the workspace or reach localhost: `.codex/rules/tq.rules` with one `prefix_rule` per everyday command, `decision="allow"` |
 | where hooks find the binary | the PATH of the Claude Code process | the PATH of the Codex process (a non-login shell) |
 
 Neither end hook runs on a crash or a kill, and a session id can change without one
@@ -652,11 +654,21 @@ text written by other sessions and people. A last line listing what `show`, `cla
 | --- | --- | --- |
 | `.tq.toml` | the project name | never overwritten when present |
 | `.claude/skills/tq/SKILL.md` | the skill | whole file owned by tq |
-| `.claude/settings.json` | merged: `SessionStart` and `SessionEnd` command hooks; `permissions.allow` gets `Bash(tq *)`; `sandbox.filesystem.allowWrite` gets both data directories | other keys untouched; our entries recognised by their command text; `--no-allow` skips the last two |
+| `.claude/settings.json` | merged: `SessionStart` and `SessionEnd` command hooks; `permissions.allow` gets the everyday-command rules; `sandbox.filesystem.allowWrite` gets this project's store directory (its macOS and its Linux path) | other keys untouched; our entries recognised by their command text; `--no-allow` skips the last two |
 | `.agents/skills/tq/SKILL.md` | the same skill text | whole file owned by tq |
 | `.codex/hooks.json` | merged: the same two hooks (SessionEnd `timeout` 3); nothing added at top level | foreign content untouched; skipped, with a printed snippet, when `.codex/config.toml` has inline `[hooks]` |
-| `.codex/rules/tq.rules` | the prefix rule above | whole file owned by tq; `--no-allow` skips it |
+| `.codex/rules/tq.rules` | the prefix rules for the everyday commands | whole file owned by tq; `--no-allow` skips it |
 | `AGENTS.md` | a block of about ten lines between `<!-- tq:begin -->` and `<!-- tq:end -->`: what the backlog is, a line asking for `tq prime` when no state block is in context, a pointer to the skill | replaced in place when present, else appended; `--remove` deletes the block and the file if it is then empty |
+
+**What is pre-allowed, and what is not.** The allow entries exist so that a session can use
+the backlog without a prompt on every call, and they are as narrow as that purpose:
+
+- Commands: `prime`, `add`, `claim`, `show`, `note`, `update`, `done`, `reopen`, `cancel`,
+  `ask`, `answer`, `ready`, `groom`, `query`. Not `init` (rewrites project configuration),
+  `serve` (opens a port), `digest` (`--push` sends data off the machine) or `export`: those
+  are a person's actions and keep prompting.
+- Files: only `<data dir>/<project>`, never the data directory as a whole, so a sandboxed
+  command in one repository cannot touch another repository's backlog.
 
 Hook command text, identical in both harnesses apart from the harness name, and kept
 byte-stable across releases because Codex keys hook trust on it:
