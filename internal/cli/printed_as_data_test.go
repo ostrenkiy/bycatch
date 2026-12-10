@@ -264,6 +264,50 @@ func TestErrorsArePrintedAsData(t *testing.T) {
 	})
 }
 
+// A line never says more than it shows. Text can be hidden in what is drawn as nothing,
+// and that is not the format characters alone: the code points Unicode has reserved as
+// invisible carry a message as well as tag characters do. They are spelt out wherever
+// text is printed, and the two layers of this package agree on them: what quote shows
+// in a title, the writer shows in the body of a note, in a cell and in an error.
+func TestHiddenTextIsShown(t *testing.T) {
+	const hidden = "\U000e0080\U000e0081\U000e00fe\u2065\ufff0\U000e0000\U000e01f0"
+	const note = "ran the migration" + hidden + ", nothing else"
+	const shown = `ran the migration\U000e0080\U000e0081\U000e00fe\u2065\ufff0\U000e0000\U000e01f0, nothing else`
+
+	x := newTestCLI(t)
+	x.Fake.fail(api.OpQuery, api.Errorf(api.CodeConflict, "T-41 is held: %s", note).Hint("see the note: %s", note))
+	r := x.run("query", "SELECT 1")
+	if want := "error: T-41 is held: " + shown + "\n  try: see the note: " + shown + "\n"; r.Stderr != want {
+		t.Errorf("the error on stderr:\n%q\nwant:\n%q", r.Stderr, want)
+	}
+
+	x = newTestCLI(t)
+	x.Fake.reply(api.OpQuery, api.QueryResult{Columns: []string{"body"}, Rows: [][]any{{note}}})
+	r = x.run("query", "SELECT body FROM notes")
+	if want := "body\n" + shown + "\n"; r.Stdout != want {
+		t.Errorf("the cell of a query:\n%q\nwant:\n%q", r.Stdout, want)
+	}
+
+	// With --json the same runes are escaped inside the document, which decodes to the
+	// same value.
+	r = x.run("query", "SELECT body FROM notes", "--json")
+	wantPrintable(t, "the JSON document", r.Stdout)
+	var res api.QueryResult
+	oneJSON(t, r.Stdout, &res)
+	if len(res.Rows) != 1 || res.Rows[0][0] != note {
+		t.Errorf("the document does not decode to the note: %+q", r.Stdout)
+	}
+	for _, escaped := range []string{`\udb40\udc80`, `\u2065`, `\ufff0`, `\udb40\uddf0`} {
+		if !strings.Contains(r.Stdout, escaped) {
+			t.Errorf("the document lacks %s: %s", escaped, r.Stdout)
+		}
+	}
+
+	if got := title(note); got != `"`+shown+`"` {
+		t.Errorf("title shows the note as %s, the writer as %s", got, shown)
+	}
+}
+
 // The shape of an error is the tool's own: one line that starts the message and one
 // line for each hint (DESIGN section 7). The hints are where a reader, an agent above
 // all, looks for what to run next, so the text inside a message or a hint, which is

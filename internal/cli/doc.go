@@ -120,10 +120,11 @@
 //   - Every writer the framework hands out is a sanitising writer (sanitize.go):
 //     c.Stdout and c.Stderr, and so c.Printf, c.Println, c.Hints and the printing of
 //     errors. A newline and a tab pass. Every other control character, every bidi or
-//     other invisible format character and every byte that is not UTF-8 comes out in
-//     escaped form (\x1b, \u202e, \xff), the zero-width joiner of an emoji sequence
-//     included. A command has no other way to the process's streams, and a test fails
-//     if a file of this package names os.Stdout or calls fmt.Print.
+//     other invisible format character, every code point that Unicode has reserved as
+//     invisible and every byte that is not UTF-8 comes out in escaped form (\x1b,
+//     \u202e, \xff), the zero-width joiner of an emoji sequence included. A command
+//     has no other way to the process's streams, and a test fails if a file of this
+//     package names os.Stdout or calls fmt.Print.
 //   - c.PrintJSON escapes the same characters as \uXXXX inside the strings of the
 //     document, which still decodes to the same values. A command that prints JSON as
 //     text, as export does, passes it through escapeJSON first.

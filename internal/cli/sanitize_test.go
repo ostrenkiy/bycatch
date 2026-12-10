@@ -55,6 +55,8 @@ func TestSanitizerEscapes(t *testing.T) {
 		{"line and paragraph separators", "a\u2028b\u2029c", `a\u2028b\u2029c`},
 		{"interlinear annotation", "\ufff9\ufffa\ufffb", `\ufff9\ufffa\ufffb`},
 		{"tag characters beyond the BMP", "hi\U000e0001\U000e0041\U000e007f", `hi\U000e0001\U000e0041\U000e007f`},
+		{"code points reserved as invisible", "a\u2065b\ufff0c\ufff8d", `a\u2065b\ufff0c\ufff8d`},
+		{"the reserved ones around the tag characters", "\U000e0000\U000e0002\U000e001f\U000e0080\U000e00ff\U000e01f0\U000e0fff", `\U000e0000\U000e0002\U000e001f\U000e0080\U000e00ff\U000e01f0\U000e0fff`},
 		{"other format characters beyond the BMP", "\U000110bd\U0001d173", `\U000110bd\U0001d173`},
 		{"bytes that are not UTF-8", "a\xffb\xfec", `a\xffb\xfec`},
 		{"a lead byte without its rest", "a\xc3(b", `a\xc3(b`},
@@ -79,6 +81,9 @@ func TestSanitizerEscapes(t *testing.T) {
 		{"spaces that have a width", "a\u00a0b\u2003c\u3000d\u202fe", "a\u00a0b\u2003c\u3000d\u202fe"},
 		{"the replacement character itself", "a\ufffdb", "a\ufffdb"},
 		{"a private-use character", "\ue000", "\ue000"},
+		{"invisible letters and marks that text uses", "\u3164\u115f\uffa0 a\u034fb", "\u3164\u115f\uffa0 a\u034fb"},
+		{"a variation selector beyond the BMP", "\u845b\U000e0100", "\u845b\U000e0100"},
+		{"a code point that is neither assigned nor reserved as invisible", "\u0378\U000e1000", "\u0378\U000e1000"},
 
 		// The zero-width joiner is a format character like the others: an emoji that is
 		// a joined sequence comes out as its parts, with the joiner visible between them.
@@ -109,20 +114,54 @@ func TestSanitizerEscapes(t *testing.T) {
 }
 
 // escapes is the definition: every control character but newline and tab, every format
-// character, and the two separators that break a line. The fast paths in it must not
-// have moved a boundary.
+// character, the two separators that break a line, and every code point that Unicode
+// has reserved as invisible and not assigned. The fast paths in it must not have moved
+// a boundary.
+//
+// The last part is what the categories leave out. Unicode keeps the list of what is
+// drawn as nothing in a property, Default_Ignorable_Code_Point, and the part of it that
+// no category covers (Other_Default_Ignorable_Code_Point) holds a few letters and marks,
+// which text uses and which are printed, and thousands of code points that are not
+// assigned: a text made of those is as hidden as one made of tag characters.
 func TestEscapesIsTheUnicodeClasses(t *testing.T) {
+	reserved := 0
 	for r := rune(0); r <= unicode.MaxRune; r++ {
+		invisible := unicode.Is(unicode.Other_Default_Ignorable_Code_Point, r) && !unicode.IsPrint(r)
 		want := (unicode.Is(unicode.Cc, r) && r != '\n' && r != '\t') ||
-			unicode.Is(unicode.Cf, r) || unicode.Is(unicode.Zl, r) || unicode.Is(unicode.Zp, r)
+			unicode.Is(unicode.Cf, r) || unicode.Is(unicode.Zl, r) || unicode.Is(unicode.Zp, r) || invisible
 		if got := escapes(r); got != want {
 			t.Fatalf("escapes(%U) = %v, want %v", r, got, want)
 		}
+		if invisible {
+			reserved++
+		}
+		// What is drawn as nothing by definition and is printed is a letter or a mark.
+		if unicode.Is(unicode.Other_Default_Ignorable_Code_Point, r) && !escapes(r) && !unicode.IsLetter(r) && !unicode.IsMark(r) {
+			t.Errorf("%U is drawn as nothing, is neither a letter nor a mark, and is printed as it is", r)
+		}
+	}
+	if reserved == 0 {
+		t.Error("no code point is reserved as invisible: the tables of this Go no longer say which are")
 	}
 	// The ones the design names, spelt out.
 	for _, r := range []rune{0x00, 0x1b, '\r', 0x7f, 0x80, 0x9f, 0x202e, 0x2066, 0x200b, 0x200d, 0xfeff, 0x2028, 0x2029, 0xe0001} {
 		if !escapes(r) {
 			t.Errorf("escapes(%U) = false", r)
+		}
+	}
+	// The reserved ones: one alone, a row after the specials, and what lies around the
+	// tag characters and the variation selectors in their plane.
+	for _, r := range []rune{0x2065, 0xfff0, 0xfff8, 0xe0000, 0xe0002, 0xe001f, 0xe0080, 0xe00ff, 0xe01f0, 0xe0fff} {
+		if !escapes(r) {
+			t.Errorf("escapes(%U) = false", r)
+		}
+	}
+	// Invisible and assigned: variation selectors, the Hangul fillers, the combining
+	// grapheme joiner, a Khmer inherent vowel. And not assigned but not invisible either:
+	// drawn as a box, and perhaps a letter of a newer Unicode.
+	for _, r := range []rune{0xfe00, 0xe0100, 0xe01ef, 0x180b, 0x115f, 0x1160, 0x3164, 0xffa0, 0x034f, 0x17b4, 0x0378, 0xffff, 0xe1000, 0x10ffff, 0xe000} {
+		if escapes(r) {
+			t.Errorf("escapes(%U) = true", r)
 		}
 	}
 	for _, r := range []rune{'\n', '\t', ' ', '~', 0xa0, 'é', '日', '🚀', 0xfe0f, 0x0301, 0xfffd} {

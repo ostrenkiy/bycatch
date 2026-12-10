@@ -24,12 +24,17 @@ import (
 //	format characters          \u202e      category Cf: the bidi controls, zero-width
 //	                           \U000e0041  space and joiners, the byte order mark, the
 //	                                       soft hyphen, the invisible tag characters
+//	code points reserved       \u2065      what Unicode has set aside to be drawn as
+//	as invisible               \U000e0080  nothing and not assigned yet: no text has a
+//	                                       use for them, and a terminal shows nothing
 //	line and paragraph         \u2028      U+2028 and U+2029, which some terminals and
 //	separator                              most editors treat as a line break
 //	bytes that are not UTF-8   \xff        one escape per byte
 //
 // Everything else is printed unchanged: letters with accents, CJK, symbols, emoji,
 // combining marks and variation selectors, and every kind of space that has a width.
+// So is a code point that is not assigned and not reserved as invisible: it is drawn
+// as a box, and may be a letter of a Unicode newer than this binary knows.
 //
 // There are no exceptions among the format characters. The zero-width joiner (U+200D)
 // is one of them, so an emoji that is a joined sequence prints as its parts with \u200d
@@ -57,7 +62,25 @@ func escapes(r rune) bool {
 	case r == 0x2028 || r == 0x2029: // line separator, paragraph separator
 		return true
 	}
-	return unicode.Is(unicode.Cf, r)
+	return unicode.Is(unicode.Cf, r) || reservedInvisible(r)
+}
+
+// reservedInvisible reports whether r is a code point that Unicode has set aside to be
+// drawn as nothing and has not assigned yet. The format characters are not the whole
+// list of what is invisible: Default_Ignorable_Code_Point is, and beside them it names
+// a few letters and marks that text does use (the Hangul fillers, the combining
+// grapheme joiner; those are printed) and ranges kept free for invisible characters to
+// come: U+2065, U+FFF0 to U+FFF8, and most of U+E0000 to U+E0FFF around the tag
+// characters. Those carry a hidden text as well as a tag character does, so they are
+// escaped like one.
+func reservedInvisible(r rune) bool {
+	// None of them lies below U+FFF0 but U+2065: nearly all text is done here. A test
+	// holds this short cut, rune by rune, to the definition in the line below.
+	if r < 0xfff0 && r != 0x2065 {
+		return false
+	}
+	// An assigned character of the list is a letter or a mark, which IsPrint knows.
+	return unicode.Is(unicode.Other_Default_Ignorable_Code_Point, r) && !unicode.IsPrint(r)
 }
 
 const hexDigits = "0123456789abcdef"
