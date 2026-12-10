@@ -31,6 +31,7 @@ func TestQueryPlansDoNotScanTables(t *testing.T) {
 		{name: "sweep", sql: sqlSweep, args: []any{1}},
 		{name: "expired claims check", sql: sqlAnyExpired, args: []any{1}},
 		{name: "queue walk chunk", sql: sqlOpenStates + ` LIMIT ?`, args: []any{-1, 0, 0, 64}, noSort: true},
+		{name: "tasks held by questions", sql: sqlQuestionHolds},
 		{name: "urgency", sql: sqlUrgency, scans: []string{"f", "flow", "task_urgency"}},
 		{name: "urgency with states", sql: sqlBoosted, scans: []string{"f", "flow", "u"}},
 		{name: "state of single tasks", sql: `SELECT id, state FROM task_state WHERE id IN (?, ?)`, args: []any{1, 2}},

@@ -68,14 +68,52 @@ type queue struct {
 	Counts api.QueueCounts
 }
 
-// sqlOpenStates reads every open task with its derived state, in the order of the
-// (status, priority, created_at, id) index. The index is named so that the plan does not
-// depend on statistics, and the join order is pinned for the same reason.
+// sqlOpenStates reads every open task, in the order of the (status, priority,
+// created_at, id) index, with the part of its derived state that comes from the task
+// graph: blocked, goal, no-criteria or ready, in the precedence of the task_state view.
+// The two states that come from questions, stuck and waiting, outrank these and are
+// laid over the rows afterwards (questionHolds): open questions are few, and probing
+// for them once per open task was a third of the cost of the pass.
+//
+// The statement spells out what the view computes instead of joining it, which also
+// saves a second lookup of every task row. The property tests hold the result to the
+// view. The index is named so that the plan does not depend on statistics.
 const sqlOpenStates = `
-SELECT t.id, t.priority, t.created_at, s.state
-  FROM task t INDEXED BY task_status CROSS JOIN task_state s ON s.id = t.id
+SELECT t.id, t.priority, t.created_at,
+       CASE
+         WHEN EXISTS (SELECT 1 FROM link l CROSS JOIN task b ON b.id = l.src
+                       WHERE l.kind = 'blocks' AND l.dst = t.id AND b.status IN ('open','active'))
+           THEN 'blocked'
+         WHEN EXISTS (SELECT 1 FROM task c INDEXED BY task_parent
+                       WHERE c.parent_id = t.id AND c.status IN ('open','active'))
+           THEN 'goal'
+         WHEN NOT EXISTS (SELECT 1 FROM criterion k WHERE k.task_id = t.id)
+           THEN 'no-criteria'
+         ELSE 'ready'
+       END
+  FROM task t INDEXED BY task_status
  WHERE t.status = 'open' AND (t.priority, t.created_at, t.id) > (?, ?, ?)
  ORDER BY t.priority, t.created_at, t.id`
+
+// sqlQuestionHolds lists the tasks that have an open question, and whether one of
+// their open questions is a problem the retry cap raised.
+const sqlQuestionHolds = `
+SELECT task_id, MAX(source = 'retry_cap') FROM question INDEXED BY question_open
+ WHERE status = 'open' AND task_id IS NOT NULL GROUP BY task_id`
+
+// questionHolds returns the state questions impose on tasks: stuck for a task with an
+// open retry-cap problem, waiting for one with any other open question.
+func (c *opCtx) questionHolds() (map[int64]string, error) {
+	out := map[int64]string{}
+	err := pairs(c, func(task int64, capped bool) {
+		if capped {
+			out[task] = api.StateStuck
+		} else {
+			out[task] = api.StateWaiting
+		}
+	}, sqlQuestionHolds)
+	return out, err
+}
 
 // queue passes once over the open tasks and returns the queue counts and the ready
 // tasks in hand-out order. Totals, the top of the queue and the counts all come from
@@ -88,6 +126,10 @@ func (c *opCtx) queue() (*queue, error) {
 	if err != nil {
 		return nil, err
 	}
+	holds, err := c.questionHolds()
+	if err != nil {
+		return nil, err
+	}
 	c.cost.Scans++
 	rows, err := c.q.QueryContext(c.ctx, sqlOpenStates, -1, 0, 0)
 	if err != nil {
@@ -95,22 +137,42 @@ func (c *opCtx) queue() (*queue, error) {
 	}
 	defer rows.Close()
 	q := &queue{}
+	// The rows arrive in the order of their own priority, which is hand-out order for
+	// every task but the ones that inherit a more urgent priority. Those few are set
+	// aside, sorted, and merged back in: sorting the whole queue for their sake would
+	// cost more than reading it.
+	var plain, boosted []queueRow
 	for rows.Next() {
 		var r queueRow
 		if err := rows.Scan(&r.ID, &r.Priority, &r.Created, &r.State); err != nil {
 			return nil, err
 		}
+		if held, ok := holds[r.ID]; ok {
+			r.State = held
+		}
 		tally(&q.Counts, r.State)
-		if r.State == api.StateReady {
-			r.Eff = effective(r.ID, r.Priority, urg)
-			q.Ready = append(q.Ready, r)
+		if r.State != api.StateReady {
+			continue
+		}
+		if r.Eff = effective(r.ID, r.Priority, urg); r.Eff < r.Priority {
+			boosted = append(boosted, r)
+		} else {
+			plain = append(plain, r)
 		}
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-	// The index order is by own priority; inherited urgency moves some rows forward.
-	sort.SliceStable(q.Ready, func(i, j int) bool { return q.Ready[i].before(q.Ready[j]) })
+	sort.Slice(boosted, func(i, j int) bool { return boosted[i].before(boosted[j]) })
+	q.Ready = make([]queueRow, 0, len(plain)+len(boosted))
+	for len(plain) > 0 && len(boosted) > 0 {
+		if boosted[0].before(plain[0]) {
+			q.Ready, boosted = append(q.Ready, boosted[0]), boosted[1:]
+		} else {
+			q.Ready, plain = append(q.Ready, plain[0]), plain[1:]
+		}
+	}
+	q.Ready = append(append(q.Ready, plain...), boosted...)
 	if q.Counts.Active, err = c.activeCount(); err != nil {
 		return nil, err
 	}
@@ -208,12 +270,13 @@ func (c *opCtx) queueSummaries(rows []queueRow) ([]api.TaskSummary, error) {
 // (status, priority, created_at, id) index, which are fetched a chunk at a time.
 type walk struct {
 	c       *opCtx
-	boosted []queueRow     // ready tasks with an inherited priority, in hand-out order
-	isBoost map[int64]bool // every task that has an inherited priority
-	rows    []queueRow     // ready, unboosted rows of the current chunk, in index order
-	last    queueRow       // the last index row read: where the next chunk starts
-	size    int            // size of the next chunk
-	done    bool           // the index is exhausted
+	holds   map[int64]string // tasks an open question keeps out of the queue
+	boosted []queueRow       // ready tasks with an inherited priority, in hand-out order
+	isBoost map[int64]bool   // every task that has an inherited priority
+	rows    []queueRow       // ready, unboosted rows of the current chunk, in index order
+	last    queueRow         // the last index row read: where the next chunk starts
+	size    int              // size of the next chunk
+	done    bool             // the index is exhausted
 	counts  api.QueueCounts
 }
 
@@ -227,6 +290,10 @@ SELECT u.id, u.p, t.priority, t.created_at, s.state
 // however far it gets.
 func (c *opCtx) newWalk() (*walk, error) {
 	w := &walk{c: c, isBoost: map[int64]bool{}, size: 64, last: queueRow{Priority: -1}}
+	var err error
+	if w.holds, err = c.questionHolds(); err != nil {
+		return nil, err
+	}
 	c.cost.Scans++
 	if c.urgSet {
 		// Urgency is known already: only the states of the boosted tasks are missing.
@@ -324,6 +391,9 @@ func (w *walk) fill() error {
 			w.last = rows[len(rows)-1]
 		}
 		for _, r := range rows {
+			if held, ok := w.holds[r.ID]; ok {
+				r.State = held
+			}
 			tally(&w.counts, r.State)
 			if r.State == api.StateReady && !w.isBoost[r.ID] {
 				r.Eff = r.Priority
