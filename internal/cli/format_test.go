@@ -381,6 +381,35 @@ T-190  p2     "Document the export flag"
 			t.Errorf("got %q", got)
 		}
 	})
+	t.Run("columns are as wide as their cells are when printed", func(t *testing.T) {
+		// The writer spells out what has no place on a terminal, so such a cell comes
+		// out longer than it went in. It takes nothing hostile: text copied from a web
+		// page carries a soft hyphen, an emoji a joiner.
+		cells := []struct{ cell, printed string }{
+			{"plain", "plain"},
+			{"co\u00adop", `co\u00adop`}, // a soft hyphen
+			{"\U0001f9d1\u200d\U0001f4bb", "\U0001f9d1" + `\u200d` + "\U0001f4bb"}, // an emoji joined by U+200D
+			{"red \x1b[31m", `red \x1b[31m`},
+			{"not UTF-8 \xff\xe2\x82", `not UTF-8 \xff\xe2\x82`}, // the longest when printed: 22 characters
+			{"né 日本", "né 日本"},                                   // what is printed as it is counts as before, one each
+		}
+		var tb table
+		want := ""
+		for _, c := range cells {
+			tb.add(c.cell, "next")
+			want += c.printed + strings.Repeat(" ", 22-utf8.RuneCountInString(c.printed)) + "  next\n"
+		}
+		if printed := sanitised(t, tb.String()); printed != want {
+			t.Errorf("printed:\n%s\nwant:\n%s", printed, want)
+		}
+		// A cell that is printed longer than a column may grow runs on, like any long cell.
+		var long table
+		long.add(strings.Repeat("\x1b", 11), "tail") // 11 characters, printed as 44
+		long.add("b", "tail")
+		if got := sanitised(t, long.String()); got != strings.Repeat(`\x1b`, 11)+"  tail\nb  tail\n" {
+			t.Errorf("got %q", got)
+		}
+	})
 	t.Run("a cell stays on its row and in its column", func(t *testing.T) {
 		var tb table
 		given := []string{"T-1", "label ci\nT-2  spoofed", "a\tb", "windows\r\nline"}

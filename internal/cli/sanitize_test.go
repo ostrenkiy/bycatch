@@ -379,6 +379,52 @@ func TestSanitizerOnRandomInput(t *testing.T) {
 	}
 }
 
+// printedLen is the length of what the writer prints, for any text: what is lined up
+// with it lines up on the screen.
+func TestPrintedLenIsWhatTheWriterPrints(t *testing.T) {
+	check := func(text string) {
+		t.Helper()
+		if got, want := printedLen(text), utf8.RuneCountInString(sanitised(t, text)); got != want {
+			t.Fatalf("printedLen(%q) = %d; the writer prints %d characters", text, got, want)
+		}
+	}
+	for _, text := range []string{"", "plain", "né 日本 🚀", corpus, hostile, "cut off \xe2\x82", "\xff", "a\tb\nc"} {
+		check(text)
+	}
+	// Every rune by itself: one character, or the length of its escape.
+	for r := rune(0); r <= unicode.MaxRune; r++ {
+		if !utf8.ValidRune(r) {
+			continue
+		}
+		want := 1
+		if escapes(r) {
+			want = len(appendEscaped(nil, r))
+			if escapedLen(r) != want {
+				t.Fatalf("escapedLen(%U) = %d; the escape is %q", r, escapedLen(r), appendEscaped(nil, r))
+			}
+		}
+		if got := printedLen(string(r)); got != want {
+			t.Fatalf("printedLen of %U alone = %d, want %d", r, got, want)
+		}
+	}
+	// Every byte that is no rune by itself.
+	for b := 0x80; b <= 0xff; b++ {
+		check(string([]byte{'a', byte(b), 'z'}))
+	}
+	rng := rand.New(rand.NewPCG(5, 6))
+	alphabet := []string{
+		"a", " ", "\n", "\t", "é", "日", "🚀", "\ufe0f", "\x1b", "\r", "\x00", "\x7f", "\u0085", "\u202e", "\u200d",
+		"\u2028", "\ufeff", "\U000e0041", "\U000e0080", "\xff", "\xc3", "\xe2\x82", "\xf0\x9f", "\x80", `\`, "x1b",
+	}
+	for range 2000 {
+		var in strings.Builder
+		for n := rng.IntN(40); n > 0; n-- {
+			in.WriteString(alphabet[rng.IntN(len(alphabet))])
+		}
+		check(in.String())
+	}
+}
+
 // The same properties for a fuzzer: any bytes, cut anywhere. Run it with
 // go test -fuzz FuzzSanitizer ./internal/cli; the seeds run with every go test.
 func FuzzSanitizer(f *testing.F) {

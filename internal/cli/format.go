@@ -197,8 +197,10 @@ func field(width int, label, text string) string {
 	return strings.TrimRight(b.String(), " ")
 }
 
+// padRight fills s up with blanks to width characters, as it will be printed (see
+// printedLen).
 func padRight(s string, width int) string {
-	if n := utf8.RuneCountInString(s); n < width {
+	if n := printedLen(s); n < width {
 		return s + strings.Repeat(" ", width-n)
 	}
 	return s
@@ -219,6 +221,11 @@ const maxPad = 40
 // A row is one line. A cell is expected to arrive as one (through title, flat or the
 // like); a line break or a tab that is still in it is printed as a space, so that a
 // row stays a row and a column a column whatever a command hands in.
+//
+// A column is as wide as its cells are when printed. The writer behind every command
+// spells out what has no place on a terminal (sanitize.go), so a cell that holds such
+// a character comes out longer than it went in, and it is that length the columns go
+// by: the rows line up on the screen, which is where they are read.
 type table struct {
 	rows [][]string
 }
@@ -248,7 +255,7 @@ func (t *table) String() string {
 			if i == len(widths) {
 				widths = append(widths, 0)
 			}
-			if n := utf8.RuneCountInString(cell); n > widths[i] && n <= maxPad {
+			if n := printedLen(cell); n > widths[i] && n <= maxPad {
 				widths[i] = n
 			}
 		}

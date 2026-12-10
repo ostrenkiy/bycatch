@@ -108,6 +108,50 @@ func appendHex4(dst []byte, v rune) []byte {
 	return append(dst, hexDigits[v>>12&0xf], hexDigits[v>>8&0xf], hexDigits[v>>4&0xf], hexDigits[v&0xf])
 }
 
+// escapedLen is the number of characters appendEscaped appends for r.
+func escapedLen(r rune) int {
+	switch {
+	case r < 0x80:
+		return len(`\x1b`)
+	case r <= 0xffff:
+		return len(`\u202e`)
+	default:
+		return len(`\U000e0041`)
+	}
+}
+
+// printedLen returns how many characters s takes up once the writer has printed it:
+// one for each rune that passes, and the length of its escape for each rune or byte
+// that does not. What is lined up in columns is measured with this and not with the
+// count of its runes: a cell with a soft hyphen in it comes out five characters longer
+// than it went in, and everything behind it on the row would stand that far off.
+func printedLen(s string) int {
+	n := 0
+	for i := 0; i < len(s); {
+		b := s[i]
+		if b < utf8.RuneSelf {
+			if escapes(rune(b)) {
+				n += escapedLen(rune(b))
+			} else {
+				n++
+			}
+			i++
+			continue
+		}
+		r, size := utf8.DecodeRuneInString(s[i:])
+		switch {
+		case r == utf8.RuneError && size == 1:
+			n += escapedLen(0) // a byte that belongs to no rune: \xNN
+		case escapes(r):
+			n += escapedLen(r)
+		default:
+			n++
+		}
+		i += size
+	}
+	return n
+}
+
 // sanitizer is the writer in front of a terminal. It passes what it is given through,
 // with the runes that escapes names replaced by their visible form.
 //

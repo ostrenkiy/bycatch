@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/ostrenkiy/tq/internal/api"
 	"github.com/ostrenkiy/tq/internal/brand"
@@ -145,6 +146,54 @@ func TestQueryErrors(t *testing.T) {
 			t.Errorf("want the three hints of a missing project, init last:\n%s", r.Stderr)
 		}
 	})
+}
+
+// The rows of a result line up whatever their cells hold. A cell is printed bare, so
+// what the writer spells out in it (a soft hyphen that came with text from a web page,
+// the joiner of an emoji, an escape sequence) makes it longer on the screen than in the
+// store, and the columns go by what is on the screen.
+func TestQueryColumnsLineUpWhenACellIsEscaped(t *testing.T) {
+	x := newTestCLI(t)
+	x.Fake.reply(api.OpQuery, api.QueryResult{
+		Columns: []string{"title", "COL2"},
+		Rows: [][]any{
+			{"plain title", "COL2"},
+			{"co\u00adoperate", "COL2"},                 // a soft hyphen
+			{"zero\u200bwidth space", "COL2"},           // a zero-width space
+			{"pair \U0001f9d1\u200d\U0001f4bb", "COL2"}, // an emoji joined by U+200D
+			{"\ufeffstarts with a mark", "COL2"},        // a byte order mark
+			{"hidden\U000e0080 text", "COL2"},           // a code point reserved as invisible
+			{"red \x1b[31malert\x1b[0m", "COL2"},        // and the hostile kind
+			{"ends the table", "COL2"},
+		},
+	})
+	r := x.run("query", "SELECT title, state FROM tasks")
+	if r.Code != api.ExitOK || r.Stderr != "" {
+		t.Fatalf("exit %d, stderr %q", r.Code, r.Stderr)
+	}
+	want := "title                     COL2\n" +
+		"plain title               COL2\n" +
+		`co\u00adoperate           COL2` + "\n" +
+		`zero\u200bwidth space     COL2` + "\n" +
+		"pair \U0001f9d1" + `\u200d` + "\U0001f4bb             COL2\n" +
+		`\ufeffstarts with a mark  COL2` + "\n" +
+		`hidden\U000e0080 text     COL2` + "\n" +
+		`red \x1b[31malert\x1b[0m  COL2` + "\n" +
+		"ends the table            COL2\n"
+	if r.Stdout != want {
+		t.Errorf("stdout:\n%s\nwant:\n%s", r.Stdout, want)
+	}
+	// Where the second column starts, counted in characters as the table counts them.
+	lines := strings.Split(strings.TrimSuffix(r.Stdout, "\n"), "\n")
+	for _, line := range lines {
+		i := strings.LastIndex(line, "COL2")
+		if i < 0 {
+			t.Fatalf("a line without its second cell: %q", line)
+		}
+		if at := utf8.RuneCountInString(line[:i]); at != 26 {
+			t.Errorf("the second column starts at %d, in the header at 26: %q", at, line)
+		}
+	}
 }
 
 func TestQueryCell(t *testing.T) {

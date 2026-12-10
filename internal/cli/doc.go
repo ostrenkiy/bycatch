@@ -115,7 +115,7 @@
 // Titles, notes, names, outcomes, the cells of a query and the messages of errors were
 // written by other sessions and people, or come from a server. They are data and are
 // printed as data (DESIGN section 7). Two things happen without a command file doing
-// anything, and one is the command file's to do:
+// anything, and two are the command file's to do:
 //
 //   - Every writer the framework hands out is a sanitising writer (sanitize.go):
 //     c.Stdout and c.Stderr, and so c.Printf, c.Println, c.Hints and the printing of
@@ -138,6 +138,9 @@
 //     has one line for it. Text that keeps its lines (a why, the body of a note) is
 //     printed through field or as it is: its line breaks are its own, and nothing else
 //     in it reaches a terminal unescaped.
+//   - A character that is escaped is longer on the screen than in the string. table and
+//     padRight measure a cell as it will be printed; a command that lines text up or
+//     holds it to a length by its own count does the same with printedLen.
 //
 // # Help
 //
