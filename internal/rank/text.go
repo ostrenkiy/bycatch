@@ -11,6 +11,7 @@ type token struct {
 	norm  string // word in American spelling
 	stem  string // Porter stem of norm
 	glued bool   // joined to the word before it: snake_case, kebab-case, a.b, a/b or camelCase
+	hump  bool   // joined to it with nothing in between: the next hump of a camelCase word
 	apart bool   // parted from the word before it by a comma, colon, bracket or the like
 	ext   bool   // follows a dot, as a file extension does
 }
@@ -49,12 +50,35 @@ func tokenize(text string) []token {
 		t := token{word: w, norm: american(w)}
 		t.stem = stem(t.norm)
 		t.glued = len(toks) > 0 && strings.Trim(gap, "-_./") == ""
+		t.hump = len(toks) > 0 && gap == ""
 		t.apart = !t.glued && strings.TrimSpace(gap) != ""
 		t.ext = t.glued && strings.HasSuffix(gap, ".")
 		toks = append(toks, t)
 		i, end = j-1, j
 	}
 	return toks
+}
+
+// indexStems are the words of a text as the full-text index holds them. The index parts
+// words at punctuation only and stems each as written, where tokenize also parts
+// camelCase, keeps a number whole with its points and stems the American spelling.
+func indexStems(toks []token) []string {
+	out := make([]string, 0, len(toks))
+	for i := 0; i < len(toks); i++ {
+		t := toks[i]
+		if (i+1 == len(toks) || !toks[i+1].hump) && t.norm == t.word && !strings.ContainsAny(t.word, ".,") {
+			out = append(out, t.stem)
+			continue
+		}
+		word := t.word
+		for ; i+1 < len(toks) && toks[i+1].hump; i++ {
+			word += toks[i+1].word
+		}
+		for _, part := range strings.FieldsFunc(word, func(r rune) bool { return r == '.' || r == ',' }) {
+			out = append(out, stem(part))
+		}
+	}
+	return out
 }
 
 // american rewrites the regular British -ise spellings (organisation, normalise,
@@ -110,11 +134,12 @@ var sourceExt = map[string]bool{"go": true, "js": true, "jsx": true, "ts": true,
 	"cpp": true, "cs": true, "php": true, "sh": true, "md": true, "txt": true}
 
 var (
-	concepts = map[string]string{}   // stem -> its concept
-	exact    = map[string]string{}   // word as written -> its concept, for "!" entries
-	phrases  = map[string]string{}   // stem of the joined words of a phrase -> its concept
-	forms    = map[string][]string{} // concept -> the ways the table writes it, for search
-	stops    = map[string]bool{}     // words and stems that are dropped
+	concepts  = map[string]string{}     // stem -> its concept
+	exact     = map[string]string{}     // word as written -> its concept, for "!" entries
+	phrases   = map[string]string{}     // stem of the joined words of a phrase -> its concept
+	forms     = map[string][]string{}   // concept -> the ways the table writes it, for search
+	formStems = map[string][][]string{} // concept -> the same as the index holds them (indexStems)
+	stops     = map[string]bool{}       // words and stems that are dropped
 )
 
 func init() {
@@ -149,13 +174,11 @@ func init() {
 			}
 			// The index stems word by word: one entry stands for its inflections, but
 			// "time out" and "timeout" are two different things to search for.
-			stems := make([]string, len(toks))
-			for i, t := range toks {
-				stems[i] = t.stem
-			}
+			stems := indexStems(toks)
 			if search := strings.Join(stems, " "); !seen[search] {
 				seen[search] = true
 				forms[name] = append(forms[name], strings.TrimSuffix(e, "!"))
+				formStems[name] = append(formStems[name], stems)
 			}
 		}
 	}
@@ -196,9 +219,11 @@ var prefixes = []string{"auto", "mis", "multi", "non", "sub"}
 // A word also gets alternative readings, which count when the other task uses them:
 // the word run together with a neighbour ("web socket" is websocket, "GitHub" is github),
 // and the base of a word built on a combining prefix (autosave is a save).
-func terms(text string) []term {
+func terms(text string) []term { return termsOf(tokenize(text)) }
+
+// termsOf is terms for a text that is tokenized already.
+func termsOf(toks []token) []term {
 	var out []term
-	toks := tokenize(text)
 next:
 	for i := 0; i < len(toks); i++ {
 		for n := min(3, len(toks)-i); n >= 2; n-- {

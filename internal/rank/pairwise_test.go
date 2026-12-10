@@ -102,6 +102,28 @@ func pairByPair(t *testing.T, r rank.Ranker, f *eval.Fixture, company func(i int
 	return d
 }
 
+// TestAliasesReachTheRanker runs the measuring protocol on a task with an alias: the
+// eval seeds the aliases of a fixture as core stores them, and a wording that matches
+// only the alias is a hit.
+func TestAliasesReachTheRanker(t *testing.T) {
+	pair := eval.Pair{ID: "third",
+		Stored: eval.Task{Title: "Stabilise the auth suite", Aliases: []string{"Login test fails randomly"}},
+		Report: eval.Task{Title: "Login test fails randomly on CI after the runner upgrade"}}
+	background := []eval.Task{{Title: "Compress API responses with gzip"}, {Title: "Rate-limit login attempts per IP"}}
+	for _, withAlias := range []bool{true, false} {
+		if !withAlias {
+			pair.Stored.Aliases = nil
+		}
+		res, err := eval.Run(context.Background(), rank.Default(), &eval.Fixture{Background: background, Paraphrases: []eval.Pair{pair}}, t.TempDir())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if (res.Hits == 1) != withAlias {
+			t.Errorf("stored task with alias = %v: %s", withAlias, res)
+		}
+	}
+}
+
 // plainWordsOf are the words of a title, lower-cased, without the shortest.
 func plainWordsOf(title string) map[string]bool {
 	ws := map[string]bool{}

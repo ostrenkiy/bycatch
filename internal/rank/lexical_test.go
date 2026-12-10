@@ -312,8 +312,8 @@ func TestSiblingsAndPathsAreCandidates(t *testing.T) {
 	oldSibling := addTask(t, db, testTask{Title: "Invoice numbering", Parent: parent, Status: "done", ClosedAt: testNow.AddDate(-1, 0, 0)})
 
 	ms := duplicates(t, db, Draft{Title: "Send a User-Agent header", Parent: parent, Paths: []string{"pkg/httpx/client.go"}})
-	if want := []int64{sibling, samePath}; !reflect.DeepEqual(ids(ms), want) {
-		t.Fatalf("candidates %v, want %v (not %d, closed long ago)", ids(ms), want, oldSibling)
+	if want := []int64{samePath, sibling}; !reflect.DeepEqual(ids(ms), want) {
+		t.Fatalf("candidates %v, want %v: the one that shares a word first (not %d, closed long ago)", ids(ms), want, oldSibling)
 	}
 	if m := find(ms, sibling); m.Strong || !reflect.DeepEqual(m.Reasons, []string{"same parent"}) {
 		t.Errorf("sibling: %+v", m)
@@ -451,7 +451,7 @@ func TestOddInput(t *testing.T) {
 		t.Errorf("empty store: %v %v", ms, err)
 	}
 	addTask(t, db, testTask{Title: `Quote "this" AND (that) OR NOT * NEAR/2 ^col: -x {y}`})
-	addTask(t, db, testTask{Title: "Fix flaky login test"})
+	addTask(t, db, testTask{Title: "Fix flaky login test", Aliases: []string{`"`, "", `a"b ^c*`, "日本語", "login\x00test"}})
 	for _, title := range []string{
 		"", "   ", "the of and", `"`, `"unbalanced`, `AND OR NOT`, `col:value`, `{title} : x`, `a* b^2 (c) -d`,
 		`NEAR(login test, 5)`, "日本語のタイトル", "login\x00test", strings.Repeat("login test ", 200),

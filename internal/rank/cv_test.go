@@ -28,8 +28,9 @@ type devFixture struct {
 }
 
 // devOutcome is how far one report of the development fixture is from being stopped:
-// for a paraphrase the margin (shared - alone) of its own stored task, for an unrelated
-// report the largest margin of any stored task. Titles ruled out as parallel do not count.
+// for a paraphrase the largest margin at which its own stored task would still be a
+// strong match (evidence.lead), for an unrelated report the largest of any stored task.
+// Titles ruled out as parallel do not count.
 type devOutcome struct {
 	id         string
 	paraphrase bool
@@ -59,18 +60,14 @@ func devOutcomesIn(t testing.TB, db *sql.DB) []devOutcome {
 	}
 	var out []devOutcome
 	run := func(p devPair, paraphrase bool) {
-		found, err := lexical{}.evidence(context.Background(), db, draftOf(p.Report), testNow.AddDate(0, 0, -30))
+		found, err := lexical{minTasks: smallStore}.evidence(context.Background(), db, draftOf(p.Report), testNow.AddDate(0, 0, -30))
 		if err != nil {
 			t.Fatal(err)
 		}
 		o := devOutcome{id: p.ID, paraphrase: paraphrase, margin: math.Inf(-1)}
 		for _, e := range found {
-			m := e.shared - e.alone
-			if e.same {
-				m = math.Inf(1) // stopped at any margin
-			}
-			if !e.parallel && m > o.margin && (!paraphrase || e.id == stored[p.ID]) {
-				o.margin = m
+			if e.lead > o.margin && (!paraphrase || e.id == stored[p.ID]) {
+				o.margin = e.lead
 			}
 		}
 		out = append(out, o)
