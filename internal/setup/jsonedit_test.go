@@ -2,6 +2,7 @@ package setup
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math/rand"
 	"os"
@@ -716,4 +717,51 @@ func TestRemoveCannotTellAnEmptyContainerFromAMissingOne(t *testing.T) {
 	install(t, Options{Root: dir, Harnesses: []Harness{Claude}})
 	remove(t, Options{Root: dir, Harnesses: []Harness{Claude}})
 	sameTree(t, "after install and remove behind a link", tree(t, dir), before)
+}
+
+// Taking an entry out means reading the file again, so the time a removal takes grows
+// with the square of how often a file holds init's entries. A file that holds them a few
+// thousand times is still cleaned; one that holds them tens of thousands of times would
+// keep --remove busy for many minutes, so it is left as it is and reported, like any
+// file whose entries cannot be taken out, once the work has reached a bound.
+func TestRemoveGivesUpOnAFileThatHoldsTheEntriesTooOften(t *testing.T) {
+	settings := func(copies int) string {
+		return `{"permissions": {"allow": [` + strings.Repeat(`"Bash(tq prime *)", `, copies) + `"Bash(ls)"]}}` + "\n"
+	}
+	const cleaned = `{"permissions": {"allow": ["Bash(ls)"]}}` + "\n"
+
+	// Far more copies than any file has by accident, and still within the bound.
+	if removeWork != 1<<28 {
+		t.Fatalf("the bound is %d bytes", removeWork)
+	}
+	out, removed, emptied, err := removeEntries([]byte(settings(2000)), everything())
+	if err != nil || !removed || emptied || string(out) != cleaned {
+		t.Errorf("two thousand copies: removed=%v emptied=%v err=%v, %d bytes left", removed, emptied, err, len(out))
+	}
+
+	// The bound itself, lowered so that reaching it takes no time.
+	defer func(work int) { removeWork = work }(removeWork)
+	removeWork = 1 << 20
+	if out, _, _, err := removeEntries([]byte(settings(100)), everything()); err != nil || string(out) != cleaned {
+		t.Errorf("a hundred copies under the lowered bound: %v", err)
+	}
+	many := settings(5000)
+	_, _, _, err = removeEntries([]byte(many), everything())
+	var left *leftError
+	if !errors.As(err, &left) || !errors.Is(err, errTooMany) {
+		t.Fatalf("five thousand copies under the lowered bound: err %v, want errTooMany", err)
+	}
+	dir := repo(t, map[string]string{".claude/settings.json": many, ".tq.toml": projectFileText("p")})
+	res := remove(t, Options{Root: dir, Harnesses: []Harness{Claude}})
+	a := action(t, res, ".claude/settings.json")
+	if a.Action != ActionSkipped || !strings.Contains(a.Note, "so many thousand times") || !strings.Contains(a.Note, "take them out by hand") {
+		t.Errorf("remove reports %+v, want skipped with the reason and what to do", a)
+	}
+	if got := readFile(t, dir, ".claude/settings.json"); got != many {
+		t.Error("the file was changed")
+	}
+	// Install is not held up by such a file: it looks once, and adds what is missing.
+	if a := action(t, install(t, Options{Root: dir, Harnesses: []Harness{Claude}}), ".claude/settings.json"); a.Action != ActionUpdated {
+		t.Errorf("install reports %+v, want updated", a)
+	}
 }

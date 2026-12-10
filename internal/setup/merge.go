@@ -430,6 +430,17 @@ type leftError struct{ err error }
 func (e *leftError) Error() string { return e.err.Error() }
 func (e *leftError) Unwrap() error { return e.err }
 
+// removeWork bounds what taking entries out of one file may cost, in bytes read. Every
+// entry that goes means reading the file again, which is the guard against ever writing
+// one that is not JSON. A file as init leaves it holds its entries once and costs a few
+// thousand bytes; one that holds them tens of thousands of times would keep a removal
+// busy for an hour. Such a file is left as it is, and reported, within a second or so.
+// It is a variable so that a test can reach the bound without that second.
+var removeWork = 1 << 28
+
+// errTooMany is a file that holds more of init's entries than removeWork allows for.
+var errTooMany = errors.New("it holds entries of init's so many thousand times that taking them out would take too long")
+
 // removeEntries returns src without init's entries. emptied reports that they were all
 // the file held: out is then the file with an empty top level, and a caller that owns
 // the file deletes it instead of writing that.
@@ -442,13 +453,16 @@ func removeEntries(src []byte, k known) (out []byte, removed, emptied bool, err 
 	if err != nil {
 		return nil, false, false, err
 	}
-	for {
+	for work := 0; ; work += len(d.src) {
 		n, err := d.ours(k)
 		if err != nil {
 			return nil, false, false, &leftError{err}
 		}
 		if n == nil {
 			return d.src, removed, false, nil
+		}
+		if work > removeWork {
+			return nil, false, false, &leftError{errTooMany}
 		}
 		gone, err := d.drop(n)
 		if err != nil {
