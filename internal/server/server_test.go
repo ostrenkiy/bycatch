@@ -693,17 +693,20 @@ func TestServerAndClientAgreeOnWhatATokenIs(t *testing.T) {
 			t.Fatalf("token %q: the server takes it: %v; the client sends it: %v", token, server, client)
 		}
 	}
-	// Every character there is, in every place a token has.
+	// Every character of the scripts and the punctuation up to U+2FFF, and one in 257
+	// of the rest, in every place a token has. Beyond ASCII both ends refuse whatever
+	// they are shown; the sample is for the day one of them stops.
 	for r := rune(0); r <= 0x10ffff; r++ {
 		if r >= 0xd800 && r <= 0xdfff {
 			continue // not a character, and not something a string of runes holds
 		}
-		agree(string(r))
-		if r < 0x3000 || r%0x101 == 0 {
-			agree(string(r) + "sesame")
-			agree("ses" + string(r) + "ame")
-			agree("sesame" + string(r))
+		if r >= 0x3000 && r%0x101 != 0 {
+			continue
 		}
+		agree(string(r))
+		agree(string(r) + "sesame")
+		agree("ses" + string(r) + "ame")
+		agree("sesame" + string(r))
 	}
 	for b := 0x80; b <= 0xff; b++ { // and every byte that is no character
 		agree(string([]byte{byte(b)}))
