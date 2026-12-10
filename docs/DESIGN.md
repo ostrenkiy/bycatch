@@ -456,7 +456,7 @@ and `--help`. List commands also take `--limit N`; `show`, `claim` and `prime` t
 
 | Command | Arguments and flags |
 | --- | --- |
-| `init` | `[--project NAME] [--only claude\|codex] [--no-allow] [--remove]` |
+| `init` | `[--project NAME] [--only claude\|codex\|project] [--no-allow] [--remove]` |
 | `prime` | `[--limit N] [--max-tokens N]` |
 | `add` | `TITLE [--why TEXT] [--done-when TEXT]… [--priority 0-3] [--parent T] [--blocks T]… [--blocked-by T]… [--label L]… [--path P]… [--keyword K]… [--for PERSON] [--while T] [--new] [--dup-of T] [--related T]…` |
 | `claim` | `T \| --next [--label L]… [--ttl DURATION] [--self-check] [--max-tokens N]` |
@@ -712,7 +712,9 @@ snippet to add by hand. `--remove` applies the same test before it edits or dele
 
 `init` is idempotent (a second run reports every path as unchanged and changes no byte),
 writes through a temporary file and rename, creates the data directory, and never writes
-user-level or global files. `--only claude` or `--only codex` limits it. After writing it
+user-level or global files. `--only claude` or `--only codex` limits it to one harness
+(the `AGENTS.md` block belongs to the Codex set); `--only project` writes the project file
+alone, for people who installed the plugin and want no project hooks beside it. After writing it
 prints what a person still has to do: trust the folder in Claude Code; in Codex trust the
 project and review the two hooks in `/hooks`. When run inside a harness sandbox that
 protects `.claude/`, `.codex/` or `.agents/`, it says so instead of failing halfway.
