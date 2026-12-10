@@ -61,14 +61,14 @@ func kinds(res api.GroomResult) []string {
 
 // messy is a backlog with one finding of each kind.
 type messy struct {
-	w                       *world
-	agent, maria            *actor
-	first, second           string // filed apart although alike
-	bare, bareByPerson      string // no done-when
-	goal, orphan            string // the goal was canceled, the child lives on
-	stuck, stuckQuestion    string // bounced three times
-	parked, oldQuestion     string // a question nobody answered for three days
-	freshTask, freshQuesion string // a question asked just now: not a finding
+	w                        *world
+	agent, maria             *actor
+	first, second            string // filed apart although alike
+	bare, bareByPerson       string // no done-when
+	goal, orphan             string // the goal was canceled, the child lives on
+	stuck, stuckQuestion     string // bounced three times
+	parked, oldQuestion      string // a question nobody answered for three days
+	freshTask, freshQuestion string // a question asked just now: not a finding
 }
 
 func messyBacklog(t *testing.T) *messy {
@@ -108,7 +108,7 @@ func messyBacklog(t *testing.T) *messy {
 
 	// A question asked a moment ago is nobody's finding yet.
 	m.freshTask = a.file("Pick a colour")
-	m.freshQuesion = a.ask(m.freshTask, "Blue or green?").Question.ID
+	m.freshQuestion = a.ask(m.freshTask, "Blue or green?").Question.ID
 	return m
 }
 
@@ -143,6 +143,10 @@ func TestGroomReportsEachKind(t *testing.T) {
 		if f.Kind != w.kind || !equal(f.IDs, w.ids) || f.Reason != w.reason || !equal(f.Suggest, w.suggest) || f.WaitingOn != w.waitingOn {
 			t.Errorf("finding %d:\n   got %+v\n  want %+v", i, f, w)
 		}
+	}
+	// A question asked a moment ago is not old, and its task is not a finding either.
+	if hasFinding(res, api.FindingOldQuestion, m.freshQuestion) || hasFinding(res, api.FindingStuck, m.freshTask) {
+		t.Errorf("a question asked just now is reported: %v", kinds(res))
 	}
 	// Those an agent can fix make up Total; those that wait on a person count in
 	// Waiting only.
