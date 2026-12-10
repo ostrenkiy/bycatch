@@ -2,8 +2,8 @@ package rank
 
 import (
 	"context"
-	"database/sql"
 	"encoding/json"
+	"errors"
 	"math"
 	"sort"
 	"strings"
@@ -62,8 +62,8 @@ func newDoc(title, tags string) doc {
 	for _, t := range terms(tags) {
 		add(t)
 	}
-	// "orders table: add an index" names its scope before the colon. A statement before
-	// a colon ("Search ignores accents: ...") is longer than a scope.
+	// "orders table: add an index" names its scope before the colon. More than three
+	// words before a colon are a statement ("Scheduler test is flaky: ..."), not a scope.
 	if head, _, ok := strings.Cut(title, ": "); ok && len(tokenize(head)) <= 3 {
 		for i, t := range terms(head) {
 			if i >= len(d.title) || d.title[i].key != t.key {
@@ -96,7 +96,11 @@ func overlap(a, b doc, skip int, weight func(term) float64) (shared, alone float
 	for _, t := range a.title[skip:] {
 		if w := weight(t); b.has(t) {
 			shared += w
-			words = append(words, t.text)
+			word := t.text
+			if other, ok := b.text[t.key]; ok && stem(other) != stem(word) {
+				word += "~" + other // a synonym: say what it was matched with
+			}
+			words = append(words, word)
 		} else {
 			alone += w
 		}
@@ -175,46 +179,12 @@ func (r lexical) evidence(ctx context.Context, q Queryer, d Draft, closedSince t
 	if w.tasks == 0 {
 		return nil, nil
 	}
-
-	// Candidates: keyword search over titles and tags, then siblings and same-path tasks.
-	paths, _ := json.Marshal(append([]string{}, d.Paths...))
-	const columns = `t.id, t.title, s.tags, COALESCE(t.parent_id = ?1, 0),
-       EXISTS (SELECT 1 FROM tag g WHERE g.task_id = t.id AND g.kind = 'path'
-                  AND g.value IN (SELECT value FROM json_each(?2)))`
-	const live = `t.id <> ?3 AND t.dup_of IS NULL AND (t.status IN ('open','active') OR t.closed_at >= ?4)`
-	args := []any{d.Parent, string(paths), d.Exclude, closedSince.Unix()}
-	var cands []candidate
-	if query := searchQuery(draft); query != "" {
-		rows, err := q.QueryContext(ctx, `
-SELECT `+columns+`
-  FROM task_search s JOIN task t ON t.id = s.rowid
- WHERE task_search MATCH ?5 AND `+live+`
- ORDER BY s.rank LIMIT ?6`, append(args, query, searchLimit)...)
-		if cands, err = scan(rows, err, cands); err != nil {
-			return nil, err
-		}
+	cands, err := candidates(ctx, q, d, w.searchQuery(draft, r.margin), closedSince)
+	if err != nil || w.err != nil {
+		return nil, errors.Join(err, w.err)
 	}
-	if d.Parent != 0 || len(d.Paths) > 0 {
-		rows, err := q.QueryContext(ctx, `
-SELECT `+columns+`
-  FROM task t JOIN task_search s ON s.rowid = t.id
- WHERE t.id IN (SELECT id FROM task WHERE parent_id = ?1
-                UNION
-                SELECT task_id FROM tag WHERE kind = 'path' AND value IN (SELECT value FROM json_each(?2)))
-   AND `+live+`
- ORDER BY t.id DESC LIMIT ?5`, append(args, extraLimit)...)
-		if cands, err = scan(rows, err, cands); err != nil {
-			return nil, err
-		}
-	}
-
 	var out []evidence
-	seen := map[int64]bool{}
 	for _, c := range cands {
-		if seen[c.id] {
-			continue
-		}
-		seen[c.id] = true
 		other := newDoc(c.title, c.tags)
 		skip := sharedScope(draft, other)
 		// The report's title against the candidate, then the candidate's title against
@@ -245,19 +215,57 @@ type candidate struct {
 	sibling, path bool
 }
 
-func scan(rows *sql.Rows, err error, into []candidate) ([]candidate, error) {
+// candidates reads the tasks to compare with d: the best full-text matches of query,
+// the siblings of d.Parent and the tasks filed with one of d.Paths; among them only
+// tasks that are open, active or closed since closedSince, and neither d.Exclude nor a
+// task merged into another (its title lives on as an alias of the survivor).
+func candidates(ctx context.Context, q Queryer, d Draft, query string, closedSince time.Time) ([]candidate, error) {
+	const live = `t.id <> ? AND t.dup_of IS NULL AND (t.status IN ('open','active') OR t.closed_at >= ?)`
+	paths, _ := json.Marshal(append([]string{}, d.Paths...))
+	var sources []string
+	var args []any
+	if query != "" {
+		sources = append(sources, `
+SELECT id FROM (SELECT s.rowid AS id FROM task_search s JOIN task t ON t.id = s.rowid
+                 WHERE task_search MATCH ? AND `+live+` ORDER BY s.rank LIMIT ?)`)
+		args = append(args, query, d.Exclude, closedSince.Unix(), searchLimit)
+	}
+	if d.Parent != 0 {
+		sources = append(sources, `
+SELECT id FROM (SELECT id FROM task WHERE parent_id = ? ORDER BY id DESC LIMIT ?)`)
+		args = append(args, d.Parent, extraLimit)
+	}
+	if len(d.Paths) > 0 {
+		sources = append(sources, `
+SELECT id FROM (SELECT task_id AS id FROM tag WHERE kind = 'path' AND value IN (SELECT value FROM json_each(?))
+                 ORDER BY task_id DESC LIMIT ?)`)
+		args = append(args, string(paths), extraLimit)
+	}
+	if len(sources) == 0 {
+		return nil, nil
+	}
+	rows, err := q.QueryContext(ctx, `
+SELECT t.id, t.title, s.tags, COALESCE(t.parent_id = ?, 0),
+       EXISTS (SELECT 1 FROM tag g WHERE g.task_id = t.id AND g.kind = 'path'
+                  AND g.value IN (SELECT value FROM json_each(?)))
+  FROM (`+strings.Join(sources, " UNION ")+`) hit
+  JOIN task t ON t.id = hit.id
+  JOIN task_search s ON s.rowid = t.id
+ WHERE `+live+`
+ ORDER BY t.id`, append(append([]any{d.Parent, string(paths)}, args...), d.Exclude, closedSince.Unix())...)
 	if err != nil {
-		return into, err
+		return nil, err
 	}
 	defer rows.Close()
+	var out []candidate
 	for rows.Next() {
 		var c candidate
 		if err := rows.Scan(&c.id, &c.title, &c.tags, &c.sibling, &c.path); err != nil {
-			return into, err
+			return nil, err
 		}
-		into = append(into, c)
+		out = append(out, c)
 	}
-	return into, rows.Err()
+	return out, rows.Err()
 }
 
 // weigher turns the number of stored tasks that mention a term into a weight.
@@ -270,8 +278,9 @@ type weigher struct {
 }
 
 // weight is inverse document frequency scaled to 0..1: 1 for a term no stored task
-// mentions, about one half for a term in every hundredth task of ten thousand, near 0 for
-// a term in all of them. The count comes from the full-text index.
+// mentions, one half for a term in a hundred tasks of ten thousand, near 0 for a term in
+// all of them. The count comes from the full-text index. On this scale weights add up to
+// "as rare as": two terms of weight one half are together as telling as one unseen term.
 func (w *weigher) weight(t term) float64 {
 	if x, ok := w.known[t.key]; ok {
 		return x
@@ -305,23 +314,54 @@ func matchTerm(t term) string {
 	return `"` + strings.Join(fs, `" OR "`) + `"`
 }
 
-// searchQuery is the full-text query for the candidates of d: any term of its title or
-// tags, in the title or tags of a stored task.
-func searchQuery(d doc) string {
-	var parts []string
-	for key, text := range d.text {
-		parts = append(parts, matchTerm(term{key: key, text: text}))
+// searchQuery is the full-text query for the candidates of d: stored tasks whose title or
+// tags mention a term of d's title or tags, best match over all the terms first.
+//
+// A strong candidate shares terms that weigh at least the margin. The commonest terms of
+// d, as long as they weigh less than that together, therefore cannot make one alone, and
+// a candidate must mention one of the others. That keeps "test" or "add" from pulling
+// thousands of rows through the ranking in a large store.
+func (w *weigher) searchQuery(d doc, margin float64) string {
+	type part struct {
+		match  string
+		weight float64
 	}
-	for whole := range d.whole {
-		if !strings.HasPrefix(whole, "=") {
-			parts = append(parts, `"`+whole+`" *`) // "web socket" also finds websocket
-		}
+	var parts []part
+	for key, text := range d.text {
+		t := term{key: key, text: text}
+		parts = append(parts, part{matchTerm(t), w.weight(t)})
 	}
 	if len(parts) == 0 {
 		return ""
 	}
-	sort.Strings(parts)
-	return "{title tags} : (" + strings.Join(parts, " OR ") + ")"
+	sort.Slice(parts, func(i, j int) bool {
+		if parts[i].weight != parts[j].weight {
+			return parts[i].weight < parts[j].weight
+		}
+		return parts[i].match < parts[j].match
+	})
+	common, sum := 0, 0.0
+	for common < len(parts)-1 && sum+parts[common].weight < margin {
+		sum += parts[common].weight
+		common++
+	}
+	var all, needed []string
+	for i, p := range parts {
+		all = append(all, p.match)
+		if i >= common {
+			needed = append(needed, p.match)
+		}
+	}
+	for whole := range d.whole {
+		if !strings.HasPrefix(whole, "=") {
+			needed = append(needed, `"`+whole+`" *`) // "web socket" also finds websocket
+		}
+	}
+	sort.Strings(needed[len(parts)-common:])
+	if common == 0 {
+		return "{title tags} : (" + strings.Join(needed, " OR ") + ")"
+	}
+	return "{title tags} : ((" + strings.Join(needed, " OR ") + ") AND (" + strings.Join(all, " OR ") + "))"
 }
 
 // Lessons implements Ranker: lessons that share a path or a label with d come first, the
@@ -330,8 +370,12 @@ func (lexical) Lessons(ctx context.Context, q Queryer, d Draft, limit int) ([]in
 	if limit <= 0 {
 		return nil, nil
 	}
-	query := searchQuery(newDoc(d.Title, d.Why+" "+strings.Join(d.Keywords, " ")))
-	query = strings.TrimPrefix(query, "{title tags} : ")
+	var parts []string
+	for key, text := range newDoc(d.Title, d.Why+" "+strings.Join(d.Keywords, " ")).text {
+		parts = append(parts, matchTerm(term{key: key, text: text}))
+	}
+	sort.Strings(parts)
+	query := strings.Join(parts, " OR ")
 	if query == "" {
 		query = `""` // matches nothing: only paths and labels can find a lesson
 	}

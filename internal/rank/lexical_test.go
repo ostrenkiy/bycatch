@@ -1,0 +1,363 @@
+package rank
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+	"reflect"
+	"strings"
+	"testing"
+)
+
+// find returns the match for a task, or a zero Match.
+func find(ms []Match, id int64) Match {
+	for _, m := range ms {
+		if m.TaskID == id {
+			return m
+		}
+	}
+	return Match{}
+}
+
+func ids(ms []Match) []int64 {
+	out := []int64{}
+	for _, m := range ms {
+		out = append(out, m.TaskID)
+	}
+	return out
+}
+
+// TestSpecExample is scenario 2 of the spec: the second report of the same flaky test,
+// in different words, must be stopped.
+func TestSpecExample(t *testing.T) {
+	db := newStore(t)
+	id := addTask(t, db, testTask{Title: "Fix flaky login test"})
+	ms := duplicates(t, db, Draft{Title: "Login test fails randomly"})
+	if len(ms) != 1 || ms[0].TaskID != id || !ms[0].Strong {
+		t.Fatalf("want one strong match for task %d, got %+v", id, ms)
+	}
+	if ms[0].Score < 0.5 || ms[0].Score > 1 {
+		t.Errorf("score %v: a strong match scores between one half and one", ms[0].Score)
+	}
+	if want := []string{"shared words: login, test, randomly~flaky"}; !reflect.DeepEqual(ms[0].Reasons, want) {
+		t.Errorf("reasons %q, want %q", ms[0].Reasons, want)
+	}
+
+	// The same holds in a store with other work in it, including other login work.
+	for _, title := range []string{
+		"Login form shows no error message on a wrong password", "Rate-limit login attempts per IP",
+		"Flaky: TestCheckoutAppliesCoupon times out on CI", "Add unit tests for billing proration",
+		"Upgrade React from 17 to 18", "CSV export times out for accounts with more than 50k rows",
+	} {
+		addTask(t, db, testTask{Title: title})
+	}
+	ms = duplicates(t, db, Draft{Title: "Login test fails randomly"})
+	if len(ms) == 0 || ms[0].TaskID != id || !ms[0].Strong {
+		t.Fatalf("in a fuller store: want task %d first and strong, got %+v", id, ms)
+	}
+	for _, m := range ms[1:] {
+		if m.Strong {
+			t.Errorf("task %d is strong too: %v", m.TaskID, m.Reasons)
+		}
+	}
+}
+
+func TestDifferentWorkIsNotStrong(t *testing.T) {
+	db := newStore(t)
+	for _, title := range []string{
+		"ParseDuration panics on empty input",
+		"orders table: add a foreign key from customer_id to customers",
+		"Add retry with exponential backoff to outbound webhook delivery",
+		"Document all environment variables in the README",
+		"Admin dashboard: show active users per tenant",
+		"Fix flaky login test",
+	} {
+		addTask(t, db, testTask{Title: title})
+	}
+	for _, report := range []string{
+		"ParseDuration silently accepts negative values",
+		"orders table: make customer_id NOT NULL",
+		"Add an idempotency key header to outbound webhook deliveries",
+		"Fail fast at startup when a required environment variable is missing",
+		"Admin dashboard: let support impersonate a user",
+		"Flaky signup test: confirmation email assertion races the mailer",
+		"Rate-limit login attempts per IP",
+	} {
+		for _, m := range duplicates(t, db, Draft{Title: report}) {
+			if m.Strong {
+				t.Errorf("%q was stopped by task %d (%v, score %.2f)", report, m.TaskID, m.Reasons, m.Score)
+			}
+			if m.Score < 0 || m.Score > 1 {
+				t.Errorf("%q: score %v out of range", report, m.Score)
+			}
+		}
+	}
+}
+
+// A terse report matches a long title, and a long report a terse title: the better
+// covered of the two titles decides.
+func TestContainmentEitherWay(t *testing.T) {
+	db := newStore(t)
+	long := addTask(t, db, testTask{Title: "api pods restart under load because the liveness probe times out"})
+	terse := addTask(t, db, testTask{Title: "Race condition in cache warmup"})
+	addTask(t, db, testTask{Title: "Paginate the activity feed with cursors instead of offsets"})
+
+	ms := duplicates(t, db, Draft{Title: "liveness probe timeout restarts api pods"})
+	if m := find(ms, long); !m.Strong {
+		t.Errorf("terse report against a long title: %+v", ms)
+	}
+	ms = duplicates(t, db, Draft{Title: "go test -race: concurrent map writes in warmCache() when two warmups overlap"})
+	if m := find(ms, terse); !m.Strong {
+		t.Errorf("long report against a terse title: %+v", ms)
+	}
+}
+
+func TestWhichTasksAreConsidered(t *testing.T) {
+	db := newStore(t)
+	for i := 0; i < 40; i++ { // other work, so that the words of the title are not in every task
+		addTask(t, db, testTask{Title: fmt.Sprintf("Unrelated chore number %d", i)})
+	}
+	title := "Fix flaky login test"
+	open := addTask(t, db, testTask{Title: title})
+	active := addTask(t, db, testTask{Title: title, Status: "active"})
+	closedLately := addTask(t, db, testTask{Title: title, Status: "done", ClosedAt: testNow.AddDate(0, 0, -3)})
+	addTask(t, db, testTask{Title: title, Status: "done", ClosedAt: testNow.AddDate(0, 0, -90)})
+	canceledLately := addTask(t, db, testTask{Title: title, Status: "canceled", ClosedAt: testNow.AddDate(0, 0, -1)})
+	addTask(t, db, testTask{Title: title, Status: "canceled", ClosedAt: testNow.AddDate(0, 0, -1), DupOf: open})
+	self := addTask(t, db, testTask{Title: title})
+
+	d := Draft{Title: "Login test fails randomly", Exclude: self}
+	ms := duplicates(t, db, d)
+	if want := []int64{open, active, closedLately, canceledLately}; !reflect.DeepEqual(ids(ms), want) {
+		t.Fatalf("considered %v, want %v: open, active and recently closed, not old, merged or excluded", ids(ms), want)
+	}
+	for _, m := range ms {
+		if !m.Strong {
+			t.Errorf("task %d: %+v", m.TaskID, m)
+		}
+	}
+	// The boundary: closed exactly at closedSince is still in.
+	since := testNow.AddDate(0, 0, -3)
+	ms, err := Default().Duplicates(context.Background(), db, d, since)
+	if err != nil || find(ms, closedLately).TaskID == 0 {
+		t.Errorf("closed at closedSince must be considered: %v %v", ids(ms), err)
+	}
+}
+
+func TestSiblingsAndPathsAreCandidates(t *testing.T) {
+	db := newStore(t)
+	parent := addTask(t, db, testTask{Title: "Ship the billing rework"})
+	sibling := addTask(t, db, testTask{Title: "Proration for downgrades", Parent: parent})
+	samePath := addTask(t, db, testTask{Title: "Set a default timeout on the shared HTTP client", Paths: []string{"pkg/httpx/client.go"}})
+	addTask(t, db, testTask{Title: "Unrelated chore", Paths: []string{"pkg/other.go"}})
+	oldSibling := addTask(t, db, testTask{Title: "Invoice numbering", Parent: parent, Status: "done", ClosedAt: testNow.AddDate(-1, 0, 0)})
+
+	ms := duplicates(t, db, Draft{Title: "Send a User-Agent header", Parent: parent, Paths: []string{"pkg/httpx/client.go"}})
+	if want := []int64{sibling, samePath}; !reflect.DeepEqual(ids(ms), want) {
+		t.Fatalf("candidates %v, want %v (not %d, closed long ago)", ids(ms), want, oldSibling)
+	}
+	if m := find(ms, sibling); m.Strong || !reflect.DeepEqual(m.Reasons, []string{"same parent"}) {
+		t.Errorf("sibling: %+v", m)
+	}
+	// The words of a path count as words of the task: the candidate's title says "client".
+	if m := find(ms, samePath); m.Strong || !reflect.DeepEqual(m.Reasons, []string{"shared words: client", "same path"}) {
+		t.Errorf("same path: %+v", m)
+	}
+	// A shared path makes a candidate, never a strong one on its own: two changes to
+	// one file are usually two pieces of work.
+	ms = duplicates(t, db, Draft{Title: "Shared HTTP client should send a User-Agent header", Paths: []string{"pkg/httpx/client.go"}})
+	if m := find(ms, samePath); m.Strong || len(m.Reasons) != 2 || m.Reasons[1] != "same path" {
+		t.Errorf("same file, different change: %+v", m)
+	}
+}
+
+func TestKeywordsAndAliasesAreSearched(t *testing.T) {
+	db := newStore(t)
+	merged := addTask(t, db, testTask{Title: "Stabilise the auth suite", Aliases: []string{"Login test fails randomly"}})
+	tagged := addTask(t, db, testTask{Title: "Postgres connection pool exhausted during traffic spikes", Keywords: []string{"pgbouncer", "max_connections"}})
+	addTask(t, db, testTask{Title: "Compress API responses with gzip"})
+
+	if m := find(duplicates(t, db, Draft{Title: "login test randomly failing"}), merged); !m.Strong {
+		t.Errorf("a report that repeats a merged report must match the surviving task: %+v", m)
+	}
+	ms := duplicates(t, db, Draft{Title: "pgbouncer runs out of connections"})
+	if m := find(ms, tagged); m.TaskID == 0 || len(m.Reasons) == 0 || !strings.Contains(m.Reasons[0], "pgbouncer") {
+		t.Errorf("a filer's keyword must find the task: %+v", ms)
+	}
+}
+
+func TestSharedScopeIsNoEvidence(t *testing.T) {
+	a := newDoc("orders table: add a foreign key from customer_id to customers", "")
+	b := newDoc("orders table: make customer_id NOT NULL", "")
+	c := newDoc("Dark mode: chart tooltips are unreadable", "")
+	d := newDoc("TestParseConfig failing on windows-latest: path separator", "")
+	if got := sharedScope(a, b); got != 2 {
+		t.Errorf("orders table: shared scope %d, want 2", got)
+	}
+	if got := sharedScope(a, c); got != 0 {
+		t.Errorf("different scopes: %d", got)
+	}
+	if len(d.scope) != 0 {
+		t.Errorf("more than three words before a colon are a statement, not a scope: %v", d.scope)
+	}
+	if e := newDoc("orders table:", ""); sharedScope(e, e) != 0 {
+		t.Error("a title that is only a scope has nothing else to compare")
+	}
+	one := func(term) float64 { return 1 }
+	shared, alone, words := overlap(b, a, sharedScope(a, b), one)
+	if shared != 2 || alone != 1 || !reflect.DeepEqual(words, []string{"customer", "id"}) {
+		t.Errorf("overlap past the scope: shared %v alone %v words %v", shared, alone, words)
+	}
+	shared, alone, _ = overlap(b, a, 0, one)
+	if shared != 4 || alone != 1 {
+		t.Errorf("overlap with the scope: shared %v alone %v", shared, alone)
+	}
+}
+
+func TestWeightFollowsRarity(t *testing.T) {
+	db := newStore(t)
+	for i := 0; i < 50; i++ {
+		title := "Tidy the importer"
+		if i < 5 {
+			title = "Tidy the exporter widget"
+		}
+		addTask(t, db, testTask{Title: title, Why: "zebra"})
+	}
+	w := &weigher{ctx: context.Background(), q: db, tasks: 50, known: map[string]float64{}}
+	weigh := func(word string) float64 { return w.weight(terms(word)[0]) }
+	unseen, why, rare, common := weigh("giraffe"), weigh("zebra"), weigh("exporter"), weigh("importer")
+	if unseen != 1 || why != 1 {
+		t.Errorf("a word no title or tag has weighs 1, got %v and %v (the why is not counted)", unseen, why)
+	}
+	if !(rare < unseen && common < rare && common > 0) {
+		t.Errorf("weights must fall with frequency: unseen %v, 5 of 50 %v, 45 of 50 %v", unseen, rare, common)
+	}
+	if w.err != nil {
+		t.Fatal(w.err)
+	}
+}
+
+// The commonest terms of a report cannot make a strong match alone, so the search asks
+// for one of the others; the result must not change, only the work.
+func TestSearchSkipsCommonTerms(t *testing.T) {
+	db := newStore(t)
+	for i := 0; i < 300; i++ {
+		addTask(t, db, testTask{Title: "Add test for module"})
+	}
+	want := addTask(t, db, testTask{Title: "Add test for the zebra exporter module"})
+	w := &weigher{ctx: context.Background(), q: db, tasks: 301, known: map[string]float64{}}
+	query := w.searchQuery(newDoc("zebra exporter module test", ""), strongMargin)
+	if !strings.Contains(query, " AND ") || strings.Count(query, `"module"`) != 1 {
+		t.Errorf("common terms must only rank, not select: %s", query)
+	}
+	ms := duplicates(t, db, Draft{Title: "zebra exporter module test"})
+	if len(ms) == 0 || ms[0].TaskID != want || !ms[0].Strong {
+		t.Errorf("want task %d first and strong, got %+v", want, ms)
+	}
+	if ms = duplicates(t, db, Draft{Title: "module test"}); len(ms) != resultLimit {
+		t.Errorf("a report of common words alone still lists candidates: %d", len(ms))
+	}
+	for _, m := range ms {
+		if m.Strong {
+			t.Errorf("two words that 300 tasks share must not stop a report: %+v", m)
+		}
+	}
+}
+
+func TestOddInput(t *testing.T) {
+	db := newStore(t)
+	ctx := context.Background()
+	if ms, err := Default().Duplicates(ctx, db, Draft{Title: "anything"}, testNow); err != nil || len(ms) != 0 {
+		t.Errorf("empty store: %v %v", ms, err)
+	}
+	addTask(t, db, testTask{Title: `Quote "this" AND (that) OR NOT * NEAR/2 ^col: -x {y}`})
+	addTask(t, db, testTask{Title: "Fix flaky login test"})
+	for _, title := range []string{
+		"", "   ", "the of and", `"`, `"unbalanced`, `AND OR NOT`, `col:value`, `{title} : x`, `a* b^2 (c) -d`,
+		`NEAR(login test, 5)`, "日本語のタイトル", "login\x00test", strings.Repeat("login test ", 200),
+	} {
+		if _, err := Default().Duplicates(ctx, db, Draft{Title: title, Keywords: []string{title}, Paths: []string{title}}, testNow); err != nil {
+			t.Errorf("Duplicates(%q): %v", title, err)
+		}
+		if _, err := Default().Lessons(ctx, db, Draft{Title: title, Why: title, Labels: []string{title}}, 3); err != nil {
+			t.Errorf("Lessons(%q): %v", title, err)
+		}
+	}
+	first := duplicates(t, db, Draft{Title: "Quote that login test"})
+	for i := 0; i < 5; i++ {
+		if again := duplicates(t, db, Draft{Title: "Quote that login test"}); !reflect.DeepEqual(first, again) {
+			t.Fatalf("not deterministic:\n%+v\n%+v", first, again)
+		}
+	}
+}
+
+func addLesson(t testing.TB, db *sql.DB, body string, keywords, labels, paths []string) int64 {
+	t.Helper()
+	res, err := db.Exec(`INSERT INTO note(kind, body, lesson_kind, actor, actor_kind, created_at)
+		VALUES('lesson', ?, 'gotcha', 'test', 'agent', ?)`, body, testNow.Unix())
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, _ := res.LastInsertId()
+	for kind, vals := range map[string][]string{"keyword": keywords, "label": labels, "path": paths} {
+		for _, v := range vals {
+			if _, err := db.Exec(`INSERT INTO note_tag(note_id, kind, value) VALUES(?, ?, ?)`, id, kind, v); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	tags := strings.Join(append(append(append([]string{}, keywords...), labels...), paths...), " ")
+	if _, err := db.Exec(`INSERT INTO lesson_search(rowid, body, tags) VALUES(?, ?, ?)`, id, body, tags); err != nil {
+		t.Fatal(err)
+	}
+	return id
+}
+
+func TestLessons(t *testing.T) {
+	db := newStore(t)
+	ctx := context.Background()
+	lessons := func(d Draft, limit int) []int64 {
+		t.Helper()
+		got, err := Default().Lessons(ctx, db, d, limit)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	if got := lessons(Draft{Title: "Login test fails randomly"}, 3); len(got) != 0 {
+		t.Errorf("no lessons stored: %v", got)
+	}
+	text := addLesson(t, db, "Flaky tests here are almost always the shared clock; inject a fake one", []string{"intermittent"}, nil, nil)
+	path := addLesson(t, db, "The session store must be closed before the pool", nil, nil, []string{"internal/auth/session.go"})
+	both := addLesson(t, db, "Login needs the PKCE verifier", nil, []string{"auth"}, []string{"internal/auth/session.go"})
+	other := addLesson(t, db, "Prefer table-driven tests for parsers", nil, []string{"parser"}, nil)
+	old := addLesson(t, db, "Login test is flaky: rerun it", nil, []string{"auth"}, []string{"internal/auth/session.go"})
+	newer := addLesson(t, db, "Unrelated note about CSV exports", nil, nil, nil)
+	if _, err := db.Exec(`UPDATE note SET superseded_by = ? WHERE id = ?`, newer, old); err != nil {
+		t.Fatal(err)
+	}
+	// A note that is not a lesson never comes back, whatever it says.
+	task := addTask(t, db, testTask{Title: "Fix flaky login test"})
+	if _, err := db.Exec(`INSERT INTO note(task_id, kind, body, actor, actor_kind, created_at)
+		VALUES(?, 'progress', 'login test still flaky', 'test', 'agent', 1)`, task); err != nil {
+		t.Fatal(err)
+	}
+
+	d := Draft{Title: "Login test fails randomly", Labels: []string{"auth"}, Paths: []string{"internal/auth/session.go"}}
+	if got, want := lessons(d, 10), []int64{both, path, text, other}; !reflect.DeepEqual(got, want) {
+		t.Errorf("lessons %v, want %v: two shared tags, one shared tag, then text overlap, best first", got, want)
+	}
+	if got, want := lessons(d, 2), []int64{both, path}; !reflect.DeepEqual(got, want) {
+		t.Errorf("limit 2: %v, want %v", got, want)
+	}
+	if got := lessons(d, 0); len(got) != 0 {
+		t.Errorf("limit 0: %v", got)
+	}
+	// Synonyms reach lessons too: "sporadic" is the filer's "intermittent".
+	if got, want := lessons(Draft{Title: "Sporadic failure in the importer"}, 3), []int64{text}; !reflect.DeepEqual(got, want) {
+		t.Errorf("by keyword synonym: %v, want %v", got, want)
+	}
+	if got, want := lessons(Draft{Paths: []string{"internal/auth/session.go"}}, 3), []int64{both, path}; !reflect.DeepEqual(got, want) {
+		t.Errorf("by path alone: %v, want %v", got, want)
+	}
+}

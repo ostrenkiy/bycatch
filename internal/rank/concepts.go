@@ -13,7 +13,7 @@ package rank
 // unrelated word: "https!" because the stem of https is http.
 const conceptTable = `
 # symptoms
-flaky, flake, flakey, intermittent, sporadic, nondeterministic, non deterministic, unstable, instability, stable, stability, unreliable, reliable, random, randomly, sometimes, occasionally, transient, deflake, now and then, once in a while
+flaky, flake, flakey, intermittent, sporadic, nondeterministic, non deterministic, unstable, instability, stable, stability, unreliable, reliable, random, randomly, sometimes, occasionally, transient, deflake, now and then
 crash, panic, segfault, seg fault, sigsegv, coredump, core dump, exception, uncaught, unhandled, traceback, stacktrace, stack trace, fatal, throw, thrown, die, dies, dying, blow up, fall over
 hang, hung, freeze, froze, frozen, stuck, deadlock, livelock, unresponsive, stall, not responding, never returns, never finishes, never completes, infinite loop, endless loop, lock up
 slow, slowly, slowdown, slow down, sluggish, latency, lag, laggy, performance!, perf, speed, speedup, speed up, fast, faster, quick, quicker, optimize, bottleneck, takes forever, takes too long
