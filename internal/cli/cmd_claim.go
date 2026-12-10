@@ -69,7 +69,12 @@ func runClaim(c *Context) error {
 			Hint("%s", brand.Cmd("claim", "--next")))
 	case args.Next:
 	case a.More():
+		sound := c.err == nil
 		args.Task = a.ID(api.PrefixTask)
+		if sound && c.err != nil {
+			// Not an id: the likeliest slip is `claim next`, the switch without its dashes.
+			c.err.Hint("for the top of the ready queue: %s", brand.Cmd("claim", "--next"))
+		}
 		if len(args.Labels) > 0 {
 			c.Fail(usagef("--label chooses among ready tasks for --next; %s is named outright", args.Task).
 				Hint("%s", brand.Cmd("claim", args.Task)))
@@ -107,12 +112,7 @@ func runClaim(c *Context) error {
 	c.Printf("%s", briefText(c.Now(), res.Brief, args.MaxTokens))
 	// Subagents share a session id, so a second --next takes a second task; this is
 	// where the session sees how many it holds.
-	c.Printf("%s", briefTasks("also held by this session", res.AlsoHeld, func(t api.TaskSummary) string {
-		if t.Claim == nil {
-			return ""
-		}
-		return "until " + c.ClockTime(t.Claim.ExpiresAt)
-	}))
+	c.Printf("%s", briefTasks("also held by this session", res.AlsoHeld, claimUntil(c)))
 	claimSkipped(c, res.Skipped)
 	return nil
 }
@@ -180,6 +180,7 @@ func claimNothing(c *Context, args api.ClaimArgs, res api.ClaimResult) {
 	if q := res.Queue; q != nil {
 		c.Println(field(briefLabel, "queue", claimQueue(*q)))
 	}
+	c.Printf("%s", briefTasks("held by this session", res.AlsoHeld, claimUntil(c)))
 	c.Printf("%s", briefTasks("held by other sessions", res.Held, func(t api.TaskSummary) string {
 		if t.Claim == nil {
 			return ""
@@ -187,6 +188,17 @@ func claimNothing(c *Context, args api.ClaimArgs, res api.ClaimResult) {
 		return briefHolder(*t.Claim) + " until " + c.ClockTime(t.Claim.ExpiresAt)
 	}))
 	claimSkipped(c, res.Skipped)
+}
+
+// claimUntil is what a list of the session's own tasks says about each: until when its
+// claim lasts.
+func claimUntil(c *Context) func(api.TaskSummary) string {
+	return func(t api.TaskSummary) string {
+		if t.Claim == nil {
+			return ""
+		}
+		return "until " + c.ClockTime(t.Claim.ExpiresAt)
+	}
 }
 
 // claimQueue renders the counts of live work by state, zeros included, so that the

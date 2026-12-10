@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -98,6 +99,7 @@ func TestClaimUsage(t *testing.T) {
 		{name: "a label with a task", args: []string{"claim", "T-41", "--label", "ci"}, wantErr: "--label chooses among ready tasks for --next; T-41 is named outright"},
 		{name: "a blank label", args: []string{"claim", "--next", "--label", " "}, wantErr: "--label is empty"},
 		{name: "a question id", args: []string{"claim", "Q-7"}, wantErr: `"Q-7" is not a task id`},
+		{name: "the switch without its dashes", args: []string{"claim", "next"}, wantErr: `"next" is not an id`, wantHint: "for the top of the ready queue: " + brand.Cmd("claim", "--next")},
 		{name: "two tasks", args: []string{"claim", "T-41", "T-42"}, wantErr: `unexpected argument "T-42"`},
 		{name: "a lifetime that is no duration", args: []string{"claim", "T-41", "--ttl", "soon"}, wantErr: `--ttl: "soon" is not a duration`, wantHint: "30m, 8h, 36h or 3d"},
 		{name: "a lifetime under a second", args: []string{"claim", "T-41", "--ttl", "500ms"}, wantErr: "--ttl: a claim has to last at least one second"},
@@ -203,12 +205,16 @@ func TestClaimNothingToHandOut(t *testing.T) {
 			Claim: &api.Claim{Session: "0b5c6f0e-7d1a-4c3b-9a2e-5f6d7c8b9a01", Actor: "claude-code", ClaimedAt: writeAgo(time.Hour), ExpiresAt: testNow.Add(2 * time.Hour)}},
 	}
 	res := api.ClaimResult{
-		Queue:   &api.QueueCounts{Ready: 1, Active: 2, Blocked: 1, Waiting: 3, Stuck: 1, Goals: 2, NoCriteria: 4},
+		Queue: &api.QueueCounts{Ready: 1, Active: 2, Blocked: 1, Waiting: 3, Stuck: 1, Goals: 2, NoCriteria: 4},
+		AlsoHeld: []api.TaskSummary{{ID: "T-190", Title: "Document the export flag", Status: api.StatusActive, State: api.StateActive, Priority: 2, EffectivePriority: 2,
+			Claim: &api.Claim{Session: testSession, Actor: testActor, ClaimedAt: writeAgo(time.Hour), ExpiresAt: testNow.Add(7 * time.Hour), Yours: true}}},
 		Held:    held,
 		Skipped: []api.Skipped{{ID: "T-12", Reason: "you did its children"}},
 	}
 	writeSame(t, "claim --next", writeText(t, api.OpClaim, res, "claim", "--next"), `nothing to claim
 queue    ready 1 · active 2 · blocked 1 · waiting 3 · stuck 1 · goals 2 · no-criteria 4
+held by this session
+  T-190  p2  "Document the export flag"  until 21:10 UTC
 held by other sessions
   T-41  p1  "Fix flaky login test"    b7c1 (codex) until 22:10 UTC
   T-52  p3  "Bump parser dependency"  0b5c6f0e (claude-code) until 16:10 UTC
@@ -220,6 +226,21 @@ skipped  T-12  you did its children
 	writeSame(t, "claim --next --label", writeText(t, api.OpClaim, empty, "claim", "--next", "--label", "ci", "--label", "docs"), `nothing to claim with label ci or docs
 queue    ready 0 · active 0 · blocked 0 · waiting 0 · stuck 0 · goals 0 · no-criteria 0
 `)
+}
+
+// The help names the defaults, so it has to name the ones the code uses.
+func TestClaimAndShowHelpNameTheDefaults(t *testing.T) {
+	claim, show := commandHelp(registry["claim"]), commandHelp(registry["show"])
+	if want := "else " + span(project.DefaultClaimTTL) + "."; !strings.Contains(claim, want) {
+		t.Errorf("the help of claim does not give the default lifetime as %q", want)
+	}
+	budget := "(default " + strconv.Itoa(briefDefaultBudget) + ")"
+	if !strings.Contains(claim, budget) || !strings.Contains(show, budget) {
+		t.Errorf("the help of claim and of show should give the budget as %q", budget)
+	}
+	if claimDefaultTTL != int(project.DefaultClaimTTL/time.Second) {
+		t.Errorf("the default lifetime is %v, the tests assume %d seconds", project.DefaultClaimTTL, claimDefaultTTL)
+	}
 }
 
 func TestClaimJSON(t *testing.T) {

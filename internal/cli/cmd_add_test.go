@@ -73,7 +73,8 @@ func TestAddUsage(t *testing.T) {
 	writeUsageTable(t, "add", []writeUsageCase{
 		{name: "no title", args: []string{"add"}, wantErr: "missing title"},
 		{name: "a blank title", args: []string{"add", "  "}, wantErr: "the title is empty"},
-		{name: "a title that was not quoted", args: []string{"add", "Export", "CSV"}, wantErr: `unexpected argument "CSV"`, wantHint: "in quotes"},
+		{name: "a title that was not quoted", args: []string{"add", "Export", "CSV"}, wantErr: `unexpected argument "CSV": add takes one argument, the title`, wantHint: "a title with spaces goes in quotes"},
+		{name: "a body after the title, as in a commit message", args: []string{"add", "Export CSV", "Users ask for it weekly."}, wantErr: `unexpected argument "Users ask for it weekly."`, wantHint: "the reason goes in --why"},
 		{name: "a priority out of range", args: []string{"add", "x", "--priority", "4"}, wantErr: "--priority runs from 0 (most urgent) to 3, got 4"},
 		{name: "a priority in words", args: []string{"add", "x", "--priority", "high"}, wantErr: `--priority takes a whole number, not "high"`},
 		{name: "file it and fold it", args: []string{"add", "x", "--new", "--dup-of", "T-41"}, wantErr: "--new files the task and --dup-of T-41 folds it into another", wantHint: "keep --dup-of T-41 if it is the same work"},

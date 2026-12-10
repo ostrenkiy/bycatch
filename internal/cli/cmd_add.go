@@ -79,6 +79,12 @@ func runAdd(c *Context) error {
 		p := writePriority(c)
 		args.Priority = &p
 	}
+	if a.More() {
+		// Either a title that was not quoted or, as with a commit message, a body after
+		// the title: the hint has to cover both.
+		c.Fail(usagef("unexpected argument %s: add takes one argument, the title", quote(a.take())).
+			Hint("a title with spaces goes in quotes; the reason goes in --why, each criterion in --done-when"))
+	}
 	if args.New && args.DupOf != "" {
 		c.Fail(usagef("--new files the task and --dup-of %s folds it into another: they do not go together", args.DupOf).
 			Hint("keep --dup-of %s if it is the same work, --new if it is not", args.DupOf))

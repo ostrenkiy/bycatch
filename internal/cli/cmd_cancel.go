@@ -52,12 +52,19 @@ examples:
 func runCancel(c *Context) error {
 	a := c.Args()
 	args := api.CancelArgs{Task: a.ID(api.PrefixTask)}
-	args.Reason = writeReason(c, a.OptText("text"), "reason", "because")
+	text := a.OptText("text")
+	args.Reason = writeReason(c, text, "reason", "because")
 	args.DupOf = c.ID("dup-of", api.PrefixTask)
 	args.For = writePerson(c, "for")
 	args.Confirmed = c.ID("confirmed", api.PrefixQuestion)
 	id := writeHintID(args.Task, api.PrefixTask)
 	switch {
+	case api.LooksLikeID(text) && args.DupOf == "":
+		// `cancel T-87 T-41` is a merge that left out its flag. Taking T-41 for the
+		// reason would cancel T-87 outright, with a reason that says nothing.
+		c.Fail(usagef("%s is an id where the reason goes", text).
+			Hint("to merge %s into it: %s", id, brand.Cmd("cancel", id, "--dup-of", text)).
+			Hint("if that really is the reason, give it with --reason"))
 	case args.For != "" && args.Confirmed != "":
 		c.Fail(usagef("--for and --confirmed do not go together: one of them says who approved it").
 			Hint("keep --confirmed %s if a person approved it in that question", args.Confirmed).

@@ -79,7 +79,7 @@ func briefText(now time.Time, b *api.Brief, maxTokens int) string {
 	}
 
 	// The latest handoff an actor wrote is where the last session stopped: it gets its
-	// own label, ahead of the other notes.
+	// own label, ahead of the other notes. Notes arrive newest first.
 	handoff := -1
 	for i, n := range b.Notes {
 		if n.Kind == api.NoteHandoff && !n.Auto {
@@ -87,13 +87,15 @@ func briefText(now time.Time, b *api.Brief, maxTokens int) string {
 			break
 		}
 	}
+	if handoff >= 0 {
+		n := b.Notes[handoff]
+		labelled("handoff", briefWho(n.Session, n.Actor)+", "+ago(now, n.CreatedAt)+": "+briefBody(n))
+	}
 	var notes []string
 	for i, n := range b.Notes {
-		if i == handoff {
-			labelled("handoff", briefWho(n.Session, n.Actor)+", "+ago(now, n.CreatedAt)+": "+briefBody(n))
-			continue
+		if i != handoff {
+			notes = append(notes, briefNote(now, n))
 		}
-		notes = append(notes, briefNote(now, n))
 	}
 	labelled("notes", strings.Join(notes, "\n"))
 
