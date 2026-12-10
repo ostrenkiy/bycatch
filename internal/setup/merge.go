@@ -238,7 +238,8 @@ func (d *jsonDoc) ours(e entries) *jsonNode {
 }
 
 // removeEntries returns src without the entries. emptied reports that the entries were
-// all the file held; out is nil then and the file should be deleted.
+// all the file held: out is then the file with an empty top level, and a caller that
+// owns the file deletes it instead of writing that.
 func removeEntries(src []byte, e entries) (out []byte, removed, emptied bool, err error) {
 	d, err := openJSON(src)
 	if err != nil {
@@ -250,7 +251,10 @@ func removeEntries(src []byte, e entries) (out []byte, removed, emptied bool, er
 			return nil, false, false, err
 		}
 		if gone {
-			return nil, true, true, nil
+			if err := d.splice(d.root.start+1, d.root.end-1, ""); err != nil {
+				return nil, false, false, err
+			}
+			return d.src, true, true, nil
 		}
 		removed = true
 	}

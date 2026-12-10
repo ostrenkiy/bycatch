@@ -28,6 +28,7 @@ type change struct {
 	mode    fs.FileMode // its permission bits, which a rewrite keeps
 	content []byte      // what to write; unused when remove is set
 	remove  bool
+	link    string // for the removal of a symbolic link: its target, for putting it back
 }
 
 // fileError is a file operation that failed, named the way init reports paths.
@@ -38,8 +39,16 @@ type fileError struct {
 	left []string // files changed before the failure that could not be put back
 }
 
-// errIsDirectory is a directory standing where a file is expected.
-var errIsDirectory = errors.New("is a directory")
+var (
+	// errIsDirectory is a directory standing where a file is expected.
+	errIsDirectory = errors.New("is a directory")
+	// errEscapes is a symbolic link that points out of the repository.
+	errEscapes = errors.New("the link leads out of the repository")
+	// errLinkLoop is a chain of symbolic links that does not end.
+	errLinkLoop = errors.New("too many symbolic links")
+	// errLinkUnclear is a symbolic link whose target cannot be named with certainty.
+	errLinkUnclear = errors.New("the symbolic link passes through a directory that is missing or is itself a link")
+)
 
 // renameFile makes a prepared file visible under its real name. It is a variable so that
 // a test can make it fail part-way through a run.
@@ -125,10 +134,15 @@ func (t *tx) undo(n int) (left []string) {
 	for i := n - 1; i >= 0; i-- {
 		c := t.changes[i]
 		var err error
-		if c.existed {
+		switch {
+		case c.remove && c.link != "":
+			err = t.root.Symlink(c.link, native(c.path))
+		case c.existed:
 			err = t.restore(c)
-		} else if err = t.root.Remove(native(c.path)); errors.Is(err, fs.ErrNotExist) {
-			err = nil
+		default:
+			if err = t.root.Remove(native(c.path)); errors.Is(err, fs.ErrNotExist) {
+				err = nil
+			}
 		}
 		if err != nil {
 			left = append(left, c.path)

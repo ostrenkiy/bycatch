@@ -99,27 +99,20 @@ func TestUnwritableFileOutsideTheProtectedDirectories(t *testing.T) {
 	sameTree(t, "after the failed install", tree(t, dir), before)
 }
 
-// Writes never leave the repository: a link that points out of it is an error, and
-// nothing appears on the other side.
-func TestSymbolicLinkOutOfTheRepository(t *testing.T) {
-	for _, link := range []string{".claude", ".codex", ".agents", ".claude/skills", "AGENTS.md"} {
+// Writes never leave the repository: a directory on one of init's paths that is a link
+// out of it is an error, and nothing appears on the other side.
+func TestDirectoryLinkedOutOfTheRepository(t *testing.T) {
+	for _, link := range []string{".claude", ".codex", ".agents", ".claude/skills"} {
 		t.Run(link, func(t *testing.T) {
 			dir := repo(t, nil)
 			outside := t.TempDir()
-			target := outside
-			if link == "AGENTS.md" {
-				target = filepath.Join(outside, "elsewhere.md")
-				if err := os.WriteFile(target, []byte("not ours\n"), 0o644); err != nil {
-					t.Fatal(err)
-				}
-			}
 			if err := os.MkdirAll(filepath.Dir(filepath.Join(dir, link)), 0o755); err != nil {
 				t.Fatal(err)
 			}
-			if err := os.Symlink(target, filepath.Join(dir, link)); err != nil {
+			if err := os.Symlink(outside, filepath.Join(dir, link)); err != nil {
 				t.Fatal(err)
 			}
-			before, beyond := tree(t, dir), tree(t, outside)
+			before := tree(t, dir)
 
 			_, err := Install(Options{Root: dir, Rand: suffix()})
 			if err == nil {
@@ -130,12 +123,12 @@ func TestSymbolicLinkOutOfTheRepository(t *testing.T) {
 				t.Errorf("error: %s / %q", e.Message, e.Hints)
 			}
 			sameTree(t, "the repository", tree(t, dir), before)
-			sameTree(t, "the directory the link points to", tree(t, outside), beyond)
+			sameTree(t, "the directory the link points to", tree(t, outside), map[string]string{})
 
 			if _, err := Remove(Options{Root: dir}); err == nil {
 				t.Error("remove followed the link")
 			}
-			sameTree(t, "the directory the link points to, after remove", tree(t, outside), beyond)
+			sameTree(t, "the directory the link points to, after remove", tree(t, outside), map[string]string{})
 		})
 	}
 }

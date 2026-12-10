@@ -15,6 +15,7 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
 
@@ -251,72 +252,170 @@ func (r *run) report(path, action, note string) {
 	r.actions = append(r.actions, api.InitAction{Path: path, Action: action, Note: note})
 }
 
-// read returns a file's content and mode. A file that is not there is not an error.
-func (r *run) read(p string) (data []byte, mode fs.FileMode, exists bool) {
+// file is one path as planning found it.
+type file struct {
+	path    string // the path, as init reports it
+	real    string // where its bytes live: the path itself, or the end of the links that start at it
+	link    string // what the link at the path says it points to; empty when the path is not a link
+	present bool   // something stands at the path, be it a file or a link to nothing
+	exists  bool   // there is content to read
+	data    []byte
+	mode    fs.FileMode
+	blocked error // the link at the path cannot be followed, so the file was not read
+}
+
+// open reads a path. A file that is not there is not an error.
+func (r *run) open(p string) file {
+	f := file{path: p, real: p}
 	if r.err != nil {
-		return nil, 0, false
+		return f
 	}
-	info, err := r.root.Stat(native(p))
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil, 0, false
-	}
-	if err == nil && info.IsDir() {
-		err = &fs.PathError{Op: "read", Path: p, Err: errIsDirectory}
-	}
-	if err == nil {
-		data, err = r.root.ReadFile(native(p))
-	}
-	if err != nil {
+	if err := r.load(&f); err != nil {
 		r.fail(r.fileFailure(&fileError{op: "read", path: p, err: err}))
-		return nil, 0, false
+		return file{path: p, real: p}
 	}
-	return data, info.Mode(), true
+	return f
 }
 
-func (r *run) exists(p string) bool {
-	_, _, ok := r.read(p)
-	return ok
+func (r *run) load(f *file) error {
+	if err := r.follow(f); err != nil {
+		// A link that leads nowhere init may write is a property of that one path, not a
+		// failure of the run: what to do about it depends on whose file it is.
+		if errors.Is(err, errEscapes) || errors.Is(err, errLinkLoop) || errors.Is(err, errLinkUnclear) {
+			f.blocked = err
+			return nil
+		}
+		return err
+	}
+	info, err := r.root.Stat(native(f.real))
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		return nil
+	case err != nil:
+		return err
+	case info.IsDir():
+		return &fs.PathError{Op: "read", Path: f.path, Err: errIsDirectory}
+	}
+	f.data, err = r.root.ReadFile(native(f.real))
+	f.mode, f.exists = info.Mode(), err == nil
+	return err
 }
 
-// write plans new content for a file and reports it as created or updated.
-func (r *run) write(p string, old []byte, mode fs.FileMode, existed bool, content []byte, note string) {
+// follow finds where the bytes of a path live when the path itself is a symbolic link.
+// Repositories link one instruction file to another so that two harnesses read the same
+// text; a rewrite by rename would replace such a link with a plain file and quietly split
+// the two. So the link is followed here and the change is made to the file it names.
+// (Links in the directories of a path need no such care: os.Root follows those itself.)
+func (r *run) follow(f *file) error {
+	for hops := 0; ; hops++ {
+		info, err := r.root.Lstat(native(f.real))
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		f.present = true
+		if info.Mode()&fs.ModeSymlink == 0 {
+			return nil
+		}
+		if hops == 16 {
+			return &fs.PathError{Op: "follow", Path: f.path, Err: errLinkLoop}
+		}
+		target, err := r.root.Readlink(native(f.real))
+		if err != nil {
+			return err
+		}
+		if hops == 0 {
+			f.link = target
+		}
+		if f.real, err = r.linkTarget(f.real, filepath.ToSlash(target)); err != nil {
+			return err
+		}
+	}
+}
+
+// linkTarget names the file that the link at from points to, as a clean path from the
+// repository root. Cleaning "dir/../x" to "x" is right only when dir is not itself a link
+// to somewhere else, so the directory the cleaned path names is compared with the one
+// the path reaches as written; when they differ, or cannot be compared, the link is
+// reported instead of guessed at.
+func (r *run) linkTarget(from, target string) (string, error) {
+	if path.IsAbs(target) {
+		return "", &fs.PathError{Op: "follow", Path: from, Err: errEscapes}
+	}
+	raw := path.Dir(from) + "/" + target
+	clean := path.Clean(raw)
+	if clean == ".." || strings.HasPrefix(clean, "../") {
+		return "", &fs.PathError{Op: "follow", Path: from, Err: errEscapes}
+	}
+	asWritten, err := r.root.Stat(native(raw[:strings.LastIndexByte(raw, '/')]))
+	if err != nil {
+		return "", &fs.PathError{Op: "follow", Path: from, Err: errLinkUnclear}
+	}
+	cleaned, err := r.root.Stat(native(path.Dir(clean)))
+	if err != nil || !os.SameFile(asWritten, cleaned) {
+		return "", &fs.PathError{Op: "follow", Path: from, Err: errLinkUnclear}
+	}
+	return clean, nil
+}
+
+// write plans new content for a file and reports it as created or updated. The content
+// goes to where the file's bytes live, so a link at the path stays a link.
+func (r *run) write(f file, content []byte, note string) {
 	action := ActionCreated
-	if existed {
+	if f.exists {
 		action = ActionUpdated
 	}
-	r.report(p, action, note)
-	r.changes = append(r.changes, change{path: p, existed: existed, old: old, mode: mode, content: content})
+	if f.link != "" {
+		note = joinNotes("the path is a symbolic link; the change was made to "+f.real, note)
+	}
+	r.report(f.path, action, note)
+	r.changes = append(r.changes, change{path: f.real, existed: f.exists, old: f.data, mode: f.mode, content: content})
 }
 
-// delete plans the removal of a file and reports it.
-func (r *run) delete(p string, old []byte, mode fs.FileMode, note string) {
-	r.report(p, ActionRemoved, note)
-	r.changes = append(r.changes, change{path: p, existed: true, old: old, mode: mode, remove: true})
+// delete plans the removal of what stands at a path and reports it. For a link that is
+// the link: the file it points to belongs to whoever made the link.
+func (r *run) delete(f file, note string) {
+	if f.link != "" {
+		note = joinNotes("the path was a symbolic link; the link was removed, not the file it names", note)
+	}
+	r.report(f.path, ActionRemoved, note)
+	r.changes = append(r.changes, change{path: f.path, existed: true, old: f.data, mode: f.mode, link: f.link, remove: true})
+}
+
+// notFollowed says why a shared file behind a link was left alone. Such a file is someone
+// else's arrangement, like a settings file with comments: init reports it and goes on.
+func notFollowed(f file) string {
+	return "the path is a symbolic link that was not followed (" + reason(f.blocked) + "), so nothing was changed there"
 }
 
 // planOwned plans a file that is ours as a whole.
 func (r *run) planOwned(p, content string) {
-	data, mode, exists := r.read(p)
+	f := r.open(p)
 	switch {
 	case r.err != nil:
-	case exists && string(data) == content:
+	case f.blocked != nil:
+		// Without this file the setup would be missing a part, so the run stops.
+		r.fail(r.fileFailure(&fileError{op: "write", path: p, err: f.blocked}))
+	case f.exists && string(f.data) == content:
 		r.report(p, ActionUnchanged, "")
 	default:
-		r.write(p, data, mode, exists, []byte(content), "")
+		r.write(f, []byte(content), "")
 	}
 }
 
 // planClaudeSettings plans the hooks and the allow entries in .claude/settings.json.
 func (r *run) planClaudeSettings() {
-	data, mode, exists := r.read(claudeSettingsPath)
+	f := r.open(claudeSettingsPath)
 	if r.err != nil {
 		return
 	}
 	note := ""
-	if exists && enablesPlugin(data) {
+	if f.exists && enablesPlugin(f.data) {
 		note = "this file also enables the " + brand.Name + " plugin, which brings the same two hooks: with both in place each hook runs twice, so keep one of the two"
 	}
-	r.planEntries(claudeSettingsPath, data, mode, exists, claudeEntries(!r.opts.NoAllow), note)
+	r.planEntries(f, claudeEntries(!r.opts.NoAllow), note)
 }
 
 // enablesPlugin reports whether a Claude Code settings file switches our plugin on for
@@ -340,23 +439,28 @@ func enablesPlugin(settings []byte) bool {
 	return false
 }
 
-// planEntries plans the entries for a settings file that has been read. A file that
+// planEntries plans the entries for a settings file that others write too. A file that
 // cannot be edited safely is left alone, and the person is shown what to add. note is
 // something else worth saying about the file, whatever happens to it.
-func (r *run) planEntries(p string, data []byte, mode fs.FileMode, exists bool, e entries, note string) {
-	src := data
-	if !exists {
+func (r *run) planEntries(f file, e entries, note string) {
+	snippet := strings.TrimSuffix(formatJSON(e.value()), "\n")
+	if f.blocked != nil {
+		r.report(f.path, ActionSkipped, joinNotes(notFollowed(f)+". To finish by hand, merge this into the file it names:\n"+snippet, note))
+		return
+	}
+	src := f.data
+	if !f.exists {
 		src = emptyJSON
 	}
 	out, added, err := addEntries(src, e)
 	switch {
 	case err != nil:
-		r.report(p, ActionSkipped, joinNotes(fmt.Sprintf("%s, so it was left as it is. To finish by hand, merge this into it:\n%s",
-			describe(err), strings.TrimSuffix(formatJSON(e.value()), "\n")), note))
-	case exists && !added:
-		r.report(p, ActionUnchanged, note)
+		r.report(f.path, ActionSkipped, joinNotes(fmt.Sprintf("%s, so it was left as it is. To finish by hand, merge this into it:\n%s",
+			describe(err), snippet), note))
+	case f.exists && !added:
+		r.report(f.path, ActionUnchanged, note)
 	default:
-		r.write(p, data, mode, exists, out, note)
+		r.write(f, out, note)
 	}
 }
 
@@ -365,17 +469,19 @@ func (r *run) planEntries(p string, data []byte, mode fs.FileMode, exists bool, 
 // second form is not created next to the first.
 func (r *run) planCodexHooks() {
 	e := codexEntries()
-	cfgData, _, cfgExists := r.read(codexConfigPath)
-	data, mode, exists := r.read(codexHooksPath)
+	config := r.open(codexConfigPath)
+	f := r.open(codexHooksPath)
 	if r.err != nil {
 		return
 	}
 	var cfg codexConfig
-	if cfgExists {
-		cfg = readCodexConfig(cfgData)
+	if config.exists {
+		cfg = readCodexConfig(config.data)
 	}
 	switch {
-	case cfg.inline && exists && holdsAll(data, e):
+	case config.blocked != nil:
+		r.planEntries(f, e, codexConfigPath+" is a symbolic link that was not followed, so it could not be checked for hooks of its own")
+	case cfg.inline && f.exists && holdsAll(f.data, e):
 		// Both forms are there already and ours is in place; nothing to add to either.
 		r.report(codexHooksPath, ActionUnchanged, "")
 	case cfg.inline && cfg.hasOurs:
@@ -385,10 +491,9 @@ func (r *run) planCodexHooks() {
 			"%s already defines hooks, and Codex warns when a project has them in both places. Add this to %s instead:\n%s",
 			codexConfigPath, codexConfigPath, strings.TrimSuffix(inlineHooksSnippet(), "\n")))
 	case cfg.err != nil:
-		r.planEntries(codexHooksPath, data, mode, exists, e,
-			codexConfigPath+" is not valid TOML, so it could not be checked for hooks of its own; Codex does not start in a trusted project until it is fixed")
+		r.planEntries(f, e, codexConfigPath+" is not valid TOML, so it could not be checked for hooks of its own; Codex does not start in a trusted project until it is fixed")
 	default:
-		r.planEntries(codexHooksPath, data, mode, exists, e, "")
+		r.planEntries(f, e, "")
 	}
 }
 
@@ -412,12 +517,16 @@ const codexDocBudget = 32 * 1024
 
 // planAgents plans the block in AGENTS.md.
 func (r *run) planAgents() {
-	data, mode, exists := r.read(agentsPath)
-	override := r.exists(agentsOverridePath)
+	f := r.open(agentsPath)
+	override := r.open(agentsOverridePath).present
 	if r.err != nil {
 		return
 	}
-	out, err := addBlock(string(data), AgentsBlock())
+	if f.blocked != nil {
+		r.report(agentsPath, ActionSkipped, notFollowed(f)+". To finish by hand, add this to the file it names:\n"+AgentsBlock())
+		return
+	}
+	out, err := addBlock(string(f.data), AgentsBlock())
 	if err != nil {
 		r.report(agentsPath, ActionSkipped, fmt.Sprintf("%s (%s and %s), so it was left as it is. Fix or delete those lines, then run `%s` again",
 			err, brand.MarkerBegin(), brand.MarkerEnd(), r.command()))
@@ -431,11 +540,11 @@ func (r *run) planAgents() {
 	if blocks, _ := findBlocks(out); len(blocks) > 0 && blocks[0].end > codexDocBudget {
 		note = joinNotes(note, "the block sits beyond the first 32 KiB of "+agentsPath+", where Codex stops reading project instructions; move it, markers included, towards the top")
 	}
-	if exists && out == string(data) {
+	if f.exists && out == string(f.data) {
 		r.report(agentsPath, ActionUnchanged, note)
 		return
 	}
-	r.write(agentsPath, data, mode, exists, []byte(out), note)
+	r.write(f, []byte(out), note)
 }
 
 // planDataDir reports the data directory. It is created in apply, after everything in
@@ -460,38 +569,44 @@ func (r *run) planDataDir() {
 
 // planRemoveOwned plans the removal of a file that is ours as a whole.
 func (r *run) planRemoveOwned(p string) {
-	data, mode, exists := r.read(p)
+	f := r.open(p)
 	switch {
 	case r.err != nil:
-	case exists:
-		r.delete(p, data, mode, "")
+	case f.present:
+		r.delete(f, "")
 	default:
 		r.report(p, ActionUnchanged, "")
 	}
 }
 
 // planRemoveSettings plans taking our entries out of a settings file. A file that held
-// nothing else is deleted.
+// nothing else is deleted; when the path is a link, the file it names is left as an
+// empty object instead, since that file was someone's before init wrote to it.
 func (r *run) planRemoveSettings(p string) {
-	data, mode, exists := r.read(p)
+	f := r.open(p)
 	if r.err != nil {
 		return
 	}
-	if !exists {
+	if f.blocked != nil {
+		// init never wrote through this link, so nothing of ours is behind it.
+		r.report(p, ActionSkipped, notFollowed(f))
+		return
+	}
+	if !f.exists {
 		r.report(p, ActionUnchanged, "")
 		return
 	}
 	e := everything()
-	out, removed, emptied, err := removeEntries(data, e)
+	out, removed, emptied, err := removeEntries(f.data, e)
 	switch {
-	case err != nil && namesEntries(data, e):
+	case err != nil && namesEntries(f.data, e):
 		r.report(p, ActionSkipped, describe(err)+", so it was left as it is. It still names the hooks or the allow entries: take them out by hand")
 	case err != nil || !removed:
 		r.report(p, ActionUnchanged, "")
-	case emptied:
-		r.delete(p, data, mode, "")
+	case emptied && f.link == "":
+		r.delete(f, "")
 	default:
-		r.write(p, data, mode, true, out, "")
+		r.write(f, out, "")
 	}
 }
 
@@ -499,37 +614,41 @@ func (r *run) planRemoveSettings(p string) {
 // config file. That file is not edited: there is no way to change TOML in place without
 // reflowing it, and a config file Codex cannot parse stops it from starting.
 func (r *run) planRemoveInlineHooks() {
-	data, _, exists := r.read(codexConfigPath)
-	if r.err != nil || !exists {
+	f := r.open(codexConfigPath)
+	if r.err != nil || !f.exists {
 		return
 	}
-	if cfg := readCodexConfig(data); cfg.anyOurs {
+	if cfg := readCodexConfig(f.data); cfg.anyOurs {
 		r.report(codexConfigPath, ActionSkipped, "it defines the hooks itself, and this file is not edited. Take the hook tables that run `"+brand.Cmd("hook")+"` out by hand")
 	}
 }
 
 // planRemoveAgents plans taking the block out of AGENTS.md. A file that held nothing
-// else is deleted.
+// else is deleted, unless the path is a link to a file of someone's.
 func (r *run) planRemoveAgents() {
-	data, mode, exists := r.read(agentsPath)
+	f := r.open(agentsPath)
 	if r.err != nil {
 		return
 	}
-	if !exists {
+	if f.blocked != nil {
+		r.report(agentsPath, ActionSkipped, notFollowed(f))
+		return
+	}
+	if !f.exists {
 		r.report(agentsPath, ActionUnchanged, "")
 		return
 	}
-	out, err := removeBlocks(string(data))
+	out, err := removeBlocks(string(f.data))
 	switch {
 	case err != nil:
 		r.report(agentsPath, ActionSkipped, fmt.Sprintf("%s (%s and %s), so it was left as it is. Take the block out by hand",
 			err, brand.MarkerBegin(), brand.MarkerEnd()))
-	case out == string(data):
+	case out == string(f.data):
 		r.report(agentsPath, ActionUnchanged, "")
-	case strings.TrimSpace(out) == "":
-		r.delete(agentsPath, data, mode, "")
+	case strings.TrimSpace(out) == "" && f.link == "":
+		r.delete(f, "")
 	default:
-		r.write(agentsPath, data, mode, true, []byte(out), "")
+		r.write(f, []byte(out), "")
 	}
 }
 
@@ -538,17 +657,16 @@ func (r *run) planRemoveAgents() {
 // out of a repository whose Codex sessions still use the backlog must not disconnect
 // them, while removing the one harness that was set up should leave nothing behind.
 func (r *run) planRemoveProjectFile() (project string, gone bool) {
-	p := brand.ProjectFile()
-	data, mode, exists := r.read(p)
+	f := r.open(brand.ProjectFile())
 	if r.err != nil {
 		return "", false
 	}
 	action := &r.actions[0]
-	if !exists {
+	if !f.present {
 		action.Action = ActionUnchanged
 		return "", false
 	}
-	if pf, err := parseProjectFile(data); err == nil {
+	if pf, err := parseProjectFile(f.data); err == nil {
 		project = pf.Project
 	}
 	for _, h := range allHarnesses {
@@ -562,27 +680,28 @@ func (r *run) planRemoveProjectFile() (project string, gone bool) {
 		return "", false
 	}
 	action.Action = ActionRemoved
-	r.changes = append(r.changes, change{path: p, existed: true, old: data, mode: mode, remove: true})
+	r.changes = append(r.changes, change{path: f.path, existed: true, old: f.data, mode: f.mode, link: f.link, remove: true})
 	return project, true
 }
 
 // installed reports whether anything of a harness's setup is in the repository.
 func (r *run) installed(h Harness) bool {
+	there := func(p string) bool { return r.open(p).present }
 	holds := func(p string) bool {
-		data, _, exists := r.read(p)
-		return exists && holdsEntries(data, everything())
+		f := r.open(p)
+		return f.exists && holdsEntries(f.data, everything())
 	}
 	if h == Claude {
-		return r.exists(claudeSkillPath()) || holds(claudeSettingsPath)
+		return there(claudeSkillPath()) || holds(claudeSettingsPath)
 	}
-	if r.exists(codexSkillPath()) || r.exists(codexRulesPath()) || holds(codexHooksPath) {
+	if there(codexSkillPath()) || there(codexRulesPath()) || holds(codexHooksPath) {
 		return true
 	}
-	data, _, exists := r.read(agentsPath)
-	if !exists {
+	f := r.open(agentsPath)
+	if !f.exists {
 		return false
 	}
-	blocks, err := findBlocks(string(data))
+	blocks, err := findBlocks(string(f.data))
 	return err != nil || len(blocks) > 0
 }
 
@@ -670,11 +789,14 @@ func (r *run) fileFailure(fe *fileError) *api.Error {
 			"cannot %s %s: %s. A harness sandbox protects .claude/, .codex/ and .agents/ from the commands an agent runs; %s",
 			fe.op, fe.path, why, state).
 			Hint("ask a person to run `%s` in a normal terminal, outside the agent session", r.command())
-	case strings.Contains(why, "path escapes"):
+	case errors.Is(fe.err, errEscapes) || strings.Contains(why, "path escapes"):
 		return api.Errorf(api.CodeConflict,
 			"cannot %s %s: the path leads out of the repository, and `%s` only writes inside it; %s",
 			fe.op, fe.path, r.command(), state).
-			Hint("replace the symbolic link on that path with a real directory, then run `%s` again", r.command())
+			Hint("replace the symbolic link on that path with a real file or directory, then run `%s` again", r.command())
+	case errors.Is(fe.err, errLinkLoop) || errors.Is(fe.err, errLinkUnclear):
+		return api.Errorf(api.CodeConflict, "cannot %s %s: %s; %s", fe.op, fe.path, why, state).
+			Hint("replace the symbolic link at %s with the file itself, then run `%s` again", fe.path, r.command())
 	case denied(fe.err):
 		able := "writable"
 		if fe.op == "read" {

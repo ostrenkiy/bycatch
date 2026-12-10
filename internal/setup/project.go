@@ -65,11 +65,15 @@ func serverAddress(s string) bool {
 // its name may be all that connects this repository to a store that holds work.
 func (r *run) planProjectFile() string {
 	p := brand.ProjectFile()
-	data, _, exists := r.read(p)
+	f := r.open(p)
 	if r.err != nil {
 		return ""
 	}
-	if !exists {
+	if f.blocked != nil {
+		r.fail(r.fileFailure(&fileError{op: "read", path: p, err: f.blocked}))
+		return ""
+	}
+	if !f.exists {
 		name := r.opts.Project
 		if name == "" {
 			var err error
@@ -79,10 +83,10 @@ func (r *run) planProjectFile() string {
 				return ""
 			}
 		}
-		r.write(p, nil, 0, false, []byte(projectFileText(name, r.opts.Server)), "")
+		r.write(f, []byte(projectFileText(name, r.opts.Server)), "")
 		return name
 	}
-	pf, err := parseProjectFile(data)
+	pf, err := parseProjectFile(f.data)
 	switch {
 	case err != nil:
 		r.fail(api.Errorf(api.CodeConflict, "%s exists but is not valid TOML: %v", p, err).
