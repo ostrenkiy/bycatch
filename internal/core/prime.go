@@ -145,10 +145,8 @@ func (c *opCtx) briefing(limit, maxTokens int) (*api.PrimeResult, error) {
 		return nil, err
 	}
 	res.QuestionsOpen = len(pend)
-	mostBlockingFirst(pend)
-	for _, p := range pend[:min(len(pend), primeQuestions)] {
-		res.Questions = append(res.Questions, p.api(p.Blocks))
-	}
+	res.Questions = asQuestions(pend)
+	res.Questions = res.Questions[:min(len(res.Questions), primeQuestions)]
 
 	fix, err := c.fixable()
 	if err != nil {

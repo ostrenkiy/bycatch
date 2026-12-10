@@ -172,8 +172,17 @@ func TestGroomReportsEachKind(t *testing.T) {
 }
 
 // run executes a command line the way groom suggests it, through the operation the
-// command stands for. It knows the part of DESIGN section 7 that suggestions use.
+// command stands for, and fails the test if the operation does.
 func (a *actor) run(command string) {
+	a.w.t.Helper()
+	if err := a.attempt(command); err != nil {
+		a.w.t.Fatalf("%s failed: %s (%s)\n  hints: %s", command, err.Message, err.Code, strings.Join(err.Hints, "\n         "))
+	}
+}
+
+// attempt executes a suggested command line and returns the error the operation
+// answered with, if any. It knows the part of DESIGN section 7 that suggestions use.
+func (a *actor) attempt(command string) *api.Error {
 	t := a.w.t
 	t.Helper()
 	f := splitCommand(command)
@@ -190,9 +199,10 @@ func (a *actor) run(command string) {
 		}
 		return s
 	}
+	var err *api.Error
 	switch f[1] {
 	case "cancel":
-		ok[api.CancelResult](a, api.OpCancel, api.CancelArgs{Task: f[2], DupOf: flags["--dup-of"], Reason: text(flags["--reason"])})
+		_, err = call[api.CancelResult](a, api.OpCancel, api.CancelArgs{Task: f[2], DupOf: flags["--dup-of"], Reason: text(flags["--reason"])})
 	case "update":
 		args := api.UpdateArgs{Task: f[2]}
 		for flag, v := range flags {
@@ -207,12 +217,13 @@ func (a *actor) run(command string) {
 				t.Fatalf("suggested flag %s is not one the test knows: %q", flag, command)
 			}
 		}
-		ok[api.UpdateResult](a, api.OpUpdate, args)
+		_, err = call[api.UpdateResult](a, api.OpUpdate, args)
 	case "show":
-		ok[api.ShowResult](a, api.OpShow, api.ShowArgs{ID: f[2]})
+		_, err = call[api.ShowResult](a, api.OpShow, api.ShowArgs{ID: f[2]})
 	default:
 		t.Fatalf("suggested command %q is not one the test knows", command)
 	}
+	return err
 }
 
 // splitCommand splits a command line into words; a double-quoted word may hold spaces.

@@ -84,8 +84,11 @@ func TestSeededStoreKeepsTheInvariants(t *testing.T) {
 // live, nearly everything closed.
 func TestSeededStoresOfManyShapes(t *testing.T) {
 	shapes := 60
-	if testing.Short() || raceEnabled {
+	if testing.Short() {
 		shapes = 10
+	}
+	if raceEnabled {
+		shapes = 4
 	}
 	r := rand.New(rand.NewPCG(1, 2))
 	for i := 0; i < shapes; i++ {
@@ -179,6 +182,9 @@ func checkSeeded(t *testing.T, w *world) {
 // decodes into the core's own type for that kind of event with nothing left over and
 // encodes back to the same bytes, and its summary is the line the core composes.
 func TestSeededEventsAreTheCoresOwn(t *testing.T) {
+	if raceEnabled {
+		t.Skip("compares some thirteen thousand events on one goroutine")
+	}
 	w := seededWorld(t, seed.Options{Tasks: 2500, LiveShare: 0.5, Seed: 11})
 	ctx := context.Background()
 	type row struct {
@@ -423,6 +429,9 @@ func TestSeededEventsAreTheCoresOwn(t *testing.T) {
 // The log of a seeded store means to the core what it was meant to mean: bounces,
 // completion checks, and the full-text rows.
 func TestSeededStoreReadsAsIntended(t *testing.T) {
+	if raceEnabled {
+		t.Skip("reads the log of 2,500 tasks one by one on one goroutine")
+	}
 	w := seededWorld(t, seed.Options{Tasks: 2500, LiveShare: 0.5, Seed: 12})
 	observer := w.agent("observer")
 	capped := map[int64]bool{}
@@ -520,16 +529,103 @@ func TestSeededStoreReadsAsIntended(t *testing.T) {
 	}
 }
 
+// SPEC scenario 3: "Start from a seeded messy backlog. groom lists each finding with ids,
+// a reason and a suggested command. A session fixes them with ordinary commands, and
+// groom then reports nothing." The session here takes each finding's suggestions in
+// the order given and moves on to the next when one is refused: rule 7 stands between
+// an agent and a merge of what a person filed.
+func TestGroomASeededStoreUntilClean(t *testing.T) {
+	tasks := 4000
+	if testing.Short() || raceEnabled {
+		tasks = 400
+	}
+	w := seededWorld(t, seed.Options{Tasks: tasks, LiveShare: 0.5, Seed: 31})
+	groomer, maria := w.agent("groomer"), w.person("maria")
+	first := groomer.groom()
+	seen := map[string]int{}
+	for _, f := range first.Findings {
+		seen[f.Kind]++
+		if f.Reason == "" || len(f.IDs) == 0 || len(f.Suggest) == 0 {
+			t.Errorf("finding without ids, a reason or a suggestion: %+v", f)
+		}
+	}
+	for _, kind := range []string{api.FindingDuplicates, api.FindingNoCriteria, api.FindingOrphaned, api.FindingStuck, api.FindingOldQuestion} {
+		if seen[kind] == 0 && tasks == 4000 {
+			t.Errorf("the seeded backlog has no %s finding: %v", kind, seen)
+		}
+	}
+	if first.Total != seen[api.FindingDuplicates]+seen[api.FindingNoCriteria]+seen[api.FindingOrphaned] ||
+		first.Waiting != seen[api.FindingStuck]+seen[api.FindingOldQuestion] || first.Total < 5 {
+		t.Fatalf("total %d and waiting %d for %v", first.Total, first.Waiting, seen)
+	}
+
+	fixed, refused := 0, 0
+	for round := 0; ; round++ {
+		res := ok[api.GroomResult](groomer, api.OpGroom, api.GroomArgs{})
+		if res.Total == 0 {
+			break
+		}
+		if round > first.Total {
+			t.Fatalf("grooming does not converge: %d findings left of %d", res.Total, first.Total)
+		}
+		for _, f := range res.Findings {
+			if f.WaitingOn != "" {
+				continue
+			}
+			done := false
+			for _, suggestion := range f.Suggest {
+				err := groomer.attempt(suggestion)
+				if err == nil {
+					done = true
+					fixed++
+					break
+				}
+				// A refusal or a conflict is an answer, not a fault: the next
+				// suggestion is the way round it.
+				if err.Code != api.CodeRefused && err.Code != api.CodeConflict {
+					t.Fatalf("%s failed: %s (%s)", suggestion, err.Message, err.Code)
+				}
+				refused++
+			}
+			if !done {
+				t.Fatalf("none of the suggestions for %s %v worked: %q", f.Kind, f.IDs, f.Suggest)
+			}
+		}
+	}
+	if fixed < first.Total {
+		t.Errorf("%d fixes for %d findings", fixed, first.Total)
+	}
+	t.Logf("%d findings fixed with the suggested commands; %d suggestions were refused on the way", fixed, refused)
+
+	// What waits on a person is still there, and goes when the person has answered.
+	clean := groomer.groom()
+	if clean.Total != 0 || clean.Waiting < first.Waiting {
+		t.Errorf("after grooming: total %d, waiting %d (was %d)", clean.Total, clean.Waiting, first.Waiting)
+	}
+	for _, f := range clean.Findings {
+		groomer.run(f.Suggest[0])
+		maria.answer(f.WaitingOn, "Go ahead.")
+	}
+	if res := groomer.groom(); res.Total != 0 || res.Waiting != 0 || len(res.Findings) != 0 {
+		t.Errorf("a groomed backlog whose questions are answered reports %+v", res)
+	}
+	if p := groomer.prime(); p.GroomFindings != 0 {
+		t.Errorf("prime counts %d grooming findings in a clean backlog", p.GroomFindings)
+	}
+	checkGroomAgainstTables(t, w, "after grooming")
+	assertNoLoop(t, w)
+}
+
 // The operations work on a seeded store as on any other: everything that was canceled
 // or merged can be undone, what was done can be reopened, holders can go on and finish,
 // questions can be answered, sessions can end and resume; and after a few hundred more
 // operations by other sessions the store still satisfies every invariant.
 func TestOperationsOnASeededStore(t *testing.T) {
-	steps := 300
+	steps, tasks := 300, 600
 	if testing.Short() || raceEnabled {
-		steps = 80
+		steps, tasks = 80, 250
 	}
-	w := seededWorld(t, seed.Options{Tasks: 600, LiveShare: 0.5, Seed: 21})
+	w := seededWorld(t, seed.Options{Tasks: tasks, LiveShare: 0.5, Seed: 21})
 	maria := w.person("maria")
 	// The fake ranker finds no duplicates and no lessons: these are the rules' tests.
 

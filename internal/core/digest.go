@@ -85,10 +85,8 @@ func (c *opCtx) digest(a *api.DigestArgs) (*api.DigestResult, error) {
 		}
 	}
 	res.NeedsYouTotal = len(pend)
-	mostBlockingFirst(pend)
-	for _, p := range pend[:min(len(pend), limit)] {
-		res.NeedsYou = append(res.NeedsYou, p.api(p.Blocks))
-	}
+	res.NeedsYou = asQuestions(pend)
+	res.NeedsYou = res.NeedsYou[:min(len(res.NeedsYou), limit)]
 
 	// Yours: what a person filed that is not handed out for want of a done-when.
 	byPerson, err := c.personFiled(q.Bare)

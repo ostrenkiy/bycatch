@@ -149,15 +149,15 @@ func (c *opCtx) needsPerson() ([]pending, error) {
 	return out, nil
 }
 
-// mostBlockingFirst orders pending questions for a person: the ones that hold up the
-// most work first, then the oldest. It is the order mostBlocking gives api questions.
-func mostBlockingFirst(ps []pending) {
-	sort.SliceStable(ps, func(i, j int) bool {
-		if ps[i].Blocks != ps[j].Blocks {
-			return ps[i].Blocks > ps[j].Blocks
-		}
-		return ps[i].ID < ps[j].ID
-	})
+// asQuestions turns pending questions into their api shape, ordered for a person: the
+// ones that hold up the most work first, then the oldest.
+func asQuestions(ps []pending) []api.Question {
+	out := make([]api.Question, len(ps))
+	for i, p := range ps {
+		out[i] = p.api(p.Blocks)
+	}
+	mostBlocking(out)
+	return out
 }
 
 // stuckReason says in words why the retry cap holds a task: how it bounced.

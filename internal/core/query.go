@@ -11,15 +11,6 @@ import (
 	"github.com/ostrenkiy/tq/internal/store"
 )
 
-// query runs one read-only statement that the tool did not write, over the documented
-// views. Three things keep it from changing anything. The statement must be a single
-// SELECT, WITH or VALUES: a driver handed two statements runs both, so what follows the
-// first top-level ';' is refused here, before SQLite sees it. It runs on a connection of
-// its own that was opened read-only, which refuses the writes a WITH can still lead
-// into. And that connection may attach no database, which closes the ways to reach
-// another file. A timeout and a row limit keep a careless statement from costing more
-// than a moment.
-
 const (
 	// defaultQueryLimit is how many rows query returns when the caller sets no limit.
 	defaultQueryLimit = 50
@@ -34,6 +25,17 @@ const (
 // see the timeout work without waiting for it.
 var queryTimeout = 5 * time.Second
 
+// query runs one read-only statement that the tool did not write, over the documented
+// views. Three things keep it from changing anything. The statement must be a single
+// SELECT, WITH or VALUES: a driver handed two statements runs both, so what follows the
+// first top-level ';' is refused here, before SQLite sees it. It runs on a connection of
+// its own that was opened read-only, which refuses the writes a WITH can still lead
+// into. And that connection may attach no database, which closes the ways to reach
+// another file. A timeout and a row limit keep a careless statement from costing more
+// than a moment.
+//
+// It is a detached operation: the sweep has run, and there is no transaction of the
+// store's own around it.
 func (c *opCtx) query(a *api.QueryArgs) (*api.QueryResult, error) {
 	if a.Limit < 0 {
 		return nil, usage("a limit cannot be negative").Hint("leave --limit out for the default of %d rows", defaultQueryLimit)

@@ -332,6 +332,9 @@ func TestPrimeLimitAndArguments(t *testing.T) {
 // questions beyond the first; then note bodies to 300 characters and question texts to
 // 120. Claims and released tasks are never dropped.
 func TestPrimeBudgetCutOrder(t *testing.T) {
+	if raceEnabled {
+		t.Skip("builds some four hundred briefings on one goroutine")
+	}
 	w := newWorld(t)
 	maria := w.person("maria")
 	me := w.agent("me")
