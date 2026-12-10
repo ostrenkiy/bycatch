@@ -363,6 +363,13 @@ func (r *run) linkTarget(from, target string) (string, error) {
 	return clean, nil
 }
 
+// there reports whether anything stands at a path, without reading it: enough for a file
+// init only needs to know about, and for one it would delete whatever it holds.
+func (r *run) there(p string) bool {
+	_, err := r.root.Lstat(native(p))
+	return err == nil
+}
+
 // write plans new content for a file and reports it as created or updated. The content
 // goes to where the file's bytes live, so a link at the path stays a link.
 func (r *run) write(f file, content []byte, note string) {
@@ -522,10 +529,10 @@ const codexDocBudget = 32 * 1024
 // planAgents plans the block in AGENTS.md.
 func (r *run) planAgents() {
 	f := r.open(agentsPath)
-	override := r.open(agentsOverridePath).present
 	if r.err != nil {
 		return
 	}
+	override := r.there(agentsOverridePath)
 	if f.blocked != nil {
 		r.report(agentsPath, ActionSkipped, notFollowed(f)+". To finish by hand, add this to the file it names:\n"+AgentsBlock())
 		return
@@ -690,15 +697,14 @@ func (r *run) planRemoveProjectFile() (project string, gone bool) {
 
 // installed reports whether anything of a harness's setup is in the repository.
 func (r *run) installed(h Harness) bool {
-	there := func(p string) bool { return r.open(p).present }
 	holds := func(p string) bool {
 		f := r.open(p)
 		return f.exists && holdsEntries(f.data, everything())
 	}
 	if h == Claude {
-		return there(claudeSkillPath()) || holds(claudeSettingsPath)
+		return r.there(claudeSkillPath()) || holds(claudeSettingsPath)
 	}
-	if there(codexSkillPath()) || there(codexRulesPath()) || holds(codexHooksPath) {
+	if r.there(codexSkillPath()) || r.there(codexRulesPath()) || holds(codexHooksPath) {
 		return true
 	}
 	f := r.open(agentsPath)
