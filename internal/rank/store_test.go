@@ -52,7 +52,7 @@ func addTask(t testing.TB, db interface {
 	if status == "" {
 		status = "open"
 	}
-	var closed, parent, dup, session any
+	var closed, parent, dup, session, expires any
 	if !x.ClosedAt.IsZero() {
 		closed = x.ClosedAt.Unix()
 	}
@@ -62,12 +62,12 @@ func addTask(t testing.TB, db interface {
 	if x.DupOf != 0 {
 		dup = x.DupOf
 	}
-	if status == "active" {
-		session = "s1"
+	if status == "active" { // a claim has a holder and an expiry, or neither
+		session, expires = "s1", testNow.Add(8*time.Hour).Unix()
 	}
-	res, err := db.Exec(`INSERT INTO task(title, why, status, parent_id, dup_of, claim_session, origin_kind, origin_actor, created_at, updated_at, closed_at)
-		VALUES(?, ?, ?, ?, ?, ?, 'agent', 'test', ?, ?, ?)`,
-		x.Title, x.Why, status, parent, dup, session, testNow.Unix(), testNow.Unix(), closed)
+	res, err := db.Exec(`INSERT INTO task(title, why, status, parent_id, dup_of, claim_session, claim_expires, origin_kind, origin_actor, created_at, updated_at, closed_at)
+		VALUES(?, ?, ?, ?, ?, ?, ?, 'agent', 'test', ?, ?, ?)`,
+		x.Title, x.Why, status, parent, dup, session, expires, testNow.Unix(), testNow.Unix(), closed)
 	if err != nil {
 		t.Fatal(err)
 	}
