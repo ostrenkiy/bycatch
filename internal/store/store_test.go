@@ -472,7 +472,7 @@ func wantInternalWithHint(t *testing.T, err error, substr string) {
 // The data directory is created on first use, and a directory name may hold any
 // character a person's home directory can.
 func TestOpenCreatesDirectoryWithOddName(t *testing.T) {
-	dir := filepath.Join(t.TempDir(), "Application Support", "a?b#c%20d&e=f")
+	dir := filepath.Join(t.TempDir(), "Application Support", "a?b#c%20d&e=f Мария +x;y")
 	path := filepath.Join(dir, "my.project-1.db")
 	ctx := context.Background()
 	s, err := Open(ctx, path)
