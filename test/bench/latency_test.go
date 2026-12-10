@@ -409,11 +409,12 @@ func latencySeeded(t *testing.T, store latencyStore, mode tqtest.Mode, machine s
 	t.Logf("%s tasks, %s; %s\n"+
 		"store:   %s live: %s ready, %s active, %s blocked, %s waiting, %s stuck, %s goals, %s without done-when\n"+
 		"         %s tasks with a parent, %s blocker links, %s questions, %s notes, %s lessons, %s events; seeded in %s\n"+
+		"         the session that holds claims holds %d tasks and has given up %d that nobody has taken since\n"+
 		"machine: %s; load average after these runs: %s\n%s",
 		n(latencyTasks), store.what, where,
 		n(live), n(q.Ready), n(q.Active), n(q.Blocked), n(q.Waiting), n(q.Stuck), n(q.Goals), n(q.NoCriteria),
 		n(had.children), n(had.blockers), n(had.questions), n(had.notes), n(had.lessons), n(had.events),
-		seeding.Round(10*time.Millisecond), machine, load, tb)
+		seeding.Round(10*time.Millisecond), holds, len(theirs.Released), machine, load, tb)
 
 	// SPEC, "Done when" 6: "`prime`, `ready` and `claim --next` each take under 100 ms at
 	// the median".
