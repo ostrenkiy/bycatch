@@ -63,10 +63,11 @@ func TestRule8Stop(t *testing.T) {
 	}
 	// Hints: folding the report in comes first, insisting it is new comes last, and each
 	// alternative is its own line.
-	if len(e.Hints) != 4 {
+	if len(e.Hints) != 5 {
 		t.Fatalf("hints: %q", e.Hints)
 	}
-	for i, want := range []string{"--dup-of " + open, "tq reopen " + finished + " --because", "--related " + open, "--new"} {
+	for i, want := range []string{"--dup-of " + open, "tq reopen " + finished + " --because",
+		dropped + " was canceled (too big; fixing the one test instead)", "--related " + open, "--new"} {
 		if !contains(e.Hints[i], want) {
 			t.Errorf("hint %d is %q, want it to offer %q", i, e.Hints[i], want)
 		}

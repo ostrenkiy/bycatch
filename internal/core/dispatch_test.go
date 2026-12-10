@@ -387,6 +387,54 @@ func TestHubConcurrentUseAndClose(t *testing.T) {
 	}
 }
 
+// Close while operations are running: each one either finishes or fails with an error;
+// none panics, and nothing is half written.
+func TestHubCloseWhileInUse(t *testing.T) {
+	w := newWorld(t)
+	w.agent("s0").file("first")
+	h := w.newHub()
+	var wg sync.WaitGroup
+	stop := make(chan struct{})
+	for i := 0; i < 6; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			meta := api.Meta{Actor: "claude-code", Kind: api.KindAgent, Session: "s" + strconv.Itoa(i)}
+			for n := 0; ; n++ {
+				select {
+				case <-stop:
+					return
+				default:
+				}
+				// Writes and reads in turn.
+				op, args := api.OpReady, json.RawMessage(`{}`)
+				if n%2 == 0 {
+					op = api.OpAdd
+					args, _ = json.Marshal(api.AddArgs{Title: "task " + strconv.Itoa(i) + "/" + strconv.Itoa(n), DoneWhen: []string{"x"}})
+				}
+				_, err := h.Dispatch(context.Background(), testProject, op, meta, args)
+				if err != nil {
+					var ae *api.Error
+					if !errors.As(err, &ae) || len(ae.Hints) == 0 {
+						t.Errorf("after Close: %T %v", err, err)
+					}
+					return
+				}
+			}
+		}()
+	}
+	if err := h.Close(); err != nil {
+		t.Errorf("Close: %v", err)
+	}
+	close(stop)
+	wg.Wait()
+	// Every task that was acknowledged is complete: it has its add event and search row.
+	if n := w.count(`SELECT count(*) FROM task t WHERE NOT EXISTS (SELECT 1 FROM event e WHERE e.task_id = t.id AND e.op = 'add')
+	                    OR NOT EXISTS (SELECT 1 FROM task_search s WHERE s.rowid = t.id)`); n != 0 {
+		t.Errorf("%d tasks were left half written", n)
+	}
+}
+
 // NewHub falls back to the system clock and the default ranker.
 func TestNewHubDefaults(t *testing.T) {
 	h := NewHub(Options{DataDir: t.TempDir()})

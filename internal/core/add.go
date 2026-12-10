@@ -472,9 +472,12 @@ func (c *opCtx) candidatesError(found []candidate) error {
 		}
 	}
 	for _, f := range found {
-		if f.task.Status == api.StatusDone {
+		switch f.task.Status {
+		case api.StatusDone:
 			e.Hint("%s is done (%s); if the problem is back: %s", ref(f.task.ID), line(f.task.Outcome, 80),
 				cmd("reopen", ref(f.task.ID), "--because", someText))
+		case api.StatusCanceled:
+			e.Hint("%s was canceled (%s); if that still holds, there is nothing to file", ref(f.task.ID), line(f.api.Reason, 80))
 		}
 	}
 	e.Hint("separate work that belongs with %s: rerun with --related %s", ref(ids[0]), ref(ids[0]))

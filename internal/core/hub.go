@@ -302,6 +302,8 @@ func (h *Hub) Close() error {
 	h.closed = true
 	h.mu.Unlock()
 
+	// The fields are left as they are: an operation that is still running reads them
+	// without the lock, and fails cleanly on a closed store.
 	var first error
 	for _, p := range projects {
 		p.mu.Lock()
@@ -309,13 +311,11 @@ func (h *Hub) Close() error {
 			if err := p.query.Close(); err != nil && first == nil {
 				first = err
 			}
-			p.query = nil
 		}
 		if p.st != nil {
 			if err := p.st.Close(); err != nil && first == nil {
 				first = err
 			}
-			p.st = nil
 		}
 		p.mu.Unlock()
 	}
