@@ -74,14 +74,14 @@ func runDone(c *Context) error {
 	if err := c.Call(api.OpDone, args, &res); err != nil {
 		return err
 	}
+	if res.Task.ID == "" {
+		return writeEmptyResult(api.OpDone)
+	}
 	if c.JSON {
 		return c.PrintJSON(res)
 	}
 
 	t := res.Task
-	if t.ID == "" {
-		return writeEmptyResult(api.OpDone)
-	}
 	check := ""
 	if res.Check != "" {
 		check = ", completion check: " + res.Check

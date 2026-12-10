@@ -122,14 +122,14 @@ func runUpdate(c *Context) error {
 	if err := c.Call(api.OpUpdate, args, &res); err != nil {
 		return err
 	}
+	if res.Task.ID == "" {
+		return writeEmptyResult(api.OpUpdate)
+	}
 	if c.JSON {
 		return c.PrintJSON(res)
 	}
 
 	t := res.Task
-	if t.ID == "" {
-		return writeEmptyResult(api.OpUpdate)
-	}
 	switch {
 	case len(res.Changed) > 0 && res.Released:
 		c.Printf("updated %s (%s) and released it%s\n", t.ID, strings.Join(res.Changed, ", "), writeNow(t))

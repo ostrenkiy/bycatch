@@ -312,8 +312,8 @@ func TestWriteConsequenceLines(t *testing.T) {
 }
 
 // An answer that does not say what was done is reported as a failure by every command,
-// never printed as a success with holes in it. With --json the answer is printed as it
-// came: there the caller reads the document, not a sentence made from it.
+// never printed as a success with holes in it; and in both forms of output, because the
+// exit code has to mean the same in each.
 func TestWriteEmptyAnswer(t *testing.T) {
 	tests := []struct {
 		op    string
@@ -343,11 +343,9 @@ func TestWriteEmptyAnswer(t *testing.T) {
 			t.Errorf("%v: exit %d, stdout %q, stderr %q", tt.args, r.Code, r.Stdout, r.Stderr)
 		}
 
-		var doc map[string]json.RawMessage
 		r = x.run(append(tt.args, "--json")...)
-		oneJSON(t, r.Stdout, &doc)
-		if r.Code != api.ExitOK || doc["error"] != nil || r.Stderr != "" {
-			t.Errorf("%v --json: exit %d, stdout %s, stderr %q", tt.args, r.Code, r.Stdout, r.Stderr)
+		if e := errorDoc(t, r.Stdout); r.Code != api.ExitFailure || e.Code != api.CodeInternal || len(e.Hints) != 1 || r.Stderr != "" {
+			t.Errorf("%v --json: exit %d, error %+v, stderr %q", tt.args, r.Code, e, r.Stderr)
 		}
 	}
 }
@@ -392,9 +390,11 @@ func TestWriteDocumentedCommandLines(t *testing.T) {
 	}
 	for _, tt := range lines {
 		x := newTestCLI(t)
-		// --json prints whatever the core answers, so only the arguments are on trial.
-		r := x.run(append(tt.args, "--json")...)
-		if r.Code != api.ExitOK || len(x.Fake.Calls) != 1 || x.Fake.Calls[0].Op != tt.op {
+		x.Fake.Answer = func(op string, _ json.RawMessage) (any, error) {
+			return writeFullAnswer(op, func(int) int { return 0 }), nil
+		}
+		r := x.run(tt.args...)
+		if r.Code != api.ExitOK || r.Stderr != "" || len(x.Fake.Calls) != 1 || x.Fake.Calls[0].Op != tt.op {
 			t.Errorf("%s: exit %d, calls %+v\n%s%s", brand.Cmd(tt.args...), r.Code, x.Fake.Calls, r.Stdout, r.Stderr)
 		}
 	}

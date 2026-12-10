@@ -20,41 +20,47 @@ func writeRandomAnswer(rng *rand.Rand, op string) (any, error) {
 	case 1:
 		return nil, api.Errorf(api.CodeConflict, "T-41 is held by session b7c1 (codex)").Hint("try another")
 	}
+	return writeFullAnswer(op, rng.Intn), nil
+}
+
+// writeFullAnswer is a plausible result of one of the ten operations, with its
+// consequences filled in. pick chooses among the forms the result can take.
+func writeFullAnswer(op string, pick func(n int) int) any {
 	task := api.TaskSummary{ID: "T-41", Title: "Fix flaky login test", Status: api.StatusOpen, State: api.StateReady}
 	brief := &api.Brief{Task: api.TaskDetail{TaskSummary: task, Why: "First.\n\nSecond."}, Notes: []api.Note{{Kind: api.NoteProgress, Body: "a\n\nb", Actor: "ana"}}}
 	q := writeRaisedQ
 	switch op {
 	case api.OpAdd:
-		return api.AddResult{Created: &task, Split: "T-12", Raised: []api.Question{q}, Hints: []string{"a hint"}}, nil
+		return api.AddResult{Created: &task, Split: "T-12", Raised: []api.Question{q}, Hints: []string{"a hint"}}
 	case api.OpClaim:
-		if rng.Intn(2) == 0 {
-			return api.ClaimResult{Queue: &api.QueueCounts{}, Held: []api.TaskSummary{task}}, nil
+		if pick(2) == 0 {
+			return api.ClaimResult{Queue: &api.QueueCounts{}, Held: []api.TaskSummary{task}}
 		}
-		return api.ClaimResult{Claimed: true, Brief: brief, AlsoHeld: []api.TaskSummary{task}, Skipped: []api.Skipped{{ID: "T-1", Reason: "you released it"}}}, nil
+		return api.ClaimResult{Claimed: true, Brief: brief, AlsoHeld: []api.TaskSummary{task}, Skipped: []api.Skipped{{ID: "T-1", Reason: "you released it"}}}
 	case api.OpShow:
-		switch rng.Intn(3) {
+		switch pick(3) {
 		case 0:
-			return api.ShowResult{Brief: brief}, nil
+			return api.ShowResult{Brief: brief}
 		case 1:
-			return api.ShowResult{Question: &q}, nil
+			return api.ShowResult{Question: &q}
 		}
-		return api.ShowResult{Lesson: &api.Lesson{ID: "L-3", Kind: api.LessonGotcha, Body: "a\n\nb"}}, nil
+		return api.ShowResult{Lesson: &api.Lesson{ID: "L-3", Kind: api.LessonGotcha, Body: "a\n\nb"}}
 	case api.OpNote:
-		return api.NoteResult{NoteID: 7, Task: "T-41", Kind: api.NoteProblem, Released: true, Raised: []api.Question{q}}, nil
+		return api.NoteResult{NoteID: 7, Task: "T-41", Kind: api.NoteProblem, Released: true, Raised: []api.Question{q}}
 	case api.OpUpdate:
-		return api.UpdateResult{Task: task, Changed: []string{"priority"}, Released: true}, nil
+		return api.UpdateResult{Task: task, Changed: []string{"priority"}, Released: true}
 	case api.OpDone:
-		return api.DoneResult{Task: task, Check: api.CheckSelf, NowReady: []api.TaskSummary{task}}, nil
+		return api.DoneResult{Task: task, Check: api.CheckSelf, NowReady: []api.TaskSummary{task}}
 	case api.OpReopen:
-		return api.ReopenResult{Task: task, Undid: "merge", Restored: []string{"blocks T-60"}, Reopened: []string{"T-12"}, CheckFailed: "T-12"}, nil
+		return api.ReopenResult{Task: task, Undid: "merge", Restored: []string{"blocks T-60"}, Reopened: []string{"T-12"}, CheckFailed: "T-12"}
 	case api.OpCancel:
-		return api.CancelResult{Task: task, MergedInto: "T-1", Moved: []string{"blocks T-60"}, Orphans: []string{"T-2"}, Questions: []string{"Q-7"}}, nil
+		return api.CancelResult{Task: task, MergedInto: "T-1", Moved: []string{"blocks T-60"}, Orphans: []string{"T-2"}, Questions: []string{"Q-7"}}
 	case api.OpAsk:
-		return api.AskResult{Question: q, Parked: "T-52", Released: true}, nil
+		return api.AskResult{Question: q, Parked: "T-52", Released: true}
 	case api.OpAnswer:
-		return api.AnswerResult{Question: q, Task: &task}, nil
+		return api.AnswerResult{Question: q, Task: &task}
 	}
-	return map[string]any{}, nil
+	return map[string]any{}
 }
 
 // Whatever a caller types and whatever the core answers, these commands keep the

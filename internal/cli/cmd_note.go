@@ -91,13 +91,13 @@ func runNote(c *Context) error {
 	if err := c.Call(api.OpNote, args, &res); err != nil {
 		return err
 	}
+	if res.NoteID == 0 && res.Lesson == "" {
+		return writeEmptyResult(api.OpNote)
+	}
 	if c.JSON {
 		return c.PrintJSON(res)
 	}
 
-	if res.NoteID == 0 && res.Lesson == "" {
-		return writeEmptyResult(api.OpNote)
-	}
 	kind := res.Kind
 	if kind == "" {
 		kind = args.Kind

@@ -57,6 +57,9 @@ func runShow(c *Context) error {
 	if err := c.Call(api.OpShow, args, &res); err != nil {
 		return err
 	}
+	if res.Brief == nil && res.Question == nil && res.Lesson == nil {
+		return writeEmptyResult(api.OpShow)
+	}
 	if c.JSON {
 		return c.PrintJSON(res)
 	}
@@ -65,10 +68,8 @@ func runShow(c *Context) error {
 		c.Printf("%s", briefText(c.Now(), res.Brief, args.MaxTokens))
 	case res.Question != nil:
 		c.Printf("%s", showQuestion(c.Now(), *res.Question))
-	case res.Lesson != nil:
-		c.Printf("%s", showLesson(c.Now(), *res.Lesson))
 	default:
-		return writeEmptyResult(api.OpShow)
+		c.Printf("%s", showLesson(c.Now(), *res.Lesson))
 	}
 	return nil
 }

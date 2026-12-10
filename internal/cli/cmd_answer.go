@@ -63,14 +63,14 @@ func runAnswer(c *Context) error {
 	if err := c.Call(api.OpAnswer, args, &res); err != nil {
 		return err
 	}
+	if res.Question.ID == "" {
+		return writeEmptyResult(api.OpAnswer)
+	}
 	if c.JSON {
 		return c.PrintJSON(res)
 	}
 
 	q := res.Question
-	if q.ID == "" {
-		return writeEmptyResult(api.OpAnswer)
-	}
 	how := "answered"
 	if q.Status == api.QuestionWithdrawn {
 		how = "withdrew"

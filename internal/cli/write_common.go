@@ -211,7 +211,8 @@ func writeNow(t api.TaskSummary) string {
 
 // writeEmptyResult is the error for an answer that does not say what was done. The
 // contract rules it out, so it is a bug or a server of another version; printing a
-// success for it would be a guess.
+// success for it would be a guess. It holds with --json too: the exit code is what
+// scripts branch on, and it has to mean the same in both forms.
 func writeEmptyResult(op string) *api.Error {
 	return api.Errorf(api.CodeInternal, "%s answered without saying what it did", op).
 		Hint("with a server, compare %s on both machines; otherwise this is a bug in %s to report", brand.Cmd("version"), brand.Name)

@@ -65,14 +65,14 @@ func runAsk(c *Context) error {
 	if err := c.Call(api.OpAsk, args, &res); err != nil {
 		return err
 	}
+	if res.Question.ID == "" {
+		return writeEmptyResult(api.OpAsk)
+	}
 	if c.JSON {
 		return c.PrintJSON(res)
 	}
 
 	q := res.Question
-	if q.ID == "" {
-		return writeEmptyResult(api.OpAsk)
-	}
 	about := ", about no task"
 	if q.Task != "" {
 		about = " about " + q.Task

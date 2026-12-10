@@ -79,14 +79,14 @@ func runCancel(c *Context) error {
 	if err := c.Call(api.OpCancel, args, &res); err != nil {
 		return err
 	}
+	if res.Task.ID == "" {
+		return writeEmptyResult(api.OpCancel)
+	}
 	if c.JSON {
 		return c.PrintJSON(res)
 	}
 
 	t := res.Task
-	if t.ID == "" {
-		return writeEmptyResult(api.OpCancel)
-	}
 	switch {
 	case res.Already:
 		c.Printf("%s was already canceled; nothing changed\n", t.ID)

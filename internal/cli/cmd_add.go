@@ -95,17 +95,17 @@ func runAdd(c *Context) error {
 	if err := c.Call(api.OpAdd, args, &res); err != nil {
 		return err
 	}
+	if res.Created == nil && res.Noted == nil {
+		return writeEmptyResult(api.OpAdd)
+	}
 	if c.JSON {
 		return c.PrintJSON(res)
 	}
 
-	switch {
-	case res.Noted != nil:
+	if res.Noted != nil {
 		c.Printf("+ note added to %s\n", writeName(res.Noted.Task))
-	case res.Created != nil:
+	} else {
 		c.Printf("+ %s created%s\n", res.Created.ID, addState(*res.Created))
-	default:
-		return writeEmptyResult(api.OpAdd)
 	}
 	for _, s := range res.Similar {
 		// --new overrode these matches; grooming keeps the pair in view.

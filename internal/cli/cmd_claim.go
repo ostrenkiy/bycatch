@@ -97,6 +97,9 @@ func runClaim(c *Context) error {
 	if err := c.Call(api.OpClaim, args, &res); err != nil {
 		return err
 	}
+	if res.Claimed && res.Brief == nil {
+		return writeEmptyResult(api.OpClaim)
+	}
 	if c.JSON {
 		return c.PrintJSON(res)
 	}
@@ -104,9 +107,6 @@ func runClaim(c *Context) error {
 	if !res.Claimed {
 		claimNothing(c, args, res)
 		return nil
-	}
-	if res.Brief == nil {
-		return writeEmptyResult(api.OpClaim)
 	}
 	c.Println(claimLine(c.Now(), res))
 	c.Printf("%s", briefText(c.Now(), res.Brief, args.MaxTokens))
