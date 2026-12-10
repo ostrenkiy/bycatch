@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strconv"
 	"strings"
 	"syscall"
@@ -436,10 +437,13 @@ func TestProjectFileIsASmallRegularFile(t *testing.T) {
 		}
 	})
 
-	t.Run("the deepest text that fits is refused in the time of a command", func(t *testing.T) {
+	t.Run("the deepest text that fits is cheap to refuse", func(t *testing.T) {
 		// What the parser spends grows with the square of the nesting, which is why the
-		// limit is in KiB. These are the worst texts of the largest size there is; the
-		// same shapes at 64 KiB take twenty seconds each.
+		// limit is in KiB. These are the worst texts of the largest size there is: on
+		// the machine this was written on they take up to 80 ms and turn over up to
+		// 170 MiB of memory, and the same shapes at 64 KiB take twenty seconds and
+		// 40 GiB each. The memory is what is held to a bound here, because it is the
+		// same on every machine; twice the limit is four times the cost and fails.
 		depth := MaxFileBytes / 4
 		for name, content := range map[string]string{
 			"nested keys":          strings.Repeat("a.", MaxFileBytes/2-3) + "b = 1",
@@ -450,10 +454,17 @@ func TestProjectFileIsASmallRegularFile(t *testing.T) {
 				t.Fatalf("%s: %d bytes, want just under the limit of %d", name, len(content), MaxFileBytes)
 			}
 			root := tree(t, map[string]string{file: content})
+			var before, after runtime.MemStats
+			runtime.ReadMemStats(&before)
 			start := time.Now()
 			_, err := Find(Env{}, root)
+			took := time.Since(start)
+			runtime.ReadMemStats(&after)
 			wantError(t, err, api.CodeUsage)
-			if took := time.Since(start); took > 5*time.Second {
+			if turned := (after.TotalAlloc - before.TotalAlloc) >> 20; turned > 400 {
+				t.Errorf("%s: %d MiB of memory turned over to refuse a file of %d bytes", name, turned, len(content))
+			}
+			if took > 10*time.Second {
 				t.Errorf("%s: %v to refuse a file of %d bytes", name, took, len(content))
 			}
 		}
