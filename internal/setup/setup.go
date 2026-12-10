@@ -14,9 +14,11 @@
 //
 // The repository's files are read as what they are, files that anyone may have written.
 // A directory that is not a repository but the user's own, the home directory first of
-// all, is not set up at all (userLevel). What a file says is never trusted to be small,
-// shallow or well formed (the JSON reader and decodeTOML bound what they read), and no
-// name or text taken from a file goes into the report unescaped (words.go).
+// all, is not set up at all (userLevel). No file is trusted to be small, shallow or well
+// formed: load bounds how much is read, the JSON reader and decodeTOML what may be in it,
+// and removeEntries the work it does. Planning as a whole only reads, and a mistake of
+// init's own that a file brings out ends the run as an error like any other (plan). And
+// no name or text taken from a file goes into the report unescaped (words.go).
 package setup
 
 import (
