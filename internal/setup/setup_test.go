@@ -956,3 +956,53 @@ func TestNoteWhenThePluginIsEnabledToo(t *testing.T) {
 		}
 	}
 }
+
+// The first part of a derived project name is the directory's name made to fit the form
+// of a project name, whatever the directory is called.
+func TestSlug(t *testing.T) {
+	tests := []struct{ dir, want string }{
+		{"myrepo", "myrepo"},
+		{"MyRepo", "myrepo"},
+		{"my repo (copy 2)", "my-repo-copy-2"},
+		{"a--b", "a-b"},
+		{"...hidden", "hidden"},
+		{"-x-", "x"},
+		{"trailing.", "trailing"},
+		{"v1.2_final", "v1.2_final"},
+		{"/", "project"},
+		{".", "project"},
+		{"", "project"},
+		{"日本語", "project"},
+		{"café", "caf"},
+		{strings.Repeat("ab-", 40), strings.Repeat("ab-", 19) + "ab"},
+	}
+	for _, tt := range tests {
+		got := slug(tt.dir)
+		if got != tt.want {
+			t.Errorf("slug(%q) = %q, want %q", tt.dir, got, tt.want)
+		}
+		if name := got + "-3fa9"; !projectName.MatchString(name) {
+			t.Errorf("slug(%q) gives %q, which is not a project name", tt.dir, name)
+		}
+	}
+}
+
+// A relative root is resolved before anything is named after it or reported.
+func TestRelativeRoot(t *testing.T) {
+	parent := t.TempDir()
+	dir := filepath.Join(parent, "service")
+	if err := os.Mkdir(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(dir)
+	res := install(t, Options{Root: ".", Harnesses: []Harness{Claude}})
+	if res.Project != "service-3fa9" {
+		t.Errorf("project %q, want it named after the directory", res.Project)
+	}
+	if !filepath.IsAbs(res.Root) || filepath.Base(res.Root) != "service" {
+		t.Errorf("Root %q, want the absolute path of the directory", res.Root)
+	}
+	if _, err := os.Stat(filepath.Join(dir, ".tq.toml")); err != nil {
+		t.Errorf("the project file is not in the directory: %v", err)
+	}
+}
