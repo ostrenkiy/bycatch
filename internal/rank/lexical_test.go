@@ -112,6 +112,112 @@ func TestContainmentEitherWay(t *testing.T) {
 	}
 }
 
+// Titles that are one sentence with one stretch filled in differently name parallel work.
+func TestParallelTitlesAreNotStrong(t *testing.T) {
+	db := newStore(t)
+	french := addTask(t, db, testTask{Title: "Translate the pricing page into French"})
+	addTask(t, db, testTask{Title: "Post a Slack message when a production deploy fails"})
+	addTask(t, db, testTask{Title: "Flaky TestOrderSync on CI"})
+	addTask(t, db, testTask{Title: "Export to CSV ignores the date filter"})
+	addTask(t, db, testTask{Title: "Android: photo picker crashes on screen rotation"})
+	highlight := addTask(t, db, testTask{Title: "Highlight matching terms in search results"})
+	for _, report := range []string{
+		"Translate the pricing page into Spanish",
+		"Post a Slack message when a new enterprise trial signs up",
+		"Flaky TestInventorySync on CI",
+		"Export to PDF ignores the date filter",
+		"iOS: photo picker crashes on screen rotation",
+	} {
+		ms := duplicates(t, db, Draft{Title: report})
+		if len(ms) == 0 || len(ms[0].Reasons) == 0 {
+			t.Errorf("%q: the parallel task is still a candidate, got %+v", report, ms)
+		}
+		for _, m := range ms {
+			if m.Strong || m.Score >= 0.5 {
+				t.Errorf("%q was stopped by task %d (%v, score %.2f)", report, m.TaskID, m.Reasons, m.Score)
+			}
+		}
+	}
+	// One title inside the other is not parallel, and neither are titles that differ in
+	// two places or in different places.
+	for report, want := range map[string]int64{
+		"Translate the pricing page":                   french,
+		"pricing page: French translation":             french,
+		"Search results page should highlight matches": highlight,
+	} {
+		if m := find(duplicates(t, db, Draft{Title: report}), want); !m.Strong {
+			t.Errorf("%q must match task %d, got %+v", report, want, m)
+		}
+	}
+}
+
+// TestOtherWording is a second opinion on the development fixture: pairs written by hand
+// for other kinds of project (mobile, data, command line, shop, game). The stored tasks
+// make up the store; no unrelated report may be stopped, and most paraphrases must be.
+func TestOtherWording(t *testing.T) {
+	paraphrases := [][2]string{
+		{"Android app crashes when rotating the camera screen", "Crash on camera screen rotation (Android)"},
+		{"Nightly ETL job silently drops rows with null timestamps", "ETL nightly run loses rows where the timestamp is NULL"},
+		{"Add --dry-run flag to the migrate command", "migrate command needs a dry run option"},
+		{"Checkout button is misaligned on small screens", "Mobile: checkout button alignment is off"},
+		{"Leaderboard query takes 9 seconds for large guilds", "Slow leaderboard query on big guilds"},
+		{"Tokenizer cache is never invalidated after vocab update", "Stale tokenizer cache when the vocab changes"},
+		{"Retry failed S3 uploads with backoff", "S3 upload should be retried when it fails"},
+		{"Config parser rejects YAML files with tabs", "YAML with tab indentation fails in the config parser"},
+		{"Memory leak in the image thumbnailer worker", "Thumbnail worker leaks memory"},
+		{"Push notifications arrive twice on iOS", "Duplicate push notifications on iPhone"},
+		{"Document the plugin API", "Plugin API has no docs"},
+		{"Remove deprecated v2 auth middleware", "Delete the legacy v2 authentication middleware"},
+		{"Flaky TestOrderSync on CI", "TestOrderSync fails intermittently in the pipeline"},
+		{"Upgrade TensorFlow to 2.16", "Bump tensorflow version to 2.16"},
+		{"Search results page is blank when the query has emoji", "Empty search results screen for queries containing emoji"},
+		{"Cart total is wrong after removing a coupon", "Removing a coupon leaves an incorrect cart total"},
+		{"Rate limit the password reset endpoint", "Password reset route needs throttling"},
+		{"Save game is corrupted after a crash during autosave", "Crash while autosaving corrupts the save file"},
+		{"Export to CSV ignores the date filter", "CSV export does not respect the selected date range filter"},
+		{"Dark theme: code blocks have unreadable contrast", "Code blocks are hard to read in dark mode"},
+		{"Kubernetes deployment restarts in a loop after config change", "k8s pods crashloop after updating the config"},
+		{"Timezone bug in weekly digest scheduling", "Weekly digest is sent at the wrong hour for non-UTC users"},
+		{"Websocket disconnects after 60 seconds of inactivity", "Idle websocket connections drop after one minute"},
+		{"Add pagination to the audit log API", "Audit log endpoint returns everything; paginate it"},
+	}
+	unrelated := []string{
+		"Android app crashes when opening the gallery screen", "Add --verbose flag to the migrate command",
+		"Leaderboard shows wrong rank for tied players", "Encrypt S3 uploads with KMS",
+		"Config parser should support TOML files", "Push notifications do not arrive on Android 14",
+		"Version the plugin API", "Upgrade PyTorch to 2.3", "Cart badge does not update after adding an item",
+		"Password reset emails land in spam", "Export to PDF ignores the date filter",
+		"Dark theme: remember the choice across sessions", "Kubernetes deployment needs resource limits",
+		"Add filtering by actor to the audit log API", "Thumbnailer worker produces blurry images",
+		"Flaky TestInventorySync on CI", "Websocket messages are not compressed",
+		"Nightly ETL job should send a summary email", "Search results page should highlight matches",
+		"Weekly digest should include top contributors", "Add tracing to the auth middleware",
+		"Autosave interval should be configurable", "Tokenizer is slow on long documents",
+		"Checkout button stays disabled after fixing a form error",
+	}
+	db := newStore(t)
+	stored := make([]int64, len(paraphrases))
+	for i, p := range paraphrases {
+		stored[i] = addTask(t, db, testTask{Title: p[0]})
+	}
+	hits := 0
+	for i, p := range paraphrases {
+		if find(duplicates(t, db, Draft{Title: p[1]}), stored[i]).Strong {
+			hits++
+		}
+	}
+	if t.Logf("paraphrases stopped: %d of %d", hits, len(paraphrases)); hits < 17 {
+		t.Errorf("only %d of %d paraphrases stopped", hits, len(paraphrases))
+	}
+	for _, report := range unrelated {
+		for _, m := range duplicates(t, db, Draft{Title: report}) {
+			if m.Strong {
+				t.Errorf("%q was stopped by task %d (%v, score %.2f)", report, m.TaskID, m.Reasons, m.Score)
+			}
+		}
+	}
+}
+
 func TestWhichTasksAreConsidered(t *testing.T) {
 	db := newStore(t)
 	for i := 0; i < 40; i++ { // other work, so that the words of the title are not in every task
@@ -204,13 +310,12 @@ func TestSharedScopeIsNoEvidence(t *testing.T) {
 		t.Error("a title that is only a scope has nothing else to compare")
 	}
 	one := func(term) float64 { return 1 }
-	shared, alone, words := overlap(b, a, sharedScope(a, b), one)
-	if shared != 2 || alone != 1 || !reflect.DeepEqual(words, []string{"customer", "id"}) {
-		t.Errorf("overlap past the scope: shared %v alone %v words %v", shared, alone, words)
+	if c := overlap(b, a, sharedScope(a, b), one); c.shared != 2 || c.alone != 1 || c.gaps != 1 || c.before != "=id" ||
+		!reflect.DeepEqual(c.words, []string{"customer", "id"}) {
+		t.Errorf("overlap past the scope: %+v", c)
 	}
-	shared, alone, _ = overlap(b, a, 0, one)
-	if shared != 4 || alone != 1 {
-		t.Errorf("overlap with the scope: shared %v alone %v", shared, alone)
+	if c := overlap(b, a, 0, one); c.shared != 4 || c.alone != 1 {
+		t.Errorf("overlap with the scope: %+v", c)
 	}
 }
 

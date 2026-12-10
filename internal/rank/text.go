@@ -164,16 +164,32 @@ func concept(norm string) (string, bool) {
 	return c, ok
 }
 
+// reading is the term one word stands for: its concept, or else its stem.
+func reading(norm string) string {
+	if c, ok := concept(norm); ok {
+		return c
+	}
+	return stem(norm)
+}
+
 // term is one unit of meaning in a text: a concept from the table, or else a stemmed word.
 type term struct {
 	key  string   // the concept ("=flaky"), or the stem
 	text string   // the word or phrase as written, lower-cased
-	alts []string // the word run together with a neighbour: "web socket" is also websocket
+	alts []string // what else the word may be read as: see terms
 }
 
+// prefixes are the combining prefixes that leave the subject of a word unchanged.
+var prefixes = []string{"auto", "mis", "multi", "non", "sub"}
+
 // terms turns text into its terms, in order. At each position it reads the longest phrase
-// the concept table knows (up to three words), else maps the word to its concept when it
-// has one, and drops stop words, single characters and source file extensions.
+// the concept table knows (up to three words, within one clause), else maps the word to
+// its concept when it has one, and drops stop words, single characters and source file
+// extensions.
+//
+// A word also gets alternative readings, which count when the other task uses them:
+// the word run together with a neighbour ("web socket" is websocket, "GitHub" is github),
+// and the base of a word built on a combining prefix (autosave is a save).
 func terms(text string) []term {
 	var out []term
 	toks := tokenize(text)
@@ -204,51 +220,31 @@ next:
 			}
 		}
 		tok := toks[i]
-		t := term{text: tok.word}
-		if c, ok := exact[tok.norm]; ok {
-			t.key = c
-		} else if stops[tok.word] || stops[tok.stem] || len(tok.stem) < 2 || tok.ext && sourceExt[tok.word] {
+		if _, listed := exact[tok.norm]; !listed &&
+			(stops[tok.word] || stops[tok.stem] || len(tok.stem) < 2 || tok.ext && sourceExt[tok.word]) {
 			continue
-		} else if c, ok := concepts[tok.stem]; ok {
-			t.key = c
-		} else {
-			t.key = tok.stem
 		}
+		t := term{key: reading(tok.norm), text: tok.word}
 		if t.key == "" {
 			continue
 		}
-		// The same word may elsewhere be written together with its neighbour (web socket,
-		// GitHub), unless that neighbour is a separate stop word: "speed up load" is not
-		// "upload".
 		for _, j := range []int{i - 1, i + 1} {
 			if j < 0 || j >= len(toks) {
 				continue
 			}
+			// Not with a neighbour that is a stop word on its own: "speed up load" is not
+			// "upload".
 			pair, other := toks[min(i, j):max(i, j)+1], toks[j]
 			if gluedTogether(pair) || oneClause(pair) && !stops[other.word] && !stops[other.stem] && len(other.word) > 1 {
-				w := joined(pair)
-				if c, ok := concept(w); ok {
-					t.alts = append(t.alts, c)
-				} else {
-					t.alts = append(t.alts, stem(w))
-				}
+				t.alts = append(t.alts, reading(joined(pair)))
 			}
 		}
-		// A word built on a combining prefix also counts as its base: autosave is a
-		// save, a misconfigured proxy wants configuring.
 		for _, p := range prefixes {
 			if base, ok := strings.CutPrefix(tok.norm, p); ok && len(base) > 3 && !stops[base] && !stops[stem(base)] {
-				if c, ok := concept(base); ok {
-					t.alts = append(t.alts, c)
-				} else {
-					t.alts = append(t.alts, stem(base))
-				}
+				t.alts = append(t.alts, reading(base))
 			}
 		}
 		out = append(out, t)
 	}
 	return out
 }
-
-// prefixes are the combining prefixes that leave a word's subject unchanged.
-var prefixes = []string{"auto", "mis", "multi", "non", "sub"}

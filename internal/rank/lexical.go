@@ -26,10 +26,23 @@ const (
 	resultLimit = 10 // matches returned, unless more than that are strong
 )
 
-// lexical ranks by concept-weighted term overlap. Text is reduced to terms (terms in
-// text.go): stemmed words, with the synonyms of concepts.go mapped to one concept. Two
-// tasks are compared by the terms of their titles; keywords, aliases, labels and paths
-// count as further places where a title term may be found.
+// lexical ranks by concept-weighted term overlap.
+//
+// Text is reduced to terms (text.go): stemmed words, with the synonyms of concepts.go
+// mapped to one concept. Two tasks are compared by the terms of their titles. Keywords,
+// aliases, labels and paths are further places where a title term may be found; they
+// are never held against a task. The why is not compared: it is context, and context
+// mentions neighbouring work as readily as the work itself.
+//
+// Each term has a weight between 0 and 1 that falls with the number of stored tasks
+// that mention it (weigher). For one title against the other task, shared is the weight
+// of its terms the other task mentions and alone the weight of those it does not. A
+// candidate is strong when shared - alone reaches the margin for either of the two
+// titles: so a terse report matches a long title that contains it, and a long report a
+// terse title, while two titles that each say something the other does not need all
+// the more in common. Two exceptions keep neighbouring work apart: a scope prefix
+// that both titles carry is not counted as common ground (sharedScope), and titles
+// that are one sentence with one stretch filled in differently are never strong.
 type lexical struct {
 	margin float64
 }
@@ -39,14 +52,14 @@ type doc struct {
 	title []term            // distinct terms of the title, in order
 	scope []string          // the first of them, when they stand before a colon: "orders table: ..."
 	text  map[string]string // every term of the title and tags -> as written
-	whole map[string]bool   // neighbouring words of the task, run together
+	alts  map[string]bool   // what else its words may be read as (term.alts)
 }
 
 func newDoc(title, tags string) doc {
-	d := doc{text: map[string]string{}, whole: map[string]bool{}}
+	d := doc{text: map[string]string{}, alts: map[string]bool{}}
 	add := func(t term) bool {
 		for _, a := range t.alts {
-			d.whole[a] = true
+			d.alts[a] = true
 		}
 		if _, ok := d.text[t.key]; ok {
 			return false
@@ -75,10 +88,10 @@ func newDoc(title, tags string) doc {
 	return d
 }
 
-// has reports whether the task mentions t: by the same term, or written as one word
-// where t's task writes two, or as two where it writes one.
+// has reports whether the task mentions t: by the same term, or by another reading of
+// its own words or of t.
 func (d doc) has(t term) bool {
-	if _, ok := d.text[t.key]; ok || d.whole[t.key] {
+	if _, ok := d.text[t.key]; ok || d.alts[t.key] {
 		return true
 	}
 	for _, a := range t.alts {
@@ -89,23 +102,47 @@ func (d doc) has(t term) bool {
 	return false
 }
 
-// overlap weighs the title terms of a against b: the weight of those b mentions, the
-// weight of those it does not, and the shared words as a wrote them. The first skip
-// terms are left out.
-func overlap(a, b doc, skip int, weight func(term) float64) (shared, alone float64, words []string) {
-	for _, t := range a.title[skip:] {
+// cover is how far the title of one task is found in another.
+type cover struct {
+	shared, alone float64  // weight of the title terms the other task mentions, and of the rest
+	words         []string // the shared terms as written, with the other task's word after "~" where it differs
+	gaps          int      // runs of consecutive terms the other task does not mention
+	before, after string   // the terms around the last such run
+}
+
+// overlap weighs the title terms of a against b, leaving out the first skip terms.
+func overlap(a, b doc, skip int, weight func(term) float64) cover {
+	var c cover
+	inGap := false
+	for i, t := range a.title {
+		if i < skip {
+			continue
+		}
 		if w := weight(t); b.has(t) {
-			shared += w
+			c.shared += w
 			word := t.text
 			if other, ok := b.text[t.key]; ok && stem(other) != stem(word) {
-				word += "~" + other // a synonym: say what it was matched with
+				word += "~" + other
 			}
-			words = append(words, word)
+			c.words = append(c.words, word)
+			if inGap {
+				c.after = t.key
+			}
+			inGap = false
+			continue
 		} else {
-			alone += w
+			c.alone += w
 		}
+		if !inGap {
+			c.gaps++
+			c.before, c.after = "", ""
+			if i > 0 {
+				c.before = a.title[i-1].key
+			}
+		}
+		inGap = true
 	}
-	return shared, alone, words
+	return c
 }
 
 // sharedScope is the number of leading title terms to leave out of a comparison: a
@@ -128,13 +165,28 @@ func sharedScope(a, b doc) int {
 type evidence struct {
 	id            int64
 	shared, alone float64  // weight of the title terms in common and apart, on the better side
+	parallel      bool     // the titles are one sentence with one stretch filled in differently
 	words         []string // the terms in common, as written
 	path, sibling bool
 }
 
-// Duplicates implements Ranker. A candidate is strong when shared - alone reaches the
-// margin; its score is shared / (shared + alone + margin), so strong is a score of at
-// least one half.
+// score is 0 with nothing in common and reaches one half exactly when the candidate is
+// strong: when shared - alone reaches the margin and the titles are not parallel.
+func (e evidence) score(margin float64) float64 {
+	if e.shared <= 0 {
+		return 0
+	}
+	s := e.shared / (e.shared + e.alone + margin)
+	if e.parallel {
+		s /= 2
+	}
+	return s
+}
+
+// Duplicates implements Ranker. A candidate is strong when its score is one half or
+// more (evidence.score). Reasons name the shared words as the report wrote them, with
+// "~" and the stored task's word where the two differ, and say when a candidate is on
+// the same path or under the same parent.
 func (r lexical) Duplicates(ctx context.Context, q Queryer, d Draft, closedSince time.Time) ([]Match, error) {
 	found, err := r.evidence(ctx, q, d, closedSince)
 	if err != nil {
@@ -142,12 +194,13 @@ func (r lexical) Duplicates(ctx context.Context, q Queryer, d Draft, closedSince
 	}
 	out := make([]Match, 0, len(found))
 	for _, e := range found {
-		m := Match{TaskID: e.id, Strong: e.shared-e.alone >= r.margin}
-		if e.shared > 0 {
-			m.Score = e.shared / (e.shared + e.alone + r.margin)
-		}
-		if len(e.words) > 0 {
-			m.Reasons = append(m.Reasons, "shared words: "+strings.Join(e.words, ", "))
+		m := Match{TaskID: e.id, Score: e.score(r.margin)}
+		m.Strong = m.Score >= 0.5
+		if words := e.words; len(words) > 0 {
+			if len(words) > 6 {
+				words = append(words[:6:6], "…")
+			}
+			m.Reasons = append(m.Reasons, "shared words: "+strings.Join(words, ", "))
 		}
 		if e.path {
 			m.Reasons = append(m.Reasons, "same path")
@@ -190,20 +243,26 @@ func (r lexical) evidence(ctx context.Context, q Queryer, d Draft, closedSince t
 		// The report's title against the candidate, then the candidate's title against
 		// the report: whichever is better covered makes the case, so a terse report can
 		// match a long title and the other way round.
-		shared, alone, words := overlap(draft, other, skip, w.weight)
-		s2, a2, words2 := overlap(other, draft, skip, w.guess)
-		if s2 >= r.margin {
+		mine := overlap(draft, other, skip, w.weight)
+		theirs := overlap(other, draft, skip, w.guess)
+		if theirs.shared >= r.margin {
 			// Only now is it worth asking the store how rare the candidate's own words are.
-			s2, a2, words2 = overlap(other, draft, skip, w.weight)
+			theirs = overlap(other, draft, skip, w.weight)
 		}
-		if s2-a2 > shared-alone {
-			shared, alone = s2, a2
+		e := evidence{id: c.id, shared: mine.shared, alone: mine.alone, words: mine.words, path: c.path, sibling: c.sibling}
+		if theirs.shared-theirs.alone > mine.shared-mine.alone {
+			e.shared, e.alone = theirs.shared, theirs.alone
 		}
-		if len(words) == 0 {
-			words = words2
+		if len(e.words) == 0 {
+			e.words = theirs.words
 		}
-		if len(words) > 0 || c.path || c.sibling {
-			out = append(out, evidence{c.id, shared, alone, words, c.path, c.sibling})
+		// "Post a message when a deploy fails" against "Post a message when a trial
+		// starts", "... into French" against "... into Spanish": two titles that are
+		// equal but for one stretch at the same place are one sentence filled in twice.
+		// That is parallel work, however much the sentence shares.
+		e.parallel = mine.gaps == 1 && theirs.gaps == 1 && mine.before == theirs.before && mine.after == theirs.after
+		if len(e.words) > 0 || c.path || c.sibling {
+			out = append(out, e)
 		}
 	}
 	return out, w.err
@@ -352,9 +411,9 @@ func (w *weigher) searchQuery(d doc, margin float64) string {
 			needed = append(needed, p.match)
 		}
 	}
-	for whole := range d.whole {
-		if !strings.HasPrefix(whole, "=") {
-			needed = append(needed, `"`+whole+`" *`) // "web socket" also finds websocket
+	for alt := range d.alts {
+		if !strings.HasPrefix(alt, "=") {
+			needed = append(needed, `"`+alt+`" *`) // "web socket" also finds websocket
 		}
 	}
 	sort.Strings(needed[len(parts)-common:])
