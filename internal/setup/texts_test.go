@@ -1,6 +1,7 @@
 package setup
 
 import (
+	"errors"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -415,8 +416,9 @@ func TestHookCommands(t *testing.T) {
 }
 
 // DESIGN section 9: .codex/rules/tq.rules holds one prefix_rule per everyday command,
-// decision="allow", and nothing else. The comment at its top says what the file allows
-// and why, in two or three lines.
+// decision="allow", then the one line that keeps those rules to the command called by
+// its name, and nothing else. The comment at its top says what the file allows and why,
+// in two or three lines; the comment above the last line says what that line is for.
 func TestCodexRule(t *testing.T) {
 	text := rulesText()
 	if codexRulesPath() != ".codex/rules/tq.rules" {
@@ -430,7 +432,11 @@ func TestCodexRule(t *testing.T) {
 	if comment < 2 || comment > 3 {
 		t.Errorf("the file opens with %d comment lines, want two or three:\n%s", comment, text)
 	}
-	if got := strings.Join(lines[comment:], "\n") + "\n"; got != codexRulesWant {
+	rules := comment
+	for rules < len(lines) && !strings.HasPrefix(lines[rules], "#") {
+		rules++
+	}
+	if got := strings.Join(lines[comment:rules], "\n") + "\n"; got != codexRulesWant {
 		t.Errorf("below the comment the file holds\n%s\nwant exactly\n%s", got, codexRulesWant)
 	}
 	if !strings.HasSuffix(text, "\n") || strings.HasSuffix(text, "\n\n") || strings.Contains(text, "\r") {
@@ -453,7 +459,7 @@ func TestCodexRule(t *testing.T) {
 	// rule for the name alone would allow every command.
 	rule := regexp.MustCompile(`^prefix_rule\(pattern=\["tq", "([a-z]+)"\], decision="allow"\)$`)
 	var commands []string
-	for _, line := range lines[comment:] {
+	for _, line := range lines[comment:rules] {
 		m := rule.FindStringSubmatch(line)
 		if m == nil {
 			t.Fatalf("not a rule for one command: %s", line)
@@ -462,6 +468,34 @@ func TestCodexRule(t *testing.T) {
 	}
 	if !reflect.DeepEqual(commands, everydayCommands) {
 		t.Errorf("the file allows %v, want the everyday commands %v", commands, everydayCommands)
+	}
+
+	// The rules name the command, and Codex can take the name for any path that ends in
+	// it: ./tq, bin/tq or /tmp/x/tq with an everyday command behind it would then run
+	// outside the sandbox unasked, and a session can write such a file. One line says
+	// which paths stand for the name, and it lists none. Nothing about one machine goes
+	// into a committed file; and Codex rejects a rule file that lists a path which is not
+	// absolute on the system that reads it, so a list could not serve every system.
+	tail := lines[rules:]
+	if len(tail) < 2 || len(tail) > 4 || tail[len(tail)-1]+"\n" != codexGuardWant {
+		t.Fatalf("after the rules the file holds\n%s\nwant a comment of one to three lines and then exactly\n%s", strings.Join(tail, "\n"), codexGuardWant)
+	}
+	why := strings.Join(tail[:len(tail)-1], " ")
+	for _, line := range tail[:len(tail)-1] {
+		if !strings.HasPrefix(line, "# ") {
+			t.Errorf("not a comment line: %s", line)
+		}
+	}
+	for _, want := range []string{"called by its name", "any file named tq", "called by a path", "wrote into the workspace"} {
+		if !strings.Contains(why, want) {
+			t.Errorf("the comment above the last line does not say %q:\n%s", want, why)
+		}
+	}
+	if n := strings.Count(text, "host_executable("); n != 1 {
+		t.Errorf("the file has %d host_executable lines; a later one would replace an earlier one", n)
+	}
+	if ruleCode(text) != codexRulesWant+codexGuardWant {
+		t.Errorf("without its comments the file holds\n%s", ruleCode(text))
 	}
 }
 
@@ -679,6 +713,94 @@ func TestRemoveReportsWhatItCannotEdit(t *testing.T) {
 	}
 	if got := readFile(t, dir, ".claude/settings.json"); got != broken {
 		t.Error("the file was changed")
+	}
+}
+
+// A key that stands twice in its object is read by one harness as its first member and
+// by another as its last, so install does not add behind such a key. Removal does not
+// take anything out there either: emptying one of the two members could change which one
+// a harness reads. But it does look behind both, and what it finds of init's it reports,
+// with what to do, instead of calling the file unchanged.
+func TestRemoveUnderADoubledKey(t *testing.T) {
+	start, end := hookCommand(hookStart, Claude), hookCommand(hookEnd, Claude)
+	hooks := strings.TrimSuffix(formatJSON(entries{hooks: harnessHooks(Claude)}.events()), "\n")
+	group := func(command string) string {
+		return `{"hooks": [{"type": "command", "command": ` + quoteJSON(command) + `}]}`
+	}
+	tests := []struct{ name, settings, key string }{
+		{"hooks, ours last", `{"hooks": {}, "hooks": ` + hooks + `}`, "hooks"},
+		{"hooks, ours first", `{"hooks": ` + hooks + `, "hooks": {"Stop": []}}`, "hooks"},
+		{"permissions", `{"permissions": {"allow": ["Bash(tq prime *)"]}, "permissions": {"deny": []}}`, "permissions"},
+		{"allow", `{"permissions": {"allow": ["Bash(tq prime *)"], "allow": ["Bash(ls *)"]}}`, "allow"},
+		{"sandbox", `{"sandbox": {"enabled": true}, "sandbox": {"filesystem": {"allowWrite": ["~/.local/share/tq/repo-3fa9"]}}}`, "sandbox"},
+		{"allowWrite", `{"sandbox": {"filesystem": {"allowWrite": [], "allowWrite": ["~/Library/Application Support/tq/p"]}}}`, "allowWrite"},
+		{"an event", `{"hooks": {"SessionStart": [` + group(start) + `], "SessionStart": []}}`, "SessionStart"},
+		{"hooks in a matcher group", `{"hooks": {"SessionEnd": [{"hooks": [], "hooks": [{"type": "command", "command": ` + quoteJSON(end) + `}]}]}}`, "hooks"},
+		{"command in a handler", `{"hooks": {"SessionStart": [{"hooks": [{"type": "command", "command": "echo", "command": ` + quoteJSON(start) + `}]}]}}`, "command"},
+		{"command in a handler, spelt with escapes", `{"hooks": {"SessionStart": [{"hooks": [{"command": "echo", "command": ` + strings.ReplaceAll(quoteJSON(start), "hook", `h\u006fok`) + `}]}]}}`, "command"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			twice := `the key "` + tt.key + `" appears twice in one object`
+			settings := tt.settings + "\n"
+
+			// The search finds the entry and says why it stays.
+			_, removed, _, err := removeEntries([]byte(settings), everything())
+			var left *leftError
+			if !errors.As(err, &left) || removed || !strings.Contains(err.Error(), twice) {
+				t.Fatalf("removeEntries: removed=%v err=%v, want the entry found and left because %s", removed, err, twice)
+			}
+			if !holdsEntries([]byte(settings), everything()) {
+				t.Error("holdsEntries does not see the entry")
+			}
+
+			dir := repo(t, map[string]string{".tq.toml": projectFileText("p"), ".claude/settings.json": settings, ".codex/hooks.json": settings})
+			for _, p := range []string{".claude/settings.json", ".codex/hooks.json"} {
+				res := remove(t, Options{Root: dir})
+				a := action(t, res, p)
+				if a.Action != ActionSkipped || !strings.HasPrefix(a.Note, twice+", so it was left as it is") || !strings.Contains(a.Note, "take them out by hand") {
+					t.Errorf("remove reports %s as %+v, want skipped: something of init's is left in it", p, a)
+				}
+				if got := readFile(t, dir, p); got != settings {
+					t.Errorf("%s was changed:\n%s", p, got)
+				}
+			}
+
+			// With the other harness's files still naming the entries, the project file
+			// they resolve the backlog through stays.
+			write(t, dir, ".tq.toml", projectFileText("p"), 0o644)
+			res := remove(t, Options{Root: dir, Harnesses: []Harness{Claude}})
+			if a := action(t, res, ".tq.toml"); a.Action != ActionUnchanged || !strings.Contains(a.Note, "Codex") {
+				t.Errorf("the project file reported as %+v, want kept: the Codex hooks file still holds the entries", a)
+			}
+
+			// Install does not add to such a file, as before, and shows what to add.
+			res = install(t, Options{Root: dir, Harnesses: []Harness{Claude}})
+			if a := action(t, res, ".claude/settings.json"); a.Action != ActionSkipped || !strings.Contains(a.Note, twice) || !strings.Contains(a.Note, "To finish by hand") {
+				t.Errorf("install reports %+v, want skipped because of the doubled key", a)
+			}
+			if got := readFile(t, dir, ".claude/settings.json"); got != settings {
+				t.Errorf("install changed the file:\n%s", got)
+			}
+		})
+	}
+
+	// A doubled key that has nothing of init's behind it is none of init's business:
+	// what is init's elsewhere in the file goes as usual.
+	for _, tt := range []struct{ settings, want string }{
+		{`{"model": "a", "model": "b", "hooks": ` + hooks + `}`, `{"model": "a", "model": "b"}`},
+		{`{"hooks": {"Stop": [{"hooks": [], "hooks": [{"type": "command", "command": "echo"}]}], "SessionStart": [` + group(start) + `]}}`,
+			`{"hooks": {"Stop": [{"hooks": [], "hooks": [{"type": "command", "command": "echo"}]}]}}`},
+		{`{"hooks": {"Stop": [], "Stop": [], "SessionEnd": [` + group("echo") + `, ` + group(end) + `]}}`, `{"hooks": {"Stop": [], "Stop": [], "SessionEnd": [` + group("echo") + `]}}`},
+		{`{"permissions": {"deny": [], "deny": ["Bash(tq query *)"], "allow": ["Bash(tq query *)", "Bash(ls)"]}}`, `{"permissions": {"deny": [], "deny": ["Bash(tq query *)"], "allow": ["Bash(ls)"]}}`},
+	} {
+		dir := repo(t, map[string]string{".claude/settings.json": tt.settings + "\n"})
+		if a := action(t, remove(t, Options{Root: dir}), ".claude/settings.json"); a.Action != ActionUpdated || a.Note != "" {
+			t.Errorf("%s: remove reports %+v, want updated", tt.settings, a)
+		}
+		if got := readFile(t, dir, ".claude/settings.json"); got != tt.want+"\n" {
+			t.Errorf("after remove:\n%s\nwant:\n%s", got, tt.want)
+		}
 	}
 }
 

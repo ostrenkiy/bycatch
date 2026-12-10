@@ -165,6 +165,17 @@ func sameTree(t *testing.T, what string, got, want map[string]string) {
 	}
 }
 
+// ruleCode is a Codex rule file without its comment lines: what Codex acts on.
+func ruleCode(text string) string {
+	var b strings.Builder
+	for _, line := range strings.SplitAfter(text, "\n") {
+		if !strings.HasPrefix(line, "#") {
+			b.WriteString(line)
+		}
+	}
+	return b.String()
+}
+
 // suffix is a random source that makes every derived project name end in -3fa9.
 func suffix() io.Reader { return bytes.NewReader([]byte{0x3f, 0xa9}) }
 

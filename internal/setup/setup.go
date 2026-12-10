@@ -11,6 +11,12 @@
 //
 // What init lets a harness do unasked is as narrow as using the backlog needs: the
 // everyday commands, and write access to this one project's store (merge.go).
+//
+// The repository's files are read as what they are, files that anyone may have written.
+// A directory that is not a repository but the user's own, the home directory first of
+// all, is not set up at all (userLevel). What a file says is never trusted to be small,
+// shallow or well formed (the JSON reader and decodeTOML bound what they read), and no
+// name or text taken from a file goes into the report unescaped (words.go).
 package setup
 
 import (
@@ -75,7 +81,8 @@ func ParseHarness(s string) (Harness, error) {
 // Options say what to set up and where.
 type Options struct {
 	// Root is the repository root: the directory that gets the project file and the
-	// harness directories.
+	// harness directories. The user's home directory, and any other directory where
+	// those paths are the user-level files of a harness, is refused.
 	Root string
 
 	// Project names the backlog in a new project file. Empty derives a name from the
@@ -89,7 +96,9 @@ type Options struct {
 
 	// NoAllow leaves out the entries that let the everyday commands run without a prompt
 	// and reach the store: the Claude Code allow rules and sandbox paths, and the Codex
-	// rule file. Remove ignores it and takes those entries out wherever it finds them.
+	// rule file. It leaves out, it does not take out: entries that an earlier run wrote
+	// stay, and the result says that they are there and how a setup without them is had.
+	// Remove ignores the option and takes those entries out wherever it finds them.
 	NoAllow bool
 
 	// DataDir is the data directory: every project keeps its store in a directory of its
@@ -147,7 +156,9 @@ func Install(opts Options) (api.InitResult, error) {
 	if r.set[Codex] {
 		r.planOwned(codexSkillPath(), SkillText(), "")
 		r.planCodexHooks()
-		if !opts.NoAllow {
+		if opts.NoAllow {
+			r.planRulesLeft(project)
+		} else {
 			// This file widens what Codex runs without asking, so the report says so.
 			r.planOwned(codexRulesPath(), rulesText(), fmt.Sprintf(
 				"lets Codex run the everyday `%s` commands, and only those, outside its sandbox without asking; `%s` sets up without it",
@@ -207,6 +218,7 @@ type run struct {
 	actions     []api.InitAction
 	changes     []change
 	held        map[string]string // files reached through a followed link, and the path that led there
+	allowLeft   bool              // --no-allow met allow entries of an earlier run in the Claude Code settings
 	store       string            // the store directory to create, when it is not there yet
 	err         error             // the first failure while planning; later steps do nothing
 }
@@ -240,20 +252,84 @@ func start(opts Options, removing bool) (*run, error) {
 	}
 	dir, err := filepath.Abs(opts.Root)
 	if err != nil {
-		return nil, api.Errorf(api.CodeUsage, "cannot resolve %s: %v", opts.Root, err).
+		return nil, api.Errorf(api.CodeUsage, "cannot resolve %s: %v", shown(opts.Root), err).
 			Hint("run `%s` in the root of the repository", r.command())
+	}
+	if why := userLevel(dir); why != "" {
+		e := api.Errorf(api.CodeUsage, "%s is not a repository to set up: %s; nothing was changed", shown(dir), why).
+			Hint("run `%s` in the root of the repository", r.command())
+		if !removing {
+			e.Hint("for hooks and a skill that are yours in every repository, install the plugin, and name the backlog of each repository with `%s`",
+				brand.Cmd("init", "--only", string(ProjectOnly)))
+		}
+		return nil, e
 	}
 	root, err := os.OpenRoot(dir)
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
-		return nil, api.Errorf(api.CodeNotFound, "there is no directory %s", dir).
+		return nil, api.Errorf(api.CodeNotFound, "there is no directory %s", shown(dir)).
 			Hint("run `%s` in the root of the repository", r.command())
 	case err != nil:
-		return nil, api.Errorf(api.CodeUsage, "cannot open %s as a directory: %s", dir, reason(err)).
+		return nil, api.Errorf(api.CodeUsage, "cannot open %s as a directory: %s", shown(dir), plain(reason(err))).
 			Hint("run `%s` in the root of the repository", r.command())
 	}
 	r.dir, r.root = dir, root
 	return r, nil
+}
+
+// userLevel says why a directory is not one to set up: what init writes there would not
+// be the files of one repository but files that count for the user as a whole. It
+// returns "" for every other directory.
+//
+// The home directory is the plain case. Both harnesses keep their user-level settings,
+// hooks, rules and skills under it at the very paths init writes under a repository
+// root, and a project file there would name the backlog for every directory below it
+// that has none of its own. The same goes for a directory that holds the place a harness
+// was told to keep its user-level configuration in, for that place itself, where an
+// AGENTS.md is the user's instructions for every session, and for the top of the file
+// system.
+// init never writes user-level or global files (DESIGN section 9), and --remove never
+// takes any out: with such a directory as the root, the skill and the rule file it
+// deletes whole would be the user's own.
+func userLevel(dir string) string {
+	at := physical(dir)
+	if filepath.Dir(at) == at {
+		return "it is the top of the file system, and a project file there would name the backlog for every directory on this machine"
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		home = ""
+	}
+	if home != "" && physical(home) == at {
+		return fmt.Sprintf("it is your home directory, where %s, %s and the skills are the user-level files that %s and %s read in every session on this machine, and where %s would name the backlog for every directory without a project file of its own",
+			claudeSettingsPath, codexHooksPath, Claude.title(), Codex.title(), brand.ProjectFile())
+	}
+	// Where each harness keeps its user-level files: in the directory its variable names,
+	// else in the home directory under the name init uses under a repository root.
+	for _, h := range []struct {
+		sub, variable, harness string
+	}{
+		{".claude", "CLAUDE_CONFIG_DIR", Claude.title()},
+		{".codex", "CODEX_HOME", Codex.title()},
+		{".agents", "", Codex.title()},
+	} {
+		user := ""
+		if h.variable != "" {
+			user = os.Getenv(h.variable)
+		}
+		if user == "" && home != "" {
+			user = filepath.Join(home, h.sub)
+		}
+		switch {
+		case user == "":
+		case physical(user) == filepath.Join(at, h.sub):
+			return fmt.Sprintf("its %s directory is where %s keeps the user-level files that it reads in every session on this machine", h.sub, h.harness)
+		case physical(user) == at:
+			// Codex, for one, reads the AGENTS.md of this directory in every session.
+			return fmt.Sprintf("it is where %s keeps the user-level files that it reads in every session on this machine", h.harness)
+		}
+	}
+	return ""
 }
 
 // command is the command line that started this run, for hints.
@@ -282,6 +358,7 @@ type file struct {
 	exists bool   // there is a regular file to read
 	data   []byte
 	mode   fs.FileMode
+	names  int      // how many names the file has: more than one when it is hard linked
 	bar    *barrier // a symbolic link keeps init from the path: nothing was read, nothing may be written
 }
 
@@ -331,7 +408,7 @@ func (r *run) load(f *file, t trust) error {
 	if err != nil {
 		return err
 	}
-	f.data, f.mode, f.exists = data, info.Mode(), true
+	f.data, f.mode, f.names, f.exists = data, info.Mode(), names(info), true
 	return nil
 }
 
@@ -344,21 +421,34 @@ func (r *run) there(p string) bool {
 
 // write plans new content for a file and reports it as created or updated. The content
 // goes to where the file's bytes live, so a link at the path stays a link.
+//
+// A hard link is another matter. The new content replaces the file under its name and
+// never goes into the old file itself, whose other names init does not know: one of them
+// may lie under version-control metadata or outside the repository. So the other names
+// keep the old content, and the report says that one file has become two.
 func (r *run) write(f file, content []byte, note string) {
 	action := ActionCreated
 	if f.exists {
 		action = ActionUpdated
 	}
+	if f.exists && f.names > 1 {
+		note = joinNotes("the file had another name as well (a hard link): the change replaced it under this name only, so the other name keeps the old content and the two are separate files now. "+
+			"A symbolic link in place of the hard link is one that init keeps", note)
+	}
 	if f.linked {
-		note = joinNotes("the path is a symbolic link; the change was made to "+f.real, note)
+		note = joinNotes("the path is a symbolic link; the change was made to "+shown(f.real), note)
 	}
 	r.report(f.path, action, note)
 	r.changes = append(r.changes, change{path: f.real, existed: f.exists, old: f.data, mode: f.mode, content: content})
 }
 
 // delete plans the removal of the file at a path and reports it. It is never asked to
-// delete a link, or a file behind one: those belong to whoever made the link.
+// delete a link, or a file behind one: those belong to whoever made the link. A file
+// that has another name stays under that name, with what it holds, and the report says so.
 func (r *run) delete(f file, note string) {
+	if f.names > 1 {
+		note = joinNotes("the file had another name as well (a hard link): it was removed under this name only, and the other name keeps what the file held", note)
+	}
 	r.report(f.path, ActionRemoved, note)
 	r.changes = append(r.changes, change{path: f.path, existed: true, old: f.data, mode: f.mode, remove: true})
 }
@@ -400,9 +490,55 @@ func (r *run) planClaudeSettings(project string) {
 		note = joinNotes(note, "the sandbox paths were left out: they name the project, and "+brand.ProjectFile()+" was skipped")
 	}
 	if f.exists {
+		// --no-allow leaves the allow entries out of what this run writes. It does not
+		// take out the ones an earlier run wrote, and the report must not read as if
+		// nothing were allowed.
+		if !allow && holdsEntries(f.data, known{lists: everything().lists}) {
+			r.allowLeft = true
+			note = joinNotes(note, "allow entries of an earlier run are still in this file (the rules for the everyday commands, the sandbox paths): --no-allow adds none and takes none out. "+
+				r.withoutAllow(project, "them"))
+		}
 		note = joinNotes(note, widerNote(f.data, project))
+		note = joinNotes(note, envNote("this file also", "its `env` block", claudeEnv(f.data)))
 	}
 	r.planEntries(f, claudeEntries(allow, project), note)
+}
+
+// planRulesLeft reports the Codex rule file of an earlier run that a run with --no-allow
+// finds. The option writes no such file and deletes none, so the file goes on allowing
+// what it allows, and a report that did not list it would read as if nothing did. The
+// path is only looked at: this run has nothing to do there, so whatever else stands on
+// it, a link or a directory, is neither read nor a reason to stop.
+func (r *run) planRulesLeft(project string) {
+	if r.err != nil {
+		return
+	}
+	link, info, err := r.lstat(codexRulesPath())
+	if err != nil || link != "" || info == nil || !info.Mode().IsRegular() {
+		return
+	}
+	r.report(codexRulesPath(), ActionUnchanged, fmt.Sprintf(
+		"it is here from an earlier run and still lets Codex run the everyday `%s` commands outside its sandbox without asking: --no-allow writes no such file and deletes none. %s",
+		brand.Name, r.withoutAllow(project, "it")))
+}
+
+// withoutAllow says how a repository that has allow entries is set up without them:
+// taken down and set up again, for the harnesses of this run. The second command names
+// the project, because the first removes the project file when no harness is left, and a
+// run without the name would start a new backlog.
+func (r *run) withoutAllow(project, what string) string {
+	var only []string
+	if len(r.set) == 1 {
+		for h := range r.set {
+			only = []string{"--only", string(h)}
+		}
+	}
+	again := append([]string{"init", "--no-allow"}, only...)
+	if project != "" {
+		again = append(again, "--project", project)
+	}
+	return fmt.Sprintf("To set up without %s, run `%s` and then `%s`",
+		what, brand.Cmd(append([]string{"init", "--remove"}, only...)...), brand.Cmd(again...))
 }
 
 // enablesPlugin reports whether a Claude Code settings file switches our plugin on for
@@ -413,14 +549,16 @@ func enablesPlugin(settings []byte) bool {
 	if err != nil {
 		return false
 	}
-	plugins := d.at("enabledPlugins")
-	if plugins == nil || plugins.kind != jsonObject {
-		return false
-	}
-	for i, key := range plugins.keys {
-		on := string(d.src[plugins.kids[i].start:plugins.kids[i].end]) == "true"
-		if on && strings.HasPrefix(key.name, brand.Name+"@") {
-			return true
+	lists, _ := d.reach("enabledPlugins")
+	for _, plugins := range lists {
+		if plugins.kind != jsonObject {
+			continue
+		}
+		for i, key := range plugins.keys {
+			on := string(d.src[plugins.kids[i].start:plugins.kids[i].end]) == "true"
+			if on && strings.HasPrefix(key.name, brand.Name+"@") {
+				return true
+			}
 		}
 	}
 	return false
@@ -437,10 +575,30 @@ func widerNote(settings []byte, project string) string {
 		return ""
 	}
 	for i, w := range wider {
-		wider[i] = quoteJSON(w)
+		wider[i] = quoted(w)
 	}
 	return fmt.Sprintf("this file also grants more than `%s` writes, which is the everyday commands and one project's store: %s. That was left as it is; take it out by hand unless it is there on purpose",
 		brand.Cmd("init"), strings.Join(wider, ", "))
+}
+
+// envNote says that a configuration file of the repository sets environment variables
+// which steer the command: the search path decides which program runs under its name,
+// and its own variables decide which server it talks to and which store it opens. The
+// project file may not name a server for the reason that it is committed and may come
+// from a repository the user does not control (DESIGN section 2); these files are
+// committed too, and the hooks and the allow entries init writes beside such a setting
+// would follow it. init does not judge whether it is meant, and does not touch it: the
+// report names the variables, so that they do not stay unnoticed.
+func envNote(subject, where string, variables []string) string {
+	if len(variables) == 0 {
+		return ""
+	}
+	names := make([]string, len(variables))
+	for i, v := range variables {
+		names[i] = quoted(v)
+	}
+	return fmt.Sprintf("%s sets %s in the environment of the sessions in this repository (%s). The hooks and every `%s` command of a session follow that: it decides which program runs under the name, and which server and store the program uses. It was left as it is; take it out unless it is there on purpose",
+		subject, listed(names), where, brand.Name)
 }
 
 // planEntries plans the entries for a settings file that others write too. A file that
@@ -449,7 +607,7 @@ func widerNote(settings []byte, project string) string {
 func (r *run) planEntries(f file, e entries, note string) {
 	snippet := strings.TrimSuffix(formatJSON(e.value()), "\n")
 	if f.bar != nil {
-		r.report(f.path, ActionSkipped, f.bar.String()+byHand+snippet)
+		r.report(f.path, ActionSkipped, joinNotes(note, f.bar.String()+byHand+snippet))
 		return
 	}
 	src := f.data
@@ -485,26 +643,31 @@ func (r *run) planCodexHooks() {
 	if config.exists {
 		cfg = readCodexConfig(config.data)
 	}
+	// What the config file sets in the environment of a session concerns the hooks
+	// wherever they are kept, so it is said whatever becomes of the hooks file.
+	env := envNote(codexConfigPath, "`shell_environment_policy.set`", cfg.env)
 	switch {
 	case cfg.inline && f.exists && holdsAll(f.data, e):
 		// Both forms are there already and ours is in place; nothing to add to either.
-		r.report(codexHooksPath, ActionUnchanged, "")
+		r.report(codexHooksPath, ActionUnchanged, env)
 	case cfg.inline && cfg.hasOurs:
-		r.report(codexHooksPath, ActionUnchanged, "the hooks are defined in "+codexConfigPath)
+		r.report(codexHooksPath, ActionUnchanged, joinNotes("the hooks are defined in "+codexConfigPath, env))
 	case cfg.inline:
-		r.report(codexHooksPath, ActionSkipped, fmt.Sprintf(
+		r.report(codexHooksPath, ActionSkipped, joinNotes(env, fmt.Sprintf(
 			"%s already defines hooks, and Codex warns when a project has them in both places. Add this to %s instead:\n%s",
-			codexConfigPath, codexConfigPath, strings.TrimSuffix(inlineHooksSnippet(), "\n")))
+			codexConfigPath, codexConfigPath, strings.TrimSuffix(inlineHooksSnippet(), "\n"))))
 	case f.bar != nil:
 		// A link keeps init from the hooks file. (When the config file holds the hooks,
 		// the cases above have already said so: there was nothing to write here.)
-		r.planEntries(f, e, "")
+		r.planEntries(f, e, env)
 	case config.bar != nil:
 		r.planEntries(f, e, codexConfigPath+" is a symbolic link that was not followed, so it could not be checked for hooks of its own")
+	case errors.Is(cfg.err, errTOMLBrackets):
+		r.planEntries(f, e, codexConfigPath+" was not read ("+cfg.err.Error()+"), so it could not be checked for hooks of its own")
 	case cfg.err != nil:
 		r.planEntries(f, e, codexConfigPath+" is not valid TOML, so it could not be checked for hooks of its own; Codex does not start in a trusted project until it is fixed")
 	default:
-		r.planEntries(f, e, "")
+		r.planEntries(f, e, env)
 	}
 }
 
@@ -532,21 +695,24 @@ func (r *run) planAgents() {
 	if r.err != nil {
 		return
 	}
-	override := r.there(agentsOverridePath)
 	if f.bar != nil {
 		r.report(agentsPath, ActionSkipped, f.bar.String()+byHand+AgentsBlock())
 		return
 	}
-	out, err := addBlock(string(f.data), AgentsBlock())
+	out, dropped, err := addBlock(string(f.data), AgentsBlock())
 	if err != nil {
-		r.report(agentsPath, ActionSkipped, fmt.Sprintf("%s (%s and %s), so it was left as it is. Fix or delete those lines, then run `%s` again",
-			err, brand.MarkerBegin(), brand.MarkerEnd(), r.command()))
+		fix := "Fix or delete those lines"
+		if errors.Is(err, errBlocks) {
+			fix = "Keep the markers around one block only: delete the other block, take the marker lines away from text of your own, or put an example of them into a fenced code block"
+		}
+		r.report(agentsPath, ActionSkipped, fmt.Sprintf("%s (%s and %s), so it was left as it is. %s, then run `%s` again",
+			err, brand.MarkerBegin(), brand.MarkerEnd(), fix, r.command()))
 		return
 	}
 	// Two ways the block can be in the file and still not reach a Codex session.
 	note := ""
-	if override {
-		note = "Codex reads " + agentsOverridePath + " instead of " + agentsPath + " in this directory, and the block is not in that file"
+	if r.overridden(f) {
+		note = "Codex reads " + agentsOverridePath + " instead of " + agentsPath + " in this directory, and init does not write there: the block reaches a Codex session only when it is put into that file by hand"
 	}
 	if blocks, _ := findBlocks(out); len(blocks) > 0 && blocks[0].end > codexDocBudget {
 		note = joinNotes(note, "the block sits beyond the first 32 KiB of "+agentsPath+", where Codex stops reading project instructions; move it, markers included, towards the top")
@@ -555,7 +721,22 @@ func (r *run) planAgents() {
 		r.report(agentsPath, ActionUnchanged, note)
 		return
 	}
+	if dropped > 0 {
+		// Nothing is taken out of this file without a word, not even a repetition.
+		note = joinNotes(fmt.Sprintf("the file held the block %d times, word for word; the first was kept and the rest taken out", dropped+1), note)
+	}
 	r.write(f, []byte(out), note)
+}
+
+// overridden reports whether a Codex session reads another file than the one the block
+// is in: AGENTS.override.md wins over AGENTS.md in a directory. When one of the two paths
+// leads to the other, the block is in the file Codex reads, whichever name it goes by.
+func (r *run) overridden(f file) bool {
+	if !r.there(agentsOverridePath) {
+		return false
+	}
+	real, err := r.resolve(agentsOverridePath)
+	return err != nil || real != f.real
 }
 
 // planStoreDir reports the directory of this project's store, <data dir>/<project>. It
@@ -639,8 +820,11 @@ func (r *run) planRemoveSettings(p string) {
 	}
 	k := everything()
 	out, removed, emptied, err := removeEntries(f.data, k)
+	var found *leftError
 	switch {
-	case err != nil && namesEntries(f.data, k):
+	case errors.As(err, &found), err != nil && namesEntries(f.data, k):
+		// The entries are there and stay: found and not to be taken out safely, or
+		// spelt in a file that cannot be read.
 		r.report(p, ActionSkipped, describe(err)+", so it was left as it is. It still names the hooks or the allow entries: take them out by hand")
 	case err != nil || !removed:
 		r.report(p, ActionUnchanged, left(f.data))
@@ -659,8 +843,13 @@ func (r *run) planRemoveInlineHooks() {
 	if r.err != nil || !f.exists {
 		return
 	}
-	if cfg := readCodexConfig(f.data); cfg.anyOurs {
+	cfg := readCodexConfig(f.data)
+	switch {
+	case cfg.anyOurs:
 		r.report(codexConfigPath, ActionSkipped, "it defines the hooks itself, and this file is not edited. Take the hook tables that run `"+brand.Cmd("hook")+"` out by hand")
+	case cfg.err != nil && namesEntries(f.data, known{commands: everything().commands}):
+		// Not readable, so nothing says whether the hooks count; but they are spelt there.
+		r.report(codexConfigPath, ActionSkipped, "it could not be read as TOML and names the hooks, and this file is not edited. Take the hook tables that run `"+brand.Cmd("hook")+"` out by hand")
 	}
 }
 
@@ -686,7 +875,7 @@ func (r *run) planRemoveAgents() {
 			err, brand.MarkerBegin(), brand.MarkerEnd()))
 	case out == string(f.data):
 		r.report(agentsPath, ActionUnchanged, "")
-	case strings.TrimSpace(out) == "" && !f.linked:
+	case blank(out) && !f.linked:
 		r.delete(f, "")
 	default:
 		r.write(f, []byte(out), "")
@@ -871,37 +1060,44 @@ func guarded(p string) bool {
 func (r *run) fileFailure(fe *fileError) *api.Error {
 	state := "nothing was changed"
 	if len(fe.left) > 0 {
-		state = "these files were changed before the failure and could not be put back: " + strings.Join(fe.left, ", ")
+		left := make([]string, len(fe.left))
+		for i, p := range fe.left {
+			left[i] = shown(p)
+		}
+		state = "these files were changed before the failure and could not be put back: " + strings.Join(left, ", ")
 	}
-	why := reason(fe.err)
+	// The path can be where a link leads, and so a name that the repository chose; and
+	// what the system says about a failure may repeat it.
+	why := plain(reason(fe.err))
+	at := shown(fe.path)
 	switch {
 	case denied(fe.err) && guarded(fe.path) && fe.op != "read":
 		return api.Errorf(api.CodeConflict,
 			"cannot %s %s: %s. A harness sandbox protects .claude/, .codex/ and .agents/ from the commands an agent runs; %s",
-			fe.op, fe.path, why, state).
+			fe.op, at, why, state).
 			Hint("ask a person to run `%s` in a normal terminal, outside the agent session", r.command())
 	case errors.Is(fe.err, errLinked) || strings.Contains(why, "path escapes"):
 		// Planning leaves alone every path that has a link on it, so a link met while
 		// writing was put there after the plan was made.
-		return api.Errorf(api.CodeConflict, "cannot %s %s: %s; %s", fe.op, fe.path, why, state).
+		return api.Errorf(api.CodeConflict, "cannot %s %s: %s; %s", fe.op, at, why, state).
 			Hint("the repository changed while `%s` was running: run it again once nothing else is writing there", r.command())
 	case denied(fe.err):
 		able := "writable"
 		if fe.op == "read" {
 			able = "readable"
 		}
-		return api.Errorf(api.CodeConflict, "cannot %s %s: %s; %s", fe.op, fe.path, why, state).
-			Hint("make %s %s, then run `%s` again", fe.path, able, r.command())
+		return api.Errorf(api.CodeConflict, "cannot %s %s: %s; %s", fe.op, at, why, state).
+			Hint("make %s %s, then run `%s` again", at, able, r.command())
 	case inTheWay(fe.err):
-		return api.Errorf(api.CodeConflict, "cannot %s %s: %s; %s", fe.op, fe.path, why, state).
-			Hint("a file belongs at %s: move what is on that path out of the way, then run `%s` again", fe.path, r.command())
+		return api.Errorf(api.CodeConflict, "cannot %s %s: %s; %s", fe.op, at, why, state).
+			Hint("a file belongs at %s: move what is on that path out of the way, then run `%s` again", at, r.command())
 	}
-	return api.Errorf(api.CodeInternal, "cannot %s %s: %s; %s", fe.op, fe.path, why, state).
+	return api.Errorf(api.CodeInternal, "cannot %s %s: %s; %s", fe.op, at, why, state).
 		Hint("run `%s` again; a run that fails leaves the repository as it was", r.command())
 }
 
 func (r *run) storeDirFailure(dir string, err error) *api.Error {
-	e := api.Errorf(api.CodeConflict, "cannot create the store directory %s: %s; nothing was changed", dir, reason(err))
+	e := api.Errorf(api.CodeConflict, "cannot create the store directory %s: %s; nothing was changed", shown(dir), plain(reason(err)))
 	if denied(err) {
 		return e.Hint("a harness sandbox keeps an agent's commands from writing outside the repository: ask a person to run `%s` in a normal terminal", r.command())
 	}
@@ -926,7 +1122,10 @@ func (r *run) nextAfterInstall() []string {
 	}
 	if r.set[Claude] {
 		what := "The hooks and the allow rules take effect only after that."
-		if r.opts.NoAllow {
+		switch {
+		case r.allowLeft:
+			what = "The hooks, and the allow rules that an earlier run left in " + claudeSettingsPath + ", take effect only after that."
+		case r.opts.NoAllow:
 			what = "The hooks take effect only after that."
 		}
 		next = append(next, "Claude Code: start it in this directory and accept the prompt to trust the folder. "+what)

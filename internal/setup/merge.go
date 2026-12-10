@@ -3,9 +3,8 @@ package setup
 import (
 	"bytes"
 	"errors"
+	"sort"
 	"strings"
-
-	"github.com/BurntSushi/toml"
 
 	"github.com/ostrenkiy/tq/internal/brand"
 )
@@ -214,7 +213,11 @@ func widerGrants(settings []byte, project string) []string {
 		return nil
 	}
 	strs := func(path []string) (out []string) {
-		if list := d.at(path...); list != nil && list.kind == jsonArray {
+		lists, _ := d.reach(path...)
+		for _, list := range lists {
+			if list.kind != jsonArray {
+				continue
+			}
 			for _, item := range list.kids {
 				if item.kind == jsonString {
 					out = append(out, item.text)
@@ -299,14 +302,23 @@ func addEntries(src []byte, e entries) (out []byte, added bool, err error) {
 		return nil, false, err
 	}
 	for _, h := range e.hooks {
-		ok, err := d.ensure([]string{"hooks", h.event}, func(g *jsonNode) bool { return handlerIn(g, h.command) != nil }, h.group())
+		has := func(group *jsonNode) (bool, error) {
+			handler, doubled := handlerIn(group, h.command)
+			if handler != nil && doubled != "" {
+				// Whether the hook is there depends on who reads the file.
+				return false, doubledKey(doubled)
+			}
+			return handler != nil, nil
+		}
+		ok, err := d.ensure([]string{"hooks", h.event}, has, h.group())
 		if err != nil {
 			return nil, false, err
 		}
 		added = added || ok
 	}
 	for _, l := range e.lists {
-		ok, err := d.ensure(l.path, func(n *jsonNode) bool { return n.kind == jsonString && n.text == l.value }, l.value)
+		has := func(n *jsonNode) (bool, error) { return n.kind == jsonString && n.text == l.value, nil }
+		ok, err := d.ensure(l.path, has, l.value)
 		if err != nil {
 			return nil, false, err
 		}
@@ -315,95 +327,153 @@ func addEntries(src []byte, e entries) (out []byte, added bool, err error) {
 	return d.src, added, nil
 }
 
-// handlerIn returns the handler of a matcher group that runs command, or nil.
-func handlerIn(group *jsonNode, command string) *jsonNode {
+// handlerIn returns the handler of a matcher group that runs command, or nil. doubled
+// names a key that stands twice on the way from the group to that command: "hooks" in
+// the group, or "command" in the handler. Such a handler is found, so that it is not
+// overlooked, but whether it runs depends on which of the two members a harness reads.
+func handlerIn(group *jsonNode, command string) (handler *jsonNode, doubled string) {
 	if group.kind != jsonObject {
-		return nil
+		return nil, ""
 	}
-	handlers, err := group.find("hooks")
-	if err != nil || handlers == nil || handlers.kind != jsonArray {
-		return nil
-	}
-	for _, h := range handlers.kids {
-		if h.kind != jsonObject {
+	lists := group.all("hooks")
+	for _, handlers := range lists {
+		if handlers.kind != jsonArray {
 			continue
 		}
-		if c, err := h.find("command"); err == nil && c != nil && c.kind == jsonString && c.text == command {
-			return h
+		for _, h := range handlers.kids {
+			if h.kind != jsonObject {
+				continue
+			}
+			commands := h.all("command")
+			for _, c := range commands {
+				if c.kind != jsonString || c.text != command {
+					continue
+				}
+				switch {
+				case len(lists) > 1:
+					return h, "hooks"
+				case len(commands) > 1:
+					return h, "command"
+				}
+				return h, ""
+			}
 		}
 	}
-	return nil
+	return nil, ""
 }
 
 // ours returns the first value in the document that is one of init's entries, or nil. For
 // a handler that is alone in its matcher group it returns the group: a group with no
 // handlers left does nothing, whatever matcher someone gave it.
-func (d *jsonDoc) ours(k known) *jsonNode {
-	if events := d.at("hooks"); events != nil && events.kind == jsonObject {
-		for _, groups := range events.kids {
+//
+// The search looks behind every member of a key that an object holds twice, so that
+// nothing of init's is missed there. What it finds behind such a key it reports as an
+// error instead of returning it: taking the entry out could empty the member and so
+// change which of the two a harness reads, and that is a person's edit to make.
+func (d *jsonDoc) ours(k known) (*jsonNode, error) {
+	objects, twice := d.reach("hooks")
+	for _, events := range objects {
+		if events.kind != jsonObject {
+			continue
+		}
+		for i, groups := range events.kids {
 			if groups.kind != jsonArray {
 				continue
 			}
 			for _, group := range groups.kids {
 				for _, command := range k.commands {
-					handler := handlerIn(group, command)
-					switch {
-					case handler == nil:
-					case len(handler.parent.kids) == 1:
-						return group
-					default:
-						return handler
+					handler, inGroup := handlerIn(group, command)
+					if handler == nil {
+						continue
 					}
+					event := events.keys[i].name
+					if len(events.all(event)) < 2 {
+						event = ""
+					}
+					for _, key := range []string{twice, event, inGroup} {
+						if key != "" {
+							return nil, doubledKey(key)
+						}
+					}
+					if len(handler.parent.kids) == 1 {
+						return group, nil
+					}
+					return handler, nil
 				}
 			}
 		}
 	}
 	for _, l := range k.lists {
-		list := d.at(l.path...)
-		if list == nil || list.kind != jsonArray {
-			continue
-		}
-		for _, item := range list.kids {
-			if item.kind == jsonString && l.ours(item.text) {
-				return item
+		lists, twice := d.reach(l.path...)
+		for _, list := range lists {
+			if list.kind != jsonArray {
+				continue
+			}
+			for _, item := range list.kids {
+				if item.kind != jsonString || !l.ours(item.text) {
+					continue
+				}
+				if twice != "" {
+					return nil, doubledKey(twice)
+				}
+				return item, nil
 			}
 		}
 	}
-	return nil
+	return nil, nil
 }
+
+// leftError is why entries of init's stay in a file that could be read: they are in it
+// for certain, so the file is reported whatever its raw text happens to spell.
+type leftError struct{ err error }
+
+func (e *leftError) Error() string { return e.err.Error() }
+func (e *leftError) Unwrap() error { return e.err }
 
 // removeEntries returns src without init's entries. emptied reports that they were all
 // the file held: out is then the file with an empty top level, and a caller that owns
 // the file deletes it instead of writing that.
+//
+// A file that cannot be read fails with the reader's error, and whether anything of
+// init's is in it is then anyone's guess. Once the file is read, a failure is a
+// *leftError: entries were found and could not be taken out.
 func removeEntries(src []byte, k known) (out []byte, removed, emptied bool, err error) {
 	d, err := openJSON(src)
 	if err != nil {
 		return nil, false, false, err
 	}
-	for n := d.ours(k); n != nil; n = d.ours(k) {
+	for {
+		n, err := d.ours(k)
+		if err != nil {
+			return nil, false, false, &leftError{err}
+		}
+		if n == nil {
+			return d.src, removed, false, nil
+		}
 		gone, err := d.drop(n)
 		if err != nil {
-			return nil, false, false, err
+			return nil, false, false, &leftError{err}
 		}
 		if gone {
 			if err := d.splice(d.root.start+1, d.root.end-1, ""); err != nil {
-				return nil, false, false, err
+				return nil, false, false, &leftError{err}
 			}
 			return d.src, true, true, nil
 		}
 		removed = true
 	}
-	return d.src, removed, false, nil
 }
 
 // holdsEntries reports whether a settings file has any of init's entries. A file that
-// cannot be parsed is searched as text, so that a broken file still counts as set up.
+// cannot be parsed is searched as text, so that a broken file still counts as set up;
+// entries behind a doubled key count too, although removal leaves them to a person.
 func holdsEntries(src []byte, k known) bool {
 	d, err := openJSON(src)
 	if err != nil {
 		return namesEntries(src, k)
 	}
-	return d.ours(k) != nil
+	n, err := d.ours(k)
+	return n != nil || err != nil
 }
 
 // namesEntries reports whether the raw text of a file spells any of init's entries. Hooks
@@ -432,20 +502,58 @@ func describe(err error) string {
 	return err.Error()
 }
 
+// steers reports whether an environment variable decides which program runs under the
+// command's name, or where that program keeps the backlog and sends it: the search path,
+// the variables the program reads itself, and the two that the default data directory is
+// derived from.
+func steers(variable string) bool {
+	switch variable {
+	case "PATH", "HOME", "XDG_DATA_HOME":
+		return true
+	}
+	return strings.HasPrefix(variable, brand.EnvPrefix())
+}
+
+// claudeEnv lists the variables that steer the command among those a Claude Code
+// settings file sets for every session, in the order the file has them.
+func claudeEnv(settings []byte) []string {
+	d, err := openJSON(settings)
+	if err != nil {
+		return nil
+	}
+	var names []string
+	seen := map[string]bool{}
+	blocks, _ := d.reach("env")
+	for _, block := range blocks {
+		if block.kind != jsonObject {
+			continue
+		}
+		for _, key := range block.keys {
+			if steers(key.name) && !seen[key.name] {
+				seen[key.name] = true
+				names = append(names, key.name)
+			}
+		}
+	}
+	return names
+}
+
 // codexConfig is what init needs to know about a project's .codex/config.toml.
 type codexConfig struct {
-	inline  bool  // it defines hooks of its own
-	hasOurs bool  // both of our hooks are among them
-	anyOurs bool  // at least one of our hooks, for any harness, is among them
-	err     error // it is not valid TOML
+	inline  bool     // it defines hooks of its own
+	hasOurs bool     // both of our hooks are among them
+	anyOurs bool     // at least one of our hooks, for any harness, is among them
+	env     []string // the variables it sets for the commands of a session that steer ours, sorted
+	err     error    // it could not be read as TOML
 }
 
 // readCodexConfig looks for hooks written in the config file itself. Codex loads those as
 // well as hooks.json and warns when a project uses both forms, so init does not create
-// the second form next to the first.
+// the second form next to the first. It also notes what the file sets in the environment
+// of the commands Codex runs.
 func readCodexConfig(data []byte) codexConfig {
-	var doc map[string]any
-	if err := toml.Unmarshal(data, &doc); err != nil {
+	doc, err := decodeTOML(data)
+	if err != nil {
 		return codexConfig{err: err}
 	}
 	events, _ := doc["hooks"].(map[string]any)
@@ -474,6 +582,14 @@ func readCodexConfig(data []byte) codexConfig {
 	for _, command := range everything().commands {
 		cfg.anyOurs = cfg.anyOurs || commands[command]
 	}
+	policy, _ := doc["shell_environment_policy"].(map[string]any)
+	set, _ := policy["set"].(map[string]any)
+	for variable := range set {
+		if steers(variable) {
+			cfg.env = append(cfg.env, variable)
+		}
+	}
+	sort.Strings(cfg.env)
 	return cfg
 }
 

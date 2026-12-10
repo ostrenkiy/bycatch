@@ -1,7 +1,9 @@
 package setup
 
 import (
+	"bytes"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
 	"path/filepath"
@@ -35,13 +37,36 @@ type projectFile struct {
 }
 
 func parseProjectFile(data []byte) (projectFile, error) {
-	var doc map[string]any
-	if err := toml.Unmarshal(data, &doc); err != nil {
+	doc, err := decodeTOML(data)
+	if err != nil {
 		return projectFile{}, err
 	}
 	name, _ := doc["project"].(string)
 	_, server := doc["server"]
 	return projectFile{Project: name, Server: server}, nil
+}
+
+// tomlMaxBrackets is how many opening brackets a TOML file may hold and still be handed
+// to the TOML reader. That reader calls itself once for every array or inline table that
+// stands inside another, and a file that nests a couple of million of them ends the
+// process with a stack overflow, which no code can catch. A value never nests deeper than
+// the file has opening brackets, whatever those stand in, so counting them bounds the
+// depth without init reading TOML on its own account. The files init reads hold a few.
+const tomlMaxBrackets = 10000
+
+// errTOMLBrackets is a TOML file with more opening brackets than that.
+var errTOMLBrackets = fmt.Errorf("it holds more than %d opening brackets, far more than a file of its kind has, and so many could nest deeper than a reader survives", tomlMaxBrackets)
+
+// decodeTOML reads a TOML document that may come from anyone.
+func decodeTOML(data []byte) (map[string]any, error) {
+	if bytes.Count(data, []byte("["))+bytes.Count(data, []byte("{")) > tomlMaxBrackets {
+		return nil, errTOMLBrackets
+	}
+	var doc map[string]any
+	if err := toml.Unmarshal(data, &doc); err != nil {
+		return nil, err
+	}
+	return doc, nil
 }
 
 // checkProjectOptions rejects a name that could not be written to the project file.
@@ -88,8 +113,12 @@ func (r *run) planProjectFile() string {
 	}
 	pf, err := parseProjectFile(f.data)
 	switch {
+	case errors.Is(err, errTOMLBrackets):
+		r.fail(api.Errorf(api.CodeConflict, "%s exists but was not read: %v", p, err).
+			Hint("fix %s, or delete it and run `%s` again to start a new backlog", p, r.command()))
 	case err != nil:
-		r.fail(api.Errorf(api.CodeConflict, "%s exists but is not valid TOML: %v", p, err).
+		// What the reader says about the file can quote the file.
+		r.fail(api.Errorf(api.CodeConflict, "%s exists but is not valid TOML: %s", p, plain(err.Error())).
 			Hint("fix %s, or delete it and run `%s` again to start a new backlog", p, r.command()))
 	case pf.Project == "":
 		r.fail(api.Errorf(api.CodeConflict, "%s exists but names no project", p).

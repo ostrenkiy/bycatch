@@ -13,12 +13,19 @@ const (
 	end   = "<!-- tq:end -->"
 )
 
+// The byte-order mark some editors put at the start of a file, spelt as its three bytes.
+const utf8Mark = "\xef\xbb\xbf"
+
 // DESIGN section 9: the block is replaced in place when present, else appended; --remove
 // deletes the block. Whatever stood in the file stays, to the byte.
 func TestAgentsBlock(t *testing.T) {
 	block := AgentsBlock()
 	crlf := strings.ReplaceAll(block, "\n", "\r\n")
 	old := begin + "\nan earlier text\nof two lines\n" + end
+	// The markers as a person shows them when explaining them: what Markdown prints as
+	// code is text, and so is whatever stands between two such lines.
+	example := begin + "\n(what init keeps here)\n" + end
+	fenced := "# Notes\n\n```markdown\n" + example + "\n```\n\nText.\n"
 	tests := []struct {
 		name    string
 		file    string
@@ -37,21 +44,46 @@ func TestAgentsBlock(t *testing.T) {
 		{"replaced at the top", old + "\n\nBelow.\n", block + "\n\nBelow.\n", "Below.\n"},
 		{"current block is left as it is", "Above.\n\n" + block + "\nBelow.\n", "Above.\n\n" + block + "\nBelow.\n", "Above.\nBelow.\n"},
 		{"current block with other line endings is left as it is", "Above.\n\n" + crlf + "\r\n", "Above.\n\n" + crlf + "\r\n", "Above.\n"},
-		{"indented markers count", "Above.\n\n  " + begin + "  \nold\n\t" + end + "\nBelow.\n", "Above.\n\n" + block + "\nBelow.\n", "Above.\nBelow.\n"},
+		{"markers indented by up to three spaces count", "Above.\n\n  " + begin + "  \nold\n   " + end + "\t\nBelow.\n", "Above.\n\n" + block + "\nBelow.\n", "Above.\nBelow.\n"},
 		{"a second copy is dropped", "A.\n\n" + old + "\n\nB.\n\n" + old + "\n", "A.\n\n" + block + "\n\nB.\n", "A.\n\nB.\n"},
+		{"a second copy with other line endings is dropped", "A.\n\n" + block + "\n\nB.\n\n" + crlf + "\r\n", "A.\n\n" + block + "\n\nB.\n", "A.\n\nB.\n"},
 		{"a marker inside a line is text", "Markers look like `" + begin + "` and `" + end + "`.\n", "Markers look like `" + begin + "` and `" + end + "`.\n\n" + block + "\n", "="},
+
+		// Markers that Markdown shows as code are text, and what stands between them stays.
+		{"markers in a fenced code block are text", fenced, fenced + "\n" + block + "\n", "="},
+		{"an example in a fence above the block", fenced + "\n" + block + "\n", fenced + "\n" + block + "\n", fenced},
+		{"an example in a fence above an earlier block", fenced + "\n" + old + "\n", fenced + "\n" + block + "\n", fenced},
+		{"a fence of tildes, with more of them than it needs", "~~~~\n" + example + "\n~~~\nstill code\n~~~~~\n", "~~~~\n" + example + "\n~~~\nstill code\n~~~~~\n\n" + block + "\n", "="},
+		{"a fence of backticks does not end at tildes", "```\n~~~\n" + example + "\n~~~\n```\n", "```\n~~~\n" + example + "\n~~~\n```\n\n" + block + "\n", "="},
+		{"a fence inside a list item", "- Like this:\n\n  ```\n  " + begin + "\n  x\n  " + end + "\n  ```\n", "- Like this:\n\n  ```\n  " + begin + "\n  x\n  " + end + "\n  ```\n\n" + block + "\n", "="},
+		{"markers indented by four spaces are text", "# Notes\n\n    " + begin + "\n    sample\n    " + end + "\n\nrest\n", "# Notes\n\n    " + begin + "\n    sample\n    " + end + "\n\nrest\n\n" + block + "\n", "="},
+		{"markers indented by a tab are text", "\t" + begin + "\n\tsample\n\t" + end + "\n", "\t" + begin + "\n\tsample\n\t" + end + "\n\n" + block + "\n", "="},
+		{"markers in a quotation are text", "> " + begin + "\n> sample\n> " + end + "\n", "> " + begin + "\n> sample\n> " + end + "\n\n" + block + "\n", "="},
+		// A fence that nothing ends hides nothing: the block appended below it has to be
+		// found again, or every run would append another.
+		{"a fence that is never closed", "Text.\n\n```sh\nmake\n", "Text.\n\n```sh\nmake\n\n" + block + "\n", "="},
+		{"a fence that only a longer one could close", "````\ncode\n```\n", "````\ncode\n```\n\n" + block + "\n", "="},
+		{"backticks followed by a backtick are no fence", "```a`b\n" + old + "\n```\n", "```a`b\n" + block + "\n```\n", "```a`b\n```\n"},
+		{"a block that someone put between fences is not found, and a second one is added", "```\n" + block + "\n```\n", "```\n" + block + "\n```\n\n" + block + "\n", "="},
+
+		// A byte-order mark is not part of the first line, and it stays.
+		{"a byte-order mark before the block", utf8Mark + block + "\n", utf8Mark + block + "\n", utf8Mark},
+		{"a byte-order mark before an earlier block", utf8Mark + old + "\n\nBelow.\n", utf8Mark + block + "\n\nBelow.\n", utf8Mark + "Below.\n"},
+		{"a byte-order mark and nothing else", utf8Mark, utf8Mark + block + "\n", "="},
+		{"a byte-order mark before text", utf8Mark + "# Notes\n", utf8Mark + "# Notes\n\n" + block + "\n", "="},
+		{"a byte-order mark before text without a final newline", utf8Mark + "Text.", utf8Mark + "Text.\n\n" + block, "="},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, err := addBlock(tt.file, block)
+			got, _, err := addBlock(tt.file, block)
 			if err != nil {
 				t.Fatal(err)
 			}
 			if got != tt.added {
 				t.Errorf("added:\n%q\nwant:\n%q", got, tt.added)
 			}
-			if again, err := addBlock(got, block); err != nil || again != got {
-				t.Errorf("adding twice changed the file (%v):\n%q", err, again)
+			if again, dropped, err := addBlock(got, block); err != nil || again != got || dropped != 0 {
+				t.Errorf("adding twice changed the file (%v, %d dropped):\n%q", err, dropped, again)
 			}
 			want := tt.removed
 			if want == "=" {
@@ -73,7 +105,7 @@ func TestAgentsBlockUnpairedMarkers(t *testing.T) {
 		begin + "\n" + begin + "\ntext\n" + end + "\n",
 		begin + "\ntext\n" + end + "\n" + end + "\n",
 	} {
-		if _, err := addBlock(file, AgentsBlock()); err != errMarkers {
+		if _, _, err := addBlock(file, AgentsBlock()); err != errMarkers {
 			t.Errorf("addBlock(%q): err %v, want errMarkers", file, err)
 		}
 		if _, err := removeBlocks(file); err != errMarkers {
@@ -107,23 +139,27 @@ func TestAgentsBlockUnpairedMarkers(t *testing.T) {
 // it ends.
 func TestAgentsBlockOnRandomFiles(t *testing.T) {
 	rnd := rand.New(rand.NewSource(3))
-	pieces := []string{"# Title", "Text.", "", "  indented", "- item", "\t", "a `code` span", "<!-- note -->", "\r"}
+	pieces := []string{"# Title", "Text.", "", "  indented", "- item", "\t", "a `code` span", "<!-- note -->", "\r",
+		"```", "```sh", "````", "~~~", "~~~~ text", "  ```", "    ```", "```a`b", "    " + begin, "\t" + end, "> " + begin}
 	endings := []string{"\n", "\n", "\r\n", "\n\n", "", "\r"}
-	for range 3000 {
+	for i := range 20000 {
 		var b strings.Builder
-		for range rnd.Intn(6) {
+		if i%7 == 0 {
+			b.WriteString(utf8Mark)
+		}
+		for range rnd.Intn(8) {
 			b.WriteString(pieces[rnd.Intn(len(pieces))])
 			b.WriteString(endings[rnd.Intn(len(endings))])
 		}
 		file := b.String()
-		added, err := addBlock(file, AgentsBlock())
-		if err != nil {
-			t.Fatalf("addBlock(%q): %v", file, err)
+		added, dropped, err := addBlock(file, AgentsBlock())
+		if err != nil || dropped != 0 {
+			t.Fatalf("addBlock(%q): %v, %d dropped", file, err, dropped)
 		}
 		if blocks, err := findBlocks(added); err != nil || len(blocks) != 1 {
 			t.Fatalf("after adding to %q there are %d blocks (%v)", file, len(blocks), err)
 		}
-		if again, _ := addBlock(added, AgentsBlock()); again != added {
+		if again, _, _ := addBlock(added, AgentsBlock()); again != added {
 			t.Fatalf("adding twice to %q changed it:\n%q\n%q", file, added, again)
 		}
 		if back, err := removeBlocks(added); err != nil || back != file {
@@ -159,4 +195,229 @@ func TestAgentsBlockBeyondWhatCodexReads(t *testing.T) {
 	if got := readFile(t, dir, "AGENTS.md"); got != long {
 		t.Errorf("after remove the file is not the original guidance (%d bytes, want %d)", len(got), len(long))
 	}
+}
+
+// People show the markers in AGENTS.md to explain them: in a fenced code block, or
+// indented as code. Such lines are text, and so is what stands between them: init neither
+// writes its block there nor takes the example for the block.
+func TestMarkersShownAsCodeAreText(t *testing.T) {
+	examples := map[string]string{
+		"in a fence":              "```markdown\n" + begin + "\n(example)\n" + end + "\n```\n",
+		"in a fence of tildes":    "~~~\n" + begin + "\n(example)\n" + end + "\n~~~\n",
+		"indented by four spaces": "    " + begin + "\n    sample\n    " + end + "\n",
+		"indented by a tab":       "\t" + begin + "\n\tsample\n\t" + end + "\n",
+	}
+	for name, example := range examples {
+		t.Run(name, func(t *testing.T) {
+			// The example above the block init keeps: the file already holds the block,
+			// so a run changes nothing, and removal takes the block and leaves the example.
+			alone := "# Notes\n\n" + example + "\nText.\n"
+			before := alone + "\n" + AgentsBlock() + "\n"
+			dir := repo(t, map[string]string{"AGENTS.md": before})
+			res := install(t, Options{Root: dir, Harnesses: []Harness{Codex}})
+			if a := action(t, res, "AGENTS.md"); a.Action != ActionUnchanged || a.Note != "" {
+				t.Errorf("install reports %+v for a file that already held the block", a)
+			}
+			if got := readFile(t, dir, "AGENTS.md"); got != before {
+				t.Errorf("install rewrote a file that already held the block:\n%s", got)
+			}
+			remove(t, Options{Root: dir, Harnesses: []Harness{Codex}})
+			if got := readFile(t, dir, "AGENTS.md"); got != alone {
+				t.Errorf("after remove:\n%q\nwant the file without the block and with the example:\n%q", got, alone)
+			}
+
+			// The example alone: the block goes below it, and removal gives the file back.
+			dir = repo(t, map[string]string{"AGENTS.md": alone})
+			res = install(t, Options{Root: dir, Harnesses: []Harness{Codex}})
+			if a := action(t, res, "AGENTS.md"); a.Action != ActionUpdated || a.Note != "" {
+				t.Errorf("install reports %+v", a)
+			}
+			if got := readFile(t, dir, "AGENTS.md"); got != before {
+				t.Errorf("after install:\n%q\nwant the example as it was and the block below it:\n%q", got, before)
+			}
+			if a := action(t, install(t, Options{Root: dir, Harnesses: []Harness{Codex}}), "AGENTS.md"); a.Action != ActionUnchanged {
+				t.Errorf("second install reports %+v", a)
+			}
+			remove(t, Options{Root: dir, Harnesses: []Harness{Codex}})
+			if got := readFile(t, dir, "AGENTS.md"); got != alone {
+				t.Errorf("after remove:\n%q\nwant:\n%q", got, alone)
+			}
+		})
+	}
+}
+
+// A second pair of marker lines around other text may be a person's own: there is no
+// telling which pair is the block, so neither install nor remove touches the file, and
+// both say why. Only a word-for-word copy of the block is taken out, and that is said too.
+func TestSecondPairOfMarkers(t *testing.T) {
+	own := begin + "\nhand-written\n" + end
+	for _, before := range []string{
+		"# A\n\n" + AgentsBlock() + "\n\n# B\n\n" + own + "\n",
+		"# A\n\n" + own + "\n\n# B\n\n" + AgentsBlock() + "\n",
+		own + "\n" + begin + "\nan earlier text\n" + end + "\n",
+		"```\n" + own + "\n```\n" + own + "\n" + AgentsBlock() + "\n",
+	} {
+		if _, _, err := addBlock(before, AgentsBlock()); err != errBlocks {
+			t.Errorf("addBlock(%q): err %v, want errBlocks", before, err)
+		}
+		if _, err := removeBlocks(before); err != errBlocks {
+			t.Errorf("removeBlocks(%q): err %v, want errBlocks", before, err)
+		}
+
+		dir := repo(t, map[string]string{"AGENTS.md": before})
+		res := install(t, Options{Root: dir, Harnesses: []Harness{Codex}})
+		a := action(t, res, "AGENTS.md")
+		for _, want := range []string{"more than one pair of marker lines", "the texts differ", begin, end, "Keep the markers around one block only", "fenced code block", "`tq init` again"} {
+			if a.Action != ActionSkipped || !strings.Contains(a.Note, want) {
+				t.Errorf("install reports %+v, want skipped with a note that says %q", a, want)
+			}
+		}
+		if again := action(t, install(t, Options{Root: dir, Harnesses: []Harness{Codex}}), "AGENTS.md"); again != a {
+			t.Errorf("second install reports %+v", again)
+		}
+		res = remove(t, Options{Root: dir, Harnesses: []Harness{Codex}})
+		if a := action(t, res, "AGENTS.md"); a.Action != ActionSkipped || !strings.Contains(a.Note, "the texts differ") || !strings.Contains(a.Note, "by hand") {
+			t.Errorf("remove reports %+v, want skipped with the reason and what to do", a)
+		}
+		if got := readFile(t, dir, "AGENTS.md"); got != before {
+			t.Errorf("the file was changed:\n%s", got)
+		}
+	}
+
+	// Copies of one text are one block written several times: the first stays where it
+	// is and is brought up to date, the others go, and the report says how many there were.
+	earlier := begin + "\nan earlier text\n" + end
+	dir := repo(t, map[string]string{"AGENTS.md": "A.\n\n" + earlier + "\n\nB.\n\n" + earlier + "\n\nC.\n\n" + earlier + "\n"})
+	a := action(t, install(t, Options{Root: dir, Harnesses: []Harness{Codex}}), "AGENTS.md")
+	if a.Action != ActionUpdated || !strings.Contains(a.Note, "held the block 3 times") {
+		t.Errorf("install reports %+v, want updated with a note about the copies", a)
+	}
+	if got, want := readFile(t, dir, "AGENTS.md"), "A.\n\n"+AgentsBlock()+"\n\nB.\n\nC.\n"; got != want {
+		t.Errorf("AGENTS.md:\n%q\nwant:\n%q", got, want)
+	}
+	if again := action(t, install(t, Options{Root: dir, Harnesses: []Harness{Codex}}), "AGENTS.md"); again.Action != ActionUnchanged || again.Note != "" {
+		t.Errorf("second install reports %+v", again)
+	}
+}
+
+// An editor may save AGENTS.md with a byte-order mark. When init created the file, the
+// begin marker is its first line, and the mark then stands before it: the line is still
+// the marker, the mark stays where it is, and a file that holds the mark and nothing
+// else is as empty as one that holds nothing.
+func TestByteOrderMarkBeforeTheBlock(t *testing.T) {
+	codex := Options{Harnesses: []Harness{Codex}}
+
+	t.Run("a file init created", func(t *testing.T) {
+		dir := repo(t, nil)
+		codex.Root = dir
+		install(t, codex)
+		marked := utf8Mark + readFile(t, dir, "AGENTS.md")
+		write(t, dir, "AGENTS.md", marked, 0o644)
+
+		if a := action(t, install(t, codex), "AGENTS.md"); a.Action != ActionUnchanged || a.Note != "" {
+			t.Errorf("install reports %+v for a file that holds the block", a)
+		}
+		if got := readFile(t, dir, "AGENTS.md"); got != marked {
+			t.Errorf("install changed the file: %q", got)
+		}
+		res := remove(t, codex)
+		if a := action(t, res, "AGENTS.md"); a.Action != ActionRemoved {
+			t.Errorf("remove reports %+v, want removed: the file held the block and nothing else", a)
+		}
+		sameTree(t, "after remove", tree(t, dir), map[string]string{})
+	})
+
+	t.Run("a file with text of its own", func(t *testing.T) {
+		before := utf8Mark + "# Notes\n"
+		dir := repo(t, map[string]string{"AGENTS.md": before})
+		codex.Root = dir
+		install(t, codex)
+		if got, want := readFile(t, dir, "AGENTS.md"), before+"\n"+AgentsBlock()+"\n"; got != want {
+			t.Errorf("after install:\n%q\nwant:\n%q", got, want)
+		}
+		// An earlier block right behind the mark is replaced where it stands.
+		write(t, dir, "AGENTS.md", utf8Mark+begin+"\nan earlier text\n"+end+"\n\n# Notes\n", 0o644)
+		if a := action(t, install(t, codex), "AGENTS.md"); a.Action != ActionUpdated {
+			t.Errorf("install reports %+v, want updated", a)
+		}
+		if got, want := readFile(t, dir, "AGENTS.md"), utf8Mark+AgentsBlock()+"\n\n# Notes\n"; got != want {
+			t.Errorf("after install:\n%q\nwant:\n%q", got, want)
+		}
+		if a := action(t, remove(t, codex), "AGENTS.md"); a.Action != ActionUpdated {
+			t.Errorf("remove reports %+v, want updated", a)
+		}
+		if got := readFile(t, dir, "AGENTS.md"); got != before {
+			t.Errorf("after remove: %q, want %q", got, before)
+		}
+	})
+}
+
+// Codex reads AGENTS.override.md instead of AGENTS.md where both are. The note about it
+// is made when the block is not in the file Codex reads, and only then: when one of the
+// two names is a link to the other, the block is there.
+func TestNoteAboutTheOverrideFile(t *testing.T) {
+	const override = "Codex reads AGENTS.override.md instead of AGENTS.md"
+	codex := []Harness{Codex}
+
+	t.Run("AGENTS.md is a link to it", func(t *testing.T) {
+		dir := repo(t, map[string]string{"AGENTS.override.md": "# Override\n"})
+		link(t, dir, "AGENTS.override.md", "AGENTS.md")
+		a := action(t, install(t, Options{Root: dir, Harnesses: codex}), "AGENTS.md")
+		if a.Action != ActionUpdated || a.Note != "the path is a symbolic link; the change was made to AGENTS.override.md" {
+			t.Errorf("AGENTS.md reported as %+v", a)
+		}
+		if got := readFile(t, dir, "AGENTS.override.md"); got != "# Override\n\n"+AgentsBlock()+"\n" {
+			t.Errorf("AGENTS.override.md:\n%s", got)
+		}
+		if again := action(t, install(t, Options{Root: dir, Harnesses: codex}), "AGENTS.md"); again.Action != ActionUnchanged || again.Note != "" {
+			t.Errorf("second install reports %+v", again)
+		}
+	})
+
+	t.Run("it is a link to AGENTS.md", func(t *testing.T) {
+		dir := repo(t, map[string]string{"AGENTS.md": "# Agents\n"})
+		link(t, dir, "AGENTS.md", "AGENTS.override.md")
+		if a := action(t, install(t, Options{Root: dir, Harnesses: codex}), "AGENTS.md"); a.Action != ActionUpdated || a.Note != "" {
+			t.Errorf("AGENTS.md reported as %+v, want updated without a note", a)
+		}
+	})
+
+	t.Run("both are links to one file", func(t *testing.T) {
+		dir := repo(t, map[string]string{"docs/agents.md": "# Agents\n"})
+		link(t, dir, "docs/agents.md", "AGENTS.md")
+		link(t, dir, "docs/agents.md", "AGENTS.override.md")
+		if a := action(t, install(t, Options{Root: dir, Harnesses: codex}), "AGENTS.md"); strings.Contains(a.Note, override) {
+			t.Errorf("AGENTS.md reported as %+v, although the block is in the file both names lead to", a)
+		}
+	})
+
+	t.Run("a file of its own", func(t *testing.T) {
+		for _, files := range []map[string]string{
+			{"AGENTS.override.md": "local notes\n"},
+			{"AGENTS.override.md": "local notes\n", "AGENTS.md": "# Agents\n"},
+		} {
+			dir := repo(t, files)
+			a := action(t, install(t, Options{Root: dir, Harnesses: codex}), "AGENTS.md")
+			for _, want := range []string{override, "init does not write there", "by hand"} {
+				if !strings.Contains(a.Note, want) {
+					t.Errorf("the note does not say %q: %q", want, a.Note)
+				}
+			}
+			// The note is about the two files, so a run that changes nothing repeats it.
+			if again := action(t, install(t, Options{Root: dir, Harnesses: codex}), "AGENTS.md"); again.Action != ActionUnchanged || again.Note != a.Note {
+				t.Errorf("second install reports %+v", again)
+			}
+			if got := readFile(t, dir, "AGENTS.override.md"); got != "local notes\n" {
+				t.Errorf("AGENTS.override.md was changed: %q", got)
+			}
+		}
+	})
+
+	t.Run("a link that leads elsewhere", func(t *testing.T) {
+		dir := repo(t, map[string]string{"AGENTS.md": "# Agents\n", "docs/override.md": "local notes\n"})
+		link(t, dir, "docs/override.md", "AGENTS.override.md")
+		if a := action(t, install(t, Options{Root: dir, Harnesses: codex}), "AGENTS.md"); !strings.Contains(a.Note, override) {
+			t.Errorf("AGENTS.md reported as %+v, want the note: the override leads to another file", a)
+		}
+	})
 }

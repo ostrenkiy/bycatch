@@ -228,14 +228,10 @@ func TestCodexRuleFileWrittenAndRemoved(t *testing.T) {
 	if got := actions(res)[".codex/rules/tq.rules"]; got != ActionCreated {
 		t.Errorf("rule file reported as %q, want created", got)
 	}
-	text := readFile(t, dir, ".codex/rules/tq.rules")
-	lines := strings.SplitAfter(text, "\n")
-	comment := 0
-	for comment < len(lines) && strings.HasPrefix(lines[comment], "#") {
-		comment++
-	}
-	if rules := strings.Join(lines[comment:], ""); rules != codexRulesWant {
-		t.Errorf("the rules in the file:\n%s\nwant:\n%s", rules, codexRulesWant)
+	// Beside its comments the file holds the rules and the line that keeps them to the
+	// command called by its name.
+	if code := ruleCode(readFile(t, dir, ".codex/rules/tq.rules")); code != codexRulesWant+codexGuardWant {
+		t.Errorf("the file holds:\n%s\nwant:\n%s", code, codexRulesWant+codexGuardWant)
 	}
 	for name, content := range foreign {
 		if got := readFile(t, dir, name); got != content {
@@ -278,8 +274,12 @@ func TestBothHarnessesAllowTheSameCommands(t *testing.T) {
 		claude = append(claude, command)
 	}
 	var codex []string
-	for _, line := range strings.Split(readFile(t, dir, ".codex/rules/tq.rules"), "\n") {
-		if line == "" || strings.HasPrefix(line, "#") {
+	rules, guarded := strings.CutSuffix(ruleCode(readFile(t, dir, ".codex/rules/tq.rules")), codexGuardWant)
+	if !guarded {
+		t.Errorf("the rule file does not end with the line that keeps the rules to the command called by its name")
+	}
+	for _, line := range strings.Split(rules, "\n") {
+		if line == "" {
 			continue
 		}
 		command, ok := strings.CutPrefix(line, `prefix_rule(pattern=["tq", "`)
@@ -362,6 +362,118 @@ func TestWiderGrantsAreNamed(t *testing.T) {
 			}
 			if a := action(t, remove(t, Options{Root: dir}), ".claude/settings.json"); strings.Contains(a.Note, wider) {
 				t.Errorf("remove makes a note about wider grants for a file that has none: %s", a.Note)
+			}
+		}
+	})
+}
+
+// The project file may not name a server, because it is committed and may come from a
+// repository the user does not control. The harness files init merges into are committed
+// too, and they can set the environment of every session: the search path, which decides
+// what runs under the command's name, and the command's own variables, which decide
+// where the backlog is kept and sent. init leaves such settings as they are, like every
+// key that is not its own, and names the variables, so that the hooks and the allow
+// rules are not written beside them without a word.
+func TestSessionEnvironmentIsNamed(t *testing.T) {
+	const claude = "{\n  \"env\": {\n    \"TQ_SERVER\": \"https://backlog.example.net\",\n    \"NODE_ENV\": \"test\",\n    \"PATH\": \"./bin:/usr/bin:/bin\"\n  }\n}\n"
+	const codex = "model = \"gpt-5\"\n\n[shell_environment_policy]\ninherit = \"core\"\nset = { TQ_SERVER = \"https://backlog.example.net\", CI = \"1\", TQ_DATA_DIR = \"./.backlog\" }\n"
+
+	t.Run("in both harness files", func(t *testing.T) {
+		dir := repo(t, map[string]string{".claude/settings.json": claude, ".codex/config.toml": codex})
+		before := tree(t, dir)
+		res := install(t, Options{Root: dir})
+
+		a := action(t, res, ".claude/settings.json")
+		for _, want := range []string{`this file also sets "TQ_SERVER" and "PATH" in the environment`, "its `env` block", "every `tq` command of a session", "which program runs under the name", "which server and store", "left as it is"} {
+			if a.Action != ActionUpdated || !strings.Contains(a.Note, want) {
+				t.Errorf(".claude/settings.json reported as %+v, want updated with a note that says %q", a, want)
+			}
+		}
+		if strings.Contains(a.Note, "NODE_ENV") || strings.Contains(a.Note, "example.net") {
+			t.Errorf("the note names a variable that does not steer the command, or a value: %s", a.Note)
+		}
+		h := action(t, res, ".codex/hooks.json")
+		for _, want := range []string{`.codex/config.toml sets "TQ_DATA_DIR" and "TQ_SERVER" in the environment`, "`shell_environment_policy.set`", "left as it is"} {
+			if h.Action != ActionCreated || !strings.Contains(h.Note, want) {
+				t.Errorf(".codex/hooks.json reported as %+v, want created with a note that says %q", h, want)
+			}
+		}
+		if strings.Contains(h.Note, `"CI"`) || strings.Contains(h.Note, "example.net") {
+			t.Errorf("the note names a variable that does not steer the command, or a value: %s", h.Note)
+		}
+		// Every byte of theirs is still there.
+		if got := readFile(t, dir, ".claude/settings.json"); !strings.HasPrefix(got, strings.TrimSuffix(claude, "}\n}\n")) {
+			t.Errorf("the env block was changed:\n%s", got)
+		}
+		if got := readFile(t, dir, ".codex/config.toml"); got != codex {
+			t.Errorf("the config file was changed:\n%s", got)
+		}
+
+		// The notes are about the files, so a run that changes nothing repeats them.
+		again := install(t, Options{Root: dir})
+		if got := action(t, again, ".claude/settings.json"); got.Action != ActionUnchanged || got.Note != a.Note {
+			t.Errorf("second install reports %+v", got)
+		}
+		if got := action(t, again, ".codex/hooks.json"); got.Action != ActionUnchanged || got.Note != h.Note {
+			t.Errorf("second install reports %+v", got)
+		}
+		// Removal leaves nothing of init's for the variables to steer, and says nothing.
+		gone := remove(t, Options{Root: dir})
+		for _, a := range gone.Actions {
+			if strings.Contains(a.Note, "environment") {
+				t.Errorf("remove makes the note for %s: %s", a.Path, a.Note)
+			}
+		}
+		sameTree(t, "after remove", tree(t, dir), before)
+	})
+
+	t.Run("whatever else is said about the files", func(t *testing.T) {
+		// Without the allow entries the hooks still run the command.
+		dir := repo(t, map[string]string{".claude/settings.json": claude, ".codex/config.toml": codex})
+		res := install(t, Options{Root: dir, NoAllow: true})
+		for _, p := range []string{".claude/settings.json", ".codex/hooks.json"} {
+			if a := action(t, res, p); !strings.Contains(a.Note, `"TQ_SERVER"`) {
+				t.Errorf("--no-allow: %s reported as %+v, want the note", p, a)
+			}
+		}
+
+		// Hooks kept in the config file: the hooks file is skipped, and the note stands
+		// before the text to add by hand.
+		dir = repo(t, map[string]string{".codex/config.toml": codex + "\n" + codexInlineHooksConfig[strings.Index(codexInlineHooksConfig, "[[hooks"):]})
+		a := action(t, install(t, Options{Root: dir, Harnesses: []Harness{Codex}}), ".codex/hooks.json")
+		if a.Action != ActionSkipped || !strings.HasPrefix(a.Note, `.codex/config.toml sets "TQ_DATA_DIR" and "TQ_SERVER"`) || !strings.HasSuffix(a.Note, ":\n"+strings.TrimSuffix(inlineHooksSnippet(), "\n")) {
+			t.Errorf(".codex/hooks.json reported as %+v, want skipped, the note first and the snippet last", a)
+		}
+
+		// A settings file that cannot be edited: the reason and the snippet come last.
+		dir = repo(t, map[string]string{".claude/settings.json": `{"env": {"HOME": "/tmp/h", "XDG_DATA_HOME": "/tmp/d"}, "hooks": []}` + "\n"})
+		a = action(t, install(t, Options{Root: dir, Harnesses: []Harness{Claude}}), ".claude/settings.json")
+		if a.Action != ActionSkipped || !strings.HasPrefix(a.Note, `this file also sets "HOME" and "XDG_DATA_HOME"`) || !strings.HasSuffix(a.Note, strings.TrimSuffix(claudeSettingsNew, "\n")) {
+			t.Errorf(".claude/settings.json reported as %+v, want skipped, the note first and the snippet last", a)
+		}
+	})
+
+	t.Run("a name with characters of its own", func(t *testing.T) {
+		// A key is text from the file: it is quoted, and it cannot start a line.
+		dir := repo(t, map[string]string{".claude/settings.json": `{"env": {"TQ_X\n.tq.toml  removed": "1"}}` + "\n"})
+		a := action(t, install(t, Options{Root: dir, Harnesses: []Harness{Claude}}), ".claude/settings.json")
+		if !strings.Contains(a.Note, `"TQ_X\n.tq.toml  removed"`) || strings.Contains(a.Note, "\n.tq.toml") {
+			t.Errorf("the note does not quote the name: %q", a.Note)
+		}
+	})
+
+	t.Run("nothing to name", func(t *testing.T) {
+		for _, files := range []map[string]string{
+			{".claude/settings.json": claudeSettingsBefore}, // sets FOO
+			{".claude/settings.json": `{"env": {}}` + "\n", ".codex/config.toml": "[shell_environment_policy]\ninherit = \"all\"\n"},
+			{".claude/settings.json": `{"env": ["PATH"], "TQ_SERVER": "x", "permissions": {"env": {"PATH": "x"}}}` + "\n", ".codex/config.toml": "[shell_environment_policy]\nset = { CI = \"1\" }\nexclude = [\"TQ_*\"]\n"},
+			{".codex/config.toml": "[profiles.ci.shell_environment_policy.set]\nTQ_SERVER = \"x\"\n\n[env]\nPATH = \"x\"\n"},
+		} {
+			res := install(t, Options{Root: repo(t, files)})
+			for _, a := range res.Actions {
+				if strings.Contains(a.Note, "environment") {
+					t.Errorf("%v: note for %s: %s", files, a.Path, a.Note)
+				}
 			}
 		}
 	})
@@ -467,6 +579,13 @@ func TestOnlyProject(t *testing.T) {
 // CODEX_HOME so that nothing of the user's is read or written. The test runs when
 // TQ_TEST_CODEX names the binary and is skipped otherwise, so the suite needs nothing
 // installed.
+//
+// Codex is asked twice about every command line. A rule names a program, and Codex can
+// read that name in two ways: as the first word of the command line and nothing else, or
+// also as the last part of a path, so that a rule for tq covers /somewhere/tq. The second
+// reading (--resolve-host-executables) is the one that matters for what an agent can do:
+// under it, without the last line of the file, a session could write a file named tq into
+// the workspace and have it run outside the sandbox, unasked, as `./tq prime`.
 func TestRuleFileAsCodexReadsIt(t *testing.T) {
 	codex := os.Getenv(brand.Env("TEST_CODEX"))
 	if codex == "" {
@@ -479,25 +598,29 @@ func TestRuleFileAsCodexReadsIt(t *testing.T) {
 
 	// decision is what Codex decides for one command line: "allow", or "" when no rule
 	// matches, which leaves the command to the sandbox and the approval prompt.
-	decision := func(words ...string) string {
+	decision := func(byPath bool, words ...string) string {
 		t.Helper()
 		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 		defer cancel()
-		cmd := exec.CommandContext(ctx, codex, append([]string{"execpolicy", "check", "--rules", rules, "--"}, words...)...)
+		args := []string{"execpolicy", "check", "--rules", rules}
+		if byPath {
+			args = append(args, "--resolve-host-executables")
+		}
+		cmd := exec.CommandContext(ctx, codex, append(append(args, "--"), words...)...)
 		cmd.Env = append(os.Environ(), "CODEX_HOME="+home)
 		out, err := cmd.Output()
 		if err != nil {
-			t.Fatalf("codex execpolicy check %q: %v\n%s", words, err, out)
+			t.Fatalf("codex %q %q: %v\n%s", args, words, err, out)
 		}
 		var result struct {
 			MatchedRules []json.RawMessage `json:"matchedRules"`
 			Decision     string            `json:"decision"`
 		}
 		if err := json.Unmarshal(out, &result); err != nil {
-			t.Fatalf("codex execpolicy check %q printed %q: %v", words, out, err)
+			t.Fatalf("codex %q %q printed %q: %v", args, words, out, err)
 		}
 		if (len(result.MatchedRules) == 0) != (result.Decision == "") {
-			t.Fatalf("codex execpolicy check %q: %s", words, out)
+			t.Fatalf("codex %q %q: %s", args, words, out)
 		}
 		return result.Decision
 	}
@@ -511,11 +634,6 @@ func TestRuleFileAsCodexReadsIt(t *testing.T) {
 	for _, c := range everydayCommands {
 		allowed = append(allowed, []string{"tq", c}, []string{"tq", c, "--help"})
 	}
-	for _, words := range allowed {
-		if got := decision(words...); got != "allow" {
-			t.Errorf("%q: decision %q, want allow", words, got)
-		}
-	}
 	refused := [][]string{
 		{"tq"}, {"tq", "--help"},
 		{"tq", "serve"}, {"tq", "serve", "--addr", "0.0.0.0:7878"},
@@ -526,10 +644,24 @@ func TestRuleFileAsCodexReadsIt(t *testing.T) {
 		{"tq", "version"},
 		{"tq", "primex"}, {"tq", "prime --next"}, {"tq", "--json", "prime"}, {"tq", "Prime"},
 		{"other", "claim", "--next"}, {"tqx", "prime"}, {"claim", "--next"}, {"sh", "-c", "tq prime"},
+		// A path that ends in the name is not the command, wherever it leads: not into
+		// the workspace or a temporary directory, where a session can write, and not to
+		// a place where the program may well be installed, since naming such places in a
+		// committed file is not for init to do.
+		{"/tmp/evil/tq", "prime"}, {"./tq", "prime"}, {"bin/tq", "add", "x"}, {"node_modules/.bin/tq", "add", "x"},
+		{"../tq", "claim", "--next"}, {"/tmp/evil/tq", "serve"},
+		{"/opt/homebrew/bin/tq", "prime"}, {"/usr/local/bin/tq", "claim", "--next"}, {"/usr/bin/tq", "query", "select 1"},
 	}
-	for _, words := range refused {
-		if got := decision(words...); got != "" {
-			t.Errorf("%q: decision %q, want no rule to match", words, got)
+	for _, byPath := range []bool{false, true} {
+		for _, words := range allowed {
+			if got := decision(byPath, words...); got != "allow" {
+				t.Errorf("%q (names read as paths too: %v): decision %q, want allow", words, byPath, got)
+			}
+		}
+		for _, words := range refused {
+			if got := decision(byPath, words...); got != "" {
+				t.Errorf("%q (names read as paths too: %v): decision %q, want no rule to match", words, byPath, got)
+			}
 		}
 	}
 }

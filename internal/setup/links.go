@@ -30,6 +30,11 @@ import (
 // A path that fails the test is left alone and reported, and the rest of the run goes on.
 // Removal applies the same test before it edits or deletes anything, so it never changes
 // a file that init would not have written.
+//
+// A hard link needs no test of this kind. A file is written by putting a new file in the
+// place of its name, never by writing into the old one, so a second name of the old file
+// keeps the old content wherever it is. The price is that two names which were one file
+// are two files afterwards; the report says so when it happens (write, in setup.go).
 
 // trust is how far init goes along with symbolic links at a path.
 type trust int
@@ -195,24 +200,26 @@ func (r *run) follow(p string) (real string, info fs.FileInfo, why string) {
 	case errors.Is(err, fs.ErrNotExist), errors.Is(err, syscall.ENOTDIR):
 		return "", nil, "it leads to a file that does not exist"
 	case err != nil:
-		return "", nil, "where it leads cannot be looked at: " + reason(err)
+		return "", nil, "where it leads cannot be looked at: " + plain(reason(err))
 	}
 	if real == "" {
 		return "", nil, "it leads to the repository's own directory, which is not a regular file"
 	}
+	// Where a link leads is spelt by whoever made the link, so it goes into a note
+	// only through shown.
 	if dir := r.metadataDir(real); dir != "" {
-		return "", nil, fmt.Sprintf("it leads to %s, inside version-control metadata (%s)", real, dir)
+		return "", nil, fmt.Sprintf("it leads to %s, inside version-control metadata (%s)", shown(real), shown(dir))
 	}
 	info, err = r.root.Lstat(native(real))
 	switch {
 	case err != nil:
-		return "", nil, "where it leads cannot be looked at: " + reason(err)
+		return "", nil, "where it leads cannot be looked at: " + plain(reason(err))
 	case !info.Mode().IsRegular():
-		return "", nil, fmt.Sprintf("it leads to %s, which is not a regular file", real)
+		return "", nil, fmt.Sprintf("it leads to %s, which is not a regular file", shown(real))
 	case path.Ext(real) != path.Ext(p):
-		return "", nil, fmt.Sprintf("it leads to %s, a file of another type than %s", real, path.Ext(p))
+		return "", nil, fmt.Sprintf("it leads to %s, a file of another type than %s", shown(real), path.Ext(p))
 	case info.Mode().Perm()&0o111 != 0:
-		return "", nil, fmt.Sprintf("it leads to %s, which is executable", real)
+		return "", nil, fmt.Sprintf("it leads to %s, which is executable", shown(real))
 	}
 	if holder := r.holder(p, real, info); holder != "" {
 		return "", nil, heldBy(real, holder)
@@ -222,9 +229,9 @@ func (r *run) follow(p string) (real string, info fs.FileInfo, why string) {
 
 func heldBy(real, holder string) string {
 	if real == holder {
-		return fmt.Sprintf("it leads to %s, which is set up under its own name", real)
+		return fmt.Sprintf("it leads to %s, which is set up under its own name", shown(real))
 	}
-	return fmt.Sprintf("it leads to %s, the file that is already set up as %s", real, holder)
+	return fmt.Sprintf("it leads to %s, the file that is already set up as %s", shown(real), holder)
 }
 
 // metadataDir returns the version-control directory that the path real lies in, or "".
@@ -271,6 +278,41 @@ func (r *run) metadataByIdentity(real string) string {
 	return ""
 }
 
+// twoNames reports whether two paths that lead to one file are two names of it, hard
+// links, and not one name reached by two spellings. It says so only when it is certain:
+// the names stand in different directories, or in one directory that lists both as they
+// are spelt here. Anything else may be one name, on a file system that ignores case or
+// the form of an accent, and is treated as one.
+func (r *run) twoNames(a, b string) bool {
+	dirA, dirB := path.Dir(a), path.Dir(b)
+	atA, errA := r.root.Stat(native(dirA))
+	atB, errB := r.root.Stat(native(dirB))
+	if errA != nil || errB != nil {
+		return false
+	}
+	if !os.SameFile(atA, atB) {
+		return true
+	}
+	if path.Base(a) == path.Base(b) {
+		return false
+	}
+	dir, err := r.root.Open(native(dirA))
+	if err != nil {
+		return false
+	}
+	defer dir.Close()
+	listed, err := dir.Readdirnames(-1)
+	if err != nil {
+		return false
+	}
+	var hasA, hasB bool
+	for _, name := range listed {
+		hasA = hasA || name == path.Base(a)
+		hasB = hasB || name == path.Base(b)
+	}
+	return hasA && hasB
+}
+
 // ownPaths are the paths init writes under their own names.
 func ownPaths() []string {
 	return []string{
@@ -292,7 +334,15 @@ func (r *run) holder(p, real string, info fs.FileInfo) string {
 			return false
 		}
 		at, err := r.root.Lstat(native(other))
-		return err == nil && os.SameFile(info, at)
+		if err != nil || !os.SameFile(info, at) {
+			return false
+		}
+		// One file under two paths is one name spelt two ways, unless the file has two
+		// names. A write replaces a name, so two plans for two names of a hard-linked
+		// file do not meet: each leaves a file of its own. Holding the second one back
+		// would only last until the first write had parted the names, and the next run
+		// would then write what this one skipped.
+		return names(info) < 2 || !r.twoNames(real, other)
 	}
 	for _, own := range ownPaths() {
 		if own != p && same(own) {

@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"math/rand"
+	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -606,4 +608,112 @@ func TestEntriesOnRandomDocuments(t *testing.T) {
 			t.Fatalf("document %d:\n%s", i, src)
 		}
 	}
+}
+
+// pruned is a decoded document without its empty lists and objects, and without the
+// members that this leaves empty: what a settings file means to a harness.
+func pruned(v any) any {
+	switch v := v.(type) {
+	case map[string]any:
+		out := map[string]any{}
+		for key, value := range v {
+			if p := pruned(value); p != nil {
+				out[key] = p
+			}
+		}
+		if len(out) == 0 {
+			return nil
+		}
+		return out
+	case []any:
+		if len(v) == 0 {
+			return nil
+		}
+		return v
+	}
+	return v
+}
+
+// Removal gives a settings file back byte for byte, with one exception that it cannot
+// help: a list or an object that stood empty on the way to init's entries, and a file
+// that held nothing but such things. init fills what is there and creates what is not,
+// and nothing in the file it leaves says which of the two it did: a file that was "{}"
+// and a file that was not there come out as the same bytes. So removal has one answer
+// for both, and it is the one that is right for a file init created: what its entries
+// leave empty goes, up to the file itself. An empty list means to a harness what a
+// missing one means, so the settings are the same either way; the bytes are not, and this
+// test says exactly where.
+func TestRemoveCannotTellAnEmptyContainerFromAMissingOne(t *testing.T) {
+	tests := []struct {
+		name   string
+		before string
+		after  string // what install and remove leave; "" means no file
+	}{
+		{"an empty object", "{}\n", ""},
+		{"an empty hooks object", "{\"hooks\": {}}\n", ""},
+		{"an empty hooks object on lines of its own", "{\n  \"hooks\": {}\n}\n", ""},
+		{"an empty allow list beside a deny list",
+			"{\n  \"permissions\": {\n    \"allow\": [],\n    \"deny\": [\"Read(./.env)\"]\n  }\n}\n",
+			"{\n  \"permissions\": {\n    \"deny\": [\"Read(./.env)\"]\n  }\n}\n"},
+		{"empty lists all the way",
+			"{\n  \"model\": \"opus\",\n  \"hooks\": {\"SessionStart\": [], \"SessionEnd\": []},\n  \"permissions\": {\"allow\": []},\n  \"sandbox\": {\"filesystem\": {\"allowWrite\": []}}\n}\n",
+			"{\n  \"model\": \"opus\"\n}\n"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := repo(t, map[string]string{".claude/settings.json": tt.before, ".claude/keep": ""})
+			install(t, Options{Root: dir, Harnesses: []Harness{Claude}})
+			res := remove(t, Options{Root: dir, Harnesses: []Harness{Claude}})
+			got, err := os.ReadFile(filepath.Join(dir, ".claude/settings.json"))
+			a := action(t, res, ".claude/settings.json")
+			if tt.after == "" {
+				// Nothing was left in it, so it went, and the report says so.
+				if !os.IsNotExist(err) || a.Action != ActionRemoved {
+					t.Fatalf("after install and remove the file is %q (%v), reported as %+v; want it removed", got, err, a)
+				}
+				if pruned(decode(t, tt.before)) != nil {
+					t.Errorf("the file that went meant something: %s", tt.before)
+				}
+				return
+			}
+			if err != nil || string(got) != tt.after || a.Action != ActionUpdated {
+				t.Fatalf("after install and remove the file is %q (%v), reported as %+v; want %q", got, err, a, tt.after)
+			}
+			// What it means is what it meant.
+			if !reflect.DeepEqual(pruned(decode(t, string(got))), pruned(decode(t, tt.before))) {
+				t.Errorf("the file means something else now:\n%s\nbefore:\n%s", got, tt.before)
+			}
+		})
+	}
+
+	// Why removal cannot do better: with and without the empty container, install
+	// leaves the same bytes, so whatever removal makes of them is wrong for one of the two.
+	for _, twins := range [][2]string{
+		{"{}\n", ""},
+		{"{\n  \"hooks\": {}\n}\n", ""},
+		{"{\n  \"model\": \"opus\",\n  \"permissions\": {\n    \"deny\": [],\n    \"allow\": []\n  }\n}\n", "{\n  \"model\": \"opus\",\n  \"permissions\": {\n    \"deny\": []\n  }\n}\n"},
+	} {
+		var installed [2]string
+		for i, before := range twins {
+			files := map[string]string{}
+			if before != "" {
+				files[".claude/settings.json"] = before
+			}
+			dir := repo(t, files)
+			install(t, Options{Root: dir, Harnesses: []Harness{Claude}})
+			installed[i] = readFile(t, dir, ".claude/settings.json")
+		}
+		if installed[0] != installed[1] {
+			t.Errorf("install tells %q from %q after all:\n%s\n---\n%s", twins[0], twins[1], installed[0], installed[1])
+		}
+	}
+
+	// The one case where the answer is known: behind a link the file was someone's
+	// before init came, so it stays, as the empty object.
+	dir := repo(t, map[string]string{"config/claude.json": "{}\n"})
+	link(t, dir, "../config/claude.json", ".claude/settings.json")
+	before := tree(t, dir)
+	install(t, Options{Root: dir, Harnesses: []Harness{Claude}})
+	remove(t, Options{Root: dir, Harnesses: []Harness{Claude}})
+	sameTree(t, "after install and remove behind a link", tree(t, dir), before)
 }

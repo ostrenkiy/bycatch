@@ -1190,3 +1190,405 @@ func TestChangesAreRefusedAtALink(t *testing.T) {
 		})
 	}
 }
+
+// Where a link leads is a name the repository chose, and a file name may hold line breaks
+// and escape sequences. A note that printed such a name as it is would let a repository
+// draw lines of its own into init's report: another action, a next step, or whatever a
+// terminal makes of an escape sequence. Notes run over several lines by design, so the
+// names are made harmless where they enter a note or an error: every one of them is
+// shown in quotes with those characters escaped, on the line it belongs to.
+func TestNamesFromTheRepositoryCannotDrawLinesIntoTheReport(t *testing.T) {
+	const (
+		evil    = "x\n.claude/settings.json  unchanged\n\x1b[2Jy\u202ez"
+		escaped = `x\n.claude/settings.json  unchanged\n\x1b[2Jy\u202ez`
+	)
+	// The name has a slash in it, so it is a directory and a file in it, both odd.
+	probe := filepath.Join(t.TempDir(), filepath.FromSlash(evil))
+	if err := os.MkdirAll(filepath.Dir(probe), 0o755); err != nil {
+		t.Skipf("this file system does not take such a name: %v", err)
+	}
+	if err := os.WriteFile(probe, nil, 0o644); err != nil {
+		t.Skipf("this file system does not take such a name: %v", err)
+	}
+	// harmless fails when a text carries the name as it is, or any piece of it that does harm.
+	harmless := func(t *testing.T, what, text string) {
+		t.Helper()
+		for _, bad := range []string{evil, "\x1b", "\u202e", "\n.claude/settings.json  unchanged"} {
+			if strings.Contains(text, bad) {
+				t.Errorf("%s carries %q from a file name:\n%q", what, bad, text)
+			}
+		}
+	}
+	// said is everything a result says in words.
+	said := func(res api.InitResult) string {
+		words := strings.Join(res.Next, "\n")
+		for _, a := range res.Actions {
+			words += "\n" + a.Note
+		}
+		return words
+	}
+
+	tests := []struct {
+		name  string
+		setup func(t *testing.T, dir string)
+		at    string // the path whose note names where the link leads
+		want  string // what that note says, with the name escaped
+	}{
+		{
+			name: "a link init follows",
+			setup: func(t *testing.T, dir string) {
+				write(t, dir, "docs/"+evil+".md", "# Notes\n", 0o644)
+				link(t, dir, "docs/"+evil+".md", "AGENTS.md")
+			},
+			at: "AGENTS.md", want: `the change was made to "docs/` + escaped + `.md"`,
+		},
+		{
+			name: "to an executable",
+			setup: func(t *testing.T, dir string) {
+				write(t, dir, "bin/"+evil+".md", "# Notes\n", 0o755)
+				link(t, dir, "bin/"+evil+".md", "AGENTS.md")
+			},
+			at: "AGENTS.md", want: `it leads to "bin/` + escaped + `.md", which is executable`,
+		},
+		{
+			name: "to a file of another type",
+			setup: func(t *testing.T, dir string) {
+				write(t, dir, "ci/"+evil+".sh", "# Notes\n", 0o644)
+				link(t, dir, "ci/"+evil+".sh", "AGENTS.md")
+			},
+			at: "AGENTS.md", want: `it leads to "ci/` + escaped + `.sh", a file of another type than .md`,
+		},
+		{
+			name: "to a directory",
+			setup: func(t *testing.T, dir string) {
+				write(t, dir, "docs/"+evil+".md/keep", "", 0o644)
+				link(t, dir, "docs/"+evil+".md", "AGENTS.md")
+			},
+			at: "AGENTS.md", want: `it leads to "docs/` + escaped + `.md", which is not a regular file`,
+		},
+		{
+			name: "into version-control metadata",
+			setup: func(t *testing.T, dir string) {
+				write(t, dir, evil+"/.git/notes.md", "# Notes\n", 0o644)
+				link(t, dir, evil+"/.git/notes.md", "AGENTS.md")
+			},
+			at: "AGENTS.md", want: `it leads to "` + escaped + `/.git/notes.md", inside version-control metadata ("` + escaped + `/.git")`,
+		},
+		{
+			name: "two links to one file",
+			setup: func(t *testing.T, dir string) {
+				write(t, dir, "shared/"+evil+".json", "{}\n", 0o644)
+				link(t, dir, "../shared/"+evil+".json", ".claude/settings.json")
+				link(t, dir, "../shared/"+evil+".json", ".codex/hooks.json")
+			},
+			at: ".codex/hooks.json", want: `it leads to "shared/` + escaped + `.json", the file that is already set up as .claude/settings.json`,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			top, dir := world(t)
+			tt.setup(t, dir)
+			before := tree(t, top)
+			res := install(t, Options{Root: dir})
+			if note := action(t, res, tt.at).Note; !strings.Contains(note, tt.want) {
+				t.Errorf("%s: the note does not say %s:\n%q", tt.at, tt.want, note)
+			}
+			harmless(t, "the report of install", said(res))
+			harmless(t, "the report of a second install", said(install(t, Options{Root: dir})))
+			gone := remove(t, Options{Root: dir})
+			harmless(t, "the report of remove", said(gone))
+			sameTree(t, "after remove", tree(t, top), before)
+		})
+	}
+
+	// An error names the path it failed at, and that path can be where a link leads.
+	t.Run("in an error", func(t *testing.T) {
+		_, dir := world(t)
+		write(t, dir, "docs/"+evil+".md", "# Notes\n", 0o644)
+		link(t, dir, "docs/"+evil+".md", "AGENTS.md")
+		readOnly(t, filepath.Dir(filepath.Join(dir, "docs", filepath.FromSlash(evil))))
+		_, err := Install(Options{Root: dir, Rand: suffix()})
+		if err == nil {
+			t.Fatal("no error")
+		}
+		e := apiError(t, err, api.CodeConflict)
+		if want := `cannot write "docs/` + escaped + `.md": permission denied`; !strings.Contains(e.Message, want) {
+			t.Errorf("message %q, want it to say %s", e.Message, want)
+		}
+		harmless(t, "the error", e.Message+"\n"+strings.Join(e.Hints, "\n"))
+	})
+
+	// What a parser says about a file can quote the file.
+	t.Run("in what is said about the project file", func(t *testing.T) {
+		dir := repo(t, map[string]string{".tq.toml": "\"a\\nINJECTED\\u001b[2J\" = 1\n\"a\\nINJECTED\\u001b[2J\" = 2\n"})
+		_, err := Install(Options{Root: dir, Rand: suffix()})
+		if err == nil {
+			t.Fatal("no error")
+		}
+		e := apiError(t, err, api.CodeConflict)
+		if strings.ContainsAny(e.Message, "\n\x1b") || !strings.Contains(e.Message, "INJECTED") {
+			t.Errorf("the message carries characters from the file, or does not say what is wrong: %q", e.Message)
+		}
+	})
+
+	// A plain name is shown as it is, a name with a space in it too.
+	for name, want := range map[string]string{
+		"docs/shared.md":      "docs/shared.md",
+		"my docs/read me.md":  "my docs/read me.md",
+		"docs/über/файл.md":   "docs/über/файл.md",
+		"a\tb":                `"a\tb"`,
+		"a\u00a0b":            `"a\u00a0b"`,
+		"a\x7fb":              `"a\x7fb"`,
+		"bad\xffbyte":         `"bad\xffbyte"`,
+		"quote\"and\\slash":   "quote\"and\\slash",
+		"line\r\nbreak":       `"line\r\nbreak"`,
+		"\u200bzero-width.md": `"\u200bzero-width.md"`,
+	} {
+		if got := shown(name); got != want {
+			t.Errorf("shown(%q) = %s, want %s", name, got, want)
+		}
+	}
+	if got := plain("toml: line 1 (last key \"a\nb\"): x\x1b[2J \xff é"); got != `toml: line 1 (last key "a\nb"): x\x1b[2J \xff é` {
+		t.Errorf("plain: %s", got)
+	}
+}
+
+// hardLink gives a file a second name, or skips the test where that cannot be done.
+func hardLink(t *testing.T, dir, existing, name string) {
+	t.Helper()
+	p := filepath.Join(dir, filepath.FromSlash(name))
+	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Link(filepath.Join(dir, filepath.FromSlash(existing)), p); err != nil {
+		t.Skipf("no hard links here: %v", err)
+	}
+}
+
+// oneFile reports whether two paths of a directory are names of one file.
+func oneFile(t *testing.T, dir, a, b string) bool {
+	t.Helper()
+	ia, err := os.Stat(filepath.Join(dir, filepath.FromSlash(a)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ib, err := os.Stat(filepath.Join(dir, filepath.FromSlash(b)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return os.SameFile(ia, ib)
+}
+
+// A file can have a second name without any symbolic link: a hard link. A write replaces
+// the file under its name and never goes into the old file, so whatever else that file is
+// called, under version-control metadata or outside the repository, keeps its bytes. The
+// other side of it: the two names are two files afterwards, and the one init did not
+// write has the old content. Some people keep AGENTS.md and CLAUDE.md that way. init
+// cannot keep them together, so it says that it has parted them.
+func TestHardLinkedFilesAreSplitAndSaidSo(t *testing.T) {
+	const parted = "the file had another name as well (a hard link)"
+
+	t.Run("AGENTS.md and CLAUDE.md", func(t *testing.T) {
+		dir := repo(t, map[string]string{"CLAUDE.md": "# Notes\n"})
+		hardLink(t, dir, "CLAUDE.md", "AGENTS.md")
+		res := install(t, Options{Root: dir, Harnesses: []Harness{Codex}})
+		a := action(t, res, "AGENTS.md")
+		for _, want := range []string{parted, "under this name only", "the other name keeps the old content", "separate files now", "symbolic link"} {
+			if a.Action != ActionUpdated || !strings.Contains(a.Note, want) {
+				t.Errorf("AGENTS.md reported as %+v, want updated with a note that says %q", a, want)
+			}
+		}
+		if oneFile(t, dir, "AGENTS.md", "CLAUDE.md") {
+			t.Error("the two names are still one file: the write went into the file itself")
+		}
+		if got := readFile(t, dir, "CLAUDE.md"); got != "# Notes\n" {
+			t.Errorf("CLAUDE.md was changed:\n%s", got)
+		}
+		if got := readFile(t, dir, "AGENTS.md"); got != "# Notes\n\n"+AgentsBlock()+"\n" {
+			t.Errorf("AGENTS.md:\n%s", got)
+		}
+		// Now they are two files, and there is nothing more to say.
+		if again := action(t, install(t, Options{Root: dir, Harnesses: []Harness{Codex}}), "AGENTS.md"); again.Action != ActionUnchanged || again.Note != "" {
+			t.Errorf("second install reports %+v", again)
+		}
+		remove(t, Options{Root: dir, Harnesses: []Harness{Codex}})
+		sameTree(t, "after remove", tree(t, dir), map[string]string{"CLAUDE.md": "# Notes\n", "AGENTS.md": "# Notes\n"})
+	})
+
+	// Removal parts two names in the same way, and says so in the same way: the name
+	// init did not write keeps the block, or the whole file.
+	t.Run("on remove", func(t *testing.T) {
+		dir := repo(t, map[string]string{"AGENTS.md": "# Notes\n"})
+		install(t, Options{Root: dir})
+		hardLink(t, dir, "AGENTS.md", "CLAUDE.md")
+		hardLink(t, dir, ".claude/skills/tq/SKILL.md", "docs/skill.md")
+		res := remove(t, Options{Root: dir})
+		if a := action(t, res, "AGENTS.md"); a.Action != ActionUpdated || !strings.Contains(a.Note, parted) {
+			t.Errorf("AGENTS.md reported as %+v, want updated with the note", a)
+		}
+		if a := action(t, res, ".claude/skills/tq/SKILL.md"); a.Action != ActionRemoved || !strings.Contains(a.Note, parted) || !strings.Contains(a.Note, "the other name keeps what the file held") {
+			t.Errorf("the skill reported as %+v, want removed with the note", a)
+		}
+		sameTree(t, "after remove", tree(t, dir), map[string]string{
+			"AGENTS.md": "# Notes\n", "CLAUDE.md": "# Notes\n\n" + AgentsBlock() + "\n", "docs/": "", "docs/skill.md": SkillText(),
+		})
+	})
+
+	// The reason the write does not go into the file: its other name can be anywhere.
+	t.Run("another name under .git and one outside the repository", func(t *testing.T) {
+		top, dir := world(t)
+		write(t, dir, ".git/hooks/pre-push", "#!/bin/sh\n", 0o644)
+		hardLink(t, dir, ".git/hooks/pre-push", "AGENTS.md")
+		hardLink(t, top, "outside/settings.json", "repo/.claude/settings.json")
+		res := install(t, Options{Root: dir})
+		for _, p := range []string{"AGENTS.md", ".claude/settings.json"} {
+			if a := action(t, res, p); a.Action != ActionUpdated || !strings.Contains(a.Note, parted) {
+				t.Errorf("%s reported as %+v, want updated with the note", p, a)
+			}
+		}
+		if got := readFile(t, dir, ".git/hooks/pre-push"); got != "#!/bin/sh\n" {
+			t.Errorf("the file under .git was written through its other name:\n%s", got)
+		}
+		if got := readFile(t, top, "outside/settings.json"); got != "{}\n" {
+			t.Errorf("the file outside the repository was written through its other name:\n%s", got)
+		}
+	})
+
+	// A file of init's own that someone linked: rewritten under its name, and said.
+	t.Run("a file of init's own", func(t *testing.T) {
+		dir := repo(t, map[string]string{"docs/skill.md": "an older skill text\n"})
+		hardLink(t, dir, "docs/skill.md", ".claude/skills/tq/SKILL.md")
+		res := install(t, Options{Root: dir, Harnesses: []Harness{Claude}})
+		if a := action(t, res, ".claude/skills/tq/SKILL.md"); a.Action != ActionUpdated || !strings.Contains(a.Note, parted) {
+			t.Errorf("the skill reported as %+v", a)
+		}
+		if got := readFile(t, dir, "docs/skill.md"); got != "an older skill text\n" {
+			t.Errorf("docs/skill.md was changed:\n%s", got)
+		}
+	})
+
+	// Behind a symbolic link the note names both: where the change went, and that the
+	// file there had another name.
+	t.Run("behind a symbolic link", func(t *testing.T) {
+		dir := repo(t, map[string]string{"docs/agents.md": "# Notes\n"})
+		hardLink(t, dir, "docs/agents.md", "docs/claude.md")
+		link(t, dir, "docs/agents.md", "AGENTS.md")
+		a := action(t, install(t, Options{Root: dir, Harnesses: []Harness{Codex}}), "AGENTS.md")
+		if !strings.HasPrefix(a.Note, "the path is a symbolic link; the change was made to docs/agents.md\n") || !strings.Contains(a.Note, parted) {
+			t.Errorf("AGENTS.md reported as %+v", a)
+		}
+	})
+
+	t.Run("a file with one name gets no such note", func(t *testing.T) {
+		dir := repo(t, map[string]string{"AGENTS.md": "# Notes\n", ".claude/settings.json": claudeSettingsBefore})
+		for _, a := range install(t, Options{Root: dir}).Actions {
+			if strings.Contains(a.Note, "hard link") {
+				t.Errorf("%s: %s", a.Path, a.Note)
+			}
+		}
+	})
+}
+
+// Two of init's paths that lead to one file are planned once: a second plan would
+// overwrite the first. Two names of a hard-linked file are another matter, because a
+// write replaces a name: each plan leaves a file of its own. Holding the second path back
+// would last only until the first write had parted the names, and the next run would then
+// write what this one skipped. So both are written in the first run, and the second run
+// finds nothing to do.
+func TestHardLinkedTwinsBehindTwoLinks(t *testing.T) {
+	tests := []struct {
+		name  string
+		setup func(t *testing.T, dir string)
+		real  map[string]string // each of init's two paths, and the file its change lands in
+	}{
+		{
+			name: "two names in one directory",
+			setup: func(t *testing.T, dir string) {
+				write(t, dir, "a.json", "{}\n", 0o644)
+				hardLink(t, dir, "a.json", "b.json")
+				link(t, dir, "../a.json", ".claude/settings.json")
+				link(t, dir, "../b.json", ".codex/hooks.json")
+			},
+			real: map[string]string{".claude/settings.json": "a.json", ".codex/hooks.json": "b.json"},
+		},
+		{
+			name: "two names in two directories",
+			setup: func(t *testing.T, dir string) {
+				write(t, dir, "claude/shared.json", "{}\n", 0o644)
+				hardLink(t, dir, "claude/shared.json", "codex/shared.json")
+				link(t, dir, "../claude/shared.json", ".claude/settings.json")
+				link(t, dir, "../codex/shared.json", ".codex/hooks.json")
+			},
+			real: map[string]string{".claude/settings.json": "claude/shared.json", ".codex/hooks.json": "codex/shared.json"},
+		},
+		{
+			name: "one of init's paths itself, and a link to its other name",
+			setup: func(t *testing.T, dir string) {
+				write(t, dir, "shared.json", "{}\n", 0o644)
+				hardLink(t, dir, "shared.json", ".claude/settings.json")
+				link(t, dir, "../shared.json", ".codex/hooks.json")
+			},
+			real: map[string]string{".claude/settings.json": ".claude/settings.json", ".codex/hooks.json": "shared.json"},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := repo(t, nil)
+			tt.setup(t, dir)
+			before := tree(t, dir)
+
+			first := install(t, Options{Root: dir})
+			for p, real := range tt.real {
+				if a := action(t, first, p); a.Action != ActionUpdated || !strings.Contains(a.Note, "hard link") {
+					t.Errorf("%s reported as %+v, want updated with the note about its other name", p, a)
+				}
+				want := claudeSettingsNew
+				if p == ".codex/hooks.json" {
+					want = codexHooksNew
+				}
+				if got := readFile(t, dir, real); got != want {
+					t.Errorf("%s:\n%s\nwant:\n%s", real, got, want)
+				}
+			}
+			installed := tree(t, dir)
+
+			second := install(t, Options{Root: dir})
+			for _, a := range second.Actions {
+				if a.Action != ActionUnchanged {
+					t.Errorf("second install: %s reported as %q (%s)", a.Path, a.Action, a.Note)
+				}
+			}
+			sameTree(t, "after the second install", tree(t, dir), installed)
+
+			remove(t, Options{Root: dir})
+			after := tree(t, dir)
+			// A file that was someone's before init came is left, empty of init's
+			// entries, when it stands behind a link; under init's own path it goes, and
+			// its directory with it when nothing else is in it.
+			if tt.real[".claude/settings.json"] == ".claude/settings.json" {
+				delete(before, ".claude/settings.json")
+				delete(before, ".claude/")
+			}
+			sameTree(t, "after remove", after, before)
+		})
+	}
+
+	// One name spelt two ways is still one file to plan once, also when that file has a
+	// second name somewhere: only names that are certainly two are planned twice.
+	t.Run("one name spelt two ways", func(t *testing.T) {
+		dir := repo(t, map[string]string{"shared/harness.json": "{}\n"})
+		if _, err := os.Stat(filepath.Join(dir, "Shared", "HARNESS.json")); err != nil {
+			t.Skip("this file system tells names apart by case")
+		}
+		hardLink(t, dir, "shared/harness.json", "elsewhere/harness.json")
+		link(t, dir, "../shared/harness.json", ".claude/settings.json")
+		link(t, dir, "../Shared/HARNESS.json", ".codex/hooks.json")
+		res := install(t, Options{Root: dir})
+		if a := action(t, res, ".codex/hooks.json"); a.Action != ActionSkipped || !strings.Contains(a.Note, "the file that is already set up as .claude/settings.json") {
+			t.Errorf(".codex/hooks.json reported as %+v, want skipped: it is the file the other link leads to", a)
+		}
+		if got := readFile(t, dir, "shared/harness.json"); got != claudeSettingsNew {
+			t.Errorf("shared/harness.json:\n%s", got)
+		}
+	})
+}
