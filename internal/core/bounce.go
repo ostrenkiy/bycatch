@@ -51,6 +51,15 @@ func (c *opCtx) bounceEvents(task, after int64) (all []bounce, forgiven []bool, 
 	if err != nil {
 		return nil, nil, err
 	}
+	return bouncesIn(rows)
+}
+
+// bouncesIn reads the bounces out of one task's events, oldest first, and says which of
+// them are forgiven. The rows are the task's claim, release, expire, reopen and
+// check_failed events after whatever point the count starts from; other events are
+// passed over. Export counts the bounces of every task from the log it has already
+// loaded, through this same function.
+func bouncesIn(rows []eventRow) (all []bounce, forgiven []bool, err error) {
 	for i, ev := range rows {
 		b, isBounce, err := bounceOf(ev)
 		if err != nil {
@@ -171,19 +180,7 @@ func (c *opCtx) bounced(task int64) (*api.Question, error) {
 	if err != nil || open {
 		return nil, err
 	}
-	d := retryCapData{Count: len(bs)}
-	for _, b := range bs {
-		switch b.Op {
-		case evRelease:
-			d.Released++
-		case evExpire:
-			d.Expired++
-		case evReopen:
-			d.Reopened++
-		case evCheckFailed:
-			d.Failed++
-		}
-	}
+	d := tallyBounces(bs)
 	last := bs[len(bs)-1]
 	lastText := last.Text
 	if last.Note != 0 {
@@ -212,6 +209,49 @@ func (c *opCtx) bounced(task int64) (*api.Question, error) {
 		return nil, err
 	}
 	return c.question(qid)
+}
+
+// tallyBounces counts bounces by what they were.
+func tallyBounces(bs []bounce) retryCapData {
+	d := retryCapData{Count: len(bs)}
+	for _, b := range bs {
+		switch b.Op {
+		case evRelease:
+			d.Released++
+		case evExpire:
+			d.Expired++
+		case evReopen:
+			d.Reopened++
+		case evCheckFailed:
+			d.Failed++
+		}
+	}
+	return d
+}
+
+// inWords says how a task bounced, for a person: "released 3 times" when every bounce
+// was of one kind, else the count with its breakdown, "bounced 4 times (released 3,
+// reopened 1)". Grooming and the digest give it as the reason a task is stuck.
+func (d retryCapData) inWords() string {
+	for _, p := range []struct {
+		n    int
+		verb string
+	}{{d.Released, "released"}, {d.Expired, "expired"}, {d.Reopened, "reopened"}, {d.Failed, "failed its completion check"}} {
+		if p.n == d.Count && p.n > 0 {
+			return fmt.Sprintf("%s %s", p.verb, times(p.n))
+		}
+	}
+	if d.Count == 0 {
+		return "held by the retry cap"
+	}
+	return fmt.Sprintf("bounced %s (%s)", times(d.Count), d.breakdown())
+}
+
+func times(n int) string {
+	if n == 1 {
+		return "once"
+	}
+	return fmt.Sprintf("%d times", n)
 }
 
 // breakdown names the counts, for example "released 2, reopened 1".

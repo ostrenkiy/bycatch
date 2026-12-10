@@ -21,6 +21,10 @@ type queueRow struct {
 	Eff      int // effective priority (rule 3)
 	Created  int64
 	State    string
+	// Bare says the task has no done-when criterion at all. It is not the same as the
+	// no-criteria state, which a blocker, live children or a question outrank: grooming
+	// reports every open task without a criterion, whatever else holds it back.
+	Bare bool
 }
 
 // before is rule 3's order: effective priority, then age, then id.
@@ -68,34 +72,55 @@ const sqlUrgency = `SELECT id, p FROM task_urgency`
 type queue struct {
 	Ready  []queueRow // in hand-out order
 	Counts api.QueueCounts
+	// Bare lists the open tasks that have no criterion, in the order of the pass (own
+	// priority, age, id). Grooming, the digest and the session briefing read it, so that
+	// none of them passes over the open tasks a second time.
+	Bare []int64
 }
 
 // sqlOpenStates reads every open task, in the order of the (status, priority,
-// created_at, id) index, with the part of its derived state that comes from the task
-// graph: blocked, goal, no-criteria or ready, in the precedence of the task_state view.
-// The two states that come from questions, stuck and waiting, outrank these and are
-// laid over the rows afterwards (questionHolds): open questions are few, and probing
-// for them once per open task was a third of the cost of the pass.
+// created_at, id) index, with the three facts of the task graph that its derived state
+// depends on: whether a live task blocks it, whether it has live children, and whether
+// it has a criterion. scanOpenState turns them into blocked, goal, no-criteria or
+// ready, in the precedence of the task_state view. The two states that come from
+// questions, stuck and waiting, outrank these and are laid over the rows afterwards
+// (questionHolds): open questions are few, and probing for them once per open task was
+// a third of the cost of the pass.
 //
 // The statement spells out what the view computes instead of joining it, which also
 // saves a second lookup of every task row. The property tests hold the result to the
 // view. The index is named so that the plan does not depend on statistics.
 const sqlOpenStates = `
 SELECT t.id, t.priority, t.created_at,
-       CASE
-         WHEN EXISTS (SELECT 1 FROM link l CROSS JOIN task b ON b.id = l.src
-                       WHERE l.kind = 'blocks' AND l.dst = t.id AND b.status IN ('open','active'))
-           THEN 'blocked'
-         WHEN EXISTS (SELECT 1 FROM task c INDEXED BY task_parent
-                       WHERE c.parent_id = t.id AND c.status IN ('open','active'))
-           THEN 'goal'
-         WHEN NOT EXISTS (SELECT 1 FROM criterion k WHERE k.task_id = t.id)
-           THEN 'no-criteria'
-         ELSE 'ready'
-       END
+       EXISTS (SELECT 1 FROM link l CROSS JOIN task b ON b.id = l.src
+                WHERE l.kind = 'blocks' AND l.dst = t.id AND b.status IN ('open','active')),
+       EXISTS (SELECT 1 FROM task c INDEXED BY task_parent
+                WHERE c.parent_id = t.id AND c.status IN ('open','active')),
+       EXISTS (SELECT 1 FROM criterion k WHERE k.task_id = t.id)
   FROM task t INDEXED BY task_status
  WHERE t.status = 'open' AND (t.priority, t.created_at, t.id) > (?, ?, ?)
  ORDER BY t.priority, t.created_at, t.id`
+
+// scanOpenState reads one row of sqlOpenStates.
+func scanOpenState(s scanner) (queueRow, error) {
+	var r queueRow
+	var blocked, goal, criteria bool
+	if err := s.Scan(&r.ID, &r.Priority, &r.Created, &blocked, &goal, &criteria); err != nil {
+		return r, err
+	}
+	r.Bare = !criteria
+	switch {
+	case blocked:
+		r.State = api.StateBlocked
+	case goal:
+		r.State = api.StateGoal
+	case r.Bare:
+		r.State = api.StateNoCriteria
+	default:
+		r.State = api.StateReady
+	}
+	return r, nil
+}
 
 // sqlQuestionHolds lists the tasks that have an open question, and whether one of
 // their open questions is a problem the retry cap raised.
@@ -145,14 +170,17 @@ func (c *opCtx) queue() (*queue, error) {
 	// cost more than reading it.
 	var plain, boosted []queueRow
 	for rows.Next() {
-		var r queueRow
-		if err := rows.Scan(&r.ID, &r.Priority, &r.Created, &r.State); err != nil {
+		r, err := scanOpenState(rows)
+		if err != nil {
 			return nil, err
 		}
 		if held, ok := holds[r.ID]; ok {
 			r.State = held
 		}
 		tally(&q.Counts, r.State)
+		if r.Bare {
+			q.Bare = append(q.Bare, r.ID)
+		}
 		if r.State != api.StateReady {
 			continue
 		}
@@ -378,11 +406,7 @@ func (w *walk) addBoosted(r queueRow) {
 func (w *walk) fill() error {
 	for len(w.rows) == 0 && !w.done {
 		c := w.c
-		rows, err := collect(c, func(s scanner) (queueRow, error) {
-			var r queueRow
-			err := s.Scan(&r.ID, &r.Priority, &r.Created, &r.State)
-			return r, err
-		}, sqlOpenStates+` LIMIT ?`, w.last.Priority, w.last.Created, w.last.ID, w.size)
+		rows, err := collect(c, scanOpenState, sqlOpenStates+` LIMIT ?`, w.last.Priority, w.last.Created, w.last.ID, w.size)
 		if err != nil {
 			return err
 		}
