@@ -403,8 +403,8 @@
         "why": "Mips stay low-res for seconds after a teleport because the pool thrashes.",
         "keywords": ["mips", "texture pop-in"]
       },
-      "report": {"title": "Blurry walls and props for several seconds after fast travel on PS5"},
-      "note": "hard, needs outside knowledge: cause (streaming pool size) versus what the player sees; teleport/fast travel, consoles/PS5"
+      "report": {"title": "Blurry textures on walls and props for several seconds after fast travel on PS5"},
+      "note": "hard, needs outside knowledge: cause (streaming pool size) versus what the player sees; teleport/fast travel, consoles/PS5, low-res/blurry; apart from 'seconds after', only 'texture(s)' is shared"
     },
     {
       "id": "p39",
@@ -433,8 +433,11 @@
     {
       "id": "p42",
       "stored": {"title": "Importing a single helper pulls the whole SDK into the bundle"},
-      "report": {"title": "Tree-shaking is broken: package.json has no sideEffects flag and no ESM entry point"},
-      "note": "hard, needs outside knowledge: symptom (bundle bloat) versus cause (no ESM entry, no sideEffects); no shared content words"
+      "report": {
+        "title": "Tree-shaking is broken: package.json has no sideEffects flag and no ESM entry point",
+        "why": "Bundlers cannot tell what is safe to leave out, so one import still puts the entire package into the bundle."
+      },
+      "note": "hard: symptom (bundle bloat) versus cause (no ESM entry, no sideEffects); the titles share no content word, the report's why supplies 'import' and 'bundle'"
     },
     {
       "id": "p43",
@@ -591,10 +594,10 @@
       "stored": {"title": "Flaky test: TestExportLargeFile times out on the arm64 runner", "labels": ["ci"]},
       "report": {
         "title": "TestExportLargeFile leaves 2 GB of temp files on the runner",
-        "why": "Found while checking why the arm64 runner's disk keeps filling up.",
+        "why": "It writes to os.TempDir() and never removes the file, even when the test succeeds. Found while checking why the arm64 runner's disk keeps filling up.",
         "labels": ["ci"]
       },
-      "note": "near miss: same test, runner and label; a timeout versus missing cleanup"
+      "note": "near miss: same test, runner and label; a timeout versus missing cleanup. The files are left behind even when the test succeeds, so the leftovers are not a side effect of the timeout"
     },
     {
       "id": "u11",
