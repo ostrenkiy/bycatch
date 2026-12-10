@@ -1,0 +1,377 @@
+package client
+
+import (
+	"context"
+	"errors"
+	"io"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"reflect"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/ostrenkiy/tq/internal/api"
+	"github.com/ostrenkiy/tq/internal/project"
+)
+
+// The tests in this file hold the client to DESIGN section 8: the token goes to the
+// server the environment names and nowhere else, and never over plain http to another
+// machine.
+
+// spy is a transport that records what the client tried to send instead of sending it.
+type spy struct {
+	mu   sync.Mutex
+	reqs []*http.Request
+}
+
+func (s *spy) RoundTrip(r *http.Request) (*http.Response, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.reqs = append(s.reqs, r)
+	return &http.Response{
+		StatusCode: http.StatusOK,
+		Status:     "200 OK",
+		Header:     http.Header{"Content-Type": {"application/json"}},
+		Body:       io.NopCloser(strings.NewReader(`{"result":{}}`)),
+		Request:    r,
+	}, nil
+}
+
+func (s *spy) sent() []*http.Request {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append([]*http.Request(nil), s.reqs...)
+}
+
+// spied returns a client for server whose requests end in a spy: nothing is resolved
+// and nothing is dialled, so an address that names another machine can be tested.
+func spied(t *testing.T, server, token string) (*HTTP, *spy) {
+	t.Helper()
+	c := NewHTTP(server, token, "demo", testMeta)
+	t.Cleanup(func() { c.Close() })
+	s := &spy{}
+	c.hc.Transport = s
+	return c, s
+}
+
+func TestHTTPRefusesToSendTheTokenInClearText(t *testing.T) {
+	const token = "sesame-do-not-leak"
+	remote := []string{
+		"http://backlog.example",
+		"http://backlog.example:7878",
+		"http://backlog.example:7878/team",
+		"HTTP://BACKLOG.EXAMPLE:7878",
+		"http://10.0.0.5:7878",
+		"http://192.168.1.20:7878",
+		"http://0.0.0.0:7878",
+		"http://[::]:7878",
+		"http://[2001:db8::1]:7878",
+		"http://[::ffff:127.0.0.1]:7878",
+		"http://app.localhost:7878",
+		"http://localhost.example:7878",
+		"http://127.0.0.1.example:7878",
+		"http://127.1:7878",
+		"http://2130706433:7878",
+	}
+	for _, server := range remote {
+		t.Run(server, func(t *testing.T) {
+			c, s := spied(t, server, token)
+			err := c.Call(context.Background(), api.OpReady, api.ReadyArgs{}, &api.ReadyResult{})
+			e := wantError(t, err, api.CodeUsage)
+			if e.Code.ExitCode() != api.ExitUsage {
+				t.Errorf("exit code %d, want %d", e.Code.ExitCode(), api.ExitUsage)
+			}
+			// Raised before any connection is made: the transport never saw a request.
+			if sent := s.sent(); len(sent) != 0 {
+				t.Fatalf("%d requests were handed to the transport; the first carried Authorization %q", len(sent), sent[0].Header.Get("Authorization"))
+			}
+			if !strings.Contains(e.Message, project.EnvServer) || !strings.Contains(e.Message, project.EnvToken) || !strings.Contains(e.Message, "clear text") {
+				t.Errorf("message %q should name the two variables and say why", e.Message)
+			}
+			if n := len(e.Hints); n < 2 || !strings.Contains(e.Hints[n-2], "https") || !strings.Contains(e.Hints[n-1], "tunnel to localhost") {
+				t.Errorf("hints %q should offer https, then a tunnel to localhost", e.Hints)
+			}
+			if all := e.Message + strings.Join(e.Hints, " "); strings.Contains(all, token) {
+				t.Errorf("the error repeats the token: %s", all)
+			}
+		})
+	}
+}
+
+func TestHTTPSendsTheTokenOverHTTPSAndToLoopback(t *testing.T) {
+	for _, server := range []string{
+		"https://backlog.example",
+		"https://backlog.example:8443/team",
+		"https://10.0.0.5",
+		"http://127.0.0.1:7878",
+		"http://127.9.9.9:7878",
+		"http://localhost:7878",
+		"http://LocalHost.:7878",
+		"http://[::1]:7878",
+	} {
+		c, s := spied(t, server, "sesame")
+		if err := c.Call(context.Background(), api.OpExport, nil, nil); err != nil {
+			t.Errorf("%s: %v", server, err)
+			continue
+		}
+		sent := s.sent()
+		if len(sent) != 1 || sent[0].Header.Get("Authorization") != "Bearer sesame" {
+			t.Errorf("%s: %d requests, Authorization %q", server, len(sent), sent[0].Header.Get("Authorization"))
+			continue
+		}
+		// It went to the host the address names, by the scheme it names.
+		if want := strings.ToLower(server[:strings.Index(server, "://")]); sent[0].URL.Scheme != want {
+			t.Errorf("%s: the request used scheme %q", server, sent[0].URL.Scheme)
+		}
+		if !strings.HasSuffix(sent[0].URL.Path, "/v1/demo/export") {
+			t.Errorf("%s: the request went to %s", server, sent[0].URL)
+		}
+	}
+}
+
+// With no token there is nothing to protect: plain http to any host stays allowed, and
+// no Authorization header is made up.
+func TestHTTPWithoutATokenMayUsePlainHTTP(t *testing.T) {
+	for _, server := range []string{"http://backlog.example:7878", "http://10.0.0.5", "http://127.0.0.1:7878", "https://backlog.example"} {
+		c, s := spied(t, server, "")
+		if err := c.Call(context.Background(), api.OpExport, nil, nil); err != nil {
+			t.Errorf("%s: %v", server, err)
+			continue
+		}
+		sent := s.sent()
+		if len(sent) != 1 {
+			t.Fatalf("%s: %d requests", server, len(sent))
+		}
+		if _, ok := sent[0].Header["Authorization"]; ok {
+			t.Errorf("%s: an Authorization header was sent without a token", server)
+		}
+	}
+}
+
+// An address with credentials in it, or with a scheme that is not http or https, is a
+// usage error before anything is sent: net/http would turn the first into a Basic
+// Authorization header and the second into a confusing transport failure.
+func TestHTTPRefusesAnAddressThatIsNotOne(t *testing.T) {
+	tests := []struct {
+		name, server string
+		wantIn       string
+		secrets      []string
+	}{
+		{"credentials", "https://ana:hunter2@backlog.example", "credentials", []string{"hunter2", "ana:"}},
+		{"credentials on loopback", "http://ana:hunter2@127.0.0.1:7878", "credentials", []string{"hunter2", "ana:"}},
+		{"a user name alone", "https://ana@backlog.example", "credentials", nil},
+		{"a loopback address dressed as a user", "http://127.0.0.1@backlog.example", "credentials", nil},
+		{"ftp", "ftp://backlog.example", "http:// or https://", nil},
+		{"a file", "file:///etc/passwd", "http:// or https://", nil},
+		{"a socket", "unix:///var/run/x.sock", "http:// or https://", nil},
+		{"no scheme", "backlog.example:7878", "http:// or https://", nil},
+		{"a query", "https://backlog.example/?next=1", "a query", nil},
+		{"a fragment", "https://backlog.example/#x", "a fragment", nil},
+		{"no host", "https://", "no host", nil},
+		{"nothing", "", "http:// or https://", nil},
+	}
+	for _, tt := range tests {
+		for _, token := range []string{"", "sesame"} {
+			t.Run(tt.name, func(t *testing.T) {
+				c, s := spied(t, tt.server, token)
+				err := c.Call(context.Background(), api.OpReady, nil, nil)
+				e := wantError(t, err, api.CodeUsage)
+				if len(s.sent()) != 0 {
+					t.Fatalf("a request was sent to %s", tt.server)
+				}
+				all := e.Message + "\n" + strings.Join(e.Hints, "\n")
+				if !strings.Contains(e.Message, project.EnvServer) || !strings.Contains(all, tt.wantIn) {
+					t.Errorf("error %q %q should name %s and mention %q", e.Message, e.Hints, project.EnvServer, tt.wantIn)
+				}
+				for _, secret := range tt.secrets {
+					if strings.Contains(all, secret) {
+						t.Errorf("the error repeats %q: %s", secret, all)
+					}
+				}
+			})
+		}
+	}
+}
+
+// A redirect is reported, never followed: a host the environment did not name is not
+// shown the token, nor the request, whatever kind of redirect it is.
+func TestHTTPRedirectNeverReceivesTheToken(t *testing.T) {
+	var mu sync.Mutex
+	var elsewhere []string // what the other host was sent
+	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		elsewhere = append(elsewhere, r.Method+" "+r.URL.Path+" Authorization="+r.Header.Get("Authorization"))
+		io.WriteString(w, `{"result":{}}`)
+	}))
+	defer other.Close()
+
+	// The same listener under another host name, and under its own: a redirect to
+	// another host, and one to another port of the same host.
+	targets := map[string]string{
+		"another host": strings.Replace(other.URL, "127.0.0.1", "localhost", 1),
+		"another port": other.URL,
+	}
+	for what, target := range targets {
+		for _, status := range []int{http.StatusMovedPermanently, http.StatusFound, http.StatusSeeOther, http.StatusTemporaryRedirect, http.StatusPermanentRedirect} {
+			var first []string
+			c, _ := serve(t, "sesame", func(w http.ResponseWriter, r *http.Request) {
+				first = append(first, r.Header.Get("Authorization"))
+				w.Header().Set("Location", target+r.URL.Path)
+				w.WriteHeader(status)
+			})
+			err := c.Call(context.Background(), api.OpClaim, api.ClaimArgs{Next: true}, &api.ClaimResult{})
+			e := wantError(t, err, api.CodeUsage)
+			if !strings.Contains(e.Message, "redirect") || !strings.Contains(strings.Join(e.Hints, " "), target) {
+				t.Errorf("%s, %d: error %q %q should say that the address redirects, and where to", what, status, e.Message, e.Hints)
+			}
+			if len(first) != 1 || first[0] != "Bearer sesame" {
+				t.Errorf("%s, %d: the named server saw %q, want one request with the token", what, status, first)
+			}
+		}
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(elsewhere) != 0 {
+		t.Errorf("the redirect target received %d requests: %q", len(elsewhere), elsewhere)
+	}
+}
+
+// The check is made on every call, not once: a client is not trusted more for having
+// been allowed before.
+func TestHTTPChecksEveryCall(t *testing.T) {
+	c, s := spied(t, "http://backlog.example:7878", "sesame")
+	for range 3 {
+		wantError(t, c.Call(context.Background(), api.OpReady, nil, nil), api.CodeUsage)
+	}
+	if len(s.sent()) != 0 {
+		t.Errorf("%d requests were sent", len(s.sent()))
+	}
+}
+
+// Plain http to this machine stays on this machine. The name localhost, in any
+// spelling that counts, is dialled as the loopback address and never looked up.
+func TestLocalhostIsDialledAsLoopback(t *testing.T) {
+	var dialled []string
+	refuse := map[string]bool{}
+	dial := localhostIsLoopback(func(_ context.Context, network, addr string) (net.Conn, error) {
+		dialled = append(dialled, network+" "+addr)
+		if refuse[addr] {
+			return nil, errors.New("connection refused: " + addr)
+		}
+		c, _ := net.Pipe()
+		return c, nil
+	})
+	try := func(addr string) error {
+		conn, err := dial(context.Background(), "tcp", addr)
+		if conn != nil {
+			conn.Close()
+		}
+		return err
+	}
+
+	for addr, want := range map[string]string{
+		"localhost:7878":         "tcp 127.0.0.1:7878",
+		"LOCALHOST:7878":         "tcp 127.0.0.1:7878",
+		"LocalHost.:80":          "tcp 127.0.0.1:80",
+		"127.0.0.1:7878":         "tcp 127.0.0.1:7878", // addresses go through as they are
+		"127.9.9.9:7878":         "tcp 127.9.9.9:7878",
+		"[::1]:7878":             "tcp [::1]:7878",
+		"backlog.example:443":    "tcp backlog.example:443", // and so does every other host
+		"app.localhost:7878":     "tcp app.localhost:7878",
+		"localhost.example:7878": "tcp localhost.example:7878",
+		"no-port-here":           "tcp no-port-here",
+	} {
+		dialled = nil
+		if err := try(addr); err != nil {
+			t.Errorf("%s: %v", addr, err)
+		}
+		if len(dialled) != 1 || dialled[0] != want {
+			t.Errorf("%s was dialled as %q, want %q", addr, dialled, want)
+		}
+	}
+
+	// Nothing listens on 127.0.0.1: the other loopback address is tried.
+	dialled, refuse = nil, map[string]bool{"127.0.0.1:7878": true}
+	if err := try("localhost:7878"); err != nil {
+		t.Errorf("with only ::1 listening: %v", err)
+	}
+	if want := []string{"tcp 127.0.0.1:7878", "tcp [::1]:7878"}; !reflect.DeepEqual(dialled, want) {
+		t.Errorf("dialled %q, want %q", dialled, want)
+	}
+	// Nothing listens at all: the error is the first one, about the usual address.
+	dialled, refuse = nil, map[string]bool{"127.0.0.1:7878": true, "[::1]:7878": true}
+	if err := try("localhost:7878"); err == nil || !strings.Contains(err.Error(), "127.0.0.1:7878") {
+		t.Errorf("with nothing listening: %v", err)
+	}
+	if len(dialled) != 2 {
+		t.Errorf("dialled %q", dialled)
+	}
+}
+
+// A request to this machine takes no proxy, in whatever spelling the machine is named:
+// over plain http a proxy would be handed the token as it is.
+func TestLoopbackRequestsTakeNoProxy(t *testing.T) {
+	var mu sync.Mutex
+	var proxied []string
+	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		proxied = append(proxied, r.Method+" "+r.RequestURI+" Authorization="+r.Header.Get("Authorization"))
+		io.WriteString(w, `{"result":{}}`)
+	}))
+	defer proxy.Close()
+	proxyURL, err := url.Parse(proxy.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The environment asks for a proxy for everything.
+	saved := envProxy
+	envProxy = func(*http.Request) (*url.URL, error) { return proxyURL, nil }
+	defer func() { envProxy = saved }()
+
+	var direct []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		direct = append(direct, r.Host+" "+r.Header.Get("Authorization"))
+		io.WriteString(w, `{"result":{}}`)
+	}))
+	defer srv.Close()
+	port := srv.URL[strings.LastIndex(srv.URL, ":"):]
+
+	// The listener is on 127.0.0.1; every spelling of this machine reaches it directly.
+	for _, host := range []string{"127.0.0.1", "localhost", "LOCALHOST", "LocalHost."} {
+		c := NewHTTP("http://"+host+port, "sesame", "demo", testMeta)
+		if err := c.Call(context.Background(), api.OpExport, nil, nil); err != nil {
+			t.Errorf("%s: %v", host, err)
+		}
+		c.Close()
+	}
+	mu.Lock()
+	if len(direct) != 4 || len(proxied) != 0 {
+		t.Errorf("reached the server directly %d times %q; through the proxy %q", len(direct), direct, proxied)
+	}
+	for _, got := range direct {
+		if !strings.HasSuffix(got, " Bearer sesame") {
+			t.Errorf("the server saw %q", got)
+		}
+	}
+	mu.Unlock()
+
+	// Another host still goes through the proxy the environment names. Over plain http
+	// it can only be a request without a token.
+	c := NewHTTP("http://backlog.example:7878", "", "demo", testMeta)
+	defer c.Close()
+	if err := c.Call(context.Background(), api.OpExport, nil, nil); err != nil {
+		t.Errorf("through the proxy: %v", err)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(proxied) != 1 || proxied[0] != "POST http://backlog.example:7878/v1/demo/export Authorization=" {
+		t.Errorf("the proxy saw %q", proxied)
+	}
+}

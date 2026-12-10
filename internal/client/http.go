@@ -6,7 +6,9 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"strings"
 	"time"
@@ -27,6 +29,13 @@ const maxErrorBody = 1 << 20
 
 // HTTP runs operations on a server: POST {server}/v1/{project}/{op} with a bearer token
 // and the same JSON envelope the local client hands to the core.
+//
+// The token goes to that server and nowhere else. It is not sent over plain http:// to
+// another machine (Call refuses before it connects; see project.CheckServer), and a
+// redirect is reported instead of followed, so no other host is ever shown it. Plain
+// http to this machine stays on this machine: such a request takes no proxy, and the
+// name localhost is dialled as the loopback address it stands for, whatever a resolver
+// would answer.
 type HTTP struct {
 	server  string
 	token   string
@@ -38,11 +47,18 @@ type HTTP struct {
 // NewHTTP returns a client for one project on the server at the given base URL.
 func NewHTTP(server, token, project string, meta api.Meta) *HTTP {
 	// A transport of its own, so that Close can drop this client's connections without
-	// touching anyone else's. Proxy settings come from the environment as usual.
-	transport := &http.Transport{Proxy: http.ProxyFromEnvironment}
+	// touching anyone else's. Proxy settings come from the environment as usual, except
+	// for requests to this machine.
+	transport := &http.Transport{}
 	if def, ok := http.DefaultTransport.(*http.Transport); ok {
 		transport = def.Clone()
 	}
+	transport.Proxy = proxyFor
+	dial := transport.DialContext
+	if dial == nil {
+		dial = (&net.Dialer{Timeout: 30 * time.Second, KeepAlive: 30 * time.Second}).DialContext
+	}
+	transport.DialContext = localhostIsLoopback(dial)
 	return &HTTP{
 		server:  strings.TrimRight(server, "/"),
 		token:   token,
@@ -58,11 +74,60 @@ func NewHTTP(server, token, project string, meta api.Meta) *HTTP {
 	}
 }
 
+// envProxy reads the proxy settings of the environment. It is a variable because
+// net/http reads the environment once per process, which a test cannot change afterwards.
+var envProxy = http.ProxyFromEnvironment
+
+// proxyFor says which proxy a request takes: the environment's, except that a request
+// to this machine goes there directly. Over plain http a proxy would be handed the
+// request as it is, token and all, and the proxy may be anywhere. net/http makes the
+// same exception, but only for the exact spelling "localhost" and for addresses, not
+// for the other spellings of the name that count as this machine here.
+func proxyFor(req *http.Request) (*url.URL, error) {
+	if project.LoopbackHost(req.URL.Hostname()) {
+		return nil, nil
+	}
+	return envProxy(req)
+}
+
+// localhostIsLoopback wraps a dialler so that the name localhost leads to this machine
+// and nowhere else: 127.0.0.1, or ::1 when nothing listens there. The token may be sent
+// to that name over plain http, so where it leads must not depend on a hosts file that
+// lacks the entry or on what a DNS server makes of the name.
+func localhostIsLoopback(dial func(ctx context.Context, network, addr string) (net.Conn, error)) func(ctx context.Context, network, addr string) (net.Conn, error) {
+	return func(ctx context.Context, network, addr string) (net.Conn, error) {
+		host, port, err := net.SplitHostPort(addr)
+		if err != nil || !project.LoopbackHost(host) {
+			return dial(ctx, network, addr)
+		}
+		if _, err := netip.ParseAddr(host); err == nil {
+			return dial(ctx, network, addr) // an address already: nothing to look up
+		}
+		conn, err := dial(ctx, network, net.JoinHostPort("127.0.0.1", port))
+		if err == nil {
+			return conn, nil
+		}
+		if conn, err6 := dial(ctx, network, net.JoinHostPort("::1", port)); err6 == nil {
+			return conn, nil
+		}
+		return nil, err
+	}
+}
+
 // SetTimeout changes the bound on one operation.
 func (h *HTTP) SetTimeout(d time.Duration) { h.hc.Timeout = d }
 
 // Call implements Client.
 func (h *HTTP) Call(ctx context.Context, op string, args, result any) error {
+	// Before anything else, and before any connection: is this an address the request,
+	// and the token with it, may be sent to at all?
+	if err := project.CheckServer(h.server, h.token != "", project.EnvServer); err != nil {
+		return api.AsError(err)
+	}
+	base, err := url.Parse(h.server)
+	if err != nil {
+		return h.unusable(err)
+	}
 	body, e := encodeRequest(op, h.meta, args)
 	if e != nil {
 		return e
@@ -70,8 +135,12 @@ func (h *HTTP) Call(ctx context.Context, op string, args, result any) error {
 	target := h.server + "/v1/" + url.PathEscape(h.project) + "/" + url.PathEscape(op)
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, target, bytes.NewReader(body))
 	if err != nil {
-		return api.Errorf(api.CodeUsage, "%q is not a usable server address: %v", h.server, err).
-			Hint("check %s; it should look like http://HOST:PORT", project.EnvServer)
+		return h.unusable(err)
+	}
+	// The request goes to the host that was checked, or it does not go: appending the
+	// path must not have made another address of it.
+	if req.URL.Scheme != base.Scheme || req.URL.Host != base.Host || req.URL.User != nil {
+		return h.unusable(errors.New("the request would go to another address"))
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", "application/json")
@@ -118,6 +187,18 @@ func (h *HTTP) Close() error {
 	return nil
 }
 
+// unusable is the error for an address no request can be built from. CheckServer has
+// accepted the address by then, so this is a net under it and not a path a user takes.
+func (h *HTTP) unusable(err error) error {
+	// A URL error repeats the whole URL; the reason alone is enough, and safe to show.
+	var ue *url.Error
+	if errors.As(err, &ue) {
+		err = ue.Err
+	}
+	return api.Errorf(api.CodeUsage, "%s is not a usable server address: %v", project.EnvServer, err).
+		Hint("check %s; it should look like http://HOST:PORT or https://HOST", project.EnvServer)
+}
+
 // fromServer returns the server's own error, which carries its class, hints and
 // candidates, so the command line prints and exits exactly as it would in local mode.
 // Only a refused token gets a line added: the server cannot know how this client is
@@ -143,9 +224,11 @@ func (h *HTTP) fromStatus(resp *http.Response) error {
 	status := resp.Status
 	switch code := resp.StatusCode; {
 	case code >= 300 && code < 400:
-		e := api.Errorf(api.CodeUsage, "the server address %s redirects (%s)", h.server, status)
+		// Nothing was sent to the new address, the token least of all: whether to trust
+		// it is the user's decision, made by changing the variable.
+		e := api.Errorf(api.CodeUsage, "the server address %s redirects (%s); the redirect was not followed", h.server, status)
 		if loc := resp.Header.Get("Location"); loc != "" {
-			e.Hint("it points to %s: set %s to that server's base address", loc, project.EnvServer)
+			e.Hint("it points to %s: if that is the server you mean, set %s to its base address", loc, project.EnvServer)
 		}
 		return e.Hint("check %s: it has to be the address the server itself answers at", project.EnvServer)
 	case code == http.StatusUnauthorized || code == http.StatusForbidden:

@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/ostrenkiy/tq/internal/api"
 	"github.com/ostrenkiy/tq/internal/brand"
@@ -48,4 +49,37 @@ func TestProjectFileWithAServerIsRefused(t *testing.T) {
 		// A command that needs no project still runs there.
 		a.Run("version").OK()
 	})
+}
+
+// The token is not sent over plain http to another machine: the command ends as a
+// usage error, at once, instead of trying the address.
+func TestTokenOverPlainHTTPIsRefused(t *testing.T) {
+	w := NewWorld(t, Local)
+	a := w.Actor("ana", "person", "s-1")
+	a.Env(project.EnvServer, "http://backlog.example:7878")
+	a.Env(project.EnvToken, "sesame-do-not-print")
+
+	r := a.Run("export").Exit(api.ExitUsage)
+	if !strings.Contains(r.Stderr, project.EnvServer+" is plain http to a host other than localhost (http://backlog.example:7878)") ||
+		!strings.Contains(r.Stderr, "  try: use https") || !strings.Contains(r.Stderr, "tunnel to localhost") {
+		t.Errorf("stderr:\n%s", r.Stderr)
+	}
+	if strings.Contains(r.Stdout+r.Stderr, "sesame") {
+		t.Errorf("the token is printed:\n%s%s", r.Stdout, r.Stderr)
+	}
+	// It did not wait for a resolver or a connection: there was none to wait for.
+	if r.Elapsed > 10*time.Second {
+		t.Errorf("the refusal took %v", r.Elapsed)
+	}
+	e := a.JSON(nil, "export").Exit(api.ExitUsage).Err()
+	if e == nil || e.Code != api.CodeUsage || len(e.Hints) != 2 {
+		t.Errorf("--json: %+v", e)
+	}
+
+	// Credentials inside the address are refused as well, and not repeated.
+	a.Env(project.EnvServer, "https://ana:hunter2@backlog.example")
+	r = a.Run("export").Exit(api.ExitUsage)
+	if !strings.Contains(r.Stderr, "credentials") || strings.Contains(r.Stderr, "hunter2") {
+		t.Errorf("stderr:\n%s", r.Stderr)
+	}
 }

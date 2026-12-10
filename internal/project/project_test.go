@@ -690,6 +690,7 @@ func TestLoad(t *testing.T) {
 		{"a server without a scheme", "plain", Env{EnvServer: "backlog.example"}, "not a server address"},
 		{"a server with another scheme", "plain", Env{EnvServer: "ftp://x"}, EnvServer},
 		{"a server with credentials", "plain", Env{EnvServer: "http://u:p@127.0.0.1"}, "credentials"},
+		{"a token that would cross the network in clear text", "plain", Env{EnvServer: "http://backlog.example:7878", EnvToken: "secret"}, "clear text"},
 		{"an identity that cannot be", "plain", Env{EnvActorKind: "robot"}, EnvActorKind},
 	}
 	for _, tt := range bad {

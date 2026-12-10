@@ -42,8 +42,10 @@ stderr. Tokens gate access to the server; identity is self-declared.
 When ready it prints "listening on http://HOST:PORT" (with --json one line,
 {"listening":"http://HOST:PORT"}). GET /healthz answers ok without a token.
 
-There is no TLS: to reach it from another machine use a tunnel or a reverse
-proxy. On a loopback address it refuses requests from web pages.
+There is no TLS, and a client does not send its token over plain http to
+another machine: reach the server through https (a reverse proxy in front of
+it) or through a tunnel to localhost. On a loopback address the server
+refuses requests from web pages.
 `
 
 func runServe(c *Context) error {

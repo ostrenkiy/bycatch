@@ -7,7 +7,6 @@
 package project
 
 import (
-	"net/url"
 	"path/filepath"
 	"strings"
 	"time"
@@ -100,6 +99,9 @@ func Load(env Env, cwd string, host Host) (*Config, error) {
 		if cfg.Server, err = CleanServerURL(server, EnvServer); err != nil {
 			return nil, err
 		}
+		if err := CheckServer(cfg.Server, cfg.Token != "", EnvServer); err != nil {
+			return nil, err
+		}
 	}
 
 	// A sandbox that talks to a server may have no home directory at all, so a data
@@ -153,31 +155,6 @@ func ParseTTL(s, source string) (time.Duration, error) {
 			Hint("use a duration such as 30m, 8h or 3d")
 	}
 	return d.Truncate(time.Second), nil
-}
-
-// CleanServerURL checks a server address and returns it without a trailing slash.
-// source says where the address came from so the error can name it.
-func CleanServerURL(raw, source string) (string, error) {
-	bad := func(why string) error {
-		return api.Errorf(api.CodeUsage, "%s: %q is not a server address: %s", source, raw, why).
-			Hint("write it as http://HOST:PORT or https://HOST, for example http://127.0.0.1:7878")
-	}
-	u, err := url.Parse(strings.TrimSpace(raw))
-	if err != nil {
-		return "", bad("it does not parse as a URL")
-	}
-	if u.Scheme != "http" && u.Scheme != "https" {
-		return "", bad("it has to start with http:// or https://")
-	}
-	if u.Host == "" {
-		return "", bad("it names no host")
-	}
-	if u.RawQuery != "" || u.Fragment != "" || u.User != nil {
-		return "", bad("it may not carry a query, a fragment or credentials")
-	}
-	u.Path = strings.TrimRight(u.Path, "/")
-	u.RawPath = ""
-	return u.String(), nil
 }
 
 // absolute makes path absolute against cwd without consulting the process's own
