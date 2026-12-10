@@ -1,6 +1,8 @@
 package core
 
 import (
+	"fmt"
+
 	"github.com/ostrenkiy/tq/internal/api"
 	"github.com/ostrenkiy/tq/internal/rank"
 )
@@ -104,14 +106,7 @@ func (c *opCtx) brief(t *taskRow, maxTokens, notes int) (*api.Brief, error) {
 		b.Notes = kept
 	}
 
-	ids, err := c.hub.opts.Ranker.Lessons(c.ctx, c.q, rank.Draft{
-		Title: t.Title, Why: t.Why, Keywords: d.Keywords, Labels: d.Labels, Paths: d.Paths,
-		Parent: t.Parent, Exclude: t.ID,
-	}, maxLessons)
-	if err != nil {
-		return nil, err
-	}
-	if b.Lessons, err = c.matchingLessons(ids, maxLessons); err != nil {
+	if b.Lessons, err = c.lessonsFor(draftFrom(t, d.Keywords, d.Labels, d.Paths), maxLessons); err != nil {
 		return nil, err
 	}
 
@@ -176,6 +171,27 @@ func (c *opCtx) goals(task int64) ([]api.GoalRef, error) {
 		}
 	}
 	return out, nil
+}
+
+// draftFrom describes a stored task to the ranker.
+func draftFrom(t *taskRow, keywords, labels, paths []string) rank.Draft {
+	return rank.Draft{Title: t.Title, Why: t.Why, Keywords: keywords, Labels: labels, Paths: paths, Parent: t.Parent, Exclude: t.ID}
+}
+
+// draftOf loads a stored task's tags and describes it to the ranker.
+func (c *opCtx) draftOf(t *taskRow) (rank.Draft, error) {
+	tags, err := c.allTags(t.ID)
+	return draftFrom(t, tags["keyword"], tags["label"], tags["path"]), err
+}
+
+// lessonsFor returns the few unsuperseded lessons that bear on a draft, best first, as
+// the ranker sees it. show and the session briefing surface them.
+func (c *opCtx) lessonsFor(d rank.Draft, limit int) ([]api.Lesson, error) {
+	ids, err := c.hub.opts.Ranker.Lessons(c.ctx, c.q, d, limit)
+	if err != nil {
+		return nil, fmt.Errorf("lesson match: %w", err)
+	}
+	return c.matchingLessons(ids, limit)
 }
 
 // matchingLessons loads the lessons a ranker picked, best first, at most limit of them.

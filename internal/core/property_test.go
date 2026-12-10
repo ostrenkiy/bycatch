@@ -303,6 +303,27 @@ func checkAgainstViews(t *testing.T, w *world, when string) {
 	if counts != want {
 		t.Errorf("%s: the walk's counts %+v, the views give %+v", when, counts, want)
 	}
+	// The same walk when the operation already knows the urgency.
+	walked = nil
+	w.inRead(observer, func(c *opCtx) error {
+		if _, err := c.urgency(); err != nil {
+			return err
+		}
+		wk, err := c.newWalk()
+		if err != nil {
+			return err
+		}
+		for {
+			r, more, err := wk.next()
+			if err != nil || !more {
+				return err
+			}
+			walked = append(walked, ref(r.ID))
+		}
+	})
+	if !equal(walked, viewReady) {
+		t.Errorf("%s: the walk with urgency known yields\n  %v\nthe ready view lists\n  %v", when, walked, viewReady)
+	}
 
 	// Single tasks: state and effective priority as show reports them. (A sample: one
 	// in three, and always the first and the last.)

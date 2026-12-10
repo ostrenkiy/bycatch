@@ -163,26 +163,14 @@ func (c *opCtx) labelled(labels []string) (map[int64]bool, error) {
 // move. Queue listings show it.
 func (c *opCtx) unblocks(ids []int64) (map[int64][]int64, error) {
 	out := map[int64][]int64{}
-	if len(ids) == 0 {
-		return out, nil
-	}
-	in, args := inList(ids)
-	rows, err := c.q.QueryContext(c.ctx, `
+	err := eachChunk(ids, func(part []int64) error {
+		in, args := inList(part)
+		return pairs(c, func(src, dst int64) { out[src] = append(out[src], dst) }, `
 SELECT l.src, l.dst FROM link l CROSS JOIN task d ON d.id = l.dst
  WHERE l.kind = 'blocks' AND l.src IN (`+in+`) AND d.status IN ('open','active')
  ORDER BY l.src, l.dst`, args...)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var src, dst int64
-		if err := rows.Scan(&src, &dst); err != nil {
-			return nil, err
-		}
-		out[src] = append(out[src], dst)
-	}
-	return out, rows.Err()
+	})
+	return out, err
 }
 
 // queueSummaries loads rows of a queue listing: summaries that also say what each task
@@ -247,24 +235,12 @@ func (c *opCtx) newWalk() (*walk, error) {
 			ids = append(ids, id)
 		}
 		sort.Slice(ids, func(i, j int) bool { return ids[i] < ids[j] })
-		for len(ids) > 0 {
-			n := min(len(ids), 500)
-			part := ids[:n]
-			ids = ids[n:]
-			in, args := inList(part)
-			rows, err := collect(c, func(s scanner) (queueRow, error) {
-				var r queueRow
-				err := s.Scan(&r.ID, &r.Priority, &r.Created, &r.State)
-				return r, err
-			}, `SELECT t.id, t.priority, t.created_at, s.state
-			      FROM task t CROSS JOIN task_state s ON s.id = t.id WHERE t.id IN (`+in+`)`, args...)
-			if err != nil {
-				return nil, err
-			}
-			for _, r := range rows {
-				r.Eff = effective(r.ID, r.Priority, c.urg)
-				w.addBoosted(r)
-			}
+		rows, err := c.openRows(ids)
+		if err != nil {
+			return nil, err
+		}
+		for _, r := range rows {
+			w.addBoosted(r)
 		}
 	} else {
 		c.cost.Urgency++
@@ -291,6 +267,32 @@ func (c *opCtx) newWalk() (*walk, error) {
 	}
 	sort.Slice(w.boosted, func(i, j int) bool { return w.boosted[i].before(w.boosted[j]) })
 	return w, nil
+}
+
+// openRows reads the given tasks as the queue sees them, leaving out those that are not
+// open. The effective priority is filled in from the operation's urgency.
+func (c *opCtx) openRows(ids []int64) ([]queueRow, error) {
+	urg, err := c.urgency()
+	if err != nil {
+		return nil, err
+	}
+	var out []queueRow
+	err = eachChunk(ids, func(part []int64) error {
+		in, args := inList(part)
+		rows, err := collect(c, func(s scanner) (queueRow, error) {
+			var r queueRow
+			err := s.Scan(&r.ID, &r.Priority, &r.Created, &r.State)
+			return r, err
+		}, `SELECT t.id, t.priority, t.created_at, s.state
+		      FROM task t CROSS JOIN task_state s ON s.id = t.id
+		     WHERE t.id IN (`+in+`) AND t.status = 'open'`, args...)
+		for _, r := range rows {
+			r.Eff = effective(r.ID, r.Priority, urg)
+			out = append(out, r)
+		}
+		return err
+	})
+	return out, err
 }
 
 func (w *walk) addBoosted(r queueRow) {

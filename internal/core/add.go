@@ -202,7 +202,7 @@ func (c *opCtx) add(a *api.AddArgs) (*api.AddResult, error) {
 		}
 	}
 	res := &api.AddResult{}
-	data := addData{Parent: parentID64(parent), For: forWhom, While: origin, Related: related}
+	data := addData{Parent: parentID64(parent), For: forWhom, While: origin, Blocks: blocks, BlockedBy: blockedBy, Related: related}
 	for _, s := range unnamed {
 		// Filed although it looks like these: grooming reports each pair until it is
 		// merged, linked as related, or one of the two closes.

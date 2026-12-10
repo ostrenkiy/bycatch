@@ -132,6 +132,7 @@ func (c *opCtx) update(a *api.UpdateArgs) (*api.UpdateResult, error) {
 			if n > 0 {
 				c.touched()
 				changed(e.what)
+				d.remove(e.what, ref(other))
 			}
 		}
 		for _, other := range adds {
@@ -147,6 +148,7 @@ func (c *opCtx) update(a *api.UpdateArgs) (*api.UpdateResult, error) {
 			}
 			if isNew {
 				changed(e.what)
+				d.add(e.what, ref(other))
 			}
 		}
 	}
@@ -177,6 +179,8 @@ func (c *opCtx) update(a *api.UpdateArgs) (*api.UpdateResult, error) {
 		}
 		if len(gone)+len(fresh) > 0 {
 			changed(e.what)
+			d.remove(e.what, gone...)
+			d.add(e.what, fresh...)
 			searchable = true
 		}
 	}
@@ -269,11 +273,11 @@ func (c *opCtx) updateCriteria(t *taskRow, a *api.UpdateArgs, d *updateData, cha
 	if err != nil {
 		return err
 	}
-	present := map[int]bool{}
+	present := map[int]string{}
 	texts := map[string]bool{}
 	high := 0
 	for _, k := range have {
-		present[k.N] = true
+		present[k.N] = k.Text
 		texts[k.Text] = true
 		high = max(high, k.N)
 	}
@@ -287,23 +291,26 @@ func (c *opCtx) updateCriteria(t *taskRow, a *api.UpdateArgs, d *updateData, cha
 		if err := ev.decode(&u); err != nil {
 			return err
 		}
-		for _, n := range u.Dropped {
+		for _, n := range u.CriteriaDropped {
 			dropped[n] = true
 			high = max(high, n)
 		}
-		for _, n := range u.Added {
+		for _, n := range u.CriteriaAdded {
 			high = max(high, n)
 		}
 	}
 
 	for _, n := range a.DropDoneWhen {
+		text, isPresent := present[n]
 		switch {
-		case present[n]:
+		case isPresent:
 			if err := c.exec(`DELETE FROM criterion WHERE task_id = ? AND pos = ?`, t.ID, n); err != nil {
 				return err
 			}
-			present[n] = false
-			d.Dropped = append(d.Dropped, n)
+			delete(present, n)
+			delete(texts, text)
+			d.CriteriaDropped = append(d.CriteriaDropped, n)
+			d.remove("done-when", fmt.Sprintf("%d: %s", n, text))
 			changed("done-when")
 		case dropped[n]:
 			// Dropped by an earlier run of the same command.
@@ -332,10 +339,11 @@ func (c *opCtx) updateCriteria(t *taskRow, a *api.UpdateArgs, d *updateData, cha
 		if err := c.exec(`INSERT INTO criterion(task_id, pos, text) VALUES(?,?,?)`, t.ID, high, text); err != nil {
 			return err
 		}
-		d.Added = append(d.Added, high)
+		d.CriteriaAdded = append(d.CriteriaAdded, high)
+		d.add("done-when", fmt.Sprintf("%d: %s", high, text))
 		changed("done-when")
 	}
-	if len(d.Dropped)+len(d.Added) > 0 {
+	if len(d.CriteriaDropped)+len(d.CriteriaAdded) > 0 {
 		c.touchedState()
 	}
 	return nil

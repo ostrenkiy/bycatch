@@ -519,3 +519,5 @@ func hintIndex(e *api.Error, substr string) int {
 }
 
 func contains(s, substr string) bool { return strings.Contains(s, substr) }
+
+func jsonUnmarshal(data []byte, into any) error { return json.Unmarshal(data, into) }

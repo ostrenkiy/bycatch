@@ -143,6 +143,22 @@ func (c *opCtx) strings(query string, args ...any) ([]string, error) {
 	return collect(c, scanString, query, args...)
 }
 
+// maxInList bounds how many ids go into one statement. SQLite caps the parameters of a
+// statement, and a listing of a whole queue can name more tasks than that.
+const maxInList = 500
+
+// eachChunk calls fn with the ids, at most maxInList at a time.
+func eachChunk(ids []int64, fn func(part []int64) error) error {
+	for len(ids) > 0 {
+		n := min(len(ids), maxInList)
+		if err := fn(ids[:n]); err != nil {
+			return err
+		}
+		ids = ids[n:]
+	}
+	return nil
+}
+
 // inList renders ids for "IN (...)": the placeholders and their arguments.
 func inList(ids []int64) (string, []any) {
 	if len(ids) == 0 {

@@ -24,7 +24,9 @@ func words(prefix string, n int) string {
 	return b.String()
 }
 
-const realHandoff = "HANDOFF: reproduced with -count=50; the shared clock in auth_test.go is the suspect."
+// realHandoff is longer than the 300 characters other note bodies are cut to: the
+// latest handoff an actor wrote must come through whole.
+var realHandoff = words("HANDOFF: reproduced with -count=50; the shared clock in auth_test.go is the suspect.", 520)
 
 // bigTask builds a task with something for every step of the cut order to remove.
 func bigTask(t *testing.T) (*world, *actor, string) {

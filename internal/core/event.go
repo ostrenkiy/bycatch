@@ -44,11 +44,13 @@ const (
 // assembled as loose maps where each event is written.
 
 type addData struct {
-	Parent  int64   `json:"parent,omitempty"`
-	For     string  `json:"for,omitempty"`
-	While   int64   `json:"while,omitempty"`
-	Similar []int64 `json:"similar,omitempty"` // strong candidates the filer overrode with --new
-	Related []int64 `json:"related,omitempty"`
+	Parent    int64   `json:"parent,omitempty"`
+	For       string  `json:"for,omitempty"`
+	While     int64   `json:"while,omitempty"`
+	Blocks    []int64 `json:"blocks,omitempty"`
+	BlockedBy []int64 `json:"blocked_by,omitempty"`
+	Related   []int64 `json:"related,omitempty"`
+	Similar   []int64 `json:"similar,omitempty"` // strong candidates the filer overrode with --new
 }
 
 type addDupData struct {
@@ -139,11 +141,40 @@ type lessonData struct {
 }
 
 type updateData struct {
-	Changed  []string       `json:"changed"`
-	Was      map[string]any `json:"was,omitempty"`     // previous values of the fields that changed
-	Dropped  []int          `json:"dropped,omitempty"` // criterion numbers taken out; never reused
-	Added    []int          `json:"added,omitempty"`   // criterion numbers put in
-	Released bool           `json:"released,omitempty"`
+	Changed []string       `json:"changed"`
+	Was     map[string]any `json:"was,omitempty"` // previous values of the fields that changed
+	// What was put in and taken out, by the same names as Changed: links as task ids,
+	// tags as their values, criteria as "number: text". The log keeps what the task
+	// no longer shows.
+	Added   map[string][]string `json:"added,omitempty"`
+	Removed map[string][]string `json:"removed,omitempty"`
+	// Criterion numbers this update used and retired. A number is never used again;
+	// later updates read these back to know which are taken.
+	CriteriaAdded   []int `json:"criteria_added,omitempty"`
+	CriteriaDropped []int `json:"criteria_dropped,omitempty"`
+	Released        bool  `json:"released,omitempty"`
+}
+
+// add notes values that an update put in under one of its Changed names.
+func (d *updateData) add(what string, values ...string) {
+	if len(values) == 0 {
+		return
+	}
+	if d.Added == nil {
+		d.Added = map[string][]string{}
+	}
+	d.Added[what] = append(d.Added[what], values...)
+}
+
+// remove notes values that an update took out.
+func (d *updateData) remove(what string, values ...string) {
+	if len(values) == 0 {
+		return
+	}
+	if d.Removed == nil {
+		d.Removed = map[string][]string{}
+	}
+	d.Removed[what] = append(d.Removed[what], values...)
 }
 
 type askData struct {
@@ -269,6 +300,13 @@ func taskEventArgs(task int64, limit int, args []any) []any {
 		out = append(out, limit)
 	}
 	return out
+}
+
+// eventsWhere loads log entries by any condition over the event table's columns, oldest
+// first. It is for operations that read the log across tasks (the digest's window,
+// export); a single task's events are read with taskEvents, which names its index.
+func (c *opCtx) eventsWhere(where string, args ...any) ([]eventRow, error) {
+	return collect(c, scanEvent, `SELECT `+eventCols+` FROM event WHERE `+where+` ORDER BY id`, args...)
 }
 
 // latestEvent returns the newest event of a task among the given ops (any op when none

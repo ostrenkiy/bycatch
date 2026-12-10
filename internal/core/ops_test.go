@@ -425,9 +425,13 @@ func TestUpdate(t *testing.T) {
 		t.Errorf("search row %q", got)
 	}
 	// The event records who, what, and what it was before.
-	ev := w.one(`SELECT session, summary, json_extract(data, '$.was.title'), json_extract(data, '$.was.priority'), json_extract(data, '$.dropped'), json_extract(data, '$.added')
+	ev := w.one(`SELECT session, summary, json_extract(data, '$.was.title'), json_extract(data, '$.was.priority'), json_extract(data, '$.was.parent'),
+	                    json_extract(data, '$.criteria_dropped'), json_extract(data, '$.criteria_added'), json_extract(data, '$.added'), json_extract(data, '$.removed')
 	               FROM event WHERE task_id = ? AND op = 'update'`, num(task))
-	if want := "s1|updated by s1: title, why, priority, parent, done-when, blocks, related, labels, paths, keywords|Old title|2|[3]|[4]"; ev != want {
+	want := "s1|updated by s1: title, why, priority, parent, done-when, blocks, related, labels, paths, keywords|Old title|2||[3]|[4]|" +
+		`{"blocks":["` + other + `"],"done-when":["4: fourth"],"keywords":["current"],"labels":["fresh"],"paths":["a/b.go"],"related":["` + other + `"]}|` +
+		`{"done-when":["3: third"],"keywords":["stale"],"labels":["old"]}`
+	if ev != want {
 		t.Errorf("update event\n got %q\nwant %q", ev, want)
 	}
 	// Anyone may update.
@@ -452,6 +456,17 @@ func TestUpdate(t *testing.T) {
 		a.update(api.UpdateArgs{Task: task, AddDoneWhen: []string{"fifth"}})
 		if got := num(); !equalInts(got, []int{1, 2, 5}) {
 			t.Errorf("criteria numbered %v, want [1 2 5]", got)
+		}
+		// The same for numbers that add assigned: only the log remembers that 3 was used.
+		fresh := a.file("fresh", withDoneWhen("one", "two", "three"))
+		a.update(api.UpdateArgs{Task: fresh, DropDoneWhen: []int{3}})
+		a.update(api.UpdateArgs{Task: fresh, AddDoneWhen: []string{"four"}})
+		var nums []int
+		for _, k := range a.show(fresh).Task.DoneWhen {
+			nums = append(nums, k.N)
+		}
+		if !equalInts(nums, []int{1, 2, 4}) {
+			t.Errorf("criteria numbered %v after dropping 3 and adding one, want [1 2 4]", nums)
 		}
 		// Dropping a number that was dropped before changes nothing...
 		if res := a.update(api.UpdateArgs{Task: task, DropDoneWhen: []int{4, 3}}); len(res.Changed) != 0 {

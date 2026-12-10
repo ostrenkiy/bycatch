@@ -210,6 +210,47 @@ func (c *opCtx) failCheck(goal *taskRow, d releaseData, why string) (*api.Questi
 	return c.bounced(goal.ID)
 }
 
+// sqlReleasedBy finds the release events of a session that are still the last word on
+// who holds their task: no claim, and no other end of a claim, came after.
+const sqlReleasedBy = `
+SELECT ` + eventCols + ` FROM event INDEXED BY event_session
+ WHERE session = ? AND op = 'release'
+   AND id = (SELECT MAX(x.id) FROM event x INDEXED BY event_task
+              WHERE x.task_id = event.task_id AND x.op IN ('claim','release','expire','park','split','check_failed'))
+ ORDER BY id DESC`
+
+// releasedBy lists the tasks a session gave up (by a handoff, a plain release or its
+// session ending) that nobody has claimed since and that are still open, most recently
+// released first. The session briefing shows them: they are the session's unfinished
+// business even though it no longer holds them.
+func (c *opCtx) releasedBy(session string) ([]int64, error) {
+	rows, err := collect(c, scanEvent, sqlReleasedBy, session)
+	if err != nil {
+		return nil, err
+	}
+	var ids []int64
+	for _, ev := range rows {
+		var d releaseData
+		if err := ev.decode(&d); err != nil {
+			return nil, err
+		}
+		if d.Holder == session {
+			ids = append(ids, ev.Task)
+		}
+	}
+	tasks, err := c.tasksByID(ids)
+	if err != nil {
+		return nil, err
+	}
+	var out []int64
+	for _, id := range ids {
+		if t := tasks[id]; t != nil && t.Status == api.StatusOpen {
+			out = append(out, id)
+		}
+	}
+	return out, nil
+}
+
 // sqlResumable finds the release events of a session that are still the latest event of
 // their task.
 const sqlResumable = `

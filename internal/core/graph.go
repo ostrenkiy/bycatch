@@ -109,24 +109,11 @@ SELECT src, count(*) FROM w GROUP BY src ORDER BY src`
 // A task that is not live holds nothing up and gets no entry.
 func (c *opCtx) impact(tasks []int64) (map[int64]int, error) {
 	out := map[int64]int{}
-	if len(tasks) == 0 {
-		return out, nil
-	}
-	in, args := inList(tasks)
-	rows, err := c.q.QueryContext(c.ctx, sqlImpact(in), args...)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var id int64
-		var n int
-		if err := rows.Scan(&id, &n); err != nil {
-			return nil, err
-		}
-		out[id] = n
-	}
-	return out, rows.Err()
+	err := eachChunk(tasks, func(part []int64) error {
+		in, args := inList(part)
+		return pairs(c, func(id int64, n int) { out[id] = n }, sqlImpact(in), args...)
+	})
+	return out, err
 }
 
 // liveBlockers lists the live tasks that block a task, oldest first.

@@ -129,41 +129,44 @@ func (c *opCtx) name(id int64) error {
 // tasksByID loads several tasks; ids that do not exist are absent from the map.
 func (c *opCtx) tasksByID(ids []int64) (map[int64]*taskRow, error) {
 	out := make(map[int64]*taskRow, len(ids))
-	if len(ids) == 0 {
-		return out, nil
-	}
-	in, args := inList(ids)
-	rows, err := collect(c, scanTask, `SELECT `+taskCols+` FROM task WHERE id IN (`+in+`)`, args...)
+	err := eachChunk(ids, func(part []int64) error {
+		in, args := inList(part)
+		rows, err := collect(c, scanTask, `SELECT `+taskCols+` FROM task WHERE id IN (`+in+`)`, args...)
+		for _, t := range rows {
+			out[t.ID] = t
+		}
+		return err
+	})
+	return out, err
+}
+
+// pairs runs a query that yields two columns and calls fn for each row.
+func pairs[A, B any](c *opCtx, fn func(A, B), query string, args ...any) error {
+	rows, err := c.q.QueryContext(c.ctx, query, args...)
 	if err != nil {
-		return nil, err
+		return err
 	}
-	for _, t := range rows {
-		out[t.ID] = t
+	defer rows.Close()
+	for rows.Next() {
+		var a A
+		var b B
+		if err := rows.Scan(&a, &b); err != nil {
+			return err
+		}
+		fn(a, b)
 	}
-	return out, nil
+	return rows.Err()
 }
 
 // states returns the derived state of each task, from the task_state view.
 func (c *opCtx) states(ids []int64) (map[int64]string, error) {
 	out := make(map[int64]string, len(ids))
-	if len(ids) == 0 {
-		return out, nil
-	}
-	in, args := inList(ids)
-	rows, err := c.q.QueryContext(c.ctx, `SELECT id, state FROM task_state WHERE id IN (`+in+`)`, args...)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var id int64
-		var state string
-		if err := rows.Scan(&id, &state); err != nil {
-			return nil, err
-		}
-		out[id] = state
-	}
-	return out, rows.Err()
+	err := eachChunk(ids, func(part []int64) error {
+		in, args := inList(part)
+		return pairs(c, func(id int64, state string) { out[id] = state },
+			`SELECT id, state FROM task_state WHERE id IN (`+in+`)`, args...)
+	})
+	return out, err
 }
 
 // state returns the derived state of one task.
@@ -175,26 +178,13 @@ func (c *opCtx) state(id int64) (string, error) {
 // tagsOf returns the tags of one kind for each task, in a stable order.
 func (c *opCtx) tagsOf(ids []int64, kind string) (map[int64][]string, error) {
 	out := map[int64][]string{}
-	if len(ids) == 0 {
-		return out, nil
-	}
-	in, args := inList(ids)
-	rows, err := c.q.QueryContext(c.ctx,
-		`SELECT task_id, value FROM tag WHERE task_id IN (`+in+`) AND kind = ? ORDER BY task_id, value`,
-		append(args, kind)...)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var id int64
-		var v string
-		if err := rows.Scan(&id, &v); err != nil {
-			return nil, err
-		}
-		out[id] = append(out[id], v)
-	}
-	return out, rows.Err()
+	err := eachChunk(ids, func(part []int64) error {
+		in, args := inList(part)
+		return pairs(c, func(id int64, v string) { out[id] = append(out[id], v) },
+			`SELECT task_id, value FROM tag WHERE task_id IN (`+in+`) AND kind = ? ORDER BY task_id, value`,
+			append(args, kind)...)
+	})
+	return out, err
 }
 
 // summaries loads the one-line form of each task, in the order of ids. Ids that do not
@@ -331,19 +321,9 @@ func (c *opCtx) criteria(task int64) ([]api.Criterion, error) {
 // allTags returns a task's tags by kind (label, path, keyword, alias).
 func (c *opCtx) allTags(task int64) (map[string][]string, error) {
 	out := map[string][]string{}
-	rows, err := c.q.QueryContext(c.ctx, `SELECT kind, value FROM tag WHERE task_id = ? ORDER BY kind, value`, task)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var kind, v string
-		if err := rows.Scan(&kind, &v); err != nil {
-			return nil, err
-		}
-		out[kind] = append(out[kind], v)
-	}
-	return out, rows.Err()
+	err := pairs(c, func(kind, v string) { out[kind] = append(out[kind], v) },
+		`SELECT kind, value FROM tag WHERE task_id = ? ORDER BY kind, value`, task)
+	return out, err
 }
 
 // ---------------------------------------------------------------------------------------

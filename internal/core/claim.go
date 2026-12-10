@@ -395,30 +395,14 @@ func (c *opCtx) readyAmong(labels []string) ([]queueRow, error) {
 		ids = append(ids, id)
 	}
 	sort.Slice(ids, func(i, j int) bool { return ids[i] < ids[j] })
-	urg, err := c.urgency()
+	rows, err := c.openRows(ids)
 	if err != nil {
 		return nil, err
 	}
 	var out []queueRow
-	for len(ids) > 0 {
-		n := min(len(ids), 500)
-		in, args := inList(ids[:n])
-		ids = ids[n:]
-		rows, err := collect(c, func(s scanner) (queueRow, error) {
-			var r queueRow
-			err := s.Scan(&r.ID, &r.Priority, &r.Created, &r.State)
-			return r, err
-		}, `SELECT t.id, t.priority, t.created_at, s.state
-		      FROM task t CROSS JOIN task_state s ON s.id = t.id
-		     WHERE t.id IN (`+in+`) AND t.status = 'open'`, args...)
-		if err != nil {
-			return nil, err
-		}
-		for _, r := range rows {
-			if r.State == api.StateReady {
-				r.Eff = effective(r.ID, r.Priority, urg)
-				out = append(out, r)
-			}
+	for _, r := range rows {
+		if r.State == api.StateReady {
+			out = append(out, r)
 		}
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].before(out[j]) })
