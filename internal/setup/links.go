@@ -142,6 +142,11 @@ func (r *run) resolve(p string) (string, error) {
 			return "", err
 		}
 		if info.Mode()&fs.ModeSymlink == 0 {
+			// Nothing leads on from a file, not even "." or "..": the operating system
+			// refuses such a path, so a link spelt that way leads nowhere.
+			if len(rest) > 0 && !info.IsDir() {
+				return "", &fs.PathError{Op: "follow", Path: sub, Err: syscall.ENOTDIR}
+			}
 			done = append(done, part)
 			continue
 		}

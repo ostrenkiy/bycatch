@@ -649,6 +649,78 @@ func TestLinksIntoVersionControlMetadata(t *testing.T) {
 	}
 }
 
+// Where a path leads is worked out the way the operating system does it: one component
+// at a time, with ".." taken from where a linked directory leads, never out of the
+// repository, and never past a file.
+func TestResolve(t *testing.T) {
+	top, dir := world(t)
+	write(t, dir, "docs/deep/file.md", "x\n", 0o644)
+	write(t, dir, "docs/notes.md", "x\n", 0o644)
+	write(t, dir, "CLAUDE.md", "x\n", 0o644)
+	link(t, dir, "docs/deep", "via")           // a directory link
+	link(t, dir, "../outside", "out")          // a directory link out of the repository
+	link(t, dir, "notes.md", "docs/latest.md") // a file link
+	link(t, dir, "loop-b", "loop-a")
+	link(t, dir, "loop-a", "loop-b")
+	link(t, dir, filepath.Join(top, "repo", "CLAUDE.md"), "absolute.md")
+	link(t, dir, "nowhere/x.md", "dangling.md")
+	r, err := start(Options{Root: dir}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.root.Close()
+
+	tests := []struct {
+		path string
+		want string // where it leads
+		err  string // or why it leads nowhere; "missing" keeps the path it would lead to
+	}{
+		{path: "CLAUDE.md", want: "CLAUDE.md"},
+		{path: "./docs//notes.md", want: "docs/notes.md"},
+		{path: "docs/../CLAUDE.md", want: "CLAUDE.md"},
+		{path: "docs/latest.md", want: "docs/notes.md"},
+		{path: "via/file.md", want: "docs/deep/file.md"},
+		// ".." after a linked directory is the parent of where the link leads.
+		{path: "via/../notes.md", want: "docs/notes.md"},
+		{path: "via/../../CLAUDE.md", want: "CLAUDE.md"},
+		{path: "docs", want: "docs"},
+		{path: ".", want: ""},
+		{path: "docs/..", want: ""},
+		{path: "..", err: "out of the repository"},
+		{path: "docs/../../repo/CLAUDE.md", err: "out of the repository"},
+		{path: "via/../../../outside/notes.md", err: "out of the repository"},
+		{path: "out/notes.md", err: "out of the repository"},
+		{path: "absolute.md", err: "absolute link"},
+		{path: "loop-a", err: "too many symbolic links"},
+		{path: "missing.md", want: "missing.md", err: "missing"},
+		{path: "docs/new/deeper/x.md", want: "docs/new/deeper/x.md", err: "missing"},
+		{path: "dangling.md", want: "nowhere/x.md", err: "missing"},
+		{path: "missing/../CLAUDE.md", err: "missing"},
+		// Nothing leads on from a file.
+		{path: "CLAUDE.md/", err: "not a directory"},
+		{path: "CLAUDE.md/.", err: "not a directory"},
+		{path: "CLAUDE.md/../docs/notes.md", err: "not a directory"},
+		{path: "docs/latest.md/x", err: "not a directory"},
+	}
+	for _, tt := range tests {
+		got, err := r.resolve(tt.path)
+		switch {
+		case tt.err == "":
+			if err != nil || got != tt.want {
+				t.Errorf("resolve(%q) = %q, %v; want %q", tt.path, got, err, tt.want)
+			}
+		case tt.err == "missing":
+			if !errors.Is(err, fs.ErrNotExist) || got != tt.want {
+				t.Errorf("resolve(%q) = %q, %v; want %q and that nothing is there", tt.path, got, err, tt.want)
+			}
+		default:
+			if err == nil || got != "" || !strings.Contains(err.Error(), tt.err) {
+				t.Errorf("resolve(%q) = %q, %v; want the error %q", tt.path, got, err, tt.err)
+			}
+		}
+	}
+}
+
 // Version-control metadata is found by name, in any case, anywhere in a path; and where
 // the file system knows the repository's own metadata directory under a second name, by
 // what the directory is, not by how it is spelt.
