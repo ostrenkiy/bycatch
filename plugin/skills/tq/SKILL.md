@@ -7,7 +7,7 @@ description: Explains how this repository's shared task backlog (the tq command)
 
 A session ends and its context goes with it. The backlog holds the work that would be lost or stuck at that point, so that the next session, another harness or a person can carry on without this conversation. Every session working in this repository shares it, which is also how parallel sessions avoid doing the same task twice.
 
-A block of backlog state (this session's claims, the top of the ready queue, the open questions) normally arrives at the start of a session; `tq prime` prints it when it is missing or stale, and `tq --help` lists the commands. The allow rules cover a `tq` command only when it is the whole command line: inside a pipe or a chain it can be stopped or cut off from its store.
+A block of backlog state (this session's claims, the top of the ready queue, the open questions) normally arrives at the start of a session; `tq prime` prints it when it is missing or stale, and `tq --help` lists the commands. The harness is set up to let a `tq` command run freely only when it is the whole command line: inside a pipe or a chain it can be held for approval or cut off from its store.
 
 ## What belongs in the backlog
 
