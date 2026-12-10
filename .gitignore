@@ -1,0 +1,18 @@
+# build output
+/bin/
+/dist/
+*.test
+*.out
+
+# local stores and scratch
+*.db
+*.db-wal
+*.db-shm
+
+# editor and OS noise
+.DS_Store
+.idea/
+.vscode/
+
+# agent worktrees
+/.claude/worktrees/
