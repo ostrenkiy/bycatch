@@ -340,6 +340,59 @@ func TestSanitizerOnRandomInput(t *testing.T) {
 	}
 }
 
+// The same properties for a fuzzer: any bytes, cut anywhere. Run it with
+// go test -fuzz FuzzSanitizer ./internal/cli; the seeds run with every go test.
+func FuzzSanitizer(f *testing.F) {
+	f.Add([]byte(corpus), uint16(7))
+	f.Add([]byte("plain text\n"), uint16(0))
+	f.Add([]byte("\xe2\x80\xae\xf3\xa0\x81\x81\xff\x1b"), uint16(3))
+	f.Fuzz(func(t *testing.T, data []byte, cut uint16) {
+		whole := sanitised(t, string(data))
+		if !utf8.ValidString(whole) {
+			t.Fatalf("%q gave output that is not UTF-8: %q", data, whole)
+		}
+		for _, r := range whole {
+			if escapes(r) {
+				t.Fatalf("%q let %U through: %q", data, r, whole)
+			}
+		}
+		if utf8.Valid(data) && !bytes.ContainsFunc(data, escapes) && whole != string(data) {
+			t.Fatalf("%q has nothing to escape and came out as %q", data, whole)
+		}
+		// Cut in two at any byte, the output is the same.
+		at := 0
+		if len(data) > 0 {
+			at = int(cut) % (len(data) + 1)
+		}
+		var out bytes.Buffer
+		s := newSanitizer(&out)
+		s.Write(data[:at])
+		s.Write(data[at:])
+		s.finish()
+		if out.String() != whole {
+			t.Fatalf("%q cut at %d gave %q, whole %q", data, at, out.String(), whole)
+		}
+		// The same bytes as the content of a JSON string decode to what they were.
+		doc, err := encodeJSON(string(data), "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		var before, after string
+		if err := json.Unmarshal(doc, &before); err != nil {
+			t.Fatal(err)
+		}
+		escaped := escapeJSON(doc)
+		if err := json.Unmarshal(escaped, &after); err != nil || before != after {
+			t.Fatalf("%q: escaped document %s decodes to %q (%v), want %q", data, escaped, after, err, before)
+		}
+		for _, r := range string(escaped) {
+			if escapes(r) {
+				t.Fatalf("%q: %U is in the document as itself: %s", data, r, escaped)
+			}
+		}
+	})
+}
+
 // With --json the same runes are escaped the way JSON escapes, inside the strings they
 // stand in, and the document decodes to the same values.
 func TestEscapeJSON(t *testing.T) {
