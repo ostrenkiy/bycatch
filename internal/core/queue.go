@@ -10,7 +10,9 @@ import (
 // they are not free: task_urgency is a closure over the store, and task_state probes
 // several indexes per row. An operation therefore evaluates task_urgency at most once
 // (c.urgency) and passes over the state of the open tasks at most once (c.queue, or
-// c.walk for claim --next, which stops as soon as it has its answer).
+// c.newWalk for claim --next, which stops as soon as it has its answer). An operation
+// that only shows a few tasks does neither: it reads their state from task_state by id
+// and their effective priority by walking up from them (c.inherited).
 
 // queueRow is an open task as the queue sees it.
 type queueRow struct {

@@ -35,7 +35,8 @@
 //   - queue.go: c.queue is the one pass over the open tasks that yields the queue
 //     counts and the ready queue in hand-out order, and c.queueSummaries turns its rows
 //     into listings; c.urgency is the one evaluation of task_urgency; c.newWalk yields
-//     the head of the queue without scanning the store;
+//     the head of the queue without scanning the store. An operation that calls none
+//     of these pays for neither: summaries of single tasks cost a few indexed reads;
 //   - brief.go: c.brief builds a task's brief within a token budget, and c.lessonsFor
 //     asks the ranker for the lessons that match a task (c.draftOf describes one to it);
 //   - claims.go: c.heldBy and c.releasedBy for a session's tasks, c.renewSession and
