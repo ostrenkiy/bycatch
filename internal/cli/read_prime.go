@@ -24,9 +24,8 @@ type primeView struct {
 	ready     int // most ready tasks listed; negative means all
 	questions int // most questions listed; negative means all
 
-	note   int // most characters of a note's body; 0 means all of it, negative no note at all
-	lesson int // most characters of a lesson's body; 0 means all of it
-	title  int // most characters of a title or a question's text; 0 means the usual 80
+	note  int // most characters of a note's body; 0 means all of it, negative no note at all
+	title int // most characters of a title or a question's text; 0 means the usual 80
 
 	// ids, when positive, lists the tasks the session holds and the ones it released as
 	// ids alone, at most this many of each: the last resort for a session with more
@@ -115,6 +114,8 @@ func primeText(res api.PrimeResult, v primeView) string {
 			line("  %s", taskLine(task(c.Task), expires, age(now, c.Task.CreatedAt)))
 			if c.LastNote != nil && v.note >= 0 {
 				note := *c.LastNote
+				// Who wrote it is self-declared, like the body: it stays on the line too.
+				note.Session, note.Actor = readPlain(note.Session), readPlain(note.Actor)
 				note.Body = readPlain(note.Body)
 				if v.note > 0 {
 					note.Body = cut(note.Body, v.note)
@@ -166,9 +167,6 @@ func primeText(res api.PrimeResult, v primeView) string {
 	line("lessons matching the claims: %d%s", len(res.Lessons), readShowing(len(lessons), len(res.Lessons)))
 	for _, l := range lessons {
 		l.Body = readPlain(l.Body)
-		if v.lesson > 0 {
-			l.Body = cut(l.Body, v.lesson)
-		}
 		line("  %s", lessonLine(l))
 	}
 
