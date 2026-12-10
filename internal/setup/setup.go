@@ -609,6 +609,11 @@ func (r *run) planRemoveOwned(p string) {
 	}
 }
 
+// notThrough ends the note of a shared file that removal does not go through a link to.
+// init never wrote through that link, so the only text of ours that can be behind it is
+// text a person merged in by hand, from the snippet the install showed.
+const notThrough = ", so nothing was changed there. What was merged in by hand is taken out by hand"
+
 // planRemoveSettings plans taking our entries out of a settings file. A file that held
 // nothing else is deleted; when the path is a link, the file it leads to is left as an
 // empty object instead, since that file was someone's before init wrote to it.
@@ -618,8 +623,7 @@ func (r *run) planRemoveSettings(p string) {
 		return
 	}
 	if f.bar != nil {
-		// init never wrote through this link, so nothing of ours is behind it.
-		r.report(p, ActionSkipped, f.bar.String()+", so nothing was changed there")
+		r.report(p, ActionSkipped, f.bar.String()+notThrough)
 		return
 	}
 	if !f.exists {
@@ -668,7 +672,7 @@ func (r *run) planRemoveAgents() {
 		return
 	}
 	if f.bar != nil {
-		r.report(agentsPath, ActionSkipped, f.bar.String()+", so nothing was changed there")
+		r.report(agentsPath, ActionSkipped, f.bar.String()+notThrough)
 		return
 	}
 	if !f.exists {
