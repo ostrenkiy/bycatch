@@ -511,3 +511,32 @@ func set(items ...string) map[string]bool {
 	}
 	return m
 }
+
+// Whatever leaves Dispatch says what to do next: an error that came without a hint
+// gets one for its class, and only an unavailable error is marked safe to retry.
+func TestEveryErrorLeavesWithAHint(t *testing.T) {
+	cases := []struct {
+		name      string
+		op        string
+		err       error
+		code      api.Code
+		hint      string
+		retryable bool
+	}{
+		{"an error from below the core", api.OpAdd, errors.New("disk I/O error"), api.CodeInternal, "report this message", false},
+		{"a usage error without a hint", api.OpAdd, api.Errorf(api.CodeUsage, "bad"), api.CodeUsage, "tq add --help", false},
+		{"a usage error of a hook operation", api.OpSessionEnd, api.Errorf(api.CodeUsage, "bad"), api.CodeUsage, "tq hook session-end --help", false},
+		{"a busy store", api.OpClaim, api.Errorf(api.CodeUnavailable, "busy"), api.CodeUnavailable, "run the command again", true},
+		{"a conflict without a hint", api.OpDone, api.Errorf(api.CodeConflict, "held"), api.CodeConflict, "nothing was changed", false},
+		{"an error that has its own hint", api.OpDone, api.Errorf(api.CodeConflict, "held").Hint("do this"), api.CodeConflict, "do this", false},
+	}
+	for _, c := range cases {
+		e := finishError(c.op, c.err)
+		if e.Code != c.code || len(e.Hints) != 1 || !strings.Contains(e.Hints[0], c.hint) || e.Retryable != c.retryable || e.Message == "" {
+			t.Errorf("%s: %s %q, hints %q, retryable %v", c.name, e.Code, e.Message, e.Hints, e.Retryable)
+		}
+	}
+	if e := finishError(api.OpAdd, errors.New("disk I/O error")); !strings.Contains(e.Message, "add failed: disk I/O error") {
+		t.Errorf("message %q does not say which operation failed", e.Message)
+	}
+}

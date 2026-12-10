@@ -369,7 +369,12 @@ func finishError(op string, err error) *api.Error {
 		case api.CodeUnavailable:
 			e.Hint("run the command again; nothing was changed")
 		case api.CodeUsage:
-			e.Hint("see %s", cmd(strings.ReplaceAll(op, "_", "-"), "--help"))
+			// The two session operations are reached through the hook command.
+			if name, isHook := strings.CutPrefix(op, "session_"); isHook {
+				e.Hint("see %s", cmd("hook", "session-"+name, "--help"))
+			} else {
+				e.Hint("see %s", cmd(op, "--help"))
+			}
 		default:
 			e.Hint("nothing was changed; run the command again, and report this message if it repeats")
 		}
