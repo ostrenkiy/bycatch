@@ -92,7 +92,10 @@ type Options struct {
 	Rand io.Reader
 }
 
-// What an InitAction says happened to its path.
+// What an InitAction says happened to its path. Skipped means the path was left alone
+// although there was something to do there: its Note says why and what a person can do
+// about it, and runs over several lines when it ends with text to add by hand. Notes on
+// other actions are remarks about the file that hold whether or not it was changed.
 const (
 	ActionCreated   = "created"
 	ActionUpdated   = "updated"
@@ -116,7 +119,8 @@ func codexSkillPath() string  { return ".agents/skills/" + brand.SkillName() + "
 func codexRulesPath() string  { return ".codex/rules/" + brand.Name + ".rules" }
 
 // Install sets the repository up. It is safe to run again: a second run reports every
-// path as unchanged and writes nothing.
+// path as unchanged, or as skipped for the same reason as before, and writes nothing.
+// Every failure is an *api.Error and leaves the repository as it was.
 func Install(opts Options) (api.InitResult, error) {
 	r, err := start(opts, false)
 	if err != nil {
@@ -147,7 +151,7 @@ func Install(opts Options) (api.InitResult, error) {
 // Remove takes out what Install puts in: the files that are wholly ours, our entries in
 // the shared files, the block in AGENTS.md, and the directories that are empty
 // afterwards. The project file goes when no harness is left set up. The store is never
-// touched.
+// touched. Like Install it changes everything or nothing.
 func Remove(opts Options) (api.InitResult, error) {
 	r, err := start(opts, true)
 	if err != nil {
