@@ -315,6 +315,12 @@ ancestors, `--blocks`, `--blocked-by`) are not candidates.
 
 Arguments and results are the structs in `api.go`. Behaviour beyond the rules above:
 
+**Text that is stored.** Every operation rejects control characters in what it stores
+(`usage` error naming the field): single-line fields (title, outcome, names, labels, paths,
+keywords, the actor and the session) accept no control character at all; multi-line fields
+(why, done-when, note bodies, question and answer text, evidence, reasons) accept newline
+and tab only. The output rule in section 7 is the second layer.
+
 **add** — title required, one line. `origin_task` is `While`, else the task the session
 holds (the most recently claimed if several). Links must exist; the parent must be live;
 the loop rule applies. Split and failed check as rule 5. The result's hints say when the
@@ -500,6 +506,14 @@ pre-pass runs before pflag:
   by hand. A test checks the size and that every flag a command defines appears in its help.
 - Relative times ("2h ago", "expires in 7h52m") are computed by the CLI against the same
   clock seam as the core; results carry absolute times.
+- Stored and remote text is data and is printed as data. Titles, notes, names, outcomes,
+  query cells and error messages are written by other sessions and people, or come from a
+  server, so in text mode everything passes through one sanitising writer: a newline and a
+  tab pass, every other non-printable rune (control characters, escape sequences, bidi and
+  zero-width format characters, invalid UTF-8) is printed in escaped form (`\x1b`,
+  `\u202e`). Fields that are one line by definition are also flattened to one line. JSON
+  output escapes the same runes inside strings. A terminal therefore never receives an
+  escape sequence that a task title carried.
 
 ### Text shapes
 
