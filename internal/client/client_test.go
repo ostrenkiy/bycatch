@@ -1,0 +1,492 @@
+package client
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/ostrenkiy/tq/internal/api"
+	"github.com/ostrenkiy/tq/internal/project"
+)
+
+var testMeta = api.Meta{Actor: "ana", Kind: api.KindPerson, Session: "s-1"}
+
+// fakeCore is a Dispatcher that records what it was asked and answers from a script.
+type fakeCore struct {
+	project, op string
+	meta        api.Meta
+	args        string
+	calls       int
+	closed      bool
+
+	result string
+	err    error
+}
+
+func (f *fakeCore) Dispatch(_ context.Context, project, op string, meta api.Meta, args json.RawMessage) (json.RawMessage, error) {
+	f.calls++
+	f.project, f.op, f.meta, f.args = project, op, meta, string(args)
+	if f.err != nil {
+		return nil, f.err
+	}
+	return json.RawMessage(f.result), nil
+}
+
+func (f *fakeCore) Close() error { f.closed = true; return nil }
+
+// wantError asserts the class of err and that it carries a hint.
+func wantError(t *testing.T, err error, code api.Code) *api.Error {
+	t.Helper()
+	if err == nil {
+		t.Fatalf("got no error, want %s", code)
+	}
+	e, ok := err.(*api.Error)
+	if !ok {
+		t.Fatalf("error is %T, want *api.Error: %v", err, err)
+	}
+	if e.Code != code {
+		t.Fatalf("error class = %s, want %s (%s)", e.Code, code, e.Message)
+	}
+	if len(e.Hints) == 0 {
+		t.Fatalf("error %q has no hint", e.Message)
+	}
+	return e
+}
+
+func TestLocalCall(t *testing.T) {
+	core := &fakeCore{result: `{"note_id":7,"task":"T-41","kind":"handoff","released":true}`}
+	c := NewLocal(core, "demo", testMeta)
+
+	var res api.NoteResult
+	args := api.NoteArgs{Task: "T-41", Kind: api.NoteHandoff, Body: "stopped at <step 2> & waiting"}
+	if err := c.Call(context.Background(), api.OpNote, args, &res); err != nil {
+		t.Fatal(err)
+	}
+	if core.project != "demo" || core.op != api.OpNote || core.meta != testMeta {
+		t.Errorf("dispatched %q %q %+v", core.project, core.op, core.meta)
+	}
+	// The core receives the JSON form of the arguments, exactly as a server would.
+	if want := `{"task":"T-41","kind":"handoff","body":"stopped at <step 2> & waiting"}`; core.args != want {
+		t.Errorf("args = %s\nwant   %s", core.args, want)
+	}
+	if want := (api.NoteResult{NoteID: 7, Task: "T-41", Kind: "handoff", Released: true}); !reflect.DeepEqual(res, want) {
+		t.Errorf("result = %+v, want %+v", res, want)
+	}
+
+	if err := c.Close(); err != nil || !core.closed {
+		t.Errorf("Close = %v, closed = %v", err, core.closed)
+	}
+}
+
+func TestLocalNilArgsAndResult(t *testing.T) {
+	core := &fakeCore{result: `{"released":[]}`}
+	c := NewLocal(core, "demo", testMeta)
+	if err := c.Call(context.Background(), api.OpSessionEnd, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	if core.args != "{}" {
+		t.Errorf("nil args were sent as %s, want {}", core.args)
+	}
+	var typedNil *api.ExportArgs
+	if err := c.Call(context.Background(), api.OpExport, typedNil, nil); err != nil {
+		t.Fatal(err)
+	}
+	if core.args != "{}" {
+		t.Errorf("a nil pointer was sent as %s, want {}", core.args)
+	}
+}
+
+func TestLocalErrors(t *testing.T) {
+	t.Run("an error from the core arrives as it is", func(t *testing.T) {
+		want := api.Errorf(api.CodeConflict, "T-41 is held by session b7c1").Hint("x claim --next")
+		c := NewLocal(&fakeCore{err: want}, "demo", testMeta)
+		err := c.Call(context.Background(), api.OpClaim, api.ClaimArgs{Task: "T-41"}, &api.ClaimResult{})
+		if err != error(want) {
+			t.Errorf("error = %#v, want the core's own error", err)
+		}
+	})
+	t.Run("any other error becomes internal", func(t *testing.T) {
+		c := NewLocal(&fakeCore{err: errors.New("disk on fire")}, "demo", testMeta)
+		err := c.Call(context.Background(), api.OpReady, api.ReadyArgs{}, &api.ReadyResult{})
+		e, ok := err.(*api.Error)
+		if !ok || e.Code != api.CodeInternal || e.Message != "disk on fire" {
+			t.Errorf("error = %#v", err)
+		}
+	})
+	t.Run("a result that does not fit is internal, with a hint", func(t *testing.T) {
+		c := NewLocal(&fakeCore{result: `{"total":"many"}`}, "demo", testMeta)
+		err := c.Call(context.Background(), api.OpReady, api.ReadyArgs{}, &api.ReadyResult{})
+		wantError(t, err, api.CodeInternal)
+	})
+	t.Run("a request over the server's limit is refused before the core sees it", func(t *testing.T) {
+		core := &fakeCore{}
+		c := NewLocal(core, "demo", testMeta)
+		big := api.NoteArgs{Task: "T-1", Kind: api.NoteProgress, Body: strings.Repeat("x", MaxRequestBytes)}
+		err := c.Call(context.Background(), api.OpNote, big, &api.NoteResult{})
+		wantError(t, err, api.CodeUsage)
+		if core.calls != 0 {
+			t.Errorf("the core was called %d times", core.calls)
+		}
+	})
+	t.Run("arguments that cannot be encoded are internal", func(t *testing.T) {
+		c := NewLocal(&fakeCore{}, "demo", testMeta)
+		err := c.Call(context.Background(), api.OpNote, map[string]any{"f": func() {}}, nil)
+		wantError(t, err, api.CodeInternal)
+	})
+}
+
+// Untyped numbers (the rows of a query) must not pass through float64: ids and counts
+// above 2^53 would change.
+func TestNumbersKeepTheirText(t *testing.T) {
+	core := &fakeCore{result: `{"columns":["n","f","s"],"rows":[[9007199254740993,1.50,"x"]]}`}
+	c := NewLocal(core, "demo", testMeta)
+	var res api.QueryResult
+	if err := c.Call(context.Background(), api.OpQuery, api.QueryArgs{SQL: "select 1"}, &res); err != nil {
+		t.Fatal(err)
+	}
+	got, err := json.Marshal(res.Rows)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := `[[9007199254740993,1.50,"x"]]`; string(got) != want {
+		t.Errorf("rows = %s, want %s", got, want)
+	}
+}
+
+func TestNew(t *testing.T) {
+	t.Run("a server makes an HTTP client", func(t *testing.T) {
+		c, err := New(Config{Project: "demo", Meta: testMeta, Server: "http://127.0.0.1:1", Token: "tok"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, ok := c.(*HTTP); !ok {
+			t.Errorf("New returned %T, want *HTTP", c)
+		}
+	})
+	t.Run("no server makes a local client that creates the data directory on first use", func(t *testing.T) {
+		dir := filepath.Join(t.TempDir(), "not", "yet", "there")
+		c, err := New(Config{Project: "demo", Meta: testMeta, DataDir: dir})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, ok := c.(*Local); !ok {
+			t.Fatalf("New returned %T, want *Local", c)
+		}
+		if _, err := os.Stat(dir); !os.IsNotExist(err) {
+			t.Errorf("the data directory exists before any operation ran (stat: %v)", err)
+		}
+		// Whether the operation succeeds depends on the core; the directory does not.
+		_ = c.Call(context.Background(), api.OpExport, api.ExportArgs{}, &api.ExportResult{})
+		info, err := os.Stat(dir)
+		if err != nil || !info.IsDir() {
+			t.Fatalf("the data directory was not created: %v", err)
+		}
+		if perm := info.Mode().Perm(); perm != 0o700 {
+			t.Errorf("the data directory has mode %o, want 700", perm)
+		}
+		if err := c.Close(); err != nil {
+			t.Errorf("Close: %v", err)
+		}
+	})
+	t.Run("a data directory that cannot be created is an error with a hint", func(t *testing.T) {
+		file := filepath.Join(t.TempDir(), "file")
+		if err := os.WriteFile(file, nil, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		c, err := New(Config{Project: "demo", Meta: testMeta, DataDir: filepath.Join(file, "sub")})
+		if err != nil {
+			t.Fatal(err)
+		}
+		e := wantError(t, c.Call(context.Background(), api.OpExport, nil, nil), api.CodeInternal)
+		if !strings.Contains(strings.Join(e.Hints, " "), project.EnvDataDir) {
+			t.Errorf("hints %q should name %s", e.Hints, project.EnvDataDir)
+		}
+	})
+	t.Run("neither a server nor a data directory", func(t *testing.T) {
+		_, err := New(Config{Project: "demo", Meta: testMeta})
+		wantError(t, err, api.CodeUsage)
+	})
+	t.Run("a project name that could leave the data directory", func(t *testing.T) {
+		_, err := New(Config{Project: "../x", Meta: testMeta, DataDir: t.TempDir()})
+		wantError(t, err, api.CodeUsage)
+	})
+}
+
+func TestSchemaVersion(t *testing.T) {
+	if SchemaVersion() < 1 {
+		t.Errorf("SchemaVersion = %d", SchemaVersion())
+	}
+}
+
+// serve starts a loopback server with one handler and returns a client for it.
+func serve(t *testing.T, token string, h http.HandlerFunc) (*HTTP, *httptest.Server) {
+	t.Helper()
+	srv := httptest.NewServer(h)
+	t.Cleanup(srv.Close)
+	c := NewHTTP(srv.URL, token, "demo", testMeta)
+	t.Cleanup(func() { c.Close() })
+	return c, srv
+}
+
+func TestHTTPCall(t *testing.T) {
+	var got struct {
+		method, path, auth, ctype string
+		body                      api.Request
+	}
+	c, _ := serve(t, "sesame", func(w http.ResponseWriter, r *http.Request) {
+		got.method, got.path = r.Method, r.URL.Path
+		got.auth, got.ctype = r.Header.Get("Authorization"), r.Header.Get("Content-Type")
+		if err := json.NewDecoder(r.Body).Decode(&got.body); err != nil {
+			t.Errorf("request body: %v", err)
+		}
+		io.WriteString(w, `{"result":{"tasks":[{"id":"T-41","title":"Fix flaky login test","status":"open","state":"ready","priority":1,"effective_priority":0,"created_at":"2026-01-05T09:00:00Z"}],"total":14,"queue":{"ready":14}}}`)
+	})
+
+	var res api.ReadyResult
+	if err := c.Call(context.Background(), api.OpReady, api.ReadyArgs{Limit: 3, Labels: []string{"ci"}}, &res); err != nil {
+		t.Fatal(err)
+	}
+	if got.method != http.MethodPost || got.path != "/v1/demo/ready" {
+		t.Errorf("request = %s %s, want POST /v1/demo/ready", got.method, got.path)
+	}
+	if got.auth != "Bearer sesame" || got.ctype != "application/json" {
+		t.Errorf("headers: Authorization %q, Content-Type %q", got.auth, got.ctype)
+	}
+	if got.body.Meta != testMeta || string(got.body.Args) != `{"limit":3,"labels":["ci"]}` {
+		t.Errorf("body = %+v %s", got.body.Meta, got.body.Args)
+	}
+	if res.Total != 14 || len(res.Tasks) != 1 || res.Tasks[0].ID != "T-41" || res.Tasks[0].EffectivePriority != 0 || res.Queue.Ready != 14 {
+		t.Errorf("result = %+v", res)
+	}
+	if want := time.Date(2026, 1, 5, 9, 0, 0, 0, time.UTC); !res.Tasks[0].CreatedAt.Equal(want) {
+		t.Errorf("created_at = %v, want %v", res.Tasks[0].CreatedAt, want)
+	}
+}
+
+func TestHTTPKeepsAPathPrefix(t *testing.T) {
+	var path string
+	c, srv := serve(t, "tok", func(w http.ResponseWriter, r *http.Request) {
+		path = r.URL.Path
+		io.WriteString(w, `{"result":{}}`)
+	})
+	behindProxy := NewHTTP(srv.URL+"/team/backlog/", "tok", "demo", testMeta)
+	defer behindProxy.Close()
+	if err := behindProxy.Call(context.Background(), api.OpExport, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	if path != "/team/backlog/v1/demo/export" {
+		t.Errorf("path = %q", path)
+	}
+	_ = c
+}
+
+// An error from the server has to arrive as the same *api.Error the core produced:
+// class, message, hints and candidates, so the command line exits as it would locally.
+func TestHTTPErrorArrivesIntact(t *testing.T) {
+	closed := time.Date(2026, 1, 2, 9, 0, 0, 0, time.UTC)
+	want := &api.Error{
+		Code:    api.CodeCandidates,
+		Message: "likely match, nothing created yet",
+		Hints:   []string{"x add \"Login test fails randomly\" --dup-of T-41", "x add \"Login test fails randomly\" --new"},
+		Candidates: []api.Candidate{
+			{ID: "T-41", Title: "Fix flaky login test", Status: "open", State: "ready", Score: 0.82, Reasons: []string{"shared words: login, test"}, Actor: "claude-code", Session: "a3f2", FiledAt: time.Date(2026, 1, 5, 7, 0, 0, 0, time.UTC)},
+			{ID: "T-38", Title: "Stabilise auth tests", Status: "done", State: "done", Score: 0.61, Actor: "codex", FiledAt: closed.Add(-time.Hour), Outcome: "pinned the clock in auth tests", ClosedAt: &closed},
+		},
+	}
+	statuses := map[api.Code]int{
+		api.CodeUsage: 400, api.CodeUnauthorized: 401, api.CodeNotFound: 404, api.CodeCandidates: 409,
+		api.CodeRefused: 409, api.CodeConflict: 409, api.CodeUnavailable: 503, api.CodeInternal: 500,
+	}
+	for code, status := range statuses {
+		t.Run(string(code), func(t *testing.T) {
+			sent := *want
+			sent.Code = code
+			sent.Retryable = code == api.CodeUnavailable
+			c, _ := serve(t, "tok", func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(status)
+				json.NewEncoder(w).Encode(api.Response{Error: &sent})
+			})
+			err := c.Call(context.Background(), api.OpAdd, api.AddArgs{Title: "Login test fails randomly"}, &api.AddResult{})
+			got, ok := err.(*api.Error)
+			if !ok {
+				t.Fatalf("error is %T: %v", err, err)
+			}
+			expect := sent
+			if code == api.CodeUnauthorized {
+				// The client adds how to fix its own configuration, ahead of the server's hints.
+				if len(got.Hints) != len(sent.Hints)+1 || !strings.Contains(got.Hints[0], project.EnvToken) {
+					t.Fatalf("hints = %q", got.Hints)
+				}
+				expect.Hints = got.Hints
+			}
+			if !reflect.DeepEqual(*got, expect) {
+				t.Errorf("error = %+v\nwant    %+v", *got, expect)
+			}
+			if got.Code.ExitCode() != code.ExitCode() {
+				t.Errorf("exit code %d, want %d", got.Code.ExitCode(), code.ExitCode())
+			}
+		})
+	}
+}
+
+func TestHTTPRepliesThatAreNotOurs(t *testing.T) {
+	tests := []struct {
+		name     string
+		token    string
+		handler  http.HandlerFunc
+		wantCode api.Code
+		wantIn   string
+	}{
+		{
+			name:  "a proxy's bad gateway page",
+			token: "tok",
+			handler: func(w http.ResponseWriter, r *http.Request) {
+				w.WriteHeader(http.StatusBadGateway)
+				io.WriteString(w, "<html>bad gateway</html>")
+			},
+			wantCode: api.CodeUnavailable, wantIn: "502",
+		},
+		{
+			name:     "a 401 without our envelope and no token configured",
+			handler:  func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusUnauthorized) },
+			wantCode: api.CodeUnauthorized, wantIn: "set " + project.EnvToken,
+		},
+		{
+			name:     "a 401 without our envelope although a token was sent",
+			token:    "wrong",
+			handler:  func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusUnauthorized) },
+			wantCode: api.CodeUnauthorized, wantIn: "does not accept the token",
+		},
+		{
+			name:  "a redirect is reported, not followed",
+			token: "tok",
+			handler: func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path == "/moved" {
+					t.Error("the client followed the redirect")
+				}
+				w.Header().Set("Location", "https://elsewhere.example/moved")
+				w.WriteHeader(http.StatusMovedPermanently)
+			},
+			wantCode: api.CodeUsage, wantIn: "https://elsewhere.example/moved",
+		},
+		{
+			name:     "some other web server",
+			token:    "tok",
+			handler:  func(w http.ResponseWriter, r *http.Request) { http.NotFound(w, r) },
+			wantCode: api.CodeInternal, wantIn: "/healthz",
+		},
+		{
+			name:     "a 200 that is not JSON",
+			token:    "tok",
+			handler:  func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, "welcome") },
+			wantCode: api.CodeInternal, wantIn: "/healthz",
+		},
+		{
+			name:     "a 200 with nothing in it",
+			token:    "tok",
+			handler:  func(w http.ResponseWriter, r *http.Request) {},
+			wantCode: api.CodeInternal, wantIn: "/healthz",
+		},
+		{
+			name:  "an error envelope without a class is not trusted",
+			token: "tok",
+			handler: func(w http.ResponseWriter, r *http.Request) {
+				w.WriteHeader(http.StatusTeapot)
+				io.WriteString(w, `{"error":{"message":"x"}}`)
+			},
+			wantCode: api.CodeInternal, wantIn: "418",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			c, _ := serve(t, tt.token, tt.handler)
+			err := c.Call(context.Background(), api.OpReady, api.ReadyArgs{}, &api.ReadyResult{})
+			e := wantError(t, err, tt.wantCode)
+			if all := e.Message + "\n" + strings.Join(e.Hints, "\n"); !strings.Contains(all, tt.wantIn) {
+				t.Errorf("error %q %q does not mention %q", e.Message, e.Hints, tt.wantIn)
+			}
+		})
+	}
+}
+
+// An unreachable server is `unavailable` (retryable) and the hint names the URL.
+func TestHTTPUnreachable(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	addr := "http://" + ln.Addr().String()
+	ln.Close() // nothing listens there now
+
+	c := NewHTTP(addr, "tok", "demo", testMeta)
+	defer c.Close()
+	e := wantError(t, c.Call(context.Background(), api.OpPrime, api.PrimeArgs{}, &api.PrimeResult{}), api.CodeUnavailable)
+	if !e.Retryable {
+		t.Error("an unreachable server should be retryable")
+	}
+	if !strings.Contains(e.Message, addr) || !strings.Contains(e.Hints[0], addr) {
+		t.Errorf("message %q and first hint %q should name %s", e.Message, e.Hints[0], addr)
+	}
+	if e.Code.ExitCode() != api.ExitFailure {
+		t.Errorf("exit code = %d", e.Code.ExitCode())
+	}
+}
+
+func TestHTTPTimeoutAndInterrupt(t *testing.T) {
+	release := make(chan struct{})
+	c, _ := serve(t, "tok", func(w http.ResponseWriter, r *http.Request) {
+		select {
+		case <-release:
+		case <-r.Context().Done():
+		}
+	})
+	defer close(release)
+
+	t.Run("no answer in time", func(t *testing.T) {
+		c.SetTimeout(50 * time.Millisecond)
+		defer c.SetTimeout(DefaultTimeout)
+		e := wantError(t, c.Call(context.Background(), api.OpReady, nil, nil), api.CodeUnavailable)
+		if !strings.Contains(e.Message, "no answer within 50ms") {
+			t.Errorf("message = %q", e.Message)
+		}
+	})
+	t.Run("interrupted", func(t *testing.T) {
+		ctx, cancel := context.WithCancel(context.Background())
+		time.AfterFunc(50*time.Millisecond, cancel)
+		e := wantError(t, c.Call(ctx, api.OpReady, nil, nil), api.CodeUnavailable)
+		if !strings.Contains(e.Message, "interrupted") {
+			t.Errorf("message = %q", e.Message)
+		}
+	})
+}
+
+func TestHTTPRefusesOversizedRequestWithoutSending(t *testing.T) {
+	c, _ := serve(t, "tok", func(w http.ResponseWriter, r *http.Request) {
+		t.Error("the request was sent")
+	})
+	big := api.NoteArgs{Task: "T-1", Kind: api.NoteProgress, Body: strings.Repeat("x", MaxRequestBytes)}
+	wantError(t, c.Call(context.Background(), api.OpNote, big, nil), api.CodeUsage)
+}
+
+func TestHTTPSendsNoAuthorizationWithoutAToken(t *testing.T) {
+	c, _ := serve(t, "", func(w http.ResponseWriter, r *http.Request) {
+		if _, ok := r.Header["Authorization"]; ok {
+			t.Errorf("Authorization header sent without a token: %q", r.Header.Get("Authorization"))
+		}
+		io.WriteString(w, `{"result":{}}`)
+	})
+	if err := c.Call(context.Background(), api.OpExport, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+}
