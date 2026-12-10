@@ -7,7 +7,7 @@ description: Explains how this repository's shared task backlog (the {{.Name}} c
 
 A session ends and its context goes with it. The backlog holds the work that would be lost or stuck at that point, so that the next session, another harness or a person can carry on without this conversation. Every session working in this repository shares it, which is also how parallel sessions avoid doing the same task twice.
 
-A block of backlog state (this session's claims, the top of the ready queue, the open questions) normally arrives at the start of a session; `{{.Name}} prime` prints it when it is missing or stale, and `{{.Name}} --help` lists the commands. A `{{.Name}}` command works best as a whole command line of its own: the allow rules cover it only in that form, and inside a pipe or a chain it can be stopped or cut off from its store.
+A block of backlog state (this session's claims, the top of the ready queue, the open questions) normally arrives at the start of a session; `{{.Name}} prime` prints it when it is missing or stale, and `{{.Name}} --help` lists the commands. The allow rules cover a `{{.Name}}` command only when it is the whole command line: inside a pipe or a chain it can be stopped or cut off from its store.
 
 ## What belongs in the backlog
 
@@ -15,13 +15,13 @@ The test is whether something would be lost or stuck if the session ended now. T
 
 ## A task is a brief for a session with no memory
 
-Whoever picks a task up has none of this conversation: not the files read, the decisions made, or the names coined along the way. So `{{.Name}} add` takes the goal as the title, the reason and context as `--why`, and what finished looks like as `--done-when`, one checkable criterion each. A task without a done-when is not handed out, because nobody could tell when to stop.
+Whoever picks a task up has none of this conversation: not the files read, the decisions made, or the names coined along the way. So `{{.Name}} add` takes the goal as the title, the reason and context as `--why`, and what finished looks like as `--done-when`, repeated once per checkable criterion. A task without a done-when is not handed out, because nobody could tell when to stop.
 
 ## Working on a task
 
 `{{.Name}} claim --next` takes the top ready task and prints its brief; the claim is what tells other sessions the task is taken. `{{.Name}} done` closes it with `--outcome`, one line written for a person, and `--evidence`, what proves it.
 
-When the session stops first, `{{.Name}} note --handoff` records where things stand, what is left and what was ruled out, and gives the claim back; without it the next session starts the task from nothing. A claim also lapses after hours without a command from its holder, since a session can end without saying so. What the next session would otherwise learn the hard way goes in with `{{.Name}} note --lesson gotcha` (or `decision`, or `howto`) and comes back beside the tasks it matches.
+When the session stops before the task is done, `{{.Name}} note --handoff` records where things stand, what is left and what was ruled out, and gives the claim back; without it the next session starts the task from nothing. A claim also lapses after hours without a command from its holder, since a session can end without saying so. What the next session would otherwise learn the hard way goes in with `{{.Name}} note --lesson gotcha` (or `decision`, or `howto`) and comes back beside the tasks it matches.
 
 ## Follow-ups
 
@@ -33,7 +33,7 @@ A follow-up is worth filing when a later session would lose real time rediscover
 
 ## A clean backlog
 
-The backlog is clean when `{{.Name}} groom` reports nothing to fix; each finding comes with the command that resolves it. Canceling or merging a task that a person filed needs that person's word, and the command is refused without it. `{{.Name}} reopen` undoes a cancel or a merge.
+The backlog is clean when `{{.Name}} groom` reports nothing to fix. Each finding comes with the commands that resolve it; what waits on a person is listed apart and does not count. Canceling or merging a task that a person filed needs that person's word, and the command is refused without it. `{{.Name}} reopen` undoes a cancel or a merge.
 
 ## Splitting and delegating
 

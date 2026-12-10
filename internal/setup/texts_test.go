@@ -705,3 +705,38 @@ func TestTextMentions(t *testing.T) {
 		}
 	}
 }
+
+// Codex accepts hooks in its config file in several spellings of the same table; all of
+// them count as "the project keeps its hooks inline".
+func TestReadCodexConfig(t *testing.T) {
+	start, end := hookCommand(hookStart, Codex), hookCommand(hookEnd, Codex)
+	tests := []struct {
+		name                     string
+		toml                     string
+		inline, hasOurs, anyOurs bool
+		invalid                  bool
+	}{
+		{name: "no hooks", toml: "model = \"gpt-5\"\n[features]\nhooks = true\n"},
+		{name: "an empty hooks table", toml: "[hooks]\n"},
+		{name: "only the trust state Codex keeps", toml: "[hooks.state.\"/repo/.codex/hooks.json:session_start:0:0\"]\ntrusted_hash = \"sha256:abc\"\n"},
+		{name: "arrays of tables", toml: codexInlineHooksConfig, inline: true},
+		{name: "an inline table", toml: "hooks = { Stop = [ { hooks = [ { type = \"command\", command = \"echo\" } ] } ] }\n", inline: true},
+		{name: "dotted keys", toml: "[hooks]\nStop = [ { hooks = [ { type = \"command\", command = \"echo\" } ] } ]\n", inline: true},
+		{name: "ours, pasted from the snippet", toml: inlineHooksSnippet(), inline: true, hasOurs: true, anyOurs: true},
+		{name: "one of ours", toml: "[[hooks.SessionStart]]\n[[hooks.SessionStart.hooks]]\ntype = \"command\"\ncommand = \"" + start + "\"\n", inline: true, anyOurs: true},
+		{name: "ours in an inline table", toml: "[hooks]\nSessionStart = [ { hooks = [ { type = \"command\", command = \"" + start + "\" } ] } ]\nSessionEnd = [ { hooks = [ { type = \"command\", command = \"" + end + "\" } ] } ]\n", inline: true, hasOurs: true, anyOurs: true},
+		{name: "the Claude Code hook, imported", toml: "[[hooks.SessionStart]]\n[[hooks.SessionStart.hooks]]\ntype = \"command\"\ncommand = \"" + hookCommand(hookStart, Claude) + "\"\n", inline: true, anyOurs: true},
+		{name: "not TOML", toml: "[[hooks.Stop\n", invalid: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			cfg := readCodexConfig([]byte(tt.toml))
+			if (cfg.err != nil) != tt.invalid {
+				t.Fatalf("err %v, want invalid=%v", cfg.err, tt.invalid)
+			}
+			if cfg.inline != tt.inline || cfg.hasOurs != tt.hasOurs || cfg.anyOurs != tt.anyOurs {
+				t.Errorf("inline=%v hasOurs=%v anyOurs=%v, want %v %v %v", cfg.inline, cfg.hasOurs, cfg.anyOurs, tt.inline, tt.hasOurs, tt.anyOurs)
+			}
+		})
+	}
+}

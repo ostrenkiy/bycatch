@@ -2,6 +2,8 @@ package setup
 
 import (
 	"math/rand"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -127,5 +129,34 @@ func TestAgentsBlockOnRandomFiles(t *testing.T) {
 		if back, err := removeBlocks(added); err != nil || back != file {
 			t.Fatalf("remove after add on %q gives %q (%v)", file, back, err)
 		}
+	}
+}
+
+// Codex reads at most 32 KiB of project instructions and cuts from the end, which is
+// where a new block goes. The block is still appended, and the person is told; once they
+// move it up, it stays where they put it.
+func TestAgentsBlockBeyondWhatCodexReads(t *testing.T) {
+	long := strings.Repeat("A line of project guidance that somebody wrote.\n", 800)
+	dir := repo(t, map[string]string{"AGENTS.md": long})
+	res := install(t, Options{Root: dir, Harnesses: []Harness{Codex}})
+	a := action(t, res, "AGENTS.md")
+	if a.Action != ActionUpdated || !strings.Contains(a.Note, "32 KiB") {
+		t.Errorf("AGENTS.md reported as %+v, want updated with a note about the 32 KiB limit", a)
+	}
+
+	moved := AgentsBlock() + "\n\n" + long
+	if err := os.WriteFile(filepath.Join(dir, "AGENTS.md"), []byte(moved), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	res = install(t, Options{Root: dir, Harnesses: []Harness{Codex}})
+	if a := action(t, res, "AGENTS.md"); a.Action != ActionUnchanged || a.Note != "" {
+		t.Errorf("after moving the block to the top: %+v, want unchanged without a note", a)
+	}
+	if got := readFile(t, dir, "AGENTS.md"); got != moved {
+		t.Error("the block was moved back")
+	}
+	remove(t, Options{Root: dir, Harnesses: []Harness{Codex}})
+	if got := readFile(t, dir, "AGENTS.md"); got != long {
+		t.Errorf("after remove the file is not the original guidance (%d bytes, want %d)", len(got), len(long))
 	}
 }

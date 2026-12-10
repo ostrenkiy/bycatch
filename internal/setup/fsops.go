@@ -38,8 +38,8 @@ type fileError struct {
 	left []string // files changed before the failure that could not be put back
 }
 
-func (e *fileError) Error() string { return e.op + " " + e.path + ": " + e.err.Error() }
-func (e *fileError) Unwrap() error { return e.err }
+// errIsDirectory is a directory standing where a file is expected.
+var errIsDirectory = errors.New("is a directory")
 
 // renameFile makes a prepared file visible under its real name. It is a variable so that
 // a test can make it fail part-way through a run.
@@ -58,7 +58,7 @@ type tx struct {
 // stage creates the directories and writes every new file under a temporary name beside
 // its target. Nothing that a reader looks at has changed when it returns. If it fails it
 // takes away what it created.
-func (t *tx) stage() error {
+func (t *tx) stage() *fileError {
 	t.temps = make([]string, len(t.changes))
 	for i, c := range t.changes {
 		if c.remove {
@@ -77,7 +77,7 @@ func (t *tx) stage() error {
 // finish renames the prepared files into place and deletes the files to be removed, then
 // removes directories the deletions left empty. If a step fails, the steps before it are
 // undone.
-func (t *tx) finish() error {
+func (t *tx) finish() *fileError {
 	for i, c := range t.changes {
 		op, err := "write", error(nil)
 		if c.remove {
@@ -236,6 +236,17 @@ func (t *tx) prune(p string) {
 // permission, or a read-only mount, which is how some sandboxes present a protected path.
 func denied(err error) bool {
 	return errors.Is(err, fs.ErrPermission) || errors.Is(err, syscall.EROFS)
+}
+
+// inTheWay reports whether err means that something of the wrong kind occupies a path:
+// a directory where a file belongs, or a file where a directory does.
+func inTheWay(err error) bool {
+	for _, target := range []error{errIsDirectory, syscall.EISDIR, syscall.ENOTDIR, syscall.ENOTEMPTY, syscall.EEXIST} {
+		if errors.Is(err, target) {
+			return true
+		}
+	}
+	return false
 }
 
 // reason is the cause of a file error without the operation and the path, which the

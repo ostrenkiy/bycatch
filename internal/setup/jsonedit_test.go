@@ -82,6 +82,7 @@ func TestParseJSONSaysWhere(t *testing.T) {
 		{"{\n  \"a\": 1,\n}", "line 3, column 1: a comma before '}' is not JSON"},
 		{"{\"a\": [1, 2,]}", "line 1, column 13: a comma before ']' is not JSON"},
 		{"", "line 1, column 1: the file is empty"},
+		{"\ufeff{}", "line 1, column 1: the file starts with a byte-order mark"},
 		{"{\"a\": 1", "line 1, column 8: the file ends where ',' or '}' was expected"},
 		{"{\"a\" 1}", "line 1, column 6: found '1' where ':' was expected"},
 		{strings.Repeat("[", 300), "nested too deeply"},

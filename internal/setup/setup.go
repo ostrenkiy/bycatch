@@ -257,7 +257,7 @@ func (r *run) read(p string) (data []byte, mode fs.FileMode, exists bool) {
 		return nil, 0, false
 	}
 	if err == nil && info.IsDir() {
-		err = &fs.PathError{Op: "read", Path: p, Err: errors.New("is a directory")}
+		err = &fs.PathError{Op: "read", Path: p, Err: errIsDirectory}
 	}
 	if err == nil {
 		data, err = r.root.ReadFile(native(p))
@@ -302,13 +302,18 @@ func (r *run) planOwned(p, content string) {
 	}
 }
 
-// planSettings plans our entries in a settings file that others write too. A file that
-// cannot be edited safely is left alone, and the person is shown what to add.
+// planSettings plans our entries in a settings file that others write too.
 func (r *run) planSettings(p string, e entries) {
 	data, mode, exists := r.read(p)
-	if r.err != nil {
-		return
+	if r.err == nil {
+		r.planEntries(p, data, mode, exists, e, "")
 	}
+}
+
+// planEntries plans the entries for a settings file that has been read. A file that
+// cannot be edited safely is left alone, and the person is shown what to add. note is
+// something else worth saying about the file, whatever happens to it.
+func (r *run) planEntries(p string, data []byte, mode fs.FileMode, exists bool, e entries, note string) {
 	src := data
 	if !exists {
 		src = emptyJSON
@@ -316,21 +321,22 @@ func (r *run) planSettings(p string, e entries) {
 	out, added, err := addEntries(src, e)
 	switch {
 	case err != nil:
-		r.report(p, ActionSkipped, fmt.Sprintf("%s, so it was left as it is. To finish by hand, merge this into it:\n%s",
-			describe(err), formatJSON(e.value())))
+		r.report(p, ActionSkipped, joinNotes(fmt.Sprintf("%s, so it was left as it is. To finish by hand, merge this into it:\n%s",
+			describe(err), formatJSON(e.value())), note))
 	case exists && !added:
-		r.report(p, ActionUnchanged, "")
+		r.report(p, ActionUnchanged, note)
 	default:
-		r.write(p, data, mode, exists, out, "")
+		r.write(p, data, mode, exists, out, note)
 	}
 }
 
 // planCodexHooks plans the Codex hooks. They go into hooks.json unless the project
-// already keeps hooks in its config file.
+// already keeps hooks in its config file: Codex loads both and warns about it, so the
+// second form is not created next to the first.
 func (r *run) planCodexHooks() {
 	e := codexEntries()
 	cfgData, _, cfgExists := r.read(codexConfigPath)
-	data, _, exists := r.read(codexHooksPath)
+	data, mode, exists := r.read(codexHooksPath)
 	if r.err != nil {
 		return
 	}
@@ -338,20 +344,21 @@ func (r *run) planCodexHooks() {
 	if cfgExists {
 		cfg = readCodexConfig(cfgData)
 	}
-	if cfg.inline && !(exists && holdsAll(data, e)) {
-		if cfg.hasOurs {
-			r.report(codexHooksPath, ActionUnchanged, "the hooks are defined in "+codexConfigPath)
-			return
-		}
+	switch {
+	case cfg.inline && exists && holdsAll(data, e):
+		// Both forms are there already and ours is in place; nothing to add to either.
+		r.report(codexHooksPath, ActionUnchanged, "")
+	case cfg.inline && cfg.hasOurs:
+		r.report(codexHooksPath, ActionUnchanged, "the hooks are defined in "+codexConfigPath)
+	case cfg.inline:
 		r.report(codexHooksPath, ActionSkipped, fmt.Sprintf(
 			"%s already defines hooks, and Codex warns when a project has them in both places. Add this to %s instead:\n%s",
 			codexConfigPath, codexConfigPath, inlineHooksSnippet()))
-		return
-	}
-	r.planSettings(codexHooksPath, e)
-	if cfg.err != nil && r.err == nil {
-		last := &r.actions[len(r.actions)-1]
-		last.Note = joinNotes(last.Note, codexConfigPath+" is not valid TOML, so it could not be checked for hooks of its own; Codex does not start in a trusted project until it is fixed")
+	case cfg.err != nil:
+		r.planEntries(codexHooksPath, data, mode, exists, e,
+			codexConfigPath+" is not valid TOML, so it could not be checked for hooks of its own; Codex does not start in a trusted project until it is fixed")
+	default:
+		r.planEntries(codexHooksPath, data, mode, exists, e, "")
 	}
 }
 
@@ -362,11 +369,16 @@ func holdsAll(src []byte, e entries) bool {
 }
 
 func joinNotes(a, b string) string {
-	if a == "" {
-		return b
+	if a == "" || b == "" {
+		return a + b
 	}
 	return a + "\n" + b
 }
+
+// codexDocBudget is where Codex stops reading a project's instruction files unless its
+// project_doc_max_bytes setting says otherwise. It reads the repository root's file
+// first, so text beyond this offset in AGENTS.md is the first to be cut.
+const codexDocBudget = 32 * 1024
 
 // planAgents plans the block in AGENTS.md.
 func (r *run) planAgents() {
@@ -375,20 +387,25 @@ func (r *run) planAgents() {
 	if r.err != nil {
 		return
 	}
+	out, err := addBlock(string(data), AgentsBlock())
+	if err != nil {
+		r.report(agentsPath, ActionSkipped, fmt.Sprintf("%s (%s and %s), so it was left as it is. Fix or delete those lines, then run `%s` again",
+			err, brand.MarkerBegin(), brand.MarkerEnd(), r.command()))
+		return
+	}
+	// Two ways the block can be in the file and still not reach a Codex session.
 	note := ""
 	if override {
 		note = "Codex reads " + agentsOverridePath + " instead of " + agentsPath + " in this directory, and the block is not in that file"
 	}
-	out, err := addBlock(string(data), AgentsBlock())
-	switch {
-	case err != nil:
-		r.report(agentsPath, ActionSkipped, fmt.Sprintf("%s (%s and %s), so it was left as it is. Fix or delete those lines, then run `%s` again",
-			err, brand.MarkerBegin(), brand.MarkerEnd(), r.command()))
-	case exists && out == string(data):
-		r.report(agentsPath, ActionUnchanged, note)
-	default:
-		r.write(agentsPath, data, mode, exists, []byte(out), note)
+	if blocks, _ := findBlocks(out); len(blocks) > 0 && blocks[0].end > codexDocBudget {
+		note = joinNotes(note, "the block sits beyond the first 32 KiB of "+agentsPath+", where Codex stops reading project instructions; move it, markers included, towards the top")
 	}
+	if exists && out == string(data) {
+		r.report(agentsPath, ActionUnchanged, note)
+		return
+	}
+	r.write(agentsPath, data, mode, exists, []byte(out), note)
 }
 
 // planDataDir reports the data directory. It is created in apply, after everything in
@@ -546,17 +563,17 @@ func (r *run) apply() error {
 		return r.err
 	}
 	t := &tx{root: r.root, changes: r.changes}
-	if err := t.stage(); err != nil {
-		return r.fileFailure(err)
+	if fe := t.stage(); fe != nil {
+		return r.fileFailure(fe)
 	}
 	undo, err := r.makeDataDir()
 	if err != nil {
 		t.abort()
 		return err
 	}
-	if err := t.finish(); err != nil {
+	if fe := t.finish(); fe != nil {
 		undo()
-		return r.fileFailure(err)
+		return r.fileFailure(fe)
 	}
 	return nil
 }
@@ -608,19 +625,17 @@ func guarded(p string) bool {
 	return false
 }
 
-// fileFailure turns a failed file operation into the error a user sees.
-func (r *run) fileFailure(err error) *api.Error {
-	var fe *fileError
-	if !errors.As(err, &fe) {
-		return api.Errorf(api.CodeInternal, "%v", err).Hint("run `%s` again; a run that failed left nothing behind", r.command())
-	}
+// fileFailure turns a failed file operation into the error a user sees. The class says
+// who can do something about it: a conflict is the state of the repository or of its
+// surroundings, which a person can change; anything else was not foreseen.
+func (r *run) fileFailure(fe *fileError) *api.Error {
 	state := "nothing was changed"
 	if len(fe.left) > 0 {
 		state = "these files were changed before the failure and could not be put back: " + strings.Join(fe.left, ", ")
 	}
 	why := reason(fe.err)
 	switch {
-	case denied(fe.err) && guarded(fe.path):
+	case denied(fe.err) && guarded(fe.path) && fe.op != "read":
 		return api.Errorf(api.CodeConflict,
 			"cannot %s %s: %s. A harness sandbox protects .claude/, .codex/ and .agents/ from the commands an agent runs; %s",
 			fe.op, fe.path, why, state).
@@ -631,11 +646,18 @@ func (r *run) fileFailure(err error) *api.Error {
 			fe.op, fe.path, r.command(), state).
 			Hint("replace the symbolic link on that path with a real directory, then run `%s` again", r.command())
 	case denied(fe.err):
+		able := "writable"
+		if fe.op == "read" {
+			able = "readable"
+		}
 		return api.Errorf(api.CodeConflict, "cannot %s %s: %s; %s", fe.op, fe.path, why, state).
-			Hint("make %s writable, then run `%s` again", fe.path, r.command())
+			Hint("make %s %s, then run `%s` again", fe.path, able, r.command())
+	case inTheWay(fe.err):
+		return api.Errorf(api.CodeConflict, "cannot %s %s: %s; %s", fe.op, fe.path, why, state).
+			Hint("a file belongs at %s: move what is on that path out of the way, then run `%s` again", fe.path, r.command())
 	}
 	return api.Errorf(api.CodeInternal, "cannot %s %s: %s; %s", fe.op, fe.path, why, state).
-		Hint("fix what is in the way at %s, then run `%s` again", fe.path, r.command())
+		Hint("run `%s` again; a run that fails leaves the repository as it was", r.command())
 }
 
 func (r *run) dataDirFailure(err error) *api.Error {

@@ -97,6 +97,9 @@ type jsonParser struct {
 // parseJSON reads one document. It accepts exactly RFC 8259.
 func parseJSON(src []byte) (*jsonNode, error) {
 	p := &jsonParser{src: src}
+	if bytes.HasPrefix(src, []byte("\xef\xbb\xbf")) {
+		return nil, p.fail("the file starts with a byte-order mark, which JSON does not allow")
+	}
 	p.space()
 	if p.pos == len(src) {
 		return nil, p.fail("the file is empty")

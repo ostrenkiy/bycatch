@@ -213,8 +213,23 @@ func TestDirectoryInTheWay(t *testing.T) {
 	if err == nil {
 		t.Fatal("no error")
 	}
-	e := apiError(t, err, api.CodeInternal)
-	if !strings.Contains(e.Message, "cannot read .codex/hooks.json: is a directory") {
+	e := apiError(t, err, api.CodeConflict)
+	if !strings.Contains(e.Message, "cannot read .codex/hooks.json: is a directory") || !strings.Contains(e.Hints[0], "out of the way") {
+		t.Errorf("error: %s / %q", e.Message, e.Hints)
+	}
+	sameTree(t, "after the failed install", tree(t, dir), before)
+}
+
+// A file where one of the harness directories should be is reported as what it is.
+func TestFileWhereADirectoryBelongs(t *testing.T) {
+	dir := repo(t, map[string]string{".claude": "not a directory\n"})
+	before := tree(t, dir)
+	_, err := Install(Options{Root: dir, Rand: suffix()})
+	if err == nil {
+		t.Fatal("no error")
+	}
+	e := apiError(t, err, api.CodeConflict)
+	if !strings.Contains(e.Message, "not a directory") || strings.Contains(e.Message, "sandbox") {
 		t.Errorf("message: %s", e.Message)
 	}
 	sameTree(t, "after the failed install", tree(t, dir), before)

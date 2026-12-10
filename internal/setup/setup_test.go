@@ -702,6 +702,15 @@ func TestExistingProjectFileIsKept(t *testing.T) {
 		}
 	})
 
+	t.Run("the server it already names is not a conflict", func(t *testing.T) {
+		const withServer = "project = \"team-backlog\"\nserver = \"https://backlog.example.com\"\n"
+		dir := repo(t, map[string]string{".tq.toml": withServer})
+		install(t, Options{Root: dir, Server: "https://backlog.example.com"})
+		if got := readFile(t, dir, ".tq.toml"); got != withServer {
+			t.Errorf("the file was rewritten:\n%s", got)
+		}
+	})
+
 	conflicts := []struct {
 		name string
 		file string
