@@ -35,16 +35,15 @@ const (
 	OpPrime        = "prime"
 	OpQuery        = "query"
 	OpExport       = "export"
-	OpSessionStart = "session_start" // harness hook: renew this session's claims, then prime
+	OpSessionStart = "session_start" // harness hook: renew and resume this session's claims, then prime
 	OpSessionEnd   = "session_end"   // harness hook: release this session's claims
-	OpInfo         = "info"          // store facts for init and for checking a server
 )
 
-// Ops lists every operation, in help order.
+// Ops lists every operation.
 var Ops = []string{
 	OpPrime, OpAdd, OpClaim, OpShow, OpNote, OpUpdate, OpDone, OpReopen, OpCancel,
 	OpAsk, OpAnswer, OpReady, OpGroom, OpDigest, OpQuery, OpExport,
-	OpSessionStart, OpSessionEnd, OpInfo,
+	OpSessionStart, OpSessionEnd,
 }
 
 // Actor kinds.
@@ -77,7 +76,7 @@ type Response struct {
 // ---------------------------------------------------------------------------------------
 
 // Code classifies an error. Each class has its own process exit code so that scripts and
-// agents can branch without parsing text.
+// agents can branch without parsing text. An operation that fails changes nothing.
 type Code string
 
 const (
@@ -88,7 +87,7 @@ const (
 	CodeRefused      Code = "refused"      // refused, needs confirmation (a guard rail)
 	CodeConflict     Code = "conflict"     // the current state does not allow it
 	CodeUnauthorized Code = "unauthorized" // serve mode: missing or wrong bearer token
-	CodeUnavailable  Code = "unavailable"  // store busy or server unreachable; retry
+	CodeUnavailable  Code = "unavailable"  // store busy or server unreachable; safe to retry
 )
 
 // Process exit codes.
@@ -100,7 +99,7 @@ const (
 	ExitCandidates = 4
 	ExitRefused    = 5
 	ExitConflict   = 6
-	ExitFindings   = 7 // `groom` found something; not an error
+	ExitFindings   = 7 // `groom --check` found something an agent can fix
 )
 
 // ExitCode maps an error class to its process exit code.
@@ -122,11 +121,13 @@ func (c Code) ExitCode() int {
 }
 
 // Error is the only error type that crosses the api boundary. Hints say what to do
-// next: each is a runnable command or one line of advice.
+// next, most useful first: each is a runnable command or one line of advice. A hint
+// never suggests bypassing a guard as the first step.
 type Error struct {
 	Code       Code        `json:"code"`
 	Message    string      `json:"message"`
 	Hints      []string    `json:"hints,omitempty"`
+	Retryable  bool        `json:"retryable,omitempty"`  // true only for CodeUnavailable
 	Candidates []Candidate `json:"candidates,omitempty"` // with CodeCandidates
 }
 
@@ -134,7 +135,7 @@ func (e *Error) Error() string { return e.Message }
 
 // Errorf builds an Error of the given class.
 func Errorf(code Code, format string, args ...any) *Error {
-	return &Error{Code: code, Message: fmt.Sprintf(format, args...)}
+	return &Error{Code: code, Message: fmt.Sprintf(format, args...), Retryable: code == CodeUnavailable}
 }
 
 // Hint returns e with one more hint appended.
@@ -204,6 +205,28 @@ func ParseID(s string, want byte) (prefix byte, n int64, err error) {
 	return prefix, n, nil
 }
 
+// LooksLikeID reports whether s has the shape of an id with a prefix letter (T-41, q7).
+// The command line uses it to tell an id from free text in commands that take both.
+func LooksLikeID(s string) bool {
+	if len(s) < 2 {
+		return false
+	}
+	c := s[0] &^ 0x20 // upper-case ASCII
+	if c != PrefixTask && c != PrefixQuestion && c != PrefixLesson {
+		return false
+	}
+	digits := strings.TrimPrefix(s[1:], "-")
+	if digits == "" {
+		return false
+	}
+	for _, r := range digits {
+		if r < '0' || r > '9' {
+			return false
+		}
+	}
+	return true
+}
+
 func idNoun(prefix byte) string {
 	switch prefix {
 	case PrefixTask:
@@ -220,7 +243,7 @@ func idNoun(prefix byte) string {
 // Shared shapes
 // ---------------------------------------------------------------------------------------
 
-// Task statuses (stored) and states (derived; see the `tasks` view in schema.sql).
+// Task statuses (stored) and states (derived; see the task_state view in schema.sql).
 const (
 	StatusOpen     = "open"
 	StatusActive   = "active"
@@ -257,6 +280,7 @@ type TaskSummary struct {
 	EffectivePriority int        `json:"effective_priority"`
 	Parent            string     `json:"parent,omitempty"`
 	Labels            []string   `json:"labels,omitempty"`
+	Unblocks          []string   `json:"unblocks,omitempty"` // live tasks waiting on this one; filled in queue listings
 	Claim             *Claim     `json:"claim,omitempty"`
 	FiledByPerson     bool       `json:"filed_by_person,omitempty"`
 	Outcome           string     `json:"outcome,omitempty"`
@@ -273,20 +297,26 @@ type Origin struct {
 	Task    string `json:"task,omitempty"`
 }
 
+// Criterion is one done-when line. N is stable: it is never renumbered.
+type Criterion struct {
+	N    int    `json:"n"`
+	Text string `json:"text"`
+}
+
 // TaskDetail is the full record of one task.
 type TaskDetail struct {
 	TaskSummary
-	Why       string    `json:"why,omitempty"`
-	DoneWhen  []string  `json:"done_when,omitempty"`
-	Paths     []string  `json:"paths,omitempty"`
-	Keywords  []string  `json:"keywords,omitempty"`
-	Aliases   []string  `json:"aliases,omitempty"` // titles of reports merged into this task
-	Origin    Origin    `json:"origin"`
-	DupOf     string    `json:"duplicate_of,omitempty"`
-	Evidence  string    `json:"evidence,omitempty"`
-	ClosedBy  string    `json:"closed_by,omitempty"`
-	Bounces   int       `json:"bounces,omitempty"` // releases and reopens counted toward the retry cap
-	UpdatedAt time.Time `json:"updated_at"`
+	Why       string      `json:"why,omitempty"`
+	DoneWhen  []Criterion `json:"done_when,omitempty"`
+	Paths     []string    `json:"paths,omitempty"`
+	Keywords  []string    `json:"keywords,omitempty"`
+	Aliases   []string    `json:"aliases,omitempty"` // titles of reports folded into this task
+	Origin    Origin      `json:"origin"`
+	DupOf     string      `json:"duplicate_of,omitempty"`
+	Evidence  string      `json:"evidence,omitempty"`
+	ClosedBy  string      `json:"closed_by,omitempty"`
+	Bounces   int         `json:"bounces,omitempty"` // releases and reopens counted toward the retry cap
+	UpdatedAt time.Time   `json:"updated_at"`
 }
 
 // Note kinds.
@@ -304,6 +334,7 @@ type Note struct {
 	Task      string    `json:"task,omitempty"`
 	Kind      string    `json:"kind"`
 	Body      string    `json:"body"`
+	Cut       bool      `json:"cut,omitempty"`  // Body was shortened to fit a budget
 	Auto      bool      `json:"auto,omitempty"` // written by the tool, not by an actor
 	Actor     string    `json:"actor"`
 	ActorKind string    `json:"actor_kind"`
@@ -333,7 +364,7 @@ type Lesson struct {
 	CreatedAt    time.Time `json:"created_at"`
 }
 
-// Question kinds, sources and resolutions.
+// Question kinds, sources and statuses.
 const (
 	QuestionKindQuestion = "question"
 	QuestionKindProblem  = "problem"
@@ -342,12 +373,13 @@ const (
 	QuestionSourceAsked    = "asked"
 	QuestionSourceRetryCap = "retry_cap"
 
-	ResolutionAnswered  = "answered"
-	ResolutionWithdrawn = "withdrawn"
-	ResolutionClosed    = "closed" // its task was closed while the question was open
+	QuestionOpen      = "open"
+	QuestionAnswered  = "answered"
+	QuestionWithdrawn = "withdrawn"
 )
 
-// Question is something only a person can settle. While open it keeps its task out of
+// Question is something only a person can settle. It needs a person (Open) while it is
+// unanswered and its task, if it has one, is live; while Open it keeps that task out of
 // the ready queue.
 type Question struct {
 	ID           string     `json:"id"`
@@ -355,11 +387,11 @@ type Question struct {
 	TaskTitle    string     `json:"task_title,omitempty"`
 	Kind         string     `json:"kind"`
 	Text         string     `json:"text"`
-	Status       string     `json:"status"` // open | answered
+	Status       string     `json:"status"` // open | answered | withdrawn
+	Open         bool       `json:"open"`
 	Answer       string     `json:"answer,omitempty"`
-	Resolution   string     `json:"resolution,omitempty"`
 	Source       string     `json:"source"`
-	Blocks       int        `json:"blocks"` // open tasks that wait on it, directly or through links
+	Blocks       int        `json:"blocks"` // live tasks that wait on it, directly or through links
 	AskedBy      string     `json:"asked_by"`
 	AskedKind    string     `json:"asked_kind"`
 	AskedSession string     `json:"asked_session,omitempty"`
@@ -379,7 +411,7 @@ type Event struct {
 	Op        string          `json:"op"`
 	Task      string          `json:"task,omitempty"`
 	Question  string          `json:"question,omitempty"`
-	Summary   string          `json:"summary"` // one readable line, e.g. "claim expired after 8h without a write"
+	Summary   string          `json:"summary"` // one readable line, e.g. "claim by a3f2 expired after 8h without a write"
 	Data      json.RawMessage `json:"data,omitempty"`
 }
 
@@ -394,25 +426,27 @@ type Candidate struct {
 	Actor    string     `json:"actor"`
 	Session  string     `json:"session,omitempty"`
 	FiledAt  time.Time  `json:"filed_at"`
-	Outcome  string     `json:"outcome,omitempty"` // for a closed match, so a regression can be reopened
+	Outcome  string     `json:"outcome,omitempty"` // for a done match, so a regression can be reopened
+	Reason   string     `json:"reason,omitempty"`  // for a canceled match, why it was canceled
 	ClosedAt *time.Time `json:"closed_at,omitempty"`
 }
 
-// Omitted counts what a brief left out to stay inside its token budget.
+// Omitted counts what a result left out to stay inside its token budget.
 type Omitted struct {
-	Notes   int `json:"notes,omitempty"`
-	Lessons int `json:"lessons,omitempty"`
-	History int `json:"history,omitempty"`
-	Other   int `json:"other,omitempty"`
+	Notes   int  `json:"notes,omitempty"`
+	Lessons int  `json:"lessons,omitempty"`
+	History int  `json:"history,omitempty"`
+	Links   int  `json:"links,omitempty"`   // children and linked tasks not listed
+	WhyCut  bool `json:"why_cut,omitempty"` // a why text was shortened
 }
 
 // GoalRef is an ancestor of a task: the goal it belongs to.
 type GoalRef struct {
-	ID       string   `json:"id"`
-	Title    string   `json:"title"`
-	Status   string   `json:"status"`
-	Why      string   `json:"why,omitempty"`
-	DoneWhen []string `json:"done_when,omitempty"`
+	ID       string      `json:"id"`
+	Title    string      `json:"title"`
+	Status   string      `json:"status"`
+	Why      string      `json:"why,omitempty"`
+	DoneWhen []Criterion `json:"done_when,omitempty"`
 }
 
 // Brief is everything a session with no memory needs to pick a task up.
@@ -423,14 +457,14 @@ type Brief struct {
 	Blocks    []TaskSummary `json:"blocks,omitempty"`
 	Children  []TaskSummary `json:"children,omitempty"`
 	Related   []TaskSummary `json:"related,omitempty"`
-	Questions []Question    `json:"questions,omitempty"`
-	Notes     []Note        `json:"notes,omitempty"`   // newest first; the latest handoff always kept
-	Lessons   []Lesson      `json:"lessons,omitempty"` // the few that match this task
-	History   []Event       `json:"history,omitempty"` // newest first: claims, releases, expiries, reopens
+	Questions []Question    `json:"questions,omitempty"` // open ones and answered ones, newest first
+	Notes     []Note        `json:"notes,omitempty"`     // newest first; the latest handoff an actor wrote is always kept
+	Lessons   []Lesson      `json:"lessons,omitempty"`   // the few that match this task
+	History   []Event       `json:"history,omitempty"`   // newest first: claims, releases, expiries, reopens
 	Omitted   *Omitted      `json:"omitted,omitempty"`
 }
 
-// QueueCounts summarises open work by derived state.
+// QueueCounts summarises live work by derived state.
 type QueueCounts struct {
 	Ready      int `json:"ready"`
 	Active     int `json:"active"`
@@ -445,8 +479,9 @@ type QueueCounts struct {
 // Operations
 // ---------------------------------------------------------------------------------------
 
-// AddArgs files a task. When strong duplicate candidates exist and none of New, DupOf or
-// Related is given, nothing is created and the call fails with CodeCandidates.
+// AddArgs files a task. When a strong duplicate candidate exists that is named by
+// neither DupOf nor Related, and New is not set, nothing is created and the call fails
+// with CodeCandidates.
 type AddArgs struct {
 	Title     string   `json:"title"`
 	Why       string   `json:"why,omitempty"`
@@ -455,7 +490,7 @@ type AddArgs struct {
 	Parent    string   `json:"parent,omitempty"`
 	Blocks    []string `json:"blocks,omitempty"`
 	BlockedBy []string `json:"blocked_by,omitempty"`
-	Related   []string `json:"related,omitempty"` // also acknowledges duplicate candidates
+	Related   []string `json:"related,omitempty"` // also acknowledges those tasks as duplicate candidates
 	Labels    []string `json:"labels,omitempty"`
 	Paths     []string `json:"paths,omitempty"`
 	Keywords  []string `json:"keywords,omitempty"`
@@ -467,10 +502,14 @@ type AddArgs struct {
 
 // AddResult reports what add did: exactly one of Created or Noted is set.
 type AddResult struct {
-	Created *TaskSummary `json:"created,omitempty"`
-	Noted   *Noted       `json:"noted,omitempty"`   // --dup-of: the report became a note
-	Similar []Candidate  `json:"similar,omitempty"` // strong candidates the caller overrode
-	Hints   []string     `json:"hints,omitempty"`
+	Created     *TaskSummary `json:"created,omitempty"`
+	Noted       *Noted       `json:"noted,omitempty"`        // --dup-of: the report became a note
+	Similar     []Candidate  `json:"similar,omitempty"`      // strong candidates the caller overrode with --new
+	Split       string       `json:"split,omitempty"`        // parent the caller held; its claim was given back because it now has children
+	CheckFailed string       `json:"check_failed,omitempty"` // goal whose completion check this new child fails
+	Raised      []Question   `json:"raised,omitempty"`       // problems the retry cap raised
+	NotApplied  []string     `json:"not_applied,omitempty"`  // --dup-of: parts of the report that were not copied to the task
+	Hints       []string     `json:"hints,omitempty"`
 }
 
 // Noted says where a duplicate report was recorded.
@@ -495,22 +534,30 @@ const (
 	CheckSelf        = "self"
 )
 
+// Skipped is a ready task that `claim --next` passed over for the calling session.
+type Skipped struct {
+	ID     string `json:"id"`
+	Reason string `json:"reason"` // "you did its children" or "you released it"
+}
+
 // ClaimResult carries the brief of the claimed task. Claimed is false, with no error,
 // when Next found nothing to hand out.
 type ClaimResult struct {
-	Claimed bool         `json:"claimed"`
-	Already bool         `json:"already,omitempty"` // this session already held it; nothing changed
-	Check   string       `json:"check,omitempty"`   // set when the task is a goal up for its completion check
-	Brief   *Brief       `json:"brief,omitempty"`
-	Queue   *QueueCounts `json:"queue,omitempty"`   // when nothing was claimed: where the open work is
-	Skipped []string     `json:"skipped,omitempty"` // ready goals passed over because this session did their children
+	Claimed  bool          `json:"claimed"`
+	Already  bool          `json:"already,omitempty"` // this session already held it; nothing changed
+	Check    string        `json:"check,omitempty"`   // set when the task is a goal up for its completion check
+	Brief    *Brief        `json:"brief,omitempty"`
+	AlsoHeld []TaskSummary `json:"also_held,omitempty"` // other tasks this session holds
+	Skipped  []Skipped     `json:"skipped,omitempty"`
+	Queue    *QueueCounts  `json:"queue,omitempty"` // when nothing was claimed: where the live work is
+	Held     []TaskSummary `json:"held,omitempty"`  // when nothing was claimed: tasks other sessions hold
 }
 
 // ShowArgs asks for one task, question or lesson by id.
 type ShowArgs struct {
 	ID        string `json:"id"`
 	MaxTokens int    `json:"max_tokens,omitempty"`
-	Notes     int    `json:"notes,omitempty"` // 0 default, -1 all
+	Notes     int    `json:"notes,omitempty"` // 0 default, -1 all (exempt from the budget)
 }
 
 // ShowResult has exactly one field set, according to the id's prefix.
@@ -534,13 +581,13 @@ type NoteArgs struct {
 }
 
 type NoteResult struct {
-	NoteID     int64     `json:"note_id"`
-	Task       string    `json:"task,omitempty"`
-	Kind       string    `json:"kind"`
-	Lesson     string    `json:"lesson,omitempty"`     // id of the lesson created
-	Superseded string    `json:"superseded,omitempty"` // id of the lesson it replaces
-	Released   bool      `json:"released,omitempty"`   // a handoff gave the claim back
-	Raised     *Question `json:"raised,omitempty"`     // the retry cap raised a problem
+	NoteID     int64      `json:"note_id"`
+	Task       string     `json:"task,omitempty"`
+	Kind       string     `json:"kind"`
+	Lesson     string     `json:"lesson,omitempty"`     // id of the lesson created
+	Superseded string     `json:"superseded,omitempty"` // id of the lesson it replaces
+	Released   bool       `json:"released,omitempty"`   // a handoff gave the claim back
+	Raised     []Question `json:"raised,omitempty"`     // problems the retry cap raised
 }
 
 // UpdateArgs edits fields and links. Pointer fields are unchanged when nil.
@@ -551,7 +598,7 @@ type UpdateArgs struct {
 	Priority      *int     `json:"priority,omitempty"`
 	Parent        *string  `json:"parent,omitempty"` // "none" clears it
 	AddDoneWhen   []string `json:"add_done_when,omitempty"`
-	DropDoneWhen  []int    `json:"drop_done_when,omitempty"` // 1-based positions
+	DropDoneWhen  []int    `json:"drop_done_when,omitempty"` // criterion numbers as shown by show
 	AddBlocks     []string `json:"add_blocks,omitempty"`
 	DropBlocks    []string `json:"drop_blocks,omitempty"`
 	AddBlockedBy  []string `json:"add_blocked_by,omitempty"`
@@ -565,13 +612,14 @@ type UpdateArgs struct {
 	AddKeywords   []string `json:"add_keywords,omitempty"`
 	DropKeywords  []string `json:"drop_keywords,omitempty"`
 	Release       bool     `json:"release,omitempty"`
+	For           string   `json:"for,omitempty"` // with Release: the person who said to free another session's claim
 }
 
 type UpdateResult struct {
 	Task     TaskSummary `json:"task"`
 	Changed  []string    `json:"changed,omitempty"` // names of what changed, e.g. "priority", "blocks"
 	Released bool        `json:"released,omitempty"`
-	Raised   *Question   `json:"raised,omitempty"` // the retry cap raised a problem
+	Raised   []Question  `json:"raised,omitempty"` // problems the retry cap raised
 }
 
 // DoneArgs closes a task with a one-line outcome and the evidence for it.
@@ -583,11 +631,10 @@ type DoneArgs struct {
 }
 
 type DoneResult struct {
-	Task            TaskSummary   `json:"task"`
-	Already         bool          `json:"already,omitempty"` // this session had already closed it
-	Check           string        `json:"check,omitempty"`   // for a goal: independent or self
-	NowReady        []TaskSummary `json:"now_ready,omitempty"`
-	ClosedQuestions []string      `json:"closed_questions,omitempty"`
+	Task     TaskSummary   `json:"task"`
+	Already  bool          `json:"already,omitempty"` // this session had already closed it
+	Check    string        `json:"check,omitempty"`   // for a goal: independent or self
+	NowReady []TaskSummary `json:"now_ready,omitempty"`
 }
 
 // ReopenArgs sends a done task back with the specific failure, or undoes a cancel or merge.
@@ -598,9 +645,10 @@ type ReopenArgs struct {
 
 type ReopenResult struct {
 	Task        TaskSummary `json:"task"`
-	Already     bool        `json:"already,omitempty"`      // it was already open
+	Already     bool        `json:"already,omitempty"`      // this session had just reopened it; nothing changed
 	Undid       string      `json:"undid,omitempty"`        // "cancel" or "merge"
 	Restored    []string    `json:"restored,omitempty"`     // what an undo put back
+	Reopened    []string    `json:"reopened,omitempty"`     // done ancestors that became live again with it
 	CheckFailed string      `json:"check_failed,omitempty"` // goal whose completion check this fails
 	Raised      []Question  `json:"raised,omitempty"`       // problems the retry cap raised
 }
@@ -612,27 +660,31 @@ type CancelArgs struct {
 	Reason    string `json:"reason,omitempty"`
 	DupOf     string `json:"dup_of,omitempty"`
 	For       string `json:"for,omitempty"`
-	Confirmed string `json:"confirmed,omitempty"` // id of an answered question that approved it
+	Confirmed string `json:"confirmed,omitempty"` // id of a question a person answered that approved it
 }
 
 type CancelResult struct {
 	Task       TaskSummary `json:"task"`
 	Already    bool        `json:"already,omitempty"`
 	MergedInto string      `json:"merged_into,omitempty"`
-	Moved      []string    `json:"moved,omitempty"`   // what a merge moved to the surviving task
-	Orphans    []string    `json:"orphans,omitempty"` // open children left behind
-	Undo       string      `json:"undo"`              // the command that reverses this
+	Moved      []string    `json:"moved,omitempty"`     // what a merge moved to the surviving task
+	Left       []string    `json:"left,omitempty"`      // links a merge left behind because moving them would loop
+	Orphans    []string    `json:"orphans,omitempty"`   // live children left behind
+	Questions  []string    `json:"questions,omitempty"` // unanswered questions that went quiet with the task
+	Undo       string      `json:"undo"`                // the command that reverses this
 }
 
-// AskArgs raises a question for a person, optionally parking a task on it.
+// AskArgs raises a question for a person and parks a task on it.
 type AskArgs struct {
-	Task string `json:"task,omitempty"`
-	Text string `json:"text"`
-	Kind string `json:"kind,omitempty"` // question (default), problem or approval
+	Task    string `json:"task,omitempty"` // empty: the one task this session holds, if any
+	Text    string `json:"text"`
+	Kind    string `json:"kind,omitempty"`    // question (default), problem or approval
+	General bool   `json:"general,omitempty"` // about no task, even while holding one
 }
 
 type AskResult struct {
 	Question Question `json:"question"`
+	Already  bool     `json:"already,omitempty"`  // the same question is already open on that task
 	Parked   string   `json:"parked,omitempty"`   // the task that left the ready queue
 	Released bool     `json:"released,omitempty"` // the caller's claim on it was given back
 }
@@ -668,17 +720,20 @@ type ReadyResult struct {
 const (
 	FindingDuplicates  = "duplicates"
 	FindingNoCriteria  = "no-criteria"
-	FindingStuck       = "stuck"
 	FindingOrphaned    = "orphaned"
-	FindingOldQuestion = "old-question"
+	FindingStuck       = "stuck"        // waits on a person
+	FindingOldQuestion = "old-question" // waits on a person
 )
 
-// Finding is one thing wrong with the backlog, with the commands that would fix it.
+// Finding is one thing wrong with the backlog. Findings an agent can fix carry the
+// commands that would fix them; findings that wait on a person carry WaitingOn instead
+// and do not count toward Total.
 type Finding struct {
-	Kind    string   `json:"kind"`
-	IDs     []string `json:"ids"`
-	Reason  string   `json:"reason"`
-	Suggest []string `json:"suggest"`
+	Kind      string   `json:"kind"`
+	IDs       []string `json:"ids"`
+	Reason    string   `json:"reason"`
+	Suggest   []string `json:"suggest,omitempty"`
+	WaitingOn string   `json:"waiting_on,omitempty"` // question id a person has to answer
 }
 
 type GroomArgs struct {
@@ -686,8 +741,9 @@ type GroomArgs struct {
 }
 
 type GroomResult struct {
-	Findings []Finding `json:"findings"`
-	Total    int       `json:"total"`
+	Findings []Finding `json:"findings"` // fixable ones first, then those waiting on a person
+	Total    int       `json:"total"`    // findings an agent can fix; zero means the backlog is clean
+	Waiting  int       `json:"waiting"`  // findings that wait on a person
 }
 
 // DigestArgs asks for the summary a person reads. SinceSeconds is the window length;
@@ -710,6 +766,8 @@ type DigestResult struct {
 	Until         time.Time     `json:"until"`
 	NeedsYou      []Question    `json:"needs_you"`
 	NeedsYouTotal int           `json:"needs_you_total"`
+	Unready       []TaskSummary `json:"unready"` // filed by a person, not handed out for want of done-when
+	UnreadyTotal  int           `json:"unready_total"`
 	Done          []TaskSummary `json:"done"`
 	DoneTotal     int           `json:"done_total"`
 	Stuck         []StuckTask   `json:"stuck"`
@@ -729,23 +787,28 @@ type PrimeArgs struct {
 // PrimeClaim is a task the calling session holds, with the note to resume from.
 type PrimeClaim struct {
 	Task     TaskSummary `json:"task"`
-	LastNote *Note       `json:"last_note,omitempty"`
+	LastNote *Note       `json:"last_note,omitempty"` // the newest handoff or progress note an actor wrote
 }
 
+// PrimeResult is the session briefing. session_start returns the same shape.
 type PrimeResult struct {
 	Project       string        `json:"project"`
+	Now           time.Time     `json:"now"`
 	Actor         Meta          `json:"actor"`
 	Claims        []PrimeClaim  `json:"claims"`
-	Ready         []TaskSummary `json:"ready"` // the top of the queue
+	Reclaimed     []string      `json:"reclaimed,omitempty"` // session_start on resume: claims taken back
+	Released      []TaskSummary `json:"released"`            // released by this session and still unclaimed
+	Ready         []TaskSummary `json:"ready"`               // the top of the queue
 	ReadyTotal    int           `json:"ready_total"`
 	Questions     []Question    `json:"questions"` // open ones, most blocking first
 	QuestionsOpen int           `json:"questions_open"`
-	GroomFindings int           `json:"groom_findings"`
-	Lessons       []Lesson      `json:"lessons,omitempty"` // matching the claimed tasks
+	GroomFindings int           `json:"groom_findings"` // findings an agent can fix
+	Lessons       []Lesson      `json:"lessons,omitempty"`
 	Queue         QueueCounts   `json:"queue"`
+	Omitted       *Omitted      `json:"omitted,omitempty"`
 }
 
-// QueryArgs runs read-only SQL over the documented views.
+// QueryArgs runs one read-only SELECT over the documented views.
 type QueryArgs struct {
 	SQL   string `json:"sql"`
 	Limit int    `json:"limit,omitempty"`
@@ -778,10 +841,10 @@ type ExportResult struct {
 	Events        []Event      `json:"events"`
 }
 
-// SessionStartArgs is sent by the session-start hook: renew the session's claims and
-// return the same briefing as prime.
+// SessionStartArgs is sent by the session-start hook: renew the session's claims, take
+// back the ones its own session end released (Source "resume"), and return the briefing.
 type SessionStartArgs struct {
-	Source    string `json:"source,omitempty"` // startup, resume, clear, compact
+	Source    string `json:"source,omitempty"` // startup, resume, clear, compact, fork
 	Limit     int    `json:"limit,omitempty"`
 	MaxTokens int    `json:"max_tokens,omitempty"`
 }
@@ -801,12 +864,27 @@ type SessionEndResult struct {
 	Released []ReleasedClaim `json:"released"`
 }
 
-// InfoArgs asks for store facts.
-type InfoArgs struct{}
+// ---------------------------------------------------------------------------------------
+// Results of commands that are not operations (they never reach the core); typed here so
+// that --json output is stable.
+// ---------------------------------------------------------------------------------------
 
-type InfoResult struct {
-	Project       string `json:"project"`
-	SchemaVersion int    `json:"schema_version"`
-	Tasks         int    `json:"tasks"`
-	Version       string `json:"version"`
+// InitAction is one path `init` looked at.
+type InitAction struct {
+	Path   string `json:"path"`
+	Action string `json:"action"` // created, updated, unchanged, removed, skipped
+	Note   string `json:"note,omitempty"`
+}
+
+type InitResult struct {
+	Project string       `json:"project"`
+	Root    string       `json:"root"`
+	Actions []InitAction `json:"actions"`
+	Next    []string     `json:"next,omitempty"` // what a person still has to do
+}
+
+type VersionResult struct {
+	Name    string `json:"name"`
+	Version string `json:"version"`
+	Schema  int    `json:"schema"`
 }

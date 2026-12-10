@@ -29,6 +29,18 @@ func DataDirName() string { return Name }
 // (claim expiry, retry-cap problems).
 func SystemActor() string { return Name }
 
+// Cmd renders a command line for hints, suggestions and help text, so that no other
+// package spells the name: Cmd("reopen", "T-41") is "tq reopen T-41".
+func Cmd(args ...string) string {
+	if len(args) == 0 {
+		return Name
+	}
+	return Name + " " + strings.Join(args, " ")
+}
+
+// SkillName is the name of the installed skill and of its directory.
+func SkillName() string { return Name }
+
 // MarkerBegin and MarkerEnd delimit the block the tool manages inside shared files
 // such as AGENTS.md, so init is idempotent and init --remove takes out only its own text.
 func MarkerBegin() string { return "<!-- " + Name + ":begin -->" }
