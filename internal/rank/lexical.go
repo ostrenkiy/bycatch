@@ -17,8 +17,9 @@ const (
 	// strongMargin decides "likely the same work": the title terms two tasks share must
 	// outweigh the title terms only one of them has by this much. A term weighs 1 when no
 	// stored task mentions it and less the more of them do, so the margin reads as "one
-	// and a bit rare words more in common than apart". Chosen by cross-validation on the
-	// development fixture (TestMarginCrossValidation).
+	// and a bit rare words more in common than apart". On the development fixture every
+	// value from 0.75 to 1.25 gives the same result; it stands at the cautious end
+	// because a wrong stop costs more than a missed one (TestMarginCrossValidation).
 	strongMargin = 1.25
 
 	searchLimit = 30 // candidates taken from the full-text index, best match first
@@ -286,39 +287,26 @@ type candidate struct {
 // and neither d.Exclude nor a task merged into another (its title lives on as an alias
 // of the survivor).
 func candidates(ctx context.Context, q Queryer, d Draft, query string, closedSince time.Time) ([]candidate, error) {
-	const live = `t.id <> ? AND t.dup_of IS NULL AND (t.status IN ('open','active') OR t.closed_at >= ?)`
-	paths := withParents(d.Paths)
-	var sources []string
-	var args []any
-	if query != "" {
-		sources = append(sources, `
-SELECT id FROM (SELECT s.rowid AS id FROM task_search s JOIN task t ON t.id = s.rowid
-                 WHERE task_search MATCH ? AND `+live+` ORDER BY s.rank LIMIT ?)`)
-		args = append(args, query, d.Exclude, closedSince.Unix(), searchLimit)
+	if query == "" {
+		query = `""` // matches nothing: siblings and paths may still find candidates
 	}
-	if d.Parent != 0 {
-		sources = append(sources, `
-SELECT id FROM (SELECT id FROM task WHERE parent_id = ? ORDER BY id DESC LIMIT ?)`)
-		args = append(args, d.Parent, extraLimit)
-	}
-	if len(d.Paths) > 0 {
-		sources = append(sources, `
-SELECT id FROM (SELECT task_id AS id FROM tag WHERE kind = 'path' AND value IN (SELECT value FROM json_each(?))
-                 ORDER BY task_id DESC LIMIT ?)`)
-		args = append(args, paths, extraLimit)
-	}
-	if len(sources) == 0 {
-		return nil, nil
-	}
+	const live = `t.id <> ?4 AND t.dup_of IS NULL AND (t.status IN ('open','active') OR t.closed_at >= ?5)`
 	rows, err := q.QueryContext(ctx, `
-SELECT t.id, t.title, s.tags, COALESCE(t.parent_id = ?, 0),
+SELECT t.id, t.title, COALESCE(s.tags, ''), COALESCE(t.parent_id = ?1, 0),
        EXISTS (SELECT 1 FROM tag g WHERE g.task_id = t.id AND g.kind = 'path'
-                  AND g.value IN (SELECT value FROM json_each(?)))
-  FROM (`+strings.Join(sources, " UNION ")+`) hit
+                  AND g.value IN (SELECT value FROM json_each(?2)))
+  FROM (SELECT id FROM (SELECT s.rowid AS id FROM task_search s JOIN task t ON t.id = s.rowid
+                         WHERE task_search MATCH ?3 AND `+live+` ORDER BY s.rank LIMIT ?6)
+        UNION
+        SELECT id FROM (SELECT id FROM task WHERE parent_id = ?1 ORDER BY id DESC LIMIT ?7)
+        UNION
+        SELECT id FROM (SELECT task_id AS id FROM tag
+                         WHERE kind = 'path' AND value IN (SELECT value FROM json_each(?2))
+                         ORDER BY task_id DESC LIMIT ?7)) hit
   JOIN task t ON t.id = hit.id
   JOIN task_search s ON s.rowid = t.id
  WHERE `+live+`
- ORDER BY t.id`, append(append([]any{d.Parent, paths}, args...), d.Exclude, closedSince.Unix())...)
+ ORDER BY t.id`, d.Parent, withParents(d.Paths), query, d.Exclude, closedSince.Unix(), searchLimit, extraLimit)
 	if err != nil {
 		return nil, err
 	}
