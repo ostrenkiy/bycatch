@@ -118,8 +118,9 @@ func (p pending) holdsTask() bool {
 }
 
 // sqlNeedsPerson is the open_questions view read from the tables: unanswered, and about
-// no task or about a live one. It has no ORDER BY on purpose: with one, the planner may
-// walk every question ever asked in id order rather than use the index on the status.
+// no task or about a live one. It has no ORDER BY: the rows are few and are sorted
+// here, which leaves the planner no reason to walk every question ever asked in id
+// order instead of using the index on the status.
 const sqlNeedsPerson = questionSelect + ` WHERE q.status = 'open' AND (q.task_id IS NULL OR t.status IN ('open','active'))`
 
 // needsPerson loads the questions that need a person now, oldest first, each with its
