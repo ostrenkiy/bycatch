@@ -269,6 +269,15 @@ func TestSiblingsAndPathsAreCandidates(t *testing.T) {
 	if m := find(ms, samePath); m.Strong || !reflect.DeepEqual(m.Reasons, []string{"shared words: client", "same path"}) {
 		t.Errorf("same path: %+v", m)
 	}
+	// What is filed for a directory shares a path with the files below it.
+	area := addTask(t, db, testTask{Title: "Backfill created_by", Paths: []string{"migrations/"}})
+	ms = duplicates(t, db, Draft{Title: "Add the tenant index", Paths: []string{"migrations/0042_tenant_index.sql"}})
+	if m := find(ms, area); !reflect.DeepEqual(m.Reasons, []string{"same path"}) {
+		t.Errorf("file below a stored directory: %+v", ms)
+	}
+	if got, want := withParents([]string{"a/b/c.go", "/x/"}), `["a/b/c.go","a/b/c.go/","a/b","a/b/","a","a/","/x","/x/"]`; got != want {
+		t.Errorf("withParents = %s, want %s", got, want)
+	}
 	// A shared path makes a candidate, never a strong one on its own: two changes to
 	// one file are usually two pieces of work.
 	ms = duplicates(t, db, Draft{Title: "Shared HTTP client should send a User-Agent header", Paths: []string{"pkg/httpx/client.go"}})
@@ -309,11 +318,11 @@ func TestSharedScopeIsNoEvidence(t *testing.T) {
 	if e := newDoc("orders table:", ""); sharedScope(e, e) != 0 {
 		t.Error("a title that is only a scope has nothing else to compare")
 	}
-	// A weigher that knows no term and is never asked: every weight is guessed as 1.
-	one := &weigher{known: map[string]float64{}}
+	// A weigher that has every term on record as mentioned by none of one task: weight 1.
+	one := &weigher{tasks: 1, known: map[string]float64{}}
 	for _, d := range []doc{a, b} {
 		for _, t := range d.title {
-			one.known[t.key] = 1
+			one.known[t.key] = 0
 		}
 	}
 	if c := overlap(b, a, sharedScope(a, b), one, 0); c.shared != 2 || c.alone != 1 || c.gaps != 1 || c.before != "=id" ||
@@ -361,7 +370,14 @@ func TestSearchSkipsCommonTerms(t *testing.T) {
 	if !strings.Contains(query, " AND ") || strings.Count(query, `"module"`) != 1 {
 		t.Errorf("common terms must only rank, not select: %s", query)
 	}
-	ms := duplicates(t, db, Draft{Title: "zebra exporter module test"})
+	// In a small store nothing is common enough to set aside.
+	few := newStore(t)
+	related := addTask(t, few, testTask{Title: "Fix flaky login test"})
+	ms := duplicates(t, few, Draft{Title: "login test for the new zebra exporter module and its importer"})
+	if m := find(ms, related); m.TaskID == 0 || m.Strong {
+		t.Errorf("a task that shares two words is a candidate, not a strong one: %+v", ms)
+	}
+	ms = duplicates(t, db, Draft{Title: "zebra exporter module test"})
 	if len(ms) == 0 || ms[0].TaskID != want || !ms[0].Strong {
 		t.Errorf("want task %d first and strong, got %+v", want, ms)
 	}
@@ -470,5 +486,9 @@ func TestLessons(t *testing.T) {
 	}
 	if got, want := lessons(Draft{Paths: []string{"internal/auth/session.go"}}, 3), []int64{both, path}; !reflect.DeepEqual(got, want) {
 		t.Errorf("by path alone: %v, want %v", got, want)
+	}
+	area := addLesson(t, db, "Everything under auth needs the audit hook", nil, nil, []string{"internal/auth"})
+	if got, want := lessons(Draft{Paths: []string{"internal/auth/token.go"}}, 3), []int64{area}; !reflect.DeepEqual(got, want) {
+		t.Errorf("a lesson for a directory bears on the files below it: %v, want %v", got, want)
 	}
 }
