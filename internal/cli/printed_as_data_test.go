@@ -5,12 +5,14 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"go/ast"
 	"go/parser"
 	"go/token"
 	"io"
 	"path/filepath"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -172,28 +174,124 @@ func TestNoFileNamesTheProcessStreams(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		ast.Inspect(f, func(n ast.Node) bool {
-			switch x := n.(type) {
-			case *ast.SelectorExpr:
-				pkg, ok := x.X.(*ast.Ident)
-				if !ok {
-					return true
-				}
-				where := fset.Position(x.Pos())
-				switch {
-				case pkg.Name == "os" && (x.Sel.Name == "Stdout" || x.Sel.Name == "Stderr" || x.Sel.Name == "NewFile"):
-					t.Errorf("%s: os.%s: print through the Context's writers, which sanitise", where, x.Sel.Name)
-				case pkg.Name == "fmt" && (x.Sel.Name == "Print" || x.Sel.Name == "Printf" || x.Sel.Name == "Println"):
-					t.Errorf("%s: fmt.%s writes to the process's stdout: use c.Printf or c.Println", where, x.Sel.Name)
-				}
-			case *ast.CallExpr:
-				if id, ok := x.Fun.(*ast.Ident); ok && (id.Name == "print" || id.Name == "println") {
-					t.Errorf("%s: %s writes to the process's stderr", fset.Position(x.Pos()), id.Name)
+		for _, use := range processStreamUses(fset, f) {
+			t.Error(use)
+		}
+	}
+
+	// The guard sees each way around the writers, under whatever name a file imports
+	// the package that leads there, and lets the ways through them pass.
+	uses := func(src string) []string {
+		t.Helper()
+		f, err := parser.ParseFile(token.NewFileSet(), "cmd_example.go", "package cli\n"+src, parser.SkipObjectResolution)
+		if err != nil {
+			t.Fatalf("the example does not parse: %v\n%s", err, src)
+		}
+		return processStreamUses(token.NewFileSet(), f)
+	}
+	for what, src := range map[string]string{
+		"the stream by name":               `import "os"; func f() { os.Stdout.WriteString("x") }`,
+		"the other stream":                 `import ("fmt"; "os"); func f() { fmt.Fprintln(os.Stderr, "x") }`,
+		"a file made of the descriptor":    `import "os"; func f() { os.NewFile(1, "out").WriteString("x") }`,
+		"the package under another name":   `import stdos "os"; func f() { stdos.Stdout.WriteString("x") }`,
+		"the package without a name":       `import . "os"; func f() { Stdout.WriteString("x") }`,
+		"printing without a writer":        `import "fmt"; func f() { fmt.Println("x") }`,
+		"printing under another name":      `import format "fmt"; func f() { format.Printf("x") }`,
+		"the standard logger":              `import "log"; func f() { log.Printf("x") }`,
+		"the standard logger, handed on":   `import "log"; func f() { log.Default().Print("x") }`,
+		"the standard logger's own writer": `import "log"; func f() { log.Writer().Write(nil) }`,
+		"a logger that ends the process":   `import l "log"; func f() { l.Fatalf("x") }`,
+		"the built-in print":               `func f() { println("x") }`,
+		"the terminal as a file":           `import "os"; func f() { os.OpenFile("/dev/tty", 1, 0) }`,
+		"the stream as a file":             `import "os"; func f() { os.Create("/dev/stderr") }`,
+	} {
+		if len(uses(src)) == 0 {
+			t.Errorf("%s is not seen: %s", what, src)
+		}
+	}
+	for what, src := range map[string]string{
+		"the writers of the Context":    `import "fmt"; func f(c *Context) { fmt.Fprintf(c.Stdout, "x"); fmt.Fprintln(c.Stderr, "x"); c.Printf("x") }`,
+		"a logger on a writer":          `import "log"; func f(c *Context) { log.New(c.Stderr, "", 0).Printf("x") }`,
+		"other things of the packages":  `import ("fmt"; "os"); func f() string { dir, _ := os.Getwd(); return fmt.Sprint(dir, os.Getenv("HOME")) }`,
+		"a field that is called Stdout": `func f(c *Context) { _ = c.app.Stdout; var os struct{ Stdout int }; _ = os.Stdout }`,
+	} {
+		if got := uses(src); len(got) != 0 {
+			t.Errorf("%s: %q", what, got)
+		}
+	}
+}
+
+// processStreamUses lists the places where a file reaches the process's own streams
+// around the writers of its Context: os.Stdout and os.Stderr, a file made of their
+// descriptors or opened by their device names, fmt's printing without a writer, the
+// standard logger and the built-in print. It goes by the package a name stands for,
+// so importing the package under another name changes nothing.
+func processStreamUses(fset *token.FileSet, f *ast.File) []string {
+	leads := map[string]map[string]string{
+		"os": {
+			"Stdout": "print through the Context's writers, which sanitise", "Stderr": "print through the Context's writers, which sanitise",
+			"NewFile": "a file made of a descriptor goes around the Context's writers",
+		},
+		"fmt": {"Print": "", "Printf": "", "Println": ""},
+		"log": {
+			"Print": "", "Printf": "", "Println": "", "Fatal": "", "Fatalf": "", "Fatalln": "", "Panic": "", "Panicf": "", "Panicln": "",
+			"Output": "", "Default": "", "Writer": "",
+		},
+	}
+	advice := map[string]string{
+		"fmt": "writes to the process's stdout: use c.Printf or c.Println",
+		"log": "is the standard logger, which writes to the process's stderr: write to c.Stderr",
+	}
+	var found []string
+	local := map[string]string{} // the name a file uses for a package that leads there
+	for _, imp := range f.Imports {
+		path, _ := strconv.Unquote(imp.Path.Value)
+		if leads[path] == nil {
+			continue
+		}
+		switch {
+		case imp.Name == nil:
+			local[path] = path
+		case imp.Name.Name == ".":
+			found = append(found, fmt.Sprintf("%s: %q is imported without a name, so its streams cannot be told from the file's own names", fset.Position(imp.Pos()), path))
+		case imp.Name.Name != "_":
+			local[imp.Name.Name] = path
+		}
+	}
+	ast.Inspect(f, func(n ast.Node) bool {
+		switch x := n.(type) {
+		case *ast.SelectorExpr:
+			pkg, ok := x.X.(*ast.Ident)
+			if !ok {
+				return true
+			}
+			path := local[pkg.Name]
+			why, banned := leads[path][x.Sel.Name]
+			if !banned {
+				return true
+			}
+			if why == "" {
+				why = advice[path]
+			}
+			found = append(found, fmt.Sprintf("%s: %s.%s: %s", fset.Position(x.Pos()), path, x.Sel.Name, why))
+		case *ast.CallExpr:
+			if id, ok := x.Fun.(*ast.Ident); ok && (id.Name == "print" || id.Name == "println") {
+				found = append(found, fmt.Sprintf("%s: %s writes to the process's stderr", fset.Position(x.Pos()), id.Name))
+			}
+		case *ast.BasicLit:
+			if x.Kind != token.STRING {
+				return true
+			}
+			text, _ := strconv.Unquote(x.Value)
+			for _, device := range []string{"/dev/stdout", "/dev/stderr", "/dev/tty", "/dev/fd/", "/proc/self/fd/"} {
+				if strings.HasPrefix(text, device) {
+					found = append(found, fmt.Sprintf("%s: %q names a stream of the process as a file: print through the Context's writers", fset.Position(x.Pos()), text))
 				}
 			}
-			return true
-		})
-	}
+		}
+		return true
+	})
+	return found
 }
 
 // An error is remote text too: its message and its hints, from the core or a server.

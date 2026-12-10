@@ -124,7 +124,8 @@
 //     invisible and every byte that is not UTF-8 comes out in escaped form (\x1b,
 //     \u202e, \xff), the zero-width joiner of an emoji sequence included. A command
 //     has no other way to the process's streams, and a test fails if a file of this
-//     package names os.Stdout or calls fmt.Print.
+//     package names os.Stdout, calls fmt.Print or uses the standard logger, under
+//     whatever name it imports the package.
 //   - c.PrintJSON escapes the same characters as \uXXXX inside the strings of the
 //     document, which still decodes to the same values. A command that prints JSON as
 //     text, as export does, passes it through escapeJSON first.
