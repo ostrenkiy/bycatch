@@ -4,8 +4,10 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -241,6 +243,252 @@ func TestProjectFileCannotNameAServer(t *testing.T) {
 			t.Errorf("%s: hints = %q, want the list of keys alone", key, e.Hints)
 		}
 	}
+}
+
+// The project file may come from a repository the user does not control (DESIGN section
+// 2). That is why it cannot name a server, and for the same reason it cannot be something
+// that never answers, never ends, or costs more to refuse than a command may cost: what
+// bears the file's name is a regular file of at most MaxFileBytes, or the command stops
+// with an error that says so, and nothing of it is read. Git stores a link to a device,
+// or megabytes of nested brackets, in a few bytes.
+func TestProjectFileIsASmallRegularFile(t *testing.T) {
+	file := brand.ProjectFile()
+
+	// find runs Find where it cannot hold the test up: on a file that is not one to
+	// read, a Find that goes in would wait for ever.
+	find := func(t *testing.T, env Env, dir string, unblock func()) (*Location, error) {
+		t.Helper()
+		type found struct {
+			loc *Location
+			err error
+		}
+		done := make(chan found, 1)
+		go func() {
+			loc, err := Find(env, dir)
+			done <- found{loc, err}
+		}()
+		select {
+		case f := <-done:
+			return f.loc, f.err
+		case <-time.After(3 * time.Second):
+			if unblock != nil {
+				unblock()
+			}
+			t.Fatalf("Find was still waiting for %s after 3s: a command run here would never return", file)
+			return nil, nil
+		}
+	}
+	// refused asserts a usage error that names the file and says what is wrong with it.
+	refused := func(t *testing.T, err error, path, why string) {
+		t.Helper()
+		e := wantError(t, err, api.CodeUsage)
+		if !strings.Contains(e.Message, path) || !strings.Contains(e.Message, why) || !strings.Contains(e.Message, "was not read") {
+			t.Errorf("message %q should name %s and say %q", e.Message, path, why)
+		}
+	}
+	// pipeAt makes a named pipe, and returns what lets go of a reader that waits on it.
+	pipeAt := func(t *testing.T, path string) (unblock func()) {
+		t.Helper()
+		if out, err := exec.Command("mkfifo", path).CombinedOutput(); err != nil {
+			t.Skipf("no named pipes here: %v %s", err, out)
+		}
+		return func() {
+			// Opening for writing succeeds only while a reader holds the pipe open.
+			for range 200 {
+				if w, err := os.OpenFile(path, os.O_WRONLY|syscall.O_NONBLOCK, 0); err == nil {
+					w.Close()
+					return
+				}
+				time.Sleep(10 * time.Millisecond)
+			}
+		}
+	}
+	link := func(t *testing.T, target, name string) {
+		t.Helper()
+		if err := os.Symlink(target, name); err != nil {
+			t.Skipf("no symbolic links here: %v", err)
+		}
+	}
+
+	t.Run("a named pipe is refused without waiting for a writer", func(t *testing.T) {
+		root := tree(t, map[string]string{"repo/pkg/": ""})
+		path := filepath.Join(root, "repo", file)
+		unblock := pipeAt(t, path)
+		for _, env := range []Env{{}, {EnvProject: "from-env"}} {
+			_, err := find(t, env, filepath.Join(root, "repo", "pkg"), unblock)
+			refused(t, err, path, "a named pipe")
+		}
+	})
+
+	t.Run("a link to a named pipe is refused as the pipe is", func(t *testing.T) {
+		root := tree(t, map[string]string{"repo/": ""})
+		unblock := pipeAt(t, filepath.Join(root, "pipe"))
+		path := filepath.Join(root, "repo", file)
+		link(t, filepath.Join(root, "pipe"), path)
+		_, err := find(t, Env{}, filepath.Join(root, "repo"), unblock)
+		refused(t, err, path, "a named pipe")
+	})
+
+	t.Run("a link to a device is refused, not read", func(t *testing.T) {
+		// The empty device stands in for the endless ones: were it read, it would pass
+		// for an empty file, and the test would fail without filling the memory.
+		if info, err := os.Stat(os.DevNull); err != nil || info.Mode()&os.ModeDevice == 0 {
+			t.Skipf("%s is not a device here", os.DevNull)
+		}
+		root := tree(t, map[string]string{"repo/": ""})
+		path := filepath.Join(root, "repo", file)
+		link(t, os.DevNull, path)
+		_, err := find(t, Env{}, filepath.Join(root, "repo"), nil)
+		refused(t, err, path, "a device")
+	})
+
+	t.Run("it is refused, not walked past", func(t *testing.T) {
+		// The file further up is a good one. The search does not go on to it as if the
+		// nearer one were not there.
+		root := tree(t, map[string]string{"outer/" + file: `project = "outer-1a2b"`, "outer/inner/": ""})
+		path := filepath.Join(root, "outer", "inner", file)
+		unblock := pipeAt(t, path)
+		loc, err := find(t, Env{}, filepath.Join(root, "outer", "inner"), unblock)
+		refused(t, err, path, "a named pipe")
+		if loc != nil {
+			t.Errorf("Find = %+v", *loc)
+		}
+	})
+
+	t.Run("a link to a regular file is followed", func(t *testing.T) {
+		root := tree(t, map[string]string{"shared.toml": `project = "shared-0001"`, "repo/": ""})
+		path := filepath.Join(root, "repo", file)
+		link(t, filepath.Join(root, "shared.toml"), path)
+		loc, err := find(t, Env{}, filepath.Join(root, "repo"), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if want := (Location{Project: "shared-0001", Root: filepath.Join(root, "repo"), File: path}); *loc != want {
+			t.Errorf("Find = %+v, want %+v", *loc, want)
+		}
+	})
+
+	// padded returns a project file of exactly size bytes: the one line that matters
+	// and comments after it.
+	padded := func(size int) string {
+		var b strings.Builder
+		b.WriteString("project = \"p-1\"\n")
+		for b.Len() < size {
+			switch left := size - b.Len(); left {
+			case 1:
+				b.WriteString("\n")
+			case 2:
+				b.WriteString("#\n")
+			default:
+				b.WriteString("# " + strings.Repeat("x", min(61, left-3)) + "\n")
+			}
+		}
+		return b.String()
+	}
+
+	t.Run("a file up to the limit is read", func(t *testing.T) {
+		root := tree(t, map[string]string{file: padded(MaxFileBytes)})
+		loc, err := Find(Env{}, root)
+		if err != nil || loc.Project != "p-1" {
+			t.Errorf("a file of %d bytes: %+v, %v", MaxFileBytes, loc, err)
+		}
+	})
+
+	t.Run("a file over the limit is refused, whatever it holds", func(t *testing.T) {
+		// Harmless text, so that the test can run: with nested brackets in place of the
+		// comments, 800 KiB take half a GiB of memory to refuse and 6 MiB end the
+		// process with a stack overflow.
+		for _, size := range []int{MaxFileBytes + 1, 2 << 20} {
+			root := tree(t, map[string]string{file: padded(size)})
+			path := filepath.Join(root, file)
+			for _, env := range []Env{{}, {EnvProject: "from-env"}} {
+				loc, err := Find(env, root)
+				refused(t, err, path, "larger than a project file may be (4 KiB)")
+				if loc != nil {
+					t.Errorf("Find took a project file of %d bytes: %+v", size, *loc)
+				}
+			}
+			if _, err := ReadFile(path); err == nil {
+				t.Errorf("ReadFile took a project file of %d bytes", size)
+			}
+		}
+		if MaxFileBytes != 4<<10 {
+			t.Errorf("the limit is %d bytes, and the message says 4 KiB", MaxFileBytes)
+		}
+	})
+
+	t.Run("what is read is bounded even where the size is not known", func(t *testing.T) {
+		// The size a file reports is checked first, and is only a hint: the count of
+		// what was read is what bounds the memory.
+		endless := &countingReader{}
+		data, over, err := readAtMost(endless, MaxFileBytes)
+		if data != nil || !over || err != nil {
+			t.Errorf("readAtMost of a stream without end = %d bytes, over %v, %v", len(data), over, err)
+		}
+		if endless.n > MaxFileBytes+1 {
+			t.Errorf("%d bytes were taken from a stream without end; the limit is %d", endless.n, MaxFileBytes)
+		}
+		data, over, err = readAtMost(strings.NewReader(padded(MaxFileBytes)), MaxFileBytes)
+		if len(data) != MaxFileBytes || over || err != nil {
+			t.Errorf("readAtMost at the limit = %d bytes, over %v, %v", len(data), over, err)
+		}
+	})
+
+	t.Run("the deepest text that fits is refused in the time of a command", func(t *testing.T) {
+		// What the parser spends grows with the square of the nesting, which is why the
+		// limit is in KiB. These are the worst texts of the largest size there is; the
+		// same shapes at 64 KiB take twenty seconds each.
+		depth := MaxFileBytes / 4
+		for name, content := range map[string]string{
+			"nested keys":          strings.Repeat("a.", MaxFileBytes/2-3) + "b = 1",
+			"nested inline tables": "x = " + strings.Repeat("{a=", depth-2) + "1" + strings.Repeat("}", depth-2),
+			"nested brackets":      "x = " + strings.Repeat("[", MaxFileBytes/2-2) + strings.Repeat("]", MaxFileBytes/2-2),
+		} {
+			if len(content) > MaxFileBytes || len(content) < MaxFileBytes-8 {
+				t.Fatalf("%s: %d bytes, want just under the limit of %d", name, len(content), MaxFileBytes)
+			}
+			root := tree(t, map[string]string{file: content})
+			start := time.Now()
+			_, err := Find(Env{}, root)
+			wantError(t, err, api.CodeUsage)
+			if took := time.Since(start); took > 5*time.Second {
+				t.Errorf("%s: %v to refuse a file of %d bytes", name, took, len(content))
+			}
+		}
+	})
+
+	t.Run("a file that cannot be read is reported, whatever names the project", func(t *testing.T) {
+		root := tree(t, map[string]string{file: `project = "p-1"`})
+		path := filepath.Join(root, file)
+		if err := os.Chmod(path, 0); err != nil {
+			t.Fatal(err)
+		}
+		if f, err := os.Open(path); err == nil {
+			f.Close()
+			t.Skip("this user reads files without permission")
+		}
+		for _, env := range []Env{{}, {EnvProject: "from-env"}} {
+			_, err := Find(env, root)
+			e := wantError(t, err, api.CodeUsage)
+			if !strings.Contains(e.Message, "cannot read "+path) {
+				t.Errorf("message = %q", e.Message)
+			}
+			// The variable is no way around the file, and no hint says it is.
+			if strings.Contains(strings.Join(e.Hints, " "), EnvProject) {
+				t.Errorf("hints = %q", e.Hints)
+			}
+		}
+	})
+}
+
+// countingReader is a stream of zero bytes without end, as a device is, that counts
+// what was taken from it.
+type countingReader struct{ n int }
+
+func (r *countingReader) Read(p []byte) (int, error) {
+	clear(p)
+	r.n += len(p)
+	return len(p), nil
 }
 
 // The not-found error has to say where the search looked, in the order it looked (the

@@ -2,6 +2,7 @@ package project
 
 import (
 	"errors"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -40,15 +41,29 @@ const (
 	keyClaimTTL = "claim_ttl"
 )
 
+// MaxFileBytes is the largest project file that is read. The file holds a line or two;
+// this leaves room for a screen of comments around them.
+//
+// The bound is this low on purpose. The file may come from a repository the user does
+// not control, every command run below it reads it, and what the TOML parser spends on
+// a text grows with the square of how deep the text nests: 4 KiB of nested keys take
+// 80 ms to refuse, 64 KiB take twenty seconds, and 6 MiB of nested brackets end the
+// process with a stack overflow that nothing recovers from.
+const MaxFileBytes = 4 << 10
+
 // ReadFile reads a project file. Unknown keys are an error rather than ignored: a
 // misspelt key would otherwise lose its setting without a word, and a `server` line,
 // which the file may not hold, would leave a session on its local store while the
 // author of the line believes it shares a backlog.
+//
+// What it reads is a regular file of at most MaxFileBytes, looked at before it is
+// opened. A clone can bring anything under the file's name: a link to a named pipe
+// would otherwise hold every command for ever, a link to a device would be read until
+// memory runs out. A link to a regular file is followed.
 func ReadFile(path string) (*File, error) {
-	data, err := os.ReadFile(path)
+	data, err := readSmallFile(path)
 	if err != nil {
-		return nil, api.Errorf(api.CodeUsage, "cannot read %s: %v", path, reason(err)).
-			Hint("check that the file is readable, or name the backlog with %s", EnvProject)
+		return nil, err
 	}
 	var raw map[string]any
 	if _, err := toml.Decode(string(data), &raw); err != nil {
@@ -101,6 +116,92 @@ func ReadFile(path string) (*File, error) {
 		return nil, badName(f.Project, path)
 	}
 	return f, nil
+}
+
+// readSmallFile returns the content of the project file at path, or says why it is not
+// one to read.
+func readSmallFile(path string) ([]byte, error) {
+	unreadable := func(err error) error {
+		return api.Errorf(api.CodeUsage, "cannot read %s: %v", path, reason(err)).
+			Hint("check that the file can be read by the user who runs the command")
+	}
+	// Stat follows a link and opens nothing: a device or a pipe behind the name is
+	// recognised without touching it.
+	info, err := os.Stat(path)
+	if err != nil {
+		return nil, unreadable(err)
+	}
+	if !info.Mode().IsRegular() {
+		return nil, notAFile(path, info.Mode())
+	}
+	if info.Size() > MaxFileBytes {
+		return nil, tooLarge(path, info.Size())
+	}
+
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, unreadable(err)
+	}
+	defer f.Close()
+	// What was opened is what counts, should the name have changed hands in between.
+	if info, err = f.Stat(); err != nil {
+		return nil, unreadable(err)
+	}
+	if !info.Mode().IsRegular() {
+		return nil, notAFile(path, info.Mode())
+	}
+	data, over, err := readAtMost(f, MaxFileBytes)
+	switch {
+	case err != nil:
+		return nil, unreadable(err)
+	case over:
+		return nil, tooLarge(path, -1)
+	}
+	return data, nil
+}
+
+// readAtMost reads r to its end, or to one byte past limit and no further. over says
+// that there was more than limit: the size a file reports is a hint, and what bounds the
+// memory a project file can cost is this count.
+func readAtMost(r io.Reader, limit int64) (data []byte, over bool, err error) {
+	data, err = io.ReadAll(io.LimitReader(r, limit+1))
+	if err != nil {
+		return nil, false, err
+	}
+	if int64(len(data)) > limit {
+		return nil, true, nil
+	}
+	return data, false, nil
+}
+
+// notAFile is the error for something under the project file's name that is not a
+// regular file. It is refused, never skipped: the search does not go on to a file
+// further up as if this one were not there.
+func notAFile(path string, mode fs.FileMode) error {
+	kind := "a special file"
+	switch {
+	case mode.IsDir():
+		kind = "a directory"
+	case mode&fs.ModeNamedPipe != 0:
+		kind = "a named pipe"
+	case mode&fs.ModeSocket != 0:
+		kind = "a socket"
+	case mode&fs.ModeDevice != 0:
+		kind = "a device"
+	}
+	return api.Errorf(api.CodeUsage, "%s is %s, not a regular file, so it was not read", path, kind).
+		Hint("replace it with a plain text file that holds one line such as %s = \"myrepo-3fa9\"", keyProject)
+}
+
+// tooLarge is the error for a project file over the limit. size is what the file
+// reports, or negative when reading it found more than it reported.
+func tooLarge(path string, size int64) error {
+	limit := MaxFileBytes >> 10
+	e := api.Errorf(api.CodeUsage, "%s is larger than a project file may be (%d KiB), so it was not read", path, limit)
+	if size >= 0 {
+		e = api.Errorf(api.CodeUsage, "%s is %d KiB, larger than a project file may be (%d KiB), so it was not read", path, (size+1023)>>10, limit)
+	}
+	return e.Hint("it should hold one line such as %s = \"myrepo-3fa9\" and little else: move the rest out of it", keyProject)
 }
 
 // Location says which backlog a directory belongs to and what its project file sets.
@@ -156,6 +257,8 @@ func Find(env Env, cwd string) (*Location, error) {
 }
 
 // nearestFile walks up from dir and returns the first project file it meets, or "".
+// Whatever bears the file's name and is not a directory is that file: a pipe or a
+// device there is ReadFile's to refuse, not something to walk past.
 func nearestFile(dir string) (string, error) {
 	for {
 		path := filepath.Join(dir, brand.ProjectFile())
@@ -167,7 +270,7 @@ func nearestFile(dir string) (string, error) {
 			// A directory that cannot be listed further up is not ours to judge, but any
 			// other failure (an I/O error, a loop of links) should not read as "no project".
 			return "", api.Errorf(api.CodeInternal, "cannot look for %s: %v", path, reason(err)).
-				Hint("check the directory, or name the backlog with %s", EnvProject)
+				Hint("look at what is at that path, a link that leads nowhere for instance, and repair or remove it")
 		}
 		parent := filepath.Dir(dir)
 		if parent == dir {
