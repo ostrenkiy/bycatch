@@ -595,6 +595,10 @@ server is `unavailable` with a hint naming the URL.
   `Host` header that is not a loopback name, so a web page cannot drive a local server.
 - Identity in `meta` is self-declared, as in local mode. Tokens gate access to the server;
   they are not per-user access control.
+- The client sends the token only to the server named by `TQ_SERVER`, and refuses to send
+  it over plain `http://` unless the host is a loopback address: a remote server is reached
+  through `https://` (a reverse proxy) or through a tunnel to localhost. The refusal is a
+  `usage` error whose hint says exactly that.
 
 ## 9. Harness integration
 

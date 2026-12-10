@@ -158,6 +158,10 @@ fixable findings.
   The spec asks the project file to name the project, and a sandbox that needs a server
   needs its token set in the environment anyway. A security review of the first version,
   which read `server` from `.tq.toml`, prompted this.
+- **The client refuses to send the token over plain `http://` to a host that is not
+  loopback.** `tq serve` has no TLS of its own, so a remote server sits behind a reverse
+  proxy (`https://`) or an SSH tunnel to localhost; either way the token never crosses a
+  network in clear text.
 - **The token budget is counted as characters of the result's text fields divided by 4**,
   in the core, so text, JSON and HTTP output get the same cut. No tokenizer, no model.
 - **A test clock** (`TQ_TEST_CLOCK_FILE`) lets the acceptance tests move time for both CLI
