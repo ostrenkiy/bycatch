@@ -1,0 +1,214 @@
+package setup
+
+import (
+	"embed"
+	"regexp"
+	"strings"
+	"sync"
+	"text/template"
+	"unicode"
+	"unicode/utf8"
+
+	"github.com/ostrenkiy/tq/internal/brand"
+)
+
+// Every word init writes comes from these files. They spell the product name as a
+// placeholder, so renaming the product stays a change to one constant in internal/brand.
+//
+//go:embed templates/*.tmpl
+var templateFS embed.FS
+
+var templates = sync.OnceValue(func() *template.Template {
+	funcs := template.FuncMap{"capital": capital}
+	return template.Must(template.New("").Funcs(funcs).Option("missingkey=error").ParseFS(templateFS, "templates/*.tmpl"))
+})
+
+// textData is everything a template may refer to. One struct for all of them keeps a
+// misspelt field a failure at render time instead of an empty string in a written file.
+type textData struct {
+	Name    string // the command
+	Tagline string
+	Skill   string // the skill's name and directory
+	Begin   string // markers of the AGENTS.md block
+	End     string
+
+	Project string // project file
+	Server  string
+
+	Event   string // hook command: the hook subcommand and the harness it reports
+	Harness string
+
+	StartCommand string // hooks written as TOML
+	EndCommand   string
+	StartTimeout int
+	EndTimeout   int
+}
+
+func baseData() textData {
+	return textData{
+		Name:    brand.Name,
+		Tagline: brand.Tagline,
+		Skill:   brand.SkillName(),
+		Begin:   brand.MarkerBegin(),
+		End:     brand.MarkerEnd(),
+	}
+}
+
+// render executes one embedded template. A failure here is a mistake in a file that is
+// compiled into the binary, and the tests render every template, so it cannot be reached
+// by anything a user does.
+func render(name string, data textData) string {
+	var b strings.Builder
+	if err := templates().ExecuteTemplate(&b, name, data); err != nil {
+		panic("setup: embedded template " + name + ": " + err.Error())
+	}
+	return b.String()
+}
+
+func capital(s string) string {
+	r, size := utf8.DecodeRuneInString(s)
+	if size == 0 {
+		return s
+	}
+	return string(unicode.ToUpper(r)) + s[size:]
+}
+
+// phrase renders one of the shared phrases defined in templates/common.tmpl.
+func phrase(name string) string { return render(name, baseData()) }
+
+// SkillText is the skill file. Claude Code, Codex and the plugin get the same bytes:
+// the frontmatter holds only the two keys every reader of the format accepts.
+func SkillText() string { return render("skill.md.tmpl", baseData()) }
+
+// AgentsBlock is the block init keeps in AGENTS.md, markers included, without a final
+// newline.
+func AgentsBlock() string {
+	return strings.TrimRight(render("agents.md.tmpl", baseData()), "\n")
+}
+
+// rulesText is the Codex rule file that lets the command run outside the sandbox.
+func rulesText() string { return render("codex.rules.tmpl", baseData()) }
+
+// projectFileText is a new project file.
+func projectFileText(project, server string) string {
+	d := baseData()
+	d.Project, d.Server = project, server
+	return render("project.toml.tmpl", d)
+}
+
+// Hook subcommands, as `hook` takes them, and the events they are registered under.
+const (
+	hookStart = "session-start"
+	hookEnd   = "session-end"
+
+	eventStart = "SessionStart"
+	eventEnd   = "SessionEnd"
+)
+
+// hookCommand is the command line a harness runs for one hook. The guard keeps sessions
+// quiet for teammates and cloud sandboxes that do not have the binary. The text must not
+// change between releases: Codex records its trust in a hook against the command, so a
+// new spelling would switch every user's hooks off until they review them again.
+func hookCommand(sub string, h Harness) string {
+	d := baseData()
+	d.Event, d.Harness = sub, h.hookName()
+	return strings.TrimRight(render("hook-command.tmpl", d), "\n")
+}
+
+// inlineHooksSnippet is the Codex hooks as TOML, for a project whose .codex/config.toml
+// already defines hooks: Codex warns when one project has both forms.
+func inlineHooksSnippet() string {
+	d := baseData()
+	d.StartCommand, d.EndCommand = hookCommand(hookStart, Codex), hookCommand(hookEnd, Codex)
+	d.StartTimeout, d.EndTimeout = startTimeout, Codex.endTimeout()
+	return render("codex-inline-hooks.toml.tmpl", d)
+}
+
+// Mention is one command line that a generated text shows to an agent or hands to a
+// harness. The command line owns the real command tree; a test there can walk this list
+// and fail when a text names a command or a flag that does not exist.
+type Mention struct {
+	Source  string   // MentionSkill, MentionAgents or MentionHooks
+	Line    string   // the command line with the product name, e.g. "tq claim --next"
+	Command string   // the subcommand; empty when the line is the bare command
+	Flags   []string // the --flags on the line, in order
+}
+
+// Where a Mention comes from.
+const (
+	MentionSkill  = "skill"
+	MentionAgents = "agents"
+	MentionHooks  = "hooks"
+)
+
+// Mentions lists every command line in the skill, in the AGENTS.md block and in the
+// hook entries, in order of appearance and without repeats.
+func Mentions() []Mention {
+	var out []Mention
+	out = append(out, textMentions(MentionSkill, SkillText())...)
+	out = append(out, textMentions(MentionAgents, AgentsBlock())...)
+	for _, h := range allHarnesses {
+		for _, sub := range []string{hookStart, hookEnd} {
+			out = append(out, Mention{
+				Source:  MentionHooks,
+				Line:    brand.Cmd("hook", sub, "--harness", h.hookName()),
+				Command: "hook",
+				Flags:   []string{"--harness"},
+			})
+		}
+	}
+	return out
+}
+
+var codeSpan = regexp.MustCompile("`([^`\n]+)`")
+
+// textMentions reads the code spans of a Markdown text. A span that starts with the
+// product name is a command line. A span that is only a flag belongs to the command
+// named before it in the same paragraph, which is how the texts introduce the flags of
+// a command without repeating it.
+func textMentions(source, text string) []Mention {
+	var out []Mention
+	seen := map[string]bool{}
+	add := func(m Mention) {
+		if !seen[m.Line] {
+			seen[m.Line] = true
+			out = append(out, m)
+		}
+	}
+	for _, paragraph := range strings.Split(text, "\n") {
+		current := ""
+		for _, match := range codeSpan.FindAllStringSubmatch(paragraph, -1) {
+			fields := strings.Fields(match[1])
+			switch {
+			case len(fields) == 0:
+			case fields[0] == brand.Name:
+				m := Mention{Source: source, Line: strings.Join(fields, " ")}
+				if len(fields) > 1 && !strings.HasPrefix(fields[1], "-") {
+					m.Command = fields[1]
+				}
+				m.Flags = flagsOf(fields[1:])
+				current = m.Command
+				add(m)
+			case strings.HasPrefix(fields[0], "--"):
+				flags := flagsOf(fields)
+				args := append([]string{current}, flags...)
+				if current == "" {
+					args = flags
+				}
+				add(Mention{Source: source, Line: brand.Cmd(args...), Command: current, Flags: flags})
+			}
+		}
+	}
+	return out
+}
+
+func flagsOf(fields []string) []string {
+	var flags []string
+	for _, f := range fields {
+		if strings.HasPrefix(f, "--") {
+			name, _, _ := strings.Cut(f, "=")
+			flags = append(flags, name)
+		}
+	}
+	return flags
+}

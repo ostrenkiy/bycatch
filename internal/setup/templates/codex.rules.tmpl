@@ -1,0 +1,4 @@
+# Lets {{.Name}} run outside the Codex sandbox without a prompt. Its store is one file in the
+# user data directory, which the workspace sandbox cannot write, and a configured {{.Name}} server
+# may be on localhost, which the sandbox cannot reach. `{{.Name}} init --no-allow` leaves this file out.
+prefix_rule(pattern=["{{.Name}}"], decision="allow")

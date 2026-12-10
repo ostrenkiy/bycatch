@@ -1,0 +1,29 @@
+{{- /*
+Phrases that more than one generated text uses. The skill and the AGENTS.md block load
+side by side in some sessions, so what they say about the same thing has to be the same
+words: both take them from here, and a test checks that they do.
+*/ -}}
+
+{{define "holds" -}}
+tasks another session may pick up, things found mid-task that are out of scope, unfinished work with a handoff note, questions and problems for a person, and lessons worth keeping
+{{- end}}
+
+{{define "boundary" -}}
+The steps of the task in hand stay in the session's own to-do tool
+{{- end}}
+
+{{define "plugin-description" -}}
+{{capital .Tagline}}: backlog state at session start, claims given back at session end, and the skill for the {{.Name}} command
+{{- end}}
+
+{{define "hooks-description" -}}
+Prints the backlog state when a session starts and gives the session's claims back when it ends. Does nothing where the {{.Name}} command is not installed.
+{{- end}}
+
+{{define "marketplace-description" -}}
+The Claude Code plugin for {{.Name}}, {{.Tagline}}
+{{- end}}
+
+{{define "authors" -}}
+the {{.Name}} authors
+{{- end}}

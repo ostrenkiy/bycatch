@@ -1,0 +1,9 @@
+# {{.Name}}: {{.Tagline}}.
+# This file names the backlog. Commit it: every clone and worktree then resolves to the same one.
+project = "{{.Project}}"
+{{- if .Server}}
+server = "{{.Server}}"
+{{- else}}
+# server = "https://{{.Name}}.example.com"   # optional: use a {{.Name}} server instead of the local store
+{{- end}}
+# claim_ttl = "8h"   # optional: how long a claim lasts without a command from its holder
