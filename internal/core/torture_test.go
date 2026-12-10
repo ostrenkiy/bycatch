@@ -14,9 +14,11 @@ import (
 // store. One argument in three is wrong on purpose: ids of every kind and of nothing,
 // empty and enormous texts, numbers out of range.
 func TestOperationsSurviveAnyArguments(t *testing.T) {
-	calls := 3000
+	// wantKinds is how many kinds of event the barrage must leave behind to count as
+	// having got past validation; a short run reaches fewer of the rare ones.
+	calls, wantKinds := 3000, 18
 	if testing.Short() || raceEnabled {
-		calls = 600
+		calls, wantKinds = 600, 14
 	}
 	w := newWorld(t)
 	r := rand.New(rand.NewPCG(11, 13))
@@ -154,7 +156,7 @@ func TestOperationsSurviveAnyArguments(t *testing.T) {
 	}
 	// Enough of it got through to mean something.
 	t.Logf("events by op: %v", w.rows(`SELECT op || ' ' || count(*) FROM event GROUP BY op ORDER BY op`))
-	if kinds := w.count(`SELECT count(DISTINCT op) FROM event`); kinds < 18 {
+	if kinds := w.count(`SELECT count(DISTINCT op) FROM event`); kinds < wantKinds {
 		t.Errorf("only %d kinds of event were logged; the barrage does not get past validation often enough", kinds)
 	}
 	checkAgainstViews(t, w, "after the barrage")
