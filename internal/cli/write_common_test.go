@@ -325,3 +325,51 @@ func writeEmptyAnswer(t *testing.T, op string, reply any, args ...string) {
 		t.Errorf("%v: exit %d, stdout %q, stderr %q", args, r.Code, r.Stdout, r.Stderr)
 	}
 }
+
+// The command lines that DESIGN and the help texts show in transcripts, hints and
+// grooming suggestions have to be ones these commands accept as they are written.
+func TestWriteDocumentedCommandLines(t *testing.T) {
+	lines := []struct {
+		op   string
+		args []string
+	}{
+		// DESIGN section 7, "Text shapes".
+		{api.OpAdd, []string{"add", "Login test fails randomly"}},
+		{api.OpAdd, []string{"add", "Login test fails randomly", "--dup-of", "T-41"}},
+		{api.OpAdd, []string{"add", "Export CSV", "--done-when", brand.Cmd("export") + " | head works"}},
+		{api.OpClaim, []string{"claim", "--next"}},
+		{api.OpShow, []string{"show", "T-41"}},
+		{api.OpShow, []string{"show", "T-41", "--notes", "all"}},
+		{api.OpReopen, []string{"reopen", "T-38", "--because", "..."}},
+		{api.OpAnswer, []string{"answer", "Q-7", "..."}},
+		// DESIGN section 5, the grooming suggestions.
+		{api.OpCancel, []string{"cancel", "T-87", "--dup-of", "T-41"}},
+		{api.OpUpdate, []string{"update", "T-87", "--related", "T-41"}},
+		{api.OpUpdate, []string{"update", "T-90", "--done-when", "..."}},
+		{api.OpUpdate, []string{"update", "T-66", "--parent", "none"}},
+		{api.OpCancel, []string{"cancel", "T-66", "--reason", "..."}},
+		{api.OpShow, []string{"show", "Q-12"}},
+		// DESIGN sections 4 and 5, the hints of refusals and conflicts.
+		{api.OpAsk, []string{"ask", "T-5", "--approval", "..."}},
+		{api.OpNote, []string{"note", "T-38", "--problem", "..."}},
+		{api.OpAdd, []string{"add", "...", "--parent", "T-12"}},
+		// The rules name these as the ways a claim ends (rule 2).
+		{api.OpNote, []string{"note", "T-41", "--handoff", "..."}},
+		{api.OpUpdate, []string{"update", "T-41", "--release"}},
+		{api.OpUpdate, []string{"update", "T-41", "--release", "--for", "ana"}},
+		{api.OpDone, []string{"done", "T-41", "--outcome", "...", "--evidence", "..."}},
+		// What these commands print themselves.
+		{api.OpAsk, []string{"ask", "T-41", "--problem", "..."}},
+		{api.OpReopen, []string{"reopen", "T-90"}},
+		{api.OpAnswer, []string{"answer", "Q-7", "why it is no longer needed", "--withdraw"}},
+		{api.OpShow, []string{"show", "T-41", "--notes", "all", "--max-tokens", "6000"}},
+	}
+	for _, tt := range lines {
+		x := newTestCLI(t)
+		// --json prints whatever the core answers, so only the arguments are on trial.
+		r := x.run(append(tt.args, "--json")...)
+		if r.Code != api.ExitOK || len(x.Fake.Calls) != 1 || x.Fake.Calls[0].Op != tt.op {
+			t.Errorf("%s: exit %d, calls %+v\n%s%s", brand.Cmd(tt.args...), r.Code, x.Fake.Calls, r.Stdout, r.Stderr)
+		}
+	}
+}

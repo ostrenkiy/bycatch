@@ -322,15 +322,16 @@ func briefQuestionFacts(now time.Time, q api.Question, asker bool) []string {
 	return out
 }
 
-// briefNote renders one note of the notes list: `progress a3f2 5h ago: bisected to
-// commit 4e1f`. Further lines of its body hang two columns in, so that the next note is
-// told apart from them. A note the tool wrote says so where the author would stand.
+// briefNote renders one note of the notes list in the shape every list of notes has:
+// `progress a3f2 5h ago: bisected to commit 4e1f`. Further lines of its body hang two
+// columns in, so that the next note is told apart from them. A note the tool wrote
+// names the tool as its author, whichever session's command made the tool write it.
 func briefNote(now time.Time, n api.Note) string {
-	who := briefWho(n.Session, n.Actor)
 	if n.Auto {
-		who = "auto"
+		n.Session, n.Actor = "", brand.SystemActor()
 	}
-	return n.Kind + " " + who + " " + ago(now, n.CreatedAt) + ": " + strings.ReplaceAll(briefBody(n), "\n", "\n  ")
+	n.Body = briefBody(n)
+	return strings.ReplaceAll(noteLine(now, n), "\n", "\n  ")
 }
 
 // briefBody is the text of a note. One that the budget shortened is marked, so that

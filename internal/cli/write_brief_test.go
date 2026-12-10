@@ -153,7 +153,7 @@ questions
 handoff  b7c1, 2h ago: Reproduced with -count=50.
          - suspect the shared clock
          - next: reset it in TestMain
-notes    handoff auto 1h ago: ended without handoff
+notes    handoff {cmd} 1h ago: ended without handoff
          progress a3f2 5h ago: bisected to commit 4e1f
            it is the clock refactor
          decision ana 6h ago: keep the retry wrapper for now [cut]
@@ -335,14 +335,16 @@ func TestBriefHandoffIsTheLatestAnActorWrote(t *testing.T) {
 	b := &api.Brief{
 		Task: api.TaskDetail{TaskSummary: api.TaskSummary{ID: "T-41", Title: "x", State: api.StateReady}, DoneWhen: []api.Criterion{{N: 1, Text: "y"}}},
 		Notes: []api.Note{
-			{Kind: api.NoteHandoff, Body: "ended without handoff", Auto: true, Actor: brand.SystemActor(), CreatedAt: writeAgo(time.Hour)},
+			// The session whose end made the tool write the note is recorded on it; the
+			// text still names the tool as the author.
+			{Kind: api.NoteHandoff, Body: "ended without handoff", Auto: true, Actor: "codex", Session: "b7c1", CreatedAt: writeAgo(time.Hour)},
 			{Kind: api.NoteProgress, Body: "half way", Actor: "claude-code", CreatedAt: writeAgo(2 * time.Hour)},
 		},
 	}
 	want := `T-41  p0  "x"   ready
 done when
   1. y
-notes    handoff auto 1h ago: ended without handoff
+notes    handoff {cmd} 1h ago: ended without handoff
          progress claude-code 2h ago: half way
 `
 	writeSame(t, "automatic handoff only", briefText(testNow, b, 0), want)
@@ -368,6 +370,15 @@ func TestBriefKeepsParagraphs(t *testing.T) {
 		"\n" +
 		"           line three\n"
 	writeSame(t, "a brief with paragraphs", briefText(testNow, b, 0), want)
+}
+
+// A brief with nothing in it but an id still renders: the text never depends on a part
+// being there.
+func TestBriefWithNothingInIt(t *testing.T) {
+	got := briefText(testNow, &api.Brief{Task: api.TaskDetail{TaskSummary: api.TaskSummary{ID: "T-1"}}}, 0)
+	if want := "T-1  p0  \"\"\ndone when\n  (none)\n"; got != want {
+		t.Errorf("an empty brief:\n%q\nwant:\n%q", got, want)
+	}
 }
 
 // Identical state gives identical bytes, and no line carries trailing blanks.
