@@ -319,6 +319,24 @@ func IsReadOnly(err error) bool {
 	return errors.As(err, &e) && e.Code()&0xff == sqlite3.SQLITE_READONLY
 }
 
+// IsStatementError reports whether err is SQLite turning a statement down for what it
+// says: a syntax error, a table or column that does not exist, a value too large, a
+// function that is not allowed. Such an error is the fault of whoever wrote the
+// statement, not of the store; the query operation tells its caller so. Like IsBusy, it
+// goes by the primary result code, never by the message.
+func IsStatementError(err error) bool {
+	var e *sqlite.Error
+	if !errors.As(err, &e) {
+		return false
+	}
+	switch e.Code() & 0xff {
+	case sqlite3.SQLITE_ERROR, sqlite3.SQLITE_TOOBIG, sqlite3.SQLITE_CONSTRAINT, sqlite3.SQLITE_MISMATCH,
+		sqlite3.SQLITE_AUTH, sqlite3.SQLITE_RANGE:
+		return true
+	}
+	return false
+}
+
 func busyError() *api.Error {
 	return api.Errorf(api.CodeUnavailable, "the store is busy: another process held it for more than %s",
 		BusyTimeout).Hint("run the command again; nothing was changed")
