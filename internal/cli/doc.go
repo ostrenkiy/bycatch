@@ -6,7 +6,8 @@
 // # One command, one file
 //
 // Each command lives in cmd_<name>.go and registers itself from init. `query` is the
-// worked example; this is all of it (cmd_query.go):
+// worked example; this is its skeleton (cmd_query.go has the rest: the help text and
+// the table it prints):
 //
 //	func init() {
 //		register(&Command{
@@ -87,13 +88,16 @@
 //   - c.PrintJSON(result) prints the one document of a --json run: the typed result.
 //   - An error is returned, never printed: text mode shows "error: …" and a "try: …"
 //     line per hint on stderr; --json shows {"error":{…}} on stdout. The exit code is
-//     the error class's. A usage error always gets a last hint naming the command's
-//     help; add more specific ones with Hint.
+//     the error class's. A usage error gets a last hint naming the command's help; add
+//     more specific ones with Hint. An error with no hint at all is given one.
 //   - Exit(n) ends with an exit code and no error message, after the result has been
 //     printed (`groom --check` exits 7 this way).
 //   - c.Stderr is for notes that are not the result ("more rows exist").
 //   - A candidates error (exit 4) is printed in its own shape from Error.Candidates;
 //     `add` returns it like any other error.
+//   - A command that must never fail its caller (the harness hook) sets NeverFail, and
+//     NoJSON if it has no --json: whatever goes wrong, the process exits 0 with at most
+//     one line on stderr.
 //
 // Text shapes are shared (format.go): taskLine and taskCells for `ID  pN  "title"`
 // lines, questionLine, lessonLine and noteLine for the other things a list shows, prio
@@ -114,8 +118,10 @@
 // # Naming
 //
 // Two engineers add commands to this package at the same time, so an identifier that
-// serves one command starts with that command's name (queryHelp, runQuery, queryCell).
+// serves one command carries that command's name (queryHelp, runQuery, queryCell).
 // Shared helpers live in the files without a cmd_ prefix and are not edited per command.
+// A registered command that is not written yet has Unbuilt set and notBuilt as its Run;
+// both go when the command is written.
 //
 // # Tests
 //
