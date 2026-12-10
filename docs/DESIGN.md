@@ -61,8 +61,7 @@ Dependency rules (tests enforce the first and the last):
 
 ```toml
 project = "myrepo-3fa9"       # names the backlog; every clone and worktree resolves to it
-# server = "https://tq.example.com"   # optional: use a tq server instead of the local store
-# claim_ttl = "8h"                    # optional
+# claim_ttl = "8h"            # optional
 ```
 
 `init` writes `project = "<directory name>-<4 random hex digits>"` unless `--project NAME`
@@ -100,8 +99,11 @@ An operation that only reads runs its statements in one read transaction so it s
 snapshot; before that it makes a cheap check and opens a short write transaction only when
 there is something to sweep or renew.
 
-**Server.** When `TQ_SERVER` or `server` in `.tq.toml` is set, the CLI uses the HTTP client
-with the bearer token from `TQ_TOKEN`. Otherwise it uses the local client. The claim TTL is
+**Server.** When `TQ_SERVER` is set in the environment, the CLI uses the HTTP client with
+the bearer token from `TQ_TOKEN`. Otherwise it uses the local client. Both come from the
+environment only: the project file is committed and may come from a repository the user
+does not control, so it can name the backlog but never where requests and credentials go.
+An unknown key in `.tq.toml`, `server` included, is an error that says so. The claim TTL is
 resolved by the client (`--ttl`, `TQ_CLAIM_TTL`, `claim_ttl`) and sent with the claim.
 
 **Identity** (`api.Meta`), resolved by `internal/project` from the environment. First match
@@ -448,7 +450,7 @@ and `--help`. List commands also take `--limit N`; `show`, `claim` and `prime` t
 
 | Command | Arguments and flags |
 | --- | --- |
-| `init` | `[--project NAME] [--server URL] [--only claude\|codex] [--no-allow] [--remove]` |
+| `init` | `[--project NAME] [--only claude\|codex] [--no-allow] [--remove]` |
 | `prime` | `[--limit N] [--max-tokens N]` |
 | `add` | `TITLE [--why TEXT] [--done-when TEXT]… [--priority 0-3] [--parent T] [--blocks T]… [--blocked-by T]… [--label L]… [--path P]… [--keyword K]… [--for PERSON] [--while T] [--new] [--dup-of T] [--related T]…` |
 | `claim` | `T \| --next [--label L]… [--ttl DURATION] [--self-check] [--max-tokens N]` |

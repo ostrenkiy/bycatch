@@ -152,6 +152,12 @@ fixable findings.
   from attaching the file read-write.
 - **Serve mode**: tokens come from `TQ_SERVE_TOKENS` or a file, never from the command
   line; the default bind is loopback; there is no TLS (use a tunnel or a reverse proxy).
+- **The server is configured only through the environment** (`TQ_SERVER` with `TQ_TOKEN`).
+  The committed project file cannot name a server: a repository the user does not control
+  could otherwise point every `tq` command, and the user's bearer token, at its own URL.
+  The spec asks the project file to name the project, and a sandbox that needs a server
+  needs its token set in the environment anyway. A security review of the first version,
+  which read `server` from `.tq.toml`, prompted this.
 - **The token budget is counted as characters of the result's text fields divided by 4**,
   in the core, so text, JSON and HTTP output get the same cut. No tokenizer, no model.
 - **A test clock** (`TQ_TEST_CLOCK_FILE`) lets the acceptance tests move time for both CLI
