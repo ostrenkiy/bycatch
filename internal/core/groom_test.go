@@ -899,3 +899,30 @@ func TestGroomOnArbitraryStores(t *testing.T) {
 		})
 	}
 }
+
+// How a task bounced, in the words grooming and the digest give as the reason it is
+// stuck (the spec's "released 3 times").
+func TestBouncesInWords(t *testing.T) {
+	for _, c := range []struct {
+		d    retryCapData
+		want string
+	}{
+		{retryCapData{Count: 3, Released: 3}, "released 3 times"},
+		{retryCapData{Count: 3, Expired: 3}, "expired 3 times"},
+		{retryCapData{Count: 4, Reopened: 4}, "reopened 4 times"},
+		{retryCapData{Count: 3, Failed: 3}, "failed its completion check 3 times"},
+		{retryCapData{Count: 3, Released: 2, Reopened: 1}, "bounced 3 times (released 2, reopened 1)"},
+		{retryCapData{Count: 5, Released: 1, Expired: 2, Reopened: 1, Failed: 1}, "bounced 5 times (released 1, expired 2, reopened 1, check failed 1)"},
+		{retryCapData{Count: 1, Released: 1}, "released once"},
+		{retryCapData{}, "held by the retry cap"},
+	} {
+		if got := c.d.inWords(); got != c.want {
+			t.Errorf("%+v in words: %q, want %q", c.d, got, c.want)
+		}
+	}
+	// The counts come from the bounces themselves.
+	got := tallyBounces([]bounce{{Op: evRelease}, {Op: evExpire}, {Op: evRelease}, {Op: evReopen}, {Op: evCheckFailed}})
+	if want := (retryCapData{Count: 5, Released: 2, Expired: 1, Reopened: 1, Failed: 1}); got != want {
+		t.Errorf("tally %+v, want %+v", got, want)
+	}
+}
