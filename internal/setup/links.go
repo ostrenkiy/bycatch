@@ -24,8 +24,8 @@ import (
 //   - A file init shares with other writers (AGENTS.md and the two settings files) may
 //     itself be a link, because linking AGENTS.md and CLAUDE.md together is common. Such a
 //     link is followed only to a regular file that is not executable, has the link's own
-//     extension, and lies inside the repository and outside version-control metadata. The
-//     directories of the path may not be links.
+//     extension, is of a size init reads, and lies inside the repository and outside
+//     version-control metadata. The directories of the path may not be links.
 //
 // A path that fails the test is left alone and reported, and the rest of the run goes on.
 // Removal applies the same test before it edits or deletes anything, so it never changes
@@ -220,6 +220,8 @@ func (r *run) follow(p string) (real string, info fs.FileInfo, why string) {
 		return "", nil, fmt.Sprintf("it leads to %s, a file of another type than %s", shown(real), path.Ext(p))
 	case info.Mode().Perm()&0o111 != 0:
 		return "", nil, fmt.Sprintf("it leads to %s, which is executable", shown(real))
+	case info.Size() > maxFileSize:
+		return "", nil, fmt.Sprintf("it leads to %s, which is larger than %d MiB", shown(real), maxFileSize>>20)
 	}
 	if holder := r.holder(p, real, info); holder != "" {
 		return "", nil, heldBy(real, holder)

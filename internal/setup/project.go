@@ -46,21 +46,66 @@ func parseProjectFile(data []byte) (projectFile, error) {
 	return projectFile{Project: name, Server: server}, nil
 }
 
-// tomlMaxBrackets is how many opening brackets a TOML file may hold and still be handed
-// to the TOML reader. That reader calls itself once for every array or inline table that
-// stands inside another, and a file that nests a couple of million of them ends the
-// process with a stack overflow, which no code can catch. A value never nests deeper than
-// the file has opening brackets, whatever those stand in, so counting them bounds the
-// depth without init reading TOML on its own account. The files init reads hold a few.
-const tomlMaxBrackets = 10000
+// What a TOML file may hold and still be handed to the TOML reader. The two files init
+// reads may come from anyone, and the reader has two weak spots that a file can aim at.
+//
+// It calls itself once for every array or inline table that stands inside another, and
+// a file that nests a couple of million of them ends the process with a stack overflow,
+// which no code can catch. A value never nests deeper than the file has opening
+// brackets, whatever those stand in, so counting them bounds the depth.
+//
+// And the time it takes for a dotted key grows with the square of the key's parts: a
+// key of 40,000 parts, 80 kB on one line, keeps it busy for half a minute, and one that
+// fills a megabyte for hours. A key stands on one line, so no key has more parts than
+// its line has dots.
+//
+// Neither bound needs init to read TOML on its own account: they hold whatever the
+// bytes turn out to mean. The files init reads stay far below them: a handful of
+// brackets, a few dots to a line, a few hundred bytes. Within the bounds the reader is
+// through with any file in a second or two.
+const (
+	tomlMaxSize     = 1 << 20
+	tomlMaxBrackets = 10000
+	tomlMaxDots     = 100
+)
 
-// errTOMLBrackets is a TOML file with more opening brackets than that.
-var errTOMLBrackets = fmt.Errorf("it holds more than %d opening brackets, far more than a file of its kind has, and so many could nest deeper than a reader survives", tomlMaxBrackets)
+// tomlBound is a TOML file beyond one of those bounds.
+type tomlBound struct{ what string }
+
+func (e *tomlBound) Error() string {
+	return "it " + e.what + ", far more than a file of its kind has, and a reader of TOML can stall or end on such a file"
+}
+
+var (
+	errTOMLSize     = &tomlBound{fmt.Sprintf("is larger than %d MiB", tomlMaxSize>>20)}
+	errTOMLBrackets = &tomlBound{fmt.Sprintf("holds more than %d opening brackets", tomlMaxBrackets)}
+	errTOMLDots     = &tomlBound{fmt.Sprintf("has a line with more than %d dots", tomlMaxDots)}
+)
+
+// unreadTOML reports whether a file was not handed to the TOML reader at all.
+func unreadTOML(err error) bool {
+	var bound *tomlBound
+	return errors.As(err, &bound)
+}
 
 // decodeTOML reads a TOML document that may come from anyone.
 func decodeTOML(data []byte) (map[string]any, error) {
+	if len(data) > tomlMaxSize {
+		return nil, errTOMLSize
+	}
 	if bytes.Count(data, []byte("["))+bytes.Count(data, []byte("{")) > tomlMaxBrackets {
 		return nil, errTOMLBrackets
+	}
+	dots := 0
+	for _, c := range data {
+		switch c {
+		case '\n':
+			dots = 0
+		case '.':
+			if dots++; dots > tomlMaxDots {
+				return nil, errTOMLDots
+			}
+		}
 	}
 	var doc map[string]any
 	if err := toml.Unmarshal(data, &doc); err != nil {
@@ -113,7 +158,7 @@ func (r *run) planProjectFile() string {
 	}
 	pf, err := parseProjectFile(f.data)
 	switch {
-	case errors.Is(err, errTOMLBrackets):
+	case unreadTOML(err):
 		r.fail(api.Errorf(api.CodeConflict, "%s exists but was not read: %v", p, err).
 			Hint("fix %s, or delete it and run `%s` again to start a new backlog", p, r.command()))
 	case err != nil:

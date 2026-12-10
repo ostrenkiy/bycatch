@@ -475,13 +475,41 @@ func (r *run) load(f *file, t trust) error {
 		return &fs.PathError{Op: "read", Path: f.path, Err: errIsDirectory}
 	case !info.Mode().IsRegular():
 		return &fs.PathError{Op: "read", Path: f.path, Err: errNotRegular}
+	case info.Size() > maxFileSize:
+		return &fs.PathError{Op: "read", Path: f.path, Err: errTooLarge}
 	}
-	data, err := r.root.ReadFile(native(f.real))
+	data, err := r.read(f.real)
 	if err != nil {
 		return err
 	}
 	f.data, f.mode, f.names, f.exists = data, info.Mode(), names(info), true
 	return nil
+}
+
+// maxFileSize is the most init reads of one file. The files it works on hold a few
+// thousand bytes. A file is read into memory whole, and one of many gigabytes, as an
+// unpacked archive can bring, would end the process there. A file beyond the bound is
+// treated like anything else that stands where a file belongs and cannot be worked on:
+// at one of init's paths it stops the run, behind a link it is not followed.
+const maxFileSize = 4 << 20
+
+// read returns what a file holds, up to the bound. The size was looked at before the
+// file is opened; reading stops at the bound all the same, because a file can grow in
+// between, and there are files that do not say how large they are.
+func (r *run) read(p string) ([]byte, error) {
+	f, err := r.root.Open(native(p))
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	data, err := io.ReadAll(io.LimitReader(f, maxFileSize+1))
+	switch {
+	case err != nil:
+		return nil, err
+	case len(data) > maxFileSize:
+		return nil, &fs.PathError{Op: "read", Path: p, Err: errTooLarge}
+	}
+	return data, nil
 }
 
 // there reports whether anything stands at a path, without reading it: enough for a file
@@ -499,6 +527,12 @@ func (r *run) there(p string) bool {
 // may lie under version-control metadata or outside the repository. So the other names
 // keep the old content, and the report says that one file has become two.
 func (r *run) write(f file, content []byte, note string) {
+	if len(content) > maxFileSize {
+		// init does not write what it would not read again: the next run would stop at
+		// this file, and so would the removal.
+		r.fail(r.fileFailure(&fileError{op: "write", path: f.path, err: errGrowsTooLarge}))
+		return
+	}
 	action := ActionCreated
 	if f.exists {
 		action = ActionUpdated
@@ -734,7 +768,7 @@ func (r *run) planCodexHooks() {
 		r.planEntries(f, e, env)
 	case config.bar != nil:
 		r.planEntries(f, e, codexConfigPath+" is a symbolic link that was not followed, so it could not be checked for hooks of its own")
-	case errors.Is(cfg.err, errTOMLBrackets):
+	case unreadTOML(cfg.err):
 		r.planEntries(f, e, codexConfigPath+" was not read ("+cfg.err.Error()+"), so it could not be checked for hooks of its own")
 	case cfg.err != nil:
 		r.planEntries(f, e, codexConfigPath+" is not valid TOML, so it could not be checked for hooks of its own; Codex does not start in a trusted project until it is fixed")

@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path"
@@ -50,6 +51,10 @@ var (
 	errNotRegular = errors.New("is not a regular file")
 	// errLinked is a symbolic link on a path that had none when the run was planned.
 	errLinked = errors.New("a symbolic link stands on the path now, and nothing is written through one")
+	// errTooLarge is a file of more bytes than init reads of any file.
+	errTooLarge = fmt.Errorf("is larger than %d MiB, more than a file there ever holds", maxFileSize>>20)
+	// errGrowsTooLarge is a file that init's part would take beyond that size.
+	errGrowsTooLarge = fmt.Errorf("would grow beyond %d MiB, more than a file there ever holds", maxFileSize>>20)
 )
 
 // renameFile makes a prepared file visible under its real name. It is a variable so that
@@ -317,7 +322,7 @@ func denied(err error) bool {
 // inTheWay reports whether err means that something of the wrong kind occupies a path:
 // a directory where a file belongs, or a file where a directory does.
 func inTheWay(err error) bool {
-	for _, target := range []error{errIsDirectory, errNotRegular, syscall.EISDIR, syscall.ENOTDIR, syscall.ENOTEMPTY, syscall.EEXIST} {
+	for _, target := range []error{errIsDirectory, errNotRegular, errTooLarge, errGrowsTooLarge, syscall.EISDIR, syscall.ENOTDIR, syscall.ENOTEMPTY, syscall.EEXIST} {
 		if errors.Is(err, target) {
 			return true
 		}
