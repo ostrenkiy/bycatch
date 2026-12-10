@@ -64,32 +64,37 @@ func runReady(c *Context) error {
 //	T-52  p3→p0  "Bump parser dependency"    unblocks T-60 · 3d
 //	T-41  p1     "Fix flaky login test"      2h
 //	T-90  p2     "Document the export flag"  label docs · 5d
-//	live: 14 ready · 2 active · 1 blocked · 0 waiting · 0 stuck · 3 goals · 1 without done-when
+//	live tasks: 14 ready · 2 active · 1 blocked · 0 waiting · 0 stuck · 3 goals · 1 without done-when
 //
-// labels are the ones the caller filtered by; the first line repeats them, because the
-// count is then a count of matches and not of the queue.
-func readyText(res api.ReadyResult, labels []string, now time.Time) string {
+// filter holds the labels the caller asked for; the first line repeats them, because
+// the count is then a count of matches and not of the queue.
+func readyText(res api.ReadyResult, filter []string, now time.Time) string {
 	var b strings.Builder
 	head := fmt.Sprintf("ready %d", res.Total)
-	if len(labels) > 0 {
-		head += " with label " + strings.Join(labels, " or ")
+	if len(filter) > 0 {
+		head += " with label " + strings.Join(filter, " or ")
 	}
 	b.WriteString(head + readShowing(len(res.Tasks), res.Total) + "\n")
 
 	var rows table
 	for _, t := range res.Tasks {
+		// Labels are text someone typed, like a title, and printed without quotes.
+		labels := make([]string, len(t.Labels))
+		for i, l := range t.Labels {
+			labels[i] = readPlain(l)
+		}
 		carries := ""
-		switch len(t.Labels) {
+		switch len(labels) {
 		case 0:
 		case 1:
-			carries = "label " + t.Labels[0]
+			carries = "label " + labels[0]
 		default:
-			carries = "labels " + strings.Join(t.Labels, ", ")
+			carries = "labels " + strings.Join(labels, ", ")
 		}
 		rows.add(taskCells(t, readUnblocks(t.Unblocks), carries, age(now, t.CreatedAt))...)
 	}
 	b.WriteString(rows.String())
 
-	b.WriteString("live: " + readQueue(res.Queue) + "\n")
+	b.WriteString("live tasks: " + readQueue(res.Queue) + "\n")
 	return b.String()
 }

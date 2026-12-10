@@ -55,7 +55,7 @@ func TestReadyText(t *testing.T) {
 T-52  p3→p0  "Bump parser dependency"    unblocks T-60 · 3d
 T-45  p1     "Speed up the importer"     2h
 T-90  p2     "Document the export flag"  5d
-live: 14 ready · 2 active · 1 blocked · 2 waiting · 1 stuck · 3 goals · 0 without done-when
+live tasks: 14 ready · 2 active · 1 blocked · 2 waiting · 1 stuck · 3 goals · 0 without done-when
 `
 	if r.Code != api.ExitOK || r.Stderr != "" || r.Stdout != want {
 		t.Errorf("exit %d, stderr %q, stdout:\n%s\nwant:\n%s", r.Code, r.Stderr, r.Stdout, want)
@@ -69,7 +69,7 @@ live: 14 ready · 2 active · 1 blocked · 2 waiting · 1 stuck · 3 goals · 0 
 }
 
 func TestReadyTextVariants(t *testing.T) {
-	queue := "live: 0 ready · 2 active · 1 blocked · 0 waiting · 0 stuck · 1 goal · 0 without done-when\n"
+	queue := "live tasks: 0 ready · 2 active · 1 blocked · 0 waiting · 0 stuck · 1 goal · 0 without done-when\n"
 	counts := api.QueueCounts{Active: 2, Blocked: 1, Goals: 1}
 
 	labelled := readFixTask("T-7", "Cache the schema", 2, 40*time.Minute)
@@ -108,6 +108,15 @@ func TestReadyTextVariants(t *testing.T) {
 			res:    api.ReadyResult{Queue: counts},
 			labels: []string{"docs"},
 			want:   "ready 0 with label docs\n" + queue,
+		},
+		{
+			name: "a label is one word of its line whatever it holds",
+			res: func() api.ReadyResult {
+				odd := readFixTask("T-6", "Tidy", 2, readFixDay)
+				odd.Labels = []string{"two\nlines", "bold\x1b[1m"}
+				return api.ReadyResult{Tasks: []api.TaskSummary{odd}, Total: 1, Queue: counts}
+			}(),
+			want: "ready 1\n" + `T-6  p2  "Tidy"  labels two lines, bold[1m · 1d` + "\n" + queue,
 		},
 		{
 			name: "a title is cut at 80 characters",
