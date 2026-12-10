@@ -151,71 +151,124 @@ func TestParallelTitlesAreNotStrong(t *testing.T) {
 	}
 }
 
-// TestOtherWording is a second opinion on the development fixture: pairs written by hand
-// for other kinds of project (mobile, data, command line, shop, game). The stored tasks
-// make up the store; no unrelated report may be stopped, and most paraphrases must be.
+// TestOtherWording is a second opinion on the development fixture: two sets of pairs
+// written by hand for other kinds of project (mobile, data, command line, shop, game,
+// machine learning, browser extension, firmware). In each set the stored tasks make up
+// the store; no unrelated report may be stopped, and most paraphrases must be.
+//
+// The first set was used while the rules were written. The second was written after
+// they were frozen and run once: 12 of 20 paraphrases stopped (none of the five that
+// share no wording), no unrelated report stopped; seeded into the development store
+// instead, one unrelated report was ("Lobby server should reject handshakes from
+// banned players", four words in common with the socket leak in the same server).
 func TestOtherWording(t *testing.T) {
-	paraphrases := [][2]string{
-		{"Android app crashes when rotating the camera screen", "Crash on camera screen rotation (Android)"},
-		{"Nightly ETL job silently drops rows with null timestamps", "ETL nightly run loses rows where the timestamp is NULL"},
-		{"Add --dry-run flag to the migrate command", "migrate command needs a dry run option"},
-		{"Checkout button is misaligned on small screens", "Mobile: checkout button alignment is off"},
-		{"Leaderboard query takes 9 seconds for large guilds", "Slow leaderboard query on big guilds"},
-		{"Tokenizer cache is never invalidated after vocab update", "Stale tokenizer cache when the vocab changes"},
-		{"Retry failed S3 uploads with backoff", "S3 upload should be retried when it fails"},
-		{"Config parser rejects YAML files with tabs", "YAML with tab indentation fails in the config parser"},
-		{"Memory leak in the image thumbnailer worker", "Thumbnail worker leaks memory"},
-		{"Push notifications arrive twice on iOS", "Duplicate push notifications on iPhone"},
-		{"Document the plugin API", "Plugin API has no docs"},
-		{"Remove deprecated v2 auth middleware", "Delete the legacy v2 authentication middleware"},
-		{"Flaky TestOrderSync on CI", "TestOrderSync fails intermittently in the pipeline"},
-		{"Upgrade TensorFlow to 2.16", "Bump tensorflow version to 2.16"},
-		{"Search results page is blank when the query has emoji", "Empty search results screen for queries containing emoji"},
-		{"Cart total is wrong after removing a coupon", "Removing a coupon leaves an incorrect cart total"},
-		{"Rate limit the password reset endpoint", "Password reset route needs throttling"},
-		{"Save game is corrupted after a crash during autosave", "Crash while autosaving corrupts the save file"},
-		{"Export to CSV ignores the date filter", "CSV export does not respect the selected date range filter"},
-		{"Dark theme: code blocks have unreadable contrast", "Code blocks are hard to read in dark mode"},
-		{"Kubernetes deployment restarts in a loop after config change", "k8s pods crashloop after updating the config"},
-		{"Timezone bug in weekly digest scheduling", "Weekly digest is sent at the wrong hour for non-UTC users"},
-		{"Websocket disconnects after 60 seconds of inactivity", "Idle websocket connections drop after one minute"},
-		{"Add pagination to the audit log API", "Audit log endpoint returns everything; paginate it"},
-	}
-	unrelated := []string{
-		"Android app crashes when opening the gallery screen", "Add --verbose flag to the migrate command",
-		"Leaderboard shows wrong rank for tied players", "Encrypt S3 uploads with KMS",
-		"Config parser should support TOML files", "Push notifications do not arrive on Android 14",
-		"Version the plugin API", "Upgrade PyTorch to 2.3", "Cart badge does not update after adding an item",
-		"Password reset emails land in spam", "Export to PDF ignores the date filter",
-		"Dark theme: remember the choice across sessions", "Kubernetes deployment needs resource limits",
-		"Add filtering by actor to the audit log API", "Thumbnailer worker produces blurry images",
-		"Flaky TestInventorySync on CI", "Websocket messages are not compressed",
-		"Nightly ETL job should send a summary email", "Search results page should highlight matches",
-		"Weekly digest should include top contributors", "Add tracing to the auth middleware",
-		"Autosave interval should be configurable", "Tokenizer is slow on long documents",
-		"Checkout button stays disabled after fixing a form error",
-	}
-	db := newStore(t)
-	stored := make([]int64, len(paraphrases))
-	for i, p := range paraphrases {
-		stored[i] = addTask(t, db, testTask{Title: p[0]})
-	}
-	hits := 0
-	for i, p := range paraphrases {
-		if find(duplicates(t, db, Draft{Title: p[1]}), stored[i]).Strong {
-			hits++
+	for _, set := range []struct {
+		name        string
+		paraphrases [][2]string
+		unrelated   []string
+		atLeast     int
+	}{{"first", otherParaphrases, otherUnrelated, 17}, {"second", blindParaphrases, blindUnrelated, 11}} {
+		db := newStore(t)
+		stored := make([]int64, len(set.paraphrases))
+		for i, p := range set.paraphrases {
+			stored[i] = addTask(t, db, testTask{Title: p[0]})
 		}
-	}
-	if t.Logf("paraphrases stopped: %d of %d", hits, len(paraphrases)); hits < 17 {
-		t.Errorf("only %d of %d paraphrases stopped", hits, len(paraphrases))
-	}
-	for _, report := range unrelated {
-		for _, m := range duplicates(t, db, Draft{Title: report}) {
-			if m.Strong {
-				t.Errorf("%q was stopped by task %d (%v, score %.2f)", report, m.TaskID, m.Reasons, m.Score)
+		hits := 0
+		for i, p := range set.paraphrases {
+			if find(duplicates(t, db, Draft{Title: p[1]}), stored[i]).Strong {
+				hits++
+			}
+		}
+		t.Logf("%s set: %d of %d paraphrases stopped", set.name, hits, len(set.paraphrases))
+		if hits < set.atLeast {
+			t.Errorf("%s set: only %d of %d paraphrases stopped", set.name, hits, len(set.paraphrases))
+		}
+		for _, report := range set.unrelated {
+			for _, m := range duplicates(t, db, Draft{Title: report}) {
+				if m.Strong {
+					t.Errorf("%s set: %q was stopped by task %d (%v, score %.2f)", set.name, report, m.TaskID, m.Reasons, m.Score)
+				}
 			}
 		}
 	}
+}
+
+var otherParaphrases = [][2]string{
+	{"Android app crashes when rotating the camera screen", "Crash on camera screen rotation (Android)"},
+	{"Nightly ETL job silently drops rows with null timestamps", "ETL nightly run loses rows where the timestamp is NULL"},
+	{"Add --dry-run flag to the migrate command", "migrate command needs a dry run option"},
+	{"Checkout button is misaligned on small screens", "Mobile: checkout button alignment is off"},
+	{"Leaderboard query takes 9 seconds for large guilds", "Slow leaderboard query on big guilds"},
+	{"Tokenizer cache is never invalidated after vocab update", "Stale tokenizer cache when the vocab changes"},
+	{"Retry failed S3 uploads with backoff", "S3 upload should be retried when it fails"},
+	{"Config parser rejects YAML files with tabs", "YAML with tab indentation fails in the config parser"},
+	{"Memory leak in the image thumbnailer worker", "Thumbnail worker leaks memory"},
+	{"Push notifications arrive twice on iOS", "Duplicate push notifications on iPhone"},
+	{"Document the plugin API", "Plugin API has no docs"},
+	{"Remove deprecated v2 auth middleware", "Delete the legacy v2 authentication middleware"},
+	{"Flaky TestOrderSync on CI", "TestOrderSync fails intermittently in the pipeline"},
+	{"Upgrade TensorFlow to 2.16", "Bump tensorflow version to 2.16"},
+	{"Search results page is blank when the query has emoji", "Empty search results screen for queries containing emoji"},
+	{"Cart total is wrong after removing a coupon", "Removing a coupon leaves an incorrect cart total"},
+	{"Rate limit the password reset endpoint", "Password reset route needs throttling"},
+	{"Save game is corrupted after a crash during autosave", "Crash while autosaving corrupts the save file"},
+	{"Export to CSV ignores the date filter", "CSV export does not respect the selected date range filter"},
+	{"Dark theme: code blocks have unreadable contrast", "Code blocks are hard to read in dark mode"},
+	{"Kubernetes deployment restarts in a loop after config change", "k8s pods crashloop after updating the config"},
+	{"Timezone bug in weekly digest scheduling", "Weekly digest is sent at the wrong hour for non-UTC users"},
+	{"Websocket disconnects after 60 seconds of inactivity", "Idle websocket connections drop after one minute"},
+	{"Add pagination to the audit log API", "Audit log endpoint returns everything; paginate it"},
+}
+
+var otherUnrelated = []string{
+	"Android app crashes when opening the gallery screen", "Add --verbose flag to the migrate command",
+	"Leaderboard shows wrong rank for tied players", "Encrypt S3 uploads with KMS",
+	"Config parser should support TOML files", "Push notifications do not arrive on Android 14",
+	"Version the plugin API", "Upgrade PyTorch to 2.3", "Cart badge does not update after adding an item",
+	"Password reset emails land in spam", "Export to PDF ignores the date filter",
+	"Dark theme: remember the choice across sessions", "Kubernetes deployment needs resource limits",
+	"Add filtering by actor to the audit log API", "Thumbnailer worker produces blurry images",
+	"Flaky TestInventorySync on CI", "Websocket messages are not compressed",
+	"Nightly ETL job should send a summary email", "Search results page should highlight matches",
+	"Weekly digest should include top contributors", "Add tracing to the auth middleware",
+	"Autosave interval should be configurable", "Tokenizer is slow on long documents",
+	"Checkout button stays disabled after fixing a form error",
+}
+
+var blindParaphrases = [][2]string{
+	{"Add a retry button to the failed payment screen", "Failed payment screen needs a retry button"},
+	{"Balance widget shows stale data after pull-to-refresh", "Pull to refresh does not update the balance widget"},
+	{"Upgrade Airflow from 2.7 to 2.9", "Bump airflow to 2.9 (currently 2.7)"},
+	{"Match history endpoint returns 500 for players with no games", "500 from match history API when a player has zero games"},
+	{"Document the model checkpoint format", "Checkpoint format is undocumented"},
+	{"Extension popup is blank on Firefox", "Firefox: popup window renders empty"},
+	{"Biometric login fails after the app is restored from backup", "Face ID sign-in broken once the app has been restored from a backup"},
+	{"Nightly warehouse load duplicates rows when a partition is retried", "Retrying a partition in the nightly load job inserts the same rows twice"},
+	{"Lobby server leaks sockets when a player disconnects mid-handshake", "Sockets are never closed if a client drops during the handshake (lobby)"},
+	{"Training job runs out of GPU memory on batch size 64", "OOM on the GPU with batch_size=64 during training"},
+	{"Options page does not save the blocklist", "Blocklist is lost when the settings page is closed"},
+	{"Firmware update times out over BLE on Android 14", "BLE firmware upgrade timeout (Android 14)"},
+	{"Search on the docs site ignores code blocks", "Docs search does not index code snippets"},
+	{"Transfer confirmation email is sent before the transfer settles", "Confirmation mail goes out while the transfer is still pending"},
+	{"Leaderboard cache is not invalidated when a match is voided", "Voided matches still count on the leaderboard until the cache expires"},
+	{"Users are asked to log in again every morning", "Refresh token lifetime is 12h; extend it or rotate silently"},
+	{"Dashboards show yesterday's numbers until noon", "dbt run finishes after the BI extract starts; reorder the DAG"},
+	{"Rubber-banding in ranked matches on EU servers", "Tick rate drops to 20 Hz when the EU shard exceeds 800 players"},
+	{"Validation loss is NaN after epoch 3", "Learning rate warmup is skipped when resuming from a checkpoint"},
+	{"Extension slows down page load on news sites", "Content script scans the whole DOM on every mutation; debounce it"},
+}
+
+var blindUnrelated = []string{
+	"Add a contact-support button to the failed payment screen", "Upgrade dbt from 1.6 to 1.8",
+	"Match history endpoint should support pagination", "Version the model checkpoint format",
+	"Extension popup is too narrow on Edge", "Add biometric confirmation for transfers above the limit",
+	"Nightly warehouse load should alert on schema drift", "Lobby server should reject handshakes from banned players",
+	"Training job ignores the --seed flag", "Options page: add import and export of the blocklist",
+	"Firmware update over Wi-Fi should resume after a disconnect", "Search on the docs site should support filters by version",
+	"Transfer confirmation email has the wrong currency format", "Leaderboard cache should be warmed after a deploy",
+	"Rotate the signing key for release builds", "Add dark mode to the onboarding carousel",
+	"Parquet writer should use zstd compression", "Anti-cheat: flag impossible movement speeds",
+	"Add early stopping to the fine-tuning script", "Translate the store listing into Japanese",
 }
 
 func TestWhichTasksAreConsidered(t *testing.T) {
