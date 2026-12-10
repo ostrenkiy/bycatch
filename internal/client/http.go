@@ -60,7 +60,9 @@ func NewHTTP(server, token, project string, meta api.Meta) *HTTP {
 	}
 	transport.DialContext = localhostIsLoopback(dial)
 	return &HTTP{
-		server:  strings.TrimRight(server, "/"),
+		// Trimmed the way the address is checked, so that the text that is checked
+		// and the text that is called are one and the same.
+		server:  strings.TrimRight(strings.TrimSpace(server), "/"),
 		token:   token,
 		project: project,
 		meta:    meta,
@@ -137,9 +139,11 @@ func (h *HTTP) Call(ctx context.Context, op string, args, result any) error {
 	if err != nil {
 		return h.unusable(err)
 	}
-	// The request goes to the host that was checked, or it does not go: appending the
-	// path must not have made another address of it.
-	if req.URL.Scheme != base.Scheme || req.URL.Host != base.Host || req.URL.User != nil {
+	// The request goes to the host that was checked, or it does not go: building it
+	// must not have made another address of it. The rule for the token is asked once
+	// more of the URL that is about to be called, whatever the text above it said.
+	if req.URL.Scheme != base.Scheme || req.URL.Host != base.Host || req.URL.User != nil ||
+		(h.token != "" && req.URL.Scheme != "https" && !project.LoopbackHost(req.URL.Hostname())) {
 		return h.unusable(errors.New("the request would go to another address"))
 	}
 	req.Header.Set("Content-Type", "application/json")

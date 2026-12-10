@@ -375,3 +375,29 @@ func TestLoopbackRequestsTakeNoProxy(t *testing.T) {
 		t.Errorf("the proxy saw %q", proxied)
 	}
 }
+
+// Blank space around the address is dropped the same way where the address is checked
+// and where it is called: what was allowed is what is dialled, to the byte.
+func TestHTTPCallsExactlyTheAddressItChecked(t *testing.T) {
+	for _, blank := range []string{" ", "\t", "\n", "\u00a0", "\u2003", " \t \u00a0"} {
+		for _, server := range []string{"http://127.0.0.1:7878" + blank, blank + "http://127.0.0.1:7878", blank + "http://127.0.0.1:7878/" + blank} {
+			c, s := spied(t, server, "sesame")
+			if err := c.Call(context.Background(), api.OpExport, nil, nil); err != nil {
+				t.Errorf("%q: %v", server, err)
+				continue
+			}
+			sent := s.sent()
+			if len(sent) != 1 || sent[0].URL.Host != "127.0.0.1:7878" || sent[0].URL.Scheme != "http" || sent[0].URL.Path != "/v1/demo/export" {
+				t.Errorf("%q: sent %d requests, the first to %v", server, len(sent), sent[0].URL)
+			}
+		}
+		// The same blanks do not make another machine pass for this one.
+		for _, server := range []string{"http://backlog.example:7878" + blank, blank + "http://backlog.example", "http://127.0.0.1" + blank + ".backlog.example"} {
+			c, s := spied(t, server, "sesame")
+			wantError(t, c.Call(context.Background(), api.OpExport, nil, nil), api.CodeUsage)
+			if len(s.sent()) != 0 {
+				t.Errorf("%q: a request was sent", server)
+			}
+		}
+	}
+}
