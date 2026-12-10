@@ -161,6 +161,12 @@ func TestParallelTitlesAreNotStrong(t *testing.T) {
 // share no wording), no unrelated report stopped; seeded into the development store
 // instead, one unrelated report was ("Lobby server should reject handshakes from
 // banned players", four words in common with the socket leak in the same server).
+//
+// The two stores hold 24 and 20 tasks, and what they let pass depends on that: among
+// 34 tasks or more the first set has an unrelated report stopped as well ("Config
+// parser should support TOML files", three words in common with the YAML bug in the
+// same parser), and the second the one above somewhere between 100 and 180 tasks.
+// TestStoreSizeDoesNotDecide prints both with -floors.
 func TestOtherWording(t *testing.T) {
 	for _, set := range []struct {
 		name        string
