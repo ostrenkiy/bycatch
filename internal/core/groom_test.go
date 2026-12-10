@@ -1,6 +1,8 @@
 package core
 
 import (
+	"context"
+	"math/rand/v2"
 	"sort"
 	"strconv"
 	"strings"
@@ -8,6 +10,7 @@ import (
 	"time"
 
 	"github.com/ostrenkiy/tq/internal/api"
+	"github.com/ostrenkiy/tq/internal/store"
 )
 
 // groom (DESIGN section 5): findings, those an agent can fix first, which make up
@@ -787,5 +790,112 @@ func TestGroomAgreesWithTables(t *testing.T) {
 				t.Errorf("no %s finding came up in any run: %v", kind, seen)
 			}
 		}
+	}
+}
+
+// The same on stores no sequence of operations would build: random rows written
+// straight into the tables. The findings are defined over the tables for any store, and
+// groom must report exactly them on any store: orphans of every status, pairs in either
+// order of id, questions of every age and source on tasks of every status.
+func TestGroomOnArbitraryStores(t *testing.T) {
+	seeds := 16
+	if testing.Short() || raceEnabled {
+		seeds = 4
+	}
+	for seed := 1; seed <= seeds; seed++ {
+		t.Run("seed "+strconv.Itoa(seed), func(t *testing.T) {
+			w := newWorld(t)
+			r := rand.New(rand.NewPCG(uint64(seed), 0x9700))
+			n := 30 + r.IntN(150)
+			now := w.now().Unix()
+			ctx := context.Background()
+			err := w.store().Write(ctx, func(tx store.Tx) error {
+				exec := func(q string, args ...any) {
+					if _, err := tx.ExecContext(ctx, q, args...); err != nil {
+						t.Fatalf("%s %v: %v", q, args, err)
+					}
+				}
+				for id := 1; id <= n; id++ {
+					status := []string{"open", "open", "open", "active", "done", "canceled", "canceled"}[r.IntN(7)]
+					var parent, session, expires, ttl, closed, forWhom any
+					if id > 1 && r.IntN(100) < 45 {
+						parent = 1 + r.IntN(id-1)
+					}
+					if status == "active" {
+						session, expires, ttl = "holder", now+3600, 3600
+					}
+					if status == "done" || status == "canceled" {
+						closed = now
+					}
+					kind := []string{"agent", "agent", "person"}[r.IntN(3)]
+					if kind == "agent" && r.IntN(5) == 0 {
+						forWhom = "maria"
+					}
+					exec(`INSERT INTO task(id, title, status, priority, parent_id, origin_kind, origin_actor, origin_for, claim_session,
+					                       claim_actor, claimed_at, claim_ttl, claim_expires, created_at, updated_at, closed_at)
+					      VALUES(?, ?, ?, ?, ?, ?, 'gen', ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+						id, "task "+strconv.Itoa(id), status, r.IntN(4), parent, kind, forWhom, session, session, expires, ttl, expires,
+						now-int64(r.IntN(5))*3600, now, closed)
+					if r.IntN(100) < 70 {
+						exec(`INSERT INTO criterion(task_id, pos, text) VALUES(?, 1, 'c')`, id)
+					}
+					if id > 1 && r.IntN(100) < 20 {
+						other := 1 + r.IntN(id-1)
+						// The schema does not say which of a pair is the newer task.
+						if r.IntN(4) == 0 {
+							exec(`INSERT OR IGNORE INTO suspect(task_id, other_id, score, at) VALUES(?, ?, 0.8, ?)`, other, id, now)
+						} else {
+							exec(`INSERT OR IGNORE INTO suspect(task_id, other_id, score, at) VALUES(?, ?, 0.8, ?)`, id, other, now)
+						}
+						if r.IntN(3) == 0 {
+							exec(`INSERT OR IGNORE INTO link(src, dst, kind) VALUES(?, ?, 'related')`, other, id)
+						}
+					}
+					if id > 1 && r.IntN(100) < 20 {
+						exec(`INSERT OR IGNORE INTO link(src, dst, kind) VALUES(?, ?, 'blocks')`, id, 1+r.IntN(id-1))
+					}
+					for k := 0; k < 2; k++ {
+						if r.IntN(100) < 15 {
+							source := []string{"asked", "asked", "retry_cap"}[r.IntN(3)]
+							age := int64(r.IntN(6)) * 86400
+							if source == "retry_cap" && k == 1 {
+								continue // at most one open problem of the retry cap per task
+							}
+							if r.IntN(5) == 0 {
+								exec(`INSERT INTO question(task_id, kind, text, status, answer, source, asked_actor, asked_kind, asked_at, answered_actor, answered_at)
+								      VALUES(?, 'question', 'q', 'answered', 'a', ?, 'gen', 'agent', ?, 'maria', ?)`, id, source, now-age, now)
+							} else if source == "retry_cap" {
+								exec(`INSERT OR IGNORE INTO question(task_id, kind, text, status, source, asked_actor, asked_kind, asked_at)
+								      VALUES(?, 'problem', 'q', 'open', 'retry_cap', 'gen', 'agent', ?)`, id, now-age)
+							} else {
+								exec(`INSERT INTO question(task_id, kind, text, status, source, asked_actor, asked_kind, asked_at)
+								      VALUES(?, 'question', 'q', 'open', 'asked', 'gen', 'agent', ?)`, id, now-age)
+							}
+						}
+					}
+				}
+				for k := 0; k < 4; k++ {
+					exec(`INSERT INTO question(kind, text, status, source, asked_actor, asked_kind, asked_at)
+					      VALUES('question', 'about no task', 'open', 'asked', 'gen', 'agent', ?)`, now-int64(k)*2*86400)
+				}
+				return nil
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			checkGroomAgainstTables(t, w, strconv.Itoa(n)+" tasks")
+			// The digest's current sections come from the same findings.
+			d := w.agent("observer").digest(time.Hour)
+			if want := w.count(`SELECT count(*) FROM open_questions`); d.NeedsYouTotal != want {
+				t.Errorf("digest: %d questions need a person, the view has %d", d.NeedsYouTotal, want)
+			}
+			if want := w.count(`SELECT count(*) FROM stuck`); d.StuckTotal != want {
+				t.Errorf("digest: %d stuck, the view has %d", d.StuckTotal, want)
+			}
+			if want := w.count(`SELECT count(*) FROM tasks t WHERE status = 'open' AND filed_by_person
+			      AND NOT EXISTS (SELECT 1 FROM criteria k WHERE k.task = t.id)`); d.UnreadyTotal != want {
+				t.Errorf("digest: %d unready, the tables give %d", d.UnreadyTotal, want)
+			}
+		})
 	}
 }

@@ -144,6 +144,15 @@ func TestFillWritesARealisticBacklog(t *testing.T) {
 	if got := d.rows(`PRAGMA foreign_key_check`); len(got) != 0 {
 		t.Errorf("foreign key violations: %v", got)
 	}
+	// The full-text indexes agree with their content.
+	for _, table := range []string{"task_search", "lesson_search"} {
+		if err := d.st.Write(context.Background(), func(tx store.Tx) error {
+			_, err := tx.ExecContext(context.Background(), `INSERT INTO `+table+`(`+table+`) VALUES('integrity-check')`)
+			return err
+		}); err != nil {
+			t.Errorf("%s: %v", table, err)
+		}
+	}
 	// Every documented view can be read, and none is empty.
 	for _, v := range views {
 		if c := d.count(`SELECT count(*) FROM ` + v); c == 0 {
