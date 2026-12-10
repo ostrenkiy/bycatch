@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -65,6 +66,7 @@ func readFixHookJSON(t *testing.T, fields map[string]any) string {
 func TestHookSessionStart(t *testing.T) {
 	x := newTestCLI(t)
 	cwd := readFixHookRepo(t, x)
+	x.Env[project.EnvActorKind] = api.KindPerson // a hook is an agent's, whoever the environment says is calling
 	x.Stdin = readFixHookJSON(t, map[string]any{"session_id": readFixSession, "cwd": cwd, "source": "resume"})
 	x.Fake.reply(api.OpSessionStart, readFixPrime())
 
@@ -789,4 +791,69 @@ func TestHookExitsZeroBeforeItRuns(t *testing.T) {
 		}
 		check(t, app, &stdout, &stderr, "cannot tell the working directory")
 	})
+}
+
+// TestHookChildProcess is not a test of its own: it is the hook as a process, started
+// by TestHookSurvivesClosedStreams with the streams that test gives it.
+func TestHookChildProcess(t *testing.T) {
+	event := os.Getenv("CLI_TEST_HOOK_EVENT")
+	if event == "" {
+		t.Skip("runs only as the child process of TestHookSurvivesClosedStreams")
+	}
+	os.Exit(Main([]string{"hook", event, "--harness", "claude-code"}, os.Stdin, os.Stdout, os.Stderr, os.Environ()))
+}
+
+// A harness that has stopped reading a hook's output, or closed it, still gets exit 0:
+// a write to a closed pipe would otherwise end the process with a signal, which the
+// session sees as a failed hook. This needs a real process and real pipes.
+func TestHookSurvivesClosedStreams(t *testing.T) {
+	exe, err := os.Executable()
+	if err != nil {
+		t.Skipf("cannot find the test binary: %v", err)
+	}
+	for _, event := range []string{hookStart, hookEnd} {
+		t.Run(event, func(t *testing.T) {
+			tmp := t.TempDir()
+			repo := filepath.Join(tmp, "repo")
+			if err := os.Mkdir(repo, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			// A project file that does not parse: both hooks then have a line to say,
+			// session-start on stdout and session-end on stderr, whatever the core does.
+			if err := os.WriteFile(filepath.Join(repo, brand.ProjectFile()), []byte("project = \n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			input, err := json.Marshal(map[string]string{"session_id": "abc", "cwd": repo})
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			// Pipes whose reading ends are closed before the hook writes.
+			outR, outW, err := os.Pipe()
+			if err != nil {
+				t.Fatal(err)
+			}
+			errR, errW, err := os.Pipe()
+			if err != nil {
+				t.Fatal(err)
+			}
+			outR.Close()
+			errR.Close()
+			defer outW.Close()
+			defer errW.Close()
+
+			child := exec.Command(exe, "-test.run=^TestHookChildProcess$")
+			child.Dir = repo
+			child.Env = []string{
+				"CLI_TEST_HOOK_EVENT=" + event,
+				"HOME=" + tmp,
+				project.EnvDataDir + "=" + filepath.Join(tmp, "data"),
+			}
+			child.Stdin = strings.NewReader(string(input))
+			child.Stdout, child.Stderr = outW, errW
+			if err := child.Run(); err != nil {
+				t.Errorf("the hook did not exit 0 with its output closed: %v", err)
+			}
+		})
+	}
 }

@@ -135,7 +135,7 @@ func TestInitTwiceThenRemove(t *testing.T) {
 		}
 	}
 	if len(tree) != len(paths) {
-		t.Errorf("the repository holds %d files, want the %d that were reported: %v", len(tree), len(paths), keysOf(tree))
+		t.Errorf("the repository holds %d files, want the %d that were reported: %v", len(tree), len(paths), readFixKeys(tree))
 	}
 	if !strings.Contains(tree[brand.ProjectFile()], `project = "myrepo"`) {
 		t.Errorf("the project file:\n%s", tree[brand.ProjectFile()])
@@ -165,7 +165,7 @@ func TestInitTwiceThenRemove(t *testing.T) {
 		t.Errorf("nothing changed, yet a commit is asked for:\n%s", strings.Join(next, "\n"))
 	}
 	if again := readFixTree(t, repo); !reflect.DeepEqual(again, tree) {
-		t.Errorf("the second run changed the repository:\n before %v\n after  %v", keysOf(tree), keysOf(again))
+		t.Errorf("the second run changed the repository:\n before %v\n after  %v", readFixKeys(tree), readFixKeys(again))
 	}
 
 	// Removal: what was taken out, and where the store remains.
@@ -187,7 +187,7 @@ func TestInitTwiceThenRemove(t *testing.T) {
 		t.Errorf("the removal should say that the backlog is kept and how to attach to it again:\n%s", steps)
 	}
 	if left := readFixTree(t, repo); len(left) != 0 {
-		t.Errorf("the removal left files behind: %v", keysOf(left))
+		t.Errorf("the removal left files behind: %v", readFixKeys(left))
 	}
 	for _, dir := range []string{".claude", ".codex", ".agents"} {
 		if _, err := os.Stat(filepath.Join(repo, dir)); !os.IsNotExist(err) {
@@ -208,7 +208,7 @@ func TestInitTwiceThenRemove(t *testing.T) {
 	}
 }
 
-func keysOf(m map[string]string) []string {
+func readFixKeys(m map[string]string) []string {
 	var out []string
 	for k := range m {
 		out = append(out, k)
@@ -313,7 +313,7 @@ func TestInitFlags(t *testing.T) {
 				t.Fatalf("exit %d, stderr %q\n%s", r.Code, r.Stderr, r.Stdout)
 			}
 			tree := readFixTree(t, repo)
-			if got := keysOf(tree); !sameSet(got, tt.wantFiles) {
+			if got := readFixKeys(tree); !readFixSameSet(got, tt.wantFiles) {
 				t.Errorf("files in the repository:\n got  %v\n want %v", got, tt.wantFiles)
 			}
 			if res.Root != repo || len(res.Next) == 0 {
@@ -326,7 +326,7 @@ func TestInitFlags(t *testing.T) {
 	}
 }
 
-func sameSet(a, b []string) bool {
+func readFixSameSet(a, b []string) bool {
 	if len(a) != len(b) {
 		return false
 	}
@@ -417,7 +417,7 @@ func TestInitWhenTheStoreCannotBeOpened(t *testing.T) {
 			t.Errorf("stdout:\n%s", r.Stdout)
 		}
 		if tree := readFixTree(t, repo); len(tree) != len(readFixInitPaths()) {
-			t.Errorf("the files should be in place, found %v", keysOf(tree))
+			t.Errorf("the files should be in place, found %v", readFixKeys(tree))
 		}
 	})
 
@@ -481,7 +481,7 @@ func TestInitPlace(t *testing.T) {
 			t.Errorf("exit %d, stderr %q", r.Code, r.Stderr)
 		}
 		if tree := readFixTree(t, repo); len(tree) != 0 || len(x.Fake.Calls) != 0 {
-			t.Errorf("something was written or run: %v", keysOf(tree))
+			t.Errorf("something was written or run: %v", readFixKeys(tree))
 		}
 		// Taking a setup out of the home directory is allowed: it only removes.
 		if r := x.run("init", "--remove"); r.Code != api.ExitOK {
@@ -661,7 +661,7 @@ func TestInitErrors(t *testing.T) {
 				t.Errorf("hints:\n%s\nwant one with %q", hints, tt.wantHint)
 			}
 			if after := readFixTree(t, repo); !reflect.DeepEqual(after, before) {
-				t.Errorf("a refused run changed the repository: %v", keysOf(after))
+				t.Errorf("a refused run changed the repository: %v", readFixKeys(after))
 			}
 			if _, err := os.Stat(filepath.Join(x.Dir, "..", "data")); !os.IsNotExist(err) {
 				t.Errorf("a refused run created the data directory")
@@ -746,7 +746,7 @@ func TestInitRemoveSaysWhereTheStoreIs(t *testing.T) {
 	}
 	tree := readFixTree(t, repo)
 	if _, ok := tree[".claude/settings.json"]; !ok || tree[brand.ProjectFile()] == "" || len(tree) != 3 {
-		t.Errorf("after removing Codex alone: %v", keysOf(tree))
+		t.Errorf("after removing Codex alone: %v", readFixKeys(tree))
 	}
 }
 
