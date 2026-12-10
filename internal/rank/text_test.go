@@ -93,6 +93,8 @@ func TestTermsSayTheSameThing(t *testing.T) {
 		{"split handlers by resource", "handlers: break it up by resource", "break up the handlers per resource"},
 		{"clean up temp files", "temp files: clean them up", "delete temporary files"},
 		{"iOS crash", "iphone crashes"},
+		{"prod deploys of the repo", "production deployment of the repository"},
+		{"PR was sent twice", "duplicate pull requests are sent"},
 	} {
 		want := keys(same[0])
 		for _, text := range same[1:] {
@@ -118,6 +120,8 @@ func TestTermsKeepApart(t *testing.T) {
 		{"live sockets", "liveness sockets"},
 		{"optional field", "option field"},
 		{"go version", "version.go"},
+		{"production deploy", "product deploy"},
+		{"platform-specific build", "platform specification build"},
 	} {
 		if a, b := keys(pair[0]), keys(pair[1]); reflect.DeepEqual(a, b) {
 			t.Errorf("terms(%q) and terms(%q) are both %v", pair[0], pair[1], a)

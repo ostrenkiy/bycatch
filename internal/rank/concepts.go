@@ -24,7 +24,7 @@ leak, leaky, unclosed, never freed, never released, never closed, keeps growing
 memory, mem, ram, heap, oom, out of memory
 disk, disk space, filesystem, file system
 race, racy, race condition, data race, concurrent, parallel, simultaneous, thread safe, threadsafe, thread safety, same time, at once
-duplicate, dup, dupe, dedupe, deduplicate, twice, double, redundant, repeated, repeatedly, idempotent, unique, distinct, more than once, exactly once, only once, two times
+duplicate, dup, dupe, dedupe, deduplicate, twice, double, redundant, repeated, repeatedly, repetition, idempotent, unique, distinct, more than once, exactly once, only once, two times
 lost, lose, loss, disappear, vanish, gone, forget, forgot, forgotten
 null, nil, undefined, npe, nullptr, null pointer, nil pointer, null reference, null dereference, nil dereference
 empty, blank
@@ -38,7 +38,7 @@ large, larger, big, bigger, huge, oversized, massive, giant
 
 # actions
 remove, delete, drop, erase, eliminate, strip, trim, discard, purge, prune, wipe, get rid of, rm, cleanup, clean up, unused, dead code, leftover, unneeded, unnecessary
-refactor, restructure, reorganize, rework, rewrite, simplify, untangle, decouple, modularize, tidy
+refactor, restructure, reorganize, rework, rewrite, simplify, simplification, untangle, decouple, modularize, tidy
 upgrade, bump, update
 migrate, move, switch, replace, swap, substitute, adopt
 revert, rollback, roll back, undo, back out
@@ -52,7 +52,7 @@ cancel, abort, interrupt
 copy, clone
 merge, combine, consolidate, unify, coalesce
 split, separate, divide, partition, shard, extract, decompose, break up, break out, pull out, factor out
-increase, raise, extend, lengthen, enlarge, expand, widen
+increase, raise, extend, lengthen, enlarge, expand, expansion, widen
 reduce, reduction, decrease, lower, shrink, minimize, shorten, cut down
 limit, cap, max, maximum, ceiling, quota, throttle, rate limit, ratelimit, restrict, bound, unbounded, unlimited, 429, too many requests
 validate, unvalidated, invalid, malformed, sanitize, unsanitized
@@ -61,7 +61,8 @@ serialize, encode, marshal, stringify
 escape, unescaped
 show, shown, display, render, visible, appear
 hide, hidden, invisible, conceal
-save, persist, remember, retain
+save, persist, remember
+retain, retention
 restore, recover, recovery
 backup, back up
 restart, reboot, relaunch, respawn
@@ -74,13 +75,29 @@ search, lookup, look up
 click, tap, press
 default, fallback, fall back
 required, mandatory, compulsory
+subscribe, subscription
+submit, submission
+verify, verification
+convert, conversion
+maintain, maintenance
+analyze, analysis
+describe, description
+consume, consumption
+destroy, destruction
+grow, growth
+choose, chose, chosen, choice, pick
+send, sent
+write, wrote, written
+run, ran
 
 # engineering chores
 docs, document, undocumented, readme, guide!, guides!, tutorial, howto, how to, wiki, docstring, godoc, javadoc
 test, untested, coverage, testcase, test case
 e2e, end to end
+pr, pull request, merge request, mr
+repo, repository
 ci, pipeline, continuous integration, github actions, gha, jenkins, circleci, travis
-build, compile, bundle, bundler, transpile
+build, built, compile, bundle, bundler, transpile
 lint, linter, eslint, golangci, staticcheck, static analysis
 typecheck, type check, mypy, tsc
 dependency!, dependencies!, dep, deps, package, pkg, library, lib, third party, thirdparty
@@ -96,6 +113,8 @@ encrypt, unencrypted, plaintext, cleartext, cipher, crypto
 tls, ssl, https!, cert, certificate, x509
 docker, dockerfile, container!, containers!, containerize, podman
 k8s, kubernetes, kube
+vm, virtual machine
+prod, production!
 healthcheck, health check, healthz, liveness!, readiness!, heartbeat
 cron, cronjob, crontab, schedule, periodic!, periodically!, recurring, nightly
 
@@ -110,6 +129,8 @@ secret, credential, creds, apikey, api key
 token, jwt, bearer
 mfa, 2fa, two factor, multi factor, multifactor, otp, totp
 user, account
+admin, administrator
+app, application
 db, database, datastore, data store, postgres, postgresql, pg, mysql, sqlite, mariadb, mongo, mongodb, sql, rdbms
 cache, memoize, memoise, memcached
 queue, queued, enqueue, dequeue, mq, message queue, broker, kafka, rabbitmq, sqs, pubsub, pub sub
@@ -132,6 +153,9 @@ dropdown, drop down, combobox, combo box, select box, selectbox
 button, btn, cta
 spinner, throbber, loading indicator, progress indicator
 tooltip, tool tip
+toast, snackbar
+navbar, nav bar, navigation bar, topbar, top bar
+sidebar, side bar, side panel
 darkmode, dark mode, dark theme, night mode
 css, style, stylesheet, scss, sass
 align, misaligned, off center
@@ -144,15 +168,22 @@ spreadsheet, excel, xlsx, xls!
 autocomplete, auto complete, typeahead, type ahead, autosuggest
 email, mail, mailer, smtp
 message, msg
-payment, pay, billing, charge
+payment, pay, paid, billing, charge
 cart, basket
 total, sum
 number, num, numeric
+avg, average
 id, identifier
 directory, dir, folder
 path, filepath, file path, pathname
 temp, tmp, temporary
 cli, command line, commandline
+util, utils, utility, helper
+spec, specification!, specifications!
+info, information
+js, javascript
+py, python
+typo, misspelling, misspelled
 shortcut, hotkey, keybinding, key binding
 yaml, yml
 regex, regexp, regular expression
@@ -194,6 +225,6 @@ make makes making made need needs needed want wants ensure sure investigate inve
 look looks check handle handling allow enable use uses used using try tries trying consider
 please todo wip followup improve improvement better properly correctly proper happen happens
 occur occurs cause causes caused causing seem seems thing things work works working missing!
-lack lacks able unable turn include contain return give given! take taken! put come keep
-become
+lack lacks able unable turn include contain return give gave given! take took taken! put come
+came keep kept become became
 `
