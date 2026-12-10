@@ -82,6 +82,11 @@ func (t *tx) finish() error {
 		op, err := "write", error(nil)
 		if c.remove {
 			op, err = "remove", t.root.Remove(native(c.path))
+			// Two paths can name one file, when a team links one harness's skill
+			// directory to the other's. Gone is what was wanted.
+			if errors.Is(err, fs.ErrNotExist) {
+				err = nil
+			}
 		} else if err = renameFile(t.root, native(t.temps[i]), native(c.path)); err == nil {
 			t.temps[i] = ""
 		}

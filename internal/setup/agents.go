@@ -64,15 +64,15 @@ func addBlock(old, block string) (string, error) {
 	if strings.Contains(old, "\r\n") {
 		nl = "\r\n"
 	}
-	block = strings.ReplaceAll(block, "\n", nl)
+	text := strings.ReplaceAll(block, "\n", nl)
 	if len(blocks) == 0 {
 		switch {
 		case old == "":
-			return block + nl, nil
+			return text + nl, nil
 		case strings.HasSuffix(old, "\n"):
-			return old + nl + block + nl, nil
+			return old + nl + text + nl, nil
 		default:
-			return old + nl + nl + block, nil
+			return old + nl + nl + text, nil
 		}
 	}
 	// A second copy can appear when a tool merges instruction files. Keep the first one,
@@ -81,10 +81,16 @@ func addBlock(old, block string) (string, error) {
 		old = cutBlock(old, blocks[i])
 	}
 	first := blocks[0]
-	if strings.HasSuffix(old[first.start:first.end], "\n") {
-		block += nl
+	current := old[first.start:first.end]
+	// A block that already says the same thing stays byte for byte, whichever line
+	// ending it was written with.
+	if strings.TrimSuffix(strings.ReplaceAll(current, "\r\n", "\n"), "\n") == block {
+		return old, nil
 	}
-	return old[:first.start] + block + old[first.end:], nil
+	if strings.HasSuffix(current, "\n") {
+		text += nl
+	}
+	return old[:first.start] + text + old[first.end:], nil
 }
 
 // removeBlocks returns old without any block.
@@ -102,12 +108,17 @@ func removeBlocks(old string) (string, error) {
 // cutBlock removes one block together with the blank line that sets it apart.
 func cutBlock(s string, b span) string {
 	before, after := s[:b.start], s[b.end:]
+	block := s[b.start:b.end]
 	switch {
-	case !strings.HasSuffix(s[b.start:b.end], "\n"):
+	case !strings.HasSuffix(block, "\n"):
 		// The block is the last line and has no newline. addBlock writes it so only when
-		// the file's own last line had none: take back the blank line and the newline
-		// that was added to end that line.
-		before = cutNewline(cutNewline(before))
+		// the file's own last line had none, after two line endings in the block's own
+		// style: the one that ends that line and the blank line. Take both back.
+		nl := "\n"
+		if i := strings.IndexByte(block, '\n'); i > 0 && block[i-1] == '\r' {
+			nl = "\r\n"
+		}
+		before = strings.TrimSuffix(strings.TrimSuffix(before, nl), nl)
 	case endsWithBlankLine(before):
 		before = cutNewline(before)
 	case before == "" && (strings.HasPrefix(after, "\n") || strings.HasPrefix(after, "\r\n")):

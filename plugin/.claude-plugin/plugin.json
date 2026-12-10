@@ -1,0 +1,9 @@
+{
+  "name": "tq",
+  "version": "e9f5be10233c",
+  "description": "A shared backlog for coding agents that outlives any single session: backlog state at session start, claims given back at session end, and the skill for the tq command",
+  "author": {
+    "name": "the tq authors"
+  },
+  "license": "Apache-2.0"
+}
