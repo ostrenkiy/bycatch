@@ -13,7 +13,7 @@ import (
 )
 
 // Default returns the ranker the binary uses.
-func Default() Ranker { return lexical{margin: strongMargin} }
+func Default() Ranker { return lexical{margin: strongMargin, minTasks: smallStore} }
 
 const (
 	// strongMargin decides "likely the same work": the title terms two tasks share must
@@ -23,6 +23,19 @@ const (
 	// value from 0.75 to 1.25 gives the same result; it stands at the cautious end
 	// because a wrong stop costs more than a missed one (TestMarginCrossValidation).
 	strongMargin = 1.25
+
+	// smallStore is the least number of tasks a store is weighed as. A term weighs less
+	// the larger the share of tasks that mention it, and in a store of a handful every
+	// word of a stored task is in a large share of them: the rarest word of a task that
+	// is alone in its store weighs 0.58, among two hundred tasks 0.87, so a report that
+	// shares two words with it would pass in the one store and be stopped in the other.
+	// Counts that small say nothing about which words are common. Weighed as twenty-five
+	// tasks, every pair of the development fixture but one is decided alone as it is
+	// among any number of unrelated tasks (TestStoreSizeDoesNotDecide,
+	// TestPairsInSmallStores). From 34 up the last pair would be too, and one unrelated
+	// report of TestOtherWording would be stopped in its store of 24 tasks: a wrong stop
+	// costs more than a missed one, so the floor stays below that.
+	smallStore = 25
 
 	searchLimit = 30 // candidates taken from the full-text index, best match first
 	extraLimit  = 40 // siblings and tasks on the same path considered beside them
@@ -41,7 +54,8 @@ const (
 // mentions neighbouring work as readily as the work itself.
 //
 // Each term has a weight between 0 and 1 that falls with the number of stored tasks
-// that mention it (weigher). For one title against the other task, shared is the weight
+// that mention it (weigher); a store too small for such counts to mean much is weighed
+// as a larger one (smallStore). For one title against the other task, shared is the weight
 // of its terms the other task mentions and alone the weight of those it does not. A
 // candidate is strong when shared - alone reaches the margin for either of the two
 // titles: so a terse report matches a long title that contains it, and a long report a
@@ -54,7 +68,8 @@ const (
 // repeats a stored title is strong whatever the words weigh, and such a task is looked
 // up by its title, not left to the search (sameTitle).
 type lexical struct {
-	margin float64
+	margin   float64
+	minTasks float64 // a store of fewer tasks is weighed as one of this many (smallStore)
 }
 
 // doc is the normalised form of a task.
@@ -261,6 +276,7 @@ func (r lexical) evidence(ctx context.Context, q Queryer, d Draft, closedSince t
 	if w.tasks == 0 {
 		return nil, nil
 	}
+	w.tasks = max(w.tasks, r.minTasks)
 	same, err := sameTitle(ctx, q, d, closedSince)
 	if err != nil {
 		return nil, err
