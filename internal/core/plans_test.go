@@ -55,6 +55,17 @@ func TestQueryPlansDoNotScanTables(t *testing.T) {
 		{name: "live blockers", sql: `SELECT b.id FROM link l CROSS JOIN task b ON b.id = l.src WHERE l.kind = 'blocks' AND l.dst = ? AND b.status IN ('open','active') ORDER BY b.id`, args: []any{1}},
 		{name: "active count", sql: `SELECT count(*) FROM task INDEXED BY task_status WHERE status = 'active'`},
 		{name: "tasks held by others", sql: `SELECT id, priority, created_at FROM task INDEXED BY task_status WHERE status = 'active' AND claim_session <> ?`, args: []any{"s"}},
+		// groom, digest and prime. The suspect table is read whole: it holds only the
+		// pairs someone filed with --new over a strong match.
+		{name: "grooming: pairs filed apart", sql: sqlSuspectPairs, scans: []string{"s"}},
+		{name: "grooming: orphans", sql: sqlOrphans},
+		{name: "grooming: which tasks a person filed", sql: `SELECT id FROM task WHERE id IN (?, ?) AND (origin_kind = 'person' OR origin_for IS NOT NULL)`, args: []any{1, 2}},
+		{name: "questions that need a person", sql: sqlNeedsPerson},
+		{name: "digest: done in the window", sql: sqlDoneSince, args: []any{1}},
+		{name: "digest: filed by agents in the window", sql: sqlNewByAgents, args: []any{1}},
+		{name: "digest: cancels and merges that stand", sql: sqlGroomed, args: []any{1}},
+		{name: "prime: tasks the session released", sql: sqlReleasedBy, args: []any{"s"}},
+		{name: "prime: the note to resume from", sql: `SELECT ` + noteCols + ` FROM note WHERE task_id = ? AND auto = 0 AND kind IN (?,?) ORDER BY id DESC LIMIT 1`, args: []any{1, "handoff", "progress"}, noSort: true},
 	}
 
 	check := func(t *testing.T, st *store.Store, when string) {

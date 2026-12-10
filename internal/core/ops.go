@@ -12,18 +12,24 @@ import (
 // method that implements it. An operation of api.Ops that has no line here answers
 // "not implemented yet".
 var ops = map[string]opSpec{
-	api.OpAdd:        writeOp((*opCtx).add),
-	api.OpClaim:      writeOp((*opCtx).claim),
-	api.OpShow:       readOp((*opCtx).show, showNames),
-	api.OpNote:       writeOp((*opCtx).note),
-	api.OpUpdate:     writeOp((*opCtx).update),
-	api.OpDone:       writeOp((*opCtx).done),
-	api.OpReopen:     writeOp((*opCtx).reopen),
-	api.OpCancel:     writeOp((*opCtx).cancel),
-	api.OpAsk:        writeOp((*opCtx).ask),
-	api.OpAnswer:     writeOp((*opCtx).answer),
-	api.OpReady:      readOp((*opCtx).ready, nil),
-	api.OpSessionEnd: writeOp((*opCtx).sessionEnd),
+	api.OpAdd:          writeOp((*opCtx).add),
+	api.OpClaim:        writeOp((*opCtx).claim),
+	api.OpShow:         readOp((*opCtx).show, showNames),
+	api.OpNote:         writeOp((*opCtx).note),
+	api.OpUpdate:       writeOp((*opCtx).update),
+	api.OpDone:         writeOp((*opCtx).done),
+	api.OpReopen:       writeOp((*opCtx).reopen),
+	api.OpCancel:       writeOp((*opCtx).cancel),
+	api.OpAsk:          writeOp((*opCtx).ask),
+	api.OpAnswer:       writeOp((*opCtx).answer),
+	api.OpReady:        readOp((*opCtx).ready, nil),
+	api.OpGroom:        readOp((*opCtx).groom, nil),
+	api.OpDigest:       readOp((*opCtx).digest, nil),
+	api.OpPrime:        readOp((*opCtx).prime, nil),
+	api.OpQuery:        detachedOp((*opCtx).query),
+	api.OpExport:       readOp((*opCtx).export, nil),
+	api.OpSessionStart: writeOp((*opCtx).sessionStart),
+	api.OpSessionEnd:   writeOp((*opCtx).sessionEnd),
 }
 
 type opKind int

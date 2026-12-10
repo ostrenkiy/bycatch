@@ -130,15 +130,19 @@ func TestDispatchCaller(t *testing.T) {
 	}
 }
 
-// Every operation of the contract is either in the table or answers "not implemented
-// yet" with a hint; anything else is a usage error that lists the operations.
+// Every operation of the contract is in the table; one that were not would answer "not
+// implemented yet" with a hint. Anything else is a usage error that lists the operations.
 func TestDispatchOperations(t *testing.T) {
 	w := newWorld(t)
 	for _, op := range []string{api.OpAdd, api.OpClaim, api.OpShow, api.OpNote, api.OpUpdate, api.OpDone,
-		api.OpReopen, api.OpCancel, api.OpAsk, api.OpAnswer, api.OpReady, api.OpSessionEnd} {
+		api.OpReopen, api.OpCancel, api.OpAsk, api.OpAnswer, api.OpReady, api.OpGroom, api.OpDigest, api.OpPrime,
+		api.OpQuery, api.OpExport, api.OpSessionStart, api.OpSessionEnd} {
 		if _, ok := ops[op]; !ok {
 			t.Errorf("operation %q is not in the table", op)
 		}
+	}
+	if len(ops) != len(api.Ops) {
+		t.Errorf("the table has %d operations, the contract lists %d", len(ops), len(api.Ops))
 	}
 	for op := range ops {
 		if !isKnownOp(op) {
