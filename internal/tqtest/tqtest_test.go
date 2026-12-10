@@ -1,6 +1,7 @@
 package tqtest
 
 import (
+	"fmt"
 	"io"
 	"net/http"
 	"os"
@@ -64,11 +65,19 @@ func TestWorldLayout(t *testing.T) {
 				t.Fatalf("%s should hold the project file and nothing else: %v %v", actor.Dir, entries, err)
 			}
 			f, err := project.ReadFile(filepath.Join(actor.Dir, brand.ProjectFile()))
-			if err != nil || f.Project != w.Project || f.Server != "" {
+			if err != nil || f.Project != w.Project {
 				t.Fatalf("project file of %s: %+v, %v", actor.Dir, f, err)
 			}
 			data, _ := os.ReadFile(filepath.Join(actor.Dir, brand.ProjectFile()))
 			contents = append(contents, string(data))
+			// The file names the backlog and nothing else. Where the backlog lives, the
+			// server above all, is in the actor's environment (DESIGN section 2).
+			if want := fmt.Sprintf("project = %q\n", w.Project); string(data) != want {
+				t.Errorf("project file of %s is %q, want %q", actor.Dir, data, want)
+			}
+			if got := actor.env[project.EnvServer]; got != w.Server {
+				t.Errorf("%s in the environment of %s is %q, want %q", project.EnvServer, actor.Dir, got, w.Server)
+			}
 		}
 		if contents[0] != contents[1] || contents[1] != contents[2] {
 			t.Errorf("the project files differ: %q", contents)

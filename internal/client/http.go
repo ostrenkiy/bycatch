@@ -147,7 +147,7 @@ func (h *HTTP) fromStatus(resp *http.Response) error {
 		if loc := resp.Header.Get("Location"); loc != "" {
 			e.Hint("it points to %s: set %s to that server's base address", loc, project.EnvServer)
 		}
-		return e.Hint("check %s and the server line in %s", project.EnvServer, brand.ProjectFile())
+		return e.Hint("check %s: it has to be the address the server itself answers at", project.EnvServer)
 	case code == http.StatusUnauthorized || code == http.StatusForbidden:
 		return api.Errorf(api.CodeUnauthorized, "the server at %s refused the request (%s)", h.server, status).
 			Hint("%s", h.tokenHint())
@@ -162,7 +162,7 @@ func (h *HTTP) fromStatus(resp *http.Response) error {
 
 func (h *HTTP) notOurs(what string) error {
 	return api.Errorf(api.CodeInternal, "%s does not look like a %s server: %s", h.server, brand.Name, what).
-		Hint("check %s and the server line in %s; a server answers %s/healthz with ok", project.EnvServer, brand.ProjectFile(), h.server)
+		Hint("check %s; a server answers %s/healthz with ok", project.EnvServer, h.server)
 }
 
 // unreachable turns a transport failure into the retryable class, naming the address so
@@ -182,7 +182,7 @@ func (h *HTTP) unreachable(ctx context.Context, err error) error {
 	}
 	return api.Errorf(api.CodeUnavailable, "cannot reach the server at %s: %s", h.server, why).
 		Hint("check that a server is running at %s (%s starts one)", h.server, brand.Cmd("serve")).
-		Hint("the address comes from %s or the server line in %s", project.EnvServer, brand.ProjectFile())
+		Hint("the address is what %s is set to: check it", project.EnvServer)
 }
 
 // isTransport reports whether a failure while reading a reply came from the connection

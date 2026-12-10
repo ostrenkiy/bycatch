@@ -63,14 +63,16 @@ func wantError(t *testing.T, err error, code api.Code) *api.Error {
 func TestFind(t *testing.T) {
 	file := brand.ProjectFile()
 	root := tree(t, map[string]string{
-		"repo/" + file:                   `project = "outer-1a2b"` + "\n" + `server = "http://127.0.0.1:7878"` + "\n" + `claim_ttl = "3d"`,
+		"repo/" + file:                   `project = "outer-1a2b"` + "\n" + `claim_ttl = "3d"`,
 		"repo/pkg/deep/":                 "",
 		"repo/vendor/inner/" + file:      `project = "inner-9f9f"`,
 		"repo/vendor/inner/src/":         "",
-		"nameless/" + file:               `server = "http://127.0.0.1:1"`,
+		"nameless/" + file:               `claim_ttl = "36h"`,
 		"elsewhere/":                     "",
-		"badkey/" + file:                 `project = "x"` + "\n" + `sever = "http://127.0.0.1:1"`,
+		"badkey/" + file:                 `project = "x"` + "\n" + `clam_ttl = "8h"`,
+		"server/" + file:                 `project = "x"` + "\n" + `server = "https://backlog.example"`,
 		"webhook/" + file:                `project = "x"` + "\n" + `webhook_url = "https://hooks.example/abc"`,
+		"oddkey/" + file:                 `project = "x"` + "\n" + `"two\nlines" = "y"`,
 		"badtype/" + file:                `project = "x"` + "\n" + `claim_ttl = 8`,
 		"badtoml/" + file:                `project = `,
 		"badname/" + file:                `project = "../etc"`,
@@ -90,12 +92,12 @@ func TestFind(t *testing.T) {
 		{
 			name: "the project file in the working directory",
 			cwd:  "repo",
-			want: Location{Project: "outer-1a2b", Root: "repo", File: "repo/" + file, Server: "http://127.0.0.1:7878", ClaimTTL: "3d"},
+			want: Location{Project: "outer-1a2b", Root: "repo", File: "repo/" + file, ClaimTTL: "3d"},
 		},
 		{
 			name: "walks up to the nearest project file",
 			cwd:  "repo/pkg/deep",
-			want: Location{Project: "outer-1a2b", Root: "repo", File: "repo/" + file, Server: "http://127.0.0.1:7878", ClaimTTL: "3d"},
+			want: Location{Project: "outer-1a2b", Root: "repo", File: "repo/" + file, ClaimTTL: "3d"},
 		},
 		{
 			name: "the nearest file wins over one further up",
@@ -106,7 +108,7 @@ func TestFind(t *testing.T) {
 			name: "the environment names the project; the file still supplies the rest",
 			env:  Env{EnvProject: "from-env"},
 			cwd:  "repo/pkg",
-			want: Location{Project: "from-env", Root: "repo", File: "repo/" + file, Server: "http://127.0.0.1:7878", ClaimTTL: "3d"},
+			want: Location{Project: "from-env", Root: "repo", File: "repo/" + file, ClaimTTL: "3d"},
 		},
 		{
 			name: "the environment alone is enough",
@@ -118,7 +120,7 @@ func TestFind(t *testing.T) {
 			name: "a file without a name is fine when the environment gives one",
 			env:  Env{EnvProject: "from-env"},
 			cwd:  "nameless",
-			want: Location{Project: "from-env", Root: "nameless", File: "nameless/" + file, Server: "http://127.0.0.1:1"},
+			want: Location{Project: "from-env", Root: "nameless", File: "nameless/" + file, ClaimTTL: "36h"},
 		},
 		{
 			name: "comments are allowed",
@@ -132,8 +134,11 @@ func TestFind(t *testing.T) {
 		{name: "no project anywhere", cwd: "elsewhere", wantCode: api.CodeNotFound, wantIn: "no backlog found"},
 		{name: "an empty variable counts as unset", env: Env{EnvProject: ""}, cwd: "elsewhere", wantCode: api.CodeNotFound},
 		{name: "a file that names no project", cwd: "nameless", wantCode: api.CodeUsage, wantIn: "does not name a project"},
-		{name: "an unknown key is rejected", cwd: "badkey", wantCode: api.CodeUsage, wantIn: "sever"},
+		{name: "an unknown key is rejected", cwd: "badkey", wantCode: api.CodeUsage, wantIn: "clam_ttl"},
+		{name: "a server does not belong in the file", cwd: "server", wantCode: api.CodeUsage, wantIn: "it does not know: server"},
+		{name: "a server in the file is refused even when the environment names the project", env: Env{EnvProject: "p"}, cwd: "server", wantCode: api.CodeUsage, wantIn: EnvServer},
 		{name: "a webhook URL does not belong in the file", cwd: "webhook", wantCode: api.CodeUsage, wantIn: "webhook_url"},
+		{name: "a key that is not a plain word is shown in quotes, on one line", cwd: "oddkey", wantCode: api.CodeUsage, wantIn: `it does not know: "two\nlines"`},
 		{name: "a key of the wrong type", cwd: "badtype", wantCode: api.CodeUsage, wantIn: "claim_ttl has to be a quoted string"},
 		{name: "broken TOML", cwd: "badtoml", wantCode: api.CodeUsage, wantIn: "not valid TOML"},
 		{name: "a name that could leave the data directory", cwd: "badname", wantCode: api.CodeUsage, wantIn: "cannot name a project"},
@@ -163,6 +168,68 @@ func TestFind(t *testing.T) {
 				t.Errorf("Find = %+v\nwant   %+v", *got, want)
 			}
 		})
+	}
+}
+
+// The project file is committed and may come from a repository the user does not
+// control, so it never decides where requests and the token go: a server key is refused
+// like any unknown key, and the hint names the variable to set instead (DESIGN section 2).
+func TestProjectFileCannotNameAServer(t *testing.T) {
+	file := brand.ProjectFile()
+	for _, line := range []string{
+		`server = "https://backlog.example"`,
+		`server = "http://127.0.0.1:7878"`,
+		`Server = "https://backlog.example"`,
+		`server_url = "https://backlog.example"`,
+		`server = 7878`,
+		`[server]` + "\n" + `url = "https://backlog.example"`,
+	} {
+		root := tree(t, map[string]string{file: `project = "p-1"` + "\n" + line + "\n"})
+		path := filepath.Join(root, file)
+
+		_, err := ReadFile(path)
+		e := wantError(t, err, api.CodeUsage)
+		if !strings.Contains(e.Message, path) || !strings.Contains(e.Message, "does not know") {
+			t.Errorf("%s: message %q should name the file and say the key is unknown", line, e.Message)
+		}
+		if strings.Contains(e.Message, "backlog.example") || strings.Contains(strings.Join(e.Hints, " "), "backlog.example") {
+			t.Errorf("%s: the error repeats the address the file tried to set: %q %q", line, e.Message, e.Hints)
+		}
+		first := e.Hints[0]
+		if !strings.Contains(first, EnvServer) || !strings.Contains(first, "in the environment instead") || !strings.Contains(first, "committed") {
+			t.Errorf("%s: the first hint should say to set %s in the environment, and why: %q", line, EnvServer, first)
+		}
+		if last := e.Hints[len(e.Hints)-1]; strings.Contains(last, "server") || !strings.Contains(last, "project") || !strings.Contains(last, "claim_ttl") {
+			t.Errorf("%s: the last hint should list the keys the file may hold, without server: %q", line, last)
+		}
+
+		// Nothing of it reaches the configuration, with or without a server in the
+		// environment: the file is refused, it is not merely overridden.
+		for _, env := range []Env{
+			{"HOME": "/home/u", EnvActor: "ana"},
+			{"HOME": "/home/u", EnvActor: "ana", EnvServer: "http://127.0.0.1:7878", EnvToken: "t"},
+			{"HOME": "/home/u", EnvActor: "ana", EnvProject: "other"},
+		} {
+			cfg, err := Load(env, root, Host{Name: "box"})
+			wantError(t, err, api.CodeUsage)
+			if cfg != nil {
+				t.Errorf("%s: Load returned a configuration: %+v", line, cfg)
+			}
+		}
+	}
+
+	// The two environment-only settings each get their own hint when both are tried.
+	root := tree(t, map[string]string{file: `project = "p-1"` + "\n" + `server = "https://backlog.example"` + "\n" + `webhook_url = "https://hooks.example/x"`})
+	_, err := ReadFile(filepath.Join(root, file))
+	e := wantError(t, err, api.CodeUsage)
+	if len(e.Hints) != 3 || !strings.Contains(e.Hints[0], EnvServer) || !strings.Contains(e.Hints[1], EnvWebhookURL) {
+		t.Errorf("hints = %q, want one for the server, one for the webhook, then the keys", e.Hints)
+	}
+	// A key that merely resembles neither gets neither hint.
+	root = tree(t, map[string]string{file: `project = "p-1"` + "\n" + `clam_ttl = "8h"`})
+	_, err = ReadFile(filepath.Join(root, file))
+	if e := wantError(t, err, api.CodeUsage); len(e.Hints) != 1 {
+		t.Errorf("hints = %q, want the list of keys alone", e.Hints)
 	}
 }
 
@@ -491,9 +558,8 @@ func TestLoad(t *testing.T) {
 	file := brand.ProjectFile()
 	root := tree(t, map[string]string{
 		"plain/" + file:  `project = "plain-0001"`,
-		"served/" + file: `project = "served-0002"` + "\n" + `server = "https://backlog.example/team/"` + "\n" + `claim_ttl = "3d"`,
+		"ttl/" + file:    `project = "slow-0002"` + "\n" + `claim_ttl = "3d"`,
 		"badttl/" + file: `project = "p"` + "\n" + `claim_ttl = "soon"`,
-		"badurl/" + file: `project = "p"` + "\n" + `server = "backlog.example"`,
 	})
 	host := Host{Name: "box"}
 	base := Env{"HOME": "/home/u", EnvActor: "ana", EnvActorKind: "person", EnvSession: "s-1", EnvDataDir: "/data"}
@@ -525,18 +591,29 @@ func TestLoad(t *testing.T) {
 		}
 	})
 
-	t.Run("the file names a server and a claim TTL", func(t *testing.T) {
-		cfg, err := Load(with(Env{EnvToken: "secret"}), filepath.Join(root, "served"), host)
+	t.Run("the file names a claim TTL", func(t *testing.T) {
+		cfg, err := Load(with(Env{EnvToken: "secret"}), filepath.Join(root, "ttl"), host)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if cfg.Server != "https://backlog.example/team" || cfg.Token != "secret" || cfg.ClaimTTL != 72*time.Hour {
+		// A token alone names no server: the local store is used.
+		if cfg.Server != "" || cfg.Token != "secret" || cfg.ClaimTTL != 72*time.Hour {
 			t.Errorf("Load = server %q token %q ttl %v", cfg.Server, cfg.Token, cfg.ClaimTTL)
 		}
 	})
 
-	t.Run("the environment overrides the file", func(t *testing.T) {
-		cfg, err := Load(with(Env{EnvServer: "http://127.0.0.1:7878/", EnvClaimTTL: "90m"}), filepath.Join(root, "served"), host)
+	t.Run("the server and the token come from the environment", func(t *testing.T) {
+		cfg, err := Load(with(Env{EnvServer: "https://backlog.example/team/", EnvToken: "secret"}), filepath.Join(root, "plain"), host)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if cfg.Server != "https://backlog.example/team" || cfg.Token != "secret" {
+			t.Errorf("Load = server %q token %q", cfg.Server, cfg.Token)
+		}
+	})
+
+	t.Run("the environment overrides the claim TTL of the file", func(t *testing.T) {
+		cfg, err := Load(with(Env{EnvServer: "http://127.0.0.1:7878/", EnvClaimTTL: "90m"}), filepath.Join(root, "ttl"), host)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -580,8 +657,8 @@ func TestLoad(t *testing.T) {
 		{"a claim TTL in the environment that does not parse", "plain", Env{EnvClaimTTL: "8"}, EnvClaimTTL},
 		{"a claim TTL of nothing", "plain", Env{EnvClaimTTL: "0s"}, "at least one second"},
 		{"a negative claim TTL", "plain", Env{EnvClaimTTL: "-1h"}, "at least one second"},
-		{"a server in the file without a scheme", "badurl", nil, "not a server address"},
-		{"a server in the environment with another scheme", "plain", Env{EnvServer: "ftp://x"}, EnvServer},
+		{"a server without a scheme", "plain", Env{EnvServer: "backlog.example"}, "not a server address"},
+		{"a server with another scheme", "plain", Env{EnvServer: "ftp://x"}, EnvServer},
 		{"a server with credentials", "plain", Env{EnvServer: "http://u:p@127.0.0.1"}, "credentials"},
 		{"an identity that cannot be", "plain", Env{EnvActorKind: "robot"}, EnvActorKind},
 	}

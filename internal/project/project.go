@@ -22,7 +22,7 @@ import (
 var (
 	EnvProject     = brand.Env("PROJECT")         // names the backlog, instead of the project file
 	EnvDataDir     = brand.Env("DATA_DIR")        // where local stores live
-	EnvServer      = brand.Env("SERVER")          // base URL of a server to use instead of the local store
+	EnvServer      = brand.Env("SERVER")          // base URL of a server to use instead of the local store; the only place a server is named
 	EnvToken       = brand.Env("TOKEN")           // bearer token sent to that server
 	EnvClaimTTL    = brand.Env("CLAIM_TTL")       // how long a claim lasts without a write
 	EnvWebhookURL  = brand.Env("WEBHOOK_URL")     // where the digest is pushed
@@ -72,8 +72,8 @@ type Config struct {
 	Root       string        // where the project was found: the project file's directory, else the working directory
 	File       string        // path of the project file; empty when only the environment named the project
 	DataDir    string        // where local stores live; may be empty when a server is used
-	Server     string        // base URL of a server; empty means the local store
-	Token      string        // bearer token for Server
+	Server     string        // base URL of a server, from the environment only; empty means the local store
+	Token      string        // bearer token for Server; from the environment only
 	ClaimTTL   time.Duration // how long a claim lasts without a write
 	WebhookURL string        // where the digest is pushed; from the environment only
 	Meta       api.Meta      // who is calling
@@ -93,12 +93,11 @@ func Load(env Env, cwd string, host Host) (*Config, error) {
 		WebhookURL: env.Get(EnvWebhookURL),
 	}
 
-	server, source := env.Get(EnvServer), EnvServer
-	if server == "" {
-		server, source = loc.Server, loc.File
-	}
-	if server != "" {
-		if cfg.Server, err = CleanServerURL(server, source); err != nil {
+	// Where requests and the token go is decided by the environment and by nothing
+	// else. The project file is committed and may come from a repository the user does
+	// not control, so it names the backlog and never a server (ReadFile refuses the key).
+	if server := env.Get(EnvServer); server != "" {
+		if cfg.Server, err = CleanServerURL(server, EnvServer); err != nil {
 			return nil, err
 		}
 	}

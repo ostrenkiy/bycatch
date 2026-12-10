@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/BurntSushi/toml"
@@ -15,8 +16,8 @@ import (
 	"github.com/ostrenkiy/tq/internal/brand"
 )
 
-// NamePattern is the shape of a project name. It is also a file name (the store) and a
-// URL path segment (the server), which is why it allows so little.
+// NamePattern is the shape of a project name. It is also a directory name (the store's)
+// and a URL path segment (the server), which is why it allows so little.
 const NamePattern = `^[a-z0-9][a-z0-9._-]{0,63}$`
 
 var nameRE = regexp.MustCompile(NamePattern)
@@ -27,20 +28,22 @@ func ValidName(s string) bool { return nameRE.MatchString(s) }
 // File is the content of a project file.
 type File struct {
 	Project  string // names the backlog
-	Server   string // optional: a server to use instead of the local store
 	ClaimTTL string // optional: a duration, unparsed
 }
 
-// The keys a project file may hold. The webhook URL is deliberately absent: such URLs
-// are secrets and this file is committed.
+// The keys a project file may hold. Two settings are deliberately absent, because the
+// file is committed and may come from a repository the user does not control: the
+// server, since such a file must never decide where requests and the token go, and the
+// webhook URL, which is a secret. Both are read from the environment only.
 const (
 	keyProject  = "project"
-	keyServer   = "server"
 	keyClaimTTL = "claim_ttl"
 )
 
 // ReadFile reads a project file. Unknown keys are an error rather than ignored: a
-// misspelt `server` would otherwise send a session to the wrong backlog without a word.
+// misspelt key would otherwise lose its setting without a word, and a `server` line,
+// which the file may not hold, would leave a session on its local store while the
+// author of the line believes it shares a backlog.
 func ReadFile(path string) (*File, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -59,7 +62,7 @@ func ReadFile(path string) (*File, error) {
 	}
 
 	f := &File{}
-	fields := map[string]*string{keyProject: &f.Project, keyServer: &f.Server, keyClaimTTL: &f.ClaimTTL}
+	fields := map[string]*string{keyProject: &f.Project, keyClaimTTL: &f.ClaimTTL}
 	var unknown []string
 	for key, value := range raw {
 		dst, ok := fields[key]
@@ -76,15 +79,24 @@ func ReadFile(path string) (*File, error) {
 	}
 	if len(unknown) > 0 {
 		sort.Strings(unknown)
+		// The two settings that people look for here and that live in the environment
+		// each get a hint that says so.
+		var server, webhook bool
+		for i, key := range unknown {
+			lower := strings.ToLower(key)
+			server = server || strings.Contains(lower, "server")
+			webhook = webhook || strings.Contains(lower, "webhook")
+			unknown[i] = showKey(key)
+		}
 		e := api.Errorf(api.CodeUsage, "%s has %s it does not know: %s", path,
 			plural(len(unknown), "a key", "keys"), strings.Join(unknown, ", "))
-		for _, key := range unknown {
-			if strings.Contains(key, "webhook") {
-				e.Hint("a webhook URL is a secret and this file is committed: set %s in the environment instead", EnvWebhookURL)
-				break
-			}
+		if server {
+			e.Hint("this file is committed and may come from a repository you do not control, so it cannot say where requests and the token go: set %s in the environment instead", EnvServer)
 		}
-		return nil, e.Hint("the keys it may hold are %s, %s and %s", keyProject, keyServer, keyClaimTTL)
+		if webhook {
+			e.Hint("a webhook URL is a secret and this file is committed: set %s in the environment instead", EnvWebhookURL)
+		}
+		return nil, e.Hint("the keys it may hold are %s and %s", keyProject, keyClaimTTL)
 	}
 	if f.Project != "" && !ValidName(f.Project) {
 		return nil, badName(f.Project, path)
@@ -97,13 +109,12 @@ type Location struct {
 	Project  string // the backlog's name
 	Root     string // the project file's directory; the working directory when there is no file
 	File     string // path of the project file, or empty
-	Server   string // from the file, unchecked
 	ClaimTTL string // from the file, unparsed
 }
 
 // Find resolves the project for a command run in cwd: the name in the environment if
 // it is set, else the nearest project file walking up from cwd. The nearest file, when
-// there is one, supplies the other settings in both cases.
+// there is one, supplies the claim lifetime in both cases.
 //
 // No project is an error. Nothing falls back to a default backlog: a session that
 // silently wrote to the wrong one would be worse than one that stops.
@@ -125,7 +136,7 @@ func Find(env Env, cwd string) (*Location, error) {
 			return nil, err
 		}
 		loc.File, loc.Root = path, filepath.Dir(path)
-		loc.Project, loc.Server, loc.ClaimTTL = f.Project, f.Server, f.ClaimTTL
+		loc.Project, loc.ClaimTTL = f.Project, f.ClaimTTL
 	}
 
 	if name := env.Get(EnvProject); name != "" {
@@ -197,4 +208,20 @@ func plural(n int, one, many string) string {
 		return one
 	}
 	return many
+}
+
+// showKey renders a key of the project file for an error message. The file may be
+// someone else's, and a quoted TOML key can hold anything, a line break included: only a
+// plain word is repeated as it is, anything else in quotes with its odd characters
+// escaped.
+func showKey(key string) string {
+	for _, r := range key {
+		if !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '_' || r == '-') {
+			return strconv.Quote(key)
+		}
+	}
+	if key == "" {
+		return strconv.Quote(key)
+	}
+	return key
 }

@@ -27,7 +27,8 @@ func init() {
 const serveHelp = `usage: {cmd} serve [--addr HOST:PORT] [--token-file FILE] [--data DIR]
 
 Serves every project in the data directory over HTTP until interrupted.
-Clients set {env:SERVER} (or server in {file}) and {env:TOKEN}.
+Clients set {env:SERVER} and {env:TOKEN} in their environment; {file}
+cannot name a server.
 
   --addr HOST:PORT   where to listen (default 127.0.0.1:7878; port 0 picks one)
   --token-file FILE  accepted bearer tokens, one per line (# starts a comment)
