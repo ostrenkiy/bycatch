@@ -16,3 +16,6 @@
 
 # agent worktrees
 /.claude/worktrees/
+
+# worktrees used by parallel build agents
+/.worktrees/
