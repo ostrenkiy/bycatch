@@ -75,7 +75,9 @@ func primeCommands() string {
 func primeText(res api.PrimeResult, v primeView) string {
 	now := res.Now
 	var b strings.Builder
-	line := func(format string, args ...any) { fmt.Fprintf(&b, format+"\n", args...) }
+	line := func(format string, args ...any) {
+		b.WriteString(strings.TrimRight(fmt.Sprintf(format, args...), " ") + "\n")
+	}
 	task := func(t api.TaskSummary) api.TaskSummary {
 		if v.title > 0 {
 			t.Title = cut(oneLine(t.Title), v.title)

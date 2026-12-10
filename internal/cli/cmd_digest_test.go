@@ -472,14 +472,22 @@ func TestDigestPushFailures(t *testing.T) {
 
 				message, hints := r.Stderr, r.Stderr
 				if asJSON {
+					// The one document is the error.
 					e := errorDoc(t, r.Stdout)
 					message, hints = e.Message, strings.Join(e.Hints, "\n")
 					if r.Stderr != "" {
 						t.Errorf("--json: stderr = %q, want nothing", r.Stderr)
 					}
-				} else if r.Stdout != "" {
-					// A digest that was not delivered is not printed as if it had been.
-					t.Errorf("stdout = %q, want nothing", r.Stdout)
+				} else {
+					// Whoever reads the run's output still gets the digest, once there is
+					// one, and never the line that says it was pushed.
+					want := ""
+					if tt.wantCalls > 0 {
+						want = expand(readFixDigestText)
+					}
+					if r.Stdout != want {
+						t.Errorf("stdout:\n%s\nwant:\n%s", r.Stdout, want)
+					}
 				}
 				if r.Code != tt.wantCode || !strings.Contains(message, tt.wantErr) || !strings.Contains(hints, tt.wantHint) {
 					t.Errorf("json=%v: exit %d, want %d\noutput: %s%s\nwant %q and the hint %q", asJSON, r.Code, tt.wantCode, r.Stdout, r.Stderr, tt.wantErr, tt.wantHint)

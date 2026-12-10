@@ -93,24 +93,32 @@ func runDigest(c *Context) error {
 		now = c.Now()
 	}
 	text := digestText(res, now)
-
-	if push {
-		payload := digestPayload{
+	deliver := func() error {
+		return digestPush(c.Context(), target, digestPayload{
 			Project: res.Project,
 			Since:   res.Since,
 			Until:   res.Until,
 			Text:    strings.TrimRight(text, "\n"),
 			Digest:  res,
-		}
-		if err := digestPush(c.Context(), target, payload); err != nil {
-			return err
-		}
+		})
 	}
+
 	if c.JSON {
+		// One document says how it went: the result once it was delivered, or the error.
+		if push {
+			if err := deliver(); err != nil {
+				return err
+			}
+		}
 		return c.PrintJSON(res)
 	}
+	// The text is printed before the push: when the webhook is down, whoever reads this
+	// run's output (the mail of a cron job, usually) still gets the digest.
 	c.Printf("%s", text)
 	if push {
+		if err := deliver(); err != nil {
+			return err
+		}
 		c.Printf("pushed to %s\n", digestHost(target))
 	}
 	return nil

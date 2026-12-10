@@ -108,6 +108,10 @@ type hookInput struct {
 }
 
 func runHook(c *Context) error {
+	// A harness that has stopped reading the hook's output must not get a hook killed
+	// by a signal for it: with SIGPIPE ignored, the write fails and nothing else does.
+	signal.Ignore(syscall.SIGPIPE)
+
 	event := c.Args().Word("event", hookStart, hookEnd)
 	harness := c.Str("harness")
 	if err := c.Err(); err != nil {
@@ -123,10 +127,6 @@ func runHook(c *Context) error {
 		}
 		return e.Hint("%s", brand.Cmd("hook", event, "--harness", project.ActorClaudeCode))
 	}
-
-	// A harness that has stopped reading the hook's output must not get a hook killed
-	// by a signal for it: with SIGPIPE ignored, the write fails and nothing else does.
-	signal.Ignore(syscall.SIGPIPE)
 
 	budget := hookBudget(event, harness)
 	ctx, cancel := context.WithTimeout(c.Context(), budget)
