@@ -343,6 +343,17 @@ func TestWiderGrantsAreNamed(t *testing.T) {
 		}
 	})
 
+	// The note is about what Claude Code is told to allow. The Codex hooks file takes
+	// nothing but hooks, so a stray list in it is not read as grants.
+	t.Run("only in the Claude Code settings", func(t *testing.T) {
+		hooks := strings.Replace(codexHooksNew, "{\n", "{\n  \"permissions\": {\"allow\": [\"Bash(tq *)\"]},\n", 1)
+		dir := repo(t, map[string]string{".codex/hooks.json": hooks})
+		a := action(t, remove(t, Options{Root: dir}), ".codex/hooks.json")
+		if a.Action != ActionUpdated || a.Note != "" {
+			t.Errorf(".codex/hooks.json reported as %+v, want updated without a note", a)
+		}
+	})
+
 	t.Run("nothing to name", func(t *testing.T) {
 		for _, settings := range []string{claudeSettingsBefore, "{}\n", claudeSettingsNew} {
 			dir := repo(t, map[string]string{".claude/settings.json": settings})

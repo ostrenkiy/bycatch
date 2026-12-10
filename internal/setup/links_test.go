@@ -309,6 +309,7 @@ func TestOwnedPathsAreNotWrittenThroughALink(t *testing.T) {
 	for _, p := range ownedFiles {
 		for _, tc := range linkCases {
 			t.Run(p+"/"+tc.name, func(t *testing.T) {
+				t.Parallel() // each case has a world of its own
 				top, dir := world(t)
 				tc.make(t, top, dir, p)
 				before := tree(t, top)
@@ -434,6 +435,7 @@ func TestSharedFilesFollowOnlyLinksTheyMayWriteThrough(t *testing.T) {
 	for _, p := range sharedFiles {
 		for _, tc := range linkCases {
 			t.Run(p+"/"+tc.name, func(t *testing.T) {
+				t.Parallel() // each case has a world of its own
 				top, dir := world(t)
 				real := tc.make(t, top, dir, p)
 				before := tree(t, top)
@@ -927,6 +929,23 @@ func TestCodexConfigBehindALink(t *testing.T) {
 			t.Errorf("hooks.json reported as %+v, want skipped because the config file defines hooks", a)
 		}
 		remove(t, Options{Root: dir, Harnesses: []Harness{Codex}})
+		sameTree(t, "after remove", tree(t, top), before)
+	})
+	t.Run("hooks kept in the config file, and a link at the hooks file", func(t *testing.T) {
+		// The hooks are where the project keeps them, so there is nothing to write at
+		// the hooks file and the link there, wherever it leads, is not init's concern.
+		top, dir := world(t)
+		write(t, dir, ".codex/config.toml", codexInlineHooksConfig+"\n"+inlineHooksSnippet(), 0o644)
+		link(t, dir, filepath.Join(top, "outside", "settings.json"), ".codex/hooks.json")
+		before := tree(t, top)
+		res := install(t, Options{Root: dir, Harnesses: []Harness{Codex}})
+		if a := action(t, res, ".codex/hooks.json"); a.Action != ActionUnchanged || !strings.Contains(a.Note, "the hooks are defined in .codex/config.toml") {
+			t.Errorf("hooks.json reported as %+v, want unchanged: the hooks are in the config file", a)
+		}
+		res = remove(t, Options{Root: dir, Harnesses: []Harness{Codex}})
+		if a := action(t, res, ".codex/hooks.json"); a.Action != ActionSkipped || !strings.Contains(a.Note, "symbolic link") {
+			t.Errorf("remove reports hooks.json as %+v, want skipped because of the link", a)
+		}
 		sameTree(t, "after remove", tree(t, top), before)
 	})
 	t.Run("not followed out of the repository", func(t *testing.T) {

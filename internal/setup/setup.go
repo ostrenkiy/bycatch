@@ -486,10 +486,6 @@ func (r *run) planCodexHooks() {
 		cfg = readCodexConfig(config.data)
 	}
 	switch {
-	case f.bar != nil:
-		r.planEntries(f, e, "")
-	case config.bar != nil:
-		r.planEntries(f, e, codexConfigPath+" is a symbolic link that was not followed, so it could not be checked for hooks of its own")
 	case cfg.inline && f.exists && holdsAll(f.data, e):
 		// Both forms are there already and ours is in place; nothing to add to either.
 		r.report(codexHooksPath, ActionUnchanged, "")
@@ -499,6 +495,12 @@ func (r *run) planCodexHooks() {
 		r.report(codexHooksPath, ActionSkipped, fmt.Sprintf(
 			"%s already defines hooks, and Codex warns when a project has them in both places. Add this to %s instead:\n%s",
 			codexConfigPath, codexConfigPath, strings.TrimSuffix(inlineHooksSnippet(), "\n")))
+	case f.bar != nil:
+		// A link keeps init from the hooks file. (When the config file holds the hooks,
+		// the cases above have already said so: there was nothing to write here.)
+		r.planEntries(f, e, "")
+	case config.bar != nil:
+		r.planEntries(f, e, codexConfigPath+" is a symbolic link that was not followed, so it could not be checked for hooks of its own")
 	case cfg.err != nil:
 		r.planEntries(f, e, codexConfigPath+" is not valid TOML, so it could not be checked for hooks of its own; Codex does not start in a trusted project until it is fixed")
 	default:
