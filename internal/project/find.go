@@ -65,6 +65,7 @@ func ReadFile(path string) (*File, error) {
 	if err != nil {
 		return nil, err
 	}
+	shown := showPath(path)
 	var raw map[string]any
 	if _, err := toml.Decode(string(data), &raw); err != nil {
 		msg := err.Error()
@@ -72,7 +73,7 @@ func ReadFile(path string) (*File, error) {
 		if errors.As(err, &pe) {
 			msg = strings.TrimPrefix(pe.Error(), "toml: ")
 		}
-		return nil, api.Errorf(api.CodeUsage, "%s is not valid TOML: %s", path, msg).
+		return nil, api.Errorf(api.CodeUsage, "%s is not valid TOML: %s", shown, msg).
 			Hint("it should hold one line such as %s = \"myrepo-3fa9\"", keyProject)
 	}
 
@@ -87,7 +88,7 @@ func ReadFile(path string) (*File, error) {
 		}
 		s, ok := value.(string)
 		if !ok {
-			return nil, api.Errorf(api.CodeUsage, "%s: %s has to be a quoted string", path, key).
+			return nil, api.Errorf(api.CodeUsage, "%s: %s has to be a quoted string", shown, key).
 				Hint("write it as %s = \"...\"", key)
 		}
 		*dst = strings.TrimSpace(s)
@@ -102,7 +103,7 @@ func ReadFile(path string) (*File, error) {
 			webhook = webhook || keyIsAbout(key, "webhook")
 			unknown[i] = showKey(key)
 		}
-		e := api.Errorf(api.CodeUsage, "%s has %s it does not know: %s", path,
+		e := api.Errorf(api.CodeUsage, "%s has %s it does not know: %s", shown,
 			plural(len(unknown), "a key", "keys"), strings.Join(unknown, ", "))
 		if server {
 			e.Hint("this file is committed and may come from a repository you do not control, so it cannot say where requests and the token go: set %s in the environment instead", EnvServer)
@@ -113,7 +114,7 @@ func ReadFile(path string) (*File, error) {
 		return nil, e.Hint("the keys it may hold are %s and %s", keyProject, keyClaimTTL)
 	}
 	if f.Project != "" && !ValidName(f.Project) {
-		return nil, badName(f.Project, path)
+		return nil, badName(f.Project, shown)
 	}
 	return f, nil
 }
@@ -122,7 +123,7 @@ func ReadFile(path string) (*File, error) {
 // one to read.
 func readSmallFile(path string) ([]byte, error) {
 	unreadable := func(err error) error {
-		return api.Errorf(api.CodeUsage, "cannot read %s: %v", path, reason(err)).
+		return api.Errorf(api.CodeUsage, "cannot read %s: %v", showPath(path), reason(err)).
 			Hint("check that the file can be read by the user who runs the command")
 	}
 	// Stat follows a link and opens nothing: a device or a pipe behind the name is
@@ -189,17 +190,17 @@ func notAFile(path string, mode fs.FileMode) error {
 	case mode&fs.ModeDevice != 0:
 		kind = "a device"
 	}
-	return api.Errorf(api.CodeUsage, "%s is %s, not a regular file, so it was not read", path, kind).
+	return api.Errorf(api.CodeUsage, "%s is %s, not a regular file, so it was not read", showPath(path), kind).
 		Hint("replace it with a plain text file that holds one line such as %s = \"myrepo-3fa9\"", keyProject)
 }
 
 // tooLarge is the error for a project file over the limit. size is what the file
 // reports, or negative when reading it found more than it reported.
 func tooLarge(path string, size int64) error {
-	limit := MaxFileBytes >> 10
-	e := api.Errorf(api.CodeUsage, "%s is larger than a project file may be (%d KiB), so it was not read", path, limit)
+	limit, shown := MaxFileBytes>>10, showPath(path)
+	e := api.Errorf(api.CodeUsage, "%s is larger than a project file may be (%d KiB), so it was not read", shown, limit)
 	if size >= 0 {
-		e = api.Errorf(api.CodeUsage, "%s is %d KiB, larger than a project file may be (%d KiB), so it was not read", path, (size+1023)>>10, limit)
+		e = api.Errorf(api.CodeUsage, "%s is %d KiB, larger than a project file may be (%d KiB), so it was not read", shown, (size+1023)>>10, limit)
 	}
 	return e.Hint("it should hold one line such as %s = \"myrepo-3fa9\" and little else: move the rest out of it", keyProject)
 }
@@ -250,7 +251,7 @@ func Find(env Env, cwd string) (*Location, error) {
 		return nil, notFound(cwd)
 	}
 	if loc.Project == "" {
-		return nil, api.Errorf(api.CodeUsage, "%s does not name a project", path).
+		return nil, api.Errorf(api.CodeUsage, "%s does not name a project", showPath(path)).
 			Hint("add a line such as %s = \"myrepo-3fa9\"", keyProject)
 	}
 	return loc, nil
@@ -269,7 +270,7 @@ func nearestFile(dir string) (string, error) {
 		case err != nil && !errors.Is(err, fs.ErrNotExist) && !errors.Is(err, fs.ErrPermission):
 			// A directory that cannot be listed further up is not ours to judge, but any
 			// other failure (an I/O error, a loop of links) should not read as "no project".
-			return "", api.Errorf(api.CodeInternal, "cannot look for %s: %v", path, reason(err)).
+			return "", api.Errorf(api.CodeInternal, "cannot look for %s: %v", showPath(path), reason(err)).
 				Hint("look at what is at that path, a link that leads nowhere for instance, and repair or remove it")
 		}
 		parent := filepath.Dir(dir)
@@ -284,9 +285,9 @@ func nearestFile(dir string) (string, error) {
 // the search looked, in the order it looked, then what the caller most likely wants;
 // starting a new backlog comes last because it adds files to a repository.
 func notFound(cwd string) error {
-	file := brand.ProjectFile()
-	return api.Errorf(api.CodeNotFound, "no backlog found for %s", cwd).
-		Hint("looked at %s (not set), then for %s in %s and in every directory above it (none has one)", EnvProject, file, cwd).
+	file, shown := brand.ProjectFile(), showPath(cwd)
+	return api.Errorf(api.CodeNotFound, "no backlog found for %s", shown).
+		Hint("looked at %s (not set), then for %s in %s and in every directory above it (none has one)", EnvProject, file, shown).
 		Hint("run the command inside the repository whose backlog is meant: its root holds %s", file).
 		Hint("to start a new backlog here instead, which adds files to the repository: %s", brand.Cmd("init"))
 }
@@ -324,6 +325,20 @@ func keyIsAbout(key, word string) bool {
 		}
 	}
 	return false
+}
+
+// showPath renders a path for an error message or a hint. A path is one line by
+// definition, and the names in it may be someone else's: a clone brings its directories,
+// and Git stores a name with a line break in it. The command line prints a newline and
+// a tab as they are, so a path that holds one would go on as further lines of the
+// error, in whatever shape its author chose. A path with a line break or a tab in it
+// is therefore shown in quotes with those spelt out, in the JSON form of the error as
+// well; any other path is repeated as it is.
+func showPath(path string) string {
+	if strings.ContainsAny(path, "\n\r\t") {
+		return strconv.Quote(path)
+	}
+	return path
 }
 
 // showKey renders a key of the project file for an error message. The file may be

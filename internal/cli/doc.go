@@ -90,6 +90,10 @@
 //     line per hint on stderr; --json shows {"error":{…}} on stdout. The exit code is
 //     the error class's. A usage error gets a last hint naming the command's help; add
 //     more specific ones with Hint. An error with no hint at all is given one.
+//   - That shape holds whatever the texts hold: a hint is printed on one line, a line
+//     break inside it as a space, and the further lines of a message are set under its
+//     first, so that nothing in them reads as a second error or as one hint more.
+//     c.Hints prints the hints of a result the same way. Write a hint as one line.
 //   - Exit(n) ends with an exit code and no error message, after the result has been
 //     printed (`groom --check` exits 7 this way).
 //   - c.Stderr is for notes that are not the result ("more rows exist").

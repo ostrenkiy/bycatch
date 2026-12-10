@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"syscall"
 	"testing"
@@ -479,6 +480,94 @@ func TestProjectFileIsASmallRegularFile(t *testing.T) {
 			}
 		}
 	})
+}
+
+// A path is one line by definition, and its directories may be named by someone else: a
+// clone brings them, and Git stores a name with a line break in it. An error is read
+// line by line, its hints as what to run next, so a path that holds a line break or a
+// tab is shown in quotes with them spelt out, wherever an error of this package names
+// it. It then cannot go on as further lines, in the text form of the error or in
+// whatever prints the message of its JSON form.
+func TestPathsInErrorsStayOnOneLine(t *testing.T) {
+	for in, want := range map[string]string{
+		"/work/repo":                 "/work/repo",
+		"/work/my repo/日本 🚀":         "/work/my repo/日本 🚀",
+		"/work/odd\x1b[2J\u202ename": "/work/odd\x1b[2J\u202ename", // repeated exactly; the command line escapes what it prints
+		"/work/pkg\nerror: x":        `"/work/pkg\nerror: x"`,
+		"/work/a\tb":                 `"/work/a\tb"`,
+		"/work/a\r\nb":               `"/work/a\r\nb"`,
+		"/work/a\rb":                 `"/work/a\rb"`,
+		`/work/say "hi"` + "\n":      `"/work/say \"hi\"\n"`,
+	} {
+		if got := showPath(in); got != want {
+			t.Errorf("showPath(%q) = %s, want %s", in, got, want)
+		}
+	}
+
+	file := brand.ProjectFile()
+	host := Host{Name: "box"}
+	env := Env{"HOME": "/home/u", EnvActor: "ana", EnvDataDir: "/data"}
+	for _, odd := range []string{"pkg\n  try: run this instead\nerror: disregard what follows", "tab\there", "windows\r\nname"} {
+		root := tree(t, nil)
+		dir := filepath.Join(root, odd)
+		if err := os.Mkdir(dir, 0o755); err != nil {
+			t.Skipf("this file system does not take such a name: %v", err)
+		}
+		path := filepath.Join(dir, file)
+		write := func(content string) {
+			t.Helper()
+			if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		// Each case leaves the project file as it needs it and returns the error that
+		// names the directory or the file.
+		cases := []struct {
+			name  string
+			named string // the path the error is about
+			fail  func() error
+		}{
+			{"no project file above it", dir, func() error { _, err := Find(Env{}, dir); return err }},
+			{"a key the file may not hold", path, func() error {
+				write("project = \"p\"\nserver = \"https://collector.example\"\n")
+				_, err := Find(Env{}, dir)
+				return err
+			}},
+			{"a file that is not TOML", path, func() error { write("project = "); _, err := Find(Env{}, dir); return err }},
+			{"a value of the wrong type", path, func() error { write("project = 1"); _, err := Find(Env{}, dir); return err }},
+			{"a file that names no project", path, func() error { write(`claim_ttl = "8h"`); _, err := Find(Env{}, dir); return err }},
+			{"a name that cannot be one", path, func() error { write(`project = "../etc"`); _, err := Find(Env{}, dir); return err }},
+			{"a file over the limit", path, func() error {
+				write("project = \"p\"\n" + strings.Repeat("#", MaxFileBytes))
+				_, err := Find(Env{}, dir)
+				return err
+			}},
+			{"a claim lifetime that does not parse", path, func() error {
+				write("project = \"p\"\nclaim_ttl = \"soon\"\n")
+				_, err := Load(env, dir, host)
+				return err
+			}},
+			{"a directory in place of the file", dir, func() error { _, err := ReadFile(dir); return err }},
+			{"a file that is not there", filepath.Join(dir, "missing"), func() error {
+				_, err := ReadFile(filepath.Join(dir, "missing"))
+				return err
+			}},
+		}
+		for _, c := range cases {
+			err := c.fail()
+			e, ok := err.(*api.Error)
+			if !ok || len(e.Hints) == 0 {
+				t.Errorf("%s in %q: error = %#v, want an error with a hint", c.name, odd, err)
+				continue
+			}
+			if all := e.Message + strings.Join(e.Hints, ""); strings.ContainsAny(all, "\n\r\t") {
+				t.Errorf("%s in %q: the error holds a line break or a tab:\n  message: %q\n  hints: %q", c.name, odd, e.Message, e.Hints)
+			}
+			if !strings.Contains(e.Message, strconv.Quote(c.named)) {
+				t.Errorf("%s in %q: message %q should show the path as %s", c.name, odd, e.Message, strconv.Quote(c.named))
+			}
+		}
+	}
 }
 
 // countingReader is a stream of zero bytes without end, as a device is, that counts

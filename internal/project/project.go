@@ -117,7 +117,7 @@ func Load(env Env, cwd string, host Host) (*Config, error) {
 	cfg.ClaimTTL = DefaultClaimTTL
 	ttl, source := env.Get(EnvClaimTTL), EnvClaimTTL
 	if ttl == "" {
-		ttl, source = loc.ClaimTTL, "claim_ttl in "+loc.File
+		ttl, source = loc.ClaimTTL, "claim_ttl in "+showPath(loc.File)
 	}
 	if ttl != "" {
 		if cfg.ClaimTTL, err = ParseTTL(ttl, source); err != nil {

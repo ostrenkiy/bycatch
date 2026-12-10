@@ -245,20 +245,60 @@ func complete(e *api.Error, cmd *Command, helpful bool) *api.Error {
 //	  try: <hint>
 //
 // A candidates error has its own shape, because its body is the list of likely matches.
+//
+// The shape is the tool's own, and the hints are where a reader looks for what to run
+// next. The message and the hints are not the tool's own text: they hold paths and
+// names, and whatever a core or a server put into them. Text inside them therefore
+// cannot add a line to the shape. A hint is one line (writeHints). A message may run
+// over several, and its further lines are set under its first, where no line of the
+// tool's own starts:
+//
+//	error: cannot reach the server at http://127.0.0.1:7878:
+//	       connection refused
+//	  try: check that a server is running at http://127.0.0.1:7878
 func writeError(w io.Writer, e *api.Error, now time.Time) {
 	if e.Code == api.CodeCandidates && len(e.Candidates) > 0 {
 		writeCandidates(w, e, now)
 		return
 	}
-	fmt.Fprintf(w, "error: %s\n", e.Message)
+	fmt.Fprintf(w, "error: %s\n", setUnder(e.Message, "       ")) // as wide as "error: "
 	writeHints(w, e.Hints)
 }
 
-// writeHints prints one "try:" line per hint.
+// setUnder returns text with every line after its first moved in by indent, so that
+// the text stays one block under whatever stands in front of its first line. A line
+// that is empty stays empty.
+func setUnder(text, indent string) string {
+	if !strings.Contains(text, "\n") {
+		return text
+	}
+	lines := strings.Split(text, "\n")
+	for i := 1; i < len(lines); i++ {
+		if lines[i] != "" {
+			lines[i] = indent + lines[i]
+		}
+	}
+	return strings.Join(lines, "\n")
+}
+
+// writeHints prints one "try:" line per hint: as many lines as there are hints, whatever
+// the hints hold.
 func writeHints(w io.Writer, hints []string) {
 	for _, h := range hints {
-		fmt.Fprintf(w, "  try: %s\n", h)
+		fmt.Fprintf(w, "  try: %s\n", shapeLine(h))
 	}
+}
+
+// shapeLine returns s for a place where the output has one line of a fixed shape for it:
+// a hint, the headline of a list of matches. A newline or a tab inside it, the two
+// characters the writer prints as they are, would start a line or a column that the
+// shape does not have: such a text is printed through flat. Text that holds neither is
+// returned untouched, and whatever else is in it is the writer's to make visible.
+func shapeLine(s string) string {
+	if !strings.ContainsAny(s, "\n\t") {
+		return s
+	}
+	return flat(s)
 }
 
 // writeCandidates prints the answer of `add` when it created nothing:
@@ -274,10 +314,11 @@ func writeHints(w io.Writer, hints []string) {
 // best match that a report can still be folded into.
 //
 // Each match keeps to its lines whatever its text holds: the title is printed through
-// title, and the outcome, the reason, the actor and the session through flat.
+// title, and the outcome, the reason, the actor and the session through flat. The
+// headline is one line as well: further lines of it would read as matches.
 func writeCandidates(w io.Writer, e *api.Error, now time.Time) {
 	const under = "       " // the second line of a match sits under its status
-	fmt.Fprintf(w, "? %s\n", e.Message)
+	fmt.Fprintf(w, "? %s\n", shapeLine(e.Message))
 	target := ""
 	for _, c := range e.Candidates {
 		switch c.Status {
