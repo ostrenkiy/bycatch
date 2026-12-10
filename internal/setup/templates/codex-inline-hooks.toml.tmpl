@@ -1,0 +1,11 @@
+[[hooks.SessionStart]]
+[[hooks.SessionStart.hooks]]
+type = "command"
+command = "{{.StartCommand}}"
+timeout = {{.StartTimeout}}
+
+[[hooks.SessionEnd]]
+[[hooks.SessionEnd.hooks]]
+type = "command"
+command = "{{.EndCommand}}"
+timeout = {{.EndTimeout}}

@@ -1,24 +1,388 @@
 package cli
 
-// Placeholder: the init command is registered so that the root help, the help of the
-// command and the parsing framework are complete; the engineer who builds it replaces
-// this file.
+import (
+	"fmt"
+	"maps"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"github.com/spf13/pflag"
+
+	"github.com/ostrenkiy/tq/internal/api"
+	"github.com/ostrenkiy/tq/internal/brand"
+	"github.com/ostrenkiy/tq/internal/project"
+	"github.com/ostrenkiy/tq/internal/setup"
+)
 
 func init() {
 	register(&Command{
 		Name:    "init",
 		Summary: "set up the project in a repo and install the plugin files",
 		Help:    initHelp,
-		Run:     notBuilt,
-		Unbuilt: true,
+		Flags: func(f *pflag.FlagSet) {
+			f.String("project", "", "")
+			f.String("server", "", "")
+			f.String("only", "", "")
+			f.Bool("no-allow", false, "")
+			f.Bool("remove", false, "")
+		},
+		Run: runInit,
 	})
 }
 
 const initHelp = `usage: {cmd} init [--project NAME] [--server URL] [--only claude|codex]
        [--no-allow] [--remove]
 
-Sets a repository up for Claude Code and Codex: the project file, the skill,
-the session hooks and the AGENTS.md block. --remove takes them out again.
+Sets the repository in this directory up for Claude Code and Codex: {file}
+(names the backlog), the skill, the session hooks, the allow rules and a
+block in AGENTS.md. Run it at the top of the repository and commit what it
+writes. Safe to run again: what is in place is reported as unchanged.
 
-This command is not built yet.
+  --project NAME   name the backlog (default: the directory's name and four
+                   random hex digits); an existing {file} is never rewritten
+  --server URL     write a server's address into a new {file}
+  --only HARNESS   set up, or remove, only claude or only codex
+  --no-allow       leave out the entries that let {cmd} run without a prompt
+  --remove         take the setup out again; the store and its work stay
+
+Afterwards it opens the backlog's store, says whether that already holds
+work, and lists what a person still has to do: trust the folder in Claude
+Code; in Codex trust the project and review the two hooks in /hooks.
+
+examples:
+  {cmd} init
+  {cmd} init --remove --only codex
 `
+
+func runInit(c *Context) error {
+	remove := c.Bool("remove")
+	opts := setup.Options{
+		Project: strings.TrimSpace(c.Str("project")),
+		Server:  strings.TrimSpace(c.Str("server")),
+		NoAllow: c.Bool("no-allow"),
+	}
+	if err := c.Err(); err != nil {
+		return err
+	}
+	// A flag given with nothing in it is usually a shell variable that was never set.
+	// Taking it as "not given" would quietly do something else than was asked.
+	for _, name := range []string{"project", "server", "only"} {
+		if c.Has(name) && strings.TrimSpace(c.Str(name)) == "" {
+			return api.Errorf(api.CodeUsage, "--%s is empty", name).
+				Hint("give it a value, or leave the flag out")
+		}
+	}
+	if c.Has("only") {
+		h, err := setup.ParseHarness(strings.TrimSpace(c.Str("only")))
+		if err != nil {
+			return err
+		}
+		opts.Harnesses = []setup.Harness{h}
+	}
+
+	if remove {
+		for _, name := range []string{"project", "server", "no-allow"} {
+			if c.Has(name) {
+				return api.Errorf(api.CodeUsage, "--%s means nothing with --remove", name).
+					Hint("%s takes out whatever was set up, the allow entries included; --only limits it to one harness", brand.Cmd("init", "--remove"))
+			}
+		}
+		return initRemove(c, opts)
+	}
+	return initInstall(c, opts)
+}
+
+// initInstall sets the directory up and then makes sure its backlog can be opened.
+func initInstall(c *Context, opts setup.Options) error {
+	top, err := initPlace(c, false)
+	if err != nil {
+		return err
+	}
+	if opts.Server != "" {
+		if _, err := project.CleanServerURL(opts.Server, "--server"); err != nil {
+			return err
+		}
+	}
+	// Whatever would make the first command after init fail (a variable with a bad
+	// value, a project file that does not parse, no place for the store) is found
+	// before a byte is written. The project's name is not known yet, so a stand-in
+	// takes its place.
+	pre, err := initConfig(c, c.Dir, "precheck", opts.Server)
+	if err != nil {
+		return err
+	}
+	opts.Root = c.Dir
+	if pre.Server == "" {
+		// With a server there is no local store, and nothing of this machine's to create.
+		opts.DataDir = pre.DataDir
+	}
+
+	res, err := setup.Install(opts)
+	if err != nil {
+		return err
+	}
+
+	store, storeErr := initStore(c, res)
+	if store != nil {
+		res.Actions = append(res.Actions, *store)
+	}
+	if top != "" {
+		res.Next = append(res.Next, fmt.Sprintf(
+			"This directory is not the top of its git repository, which is %s. Claude Code reads .claude/settings.json only from the directory a session starts in. If the top was meant, run `%s` here and `%s` there.",
+			top, brand.Cmd("init", "--remove"), brand.Cmd("init")))
+	}
+	if name := c.Env.Get(project.EnvProject); name != "" && name != res.Project {
+		res.Next = append(res.Next, fmt.Sprintf(
+			"%s is set to %q in this environment and takes precedence over %s: commands run here use that backlog, not %q, until it is unset.",
+			project.EnvProject, name, brand.ProjectFile(), res.Project))
+	}
+
+	if err := initPrint(c, res); err != nil {
+		return err
+	}
+	return storeErr
+}
+
+// initRemove takes the setup out and says where the work is that it leaves behind.
+func initRemove(c *Context, opts setup.Options) error {
+	if _, err := initPlace(c, true); err != nil {
+		return err
+	}
+	opts.Root = c.Dir
+
+	// Where the store is has to be worked out while the project file is still there.
+	server, dataDir := c.Env.Get(project.EnvServer), ""
+	if cfg, err := c.ConfigAt(c.Dir); err == nil {
+		server, dataDir = cfg.Server, cfg.DataDir
+	} else if server == "" {
+		dataDir, _ = project.DataDir(c.Env, c.Dir)
+	}
+
+	res, err := setup.Remove(opts)
+	if err != nil {
+		return err
+	}
+	if res.Project != "" {
+		kept := "stays: --remove takes out the setup, never the work"
+		switch {
+		case server != "":
+			res.Actions = append(res.Actions, api.InitAction{Path: server, Action: setup.ActionUnchanged,
+				Note: fmt.Sprintf("backlog %s on this server %s", res.Project, kept)})
+		case dataDir != "":
+			// Only a store that is there is reported: a backlog that was never used on
+			// this machine has left nothing behind.
+			path := initStorePath(dataDir, res.Project)
+			if _, err := os.Stat(path); err == nil {
+				res.Actions = append(res.Actions, api.InitAction{Path: path, Action: setup.ActionUnchanged,
+					Note: fmt.Sprintf("the store of backlog %s %s", res.Project, kept)})
+			}
+		}
+	}
+	return initPrint(c, res)
+}
+
+// initPlace checks that this directory is the place to set up, or to take a setup out
+// of. init writes in the directory it runs in and nowhere above it, so:
+//
+//   - the home directory is refused, because .claude/ and .codex/ there are the user's
+//     own settings, read by every session on the machine;
+//   - a directory inside a repository that is already set up further up is refused,
+//     because a second project file here would silently split the backlog for
+//     everything below it.
+//
+// It returns the top of the enclosing git repository when that is another directory
+// than this one, for a remark: the setup works in full only at the top.
+func initPlace(c *Context, removing bool) (top string, err error) {
+	dir := filepath.Clean(c.Dir)
+	command := brand.Cmd("init")
+	if removing {
+		command = brand.Cmd("init", "--remove")
+	}
+
+	if !removing && initSameDir(dir, c.Env.Get("HOME")) {
+		return "", api.Errorf(api.CodeConflict,
+			"%s is the home directory: .claude/ and .codex/ here hold the user's own settings, which every session on this machine reads, and `%s` writes project files only", dir, command).
+			Hint("run `%s` in the repository that should get a backlog", command)
+	}
+
+	// The nearest project file and the nearest repository top, looking upwards.
+	file, git := "", ""
+	for d := dir; ; d = filepath.Dir(d) {
+		if file == "" {
+			if info, err := os.Stat(filepath.Join(d, brand.ProjectFile())); err == nil && !info.IsDir() {
+				file = d
+			}
+		}
+		if git == "" {
+			// A directory in a plain checkout, a file in a worktree or a submodule.
+			if _, err := os.Lstat(filepath.Join(d, ".git")); err == nil {
+				git = d
+			}
+		}
+		if (file != "" && git != "") || filepath.Dir(d) == d {
+			break
+		}
+	}
+
+	// Both are this directory or one above it, so the longer path is the deeper one.
+	// A project file above the repository's top belongs to something that merely
+	// contains this repository; one at the top or below it is this repository's own.
+	if file != "" && file != dir && len(file) >= len(git) {
+		e := api.Errorf(api.CodeConflict,
+			"this directory belongs to the backlog that %s names, and `%s` works in the directory of the project file", filepath.Join(file, brand.ProjectFile()), command).
+			Hint("run `%s` in %s", command, file)
+		if !removing {
+			// The way out for a directory that is meant to stand apart, said second:
+			// almost always the run above is what was wanted.
+			e.Hint("to give this directory a backlog of its own instead, create %s here with the line project = \"NAME\" and run `%s` again", brand.ProjectFile(), command)
+		}
+		return "", e
+	}
+	if git != "" && git != dir && file != dir {
+		return git, nil
+	}
+	return "", nil
+}
+
+// initSameDir reports whether two paths name one directory, however each is spelt.
+func initSameDir(a, b string) bool {
+	if a == "" || b == "" {
+		return false
+	}
+	ia, errA := os.Stat(a)
+	ib, errB := os.Stat(b)
+	if errA == nil && errB == nil {
+		return os.SameFile(ia, ib)
+	}
+	return filepath.Clean(a) == filepath.Clean(b)
+}
+
+// initConfig resolves the configuration the repository's own project file gives, for
+// one project name: the environment's choice of project is set aside, because init
+// reports on the backlog it has just set up, not on the one this shell happens to
+// point at. server is the address init is about to write, when the file is not there yet.
+func initConfig(c *Context, root, name, server string) (*project.Config, error) {
+	env := maps.Clone(c.Env)
+	if env == nil {
+		env = project.Env{}
+	}
+	env[project.EnvProject] = name
+	if server != "" && env.Get(project.EnvServer) == "" {
+		env[project.EnvServer] = server
+	}
+	return project.Load(env, root, c.app.host())
+}
+
+// initStorePath is where a project's local store lives: one file per project in the
+// data directory (DESIGN section 2). The store itself belongs to the core; the command
+// line only needs the path to tell a person where their work is.
+func initStorePath(dataDir, name string) string {
+	return filepath.Join(dataDir, name+".db")
+}
+
+// initStore opens the backlog once, with the operation every session starts with. That
+// creates the store on first use, proves that it can be reached, and tells whether the
+// repository was attached to a backlog that already holds work.
+func initStore(c *Context, res api.InitResult) (*api.InitAction, error) {
+	cfg, err := initConfig(c, res.Root, res.Project, "")
+	if err != nil {
+		return nil, err
+	}
+	act := &api.InitAction{Path: cfg.Server, Action: setup.ActionUnchanged}
+	what := fmt.Sprintf("backlog %s on this server", cfg.Project)
+	existed := true // a server's stores are the server's to create
+	if cfg.Server == "" {
+		act.Path = initStorePath(cfg.DataDir, cfg.Project)
+		what = "the store of backlog " + cfg.Project
+		_, statErr := os.Stat(act.Path)
+		existed = statErr == nil
+	}
+
+	var state api.PrimeResult
+	cl, err := c.Client(cfg)
+	if err == nil {
+		err = cl.Call(c.Context(), api.OpPrime, api.PrimeArgs{}, &state)
+	}
+	if err != nil {
+		// A copy: the error belongs to whoever returned it.
+		e := *api.AsError(err)
+		e.Hints = append(append([]string(nil), e.Hints...), fmt.Sprintf(
+			"the files are in place: once this is fixed, `%s` again checks the store and changes nothing else", brand.Cmd("init")))
+		act.Action = setup.ActionSkipped
+		act.Note = what + " could not be opened: " + readPlain(e.Message)
+		return act, &e
+	}
+
+	q := state.Queue
+	live := q.Ready + q.Active + q.Blocked + q.Waiting + q.Stuck + q.Goals + q.NoCriteria
+	var holds []string
+	if live > 0 {
+		holds = append(holds, fmt.Sprintf("%s (%d ready)", plural(live, "live task", "live tasks"), q.Ready))
+	}
+	if state.QuestionsOpen > 0 {
+		holds = append(holds, plural(state.QuestionsOpen, "open question", "open questions"))
+	}
+	switch {
+	case len(holds) > 0:
+		act.Note = what + " already holds work: " + strings.Join(holds, ", ")
+	case existed:
+		act.Note = what + " holds no live tasks and no open questions"
+	default:
+		act.Note = what + ", new and empty"
+	}
+	if !existed {
+		act.Action = setup.ActionCreated
+	}
+	return act, nil
+}
+
+// initPrint prints the result: each path with what was done to it, then what is left
+// for a person.
+func initPrint(c *Context, res api.InitResult) error {
+	if c.JSON {
+		return c.PrintJSON(res)
+	}
+	c.Printf("%s", initText(res))
+	return nil
+}
+
+// initNextLabel opens the list of what init could not do itself.
+const initNextLabel = "left for a person:"
+
+// initActionWidth is the width of the first column: the longest action.
+const initActionWidth = len(setup.ActionUnchanged)
+
+// initText renders a result:
+//
+//	project myrepo-3fa9, root /home/ana/dev/myrepo
+//	created    .tq.toml
+//	unchanged  .claude/settings.json
+//	skipped    .codex/hooks.json
+//	           .codex/config.toml already defines hooks, ...
+//	left for a person:
+//	  - Commit the files above, ...
+//
+// A note is printed whole, under its path: for a skipped file it ends with the text to
+// add by hand, which a person has to be able to copy. The last section is labelled for
+// whom it is: an agent that ran init should hand these steps on, not take them.
+func initText(res api.InitResult) string {
+	var b strings.Builder
+	head := "root " + res.Root
+	if res.Project != "" {
+		head = "project " + res.Project + ", " + head
+	}
+	b.WriteString(head + "\n")
+	under := strings.Repeat(" ", initActionWidth+2)
+	for _, a := range res.Actions {
+		b.WriteString(padRight(a.Action, initActionWidth) + "  " + a.Path + "\n")
+		b.WriteString(readIndent(a.Note, under))
+	}
+	if len(res.Next) > 0 {
+		b.WriteString(initNextLabel + "\n")
+		for _, step := range res.Next {
+			b.WriteString("  - " + step + "\n")
+		}
+	}
+	return b.String()
+}

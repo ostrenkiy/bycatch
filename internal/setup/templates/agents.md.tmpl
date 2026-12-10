@@ -1,0 +1,9 @@
+{{.Begin}}
+## Shared backlog ({{.Name}})
+
+This repository keeps a task backlog that outlives a session, behind the `{{.Name}}` command. It holds what would be lost or stuck when a session ends: {{template "holds" .}}. {{template "boundary" .}}.
+
+If no block of backlog state is in context yet, run `{{.Name}} prime` before choosing work: it prints this session's claims, the top of the ready queue and the open questions, and without it a session cannot see what is already taken or waiting.
+
+The `{{.Skill}}` skill explains how the backlog is used, and `{{.Name}} --help` lists the commands.
+{{.End}}

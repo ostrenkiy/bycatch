@@ -1,0 +1,14 @@
+{
+  "name": "tq",
+  "description": "The Claude Code plugin for tq, a shared backlog for coding agents that outlives any single session",
+  "owner": {
+    "name": "the tq authors"
+  },
+  "plugins": [
+    {
+      "name": "tq",
+      "source": "./plugin",
+      "description": "A shared backlog for coding agents that outlives any single session: backlog state at session start, claims given back at session end, and the skill for the tq command"
+    }
+  ]
+}
