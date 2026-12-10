@@ -278,7 +278,7 @@ func (c *opCtx) updateCriteria(t *taskRow, a *api.UpdateArgs, d *updateData, cha
 		high = max(high, k.N)
 	}
 	dropped := map[int]bool{}
-	past, err := c.eventRows(`task_id = ? AND op = 'update'`, false, 0, t.ID)
+	past, err := c.taskEvents(t.ID, `op = 'update'`, false, 0)
 	if err != nil {
 		return err
 	}

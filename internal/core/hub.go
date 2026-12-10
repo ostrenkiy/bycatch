@@ -210,7 +210,7 @@ func (h *Hub) Dispatch(ctx context.Context, project, op string, meta api.Meta, a
 // write transaction is opened at all; what it saw is selected again inside it.
 func (h *Hub) upkeep(ctx context.Context, p *project, meta api.Meta, now int64, named []int64) error {
 	in, args := inList(named)
-	query := `SELECT EXISTS (SELECT 1 FROM task WHERE claim_expires < ?)`
+	query := `SELECT EXISTS (` + sqlAnyExpired + `)`
 	qargs := []any{now}
 	if len(named) > 0 {
 		query += ` OR EXISTS (SELECT 1 FROM task WHERE id IN (` + in + `) AND claim_session = ?

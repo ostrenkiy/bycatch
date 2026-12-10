@@ -39,7 +39,7 @@ func (c *opCtx) urgency() (map[int64]int, error) {
 		return c.urg, nil
 	}
 	c.cost.Urgency++
-	rows, err := c.q.QueryContext(c.ctx, `SELECT id, p FROM task_urgency`)
+	rows, err := c.q.QueryContext(c.ctx, sqlUrgency)
 	if err != nil {
 		return nil, err
 	}
@@ -59,6 +59,8 @@ func (c *opCtx) urgency() (map[int64]int, error) {
 	c.urg, c.urgSet = m, true
 	return m, nil
 }
+
+const sqlUrgency = `SELECT id, p FROM task_urgency`
 
 // queue is the result of the one pass over the open tasks.
 type queue struct {

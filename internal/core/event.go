@@ -240,48 +240,58 @@ func (e eventRow) api() api.Event {
 	return out
 }
 
-// events loads log entries in their api shape. where is a condition over the event
-// table's columns; the result is ordered by id, newest first when desc is set.
-func (c *opCtx) events(where string, desc bool, limit int, args ...any) ([]api.Event, error) {
-	rows, err := c.eventRows(where, desc, limit, args...)
-	if err != nil {
-		return nil, err
-	}
-	out := make([]api.Event, len(rows))
-	for i, r := range rows {
-		out[i] = r.api()
-	}
-	return out, nil
+// taskEvents loads a task's log entries, oldest first, or newest first when desc is
+// set. and is a further condition over the event table's columns, or "". The index on
+// (task_id, id) is named so that no statistics can talk the planner into reading every
+// event of one op instead.
+func (c *opCtx) taskEvents(task int64, and string, desc bool, limit int, args ...any) ([]eventRow, error) {
+	return collect(c, scanEvent, sqlTaskEvents(and, desc, limit), taskEventArgs(task, limit, args)...)
 }
 
-func (c *opCtx) eventRows(where string, desc bool, limit int, args ...any) ([]eventRow, error) {
-	q := `SELECT ` + eventCols + ` FROM event WHERE ` + where + ` ORDER BY id`
+func sqlTaskEvents(and string, desc bool, limit int) string {
+	q := `SELECT ` + eventCols + ` FROM event INDEXED BY event_task WHERE task_id = ?`
+	if and != "" {
+		q += ` AND ` + and
+	}
+	q += ` ORDER BY id`
 	if desc {
 		q += ` DESC`
 	}
 	if limit > 0 {
 		q += ` LIMIT ?`
-		args = append(args, limit)
 	}
-	return collect(c, scanEvent, q, args...)
+	return q
+}
+
+func taskEventArgs(task int64, limit int, args []any) []any {
+	out := append([]any{task}, args...)
+	if limit > 0 {
+		out = append(out, limit)
+	}
+	return out
 }
 
 // latestEvent returns the newest event of a task among the given ops (any op when none
 // is given), or nil. "Latest" is by id: the test clock stands still between commands.
 func (c *opCtx) latestEvent(task int64, ops ...string) (*eventRow, error) {
-	where := `task_id = ?`
-	args := []any{task}
-	if len(ops) > 0 {
-		where += ` AND op IN (` + placeholders(len(ops)) + `)`
-		for _, op := range ops {
-			args = append(args, op)
-		}
-	}
-	rows, err := c.eventRows(where, true, 1, args...)
+	and, args := opFilter(ops)
+	rows, err := c.taskEvents(task, and, true, 1, args...)
 	if err != nil || len(rows) == 0 {
 		return nil, err
 	}
 	return &rows[0], nil
+}
+
+// opFilter renders "op IN (...)" for the given ops, with its arguments.
+func opFilter(ops []string) (string, []any) {
+	if len(ops) == 0 {
+		return "", nil
+	}
+	args := make([]any, len(ops))
+	for i, op := range ops {
+		args[i] = op
+	}
+	return `op IN (` + placeholders(len(ops)) + `)`, args
 }
 
 func placeholders(n int) string {

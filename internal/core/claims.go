@@ -25,8 +25,7 @@ func (c *opCtx) sweep() error {
 		var x expired
 		err := s.Scan(&x.id, &x.session, &x.actor, &x.ttl, &x.claimed, &x.when)
 		return x, err
-	}, `SELECT id, claim_session, COALESCE(claim_actor, ''), COALESCE(claim_ttl, 0), COALESCE(claimed_at, 0), claim_expires
-	      FROM task WHERE claim_expires < ? ORDER BY id`, c.now)
+	}, sqlSweep, c.now)
 	if err != nil {
 		return err
 	}
@@ -53,6 +52,16 @@ func (c *opCtx) sweep() error {
 	return nil
 }
 
+// sqlSweep selects the claims whose expiry has passed, through the index on the expiry:
+// it runs in every operation and must not read the task table to find nothing.
+const sqlSweep = `
+SELECT id, claim_session, COALESCE(claim_actor, ''), COALESCE(claim_ttl, 0), COALESCE(claimed_at, 0), claim_expires
+  FROM task INDEXED BY task_expiry WHERE claim_expires < ? ORDER BY id`
+
+// sqlAnyExpired is the cheap check a read operation makes before it opens a write
+// transaction for the sweep.
+const sqlAnyExpired = `SELECT 1 FROM task INDEXED BY task_expiry WHERE claim_expires < ? LIMIT 1`
+
 // renew extends the caller's claim on each of the given tasks to now plus the claim's
 // own TTL. Any operation by the holder that names a task is a sign of life, reads
 // included. Nothing is logged, and a renewal never shortens a claim.
@@ -70,7 +79,7 @@ func (c *opCtx) renew(tasks []int64) error {
 // renewSession extends every claim the calling session holds. The session-start hook
 // uses it: a session that starts or resumes is alive.
 func (c *opCtx) renewSession() error {
-	return c.exec(`UPDATE task SET claim_expires = ? + claim_ttl
+	return c.exec(`UPDATE task INDEXED BY task_claim SET claim_expires = ? + claim_ttl
 	                WHERE claim_session = ? AND claim_expires < ? + claim_ttl`, c.now, c.meta.Session, c.now)
 }
 
@@ -119,11 +128,16 @@ func (c *opCtx) claimCheck(task int64) (string, error) {
 // heldBy lists the tasks a session holds, most recently claimed first. "Most recently"
 // is decided by the id of the claim event, not by the clock.
 func (c *opCtx) heldBy(session string) ([]int64, error) {
-	return c.ints(`SELECT t.id FROM task t
-	                WHERE t.claim_session = ?
-	                ORDER BY (SELECT MAX(e.id) FROM event e WHERE e.task_id = t.id AND e.op = 'claim') DESC, t.id DESC`,
-		session)
+	return c.ints(sqlHeldBy, session)
 }
+
+const sqlHeldBy = `
+SELECT t.id FROM task t INDEXED BY task_claim
+ WHERE t.claim_session = ?
+ ORDER BY (SELECT MAX(e.id) FROM event e INDEXED BY event_task WHERE e.task_id = t.id AND e.op = 'claim') DESC, t.id DESC`
+
+// sqlSessionClaims loads the tasks a session holds, in id order.
+const sqlSessionClaims = `SELECT ` + taskCols + ` FROM task INDEXED BY task_claim WHERE claim_session = ? ORDER BY id`
 
 // theOneHeld resolves an omitted task argument to the one task the session holds.
 // With none or several it is a usage error that lists them, built by the caller's verb.
@@ -196,14 +210,20 @@ func (c *opCtx) failCheck(goal *taskRow, d releaseData, why string) (*api.Questi
 	return c.bounced(goal.ID)
 }
 
+// sqlResumable finds the release events of a session that are still the latest event of
+// their task.
+const sqlResumable = `
+SELECT ` + eventCols + ` FROM event INDEXED BY event_session
+ WHERE session = ? AND op = 'release'
+   AND id = (SELECT MAX(x.id) FROM event x INDEXED BY event_task WHERE x.task_id = event.task_id)
+ ORDER BY id`
+
 // resume takes back, for the calling session, each task whose latest event is this
 // session's own release at session end and which is ready now. The session-start hook
 // calls it when a session resumes; the release is then forgiven by rule 6, because the
 // next claim on the task is by the same session. It returns the tasks taken back.
 func (c *opCtx) resume() ([]int64, error) {
-	rows, err := c.eventRows(`session = ? AND op = 'release'
-	                           AND id = (SELECT MAX(x.id) FROM event x WHERE x.task_id = event.task_id)`,
-		false, 0, c.meta.Session)
+	rows, err := collect(c, scanEvent, sqlResumable, c.meta.Session)
 	if err != nil {
 		return nil, err
 	}

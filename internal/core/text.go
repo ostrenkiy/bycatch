@@ -49,7 +49,7 @@ func cutMarked(s string, max int) (string, bool) {
 	n := 0
 	for i := range s {
 		if n == max-1 {
-			return strings.TrimRight(s[:i], " \t\n\r") + "…", true
+			return strings.TrimRight(s[:i], " \t\n\r") + cutMark, true
 		}
 		n++
 	}

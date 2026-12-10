@@ -1,8 +1,6 @@
 package core
 
 import (
-	"unicode/utf8"
-
 	"github.com/ostrenkiy/tq/internal/api"
 	"github.com/ostrenkiy/tq/internal/rank"
 )
@@ -117,20 +115,21 @@ func (c *opCtx) brief(t *taskRow, maxTokens, notes int) (*api.Brief, error) {
 		return nil, err
 	}
 
-	args := []any{t.ID}
-	for _, op := range historyOps {
-		args = append(args, op)
-	}
-	where := `task_id = ? AND op IN (` + placeholders(len(historyOps)) + `)`
-	if b.History, err = c.events(where, true, maxHistoryLoaded, args...); err != nil {
+	and, args := opFilter(historyOps)
+	history, err := c.taskEvents(t.ID, and, true, maxHistoryLoaded, args...)
+	if err != nil {
 		return nil, err
 	}
-	if len(b.History) == maxHistoryLoaded {
-		total, err := c.getInt(`SELECT count(*) FROM event WHERE `+where, args...)
+	for _, ev := range history {
+		b.History = append(b.History, ev.api())
+	}
+	if len(history) == maxHistoryLoaded {
+		total, err := c.getInt(`SELECT count(*) FROM event INDEXED BY event_task WHERE task_id = ? AND `+and,
+			append([]any{t.ID}, args...)...)
 		if err != nil {
 			return nil, err
 		}
-		om.History += int(total) - len(b.History)
+		om.History += int(total) - len(history)
 	}
 
 	fitBrief(b, maxTokens, notes == -1, &om)
@@ -326,9 +325,9 @@ func fitBrief(b *api.Brief, maxTokens int, notesExempt bool, om *api.Omitted) {
 			}
 		}
 	}
-	// 8. The tail of the task's own why.
+	// 8. The tail of the task's own why. The mark that says it was cut counts too.
 	if excess := briefSize(b) - limit; excess > 0 {
-		keep := max(len(b.Task.Why)-excess, keepWhy)
+		keep := max(len(b.Task.Why)-excess-len(cutMark), keepWhy)
 		if keep < len(b.Task.Why) {
 			b.Task.Why = cutBytes(b.Task.Why, keep)
 			om.WhyCut = true
@@ -336,7 +335,10 @@ func fitBrief(b *api.Brief, maxTokens int, notesExempt bool, om *api.Omitted) {
 	}
 }
 
-// cutBytes shortens s to about max bytes without splitting a character, and marks it.
+// cutMark ends a text that was shortened.
+const cutMark = "…"
+
+// cutBytes shortens s to at most max bytes plus the mark, without splitting a character.
 func cutBytes(s string, max int) string {
 	if len(s) <= max {
 		return s
@@ -348,8 +350,5 @@ func cutBytes(s string, max int) string {
 		}
 		end = i
 	}
-	for end > 0 && !utf8.RuneStart(s[end]) {
-		end--
-	}
-	return s[:end] + "…"
+	return s[:end] + cutMark
 }

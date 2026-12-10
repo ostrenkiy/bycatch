@@ -18,7 +18,7 @@ const noHandoffNote = "ended without handoff"
 // unfinished task from an untouched one.
 func (c *opCtx) sessionEnd(a *api.SessionEndArgs) (*api.SessionEndResult, error) {
 	res := &api.SessionEndResult{Released: []api.ReleasedClaim{}}
-	held, err := collect(c, scanTask, `SELECT `+taskCols+` FROM task WHERE claim_session = ? ORDER BY id`, c.meta.Session)
+	held, err := collect(c, scanTask, sqlSessionClaims, c.meta.Session)
 	if err != nil {
 		return nil, err
 	}
@@ -30,7 +30,7 @@ func (c *opCtx) sessionEnd(a *api.SessionEndArgs) (*api.SessionEndResult, error)
 		if err != nil {
 			return nil, err
 		}
-		handoff, err := c.exists(`SELECT 1 FROM event e CROSS JOIN note n ON n.id = e.note_id
+		handoff, err := c.exists(`SELECT 1 FROM event e INDEXED BY event_task CROSS JOIN note n ON n.id = e.note_id
 		                           WHERE e.task_id = ? AND e.id > ? AND e.session = ?
 		                             AND n.kind = 'handoff' AND n.auto = 0 LIMIT 1`, t.ID, claimed, c.meta.Session)
 		if err != nil {

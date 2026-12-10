@@ -79,10 +79,28 @@ func (c *opCtx) liveChildren(task int64) ([]int64, error) {
 // goal's work. It reads the log, not the tasks: a reopened child forgets who closed it,
 // and a session that claimed a child and handed it off still did part of it.
 func (c *opCtx) workedUnder(goal int64, session string) (int64, error) {
-	return c.getInt(sqlDescendants+`
-SELECT e.task_id FROM d CROSS JOIN event e ON e.task_id = d.id
+	return c.getInt(sqlWorkedUnder, goal, session)
+}
+
+const sqlWorkedUnder = sqlDescendants + `
+SELECT e.task_id FROM d CROSS JOIN event e INDEXED BY event_task ON e.task_id = d.id
  WHERE e.session = ?2 AND e.op IN ('claim','done')
- ORDER BY e.id LIMIT 1`, goal, session)
+ ORDER BY e.id LIMIT 1`
+
+// sqlImpact walks up from several tasks at once, keeping apart what waits on which.
+func sqlImpact(placeholders string) string {
+	return `
+WITH RECURSIVE w(src, id) AS (
+  SELECT t.id, t.id FROM task t WHERE t.id IN (` + placeholders + `) AND t.status IN ('open','active')
+  UNION
+  SELECT w.src, p.id FROM w CROSS JOIN task c ON c.id = w.id CROSS JOIN task p ON p.id = c.parent_id
+   WHERE p.status IN ('open','active')
+  UNION
+  SELECT w.src, d.id FROM w CROSS JOIN link l ON l.kind = 'blocks' AND l.src = w.id
+                            CROSS JOIN task d ON d.id = l.dst
+   WHERE d.status IN ('open','active')
+)
+SELECT src, count(*) FROM w GROUP BY src ORDER BY src`
 }
 
 // impact counts, for each given task, the live tasks that cannot be ready while that
@@ -95,18 +113,7 @@ func (c *opCtx) impact(tasks []int64) (map[int64]int, error) {
 		return out, nil
 	}
 	in, args := inList(tasks)
-	rows, err := c.q.QueryContext(c.ctx, `
-WITH RECURSIVE w(src, id) AS (
-  SELECT t.id, t.id FROM task t WHERE t.id IN (`+in+`) AND t.status IN ('open','active')
-  UNION
-  SELECT w.src, p.id FROM w CROSS JOIN task c ON c.id = w.id CROSS JOIN task p ON p.id = c.parent_id
-   WHERE p.status IN ('open','active')
-  UNION
-  SELECT w.src, d.id FROM w CROSS JOIN link l ON l.kind = 'blocks' AND l.src = w.id
-                            CROSS JOIN task d ON d.id = l.dst
-   WHERE d.status IN ('open','active')
-)
-SELECT src, count(*) FROM w GROUP BY src ORDER BY src`, args...)
+	rows, err := c.q.QueryContext(c.ctx, sqlImpact(in), args...)
 	if err != nil {
 		return nil, err
 	}
@@ -122,7 +129,7 @@ SELECT src, count(*) FROM w GROUP BY src ORDER BY src`, args...)
 	return out, rows.Err()
 }
 
-// blockers lists the live tasks that block a task, oldest first.
+// liveBlockers lists the live tasks that block a task, oldest first.
 func (c *opCtx) liveBlockers(task int64) ([]int64, error) {
 	return c.ints(`SELECT b.id FROM link l CROSS JOIN task b ON b.id = l.src
 	                WHERE l.kind = 'blocks' AND l.dst = ? AND b.status IN ('open','active') ORDER BY b.id`, task)

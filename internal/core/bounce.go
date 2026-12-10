@@ -47,8 +47,7 @@ func (b bounce) gaveUp(session string) bool {
 // the next claim event on the task is by the session that held it: the session came
 // back, as a person does who stops in the evening and resumes in the morning.
 func (c *opCtx) bounceEvents(task, after int64) (all []bounce, forgiven []bool, err error) {
-	rows, err := c.eventRows(`task_id = ? AND id > ? AND op IN ('claim','release','expire','reopen','check_failed')`,
-		false, 0, task, after)
+	rows, err := c.taskEvents(task, `id > ? AND op IN ('claim','release','expire','reopen','check_failed')`, false, 0, after)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -100,8 +99,7 @@ func (c *opCtx) bounceEvents(task, after int64) (all []bounce, forgiven []bool, 
 // ones after the answer to the task's last retry-cap problem, or all of them when it
 // never had one. "After" is by event id; the clock decides nothing here.
 func (c *opCtx) bounces(task int64) ([]bounce, error) {
-	since, err := c.getInt(`SELECT MAX(e.id) FROM event e CROSS JOIN question q ON q.id = e.question_id
-	                         WHERE e.task_id = ? AND e.op = 'answer' AND q.source = 'retry_cap'`, task)
+	since, err := c.getInt(sqlLastCapAnswer, task)
 	if err != nil {
 		return nil, err
 	}
@@ -117,6 +115,11 @@ func (c *opCtx) bounces(task int64) ([]bounce, error) {
 	}
 	return out, nil
 }
+
+// sqlLastCapAnswer finds the event that answered a task's last retry-cap problem.
+const sqlLastCapAnswer = `
+SELECT MAX(e.id) FROM event e INDEXED BY event_task CROSS JOIN question q ON q.id = e.question_id
+ WHERE e.task_id = ? AND e.op = 'answer' AND q.source = 'retry_cap'`
 
 // lastBounce returns a task's newest bounce event, forgiven or not, or nil.
 // claim --next uses it: a session is not handed straight back what it has just given up.

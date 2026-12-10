@@ -257,7 +257,7 @@ func (c *opCtx) guardRefusal(t, s *taskRow) error {
 	}
 	var qid, at int64
 	var status string
-	found, err := c.get([]any{&qid, &status, &at}, `SELECT id, status, asked_at FROM question
+	found, err := c.get([]any{&qid, &status, &at}, `SELECT id, status, asked_at FROM question INDEXED BY question_task
 	     WHERE task_id IN (`+in+`) AND kind = 'approval' AND status <> 'withdrawn' ORDER BY id DESC LIMIT 1`, tasks...)
 	if err != nil {
 		return err

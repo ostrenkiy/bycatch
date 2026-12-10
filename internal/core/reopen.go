@@ -35,7 +35,7 @@ func (c *opCtx) reopen(a *api.ReopenArgs) (*api.ReopenResult, error) {
 func (c *opCtx) reopenLive(t *taskRow) (*api.ReopenResult, error) {
 	// The retry cap's own event may follow a reopen; it is not what was last done to
 	// the task by anyone.
-	rows, err := c.eventRows(`task_id = ? AND op <> 'retry_cap'`, true, 1, t.ID)
+	rows, err := c.taskEvents(t.ID, `op <> 'retry_cap'`, true, 1)
 	if err != nil {
 		return nil, err
 	}
