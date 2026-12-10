@@ -561,11 +561,25 @@ SELECT t.id, t.title, COALESCE(s.tags, ''), COALESCE(t.parent_id = ?3, 0),
 }
 
 // plainWords are the runs of letters and digits in a title, as written: what is left of
-// it when spacing and punctuation are set aside. A combining mark belongs to its letter.
+// it when spacing and punctuation are set aside. A combining mark belongs to its letter,
+// and so does a plus or hash sign that ends a word: C++ and C# are not C.
 func plainWords(title string) []string {
-	return strings.FieldsFunc(title, func(r rune) bool {
-		return !unicode.IsLetter(r) && !unicode.IsNumber(r) && !unicode.IsMark(r) && !unicode.Is(unicode.Co, r)
-	})
+	var words []string
+	start := -1 // where the word that is being read began
+	for i, r := range title {
+		in := unicode.IsLetter(r) || unicode.IsNumber(r) || unicode.IsMark(r) || unicode.Is(unicode.Co, r) ||
+			start >= 0 && (r == '+' || r == '#')
+		switch {
+		case in && start < 0:
+			start = i
+		case !in && start >= 0:
+			words, start = append(words, title[start:i]), -1
+		}
+	}
+	if start >= 0 {
+		words = append(words, title[start:])
+	}
+	return words
 }
 
 // wording is what a title says, whatever its case, spacing and punctuation: its words in

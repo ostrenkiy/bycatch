@@ -24,6 +24,14 @@ func TestSameTitleIsStopped(t *testing.T) {
 		"Make it work", // the same, three of them
 		"Timeouts",     // one common symptom
 		"???",          // not a word at all
+		"🔥",
+		"404",
+		"x² speedup",
+		"C++ build",
+		"getURLs v1.10",
+		"Naïve façade",
+		"Привет, мир",
+		"हिंदी शीर्षक",
 		"日本語のタイトル",
 	} {
 		for _, copies := range []int{1, 3} {
@@ -50,7 +58,7 @@ func TestSameTitleIsStopped(t *testing.T) {
 func TestSameTitleIsTheSameWords(t *testing.T) {
 	db := newStore(t)
 	stored := map[string]int64{}
-	for _, title := range []string{"Dark mode", "Fix it", "Bump lodash to 4.17.21 (security advisory)", "Add --json output to the status command"} {
+	for _, title := range []string{"Dark mode", "Fix it", "Bump lodash to 4.17.21 (security advisory)", "Add --json output to the status command", "C++ build"} {
 		stored[title] = addTask(t, db, testTask{Title: title})
 	}
 	for title, reports := range map[string][]string{
@@ -58,6 +66,7 @@ func TestSameTitleIsTheSameWords(t *testing.T) {
 		"Fix it":    {"fix it", "FIX IT!", "Fix it.", "fix: it", " fix  it "},
 		"Bump lodash to 4.17.21 (security advisory)": {"bump lodash to 4.17.21: security advisory", "Bump Lodash to 4.17.21 - Security Advisory"},
 		"Add --json output to the status command":    {"add JSON output to the `status` command", "Add json output to the status command."},
+		"C++ build": {"c++ build", "C++: build!"},
 	} {
 		for _, report := range reports {
 			m := find(duplicates(t, db, Draft{Title: report}), stored[title])
@@ -69,6 +78,7 @@ func TestSameTitleIsTheSameWords(t *testing.T) {
 	for _, report := range []string{
 		"Dark mode toggle", "Dark modes", "Darkmode", "Mode dark", "Fix them", "Fix it now", "It fix",
 		"Bump lodash to 4.17.2 (security advisory)", "Add --json output to the stats command", "", "  ", "?",
+		"C# build", "C build",
 	} {
 		for _, m := range duplicates(t, db, Draft{Title: report}) {
 			if m.Strong || reflect.DeepEqual(m.Reasons, sameTitleReason) {
@@ -151,6 +161,8 @@ func TestWording(t *testing.T) {
 		"loginHandler":                "loginhandler",
 		"Café ÜBER":                   "café über",
 		"x² speedup":                  "x² speedup",
+		"C++ and C# builds, +1 #42":   "c++ and c# builds 1 42",
+		"cafe\u0301":                  "cafe\u0301",
 		"???":                         "???",
 		" ?  ":                        "?",
 		"":                            "",
