@@ -70,10 +70,10 @@ func stopped(t testing.TB, r Ranker, db *sql.DB, report Draft, own bool, tasks .
 // shared words against two new ones, stopped from 34 tasks on), and no unrelated report
 // is stopped at any size.
 //
-// Run with -v, it also prints the table for other floors and what the same growth does
-// to the two hand-written sets of TestOtherWording, whose stores hold 24 and 20 tasks:
-// a floor of 34 or more leaves no pair to the size, and stops one unrelated report of
-// the first set in its own store, as 34 tasks stop it under any floor.
+// Run with -floors, it also prints the table for other floors and what the same growth
+// does to the two hand-written sets of TestOtherWording, whose stores hold 24 and 20
+// tasks: a floor of 34 or more leaves no pair to the size, and stops one unrelated
+// report of the first set in its own store, as 34 tasks stop it under any floor.
 func TestStoreSizeDoesNotDecide(t *testing.T) {
 	if testing.Short() {
 		t.Skip("seeds stores of up to 1,000 tasks")
@@ -143,7 +143,7 @@ func TestStoreSizeDoesNotDecide(t *testing.T) {
 	if wrong > 0 {
 		t.Errorf("%d unrelated reports stopped", wrong)
 	}
-	if !testing.Verbose() {
+	if !*OtherFloors {
 		return
 	}
 	for _, floor := range []float64{0, 10, 20, 34, 50, 100, 1000} {

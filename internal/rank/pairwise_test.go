@@ -122,8 +122,8 @@ func plainWordsOf(title string) map[string]bool {
 //
 // All pairs but one must be decided alone as they are in the standard run (without the
 // floor under the store size, smallStore, eight are not), and no unrelated report may be
-// stopped in any of the stores. Run with -v, the test prints the same table for other
-// floors.
+// stopped in any of the stores. Run with -floors, the test prints the same table for
+// other floors.
 func TestPairsInSmallStores(t *testing.T) {
 	if testing.Short() {
 		t.Skip("seeds a store for every pair, three times over")
@@ -193,7 +193,7 @@ func TestPairsInSmallStores(t *testing.T) {
 	if diff := alone.otherwise(standard); len(diff) > 1 {
 		t.Errorf("%d pairs are decided alone otherwise than among the other tasks of the fixture: %v", len(diff), diff)
 	}
-	if testing.Verbose() {
+	if *rank.OtherFloors {
 		for _, floor := range []float64{0, 10, 20, 34, 100} {
 			measure(fmt.Sprintf("floor %.0f", floor), rank.WithSmallStore(floor))
 		}
