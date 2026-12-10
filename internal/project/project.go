@@ -124,7 +124,15 @@ func Load(env Env, cwd string, host Host) (*Config, error) {
 		}
 	}
 
-	if cfg.Meta, err = Identity(env, cfg.Root, host); err != nil {
+	// The fallback session id is tied to the working tree, which is where the project
+	// file is. When the environment alone names the project there is no tree to speak
+	// of, and tying the id to whatever directory a command runs in would make one
+	// person several sessions: the project's name stands in.
+	anchor := cfg.Root
+	if cfg.File == "" {
+		anchor = "project:" + cfg.Project
+	}
+	if cfg.Meta, err = Identity(env, anchor, host); err != nil {
 		return nil, err
 	}
 	return cfg, nil

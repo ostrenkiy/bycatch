@@ -67,7 +67,8 @@ func IsTerminal(stream any) bool {
 //	4 nothing detected           OS user name  person at a terminal,      fallback id
 //	                                           else agent
 //
-// root is the directory the project was found in; it goes into the fallback id.
+// root is what the fallback id is tied to: the directory of the project file (Load
+// passes a stand-in when there is no such file).
 func Identity(env Env, root string, host Host) (api.Meta, error) {
 	claude := env.Get(envClaudeChild) == "1" || env.Get(envClaudeLegacy) == "1"
 	codexSession := env.Get(envCodexSession)

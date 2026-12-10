@@ -408,6 +408,39 @@ func TestSweepStale(t *testing.T) {
 	}
 }
 
+// Harness actors carry the harness's variables and none of the tool's identity
+// variables, so the binary's own detection is what a scenario exercises.
+func TestHarnessActors(t *testing.T) {
+	w := NewWorld(t, Local)
+	cc, cx, plain := w.ClaudeCode("cc-session-1"), w.Codex("cx-session-1"), w.Actor("ana", "person", "s-1")
+
+	for _, a := range []*Actor{cc, cx} {
+		for _, key := range []string{project.EnvActor, project.EnvActorKind, project.EnvSession} {
+			if _, set := a.env[key]; set {
+				t.Errorf("a harness actor has %s set", key)
+			}
+		}
+		a.Run("version").OK()
+	}
+	// What the binary will make of each environment, by the same rules it uses.
+	for _, tt := range []struct {
+		a    *Actor
+		want api.Meta
+	}{
+		{cc, api.Meta{Actor: project.ActorClaudeCode, Kind: api.KindAgent, Session: "cc-session-1"}},
+		{cx, api.Meta{Actor: project.ActorCodex, Kind: api.KindAgent, Session: "cx-session-1"}},
+		{plain, api.Meta{Actor: "ana", Kind: api.KindPerson, Session: "s-1"}},
+	} {
+		got, err := project.Identity(tt.a.env, tt.a.Dir, project.Host{})
+		if err != nil || got != tt.want {
+			t.Errorf("identity of %s = %+v, %v; want %+v", tt.a.Dir, got, err, tt.want)
+		}
+	}
+	if cc.Dir == cx.Dir {
+		t.Errorf("the two harness actors share a directory")
+	}
+}
+
 func TestModeString(t *testing.T) {
 	if Local.String() != "local" || Served.String() != "served" {
 		t.Errorf("modes print as %q and %q", Local, Served)

@@ -17,7 +17,14 @@
 //	})
 //
 // Processes get a small, fixed environment, never the test's own: nothing of the
-// machine's harness variables, home directory or data directory leaks in.
+// machine's harness variables, home directory or data directory leaks in. An actor made
+// with Actor carries its identity in the tool's own variables; ClaudeCode and Codex make
+// actors that carry only what those harnesses set, so the binary detects them itself.
+//
+// The binary is built once per test process. A package that uses the harness should
+// hand its TestMain to Main, which removes the build afterwards:
+//
+//	func TestMain(m *testing.M) { tqtest.Main(m) }
 package tqtest
 
 import (
@@ -204,6 +211,36 @@ type Actor struct {
 // Two actors with the same identity are two checkouts used by one session.
 func (w *World) Actor(name, kind, session string) *Actor {
 	w.t.Helper()
+	return w.newActor(name, map[string]string{
+		project.EnvActor:     name,
+		project.EnvActorKind: kind,
+		project.EnvSession:   session,
+	})
+}
+
+// ClaudeCode returns an actor whose commands look the way Claude Code runs them: no
+// identity variables of the tool's own, only the harness's marker and session id. The
+// binary has to work out who is calling, as it does in a real session.
+func (w *World) ClaudeCode(session string) *Actor {
+	w.t.Helper()
+	return w.newActor(project.ActorClaudeCode, map[string]string{
+		"CLAUDE_CODE_CHILD_SESSION": "1",
+		"CLAUDE_CODE_SESSION_ID":    session,
+	})
+}
+
+// Codex is ClaudeCode for a Codex session.
+func (w *World) Codex(session string) *Actor {
+	w.t.Helper()
+	return w.newActor(project.ActorCodex, map[string]string{
+		"CODEX_SESSION_ID": session,
+	})
+}
+
+// newActor makes the directory and the environment of an actor; identity is the part of
+// the environment that says who it is.
+func (w *World) newActor(name string, identity map[string]string) *Actor {
+	w.t.Helper()
 	w.mu.Lock()
 	w.actors++
 	n := w.actors
@@ -219,9 +256,9 @@ func (w *World) Actor(name, kind, session string) *Actor {
 	}
 
 	env := w.baseEnv()
-	env[project.EnvActor] = name
-	env[project.EnvActorKind] = kind
-	env[project.EnvSession] = session
+	for k, v := range identity {
+		env[k] = v
+	}
 	if w.Mode == Served {
 		env[project.EnvServer] = w.Server
 		env[project.EnvToken] = w.Token

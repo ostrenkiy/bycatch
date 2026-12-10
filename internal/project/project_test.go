@@ -601,6 +601,53 @@ func TestLoad(t *testing.T) {
 	})
 }
 
+// The fallback session is one identity per actor, machine and working tree: commands
+// run anywhere in one checkout agree on who they are, and another checkout is another
+// session.
+func TestFallbackSessionFollowsTheWorkingTree(t *testing.T) {
+	file := brand.ProjectFile()
+	root := tree(t, map[string]string{
+		"one/" + file:   `project = "shared-0001"`,
+		"one/pkg/deep/": "",
+		"two/" + file:   `project = "shared-0001"`,
+		"bare/a/":       "",
+		"bare/b/":       "",
+	})
+	host := Host{Name: "box", User: "ana"}
+	env := Env{"HOME": "/home/ana", "USER": "ana"}
+	session := func(env Env, dir string) string {
+		t.Helper()
+		cfg, err := Load(env, filepath.Join(root, filepath.FromSlash(dir)), host)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.HasPrefix(cfg.Meta.Session, "wt-") {
+			t.Fatalf("session = %q, want a fallback id", cfg.Meta.Session)
+		}
+		return cfg.Meta.Session
+	}
+
+	top, deep, other := session(env, "one"), session(env, "one/pkg/deep"), session(env, "two")
+	if top != deep {
+		t.Errorf("two directories of one checkout are two sessions: %s and %s", top, deep)
+	}
+	if top == other {
+		t.Errorf("two checkouts of the same project share the session %s", top)
+	}
+
+	// With no project file there is no tree: the project's name anchors the id, so
+	// moving between directories does not change who the caller is.
+	named := Env{"HOME": "/home/ana", "USER": "ana", EnvProject: "shared-0001"}
+	a, b := session(named, "bare/a"), session(named, "bare/b")
+	if a != b {
+		t.Errorf("without a project file the session depends on the directory: %s and %s", a, b)
+	}
+	elsewhere := Env{"HOME": "/home/ana", "USER": "ana", EnvProject: "another-0002"}
+	if c := session(elsewhere, "bare/a"); c == a {
+		t.Errorf("two projects named in the environment share the session %s", a)
+	}
+}
+
 func TestEnvFrom(t *testing.T) {
 	env := EnvFrom([]string{"A=1", "B=x=y", "A=2", "EMPTY=", "NOEQUALS", "=odd"})
 	if env.Get("A") != "2" {
