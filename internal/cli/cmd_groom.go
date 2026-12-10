@@ -1,23 +1,185 @@
 package cli
 
-// Placeholder: the groom command is registered so that the root help, the help of the
-// command and the parsing framework are complete; the engineer who builds it replaces
-// this file.
+import (
+	"fmt"
+	"strings"
+	"unicode/utf8"
+
+	"github.com/spf13/pflag"
+
+	"github.com/ostrenkiy/tq/internal/api"
+	"github.com/ostrenkiy/tq/internal/brand"
+)
 
 func init() {
 	register(&Command{
 		Name:    "groom",
 		Summary: "what is wrong with the backlog, with the command that fixes each",
 		Help:    groomHelp,
-		Run:     notBuilt,
-		Unbuilt: true,
+		Flags: func(f *pflag.FlagSet) {
+			f.Int("limit", 0, "")
+			f.Bool("check", false, "")
+		},
+		Run: runGroom,
 	})
 }
 
 const groomHelp = `usage: {cmd} groom [--limit N] [--check]
 
-Lists findings with ids, a reason and a suggested command. Nothing listed
-means the backlog is clean.
+Lists what is wrong with the backlog. Findings an agent can fix come first,
+each followed by the commands that fix it:
+  duplicates?    two live tasks that look like the same work
+  no criteria    an open task without done-when: it is never handed out
+  orphaned       a live task whose parent was canceled
+Then, under "waiting on a person", what only a person can settle:
+  stuck          a task the retry cap holds until its problem is answered
+  old question   a question that has been open for more than 3 days
 
-This command is not built yet.
+  --limit N   list at most N findings (default 20)
+  --check     exit 7 when there is something an agent can fix, for scripts
+
+Without --check the exit code is 0 whenever the command ran: findings are
+its result, not a failure. The backlog is clean when it says "nothing to
+fix"; what waits on a person does not count.
+
+examples:
+  {cmd} groom
+  {cmd} groom --check --limit 5
 `
+
+func runGroom(c *Context) error {
+	args := api.GroomArgs{Limit: c.Count("limit")}
+	check := c.Bool("check")
+
+	var res api.GroomResult
+	if err := c.Call(api.OpGroom, args, &res); err != nil {
+		return err
+	}
+	if c.JSON {
+		if err := c.PrintJSON(res); err != nil {
+			return err
+		}
+	} else {
+		c.Printf("%s", groomText(res))
+	}
+	// Findings are the result, not a failure: only a caller that asked for a verdict
+	// gets one, and only for what an agent can fix.
+	if check && res.Total > 0 {
+		return Exit(api.ExitFindings)
+	}
+	return nil
+}
+
+// groomLabelWidth is the width of the first column: the longest label and two spaces.
+const groomLabelWidth = len("old question") + 2
+
+// groomLabel is how a finding kind reads at the start of its line.
+func groomLabel(kind string) string {
+	switch kind {
+	case api.FindingDuplicates:
+		return "duplicates?" // a likeness, not a verdict: the reader decides
+	case api.FindingNoCriteria:
+		return "no criteria"
+	case api.FindingOldQuestion:
+		return "old question"
+	default:
+		return kind // orphaned, stuck, and whatever a newer server knows
+	}
+}
+
+// groomWaits reports whether a finding waits on a person. Those are listed last and
+// apart, so that a session grooming until clean is not pushed into answering a
+// person's questions for them.
+func groomWaits(f api.Finding) bool {
+	return f.WaitingOn != "" || f.Kind == api.FindingStuck || f.Kind == api.FindingOldQuestion
+}
+
+// groomIDs joins the ids of a finding: the two tasks of a likely duplicate are a pair.
+func groomIDs(f api.Finding) string {
+	if f.Kind == api.FindingDuplicates {
+		return strings.Join(f.IDs, " ~ ")
+	}
+	return strings.Join(f.IDs, ", ")
+}
+
+// groomText renders the findings:
+//
+//	duplicates?   T-41 ~ T-87
+//	              tq cancel T-87 --dup-of T-41
+//	              tq update T-87 --related T-41
+//	orphaned      T-66   parent T-60 canceled
+//	              tq update T-66 --parent none
+//	waiting on a person
+//	stuck         T-52   released 3 times · tq show Q-12
+//	old question  Q-7    3 days, blocks 4 · tq show Q-7
+//
+// A fixable finding has its commands under it, one per line, ready to copy. A finding
+// that waits on a person has nothing to run but the command that shows the question,
+// so that stays on its line.
+func groomText(res api.GroomResult) string {
+	var fix, wait []api.Finding
+	for _, f := range res.Findings {
+		if groomWaits(f) {
+			wait = append(wait, f)
+		} else {
+			fix = append(fix, f)
+		}
+	}
+
+	// Reasons line up after the ids. Only findings about one thing set the width: a
+	// pair of duplicates would push every other reason to the right.
+	idWidth := 0
+	for _, f := range res.Findings {
+		if len(f.IDs) == 1 {
+			idWidth = max(idWidth, utf8.RuneCountInString(f.IDs[0]))
+		}
+	}
+
+	var b strings.Builder
+	row := func(f api.Finding, tail string) {
+		label := groomLabel(f.Kind)
+		if utf8.RuneCountInString(label) > groomLabelWidth-2 {
+			label += "  "
+		}
+		line := padRight(label, groomLabelWidth) + groomIDs(f)
+		if tail != "" {
+			line = padRight(label, groomLabelWidth) + padRight(groomIDs(f), idWidth) + "   " + tail
+		}
+		b.WriteString(strings.TrimRight(line, " ") + "\n")
+	}
+
+	if res.Total == 0 && len(fix) == 0 {
+		b.WriteString("nothing to fix\n")
+	}
+	for _, f := range fix {
+		row(f, readPlain(f.Reason))
+		for _, cmd := range f.Suggest {
+			b.WriteString(strings.Repeat(" ", groomLabelWidth) + cmd + "\n")
+		}
+	}
+	if len(wait) > 0 {
+		b.WriteString("waiting on a person\n")
+	}
+	for _, f := range wait {
+		parts := append([]string{readPlain(f.Reason)}, f.Suggest...)
+		// The question a finding waits on is named somewhere on its line.
+		if f.WaitingOn != "" && !strings.Contains(groomIDs(f)+" "+strings.Join(parts, " "), f.WaitingOn) {
+			parts = append(parts, "waits on "+f.WaitingOn)
+		}
+		row(f, facts(parts...))
+	}
+
+	// The limit cut the list: say how much is behind it and how to see it.
+	var hidden []string
+	if n := res.Total - len(fix); n > 0 {
+		hidden = append(hidden, fmt.Sprintf("%d to fix", n))
+	}
+	if n := res.Waiting - len(wait); n > 0 {
+		hidden = append(hidden, fmt.Sprintf("%d waiting on a person", n))
+	}
+	if len(hidden) > 0 {
+		b.WriteString("not shown: " + strings.Join(hidden, ", ") + " · " +
+			brand.Cmd("groom", "--limit", fmt.Sprint(res.Total+res.Waiting)) + "\n")
+	}
+	return b.String()
+}
