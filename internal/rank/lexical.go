@@ -332,6 +332,12 @@ const live = `t.id <> ?1 AND t.dup_of IS NULL AND (t.status IN ('open','active')
 // candidates reads the tasks to compare with d: the best full-text matches of query,
 // the siblings of d.Parent, the tasks filed with one of d.Paths or with a directory
 // above it, and the tasks listed in same; among them only those that are live.
+//
+// The best matches are those that mention the most telling of the terms asked for, the
+// newest first among equals. How long a task's row is does not count, nor how often it
+// repeats a term: bm25 is given column weights so large that one mention saturates it,
+// and rounding drops what is left of the difference. So a long why or one more alias
+// never moves a task down the list.
 func candidates(ctx context.Context, q Queryer, d Draft, query string, same []int64, closedSince time.Time) ([]candidate, error) {
 	if query == "" {
 		query = `""` // matches nothing: siblings, paths and the same title may still find candidates
@@ -342,7 +348,8 @@ SELECT t.id, t.title, COALESCE(s.tags, ''), COALESCE(t.parent_id = ?3, 0),
        EXISTS (SELECT 1 FROM tag g WHERE g.task_id = t.id AND g.kind = 'path'
                   AND g.value IN (SELECT value FROM json_each(?4)))
   FROM (SELECT id FROM (SELECT s.rowid AS id FROM task_search s JOIN task t ON t.id = s.rowid
-                         WHERE task_search MATCH ?5 AND `+live+` ORDER BY s.rank LIMIT ?6)
+                         WHERE task_search MATCH ?5 AND `+live+`
+                         ORDER BY round(bm25(task_search, 1e30, 0.0, 1e30), 9), s.rowid DESC LIMIT ?6)
         UNION
         SELECT id FROM (SELECT id FROM task WHERE parent_id = ?3 ORDER BY id DESC LIMIT ?7)
         UNION
