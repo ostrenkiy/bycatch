@@ -136,7 +136,7 @@ fixable findings.
 
 ## Storage, modes and identity
 
-- **One SQLite file per project** in the user data directory, WAL mode, pure-Go driver
+- **One SQLite file per project**, in its own directory under the user data directory, WAL mode, pure-Go driver
   `modernc.org/sqlite` (real SQLite, FTS5 compiled in). Chosen over a wasm-based driver for
   its stock file locking and start-up time; measured before the design was fixed.
 - **`tq init` names the project `<directory>-<4 hex digits>`** unless `--project` is given,
@@ -152,6 +152,16 @@ fixable findings.
   from attaching the file read-write.
 - **Serve mode**: tokens come from `TQ_SERVE_TOKENS` or a file, never from the command
   line; the default bind is loopback; there is no TLS (use a tunnel or a reverse proxy).
+- **The server is configured only through the environment** (`TQ_SERVER` with `TQ_TOKEN`).
+  The committed project file cannot name a server: a repository the user does not control
+  could otherwise point every `tq` command, and the user's bearer token, at its own URL.
+  The spec asks the project file to name the project, and a sandbox that needs a server
+  needs its token set in the environment anyway. A security review of the first version,
+  which read `server` from `.tq.toml`, prompted this.
+- **The client refuses to send the token over plain `http://` to a host that is not
+  loopback.** `tq serve` has no TLS of its own, so a remote server sits behind a reverse
+  proxy (`https://`) or an SSH tunnel to localhost; either way the token never crosses a
+  network in clear text.
 - **The token budget is counted as characters of the result's text fields divided by 4**,
   in the core, so text, JSON and HTTP output get the same cut. No tokenizer, no model.
 - **A test clock** (`TQ_TEST_CLOCK_FILE`) lets the acceptance tests move time for both CLI
@@ -163,12 +173,25 @@ fixable findings.
   `.codex/hooks.json`, an `AGENTS.md` block) rather than requiring a plugin install: it is
   the only route that works for everyone who opens the repo with no extra step. The same
   templates also produce an installable Claude Code plugin under `plugin/`.
-- **`init` also pre-allows the `tq` command** (`Bash(tq *)` and the data directory for
-  Claude Code's sandbox; a prefix rule for Codex, whose default sandbox cannot write
-  outside the workspace, where the spec puts the database). `--no-allow` skips these.
-  Without them every `tq` call prompts, or fails outright under Codex.
+- **`init` pre-allows the everyday `tq` commands, and only those.** Without any allow entry
+  every `tq` call prompts, and under Codex it fails outright, because the default sandbox
+  cannot write outside the workspace, where the spec puts the database. So `init` writes one
+  allow rule per command an agent uses routinely (prime, add, claim, show, note, update,
+  done, reopen, cancel, ask, answer, ready, groom, query) for both harnesses, and for Claude
+  Code's sandbox a write grant for this project's store directory alone. `init`, `serve`,
+  `digest` and `export` are left out: they rewrite configuration, open a port, or can send
+  the backlog off the machine, and those stay a person's decision. `--no-allow` skips all
+  of it. A security review of the first version, which allowed `tq *` and the whole data
+  directory, prompted the narrowing.
+- **Each project's store lives in its own directory** (`<data dir>/<project>/tq.db`), so
+  that the sandbox grant above can name one project and nothing else.
 - **Hook commands are guarded with `command -v tq`** so teammates and cloud sandboxes
   without the binary see no errors.
+- **`init` does not write through symbolic links it cannot vouch for.** Files it owns are
+  never written through a link; the merged files follow a link only to a regular,
+  non-executable file of the same type inside the repository and outside version-control
+  metadata. A repository from someone else could otherwise aim `AGENTS.md` at a file under
+  `.git/` and have init write into it. A security review prompted the rule.
 
 ## Dependencies
 

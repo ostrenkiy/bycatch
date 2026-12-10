@@ -61,8 +61,7 @@ Dependency rules (tests enforce the first and the last):
 
 ```toml
 project = "myrepo-3fa9"       # names the backlog; every clone and worktree resolves to it
-# server = "https://tq.example.com"   # optional: use a tq server instead of the local store
-# claim_ttl = "8h"                    # optional
+# claim_ttl = "8h"            # optional
 ```
 
 `init` writes `project = "<directory name>-<4 random hex digits>"` unless `--project NAME`
@@ -74,10 +73,12 @@ Resolution: `TQ_PROJECT` if set, else walk up from the working directory to the 
 the command belongs inside the repository; `tq init` is mentioned last, as what starts a
 new backlog and adds files to the repo. Nothing ever falls back to a default backlog.
 
-**Store.** One SQLite file per project: `<data dir>/<project>.db`. The data directory is
-`TQ_DATA_DIR`, else `~/Library/Application Support/tq` on macOS, else
-`${XDG_DATA_HOME:-~/.local/share}/tq`. It is outside every working tree and is created on
-first use.
+**Store.** One SQLite file per project, in a directory of its own:
+`<data dir>/<project>/tq.db`. The data directory is `TQ_DATA_DIR`, else
+`~/Library/Application Support/tq` on macOS, else `${XDG_DATA_HOME:-~/.local/share}/tq`. It
+is outside every working tree and is created on first use. Each project has its own
+directory so that a harness sandbox can be given write access to one project's store and
+nothing else (section 9).
 
 - Connection: `busy_timeout` 10 s, `foreign_keys` on, `synchronous` NORMAL, one connection
   per process, write transactions begin IMMEDIATE (`_txlock=immediate`).
@@ -98,8 +99,11 @@ An operation that only reads runs its statements in one read transaction so it s
 snapshot; before that it makes a cheap check and opens a short write transaction only when
 there is something to sweep or renew.
 
-**Server.** When `TQ_SERVER` or `server` in `.tq.toml` is set, the CLI uses the HTTP client
-with the bearer token from `TQ_TOKEN`. Otherwise it uses the local client. The claim TTL is
+**Server.** When `TQ_SERVER` is set in the environment, the CLI uses the HTTP client with
+the bearer token from `TQ_TOKEN`. Otherwise it uses the local client. Both come from the
+environment only: the project file is committed and may come from a repository the user
+does not control, so it can name the backlog but never where requests and credentials go.
+An unknown key in `.tq.toml`, `server` included, is an error that says so. The claim TTL is
 resolved by the client (`--ttl`, `TQ_CLAIM_TTL`, `claim_ttl`) and sent with the claim.
 
 **Identity** (`api.Meta`), resolved by `internal/project` from the environment. First match
@@ -311,6 +315,12 @@ ancestors, `--blocks`, `--blocked-by`) are not candidates.
 
 Arguments and results are the structs in `api.go`. Behaviour beyond the rules above:
 
+**Text that is stored.** Every operation rejects control characters in what it stores
+(`usage` error naming the field): single-line fields (title, outcome, names, labels, paths,
+keywords, the actor and the session) accept no control character at all; multi-line fields
+(why, done-when, note bodies, question and answer text, evidence, reasons) accept newline
+and tab only. The output rule in section 7 is the second layer.
+
 **add** — title required, one line. `origin_task` is `While`, else the task the session
 holds (the most recently claimed if several). Links must exist; the parent must be live;
 the loop rule applies. Split and failed check as rule 5. The result's hints say when the
@@ -446,7 +456,7 @@ and `--help`. List commands also take `--limit N`; `show`, `claim` and `prime` t
 
 | Command | Arguments and flags |
 | --- | --- |
-| `init` | `[--project NAME] [--server URL] [--only claude\|codex] [--no-allow] [--remove]` |
+| `init` | `[--project NAME] [--only claude\|codex\|project] [--no-allow] [--remove]` |
 | `prime` | `[--limit N] [--max-tokens N]` |
 | `add` | `TITLE [--why TEXT] [--done-when TEXT]… [--priority 0-3] [--parent T] [--blocks T]… [--blocked-by T]… [--label L]… [--path P]… [--keyword K]… [--for PERSON] [--while T] [--new] [--dup-of T] [--related T]…` |
 | `claim` | `T \| --next [--label L]… [--ttl DURATION] [--self-check] [--max-tokens N]` |
@@ -496,6 +506,14 @@ pre-pass runs before pflag:
   by hand. A test checks the size and that every flag a command defines appears in its help.
 - Relative times ("2h ago", "expires in 7h52m") are computed by the CLI against the same
   clock seam as the core; results carry absolute times.
+- Stored and remote text is data and is printed as data. Titles, notes, names, outcomes,
+  query cells and error messages are written by other sessions and people, or come from a
+  server, so in text mode everything passes through one sanitising writer: a newline and a
+  tab pass, every other non-printable rune (control characters, escape sequences, bidi and
+  zero-width format characters, invalid UTF-8) is printed in escaped form (`\x1b`,
+  `\u202e`). Fields that are one line by definition are also flattened to one line. JSON
+  output escapes the same runes inside strings. A terminal therefore never receives an
+  escape sequence that a task title carried.
 
 ### Text shapes
 
@@ -591,6 +609,10 @@ server is `unavailable` with a hint naming the URL.
   `Host` header that is not a loopback name, so a web page cannot drive a local server.
 - Identity in `meta` is self-declared, as in local mode. Tokens gate access to the server;
   they are not per-user access control.
+- The client sends the token only to the server named by `TQ_SERVER`, and refuses to send
+  it over plain `http://` unless the host is a loopback address: a remote server is reached
+  through `https://` (a reverse proxy) or through a tunnel to localhost. The refusal is a
+  `usage` error whose hint says exactly that.
 
 ## 9. Harness integration
 
@@ -611,7 +633,7 @@ docs through v2.1.341; Codex source at rust-v0.175.0), each cross-checked by a s
 | project hooks file | `.claude/settings.json` (`hooks` key), read only from the directory the session starts in | `.codex/hooks.json`; needs a trusted project and each hook reviewed in `/hooks` |
 | project skill | `.claude/skills/tq/SKILL.md` | `.agents/skills/tq/SKILL.md` (loads without trust) |
 | instructions file | reads `AGENTS.md` only when the repo has no `CLAUDE.md` | `AGENTS.md` |
-| letting `tq` run freely | `permissions.allow: ["Bash(tq *)"]`; with the Bash sandbox on, `sandbox.filesystem.allowWrite` for the data directory | the default sandbox cannot write outside the workspace or reach localhost: `.codex/rules/tq.rules` with `prefix_rule(pattern=["tq"], decision="allow")` |
+| letting `tq` run without a prompt | `permissions.allow` with one `Bash(tq <command> *)` rule per everyday command; with the Bash sandbox on, `sandbox.filesystem.allowWrite` for this project's store directory | the default sandbox cannot write outside the workspace or reach localhost: `.codex/rules/tq.rules` with one `prefix_rule` per everyday command, `decision="allow"` |
 | where hooks find the binary | the PATH of the Claude Code process | the PATH of the Codex process (a non-login shell) |
 
 Neither end hook runs on a crash or a kill, and a session id can change without one
@@ -652,11 +674,21 @@ text written by other sessions and people. A last line listing what `show`, `cla
 | --- | --- | --- |
 | `.tq.toml` | the project name | never overwritten when present |
 | `.claude/skills/tq/SKILL.md` | the skill | whole file owned by tq |
-| `.claude/settings.json` | merged: `SessionStart` and `SessionEnd` command hooks; `permissions.allow` gets `Bash(tq *)`; `sandbox.filesystem.allowWrite` gets both data directories | other keys untouched; our entries recognised by their command text; `--no-allow` skips the last two |
+| `.claude/settings.json` | merged: `SessionStart` and `SessionEnd` command hooks; `permissions.allow` gets the everyday-command rules; `sandbox.filesystem.allowWrite` gets this project's store directory (its macOS and its Linux path) | other keys untouched; our entries recognised by their command text; `--no-allow` skips the last two |
 | `.agents/skills/tq/SKILL.md` | the same skill text | whole file owned by tq |
 | `.codex/hooks.json` | merged: the same two hooks (SessionEnd `timeout` 3); nothing added at top level | foreign content untouched; skipped, with a printed snippet, when `.codex/config.toml` has inline `[hooks]` |
-| `.codex/rules/tq.rules` | the prefix rule above | whole file owned by tq; `--no-allow` skips it |
+| `.codex/rules/tq.rules` | the prefix rules for the everyday commands | whole file owned by tq; `--no-allow` skips it |
 | `AGENTS.md` | a block of about ten lines between `<!-- tq:begin -->` and `<!-- tq:end -->`: what the backlog is, a line asking for `tq prime` when no state block is in context, a pointer to the skill | replaced in place when present, else appended; `--remove` deletes the block and the file if it is then empty |
+
+**What is pre-allowed, and what is not.** The allow entries exist so that a session can use
+the backlog without a prompt on every call, and they are as narrow as that purpose:
+
+- Commands: `prime`, `add`, `claim`, `show`, `note`, `update`, `done`, `reopen`, `cancel`,
+  `ask`, `answer`, `ready`, `groom`, `query`. Not `init` (rewrites project configuration),
+  `serve` (opens a port), `digest` (`--push` sends data off the machine) or `export`: those
+  are a person's actions and keep prompting.
+- Files: only `<data dir>/<project>`, never the data directory as a whole, so a sandboxed
+  command in one repository cannot touch another repository's backlog.
 
 Hook command text, identical in both harnesses apart from the harness name, and kept
 byte-stable across releases because Codex keys hook trust on it:
@@ -668,9 +700,21 @@ command -v tq >/dev/null 2>&1 && tq hook session-start --harness claude-code || 
 The guard keeps sessions quiet for teammates and cloud sandboxes that do not have the
 binary. Timeouts: 10 s for session start; 5 s (Claude Code) and 3 s (Codex) for session end.
 
+**Links.** A repository may come from someone else, so `init` is careful about symbolic
+links. Paths tq owns outright (the skill files, the Codex rule, `.tq.toml`) are never
+written through a link: if the path or one of its parent directories under the root is a
+link, it is skipped and reported. The three merged files (`AGENTS.md`,
+`.claude/settings.json`, `.codex/hooks.json`) may be links, because linking `AGENTS.md` and
+`CLAUDE.md` together is common, but a link is followed only when its target is a regular,
+non-executable file of the same extension, inside the repository root and outside
+version-control metadata (`.git`, `.hg`, `.svn`, `.jj`). Anything else is skipped with the
+snippet to add by hand. `--remove` applies the same test before it edits or deletes.
+
 `init` is idempotent (a second run reports every path as unchanged and changes no byte),
 writes through a temporary file and rename, creates the data directory, and never writes
-user-level or global files. `--only claude` or `--only codex` limits it. After writing it
+user-level or global files. `--only claude` or `--only codex` limits it to one harness
+(the `AGENTS.md` block belongs to the Codex set); `--only project` writes the project file
+alone, for people who installed the plugin and want no project hooks beside it. After writing it
 prints what a person still has to do: trust the folder in Claude Code; in Codex trust the
 project and review the two hooks in `/hooks`. When run inside a harness sandbox that
 protects `.claude/`, `.codex/` or `.agents/`, it says so instead of failing halfway.
