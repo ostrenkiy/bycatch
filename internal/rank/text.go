@@ -1,0 +1,222 @@
+package rank
+
+import (
+	"strings"
+	"unicode"
+)
+
+// token is one word of a text.
+type token struct {
+	word  string // as written, lower-cased
+	norm  string // word in American spelling
+	stem  string // Porter stem of norm
+	glued bool   // joined to the word before it: snake_case, kebab-case, a.b, a/b or camelCase
+	ext   bool   // follows a dot, as a file extension does
+}
+
+// tokenize splits text into lower-cased words. Identifiers and paths fall apart at every
+// place a person might equally write a space: punctuation, and camelCase humps
+// (loginHandler -> login, handler; HTTPServer -> http, server; getURLs -> get, urls).
+func tokenize(text string) []token {
+	var toks []token
+	rs := []rune(text)
+	alnum := func(i int) bool { return unicode.IsLetter(rs[i]) || unicode.IsDigit(rs[i]) }
+	digit := func(i int) bool { return i >= 0 && i < len(rs) && unicode.IsDigit(rs[i]) }
+	hump := func(i int) bool { // does a new word start at rs[i], inside a run of letters?
+		if !unicode.IsUpper(rs[i]) {
+			return false
+		}
+		if !unicode.IsUpper(rs[i-1]) {
+			return true // aB, 2B
+		}
+		if i+1 == len(rs) || !unicode.IsLower(rs[i+1]) {
+			return false // inside or at the end of ABC
+		}
+		plural := rs[i+1] == 's' && (i+2 == len(rs) || !alnum(i+2))
+		return !plural // ABc starts a word at B, but URLs is one word
+	}
+	glued := false
+	for i := 0; i < len(rs); {
+		if !alnum(i) {
+			if !strings.ContainsRune("-_./", rs[i]) {
+				glued = false
+			}
+			i++
+			continue
+		}
+		j := i + 1
+		for j < len(rs) && (alnum(j) && !hump(j) || rs[j] == '.' && digit(j-1) && digit(j+1)) {
+			j++ // a version number such as 4.17.21 stays whole
+		}
+		w := strings.ToLower(string(rs[i:j]))
+		norm := american(w)
+		toks = append(toks, token{word: w, norm: norm, stem: stem(norm), glued: glued, ext: glued && rs[i-1] == '.'})
+		glued, i = true, j
+	}
+	return toks
+}
+
+// american rewrites the regular British -ise spellings (organisation, normalise,
+// serialised) to -ize, so that both spellings give one word. Short words are left alone:
+// "precise" and "revise" are not verbs in -ize.
+func american(w string) string {
+	i := strings.LastIndex(w, "is")
+	if i < 5 {
+		return w
+	}
+	switch w[i+2:] {
+	case "e", "ed", "es", "ing", "er", "ers", "ation", "ations":
+		return w[:i] + "iz" + w[i+2:]
+	}
+	return w
+}
+
+// joined writes adjacent words as one: the stems of all but the last, then the last word.
+// "time out", "timed out" and "time-outs" all give "timeout" or a word with its stem.
+func joined(toks []token) string {
+	var b strings.Builder
+	for _, t := range toks[:len(toks)-1] {
+		b.WriteString(t.stem)
+	}
+	b.WriteString(toks[len(toks)-1].norm)
+	return b.String()
+}
+
+// gluedTogether reports whether the words were written without a space between them.
+func gluedTogether(toks []token) bool {
+	for _, t := range toks[1:] {
+		if !t.glued {
+			return false
+		}
+	}
+	return true
+}
+
+// sourceExt are file extensions that say nothing about the work: handlers.go is handlers.
+var sourceExt = map[string]bool{"go": true, "js": true, "jsx": true, "ts": true, "tsx": true,
+	"py": true, "rb": true, "rs": true, "java": true, "kt": true, "swift": true, "cc": true,
+	"cpp": true, "cs": true, "php": true, "sh": true, "md": true, "txt": true}
+
+var (
+	concepts = map[string]string{}   // stem -> its concept
+	exact    = map[string]string{}   // word as written -> its concept, for "!" entries
+	phrases  = map[string]string{}   // stem of the joined words of a phrase -> its concept
+	forms    = map[string][]string{} // concept -> the ways the table writes it, for search
+	stops    = map[string]bool{}     // words and stems that are dropped
+)
+
+func init() {
+	for _, w := range strings.Fields(stopWords) {
+		if exact, ok := strings.CutSuffix(w, "!"); ok {
+			stops[exact] = true
+		} else {
+			stops[w], stops[stem(w)] = true, true
+		}
+	}
+	for _, line := range strings.Split(conceptTable, "\n") {
+		if line == "" || line[0] == '#' {
+			continue
+		}
+		entries := strings.Split(line, ", ")
+		head := tokenize(entries[0])[0]
+		name := "=" + head.word // apart from every stem, so that only listed words belong
+		if stops[head.word] {
+			name = "" // a group headed by a stop word lists phrases to drop: "follow up"
+		}
+		seen := map[string]bool{}
+		for _, e := range entries {
+			toks := tokenize(e)
+			key := stem(joined(toks))
+			switch {
+			case strings.HasSuffix(e, "!"):
+				exact[toks[0].norm] = name
+			case len(toks) > 1:
+				phrases[key] = name
+			default:
+				concepts[key] = name
+			}
+			if !seen[key] {
+				seen[key] = true
+				forms[name] = append(forms[name], strings.TrimSuffix(e, "!"))
+			}
+		}
+	}
+}
+
+// concept looks one word up in the table: as written first, then by its stem.
+func concept(norm string) (string, bool) {
+	if c, ok := exact[norm]; ok {
+		return c, true
+	}
+	c, ok := concepts[stem(norm)]
+	return c, ok
+}
+
+// term is one unit of meaning in a text: a concept from the table, or else a stemmed word.
+type term struct {
+	key  string   // the concept ("=flaky"), or the stem
+	text string   // the word or phrase as written, lower-cased
+	alts []string // the word run together with a neighbour: "web socket" is also websocket
+}
+
+// terms turns text into its terms, in order. At each position it reads the longest phrase
+// the concept table knows (up to three words), else maps the word to its concept when it
+// has one, and drops stop words, single characters and source file extensions.
+func terms(text string) []term {
+	var out []term
+	toks := tokenize(text)
+next:
+	for i := 0; i < len(toks); i++ {
+		for n := min(3, len(toks)-i); n >= 2; n-- {
+			run := toks[i : i+n]
+			c, ok := phrases[stem(joined(run))]
+			if !ok && gluedTogether(run) {
+				c, ok = concept(joined(run)) // rate-limit, iOS: one word written in pieces
+			}
+			if ok {
+				words := make([]string, n)
+				for k, t := range run {
+					words[k] = t.word
+				}
+				if c != "" {
+					out = append(out, term{key: c, text: strings.Join(words, " ")})
+				}
+				i += n - 1
+				continue next
+			}
+		}
+		tok := toks[i]
+		t := term{text: tok.word}
+		if c, ok := exact[tok.norm]; ok {
+			t.key = c
+		} else if stops[tok.word] || stops[tok.stem] || len(tok.stem) < 2 || tok.ext && sourceExt[tok.word] {
+			continue
+		} else if c, ok := concepts[tok.stem]; ok {
+			t.key = c
+		} else {
+			t.key = tok.stem
+		}
+		if t.key == "" {
+			continue
+		}
+		// The same word may elsewhere be written together with its neighbour (web socket,
+		// GitHub), unless that neighbour is a separate stop word: "speed up load" is not
+		// "upload".
+		for _, j := range []int{i - 1, i + 1} {
+			if j < 0 || j >= len(toks) {
+				continue
+			}
+			pair, other := toks[min(i, j):max(i, j)+1], toks[j]
+			if gluedTogether(pair) || !stops[other.word] && !stops[other.stem] && len(other.word) > 1 {
+				w := joined(pair)
+				if c, ok := concept(w); ok {
+					t.alts = append(t.alts, c)
+				} else {
+					t.alts = append(t.alts, stem(w))
+				}
+			}
+		}
+		out = append(out, t)
+	}
+	return out
+}
