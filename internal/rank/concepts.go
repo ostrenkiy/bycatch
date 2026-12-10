@@ -28,7 +28,7 @@ duplicate, dup, dupe, dedupe, deduplicate, twice, double, redundant, repeated, r
 lost, lose, loss, disappear, vanish, gone, forget, forgot, forgotten
 null, nil, undefined, npe, nullptr, null pointer, nil pointer, null reference, null dereference, nil dereference
 empty, blank
-stale, outdated, out of date, evict, bust
+stale, outdated, out of date, invalidate!, invalidates!, invalidated!, invalidation!, evict, bust
 expire, expiry, ttl, time to live, lifetime, max age
 deprecate, obsolete, legacy, sunset, end of life
 outage, downtime, unavailable, unreachable, 503, service unavailable
@@ -55,7 +55,7 @@ split, separate, divide, partition, shard, extract, decompose, break up, break o
 increase, raise, extend, lengthen, enlarge, expand, expansion, widen
 reduce, reduction, decrease, lower, shrink, minimize, shorten, cut down
 limit, cap, max, maximum, ceiling, quota, throttle, rate limit, ratelimit, restrict, bound, unbounded, unlimited, 429, too many requests
-validate, unvalidated, invalid, malformed, sanitize, unsanitized
+validate, unvalidated, invalid!, malformed, sanitize, unsanitized
 parse, parser, deserialize, decode, unmarshal
 serialize, encode, marshal, stringify
 escape, unescaped

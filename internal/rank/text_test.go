@@ -92,6 +92,7 @@ func TestTermsSayTheSameThing(t *testing.T) {
 		{"follow-up: retry the webhook", "retries for web hooks", "Webhook back-off"},
 		{"split handlers by resource", "handlers: break it up by resource", "break up the handlers per resource"},
 		{"clean up temp files", "temp files: clean them up", "delete temporary files"},
+		{"stale price cache", "invalidate the price cache", "cache invalidation for prices"},
 		{"iOS crash", "iphone crashes"},
 		{"prod deploys of the repo", "production deployment of the repository"},
 		{"PR was sent twice", "duplicate pull requests are sent"},
@@ -121,6 +122,7 @@ func TestTermsKeepApart(t *testing.T) {
 		{"optional field", "option field"},
 		{"go version", "version.go"},
 		{"production deploy", "product deploy"},
+		{"invalid cache key", "invalidate the cache key"},
 		{"platform-specific build", "platform specification build"},
 	} {
 		if a, b := keys(pair[0]), keys(pair[1]); reflect.DeepEqual(a, b) {
