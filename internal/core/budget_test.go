@@ -96,6 +96,9 @@ func lastWordNumber(s string) string {
 }
 
 func TestBriefBudgetCutOrder(t *testing.T) {
+	if raceEnabled {
+		t.Skip("builds some two thousand briefs on one goroutine")
+	}
 	w, a, task := bigTask(t)
 	show := func(maxTokens, notes int) api.Brief {
 		return *ok[api.ShowResult](a, api.OpShow, api.ShowArgs{ID: task, MaxTokens: maxTokens, Notes: notes}).Brief

@@ -553,6 +553,11 @@ func TestQueryConnectionCannotWrite(t *testing.T) {
 			if err == nil {
 				t.Errorf("%s: accepted", a.sql)
 			}
+			// A plain write is refused by SQLite as read-only, which callers can tell
+			// apart from a statement that is merely wrong.
+			if a.name == "update" && !IsReadOnly(err) {
+				t.Errorf("IsReadOnly(%v) = false", err)
+			}
 		})
 	}
 

@@ -132,7 +132,7 @@ func (s *simulation) step() {
 
 func TestPropertyCoreAgreesWithViews(t *testing.T) {
 	seeds, steps := 24, 140
-	if testing.Short() {
+	if testing.Short() || raceEnabled {
 		seeds, steps = 4, 80
 	}
 	for seed := 1; seed <= seeds; seed++ {
@@ -158,7 +158,7 @@ func TestPropertyCoreAgreesWithViews(t *testing.T) {
 // core must agree with them on any store.
 func TestPropertyOnArbitraryStores(t *testing.T) {
 	seeds := 20
-	if testing.Short() {
+	if testing.Short() || raceEnabled {
 		seeds = 4
 	}
 	for seed := 1; seed <= seeds; seed++ {

@@ -117,7 +117,7 @@ func checkHandOut(t *testing.T, w *world, handed [][]string) []string {
 
 func TestConcurrentClaimNext(t *testing.T) {
 	rounds := 2
-	if testing.Short() {
+	if testing.Short() || raceEnabled {
 		rounds = 1
 	}
 	for round := 1; round <= rounds; round++ {

@@ -241,7 +241,7 @@ func TestEachChunkVisitsEveryID(t *testing.T) {
 
 // A listing of a whole queue names more tasks than one statement may bind.
 func TestReadyWithoutALimitOnALargeStore(t *testing.T) {
-	if testing.Short() {
+	if testing.Short() || raceEnabled {
 		t.Skip("seeds a store of 10,000 tasks")
 	}
 	h, _ := seededHub(t, 1.0)

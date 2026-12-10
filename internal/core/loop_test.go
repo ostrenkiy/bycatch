@@ -67,10 +67,9 @@ func TestLoopRuleOnUpdate(t *testing.T) {
 		{"a goal blocking its descendant, stated from the goal", func(id map[string]string) api.UpdateArgs {
 			return api.UpdateArgs{Task: id["goal"], AddBlocks: []string{id["grandchild"]}}
 		}, true},
-		{"a mix: the blocker's blocker becomes a child of what it blocks", func(id map[string]string) api.UpdateArgs {
-			// third waits on second waits on first; making third the parent of first
-			// would make first wait on... no: a parent waits on its child, so third
-			// would wait on first, which it does already. Not a loop.
+		{"a mix: a blocker becomes a child of the task at the end of its chain", func(id map[string]string) api.UpdateArgs {
+			// third already waits on first through second; as first's parent it waits
+			// on first once more. Both edges point the same way.
 			return api.UpdateArgs{Task: id["first"], Parent: ptr(id["third"])}
 		}, false},
 		{"a mix: a blocked task becomes a child of its own blocker", func(id map[string]string) api.UpdateArgs {
@@ -78,8 +77,8 @@ func TestLoopRuleOnUpdate(t *testing.T) {
 			return api.UpdateArgs{Task: id["second"], Parent: ptr(id["first"])}
 		}, true},
 		{"a mix: through a parent and then a blocker", func(id map[string]string) api.UpdateArgs {
-			// goal waits on child. If loose blocks... make child wait on third, and
-			// first wait on goal: goal -> child -> third -> second -> first -> goal.
+			// goal waits on child; with these two links child waits on first and first
+			// waits on goal: goal -> child -> first -> goal.
 			return api.UpdateArgs{Task: id["first"], AddBlockedBy: []string{id["goal"]}, AddBlocks: []string{id["child"]}}
 		}, true},
 		{"a child may block its parent: both edges point the same way", func(id map[string]string) api.UpdateArgs {
@@ -139,9 +138,8 @@ func TestLoopRuleOnAdd(t *testing.T) {
 			// third waits on first already; the new task would block first and wait on third.
 			return api.AddArgs{Blocks: []string{id["first"]}, BlockedBy: []string{id["third"]}}
 		}, true},
-		{"a child blocked by something that waits on the parent", func(id map[string]string) api.AddArgs {
-			// loose is made to wait on goal first; a child of goal blocked by loose would
-			// then loop: goal -> new -> loose -> goal.
+		{"a child that blocks the head of a chain and waits on its tail", func(id map[string]string) api.AddArgs {
+			// new -> third -> second -> first -> new.
 			return api.AddArgs{Parent: id["goal"], BlockedBy: []string{id["third"]}, Blocks: []string{id["first"]}}
 		}, true},
 		{"between a blocker and what it blocks, the right way round", func(id map[string]string) api.AddArgs {
@@ -237,6 +235,65 @@ func TestLoopRuleOnMerge(t *testing.T) {
 			}
 			assertNoLoop(t, w)
 			// And the undo puts everything back without a loop either.
+			a.reopen(dup, "")
+			assertNoLoop(t, w)
+		})
+	}
+}
+
+// An undo moves the merged task's links back. It refuses when a link has since become
+// impossible to put back, and names the command that takes the link out of the way.
+func TestLoopRuleOnUndo(t *testing.T) {
+	cases := []struct {
+		name string
+		// since changes the graph between the merge and the undo. child is a task filed
+		// under the duplicate before the merge.
+		since func(a *actor, dup, survivor, waiter, child string)
+		loop  bool
+	}{
+		{"nothing changed", func(a *actor, dup, survivor, waiter, child string) {}, false},
+		{"the duplicate came to wait on the task it used to block", func(a *actor, dup, survivor, waiter, child string) {
+			a.update(api.UpdateArgs{Task: dup, AddBlockedBy: []string{waiter}})
+		}, true},
+		{"the duplicate's child came to wait on the task the duplicate used to block", func(a *actor, dup, survivor, waiter, child string) {
+			// The duplicate waits on its child, and the child now waits on the waiter.
+			a.update(api.UpdateArgs{Task: child, AddBlockedBy: []string{waiter}})
+		}, true},
+		{"the duplicate moved under a task that the waiter blocks", func(a *actor, dup, survivor, waiter, child string) {
+			// That task waits on the waiter and on the duplicate; the waiter waiting on
+			// the duplicate again closes no loop.
+			mid := a.file("mid", blockedBy(waiter))
+			a.update(api.UpdateArgs{Task: dup, Parent: ptr(mid)})
+		}, false},
+		{"the survivor no longer has the link, so nothing is moved back", func(a *actor, dup, survivor, waiter, child string) {
+			a.update(api.UpdateArgs{Task: survivor, DropBlocks: []string{waiter}})
+			a.update(api.UpdateArgs{Task: dup, AddBlockedBy: []string{waiter}})
+		}, false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			w := newWorld(t)
+			a := w.agent("s1")
+			survivor, dup := a.file("survivor"), a.file("duplicate")
+			waiter := a.file("waiter", blockedBy(dup))
+			child := a.file("child of the duplicate", withParent(dup))
+			a.merge(dup, survivor)
+			c.since(a, dup, survivor, waiter, child)
+			before := w.snapshot()
+			if !c.loop {
+				a.reopen(dup, "")
+				assertNoLoop(t, w)
+				return
+			}
+			e := fails(a, api.OpReopen, api.ReopenArgs{Task: dup}, api.CodeConflict)
+			if hintIndex(e, "update "+survivor+" --no-blocks "+waiter) != 0 {
+				t.Errorf("hints %q", e.Hints)
+			}
+			if after := w.snapshot(); after != before {
+				t.Errorf("a refused undo changed the store:\n%s", diffLines(before, after))
+			}
+			// Following the hint makes the undo possible, and it leaves no loop.
+			a.update(api.UpdateArgs{Task: survivor, DropBlocks: []string{waiter}})
 			a.reopen(dup, "")
 			assertNoLoop(t, w)
 		})

@@ -152,6 +152,39 @@ func TestRule5OrdinaryTaskHasNoCheck(t *testing.T) {
 	}
 }
 
+// A task claimed before it had children is held on an ordinary claim. If children were
+// filed under it meanwhile, closing it is still its completion check, and the gate
+// applies at the close.
+func TestRule5GateAtDoneForAnOrdinaryClaim(t *testing.T) {
+	w := newWorld(t)
+	holder := w.agent("holder")
+	task := w.person("maria").file("task")
+	holder.claim(task) // no children yet: no check is recorded
+	child := w.person("maria").file("added later", withParent(task))
+
+	// The holder cannot close it while the child is live...
+	fails(holder, api.OpDone, api.DoneArgs{Task: task, Outcome: "ok", Evidence: "ok"}, api.CodeConflict)
+	// ...and having done the child itself, not without saying so.
+	holder.done(child)
+	e := fails(holder, api.OpDone, api.DoneArgs{Task: task, Outcome: "ok", Evidence: "ok"}, api.CodeRefused)
+	if !contains(e.Hints[1], "--self-check") {
+		t.Errorf("hints %q", e.Hints)
+	}
+	res := ok[api.DoneResult](holder, api.OpDone, api.DoneArgs{Task: task, Outcome: "ok", Evidence: "ok", SelfCheck: true})
+	if res.Check != api.CheckSelf {
+		t.Errorf("check = %q, want self", res.Check)
+	}
+
+	// Had another session done the child, the holder's close would be an independent check.
+	other := w.person("maria").file("other task")
+	holder.claim(other)
+	kid := w.person("maria").file("its child", withParent(other))
+	w.agent("worker").done(kid)
+	if res := holder.done(other); res.Check != api.CheckIndependent {
+		t.Errorf("check = %q, want independent", res.Check)
+	}
+}
+
 // claim --next leaves a goal for another session when this one did its children, says
 // so, and hands it out with --self-check.
 func TestRule5NextSkipsGoalsTheSessionWorkedOn(t *testing.T) {

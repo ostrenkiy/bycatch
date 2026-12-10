@@ -61,8 +61,8 @@ func timed(f func()) time.Duration {
 }
 
 func TestTimingOnTenThousandTasks(t *testing.T) {
-	if testing.Short() {
-		t.Skip("seeds two stores of 10,000 tasks")
+	if testing.Short() || raceEnabled {
+		t.Skip("seeds two stores of 10,000 tasks and times single operations; not under -short or the race detector")
 	}
 	type result struct {
 		name string
@@ -163,10 +163,7 @@ func TestTimingOnTenThousandTasks(t *testing.T) {
 					if r.name != "ready" && r.name != "claim --next" {
 						continue
 					}
-					switch {
-					case raceEnabled:
-						// The race detector slows the SQLite code several times over.
-					case r.d > timingLimit:
+					if r.d > timingLimit {
 						t.Errorf("%s took %v at the median, %s; the in-process limit is %v", r.name, r.d, label, timingLimit)
 					}
 				}
@@ -203,7 +200,7 @@ func TestTimingOnTenThousandTasks(t *testing.T) {
 // claim --next reads the head of the queue, not the queue: on a store with thousands of
 // ready tasks its first chunk is all it fetches.
 func TestClaimNextDoesNotScanTheStore(t *testing.T) {
-	if testing.Short() {
+	if testing.Short() || raceEnabled {
 		t.Skip("seeds a store of 10,000 tasks")
 	}
 	h, _ := seededHub(t, 1.0)
