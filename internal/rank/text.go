@@ -210,20 +210,23 @@ func init() {
 }
 
 // concept looks one word up in the table: as written first, then by its stem.
-func concept(norm string) (string, bool) {
+func concept(norm, stemmed string) (string, bool) {
 	if c, ok := exact[norm]; ok {
 		return c, true
 	}
-	c, ok := concepts[stem(norm)]
+	c, ok := concepts[stemmed]
 	return c, ok
 }
 
 // reading is the term one word stands for: its concept, or else its stem.
-func reading(norm string) string {
-	if c, ok := concept(norm); ok {
+func reading(norm string) string { return readingOf(norm, stem(norm)) }
+
+// readingOf is reading for a word whose stem is at hand.
+func readingOf(norm, stemmed string) string {
+	if c, ok := concept(norm, stemmed); ok {
 		return c
 	}
-	return stem(norm)
+	return stemmed
 }
 
 // term is one unit of meaning in a text: a concept from the table, or else a stemmed word.
@@ -256,9 +259,11 @@ next:
 			if !oneClause(run) {
 				continue
 			}
-			c, ok := phrases[stem(joined(run))]
+			whole := joined(run)
+			stemmed := stem(whole)
+			c, ok := phrases[stemmed]
 			if !ok && gluedTogether(run) {
-				c, ok = concept(joined(run)) // rate-limit, iOS: one word written in pieces
+				c, ok = concept(whole, stemmed) // rate-limit, iOS: one word written in pieces
 			}
 			if !ok && n == 3 && strings.Contains(" it them this that ", " "+run[1].word+" ") {
 				c, ok = phrases[stem(joined([]token{run[0], run[2]}))] // "break it up" is "break up"
@@ -280,7 +285,7 @@ next:
 			(stops[tok.word] || stops[tok.stem] || len(tok.stem) < 2 || tok.ext && sourceExt[tok.word]) {
 			continue
 		}
-		t := term{key: reading(tok.norm), text: tok.word}
+		t := term{key: readingOf(tok.norm, tok.stem), text: tok.word}
 		if t.key == "" {
 			continue
 		}
