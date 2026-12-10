@@ -270,17 +270,15 @@ type hist struct {
 	lastSign int64
 	check    *string // the kind of completion check the present claim is, if any
 	bounces  []*bounce
-	capQ     *question
-	lastNote *note // the newest handoff note of the present claim's end, for the cap's text
+	capQ     *question // the retry cap's problem, while it is open
 	outcome  string
 	evidence string
 	closedBy *who
 	closedAt int64
-	criteria int
 }
 
 func (g *gen) newHist(t *task) *hist {
-	return &hist{g: g, t: t, status: api.StatusOpen, criteria: len(t.criteria)}
+	return &hist{g: g, t: t, status: api.StatusOpen}
 }
 
 // begin opens a window: the steps that follow happen after lo and no later than hi.

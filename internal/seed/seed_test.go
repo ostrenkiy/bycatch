@@ -252,6 +252,32 @@ func TestFillWritesARealisticBacklog(t *testing.T) {
 	if after := dispatch[api.ReadyResult](t, h, me, api.OpReady, api.ReadyArgs{}); after.Queue.Active != active+1 {
 		t.Errorf("%d tasks are active after one claim, want %d", after.Queue.Active, active+1)
 	}
+	// The full-text rows are the ones the ranker reads. A report in the words of a task
+	// that exists is stopped as a likely duplicate of it, and briefs find lessons.
+	args, _ := json.Marshal(api.AddArgs{Title: ready.Tasks[1].Title})
+	_, err := h.Dispatch(context.Background(), project, api.OpAdd, me, args)
+	stopped, isAPI := err.(*api.Error)
+	if !isAPI || stopped.Code != api.CodeCandidates || len(stopped.Candidates) == 0 {
+		t.Errorf("add with the title of %s: %v, want it stopped with candidates", ready.Tasks[1].ID, err)
+	} else {
+		found := false
+		for _, c := range stopped.Candidates {
+			found = found || c.Title == ready.Tasks[1].Title
+		}
+		if !found {
+			t.Errorf("the candidates %+v do not include a task of that title", stopped.Candidates)
+		}
+	}
+	withLessons := 0
+	for _, s := range ready.Tasks {
+		if b := dispatch[api.ShowResult](t, h, me, api.OpShow, api.ShowArgs{ID: s.ID}).Brief; len(b.Lessons) > 0 {
+			withLessons++
+		}
+	}
+	if withLessons == 0 {
+		t.Error("no brief of the first ten ready tasks found a lesson")
+	}
+
 	// A session that holds seeded claims sees them.
 	holder := open(t, dir).rows(`SELECT claim_session, claim_actor, count(*) FROM task WHERE status = 'active' AND claim_session <> 'visitor'
 	                              GROUP BY claim_session ORDER BY count(*) DESC, claim_session LIMIT 1`)

@@ -73,8 +73,13 @@ func TestQueryReadsTheDocumentedViews(t *testing.T) {
 		{"the open questions", `SELECT ref, task FROM open_questions`, []string{`"Q-1"|1`}},
 		{"the ready view", `SELECT count(*) FROM ready`, []string{"0"}},
 		{"the columns of a view, as a hint suggests", `SELECT count(*) > 20 FROM pragma_table_info('tasks')`, []string{"1"}},
+		// A sort too large for memory is SQLite's own business; none of it lands in the
+		// data directory.
+		{"a large sort", `WITH RECURSIVE n(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM n WHERE x < 200000)
+		                  SELECT x FROM n ORDER BY (x * 7919) % 100003, x LIMIT 2`, []string{"100003", "47318"}},
 	}
 	before := w.snapshot()
+	files := dataDir(t, w.dir)
 	for _, c := range accepted {
 		t.Run(c.name, func(t *testing.T) {
 			if got := cells(a.query(c.sql)); !equal(got, c.rows) {
@@ -85,6 +90,9 @@ func TestQueryReadsTheDocumentedViews(t *testing.T) {
 	// Reading changed nothing, whatever the statements carried in their comments.
 	if after := w.snapshot(); after != before {
 		t.Errorf("the queries changed the store:\n%s", diffLines(before, after))
+	}
+	if got := dataDir(t, w.dir); !equal(got, files) {
+		t.Errorf("the queries changed the data directory: %v, was %v", got, files)
 	}
 }
 

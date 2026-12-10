@@ -74,63 +74,104 @@ func TestSeededStoreKeepsTheInvariants(t *testing.T) {
 			if after := w.snapshot(); after != before {
 				t.Errorf("reading a seeded store changed it:\n%s", diffLines(before, after))
 			}
-			for name, q := range map[string]string{
-				"ids of events out of the order of time":    `SELECT count(*) FROM event a JOIN event b ON b.id = a.id + 1 WHERE b.at < a.at`,
-				"ids of notes out of the order of time":     `SELECT count(*) FROM note a JOIN note b ON b.id = a.id + 1 WHERE b.created_at < a.created_at`,
-				"ids of questions out of the order of time": `SELECT count(*) FROM question a JOIN question b ON b.id = a.id + 1 WHERE b.asked_at < a.asked_at`,
-				"ids of tasks out of the order of time":     `SELECT count(*) FROM task a JOIN task b ON b.id = a.id + 1 WHERE b.created_at < a.created_at`,
-				"tasks whose add event is not their first": `SELECT count(*) FROM task t WHERE (SELECT op || '|' || at FROM event e WHERE e.task_id = t.id ORDER BY e.id LIMIT 1)
-				                                                 IS NOT 'add|' || t.created_at`,
-				"tasks whose updated_at is not their last change": `SELECT count(*) FROM task t WHERE t.updated_at IS NOT
-				                                                 (SELECT max(e.at) FROM event e WHERE e.task_id = t.id AND e.op <> 'lesson')`,
-				"waits-on edges that point from a newer task to an older one": `SELECT (SELECT count(*) FROM task WHERE parent_id >= id) + (SELECT count(*) FROM link WHERE kind = 'blocks' AND src <= dst)`,
-				"events of agents and people with an empty session":           `SELECT count(*) FROM event WHERE session = '' AND op <> 'retry_cap'`,
-				"claims that do not run past now":                             `SELECT count(*) FROM task WHERE status = 'active' AND (claim_expires <= ` + itoa(testEpoch.Unix()) + ` OR claimed_at > ` + itoa(testEpoch.Unix()) + `)`,
-				"claims renewed before they were taken or after now":          `SELECT count(*) FROM task WHERE status = 'active' AND (claim_expires - claim_ttl < claimed_at OR claim_expires - claim_ttl > ` + itoa(testEpoch.Unix()) + `)`,
-				// A claim is taken on a ready task: with criteria, no live blocker, no
-				// open question, no live child.
-				"claimed tasks that could not have been claimed": `SELECT count(*) FROM task t WHERE t.status = 'active' AND (
-				       NOT EXISTS (SELECT 1 FROM criterion k WHERE k.task_id = t.id)
-				    OR EXISTS (SELECT 1 FROM question q WHERE q.task_id = t.id AND q.status = 'open')
-				    OR EXISTS (SELECT 1 FROM link l JOIN task b ON b.id = l.src WHERE l.kind = 'blocks' AND l.dst = t.id AND b.status IN ('open','active'))
-				    OR EXISTS (SELECT 1 FROM task c WHERE c.parent_id = t.id AND c.status IN ('open','active')))`,
-				"claims whose time is not that of their claim event": `SELECT count(*) FROM task t WHERE t.status = 'active' AND t.claimed_at IS NOT
-				       (SELECT e.at FROM event e WHERE e.task_id = t.id AND e.op = 'claim' ORDER BY e.id DESC LIMIT 1)`,
-				"done tasks that do not match their done event": `SELECT count(*) FROM task t WHERE t.status = 'done' AND
-				       (SELECT e.session || '|' || e.at || '|' || json_extract(e.data, '$.outcome') || '|' || json_extract(e.data, '$.evidence')
-				          FROM event e WHERE e.task_id = t.id AND e.op = 'done' ORDER BY e.id DESC LIMIT 1)
-				       IS NOT t.closed_by || '|' || t.closed_at || '|' || t.outcome || '|' || t.evidence`,
-				"canceled tasks that do not match their cancel event": `SELECT count(*) FROM task t WHERE t.status = 'canceled' AND
-				       (SELECT e.session || '|' || e.at || '|' || COALESCE(json_extract(e.data, '$.into'), 0) || '|' || (e.op = 'merge')
-				          FROM event e WHERE e.task_id = t.id AND e.op IN ('cancel','merge') ORDER BY e.id DESC LIMIT 1)
-				       IS NOT t.closed_by || '|' || t.closed_at || '|' || COALESCE(t.dup_of, 0) || '|' || (t.dup_of IS NOT NULL)`,
-				"live tasks with what only a closed task has": `SELECT count(*) FROM task WHERE status IN ('open','active') AND
-				       (outcome IS NOT NULL OR evidence IS NOT NULL OR closed_by IS NOT NULL OR dup_of IS NOT NULL)`,
-				// Rule 7: an agent that cancels or merges what a person filed names the person.
-				"agents that canceled a person's task on nobody's word": `SELECT count(*) FROM event e JOIN task t ON t.id = e.task_id
-				      WHERE e.op IN ('cancel','merge') AND e.actor_kind = 'agent' AND (t.origin_kind = 'person' OR t.origin_for IS NOT NULL)
-				        AND json_extract(e.data, '$.for') IS NULL AND json_extract(e.data, '$.confirmed') IS NULL`,
-				// A merge leaves the title as an alias on the survivor.
-				"merges without their alias on the survivor": `SELECT count(*) FROM task t WHERE t.dup_of IS NOT NULL AND NOT EXISTS
-				       (SELECT 1 FROM tag g WHERE g.task_id = t.dup_of AND g.kind = 'alias' AND g.value = t.title)`,
-				"tasks merged into a task that is canceled or merged away": `SELECT count(*) FROM task t JOIN task s ON s.id = t.dup_of WHERE s.status = 'canceled'`,
-				// A session comes back only to a task its own session end released last.
-				"resumed claims that do not follow their own session end": `SELECT count(*) FROM event c WHERE c.op = 'claim' AND json_extract(c.data, '$.resumed') AND
-				       (SELECT p.op || '|' || p.session || '|' || json_extract(p.data, '$.reason') FROM event p
-				         WHERE p.task_id = c.task_id AND p.id < c.id ORDER BY p.id DESC LIMIT 1) IS NOT 'release|' || c.session || '|session_end'`,
-				// An expiry comes after the claim's whole TTL of silence from its holder.
-				"expiries sooner than the TTL after the holder's last sign": `SELECT count(*) FROM event x WHERE x.op = 'expire' AND x.at - json_extract(x.data, '$.ttl') <=
-				       (SELECT max(p.at) FROM event p WHERE p.task_id = x.task_id AND p.id < x.id AND p.session = x.session)`,
-				"criteria not numbered from one without a gap":        `SELECT count(*) FROM (SELECT task_id FROM criterion GROUP BY task_id HAVING max(pos) <> count(*) OR min(pos) <> 1)`,
-				"lessons that replace a lesson written after them":    `SELECT count(*) FROM note o JOIN note n ON n.id = o.superseded_by WHERE n.id <= o.id OR n.kind <> 'lesson' OR o.kind <> 'lesson'`,
-				"lessons without a full-text row":                     `SELECT count(*) FROM note n WHERE n.kind = 'lesson' AND NOT EXISTS (SELECT 1 FROM lesson_search s WHERE s.rowid = n.id AND s.body = n.body)`,
-				"pairs filed apart whose later task is not the newer": `SELECT count(*) FROM suspect WHERE other_id >= task_id`,
-			} {
-				if n := w.count(q); n != 0 {
-					t.Errorf("%s: %d", name, n)
-				}
-			}
+			checkSeeded(t, w)
 		})
+	}
+}
+
+// Small backlogs and odd shares are where a generator's corner cases live: one task, a
+// goal that cannot find three children, no time left to close anything, everything
+// live, nearly everything closed.
+func TestSeededStoresOfManyShapes(t *testing.T) {
+	shapes := 60
+	if testing.Short() || raceEnabled {
+		shapes = 10
+	}
+	r := rand.New(rand.NewPCG(1, 2))
+	for i := 0; i < shapes; i++ {
+		o := seed.Options{Tasks: 1 + r.IntN(260), LiveShare: []float64{0.05, 0.2, 0.5, 0.5, 0.8, 1}[r.IntN(6)], Seed: uint64(1000 + i)}
+		w := seededWorld(t, o)
+		checkSeeded(t, w)
+		if i%3 == 0 {
+			checkInvariants(t, w)
+			checkGroomAgainstTables(t, w, "seeded")
+		}
+		if i%10 == 0 {
+			checkAgainstViews(t, w, "seeded")
+		}
+		if got := w.one(`PRAGMA integrity_check`); got != "ok" {
+			t.Errorf("integrity check: %s", got)
+		}
+		if got := w.rows(`PRAGMA foreign_key_check`); len(got) != 0 {
+			t.Errorf("foreign key violations: %v", got)
+		}
+		w.hub.Close()
+		if t.Failed() {
+			t.Fatalf("failed for %s", shapeName(o))
+		}
+	}
+}
+
+// checkSeeded holds a seeded store to what a store the operations produced always
+// satisfies, beyond the invariants every test checks: the things that follow from how
+// the operations write, and that nothing would notice if a seeder got them wrong.
+func checkSeeded(t *testing.T, w *world) {
+	t.Helper()
+	for name, q := range map[string]string{
+		"ids of events out of the order of time":    `SELECT count(*) FROM event a JOIN event b ON b.id = a.id + 1 WHERE b.at < a.at`,
+		"ids of notes out of the order of time":     `SELECT count(*) FROM note a JOIN note b ON b.id = a.id + 1 WHERE b.created_at < a.created_at`,
+		"ids of questions out of the order of time": `SELECT count(*) FROM question a JOIN question b ON b.id = a.id + 1 WHERE b.asked_at < a.asked_at`,
+		"ids of tasks out of the order of time":     `SELECT count(*) FROM task a JOIN task b ON b.id = a.id + 1 WHERE b.created_at < a.created_at`,
+		"tasks whose add event is not their first": `SELECT count(*) FROM task t WHERE (SELECT op || '|' || at FROM event e WHERE e.task_id = t.id ORDER BY e.id LIMIT 1)
+		                                                 IS NOT 'add|' || t.created_at`,
+		"tasks whose updated_at is not their last change": `SELECT count(*) FROM task t WHERE t.updated_at IS NOT
+		                                                 (SELECT max(e.at) FROM event e WHERE e.task_id = t.id AND e.op <> 'lesson')`,
+		"waits-on edges that point from a newer task to an older one": `SELECT (SELECT count(*) FROM task WHERE parent_id >= id) + (SELECT count(*) FROM link WHERE kind = 'blocks' AND src <= dst)`,
+		"events of agents and people with an empty session":           `SELECT count(*) FROM event WHERE session = '' AND op <> 'retry_cap'`,
+		"claims that do not run past now":                             `SELECT count(*) FROM task WHERE status = 'active' AND (claim_expires <= ` + itoa(testEpoch.Unix()) + ` OR claimed_at > ` + itoa(testEpoch.Unix()) + `)`,
+		"claims renewed before they were taken or after now":          `SELECT count(*) FROM task WHERE status = 'active' AND (claim_expires - claim_ttl < claimed_at OR claim_expires - claim_ttl > ` + itoa(testEpoch.Unix()) + `)`,
+		// A claim is taken on a ready task: with criteria, no live blocker, no
+		// open question, no live child.
+		"claimed tasks that could not have been claimed": `SELECT count(*) FROM task t WHERE t.status = 'active' AND (
+		       NOT EXISTS (SELECT 1 FROM criterion k WHERE k.task_id = t.id)
+		    OR EXISTS (SELECT 1 FROM question q WHERE q.task_id = t.id AND q.status = 'open')
+		    OR EXISTS (SELECT 1 FROM link l JOIN task b ON b.id = l.src WHERE l.kind = 'blocks' AND l.dst = t.id AND b.status IN ('open','active'))
+		    OR EXISTS (SELECT 1 FROM task c WHERE c.parent_id = t.id AND c.status IN ('open','active')))`,
+		"claims whose time is not that of their claim event": `SELECT count(*) FROM task t WHERE t.status = 'active' AND t.claimed_at IS NOT
+		       (SELECT e.at FROM event e WHERE e.task_id = t.id AND e.op = 'claim' ORDER BY e.id DESC LIMIT 1)`,
+		"done tasks that do not match their done event": `SELECT count(*) FROM task t WHERE t.status = 'done' AND
+		       (SELECT e.session || '|' || e.at || '|' || json_extract(e.data, '$.outcome') || '|' || json_extract(e.data, '$.evidence')
+		          FROM event e WHERE e.task_id = t.id AND e.op = 'done' ORDER BY e.id DESC LIMIT 1)
+		       IS NOT t.closed_by || '|' || t.closed_at || '|' || t.outcome || '|' || t.evidence`,
+		"canceled tasks that do not match their cancel event": `SELECT count(*) FROM task t WHERE t.status = 'canceled' AND
+		       (SELECT e.session || '|' || e.at || '|' || COALESCE(json_extract(e.data, '$.into'), 0) || '|' || (e.op = 'merge')
+		          FROM event e WHERE e.task_id = t.id AND e.op IN ('cancel','merge') ORDER BY e.id DESC LIMIT 1)
+		       IS NOT t.closed_by || '|' || t.closed_at || '|' || COALESCE(t.dup_of, 0) || '|' || (t.dup_of IS NOT NULL)`,
+		"live tasks with what only a closed task has": `SELECT count(*) FROM task WHERE status IN ('open','active') AND
+		       (outcome IS NOT NULL OR evidence IS NOT NULL OR closed_by IS NOT NULL OR dup_of IS NOT NULL)`,
+		// Rule 7: an agent that cancels or merges what a person filed names the person.
+		"agents that canceled a person's task on nobody's word": `SELECT count(*) FROM event e JOIN task t ON t.id = e.task_id
+		      WHERE e.op IN ('cancel','merge') AND e.actor_kind = 'agent' AND (t.origin_kind = 'person' OR t.origin_for IS NOT NULL)
+		        AND json_extract(e.data, '$.for') IS NULL AND json_extract(e.data, '$.confirmed') IS NULL`,
+		// A merge leaves the title as an alias on the survivor.
+		"merges without their alias on the survivor": `SELECT count(*) FROM task t WHERE t.dup_of IS NOT NULL AND NOT EXISTS
+		       (SELECT 1 FROM tag g WHERE g.task_id = t.dup_of AND g.kind = 'alias' AND g.value = t.title)`,
+		"tasks merged into a task that is canceled or merged away": `SELECT count(*) FROM task t JOIN task s ON s.id = t.dup_of WHERE s.status = 'canceled'`,
+		// A session comes back only to a task its own session end released last.
+		"resumed claims that do not follow their own session end": `SELECT count(*) FROM event c WHERE c.op = 'claim' AND json_extract(c.data, '$.resumed') AND
+		       (SELECT p.op || '|' || p.session || '|' || json_extract(p.data, '$.reason') FROM event p
+		         WHERE p.task_id = c.task_id AND p.id < c.id ORDER BY p.id DESC LIMIT 1) IS NOT 'release|' || c.session || '|session_end'`,
+		// An expiry comes after the claim's whole TTL of silence from its holder.
+		"expiries sooner than the TTL after the holder's last sign": `SELECT count(*) FROM event x WHERE x.op = 'expire' AND x.at - json_extract(x.data, '$.ttl') <=
+		       (SELECT max(p.at) FROM event p WHERE p.task_id = x.task_id AND p.id < x.id AND p.session = x.session)`,
+		"criteria not numbered from one without a gap":        `SELECT count(*) FROM (SELECT task_id FROM criterion GROUP BY task_id HAVING max(pos) <> count(*) OR min(pos) <> 1)`,
+		"lessons that replace a lesson written after them":    `SELECT count(*) FROM note o JOIN note n ON n.id = o.superseded_by WHERE n.id <= o.id OR n.kind <> 'lesson' OR o.kind <> 'lesson'`,
+		"lessons without a full-text row":                     `SELECT count(*) FROM note n WHERE n.kind = 'lesson' AND NOT EXISTS (SELECT 1 FROM lesson_search s WHERE s.rowid = n.id AND s.body = n.body)`,
+		"pairs filed apart whose later task is not the newer": `SELECT count(*) FROM suspect WHERE other_id >= task_id`,
+	} {
+		if n := w.count(q); n != 0 {
+			t.Errorf("%s: %d", name, n)
+		}
 	}
 }
 

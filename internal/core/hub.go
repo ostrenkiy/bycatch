@@ -39,6 +39,9 @@
 //     of these pays for neither: summaries of single tasks cost a few indexed reads;
 //   - brief.go: c.brief builds a task's brief within a token budget, and c.lessonsFor
 //     asks the ranker for the lessons that match a task (c.draftOf describes one to it);
+//   - groom.go: c.fixable is what grooming finds for an agent to fix, read from the
+//     same one pass as the queue, and c.needsPerson the open questions with their
+//     impact; groom, digest and prime all start from these two;
 //   - claims.go: c.heldBy and c.releasedBy for a session's tasks, c.renewSession and
 //     c.resume for the session-start hook, c.release and c.giveBack to end a claim;
 //     bounce.go is the retry cap, graph.go the loop rule and the walks over parents and

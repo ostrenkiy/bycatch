@@ -473,6 +473,11 @@ func TestPrimeBudgetCutOrder(t *testing.T) {
 		t.Error("the smallest briefing fits in one token: the test checks nothing")
 	}
 
+	// A budget beyond any size cuts nothing.
+	if huge := prime(1 << 62); huge.Omitted != nil || primeSize(&huge) != fullSize {
+		t.Errorf("an enormous budget: omitted %+v, %d bytes of %d", huge.Omitted, primeSize(&huge), fullSize)
+	}
+
 	// The default budget is 600 tokens.
 	def := ok[api.PrimeResult](me, api.OpPrime, api.PrimeArgs{})
 	if got := primeSize(&def); got > defaultPrimeTokens*4 {

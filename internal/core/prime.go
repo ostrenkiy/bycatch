@@ -224,8 +224,12 @@ func primeSize(p *api.PrimeResult) int {
 // briefing that is still over budget after the last step is returned as it is. The
 // totals beside the lists say what a shortened list left out.
 func fitPrime(p *api.PrimeResult, maxTokens int) {
-	limit := maxTokens * 4
-	over := func() bool { return primeSize(p) > limit }
+	over := func() bool {
+		size := primeSize(p)
+		// The first test keeps a budget too large to multiply by four from wrapping
+		// round into a tiny one.
+		return size/4 >= maxTokens && size > maxTokens*4
+	}
 
 	if over() && len(p.Lessons) > 0 {
 		p.Omitted = &api.Omitted{Lessons: len(p.Lessons)}

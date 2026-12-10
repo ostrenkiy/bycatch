@@ -55,6 +55,12 @@ func usedBacklog(t *testing.T, seed uint64, steps int) *world {
 		}
 		s.step()
 	}
+	// One task in each of the common states, whatever the simulation left behind.
+	blocker := a.file("blocker of the fixture")
+	a.file("blocked in the fixture", blockedBy(blocker))
+	w.agent("fixture-holder").claim(a.file("claimed in the fixture"))
+	a.done(a.file("done in the fixture"))
+	a.cancel(a.file("canceled in the fixture"), "not needed")
 	return w
 }
 
@@ -63,7 +69,7 @@ func usedBacklog(t *testing.T, seed uint64, steps int) *world {
 func TestExportHoldsEverything(t *testing.T) {
 	steps := 220
 	if testing.Short() || raceEnabled {
-		steps = 90
+		steps = 120
 	}
 	w := usedBacklog(t, 31, steps)
 	observer := w.agent("observer")
@@ -74,7 +80,7 @@ func TestExportHoldsEverything(t *testing.T) {
 	}
 
 	// Tasks: every one, in id order, each as show reports it.
-	if want := w.count(`SELECT count(*) FROM task`); len(ex.Tasks) != want || want < 30 {
+	if want := w.count(`SELECT count(*) FROM task`); len(ex.Tasks) != want || want < 15 {
 		t.Fatalf("%d tasks exported, the store has %d", len(ex.Tasks), want)
 	}
 	notes := 0

@@ -336,6 +336,56 @@ func TestGroomFindingsGoAwayWhenFixed(t *testing.T) {
 	})
 }
 
+// SPEC scenario 3: "Merging or canceling a task that a person filed is refused without
+// confirmation." A suggestion is a command like any other: rule 7 still stands between it
+// and its effect, and the other suggestion fixes the finding without touching the guard.
+func TestGroomSuggestionsRespectTheGuard(t *testing.T) {
+	w := newWorld(t)
+	a, maria := w.agent("groomer"), w.person("maria")
+	first := a.file("Fix flaky login test")
+	w.ranker.strong("Login test fails randomly", first)
+	hers := maria.file("Login test fails randomly", asNew())
+	f := finding(t, a.groom(), api.FindingDuplicates, hers)
+	if want := "tq cancel " + hers + " --dup-of " + first; f.Suggest[0] != want {
+		t.Fatalf("first suggestion %q, want %q", f.Suggest[0], want)
+	}
+
+	// The agent runs the first suggestion as printed, and is refused.
+	e := fails(a, api.OpCancel, api.CancelArgs{Task: hers, DupOf: first}, api.CodeRefused)
+	if hintIndex(e, "tq ask "+hers+" --approval") != 0 || !hasHint(e, "--for NAME") {
+		t.Errorf("hints %q, want asking for approval first", e.Hints)
+	}
+	if !hasFinding(a.groom(), api.FindingDuplicates, hers) {
+		t.Fatal("the refused merge made the finding go away")
+	}
+	// With a person's word it goes through, and can be undone.
+	res := ok[api.CancelResult](a, api.OpCancel, api.CancelArgs{Task: hers, DupOf: first, For: "maria"})
+	if res.MergedInto != first || res.Undo != "tq reopen "+hers || hasFinding(a.groom(), api.FindingDuplicates, hers) {
+		t.Errorf("merge with a person's word: %+v", res)
+	}
+	a.reopen(hers, "")
+	if !hasFinding(a.groom(), api.FindingDuplicates, hers) {
+		t.Error("the pair is not reported again after the merge was undone")
+	}
+	// The second suggestion needs nobody's word.
+	a.run(f.Suggest[1])
+	if res := a.groom(); res.Total != 0 {
+		t.Errorf("after linking the two as related: %v", kinds(res))
+	}
+
+	// The same for an orphan a person filed: canceling it is refused, taking it out
+	// from under its canceled parent is not.
+	goal := a.file("Rewrite the importer")
+	orphan := maria.file("Parse the header row", withParent(goal))
+	a.cancel(goal, "superseded")
+	o := finding(t, a.groom(), api.FindingOrphaned, orphan)
+	fails(a, api.OpCancel, api.CancelArgs{Task: orphan, Reason: "its goal is gone"}, api.CodeRefused)
+	a.run(o.Suggest[0])
+	if res := a.groom(); res.Total != 0 {
+		t.Errorf("after taking the orphan out from under its parent: %v", kinds(res))
+	}
+}
+
 // A merge can be undone, and what it fixed comes back: findings are derived, not stored.
 func TestGroomFindingsAreDerived(t *testing.T) {
 	m := messyBacklog(t)
