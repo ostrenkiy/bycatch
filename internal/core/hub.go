@@ -20,24 +20,38 @@
 //
 // # How to add an operation
 //
-// Write a method on *opCtx that takes the operation's api.XArgs and returns its
-// api.XResult, and add one line to the ops table in ops.go: writeOp, readOp or
-// detachedOp around the method. Dispatch then does the rest. Inside the method:
+// Write a method on *opCtx that takes a pointer to the operation's api.XArgs and returns
+// a pointer to its api.XResult, and add one line to the ops table in ops.go: writeOp,
+// readOp or detachedOp around the method. Dispatch does the rest: an operation of
+// api.Ops that has no line answers "not implemented yet". Inside the method:
 //
 //   - c.taskArg parses a task id from the arguments and records that the caller named
-//     it (so its claim is renewed); c.task, c.summaries, c.detail, c.brief, c.notes,
-//     c.lessons, c.questions and c.events load rows in their api shapes (load.go,
-//     brief.go);
-//   - c.queue is the one pass over the open tasks that yields the queue counts and the
-//     ready queue in hand-out order; c.urgency is the one evaluation of task_urgency;
-//     c.nextReady walks the head of the queue without scanning the store (queue.go);
-//   - c.event writes a log entry with its one-line summary (event.go); c.release,
-//     c.bounced and the other rule helpers live in claims.go, bounce.go and graph.go;
+//     it, which renews the caller's claim on it; a read operation instead lists the
+//     tasks it names in the function given to readOp (see showNames);
+//   - load.go reads rows in their api shapes: c.task, c.summaries and c.detail for
+//     tasks, c.notes and c.lastActorNote, c.lessons, c.questions (each question with
+//     its impact count; mostBlocking orders them); event.go has c.taskEvents and
+//     c.eventsWhere, and eventRow.api turns a row into an api.Event;
+//   - queue.go: c.queue is the one pass over the open tasks that yields the queue
+//     counts and the ready queue in hand-out order, and c.queueSummaries turns its rows
+//     into listings; c.urgency is the one evaluation of task_urgency; c.newWalk yields
+//     the head of the queue without scanning the store;
+//   - brief.go: c.brief builds a task's brief within a token budget, and c.lessonsFor
+//     asks the ranker for the lessons that match a task (c.draftOf describes one to it);
+//   - claims.go: c.heldBy and c.releasedBy for a session's tasks, c.renewSession and
+//     c.resume for the session-start hook, c.release and c.giveBack to end a claim;
+//     bounce.go is the retry cap, graph.go the loop rule and the walks over parents and
+//     blockers;
+//   - c.event writes a log entry with its one-line summary (event.go); every change an
+//     operation makes is logged in the same transaction;
+//   - c.proj.queryDB is the read-only connection for a detached operation;
 //   - errors are built with usage, notFound, conflict and refused (errors.go), each with
-//     at least one hint; commands in hints are built with cmd, never spelt out.
+//     at least one hint, the step that respects a guard first; a command shown in a hint
+//     is built with cmd, which keeps the product name in internal/brand.
 //
 // A write operation gets c.tx; a read operation only c.q. Build the result after the
-// last write, because c.urgency and c.queue are computed once and then kept.
+// last write: c.urgency and c.queue are computed once per operation and then kept, and
+// a test fails any operation that computes either twice.
 package core
 
 import (
@@ -135,7 +149,7 @@ func (h *Hub) Dispatch(ctx context.Context, project, op string, meta api.Meta, a
 	if !ok {
 		if isKnownOp(op) {
 			return nil, api.Errorf(api.CodeInternal, "operation %q is not implemented yet", op).
-				Hint("this build does not have %s; use a build that does", op)
+				Hint("this build does not include the %s operation; the others work", op)
 		}
 		return nil, usage("unknown operation %q", op).
 			Hint("the operations are: %s", strings.Join(api.Ops, ", "))

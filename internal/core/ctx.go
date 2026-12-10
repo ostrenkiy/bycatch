@@ -173,14 +173,6 @@ func inList(ids []int64) (string, []any) {
 
 func unix(sec int64) time.Time { return time.Unix(sec, 0).UTC() }
 
-func unixPtr(n sql.NullInt64) *time.Time {
-	if !n.Valid {
-		return nil
-	}
-	t := unix(n.Int64)
-	return &t
-}
-
 // nullable binds an empty string as NULL.
 func nullable(s string) any {
 	if s == "" {

@@ -551,12 +551,28 @@ func (c *opCtx) addDup(target string, r report) (*api.AddResult, error) {
 	if err != nil {
 		return nil, err
 	}
+	// A link from the task to itself is not something left to apply.
+	r.blocks, r.blockedBy, r.related = without(r.blocks, s.ID), without(r.blockedBy, s.ID), without(r.related, s.ID)
+	if r.parent != nil && r.parent.ID == s.ID {
+		r.parent = nil
+	}
 	res := &api.AddResult{Noted: &api.Noted{Task: sum, NoteID: note}, NotApplied: r.notApplied(s.ID)}
 	if s.Status == api.StatusDone {
 		res.Hints = append(res.Hints, fmt.Sprintf("%s is done (%s); if the problem is back: %s",
 			ref(s.ID), line(s.Outcome, 80), cmd("reopen", ref(s.ID), "--because", someText)))
 	}
 	return res, nil
+}
+
+// without returns ids with one id taken out.
+func without(ids []int64, drop int64) []int64 {
+	var out []int64
+	for _, id := range ids {
+		if id != drop {
+			out = append(out, id)
+		}
+	}
+	return out
 }
 
 // notApplied lists the parts of a report that --dup-of did not copy to the task, each

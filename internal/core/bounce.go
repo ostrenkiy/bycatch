@@ -52,33 +52,12 @@ func (c *opCtx) bounceEvents(task, after int64) (all []bounce, forgiven []bool, 
 		return nil, nil, err
 	}
 	for i, ev := range rows {
-		b := bounce{Event: ev.ID, Op: ev.Op, By: ev.Session}
-		switch ev.Op {
-		case evClaim:
+		b, isBounce, err := bounceOf(ev)
+		if err != nil {
+			return nil, nil, err
+		}
+		if !isBounce {
 			continue
-		case evReopen:
-			var d reopenData
-			if err := ev.decode(&d); err != nil {
-				return nil, nil, err
-			}
-			if d.Cascade {
-				continue
-			}
-			b.Text = d.Because
-		default:
-			var d releaseData
-			if err := ev.decode(&d); err != nil {
-				return nil, nil, err
-			}
-			b.Holder, b.Reason, b.Note = d.Holder, d.Reason, d.Note
-			switch {
-			case ev.Op == evCheckFailed && d.Because != "":
-				b.Text = d.Because
-			case ev.Op == evCheckFailed && d.Child != 0:
-				b.Text = "its completion check found work missing: " + ref(d.Child)
-			default:
-				b.Text = ev.Summary
-			}
 		}
 		ok := false
 		if ev.Op == evRelease || ev.Op == evExpire {
@@ -93,6 +72,40 @@ func (c *opCtx) bounceEvents(task, after int64) (all []bounce, forgiven []bool, 
 		forgiven = append(forgiven, ok)
 	}
 	return all, forgiven, nil
+}
+
+// bounceOf reads one event as a bounce. A claim is not one, and neither is the reopen of
+// an ancestor that follows a descendant coming back.
+func bounceOf(ev eventRow) (bounce, bool, error) {
+	b := bounce{Event: ev.ID, Op: ev.Op, By: ev.Session}
+	switch ev.Op {
+	case evReopen:
+		var d reopenData
+		if err := ev.decode(&d); err != nil {
+			return b, false, err
+		}
+		if d.Cascade {
+			return b, false, nil
+		}
+		b.Text = d.Because
+	case evRelease, evExpire, evCheckFailed:
+		var d releaseData
+		if err := ev.decode(&d); err != nil {
+			return b, false, err
+		}
+		b.Holder, b.Reason, b.Note = d.Holder, d.Reason, d.Note
+		switch {
+		case ev.Op == evCheckFailed && d.Because != "":
+			b.Text = d.Because
+		case ev.Op == evCheckFailed && d.Child != 0:
+			b.Text = "its completion check found work missing: " + ref(d.Child)
+		default:
+			b.Text = ev.Summary
+		}
+	default:
+		return b, false, nil
+	}
+	return b, true, nil
 }
 
 // bounces returns the bounces that count toward the retry cap right now: the unforgiven
@@ -123,12 +136,26 @@ SELECT MAX(e.id) FROM event e INDEXED BY event_task CROSS JOIN question q ON q.i
 
 // lastBounce returns a task's newest bounce event, forgiven or not, or nil.
 // claim --next uses it: a session is not handed straight back what it has just given up.
+// It reads the log from its end, a few events at a time: the answer is nearly always
+// the first row, and only a run of cascade reopens makes it look further.
 func (c *opCtx) lastBounce(task int64) (*bounce, error) {
-	all, _, err := c.bounceEvents(task, 0)
-	if err != nil || len(all) == 0 {
-		return nil, err
+	before := int64(1) << 62
+	for {
+		rows, err := c.taskEvents(task, `id < ? AND op IN ('release','expire','reopen','check_failed')`, true, 4, before)
+		if err != nil || len(rows) == 0 {
+			return nil, err
+		}
+		for _, ev := range rows {
+			b, isBounce, err := bounceOf(ev)
+			if err != nil {
+				return nil, err
+			}
+			if isBounce {
+				return &b, nil
+			}
+			before = ev.ID
+		}
 	}
-	return &all[len(all)-1], nil
 }
 
 // bounced applies the retry cap after a bounce event was written: with three or more
