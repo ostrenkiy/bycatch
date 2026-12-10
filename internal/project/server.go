@@ -106,16 +106,23 @@ func CheckToken(token, source string) error {
 		default:
 			continue
 		}
+		// Where it is, as a reader of the value sees it: blank space around the token
+		// is its start or its end, whatever of it comes first.
 		where := "in its middle"
 		switch {
-		case i == 0:
+		case strings.TrimSpace(token[:i]) == "":
 			where = "at its start"
-		case i+size == len(token):
+		case strings.TrimSpace(token[i+size:]) == "":
 			where = "at its end"
 		}
 		e := api.Errorf(api.CodeUsage, "%s has %s %s, which a token cannot have, so nothing was sent", source, what, where).
 			Hint("set %s to the token alone, as the server was given it: letters, digits and punctuation, with no blank and no line end", source)
-		if r == '\r' || r == '\n' {
+		switch {
+		case r != '\r' && r != '\n':
+		case where == "in its middle":
+			// More than one line: the token file of a server, perhaps, read whole.
+			e.Hint("a file of tokens holds one to a line: set %s to one line of it", source)
+		default:
 			e.Hint("a token read from a file keeps the line ends of the file: strip them, for example with tr -d '\\r\\n'")
 		}
 		return e

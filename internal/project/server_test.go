@@ -285,7 +285,10 @@ func TestCheckToken(t *testing.T) {
 		what, where string
 	}{
 		{"a carriage return from a file with Windows line ends", "sesame-0123\r", "a carriage return", "at its end"},
-		{"a whole Windows line end", "sesame-0123\r\n", "a carriage return", "in its middle"},
+		{"a whole Windows line end", "sesame-0123\r\n", "a carriage return", "at its end"},
+		{"line ends in front", "\n\r\nsesame", "a line break", "at its start"},
+		{"two lines of a file", "# the team\r", "a space", "in its middle"},
+		{"two tokens on two lines", "sesame\r\n0123", "a carriage return", "in its middle"},
 		{"a line break at the end", "sesame-0123\n", "a line break", "at its end"},
 		{"a line break in the middle", "sesame\n0123", "a line break", "in its middle"},
 		{"a tab", "sesame\t0123", "a tab", "in its middle"},
@@ -313,10 +316,21 @@ func TestCheckToken(t *testing.T) {
 			if !strings.Contains(e.Hints[0], "set "+EnvToken+" to the token alone") {
 				t.Errorf("the first hint should say what to set: %q", e.Hints)
 			}
-			// A line end is the one that comes with a file: the second hint says how
-			// to take it off.
-			if fromFile := tt.what == "a carriage return" || tt.what == "a line break"; fromFile != (len(e.Hints) == 2) {
-				t.Errorf("hints = %q", e.Hints)
+			// A line end comes with a file. Around the token, the second hint says how
+			// to take it off; between two lines, to take one of them.
+			switch fromFile := tt.what == "a carriage return" || tt.what == "a line break"; {
+			case !fromFile:
+				if len(e.Hints) != 1 {
+					t.Errorf("hints = %q", e.Hints)
+				}
+			case tt.where == "in its middle":
+				if len(e.Hints) != 2 || !strings.Contains(e.Hints[1], "one line of it") {
+					t.Errorf("hints = %q", e.Hints)
+				}
+			default:
+				if len(e.Hints) != 2 || !strings.Contains(e.Hints[1], "tr -d '\\r\\n'") {
+					t.Errorf("hints = %q", e.Hints)
+				}
 			}
 			if all := e.Message + strings.Join(e.Hints, " "); strings.Contains(all, "sesame") || strings.Contains(all, "0123") {
 				t.Errorf("the error repeats the token: %q", all)
