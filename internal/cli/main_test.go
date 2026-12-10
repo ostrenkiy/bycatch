@@ -148,6 +148,40 @@ func TestClientForAnotherConfiguration(t *testing.T) {
 	}
 }
 
+// ConfigAt resolves another directory's project with this invocation's environment.
+func TestConfigAt(t *testing.T) {
+	x := newTestCLI(t)
+	delete(x.Env, project.EnvProject)
+	other := filepath.Join(x.Dir, "other-checkout", "sub")
+	if err := os.MkdirAll(other, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(x.Dir, "other-checkout", brand.ProjectFile())
+	if err := os.WriteFile(file, []byte(`project = "other-77aa"`+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var here, there, relative *project.Config
+	var hereErr, thereErr, relErr error
+	cmd := &Command{Name: "where", Help: "usage: {cmd} where", Run: func(c *Context) error {
+		here, hereErr = c.Config()
+		there, thereErr = c.ConfigAt(other)
+		relative, relErr = c.ConfigAt("other-checkout")
+		return nil
+	}}
+	if r := x.runCmd(cmd); r.Code != api.ExitOK {
+		t.Fatalf("exit %d", r.Code)
+	}
+	if e, ok := hereErr.(*api.Error); !ok || e.Code != api.CodeNotFound || here != nil {
+		t.Errorf("the command's own directory has no project: got %+v, %v", here, hereErr)
+	}
+	if thereErr != nil || there.Project != "other-77aa" || there.Root != filepath.Dir(file) || there.Meta.Session != testSession {
+		t.Errorf("ConfigAt(absolute) = %+v, %v", there, thereErr)
+	}
+	if relErr != nil || relative.Project != "other-77aa" {
+		t.Errorf("ConfigAt(relative) = %+v, %v", relative, relErr)
+	}
+}
+
 // Without an injected client the configuration picks the transport: the local store,
 // or the server it names.
 func TestDefaultClientFollowsTheConfiguration(t *testing.T) {
@@ -253,6 +287,33 @@ func TestPanicIsReportedAsAnError(t *testing.T) {
 	x.Env[brand.Env("DEBUG")] = "1"
 	if r = x.run("boom"); !strings.Contains(r.Stderr, "goroutine") {
 		t.Errorf("with the debug variable set the stack should be printed:\n%s", r.Stderr)
+	}
+}
+
+// A test clock that is named but cannot be read is a hard error, never a fall back to
+// the wall clock, and it says which file.
+func TestBrokenTestClockIsAHardError(t *testing.T) {
+	dir := t.TempDir()
+	garbage := filepath.Join(dir, "garbage")
+	if err := os.WriteFile(garbage, []byte("half past nine\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for name, path := range map[string]string{"missing": filepath.Join(dir, "missing"), "garbage": garbage} {
+		for _, args := range [][]string{{"version"}, {"query", "SELECT 1"}, {"query", "SELECT 1", "--json"}} {
+			var stdout, stderr bytes.Buffer
+			app := &App{
+				Args: args, Stdout: &stdout, Stderr: &stderr, Dir: dir,
+				Env: project.Env{project.EnvClockFile: path, project.EnvProject: "demo", project.EnvDataDir: filepath.Join(dir, "data"), project.EnvActor: "ana"},
+			}
+			code := app.Run(context.Background())
+			text := stdout.String() + stderr.String()
+			if code != api.ExitUsage || !strings.Contains(text, "the test clock cannot be read") || !strings.Contains(text, path) || !strings.Contains(text, project.EnvClockFile) {
+				t.Errorf("%s clock, %v: exit %d\n%s", name, args, code, text)
+			}
+			if strings.Contains(text, "goroutine") {
+				t.Errorf("%s clock, %v: a stack trace was printed\n%s", name, args, text)
+			}
+		}
 	}
 }
 

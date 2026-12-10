@@ -373,3 +373,57 @@ func TestSmallHelpers(t *testing.T) {
 		t.Errorf("field with no text = %q", got)
 	}
 }
+
+// The other one-line shapes lists use: questions, lessons and notes.
+func TestQuestionLessonAndNoteLines(t *testing.T) {
+	q := api.Question{ID: "Q-7", Kind: api.QuestionKindQuestion, Text: "Keep v1 API?"}
+	if got, want := questionLine(q, "blocks 4"), `Q-7 "Keep v1 API?"  blocks 4`; got != want {
+		t.Errorf("questionLine = %s, want %s", got, want)
+	}
+	problem := api.Question{ID: "Q-12", Kind: api.QuestionKindProblem, Text: "T-52 bounced 3 times"}
+	if got, want := questionLine(problem, "blocks 1"), `Q-12 problem "T-52 bounced 3 times"  blocks 1`; got != want {
+		t.Errorf("questionLine = %s, want %s", got, want)
+	}
+	approval := api.Question{ID: "Q-9", Kind: api.QuestionKindApproval, Text: "Cancel T-5?\nIt was filed by ana."}
+	if got, want := questionLine(approval), `Q-9 approval "Cancel T-5? It was filed by ana."`; got != want {
+		t.Errorf("questionLine = %s, want %s", got, want)
+	}
+	long := api.Question{ID: "Q-1", Text: strings.Repeat("why ", 40)}
+	if got := questionLine(long); utf8.RuneCountInString(got) > len(`Q-1 ""`)+80 {
+		t.Errorf("a long question is not cut: %d characters", utf8.RuneCountInString(got))
+	}
+
+	lesson := api.Lesson{ID: "L-3", Kind: api.LessonGotcha, Body: "tests share a package-level clock;\nreset it in TestMain"}
+	if got, want := lessonLine(lesson), "L-3 gotcha: tests share a package-level clock; reset it in TestMain"; got != want {
+		t.Errorf("lessonLine = %q, want %q", got, want)
+	}
+
+	now := time.Date(2026, 1, 5, 14, 10, 0, 0, time.UTC)
+	note := api.Note{Kind: api.NoteProgress, Body: "bisected to commit 4e1f\n", Actor: "claude-code", Session: "a3f2", CreatedAt: now.Add(-5 * time.Hour)}
+	if got, want := noteLine(now, note), "progress a3f2 5h ago: bisected to commit 4e1f"; got != want {
+		t.Errorf("noteLine = %q, want %q", got, want)
+	}
+	uuid := api.Note{Kind: api.NoteHandoff, Body: "stopped at step 2", Actor: "codex", Session: "0b5c6f0e-7d1a-4c3b-9a2e-5f6d7c8b9a01", CreatedAt: now.Add(-2 * time.Hour)}
+	if got, want := noteLine(now, uuid), "handoff 0b5c6f0e 2h ago: stopped at step 2"; got != want {
+		t.Errorf("noteLine = %q, want %q", got, want)
+	}
+	auto := api.Note{Kind: api.NoteHandoff, Body: "ended without handoff", Actor: brand.Name, Auto: true, CreatedAt: now}
+	if got, want := noteLine(now, auto), "handoff "+brand.Name+" just now: ended without handoff"; got != want {
+		t.Errorf("noteLine = %q, want %q", got, want)
+	}
+
+	sessions := map[string]string{
+		"":                                     "",
+		"a3f2":                                 "a3f2",
+		"sess-a":                               "sess-a",
+		"wt-1a2b3c4d":                          "wt-1a2b3c4d",  // the fallback id stays whole
+		"twelve-chars":                         "twelve-chars", // 12 is still short
+		"0b5c6f0e-7d1a-4c3b-9a2e-5f6d7c8b9a01": "0b5c6f0e",
+		"thirteen-char":                        "thirteen",
+	}
+	for in, want := range sessions {
+		if got := shortSession(in); got != want {
+			t.Errorf("shortSession(%q) = %q, want %q", in, got, want)
+		}
+	}
+}

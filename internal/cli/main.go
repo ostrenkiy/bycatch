@@ -10,6 +10,7 @@ import (
 	"runtime/debug"
 	"strings"
 	"syscall"
+	"time"
 
 	"github.com/ostrenkiy/tq/internal/api"
 	"github.com/ostrenkiy/tq/internal/brand"
@@ -69,6 +70,35 @@ func (a *App) clock() clock.Clock {
 	return a.Clock
 }
 
+// checkClock reads the test clock once before anything else does. The seam's own way
+// of failing is a panic, which is right for a core that must not fall back to the wall
+// clock; here it becomes an error that says which file and what to do.
+func (a *App) checkClock() (e *api.Error) {
+	path := a.Env.Get(project.EnvClockFile)
+	if a.Clock != nil || path == "" {
+		return nil
+	}
+	defer func() {
+		if v := recover(); v != nil {
+			e = api.Errorf(api.CodeUsage, "the test clock cannot be read: %v", v).
+				Hint("write unix seconds into %s, or unset %s to use the real clock", path, project.EnvClockFile)
+		}
+	}()
+	a.clock().Now()
+	return nil
+}
+
+// nowForErrors is the time used to print an error. Printing an error must not fail, so
+// a clock that breaks at this point gives the zero time instead of a second failure.
+func (a *App) nowForErrors() (now time.Time) {
+	defer func() {
+		if recover() != nil {
+			now = time.Time{}
+		}
+	}()
+	return a.clock().Now().UTC()
+}
+
 func (a *App) host() project.Host {
 	if a.Host == nil {
 		h := project.DetectHost(a.Stdin, a.Stderr)
@@ -125,6 +155,10 @@ func (a *App) Run(ctx context.Context) (code int) {
 				Hint("change to a directory that exists and run the command again"))
 		}
 		a.Dir = dir
+	}
+
+	if e := a.checkClock(); e != nil {
+		return a.fail(out, stderr, nil, e)
 	}
 
 	name, rest, e := a.route()
@@ -271,7 +305,10 @@ func (a *App) finish(c *Context, out *output, stderr io.Writer, err error) int {
 		}
 		return exit.code
 	}
-	return a.fail(out, stderr, c.Cmd, api.AsError(err))
+	// An error from resolving the configuration is about the environment or the
+	// project file, not about how the command was typed.
+	fromConfig := c.cfgErr != nil && err == c.cfgErr
+	return a.report(out, stderr, c.Cmd, api.AsError(err), !fromConfig)
 }
 
 // fail reports an error and returns its exit code.
@@ -280,7 +317,12 @@ func (a *App) finish(c *Context, out *output, stderr io.Writer, err error) int {
 // error is the one document on stdout; if the command had already printed its result,
 // the error goes to stderr instead, so stdout still holds exactly one document.
 func (a *App) fail(out *output, stderr io.Writer, cmd *Command, e *api.Error) int {
-	e = complete(e, cmd)
+	return a.report(out, stderr, cmd, e, true)
+}
+
+// report is fail with the choice of whether a usage error points at the command's help.
+func (a *App) report(out *output, stderr io.Writer, cmd *Command, e *api.Error, helpful bool) int {
+	e = complete(e, cmd, helpful)
 	if cmd != nil && cmd.NeverFail {
 		// One factual line, and the harness session goes on.
 		fmt.Fprintf(stderr, "%s %s: %s\n", brand.Name, cmd.Name, oneLine(e.Message))
@@ -291,7 +333,7 @@ func (a *App) fail(out *output, stderr io.Writer, cmd *Command, e *api.Error) in
 			return e.Code.ExitCode()
 		}
 	}
-	writeError(stderr, e, a.clock().Now().UTC())
+	writeError(stderr, e, a.nowForErrors())
 	return e.Code.ExitCode()
 }
 

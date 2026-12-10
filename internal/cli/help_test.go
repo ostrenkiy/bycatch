@@ -164,8 +164,8 @@ func TestFlagsAreWellFormed(t *testing.T) {
 			if f.Shorthand != "" {
 				t.Errorf("%s: --%s has the shorthand -%s; only -h is a short flag, because text may start with a dash", cmd.Name, f.Name, f.Shorthand)
 			}
-			if strings.HasSuffix(f.Value.Type(), "Slice") {
-				t.Errorf("%s: --%s is a %s, which splits values at commas; use the Array form", cmd.Name, f.Name, f.Value.Type())
+			if f.Value.Type() == "stringSlice" {
+				t.Errorf("%s: --%s is a StringSlice, which splits a text at its commas; use StringArray", cmd.Name, f.Name)
 			}
 			if f.Name != strings.ToLower(f.Name) || strings.Contains(f.Name, "_") {
 				t.Errorf("%s: flag --%s should be lower case with dashes", cmd.Name, f.Name)

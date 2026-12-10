@@ -20,6 +20,7 @@ func sampleFlags(f *pflag.FlagSet) {
 	f.String("since", "", "")
 	f.StringArray("label", nil, "")
 	f.StringArray("blocks", nil, "")
+	f.IntSlice("drop-done-when", nil, "")
 	f.Int("priority", 2, "")
 	f.Int("limit", 0, "")
 	f.Bool("new", false, "")
@@ -326,6 +327,7 @@ func TestFlagAccessors(t *testing.T) {
 		parent   string
 		blocks   []string
 		labels   []string
+		drops    []int
 		priority int
 		hasPrio  bool
 		limit    int
@@ -340,14 +342,16 @@ func TestFlagAccessors(t *testing.T) {
 	}{
 		{name: "defaults", want: read{priority: 2}},
 		{name: "everything", args: []string{"--why", "a, b and c", "--parent", "t12", "--blocks", "60", "--blocks", "T-61",
-			"--label", "ci,flaky", "--label", "auth", "--priority", "0", "--limit", "5", "--new", "--since", "3d"},
+			"--label", "ci,flaky", "--label", "auth", "--drop-done-when", "2", "--drop-done-when", "4,5",
+			"--priority", "0", "--limit", "5", "--new", "--since", "3d"},
 			want: read{why: "a, b and c", parent: "T-12", blocks: []string{"T-60", "T-61"}, labels: []string{"ci,flaky", "auth"},
-				priority: 0, hasPrio: true, limit: 5, isNew: true, since: 72 * time.Hour}},
+				drops: []int{2, 4, 5}, priority: 0, hasPrio: true, limit: 5, isNew: true, since: 72 * time.Hour}},
 		{name: "a duration in Go syntax", args: []string{"--since", "36h"}, want: read{priority: 2, since: 36 * time.Hour}},
 		{name: "an id flag of the wrong kind", args: []string{"--parent", "Q-1"}, wantErr: `--parent: "Q-1" is not a task id`},
 		{name: "a repeatable id flag with one bad value", args: []string{"--blocks", "T-1", "--blocks", "soon"}, wantErr: `--blocks: "soon" is not an id`},
 		{name: "a number that is not one", args: []string{"--limit", "many"}, wantErr: `--limit takes a whole number, not "many"`},
 		{name: "a negative count", args: []string{"--limit", "-3"}, wantErr: "--limit cannot be negative, got -3"},
+		{name: "a repeatable number that is not one", args: []string{"--drop-done-when", "two"}, wantErr: `--drop-done-when takes`},
 		{name: "a duration that is not one", args: []string{"--since", "yesterday"}, wantErr: `--since: "yesterday" is not a duration`},
 	}
 	for _, tt := range tests {
@@ -357,7 +361,7 @@ func TestFlagAccessors(t *testing.T) {
 			cmd := &Command{Name: "flags", Help: "usage: {cmd} flags", Flags: sampleFlags, Run: func(c *Context) error {
 				got = read{
 					why: c.Str("why"), parent: c.ID("parent", api.PrefixTask), blocks: c.IDs("blocks", api.PrefixTask),
-					labels: c.Strs("label"), priority: c.Int("priority"), hasPrio: c.Has("priority"),
+					labels: c.Strs("label"), drops: c.Ints("drop-done-when"), priority: c.Int("priority"), hasPrio: c.Has("priority"),
 					limit: c.Count("limit"), isNew: c.Bool("new"), since: c.Duration("since"),
 				}
 				return c.Err()

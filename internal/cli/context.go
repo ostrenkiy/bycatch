@@ -137,6 +137,16 @@ func (c *Context) Int(name string) int {
 	return v
 }
 
+// Ints returns every value of a repeatable integer (IntSlice) flag, or nil.
+func (c *Context) Ints(name string) []int {
+	v, err := c.flags.GetIntSlice(name)
+	c.mustGet(name, err)
+	if len(v) == 0 {
+		return nil
+	}
+	return v
+}
+
 // Count returns an integer flag that may not be negative, such as --limit.
 func (c *Context) Count(name string) int {
 	v := c.Int(name)
@@ -426,6 +436,13 @@ func (c *Context) Config() (*project.Config, error) {
 		c.cfgDone = true
 	}
 	return c.cfg, c.cfgErr
+}
+
+// ConfigAt resolves the configuration as if the command had been run in dir. The
+// harness hook uses it: it is told the session's directory on stdin, and its own
+// working directory may be another checkout.
+func (c *Context) ConfigAt(dir string) (*project.Config, error) {
+	return project.Load(c.Env, c.Path(dir), c.app.host())
 }
 
 // Call runs one operation on the project's backlog: args is an api.*Args value, result

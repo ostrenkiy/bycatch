@@ -89,6 +89,47 @@ func taskCells(t api.TaskSummary, fact ...string) []string {
 	return []string{t.ID, prio(t.Priority, t.EffectivePriority), title(t.Title), facts(fact...)}
 }
 
+// questionLine renders one question on one line: `Q-7 "Keep v1 API?"  blocks 4`. A
+// problem or an approval says so before the text: `Q-12 problem "T-52 bounced 3 times"`.
+func questionLine(q api.Question, fact ...string) string {
+	line := q.ID
+	if q.Kind != "" && q.Kind != api.QuestionKindQuestion {
+		line += " " + q.Kind
+	}
+	line += " " + title(q.Text)
+	if tail := facts(fact...); tail != "" {
+		line += "  " + tail
+	}
+	return line
+}
+
+// lessonLine renders one lesson on one line: `L-3 gotcha: tests share a clock`.
+func lessonLine(l api.Lesson) string {
+	return l.ID + " " + l.Kind + ": " + oneLine(l.Body)
+}
+
+// noteLine renders one note with who wrote it and when, relative to now:
+// `progress a3f2 5h ago: bisected to commit 4e1f`. Further lines of the body follow as
+// they are; indent them with field.
+func noteLine(now time.Time, n api.Note) string {
+	who := shortSession(n.Session)
+	if who == "" {
+		who = n.Actor
+	}
+	return n.Kind + " " + who + " " + ago(now, n.CreatedAt) + ": " + strings.TrimSpace(n.Body)
+}
+
+// shortSession renders a session id for a line of text. Harness session ids are 36
+// characters of UUID; eight identify a session well enough to read, and --json carries
+// the whole id. Short ids, such as the fallback wt-1a2b3c4d, stay as they are.
+func shortSession(id string) string {
+	const keep, longest = 8, 12
+	if utf8.RuneCountInString(id) <= longest {
+		return id
+	}
+	return string([]rune(id)[:keep])
+}
+
 // plural renders a count with its noun: "1 day", "3 days".
 func plural(n int, one, many string) string {
 	if n == 1 {

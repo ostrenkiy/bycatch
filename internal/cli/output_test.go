@@ -289,39 +289,59 @@ func TestExitCodes(t *testing.T) {
 }
 
 // Every error has at least one hint (DESIGN section 7): the framework adds one where a
-// command or the core brought none, and a usage error always ends with the help.
+// command or the core brought none, and a usage error ends with the command's help.
 func TestEveryErrorGetsAHint(t *testing.T) {
 	cmd := registry["query"]
 	help := brand.Cmd("query", "--help")
 	for _, code := range []api.Code{api.CodeInternal, api.CodeUsage, api.CodeNotFound, api.CodeCandidates, api.CodeRefused, api.CodeConflict, api.CodeUnauthorized, api.CodeUnavailable} {
 		bare := api.Errorf(code, "bare")
-		got := complete(bare, cmd)
-		if len(got.Hints) == 0 {
-			t.Errorf("%s: no hint was added", code)
+		for _, helpful := range []bool{true, false} {
+			got := complete(bare, cmd, helpful)
+			if len(got.Hints) == 0 {
+				t.Errorf("%s: no hint was added", code)
+			}
+			for _, h := range got.Hints {
+				if strings.Contains(h, "|") {
+					t.Errorf("%s: a hint joins alternatives with |: %q", code, h)
+				}
+			}
 		}
 		if len(bare.Hints) != 0 {
 			t.Errorf("%s: complete changed the error it was given", code)
 		}
-		for _, h := range got.Hints {
-			if strings.Contains(h, "|") {
-				t.Errorf("%s: a hint joins alternatives with |: %q", code, h)
-			}
-		}
-		if got := complete(bare, nil); len(got.Hints) == 0 {
+		if got := complete(bare, nil, true); len(got.Hints) == 0 {
 			t.Errorf("%s without a command: no hint was added", code)
 		}
 	}
 
 	own := api.Errorf(api.CodeConflict, "held").Hint("first").Hint("second")
-	if got := complete(own, cmd); !reflect.DeepEqual(got.Hints, []string{"first", "second"}) {
+	if got := complete(own, cmd, true); !reflect.DeepEqual(got.Hints, []string{"first", "second"}) {
 		t.Errorf("hints of an error that has its own were changed: %q", got.Hints)
 	}
 	usage := api.Errorf(api.CodeUsage, "missing text").Hint("specific")
-	if got := complete(usage, cmd); !reflect.DeepEqual(got.Hints, []string{"specific", help}) {
+	if got := complete(usage, cmd, true); !reflect.DeepEqual(got.Hints, []string{"specific", help}) {
 		t.Errorf("usage hints = %q, want the specific one and then the help", got.Hints)
 	}
-	if got := complete(complete(usage, cmd), cmd); len(got.Hints) != 2 {
+	if got := complete(complete(usage, cmd, true), cmd, true); len(got.Hints) != 2 {
 		t.Errorf("the help hint was added twice: %q", got.Hints)
+	}
+	if got := complete(usage, cmd, false); !reflect.DeepEqual(got.Hints, []string{"specific"}) {
+		t.Errorf("a configuration error got the command's help: %q", got.Hints)
+	}
+}
+
+// A problem with the environment or the project file is not about how the command was
+// typed: its hints stop at what fixes it.
+func TestConfigurationErrorsDoNotPointAtTheCommandHelp(t *testing.T) {
+	x := newTestCLI(t)
+	x.Env[brand.Env("ACTOR_KIND")] = "robot"
+	r := x.run("query", "SELECT 1")
+	want := "error: " + brand.Env("ACTOR_KIND") + ` is "robot"` + "\n  try: set it to person or agent, or unset it to let the tool work it out\n"
+	if r.Code != api.ExitUsage || r.Stderr != want {
+		t.Errorf("exit %d, stderr:\n%s\nwant:\n%s", r.Code, r.Stderr, want)
+	}
+	if len(x.Fake.Calls) != 0 {
+		t.Errorf("the operation ran")
 	}
 }
 

@@ -268,7 +268,7 @@ func (h *handler) authorize(r *http.Request) *api.Error {
 func decodeRequest(body []byte) (*api.Request, *api.Error) {
 	bad := func(format string, args ...any) *api.Error {
 		return api.Errorf(api.CodeUsage, "the request body is not usable: "+format, args...).
-			Hint(`send {"meta":{"actor":"NAME","kind":"person|agent","session":"ID"},"args":{…}}`)
+			Hint(`send {"meta":{"actor":"NAME","kind":"agent","session":"ID"},"args":{…}}, where kind is %s or %s`, api.KindPerson, api.KindAgent)
 	}
 	var req api.Request
 	dec := json.NewDecoder(bytes.NewReader(body))

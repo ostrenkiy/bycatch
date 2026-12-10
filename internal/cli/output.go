@@ -144,8 +144,13 @@ func usagef(format string, args ...any) *api.Error {
 
 // complete makes sure an error tells the reader what to do next. Errors from the core
 // bring their own hints; this is the net under everything else.
-func complete(e *api.Error, cmd *Command) *api.Error {
-	if len(e.Hints) > 0 && e.Code != api.CodeUsage {
+//
+// A usage error also ends with where the command explains itself, unless it is about
+// the configuration (helpful false): a bad variable is not fixed by reading the
+// command's help.
+func complete(e *api.Error, cmd *Command, helpful bool) *api.Error {
+	usage := e.Code == api.CodeUsage && helpful
+	if len(e.Hints) > 0 && !usage {
 		return e
 	}
 	out := *e
@@ -158,24 +163,19 @@ func complete(e *api.Error, cmd *Command) *api.Error {
 		}
 		out.Hints = append(out.Hints, h)
 	}
-	switch {
-	case e.Code == api.CodeUsage:
-		// A usage error always ends with where the command explains itself.
-		if cmd != nil {
-			add(helpHint(cmd))
-		} else {
-			add(brand.Cmd("--help"))
-		}
-	case e.Code == api.CodeUnavailable:
+	help := brand.Cmd("--help")
+	if cmd != nil {
+		help = helpHint(cmd)
+	}
+	switch e.Code {
+	case api.CodeUnavailable:
 		add("try again in a moment")
-	case e.Code == api.CodeUnauthorized:
+	case api.CodeUnauthorized:
 		add("check the token the server expects")
-	case e.Code == api.CodeInternal:
+	case api.CodeInternal:
 		add(fmt.Sprintf("this looks like a bug in %s: report it with the command that caused it", brand.Name))
-	case cmd != nil:
-		add(helpHint(cmd))
 	default:
-		add(brand.Cmd("--help"))
+		add(help)
 	}
 	return &out
 }
@@ -239,7 +239,7 @@ func writeCandidates(w io.Writer, e *api.Error, now time.Time) {
 				filed += " by " + c.Actor
 			}
 			if c.Session != "" {
-				filed += ", session " + c.Session
+				filed += ", session " + shortSession(c.Session)
 			}
 			fmt.Fprintf(w, "%s%s\n", under, filed)
 		}

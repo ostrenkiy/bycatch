@@ -48,6 +48,7 @@
 //	c.Strs("label")               a repeatable flag: declare it StringArray, never
 //	                              StringSlice, which splits a text at its commas
 //	c.Int("priority")  c.Count("limit")   Count refuses a negative number
+//	c.Ints("drop-done-when")              a repeatable number: declare it IntSlice
 //	c.Bool("new")  c.Has("priority")      Has: was it given at all
 //	c.ID("parent", api.PrefixTask)        an id, canonical ("T-41" for t41 or 41); "" if absent
 //	c.IDs("blocks", api.PrefixTask)       the same for a repeatable flag
@@ -75,6 +76,10 @@
 // The claim lifetime is the one setting a flag can override: read the configured value
 // from c.Config() (ClaimTTL) and parse --ttl with project.ParseTTL.
 //
+// The harness hook acts for a directory and a session it is told on stdin, not its own:
+// c.ConfigAt(dir) resolves that directory's project, and c.Client(cfg) opens a client
+// for a configuration whose Meta the hook has replaced.
+//
 // # Output
 //
 //   - Text goes to c.Stdout (c.Printf, c.Println). With --json that writer discards, so
@@ -91,9 +96,11 @@
 //     `add` returns it like any other error.
 //
 // Text shapes are shared (format.go): taskLine and taskCells for `ID  pN  "title"`
-// lines, prio for p3→p0, title for a quoted title cut at 80, table for columns, c.Ago,
-// c.Age, c.Until and c.ClockTime for times against the clock seam, span for lengths of
-// time, plural, facts, field, quote and shellQuote.
+// lines, questionLine, lessonLine and noteLine for the other things a list shows, prio
+// for p3→p0, title for a quoted title cut at 80, table for columns, c.Ago, c.Age,
+// c.Until and c.ClockTime for times against the clock seam, span for lengths of time,
+// shortSession for a session id in a line of text, plural, facts, field, quote and
+// shellQuote.
 //
 // # Help
 //
