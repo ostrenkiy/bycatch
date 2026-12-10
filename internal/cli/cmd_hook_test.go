@@ -742,3 +742,51 @@ func TestHookSaysWhenTheBacklogDidNotAnswer(t *testing.T) {
 		}
 	}
 }
+
+// A hook is owed its exit code before it runs, too: when the hook process cannot tell
+// its working directory, or the clock seam is broken, the session still sees exit 0
+// and at most one line.
+func TestHookExitsZeroBeforeItRuns(t *testing.T) {
+	input := `{"session_id":"abc","cwd":"/repo","source":"startup"}`
+	check := func(t *testing.T, app *App, stdout, stderr *lockedBuffer, want string) {
+		t.Helper()
+		if code := app.Run(context.Background()); code != api.ExitOK {
+			t.Errorf("exit %d, want 0", code)
+		}
+		if got := stderr.String(); stdout.String() != "" || !strings.HasPrefix(got, brand.Name+" hook: "+want) || strings.Count(got, "\n") != 1 {
+			t.Errorf("stdout %q, stderr %q; want one line about %q on stderr", stdout.String(), got, want)
+		}
+	}
+
+	t.Run("a test clock that cannot be read", func(t *testing.T) {
+		for _, event := range []string{hookStart, hookEnd} {
+			var stdout, stderr lockedBuffer
+			app := &App{
+				Args: []string{"hook", event, "--harness", "codex"}, Stdin: strings.NewReader(input),
+				Stdout: &stdout, Stderr: &stderr, Dir: t.TempDir(),
+				Env: project.Env{project.EnvClockFile: filepath.Join(t.TempDir(), "missing")},
+			}
+			check(t, app, &stdout, &stderr, "the test clock cannot be read")
+		}
+	})
+
+	t.Run("a working directory that is gone", func(t *testing.T) {
+		gone := filepath.Join(t.TempDir(), "gone")
+		if err := os.Mkdir(gone, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		t.Chdir(gone)
+		if err := os.Remove(gone); err != nil {
+			t.Skipf("cannot remove the working directory on this system: %v", err)
+		}
+		if _, err := os.Getwd(); err == nil {
+			t.Skip("this system still answers for a working directory that was removed")
+		}
+		var stdout, stderr lockedBuffer
+		app := &App{
+			Args: []string{"hook", hookEnd, "--harness", "claude-code"}, Stdin: strings.NewReader(input),
+			Stdout: &stdout, Stderr: &stderr, Env: project.Env{},
+		}
+		check(t, app, &stdout, &stderr, "cannot tell the working directory")
+	})
+}
