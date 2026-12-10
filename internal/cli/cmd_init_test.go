@@ -512,12 +512,26 @@ func TestInitPlace(t *testing.T) {
 			r := x.run(tt.args...)
 			wantErr := "error: this directory belongs to the backlog that " + filepath.Join(repo, brand.ProjectFile()) + " names, and `" + tt.command + "` works in the directory of the project file\n" +
 				"  try: run `" + tt.command + "` in " + repo + "\n"
+			if tt.command == brand.Cmd("init") {
+				wantErr += "  try: to give this directory a backlog of its own instead, create " + brand.ProjectFile() + " here with the line project = \"NAME\" and run `" + tt.command + "` again\n"
+			}
 			if r.Code != api.ExitConflict || r.Stderr != wantErr || r.Stdout != "" {
 				t.Errorf("%v: exit %d, stdout %q, stderr:\n%s\nwant:\n%s", tt.args, r.Code, r.Stdout, r.Stderr, wantErr)
 			}
 		}
 		if after := readFixTree(t, repo); !reflect.DeepEqual(after, before) {
 			t.Errorf("a refused run changed the repository")
+		}
+
+		// The way out the refusal names: a project file of the directory's own.
+		if err := os.WriteFile(filepath.Join(x.Dir, brand.ProjectFile()), []byte("project = \"apart\"\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		r := x.run("init", "--json")
+		var res api.InitResult
+		oneJSON(t, r.Stdout, &res)
+		if r.Code != api.ExitOK || res.Project != "apart" || res.Root != x.Dir {
+			t.Errorf("with its own project file: exit %d, project %q, root %q, stderr %q", r.Code, res.Project, res.Root, r.Stderr)
 		}
 	})
 

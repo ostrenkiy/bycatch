@@ -202,7 +202,7 @@ func initPlace(c *Context, removing bool) (top string, err error) {
 
 	if !removing && initSameDir(dir, c.Env.Get("HOME")) {
 		return "", api.Errorf(api.CodeConflict,
-			"%s is the home directory: .claude/ and .codex/ here hold the user's own settings, which every session on this machine reads, and %s writes project files only", dir, command).
+			"%s is the home directory: .claude/ and .codex/ here hold the user's own settings, which every session on this machine reads, and `%s` writes project files only", dir, command).
 			Hint("run `%s` in the repository that should get a backlog", command)
 	}
 
@@ -229,9 +229,15 @@ func initPlace(c *Context, removing bool) (top string, err error) {
 	// A project file above the repository's top belongs to something that merely
 	// contains this repository; one at the top or below it is this repository's own.
 	if file != "" && file != dir && len(file) >= len(git) {
-		return "", api.Errorf(api.CodeConflict,
+		e := api.Errorf(api.CodeConflict,
 			"this directory belongs to the backlog that %s names, and `%s` works in the directory of the project file", filepath.Join(file, brand.ProjectFile()), command).
 			Hint("run `%s` in %s", command, file)
+		if !removing {
+			// The way out for a directory that is meant to stand apart, said second:
+			// almost always the run above is what was wanted.
+			e.Hint("to give this directory a backlog of its own instead, create %s here with the line project = \"NAME\" and run `%s` again", brand.ProjectFile(), command)
+		}
+		return "", e
 	}
 	if git != "" && git != dir && file != dir {
 		return git, nil
