@@ -21,7 +21,7 @@ import (
 // An address is http://HOST[:PORT] or https://HOST[:PORT], with a path in front of the
 // API if a reverse proxy puts one there. It carries no query and no fragment, and no
 // credentials: a URL is shown in errors and written to logs, and the token has a
-// variable of its own.
+// variable of its own. A colon after the host is followed by a port.
 func CleanServerURL(raw, source string) (string, error) {
 	u, err := parseServer(raw, source)
 	if err != nil {
@@ -107,6 +107,16 @@ func parseServer(raw, source string) (*url.URL, error) {
 			e.Hint("take the part before the @ out of the address: the token goes in %s, which is sent as a header and never shown", EnvToken)
 		}
 		return nil, e.Hint(form)
+	}
+	// A colon with nothing behind it is a port that was meant and is not there: what
+	// http://HOST:$PORT comes to when the variable is not set. To an HTTP client it is
+	// the default port, so the request would go to a port nobody named; and net/http
+	// drops the colon from the address it calls, which then is no longer the address
+	// that was checked.
+	if strings.HasSuffix(u.Host, ":") {
+		return nil, bad("the port after the colon is empty").
+			Hint("if the address is put together from a variable, as in http://127.0.0.1:$PORT, check that the variable is set").
+			Hint(form)
 	}
 	return u, nil
 }

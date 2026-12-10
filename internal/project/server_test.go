@@ -52,6 +52,10 @@ func TestCleanServerURL(t *testing.T) {
 		{"a space in the host", "http://backlog example", "does not parse as a URL"},
 		{"a backslash in the host", `http://127.0.0.1\@backlog.example`, "does not parse as a URL"},
 		{"a port that is not a number", "http://backlog.example:http", "does not parse as a URL"},
+		{"an empty port", "http://127.0.0.1:", "the port after the colon is empty"},
+		{"an empty port after a name", "https://backlog.example:", "the port after the colon is empty"},
+		{"an empty port after an address in brackets", "http://[::1]:", "the port after the colon is empty"},
+		{"an empty port in front of a path", "http://localhost:/team/", "the port after the colon is empty"},
 		{"empty", "   ", "it has to start with http:// or https://"},
 	}
 	for _, tt := range bad {
@@ -69,6 +73,22 @@ func TestCleanServerURL(t *testing.T) {
 				t.Errorf("CheckServer accepts %q", tt.in)
 			}
 		})
+	}
+
+	// An empty port is what an address put together from a variable comes to when the
+	// variable is not set, and to an HTTP client it means the default port. It is
+	// refused in words about the port, and the first hint names the likely cause:
+	// nothing is called on a port that nobody named.
+	_, err := CleanServerURL("http://127.0.0.1:", EnvServer)
+	e := wantError(t, err, api.CodeUsage)
+	if len(e.Hints) != 2 || !strings.Contains(e.Hints[0], "http://127.0.0.1:$PORT") || !strings.Contains(e.Hints[0], "variable is set") {
+		t.Errorf("hints = %q, want the first to point at a variable that is not set", e.Hints)
+	}
+	// A port that is there is taken as it is written, whatever number it is.
+	for _, in := range []string{"http://127.0.0.1:0", "http://127.0.0.1:80", "https://backlog.example:443", "http://127.0.0.1:07878", "http://[::1]:65535"} {
+		if got, err := CleanServerURL(in, EnvServer); err != nil || got != in {
+			t.Errorf("CleanServerURL(%q) = %q, %v", in, got, err)
+		}
 	}
 }
 

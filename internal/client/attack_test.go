@@ -4,7 +4,6 @@ import (
 	"context"
 	"io"
 	"net/http"
-	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -16,59 +15,6 @@ import (
 // The tests in this file were written against the change that closed four security
 // rules. Each one shows something the change left open or broke in this package.
 // THEY FAIL BY DESIGN until the code is fixed: do not weaken them, fix what they show.
-
-// The address is checked twice, when the configuration is resolved (project.Load, by
-// project.CheckServer) and again by the client, "so that the text that is checked and
-// the text that is called are one and the same" (NewHTTP). The two do not agree on an
-// address whose port is empty, which is what
-//
-//	TQ_SERVER=http://127.0.0.1:$PORT
-//
-// gives when PORT is not set. Load accepts it, the client refuses it, and the reason it
-// gives is wrong: nothing would go to another address. net/http drops the empty port
-// when it builds the request, and the client, which compares the host it checked with
-// the host of the request, takes the missing colon for another host. The user is told
-// that the request would go elsewhere, to check an address that looks right, and, since
-// the error is the client's and not the configuration's, to read the command's help.
-//
-// Either answer is fine: the address is called (port 80 or 443, as every HTTP client
-// reads it), or it is refused where addresses are checked, in words about the port.
-func TestAttackAnAddressTheConfigurationAcceptsCanBeCalled(t *testing.T) {
-	root := t.TempDir()
-	for server, wantHost := range map[string]string{
-		"http://127.0.0.1:":        "127.0.0.1",
-		"http://localhost:":        "localhost",
-		"http://[::1]:":            "::1",
-		"https://backlog.example:": "backlog.example",
-	} {
-		t.Run(server, func(t *testing.T) {
-			env := project.Env{
-				project.EnvProject: "demo", project.EnvActor: "ana", project.EnvDataDir: filepath.Join(root, "data"),
-				project.EnvServer: server, project.EnvToken: "sesame",
-			}
-			cfg, err := project.Load(env, root, project.Host{Name: "box"})
-			if err != nil {
-				// Refused up front: then it has to say what is wrong with it.
-				e := wantError(t, err, api.CodeUsage)
-				if !strings.Contains(e.Message+strings.Join(e.Hints, " "), "port") {
-					t.Errorf("the refusal should be about the port: %q %q", e.Message, e.Hints)
-				}
-				return
-			}
-
-			c, s := spied(t, cfg.Server, cfg.Token)
-			err = c.Call(context.Background(), api.OpExport, nil, nil)
-			if err != nil {
-				t.Fatalf("project.Load accepts %s=%s (as %q), and the client then refuses to call it: %v",
-					project.EnvServer, server, cfg.Server, err)
-			}
-			sent := s.sent()
-			if len(sent) != 1 || sent[0].URL.Hostname() != wantHost || sent[0].URL.Port() != "" {
-				t.Errorf("%d requests; the first went to %v, want host %s and the default port", len(sent), sent[0].URL, wantHost)
-			}
-		})
-	}
-}
 
 // A token that cannot travel in a header is never sent: net/http refuses to write the
 // header. The usual way to get one is a token file with Windows line ends read into the

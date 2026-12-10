@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"sync"
@@ -171,6 +172,8 @@ func TestHTTPRefusesAnAddressThatIsNotOne(t *testing.T) {
 		{"a query", "https://backlog.example/?next=1", "a query", nil},
 		{"a fragment", "https://backlog.example/#x", "a fragment", nil},
 		{"no host", "https://", "no host", nil},
+		{"an empty port", "http://127.0.0.1:", "the port after the colon is empty", nil},
+		{"an empty port on another machine", "https://backlog.example:", "the port after the colon is empty", nil},
 		{"nothing", "", "http:// or https://", nil},
 	}
 	for _, tt := range tests {
@@ -373,6 +376,66 @@ func TestLoopbackRequestsTakeNoProxy(t *testing.T) {
 	defer mu.Unlock()
 	if len(proxied) != 1 || proxied[0] != "POST http://backlog.example:7878/v1/demo/export Authorization=" {
 		t.Errorf("the proxy saw %q", proxied)
+	}
+}
+
+// The address is checked twice, when the configuration is resolved (project.Load) and
+// again by the client on every call. The two agree. An address the configuration takes
+// is one the client calls, at the host and the port it names; one the configuration
+// refuses, the client refuses in the same words. The client never turns an address
+// down for a reason of its own, which would be a reason the user cannot act on.
+func TestClientAndConfigurationAgreeOnTheAddress(t *testing.T) {
+	root := t.TempDir()
+	for _, server := range []string{
+		"http://127.0.0.1:7878", "http://127.0.0.1:7878/", " http://127.0.0.1:7878 ", "http://127.0.0.1", "http://127.0.0.1:80",
+		"http://127.0.0.1:0", "http://127.0.0.1:07878", "http://localhost:7878", "HTTP://LOCALHOST:7878/team/", "http://[::1]:7878",
+		"https://backlog.example", "https://backlog.example:443", "https://backlog.example:8443/a/b//", "https://BACKLOG.example.",
+		// An empty port is what http://127.0.0.1:$PORT comes to without the variable.
+		// net/http drops the colon when it builds the request, so the address that is
+		// called would not be the one that was checked: it is refused where addresses
+		// are checked, in words about the port.
+		"http://127.0.0.1:", "http://localhost:", "http://[::1]:", "https://backlog.example:", "http://127.0.0.1:/team",
+		"http://backlog.example:7878", "ftp://127.0.0.1", "http://ana@127.0.0.1", "http://127.0.0.1:port", "127.0.0.1:7878", "",
+	} {
+		t.Run(server, func(t *testing.T) {
+			env := project.Env{
+				project.EnvProject: "demo", project.EnvActor: "ana", project.EnvDataDir: filepath.Join(root, "data"),
+				project.EnvServer: server, project.EnvToken: "sesame",
+			}
+			cfg, err := project.Load(env, root, project.Host{Name: "box"})
+			if server == "" {
+				// No address is no server: there is nothing to agree on.
+				if err != nil || cfg.Server != "" {
+					t.Fatalf("Load = %+v, %v", cfg, err)
+				}
+				return
+			}
+			if err != nil {
+				refused := wantError(t, err, api.CodeUsage)
+				c, s := spied(t, server, "sesame")
+				e := wantError(t, c.Call(context.Background(), api.OpExport, nil, nil), api.CodeUsage)
+				if e.Message != refused.Message || !reflect.DeepEqual(e.Hints, refused.Hints) {
+					t.Errorf("the configuration says:\n  %s %q\nthe client says:\n  %s %q", refused.Message, refused.Hints, e.Message, e.Hints)
+				}
+				if len(s.sent()) != 0 {
+					t.Errorf("a request was sent")
+				}
+				return
+			}
+
+			want, perr := url.Parse(cfg.Server)
+			if perr != nil {
+				t.Fatalf("Load returned the address %q: %v", cfg.Server, perr)
+			}
+			c, s := spied(t, cfg.Server, cfg.Token)
+			if err := c.Call(context.Background(), api.OpExport, nil, nil); err != nil {
+				t.Fatalf("the configuration takes %s=%q (as %q), and the client refuses to call it: %v", project.EnvServer, server, cfg.Server, err)
+			}
+			sent := s.sent()
+			if len(sent) != 1 || sent[0].URL.Scheme != want.Scheme || sent[0].URL.Host != want.Host || sent[0].URL.Path != want.Path+"/v1/demo/export" {
+				t.Errorf("%d requests; the first went to %v, want %s and the path of the operation under it", len(sent), sent[0].URL, cfg.Server)
+			}
+		})
 	}
 }
 
