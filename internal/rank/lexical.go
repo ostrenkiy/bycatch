@@ -43,7 +43,7 @@ const (
 	sameLimit   = 10 // tasks with the report's own title considered beside them, oldest first
 	resultLimit = 10 // matches returned, unless more than that are strong
 
-	phraseLimit = 8    // leading words of a title that the index is asked for as one phrase
+	phraseLimit = 4    // leading words of a title that the index is asked for as one phrase
 	quoteLimit  = 80   // characters of an alias quoted in a reason
 	tie         = 1e-9 // two sums closer than this are the same weights added in another order
 )
@@ -600,9 +600,10 @@ func wording(title string) string {
 // The search cannot be trusted to bring them: a title made of words that every report
 // uses ("Fix it") leaves it nothing to look for, and a title of common words has more
 // matches than it reads. So the index is asked for the title's leading words as a phrase
-// that begins a title or stands among the tags, which every task with a title of the
-// same wording matches along with some that have none, and their titles are compared
-// here. A title without a word is not in the index at all; the stored titles and
+// in a title or among the tags, which every task with a title of the same wording
+// matches along with some that have none, and their titles are compared here. A few
+// words are enough for that: every further word is one more list of tasks for the index
+// to walk. A title without a word is not in the index at all; the stored titles and
 // aliases are read for it instead.
 func sameTitle(ctx context.Context, q Queryer, d Draft, closedSince time.Time) ([]int64, error) {
 	said := wording(d.Title)
@@ -619,7 +620,7 @@ SELECT t.id, t.title, a.value
   JOIN task t ON t.id = s.rowid
   LEFT JOIN tag a ON a.task_id = t.id AND a.kind = 'alias'
  WHERE task_search MATCH ?3 AND `+live+`
- ORDER BY s.rowid`, d.Exclude, closedSince.Unix(), "(title : ^ "+phrase+") OR (tags : "+phrase+")")
+ ORDER BY s.rowid`, d.Exclude, closedSince.Unix(), "{title tags} : "+phrase)
 	} else {
 		rows, err = q.QueryContext(ctx, `
 SELECT t.id, t.title, NULL FROM task t WHERE trim(t.title) = ?3 AND `+live+`
