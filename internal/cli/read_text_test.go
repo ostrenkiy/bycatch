@@ -95,8 +95,8 @@ func TestReadQuestionFacts(t *testing.T) {
 		now  time.Time
 		want []string
 	}{
-		{"on a task, blocking, with its age", api.Question{Task: "T-60", Blocks: 4, AskedAt: asked}, testNow, []string{"on T-60", "blocks 4", "3d"}},
-		{"without an age", api.Question{Task: "T-60", Blocks: 4, AskedAt: asked}, time.Time{}, []string{"on T-60", "blocks 4"}},
+		{"on a task, blocking, with its age", api.Question{Task: "T-60", Blocks: 4, AskedAt: asked}, testNow, []string{"blocks 4", "on T-60", "3d"}},
+		{"without an age", api.Question{Task: "T-60", Blocks: 4, AskedAt: asked}, time.Time{}, []string{"blocks 4", "on T-60"}},
 		{"about no task: it blocks nothing", api.Question{AskedAt: asked}, testNow, []string{"3d"}},
 	}
 	for _, tt := range tests {

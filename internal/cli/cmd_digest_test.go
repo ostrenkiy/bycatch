@@ -47,17 +47,17 @@ func readFixDigest() api.DigestResult {
 	}
 }
 
-const readFixDigestText = `{cmd} digest · project myrepo-3fa9 · last 24h · 2026-01-05 14:10 UTC
-NEEDS YOU 2  Q-7 "Keep v1 API?"  on T-60 · blocks 4
-             Q-12 problem "T-52 bounced 3 times (released 2, reopened 1)"  on T-52 · blocks 1
+const readFixDigestText = `NEEDS YOU 2  Q-7 "Keep v1 API?"  blocks 4 · on T-60
+             Q-12 problem "T-52 bounced 3 times (released 2, reopened 1)"  blocks 1 · on T-52
              answer with: {cmd} answer Q-7 "..."
 YOURS 1      T-90 "fix the footer overlap" has no done-when, 3 days
              add it with: {cmd} update T-90 --done-when "..."
 DONE 6       T-38 CSV export works
              T-35 Parser handles empty input   (+4 more)
-STUCK 1      T-52 "Bump parser dependency" released 3 times · Q-12
+STUCK 1      T-52 released 3 times · "Bump parser dependency" · Q-12
 NEW 9        filed by agents, 2 urgent
 GROOMED      3 merged, 1 canceled
+{cmd} digest · project myrepo-3fa9 · last 24h · 2026-01-05 14:10 UTC
 `
 
 func TestDigestArgs(t *testing.T) {
@@ -95,6 +95,15 @@ func TestDigestText(t *testing.T) {
 	if want := expand(readFixDigestText); r.Code != api.ExitOK || r.Stderr != "" || r.Stdout != want {
 		t.Errorf("exit %d, stderr %q, stdout:\n%s\nwant:\n%s", r.Code, r.Stderr, r.Stdout, want)
 	}
+	// The order of the sections is the order of the spec: what needs the person first.
+	at := -1
+	for _, label := range []string{"NEEDS YOU 2 ", "\nYOURS 1 ", "\nDONE 6 ", "\nSTUCK 1 ", "\nNEW 9 ", "\nGROOMED "} {
+		i := strings.Index(r.Stdout, label)
+		if i <= at || (at < 0 && i != 0) {
+			t.Errorf("section %q is at %d, after position %d: out of order", strings.TrimSpace(label), i, at)
+		}
+		at = i
+	}
 
 	// The window ends at the result's own "until": the text does not follow the clock
 	// of the process that prints it.
@@ -108,7 +117,7 @@ func TestDigestTextVariants(t *testing.T) {
 	base := func() api.DigestResult {
 		return api.DigestResult{Project: "demo", Since: testNow.Add(-24 * time.Hour), Until: testNow}
 	}
-	head := "{cmd} digest · project demo · last 24h · 2026-01-05 14:10 UTC\n"
+	foot := "{cmd} digest · project demo · last 24h · 2026-01-05 14:10 UTC\n"
 
 	tests := []struct {
 		name string
@@ -118,7 +127,7 @@ func TestDigestTextVariants(t *testing.T) {
 		{
 			name: "nothing at all: every section is there, zeros included",
 			edit: func(*api.DigestResult) {},
-			want: head + "NEEDS YOU 0\nYOURS 0\nDONE 0\nSTUCK 0\nNEW 0        filed by agents, 0 urgent\nGROOMED      0 merged, 0 canceled\n",
+			want: "NEEDS YOU 0\nYOURS 0\nDONE 0\nSTUCK 0\nNEW 0        filed by agents, 0 urgent\nGROOMED      0 merged, 0 canceled\n" + foot,
 		},
 		{
 			name: "more than the limit lists: each section counts the rest",
@@ -129,15 +138,14 @@ func TestDigestTextVariants(t *testing.T) {
 				d.Done, d.DoneTotal = f.Done[:1], 12
 				d.Stuck, d.StuckTotal = f.Stuck, 2
 			},
-			want: head +
-				"NEEDS YOU 4  Q-7 \"Keep v1 API?\"  on T-60 · blocks 4   (+3 more)\n" +
+			want: "NEEDS YOU 4  Q-7 \"Keep v1 API?\"  blocks 4 · on T-60   (+3 more)\n" +
 				"             answer with: {cmd} answer Q-7 \"...\"\n" +
 				"YOURS 3      T-90 \"fix the footer overlap\" has no done-when, 3 days   (+2 more)\n" +
 				"             add it with: {cmd} update T-90 --done-when \"...\"\n" +
 				"DONE 12      T-38 CSV export works   (+11 more)\n" +
-				"STUCK 2      T-52 \"Bump parser dependency\" released 3 times · Q-12   (+1 more)\n" +
+				"STUCK 2      T-52 released 3 times · \"Bump parser dependency\" · Q-12   (+1 more)\n" +
 				"NEW 0        filed by agents, 0 urgent\n" +
-				"GROOMED      0 merged, 0 canceled\n",
+				"GROOMED      0 merged, 0 canceled\n" + foot,
 		},
 		{
 			name: "a wide count widens the column for every section",
@@ -145,12 +153,11 @@ func TestDigestTextVariants(t *testing.T) {
 				d.NeedsYou, d.NeedsYouTotal = []api.Question{{ID: "Q-3", Kind: api.QuestionKindApproval, Text: "Cancel T-5?"}}, 120
 				d.NewByAgents, d.NewUrgent = 7, 1
 			},
-			want: head +
-				"NEEDS YOU 120  Q-3 approval \"Cancel T-5?\"   (+119 more)\n" +
+			want: "NEEDS YOU 120  Q-3 approval \"Cancel T-5?\"   (+119 more)\n" +
 				"               answer with: {cmd} answer Q-3 \"...\"\n" +
 				"YOURS 0\nDONE 0\nSTUCK 0\n" +
 				"NEW 7          filed by agents, 1 urgent\n" +
-				"GROOMED        0 merged, 0 canceled\n",
+				"GROOMED        0 merged, 0 canceled\n" + foot,
 		},
 		{
 			name: "what the core left blank is still a line: no outcome, no title, no question",
@@ -158,25 +165,24 @@ func TestDigestTextVariants(t *testing.T) {
 				d.Done, d.DoneTotal = []api.TaskSummary{{ID: "T-8", Title: "Tidy the\nchangelog"}, {ID: "T-9", Outcome: "two\nlines \x1b[1mbold\x1b[0m"}}, 2
 				d.Stuck, d.StuckTotal = []api.StuckTask{{Task: api.TaskSummary{ID: "T-4"}, Reason: "expired 3 times"}}, 1
 			},
-			want: head +
-				"NEEDS YOU 0\nYOURS 0\n" +
+			want: "NEEDS YOU 0\nYOURS 0\n" +
 				"DONE 2       T-8 \"Tidy the changelog\"\n" +
 				"             T-9 two lines [1mbold[0m\n" +
 				"STUCK 1      T-4 expired 3 times\n" +
 				"NEW 0        filed by agents, 0 urgent\n" +
-				"GROOMED      0 merged, 0 canceled\n",
+				"GROOMED      0 merged, 0 canceled\n" + foot,
 		},
 		{
 			name: "a window of three days",
 			edit: func(d *api.DigestResult) { d.Since = testNow.Add(-3 * readFixDay) },
-			want: "{cmd} digest · project demo · last 3d · 2026-01-05 14:10 UTC\n" +
-				"NEEDS YOU 0\nYOURS 0\nDONE 0\nSTUCK 0\nNEW 0        filed by agents, 0 urgent\nGROOMED      0 merged, 0 canceled\n",
+			want: "NEEDS YOU 0\nYOURS 0\nDONE 0\nSTUCK 0\nNEW 0        filed by agents, 0 urgent\nGROOMED      0 merged, 0 canceled\n" +
+				"{cmd} digest · project demo · last 3d · 2026-01-05 14:10 UTC\n",
 		},
 		{
 			name: "a window of thirty-six hours reads as it was asked for",
 			edit: func(d *api.DigestResult) { d.Since = testNow.Add(-36 * time.Hour) },
-			want: "{cmd} digest · project demo · last 36h · 2026-01-05 14:10 UTC\n" +
-				"NEEDS YOU 0\nYOURS 0\nDONE 0\nSTUCK 0\nNEW 0        filed by agents, 0 urgent\nGROOMED      0 merged, 0 canceled\n",
+			want: "NEEDS YOU 0\nYOURS 0\nDONE 0\nSTUCK 0\nNEW 0        filed by agents, 0 urgent\nGROOMED      0 merged, 0 canceled\n" +
+				"{cmd} digest · project demo · last 36h · 2026-01-05 14:10 UTC\n",
 		},
 	}
 	for _, tt := range tests {
@@ -274,10 +280,12 @@ func TestDigestPush(t *testing.T) {
 	x.Env[project.EnvWebhookURL] = hook.URL + readFixSecret
 	x.Fake.reply(api.OpDigest, readFixDigest())
 
+	// stdout carries the text that was posted and nothing else; that it was posted is
+	// said beside it.
 	r := x.run("digest", "--push", "--since", "24h")
 	text := expand(readFixDigestText)
-	if want := text + "pushed to " + hook.URL + "\n"; r.Code != api.ExitOK || r.Stderr != "" || r.Stdout != want {
-		t.Fatalf("exit %d, stderr %q, stdout:\n%s\nwant:\n%s", r.Code, r.Stderr, r.Stdout, want)
+	if r.Code != api.ExitOK || r.Stdout != text || r.Stderr != "pushed to "+hook.URL+"\n" {
+		t.Fatalf("exit %d, stderr %q, stdout:\n%s\nwant:\n%s", r.Code, r.Stderr, r.Stdout, text)
 	}
 
 	hits, method, path, header, body := hook.got()
@@ -356,8 +364,8 @@ func TestDigestWithoutPushMakesNoRequest(t *testing.T) {
 	x := newTestCLI(t)
 	x.Env[project.EnvWebhookURL] = hook.URL + readFixSecret
 	x.Fake.reply(api.OpDigest, readFixDigest())
-	if r := x.run("digest"); r.Code != api.ExitOK || strings.Contains(r.Stdout, "pushed") {
-		t.Errorf("exit %d, stdout %q", r.Code, r.Stdout)
+	if r := x.run("digest"); r.Code != api.ExitOK || r.Stdout != expand(readFixDigestText) || r.Stderr != "" {
+		t.Errorf("exit %d, stdout %q, stderr %q", r.Code, r.Stdout, r.Stderr)
 	}
 	if hits, _, _, _, _ := hook.got(); hits != 0 {
 		t.Errorf("the webhook got %d requests without --push", hits)

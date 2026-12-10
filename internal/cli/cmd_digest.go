@@ -119,7 +119,8 @@ func runDigest(c *Context) error {
 		if err := deliver(); err != nil {
 			return err
 		}
-		c.Printf("pushed to %s\n", digestHost(target))
+		// Not on stdout: that carries the text that was posted, and nothing else.
+		fmt.Fprintf(c.Stderr, "pushed to %s\n", digestHost(target))
 	}
 	return nil
 }
@@ -130,21 +131,23 @@ func runDigest(c *Context) error {
 
 // digestText renders the digest:
 //
-//	tq digest · project myrepo-3fa9 · last 24h · 2026-01-05 14:10 UTC
-//	NEEDS YOU 2  Q-7 "Keep v1 API?"  on T-60 · blocks 4
-//	             Q-12 problem "T-52 bounced 3 times"  on T-52 · blocks 1
+//	NEEDS YOU 2  Q-7 "Keep v1 API?"  blocks 4 · on T-60
+//	             Q-12 problem "T-52 bounced 3 times"  blocks 1 · on T-52
 //	             answer with: tq answer Q-7 "..."
 //	YOURS 1      T-90 "fix the footer overlap" has no done-when, 3 days
 //	             add it with: tq update T-90 --done-when "..."
 //	DONE 6       T-38 CSV export works
 //	             T-35 Parser handles empty input   (+4 more)
-//	STUCK 1      T-52 "Bump parser dependency" released 3 times · Q-12
+//	STUCK 1      T-52 released 3 times · "Bump parser dependency" · Q-12
 //	NEW 9        filed by agents, 2 urgent
 //	GROOMED      3 merged, 1 canceled
+//	tq digest · project myrepo-3fa9 · last 24h · 2026-01-05 14:10 UTC
 //
-// Every section is always there, zeros included: a digest in which nothing needs the
-// reader says so in its first line. now is the end of the window; ages are measured
-// from it, so the text is the same wherever it is rendered.
+// What needs the reader comes first, and every section is always there, zeros
+// included: a digest in which nothing needs them says so in its first line. The last
+// line says whose digest this is and what it covers, because the channel a webhook
+// posts to may collect the digests of several projects. now is the end of the window;
+// ages are measured from it, so the text is the same wherever it is rendered.
 func digestText(res api.DigestResult, now time.Time) string {
 	type section struct {
 		label string
@@ -190,12 +193,13 @@ func digestText(res api.DigestResult, now time.Time) string {
 	var stuck []string
 	for _, s := range res.Stuck {
 		// The reason alone ("released 3 times") means little to a person who does not
-		// know the id by heart, so the title goes with it, as on a YOURS line.
-		what := s.Task.ID
+		// know the id by heart, so the title follows it, and then the question that
+		// holds the task.
+		name := ""
 		if s.Task.Title != "" {
-			what += " " + title(s.Task.Title)
+			name = title(s.Task.Title)
 		}
-		stuck = append(stuck, facts(strings.TrimSpace(what+" "+readPlain(s.Reason)), s.Question))
+		stuck = append(stuck, facts(strings.TrimSpace(s.Task.ID+" "+readPlain(s.Reason)), name, s.Question))
 	}
 	stuck = more(stuck, res.StuckTotal)
 
@@ -212,19 +216,7 @@ func digestText(res api.DigestResult, now time.Time) string {
 		width = max(width, utf8.RuneCountInString(s.label)+2)
 	}
 
-	// The first line says whose digest this is and what it covers: a webhook's channel
-	// may collect the digests of several projects.
-	window := ""
-	if !res.Since.IsZero() && res.Until.After(res.Since) {
-		window = "last " + digestWindow(res.Until.Sub(res.Since))
-	}
 	var b strings.Builder
-	b.WriteString(facts(
-		brand.Name+" digest",
-		"project "+res.Project,
-		window,
-		now.UTC().Format("2006-01-02 15:04")+" UTC",
-	) + "\n")
 	for _, s := range sections {
 		if len(s.lines) == 0 {
 			b.WriteString(s.label + "\n")
@@ -238,6 +230,17 @@ func digestText(res api.DigestResult, now time.Time) string {
 			b.WriteString(padRight(label, width) + line + "\n")
 		}
 	}
+
+	window := ""
+	if !res.Since.IsZero() && res.Until.After(res.Since) {
+		window = "last " + digestWindow(res.Until.Sub(res.Since))
+	}
+	b.WriteString(facts(
+		brand.Name+" digest",
+		"project "+res.Project,
+		window,
+		now.UTC().Format("2006-01-02 15:04")+" UTC",
+	) + "\n")
 	return b.String()
 }
 

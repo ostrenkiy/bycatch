@@ -84,15 +84,15 @@ func readQueue(q api.QueueCounts) string {
 	)
 }
 
-// readQuestionFacts is what a list says after a question's text: the task it is about,
-// how many live tasks wait on it, and, when now is given, its age.
+// readQuestionFacts is what a list says after a question's text: how many live tasks
+// wait on it, the task it is about, and, when now is given, its age.
 func readQuestionFacts(q api.Question, now time.Time) []string {
 	var out []string
-	if q.Task != "" {
-		out = append(out, "on "+q.Task)
-	}
 	if q.Blocks > 0 {
 		out = append(out, fmt.Sprintf("blocks %d", q.Blocks))
+	}
+	if q.Task != "" {
+		out = append(out, "on "+q.Task)
 	}
 	if !now.IsZero() {
 		out = append(out, age(now, q.AskedAt))

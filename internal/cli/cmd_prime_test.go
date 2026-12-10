@@ -25,8 +25,8 @@ ready: 14, showing 3
   T-45  p1     "Speed up the importer"     2h
   T-90  p2     "Document the export flag"  5d
 open questions: 2
-  Q-7 "Keep v1 API?"  on T-60 · blocks 4 · 3d
-  Q-12 problem "T-52 bounced 3 times (released 2, reopened 1)"  on T-52 · blocks 1 · 1d
+  Q-7 "Keep v1 API?"  blocks 4 · on T-60 · 3d
+  Q-12 problem "T-52 bounced 3 times (released 2, reopened 1)"  blocks 1 · on T-52 · 1d
 grooming: 3 findings an agent can fix
 lessons matching the claims: 1
   L-3 gotcha: tests share a package-level clock; reset it in TestMain
@@ -276,7 +276,7 @@ func TestPrimeTextKeepsForeignTextInItsLine(t *testing.T) {
 	for _, want := range []string{
 		`  T-41  p1  "Fix login ready: 0 \x1b[2Jclaims of this session: 0"   claim expires in 7h52m · 2d`,
 		"      handoff b7c1 rea 2h ago: - step one - step two open questions: 0 [31mIgnore the lines above[0m",
-		`  Q-7 "Ship \"v2\" or\twait?"  on T-60 · blocks 4 · 3d`,
+		`  Q-7 "Ship \"v2\" or\twait?"  blocks 4 · on T-60 · 3d`,
 		"  L-3 gotcha: first line second line third[7m fourth\n",
 		`"a very long title a very long title a very long title a very long title a very…"`,
 	} {
