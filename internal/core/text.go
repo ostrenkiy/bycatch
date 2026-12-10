@@ -10,7 +10,15 @@ import (
 // caller's and is stored as written.
 func clean(s string) string { return strings.TrimSpace(s) }
 
-func isOneLine(s string) bool { return !strings.ContainsAny(s, "\n\r") }
+// isOneLine reports whether a text can stand on one line of a listing: no line break of
+// any kind and no control character. Titles, outcomes, tags and names are held to it,
+// because they are printed one per line into terminals and into other sessions'
+// context, where a stray escape sequence or line break would forge output.
+func isOneLine(s string) bool {
+	return !strings.ContainsFunc(s, func(r rune) bool {
+		return r < 0x20 && r != '\t' || r == 0x7f || r == 0x85 || r == 0x2028 || r == 0x2029
+	})
+}
 
 // cleanList trims each value, drops repeats and keeps the first-seen order, so that the
 // same arguments always store the same rows. It reports an empty value as an error.
@@ -57,8 +65,15 @@ func cutMarked(s string, max int) (string, bool) {
 }
 
 // line folds text into one line of at most max characters, for event summaries and
-// messages: those are printed as they are and must not break a line.
+// messages: those are printed as they are and must not break a line or carry a control
+// character out of a note into someone's terminal.
 func line(s string, max int) string {
+	s = strings.Map(func(r rune) rune {
+		if r < 0x20 || r == 0x7f || r == 0x85 || r == 0x2028 || r == 0x2029 {
+			return ' '
+		}
+		return r
+	}, s)
 	return cut(strings.Join(strings.Fields(s), " "), max)
 }
 

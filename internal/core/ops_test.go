@@ -119,6 +119,10 @@ func TestAddValidation(t *testing.T) {
 	}{
 		{"no title", api.AddArgs{Title: "  "}, api.CodeUsage},
 		{"a title of two lines", api.AddArgs{Title: "one\ntwo"}, api.CodeUsage},
+		{"a title with an escape sequence", api.AddArgs{Title: "plain \x1b[31mred\x1b[0m"}, api.CodeUsage},
+		{"a title with a NUL", api.AddArgs{Title: "a\x00b"}, api.CodeUsage},
+		{"a title with a Unicode line separator", api.AddArgs{Title: "one\u2028two"}, api.CodeUsage},
+		{"a keyword with a carriage return", api.AddArgs{Title: "x", Keywords: []string{"a\rb"}}, api.CodeUsage},
 		{"priority below range", api.AddArgs{Title: "x", Priority: ptr(-1)}, api.CodeUsage},
 		{"priority above range", api.AddArgs{Title: "x", Priority: ptr(4)}, api.CodeUsage},
 		{"an empty criterion", api.AddArgs{Title: "x", DoneWhen: []string{"ok", " "}}, api.CodeUsage},
@@ -726,4 +730,84 @@ func equalInts(a, b []int) bool {
 		}
 	}
 	return true
+}
+
+// Summaries and messages are printed as they are, so free text is folded into one line
+// before it goes into them: no line break and no control character survives.
+func TestSummariesAreOneLine(t *testing.T) {
+	w := newWorld(t)
+	a := w.agent("s1")
+	task := a.file("task")
+	a.done(task)
+	a.reopen(task, "first line\nsecond line\twith a tab and \x1b[31man escape\x1b[0m")
+	a.ask(task, "a question\nover two lines")
+	a.cancel(task, "reason\r\nover two lines")
+	for _, s := range w.rows(`SELECT summary FROM event ORDER BY id`) {
+		if !isOneLine(s) || strings.ContainsAny(s, "\t\x1b") {
+			t.Errorf("summary %q is not one clean line", s)
+		}
+	}
+	if got := w.one(`SELECT summary FROM event WHERE op = 'reopen'`); got != "reopened by s1: first line second line with a tab and [31man escape [0m" {
+		t.Errorf("reopen summary %q", got)
+	}
+	// The note keeps the text as it was written.
+	if got := w.one(`SELECT body FROM note WHERE kind = 'problem'`); !strings.Contains(got, "first line\nsecond line\twith a tab") {
+		t.Errorf("problem note %q", got)
+	}
+	// A long text is cut, with a mark.
+	long := a.file("long")
+	a.done(long)
+	a.reopen(long, strings.Repeat("very long reason ", 40))
+	got := w.one(`SELECT summary FROM event WHERE op = 'reopen' AND task_id = ?`, num(long))
+	if n := len([]rune(got)); n != 200 || !strings.HasSuffix(got, "…") {
+		t.Errorf("summary of %d characters: %q", n, got)
+	}
+}
+
+func TestTextHelpers(t *testing.T) {
+	for _, c := range []struct {
+		sec  int64
+		want string
+	}{{28800, "8h"}, {5400, "1h30m"}, {90, "1m30s"}, {172800, "2d"}, {1, "1s"}, {0, "0s"}, {90061, "1d1h1m1s"}} {
+		if got := span(c.sec); got != c.want {
+			t.Errorf("span(%d) = %q, want %q", c.sec, got, c.want)
+		}
+	}
+	for _, c := range []struct {
+		sec  int64
+		want string
+	}{{0, "0s"}, {59, "59s"}, {60, "1m"}, {2400, "40m"}, {7200, "2h"}, {86400 + 3600, "25h"}, {3 * 86400, "3d"}} {
+		if got := about(c.sec); got != c.want {
+			t.Errorf("about(%d) = %q, want %q", c.sec, got, c.want)
+		}
+	}
+	for in, want := range map[string]string{
+		"plain":            "plain",
+		"internal/auth.go": "internal/auth.go",
+		"two words":        "'two words'",
+		"it's":             `'it'\''s'`,
+		"":                 "''",
+		"$(rm -rf x)":      "'$(rm -rf x)'",
+		"a\nb":             "'a\nb'",
+	} {
+		if got := shellQuote(in); got != want {
+			t.Errorf("shellQuote(%q) = %q, want %q", in, got, want)
+		}
+	}
+	for in, want := range map[string]string{
+		"s1": "s1", "wt-1a2b3c4d": "wt-1a2b3c4d", "0b7c1e52-8d3f-4c8e-9a6b-1f2e3d4c5b6a": "0b7c1e52",
+	} {
+		if got := short(in); got != want {
+			t.Errorf("short(%q) = %q, want %q", in, got, want)
+		}
+	}
+	if got := cut("ünïcödé text", 5); got != "ünïc…" {
+		t.Errorf("cut = %q", got)
+	}
+	if got := wallClock(testEpoch.Add(13*time.Hour+10*time.Minute).Unix(), testEpoch.Unix()); got != "22:10 UTC" {
+		t.Errorf("wallClock today = %q", got)
+	}
+	if got := wallClock(testEpoch.Add(17*time.Hour).Unix(), testEpoch.Unix()); got != "Dec 11 02:00 UTC" {
+		t.Errorf("wallClock tomorrow = %q", got)
+	}
 }
