@@ -1,18 +1,16 @@
 -- tq store schema, version 1.
 --
--- Naming rule: singular names are internal tables; plural names are the documented,
--- stable views that `tq query` users may rely on (see the bottom of this file).
+-- Naming rule: singular names are internal tables; plural names (and task_state,
+-- task_urgency, task_search, lesson_search) are the documented, stable read interface
+-- that `tq query` users may rely on. See the bottom of this file.
 --
--- Time is stored as unix seconds (INTEGER). Views expose ISO-8601 UTC text.
--- Derived state (ready, blocked, waiting, stuck, goal) is never stored: it is computed
--- by the views below, so closing a blocker or a last child needs no follow-up write.
--- Expired claims are released by the application (core.Sweep) at the start of every
--- command, so a stored status of 'active' always means "claimed and not expired".
-
-CREATE TABLE meta (
-  key   TEXT PRIMARY KEY,
-  value TEXT NOT NULL
-) WITHOUT ROWID;
+-- Time is stored as unix seconds (INTEGER); views expose RFC 3339 UTC text. Timestamps
+-- never decide order: "latest", "since" and "newest" are always decided by id.
+--
+-- Derived state (ready, blocked, waiting, stuck, goal) is never stored: the views compute
+-- it, so closing a blocker or a last child needs no follow-up write. Expired claims are
+-- released by the application at the start of every command, so a stored status of
+-- 'active' always means "claimed and not expired" and the views need no notion of now.
 
 CREATE TABLE task (
   id             INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -33,7 +31,7 @@ CREATE TABLE task (
   claim_session  TEXT,
   claim_actor    TEXT,
   claimed_at     INTEGER,
-  claim_ttl      INTEGER,                           -- seconds; renewals extend by this much
+  claim_ttl      INTEGER,                           -- seconds; a renewal extends by this much
   claim_expires  INTEGER,
   -- result, both set by `done`
   outcome        TEXT,
@@ -42,16 +40,21 @@ CREATE TABLE task (
   created_at     INTEGER NOT NULL,
   updated_at     INTEGER NOT NULL,
   closed_at      INTEGER,
-  CHECK ((status = 'active') = (claim_session IS NOT NULL))
+  CHECK ((status = 'active') = (claim_session IS NOT NULL)),
+  CHECK ((claim_session IS NULL) = (claim_expires IS NULL)),
+  CHECK ((status IN ('done','canceled')) = (closed_at IS NOT NULL)),
+  CHECK (parent_id IS NULL OR parent_id <> id),
+  CHECK (dup_of IS NULL OR dup_of <> id)
 );
-CREATE INDEX task_status   ON task(status, priority, created_at, id);
-CREATE INDEX task_parent   ON task(parent_id) WHERE parent_id IS NOT NULL;
-CREATE INDEX task_claim    ON task(claim_session) WHERE claim_session IS NOT NULL;
-CREATE INDEX task_expiry   ON task(claim_expires) WHERE claim_expires IS NOT NULL;
-CREATE INDEX task_closed   ON task(closed_at) WHERE closed_at IS NOT NULL;
-CREATE INDEX task_created  ON task(created_at);
+CREATE INDEX task_status  ON task(status, priority, created_at, id);
+CREATE INDEX task_parent  ON task(parent_id, status) WHERE parent_id IS NOT NULL;
+CREATE INDEX task_claim   ON task(claim_session) WHERE claim_session IS NOT NULL;
+CREATE INDEX task_expiry  ON task(claim_expires) WHERE claim_expires IS NOT NULL;
+CREATE INDEX task_closed  ON task(closed_at) WHERE closed_at IS NOT NULL;
+CREATE INDEX task_created ON task(created_at);
 
--- done-when: one or more checkable criteria, in order.
+-- done-when: one or more checkable criteria. `pos` is assigned once and never renumbered,
+-- so "drop criterion 2" means the same thing on a retry.
 CREATE TABLE criterion (
   task_id INTEGER NOT NULL REFERENCES task(id),
   pos     INTEGER NOT NULL,
@@ -60,7 +63,7 @@ CREATE TABLE criterion (
 ) WITHOUT ROWID;
 
 -- labels (routing), paths (files or areas touched), keywords (synonyms for search),
--- aliases (titles of reports merged into this task; searchable, shown as "also reported as").
+-- aliases (titles of reports folded into this task; searched as alternative titles).
 CREATE TABLE tag (
   task_id INTEGER NOT NULL REFERENCES task(id),
   kind    TEXT NOT NULL CHECK (kind IN ('label','path','keyword','alias')),
@@ -75,7 +78,8 @@ CREATE TABLE link (
   dst  INTEGER NOT NULL REFERENCES task(id),
   kind TEXT NOT NULL CHECK (kind IN ('blocks','related')),
   PRIMARY KEY (kind, src, dst),
-  CHECK (src <> dst)
+  CHECK (src <> dst),
+  CHECK (kind <> 'related' OR src < dst)
 ) WITHOUT ROWID;
 CREATE INDEX link_dst ON link(kind, dst, src);
 
@@ -107,15 +111,18 @@ CREATE TABLE note_tag (
 ) WITHOUT ROWID;
 CREATE INDEX note_tag_value ON note_tag(kind, value);
 
+-- A question for a person. It counts as open while status is 'open' AND its task is live
+-- (or it has no task): closing a task silences its questions without touching them, and
+-- reopening the task brings them back. See the open_questions view.
 CREATE TABLE question (
   id              INTEGER PRIMARY KEY AUTOINCREMENT,
   task_id         INTEGER REFERENCES task(id),
   kind            TEXT NOT NULL DEFAULT 'question'
                   CHECK (kind IN ('question','problem','approval')),
   text            TEXT NOT NULL,
-  status          TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open','answered')),
+  status          TEXT NOT NULL DEFAULT 'open'
+                  CHECK (status IN ('open','answered','withdrawn')),
   answer          TEXT,
-  resolution      TEXT CHECK (resolution IN ('answered','withdrawn','closed')),
   source          TEXT NOT NULL DEFAULT 'asked'
                   CHECK (source IN ('asked','retry_cap')),   -- retry_cap: raised by the tool
   asked_actor     TEXT NOT NULL,
@@ -125,13 +132,17 @@ CREATE TABLE question (
   answered_actor  TEXT,
   answered_for    TEXT,
   answered_at     INTEGER,
-  CHECK ((status = 'answered') = (answered_at IS NOT NULL))
+  CHECK ((status = 'open') = (answered_at IS NULL))
 );
 CREATE INDEX question_open ON question(status, task_id);
 CREATE INDEX question_task ON question(task_id, id) WHERE task_id IS NOT NULL;
+-- The retry cap never holds a task with more than one unanswered problem.
+CREATE UNIQUE INDEX question_retry_cap ON question(task_id)
+  WHERE source = 'retry_cap' AND status = 'open';
 
 -- Every change, with actor, session and time. Digest, grooming and audit read from here.
--- `data` is a JSON object; for cancel and merge it holds what `reopen` needs to undo them.
+-- `summary` is one readable line written with the event. `data` is a JSON object; for
+-- cancel and merge it holds exactly what `reopen` needs to undo them.
 CREATE TABLE event (
   id          INTEGER PRIMARY KEY AUTOINCREMENT,
   at          INTEGER NOT NULL,
@@ -142,11 +153,13 @@ CREATE TABLE event (
   task_id     INTEGER REFERENCES task(id),
   question_id INTEGER REFERENCES question(id),
   note_id     INTEGER REFERENCES note(id),
+  summary     TEXT NOT NULL DEFAULT '',
   data        TEXT NOT NULL DEFAULT '{}'
 );
-CREATE INDEX event_task ON event(task_id, id) WHERE task_id IS NOT NULL;
-CREATE INDEX event_op   ON event(op, at);
-CREATE INDEX event_at   ON event(at);
+CREATE INDEX event_task    ON event(task_id, id) WHERE task_id IS NOT NULL;
+CREATE INDEX event_op      ON event(op, at);
+CREATE INDEX event_at      ON event(at);
+CREATE INDEX event_session ON event(session, id);
 
 -- Pairs filed as separate tasks although the duplicate check found a strong match
 -- (`add --new`). Grooming reports a pair until it is merged, linked as related, or one closes.
@@ -158,9 +171,10 @@ CREATE TABLE suspect (
   PRIMARY KEY (task_id, other_id)
 ) WITHOUT ROWID;
 
--- Full-text search. Maintained by the application whenever searchable fields change:
--- one row per task (rowid = task.id) and one per lesson (rowid = note.id).
--- These two tables are public for `tq query`:  ... WHERE task_search MATCH 'flaky login'
+-- Full-text search, maintained by the application whenever searchable fields change:
+-- one row per task (rowid = task.id) and one per lesson (rowid = note.id). `tags` holds
+-- keywords, aliases, labels and paths, space separated (store.SearchTags builds it).
+-- Both tables are public for `tq query`:  ... WHERE task_search MATCH 'flaky OR login'
 CREATE VIRTUAL TABLE task_search USING fts5(
   title, why, tags,
   tokenize = 'porter unicode61 remove_diacritics 2'
@@ -174,39 +188,46 @@ CREATE VIRTUAL TABLE lesson_search USING fts5(
 -- Documented views (the stable read interface for `tq query`).
 ------------------------------------------------------------------------------------------
 
--- Effective priority (rule 3): a task inherits the most urgent priority among its
--- ancestors and the tasks it blocks, transitively. Urgency flows from a live task to
--- its live children and to its live blockers, and only where it is an improvement.
+-- Effective priority (rule 3): a task inherits the most urgent priority among the live
+-- tasks that wait on it: its ancestors and the tasks it blocks, transitively.
+-- A row exists only for a task that some live waiter makes more urgent; `p` is the
+-- inherited priority. The recursion is seeded from edges that carry urgency and every
+-- step names the recursive table first: CROSS JOIN pins the join order, without which
+-- SQLite scans every task per row (seconds instead of milliseconds on a large store).
 CREATE VIEW task_urgency AS
 WITH RECURSIVE flow(id, p) AS (
-  SELECT id, priority FROM task WHERE status IN ('open','active') AND priority < 3
+  SELECT c.id, t.priority
+    FROM task c INDEXED BY task_parent CROSS JOIN task t ON t.id = c.parent_id
+   WHERE c.parent_id IS NOT NULL AND c.status IN ('open','active')
+     AND t.status IN ('open','active') AND c.priority > t.priority
+  UNION
+  SELECT b.id, t.priority
+    FROM link l CROSS JOIN task t ON t.id = l.dst CROSS JOIN task b ON b.id = l.src
+   WHERE l.kind = 'blocks' AND t.status IN ('open','active')
+     AND b.status IN ('open','active') AND b.priority > t.priority
   UNION
   SELECT c.id, f.p
-    FROM flow f JOIN task c ON c.parent_id = f.id
+    FROM flow f CROSS JOIN task c INDEXED BY task_parent ON c.parent_id = f.id
    WHERE c.status IN ('open','active') AND c.priority > f.p
   UNION
   SELECT b.id, f.p
-    FROM flow f JOIN link l ON l.kind = 'blocks' AND l.dst = f.id
-                JOIN task b ON b.id = l.src
+    FROM flow f CROSS JOIN link l ON l.kind = 'blocks' AND l.dst = f.id
+                CROSS JOIN task b ON b.id = l.src
    WHERE b.status IN ('open','active') AND b.priority > f.p
 )
 SELECT id, MIN(p) AS p FROM flow GROUP BY id;
 
--- One row per task with its derived state. `state` is one of:
---   done, canceled, active,
+-- Derived state per task, without the urgency computation (cheap for single lookups).
+--   done, canceled, active   the stored status
 --   stuck        open; the retry cap raised a problem that is still unanswered
 --   waiting      open; has an open question
 --   blocked      open; has a blocker that is not closed
 --   goal         open; has children that are not closed
 --   no-criteria  open; nothing else in the way but no done-when criteria
 --   ready        open and claimable (rule 1)
-CREATE VIEW tasks AS
+CREATE VIEW task_state AS
 SELECT
-  t.id                                   AS id,
-  'T-' || t.id                           AS ref,
-  t.title                                AS title,
-  t.why                                  AS why,
-  t.status                               AS status,
+  t.id AS id,
   CASE
     WHEN t.status <> 'open' THEN t.status
     WHEN EXISTS (SELECT 1 FROM question q
@@ -217,13 +238,24 @@ SELECT
     WHEN EXISTS (SELECT 1 FROM link l JOIN task b ON b.id = l.src
                   WHERE l.kind = 'blocks' AND l.dst = t.id AND b.status IN ('open','active'))
       THEN 'blocked'
-    WHEN EXISTS (SELECT 1 FROM task c
+    WHEN EXISTS (SELECT 1 FROM task c INDEXED BY task_parent
                   WHERE c.parent_id = t.id AND c.status IN ('open','active'))
       THEN 'goal'
     WHEN NOT EXISTS (SELECT 1 FROM criterion k WHERE k.task_id = t.id)
       THEN 'no-criteria'
     ELSE 'ready'
-  END                                    AS state,
+  END AS state
+FROM task t;
+
+-- One row per task with its derived state and effective priority.
+CREATE VIEW tasks AS
+SELECT
+  t.id                                   AS id,
+  'T-' || t.id                           AS ref,
+  t.title                                AS title,
+  t.why                                  AS why,
+  t.status                               AS status,
+  s.state                                AS state,
   t.priority                             AS priority,
   COALESCE(u.p, t.priority)              AS effective_priority,
   t.parent_id                            AS parent,
@@ -236,17 +268,21 @@ SELECT
   (t.origin_kind = 'person' OR t.origin_for IS NOT NULL) AS filed_by_person,
   t.claim_session                        AS claim_session,
   t.claim_actor                          AS claim_actor,
-  datetime(t.claimed_at, 'unixepoch')    AS claimed_at,
-  datetime(t.claim_expires, 'unixepoch') AS claim_expires_at,
+  strftime('%Y-%m-%dT%H:%M:%SZ', t.claimed_at, 'unixepoch')    AS claimed_at,
+  strftime('%Y-%m-%dT%H:%M:%SZ', t.claim_expires, 'unixepoch') AS claim_expires_at,
   t.outcome                              AS outcome,
   t.evidence                             AS evidence,
   t.closed_by                            AS closed_by,
-  datetime(t.created_at, 'unixepoch')    AS created_at,
-  datetime(t.updated_at, 'unixepoch')    AS updated_at,
-  datetime(t.closed_at, 'unixepoch')     AS closed_at
-FROM task t LEFT JOIN task_urgency u ON u.id = t.id;
+  strftime('%Y-%m-%dT%H:%M:%SZ', t.created_at, 'unixepoch')    AS created_at,
+  strftime('%Y-%m-%dT%H:%M:%SZ', t.updated_at, 'unixepoch')    AS updated_at,
+  strftime('%Y-%m-%dT%H:%M:%SZ', t.closed_at, 'unixepoch')     AS closed_at
+FROM task t
+JOIN task_state s ON s.id = t.id
+LEFT JOIN task_urgency u ON u.id = t.id;
 
--- The ready queue in hand-out order (rule 3): effective priority, then age.
+-- The ready queue in hand-out order (rule 3): effective priority, then age, then id.
+-- The ORDER BY holds for a plain SELECT from this view; a query that joins it must
+-- restate the order.
 CREATE VIEW ready AS
 SELECT * FROM tasks WHERE state = 'ready'
 ORDER BY effective_priority, created_at, id;
@@ -272,7 +308,7 @@ SELECT id, dup_of, 'duplicate-of' FROM task WHERE dup_of IS NOT NULL;
 
 CREATE VIEW notes AS
 SELECT id, task_id AS task, kind, body, auto, actor, actor_kind, session,
-       datetime(created_at, 'unixepoch') AS created_at
+       strftime('%Y-%m-%dT%H:%M:%SZ', created_at, 'unixepoch') AS created_at
 FROM note WHERE kind <> 'lesson';
 
 CREATE VIEW lessons AS
@@ -282,18 +318,26 @@ SELECT n.id AS id, 'L-' || n.id AS ref, n.lesson_kind AS kind, n.body AS body,
        (SELECT group_concat(value, ', ') FROM note_tag g WHERE g.note_id = n.id AND g.kind = 'label')   AS labels,
        (SELECT group_concat(value, ', ') FROM note_tag g WHERE g.note_id = n.id AND g.kind = 'path')    AS paths,
        n.actor AS actor, n.session AS session,
-       datetime(n.created_at, 'unixepoch') AS created_at
+       strftime('%Y-%m-%dT%H:%M:%SZ', n.created_at, 'unixepoch') AS created_at
 FROM note n WHERE n.kind = 'lesson';
 
+-- `open` is 1 while the question still needs a person: unanswered, and its task (if it
+-- has one) is live.
 CREATE VIEW questions AS
-SELECT id, 'Q-' || id AS ref, task_id AS task, kind, text, status, answer, resolution, source,
-       asked_actor, asked_kind, asked_session,
-       datetime(asked_at, 'unixepoch') AS asked_at,
-       answered_actor, answered_for,
-       datetime(answered_at, 'unixepoch') AS answered_at
-FROM question;
+SELECT q.id AS id, 'Q-' || q.id AS ref, q.task_id AS task, q.kind AS kind, q.text AS text,
+       q.status AS status,
+       (q.status = 'open' AND (q.task_id IS NULL OR EXISTS (
+          SELECT 1 FROM task t WHERE t.id = q.task_id AND t.status IN ('open','active')))) AS open,
+       q.answer AS answer, q.source AS source,
+       q.asked_actor AS asked_actor, q.asked_kind AS asked_kind, q.asked_session AS asked_session,
+       strftime('%Y-%m-%dT%H:%M:%SZ', q.asked_at, 'unixepoch') AS asked_at,
+       q.answered_actor AS answered_actor, q.answered_for AS answered_for,
+       strftime('%Y-%m-%dT%H:%M:%SZ', q.answered_at, 'unixepoch') AS answered_at
+FROM question q;
+
+CREATE VIEW open_questions AS SELECT * FROM questions WHERE open;
 
 CREATE VIEW events AS
-SELECT id, datetime(at, 'unixepoch') AS at, actor, actor_kind, session, op,
-       task_id AS task, question_id AS question, note_id AS note, data
+SELECT id, strftime('%Y-%m-%dT%H:%M:%SZ', at, 'unixepoch') AS at, actor, actor_kind, session, op,
+       task_id AS task, question_id AS question, note_id AS note, summary, data
 FROM event;

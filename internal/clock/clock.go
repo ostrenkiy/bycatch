@@ -27,16 +27,17 @@ func System() Clock { return system{} }
 
 type file struct{ path string }
 
-// Now reads unix seconds from the file. If the file is missing or unreadable it falls
-// back to the wall clock rather than failing the command.
+// Now reads unix seconds from the file. A file that was named but cannot be read or
+// parsed is a hard error: silently falling back to the wall clock would make a test pass
+// or fail for the wrong reason.
 func (f file) Now() time.Time {
 	b, err := os.ReadFile(f.path)
 	if err != nil {
-		return time.Now().UTC()
+		panic("clock file " + f.path + ": " + err.Error())
 	}
 	n, err := strconv.ParseInt(strings.TrimSpace(string(b)), 10, 64)
 	if err != nil {
-		return time.Now().UTC()
+		panic("clock file " + f.path + ": want unix seconds, got " + strconv.Quote(strings.TrimSpace(string(b))))
 	}
 	return time.Unix(n, 0).UTC()
 }

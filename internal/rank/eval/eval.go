@@ -36,6 +36,7 @@ type Task struct {
 	Title    string   `json:"title"`
 	Why      string   `json:"why,omitempty"`
 	Keywords []string `json:"keywords,omitempty"`
+	Aliases  []string `json:"aliases,omitempty"` // titles of earlier reports folded into this task
 	Paths    []string `json:"paths,omitempty"`
 	Labels   []string `json:"labels,omitempty"`
 }
@@ -124,7 +125,7 @@ func Run(ctx context.Context, r rank.Ranker, f *Fixture, dir string) (Result, er
 			return 0, err
 		}
 		id, _ := x.LastInsertId()
-		for kind, vals := range map[string][]string{"keyword": t.Keywords, "path": t.Paths, "label": t.Labels} {
+		for kind, vals := range map[string][]string{"keyword": t.Keywords, "alias": t.Aliases, "path": t.Paths, "label": t.Labels} {
 			for _, v := range vals {
 				if _, err := db.ExecContext(ctx,
 					`INSERT OR IGNORE INTO tag(task_id, kind, value) VALUES(?, ?, ?)`, id, kind, v); err != nil {
@@ -134,7 +135,7 @@ func Run(ctx context.Context, r rank.Ranker, f *Fixture, dir string) (Result, er
 		}
 		_, err = db.ExecContext(ctx,
 			`INSERT INTO task_search(rowid, title, why, tags) VALUES(?, ?, ?, ?)`,
-			id, t.Title, t.Why, store.SearchTags(t.Keywords, nil, t.Labels, t.Paths))
+			id, t.Title, t.Why, store.SearchTags(t.Keywords, t.Aliases, t.Labels, t.Paths))
 		return id, err
 	}
 
