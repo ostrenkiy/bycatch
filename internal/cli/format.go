@@ -14,16 +14,27 @@ import (
 // a task line is `ID  pN  "title"` followed by facts, a priority raised by inheritance
 // reads p3→p0, titles are cut to 80 characters in lists, and times are relative to the
 // clock seam. Wording is each command's own; these shapes are not.
+//
+// The shapes also keep stored text in its place. A field that is one line by definition
+// (a title, an outcome, a name, a label, a path, a keyword, an actor, a session) is
+// printed on one line whatever it holds, here and in every command file: bare through
+// flat, or in quotes through title or quote. A line break inside it can then not pass
+// for the next line of the output, nor a tab for the next column. What any other
+// character looks like is not decided here: the writer every command prints through
+// makes control characters and invisible ones visible (sanitize.go).
 
 // titleWidth is where a title is cut in a list.
 const titleWidth = 80
 
-// quote puts s in double quotes for display, on one line: quotes, backslashes and
-// control characters are escaped, everything printable is kept as it is.
+// quote puts s in double quotes for display, on one line: quotes, backslashes, control
+// characters and invisible ones are escaped (a line break reads \n, a tab \t),
+// everything printable is kept as it is.
 func quote(s string) string { return strconv.Quote(s) }
 
 // oneLine folds s onto a single line: every run of white space that holds a line break
-// becomes one space.
+// becomes one space, and white space at either end goes. A tab stays: use oneLine for
+// text that goes on into quote, where the tab reads \t, and flat for text that is
+// printed bare.
 func oneLine(s string) string {
 	if !strings.ContainsAny(s, "\n\r") {
 		return strings.TrimSpace(s)
@@ -33,6 +44,31 @@ func oneLine(s string) string {
 	for _, l := range lines {
 		if l = strings.TrimSpace(l); l != "" {
 			kept = append(kept, l)
+		}
+	}
+	return strings.Join(kept, " ")
+}
+
+// flat renders text that is printed bare on one line: every run of white space that
+// holds a line break or a tab becomes one space, and white space at either end goes.
+//
+// A line break and a tab are the two characters the writer behind every command lets
+// through as they are, and the two that would cut a line in two or push what follows
+// out of its column; every other control character stays in the text and is printed in
+// escaped form. Print every field that is one line by definition through flat (an
+// outcome, a name, a label, a path, a keyword, an actor, a session), or in quotes
+// through title or quote. It also puts free text on one line where a list has one line
+// for it (a reason, the body of a lesson).
+func flat(s string) string {
+	s = oneLine(s)
+	if !strings.Contains(s, "\t") {
+		return s
+	}
+	parts := strings.Split(s, "\t")
+	kept := parts[:0]
+	for _, part := range parts {
+		if part = strings.TrimSpace(part); part != "" {
+			kept = append(kept, part)
 		}
 	}
 	return strings.Join(kept, " ")
@@ -51,6 +87,8 @@ func cut(s string, n int) string {
 }
 
 // title renders a task title for a list: on one line, cut to 80 characters, in quotes.
+// A line break in it becomes a space; a tab, and anything else that is not printable,
+// reads as its escape.
 func title(s string) string { return quote(cut(oneLine(s), titleWidth)) }
 
 // prio renders a priority. One that inheritance raised shows both ends: p3→p0.
@@ -105,25 +143,28 @@ func questionLine(q api.Question, fact ...string) string {
 
 // lessonLine renders one lesson on one line: `L-3 gotcha: tests share a clock`.
 func lessonLine(l api.Lesson) string {
-	return l.ID + " " + l.Kind + ": " + oneLine(l.Body)
+	return l.ID + " " + l.Kind + ": " + flat(l.Body)
 }
 
 // noteLine renders one note with who wrote it and when, relative to now:
 // `progress a3f2 5h ago: bisected to commit 4e1f`. Further lines of the body follow as
-// they are; indent them with field.
+// they are; indent them with field. The author, a session or an actor, stays on the
+// first line whatever it holds.
 func noteLine(now time.Time, n api.Note) string {
 	who := shortSession(n.Session)
 	if who == "" {
-		who = n.Actor
+		who = flat(n.Actor)
 	}
 	return n.Kind + " " + who + " " + ago(now, n.CreatedAt) + ": " + strings.TrimSpace(n.Body)
 }
 
 // shortSession renders a session id for a line of text. Harness session ids are 36
 // characters of UUID; eight identify a session well enough to read, and --json carries
-// the whole id. Short ids, such as the fallback wt-1a2b3c4d, stay as they are.
+// the whole id. Short ids, such as the fallback wt-1a2b3c4d, stay as they are. A session
+// is one line by definition and is printed as one.
 func shortSession(id string) string {
 	const keep, longest = 8, 12
+	id = flat(id)
 	if utf8.RuneCountInString(id) <= longest {
 		return id
 	}
@@ -174,11 +215,31 @@ const maxPad = 40
 
 // table lines rows up in columns separated by two spaces. The last cell of a row is
 // never padded and trailing blanks are dropped.
+//
+// A row is one line. A cell is expected to arrive as one (through title, flat or the
+// like); a line break or a tab that is still in it is printed as a space, so that a
+// row stays a row and a column a column whatever a command hands in.
 type table struct {
 	rows [][]string
 }
 
-func (t *table) add(cells ...string) { t.rows = append(t.rows, cells) }
+// inCell replaces what would take a cell off its row or out of its column.
+var inCell = strings.NewReplacer("\r\n", " ", "\n", " ", "\r", " ", "\t", " ")
+
+func (t *table) add(cells ...string) {
+	for i, cell := range cells {
+		if !strings.ContainsAny(cell, "\n\r\t") {
+			continue
+		}
+		// A copy: the caller's own slice stays as it was.
+		cells = append([]string(nil), cells...)
+		for j := i; j < len(cells); j++ {
+			cells[j] = inCell.Replace(cells[j])
+		}
+		break
+	}
+	t.rows = append(t.rows, cells)
+}
 
 func (t *table) String() string {
 	var widths []int

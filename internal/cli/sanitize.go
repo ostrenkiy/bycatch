@@ -1,0 +1,253 @@
+package cli
+
+import (
+	"io"
+	"unicode"
+	"unicode/utf16"
+	"unicode/utf8"
+)
+
+// Most of what the command line prints is not its own text. Titles, notes, names,
+// outcomes, the cells of a query and the messages of errors were written by other
+// sessions and other people, or arrive from a server. That text is data and is printed
+// as data (DESIGN section 7): a terminal must never receive an escape sequence that a
+// task title carried, and a reader must never be shown text in another order, or less
+// text, than is there.
+//
+// So everything written to stdout and stderr in text mode passes a sanitizer, and the
+// JSON document passes escapeJSON. Both make the same runes visible instead of sending
+// them as they are:
+//
+//	C0 controls and DEL        \x1b        every one but newline and tab; a carriage
+//	                                       return is \x0d
+//	C1 controls                \u0085      U+0080 to U+009F
+//	format characters          \u202e      category Cf: the bidi controls, zero-width
+//	                           \U000e0041  space and joiners, the byte order mark, the
+//	                                       soft hyphen, the invisible tag characters
+//	line and paragraph         \u2028      U+2028 and U+2029, which some terminals and
+//	separator                              most editors treat as a line break
+//	bytes that are not UTF-8   \xff        one escape per byte
+//
+// Everything else is printed unchanged: letters with accents, CJK, symbols, emoji,
+// combining marks and variation selectors, and every kind of space that has a width.
+//
+// There are no exceptions among the format characters. The zero-width joiner (U+200D)
+// is one of them, so an emoji that is a joined sequence prints as its parts with \u200d
+// between them, and the non-joiner that Persian and some Indic text use prints as
+// \u200c. A rule that told a harmless invisible character from a harmful one by its
+// neighbours would be a table to keep right; this one is a category. --json carries the
+// same text exactly, escaped the way JSON escapes.
+//
+// The escapes are for the eye, not for a parser: a backslash that was in the text is
+// printed as it is, so the text `\x1b` and an escaped escape character look alike.
+
+// escapes reports whether r is printed in escaped form.
+func escapes(r rune) bool {
+	switch {
+	case r == '\n' || r == '\t':
+		return false
+	case r < 0x20 || r == 0x7f: // C0 controls and DEL
+		return true
+	case r < 0x80:
+		return false
+	case r <= 0x9f: // C1 controls
+		return true
+	case r < 0xad: // nothing below the soft hyphen is a format character
+		return false
+	case r == 0x2028 || r == 0x2029: // line separator, paragraph separator
+		return true
+	}
+	return unicode.Is(unicode.Cf, r)
+}
+
+const hexDigits = "0123456789abcdef"
+
+// appendEscaped appends the visible form of r for text: \x1b below U+0080, \u202e up
+// to U+FFFF, \U000e0041 beyond.
+func appendEscaped(dst []byte, r rune) []byte {
+	switch {
+	case r < 0x80:
+		return appendEscapedByte(dst, byte(r))
+	case r <= 0xffff:
+		return appendHex4(append(dst, '\\', 'u'), r)
+	default:
+		return appendHex4(appendHex4(append(dst, '\\', 'U'), r>>16), r&0xffff)
+	}
+}
+
+// appendEscapedByte appends \xNN: a control character, or a byte that belongs to no
+// UTF-8 encoding.
+func appendEscapedByte(dst []byte, b byte) []byte {
+	return append(dst, '\\', 'x', hexDigits[b>>4], hexDigits[b&0xf])
+}
+
+func appendHex4(dst []byte, v rune) []byte {
+	return append(dst, hexDigits[v>>12&0xf], hexDigits[v>>8&0xf], hexDigits[v>>4&0xf], hexDigits[v&0xf])
+}
+
+// sanitizer is the writer in front of a terminal. It passes what it is given through,
+// with the runes that escapes names replaced by their visible form.
+//
+// It keeps nothing back but the first bytes of a rune whose rest has not arrived: a
+// writer above it (a buffer that fills up, a copy in chunks) may cut a rune in two, and
+// the two halves must come out as the rune they are. A complete line that goes in comes
+// out at once. It is not safe for concurrent use; output serialises its writers.
+type sanitizer struct {
+	w    io.Writer
+	held [utf8.UTFMax - 1]byte // the start of a rune that was cut off by the end of a Write
+	n    int                   // how many bytes of held are in use
+	buf  []byte                // scratch for output that has escapes in it
+}
+
+func newSanitizer(w io.Writer) *sanitizer { return &sanitizer{w: w} }
+
+// maxScratch is the largest scratch buffer kept between writes.
+const maxScratch = 64 << 10
+
+// Write implements io.Writer. A write that needs no escape is passed on as it is,
+// without a copy.
+func (s *sanitizer) Write(p []byte) (int, error) {
+	if len(p) == 0 {
+		return 0, nil
+	}
+	data := p
+	if s.n > 0 {
+		// The start of a rune is waiting: put it in front of what came now.
+		data = make([]byte, 0, s.n+len(p))
+		data = append(append(data, s.held[:s.n]...), p...)
+		s.n = 0
+	}
+	out, rest := s.visible(data)
+	s.n = copy(s.held[:], rest)
+	if len(out) == 0 {
+		return len(p), nil
+	}
+	if _, err := s.w.Write(out); err != nil {
+		return 0, err
+	}
+	return len(p), nil
+}
+
+// finish writes what is still held, when nothing more will be written. Bytes that
+// waited for the rest of a rune that never came are not a rune: each comes out as \xNN.
+// The sanitizer can be written to again afterwards.
+func (s *sanitizer) finish() error {
+	if s.n == 0 {
+		return nil
+	}
+	var out []byte
+	for _, b := range s.held[:s.n] {
+		out = appendEscapedByte(out, b)
+	}
+	s.n = 0
+	_, err := s.w.Write(out)
+	return err
+}
+
+// visible returns data in its printed form, and the bytes at its end that are the start
+// of a rune and nothing more yet (at most three). When nothing has to be escaped the
+// result is data itself.
+func (s *sanitizer) visible(data []byte) (out, rest []byte) {
+	buf := s.buf[:0]
+	copied := 0 // data[:copied] is in buf; meaningful once changed is set
+	changed := false
+	escape := func(i int) {
+		buf = append(buf, data[copied:i]...)
+		changed = true
+	}
+
+	i := 0
+	for i < len(data) {
+		b := data[i]
+		if b < utf8.RuneSelf {
+			if (b >= 0x20 && b != 0x7f) || b == '\n' || b == '\t' {
+				i++
+				continue
+			}
+			escape(i)
+			buf = appendEscapedByte(buf, b)
+			i++
+			copied = i
+			continue
+		}
+		if !utf8.FullRune(data[i:]) {
+			break // the rest of this rune comes with the next Write, or never
+		}
+		r, size := utf8.DecodeRune(data[i:])
+		switch {
+		case r == utf8.RuneError && size == 1:
+			escape(i)
+			buf = appendEscapedByte(buf, b)
+			copied = i + size
+		case escapes(r):
+			escape(i)
+			buf = appendEscaped(buf, r)
+			copied = i + size
+		}
+		i += size
+	}
+
+	rest = data[i:]
+	if !changed {
+		return data[:i], rest
+	}
+	buf = append(buf, data[copied:i]...)
+	if cap(buf) <= maxScratch {
+		s.buf = buf[:0]
+	} else {
+		s.buf = nil
+	}
+	return buf, rest
+}
+
+// escapeJSON rewrites a JSON document so that it holds none of the runes that escapes
+// names. encoding/json has taken care of the C0 controls and of bytes that are not
+// UTF-8; DEL, the C1 controls and the format characters it writes as they are. They can
+// only stand inside a string, where \uXXXX means the same rune, so the document decodes
+// to the same values as before. A document that needs nothing is returned as it is.
+func escapeJSON(doc []byte) []byte {
+	i := nextJSONEscape(doc, 0)
+	if i < 0 {
+		return doc
+	}
+	out := make([]byte, 0, len(doc)+32)
+	for last := 0; ; {
+		out = append(out, doc[last:i]...)
+		// A byte that is not UTF-8 decodes to the replacement character, which is what
+		// the encoder would have made of it. The encoder leaves none; this is the net.
+		r, size := utf8.DecodeRune(doc[i:])
+		out = appendJSONEscape(out, r)
+		last = i + size
+		if i = nextJSONEscape(doc, last); i < 0 {
+			return append(out, doc[last:]...)
+		}
+	}
+}
+
+// nextJSONEscape returns the index, at or after from, of the first rune of a JSON
+// document that escapeJSON rewrites, or -1. Nothing below DEL is its business: outside
+// strings that is the syntax of the document, inside them the encoder has escaped it.
+func nextJSONEscape(doc []byte, from int) int {
+	for i := from; i < len(doc); {
+		if doc[i] < 0x7f {
+			i++
+			continue
+		}
+		r, size := utf8.DecodeRune(doc[i:])
+		if (r == utf8.RuneError && size == 1) || escapes(r) {
+			return i
+		}
+		i += size
+	}
+	return -1
+}
+
+// appendJSONEscape appends r as JSON spells an escaped rune: \uXXXX, and a surrogate
+// pair beyond U+FFFF.
+func appendJSONEscape(dst []byte, r rune) []byte {
+	if r > 0xffff {
+		hi, lo := utf16.EncodeRune(r)
+		return appendHex4(append(appendHex4(append(dst, '\\', 'u'), hi), '\\', 'u'), lo)
+	}
+	return appendHex4(append(dst, '\\', 'u'), r)
+}

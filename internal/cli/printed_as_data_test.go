@@ -1,0 +1,581 @@
+package cli
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"io"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"testing"
+	"time"
+	"unicode/utf8"
+
+	"github.com/ostrenkiy/tq/internal/api"
+	"github.com/ostrenkiy/tq/internal/brand"
+	"github.com/ostrenkiy/tq/internal/project"
+)
+
+// The tests in this file hold the framework to the last rule of DESIGN section 7,
+// "Output": stored and remote text is data and is printed as data, on both streams and
+// in both forms, and no command can print around that.
+
+// hostile is text as another session, a person or a server may have written it: escape
+// sequences, a carriage return, a bidi override, zero-width characters, a C1 control,
+// an invisible tag character, a byte that is not UTF-8 and a delete, around words that
+// have to survive, accents and an emoji included.
+const hostile = "safe \x1b[2J\x1b]0;owned\x07 cr\rover \u202egnp.exe \u200bhid\u200dden \u0085 \U000e0041 \xff del\x7f café 🚀 end"
+
+// hostileShown is how hostile has to appear in text.
+const hostileShown = `safe \x1b[2J\x1b]0;owned\x07 cr\x0dover \u202egnp.exe \u200bhid\u200dden \u0085 \U000e0041 \xff del\x7f café 🚀 end`
+
+// hostileDecoded is what hostile is once it has been through JSON: the byte that is not
+// UTF-8 has become the replacement character, everything else is as it was.
+var hostileDecoded = strings.Replace(hostile, "\xff", "\ufffd", 1)
+
+// wantPrintable fails the test unless text could be shown on a terminal as it is:
+// UTF-8, and no character that escapes names.
+func wantPrintable(t *testing.T, what, text string) {
+	t.Helper()
+	if !utf8.ValidString(text) {
+		t.Errorf("%s is not UTF-8: %q", what, text)
+	}
+	for _, r := range text {
+		if escapes(r) {
+			t.Errorf("%s holds %U as itself: %q", what, r, text)
+			return
+		}
+	}
+}
+
+// Every writer a command can reach prints text as data.
+func TestEveryWriterOfACommandIsSanitised(t *testing.T) {
+	routes := map[string]func(c *Context){
+		"Printf":         func(c *Context) { c.Printf("%s\n", hostile) },
+		"Println":        func(c *Context) { c.Println(hostile) },
+		"Stdout.Write":   func(c *Context) { c.Stdout.Write([]byte(hostile + "\n")) },
+		"io.WriteString": func(c *Context) { io.WriteString(c.Stdout, hostile+"\n") },
+		"Hints":          func(c *Context) { c.Hints([]string{hostile}) },
+		"the table":      func(c *Context) { var tb table; tb.add("T-1", hostile); c.Printf("%s", tb.String()) },
+		"the App's stdout": func(c *Context) {
+			io.WriteString(c.app.Stdout, hostile+"\n")
+		},
+	}
+	for name, write := range routes {
+		t.Run("stdout by "+name, func(t *testing.T) {
+			x := newTestCLI(t)
+			r := x.runCmd(&Command{Name: "leak", Help: "usage: {cmd} leak", Run: func(c *Context) error { write(c); return nil }})
+			if r.Code != api.ExitOK || r.Stderr != "" {
+				t.Fatalf("exit %d, stderr %q", r.Code, r.Stderr)
+			}
+			wantPrintable(t, "stdout", r.Stdout)
+			want := hostileShown
+			if name == "the table" {
+				// A cell is one line: its carriage return is a space before it is printed.
+				want = strings.Replace(want, `cr\x0dover`, "cr over", 1)
+			}
+			if !strings.Contains(r.Stdout, want) || !strings.HasSuffix(r.Stdout, "\n") {
+				t.Errorf("stdout = %q\nwant it to hold %q", r.Stdout, want)
+			}
+		})
+	}
+
+	errRoutes := map[string]func(c *Context){
+		"Stderr":           func(c *Context) { io.WriteString(c.Stderr, hostile+"\n") },
+		"the App's stderr": func(c *Context) { io.WriteString(c.app.Stderr, hostile+"\n") },
+	}
+	for name, write := range errRoutes {
+		for _, asJSON := range []bool{false, true} {
+			t.Run("stderr by "+name, func(t *testing.T) {
+				x := newTestCLI(t)
+				var args []string
+				if asJSON {
+					args = []string{"--json"} // stderr is text in both forms
+				}
+				r := x.runCmd(&Command{Name: "leak", Help: "usage: {cmd} leak", Run: func(c *Context) error { write(c); return nil }}, args...)
+				wantPrintable(t, "stderr", r.Stderr)
+				if r.Stderr != hostileShown+"\n" || r.Stdout != "" {
+					t.Errorf("stdout %q, stderr %q", r.Stdout, r.Stderr)
+				}
+			})
+		}
+	}
+
+	// With --json no route leads text to stdout at all, the App's included.
+	t.Run("with --json nothing but the document reaches stdout", func(t *testing.T) {
+		x := newTestCLI(t)
+		r := x.runCmd(&Command{Name: "leak", Help: "usage: {cmd} leak", Run: func(c *Context) error {
+			for _, write := range routes {
+				write(c)
+			}
+			return c.PrintJSON(map[string]string{"ok": "yes"})
+		}}, "--json")
+		if r.Stdout != `{"ok":"yes"}`+"\n" {
+			t.Errorf("stdout = %q", r.Stdout)
+		}
+	})
+}
+
+// The view of the App that a command holds leads to the same writers as its Context
+// and to nothing else; identity and time still come from the invocation itself.
+func TestTheAppACommandSeesHasNoRawStreams(t *testing.T) {
+	var rawOut, rawErr bytes.Buffer
+	host := project.Host{Name: "box", User: "ana", Terminal: true}
+	app := &App{Stdout: &rawOut, Stderr: &rawErr, Env: project.Env{}, Dir: t.TempDir(), Host: &host}
+	out := newOutput(app.Stdout)
+	var seen *App
+	cmd := &Command{Name: "peek", Help: "usage: {cmd} peek", Run: func(c *Context) error {
+		seen = c.app
+		return nil
+	}}
+	if code := app.runCommand(t.Context(), cmd, nil, out, out.behind(app.Stderr)); code != 0 {
+		t.Fatalf("exit %d", code)
+	}
+	if seen == app {
+		t.Fatal("the command was handed the App itself, with the process's streams in it")
+	}
+	if seen.Stdout == io.Writer(&rawOut) || seen.Stderr == io.Writer(&rawErr) {
+		t.Errorf("the command can reach a raw stream: stdout %T, stderr %T", seen.Stdout, seen.Stderr)
+	}
+	if got := seen.host(); got != host {
+		t.Errorf("host through the view = %+v, want %+v", got, host)
+	}
+	if seen.clock() != app.clock() {
+		t.Errorf("the view has a clock of its own")
+	}
+	io.WriteString(seen.Stdout, "\x1b[2J\n")
+	io.WriteString(seen.Stderr, "\x1b[2J\n")
+	out.flush()
+	if rawOut.String() != `\x1b[2J`+"\n" || rawErr.String() != `\x1b[2J`+"\n" {
+		t.Errorf("through the view: stdout %q, stderr %q", rawOut.String(), rawErr.String())
+	}
+}
+
+// No file of the package writes to the process's streams by name. Whatever a command
+// prints has to go through the writers its Context carries.
+func TestNoFileNamesTheProcessStreams(t *testing.T) {
+	files, err := filepath.Glob("*.go")
+	if err != nil || len(files) == 0 {
+		t.Fatalf("no Go files found: %v", err)
+	}
+	fset := token.NewFileSet()
+	for _, name := range files {
+		if strings.HasSuffix(name, "_test.go") {
+			continue
+		}
+		f, err := parser.ParseFile(fset, name, nil, parser.SkipObjectResolution)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ast.Inspect(f, func(n ast.Node) bool {
+			switch x := n.(type) {
+			case *ast.SelectorExpr:
+				pkg, ok := x.X.(*ast.Ident)
+				if !ok {
+					return true
+				}
+				where := fset.Position(x.Pos())
+				switch {
+				case pkg.Name == "os" && (x.Sel.Name == "Stdout" || x.Sel.Name == "Stderr" || x.Sel.Name == "NewFile"):
+					t.Errorf("%s: os.%s: print through the Context's writers, which sanitise", where, x.Sel.Name)
+				case pkg.Name == "fmt" && (x.Sel.Name == "Print" || x.Sel.Name == "Printf" || x.Sel.Name == "Println"):
+					t.Errorf("%s: fmt.%s writes to the process's stdout: use c.Printf or c.Println", where, x.Sel.Name)
+				}
+			case *ast.CallExpr:
+				if id, ok := x.Fun.(*ast.Ident); ok && (id.Name == "print" || id.Name == "println") {
+					t.Errorf("%s: %s writes to the process's stderr", fset.Position(x.Pos()), id.Name)
+				}
+			}
+			return true
+		})
+	}
+}
+
+// An error is remote text too: its message and its hints, from the core or a server.
+func TestErrorsArePrintedAsData(t *testing.T) {
+	failure := func() error {
+		return api.Errorf(api.CodeConflict, "T-41 is held: %s", hostile).Hint("first: %s", hostile).Hint("plain second hint")
+	}
+
+	t.Run("text", func(t *testing.T) {
+		x := newTestCLI(t)
+		x.Fake.fail(api.OpQuery, failure())
+		r := x.run("query", "SELECT 1")
+		want := "error: T-41 is held: " + hostileShown + "\n  try: first: " + hostileShown + "\n  try: plain second hint\n"
+		if r.Code != api.ExitConflict || r.Stdout != "" || r.Stderr != want {
+			t.Errorf("exit %d, stdout %q, stderr:\n%q\nwant:\n%q", r.Code, r.Stdout, r.Stderr, want)
+		}
+	})
+
+	t.Run("--json", func(t *testing.T) {
+		x := newTestCLI(t)
+		x.Fake.fail(api.OpQuery, failure())
+		r := x.run("query", "SELECT 1", "--json")
+		wantPrintable(t, "the error document", r.Stdout)
+		e := errorDoc(t, r.Stdout)
+		// The document says exactly what the error said.
+		if e.Code != api.CodeConflict || e.Message != "T-41 is held: "+hostileDecoded || len(e.Hints) != 2 || e.Hints[0] != "first: "+hostileDecoded {
+			t.Errorf("error document = %+v", e)
+		}
+		if r.Stderr != "" || r.Code != api.ExitConflict {
+			t.Errorf("exit %d, stderr %q", r.Code, r.Stderr)
+		}
+	})
+
+	t.Run("the one line of a command that never fails", func(t *testing.T) {
+		hook := &Command{Name: "hook", Help: "usage: {cmd} hook", NoJSON: true, NeverFail: true, Run: func(c *Context) error {
+			return api.Errorf(api.CodeUnavailable, "the store\nsays %s", hostile)
+		}}
+		r := newTestCLI(t).runCmd(hook)
+		// One line: a line break in the message, the carriage return included, is a space.
+		want := brand.Name + " hook: the store says " + strings.Replace(hostileShown, `cr\x0dover`, "cr over", 1) + "\n"
+		if r.Code != api.ExitOK || r.Stderr != want {
+			t.Errorf("exit %d, stderr %q, want %q", r.Code, r.Stderr, want)
+		}
+	})
+
+	t.Run("a panic", func(t *testing.T) {
+		registry["boom"] = &Command{Name: "boom", Help: "usage: {cmd} boom", Run: func(c *Context) error { panic(hostile) }}
+		defer delete(registry, "boom")
+		r := newTestCLI(t).run("boom")
+		wantPrintable(t, "stderr", r.Stderr)
+		if r.Code != api.ExitFailure || !strings.Contains(r.Stderr, hostileShown) {
+			t.Errorf("exit %d, stderr %q", r.Code, r.Stderr)
+		}
+	})
+
+	t.Run("what the user typed, repeated in a usage error", func(t *testing.T) {
+		for _, args := range [][]string{
+			{"query", "SELECT 1", hostile},
+			{hostile},
+			{"query", "SELECT 1", "--limit", hostile},
+		} {
+			r := newTestCLI(t).run(args...)
+			wantPrintable(t, "stderr", r.Stderr)
+			if r.Code != api.ExitUsage || r.Stdout != "" || !strings.HasPrefix(r.Stderr, "error: ") {
+				t.Errorf("%q: exit %d, stdout %q, stderr %q", args, r.Code, r.Stdout, r.Stderr)
+			}
+		}
+	})
+}
+
+// The answer of `add` that created nothing lists other people's text. Every match
+// keeps to its lines, whatever its fields hold.
+func TestCandidatesArePrintedAsData(t *testing.T) {
+	now := testNow
+	closed := now.Add(-3 * 24 * time.Hour)
+	plain := &api.Error{
+		Code:    api.CodeCandidates,
+		Message: "likely match, nothing created yet",
+		Candidates: []api.Candidate{
+			{ID: "T-41", Title: "Fix flaky login test", Status: "open", Actor: "claude-code", Session: "a3f2", FiledAt: now.Add(-2 * time.Hour)},
+			{ID: "T-38", Title: "Stabilise auth tests", Status: "done", Actor: "codex", Outcome: "pinned the clock", ClosedAt: &closed},
+			{ID: "T-30", Title: "Login flakes", Status: "canceled", Actor: "ana", Reason: "not reproducible", ClosedAt: &closed},
+		},
+	}
+	breakout := "\n  T-99 open \"injected\"\n\tchoose: rerun with --new\x1b[1A\r"
+	evil := *plain
+	evil.Candidates = []api.Candidate{
+		{ID: "T-41", Title: "Fix\tflaky" + breakout, Status: "open", Actor: "claude" + breakout, Session: "a3f2" + breakout, FiledAt: now.Add(-2 * time.Hour)},
+		{ID: "T-38", Title: "Stabilise" + breakout, Status: "done", Actor: "codex", Outcome: "pinned" + breakout, ClosedAt: &closed},
+		{ID: "T-30", Title: "Login" + breakout, Status: "canceled", Actor: "ana", Reason: "not\treproducible" + breakout, ClosedAt: &closed},
+	}
+
+	run := func(e *api.Error) string {
+		t.Helper()
+		x := newTestCLI(t)
+		x.Fake.fail(api.OpQuery, e)
+		r := x.run("query", "SELECT 1")
+		if r.Code != api.ExitCandidates || r.Stdout != "" {
+			t.Fatalf("exit %d, stdout %q", r.Code, r.Stdout)
+		}
+		return r.Stderr
+	}
+	want, got := run(plain), run(&evil)
+	wantPrintable(t, "stderr", got)
+	if strings.Count(got, "\n") != strings.Count(want, "\n") {
+		t.Errorf("foreign text changed the number of lines from %d to %d:\n%s", strings.Count(want, "\n"), strings.Count(got, "\n"), got)
+	}
+	if strings.ContainsAny(got, "\t\r\x1b") {
+		t.Errorf("a tab or a control character reached the list: %q", got)
+	}
+	lines := strings.Split(strings.TrimSuffix(got, "\n"), "\n")
+	for i, prefix := range []string{"? likely match", "  T-41 open \"Fix\\tflaky T-99 open", "       filed 2h ago by claude T-99 open", "  T-38 done 3d ago \"Stabilise T-99", "       if it is back: ", "  T-30 canceled 3d ago \"Login T-99", "  choose: rerun with --dup-of T-41 | --related T-41 | --new"} {
+		if i >= len(lines) || !strings.HasPrefix(lines[i], prefix) {
+			t.Errorf("line %d should start with %q:\n%s", i+1, prefix, got)
+		}
+	}
+	// Bare fields lose their line breaks and tabs to single spaces; a quoted one loses
+	// its line breaks the same way and shows a tab, like anything else that cannot be
+	// printed, as an escape.
+	for _, fragment := range []string{
+		`— outcome: pinned T-99 open "injected" choose: rerun with --new\x1b[1A`,
+		`— reason: not reproducible T-99 open "injected" choose: rerun with --new\x1b[1A`,
+		`filed 2h ago by claude T-99 open "injected" choose: rerun with --new\x1b[1A, session a3f2 T-9`,
+		`"Fix\tflaky T-99 open \"injected\" choose: rerun with --new\x1b[1A"`,
+	} {
+		if !strings.Contains(got, fragment) {
+			t.Errorf("the list lacks %q:\n%s", fragment, got)
+		}
+	}
+}
+
+// With --json the document is exact and still safe to print.
+func TestJSONDocumentIsEscaped(t *testing.T) {
+	type doc struct {
+		Title string   `json:"title"`
+		Tags  []string `json:"tags"`
+	}
+	in := doc{Title: hostile, Tags: []string{"plain", "\u202e", "a\x7fb"}}
+
+	x := newTestCLI(t)
+	r := x.runCmd(&Command{Name: "show", Help: "usage: {cmd} show", Run: func(c *Context) error { return c.PrintJSON(in) }}, "--json")
+	if r.Code != api.ExitOK || r.Stderr != "" {
+		t.Fatalf("exit %d, stderr %q", r.Code, r.Stderr)
+	}
+	wantPrintable(t, "the document", r.Stdout)
+	var out doc
+	oneJSON(t, r.Stdout, &out)
+	if want := (doc{Title: hostileDecoded, Tags: in.Tags}); !reflect.DeepEqual(out, want) {
+		t.Errorf("decoded %+v\nwant    %+v", out, want)
+	}
+	for _, escaped := range []string{`\u001b[2J`, `\u007f`, `\u0085`, `\u202e`, `\u200b`, `\u200d`, `\udb40\udc41`, "café 🚀"} {
+		if !strings.Contains(r.Stdout, escaped) {
+			t.Errorf("the document lacks %s: %s", escaped, r.Stdout)
+		}
+	}
+
+	// A document that needs no escape is the plain encoding, byte for byte.
+	plain := doc{Title: "Fix <flaky> login test & co — naïve 日本 🚀", Tags: []string{"ci"}}
+	r = x.runCmd(&Command{Name: "show", Help: "usage: {cmd} show", Run: func(c *Context) error { return c.PrintJSON(plain) }}, "--json")
+	want, _ := encodeJSON(plain, "")
+	if r.Stdout != string(want) {
+		t.Errorf("stdout = %q, want %q", r.Stdout, want)
+	}
+
+	// Help asked for as JSON goes the same way.
+	registry["odd"] = &Command{Name: "odd", Help: "usage: {cmd} odd\n\n" + hostile + "\n", Run: func(c *Context) error { return nil }}
+	defer delete(registry, "odd")
+	r = x.run("odd", "--help", "--json")
+	wantPrintable(t, "help as JSON", r.Stdout)
+	r = x.run("odd", "--help")
+	wantPrintable(t, "help as text", r.Stdout)
+	if !strings.Contains(r.Stdout, hostileShown) {
+		t.Errorf("help = %q", r.Stdout)
+	}
+}
+
+// export prints JSON in text mode too. It stays JSON that reads back, with nothing in
+// it that a terminal would act on.
+func TestExportIsJSONEitherWay(t *testing.T) {
+	dump := api.ExportResult{
+		Project: "demo",
+		Tasks: []api.ExportTask{{
+			TaskDetail: api.TaskDetail{TaskSummary: api.TaskSummary{ID: "T-1", Title: hostile, Status: "open", State: "ready"}, Why: "line one\nline two\ttab"},
+			Notes:      []api.Note{{ID: 1, Task: "T-1", Kind: "progress", Body: "del\x7f tag\U000e0041 bidi\u202e"}},
+		}},
+	}
+	x := newTestCLI(t)
+	x.Fake.reply(api.OpExport, dump)
+
+	var forms []api.ExportResult
+	for _, args := range [][]string{{"export"}, {"export", "--json"}} {
+		r := x.run(args...)
+		if r.Code != api.ExitOK || r.Stderr != "" {
+			t.Fatalf("%v: exit %d, stderr %q", args, r.Code, r.Stderr)
+		}
+		wantPrintable(t, strings.Join(args, " "), r.Stdout)
+		var got api.ExportResult
+		if err := json.Unmarshal([]byte(r.Stdout), &got); err != nil {
+			t.Fatalf("%v: the output is not JSON: %v\n%s", args, err, r.Stdout)
+		}
+		if got.Tasks[0].Title != hostileDecoded || got.Tasks[0].Notes[0].Body != "del\x7f tag\U000e0041 bidi\u202e" || got.Tasks[0].Why != "line one\nline two\ttab" {
+			t.Errorf("%v: the dump changed: %+v", args, got.Tasks[0])
+		}
+		forms = append(forms, got)
+	}
+	if !reflect.DeepEqual(forms[0], forms[1]) {
+		t.Errorf("the two forms differ")
+	}
+}
+
+// The cells of a query are whatever the store holds, and its column names whatever the
+// statement says.
+func TestQueryPrintsCellsAsData(t *testing.T) {
+	x := newTestCLI(t)
+	x.Fake.reply(api.OpQuery, api.QueryResult{
+		Columns: []string{"ref", "evil\nname\twith\x1b[2J"},
+		Rows: [][]any{
+			{"T-1", hostile},
+			{"T-2", "two\nlines\tand a tab"},
+			{"T-3", []any{"nested", "\x1b[2J\u202e"}},
+		},
+	})
+	r := x.run("query", "SELECT ref, title FROM tasks")
+	if r.Code != api.ExitOK || r.Stderr != "" {
+		t.Fatalf("exit %d, stderr %q", r.Code, r.Stderr)
+	}
+	wantPrintable(t, "the table", r.Stdout)
+	// A cell spells its line breaks and tabs out, the carriage return among them, and
+	// the byte that was not UTF-8 arrived as the replacement character, as every result
+	// does that came through JSON.
+	shown := strings.NewReplacer(`cr\x0dover`, `cr\rover`, `\xff`, "\ufffd").Replace(hostileShown)
+	want := "ref  evil\\nname\\twith\\x1b[2J\n" +
+		"T-1  " + shown + "\n" +
+		"T-2  two\\nlines\\tand a tab\n" +
+		"T-3  [\"nested\",\"\\u001b[2J\\u202e\"]\n"
+	if r.Stdout != want {
+		t.Errorf("stdout:\n%q\nwant:\n%q", r.Stdout, want)
+	}
+	if strings.Count(r.Stdout, "\n") != 4 || strings.Contains(r.Stdout, "\t") {
+		t.Errorf("a cell left its row or its column: %q", r.Stdout)
+	}
+
+	// --json carries the values exactly.
+	r = x.run("query", "SELECT ref, title FROM tasks", "--json")
+	wantPrintable(t, "the document", r.Stdout)
+	var res api.QueryResult
+	oneJSON(t, r.Stdout, &res)
+	if res.Columns[1] != "evil\nname\twith\x1b[2J" || res.Rows[0][1] != hostileDecoded || res.Rows[1][1] != "two\nlines\tand a tab" {
+		t.Errorf("--json = %+v", res)
+	}
+}
+
+// A rune that a command, or the buffer under it, cuts in two is printed as the rune.
+func TestRunesSplitAcrossWrites(t *testing.T) {
+	t.Run("two writes of a command", func(t *testing.T) {
+		euro := "€"
+		r := newTestCLI(t).runCmd(&Command{Name: "split", Help: "usage: {cmd} split", Run: func(c *Context) error {
+			c.Stdout.Write([]byte("price " + euro[:1]))
+			c.Stdout.Write([]byte(euro[1:] + " 5\n"))
+			c.Stderr.Write([]byte("note " + euro[:2]))
+			c.Stderr.Write([]byte(euro[2:] + "\n"))
+			return nil
+		}})
+		if r.Stdout != "price € 5\n" || r.Stderr != "note €\n" {
+			t.Errorf("stdout %q, stderr %q", r.Stdout, r.Stderr)
+		}
+	})
+
+	t.Run("the buffer fills in the middle of a rune", func(t *testing.T) {
+		// One byte, then three-byte runes: every buffer boundary falls inside one.
+		text := "x" + strings.Repeat("日本語", 3000) + "\n"
+		var writes int
+		var got strings.Builder
+		app := &App{Stdout: writerFunc(func(p []byte) (int, error) { writes++; return got.Write(p) }), Stderr: io.Discard, Env: project.Env{}, Dir: t.TempDir()}
+		out := newOutput(app.Stdout)
+		cmd := &Command{Name: "long", Help: "usage: {cmd} long", Run: func(c *Context) error {
+			for i := 0; i < len(text); i += 1000 { // in pieces that cut runes as well
+				io.WriteString(c.Stdout, text[i:min(i+1000, len(text))])
+			}
+			return nil
+		}}
+		if code := app.runCommand(t.Context(), cmd, nil, out, out.behind(app.Stderr)); code != 0 {
+			t.Fatalf("exit %d", code)
+		}
+		if err := out.flush(); err != nil {
+			t.Fatal(err)
+		}
+		if got.String() != text {
+			t.Errorf("%d bytes came out changed (of %d), in %d writes", got.Len(), len(text), writes)
+		}
+		if writes < 2 {
+			t.Errorf("the text went out in %d write: the buffer never filled, and the test proves nothing", writes)
+		}
+	})
+
+	t.Run("a diagnostic between the two halves", func(t *testing.T) {
+		var events []string
+		record := func(name string) writerFunc {
+			return func(p []byte) (int, error) { events = append(events, name+":"+string(p)); return len(p), nil }
+		}
+		app := &App{Stdout: record("out"), Stderr: record("err"), Env: project.Env{}, Dir: t.TempDir()}
+		out := newOutput(app.Stdout)
+		euro := "€"
+		cmd := &Command{Name: "order", Help: "usage: {cmd} order", Run: func(c *Context) error {
+			c.Stdout.Write([]byte("a" + euro[:2]))
+			c.Stderr.Write([]byte("meanwhile\n"))
+			c.Stdout.Write([]byte(euro[2:] + "b\n"))
+			return nil
+		}}
+		app.runCommand(t.Context(), cmd, nil, out, out.behind(app.Stderr))
+		out.flush()
+		if want := []string{"out:a", "err:meanwhile\n", "out:€b\n"}; !reflect.DeepEqual(events, want) {
+			t.Errorf("writes %q, want %q", events, want)
+		}
+	})
+
+	t.Run("a rune that is never completed", func(t *testing.T) {
+		r := newTestCLI(t).runCmd(&Command{Name: "cut", Help: "usage: {cmd} cut", Run: func(c *Context) error {
+			c.Stdout.Write([]byte("end \xe2\x82"))
+			c.Stderr.Write([]byte("end \xf0\x9f"))
+			return nil
+		}})
+		if r.Stdout != `end \xe2\x82` || r.Stderr != `end \xf0\x9f` {
+			t.Errorf("stdout %q, stderr %q", r.Stdout, r.Stderr)
+		}
+	})
+}
+
+// A command that goes on running is seen as it prints: its line after Flush, and what
+// it writes to stderr at once. Nothing waits in the sanitizer for the command to end.
+func TestOutputOfARunningCommandIsSeenAtOnce(t *testing.T) {
+	release := make(chan struct{})
+	registry["linger"] = &Command{Name: "linger", Help: "usage: {cmd} linger", Run: func(c *Context) error {
+		io.WriteString(c.Stderr, "starting \x1b[1mnow\x1b[0m\n")
+		c.Printf("listening on %s\n", "http://127.0.0.1:7878")
+		c.Flush()
+		<-release
+		return nil
+	}}
+	defer delete(registry, "linger")
+
+	x := newTestCLI(t)
+	running := x.start("linger")
+	if line := running.waitLine(); line != "listening on http://127.0.0.1:7878" {
+		t.Errorf("the line of a running command = %q", line)
+	}
+	if got := running.stderr.String(); got != `starting \x1b[1mnow\x1b[0m`+"\n" {
+		t.Errorf("stderr of a running command = %q", got)
+	}
+	close(release)
+	select {
+	case code := <-running.done:
+		if code != api.ExitOK {
+			t.Errorf("exit %d", code)
+		}
+	case <-time.After(15 * time.Second):
+		t.Fatal("the command did not end")
+	}
+}
+
+// Output that cannot be written is a failure, except for a command that must never
+// fail its caller: a hook whose reader is gone still exits 0, and says nothing.
+func TestNeverFailWithAStdoutThatIsGone(t *testing.T) {
+	gone := writerFunc(func([]byte) (int, error) { return 0, errors.New("write: broken pipe") })
+	prints := func(c *Context) error {
+		c.Println("the state of the backlog")
+		io.WriteString(c.app.Stdout, "written straight through\n")
+		return nil
+	}
+	registry["hooklike"] = &Command{Name: "hooklike", Help: "usage: {cmd} hooklike", NoJSON: true, NeverFail: true, Run: prints}
+	registry["plainlike"] = &Command{Name: "plainlike", Help: "usage: {cmd} plainlike", Run: prints}
+	defer delete(registry, "hooklike")
+	defer delete(registry, "plainlike")
+
+	var stderr bytes.Buffer
+	app := &App{Args: []string{"hooklike"}, Stdout: gone, Stderr: &stderr, Env: project.Env{}, Dir: t.TempDir()}
+	if code := app.Run(context.Background()); code != api.ExitOK || stderr.Len() != 0 {
+		t.Errorf("a command that never fails: exit %d, stderr %q", code, stderr.String())
+	}
+	stderr.Reset()
+	app = &App{Args: []string{"plainlike"}, Stdout: gone, Stderr: &stderr, Env: project.Env{}, Dir: t.TempDir()}
+	if code := app.Run(context.Background()); code != api.ExitFailure || !strings.Contains(stderr.String(), "cannot write the output: write: broken pipe") {
+		t.Errorf("any other command: exit %d, stderr %q", code, stderr.String())
+	}
+}

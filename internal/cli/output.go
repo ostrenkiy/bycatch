@@ -14,25 +14,47 @@ import (
 	"github.com/ostrenkiy/tq/internal/brand"
 )
 
-// output owns stdout for one invocation. It exists to keep two promises: with --json,
-// stdout carries exactly one JSON document and nothing else; and whatever reaches
-// stderr appears after the stdout text that was written before it.
+// output owns the two output streams of one invocation. Every writer the framework
+// hands to a command comes from here, and there is no other way to the streams. It
+// exists to keep three promises:
+//
+//   - with --json, stdout carries exactly one JSON document and nothing else;
+//   - whatever reaches stderr appears after the stdout text that was written before it;
+//   - stored and remote text is printed as data: everything written to either stream
+//     passes a sanitizer (see sanitize.go), and the JSON document passes escapeJSON, so
+//     no control, bidi or other invisible character reaches a terminal as itself.
+//
+// The sanitizer of stdout sits behind the buffer, next to the stream itself: text, help
+// and the JSON document all go through it, whichever method wrote them.
 //
 // It is safe for concurrent use: a serving command logs from its request goroutines
 // while the command's own goroutine prints.
 type output struct {
 	mu      sync.Mutex
-	w       *bufio.Writer
-	jsonSet bool // --json: text is discarded, one document is allowed
-	printed bool // the JSON document has been written
+	clean   *sanitizer    // the sanitizer in front of stdout itself
+	w       *bufio.Writer // the buffer in front of clean; everything for stdout is written to it
+	errs    []*sanitizer  // the sanitizers in front of stderr, one per writer handed out by behind
+	jsonSet bool          // --json: text is discarded, one document is allowed
+	printed bool          // the JSON document has been written
 }
 
-func newOutput(w io.Writer) *output { return &output{w: bufio.NewWriter(w)} }
+func newOutput(w io.Writer) *output {
+	clean := newSanitizer(w)
+	return &output{clean: clean, w: bufio.NewWriter(clean)}
+}
 
 // text is the writer commands see as Stdout.
-func (o *output) text() io.Writer { return textWriter{o} }
+func (o *output) text() io.Writer { return textWriter{o: o} }
 
-type textWriter struct{ o *output }
+// direct is text for a write that has to leave at once: what a command reaches as the
+// stdout of its App. It obeys --json like text, and text that is still buffered goes
+// out in front of it.
+func (o *output) direct() io.Writer { return textWriter{o: o, unbuffered: true} }
+
+type textWriter struct {
+	o          *output
+	unbuffered bool
+}
 
 func (t textWriter) Write(p []byte) (int, error) {
 	t.o.mu.Lock()
@@ -40,11 +62,22 @@ func (t textWriter) Write(p []byte) (int, error) {
 	if t.o.jsonSet {
 		return len(p), nil
 	}
-	return t.o.w.Write(p)
+	n, err := t.o.w.Write(p)
+	if err == nil && t.unbuffered {
+		err = t.o.w.Flush()
+	}
+	return n, err
 }
 
-// behind wraps stderr so that pending stdout text goes out first.
-func (o *output) behind(stderr io.Writer) io.Writer { return orderedWriter{o: o, w: stderr} }
+// behind wraps stderr so that pending stdout text goes out first, and so that what is
+// written to it is sanitised like the text on stdout.
+func (o *output) behind(stderr io.Writer) io.Writer {
+	clean := newSanitizer(stderr)
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	o.errs = append(o.errs, clean)
+	return orderedWriter{o: o, w: clean}
+}
 
 type orderedWriter struct {
 	o *output
@@ -58,7 +91,25 @@ func (s orderedWriter) Write(p []byte) (int, error) {
 	return s.w.Write(p)
 }
 
+// flush sends out everything that was written and ends the output: the bytes of a rune
+// that was never completed come out now, in escaped form, on either stream. It is
+// called once, when the invocation is over.
 func (o *output) flush() error {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	err := o.w.Flush()
+	if e := o.clean.finish(); err == nil {
+		err = e
+	}
+	for _, s := range o.errs {
+		s.finish() // a stderr that cannot be written has nowhere to say so
+	}
+	return err
+}
+
+// sync sends out what was written so far and leaves the output open: for a command
+// that goes on running after it has printed (serve).
+func (o *output) sync() error {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	return o.w.Flush()
@@ -89,12 +140,17 @@ func (o *output) writeRaw(s string) {
 
 // printJSON writes the one document. A second one is a bug in the command, and is
 // refused rather than printed, because a reader of --json parses stdout as a whole.
+//
+// This is the one place a --json document is written, so it is also where the document
+// is made safe to print: the runes the text sanitizer would escape are escaped here the
+// way JSON does it, inside the strings they stand in, and the values stay what they were.
 func (o *output) printJSON(v any) error {
 	b, err := encodeJSON(v, "")
 	if err != nil {
 		return api.Errorf(api.CodeInternal, "cannot encode the result: %v", err).
 			Hint("this is a bug in %s: report it with the command that caused it", brand.Name)
 	}
+	b = escapeJSON(b)
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	if o.printed {
@@ -108,7 +164,9 @@ func (o *output) printJSON(v any) error {
 
 // encodeJSON renders v on one line, or indented when indent is set, with a final
 // newline. HTML escaping is off: the readers are terminals and agents, and "<" in a
-// title should read as "<".
+// title should read as "<". The result is the plain encoding; what is printed as a
+// document also passes escapeJSON (printJSON does that; a command that prints JSON as
+// text, as export does, calls it itself).
 func encodeJSON(v any, indent string) ([]byte, error) {
 	var buf bytes.Buffer
 	enc := json.NewEncoder(&buf)
@@ -214,6 +272,9 @@ func writeHints(w io.Writer, hints []string) {
 //
 // The last line stands in for the hints: it names the three ways on, with the id of the
 // best match that a report can still be folded into.
+//
+// Each match keeps to its lines whatever its text holds: the title is printed through
+// title, and the outcome, the reason, the actor and the session through flat.
 func writeCandidates(w io.Writer, e *api.Error, now time.Time) {
 	const under = "       " // the second line of a match sits under its status
 	fmt.Fprintf(w, "? %s\n", e.Message)
@@ -223,23 +284,23 @@ func writeCandidates(w io.Writer, e *api.Error, now time.Time) {
 		case api.StatusDone:
 			fmt.Fprintf(w, "  %s done%s %s", c.ID, closedAgo(c, now), title(c.Title))
 			if c.Outcome != "" {
-				fmt.Fprintf(w, " — outcome: %s", oneLine(c.Outcome))
+				fmt.Fprintf(w, " — outcome: %s", flat(c.Outcome))
 			}
 			fmt.Fprintf(w, "\n%sif it is back: %s\n", under, brand.Cmd("reopen", c.ID, "--because", `"..."`))
 		case api.StatusCanceled:
 			fmt.Fprintf(w, "  %s canceled%s %s", c.ID, closedAgo(c, now), title(c.Title))
 			if c.Reason != "" {
-				fmt.Fprintf(w, " — reason: %s", oneLine(c.Reason))
+				fmt.Fprintf(w, " — reason: %s", flat(c.Reason))
 			}
 			fmt.Fprintln(w)
 		default:
 			fmt.Fprintf(w, "  %s %s %s\n", c.ID, c.Status, title(c.Title))
 			filed := "filed " + ago(now, c.FiledAt)
-			if c.Actor != "" {
-				filed += " by " + c.Actor
+			if actor := flat(c.Actor); actor != "" {
+				filed += " by " + actor
 			}
-			if c.Session != "" {
-				filed += ", session " + shortSession(c.Session)
+			if session := shortSession(c.Session); session != "" {
+				filed += ", session " + session
 			}
 			fmt.Fprintf(w, "%s%s\n", under, filed)
 		}

@@ -41,6 +41,8 @@ func runExport(c *Context) error {
 		return api.Errorf(api.CodeInternal, "cannot encode the dump: %v", err).
 			Hint("this is a bug in %s: report it with the command that caused it", brand.Name)
 	}
-	c.Stdout.Write(b)
+	// Escaped as a JSON document is, before it meets the writer for text: that one
+	// would write a control character as \x7f, which no JSON parser reads back.
+	c.Stdout.Write(escapeJSON(b))
 	return nil
 }

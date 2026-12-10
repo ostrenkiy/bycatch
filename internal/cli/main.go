@@ -61,9 +61,27 @@ type App struct {
 
 	// Host says what identity needs to know about the machine; nil means detect it.
 	Host *project.Host
+
+	// whole is set in the App a command sees (forCommand): the invocation as Main or a
+	// test made it, with the process's own streams.
+	whole *App
+}
+
+// forCommand returns the App as a command reaches it through its Context: the same
+// invocation, except that Stdout and Stderr are writers of out, the ones the Context
+// carries itself. A command file therefore holds no handle to the process's own
+// streams, and nothing it prints, by whatever route, goes around the sanitizer or the
+// --json switch.
+func (a *App) forCommand(out *output, stderr io.Writer) *App {
+	view := *a
+	view.Stdout, view.Stderr, view.whole = out.direct(), stderr, a
+	return &view
 }
 
 func (a *App) clock() clock.Clock {
+	if a.whole != nil {
+		return a.whole.clock()
+	}
 	if a.Clock == nil {
 		a.Clock = project.Clock(a.Env)
 	}
@@ -100,6 +118,11 @@ func (a *App) nowForErrors() (now time.Time) {
 }
 
 func (a *App) host() project.Host {
+	if a.whole != nil {
+		// Whether a person sits at the terminal is a fact about the real streams, not
+		// about the writers a command is given in their place.
+		return a.whole.host()
+	}
 	if a.Host == nil {
 		h := project.DetectHost(a.Stdin, a.Stderr)
 		a.Host = &h
@@ -142,8 +165,10 @@ func (a *App) Run(ctx context.Context) (code int) {
 			}
 			code = a.fail(out, stderr, cmd, e)
 		}
-		if err := out.flush(); err != nil && code == api.ExitOK {
-			fmt.Fprintf(a.Stderr, "error: cannot write the output: %v\n", err)
+		// Output that cannot be written is a failure, not a silent success: except for
+		// a command that must never fail its caller, whose reader may simply be gone.
+		if err := out.flush(); err != nil && code == api.ExitOK && (cmd == nil || !cmd.NeverFail) {
+			fmt.Fprintf(stderr, "error: cannot write the output: %v\n", err)
 			code = api.ExitFailure
 		}
 	}()
@@ -238,7 +263,7 @@ func (a *App) runCommand(ctx context.Context, cmd *Command, args []string, out *
 		Stdin:  a.Stdin,
 		Env:    a.Env,
 		Dir:    a.Dir,
-		app:    a,
+		app:    a.forCommand(out, stderr),
 		ctx:    ctx,
 		out:    out,
 	}

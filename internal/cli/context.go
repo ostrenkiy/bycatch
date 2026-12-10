@@ -37,6 +37,10 @@ type Context struct {
 
 	// Stderr takes diagnostics that are not the error itself (the framework prints
 	// errors). What was written to Stdout before is flushed first, to keep the order.
+	//
+	// Both writers print text as data: a control character, a bidi control or another
+	// invisible character comes out in escaped form, whoever wrote it into the text
+	// (see sanitize.go). There is no writer that does not.
 	Stderr io.Writer
 
 	// Stdin is the raw input stream. Text arguments given as "-" read it through the
@@ -502,7 +506,7 @@ func (c *Context) PrintJSON(v any) error { return c.out.printJSON(v) }
 
 // Flush sends what was written so far. Only a command that keeps running after its
 // first output (serve) needs it.
-func (c *Context) Flush() { c.out.flush() }
+func (c *Context) Flush() { c.out.sync() }
 
 // Hints prints follow-up suggestions from a result the way errors print theirs.
 func (c *Context) Hints(hints []string) { writeHints(c.Stdout, hints) }

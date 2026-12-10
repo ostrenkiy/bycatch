@@ -103,8 +103,36 @@
 // lines, questionLine, lessonLine and noteLine for the other things a list shows, prio
 // for p3→p0, title for a quoted title cut at 80, table for columns, c.Ago, c.Age,
 // c.Until and c.ClockTime for times against the clock seam, span for lengths of time,
-// shortSession for a session id in a line of text, plural, facts, field, quote and
-// shellQuote.
+// shortSession for a session id in a line of text, flat and oneLine for text that has
+// to stay on one line, plural, facts, field, quote and shellQuote.
+//
+// # Text that other people wrote
+//
+// Titles, notes, names, outcomes, the cells of a query and the messages of errors were
+// written by other sessions and people, or come from a server. They are data and are
+// printed as data (DESIGN section 7). Two things happen without a command file doing
+// anything, and one is the command file's to do:
+//
+//   - Every writer the framework hands out is a sanitising writer (sanitize.go):
+//     c.Stdout and c.Stderr, and so c.Printf, c.Println, c.Hints and the printing of
+//     errors. A newline and a tab pass. Every other control character, every bidi or
+//     other invisible format character and every byte that is not UTF-8 comes out in
+//     escaped form (\x1b, \u202e, \xff), the zero-width joiner of an emoji sequence
+//     included. A command has no other way to the process's streams, and a test fails
+//     if a file of this package names os.Stdout or calls fmt.Print.
+//   - c.PrintJSON escapes the same characters as \uXXXX inside the strings of the
+//     document, which still decodes to the same values. A command that prints JSON as
+//     text, as export does, passes it through escapeJSON first.
+//   - A field that is one line by definition (a title, an outcome, a name, a label, a
+//     path, a keyword, an actor, a session) is printed on one line by the command
+//     file: bare through flat, which turns line breaks and tabs inside it into single
+//     spaces, or in quotes through title or quote, which spell out what flat removes
+//     (quote writes \n and \t; title makes a line break a space first). The shared
+//     shapes above do so already, and table prints a line break or a tab that is
+//     still in a cell as a space. flat also puts free text on one line where a list
+//     has one line for it. Text that keeps its lines (a why, the body of a note) is
+//     printed through field or as it is: its line breaks are its own, and nothing else
+//     in it reaches a terminal unescaped.
 //
 // # Help
 //

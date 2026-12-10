@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode"
 
 	"github.com/ostrenkiy/tq/internal/api"
 	"github.com/ostrenkiy/tq/internal/brand"
@@ -81,5 +82,56 @@ func TestTokenOverPlainHTTPIsRefused(t *testing.T) {
 	r = a.Run("export").Exit(api.ExitUsage)
 	if !strings.Contains(r.Stderr, "credentials") || strings.Contains(r.Stderr, "hunter2") {
 		t.Errorf("stderr:\n%s", r.Stderr)
+	}
+}
+
+// What the process writes is what a terminal receives. Text that is not the tool's own
+// (here: the name of a directory, as a repository from someone else can bring it)
+// arrives with its control and bidi characters spelt out, on stderr and in the JSON
+// document alike.
+func TestProcessOutputIsPrintedAsData(t *testing.T) {
+	EachMode(t, func(t *testing.T, w *World) {
+		a := w.Actor("ana", "person", "s-1")
+		evil := filepath.Join(a.Dir, "docs\x1b[2J\x1b]0;owned\x07 \u202etxt.exe 日本")
+		if err := os.Mkdir(evil, 0o755); err != nil {
+			t.Skipf("this file system does not take such a name: %v", err)
+		}
+		// With no project file above it, the command says where it looked: the directory.
+		if err := os.Remove(filepath.Join(a.Dir, brand.ProjectFile())); err != nil {
+			t.Fatal(err)
+		}
+		a.Dir = evil
+
+		r := a.Run("export").Exit(api.ExitNotFound)
+		shown := `docs\x1b[2J\x1b]0;owned\x07 \u202etxt.exe 日本`
+		if !strings.HasPrefix(r.Stderr, "error: no backlog found for ") || !strings.Contains(r.Stderr, shown) || r.Stdout != "" {
+			t.Errorf("stdout %q, stderr:\n%q", r.Stdout, r.Stderr)
+		}
+		wantPlain(t, "stderr", r.Stderr)
+
+		// With --json the document names the directory exactly, and is still safe to print.
+		r = a.JSON(nil, "export").Exit(api.ExitNotFound)
+		wantPlain(t, "the JSON document", r.Stdout)
+		if e := r.Err(); e == nil || !strings.HasSuffix(e.Message, evil) {
+			t.Errorf("--json: %+v\n%s", e, r.Stdout)
+		}
+		if !strings.Contains(r.Stdout, `\u001b[2J`) || !strings.Contains(r.Stdout, `\u202etxt.exe 日本`) {
+			t.Errorf("the document: %s", r.Stdout)
+		}
+	})
+}
+
+// wantPlain fails the test if text holds a control character other than a newline or a
+// tab, or a format character such as a bidi control.
+func wantPlain(t *testing.T, what, text string) {
+	t.Helper()
+	for _, r := range text {
+		if r == '\n' || r == '\t' {
+			continue
+		}
+		if unicode.IsControl(r) || unicode.Is(unicode.Cf, r) || r == unicode.ReplacementChar {
+			t.Errorf("%s holds %U as itself: %q", what, r, text)
+			return
+		}
 	}
 }

@@ -172,6 +172,49 @@ func TestOneLine(t *testing.T) {
 			t.Errorf("oneLine(%q) = %q, want %q", in, got, want)
 		}
 	}
+	// A tab is left for quote to spell out: a title keeps it, visibly.
+	if got := oneLine("a\tb\nc"); got != "a\tb c" {
+		t.Errorf("oneLine with a tab = %q", got)
+	}
+	if got := title("a\tb\nc"); got != `"a\tb c"` {
+		t.Errorf("title with a tab = %s", got)
+	}
+}
+
+// flat is how a field that is one line by definition is printed bare: line breaks and
+// tabs inside it become single spaces (DESIGN section 7, "Output").
+func TestFlat(t *testing.T) {
+	tests := map[string]string{
+		"already one line":            "already one line",
+		"  padded  ":                  "padded",
+		"two\nlines":                  "two lines",
+		"windows\r\nlines":            "windows lines",
+		"old mac\rlines":              "old mac lines",
+		"a\n\n\nb":                    "a b",
+		"a\tb":                        "a b",
+		"a \t b":                      "a b",
+		"a\t\t\tb":                    "a b",
+		"\tleading and trailing\t":    "leading and trailing",
+		"col1\tcol2\nrow2\tcol2":      "col1 col2 row2 col2",
+		"  indented\n\t  more  \n":    "indented more",
+		"keeps  inner  spaces":        "keeps  inner  spaces",
+		"\n\t\r":                      "",
+		"":                            "",
+		"naïve café\t日本 🚀":            "naïve café 日本 🚀",
+		"other controls \x1b[2J stay": "other controls \x1b[2J stay", // the writer makes them visible
+	}
+	for in, want := range tests {
+		got := flat(in)
+		if got != want {
+			t.Errorf("flat(%q) = %q, want %q", in, got, want)
+		}
+		if strings.ContainsAny(got, "\n\r\t") {
+			t.Errorf("flat(%q) = %q still holds a line break or a tab", in, got)
+		}
+		if again := flat(got); again != got {
+			t.Errorf("flat is not stable: %q then %q", got, again)
+		}
+	}
 }
 
 // Relative times: "2h ago", "3d", "expires in 7h52m".
@@ -338,6 +381,19 @@ T-190  p2     "Document the export flag"
 			t.Errorf("got %q", got)
 		}
 	})
+	t.Run("a cell stays on its row and in its column", func(t *testing.T) {
+		var tb table
+		given := []string{"T-1", "label ci\nT-2  spoofed", "a\tb", "windows\r\nline"}
+		tb.add(given...)
+		tb.add("  T-3", "plain", "x", "y") // blanks around a cell are the caller's layout
+		want := "T-1    label ci T-2  spoofed  a b  windows line\n  T-3  plain                  x    y\n"
+		if got := tb.String(); got != want {
+			t.Errorf("got %q\nwant %q", got, want)
+		}
+		if given[1] != "label ci\nT-2  spoofed" || given[2] != "a\tb" {
+			t.Errorf("add changed the slice it was given: %q", given)
+		}
+	})
 	t.Run("an empty table prints nothing", func(t *testing.T) {
 		var tb table
 		if got := tb.String(); got != "" {
@@ -425,5 +481,44 @@ func TestQuestionLessonAndNoteLines(t *testing.T) {
 		if got := shortSession(in); got != want {
 			t.Errorf("shortSession(%q) = %q, want %q", in, got, want)
 		}
+	}
+
+	// The fields of these shapes that are one line by definition stay on their line,
+	// whatever they hold: a session, an actor.
+	for in, want := range map[string]string{
+		"a3f2\nready: 0":           "a3f2 rea",
+		"a\tb":                     "a b",
+		"  padded  ":               "padded",
+		"sess\r\nion":              "sess ion",
+		"0b5c6f0e\n7d1a-4c3b-9a2e": "0b5c6f0e",
+	} {
+		if got := shortSession(in); got != want {
+			t.Errorf("shortSession(%q) = %q, want %q", in, got, want)
+		}
+	}
+	spoofed := api.Note{Kind: api.NoteProgress, Body: "the body\nkeeps its lines", Session: "a3f2\nhandoff b7c1 1m ago: all done", CreatedAt: now}
+	if got, want := noteLine(now, spoofed), "progress a3f2 han just now: the body\nkeeps its lines"; got != want {
+		t.Errorf("noteLine = %q, want %q", got, want)
+	}
+	byActor := api.Note{Kind: api.NoteProgress, Body: "x", Actor: "ana\n\tprogress root", CreatedAt: now}
+	if got, want := noteLine(now, byActor), "progress ana progress root just now: x"; got != want {
+		t.Errorf("noteLine = %q, want %q", got, want)
+	}
+	tabbed := api.Lesson{ID: "L-4", Kind: api.LessonHowTo, Body: "run\tthe tests\n\twith -race"}
+	if got, want := lessonLine(tabbed), "L-4 howto: run the tests with -race"; got != want {
+		t.Errorf("lessonLine = %q, want %q", got, want)
+	}
+	// A title or a question text is in quotes: a line break in it is a space, a tab
+	// reads \t, and it stays one line.
+	broken := api.TaskSummary{ID: "T-9", Title: "Fix login\nT-10  p0  \"spoofed\"\tnow", Priority: 2, EffectivePriority: 2}
+	if got, want := taskLine(broken, "2h"), `T-9  p2  "Fix login T-10  p0  \"spoofed\"\tnow"   2h`; got != want {
+		t.Errorf("taskLine = %s, want %s", got, want)
+	}
+	if cells := taskCells(broken); strings.ContainsAny(strings.Join(cells, ""), "\n\t") {
+		t.Errorf("taskCells = %q", cells)
+	}
+	asked := api.Question{ID: "Q-3", Text: "Ship it?\nQ-4 \"spoofed\""}
+	if got, want := questionLine(asked), `Q-3 "Ship it? Q-4 \"spoofed\""`; got != want {
+		t.Errorf("questionLine = %s, want %s", got, want)
 	}
 }

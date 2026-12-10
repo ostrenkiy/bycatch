@@ -1,0 +1,524 @@
+package cli
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"io"
+	"io/fs"
+	"math/rand/v2"
+	"os"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"testing"
+	"unicode"
+	"unicode/utf8"
+)
+
+// sanitised runs text through a sanitizer in one Write and returns what came out.
+func sanitised(t *testing.T, text string) string {
+	t.Helper()
+	var out bytes.Buffer
+	s := newSanitizer(&out)
+	if n, err := s.Write([]byte(text)); n != len(text) || err != nil {
+		t.Fatalf("Write(%q) = %d, %v", text, n, err)
+	}
+	if err := s.finish(); err != nil {
+		t.Fatal(err)
+	}
+	return out.String()
+}
+
+// DESIGN section 7, "Output": a newline and a tab pass; every other non-printable rune
+// is printed in escaped form.
+func TestSanitizerEscapes(t *testing.T) {
+	tests := []struct {
+		name, in, want string
+	}{
+		{"plain text", "T-41  p1  \"Fix flaky login test\"   2h\n", "T-41  p1  \"Fix flaky login test\"   2h\n"},
+		{"a newline and a tab pass", "one\n\ttwo\n", "one\n\ttwo\n"},
+		{"an escape sequence", "\x1b[31mred\x1b[0m", `\x1b[31mred\x1b[0m`},
+		{"clear the screen", "\x1b[2J\x1b[H", `\x1b[2J\x1b[H`},
+		{"an OSC title sequence", "\x1b]0;owned\x07", `\x1b]0;owned\x07`},
+		{"a carriage return", "safe\rEVIL", `safe\x0dEVIL`},
+		{"a windows line end", "line\r\n", `line\x0d` + "\n"},
+		{"the other C0 controls", "\x00\x01\x07\x08\x0b\x0c\x0e\x1a\x1f", `\x00\x01\x07\x08\x0b\x0c\x0e\x1a\x1f`},
+		{"delete", "a\x7fb", `a\x7fb`},
+		{"C1 controls", "a\u0080b\u0085c\u009bd\u009fe", `a\u0080b\u0085c\u009bd\u009fe`},
+		{"a bidi override", "safe \u202eevil", `safe \u202eevil`},
+		{"bidi embeddings and isolates", "\u202a\u202b\u202c\u202d\u2066\u2067\u2068\u2069", `\u202a\u202b\u202c\u202d\u2066\u2067\u2068\u2069`},
+		{"bidi marks", "\u200e\u200f\u061c", `\u200e\u200f\u061c`},
+		{"zero-width characters", "a\u200bb\u200cc\u200dd\u2060e\ufefff", `a\u200bb\u200cc\u200dd\u2060e\ufefff`},
+		{"a soft hyphen", "co\u00adoperate", `co\u00adoperate`},
+		{"invisible operators", "\u2061\u2062\u2063\u2064", `\u2061\u2062\u2063\u2064`},
+		{"line and paragraph separators", "a\u2028b\u2029c", `a\u2028b\u2029c`},
+		{"interlinear annotation", "\ufff9\ufffa\ufffb", `\ufff9\ufffa\ufffb`},
+		{"tag characters beyond the BMP", "hi\U000e0001\U000e0041\U000e007f", `hi\U000e0001\U000e0041\U000e007f`},
+		{"other format characters beyond the BMP", "\U000110bd\U0001d173", `\U000110bd\U0001d173`},
+		{"bytes that are not UTF-8", "a\xffb\xfec", `a\xffb\xfec`},
+		{"a lead byte without its rest", "a\xc3(b", `a\xc3(b`},
+		{"a rest without its lead byte", "a\x80\xbfb", `a\x80\xbfb`},
+		{"an overlong encoding", "\xc0\xaf", `\xc0\xaf`},
+		{"an encoded surrogate", "\xed\xa0\x80", `\xed\xa0\x80`},
+		{"beyond the last code point", "\xf4\x90\x80\x80", `\xf4\x90\x80\x80`},
+		{"a rune cut off by the end", "ab\xe2\x82", `ab\xe2\x82`},
+		{"a backslash stays a backslash", `C:\x1b\u202e`, `C:\x1b\u202e`},
+
+		// Printable text comes out unchanged, whatever the script.
+		{"accents", "naïve café, Ångström, Dvořák", "naïve café, Ångström, Dvořák"},
+		{"a combining mark", "e\u0301", "e\u0301"},
+		{"CJK", "修正ログイン 测试 테스트", "修正ログイン 测试 테스트"},
+		{"right-to-left letters", "שלום עולם مرحبا", "שלום עולם مرحبا"},
+		{"symbols the output itself uses", "p3→p0 · … — ✓", "p3→p0 · … — ✓"},
+		{"an emoji", "ship it 🚀", "ship it 🚀"},
+		{"an emoji with a variation selector", "⚠️ careful ❤️", "⚠️ careful ❤️"},
+		{"an emoji with a skin tone", "👍🏽", "👍🏽"},
+		{"a flag", "🇳🇱", "🇳🇱"},
+		{"a keycap", "1️⃣", "1️⃣"},
+		{"spaces that have a width", "a\u00a0b\u2003c\u3000d\u202fe", "a\u00a0b\u2003c\u3000d\u202fe"},
+		{"the replacement character itself", "a\ufffdb", "a\ufffdb"},
+		{"a private-use character", "\ue000", "\ue000"},
+
+		// The zero-width joiner is a format character like the others: an emoji that is
+		// a joined sequence comes out as its parts, with the joiner visible between them.
+		{"an emoji joined by U+200D", "👨\u200d👩\u200d👧", `👨\u200d👩\u200d👧`},
+		{"a subdivision flag made of tag characters", "🏴\U000e0067\U000e0062\U000e007f", `🏴\U000e0067\U000e0062\U000e007f`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := sanitised(t, tt.in)
+			if got != tt.want {
+				t.Errorf("got  %q\nwant %q", got, tt.want)
+			}
+			// What comes out is plain: valid UTF-8 with nothing left to escape, so a
+			// second pass changes nothing.
+			if !utf8.ValidString(got) {
+				t.Errorf("the output is not UTF-8: %q", got)
+			}
+			for _, r := range got {
+				if escapes(r) {
+					t.Errorf("%U reached the output of %q", r, tt.in)
+				}
+			}
+			if again := sanitised(t, got); again != got {
+				t.Errorf("a second pass changed %q into %q", got, again)
+			}
+		})
+	}
+}
+
+// escapes is the definition: every control character but newline and tab, every format
+// character, and the two separators that break a line. The fast paths in it must not
+// have moved a boundary.
+func TestEscapesIsTheUnicodeClasses(t *testing.T) {
+	for r := rune(0); r <= unicode.MaxRune; r++ {
+		want := (unicode.Is(unicode.Cc, r) && r != '\n' && r != '\t') ||
+			unicode.Is(unicode.Cf, r) || unicode.Is(unicode.Zl, r) || unicode.Is(unicode.Zp, r)
+		if got := escapes(r); got != want {
+			t.Fatalf("escapes(%U) = %v, want %v", r, got, want)
+		}
+	}
+	// The ones the design names, spelt out.
+	for _, r := range []rune{0x00, 0x1b, '\r', 0x7f, 0x80, 0x9f, 0x202e, 0x2066, 0x200b, 0x200d, 0xfeff, 0x2028, 0x2029, 0xe0001} {
+		if !escapes(r) {
+			t.Errorf("escapes(%U) = false", r)
+		}
+	}
+	for _, r := range []rune{'\n', '\t', ' ', '~', 0xa0, 'é', '日', '🚀', 0xfe0f, 0x0301, 0xfffd} {
+		if escapes(r) {
+			t.Errorf("escapes(%U) = true", r)
+		}
+	}
+}
+
+// corpus is text with every kind of rune in it: what passes, what is escaped, in every
+// encoded length, and bytes that are no rune at all.
+const corpus = "plain é 日本 🚀 \x1b[31m \u0085 \u202e \u200d \U000e0041 \xff \xe2\x82 tail\n\ttab ⚠️ 👨\u200d👩 \r end"
+
+// A rune that is split across two Write calls, or across any number of them, comes out
+// as the rune it is.
+func TestSanitizerSplitWrites(t *testing.T) {
+	want := sanitised(t, corpus)
+
+	write := func(parts ...string) string {
+		t.Helper()
+		var out bytes.Buffer
+		s := newSanitizer(&out)
+		for _, p := range parts {
+			if n, err := s.Write([]byte(p)); n != len(p) || err != nil {
+				t.Fatalf("Write(%q) = %d, %v", p, n, err)
+			}
+		}
+		if err := s.finish(); err != nil {
+			t.Fatal(err)
+		}
+		return out.String()
+	}
+
+	// Every way to cut the text in two.
+	for i := 0; i <= len(corpus); i++ {
+		if got := write(corpus[:i], corpus[i:]); got != want {
+			t.Fatalf("cut at byte %d:\n got  %q\n want %q", i, got, want)
+		}
+	}
+	// Every way to cut it in three.
+	for i := 0; i <= len(corpus); i++ {
+		for j := i; j <= len(corpus); j++ {
+			if got := write(corpus[:i], corpus[i:j], corpus[j:]); got != want {
+				t.Fatalf("cut at bytes %d and %d:\n got  %q\n want %q", i, j, got, want)
+			}
+		}
+	}
+	// One byte at a time.
+	bytewise := make([]string, len(corpus))
+	for i := 0; i < len(corpus); i++ {
+		bytewise[i] = corpus[i : i+1]
+	}
+	if got := write(bytewise...); got != want {
+		t.Errorf("byte by byte:\n got  %q\n want %q", got, want)
+	}
+	// With empty writes in between, which change nothing.
+	if got := write("", corpus[:7], "", "", corpus[7:], ""); got != want {
+		t.Errorf("with empty writes:\n got  %q\n want %q", got, want)
+	}
+}
+
+// writeLog records each Write it receives.
+type writeLog struct {
+	writes []string
+	fail   error
+}
+
+func (w *writeLog) Write(p []byte) (int, error) {
+	if w.fail != nil {
+		return 0, w.fail
+	}
+	w.writes = append(w.writes, string(p))
+	return len(p), nil
+}
+
+// The sanitizer keeps nothing back but the start of a rune whose rest has not come: a
+// line that goes in is out before Write returns, and nothing waits for a flush.
+func TestSanitizerHoldsNoLines(t *testing.T) {
+	log := &writeLog{}
+	s := newSanitizer(log)
+
+	s.Write([]byte("listening on http://127.0.0.1:7878\n"))
+	if want := []string{"listening on http://127.0.0.1:7878\n"}; !reflect.DeepEqual(log.writes, want) {
+		t.Fatalf("after one line: %q, want %q", log.writes, want)
+	}
+	// Text without a newline is out at once as well: the prompt of a long-running
+	// command, half a line.
+	s.Write([]byte("no newline yet"))
+	s.Write([]byte(" \x1b[1mbold\x1b[0m"))
+	if got := strings.Join(log.writes[1:], "|"); got != `no newline yet| \x1b[1mbold\x1b[0m` {
+		t.Fatalf("writes = %q", log.writes)
+	}
+
+	// Only the first bytes of a rune wait, and only until the rest arrives.
+	log.writes = nil
+	s.Write([]byte("price: \xe2"))
+	s.Write([]byte("\x82"))
+	if got := strings.Join(log.writes, "|"); got != "price: " {
+		t.Fatalf("with two bytes of a rune held: %q", log.writes)
+	}
+	s.Write([]byte("\xac 5\n"))
+	if got := strings.Join(log.writes, "|"); got != "price: |€ 5\n" {
+		t.Fatalf("after the rune was completed: %q", log.writes)
+	}
+
+	// At the end, what is still held was never a rune.
+	log.writes = nil
+	s.Write([]byte("cut \xf0\x9f\x9a"))
+	if err := s.finish(); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(log.writes, "|"); got != `cut |\xf0\x9f\x9a` {
+		t.Errorf("after finish: %q", log.writes)
+	}
+	if err := s.finish(); err != nil || len(log.writes) != 2 {
+		t.Errorf("a second finish wrote again: %q, %v", log.writes, err)
+	}
+	// And it can be written to again.
+	s.Write([]byte("more\n"))
+	if got := log.writes[len(log.writes)-1]; got != "more\n" {
+		t.Errorf("after finish, a write gave %q", got)
+	}
+}
+
+func TestSanitizerWriteContract(t *testing.T) {
+	// Text that needs nothing is handed on as it is, without a copy.
+	var seen []byte
+	s := newSanitizer(writerFunc(func(p []byte) (int, error) { seen = p; return len(p), nil }))
+	clean := []byte("nothing to escape here: é 日本 🚀\n")
+	if n, err := s.Write(clean); n != len(clean) || err != nil {
+		t.Fatalf("Write = %d, %v", n, err)
+	}
+	if len(seen) != len(clean) || &seen[0] != &clean[0] {
+		t.Errorf("a clean write was copied")
+	}
+	// The caller's bytes are never changed, escapes or not.
+	dirty := []byte("a\x1bb\u202ec")
+	before := string(dirty)
+	s.Write(dirty)
+	if string(dirty) != before {
+		t.Errorf("Write changed its argument: %q", dirty)
+	}
+	if string(seen) != `a\x1bb\u202ec` {
+		t.Errorf("escaped write = %q", seen)
+	}
+
+	// A failure below comes back up, and the count does not claim success.
+	boom := errors.New("pipe closed")
+	failing := newSanitizer(&writeLog{fail: boom})
+	if n, err := failing.Write([]byte("x")); n != 0 || err != boom {
+		t.Errorf("Write on a failing stream = %d, %v", n, err)
+	}
+	if n, err := failing.Write(nil); n != 0 || err != nil {
+		t.Errorf("an empty Write on a failing stream = %d, %v", n, err)
+	}
+	failing.Write([]byte("\xe2"))
+	if err := failing.finish(); err != boom {
+		t.Errorf("finish on a failing stream = %v", err)
+	}
+
+	// Large and repeated writes: the scratch buffer is reused, and let go when one
+	// write made it large.
+	var out bytes.Buffer
+	big := newSanitizer(&out)
+	chunk := []byte(strings.Repeat("x\x1b", 100<<10))
+	big.Write(chunk)
+	if out.Len() != 100<<10*5 {
+		t.Errorf("a large write produced %d bytes", out.Len())
+	}
+	if cap(big.buf) > maxScratch {
+		t.Errorf("a scratch buffer of %d bytes was kept", cap(big.buf))
+	}
+}
+
+// Whatever bytes go in, in whatever pieces: what comes out is UTF-8 without a single
+// character that escapes names, and text that had none of them comes out as it went in.
+func TestSanitizerOnRandomInput(t *testing.T) {
+	rng := rand.New(rand.NewPCG(1, 2))
+	alphabet := []string{
+		"a", " ", "\n", "\t", "é", "日", "🚀", "\ufe0f", "\x1b", "\r", "\x00", "\x7f", "\u0085", "\u202e", "\u200d",
+		"\u2028", "\ufeff", "\U000e0041", "\xff", "\xc3", "\xe2\x82", "\xf0\x9f", "\x80", `\`, "x1b",
+	}
+	for range 2000 {
+		var in strings.Builder
+		for n := rng.IntN(40); n > 0; n-- {
+			in.WriteString(alphabet[rng.IntN(len(alphabet))])
+		}
+		text := in.String()
+
+		var out bytes.Buffer
+		s := newSanitizer(&out)
+		for rest := text; rest != ""; {
+			n := 1 + rng.IntN(len(rest))
+			s.Write([]byte(rest[:n]))
+			rest = rest[n:]
+		}
+		s.finish()
+		got := out.String()
+
+		if want := sanitised(t, text); got != want {
+			t.Fatalf("%q in pieces gave %q, in one piece %q", text, got, want)
+		}
+		if !utf8.ValidString(got) {
+			t.Fatalf("%q gave output that is not UTF-8: %q", text, got)
+		}
+		for _, r := range got {
+			if escapes(r) {
+				t.Fatalf("%q let %U through: %q", text, r, got)
+			}
+		}
+		harmless := utf8.ValidString(text) && !strings.ContainsFunc(text, escapes)
+		if harmless && got != text {
+			t.Fatalf("%q has nothing to escape and came out as %q", text, got)
+		}
+	}
+}
+
+// With --json the same runes are escaped the way JSON escapes, inside the strings they
+// stand in, and the document decodes to the same values.
+func TestEscapeJSON(t *testing.T) {
+	type doc struct {
+		Title string   `json:"title"`
+		Notes []string `json:"notes"`
+		N     int      `json:"n"`
+	}
+	in := doc{
+		Title: "del\x7f c1\u0085 bidi\u202e zwj👨\u200d👩 bom\ufeff tag\U000e0041 sep\u2028 esc\x1b cr\r bad\xff plain é 日本 🚀 ⚠️",
+		Notes: []string{"line one\nline two\ttabbed", `quote " and backslash \ and \u202e spelt out`},
+		N:     7,
+	}
+	for _, indent := range []string{"", "  "} {
+		plain, err := encodeJSON(in, indent)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := escapeJSON(plain)
+
+		for _, r := range string(got) {
+			if escapes(r) {
+				t.Errorf("indent %q: %U is in the document as itself", indent, r)
+			}
+		}
+		if !utf8.Valid(got) {
+			t.Errorf("indent %q: the document is not UTF-8", indent)
+		}
+		for _, want := range []string{`del\u007f`, `c1\u0085`, `bidi\u202e`, `\u200d`, `bom\ufeff`, `tag\udb40\udc41`, `sep\u2028`, `esc\u001b`, `cr\r`, "plain é 日本 🚀 ⚠️"} {
+			if !bytes.Contains(got, []byte(want)) {
+				t.Errorf("indent %q: the document lacks %s:\n%s", indent, want, got)
+			}
+		}
+		// It decodes to what the plain encoding decodes to.
+		var before, after doc
+		if err := json.Unmarshal(plain, &before); err != nil {
+			t.Fatal(err)
+		}
+		if err := json.Unmarshal(got, &after); err != nil {
+			t.Fatalf("indent %q: the escaped document is not JSON: %v\n%s", indent, err, got)
+		}
+		if !reflect.DeepEqual(before, after) {
+			t.Errorf("indent %q: the values changed:\n before %+v\n after  %+v", indent, before, after)
+		}
+		// Only the invalid byte differs from what went in: the encoder made it the
+		// replacement character, which is printable and stays.
+		wantTitle := strings.Replace(in.Title, "\xff", "\ufffd", 1)
+		if after.Title != wantTitle || !reflect.DeepEqual(after.Notes, in.Notes) || after.N != in.N {
+			t.Errorf("indent %q: decoded %+v", indent, after)
+		}
+	}
+
+	// A document with nothing to escape is returned as it is, not copied, whatever
+	// script it is written in.
+	for _, title := range []string{"plain ascii", "naïve café 日本語 🚀 ⚠️ — p3→p0"} {
+		clean, _ := encodeJSON(doc{Title: title, Notes: []string{"a"}}, "")
+		if got := escapeJSON(clean); &got[0] != &clean[0] || len(got) != len(clean) {
+			t.Errorf("a clean document was copied: %q", title)
+		}
+	}
+	if got := escapeJSON(nil); got != nil {
+		t.Errorf("escapeJSON(nil) = %q", got)
+	}
+	// Raw JSON inside a result is covered like the rest of the document.
+	raw, _ := encodeJSON(map[string]any{"raw": json.RawMessage("[\"a\x7fb\u202e\"]")}, "")
+	if got := string(escapeJSON(raw)); got != `{"raw":["a\u007fb\u202e"]}`+"\n" {
+		t.Errorf("raw JSON = %s", got)
+	}
+}
+
+func TestEscapeJSONOnRandomStrings(t *testing.T) {
+	rng := rand.New(rand.NewPCG(3, 4))
+	alphabet := []string{"a", `"`, `\`, "\n", "é", "🚀", "\x1b", "\x7f", "\u0085", "\u202e", "\u200d", "\u2028", "\U000e0041", "\U0001d173", "\xff", "\xe2\x82"}
+	for range 2000 {
+		values := make([]string, 1+rng.IntN(3))
+		for i := range values {
+			var b strings.Builder
+			for n := rng.IntN(12); n > 0; n-- {
+				b.WriteString(alphabet[rng.IntN(len(alphabet))])
+			}
+			values[i] = b.String()
+		}
+		plain, err := encodeJSON(values, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := escapeJSON(plain)
+		var before, after []string
+		if err := json.Unmarshal(plain, &before); err != nil {
+			t.Fatal(err)
+		}
+		if err := json.Unmarshal(got, &after); err != nil || !reflect.DeepEqual(before, after) {
+			t.Fatalf("%q: escaped document %s decodes to %q (%v), want %q", values, got, after, err, before)
+		}
+		for _, r := range string(got) {
+			if escapes(r) {
+				t.Fatalf("%q: %U is in the document as itself: %s", values, r, got)
+			}
+		}
+	}
+}
+
+// The source itself is text that people review. A file that defends terminals against
+// bidi controls and invisible characters must not hold one, in a comment or in a
+// string, where it would show a reviewer something other than what the compiler reads.
+// This holds for every Go file of the module, tests included: such a character is
+// written as its escape.
+func TestSourceFilesHoldNoInvisibleCharacters(t *testing.T) {
+	root, err := filepath.Abs(filepath.Join("..", ".."))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(root, "go.mod")); err != nil {
+		t.Fatalf("the module root is not two levels up: %v", err)
+	}
+	checked := 0
+	err = filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		name := d.Name()
+		if d.IsDir() {
+			if path != root && (strings.HasPrefix(name, ".") || name == "dist" || name == "bin") {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if !strings.HasSuffix(name, ".go") {
+			return nil
+		}
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		checked++
+		rel, _ := filepath.Rel(root, path)
+		for n, line := range strings.Split(string(data), "\n") {
+			for _, r := range line {
+				if escapes(r) {
+					t.Errorf("%s:%d holds %U as itself: spell it as the escape %+q", rel, n+1, r, r)
+				}
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if checked < 20 {
+		t.Errorf("only %d Go files were found under %s", checked, root)
+	}
+}
+
+// The writer sits under every byte the command line prints, an export of a whole backlog
+// included: text with nothing to escape has to pass at the speed of a copy.
+func BenchmarkSanitizer(b *testing.B) {
+	texts := map[string]string{
+		"plain":   strings.Repeat("T-41  p1  \"Fix flaky login test\"   unblocks T-60 · 3d\n", 2000),
+		"cjk":     strings.Repeat("T-41  p1  \"修正ログインテスト 日本語のタイトル\"   2h\n", 2000),
+		"escapes": strings.Repeat("T-41  p1  \"Fix \x1b[31mflaky\x1b[0m login\"   2h\n", 2000),
+	}
+	for name, text := range texts {
+		data := []byte(text)
+		b.Run(name, func(b *testing.B) {
+			s := newSanitizer(io.Discard)
+			b.SetBytes(int64(len(data)))
+			for b.Loop() {
+				// In the pieces a buffered writer hands down.
+				for i := 0; i < len(data); i += 4096 {
+					s.Write(data[i:min(i+4096, len(data))])
+				}
+			}
+		})
+	}
+	doc, _ := encodeJSON(map[string]string{"title": strings.Repeat("Fix flaky login test — 日本語 ", 4000)}, "")
+	b.Run("json", func(b *testing.B) {
+		b.SetBytes(int64(len(doc)))
+		for b.Loop() {
+			escapeJSON(doc)
+		}
+	})
+}

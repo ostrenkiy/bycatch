@@ -57,7 +57,12 @@ func runQuery(c *Context) error {
 	}
 
 	var t table
-	t.add(res.Columns...)
+	// A column is named by whoever wrote the statement, and a name can hold anything.
+	header := make([]string, len(res.Columns))
+	for i, name := range res.Columns {
+		header[i] = queryCell(name)
+	}
+	t.add(header...)
 	for _, row := range res.Rows {
 		cells := make([]string, len(row))
 		for i, v := range row {
@@ -73,7 +78,9 @@ func runQuery(c *Context) error {
 }
 
 // queryCell renders one value of a result row on one line. Line breaks and tabs inside
-// a text are written as \n and \t so that a row stays a row.
+// a text are written as \n and \t so that a row stays a row and a column a column;
+// every other character that has no place on a terminal is escaped by the writer the
+// table is printed through.
 func queryCell(v any) string {
 	switch x := v.(type) {
 	case nil:
