@@ -435,3 +435,68 @@ func TestQueryHintNamesEveryView(t *testing.T) {
 		a.query(`SELECT * FROM ` + v)
 	}
 }
+
+// A PRAGMA can also be reached from a SELECT, as a table-valued function. SQLite offers
+// only the pragmas that read in that form, and takes no value for them; the read-only
+// connection refuses the one that would write. Nothing about the store, and nothing about
+// the query connection that the next query will use, is changed by any of them.
+func TestQueryPragmaFunctionsChangeNothing(t *testing.T) {
+	w := newWorld(t)
+	a := w.agent("s1")
+	a.file("task")
+	settings := func() string {
+		return w.one(`PRAGMA journal_mode`) + " " + w.one(`PRAGMA user_version`) + " " + w.one(`PRAGMA schema_version`) + " " +
+			w.one(`PRAGMA application_id`) + " | " +
+			strings.Join(cells(a.query(`SELECT (SELECT * FROM pragma_locking_mode), (SELECT * FROM pragma_busy_timeout), (SELECT * FROM pragma_query_only)`)), "")
+	}
+	before, snapshot := settings(), w.snapshot()
+	if !strings.HasPrefix(before, "wal 1 ") || !strings.HasSuffix(before, `| "normal"|10000|0`) {
+		t.Fatalf("settings before: %s", before)
+	}
+	for _, sql := range []string{
+		`SELECT * FROM pragma_journal_mode('delete')`,
+		`SELECT * FROM pragma_locking_mode('exclusive')`,
+		`SELECT * FROM pragma_user_version(5)`,
+		`SELECT * FROM pragma_schema_version(99)`,
+		`SELECT * FROM pragma_application_id(7)`,
+		`SELECT * FROM pragma_writable_schema(1)`,
+		`SELECT * FROM pragma_query_only(0)`,
+		`SELECT * FROM pragma_busy_timeout(1)`,
+		`SELECT * FROM "pragma_busy_timeout"(1)`,
+		`SELECT * FROM pragma_synchronous(0)`,
+		`SELECT * FROM pragma_foreign_keys(0)`,
+		`SELECT * FROM pragma_hard_heap_limit(1)`,
+		`SELECT * FROM pragma_soft_heap_limit(1)`,
+		`SELECT * FROM pragma_temp_store_directory('` + w.dir + `')`,
+		`SELECT * FROM pragma_wal_checkpoint('TRUNCATE')`,
+		`SELECT * FROM pragma_incremental_vacuum(10)`,
+		`SELECT * FROM pragma_optimize`,
+		`SELECT * FROM pragma_optimize(0x10002)`,
+		`SELECT * FROM pragma_page_size(8192)`,
+		`SELECT * FROM pragma_encoding('UTF-16')`,
+	} {
+		e := fails(a, api.OpQuery, api.QueryArgs{SQL: sql}, api.CodeUsage)
+		if got := settings(); got != before {
+			t.Fatalf("%s\n  (%s)\n  changed the settings from %s to %s", sql, e.Message, before, got)
+		}
+	}
+	// The ones that only read do read.
+	for sql, want := range map[string]string{
+		`SELECT * FROM pragma_journal_mode`:                                             `"wal"`,
+		`SELECT * FROM pragma_user_version`:                                             `1`,
+		`SELECT * FROM pragma_integrity_check`:                                          `"ok"`,
+		`SELECT name FROM pragma_table_info('tasks') WHERE name = 'effective_priority'`: `"effective_priority"`,
+	} {
+		if got := cells(a.query(sql)); !equal(got, []string{want}) {
+			t.Errorf("%s returned %v, want %s", sql, got, want)
+		}
+	}
+	if got := settings(); got != before || w.snapshot() != snapshot {
+		t.Errorf("settings %s (were %s), or the store changed", got, before)
+	}
+	// And the store takes writes as before.
+	a.file("after the pragmas")
+	if got := cells(a.query(`SELECT count(*) FROM tasks`)); !equal(got, []string{"2"}) {
+		t.Errorf("tasks after: %v", got)
+	}
+}
