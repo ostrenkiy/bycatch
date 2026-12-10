@@ -335,10 +335,12 @@ func TestBinaryIsBuiltOnce(t *testing.T) {
 	if err != nil || info.Mode()&0o111 == 0 {
 		t.Fatalf("the binary at %s is not an executable file: %v", first, err)
 	}
-	if filepath.Base(first) != brand.Name {
-		t.Errorf("the binary is called %q, want %q", filepath.Base(first), brand.Name)
-	}
+	// A prebuilt binary is used where it is; one the harness builds has the product's
+	// name and sits in a directory that carries this process's id.
 	if os.Getenv(EnvBinary) == "" {
+		if filepath.Base(first) != brand.Name {
+			t.Errorf("the binary is called %q, want %q", filepath.Base(first), brand.Name)
+		}
 		dir := filepath.Base(filepath.Dir(first))
 		if want := binDirPrefix() + strconv.Itoa(os.Getpid()) + "-"; !strings.HasPrefix(dir, want) {
 			t.Errorf("the build directory is %q, want it to start with %q", dir, want)
