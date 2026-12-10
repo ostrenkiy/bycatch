@@ -131,14 +131,17 @@ func Install(opts Options) (api.InitResult, error) {
 
 	project := r.planProjectFile()
 	if r.set[Claude] {
-		r.planOwned(claudeSkillPath(), SkillText())
+		r.planOwned(claudeSkillPath(), SkillText(), "")
 		r.planClaudeSettings()
 	}
 	if r.set[Codex] {
-		r.planOwned(codexSkillPath(), SkillText())
+		r.planOwned(codexSkillPath(), SkillText(), "")
 		r.planCodexHooks()
 		if !opts.NoAllow {
-			r.planOwned(codexRulesPath(), rulesText())
+			// This file widens what Codex runs without asking, so the report says so.
+			r.planOwned(codexRulesPath(), rulesText(), fmt.Sprintf(
+				"lets Codex run `%s` outside its sandbox without asking; `%s` sets up without it",
+				brand.Name, brand.Cmd("init", "--no-allow")))
 		}
 		r.planAgents()
 	}
@@ -390,8 +393,9 @@ func notFollowed(f file) string {
 	return "the path is a symbolic link that was not followed (" + reason(f.blocked) + "), so nothing was changed there"
 }
 
-// planOwned plans a file that is ours as a whole.
-func (r *run) planOwned(p, content string) {
+// planOwned plans a file that is ours as a whole. note is a remark about the file that
+// holds whether or not this run writes it.
+func (r *run) planOwned(p, content, note string) {
 	f := r.open(p)
 	switch {
 	case r.err != nil:
@@ -399,9 +403,9 @@ func (r *run) planOwned(p, content string) {
 		// Without this file the setup would be missing a part, so the run stops.
 		r.fail(r.fileFailure(&fileError{op: "write", path: p, err: f.blocked}))
 	case f.exists && string(f.data) == content:
-		r.report(p, ActionUnchanged, "")
+		r.report(p, ActionUnchanged, note)
 	default:
-		r.write(f, []byte(content), "")
+		r.write(f, []byte(content), note)
 	}
 }
 

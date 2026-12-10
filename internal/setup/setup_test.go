@@ -231,6 +231,10 @@ var scenarios = []struct {
 			if got := readFile(t, dir, ".codex/rules/tq.rules"); got != rulesText() {
 				t.Errorf(".codex/rules/tq.rules:\n%s", got)
 			}
+			// The one file that widens what a harness runs unasked is reported as such.
+			if note := action(t, res, ".codex/rules/tq.rules").Note; !strings.Contains(note, "outside its sandbox") || !strings.Contains(note, "`tq init --no-allow`") {
+				t.Errorf("the rule file's note does not say what it allows: %q", note)
+			}
 		},
 	},
 	{
