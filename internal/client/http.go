@@ -35,7 +35,8 @@ const maxErrorBody = 1 << 20
 // redirect is reported instead of followed, so no other host is ever shown it. Plain
 // http to this machine stays on this machine: such a request takes no proxy, and the
 // name localhost is dialled as the loopback address it stands for, whatever a resolver
-// would answer.
+// would answer. The token is sent as it was given or not at all: one that no header can
+// carry is refused before a request is built (project.CheckToken).
 type HTTP struct {
 	server  string
 	token   string
@@ -124,6 +125,12 @@ func (h *HTTP) Call(ctx context.Context, op string, args, result any) error {
 	// Before anything else, and before any connection: is this an address the request,
 	// and the token with it, may be sent to at all?
 	if err := project.CheckServer(h.server, h.token != "", project.EnvServer); err != nil {
+		return api.AsError(err)
+	}
+	// And is the token one that can be sent? net/http refuses to write a header with a
+	// control character in it, and that failure would read as a server that is down:
+	// retryable, with nothing to check but the address.
+	if err := project.CheckToken(h.token, project.EnvToken); err != nil {
 		return api.AsError(err)
 	}
 	base, err := url.Parse(h.server)

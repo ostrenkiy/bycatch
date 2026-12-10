@@ -1,19 +1,23 @@
 package project
 
 import (
+	"fmt"
 	"net/netip"
 	"net/url"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/ostrenkiy/tq/internal/api"
 )
 
 // The server address decides where every request goes, and with the request the bearer
 // token and the content of the backlog. It comes from the environment and from nowhere
-// else (see Load). This file holds what the address itself has to satisfy. Load applies
-// it when it resolves the configuration, and the HTTP client applies it again to the
-// address it is about to call: a client that was handed a configuration from somewhere
-// else is held to the same rules.
+// else (see Load). This file holds what the address and the token themselves have to
+// satisfy. Load applies it when it resolves the configuration, and the HTTP client
+// applies it again to the address it is about to call and the token it is about to
+// send: a client that was handed a configuration from somewhere else is held to the
+// same rules.
 
 // CleanServerURL checks the form of a server address and returns it without a trailing
 // slash. source says where the address came from so the error can name it.
@@ -67,6 +71,56 @@ func CheckServer(server string, withToken bool, source string) error {
 	return e.
 		Hint("use https: put a reverse proxy with TLS in front of the server and set %s to its https:// address", source).
 		Hint("use a tunnel to localhost: run ssh -N -L 7878:127.0.0.1:%s %s and set %s=http://127.0.0.1:7878", port, remote, source)
+}
+
+// CheckToken holds a bearer token to what a token can be: printable ASCII with no blank
+// in it. That is what a server asks of the tokens it is started with, so a token that
+// breaks the rule is one no server accepts, and one with a control character in it
+// cannot even be written into a header: the request would fail before it is sent, in
+// words about the connection. The usual way to get such a token is a file with Windows
+// line ends read into the variable.
+//
+// source says where the token came from so the error can name it. The error says what
+// is wrong and where, and never repeats the token. An empty token is no token, and
+// passes.
+func CheckToken(token, source string) error {
+	for i, size := 0, 0; i < len(token); i += size {
+		var r rune
+		r, size = utf8.DecodeRuneInString(token[i:])
+		var what string
+		switch {
+		case r == '\r':
+			what = "a carriage return"
+		case r == '\n':
+			what = "a line break"
+		case r == '\t':
+			what = "a tab"
+		case r == ' ':
+			what = "a space"
+		case r < 0x20 || r == 0x7f:
+			what = fmt.Sprintf("a control character (%U)", r)
+		case r == utf8.RuneError && size == 1:
+			what = "a byte that is not text"
+		case r > unicode.MaxASCII:
+			what = fmt.Sprintf("a character that is not ASCII (%U)", r)
+		default:
+			continue
+		}
+		where := "in its middle"
+		switch {
+		case i == 0:
+			where = "at its start"
+		case i+size == len(token):
+			where = "at its end"
+		}
+		e := api.Errorf(api.CodeUsage, "%s has %s %s, which a token cannot have, so nothing was sent", source, what, where).
+			Hint("set %s to the token alone, as the server was given it: letters, digits and punctuation, with no blank and no line end", source)
+		if r == '\r' || r == '\n' {
+			e.Hint("a token read from a file keeps the line ends of the file: strip them, for example with tr -d '\\r\\n'")
+		}
+		return e
+	}
+	return nil
 }
 
 // looksLocal reports whether a host that is not accepted as loopback is nevertheless

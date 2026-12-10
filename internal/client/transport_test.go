@@ -199,6 +199,61 @@ func TestHTTPRefusesAnAddressThatIsNotOne(t *testing.T) {
 	}
 }
 
+// A token that cannot travel in a header is never sent: net/http refuses to write the
+// header. Left to the transport, that failure reads as a server that is down: class
+// unavailable, marked retryable, with hints to check that a server is running. An agent
+// that goes by the class would try again for ever, and nothing it is told to check is
+// what is wrong. The client says what is wrong instead, before a request is built: a
+// usage error that names the variable and does not repeat the token. The usual way to
+// get such a token is a file with Windows line ends read into the variable.
+func TestHTTPRefusesATokenThatCannotBeSent(t *testing.T) {
+	for name, token := range map[string]string{
+		"a carriage return at the end": "sesame-0123\r",
+		"a line break in the middle":   "sesame\n0123",
+		"a delete":                     "sesame\x7f0123",
+		"a space":                      "sesame 0123",
+		"a letter that is not ASCII":   "sésame-0123",
+	} {
+		t.Run(name, func(t *testing.T) {
+			var mu sync.Mutex
+			var seen []string
+			c, _ := serve(t, token, func(w http.ResponseWriter, r *http.Request) {
+				mu.Lock()
+				defer mu.Unlock()
+				seen = append(seen, r.Header.Get("Authorization"))
+				io.WriteString(w, `{"result":{}}`)
+			})
+			err := c.Call(context.Background(), api.OpExport, nil, nil)
+			e := wantError(t, err, api.CodeUsage)
+			all := e.Message + "\n" + strings.Join(e.Hints, "\n")
+			if e.Retryable || !strings.HasPrefix(e.Message, project.EnvToken+" has ") || !strings.Contains(e.Message, "nothing was sent") {
+				t.Errorf("want a usage error that names %s and is not retryable: the token can never be sent, and trying again changes nothing\n  message: %s\n  hints: %q",
+					project.EnvToken, e.Message, e.Hints)
+			}
+			if strings.Contains(all, "sesame") || strings.Contains(all, "0123") {
+				t.Errorf("the error repeats the token: %q", all)
+			}
+			mu.Lock()
+			defer mu.Unlock()
+			if len(seen) != 0 {
+				t.Errorf("the server received a request: %q", seen)
+			}
+		})
+	}
+
+	// The client holds the same line as the configuration (project.CheckToken), and
+	// what a token can be it sends as it is.
+	const odd = "A-Z_a-z.0-9~+/=!#$%&'()*,:;<>?@[]^`{|}"
+	var got string
+	c, _ := serve(t, odd, func(w http.ResponseWriter, r *http.Request) {
+		got = r.Header.Get("Authorization")
+		io.WriteString(w, `{"result":{}}`)
+	})
+	if err := c.Call(context.Background(), api.OpExport, nil, nil); err != nil || got != "Bearer "+odd {
+		t.Errorf("a token of punctuation: %v, the server saw %q", err, got)
+	}
+}
+
 // A redirect is reported, never followed: a host the environment did not name is not
 // shown the token, nor the request, whatever kind of redirect it is.
 func TestHTTPRedirectNeverReceivesTheToken(t *testing.T) {

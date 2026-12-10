@@ -264,6 +264,116 @@ func TestCheckServerTokenRule(t *testing.T) {
 	}
 }
 
+// A token is printable ASCII with no blank in it: that is what a server asks of the
+// tokens it is started with, and what can be written into a header. One that is
+// anything else is a usage error that names the variable, says what is wrong and where,
+// and does not repeat the token. Found out from the request instead, it would read as a
+// server that is down: retryable, with nothing to check but the address.
+func TestCheckToken(t *testing.T) {
+	for _, token := range []string{
+		"", // no token at all is not a bad one
+		"sesame", "0123456789abcdef0123456789abcdef", "A-Z_a-z.0-9~+/=", "!#$%&'()*+,-./:;<=>?@[\\]^_`{|}~\"",
+		"eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJhbmEifQ.c2lnbmF0dXJl",
+	} {
+		if err := CheckToken(token, EnvToken); err != nil {
+			t.Errorf("CheckToken(%q) = %v", token, err)
+		}
+	}
+
+	bad := []struct {
+		name, token string
+		what, where string
+	}{
+		{"a carriage return from a file with Windows line ends", "sesame-0123\r", "a carriage return", "at its end"},
+		{"a whole Windows line end", "sesame-0123\r\n", "a carriage return", "in its middle"},
+		{"a line break at the end", "sesame-0123\n", "a line break", "at its end"},
+		{"a line break in the middle", "sesame\n0123", "a line break", "in its middle"},
+		{"a tab", "sesame\t0123", "a tab", "in its middle"},
+		{"a space in front", " sesame", "a space", "at its start"},
+		{"two tokens", "sesame 0123", "a space", "in its middle"},
+		{"a delete", "sesame\x7f0123", "a control character (U+007F)", "in its middle"},
+		{"a zero byte", "sesame\x00", "a control character (U+0000)", "at its end"},
+		{"an escape", "\x1b[0msesame", "a control character (U+001B)", "at its start"},
+		{"a letter that is not ASCII", "sésame", "a character that is not ASCII (U+00E9)", "in its middle"},
+		{"a byte order mark from a file", "\ufeffsesame", "a character that is not ASCII (U+FEFF)", "at its start"},
+		{"a no-break space", "sesame\u00a0", "a character that is not ASCII (U+00A0)", "at its end"},
+		{"a control character beyond ASCII", "ses\u0085ame", "a character that is not ASCII (U+0085)", "in its middle"},
+		{"a byte that is no text", "ses\xffame", "a byte that is not text", "in its middle"},
+		{"a byte that is no text, last", "sesame\xff", "a byte that is not text", "at its end"},
+	}
+	for _, tt := range bad {
+		t.Run(tt.name, func(t *testing.T) {
+			e := wantError(t, CheckToken(tt.token, EnvToken), api.CodeUsage)
+			if want := EnvToken + " has " + tt.what + " " + tt.where + ", which a token cannot have, so nothing was sent"; e.Message != want {
+				t.Errorf("message = %q\nwant      %q", e.Message, want)
+			}
+			if e.Retryable {
+				t.Error("trying again changes nothing: the error must not be retryable")
+			}
+			if !strings.Contains(e.Hints[0], "set "+EnvToken+" to the token alone") {
+				t.Errorf("the first hint should say what to set: %q", e.Hints)
+			}
+			// A line end is the one that comes with a file: the second hint says how
+			// to take it off.
+			if fromFile := tt.what == "a carriage return" || tt.what == "a line break"; fromFile != (len(e.Hints) == 2) {
+				t.Errorf("hints = %q", e.Hints)
+			}
+			if all := e.Message + strings.Join(e.Hints, " "); strings.Contains(all, "sesame") || strings.Contains(all, "0123") {
+				t.Errorf("the error repeats the token: %q", all)
+			}
+		})
+	}
+}
+
+// Load holds the token to the same rule, where the address is checked, and only when
+// there is a server to send it to. Blank space around it is not the token and is
+// dropped, as it is around every other value: a line end that came along from a file
+// does not stop a command.
+func TestLoadChecksTheToken(t *testing.T) {
+	root := tree(t, map[string]string{brand.ProjectFile(): `project = "p-1"`})
+	host := Host{Name: "box"}
+	load := func(server, token string) (*Config, error) {
+		env := Env{"HOME": "/home/u", EnvActor: "ana", EnvToken: token}
+		if server != "" {
+			env[EnvServer] = server
+		}
+		return Load(env, root, host)
+	}
+
+	for token, want := range map[string]string{
+		"sesame":        "sesame",
+		"sesame\r":      "sesame",
+		"sesame\r\n":    "sesame",
+		"\n  sesame\t ": "sesame",
+		"sesame\u00a0":  "sesame",
+		" \r\n":         "", // nothing but blank space is no token
+	} {
+		cfg, err := load("https://backlog.example", token)
+		if err != nil || cfg.Token != want {
+			t.Errorf("token %q: Load = %+v, %v; want the token %q", token, cfg, err, want)
+		}
+	}
+	// No token is left to protect, so plain http to another machine is allowed again.
+	if cfg, err := load("http://backlog.example:7878", " \r\n"); err != nil || cfg.Token != "" {
+		t.Errorf("a token of blank space: %+v, %v", cfg, err)
+	}
+
+	for _, token := range []string{"sesame\n0123", "sesame 0123", "sesame\x7f", "\ufeffsesame", "sésame"} {
+		for _, server := range []string{"https://backlog.example", "http://127.0.0.1:7878"} {
+			cfg, err := load(server, token)
+			e := wantError(t, err, api.CodeUsage)
+			if cfg != nil || !strings.HasPrefix(e.Message, EnvToken+" has ") || strings.Contains(e.Message+strings.Join(e.Hints, " "), "sesame") {
+				t.Errorf("token %q with %s: %+v, %q %q", token, server, cfg, e.Message, e.Hints)
+			}
+		}
+		// Without a server the token goes nowhere, and a command on the local store
+		// is not stopped by a variable it does not use.
+		if cfg, err := load("", token); err != nil || cfg.Server != "" {
+			t.Errorf("token %q without a server: %+v, %v", token, cfg, err)
+		}
+	}
+}
+
 // Load refuses the configuration as a whole, so that no command gets as far as a client.
 func TestLoadAppliesTheTokenRule(t *testing.T) {
 	root := tree(t, map[string]string{brand.ProjectFile(): `project = "p-1"`})

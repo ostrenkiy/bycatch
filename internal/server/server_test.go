@@ -680,6 +680,46 @@ func TestLoadTokens(t *testing.T) {
 	}
 }
 
+// The two ends hold a token to one rule. What a server can be started with is what a
+// client is willing to send (project.CheckToken): a client never refuses, before a
+// request is made, a token that some server holds, and it never sends one that no
+// server could. The one difference is no token at all, which a server cannot be started
+// with and which to a client means that it has none.
+func TestServerAndClientAgreeOnWhatATokenIs(t *testing.T) {
+	agree := func(token string) {
+		t.Helper()
+		server, client := checkToken(token) == nil, project.CheckToken(token, project.EnvToken) == nil
+		if server != client {
+			t.Fatalf("token %q: the server takes it: %v; the client sends it: %v", token, server, client)
+		}
+	}
+	// Every character there is, in every place a token has.
+	for r := rune(0); r <= 0x10ffff; r++ {
+		if r >= 0xd800 && r <= 0xdfff {
+			continue // not a character, and not something a string of runes holds
+		}
+		agree(string(r))
+		if r < 0x3000 || r%0x101 == 0 {
+			agree(string(r) + "sesame")
+			agree("ses" + string(r) + "ame")
+			agree("sesame" + string(r))
+		}
+	}
+	for b := 0x80; b <= 0xff; b++ { // and every byte that is no character
+		agree(string([]byte{byte(b)}))
+		agree(string([]byte{'a', byte(b), 'z'}))
+	}
+	for _, token := range []string{"sesame", testToken, "two words", "a\tb", "line\r\n", "\xc3\x28", "ok-._~+/="} {
+		agree(token)
+	}
+	if checkToken("") == nil || project.CheckToken("", project.EnvToken) != nil {
+		t.Error("no token: the server needs one, and the client has nothing to check")
+	}
+	if token, err := GenerateToken(); err != nil || project.CheckToken(token, project.EnvToken) != nil {
+		t.Errorf("a generated token is not one a client sends: %v", err)
+	}
+}
+
 func TestGenerateToken(t *testing.T) {
 	a, err := GenerateToken()
 	if err != nil {

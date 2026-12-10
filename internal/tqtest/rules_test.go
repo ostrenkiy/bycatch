@@ -86,6 +86,53 @@ func TestTokenOverPlainHTTPIsRefused(t *testing.T) {
 	}
 }
 
+// A token is sent as it is or not at all. One that cannot be written into a header, a
+// line break in its middle for one, ends the command at once as a usage error that
+// names the variable: not as a server that seems to be down, which an agent would try
+// again for ever. Blank space around a token is not the token: a line end that came
+// along from a file with Windows line ends changes nothing.
+func TestTokenThatCannotBeSentIsRefused(t *testing.T) {
+	w := NewWorld(t, Served)
+	a := w.Actor("ana", "person", "s-1")
+	// outcome is how a command ends: with the right token, however the core answers.
+	type outcome struct {
+		code  int
+		class api.Code
+	}
+	export := func() outcome {
+		r := a.JSON(nil, "export")
+		o := outcome{code: r.Code}
+		if e := r.Err(); e != nil {
+			o.class = e.Code
+		}
+		return o
+	}
+	want := export()
+	if want.class == api.CodeUnauthorized || want.class == api.CodeUsage || want.class == api.CodeUnavailable {
+		t.Fatalf("with the world's own token: %+v", want)
+	}
+
+	a.Env(project.EnvToken, w.Token+"\r\n")
+	if got := export(); got != want {
+		t.Errorf("with a line end after the token: %+v, want what the token alone gives: %+v", got, want)
+	}
+
+	half := len(w.Token) / 2
+	a.Env(project.EnvToken, w.Token[:half]+"\n"+w.Token[half:])
+	r := a.Run("export").Exit(api.ExitUsage)
+	if !strings.HasPrefix(r.Stderr, "error: "+project.EnvToken+" has a line break in its middle, which a token cannot have, so nothing was sent\n") ||
+		strings.Count(r.Stderr, "  try: ") != 2 || r.Stdout != "" {
+		t.Errorf("stdout %q, stderr:\n%s", r.Stdout, r.Stderr)
+	}
+	if strings.Contains(r.Stderr, w.Token[:half]) || strings.Contains(r.Stderr, w.Token[half:]) {
+		t.Errorf("the error repeats the token:\n%s", r.Stderr)
+	}
+	e := a.JSON(nil, "export").Exit(api.ExitUsage).Err()
+	if e == nil || e.Code != api.CodeUsage || e.Retryable || len(e.Hints) != 2 {
+		t.Errorf("--json: %+v", e)
+	}
+}
+
 // What the process writes is what a terminal receives. Text that is not the tool's own
 // (here: the name of a directory, as a repository from someone else can bring it)
 // arrives with its control and bidi characters spelt out, on stderr and in the JSON

@@ -85,10 +85,12 @@ func Load(env Env, cwd string, host Host) (*Config, error) {
 		return nil, err
 	}
 	cfg := &Config{
-		Project:    loc.Project,
-		Root:       loc.Root,
-		File:       loc.File,
-		Token:      env.Get(EnvToken),
+		Project: loc.Project,
+		Root:    loc.Root,
+		File:    loc.File,
+		// Blank space around the token is not the token: a line end that came along
+		// from a file goes here, as it does around every other value.
+		Token:      strings.TrimSpace(env.Get(EnvToken)),
 		WebhookURL: env.Get(EnvWebhookURL),
 	}
 
@@ -100,6 +102,10 @@ func Load(env Env, cwd string, host Host) (*Config, error) {
 			return nil, err
 		}
 		if err := CheckServer(cfg.Server, cfg.Token != "", EnvServer); err != nil {
+			return nil, err
+		}
+		// A token that cannot be sent is not found out from a request that fails.
+		if err := CheckToken(cfg.Token, EnvToken); err != nil {
 			return nil, err
 		}
 	}
