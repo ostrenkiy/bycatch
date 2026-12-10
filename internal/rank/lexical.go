@@ -21,7 +21,7 @@ const (
 	// development fixture (TestMarginCrossValidation).
 	strongMargin = 1.25
 
-	searchLimit = 40 // candidates taken from the full-text index, best match first
+	searchLimit = 30 // candidates taken from the full-text index, best match first
 	extraLimit  = 40 // siblings and tasks on the same path considered beside them
 	resultLimit = 10 // matches returned, unless more than that are strong
 )
@@ -110,16 +110,20 @@ type cover struct {
 	before, after string   // the terms around the last such run
 }
 
-// overlap weighs the title terms of a against b, leaving out the first skip terms.
-func overlap(a, b doc, skip int, weight func(term) float64) cover {
+// overlap weighs the title terms of a against b, leaving out the first skip terms. The
+// terms b lacks are looked up in the store only while the title can still reach floor
+// (shared - alone >= floor); past that their weights are guessed, which saves the
+// queries for candidates that are out of the running anyway.
+func overlap(a, b doc, skip int, w *weigher, floor float64) cover {
 	var c cover
+	var lacking []term
 	inGap := false
 	for i, t := range a.title {
 		if i < skip {
 			continue
 		}
-		if w := weight(t); b.has(t) {
-			c.shared += w
+		if b.has(t) {
+			c.shared += w.weight(t)
 			word := t.text
 			if other, ok := b.text[t.key]; ok && stem(other) != stem(word) {
 				word += "~" + other
@@ -130,9 +134,8 @@ func overlap(a, b doc, skip int, weight func(term) float64) cover {
 			}
 			inGap = false
 			continue
-		} else {
-			c.alone += w
 		}
+		lacking = append(lacking, t)
 		if !inGap {
 			c.gaps++
 			c.before, c.after = "", ""
@@ -141,6 +144,13 @@ func overlap(a, b doc, skip int, weight func(term) float64) cover {
 			}
 		}
 		inGap = true
+	}
+	for _, t := range lacking {
+		if c.shared-c.alone >= floor {
+			c.alone += w.weight(t)
+		} else {
+			c.alone += w.guess(t)
+		}
 	}
 	return c
 }
@@ -243,12 +253,8 @@ func (r lexical) evidence(ctx context.Context, q Queryer, d Draft, closedSince t
 		// The report's title against the candidate, then the candidate's title against
 		// the report: whichever is better covered makes the case, so a terse report can
 		// match a long title and the other way round.
-		mine := overlap(draft, other, skip, w.weight)
-		theirs := overlap(other, draft, skip, w.guess)
-		if theirs.shared >= r.margin {
-			// Only now is it worth asking the store how rare the candidate's own words are.
-			theirs = overlap(other, draft, skip, w.weight)
-		}
+		mine := overlap(draft, other, skip, w, math.Inf(-1))
+		theirs := overlap(other, draft, skip, w, r.margin)
 		e := evidence{id: c.id, shared: mine.shared, alone: mine.alone, words: mine.words, path: c.path, sibling: c.sibling}
 		if theirs.shared-theirs.alone > mine.shared-mine.alone {
 			e.shared, e.alone = theirs.shared, theirs.alone
@@ -355,7 +361,7 @@ func (w *weigher) weight(t term) float64 {
 	return x
 }
 
-// guess is weight without a query: a term not yet looked up counts as rare.
+// guess is weight without a query: a term not looked up yet counts as rare.
 func (w *weigher) guess(t term) float64 {
 	if x, ok := w.known[t.key]; ok {
 		return x

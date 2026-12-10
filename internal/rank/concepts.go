@@ -8,9 +8,11 @@ package rank
 //
 // Entries are matched after stemming, so one form per word is enough: "crash" covers
 // crashes, crashed and crashing, and "optimize" covers optimise and optimisation. A
-// phrase also matches inflected ("timed out") and hyphenated ("time-out"). An entry
-// marked with "!" matches only as written, for words whose stem is shared with an
-// unrelated word: "https!" because the stem of https is http.
+// phrase of up to three words also matches inflected ("timed out"), hyphenated
+// ("time-out") and around a pronoun ("clean it up"). An entry marked with "!" matches
+// only as written, for words whose stem is shared with an unrelated word: "https!"
+// because the stem of https is http. A group whose first word is a stop word lists
+// phrases that are dropped like it: "turn on" says no more than "enable".
 const conceptTable = `
 # symptoms
 flaky, flake, flakey, intermittent, sporadic, nondeterministic, non deterministic, unstable, instability, stable, stability, unreliable, reliable, random, randomly, sometimes, occasionally, transient, deflake, now and then
@@ -190,7 +192,8 @@ errors err fail fails failed failing failure failures broken break breaks breaki
 incorrect incorrectly add added! adding! implement implementation create introduce support
 make makes making made need needs needed want wants ensure sure investigate investigation
 look looks check handle handling allow enable use uses used using try tries trying consider
-please todo wip followup improve improvement better properly correctly proper happen happens occur
-occurs cause causes caused causing seem seems thing things work works working missing! lack
-lacks able unable turn include contain return give given! take taken! put come keep become
+please todo wip followup improve improvement better properly correctly proper happen happens
+occur occurs cause causes caused causing seem seems thing things work works working missing!
+lack lacks able unable turn include contain return give given! take taken! put come keep
+become
 `

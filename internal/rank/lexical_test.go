@@ -309,12 +309,18 @@ func TestSharedScopeIsNoEvidence(t *testing.T) {
 	if e := newDoc("orders table:", ""); sharedScope(e, e) != 0 {
 		t.Error("a title that is only a scope has nothing else to compare")
 	}
-	one := func(term) float64 { return 1 }
-	if c := overlap(b, a, sharedScope(a, b), one); c.shared != 2 || c.alone != 1 || c.gaps != 1 || c.before != "=id" ||
+	// A weigher that knows no term and is never asked: every weight is guessed as 1.
+	one := &weigher{known: map[string]float64{}}
+	for _, d := range []doc{a, b} {
+		for _, t := range d.title {
+			one.known[t.key] = 1
+		}
+	}
+	if c := overlap(b, a, sharedScope(a, b), one, 0); c.shared != 2 || c.alone != 1 || c.gaps != 1 || c.before != "=id" ||
 		!reflect.DeepEqual(c.words, []string{"customer", "id"}) {
 		t.Errorf("overlap past the scope: %+v", c)
 	}
-	if c := overlap(b, a, 0, one); c.shared != 4 || c.alone != 1 {
+	if c := overlap(b, a, 0, one, 0); c.shared != 4 || c.alone != 1 {
 		t.Errorf("overlap with the scope: %+v", c)
 	}
 }
