@@ -264,3 +264,47 @@ func TestReadyWithoutALimitOnALargeStore(t *testing.T) {
 		}
 	}
 }
+
+// What an operation computed from the task graph is kept for the rest of the operation,
+// and forgotten when the operation changes the graph: a result built after a write shows
+// the store as the write left it.
+func TestGraphCachesAreForgottenOnWrite(t *testing.T) {
+	w := newWorld(t)
+	a := w.agent("s1")
+	parent := a.file("parent", withPriority(2))
+	child := a.file("child", withParent(parent), withPriority(3))
+	for _, full := range []bool{false, true} {
+		w.inWrite(a, func(c *opCtx) error {
+			if full {
+				// As an operation that lists the queue would: the whole closure is known.
+				if _, err := c.queue(); err != nil {
+					return err
+				}
+			}
+			before, err := c.summary(num(child))
+			if err != nil {
+				return err
+			}
+			if err := c.exec(`UPDATE task SET priority = priority - 1 WHERE id = ?`, num(parent)); err != nil {
+				return err
+			}
+			c.touched()
+			after, err := c.summary(num(child))
+			if err != nil {
+				return err
+			}
+			if after.EffectivePriority != before.EffectivePriority-1 {
+				t.Errorf("full=%v: effective priority %d before the parent became more urgent and %d after",
+					full, before.EffectivePriority, after.EffectivePriority)
+			}
+			q, err := c.queue()
+			if err != nil {
+				return err
+			}
+			if len(q.Ready) != 1 || q.Ready[0].Eff != after.EffectivePriority {
+				t.Errorf("full=%v: the queue after the write: %+v", full, q.Ready)
+			}
+			return nil
+		})
+	}
+}

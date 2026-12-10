@@ -31,6 +31,10 @@ type opCtx struct {
 	urgSet bool
 	que    *queue
 	cost   opCost
+
+	// Effective priorities found by walking up from single tasks; see inherited.
+	inh     map[int64]int
+	inhDone map[int64]bool
 }
 
 func (h *Hub) newCtx(ctx context.Context, p *project, meta api.Meta, now int64, q store.Queryer, tx store.Tx) *opCtx {
@@ -45,6 +49,7 @@ func (c *opCtx) isPerson() bool { return c.meta.Kind == api.KindPerson }
 // the same operation does not see the graph as it was.
 func (c *opCtx) touched() {
 	c.urg, c.urgSet, c.que = nil, false, nil
+	c.inh, c.inhDone = nil, nil
 }
 
 // touchedState forgets the queue only. Claiming or releasing a task changes its state

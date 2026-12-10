@@ -210,7 +210,7 @@ func (c *opCtx) summariesOf(ids []int64, rows map[int64]*taskRow) ([]api.TaskSum
 	if err != nil {
 		return nil, err
 	}
-	urg, err := c.urgency()
+	urg, err := c.inherited(ids)
 	if err != nil {
 		return nil, err
 	}
@@ -265,6 +265,32 @@ func (c *opCtx) toSummary(t *taskRow, state string, labels []string, urg map[int
 		s.ClosedAt = &at
 	}
 	return s
+}
+
+// inherited returns the priorities the given tasks inherit from live tasks that wait on
+// them, for effective(). An operation that lists the queue has evaluated task_urgency
+// for the whole store and that answer is used. An operation that shows a handful of
+// tasks does not pay for the whole closure: it walks up from just those tasks, which
+// costs as much as they have waiters. The property tests hold both to the view.
+func (c *opCtx) inherited(ids []int64) (map[int64]int, error) {
+	if c.urgSet {
+		return c.urg, nil
+	}
+	if c.inh == nil {
+		c.inh, c.inhDone = map[int64]int{}, map[int64]bool{}
+	}
+	var need []int64
+	for _, id := range ids {
+		if !c.inhDone[id] {
+			c.inhDone[id] = true
+			need = append(need, id)
+		}
+	}
+	err := eachChunk(need, func(part []int64) error {
+		in, args := inList(part)
+		return pairs(c, func(id int64, p int) { c.inh[id] = p }, sqlInherited(in), args...)
+	})
+	return c.inh, err
 }
 
 // effective is rule 3's effective priority: the task's own, or the more urgent one it

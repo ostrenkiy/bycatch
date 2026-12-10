@@ -87,8 +87,11 @@ SELECT e.task_id FROM d CROSS JOIN event e INDEXED BY event_task ON e.task_id = 
  WHERE e.session = ?2 AND e.op IN ('claim','done')
  ORDER BY e.id LIMIT 1`
 
-// sqlImpact walks up from several tasks at once, keeping apart what waits on which.
-func sqlImpact(placeholders string) string {
+// sqlLiveWaiters is the common table expression w(src, id): for each of the given tasks
+// that is live (src), the task itself and every live task that waits on it, through
+// live tasks only, by parent links and blocks links in any mix. It is the walk
+// task_urgency makes, started from a few tasks instead of from the whole store.
+func sqlLiveWaiters(placeholders string) string {
 	return `
 WITH RECURSIVE w(src, id) AS (
   SELECT t.id, t.id FROM task t WHERE t.id IN (` + placeholders + `) AND t.status IN ('open','active')
@@ -99,8 +102,20 @@ WITH RECURSIVE w(src, id) AS (
   SELECT w.src, d.id FROM w CROSS JOIN link l ON l.kind = 'blocks' AND l.src = w.id
                             CROSS JOIN task d ON d.id = l.dst
    WHERE d.status IN ('open','active')
-)
+)`
+}
+
+// sqlImpact counts, per task, the live tasks that wait on it, itself included.
+func sqlImpact(placeholders string) string {
+	return sqlLiveWaiters(placeholders) + `
 SELECT src, count(*) FROM w GROUP BY src ORDER BY src`
+}
+
+// sqlInherited finds, per task, the most urgent priority among itself and the live
+// tasks that wait on it: its effective priority (rule 3).
+func sqlInherited(placeholders string) string {
+	return sqlLiveWaiters(placeholders) + `
+SELECT w.src, MIN(t.priority) FROM w CROSS JOIN task t ON t.id = w.id GROUP BY w.src ORDER BY w.src`
 }
 
 // impact counts, for each given task, the live tasks that cannot be ready while that

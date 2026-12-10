@@ -39,6 +39,7 @@ func TestQueryPlansDoNotScanTables(t *testing.T) {
 		{name: "ancestors", sql: sqlAncestors, args: []any{1}, scans: []string{"a"}},
 		{name: "rule 5: who worked under a goal", sql: sqlWorkedUnder, args: []any{1, "s"}, scans: []string{"d"}},
 		{name: "question impact", sql: sqlImpact("?,?"), args: []any{1, 2}, scans: []string{"w"}},
+		{name: "effective priority of single tasks", sql: sqlInherited("?,?"), args: []any{1, 2}, scans: []string{"w"}},
 		{name: "tasks a session holds", sql: sqlHeldBy, args: []any{"s"}},
 		{name: "claims of a session", sql: sqlSessionClaims, args: []any{"s"}},
 		{name: "resume", sql: sqlResumable, args: []any{"s"}},
