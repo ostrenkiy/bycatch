@@ -185,8 +185,8 @@ func (d doc) says(t term) bool {
 	return false
 }
 
-// finds reports whether the full-text index finds t in the row: in one of the ways the
-// concept table writes it, or as the word itself, in the title or in the tags.
+// finds reports whether the full-text index finds t in the row, in the title or in the
+// tags: what matchTerm asks the index, answered for one row.
 func (r *row) finds(t term) bool {
 	if fs, ok := formStems[t.key]; ok {
 		for _, f := range fs {
@@ -196,12 +196,16 @@ func (r *row) finds(t term) bool {
 		}
 		return false
 	}
-	if !strings.ContainsAny(t.text, ".,") {
-		s := stem(t.text)
-		return slices.Contains(r.title, s) || slices.Contains(r.tags, s)
+	if strings.ContainsAny(t.text, ".,") { // a number with its points: several words to the index
+		f := indexStems(tokenize(t.text))
+		return within(r.title, f) || within(r.tags, f)
 	}
-	f := indexStems(tokenize(t.text))
-	return within(r.title, f) || within(r.tags, f)
+	for _, word := range spellings(t.text) {
+		if s := stem(word); slices.Contains(r.title, s) || slices.Contains(r.tags, s) {
+			return true
+		}
+	}
+	return false
 }
 
 // within reports whether the words of phrase stand in text, one after the other.
@@ -656,20 +660,34 @@ type weigher struct {
 	ctx   context.Context
 	q     Queryer
 	tasks float64            // tasks in the store, or smallStore when it holds fewer
-	known map[string]float64 // term -> tasks whose title or tags mention it
+	known map[string]float64 // what was asked for (asked) -> tasks whose title or tags mention it
 	err   error
 }
 
-// count asks the full-text index how many stored tasks mention t, once per term.
+// asked names what matchTerm looks for when it looks for t: the term, and for a word
+// with a British spelling that spelling too. Words of one stem are one question to the
+// index, but "organ" and "organization" are not: only the second is also "organisation".
+func asked(t term) string {
+	if _, concept := forms[t.key]; !concept && strings.Contains(t.text, "i") {
+		if ss := spellings(t.text); len(ss) > 1 {
+			return t.key + " " + stem(ss[1])
+		}
+	}
+	return t.key
+}
+
+// count asks the full-text index how many stored tasks mention t, once for each thing
+// to ask for.
 func (w *weigher) count(t term) float64 {
-	df, ok := w.known[t.key]
+	key := asked(t)
+	df, ok := w.known[key]
 	if !ok {
 		err := w.q.QueryRowContext(w.ctx, `SELECT count(*) FROM task_search WHERE task_search MATCH ?`,
 			"{title tags} : ("+matchTerm(t)+")").Scan(&df)
 		if err != nil && w.err == nil {
 			w.err = err
 		}
-		w.known[t.key] = df
+		w.known[key] = df
 	}
 	return df
 }
@@ -700,11 +718,12 @@ func (w *weigher) against(d doc, t term) float64 {
 }
 
 // matchTerm is the full-text expression that finds a term: any of the ways the concept
-// table writes it, or the word itself. A plain multi-word MATCH would be an AND.
+// table writes it, or the word itself in either spelling. A plain multi-word MATCH would
+// be an AND.
 func matchTerm(t term) string {
 	fs, ok := forms[t.key]
 	if !ok {
-		fs = []string{t.text}
+		fs = spellings(t.text)
 	}
 	return `"` + strings.Join(fs, `" OR "`) + `"`
 }

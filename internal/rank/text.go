@@ -96,6 +96,31 @@ func american(w string) string {
 	return w
 }
 
+// british undoes american: organization gives organisation. It is applied to words in
+// American spelling to find how else a stored task may have written them.
+func british(w string) string {
+	i := strings.LastIndex(w, "iz")
+	if i < 5 {
+		return w
+	}
+	switch w[i+2:] {
+	case "e", "ed", "es", "ing", "er", "ers", "ation", "ations":
+		return w[:i] + "is" + w[i+2:]
+	}
+	return w
+}
+
+// spellings are the words to look for in the index in place of one word: the word in
+// American spelling and, where that is another word, in British. The index stems each
+// to a stem of its own, and both are the same term here.
+func spellings(word string) []string {
+	us := american(word)
+	if gb := british(us); gb != us {
+		return []string{us, gb}
+	}
+	return []string{us}
+}
+
 // joined writes adjacent words as one: the stems of all but the last, then the last word.
 // "time out", "timed out" and "time-outs" all give "timeout" or a word with its stem.
 func joined(toks []token) string {

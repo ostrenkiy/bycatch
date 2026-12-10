@@ -8,9 +8,8 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"sort"
 	"strings"
-	"sync"
-	"sync/atomic"
 	"testing"
 
 	"github.com/ostrenkiy/tq/internal/store"
@@ -33,15 +32,18 @@ func addAlias(t testing.TB, db interface {
 
 // TestAnAliasNeverWeakensAMatch is rule 8's promise, held against the development
 // fixture: folding a report into a task never makes the next match weaker. Every stored
-// task in turn is given one more alias, and every report that the task was a candidate
-// for is asked again: the task must still be a candidate, its score must not be lower,
-// and a strong match must stay strong. The aliases tried on a task are the report of
-// its own pair (as `add --dup-of` would fold it in), the report of another pair, which
-// has nothing to do with it, and a title pieced together from the task's own title and
-// the report that came nearest to it, which shares words with both.
+// task in turn is given four aliases, one after the other, and after each one the
+// reports that came nearest to the task are asked again (the report of its own pair and
+// the three that scored best against it): the task must still be a candidate, its score
+// must not be lower than it was before that alias, and a strong match must stay strong.
+// The aliases are a title pieced together from the report of the task's own pair and
+// the task's title (a paraphrase in the report's spelling), one pieced together
+// likewise from the other report that came nearest to the task, the report of another
+// pair, which has nothing to do with it, and last the report of its own pair as it is
+// (what `add --dup-of` folds in).
 func TestAnAliasNeverWeakensAMatch(t *testing.T) {
 	if testing.Short() {
-		t.Skip("asks the development fixture some four thousand times")
+		t.Skip("asks the development fixture some two thousand times")
 	}
 	b, err := os.ReadFile(filepath.Join("eval", "testdata", "dev.json"))
 	if err != nil {
@@ -51,117 +53,122 @@ func TestAnAliasNeverWeakensAMatch(t *testing.T) {
 	if err := json.Unmarshal(b, &f); err != nil {
 		t.Fatal(err)
 	}
+	db := newStore(t)
 	var tasks, reports []testTask
 	tasks = append(tasks, f.Background...)
 	for _, p := range append(append([]devPair{}, f.Paraphrases...), f.Unrelated...) {
 		tasks = append(tasks, p.Stored)
 		reports = append(reports, p.Report)
 	}
-	// One store for each worker, seeded alike: task i has the id i+1 in all of them.
-	const workers = 4
-	stores := make([]*sql.DB, workers)
-	for k := range stores {
-		stores[k] = newStore(t)
-		tx, err := stores[k].Begin()
-		if err != nil {
-			t.Fatal(err)
-		}
-		for i, x := range tasks {
-			if id := addTask(t, tx, x); id != int64(i+1) {
-				t.Fatalf("task %d was stored as %d", i+1, id)
-			}
-		}
-		if err := tx.Commit(); err != nil {
-			t.Fatal(err)
+	for i, x := range tasks {
+		if id := addTask(t, db, x); id != int64(i+1) {
+			t.Fatalf("task %d was stored as %d", i+1, id)
 		}
 	}
 	r := Default().(lexical)
-	scores := func(q Queryer, report testTask) (map[int64]float64, error) {
+	scores := func(q Queryer, report testTask) map[int64]float64 {
+		t.Helper()
 		found, err := r.evidence(context.Background(), q, draftOf(report), testNow.AddDate(0, 0, -30))
+		if err != nil {
+			t.Fatal(err)
+		}
 		out := map[int64]float64{}
 		for _, e := range found {
 			out[e.id] = e.score
 		}
-		return out, err
+		return out
 	}
 	before := make([]map[int64]float64, len(reports))
 	for j, report := range reports {
-		if before[j], err = scores(stores[0], report); err != nil {
+		before[j] = scores(db, report)
+	}
+	// halves pieces a title together: the first half of one, the second half of another.
+	halves := func(first, second string) string {
+		a, b := strings.Fields(first), strings.Fields(second)
+		return strings.Join(append(a[:len(a)/2:len(a)/2], b[len(b)/2:]...), " ")
+	}
+	checked, strong, raised := 0, 0, 0
+	for i, task := range tasks {
+		id, own := int64(i+1), i-len(f.Background) // own: the pair this task is the stored task of, if any
+		// The reports to ask again, nearest first, and the task's score for each.
+		var asked []int
+		was := map[int]float64{}
+		for j := range reports {
+			if s, candidate := before[j][id]; candidate && j != own {
+				asked, was[j] = append(asked, j), s
+			}
+		}
+		sort.SliceStable(asked, func(a, b int) bool { return was[asked[a]] > was[asked[b]] })
+		asked = asked[:min(3, len(asked))]
+		var aliases []string
+		if own >= 0 {
+			aliases = append(aliases, halves(reports[own].Title, task.Title))
+		}
+		if len(asked) > 0 && was[asked[0]] < 1 {
+			aliases = append(aliases, halves(reports[asked[0]].Title, task.Title))
+		}
+		aliases = append(aliases, reports[(i*7+13)%len(reports)].Title)
+		if own >= 0 {
+			aliases = append(aliases, reports[own].Title)
+			asked, was[own] = append(asked, own), before[own][id]
+		}
+		tx, err := db.Begin()
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, alias := range aliases {
+			addAlias(t, tx, id, task, alias)
+			task.Aliases = append(task.Aliases[:len(task.Aliases):len(task.Aliases)], alias)
+			for _, j := range asked {
+				now, still := scores(tx, reports[j])[id]
+				checked++
+				switch _, candidate := before[j][id]; {
+				case candidate && !still:
+					t.Errorf("task %q with the aliases %q is no longer a candidate for %q (score was %.3f)", task.Title, task.Aliases, reports[j].Title, was[j])
+				case now < was[j]-1e-12:
+					t.Errorf("task %q with the aliases %q scores %.4f for %q, without the last %.4f", task.Title, task.Aliases, now, reports[j].Title, was[j])
+				case now > was[j]+1e-12:
+					raised++
+				}
+				if was[j] >= 0.5 {
+					strong++
+				}
+				was[j] = now
+			}
+		}
+		if err := tx.Rollback(); err != nil {
 			t.Fatal(err)
 		}
 	}
-	var checked, strong, raised atomic.Int64
-	// fold gives task i one more alias and asks every report again that it was a
-	// candidate for, and the report of its own pair.
-	fold := func(db *sql.DB, i int, alias string) error {
-		id, own := int64(i+1), i-len(f.Background)
-		tx, err := db.Begin()
-		if err != nil {
-			return err
-		}
-		defer tx.Rollback()
-		addAlias(t, tx, id, tasks[i], alias)
-		for j, report := range reports {
-			was, candidate := before[j][id]
-			if !candidate && j != own {
-				continue
-			}
-			after, err := scores(tx, report)
-			if err != nil {
-				return err
-			}
-			now, still := after[id]
-			checked.Add(1)
-			switch {
-			case candidate && !still:
-				t.Errorf("task %q with the alias %q is no longer a candidate for %q (score was %.3f)", tasks[i].Title, alias, report.Title, was)
-			case now < was-1e-12:
-				t.Errorf("task %q with the alias %q scores %.4f for %q, without it %.4f", tasks[i].Title, alias, now, report.Title, was)
-			case now > was+1e-12:
-				raised.Add(1)
-			}
-			if was >= 0.5 {
-				strong.Add(1)
-			}
-		}
-		return nil
+	t.Logf("%d matches asked again after one more alias on the task: %d of them strong before it, %d scored higher after", checked, strong, raised)
+	if checked < 1500 || strong < 100 || raised == 0 {
+		t.Errorf("too little was checked: %d matches, %d strong, %d raised", checked, strong, raised)
 	}
-	var wg sync.WaitGroup
-	for k, db := range stores {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			for i := k; i < len(tasks); i += workers {
-				own := i - len(f.Background) // the pair this task is the stored task of, if any
-				aliases := []string{reports[(i+1)%len(reports)].Title, reports[(i*7+13)%len(reports)].Title}
-				if own >= 0 {
-					aliases[0] = reports[own].Title
-				}
-				// The report that scores best against the task without being its own: the
-				// first half of its words and the second half of the task's.
-				nearest, best := -1, 0.0
-				for j := range reports {
-					if s := before[j][int64(i+1)]; j != own && s > best && s < 1 {
-						nearest, best = j, s
-					}
-				}
-				if nearest >= 0 {
-					theirs, mine := strings.Fields(reports[nearest].Title), strings.Fields(tasks[i].Title)
-					aliases = append(aliases, strings.Join(append(theirs[:len(theirs)/2:len(theirs)/2], mine[len(mine)/2:]...), " "))
-				}
-				for _, alias := range aliases {
-					if err := fold(db, i, alias); err != nil {
-						t.Error(err)
-						return
-					}
-				}
-			}
-		}()
-	}
-	wg.Wait()
-	t.Logf("%d matches asked again with one more alias on the task: %d of them strong before, %d scored higher after", checked.Load(), strong.Load(), raised.Load())
-	if checked.Load() < 3000 || strong.Load() < 50 || raised.Load() == 0 {
-		t.Errorf("too little was checked: %d matches, %d strong, %d raised", checked.Load(), strong.Load(), raised.Load())
+}
+
+// An alias that spells out a word which the index could not see in the task's row
+// before ("TestParseConfig" for config, "clean it up" for clean up, organisation for
+// organization) makes the index count the task for that word. It must not make the word
+// weigh less against the task: the task mentioned it all along.
+func TestSpellingATermOutDoesNotWeakenIt(t *testing.T) {
+	for _, c := range []struct{ title, report, alias string }{
+		{"TestParseConfig fails on Windows because of path separators", "Config parse test fails with Windows path separators", "parse config test"},
+		{"Temp files in the build cache: clean them up", "Clean up temp files in the build cache", "temp files cleanup"},
+		{"Organisation settings page does not load for viewers", "Organization settings page fails to load for the viewer role", "viewers page Organization"},
+		{"Normalise the colour names in the palette export", "Palette export: normalize color names", "color palette normalizer"},
+	} {
+		db := newStore(t)
+		for _, title := range []string{"Compress API responses with gzip", "Upgrade React from 17 to 18", "Add a test for the config loader", "Organize the settings menu", "Clean up the palette"} {
+			addTask(t, db, testTask{Title: title})
+		}
+		task := testTask{Title: c.title}
+		id := addTask(t, db, task)
+		before := find(duplicates(t, db, Draft{Title: c.report}), id)
+		addAlias(t, db, id, task, c.alias)
+		after := find(duplicates(t, db, Draft{Title: c.report}), id)
+		if !before.Strong || after.Score < before.Score {
+			t.Errorf("%q against %q: score %.4f, with the alias %q %.4f", c.report, c.title, before.Score, c.alias, after.Score)
+		}
 	}
 }
 

@@ -75,7 +75,7 @@ func pairByPair(t *testing.T, r rank.Ranker, f *eval.Fixture, company func(i int
 	d := decisions{}
 	var mu sync.Mutex
 	var wg sync.WaitGroup
-	busy := make(chan struct{}, 8)
+	busy := make(chan struct{}, 4)
 	for i, p := range append(append([]eval.Pair{}, f.Paraphrases...), f.Unrelated...) {
 		one := &eval.Fixture{Background: company(i, p)}
 		if i < len(f.Paraphrases) {

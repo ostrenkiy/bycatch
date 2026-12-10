@@ -65,6 +65,44 @@ func TestAmericanSpelling(t *testing.T) {
 	}
 }
 
+// Either spelling of a word is looked for in the index, which stems them apart.
+func TestSpellings(t *testing.T) {
+	for in, want := range map[string]string{
+		"organisation": "organization organisation", "organization": "organization organisation",
+		"normalise": "normalize normalise", "serialized": "serialized serialised",
+		"optimizer": "optimizer optimiser", "initialising": "initializing initialising",
+		"size": "size", "promise": "promise", "organ": "organ", "citizen": "citizen", "horizon": "horizon",
+		"login": "login", "4.17.21": "4.17.21",
+	} {
+		if got := strings.Join(spellings(in), " "); got != want {
+			t.Errorf("spellings(%q) = %q, want %q", in, got, want)
+		}
+	}
+	db := newStore(t)
+	gb := addTask(t, db, testTask{Title: "Organisation settings page does not load"})
+	us := addTask(t, db, testTask{Title: "Sort the organization list"})
+	addTask(t, db, testTask{Title: "Replace the church organ sample"})
+	for _, word := range []string{"organisation", "Organization", "organizations"} {
+		tm := terms(word)[0]
+		rows, err := db.Query(`SELECT rowid FROM task_search WHERE task_search MATCH ? ORDER BY rowid`, "{title tags} : ("+matchTerm(tm)+")")
+		if err != nil {
+			t.Fatal(err)
+		}
+		var found []int64
+		for rows.Next() {
+			var id int64
+			if err := rows.Scan(&id); err != nil {
+				t.Fatal(err)
+			}
+			found = append(found, id)
+		}
+		rows.Close()
+		if len(found) < 2 || found[0] != gb || found[1] != us {
+			t.Errorf("the search for %q finds %v, want the tasks %d and %d that write it either way", word, found, gb, us)
+		}
+	}
+}
+
 // keys are the terms of a text, sorted.
 func keys(text string) []string {
 	var out []string
