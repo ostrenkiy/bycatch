@@ -686,6 +686,16 @@ command -v tq >/dev/null 2>&1 && tq hook session-start --harness claude-code || 
 The guard keeps sessions quiet for teammates and cloud sandboxes that do not have the
 binary. Timeouts: 10 s for session start; 5 s (Claude Code) and 3 s (Codex) for session end.
 
+**Links.** A repository may come from someone else, so `init` is careful about symbolic
+links. Paths tq owns outright (the skill files, the Codex rule, `.tq.toml`) are never
+written through a link: if the path or one of its parent directories under the root is a
+link, it is skipped and reported. The three merged files (`AGENTS.md`,
+`.claude/settings.json`, `.codex/hooks.json`) may be links, because linking `AGENTS.md` and
+`CLAUDE.md` together is common, but a link is followed only when its target is a regular,
+non-executable file of the same extension, inside the repository root and outside
+version-control metadata (`.git`, `.hg`, `.svn`, `.jj`). Anything else is skipped with the
+snippet to add by hand. `--remove` applies the same test before it edits or deletes.
+
 `init` is idempotent (a second run reports every path as unchanged and changes no byte),
 writes through a temporary file and rename, creates the data directory, and never writes
 user-level or global files. `--only claude` or `--only codex` limits it. After writing it

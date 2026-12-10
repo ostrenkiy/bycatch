@@ -187,6 +187,11 @@ fixable findings.
   that the sandbox grant above can name one project and nothing else.
 - **Hook commands are guarded with `command -v tq`** so teammates and cloud sandboxes
   without the binary see no errors.
+- **`init` does not write through symbolic links it cannot vouch for.** Files it owns are
+  never written through a link; the merged files follow a link only to a regular,
+  non-executable file of the same type inside the repository and outside version-control
+  metadata. A repository from someone else could otherwise aim `AGENTS.md` at a file under
+  `.git/` and have init write into it. A security review prompted the rule.
 
 ## Dependencies
 
