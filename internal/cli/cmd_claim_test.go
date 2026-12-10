@@ -301,6 +301,4 @@ func TestClaimErrors(t *testing.T) {
 			t.Errorf("exit %d, stderr %q", r.Code, r.Stderr)
 		}
 	})
-
-	writeEmptyAnswer(t, api.OpClaim, api.ClaimResult{Claimed: true}, "claim", "T-41")
 }

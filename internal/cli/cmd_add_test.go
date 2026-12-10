@@ -219,6 +219,4 @@ func TestAddErrors(t *testing.T) {
 	if want := "error: --parent: there is no task T-999\n  try: " + brand.Cmd("ready") + "\n"; r.Code != api.ExitNotFound || r.Stdout != "" || r.Stderr != want {
 		t.Errorf("exit %d, stdout %q, stderr %q", r.Code, r.Stdout, r.Stderr)
 	}
-
-	writeEmptyAnswer(t, api.OpAdd, nil, "add", "Export CSV")
 }

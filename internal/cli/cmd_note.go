@@ -95,6 +95,9 @@ func runNote(c *Context) error {
 		return c.PrintJSON(res)
 	}
 
+	if res.NoteID == 0 && res.Lesson == "" {
+		return writeEmptyResult(api.OpNote)
+	}
 	kind := res.Kind
 	if kind == "" {
 		kind = args.Kind

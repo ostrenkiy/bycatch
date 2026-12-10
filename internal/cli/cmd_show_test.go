@@ -174,6 +174,4 @@ func TestShowErrors(t *testing.T) {
 	if want := "error: there is no task T-999\n  try: " + brand.Cmd("ready") + "\n"; r.Code != api.ExitNotFound || r.Stdout != "" || r.Stderr != want {
 		t.Errorf("exit %d, stdout %q, stderr %q", r.Code, r.Stdout, r.Stderr)
 	}
-
-	writeEmptyAnswer(t, api.OpShow, nil, "show", "T-41")
 }

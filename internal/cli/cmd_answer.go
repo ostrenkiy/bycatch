@@ -68,6 +68,9 @@ func runAnswer(c *Context) error {
 	}
 
 	q := res.Question
+	if q.ID == "" {
+		return writeEmptyResult(api.OpAnswer)
+	}
 	how := "answered"
 	if q.Status == api.QuestionWithdrawn {
 		how = "withdrew"

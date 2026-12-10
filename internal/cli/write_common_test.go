@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"encoding/json"
 	"reflect"
 	"strings"
 	"testing"
@@ -310,19 +311,44 @@ func TestWriteConsequenceLines(t *testing.T) {
 	}
 }
 
-// writeEmptyAnswer checks what a command does with an answer that does not say what
-// was done: it is reported as a failure, never printed as if it were a success.
-func writeEmptyAnswer(t *testing.T, op string, reply any, args ...string) {
-	t.Helper()
-	x := newTestCLI(t)
-	if reply != nil {
-		x.Fake.reply(op, reply)
+// An answer that does not say what was done is reported as a failure by every command,
+// never printed as a success with holes in it. With --json the answer is printed as it
+// came: there the caller reads the document, not a sentence made from it.
+func TestWriteEmptyAnswer(t *testing.T) {
+	tests := []struct {
+		op    string
+		reply any // nil: an empty object
+		args  []string
+	}{
+		{api.OpAdd, nil, []string{"add", "Export CSV"}},
+		{api.OpClaim, api.ClaimResult{Claimed: true}, []string{"claim", "T-41"}},
+		{api.OpShow, nil, []string{"show", "T-41"}},
+		{api.OpNote, nil, []string{"note", "T-41", "half way"}},
+		{api.OpUpdate, nil, []string{"update", "T-41", "--priority", "1"}},
+		{api.OpDone, nil, []string{"done", "T-41", "--outcome", "o", "--evidence", "e"}},
+		{api.OpReopen, nil, []string{"reopen", "T-41", "it fails again"}},
+		{api.OpCancel, nil, []string{"cancel", "T-41", "not needed"}},
+		{api.OpAsk, nil, []string{"ask", "T-41", "Keep v1?"}},
+		{api.OpAnswer, nil, []string{"answer", "Q-7", "Keep it"}},
 	}
-	r := x.run(args...)
-	want := "error: " + op + " answered without saying what it did\n" +
-		"  try: with a server, compare " + brand.Cmd("version") + " on both machines; otherwise this is a bug in " + brand.Name + " to report\n"
-	if r.Code != api.ExitFailure || r.Stdout != "" || r.Stderr != want {
-		t.Errorf("%v: exit %d, stdout %q, stderr %q", args, r.Code, r.Stdout, r.Stderr)
+	for _, tt := range tests {
+		x := newTestCLI(t)
+		if tt.reply != nil {
+			x.Fake.reply(tt.op, tt.reply)
+		}
+		r := x.run(tt.args...)
+		want := "error: " + tt.op + " answered without saying what it did\n" +
+			"  try: with a server, compare " + brand.Cmd("version") + " on both machines; otherwise this is a bug in " + brand.Name + " to report\n"
+		if r.Code != api.ExitFailure || r.Stdout != "" || r.Stderr != want {
+			t.Errorf("%v: exit %d, stdout %q, stderr %q", tt.args, r.Code, r.Stdout, r.Stderr)
+		}
+
+		var doc map[string]json.RawMessage
+		r = x.run(append(tt.args, "--json")...)
+		oneJSON(t, r.Stdout, &doc)
+		if r.Code != api.ExitOK || doc["error"] != nil || r.Stderr != "" {
+			t.Errorf("%v --json: exit %d, stdout %s, stderr %q", tt.args, r.Code, r.Stdout, r.Stderr)
+		}
 	}
 }
 

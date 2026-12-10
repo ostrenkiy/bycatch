@@ -70,6 +70,9 @@ func runAsk(c *Context) error {
 	}
 
 	q := res.Question
+	if q.ID == "" {
+		return writeEmptyResult(api.OpAsk)
+	}
 	about := ", about no task"
 	if q.Task != "" {
 		about = " about " + q.Task

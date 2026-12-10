@@ -79,6 +79,9 @@ func runDone(c *Context) error {
 	}
 
 	t := res.Task
+	if t.ID == "" {
+		return writeEmptyResult(api.OpDone)
+	}
 	check := ""
 	if res.Check != "" {
 		check = ", completion check: " + res.Check

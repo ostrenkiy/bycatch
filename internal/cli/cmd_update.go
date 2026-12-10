@@ -127,6 +127,9 @@ func runUpdate(c *Context) error {
 	}
 
 	t := res.Task
+	if t.ID == "" {
+		return writeEmptyResult(api.OpUpdate)
+	}
 	switch {
 	case len(res.Changed) > 0 && res.Released:
 		c.Printf("updated %s (%s) and released it%s\n", t.ID, strings.Join(res.Changed, ", "), writeNow(t))

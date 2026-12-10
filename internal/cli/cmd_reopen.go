@@ -56,6 +56,9 @@ func runReopen(c *Context) error {
 	}
 
 	t := res.Task
+	if t.ID == "" {
+		return writeEmptyResult(api.OpReopen)
+	}
 	switch {
 	case res.Already:
 		c.Printf("%s was already reopened by this session; nothing changed\n", t.ID)
