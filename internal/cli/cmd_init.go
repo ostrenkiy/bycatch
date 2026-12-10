@@ -341,6 +341,9 @@ func initPrint(c *Context, res api.InitResult) error {
 	return nil
 }
 
+// initNextLabel opens the list of what init could not do itself.
+const initNextLabel = "left for a person:"
+
 // initActionWidth is the width of the first column: the longest action.
 const initActionWidth = len(setup.ActionUnchanged)
 
@@ -351,11 +354,12 @@ const initActionWidth = len(setup.ActionUnchanged)
 //	unchanged  .claude/settings.json
 //	skipped    .codex/hooks.json
 //	           .codex/config.toml already defines hooks, ...
-//	next:
+//	left for a person:
 //	  - Commit the files above, ...
 //
 // A note is printed whole, under its path: for a skipped file it ends with the text to
-// add by hand, which a person has to be able to copy.
+// add by hand, which a person has to be able to copy. The last section is labelled for
+// whom it is: an agent that ran init should hand these steps on, not take them.
 func initText(res api.InitResult) string {
 	var b strings.Builder
 	head := "root " + res.Root
@@ -369,7 +373,7 @@ func initText(res api.InitResult) string {
 		b.WriteString(readIndent(a.Note, under))
 	}
 	if len(res.Next) > 0 {
-		b.WriteString("next:\n")
+		b.WriteString(initNextLabel + "\n")
 		for _, step := range res.Next {
 			b.WriteString("  - " + step + "\n")
 		}

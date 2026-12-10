@@ -66,18 +66,18 @@ func readFixInitPaths() []string {
 	}
 }
 
-// readFixInitSplit cuts init's text at the line "next:" into the report of the paths
-// and the steps left for a person.
+// readFixInitSplit cuts init's text at the line "left for a person:" into the report of
+// the paths and the steps under that line.
 func readFixInitSplit(t *testing.T, stdout string) (report string, next []string) {
 	t.Helper()
-	report, rest, found := strings.Cut(stdout, "next:\n")
+	report, rest, found := strings.Cut(stdout, "left for a person:\n")
 	if !found {
 		return stdout, nil
 	}
 	for _, line := range strings.Split(strings.TrimSuffix(rest, "\n"), "\n") {
 		step, ok := strings.CutPrefix(line, "  - ")
 		if !ok {
-			t.Errorf("a line after next: is not a step: %q", line)
+			t.Errorf("a line under the last section is not a step: %q", line)
 		}
 		next = append(next, step)
 	}
@@ -778,7 +778,7 @@ unchanged  AGENTS.md
            Codex reads AGENTS.override.md instead
 created    /home/ana/.local/share/tq/myrepo-3fa9.db
            the store of backlog myrepo-3fa9, new and empty
-next:
+left for a person:
   - Commit the files above.
   - Claude Code: start it in this directory and accept the prompt to trust the folder.
 `
