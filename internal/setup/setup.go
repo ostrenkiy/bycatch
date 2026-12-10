@@ -113,7 +113,9 @@ type Options struct {
 // What an InitAction says happened to its path. Skipped means the path was left alone
 // although there was something to do there: its Note says why and what a person can do
 // about it, and runs over several lines when it ends with text to add by hand. Notes on
-// other actions are remarks about the file that hold whether or not it was changed.
+// other actions are remarks, one to a line: about the file, which hold whether or not it
+// was changed and are repeated by every run, or about the change itself, such as where
+// it went when the path is a link.
 const (
 	ActionCreated   = "created"
 	ActionUpdated   = "updated"
