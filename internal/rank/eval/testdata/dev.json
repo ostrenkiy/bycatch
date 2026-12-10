@@ -1,5 +1,5 @@
 {
-  "about": "Development set for the duplicate check (spec scenario 2, fixed rule 8). Ranker authors may read it and tune against it; the held-out set is the number to quote. Every `stored` task and every background task is seeded into one store; each `report` is then checked against that store without being stored. Paraphrase pairs are the same work filed twice in different words; each note starts with its difficulty (easy: mostly shared words; medium: synonyms, reordering, symptom against fix; hard: little or no lexical overlap, cause against symptom). Unrelated pairs are different work; each note starts with 'near miss' (same component or many of the same words) or 'unrelated'. Guarantee: no report is the same work as any stored or background task other than the stored task of its own paraphrase pair.",
+  "about": "Development set for the duplicate check (spec scenario 2, fixed rule 8). Ranker authors may read it and tune against it; the held-out set is the number to quote. Every `stored` task and every background task is seeded into one store; each `report` is then checked against that store without being stored. Paraphrase pairs are the same work filed twice in different words; each note starts with its difficulty (easy: mostly shared words, reordered or inflected; medium: synonyms, abbreviations, an identifier against plain words, or symptom against fix, with a few words still shared; hard: little or no shared wording, mostly cause against symptom, but every hard pair keeps at least one bridge in its text: a shared word or word part, a filer's keyword, a path or the why). Unrelated pairs are different work; each note starts with 'near miss' (same component or many of the same words) or 'unrelated'. Guarantee: no report is the same work as any stored or background task other than the stored task of its own paraphrase pair.",
   "background": [
     {"title": "Add 'remember this device' to two-factor login"},
     {"title": "Allow users to change their email address, with re-verification"},
@@ -381,9 +381,9 @@
     },
     {
       "id": "p53",
-      "stored": {"title": "Tidy up dangling preview environments"},
+      "stored": {"title": "Tidy up dangling preview environments", "why": "Every PR gets its own namespace and nothing removes it after the merge."},
       "report": {"title": "Old PR namespaces are never deleted and the staging cluster is out of quota"},
-      "note": "hard, close to impossible for a lexical check: no word in common, needs the knowledge that preview environments are per-PR namespaces"
+      "note": "hard: no title word in common; the stored why is the only bridge, it says that a preview environment is a per-PR namespace (PR and namespace are shared)"
     },
     {
       "id": "p54",
