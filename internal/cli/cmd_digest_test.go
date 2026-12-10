@@ -394,6 +394,7 @@ func TestDigestPushFailures(t *testing.T) {
 		url       string // the webhook variable; "" leaves it unset
 		wantCode  int
 		wantErr   string
+		unwanted  string // part of the webhook's answer that must not be quoted
 		wantHint  string
 		wantCalls int // digest operations run
 	}{
@@ -423,6 +424,24 @@ func TestDigestPushFailures(t *testing.T) {
 			url:       readFixWebhook(t, http.StatusNotFound, "").URL + readFixSecret,
 			wantCode:  api.ExitUsage,
 			wantErr:   "answered 404 Not Found",
+			wantHint:  "check the URL in " + project.EnvWebhookURL,
+			wantCalls: 1,
+		},
+		{
+			name:      "an answer that repeats the address is not quoted",
+			url:       readFixWebhook(t, http.StatusNotFound, "<p>The requested URL "+readFixSecret+" was not found on this server.</p>").URL + readFixSecret,
+			wantCode:  api.ExitUsage,
+			wantErr:   "answered 404 Not Found",
+			unwanted:  "requested URL",
+			wantHint:  "check the URL in " + project.EnvWebhookURL,
+			wantCalls: 1,
+		},
+		{
+			name:      "nor one that was cut short in the middle of the address",
+			url:       readFixWebhook(t, http.StatusNotFound, strings.Repeat("x", digestErrorBody-12)+readFixSecret).URL + readFixSecret,
+			wantCode:  api.ExitUsage,
+			wantErr:   "answered 404 Not Found",
+			unwanted:  "xxxx",
 			wantHint:  "check the URL in " + project.EnvWebhookURL,
 			wantCalls: 1,
 		},
@@ -500,8 +519,11 @@ func TestDigestPushFailures(t *testing.T) {
 				if r.Code != tt.wantCode || !strings.Contains(message, tt.wantErr) || !strings.Contains(hints, tt.wantHint) {
 					t.Errorf("json=%v: exit %d, want %d\noutput: %s%s\nwant %q and the hint %q", asJSON, r.Code, tt.wantCode, r.Stdout, r.Stderr, tt.wantErr, tt.wantHint)
 				}
-				if all := r.Stdout + r.Stderr; strings.Contains(all, "s3cr3t") || strings.Contains(all, "/services/") {
+				if all := r.Stdout + r.Stderr; strings.Contains(all, "s3cr3t") || strings.Contains(all, "/serv") {
 					t.Errorf("the output repeats the secret part of the webhook URL:\n%s", all)
+				}
+				if tt.unwanted != "" && strings.Contains(message, tt.unwanted) {
+					t.Errorf("an answer that repeats the address was quoted: %s", message)
 				}
 				if len(x.Fake.Calls) != tt.wantCalls {
 					t.Errorf("the digest operation ran %d times, want %d", len(x.Fake.Calls), tt.wantCalls)

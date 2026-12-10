@@ -295,6 +295,22 @@ func digestWebhook(raw string) (*url.URL, error) {
 // digestHost is the part of the webhook address that is safe to print.
 func digestHost(u *url.URL) string { return u.Scheme + "://" + u.Host }
 
+// digestRepeats reports whether a webhook's answer repeats the secret part of its own
+// address, as the error page of a web server does ("The requested URL /hooks/... was
+// not found"). Such an answer is not quoted. The start of the path or of the query is
+// enough to count: the answer may have been cut short in the middle of it.
+func digestRepeats(answer string, u *url.URL) bool {
+	for _, secret := range []string{u.EscapedPath(), u.Path, u.RawQuery} {
+		if len(secret) < 2 {
+			continue // "/" and nothing at all are no secret
+		}
+		if strings.Contains(answer, secret[:min(len(secret), 8)]) {
+			return true
+		}
+	}
+	return false
+}
+
 // digestPush posts the digest. Anything but a 2xx answer is a failure: the caller
 // asked for the digest to arrive, not for an attempt.
 func digestPush(ctx context.Context, target *url.URL, payload digestPayload) error {
@@ -348,7 +364,7 @@ func digestPush(ctx context.Context, target *url.URL, payload digestPayload) err
 	}
 
 	answer := resp.Status
-	if text := cut(readPlain(string(said)), 200); text != "" {
+	if text := cut(readPlain(string(said)), 200); text != "" && !digestRepeats(string(said), target) {
 		answer += ": " + text
 	}
 	switch code := resp.StatusCode; {
