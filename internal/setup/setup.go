@@ -449,6 +449,30 @@ func (r *run) open(p string, t trust) file {
 	return f
 }
 
+// consult reads a file where a file too large to read is no reason to stop the run:
+// one that init only looks into and never writes, and every file when init removes,
+// since a removal leaves alone what it cannot read and takes out the rest. tooLarge says
+// that the file was not read, and the caller says so in the report.
+func (r *run) consult(p string, t trust) (f file, tooLarge bool) {
+	f = file{path: p, real: p}
+	if r.err != nil {
+		return f, false
+	}
+	switch err := r.load(&f, t); {
+	case errors.Is(err, errTooLarge):
+		return file{path: p, real: p}, true
+	case err != nil:
+		r.fail(r.fileFailure(&fileError{op: "read", path: p, err: err}))
+		return file{path: p, real: p}, false
+	}
+	return f, false
+}
+
+// unread starts the note of a file that was too large to read.
+func unread() string {
+	return fmt.Sprintf("it is larger than %d MiB and was not read", maxFileSize>>20)
+}
+
 func (r *run) load(f *file, t trust) error {
 	link, info, err := r.lstat(f.path)
 	switch {
@@ -487,11 +511,13 @@ func (r *run) load(f *file, t trust) error {
 }
 
 // maxFileSize is the most init reads of one file. The files it works on hold a few
-// thousand bytes. A file is read into memory whole, and one of many gigabytes, as an
-// unpacked archive can bring, would end the process there. A file beyond the bound is
-// treated like anything else that stands where a file belongs and cannot be worked on:
-// at one of init's paths it stops the run, behind a link it is not followed.
-const maxFileSize = 4 << 20
+// thousand bytes, and the largest instruction files some tens of thousands. A file is
+// read into memory whole, and a settings file takes some fifty times its size there
+// while it is being edited, so a file of many megabytes, as an unpacked archive can
+// bring, would end the process for lack of memory. A file beyond the bound is treated
+// like anything else that stands where a file belongs and cannot be worked on: at one of
+// init's paths it stops the run, behind a link it is not followed.
+const maxFileSize = 1 << 20
 
 // read returns what a file holds, up to the bound. The size was looked at before the
 // file is opened; reading stops at the bound all the same, because a file can grow in
@@ -741,7 +767,7 @@ func (r *run) planCodexHooks() {
 	f := r.open(codexHooksPath, shared)
 	// The config file is only read. A link there is followed on the same terms as one at
 	// a file init writes; one that fails them is not looked behind.
-	config := r.open(codexConfigPath, shared)
+	config, large := r.consult(codexConfigPath, shared)
 	if r.err != nil {
 		return
 	}
@@ -768,6 +794,8 @@ func (r *run) planCodexHooks() {
 		r.planEntries(f, e, env)
 	case config.bar != nil:
 		r.planEntries(f, e, codexConfigPath+" is a symbolic link that was not followed, so it could not be checked for hooks of its own")
+	case large:
+		r.planEntries(f, e, fmt.Sprintf("%s was not read (it is larger than %d MiB), so it could not be checked for hooks of its own", codexConfigPath, maxFileSize>>20))
 	case unreadTOML(cfg.err):
 		r.planEntries(f, e, codexConfigPath+" was not read ("+cfg.err.Error()+"), so it could not be checked for hooks of its own")
 	case cfg.err != nil:
@@ -899,9 +927,11 @@ func (r *run) planStoreDir(project string) {
 // path means init never wrote there, so there is nothing of ours to take away, and the
 // link and what is behind it are someone else's.
 func (r *run) planRemoveOwned(p string) {
-	f := r.open(p, owned)
+	f, large := r.consult(p, owned)
 	switch {
 	case r.err != nil:
+	case large:
+		r.report(p, ActionSkipped, unread()+", so it was left where it is. It is not the file init writes there; delete it by hand if it is not wanted")
 	case f.bar != nil:
 		r.report(p, ActionSkipped, f.bar.String()+", so nothing was removed there")
 	case f.exists:
@@ -920,8 +950,12 @@ const notThrough = ", so nothing was changed there. What was merged in by hand i
 // nothing else is deleted; when the path is a link, the file it leads to is left as an
 // empty object instead, since that file was someone's before init wrote to it.
 func (r *run) planRemoveSettings(p string) {
-	f := r.open(p, shared)
+	f, large := r.consult(p, shared)
 	if r.err != nil {
+		return
+	}
+	if large {
+		r.report(p, ActionSkipped, unread()+", so it was left as it is. If it names the hooks or the allow entries, take them out by hand")
 		return
 	}
 	if f.bar != nil {
@@ -960,7 +994,11 @@ func (r *run) planRemoveSettings(p string) {
 // config file. That file is not edited: there is no way to change TOML in place without
 // reflowing it, and a config file Codex cannot parse stops it from starting.
 func (r *run) planRemoveInlineHooks() {
-	f := r.open(codexConfigPath, shared)
+	f, large := r.consult(codexConfigPath, shared)
+	if large {
+		r.report(codexConfigPath, ActionSkipped, unread()+", and this file is not edited. If it defines hooks that run `"+brand.Cmd("hook")+"`, take those tables out by hand")
+		return
+	}
 	if r.err != nil || !f.exists {
 		return
 	}
@@ -977,8 +1015,12 @@ func (r *run) planRemoveInlineHooks() {
 // planRemoveAgents plans taking the block out of AGENTS.md. A file that held nothing
 // else is deleted, unless the path is a link to a file of someone's.
 func (r *run) planRemoveAgents() {
-	f := r.open(agentsPath, shared)
+	f, large := r.consult(agentsPath, shared)
 	if r.err != nil {
+		return
+	}
+	if large {
+		r.report(agentsPath, ActionSkipped, unread()+", so it was left as it is. If it holds the block, take it out by hand")
 		return
 	}
 	if f.bar != nil {
@@ -1010,12 +1052,15 @@ func (r *run) planRemoveAgents() {
 // nothing behind. A run limited to the project file removes it, as it was asked to, and
 // says which setup now finds no project.
 func (r *run) planRemoveProjectFile() (project string, gone bool) {
-	f := r.open(brand.ProjectFile(), owned)
+	f, large := r.consult(brand.ProjectFile(), owned)
 	if r.err != nil {
 		return "", false
 	}
 	action := &r.actions[0]
 	switch {
+	case large:
+		action.Action, action.Note = ActionSkipped, unread()+", so it was left where it is. It is not a project file as init writes one; delete it by hand if it is not wanted"
+		return "", false
 	case f.bar != nil:
 		action.Action, action.Note = ActionSkipped, f.bar.String()+", so it was left where it is"
 		return "", false
@@ -1053,9 +1098,11 @@ func (r *run) planRemoveProjectFile() (project string, gone bool) {
 
 // installed reports whether anything of a harness's setup is in the repository.
 func (r *run) installed(h Harness) bool {
+	// A file too large to read counts as part of a setup: nothing says that it is not,
+	// and the project file is rather kept than taken from a harness that uses it.
 	holds := func(p string) bool {
-		f := r.open(p, shared)
-		return f.exists && holdsEntries(f.data, everything())
+		f, large := r.consult(p, shared)
+		return large || f.exists && holdsEntries(f.data, everything())
 	}
 	if h == Claude {
 		return r.there(claudeSkillPath()) || holds(claudeSettingsPath)
@@ -1063,9 +1110,9 @@ func (r *run) installed(h Harness) bool {
 	if r.there(codexSkillPath()) || r.there(codexRulesPath()) || holds(codexHooksPath) {
 		return true
 	}
-	f := r.open(agentsPath, shared)
+	f, large := r.consult(agentsPath, shared)
 	if !f.exists {
-		return false
+		return large
 	}
 	blocks, err := findBlocks(string(f.data))
 	return err != nil || len(blocks) > 0

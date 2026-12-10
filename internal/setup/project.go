@@ -60,11 +60,10 @@ func parseProjectFile(data []byte) (projectFile, error) {
 // its line has dots.
 //
 // Neither bound needs init to read TOML on its own account: they hold whatever the
-// bytes turn out to mean. The files init reads stay far below them: a handful of
-// brackets, a few dots to a line, a few hundred bytes. Within the bounds the reader is
-// through with any file in a second or two.
+// bytes turn out to mean. The files init reads stay far below them, with a handful of
+// brackets and a few dots to a line. Within the bounds, and within the size of file
+// that init reads at all (maxFileSize), the reader is through in a second or two.
 const (
-	tomlMaxSize     = 1 << 20
 	tomlMaxBrackets = 10000
 	tomlMaxDots     = 100
 )
@@ -77,7 +76,6 @@ func (e *tomlBound) Error() string {
 }
 
 var (
-	errTOMLSize     = &tomlBound{fmt.Sprintf("is larger than %d MiB", tomlMaxSize>>20)}
 	errTOMLBrackets = &tomlBound{fmt.Sprintf("holds more than %d opening brackets", tomlMaxBrackets)}
 	errTOMLDots     = &tomlBound{fmt.Sprintf("has a line with more than %d dots", tomlMaxDots)}
 )
@@ -90,9 +88,6 @@ func unreadTOML(err error) bool {
 
 // decodeTOML reads a TOML document that may come from anyone.
 func decodeTOML(data []byte) (map[string]any, error) {
-	if len(data) > tomlMaxSize {
-		return nil, errTOMLSize
-	}
 	if bytes.Count(data, []byte("["))+bytes.Count(data, []byte("{")) > tomlMaxBrackets {
 		return nil, errTOMLBrackets
 	}

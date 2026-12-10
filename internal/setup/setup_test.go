@@ -1597,26 +1597,23 @@ func TestUserLevelDirectoryIsNotARepository(t *testing.T) {
 // can catch: no report, and no --remove in such a repository ever. And a dotted key
 // costs it time that grows with the square of the key's parts: a key of 40,000 parts,
 // 80 kB, keeps it busy for half a minute, a megabyte of it for hours. So a file with
-// more opening brackets, more dots on a line or more bytes than any file of its kind
-// has is not handed to the library at all.
+// more opening brackets or more dots on a line than any file of its kind has is not
+// handed to the library at all. (A file that needs more than a megabyte for either is
+// not read in the first place: TestFilesTooLargeToRead.)
 func TestTOMLThatTheReaderDoesNotSurvive(t *testing.T) {
 	const brackets = "it holds more than 10000 opening brackets"
 	const dots = "it has a line with more than 100 dots"
-	const size = "it is larger than 1 MiB"
 	nest := func(open, shut string, levels int) string {
 		return "x = " + strings.Repeat(open, levels) + "1" + strings.Repeat(shut, levels) + "\n"
 	}
 	hostile := []struct{ name, toml, why string }{
-		// The file that ended the process: four megabytes, two million arrays deep.
-		{"two million nested arrays", nest("[", "]", 2000000), size},
 		{"half a million nested arrays", nest("[", "]", 500000), brackets},
 		{"nested inline tables", nest("{a=", "}", 200000), brackets},
 		{"both, nested in turn", nest("[{a=", "}]", 150000), brackets},
 		{"arrays that are not closed", "x = " + strings.Repeat("[", 1000000) + "\n", brackets},
 		{"a key of 40,000 parts", strings.Repeat("a.", 40000) + "a = 1\n", dots},
 		{"a table of 40,000 parts", "[" + strings.Repeat("a.", 40000) + "a]\nx = 1\n", dots},
-		{"a megabyte of key", strings.Repeat("a.", 1<<19) + "a = 1\n", size},
-		{"a megabyte of comment", "# " + strings.Repeat("x", 1<<20) + "\n", size},
+		{"a key of 400,000 parts", strings.Repeat("a.", 400000) + "a = 1\n", dots},
 	}
 	started := time.Now()
 	for _, tt := range hostile {
@@ -1681,14 +1678,13 @@ func TestTOMLThatTheReaderDoesNotSurvive(t *testing.T) {
 	})
 
 	// The bounds are far above what a real file holds, and up to them files are read as
-	// ever: as deep, as dotted and as large as the bounds allow, and as wide as a large
+	// ever: as deep and as dotted as the bounds allow, and as wide as a large
 	// configuration is.
 	t.Run("files within the bounds", func(t *testing.T) {
 		const project = "project = \"team-backlog\"\n"
 		deep := "x = " + strings.Repeat("[", tomlMaxBrackets) + strings.Repeat("]", tomlMaxBrackets) + "\n"
 		dotted := strings.Repeat("a.", tomlMaxDots) + "a = 1\n"
-		large := "# " + strings.Repeat("x", tomlMaxSize-len(project)-len("# \n")) + "\n"
-		for name, rest := range map[string]string{"brackets": deep, "dots": dotted + "[b]\n" + dotted, "bytes": large} {
+		for name, rest := range map[string]string{"brackets": deep, "dots": dotted + "[b]\n" + dotted} {
 			pf, err := parseProjectFile([]byte(project + rest))
 			if err != nil || pf.Project != "team-backlog" {
 				t.Errorf("a file with as many %s as the bound allows: %+v, %v", name, pf, err)
@@ -1700,7 +1696,6 @@ func TestTOMLThatTheReaderDoesNotSurvive(t *testing.T) {
 		}{
 			"one bracket more": {project + "y = [1]\n" + deep, errTOMLBrackets},
 			"one dot more":     {project + "a." + dotted, errTOMLDots},
-			"one byte more":    {project + large + "\n", errTOMLSize},
 			// Brackets and dots count wherever they stand, since the count has to hold
 			// whatever the file turns out to mean: in a string and in a comment too.
 			"brackets in a comment": {project + "# " + strings.Repeat("[", tomlMaxBrackets+1) + "\n", errTOMLBrackets},
@@ -1761,26 +1756,106 @@ func TestFilesTooLargeToRead(t *testing.T) {
 		return b.String()
 	}
 
-	for _, p := range []string{".tq.toml", ".claude/skills/tq/SKILL.md", ".claude/settings.json", ".codex/hooks.json", ".codex/config.toml", ".codex/rules/tq.rules", "AGENTS.md"} {
+	// The two files that ended the process, four megabytes each, with two million arrays,
+	// each inside the one before. As a project file such a file stops the run. As a Codex
+	// config file, which init only looks into, it is passed over, and the report says so.
+	deep := "x = " + strings.Repeat("[", 2000000) + strings.Repeat("]", 2000000) + "\n"
+	t.Run("two million nested arrays in the project file", func(t *testing.T) {
+		dir := repo(t, map[string]string{".tq.toml": "project = \"p\"\n" + deep})
+		before := sizes(t, dir)
+		_, err := Install(Options{Root: dir, Rand: suffix()})
+		if err == nil {
+			t.Fatal("install: no error")
+		}
+		if e := apiError(t, err, api.CodeConflict); !strings.Contains(e.Message, "cannot read .tq.toml: is larger than 1 MiB") {
+			t.Errorf("install: %s", e.Message)
+		}
+		// A removal goes on without the file and says that it left it.
+		res := remove(t, Options{Root: dir})
+		if a := action(t, res, ".tq.toml"); a.Action != ActionSkipped || !strings.Contains(a.Note, "larger than 1 MiB and was not read") || res.Project != "" {
+			t.Errorf("remove reports .tq.toml as %+v and project %q", a, res.Project)
+		}
+		if after := sizes(t, dir); after != before {
+			t.Errorf("after the runs the tree is\n%s\nbefore it was\n%s", after, before)
+		}
+	})
+	t.Run("two million nested arrays in the Codex config file", func(t *testing.T) {
+		dir := repo(t, map[string]string{".codex/config.toml": inlineHooksSnippet() + deep})
+		before := sizes(t, dir)
+		res := install(t, Options{Root: dir})
+		a := action(t, res, ".codex/hooks.json")
+		if a.Action != ActionCreated || !strings.Contains(a.Note, ".codex/config.toml was not read (it is larger than 1 MiB), so it could not be checked for hooks of its own") {
+			t.Errorf(".codex/hooks.json reported as %+v, want created with a note that the config file was not read", a)
+		}
+		if again := action(t, install(t, Options{Root: dir}), ".codex/hooks.json"); again.Action != ActionUnchanged || again.Note != a.Note {
+			t.Errorf("second install reports %+v", again)
+		}
+		res = remove(t, Options{Root: dir})
+		if a := action(t, res, ".codex/config.toml"); a.Action != ActionSkipped || !strings.Contains(a.Note, "larger than 1 MiB and was not read") || !strings.Contains(a.Note, "`tq hook`") {
+			t.Errorf("remove reports .codex/config.toml as %+v, want skipped: it could not be looked into for hooks", a)
+		}
+		if after := sizes(t, dir); after != before {
+			t.Errorf("after install and remove the tree is\n%s\nbefore it was\n%s", after, before)
+		}
+	})
+
+	// At a path init writes, a file too large to read stops an install, since there is no
+	// setting up around it. A removal leaves it, says so, and takes out the rest.
+	for _, p := range []string{".tq.toml", ".claude/skills/tq/SKILL.md", ".claude/settings.json", ".codex/hooks.json", ".codex/rules/tq.rules", "AGENTS.md"} {
 		t.Run("at "+p, func(t *testing.T) {
 			dir := repo(t, map[string]string{"README.md": "hello\n"})
 			huge(t, dir, p)
 			before := sizes(t, dir)
-			for name, run := range map[string]func(Options) (api.InitResult, error){"install": Install, "remove": Remove} {
-				_, err := run(Options{Root: dir, Rand: suffix()})
-				if err == nil {
-					t.Fatalf("%s: no error", name)
-				}
-				e := apiError(t, err, api.CodeConflict)
-				if !strings.Contains(e.Message, "cannot read "+p+": is larger than 4 MiB") || !strings.Contains(e.Message, "nothing was changed") || !strings.Contains(e.Hints[0], "out of the way") {
-					t.Errorf("%s: %s / %q", name, e.Message, e.Hints)
+			_, err := Install(Options{Root: dir, Rand: suffix()})
+			if err == nil {
+				t.Fatal("install: no error")
+			}
+			e := apiError(t, err, api.CodeConflict)
+			if !strings.Contains(e.Message, "cannot read "+p+": is larger than 1 MiB") || !strings.Contains(e.Message, "nothing was changed") || !strings.Contains(e.Hints[0], "out of the way") {
+				t.Errorf("install: %s / %q", e.Message, e.Hints)
+			}
+			res := remove(t, Options{Root: dir})
+			if a := action(t, res, p); a.Action != ActionSkipped || !strings.Contains(a.Note, "larger than 1 MiB and was not read") || !strings.Contains(a.Note, "by hand") {
+				t.Errorf("remove reports %s as %+v, want skipped with the reason and what to do", p, a)
+			}
+			for _, a := range res.Actions {
+				if a.Path != p && a.Action != ActionUnchanged {
+					t.Errorf("remove reports %s as %s", a.Path, a.Action)
 				}
 			}
 			if after := sizes(t, dir); after != before {
-				t.Errorf("after the refused runs the tree is\n%s\nbefore it was\n%s", after, before)
+				t.Errorf("after the runs the tree is\n%s\nbefore it was\n%s", after, before)
 			}
 		})
 	}
+
+	// A setup around such a file is taken out all the same, and a project file that a
+	// harness with such a file may still use is kept for it.
+	t.Run("removal around it", func(t *testing.T) {
+		dir := repo(t, nil)
+		install(t, Options{Root: dir})
+		huge(t, dir, ".codex/hooks.json")
+		res := remove(t, Options{Root: dir})
+		wantActions(t, res,
+			".tq.toml=removed",
+			".claude/skills/tq/SKILL.md=removed",
+			".claude/settings.json=removed",
+			".agents/skills/tq/SKILL.md=removed",
+			".codex/hooks.json=skipped",
+			".codex/rules/tq.rules=removed",
+			"AGENTS.md=removed",
+		)
+
+		// Nothing of the Codex setup is left but a hooks file that cannot be read. It
+		// may hold the hooks, so the project file stays when only Claude Code is removed.
+		dir = repo(t, nil)
+		install(t, Options{Root: dir, Harnesses: []Harness{Claude}})
+		huge(t, dir, ".codex/hooks.json")
+		res = remove(t, Options{Root: dir, Harnesses: []Harness{Claude}})
+		if a := action(t, res, ".tq.toml"); a.Action != ActionUnchanged || !strings.Contains(a.Note, "Codex") {
+			t.Errorf("the project file reported as %+v, want kept for what may be a Codex setup", a)
+		}
+	})
 
 	t.Run("behind a link", func(t *testing.T) {
 		dir := repo(t, nil)
@@ -1789,7 +1864,7 @@ func TestFilesTooLargeToRead(t *testing.T) {
 		before := sizes(t, dir)
 		res := install(t, Options{Root: dir, Harnesses: []Harness{Codex}})
 		a := action(t, res, "AGENTS.md")
-		if a.Action != ActionSkipped || !strings.Contains(a.Note, "it leads to docs/notes.md, which is larger than 4 MiB") {
+		if a.Action != ActionSkipped || !strings.Contains(a.Note, "it leads to docs/notes.md, which is larger than 1 MiB") {
 			t.Errorf("AGENTS.md reported as %+v, want skipped: the link is not followed", a)
 		}
 		res = remove(t, Options{Root: dir, Harnesses: []Harness{Codex}})
@@ -1833,7 +1908,7 @@ func TestFilesTooLargeToRead(t *testing.T) {
 			t.Fatal("install into a file with no room: no error")
 		}
 		e := apiError(t, err, api.CodeConflict)
-		if !strings.Contains(e.Message, "cannot write AGENTS.md: would grow beyond 4 MiB") || !strings.Contains(e.Message, "nothing was changed") {
+		if !strings.Contains(e.Message, "cannot write AGENTS.md: would grow beyond 1 MiB") || !strings.Contains(e.Message, "nothing was changed") {
 			t.Errorf("message: %s", e.Message)
 		}
 		sameTree(t, "after the refused install", tree(t, dir), map[string]string{"AGENTS.md": full})
