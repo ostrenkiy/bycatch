@@ -39,8 +39,8 @@ Then, under "waiting on a person", what only a person can settle:
   --check     exit 7 when there is something an agent can fix, for scripts
 
 Without --check the exit code is 0 whenever the command ran: findings are
-its result, not a failure. The backlog is clean when it says "nothing to
-fix"; what waits on a person does not count.
+its result, not a failure. A clean backlog prints nothing. What waits on a
+person is listed, but does not count against a clean backlog.
 
 examples:
   {cmd} groom
@@ -102,6 +102,20 @@ func groomIDs(f api.Finding) string {
 	return strings.Join(f.IDs, ", ")
 }
 
+// groomNames reports whether a line names an id: Q-1 is not named by Q-12.
+func groomNames(line, id string) bool {
+	for rest := line; ; {
+		i := strings.Index(rest, id)
+		if i < 0 {
+			return false
+		}
+		rest = rest[i+len(id):]
+		if rest == "" || rest[0] < '0' || rest[0] > '9' {
+			return true
+		}
+	}
+}
+
 // groomText renders the findings:
 //
 //	duplicates?   T-41 ~ T-87
@@ -115,7 +129,8 @@ func groomIDs(f api.Finding) string {
 //
 // A fixable finding has its commands under it, one per line, ready to copy. A finding
 // that waits on a person has nothing to run but the command that shows the question,
-// so that stays on its line.
+// so that stays on its line. A clean backlog is no text at all: the spec's "reports
+// nothing", which is also what a script or a session that loops until clean looks for.
 func groomText(res api.GroomResult) string {
 	var fix, wait []api.Finding
 	for _, f := range res.Findings {
@@ -148,9 +163,6 @@ func groomText(res api.GroomResult) string {
 		b.WriteString(strings.TrimRight(line, " ") + "\n")
 	}
 
-	if res.Total == 0 && len(fix) == 0 {
-		b.WriteString("nothing to fix\n")
-	}
 	for _, f := range fix {
 		row(f, readPlain(f.Reason))
 		for _, cmd := range f.Suggest {
@@ -163,7 +175,7 @@ func groomText(res api.GroomResult) string {
 	for _, f := range wait {
 		parts := append([]string{readPlain(f.Reason)}, f.Suggest...)
 		// The question a finding waits on is named somewhere on its line.
-		if f.WaitingOn != "" && !strings.Contains(groomIDs(f)+" "+strings.Join(parts, " "), f.WaitingOn) {
+		if f.WaitingOn != "" && !groomNames(groomIDs(f)+" "+strings.Join(parts, " "), f.WaitingOn) {
 			parts = append(parts, "waits on "+f.WaitingOn)
 		}
 		row(f, facts(parts...))

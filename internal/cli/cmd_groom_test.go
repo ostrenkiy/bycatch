@@ -80,6 +80,22 @@ func TestGroomText(t *testing.T) {
 	}
 }
 
+// Spec, scenario 3: once the findings are fixed, groom reports nothing and exits 0.
+func TestGroomOnACleanBacklogReportsNothing(t *testing.T) {
+	x := newTestCLI(t)
+	x.Fake.reply(api.OpGroom, api.GroomResult{Findings: []api.Finding{}})
+	for _, args := range [][]string{{"groom"}, {"groom", "--check"}} {
+		if r := x.run(args...); r.Code != api.ExitOK || r.Stdout != "" || r.Stderr != "" {
+			t.Errorf("%v: exit %d, stdout %q, stderr %q; want exit 0 and no output", args, r.Code, r.Stdout, r.Stderr)
+		}
+	}
+	// With --json the document says the same: nothing to fix, nothing waiting.
+	r := x.run("groom", "--json")
+	if r.Code != api.ExitOK || r.Stdout != `{"findings":[],"total":0,"waiting":0}`+"\n" {
+		t.Errorf("--json: exit %d, stdout %q", r.Code, r.Stdout)
+	}
+}
+
 func TestGroomTextVariants(t *testing.T) {
 	stuck := api.Finding{Kind: api.FindingStuck, IDs: []string{"T-52"}, Reason: "released 3 times", Suggest: []string{brand.Cmd("show", "Q-12")}, WaitingOn: "Q-12"}
 	tests := []struct {
@@ -88,14 +104,14 @@ func TestGroomTextVariants(t *testing.T) {
 		want string
 	}{
 		{
-			name: "a clean backlog says so",
+			name: "a clean backlog reports nothing",
 			res:  api.GroomResult{Findings: []api.Finding{}},
-			want: "nothing to fix\n",
+			want: "",
 		},
 		{
-			name: "only findings that wait on a person: still nothing to fix",
+			name: "only findings that wait on a person: nothing above their line",
 			res:  api.GroomResult{Findings: []api.Finding{stuck}, Waiting: 1},
-			want: "nothing to fix\nwaiting on a person\nstuck         T-52   released 3 times · {cmd} show Q-12\n",
+			want: "waiting on a person\nstuck         T-52   released 3 times · {cmd} show Q-12\n",
 		},
 		{
 			name: "the limit cut the list: what is behind it, and how to see it",
@@ -109,7 +125,7 @@ func TestGroomTextVariants(t *testing.T) {
 		{
 			name: "the limit cut only the waiting ones",
 			res:  api.GroomResult{Findings: []api.Finding{stuck}, Total: 0, Waiting: 4},
-			want: "nothing to fix\nwaiting on a person\nstuck         T-52   released 3 times · {cmd} show Q-12\n" +
+			want: "waiting on a person\nstuck         T-52   released 3 times · {cmd} show Q-12\n" +
 				"not shown: 3 waiting on a person · {cmd} groom --limit 4\n",
 		},
 		{
@@ -128,7 +144,14 @@ func TestGroomTextVariants(t *testing.T) {
 			res: api.GroomResult{Findings: []api.Finding{
 				{Kind: api.FindingStuck, IDs: []string{"T-52"}, Reason: "released 3 times", WaitingOn: "Q-12"},
 			}, Waiting: 1},
-			want: "nothing to fix\nwaiting on a person\nstuck         T-52   released 3 times · waits on Q-12\n",
+			want: "waiting on a person\nstuck         T-52   released 3 times · waits on Q-12\n",
+		},
+		{
+			name: "another question's id that only starts the same does not count as naming it",
+			res: api.GroomResult{Findings: []api.Finding{
+				{Kind: api.FindingStuck, IDs: []string{"T-52"}, Reason: "released 3 times", Suggest: []string{brand.Cmd("show", "Q-12")}, WaitingOn: "Q-1"},
+			}, Waiting: 1},
+			want: "waiting on a person\nstuck         T-52   released 3 times · {cmd} show Q-12 · waits on Q-1\n",
 		},
 		{
 			name: "a kind from a newer server keeps its name and its line",
