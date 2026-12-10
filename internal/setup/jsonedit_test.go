@@ -299,7 +299,7 @@ func TestAddEntriesRefusesOddShapes(t *testing.T) {
 	dir := repo(t, map[string]string{".claude/settings.json": `{"hooks": []}` + "\n"})
 	res := install(t, Options{Root: dir})
 	a := action(t, res, ".claude/settings.json")
-	if a.Action != ActionSkipped || !strings.Contains(a.Note, `"hooks" is not an object`) || !strings.Contains(a.Note, claudeSettingsNew) {
+	if a.Action != ActionSkipped || !strings.HasPrefix(a.Note, `"hooks" is not an object, so it was left as it is`) || !strings.HasSuffix(a.Note, strings.TrimSuffix(claudeSettingsNew, "\n")) {
 		t.Errorf("install reports %+v, want skipped with the reason and the snippet", a)
 	}
 }

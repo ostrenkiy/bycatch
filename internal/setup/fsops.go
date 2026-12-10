@@ -127,8 +127,8 @@ func (t *tx) undo(n int) (left []string) {
 		var err error
 		if c.existed {
 			err = t.restore(c)
-		} else {
-			err = t.root.Remove(native(c.path))
+		} else if err = t.root.Remove(native(c.path)); errors.Is(err, fs.ErrNotExist) {
+			err = nil
 		}
 		if err != nil {
 			left = append(left, c.path)

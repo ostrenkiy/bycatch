@@ -316,8 +316,8 @@ var scenarios = []struct {
 			if a.Action != ActionSkipped {
 				t.Fatalf("hooks.json reported as %q, want skipped", a.Action)
 			}
-			if !strings.Contains(a.Note, inlineHooksSnippet()) {
-				t.Errorf("note does not hold the snippet to add by hand:\n%s", a.Note)
+			if !strings.HasSuffix(a.Note, ":\n"+strings.TrimSuffix(inlineHooksSnippet(), "\n")) {
+				t.Errorf("note does not end with the snippet to add by hand:\n%s", a.Note)
 			}
 			if _, err := os.Stat(filepath.Join(dir, ".codex/hooks.json")); err == nil {
 				t.Error("hooks.json was created next to inline hooks")
@@ -339,8 +339,8 @@ var scenarios = []struct {
 			if !strings.Contains(a.Note, "comments are not part of JSON") {
 				t.Errorf("note does not say what is wrong: %s", a.Note)
 			}
-			if !strings.Contains(a.Note, claudeSettingsNew) {
-				t.Errorf("note does not hold the snippet to add by hand:\n%s", a.Note)
+			if !strings.HasSuffix(a.Note, ":\n"+strings.TrimSuffix(claudeSettingsNew, "\n")) {
+				t.Errorf("note does not end with the snippet to add by hand:\n%s", a.Note)
 			}
 			if got := readFile(t, dir, ".claude/settings.json"); got != settingsWithComment {
 				t.Errorf("the file was changed:\n%s", got)
@@ -901,6 +901,58 @@ func TestNoTemporaryFilesLeft(t *testing.T) {
 	for name := range tree(t, dir) {
 		if strings.Contains(name, ".tmp-") {
 			t.Errorf("temporary file left behind: %s", name)
+		}
+	}
+}
+
+// DESIGN section 9: init never writes user-level or global files. With no data directory
+// asked for, a home directory stays exactly as it was through install and remove.
+func TestNothingOutsideTheRepository(t *testing.T) {
+	home := t.TempDir()
+	for _, name := range []string{"HOME", "XDG_DATA_HOME", "XDG_CONFIG_HOME", "CODEX_HOME", "CLAUDE_CONFIG_DIR", "TMPDIR"} {
+		t.Setenv(name, home)
+	}
+	parent := t.TempDir()
+	dir := filepath.Join(parent, "repo")
+	if err := os.Mkdir(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	install(t, Options{Root: dir})
+	install(t, Options{Root: dir})
+	remove(t, Options{Root: dir})
+	sameTree(t, "the home directory", tree(t, home), map[string]string{})
+	sameTree(t, "the directory above the repository", tree(t, parent), map[string]string{"repo/": ""})
+}
+
+// Claude Code runs a hook from a plugin and the same hook from a settings file as two
+// hooks. A repository that enables the plugin for everyone and also gets the project
+// hooks is told so.
+func TestNoteWhenThePluginIsEnabledToo(t *testing.T) {
+	tests := []struct {
+		settings string
+		want     bool
+	}{
+		{`{"enabledPlugins": {"tq@tq": true}}`, true},
+		{`{"enabledPlugins": {"formatter@acme": true, "tq@some-fork": true}}`, true},
+		{`{"enabledPlugins": {"tq@tq": false}}`, false},
+		{`{"enabledPlugins": {"tqx@tq": true, "formatter@tq": true}}`, false},
+		{`{"enabledPlugins": ["tq@tq"]}`, false},
+		{`{"model": "opus"}`, false},
+	}
+	for _, tt := range tests {
+		dir := repo(t, map[string]string{".claude/settings.json": tt.settings + "\n"})
+		res := install(t, Options{Root: dir, Harnesses: []Harness{Claude}})
+		a := action(t, res, ".claude/settings.json")
+		if a.Action != ActionUpdated {
+			t.Errorf("%s: reported as %q, want updated", tt.settings, a.Action)
+		}
+		if got := strings.Contains(a.Note, "each hook runs twice"); got != tt.want {
+			t.Errorf("%s: note %q, want the warning: %v", tt.settings, a.Note, tt.want)
+		}
+		// The note is about the state of the file, so a run that changes nothing repeats it.
+		again := action(t, install(t, Options{Root: dir, Harnesses: []Harness{Claude}}), ".claude/settings.json")
+		if again.Action != ActionUnchanged || again.Note != a.Note {
+			t.Errorf("%s: second run reports %+v", tt.settings, again)
 		}
 	}
 }

@@ -127,7 +127,7 @@ func Install(opts Options) (api.InitResult, error) {
 	project := r.planProjectFile()
 	if r.set[Claude] {
 		r.planOwned(claudeSkillPath(), SkillText())
-		r.planSettings(claudeSettingsPath, claudeEntries(!opts.NoAllow))
+		r.planClaudeSettings()
 	}
 	if r.set[Codex] {
 		r.planOwned(codexSkillPath(), SkillText())
@@ -302,12 +302,38 @@ func (r *run) planOwned(p, content string) {
 	}
 }
 
-// planSettings plans our entries in a settings file that others write too.
-func (r *run) planSettings(p string, e entries) {
-	data, mode, exists := r.read(p)
-	if r.err == nil {
-		r.planEntries(p, data, mode, exists, e, "")
+// planClaudeSettings plans the hooks and the allow entries in .claude/settings.json.
+func (r *run) planClaudeSettings() {
+	data, mode, exists := r.read(claudeSettingsPath)
+	if r.err != nil {
+		return
 	}
+	note := ""
+	if exists && enablesPlugin(data) {
+		note = "this file also enables the " + brand.Name + " plugin, which brings the same two hooks: with both in place each hook runs twice, so keep one of the two"
+	}
+	r.planEntries(claudeSettingsPath, data, mode, exists, claudeEntries(!r.opts.NoAllow), note)
+}
+
+// enablesPlugin reports whether a Claude Code settings file switches our plugin on for
+// everyone who opens the repository. Plugin hooks and settings hooks are not merged by
+// Claude Code, so a repository with both runs each hook twice.
+func enablesPlugin(settings []byte) bool {
+	d, err := openJSON(settings)
+	if err != nil {
+		return false
+	}
+	plugins := d.at("enabledPlugins")
+	if plugins == nil || plugins.kind != jsonObject {
+		return false
+	}
+	for i, key := range plugins.keys {
+		on := string(d.src[plugins.kids[i].start:plugins.kids[i].end]) == "true"
+		if on && strings.HasPrefix(key.name, brand.Name+"@") {
+			return true
+		}
+	}
+	return false
 }
 
 // planEntries plans the entries for a settings file that has been read. A file that
@@ -322,7 +348,7 @@ func (r *run) planEntries(p string, data []byte, mode fs.FileMode, exists bool, 
 	switch {
 	case err != nil:
 		r.report(p, ActionSkipped, joinNotes(fmt.Sprintf("%s, so it was left as it is. To finish by hand, merge this into it:\n%s",
-			describe(err), formatJSON(e.value())), note))
+			describe(err), strings.TrimSuffix(formatJSON(e.value()), "\n")), note))
 	case exists && !added:
 		r.report(p, ActionUnchanged, note)
 	default:
@@ -353,7 +379,7 @@ func (r *run) planCodexHooks() {
 	case cfg.inline:
 		r.report(codexHooksPath, ActionSkipped, fmt.Sprintf(
 			"%s already defines hooks, and Codex warns when a project has them in both places. Add this to %s instead:\n%s",
-			codexConfigPath, codexConfigPath, inlineHooksSnippet()))
+			codexConfigPath, codexConfigPath, strings.TrimSuffix(inlineHooksSnippet(), "\n")))
 	case cfg.err != nil:
 		r.planEntries(codexHooksPath, data, mode, exists, e,
 			codexConfigPath+" is not valid TOML, so it could not be checked for hooks of its own; Codex does not start in a trusted project until it is fixed")

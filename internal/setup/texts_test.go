@@ -1,11 +1,15 @@
 package setup
 
 import (
+	"go/ast"
+	"go/parser"
+	"go/token"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"reflect"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 	"unicode"
@@ -738,5 +742,70 @@ func TestReadCodexConfig(t *testing.T) {
 				t.Errorf("inline=%v hasOurs=%v anyOurs=%v, want %v %v %v", cfg.inline, cfg.hasOurs, cfg.anyOurs, tt.inline, tt.hasOurs, tt.anyOurs)
 			}
 		})
+	}
+}
+
+// The commands that hints, notes and next steps show are built with brand.Cmd. Every such
+// call in this package that names its command in the source is checked against DESIGN
+// section 7, like the commands in the texts: a hint must not send a person to a command
+// or a flag that does not exist.
+func TestHintCommandsExist(t *testing.T) {
+	commands := designCommands(t)
+	sources, err := filepath.Glob("*.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	fset := token.NewFileSet()
+	calls := 0
+	for _, name := range sources {
+		if strings.HasSuffix(name, "_test.go") {
+			continue
+		}
+		file, err := parser.ParseFile(fset, name, nil, parser.SkipObjectResolution)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ast.Inspect(file, func(n ast.Node) bool {
+			call, ok := n.(*ast.CallExpr)
+			if !ok {
+				return true
+			}
+			sel, ok := call.Fun.(*ast.SelectorExpr)
+			if !ok || sel.Sel.Name != "Cmd" {
+				return true
+			}
+			if x, ok := sel.X.(*ast.Ident); !ok || x.Name != "brand" {
+				return true
+			}
+			// The words up to the first argument that is not written out in the source.
+			var words []string
+			for _, arg := range call.Args {
+				lit, ok := arg.(*ast.BasicLit)
+				if !ok || lit.Kind != token.STRING {
+					break
+				}
+				word, _ := strconv.Unquote(lit.Value)
+				words = append(words, word)
+			}
+			if len(words) == 0 {
+				return true
+			}
+			calls++
+			pos := fset.Position(call.Pos())
+			flags, ok := commands[words[0]]
+			if !ok {
+				t.Errorf("%s: brand.Cmd(%q, ...): there is no such command in DESIGN section 7", pos, words[0])
+				return true
+			}
+			for _, w := range words[1:] {
+				if strings.HasPrefix(w, "--") && !flags[w] {
+					t.Errorf("%s: command %q has no flag %s in DESIGN section 7", pos, words[0], w)
+				}
+			}
+			return true
+		})
+	}
+	if calls < 5 {
+		t.Errorf("found only %d brand.Cmd calls with a literal command; the scan is not seeing the source", calls)
 	}
 }

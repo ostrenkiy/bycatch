@@ -153,14 +153,33 @@ func TestSymbolicLinkInsideTheRepository(t *testing.T) {
 	if err := os.Symlink("../../.agents/skills/tq", filepath.Join(dir, ".claude/skills/tq")); err != nil {
 		t.Fatal(err)
 	}
+	before := tree(t, dir)
+
+	// A failure after both paths were written is undone without complaint, although the
+	// two paths are one file and it can only be taken away once.
+	real := renameFile
+	t.Cleanup(func() { renameFile = real })
+	calls := 0
+	renameFile = func(root *os.Root, from, to string) error {
+		if calls++; calls == 5 {
+			return &os.LinkError{Op: "rename", Old: from, New: to, Err: errors.New("disk fell over")}
+		}
+		return real(root, from, to)
+	}
+	_, err := Install(Options{Root: dir, Rand: suffix()})
+	if e := apiError(t, err, api.CodeInternal); !strings.Contains(e.Message, "nothing was changed") {
+		t.Errorf("message: %s", e.Message)
+	}
+	sameTree(t, "after the failed install", tree(t, dir), before)
+	renameFile = real
+
 	install(t, Options{Root: dir})
 	if got := readFile(t, dir, ".agents/skills/tq/SKILL.md"); got != SkillText() {
 		t.Errorf("the skill behind the link:\n%s", got)
 	}
 	remove(t, Options{Root: dir})
-	left := tree(t, dir)
 	want := map[string]string{".claude/": "", ".claude/skills/": "", ".claude/skills/tq": "-> ../../.agents/skills/tq"}
-	sameTree(t, "after remove", left, want)
+	sameTree(t, "after remove", tree(t, dir), want)
 }
 
 // A step that fails after others have been made visible undoes them: the tree is the
