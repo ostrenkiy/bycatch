@@ -147,8 +147,14 @@ func init() {
 			default:
 				concepts[key] = name
 			}
-			if !seen[key] {
-				seen[key] = true
+			// The index stems word by word: one entry stands for its inflections, but
+			// "time out" and "timeout" are two different things to search for.
+			stems := make([]string, len(toks))
+			for i, t := range toks {
+				stems[i] = t.stem
+			}
+			if search := strings.Join(stems, " "); !seen[search] {
+				seen[search] = true
 				forms[name] = append(forms[name], strings.TrimSuffix(e, "!"))
 			}
 		}

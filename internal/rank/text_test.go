@@ -216,3 +216,49 @@ func TestConceptTable(t *testing.T) {
 		t.Errorf("only %d entries parsed", len(owner))
 	}
 }
+
+// TestEveryEntryIsSearched holds the search for a concept against the index: a task
+// titled with any entry of a group must be found by the group's query. The index stems
+// word by word, so "time out" and "timeout" are two things to look for.
+func TestEveryEntryIsSearched(t *testing.T) {
+	db := newStore(t)
+	tx, err := db.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	type entry struct {
+		text, concept string
+		id            int64
+	}
+	var entries []entry
+	for _, line := range strings.Split(conceptTable, "\n") {
+		if line == "" || line[0] == '#' {
+			continue
+		}
+		es := strings.Split(line, ", ")
+		head := tokenize(es[0])[0].word
+		if stops[head] {
+			continue // phrases that are dropped, not searched
+		}
+		for _, e := range es {
+			e = strings.TrimSuffix(e, "!")
+			entries = append(entries, entry{e, "=" + head, addTask(t, tx, testTask{Title: e})})
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) < 500 {
+		t.Fatalf("only %d entries stored", len(entries))
+	}
+	for _, e := range entries {
+		var found int
+		query := "{title tags} : (" + matchTerm(term{key: e.concept}) + ")"
+		if err := db.QueryRow(`SELECT count(*) FROM task_search WHERE rowid = ? AND task_search MATCH ?`, e.id, query).Scan(&found); err != nil {
+			t.Fatalf("%s: %v", query, err)
+		}
+		if found != 1 {
+			t.Errorf("a task titled %q is not found by the search for %s", e.text, e.concept)
+		}
+	}
+}
