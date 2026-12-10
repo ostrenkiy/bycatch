@@ -60,7 +60,9 @@ func newDoc(title, tags string) doc {
 	d := doc{text: map[string]string{}, alts: map[string]bool{}}
 	add := func(t term) bool {
 		for _, a := range t.alts {
-			d.alts[a] = true
+			if a != "" {
+				d.alts[a] = true
+			}
 		}
 		if _, ok := d.text[t.key]; ok {
 			return false
