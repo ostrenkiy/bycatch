@@ -414,20 +414,180 @@ func TestHookCommands(t *testing.T) {
 	}
 }
 
-// DESIGN section 9: .codex/rules/tq.rules holds prefix_rule(pattern=["tq"], decision="allow").
+// DESIGN section 9: .codex/rules/tq.rules holds one prefix_rule per everyday command,
+// decision="allow", and nothing else. The comment at its top says what the file allows
+// and why, in two or three lines.
 func TestCodexRule(t *testing.T) {
-	var rules []string
-	for _, line := range strings.Split(strings.TrimSuffix(rulesText(), "\n"), "\n") {
-		if !strings.HasPrefix(line, "#") {
-			rules = append(rules, line)
-		}
-	}
-	if !reflect.DeepEqual(rules, []string{`prefix_rule(pattern=["tq"], decision="allow")`}) {
-		t.Errorf("the rule file holds %q besides comments", rules)
-	}
+	text := rulesText()
 	if codexRulesPath() != ".codex/rules/tq.rules" {
 		t.Errorf("rule file path %s", codexRulesPath())
 	}
+	lines := strings.Split(strings.TrimSuffix(text, "\n"), "\n")
+	comment := 0
+	for comment < len(lines) && strings.HasPrefix(lines[comment], "# ") {
+		comment++
+	}
+	if comment < 2 || comment > 3 {
+		t.Errorf("the file opens with %d comment lines, want two or three:\n%s", comment, text)
+	}
+	if got := strings.Join(lines[comment:], "\n") + "\n"; got != codexRulesWant {
+		t.Errorf("below the comment the file holds\n%s\nwant exactly\n%s", got, codexRulesWant)
+	}
+	if !strings.HasSuffix(text, "\n") || strings.HasSuffix(text, "\n\n") || strings.Contains(text, "\r") {
+		t.Error("the file should end with exactly one newline and use plain line endings")
+	}
+	// What it allows, why, and how to do without.
+	head := strings.Join(lines[:comment], " ")
+	for _, want := range []string{"everyday tq commands", "without a prompt", "outside its sandbox", "store", "Every other tq command still asks", "`tq init --no-allow`"} {
+		if !strings.Contains(head, want) {
+			t.Errorf("the comment does not say %q:\n%s", want, head)
+		}
+	}
+	for _, line := range lines {
+		if len(line) > 110 {
+			t.Errorf("line of %d characters: %s", len(line), line)
+		}
+	}
+
+	// Each rule is the command name and one everyday command, as two separate tokens: a
+	// rule for the name alone would allow every command.
+	rule := regexp.MustCompile(`^prefix_rule\(pattern=\["tq", "([a-z]+)"\], decision="allow"\)$`)
+	var commands []string
+	for _, line := range lines[comment:] {
+		m := rule.FindStringSubmatch(line)
+		if m == nil {
+			t.Fatalf("not a rule for one command: %s", line)
+		}
+		commands = append(commands, m[1])
+	}
+	if !reflect.DeepEqual(commands, everydayCommands) {
+		t.Errorf("the file allows %v, want the everyday commands %v", commands, everydayCommands)
+	}
+}
+
+// DESIGN section 9, "What is pre-allowed, and what is not": the commands a session uses
+// routinely, and no others. Both harnesses get exactly that list, and it is the list the
+// design gives.
+func TestEverydayCommands(t *testing.T) {
+	want := []string{"prime", "add", "claim", "show", "note", "update", "done", "reopen", "cancel", "ask", "answer", "ready", "groom", "query"}
+	if !reflect.DeepEqual(everydayCommands, want) {
+		t.Fatalf("everyday commands %v, want %v", everydayCommands, want)
+	}
+
+	// The design's own sentence.
+	b, err := os.ReadFile(filepath.Join(moduleRoot(t), "docs", "DESIGN.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	design := strings.Join(strings.Fields(string(b)), " ")
+	m := regexp.MustCompile("- Commands: ((?:`[a-z]+`,? ?)+)\\. Not ([^.]*)\\.").FindStringSubmatch(design)
+	if m == nil {
+		t.Fatal("docs/DESIGN.md section 9 no longer lists the pre-allowed commands as `- Commands: ... . Not ... .`")
+	}
+	word := regexp.MustCompile("`([a-z]+)`")
+	var allowed, refused []string
+	for _, w := range word.FindAllStringSubmatch(m[1], -1) {
+		allowed = append(allowed, w[1])
+	}
+	for _, w := range word.FindAllStringSubmatch(m[2], -1) {
+		refused = append(refused, w[1])
+	}
+	if !reflect.DeepEqual(allowed, everydayCommands) {
+		t.Errorf("DESIGN section 9 pre-allows %v, the code %v", allowed, everydayCommands)
+	}
+	sameList(t, "what DESIGN section 9 says is not pre-allowed", refused, []string{"init", "serve", "digest", "export"})
+
+	// Every one of them is a command of DESIGN section 7, and the commands that get no
+	// rule are exactly these.
+	commands := designCommands(t)
+	everyday := map[string]bool{}
+	for _, c := range everydayCommands {
+		if everyday[c] {
+			t.Errorf("%q is listed twice", c)
+		}
+		everyday[c] = true
+		if _, ok := commands[c]; !ok {
+			t.Errorf("%q is pre-allowed but is not a command in DESIGN section 7", c)
+		}
+	}
+	var others []string
+	for c := range commands {
+		if !everyday[c] {
+			others = append(others, c)
+		}
+	}
+	sameList(t, "commands without an allow rule", others, []string{"init", "serve", "digest", "export", "hook", "version"})
+
+	// Claude Code: Bash(<name> <command> *), one per command, in that order.
+	var rules []string
+	for _, l := range claudeEntries(true, "repo-3fa9").lists {
+		if reflect.DeepEqual(l.path, []string{"permissions", "allow"}) {
+			rules = append(rules, l.value)
+		}
+	}
+	if !reflect.DeepEqual(rules, allowRulesWant) {
+		t.Errorf("allow rules %q, want %q", rules, allowRulesWant)
+	}
+	for i, c := range everydayCommands {
+		if rules[i] != "Bash(tq "+c+" *)" {
+			t.Errorf("rule %d is %q, want it to allow %q", i, rules[i], c)
+		}
+	}
+	// Removal takes exactly these strings for its own.
+	for _, r := range allowRulesWant {
+		if !isAllowRule(r) {
+			t.Errorf("%q is not recognised as a rule of ours", r)
+		}
+	}
+	for _, r := range []string{"Bash(tq *)", "Bash(tq)", "Bash(tq:*)", "Bash(tq init *)", "Bash(tq serve *)", "Bash(tq digest *)", "Bash(tq export *)", "Bash(tq hook *)", "Bash(tq version *)", "Bash(tq prime)", "Bash(tq prime*)", "Bash(tq prime:*)", "Bash(tq prime *) ", "Read(tq prime *)", ""} {
+		if isAllowRule(r) {
+			t.Errorf("%q is recognised as a rule of ours", r)
+		}
+	}
+	// The skill names no command that would still ask: a session that follows it is not
+	// stopped by a prompt.
+	for _, mention := range Mentions() {
+		if mention.Source != MentionHooks && mention.Command != "" && !everyday[mention.Command] {
+			t.Errorf("%s names `%s`, which is not pre-allowed", mention.Source, mention.Line)
+		}
+	}
+}
+
+// DESIGN section 7: `init` takes --project, --only, --no-allow and --remove, and --only
+// takes claude, codex or project. Options has a field for each and for nothing else that
+// a flag would set: there is no server to name.
+func TestInitRowOfTheDesign(t *testing.T) {
+	flags := designCommands(t)["init"]
+	var got []string
+	for f := range flags {
+		got = append(got, f)
+	}
+	sameList(t, "flags of init in DESIGN section 7", got, []string{"--project", "--only", "--no-allow", "--remove", "--json", "--help"})
+
+	b, err := os.ReadFile(filepath.Join(moduleRoot(t), "docs", "DESIGN.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := regexp.MustCompile("(?m)^\\| `init` \\|.*\\[--only ([a-z|\\\\]+)\\]").FindStringSubmatch(string(b))
+	if m == nil {
+		t.Fatal("the init row of DESIGN section 7 no longer gives the values of --only")
+	}
+	values := strings.Split(strings.ReplaceAll(m[1], "\\", ""), "|")
+	sameList(t, "values of --only in DESIGN section 7", values, []string{"claude", "codex", "project"})
+	for _, v := range values {
+		if h, err := ParseHarness(v); err != nil || string(h) != v {
+			t.Errorf("--only %s is in the design, but ParseHarness gives %q, %v", v, h, err)
+		}
+	}
+
+	var fields []string
+	typ := reflect.TypeOf(Options{})
+	for i := range typ.NumField() {
+		fields = append(fields, typ.Field(i).Name)
+	}
+	// Root and DataDir come from where the command runs, Rand from the tests; the other
+	// four are the four flags.
+	sameList(t, "fields of Options", fields, []string{"Root", "Project", "Harnesses", "NoAllow", "DataDir", "Rand"})
 }
 
 // The snippet shown for a project with inline hooks is valid TOML, means the same two
@@ -526,7 +686,7 @@ func TestRemoveReportsWhatItCannotEdit(t *testing.T) {
 // internal/brand, so that renaming the product is a change to one constant.
 func TestTemplates(t *testing.T) {
 	data := baseData()
-	data.Project, data.Server = "p", "https://backlog.example.com"
+	data.Project, data.Commands = "p", []string{"prime"}
 	data.Event, data.Harness = hookStart, "codex"
 	data.StartCommand, data.EndCommand, data.StartTimeout, data.EndTimeout = "a", "b", 1, 2
 	for _, tmpl := range templates().Templates() {

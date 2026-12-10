@@ -15,20 +15,93 @@ import (
 	"github.com/ostrenkiy/tq/internal/api"
 )
 
-// repo makes a temporary repository holding the given files (path → content).
+// repo makes a temporary repository holding the given files (path → content). The
+// directory is always called "repo", so that a project name derived from it is always
+// repo-3fa9 and the tests can spell out what init writes.
 func repo(t *testing.T, files map[string]string) string {
 	t.Helper()
-	dir := t.TempDir()
+	dir := filepath.Join(t.TempDir(), "repo")
+	if err := os.Mkdir(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
 	for name, content := range files {
-		p := filepath.Join(dir, filepath.FromSlash(name))
-		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(p, []byte(content), 0o644); err != nil {
-			t.Fatal(err)
-		}
+		write(t, dir, name, content, 0o644)
 	}
 	return dir
+}
+
+// write puts one file into a test directory, creating the directories on the way.
+func write(t *testing.T, dir, name, content string, mode fs.FileMode) {
+	t.Helper()
+	p := filepath.Join(dir, filepath.FromSlash(name))
+	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(p, []byte(content), mode); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(p, mode); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// link makes a symbolic link in a test directory.
+func link(t *testing.T, dir, target, name string) {
+	t.Helper()
+	p := filepath.Join(dir, filepath.FromSlash(name))
+	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(target, p); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// changed lists the files and links that differ between two trees of one directory:
+// created, rewritten or gone. Directories are left out; sameTree is the check for those.
+func changed(before, after map[string]string) []string {
+	var names []string
+	for name, content := range after {
+		if old, ok := before[name]; !strings.HasSuffix(name, "/") && (!ok || old != content) {
+			names = append(names, name)
+		}
+	}
+	for name := range before {
+		if _, ok := after[name]; !ok && !strings.HasSuffix(name, "/") {
+			names = append(names, name)
+		}
+	}
+	sort.Strings(names)
+	return names
+}
+
+// sameList fails unless got holds exactly the strings of want, in any order.
+func sameList(t *testing.T, what string, got, want []string) {
+	t.Helper()
+	g, w := append([]string{}, got...), append([]string{}, want...)
+	sort.Strings(g)
+	sort.Strings(w)
+	if strings.Join(g, "\n") != strings.Join(w, "\n") {
+		t.Errorf("%s:\n  %s\nwant:\n  %s", what, strings.Join(g, "\n  "), strings.Join(w, "\n  "))
+	}
+}
+
+// strs reads a list of strings out of a decoded document.
+func strs(t *testing.T, v any, path ...any) []string {
+	t.Helper()
+	list, ok := dig(t, v, path...).([]any)
+	if !ok {
+		t.Fatalf("no list at %v", path)
+	}
+	var out []string
+	for _, item := range list {
+		s, ok := item.(string)
+		if !ok {
+			t.Fatalf("list at %v holds %v, which is not a string", path, item)
+		}
+		out = append(out, s)
+	}
+	return out
 }
 
 // tree reads a directory into a map: every file with its bytes, every directory with a

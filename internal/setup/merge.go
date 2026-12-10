@@ -3,6 +3,7 @@ package setup
 import (
 	"bytes"
 	"errors"
+	"strings"
 
 	"github.com/BurntSushi/toml"
 
@@ -11,9 +12,15 @@ import (
 
 // What init puts into the settings files it shares with other writers, and how it finds
 // its own entries again. Nothing in those files marks an entry as ours except its text:
-// a hook is ours when its command is one of the commands below, a list entry when it is
-// one of the strings below. Codex rejects a hooks file that has any top-level key it does
-// not know, so a marker key was never an option.
+// a hook is ours when its command is one of the commands below, an allow rule when it is
+// one of the rules below, a sandbox path when it has the form of the paths below. Codex
+// rejects a hooks file that has any top-level key it does not know, so a marker key was
+// never an option.
+//
+// The allow entries exist so that a session can use the backlog without a prompt on
+// every call, and they are as narrow as that purpose (DESIGN section 9, "What is
+// pre-allowed, and what is not"): the everyday commands, each by name, and write access
+// to this one project's store.
 
 // Hook timeouts, in seconds. A session waits for its start hook, so that one is short.
 // The end hooks get what each harness allows: Claude Code gives all end hooks 1.5 s
@@ -56,6 +63,20 @@ type entries struct {
 	lists []listEntry
 }
 
+// known is how init finds its own entries again in a settings file: the hook commands it
+// writes for any harness, and for each list it adds to, the test that tells its strings
+// from other people's.
+type known struct {
+	commands []string
+	lists    []knownList
+}
+
+type knownList struct {
+	path  []string
+	ours  func(string) bool
+	spell []string // what the raw text of a file holds when it names such a string
+}
+
 func harnessHooks(h Harness) []hookEntry {
 	return []hookEntry{
 		{eventStart, hookCommand(hookStart, h), startTimeout},
@@ -63,17 +84,74 @@ func harnessHooks(h Harness) []hookEntry {
 	}
 }
 
-// allowRule lets Claude Code run the command without asking each time.
-func allowRule() string { return "Bash(" + brand.Name + " *)" }
+// everydayCommands are the commands a session uses routinely, in the order DESIGN
+// section 9 lists them. Only these run without a prompt. The others stay a person's
+// decision: init rewrites project configuration, serve opens a port, digest and export
+// can send the backlog off the machine; hook is run by the harness, not by a session, and
+// version changes nothing.
+var everydayCommands = []string{
+	"prime", "add", "claim", "show", "note", "update", "done",
+	"reopen", "cancel", "ask", "answer", "ready", "groom", "query",
+}
 
-// sandboxDataDirs are the default data directory on macOS and on Linux. The settings
-// file is committed and read by everyone who clones the repository, so it names both and
-// spells them with ~ instead of one person's home.
-func sandboxDataDirs() []string {
-	return []string{
-		"~/Library/Application Support/" + brand.DataDirName(),
-		"~/.local/share/" + brand.DataDirName(),
+// allowRule lets Claude Code run one command without asking each time. The space before
+// the star keeps the rule to that command: without it, a longer word would match too.
+func allowRule(command string) string { return "Bash(" + brand.Cmd(command) + " *)" }
+
+// allowRules is one rule per everyday command.
+func allowRules() []string {
+	rules := make([]string, len(everydayCommands))
+	for i, command := range everydayCommands {
+		rules[i] = allowRule(command)
 	}
+	return rules
+}
+
+func isAllowRule(s string) bool {
+	for _, command := range everydayCommands {
+		if s == allowRule(command) {
+			return true
+		}
+	}
+	return false
+}
+
+// dataDirParents are the directories that hold the data directory by default, under the
+// home directory: on macOS and on Linux.
+var dataDirParents = [][]string{{"Library", "Application Support"}, {".local", "share"}}
+
+// storeRoots are the default data directories as the settings file spells them. The file
+// is committed and read by everyone who clones the repository, so it names both and
+// writes ~ instead of one person's home.
+func storeRoots() []string {
+	roots := make([]string, len(dataDirParents))
+	for i, parts := range dataDirParents {
+		roots[i] = "~/" + strings.Join(parts, "/") + "/" + brand.DataDirName()
+	}
+	return roots
+}
+
+// storeDirs are the directories of one project's store under the default data
+// directories. The sandbox is given these and never a data directory as a whole, so a
+// sandboxed command in one repository cannot touch another repository's backlog.
+func storeDirs(project string) []string {
+	dirs := storeRoots()
+	for i := range dirs {
+		dirs[i] += "/" + project
+	}
+	return dirs
+}
+
+// isStoreDir reports whether s is the store directory of some project under a default
+// data directory: what init writes into the sandbox list, for whichever project. A
+// project name is one path segment by its form, so nothing deeper or shallower matches.
+func isStoreDir(s string) bool {
+	for _, root := range storeRoots() {
+		if name, ok := strings.CutPrefix(s, root+"/"); ok && projectName.MatchString(name) {
+			return true
+		}
+	}
+	return false
 }
 
 var (
@@ -81,19 +159,21 @@ var (
 	allowWritePath = []string{"sandbox", "filesystem", "allowWrite"}
 )
 
-func allowEntries() []listEntry {
-	out := []listEntry{{allowPath, allowRule()}}
-	for _, dir := range sandboxDataDirs() {
-		out = append(out, listEntry{allowWritePath, dir})
-	}
-	return out
-}
-
-// claudeEntries is what .claude/settings.json gets.
-func claudeEntries(allow bool) entries {
+// claudeEntries is what .claude/settings.json gets: the hooks and, unless they are left
+// out, the allow rules and the sandbox paths of the project's store. With no project
+// known there are no paths to name.
+func claudeEntries(allow bool, project string) entries {
 	e := entries{hooks: harnessHooks(Claude)}
-	if allow {
-		e.lists = allowEntries()
+	if !allow {
+		return e
+	}
+	for _, rule := range allowRules() {
+		e.lists = append(e.lists, listEntry{allowPath, rule})
+	}
+	if project != "" {
+		for _, dir := range storeDirs(project) {
+			e.lists = append(e.lists, listEntry{allowWritePath, dir})
+		}
 	}
 	return e
 }
@@ -101,15 +181,70 @@ func claudeEntries(allow bool) entries {
 // codexEntries is what .codex/hooks.json gets. Only hooks: that file takes nothing else.
 func codexEntries() entries { return entries{hooks: harnessHooks(Codex)} }
 
-// everything is all that init may ever have put into a settings file, for any harness.
-// Removal looks for all of it in every file: Codex can import a Claude Code setup, which
-// copies the Claude Code hooks into the Codex file, and those copies are ours too.
-func everything() entries {
-	e := entries{lists: allowEntries()}
+// everything is all that init may ever have put into a settings file, for any harness
+// and any project. Removal looks for all of it in every file: Codex can import a Claude
+// Code setup, which copies the Claude Code hooks into the Codex file, and those copies
+// are ours too. An allow rule is ours when it is exactly one of the rules above, a
+// sandbox path when it is a default data directory followed by a project name; the
+// project file may be gone or renamed by the time something is removed, so the name is
+// not compared.
+func everything() known {
+	var commands, stores []string
 	for _, h := range allHarnesses {
-		e.hooks = append(e.hooks, harnessHooks(h)...)
+		for _, hook := range harnessHooks(h) {
+			commands = append(commands, hook.command)
+		}
 	}
-	return e
+	for _, root := range storeRoots() {
+		stores = append(stores, root+"/")
+	}
+	return known{commands: commands, lists: []knownList{
+		{path: allowPath, ours: isAllowRule, spell: allowRules()},
+		{path: allowWritePath, ours: isStoreDir, spell: stores},
+	}}
+}
+
+// widerGrants lists the strings in a Claude Code settings file that let the command do
+// more than the entries for this project do: the rule for the command as a whole and a
+// data directory as a whole, which the first version of init wrote, and the store of a
+// project other than this one. With no project given, none is this one's.
+func widerGrants(settings []byte, project string) []string {
+	d, err := openJSON(settings)
+	if err != nil {
+		return nil
+	}
+	strs := func(path []string) (out []string) {
+		if list := d.at(path...); list != nil && list.kind == jsonArray {
+			for _, item := range list.kids {
+				if item.kind == jsonString {
+					out = append(out, item.text)
+				}
+			}
+		}
+		return out
+	}
+	var wider []string
+	for _, rule := range strs(allowPath) {
+		if rule == "Bash("+brand.Name+" *)" {
+			wider = append(wider, rule)
+		}
+	}
+	mine := map[string]bool{}
+	if project != "" {
+		for _, dir := range storeDirs(project) {
+			mine[dir] = true
+		}
+	}
+	for _, dir := range strs(allowWritePath) {
+		whole := false
+		for _, root := range storeRoots() {
+			whole = whole || strings.TrimSuffix(dir, "/") == root
+		}
+		if whole || (project != "" && isStoreDir(dir) && !mine[dir]) {
+			wider = append(wider, dir)
+		}
+	}
+	return wider
 }
 
 // events is the hooks as the object both harnesses keep under "hooks": one list of
@@ -200,18 +335,18 @@ func handlerIn(group *jsonNode, command string) *jsonNode {
 	return nil
 }
 
-// ours returns the first value in the document that is one of the entries, or nil. For a
-// handler that is alone in its matcher group it returns the group: a group with no
+// ours returns the first value in the document that is one of init's entries, or nil. For
+// a handler that is alone in its matcher group it returns the group: a group with no
 // handlers left does nothing, whatever matcher someone gave it.
-func (d *jsonDoc) ours(e entries) *jsonNode {
+func (d *jsonDoc) ours(k known) *jsonNode {
 	if events := d.at("hooks"); events != nil && events.kind == jsonObject {
 		for _, groups := range events.kids {
 			if groups.kind != jsonArray {
 				continue
 			}
 			for _, group := range groups.kids {
-				for _, h := range e.hooks {
-					handler := handlerIn(group, h.command)
+				for _, command := range k.commands {
+					handler := handlerIn(group, command)
 					switch {
 					case handler == nil:
 					case len(handler.parent.kids) == 1:
@@ -223,13 +358,13 @@ func (d *jsonDoc) ours(e entries) *jsonNode {
 			}
 		}
 	}
-	for _, l := range e.lists {
+	for _, l := range k.lists {
 		list := d.at(l.path...)
 		if list == nil || list.kind != jsonArray {
 			continue
 		}
 		for _, item := range list.kids {
-			if item.kind == jsonString && item.text == l.value {
+			if item.kind == jsonString && l.ours(item.text) {
 				return item
 			}
 		}
@@ -237,15 +372,15 @@ func (d *jsonDoc) ours(e entries) *jsonNode {
 	return nil
 }
 
-// removeEntries returns src without the entries. emptied reports that the entries were
-// all the file held: out is then the file with an empty top level, and a caller that
-// owns the file deletes it instead of writing that.
-func removeEntries(src []byte, e entries) (out []byte, removed, emptied bool, err error) {
+// removeEntries returns src without init's entries. emptied reports that they were all
+// the file held: out is then the file with an empty top level, and a caller that owns
+// the file deletes it instead of writing that.
+func removeEntries(src []byte, k known) (out []byte, removed, emptied bool, err error) {
 	d, err := openJSON(src)
 	if err != nil {
 		return nil, false, false, err
 	}
-	for n := d.ours(e); n != nil; n = d.ours(e) {
+	for n := d.ours(k); n != nil; n = d.ours(k) {
 		gone, err := d.drop(n)
 		if err != nil {
 			return nil, false, false, err
@@ -261,26 +396,28 @@ func removeEntries(src []byte, e entries) (out []byte, removed, emptied bool, er
 	return d.src, removed, false, nil
 }
 
-// holdsEntries reports whether a settings file has any of the entries. A file that cannot
-// be parsed is searched as text, so that a broken file still counts as set up.
-func holdsEntries(src []byte, e entries) bool {
+// holdsEntries reports whether a settings file has any of init's entries. A file that
+// cannot be parsed is searched as text, so that a broken file still counts as set up.
+func holdsEntries(src []byte, k known) bool {
 	d, err := openJSON(src)
 	if err != nil {
-		return namesEntries(src, e)
+		return namesEntries(src, k)
 	}
-	return d.ours(e) != nil
+	return d.ours(k) != nil
 }
 
-// namesEntries reports whether the raw text of a file spells any of the entries. Hooks
+// namesEntries reports whether the raw text of a file spells any of init's entries. Hooks
 // are looked for by the part of the command that survives a writer who escapes the shell
 // operators around it.
-func namesEntries(src []byte, e entries) bool {
-	if len(e.hooks) > 0 && bytes.Contains(src, []byte(brand.Cmd("hook", "session-"))) {
+func namesEntries(src []byte, k known) bool {
+	if len(k.commands) > 0 && bytes.Contains(src, []byte(brand.Cmd("hook", "session-"))) {
 		return true
 	}
-	for _, l := range e.lists {
-		if bytes.Contains(src, []byte(l.value)) {
-			return true
+	for _, l := range k.lists {
+		for _, text := range l.spell {
+			if bytes.Contains(src, []byte(text)) {
+				return true
+			}
 		}
 	}
 	return false
@@ -334,8 +471,8 @@ func readCodexConfig(data []byte) codexConfig {
 	for _, h := range harnessHooks(Codex) {
 		cfg.hasOurs = cfg.hasOurs && commands[h.command]
 	}
-	for _, h := range everything().hooks {
-		cfg.anyOurs = cfg.anyOurs || commands[h.command]
+	for _, command := range everything().commands {
+		cfg.anyOurs = cfg.anyOurs || commands[command]
 	}
 	return cfg
 }
