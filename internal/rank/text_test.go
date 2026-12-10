@@ -28,23 +28,27 @@ func TestTokenize(t *testing.T) {
 		"café ÜBER naïve":                    "café über naïve",
 		"OAuth2Client S3Bucket":              "o auth2 client s3 bucket",
 		"...":                                "",
+		"is 4,000 lines, break it up":        "is 4,000 lines break it up",
 	} {
 		if got := strings.Join(words(tokenize(in)), " "); got != want {
 			t.Errorf("tokenize(%q) = %q, want %q", in, got, want)
 		}
 	}
-	toks := tokenize("rate-limit the login handler.go")
-	var glued, ext []string
-	for _, tok := range toks {
+	var glued, apart, ext []string
+	for _, tok := range tokenize("rate-limit the login, handler.go (v2)") {
 		if tok.glued {
 			glued = append(glued, tok.word)
+		}
+		if tok.apart {
+			apart = append(apart, tok.word)
 		}
 		if tok.ext {
 			ext = append(ext, tok.word)
 		}
 	}
-	if !reflect.DeepEqual(glued, []string{"limit", "go"}) || !reflect.DeepEqual(ext, []string{"go"}) {
-		t.Errorf("glued = %v, ext = %v", glued, ext)
+	if !reflect.DeepEqual(glued, []string{"limit", "go"}) || !reflect.DeepEqual(ext, []string{"go"}) ||
+		!reflect.DeepEqual(apart, []string{"handler", "v2"}) {
+		t.Errorf("glued = %v, ext = %v, apart = %v", glued, ext, apart)
 	}
 }
 
@@ -86,6 +90,8 @@ func TestTermsSayTheSameThing(t *testing.T) {
 		{"dark mode toggle", "night mode setting", "dark-theme option"},
 		{"handlers.go", "handlers"},
 		{"follow-up: retry the webhook", "retries for web hooks", "Webhook back-off"},
+		{"split handlers by resource", "handlers: break it up by resource", "break up the handlers per resource"},
+		{"clean up temp files", "temp files: clean them up", "delete temporary files"},
 		{"iOS crash", "iphone crashes"},
 	} {
 		want := keys(same[0])
@@ -120,6 +126,10 @@ func TestTermsKeepApart(t *testing.T) {
 	if got := keys("Fix the bug: it should not fail when we add a new one"); len(got) != 0 {
 		t.Errorf("filing words left terms: %v", got)
 	}
+	// A phrase does not reach across punctuation: these lines do not break.
+	if got := keys("4,000 lines, break it up"); !reflect.DeepEqual(got, []string{"4,000", "=split", "line"}) {
+		t.Errorf("phrase across a comma: %v", got)
+	}
 }
 
 func TestTermsWrittenTogetherOrApart(t *testing.T) {
@@ -141,6 +151,23 @@ func TestTermsWrittenTogetherOrApart(t *testing.T) {
 	}
 	if a, b := newDoc("speed up load time", ""), newDoc("upload time", ""); a.has(b.title[0]) {
 		t.Error(`"speed up load" was read as "upload"`)
+	}
+}
+
+func TestTermsWithCombiningPrefix(t *testing.T) {
+	for _, pair := range [][2]string{
+		{"autosave", "save"}, {"subtask", "job"}, {"misconfigured", "settings"},
+		{"nonblocking", "async"}, {"multitenant", "tenants"}, {"autoscaling", "scale"},
+	} {
+		a, b := newDoc(pair[0], ""), newDoc(pair[1], "")
+		if !b.has(a.title[0]) || !a.has(b.title[0]) {
+			t.Errorf("%q and %q must find each other", pair[0], pair[1])
+		}
+	}
+	for _, pair := range [][2]string{{"author", "hor"}, {"submit", "mit"}, {"mistake", "take"}, {"remove", "move"}, {"review", "view"}} {
+		if a, b := newDoc(pair[0], ""), newDoc(pair[1]+" x", ""); len(b.title) > 0 && a.has(b.title[0]) {
+			t.Errorf("%q must not be read as %q", pair[0], pair[1])
+		}
 	}
 }
 

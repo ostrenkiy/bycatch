@@ -11,6 +11,7 @@ type token struct {
 	norm  string // word in American spelling
 	stem  string // Porter stem of norm
 	glued bool   // joined to the word before it: snake_case, kebab-case, a.b, a/b or camelCase
+	apart bool   // parted from the word before it by a comma, colon, bracket or the like
 	ext   bool   // follows a dot, as a file extension does
 }
 
@@ -35,23 +36,23 @@ func tokenize(text string) []token {
 		plural := rs[i+1] == 's' && (i+2 == len(rs) || !alnum(i+2))
 		return !plural // ABc starts a word at B, but URLs is one word
 	}
-	glued := false
-	for i := 0; i < len(rs); {
+	end := 0 // where the word before ended
+	for i := 0; i < len(rs); i++ {
 		if !alnum(i) {
-			if !strings.ContainsRune("-_./", rs[i]) {
-				glued = false
-			}
-			i++
 			continue
 		}
 		j := i + 1
-		for j < len(rs) && (alnum(j) && !hump(j) || rs[j] == '.' && digit(j-1) && digit(j+1)) {
-			j++ // a version number such as 4.17.21 stays whole
+		for j < len(rs) && (alnum(j) && !hump(j) || (rs[j] == '.' || rs[j] == ',') && digit(j-1) && digit(j+1)) {
+			j++ // a number such as 4.17.21 or 4,000 stays whole
 		}
-		w := strings.ToLower(string(rs[i:j]))
-		norm := american(w)
-		toks = append(toks, token{word: w, norm: norm, stem: stem(norm), glued: glued, ext: glued && rs[i-1] == '.'})
-		glued, i = true, j
+		w, gap := strings.ToLower(string(rs[i:j])), string(rs[end:i])
+		t := token{word: w, norm: american(w)}
+		t.stem = stem(t.norm)
+		t.glued = len(toks) > 0 && strings.Trim(gap, "-_./") == ""
+		t.apart = !t.glued && strings.TrimSpace(gap) != ""
+		t.ext = t.glued && strings.HasSuffix(gap, ".")
+		toks = append(toks, t)
+		i, end = j-1, j
 	}
 	return toks
 }
@@ -86,6 +87,17 @@ func joined(toks []token) string {
 func gluedTogether(toks []token) bool {
 	for _, t := range toks[1:] {
 		if !t.glued {
+			return false
+		}
+	}
+	return true
+}
+
+// oneClause reports whether no punctuation parts the words: a phrase does not reach
+// across a comma.
+func oneClause(toks []token) bool {
+	for _, t := range toks[1:] {
+		if t.apart {
 			return false
 		}
 	}
@@ -169,9 +181,15 @@ next:
 	for i := 0; i < len(toks); i++ {
 		for n := min(3, len(toks)-i); n >= 2; n-- {
 			run := toks[i : i+n]
+			if !oneClause(run) {
+				continue
+			}
 			c, ok := phrases[stem(joined(run))]
 			if !ok && gluedTogether(run) {
 				c, ok = concept(joined(run)) // rate-limit, iOS: one word written in pieces
+			}
+			if !ok && n == 3 && strings.Contains(" it them this that ", " "+run[1].word+" ") {
+				c, ok = phrases[stem(joined([]token{run[0], run[2]}))] // "break it up" is "break up"
 			}
 			if ok {
 				words := make([]string, n)
@@ -207,7 +225,7 @@ next:
 				continue
 			}
 			pair, other := toks[min(i, j):max(i, j)+1], toks[j]
-			if gluedTogether(pair) || !stops[other.word] && !stops[other.stem] && len(other.word) > 1 {
+			if gluedTogether(pair) || oneClause(pair) && !stops[other.word] && !stops[other.stem] && len(other.word) > 1 {
 				w := joined(pair)
 				if c, ok := concept(w); ok {
 					t.alts = append(t.alts, c)
@@ -216,7 +234,21 @@ next:
 				}
 			}
 		}
+		// A word built on a combining prefix also counts as its base: autosave is a
+		// save, a misconfigured proxy wants configuring.
+		for _, p := range prefixes {
+			if base, ok := strings.CutPrefix(tok.norm, p); ok && len(base) > 3 && !stops[base] && !stops[stem(base)] {
+				if c, ok := concept(base); ok {
+					t.alts = append(t.alts, c)
+				} else {
+					t.alts = append(t.alts, stem(base))
+				}
+			}
+		}
 		out = append(out, t)
 	}
 	return out
 }
+
+// prefixes are the combining prefixes that leave a word's subject unchanged.
+var prefixes = []string{"auto", "mis", "multi", "non", "sub"}

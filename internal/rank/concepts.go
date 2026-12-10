@@ -16,7 +16,7 @@ const conceptTable = `
 flaky, flake, flakey, intermittent, sporadic, nondeterministic, non deterministic, unstable, instability, stable, stability, unreliable, reliable, random, randomly, sometimes, occasionally, transient, deflake, now and then
 crash, panic, segfault, seg fault, sigsegv, coredump, core dump, exception, uncaught, unhandled, traceback, stacktrace, stack trace, fatal, throw, thrown, die, dies, dying, blow up, fall over
 hang, hung, freeze, froze, frozen, stuck, deadlock, livelock, unresponsive, stall, not responding, never returns, never finishes, never completes, infinite loop, endless loop, lock up
-slow, slowly, slowdown, slow down, sluggish, latency, lag, laggy, performance!, perf, speed, speedup, speed up, fast, faster, quick, quicker, optimize, bottleneck, takes forever, takes too long
+slow, slowly, slowdown, slow down, sluggish, latency, lag, laggy, performance!, perf, speed, speedup, speed up, fast, faster, quick, quicker, optimize, unoptimized, bottleneck, takes forever, takes too long
 timeout, time out, deadline
 leak, leaky, unclosed, never freed, never released, never closed, keeps growing
 memory, mem, ram, heap, oom, out of memory
@@ -53,7 +53,7 @@ split, separate, divide, partition, shard, extract, decompose, break up, break o
 increase, raise, extend, lengthen, enlarge, expand, widen
 reduce, reduction, decrease, lower, shrink, minimize, shorten, cut down
 limit, cap, max, maximum, ceiling, quota, throttle, rate limit, ratelimit, restrict, bound, unbounded, unlimited, 429, too many requests
-validate, verify, verification, invalid, malformed, corrupt, sanitize
+validate, unvalidated, invalid, malformed, sanitize, unsanitized
 parse, parser, deserialize, decode, unmarshal
 serialize, encode, marshal, stringify
 escape, unescaped
@@ -61,10 +61,10 @@ show, shown, display, render, visible, appear
 hide, hidden, invisible, conceal
 save, persist, remember, retain
 restore, recover, recovery
-backup, back up, snapshot
+backup, back up
 restart, reboot, relaunch, respawn
 refresh, reload, rerender, re render, redraw
-startup, start up, boot, bootup, boot up, bootstrap, launch, cold start, init, initialize
+startup, start up, boot, bootup, boot up, launch, cold start, init, initialize
 shutdown, shut down, exit, quit, terminate!, terminates!, terminated!, termination!, teardown, tear down, sigterm
 sync, synchronize, resync, desync
 async, asynchronous, background, nonblocking, non blocking
@@ -90,7 +90,7 @@ param, parameter, arg, argument
 env, environment
 var, variable
 security, insecure, vulnerability, vuln, cve, exploit, harden
-encrypt, unencrypted, plaintext, plain text, cleartext, clear text, cipher, crypto
+encrypt, unencrypted, plaintext, cleartext, cipher, crypto
 tls, ssl, https!, cert, certificate, x509
 docker, dockerfile, container!, containers!, containerize, podman
 k8s, kubernetes, kube
@@ -116,10 +116,9 @@ webhook, web hook
 websocket, web socket, ws
 endpoint, end point, route
 url, uri, link, href, hyperlink, permalink
-request, req
-response!, responses!, resp, reply
+response!, responses!, resp
 connection, conn
-proxy, gateway, ingress, nginx, haproxy, envoy, load balancer, loadbalancer, lb, reverse proxy
+proxy, reverse proxy, ingress, nginx, haproxy, envoy, load balancer, loadbalancer, lb
 redirect, 301, 302
 500, 5xx, internal server error, server error
 404, not found
@@ -129,19 +128,18 @@ page, screen, view
 dialog, dialogue, modal, popup, pop up, popover, lightbox
 dropdown, drop down, combobox, combo box, select box, selectbox
 button, btn, cta
-spinner, loader, throbber, loading indicator, progress indicator
+spinner, throbber, loading indicator, progress indicator
 tooltip, tool tip
 darkmode, dark mode, dark theme, night mode
 css, style, stylesheet, scss, sass
 align, misaligned, off center
-mobile, phone, smartphone, handheld, small screen, narrow screen
+mobile, smartphone, small screen, narrow screen
 ios!, iphone, ipad
 image, img, picture, pic, photo
 thumbnail, thumb
 avatar, profile picture, profile photo, profile image
 spreadsheet, excel, xlsx, xls!
 autocomplete, auto complete, typeahead, type ahead, autosuggest
-pagination, pager
 email, mail, mailer, smtp
 message, msg
 payment, pay, billing, charge
@@ -151,7 +149,7 @@ number, num, numeric
 id, identifier
 directory, dir, folder
 path, filepath, file path, pathname
-temp, tmp, temporary, scratch
+temp, tmp, temporary
 cli, command line, commandline
 shortcut, hotkey, keybinding, key binding
 yaml, yml
