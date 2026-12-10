@@ -225,11 +225,21 @@ func TestProjectFileCannotNameAServer(t *testing.T) {
 	if len(e.Hints) != 3 || !strings.Contains(e.Hints[0], EnvServer) || !strings.Contains(e.Hints[1], EnvWebhookURL) {
 		t.Errorf("hints = %q, want one for the server, one for the webhook, then the keys", e.Hints)
 	}
+	// However the key is spelt, as long as one of its words is about a server.
+	for _, key := range []string{"servers", "SERVER_URL", "backlog-server", "serverUrl", `"backlog.server.url"`} {
+		root = tree(t, map[string]string{file: `project = "p-1"` + "\n" + key + ` = "https://backlog.example"`})
+		_, err = ReadFile(filepath.Join(root, file))
+		if e := wantError(t, err, api.CodeUsage); len(e.Hints) != 2 || !strings.Contains(e.Hints[0], EnvServer) {
+			t.Errorf("%s: hints = %q, want the server hint first", key, e.Hints)
+		}
+	}
 	// A key that merely resembles neither gets neither hint.
-	root = tree(t, map[string]string{file: `project = "p-1"` + "\n" + `clam_ttl = "8h"`})
-	_, err = ReadFile(filepath.Join(root, file))
-	if e := wantError(t, err, api.CodeUsage); len(e.Hints) != 1 {
-		t.Errorf("hints = %q, want the list of keys alone", e.Hints)
+	for _, key := range []string{"clam_ttl", "observer", "preserve_red", "hook"} {
+		root = tree(t, map[string]string{file: `project = "p-1"` + "\n" + key + ` = "8h"`})
+		_, err = ReadFile(filepath.Join(root, file))
+		if e := wantError(t, err, api.CodeUsage); len(e.Hints) != 1 {
+			t.Errorf("%s: hints = %q, want the list of keys alone", key, e.Hints)
+		}
 	}
 }
 

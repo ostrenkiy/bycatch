@@ -83,9 +83,8 @@ func ReadFile(path string) (*File, error) {
 		// each get a hint that says so.
 		var server, webhook bool
 		for i, key := range unknown {
-			lower := strings.ToLower(key)
-			server = server || strings.Contains(lower, "server")
-			webhook = webhook || strings.Contains(lower, "webhook")
+			server = server || keyIsAbout(key, "server")
+			webhook = webhook || keyIsAbout(key, "webhook")
 			unknown[i] = showKey(key)
 		}
 		e := api.Errorf(api.CodeUsage, "%s has %s it does not know: %s", path,
@@ -208,6 +207,20 @@ func plural(n int, one, many string) string {
 		return one
 	}
 	return many
+}
+
+// keyIsAbout reports whether one of the words a key is made of starts with word:
+// server, server_url and backlog-server are about a server, observer is not.
+func keyIsAbout(key, word string) bool {
+	parts := strings.FieldsFunc(strings.ToLower(key), func(r rune) bool {
+		return !(r >= 'a' && r <= 'z' || r >= '0' && r <= '9')
+	})
+	for _, part := range parts {
+		if strings.HasPrefix(part, word) {
+			return true
+		}
+	}
+	return false
 }
 
 // showKey renders a key of the project file for an error message. The file may be
