@@ -12,8 +12,12 @@ import (
 // own (see StorePath). It lies outside every working tree because parallel sessions
 // work in separate worktrees and must still meet in one store.
 //
-// The environment can name it; otherwise it is the platform's user data directory. A
-// relative path in the environment is taken against cwd.
+// The environment can name it, by an absolute path; otherwise it is the platform's user
+// data directory. A relative path in the environment is refused. It would be another
+// directory, and with it another store, for every directory a command runs in: a
+// command one directory further down finds an empty backlog, makes its own store there
+// and says nothing. So cwd is not consulted; the parameter stays for the callers that
+// pass it.
 func DataDir(env Env, cwd string) (string, error) {
 	return DataDirOn(runtime.GOOS, env, cwd)
 }
@@ -41,9 +45,24 @@ func StorePath(dataDir, name string) string {
 // DataDirOn is DataDir for a named operating system. Setup uses it to list the data
 // directory of each platform a repository's sessions may run on.
 func DataDirOn(goos string, env Env, cwd string) (string, error) {
-	if dir := env.Get(EnvDataDir); dir != "" {
-		return absolute(cwd, dir), nil
+	dir := env.Get(EnvDataDir)
+	switch {
+	case dir == "":
+		return defaultDataDir(goos, env)
+	case filepath.IsAbs(dir):
+		return filepath.Clean(dir), nil
 	}
+	e := api.Errorf(api.CodeUsage, "%s is %q, a relative path: the store would be another one in every directory a command runs in", EnvDataDir, dir).
+		Hint("set %s to an absolute path, the same for every session of this project", EnvDataDir)
+	if def, err := defaultDataDir(goos, env); err == nil {
+		e.Hint("or unset it: the stores are then kept in %s", def)
+	}
+	return "", e
+}
+
+// defaultDataDir is the data directory when the environment does not name one: the
+// user data directory of the platform.
+func defaultDataDir(goos string, env Env) (string, error) {
 	home := env.Get("HOME")
 	if goos == "darwin" {
 		if home == "" {

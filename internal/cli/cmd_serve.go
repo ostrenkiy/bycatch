@@ -6,6 +6,7 @@ import (
 	"github.com/spf13/pflag"
 
 	"github.com/ostrenkiy/tq/internal/api"
+	"github.com/ostrenkiy/tq/internal/brand"
 	"github.com/ostrenkiy/tq/internal/project"
 	"github.com/ostrenkiy/tq/internal/server"
 )
@@ -58,7 +59,9 @@ func runServe(c *Context) error {
 	} else {
 		dir, err := project.DataDir(c.Env, c.Dir)
 		if err != nil {
-			return err
+			// A server can be told where its stores are on its own command line as
+			// well, where a path is taken against the directory it is started in.
+			return api.AsError(err).Hint("or name the directory for this server alone: %s", brand.Cmd("serve", "--data", "DIR"))
 		}
 		dataDir = dir
 	}

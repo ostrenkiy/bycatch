@@ -175,6 +175,7 @@ func TestServeErrors(t *testing.T) {
 		{"a token on the command line is not a thing", []string{"--token", "x"}, nil, api.ExitUsage, "unknown flag --token"},
 		{"a token that cannot be sent", nil, project.Env{project.EnvServeTokens: "two words"}, api.ExitUsage, project.EnvServeTokens},
 		{"nowhere to put the data", nil, project.Env{project.EnvDataDir: ""}, api.ExitUsage, "HOME is not set"},
+		{"a relative data directory in the environment", nil, project.Env{project.EnvDataDir: "stores"}, api.ExitUsage, project.EnvDataDir + ` is "stores", a relative path`},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -197,5 +198,33 @@ func TestServeErrors(t *testing.T) {
 	}
 	if !strings.Contains(commandHelp(registry["serve"]), brand.Env("SERVE_TOKENS")) {
 		t.Errorf("the help of serve does not name the token variable")
+	}
+
+	// Where the environment gives the server no place for its stores, a hint names
+	// the server's own way to say where they are. On the command line a relative path
+	// is fine: it is taken once, against the directory the server is started in.
+	for _, env := range []project.Env{{project.EnvDataDir: ""}, {project.EnvDataDir: "stores"}} {
+		x := newTestCLI(t)
+		x.Env = project.Env{project.EnvServeTokens: "tok"}
+		for k, v := range env {
+			x.Env[k] = v
+		}
+		r := x.run("serve")
+		if r.Code != api.ExitUsage || !strings.Contains(r.Stderr, "\n  try: or name the directory for this server alone: "+brand.Cmd("serve", "--data", "DIR")+"\n") {
+			t.Errorf("with %v: exit %d, stderr:\n%s", env, r.Code, r.Stderr)
+		}
+		if _, err := os.Stat(filepath.Join(x.Dir, "stores")); !os.IsNotExist(err) {
+			t.Errorf("with %v: a directory was made in the working directory (stat: %v)", env, err)
+		}
+	}
+	x := newTestCLI(t)
+	x.Env = project.Env{project.EnvServeTokens: "tok", project.EnvDataDir: "ignored-when-the-flag-is-given"}
+	srv := x.start("serve", "--addr", "127.0.0.1:0", "--data", "stores")
+	srv.waitLine()
+	if r := srv.stop(); r.Code != api.ExitOK {
+		t.Errorf("serve --data stores: exit %d, stderr %q", r.Code, r.Stderr)
+	}
+	if info, err := os.Stat(filepath.Join(x.Dir, "stores")); err != nil || !info.IsDir() {
+		t.Errorf("--data stores should be %s: %v", filepath.Join(x.Dir, "stores"), err)
 	}
 }

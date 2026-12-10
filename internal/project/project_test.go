@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"strconv"
 	"strings"
 	"syscall"
@@ -634,7 +635,11 @@ func TestDataDir(t *testing.T) {
 		wantErr bool
 	}{
 		{name: "the variable wins", goos: "darwin", env: Env{EnvDataDir: "/data/x", "HOME": "/home/u"}, want: "/data/x"},
-		{name: "a relative variable is taken against the working directory", goos: "linux", env: Env{EnvDataDir: "stores"}, want: "/work/dir/stores"},
+		{name: "the variable is tidied", goos: "linux", env: Env{EnvDataDir: "/data/x/../y/"}, want: "/data/y"},
+		{name: "a relative variable is refused", goos: "linux", env: Env{EnvDataDir: "stores", "HOME": "/home/u"}, wantErr: true},
+		{name: "a relative variable is refused, however it is written", goos: "darwin", env: Env{EnvDataDir: "./stores", "HOME": "/Users/u"}, wantErr: true},
+		{name: "a relative variable is refused without a home directory too", goos: "linux", env: Env{EnvDataDir: "../stores"}, wantErr: true},
+		{name: "a tilde that no shell expanded is a relative path", goos: "linux", env: Env{EnvDataDir: "~/stores", "HOME": "/home/u"}, wantErr: true},
 		{name: "macOS", goos: "darwin", env: Env{"HOME": "/Users/u", "XDG_DATA_HOME": "/xdg"}, want: "/Users/u/Library/Application Support/" + name},
 		{name: "Linux with XDG_DATA_HOME", goos: "linux", env: Env{"HOME": "/home/u", "XDG_DATA_HOME": "/xdg"}, want: "/xdg/" + name},
 		{name: "Linux default", goos: "linux", env: Env{"HOME": "/home/u"}, want: "/home/u/.local/share/" + name},
@@ -660,6 +665,82 @@ func TestDataDir(t *testing.T) {
 				t.Errorf("DataDirOn = %q, want %q", got, tt.want)
 			}
 		})
+	}
+}
+
+// One project has one store, wherever a command runs (DESIGN section 2): every clone,
+// worktree and directory resolves to <data dir>/<project>. A relative path in the
+// variable cannot keep that promise. Taken against the working directory it is another
+// directory for every place a command runs in, so a command one directory further down
+// finds an empty backlog, makes a store of its own there and says nothing; taken
+// against the project's root it is still one per worktree. It is refused, in the
+// spirit of Find: a session that silently wrote to the wrong backlog would be worse
+// than one that stops.
+func TestRelativeDataDirIsRefused(t *testing.T) {
+	root := tree(t, map[string]string{
+		brand.ProjectFile(): `project = "p-1"`,
+		"sub/deeper/":       "",
+	})
+	dirs := []string{root, filepath.Join(root, "sub"), filepath.Join(root, "sub", "deeper")}
+	host := Host{Name: "box"}
+	env := Env{"HOME": "/home/u", EnvActor: "ana", EnvActorKind: "person", EnvSession: "s-1"}
+	with := func(extra Env) Env {
+		e := Env{}
+		for k, v := range env {
+			e[k] = v
+		}
+		for k, v := range extra {
+			e[k] = v
+		}
+		return e
+	}
+
+	for _, relative := range []string{"stores", "./stores", "../stores", "a/b", "~/stores"} {
+		var first *api.Error
+		for _, dir := range dirs {
+			cfg, err := Load(with(Env{EnvDataDir: relative}), dir, host)
+			e := wantError(t, err, api.CodeUsage)
+			if cfg != nil {
+				t.Errorf("%s=%q in %s: Load returned a configuration: %+v", EnvDataDir, relative, dir, *cfg)
+			}
+			if want := EnvDataDir + " is " + strconv.Quote(relative) + ", a relative path: "; !strings.HasPrefix(e.Message, want) {
+				t.Errorf("message = %q, want it to start with %q", e.Message, want)
+			}
+			// What to do instead: an absolute path, or none, with where that leads.
+			if len(e.Hints) != 2 || !strings.Contains(e.Hints[0], "set "+EnvDataDir+" to an absolute path") || !strings.Contains(e.Hints[1], "unset it") || !strings.Contains(e.Hints[1], "/home/u/") {
+				t.Errorf("hints = %q", e.Hints)
+			}
+			// The same answer wherever the command runs: nothing in it is the directory.
+			if first == nil {
+				first = e
+			} else if e.Message != first.Message || !reflect.DeepEqual(e.Hints, first.Hints) {
+				t.Errorf("in %s the refusal reads %q %q, in %s %q %q", dir, e.Message, e.Hints, dirs[0], first.Message, first.Hints)
+			}
+		}
+		// A command that uses a server has no use for the directory, and is not
+		// stopped by it: as when there is no home directory to put one in.
+		cfg, err := Load(with(Env{EnvDataDir: relative, EnvServer: "http://127.0.0.1:7878"}), root, host)
+		if err != nil || cfg.DataDir != "" {
+			t.Errorf("%s=%q with a server: %+v, %v", EnvDataDir, relative, cfg, err)
+		}
+	}
+
+	// An absolute path, or none, is one store for the project from every directory.
+	for _, set := range []Env{{EnvDataDir: "/data"}, {}, {"XDG_DATA_HOME": "/xdg"}} {
+		stores := map[string]bool{}
+		for _, dir := range dirs {
+			cfg, err := Load(with(set), dir, host)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if cfg.Project != "p-1" || cfg.Root != root || !filepath.IsAbs(cfg.DataDir) {
+				t.Fatalf("Load in %s = project %q, root %q, data directory %q", dir, cfg.Project, cfg.Root, cfg.DataDir)
+			}
+			stores[StorePath(cfg.DataDir, cfg.Project)] = true
+		}
+		if len(stores) != 1 {
+			t.Errorf("with %v: one project, %d stores, depending on the directory a command runs in: %v", set, len(stores), stores)
+		}
 	}
 }
 

@@ -7,7 +7,6 @@
 package project
 
 import (
-	"path/filepath"
 	"strings"
 	"time"
 
@@ -20,7 +19,7 @@ import (
 // command line, the server and the test harness cannot disagree on a spelling.
 var (
 	EnvProject     = brand.Env("PROJECT")         // names the backlog, instead of the project file
-	EnvDataDir     = brand.Env("DATA_DIR")        // where local stores live
+	EnvDataDir     = brand.Env("DATA_DIR")        // where local stores live: an absolute path
 	EnvServer      = brand.Env("SERVER")          // base URL of a server to use instead of the local store; the only place a server is named
 	EnvToken       = brand.Env("TOKEN")           // bearer token sent to that server
 	EnvClaimTTL    = brand.Env("CLAIM_TTL")       // how long a claim lasts without a write
@@ -161,13 +160,4 @@ func ParseTTL(s, source string) (time.Duration, error) {
 			Hint("use a duration such as 30m, 8h or 3d")
 	}
 	return d.Truncate(time.Second), nil
-}
-
-// absolute makes path absolute against cwd without consulting the process's own
-// working directory.
-func absolute(cwd, path string) string {
-	if filepath.IsAbs(path) {
-		return filepath.Clean(path)
-	}
-	return filepath.Join(cwd, path)
 }
