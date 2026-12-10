@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 const (
@@ -452,4 +453,151 @@ func TestNoteAboutTheOverrideFile(t *testing.T) {
 			t.Errorf("AGENTS.md reported as %+v, want the note: the override leads to another file", a)
 		}
 	})
+}
+
+// Copies of the block that stand right behind one another, the last of them without a
+// final newline: taking the last one out takes the line ending before it too, and that
+// one belongs to the block in front. The cuts go by what is left of the file, not by
+// where the blocks once ended.
+func TestCopiesOfTheBlockBehindOneAnother(t *testing.T) {
+	earlier := begin + "\nan earlier text\n" + end
+	crlf := strings.ReplaceAll(earlier, "\n", "\r\n")
+	tests := []struct{ name, file, added, removed string }{
+		{"two, the second unterminated", earlier + "\n" + earlier, AgentsBlock(), ""},
+		{"three, the last unterminated", "Above.\n" + earlier + "\n" + earlier + "\n" + earlier, "Above.\n" + AgentsBlock(), "Above."},
+		{"two with Windows line endings", "Above.\r\n\r\n" + crlf + "\r\n" + crlf, "Above.\r\n\r\n" + strings.ReplaceAll(AgentsBlock(), "\n", "\r\n"), "Above."},
+		{"two, terminated", earlier + "\n" + earlier + "\n", AgentsBlock() + "\n", ""},
+		{"two behind a byte-order mark", utf8Mark + earlier + "\n" + earlier, utf8Mark + AgentsBlock(), utf8Mark},
+		{"the current block twice", AgentsBlock() + "\n" + AgentsBlock(), AgentsBlock(), ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			added, dropped, err := addBlock(tt.file, AgentsBlock())
+			if err != nil || added != tt.added || dropped != strings.Count(tt.file, begin)-1 {
+				t.Errorf("addBlock: %q, %d dropped, %v\nwant %q", added, dropped, err, tt.added)
+			}
+			if removed, err := removeBlocks(tt.file); err != nil || removed != tt.removed {
+				t.Errorf("removeBlocks: %q, %v\nwant %q", removed, err, tt.removed)
+			}
+
+			dir := repo(t, map[string]string{"AGENTS.md": tt.file})
+			res := install(t, Options{Root: dir, Harnesses: []Harness{Codex}})
+			if a := action(t, res, "AGENTS.md"); a.Action != ActionUpdated || !strings.Contains(a.Note, "held the block") {
+				t.Errorf("install reports %+v, want updated with a note about the copies", a)
+			}
+			if got := readFile(t, dir, "AGENTS.md"); got != tt.added {
+				t.Errorf("after install:\n%q\nwant:\n%q", got, tt.added)
+			}
+			write(t, dir, "AGENTS.md", tt.file, 0o644)
+			remove(t, Options{Root: dir, Harnesses: []Harness{Codex}})
+			if blank(tt.removed) {
+				if _, err := os.Stat(filepath.Join(dir, "AGENTS.md")); err == nil {
+					t.Errorf("after remove the file is still there: %q", readFile(t, dir, "AGENTS.md"))
+				}
+			} else if got := readFile(t, dir, "AGENTS.md"); got != tt.removed {
+				t.Errorf("after remove:\n%q\nwant:\n%q", got, tt.removed)
+			}
+		})
+	}
+}
+
+// Whatever a file holds, real markers and quoted ones, in any order: the block functions
+// either refuse it, both in the same words, or add exactly one block, find it again, and
+// take it out again; and taking several blocks out at once gives what taking them out
+// one at a time gives.
+func TestAgentsBlockOnRandomFilesWithMarkers(t *testing.T) {
+	rnd := rand.New(rand.NewSource(42))
+	block := AgentsBlock()
+	earlier := begin + "\nan earlier text\n" + end
+	pieces := []string{"# Title", "Text.", "", "  indented", "- item", "\t", "a `code` span", "<!-- note -->", "\r",
+		"```", "```sh", "````", "~~~", "~~~~ text", "  ```", "    ```", "```a`b", "    " + begin, "\t" + end, "> " + begin,
+		begin, end, "  " + begin, "   " + end, begin + "  ", end + "\t", block, earlier, earlier, strings.ReplaceAll(earlier, "\n", "\r\n"), "x" + begin, begin + "x"}
+	endings := []string{"\n", "\n", "\r\n", "\n\n", "", "\r"}
+	// oneAtATime takes blocks out from the back, finding them again after every cut,
+	// until keep of them are left.
+	oneAtATime := func(s string, keep int) string {
+		for {
+			blocks, err := findBlocks(s)
+			if err != nil {
+				t.Fatalf("findBlocks(%q) after a cut: %v", s, err)
+			}
+			if len(blocks) <= keep {
+				return s
+			}
+			s = cutBlocks(s, blocks[len(blocks)-1:])
+		}
+	}
+	accepted, several := 0, 0
+	for i := range 60000 {
+		var b strings.Builder
+		if i%11 == 0 {
+			b.WriteString(utf8Mark)
+		}
+		for range rnd.Intn(9) {
+			b.WriteString(pieces[rnd.Intn(len(pieces))])
+			b.WriteString(endings[rnd.Intn(len(endings))])
+		}
+		file := b.String()
+		before, findErr := findBlocks(file)
+		added, _, err := addBlock(file, block)
+		_, removeErr := removeBlocks(file)
+		if err != findErr || removeErr != findErr {
+			t.Fatalf("%q: findBlocks says %v, addBlock %v, removeBlocks %v", file, findErr, err, removeErr)
+		}
+		if err != nil {
+			continue
+		}
+		accepted++
+		if blocks, err := findBlocks(added); err != nil || len(blocks) != 1 {
+			t.Fatalf("after adding to %q there are %d blocks (%v):\n%q", file, len(blocks), err, added)
+		}
+		if again, dropped, err := addBlock(added, block); err != nil || again != added || dropped != 0 {
+			t.Fatalf("adding twice to %q changed it (%v, %d dropped):\n%q\n%q", file, err, dropped, added, again)
+		}
+		back, err := removeBlocks(added)
+		if err != nil {
+			t.Fatalf("removing from %q: %v", added, err)
+		}
+		if left, err := findBlocks(back); err != nil || len(left) != 0 {
+			t.Fatalf("after removing from %q there are %d blocks (%v):\n%q", added, len(left), err, back)
+		}
+		if len(before) == 0 && back != file {
+			t.Fatalf("remove after add on %q gives %q", file, back)
+		}
+		if len(before) > 1 {
+			several++
+			if got, want := cutBlocks(file, before), oneAtATime(file, 0); got != want {
+				t.Fatalf("all blocks cut from %q:\n%q\none at a time:\n%q", file, got, want)
+			}
+			if got, want := cutBlocks(file, before[1:]), oneAtATime(file, 1); got != want {
+				t.Fatalf("all blocks but the first cut from %q:\n%q\none at a time:\n%q", file, got, want)
+			}
+		}
+	}
+	if accepted < 10000 || several < 500 {
+		t.Errorf("only %d files were accepted and %d of them held several blocks: the test does not test much", accepted, several)
+	}
+}
+
+// A file that holds the block many thousand times is still read and written once.
+func TestManyCopiesOfTheBlock(t *testing.T) {
+	const copies = 100000
+	earlier := begin + "\nan earlier text\n" + end + "\n"
+	for name, file := range map[string]string{
+		"apart":              "# Notes\n\n" + strings.Repeat(earlier+"\n", copies),
+		"behind one another": strings.TrimSuffix(strings.Repeat(earlier, copies), "\n"),
+	} {
+		started := time.Now()
+		added, dropped, err := addBlock(file, AgentsBlock())
+		if err != nil || dropped != copies-1 || strings.Count(added, begin) != 1 {
+			t.Errorf("%s: addBlock: %d dropped, %v, %d blocks left", name, dropped, err, strings.Count(added, begin))
+		}
+		removed, err := removeBlocks(file)
+		if err != nil || strings.Contains(removed, begin) || len(removed) > 16 {
+			t.Errorf("%s: removeBlocks: %q, %v", name, removed, err)
+		}
+		if took := time.Since(started); took > 20*time.Second {
+			t.Errorf("%s: %d copies took %s", name, copies, took)
+		}
+	}
 }

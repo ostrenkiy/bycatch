@@ -27,6 +27,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 
 	"github.com/ostrenkiy/tq/internal/api"
@@ -150,25 +151,28 @@ func Install(opts Options) (api.InitResult, error) {
 
 	// The project is empty when the project file could not be used; what is named after
 	// the project is then left out, and the rest goes ahead.
-	project := r.planProjectFile()
-	if r.set[Claude] {
-		r.planOwned(claudeSkillPath(), SkillText(), "")
-		r.planClaudeSettings(project)
-	}
-	if r.set[Codex] {
-		r.planOwned(codexSkillPath(), SkillText(), "")
-		r.planCodexHooks()
-		if opts.NoAllow {
-			r.planRulesLeft(project)
-		} else {
-			// This file widens what Codex runs without asking, so the report says so.
-			r.planOwned(codexRulesPath(), rulesText(), fmt.Sprintf(
-				"lets Codex run the everyday `%s` commands, and only those, outside its sandbox without asking; `%s` sets up without it",
-				brand.Name, brand.Cmd("init", "--no-allow")))
+	var project string
+	r.plan(func() {
+		project = r.planProjectFile()
+		if r.set[Claude] {
+			r.planOwned(claudeSkillPath(), SkillText(), "")
+			r.planClaudeSettings(project)
 		}
-		r.planAgents()
-	}
-	r.planStoreDir(project)
+		if r.set[Codex] {
+			r.planOwned(codexSkillPath(), SkillText(), "")
+			r.planCodexHooks()
+			if opts.NoAllow {
+				r.planRulesLeft(project)
+			} else {
+				// This file widens what Codex runs without asking, so the report says so.
+				r.planOwned(codexRulesPath(), rulesText(), fmt.Sprintf(
+					"lets Codex run the everyday `%s` commands, and only those, outside its sandbox without asking; `%s` sets up without it",
+					brand.Name, brand.Cmd("init", "--no-allow")))
+			}
+			r.planAgents()
+		}
+		r.planStoreDir(project)
+	})
 	if err := r.apply(); err != nil {
 		return api.InitResult{}, err
 	}
@@ -189,19 +193,25 @@ func Remove(opts Options) (api.InitResult, error) {
 
 	// The project file is decided last, since it depends on what stays, but reported
 	// first, as Install reports it.
-	r.actions = append(r.actions, api.InitAction{Path: brand.ProjectFile()})
-	if r.set[Claude] {
-		r.planRemoveOwned(claudeSkillPath())
-		r.planRemoveSettings(claudeSettingsPath)
-	}
-	if r.set[Codex] {
-		r.planRemoveOwned(codexSkillPath())
-		r.planRemoveSettings(codexHooksPath)
-		r.planRemoveInlineHooks()
-		r.planRemoveOwned(codexRulesPath())
-		r.planRemoveAgents()
-	}
-	project, gone := r.planRemoveProjectFile()
+	var (
+		project string
+		gone    bool
+	)
+	r.plan(func() {
+		r.actions = append(r.actions, api.InitAction{Path: brand.ProjectFile()})
+		if r.set[Claude] {
+			r.planRemoveOwned(claudeSkillPath())
+			r.planRemoveSettings(claudeSettingsPath)
+		}
+		if r.set[Codex] {
+			r.planRemoveOwned(codexSkillPath())
+			r.planRemoveSettings(codexHooksPath)
+			r.planRemoveInlineHooks()
+			r.planRemoveOwned(codexRulesPath())
+			r.planRemoveAgents()
+		}
+		project, gone = r.planRemoveProjectFile()
+	})
 	if err := r.apply(); err != nil {
 		return api.InitResult{}, err
 	}
@@ -355,6 +365,43 @@ func userLevel(dir string) string {
 		}
 	}
 	return ""
+}
+
+// plan runs the steps that plan a run. They only read, so whatever goes wrong in them
+// leaves the repository as it was, and that holds as well for a mistake of init's own
+// which a file that nobody foresaw brings out. Such a run ends like every other run that
+// fails, with an error that says where it stopped, and not with the end of the process:
+// a repository must not be able to do that to the command.
+func (r *run) plan(steps func()) {
+	defer func() {
+		p := recover()
+		if p == nil {
+			return
+		}
+		r.err = api.Errorf(api.CodeInternal, "`%s` stopped at something in this repository that it was not written for (%s, at %s); nothing was changed",
+			r.command(), plain(fmt.Sprint(p)), panicSite()).
+			Hint("this is a mistake in %s, not in the repository: please report it, together with the files the command reads there", brand.Name)
+	}()
+	steps()
+}
+
+// panicSite names the line that panicked, for the report of a run that plan caught: the
+// first line outside the Go runtime below the panic.
+func panicSite() string {
+	pcs := make([]uintptr, 64)
+	frames := runtime.CallersFrames(pcs[:runtime.Callers(0, pcs)])
+	for below := false; ; {
+		f, more := frames.Next()
+		switch {
+		case f.Function == "runtime.gopanic":
+			below = true
+		case below && !strings.HasPrefix(f.Function, "runtime."):
+			return fmt.Sprintf("%s:%d", filepath.Base(f.File), f.Line)
+		}
+		if !more {
+			return "a place that could not be told"
+		}
+	}
 }
 
 // command is the command line that started this run, for hints.

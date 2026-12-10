@@ -1683,3 +1683,53 @@ func TestDeeplyNestedTOML(t *testing.T) {
 		}
 	})
 }
+
+// fallingReader is a source of random bytes that panics when it is asked for any.
+type fallingReader struct{}
+
+func (fallingReader) Read([]byte) (int, error) { panic("the reader fell over\n\x1b[2J") }
+
+// Every failure is an *api.Error and leaves the repository as it was. That holds as well
+// for a mistake in init itself that something in a repository brings out while the run is
+// being planned: planning only reads, so nothing has changed, and the run ends with an
+// error that says where it stopped, not with the end of the process.
+func TestAFailureNobodyForesawIsAnErrorToo(t *testing.T) {
+	dir := repo(t, map[string]string{"README.md": "hello\n", ".claude/settings.json": claudeSettingsBefore})
+	before := tree(t, dir)
+	data := filepath.Join(t.TempDir(), "data")
+	_, err := Install(Options{Root: dir, DataDir: data, Rand: fallingReader{}})
+	if err == nil {
+		t.Fatal("no error")
+	}
+	e := apiError(t, err, api.CodeInternal)
+	for _, want := range []string{"`tq init` stopped", `the reader fell over\n\x1b[2J`, "at setup_test.go:", "nothing was changed"} {
+		if !strings.Contains(e.Message, want) {
+			t.Errorf("message does not say %q: %s", want, e.Message)
+		}
+	}
+	if strings.ContainsAny(e.Message, "\n\x1b") {
+		t.Errorf("the message carries what the panic carried: %q", e.Message)
+	}
+	if !strings.Contains(e.Hints[0], "a mistake in tq") {
+		t.Errorf("hints: %q", e.Hints)
+	}
+	sameTree(t, "after the failed run", tree(t, dir), before)
+	if _, err := os.Stat(data); err == nil {
+		t.Error("the data directory was created")
+	}
+
+	// The same guard stands around the planning of a removal.
+	r, err := start(Options{Root: dir}, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.root.Close()
+	r.plan(func() {
+		var blocks []span
+		_ = blocks[len(dir)]
+	})
+	if e := apiError(t, r.apply(), api.CodeInternal); !strings.Contains(e.Message, "`tq init --remove` stopped") || !strings.Contains(e.Message, "index out of range") {
+		t.Errorf("message: %s", e.Message)
+	}
+	sameTree(t, "after the failed removal", tree(t, dir), before)
+}

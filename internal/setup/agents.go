@@ -143,8 +143,9 @@ func findBlocks(s string) ([]span, error) {
 		return nil, errMarkers
 	}
 	if len(blocks) > 1 {
+		first := inner(s, blocks[0])
 		for _, b := range blocks[1:] {
-			if inner(s, b) != inner(s, blocks[0]) {
+			if inner(s, b) != first {
 				return nil, errBlocks
 			}
 		}
@@ -167,7 +168,7 @@ func inner(s string, b span) string {
 // is used for it. dropped is how many further copies of the block were taken out.
 //
 // Whether the file ends with a newline is kept as it was. That is also what lets
-// cutBlock give back exactly the bytes that were there before.
+// cutBlocks give back exactly the bytes that were there before.
 func addBlock(old, block string) (out string, dropped int, err error) {
 	blocks, err := findBlocks(old)
 	if err != nil {
@@ -189,13 +190,16 @@ func addBlock(old, block string) (out string, dropped int, err error) {
 		}
 	}
 	// A second copy can appear when a tool merges instruction files. Keep the first one,
-	// where its owner put it; cutting from the back leaves its offsets valid. Only copies
-	// get here: blocks that say different things are not init's to choose between.
-	for i := len(blocks) - 1; i >= 1; i-- {
-		old = cutBlock(old, blocks[i])
-	}
+	// where its owner put it. Only copies get here: blocks that say different things are
+	// not init's to choose between.
+	old = cutBlocks(old, blocks[1:])
 	dropped = len(blocks) - 1
 	first := blocks[0]
+	if first.end > len(old) {
+		// The copy stood right behind it, at the end of the file and without a final
+		// line ending; taking it out took the line ending between the two with it.
+		first.end = len(old)
+	}
 	current := old[first.start:first.end]
 	// A block that already says the same thing stays byte for byte, whichever line
 	// ending it was written with.
@@ -214,32 +218,68 @@ func removeBlocks(old string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	for i := len(blocks) - 1; i >= 0; i-- {
-		old = cutBlock(old, blocks[i])
-	}
-	return old, nil
+	return cutBlocks(old, blocks), nil
 }
 
-// cutBlock removes one block together with the blank line that sets it apart.
-func cutBlock(s string, b span) string {
-	before, after := s[:b.start], s[b.end:]
-	block := s[b.start:b.end]
-	switch {
-	case !strings.HasSuffix(block, "\n"):
-		// The block is the last line and has no newline. addBlock writes it so only when
-		// the file's own last line had none, after two line endings in the block's own
-		// style: the one that ends that line and the blank line. Take both back.
-		nl := "\n"
-		if i := strings.IndexByte(block, '\n'); i > 0 && block[i-1] == '\r' {
-			nl = "\r\n"
+// cutBlocks removes blocks from s, each together with the blank line that sets it apart.
+//
+// The blocks go one at a time, the last one first, each cut looking at the file as the
+// cuts behind it have left it. The file is not copied once per block for that: head is
+// what stands before the block in hand, the block included, and tail holds what is
+// settled behind it, the piece nearest to head last.
+func cutBlocks(s string, blocks []span) string {
+	head := s
+	var tail []string
+	for i := len(blocks) - 1; i >= 0; i-- {
+		b := blocks[i]
+		if b.end > len(head) {
+			// The cut behind this block took the line ending of its last line: the block
+			// that went was the end of the file, right behind this one.
+			b.end = len(head)
 		}
-		before = strings.TrimSuffix(strings.TrimSuffix(before, nl), nl)
-	case endsWithBlankLine(before):
-		before = cutNewline(before)
-	case (before == "" || before == bom) && (strings.HasPrefix(after, "\n") || strings.HasPrefix(after, "\r\n")):
-		after = after[strings.IndexByte(after, '\n')+1:]
+		before, block, after := head[:b.start], head[b.start:b.end], head[b.end:]
+		switch {
+		case !strings.HasSuffix(block, "\n"):
+			// The block is the last line and has no newline. addBlock writes it so only when
+			// the file's own last line had none, after two line endings in the block's own
+			// style: the one that ends that line and the blank line. Take both back.
+			nl := "\n"
+			if i := strings.IndexByte(block, '\n'); i > 0 && block[i-1] == '\r' {
+				nl = "\r\n"
+			}
+			before = strings.TrimSuffix(strings.TrimSuffix(before, nl), nl)
+		case endsWithBlankLine(before):
+			before = cutNewline(before)
+		case before == "" || before == bom:
+			// The block opened the file: the blank line that set it apart is behind it,
+			// at the start of what follows.
+			if after != "" {
+				after = cutLeadingNewline(after)
+			} else if n := len(tail); n > 0 {
+				tail[n-1] = cutLeadingNewline(tail[n-1])
+			}
+		}
+		if after != "" {
+			tail = append(tail, after)
+		}
+		head = before
 	}
-	return before + after
+	var out strings.Builder
+	out.Grow(len(s))
+	out.WriteString(head)
+	for i := len(tail) - 1; i >= 0; i-- {
+		out.WriteString(tail[i])
+	}
+	return out.String()
+}
+
+// cutLeadingNewline removes one line ending from the start of s, if there is one.
+func cutLeadingNewline(s string) string {
+	if t, ok := strings.CutPrefix(s, "\r\n"); ok {
+		return t
+	}
+	s, _ = strings.CutPrefix(s, "\n")
+	return s
 }
 
 // cutNewline removes one line ending from the end of s, if there is one.
