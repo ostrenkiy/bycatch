@@ -1,0 +1,333 @@
+package cli
+
+import (
+	"fmt"
+	"strconv"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/ostrenkiy/tq/internal/api"
+)
+
+// The helpers in this file give every command the same text shapes (DESIGN section 7):
+// a task line is `ID  pN  "title"` followed by facts, a priority raised by inheritance
+// reads p3→p0, titles are cut to 80 characters in lists, and times are relative to the
+// clock seam. Wording is each command's own; these shapes are not.
+
+// titleWidth is where a title is cut in a list.
+const titleWidth = 80
+
+// quote puts s in double quotes for display, on one line: quotes, backslashes and
+// control characters are escaped, everything printable is kept as it is.
+func quote(s string) string { return strconv.Quote(s) }
+
+// oneLine folds s onto a single line: every run of white space that holds a line break
+// becomes one space.
+func oneLine(s string) string {
+	if !strings.ContainsAny(s, "\n\r") {
+		return strings.TrimSpace(s)
+	}
+	lines := strings.FieldsFunc(s, func(r rune) bool { return r == '\n' || r == '\r' })
+	kept := lines[:0]
+	for _, l := range lines {
+		if l = strings.TrimSpace(l); l != "" {
+			kept = append(kept, l)
+		}
+	}
+	return strings.Join(kept, " ")
+}
+
+// cut shortens s to at most n characters; a string that was cut ends in "…".
+func cut(s string, n int) string {
+	if n <= 0 {
+		return ""
+	}
+	if utf8.RuneCountInString(s) <= n {
+		return s
+	}
+	runes := []rune(s)
+	return strings.TrimRight(string(runes[:n-1]), " ") + "…"
+}
+
+// title renders a task title for a list: on one line, cut to 80 characters, in quotes.
+func title(s string) string { return quote(cut(oneLine(s), titleWidth)) }
+
+// prio renders a priority. One that inheritance raised shows both ends: p3→p0.
+func prio(own, effective int) string {
+	if effective < own {
+		return fmt.Sprintf("p%d→p%d", own, effective)
+	}
+	return fmt.Sprintf("p%d", own)
+}
+
+// facts joins what is known about a task into the tail of its line, skipping blanks:
+// "unblocks T-60 · 3d".
+func facts(parts ...string) string {
+	kept := parts[:0:0]
+	for _, p := range parts {
+		if p != "" {
+			kept = append(kept, p)
+		}
+	}
+	return strings.Join(kept, " · ")
+}
+
+// taskLine renders one task on one line: `T-52  p3→p0  "Bump parser dependency"` and
+// then the facts, when there are any, after three spaces.
+func taskLine(t api.TaskSummary, fact ...string) string {
+	line := t.ID + "  " + prio(t.Priority, t.EffectivePriority) + "  " + title(t.Title)
+	if tail := facts(fact...); tail != "" {
+		line += "   " + tail
+	}
+	return line
+}
+
+// taskCells is taskLine for a table: the id, the priority and the title as separate
+// cells, so that a list of tasks lines up.
+func taskCells(t api.TaskSummary, fact ...string) []string {
+	return []string{t.ID, prio(t.Priority, t.EffectivePriority), title(t.Title), facts(fact...)}
+}
+
+// questionLine renders one question on one line: `Q-7 "Keep v1 API?"  blocks 4`. A
+// problem or an approval says so before the text: `Q-12 problem "T-52 bounced 3 times"`.
+func questionLine(q api.Question, fact ...string) string {
+	line := q.ID
+	if q.Kind != "" && q.Kind != api.QuestionKindQuestion {
+		line += " " + q.Kind
+	}
+	line += " " + title(q.Text)
+	if tail := facts(fact...); tail != "" {
+		line += "  " + tail
+	}
+	return line
+}
+
+// lessonLine renders one lesson on one line: `L-3 gotcha: tests share a clock`.
+func lessonLine(l api.Lesson) string {
+	return l.ID + " " + l.Kind + ": " + oneLine(l.Body)
+}
+
+// noteLine renders one note with who wrote it and when, relative to now:
+// `progress a3f2 5h ago: bisected to commit 4e1f`. Further lines of the body follow as
+// they are; indent them with field.
+func noteLine(now time.Time, n api.Note) string {
+	who := shortSession(n.Session)
+	if who == "" {
+		who = n.Actor
+	}
+	return n.Kind + " " + who + " " + ago(now, n.CreatedAt) + ": " + strings.TrimSpace(n.Body)
+}
+
+// shortSession renders a session id for a line of text. Harness session ids are 36
+// characters of UUID; eight identify a session well enough to read, and --json carries
+// the whole id. Short ids, such as the fallback wt-1a2b3c4d, stay as they are.
+func shortSession(id string) string {
+	const keep, longest = 8, 12
+	if utf8.RuneCountInString(id) <= longest {
+		return id
+	}
+	return string([]rune(id)[:keep])
+}
+
+// plural renders a count with its noun: "1 day", "3 days".
+func plural(n int, one, many string) string {
+	if n == 1 {
+		return "1 " + one
+	}
+	return strconv.Itoa(n) + " " + many
+}
+
+// field renders a labelled line of a brief, "why      Fails about 1 run in 10": the
+// label padded to width, then the text, with further lines of the text indented under
+// the first.
+func field(width int, label, text string) string {
+	pad := strings.Repeat(" ", width)
+	lines := strings.Split(strings.TrimRight(text, "\n"), "\n")
+	var b strings.Builder
+	for i, line := range lines {
+		if i == 0 {
+			b.WriteString(padRight(label, width))
+		} else {
+			b.WriteString("\n" + pad)
+		}
+		b.WriteString(line)
+	}
+	return strings.TrimRight(b.String(), " ")
+}
+
+func padRight(s string, width int) string {
+	if n := utf8.RuneCountInString(s); n < width {
+		return s + strings.Repeat(" ", width-n)
+	}
+	return s
+}
+
+// ---------------------------------------------------------------------------------------
+// Tables
+// ---------------------------------------------------------------------------------------
+
+// maxPad is the widest a table column grows to line cells up. A longer cell runs on
+// without widening the column, so one long title does not push every other row's facts
+// off the screen.
+const maxPad = 40
+
+// table lines rows up in columns separated by two spaces. The last cell of a row is
+// never padded and trailing blanks are dropped.
+type table struct {
+	rows [][]string
+}
+
+func (t *table) add(cells ...string) { t.rows = append(t.rows, cells) }
+
+func (t *table) String() string {
+	var widths []int
+	for _, row := range t.rows {
+		for i, cell := range row {
+			if i == len(widths) {
+				widths = append(widths, 0)
+			}
+			if n := utf8.RuneCountInString(cell); n > widths[i] && n <= maxPad {
+				widths[i] = n
+			}
+		}
+	}
+	var b strings.Builder
+	for _, row := range t.rows {
+		last := len(row) - 1
+		for last >= 0 && row[last] == "" {
+			last--
+		}
+		for i := 0; i <= last; i++ {
+			if i == last {
+				b.WriteString(row[i])
+				break
+			}
+			b.WriteString(padRight(row[i], widths[i]))
+			b.WriteString("  ")
+		}
+		b.WriteByte('\n')
+	}
+	return b.String()
+}
+
+// ---------------------------------------------------------------------------------------
+// Times
+// ---------------------------------------------------------------------------------------
+
+// age renders how long ago something happened, in its largest unit: "<1m", "40m", "2h",
+// "3d". Something dated after now (two machines' clocks) reads as just happened.
+func age(now, t time.Time) string {
+	d := now.Sub(t)
+	switch {
+	case d < time.Minute:
+		return "<1m"
+	case d < time.Hour:
+		return fmt.Sprintf("%dm", int(d/time.Minute))
+	case d < 24*time.Hour:
+		return fmt.Sprintf("%dh", int(d/time.Hour))
+	default:
+		return fmt.Sprintf("%dd", int(d/(24*time.Hour)))
+	}
+}
+
+// ago is age as a phrase: "2h ago", or "just now" within the first minute.
+func ago(now, t time.Time) string {
+	if now.Sub(t) < time.Minute {
+		return "just now"
+	}
+	return age(now, t) + " ago"
+}
+
+// span renders a length of time in its two largest units: "8h", "7h52m", "3d", "1d12h".
+func span(d time.Duration) string {
+	if d < 0 {
+		return "-" + span(-d)
+	}
+	d = d.Truncate(time.Second)
+	units := []struct {
+		name string
+		size time.Duration
+	}{{"d", 24 * time.Hour}, {"h", time.Hour}, {"m", time.Minute}, {"s", time.Second}}
+	out := ""
+	shown := 0
+	for _, u := range units {
+		n := d / u.size
+		d -= n * u.size
+		if n == 0 {
+			if shown > 0 {
+				break // only neighbouring units: "1d5m" would hide that the hours are zero
+			}
+			continue
+		}
+		out += fmt.Sprintf("%d%s", n, u.name)
+		if shown++; shown == 2 {
+			break
+		}
+	}
+	if out == "" {
+		return "0s"
+	}
+	return out
+}
+
+// until renders a moment ahead of now as "in 7h52m"; one that has passed reads as ago
+// does.
+func until(now, t time.Time) string {
+	if !t.After(now) {
+		return ago(now, t)
+	}
+	left := t.Sub(now)
+	if left < time.Minute {
+		return "in <1m"
+	}
+	return "in " + span(left.Truncate(time.Minute))
+}
+
+// clockTime renders a moment as a time of day in UTC, "22:10 UTC", with the date in
+// front when it is not today's.
+func clockTime(now, t time.Time) string {
+	now, t = now.UTC(), t.UTC()
+	switch {
+	case t.Year() == now.Year() && t.YearDay() == now.YearDay():
+		return t.Format("15:04 UTC")
+	case t.Year() == now.Year():
+		return t.Format("Jan 2 15:04 UTC")
+	default:
+		return t.Format("2006-01-02 15:04 UTC")
+	}
+}
+
+// Age, Ago, Until and ClockTime are the helpers above against this invocation's clock.
+
+// Age renders how long ago t was: "3d".
+func (c *Context) Age(t time.Time) string { return age(c.Now(), t) }
+
+// Ago renders how long ago t was as a phrase: "2h ago".
+func (c *Context) Ago(t time.Time) string { return ago(c.Now(), t) }
+
+// Until renders a moment ahead: "in 7h52m".
+func (c *Context) Until(t time.Time) string { return until(c.Now(), t) }
+
+// ClockTime renders a moment as a time of day: "22:10 UTC".
+func (c *Context) ClockTime(t time.Time) string { return clockTime(c.Now(), t) }
+
+// shellQuote makes s safe to paste into a shell as one argument, for commands shown in
+// suggestions. Plain words stay bare; anything else goes in single quotes.
+func shellQuote(s string) string {
+	if s == "" {
+		return "''"
+	}
+	plain := true
+	for _, r := range s {
+		ok := (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') || strings.ContainsRune("-_./:=@%+,", r)
+		if !ok {
+			plain = false
+			break
+		}
+	}
+	if plain {
+		return s
+	}
+	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
+}

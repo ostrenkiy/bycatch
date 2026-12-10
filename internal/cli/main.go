@@ -1,0 +1,353 @@
+package cli
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"os/signal"
+	"runtime/debug"
+	"strings"
+	"syscall"
+	"time"
+
+	"github.com/ostrenkiy/tq/internal/api"
+	"github.com/ostrenkiy/tq/internal/brand"
+	"github.com/ostrenkiy/tq/internal/client"
+	"github.com/ostrenkiy/tq/internal/clock"
+	"github.com/ostrenkiy/tq/internal/project"
+)
+
+// Version is the binary's version. The linker sets it (see the Makefile); a binary
+// built any other way says "dev".
+var Version = "dev"
+
+// Main runs one command line and returns the process exit code. args are the arguments
+// after the program name and env is the environment as os.Environ returns it.
+func Main(args []string, stdin io.Reader, stdout, stderr io.Writer, env []string) int {
+	// The first interrupt asks the command to stop cleanly (the server finishes its
+	// requests and closes its stores); after that the default applies again, so a
+	// second one ends the process at once.
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	context.AfterFunc(ctx, stop)
+
+	app := &App{Args: args, Stdin: stdin, Stdout: stdout, Stderr: stderr, Env: project.EnvFrom(env)}
+	return app.Run(ctx)
+}
+
+// ClientFactory opens the client for a configuration.
+type ClientFactory func(cfg *project.Config) (client.Client, error)
+
+// App is one invocation with everything it depends on spelt out. Main fills it from the
+// process; tests fill it with fakes.
+type App struct {
+	Args   []string
+	Stdin  io.Reader
+	Stdout io.Writer
+	Stderr io.Writer
+	Env    project.Env
+
+	// Dir is the working directory; empty means the process's own.
+	Dir string
+
+	// Client opens the client a command uses; nil means the real one (the local store,
+	// or the server the configuration names).
+	Client ClientFactory
+
+	// Clock is where "now" comes from; nil means the clock the environment selects.
+	Clock clock.Clock
+
+	// Host says what identity needs to know about the machine; nil means detect it.
+	Host *project.Host
+}
+
+func (a *App) clock() clock.Clock {
+	if a.Clock == nil {
+		a.Clock = project.Clock(a.Env)
+	}
+	return a.Clock
+}
+
+// checkClock reads the test clock once before anything else does. The seam's own way
+// of failing is a panic, which is right for a core that must not fall back to the wall
+// clock; here it becomes an error that says which file and what to do.
+func (a *App) checkClock() (e *api.Error) {
+	path := a.Env.Get(project.EnvClockFile)
+	if a.Clock != nil || path == "" {
+		return nil
+	}
+	defer func() {
+		if v := recover(); v != nil {
+			e = api.Errorf(api.CodeUsage, "the test clock cannot be read: %v", v).
+				Hint("write unix seconds into %s, or unset %s to use the real clock", path, project.EnvClockFile)
+		}
+	}()
+	a.clock().Now()
+	return nil
+}
+
+// nowForErrors is the time used to print an error. Printing an error must not fail, so
+// a clock that breaks at this point gives the zero time instead of a second failure.
+func (a *App) nowForErrors() (now time.Time) {
+	defer func() {
+		if recover() != nil {
+			now = time.Time{}
+		}
+	}()
+	return a.clock().Now().UTC()
+}
+
+func (a *App) host() project.Host {
+	if a.Host == nil {
+		h := project.DetectHost(a.Stdin, a.Stderr)
+		a.Host = &h
+	}
+	return *a.Host
+}
+
+func (a *App) newClient(cfg *project.Config) (client.Client, error) {
+	if a.Client != nil {
+		return a.Client(cfg)
+	}
+	return client.New(client.Config{
+		Project: cfg.Project,
+		Meta:    cfg.Meta,
+		Server:  cfg.Server,
+		Token:   cfg.Token,
+		DataDir: cfg.DataDir,
+		Clock:   a.clock(),
+		Version: Version,
+	})
+}
+
+// Run executes the command line and returns the exit code.
+func (a *App) Run(ctx context.Context) (code int) {
+	out := newOutput(a.Stdout)
+	stderr := out.behind(a.Stderr)
+	// --json decides how even an early failure is reported, so look for it before
+	// anything can fail.
+	out.setJSON(wantsJSON(a.Args))
+
+	var cmd *Command
+	defer func() {
+		// A panic is a bug, but the caller still gets an error it can read and a
+		// non-zero exit instead of a stack trace in its context.
+		if v := recover(); v != nil {
+			e := api.Errorf(api.CodeInternal, "%s failed unexpectedly: %v", brand.Name, v).
+				Hint("this is a bug in %s: report it with the command that caused it", brand.Name)
+			if a.Env.Get(brand.Env("DEBUG")) != "" {
+				fmt.Fprintf(stderr, "%s\n", debug.Stack())
+			}
+			code = a.fail(out, stderr, cmd, e)
+		}
+		if err := out.flush(); err != nil && code == api.ExitOK {
+			fmt.Fprintf(a.Stderr, "error: cannot write the output: %v\n", err)
+			code = api.ExitFailure
+		}
+	}()
+
+	if a.Dir == "" {
+		dir, err := os.Getwd()
+		if err != nil {
+			return a.fail(out, stderr, nil, api.Errorf(api.CodeInternal, "cannot tell the working directory: %v", err).
+				Hint("change to a directory that exists and run the command again"))
+		}
+		a.Dir = dir
+	}
+
+	if e := a.checkClock(); e != nil {
+		return a.fail(out, stderr, nil, e)
+	}
+
+	name, rest, e := a.route()
+	if e != nil {
+		return a.fail(out, stderr, nil, e)
+	}
+	if name == "" {
+		return a.help(out, "", rootHelp())
+	}
+	cmd = registry[name]
+	return a.runCommand(ctx, cmd, rest, out, stderr)
+}
+
+// route finds the command in the arguments. An empty name means the root help.
+func (a *App) route() (name string, rest []string, e *api.Error) {
+	// --json is the one flag that makes sense before the command as well: it is the
+	// same for all of them, and a caller who starts with it means it.
+	args := a.Args
+	var lead []string
+	for len(args) > 0 && (args[0] == "--"+flagJSON || strings.HasPrefix(args[0], "--"+flagJSON+"=")) {
+		lead, args = append(lead, args[0]), args[1:]
+	}
+	if len(args) == 0 {
+		return "", nil, nil
+	}
+	first := args[0]
+	rest = append(append([]string(nil), args[1:]...), lead...)
+	switch first {
+	case "-h", "--help":
+		return "", nil, nil
+	case "help":
+		// `help add` is `add --help`; plain `help`, or help with flags only, is the root help.
+		for _, arg := range rest {
+			if !strings.HasPrefix(arg, "-") {
+				first, rest = arg, []string{"--" + flagHelp}
+				if wantsJSON(a.Args) {
+					rest = append(rest, "--"+flagJSON)
+				}
+				break
+			}
+		}
+		if first == "help" {
+			return "", nil, nil
+		}
+	case "--version":
+		first = "version"
+	}
+	if registry[first] != nil {
+		return first, rest, nil
+	}
+	if strings.HasPrefix(first, "-") {
+		// A flag in front of the command: say what comes first rather than guess.
+		for _, arg := range rest {
+			if registry[arg] != nil {
+				return "", nil, usagef("the command comes first, then its flags: found %s before %s", first, arg).
+					Hint("%s", brand.Cmd(arg, "...", first))
+			}
+		}
+		return "", nil, usagef("unknown flag %s before a command", first)
+	}
+	var names []string
+	for _, cmd := range commands() {
+		names = append(names, cmd.Name)
+	}
+	e = usagef("unknown command %s", quote(first))
+	if near := nearest(first, names); near != "" {
+		e.Hint("the nearest command is %s", brand.Cmd(near))
+	}
+	return "", nil, e
+}
+
+func (a *App) runCommand(ctx context.Context, cmd *Command, args []string, out *output, stderr io.Writer) int {
+	c := &Context{
+		Cmd:    cmd,
+		Stdout: out.text(),
+		Stderr: stderr,
+		Stdin:  a.Stdin,
+		Env:    a.Env,
+		Dir:    a.Dir,
+		app:    a,
+		ctx:    ctx,
+		out:    out,
+	}
+	if c.Stdin == nil {
+		c.Stdin = strings.NewReader("")
+	}
+	defer c.closeClients()
+
+	f := flagSet(cmd)
+	c.flags = f
+	if cmd.Unbuilt {
+		// Nothing is parsed for a placeholder: whatever was typed, the answer is the same.
+		c.JSON = !cmd.NoJSON && wantsJSON(args)
+		out.setJSON(c.JSON)
+		for _, arg := range args {
+			if arg == "-h" || arg == "--help" {
+				return a.help(out, cmd.Name, commandHelp(cmd))
+			}
+		}
+		return a.finish(c, out, stderr, cmd.Run(c))
+	}
+
+	p := prepass(args, f)
+	out.setJSON(p.json)
+	c.JSON = p.json
+	if p.help {
+		return a.help(out, cmd.Name, commandHelp(cmd))
+	}
+	if p.err != nil {
+		return a.fail(out, stderr, cmd, p.err)
+	}
+	if err := f.Parse(p.flags); err != nil {
+		return a.fail(out, stderr, cmd, flagError(err))
+	}
+	c.pos = p.pos
+	return a.finish(c, out, stderr, cmd.Run(c))
+}
+
+// help prints a help text and succeeds. With --json it is still one JSON document.
+func (a *App) help(out *output, command, text string) int {
+	if jsonSet, _ := out.state(); jsonSet {
+		doc := struct {
+			Command string `json:"command,omitempty"`
+			Help    string `json:"help"`
+		}{command, text}
+		if err := out.printJSON(doc); err != nil {
+			return api.ExitFailure
+		}
+		return api.ExitOK
+	}
+	out.writeRaw(text)
+	return api.ExitOK
+}
+
+// finish turns what a command returned into output and an exit code.
+func (a *App) finish(c *Context, out *output, stderr io.Writer, err error) int {
+	if err == nil {
+		return api.ExitOK
+	}
+	var exit *exitError
+	if errors.As(err, &exit) {
+		if c.Cmd.NeverFail {
+			return api.ExitOK
+		}
+		return exit.code
+	}
+	// An error from resolving the configuration is about the environment or the
+	// project file, not about how the command was typed.
+	fromConfig := c.cfgErr != nil && err == c.cfgErr
+	return a.report(out, stderr, c.Cmd, api.AsError(err), !fromConfig)
+}
+
+// fail reports an error and returns its exit code.
+//
+// Text mode: "error: …" and one "try: …" line per hint, on stderr. With --json the
+// error is the one document on stdout; if the command had already printed its result,
+// the error goes to stderr instead, so stdout still holds exactly one document.
+func (a *App) fail(out *output, stderr io.Writer, cmd *Command, e *api.Error) int {
+	return a.report(out, stderr, cmd, e, true)
+}
+
+// report is fail with the choice of whether a usage error points at the command's help.
+func (a *App) report(out *output, stderr io.Writer, cmd *Command, e *api.Error, helpful bool) int {
+	e = complete(e, cmd, helpful)
+	if cmd != nil && cmd.NeverFail {
+		// One factual line, and the harness session goes on.
+		fmt.Fprintf(stderr, "%s %s: %s\n", brand.Name, cmd.Name, oneLine(e.Message))
+		return api.ExitOK
+	}
+	if jsonSet, printed := out.state(); jsonSet && !printed {
+		if err := out.printJSON(api.Response{Error: e}); err == nil {
+			return e.Code.ExitCode()
+		}
+	}
+	writeError(stderr, e, a.nowForErrors())
+	return e.Code.ExitCode()
+}
+
+// wantsJSON reports whether the arguments ask for JSON. It is the cheap look taken
+// before parsing, so that a failure to parse is itself reported in the right form;
+// what follows a bare -- is text, not flags.
+func wantsJSON(args []string) bool {
+	for _, arg := range args {
+		switch arg {
+		case "--":
+			return false
+		case "--json", "--json=true":
+			return true
+		}
+	}
+	return false
+}

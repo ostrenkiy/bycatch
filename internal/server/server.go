@@ -1,0 +1,320 @@
+// Package server exposes the core's operations over HTTP for cloud sandboxes and small
+// teams:
+//
+//	POST /v1/{project}/{op}   Authorization: Bearer <token>
+//	                          {"meta":{…},"args":{…}}  →  200 {"result":{…}}
+//	                                                       or an error status with {"error":{…}}
+//	GET  /healthz             200 ok, no token needed
+//
+// The handler is a transport and nothing more: it checks who may call, bounds what it
+// reads, and hands the same JSON the local client would hand to the core. Identity in
+// meta is self-declared, exactly as in local mode; tokens gate access to the server and
+// are not per-user access control.
+package server
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"runtime/debug"
+	"strings"
+
+	"github.com/ostrenkiy/tq/internal/api"
+	"github.com/ostrenkiy/tq/internal/brand"
+	"github.com/ostrenkiy/tq/internal/project"
+)
+
+// Dispatcher is the one call the handler makes into the core. *core.Hub implements it;
+// tests put a fake behind it.
+type Dispatcher interface {
+	Dispatch(ctx context.Context, project, op string, meta api.Meta, args json.RawMessage) (json.RawMessage, error)
+}
+
+// MaxBodyBytes bounds a request body. The clients enforce the same limit before they
+// send, in local mode too, so the two modes accept the same requests.
+const MaxBodyBytes = 1 << 20
+
+// Options configure the handler.
+type Options struct {
+	// Tokens are the bearer tokens that may call operations. At least one is required.
+	Tokens []string
+
+	// Loopback says the listener is bound to a loopback address. The handler then
+	// refuses a Host header that is not a loopback name, so a web page that points a
+	// name of its own at 127.0.0.1 cannot drive a local server.
+	Loopback bool
+
+	// Logf reports failures of the server itself (internal errors, panics). It never
+	// receives a token or a request body. nil discards.
+	Logf func(format string, args ...any)
+}
+
+// StatusFor maps an error class to its HTTP status. The client goes by the class in the
+// body, so the status is for proxies, logs and other callers.
+func StatusFor(code api.Code) int {
+	switch code {
+	case api.CodeUsage:
+		return http.StatusBadRequest
+	case api.CodeUnauthorized:
+		return http.StatusUnauthorized
+	case api.CodeNotFound:
+		return http.StatusNotFound
+	case api.CodeCandidates, api.CodeRefused, api.CodeConflict:
+		return http.StatusConflict
+	case api.CodeUnavailable:
+		return http.StatusServiceUnavailable
+	default:
+		return http.StatusInternalServerError
+	}
+}
+
+type handler struct {
+	d      Dispatcher
+	tokens tokenSet
+	ops    map[string]bool
+	logf   func(format string, args ...any)
+}
+
+// NewHandler returns the HTTP handler for d.
+func NewHandler(d Dispatcher, opts Options) (http.Handler, error) {
+	tokens, err := newTokenSet(opts.Tokens)
+	if err != nil {
+		return nil, err
+	}
+	h := &handler{d: d, tokens: tokens, ops: map[string]bool{}, logf: opts.Logf}
+	if h.logf == nil {
+		h.logf = func(string, ...any) {}
+	}
+	for _, op := range api.Ops {
+		h.ops[op] = true
+	}
+
+	mux := http.NewServeMux()
+	mux.HandleFunc("/healthz", h.healthz)
+	mux.HandleFunc("/v1/{project}/{op}", h.operation)
+	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		writeError(w, http.StatusNotFound, api.Errorf(api.CodeNotFound, "nothing is served at %s", r.URL.Path).
+			Hint("operations are POST /v1/{project}/{op}; GET /healthz says whether the server is up"))
+	})
+
+	// Browsers are the callers to keep out: a page on another origin must not be able
+	// to post to a server on this machine with whatever it can guess.
+	cop := http.NewCrossOriginProtection()
+	cop.SetDenyHandler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		writeError(w, http.StatusForbidden, api.Errorf(api.CodeUnauthorized, "cross-origin request refused").
+			Hint("call the server from the command line or from a page it serves itself, not from another site"))
+	}))
+	var next http.Handler = cop.Handler(mux)
+	if opts.Loopback {
+		next = loopbackOnly(next)
+	}
+	return h.recovering(next), nil
+}
+
+// recovering turns a panic below it into a 500 with the usual error body, so one bad
+// request neither kills the connection without a word nor takes the server down.
+func (h *handler) recovering(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		defer func() {
+			v := recover()
+			if v == nil {
+				return
+			}
+			if v == http.ErrAbortHandler {
+				panic(v)
+			}
+			h.logf("panic serving %s %s: %v\n%s", r.Method, r.URL.Path, v, debug.Stack())
+			writeError(w, http.StatusInternalServerError, api.Errorf(api.CodeInternal, "the server failed while handling the request: %v", v).
+				Hint("this is a bug in %s: report it with the command that caused it", brand.Name))
+		}()
+		next.ServeHTTP(w, r)
+	})
+}
+
+// loopbackOnly refuses requests whose Host header does not name this machine.
+func loopbackOnly(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !isLoopbackHost(r.Host) {
+			writeError(w, http.StatusForbidden, api.Errorf(api.CodeUnauthorized, "this server listens on a loopback address and does not answer to the host name %q", r.Host).
+				Hint("reach it as 127.0.0.1 or localhost").
+				Hint("to serve other machines, start it on another address: %s", brand.Cmd("serve", "--addr", "HOST:PORT")))
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+// isLoopbackHost reports whether a Host header value names the local machine:
+// localhost, a name under .localhost, or a loopback IP address, with or without a port.
+func isLoopbackHost(hostport string) bool {
+	host := hostport
+	if h, _, err := net.SplitHostPort(hostport); err == nil {
+		host = h
+	}
+	host = strings.TrimSuffix(strings.TrimPrefix(host, "["), "]")
+	host = strings.ToLower(strings.TrimSuffix(host, "."))
+	if host == "localhost" || strings.HasSuffix(host, ".localhost") {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
+}
+
+func (h *handler) healthz(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		w.Header().Set("Allow", "GET, HEAD")
+		writeError(w, http.StatusMethodNotAllowed, api.Errorf(api.CodeUsage, "%s is not allowed on /healthz", r.Method).
+			Hint("use GET /healthz"))
+		return
+	}
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	io.WriteString(w, "ok\n")
+}
+
+func (h *handler) operation(w http.ResponseWriter, r *http.Request) {
+	// The token comes first: without one a caller learns nothing, not even which
+	// projects or operations exist.
+	if e := h.authorize(r); e != nil {
+		w.Header().Set("WWW-Authenticate", "Bearer")
+		writeError(w, http.StatusUnauthorized, e)
+		return
+	}
+	if r.Method != http.MethodPost {
+		w.Header().Set("Allow", "POST")
+		writeError(w, http.StatusMethodNotAllowed, api.Errorf(api.CodeUsage, "%s is not allowed here", r.Method).
+			Hint("operations are POST /v1/{project}/{op}"))
+		return
+	}
+	name, op := r.PathValue("project"), r.PathValue("op")
+	// The name becomes a file name in the data directory: nothing that could leave it.
+	if !project.ValidName(name) {
+		writeError(w, http.StatusBadRequest, api.Errorf(api.CodeUsage, "%q cannot name a project", name).
+			Hint("use 1 to 64 of a-z, 0-9, dot, dash and underscore, starting with a letter or digit"))
+		return
+	}
+	if !h.ops[op] {
+		writeError(w, http.StatusBadRequest, api.Errorf(api.CodeUsage, "this server has no operation %q", op).
+			Hint("the client may be newer than the server: compare %s on both", brand.Cmd("version")))
+		return
+	}
+
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, MaxBodyBytes))
+	if err != nil {
+		var tooLarge *http.MaxBytesError
+		if errors.As(err, &tooLarge) {
+			writeError(w, http.StatusRequestEntityTooLarge, api.Errorf(api.CodeUsage, "the request is larger than %d KiB", MaxBodyBytes/1024).
+				Hint("shorten the text: keep long output in a file and name the file in the text"))
+			return
+		}
+		writeError(w, http.StatusBadRequest, api.Errorf(api.CodeUsage, "the request body could not be read: %v", err).
+			Hint("send the request again"))
+		return
+	}
+	req, e := decodeRequest(body)
+	if e != nil {
+		writeError(w, http.StatusBadRequest, e)
+		return
+	}
+
+	result, err := h.d.Dispatch(r.Context(), name, op, req.Meta, req.Args)
+	if err != nil {
+		e := api.AsError(err)
+		if e.Code == api.CodeInternal {
+			h.logf("%s/%s failed: %s", name, op, e.Message)
+		}
+		writeError(w, StatusFor(e.Code), e)
+		return
+	}
+	if len(bytes.TrimSpace(result)) == 0 {
+		result = json.RawMessage("null")
+	}
+	if !json.Valid(result) {
+		h.logf("%s/%s returned a result that is not JSON", name, op)
+		writeError(w, http.StatusInternalServerError, api.Errorf(api.CodeInternal, "operation %s returned a result that is not JSON", op).
+			Hint("this is a bug in %s: report it with the command that caused it", brand.Name))
+		return
+	}
+	// The result is written as the core produced it, byte for byte.
+	setJSONHeaders(w)
+	w.WriteHeader(http.StatusOK)
+	w.Write([]byte(`{"result":`))
+	w.Write(result)
+	w.Write([]byte("}\n"))
+}
+
+// authorize checks the bearer token.
+func (h *handler) authorize(r *http.Request) *api.Error {
+	scheme, token, ok := strings.Cut(strings.TrimSpace(r.Header.Get("Authorization")), " ")
+	token = strings.TrimSpace(token)
+	if !ok || !strings.EqualFold(scheme, "Bearer") || token == "" {
+		return api.Errorf(api.CodeUnauthorized, "the request carries no bearer token").
+			Hint("send the header Authorization: Bearer TOKEN, with a token this server was started with")
+	}
+	if !h.tokens.match(token) {
+		return api.Errorf(api.CodeUnauthorized, "the bearer token is not one this server accepts").
+			Hint("use a token this server was started with (%s, or its token file)", project.EnvServeTokens)
+	}
+	return nil
+}
+
+// decodeRequest reads the envelope and checks what the core would otherwise trust:
+// identity is self-declared, but it still has to be an identity.
+func decodeRequest(body []byte) (*api.Request, *api.Error) {
+	bad := func(format string, args ...any) *api.Error {
+		return api.Errorf(api.CodeUsage, "the request body is not usable: "+format, args...).
+			Hint(`send {"meta":{"actor":"NAME","kind":"agent","session":"ID"},"args":{…}}, where kind is %s or %s`, api.KindPerson, api.KindAgent)
+	}
+	var req api.Request
+	dec := json.NewDecoder(bytes.NewReader(body))
+	if err := dec.Decode(&req); err != nil {
+		return nil, bad("%v", err)
+	}
+	if _, err := dec.Token(); err != io.EOF {
+		return nil, bad("there is something after the JSON document")
+	}
+	if strings.TrimSpace(req.Meta.Actor) == "" {
+		return nil, bad("meta.actor is missing")
+	}
+	if req.Meta.Kind != api.KindPerson && req.Meta.Kind != api.KindAgent {
+		return nil, bad("meta.kind is %q, want %s or %s", req.Meta.Kind, api.KindPerson, api.KindAgent)
+	}
+	if strings.TrimSpace(req.Meta.Session) == "" {
+		return nil, bad("meta.session is missing")
+	}
+	args := bytes.TrimSpace(req.Args)
+	switch {
+	case len(args) == 0 || bytes.Equal(args, []byte("null")):
+		req.Args = json.RawMessage("{}")
+	case args[0] != '{':
+		return nil, bad("args has to be an object")
+	}
+	return &req, nil
+}
+
+func setJSONHeaders(w http.ResponseWriter) {
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+}
+
+// writeError sends the error envelope. HTML escaping is off because the text is read by
+// people and agents; the content type and nosniff keep a browser from rendering it.
+func writeError(w http.ResponseWriter, status int, e *api.Error) {
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
+	enc.SetEscapeHTML(false)
+	if err := enc.Encode(api.Response{Error: e}); err != nil {
+		buf.Reset()
+		fmt.Fprintf(&buf, `{"error":{"code":%q,"message":"the error could not be encoded"}}`+"\n", api.CodeInternal)
+		status = http.StatusInternalServerError
+	}
+	setJSONHeaders(w)
+	w.WriteHeader(status)
+	w.Write(buf.Bytes())
+}
