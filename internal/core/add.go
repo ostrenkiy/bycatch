@@ -496,12 +496,19 @@ func (c *opCtx) candidatesError(found []candidate) error {
 	for _, f := range found {
 		e.Candidates = append(e.Candidates, f.api)
 	}
-	for _, f := range found {
-		if f.task.Status != api.StatusCanceled {
-			e.Hint("same work as %s %s: rerun with --dup-of %s, and the report becomes a note on it",
-				ref(f.task.ID), quoted(f.task.Title, 60), ref(f.task.ID))
+	// The first candidate that was not canceled is the one to fold into or to link to.
+	// A canceled one is neither: a report added to it would not be seen again, and
+	// naming it with --related leaves the next candidate to stop the add once more.
+	var standing *candidate
+	for i := range found {
+		if found[i].task.Status != api.StatusCanceled {
+			standing = &found[i]
 			break
 		}
+	}
+	if standing != nil {
+		e.Hint("same work as %s %s: rerun with --dup-of %s, and the report becomes a note on it",
+			ref(standing.task.ID), quoted(standing.task.Title, 60), ref(standing.task.ID))
 	}
 	for _, f := range found {
 		switch f.task.Status {
@@ -512,7 +519,9 @@ func (c *opCtx) candidatesError(found []candidate) error {
 			e.Hint("%s was canceled (%s); if that still holds, there is nothing to file", ref(f.task.ID), line(f.api.Reason, 80))
 		}
 	}
-	e.Hint("separate work that belongs with %s: rerun with --related %s", ref(ids[0]), ref(ids[0]))
+	if standing != nil {
+		e.Hint("separate work that belongs with %s: rerun with --related %s", ref(standing.task.ID), ref(standing.task.ID))
+	}
 	e.Hint("unrelated work: rerun with --new")
 	return e
 }

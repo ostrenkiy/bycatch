@@ -229,6 +229,23 @@ func TestAskResolvesItsTask(t *testing.T) {
 		if hintIndex(e, "--general") != 0 {
 			t.Errorf("hints %q", e.Hints)
 		}
+		// The way back is a command that runs as written: reopening a done task needs
+		// its reason, undoing a cancel does not.
+		if !hasHint(e, "reopen "+task+" --because ") {
+			t.Errorf("hints for a done task %q: the reopen needs --because", e.Hints)
+		}
+		fails(a, api.OpReopen, api.ReopenArgs{Task: task}, api.CodeUsage)
+		a.reopen(task, "the export is empty")
+		a.ask(task, "Was this right?")
+
+		dropped := a.file("dropped")
+		a.cancel(dropped, "not needed")
+		e = fails(a, api.OpAsk, api.AskArgs{Task: dropped, Text: "Still not needed?"}, api.CodeConflict)
+		if !hasHint(e, "reopen "+dropped+" makes") || hasHint(e, "--because") {
+			t.Errorf("hints for a canceled task %q: undoing a cancel takes no --because", e.Hints)
+		}
+		a.reopen(dropped, "")
+		a.ask(dropped, "Still not needed?")
 	})
 	t.Run("kinds", func(t *testing.T) {
 		w := newWorld(t)
