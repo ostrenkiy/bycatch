@@ -587,7 +587,7 @@ func TestEverydayCommands(t *testing.T) {
 	}
 }
 
-// DESIGN section 7: `init` takes --project, --only, --no-allow and --remove, and --only
+// DESIGN section 7: `init` takes --project, --only, --no-allow, --join and --remove, and --only
 // takes claude, codex or project. Options has a field for each and for nothing else that
 // a flag would set: there is no server to name.
 func TestInitRowOfTheDesign(t *testing.T) {
@@ -596,7 +596,7 @@ func TestInitRowOfTheDesign(t *testing.T) {
 	for f := range flags {
 		got = append(got, f)
 	}
-	sameList(t, "flags of init in DESIGN section 7", got, []string{"--project", "--only", "--no-allow", "--remove", "--json", "--help"})
+	sameList(t, "flags of init in DESIGN section 7", got, []string{"--project", "--only", "--no-allow", "--join", "--remove", "--json", "--help"})
 
 	b, err := os.ReadFile(filepath.Join(moduleRoot(t), "docs", "DESIGN.md"))
 	if err != nil {
