@@ -10,14 +10,13 @@ import (
 	"time"
 )
 
-// Security review of the merged product. The test in this file fails by design: it
-// states what should hold and does not today.
+// From the security review of the merged product.
 
 // With --allow-query, any holder of a token runs read-only SQL on the server's stores.
-// The table-valued pragma functions are not refused, and pragma_database_list returns
-// the path of the store file: the server's data directory, which by default is under
-// the home directory of the user who runs it, user name included. The server keeps
-// paths out of what it answers (storeDirs logs them instead); query hands them out.
+// pragma_database_list would answer with the path of the store file: the server's data
+// directory, which by default is under the home directory of the user who runs it, user
+// name included. The server keeps paths out of what it answers (storeDirs logs them
+// instead), and query refuses the pragma.
 func TestReviewSecQueryRevealsTheServersPaths(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "stores")
 	ctx, cancel := context.WithCancel(context.Background())
@@ -52,8 +51,21 @@ func TestReviewSecQueryRevealsTheServersPaths(t *testing.T) {
 		return string(body)
 	}
 	post("prime", `{}`)
-	body := post("query", `{"sql":"SELECT file FROM pragma_database_list"}`)
-	if strings.Contains(body, dir) {
-		t.Errorf("query answers a token holder with the path of the server's data directory:\n%s", body)
+	for _, sql := range []string{
+		`SELECT file FROM pragma_database_list`,
+		`SELECT * FROM pragma_database_list`,
+		`WITH d AS (SELECT * FROM pragma_database_list) SELECT file FROM d`,
+	} {
+		body := post("query", `{"sql":"`+sql+`"}`)
+		if strings.Contains(body, dir) || strings.Contains(body, filepath.Base(dir)) {
+			t.Errorf("query answers a token holder with the path of the server's data directory:\n%s", body)
+		}
+		if !strings.Contains(body, `"code":"usage"`) || !strings.Contains(body, "pragma_database_list cannot be used") {
+			t.Errorf("%s: want a usage error that names the pragma, got:\n%s", sql, body)
+		}
+	}
+	// The server does run query: the refusal is of the pragma, not of the operation.
+	if body := post("query", `{"sql":"SELECT count(*) FROM tasks"}`); !strings.Contains(body, `"rows":[[0]]`) {
+		t.Errorf("an ordinary query on the server:\n%s", body)
 	}
 }

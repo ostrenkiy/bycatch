@@ -516,3 +516,70 @@ func TestQueryPragmaFunctionsChangeNothing(t *testing.T) {
 		t.Errorf("tasks after: %v", got)
 	}
 }
+
+// A statement cannot ask where the store is. In serve mode the store's path is the
+// server's (its data directory, by default under the home directory of the user who
+// runs it), and whoever holds a token is not told it. The pragma that answers with the
+// path, read as a table-valued function, is refused; no other pragma a statement can
+// read, and no error, names the directory.
+func TestQueryDoesNotTellWhereTheStoreIs(t *testing.T) {
+	w := newWorld(t)
+	a := w.agent("s1")
+	a.file("task")
+	// The directory as the test names it and as the file system does.
+	places := []string{w.dir, filepath.Base(w.dir)}
+	if real, err := filepath.EvalSymlinks(w.dir); err == nil {
+		places = append(places, real)
+	}
+	tells := func(text string) bool {
+		for _, p := range places {
+			if strings.Contains(text, p) {
+				return true
+			}
+		}
+		return false
+	}
+
+	for _, sql := range []string{
+		`SELECT file FROM pragma_database_list`,
+		`SELECT * FROM "pragma_database_list"`,
+		`SELECT * FROM main.pragma_database_list`,
+		`SELECT * FROM PRAGMA_DATABASE_LIST()`,
+		`WITH d AS (SELECT * FROM pragma_database_list) SELECT * FROM d`,
+		`SELECT (SELECT file FROM pragma_database_list LIMIT 1)`,
+		`SELECT title FROM tasks UNION ALL SELECT file FROM pragma_database_list`,
+	} {
+		e := fails(a, api.OpQuery, api.QueryArgs{SQL: sql}, api.CodeUsage)
+		if !strings.Contains(e.Message, "cannot be used in") || !hasHint(e, "pragma_table_info") {
+			t.Errorf("%s: %+v", sql, e)
+		}
+		if tells(e.Message + strings.Join(e.Hints, " ")) {
+			t.Errorf("%s: the error names the store's directory: %+v", sql, e)
+		}
+	}
+
+	// Every pragma the connection knows, read the way a statement can read one, with
+	// and without an argument. What each answers, a result or an error, is looked
+	// through for the directory.
+	names := cells(a.query(`SELECT name FROM pragma_pragma_list ORDER BY name LIMIT 500`))
+	if len(names) < 40 {
+		t.Fatalf("the connection lists %d pragmas: %v", len(names), names)
+	}
+	for _, quoted := range names {
+		name := strings.Trim(quoted, `"`)
+		for _, sql := range []string{`SELECT * FROM pragma_` + name, `SELECT * FROM pragma_` + name + `('tasks')`, `SELECT * FROM pragma_` + name + `('main')`} {
+			res, e := call[api.QueryResult](a, api.OpQuery, api.QueryArgs{SQL: sql, Limit: 1000})
+			text := strings.Join(cells(res), " ")
+			if e != nil {
+				text = e.Message + " " + strings.Join(e.Hints, " ")
+			}
+			if tells(text) {
+				t.Errorf("%s tells where the store is: %s", sql, text)
+			}
+		}
+	}
+	// The pragma the hints name still reads.
+	if got := cells(a.query(`SELECT count(*) > 20 FROM pragma_table_info('tasks')`)); !equal(got, []string{"1"}) {
+		t.Errorf("pragma_table_info: %v", got)
+	}
+}

@@ -107,6 +107,7 @@ func (c *opCtx) query(a *api.QueryArgs) (*api.QueryResult, error) {
 		return err
 	})
 	var denied *store.FunctionDenied
+	var deniedPragma *store.PragmaDenied
 	switch {
 	case err == nil:
 		return res, nil
@@ -119,6 +120,10 @@ func (c *opCtx) query(a *api.QueryArgs) (*api.QueryResult, error) {
 			Hint("the tasks and ready views work out priorities over the whole store; task_state is cheaper when the state is all that is wanted")
 	case errors.As(err, &denied):
 		return nil, deniedFunction(denied.Name)
+	case errors.As(err, &deniedPragma):
+		return nil, usage("pragma_%s cannot be used in %s: it tells where the store's file is on the machine that holds it", deniedPragma.Name, cmd("query")).
+			Hint("the views are %s; the full-text tables are task_search and lesson_search", queryViews).
+			Hint("%s lists the columns of a view", cmd("query", `"SELECT name FROM pragma_table_info('tasks')"`))
 	case store.IsReadOnly(err):
 		return nil, usage("%s only reads, and this statement would change the store", cmd("query")).
 			Hint("a change goes through a command of its own, such as %s", cmd("update", "--help"))

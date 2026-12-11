@@ -488,6 +488,26 @@ func (e *FunctionDenied) Error() string {
 	return "the function " + e.Name + " is not available on the query connection"
 }
 
+// queryDeniedPragmas are the pragmas the query connection refuses to run. A statement
+// reaches a pragma that reads as a table-valued function, pragma_NAME, and this one
+// answers with the path of the store file. In serve mode that is a path on the
+// server's machine (its data directory: by default the home directory, the user's
+// name), which is not for whoever holds a token. No other pragma that can be read this
+// way names a path; a test of the core reads them all.
+var queryDeniedPragmas = map[string]bool{
+	"database_list": true,
+}
+
+// PragmaDenied is the error of a statement that reads a pragma the query connection
+// does not offer. Name is the pragma's own name, without the pragma_ of the function.
+type PragmaDenied struct {
+	Name string
+}
+
+func (e *PragmaDenied) Error() string {
+	return "the pragma " + e.Name + " is not available on the query connection"
+}
+
 // OpenQuery opens the read-only connection. The store file must exist already.
 func OpenQuery(ctx context.Context, path string) (*QueryDB, error) {
 	abs, err := filepath.Abs(path)
@@ -515,7 +535,8 @@ func OpenQuery(ctx context.Context, path string) (*QueryDB, error) {
 // belong to the physical connection, and database/sql replaces a connection that was
 // interrupted (as a query that hits its timeout is), so they are set again on every
 // use; it is a handful of integers and one callback. A statement that names a refused
-// function fails with a *FunctionDenied.
+// function fails with a *FunctionDenied, one that reads a refused pragma with a
+// *PragmaDenied.
 func (q *QueryDB) Do(ctx context.Context, fn func(c Queryer) error) error {
 	if ctx.Err() != nil {
 		return stoppedError(ctx)
@@ -530,7 +551,7 @@ func (q *QueryDB) Do(ctx context.Context, fn func(c Queryer) error) error {
 			return Classify(ctx, err)
 		}
 	}
-	denied := ""
+	denied, deniedPragma := "", ""
 	if err := conn.Raw(func(driverConn any) error {
 		r, ok := driverConn.(sqlite.AuthorizerRegisterer)
 		if !ok {
@@ -538,11 +559,16 @@ func (q *QueryDB) Do(ctx context.Context, fn func(c Queryer) error) error {
 		}
 		// SQLite asks while it compiles a statement, once for every function the
 		// statement or a view it reads names, by the name the function is registered
-		// under. Everything else is allowed: what a statement may touch is decided by
-		// the read-only file and the attach limit, not here.
-		return r.RegisterAuthorizer(func(action sqlite.AuthorizerActionCode, _, name, _, _ string) sqlite.AuthorizerReturnCode {
-			if action == sqlite.AuthFunction && queryDenied[strings.ToLower(name)] {
+		// under, and once for a pragma it reads, by the pragma's name. Everything else
+		// is allowed: what a statement may touch is decided by the read-only file and
+		// the attach limit, not here.
+		return r.RegisterAuthorizer(func(action sqlite.AuthorizerActionCode, pragma, name, _, _ string) sqlite.AuthorizerReturnCode {
+			switch {
+			case action == sqlite.AuthFunction && queryDenied[strings.ToLower(name)]:
 				denied = strings.ToLower(name)
+				return sqlite.AuthorizerDeny
+			case action == sqlite.AuthPragma && queryDeniedPragmas[strings.ToLower(pragma)]:
+				deniedPragma = strings.ToLower(pragma)
 				return sqlite.AuthorizerDeny
 			}
 			return sqlite.AuthorizerOK
@@ -551,8 +577,11 @@ func (q *QueryDB) Do(ctx context.Context, fn func(c Queryer) error) error {
 		return Classify(ctx, err)
 	}
 	err = fn(conn)
-	if err != nil && denied != "" {
+	switch {
+	case err != nil && denied != "":
 		return &FunctionDenied{Name: denied}
+	case err != nil && deniedPragma != "":
+		return &PragmaDenied{Name: deniedPragma}
 	}
 	return Classify(ctx, err)
 }
