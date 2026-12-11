@@ -56,7 +56,7 @@ const insertTask = `INSERT INTO task(title, origin_kind, origin_actor, created_a
 
 func openTemp(t *testing.T) *Store {
 	t.Helper()
-	s, err := Open(context.Background(), filepath.Join(t.TempDir(), "p.db"))
+	s, err := Open(context.Background(), Path(t.TempDir(), "p"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -154,7 +154,7 @@ func TestFTS5CompiledIn(t *testing.T) {
 // A write transaction takes the write lock when it begins, before it has read or
 // written anything: that is what makes check-then-write atomic across processes.
 func TestWriteBeginsImmediate(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "p.db")
+	path := Path(t.TempDir(), "p")
 	ctx := context.Background()
 	a, err := Open(ctx, path)
 	if err != nil {
@@ -202,7 +202,7 @@ func TestWriteBeginsImmediate(t *testing.T) {
 // SQLITE_BUSY reaches the caller as an unavailable error whatever its extended code
 // and message; the class comes from the low byte of the driver's code.
 func TestBusyIsClassifiedByCode(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "p.db")
+	path := Path(t.TempDir(), "p")
 	ctx := context.Background()
 	s, err := Open(ctx, path)
 	if err != nil {
@@ -246,7 +246,7 @@ func TestBusyIsClassifiedByCode(t *testing.T) {
 // All statements of one Read see one snapshot, also when another connection commits in
 // between.
 func TestReadSeesOneSnapshot(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "p.db")
+	path := Path(t.TempDir(), "p")
 	ctx := context.Background()
 	a, err := Open(ctx, path)
 	if err != nil {
@@ -319,7 +319,7 @@ func TestFirstOpenConverges(t *testing.T) {
 	}
 	ctx := context.Background()
 	for round := 0; round < rounds; round++ {
-		path := filepath.Join(t.TempDir(), "fresh.db")
+		path := Path(t.TempDir(), "fresh")
 		start := make(chan struct{})
 		stores := make([]*Store, handles)
 		errs := make([]error, handles)
@@ -383,7 +383,7 @@ func TestFirstOpenAcrossProcesses(t *testing.T) {
 	}
 	const procs = 20
 	for round := 0; round < 3; round++ {
-		path := filepath.Join(t.TempDir(), "fresh.db")
+		path := Path(t.TempDir(), "fresh")
 		var wg sync.WaitGroup
 		out := make([]string, procs)
 		errs := make([]error, procs)
@@ -417,7 +417,7 @@ func TestFirstOpenAcrossProcesses(t *testing.T) {
 func TestOpenRefusesWhatItDidNotCreate(t *testing.T) {
 	ctx := context.Background()
 	t.Run("newer schema", func(t *testing.T) {
-		path := filepath.Join(t.TempDir(), "p.db")
+		path := Path(t.TempDir(), "p")
 		s, err := Open(ctx, path)
 		if err != nil {
 			t.Fatal(err)
@@ -428,7 +428,10 @@ func TestOpenRefusesWhatItDidNotCreate(t *testing.T) {
 		wantInternalWithHint(t, err, "schema version")
 	})
 	t.Run("foreign database", func(t *testing.T) {
-		path := filepath.Join(t.TempDir(), "p.db")
+		path := Path(t.TempDir(), "p")
+		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+			t.Fatal(err)
+		}
 		raw, err := sql.Open("sqlite", path)
 		if err != nil {
 			t.Fatal(err)
@@ -452,7 +455,8 @@ func TestOpenRefusesWhatItDidNotCreate(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(dir, "file"), nil, 0o600); err != nil {
 			t.Fatal(err)
 		}
-		_, err := Open(ctx, filepath.Join(dir, "file", "p.db"))
+		// A file stands where the data directory should be.
+		_, err := Open(ctx, Path(filepath.Join(dir, "file"), "p"))
 		wantInternalWithHint(t, err, "cannot open the store")
 	})
 }
@@ -473,7 +477,7 @@ func wantInternalWithHint(t *testing.T, err error, substr string) {
 // character a person's home directory can.
 func TestOpenCreatesDirectoryWithOddName(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "Application Support", "a?b#c%20d&e=f Мария +x;y")
-	path := filepath.Join(dir, "my.project-1.db")
+	path := Path(dir, "my.project-1")
 	ctx := context.Background()
 	s, err := Open(ctx, path)
 	if err != nil {
@@ -508,7 +512,7 @@ func TestOpenCreatesDirectoryWithOddName(t *testing.T) {
 // each attack below worked against a connection that was merely opened read-only.
 func TestQueryConnectionCannotWrite(t *testing.T) {
 	dir := t.TempDir()
-	path := filepath.Join(dir, "p.db")
+	path := Path(dir, "p")
 	ctx := context.Background()
 	s, err := Open(ctx, path)
 	if err != nil {
@@ -574,19 +578,20 @@ func TestQueryConnectionCannotWrite(t *testing.T) {
 	if err := s.Peek(ctx, "PRAGMA journal_mode").Scan(&mode); err != nil || mode != "wal" {
 		t.Errorf("journal mode is %q (%v) after the attacks", mode, err)
 	}
-	entries, err := os.ReadDir(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
+	// Neither beside the store nor in the data directory above it.
 	var names []string
-	for _, e := range entries {
-		names = append(names, e.Name())
+	for _, d := range []string{dir, filepath.Dir(path)} {
+		entries, err := os.ReadDir(d)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, e := range entries {
+			names = append(names, e.Name())
+		}
 	}
 	sort.Strings(names)
-	for _, n := range names {
-		if n != "p.db" && n != "p.db-wal" && n != "p.db-shm" {
-			t.Errorf("the attacks left a file behind: %s (all: %v)", n, names)
-		}
+	if got := strings.Join(names, " "); got != "p tq.db tq.db-shm tq.db-wal" {
+		t.Errorf("the attacks left a file behind: the data directory and the store's directory hold %q", got)
 	}
 
 	// It still reads, and sees what the store commits afterwards.
@@ -603,7 +608,7 @@ func TestQueryConnectionCannotWrite(t *testing.T) {
 // is interrupted by its timeout.
 func TestQueryConnectionLimitOnAReplacedConnection(t *testing.T) {
 	dir := t.TempDir()
-	path := filepath.Join(dir, "p.db")
+	path := Path(dir, "p")
 	ctx := context.Background()
 	s, err := Open(ctx, path)
 	if err != nil {
@@ -631,7 +636,7 @@ func TestQueryConnectionLimitOnAReplacedConnection(t *testing.T) {
 }
 
 func TestOpenQueryNeedsAnExistingStore(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "missing.db")
+	path := Path(t.TempDir(), "missing")
 	_, err := OpenQuery(context.Background(), path)
 	if err == nil {
 		t.Fatal("OpenQuery created or opened a missing file")
@@ -668,7 +673,7 @@ func TestBoundTimeBecomesUnixSeconds(t *testing.T) {
 // read leaves the file alone.
 func TestCloseOptimizesAfterWrites(t *testing.T) {
 	ctx := context.Background()
-	path := filepath.Join(t.TempDir(), "p.db")
+	path := Path(t.TempDir(), "p")
 	s, err := Open(ctx, path)
 	if err != nil {
 		t.Fatal(err)

@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"path/filepath"
 	"testing"
 )
 
@@ -12,7 +11,7 @@ import (
 // its caller whose fault that is: the statement's (a usage error) or the store's. The
 // class comes from SQLite's result code, as it does for busy errors, never from the text.
 func TestStatementErrorsAreClassifiedByCode(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "p.db")
+	path := Path(t.TempDir(), "p")
 	ctx := context.Background()
 	s, err := Open(ctx, path)
 	if err != nil {

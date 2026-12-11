@@ -2,7 +2,6 @@ package core
 
 import (
 	"context"
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -112,7 +111,7 @@ func TestQueryPlansDoNotScanTables(t *testing.T) {
 	}
 
 	t.Run("an empty store", func(t *testing.T) {
-		st, err := store.Open(context.Background(), filepath.Join(t.TempDir(), "p.db"))
+		st, err := store.Open(context.Background(), store.Path(t.TempDir(), "p"))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -121,7 +120,7 @@ func TestQueryPlansDoNotScanTables(t *testing.T) {
 	})
 	t.Run("a seeded store, before and after statistics", func(t *testing.T) {
 		ctx := context.Background()
-		path := filepath.Join(t.TempDir(), "p.db")
+		path := store.Path(t.TempDir(), "p")
 		st, err := store.Open(ctx, path)
 		if err != nil {
 			t.Fatal(err)
