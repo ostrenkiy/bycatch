@@ -2,6 +2,7 @@
 
 Where tq v1 departs from `docs/SPEC.md`, where the spec left a choice open, and why each
 was made. `docs/DESIGN.md` describes the result in full; this file is the list of choices.
+Known limits that remain are kept in `PROBLEMS.md`.
 
 ## Answers to the spec's open questions
 
@@ -18,10 +19,12 @@ was made. `docs/DESIGN.md` describes the result in full; this file is the list o
   claimed needs exactly that text, and it saves a round trip.
 - **`note --handoff` gives the claim back.** A handoff means the session has stopped; a
   claim kept after it would lock the task until session end or expiry. `update --release`
-  remains for releasing without a note.
+  remains for releasing without a note. A session end after a handoff has nothing left to
+  release and adds no "ended without handoff" note.
 - **`ask` parks the task and gives the claim back**, and resolves an omitted task id the
   way `note` does (the task the session holds). A question about no task while holding one
-  takes `--general`. Parking is not counted toward the retry cap.
+  takes `--general`. Parking is not counted toward the retry cap. Asking the same open
+  question again returns it and still parks.
 - **`reopen` also undoes a cancel or a merge.** One verb for "make it live again"; the
   result of `cancel` prints the exact undo command. There is no separate `undo`.
 - **`answer` from an agent needs `--for PERSON` or `--withdraw`.** Questions exist so that
@@ -32,16 +35,24 @@ was made. `docs/DESIGN.md` describes the result in full; this file is the list o
   who can free a dead session's claim before it expires.
 - **`tq hook session-start|session-end`** is added as the one entry point for harness
   hooks: it reads the hook's JSON from stdin, never fails the session, and keeps hook
-  commands free of shell scripting. **`tq version`** is added.
+  commands free of shell scripting. With `--json` it prints the operation's typed result
+  and still exits 0, so every command has `--json` as the spec asks. **`tq version`** is
+  added.
 - **`--because` and `--reason` are aliases**, and `reopen` and `cancel` also take the text
   as a positional, because a caller with no memory guesses each of these.
 - **Free text may start with a dash.** A pre-pass treats only defined `--flags` as flags, so
-  a handoff note written as a bullet list is not parsed as options. `-` reads text from stdin.
+  a handoff note written as a bullet list is not parsed as options. `-` reads text from
+  stdin, and a bare `--` ends the flags.
+- **Mistakes that would drop something silently are usage errors**: a value flag directly
+  followed by another defined flag, a single-value flag given twice, an empty value for a
+  repeatable flag. `--json` is also accepted before the command.
+- **The lesson kind is `howto` on the wire**, as the contract spells it; `--lesson how-to`,
+  the spec's spelling, is accepted.
 - **No `search` and no `import` command.** `add` is the search-before-filing step by
   design, `query` covers ad-hoc reads (including the full-text tables), and import was not
   asked for.
 
-## Exit codes
+## Exit codes and error classes
 
 0 ok · 1 failure · 2 usage · 3 not found · 4 candidates found, nothing created · 5 refused,
 needs confirmation · 6 conflict (the state does not allow it) · 7 `groom --check` with
@@ -52,6 +63,13 @@ fixable findings.
   tool call in an agent harness (it can cancel sibling calls). The spec's "reports nothing
   and exits 0" holds either way.
 - **`claim --next` with nothing to hand out exits 0** and says where the live work is.
+- **Where the spec only says "refused", the class follows the cause.** The state does not
+  allow it (ask on a closed task, add under a closed parent, a link that closes a loop,
+  `--dup-of` a canceled task, done on a canceled task, cancel of a done task): conflict. A
+  malformed input or configuration: usage. A person's word is missing, or the repository is
+  not attached: refused. A busy store or a passed deadline: unavailable, retryable.
+- **`--help --json` prints `{"command","help"}`**, so a caller that always adds `--json`
+  still gets one document.
 
 ## Claims (rule 2)
 
@@ -66,30 +84,46 @@ fixable findings.
 - **Any command by the holder that names the task renews its claim, reads included**, not
   only writes as the spec says. Prior art that expired live interactive work after minutes
   of silence is the cautionary case; a `show` is proof of life as much as a `note` is.
+  `prime` names no task and renews nothing; the session-start hook renews every claim.
 - **Session end releases on every reason**, including Claude Code's `/clear`, because the
   session id changes there and a claim held by an id nobody will use again would sit until
-  expiry. A session that comes back with the same id (resume) takes its tasks back.
+  expiry. A session that comes back with the same id (resume) takes its tasks back, unless
+  anything at all happened on the task since.
 - **`claim --next` is not repeat-safe, on purpose.** Subagents share their parent's session
   id and each needs its own task. The result lists what else the session holds.
 - **`claim --next` does not hand a session back the task it has just given up** (handoff,
   release or failed check); `claim T` still works.
+- **Ties in the queue go to the older task, then the lower id.** The spec's "then age" is
+  `created_at`; the id settles tasks filed in the same second.
 
 ## Completion checks and the retry cap (rules 5 and 6)
 
 - **"Did any of its children" means any session with a claim or done event on a
   descendant**, not only the one that closed it. It is the safer reading of "independent",
-  and fresh sessions are cheap.
+  and fresh sessions are cheap. A session that only split a goal into children did none of
+  them and may check it.
+- **`done` asks the check gate again**, even on a claim taken as a check: a checker that
+  has since claimed or closed a descendant would otherwise be logged as independent.
 - **A failed check is tied to the claim**: only a session holding a goal on a claim taken
-  as its completion check fails it, by reopening a descendant or filing new work under it.
-  A session that splits a task it holds is not failing a check; its claim on the parent is
-  given back (a parent with open children can be neither closed nor handed out) and that
-  is not a bounce.
+  as its completion check fails it, by reopening a descendant or filing new work under it
+  (`add --parent G`, or `update T --parent G`, which counts the same). A session that splits
+  a task it holds is not failing a check; its claim on the parent is given back (a parent
+  with open children can be neither closed nor handed out) and that is not a bounce.
 - **Making a task live again reopens its done ancestors**, so a goal whose child regressed
   gets its completion check again.
 - **Bounces are releases, expiries, reopens and failed checks**, as the spec's "reopen or
   release events" and its "released 3 times" transcript say; clean handoffs count.
   **A release or expiry is forgiven when the same session claims the task next**: a person
   who exits each evening and resumes each morning is not three failed attempts.
+- **"Holds the task until it is answered" also stops an agent's `done`.** A stuck task is
+  not handed out, and an agent may not close it either, since that would take the problem
+  out of the digest before a person saw it; a person may close it. A task waiting on an
+  ordinary question can still be closed directly, and its question goes quiet with it.
+- **A third bounce at session end raises the cap at once**, so the same session cannot
+  resume the task afterwards; a person answers first. Delaying the cap until another session
+  claims would need its own bounce arithmetic.
+- **What the tool does itself (expiries, retry-cap problems) is logged as actor `tq`, kind
+  agent.** The contract has two kinds, and the tool is not a person.
 
 ## Grooming and merging (rule 7)
 
@@ -98,14 +132,20 @@ fixable findings.
   the survivor (so the next paraphrase still matches), a note records it, and tasks that
   waited on the duplicate now wait on the survivor. Tags are not unioned and children are
   not reparented; open children are reported as orphans. Less to move is less to undo.
+- **Undo keeps an alias that something else still relies on** (another merge, or a report
+  folded in with `--dup-of`, with the same title). Undo of a merge whose survivor was itself
+  merged later does not restore the moved links; following the chain was left out.
+- **A `blocks` link to a merged-away task is refused**, naming the survivor. A canceled task
+  blocks nothing, so the link would release the waiting task before the work is done.
 - **`--confirmed Q-n` needs a question a person answered** (not a withdrawn one), about no
-  task or about one of the two tasks involved.
+  task or about one of the two tasks involved. `--for` and `--confirmed` together are a
+  usage error.
 - **Grooming reports duplicates only from pairs recorded when `add --new` overrode a strong
   match.** `add` refuses a strong match without a flag, so every such pair passes through
   it; this keeps `groom` and the grooming count in `prime` a cheap indexed read.
 - **Findings that wait on a person (stuck tasks, old questions) are listed separately** and
   do not count toward a clean backlog, so an agent told to groom until clean is not pushed
-  into answering a person's questions for them.
+  into answering a person's questions for them. A question is old from 3 days on.
 - **"stalled" in the spec's grooming transcript and "STUCK" in its digest are one state**,
   called `stuck` everywhere.
 
@@ -114,42 +154,84 @@ fixable findings.
 - **A question is open while it is unanswered and its task is live.** Closing or canceling
   a task silences its questions without touching them; reopening brings them back. Nothing
   closes a question as a side effect, so undo needs no bookkeeping.
+- **"Blocks N" counts every live task that waits on the question's task**, through parent
+  and blocks links in any mix.
 
 ## Duplicates (rule 8)
 
 - **`--related S` acknowledges S only.** The spec's letter lets any `--related` bypass the
   stop; but an agent linking a follow-up to its current task would then skip a duplicate it
   was never shown. A strong candidate named by no flag still stops the add unless `--new`.
-- **`--dup-of S` copies the report's title (as an alias) and keywords to S**; the rest of
-  the report is listed as not applied, with the command that would apply it.
+- **With `--dup-of` no check is run**: nothing is created, so there is nothing to stop.
+  `--dup-of S` copies the report's title (as an alias) and keywords to S; the rest of the
+  report is listed as not applied, with the command that would apply it.
 - **Candidates exclude tasks merged away** (their survivor carries their title) and tasks
-  the report itself names as parent or blocker.
+  the report itself names: its parent and that parent's ancestors, `--blocks`,
+  `--blocked-by`. The 30-day window, that day included, applies to siblings and tasks
+  sharing a path as well.
+- **The stop's hints name a live candidate**, and with several matches the `--related` hint
+  carries `--new`, so that rerunning a hint as printed goes through.
+- **The lexical ranker trades recall for not stopping different work.** A title repeated
+  word for word always stops; shapes that mark different work on the same feature (a bare
+  feature name, a differing number, opposite verbs) never do; labels and paths are not
+  compared. A wrong stop costs an agent a confused detour, a missed one a groomable pair.
+- **The held-out numbers are not a clean single measurement.** Three candidate rankers were
+  compared on the held-out set once; the winner was reworked after attacks showed it
+  stopping ordinary work with short titles, and the held-out set was run a second time for
+  the final numbers: 26.9% recall, no false positives, no wrong stop in the replay.
+- **A failing ranker does not file silently.** A `Duplicates` error stops `add` and offers
+  `--new`; a `Lessons` error gives a brief without lessons, which costs nothing irreversible.
 
 ## Digest
 
 - **The window defaults to the last 24 hours** (`--since`), matching a daily cron; "needs
-  you" and "stuck" are current state, not windowed.
+  you" and "stuck" are current state, not windowed. Each list shows 10 by default.
 - **A "YOURS" line is added**: tasks a person filed that are not being handed out because
   they have no done-when. Otherwise a person's one-line filing waits unnoticed.
 - **The webhook URL comes from the environment only.** Such URLs are secrets and
   `.tq.toml` is committed.
+- **The push sends only to the configured URL**: no redirect is followed, any 2xx counts as
+  delivered, it gives up after 10 s, and only the URL's scheme and host are ever printed.
+  A configuration fault (no URL, a 3xx or 4xx) is usage, a passing fault unavailable; the
+  digest is printed first either way.
 
 ## Storage, modes and identity
 
 - **One SQLite file per project**, in its own directory under the user data directory, WAL mode, pure-Go driver
   `modernc.org/sqlite` (real SQLite, FTS5 compiled in). Chosen over a wasm-based driver for
   its stock file locking and start-up time; measured before the design was fixed.
+- **The store gathers no planner statistics, and drops any it finds when it opens.**
+  Statistics from a one-task store made `add` take seconds, and no hint overrules
+  statistics that claim one row per table. Hot statements pin their plans instead.
+- **A local backlog is used only from the repositories attached to it**, not from every
+  clone that names it as the spec says. The name is committed, so a repository someone else
+  wrote could otherwise read and write one of the user's backlogs. A store records its
+  repositories; a new clone is attached by a person running `tq init` once (worktrees of one
+  repository are one). Served mode is gated by its token instead. It is not a sandbox.
 - **`tq init` names the project `<directory>-<4 hex digits>`** unless `--project` is given,
   so two unrelated repos with the same directory name never share a backlog. No command
   falls back to a default backlog.
+- **The project file holds `project` and `claim_ttl` and nothing else**, as a regular file
+  of at most 4 KiB. Anything it could name beyond the backlog is a place a foreign
+  repository could aim the user's commands; the size bound keeps the TOML reader cheap.
+- **`TQ_DATA_DIR` and `HOME` must be absolute paths.** A relative one would give one project
+  a store in every directory a command runs in.
 - **Identity**: Claude Code's `CLAUDE_CODE_SESSION_ID` and Codex's `CODEX_SESSION_ID` are
   used when present. With no harness detected the caller is a person only if a terminal is
-  attached, and the session falls back to an id derived from actor, host and working tree.
+  attached, and the session falls back to an id derived from actor, host and working tree,
+  or from the project name when only `TQ_PROJECT` names it.
 - **Local mode goes through the same JSON envelope as serve mode** (encode, dispatch,
   decode in one process), so the two modes cannot drift.
+- **Stored text is bounded**: one-line fields refuse every control character, U+2028 and
+  U+2029 included, and hold 1,000 characters; other text keeps newline and tab and holds
+  256 KiB. Every stored text then stays readable through `query`, whose values stop at 1 MiB.
 - **`query` accepts exactly one SELECT/WITH/VALUES statement** on a read-only connection
   with attaching disabled. A read-only connection alone does not stop multi-statement SQL
   from attaching the file read-write.
+- **`query` is bounded, and `tq serve` refuses it unless started with `--allow-query`.**
+  Values, results, statement size, columns, arguments and compound terms are capped and six
+  functions that ignore the value cap are refused, but a statement written to keep many
+  values alive can still take gigabytes, and on a server any token holder could send it.
 - **Serve mode**: tokens come from `TQ_SERVE_TOKENS` or a file, never from the command
   line; the default bind is loopback; there is no TLS (use a tunnel or a reverse proxy).
 - **The server is configured only through the environment** (`TQ_SERVER` with `TQ_TOKEN`).
@@ -161,18 +243,41 @@ fixable findings.
 - **The client refuses to send the token over plain `http://` to a host that is not
   loopback.** `tq serve` has no TLS of its own, so a remote server sits behind a reverse
   proxy (`https://`) or an SSH tunnel to localhost; either way the token never crosses a
-  network in clear text.
+  network in clear text. It also follows no redirect and keeps loopback off proxies.
+- **A loopback server answers only to a loopback `Host`**, so a web page cannot drive it; a
+  reverse proxy in front of one has to send the `Host` of the address it forwards to.
 - **The token budget is counted as characters of the result's text fields divided by 4**,
   in the core, so text, JSON and HTTP output get the same cut. No tokenizer, no model.
 - **A test clock** (`TQ_TEST_CLOCK_FILE`) lets the acceptance tests move time for both CLI
-  processes and a server process. It is a test seam and documented as one.
+  processes and a server process. It is a test seam and documented as one, as are
+  `TQ_TEST_BIN` (a prebuilt binary for the harness) and `TQ_DEBUG` (a panic's stack).
+
+## Output
+
+- **Text from the backlog is printed as data.** One sanitising writer escapes control and
+  format characters, invisible reserved code points and invalid UTF-8 in text mode, and
+  `--json` escapes the same runes. Variation selectors pass only where they select a
+  registered presentation (U+FE0E and U+FE0F behind such a character or in a keycap), so
+  they cannot carry hidden text; the zero-width joiner is escaped, which splits joined emoji.
+- **Titles are cut to 80 characters by printed width**, an escape counting for what it
+  prints. Session ids longer than 12 characters are shown as their first 8 in text.
+- **The candidates error keeps the spec's transcript shape** (`? …`, the matches, one
+  `choose: … | … | …` line) instead of `try:` lines; the hints travel in `--json`.
+
+## Speed
+
+- **The 100 ms target holds for `prime`, `ready` and `claim --next`**, and the benchmark
+  holds it on half-live and all-live stores, locally and through a server. Every other
+  command stays far below it too, except `export`: a full dump of 10,000 tasks is tens of
+  megabytes of JSON and takes a few hundred milliseconds.
 
 ## Plugin
 
 - **`tq init` writes plain project files** (a skill, hooks in `.claude/settings.json` and
   `.codex/hooks.json`, an `AGENTS.md` block) rather than requiring a plugin install: it is
   the only route that works for everyone who opens the repo with no extra step. The same
-  templates also produce an installable Claude Code plugin under `plugin/`.
+  templates also produce an installable Claude Code plugin under `plugin/`; plugin users
+  write the project file alone with `--only project`.
 - **`init` pre-allows the everyday `tq` commands, and only those.** Without any allow entry
   every `tq` call prompts, and under Codex it fails outright, because the default sandbox
   cannot write outside the workspace, where the spec puts the database. So `init` writes one
@@ -183,19 +288,45 @@ fixable findings.
   the backlog off the machine, and those stay a person's decision. `--no-allow` skips all
   of it. A security review of the first version, which allowed `tq *` and the whole data
   directory, prompted the narrowing.
+- **The Codex rule file ends with `host_executable(name="tq", paths=[])`**, so its rules
+  apply only to `tq` called by name, not to a file called `tq` that a session wrote into the
+  workspace. The list is empty because Codex rejects a rule file whose paths are not
+  absolute on the machine reading it, and a committed file cannot know install locations.
 - **Each project's store lives in its own directory** (`<data dir>/<project>/tq.db`), so
   that the sandbox grant above can name one project and nothing else.
 - **Hook commands are guarded with `command -v tq`** so teammates and cloud sandboxes
   without the binary see no errors.
+- **The session-start text is held under 2,000 characters by the command line**, which
+  falls back to shorter views of the same state; the core's token budget cannot promise a
+  character count. The hook acts only on the `session_id` its harness sends, and gives
+  itself less time than the harness timeouts that init writes.
 - **`init` does not write through symbolic links it cannot vouch for.** Files it owns are
   never written through a link; the merged files follow a link only to a regular,
   non-executable file of the same type inside the repository and outside version-control
   metadata. A repository from someone else could otherwise aim `AGENTS.md` at a file under
   `.git/` and have init write into it. A security review prompted the rule.
+- **`init` refuses user-level places**: the home directory, a harness's user-level
+  directory, the top of the file system. Files there are read by every session on the
+  machine.
+- **`init --remove` prunes what its removal leaves empty.** Nothing records what existed
+  before init, so an empty list, object, settings file or directory that stood on init's
+  paths beforehand is not given back; a state file would be one more thing init writes.
+  `--no-allow` leaves allow entries out and does not take out earlier ones.
+- **`init` reports, and does not change, risky settings it finds**: variables a settings
+  file sets that decide where `tq` runs or what it reads (named without values), and allow
+  rules or sandbox grants wider than its own.
+- **The skill says two things beyond the spec's list**: how a task is worked (claim, done
+  with outcome and evidence, handoff, expiry, lessons), and that the harness lets a command
+  run freely only as a whole command line. Without the first a session sees the state but
+  not the loop; the second is a failure an agent cannot infer.
 
 ## Dependencies
 
 `modernc.org/sqlite` (BSD-3-Clause), `github.com/spf13/pflag` (BSD-3-Clause),
-`github.com/BurntSushi/toml` (MIT), and what the driver links (BSD-3-Clause and MIT). The
-only non-permissive licence in the module graph, MPL-2.0 on a test-only dependency of the
-driver's libc, is not compiled into the binary.
+`github.com/BurntSushi/toml` (MIT), `golang.org/x/sys` (BSD-3-Clause), and what the driver
+links (BSD-3-Clause and MIT). The driver's C runtime links `net` and `os/exec` into the
+store; no code of this module in the core uses either. The only non-permissive licence in
+the module graph, MPL-2.0 on a test-only dependency of the driver's libc, is not compiled
+into the binary. `init` reads TOML with a small reader of its own: the library's cost grows
+faster than its input on hostile files, and init reads files from repositories it does not
+trust.
