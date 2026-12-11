@@ -95,19 +95,41 @@ func (c *opCtx) done(a *api.DoneArgs) (*api.DoneResult, error) {
 			Hint("a child that is no longer needed: %s", cmd("cancel", ref(kids[0]), "--reason", someText))
 	}
 
-	// Rule 5. A claim taken as a completion check passed the gate when it was taken;
-	// any other close of a task that has children is the check itself, here and now.
+	// Rule 6. A task that keeps bouncing is held for a person: while its retry-cap
+	// question is open an agent may not close it, because that would take the problem
+	// out of the digest before anybody had seen it. A person closing it has seen it.
+	if !c.isPerson() {
+		var qid int64
+		if found, err := c.get([]any{&qid}, `SELECT id FROM question
+		     WHERE task_id = ? AND source = 'retry_cap' AND status = 'open' ORDER BY id LIMIT 1`, id); err != nil {
+			return nil, err
+		} else if found {
+			return nil, refused("%s keeps bouncing, so it is held until a person answers %s; an agent cannot close it meanwhile",
+				ref(id), qref(qid)).
+				Hint("%s", cmd("show", qref(qid))).
+				Hint("a person answers %s or closes %s; say what you found in a note: %s", qref(qid), ref(id), cmd("note", ref(id), someText)).
+				Hint("%s takes the next ready task", cmd("claim", "--next"))
+		}
+	}
+
+	// Rule 5. Closing a task that has children is its completion check, and the gate
+	// is asked here and now even when the claim was taken as a check: a session that
+	// held the goal as an independent check may have done one of its children since
+	// (another session reopened the child meanwhile), and the log must not call that
+	// close independent. A claim taken with --self-check carries its consent to done.
 	check := ""
 	if held {
 		if check, err = c.claimCheck(id); err != nil {
 			return nil, err
 		}
 	}
-	if check == "" {
-		override := cmd("done", ref(id), "--outcome", someText, "--evidence", someText, "--self-check")
-		if check, err = c.checkGate(t, a.SelfCheck, override); err != nil {
-			return nil, err
-		}
+	override := cmd("done", ref(id), "--outcome", someText, "--evidence", someText, "--self-check")
+	gate, err := c.checkGate(t, a.SelfCheck || check == api.CheckSelf, override)
+	if err != nil {
+		return nil, err
+	}
+	if gate != "" || check == "" {
+		check = gate
 	}
 
 	// What waits on this task, noted before the write: the tasks it blocks, and its parent.

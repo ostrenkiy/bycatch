@@ -479,7 +479,9 @@ func TestRule5ThreeFailedRoundsRaiseAProblem(t *testing.T) {
 		t.Errorf("goal is %q after three failed rounds, want stuck", got)
 	}
 	// It is no longer handed out, by --next or by name.
-	worker.done(children[0]) // direct close of the child, which is stuck too but can be closed
+	// The child is stuck too: an agent may not close it, a person may (rule 6).
+	fails(worker, api.OpDone, api.DoneArgs{Task: children[0], Outcome: "o", Evidence: "e"}, api.CodeRefused)
+	maria.done(children[0])
 	if got := maria.state(goal); got != api.StateStuck {
 		t.Errorf("goal is %q with all children closed, want it still stuck", got)
 	}
