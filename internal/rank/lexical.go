@@ -114,7 +114,9 @@ type doc struct {
 type row struct{ title, tags []string }
 
 // newDoc reads a report: its title, and the keywords where a term may be found beside it.
-func newDoc(title string, keywords ...string) doc { return read(title, keyTerms(keywords)) }
+func newDoc(title string, keywords ...string) doc {
+	return read(title, tokenize(title), keyTerms(keywords))
+}
 
 // keyTerms are the terms of a task's keywords. Each keyword is read on its own: the last
 // word of one and the first of the next are no phrase. No more of them are read than of
@@ -130,10 +132,10 @@ func keyTerms(keywords []string) []term {
 	return out[:min(len(out), tokenLimit)]
 }
 
-// read reads a task by one title, with the terms of its keywords beside it.
-func read(title string, beside []term) doc {
+// read reads a task by one title, whose words are toks, with the terms of its keywords
+// beside it.
+func read(title string, toks []token, beside []term) doc {
 	d := doc{text: map[string]string{}, alts: map[string]bool{}}
-	toks := tokenize(title)
 next:
 	for _, t := range termsOf(toks[:min(len(toks), tokenLimit)]) {
 		for i := range d.line {
@@ -173,10 +175,15 @@ next:
 // not make a match that neither makes. So one more alias is one more reading and leaves
 // the others as they were. tags is the task's tags as the index holds them.
 func readings(title, tags string, keywords, aliases []string) []doc {
-	index, beside := &row{indexStems(tokenize(title)), indexStems(tokenize(tags))}, keyTerms(keywords)
+	head, beside := tokenize(title), keyTerms(keywords)
+	index := &row{indexStems(head), indexStems(tokenize(tags))}
 	out := make([]doc, 0, 1+len(aliases))
-	for _, t := range append([]string{title}, aliases...) {
-		d := read(t, beside)
+	for i, t := range append([]string{title}, aliases...) {
+		toks := head
+		if i > 0 {
+			toks = tokenize(t)
+		}
+		d := read(t, toks, beside)
 		d.row = index
 		out = append(out, d)
 	}
