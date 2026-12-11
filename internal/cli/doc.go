@@ -71,8 +71,9 @@
 //
 // Before any of that, a pre-pass decides what is a flag at all (see prepass): only
 // --name and --name=value with a name the command declares, and -h. Free text may start
-// with a dash; an unknown --flag is an error that names the nearest real one; a bare --
-// ends the flags. A flag that takes one value may be given once.
+// with a dash; an unknown --flag is an error that names the real one when it is a slip
+// of the hand or a common guess away (see nearest, flagGuesses); a bare -- ends the
+// flags. A flag that takes one value may be given once.
 //
 // The claim lifetime is the one setting a flag can override: read the configured value
 // from c.Config() (ClaimTTL) and parse --ttl with project.ParseTTL.

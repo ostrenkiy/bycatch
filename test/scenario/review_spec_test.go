@@ -1,8 +1,8 @@
 package scenario
 
 // Acceptance review against docs/SPEC.md, "Done when" 7: "Errors say what to do next."
-// These tests fail by design: they record what a session with no memory meets when it
-// guesses a command or a flag, or copies a hint as written.
+// What a session with no memory meets when it guesses a command or a flag, or copies a
+// hint as written.
 
 import (
 	"fmt"
@@ -14,28 +14,32 @@ import (
 	"github.com/ostrenkiy/tq/internal/tqtest"
 )
 
-// A guessed command or flag is answered with "the nearest command/flag is ...", picked by
-// spelling alone. For the guesses a memoryless caller makes most, the pick is unrelated
-// work: `tq search` is pointed at `tq serve` (which opens a port and runs until
-// interrupted), `tq list` at `tq ask`, `add --acceptance` at `--path` (following it files
-// the criterion as a path and the task is never handed out), `add --description` at
-// `--json`, `done --message` at `--help`.
-func TestReviewNearestGuessPointsAtUnrelatedWork(t *testing.T) {
+// A guessed command or flag is not answered with the closest spelling. By spelling,
+// `search` is nearest `serve` (which opens a port and runs until interrupted), `list`
+// nearest `ask`, `add --acceptance` nearest `--path` (following that files the criterion
+// as a path, and the task is never handed out), `done --message` nearest `--help`. The
+// common guesses are answered with the name the thing has here; any other guess with the
+// help, and a nearest name only for a slip of the hand.
+func TestReviewGuessedNamesAreNotSentToUnrelatedWork(t *testing.T) {
 	w := tqtest.NewWorld(t, tqtest.Local)
 	a := w.Actor("claude-code", "agent", "sess-review")
 	a.Run("add", "Retry uploads on network errors", "--done-when", "an upload survives a dropped connection").OK()
 
 	cases := []struct {
-		args  []string
-		wrong string // the suggestion that leads somewhere else
+		args []string
+		want string // what the first hint says to use; "" when only the help is offered
 	}{
-		{[]string{"search", "uploads"}, "the nearest command is " + brand.Cmd("serve")},
-		{[]string{"list", "--limit", "5"}, "the nearest command is " + brand.Cmd("ask")},
-		{[]string{"merge", "T-1"}, "the nearest command is " + brand.Cmd("serve")},
-		{[]string{"add", "Retry uploads", "--acceptance", "survives a dropped connection"}, "the nearest flag is --path"},
-		{[]string{"add", "Retry uploads", "--description", "uploads fail on flaky wifi"}, "the nearest flag is --json"},
-		{[]string{"add", "--title", "Retry uploads"}, "the nearest flag is --while"},
-		{[]string{"done", "T-1", "--message", "works"}, "the nearest flag is --help"},
+		{[]string{"search", "uploads"}, brand.Cmd("query", "--help")},
+		{[]string{"list", "--limit", "5"}, brand.Cmd("ready")},
+		{[]string{"merge", "T-1"}, brand.Cmd("cancel", "DUPLICATE", "--dup-of", "SURVIVOR")},
+		{[]string{"resolve", "T-1"}, brand.Cmd("done", "--help")},
+		{[]string{"create", "Retry uploads"}, brand.Cmd("add", "--help")},
+		{[]string{"lessons"}, ""},
+		{[]string{"add", "Retry uploads", "--acceptance", "survives a dropped connection"}, "--done-when"},
+		{[]string{"add", "Retry uploads", "--criteria", "survives a dropped connection"}, "--done-when"},
+		{[]string{"add", "Retry uploads", "--description", "uploads fail on flaky wifi"}, "--why"},
+		{[]string{"add", "--title", "Retry uploads"}, ""},
+		{[]string{"done", "T-1", "--message", "works"}, "--outcome"},
 	}
 	for _, c := range cases {
 		t.Run(strings.Join(c.args, " "), func(t *testing.T) {
@@ -44,12 +48,27 @@ func TestReviewNearestGuessPointsAtUnrelatedWork(t *testing.T) {
 			if e == nil {
 				t.Fatalf("no error document:\n%s", r.Stdout)
 			}
+			if len(e.Hints) == 0 {
+				t.Fatalf("no hint: %+v", e)
+			}
 			for _, h := range e.Hints {
-				if strings.Contains(h, c.wrong) {
-					t.Errorf("%s %s: hint %q points at unrelated work", brand.Name, strings.Join(c.args, " "), h)
+				if strings.Contains(h, "nearest") {
+					t.Errorf("%s %s: hint %q offers the closest spelling for a guess", brand.Name, strings.Join(c.args, " "), h)
 				}
 			}
+			if c.want != "" && !strings.HasSuffix(e.Hints[0], c.want) {
+				t.Errorf("%s %s: the first hint is %q, want it to end in %q", brand.Name, strings.Join(c.args, " "), e.Hints[0], c.want)
+			}
+			if last := e.Hints[len(e.Hints)-1]; !strings.HasSuffix(last, "--help") {
+				t.Errorf("%s %s: the last hint is %q, want the help", brand.Name, strings.Join(c.args, " "), last)
+			}
 		})
+	}
+	// Nothing above filed anything: the backlog still holds the one task.
+	var queue api.ReadyResult
+	a.JSON(&queue, "ready").OK()
+	if queue.Total != 1 {
+		t.Errorf("after the guesses the queue holds %d tasks, want 1", queue.Total)
 	}
 }
 

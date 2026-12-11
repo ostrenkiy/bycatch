@@ -447,9 +447,22 @@ func TestNearest(t *testing.T) {
 	}
 	// Whatever the answer, it is the same every time and does not depend on the order
 	// in which a command happens to declare its flags.
-	for _, word := range []string{"limt", "prio", "x", "zzzzzzzzz", "l", "pa", ""} {
+	for _, word := range []string{"limt", "prio", "pa", "jsn", "labl"} {
 		if a, b := nearest(word, flags), nearest(word, reversed); a != b || a == "" {
 			t.Errorf("nearest(%q) = %q and %q for two orders of the same flags", word, a, b)
+		}
+	}
+	// A word that is no slip of the hand from any candidate is a guess at a name there
+	// is not. The closest spelling would be unrelated work, so there is no answer.
+	for _, word := range []string{"x", "l", "", "zzzzzzzzz", "description", "acceptance", "title", "message", "criteria"} {
+		if got := nearest(word, flags); got != "" {
+			t.Errorf("nearest(%q) = %q, want no answer", word, got)
+		}
+	}
+	commandNames := append([]string(nil), commandOrder...)
+	for _, word := range []string{"search", "list", "merge", "resolve", "lessons", "create", "close"} {
+		if got := nearest(word, commandNames); got != "" {
+			t.Errorf("nearest(%q) among the commands = %q, want no answer", word, got)
 		}
 	}
 	if got := nearest("x", nil); got != "" {
@@ -461,6 +474,77 @@ func TestNearest(t *testing.T) {
 	}{{"", "", 0}, {"a", "", 1}, {"", "abc", 3}, {"limit", "limit", 0}, {"limt", "limit", 1}, {"kitten", "sitting", 3}} {
 		if got := editDistance(tt.a, tt.b); got != tt.want {
 			t.Errorf("editDistance(%q, %q) = %d, want %d", tt.a, tt.b, got, tt.want)
+		}
+	}
+}
+
+// The names guessed for a command or a flag lead to something that exists: a command
+// line of a registered command, a flag some command defines. No guess is itself a
+// command or a flag of the command it is offered on, where it would never be looked up.
+func TestGuessesLeadSomewhereReal(t *testing.T) {
+	for guess, line := range commandGuesses {
+		if registry[guess] != nil {
+			t.Errorf("%q is a command, and is listed as a guess for %q", guess, line)
+		}
+		if name := strings.Fields(line)[0]; registry[name] == nil {
+			t.Errorf("the guess %q leads to %q, which is not a command", guess, line)
+		}
+	}
+	for guess, flag := range flagGuesses {
+		defined := false
+		for _, cmd := range commands() {
+			f := flagSet(cmd)
+			if f.Lookup(flag) == nil {
+				continue
+			}
+			defined = true
+		}
+		if !defined {
+			t.Errorf("the guess --%s leads to --%s, which no command defines", guess, flag)
+		}
+	}
+}
+
+// A guessed name is answered with the name it has here, not with the closest spelling,
+// and a guess nothing is known about with the help alone.
+func TestGuessedNames(t *testing.T) {
+	for _, tt := range []struct {
+		args []string
+		want string // the first hint
+	}{
+		{[]string{"search", "uploads"}, brand.Cmd("query", "--help")},
+		{[]string{"find", "uploads"}, brand.Cmd("query", "--help")},
+		{[]string{"list"}, brand.Cmd("ready")},
+		{[]string{"LIST"}, brand.Cmd("ready")},
+		{[]string{"task", "list"}, brand.Cmd("ready")},
+		{[]string{"merge", "T-2", "T-1"}, brand.Cmd("cancel", "DUPLICATE", "--dup-of", "SURVIVOR")},
+		{[]string{"close", "T-1"}, brand.Cmd("done", "--help")},
+		{[]string{"create", "x"}, brand.Cmd("add", "--help")},
+		{[]string{"lessons"}, brand.Cmd("--help")},
+		{[]string{"add", "x", "--description", "y"}, "here that is --why"},
+		{[]string{"add", "x", "--acceptance", "y"}, "here that is --done-when"},
+		{[]string{"add", "x", "--criteria", "y"}, "here that is --done-when"},
+		{[]string{"add", "x", "--tag", "ci"}, "here that is --label"},
+		{[]string{"done", "T-1", "--message", "y"}, "here that is --outcome"},
+		// A guess for a flag this command does not have is no help here.
+		{[]string{"ready", "--description", "y"}, "if --description is text and not a flag, put it after a bare --, or pass - and send the text on stdin"},
+		{[]string{"add", "--title", "x"}, "if --title is text and not a flag, put it after a bare --, or pass - and send the text on stdin"},
+	} {
+		x := newTestCLI(t)
+		r := x.run(tt.args...)
+		if r.Code != api.ExitUsage {
+			t.Errorf("%v: exit %d, want %d\n%s", tt.args, r.Code, api.ExitUsage, r.Stderr)
+			continue
+		}
+		lines := strings.Split(r.Stderr, "\n")
+		if len(lines) < 2 || lines[1] != "  try: "+tt.want {
+			t.Errorf("%v: stderr\n%swant the first hint %q", tt.args, r.Stderr, tt.want)
+		}
+		if strings.Contains(r.Stderr, "nearest") {
+			t.Errorf("%v: a nearest name is offered for a guess:\n%s", tt.args, r.Stderr)
+		}
+		if len(x.Fake.Calls) != 0 {
+			t.Errorf("%v: the operation ran", tt.args)
 		}
 	}
 }

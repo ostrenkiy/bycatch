@@ -28,8 +28,8 @@ type parsed struct {
 //
 //   - an argument is a flag only if it is --name or --name=value, where name looks like
 //     a flag name, or if it is -h;
-//   - such an argument with a name the command does not define is an error that names
-//     the nearest flag it does define;
+//   - such an argument with a name the command does not define is an error, which
+//     names the flag that was meant when it is a slip or a common guess away;
 //   - anything else is a positional, whatever it starts with;
 //   - a flag that takes a value takes the next argument as it is, dash or not;
 //   - a bare -- ends the flags: what follows is positional even if it looks like one.
@@ -142,22 +142,65 @@ func isRepeatable(def *pflag.Flag) bool {
 }
 
 // unknownFlag is the error for --name when the command defines no such flag. It names
-// the nearest flag that exists, and says how to pass the argument as text if that is
-// what it was.
+// the flag that was meant when that can be told, and says how to pass the argument as
+// text if that is what it was.
 func unknownFlag(name string, f *pflag.FlagSet) *api.Error {
 	var names []string
 	f.VisitAll(func(def *pflag.Flag) { names = append(names, def.Name) })
 	e := api.Errorf(api.CodeUsage, "unknown flag --%s", name)
-	if near := nearest(name, names); near != "" {
+	if guess := flagGuesses[strings.ToLower(name)]; guess != "" && f.Lookup(guess) != nil {
+		e.Hint("here that is --%s", guess)
+	} else if near := nearest(name, names); near != "" {
 		e.Hint("the nearest flag is --%s", near)
 	}
 	return e.Hint("if --%s is text and not a flag, put it after a bare --, or pass - and send the text on stdin", name)
 }
 
+// commandGuesses and flagGuesses are the names a caller with no memory tries for what
+// has another name here. Spelling does not lead from "list" to "ready" or from
+// "description" to "why", so the common ones are listed: for a command the line to run
+// instead, for a flag the flag that is meant, offered when the command defines it.
+var commandGuesses = guesses(map[string]string{
+	"ready":                              "list ls task tasks queue",
+	"prime":                              "status",
+	"claim --next":                       "next start take",
+	"add --help":                         "create new",
+	"done --help":                        "close finish complete resolve",
+	"update --help":                      "edit modify",
+	"note --help":                        "comment",
+	"cancel --help":                      "delete remove rm",
+	"query --help":                       "search find",
+	"cancel DUPLICATE --dup-of SURVIVOR": "merge dedupe",
+})
+
+var flagGuesses = guesses(map[string]string{
+	"why":        "description desc body context details reason",
+	"done-when":  "criteria criterion acceptance acceptance-criteria",
+	"outcome":    "message summary result",
+	"evidence":   "proof",
+	"label":      "tag tags",
+	"blocked-by": "depends-on after",
+	"dup-of":     "duplicate-of duplicate",
+})
+
+// guesses turns "the real name: the words guessed for it" into a lookup by guess.
+func guesses(byName map[string]string) map[string]string {
+	out := map[string]string{}
+	for name, words := range byName {
+		for _, word := range strings.Fields(words) {
+			out[word] = name
+		}
+	}
+	return out
+}
+
 // nearest returns the candidate a mistyped word most likely meant: one that the word
 // abbreviates ("prio" for "priority") if there is any, otherwise the one with the
-// smallest edit distance. Ties go to the shorter, then the alphabetically first, so the
-// answer never depends on declaration order.
+// smallest edit distance, if that is a slip of the hand: one edit, or two in a word of
+// six letters or more. A word further than that from every candidate is a guess at a
+// name there is not, and the closest spelling is then unrelated work ("search" is
+// nearest "serve", "list" nearest "ask"): it gets no answer. Ties go to the shorter,
+// then the alphabetically first, so the answer never depends on declaration order.
 func nearest(word string, candidates []string) string {
 	word = strings.ToLower(word)
 	sorted := append([]string(nil), candidates...)
@@ -174,9 +217,13 @@ func nearest(word string, candidates []string) string {
 			}
 		}
 	}
-	best, bestDist := "", -1
+	slip := 1
+	if len(word) >= 6 {
+		slip = 2
+	}
+	best, bestDist := "", slip+1
 	for _, c := range sorted {
-		if d := editDistance(word, c); bestDist < 0 || d < bestDist {
+		if d := editDistance(word, c); d < bestDist {
 			best, bestDist = c, d
 		}
 	}

@@ -275,7 +275,9 @@ func (a *App) route() (name string, rest []string, e *api.Error) {
 		names = append(names, cmd.Name)
 	}
 	e = usagef("unknown command %s", quote(first))
-	if near := nearest(first, names); near != "" {
+	if guess := commandGuesses[strings.ToLower(first)]; guess != "" {
+		e.Hint("%s", brand.Cmd(guess))
+	} else if near := nearest(first, names); near != "" {
 		e.Hint("the nearest command is %s", brand.Cmd(near))
 	}
 	return "", nil, e
