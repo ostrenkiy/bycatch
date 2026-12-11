@@ -1,10 +1,11 @@
 package core
 
 import (
-	"fmt"
+	"errors"
 
 	"github.com/ostrenkiy/tq/internal/api"
 	"github.com/ostrenkiy/tq/internal/rank"
+	"github.com/ostrenkiy/tq/internal/store"
 )
 
 // A brief is everything a session with no memory needs to pick a task up: the task, the
@@ -186,10 +187,19 @@ func (c *opCtx) draftOf(t *taskRow) (rank.Draft, error) {
 
 // lessonsFor returns the few unsuperseded lessons that bear on a draft, best first, as
 // the ranker sees it. show and the session briefing surface them.
+//
+// Lessons are an aid. A ranker that fails to name any costs a brief its lessons and
+// nothing else: a task must not become impossible to show, to claim or to start a
+// session on because the match of its lessons broke. Only the store being busy, or the
+// caller's time running out, is passed on, as it is from every other statement.
 func (c *opCtx) lessonsFor(d rank.Draft, limit int) ([]api.Lesson, error) {
 	ids, err := c.hub.opts.Ranker.Lessons(c.ctx, c.q, d, limit)
 	if err != nil {
-		return nil, fmt.Errorf("lesson match: %w", err)
+		var ae *api.Error
+		if err = store.Classify(c.ctx, err); errors.As(err, &ae) {
+			return nil, err
+		}
+		return nil, nil
 	}
 	return c.matchingLessons(ids, limit)
 }

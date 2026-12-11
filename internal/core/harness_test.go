@@ -50,6 +50,8 @@ type fakeRanker struct {
 	lessons map[string][]int64      // by draft title; "*" matches any
 	drafts  []rank.Draft
 	since   []time.Time // the closedSince of each duplicate check
+	// Set by a test of what the core does when the ranker fails.
+	dupErr, lessonErr error
 }
 
 func (f *fakeRanker) Duplicates(_ context.Context, _ rank.Queryer, d rank.Draft, since time.Time) ([]rank.Match, error) {
@@ -57,12 +59,18 @@ func (f *fakeRanker) Duplicates(_ context.Context, _ rank.Queryer, d rank.Draft,
 	defer f.mu.Unlock()
 	f.drafts = append(f.drafts, d)
 	f.since = append(f.since, since)
+	if f.dupErr != nil {
+		return nil, f.dupErr
+	}
 	return append([]rank.Match(nil), f.dups[d.Title]...), nil
 }
 
 func (f *fakeRanker) Lessons(_ context.Context, _ rank.Queryer, d rank.Draft, limit int) ([]int64, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.lessonErr != nil {
+		return nil, f.lessonErr
+	}
 	ids := f.lessons[d.Title]
 	if ids == nil {
 		ids = f.lessons["*"]

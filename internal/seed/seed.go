@@ -458,7 +458,8 @@ func (g *gen) write(ctx context.Context, tx store.Tx) error {
 				}
 			}
 		}
-		if err := insLessonSearch.exec(n.id, n.body, store.SearchTags(n.keywords, n.labels, n.paths)); err != nil {
+		// As the core writes it: each kind of tag in the order it is read back, by value.
+		if err := insLessonSearch.exec(n.id, n.body, store.SearchTags(sorted(n.keywords), sorted(n.labels), sorted(n.paths))); err != nil {
 			return err
 		}
 	}

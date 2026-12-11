@@ -326,7 +326,9 @@ func TestLessons(t *testing.T) {
 		shown.Actor != "claude-code" || shown.Session != "s1" || shown.SupersededBy != "" || shown.Task != "" {
 		t.Errorf("show L-1: %+v", shown)
 	}
-	if got := w.one(`SELECT body, tags FROM lesson_search WHERE rowid = 1`); got != "Run the suite with -count=50 to catch flakes.|flaky ci testing internal/auth" {
+	// The tags are in the order a rebuild from the tables would read them, not in the
+	// order they were given.
+	if got := w.one(`SELECT body, tags FROM lesson_search WHERE rowid = 1`); got != "Run the suite with -count=50 to catch flakes.|ci flaky testing internal/auth" {
 		t.Errorf("lesson search row %q", got)
 	}
 	if got := w.one(`SELECT op, note_id, summary FROM event ORDER BY id DESC LIMIT 1`); got != "lesson|1|lesson L-1 (howto) by s1" {

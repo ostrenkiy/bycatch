@@ -168,7 +168,7 @@ func (c *opCtx) noteLesson(a *api.NoteArgs, body string) (*api.NoteResult, error
 			}
 		}
 	}
-	if err := c.indexLesson(id, body, keywords, labels, paths); err != nil {
+	if err := c.indexLesson(id); err != nil {
 		return nil, err
 	}
 	if _, err := c.event(eventSpec{

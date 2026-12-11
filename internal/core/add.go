@@ -1,11 +1,13 @@
 package core
 
 import (
+	"errors"
 	"fmt"
 	"strconv"
 
 	"github.com/ostrenkiy/tq/internal/api"
 	"github.com/ostrenkiy/tq/internal/rank"
+	"github.com/ostrenkiy/tq/internal/store"
 )
 
 // dupWindow is how long a closed task stays a duplicate candidate (rule 8): long enough
@@ -146,6 +148,16 @@ func (c *opCtx) add(a *api.AddArgs) (*api.AddResult, error) {
 		exclude[id] = true
 	}
 	strong, err := c.strongCandidates(draft, exclude)
+	var unchecked *duplicateCheckFailed
+	if errors.As(err, &unchecked) {
+		// The check is a guard, and a guard that is out of order does not take the
+		// backlog down with it: the caller is told, and --new, which says the report is
+		// new work whatever the check would find, files it without one.
+		if !a.New {
+			return nil, unchecked.refusal()
+		}
+		strong, err = nil, nil
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -260,6 +272,10 @@ func (c *opCtx) add(a *api.AddArgs) (*api.AddResult, error) {
 		return nil, err
 	}
 	res.Created = &created
+	if unchecked != nil {
+		res.Hints = append(res.Hints, fmt.Sprintf("%s was filed without a duplicate check: the check failed (%s), so look-alikes are not recorded for %s",
+			created.ID, line(unchecked.cause.Error(), 120), cmd("groom")))
+	}
 	// Say when the new task will not be handed out, and the one command that fixes it.
 	if len(doneWhen) == 0 {
 		res.Hints = append(res.Hints, fmt.Sprintf("%s is not ready: it has no done-when, so nobody can tell when it is finished. Add one: %s",
@@ -379,10 +395,19 @@ type candidate struct {
 // task's title and each of its aliases). The core drops what cannot be a duplicate by
 // construction: the tasks the report names itself, and tasks that were merged away,
 // whose survivor carries their title as an alias.
+//
+// What the ranker is given is rule 8's pool: the draft as it will be filed, with its
+// parent so that siblings can be proposed, and the start of the 30-day window for tasks
+// that are closed. A ranker that fails is reported as a *duplicateCheckFailed, unless
+// the failure is the store being busy or the caller's time running out.
 func (c *opCtx) strongCandidates(d rank.Draft, exclude map[int64]bool) ([]candidate, error) {
 	matches, err := c.hub.opts.Ranker.Duplicates(c.ctx, c.q, d, unix(c.now-dupWindow))
 	if err != nil {
-		return nil, fmt.Errorf("duplicate check: %w", err)
+		var ae *api.Error
+		if err = store.Classify(c.ctx, err); errors.As(err, &ae) {
+			return nil, err
+		}
+		return nil, &duplicateCheckFailed{cause: err}
 	}
 	var ids []int64
 	seen := map[int64]bool{}
@@ -428,6 +453,22 @@ func (c *opCtx) strongCandidates(d rank.Draft, exclude map[int64]bool) ([]candid
 		out = append(out, cand)
 	}
 	return out, nil
+}
+
+// duplicateCheckFailed is the ranker failing to answer the duplicate check of rule 8.
+type duplicateCheckFailed struct {
+	cause error
+}
+
+func (e *duplicateCheckFailed) Error() string { return "duplicate check: " + e.cause.Error() }
+
+// refusal is what an add without --new answers when its duplicate check could not run:
+// nothing was created, why, and what to do, the step that keeps the guard first.
+func (e *duplicateCheckFailed) refusal() *api.Error {
+	return api.Errorf(api.CodeInternal, "nothing was created: the duplicate check failed (%s)", line(e.cause.Error(), 200)).
+		Hint("look for the work among the tasks there are: %s", cmd("query", `"SELECT ref, state, title FROM tasks ORDER BY id DESC LIMIT 50"`)).
+		Hint("if it is not there, rerun with --new: that files the report without the check").
+		Hint("report this message: the fault is in the duplicate check, not in the report")
 }
 
 // cancelReason returns why a canceled task was canceled, from the log.

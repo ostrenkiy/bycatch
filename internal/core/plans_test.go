@@ -51,6 +51,8 @@ func TestQueryPlansDoNotScanTables(t *testing.T) {
 		{name: "notes of a task", sql: `SELECT ` + noteCols + ` FROM note WHERE task_id = ? AND kind <> 'lesson' ORDER BY id DESC`, args: []any{1}, noSort: true},
 		{name: "questions of a task", sql: questionSelect + ` WHERE q.task_id = ? AND q.status IN ('open','answered') ORDER BY q.id DESC`, args: []any{1}},
 		{name: "tasks with a label", sql: `SELECT DISTINCT task_id FROM tag WHERE kind = 'label' AND value IN (?, ?)`, args: []any{"a", "b"}},
+		{name: "a task's tags, for its full-text row", sql: `SELECT kind, value FROM tag WHERE task_id = ? ORDER BY kind, value`, args: []any{1}, noSort: true},
+		{name: "a lesson's tags, for its full-text row", sql: sqlLessonTags, args: []any{1}, noSort: true},
 		{name: "children", sql: `SELECT id FROM task INDEXED BY task_parent WHERE parent_id = ? AND status IN ('open','active') ORDER BY id`, args: []any{1}},
 		{name: "live blockers", sql: `SELECT b.id FROM link l CROSS JOIN task b ON b.id = l.src WHERE l.kind = 'blocks' AND l.dst = ? AND b.status IN ('open','active') ORDER BY b.id`, args: []any{1}},
 		{name: "active count", sql: `SELECT count(*) FROM task INDEXED BY task_status WHERE status = 'active'`},
