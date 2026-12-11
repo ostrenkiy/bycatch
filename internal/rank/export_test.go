@@ -10,3 +10,26 @@ var OtherFloors = flag.Bool("floors", false, "also measure other floors under th
 // WithSmallStore returns the default ranker with another floor under the store size
 // (smallStore); 0 weighs every store as it is.
 func WithSmallStore(tasks float64) Ranker { return lexical{margin: strongMargin, minTasks: tasks} }
+
+// The hand-written sets of TestOtherWording, for the replays.
+var OtherParaphrases, OtherUnrelated, BlindParaphrases, BlindUnrelated = otherParaphrases, otherUnrelated, blindParaphrases, blindUnrelated
+
+// ruleNamed names the rules that can be held against a match (apart) by what each adds.
+var ruleNamed = map[string]rule{
+	"one name":                               oneName,
+	"a difference at one place among others": manyGaps,
+	"marks of dropped words":                 markWords,
+	"different numbers":                      numbering,
+}
+
+// Rules lists the names of the rules, in the order TestRuleCosts adds them.
+var Rules = []string{"one name", "a difference at one place among others", "marks of dropped words", "different numbers"}
+
+// Without returns the default ranker with the named rules left out.
+func Without(names ...string) Ranker {
+	r := lexical{margin: strongMargin, minTasks: smallStore}
+	for _, name := range names {
+		r.without |= ruleNamed[name]
+	}
+	return r
+}
