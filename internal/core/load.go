@@ -493,10 +493,12 @@ type questionRow struct {
 	TaskStatus  string
 }
 
-const questionSelect = `SELECT q.id, COALESCE(q.task_id, 0), q.kind, q.text, q.status, COALESCE(q.answer, ''), q.source,
+const questionSelect = questionCols + ` FROM question q LEFT JOIN task t ON t.id = q.task_id`
+
+// questionCols are the columns scanQuestion reads, from question q and its task t.
+const questionCols = `SELECT q.id, COALESCE(q.task_id, 0), q.kind, q.text, q.status, COALESCE(q.answer, ''), q.source,
 	q.asked_actor, q.asked_kind, q.asked_session, q.asked_at, COALESCE(q.answered_actor, ''),
-	COALESCE(q.answered_for, ''), COALESCE(q.answered_at, 0), COALESCE(t.title, ''), COALESCE(t.status, '')
-	FROM question q LEFT JOIN task t ON t.id = q.task_id`
+	COALESCE(q.answered_for, ''), COALESCE(q.answered_at, 0), COALESCE(t.title, ''), COALESCE(t.status, '')`
 
 func scanQuestion(s scanner) (questionRow, error) {
 	var q questionRow
