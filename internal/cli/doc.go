@@ -89,8 +89,10 @@
 // The framework asks where it opens the real client, which is right before a command's
 // first operation and after its arguments were found to be in order; a command file does
 // nothing for it, and a test's fake client is not asked. A project that the environment
-// named is not asked about, and neither is a server. The refusal is an error like any
-// other (class refused, exit 5). init attaches the repository it runs in and
+// named is held to the same rule inside a git repository, whose committed harness
+// settings can set that variable, and is not asked about outside one
+// (project.AdmitNamed). A server is not asked. The refusal is an error like any other
+// (class refused, exit 5). init attaches the repository it runs in and
 // init --remove detaches it, which makes attaching a person's step: no harness is set
 // up to run init without asking. The hook tells the refusal from the failure of an
 // operation by where it comes from, and session-start then prints its one line with the

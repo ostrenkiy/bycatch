@@ -47,6 +47,24 @@ func attachRoots(t *testing.T, actors ...*Actor) []string {
 	return roots
 }
 
+// attachOutsider returns a caller that is in no repository and names the world's backlog
+// through the environment: a script, or a person looking in from elsewhere. Its
+// directory is a plain one of another world, without a `.git` above it.
+func attachOutsider(t *testing.T, w *World) *Actor {
+	t.Helper()
+	out := NewWorld(t, Local).Actor("outsider", api.KindPerson, "s-out")
+	if _, inside, err := project.RepoAbove(out.Dir); err != nil || inside {
+		t.Skipf("the temp directory is inside a git repository (%v): this test needs a place outside any", err)
+	}
+	if err := os.Remove(filepath.Join(out.Dir, brand.ProjectFile())); err != nil {
+		t.Fatal(err)
+	}
+	out.Env(project.EnvDataDir, w.DataDir)
+	out.Env(project.EnvClockFile, w.ClockFile)
+	out.Env(project.EnvProject, w.Project)
+	return out
+}
+
 // Every actor is attached when it is made: its directory is on the record of the
 // world's store before any command has run, and the database is still the first
 // command's to create.
@@ -111,9 +129,7 @@ func TestActorsCanUseAStoreWithoutARecord(t *testing.T) {
 	// from no repository at all, which records nothing.
 	seeded := func(w *World) {
 		t.Helper()
-		seeder := w.Stranger("seed", api.KindAgent, "seed")
-		seeder.Env(project.EnvProject, w.Project)
-		seeder.Run("add", "Seeded task", "--done-when", "it is there").OK()
+		attachOutsider(t, w).Run("add", "Seeded task", "--done-when", "it is there").OK()
 		if _, err := os.Stat(w.StorePath()); err != nil {
 			t.Fatalf("the seeding left no store: %v", err)
 		}
@@ -171,15 +187,23 @@ func TestStranger(t *testing.T) {
 			t.Fatalf("--json: %+v", e)
 		}
 
-		// The environment variable names the backlog on purpose: no check.
+		// The variable that names the backlog is not enough inside a repository: a
+		// repository's committed harness settings can set it.
 		s.Env(project.EnvProject, w.Project)
-		var res api.ReadyResult
-		s.JSON(&res, "ready").OK()
-		if res.Total != 1 {
-			t.Errorf("with %s set: %d tasks, want 1", project.EnvProject, res.Total)
+		named := s.JSON(nil, "ready").Exit(api.ExitRefused).Err()
+		if named == nil || named.Code != api.CodeRefused || named.Message != project.EnvProject+" names backlog "+w.Project+", and this repository is not attached to it" || len(named.Hints) != 2 {
+			t.Errorf("with %s set, in the stranger's repository: %+v", project.EnvProject, named)
 		}
 		s.Env(project.EnvProject, "")
-		s.Run("ready").Exit(api.ExitRefused)
+		// Outside any repository it is the caller's own word: no check.
+		var res api.ReadyResult
+		attachOutsider(t, w).JSON(&res, "ready").OK()
+		if res.Total != 1 {
+			t.Errorf("with %s set, outside any repository: %d tasks, want 1", project.EnvProject, res.Total)
+		}
+		if got := attachRecord(t, w); fmt.Sprint(got) != fmt.Sprint(attachRoots(t, a)) {
+			t.Errorf("the record after those: %q", got)
+		}
 
 		// The first hint, as written: init, in the stranger's directory.
 		s.Run("init", "--only", "project").OK()
@@ -216,6 +240,45 @@ func TestStranger(t *testing.T) {
 			t.Errorf("a stranger with the server's token sees %d tasks, want 1", res.Total)
 		}
 	})
+}
+
+// A record that names other repositories counts before the database exists: a stranger
+// does not get to be the command that creates the backlog. And a database whose record
+// is gone is said to have none, not to be somebody else's.
+func TestTheRecordCountsWithoutADatabase(t *testing.T) {
+	w := NewWorld(t, Local)
+	a := w.Actor("ana", api.KindPerson, "s-a")
+	s := w.Stranger("mallory", api.KindAgent, "s-m")
+	before := attachRecord(t, w)
+
+	e := s.JSON(nil, "add", "Planted before the backlog existed").Exit(api.ExitRefused).Err()
+	if e == nil || !strings.Contains(e.Message, "belongs to another repository") {
+		t.Errorf("a stranger, with a record and no database: %+v", e)
+	}
+	if _, err := os.Stat(w.StorePath()); !os.IsNotExist(err) {
+		t.Fatalf("the refused command created the database (stat: %v)", err)
+	}
+	if got := attachRecord(t, w); fmt.Sprint(got) != fmt.Sprint(before) {
+		t.Errorf("the refused command changed the record: %q", got)
+	}
+	a.Run("add", "Fix flaky login test", "--done-when", "passes 50 runs").OK()
+	s.Run("ready").Exit(api.ExitRefused)
+
+	// The record goes missing: the store is as one made before backlogs kept a record.
+	if err := os.Remove(w.AttachedPath()); err != nil {
+		t.Fatal(err)
+	}
+	for _, actor := range []*Actor{a, s} {
+		e := actor.JSON(nil, "ready").Exit(api.ExitRefused).Err()
+		if e == nil || e.Code != api.CodeRefused || !strings.Contains(e.Message, "has no record of its repositories yet") || strings.Contains(e.Message, "another repository") ||
+			len(e.Hints) != 2 || !strings.Contains(e.Hints[0], "`"+brand.Cmd("init")+"` in "+actor.Dir+" once") {
+			t.Errorf("a database without a record, in %s: %+v", actor.Dir, e)
+		}
+	}
+	// A person runs init once in its repository.
+	a.Run("init", "--only", "project").OK()
+	a.Run("ready").OK()
+	s.Run("ready").Exit(api.ExitRefused)
 }
 
 // Twenty processes run the first command of a backlog at once, from one repository:

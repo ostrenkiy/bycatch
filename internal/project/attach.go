@@ -2,6 +2,7 @@ package project
 
 import (
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -18,10 +19,11 @@ import (
 // a session, it would have that backlog printed into the session by the start hook and
 // read and written by the session's commands, without anyone doing anything unusual.
 // The name therefore selects a store only for a repository the store knows: next to the
-// database lies a record of the repositories attached to it, and a command that found
-// its project through a project file is let through when its repository (RepoRoot) is
-// on the record, or when it is the command that creates the backlog. Attaching another
-// clone is a person's step: `init`, which no harness is set up to run by itself.
+// database lies a record of the repositories attached to it, and a command is let
+// through when its repository (RepoRoot) is on the record, or when it is the command
+// that creates the backlog. Attaching another clone is a person's step: `init`, which
+// no harness is set up to run by itself. The variable that names a project is held to
+// the same rule inside a git repository (AdmitNamed).
 //
 // This is a rule of the local store. A server lets in whoever holds its token, and its
 // data directory needs no records.
@@ -126,14 +128,18 @@ func Detach(dataDir, name, root string) (removed bool, err error) {
 }
 
 // Admit decides whether a command may use a project's local store. file is the project
-// file that named the project; a caller who named the project itself, through the
-// environment, is not asked, and neither is one who uses a server.
+// file that named the project. A caller who named the project through the environment
+// is AdmitNamed's, and one who uses a server is not asked.
 //
-//   - No database yet: this command creates the backlog, and the backlog belongs to
-//     the repository that created it. The repository goes on the record.
 //   - The repository is on the record: go on.
-//   - Otherwise the command is refused, a database without any record included: nothing
-//     says that the backlog is this repository's.
+//   - Nothing is there, neither a database nor a record that names a repository: this
+//     command creates the backlog, and the backlog belongs to the repository that
+//     created it. The repository goes on the record.
+//   - Otherwise the command is refused. A record that names other repositories says
+//     whose the backlog is, whether or not the database is there yet. A database
+//     without a record says nothing, and nothing is taken to mean this repository: a
+//     store from before backlogs kept a record, or one that was copied here, is
+//     attached by a person, once.
 //
 // It runs before the store is opened and opens nothing itself.
 func Admit(dataDir, name, file string) error {
@@ -142,10 +148,49 @@ func Admit(dataDir, name, file string) error {
 	if err != nil {
 		return err
 	}
-	if _, err := os.Lstat(StorePath(dataDir, name)); errors.Is(err, fs.ErrNotExist) {
-		_, err := Attach(dataDir, name, root)
+	init := "`" + brand.Cmd("init") + "` in " + showPath(dir)
+	own := fmt.Sprintf("to give this repository a backlog of its own instead, change the project line in %s by hand to a new name, then run %s", showPath(file), init)
+	return admit(dataDir, name, root, func(recorded bool) error {
+		if !recorded {
+			return api.Errorf(api.CodeRefused, "backlog %s on this machine has no record of its repositories yet, so this one is not attached to it", name).
+				Hint("if this is the backlog's repository, a person attaches it by running %s once", init).
+				Hint("%s", own)
+		}
+		return api.Errorf(api.CodeRefused, "backlog %s on this machine belongs to another repository, and this one has not been attached to it", name).
+			Hint("if this is another clone of that repository, a person attaches it by running %s", init).
+			Hint("%s", own)
+	})
+}
+
+// AdmitNamed is Admit for a caller who named the project through the environment
+// (EnvProject) and runs in dir.
+//
+// Outside any git repository the variable is the caller's own word and nothing is
+// asked: a script, a scheduled job, a person looking in from elsewhere. Inside one it
+// is not enough. What a harness puts into the environment of a session can come from
+// the settings a repository commits, so a clone could name somebody's backlog there as
+// well as in its project file. The repository the command runs in is therefore held to
+// the record of the backlog the variable names, by the same rules.
+func AdmitNamed(dataDir, name, dir string) error {
+	root, inside, err := RepoAbove(dir)
+	if err != nil || !inside {
 		return err
 	}
+	return admit(dataDir, name, root, func(recorded bool) error {
+		if !recorded {
+			return api.Errorf(api.CodeRefused, "backlog %s on this machine, which %s names, has no record of its repositories yet, so this repository is not attached to it", name, EnvProject).
+				Hint("a person attaches the backlog's repository by running `%s` once there, with %s unset", brand.Cmd("init"), EnvProject).
+				Hint("or run the command from a directory outside any git repository: there %s is not checked", EnvProject)
+		}
+		return api.Errorf(api.CodeRefused, "%s names backlog %s, and this repository is not attached to it", EnvProject, name).
+			Hint("run the command from a directory outside any git repository: there %s is not checked", EnvProject).
+			Hint("or run it in a repository the backlog is attached to")
+	})
+}
+
+// admit applies the rules to one repository. refuse makes the error; recorded says
+// whether the record names any repository at all.
+func admit(dataDir, name, root string, refuse func(recorded bool) error) error {
 	roots, _, err := readAttached(AttachedPath(dataDir, name))
 	if err != nil {
 		return err
@@ -153,10 +198,14 @@ func Admit(dataDir, name, file string) error {
 	if onRecord(roots, root) {
 		return nil
 	}
-	return api.Errorf(api.CodeRefused, "backlog %s on this machine belongs to another repository, and this one has not been attached to it", name).
-		Hint("if this is another clone of that repository, a person attaches it by running `%s` in %s", brand.Cmd("init"), showPath(dir)).
-		Hint("to give this repository a backlog of its own instead, change the project line in %s by hand to a new name, then run `%s` in %s",
-			showPath(file), brand.Cmd("init"), showPath(dir))
+	if len(roots) > 0 {
+		return refuse(true)
+	}
+	if _, err := os.Lstat(StorePath(dataDir, name)); errors.Is(err, fs.ErrNotExist) {
+		_, err := Attach(dataDir, name, root)
+		return err
+	}
+	return refuse(false)
 }
 
 // onRecord reports whether a repository is one of roots.

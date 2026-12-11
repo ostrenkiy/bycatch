@@ -146,13 +146,21 @@ func (a *App) newClient(cfg *project.Config) (client.Client, error) {
 	if err != nil {
 		return nil, err
 	}
-	// The local store of a project that a project file named is used only from a
-	// repository the backlog is attached to, or by the command that creates it. A
-	// client is opened right before its first operation, so this is the last thing
-	// that happens before the store is opened, for every command and for the hooks.
-	// A server is not asked: its token is the gate.
-	if cfg.Server == "" && !cfg.FromEnv && cfg.File != "" {
-		if err := project.Admit(cfg.DataDir, cfg.Project, cfg.File); err != nil {
+	// A local store is used only from a repository the backlog is attached to, or by
+	// the command that creates it. A client is opened right before its first operation,
+	// so this is the last thing that happens before the store is opened, for every
+	// command and for the hooks. A project that the environment named is held to it
+	// inside a git repository and not outside one. A server is not asked: its token is
+	// the gate.
+	if cfg.Server == "" {
+		var err error
+		switch {
+		case cfg.FromEnv && cfg.Dir != "":
+			err = project.AdmitNamed(cfg.DataDir, cfg.Project, cfg.Dir)
+		case !cfg.FromEnv && cfg.File != "":
+			err = project.Admit(cfg.DataDir, cfg.Project, cfg.File)
+		}
+		if err != nil {
 			cl.Close()
 			return nil, err
 		}

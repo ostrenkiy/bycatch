@@ -8,6 +8,7 @@
 package project
 
 import (
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -78,9 +79,13 @@ type Config struct {
 	Meta       api.Meta      // who is calling
 
 	// FromEnv says that the environment named the project (EnvProject), not the project
-	// file. Such a caller chose the backlog on purpose; a project that a file named is
-	// used only from a repository the backlog is attached to (Admit).
+	// file. A project that a file named is used only from a repository the backlog is
+	// attached to (Admit); one that the environment named is held to the same inside a
+	// git repository, and is the caller's own choice outside any (AdmitNamed).
 	FromEnv bool
+
+	// Dir is the working directory the configuration was resolved for.
+	Dir string
 }
 
 // Load resolves the whole configuration for a command run in cwd.
@@ -94,6 +99,7 @@ func Load(env Env, cwd string, host Host) (*Config, error) {
 		Root:    loc.Root,
 		File:    loc.File,
 		FromEnv: loc.FromEnv,
+		Dir:     filepath.Clean(cwd),
 		// Blank space around the token is not the token: a line end that came along
 		// from a file goes here, as it does around every other value.
 		Token:      strings.TrimSpace(env.Get(EnvToken)),

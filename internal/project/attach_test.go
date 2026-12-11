@@ -309,18 +309,81 @@ func TestAdmit(t *testing.T) {
 		}
 	})
 
-	t.Run("a database without a record is refused", func(t *testing.T) {
+	t.Run("a database without a record is refused, in words of its own", func(t *testing.T) {
 		b := newAttachBed(t)
 		b.database(t)
-		wantError(t, Admit(b.data, attachProject, b.file), api.CodeRefused)
+		init := "`" + brand.Cmd("init") + "` in " + b.mine
+		check := func(what string) {
+			t.Helper()
+			e := wantError(t, Admit(b.data, attachProject, b.file), api.CodeRefused)
+			if e.Code.ExitCode() != 5 {
+				t.Errorf("%s: exit code %d, want 5", what, e.Code.ExitCode())
+			}
+			// Nothing says that it is somebody else's: a store from before backlogs
+			// kept a record, or one that was copied here, is most likely the caller's.
+			if !strings.Contains(e.Message, "backlog "+attachProject+" on this machine has no record of its repositories yet") || strings.Contains(e.Message, "another repository") {
+				t.Errorf("%s: the message is %q", what, e.Message)
+			}
+			if len(e.Hints) != 2 || !strings.Contains(e.Hints[0], "a person attaches it by running "+init+" once") || !strings.Contains(e.Hints[1], "a backlog of its own") {
+				t.Errorf("%s: the hints are %q", what, e.Hints)
+			}
+		}
+		check("no record")
 		if _, err := os.Stat(AttachedPath(b.data, attachProject)); !os.IsNotExist(err) {
 			t.Errorf("the refused command wrote a record (stat: %v)", err)
 		}
 		// The same with a record that names nobody.
 		repoWrite(t, AttachedPath(b.data, attachProject), "")
-		wantError(t, Admit(b.data, attachProject, b.file), api.CodeRefused)
+		check("an empty record")
 		repoWrite(t, AttachedPath(b.data, attachProject), "\n\n")
-		wantError(t, Admit(b.data, attachProject, b.file), api.CodeRefused)
+		check("a record of empty lines")
+		// What the hint says a person does, init, is Attach: then the repository is in.
+		if _, err := Attach(b.data, attachProject, b.mineRoot); err != nil {
+			t.Fatal(err)
+		}
+		if err := Admit(b.data, attachProject, b.file); err != nil {
+			t.Errorf("after it was attached: %v", err)
+		}
+		// And the clone is told that the backlog is another repository's, as ever.
+		e := wantError(t, Admit(b.data, attachProject, b.theirFile), api.CodeRefused)
+		if !strings.Contains(e.Message, "belongs to another repository") {
+			t.Errorf("the clone, once a record is there: %q", e.Message)
+		}
+	})
+
+	t.Run("a record that names other repositories counts without a database", func(t *testing.T) {
+		b := newAttachBed(t)
+		// The record is there and the database is not: init was interrupted, or the
+		// database was deleted to start over. The backlog is still its repository's.
+		if _, err := Attach(b.data, attachProject, b.mineRoot); err != nil {
+			t.Fatal(err)
+		}
+		before := b.record(t)
+		e := wantError(t, Admit(b.data, attachProject, b.theirFile), api.CodeRefused)
+		if !strings.Contains(e.Message, "belongs to another repository") {
+			t.Errorf("the message is %q", e.Message)
+		}
+		if got := b.record(t); got != before {
+			t.Errorf("the refused command changed the record: %q", got)
+		}
+		if _, err := os.Stat(StorePath(b.data, attachProject)); !os.IsNotExist(err) {
+			t.Errorf("a database appeared (stat: %v)", err)
+		}
+		// The repository on the record goes on, and creates the database.
+		if err := Admit(b.data, attachProject, b.file); err != nil {
+			t.Errorf("the repository on the record: %v", err)
+		}
+		// A record that names nobody is no record: with no database either, this is
+		// a first use.
+		for _, empty := range []string{"", "\n"} {
+			repoWrite(t, AttachedPath(b.data, attachProject), empty)
+			if err := Admit(b.data, attachProject, b.theirFile); err != nil {
+				t.Errorf("a first use with the record %q: %v", empty, err)
+			}
+			if roots, err := Attached(b.data, attachProject); err != nil || len(roots) != 1 || roots[0] != filepath.Join(b.theirs, ".git") {
+				t.Errorf("the record after a first use: %q, %v", roots, err)
+			}
+		}
 	})
 
 	t.Run("a record that cannot be read lets nobody in", func(t *testing.T) {
@@ -364,6 +427,107 @@ func TestAdmit(t *testing.T) {
 		}
 		wantError(t, Admit(data, attachProject, two), api.CodeRefused)
 	})
+}
+
+// The variable that names a project is the caller's own word outside any git repository
+// and is checked inside one: what a harness puts into a session's environment can come
+// from settings the repository commits.
+func TestAdmitNamed(t *testing.T) {
+	b := newAttachBed(t)
+	outside := filepath.Join(filepath.Dir(b.mine), "elsewhere", "deep")
+	if err := os.MkdirAll(outside, 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	// Outside any repository nothing is asked and nothing is written, whatever is there.
+	if err := AdmitNamed(b.data, attachProject, outside); err != nil {
+		t.Fatalf("outside any repository, nothing there yet: %v", err)
+	}
+	if _, err := os.Stat(b.data); !os.IsNotExist(err) {
+		t.Errorf("a caller outside any repository had something written for it (stat: %v)", err)
+	}
+
+	// Inside one, a first use attaches the repository, as it does for a project file.
+	if err := AdmitNamed(b.data, attachProject, filepath.Join(b.mine, "src")); err != nil {
+		t.Fatalf("a first use inside a repository: %v", err)
+	}
+	if got := b.record(t); got != b.mineRoot+"\n" {
+		t.Errorf("the record holds %q, want %q", got, b.mineRoot+"\n")
+	}
+	b.database(t)
+
+	// The attached repository, from any directory and worktree of it; and anywhere
+	// outside a repository.
+	wt := filepath.Join(filepath.Dir(b.mine), "myshop-wt")
+	repoWorktree(t, b.mineRoot, wt, "wt")
+	for _, dir := range []string{b.mine, filepath.Join(b.mine, "src"), wt, outside} {
+		if err := AdmitNamed(b.data, attachProject, dir); err != nil {
+			t.Errorf("AdmitNamed in %s: %v", dir, err)
+		}
+	}
+
+	// The clone: the variable is not enough.
+	sub := filepath.Join(b.theirs, "pkg")
+	if err := os.MkdirAll(sub, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, dir := range []string{b.theirs, sub} {
+		e := wantError(t, AdmitNamed(b.data, attachProject, dir), api.CodeRefused)
+		if e.Code.ExitCode() != 5 || e.Message != EnvProject+" names backlog "+attachProject+", and this repository is not attached to it" {
+			t.Errorf("in %s: exit %d, %q", dir, e.Code.ExitCode(), e.Message)
+		}
+		if len(e.Hints) != 2 || !strings.Contains(e.Hints[0], "from a directory outside any git repository") || !strings.Contains(e.Hints[1], "in a repository the backlog is attached to") {
+			t.Errorf("in %s: the hints are %q", dir, e.Hints)
+		}
+		if strings.Contains(e.Message+strings.Join(e.Hints, " "), b.mine) {
+			t.Errorf("the refusal names the repository the backlog belongs to: %+v", e)
+		}
+	}
+	if got := b.record(t); got != b.mineRoot+"\n" {
+		t.Errorf("the refused commands changed the record: %q", got)
+	}
+	// Without the database as well: the record says whose the backlog is.
+	if err := os.Remove(StorePath(b.data, attachProject)); err != nil {
+		t.Fatal(err)
+	}
+	wantError(t, AdmitNamed(b.data, attachProject, b.theirs), api.CodeRefused)
+	b.database(t)
+
+	// A database without a record: in words of its own here too.
+	if err := os.Remove(AttachedPath(b.data, attachProject)); err != nil {
+		t.Fatal(err)
+	}
+	e := wantError(t, AdmitNamed(b.data, attachProject, b.mine), api.CodeRefused)
+	if !strings.Contains(e.Message, "has no record of its repositories yet") || !strings.Contains(e.Message, EnvProject) || strings.Contains(e.Message, "another repository") ||
+		!strings.Contains(e.Hints[0], "`"+brand.Cmd("init")+"` once there") {
+		t.Errorf("a database without a record: %+v", e)
+	}
+	if err := AdmitNamed(b.data, attachProject, outside); err != nil {
+		t.Errorf("outside any repository, a database without a record: %v", err)
+	}
+
+	// A `.git` that cannot be followed is still a repository to be inside of: its
+	// identity is the top of that working tree, from every directory below it, which is
+	// what init attaches there.
+	odd := filepath.Join(filepath.Dir(b.mine), "odd")
+	repoWrite(t, filepath.Join(odd, ".git"), "gitdir: /nowhere\n")
+	if err := os.MkdirAll(filepath.Join(odd, "a", "b"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Attach(b.data, attachProject, b.mineRoot); err != nil {
+		t.Fatal(err)
+	}
+	wantError(t, AdmitNamed(b.data, attachProject, filepath.Join(odd, "a", "b")), api.CodeRefused)
+	top, err := RepoRoot(odd)
+	if err != nil || top != odd {
+		t.Fatalf("RepoRoot(%s) = %s, %v", odd, top, err)
+	}
+	if _, err := Attach(b.data, attachProject, top); err != nil {
+		t.Fatal(err)
+	}
+	if err := AdmitNamed(b.data, attachProject, filepath.Join(odd, "a", "b")); err != nil {
+		t.Errorf("below the top of an attached working tree whose .git is not followed: %v", err)
+	}
 }
 
 // A file system that ignores case has more than one real path for a directory. A

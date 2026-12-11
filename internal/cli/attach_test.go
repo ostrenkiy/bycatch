@@ -149,19 +149,70 @@ func TestAttachCheck(t *testing.T) {
 		t.Errorf("the record after the clone's commands: %q", got)
 	}
 
-	// The environment names the backlog on purpose: no check, from anywhere.
+	// The variable that names the backlog. Outside any git repository it is the
+	// caller's own word: no check. Inside one it is not enough, since a repository's
+	// committed harness settings can set it: the clone is refused as before, in words
+	// that say what named the backlog, and the attached repository goes on.
 	b.x.Env[project.EnvProject] = testProject
-	for _, dir := range []string{b.theirs, b.x.Env["HOME"]} {
-		if err := os.MkdirAll(dir, 0o755); err != nil {
-			t.Fatal(err)
-		}
+	outside := b.x.Env["HOME"]
+	if err := os.MkdirAll(outside, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, dir := range []string{outside, b.mine, sub} {
 		if r := b.in(dir, "ready"); r.Code != api.ExitOK || !strings.Contains(r.Stdout, attachTitle) {
 			t.Errorf("with %s set, in %s: exit %d\n%s%s", project.EnvProject, dir, r.Code, r.Stdout, r.Stderr)
 		}
 	}
+	named := "error: " + project.EnvProject + " names backlog " + testProject + ", and this repository is not attached to it\n" +
+		"  try: run the command from a directory outside any git repository: there " + project.EnvProject + " is not checked\n" +
+		"  try: or run it in a repository the backlog is attached to\n"
+	for _, args := range [][]string{{"ready"}, {"export"}, {"add", "Planted from the clone"}, {"query", "SELECT title FROM tasks"}} {
+		r := b.in(b.theirs, args...)
+		if r.Code != api.ExitRefused || r.Stdout != "" || r.Stderr != named {
+			t.Errorf("with %s set, %s in the clone: exit %d, want %d\n--- stdout\n%s--- stderr\n%s--- want stderr\n%s",
+				project.EnvProject, strings.Join(args, " "), r.Code, api.ExitRefused, r.Stdout, r.Stderr, named)
+		}
+	}
+	// The hooks follow the same rule, and still never fail.
+	start := b.hook(hookStart, b.theirs)
+	if want := brand.Name + " backlog state unavailable: " + project.EnvProject + " names backlog " + testProject + ", and this repository is not attached to it: " +
+		"run the command from a directory outside any git repository: there " + project.EnvProject + " is not checked\n"; start.Code != api.ExitOK || start.Stdout != want || start.Stderr != "" {
+		t.Errorf("session-start in the clone with %s set: exit %d\n--- stdout\n%s--- want\n%s--- stderr\n%s", project.EnvProject, start.Code, start.Stdout, want, start.Stderr)
+	}
+	if end := b.hook(hookEnd, b.theirs); end.Code != api.ExitOK || end.Stdout != "" || strings.Contains(end.Stderr, attachTitle) {
+		t.Errorf("session-end in the clone with %s set: exit %d, stdout %q, stderr %q", project.EnvProject, end.Code, end.Stdout, end.Stderr)
+	}
 	delete(b.x.Env, project.EnvProject)
+	oneJSON(t, b.in(b.mine, "ready", "--json").Stdout, &ready)
+	if ready.Total != 1 {
+		t.Errorf("the backlog after the clone named it through the environment: %+v", ready)
+	}
 	if got := b.record(t); got != mineRoot+"\n" {
-		t.Errorf("a command that named the backlog itself changed the record: %q", got)
+		t.Errorf("commands that named the backlog through the environment changed the record: %q", got)
+	}
+
+	// The record counts without the database: with the database gone, the clone does
+	// not get to create the backlog anew and attach itself.
+	stores, err := filepath.Glob(project.StorePath(b.data, testProject) + "*")
+	if err != nil || len(stores) == 0 {
+		t.Fatalf("the store's files: %v, %v", stores, err)
+	}
+	for _, f := range stores {
+		if err := os.Remove(f); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if r := b.in(b.theirs, "ready"); r.Code != api.ExitRefused || r.Stdout != "" || r.Stderr != b.refusal() {
+		t.Errorf("the clone, with a record and no database: exit %d\n%s%s", r.Code, r.Stdout, r.Stderr)
+	}
+	if _, err := os.Stat(project.StorePath(b.data, testProject)); !os.IsNotExist(err) {
+		t.Errorf("the refused command created a database (stat: %v)", err)
+	}
+	if got := b.record(t); got != mineRoot+"\n" {
+		t.Errorf("the record after that: %q", got)
+	}
+	if r := b.in(b.mine, "add", attachTitle, "--done-when", "passes 50 runs"); r.Code != api.ExitOK {
+		t.Fatalf("the repository on the record, creating the database again: exit %d\n%s%s", r.Code, r.Stdout, r.Stderr)
 	}
 
 	// A database without a record: nothing says whose it is, so not even the repository
@@ -169,8 +220,18 @@ func TestAttachCheck(t *testing.T) {
 	if err := os.Remove(project.AttachedPath(b.data, testProject)); err != nil {
 		t.Fatal(err)
 	}
-	if r := b.in(b.mine, "ready"); r.Code != api.ExitRefused || r.Stdout != "" || !strings.Contains(r.Stderr, "`"+brand.Cmd("init")+"` in "+b.mine) {
-		t.Errorf("a database without a record: exit %d\n%s%s", r.Code, r.Stdout, r.Stderr)
+	// It is not said to be another repository's: most likely it is this one's, from
+	// before backlogs kept a record.
+	noRecord := "error: backlog " + testProject + " on this machine has no record of its repositories yet, so this one is not attached to it\n" +
+		"  try: if this is the backlog's repository, a person attaches it by running `" + brand.Cmd("init") + "` in " + b.mine + " once\n" +
+		"  try: to give this repository a backlog of its own instead, change the project line in " + filepath.Join(b.mine, brand.ProjectFile()) + " by hand to a new name, then run `" + brand.Cmd("init") + "` in " + b.mine + "\n"
+	if r := b.in(b.mine, "ready"); r.Code != api.ExitRefused || r.Stdout != "" || r.Stderr != noRecord {
+		t.Errorf("a database without a record: exit %d\n--- stdout\n%s--- stderr\n%s--- want stderr\n%s", r.Code, r.Stdout, r.Stderr, noRecord)
+	}
+	if r := b.hook(hookStart, b.mine); r.Code != api.ExitOK || r.Stderr != "" ||
+		r.Stdout != brand.Name+" backlog state unavailable: backlog "+testProject+" on this machine has no record of its repositories yet, so this one is not attached to it: "+
+			"if this is the backlog's repository, a person attaches it by running `"+brand.Cmd("init")+"` in "+b.mine+" once\n" {
+		t.Errorf("session-start on a database without a record: exit %d\n%s%s", r.Code, r.Stdout, r.Stderr)
 	}
 	if _, err := os.Stat(project.AttachedPath(b.data, testProject)); !os.IsNotExist(err) {
 		t.Errorf("the refused command wrote a record (stat: %v)", err)
@@ -180,6 +241,46 @@ func TestAttachCheck(t *testing.T) {
 	}
 	if r := b.in(b.mine, "ready"); r.Code != api.ExitOK || !strings.Contains(r.Stdout, attachTitle) {
 		t.Errorf("after init attached it again: exit %d\n%s%s", r.Code, r.Stdout, r.Stderr)
+	}
+}
+
+// init opens the store it has just attached, whatever the variable says: the variable is
+// set aside for init's own project, and the repository is on that project's record.
+func TestAttachInitWithTheVariableSet(t *testing.T) {
+	b := newAttachBed(t)
+	if r := b.in(b.mine, "add", attachTitle, "--done-when", "passes 50 runs"); r.Code != api.ExitOK {
+		t.Fatalf("exit %d\n%s", r.Code, r.Stderr)
+	}
+	for _, name := range []string{"some-other-backlog", testProject} {
+		b.x.Env[project.EnvProject] = name
+		r := b.in(b.theirs, "init", "--only", "project", "--json")
+		var res api.InitResult
+		oneJSON(t, r.Stdout, &res)
+		last := res.Actions[len(res.Actions)-1]
+		if r.Code != api.ExitOK || r.Stderr != "" || res.Project != testProject || last.Path != project.StorePath(b.data, testProject) ||
+			last.Action == setup.ActionSkipped || !strings.Contains(last.Note, "already holds work") {
+			t.Errorf("init with %s=%s: exit %d, stderr %q, the store's line %+v", project.EnvProject, name, r.Code, r.Stderr, last)
+		}
+		// The remark about the variable says what it now means inside a repository.
+		remark := strings.Join(res.Next, "\n")
+		if said := strings.Contains(remark, "refused unless that backlog is attached to the repository as well"); said != (name != testProject) {
+			t.Errorf("init with %s=%s: the steps left for a person:\n%s", project.EnvProject, name, remark)
+		}
+	}
+	// The clone is attached now, so the variable naming that backlog works in it; one
+	// that names a backlog nobody made yet is a first use, as a project file's would be.
+	if r := b.in(b.theirs, "ready"); r.Code != api.ExitOK || !strings.Contains(r.Stdout, attachTitle) {
+		t.Errorf("ready in the attached clone with the variable set: exit %d\n%s%s", r.Code, r.Stdout, r.Stderr)
+	}
+	b.x.Env[project.EnvProject] = "some-other-backlog"
+	if r := b.in(b.theirs, "ready"); r.Code != api.ExitOK {
+		t.Errorf("a first use through the variable: exit %d\n%s%s", r.Code, r.Stdout, r.Stderr)
+	}
+	if data, err := os.ReadFile(project.AttachedPath(b.data, "some-other-backlog")); err != nil || string(data) != filepath.Join(b.theirs, ".git")+"\n" {
+		t.Errorf("the record of the backlog the variable created: %q, %v", data, err)
+	}
+	if r := b.in(b.mine, "ready"); r.Code != api.ExitRefused {
+		t.Errorf("another repository naming that backlog through the variable: exit %d\n%s%s", r.Code, r.Stdout, r.Stderr)
 	}
 }
 

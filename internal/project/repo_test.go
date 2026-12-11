@@ -110,6 +110,25 @@ func TestRepoRoot(t *testing.T) {
 		})
 	}
 
+	// RepoAbove is the same question asked from a working directory, with one answer
+	// more: in no repository at all.
+	for _, tt := range tests {
+		dir := filepath.Join(root, filepath.FromSlash(tt.dir))
+		got, inside, err := RepoAbove(dir)
+		if strings.HasPrefix(tt.name, "no git at all") {
+			if err != nil || inside || got != "" {
+				t.Errorf("RepoAbove(%s) = %q, inside %v, %v; want outside any repository", dir, got, inside, err)
+			}
+			continue
+		}
+		if want := filepath.Join(root, filepath.FromSlash(tt.want)); err != nil || !inside || got != want {
+			t.Errorf("RepoAbove(%s) = %q, inside %v, %v; want %s", dir, got, inside, err, want)
+		}
+	}
+	if _, _, err := RepoAbove("repo"); err == nil {
+		t.Error("a relative working directory was given an answer")
+	}
+
 	// A path that is not clean is the same directory.
 	if got := repoRoot(t, filepath.Join(root, "repo", "a")+string(filepath.Separator)+".."+string(filepath.Separator)+"a"); got != common {
 		t.Errorf("an unclean path: %s", got)
@@ -210,6 +229,11 @@ func TestRepoRootOfAMalformedGit(t *testing.T) {
 			for _, dir := range []string{b.dir, filepath.Join(b.dir, "sub", "dir")} {
 				if got := repoRoot(t, dir); got != dir {
 					t.Errorf("RepoRoot(%s) = %s, want the directory itself", dir, got)
+				}
+				// From a working directory it is a repository all the same, never the
+				// one that was claimed: the top of this working tree.
+				if got, inside, err := RepoAbove(dir); err != nil || !inside || got != b.dir {
+					t.Errorf("RepoAbove(%s) = %q, inside %v, %v; want the top of the working tree %s", dir, got, inside, err, b.dir)
 				}
 			}
 		})

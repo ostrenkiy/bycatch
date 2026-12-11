@@ -212,8 +212,7 @@ type Location struct {
 	File     string // path of the project file, or empty
 	ClaimTTL string // from the file, unparsed
 
-	// FromEnv says that the environment named the project, not the project file: the
-	// caller chose the backlog on purpose, whatever repository the command runs in.
+	// FromEnv says that the environment named the project, not the project file.
 	FromEnv bool
 }
 

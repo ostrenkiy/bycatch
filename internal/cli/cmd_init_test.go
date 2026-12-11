@@ -442,7 +442,8 @@ func TestInitReportsOnTheFilesProjectNotTheEnvironments(t *testing.T) {
 		t.Fatalf("exit %d, project %q, opened %q", r.Code, res.Project, x.Opened[0].Project)
 	}
 	want := project.EnvProject + ` is set to "from-the-environment" in this environment and takes precedence over ` + brand.ProjectFile() +
-		`: commands run here use that backlog, not "p", until it is unset.`
+		`: commands run here use that backlog, not "p", until it is unset.` +
+		` Inside a git repository they are refused unless that backlog is attached to the repository as well; this run attached "p" only.`
 	if last := res.Next[len(res.Next)-1]; last != want {
 		t.Errorf("the last step = %q\nwant            %q", last, want)
 	}

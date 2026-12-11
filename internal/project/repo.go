@@ -77,23 +77,62 @@ func checkRoot(root string) error {
 	return nil
 }
 
+// RepoAbove returns the identity of the git repository that dir is in, for a caller
+// who named its project through the environment and has no project file to start from.
+// inside is false when no `.git` is found above dir: the directory is in no repository.
+//
+// The identity is RepoRoot's: the real path of the common directory. Where the `.git`
+// that was found cannot be followed, it is the real path of the directory that holds
+// it, the top of that working tree, which is what RepoRoot gives a project file there.
+func RepoAbove(dir string) (root string, inside bool, err error) {
+	if !filepath.IsAbs(dir) {
+		return "", false, api.Errorf(api.CodeInternal, "the working directory %q is not an absolute path", dir).
+			Hint("run the command again from a directory that exists")
+	}
+	path, info, found := findGit(filepath.Clean(dir))
+	if !found {
+		return "", false, nil
+	}
+	root = commonDirOf(path, info)
+	if root == "" {
+		top := filepath.Dir(path)
+		if root, err = filepath.EvalSymlinks(top); err != nil {
+			return "", true, api.Errorf(api.CodeInternal, "cannot resolve the path of %s: %v", showPath(top), reason(err)).
+				Hint("check that the directory and every directory above it can be read by the user who runs the command")
+		}
+	}
+	if err := checkRoot(root); err != nil {
+		return "", true, err
+	}
+	return root, true, nil
+}
+
 // gitCommonDir walks up from dir to the first `.git` and returns the real path of the
 // common directory it stands for, or "" when there is none or it cannot be followed.
 // The first `.git` decides: one that cannot be followed is not walked past, to a
 // repository further up that merely contains this one.
 func gitCommonDir(dir string) string {
+	path, info, found := findGit(dir)
+	if !found {
+		return ""
+	}
+	return commonDirOf(path, info)
+}
+
+// findGit walks up from dir to the first `.git`, whatever it is.
+func findGit(dir string) (path string, info fs.FileInfo, found bool) {
 	for {
 		path := filepath.Join(dir, gitName)
 		info, err := os.Lstat(path)
 		switch {
 		case err == nil:
-			return commonDirOf(path, info)
+			return path, info, true
 		case !errors.Is(err, fs.ErrNotExist) && !errors.Is(err, fs.ErrPermission):
-			return ""
+			return "", nil, false
 		}
 		parent := filepath.Dir(dir)
 		if parent == dir {
-			return ""
+			return "", nil, false
 		}
 		dir = parent
 	}

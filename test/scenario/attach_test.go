@@ -128,6 +128,36 @@ func TestAttachACloneThatCarriesTheNameOfABacklog(t *testing.T) {
 	}
 	convCheckHints(t, convBy(clone, "ready"), e)
 
+	// The clone can do one thing more without anyone doing anything unusual: its
+	// committed harness settings can put the variable that names a project into the
+	// session's environment. Inside a repository the variable is checked like the
+	// project file, so the session gets as little as before.
+	clone.Env(project.EnvProject, w.Project)
+	named := project.EnvProject + " names backlog " + w.Project + ", and this repository is not attached to it"
+	for _, cwd := range []string{clone.Dir, sub} {
+		r := attachHook(t, clone, "session-start", cwd).OK()
+		if strings.Count(r.Stdout, "\n") != 1 || !strings.HasPrefix(r.Stdout, brand.Name+" backlog state unavailable: "+named+": ") || r.Stderr != "" {
+			t.Errorf("session-start in %s with %s set:\n--- stdout\n%s--- stderr\n%s", cwd, project.EnvProject, r.Stdout, r.Stderr)
+		}
+		attachShowsNothing(t, "the session-start hook with the variable set", r, owner)
+	}
+	for _, args := range [][]string{{"ready"}, {"prime"}, {"export"}, {"query", "SELECT id, title FROM tasks"}, {"add", "Planted through the variable"}, {"claim", "--next"}} {
+		r := clone.Run(args...).Exit(api.ExitRefused)
+		if r.Stdout != "" || !strings.HasPrefix(r.Stderr, "error: "+named+"\n") {
+			t.Errorf("%s in the clone with %s set:\n--- stdout\n%s--- stderr\n%s", convLine(args), project.EnvProject, r.Stdout, r.Stderr)
+		}
+		attachShowsNothing(t, convLine(args)+" with the variable set", r, owner)
+	}
+	e = convFails(t, convBy(clone, "ready"), api.CodeRefused)
+	if e.Message != named || len(e.Hints) != 2 {
+		t.Errorf("the refusal with the variable set: %+v", e)
+	}
+	convCheckHints(t, convBy(clone, "ready"), e)
+	if end := attachHook(t, clone, "session-end", clone.Dir).OK(); end.Stdout != "" {
+		t.Errorf("session-end with the variable set printed %q", end.Stdout)
+	}
+	clone.Env(project.EnvProject, "")
+
 	// The session ends. Its hook prints nothing and exits 0.
 	end := attachHook(t, clone, "session-end", clone.Dir).OK()
 	if end.Stdout != "" {

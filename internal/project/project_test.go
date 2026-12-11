@@ -1263,7 +1263,7 @@ func TestLoad(t *testing.T) {
 			t.Fatal(err)
 		}
 		want := Config{
-			Project: "plain-0001", Root: filepath.Join(root, "plain"), File: filepath.Join(root, "plain", file),
+			Project: "plain-0001", Root: filepath.Join(root, "plain"), File: filepath.Join(root, "plain", file), Dir: filepath.Join(root, "plain"),
 			DataDir: "/data", ClaimTTL: DefaultClaimTTL, Meta: api.Meta{Actor: "ana", Kind: "person", Session: "s-1"},
 		}
 		if *cfg != want {

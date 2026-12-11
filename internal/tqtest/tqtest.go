@@ -25,7 +25,9 @@
 // The record is written whatever is there already. A store that a test wrote itself has
 // none (internal/seed writes the database alone): the actors can use it all the same,
 // whether they were made before it was written or after. Stranger makes the one kind of
-// actor that is not attached. In Served mode nothing is recorded: the server lets in
+// actor that is not attached. The variable that names a project is checked the same way
+// inside a git repository and not outside one; the actors' directories are outside any,
+// unless the tests keep their temp directory in a checkout. In Served mode nothing is recorded: the server lets in
 // whoever holds its token.
 //
 // Processes get a small, fixed environment, never the test's own: nothing of the
@@ -278,9 +280,10 @@ func (w *World) Codex(session string) *Actor {
 // store is not attached to: a directory with the same project file and a .git directory
 // of its own, which the harness does not record. It is what a clone of somebody else's
 // repository is that carries this backlog's name. In Local mode its commands are refused
-// (exit 5) once the store exists, until `init` is run in its directory; where no store
-// exists yet, its first command creates the backlog and attaches it by doing so. In
-// Served mode it works like any other actor.
+// (exit 5) once the store exists or the world has an attached actor, until `init` is
+// run in its directory, and naming the project through the environment does not get it
+// past that; in a world with neither, its first command creates the backlog and
+// attaches it by doing so. In Served mode it works like any other actor.
 func (w *World) Stranger(name, kind, session string) *Actor {
 	w.t.Helper()
 	return w.makeActor(name, map[string]string{

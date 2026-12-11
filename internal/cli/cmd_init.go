@@ -136,8 +136,8 @@ func initInstall(c *Context, opts setup.Options) error {
 	}
 	if name := c.Env.Get(project.EnvProject); name != "" && name != res.Project {
 		res.Next = append(res.Next, fmt.Sprintf(
-			"%s is set to %q in this environment and takes precedence over %s: commands run here use that backlog, not %q, until it is unset.",
-			project.EnvProject, name, brand.ProjectFile(), res.Project))
+			"%s is set to %q in this environment and takes precedence over %s: commands run here use that backlog, not %q, until it is unset. Inside a git repository they are refused unless that backlog is attached to the repository as well; this run attached %q only.",
+			project.EnvProject, name, brand.ProjectFile(), res.Project, res.Project))
 	}
 
 	if err := initPrint(c, res); err != nil {
@@ -391,6 +391,12 @@ func initStore(c *Context, res api.InitResult) (*api.InitAction, error) {
 	cfg, err := initConfig(c, res.Root, res.Project)
 	if err != nil {
 		return nil, err
+	}
+	// initConfig names the project through the environment, to set this shell's own
+	// choice aside. The store is still opened as the project file's: by the repository
+	// initAttach has just put on the record, under the identity it used there.
+	if cfg.File != "" && filepath.Dir(cfg.File) == filepath.Clean(res.Root) {
+		cfg.FromEnv = false
 	}
 	act := &api.InitAction{Path: cfg.Server, Action: setup.ActionUnchanged}
 	what := fmt.Sprintf("backlog %s on this server", cfg.Project)
