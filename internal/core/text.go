@@ -25,17 +25,19 @@ import (
 // both kinds. Apart from that the text is the caller's and is stored as written.
 //
 // Each kind has a size limit, checked here with the rest. A single-line field holds at
-// most maxLineChars characters. A multi-line field holds at most storedTextLimit bytes:
-// the largest value the query connection reads (store.QueryValueLimit), so that every
-// text stored can be read back with query. What the engine writes on its own from such
-// texts (a merge note, an event's data) is cut to the same limit with the cut mark
+// most maxLineChars characters. A multi-line field holds at most storedTextLimit bytes,
+// a quarter of the largest value the query connection reads (store.QueryValueLimit):
+// query must read every stored text back, and SQLite holds a whole row it sorts (the
+// ready view sorts rows of tasks) to that limit too, so a row of several long fields,
+// a why and an evidence, has to fit as well. What the engine writes on its own from
+// such texts (a merge note, an event's data) is cut to the same limit with the cut mark
 // (fitStored, fitData) rather than failing the operation.
 
 const (
 	// maxLineChars is the most characters a single-line field holds.
 	maxLineChars = 1000
-	// storedTextLimit is the most bytes any stored text holds.
-	storedTextLimit = store.QueryValueLimit
+	// storedTextLimit is the most bytes any stored text holds: 256 KiB.
+	storedTextLimit = store.QueryValueLimit / 4
 )
 
 // isControl reports whether r is a control character: Unicode category Cc, which is C0

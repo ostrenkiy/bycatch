@@ -652,10 +652,11 @@ func TestStoredTextColumnsCoverTheSchema(t *testing.T) {
 	}
 }
 
-// Decided with the design owner: no stored text may be larger than query can read
-// (store.QueryValueLimit, 1 MiB), so that SELECT * on any view works whatever was
-// written. A multi-line field over that is a usage error that names the field and the
-// limit. Single-line fields had no limit before; they hold at most 1000 characters.
+// Decided with the design owner: every stored text can be read back with query, whose
+// values, and the whole rows it sorts, are at most store.QueryValueLimit (1 MiB), so
+// that SELECT * on any view works whatever was written. A multi-line field holds at
+// most 256 KiB, which leaves room for a row of several; one over that is a usage error
+// that names the field and the limit. Single-line fields had no limit before; they hold at most 1000 characters.
 // What the engine derives from such texts (a merge note, an event's data) is cut to the
 // limit, with the cut mark, and the operation goes through.
 
@@ -686,7 +687,7 @@ func TestEveryStoredTextFieldHasASizeLimit(t *testing.T) {
 			case singleLine:
 				text, limit = lineAtLimit(maxLineChars+1), "1000"
 			case manyLines:
-				text, limit = atLimit(storedTextLimit+1), "1 MiB"
+				text, limit = atLimit(storedTextLimit+1), "256 KiB"
 			case word:
 				text = strings.Repeat("w", maxLineChars+1)
 			default:
@@ -783,6 +784,8 @@ func TestDerivedTextIsCutToTheLimit(t *testing.T) {
 	// event carries the long texts, cut.
 	a.claim(task)
 	ok[api.DoneResult](a, api.OpDone, api.DoneArgs{Task: task, Outcome: lineAtLimit(maxLineChars), Evidence: big})
+	// A row with a why and an evidence at the limit still sorts whole.
+	checkStoredSizes(t, w, "done with a long why and evidence")
 	a.reopen(task, big)
 	for _, op := range []string{"done", "reopen"} {
 		data := w.one(`SELECT data FROM event WHERE task_id = ? AND op = ?`, num(task), op)
@@ -798,13 +801,8 @@ func TestDerivedTextIsCutToTheLimit(t *testing.T) {
 }
 
 // checkStoredSizes holds a store to the limit: no text column holds more than query can
-// read, every event's data is JSON, and every view and full-text table reads whole.
-//
-// Except ready: its ORDER BY sorts whole rows of tasks, and SQLite holds a row it sorts
-// to the same limit as a value, so a ready task whose why is within some kilobytes of
-// the limit (the rest of its row: title, origin, timestamps) cannot be listed in that
-// order. The same holds for any statement that sorts whole rows. The limit decided on
-// is per value; this is left to the design owner.
+// read, every event's data is JSON, and every view and full-text table reads whole,
+// ready too, whose ORDER BY sorts whole rows of tasks.
 func checkStoredSizes(t *testing.T, w *world, after string) {
 	t.Helper()
 	for _, c := range storedTextColumns {
@@ -817,12 +815,16 @@ func checkStoredSizes(t *testing.T, w *world, after string) {
 	}
 	a := w.agent("reader")
 	views := strings.Split(strings.ReplaceAll(queryViews, " and ", ", "), ", ")
+	var stmts []string
 	for _, v := range append(views, "task_search", "lesson_search") {
-		if v == "ready" {
-			continue
-		}
-		if _, e := call[api.QueryResult](a, api.OpQuery, api.QueryArgs{SQL: "SELECT * FROM " + v, Limit: 1000}); e != nil {
-			t.Errorf("after %s: SELECT * FROM %s: %s", after, v, e.Message)
+		stmts = append(stmts, "SELECT * FROM "+v)
+	}
+	// Statements that sort whole rows, the widest ones included.
+	stmts = append(stmts, "SELECT * FROM tasks ORDER BY title", "SELECT * FROM notes ORDER BY created_at, body",
+		"SELECT * FROM events ORDER BY summary")
+	for _, sql := range stmts {
+		if _, e := call[api.QueryResult](a, api.OpQuery, api.QueryArgs{SQL: sql, Limit: 1000}); e != nil {
+			t.Errorf("after %s: %s: %s", after, sql, e.Message)
 		}
 	}
 }
