@@ -224,16 +224,19 @@ func (c *opCtx) undo(t *taskRow, because string) (*api.ReopenResult, error) {
 		summary = fmt.Sprintf("merge into %s undone by %s", ref(s), short(c.meta.Session))
 		// The alias goes, unless another report under the same title is still part of
 		// the survivor: a task still merged into it, or a report folded into it with
-		// add --dup-of. Those found the alias there and recorded none of their own.
-		if d.Alias != "" {
-			needed, err := c.aliasStillNeeded(s, t.ID, d.Alias)
-			if err != nil {
+		// add --dup-of. Those found the alias there and recorded none of their own;
+		// so the last of them to be undone takes it away, whichever merge added it.
+		alias := d.Alias
+		if alias == "" {
+			alias = t.Title
+		}
+		needed, err := c.aliasStillNeeded(s, t.ID, alias)
+		if err != nil {
+			return nil, err
+		}
+		if !needed {
+			if _, err := c.dropTags(s, "alias", []string{alias}); err != nil {
 				return nil, err
-			}
-			if !needed {
-				if _, err := c.dropTags(s, "alias", []string{d.Alias}); err != nil {
-					return nil, err
-				}
 			}
 		}
 		// Each link the merge moved goes back, if the survivor still has it.

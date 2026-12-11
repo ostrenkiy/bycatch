@@ -143,6 +143,9 @@ func TestQueryPlansDoNotScanTables(t *testing.T) {
 			t.Fatal(err)
 		}
 		check(t, st, "after ANALYZE")
+		if err := st.Close(); err != nil {
+			t.Fatal(err)
+		}
 	})
 	t.Run("a large store whose statistics say one row everywhere", func(t *testing.T) {
 		// What PRAGMA optimize used to record on a store of one task, met by a store

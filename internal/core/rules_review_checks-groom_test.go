@@ -127,6 +127,12 @@ func TestRule7UndoKeepsAnAliasAnotherMergeStillNeeds(t *testing.T) {
 		t.Errorf("after undoing the merge of %s, %s (still merged into %s) has lost its alias: aliases %v",
 			first, second, survivor, got)
 	}
+	// The last report under the title to be undone takes the alias with it, although
+	// its own merge found the alias there and added none.
+	a.reopen(second, "")
+	if got := a.show(survivor).Task.Aliases; len(got) != 0 {
+		t.Errorf("aliases after both merges were undone: %v", got)
+	}
 
 	// A report folded in under the title keeps the alias too.
 	other := a.file("Rotate the signing keys")

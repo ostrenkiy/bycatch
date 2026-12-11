@@ -170,8 +170,8 @@ func TestTimingOnTenThousandTasks(t *testing.T) {
 
 			// A store without planner statistics, as right after it was created...
 			report("no planner statistics", measure("a"))
-			// ...and one with them, as after any connection that wrote has closed: the
-			// plans must be good either way.
+			// ...and one with true statistics, as after somebody's ANALYZE on this
+			// connection: the plans must be good either way.
 			p, err := h.open(ctx, testProject)
 			if err != nil {
 				t.Fatal(err)
