@@ -32,12 +32,12 @@ const gitName = ".git"
 //
 //   - a directory is the common directory;
 //   - a file holding `gitdir: PATH` names the git directory of a linked worktree. Its
-//     `commondir` file names the common directory, and its `gitdir` file has to name
-//     this very `.git` file again, as git writes it. The second is what keeps the
-//     identity from being claimed: a `.git` file is one line of text that an archive
-//     can carry, and without the way back it could point at the repository of a backlog
-//     its author wants to read. The way back is inside that repository, where only its
-//     owner writes;
+//     `commondir` file names the common directory, its `gitdir` file has to name this
+//     very `.git` file again, as git writes it, and it has to lie where git puts it,
+//     directly in the `worktrees` directory of that common directory. The last two are
+//     what keeps the identity from being claimed: a `.git` file is one line of text
+//     that an archive can carry, and so is a git directory with a way back in it. Held
+//     to its place, the way back is inside the repository, where only its owner writes;
 //   - anything else under the name (a link, a pipe, a file that says something else, a
 //     git directory without `commondir`, as a submodule has) is not followed.
 //
@@ -152,7 +152,12 @@ func commonDirOf(path string, info fs.FileInfo) string {
 	if !ok || !found || target == "" {
 		return ""
 	}
-	gitDir := from(filepath.Dir(path), target)
+	// Its real path: the two paths read from it below start there, as they do for git,
+	// and its place is judged by it.
+	gitDir := realDir(from(filepath.Dir(path), target))
+	if gitDir == "" {
+		return ""
+	}
 
 	// The way back. Git keeps it current: a worktree that was moved by hand has it
 	// rewritten by the next git command run in it.
@@ -165,11 +170,27 @@ func commonDirOf(path string, info fs.FileInfo) string {
 		return ""
 	}
 
-	common, ok := readGitLine(filepath.Join(gitDir, "commondir"))
-	if !ok || common == "" {
+	line, ok = readGitLine(filepath.Join(gitDir, "commondir"))
+	if !ok || line == "" {
 		return ""
 	}
-	return realDir(from(gitDir, common))
+	common := realDir(from(gitDir, line))
+	if common == "" {
+		return ""
+	}
+	// The git directory of a worktree is where git makes it: <common>/worktrees/<name>.
+	// Without this the way back proves nothing, because the `.git` file chooses the
+	// directory it is looked for in: a tree could bring that directory along, way back
+	// included, with a `commondir` that names the repository next to it.
+	worktrees, err := os.Stat(filepath.Join(common, "worktrees"))
+	if err != nil {
+		return ""
+	}
+	parent, err := os.Stat(filepath.Dir(gitDir))
+	if err != nil || !os.SameFile(worktrees, parent) {
+		return ""
+	}
+	return common
 }
 
 // from resolves a path read from a git file: as it is when absolute, else against base.
