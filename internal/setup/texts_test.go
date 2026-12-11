@@ -1,6 +1,7 @@
 package setup
 
 import (
+	"errors"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -414,20 +415,213 @@ func TestHookCommands(t *testing.T) {
 	}
 }
 
-// DESIGN section 9: .codex/rules/tq.rules holds prefix_rule(pattern=["tq"], decision="allow").
+// DESIGN section 9: .codex/rules/tq.rules holds one prefix_rule per everyday command,
+// decision="allow", then the one line that keeps those rules to the command called by
+// its name, and nothing else. The comment at its top says what the file allows and why,
+// in two or three lines; the comment above the last line says what that line is for.
 func TestCodexRule(t *testing.T) {
-	var rules []string
-	for _, line := range strings.Split(strings.TrimSuffix(rulesText(), "\n"), "\n") {
-		if !strings.HasPrefix(line, "#") {
-			rules = append(rules, line)
-		}
-	}
-	if !reflect.DeepEqual(rules, []string{`prefix_rule(pattern=["tq"], decision="allow")`}) {
-		t.Errorf("the rule file holds %q besides comments", rules)
-	}
+	text := rulesText()
 	if codexRulesPath() != ".codex/rules/tq.rules" {
 		t.Errorf("rule file path %s", codexRulesPath())
 	}
+	lines := strings.Split(strings.TrimSuffix(text, "\n"), "\n")
+	comment := 0
+	for comment < len(lines) && strings.HasPrefix(lines[comment], "# ") {
+		comment++
+	}
+	if comment < 2 || comment > 3 {
+		t.Errorf("the file opens with %d comment lines, want two or three:\n%s", comment, text)
+	}
+	rules := comment
+	for rules < len(lines) && !strings.HasPrefix(lines[rules], "#") {
+		rules++
+	}
+	if got := strings.Join(lines[comment:rules], "\n") + "\n"; got != codexRulesWant {
+		t.Errorf("below the comment the file holds\n%s\nwant exactly\n%s", got, codexRulesWant)
+	}
+	if !strings.HasSuffix(text, "\n") || strings.HasSuffix(text, "\n\n") || strings.Contains(text, "\r") {
+		t.Error("the file should end with exactly one newline and use plain line endings")
+	}
+	// What it allows, why, and how to do without.
+	head := strings.Join(lines[:comment], " ")
+	for _, want := range []string{"everyday tq commands", "without a prompt", "outside its sandbox", "store", "Every other tq command still asks", "`tq init --no-allow`"} {
+		if !strings.Contains(head, want) {
+			t.Errorf("the comment does not say %q:\n%s", want, head)
+		}
+	}
+	for _, line := range lines {
+		if len(line) > 110 {
+			t.Errorf("line of %d characters: %s", len(line), line)
+		}
+	}
+
+	// Each rule is the command name and one everyday command, as two separate tokens: a
+	// rule for the name alone would allow every command.
+	rule := regexp.MustCompile(`^prefix_rule\(pattern=\["tq", "([a-z]+)"\], decision="allow"\)$`)
+	var commands []string
+	for _, line := range lines[comment:rules] {
+		m := rule.FindStringSubmatch(line)
+		if m == nil {
+			t.Fatalf("not a rule for one command: %s", line)
+		}
+		commands = append(commands, m[1])
+	}
+	if !reflect.DeepEqual(commands, everydayCommands) {
+		t.Errorf("the file allows %v, want the everyday commands %v", commands, everydayCommands)
+	}
+
+	// The rules name the command, and Codex can take the name for any path that ends in
+	// it: ./tq, bin/tq or /tmp/x/tq with an everyday command behind it would then run
+	// outside the sandbox unasked, and a session can write such a file. One line says
+	// which paths stand for the name, and it lists none. Nothing about one machine goes
+	// into a committed file; and Codex rejects a rule file that lists a path which is not
+	// absolute on the system that reads it, so a list could not serve every system.
+	tail := lines[rules:]
+	if len(tail) < 2 || len(tail) > 4 || tail[len(tail)-1]+"\n" != codexGuardWant {
+		t.Fatalf("after the rules the file holds\n%s\nwant a comment of one to three lines and then exactly\n%s", strings.Join(tail, "\n"), codexGuardWant)
+	}
+	why := strings.Join(tail[:len(tail)-1], " ")
+	for _, line := range tail[:len(tail)-1] {
+		if !strings.HasPrefix(line, "# ") {
+			t.Errorf("not a comment line: %s", line)
+		}
+	}
+	for _, want := range []string{"called by its name", "any file named tq", "called by a path", "wrote into the workspace"} {
+		if !strings.Contains(why, want) {
+			t.Errorf("the comment above the last line does not say %q:\n%s", want, why)
+		}
+	}
+	if n := strings.Count(text, "host_executable("); n != 1 {
+		t.Errorf("the file has %d host_executable lines; a later one would replace an earlier one", n)
+	}
+	if ruleCode(text) != codexRulesWant+codexGuardWant {
+		t.Errorf("without its comments the file holds\n%s", ruleCode(text))
+	}
+}
+
+// DESIGN section 9, "What is pre-allowed, and what is not": the commands a session uses
+// routinely, and no others. Both harnesses get exactly that list, and it is the list the
+// design gives.
+func TestEverydayCommands(t *testing.T) {
+	want := []string{"prime", "add", "claim", "show", "note", "update", "done", "reopen", "cancel", "ask", "answer", "ready", "groom", "query"}
+	if !reflect.DeepEqual(everydayCommands, want) {
+		t.Fatalf("everyday commands %v, want %v", everydayCommands, want)
+	}
+
+	// The design's own sentence.
+	b, err := os.ReadFile(filepath.Join(moduleRoot(t), "docs", "DESIGN.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	design := strings.Join(strings.Fields(string(b)), " ")
+	m := regexp.MustCompile("- Commands: ((?:`[a-z]+`,? ?)+)\\. Not ([^.]*)\\.").FindStringSubmatch(design)
+	if m == nil {
+		t.Fatal("docs/DESIGN.md section 9 no longer lists the pre-allowed commands as `- Commands: ... . Not ... .`")
+	}
+	word := regexp.MustCompile("`([a-z]+)`")
+	var allowed, refused []string
+	for _, w := range word.FindAllStringSubmatch(m[1], -1) {
+		allowed = append(allowed, w[1])
+	}
+	for _, w := range word.FindAllStringSubmatch(m[2], -1) {
+		refused = append(refused, w[1])
+	}
+	if !reflect.DeepEqual(allowed, everydayCommands) {
+		t.Errorf("DESIGN section 9 pre-allows %v, the code %v", allowed, everydayCommands)
+	}
+	sameList(t, "what DESIGN section 9 says is not pre-allowed", refused, []string{"init", "serve", "digest", "export"})
+
+	// Every one of them is a command of DESIGN section 7, and the commands that get no
+	// rule are exactly these.
+	commands := designCommands(t)
+	everyday := map[string]bool{}
+	for _, c := range everydayCommands {
+		if everyday[c] {
+			t.Errorf("%q is listed twice", c)
+		}
+		everyday[c] = true
+		if _, ok := commands[c]; !ok {
+			t.Errorf("%q is pre-allowed but is not a command in DESIGN section 7", c)
+		}
+	}
+	var others []string
+	for c := range commands {
+		if !everyday[c] {
+			others = append(others, c)
+		}
+	}
+	sameList(t, "commands without an allow rule", others, []string{"init", "serve", "digest", "export", "hook", "version"})
+
+	// Claude Code: Bash(<name> <command> *), one per command, in that order.
+	var rules []string
+	for _, l := range claudeEntries(true, "repo-3fa9").lists {
+		if reflect.DeepEqual(l.path, []string{"permissions", "allow"}) {
+			rules = append(rules, l.value)
+		}
+	}
+	if !reflect.DeepEqual(rules, allowRulesWant) {
+		t.Errorf("allow rules %q, want %q", rules, allowRulesWant)
+	}
+	for i, c := range everydayCommands {
+		if rules[i] != "Bash(tq "+c+" *)" {
+			t.Errorf("rule %d is %q, want it to allow %q", i, rules[i], c)
+		}
+	}
+	// Removal takes exactly these strings for its own.
+	for _, r := range allowRulesWant {
+		if !isAllowRule(r) {
+			t.Errorf("%q is not recognised as a rule of ours", r)
+		}
+	}
+	for _, r := range []string{"Bash(tq *)", "Bash(tq)", "Bash(tq:*)", "Bash(tq init *)", "Bash(tq serve *)", "Bash(tq digest *)", "Bash(tq export *)", "Bash(tq hook *)", "Bash(tq version *)", "Bash(tq prime)", "Bash(tq prime*)", "Bash(tq prime:*)", "Bash(tq prime *) ", "Read(tq prime *)", ""} {
+		if isAllowRule(r) {
+			t.Errorf("%q is recognised as a rule of ours", r)
+		}
+	}
+	// The skill names no command that would still ask: a session that follows it is not
+	// stopped by a prompt.
+	for _, mention := range Mentions() {
+		if mention.Source != MentionHooks && mention.Command != "" && !everyday[mention.Command] {
+			t.Errorf("%s names `%s`, which is not pre-allowed", mention.Source, mention.Line)
+		}
+	}
+}
+
+// DESIGN section 7: `init` takes --project, --only, --no-allow and --remove, and --only
+// takes claude, codex or project. Options has a field for each and for nothing else that
+// a flag would set: there is no server to name.
+func TestInitRowOfTheDesign(t *testing.T) {
+	flags := designCommands(t)["init"]
+	var got []string
+	for f := range flags {
+		got = append(got, f)
+	}
+	sameList(t, "flags of init in DESIGN section 7", got, []string{"--project", "--only", "--no-allow", "--remove", "--json", "--help"})
+
+	b, err := os.ReadFile(filepath.Join(moduleRoot(t), "docs", "DESIGN.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := regexp.MustCompile("(?m)^\\| `init` \\|.*\\[--only ([a-z|\\\\]+)\\]").FindStringSubmatch(string(b))
+	if m == nil {
+		t.Fatal("the init row of DESIGN section 7 no longer gives the values of --only")
+	}
+	values := strings.Split(strings.ReplaceAll(m[1], "\\", ""), "|")
+	sameList(t, "values of --only in DESIGN section 7", values, []string{"claude", "codex", "project"})
+	for _, v := range values {
+		if h, err := ParseHarness(v); err != nil || string(h) != v {
+			t.Errorf("--only %s is in the design, but ParseHarness gives %q, %v", v, h, err)
+		}
+	}
+
+	var fields []string
+	typ := reflect.TypeOf(Options{})
+	for i := range typ.NumField() {
+		fields = append(fields, typ.Field(i).Name)
+	}
+	// Root and DataDir come from where the command runs, Rand from the tests; the other
+	// four are the four flags.
+	sameList(t, "fields of Options", fields, []string{"Root", "Project", "Harnesses", "NoAllow", "DataDir", "Rand"})
 }
 
 // The snippet shown for a project with inline hooks is valid TOML, means the same two
@@ -479,7 +673,7 @@ func TestBrokenCodexConfig(t *testing.T) {
 	dir := repo(t, map[string]string{".codex/config.toml": "model = \n"})
 	res := install(t, Options{Root: dir, Harnesses: []Harness{Codex}})
 	a := action(t, res, ".codex/hooks.json")
-	if a.Action != ActionCreated || !strings.Contains(a.Note, "not valid TOML") {
+	if a.Action != ActionCreated || !strings.Contains(a.Note, ".codex/config.toml could not be read as TOML (line 1: a value was expected), so it could not be checked for hooks of its own") {
 		t.Errorf("hooks.json reported as %+v, want created with a note about the config file", a)
 	}
 	if got := readFile(t, dir, ".codex/config.toml"); got != "model = \n" {
@@ -522,11 +716,99 @@ func TestRemoveReportsWhatItCannotEdit(t *testing.T) {
 	}
 }
 
+// A key that stands twice in its object is read by one harness as its first member and
+// by another as its last, so install does not add behind such a key. Removal does not
+// take anything out there either: emptying one of the two members could change which one
+// a harness reads. But it does look behind both, and what it finds of init's it reports,
+// with what to do, instead of calling the file unchanged.
+func TestRemoveUnderADoubledKey(t *testing.T) {
+	start, end := hookCommand(hookStart, Claude), hookCommand(hookEnd, Claude)
+	hooks := strings.TrimSuffix(formatJSON(entries{hooks: harnessHooks(Claude)}.events()), "\n")
+	group := func(command string) string {
+		return `{"hooks": [{"type": "command", "command": ` + quoteJSON(command) + `}]}`
+	}
+	tests := []struct{ name, settings, key string }{
+		{"hooks, ours last", `{"hooks": {}, "hooks": ` + hooks + `}`, "hooks"},
+		{"hooks, ours first", `{"hooks": ` + hooks + `, "hooks": {"Stop": []}}`, "hooks"},
+		{"permissions", `{"permissions": {"allow": ["Bash(tq prime *)"]}, "permissions": {"deny": []}}`, "permissions"},
+		{"allow", `{"permissions": {"allow": ["Bash(tq prime *)"], "allow": ["Bash(ls *)"]}}`, "allow"},
+		{"sandbox", `{"sandbox": {"enabled": true}, "sandbox": {"filesystem": {"allowWrite": ["~/.local/share/tq/repo-3fa9"]}}}`, "sandbox"},
+		{"allowWrite", `{"sandbox": {"filesystem": {"allowWrite": [], "allowWrite": ["~/Library/Application Support/tq/p"]}}}`, "allowWrite"},
+		{"an event", `{"hooks": {"SessionStart": [` + group(start) + `], "SessionStart": []}}`, "SessionStart"},
+		{"hooks in a matcher group", `{"hooks": {"SessionEnd": [{"hooks": [], "hooks": [{"type": "command", "command": ` + quoteJSON(end) + `}]}]}}`, "hooks"},
+		{"command in a handler", `{"hooks": {"SessionStart": [{"hooks": [{"type": "command", "command": "echo", "command": ` + quoteJSON(start) + `}]}]}}`, "command"},
+		{"command in a handler, spelt with escapes", `{"hooks": {"SessionStart": [{"hooks": [{"command": "echo", "command": ` + strings.ReplaceAll(quoteJSON(start), "hook", `h\u006fok`) + `}]}]}}`, "command"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			twice := `the key "` + tt.key + `" appears twice in one object`
+			settings := tt.settings + "\n"
+
+			// The search finds the entry and says why it stays.
+			_, removed, _, err := removeEntries([]byte(settings), everything())
+			var left *leftError
+			if !errors.As(err, &left) || removed || !strings.Contains(err.Error(), twice) {
+				t.Fatalf("removeEntries: removed=%v err=%v, want the entry found and left because %s", removed, err, twice)
+			}
+			if !holdsEntries([]byte(settings), everything()) {
+				t.Error("holdsEntries does not see the entry")
+			}
+
+			dir := repo(t, map[string]string{".tq.toml": projectFileText("p"), ".claude/settings.json": settings, ".codex/hooks.json": settings})
+			for _, p := range []string{".claude/settings.json", ".codex/hooks.json"} {
+				res := remove(t, Options{Root: dir})
+				a := action(t, res, p)
+				if a.Action != ActionSkipped || !strings.HasPrefix(a.Note, twice+", so it was left as it is") || !strings.Contains(a.Note, "take them out by hand") {
+					t.Errorf("remove reports %s as %+v, want skipped: something of init's is left in it", p, a)
+				}
+				if got := readFile(t, dir, p); got != settings {
+					t.Errorf("%s was changed:\n%s", p, got)
+				}
+			}
+
+			// With the other harness's files still naming the entries, the project file
+			// they resolve the backlog through stays.
+			write(t, dir, ".tq.toml", projectFileText("p"), 0o644)
+			res := remove(t, Options{Root: dir, Harnesses: []Harness{Claude}})
+			if a := action(t, res, ".tq.toml"); a.Action != ActionUnchanged || !strings.Contains(a.Note, "Codex") {
+				t.Errorf("the project file reported as %+v, want kept: the Codex hooks file still holds the entries", a)
+			}
+
+			// Install does not add to such a file, as before, and shows what to add.
+			res = install(t, Options{Root: dir, Harnesses: []Harness{Claude}})
+			if a := action(t, res, ".claude/settings.json"); a.Action != ActionSkipped || !strings.Contains(a.Note, twice) || !strings.Contains(a.Note, "To finish by hand") {
+				t.Errorf("install reports %+v, want skipped because of the doubled key", a)
+			}
+			if got := readFile(t, dir, ".claude/settings.json"); got != settings {
+				t.Errorf("install changed the file:\n%s", got)
+			}
+		})
+	}
+
+	// A doubled key that has nothing of init's behind it is none of init's business:
+	// what is init's elsewhere in the file goes as usual.
+	for _, tt := range []struct{ settings, want string }{
+		{`{"model": "a", "model": "b", "hooks": ` + hooks + `}`, `{"model": "a", "model": "b"}`},
+		{`{"hooks": {"Stop": [{"hooks": [], "hooks": [{"type": "command", "command": "echo"}]}], "SessionStart": [` + group(start) + `]}}`,
+			`{"hooks": {"Stop": [{"hooks": [], "hooks": [{"type": "command", "command": "echo"}]}]}}`},
+		{`{"hooks": {"Stop": [], "Stop": [], "SessionEnd": [` + group("echo") + `, ` + group(end) + `]}}`, `{"hooks": {"Stop": [], "Stop": [], "SessionEnd": [` + group("echo") + `]}}`},
+		{`{"permissions": {"deny": [], "deny": ["Bash(tq query *)"], "allow": ["Bash(tq query *)", "Bash(ls)"]}}`, `{"permissions": {"deny": [], "deny": ["Bash(tq query *)"], "allow": ["Bash(ls)"]}}`},
+	} {
+		dir := repo(t, map[string]string{".claude/settings.json": tt.settings + "\n"})
+		if a := action(t, remove(t, Options{Root: dir}), ".claude/settings.json"); a.Action != ActionUpdated || a.Note != "" {
+			t.Errorf("%s: remove reports %+v, want updated", tt.settings, a)
+		}
+		if got := readFile(t, dir, ".claude/settings.json"); got != tt.want+"\n" {
+			t.Errorf("after remove:\n%s\nwant:\n%s", got, tt.want)
+		}
+	}
+}
+
 // Every template renders, and none of them spells the product name: it comes from
 // internal/brand, so that renaming the product is a change to one constant.
 func TestTemplates(t *testing.T) {
 	data := baseData()
-	data.Project, data.Server = "p", "https://backlog.example.com"
+	data.Project, data.Commands = "p", []string{"prime"}
 	data.Event, data.Harness = hookStart, "codex"
 	data.StartCommand, data.EndCommand, data.StartTimeout, data.EndTimeout = "a", "b", 1, 2
 	for _, tmpl := range templates().Templates() {

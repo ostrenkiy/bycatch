@@ -33,7 +33,8 @@ type textData struct {
 	End     string
 
 	Project string // project file
-	Server  string
+
+	Commands []string // Codex rule file: the commands it allows
 
 	Event   string // hook command: the hook subcommand and the harness it reports
 	Harness string
@@ -86,13 +87,18 @@ func AgentsBlock() string {
 	return strings.TrimRight(render("agents.md.tmpl", baseData()), "\n")
 }
 
-// rulesText is the Codex rule file that lets the command run outside the sandbox.
-func rulesText() string { return render("codex.rules.tmpl", baseData()) }
+// rulesText is the Codex rule file: one rule per everyday command, which lets that
+// command run without a prompt and outside the sandbox, and nothing for any other.
+func rulesText() string {
+	d := baseData()
+	d.Commands = everydayCommands
+	return render("codex.rules.tmpl", d)
+}
 
 // projectFileText is a new project file.
-func projectFileText(project, server string) string {
+func projectFileText(project string) string {
 	d := baseData()
-	d.Project, d.Server = project, server
+	d.Project = project
 	return render("project.toml.tmpl", d)
 }
 

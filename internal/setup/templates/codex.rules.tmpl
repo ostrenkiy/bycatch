@@ -1,4 +1,9 @@
-# Lets {{.Name}} run outside the Codex sandbox without a prompt. Its store is one file in the
-# user data directory, which the workspace sandbox cannot write, and a configured {{.Name}} server
-# may be on localhost, which the sandbox cannot reach. `{{.Name}} init --no-allow` leaves this file out.
-prefix_rule(pattern=["{{.Name}}"], decision="allow")
+# Lets Codex run the everyday {{.Name}} commands, one rule each, without a prompt and outside its sandbox,
+# which can neither write the store in the user data directory nor reach a server on localhost.
+# Every other {{.Name}} command still asks. `{{.Name}} init --no-allow` leaves this file out.
+{{range .Commands -}}
+prefix_rule(pattern=["{{$.Name}}", "{{.}}"], decision="allow")
+{{end -}}
+# The rules are for the command called by its name. The line below keeps Codex from applying them as
+# well to any file named {{.Name}} that is called by a path, such as one a session wrote into the workspace.
+host_executable(name="{{.Name}}", paths=[])

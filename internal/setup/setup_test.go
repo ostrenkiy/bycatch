@@ -1,9 +1,15 @@
 package setup
 
 import (
+	"errors"
+	"fmt"
+	"io/fs"
+	"math/rand"
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -86,22 +92,24 @@ const claudeSettingsAfter = `{
     ]
   },
   "permissions": {
-    "allow": ["Bash(npm run test:*)", "Read(~/.zshrc)", "Bash(tq *)"],
+    "allow": ["Bash(npm run test:*)", "Read(~/.zshrc)", "Bash(tq prime *)", "Bash(tq add *)", "Bash(tq claim *)", "Bash(tq show *)", "Bash(tq note *)", "Bash(tq update *)", "Bash(tq done *)", "Bash(tq reopen *)", "Bash(tq cancel *)", "Bash(tq ask *)", "Bash(tq answer *)", "Bash(tq ready *)", "Bash(tq groom *)", "Bash(tq query *)"],
     "deny": ["Bash(curl *)"]
   },
   "env": { "FOO": "bar" },
   "sandbox": {
     "filesystem": {
       "allowWrite": [
-        "~/Library/Application Support/tq",
-        "~/.local/share/tq"
+        "~/Library/Application Support/tq/repo-3fa9",
+        "~/.local/share/tq/repo-3fa9"
       ]
     }
   }
 }
 `
 
-// A new .claude/settings.json: the hooks exactly as DESIGN section 9 gives them.
+// A new .claude/settings.json for the project repo-3fa9: the hooks exactly as DESIGN
+// section 9 gives them, one allow rule per everyday command, and the directory of this
+// project's store, on macOS and on Linux, as the only paths the sandbox may write.
 const claudeSettingsNew = `{
   "hooks": {
     "SessionStart": [
@@ -129,15 +137,109 @@ const claudeSettingsNew = `{
   },
   "permissions": {
     "allow": [
-      "Bash(tq *)"
+      "Bash(tq prime *)",
+      "Bash(tq add *)",
+      "Bash(tq claim *)",
+      "Bash(tq show *)",
+      "Bash(tq note *)",
+      "Bash(tq update *)",
+      "Bash(tq done *)",
+      "Bash(tq reopen *)",
+      "Bash(tq cancel *)",
+      "Bash(tq ask *)",
+      "Bash(tq answer *)",
+      "Bash(tq ready *)",
+      "Bash(tq groom *)",
+      "Bash(tq query *)"
     ]
   },
   "sandbox": {
     "filesystem": {
       "allowWrite": [
-        "~/Library/Application Support/tq",
-        "~/.local/share/tq"
+        "~/Library/Application Support/tq/repo-3fa9",
+        "~/.local/share/tq/repo-3fa9"
       ]
+    }
+  }
+}
+`
+
+// The strings init writes into permissions.allow, spelled out: one rule per everyday
+// command, in the order of DESIGN section 9. These are what a person finds in the
+// settings file, and exactly these are what --remove takes for its own.
+var allowRulesWant = []string{
+	"Bash(tq prime *)",
+	"Bash(tq add *)",
+	"Bash(tq claim *)",
+	"Bash(tq show *)",
+	"Bash(tq note *)",
+	"Bash(tq update *)",
+	"Bash(tq done *)",
+	"Bash(tq reopen *)",
+	"Bash(tq cancel *)",
+	"Bash(tq ask *)",
+	"Bash(tq answer *)",
+	"Bash(tq ready *)",
+	"Bash(tq groom *)",
+	"Bash(tq query *)",
+}
+
+// The line of the Codex rule file that keeps its rules to the command called by its
+// name: no path to a file of that name stands for the command.
+const codexGuardWant = `host_executable(name="tq", paths=[])
+`
+
+// The rules of the Codex rule file: one per everyday command and no other.
+const codexRulesWant = `prefix_rule(pattern=["tq", "prime"], decision="allow")
+prefix_rule(pattern=["tq", "add"], decision="allow")
+prefix_rule(pattern=["tq", "claim"], decision="allow")
+prefix_rule(pattern=["tq", "show"], decision="allow")
+prefix_rule(pattern=["tq", "note"], decision="allow")
+prefix_rule(pattern=["tq", "update"], decision="allow")
+prefix_rule(pattern=["tq", "done"], decision="allow")
+prefix_rule(pattern=["tq", "reopen"], decision="allow")
+prefix_rule(pattern=["tq", "cancel"], decision="allow")
+prefix_rule(pattern=["tq", "ask"], decision="allow")
+prefix_rule(pattern=["tq", "answer"], decision="allow")
+prefix_rule(pattern=["tq", "ready"], decision="allow")
+prefix_rule(pattern=["tq", "groom"], decision="allow")
+prefix_rule(pattern=["tq", "query"], decision="allow")
+`
+
+// A settings file that already grants things of its own, among them strings that look
+// like init's and are not: the rule for the whole command and the data directory as a
+// whole (which the first version of init wrote), near misses of the rules, and paths
+// that are not a default data directory followed by one project name.
+const claudeSettingsForeignGrants = `{
+  "permissions": {
+    "allow": [
+      "Bash(npm run test:*)",
+      "Bash(tq *)",
+      "Bash(tq:*)",
+      "Bash(tq prime)",
+      "Bash(tq prime:*)",
+      "Bash(tq prime*)",
+      "Bash(tq serve *)",
+      "Bash(tq export *)",
+      "Bash(tqx prime *)",
+      "Read(~/.zshrc)"
+    ],
+    "ask": ["Bash(tq cancel *)"],
+    "deny": ["Bash(tq query *)"]
+  },
+  "sandbox": {
+    "filesystem": {
+      "allowWrite": [
+        "/tmp/build",
+        "~/Library/Application Support/tq",
+        "~/.local/share/tq/",
+        "~/.local/share/tq/repo-3fa9/sub",
+        "~/.local/share/tq/Repo-3FA9",
+        "~/.local/share/tqx/repo-3fa9",
+        "/home/dev/.local/share/tq/repo-3fa9",
+        "~/.local/share/tq/../repo-3fa9"
+      ],
+      "denyRead": ["~/.local/share/tq/repo-3fa9"]
     }
   }
 }
@@ -228,12 +330,30 @@ var scenarios = []struct {
 			if got := readFile(t, dir, "AGENTS.md"); got != AgentsBlock()+"\n" {
 				t.Errorf("AGENTS.md:\n%s", got)
 			}
-			if got := readFile(t, dir, ".codex/rules/tq.rules"); got != rulesText() {
+			if got := readFile(t, dir, ".codex/rules/tq.rules"); got != rulesText() || ruleCode(got) != codexRulesWant+codexGuardWant {
 				t.Errorf(".codex/rules/tq.rules:\n%s", got)
 			}
 			// The one file that widens what a harness runs unasked is reported as such.
-			if note := action(t, res, ".codex/rules/tq.rules").Note; !strings.Contains(note, "outside its sandbox") || !strings.Contains(note, "`tq init --no-allow`") {
+			if note := action(t, res, ".codex/rules/tq.rules").Note; !strings.Contains(note, "everyday `tq` commands, and only those, outside its sandbox") || !strings.Contains(note, "`tq init --no-allow`") {
 				t.Errorf("the rule file's note does not say what it allows: %q", note)
+			}
+			if got := readFile(t, dir, ".tq.toml"); !strings.Contains(got, "\nproject = \"repo-3fa9\"\n") {
+				t.Errorf(".tq.toml:\n%s", got)
+			}
+		},
+	},
+	{
+		name:  "settings.json with grants of its own",
+		files: map[string]string{".claude/settings.json": claudeSettingsForeignGrants},
+		check: func(t *testing.T, dir string, res api.InitResult) {
+			before, after := decode(t, claudeSettingsForeignGrants), decode(t, readFile(t, dir, ".claude/settings.json"))
+			// Ours go after the ones that were there; every one of those is still there.
+			sameList(t, "permissions.allow", strs(t, after, "permissions", "allow"),
+				append(strs(t, before, "permissions", "allow"), allowRulesWant...))
+			sameList(t, "sandbox.filesystem.allowWrite", strs(t, after, "sandbox", "filesystem", "allowWrite"),
+				append(strs(t, before, "sandbox", "filesystem", "allowWrite"), "~/Library/Application Support/tq/repo-3fa9", "~/.local/share/tq/repo-3fa9"))
+			for _, list := range [][]any{{"permissions", "ask"}, {"permissions", "deny"}, {"sandbox", "filesystem", "denyRead"}} {
+				sameList(t, "a list init does not write to", strs(t, after, list...), strs(t, before, list...))
 			}
 		},
 	},
@@ -425,7 +545,8 @@ func TestInstallResult(t *testing.T) {
 	}
 }
 
-// DESIGN section 9: --only claude or --only codex limits it.
+// DESIGN section 9: --only claude or --only codex limits it to one harness (the AGENTS.md
+// block belongs to the Codex set).
 func TestOnly(t *testing.T) {
 	tests := []struct {
 		only  Harness
@@ -499,7 +620,7 @@ func TestRemoveOnlyOneHarness(t *testing.T) {
 	sameTree(t, "after both removes", tree(t, dir), map[string]string{})
 }
 
-// DESIGN section 9: --no-allow skips the allow rule, the sandbox paths and the Codex rule.
+// DESIGN section 9: --no-allow skips the allow rules, the sandbox paths and the Codex rule.
 func TestNoAllow(t *testing.T) {
 	dir := repo(t, nil)
 	res := install(t, Options{Root: dir, NoAllow: true})
@@ -542,6 +663,120 @@ func TestNoAllow(t *testing.T) {
 	sameTree(t, "after remove", tree(t, dir), map[string]string{})
 }
 
+// --no-allow skips the allow entries; it does not take out the ones an earlier run wrote.
+// A person who runs it over a full setup, to narrow it, is told that they are still
+// there, in the settings file and in the rule file, and how a setup without them is had:
+// taken down and set up again under the same project name.
+func TestNoAllowOverASetupThatHasTheEntries(t *testing.T) {
+	const still = "--no-allow"
+	dir := repo(t, nil)
+	install(t, Options{Root: dir})
+	installed := tree(t, dir)
+
+	res := install(t, Options{Root: dir, NoAllow: true})
+	wantActions(t, res,
+		".tq.toml=unchanged",
+		".claude/skills/tq/SKILL.md=unchanged",
+		".claude/settings.json=unchanged",
+		".agents/skills/tq/SKILL.md=unchanged",
+		".codex/hooks.json=unchanged",
+		".codex/rules/tq.rules=unchanged",
+		"AGENTS.md=unchanged",
+	)
+	sameTree(t, "after --no-allow over a full setup", tree(t, dir), installed)
+	settings := action(t, res, ".claude/settings.json").Note
+	for _, want := range []string{"allow entries of an earlier run are still in this file", "the sandbox paths", still + " adds none and takes none out", "`tq init --remove` and then `tq init --no-allow --project repo-3fa9`"} {
+		if !strings.Contains(settings, want) {
+			t.Errorf("the settings file's note does not say %q: %s", want, settings)
+		}
+	}
+	rules := action(t, res, ".codex/rules/tq.rules").Note
+	for _, want := range []string{"from an earlier run", "still lets Codex run the everyday `tq` commands outside its sandbox without asking", still + " writes no such file and deletes none", "`tq init --remove` and then `tq init --no-allow --project repo-3fa9`"} {
+		if !strings.Contains(rules, want) {
+			t.Errorf("the rule file's note does not say %q: %s", want, rules)
+		}
+	}
+	// The next steps do not read as if no allow rule were in effect.
+	if next := strings.Join(res.Next, "\n"); !strings.Contains(next, "The hooks, and the allow rules that an earlier run left in .claude/settings.json, take effect") {
+		t.Errorf("the next steps do not mention the allow rules that are there:\n%s", next)
+	}
+
+	// What the notes say to do does what they say: the same backlog, no allow entries.
+	remove(t, Options{Root: dir})
+	res = install(t, Options{Root: dir, NoAllow: true, Project: "repo-3fa9"})
+	if res.Project != "repo-3fa9" {
+		t.Errorf("project %q", res.Project)
+	}
+	for _, a := range res.Actions {
+		if strings.Contains(a.Note, still) || a.Path == ".codex/rules/tq.rules" {
+			t.Errorf("a setup without allow entries reports %+v", a)
+		}
+	}
+	if keys := topKeys(t, readFile(t, dir, ".claude/settings.json")); !reflect.DeepEqual(keys, []string{"hooks"}) {
+		t.Errorf("settings.json has %v, want the hooks only", keys)
+	}
+	if strings.Contains(strings.Join(res.Next, "\n"), "allow rule") {
+		t.Errorf("the next steps mention allow rules that are not there:\n%v", res.Next)
+	}
+
+	// A run for one harness names that harness in the commands, so that following the
+	// note does not take the other one down and set it up again.
+	t.Run("for one harness", func(t *testing.T) {
+		dir := repo(t, nil)
+		install(t, Options{Root: dir, Project: "team-backlog"})
+		res := install(t, Options{Root: dir, NoAllow: true, Harnesses: []Harness{Codex}})
+		if note := action(t, res, ".codex/rules/tq.rules").Note; !strings.Contains(note, "`tq init --remove --only codex` and then `tq init --no-allow --only codex --project team-backlog`") {
+			t.Errorf("the rule file's note: %s", note)
+		}
+		res = install(t, Options{Root: dir, NoAllow: true, Harnesses: []Harness{Claude}})
+		if note := action(t, res, ".claude/settings.json").Note; !strings.Contains(note, "`tq init --remove --only claude` and then `tq init --no-allow --only claude --project team-backlog`") {
+			t.Errorf("the settings file's note: %s", note)
+		}
+		if _, ok := actions(res)[".codex/rules/tq.rules"]; ok {
+			t.Error("a run for Claude Code reports the Codex rule file")
+		}
+	})
+
+	// The rule file is only looked at, since the run has nothing to do there: a link or
+	// a directory on its path is not reported, not read and no reason to stop.
+	t.Run("something else on the rule file's path", func(t *testing.T) {
+		top, dir := world(t)
+		link(t, dir, filepath.Join(top, "outside", "notes.md"), ".codex/rules/tq.rules")
+		res := install(t, Options{Root: dir, NoAllow: true})
+		if _, ok := actions(res)[".codex/rules/tq.rules"]; ok {
+			t.Error("--no-allow reports a link on the rule file's path")
+		}
+		dir = repo(t, map[string]string{".codex/rules/tq.rules/keep": ""})
+		res = install(t, Options{Root: dir, NoAllow: true})
+		if _, ok := actions(res)[".codex/rules/tq.rules"]; ok {
+			t.Error("--no-allow reports a directory on the rule file's path")
+		}
+		dir = repo(t, nil)
+		write(t, dir, "shared/rules/tq.rules", rulesText(), 0o644)
+		link(t, dir, "shared", ".codex")
+		res = install(t, Options{Root: dir, NoAllow: true})
+		if _, ok := actions(res)[".codex/rules/tq.rules"]; ok {
+			t.Error("--no-allow reports a rule file behind a linked directory")
+		}
+	})
+
+	// One kind of entry is enough for the note; entries that only look like init's are not.
+	t.Run("which entries count", func(t *testing.T) {
+		for settings, want := range map[string]bool{
+			`{"permissions": {"allow": ["Bash(tq query *)"]}}`:                                             true,
+			`{"sandbox": {"filesystem": {"allowWrite": ["~/.local/share/tq/other-1a2b"]}}}`:                true,
+			`{"permissions": {"allow": ["Bash(tq *)", "Bash(tq serve *)"], "deny": ["Bash(tq query *)"]}}`: false,
+			`{"model": "opus"}`: false,
+		} {
+			dir := repo(t, map[string]string{".claude/settings.json": settings + "\n"})
+			res := install(t, Options{Root: dir, NoAllow: true, Harnesses: []Harness{Claude}})
+			if note := action(t, res, ".claude/settings.json").Note; strings.Contains(note, "allow entries of an earlier run") != want {
+				t.Errorf("%s: note %q, want the note about entries that stay: %v", settings, note, want)
+			}
+		}
+	})
+}
+
 // DESIGN section 2: init writes project = "<directory name>-<4 random hex digits>" unless
 // --project NAME is given, and names match ^[a-z0-9][a-z0-9._-]{0,63}$.
 func TestProjectName(t *testing.T) {
@@ -569,16 +804,17 @@ func TestProjectName(t *testing.T) {
 			if !projectName.MatchString(res.Project) {
 				t.Errorf("project %q does not have the form of a project name", res.Project)
 			}
-			var file struct {
-				Project  string `toml:"project"`
-				Server   string `toml:"server"`
-				ClaimTTL string `toml:"claim_ttl"`
-			}
+			// DESIGN section 2: the file names the project and nothing else. In
+			// particular it names no server, which comes from the environment only.
+			var file map[string]any
 			if _, err := toml.Decode(readFile(t, dir, ".tq.toml"), &file); err != nil {
 				t.Fatalf(".tq.toml is not valid TOML: %v", err)
 			}
-			if file.Project != tt.want || file.Server != "" || file.ClaimTTL != "" {
-				t.Errorf(".tq.toml decodes to %+v, want only project = %q", file, tt.want)
+			if !reflect.DeepEqual(file, map[string]any{"project": tt.want}) {
+				t.Errorf(".tq.toml decodes to %v, want only project = %q", file, tt.want)
+			}
+			if strings.Contains(readFile(t, dir, ".tq.toml"), "server") {
+				t.Errorf(".tq.toml mentions a server:\n%s", readFile(t, dir, ".tq.toml"))
 			}
 		})
 	}
@@ -607,21 +843,6 @@ func TestProjectNameSuffixIsRandom(t *testing.T) {
 	}
 }
 
-func TestServer(t *testing.T) {
-	dir := repo(t, nil)
-	install(t, Options{Root: dir, Server: "https://backlog.example.com:7878", Harnesses: []Harness{Codex}})
-	var file struct {
-		Project string `toml:"project"`
-		Server  string `toml:"server"`
-	}
-	if _, err := toml.Decode(readFile(t, dir, ".tq.toml"), &file); err != nil {
-		t.Fatal(err)
-	}
-	if file.Server != "https://backlog.example.com:7878" {
-		t.Errorf("server %q in .tq.toml", file.Server)
-	}
-}
-
 func TestBadOptions(t *testing.T) {
 	missing := filepath.Join(t.TempDir(), "nope")
 	file := filepath.Join(t.TempDir(), "file")
@@ -637,9 +858,10 @@ func TestBadOptions(t *testing.T) {
 		{"upper case project", Options{Project: "MyRepo"}, api.CodeUsage, "tq init --project myrepo"},
 		{"project with a slash", Options{Project: "a/b"}, api.CodeUsage, "tq init --project"},
 		{"project too long", Options{Project: strings.Repeat("a", 65)}, api.CodeUsage, "64"},
-		{"server without a scheme", Options{Server: "backlog.example.com"}, api.CodeUsage, "tq init --server https://"},
-		{"server with a quote", Options{Server: "https://x.example.com/\"x"}, api.CodeUsage, "tq init --server"},
-		{"unknown harness", Options{Harnesses: []Harness{"cursor"}}, api.CodeUsage, "--only takes claude or codex"},
+		{"project that is a path", Options{Project: "../other"}, api.CodeUsage, "tq init --project"},
+		{"project that is a dot", Options{Project: "."}, api.CodeUsage, "tq init --project"},
+		{"unknown harness", Options{Harnesses: []Harness{"cursor"}}, api.CodeUsage, "--only takes claude or codex for one harness, or project for the project file alone"},
+		{"unknown harness beside a known one", Options{Harnesses: []Harness{Claude, "all"}}, api.CodeUsage, "--only takes"},
 		{"no root", Options{Root: "-"}, api.CodeUsage, "tq init"},
 		{"missing root", Options{Root: missing}, api.CodeNotFound, "tq init"},
 		{"root is a file", Options{Root: file}, api.CodeUsage, "tq init"},
@@ -669,12 +891,15 @@ func TestBadOptions(t *testing.T) {
 }
 
 func TestParseHarness(t *testing.T) {
-	for _, name := range []string{"claude", "codex"} {
+	for _, name := range []string{"claude", "codex", "project"} {
 		if h, err := ParseHarness(name); err != nil || string(h) != name {
 			t.Errorf("ParseHarness(%q) = %q, %v", name, h, err)
 		}
 	}
-	for _, name := range []string{"", "Claude", "claude-code", "both"} {
+	if Claude != "claude" || Codex != "codex" || ProjectOnly != "project" {
+		t.Errorf("the values of --only are %q, %q and %q", Claude, Codex, ProjectOnly)
+	}
+	for _, name := range []string{"", "Claude", "claude-code", "both", "Project", "project ", "server"} {
 		if _, err := ParseHarness(name); err == nil {
 			t.Errorf("ParseHarness(%q) succeeded", name)
 		} else {
@@ -706,12 +931,40 @@ func TestExistingProjectFileIsKept(t *testing.T) {
 		}
 	})
 
-	t.Run("the server it already names is not a conflict", func(t *testing.T) {
-		const withServer = "project = \"team-backlog\"\nserver = \"https://backlog.example.com\"\n"
-		dir := repo(t, map[string]string{".tq.toml": withServer})
-		install(t, Options{Root: dir, Server: "https://backlog.example.com"})
-		if got := readFile(t, dir, ".tq.toml"); got != withServer {
-			t.Errorf("the file was rewritten:\n%s", got)
+	// The server is configured in the environment only (DESIGN section 2). A project file
+	// from before that still names one: it is left as it is, and the person is told that
+	// the key is no longer read and where the server comes from.
+	t.Run("a server key is reported and left alone", func(t *testing.T) {
+		for _, file := range []string{
+			"project = \"team-backlog\"\nserver = \"https://backlog.example.com\"\n",
+			"server = \"http://127.0.0.1:7878\"\nproject = \"team-backlog\"\nclaim_ttl = \"3d\"\n",
+			"project = \"team-backlog\"\nserver = 7\n",
+		} {
+			dir := repo(t, map[string]string{".tq.toml": file})
+			res := install(t, Options{Root: dir})
+			a := action(t, res, ".tq.toml")
+			if a.Action != ActionUnchanged || res.Project != "team-backlog" {
+				t.Errorf("reported as %q for project %q, want unchanged for team-backlog", a.Action, res.Project)
+			}
+			for _, want := range []string{"`server` key", "no longer read", "comes from the environment", "TQ_SERVER", "TQ_TOKEN"} {
+				if !strings.Contains(a.Note, want) {
+					t.Errorf("the note does not say %q: %s", want, a.Note)
+				}
+			}
+			if got := readFile(t, dir, ".tq.toml"); got != file {
+				t.Errorf("the file was rewritten:\n%s", got)
+			}
+			// The note is about the file, so every run makes it; and the file stays.
+			if again := action(t, install(t, Options{Root: dir}), ".tq.toml"); again != a {
+				t.Errorf("second run reports %+v", again)
+			}
+			remove(t, Options{Root: dir})
+			sameTree(t, "after remove", tree(t, dir), map[string]string{})
+		}
+		// A file without the key gets no such note.
+		dir := repo(t, map[string]string{".tq.toml": "# no server here\nproject = \"team-backlog\"\n"})
+		if a := action(t, install(t, Options{Root: dir}), ".tq.toml"); a.Note != "" {
+			t.Errorf("note for a file without a server key: %q", a.Note)
 		}
 	})
 
@@ -722,8 +975,8 @@ func TestExistingProjectFileIsKept(t *testing.T) {
 		hint string
 	}{
 		{"another project asked for", existing, Options{Project: "other"}, "tq init` without --project"},
-		{"a server asked for", existing, Options{Server: "https://backlog.example.com"}, `server = "https://backlog.example.com"`},
 		{"no project in it", "claim_ttl = \"3d\"\n", Options{}, `project = "NAME"`},
+		{"a project that is not text", "project = 7\n", Options{}, `project = "NAME"`},
 		{"not TOML", "project = \n", Options{}, "fix .tq.toml"},
 	}
 	for _, tt := range conflicts {
@@ -751,7 +1004,9 @@ func TestRemoveResult(t *testing.T) {
 	dir := repo(t, nil)
 	data := filepath.Join(t.TempDir(), "data")
 	install(t, Options{Root: dir, DataDir: data, Project: "team-backlog"})
-	if err := os.WriteFile(filepath.Join(data, "team-backlog.db"), []byte("store"), 0o600); err != nil {
+	// DESIGN section 2: the store is <data dir>/<project>/tq.db.
+	store := filepath.Join(data, "team-backlog", "tq.db")
+	if err := os.WriteFile(store, []byte("store"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 
@@ -774,8 +1029,8 @@ func TestRemoveResult(t *testing.T) {
 			t.Errorf("next steps do not mention %q:\n%s", want, next)
 		}
 	}
-	if got := readFile(t, data, "team-backlog.db"); got != "store" {
-		t.Errorf("the store was touched: %q", got)
+	if got, err := os.ReadFile(store); err != nil || string(got) != "store" {
+		t.Errorf("the store was touched: %q, %v", got, err)
 	}
 
 	if res := remove(t, Options{Root: dir}); len(res.Next) != 0 || res.Project != "" {
@@ -783,48 +1038,105 @@ func TestRemoveResult(t *testing.T) {
 	}
 }
 
-// DESIGN section 9: init creates the data directory. It is the one thing outside the
+// A project file that is there when --remove runs may hold anything. Its name goes into
+// a command line shown to a person only when it has the form of a name.
+func TestRemoveDoesNotEchoAnOddProjectName(t *testing.T) {
+	for _, name := range []string{"x; rm -rf ~", "../../etc", "`id`", "Team"} {
+		dir := repo(t, map[string]string{".tq.toml": "project = " + quoteJSON(name) + "\n"})
+		res := remove(t, Options{Root: dir})
+		if got := action(t, res, ".tq.toml").Action; got != ActionRemoved {
+			t.Errorf("%q: project file reported as %q, want removed", name, got)
+		}
+		if res.Project != "" || strings.Contains(strings.Join(res.Next, "\n"), name) {
+			t.Errorf("%q: the name was passed on: project %q, next %q", name, res.Project, res.Next)
+		}
+	}
+}
+
+// DESIGN sections 2 and 9: each project's store lives in a directory of its own,
+// <data dir>/<project>, and init creates that one. It is the one thing outside the
 // repository that init touches, and Remove leaves it.
-func TestDataDirectory(t *testing.T) {
+func TestStoreDirectory(t *testing.T) {
 	t.Run("created and reported", func(t *testing.T) {
 		dir := repo(t, nil)
 		data := filepath.Join(t.TempDir(), "share", brand.DataDirName())
+		store := filepath.Join(data, "repo-3fa9")
 		res := install(t, Options{Root: dir, DataDir: data})
-		if got := action(t, res, data).Action; got != ActionCreated {
-			t.Errorf("data directory reported as %q, want created", got)
+		if got := action(t, res, store).Action; got != ActionCreated {
+			t.Errorf("store directory reported as %q, want created", got)
 		}
-		info, err := os.Stat(data)
-		if err != nil || !info.IsDir() {
-			t.Fatalf("data directory not created: %v", err)
+		if _, ok := actions(res)[data]; ok {
+			t.Errorf("the data directory as a whole is reported: %+v", res.Actions)
 		}
-		if perm := info.Mode().Perm(); perm&0o077 != 0 {
-			t.Errorf("data directory mode %o lets other users in", perm)
+		if last := res.Actions[len(res.Actions)-1]; last.Path != store {
+			t.Errorf("the last action is %s, want the store directory", last.Path)
 		}
+		for _, d := range []string{store, data} {
+			info, err := os.Stat(d)
+			if err != nil || !info.IsDir() {
+				t.Fatalf("%s not created: %v", d, err)
+			}
+			// Only the user's own backlog lives here.
+			if perm := info.Mode().Perm(); perm != 0o700 {
+				t.Errorf("%s has mode %o, want 700", d, perm)
+			}
+		}
+		sameTree(t, "the data directory", tree(t, data), map[string]string{"repo-3fa9/": ""})
+
 		res = install(t, Options{Root: dir, DataDir: data})
-		if got := action(t, res, data).Action; got != ActionUnchanged {
-			t.Errorf("data directory reported as %q on the second run, want unchanged", got)
+		if got := action(t, res, store).Action; got != ActionUnchanged {
+			t.Errorf("store directory reported as %q on the second run, want unchanged", got)
 		}
 		remove(t, Options{Root: dir, DataDir: data})
-		if _, err := os.Stat(data); err != nil {
-			t.Errorf("remove took the data directory away: %v", err)
+		if _, err := os.Stat(store); err != nil {
+			t.Errorf("remove took the store directory away: %v", err)
+		}
+	})
+
+	t.Run("named after the project file's project", func(t *testing.T) {
+		dir := repo(t, map[string]string{".tq.toml": "project = \"team-backlog\"\n"})
+		data := filepath.Join(t.TempDir(), "data")
+		res := install(t, Options{Root: dir, DataDir: data, Harnesses: []Harness{Codex}})
+		if got := action(t, res, filepath.Join(data, "team-backlog")).Action; got != ActionCreated {
+			t.Errorf("store directory reported as %q, want created", got)
+		}
+		sameTree(t, "the data directory", tree(t, data), map[string]string{"team-backlog/": ""})
+	})
+
+	t.Run("another project's store is left alone", func(t *testing.T) {
+		dir := repo(t, nil)
+		data := t.TempDir()
+		other := filepath.Join(data, "other-1a2b")
+		if err := os.Mkdir(other, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(other, "tq.db"), []byte("theirs"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		install(t, Options{Root: dir, DataDir: data})
+		sameTree(t, "the data directory", tree(t, data), map[string]string{"other-1a2b/": "", "other-1a2b/tq.db": "theirs", "repo-3fa9/": ""})
+		if info, err := os.Stat(other); err != nil || info.Mode().Perm() != 0o755 {
+			t.Errorf("the other project's directory was touched: %v, %v", info, err)
 		}
 	})
 
 	t.Run("a file is in the way", func(t *testing.T) {
-		dir := repo(t, nil)
-		data := filepath.Join(t.TempDir(), "data")
-		if err := os.WriteFile(data, nil, 0o644); err != nil {
-			t.Fatal(err)
+		for _, inTheWay := range []string{"data", "data/repo-3fa9"} {
+			dir := repo(t, nil)
+			top := t.TempDir()
+			write(t, top, inTheWay, "", 0o644)
+			before := tree(t, top)
+			_, err := Install(Options{Root: dir, DataDir: filepath.Join(top, "data"), Rand: suffix()})
+			if err == nil {
+				t.Fatalf("%s: no error", inTheWay)
+			}
+			e := apiError(t, err, api.CodeConflict)
+			if !strings.Contains(e.Message, filepath.Join(top, "data", "repo-3fa9")) || !strings.Contains(e.Hints[0], "TQ_DATA_DIR") {
+				t.Errorf("%s: the error does not name the store directory and the variable that moves the data directory: %s / %q", inTheWay, e.Message, e.Hints)
+			}
+			sameTree(t, "after the failed run", tree(t, dir), map[string]string{})
+			sameTree(t, "the data directory after the failed run", tree(t, top), before)
 		}
-		_, err := Install(Options{Root: dir, DataDir: data, Rand: suffix()})
-		if err == nil {
-			t.Fatal("no error")
-		}
-		e := apiError(t, err, api.CodeConflict)
-		if !strings.Contains(e.Hints[0], "TQ_DATA_DIR") {
-			t.Errorf("hint does not name the variable that moves the data directory: %q", e.Hints)
-		}
-		sameTree(t, "after the failed run", tree(t, dir), map[string]string{})
 	})
 
 	t.Run("not asked for", func(t *testing.T) {
@@ -835,6 +1147,119 @@ func TestDataDirectory(t *testing.T) {
 			}
 		}
 	})
+}
+
+// The sandbox entries are committed for everyone, so they name the two default data
+// directories. A person whose data directory is somewhere else is told that the entries
+// do not cover a store that was moved.
+func TestNoteForAMovedDataDirectory(t *testing.T) {
+	const moved = "do not cover a store that was moved"
+	const elsewhere = "ELSEWHERE" // stands for a directory that is not under the home directory
+
+	tests := []struct {
+		name string
+		data []string // the data directory, as path elements under the home directory
+		opts Options
+		note bool
+	}{
+		{"the macOS default", []string{"Library", "Application Support", "tq"}, Options{}, false},
+		{"the Linux default", []string{".local", "share", "tq"}, Options{}, false},
+		{"the default, spelled the long way", []string{".local", "share", "..", "share", "tq", "."}, Options{}, false},
+		{"another directory", []string{elsewhere}, Options{}, true},
+		{"the data directory of another name under the home directory", []string{".local", "share", "tqx"}, Options{}, true},
+		{"a project's directory given as the data directory", []string{".local", "share", "tq", "repo-3fa9"}, Options{}, true},
+		{"the directory above the default", []string{".local", "share"}, Options{}, true},
+		{"the home directory itself", nil, Options{}, true},
+		// The note is about the sandbox entries, so a run that writes none has none to make.
+		{"another directory, without the allow entries", []string{elsewhere}, Options{NoAllow: true}, false},
+		{"another directory, for Codex only", []string{elsewhere}, Options{Harnesses: []Harness{Codex}}, false},
+		{"another directory, for the project file only", []string{elsewhere}, Options{Harnesses: []Harness{ProjectOnly}}, false},
+		{"another directory, for Claude Code only", []string{elsewhere}, Options{Harnesses: []Harness{Claude}}, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			home := t.TempDir()
+			t.Setenv("HOME", home)
+			data := filepath.Join(append([]string{home}, tt.data...)...)
+			if len(tt.data) == 1 && tt.data[0] == elsewhere {
+				data = filepath.Join(t.TempDir(), "backlogs")
+			}
+			opts := tt.opts
+			opts.Root, opts.DataDir = repo(t, nil), data
+			store := filepath.Join(data, "repo-3fa9")
+			first := action(t, install(t, opts), store)
+			if first.Action != ActionCreated || strings.Contains(first.Note, moved) != tt.note {
+				t.Errorf("store directory reported as %+v, want created and the note about a moved store: %v", first, tt.note)
+			}
+			if tt.note && (!strings.Contains(first.Note, ".claude/settings.json") || !strings.Contains(first.Note, "sandbox.filesystem.allowWrite")) {
+				t.Errorf("the note does not say which entries, or where a person can add their own: %q", first.Note)
+			}
+			// The note is about where the directory is, so a run that creates nothing repeats it.
+			again := action(t, install(t, opts), store)
+			if again.Action != ActionUnchanged || again.Note != first.Note {
+				t.Errorf("second run reports %+v", again)
+			}
+		})
+	}
+
+	t.Run("the default behind a linked home directory", func(t *testing.T) {
+		real := t.TempDir()
+		linked := filepath.Join(t.TempDir(), "home")
+		if err := os.Symlink(real, linked); err != nil {
+			t.Fatal(err)
+		}
+		t.Setenv("HOME", linked)
+		data := filepath.Join(real, ".local", "share", "tq")
+		a := action(t, install(t, Options{Root: repo(t, nil), DataDir: data}), filepath.Join(data, "repo-3fa9"))
+		if strings.Contains(a.Note, moved) {
+			t.Errorf("the default data directory, reached without the link, is called moved: %q", a.Note)
+		}
+	})
+
+	// The entries in the settings file never follow the moved directory: they are read by
+	// everyone who clones the repository.
+	t.Run("the settings name the defaults all the same", func(t *testing.T) {
+		t.Setenv("HOME", t.TempDir())
+		dir, data := repo(t, nil), filepath.Join(t.TempDir(), "backlogs")
+		install(t, Options{Root: dir, DataDir: data})
+		if got := readFile(t, dir, ".claude/settings.json"); got != claudeSettingsNew || strings.Contains(got, data) {
+			t.Errorf(".claude/settings.json:\n%s", got)
+		}
+	})
+
+	// Without a home directory there is no telling, and the note is made.
+	t.Run("no home directory", func(t *testing.T) {
+		t.Setenv("HOME", "")
+		data := filepath.Join(t.TempDir(), "backlogs")
+		a := action(t, install(t, Options{Root: repo(t, nil), DataDir: data}), filepath.Join(data, "repo-3fa9"))
+		if !strings.Contains(a.Note, moved) {
+			t.Errorf("no note without a home directory: %+v", a)
+		}
+	})
+}
+
+// The project's name becomes a directory under the data directory and a path the sandbox
+// may write. A project file that is already there may come from anyone, so a name in it
+// that is more than one plain path segment stops the run before anything is written.
+func TestProjectNameCannotLeaveTheDataDirectory(t *testing.T) {
+	for _, name := range []string{"../../escape", "..", ".", "a/b", "/abs", "~", ".hidden", "Team", "", "x\\y", strings.Repeat("a", 65)} {
+		t.Run(name, func(t *testing.T) {
+			top := t.TempDir()
+			data := filepath.Join(top, "share", "tq")
+			dir := repo(t, map[string]string{".tq.toml": "project = " + quoteJSON(name) + "\n"})
+			before := tree(t, dir)
+			_, err := Install(Options{Root: dir, DataDir: data, Rand: suffix()})
+			if err == nil {
+				t.Fatal("no error")
+			}
+			e := apiError(t, err, api.CodeConflict)
+			if !strings.Contains(strings.Join(e.Hints, "\n"), ".tq.toml") {
+				t.Errorf("the hints do not send the person to the project file: %q", e.Hints)
+			}
+			sameTree(t, "the repository", tree(t, dir), before)
+			sameTree(t, "everything around the data directory", tree(t, top), map[string]string{})
+		})
+	}
 }
 
 // A file that is ours as a whole is brought back to the current text, and reported.
@@ -1008,5 +1433,733 @@ func TestRelativeRoot(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(dir, ".tq.toml")); err != nil {
 		t.Errorf("the project file is not in the directory: %v", err)
+	}
+}
+
+// DESIGN section 9: init never writes user-level or global files. With the home
+// directory as its root, the paths init writes are the user-level settings, hooks, rules
+// and skills of both harnesses, and a project file there would name the backlog for
+// every directory below. So such a root is refused, by install and by remove, before
+// anything is read or written.
+func TestUserLevelDirectoryIsNotARepository(t *testing.T) {
+	// refused runs install and remove on a root and wants both to change nothing.
+	refused := func(t *testing.T, root, top, why string) {
+		t.Helper()
+		before := tree(t, top)
+		for name, run := range map[string]func(Options) (api.InitResult, error){"install": Install, "remove": Remove} {
+			_, err := run(Options{Root: root, Rand: suffix(), DataDir: filepath.Join(top, "data")})
+			if err == nil {
+				t.Fatalf("%s: no error", name)
+			}
+			e := apiError(t, err, api.CodeUsage)
+			if !strings.Contains(e.Message, why) || !strings.Contains(e.Message, "nothing was changed") {
+				t.Errorf("%s: message %q, want it to say %q", name, e.Message, why)
+			}
+			if !strings.Contains(e.Hints[0], "in the root of the repository") {
+				t.Errorf("%s: hints %q", name, e.Hints)
+			}
+		}
+		sameTree(t, "after the refused runs", tree(t, top), before)
+	}
+
+	// A home directory that has what a home directory has.
+	home := func(t *testing.T) (top, dir string) {
+		t.Helper()
+		top = t.TempDir()
+		dir = filepath.Join(top, "home")
+		write(t, dir, ".claude/settings.json", "{\n  \"model\": \"x\"\n}\n", 0o644)
+		write(t, dir, ".claude/skills/tq/SKILL.md", "installed by hand, for every repository\n", 0o644)
+		write(t, dir, ".codex/config.toml", "model = \"gpt-5\"\n", 0o644)
+		write(t, dir, ".codex/rules/tq.rules", "prefix_rule(pattern=[\"tq\"], decision=\"prompt\")\n", 0o644)
+		write(t, dir, "AGENTS.md", "# Mine\n\n"+AgentsBlock()+"\n", 0o644)
+		t.Setenv("HOME", dir)
+		t.Setenv("CLAUDE_CONFIG_DIR", "")
+		t.Setenv("CODEX_HOME", "")
+		return top, dir
+	}
+
+	t.Run("the home directory", func(t *testing.T) {
+		top, dir := home(t)
+		refused(t, dir, top, "it is your home directory")
+		_, err := Install(Options{Root: dir, Rand: suffix()})
+		if e := apiError(t, err, api.CodeUsage); !strings.Contains(strings.Join(e.Hints, "\n"), "`tq init --only project`") {
+			t.Errorf("the hints do not say how a setup for every repository is had: %q", e.Hints)
+		}
+	})
+
+	t.Run("the home directory, spelt another way", func(t *testing.T) {
+		top, dir := home(t)
+		link(t, top, "home", "me")
+		refused(t, filepath.Join(top, "me"), top, "it is your home directory")
+		refused(t, filepath.Join(dir, ".codex", ".."), top, "it is your home directory")
+		// On a file system that ignores case the home directory has more spellings
+		// than anyone can list, and it is refused under each of them.
+		if _, err := os.Stat(filepath.Join(top, "HOME")); err == nil {
+			refused(t, filepath.Join(top, "HOME"), top, "it is your home directory")
+			t.Setenv("CODEX_HOME", filepath.Join(top, "WORK", ".Codex"))
+			write(t, top, "work/.codex/config.toml", "model = \"gpt-5\"\n", 0o644)
+			refused(t, filepath.Join(top, "work"), top, "its .codex directory is where Codex keeps the user-level files")
+			t.Setenv("CODEX_HOME", "")
+		}
+		t.Chdir(dir)
+		refused(t, ".", top, "it is your home directory")
+	})
+
+	// A harness directory of the repository that is a link to the user-level one is not
+	// a reason to refuse the repository: nothing is written through a linked directory,
+	// so those paths are skipped, as they were, and the rest is set up.
+	t.Run("a repository whose harness directory is a link to the user-level one", func(t *testing.T) {
+		top, dir := home(t)
+		repository := filepath.Join(top, "repo")
+		write(t, repository, "README.md", "hello\n", 0o644)
+		link(t, repository, filepath.Join(dir, ".claude"), ".claude")
+		before := tree(t, dir)
+		res := install(t, Options{Root: repository})
+		for _, p := range []string{".claude/skills/tq/SKILL.md", ".claude/settings.json"} {
+			if a := action(t, res, p); a.Action != ActionSkipped || !strings.Contains(a.Note, "nothing is written through a linked directory") {
+				t.Errorf("%s reported as %+v, want skipped because of the linked directory", p, a)
+			}
+		}
+		if got := actions(res)[".codex/hooks.json"]; got != ActionCreated {
+			t.Errorf(".codex/hooks.json reported as %q, want created", got)
+		}
+		sameTree(t, "the home directory", tree(t, dir), before)
+	})
+
+	t.Run("a directory that holds a harness's user-level directory", func(t *testing.T) {
+		for _, tt := range []struct{ variable, sub, harness string }{
+			{"CLAUDE_CONFIG_DIR", ".claude", "Claude Code"},
+			{"CODEX_HOME", ".codex", "Codex"},
+		} {
+			top, _ := home(t)
+			work := filepath.Join(top, "work")
+			write(t, work, tt.sub+"/keep", "", 0o644)
+			t.Setenv(tt.variable, filepath.Join(work, tt.sub))
+			refused(t, work, top, "its "+tt.sub+" directory is where "+tt.harness+" keeps the user-level files")
+		}
+
+		// The user-level directory itself: an AGENTS.md in it is, for Codex, the user's
+		// instructions for every session, and no repository's.
+		top, dir := home(t)
+		refused(t, filepath.Join(dir, ".codex"), top, "it is where Codex keeps the user-level files")
+		refused(t, filepath.Join(dir, ".claude"), top, "it is where Claude Code keeps the user-level files")
+		elsewhere := filepath.Join(top, "codex-home")
+		write(t, elsewhere, "config.toml", "model = \"gpt-5\"\n", 0o644)
+		t.Setenv("CODEX_HOME", elsewhere)
+		refused(t, elsewhere, top, "it is where Codex keeps the user-level files")
+		// With the variable naming another place, the default one is a directory like any other.
+		if why := userLevel(filepath.Join(dir, ".codex")); why != "" {
+			t.Errorf("a directory that Codex was told not to use is refused: %s", why)
+		}
+
+		// A dotfiles repository whose directory the home directory links to.
+		top, dir = home(t)
+		dotfiles := filepath.Join(top, "dotfiles")
+		write(t, dotfiles, ".agents/skills/keep", "", 0o644)
+		link(t, dir, filepath.Join(dotfiles, ".agents"), ".agents")
+		refused(t, dotfiles, top, "its .agents directory is where Codex keeps the user-level files")
+	})
+
+	t.Run("a repository in the home directory", func(t *testing.T) {
+		_, dir := home(t)
+		before := tree(t, dir)
+		repository := filepath.Join(dir, "src", "repo")
+		write(t, repository, "README.md", "hello\n", 0o644)
+		res := install(t, Options{Root: repository})
+		if res.Project != "repo-3fa9" {
+			t.Errorf("project %q", res.Project)
+		}
+		remove(t, Options{Root: repository})
+		after := tree(t, dir)
+		for _, name := range []string{"src/", "src/repo/", "src/repo/README.md"} {
+			delete(after, name)
+		}
+		sameTree(t, "the home directory around the repository", after, before)
+	})
+
+	// Where the home directory is not known there is nothing to compare with.
+	t.Run("no home directory", func(t *testing.T) {
+		t.Setenv("HOME", "")
+		dir := repo(t, nil)
+		install(t, Options{Root: dir})
+		remove(t, Options{Root: dir})
+		sameTree(t, "after install and remove", tree(t, dir), map[string]string{})
+	})
+
+	if why := userLevel(string(filepath.Separator)); !strings.Contains(why, "the top of the file system") {
+		t.Errorf("the top of the file system is not refused: %q", why)
+	}
+}
+
+// A file is read into memory whole, so one of many gigabytes, as an unpacked archive can
+// bring, would end the process. A file larger than any file init works on is not read:
+// at one of init's paths it stops the run, like anything else that stands where a file
+// belongs and cannot be worked on, and behind a link it is not followed.
+func TestFilesTooLargeToRead(t *testing.T) {
+	// huge makes a file of one byte more than init reads, without writing that much.
+	huge := func(t *testing.T, dir, name string) {
+		t.Helper()
+		write(t, dir, name, "x\n", 0o644)
+		if err := os.Truncate(filepath.Join(dir, filepath.FromSlash(name)), maxFileSize+1); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// sizes lists a tree by names and sizes, which is enough to see that nothing changed.
+	sizes := func(t *testing.T, dir string) string {
+		t.Helper()
+		var b strings.Builder
+		err := filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
+			if err != nil {
+				return err
+			}
+			info, err := d.Info()
+			if err != nil {
+				return err
+			}
+			rel, _ := filepath.Rel(dir, p)
+			fmt.Fprintf(&b, "%s %s %d\n", d.Type(), filepath.ToSlash(rel), info.Size())
+			return nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return b.String()
+	}
+
+	// The two files that ended the process, four megabytes each, with two million arrays,
+	// each inside the one before. As a project file such a file stops the run. As a Codex
+	// config file, which init only looks into, it is passed over, and the report says so.
+	deep := "x = " + strings.Repeat("[", 2000000) + strings.Repeat("]", 2000000) + "\n"
+	t.Run("two million nested arrays in the project file", func(t *testing.T) {
+		dir := repo(t, map[string]string{".tq.toml": "project = \"p\"\n" + deep})
+		before := sizes(t, dir)
+		_, err := Install(Options{Root: dir, Rand: suffix()})
+		if err == nil {
+			t.Fatal("install: no error")
+		}
+		if e := apiError(t, err, api.CodeConflict); !strings.Contains(e.Message, "cannot read .tq.toml: is larger than 1 MiB") {
+			t.Errorf("install: %s", e.Message)
+		}
+		// A removal goes on without the file and says that it left it.
+		res := remove(t, Options{Root: dir})
+		if a := action(t, res, ".tq.toml"); a.Action != ActionSkipped || !strings.Contains(a.Note, "larger than 1 MiB and was not read") || res.Project != "" {
+			t.Errorf("remove reports .tq.toml as %+v and project %q", a, res.Project)
+		}
+		if after := sizes(t, dir); after != before {
+			t.Errorf("after the runs the tree is\n%s\nbefore it was\n%s", after, before)
+		}
+	})
+	t.Run("two million nested arrays in the Codex config file", func(t *testing.T) {
+		dir := repo(t, map[string]string{".codex/config.toml": inlineHooksSnippet() + deep})
+		before := sizes(t, dir)
+		res := install(t, Options{Root: dir})
+		a := action(t, res, ".codex/hooks.json")
+		if a.Action != ActionCreated || !strings.Contains(a.Note, ".codex/config.toml was not read (it is larger than 1 MiB), so it could not be checked for hooks of its own") {
+			t.Errorf(".codex/hooks.json reported as %+v, want created with a note that the config file was not read", a)
+		}
+		if again := action(t, install(t, Options{Root: dir}), ".codex/hooks.json"); again.Action != ActionUnchanged || again.Note != a.Note {
+			t.Errorf("second install reports %+v", again)
+		}
+		res = remove(t, Options{Root: dir})
+		if a := action(t, res, ".codex/config.toml"); a.Action != ActionSkipped || !strings.Contains(a.Note, "larger than 1 MiB and was not read") || !strings.Contains(a.Note, "`tq hook`") {
+			t.Errorf("remove reports .codex/config.toml as %+v, want skipped: it could not be looked into for hooks", a)
+		}
+		if after := sizes(t, dir); after != before {
+			t.Errorf("after install and remove the tree is\n%s\nbefore it was\n%s", after, before)
+		}
+	})
+
+	// At a path init writes, a file too large to read stops an install, since there is no
+	// setting up around it. A removal leaves it, says so, and takes out the rest.
+	for _, p := range []string{".tq.toml", ".claude/skills/tq/SKILL.md", ".claude/settings.json", ".codex/hooks.json", ".codex/rules/tq.rules", "AGENTS.md"} {
+		t.Run("at "+p, func(t *testing.T) {
+			dir := repo(t, map[string]string{"README.md": "hello\n"})
+			huge(t, dir, p)
+			before := sizes(t, dir)
+			_, err := Install(Options{Root: dir, Rand: suffix()})
+			if err == nil {
+				t.Fatal("install: no error")
+			}
+			e := apiError(t, err, api.CodeConflict)
+			if !strings.Contains(e.Message, "cannot read "+p+": is larger than 1 MiB") || !strings.Contains(e.Message, "nothing was changed") || !strings.Contains(e.Hints[0], "out of the way") {
+				t.Errorf("install: %s / %q", e.Message, e.Hints)
+			}
+			res := remove(t, Options{Root: dir})
+			if a := action(t, res, p); a.Action != ActionSkipped || !strings.Contains(a.Note, "larger than 1 MiB and was not read") || !strings.Contains(a.Note, "by hand") {
+				t.Errorf("remove reports %s as %+v, want skipped with the reason and what to do", p, a)
+			}
+			for _, a := range res.Actions {
+				if a.Path != p && a.Action != ActionUnchanged {
+					t.Errorf("remove reports %s as %s", a.Path, a.Action)
+				}
+			}
+			if after := sizes(t, dir); after != before {
+				t.Errorf("after the runs the tree is\n%s\nbefore it was\n%s", after, before)
+			}
+		})
+	}
+
+	// A setup around such a file is taken out all the same, and a project file that a
+	// harness with such a file may still use is kept for it.
+	t.Run("removal around it", func(t *testing.T) {
+		dir := repo(t, nil)
+		install(t, Options{Root: dir})
+		huge(t, dir, ".codex/hooks.json")
+		res := remove(t, Options{Root: dir})
+		wantActions(t, res,
+			".tq.toml=removed",
+			".claude/skills/tq/SKILL.md=removed",
+			".claude/settings.json=removed",
+			".agents/skills/tq/SKILL.md=removed",
+			".codex/hooks.json=skipped",
+			".codex/rules/tq.rules=removed",
+			"AGENTS.md=removed",
+		)
+
+		// Nothing of the Codex setup is left but a hooks file that cannot be read. It
+		// may hold the hooks, so the project file stays when only Claude Code is removed.
+		dir = repo(t, nil)
+		install(t, Options{Root: dir, Harnesses: []Harness{Claude}})
+		huge(t, dir, ".codex/hooks.json")
+		res = remove(t, Options{Root: dir, Harnesses: []Harness{Claude}})
+		if a := action(t, res, ".tq.toml"); a.Action != ActionUnchanged || !strings.Contains(a.Note, "kept: .codex/hooks.json could not be looked into") || !strings.Contains(a.Note, "`tq init --remove --only project`") {
+			t.Errorf("the project file reported as %+v, want kept for what may be a Codex setup", a)
+		}
+	})
+
+	t.Run("behind a link", func(t *testing.T) {
+		dir := repo(t, nil)
+		huge(t, dir, "docs/notes.md")
+		link(t, dir, "docs/notes.md", "AGENTS.md")
+		before := sizes(t, dir)
+		res := install(t, Options{Root: dir, Harnesses: []Harness{Codex}})
+		a := action(t, res, "AGENTS.md")
+		if a.Action != ActionSkipped || !strings.Contains(a.Note, "it leads to docs/notes.md, which is larger than 1 MiB") {
+			t.Errorf("AGENTS.md reported as %+v, want skipped: the link is not followed", a)
+		}
+		res = remove(t, Options{Root: dir, Harnesses: []Harness{Codex}})
+		if a := action(t, res, "AGENTS.md"); a.Action != ActionSkipped {
+			t.Errorf("remove reports AGENTS.md as %+v, want skipped", a)
+		}
+		if after := sizes(t, dir); after != before {
+			t.Errorf("after install and remove the tree is\n%s\nbefore it was\n%s", after, before)
+		}
+	})
+
+	// A file of a size init still reads is worked on like any other, as long as there is
+	// room in it for what init adds: init does not write a file that it would then refuse
+	// to read, since the next run and the removal would stop at it.
+	t.Run("as large as init reads", func(t *testing.T) {
+		line := "A line of project guidance that somebody wrote.\n"
+		text := func(size int) string {
+			return strings.Repeat(line, size/len(line)) + strings.Repeat("\n", size%len(line))
+		}
+		room := text(maxFileSize - len(AgentsBlock()) - 2)
+		dir := repo(t, map[string]string{"AGENTS.md": room})
+		opts := Options{Root: dir, Harnesses: []Harness{Codex}}
+		if a := action(t, install(t, opts), "AGENTS.md"); a.Action != ActionUpdated {
+			t.Errorf("AGENTS.md reported as %+v, want updated", a)
+		}
+		if info, err := os.Stat(filepath.Join(dir, "AGENTS.md")); err != nil || info.Size() != maxFileSize {
+			t.Fatalf("AGENTS.md after install: %v, %v; want it as large as init reads", info, err)
+		}
+		if a := action(t, install(t, opts), "AGENTS.md"); a.Action != ActionUnchanged {
+			t.Errorf("second install reports AGENTS.md as %+v", a)
+		}
+		remove(t, opts)
+		if got := readFile(t, dir, "AGENTS.md"); got != room {
+			t.Errorf("after remove AGENTS.md has %d bytes, want the %d it had", len(got), len(room))
+		}
+
+		full := text(maxFileSize)
+		dir = repo(t, map[string]string{"AGENTS.md": full})
+		_, err := Install(Options{Root: dir, Harnesses: []Harness{Codex}, Rand: suffix()})
+		if err == nil {
+			t.Fatal("install into a file with no room: no error")
+		}
+		e := apiError(t, err, api.CodeConflict)
+		if !strings.Contains(e.Message, "cannot write AGENTS.md: would grow beyond 1 MiB") || !strings.Contains(e.Message, "nothing was changed") {
+			t.Errorf("message: %s", e.Message)
+		}
+		sameTree(t, "after the refused install", tree(t, dir), map[string]string{"AGENTS.md": full})
+		// Removal finds nothing of init's in it and leaves it.
+		if a := action(t, remove(t, Options{Root: dir, Harnesses: []Harness{Codex}}), "AGENTS.md"); a.Action != ActionUnchanged {
+			t.Errorf("remove reports AGENTS.md as %+v, want unchanged", a)
+		}
+	})
+}
+
+// fallingReader is a source of random bytes that panics when it is asked for any.
+type fallingReader struct{}
+
+func (fallingReader) Read([]byte) (int, error) { panic("the reader fell over\n\x1b[2J") }
+
+// Every failure is an *api.Error and leaves the repository as it was. That holds as well
+// for a mistake in init itself that something in a repository brings out while the run is
+// being planned: planning only reads, so nothing has changed, and the run ends with an
+// error that says where it stopped, not with the end of the process.
+func TestAFailureNobodyForesawIsAnErrorToo(t *testing.T) {
+	dir := repo(t, map[string]string{"README.md": "hello\n", ".claude/settings.json": claudeSettingsBefore})
+	before := tree(t, dir)
+	data := filepath.Join(t.TempDir(), "data")
+	_, err := Install(Options{Root: dir, DataDir: data, Rand: fallingReader{}})
+	if err == nil {
+		t.Fatal("no error")
+	}
+	e := apiError(t, err, api.CodeInternal)
+	for _, want := range []string{"`tq init` stopped", `the reader fell over\n\x1b[2J`, "at setup_test.go:", "nothing was changed"} {
+		if !strings.Contains(e.Message, want) {
+			t.Errorf("message does not say %q: %s", want, e.Message)
+		}
+	}
+	if strings.ContainsAny(e.Message, "\n\x1b") {
+		t.Errorf("the message carries what the panic carried: %q", e.Message)
+	}
+	if !strings.Contains(e.Hints[0], "a mistake in tq") {
+		t.Errorf("hints: %q", e.Hints)
+	}
+	sameTree(t, "after the failed run", tree(t, dir), before)
+	if _, err := os.Stat(data); err == nil {
+		t.Error("the data directory was created")
+	}
+
+	// The same guard stands around the planning of a removal.
+	r, err := start(Options{Root: dir}, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.root.Close()
+	r.plan(func() {
+		var blocks []span
+		_ = blocks[len(dir)]
+	})
+	if e := apiError(t, r.apply(), api.CodeInternal); !strings.Contains(e.Message, "`tq init --remove` stopped") || !strings.Contains(e.Message, "index out of range") {
+		t.Errorf("message: %s", e.Message)
+	}
+	sameTree(t, "after the failed removal", tree(t, dir), before)
+}
+
+// The two promises of DESIGN section 9 on repositories nobody wrote a test for: a second
+// run writes nothing, for install and for remove, and no failure is an unforeseen one.
+// The repositories are put together at random from files that are ordinary, odd or
+// hostile, each of init's paths getting one of them or none.
+func TestInstallAndRemoveOnRandomRepositories(t *testing.T) {
+	rnd := rand.New(rand.NewSource(20261211))
+	block := AgentsBlock()
+	earlier := "<!-- tq:begin -->\nan earlier text\n<!-- tq:end -->"
+	doubled := `{"hooks": {}, "hooks": ` + strings.TrimSuffix(formatJSON(entries{hooks: harnessHooks(Claude)}.events()), "\n") + "}\n"
+	pool := []struct {
+		path     string
+		contents []string
+	}{
+		{".tq.toml", []string{"project = \"p\"\n", "project = \"team.x\"\nserver = \"https://x\"\n"}},
+		{".claude/settings.json", []string{"{}\n", claudeSettingsBefore, claudeSettingsForeignGrants, claudeSettingsNew, claudeSettingsAfter, doubled,
+			`{"permissions": {"allow": ["Bash(tq prime *)"], "allow": []}}` + "\n", `{"env": {"PATH": "x", "TQ_SERVER": "y"}, "enabledPlugins": {"tq@tq": true}}`,
+			settingsWithComment, `{"hooks": []}`, "[]", "\xef\xbb\xbf{}", `{"permissions": {"allow": []}, "sandbox": {"filesystem": {"allowWrite": []}}}` + "\n"}},
+		{".codex/hooks.json", []string{"{}\n", codexHooksBefore, codexHooksNew, doubled, `{"hooks": {"SessionStart": [], "SessionStart": []}}`, "{", `{"description": "x"}`}},
+		{".codex/config.toml", []string{codexInlineHooksConfig, inlineHooksSnippet(), "model = \n", "[shell_environment_policy]\nset = { PATH = \"x\" }\n",
+			"x = " + strings.Repeat("[", 20000) + strings.Repeat("]", 20000) + "\n"}},
+		{".codex/rules/tq.rules", []string{rulesText(), "an older rule file\n"}},
+		{"AGENTS.md", []string{"# Notes\n", "# Notes", block + "\n", "A\n\n" + earlier + "\n\nB\n", earlier + "\n" + earlier, earlier + "\n\n" + block + "\n",
+			"```\n" + earlier + "\n```\n", "<!-- tq:begin -->\nx\n", "\xef\xbb\xbf" + block + "\n", "    <!-- tq:begin -->\n    x\n    <!-- tq:end -->\n",
+			"T\r\n\r\n" + strings.ReplaceAll(earlier, "\n", "\r\n") + "\r\n"}},
+		{"AGENTS.override.md", []string{"local notes\n"}},
+		{".claude/skills/tq/SKILL.md", []string{"an older skill text\n", SkillText()}},
+		{".agents/skills/tq/SKILL.md", []string{SkillText()}},
+		{"CLAUDE.md", []string{"# Project\n"}},
+	}
+	harnesses := [][]Harness{nil, nil, {Claude}, {Codex}, {ProjectOnly}}
+	top := t.TempDir()
+	for i := range 150 {
+		dir := filepath.Join(top, strconv.Itoa(i), "repo")
+		for _, p := range pool {
+			if rnd.Intn(2) == 0 {
+				write(t, dir, p.path, p.contents[rnd.Intn(len(p.contents))], 0o644)
+			}
+		}
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		// AGENTS.md as a second name of CLAUDE.md, by a symbolic link or by a hard one.
+		if _, err := os.Stat(filepath.Join(dir, "CLAUDE.md")); err == nil && rnd.Intn(3) == 0 {
+			os.Remove(filepath.Join(dir, "AGENTS.md"))
+			if rnd.Intn(2) == 0 {
+				link(t, dir, "CLAUDE.md", "AGENTS.md")
+			} else if err := os.Link(filepath.Join(dir, "CLAUDE.md"), filepath.Join(dir, "AGENTS.md")); err != nil {
+				t.Skipf("no hard links here: %v", err)
+			}
+		}
+		opts := Options{Root: dir, Harnesses: harnesses[rnd.Intn(len(harnesses))], NoAllow: rnd.Intn(4) == 0}
+		before := tree(t, dir)
+		fail := func(format string, args ...any) {
+			t.Helper()
+			t.Fatalf("repository %d (%+v), which held %q: %s", i, opts, before, fmt.Sprintf(format, args...))
+		}
+		// foreseen fails on an error that is not one init makes on purpose.
+		foreseen := func(what string, err error) {
+			t.Helper()
+			var e *api.Error
+			if !errors.As(err, &e) || e.Code == api.CodeInternal || len(e.Hints) == 0 {
+				fail("%s fails with %v", what, err)
+			}
+		}
+
+		opts.Rand = suffix()
+		if _, err := Install(opts); err != nil {
+			foreseen("install", err)
+			sameTree(t, "after an install that was refused", tree(t, dir), before)
+		} else {
+			installed := tree(t, dir)
+			opts.Rand = suffix()
+			second, err := Install(opts)
+			if err != nil {
+				fail("the second install fails: %v", err)
+			}
+			for _, a := range second.Actions {
+				if a.Action != ActionUnchanged && a.Action != ActionSkipped {
+					fail("the second install reports %s as %s (%s)", a.Path, a.Action, a.Note)
+				}
+			}
+			sameTree(t, "after the second install", tree(t, dir), installed)
+		}
+		if _, err := Remove(opts); err != nil {
+			foreseen("remove", err)
+			continue
+		}
+		removed := tree(t, dir)
+		again, err := Remove(opts)
+		if err != nil {
+			fail("the second remove fails: %v", err)
+		}
+		for _, a := range again.Actions {
+			if a.Action != ActionUnchanged && a.Action != ActionSkipped {
+				fail("the second remove reports %s as %s (%s)", a.Path, a.Action, a.Note)
+			}
+		}
+		sameTree(t, "after the second remove", tree(t, dir), removed)
+		if t.Failed() {
+			fail("see above")
+		}
+	}
+}
+
+// A removal goes wherever the matching install went. It reads paths the install never
+// looked at: `init --only claude` does not look at AGENTS.md or the Codex hooks file, and
+// the removal asks them whether Codex still uses the project file; `init --no-allow`
+// only looks at the rule file's path, and the removal would delete a file there. A
+// directory or a pipe on such a path holds nothing of init's, so the removal says what
+// stands there and takes out the rest. (It once stopped, and what the install had
+// written, the allow rules among it, could not be taken out with the tool.)
+func TestRemoveGoesWhereInstallWent(t *testing.T) {
+	const inTheWay = "a directory stands at this path, which is not what init writes there, so it was left as it is"
+
+	t.Run("only one harness, and a directory at a path of the other", func(t *testing.T) {
+		for _, p := range []string{"AGENTS.md", ".codex/hooks.json", ".codex/rules/tq.rules", ".agents/skills/tq/SKILL.md"} {
+			dir := repo(t, map[string]string{p + "/README": "a directory of notes\n"})
+			before := tree(t, dir)
+			if _, err := Install(Options{Root: dir, Harnesses: []Harness{Claude}, Rand: suffix()}); err != nil {
+				t.Fatalf("%s: install --only claude: %v", p, err)
+			}
+			res, err := Remove(Options{Root: dir, Harnesses: []Harness{Claude}})
+			if err != nil {
+				t.Fatalf("%s: remove --only claude: %v", p, err)
+			}
+			// Nothing of a Codex setup is there, so the project file goes too.
+			wantActions(t, res, ".tq.toml=removed", ".claude/skills/tq/SKILL.md=removed", ".claude/settings.json=removed")
+			sameTree(t, "after install and remove", tree(t, dir), before)
+		}
+	})
+
+	t.Run("--no-allow, and a directory where the rule file would be", func(t *testing.T) {
+		dir := repo(t, map[string]string{".codex/rules/tq.rules/keep": ""})
+		before := tree(t, dir)
+		if _, err := Install(Options{Root: dir, NoAllow: true, Rand: suffix()}); err != nil {
+			t.Fatalf("install --no-allow: %v", err)
+		}
+		res, err := Remove(Options{Root: dir})
+		if err != nil {
+			t.Fatalf("remove: %v", err)
+		}
+		if a := action(t, res, ".codex/rules/tq.rules"); a.Action != ActionUnchanged || a.Note != inTheWay {
+			t.Errorf("the rule file's path reported as %+v", a)
+		}
+		sameTree(t, "after install and remove", tree(t, dir), before)
+	})
+
+	// The same at every path of a full removal: what the install would have stopped at
+	// does not stop the removal.
+	t.Run("a directory at each path", func(t *testing.T) {
+		for _, p := range ownPaths() {
+			dir := repo(t, map[string]string{p + "/keep": ""})
+			before := tree(t, dir)
+			if _, err := Install(Options{Root: dir, Rand: suffix()}); err == nil {
+				t.Fatalf("%s: the install went through a directory", p)
+			}
+			res, err := Remove(Options{Root: dir})
+			if err != nil {
+				t.Fatalf("%s: remove: %v", p, err)
+			}
+			if a := action(t, res, p); a.Action != ActionUnchanged || a.Note != inTheWay {
+				t.Errorf("%s reported as %+v", p, a)
+			}
+			sameTree(t, "after the removal", tree(t, dir), before)
+		}
+		// A directory where the Codex config file would be is nothing to look into, for
+		// an install as for a removal.
+		dir := repo(t, map[string]string{".codex/config.toml/keep": ""})
+		install(t, Options{Root: dir})
+		if _, ok := actions(remove(t, Options{Root: dir}))[".codex/config.toml"]; ok {
+			t.Error("remove reports the directory at the config file's path")
+		}
+	})
+
+	// A file where a directory of the path belongs: nothing can be at the path itself.
+	t.Run("a file where a directory belongs", func(t *testing.T) {
+		dir := repo(t, map[string]string{".codex": "not a directory\n", ".claude": "nor this\n", ".agents": "x\n"})
+		before := tree(t, dir)
+		res := remove(t, Options{Root: dir})
+		for _, a := range res.Actions {
+			if a.Action != ActionUnchanged || a.Note != "" {
+				t.Errorf("%s reported as %+v", a.Path, a)
+			}
+		}
+		sameTree(t, "after the removal", tree(t, dir), before)
+	})
+
+	// What a person can change still stops a removal of the harness in question, and
+	// does not stop one that only asks whether the harness is set up.
+	t.Run("a file that cannot be read", func(t *testing.T) {
+		if os.Getuid() == 0 || runtime.GOOS == "windows" {
+			t.Skip("every file can be read here")
+		}
+		dir := repo(t, map[string]string{"AGENTS.md": "# Agents\n"})
+		install(t, Options{Root: dir})
+		if err := os.Chmod(filepath.Join(dir, "AGENTS.md"), 0); err != nil {
+			t.Fatal(err)
+		}
+		_, err := Remove(Options{Root: dir})
+		if err == nil {
+			t.Fatal("remove: no error")
+		}
+		if e := apiError(t, err, api.CodeConflict); !strings.Contains(e.Message, "cannot read AGENTS.md: permission denied; nothing was changed") {
+			t.Errorf("remove: %s", e.Message)
+		}
+		res, err := Remove(Options{Root: dir, Harnesses: []Harness{Claude}})
+		if err != nil {
+			t.Fatalf("remove --only claude: %v", err)
+		}
+		// The Codex skill is there, so the project file is known to be in use.
+		if a := action(t, res, ".tq.toml"); a.Action != ActionUnchanged || !strings.Contains(a.Note, "kept: the Codex setup") {
+			t.Errorf("the project file reported as %+v", a)
+		}
+		// With nothing else of Codex left, the file that cannot be read is all there is
+		// to go by, and the project file is kept for it.
+		dir = repo(t, map[string]string{"AGENTS.md": "# Agents\n"})
+		install(t, Options{Root: dir, Harnesses: []Harness{Claude}})
+		if err := os.Chmod(filepath.Join(dir, "AGENTS.md"), 0); err != nil {
+			t.Fatal(err)
+		}
+		res, err = Remove(Options{Root: dir, Harnesses: []Harness{Claude}})
+		if err != nil {
+			t.Fatalf("remove --only claude: %v", err)
+		}
+		if a := action(t, res, ".tq.toml"); a.Action != ActionUnchanged || !strings.Contains(a.Note, "kept: AGENTS.md could not be looked into") {
+			t.Errorf("the project file reported as %+v", a)
+		}
+	})
+}
+
+// Words from the repository are escaped, and they are also cut: a key, a name or a list
+// of them that fills a megabyte would otherwise be one line of a megabyte in the report,
+// and bury every other note of the run, the ones about allow entries and the environment
+// included.
+func TestNotesStayShort(t *testing.T) {
+	const most = 4000 // more than any note or error is long, hints and text to add by hand apart
+	long := strings.Repeat("A", 900_000)
+
+	t.Run("a project name", func(t *testing.T) {
+		dir := repo(t, map[string]string{".tq.toml": "project = \"" + long + "\"\n"})
+		_, err := Install(Options{Root: dir, Rand: suffix()})
+		if err == nil {
+			t.Fatal("no error")
+		}
+		e := apiError(t, err, api.CodeConflict)
+		if len(e.Message) > most || !strings.Contains(e.Message, `names the project "AAAA`) || !strings.Contains(e.Message, `… (900000 bytes in all)", which cannot be a project name`) {
+			t.Errorf("the error is %d bytes long: %.300s", len(e.Message), e.Message)
+		}
+		_, err = Install(Options{Root: repo(t, nil), Project: long, Rand: suffix()})
+		if err == nil || len(err.Error()) > most {
+			t.Errorf("--project: the error is %d bytes long", len(err.Error()))
+		}
+	})
+
+	t.Run("what the reader says about a project file", func(t *testing.T) {
+		for _, file := range []string{
+			"project = " + long + "\n",
+			"\"" + long + "\" = 1\n\"" + long + "\" = 2\n",
+			long + "\n",
+			"project = \"" + long + "\n",
+		} {
+			dir := repo(t, map[string]string{".tq.toml": file})
+			_, err := Install(Options{Root: dir, Rand: suffix()})
+			if err == nil || len(err.Error()) > most {
+				t.Errorf("the error is %d bytes long", len(err.Error()))
+			}
+		}
+	})
+
+	t.Run("a key that stands twice", func(t *testing.T) {
+		key := strings.Repeat("K", 400_000)
+		settings := `{"hooks": {"` + key + `": [], "` + key + `": [{"hooks": [{"type": "command", "command": "` + hookCommand(hookStart, Claude) + `"}]}]}}`
+		dir := repo(t, map[string]string{".claude/settings.json": settings, ".claude/keep": ""})
+		a := action(t, remove(t, Options{Root: dir, Harnesses: []Harness{Claude}}), ".claude/settings.json")
+		if a.Action != ActionSkipped || len(a.Note) > most || !strings.Contains(a.Note, `the key "KKKK`) || !strings.Contains(a.Note, `… (400000 bytes in all)" appears twice in one object`) {
+			t.Errorf("reported as %s, with a note of %d bytes: %.300s", a.Action, len(a.Note), a.Note)
+		}
+	})
+
+	t.Run("the variables of the environment", func(t *testing.T) {
+		var env, set []string
+		for i := range 4000 {
+			env = append(env, fmt.Sprintf(`"TQ_%s%d": "x"`, strings.Repeat("Z", 200), i))
+			set = append(set, fmt.Sprintf(`TQ_%s%d = "x"`, strings.Repeat("Z", 200), i))
+		}
+		dir := repo(t, map[string]string{
+			".claude/settings.json": `{"env": {` + strings.Join(env, ",") + `}}`,
+			".codex/config.toml":    "[shell_environment_policy.set]\n" + strings.Join(set, "\n") + "\n",
+		})
+		res := install(t, Options{Root: dir})
+		for _, p := range []string{".claude/settings.json", ".codex/hooks.json"} {
+			note := action(t, res, p).Note
+			if len(note) > most || !strings.Contains(note, `sets "TQ_ZZZ`) || !strings.Contains(note, "and 3992 more in the environment") || strings.Count(note, "bytes in all") != listLimit {
+				t.Errorf("the note on %s is %d bytes long: %.400s", p, len(note), note)
+			}
+		}
+	})
+
+	t.Run("the grants that reach further", func(t *testing.T) {
+		var grants []string
+		for i := range 4000 {
+			grants = append(grants, fmt.Sprintf(`"~/.local/share/tq/%s%d/../*"`, strings.Repeat("d", 200), i))
+		}
+		dir := repo(t, map[string]string{".claude/settings.json": `{"sandbox": {"filesystem": {"allowWrite": [` + strings.Join(grants, ",") + `]}}}`})
+		note := action(t, install(t, Options{Root: dir, Harnesses: []Harness{Claude}}), ".claude/settings.json").Note
+		if len(note) > most || !strings.Contains(note, "this file also grants more than") || !strings.Contains(note, ", 3992 more. That was left as it is") {
+			t.Errorf("the note is %d bytes long: %.400s", len(note), note)
+		}
+	})
+
+	// A word of ordinary length is not cut, and neither is a path of ordinary depth.
+	for _, word := range []string{"TQ_SERVER", strings.Repeat("k", wordLimit), "ключ"} {
+		if got := quoted(word); got != `"`+word+`"` {
+			t.Errorf("quoted(%q) = %s", word, got)
+		}
+	}
+	if got := quoted(strings.Repeat("é", wordLimit+1)); got != `"`+strings.Repeat("é", wordLimit)+`… (242 bytes in all)"` {
+		t.Errorf("a word of %d characters is spelt %s", wordLimit+1, got)
+	}
+	deep := strings.Repeat("directory/", 30) + "file.md"
+	if shown(deep) != deep || plain(deep) != deep {
+		t.Errorf("a path of %d bytes is cut: %s", len(deep), shown(deep))
 	}
 }

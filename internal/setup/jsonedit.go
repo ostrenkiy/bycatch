@@ -55,17 +55,31 @@ func (n *jsonNode) childStart(i int) int {
 // appears twice is an error: readers disagree about which one counts, so neither is a
 // safe place to add to.
 func (n *jsonNode) find(key string) (*jsonNode, error) {
-	var found *jsonNode
-	for i, k := range n.keys {
-		if k.name != key {
-			continue
-		}
-		if found != nil {
-			return nil, &jsonShapeError{fmt.Sprintf("the key %q appears twice in one object", key)}
-		}
-		found = n.kids[i]
+	found := n.all(key)
+	switch len(found) {
+	case 0:
+		return nil, nil
+	case 1:
+		return found[0], nil
 	}
-	return found, nil
+	return nil, doubledKey(key)
+}
+
+// all returns the value of every member called key, in source order. An object holds a
+// key once as a rule; a search that must not miss anything looks at all of them.
+func (n *jsonNode) all(key string) []*jsonNode {
+	var found []*jsonNode
+	for i, k := range n.keys {
+		if k.name == key {
+			found = append(found, n.kids[i])
+		}
+	}
+	return found
+}
+
+// doubledKey is the error for a key that an object holds more than once.
+func doubledKey(key string) error {
+	return &jsonShapeError{fmt.Sprintf("the key %s appears twice in one object", quoted(key))}
 }
 
 // jsonSyntaxError says where a file stops being strict JSON. Comments and trailing commas
@@ -558,7 +572,7 @@ func (d *jsonDoc) splice(start, end int, text string) error {
 // the last child of c, laid out like the children already there.
 //
 // The new text always goes directly behind the previous child: a comma, the separator,
-// the value. removeChild deletes exactly that span, which is why --remove after init
+// the value. removeEntries cuts out exactly that span, which is why --remove after init
 // gives a file back byte for byte.
 func (d *jsonDoc) appendChild(c *jsonNode, key string, value any) error {
 	lead := ""
@@ -588,37 +602,11 @@ func (d *jsonDoc) appendChild(c *jsonNode, key string, value any) error {
 	return d.splice(last, last, ","+d.nl+indent+lead+d.render(value, indent, true))
 }
 
-// removeChild takes child i out of c, which must have other children. The last child
-// goes together with the comma and the space before it; any other child goes together
-// with the comma and the space after it.
-func (d *jsonDoc) removeChild(c *jsonNode, i int) error {
-	if i == len(c.kids)-1 {
-		return d.splice(c.kids[i-1].end, c.kids[i].end, "")
-	}
-	return d.splice(c.childStart(i), c.childStart(i+1), "")
-}
-
-// drop removes n, and with it every container that this leaves empty. An object or array
-// that holds nothing but our entry was either put there by init or will mean nothing
-// once the entry is gone. The top level is never removed: when it would be left empty,
-// drop changes nothing and reports that, and the caller deletes the file instead.
-func (d *jsonDoc) drop(n *jsonNode) (emptied bool, err error) {
-	for {
-		p := n.parent
-		if p == nil {
-			return true, nil
-		}
-		if len(p.kids) > 1 {
-			return false, d.removeChild(p, n.index)
-		}
-		n = p
-	}
-}
-
 // ensure makes sure that the array reached through the object keys of path holds an
 // element that has accepts, appending value when none does. Objects and the array itself
-// are created where they are missing.
-func (d *jsonDoc) ensure(path []string, has func(*jsonNode) bool, value any) (added bool, err error) {
+// are created where they are missing. has may refuse to say, with the reason, and then
+// nothing is added.
+func (d *jsonDoc) ensure(path []string, has func(*jsonNode) (bool, error), value any) (added bool, err error) {
 	cur := d.root
 	for i, key := range path {
 		child, err := cur.find(key)
@@ -637,7 +625,11 @@ func (d *jsonDoc) ensure(path []string, has func(*jsonNode) bool, value any) (ad
 			return false, &jsonShapeError{fmt.Sprintf("%q is not a list", strings.Join(path, "."))}
 		case last:
 			for _, e := range child.kids {
-				if has(e) {
+				ok, err := has(e)
+				if err != nil {
+					return false, err
+				}
+				if ok {
 					return false, nil
 				}
 			}
@@ -650,19 +642,29 @@ func (d *jsonDoc) ensure(path []string, has func(*jsonNode) bool, value any) (ad
 	return false, nil
 }
 
-// at follows object keys from the top level and returns the value there, or nil when the
-// path does not exist or passes through something that is not an object.
-func (d *jsonDoc) at(path ...string) *jsonNode {
-	cur := d.root
+// reach follows object keys from the top level and returns every value the path leads to:
+// one as a rule, none when the path does not exist or passes through something that is
+// not an object, and several when a key on the way appears more than once in its object.
+// doubled is the first such key, or "".
+//
+// Which of two members of one name a reader takes is the reader's choice, so a search for
+// what a file holds looks behind all of them, and what it finds behind a doubled key is
+// never edited: removing an entry there could change which member the harness reads.
+func (d *jsonDoc) reach(path ...string) (found []*jsonNode, doubled string) {
+	found = []*jsonNode{d.root}
 	for _, key := range path {
-		if cur.kind != jsonObject {
-			return nil
+		var next []*jsonNode
+		for _, n := range found {
+			if n.kind != jsonObject {
+				continue
+			}
+			members := n.all(key)
+			if len(members) > 1 && doubled == "" {
+				doubled = key
+			}
+			next = append(next, members...)
 		}
-		next, err := cur.find(key)
-		if err != nil || next == nil {
-			return nil
-		}
-		cur = next
+		found = next
 	}
-	return cur
+	return found, doubled
 }

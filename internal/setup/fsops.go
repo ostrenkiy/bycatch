@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path"
@@ -17,42 +18,66 @@ import (
 // that looks set up and is not. So every change is prepared first and made visible last,
 // and a failure in the middle of that last step puts back what was already moved.
 //
-// All paths go through an os.Root opened on the repository: a symbolic link that leads
-// out of the repository is an error, not a way to write somewhere else.
+// What is put back is the file itself and not a copy of it. A file that is replaced or
+// deleted is first given a spare name beside it, and that name is moved back if the run
+// fails, so the file is then the one it was, with its other names if it had any (hard
+// links) and with everything else a file has besides its bytes. The spare names go once
+// every step has been made. Where a file cannot be given a second name, because the file
+// system has no hard links or the system forbids one to this file, the old bytes are
+// written back as a new file, which is the same to every reader of that one name; if the
+// file had other names, the error says that they are a file of their own now.
+//
+// All paths go through an os.Root opened on the repository, so nothing here can reach a
+// file outside it. Planning has already decided which paths may be touched at all
+// (links.go); what arrives here are paths without a symbolic link in them, and every step
+// checks that this is still so before it writes, renames or deletes. A rename replaces
+// whatever stands at its destination, a link included, and that must never happen by
+// accident.
 
 // change is one file to write or to delete.
 type change struct {
-	path    string      // relative to the repository root, slash separated
+	path    string      // where the bytes live: relative to the repository root, slash separated, no link on it
 	existed bool        // there is a file now
 	old     []byte      // its content, for putting it back
 	mode    fs.FileMode // its permission bits, which a rewrite keeps
 	content []byte      // what to write; unused when remove is set
 	remove  bool
-	link    string // for the removal of a symbolic link: its target, for putting it back
+	names   int // how many names the file has, when that is more than one
 }
 
 // fileError is a file operation that failed, named the way init reports paths.
 type fileError struct {
-	op   string // "read", "write" or "remove"
-	path string
-	err  error
-	left []string // files changed before the failure that could not be put back
+	op     string // "read", "write" or "remove"
+	path   string
+	err    error
+	left   []string // files changed before the failure that could not be put back
+	parted []string // files put back as new files, which parted them from their other names
 }
 
 var (
 	// errIsDirectory is a directory standing where a file is expected.
 	errIsDirectory = errors.New("is a directory")
-	// errEscapes is a symbolic link that points out of the repository.
-	errEscapes = errors.New("the link leads out of the repository")
-	// errLinkLoop is a chain of symbolic links that does not end.
-	errLinkLoop = errors.New("too many symbolic links")
-	// errLinkUnclear is a symbolic link whose target cannot be named with certainty.
-	errLinkUnclear = errors.New("the symbolic link passes through a directory that is missing or is itself a link")
+	// errNotRegular is something that is neither a file nor a directory, such as a pipe,
+	// standing where a file is expected.
+	errNotRegular = errors.New("is not a regular file")
+	// errLinked is a symbolic link on a path that had none when the run was planned.
+	errLinked = errors.New("a symbolic link stands on the path now, and nothing is written through one")
+	// errTooLarge is a file of more bytes than init reads of any file.
+	errTooLarge = fmt.Errorf("is larger than %d MiB, more than a file there ever holds", maxFileSize>>20)
+	// errGrowsTooLarge is a file that init's part would take beyond that size.
+	errGrowsTooLarge = fmt.Errorf("would grow beyond %d MiB, more than a file there ever holds", maxFileSize>>20)
 )
 
 // renameFile makes a prepared file visible under its real name. It is a variable so that
 // a test can make it fail part-way through a run.
 var renameFile = func(root *os.Root, from, to string) error { return root.Rename(from, to) }
+
+// removeFile deletes a file that the run takes out, and linkFile gives a file a second
+// name. They are variables for the same reason.
+var (
+	removeFile = func(root *os.Root, name string) error { return root.Remove(name) }
+	linkFile   = func(root *os.Root, name, second string) error { return root.Link(name, second) }
+)
 
 func native(p string) string { return filepath.FromSlash(p) }
 
@@ -61,6 +86,8 @@ type tx struct {
 	root    *os.Root
 	changes []change
 	temps   []string // temps[i] holds the new content of changes[i] until it is renamed
+	kept    []string // kept[i] is the spare name of the file that changes[i] replaced or deleted
+	parted  []string // files that undo could only put back as new files, away from their other names
 	dirs    []string // directories this run created, parents first
 }
 
@@ -87,23 +114,38 @@ func (t *tx) stage() *fileError {
 // removes directories the deletions left empty. If a step fails, the steps before it are
 // undone.
 func (t *tx) finish() *fileError {
+	t.kept = make([]string, len(t.changes))
 	for i, c := range t.changes {
-		op, err := "write", error(nil)
+		op := "write"
 		if c.remove {
-			op, err = "remove", t.root.Remove(native(c.path))
-			// Two paths can name one file, when a team links one harness's skill
-			// directory to the other's. Gone is what was wanted.
-			if errors.Is(err, fs.ErrNotExist) {
+			op = "remove"
+		}
+		err := t.plain(c.path)
+		if err == nil && c.existed {
+			t.kept[i] = t.keep(c.path)
+		}
+		switch {
+		case err != nil:
+		case c.remove:
+			// Gone already is what was wanted.
+			if err = removeFile(t.root, native(c.path)); errors.Is(err, fs.ErrNotExist) {
 				err = nil
 			}
-		} else if err = renameFile(t.root, native(t.temps[i]), native(c.path)); err == nil {
-			t.temps[i] = ""
+		default:
+			if err = renameFile(t.root, native(t.temps[i]), native(c.path)); err == nil {
+				t.temps[i] = ""
+			}
 		}
 		if err != nil {
+			// The step was not made, so the file is still under its own name.
+			t.drop(i)
 			left := t.undo(i)
 			t.abort()
-			return &fileError{op: op, path: c.path, err: err, left: left}
+			return &fileError{op: op, path: c.path, err: err, left: left, parted: t.parted}
 		}
+	}
+	for i := range t.changes {
+		t.drop(i)
 	}
 	for _, c := range t.changes {
 		if c.remove {
@@ -113,19 +155,61 @@ func (t *tx) finish() *fileError {
 	return nil
 }
 
-// abort removes the temporary files and the directories this run created.
+// keep gives the file at p a spare name beside it and returns that name, or "" when the
+// file cannot have one. The name is new: a link is never made over something that is
+// there.
+func (t *tx) keep(p string) string {
+	for attempt := 0; attempt < 5; attempt++ {
+		var salt [4]byte
+		rand.Read(salt[:])
+		spare := path.Join(path.Dir(p), "."+path.Base(p)+".old-"+hex.EncodeToString(salt[:]))
+		err := linkFile(t.root, native(p), native(spare))
+		if err == nil {
+			return spare
+		}
+		if !errors.Is(err, fs.ErrExist) {
+			break
+		}
+	}
+	return ""
+}
+
+// drop takes the spare name of change i away again.
+func (t *tx) drop(i int) {
+	if t.kept[i] != "" {
+		t.discard(t.kept[i])
+		t.kept[i] = ""
+	}
+}
+
+// abort removes the temporary files and the directories this run created. It takes away
+// only what is still what the run made: where something else has since put a link in the
+// place of a directory, the link is not ours to remove, and nothing is deleted through it.
 func (t *tx) abort() {
 	for i, tmp := range t.temps {
 		if tmp != "" {
-			t.root.Remove(native(tmp))
+			t.discard(tmp)
 			t.temps[i] = ""
 		}
 	}
 	// Remove fails, harmlessly, on a directory that something else has put a file into.
 	for i := len(t.dirs) - 1; i >= 0; i-- {
-		t.root.Remove(native(t.dirs[i]))
+		if info, err := t.root.Lstat(native(t.dirs[i])); err == nil && info.IsDir() {
+			t.root.Remove(native(t.dirs[i]))
+		}
 	}
 	t.dirs = nil
+}
+
+// discard deletes a file this run created, unless a link has appeared on its path.
+func (t *tx) discard(p string) error {
+	if err := t.plain(p); err != nil {
+		return err
+	}
+	if err := t.root.Remove(native(p)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	return nil
 }
 
 // undo puts the first n changes back, newest first, and returns the paths it could not
@@ -134,15 +218,10 @@ func (t *tx) undo(n int) (left []string) {
 	for i := n - 1; i >= 0; i-- {
 		c := t.changes[i]
 		var err error
-		switch {
-		case c.remove && c.link != "":
-			err = t.root.Symlink(c.link, native(c.path))
-		case c.existed:
-			err = t.restore(c)
-		default:
-			if err = t.root.Remove(native(c.path)); errors.Is(err, fs.ErrNotExist) {
-				err = nil
-			}
+		if c.existed {
+			err = t.restore(i)
+		} else {
+			err = t.discard(c.path)
 		}
 		if err != nil {
 			left = append(left, c.path)
@@ -151,14 +230,72 @@ func (t *tx) undo(n int) (left []string) {
 	return left
 }
 
-func (t *tx) restore(c change) error {
+// restore puts the file of change i back: the file itself, from its spare name, or else
+// its bytes in a new file.
+func (t *tx) restore(i int) error {
+	c := t.changes[i]
+	if spare := t.kept[i]; spare != "" {
+		err := t.plain(c.path)
+		if err == nil {
+			err = t.root.Rename(native(spare), native(c.path))
+		}
+		if err == nil {
+			t.kept[i] = ""
+			return nil
+		}
+		t.drop(i)
+	}
 	tmp, err := t.writeTemp(change{path: c.path, existed: true, mode: c.mode, content: c.old})
 	if err != nil {
 		return err
 	}
-	if err := t.root.Rename(native(tmp), native(c.path)); err != nil {
-		t.root.Remove(native(tmp))
+	err = t.plain(c.path)
+	if err == nil {
+		err = t.root.Rename(native(tmp), native(c.path))
+	}
+	switch {
+	case err != nil:
+		t.discard(tmp)
+	case c.names > 1:
+		t.parted = append(t.parted, c.path)
+	}
+	return err
+}
+
+// plain checks, just before a path is renamed onto or deleted, that it is still what
+// planning saw: a regular file or nothing at all, in directories that are directories. A
+// rename would replace a symbolic link standing there with a plain file, and a delete
+// would take the link away; neither is ever meant.
+func (t *tx) plain(p string) error {
+	if dir := path.Dir(p); dir != "." {
+		parts := strings.Split(dir, "/")
+		for i := range parts {
+			sub := strings.Join(parts[:i+1], "/")
+			info, err := t.root.Lstat(native(sub))
+			switch {
+			case errors.Is(err, fs.ErrNotExist):
+				return nil // nothing there, so nothing at p either
+			case err != nil:
+				return err
+			case info.Mode()&fs.ModeSymlink != 0:
+				return &fs.PathError{Op: "write", Path: sub, Err: errLinked}
+			case !info.IsDir():
+				return &fs.PathError{Op: "write", Path: sub, Err: syscall.ENOTDIR}
+			}
+		}
+	}
+	info, err := t.root.Lstat(native(p))
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		return nil
+	case err != nil:
 		return err
+	case info.Mode()&fs.ModeSymlink != 0:
+		return &fs.PathError{Op: "write", Path: p, Err: errLinked}
+	case info.IsDir():
+		return &fs.PathError{Op: "write", Path: p, Err: errIsDirectory}
+	case !info.Mode().IsRegular():
+		return &fs.PathError{Op: "write", Path: p, Err: errNotRegular}
 	}
 	return nil
 }
@@ -198,7 +335,7 @@ func (t *tx) writeTemp(c change) (string, error) {
 			err = cerr
 		}
 		if err != nil {
-			t.root.Remove(native(tmp))
+			t.discard(tmp)
 			return "", err
 		}
 		return tmp, nil
@@ -206,7 +343,8 @@ func (t *tx) writeTemp(c change) (string, error) {
 }
 
 // mkdirs creates dir and its missing parents, and remembers which ones it created so
-// that abort can take exactly those away.
+// that abort can take exactly those away. A directory that is there has to be a real one:
+// a symbolic link to a directory is not gone through.
 func (t *tx) mkdirs(dir string) error {
 	if dir == "." {
 		return nil
@@ -214,10 +352,12 @@ func (t *tx) mkdirs(dir string) error {
 	parts := strings.Split(dir, "/")
 	for i := range parts {
 		p := strings.Join(parts[:i+1], "/")
-		info, err := t.root.Stat(native(p))
+		info, err := t.root.Lstat(native(p))
 		switch {
 		case err == nil && info.IsDir():
 			continue
+		case err == nil && info.Mode()&fs.ModeSymlink != 0:
+			return &fs.PathError{Op: "mkdir", Path: p, Err: errLinked}
 		case err == nil:
 			return &fs.PathError{Op: "mkdir", Path: p, Err: syscall.ENOTDIR}
 		case !errors.Is(err, fs.ErrNotExist):
@@ -255,7 +395,7 @@ func denied(err error) bool {
 // inTheWay reports whether err means that something of the wrong kind occupies a path:
 // a directory where a file belongs, or a file where a directory does.
 func inTheWay(err error) bool {
-	for _, target := range []error{errIsDirectory, syscall.EISDIR, syscall.ENOTDIR, syscall.ENOTEMPTY, syscall.EEXIST} {
+	for _, target := range []error{errIsDirectory, errNotRegular, errTooLarge, errGrowsTooLarge, syscall.EISDIR, syscall.ENOTDIR, syscall.ENOTEMPTY, syscall.EEXIST} {
 		if errors.Is(err, target) {
 			return true
 		}
