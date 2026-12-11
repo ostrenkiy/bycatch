@@ -6,10 +6,6 @@ problems are in `DECISIONS.md`.
 
 ## Not verified
 
-**Smoke run in Claude Code: pending.** The spec asks for one small run in a real harness
-showing a session using `prime`, `claim` and `done` without being told to.
-This entry will be filled in with the result of that run.
-
 **Linux: built, not run.** `make cross` builds static binaries for linux/amd64 and
 linux/arm64 without CGO, but every test ran on macOS (darwin/arm64) only. No Linux machine
 was available and the container runtime on this machine was not running. Assumed: pure Go
@@ -31,13 +27,26 @@ two Codex sessions in one worktree look like one. To close: run one Codex sessio
 repository after `tq init`, review the hooks in `/hooks`, and look at
 `tq query "SELECT * FROM events"`.
 
+**Smoke run in Claude Code: done on 2026-12-11** with the CLI 2.1.318 and the Sonnet
+model, in a scratch repository holding one task. The prompt did not mention the tool
+("Please pick up the next piece of work for this repository and finish it"). The
+session-start hook put the backlog state into the session; the session ran `claim --next`
+and `show` on its own, fixed the file, and would not close the task without running the
+check (the permission setup of the run had denied a compound shell command). When the
+session ended, the session-end hook wrote the "ended without handoff" note and released the
+claim. The same session, resumed, was given the task back by the hook, ran the check, read
+`done --help` and closed the task with an outcome and evidence. The log reads add, claim,
+automatic note, release at session end, claim on resume, done. The session did not type
+`prime` itself: the hook delivers that text. Codex was not run; see the entry above.
+
 **Claude Code: facts taken from documentation.** Hook timing on unusual exits (terminal
 closed, `--max-turns` reached) and whether sub-agents get their own session id are not
 documented. According to the documentation, a plugin's session-end hook cannot raise the
 shared 1.5-second budget the way the project settings file can. Assumed: sub-agents share
 the parent's session, so they share its claims; a session whose end hook does not run or
-does not finish is covered by claim expiry (8 hours). To close: the smoke run above, plus
-one session ended by closing the terminal, then `tq query` over `events`.
+does not finish is covered by claim expiry (8 hours). The smoke run above saw both hooks
+fire on start, end and resume. To close: one session ended by closing the terminal, then
+`tq query` over `events`.
 
 **Latency measured on one machine.** `make bench` ran on an Apple M4 Pro, with other work
 running at the same time. Assumed: an ordinary laptop is within the 100 ms limit, given
@@ -49,9 +58,10 @@ medians of 16 to 40 ms there. To close: run `make bench` on slower hardware and 
 with a stored task and misses, for example, a cause filed against its symptom when the two
 share few words. On the held-out set it stops 14 of 52 paraphrased reports (26.9%) and 0 of
 52 unrelated ones; on the development set, 24 of 55 and 0 of 56; filing either set task by
-task stops nothing. The held-out set was used once to choose among three rankers and a
-second time for the final numbers, after the winner was reworked because it stopped
-ordinary different work with short titles, so the held-out figure is somewhat optimistic.
+task stops nothing. The held-out set was run twice: once to choose among three candidate
+rankers, and once for the final numbers after the winner was reworked because it stopped
+ordinary different work with short titles (`DECISIONS.md` has the history). The held-out
+figure is therefore somewhat optimistic.
 The rules trade recall for not stopping different work: a missed duplicate costs a merge in
 grooming, a wrong stop costs a session its filing. To improve: more paraphrase-style
 synonyms, or the opt-in embeddings the spec leaves room for behind the ranker interface.
@@ -96,6 +106,31 @@ misses some allow patterns that cover person-only commands (such as `Bash(tq s*)
 a directory gets no note. None of these makes `init` write, delete or grant beyond its
 targets; they are reports that say too little about a hostile repository. To close: extend
 the note checks in `internal/setup` with these cases and their tests.
+
+**A repository nested inside an attached one uses the outer backlog.** A git repository
+inside an attached one (a submodule, a clone under `vendor/`) that has no project file of
+its own resolves to the outer `.tq.toml`, and the attach check follows the project file's
+repository, so the nested one is let in. Found in a security review and not fixed. To
+close: check the repository of the working directory as well as that of the project file.
+
+**The attach record keeps a repository by the path of its git directory.** A different
+repository cloned later to the path of a deleted, attached one is let in. Found in a
+security review and not fixed. To close: record an identity that survives a new clone at
+the same path, such as a marker file written into the git directory at attach time.
+
+**`digest --push` sends titles and outcomes as stored.** A Slack-style receiver reads
+`<!channel>` and `<URL|label>` written by another session as a mention and a labelled link.
+Found in a security review and not fixed. To close: escape `<`, `>` and `&` in the `text`
+field, as Slack's own formatting rules ask.
+
+**Conjoining Hangul vowels and finals pass the output sanitiser.** U+1160 to U+11FF and
+U+D7B0 to U+D7FF render with no width when they follow no leading consonant, so they can
+carry hidden text the way variation selectors could. Found in a security review and not
+fixed. To close: escape them where they do not follow a Hangul leading consonant.
+
+**A server started without `--allow-query` still suggests `tq query`.** The hints of a
+not-found error and of a failed duplicate check name `tq query`, which that server refuses.
+To close: leave the query hint out when the client talks to a server that refuses it.
 
 **A reverse proxy in front of a loopback server must send the `Host` header of the address
 it forwards to.** On a loopback address the server answers only to a loopback `Host`, so

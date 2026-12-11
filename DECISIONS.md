@@ -38,6 +38,9 @@ Known limits that remain are kept in `PROBLEMS.md`.
   commands free of shell scripting. With `--json` it prints the operation's typed result
   and still exits 0, so every command has `--json` as the spec asks. **`tq version`** is
   added.
+- **`tq init --join`** is added. `tq init` in a repository whose backlog belongs to other
+  repositories on this machine names them, attaches nothing and exits 5; `--join` attaches
+  it. A second clone is thus attached in two steps (see "Storage, modes and identity").
 - **`--because` and `--reason` are aliases**, and `reopen` and `cancel` also take the text
   as a positional, because a caller with no memory guesses each of these.
 - **Free text may start with a dash.** A pre-pass treats only defined `--flags` as flags, so
@@ -192,6 +195,12 @@ fixable findings.
   `.tq.toml` is committed.
 - **The push sends only to the configured URL**: no redirect is followed, any 2xx counts as
   delivered, it gives up after 10 s, and only the URL's scheme and host are ever printed.
+  A webhook's answer to a refusal can repeat the secret part of its address, as an error
+  page naming the requested path does. When the address carries credentials or a query
+  string, nothing the webhook answers is quoted: a user name, a password or a query value
+  can come back in more spellings than a comparison can list. For a path-only address the
+  answer is not quoted when it repeats the path or one of its segments, compared without
+  regard to case; parts under four characters are ignored.
   A configuration fault (no URL, a 3xx or 4xx) is usage, a passing fault unavailable; the
   digest is printed first either way.
 
@@ -206,8 +215,14 @@ fixable findings.
 - **A local backlog is used only from the repositories attached to it**, not from every
   clone that names it as the spec says. The name is committed, so a repository someone else
   wrote could otherwise read and write one of the user's backlogs. A store records its
-  repositories; a new clone is attached by a person running `tq init` once (worktrees of one
-  repository are one). Served mode is gated by its token instead. It is not a sandbox.
+  repositories (worktrees of one repository are one). Served mode is gated by its token
+  instead. It is not a sandbox.
+- **`tq init` attaches only the repository that creates a backlog, or one whose store has
+  no record.** Where the record already names other repositories, `tq init` names them,
+  attaches nothing and exits 5; a person who sees that it is another clone of one of them
+  runs `tq init --join`. The name is committed and public, so a repository opened first can
+  take it; the everyday refusals tell a stranger's session nothing about the owner's
+  repository, so init is where a person sees whose backlog it is before joining.
 - **`tq init` names the project `<directory>-<4 hex digits>`** unless `--project` is given,
   so two unrelated repos with the same directory name never share a backlog. No command
   falls back to a default backlog.
@@ -227,7 +242,9 @@ fixable findings.
   256 KiB. Every stored text then stays readable through `query`, whose values stop at 1 MiB.
 - **`query` accepts exactly one SELECT/WITH/VALUES statement** on a read-only connection
   with attaching disabled. A read-only connection alone does not stop multi-statement SQL
-  from attaching the file read-write.
+  from attaching the file read-write. It refuses `pragma_database_list`, which returns the
+  path of the store file (on a server, the user's data directory), with a usage error;
+  other read-only pragmas such as `pragma_table_info` stay available.
 - **`query` is bounded, and `tq serve` refuses it unless started with `--allow-query`.**
   Values, results, statement size, columns, arguments and compound terms are capped and six
   functions that ignore the value cap are refused, but a statement written to keep many
@@ -249,7 +266,9 @@ fixable findings.
 - **The token budget is counted as characters of the result's text fields divided by 4**,
   in the core, so text, JSON and HTTP output get the same cut. No tokenizer, no model.
 - **A test clock** (`TQ_TEST_CLOCK_FILE`) lets the acceptance tests move time for both CLI
-  processes and a server process. It is a test seam and documented as one, as are
+  processes and a server process. When the file does not hold a number, the error names
+  the file and its size and does not repeat its content. It is a test seam and documented
+  as one, as are
   `TQ_TEST_BIN` (a prebuilt binary for the harness) and `TQ_DEBUG` (a panic's stack).
 
 ## Output

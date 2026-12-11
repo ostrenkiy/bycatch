@@ -106,8 +106,10 @@ store is therefore used only from repositories attached to it.
 `<data dir>/<project>/attached` (mode 0600) lists them, one real path per line: the git
 common directory, so that all worktrees of a repository are one, or the project file's
 directory outside git. The identity is read from the file system, never by running git; a
-worktree's `.git` file is followed only when that git directory's own `gitdir` file points
-back to it. Before the local store is opened, for every command and both hooks:
+worktree's `.git` file is followed only if the git directory it names lies directly in
+`<common>/worktrees/` of the common directory its `commondir` names (judged by real paths)
+and its `gitdir` file points back. Before the local store is opened, for every command and
+both hooks:
 
 - the repository is on the record: go on;
 - there is no `tq.db` and no record naming a repository: this command creates the backlog
@@ -119,8 +121,15 @@ back to it. Before the local store is opened, for every command and both hooks:
 
 `TQ_PROJECT` is held to the same rule when the working directory is inside a git repository,
 because committed harness settings can set it; outside any git repository it is the
-caller's own word and is not checked. `tq init` attaches; `tq init --remove` detaches when
-it removes the project file. A hook from an unattached repository prints its one
+caller's own word and is not checked. `tq init` attaches the repository that creates a
+backlog, or one whose store has no record. Where the record already names other
+repositories, `tq init` names them, attaches nothing, does not open the store and exits 5;
+a person who sees that this is another clone of one of them runs `tq init --join`, which
+attaches it. A second clone, or a repository moved to a new path, is therefore attached in
+two steps: `tq init`, then `tq init --join`. The name is committed and public, so a
+repository opened first can take it; the everyday refusals tell a session nothing about
+the owner's repository, and init is where a person sees whose backlog it is before
+joining. `tq init --remove` detaches when it removes the project file. A hook from an unattached repository prints its one
 "unavailable" line, which says how a person attaches it, and exits 0. Served mode has no
 check: the token is the gate. This keeps an ordinary session out of someone else's backlog;
 it is not a sandbox. A session told to go around it can read the database file or append to
@@ -188,6 +197,9 @@ or session is empty, longer than 200 characters or has surrounding blanks.
 
 `tq hook … --harness NAME` takes the actor from `--harness` and the session from the
 `session_id` on stdin, because hook processes do not reliably carry the variables above.
+`--harness` accepts any name of one line without control characters, at most 128 bytes,
+blank space around it dropped; init writes `claude-code` and `codex`, the actor names that
+step 2 and step 3 give a session's own commands.
 Without a `session_id` the hook does nothing: a made-up id at session end could release
 another session's claims.
 
@@ -196,7 +208,8 @@ When `TQ_TEST_CLOCK_FILE` names a file, the clock reads unix seconds from it on 
 the test harness advances time by replacing the file (write and rename), and it works the
 same for CLI processes and for a `tq serve` process. A file that is named but cannot be
 read or parsed is a `usage` error before the command runs, not a fall back to the wall
-clock. This is a test seam.
+clock; when the file does not hold a number, the error names the file and its size and does
+not repeat its content. This is a test seam.
 
 ## 3. Data model
 
@@ -409,7 +422,10 @@ nothing for it to stop.
   a live one with who filed it and when; a done one with its outcome and
   `tq reopen S --because "…"`; a canceled one with its reason. The hints offer `--dup-of`
   first and `--new` last and name a live candidate; with more than one match the
-  `--related` hint carries `--new` as well, so that the rerun goes through.
+  `--related` hint carries `--new` as well, so that the rerun goes through. In these hints
+  and in those of `add --dup-of`, the outcome of a done match and the reason of a canceled
+  one are quoted like titles, and a quote or backslash inside quoted stored text is
+  escaped: `T-3 was canceled ("too big"); if that still holds, there is nothing to file`.
 - `--dup-of S` (S live or done): S gets a progress note with the report (title, why, who),
   an alias tag with the title and the report's keywords. The rest of the report (done-when,
   priority, links, labels, paths) is not copied; `NotApplied` lists it with the `update`
@@ -543,8 +559,14 @@ from the client side. The URL is read from the environment only: webhook URLs ar
 and `.tq.toml` is committed. The push has 10 s, follows no redirect, counts any 2xx as
 delivered, and prints only the scheme and host of the URL. No URL, a URL that is not a web
 address, a 3xx or another 4xx is `usage`; a network failure, a timeout, a 5xx, 429 or 408
-is `unavailable`. In text mode the digest is printed before the push, so a failed push
-still leaves it on stdout, and `pushed to HOST` goes to stderr.
+is `unavailable`. A refusal is reported with the webhook's status line, followed by up to
+200 characters of its answer unless that answer may repeat the secret part of the address,
+as an error page that names the requested path does. When the address carries credentials
+or a query string, nothing the webhook answers is quoted. For a path-only address the
+answer is not quoted when it repeats the path or one of its segments, compared without
+regard to case; parts under four characters are ignored. In text mode the digest is
+printed before the push, so a failed push still leaves it on stdout, and `pushed to HOST`
+goes to stderr.
 
 **prime** — claims of this session, each with the newest handoff or progress note an actor
 wrote; tasks this session released that are still unclaimed; the top of the ready queue
@@ -570,6 +592,8 @@ statement written to keep many values alive at once, which can still use gigabyt
 serve` therefore refuses `query` unless it was started with `--allow-query`. Blobs come
 back as the text `x'00ff'`, infinite floats as `Inf`. A test proves that ATTACH, PRAGMA, a
 second statement and `VACUUM INTO` leave the store and the disk unchanged.
+`pragma_database_list`, which returns the path of the store file, is refused with a `usage`
+error; other read-only pragmas such as `pragma_table_info` stay available.
 
 **export** — everything, as `ExportResult`, in id order; a task's notes oldest first.
 
@@ -604,7 +628,7 @@ also accepted before it. Every command takes `--json` and `--help`. List command
 
 | Command | Arguments and flags |
 | --- | --- |
-| `init` | `[--project NAME] [--only claude\|codex\|project] [--no-allow] [--remove]` |
+| `init` | `[--project NAME] [--only claude\|codex\|project] [--no-allow] [--join] [--remove]` |
 | `prime` | `[--limit N] [--max-tokens N]` |
 | `add` | `TITLE [--why TEXT] [--done-when TEXT]… [--priority 0-3] [--parent T] [--blocks T]… [--blocked-by T]… [--label L]… [--path P]… [--keyword K]… [--for PERSON] [--while T] [--new] [--dup-of T] [--related T]…` |
 | `claim` | `T \| --next [--label L]… [--ttl DURATION] [--self-check] [--max-tokens N]` |
@@ -643,8 +667,14 @@ pre-pass runs before pflag:
 - where a command takes `[T] TEXT`, a first positional that has the shape of an id is the
   id (a bare number only when more arguments follow); a command left with an id and no
   text fails with `usage` ("missing text");
-- unknown `--flags` are a `usage` error that names the nearest defined flag, an
-  abbreviation first.
+- an unknown `--flag` or command is a `usage` error. It is answered with the nearest
+  defined name only when the word abbreviates it or is a typing slip away (one edit, two in
+  words of six letters or more). Common guesses are answered with the name the thing has
+  here: `search` and `find` with `tq query --help`, `list` with `tq ready`, `merge` with
+  `tq cancel DUPLICATE --dup-of SURVIVOR`, `close` with `tq done --help`; `--description`
+  with `--why`, `--criteria` and `--acceptance` with `--done-when`, `--message` with
+  `--outcome`, `--tag` with `--label`. Any other guess gets `--help` only, and an unknown
+  flag's hints also say how to pass the word as text.
 
 **Output.**
 - Text is compact, stable and uncoloured. Ids come first on a line.
@@ -664,7 +694,9 @@ pre-pass runs before pflag:
   and a non-zero exit reads as a failed tool call in an agent harness. A panic is an
   `internal` error, exit 1; `TQ_DEBUG` prints its stack.
 - Every error has at least one hint that is a runnable command or a plain next step. Two
-  alternatives are two hint lines, never one line joined with `|`.
+  alternatives are two hint lines, never one line joined with `|`. A task the caller has to
+  fill in is written as the blank `T` (`tq note T "..."`, `tq cancel T-7 --dup-of T`),
+  never as an example id, which a backlog may hold as a real task.
 - `--help` for every command fits 24 lines of 80 columns, the framework's last line naming
   `--json` and `--help` included; `add` and `update` are laid out by hand. A test checks the
   size and that every flag a command defines appears in its help.
@@ -812,7 +844,9 @@ an error is reported as not coming from a tq server. An unreachable server is
   `https://` (a reverse proxy) or through a tunnel to localhost. The refusal is a `usage`
   error whose hints say exactly that. The client also refuses an address with credentials,
   another scheme, an empty port, port 0 or a port above 65535; follows no redirect; keeps
-  plain http to loopback off proxies; and bounds one operation at 60 s.
+  plain http to loopback off proxies; and bounds one operation at 60 s. It reads a reply
+  with a result to at most 64 MiB, except for `export`; a larger reply is an `internal`
+  error.
 
 ## 9. Harness integration
 
@@ -842,7 +876,9 @@ session id in both harnesses and do not see the session-start text.
 
 ### `tq hook session-start --harness claude-code|codex`
 
-Reads the hook JSON on stdin (`session_id`, `cwd`, `source`), resolves the project from
+The two names are the ones init writes; `--harness` takes any name that section 2 allows,
+and it becomes the actor of what the hook does. Reads the hook JSON on stdin (`session_id`,
+`cwd`, `source`), resolves the project from
 `cwd` (the process directory when it is missing), runs the `session_start` operation and
 prints the prime text. Rules for this command: plain text that never starts with `{` or
 `[`; under 2,000 characters, enforced by the command line (it asks for a budget of 250
@@ -861,8 +897,8 @@ exits 0 always. Every reason releases the session's claims: Claude Code's `/clea
 new session id, and a claim held by an id nobody will use again would sit until expiry. A
 session that comes back with the same id (resume) takes its tasks back (rule 2) and the
 release is forgiven (rule 6). An end hook that arrives after the claim expired and another
-session took the task changes nothing. It gives itself 4 s under Claude Code and 2.5 s
-otherwise.
+session took the task changes nothing. It gives itself 4 s with `--harness claude-code` and
+2.5 s with any other name.
 
 ### The prime text
 
@@ -950,7 +986,10 @@ not take out entries an earlier run wrote.
 `--only claude` or `--only codex` limits it to one harness (the `AGENTS.md` block belongs to
 the Codex set; with `--only`, `--remove` keeps `.tq.toml` while the other harness still
 uses it); `--only project` writes the project file and the store directory alone, for
-people who installed the plugin and want no project hooks beside it. With `TQ_SERVER` set
+people who installed the plugin and want no project hooks beside it. `--join` attaches the
+repository to a backlog whose record names other repositories on this machine; without it
+init names them and stops there, with exit 5 (section 2). `--join` with `--remove` is a
+`usage` error. With `TQ_SERVER` set
 there is no local store: init creates no data directory and attaches nothing. After
 writing, init opens the backlog's store, says whether it already holds work, and prints
 under `left for a person:` what a person still has to do: commit; trust the folder in

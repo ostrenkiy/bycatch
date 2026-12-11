@@ -37,8 +37,10 @@ tq 191abf6 (schema 1)
 ### Set up a repository
 
 Run `tq init` once at the top of a git repository and commit what it writes. The committed
-`.tq.toml` names the backlog, so every worktree of the repository uses the same one;
-another clone on the same machine is attached by running `tq init` in it as well.
+`.tq.toml` names the backlog, so every worktree of the repository uses the same one.
+Another clone on the same machine is attached in two steps: `tq init` in it, which names
+the repositories the backlog belongs to and exits 5, then `tq init --join` (see "Attached
+repositories" below).
 
 ```
 $ tq init
@@ -68,12 +70,28 @@ $ git add -A && git commit -qm "tq init"
 The cut line appears only when `TQ_DATA_DIR` moves the store away from the default data
 directory.
 
+The whole of it is `tq init [--project NAME] [--only claude|codex|project] [--no-allow]
+[--join] [--remove]`. `--project` names the backlog, `--only` sets up one harness or the
+project file alone, `--no-allow` leaves out the entries that let `tq` run without a
+prompt, `--join` attaches to a backlog that belongs to other repositories on this machine
+(without it init names them and stops there), and `--remove` takes the setup out again.
+`--join` with `--remove` is a usage error.
+
 ### The loop
 
 Each command records who ran it: an actor name, a kind (person or agent) and a session id.
-Inside Claude Code or Codex these come from the harness, and at a terminal you are a person.
-Here one terminal plays all three parts, so the identities are set by hand with
-`TQ_ACTOR`, `TQ_ACTOR_KIND` and `TQ_SESSION`.
+Inside Claude Code or Codex these come from the harness (actor `claude-code` or `codex`,
+kind agent, the harness's session id), and at a terminal you are a person under your user
+name, with a session id derived from user, host and working tree. Three variables override
+this, each on its own:
+
+- `TQ_ACTOR`: the actor name;
+- `TQ_ACTOR_KIND`: `person` or `agent`;
+- `TQ_SESSION`: the session id. An agent harness tq does not know should set it, so that
+  each of its sessions holds its own claims.
+
+Here one terminal plays all three parts, so the identities are set by hand with these
+variables.
 
 A person files two tasks. A task is a brief for a session that remembers nothing: the goal
 as the title, the reason in `--why`, and one `--done-when` per checkable criterion.
@@ -351,9 +369,10 @@ prints the snippet to add by hand. The Codex setup has been checked statically o
   hooks and allow rules take effect only after that.
 - Codex: trust the project, then review the two hooks with `/hooks`. Until then they do
   not run, and the `AGENTS.md` block is what gets a session to run `tq prime`.
-- On this machine, run `tq init` in every other clone of the repository that should use
-  the same backlog (see "Attached repositories" below). Worktrees of an attached
-  repository need nothing.
+- On this machine, attach every other clone of the repository that should use the same
+  backlog: run `tq init` in it, which names the repositories the backlog belongs to and
+  exits 5, then `tq init --join` (see "Attached repositories" below). Worktrees of an
+  attached repository need nothing.
 
 ## Commands
 
@@ -505,9 +524,10 @@ never writes user-level or global files.
 **Attached repositories.** The project name in `.tq.toml` is not a secret, so a
 repository from someone else could name your backlog. A local store is therefore used only
 from repositories attached to it: `<data dir>/<project>/attached` lists them, one per line.
-`tq init` attaches the repository it runs in (all worktrees of a repository count as one)
-and `tq init --remove` detaches it. Any other repository that names the backlog is refused
-with exit 5, and its session-start hook prints one line saying how a person attaches it:
+`tq init` attaches the repository that creates a backlog (all worktrees of a repository
+count as one) and `tq init --remove` detaches it. Any other repository that names the
+backlog is refused with exit 5, and its session-start hook prints one line saying how a
+person attaches it:
 
 ```
 $ tq ready --limit 1
@@ -515,6 +535,36 @@ error: backlog webapp-d099 on this machine belongs to another repository, and th
   try: if this is another clone of that repository, a person attaches it by running `tq init` in /…/clone
   try: to give this repository a backlog of its own instead, change the project line in /…/clone/.tq.toml by hand to a new name, then run `tq init` in /…/clone
 ```
+
+In another clone, or in a repository moved to a new path, attaching takes two steps.
+`tq init` names the repositories the backlog already belongs to, attaches nothing and
+exits 5; a person who sees that this is another clone of one of them runs
+`tq init --join`:
+
+```
+$ tq init
+project webapp-d099, root /…/clone
+[…]
+skipped    /…/data/webapp-d099/attached
+           this repository is not attached to backlog webapp-d099, which belongs to /…/webapp/.git
+[…]
+error: backlog webapp-d099 on this machine belongs to /…/webapp/.git, and this repository (/…/clone/.git) is attached to it only with --join
+  try: if this is another clone of a repository named there: `tq init --join`
+  try: if it is not, give this repository a backlog of its own: change the project line in /…/clone/.tq.toml by hand to a new name, then run `tq init`
+
+$ tq init --join
+project webapp-d099, root /…/clone
+[…]
+created    /…/data/webapp-d099/attached
+           this repository (/…/clone/.git) is attached to backlog webapp-d099; the backlog already belonged to /…/webapp/.git
+unchanged  /…/data/webapp-d099/tq.db
+           the store of backlog webapp-d099 already holds work: 2 live tasks (2 ready)
+[…]
+```
+
+The project name is committed and public, so a repository opened first can take it; the
+everyday refusals tell a session nothing about the owner's repository, and `tq init` is
+where a person sees whose backlog it is before joining.
 
 This is not a sandbox. A session told to go around it can read the database file directly
 or append to the record, and settings that set `TQ_DATA_DIR` or `TQ_SERVER` are not
@@ -548,7 +598,11 @@ T-5  p2  "Rename the file ‮txt.exe"       <1m
 repository you do not control, so it can name the backlog but never where requests and
 credentials go; any key other than `project` and `claim_ttl` is an error. The client also
 refuses URLs with credentials in them and does not follow redirects. `digest --push` prints
-only the scheme and host of the webhook.
+only the scheme and host of the webhook. When the webhook refuses the digest, its answer
+is quoted after the status line only where it cannot repeat the secret part of the
+address: for an address with credentials or a query string, nothing the webhook answers is
+quoted; for a path-only address, an answer that repeats the path or one of its segments
+(compared without regard to case, parts under four characters ignored) is not quoted.
 
 ## Data, export, query and uninstall
 
@@ -589,11 +643,11 @@ T-4  canceled  CSV export of reports page
 
 $ tq query "SELECT id, op, actor, session, summary FROM events ORDER BY id DESC" --limit 5
 id  op       actor        session  summary
-25  release  claude-code  sess-c   released at session end by sess-c, without a handoff
-24  note     claude-code  sess-c   automatic handoff note: ended without handoff
-23  claim    claude-code  sess-c   claimed by sess-c
-22  merge    codex        sess-b   merged into T-2 by sess-b
-21  note     codex        sess-b   automatic progress note: merged T-4: CSV export of reports page
+21  release  claude-code  sess-c   released at session end by sess-c, without a handoff
+20  note     claude-code  sess-c   automatic handoff note: ended without handoff
+19  claim    claude-code  sess-c   claimed by sess-c
+18  update   codex        sess-b   updated by sess-b: done-when
+17  merge    codex        sess-b   merged into T-2 by sess-b
 5 rows shown; there are more: raise --limit
 ```
 
