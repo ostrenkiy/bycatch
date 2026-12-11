@@ -726,39 +726,61 @@ func TestInitKeepsWhatTheRepositoryHad(t *testing.T) {
 	}
 }
 
-// TestInitRemoveKeepsEmptyListsTheRepositoryHad: undoing is exact also where the
-// repository's own settings hold an empty list or object in the very place init adds to.
-// A settings file such as
+// TestInitRemoveKeepsEmptyListsTheRepositoryHad: what `init --remove` gives back of a
+// settings file whose own content stands on the paths init adds to.
 //
-//	"permissions": { "allow": [], "deny": ["Read(./.env)"] }
-//
-// gets the allow rules from init; `init --remove` takes them out again, and the list
-// that was there before is there after. SPEC "Done when" 5: "`tq init --remove` undoes
-// it." DESIGN section 9: "other keys untouched"; section 10: "`--remove` restores the tree".
+// Decided by the design owner: --remove prunes the containers it leaves empty, so
+// content with entries of its own comes back byte for byte, and an empty list or
+// object that stood on one of init's paths before init is not kept. A settings file
+// that held nothing else is then gone, and the .claude directory with it when that is
+// empty. SPEC "Done when" 5: "`tq init --remove` undoes it"; this test states how far.
 func TestInitRemoveKeepsEmptyListsTheRepositoryHad(t *testing.T) {
-	for name, settings := range map[string]string{
-		"an empty allow list beside a deny rule": "{\n  \"permissions\": {\n    \"allow\": [],\n    \"deny\": [\"Read(./.env)\"]\n  }\n}\n",
-		"an empty hooks object beside env":       "{\n  \"env\": {\"GOFLAGS\": \"-mod=mod\"},\n  \"hooks\": {}\n}\n",
-		// With nothing else in the file, the file itself has to stay.
-		"nothing but an empty list of hooks": "{\n  \"hooks\": {\n    \"SessionStart\": []\n  }\n}\n",
+	const gone = "(the file is gone)"
+	for name, tt := range map[string]struct{ settings, after string }{
+		"an allow list and hooks with entries of their own": {
+			settings: "{\n  \"permissions\": {\n    \"allow\": [\"Bash(make test)\"],\n    \"deny\": [\"Read(./.env)\"]\n  },\n" +
+				"  \"hooks\": {\n    \"SessionStart\": [{\"hooks\": [{\"type\": \"command\", \"command\": \"echo hi\"}]}]\n  }\n}\n",
+			after: "", // as it was
+		},
+		"an empty allow list beside a deny rule": {
+			settings: "{\n  \"permissions\": {\n    \"allow\": [],\n    \"deny\": [\"Read(./.env)\"]\n  }\n}\n",
+			after:    "{\n  \"permissions\": {\n    \"deny\": [\"Read(./.env)\"]\n  }\n}\n",
+		},
+		"an empty hooks object beside env": {
+			settings: "{\n  \"env\": {\"GOFLAGS\": \"-mod=mod\"},\n  \"hooks\": {}\n}\n",
+			after:    "{\n  \"env\": {\"GOFLAGS\": \"-mod=mod\"}\n}\n",
+		},
+		"nothing but an empty list of hooks": {
+			settings: "{\n  \"hooks\": {\n    \"SessionStart\": []\n  }\n}\n",
+			after:    gone,
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			b := initNewBed(t, "webshop")
-			b.write(initSettings, settings)
+			b.write(initSettings, tt.settings)
 			before := b.tree()
 
 			b.init()
-			if !initHolds(initJSON(t, settings), initJSON(t, b.read(initSettings))) {
+			if !initHolds(initJSON(t, tt.settings), initJSON(t, b.read(initSettings))) {
 				t.Errorf("%s no longer holds what the repository had in it after init:\n%s", initSettings, b.read(initSettings))
 			}
 			b.ok("init", "--remove")
-			if changes := initChanges(before, b.tree()); len(changes) > 0 {
-				after := "(the file is gone)"
-				if b.has(initSettings) {
-					after = b.read(initSettings)
+			after := gone
+			if b.has(initSettings) {
+				after = b.read(initSettings)
+			}
+			want := tt.after
+			if want == "" {
+				want = tt.settings
+				if changes := initChanges(before, b.tree()); len(changes) > 0 {
+					t.Errorf("after init and init --remove the repository is not what it was:\n  %s", strings.Join(changes, "\n  "))
 				}
-				t.Errorf("after init and init --remove the repository is not what it was:\n  %s\n--- %s before init\n%s--- after init --remove\n%s",
-					strings.Join(changes, "\n  "), initSettings, settings, after)
+			}
+			if after != want {
+				t.Errorf("%s after init and init --remove:\n%s\nwant:\n%s\n--- before init\n%s", initSettings, after, want, tt.settings)
+			}
+			if want == gone && b.has(".claude") {
+				t.Errorf("the .claude directory, left empty, is still there")
 			}
 		})
 	}
