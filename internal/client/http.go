@@ -300,6 +300,12 @@ func (h *HTTP) unreachable(ctx context.Context, err error) error {
 		why = ue.Err.Error()
 		if ue.Timeout() {
 			why = "no answer within " + h.hc.Timeout.String()
+			// A connection that cannot be made is given up sooner than that, by the
+			// dialler's own bound: the time above would be one nobody waited.
+			var op *net.OpError
+			if errors.As(ue.Err, &op) && op.Op == "dial" {
+				why = "no connection could be made in time"
+			}
 		}
 	}
 	return api.Errorf(api.CodeUnavailable, "cannot reach the server at %s: %s", h.server, why).

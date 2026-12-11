@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -639,6 +640,16 @@ func TestHTTPTimeoutAndInterrupt(t *testing.T) {
 		defer c.SetTimeout(DefaultTimeout)
 		e := wantError(t, c.Call(context.Background(), api.OpReady, nil, nil), api.CodeUnavailable)
 		if !strings.Contains(e.Message, "no answer within 50ms") {
+			t.Errorf("message = %q", e.Message)
+		}
+	})
+	// A connection that could not be made in time was given up by the dialler, after
+	// its own bound: the message does not name the bound on an answer, which nobody
+	// waited for.
+	t.Run("no connection in time", func(t *testing.T) {
+		dial := &url.Error{Op: "Post", URL: "http://192.0.2.1:7878/v1/demo/ready", Err: &net.OpError{Op: "dial", Net: "tcp", Err: os.ErrDeadlineExceeded}}
+		e := wantError(t, c.unreachable(context.Background(), dial), api.CodeUnavailable)
+		if !strings.Contains(e.Message, "no connection could be made in time") || strings.Contains(e.Message, "within") {
 			t.Errorf("message = %q", e.Message)
 		}
 	})
