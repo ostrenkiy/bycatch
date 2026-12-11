@@ -46,7 +46,8 @@ When ready it prints "listening on http://HOST:PORT" (with --json one line,
 There is no TLS, and a client does not send its token over plain http to
 another machine: reach the server through https (a reverse proxy in front of
 it) or through a tunnel to localhost. On a loopback address the server
-refuses requests from web pages.
+answers only to the Host header of that address, which keeps web pages out:
+a proxy in front of it has to send that one, not the name it was called by.
 `
 
 func runServe(c *Context) error {

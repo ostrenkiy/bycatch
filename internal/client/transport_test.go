@@ -2,6 +2,7 @@ package client
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"net"
@@ -16,6 +17,7 @@ import (
 
 	"github.com/ostrenkiy/tq/internal/api"
 	"github.com/ostrenkiy/tq/internal/project"
+	"github.com/ostrenkiy/tq/internal/server"
 )
 
 // The tests in this file hold the client to DESIGN section 8: the token goes to the
@@ -531,5 +533,96 @@ func TestHTTPCallsExactlyTheAddressItChecked(t *testing.T) {
 				t.Errorf("%q: a request was sent", server)
 			}
 		}
+	}
+}
+
+// answering is a core that answers every operation, for a test that is about the way
+// to it.
+type answering struct{}
+
+func (answering) Dispatch(context.Context, string, string, api.Meta, json.RawMessage) (json.RawMessage, error) {
+	return json.RawMessage(`{}`), nil
+}
+
+// DESIGN section 8 gives a remote server one way to be reached with a token: through
+// https (a reverse proxy) or through a tunnel to localhost. The server behind the proxy
+// listens on a loopback address, its default, and there it refuses a Host header that
+// is not a loopback name. A proxy that hands the Host header on as it came presents the
+// public name, and every request ends in that refusal.
+//
+// What the client then prints has to lead out of it. It does not blame the token, which
+// is the right one and was never looked at, and it says what repairs the setup the
+// design asks for: have the proxy send the Host header of the address it forwards to.
+// It does not offer to start the server on another address, which ends the refusal by
+// ending the check and puts the port that speaks plain http on the network.
+//
+// The test server stands for the pair: TLS in front, the real handler in its loopback
+// mode behind it, the Host header as the client sent it.
+func TestServerBehindAProxyThatKeepsTheHostName(t *testing.T) {
+	const token = "sesame"
+	h, err := server.NewHandler(answering{}, server.Options{Tokens: []string{token}, Loopback: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// forwarded is set by the proxy the test server plays, as most proxies set it.
+	forwarded := false
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if forwarded {
+			r.Header.Set("X-Forwarded-For", "203.0.113.7")
+		}
+		h.ServeHTTP(w, r)
+	}))
+	defer srv.Close()
+	upstream := srv.Listener.Addr().String()
+
+	// call runs one operation against address, whose every connection ends at srv.
+	call := func(address, token string) error {
+		c := NewHTTP(address, token, "demo", testMeta)
+		defer c.Close()
+		tr := srv.Client().Transport.(*http.Transport).Clone()
+		tr.DialContext = func(ctx context.Context, network, _ string) (net.Conn, error) {
+			return (&net.Dialer{}).DialContext(ctx, network, upstream)
+		}
+		c.hc.Transport = tr
+		return c.Call(context.Background(), api.OpExport, nil, nil)
+	}
+
+	// Under a loopback name the server answers: the token is the right one.
+	if err := call(srv.URL, token); err != nil {
+		t.Fatalf("reached as %s: %v", srv.URL, err)
+	}
+
+	// The certificate of the test server is good for *.example.com.
+	for _, forwarded = range []bool{false, true} {
+		e := wantError(t, call("https://backlog.example.com", token), api.CodeUnauthorized)
+		if !strings.Contains(e.Message, `does not answer to the host name "backlog.example.com"`) {
+			t.Errorf("message = %q", e.Message)
+		}
+		hints := strings.Join(e.Hints, "\n")
+		if strings.Contains(hints, project.EnvToken) || strings.Contains(hints, "token") {
+			t.Errorf("the token is the right one and was never checked, and a hint is about it: %q", e.Hints)
+		}
+		if strings.Contains(hints, "--addr") {
+			t.Errorf("a hint offers another address to listen on: %q", e.Hints)
+		}
+		// The hint for the proxy names the address the proxy forwards to, and comes
+		// first when the request shows that it came through one.
+		at := 1
+		if forwarded {
+			at = 0
+		}
+		if len(e.Hints) != 2 || !strings.Contains(e.Hints[at], "proxy") || !strings.Contains(e.Hints[at], "send the Host header of the address it forwards to ("+upstream+")") {
+			t.Errorf("forwarded %v: hints = %q, want hint %d to say what to change at the proxy", forwarded, e.Hints, at)
+		}
+		if !strings.Contains(e.Hints[1-at], "http://"+upstream) {
+			t.Errorf("forwarded %v: hints = %q, want the other to name the address on the server's machine", forwarded, e.Hints)
+		}
+	}
+
+	// A token that is wrong is still said to be wrong, under the name the server
+	// answers to.
+	e := wantError(t, call(srv.URL, "wrong"), api.CodeUnauthorized)
+	if !strings.Contains(e.Hints[0], "does not accept the token in "+project.EnvToken) {
+		t.Errorf("a wrong token: hints = %q", e.Hints)
 	}
 }

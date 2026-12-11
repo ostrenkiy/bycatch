@@ -434,6 +434,7 @@ func TestHTTPRepliesThatAreNotOurs(t *testing.T) {
 		handler  http.HandlerFunc
 		wantCode api.Code
 		wantIn   string
+		notIn    string
 	}{
 		{
 			name:  "a proxy's bad gateway page",
@@ -486,6 +487,22 @@ func TestHTTPRepliesThatAreNotOurs(t *testing.T) {
 			wantCode: api.CodeInternal, wantIn: "/healthz",
 		},
 		{
+			// Not the token, which a server refuses with 401, and not a server of
+			// ours, whose refusals say what they are: something in front of it.
+			name:  "a 403 without our envelope is not about the token",
+			token: "tok",
+			handler: func(w http.ResponseWriter, r *http.Request) {
+				http.Error(w, "<html>denied</html>", http.StatusForbidden)
+			},
+			wantCode: api.CodeUnauthorized, wantIn: "what stands in front of the server", notIn: project.EnvToken,
+		},
+		{
+			name:     "a 200 that is JSON and no object",
+			token:    "tok",
+			handler:  func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, `[1,2,3]`) },
+			wantCode: api.CodeInternal, wantIn: "/healthz",
+		},
+		{
 			name:  "an error envelope without a class is not trusted",
 			token: "tok",
 			handler: func(w http.ResponseWriter, r *http.Request) {
@@ -500,10 +517,87 @@ func TestHTTPRepliesThatAreNotOurs(t *testing.T) {
 			c, _ := serve(t, tt.token, tt.handler)
 			err := c.Call(context.Background(), api.OpReady, api.ReadyArgs{}, &api.ReadyResult{})
 			e := wantError(t, err, tt.wantCode)
-			if all := e.Message + "\n" + strings.Join(e.Hints, "\n"); !strings.Contains(all, tt.wantIn) {
+			all := e.Message + "\n" + strings.Join(e.Hints, "\n")
+			if !strings.Contains(all, tt.wantIn) {
 				t.Errorf("error %q %q does not mention %q", e.Message, e.Hints, tt.wantIn)
 			}
+			if tt.notIn != "" && strings.Contains(all, tt.notIn) {
+				t.Errorf("error %q %q mentions %q", e.Message, e.Hints, tt.notIn)
+			}
 		})
+	}
+}
+
+// A server of ours answers an operation with {"result":…} or {"error":{…}} and with
+// nothing else. A 200 whose JSON holds neither is some other service's: a mock, a
+// development server that answers every POST, the default route of a gateway. Taken
+// for a result it would be an empty one: with the variable pointing at the wrong port,
+// `ready` would say that nothing is ready and a `done` or a `note` would be written
+// nowhere, exit 0, and the wrong address never mentioned.
+func TestHTTPReplyThatIsNoEnvelopeIsNotAResult(t *testing.T) {
+	for name, body := range map[string]string{
+		"an empty object":                    `{}`,
+		"some other service's JSON":          `{"status":"ok","data":[1,2,3]}`,
+		"null":                               `null`,
+		"an error object that says nothing":  `{"error":{}}`,
+		"an error object without a class":    `{"error":{"message":"no"}}`,
+		"an error object without a message":  `{"error":{"code":"conflict"}}`,
+		"an error that is null, and nothing": `{"error":null}`,
+		"a result under another name":        `{"Results":{"total":3}}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			c, srv := serve(t, "tok", func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				io.WriteString(w, body)
+			})
+			res := api.ReadyResult{Total: -1}
+			err := c.Call(context.Background(), api.OpReady, api.ReadyArgs{}, &res)
+			e := wantError(t, err, api.CodeInternal)
+			if !strings.Contains(e.Message, srv.URL) || !strings.Contains(e.Message, "neither the result of an operation nor an error") || !strings.Contains(e.Hints[0], srv.URL+"/healthz") {
+				t.Errorf("error %q %q should name the address, say what the reply lacks and how to check the address", e.Message, e.Hints)
+			}
+			if res.Total != -1 || res.Tasks != nil {
+				t.Errorf("the result was written to: %+v", res)
+			}
+		})
+	}
+
+	// What a server of ours sends stays what it was: a result that is null, for an
+	// operation that returns nothing, and an error at status 200 that is one.
+	for _, body := range []string{`{"result":null}`, `{"result":{}}`, `{"result":{"total":3},"error":null}`} {
+		c, _ := serve(t, "tok", func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, body) })
+		if err := c.Call(context.Background(), api.OpReady, api.ReadyArgs{}, &api.ReadyResult{}); err != nil {
+			t.Errorf("%s: %v", body, err)
+		}
+	}
+	c, _ := serve(t, "tok", func(w http.ResponseWriter, r *http.Request) {
+		io.WriteString(w, `{"error":{"code":"conflict","message":"T-41 is held","hints":["x claim --next"]}}`)
+	})
+	if e := wantError(t, c.Call(context.Background(), api.OpReady, nil, nil), api.CodeConflict); e.Message != "T-41 is held" {
+		t.Errorf("an error at status 200: %+v", e)
+	}
+}
+
+// The line about the token is added to a refused token and to nothing else. A server
+// refuses a token with 401; what else it refuses in the same class (a host name it does
+// not answer to, a request from another origin) it refuses with 403, without having
+// looked at the token.
+func TestHTTPBlamesTheTokenOnlyForARefusedToken(t *testing.T) {
+	refusal := api.Errorf(api.CodeUnauthorized, "refused").Hint("the server's own hint")
+	for status, wantTokenHint := range map[int]bool{http.StatusUnauthorized: true, http.StatusForbidden: false, http.StatusOK: false} {
+		for _, token := range []string{"", "tok"} {
+			c, _ := serve(t, token, func(w http.ResponseWriter, r *http.Request) {
+				w.WriteHeader(status)
+				json.NewEncoder(w).Encode(api.Response{Error: refusal})
+			})
+			e := wantError(t, c.Call(context.Background(), api.OpReady, nil, nil), api.CodeUnauthorized)
+			if got := strings.Contains(strings.Join(e.Hints, "\n"), project.EnvToken); got != wantTokenHint {
+				t.Errorf("status %d, token %q: hints %q; a line about %s: %v, want %v", status, token, e.Hints, project.EnvToken, got, wantTokenHint)
+			}
+			if e.Hints[len(e.Hints)-1] != "the server's own hint" {
+				t.Errorf("status %d: the server's hint is gone: %q", status, e.Hints)
+			}
+		}
 	}
 }
 

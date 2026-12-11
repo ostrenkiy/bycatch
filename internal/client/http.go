@@ -170,13 +170,26 @@ func (h *HTTP) Call(ctx context.Context, op string, args, result any) error {
 		var env api.Response
 		dec := json.NewDecoder(resp.Body)
 		if err := dec.Decode(&env); err != nil {
-			if isTransport(err) {
+			var typ *json.UnmarshalTypeError
+			switch {
+			case isTransport(err):
 				return h.unreachable(ctx, err)
+			case errors.As(err, &typ):
+				return h.notOurs("its reply is JSON, but not the reply of an operation")
 			}
 			return h.notOurs("its reply is not JSON")
 		}
-		if env.Error != nil {
-			return h.fromServer(env.Error)
+		// A server of ours answers an operation with a result or with an error, and
+		// with nothing else. A reply that holds neither is some other service's JSON:
+		// a mock, a development server that answers every request, the default route
+		// of a gateway. Taken for a result it would be an empty one, and the command
+		// would report an empty backlog, or a note written, from an address that
+		// keeps no backlog at all.
+		switch {
+		case env.Error != nil && isError(env.Error):
+			return h.fromServer(env.Error, resp.StatusCode)
+		case env.Error != nil || env.Result == nil:
+			return h.notOurs("its reply is JSON, but holds neither the result of an operation nor an error")
 		}
 		if e := decodeResult(op, env.Result, result); e != nil {
 			return e
@@ -186,11 +199,15 @@ func (h *HTTP) Call(ctx context.Context, op string, args, result any) error {
 
 	raw, _ := io.ReadAll(io.LimitReader(resp.Body, maxErrorBody))
 	var env api.Response
-	if json.Unmarshal(raw, &env) == nil && env.Error != nil && env.Error.Code != "" && env.Error.Message != "" {
-		return h.fromServer(env.Error)
+	if json.Unmarshal(raw, &env) == nil && env.Error != nil && isError(env.Error) {
+		return h.fromServer(env.Error, resp.StatusCode)
 	}
 	return h.fromStatus(resp)
 }
+
+// isError reports whether an error object in a reply is one a server of ours wrote: it
+// has a class and says something.
+func isError(e *api.Error) bool { return e.Code != "" && e.Message != "" }
 
 // Close implements Client.
 func (h *HTTP) Close() error {
@@ -214,8 +231,13 @@ func (h *HTTP) unusable(err error) error {
 // candidates, so the command line prints and exits exactly as it would in local mode.
 // Only a refused token gets a line added: the server cannot know how this client is
 // configured.
-func (h *HTTP) fromServer(e *api.Error) error {
-	if e.Code == api.CodeUnauthorized {
+//
+// A refused token is status 401 and nothing else. The server has other things to
+// refuse in the same class (a host name it does not answer to, a request from another
+// origin), with 403, and for those the token was never looked at: a line about it
+// would send the reader to change the one setting that is right.
+func (h *HTTP) fromServer(e *api.Error, status int) error {
+	if e.Code == api.CodeUnauthorized && status == http.StatusUnauthorized {
 		e.Hints = append([]string{h.tokenHint()}, e.Hints...)
 	}
 	return e
@@ -242,9 +264,15 @@ func (h *HTTP) fromStatus(resp *http.Response) error {
 			e.Hint("it points to %s: if that is the server you mean, set %s to its base address", loc, project.EnvServer)
 		}
 		return e.Hint("check %s: it has to be the address the server itself answers at", project.EnvServer)
-	case code == http.StatusUnauthorized || code == http.StatusForbidden:
+	case code == http.StatusUnauthorized:
 		return api.Errorf(api.CodeUnauthorized, "the server at %s refused the request (%s)", h.server, status).
 			Hint("%s", h.tokenHint())
+	case code == http.StatusForbidden:
+		// Not the token, which is refused with 401, and not the server, whose own
+		// refusals say what they are: something in front of it has rules of its own.
+		return api.Errorf(api.CodeUnauthorized, "the request to %s was refused (%s), and not by a %s server: its refusals say why", h.server, status, brand.Name).
+			Hint("look at what stands in front of the server at %s, a proxy, a gateway or a firewall: it turned the request away", h.server).
+			Hint("check %s; a server answers %s/healthz with ok", project.EnvServer, h.server)
 	case code == http.StatusBadGateway || code == http.StatusServiceUnavailable || code == http.StatusGatewayTimeout:
 		return api.Errorf(api.CodeUnavailable, "the server at %s is not available (%s)", h.server, status).
 			Hint("try again in a moment").

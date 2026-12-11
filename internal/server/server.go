@@ -137,16 +137,49 @@ func (h *handler) recovering(next http.Handler) http.Handler {
 }
 
 // loopbackOnly refuses requests whose Host header does not name this machine.
+//
+// A browser is who this keeps out. Who it also meets is the reverse proxy or the tunnel
+// that the design puts in front of a server for other machines to reach it: many hand
+// on the Host header they were called with, the public name, and every request through
+// them ends here. The refusal therefore says what repairs that setup, which is a
+// setting of the proxy. It does not offer to start the server on another address: that
+// ends the refusal by ending the check, and puts the port that speaks plain http on
+// the network.
 func loopbackOnly(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if !isLoopbackHost(r.Host) {
-			writeError(w, http.StatusForbidden, api.Errorf(api.CodeUnauthorized, "this server listens on a loopback address and does not answer to the host name %q", r.Host).
-				Hint("reach it as 127.0.0.1 or localhost").
-				Hint("to serve other machines, start it on another address: %s", brand.Cmd("serve", "--addr", "HOST:PORT")))
+		if isLoopbackHost(r.Host) {
+			next.ServeHTTP(w, r)
 			return
 		}
-		next.ServeHTTP(w, r)
+		// The address this connection was accepted on is the one to reach the server
+		// at, and the one a proxy forwards to.
+		at, upstream := "127.0.0.1 or localhost", "the address it forwards to"
+		if addr, ok := r.Context().Value(http.LocalAddrContextKey).(net.Addr); ok {
+			at, upstream = "http://"+addr.String(), upstream+" ("+addr.String()+")"
+		}
+		e := api.Errorf(api.CodeUnauthorized, "this server listens on a loopback address and does not answer to the host name %q", r.Host)
+		local := fmt.Sprintf("on the machine the server runs on, reach it as %s", at)
+		if viaProxy(r) {
+			// What is most likely wrong comes first.
+			e.Hint("the request came through a reverse proxy or a tunnel that hands on the host name it was called by: have it send the Host header of %s instead", upstream).
+				Hint("%s", local)
+		} else {
+			e.Hint("%s", local).
+				Hint("if a reverse proxy or a tunnel stands in front of it, have that send the Host header of %s, not the name it was called by", upstream)
+		}
+		writeError(w, http.StatusForbidden, e)
 	})
+}
+
+// viaProxy reports whether a request carries one of the headers a proxy adds to what
+// it hands on. It only chooses the order of two hints.
+func viaProxy(r *http.Request) bool {
+	for _, name := range []string{"Forwarded", "X-Forwarded-For", "X-Forwarded-Host", "X-Forwarded-Proto", "X-Real-Ip", "Via"} {
+		if r.Header.Get(name) != "" {
+			return true
+		}
+	}
+	return false
 }
 
 // isLoopbackHost reports whether a Host header value names the local machine:

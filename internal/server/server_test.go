@@ -485,6 +485,38 @@ func TestLoopbackHostCheck(t *testing.T) {
 		}
 	})
 
+	// DESIGN section 8 has a remote server reached through a reverse proxy or a tunnel
+	// in front of a server on loopback, and many proxies hand on the Host header they
+	// were called with: every request through such a one ends in this refusal. Its
+	// hints say what repairs that setup, a setting of the proxy, with the address to
+	// put there, and where the server is reached without one. Neither offers to start
+	// the server on another address: that ends the refusal by ending the check.
+	t.Run("the refusal says what to change at a proxy", func(t *testing.T) {
+		srv := start(t, &fakeCore{}, Options{Loopback: true})
+		listens := srv.Listener.Addr().String()
+		proxy := "send the Host header of the address it forwards to (" + listens + ")"
+		local := "on the machine the server runs on, reach it as http://" + listens
+
+		r := do(t, srv, request{path: "/v1/demo/ready", token: testToken, host: "backlog.example.com", body: body})
+		e := wantErr(t, r, http.StatusForbidden, api.CodeUnauthorized)
+		if len(e.Hints) != 2 || e.Hints[0] != local || !strings.HasPrefix(e.Hints[1], "if a reverse proxy or a tunnel stands in front of it") || !strings.Contains(e.Hints[1], proxy) {
+			t.Errorf("hints = %q", e.Hints)
+		}
+		// A request that shows it came through a proxy gets that hint first.
+		for _, header := range []string{"X-Forwarded-For", "X-Forwarded-Host", "X-Forwarded-Proto", "X-Real-IP", "Forwarded", "Via"} {
+			r := do(t, srv, request{path: "/v1/demo/ready", token: testToken, host: "backlog.example.com", body: body, headers: map[string]string{header: "x"}})
+			e := wantErr(t, r, http.StatusForbidden, api.CodeUnauthorized)
+			if len(e.Hints) != 2 || !strings.HasPrefix(e.Hints[0], "the request came through a reverse proxy or a tunnel") || !strings.Contains(e.Hints[0], proxy) || e.Hints[1] != local {
+				t.Errorf("with %s: hints = %q", header, e.Hints)
+			}
+		}
+		for _, hint := range e.Hints {
+			if strings.Contains(hint, "--addr") || strings.Contains(hint, "token") {
+				t.Errorf("a hint leads away from the setup: %q", hint)
+			}
+		}
+	})
+
 	t.Run("a server on another address answers to any name", func(t *testing.T) {
 		srv := start(t, &fakeCore{}, Options{Loopback: false})
 		r := do(t, srv, request{path: "/v1/demo/ready", token: testToken, host: "backlog.example", body: body})
