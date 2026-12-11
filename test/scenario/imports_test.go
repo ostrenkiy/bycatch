@@ -1,0 +1,289 @@
+package scenario
+
+// What the core can reach, read off the import graph.
+//
+// SPEC, "Done when" 8: "The core makes no network calls and no model calls. Only `serve`
+// and `digest --push` touch the network." SPEC, "Design stance": "Deterministic, no model
+// calls. … That keeps it cheap, testable and free of API keys." DESIGN section 1:
+// "`api`, `store`, `rank`, `core` do not import `net/http` or `net`. Only `server`,
+// `client` (HTTP) and the digest push in `cli` touch the network."
+//
+// A program calls the network through package net and calls a model through an HTTP
+// client or a child process. So the proof is about three packages of the standard
+// library: net, net/http and os/exec. The go tool says who imports what.
+
+import (
+	"bytes"
+	"go/parser"
+	"go/token"
+	"maps"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"sort"
+	"strconv"
+	"strings"
+	"testing"
+)
+
+// importsCore are the packages that hold the backlog's logic and everything it rests on:
+// the operations, the store, the ranker, the seeding of test stores, the installer, the
+// project configuration and the contract. None of them may reach the network or start a
+// process.
+var importsCore = []string{"internal/core", "internal/store", "internal/rank", "internal/seed", "internal/setup", "internal/project", "internal/api"}
+
+// importsDriver is the SQLite driver. DESIGN section 1: "Third-party modules:
+// `modernc.org/sqlite` (driver)". SPEC, "Storage": "Use a pure-Go SQLite driver".
+const importsDriver = "modernc.org/sqlite"
+
+// importsNetworkFiles are the only files of this module, tests aside, that import net or
+// net/http: the server, the HTTP client, and the digest command for its push.
+var importsNetworkFiles = []string{
+	"internal/cli/cmd_digest.go", // `digest --push` posts to the webhook
+	"internal/client/http.go",    // the client side of `serve`
+	"internal/server/run.go",     // `serve`
+	"internal/server/server.go",  // `serve`
+}
+
+// importsProcessDirs are the only directories of this module with files, tests aside,
+// that import os/exec: the test harness, which builds the binary and runs it.
+var importsProcessDirs = []string{"internal/tqtest"}
+
+// importsGo runs the go tool in a directory of the module, the way the harness builds
+// the binary: without cgo, as released, and without the network. An empty dir is the
+// test's own directory.
+func importsGo(t *testing.T, dir string, env []string, args ...string) string {
+	t.Helper()
+	tool, err := exec.LookPath("go")
+	if err != nil {
+		t.Skip("the go tool is not on PATH: the import graph cannot be read without it")
+	}
+	cmd := exec.Command(tool, args...)
+	cmd.Dir = dir
+	cmd.Env = append(append(os.Environ(), "CGO_ENABLED=0", "GOPROXY=off"), env...)
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	if err := cmd.Run(); err != nil {
+		t.Fatalf("go %s: %v\n%s", strings.Join(args, " "), err, stderr.String())
+	}
+	return stdout.String()
+}
+
+// importsModule asks the go tool for the module's path and its root directory.
+func importsModule(t *testing.T) (module, root string) {
+	t.Helper()
+	fields := strings.SplitN(strings.TrimSpace(importsGo(t, "", nil, "list", "-m", "-f", "{{.Path}}\t{{.Dir}}")), "\t", 2)
+	if len(fields) != 2 || fields[0] == "" || fields[1] == "" {
+		t.Fatalf("go list -m names no module and directory: %q", fields)
+	}
+	return fields[0], fields[1]
+}
+
+// importsGraph is who imports what, for one platform: every package of this module and
+// everything those packages depend on.
+type importsGraph struct {
+	module  string              // the module path
+	imports map[string][]string // package → the packages it imports
+}
+
+func importsRead(t *testing.T, goos, goarch string) importsGraph {
+	t.Helper()
+	module, root := importsModule(t)
+	g := importsGraph{module: module, imports: map[string][]string{}}
+	out := importsGo(t, root, []string{"GOOS=" + goos, "GOARCH=" + goarch},
+		"list", "-deps", "-f", `{{.ImportPath}}{{range .Imports}} {{.}}{{end}}`, "./...", importsDriver)
+	for _, line := range strings.Split(out, "\n") {
+		if fields := strings.Fields(line); len(fields) > 0 {
+			g.imports[fields[0]] = fields[1:]
+		}
+	}
+	if len(g.imports) < 50 {
+		t.Fatalf("go list -deps gave %d packages for %s/%s; that cannot be the whole graph", len(g.imports), goos, goarch)
+	}
+	return g
+}
+
+// closure is a package and everything it depends on, directly or indirectly.
+func (g importsGraph) closure(pkg string) map[string]bool {
+	seen := map[string]bool{}
+	var walk func(string)
+	walk = func(p string) {
+		if seen[p] {
+			return
+		}
+		seen[p] = true
+		for _, dep := range g.imports[p] {
+			walk(dep)
+		}
+	}
+	walk(pkg)
+	return seen
+}
+
+// path is one chain of imports that leads from a package to another, for the message.
+func (g importsGraph) path(from, to string) string {
+	prev := map[string]string{from: ""}
+	queue := []string{from}
+	for len(queue) > 0 && prev[to] == "" && to != from {
+		p := queue[0]
+		queue = queue[1:]
+		for _, dep := range g.imports[p] {
+			if _, seen := prev[dep]; !seen {
+				prev[dep] = p
+				queue = append(queue, dep)
+			}
+		}
+	}
+	var chain []string
+	for p := to; p != ""; p = prev[p] {
+		chain = append(chain, p)
+	}
+	slices.Reverse(chain)
+	return strings.Join(chain, " → ")
+}
+
+func (g importsGraph) own(pkg string) bool {
+	return pkg == g.module || strings.HasPrefix(pkg, g.module+"/")
+}
+
+// TestImportsCoreReachesNoNetworkAndNoProcess: SPEC "Done when" 8, "The core makes no
+// network calls and no model calls."
+//
+// For each package of the core, on each platform the binary is built for:
+//
+//   - net/http is nowhere among what it depends on, directly or indirectly: no HTTP
+//     client is linked in at all;
+//   - no package of this module among what it depends on imports net, net/http or os/exec;
+//   - whatever else imports net or os/exec belongs to the SQLite driver. The pure-Go
+//     driver that SPEC and DESIGN prescribe carries a translated C library, which
+//     imports os/exec, and a UUID package, which imports net. The store's code calls
+//     neither. Outside the driver, and in a core package that does not use the store,
+//     there is none.
+func TestImportsCoreReachesNoNetworkAndNoProcess(t *testing.T) {
+	for _, platform := range [][2]string{{"linux", "amd64"}, {"linux", "arm64"}, {"darwin", "amd64"}, {"darwin", "arm64"}} {
+		goos, goarch := platform[0], platform[1]
+		t.Run(goos+"_"+goarch, func(t *testing.T) {
+			g := importsRead(t, goos, goarch)
+			driver := g.closure(importsDriver)
+			if len(driver) < 2 {
+				t.Fatalf("%s is not in the import graph", importsDriver)
+			}
+			luggage := map[string][]string{} // what the driver brings along, and for whom
+			for _, short := range importsCore {
+				pkg := g.module + "/" + short
+				if _, ok := g.imports[pkg]; !ok {
+					t.Errorf("%s is not a package of this module any more; the list of core packages needs it or its successor", short)
+					continue
+				}
+				deps := g.closure(pkg)
+				if deps["net/http"] {
+					// One line says it; everything under net/http would only repeat it.
+					t.Errorf("%s depends on net/http: %s", short, g.path(pkg, "net/http"))
+					continue
+				}
+				usesDriver := deps[importsDriver]
+				for dep := range deps {
+					for _, forbidden := range []string{"net", "os/exec"} {
+						if !slices.Contains(g.imports[dep], forbidden) {
+							continue
+						}
+						switch {
+						case g.own(dep):
+							t.Errorf("%s reaches %s through this module's own %s: %s → %s", short, forbidden, dep, g.path(pkg, dep), forbidden)
+						case !driver[dep]:
+							t.Errorf("%s reaches %s through %s, which is no part of the SQLite driver: %s → %s", short, forbidden, dep, g.path(pkg, dep), forbidden)
+						case !usesDriver:
+							t.Errorf("%s reaches %s without using the store: %s → %s", short, forbidden, g.path(pkg, dep), forbidden)
+						default:
+							// The driver's own luggage: not hidden, said below.
+							chain := g.path(importsDriver, dep) + " → " + forbidden
+							luggage[chain] = append(luggage[chain], short)
+						}
+					}
+				}
+			}
+			for _, chain := range slices.Sorted(maps.Keys(luggage)) {
+				t.Logf("linked only as part of the SQLite driver, into %s: %s", strings.Join(luggage[chain], ", "), chain)
+			}
+		})
+	}
+}
+
+// TestImportsOnlyServeAndDigestPushTouchTheNetwork: SPEC "Done when" 8, "Only `serve` and
+// `digest --push` touch the network."
+//
+// Every Go file of the module that is not a test is read, whatever platform it is for,
+// and the files that import net or anything under it are named: the server, the HTTP
+// client and the digest command, and no other. (net/url and net/netip only parse
+// addresses; they open nothing.) The same for os/exec, which only the test harness
+// imports: nothing that ships starts a process, so nothing can call out to a model
+// through one.
+func TestImportsOnlyServeAndDigestPushTouchTheNetwork(t *testing.T) {
+	_, root := importsModule(t)
+	dirs := strings.Split(strings.TrimSpace(importsGo(t, root, nil, "list", "-f", "{{.Dir}}", "./...")), "\n")
+	if len(dirs) < 10 {
+		t.Fatalf("go list ./... gave %d packages; that cannot be the whole module", len(dirs))
+	}
+
+	var network, process []string
+	files := 0
+	for _, dir := range dirs {
+		entries, err := os.ReadDir(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, e := range entries {
+			if e.IsDir() || !strings.HasSuffix(e.Name(), ".go") || strings.HasSuffix(e.Name(), "_test.go") {
+				continue
+			}
+			file := filepath.Join(dir, e.Name())
+			parsed, err := parser.ParseFile(token.NewFileSet(), file, nil, parser.ImportsOnly)
+			if err != nil {
+				t.Fatal(err)
+			}
+			files++
+			rel, err := filepath.Rel(root, file)
+			if err != nil {
+				t.Fatal(err)
+			}
+			rel = filepath.ToSlash(rel)
+			for _, imp := range parsed.Imports {
+				path, err := strconv.Unquote(imp.Path.Value)
+				if err != nil {
+					t.Fatal(err)
+				}
+				switch {
+				case path == "net/url" || path == "net/netip":
+				case path == "net" || strings.HasPrefix(path, "net/"):
+					if !slices.Contains(network, rel) {
+						network = append(network, rel)
+					}
+				case path == "os/exec":
+					if pkg := filepath.ToSlash(filepath.Dir(rel)); !slices.Contains(process, pkg) {
+						process = append(process, pkg)
+					}
+				}
+			}
+		}
+	}
+	sort.Strings(network)
+	sort.Strings(process)
+	t.Logf("%d Go files that are not tests; importing net or net/http: %q; packages importing os/exec: %q", files, network, process)
+
+	for _, file := range network {
+		if !slices.Contains(importsNetworkFiles, file) {
+			t.Errorf("%s imports the network. Only the server, the HTTP client and the digest push may: %q", file, importsNetworkFiles)
+		}
+	}
+	for _, file := range importsNetworkFiles {
+		if !slices.Contains(network, file) {
+			t.Errorf("%s no longer imports the network; the list in this test names it as one of the few files that do", file)
+		}
+	}
+	for _, dir := range process {
+		if !slices.Contains(importsProcessDirs, dir) {
+			t.Errorf("%s imports os/exec. Nothing that ships starts a process; only the test harness does: %q", dir, importsProcessDirs)
+		}
+	}
+}
