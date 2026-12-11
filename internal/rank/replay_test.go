@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/ostrenkiy/tq/internal/rank"
@@ -250,7 +251,8 @@ func wrongStops(t testing.TB, r rank.Ranker, set filing) (stops []string, filed 
 	for _, seed := range replaySeeds {
 		res, err := eval.Replay(context.Background(), r, set.tasks, t.TempDir(), seed)
 		if err != nil {
-			t.Fatal(err)
+			t.Error(err)
+			continue
 		}
 		filed += res.Filed
 		for _, s := range res.Stops {
@@ -297,7 +299,8 @@ func restated(t testing.TB, r rank.Ranker) (stopped, asked int) {
 		}
 		res, err := eval.Run(context.Background(), r, f, t.TempDir())
 		if err != nil {
-			t.Fatal(err)
+			t.Error(err)
+			continue
 		}
 		stopped, asked = stopped+res.Hits, asked+res.Paraphrases
 	}
@@ -323,27 +326,44 @@ func TestRuleCosts(t *testing.T) {
 		t.Skip("files the replays once for every row")
 	}
 	sets := replaySets(t)
-	row := func(what string, without ...string) {
-		r := rank.Without(without...)
-		res, err := eval.Run(context.Background(), r, sets[0].tasks, t.TempDir())
-		if err != nil {
-			t.Fatal(err)
-		}
-		stopped, asked := restated(t, r)
-		line := fmt.Sprintf("%-42s pairs %d/%d stopped, %d/%d wrongly; restatements %d/%d; replay",
-			what, res.Hits, res.Paraphrases, res.FalsePositives, res.Unrelated, stopped, asked)
-		for _, set := range sets {
-			stops, filed := wrongStops(t, r, set)
-			line += fmt.Sprintf(" %s %d/%d,", set.name, len(stops), filed)
-		}
-		t.Log(strings.TrimSuffix(line, ","))
+	type row struct {
+		what    string
+		without []string
 	}
-	row("none of the rules", rank.Rules...)
-	for i := range rank.Rules[:len(rank.Rules)-1] {
-		row("+ "+rank.Rules[i], rank.Rules[i+1:]...)
+	rows := []row{{"none of the rules", rank.Rules}}
+	for i, name := range rank.Rules {
+		rows = append(rows, row{"+ " + name, rank.Rules[i+1:]})
 	}
-	row("+ " + rank.Rules[len(rank.Rules)-1] + " (all)")
 	for _, name := range rank.Rules {
-		row("all but: "+name, name)
+		rows = append(rows, row{"all but: " + name, []string{name}})
+	}
+	lines := make([]string, len(rows))
+	var wg sync.WaitGroup
+	busy := make(chan struct{}, 4)
+	for i, x := range rows {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			busy <- struct{}{}
+			defer func() { <-busy }()
+			r := rank.Without(x.without...)
+			res, err := eval.Run(context.Background(), r, sets[0].tasks, t.TempDir())
+			if err != nil {
+				t.Error(err)
+				return
+			}
+			stopped, asked := restated(t, r)
+			line := fmt.Sprintf("%-42s pairs %d/%d stopped, %d/%d wrongly; restatements %d/%d; replay",
+				x.what, res.Hits, res.Paraphrases, res.FalsePositives, res.Unrelated, stopped, asked)
+			for _, set := range sets {
+				stops, filed := wrongStops(t, r, set)
+				line += fmt.Sprintf(" %s %d/%d,", set.name, len(stops), filed)
+			}
+			lines[i] = strings.TrimSuffix(line, ",")
+		}()
+	}
+	wg.Wait()
+	for _, line := range lines {
+		t.Log(line)
 	}
 }

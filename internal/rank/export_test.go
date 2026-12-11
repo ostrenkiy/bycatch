@@ -16,14 +16,17 @@ var OtherParaphrases, OtherUnrelated, BlindParaphrases, BlindUnrelated = otherPa
 
 // ruleNamed names the rules that can be held against a match (apart) by what each adds.
 var ruleNamed = map[string]rule{
-	"one name":                               oneName,
+	"one title whole in the other":           wholeTitle,
+	"one name that both add to":              oneName,
 	"a difference at one place among others": manyGaps,
 	"marks of dropped words":                 markWords,
 	"different numbers":                      numbering,
+	"undoing":                                undoing,
 }
 
 // Rules lists the names of the rules, in the order TestRuleCosts adds them.
-var Rules = []string{"one name", "a difference at one place among others", "marks of dropped words", "different numbers"}
+var Rules = []string{"one title whole in the other", "one name that both add to", "a difference at one place among others",
+	"marks of dropped words", "different numbers", "undoing"}
 
 // Without returns the default ranker with the named rules left out.
 func Without(names ...string) Ranker {

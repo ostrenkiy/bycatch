@@ -42,6 +42,7 @@ refactor, restructure, reorganize, rework, rewrite, simplify, simplification, un
 upgrade, bump, update
 migrate, move, switch, replace, swap, substitute, adopt
 revert, rollback, roll back, undo, back out
+stop, halt
 retry, reattempt, try again, backoff, back off, redeliver, redelivery, resend
 deploy, deployment, rollout, roll out
 disable, deactivate, turn off, switch off, mute, silence, suppress, skip, quarantine
@@ -194,7 +195,7 @@ unicode, utf8, utf 8, charset, non ascii, nonascii, multibyte, accented, diacrit
 timezone, time zone, tz
 dst, daylight saving, summer time
 timestamp, datetime, date time
-i18n, internationalization, l10n, localization!, locale!, locales!, translation, untranslated, multilingual
+i18n, internationalization, l10n, localization!, localize!, localizes!, localized!, localizing!, locale!, locales!, translation, untranslated, multilingual
 a11y, accessibility!, accessible!, screen reader, screenreader, aria, wcag
 xss, cross site scripting
 csrf, xsrf
@@ -225,7 +226,7 @@ shouldn! new! like! even! currently! actually!
 fix fixes fixed fixing hotfix bugfix bug bugs buggy issue issues problem problems error
 errors err fail fails failed failing failure failures broken break breaks breaking wrong
 incorrect incorrectly need needs needed want wants ensure sure investigate investigation
-look looks check handle handling try tries trying consider please todo wip followup improve
+look looks check handle handling try tries trying consider please todo wip chore followup improve
 improvement better properly correctly proper happen happens occur occurs cause causes caused
 causing seem seems thing things work works working missing! lack lacks able unable turn
 contain return give gave given! take took taken! put come came keep kept become became

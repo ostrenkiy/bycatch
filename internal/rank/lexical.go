@@ -67,16 +67,17 @@ const (
 // as a larger one (smallStore). For one title against the other task, shared is the weight
 // of its terms the other task mentions and alone the weight of those it does not. A
 // candidate is strong when shared - alone reaches the margin for either of the two
-// titles: so a terse report matches a long title that restates it, and a long report a
-// terse title, while two titles that each say something the other does not need all
-// the more in common.
+// titles: so titles of the same terms match when those are telling enough, and of two
+// titles that each say something the other does not, the one with less of its own
+// decides, and the two need all the more in common.
 //
 // How much two titles share does not settle it alone, because other work on the same
-// thing shares its words too. Three shapes are never strong, whatever they weigh
-// (apart): titles that say different things at the same place, titles that each name a
-// number the other does not, and titles that have nothing in common but one name. A
-// scope prefix that both titles carry is not counted as common ground either
-// (sharedScope).
+// thing shares its words too. Some shapes are never strong, whatever they weigh (apart):
+// a title that is found whole in another that says more, titles that have nothing in
+// common but one name, titles that say different things at the same place, titles that
+// each name a number the other does not, and a title that says to stop or undo something
+// where the other does not. A scope prefix that both titles carry is not counted as
+// common ground either (sharedScope).
 //
 // None of this is asked when the report's title says the same as one of the task's
 // (wording): a report that repeats a stored title is strong whatever the words weigh,
@@ -92,10 +93,12 @@ type lexical struct {
 type rule uint8
 
 const (
-	oneName   rule = 1 << iota // titles that share one name and nothing else
-	manyGaps                   // titles that differ at one place, when one of them has other stretches of its own besides
-	markWords                  // dropped words that still mark their place (marked)
-	numbering                  // titles that each name a number the other does not
+	wholeTitle rule = 1 << iota // a title that is found whole in another that says more
+	oneName                     // titles that share one name and each add to it
+	manyGaps                    // titles that differ at one place, when one of them has other stretches of its own besides
+	markWords                   // dropped words that still mark their place (marked)
+	numbering                   // titles that each name a number the other does not
+	undoing                     // a title that says to stop or undo something where the other does not
 )
 
 // doc is the normalised form of a task, read by one of its titles: the title it has, or
@@ -286,6 +289,7 @@ type gap struct {
 	before, after string // what stands around it in the title; "" where the title begins or ends
 	elsewhere     bool   // one of its terms is found in the other task's keywords
 	number        bool   // one of its terms or marks is a number
+	undoes        bool   // one of its terms says to stop or undo something (undoes)
 }
 
 // overlap weighs the title terms of a against b, leaving out the first skip terms. One
@@ -347,6 +351,7 @@ func (r lexical) overlap(a, b doc, skip int, w *weigher, floor float64) cover {
 		g := &c.gaps[len(c.gaps)-1]
 		g.elsewhere = g.elsewhere || found
 		g.number = g.number || numeral(t.key)
+		g.undoes = g.undoes || undoes[t.key]
 		c.more = c.more || !t.mark
 		c.elsewhere = c.elsewhere || found
 		inGap, last = true, t.key
@@ -399,7 +404,32 @@ func sharedScope(a, b doc) int {
 // apart reports whether two titles, each covered by the other, are other work on the
 // same thing however much they share. The words of a feature are in the title of every
 // task about it, so shared weight alone would stop its tests, its documentation and the
-// next bug in it. Three shapes say "same thing, other work":
+// next bug in it. Five shapes say "same thing, other work":
+//
+// One title whole in the other. Every term of one title is in the other, in whatever
+// order, and the other says more: "Search results page" against "Search results page is
+// slow", "Profile photo upload" against "Uploading a profile photo fails on slow
+// networks", "Add login page" against "Add tests for the login page", "Cache user
+// sessions in Redis" against "Stop caching user sessions in Redis". The shorter title
+// is then the name of a thing, at whatever length, and the longer one is work on it: a
+// bug, a follow-up, a part, the opposite. It may as well be the same work said with one
+// more detail ("Login test fails randomly", "... on CI after the runner upgrade"); the
+// words cannot tell the two, and such a restatement is given up. What one title adds in
+// words that are dropped ("Fix", "the", "is broken") is no more: titles of the same
+// terms are left to the weights.
+//
+// One name and nothing else, when each title says something the other does not. All
+// that they share is terms that stand together and in the same order in both, as the
+// name of a thing does. Then they are other work on the thing
+//
+//   - when the name is at most three terms (nameLimit): "Add tests for config file
+//     loading" against "Config file loading ignores environment variables";
+//   - when the titles differ about adding, whatever the length of the name: one says to
+//     add the thing and the other does not, or both say to add and it is not the same
+//     they add.
+//
+// A title that restates another in its own words moves them around, and four terms in a
+// row are more than most names: those are left to the weights.
 //
 // Different things at the same place. "Post a message when a deploy fails" against
 // "Post a message when a trial starts", "Enable tracing" against "Disable tracing",
@@ -415,21 +445,13 @@ func sharedScope(a, b doc) int {
 // "phase 1" against "phase 2": each title names a number the other does not, wherever it
 // stands. A number is a version, a part or a case, and another number is another one.
 //
-// One name and nothing else. All that the titles share is terms that stand together and
-// in the same order in both, as the name of a thing does, and at least one title says
-// more than that. Then they are other work on the thing
-//
-//   - when the titles differ about adding: one says to add the thing and the other does
-//     not ("Add config file loading", "Config file loading ignores the environment"), or
-//     both say to add and it is not the same they add ("Add tests for config file
-//     loading");
-//   - when the name is two terms, which are never more than a name: "Login page broken"
-//     against "Translate the login page into French";
-//   - when it is three (nameLimit) and both titles add to it, each something else.
-//
-// Three terms can also be a whole statement, "Login test fails randomly", which another
-// title repeats and adds to; and a title that restates another in its own words moves
-// them around. Those are left to the weights.
+// Undoing. One title says to stop, undo or restore something (undoes) and the other
+// does not say so, wherever the word stands: "Stop caching sessions in Redis for
+// guests" against "Cache sessions in Redis with a short TTL for guests". Where it
+// stands at the place of its counterpart the titles differ at one place already
+// ("Start" and "Stop", "Add" and "Remove", "Enable" and "Disable"), and where it is all
+// that one title adds, that title holds the other whole ("Back up the database
+// nightly", "Restore the database from the nightly backup").
 //
 // A stretch does not count when the other task mentions one of its terms in a keyword:
 // then that task is about it too.
@@ -445,8 +467,19 @@ func (r lexical) apart(mine, theirs cover) bool {
 			}
 		}
 	}
+	for _, g := range slices.Concat(mine.gaps, theirs.gaps) {
+		if g.undoes && !g.elsewhere && r.without&undoing == 0 {
+			return true
+		}
+	}
+	if mine.elsewhere || theirs.elsewhere || !mine.more && !theirs.more {
+		return false
+	}
+	if mine.more != theirs.more && r.without&wholeTitle == 0 {
+		return true
+	}
 	n := len(mine.said)
-	if r.without&oneName != 0 || n < 2 || mine.elsewhere || theirs.elsewhere || !mine.more && !theirs.more {
+	if r.without&oneName != 0 || n < 2 {
 		return false
 	}
 	for i := 1; i < n; i++ {
@@ -457,7 +490,7 @@ func (r lexical) apart(mine, theirs cover) bool {
 	// The titles agree about adding when neither says to add, or both do and the term
 	// that follows is the same in both.
 	agree := mine.adds < 0 && theirs.adds < 0 || slices.Contains(mine.said, [2]int{mine.adds, theirs.adds})
-	return !agree || n == 2 || n <= nameLimit && len(theirs.said) <= nameLimit && mine.more && theirs.more
+	return !agree || n <= nameLimit && len(theirs.said) <= nameLimit
 }
 
 // evidence is what speaks for one candidate being the same work.
@@ -479,8 +512,8 @@ type verdict struct {
 
 // compare weighs the report against one reading of a stored task: the reading's title
 // against the report and the report's title against the reading. The better covered of
-// the two makes the case, so a long report can match a terse title and a terse report a
-// long one, unless the two titles are other work on the same thing (apart).
+// the two makes the case, unless the two titles are other work on the same thing
+// (apart).
 func (r lexical) compare(draft, other doc, w *weigher) verdict {
 	skip := sharedScope(draft, other)
 	mine := r.overlap(draft, other, skip, w, math.Inf(-1))
