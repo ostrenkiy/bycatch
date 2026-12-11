@@ -35,15 +35,16 @@ const initHelp = `usage: {cmd} init [--project NAME] [--only claude|codex|projec
 
 Sets the repository in this directory up for Claude Code and Codex: {file}
 (names the backlog), the skill, the session hooks, the allow rules and a
-block in AGENTS.md. Run it at the top of the repository and commit what it
-writes. Safe to run again: what is in place is reported as unchanged.
+block in AGENTS.md. Attaches this clone to the backlog's store, which only
+attached repositories use. Run it at the top of the repository and commit
+what it writes. Safe to run again: what is in place shows as unchanged.
 
   --project NAME   name the backlog (default: the directory's name and four
                    random hex digits); an existing {file} is never rewritten
   --only WHAT      set up, or remove, only claude, only codex, or only the
                    project file
   --no-allow       leave out the entries that let {cmd} run without a prompt
-  --remove         take the setup out again; the store and its work stay
+  --remove         take the setup out and detach; the store and its work stay
 
 Afterwards it opens the backlog's store, says whether that already holds
 work, and lists what a person still has to do: trust the folder in Claude
@@ -98,9 +99,9 @@ func initInstall(c *Context, opts setup.Options) error {
 		return err
 	}
 	// Whatever would make the first command after init fail (a variable with a bad
-	// value, a project file that does not parse, no place for the store) is found
-	// before a byte is written. The project's name is not known yet, so a stand-in
-	// takes its place.
+	// value, a project file that does not parse, no place for the store, a repository
+	// that cannot be attached) is found before a byte is written. The project's name
+	// is not known yet, so a stand-in takes its place.
 	pre, err := initConfig(c, c.Dir, "precheck")
 	if err != nil {
 		return err
@@ -110,6 +111,9 @@ func initInstall(c *Context, opts setup.Options) error {
 		// With a server (named by the environment) there is no local store, and nothing
 		// of this machine's to create.
 		opts.DataDir = pre.DataDir
+		if _, err := project.RepoRoot(c.Dir); err != nil {
+			return err
+		}
 	}
 
 	res, err := setup.Install(opts)
@@ -117,6 +121,10 @@ func initInstall(c *Context, opts setup.Options) error {
 		return err
 	}
 
+	attach, attachErr := initAttach(c, res)
+	if attach != nil {
+		res.Actions = append(res.Actions, *attach)
+	}
 	store, storeErr := initStore(c, res)
 	if store != nil {
 		res.Actions = append(res.Actions, *store)
@@ -134,6 +142,9 @@ func initInstall(c *Context, opts setup.Options) error {
 
 	if err := initPrint(c, res); err != nil {
 		return err
+	}
+	if attachErr != nil {
+		return attachErr
 	}
 	return storeErr
 }
@@ -157,7 +168,14 @@ func initRemove(c *Context, opts setup.Options) error {
 	if err != nil {
 		return err
 	}
+	var detachErr error
 	if res.Project != "" {
+		if server == "" && dataDir != "" && initFileGone(res) {
+			var detach *api.InitAction
+			if detach, detachErr = initDetach(res, dataDir); detach != nil {
+				res.Actions = append(res.Actions, *detach)
+			}
+		}
 		kept := "stays: --remove takes out the setup, never the work"
 		switch {
 		case server != "":
@@ -173,7 +191,108 @@ func initRemove(c *Context, opts setup.Options) error {
 			}
 		}
 	}
-	return initPrint(c, res)
+	if err := initPrint(c, res); err != nil {
+		return err
+	}
+	return detachErr
+}
+
+// initAttach puts the repository on the record of its backlog's local store: from then
+// on the commands and hooks run in it, in any of its worktrees, may use the backlog
+// (project.Admit). This is the step that takes a person. The everyday commands are let
+// through only where it has been taken, and init is not among the commands a harness
+// is set up to run without asking.
+//
+// A server keeps no such record: whoever holds its token is let in.
+func initAttach(c *Context, res api.InitResult) (*api.InitAction, error) {
+	if res.Project == "" {
+		return nil, nil // the project file was skipped: no backlog is known
+	}
+	cfg, err := initConfig(c, res.Root, res.Project)
+	if err != nil || cfg.Server != "" {
+		// A configuration that does not resolve is initStore's to report.
+		return nil, nil
+	}
+	act := &api.InitAction{Path: project.AttachedPath(cfg.DataDir, cfg.Project), Action: setup.ActionUnchanged}
+	fail := func(err error) (*api.InitAction, error) {
+		// A copy: the error belongs to whoever returned it.
+		e := *api.AsError(err)
+		e.Hints = append(append([]string(nil), e.Hints...), fmt.Sprintf(
+			"the files are in place: once this is fixed, `%s` again attaches the repository and changes nothing else", brand.Cmd("init")))
+		act.Action = setup.ActionSkipped
+		act.Note = "this repository could not be attached to backlog " + cfg.Project + ": " + readPlain(e.Message)
+		return act, &e
+	}
+	root, err := project.RepoRoot(res.Root)
+	if err != nil {
+		return fail(err)
+	}
+	before, err := project.Attached(cfg.DataDir, cfg.Project)
+	if err != nil {
+		return fail(err)
+	}
+	added, err := project.Attach(cfg.DataDir, cfg.Project, root)
+	if err != nil {
+		return fail(err)
+	}
+	act.Note = fmt.Sprintf("this repository (%s) is attached to backlog %s", flat(root), cfg.Project)
+	if added {
+		act.Action = setup.ActionCreated
+		// Whoever attaches a clone should see what else the backlog belongs to: it is
+		// how a repository that borrowed the name of another one's backlog shows.
+		if n := len(before); n > 0 {
+			shown := before
+			if n > initAttachedShown {
+				shown = shown[:initAttachedShown]
+			}
+			for i, r := range shown {
+				shown[i] = flat(r)
+			}
+			act.Note += fmt.Sprintf("; the backlog already belonged to %s", strings.Join(shown, ", "))
+			if n > len(shown) {
+				act.Note += fmt.Sprintf(" and %d more", n-len(shown))
+			}
+		}
+	}
+	return act, nil
+}
+
+// initAttachedShown is how many of the repositories a backlog already belonged to the
+// note of a new attachment names.
+const initAttachedShown = 3
+
+// initFileGone reports whether a removal took the project file out: the repository
+// then has no backlog any more, and is taken off the backlog's record.
+func initFileGone(res api.InitResult) bool {
+	for _, a := range res.Actions {
+		if a.Path == brand.ProjectFile() {
+			return a.Action == setup.ActionRemoved
+		}
+	}
+	return false
+}
+
+// initDetach takes the repository off the record of its backlog's local store. A
+// record that does not name it, or is not there, is not reported: the backlog was never
+// this repository's on this machine.
+func initDetach(res api.InitResult, dataDir string) (*api.InitAction, error) {
+	act := &api.InitAction{Path: project.AttachedPath(dataDir, res.Project), Action: setup.ActionRemoved}
+	root, err := project.RepoRoot(res.Root)
+	var removed bool
+	if err == nil {
+		removed, err = project.Detach(dataDir, res.Project, root)
+	}
+	switch {
+	case err != nil:
+		e := *api.AsError(err)
+		act.Action = setup.ActionSkipped
+		act.Note = "this repository could not be detached from backlog " + res.Project + ": " + readPlain(e.Message)
+		return act, &e
+	case !removed:
+		return nil, nil
+	}
+	act.Note = fmt.Sprintf("this repository (%s) is no longer attached to backlog %s", flat(root), res.Project)
+	return act, nil
 }
 
 // initPlace checks that this directory is the place to set up, or to take a setup out

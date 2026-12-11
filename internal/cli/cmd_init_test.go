@@ -100,6 +100,13 @@ func TestInitTwiceThenRemove(t *testing.T) {
 	// directory in it with a note on the sandbox.
 	dirNote := "           the sandbox entries in .claude/settings.json name the default data directories and do not cover a store that was moved here: with the Claude Code sandbox on, a command can write this directory only once it is in sandbox.filesystem.allowWrite of your own settings\n"
 	paths := readFixInitPaths()
+	// init attaches the repository to the backlog's store: one more line, which names
+	// the record and the repository's identity, the real path of its git directory.
+	attached := project.AttachedPath(dataDir, "myrepo")
+	identity, err := filepath.EvalSymlinks(filepath.Join(repo, ".git"))
+	if err != nil {
+		t.Fatal(err)
+	}
 	report := func(action, storeAction, storeNote string) string {
 		var b strings.Builder
 		b.WriteString("project myrepo, root " + repo + "\n")
@@ -110,6 +117,7 @@ func TestInitTwiceThenRemove(t *testing.T) {
 			}
 		}
 		b.WriteString(padRight(action, 9) + "  " + project.StoreDir(dataDir, "myrepo") + "\n" + dirNote)
+		b.WriteString(padRight(action, 9) + "  " + attached + "\n           this repository (" + identity + ") is attached to backlog myrepo\n")
 		b.WriteString(padRight(storeAction, 9) + "  " + store + "\n           " + storeNote + "\n")
 		return b.String()
 	}
@@ -182,6 +190,7 @@ func TestInitTwiceThenRemove(t *testing.T) {
 	for _, p := range paths {
 		want.WriteString("removed    " + p + "\n")
 	}
+	want.WriteString("removed    " + attached + "\n           this repository (" + identity + ") is no longer attached to backlog myrepo\n")
 	want.WriteString("unchanged  " + store + "\n           the store of backlog myrepo stays: --remove takes out the setup, never the work\n")
 	got, next = readFixInitSplit(t, removed.Stdout)
 	if got != want.String() {
@@ -679,7 +688,7 @@ func TestInitRemoveSaysWhereTheStoreIs(t *testing.T) {
 		wantLast *api.InitAction
 	}{
 		{"a store on this machine", "", true, &api.InitAction{Action: "unchanged", Note: "the store of backlog p" + kept}},
-		{"a backlog that was never opened here leaves nothing to point at", "", false, nil},
+		{"a backlog that was never opened here leaves no store to point at", "", false, nil},
 		{"a backlog on a server", "http://127.0.0.1:7878", true, &api.InitAction{Path: "http://127.0.0.1:7878", Action: "unchanged", Note: "backlog p on this server" + kept}},
 	}
 	for _, tt := range tests {
@@ -709,8 +718,10 @@ func TestInitRemoveSaysWhereTheStoreIs(t *testing.T) {
 			}
 			last := res.Actions[len(res.Actions)-1]
 			if tt.wantLast == nil {
-				if last.Path != "AGENTS.md" || last.Action != setup.ActionRemoved {
-					t.Errorf("the last line = %+v, want the last file that was removed", last)
+				// What is left on this machine is the record init wrote, and the last
+				// line is about that: the repository was taken off it.
+				if last.Path != project.AttachedPath(x.Env[project.EnvDataDir], "p") || last.Action != setup.ActionRemoved {
+					t.Errorf("the last line = %+v, want the repository detached and no line about a store", last)
 				}
 				return
 			}
