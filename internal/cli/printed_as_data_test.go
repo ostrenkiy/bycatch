@@ -401,8 +401,9 @@ func TestHiddenTextIsShown(t *testing.T) {
 		}
 	}
 
-	if got := title(note); got != `"`+shown+`"` {
-		t.Errorf("title shows the note as %s, the writer as %s", got, shown)
+	// Where a command puts such text in quotes, the quotes spell it the same way.
+	if got := quote(note); got != `"`+shown+`"` {
+		t.Errorf("quote shows the note as %s, the writer as %s", got, shown)
 	}
 }
 

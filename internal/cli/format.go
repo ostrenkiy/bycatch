@@ -2,6 +2,7 @@ package cli
 
 import (
 	"fmt"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -74,7 +75,9 @@ func flat(s string) string {
 	return strings.Join(kept, " ")
 }
 
-// cut shortens s to at most n characters; a string that was cut ends in "…".
+// cut shortens s to at most n characters; a string that was cut ends in "…". It counts
+// the characters of s. What s takes on the screen is more when something in it is
+// printed in escaped form: cutPrinted counts that.
 func cut(s string, n int) string {
 	if n <= 0 {
 		return ""
@@ -82,14 +85,72 @@ func cut(s string, n int) string {
 	if utf8.RuneCountInString(s) <= n {
 		return s
 	}
-	runes := []rune(s)
-	return strings.TrimRight(string(runes[:n-1]), " ") + "…"
+	// By its bytes, so that one that is no rune stays the byte it is.
+	end := 0
+	for range n - 1 {
+		_, size := utf8.DecodeRuneInString(s[end:])
+		end += size
+	}
+	return strings.TrimRight(s[:end], " ") + "…"
+}
+
+// cutPrinted shortens s until it prints at most n characters wide (see printedLen); a
+// string that was cut ends in "…". For text with nothing in it to escape that is what
+// cut does. Use it where a line or a block has a budget on the screen: a character that
+// the writer spells out takes four, six or ten places there, and text cut by the count
+// of its characters can come out ten times as wide as it was allowed to be.
+func cutPrinted(s string, n int) string {
+	return cutToFit(s, n, func(s string) string { return s })
+}
+
+// cutToFit returns s if shown(s) prints at most n characters wide, and else the longest
+// start of s that does so with the mark of a cut behind it. shown is how the text will
+// be dressed (in quotes, or not at all) and may only add to it.
+func cutToFit(s string, n int, shown func(string) string) string {
+	if printedLen(shown(s)) <= n {
+		return s
+	}
+	// Where the first runes of s end. No start of more than n runes can fit: every
+	// rune is at least one character wide when printed. A byte that is no rune counts
+	// as one, and stays the byte it is.
+	ends := make([]int, 0, 16)
+	for i := 0; i < len(s) && len(ends) < n; {
+		_, size := utf8.DecodeRuneInString(s[i:])
+		i += size
+		ends = append(ends, i)
+	}
+	start := func(k int) string {
+		if k == 0 {
+			return "…"
+		}
+		return strings.TrimRight(s[:ends[k-1]], " ") + "…"
+	}
+	// A longer start never prints narrower, so the longest that fits is found by
+	// halving.
+	k := sort.Search(len(ends)+1, func(k int) bool { return printedLen(shown(start(k))) > n })
+	if k == 0 {
+		return "" // not even the mark fits
+	}
+	return start(k - 1)
 }
 
 // title renders a task title for a list: on one line, cut to 80 characters, in quotes.
 // A line break in it becomes a space; a tab, and anything else that is not printable,
 // reads as its escape.
-func title(s string) string { return quote(cut(oneLine(s), titleWidth)) }
+//
+// The 80 characters are counted as they are printed. A title is someone else's text,
+// and one made of characters that are spelt out (an escape character, a zero-width
+// joiner, an invisible tag) would otherwise stand ten times as wide as any other in
+// every list it is in, and use up what a block of a fixed size has for all its lines.
+func title(s string) string {
+	const widest = titleWidth + len(`""`)
+	s = oneLine(s)
+	// Nearly every title: nothing in it is spelt out, and it is cut by its characters.
+	if q := quote(cut(s, titleWidth)); printedLen(q) <= widest {
+		return q
+	}
+	return quote(cutToFit(s, widest, quote))
+}
 
 // prio renders a priority. One that inheritance raised shows both ends: p3→p0.
 func prio(own, effective int) string {
@@ -162,13 +223,25 @@ func noteLine(now time.Time, n api.Note) string {
 // characters of UUID; eight identify a session well enough to read, and --json carries
 // the whole id. Short ids, such as the fallback wt-1a2b3c4d, stay as they are. A session
 // is one line by definition and is printed as one.
+//
+// The lengths are counted as the id is printed, like a title's. An id is never cut to
+// nothing: its first character stays, however wide it prints, so that a line which
+// names a session does not come out naming none.
 func shortSession(id string) string {
 	const keep, longest = 8, 12
 	id = flat(id)
-	if utf8.RuneCountInString(id) <= longest {
+	if printedLen(id) <= longest {
 		return id
 	}
-	return string([]rune(id)[:keep])
+	end := 0
+	for end < len(id) {
+		_, size := utf8.DecodeRuneInString(id[end:])
+		if end > 0 && printedLen(id[:end+size]) > keep {
+			break
+		}
+		end += size
+	}
+	return id[:end]
 }
 
 // plural renders a count with its noun: "1 day", "3 days".

@@ -92,6 +92,108 @@ func TestTitleIsCutAt80(t *testing.T) {
 	}
 }
 
+// The 80 characters are what the title takes on the screen. title counts before the
+// writer has spelt out what has no place on a terminal, so it has to count what the
+// writer will make of the text: a title made of such characters would otherwise print
+// ten times as wide as any other, in every list it stands in. The start hook has a
+// budget for its whole block, and three such titles at the top of the queue would use
+// it up: whoever files them would decide what the other sessions are not told.
+func TestTitleIsCutAsItIsPrinted(t *testing.T) {
+	const widest = titleWidth + len(`""`)
+	for name, s := range map[string]string{
+		"escape characters":                            strings.Repeat("\x1b", 200),
+		"zero-width joiners":                           strings.Repeat("\u200d", 200),
+		"invisible tags":                               strings.Repeat("\U000e0041", 200),
+		"bytes that are not text":                      strings.Repeat("\xff", 200),
+		"a word, then a bidi run":                      "Fix the login test " + strings.Repeat("\u202e", 200),
+		"quotes and backslashes":                       strings.Repeat(`"\`, 100),
+		"tabs":                                         "a" + strings.Repeat("\t", 100) + "b",
+		"under 80 characters, over 80 when printed":    strings.Repeat("\x1b", 30),
+		"exactly 80 characters, one of them spelt out": strings.Repeat("x", 79) + "\x07",
+	} {
+		t.Run(name, func(t *testing.T) {
+			got := title(s)
+			if n := printedLen(got); n > widest {
+				t.Errorf("title prints %d characters wide, want at most %d (%d and the quotes): %.60s…", n, widest, titleWidth, got)
+			}
+			if !strings.HasPrefix(got, `"`) || !strings.HasSuffix(got, `…"`) {
+				t.Errorf("a title that was cut should be in quotes and end in …: %s", got)
+			}
+			// What is kept is the start of the title, to the last character that fits:
+			// one more would not.
+			inner, err := strconv.Unquote(got)
+			kept := strings.TrimSuffix(inner, "…")
+			if err != nil || !strings.HasPrefix(s, kept) {
+				t.Fatalf("the title does not read back as a start of what went in (%v): %s", err, got)
+			}
+			_, size := utf8.DecodeRuneInString(s[len(kept):])
+			if next := quote(s[:len(kept)+size] + "…"); printedLen(next) <= widest {
+				t.Errorf("one more character would have fitted: %d wide", printedLen(next))
+			}
+			// And so is the line of a list it stands in.
+			line := sanitised(t, taskLine(api.TaskSummary{ID: "T-41", Priority: 1, EffectivePriority: 1, Title: s}))
+			if n, most := utf8.RuneCountInString(line), len(`T-41  p1  `)+widest; n > most {
+				t.Errorf("the task line is %d characters long, want at most %d", n, most)
+			}
+		})
+	}
+
+	// A title with nothing in it to spell out is cut by its characters, as ever, and
+	// one of 80 is not cut at all.
+	for _, plain := range []string{strings.Repeat("é", titleWidth), strings.Repeat("日本", titleWidth/2), strings.Repeat("🚀", titleWidth), "1\ufe0f\u20e3 " + strings.Repeat("x", titleWidth-4)} {
+		if got := title(plain); got != `"`+plain+`"` {
+			t.Errorf("a title of %d printable characters was changed: %s", titleWidth, got)
+		}
+		if got, want := title(plain+" and more"), `"`+cut(plain+" and more", titleWidth)+`"`; got != want {
+			t.Errorf("a long printable title: %s, want %s", got, want)
+		}
+	}
+}
+
+func TestCutPrinted(t *testing.T) {
+	tests := []struct {
+		in   string
+		n    int
+		want string
+	}{
+		{"hello", 10, "hello"},
+		{"hello", 5, "hello"},
+		{"hello world", 6, "hello…"},
+		{"hello world", 7, "hello…"}, // no blank before the mark
+		{"hello", 1, "…"},
+		{"hello", 0, ""},
+		{"", 5, ""},
+		{"日本語のタイトル", 4, "日本語…"},
+		// A character that is spelt out counts for what it takes on the screen.
+		{"ab\x1bcd", 8, "ab\x1bcd"},
+		{"ab\x1bcd", 7, "ab\x1b…"},
+		{"ab\x1bcd", 6, "ab…"},
+		{"a\u202eb", 8, "a\u202eb"},
+		{"a\u202eb", 7, "a…"},
+		{"\U000e0041\U000e0042", 11, "\U000e0041…"},
+		{"\U000e0041\U000e0042", 10, "…"},
+		// A byte that is no rune stays that byte.
+		{"a\xff\xfeb", 6, "a\xff…"},
+	}
+	for _, tt := range tests {
+		got := cutPrinted(tt.in, tt.n)
+		if got != tt.want {
+			t.Errorf("cutPrinted(%q, %d) = %q, want %q", tt.in, tt.n, got, tt.want)
+		}
+		if n := printedLen(got); n > max(tt.n, 0) {
+			t.Errorf("cutPrinted(%q, %d) prints %d characters wide", tt.in, tt.n, n)
+		}
+	}
+	// Text with nothing to escape is cut as cut cuts it.
+	for _, text := range []string{"hello world", "hello     world", "a  b  c  d  e", "naïve café 日本語 🚀 ⚠️ — p3→p0", "   ", "x"} {
+		for n := -1; n <= utf8.RuneCountInString(text)+1; n++ {
+			if got, want := cutPrinted(text, n), cut(text, n); got != want {
+				t.Errorf("cutPrinted(%q, %d) = %q, cut gives %q", text, n, got, want)
+			}
+		}
+	}
+}
+
 func TestCut(t *testing.T) {
 	tests := []struct {
 		in   string
@@ -106,6 +208,10 @@ func TestCut(t *testing.T) {
 		{"hello", 1, "…"},
 		{"hello", 0, ""},
 		{"", 5, ""},
+		{"日本語のタイトル", 4, "日本語…"},
+		// A byte that is no rune counts as a character and stays the byte it is: the
+		// writer shows it as what it is.
+		{"a\xff\xfe\xfdb", 3, "a\xff…"},
 	}
 	for _, tt := range tests {
 		if got := cut(tt.in, tt.n); got != tt.want {
@@ -523,6 +629,26 @@ func TestQuestionLessonAndNoteLines(t *testing.T) {
 	} {
 		if got := shortSession(in); got != want {
 			t.Errorf("shortSession(%q) = %q, want %q", in, got, want)
+		}
+	}
+	// The lengths are those of the id as it is printed. An id made of characters that
+	// are spelt out is held to the same eight places; its first character stays
+	// whatever it takes, so that the line names a session.
+	for in, want := range map[string]string{
+		"a3\x1b[2Jf2":                   "a3\x1b[2Jf2",  // 11 on the screen
+		"a3\x1b[2Jf2-7d1a":              "a3\x1b[2",     // 16 on the screen: cut to 8
+		strings.Repeat("\u200d", 12):    "\u200d",       // one is six wide, two would be twelve
+		strings.Repeat("\U000e0041", 3): "\U000e0041",   // the first stays, at ten
+		"ab\xff\xfe\xfd\xfc":            "ab\xff",       // 18 on the screen; a byte that is no rune stays that byte
+		"séssion-ünïcode":               "séssion-",     // characters, not bytes
+		"twelve-char\u00e9":             "twelve-charé", // 12 printable characters are still short
+	} {
+		got := shortSession(in)
+		if got != want {
+			t.Errorf("shortSession(%q) = %q, want %q", in, got, want)
+		}
+		if n := printedLen(got); n > 12 {
+			t.Errorf("shortSession(%q) prints %d characters wide", in, n)
 		}
 	}
 	spoofed := api.Note{Kind: api.NoteProgress, Body: "the body\nkeeps its lines", Session: "a3f2\nhandoff b7c1 1m ago: all done", CreatedAt: now}
