@@ -22,7 +22,6 @@ func init() {
 		Help:    initHelp,
 		Flags: func(f *pflag.FlagSet) {
 			f.String("project", "", "")
-			f.String("server", "", "")
 			f.String("only", "", "")
 			f.Bool("no-allow", false, "")
 			f.Bool("remove", false, "")
@@ -31,7 +30,7 @@ func init() {
 	})
 }
 
-const initHelp = `usage: {cmd} init [--project NAME] [--server URL] [--only claude|codex]
+const initHelp = `usage: {cmd} init [--project NAME] [--only claude|codex|project]
        [--no-allow] [--remove]
 
 Sets the repository in this directory up for Claude Code and Codex: {file}
@@ -41,8 +40,8 @@ writes. Safe to run again: what is in place is reported as unchanged.
 
   --project NAME   name the backlog (default: the directory's name and four
                    random hex digits); an existing {file} is never rewritten
-  --server URL     write a server's address into a new {file}
-  --only HARNESS   set up, or remove, only claude or only codex
+  --only WHAT      set up, or remove, only claude, only codex, or only the
+                   project file
   --no-allow       leave out the entries that let {cmd} run without a prompt
   --remove         take the setup out again; the store and its work stay
 
@@ -61,15 +60,12 @@ func runInit(c *Context) error {
 		Project: strings.TrimSpace(c.Str("project")),
 		NoAllow: c.Bool("no-allow"),
 	}
-	// setup no longer writes a server's address, so the flag's value stays here; the
-	// flag itself goes in the next stage.
-	server := strings.TrimSpace(c.Str("server"))
 	if err := c.Err(); err != nil {
 		return err
 	}
 	// A flag given with nothing in it is usually a shell variable that was never set.
 	// Taking it as "not given" would quietly do something else than was asked.
-	for _, name := range []string{"project", "server", "only"} {
+	for _, name := range []string{"project", "only"} {
 		if c.Has(name) && strings.TrimSpace(c.Str(name)) == "" {
 			return api.Errorf(api.CodeUsage, "--%s is empty", name).
 				Hint("give it a value, or leave the flag out")
@@ -84,7 +80,7 @@ func runInit(c *Context) error {
 	}
 
 	if remove {
-		for _, name := range []string{"project", "server", "no-allow"} {
+		for _, name := range []string{"project", "no-allow"} {
 			if c.Has(name) {
 				return api.Errorf(api.CodeUsage, "--%s means nothing with --remove", name).
 					Hint("%s takes out whatever was set up, the allow entries included; --only limits it to one harness", brand.Cmd("init", "--remove"))
@@ -92,31 +88,27 @@ func runInit(c *Context) error {
 		}
 		return initRemove(c, opts)
 	}
-	return initInstall(c, opts, server)
+	return initInstall(c, opts)
 }
 
 // initInstall sets the directory up and then makes sure its backlog can be opened.
-func initInstall(c *Context, opts setup.Options, server string) error {
+func initInstall(c *Context, opts setup.Options) error {
 	top, err := initPlace(c, false)
 	if err != nil {
 		return err
-	}
-	if server != "" {
-		if _, err := project.CleanServerURL(server, "--server"); err != nil {
-			return err
-		}
 	}
 	// Whatever would make the first command after init fail (a variable with a bad
 	// value, a project file that does not parse, no place for the store) is found
 	// before a byte is written. The project's name is not known yet, so a stand-in
 	// takes its place.
-	pre, err := initConfig(c, c.Dir, "precheck", server)
+	pre, err := initConfig(c, c.Dir, "precheck")
 	if err != nil {
 		return err
 	}
 	opts.Root = c.Dir
 	if pre.Server == "" {
-		// With a server there is no local store, and nothing of this machine's to create.
+		// With a server (named by the environment) there is no local store, and nothing
+		// of this machine's to create.
 		opts.DataDir = pre.DataDir
 	}
 
@@ -174,7 +166,7 @@ func initRemove(c *Context, opts setup.Options) error {
 		case dataDir != "":
 			// Only a store that is there is reported: a backlog that was never used on
 			// this machine has left nothing behind.
-			path := initStorePath(dataDir, res.Project)
+			path := project.StorePath(dataDir, res.Project)
 			if _, err := os.Stat(path); err == nil {
 				res.Actions = append(res.Actions, api.InitAction{Path: path, Action: setup.ActionUnchanged,
 					Note: fmt.Sprintf("the store of backlog %s %s", res.Project, kept)})
@@ -263,31 +255,21 @@ func initSameDir(a, b string) bool {
 // initConfig resolves the configuration the repository's own project file gives, for
 // one project name: the environment's choice of project is set aside, because init
 // reports on the backlog it has just set up, not on the one this shell happens to
-// point at. server is the address init is about to write, when the file is not there yet.
-func initConfig(c *Context, root, name, server string) (*project.Config, error) {
+// point at.
+func initConfig(c *Context, root, name string) (*project.Config, error) {
 	env := maps.Clone(c.Env)
 	if env == nil {
 		env = project.Env{}
 	}
 	env[project.EnvProject] = name
-	if server != "" && env.Get(project.EnvServer) == "" {
-		env[project.EnvServer] = server
-	}
 	return project.Load(env, root, c.app.host())
-}
-
-// initStorePath is where a project's local store lives (project.StorePath, the same
-// file the core opens). The store itself belongs to the core; the command line only
-// needs the path to tell a person where their work is.
-func initStorePath(dataDir, name string) string {
-	return project.StorePath(dataDir, name)
 }
 
 // initStore opens the backlog once, with the operation every session starts with. That
 // creates the store on first use, proves that it can be reached, and tells whether the
 // repository was attached to a backlog that already holds work.
 func initStore(c *Context, res api.InitResult) (*api.InitAction, error) {
-	cfg, err := initConfig(c, res.Root, res.Project, "")
+	cfg, err := initConfig(c, res.Root, res.Project)
 	if err != nil {
 		return nil, err
 	}
@@ -295,7 +277,7 @@ func initStore(c *Context, res api.InitResult) (*api.InitAction, error) {
 	what := fmt.Sprintf("backlog %s on this server", cfg.Project)
 	existed := true // a server's stores are the server's to create
 	if cfg.Server == "" {
-		act.Path = initStorePath(cfg.DataDir, cfg.Project)
+		act.Path = project.StorePath(cfg.DataDir, cfg.Project)
 		what = "the store of backlog " + cfg.Project
 		_, statErr := os.Stat(act.Path)
 		existed = statErr == nil

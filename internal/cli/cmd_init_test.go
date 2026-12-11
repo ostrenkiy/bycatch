@@ -95,7 +95,10 @@ func TestInitTwiceThenRemove(t *testing.T) {
 	dataDir := x.Env[project.EnvDataDir]
 	store := project.StorePath(dataDir, "myrepo")
 	readFixInitCore(t, x, api.PrimeResult{})
-	rulesNote := "           lets Codex run `" + brand.Name + "` outside its sandbox without asking; `" + brand.Cmd("init", "--no-allow") + "` sets up without it\n"
+	rulesNote := "           lets Codex run the everyday `" + brand.Name + "` commands, and only those, outside its sandbox without asking; `" + brand.Cmd("init", "--no-allow") + "` sets up without it\n"
+	// The test's data directory is not a default one, so setup reports the project's
+	// directory in it with a note on the sandbox.
+	dirNote := "           the sandbox entries in .claude/settings.json name the default data directories and do not cover a store that was moved here: with the Claude Code sandbox on, a command can write this directory only once it is in sandbox.filesystem.allowWrite of your own settings\n"
 	paths := readFixInitPaths()
 	report := func(action, storeAction, storeNote string) string {
 		var b strings.Builder
@@ -106,7 +109,7 @@ func TestInitTwiceThenRemove(t *testing.T) {
 				b.WriteString(rulesNote)
 			}
 		}
-		b.WriteString(padRight(action, 9) + "  " + dataDir + "\n")
+		b.WriteString(padRight(action, 9) + "  " + project.StoreDir(dataDir, "myrepo") + "\n" + dirNote)
 		b.WriteString(padRight(storeAction, 9) + "  " + store + "\n           " + storeNote + "\n")
 		return b.String()
 	}
@@ -245,7 +248,7 @@ func TestInitFlags(t *testing.T) {
 				if !strings.Contains(tree[brand.ProjectFile()], `project = "`+res.Project+`"`) || x.Opened[0].Project != res.Project {
 					t.Errorf("the file and the store do not agree on %q:\n%s\nopened %q", res.Project, tree[brand.ProjectFile()], x.Opened[0].Project)
 				}
-				if !strings.Contains(tree[".claude/settings.json"], "Bash("+brand.Name+" *)") {
+				if !strings.Contains(tree[".claude/settings.json"], "Bash("+brand.Name+" prime *)") {
 					t.Errorf("the allow rule is missing:\n%s", tree[".claude/settings.json"])
 				}
 			},
@@ -274,30 +277,6 @@ func TestInitFlags(t *testing.T) {
 				settings := tree[".claude/settings.json"]
 				if strings.Contains(settings, "permissions") || strings.Contains(settings, "sandbox") || !strings.Contains(settings, "SessionStart") {
 					t.Errorf("settings with --no-allow:\n%s", settings)
-				}
-			},
-		},
-		{
-			name: "--server writes the address and leaves this machine's data directory alone", args: []string{"--server", "http://127.0.0.1:7878/", "--project", "p"},
-			wantFiles: withFile(claude, codex),
-			check: func(t *testing.T, x *testCLI, res api.InitResult, tree map[string]string) {
-				if !strings.Contains(tree[brand.ProjectFile()], `server = "http://127.0.0.1:7878/"`) {
-					t.Errorf("the project file:\n%s", tree[brand.ProjectFile()])
-				}
-				if _, err := os.Stat(x.Env[project.EnvDataDir]); !os.IsNotExist(err) {
-					t.Errorf("the local data directory was created although a server is used")
-				}
-				if cfg := x.Opened[0]; cfg.Server != "http://127.0.0.1:7878" || cfg.Project != "p" {
-					t.Errorf("the backlog was opened as %+v", cfg)
-				}
-				last := res.Actions[len(res.Actions)-1]
-				if want := (api.InitAction{Path: "http://127.0.0.1:7878", Action: "unchanged", Note: "backlog p on this server holds no live tasks and no open questions"}); last != want {
-					t.Errorf("the store's line = %+v, want %+v", last, want)
-				}
-				for _, a := range res.Actions {
-					if a.Path == x.Env[project.EnvDataDir] {
-						t.Errorf("the data directory is reported although a server is used: %+v", a)
-					}
 				}
 			},
 		},
@@ -397,7 +376,7 @@ func TestInitSaysWhatTheStoreHolds(t *testing.T) {
 func TestInitWhenTheStoreCannotBeOpened(t *testing.T) {
 	failure := api.Errorf(api.CodeUnavailable, "cannot reach the server at http://127.0.0.1:7878:\nconnection refused").
 		Hint("check that a server is running at http://127.0.0.1:7878")
-	wantErr := "error: cannot reach the server at http://127.0.0.1:7878:\nconnection refused\n" +
+	wantErr := "error: cannot reach the server at http://127.0.0.1:7878:\n       connection refused\n" +
 		"  try: check that a server is running at http://127.0.0.1:7878\n" +
 		"  try: the files are in place: once this is fixed, `" + brand.Cmd("init") + "` again checks the store and changes nothing else\n"
 	wantLine := api.InitAction{
@@ -409,7 +388,8 @@ func TestInitWhenTheStoreCannotBeOpened(t *testing.T) {
 		x := newTestCLI(t)
 		repo := readFixInitRepo(t, x)
 		x.Fake.fail(api.OpPrime, failure)
-		r := x.run("init", "--project", "p", "--server", "http://127.0.0.1:7878")
+		x.Env[project.EnvServer] = "http://127.0.0.1:7878"
+		r := x.run("init", "--project", "p")
 		if r.Code != api.ExitFailure || r.Stderr != wantErr {
 			t.Errorf("exit %d, stderr:\n%s\nwant:\n%s", r.Code, r.Stderr, wantErr)
 		}
@@ -426,7 +406,8 @@ func TestInitWhenTheStoreCannotBeOpened(t *testing.T) {
 		x := newTestCLI(t)
 		readFixInitRepo(t, x)
 		x.Fake.fail(api.OpPrime, failure)
-		r := x.run("init", "--project", "p", "--server", "http://127.0.0.1:7878", "--json")
+		x.Env[project.EnvServer] = "http://127.0.0.1:7878"
+		r := x.run("init", "--project", "p", "--json")
 		var res api.InitResult
 		oneJSON(t, r.Stdout, &res)
 		if r.Code != api.ExitFailure || r.Stderr != wantErr {
@@ -622,24 +603,19 @@ func TestInitErrors(t *testing.T) {
 			wantErr: `unexpected argument "here"`, wantHint: brand.Cmd("init", "--help")},
 		{name: "--project with nothing in it", args: []string{"init", "--project", ""}, wantCode: api.ExitUsage,
 			wantErr: "--project is empty", wantHint: "give it a value, or leave the flag out"},
-		{name: "--server with nothing in it", args: []string{"init", "--server", " "}, wantCode: api.ExitUsage,
-			wantErr: "--server is empty", wantHint: "give it a value, or leave the flag out"},
+		// init never writes a server's address (DESIGN section 7): --server is no flag of it.
+		{name: "--server, which init does not take", args: []string{"init", "--server", "http://127.0.0.1:7878"}, wantCode: api.ExitUsage,
+			wantErr: "unknown flag --server", wantHint: brand.Cmd("init", "--help")},
 		{name: "a name that cannot name a project", args: []string{"init", "--project", "My Repo"}, wantCode: api.ExitUsage,
 			wantErr: `"My Repo" cannot be a project name`, wantHint: brand.Cmd("init", "--project", "myrepo")},
 		{name: "a harness init does not set up", args: []string{"init", "--only", "cursor"}, wantCode: api.ExitUsage,
-			wantErr: `"cursor" is not a harness`, wantHint: "--only takes claude or codex; leave it out for both"},
+			wantErr: `"cursor" is not something ` + brand.Cmd("init") + ` can be limited to`, wantHint: "--only takes claude or codex for one harness, or project for the project file alone; leave it out for both harnesses"},
 		{name: "--only twice", args: []string{"init", "--only", "claude", "--only", "codex"}, wantCode: api.ExitUsage,
 			wantErr: "--only is given twice", wantHint: "give --only once"},
-		{name: "a server address that is none", args: []string{"init", "--server", "tq.example.com"}, wantCode: api.ExitUsage,
-			wantErr: `--server: "tq.example.com" is not a server address`, wantHint: "write it as http://HOST:PORT or https://HOST"},
-		{name: "a server address with credentials in it", args: []string{"init", "--server", "https://ana:pw@tq.example.com"}, wantCode: api.ExitUsage,
-			wantErr: "it may not carry a query, a fragment or credentials", wantHint: "write it as http://HOST:PORT or https://HOST"},
 		{name: "--project with --remove", args: []string{"init", "--remove", "--project", "p"}, wantCode: api.ExitUsage,
 			wantErr: "--project means nothing with --remove", wantHint: brand.Cmd("init", "--remove") + " takes out whatever was set up"},
 		{name: "--no-allow with --remove", args: []string{"init", "--no-allow", "--remove"}, wantCode: api.ExitUsage,
 			wantErr: "--no-allow means nothing with --remove", wantHint: "--only limits it to one harness"},
-		{name: "--server with --remove", args: []string{"init", "--remove", "--server", "http://127.0.0.1:1"}, wantCode: api.ExitUsage,
-			wantErr: "--server means nothing with --remove", wantHint: brand.Cmd("init", "--remove")},
 		{name: "a variable the first command would trip over", args: []string{"init"}, env: map[string]string{project.EnvClaimTTL: "soon"}, wantCode: api.ExitUsage,
 			wantErr: project.EnvClaimTTL + `: "soon" is not a duration`, wantHint: "write a number and a unit"},
 		{name: "an identity that is none", args: []string{"init"}, env: map[string]string{project.EnvActorKind: "robot"}, wantCode: api.ExitUsage,
@@ -650,8 +626,6 @@ func TestInitErrors(t *testing.T) {
 			wantErr: "has a key it does not know: webhook_url", wantHint: "a webhook URL is a secret"},
 		{name: "a project file that names another project", args: []string{"init", "--project", "new-name"}, file: "project = \"old-name\"\n", wantCode: api.ExitConflict,
 			wantErr: `already names project "old-name", and an existing project file is never rewritten`, wantHint: "without --project to keep"},
-		{name: "a project file without that server", args: []string{"init", "--server", "http://127.0.0.1:7878"}, file: "project = \"p\"\n", wantCode: api.ExitConflict,
-			wantErr: "already exists and does not name that server", wantHint: "by hand"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -713,11 +687,11 @@ func TestInitRemoveSaysWhereTheStoreIs(t *testing.T) {
 			x := newTestCLI(t)
 			repo := readFixInitRepo(t, x)
 			readFixInitCore(t, x, api.PrimeResult{})
-			args := []string{"init", "--project", "p"}
 			if tt.server != "" {
-				args = append(args, "--server", tt.server)
+				// The backlog is on a server when the environment names one.
+				x.Env[project.EnvServer] = tt.server
 			}
-			if r := x.run(args...); r.Code != api.ExitOK {
+			if r := x.run("init", "--project", "p"); r.Code != api.ExitOK {
 				t.Fatalf("init: exit %d, stderr %q", r.Code, r.Stderr)
 			}
 			store := project.StorePath(x.Env[project.EnvDataDir], "p")
