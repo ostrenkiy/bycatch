@@ -758,7 +758,7 @@ func wordRune(r rune) bool {
 // worded reports whether a title has a word at all: a letter or a digit that the
 // full-text index can find it by.
 func worded(title string) bool {
-	return strings.IndexFunc(title, wordRune) >= 0
+	return strings.IndexFunc(title, func(r rune) bool { return r != utf8.RuneError && wordRune(r) }) >= 0
 }
 
 // wording is what a title says, whatever its case, spacing and punctuation: its words in
@@ -868,8 +868,13 @@ SELECT t.id, t.title, a.value, t.dup_of IS NOT NULL FROM tag a JOIN task t ON t.
 // accents but not letter widths.
 func titlePhrases(title string) string {
 	phrase := func(s string) string {
-		ws := plainWords(s)
-		return `"` + strings.ReplaceAll(strings.Join(ws[:min(len(ws), phraseLimit)], " "), `"`, "") + `"`
+		var ws []string // the first words that the index holds: a sign alone is none
+		for _, w := range plainWords(s) {
+			if len(ws) < phraseLimit && worded(w) {
+				ws = append(ws, w)
+			}
+		}
+		return `"` + strings.Join(ws, " ") + `"`
 	}
 	as, folded := phrase(title), phrase(fold(title))
 	if as == folded {

@@ -33,6 +33,12 @@ func TestSameTitleIsStopped(t *testing.T) {
 		"Привет, мир",
 		"हिंदी शीर्षक",
 		"日本語のタイトル",
+		"Return -1",             // a sign that belongs to its number
+		"Allow a != b",          // an operator between two words
+		"> > > > > x",           // more signs than the index is asked for words
+		"<= >= == != threshold", // the same, as operators
+		"\xff\xfe",              // no valid text at all
+		"5\xb5m",                // a stray byte inside a word
 	} {
 		for _, copies := range []int{1, 3} {
 			db := newStore(t)
