@@ -461,8 +461,16 @@ func TestS3MergingAPersonsTaskNeedsAPersonsWordAndCanBeUndone(t *testing.T) {
 			t.Errorf("the log should hold the merge by the agent's session, for ana: %+v", ev)
 		}
 
+		// The question on her task went quiet with it, and stays quiet however old it gets:
+		// DECISIONS, Questions, "A question is open while it is unanswered and its task is
+		// live. Closing or canceling a task silences its questions without touching them;
+		// reopening brings them back." Three days on, nothing waits on a person.
+		w.Advance(3*24*time.Hour + time.Hour)
+		if g := s3Groom(t, groomer); g.Waiting != 0 || len(s3Of(g, api.FindingOldQuestion)) != 0 {
+			t.Errorf("%s belongs to the merged task, yet groom lists it as waiting on a person: %+v", question, g)
+		}
+
 		// "every merge can be undone": the command the merge printed, run as printed.
-		w.Advance(time.Hour)
 		var back api.ReopenResult
 		groomer.JSON(&back, s3Args(t, merged.Undo, "")...).OK()
 		if back.Task.ID != hers || back.Undid != "merge" || back.Task.Status != api.StatusOpen || len(back.Restored) == 0 {
@@ -484,9 +492,25 @@ func TestS3MergingAPersonsTaskNeedsAPersonsWordAndCanBeUndone(t *testing.T) {
 		if history := s3Brief(t, groomer, hers).History; len(history) != 1 || history[0].Op != "undo" {
 			t.Errorf("the history of %s should hold the undo: %+v", hers, history)
 		}
-		// Findings are derived: the pair is two live tasks again, so it is reported again.
-		if len(s3Of(s3Groom(t, groomer), api.FindingDuplicates)) != 1 {
+		// Findings are derived: the pair is two live tasks again, so it is reported again;
+		// and the question came back with her task, now three days old.
+		g := s3Groom(t, groomer)
+		if len(s3Of(g, api.FindingDuplicates)) != 1 {
 			t.Errorf("the pair is not reported again after the merge was undone")
+		}
+		if old := s3Of(g, api.FindingOldQuestion); len(old) != 1 || !s3Equal(old[0].IDs, []string{question}) || old[0].WaitingOn != question {
+			t.Errorf("after the undo groom should list %s as an old question again: %+v", question, g.Findings)
+		}
+
+		// DESIGN rule 7: "A person acting directly needs neither." Ana runs groom's
+		// suggestion herself, as printed, and it goes through.
+		var hersMerged api.CancelResult
+		ana.JSON(&hersMerged, merge...).OK()
+		if hersMerged.MergedInto != first || hersMerged.Task.Status != api.StatusCanceled {
+			t.Errorf("the person's own merge of %s into %s: %+v", hers, first, hersMerged)
+		}
+		if ev := s3Event(s3Backlog(t, ana), "merge", hers); ev == nil || ev.ActorKind != api.KindPerson || ev.Session != "ana-laptop" {
+			t.Errorf("the log should hold the merge by ana herself: %+v", ev)
 		}
 	})
 }
@@ -649,6 +673,49 @@ func TestS3NoCriteriaListsWhatAPersonFiledFirst(t *testing.T) {
 	})
 }
 
+// A finding is about the backlog, not about who is busy. DESIGN section 5, groom: a
+// duplicates finding is "a suspect pair, both live", an orphaned one a "live task whose
+// parent is canceled"; section 3: "Live means open or active". So a session at work on
+// one of the two tasks, or on the orphan, does not hide the finding from the session
+// that grooms.
+func TestS3TasksAtWorkAreStillFindings(t *testing.T) {
+	tqtest.EachMode(t, func(t *testing.T, w *tqtest.World) {
+		a := w.Actor("claude-code", "agent", "sess-a")
+		b := w.Actor("codex", "agent", "sess-b")
+		c := w.Actor("claude-code", "agent", "sess-c")
+		groomer := w.Actor("codex", "agent", "sess-groom")
+
+		first := s3File(t, a, "Fix flaky login test", "--done-when", "passes 50 consecutive runs")
+		b.Run("add", "Login test fails randomly", "--done-when", "CI is green ten times in a row").Exit(api.ExitCandidates)
+		second := s3File(t, b, "Login test fails randomly", "--done-when", "CI is green ten times in a row", "--new")
+		goal := s3File(t, a, "Stabilise CI", "--done-when", "main is green 20 runs in a row")
+		orphan := s3File(t, a, "Cache module downloads on the CI runners", "--parent", goal, "--done-when", "a cold job takes under two minutes")
+
+		// Sessions take the work: one of the pair, and the child of the goal. Then the goal
+		// is canceled under the child's feet.
+		a.Run("claim", first).OK()
+		c.Run("claim", orphan).OK()
+		a.Run("cancel", goal, "--reason", "CI moves to hosted runners next quarter").OK()
+		for _, id := range []string{first, orphan} {
+			if status := s3Brief(t, groomer, id).Task.Status; status != api.StatusActive {
+				t.Fatalf("%s is %s, want it active: the test is about tasks at work", id, status)
+			}
+		}
+
+		g := s3Groom(t, groomer)
+		if dup := s3Of(g, api.FindingDuplicates); len(dup) != 1 || !s3Equal(dup[0].IDs, []string{first, second}) {
+			t.Errorf("with %s at work groom should still report %s ~ %s: %+v", first, first, second, g.Findings)
+		}
+		if orph := s3Of(g, api.FindingOrphaned); len(orph) != 1 || !s3Equal(orph[0].IDs, []string{orphan}) || !s3InOrder(orph[0].Reason, "parent", goal, "canceled") {
+			t.Errorf("with %s at work groom should still report it orphaned, its parent %s canceled: %+v", orphan, goal, g.Findings)
+		}
+		if g.Total != 2 {
+			t.Errorf("groom counts %d findings an agent can fix, want 2: %+v", g.Total, g.Findings)
+		}
+		groomer.Run("groom", "--check").Exit(api.ExitFindings)
+	})
+}
+
 // ---------------------------------------------------------------------------------------
 // The seeded backlog
 // ---------------------------------------------------------------------------------------
@@ -715,10 +782,12 @@ func s3SeedMess(t *testing.T, w *tqtest.World) s3Mess {
 	}
 
 	// old question  A session parks a task on a question for a person. Three more tasks
-	// wait on that task, one of them at one remove, so the question holds up four
-	// ("blocks 4"; DESIGN section 5, question impact).
-	m.parked = s3File(t, a, "Remove the v1 API endpoints", "--done-when", "no route under /v1 answers")
-	s3File(t, a, "Move the client SDK to the v2 routes", "--blocked-by", m.parked, "--done-when", "the SDK calls no /v1 route")
+	// wait on that task, each in one of the ways DESIGN section 5 counts ("Question
+	// impact": "T, every task T blocks transitively, and every ancestor of those"): one
+	// it blocks, one at one remove, and the goal it belongs to. So the question holds up
+	// four ("blocks 4").
+	retire := s3File(t, a, "Retire the v1 API", "--done-when", "nothing answers under /v1 and the docs say so")
+	m.parked = s3File(t, a, "Remove the v1 API endpoints", "--parent", retire, "--done-when", "no route under /v1 answers")
 	docs := s3File(t, a, "Delete the old API reference pages", "--blocked-by", m.parked, "--done-when", "the docs site has no v1 section")
 	s3File(t, a, "Announce the shutdown date in the changelog", "--blocked-by", docs, "--done-when", "the changelog names the date")
 	a.Run("claim", m.parked).OK()

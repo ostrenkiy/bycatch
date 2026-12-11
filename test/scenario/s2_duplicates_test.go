@@ -61,9 +61,12 @@ func TestS2SecondReportCreatesNothingAndListsTheLikelyMatch(t *testing.T) {
 			t.Errorf("the match should be listed as\n  %s open %q\n       filed 2h ago, session a3\ngot:\n%s", first, s2First, r.Stderr)
 		}
 		//	  choose: --dup-of | --related | --new
+		// DESIGN section 7 gives the same line with the match's id, so that each choice is a
+		// flag the session can add as it stands: "choose: rerun with --dup-of T-41 |
+		// --related T-41 | --new".
 		last := strings.TrimSpace(lines[len(lines)-1])
-		if !strings.HasPrefix(last, "choose:") || !s2InOrder(last, "--dup-of", "|", "--related", "|", "--new") {
-			t.Errorf("the last line should offer --dup-of | --related | --new, got %q", last)
+		if !strings.HasPrefix(last, "choose:") || !s2InOrder(last, "--dup-of "+first, "|", "--related "+first, "|", "--new") {
+			t.Errorf("the last line should offer --dup-of %s | --related %s | --new, got %q", first, first, last)
 		}
 
 		// The same stop as --json: the error of class candidates carries the match, with
@@ -266,6 +269,69 @@ func TestS2FoldedReportIsFoundByItsOwnWords(t *testing.T) {
 	})
 }
 
+// A report filed as new work and later merged into the first task is gone as a task: its
+// title lives on as an alias of the task that survived. DESIGN rule 8: candidates are
+// live tasks and "tasks closed in the last 30 days that were not merged away";
+// DECISIONS, Duplicates: "Candidates exclude tasks merged away (their survivor carries
+// their title)". So the next session to report it in those very words is shown the
+// survivor, once, and not the canceled copy; and the copy takes no reports. When the
+// merge is undone (SPEC, scenario 3: "every merge can be undone"), the copy is work of
+// its own again and a match again.
+func TestS2MergedAwayTaskIsNotACandidate(t *testing.T) {
+	tqtest.EachMode(t, func(t *testing.T, w *tqtest.World) {
+		a3, b7 := s2Sessions(w)
+		// A backlog that holds other work too, as a real one does (see
+		// TestS2StopListsAtMostThreeCandidates on why that matters to the check).
+		s2File(t, a3, "Add CSV export to the billing page", "--done-when", "the billing page downloads a CSV")
+		s2File(t, a3, "Bump parser dependency", "--done-when", "go.mod names parser v2 and the build passes")
+		s2File(t, a3, "Document the export flag", "--done-when", "the README shows the flag with an example")
+		first := s2File(t, a3, s2First, "--done-when", "passes 50 consecutive runs")
+		second := s2File(t, b7, s2Second, "--done-when", "CI is green ten times in a row", "--new")
+
+		// The second session sees that it is the same work after all and merges its task.
+		var merged api.CancelResult
+		b7.JSON(&merged, "cancel", second, "--dup-of", first).OK()
+		if merged.MergedInto != first || merged.Undo == "" {
+			t.Fatalf("the merge of %s into %s: %+v", second, first, merged)
+		}
+		w.Advance(24 * time.Hour)
+
+		// A third session reports it in the merged task's own words: the survivor is the
+		// one match.
+		c2 := w.Actor("claude-code", "agent", "c2")
+		e := s2Stop(t, c2, s2Second)
+		if got := s2CandidateIDs(e); len(got) != 1 || got[0] != first {
+			t.Errorf("the stop lists %q, want only %s, which %s was merged into", got, first, second)
+		}
+		r := c2.Run("add", s2Second).Exit(api.ExitCandidates)
+		for _, line := range strings.Split(r.Stderr, "\n") {
+			if strings.HasPrefix(strings.TrimSpace(line), second+" ") {
+				t.Errorf("the stop lists the merged-away %s:\n%s", second, r.Stderr)
+			}
+		}
+
+		// Nor can a report be folded into the copy: rule 8, "--dup-of S (S live or
+		// done)". The refusal points at the survivor, and nothing is written.
+		before := s2Backlog(t, c2)
+		refused := c2.JSON(nil, "add", s2Second, "--dup-of", second).Exit(api.ExitConflict)
+		if e := refused.Err(); e == nil || e.Code != api.CodeConflict || !strings.Contains(e.Message+strings.Join(e.Hints, "\n"), first) {
+			t.Errorf("--dup-of the merged-away %s: %+v, want a conflict that names %s", second, e, first)
+		}
+		s2Unchanged(t, "a refused --dup-of", before, s2Backlog(t, c2))
+
+		// The merge is undone with the command it printed: the two are two live tasks
+		// again, and the report matches both.
+		b7.Run(s2Command(t, merged.Undo)...).OK()
+		e = s2Stop(t, c2, s2Second)
+		if got := s2CandidateIDs(e); len(got) != 2 || !s2Has(got, first) || !s2Has(got, second) {
+			t.Errorf("after the undo the stop lists %q, want %s and %s", got, first, second)
+		}
+		if got := len(s2Backlog(t, c2).Tasks); got != 5 {
+			t.Errorf("the backlog holds %d tasks, want the 5 that were filed", got)
+		}
+	})
+}
+
 // The second choice of the stop. DESIGN rule 8: "--related S: created and linked related
 // to S."
 func TestS2RelatedFilesTheSecondReportLinkedToTheFirst(t *testing.T) {
@@ -444,6 +510,14 @@ func TestS2NewFilesItAnywayAndGroomReportsThePair(t *testing.T) {
 				}
 				a3.Run("groom", "--check").Exit(api.ExitFindings)
 
+				// Work on one of the two does not settle the question. DESIGN section 5,
+				// groom: "a suspect pair, both live"; section 3: "Live means open or
+				// active". The first session takes its task, and the pair is still there.
+				a3.Run("claim", first).OK()
+				if pairs := s2Pairs(s2Groom(t, b7)); len(pairs) != 1 || len(pairs[0]) != 2 || pairs[0][0] != first || pairs[0][1] != second {
+					t.Errorf("with %s at work groom reports the pairs %v, want %s ~ %s", first, pairs, first, second)
+				}
+
 				// "until it is merged, linked related, or one of the two closes."
 				way.settle(a3, first, second)
 				if g := s2Groom(t, a3); g.Total != 0 || len(g.Findings) != 0 {
@@ -529,6 +603,19 @@ func TestS2MatchAgainstARecentlyClosedTaskShowsItsOutcome(t *testing.T) {
 		if len(b.Notes) == 0 || b.Notes[0].Kind != api.NoteProblem || b.Notes[0].Body != regression || b.Notes[0].Session != "b7" {
 			t.Errorf("the newest note should be the failure, as a problem note by b7: %+v", b.Notes)
 		}
+		// The regression is on the record: DESIGN section 5, show, has "the history lines
+		// for claims, releases, expiries and reopens", and SPEC: "Every change is logged
+		// with actor, session and time."
+		reopened := false
+		for _, ev := range b.History {
+			reopened = reopened || ev.Op == "reopen" && ev.Session == "b7" && ev.Actor == "codex"
+		}
+		if !reopened {
+			t.Errorf("the history of %s should show that b7 reopened it: %+v", first, b.History)
+		}
+		if ev := s2Event(s2Backlog(t, b7), "reopen", first); ev == nil || ev.Session != "b7" || !ev.At.Equal(w.Now()) {
+			t.Errorf("the log should hold the reopen of %s by b7, now: %+v", first, ev)
+		}
 
 		// And it is work again: the next session to ask for a task gets it, with the
 		// failure in its brief.
@@ -584,6 +671,50 @@ func TestS2MatchAgainstACanceledTaskShowsWhyItWasCanceled(t *testing.T) {
 		second := s2File(t, b7, s2Second, "--new")
 		if got := len(s2Backlog(t, b7).Tasks); got != 2 {
 			t.Errorf("the backlog holds %d tasks, want 2 (%s canceled, %s new)", got, first, second)
+		}
+	})
+}
+
+// The stop's hints are its way on (SPEC, done when 7: "Errors say what to do next";
+// DESIGN section 7: "Every error has at least one hint that is a runnable command or a
+// plain next step"). Here the report matches a task canceled yesterday and a live one.
+// Rule 8 lists the canceled one "with its reason", but a report can be neither folded
+// into it ("--dup-of S (S live or done)") nor filed by naming it alone, because
+// "--related S … answers the question for S only" and the live match still stops the
+// add. So the reruns the hints offer have to name the live task: each of them, run as
+// the hint words it, files the report or folds it in, and does not stop again.
+func TestS2TheStopsRerunHintsGoThrough(t *testing.T) {
+	const reason = "the login suite moves to the new e2e runner"
+	tqtest.EachMode(t, func(t *testing.T, w *tqtest.World) {
+		a3, b7 := s2Sessions(w)
+		s2File(t, a3, "Add CSV export to the billing page", "--done-when", "the billing page downloads a CSV")
+		s2File(t, a3, "Bump parser dependency", "--done-when", "go.mod names parser v2 and the build passes")
+		s2File(t, a3, "Document the export flag", "--done-when", "the README shows the flag with an example")
+		canceled := s2File(t, a3, s2Second, "--done-when", "CI is green ten times in a row")
+		a3.Run("cancel", canceled, "--reason", reason).OK()
+		live := s2File(t, b7, s2First, "--done-when", "passes 50 consecutive runs", "--new")
+		w.Advance(24 * time.Hour)
+
+		c2 := w.Actor("claude-code", "agent", "c2")
+		e := s2Stop(t, c2, s2Second)
+		if got := s2CandidateIDs(e); len(got) != 2 || !s2Has(got, canceled) || !s2Has(got, live) {
+			t.Fatalf("the stop lists %q, want %s (canceled) and %s (open)", got, canceled, live)
+		}
+		// The reruns the hints offer, in the order --dup-of, --related: the first folds the
+		// report in and creates nothing, so the second meets the same backlog.
+		for _, flag := range []string{"--dup-of", "--related"} {
+			at := s2Hint(e, "rerun with "+flag+" ")
+			if at < 0 {
+				t.Errorf("no hint offers a rerun with %s: %q", flag, e.Hints)
+				continue
+			}
+			named := strings.Fields(strings.SplitN(e.Hints[at], "rerun with "+flag+" ", 2)[1])[0]
+			named = strings.TrimRight(named, ",.;")
+			r := c2.JSON(nil, "add", s2Second, flag, named)
+			if r.Code != 0 {
+				t.Errorf("the hint %q, followed as it says (add %q %s %s), exits %d, want 0: it names %s, and %s still stops the add\n%s",
+					e.Hints[at], s2Second, flag, named, r.Code, named, live, r.Stdout)
+			}
 		}
 	})
 }
