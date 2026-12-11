@@ -173,9 +173,9 @@ func TestSpellingATermOutDoesNotWeakenIt(t *testing.T) {
 }
 
 // A report folded into a task is another title of that task. A third wording that says
-// what the folded report said, and more, matches the alias where it does not match the
-// task's own title: the alias makes the match, a reason quotes it, and the words shown
-// are those the report shares with the alias.
+// what the folded report said matches the alias where it does not match the task's own
+// title: the alias makes the match, a reason quotes it, and the words shown are those
+// the report shares with the alias.
 func TestAliasIsAnAlternativeTitle(t *testing.T) {
 	db := newStore(t)
 	folded := addTask(t, db, testTask{Title: "Stabilise the auth suite", Aliases: []string{"Login test fails randomly"}})
@@ -185,7 +185,7 @@ func TestAliasIsAnAlternativeTitle(t *testing.T) {
 	}
 	const alias = `also reported as "Login test fails randomly"`
 
-	ms := duplicates(t, db, Draft{Title: "Login test fails randomly on CI after the runner upgrade"})
+	ms := duplicates(t, db, Draft{Title: "Login test keeps failing randomly"})
 	if m := find(ms, folded); !m.Strong || !reflect.DeepEqual(m.Reasons, []string{"shared words: login, test, randomly", alias}) {
 		t.Errorf("a third wording against the task with the alias: %+v", m)
 	}
@@ -198,7 +198,7 @@ func TestAliasIsAnAlternativeTitle(t *testing.T) {
 		t.Errorf("the alias reworded: %+v", m)
 	}
 	// A report that matches the title the task has is not explained by the alias.
-	if m := find(duplicates(t, db, Draft{Title: "Auth suite needs stabilising before the release"}), folded); !m.Strong || slicesContain(m.Reasons, alias) {
+	if m := find(duplicates(t, db, Draft{Title: "Auth suite needs stabilising"}), folded); !m.Strong || slicesContain(m.Reasons, alias) {
 		t.Errorf("a report that resembles the title: %+v", m)
 	}
 	// The best of several aliases counts, and an alias that is long is quoted in part.
@@ -300,7 +300,7 @@ func TestParallelTitlesAndAliases(t *testing.T) {
 	for report, want := range map[string]bool{
 		"Translate the pricing page into German": false, // parallel to the title and to the alias
 		"Pricing page: Spanish translation":      true,
-		"Spanish pricing page":                   true,
+		"Spanish pricing page":                   false, // three terms, whole in the alias, which says more: the page, not its translation
 	} {
 		if strong(report, frenchID) != want {
 			t.Errorf("%q against a French task with a Spanish alias: strong = %v, want %v", report, !want, want)

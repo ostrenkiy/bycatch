@@ -305,6 +305,11 @@ type term struct {
 // one thing to say; what stands in their place in another title is not.
 const addMark = "+add"
 
+// undoes are the terms that say to end or reverse something: to stop it, to undo it
+// (revert, roll back) or to bring back what was there (restore, recover). A title that
+// says so is other work than one that does not (apart in lexical.go).
+var undoes = map[string]bool{"=stop": true, "=revert": true, "=restore": true}
+
 // tokenLimit is the number of words read from a title. No title comes near it; one that
 // does is cut off there, so that the work done for one report stays bounded.
 const tokenLimit = 96

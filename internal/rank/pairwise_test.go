@@ -108,7 +108,7 @@ func pairByPair(t *testing.T, r rank.Ranker, f *eval.Fixture, company func(i int
 func TestAliasesReachTheRanker(t *testing.T) {
 	pair := eval.Pair{ID: "third",
 		Stored: eval.Task{Title: "Stabilise the auth suite", Aliases: []string{"Login test fails randomly"}},
-		Report: eval.Task{Title: "Login test fails randomly on CI after the runner upgrade"}}
+		Report: eval.Task{Title: "Login test keeps failing randomly"}}
 	background := []eval.Task{{Title: "Compress API responses with gzip"}, {Title: "Rate-limit login attempts per IP"}}
 	for _, withAlias := range []bool{true, false} {
 		if !withAlias {

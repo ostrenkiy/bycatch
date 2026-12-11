@@ -95,20 +95,27 @@ func TestDifferentWorkIsNotStrong(t *testing.T) {
 }
 
 // A terse report matches a long title, and a long report a terse title: the better
-// covered of the two titles decides.
+// covered of the two titles decides. The terse one has four terms or more; one of up
+// to three is a name, which a title that says more does not match (apart).
 func TestContainmentEitherWay(t *testing.T) {
 	db := newStore(t)
 	long := addTask(t, db, testTask{Title: "api pods restart under load because the liveness probe times out"})
-	terse := addTask(t, db, testTask{Title: "Race condition in cache warmup"})
+	terse := addTask(t, db, testTask{Title: "Race condition in tenant cache warmup"})
 	addTask(t, db, testTask{Title: "Paginate the activity feed with cursors instead of offsets"})
 
 	ms := duplicates(t, db, Draft{Title: "liveness probe timeout restarts api pods"})
 	if m := find(ms, long); !m.Strong {
 		t.Errorf("terse report against a long title: %+v", ms)
 	}
-	ms = duplicates(t, db, Draft{Title: "go test -race: concurrent map writes in warmCache() when two warmups overlap"})
+	ms = duplicates(t, db, Draft{Title: "go test -race: concurrent map writes in the tenant warmCache() when two warmups overlap"})
 	if m := find(ms, terse); !m.Strong {
 		t.Errorf("long report against a terse title: %+v", ms)
+	}
+	addTask(t, db, testTask{Title: "Race condition in cache warmup"})
+	for _, m := range duplicates(t, db, Draft{Title: "go test -race: concurrent map writes in warmCache() when two warmups overlap"}) {
+		if m.Strong {
+			t.Errorf("a long report against a title of three terms: %+v", m)
+		}
 	}
 }
 
@@ -138,10 +145,9 @@ func TestParallelTitlesAreNotStrong(t *testing.T) {
 			}
 		}
 	}
-	// One title inside the other is not parallel, and neither are titles that differ in
-	// two places or in different places.
+	// A title in other words is not parallel, and neither are titles that differ in two
+	// places or in different places.
 	for report, want := range map[string]int64{
-		"Translate the pricing page":                   french,
 		"pricing page: French translation":             french,
 		"Search results page should highlight matches": highlight,
 	} {
@@ -168,13 +174,17 @@ func TestParallelTitlesAreNotStrong(t *testing.T) {
 // reject handshakes from banned players", four words in common with the socket leak in
 // the same server). TestStoreSizeDoesNotDecide prints both sets in larger stores with
 // -floors.
+//
+// Since a title of up to three terms that is found whole in another is no longer matched
+// by it (apart), the second set has one paraphrase fewer stopped: "Checkpoint format is
+// undocumented" for "Document the model checkpoint format".
 func TestOtherWording(t *testing.T) {
 	for _, set := range []struct {
 		name        string
 		paraphrases [][2]string
 		unrelated   []string
 		atLeast     int
-	}{{"first", otherParaphrases, otherUnrelated, 17}, {"second", blindParaphrases, blindUnrelated, 11}} {
+	}{{"first", otherParaphrases, otherUnrelated, 17}, {"second", blindParaphrases, blindUnrelated, 10}} {
 		db := newStore(t)
 		stored := make([]int64, len(set.paraphrases))
 		for i, p := range set.paraphrases {

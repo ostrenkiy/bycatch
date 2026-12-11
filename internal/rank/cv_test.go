@@ -27,6 +27,24 @@ type devFixture struct {
 	Unrelated   []devPair  `json:"unrelated"`
 }
 
+// devTasks are the stored tasks of the development fixture, background first: all of
+// them different pieces of work.
+func devTasks(t testing.TB) []testTask {
+	b, err := os.ReadFile(filepath.Join("eval", "testdata", "dev.json"))
+	if err != nil {
+		t.Skip(err)
+	}
+	var f devFixture
+	if err := json.Unmarshal(b, &f); err != nil {
+		t.Fatal(err)
+	}
+	tasks := append([]testTask{}, f.Background...)
+	for _, p := range append(append([]devPair{}, f.Paraphrases...), f.Unrelated...) {
+		tasks = append(tasks, p.Stored)
+	}
+	return tasks
+}
+
 // devOutcome is how far one report of the development fixture is from being stopped:
 // for a paraphrase the largest margin at which its own stored task would still be a
 // strong match (evidence.lead), for an unrelated report the largest of any stored task.

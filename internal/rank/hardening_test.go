@@ -10,7 +10,7 @@ import (
 	"testing"
 )
 
-// The tests in this file hold the duplicate check to the cases an independent reader
+// The tests in this file hold the duplicate check to the cases two independent readers
 // found it wrong in. Most are about a wrong stop: a strong match makes `add` create
 // nothing and ask about work that is not related, which costs more than a duplicate
 // that slips through. The pairs were written for these tests; none is a pair of the eval
@@ -86,10 +86,10 @@ func TestSpecPairInAnyStore(t *testing.T) {
 	}
 }
 
-// A task named after a feature does not stop the other work on that feature. Its two or
-// three words are in the title of the feature's tests, its documentation, its
-// translation and the next bug in it; they are a name there, and the report says more.
-// (TestReplay files whole backlogs of this kind.)
+// A task named after a feature does not stop the other work on that feature. Its words
+// are in the title of the feature's tests, its documentation, its translation and the
+// next bug in it; they are a name there, and the report says more. (TestReplay files
+// whole backlogs of this kind.)
 func TestANameIsNotTheWork(t *testing.T) {
 	notStopped(t, [][2]string{
 		{"Add login page", "Add tests for the login page"},
@@ -107,17 +107,98 @@ func TestANameIsNotTheWork(t *testing.T) {
 		{"Add user profile settings page", "User profile settings page crashes on save"},
 		{"Search is slow", "Search is slow to index new documents"},
 	})
-	// The same words are the work when the other title says no more than they do, when it
-	// says the same in another order, and when three of them are a statement that the
-	// other title repeats and adds to.
+	// The same words are the work when the other title says no more than they do, in
+	// whatever order and with whatever dropped words around them; and when they are four
+	// terms or more, a statement that the other title repeats and adds to.
 	stoppedBy(t, [][2]string{
 		{"Add login page", "Create the login page"},
 		{"Add login page", "Login page"},
 		{"Add pagination to the users list", "Users list needs pagination"},
+		{"Login test fails randomly", "Random failures in the login test"},
+		{"Search results page", "Fix the search results page"},
 		{"Status command shows wrong exit code", "Wrong exit code from the status command"},
+		{"Login page crashes on Android 12", "App crashes when opening the login page on Android 12"},
+	})
+}
+
+// A title of up to three terms is only a name, with its words in any order: a stored
+// feature title does not stop the bug report or the follow-up that repeats the name and
+// says more, nor does the longer title stop the name when it is filed second. The cases
+// of the second attack.
+func TestATitleWholeInAnother(t *testing.T) {
+	notStopped(t, [][2]string{
+		{"Daily revenue report", "Daily revenue report is missing refunds"},
+		{"Daily revenue report", "Email the daily revenue report to finance"},
+		{"Export the daily revenue report to Google Sheets", "Daily revenue report"},
+		{"Nightly backup job", "Nightly backup job fails on Sundays"},
+		{"Search results page", "Search results page is slow"},
+		{"Weekly revenue report", "Weekly revenue report shows the wrong week"},
+		{"Order history screen", "Order history screen is empty after logout"},
+		// The words of the name in another order.
+		{"Profile photo upload", "Uploading a profile photo fails on slow networks"},
+		{"User avatar upload", "Resize user avatars after upload"},
+		{"Add login page", "Add login help page"},
+	})
+	// The longer title may as well be the same work with one more detail. The words
+	// cannot tell that from a follow-up, so with a title of up to three terms these
+	// restatements are given up.
+	notStopped(t, [][2]string{
 		{"Login test fails randomly", "Login test fails randomly on CI after the runner upgrade"},
 		{"Translate the pricing page", "Translate the pricing page into French"},
 		{"Add config file loading", "Add config file loading from XDG paths"},
+		{"Upgrade Django from 4.2 to 5.0", "Bump Django to 5.0"},
+		{"Large uploads time out after 30s", "Timeout on large uploads"},
+		{"TestGetUser fails on CI", "TestGetUser is failing on CI since yesterday"},
+	})
+	// A longer title is a statement, not a name: the other side of the limit. A report
+	// that repeats four terms or more and adds to them is stopped, also where it is a
+	// follow-up; the filer answers with one more command.
+	stoppedBy(t, [][2]string{
+		{"Checkout flow redesign for returning customers", "Checkout flow redesign for returning customers breaks the coupon field"},
+	})
+}
+
+// Undoing a piece of work, or doing its counterpart, is other work, wherever the word
+// that says to stop, undo or restore stands and whatever else the titles say. The first
+// two pairs are the cases of the second attack.
+func TestUndoingIsOtherWork(t *testing.T) {
+	notStopped(t, [][2]string{
+		{"Cache user sessions in Redis", "Stop caching user sessions in Redis"},
+		{"Back up the database nightly", "Restore the database from the nightly backup"},
+		{"Start caching user sessions in Redis", "Stop caching user sessions in Redis"},
+		{"Apply the tenant index migration on the EU cluster", "Roll back the tenant index migration on the EU cluster"},
+	})
+	// Nothing but the word that undoes keeps these apart: without that rule each is
+	// stopped.
+	decided := [][2]string{
+		{"Cache user sessions in Redis with a short TTL", "Stop caching user sessions in Redis"},
+		{"Back up the orders database to S3 nightly with pg_dump", "Restore the orders database from the nightly S3 backup"},
+		{"Tenant index migration on the EU cluster needs a dry run", "Roll back the tenant index migration on the EU cluster"},
+	}
+	notStopped(t, decided)
+	for _, p := range decided {
+		without := lexical{margin: strongMargin, minTasks: smallStore, without: undoing}
+		if m := against(t, without, 1, testTask{Title: p[0]}, Draft{Title: p[1]}); !m.Strong {
+			t.Errorf("%q against %q is kept apart by another rule too: the pair does not test this one", p[1], p[0])
+		}
+	}
+	// Both titles say to stop, each in its words.
+	stoppedBy(t, [][2]string{
+		{"Stop caching user sessions in Redis", "Halt the caching of user sessions in Redis"},
+		{"Roll back the tenant index migration on the EU cluster", "Revert the tenant index migration on the EU cluster"},
+	})
+}
+
+// Words that engineers use for one thing are one term (concepts.go): a restatement that
+// swaps one for the other is stopped. "Store our secrets in Vault" for "Move secrets to
+// Vault", which the second attack also listed, is not: "store" is as often the place as
+// the act ("session store", "App Store"), and "move" is one word for migrating; reading
+// the two as one would join titles that have nothing to do with each other.
+func TestCommonSynonyms(t *testing.T) {
+	stoppedBy(t, [][2]string{
+		{"Localize the app into German", "Translate the app into German"},
+		{"Localise the settings screen", "Settings screen has no translations"},
+		{"chore: bump the linter in CI", "Upgrade the linter in the CI pipeline"},
 	})
 }
 
@@ -165,7 +246,7 @@ func TestOneDroppedWordApart(t *testing.T) {
 		{"Enable request tracing for the checkout service", "Turn on request tracing for the checkout service"},
 		{"Add request tracing to the checkout service", "Implement request tracing in the checkout service"},
 		{"Do NOT retry on 4xx responses", "Don't retry on 4xx responses"},
-		{"TestGetUser fails on CI", "TestGetUser is failing on CI since yesterday"},
+		{"TestGetUser fails on CI", "TestGetUser is failing on CI again"},
 	})
 }
 
@@ -179,11 +260,10 @@ func TestNextVersion(t *testing.T) {
 		{"Move the runners from Node 18 to Node 20", "Move the runners from Node 20 to Node 22"},
 		{"Release v1.2.0", "Release v1.3.0"},
 	})
-	// The same numbers, or numbers in one title only, are held against nothing.
+	// The same numbers are held against nothing.
 	stoppedBy(t, [][2]string{
-		{"Upgrade Django from 4.2 to 5.0", "Bump Django to 5.0"},
 		{"Upgrade Django from 4.2 to 5.0", "Django upgrade: 4.2 -> 5.0"},
-		{"Large uploads time out after 30s", "Timeout on large uploads"},
+		{"Large uploads time out after 30s", "30s timeout on large uploads"},
 	})
 }
 
