@@ -43,7 +43,7 @@ const (
 	extraLimit  = 40 // siblings and tasks on the same path considered beside them
 	sameLimit   = 10 // tasks with the report's own title considered beside them, oldest first
 	resultLimit = 10 // matches returned, unless more than that are strong
-	nameLimit   = 3  // terms that two titles may share as one phrase and still share only a name (apart)
+	nameLimit   = 3  // terms that can be a mere name when two titles each add something else to them (apart)
 
 	phraseLimit = 4    // leading words of a title that the index is asked for as one phrase
 	quoteLimit  = 80   // characters of an alias quoted in a reason
@@ -74,8 +74,7 @@ const (
 // How much two titles share does not settle it alone, because other work on the same
 // thing shares its words too. Three shapes are never strong, whatever they weigh
 // (apart): titles that say different things at the same place, titles that each name a
-// number the other does not, and titles that have nothing in common but one short
-// name. A scope prefix that both titles carry is not counted as common ground either
+// number the other does not, and titles that have nothing in common but one name. A scope prefix that both titles carry is not counted as common ground either
 // (sharedScope).
 //
 // None of this is asked when the report's title says the same as one of the task's
@@ -409,17 +408,21 @@ func sharedScope(a, b doc) int {
 // "phase 1" against "phase 2": each title names a number the other does not, wherever it
 // stands. A number is a version, a part or a case, and another number is another one.
 //
-// One name and nothing else. All that the titles share is a few terms that stand
-// together and in the same order in both, as the name of a thing does, and at least one
-// title says more than that. Two terms are never more than a name: "Add login page"
-// against "Add tests for the login page" or "Login page layout breaks on mobile". Three
-// (nameLimit) can be a whole statement, "Login test fails randomly", which another
-// title may repeat and add to. They are a name when both titles add to them, each
-// something else, and when the titles differ about adding: one says to add the thing and
-// the other does not ("Add config file loading", "Config file loading ignores the
-// environment"), or what they say to add is not the same ("Add tests for config file
-// loading"). A longer stretch repeated word for word says what the work is, and a
-// title that restates another in its own words moves them around.
+// One name and nothing else. All that the titles share is terms that stand together and
+// in the same order in both, as the name of a thing does, and at least one title says
+// more than that. Then they are other work on the thing
+//
+//   - when the titles differ about adding: one says to add the thing and the other does
+//     not ("Add config file loading", "Config file loading ignores the environment"), or
+//     both say to add and it is not the same they add ("Add tests for config file
+//     loading");
+//   - when the name is two terms, which are never more than a name: "Login page broken"
+//     against "Translate the login page into French";
+//   - when it is three (nameLimit) and both titles add to it, each something else.
+//
+// Three terms can also be a whole statement, "Login test fails randomly", which another
+// title repeats and adds to; and a title that restates another in its own words moves
+// them around. Those are left to the weights.
 //
 // A stretch does not count when the other task mentions one of its terms in a keyword:
 // then that task is about it too.
@@ -436,7 +439,7 @@ func (r lexical) apart(mine, theirs cover) bool {
 		}
 	}
 	n := len(mine.said)
-	if r.without&oneName != 0 || n < 2 || n > nameLimit || len(theirs.said) > nameLimit || mine.elsewhere || theirs.elsewhere || !mine.more && !theirs.more {
+	if r.without&oneName != 0 || n < 2 || mine.elsewhere || theirs.elsewhere || !mine.more && !theirs.more {
 		return false
 	}
 	for i := 1; i < n; i++ {
@@ -447,7 +450,7 @@ func (r lexical) apart(mine, theirs cover) bool {
 	// The titles agree about adding when neither says to add, or both do and the term
 	// that follows is the same in both.
 	agree := mine.adds < 0 && theirs.adds < 0 || slices.Contains(mine.said, [2]int{mine.adds, theirs.adds})
-	return n == 2 || mine.more && theirs.more || !agree
+	return !agree || n == 2 || n <= nameLimit && len(theirs.said) <= nameLimit && mine.more && theirs.more
 }
 
 // evidence is what speaks for one candidate being the same work.

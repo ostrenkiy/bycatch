@@ -16,6 +16,7 @@ type token struct {
 	apart bool   // parted from the word before it by a comma, colon, bracket or the like
 	ext   bool   // follows a dot, as a file extension does
 	caps  bool   // written in capitals throughout: US, IT, A
+	tail  bool   // follows an apostrophe: the t of "don't", the s of "user's"
 }
 
 // tokenize splits text into lower-cased words. Identifiers and paths fall apart at every
@@ -56,6 +57,7 @@ func tokenize(text string) []token {
 		t.hump = len(toks) > 0 && gap == ""
 		t.apart = !t.glued && strings.TrimSpace(gap) != ""
 		t.ext = t.glued && strings.HasSuffix(gap, ".")
+		t.tail = len(toks) > 0 && (gap == "'" || gap == "’")
 		toks = append(toks, t)
 		i, end = j-1, j
 	}
@@ -365,6 +367,9 @@ next:
 			}
 		}
 		tok := toks[i]
+		if tok.tail && len(tok.word) <= 2 {
+			continue // 't, 's, 're, 'll: grammar
+		}
 		if _, listed := exact[tok.norm]; !listed &&
 			(stops[tok.word] || stops[tok.stem] || len(tok.stem) < 2 || tok.ext && sourceExt[tok.word]) {
 			inName := tok.glued || i+1 < len(toks) && toks[i+1].glued
@@ -419,9 +424,11 @@ func marked(tok token, inName, capitalsTell bool) string {
 		return ""
 	case inName, tok.caps && capitalsTell && grammar[tok.word]:
 		return tok.stem
+	case grammar[tok.word]:
+		return ""
 	case adding[tok.word] || adding[tok.stem]:
 		return addMark
-	case len(tok.stem) < 2 && !stops[tok.word]:
+	case len(tok.stem) < 2:
 		return tok.stem
 	}
 	return ""

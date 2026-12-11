@@ -219,7 +219,8 @@ not no so than too very also just only still yet already again via per about aft
 during between through across against because due both each every any all some such other
 another more most much less few many own how what which who whom why where whether etc eg
 ie vs get gets got getting let lets now really instead rather maybe probably somehow one
-ever until new! like! even! currently! actually!
+ever until don! doesn! didn! isn! aren! wasn! weren! hasn! haven! hadn! wouldn! couldn!
+shouldn! new! like! even! currently! actually!
 
 fix fixes fixed fixing hotfix bugfix bug bugs buggy issue issues problem problems error
 errors err fail fails failed failing failure failures broken break breaks breaking wrong

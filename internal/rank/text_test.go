@@ -300,3 +300,46 @@ func TestEveryEntryIsSearched(t *testing.T) {
 		}
 	}
 }
+
+// marks are the marks of a title in order, as "key" and for the terms between them "_".
+func marks(title string) string {
+	var out []string
+	for _, t := range termsOf(tokenize(title)) {
+		if t.mark {
+			out = append(out, t.key)
+		} else {
+			out = append(out, "_")
+		}
+	}
+	return strings.Join(out, " ")
+}
+
+// Some dropped words still mark their place in a title (marked): the words that say to
+// add something, all as one mark; a lone digit or letter; a grammar word in capitals;
+// any word inside an identifier or a path. The words that say "this needs doing", plain
+// grammar and the tail of a contraction leave nothing.
+func TestMarks(t *testing.T) {
+	for title, want := range map[string]string{
+		"Add login page":                          "+add _ _",
+		"Implement, create or support login":      "+add +add +add _",
+		"Turn on request tracing":                 "+add _ _",
+		"Fix the login page":                      "_ _",
+		"Investigate why it fails, please":        "",
+		"Phase 2 of the billing migration":        "_ 2 _ _",
+		"Migrate shard A to the new cluster":      "_ _ a _",
+		"A user cannot log in":                    "_ _",
+		"Move the service to the US region":       "_ _ us _",
+		"IT asks for it":                          "it _",
+		"MOVE THE SERVICE TO THE US REGION":       "_ _ _",
+		"TestGetUser and make_it_work":            "_ get _ make it work",
+		"cmd/add/user.go":                         "_ add _",
+		"Don't retry the user's request":          "_ _ _",
+		"Serve the API over HTTP/2":               "_ _ _ 2",
+		"N+1 queries":                             "n 1 _",
+		"handlers.go is 4,000 lines; break it up": "_ _ _ _",
+	} {
+		if got := marks(title); got != want {
+			t.Errorf("marks(%q) = %q, want %q", title, got, want)
+		}
+	}
+}
