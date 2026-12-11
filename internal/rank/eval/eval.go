@@ -21,6 +21,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"math/rand"
 	"os"
 	"path/filepath"
 	"time"
@@ -103,20 +104,21 @@ func Load(path string) (*Fixture, error) {
 	return &f, nil
 }
 
-// Run seeds a throwaway store under dir and scores the ranker against the fixture.
-func Run(ctx context.Context, r rank.Ranker, f *Fixture, dir string) (Result, error) {
-	var res Result
+// now is the moment every eval store lives in; closed tasks count as recent for 30 days.
+var now = time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
+
+// open creates a throwaway store under dir and returns it with a function that files a
+// task the way `add` would: the row, its tags and its line in the search index.
+func open(ctx context.Context, dir string) (*sql.DB, func(Task) (int64, error), error) {
 	db, err := sql.Open("sqlite", filepath.Join(dir, "eval.db"))
 	if err != nil {
-		return res, err
+		return nil, nil, err
 	}
-	defer db.Close()
 	db.SetMaxOpenConns(1)
 	if _, err := db.ExecContext(ctx, store.Schema); err != nil {
-		return res, fmt.Errorf("schema: %w", err)
+		db.Close()
+		return nil, nil, fmt.Errorf("schema: %w", err)
 	}
-
-	now := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
 	insert := func(t Task) (int64, error) {
 		x, err := db.ExecContext(ctx,
 			`INSERT INTO task(title, why, origin_kind, origin_actor, created_at, updated_at)
@@ -138,6 +140,83 @@ func Run(ctx context.Context, r rank.Ranker, f *Fixture, dir string) (Result, er
 			id, t.Title, t.Why, store.SearchTags(t.Keywords, t.Aliases, t.Labels, t.Paths))
 		return id, err
 	}
+	return db, insert, nil
+}
+
+func draft(t Task) rank.Draft {
+	return rank.Draft{Title: t.Title, Why: t.Why, Keywords: t.Keywords, Paths: t.Paths, Labels: t.Labels}
+}
+
+// Stop is one task the ranker would have refused to file during a replay.
+type Stop struct {
+	Title   string // the task being filed
+	Against string // the title of the best strong match already in the store
+}
+
+// ReplayResult is the outcome of filing a backlog task by task.
+type ReplayResult struct {
+	Filed int
+	Stops []Stop
+}
+
+func (r ReplayResult) String() string {
+	return fmt.Sprintf("replay %d wrong stops in %d tasks filed", len(r.Stops), r.Filed)
+}
+
+// Replay files the fixture's background and stored tasks one after another into an empty
+// store, asking the ranker about each before it goes in. They are all different pieces
+// of work, so every Strong match is a wrong stop: the question `add` would have asked on
+// an ordinary day about unrelated work. The pair protocol of Run cannot see these, since
+// its stores are full before the first report arrives. Seed 0 keeps the file order; any
+// other seed shuffles the tasks reproducibly.
+func Replay(ctx context.Context, r rank.Ranker, f *Fixture, dir string, seed int64) (ReplayResult, error) {
+	var res ReplayResult
+	db, insert, err := open(ctx, dir)
+	if err != nil {
+		return res, err
+	}
+	defer db.Close()
+
+	tasks := append([]Task{}, f.Background...)
+	for _, p := range f.Paraphrases {
+		tasks = append(tasks, p.Stored)
+	}
+	for _, p := range f.Unrelated {
+		tasks = append(tasks, p.Stored)
+	}
+	if seed != 0 {
+		rand.New(rand.NewSource(seed)).Shuffle(len(tasks), func(i, j int) { tasks[i], tasks[j] = tasks[j], tasks[i] })
+	}
+	titles := map[int64]string{}
+	for _, t := range tasks {
+		ms, err := r.Duplicates(ctx, db, draft(t), now.AddDate(0, 0, -30))
+		if err != nil {
+			return res, fmt.Errorf("replay %q: %w", t.Title, err)
+		}
+		for _, m := range ms {
+			if m.Strong {
+				res.Stops = append(res.Stops, Stop{Title: t.Title, Against: titles[m.TaskID]})
+				break
+			}
+		}
+		id, err := insert(t)
+		if err != nil {
+			return res, err
+		}
+		titles[id] = t.Title
+		res.Filed++
+	}
+	return res, nil
+}
+
+// Run seeds a throwaway store under dir and scores the ranker against the fixture.
+func Run(ctx context.Context, r rank.Ranker, f *Fixture, dir string) (Result, error) {
+	var res Result
+	db, insert, err := open(ctx, dir)
+	if err != nil {
+		return res, err
+	}
+	defer db.Close()
 
 	for _, t := range f.Background {
 		if _, err := insert(t); err != nil {
@@ -155,9 +234,6 @@ func Run(ctx context.Context, r rank.Ranker, f *Fixture, dir string) (Result, er
 		res.Stored++
 	}
 
-	draft := func(t Task) rank.Draft {
-		return rank.Draft{Title: t.Title, Why: t.Why, Keywords: t.Keywords, Paths: t.Paths, Labels: t.Labels}
-	}
 	closedSince := now.AddDate(0, 0, -30)
 
 	res.Paraphrases = len(f.Paraphrases)
