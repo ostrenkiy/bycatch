@@ -295,14 +295,28 @@ func digestWebhook(raw string) (*url.URL, error) {
 // digestHost is the part of the webhook address that is safe to print.
 func digestHost(u *url.URL) string { return u.Scheme + "://" + u.Host }
 
-// digestRepeats reports whether a webhook's answer repeats the secret part of its own
+// digestRepeats reports whether a webhook's answer repeats a secret part of its own
 // address, as the error page of a web server does ("The requested URL /hooks/... was
-// not found"). Such an answer is not quoted. The start of the path or of the query is
-// enough to count: the answer may have been cut short in the middle of it.
+// not found") or a service that names the key it was given ("invalid key ..."). Such an
+// answer is not quoted. Every part of the address after the host can be the secret: the
+// path and the query as a whole, each segment of the path, each name and value of the
+// query, the password. The start of a part is enough to count, because the answer may
+// have been cut short in the middle of it; a part of fewer than four characters ("v1",
+// "/") is no secret, and looking for it would find it in any answer.
 func digestRepeats(answer string, u *url.URL) bool {
-	for _, secret := range []string{u.EscapedPath(), u.Path, u.RawQuery} {
-		if len(secret) < 2 {
-			continue // "/" and nothing at all are no secret
+	parts := []string{u.EscapedPath(), u.Path, u.RawQuery}
+	parts = append(parts, strings.Split(u.EscapedPath(), "/")...)
+	parts = append(parts, strings.Split(u.Path, "/")...)
+	parts = append(parts, strings.FieldsFunc(u.RawQuery, func(r rune) bool { return r == '&' || r == '=' || r == ';' })...)
+	for name, values := range u.Query() {
+		parts = append(append(parts, name), values...)
+	}
+	if password, ok := u.User.Password(); ok {
+		parts = append(parts, password)
+	}
+	for _, secret := range parts {
+		if len(secret) < digestSecretMin {
+			continue
 		}
 		if strings.Contains(answer, secret[:min(len(secret), 8)]) {
 			return true
@@ -310,6 +324,10 @@ func digestRepeats(answer string, u *url.URL) bool {
 	}
 	return false
 }
+
+// digestSecretMin is the length from which a part of the webhook address counts as
+// something an answer must not repeat.
+const digestSecretMin = 4
 
 // digestPush posts the digest. Anything but a 2xx answer is a failure: the caller
 // asked for the digest to arrive, not for an attempt.
@@ -364,7 +382,9 @@ func digestPush(ctx context.Context, target *url.URL, payload digestPayload) err
 	}
 
 	answer := resp.Status
-	if text := cut(readPlain(string(said)), 200); text != "" && !digestRepeats(string(said), target) {
+	// Looked at as it arrived and as it would be printed: taking the control characters
+	// out can put a secret together that was sent in pieces.
+	if text := cut(readPlain(string(said)), 200); text != "" && !digestRepeats(string(said), target) && !digestRepeats(text, target) {
 		answer += ": " + text
 	}
 	switch code := resp.StatusCode; {

@@ -157,22 +157,50 @@ func TestReviewSecStoredOutcomeSpeaksInsideAHint(t *testing.T) {
 }
 
 // A webhook URL is a secret; errors show only its scheme and host, and an answer that
-// repeats the secret is not quoted (digestRepeats). The test for a repeat looks for the
-// first eight characters of the path or of the whole query. A webhook that answers with
-// the key alone, as many do ("invalid key …"), has its answer quoted, and the key with
+// repeats a secret part of the URL is not quoted (digestRepeats). Any part can be the
+// secret: a webhook that answers with the key alone, as many do ("invalid key ..."),
+// or with one segment of the path, must not have its answer quoted, and the key with
 // it, on the terminal, in a cron mail, or in the context of the agent that ran it.
 func TestReviewSecWebhookAnswerRepeatsTheKey(t *testing.T) {
 	const key = "k9Fq2LxV7pQwZ3"
-	hook := readFixWebhook(t, http.StatusUnauthorized, "invalid key "+key)
-	x := newTestCLI(t)
-	x.Env[project.EnvWebhookURL] = hook.URL + "/hook?key=" + key
-	x.Fake.reply(api.OpDigest, readFixDigest())
-	r := x.run("digest", "--push")
-	if r.Code == api.ExitOK {
-		t.Fatalf("the push was refused, and digest succeeded")
-	}
-	if strings.Contains(r.Stdout+r.Stderr, key) {
-		t.Errorf("the webhook's secret key is printed:\n%s%s", r.Stdout, r.Stderr)
+	for _, tt := range []struct {
+		name   string
+		tail   string // of the webhook URL, after the host
+		answer string
+		quoted bool // the answer is safe to print, and printed
+	}{
+		{"the value of a query parameter", "/hook?key=" + key, "invalid key " + key, false},
+		{"the value, cut short", "/hook?key=" + key, "invalid key " + key[:9] + "...", false},
+		{"the second of two parameters", "/hook?channel=ops&token=" + key, "token " + key + " is not known", false},
+		{"a value that was sent percent-encoded", "/hook?key=k9Fq%2BLxV7pQwZ3", "invalid key k9Fq+LxV7pQwZ3", false},
+		{"the last segment of the path", "/services/T000/B000/" + key, "no such hook: " + key, false},
+		{"a segment in the middle", "/services/" + key + "/in", "unknown workspace " + key, false},
+		{"the key in pieces between control characters", "/hook?key=" + key, "invalid key k9Fq\x00\x1b2LxV7pQwZ3", false},
+		{"an answer that repeats nothing", "/hook?key=" + key, "invalid_payload", true},
+		{"short parts of the address are no secret", "/v1/in?v=2&key=" + key, "v1 in: field text is missing (v2)", true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			hook := readFixWebhook(t, http.StatusUnauthorized, tt.answer)
+			x := newTestCLI(t)
+			x.Env[project.EnvWebhookURL] = hook.URL + tt.tail
+			x.Fake.reply(api.OpDigest, readFixDigest())
+			r := x.run("digest", "--push")
+			if r.Code == api.ExitOK {
+				t.Fatalf("the push was refused, and digest succeeded")
+			}
+			out := r.Stdout + r.Stderr
+			for _, secret := range []string{key, key[:9], "k9Fq+LxV7pQwZ3", "2LxV7pQwZ3"} {
+				if strings.Contains(out, secret) {
+					t.Errorf("the webhook's secret key is printed (%q):\n%s", secret, out)
+				}
+			}
+			if !strings.Contains(r.Stderr, "answered 401 Unauthorized") {
+				t.Errorf("the error does not say what the webhook answered:\n%s", r.Stderr)
+			}
+			if got := strings.Contains(r.Stderr, "401 Unauthorized: "+tt.answer); got != tt.quoted {
+				t.Errorf("the answer is quoted: %v, want %v:\n%s", got, tt.quoted, r.Stderr)
+			}
+		})
 	}
 }
 
