@@ -18,12 +18,9 @@ import (
 	"github.com/ostrenkiy/tq/internal/store"
 )
 
-// Review of rule 8, questions, digest and prime, and of storage, transactions, query and
-// export against docs/SPEC.md and docs/DESIGN.md.
-//
-// The tests named TestReviewFinding* fail on purpose: each shows a departure from the
-// sentence of the SPEC or DESIGN quoted in its comment. The other tests pass and stay as
-// specifications of behaviour that was checked and found right but was not tested.
+// Rule 8, questions, digest and prime, and storage, transactions, query and export:
+// cases a review of the engine found worth pinning down beside the per-rule tests. Each
+// quotes the sentence of SPEC or DESIGN it holds the engine to.
 
 // claimExpiry reads a task's claim expiry straight from the store.
 func (w *world) claimExpiry(id string) int {
@@ -49,19 +46,14 @@ func dispatchRaw(t *testing.T, h *Hub, op string, args any) *api.Error {
 	return ae
 }
 
-// ---------------------------------------------------------------------------------------
-// Findings: these fail by design
-// ---------------------------------------------------------------------------------------
-
 // DESIGN section 4, rule 8: "A report is scored against a task's title and against each
 // of its aliases separately and the best score counts, so folding a report into a task
 // never makes the next match weaker."
 //
-// With the ranker the Hub uses by default, a paraphrase that is stopped against a fresh
-// task is filed as new work once another report has been folded into that task: the
-// baseline ranker scores the report against the title and all tags joined, so every alias
-// (and every label, path or keyword) widens the word set and lowers the score.
-func TestReviewFindingFoldWeakensTheNextMatch(t *testing.T) {
+// This runs with the ranker the Hub uses by default, whichever that is: a paraphrase
+// that is stopped against a fresh task is still stopped once another report, in other
+// words, has been folded into that task.
+func TestRule8FoldingAReportKeepsTheNextMatch(t *testing.T) {
 	for _, fold := range []bool{false, true} {
 		w := newWorld(t)
 		h := NewHub(Options{DataDir: w.dir, Clock: w.clock}) // the default ranker
@@ -83,10 +75,9 @@ func TestReviewFindingFoldWeakensTheNextMatch(t *testing.T) {
 // scenario 4: "A session parks a task on a question with `tq ask`".
 //
 // When the question was already raised by someone else (here a person), the session
-// that holds the task and asks the same thing gets Already with Parked set to its task,
-// but its claim is not parked: it keeps holding a task that waits on a person, and its
-// briefing goes on listing it as its own work.
-func TestReviewFindingAskAlreadyKeepsTheClaim(t *testing.T) {
+// that holds the task and asks the same thing gets Already, and its claim is parked as
+// a new question would park it: event park, which is not a bounce.
+func TestAskOfAnOpenQuestionParksTheClaim(t *testing.T) {
 	w := newWorld(t)
 	a := w.agent("a1")
 	task := a.file("Migrate the API")
@@ -97,19 +88,24 @@ func TestReviewFindingAskAlreadyKeepsTheClaim(t *testing.T) {
 	if !res.Already || res.Parked != task {
 		t.Fatalf("ask: %+v", res)
 	}
-	if holder := w.one(`SELECT COALESCE(claim_session, '') FROM task WHERE id = ?`, num(task)); holder != "" {
-		t.Errorf("ask answered Parked=%q Released=%v, but %s is still held by %q", res.Parked, res.Released, task, holder)
+	if holder := w.one(`SELECT COALESCE(claim_session, '') FROM task WHERE id = ?`, num(task)); holder != "" || !res.Released {
+		t.Errorf("ask answered Parked=%q Released=%v, and %s is held by %q", res.Parked, res.Released, task, holder)
+	}
+	if got := w.events(task); got[len(got)-1] != evPark || a.show(task).Task.Bounces != 0 {
+		t.Errorf("events %v, bounces %d: want the claim parked, not bounced", got, a.show(task).Task.Bounces)
+	}
+	if n := w.count(`SELECT count(*) FROM question`); n != 1 {
+		t.Errorf("%d questions, want the one that was already open", n)
 	}
 }
 
-// Task brief (second half): "an operation that fails writes nothing at all (no event,
-// no renewal ...)". DESIGN section 2, Transactions: "An operation that only reads ...
-// opens a short write transaction only when there is something to sweep or renew."
-//
-// A read operation renews the caller's claim, and sweeps, before it looks at its own
-// arguments: a show the core refuses as a usage error still moves the claim's expiry,
-// and a digest refused the same way still writes an expire event.
-func TestReviewFindingFailedReadWrites(t *testing.T) {
+// DESIGN section 2, Transactions: "An operation that only reads ... opens a short write
+// transaction only when there is something to sweep or renew." That transaction is
+// committed ahead of the read, so a read operation is refused for its arguments before
+// it: a show the core refuses as a usage error does not move the claim's expiry, and a
+// digest refused the same way writes no expire event. An operation that fails writes
+// nothing at all.
+func TestARefusedReadWritesNothing(t *testing.T) {
 	w := newWorld(t)
 	a := w.agent("a1")
 	task := a.file("Refactor the session code")
@@ -133,15 +129,11 @@ func TestReviewFindingFailedReadWrites(t *testing.T) {
 	}
 }
 
-// Task brief (second half): "a store created ... by something else is refused with a
-// clear error". DESIGN section 2, Store: the WAL setting is for the store, and
-// "Schema creation and migration run inside one immediate transaction".
-//
-// The refusal comes after the file has been changed: Open switches the journal of any
-// SQLite file at the store's path to WAL before it checks whose file it is, so a
-// database that some other program keeps in rollback-journal mode is left in WAL mode
-// (with -wal and -shm files beside it) by a command that then says it will not touch it.
-func TestReviewFindingForeignDatabaseIsChanged(t *testing.T) {
+// A file at the store's path that some other program created is refused with a clear
+// error, and left as it was found: Open looks whose file it is before it switches the
+// journal to WAL (DESIGN section 2, Store), a setting that is stored in the file and
+// that the other program may not expect.
+func TestAForeignDatabaseIsRefusedUntouched(t *testing.T) {
 	dir := t.TempDir()
 	path := store.Path(dir, testProject)
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
@@ -173,15 +165,10 @@ func TestReviewFindingForeignDatabaseIsChanged(t *testing.T) {
 	}
 }
 
-// Task brief: "Errors are *api.Error with a class, a message and at least one hint that
-// is a runnable command or a plain next step." SPEC "Done when" 7: "Errors say what to
-// do next."
-//
-// A store file that is not a database (truncated, overwritten, or some other file at the
-// path) gets the hint for a permission problem, "check that the directory exists and that
-// this user may write to it", which is not the next step: both hold, and following it
-// changes nothing. The foreign-database case says the right thing (move it away).
-func TestReviewFindingNotADatabaseHint(t *testing.T) {
+// SPEC "Done when" 7: "Errors say what to do next." A store file that is not a database
+// (truncated, overwritten, or some other file at the path) gets the hint to move it
+// away or restore it, not the hint for a permission problem, which would change nothing.
+func TestNotADatabaseHint(t *testing.T) {
 	dir := t.TempDir()
 	path := store.Path(dir, testProject)
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
@@ -204,13 +191,9 @@ func TestReviewFindingNotADatabaseHint(t *testing.T) {
 	t.Errorf("%s: %s\n  hints %q: none says to move the file away or restore it", ae.Code, ae.Message, ae.Hints)
 }
 
-// ---------------------------------------------------------------------------------------
-// Specifications: checked, found right, not tested elsewhere
-// ---------------------------------------------------------------------------------------
-
 // A stopped add writes nothing, not even the renewal of the claim it was filed from
 // (DESIGN rule 2: "`add` renews the task it was filed from").
-func TestReviewStoppedAddDoesNotRenew(t *testing.T) {
+func TestRule8StoppedAddDoesNotRenew(t *testing.T) {
 	w := newWorld(t)
 	a := w.agent("a1")
 	held := a.file("Refactor the session code")
@@ -226,7 +209,7 @@ func TestReviewStoppedAddDoesNotRenew(t *testing.T) {
 }
 
 // DESIGN section 6: "Renewals are not logged"; repeats answered Already log nothing.
-func TestReviewRepeatsLogNothing(t *testing.T) {
+func TestRepeatsLogNothing(t *testing.T) {
 	w := newWorld(t)
 	a := w.agent("a1")
 	p := w.person("ann")
@@ -272,7 +255,7 @@ func TestReviewRepeatsLogNothing(t *testing.T) {
 
 // DESIGN rule 2: the expire event is "attributed to actor `tq` with the old holder's
 // session, summary "claim by <session> expired after <ttl> without a write"".
-func TestReviewExpireEventFields(t *testing.T) {
+func TestExpireEventFields(t *testing.T) {
 	w := newWorld(t)
 	a := w.agent("a3f2c0de")
 	x := a.file("expires")
@@ -287,7 +270,7 @@ func TestReviewExpireEventFields(t *testing.T) {
 }
 
 // A process killed (SIGKILL) while it holds the write lock does not stop the next caller.
-func TestReviewKilledWriterReleasesTheStore(t *testing.T) {
+func TestKilledWriterReleasesTheStore(t *testing.T) {
 	if testing.Short() {
 		t.Skip("starts a process")
 	}
@@ -319,7 +302,7 @@ func TestReviewKilledWriterReleasesTheStore(t *testing.T) {
 }
 
 // A store that cannot be written is an error with a class and a hint, not a panic.
-func TestReviewReadOnlyStore(t *testing.T) {
+func TestReadOnlyStore(t *testing.T) {
 	if os.Getuid() == 0 {
 		t.Skip("root writes anywhere")
 	}
@@ -348,7 +331,7 @@ func TestReviewReadOnlyStore(t *testing.T) {
 
 // DESIGN section 5, query: "exactly one statement"; comments, quotes and a trailing
 // semicolon do not make a second one.
-func TestReviewQueryShapes(t *testing.T) {
+func TestQueryShapes(t *testing.T) {
 	w := newWorld(t)
 	a := w.agent("a1")
 	a.file("one")
@@ -363,7 +346,7 @@ func TestReviewQueryShapes(t *testing.T) {
 }
 
 // Prime: identical state gives identical bytes.
-func TestReviewPrimeBytesAreStable(t *testing.T) {
+func TestPrimeBytesAreStable(t *testing.T) {
 	w := newWorld(t)
 	a := w.agent("a1")
 	for _, title := range []string{"one", "two", "three", "four", "five", "six"} {

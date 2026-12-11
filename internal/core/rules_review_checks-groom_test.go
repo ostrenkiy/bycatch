@@ -1,9 +1,8 @@
 package core
 
-// Review of rules 5, 6 and 7 against SPEC and DESIGN. The tests named TestReviewFinding*
-// fail on the engine as it stands, by design: each proves one departure from the
-// contract and quotes the sentence it breaks. The tests named TestReviewSpec* pass:
-// they pin behaviour that was checked and found right but was not tested.
+// Rules 5, 6 and 7 (the independent check, the retry cap, reversible grooming): cases a
+// review of the engine found worth pinning down beside the per-rule tests. Each quotes
+// the sentence of SPEC or DESIGN it holds the engine to.
 
 import (
 	"testing"
@@ -19,9 +18,9 @@ import (
 //
 // A session holding a goal on an independent check can come to do one of its children
 // when another session reopens that child meanwhile: the checker claims and closes the
-// child, then closes the goal. The gate ran once, at the claim, so the close goes
-// through without --self-check and the log calls it independent.
-func TestReviewFindingCheckerWhoDidAChildClosesTheGoalAsIndependent(t *testing.T) {
+// child, then closes the goal. The gate is asked again at done, so that close is refused
+// without --self-check, and with it the log says self.
+func TestRule5ACheckerWhoThenDidAChildNoLongerChecksIndependently(t *testing.T) {
 	w := newWorld(t)
 	goal, children := goalWithChildren(w, "worker-1", "worker-2")
 	checker := w.agent("checker")
@@ -33,15 +32,38 @@ func TestReviewFindingCheckerWhoDidAChildClosesTheGoalAsIndependent(t *testing.T
 	// The checker, still holding the goal, does the child itself...
 	checker.claim(children[1])
 	checker.done(children[1])
-	// ...and now did a child of the goal. Closing it without --self-check must be refused.
-	_, err := call[api.DoneResult](checker, api.OpDone, api.DoneArgs{Task: goal, Outcome: "goal works", Evidence: "ran it"})
-	if err == nil {
-		check := w.one(`SELECT json_extract(data, '$.check') FROM event WHERE task_id = ? AND op = 'done'`, num(goal))
-		t.Fatalf("a session that did %s closed %s without --self-check; the log records the check as %q",
-			children[1], goal, check)
+	// ...and now did a child of the goal.
+	args := api.DoneArgs{Task: goal, Outcome: "goal works", Evidence: "ran it"}
+	e := fails(checker, api.OpDone, args, api.CodeRefused)
+	if !contains(e.Message, children[1]) || !hasHint(e, "--self-check") {
+		t.Errorf("refusal %q, hints %q: want the child named and the override offered", e.Message, e.Hints)
 	}
-	if err.Code != api.CodeRefused {
-		t.Errorf("done of the goal failed with %s (%s), want refused", err.Code, err.Message)
+	if holder := w.one(`SELECT claim_session FROM task WHERE id = ?`, num(goal)); holder != "checker" {
+		t.Errorf("the refused done left the goal held by %q", holder)
+	}
+	args.SelfCheck = true
+	if res := ok[api.DoneResult](checker, api.OpDone, args); res.Check != api.CheckSelf {
+		t.Errorf("done --self-check recorded %q, want self", res.Check)
+	}
+	if check := w.one(`SELECT json_extract(data, '$.check') FROM event WHERE task_id = ? AND op = 'done'`, num(goal)); check != api.CheckSelf {
+		t.Errorf("the log records the check as %q, want self", check)
+	}
+
+	// A checker who did none of the children closes the goal as before, and a claim
+	// taken with --self-check carries that consent to done.
+	w2 := newWorld(t)
+	goal2, _ := goalWithChildren(w2, "worker-1", "worker-2")
+	fresh := w2.agent("fresh")
+	fresh.claim(goal2)
+	if res := fresh.done(goal2); res.Check != api.CheckIndependent {
+		t.Errorf("an independent checker's done recorded %q", res.Check)
+	}
+	w3 := newWorld(t)
+	goal3, _ := goalWithChildren(w3, "worker-1", "worker-2")
+	own := w3.agent("worker-1")
+	ok[api.ClaimResult](own, api.OpClaim, api.ClaimArgs{Task: goal3, SelfCheck: true})
+	if res := own.done(goal3); res.Check != api.CheckSelf {
+		t.Errorf("done after claim --self-check recorded %q, want self", res.Check)
 	}
 }
 
@@ -52,15 +74,26 @@ func TestReviewFindingCheckerWhoDidAChildClosesTheGoalAsIndependent(t *testing.T
 // parent was merged into a live S.
 //
 // When a goal is merged into its own child (nothing forbids it: S must be "live or done,
-// not T, and not itself merged away"), the child is the orphan and the survivor at once,
-// and the first suggestion is `tq update C --parent C`, which fails.
-func TestReviewFindingOrphanSuggestionMovesATaskUnderItself(t *testing.T) {
+// not T, and not itself merged away"), the child is the orphan and the survivor at once.
+// Moving it under the survivor is then not offered: every suggestion runs as written.
+func TestGroomOrphanSuggestionsRunWhenTheParentWasMergedIntoItsChild(t *testing.T) {
 	w := newWorld(t)
 	a := w.agent("groomer")
 	goal := a.file("Rewrite the importer")
 	child := a.file("Rewrite the importer: header row", withParent(goal))
-	a.merge(goal, child)
+	grandchild := a.file("Rewrite the importer: header row, quoted", withParent(child))
+	a.merge(goal, grandchild)
+	// The survivor is under the orphan: moving the orphan under it would be a loop.
 	f := finding(t, a.groom(), api.FindingOrphaned, child)
+	if len(f.Suggest) != 2 || !contains(f.Suggest[0], "--parent none") {
+		t.Errorf("suggestions %q, want only --parent none and cancel", f.Suggest)
+	}
+	a.merge(child, grandchild)
+	// Now the survivor is the orphan itself.
+	f = finding(t, a.groom(), api.FindingOrphaned, grandchild)
+	if len(f.Suggest) != 2 {
+		t.Errorf("suggestions %q, want only --parent none and cancel", f.Suggest)
+	}
 	// The first suggestion is the one a session working down the list runs.
 	if err := a.attempt(f.Suggest[0]); err != nil {
 		t.Errorf("suggested %q fails: %s (%s)", f.Suggest[0], err.Message, err.Code)
@@ -73,35 +106,52 @@ func TestReviewFindingOrphanSuggestionMovesATaskUnderItself(t *testing.T) {
 // merge still relies on.
 //
 // Two reports with the same title are merged into one survivor. The first merge adds
-// the alias, the second finds it there and records none. Undoing the first removes the
-// alias, so the survivor no longer carries the title of the report still merged into it
-// (and the next paraphrase of it no longer matches, which is what the alias is for).
-func TestReviewFindingUndoDropsAnAliasAnotherMergeStillNeeds(t *testing.T) {
+// the alias, the second finds it there and records none. Undoing the first keeps the
+// alias, because the report still merged into the survivor has that title (and the next
+// paraphrase of it must still match, which is what the alias is for). The same holds
+// for a report folded in with add --dup-of. Undoing the only merge removes the alias.
+func TestRule7UndoKeepsAnAliasAnotherMergeStillNeeds(t *testing.T) {
 	w := newWorld(t)
 	a := w.agent("groomer")
+	const title = "Login test fails randomly"
 	survivor := a.file("Fix flaky login test")
-	first := a.file("Login test fails randomly")
-	second := a.file("Login test fails randomly")
+	first := a.file(title)
+	second := a.file(title)
 	a.merge(first, survivor)
 	a.merge(second, survivor)
-	if got := a.show(survivor).Task.Aliases; !equal(got, []string{"Login test fails randomly"}) {
+	if got := a.show(survivor).Task.Aliases; !equal(got, []string{title}) {
 		t.Fatalf("aliases after both merges: %v", got)
 	}
 	a.reopen(first, "")
-	if got := a.show(survivor).Task.Aliases; !equal(got, []string{"Login test fails randomly"}) {
+	if got := a.show(survivor).Task.Aliases; !equal(got, []string{title}) {
 		t.Errorf("after undoing the merge of %s, %s (still merged into %s) has lost its alias: aliases %v",
 			first, second, survivor, got)
 	}
-}
 
-// ---------------------------------------------------------------------------------------
-// Checked and found right; pinned here.
-// ---------------------------------------------------------------------------------------
+	// A report folded in under the title keeps the alias too.
+	other := a.file("Rotate the signing keys")
+	dup := a.file("Signing keys are too old")
+	a.merge(dup, other)
+	a.add(api.AddArgs{Title: "Signing keys are too old", DupOf: other})
+	a.reopen(dup, "")
+	if got := a.show(other).Task.Aliases; !equal(got, []string{"Signing keys are too old"}) {
+		t.Errorf("after undoing the merge, the report folded in under the same title has lost its alias: %v", got)
+	}
+
+	// With nothing else under the title, the undo takes the alias away (rule 7).
+	third := a.file("Pin the clock in tests")
+	only := a.file("Tests depend on the wall clock")
+	a.merge(only, third)
+	a.reopen(only, "")
+	if got := a.show(third).Task.Aliases; len(got) != 0 {
+		t.Errorf("aliases after undoing the only merge: %v", got)
+	}
+}
 
 // SPEC rule 4 and scenario 6: "Closing the last child makes the parent ready for its
 // completion check" holds when every child was canceled, and the check is still one:
 // a session that claimed a canceled child may not run it.
-func TestReviewSpecGoalWhoseChildrenWereAllCanceled(t *testing.T) {
+func TestRule5GoalWhoseChildrenWereAllCanceled(t *testing.T) {
 	w := newWorld(t)
 	maria := w.person("maria")
 	goal := maria.file("goal")
@@ -125,7 +175,7 @@ func TestReviewSpecGoalWhoseChildrenWereAllCanceled(t *testing.T) {
 
 // DESIGN section 4 rule 5: W is the sessions with "a `claim` or `done` event on any
 // descendant of the goal": a grandchild counts, and so does a claim given back.
-func TestReviewSpecWorkOnAGrandchildCountsAgainstTheCheck(t *testing.T) {
+func TestRule5WorkOnAGrandchildCountsAgainstTheCheck(t *testing.T) {
 	w := newWorld(t)
 	maria := w.person("maria")
 	goal := maria.file("goal")
@@ -150,7 +200,7 @@ func TestReviewSpecWorkOnAGrandchildCountsAgainstTheCheck(t *testing.T) {
 
 // DESIGN section 4 rule 7: "S must be live or done, not T". Merging a claimed task by
 // its holder clears the claim and is no bounce; undo gives it back unclaimed.
-func TestReviewSpecMergeOfAClaimedTaskByItsHolder(t *testing.T) {
+func TestRule7MergeOfAClaimedTaskByItsHolder(t *testing.T) {
 	w := newWorld(t)
 	a := w.agent("s1")
 	survivor := a.file("Fix flaky login test")

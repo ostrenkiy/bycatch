@@ -11,10 +11,8 @@ import (
 	"github.com/ostrenkiy/tq/internal/api"
 )
 
-// A reviewer's tests of rules 1 to 4 (what is ready, claims, order, unblocking).
-// TestReviewRefusedWriteByHolderRenews fails on purpose: it records a departure from
-// DESIGN. The others pass and stay as specifications of behaviour the existing tests
-// did not pin down.
+// Rules 1 to 4 (what is ready, claims, order, unblocking): cases a review of the engine
+// found worth pinning down beside the per-rule tests.
 
 // claimExpiry returns how many seconds after testEpoch the task's claim expires.
 func claimExpiry(w *world, task string) int {
@@ -23,27 +21,34 @@ func claimExpiry(w *world, task string) int {
 }
 
 // DESIGN section 4, rule 2: "Renewal: any operation by the holder that names the task,
-// reads included, sets claim_expires = now + claim_ttl on it."
-// A read renews even when it then fails (show with a bad budget), but a write that
-// names the held task and is refused renews nothing, because its transaction is rolled
-// back with the renewal in it. The holder is just as alive in both cases.
-func TestReviewRefusedWriteByHolderRenews(t *testing.T) {
+// reads included, sets claim_expires = now + claim_ttl on it." DESIGN section 2: "An
+// operation that writes runs entirely inside one immediate transaction: ... renewal,
+// writes and events."
+//
+// So an operation that is refused renews nothing, whichever kind it is: a write's
+// renewal is rolled back with the rest of its transaction, and a read is refused for
+// its arguments before its renewal is written. An operation that goes through renews,
+// a read as much as a write.
+func TestRule2ARefusedOperationRenewsNothing(t *testing.T) {
 	cases := []struct {
 		name string
 		run  func(a *actor, task string)
+		want int // seconds after the claim at which it expires
 	}{
-		{"show with a bad budget (a read)", func(a *actor, task string) {
+		{"show with a bad budget (a read) is refused", func(a *actor, task string) {
 			fails(a, api.OpShow, api.ShowArgs{ID: task, MaxTokens: -1}, api.CodeUsage)
-		}},
-		{"reopen of the live task it holds", func(a *actor, task string) {
+		}, 3600},
+		{"reopen of the live task it holds is refused", func(a *actor, task string) {
 			fails(a, api.OpReopen, api.ReopenArgs{Task: task, Because: "again"}, api.CodeConflict)
-		}},
-		{"update that would make it block itself", func(a *actor, task string) {
+		}, 3600},
+		{"update that would make it block itself is refused", func(a *actor, task string) {
 			_, e := call[api.UpdateResult](a, api.OpUpdate, api.UpdateArgs{Task: task, AddBlocks: []string{task}})
 			if e == nil {
 				a.w.t.Fatalf("a task was allowed to block itself")
 			}
-		}},
+		}, 3600},
+		{"show goes through", func(a *actor, task string) { a.show(task) }, 5400},
+		{"a note goes through", func(a *actor, task string) { a.note(task, "still on it") }, 5400},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -53,8 +58,8 @@ func TestReviewRefusedWriteByHolderRenews(t *testing.T) {
 			ok[api.ClaimResult](a, api.OpClaim, api.ClaimArgs{Task: task, TTLSeconds: 3600})
 			w.advance(30 * time.Minute)
 			c.run(a, task)
-			if got, want := claimExpiry(w, task), 5400; got != want {
-				t.Errorf("claim expires %ds after the claim, want %ds: the holder named the task and was not renewed", got, want)
+			if got := claimExpiry(w, task); got != c.want {
+				t.Errorf("claim expires %ds after the claim, want %ds", got, c.want)
 			}
 		})
 	}
@@ -64,7 +69,7 @@ func TestReviewRefusedWriteByHolderRenews(t *testing.T) {
 // claim still holds; one second later it is gone, and however many processes notice at
 // once, the log gets exactly one expire event, attributed to the tool with the old
 // holder's session, saying why.
-func TestReviewExpiryBoundaryAndOneExpireEvent(t *testing.T) {
+func TestRule2ExpiryBoundaryAndOneExpireEvent(t *testing.T) {
 	w := newWorld(t)
 	a, b := w.agent("sa"), w.agent("sb")
 	task := a.file("held")
@@ -105,7 +110,7 @@ func TestReviewExpiryBoundaryAndOneExpireEvent(t *testing.T) {
 
 // Rule 2, resume: only the session's own session-end releases come back, and only
 // while nobody has touched the task since. A handoff is a decision and stays given up.
-func TestReviewResumeTakesOnlyItsSessionEndReleases(t *testing.T) {
+func TestRule2ResumeTakesOnlyItsSessionEndReleases(t *testing.T) {
 	w := newWorld(t)
 	s, u := w.agent("s"), w.agent("u")
 	kept, taken, handed := s.file("kept"), s.file("taken"), s.file("handed")
@@ -127,7 +132,7 @@ func TestReviewResumeTakesOnlyItsSessionEndReleases(t *testing.T) {
 
 // Rule 3 and DESIGN section 4: with nothing else ready, claim --next does not hand the
 // session back what it just released; it says so and still counts the task as ready.
-func TestReviewNextWithOnlyItsOwnReleaseLeft(t *testing.T) {
+func TestRule3NextWithOnlyItsOwnReleaseLeft(t *testing.T) {
 	w := newWorld(t)
 	s := w.agent("s")
 	x := s.file("x")
@@ -145,7 +150,7 @@ func TestReviewNextWithOnlyItsOwnReleaseLeft(t *testing.T) {
 
 // Rule 3: urgency flows through any mix of parent and blocks edges, any depth, and
 // only through live tasks. show, ready and claim --next agree on it.
-func TestReviewUrgencyThroughMixedChain(t *testing.T) {
+func TestRule3UrgencyThroughMixedChain(t *testing.T) {
 	w := newWorld(t)
 	a := w.agent("filer")
 	r := a.file("ordinary", withPriority(1))
@@ -178,7 +183,7 @@ func TestReviewUrgencyThroughMixedChain(t *testing.T) {
 
 // Rule 2: --ttl bounds. One second is a valid claim and lapses after it; one second
 // past the maximum, or a negative value, is a usage error with a hint.
-func TestReviewTTLBounds(t *testing.T) {
+func TestRule2TTLBounds(t *testing.T) {
 	w := newWorld(t)
 	a, other := w.agent("s"), w.agent("other")
 	x := a.file("x")
