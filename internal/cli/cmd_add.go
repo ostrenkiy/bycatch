@@ -1,23 +1,134 @@
 package cli
 
-// Placeholder: the add command is registered so that the root help, the help of the
-// command and the parsing framework are complete; the engineer who builds it replaces
-// this file.
+import (
+	"github.com/spf13/pflag"
+
+	"github.com/ostrenkiy/tq/internal/api"
+	"github.com/ostrenkiy/tq/internal/brand"
+)
 
 func init() {
 	register(&Command{
 		Name:    "add",
 		Summary: "file a task; stops and shows likely duplicates before creating",
 		Help:    addHelp,
-		Run:     notBuilt,
-		Unbuilt: true,
+		Flags: func(f *pflag.FlagSet) {
+			f.String("why", "", "")
+			f.StringArray("done-when", nil, "")
+			f.Int("priority", 2, "")
+			f.String("parent", "", "")
+			f.StringArray("blocks", nil, "")
+			f.StringArray("blocked-by", nil, "")
+			f.StringArray("label", nil, "")
+			f.StringArray("path", nil, "")
+			f.StringArray("keyword", nil, "")
+			f.String("for", "", "")
+			f.String("while", "", "")
+			f.Bool("new", false, "")
+			f.String("dup-of", "", "")
+			f.StringArray("related", nil, "")
+		},
+		Run: runAdd,
 	})
 }
 
 const addHelp = `usage: {cmd} add TITLE [--why TEXT] [--done-when TEXT]... [flags]
 
-Files a task. When a likely duplicate exists nothing is created and the
-matches are listed.
+Files a task as a brief for a session with no memory: what, why, and how to
+tell that it is done. A task with no --done-when is filed but not handed out.
 
-This command is not built yet.
+  --why TEXT         the reason and the context
+  --done-when TEXT   one checkable criterion; repeat the flag for more
+  --priority N       0 (most urgent) to 3; default 2
+  --parent T         the goal this is a part of
+  --blocks T         T waits for this task      (repeatable)
+  --blocked-by T     this task waits for T      (repeatable)
+  --label L  --path P  --keyword K   routing tag, file or area touched, search
+                     synonym (each repeatable)
+  --for PERSON       the person on whose behalf it is filed
+  --while T          the task it came up during (default: the one you hold)
+
+A likely duplicate is listed instead of created (exit 4). Then rerun with:
+  --dup-of T         fold this report into T as a note
+  --related T        file it, linked to T (repeatable)
+  --new              file it anyway
+
+TITLE and every TEXT may be - to read it from stdin.
+example: {cmd} add "Fix flaky login test" --done-when "50 runs pass" --path auth/
 `
+
+func runAdd(c *Context) error {
+	a := c.Args()
+	args := api.AddArgs{
+		Title:     a.Text("title"),
+		Why:       c.Text("why"),
+		DoneWhen:  writeTexts(c, "done-when"),
+		Parent:    c.ID("parent", api.PrefixTask),
+		Blocks:    writeIDs(c, "blocks", api.PrefixTask),
+		BlockedBy: writeIDs(c, "blocked-by", api.PrefixTask),
+		Related:   writeIDs(c, "related", api.PrefixTask),
+		Labels:    writeWords(c, "label"),
+		Paths:     writeWords(c, "path"),
+		Keywords:  writeWords(c, "keyword"),
+		For:       writePerson(c, "for"),
+		While:     c.ID("while", api.PrefixTask),
+		New:       c.Bool("new"),
+		DupOf:     c.ID("dup-of", api.PrefixTask),
+	}
+	if c.Has("priority") {
+		p := writePriority(c)
+		args.Priority = &p
+	}
+	if a.More() {
+		// Either a title that was not quoted or, as with a commit message, a body after
+		// the title: the hint has to cover both.
+		c.Fail(usagef("unexpected argument %s: add takes one argument, the title", quote(a.take())).
+			Hint("a title with spaces goes in quotes; the reason goes in --why, each criterion in --done-when"))
+	}
+	if args.New && args.DupOf != "" {
+		c.Fail(usagef("--new files the task and --dup-of %s folds it into another: they do not go together", args.DupOf).
+			Hint("keep --dup-of %s if it is the same work, --new if it is not", args.DupOf))
+	}
+
+	var res api.AddResult
+	// A candidates error (exit 4) goes back as it is: the framework prints the matches.
+	if err := c.Call(api.OpAdd, args, &res); err != nil {
+		return err
+	}
+	if res.Created == nil && res.Noted == nil {
+		return writeEmptyResult(api.OpAdd)
+	}
+	if c.JSON {
+		return c.PrintJSON(res)
+	}
+
+	if res.Noted != nil {
+		c.Printf("+ note added to %s\n", writeName(res.Noted.Task))
+	} else {
+		c.Printf("+ %s created%s\n", res.Created.ID, addState(*res.Created))
+	}
+	for _, s := range res.Similar {
+		// --new overrode these matches; grooming keeps the pair in view.
+		writeFact(c, "similar", "%s %s %s; %s lists the pair until it is merged or linked", s.ID, s.Status, title(s.Title), brand.Cmd("groom"))
+	}
+	if res.Split != "" {
+		// A task with live children can be neither closed nor handed out (rule 5), so
+		// the claim on it went back; the work goes on in a child.
+		writeFact(c, "split", "%s has a child now, so your claim on it was given back; claim a child to carry on", res.Split)
+	}
+	writeCheckFailed(c, res.CheckFailed)
+	writeRaised(c, res.Raised)
+	for _, part := range res.NotApplied {
+		writeFact(c, "not applied", "%s", part)
+	}
+	c.Hints(res.Hints)
+	return nil
+}
+
+// addState says in which state a new task starts: ", ready" when it can be handed out.
+func addState(t api.TaskSummary) string {
+	if t.State == "" {
+		return ""
+	}
+	return ", " + t.State
+}
