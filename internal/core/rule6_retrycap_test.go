@@ -32,6 +32,9 @@ func expire() step {
 	}
 }
 func doneBy(s string) step { return func(w *world, task string) { w.agent(s).done(task) } }
+func doneByPerson() step {
+	return func(w *world, task string) { w.person("maria").done(task) }
+}
 func reopenBy(s, why string) step {
 	return func(w *world, task string) { w.agent(s).reopen(task, why) }
 }
@@ -142,9 +145,9 @@ func TestRule6RetryCapArithmetic(t *testing.T) {
 		},
 		{
 			name: "a bounce while a problem is open raises no second one",
-			// The task is stuck but can still be closed directly and reopened.
+			// The task is stuck; a person can still close it, and anyone can reopen it.
 			steps: []step{claimBy("a"), handoffBy("a"), claimBy("b"), handoffBy("b"), claimBy("c"), handoffBy("c"),
-				doneBy("x"), reopenBy("y", "not done")},
+				doneByPerson(), reopenBy("y", "not done")},
 			bounces: 4, questions: 1, state: api.StateStuck,
 		},
 	}
@@ -315,4 +318,52 @@ func TestRule6HeldUntilAPersonAnswers(t *testing.T) {
 			t.Errorf("claim --next after the answer got %q", got)
 		}
 	})
+}
+
+// SPEC rule 6: the tool "raises a problem for the person and holds the task until it is
+// answered". While the retry-cap question is open an agent cannot close the task, which
+// would take the problem out of the digest unseen; the refusal names the question. A
+// person closes it as before, and a task that waits on an ordinary question can still
+// be closed by anyone.
+func TestRule6AStuckTaskIsHeldForThePerson(t *testing.T) {
+	w := newWorld(t)
+	maria := w.person("maria")
+	task := maria.file("the task")
+	for _, s := range []string{"a", "b", "c"} {
+		w.agent(s).claim(task)
+		w.agent(s).handoff(task, "handoff from "+s)
+	}
+	q := w.one(`SELECT 'Q-' || id FROM question WHERE task_id = ? AND source = 'retry_cap' AND status = 'open'`, num(task))
+	args := api.DoneArgs{Task: task, Outcome: "it works", Evidence: "ran it"}
+	events := w.count(`SELECT count(*) FROM event`)
+	e := fails(w.agent("d"), api.OpDone, args, api.CodeRefused)
+	if !contains(e.Message, q) || hintIndex(e, "show "+q) != 0 || !hasHint(e, "a person answers "+q+" or closes "+task) {
+		t.Errorf("refusal %q, hints %q: want the question named and its show command first", e.Message, e.Hints)
+	}
+	if got := w.count(`SELECT count(*) FROM event`); got != events || maria.state(task) != api.StateStuck {
+		t.Errorf("the refused done logged %d events and left the task %s", got-events, maria.state(task))
+	}
+	if stuck := ok[api.DigestResult](maria, api.OpDigest, api.DigestArgs{}).Stuck; len(stuck) != 1 {
+		t.Errorf("the digest lists %d stuck tasks after the refused close, want 1", len(stuck))
+	}
+	// The person has seen the problem: their close goes through.
+	if res := ok[api.DoneResult](maria, api.OpDone, args); res.Task.State != api.StateDone {
+		t.Errorf("a person's done of the stuck task: %+v", res)
+	}
+
+	// Waiting on an ordinary question is not being stuck.
+	other := maria.file("another task")
+	maria.ask(other, "Which format?")
+	if res := w.agent("d").done(other); res.Task.State != api.StateDone {
+		t.Errorf("an agent's done of a task that waits on a question: %+v", res)
+	}
+	// Once a person answers the retry-cap question, an agent may close the task again.
+	third := maria.file("a third task")
+	for _, s := range []string{"a", "b", "c"} {
+		w.agent(s).claim(third)
+		w.agent(s).release(third)
+	}
+	fails(w.agent("d"), api.OpDone, api.DoneArgs{Task: third, Outcome: "o", Evidence: "e"}, api.CodeRefused)
+	answerCap()(w, third)
+	w.agent("d").done(third)
 }

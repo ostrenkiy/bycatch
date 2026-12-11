@@ -54,7 +54,7 @@ func TestDetachedOperationAndQueryConnection(t *testing.T) {
 			return rows.Err()
 		})
 		return res, err
-	})
+	}, nil)
 	defer delete(ops, "test_query")
 
 	// The sweep ran before the statement: the expired claim is gone from what it reads.

@@ -79,11 +79,11 @@ func (c *opCtx) add(a *api.AddArgs) (*api.AddResult, error) {
 			return nil, err
 		}
 	}
-	blocks, err := c.existingTasks(a.Blocks)
+	blocks, err := c.blockTargets("--blocks", a.Blocks, 0)
 	if err != nil {
 		return nil, err
 	}
-	blockedBy, err := c.existingTasks(a.BlockedBy)
+	blockedBy, err := c.blockTargets("--blocked-by", a.BlockedBy, 0)
 	if err != nil {
 		return nil, err
 	}
@@ -239,28 +239,19 @@ func (c *opCtx) add(a *api.AddArgs) (*api.AddResult, error) {
 		return nil, err
 	}
 
-	// Rule 5. A task the caller holds has just gained a child, so the caller can no
-	// longer close it. If the claim was a completion check, the check has failed: work
-	// is missing. Otherwise the task was split, which is no failure.
-	if parent != nil && parent.ClaimSession == c.meta.Session {
-		check, err := c.claimCheck(parent.ID)
+	// Rule 5: the caller may have filed it under a task it holds.
+	if parent != nil {
+		got, err := c.gainedChild(parent, id, "filed as")
 		if err != nil {
 			return nil, err
 		}
-		if check != "" {
-			q, err := c.failCheck(parent, releaseData{Child: id}, "work is missing, filed as "+ref(id))
-			if err != nil {
-				return nil, err
-			}
+		res.Raised = raised(res.Raised, got.raised)
+		switch {
+		case got.checkFailed:
 			res.CheckFailed = ref(parent.ID)
-			res.Raised = raised(res.Raised, q)
 			res.Hints = append(res.Hints, fmt.Sprintf("the completion check of %s failed with this new work; it returns to the queue once %s is closed",
 				ref(parent.ID), ref(id)))
-		} else {
-			if err := c.giveBack(parent, evSplit, releaseData{Child: id},
-				fmt.Sprintf("claim given back by %s: split, first child %s", short(c.meta.Session), ref(id))); err != nil {
-				return nil, err
-			}
+		case got.split:
 			res.Split = ref(parent.ID)
 			res.Hints = append(res.Hints, fmt.Sprintf("%s now has children, so your claim on it was given back; to carry on: %s",
 				ref(parent.ID), cmd("claim", ref(id))))
@@ -305,6 +296,34 @@ type report struct {
 	blocks, blockedBy, related []int64
 }
 
+// gained is what rule 5 did when a task gained a live child.
+type gained struct {
+	split, checkFailed bool
+	raised             *api.Question // the retry cap, after a failed check
+}
+
+// gainedChild applies rule 5 to a parent that has just gained the live child child, by
+// add --parent or update --parent; how says which, in a summary: "filed as". When the
+// caller holds the parent it can no longer close it. If the claim was a completion check,
+// the check has failed: work is missing, and that is a bounce. Otherwise the task was
+// split, which is no failure: the claim is given back without a bounce.
+func (c *opCtx) gainedChild(parent *taskRow, child int64, how string) (gained, error) {
+	if parent.ClaimSession != c.meta.Session {
+		return gained{}, nil
+	}
+	check, err := c.claimCheck(parent.ID)
+	if err != nil {
+		return gained{}, err
+	}
+	if check != "" {
+		q, err := c.failCheck(parent, releaseData{Child: child}, "work is missing, "+how+" "+ref(child))
+		return gained{checkFailed: true, raised: q}, err
+	}
+	err = c.giveBack(parent, evSplit, releaseData{Child: child},
+		fmt.Sprintf("claim given back by %s: split, first child %s", short(c.meta.Session), ref(child)))
+	return gained{split: true}, err
+}
+
 // existingTasks parses task ids and checks that each task exists.
 func (c *opCtx) existingTasks(list []string) ([]int64, error) {
 	ids, err := c.taskArgs(list)
@@ -318,6 +337,38 @@ func (c *opCtx) existingTasks(list []string) ([]int64, error) {
 	for _, id := range ids {
 		if rows[id] == nil {
 			return nil, noSuchTask(id)
+		}
+	}
+	return ids, nil
+}
+
+// blockTargets parses the tasks named with --blocks or --blocked-by (flag) and checks
+// each: it must exist, and it must not have been merged into another task. A canceled
+// task blocks nothing, so a link to one that was merged away would let the waiting task
+// be handed out before the work that survived the merge is done. Such a link is
+// refused, naming the survivor. A task that was plainly canceled, or is done, is linked
+// as before: there is no other task its work went to. self is the task the links are
+// made for, when it exists already (update), else 0.
+func (c *opCtx) blockTargets(flag string, list []string, self int64) ([]int64, error) {
+	ids, err := c.taskArgs(list)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := c.tasksByID(ids)
+	if err != nil {
+		return nil, err
+	}
+	for _, id := range ids {
+		switch t := rows[id]; {
+		case t == nil:
+			return nil, noSuchTask(id)
+		case t.DupOf != 0 && t.DupOf == self:
+			return nil, conflict("%s was merged into %s itself; a %s link to it would hold nothing back", ref(id), ref(self), flag).
+				Hint("rerun without %s %s: its work is part of %s now", flag, ref(id), ref(self))
+		case t.DupOf != 0:
+			return nil, conflict("%s was merged into %s; a %s link to it would hold nothing back", ref(id), ref(t.DupOf), flag).
+				Hint("link the task that survived: rerun with %s %s in place of %s %s", flag, ref(t.DupOf), flag, ref(id)).
+				Hint("%s shows it", cmd("show", ref(t.DupOf)))
 		}
 	}
 	return ids, nil
@@ -496,12 +547,19 @@ func (c *opCtx) candidatesError(found []candidate) error {
 	for _, f := range found {
 		e.Candidates = append(e.Candidates, f.api)
 	}
-	for _, f := range found {
-		if f.task.Status != api.StatusCanceled {
-			e.Hint("same work as %s %s: rerun with --dup-of %s, and the report becomes a note on it",
-				ref(f.task.ID), quoted(f.task.Title, 60), ref(f.task.ID))
+	// The first candidate that was not canceled is the one to fold into or to link to.
+	// A canceled one is neither: a report added to it would not be seen again, and
+	// naming it with --related leaves the next candidate to stop the add once more.
+	var standing *candidate
+	for i := range found {
+		if found[i].task.Status != api.StatusCanceled {
+			standing = &found[i]
 			break
 		}
+	}
+	if standing != nil {
+		e.Hint("same work as %s %s: rerun with --dup-of %s, and the report becomes a note on it",
+			ref(standing.task.ID), quoted(standing.task.Title, 60), ref(standing.task.ID))
 	}
 	for _, f := range found {
 		switch f.task.Status {
@@ -512,7 +570,9 @@ func (c *opCtx) candidatesError(found []candidate) error {
 			e.Hint("%s was canceled (%s); if that still holds, there is nothing to file", ref(f.task.ID), line(f.api.Reason, 80))
 		}
 	}
-	e.Hint("separate work that belongs with %s: rerun with --related %s", ref(ids[0]), ref(ids[0]))
+	if standing != nil {
+		e.Hint("separate work that belongs with %s: rerun with --related %s", ref(standing.task.ID), ref(standing.task.ID))
+	}
 	e.Hint("unrelated work: rerun with --new")
 	return e
 }
@@ -548,9 +608,16 @@ func (c *opCtx) addDup(target string, r report) (*api.AddResult, error) {
 	if r.why != "" {
 		body += ": " + r.why
 	}
+	tail := ""
 	if r.forWhom != "" {
-		body += " (reported for " + r.forWhom + ")"
+		tail = " (reported for " + r.forWhom + ")"
 	}
+	// A why at the size limit leaves no room for the rest: it is cut, and whom the
+	// report was for stays.
+	if len(body)+len(tail) > storedTextLimit {
+		body = cutBytes(body, storedTextLimit-len(tail)-len(cutMark))
+	}
+	body += tail
 	note, err := c.insert(`INSERT INTO note(task_id, kind, body, auto, actor, actor_kind, session, created_at)
 	                       VALUES(?, 'progress', ?, 0, ?, ?, ?, ?)`,
 		s.ID, body, c.meta.Actor, c.meta.Kind, c.meta.Session, c.now)

@@ -14,7 +14,7 @@ import (
 var ops = map[string]opSpec{
 	api.OpAdd:          writeOp((*opCtx).add),
 	api.OpClaim:        writeOp((*opCtx).claim),
-	api.OpShow:         readOp((*opCtx).show, showNames),
+	api.OpShow:         readOp((*opCtx).show, checkShow, showNames),
 	api.OpNote:         writeOp((*opCtx).note),
 	api.OpUpdate:       writeOp((*opCtx).update),
 	api.OpDone:         writeOp((*opCtx).done),
@@ -22,12 +22,12 @@ var ops = map[string]opSpec{
 	api.OpCancel:       writeOp((*opCtx).cancel),
 	api.OpAsk:          writeOp((*opCtx).ask),
 	api.OpAnswer:       writeOp((*opCtx).answer),
-	api.OpReady:        readOp((*opCtx).ready, nil),
-	api.OpGroom:        readOp((*opCtx).groom, nil),
-	api.OpDigest:       readOp((*opCtx).digest, nil),
-	api.OpPrime:        readOp((*opCtx).prime, nil),
-	api.OpQuery:        detachedOp((*opCtx).query),
-	api.OpExport:       readOp((*opCtx).export, nil),
+	api.OpReady:        readOp((*opCtx).ready, checkReady, nil),
+	api.OpGroom:        readOp((*opCtx).groom, checkGroom, nil),
+	api.OpDigest:       readOp((*opCtx).digest, checkDigest, nil),
+	api.OpPrime:        readOp((*opCtx).prime, checkPrime, nil),
+	api.OpQuery:        detachedOp((*opCtx).query, checkQuery),
+	api.OpExport:       readOp((*opCtx).export, nil, nil),
 	api.OpSessionStart: writeOp((*opCtx).sessionStart),
 	api.OpSessionEnd:   writeOp((*opCtx).sessionEnd),
 }
@@ -38,8 +38,9 @@ const (
 	// kindWrite: the whole operation is one immediate transaction that starts with
 	// the sweep; the caller's claim on a task is renewed when the operation names it.
 	kindWrite opKind = iota
-	// kindRead: sweep and renewal happen first, in a short write transaction and only
-	// when there is something to do; the operation then runs in one read transaction.
+	// kindRead: the arguments are checked, then sweep and renewal happen, in a short
+	// write transaction and only when there is something to do; the operation then
+	// runs in one read transaction.
 	kindRead
 	// kindDetached: as kindRead for the sweep, then no transaction: the operation
 	// uses a connection of its own (c.proj.queryDB).
@@ -54,23 +55,35 @@ type opSpec struct {
 	// them has its claim renewed before the read. Write operations record the tasks
 	// they name as they go (c.taskArg).
 	names func(args any) []int64
+	// check is what a read or detached operation refuses from its arguments alone.
+	// Dispatch asks before the sweep and the renewal, which are committed on their own
+	// ahead of the read: an operation refused for its arguments then writes nothing,
+	// whichever kind it is. A write operation checks as it goes, inside its one
+	// transaction, which a refusal rolls back.
+	check func(args any) error
 }
 
 func writeOp[A, R any](run func(*opCtx, *A) (*R, error)) opSpec {
-	return newOp(kindWrite, run, nil)
+	return newOp(kindWrite, run, nil, nil)
 }
 
-func readOp[A, R any](run func(*opCtx, *A) (*R, error), names func(*A) []int64) opSpec {
-	return newOp(kindRead, run, names)
+func readOp[A, R any](run func(*opCtx, *A) (*R, error), check func(*A) error, names func(*A) []int64) opSpec {
+	return newOp(kindRead, run, check, names)
 }
 
-func detachedOp[A, R any](run func(*opCtx, *A) (*R, error)) opSpec {
-	return newOp(kindDetached, run, nil)
+func detachedOp[A, R any](run func(*opCtx, *A) (*R, error), check func(*A) error) opSpec {
+	return newOp(kindDetached, run, check, nil)
 }
 
-func newOp[A, R any](kind opKind, run func(*opCtx, *A) (*R, error), names func(*A) []int64) opSpec {
+func newOp[A, R any](kind opKind, run func(*opCtx, *A) (*R, error), check func(*A) error, names func(*A) []int64) opSpec {
 	return opSpec{
 		kind: kind,
+		check: func(args any) error {
+			if check == nil {
+				return nil
+			}
+			return check(args.(*A))
+		},
 		decode: func(raw json.RawMessage) (any, error) {
 			a := new(A)
 			if err := decodeStrict(raw, a); err != nil {

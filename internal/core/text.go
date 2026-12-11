@@ -1,9 +1,13 @@
 package core
 
 import (
+	"bytes"
+	"encoding/json"
 	"fmt"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/ostrenkiy/tq/internal/store"
 )
 
 // Stored text (DESIGN section 5, "Text that is stored"). Every text an operation stores
@@ -19,6 +23,22 @@ import (
 // answer, evidence, a reason) holds line breaks and tabs and no other control
 // character; CRLF line ends are stored as LF. Surrounding white space is trimmed from
 // both kinds. Apart from that the text is the caller's and is stored as written.
+//
+// Each kind has a size limit, checked here with the rest. A single-line field holds at
+// most maxLineChars characters. A multi-line field holds at most storedTextLimit bytes,
+// a quarter of the largest value the query connection reads (store.QueryValueLimit):
+// query must read every stored text back, and SQLite holds a whole row it sorts (the
+// ready view sorts rows of tasks) to that limit too, so a row of several long fields,
+// a why and an evidence, has to fit as well. What the engine writes on its own from
+// such texts (a merge note, an event's data) is cut to the same limit with the cut mark
+// (fitStored, fitData) rather than failing the operation.
+
+const (
+	// maxLineChars is the most characters a single-line field holds.
+	maxLineChars = 1000
+	// storedTextLimit is the most bytes any stored text holds: 256 KiB.
+	storedTextLimit = store.QueryValueLimit / 4
+)
 
 // isControl reports whether r is a control character: Unicode category Cc, which is C0
 // (U+0000 to U+001F), DEL (U+007F) and C1 (U+0080 to U+009F).
@@ -56,6 +76,10 @@ func oneLine(what, s, more string) (string, error) {
 				Hint("%s", noControlHint)
 		}
 	}
+	if n := utf8.RuneCountInString(s); n > maxLineChars {
+		return "", usage("%s is %d characters long; a field of one line holds at most %d", what, n, maxLineChars).
+			Hint("%s", more)
+	}
 	return s, nil
 }
 
@@ -71,7 +95,89 @@ func multiLine(what, s string) (string, error) {
 				Hint("%s", noControlHint)
 		}
 	}
+	if len(s) > storedTextLimit {
+		return "", usage("%s is %s long; stored text holds at most %s", what, size(len(s)), size(storedTextLimit)).
+			Hint("shorten it: keep what the next reader needs, and point to a file in the repository for the rest")
+	}
 	return s, nil
+}
+
+// fitStored cuts a text the engine composed from stored texts, such as a merge note, to
+// what a stored text may hold, and marks the cut.
+func fitStored(s string) string {
+	if len(s) <= storedTextLimit {
+		return s
+	}
+	return cutBytes(s, storedTextLimit-len(cutMark))
+}
+
+// fitData returns an event's data, encoded, at most limit bytes long. Data that is longer
+// carries the texts of the operation (an evidence, a why that was replaced, criteria):
+// the longest strings in it are cut, each to the same length and with the cut mark, as
+// little as makes it fit. Encoding can lengthen a text (a line break is two bytes in
+// JSON), so the length is found by trying. The keys of an object come out in sorted
+// order; readers decode by name.
+func fitData(data []byte, limit int) []byte {
+	if len(data) <= limit {
+		return data
+	}
+	dec := json.NewDecoder(bytes.NewReader(data))
+	dec.UseNumber()
+	var v any
+	if err := dec.Decode(&v); err != nil {
+		return data
+	}
+	longest := 0
+	capStrings(v, func(s string) string {
+		longest = max(longest, len(s))
+		return s
+	})
+	// The largest cap at which the encoding fits. Encoding is no shorter for a larger
+	// cap, so the search is a bisection.
+	var best []byte
+	lo, hi := 0, longest
+	for lo <= hi {
+		mid := lo + (hi-lo)/2
+		b, err := json.Marshal(capStrings(v, func(s string) string {
+			if len(s) <= mid {
+				return s
+			}
+			return cutBytes(s, max(mid-len(cutMark), 0))
+		}))
+		if err == nil && len(b) <= limit {
+			best, lo = b, mid+1
+		} else {
+			hi = mid - 1
+		}
+	}
+	if best == nil {
+		// Only data with no room even for the marks lands here: more than limit bytes of
+		// numbers and keys. No operation writes such data.
+		return []byte(`{}`)
+	}
+	return best
+}
+
+// capStrings returns a copy of a decoded JSON value with f applied to every string in
+// it, keys excepted.
+func capStrings(v any, f func(string) string) any {
+	switch x := v.(type) {
+	case string:
+		return f(x)
+	case map[string]any:
+		out := make(map[string]any, len(x))
+		for k, e := range x {
+			out[k] = capStrings(e, f)
+		}
+		return out
+	case []any:
+		out := make([]any, len(x))
+		for i, e := range x {
+			out[i] = capStrings(e, f)
+		}
+		return out
+	}
+	return v
 }
 
 // noControlHint is the next step for a text that was refused for a control character.

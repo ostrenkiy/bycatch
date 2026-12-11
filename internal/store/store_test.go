@@ -669,9 +669,9 @@ func TestBoundTimeBecomesUnixSeconds(t *testing.T) {
 	}
 }
 
-// Closing a connection that wrote refreshes the planner's statistics; one that only
-// read leaves the file alone.
-func TestCloseOptimizesAfterWrites(t *testing.T) {
+// The store never gathers planner statistics (see Close): after a connection wrote
+// enough for PRAGMA optimize to have wanted them and closed, the file holds none.
+func TestCloseGathersNoStatistics(t *testing.T) {
 	ctx := context.Background()
 	path := Path(t.TempDir(), "p")
 	s, err := Open(ctx, path)
@@ -688,12 +688,9 @@ func TestCloseOptimizesAfterWrites(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	// The planner has to have wanted statistics for optimize to gather them.
+	// A query the planner would have wanted statistics for.
 	if got := readInt(t, s, `SELECT count(*) FROM task WHERE status = 'open' AND priority = 2`); got != 400 {
 		t.Fatalf("seeded %d tasks", got)
-	}
-	if !s.wrote.Load() {
-		t.Fatal("the store does not know it wrote")
 	}
 	if err := s.Close(); err != nil {
 		t.Fatal(err)
@@ -704,11 +701,47 @@ func TestCloseOptimizesAfterWrites(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer r.Close()
-	if r.wrote.Load() {
-		t.Error("opening an existing store counts as a write")
+	if got := readInt(t, r, `SELECT count(*) FROM sqlite_master WHERE name LIKE 'sqlite_stat%'`); got != 0 {
+		t.Errorf("closing a connection that wrote left %d statistics tables in the file", got)
 	}
-	if got := readInt(t, r, `SELECT count(*) FROM sqlite_master WHERE name = 'sqlite_stat1'`); got != 1 {
-		t.Errorf("no statistics table after closing a connection that wrote (found %d)", got)
+}
+
+// Statistics somebody else left in the file (an older build's PRAGMA optimize, an
+// ANALYZE run by hand) are dropped when the store is opened, and the connection Open
+// returns plans without them.
+func TestOpenDiscardsStatistics(t *testing.T) {
+	ctx := context.Background()
+	path := Path(t.TempDir(), "p")
+	s, err := Open(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Write(ctx, func(tx Tx) error {
+		if _, err := tx.ExecContext(ctx, insertTask, "the only task"); err != nil {
+			return err
+		}
+		_, err := tx.ExecContext(ctx, "ANALYZE")
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if got := readInt(t, s, `SELECT count(*) FROM sqlite_stat1 WHERE tbl = 'task'`); got == 0 {
+		t.Fatal("ANALYZE recorded nothing about the task table")
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	r, err := Open(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	if got := readInt(t, r, `SELECT count(*) FROM sqlite_master WHERE name LIKE 'sqlite_stat%'`); got != 0 {
+		t.Errorf("%d statistics tables are left after opening the store", got)
+	}
+	if got := readInt(t, r, `SELECT count(*) FROM task`); got != 1 {
+		t.Errorf("the store holds %d tasks after its statistics were dropped, want 1", got)
 	}
 }
 

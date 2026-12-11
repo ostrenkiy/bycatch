@@ -204,7 +204,7 @@ func (c *opCtx) merge(t, s *taskRow, d *cancelData, res *api.CancelResult) error
 	if t.Why != "" {
 		body += " — " + t.Why
 	}
-	note, err := c.writeNote(s.ID, api.NoteProgress, body, true)
+	note, err := c.writeNote(s.ID, api.NoteProgress, fitStored(body), true)
 	d.Note = note
 	return err
 }

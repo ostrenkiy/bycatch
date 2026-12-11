@@ -364,3 +364,33 @@ func num0(id string) int64 {
 	}
 	return num(id)
 }
+
+// The hints of the stop are commands to rerun, so they name a candidate the rerun works
+// on: one that was not canceled. Naming a canceled one with --related would leave the
+// next candidate to stop the add again, and --dup-of refuses it. With only canceled
+// candidates neither hint is given.
+func TestRule8HintsNameACandidateThatStands(t *testing.T) {
+	w := newWorld(t)
+	a := w.agent("s1")
+	dropped := a.file("Rewrite the login tests")
+	a.cancel(dropped, "too big")
+	open := a.file("Fix flaky login test")
+	report := api.AddArgs{Title: "Login test is flaky", DoneWhen: []string{"it passes 50 times"}}
+
+	w.ranker.strong(report.Title, dropped, open) // the canceled one scores best
+	e := fails(a, api.OpAdd, report, api.CodeCandidates)
+	if e.Candidates[0].ID != dropped {
+		t.Fatalf("candidates %+v, want the canceled one first", e.Candidates)
+	}
+	if !hasHint(e, "--dup-of "+open) || !hasHint(e, "--related "+open) || hasHint(e, "--related "+dropped) || hasHint(e, "--dup-of "+dropped) {
+		t.Errorf("hints %q: --dup-of and --related must name %s, not the canceled %s", e.Hints, open, dropped)
+	}
+	// Following the hint gets past the candidate it names; the canceled one, which no
+	// flag names, is what --new is for.
+	withRelated := report
+	withRelated.Related = []string{open}
+	e = fails(a, api.OpAdd, withRelated, api.CodeCandidates)
+	if hasHint(e, "--related") || hasHint(e, "--dup-of") || !hasHint(e, "--new") || !hasHint(e, dropped+" was canceled (too big)") {
+		t.Errorf("hints with only a canceled candidate left: %q", e.Hints)
+	}
+}

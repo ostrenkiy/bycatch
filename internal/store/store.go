@@ -9,7 +9,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"sync/atomic"
 	"time"
 
 	"modernc.org/sqlite"
@@ -23,10 +22,6 @@ import (
 // the operation fails as unavailable. It also bounds the switch to WAL on first open,
 // which SQLite's busy handler does not cover.
 const BusyTimeout = 10 * time.Second
-
-// optimizeTimeout bounds PRAGMA optimize at close. Refreshing planner statistics is
-// opportunistic: a process that is exiting must not queue behind other writers for it.
-const optimizeTimeout = 200 * time.Millisecond
 
 // Path is the one definition of where a project's store lives: the file named after the
 // product, with the extension .db, in a directory of its own under the data directory.
@@ -79,9 +74,8 @@ type Tx interface {
 // Store is one project's SQLite file, opened for reading and writing through a single
 // connection. It is safe for concurrent use: transactions queue on that connection.
 type Store struct {
-	db    *sql.DB
-	path  string
-	wrote atomic.Bool
+	db   *sql.DB
+	path string
 }
 
 // Open opens the store at path, creating the file, its directories and the schema when
@@ -98,24 +92,129 @@ func Open(ctx context.Context, path string) (*Store, error) {
 	if err := os.MkdirAll(filepath.Dir(abs), 0o700); err != nil {
 		return nil, openError(abs, err)
 	}
-	db, err := sql.Open("sqlite", dsn(abs, false))
+	s, err := connect(abs)
 	if err != nil {
 		return nil, openError(abs, err)
+	}
+	// A file somebody else made, or a newer version of this program, is refused before
+	// anything is written to it: the switch to write-ahead logging below is stored in
+	// the file.
+	if err := s.refuseForeign(ctx, s.db); err != nil {
+		s.db.Close()
+		return nil, wrapOpen(ctx, abs, err)
+	}
+	if err := s.ensureWAL(ctx); err != nil {
+		s.db.Close()
+		return nil, wrapOpen(ctx, abs, err)
+	}
+	if err := s.migrate(ctx); err != nil {
+		s.db.Close()
+		return nil, wrapOpen(ctx, abs, err)
+	}
+	dropped, err := s.discardStatistics(ctx)
+	if err != nil {
+		s.db.Close()
+		return nil, wrapOpen(ctx, abs, err)
+	}
+	if dropped {
+		// This connection read the statistics with the schema, before it dropped
+		// them, and would go on planning with them. A new connection has none.
+		s.db.Close()
+		if s, err = connect(abs); err != nil {
+			return nil, openError(abs, err)
+		}
+	}
+	return s, nil
+}
+
+// connect opens the one connection of a Store without reading the file.
+func connect(abs string) (*Store, error) {
+	db, err := sql.Open("sqlite", dsn(abs, false))
+	if err != nil {
+		return nil, err
 	}
 	// One connection: every transaction of this process queues on it, the pragmas in
 	// the connection string are the only per-connection state, and there is one page
 	// cache.
 	db.SetMaxOpenConns(1)
-	s := &Store{db: db, path: abs}
-	if err := s.ensureWAL(ctx); err != nil {
-		db.Close()
-		return nil, wrapOpen(ctx, abs, err)
+	return &Store{db: db, path: abs}, nil
+}
+
+// discardStatistics removes the query planner's statistics tables when the file holds
+// any, and reports whether it did. The store gathers none (see Close), so these were
+// left by something else: an older build's PRAGMA optimize, or an ANALYZE somebody ran
+// on the file. They describe the store as it was then (one task, perhaps), every
+// connection plans with them for as long as they are there, and against a table said to
+// hold one row SQLite reads the whole table rather than look a row up by id, a choice no
+// hint in a statement can overrule. Dropping the tables changes the schema version of
+// the file, so every other connection to it, a long-lived server's included, reads the
+// schema again and forgets the statistics too.
+func (s *Store) discardStatistics(ctx context.Context) (bool, error) {
+	const find = `SELECT name FROM sqlite_master WHERE type = 'table' AND name GLOB 'sqlite_stat[1-4]'`
+	var name string
+	if err := s.db.QueryRowContext(ctx, find+` LIMIT 1`).Scan(&name); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return false, nil
+		}
+		return false, err
 	}
-	if err := s.migrate(ctx); err != nil {
-		db.Close()
-		return nil, wrapOpen(ctx, abs, err)
+	dropped := false
+	err := s.Write(ctx, func(tx Tx) error {
+		rows, err := tx.QueryContext(ctx, find)
+		if err != nil {
+			return err
+		}
+		var names []string
+		for rows.Next() {
+			if err := rows.Scan(&name); err != nil {
+				rows.Close()
+				return err
+			}
+			names = append(names, name)
+		}
+		if err := rows.Close(); err != nil {
+			return err
+		}
+		for _, n := range names {
+			// The names matched the pattern above: no quoting is needed.
+			if _, err := tx.ExecContext(ctx, "DROP TABLE "+n); err != nil {
+				return err
+			}
+			dropped = true
+		}
+		return nil
+	})
+	return dropped && err == nil, err
+}
+
+// refuseForeign says whether the file is one this program must leave alone: a database
+// something else created, or a store of a schema version this build does not know. It
+// only reads. A file that does not exist yet, or is empty, is fine.
+func (s *Store) refuseForeign(ctx context.Context, q Queryer) error {
+	v, err := userVersion(ctx, q)
+	if err != nil {
+		return err
 	}
-	return s, nil
+	switch {
+	case v == SchemaVersion:
+		return nil
+	case v > SchemaVersion:
+		return api.Errorf(api.CodeInternal,
+			"the store has schema version %d and this program knows version %d", v, SchemaVersion).
+			Hint("use the newer version of the program that last wrote this store")
+	case v != 0:
+		return api.Errorf(api.CodeInternal, "the store has schema version %d, which no release wrote", v).
+			Hint("restore the store file from a copy, or move it away to start a new backlog")
+	}
+	var objects int
+	if err := q.QueryRowContext(ctx, `SELECT count(*) FROM sqlite_master`).Scan(&objects); err != nil {
+		return err
+	}
+	if objects != 0 {
+		return api.Errorf(api.CodeInternal, "the file is a database that this program did not create").
+			Hint("move the file away, or point the data directory somewhere else")
+	}
+	return nil
 }
 
 // Path is the absolute path of the store file.
@@ -206,33 +305,18 @@ func (s *Store) migrate(ctx context.Context) error {
 		return nil
 	}
 	return s.Write(ctx, func(tx Tx) error {
-		v, err := userVersion(ctx, tx)
-		if err != nil {
+		// Checked again under the write lock: another process may have created the
+		// schema, or a foreign one, since Open looked.
+		if err := s.refuseForeign(ctx, tx); err != nil {
 			return err
 		}
-		switch {
-		case v == SchemaVersion:
-			return nil
-		case v > SchemaVersion:
-			return api.Errorf(api.CodeInternal,
-				"the store has schema version %d and this program knows version %d", v, SchemaVersion).
-				Hint("use the newer version of the program that last wrote this store")
-		case v != 0:
-			return api.Errorf(api.CodeInternal, "the store has schema version %d, which no release wrote", v).
-				Hint("restore the store file from a copy, or move it away to start a new backlog")
-		}
-		var objects int
-		if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM sqlite_master`).Scan(&objects); err != nil {
+		if v, err := userVersion(ctx, tx); err != nil || v == SchemaVersion {
 			return err
-		}
-		if objects != 0 {
-			return api.Errorf(api.CodeInternal, "the file is a database that this program did not create").
-				Hint("move the file away, or point the data directory somewhere else")
 		}
 		if _, err := tx.ExecContext(ctx, Schema); err != nil {
 			return fmt.Errorf("create schema: %w", err)
 		}
-		_, err = tx.ExecContext(ctx, fmt.Sprintf("PRAGMA user_version = %d", SchemaVersion))
+		_, err := tx.ExecContext(ctx, fmt.Sprintf("PRAGMA user_version = %d", SchemaVersion))
 		return err
 	})
 }
@@ -271,7 +355,6 @@ func (s *Store) Write(ctx context.Context, fn func(tx Tx) error) (err error) {
 		// transaction whose commit fails or whose context has ended.
 		return Classify(ctx, err)
 	}
-	s.wrote.Store(true)
 	return nil
 }
 
@@ -299,14 +382,15 @@ func (s *Store) Peek(ctx context.Context, query string, args ...any) *sql.Row {
 	return s.db.QueryRowContext(ctx, query, args...)
 }
 
-// Close closes the connection. A connection that wrote first lets SQLite refresh the
-// statistics its query planner uses, as SQLite advises for short-lived connections.
+// Close closes the connection and nothing more. The store never gathers statistics for
+// SQLite's query planner: no PRAGMA optimize here (DESIGN section 2 asked for it "before
+// closing a connection that wrote"; that line is withdrawn) and no ANALYZE anywhere.
+// Statistics are stored in the file and outlive whoever wrote them: gathered on a store
+// of one task they said "one row" about every table to every later connection, and a
+// long-lived server never reloads them at all, so the same statement got different plans
+// in different processes. The statements pin their own plans instead (join order and
+// index by name), and a test checks them under statistics that lie in both directions.
 func (s *Store) Close() error {
-	if s.wrote.Load() {
-		ctx, cancel := context.WithTimeout(context.Background(), optimizeTimeout)
-		_, _ = s.db.ExecContext(ctx, "PRAGMA optimize")
-		cancel()
-	}
 	return s.db.Close()
 }
 
@@ -605,8 +689,14 @@ func wrapOpen(ctx context.Context, path string, err error) error {
 }
 
 func openError(path string, err error) error {
-	return api.Errorf(api.CodeInternal, "cannot open the store at %s: %v", path, err).
-		Hint("check that the directory exists and that this user may write to it")
+	e := api.Errorf(api.CodeInternal, "cannot open the store at %s: %v", path, err)
+	switch primaryCode(err) {
+	case sqlite3.SQLITE_NOTADB, sqlite3.SQLITE_CORRUPT:
+		// The directory is fine; the file is not a store, or no longer a whole one.
+		return e.Hint("restore the store file from a copy, or move it away to start a new backlog").
+			Hint("or point the data directory somewhere else")
+	}
+	return e.Hint("check that the directory exists and that this user may write to it")
 }
 
 func queryText(ctx context.Context, db *sql.DB, query string) (string, error) {

@@ -651,3 +651,180 @@ func TestStoredTextColumnsCoverTheSchema(t *testing.T) {
 		t.Errorf("the schema has %d tables; the list of tables here was written for 11", n)
 	}
 }
+
+// Decided with the design owner: every stored text can be read back with query, whose
+// values, and the whole rows it sorts, are at most store.QueryValueLimit (1 MiB), so
+// that SELECT * on any view works whatever was written. A multi-line field holds at
+// most 256 KiB, which leaves room for a row of several; one over that is a usage error
+// that names the field and the limit. Single-line fields had no limit before; they hold at most 1000 characters.
+// What the engine derives from such texts (a merge note, an event's data) is cut to the
+// limit, with the cut mark, and the operation goes through.
+
+// atLimit returns a multi-line text of exactly n bytes, with line breaks and tabs in it
+// so that its JSON encoding is longer than the text.
+func atLimit(n int) string {
+	body := strings.Repeat("a\n\tb", n/4+1)
+	return "x" + body[:n-2] + "x"
+}
+
+// lineAtLimit is a single-line text of n characters, each two bytes long: the limit
+// counts characters.
+func lineAtLimit(n int) string { return strings.Repeat("é", n) }
+
+func TestEveryStoredTextFieldHasASizeLimit(t *testing.T) {
+	tw := newTextWorld(t)
+	before := tw.w.snapshot()
+	types := argumentTypes(t)
+	checked := map[string]int{}
+	for _, op := range api.Ops {
+		typ := types[op]
+		base := tw.valid(op)
+		for _, f := range textFields(t, typ) {
+			key := typ.Name() + "." + f.Name
+			rule := argumentFields[key]
+			var text, limit string
+			switch rule.kind {
+			case singleLine:
+				text, limit = lineAtLimit(maxLineChars+1), "1000"
+			case manyLines:
+				text, limit = atLimit(storedTextLimit+1), "256 KiB"
+			case word:
+				text = strings.Repeat("w", maxLineChars+1)
+			default:
+				continue
+			}
+			checked[rule.kind]++
+			e := tw.refuse(t, op, withText(base, f, text), before)
+			if e == nil {
+				t.Errorf("  (%s over the limit)", key)
+				continue
+			}
+			if rule.kind == word {
+				continue
+			}
+			if !contains(e.Message, rule.name) || !contains(e.Message, limit) {
+				t.Errorf("%s over the limit: the error %q does not name the field as %q and the limit %s", key, e.Message, rule.name, limit)
+			}
+			if len(e.Message)+len(strings.Join(e.Hints, "")) > 1000 {
+				t.Errorf("%s over the limit: the error carries the text (%d bytes)", key, len(e.Message))
+			}
+		}
+	}
+	if checked[singleLine] < 20 || checked[manyLines] < 10 || checked[word] != 3 {
+		t.Errorf("fields checked by kind: %v", checked)
+	}
+}
+
+// Every operation goes through with each of its text fields at the limit, and what it
+// stored, its own texts and the texts it derived, can all be read back with query.
+func TestStoredTextAtTheLimitCanBeQueried(t *testing.T) {
+	types := argumentTypes(t)
+	for _, op := range api.Ops {
+		tw := newTextWorld(t)
+		args := tw.valid(op)
+		for _, f := range textFields(t, types[op]) {
+			switch argumentFields[types[op].Name()+"."+f.Name].kind {
+			case singleLine:
+				args = withText(args, f, lineAtLimit(maxLineChars))
+			case manyLines:
+				args = withText(args, f, atLimit(storedTextLimit))
+			}
+		}
+		raw, err := json.Marshal(args)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := tw.w.hub.Dispatch(context.Background(), testProject, op, tw.agent.meta, raw); err != nil {
+			t.Errorf("%s with every text at the limit: %v", op, err)
+			continue
+		}
+		checkStoredSizes(t, tw.w, op)
+	}
+}
+
+// What the engine writes on its own from texts at the limit is cut to fit, visibly.
+func TestDerivedTextIsCutToTheLimit(t *testing.T) {
+	w := newWorld(t)
+	a := w.agent("s1")
+	big := atLimit(storedTextLimit)
+
+	// The note a merge writes on the survivor: "merged T-2: <title> — <why>".
+	survivor := a.file("Fix the login test")
+	merged := a.file("Login test fails randomly", withWhy(big))
+	a.merge(merged, survivor)
+	body := w.one(`SELECT body FROM note WHERE task_id = ? AND auto = 1 AND kind = 'progress'`, num(survivor))
+	if len(body) > storedTextLimit || !strings.HasPrefix(body, "merged "+merged+": Login test fails randomly — x") || !strings.HasSuffix(body, cutMark) {
+		t.Errorf("merge note: %d bytes, %q…%q", len(body), cut(body, 60), body[max(len(body)-20, 0):])
+	}
+
+	// The note add --dup-of writes: whom it was reported for stays when the why is cut.
+	res := a.add(api.AddArgs{Title: "Login is flaky", Why: big, For: "maria", DupOf: survivor})
+	body = w.one(`SELECT body FROM note WHERE id = ?`, res.Noted.NoteID)
+	if len(body) > storedTextLimit || !strings.HasSuffix(body, cutMark+" (reported for maria)") {
+		t.Errorf("folded report: %d bytes, ends %q", len(body), body[max(len(body)-40, 0):])
+	}
+
+	// Event data: an update that replaces a why at the limit and adds a criterion at the
+	// limit records both, cut; the criterion numbers it records still read back.
+	task := a.file("Rewrite the importer", withWhy(big))
+	a.update(api.UpdateArgs{Task: task, Why: ptr(atLimit(storedTextLimit - 1)), AddDoneWhen: []string{big}})
+	data := w.one(`SELECT data FROM event WHERE task_id = ? AND op = 'update'`, num(task))
+	var d updateData
+	if err := json.Unmarshal([]byte(data), &d); err != nil {
+		t.Fatalf("update event data does not decode: %v", err)
+	}
+	if len(data) > storedTextLimit || !strings.Contains(data, cutMark) || !equal(d.Changed, []string{"why", "done-when"}) ||
+		len(d.CriteriaAdded) != 1 || d.CriteriaAdded[0] != 2 {
+		t.Errorf("update event: %d bytes, changed %v, criteria added %v", len(data), d.Changed, d.CriteriaAdded)
+	}
+	a.update(api.UpdateArgs{Task: task, DropDoneWhen: []int{2}})
+	a.update(api.UpdateArgs{Task: task, DropDoneWhen: []int{2}}) // a retry: number 2 is known as dropped
+
+	// Done with evidence at the limit, then reopen with a reason at the limit: each
+	// event carries the long texts, cut.
+	a.claim(task)
+	ok[api.DoneResult](a, api.OpDone, api.DoneArgs{Task: task, Outcome: lineAtLimit(maxLineChars), Evidence: big})
+	// A row with a why and an evidence at the limit still sorts whole.
+	checkStoredSizes(t, w, "done with a long why and evidence")
+	a.reopen(task, big)
+	for _, op := range []string{"done", "reopen"} {
+		data := w.one(`SELECT data FROM event WHERE task_id = ? AND op = ?`, num(task), op)
+		if len(data) > storedTextLimit || !strings.Contains(data, cutMark) {
+			t.Errorf("%s event: %d bytes", op, len(data))
+		}
+	}
+	// The outcome, short beside the evidence, is kept whole.
+	if got := w.one(`SELECT json_extract(data, '$.outcome') FROM event WHERE task_id = ? AND op = 'done'`, num(task)); got != lineAtLimit(maxLineChars) {
+		t.Errorf("the outcome in the done event was cut to %d bytes", len(got))
+	}
+	checkStoredSizes(t, w, "the derived texts")
+}
+
+// checkStoredSizes holds a store to the limit: no text column holds more than query can
+// read, every event's data is JSON, and every view and full-text table reads whole,
+// ready too, whose ORDER BY sorts whole rows of tasks.
+func checkStoredSizes(t *testing.T, w *world, after string) {
+	t.Helper()
+	for _, c := range storedTextColumns {
+		if n := w.count(`SELECT count(*) FROM `+c.table+` WHERE length(CAST(`+c.column+` AS BLOB)) > ?`, storedTextLimit); n != 0 {
+			t.Errorf("after %s: %s.%s holds %d values over the limit", after, c.table, c.column, n)
+		}
+	}
+	if n := w.count(`SELECT count(*) FROM event WHERE NOT json_valid(data)`); n != 0 {
+		t.Errorf("after %s: %d events whose data is not JSON", after, n)
+	}
+	a := w.agent("reader")
+	views := strings.Split(strings.ReplaceAll(queryViews, " and ", ", "), ", ")
+	var stmts []string
+	for _, v := range append(views, "task_search", "lesson_search") {
+		stmts = append(stmts, "SELECT * FROM "+v)
+	}
+	// Statements that sort whole rows, the widest ones included.
+	stmts = append(stmts, "SELECT * FROM tasks ORDER BY title", "SELECT * FROM notes ORDER BY created_at, body",
+		"SELECT * FROM events ORDER BY summary")
+	for _, sql := range stmts {
+		if _, e := call[api.QueryResult](a, api.OpQuery, api.QueryArgs{SQL: sql, Limit: 1000}); e != nil {
+			t.Errorf("after %s: %s: %s", after, sql, e.Message)
+		}
+	}
+}

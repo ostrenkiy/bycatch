@@ -146,9 +146,9 @@ func TestTimingOnASeededStore(t *testing.T) {
 				}
 			}
 
-			// As Fill leaves it: closing the store let SQLite gather what statistics it
-			// wanted. Then with full statistics, as after ANALYZE: the plans must be
-			// good either way.
+			// As Fill leaves it: without planner statistics, which the store never
+			// gathers. Then with true statistics, as after somebody's ANALYZE on this
+			// connection: the plans must be good either way.
 			report("as seeded", measure("a"))
 			if err := p.st.Write(ctx, func(tx store.Tx) error {
 				_, err := tx.ExecContext(ctx, "ANALYZE")

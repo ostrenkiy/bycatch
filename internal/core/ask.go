@@ -71,9 +71,14 @@ func (c *opCtx) ask(a *api.AskArgs) (*api.AskResult, error) {
 		}
 	}
 	if t != nil && t.closed() {
+		// Reopening a done task needs the reason; undoing a cancel does not.
+		reopen := cmd("reopen", ref(t.ID))
+		if t.Status == api.StatusDone {
+			reopen = cmd("reopen", ref(t.ID), "--because", someText)
+		}
 		return nil, conflict("%s is %s; a question on a closed task is never shown to anyone", ref(t.ID), t.Status).
 			Hint("ask it without a task: %s", cmd("ask", someText, "--general")).
-			Hint("%s makes the task live again first", cmd("reopen", ref(t.ID)))
+			Hint("%s makes the task live again first", reopen)
 	}
 
 	// The same question again on the same task is a retry, not a second question.
@@ -91,6 +96,20 @@ func (c *opCtx) ask(a *api.AskArgs) (*api.AskResult, error) {
 		res.Parked = ref(t.ID)
 	}
 	if existing != 0 {
+		// Nothing is asked twice, but the caller's claim is parked on the question
+		// all the same: somebody else may have asked it while this session held the
+		// task, and the task waits on a person either way.
+		if t != nil && t.ClaimSession == c.meta.Session {
+			c.touchedState()
+			if err := c.giveBack(t, evPark, releaseData{Question: existing},
+				fmt.Sprintf("parked by %s on %s", short(c.meta.Session), qref(existing))); err != nil {
+				return nil, err
+			}
+			res.Released = true
+			if err := c.exec(`UPDATE task SET updated_at = ? WHERE id = ?`, c.now, t.ID); err != nil {
+				return nil, err
+			}
+		}
 		q, err := c.question(existing)
 		if err != nil {
 			return nil, err

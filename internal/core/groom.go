@@ -120,8 +120,10 @@ func (p pending) holdsTask() bool {
 // sqlNeedsPerson is the open_questions view read from the tables: unanswered, and about
 // no task or about a live one. It has no ORDER BY: the rows are few and are sorted
 // here, which leaves the planner no reason to walk every question ever asked in id
-// order instead of using the index on the status.
-const sqlNeedsPerson = questionSelect + ` WHERE q.status = 'open' AND (q.task_id IS NULL OR t.status IN ('open','active'))`
+// order instead of using the index on the status. The index is named all the same, so
+// that no statistics left in the file can talk the planner into reading every question.
+const sqlNeedsPerson = questionCols + ` FROM question q INDEXED BY question_open LEFT JOIN task t ON t.id = q.task_id
+ WHERE q.status = 'open' AND (q.task_id IS NULL OR t.status IN ('open','active'))`
 
 // needsPerson loads the questions that need a person now, oldest first, each with its
 // impact. Grooming, the digest and the session briefing all start from this list.
@@ -170,12 +172,19 @@ func (c *opCtx) stuckReason(task int64) (string, error) {
 	return tallyBounces(bs).inWords(), nil
 }
 
+func checkGroom(a *api.GroomArgs) error {
+	if a.Limit < 0 {
+		return usage("a limit cannot be negative").Hint("leave --limit out for the default of %d", defaultGroomLimit)
+	}
+	return nil
+}
+
 // groom lists the findings: those an agent can fix first, which make up Total, then
 // those that wait on a person, which count in Waiting only. Limit bounds the list, not
 // the counts.
 func (c *opCtx) groom(a *api.GroomArgs) (*api.GroomResult, error) {
-	if a.Limit < 0 {
-		return nil, usage("a limit cannot be negative").Hint("leave --limit out for the default of %d", defaultGroomLimit)
+	if err := checkGroom(a); err != nil {
+		return nil, err
 	}
 	room := a.Limit
 	if room == 0 {
@@ -266,7 +275,7 @@ func (c *opCtx) groom(a *api.GroomArgs) (*api.GroomResult, error) {
 	}
 
 	// Orphaned: where the parent was merged away and the survivor is live, moving the
-	// task under the survivor is the first thing to consider.
+	// task under the survivor is the first thing to consider, where that is possible.
 	orphans := fix.Orphans[:take(len(fix.Orphans))]
 	ids = ids[:0]
 	for _, o := range orphans {
@@ -282,8 +291,16 @@ func (c *opCtx) groom(a *api.GroomArgs) (*api.GroomResult, error) {
 		f := api.Finding{Kind: api.FindingOrphaned, IDs: []string{id}}
 		if o.Into != 0 {
 			f.Reason = fmt.Sprintf("parent %s was merged into %s", ref(o.Parent), ref(o.Into))
+			// Offered only when the command would run: the survivor may be the orphan
+			// itself or a task under it (a goal merged into its own child).
 			if s := rows[o.Into]; s != nil && s.live() {
-				f.Suggest = append(f.Suggest, cmd("update", id, "--parent", ref(o.Into)))
+				loop, err := c.wouldLoop(o.Into, o.Task)
+				if err != nil {
+					return nil, err
+				}
+				if !loop {
+					f.Suggest = append(f.Suggest, cmd("update", id, "--parent", ref(o.Into)))
+				}
 			}
 		} else {
 			why, err := c.cancelReason(o.Parent)

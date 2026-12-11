@@ -41,15 +41,22 @@ SELECT e.op, count(*) FROM event e INDEXED BY event_op
                     WHERE u.task_id = e.task_id AND u.id > e.id AND u.op = 'undo')
  GROUP BY e.op`
 
+func checkDigest(a *api.DigestArgs) error {
+	switch {
+	case a.SinceSeconds < 0:
+		return usage("the digest window cannot be negative").
+			Hint("--since takes a duration such as 36h or 7d; leave it out for the last %s", span(defaultDigestWindow))
+	case a.Limit < 0:
+		return usage("a limit cannot be negative").Hint("leave --limit out for the default of %d", defaultDigestLimit)
+	}
+	return nil
+}
+
 // digest summarises the backlog for a person. The window is SinceSeconds long and ends
 // now.
 func (c *opCtx) digest(a *api.DigestArgs) (*api.DigestResult, error) {
-	switch {
-	case a.SinceSeconds < 0:
-		return nil, usage("the digest window cannot be negative").
-			Hint("--since takes a duration such as 36h or 7d; leave it out for the last %s", span(defaultDigestWindow))
-	case a.Limit < 0:
-		return nil, usage("a limit cannot be negative").Hint("leave --limit out for the default of %d", defaultDigestLimit)
+	if err := checkDigest(a); err != nil {
+		return nil, err
 	}
 	window, limit := a.SinceSeconds, a.Limit
 	if window == 0 {

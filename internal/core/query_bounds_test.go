@@ -316,16 +316,19 @@ func TestQueryResultSize(t *testing.T) {
 	}
 }
 
-// A text that is stored and larger than the value limit (the command line can store one;
-// the server cannot be sent one) is refused only by a statement that reads it, and the
-// error says where it can be read.
+// A text that is stored and larger than the value limit is refused only by a statement
+// that reads it, and the error says where it can be read. No operation stores one any
+// more (text.go refuses it), but a store written by an earlier version can hold one:
+// the second note is made that long in place.
 func TestQueryStoredValueOverTheLimit(t *testing.T) {
 	w := newWorld(t)
 	a := w.agent("s1")
 	task := a.file("task")
 	a.note(task, "a short note")
-	a.note(task, strings.Repeat("long note ", 150000)) // 1.5 MB
+	a.note(task, "long note")
 	a.note(task, "another short note")
+	fails(a, api.OpNote, api.NoteArgs{Task: task, Body: strings.Repeat("long note ", 150000)}, api.CodeUsage)
+	w.exec(`UPDATE note SET body = ? WHERE id = 2`, strings.TrimSpace(strings.Repeat("long note ", 150000))) // 1.5 MB
 
 	for sql, want := range map[string][]string{
 		`SELECT id, kind FROM notes ORDER BY id`:           {`1|"progress"`, `2|"progress"`, `3|"progress"`},
