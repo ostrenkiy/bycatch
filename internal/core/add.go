@@ -79,11 +79,11 @@ func (c *opCtx) add(a *api.AddArgs) (*api.AddResult, error) {
 			return nil, err
 		}
 	}
-	blocks, err := c.existingTasks(a.Blocks)
+	blocks, err := c.blockTargets("--blocks", a.Blocks, 0)
 	if err != nil {
 		return nil, err
 	}
-	blockedBy, err := c.existingTasks(a.BlockedBy)
+	blockedBy, err := c.blockTargets("--blocked-by", a.BlockedBy, 0)
 	if err != nil {
 		return nil, err
 	}
@@ -318,6 +318,38 @@ func (c *opCtx) existingTasks(list []string) ([]int64, error) {
 	for _, id := range ids {
 		if rows[id] == nil {
 			return nil, noSuchTask(id)
+		}
+	}
+	return ids, nil
+}
+
+// blockTargets parses the tasks named with --blocks or --blocked-by (flag) and checks
+// each: it must exist, and it must not have been merged into another task. A canceled
+// task blocks nothing, so a link to one that was merged away would let the waiting task
+// be handed out before the work that survived the merge is done. Such a link is
+// refused, naming the survivor. A task that was plainly canceled, or is done, is linked
+// as before: there is no other task its work went to. self is the task the links are
+// made for, when it exists already (update), else 0.
+func (c *opCtx) blockTargets(flag string, list []string, self int64) ([]int64, error) {
+	ids, err := c.taskArgs(list)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := c.tasksByID(ids)
+	if err != nil {
+		return nil, err
+	}
+	for _, id := range ids {
+		switch t := rows[id]; {
+		case t == nil:
+			return nil, noSuchTask(id)
+		case t.DupOf != 0 && t.DupOf == self:
+			return nil, conflict("%s was merged into %s itself; a %s link to it would hold nothing back", ref(id), ref(self), flag).
+				Hint("rerun without %s %s: its work is part of %s now", flag, ref(id), ref(self))
+		case t.DupOf != 0:
+			return nil, conflict("%s was merged into %s; a %s link to it would hold nothing back", ref(id), ref(t.DupOf), flag).
+				Hint("link the task that survived: rerun with %s %s in place of %s %s", flag, ref(t.DupOf), flag, ref(id)).
+				Hint("%s shows it", cmd("show", ref(t.DupOf)))
 		}
 	}
 	return ids, nil

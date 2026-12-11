@@ -199,3 +199,87 @@ func TestRule2TTLBounds(t *testing.T) {
 		t.Errorf("a second after expiry: %s", got)
 	}
 }
+
+// DESIGN section 4, rule 4: "A canceled blocker frees its dependents as a done one does";
+// rule 7: a merge moves T's outgoing `blocks` links to S, and S must not be "itself
+// merged away (the error names its survivor)".
+//
+// A blocks link made after the merge to the task that was merged away would be a link
+// to a canceled task: it holds nothing back, and the waiting task is handed out before
+// the surviving work is done. add and update refuse it with a conflict that names the
+// survivor, and the first hint is the same command with the survivor in its place, as
+// claim and add --dup-of do. A task that was plainly canceled, or is done, is linked as
+// before.
+func TestRule4ABlocksLinkToAMergedTaskIsRefused(t *testing.T) {
+	w := newWorld(t)
+	a := w.agent("s1")
+	survivor := a.file("Fix the login test")
+	merged := a.file("Login test fails randomly")
+	a.merge(merged, survivor)
+	dependent := a.file("Ship the release")
+	before := w.snapshot()
+
+	for _, c := range []struct {
+		name, flag string
+		op         string
+		args       func(target string) any
+	}{
+		{"add --blocked-by", "--blocked-by", api.OpAdd, func(x string) any {
+			return api.AddArgs{Title: "Deploy", DoneWhen: []string{"deployed"}, BlockedBy: []string{x}}
+		}},
+		{"add --blocks", "--blocks", api.OpAdd, func(x string) any {
+			return api.AddArgs{Title: "Prepare", DoneWhen: []string{"prepared"}, Blocks: []string{x}}
+		}},
+		{"update --blocked-by", "--blocked-by", api.OpUpdate, func(x string) any {
+			return api.UpdateArgs{Task: dependent, AddBlockedBy: []string{x}}
+		}},
+		{"update --blocks", "--blocks", api.OpUpdate, func(x string) any {
+			return api.UpdateArgs{Task: dependent, AddBlocks: []string{x}}
+		}},
+	} {
+		_, e := call[json.RawMessage](a, c.op, c.args(merged))
+		if e == nil || e.Code != api.CodeConflict {
+			t.Errorf("%s %s: %v, want a conflict", c.name, merged, e)
+			continue
+		}
+		if !contains(e.Message, merged) || !contains(e.Message, survivor) {
+			t.Errorf("%s: refusal %q does not name %s and its survivor %s", c.name, e.Message, merged, survivor)
+		}
+		if want := "rerun with " + c.flag + " " + survivor + " in place of " + c.flag + " " + merged; len(e.Hints) == 0 || !contains(e.Hints[0], want) {
+			t.Errorf("%s: hints %q, want the first to say %q", c.name, e.Hints, want)
+		}
+		if after := w.snapshot(); after != before {
+			t.Fatalf("the refused %s changed the store:\n%s", c.name, diffLines(before, after))
+		}
+	}
+
+	// The hint's command works, and the dependent then waits on the surviving work.
+	a.update(api.UpdateArgs{Task: dependent, AddBlockedBy: []string{survivor}})
+	if got := a.state(dependent); got != api.StateBlocked {
+		t.Errorf("%s waits on %s and is %q, want blocked", dependent, survivor, got)
+	}
+	a.claim(survivor)
+	a.done(survivor)
+	if got := a.state(dependent); got != api.StateReady {
+		t.Errorf("after %s is done, %s is %q, want ready", survivor, dependent, got)
+	}
+
+	// A link to the task a merged one went into, from that task itself, has no survivor
+	// to offer: the hint says to leave it out.
+	e := fails(a, api.OpUpdate, api.UpdateArgs{Task: survivor, AddBlocks: []string{merged}}, api.CodeConflict)
+	if len(e.Hints) == 0 || contains(e.Hints[0], "--blocks "+survivor) || !contains(e.Hints[0], "without --blocks "+merged) {
+		t.Errorf("hints %q: want the first to say to leave the link out", e.Hints)
+	}
+
+	// A plainly canceled task and a done one are linked as before: they block nothing.
+	canceled := a.file("Rewrite the importer")
+	a.cancel(canceled, "not needed")
+	for _, blocker := range []string{canceled, survivor} {
+		res := a.add(api.AddArgs{Title: "After " + blocker, DoneWhen: []string{"done"}, BlockedBy: []string{blocker}})
+		if res.Created.State != api.StateReady {
+			t.Errorf("a task blocked by %s is %q, want ready", blocker, res.Created.State)
+		}
+	}
+	other := a.file("Write the notes")
+	a.update(api.UpdateArgs{Task: other, AddBlockedBy: []string{canceled}, AddBlocks: []string{survivor}})
+}

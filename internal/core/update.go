@@ -106,15 +106,16 @@ func (c *opCtx) update(a *api.UpdateArgs) (*api.UpdateResult, error) {
 	// as "nothing to drop".
 	type linkEdit struct {
 		what       string
+		flag       string // the flag that adds a blocks link, which may not name a merged task
 		drop, add  []string
 		dropQ      string
 		pair       func(other int64) (int64, int64)
 		addRelated bool
 	}
 	for _, e := range []linkEdit{
-		{what: "blocks", drop: a.DropBlocks, add: a.AddBlocks, dropQ: `DELETE FROM link WHERE kind = 'blocks' AND src = ? AND dst = ?`,
+		{what: "blocks", flag: "--blocks", drop: a.DropBlocks, add: a.AddBlocks, dropQ: `DELETE FROM link WHERE kind = 'blocks' AND src = ? AND dst = ?`,
 			pair: func(o int64) (int64, int64) { return id, o }},
-		{what: "blocked-by", drop: a.DropBlockedBy, add: a.AddBlockedBy, dropQ: `DELETE FROM link WHERE kind = 'blocks' AND src = ? AND dst = ?`,
+		{what: "blocked-by", flag: "--blocked-by", drop: a.DropBlockedBy, add: a.AddBlockedBy, dropQ: `DELETE FROM link WHERE kind = 'blocks' AND src = ? AND dst = ?`,
 			pair: func(o int64) (int64, int64) { return o, id }},
 		{what: "related", drop: a.DropRelated, add: a.AddRelated, dropQ: `DELETE FROM link WHERE kind = 'related' AND src = ? AND dst = ?`,
 			pair: func(o int64) (int64, int64) { return min(id, o), max(id, o) }, addRelated: true},
@@ -123,7 +124,12 @@ func (c *opCtx) update(a *api.UpdateArgs) (*api.UpdateResult, error) {
 		if err != nil {
 			return nil, err
 		}
-		adds, err := c.existingTasks(e.add)
+		var adds []int64
+		if e.flag != "" {
+			adds, err = c.blockTargets(e.flag, e.add, id)
+		} else {
+			adds, err = c.existingTasks(e.add)
+		}
 		if err != nil {
 			return nil, err
 		}
