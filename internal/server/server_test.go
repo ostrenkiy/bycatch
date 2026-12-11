@@ -533,7 +533,7 @@ func TestPanicBecomesAnInternalError(t *testing.T) {
 	srv := start(t, core, Options{Logf: func(f string, a ...any) {
 		mu.Lock()
 		defer mu.Unlock()
-		logged = append(logged, f)
+		logged = append(logged, fmt.Sprintf(f, a...))
 	}})
 	r := do(t, srv, request{path: "/v1/demo/ready", token: testToken, body: envelope(testMeta, `{}`)})
 	e := wantErr(t, r, http.StatusInternalServerError, api.CodeInternal)
@@ -543,7 +543,15 @@ func TestPanicBecomesAnInternalError(t *testing.T) {
 	mu.Lock()
 	defer mu.Unlock()
 	if len(logged) != 1 {
-		t.Errorf("the panic should be logged once, got %d", len(logged))
+		t.Fatalf("the panic should be logged once, got %d", len(logged))
+	}
+	// One line that says what was being served, the path in quotes because it is the
+	// caller's text, and under it the stack.
+	if first, _, _ := strings.Cut(logged[0], "\n"); first != `panic serving POST "/v1/demo/ready": boom` {
+		t.Errorf("the log line = %q", first)
+	}
+	if strings.Contains(logged[0], testToken) {
+		t.Errorf("the log holds the token")
 	}
 	// The server is still up.
 	if r := do(t, srv, request{method: http.MethodGet, path: "/healthz"}); r.status != http.StatusOK {

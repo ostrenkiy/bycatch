@@ -128,7 +128,9 @@ func (h *handler) recovering(next http.Handler) http.Handler {
 			if v == http.ErrAbortHandler {
 				panic(v)
 			}
-			h.logf("panic serving %s %s: %v\n%s", r.Method, r.URL.Path, v, debug.Stack())
+			// The path is the caller's text, decoded: in quotes, so that a line break in
+			// it cannot start a line of the log.
+			h.logf("panic serving %s %q: %v\n%s", r.Method, r.URL.Path, v, debug.Stack())
 			writeError(w, http.StatusInternalServerError, api.Errorf(api.CodeInternal, "the server failed while handling the request: %v", v).
 				Hint("this is a bug in %s: report it with the command that caused it", brand.Name))
 		}()
