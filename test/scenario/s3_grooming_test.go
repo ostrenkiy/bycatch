@@ -531,6 +531,84 @@ func TestS3TaskFiledForAPersonIsGuardedLikeHerOwn(t *testing.T) {
 	})
 }
 
+// Which question is a confirmation. DESIGN rule 7: "--confirmed Q-n, where Q-n was
+// answered by or for a person (not withdrawn) and is task-less or attached to T or S."
+// Each clause is tried once; the question that nobody has answered yet is in the cancel
+// test above.
+func TestS3WhichQuestionConfirmsACancelOrAMerge(t *testing.T) {
+	const reason = "the page it belongs to is being replaced"
+	tqtest.EachMode(t, func(t *testing.T, w *tqtest.World) {
+		ana := w.Actor("ana", "person", "ana-laptop")
+		agent := w.Actor("claude-code", "agent", "sess-a")
+		ask := func(args ...string) string {
+			t.Helper()
+			var res api.AskResult
+			agent.JSON(&res, append([]string{"ask"}, args...)...).OK()
+			if res.Question.ID == "" || res.Question.Kind != api.QuestionKindApproval {
+				t.Fatalf("%s should ask for approval: %+v", brand.Cmd(append([]string{"ask"}, args...)...), res)
+			}
+			return res.Question.ID
+		}
+		canceled := func(id string) bool {
+			t.Helper()
+			return s3Brief(t, agent, id).Task.Status == api.StatusCanceled
+		}
+		footer := s3File(t, ana, "fix the footer overlap", "--done-when", "the footer no longer covers the last row on a phone")
+		pricing := s3File(t, ana, "Update the pricing page copy", "--done-when", "the page shows the 2026 prices")
+		emails := s3File(t, ana, "Translate the onboarding emails into French", "--done-when", "a French account gets French emails")
+
+		// "not withdrawn": a question the agent took back approved nothing.
+		withdrawn := ask(footer, "--approval", "May I cancel this?")
+		agent.Run("answer", withdrawn, "--withdraw", "asked too early").OK()
+		s3Refused(t, agent, "cancel", footer, "--reason", reason, "--confirmed", withdrawn)
+
+		// "attached to T": an answer about another task does not carry over …
+		aboutPricing := ask(pricing, "--approval", "May I cancel the pricing task?")
+		ana.Run("answer", aboutPricing, "Yes.").OK()
+		s3Refused(t, agent, "cancel", footer, "--reason", reason, "--confirmed", aboutPricing)
+		if canceled(footer) {
+			t.Fatalf("%s was canceled by a refused command", footer)
+		}
+		// … and confirms for the task it is about.
+		agent.Run("cancel", pricing, "--reason", reason, "--confirmed", aboutPricing).OK()
+		if !canceled(pricing) {
+			t.Errorf("%s is not canceled although %s approved it", pricing, aboutPricing)
+		}
+
+		// "task-less": a question about no task, answered by a person.
+		general := ask("--general", "--approval", "May I cancel "+footer+"? The footer was rebuilt.")
+		ana.Run("answer", general, "Yes.").OK()
+		agent.Run("cancel", footer, "--reason", reason, "--confirmed", general).OK()
+		if !canceled(footer) {
+			t.Errorf("%s is not canceled although %s approved it", footer, general)
+		}
+
+		// "by or for a person": an answer that an agent passes on for a person.
+		relayed := ask(emails, "--approval", "May I cancel this?")
+		agent.Run("answer", relayed, "Yes, she said so in the standup.", "--for", "ana").OK()
+		agent.Run("cancel", emails, "--reason", reason, "--confirmed", relayed).OK()
+		if !canceled(emails) {
+			t.Errorf("%s is not canceled although %s was answered for a person", emails, relayed)
+		}
+
+		// "or S": for a merge, a question on the task that survives will do.
+		first := s3File(t, agent, "Fix flaky login test", "--done-when", "passes 50 consecutive runs")
+		hers := s3File(t, ana, "Login test fails randomly", "--done-when", "CI is green ten times in a row", "--new")
+		s3Refused(t, agent, "cancel", hers, "--dup-of", first)
+		onSurvivor := ask(first, "--approval", "May I merge "+hers+" into this one?")
+		ana.Run("answer", onSurvivor, "Yes.").OK()
+		var merged api.CancelResult
+		agent.JSON(&merged, "cancel", hers, "--dup-of", first, "--confirmed", onSurvivor).OK()
+		if merged.MergedInto != first || !canceled(hers) {
+			t.Errorf("the merge of %s into %s, confirmed by %s: %+v", hers, first, onSurvivor, merged)
+		}
+		// Rule 7, "The event records which": the log names the question.
+		if ev := s3Event(s3Backlog(t, agent), "merge", hers); ev == nil || ev.Question != onSurvivor {
+			t.Errorf("the log should hold the merge of %s with %s as its confirmation: %+v", hers, onSurvivor, ev)
+		}
+	})
+}
+
 // DESIGN section 5, groom: a no-criteria finding is an "open task with no criterion;
 // person-filed ones first". DECISIONS says why: "a person's one-line filing waits
 // unnoticed" otherwise. Giving such a task its done-when is an ordinary update, which
