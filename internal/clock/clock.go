@@ -29,7 +29,8 @@ type file struct{ path string }
 
 // Now reads unix seconds from the file. A file that was named but cannot be read or
 // parsed is a hard error: silently falling back to the wall clock would make a test pass
-// or fail for the wrong reason.
+// or fail for the wrong reason. The error does not repeat what the file holds: the
+// variable can name any file, and the binary people run honours it.
 func (f file) Now() time.Time {
 	b, err := os.ReadFile(f.path)
 	if err != nil {
@@ -37,7 +38,7 @@ func (f file) Now() time.Time {
 	}
 	n, err := strconv.ParseInt(strings.TrimSpace(string(b)), 10, 64)
 	if err != nil {
-		panic("clock file " + f.path + ": want unix seconds, got " + strconv.Quote(strings.TrimSpace(string(b))))
+		panic("clock file " + f.path + ": want unix seconds, and it holds something else (" + strconv.Itoa(len(b)) + " bytes)")
 	}
 	return time.Unix(n, 0).UTC()
 }

@@ -234,9 +234,9 @@ func TestReviewSecPushedDigestCarriesChatMarkup(t *testing.T) {
 }
 
 // The test clock is a seam of the test harness, and the production binary honours it.
-// The variable names any file; the file is read whole and, when it holds anything but a
-// number, repeated in full in the error and in the hint's advice to write a number into
-// it. A credentials file named there is printed into the terminal or the agent's context.
+// The variable names any file. When the file holds anything but a number, the error
+// names the file and does not repeat what is in it: a credentials file named there is
+// not printed into the terminal or the agent's context.
 func TestReviewSecTestClockRepeatsAnyFile(t *testing.T) {
 	x := newTestCLI(t)
 	secret := filepath.Join(x.Dir, "credentials")
@@ -247,9 +247,13 @@ func TestReviewSecTestClockRepeatsAnyFile(t *testing.T) {
 	var stdout, stderr lockedBuffer
 	app := x.app([]string{"ready"}, &stdout, &stderr)
 	app.Clock = nil // as in the binary: the clock comes from the environment
-	app.Run(context.Background())
-	if out := stdout.String() + stderr.String(); strings.Contains(out, "wJalrXUtnFEMI") {
+	code := app.Run(context.Background())
+	out := stdout.String() + stderr.String()
+	if strings.Contains(out, "wJalrXUtnFEMI") || strings.Contains(out, "aws_secret") || strings.Contains(out, "[default]") {
 		t.Errorf("the content of the file the test clock names is printed:\n%s", out)
+	}
+	if code != api.ExitUsage || !strings.Contains(out, "the test clock cannot be read") || !strings.Contains(out, secret) || !strings.Contains(out, project.EnvClockFile) {
+		t.Errorf("exit %d, want %d and an error that names the file and the variable:\n%s", code, api.ExitUsage, out)
 	}
 }
 
