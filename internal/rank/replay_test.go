@@ -202,12 +202,10 @@ func devPairs(t testing.TB, r Ranker) (stopped, paraphrases, wrongly, unrelated 
 // pairs of the development fixture stopped and wrongly stopped, and the wrong stops of
 // the replays, first with the rules added one after the other and then with each one
 // left out of the full set. It asserts nothing; the numbers are for whoever changes a
-// rule. Before any of this, with titles and aliases read as one text and the words of
-// labels and paths counted, the same measurements were 29/55, 0/56 and 0/700, 9/80,
-// 16/80.
+// rule.
 func TestRuleCosts(t *testing.T) {
 	if testing.Short() {
-		t.Skip("files the replays eleven times over")
+		t.Skip("files the replays nine times over")
 	}
 	names, sets := replaySets(t)
 	all := oneName | manyGaps | markWords | numbering
@@ -224,11 +222,11 @@ func TestRuleCosts(t *testing.T) {
 		}
 		t.Log(strings.TrimSuffix(line, ","))
 	}
-	row("titles apart, places not compared, no rule", all)
+	row("none of the four rules", all)
 	row("+ one name", all&^oneName)
 	row("+ a difference at one place among others", all&^oneName&^manyGaps)
 	row("+ marks of dropped words", numbering)
-	row("+ different numbers (all rules)", 0)
+	row("+ different numbers (all four)", 0)
 	row("all but: one name", oneName)
 	row("all but: a difference among others", manyGaps)
 	row("all but: marks of dropped words", markWords)
