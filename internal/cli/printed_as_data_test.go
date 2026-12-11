@@ -49,8 +49,8 @@ func wantPrintable(t *testing.T, what, text string) {
 		t.Errorf("%s is not UTF-8: %q", what, text)
 	}
 	prev := rune(0)
-	for _, r := range text {
-		if escapes(r) || (selector(r) && !selects(prev, r)) {
+	for i, r := range text {
+		if escapes(r) || (styleSelector(r) && !styled(prev, r, runeAtString(text, i+utf8.RuneLen(r)))) {
 			t.Errorf("%s holds %U as itself: %q", what, r, text)
 			return
 		}
@@ -509,9 +509,9 @@ func TestVariationSelectorsCarryNoHiddenText(t *testing.T) {
 		}
 	})
 
-	// The selectors that text uses arrive as they are, in both forms of output.
+	// The style selectors that text uses arrive as they are, in both forms of output.
 	x := newTestCLI(t)
-	used := []string{"done \u2764\ufe0f and \u2702\ufe0f", "step 1\ufe0f\u20e3", "arrow \u2194\ufe0e", "\u845b\U000e0100\u57ce"}
+	used := []string{"done \u2764\ufe0f and \u2702\ufe0f", "step 1\ufe0f\u20e3", "arrow \u2194\ufe0e"}
 	rows := make([][]any, len(used))
 	for i, text := range used {
 		rows[i] = []any{text}
@@ -525,6 +525,22 @@ func TestVariationSelectorsCarryNoHiddenText(t *testing.T) {
 		if !strings.Contains(r.Stdout, `"`+text+`"`) {
 			t.Errorf("the document does not hold %+q as it is: %+q", text, r.Stdout)
 		}
+	}
+
+	// Every other selector is escaped, an ideograph's included, and --json still
+	// decodes to the original.
+	x = newTestCLI(t)
+	ideograph := "\u845b\U000e0100\u57ce"
+	x.Fake.reply(api.OpQuery, api.QueryResult{Columns: []string{"title"}, Rows: [][]any{{ideograph}}})
+	if r := x.run("query", "SELECT title FROM tasks"); r.Stdout != "title\n\u845b"+`\U000e0100`+"\u57ce\n" {
+		t.Errorf("an ideographic selector was not escaped: %+q", r.Stdout)
+	}
+	r = x.run("query", "SELECT title FROM tasks", "--json")
+	wantPrintable(t, "the JSON document", r.Stdout)
+	var res api.QueryResult
+	oneJSON(t, r.Stdout, &res)
+	if len(res.Rows) != 1 || res.Rows[0][0] != ideograph {
+		t.Errorf("the document does not decode to the title: %+q", r.Stdout)
 	}
 }
 

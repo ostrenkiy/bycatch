@@ -82,7 +82,7 @@ func TestSanitizerEscapes(t *testing.T) {
 		{"the replacement character itself", "a\ufffdb", "a\ufffdb"},
 		{"a private-use character", "\ue000", "\ue000"},
 		{"invisible letters and marks that text uses", "\u3164\u115f\uffa0 a\u034fb", "\u3164\u115f\uffa0 a\u034fb"},
-		{"a variation selector beyond the BMP", "\u845b\U000e0100", "\u845b\U000e0100"},
+		{"a variation selector beyond the BMP", "\u845b\U000e0100", "\u845b" + `\U000e0100`},
 		{"a code point that is neither assigned nor reserved as invisible", "\u0378\U000e1000", "\u0378\U000e1000"},
 
 		// The zero-width joiner is a format character like the others: an emoji that is
@@ -127,8 +127,11 @@ func TestEscapesIsTheUnicodeClasses(t *testing.T) {
 	reserved := 0
 	for r := rune(0); r <= unicode.MaxRune; r++ {
 		invisible := unicode.Is(unicode.Other_Default_Ignorable_Code_Point, r) && !unicode.IsPrint(r)
+		// Every variation selector but the two style selectors, which are judged by
+		// where they stand (styled).
+		vs := unicode.Is(unicode.Variation_Selector, r) && r != 0xfe0e && r != 0xfe0f
 		want := (unicode.Is(unicode.Cc, r) && r != '\n' && r != '\t') ||
-			unicode.Is(unicode.Cf, r) || unicode.Is(unicode.Zl, r) || unicode.Is(unicode.Zp, r) || invisible
+			unicode.Is(unicode.Cf, r) || unicode.Is(unicode.Zl, r) || unicode.Is(unicode.Zp, r) || invisible || vs
 		if got := escapes(r); got != want {
 			t.Fatalf("escapes(%U) = %v, want %v", r, got, want)
 		}
@@ -136,7 +139,7 @@ func TestEscapesIsTheUnicodeClasses(t *testing.T) {
 			reserved++
 		}
 		// What is drawn as nothing by definition and is printed is a letter or a mark.
-		if unicode.Is(unicode.Other_Default_Ignorable_Code_Point, r) && !escapes(r) && !unicode.IsLetter(r) && !unicode.IsMark(r) {
+		if unicode.Is(unicode.Other_Default_Ignorable_Code_Point, r) && !escapes(r) && !unicode.IsLetter(r) && !unicode.IsMark(r) && !styleSelector(r) {
 			t.Errorf("%U is drawn as nothing, is neither a letter nor a mark, and is printed as it is", r)
 		}
 	}
@@ -144,7 +147,8 @@ func TestEscapesIsTheUnicodeClasses(t *testing.T) {
 		t.Error("no code point is reserved as invisible: the tables of this Go no longer say which are")
 	}
 	// The ones the design names, spelt out.
-	for _, r := range []rune{0x00, 0x1b, '\r', 0x7f, 0x80, 0x9f, 0x202e, 0x2066, 0x200b, 0x200d, 0xfeff, 0x2028, 0x2029, 0xe0001} {
+	for _, r := range []rune{0x00, 0x1b, '\r', 0x7f, 0x80, 0x9f, 0x202e, 0x2066, 0x200b, 0x200d, 0xfeff, 0x2028, 0x2029, 0xe0001,
+		0xfe00, 0xfe0d, 0xe0100, 0xe01ef, 0x180b, 0x180d, 0x180f} {
 		if !escapes(r) {
 			t.Errorf("escapes(%U) = false", r)
 		}
@@ -157,10 +161,10 @@ func TestEscapesIsTheUnicodeClasses(t *testing.T) {
 		}
 	}
 	// Invisible and assigned: the Hangul fillers, the combining grapheme joiner, a Khmer
-	// inherent vowel, and the variation selectors, which are not escaped as a class but
-	// by where they stand (selects). And not assigned but not invisible either: drawn as
+	// inherent vowel, and the two style selectors, which are not escaped as a class but
+	// by where they stand (styled). And not assigned but not invisible either: drawn as
 	// a box, and perhaps a letter of a newer Unicode.
-	for _, r := range []rune{0xfe00, 0xe0100, 0xe01ef, 0x180b, 0x115f, 0x1160, 0x3164, 0xffa0, 0x034f, 0x17b4, 0x0378, 0xffff, 0xe1000, 0x10ffff, 0xe000} {
+	for _, r := range []rune{0xfe0e, 0xfe0f, 0x115f, 0x1160, 0x3164, 0xffa0, 0x034f, 0x17b4, 0x0378, 0xffff, 0xe1000, 0x10ffff, 0xe000} {
 		if escapes(r) {
 			t.Errorf("escapes(%U) = true", r)
 		}
@@ -172,8 +176,8 @@ func TestEscapesIsTheUnicodeClasses(t *testing.T) {
 	}
 }
 
-// selector is the Unicode property Variation_Selector, and nothing in it is a rune
-// that escapes names: the two rules never meet on one rune.
+// selector is the Unicode property Variation_Selector, and escapes names every one of
+// them but the two style selectors.
 func TestSelectorIsTheUnicodeProperty(t *testing.T) {
 	n := 0
 	for r := rune(0); r <= unicode.MaxRune; r++ {
@@ -185,8 +189,8 @@ func TestSelectorIsTheUnicodeProperty(t *testing.T) {
 			continue
 		}
 		n++
-		if escapes(r) || !unicode.IsMark(r) {
-			t.Errorf("%U is a variation selector and escapes says %v, IsMark %v; want an unescaped mark", r, escapes(r), unicode.IsMark(r))
+		if escapes(r) == styleSelector(r) || !unicode.IsMark(r) {
+			t.Errorf("%U is a variation selector and escapes says %v, IsMark %v; want an escaped mark, unless it is U+FE0E or U+FE0F", r, escapes(r), unicode.IsMark(r))
 		}
 	}
 	if n != 260 {
@@ -194,10 +198,10 @@ func TestSelectorIsTheUnicodeProperty(t *testing.T) {
 	}
 }
 
-// A variation selector passes directly behind a character it can select a form of, one
-// to a character, and is spelt out everywhere else. That keeps the selectors text uses
-// (an emoji's, a keycap's, an ideograph's) and takes away the place a hidden text needs:
-// a run of them, or one behind a character that has no variants.
+// A variation selector can carry hidden data, one per visible character. So only the
+// two style selectors pass, and only where they select a presentation: directly behind
+// a code point with a registered emoji or text presentation sequence, or in the middle
+// of a keycap. Every other selector is escaped wherever it stands.
 func TestSelectorsPassOnlyWhereTheySelect(t *testing.T) {
 	tests := []struct {
 		name, in, want string
@@ -206,35 +210,40 @@ func TestSelectorsPassOnlyWhereTheySelect(t *testing.T) {
 		{"an emoji with its presentation selector", "done \u2764\ufe0f and \u2702\ufe0f", "done \u2764\ufe0f and \u2702\ufe0f"},
 		{"a text presentation selector", "arrow \u2194\ufe0e", "arrow \u2194\ufe0e"},
 		{"a keycap", "step 1\ufe0f\u20e3, then #\ufe0f\u20e3 and *\ufe0f\u20e3", "step 1\ufe0f\u20e3, then #\ufe0f\u20e3 and *\ufe0f\u20e3"},
-		{"a zero with a stroke", "0\ufe00", "0\ufe00"},
 		{"an emoji beyond the BMP", "\U0001f3f3\ufe0f", "\U0001f3f3\ufe0f"},
 		{"a joined emoji keeps its selector and shows its joiner", "\u2764\ufe0f\u200d\U0001f525", "\u2764\ufe0f" + `\u200d` + "\U0001f525"},
 		{"copyright as an emoji", "\u00a9\ufe0f", "\u00a9\ufe0f"},
-		{"a mathematical variant", "\u2229\ufe00", "\u2229\ufe00"},
-		{"a wavy dash, which is punctuation", "\u3030\ufe0f", "\u3030\ufe0f"},
-		{"an ideographic variation sequence", "\u845b\U000e0100\u57ce", "\u845b\U000e0100\u57ce"},
-		{"the last of the ideographic selectors", "\u8fbb\U000e01ef", "\u8fbb\U000e01ef"},
-		{"a compatibility variant of an ideograph", "\u4e0d\ufe00", "\u4e0d\ufe00"},
-		{"a Myanmar letter in its dotted form", "\u1004\ufe00", "\u1004\ufe00"},
-		{"a Mongolian letter with a free variation selector", "\u1820\u180b", "\u1820\u180b"},
+		{"a wavy dash", "\u3030\ufe0f", "\u3030\ufe0f"},
 
-		// What carries a hidden text.
+		// What carries a hidden text: one selector behind each letter of a word.
+		{"a selector behind each letter", "w\ufe0fo\ufe0er\ufe00d\U000e0100s\u180b", "w" + `\ufe0f` + "o" + `\ufe0e` + "r" + `\ufe00` + "d" + `\U000e0100` + "s" + `\u180b`},
+		{"a selector behind each letter of a word that is not ASCII", "\u00e9\ufe0f\u00e8\ufe0e\u65e5\ufe0f", "\u00e9" + `\ufe0f` + "\u00e8" + `\ufe0e` + "\u65e5" + `\ufe0f`},
 		{"a run behind a letter", "Fix\ufe01\ufe02\U000e0155", `Fix\ufe01\ufe02\U000e0155`},
-		{"one behind an ASCII letter", "a\ufe0f", `a\ufe0f`},
 		{"one behind ASCII punctuation", "done.\ufe0f \"\ufe0e", `done.\ufe0f "\ufe0e`},
 		{"at the start of the text", "\ufe0fx", `\ufe0fx`},
 		{"at the start of a line", "a\n\ufe0f", "a\n" + `\ufe0f`},
 		{"behind a blank", "a \ufe0f\t\ufe0f\u00a0\ufe0f", "a " + `\ufe0f` + "\t" + `\ufe0f` + "\u00a0" + `\ufe0f`},
 		{"a second one behind a character that takes one", "\u2764\ufe0f\ufe0f\ufe0e", "\u2764\ufe0f" + `\ufe0f\ufe0e`},
-		{"a second one behind a keycap digit", "1\ufe0f\ufe00", "1\ufe0f" + `\ufe00`},
 		{"behind a combining mark", "e\u0301\ufe0f", "e\u0301" + `\ufe0f`},
 		{"behind something that is itself spelt out", "\u202e\ufe0f\x1b\ufe0f", `\u202e\ufe0f\x1b\ufe0f`},
 		{"behind a byte that is no rune", "\xff\ufe0f", `\xff\ufe0f`},
-		{"an ideographic selector behind a letter", "a\U000e0100 \u00e9\U000e0100 \u3042\U000e0100", `a\U000e0100 ` + "\u00e9" + `\U000e0100 ` + "\u3042" + `\U000e0100`},
-		{"an ideographic selector behind a digit", "1\U000e0100", `1\U000e0100`},
-		{"a second ideographic selector", "\u845b\U000e0100\U000e0101", "\u845b\U000e0100" + `\U000e0101`},
-		{"a Mongolian selector behind another script", "a\u180b \u00e9\u180c \u65e5\u180d", `a\u180b ` + "\u00e9" + `\u180c ` + "\u65e5" + `\u180d`},
-		{"a run of Mongolian selectors", "\u1820\u180b\u180c\u180f", "\u1820\u180b" + `\u180c\u180f`},
+		{"behind a letter that is not ASCII", "\u00e9\ufe0f \u65e5\ufe0e \u3042\ufe0f", "\u00e9" + `\ufe0f ` + "\u65e5" + `\ufe0e ` + "\u3042" + `\ufe0f`},
+		{"behind a symbol with no presentation sequence", "\u2229\ufe0f", "\u2229" + `\ufe0f`},
+
+		// A digit, # or * takes U+FE0F only as the middle of a keycap.
+		{"a digit with a selector and no keycap mark", "1\ufe0f 2\ufe0fx #\ufe0e", "1" + `\ufe0f` + " 2" + `\ufe0f` + "x #" + `\ufe0e`},
+		{"a keycap with the text selector", "1\ufe0e\u20e3", "1" + `\ufe0e` + "\u20e3"},
+		{"a keycap mark behind a letter", "a\ufe0f\u20e3", "a" + `\ufe0f` + "\u20e3"},
+		{"a digit at the very end", "x 1\ufe0f", "x 1" + `\ufe0f`},
+
+		// The other selectors, wherever they stand: the variants of a zero, of a
+		// mathematical symbol, of an ideograph, of a Mongolian letter.
+		{"a zero with a stroke", "0\ufe00", "0" + `\ufe00`},
+		{"a mathematical variant", "\u2229\ufe00", "\u2229" + `\ufe00`},
+		{"an ideographic variation sequence", "\u845b\U000e0100\u57ce", "\u845b" + `\U000e0100` + "\u57ce"},
+		{"a compatibility variant of an ideograph", "\u4e0d\ufe00", "\u4e0d" + `\ufe00`},
+		{"a Mongolian letter with a free variation selector", "\u1820\u180b", "\u1820" + `\u180b`},
+		{"selectors behind an emoji that takes U+FE0F", "\u2764\ufe00\ufe0d", "\u2764" + `\ufe00\ufe0d`},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -265,57 +274,60 @@ func TestSelectorsPassOnlyWhereTheySelect(t *testing.T) {
 			if err := json.Unmarshal([]byte(escaped), &after); err != nil || after != before {
 				t.Errorf("the document %+q decodes to %+q (%v), want %+q", escaped, after, err, before)
 			}
+			if before != strings.ToValidUTF8(tt.in, "\ufffd") {
+				t.Errorf("the document decodes to %+q, want the original %+q", before, tt.in)
+			}
 		})
 	}
 
-	// The character in front may have come with the Write before, whole or in pieces.
+	// The character in front may have come with the Write before, whole or in pieces,
+	// and the keycap mark behind may come with the Write after.
 	var out bytes.Buffer
 	w := newSanitizer(&out)
-	for _, part := range []string{"\u2764", "\ufe0f", "\ufe0f", " 1", "\ufe0f", "\u20e3 a", "\ufe0f", "\xe2\x9d", "\xa4\xef\xb8", "\x8f", "\xe2", "\ufe0f"} {
+	for _, part := range []string{"\u2764", "\ufe0f", "\ufe0f", " 1", "\ufe0f", "\u20e3 a", "\ufe0f", "\xe2\x9d", "\xa4\xef\xb8", "\x8f", "\xe2", "\ufe0f",
+		" 2", "\ufe0f", "\xe2\x83", "\xa3", " 3", "\ufe0f", "x", " 4\ufe0f", "\xe2"} {
 		w.Write([]byte(part))
 	}
 	w.finish()
-	w.Write([]byte("\ufe0f"))
-	if got, want := out.String(), "\u2764\ufe0f"+`\ufe0f`+" 1\ufe0f\u20e3 a"+`\ufe0f`+"\u2764\ufe0f"+`\xe2\ufe0f\ufe0f`; got != want {
+	w.Write([]byte("5\ufe0f"))
+	w.finish()
+	want := "\u2764\ufe0f" + `\ufe0f` + " 1\ufe0f\u20e3 a" + `\ufe0f` + "\u2764\ufe0f" + `\xe2\ufe0f` +
+		" 2\ufe0f\u20e3 3" + `\ufe0f` + "x 4" + `\ufe0f\xe2` + "5" + `\ufe0f`
+	if got := out.String(); got != want {
 		t.Errorf("in pieces:\n got  %+q\n want %+q", got, want)
 	}
 }
 
-// What selects lets a selector stand behind is a letter, a digit, a symbol or a
-// punctuation mark that is itself printed: never a blank, a line break, a mark, another
-// selector or anything escaped. Behind an ASCII character it is a keycap's.
-func TestSelectsNeedsACharacterToVary(t *testing.T) {
-	// One selector of each kind stands for its kind: selects goes by the range alone.
-	for _, sel := range []rune{0xfe00, 0xfe0f, 0xe0100, 0x180b} {
-		kept := 0
-		for prev := rune(0); prev <= unicode.MaxRune; prev++ {
-			if !selects(prev, sel) {
-				continue
-			}
-			kept++
-			if escapes(prev) || selector(prev) || unicode.IsSpace(prev) || unicode.IsMark(prev) || unicode.IsControl(prev) ||
-				!(unicode.IsLetter(prev) || unicode.IsNumber(prev) || unicode.IsSymbol(prev) || unicode.IsPunct(prev)) {
-				t.Fatalf("%U passes behind %U (%q), which has no form to select", sel, prev, prev)
-			}
-			if prev < 0x80 && !strings.ContainsRune("0123456789#*", prev) {
-				t.Fatalf("%U passes behind the ASCII character %q", sel, prev)
-			}
-			if sel == 0xe0100 && !unicode.Is(unicode.Han, prev) {
-				t.Fatalf("%U passes behind %U, which is no ideograph", sel, prev)
-			}
-			if sel == 0x180b && !unicode.Is(unicode.Mongolian, prev) {
-				t.Fatalf("%U passes behind %U, which is not Mongolian", sel, prev)
+// presentationBases is the table it says it is: the Unicode of the Go this is built
+// with, no ASCII, and only code points that are assigned and printed. styled lets a
+// style selector stand behind those and, for a keycap, behind a digit, # or * alone.
+func TestStyledFollowsThePresentationTable(t *testing.T) {
+	if unicode.Version != "17.0.0" {
+		t.Errorf("Go's Unicode is %s and presentationBases follows emoji-variation-sequences.txt of 17.0: update the table to the file of %s", unicode.Version, unicode.Version)
+	}
+	n := 0
+	for prev := rune(0); prev <= unicode.MaxRune; prev++ {
+		in := unicode.Is(presentationBases, prev)
+		if in {
+			n++
+			if prev < 0x80 || !unicode.IsPrint(prev) || escapes(prev) {
+				t.Errorf("%U is in the table and is ASCII, not printed or escaped", prev)
 			}
 		}
-		if kept == 0 {
-			t.Errorf("%U passes behind nothing", sel)
+		for _, sel := range []rune{0xfe0e, 0xfe0f} {
+			if got := styled(prev, sel, 'x'); got != in {
+				t.Fatalf("styled(%U, %U, 'x') = %v, want %v", prev, sel, got, in)
+			}
 		}
 	}
-	for _, sel := range []rune{0xfe00, 0xfe0e, 0xfe0f} {
-		for _, prev := range "0123456789#*" {
-			if !selects(prev, sel) {
-				t.Errorf("%U does not pass behind %q", sel, prev)
-			}
+	// emoji-variation-sequences.txt of 17.0 names 371 code points; twelve are the keycap
+	// bases of ASCII, which the table leaves out.
+	if n != 371-12 {
+		t.Errorf("the table holds %d code points, want 359", n)
+	}
+	for _, prev := range "0123456789#*" {
+		if !styled(prev, 0xfe0f, 0x20e3) || styled(prev, 0xfe0e, 0x20e3) || styled(prev, 0xfe0f, 0) {
+			t.Errorf("behind %q only U+FE0F followed by U+20E3 passes", prev)
 		}
 	}
 }
@@ -535,17 +547,16 @@ func harmless(text string) bool {
 }
 
 // wantNothingToEscape asserts that out, which the writer or escapeJSON made of in, holds
-// no rune that escapes names and no variation selector but directly behind a character
-// it can select a form of.
+// no rune that escapes names and no style selector but where it selects a presentation.
 func wantNothingToEscape(t *testing.T, in, out string) {
 	t.Helper()
 	prev := rune(0)
-	for _, r := range out {
+	for i, r := range out {
 		if escapes(r) {
 			t.Fatalf("%q let %U through: %q", in, r, out)
 		}
-		if selector(r) && !selects(prev, r) {
-			t.Fatalf("%q let %U through behind %U, where it has nothing to select: %+q", in, r, prev, out)
+		if styleSelector(r) && !styled(prev, r, runeAtString(out, i+utf8.RuneLen(r))) {
+			t.Fatalf("%q let %U through behind %U, where it selects nothing: %+q", in, r, prev, out)
 		}
 		prev = r
 	}
@@ -795,8 +806,8 @@ func TestSourceFilesHoldNoInvisibleCharacters(t *testing.T) {
 		rel, _ := filepath.Rel(root, path)
 		for n, line := range strings.Split(string(data), "\n") {
 			prev := rune(0)
-			for _, r := range line {
-				if escapes(r) || (selector(r) && !selects(prev, r)) {
+			for i, r := range line {
+				if escapes(r) || (styleSelector(r) && !styled(prev, r, runeAtString(line, i+utf8.RuneLen(r)))) {
 					t.Errorf("%s:%d holds %U as itself: spell it as the escape %+q", rel, n+1, r, r)
 				}
 				prev = r

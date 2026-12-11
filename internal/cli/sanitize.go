@@ -30,8 +30,8 @@ import (
 //	line and paragraph         \u2028      U+2028 and U+2029, which some terminals and
 //	separator                              most editors treat as a line break
 //	bytes that are not UTF-8   \xff        one escape per byte
-//	variation selectors with   \ufe01      a selector that does not stand directly
-//	nothing to select          \U000e0101  behind a character it can be a variant of
+//	variation selectors        \ufe01      all but U+FE0E and U+FE0F always, and
+//	                           \U000e0101  those two where they select no presentation
 //
 // Everything else is printed unchanged: letters with accents, CJK, symbols, emoji,
 // combining marks, and every kind of space that has a width. So is a code point that
@@ -45,14 +45,15 @@ import (
 // neighbours would be a table to keep right; this one is a category. --json carries the
 // same text exactly, escaped the way JSON escapes.
 //
-// The variation selectors are the one kind that is judged by where it stands. They are
-// invisible, and there are 260 of them, so a run of them behind a visible character
-// carries a hidden text a byte at a time; but they are marks, not format characters,
-// and text uses them: the selector that makes a symbol an emoji, the one of a keycap,
-// the variants of an ideograph. A selector is used directly behind the character it
-// selects a form of, one to a character, so that is where one passes, and everywhere
-// else it has nothing to select and is spelt out (see selects). The emoji keep their
-// colour and a hidden text does not arrive.
+// The variation selectors are invisible marks, and there are 260 of them, so one behind
+// each visible character carries a hidden text a byte at a time. Every one is escaped
+// but the two that text in a terminal needs: U+FE0E and U+FE0F, which pick the text or
+// the emoji presentation of a symbol. Those two are judged by where they stand (see
+// styled): they pass directly behind a code point that has a registered presentation
+// sequence (presentationBases), and U+FE0F passes in the middle of a keycap (a digit,
+// # or *, then U+FE0F, then U+20E3). Everywhere else they are escaped too. The emoji keep
+// their colour, and what is left to hide in is one bit behind a symbol that has a
+// presentation of each kind.
 //
 // The escapes are for the eye, not for a parser: a backslash that was in the text is
 // printed as it is, so the text `\x1b` and an escaped escape character look alike.
@@ -72,8 +73,10 @@ func escapes(r rune) bool {
 		return false
 	case r == 0x2028 || r == 0x2029: // line separator, paragraph separator
 		return true
+	case r == textStyle || r == emojiStyle:
+		return false // judged by where it stands: see styled
 	}
-	return unicode.Is(unicode.Cf, r) || reservedInvisible(r)
+	return selector(r) || unicode.Is(unicode.Cf, r) || reservedInvisible(r)
 }
 
 // reservedInvisible reports whether r is a code point that Unicode has set aside to be
@@ -97,7 +100,8 @@ func reservedInvisible(r rune) bool {
 // selector reports whether r is a variation selector, as the Unicode property
 // Variation_Selector lists them: U+FE00 to U+FE0F, U+E0100 to U+E01EF, and the three
 // and one that Mongolian has of its own (U+180B to U+180D, U+180F). A test holds the
-// ranges here to the property, rune by rune.
+// ranges here to the property, rune by rune. All of them are escaped but U+FE0E and
+// U+FE0F, which escapes leaves to styled.
 func selector(r rune) bool {
 	// Two comparisons for nearly all text: what lies between the Mongolian selectors
 	// and U+FE00, CJK included, is done after the first line.
@@ -107,33 +111,59 @@ func selector(r rune) bool {
 	return r <= 0xfe0f || (r >= 0xe0100 && r <= 0xe01ef)
 }
 
-// selects reports whether the variation selector sel, standing directly behind prev,
-// can have a form of prev to select. Where it cannot, it is printed in escaped form.
-// prev is 0 at the start of the text and behind bytes that are no rune.
+// The two style selectors, and the mark that ends a keycap.
+const (
+	textStyle  = 0xfe0e // VARIATION SELECTOR-15: text presentation
+	emojiStyle = 0xfe0f // VARIATION SELECTOR-16: emoji presentation
+	keycapMark = 0x20e3 // COMBINING ENCLOSING KEYCAP
+)
+
+// styleSelector reports whether r is U+FE0E or U+FE0F, the selectors that pass where
+// they select a presentation.
+func styleSelector(r rune) bool { return r == textStyle || r == emojiStyle }
+
+// keycapBase reports whether r can start a keycap sequence: 0 to 9, # and *.
+func keycapBase(r rune) bool { return r >= '0' && r <= '9' || r == '#' || r == '*' }
+
+// waitsForNext reports whether a style selector sel behind prev can be judged only by
+// the rune after it: U+FE0F behind a keycap base is part of a keycap, or nothing.
+func waitsForNext(prev, sel rune) bool { return sel == emojiStyle && keycapBase(prev) }
+
+// styled reports whether the style selector sel, standing between prev and next,
+// selects a presentation and is printed as it is. prev and next are 0 at the ends of
+// the text and for bytes that are no rune.
 //
-//   - Behind an ASCII character only a digit, # or * takes one: the keycaps, and the
-//     zero with a stroke. No letter of ASCII has a variant, which is what keeps a text
-//     in English from carrying anything.
-//   - The 240 selectors of the supplementary plane belong to ideographs.
-//   - The Mongolian ones belong to the letters of that script.
-//   - U+FE00 to U+FE0F pass behind any other letter, digit, symbol or punctuation
-//     mark: emoji and the symbols that become emoji, mathematical operators, CJK and
-//     Myanmar letters all have variants there, and the list grows with Unicode.
+//   - Directly behind a code point of presentationBases, the code points that have a
+//     registered emoji or text presentation sequence, either selector passes.
+//   - U+FE0F passes in the middle of a keycap: a digit, # or *, then U+FE0F, then
+//     U+20E3.
 //
-// Never behind a blank, a line break, a combining mark, another selector, or anything
-// that is itself escaped: none of these is a letter, a digit, a symbol or punctuation.
-// What is left to hide in is one selector of sixteen behind a character that is not
-// ASCII, and one of 240 behind an ideograph.
-func selects(prev, sel rune) bool {
-	switch {
-	case prev < 0x80:
-		return sel >= 0xfe00 && sel <= 0xfe0f && (prev >= '0' && prev <= '9' || prev == '#' || prev == '*')
-	case sel >= 0xe0100:
-		return unicode.Is(unicode.Unified_Ideograph, prev)
-	case sel <= 0x180f:
-		return unicode.Is(unicode.Mongolian, prev) && unicode.IsLetter(prev)
+// Never anywhere else: not behind a letter, a blank, a line break, another selector, or
+// anything that is itself escaped.
+func styled(prev, sel, next rune) bool {
+	if prev < 0x80 {
+		return waitsForNext(prev, sel) && next == keycapMark
 	}
-	return unicode.IsLetter(prev) || unicode.IsNumber(prev) || unicode.IsSymbol(prev) || unicode.IsPunct(prev)
+	return unicode.Is(presentationBases, prev)
+}
+
+// runeAt returns the rune that starts data[i:], or 0 when nothing is there or the
+// bytes there are no rune.
+func runeAt(data []byte, i int) rune {
+	r, size := utf8.DecodeRune(data[i:])
+	if r == utf8.RuneError && size <= 1 {
+		return 0
+	}
+	return r
+}
+
+// runeAtString is runeAt for a string.
+func runeAtString(s string, i int) rune {
+	r, size := utf8.DecodeRuneInString(s[i:])
+	if r == utf8.RuneError && size <= 1 {
+		return 0
+	}
+	return r
 }
 
 // runeBefore returns the rune that ends at data[:i], or 0 when nothing is there or the
@@ -191,7 +221,7 @@ func escapedLen(r rune) int {
 //
 // s is measured as it prints at the start of a line or behind a blank, which is where
 // a cell, a title or a field stands: a variation selector at its very start has
-// nothing to select there.
+// nothing to select there. At its end, a keycap that is cut off is no keycap.
 func printedLen(s string) int {
 	n := 0
 	prev := rune(0)
@@ -212,7 +242,7 @@ func printedLen(s string) int {
 		case r == utf8.RuneError && size == 1:
 			n += escapedLen(0) // a byte that belongs to no rune: \xNN
 			r = 0
-		case escapes(r) || (selector(r) && !selects(prev, r)):
+		case escapes(r) || (styleSelector(r) && !styled(prev, r, runeAtString(s, i+size))):
 			n += escapedLen(r)
 		default:
 			n++
@@ -226,20 +256,22 @@ func printedLen(s string) int {
 // sanitizer is the writer in front of a terminal. It passes what it is given through,
 // with the runes that escapes names replaced by their visible form.
 //
-// It keeps nothing back but the first bytes of a rune whose rest has not arrived: a
-// writer above it (a buffer that fills up, a copy in chunks) may cut a rune in two, and
-// the two halves must come out as the rune they are. A complete line that goes in comes
-// out at once. It is not safe for concurrent use; output serialises its writers.
+// It keeps nothing back but the first bytes of a rune whose rest has not arrived, and a
+// U+FE0F behind a digit, # or * that ends a Write: a writer above it (a buffer that
+// fills up, a copy in chunks) may cut a rune in two, and the two halves must come out
+// as the rune they are; and whether that U+FE0F is the middle of a keycap is told by
+// the rune after it. A complete line that goes in comes out at once. It is not safe for
+// concurrent use; output serialises its writers.
 //
 // It remembers one rune, the last it was given, because a variation selector is judged
 // by the character in front of it and that character may have come with the Write
 // before.
 type sanitizer struct {
 	w    io.Writer
-	held [utf8.UTFMax - 1]byte // the start of a rune that was cut off by the end of a Write
-	n    int                   // how many bytes of held are in use
-	last rune                  // the last rune of the Writes so far; 0 at the start and behind bytes that were none
-	buf  []byte                // scratch for output that has escapes in it
+	held [2*utf8.UTFMax - 2]byte // a U+FE0F that waits for the rune after it, and the start of a rune that was cut off by the end of a Write
+	n    int                     // how many bytes of held are in use
+	last rune                    // the last rune of the Writes so far; 0 at the start and behind bytes that were none
+	buf  []byte                  // scratch for output that has escapes in it
 }
 
 func newSanitizer(w io.Writer) *sanitizer { return &sanitizer{w: w} }
@@ -260,7 +292,7 @@ func (s *sanitizer) Write(p []byte) (int, error) {
 		data = append(append(data, s.held[:s.n]...), p...)
 		s.n = 0
 	}
-	out, rest := s.visible(data)
+	out, rest := s.visible(data, false)
 	s.n = copy(s.held[:], rest)
 	// The last rune is noted here and not where the bytes are walked: kept up to date
 	// in that loop, it cost plain text a third of its speed.
@@ -278,24 +310,25 @@ func (s *sanitizer) Write(p []byte) (int, error) {
 
 // finish writes what is still held, when nothing more will be written. Bytes that
 // waited for the rest of a rune that never came are not a rune: each comes out as \xNN.
-// The sanitizer can be written to again afterwards.
+// A U+FE0F that waited for the end of a keycap has none, and comes out escaped. The
+// sanitizer can be written to again afterwards.
 func (s *sanitizer) finish() error {
 	if s.n == 0 {
 		return nil
 	}
-	var out []byte
-	for _, b := range s.held[:s.n] {
-		out = appendEscapedByte(out, b)
-	}
+	data := append([]byte(nil), s.held[:s.n]...)
+	out, _ := s.visible(data, true)
 	s.n, s.last = 0, 0
 	_, err := s.w.Write(out)
 	return err
 }
 
-// visible returns data in its printed form, and the bytes at its end that are the start
-// of a rune and nothing more yet (at most three). When nothing has to be escaped the
-// result is data itself.
-func (s *sanitizer) visible(data []byte) (out, rest []byte) {
+// visible returns data in its printed form, and the bytes at its end that wait for the
+// next Write: the start of a rune and nothing more yet, or a U+FE0F behind a keycap
+// base with at most the start of a rune after it (at most six bytes). When final is
+// set nothing more will come and nothing is kept back. When nothing has to be escaped
+// the result is data itself.
+func (s *sanitizer) visible(data []byte, final bool) (out, rest []byte) {
 	buf := s.buf[:0]
 	last := s.last
 	copied := 0 // data[:copied] is in buf; meaningful once changed is set
@@ -306,6 +339,7 @@ func (s *sanitizer) visible(data []byte) (out, rest []byte) {
 	}
 
 	i := 0
+walk:
 	for i < len(data) {
 		b := data[i]
 		if b < utf8.RuneSelf {
@@ -319,7 +353,7 @@ func (s *sanitizer) visible(data []byte) (out, rest []byte) {
 			copied = i
 			continue
 		}
-		if !utf8.FullRune(data[i:]) {
+		if !final && !utf8.FullRune(data[i:]) {
 			break // the rest of this rune comes with the next Write, or never
 		}
 		r, size := utf8.DecodeRune(data[i:])
@@ -328,10 +362,20 @@ func (s *sanitizer) visible(data []byte) (out, rest []byte) {
 			escape(i)
 			buf = appendEscapedByte(buf, b)
 			copied = i + size
-		case escapes(r) || (selector(r) && !selects(before(data, i, last), r)):
+		case escapes(r):
 			escape(i)
 			buf = appendEscaped(buf, r)
 			copied = i + size
+		case styleSelector(r):
+			prev := before(data, i, last)
+			if !final && waitsForNext(prev, r) && !utf8.FullRune(data[i+size:]) {
+				break walk // a keycap or not: the next Write says
+			}
+			if !styled(prev, r, runeAt(data, i+size)) {
+				escape(i)
+				buf = appendEscaped(buf, r)
+				copied = i + size
+			}
 		}
 		i += size
 	}
@@ -395,7 +439,7 @@ func nextJSONEscape(doc []byte, from int) int {
 			continue
 		}
 		r, size := utf8.DecodeRune(doc[i:])
-		if (r == utf8.RuneError && size == 1) || escapes(r) || (selector(r) && !selects(runeBefore(doc, i), r)) {
+		if (r == utf8.RuneError && size == 1) || escapes(r) || (styleSelector(r) && !styled(runeBefore(doc, i), r, runeAt(doc, i+size))) {
 			return i
 		}
 		i += size
