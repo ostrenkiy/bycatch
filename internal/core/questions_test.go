@@ -262,7 +262,10 @@ func TestAskResolvesItsTask(t *testing.T) {
 			}
 		}
 		fails(a, api.OpAsk, api.AskArgs{Task: task, Text: "x", Kind: "rant"}, api.CodeUsage)
-		fails(a, api.OpAsk, api.AskArgs{Task: task, Text: "  "}, api.CodeUsage)
+		// The task in the hint is a blank to fill in, not an id some task may have.
+		if e := fails(a, api.OpAsk, api.AskArgs{Task: task, Text: "  "}, api.CodeUsage); len(e.Hints) != 1 || e.Hints[0] != `tq ask T "..."` {
+			t.Errorf("a question without text: hints %q", e.Hints)
+		}
 	})
 	t.Run("who asked is recorded", func(t *testing.T) {
 		w := newWorld(t)

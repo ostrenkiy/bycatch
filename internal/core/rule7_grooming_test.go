@@ -21,7 +21,10 @@ func TestRule7Cancel(t *testing.T) {
 	answered := a.ask(task, "Which library?").Question.ID
 	w.person("maria").answer(answered, "The standard one.")
 
-	fails(a, api.OpCancel, api.CancelArgs{Task: task}, api.CodeUsage) // a reason or --dup-of is required
+	// A reason or --dup-of is required. The task to merge into is a blank in the hint.
+	if e := fails(a, api.OpCancel, api.CancelArgs{Task: task}, api.CodeUsage); !hasHint(e, "tq cancel "+task+" --dup-of T") || hasHint(e, "T-41") {
+		t.Errorf("cancel without a reason: hints %q", e.Hints)
+	}
 
 	res := a.cancel(task, "superseded by the new exporter")
 	if res.Already || res.MergedInto != "" || res.Task.Status != api.StatusCanceled || res.Task.State != api.StateCanceled {

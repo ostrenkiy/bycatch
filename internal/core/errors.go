@@ -32,6 +32,11 @@ func cmd(args ...string) string { return brand.Cmd(args...) }
 // someText stands for text the caller has to write, in a suggested command.
 const someText = `"..."`
 
+// someTask stands for a task id the caller has to fill in, as the help writes it. An
+// example id would be the id of a real task in any backlog that has got that far, and
+// the command, run as written, would act on it.
+const someTask = "T"
+
 func ref(id int64) string  { return api.TaskID(id) }
 func qref(id int64) string { return api.QuestionID(id) }
 func lref(id int64) string { return api.LessonID(id) }

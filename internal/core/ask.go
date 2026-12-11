@@ -24,7 +24,7 @@ func (c *opCtx) ask(a *api.AskArgs) (*api.AskResult, error) {
 	}
 	switch {
 	case text == "":
-		return nil, usage("the question has no text").Hint("%s", cmd("ask", "T-41", someText))
+		return nil, usage("the question has no text").Hint("%s", cmd("ask", someTask, someText))
 	case !questionKinds[kind]:
 		return nil, usage("%q is not a kind of question", kind).Hint("the kinds are question, problem and approval")
 	case a.General && a.Task != "":

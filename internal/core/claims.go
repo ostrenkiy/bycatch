@@ -154,7 +154,7 @@ func (c *opCtx) theOneHeld(verb string, flags ...string) (int64, error) {
 		return held[0], c.name(held[0])
 	case 0:
 		return 0, usage("no task was named and this session holds none").
-			Hint("name the task: %s", cmd(append([]string{verb, "T-41", someText}, flags...)...)).
+			Hint("name the task: %s", cmd(append([]string{verb, someTask, someText}, flags...)...)).
 			Hint("%s takes the next ready task", cmd("claim", "--next"))
 	}
 	e := usage("no task was named and this session holds %d: %s", len(held), refList(held, 5))

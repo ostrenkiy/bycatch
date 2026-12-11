@@ -46,7 +46,7 @@ func (c *opCtx) cancel(a *api.CancelArgs) (*api.CancelResult, error) {
 	case reason == "" && s == nil:
 		return nil, usage("say why %s is canceled, or which task it duplicates", ref(id)).
 			Hint("%s", cmd("cancel", ref(id), "--reason", someText)).
-			Hint("%s", cmd("cancel", ref(id), "--dup-of", "T-41"))
+			Hint("%s", cmd("cancel", ref(id), "--dup-of", someTask))
 	case forWhom != "" && a.Confirmed != "":
 		return nil, usage("--for and --confirmed are two ways to say the same thing; give one").
 			Hint("--for NAME when a person told you; --confirmed Q-n when a person answered a question about it")

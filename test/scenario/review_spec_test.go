@@ -6,6 +6,7 @@ package scenario
 
 import (
 	"fmt"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -72,23 +73,35 @@ func TestReviewGuessedNamesAreNotSentToUnrelatedWork(t *testing.T) {
 	}
 }
 
-// A hint that names a task should name one of this backlog's tasks, or a placeholder that
-// cannot be mistaken for one. With nothing held, `note TEXT` hints `tq note T-41 "..."`; in
-// a backlog that has a T-41, run as written, it puts the note on an unrelated task.
+// A hint that names a task names one of this backlog's tasks, or a blank that cannot be
+// mistaken for one. With nothing held, `note TEXT` hints `tq note T "..."`: an example id
+// such as T-41 would, in a backlog that has a T-41 and run as written, put the note on a
+// task nobody mentioned.
 func TestReviewHintNamesARealUnrelatedTask(t *testing.T) {
 	w := tqtest.NewWorld(t, tqtest.Local)
 	a := w.Actor("claude-code", "agent", "sess-review")
 	for i := 1; i <= 41; i++ {
 		a.Run("add", fmt.Sprintf("Filler job %d zeta%d", i, i), "--new", "--done-when", "done").OK()
 	}
-	r := a.JSON(nil, "note", "bisected to commit 4e1f").Exit(api.ExitUsage)
-	e := r.Err()
-	if e == nil {
-		t.Fatalf("no error document:\n%s", r.Stdout)
-	}
-	for _, h := range e.Hints {
-		if strings.Contains(h, brand.Cmd("note", "T-41")) {
-			t.Errorf("hint %q names T-41, which in this backlog is %q, a task nobody mentioned", h, "Filler job 41 zeta41")
+	exampleID := regexp.MustCompile(`\b[TQL]-[0-9]+\b`)
+	for _, args := range [][]string{
+		{"note", "bisected to commit 4e1f"},
+		{"note", "--handoff", "stopped at the parser"},
+	} {
+		r := a.JSON(nil, args...).Exit(api.ExitUsage)
+		e := r.Err()
+		if e == nil {
+			t.Fatalf("%v: no error document:\n%s", args, r.Stdout)
+		}
+		named := false
+		for _, h := range e.Hints {
+			if id := exampleID.FindString(h); id != "" {
+				t.Errorf("%v: hint %q names %s, which in this backlog is a task nobody mentioned", args, h, id)
+			}
+			named = named || strings.Contains(h, brand.Cmd(args[0], "T", `"..."`))
+		}
+		if !named {
+			t.Errorf("%v: no hint shows the command with the task to fill in: %q", args, e.Hints)
 		}
 	}
 }

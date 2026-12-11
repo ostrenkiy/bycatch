@@ -28,7 +28,7 @@ func (c *opCtx) note(a *api.NoteArgs) (*api.NoteResult, error) {
 		return nil, usage("%q is not a kind of note", kind).
 			Hint("the kinds are progress, handoff, decision, problem and lesson")
 	case body == "":
-		return nil, usage("the note has no text").Hint("%s", cmd("note", "T-41", someText))
+		return nil, usage("the note has no text").Hint("%s", cmd("note", someTask, someText))
 	}
 	if kind == api.NoteLesson {
 		return c.noteLesson(a, body)

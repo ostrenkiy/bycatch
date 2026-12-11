@@ -274,7 +274,9 @@ func TestNote(t *testing.T) {
 			}
 		}
 		fails(a, api.OpNote, api.NoteArgs{Task: one, Kind: "rant", Body: "x"}, api.CodeUsage)
-		fails(a, api.OpNote, api.NoteArgs{Task: one, Body: "  "}, api.CodeUsage)
+		if e := fails(a, api.OpNote, api.NoteArgs{Task: one, Body: "  "}, api.CodeUsage); len(e.Hints) != 1 || e.Hints[0] != `tq note T "..."` {
+			t.Errorf("a note without text: hints %q", e.Hints)
+		}
 		fails(a, api.OpNote, api.NoteArgs{Task: "T-99", Body: "x"}, api.CodeNotFound)
 		// Tags belong to lessons.
 		fails(a, api.OpNote, api.NoteArgs{Task: one, Body: "x", Keywords: []string{"k"}}, api.CodeUsage)
@@ -283,7 +285,7 @@ func TestNote(t *testing.T) {
 	t.Run("no task named: the one task this session holds", func(t *testing.T) {
 		// None held: a usage error.
 		e := fails(a, api.OpNote, api.NoteArgs{Body: "progress"}, api.CodeUsage)
-		if !hasHint(e, "tq note T-41") {
+		if !hasHint(e, `tq note T "..."`) {
 			t.Errorf("hints %q", e.Hints)
 		}
 		a.claim(one)
@@ -313,7 +315,7 @@ func TestNote(t *testing.T) {
 		a.release(one)
 		a.release(two)
 		e = fails(a, api.OpNote, api.NoteArgs{Body: "stopping", Kind: api.NoteDecision}, api.CodeUsage)
-		if !hasHint(e, `tq note T-41 "..." --decision`) {
+		if !hasHint(e, `tq note T "..." --decision`) {
 			t.Errorf("hints %q: want the kind kept when no task is held", e.Hints)
 		}
 	})
