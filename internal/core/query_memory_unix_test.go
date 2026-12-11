@@ -30,7 +30,9 @@ func peakRSS(t *testing.T, dir, sql string) (int64, string) {
 	// The time limit of a statement is two seconds here, not five: the statements that
 	// run into it hold no more memory the longer they run, and what they write to
 	// temporary files meanwhile is the test machine's disk.
-	cmd.Env = append(os.Environ(), helperQueryEnv+"="+dir, helperSQLEnv+"="+sql, helperTimeoutEnv+"=2s")
+	// The garbage collector runs as it does by default, whatever the environment of the
+	// test says: the figure is that of the program as it ships.
+	cmd.Env = append(os.Environ(), helperQueryEnv+"="+dir, helperSQLEnv+"="+sql, helperTimeoutEnv+"=2s", "GOGC=100", "GOMEMLIMIT=off")
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		t.Errorf("the query process failed: %v\n%s", err, out)
