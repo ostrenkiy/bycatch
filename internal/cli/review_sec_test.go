@@ -149,8 +149,12 @@ func TestReviewSecWebhookAnswerRepeatsTheKey(t *testing.T) {
 		{"the last segment of the path", "/services/T000/B000/" + key, "no such hook: " + key, false},
 		{"a segment in the middle", "/services/" + key + "/in", "unknown workspace " + key, false},
 		{"the key in pieces between control characters", "/hook?key=" + key, "invalid key k9Fq\x00\x1b2LxV7pQwZ3", false},
-		{"an answer that repeats nothing", "/hook?key=" + key, "invalid_payload", true},
-		{"short parts of the address are no secret", "/v1/in?v=2&key=" + key, "v1 in: field text is missing (v2)", true},
+		{"the key in another case", "/services/" + key + "/in", "unknown workspace " + strings.ToUpper(key), false},
+		{"an answer that repeats nothing", "/services/T000/B000/" + key, "invalid_payload", true},
+		{"short parts of the address are no secret", "/v1/in/" + key, "v1 in: field text is missing", true},
+		// An address with a query or with credentials: nothing it answers is printed,
+		// since a value can come back in more spellings than a comparison can list.
+		{"any answer, when the address has a query", "/hook?key=" + key, "invalid_payload", false},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			hook := readFixWebhook(t, http.StatusUnauthorized, tt.answer)

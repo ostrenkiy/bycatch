@@ -295,30 +295,29 @@ func digestWebhook(raw string) (*url.URL, error) {
 // digestHost is the part of the webhook address that is safe to print.
 func digestHost(u *url.URL) string { return u.Scheme + "://" + u.Host }
 
-// digestRepeats reports whether a webhook's answer repeats a secret part of its own
+// digestRepeats reports whether a webhook's answer may repeat a secret part of its own
 // address, as the error page of a web server does ("The requested URL /hooks/... was
 // not found") or a service that names the key it was given ("invalid key ..."). Such an
-// answer is not quoted. Every part of the address after the host can be the secret: the
-// path and the query as a whole, each segment of the path, each name and value of the
-// query, the password. The start of a part is enough to count, because the answer may
-// have been cut short in the middle of it; a part of fewer than four characters ("v1",
-// "/") is no secret, and looking for it would find it in any answer.
+// answer is not quoted. An address that carries credentials or a query is treated as
+// always repeated: a user name, a password or a query value can come back in more
+// spellings than a comparison can list, so nothing such a webhook says is printed.
+// Otherwise the secret is the path: the whole of it and each of its segments, compared
+// without regard to case. The start of a part is enough to count, because the answer
+// may have been cut short in the middle of it; a part of fewer than four characters
+// ("v1", "/") is no secret, and looking for it would find it in any answer.
 func digestRepeats(answer string, u *url.URL) bool {
-	parts := []string{u.EscapedPath(), u.Path, u.RawQuery}
+	if u.User != nil || u.RawQuery != "" {
+		return true
+	}
+	answer = strings.ToLower(answer)
+	parts := []string{u.EscapedPath(), u.Path}
 	parts = append(parts, strings.Split(u.EscapedPath(), "/")...)
 	parts = append(parts, strings.Split(u.Path, "/")...)
-	parts = append(parts, strings.FieldsFunc(u.RawQuery, func(r rune) bool { return r == '&' || r == '=' || r == ';' })...)
-	for name, values := range u.Query() {
-		parts = append(append(parts, name), values...)
-	}
-	if password, ok := u.User.Password(); ok {
-		parts = append(parts, password)
-	}
 	for _, secret := range parts {
 		if len(secret) < digestSecretMin {
 			continue
 		}
-		if strings.Contains(answer, secret[:min(len(secret), 8)]) {
+		if strings.Contains(answer, strings.ToLower(secret[:min(len(secret), 8)])) {
 			return true
 		}
 	}
