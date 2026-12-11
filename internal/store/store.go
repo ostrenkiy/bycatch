@@ -99,7 +99,11 @@ func Open(ctx context.Context, path string) (*Store, error) {
 	// A file somebody else made, or a newer version of this program, is refused before
 	// anything is written to it: the switch to write-ahead logging below is stored in
 	// the file.
-	if err := s.refuseForeign(ctx, s.db); err != nil {
+	// Inside one read transaction, so that the version and the list of tables are read
+	// from the same state of the file: between two separate reads another process can
+	// commit the schema, and a store that was just created would look like a database
+	// with tables and no version, which is what a foreign file looks like.
+	if err := s.Read(ctx, func(q Queryer) error { return s.refuseForeign(ctx, q) }); err != nil {
 		s.db.Close()
 		return nil, wrapOpen(ctx, abs, err)
 	}
