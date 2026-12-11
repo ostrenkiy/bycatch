@@ -142,8 +142,8 @@ func plainWordsOf(title string) map[string]bool {
 // for a small store: the words of the pair are as common as in the full store, in a
 // store a twentieth of the size).
 //
-// All pairs but one must be decided alone as they are in the standard run (without the
-// floor under the store size, smallStore, eight are not), and no unrelated report may be
+// Every pair must be decided alone as it is in the standard run (without the floor
+// under the store size, smallStore, seven are not), and no unrelated report may be
 // stopped in any of the stores. Run with -floors, the test prints the same table for
 // other floors.
 func TestPairsInSmallStores(t *testing.T) {
@@ -212,7 +212,7 @@ func TestPairsInSmallStores(t *testing.T) {
 		return standard, alone
 	}
 	standard, alone := measure("shipped", rank.Default())
-	if diff := alone.otherwise(standard); len(diff) > 1 {
+	if diff := alone.otherwise(standard); len(diff) > 0 {
 		t.Errorf("%d pairs are decided alone otherwise than among the other tasks of the fixture: %v", len(diff), diff)
 	}
 	if *rank.OtherFloors {

@@ -226,11 +226,11 @@ func TestRuleCosts(t *testing.T) {
 	}
 	row("titles apart, places not compared, no rule", all)
 	row("+ one name", all&^oneName)
-	row("+ one word swapped among other differences", all&^oneName&^manyGaps)
+	row("+ a difference at one place among others", all&^oneName&^manyGaps)
 	row("+ marks of dropped words", numbering)
 	row("+ different numbers (all rules)", 0)
 	row("all but: one name", oneName)
-	row("all but: one word swapped among others", manyGaps)
+	row("all but: a difference among others", manyGaps)
 	row("all but: marks of dropped words", markWords)
 	row("all but: different numbers", numbering)
 }

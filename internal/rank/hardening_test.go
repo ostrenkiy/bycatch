@@ -188,17 +188,18 @@ func TestNextVersion(t *testing.T) {
 }
 
 // Two titles that are one sentence filled in differently are parallel work, and stay
-// that when the report says one thing more somewhere else ("second", "before the
-// audit", "with SSO", "default"): one word swapped for another at the same place is the
-// mark of parallel work whatever else differs.
+// that when one of them says something more elsewhere ("second", "before the audit",
+// "with SSO", "default", "with tabs"): what differs at the same place keeps them apart
+// whatever else differs.
 func TestParallelButForOneMoreWord(t *testing.T) {
 	for _, c := range []struct{ stored, parallel, report string }{
 		{"Add a Kibana dashboard for the checkout service", "Add a Kibana dashboard for the search service", "Add a second Kibana dashboard for the search service"},
 		{"Rotate the staging database password", "Rotate the production database password", "Rotate the production database password before the audit"},
 		{"Add e2e tests for the checkout flow", "Add e2e tests for the signup flow", "Add e2e tests for the signup flow with SSO"},
 		{"Document the retry policy of the billing worker", "Document the retry policy of the email worker", "Document the default retry policy of the email worker"},
+		{"Config parser rejects YAML files", "Config parser should support TOML files", "Config parser should support TOML files with tabs"},
 	} {
-		notStopped(t, [][2]string{{c.stored, c.parallel}, {c.stored, c.report}})
+		notStopped(t, [][2]string{{c.stored, c.parallel}, {c.stored, c.report}, {c.report, c.stored}})
 	}
 }
 

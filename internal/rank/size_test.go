@@ -65,15 +65,13 @@ func stopped(t testing.TB, r Ranker, db *sql.DB, report Draft, own bool, tasks .
 // TestStoreSizeDoesNotDecide stores each pair of the development fixture alone and then
 // among more and more unrelated tasks, and asks at every size whether the report is
 // stopped. Term weights depend on the number of tasks, so without a floor under that
-// number (smallStore) eight pairs are stopped among a hundred tasks and pass in a store
-// that holds nothing else. With the floor one pair is left that the size decides (four
-// shared words against two new ones, stopped from 34 tasks on), and no unrelated report
-// is stopped at any size.
+// number (smallStore) seven pairs are stopped among two tasks or more and pass in a
+// store that holds nothing else. With the floor no pair is left that the size decides,
+// and no unrelated report is stopped at any size.
 //
 // Run with -floors, it also prints the table for other floors and what the same growth
 // does to the two hand-written sets of TestOtherWording, whose stores hold 24 and 20
-// tasks: a floor of 34 or more leaves no pair to the size, and stops one unrelated
-// report of the first set in its own store, as 34 tasks stop it under any floor.
+// tasks.
 func TestStoreSizeDoesNotDecide(t *testing.T) {
 	if testing.Short() {
 		t.Skip("seeds stores of up to 1,000 tasks")
@@ -137,7 +135,7 @@ func TestStoreSizeDoesNotDecide(t *testing.T) {
 	t.Logf("%-18s%s tasks", "", head)
 	row, unsteady, wrong := sweep(Default())
 	t.Logf("%-18s%s   decided differently at some size: %d %v", fmt.Sprintf("floor %d (shipped)", smallStore), row, len(unsteady), unsteady)
-	if len(unsteady) > 1 {
+	if len(unsteady) > 0 {
 		t.Errorf("%d pairs are stopped at one store size and not at another: %v", len(unsteady), unsteady)
 	}
 	if wrong > 0 {

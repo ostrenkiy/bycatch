@@ -126,9 +126,10 @@ func separator(train []devOutcome) float64 {
 //
 // The shipped margin is deliberately above the learned ones. It was the learned value
 // (median 1.18, range 1.04 to 1.42) before titles that are one sentence filled in twice
-// were ruled out; since then the fixture would allow about half of it, for one more
-// paraphrase caught. The margin stayed where it was, as the cushion against near misses
-// of shapes the fixture does not contain: a wrong stop costs more than a missed one.
+// were ruled out; since then the fixture would allow half of it and gain nothing, every
+// margin from 0.75 to 1.25 stopping the same pairs. The margin stayed where it was, as
+// the cushion against near misses of shapes the fixture does not contain: a wrong stop
+// costs more than a missed one.
 func TestMarginCrossValidation(t *testing.T) {
 	out := devOutcomes(t)
 	var learned, recalls, fprs, shipRecalls, shipFPRs []float64

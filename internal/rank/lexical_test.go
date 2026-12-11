@@ -156,17 +156,18 @@ func TestParallelTitlesAreNotStrong(t *testing.T) {
 // machine learning, browser extension, firmware). In each set the stored tasks make up
 // the store; no unrelated report may be stopped, and most paraphrases must be.
 //
-// The first set was used while the rules were written. The second was written after
-// they were frozen and run once: 12 of 20 paraphrases stopped (none of the five that
-// share no wording), no unrelated report stopped; seeded into the development store
-// instead, one unrelated report was ("Lobby server should reject handshakes from
-// banned players", four words in common with the socket leak in the same server).
-//
-// The two stores hold 24 and 20 tasks, and what they let pass depends on that: among
-// 34 tasks or more the first set has an unrelated report stopped as well ("Config
-// parser should support TOML files", three words in common with the YAML bug in the
-// same parser), and the second the one above somewhere between 100 and 180 tasks.
-// TestStoreSizeDoesNotDecide prints both with -floors.
+// The first set was used while the first rules were written. The second was written
+// after those were frozen and run once: 12 of 20 paraphrases stopped (none of the five
+// that share no wording), no unrelated report stopped. Since titles that differ at one
+// place are kept apart also when they differ elsewhere (apart), each set has one
+// paraphrase fewer stopped, one that keeps the sentence and changes a word in it
+// ("after vocab update" for "when the vocab changes", "Biometric login" for "Face ID
+// sign-in"), and the first set no longer has an unrelated report stopped once its store
+// holds 34 tasks ("Config parser should support TOML files" by the YAML bug in the same
+// parser). The second still has one among 180 tasks or more ("Lobby server should
+// reject handshakes from banned players", four words in common with the socket leak in
+// the same server). TestStoreSizeDoesNotDecide prints both sets in larger stores with
+// -floors.
 func TestOtherWording(t *testing.T) {
 	for _, set := range []struct {
 		name        string

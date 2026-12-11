@@ -32,11 +32,11 @@ const (
 	// is alone in its store weighs 0.58, among two hundred tasks 0.87, so a report that
 	// shares two words with it would pass in the one store and be stopped in the other.
 	// Counts that small say nothing about which words are common. Weighed as twenty-five
-	// tasks, every pair of the development fixture but one is decided alone as it is
-	// among any number of unrelated tasks (TestStoreSizeDoesNotDecide,
-	// TestPairsInSmallStores). From 34 up the last pair would be too, and one unrelated
-	// report of TestOtherWording would be stopped in its store of 24 tasks: a wrong stop
-	// costs more than a missed one, so the floor stays below that.
+	// tasks, every pair of the development fixture is decided alone as it is among any
+	// number of unrelated tasks (TestStoreSizeDoesNotDecide, TestPairsInSmallStores);
+	// weighed as it is, seven are not. Any floor from 20 to 1,000 measures the same
+	// there, and no floor brings a wrong stop to the replays (TestReplay): what a small
+	// store must not stop is kept apart by shape (apart), not by weight.
 	smallStore = 25
 
 	searchLimit = 30 // candidates taken from the full-text index, best match first
@@ -74,7 +74,8 @@ const (
 // How much two titles share does not settle it alone, because other work on the same
 // thing shares its words too. Three shapes are never strong, whatever they weigh
 // (apart): titles that say different things at the same place, titles that each name a
-// number the other does not, and titles that have nothing in common but one name. A scope prefix that both titles carry is not counted as common ground either
+// number the other does not, and titles that have nothing in common but one name. A
+// scope prefix that both titles carry is not counted as common ground either
 // (sharedScope).
 //
 // None of this is asked when the report's title says the same as one of the task's
@@ -92,7 +93,7 @@ type rule uint8
 
 const (
 	oneName   rule = 1 << iota // titles that share one name and nothing else
-	manyGaps                   // titles with one word swapped for another, when one of them has other stretches of its own besides
+	manyGaps                   // titles that differ at one place, when one of them has other stretches of its own besides
 	markWords                  // dropped words that still mark their place (marked)
 	numbering                  // titles that each name a number the other does not
 )
@@ -276,7 +277,6 @@ type cover struct {
 // mention.
 type gap struct {
 	before, after string // what stands around it in the title; "" where the title begins or ends
-	size          int    // the terms and marks in it
 	elsewhere     bool   // one of its terms is found in the other task's keywords
 	number        bool   // one of its terms or marks is a number
 }
@@ -338,7 +338,6 @@ func (r lexical) overlap(a, b doc, skip int, w *weigher, floor float64) cover {
 			c.gaps = append(c.gaps, gap{before: last})
 		}
 		g := &c.gaps[len(c.gaps)-1]
-		g.size++
 		g.elsewhere = g.elsewhere || found
 		g.number = g.number || numeral(t.key)
 		c.more = c.more || !t.mark
@@ -398,11 +397,12 @@ func sharedScope(a, b doc) int {
 // Different things at the same place. "Post a message when a deploy fails" against
 // "Post a message when a trial starts", "Enable tracing" against "Disable tracing",
 // "shard A" against "shard B": each title has a stretch the other does not mention, and
-// the two stretches stand between the same neighbours. When that is all the titles
-// differ in, they are one sentence filled in twice. When one of them says more besides
-// ("Rotate the staging password", "Rotate the production password before the audit"),
-// they are that only if one word is swapped for one word: among other differences, two
-// longer stretches at one place are as likely one thing said in other words.
+// the two stretches stand between the same neighbours. That is one sentence filled in
+// twice, whatever else one of the titles goes on to say ("Rotate the staging password",
+// "Rotate the production password before the audit"). A paraphrase that keeps the
+// sentence and puts a word the concept table does not know in the same place looks the
+// same and is given up with it: "should support TOML files" against "rejects YAML
+// files" cannot be told from "accepts" against "trims whitespace from".
 //
 // Different numbers. "Upgrade from 4.2 to 5.0" against "Upgrade from 5.0 to 5.1",
 // "phase 1" against "phase 2": each title names a number the other does not, wherever it
@@ -432,7 +432,7 @@ func (r lexical) apart(mine, theirs cover) bool {
 		for _, h := range theirs.gaps {
 			switch {
 			case g.elsewhere || h.elsewhere:
-			case g.before == h.before && g.after == h.after && (only || g.size == 1 && h.size == 1 && r.without&manyGaps == 0),
+			case g.before == h.before && g.after == h.after && (only || r.without&manyGaps == 0),
 				g.number && h.number && r.without&numbering == 0:
 				return true
 			}
