@@ -1,40 +1,107 @@
 # Problems
 
-What got in the way while building tq, what was assumed in order to keep going, and what is
-still unverified. Each entry says what to do about it. Decisions that are not problems are
-in `DECISIONS.md`.
+What is not verified, what tq knowingly does not do, and what got in the way while building
+it. Each open entry says what was assumed and how to close it. Decisions that are not
+problems are in `DECISIONS.md`.
 
 ## Not verified
 
-**Linux: built, not run.** The binary cross-compiles for linux/amd64 and linux/arm64 without
-CGO and the test binaries link, but every test ran on macOS (darwin/arm64) only. No Linux
-machine was available and the container runtime on this machine was not running.
-Assumption: pure Go plus a pure-Go SQLite behave the same on Linux. The parts most likely to
-differ are the terminal check, the default data directory and file locking under
-concurrency. To close: run `make check` on a Linux machine or in a container.
+**Smoke run in Claude Code: pending.** The spec asks for one small run in a real harness
+showing a session using `prime`, `claim` and `done` without being told to.
+This entry will be filled in with the result of that run.
+
+**Linux: built, not run.** `make cross` builds static binaries for linux/amd64 and
+linux/arm64 without CGO, but every test ran on macOS (darwin/arm64) only. No Linux machine
+was available and the container runtime on this machine was not running. Assumed: pure Go
+plus a pure-Go SQLite behave the same on Linux. The parts most likely to differ are the
+terminal check, the default data directory (`${XDG_DATA_HOME:-~/.local/share}/tq`), the
+file system identity behind attached repositories, and file locking under concurrency. To
+close: run `make check` on a Linux machine or in a container.
 
 **Codex: checked statically, never run.** There is no `codex` on PATH. A copy bundled with
-the ChatGPT desktop app (0.173.0-alpha) was used to check the generated rules file
-(`codex execpolicy check`) and nothing else; no Codex session was started. What `tq init`
-writes for Codex follows the published documentation and the source at 0.175.0 as read on
-2026-12-10. Unconfirmed there: whether session hooks fire in `codex exec`; when exactly
-SessionEnd fires (the documentation contradicts itself: on close, or after 30 idle
-minutes); whether the undocumented variables `CODEX_SESSION_ID` and `CODEX_THREAD_ID` stay.
-Assumption: if the session id is missing tq falls back to a per-worktree identity, so
-claims still work but two Codex sessions in one worktree look like one. To close: run one
-Codex session in a repository after `tq init` and look at `tq query "SELECT * FROM events"`.
+the ChatGPT desktop app (0.173.0-alpha) was used to check the generated rules file with
+`codex execpolicy check` (the test that does this runs when `TQ_TEST_CODEX` names the
+binary), and nothing else; no Codex session was started. What `tq init` writes for Codex
+follows the published documentation and the source at 0.175.0 as read on 2026-12-10.
+Unconfirmed there: whether session hooks fire in `codex exec`; when exactly SessionEnd
+fires (the documentation contradicts itself: on close, or after 30 idle minutes); whether
+the undocumented variables `CODEX_SESSION_ID` and `CODEX_THREAD_ID` stay. Assumed: if the
+session id is missing, tq falls back to a per-worktree identity, so claims still work but
+two Codex sessions in one worktree look like one. To close: run one Codex session in a
+repository after `tq init`, review the hooks in `/hooks`, and look at
+`tq query "SELECT * FROM events"`.
 
 **Claude Code: facts taken from documentation.** Hook timing on unusual exits (terminal
 closed, `--max-turns` reached) and whether sub-agents get their own session id are not
-documented. Assumption: sub-agents share the parent's session, so they share its claims; a
-session that dies without its end hook is covered by claim expiry.
+documented. According to the documentation, a plugin's session-end hook cannot raise the
+shared 1.5-second budget the way the project settings file can. Assumed: sub-agents share
+the parent's session, so they share its claims; a session whose end hook does not run or
+does not finish is covered by claim expiry (8 hours). To close: the smoke run above, plus
+one session ended by closing the terminal, then `tq query` over `events`.
+
+**Latency measured on one machine.** `make bench` ran on an Apple M4 Pro, with other work
+running at the same time. Assumed: an ordinary laptop is within the 100 ms limit, given
+medians of 16 to 40 ms there. To close: run `make bench` on slower hardware and on Linux.
 
 ## Known limits
 
-**The duplicate check is lexical.** It catches reports that share wording with the stored
-task and misses a cause filed against its symptom when the two share few words. The numbers
-are in the README. The held-out set was used once to choose among three candidate rankers,
-so its number is slightly optimistic for the one that won.
+**The duplicate check is lexical and conservative.** It catches reports that share wording
+with a stored task and misses, for example, a cause filed against its symptom when the two
+share few words. On the held-out set it stops 14 of 52 paraphrased reports (26.9%) and 0 of
+52 unrelated ones; on the development set, 24 of 55 and 0 of 56; filing either set task by
+task stops nothing. The held-out set was used once to choose among three rankers and a
+second time for the final numbers, after the winner was reworked because it stopped
+ordinary different work with short titles, so the held-out figure is somewhat optimistic.
+The rules trade recall for not stopping different work: a missed duplicate costs a merge in
+grooming, a wrong stop costs a session its filing. To improve: more paraphrase-style
+synonyms, or the opt-in embeddings the spec leaves room for behind the ranker interface.
+
+**`query` can use a lot of memory.** Its bounds (one statement, 5 s, row limit, 1 MiB per
+value, 4 MiB per result, 16 KiB per statement, 100 columns, 32 function arguments, 16
+compound terms, the JSON aggregate functions refused) stop the known ways, but a statement
+written to hold many values at once can still use gigabytes. Assumed: locally that hurts
+only the person or session that ran it. Therefore `tq serve` refuses `query` unless started
+with `--allow-query`. To close: run `query` in a child process with a memory limit.
+
+**Attached repositories are not a sandbox.** A local store is used only from repositories
+on its `attached` record, which stops a repository from someone else reaching your backlog
+by naming it in `.tq.toml`. A session told to go around it can still read the database file
+directly or append to the record, and settings that set `TQ_DATA_DIR` or `TQ_SERVER` are
+not covered. `TQ_PROJECT` is checked only when the working directory is inside a git
+repository. Served mode has no such check; the token is the gate.
+
+**Retry cap at session end.** A third bounce caused by the session-end hook raises the
+retry-cap problem before the same session can resume and take the task back, and resume is
+blocked by any later event on the task. Left as is, on the assumption that this is rare and
+cheap: a person answers the problem and the task returns to the queue. To close: leave a
+release by the session-end hook out of the count until another session has claimed the
+task.
+
+**Undo of a merge whose survivor was merged later** does not restore the `blocks` links
+that the first merge moved. The merge itself is undone. To close: record moved links by
+original task rather than by survivor.
+
+**`tq init --remove` prunes what it leaves empty.** In a settings file it prunes containers
+that its removal leaves empty, so an empty list that stood on one of init's paths before
+`init` is not restored; it also prunes empty directories that existed before `init`.
+Assumed: an empty list or directory carries no meaning a person would miss. To close:
+record in the setup what existed before `init` and prune only what it created.
+
+**Installer notes that remain incomplete.** `init` reads existing settings and prints notes
+when they widen what a session may do. A third adversarial review found gaps that were
+reported and not fixed: the environment note does not name `SHELLOPTS` with `PS4` (which
+run code in every bash command, like `BASH_ENV`, which it does name); the wider-grants note
+misses some allow patterns that cover person-only commands (such as `Bash(tq s*)`);
+`init --no-allow` reports a Codex rule file it did not read; a `.codex/config.toml` that is
+a directory gets no note. None of these makes `init` write, delete or grant beyond its
+targets; they are reports that say too little about a hostile repository. To close: extend
+the note checks in `internal/setup` with these cases and their tests.
+
+**A reverse proxy in front of a loopback server must send the `Host` header of the address
+it forwards to.** On a loopback address the server answers only to a loopback `Host`, so
+that a web page cannot drive it; a proxy that passes on the public name is refused. This is
+by design and stated in `tq serve --help` and the README; there is nothing to close unless
+the server learns a list of accepted names.
 
 ## Solved along the way
 
@@ -48,3 +115,16 @@ repository existed. Work was split over hand-made git worktrees under `.worktree
 code: an over-broad pre-approved command rule and sandbox grant; a server address read from
 the committed project file; a token sent over plain http; `init` writing through symbolic
 links; terminal escape sequences in printed task text. See `DECISIONS.md`.
+
+**Planner statistics made `add` slow.** Statistics gathered on a store with one task gave
+plans that later made `add` take seconds. The store now gathers none (no `PRAGMA optimize`,
+no `ANALYZE`), drops `sqlite_stat1..4` from a file that has them, pins the plan of every
+hot statement, and tests those plans under statistics that mislead in both directions.
+
+**The first ranker stopped different work.** After attacks showed it stopping ordinary
+tasks with short titles (7 of 40 filings in a constructed backlog), its rules were narrowed
+and the eval gained the replay that files every task one by one.
+
+**A new store could be refused as foreign.** `Open` read the schema version and the table
+list in two statements, and when many processes opened a new store at once another could
+commit the schema between them. It now reads both in one snapshot.
