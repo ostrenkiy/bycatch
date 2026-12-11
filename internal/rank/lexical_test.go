@@ -94,30 +94,27 @@ func TestDifferentWorkIsNotStrong(t *testing.T) {
 	}
 }
 
-// Of two titles that each say something the other does not, the better covered decides:
-// a report with a word of its own matches a long title most of which it repeats, and a
-// long report a shorter title. A title that is found whole in the other is not matched
-// at all, however much of it there is (apart).
-func TestTheBetterCoveredTitleDecides(t *testing.T) {
+// A terse report matches a long title, and a long report a terse title: the better
+// covered of the two titles decides. The terse one has four terms or more; one of up
+// to three is a name, which a title that says more does not match (apart).
+func TestContainmentEitherWay(t *testing.T) {
 	db := newStore(t)
 	long := addTask(t, db, testTask{Title: "api pods restart under load because the liveness probe times out"})
-	terse := addTask(t, db, testTask{Title: "Warmup race in the tenant cache on deploy since Tuesday"})
+	terse := addTask(t, db, testTask{Title: "Race condition in tenant cache warmup"})
 	addTask(t, db, testTask{Title: "Paginate the activity feed with cursors instead of offsets"})
 
-	for report, want := range map[string]bool{
-		"liveness probe timeout restarts api pods in staging": true,
-		"liveness probe timeout restarts api pods":            false,
-	} {
-		if m := find(duplicates(t, db, Draft{Title: report}), long); m.Strong != want {
-			t.Errorf("%q against a long title: strong = %v, want %v: %+v", report, m.Strong, want, m)
-		}
+	ms := duplicates(t, db, Draft{Title: "liveness probe timeout restarts api pods"})
+	if m := find(ms, long); !m.Strong {
+		t.Errorf("terse report against a long title: %+v", ms)
 	}
-	for report, want := range map[string]bool{
-		"Deploys trigger a data race between two tenant cache warmups, seen as corrupted entries in the api pods":       true,
-		"Since Tuesday deploys trigger a data race between two tenant cache warmups, seen as corrupted entries in pods": false,
-	} {
-		if m := find(duplicates(t, db, Draft{Title: report}), terse); m.Strong != want {
-			t.Errorf("%q against a shorter title: strong = %v, want %v: %+v", report, m.Strong, want, m)
+	ms = duplicates(t, db, Draft{Title: "go test -race: concurrent map writes in the tenant warmCache() when two warmups overlap"})
+	if m := find(ms, terse); !m.Strong {
+		t.Errorf("long report against a terse title: %+v", ms)
+	}
+	addTask(t, db, testTask{Title: "Race condition in cache warmup"})
+	for _, m := range duplicates(t, db, Draft{Title: "go test -race: concurrent map writes in warmCache() when two warmups overlap"}) {
+		if m.Strong {
+			t.Errorf("a long report against a title of three terms: %+v", m)
 		}
 	}
 }
@@ -178,17 +175,16 @@ func TestParallelTitlesAreNotStrong(t *testing.T) {
 // the same server). TestStoreSizeDoesNotDecide prints both sets in larger stores with
 // -floors.
 //
-// Since a title that is found whole in another is no longer matched by it (apart), the
-// first set has five paraphrases fewer stopped and the second two: all of them a report
-// that restates its task and adds a word ("on big guilds" to a query that "takes 9
-// seconds", "(Android)" to a crash), or leaves one out.
+// Since a title of up to three terms that is found whole in another is no longer matched
+// by it (apart), the second set has one paraphrase fewer stopped: "Checkpoint format is
+// undocumented" for "Document the model checkpoint format".
 func TestOtherWording(t *testing.T) {
 	for _, set := range []struct {
 		name        string
 		paraphrases [][2]string
 		unrelated   []string
 		atLeast     int
-	}{{"first", otherParaphrases, otherUnrelated, 14}, {"second", blindParaphrases, blindUnrelated, 9}} {
+	}{{"first", otherParaphrases, otherUnrelated, 17}, {"second", blindParaphrases, blindUnrelated, 10}} {
 		db := newStore(t)
 		stored := make([]int64, len(set.paraphrases))
 		for i, p := range set.paraphrases {

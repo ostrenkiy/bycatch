@@ -108,21 +108,23 @@ func TestANameIsNotTheWork(t *testing.T) {
 		{"Search is slow", "Search is slow to index new documents"},
 	})
 	// The same words are the work when the other title says no more than they do, in
-	// whatever order and with whatever dropped words around them.
+	// whatever order and with whatever dropped words around them; and when they are four
+	// terms or more, a statement that the other title repeats and adds to.
 	stoppedBy(t, [][2]string{
 		{"Add login page", "Create the login page"},
 		{"Add login page", "Login page"},
 		{"Add pagination to the users list", "Users list needs pagination"},
-		{"Status command shows wrong exit code", "Wrong exit code shown by the status command"},
 		{"Login test fails randomly", "Random failures in the login test"},
 		{"Search results page", "Fix the search results page"},
+		{"Status command shows wrong exit code", "Wrong exit code from the status command"},
+		{"Login page crashes on Android 12", "App crashes when opening the login page on Android 12"},
 	})
 }
 
-// A title that is only a name is one at any length and with its words in any order: a
-// stored feature title does not stop the bug report or the follow-up that repeats the
-// name and says more, nor does the longer title stop the name when it is filed second.
-// The cases of the second attack.
+// A title of up to three terms is only a name, with its words in any order: a stored
+// feature title does not stop the bug report or the follow-up that repeats the name and
+// says more, nor does the longer title stop the name when it is filed second. The cases
+// of the second attack.
 func TestATitleWholeInAnother(t *testing.T) {
 	notStopped(t, [][2]string{
 		{"Daily revenue report", "Daily revenue report is missing refunds"},
@@ -132,29 +134,33 @@ func TestATitleWholeInAnother(t *testing.T) {
 		{"Search results page", "Search results page is slow"},
 		{"Weekly revenue report", "Weekly revenue report shows the wrong week"},
 		{"Order history screen", "Order history screen is empty after logout"},
-		{"Checkout flow redesign for returning customers", "Checkout flow redesign for returning customers breaks the coupon field"},
 		// The words of the name in another order.
 		{"Profile photo upload", "Uploading a profile photo fails on slow networks"},
 		{"User avatar upload", "Resize user avatars after upload"},
 		{"Add login page", "Add login help page"},
 	})
 	// The longer title may as well be the same work with one more detail. The words
-	// cannot tell that from a follow-up, so these restatements are given up; a missed
-	// duplicate costs less than a stop on other work.
+	// cannot tell that from a follow-up, so with a title of up to three terms these
+	// restatements are given up.
 	notStopped(t, [][2]string{
 		{"Login test fails randomly", "Login test fails randomly on CI after the runner upgrade"},
 		{"Translate the pricing page", "Translate the pricing page into French"},
 		{"Add config file loading", "Add config file loading from XDG paths"},
-		{"Status command shows wrong exit code", "Wrong exit code from the status command"},
 		{"Upgrade Django from 4.2 to 5.0", "Bump Django to 5.0"},
 		{"Large uploads time out after 30s", "Timeout on large uploads"},
+		{"TestGetUser fails on CI", "TestGetUser is failing on CI since yesterday"},
+	})
+	// A longer title is a statement, not a name: the other side of the limit. A report
+	// that repeats four terms or more and adds to them is stopped, also where it is a
+	// follow-up; the filer answers with one more command.
+	stoppedBy(t, [][2]string{
+		{"Checkout flow redesign for returning customers", "Checkout flow redesign for returning customers breaks the coupon field"},
 	})
 }
 
-// Undoing a piece of work, or doing its counterpart, is other work. The title that says
-// to stop, undo or restore holds the other whole (the cases of the second attack), or
-// differs from it at one place, or says so where the other does not while each goes on
-// to say something else.
+// Undoing a piece of work, or doing its counterpart, is other work, wherever the word
+// that says to stop, undo or restore stands and whatever else the titles say. The first
+// two pairs are the cases of the second attack.
 func TestUndoingIsOtherWork(t *testing.T) {
 	notStopped(t, [][2]string{
 		{"Cache user sessions in Redis", "Stop caching user sessions in Redis"},
@@ -401,7 +407,7 @@ func TestAliasOfAMergedTask(t *testing.T) {
 			t.Errorf("%q, repeated word for word, must be stopped by task %d and say why: %+v", folded, id, ms)
 		}
 		// The folded report in other words finds the task as well.
-		ms = duplicates(t, db, Draft{Title: "Red coupon spec on main since Tuesday"})
+		ms = duplicates(t, db, Draft{Title: "Red coupon spec on main"})
 		if got := find(ms, id); !got.Strong {
 			t.Errorf("the folded report in other words must be stopped by task %d: %+v", id, ms)
 		}

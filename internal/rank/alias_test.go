@@ -154,7 +154,7 @@ func TestSpellingATermOutDoesNotWeakenIt(t *testing.T) {
 	for _, c := range []struct{ title, report, alias string }{
 		{"TestParseConfig fails on Windows because of path separators", "Config parse test fails with Windows path separators", "parse config test"},
 		{"Temp files in the build cache: clean them up", "Clean up temp files in the build cache", "temp files cleanup"},
-		{"Organisation settings page does not load for viewers", "Organization settings page fails to load for a viewer", "viewers page Organization"},
+		{"Organisation settings page does not load for viewers", "Organization settings page fails to load for the viewer role", "viewers page Organization"},
 		{"Normalise the colour names in the palette export", "Palette export: normalize color names", "color palette normalizer"},
 	} {
 		db := newStore(t)
@@ -204,7 +204,7 @@ func TestAliasIsAnAlternativeTitle(t *testing.T) {
 	// The best of several aliases counts, and an alias that is long is quoted in part.
 	long := "Billing export job crashes with a nil pointer when the tenant has no invoices and the month is February in a leap year"
 	several := addTask(t, db, testTask{Title: "Nightly jobs are unreliable", Aliases: []string{"Scheduler skips runs after a deploy", long}})
-	m := find(duplicates(t, db, Draft{Title: "nil pointer crash in the billing export job for tenants without invoices (month of February, leap year)"}), several)
+	m := find(duplicates(t, db, Draft{Title: "nil pointer crash in the billing export job for tenants without invoices (February, leap year)"}), several)
 	if !m.Strong || len(m.Reasons) != 2 || !strings.HasPrefix(m.Reasons[1], `also reported as "Billing export job crashes`) || !strings.HasSuffix(m.Reasons[1], `…"`) {
 		t.Errorf("the second of two aliases: %+v", m)
 	}
@@ -300,7 +300,7 @@ func TestParallelTitlesAndAliases(t *testing.T) {
 	for report, want := range map[string]bool{
 		"Translate the pricing page into German": false, // parallel to the title and to the alias
 		"Pricing page: Spanish translation":      true,
-		"Spanish pricing page":                   false, // whole in the alias, which says more: the page, not its translation
+		"Spanish pricing page":                   false, // three terms, whole in the alias, which says more: the page, not its translation
 	} {
 		if strong(report, frenchID) != want {
 			t.Errorf("%q against a French task with a Spanish alias: strong = %v, want %v", report, !want, want)
