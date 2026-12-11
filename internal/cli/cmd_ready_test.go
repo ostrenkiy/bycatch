@@ -151,7 +151,7 @@ func TestReadyErrors(t *testing.T) {
 		wantHint string
 	}{
 		{"an argument it does not take", []string{"ready", "backend"}, `unexpected argument "backend"`, brand.Cmd("ready", "--help")},
-		{"an empty label", []string{"ready", "--label", " "}, "--label is empty", "name a label, as in --label backend"},
+		{"an empty label", []string{"ready", "--label", " "}, "--label is empty", "give --label a value, or leave the flag out"},
 		{"a label without a value", []string{"ready", "--label"}, "--label needs a value", brand.Cmd("ready", "--help")},
 		{"a negative limit", []string{"ready", "--limit", "-3"}, "--limit cannot be negative", brand.Cmd("ready", "--help")},
 		{"a flag with one dash", []string{"ready", "-limit", "3"}, `unexpected argument "-limit"`, "flags take two dashes: --limit"},
@@ -177,4 +177,27 @@ func TestReadyErrors(t *testing.T) {
 			t.Errorf("exit %d, stdout %q, stderr %q", r.Code, r.Stdout, r.Stderr)
 		}
 	})
+}
+
+// Repeatable flags are read through pflag.SliceValue.GetSlice: a value with a comma or
+// a quote in it is one value, never CSV-decoded, and an empty value is a usage error
+// rather than a flag left out.
+func TestRepeatableFlagsAreTakenAsGiven(t *testing.T) {
+	x := newTestCLI(t)
+	x.Fake.reply(api.OpReady, readFixReady())
+	r := x.run("ready", "--label", `a,b`, "--label", `"q"`)
+	if r.Code != api.ExitOK {
+		t.Fatalf("exit %d, stderr %q", r.Code, r.Stderr)
+	}
+	if got, want := x.Fake.only(t).Args, `{"labels":["a,b","\"q\""]}`; got != want {
+		t.Errorf("args = %s, want %s", got, want)
+	}
+
+	for _, args := range [][]string{{"ready", "--label", ""}, {"ready", "--label", "ci", "--label="}} {
+		x := newTestCLI(t)
+		r := x.run(args...)
+		if r.Code != api.ExitUsage || !strings.Contains(r.Stderr, "error: --label is empty") || len(x.Fake.Calls) != 0 {
+			t.Errorf("%q: exit %d, stderr %q, %d calls", args, r.Code, r.Stderr, len(x.Fake.Calls))
+		}
+	}
 }

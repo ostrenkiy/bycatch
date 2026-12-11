@@ -150,17 +150,11 @@ func readIndent(text, prefix string) string {
 }
 
 // readLabels reads a repeatable label flag. A label is a routing tag: blank space
-// around it is never meant, and an empty one cannot match anything.
+// around it is never meant. An empty one cannot match anything, and Strs refuses it.
 func readLabels(c *Context, name string) []string {
 	var out []string
 	for _, v := range c.Strs(name) {
-		label := strings.TrimSpace(v)
-		if label == "" {
-			c.Fail(api.Errorf(api.CodeUsage, "--%s is empty", name).
-				Hint("name a label, as in --%s backend", name))
-			return nil
-		}
-		out = append(out, label)
+		out = append(out, strings.TrimSpace(v))
 	}
 	return out
 }

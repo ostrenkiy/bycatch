@@ -229,7 +229,7 @@ func TestWriteArgumentHelpers(t *testing.T) {
 		{name: "a blank word", args: []string{"--label", "ci", "--label", ""}, wantErr: "--label is empty"},
 		{name: "an empty word on its own", args: []string{"--label="}, wantErr: "--label is empty"},
 		{name: "ids in any accepted shape", args: []string{"--blocks", "60", "--blocks", "t61", "--blocks=T-62"}, want: writeProbe{ids: []string{"T-60", "T-61", "T-62"}}},
-		{name: "an empty id on its own", args: []string{"--blocks", ""}, wantErr: "--blocks: missing id"},
+		{name: "an empty id on its own", args: []string{"--blocks", ""}, wantErr: "--blocks is empty"},
 		{name: "an id of another kind", args: []string{"--blocks", "Q-7"}, wantErr: `--blocks: "Q-7" is not a task id`},
 		{name: "a person", args: []string{"--for", " ana "}, want: writeProbe{person: "ana"}},
 		{name: "a blank person", args: []string{"--for", " "}, wantErr: "--for needs the name of a person"},

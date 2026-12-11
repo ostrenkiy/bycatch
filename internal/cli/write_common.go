@@ -4,8 +4,6 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/spf13/pflag"
-
 	"github.com/ostrenkiy/tq/internal/api"
 	"github.com/ostrenkiy/tq/internal/brand"
 )
@@ -25,33 +23,12 @@ import (
 // ---------------------------------------------------------------------------------------
 
 // writeValues returns every value of a repeatable flag exactly as it was given, or nil.
-//
-// It does not go through Strs, which reads the list with pflag's GetStringArray: that
-// encodes the values as one CSV line and decodes them again, and on the way a single
-// empty value becomes no value at all. `--label ""` would then pass for a flag that was
-// not given, and the mistake would go unreported.
-func writeValues(c *Context, name string) []string {
-	list, ok := c.flag(name).Value.(pflag.SliceValue)
-	if !ok {
-		panic(fmt.Sprintf("cli: command %q reads flag --%s as a list, but it is not repeatable", c.Cmd.Name, name))
-	}
-	values := list.GetSlice()
-	if len(values) == 0 {
-		return nil
-	}
-	return values
-}
+// It is Context.Strs, which also refuses an empty value.
+func writeValues(c *Context, name string) []string { return c.Strs(name) }
 
-// writeIDs is IDs on the values as given: every value of a repeatable flag that holds
-// ids, in canonical form. An empty value is an id that is missing, not a flag that was
-// left out.
-func writeIDs(c *Context, name string, prefix byte) []string {
-	var out []string
-	for _, v := range writeValues(c, name) {
-		out = append(out, c.canonicalID(v, prefix, "--"+name))
-	}
-	return out
-}
+// writeIDs returns every value of a repeatable flag that holds ids, in canonical form.
+// It is Context.IDs.
+func writeIDs(c *Context, name string, prefix byte) []string { return c.IDs(name, prefix) }
 
 // writeTexts returns the values of a repeatable flag that holds free text, such as
 // --done-when. A lone "-" reads that text from stdin, as it does for every other text,

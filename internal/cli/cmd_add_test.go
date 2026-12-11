@@ -81,7 +81,7 @@ func TestAddUsage(t *testing.T) {
 		{name: "a parent that is a question", args: []string{"add", "x", "--parent", "Q-1"}, wantErr: `--parent: "Q-1" is not a task id`},
 		{name: "a blocker that is no id", args: []string{"add", "x", "--blocks", "T-1", "--blocks", "soon"}, wantErr: `--blocks: "soon" is not an id`},
 		{name: "a duplicate target that is no id", args: []string{"add", "x", "--dup-of", "the login one"}, wantErr: `--dup-of: "the login one" is not an id`},
-		{name: "an empty link", args: []string{"add", "x", "--related", ""}, wantErr: "--related: missing id"},
+		{name: "an empty link", args: []string{"add", "x", "--related", ""}, wantErr: "--related is empty"},
 		{name: "an empty criterion", args: []string{"add", "x", "--done-when", ""}, wantErr: "--done-when is empty"},
 		{name: "an empty label", args: []string{"add", "x", "--label", ""}, wantErr: "--label is empty"},
 		{name: "an empty path", args: []string{"add", "x", "--path", " "}, wantErr: "--path is empty"},

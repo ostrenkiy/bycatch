@@ -124,15 +124,29 @@ func (c *Context) Str(name string) string {
 	return v
 }
 
-// Strs returns every value of a repeatable (StringArray) flag, in the order given, or
-// nil when it was not given.
+// Strs returns every value of a repeatable (StringArray) flag, exactly as given and in
+// the order given, or nil when it was not given. The values are read through
+// pflag.SliceValue.GetSlice: GetStringArray would encode them as one CSV line and decode
+// them again, and on the way a single empty value would become no value at all. An empty
+// value is a usage error instead, because `--label ""` is almost always a shell variable
+// that was never set, and taking it as "not given" would quietly do something else.
 func (c *Context) Strs(name string) []string {
-	v, err := c.flags.GetStringArray(name)
-	c.mustGet(name, err)
-	if len(v) == 0 {
+	list, ok := c.flag(name).Value.(pflag.SliceValue)
+	if !ok {
+		panic(fmt.Sprintf("cli: command %q reads flag --%s as a list, but it is not repeatable", c.Cmd.Name, name))
+	}
+	values := list.GetSlice()
+	for _, v := range values {
+		if strings.TrimSpace(v) == "" {
+			c.Fail(api.Errorf(api.CodeUsage, "--%s is empty", name).
+				Hint("give --%s a value, or leave the flag out", name))
+			return nil
+		}
+	}
+	if len(values) == 0 {
 		return nil
 	}
-	return v
+	return values
 }
 
 // Int returns an integer flag.
