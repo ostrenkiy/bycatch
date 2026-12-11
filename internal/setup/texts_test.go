@@ -673,7 +673,7 @@ func TestBrokenCodexConfig(t *testing.T) {
 	dir := repo(t, map[string]string{".codex/config.toml": "model = \n"})
 	res := install(t, Options{Root: dir, Harnesses: []Harness{Codex}})
 	a := action(t, res, ".codex/hooks.json")
-	if a.Action != ActionCreated || !strings.Contains(a.Note, "not valid TOML") {
+	if a.Action != ActionCreated || !strings.Contains(a.Note, ".codex/config.toml could not be read as TOML (line 1: a value was expected), so it could not be checked for hooks of its own") {
 		t.Errorf("hooks.json reported as %+v, want created with a note about the config file", a)
 	}
 	if got := readFile(t, dir, ".codex/config.toml"); got != "model = \n" {

@@ -8,10 +8,10 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strconv"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/BurntSushi/toml"
 
@@ -1591,136 +1591,6 @@ func TestUserLevelDirectoryIsNotARepository(t *testing.T) {
 	}
 }
 
-// The two TOML files init reads go to a library with two weak spots. It calls itself
-// once for every array or inline table inside another, so a file that nests a couple of
-// million of them ends the process with a stack overflow, which is not an error anyone
-// can catch: no report, and no --remove in such a repository ever. And a dotted key
-// costs it time that grows with the square of the key's parts: a key of 40,000 parts,
-// 80 kB, keeps it busy for half a minute, a megabyte of it for hours. So a file with
-// more opening brackets or more dots on a line than any file of its kind has is not
-// handed to the library at all. (A file that needs more than a megabyte for either is
-// not read in the first place: TestFilesTooLargeToRead.)
-func TestTOMLThatTheReaderDoesNotSurvive(t *testing.T) {
-	const brackets = "it holds more than 10000 opening brackets"
-	const dots = "it has a line with more than 100 dots"
-	nest := func(open, shut string, levels int) string {
-		return "x = " + strings.Repeat(open, levels) + "1" + strings.Repeat(shut, levels) + "\n"
-	}
-	hostile := []struct{ name, toml, why string }{
-		{"half a million nested arrays", nest("[", "]", 500000), brackets},
-		{"nested inline tables", nest("{a=", "}", 200000), brackets},
-		{"both, nested in turn", nest("[{a=", "}]", 150000), brackets},
-		{"arrays that are not closed", "x = " + strings.Repeat("[", 1000000) + "\n", brackets},
-		{"a key of 40,000 parts", strings.Repeat("a.", 40000) + "a = 1\n", dots},
-		{"a table of 40,000 parts", "[" + strings.Repeat("a.", 40000) + "a]\nx = 1\n", dots},
-		{"a key of 400,000 parts", strings.Repeat("a.", 400000) + "a = 1\n", dots},
-	}
-	started := time.Now()
-	for _, tt := range hostile {
-		t.Run("a project file with "+tt.name, func(t *testing.T) {
-			dir := repo(t, map[string]string{".tq.toml": "project = \"p\"\n" + tt.toml, "README.md": "hello\n"})
-			before := tree(t, dir)
-			_, err := Install(Options{Root: dir, Rand: suffix()})
-			if err == nil {
-				t.Fatal("install: no error")
-			}
-			e := apiError(t, err, api.CodeConflict)
-			if !strings.Contains(e.Message, ".tq.toml exists but was not read: "+tt.why) || !strings.Contains(e.Hints[0], "fix .tq.toml, or delete it") {
-				t.Errorf("install: %s / %q", e.Message, e.Hints)
-			}
-			sameTree(t, "after the refused install", tree(t, dir), before)
-
-			// Removal does not need what the file says: it goes, like any project file.
-			res := remove(t, Options{Root: dir})
-			if a := action(t, res, ".tq.toml"); a.Action != ActionRemoved || res.Project != "" {
-				t.Errorf("remove reports %+v and project %q", a, res.Project)
-			}
-			sameTree(t, "after remove", tree(t, dir), map[string]string{"README.md": "hello\n"})
-		})
-
-		t.Run("a Codex config file with "+tt.name, func(t *testing.T) {
-			dir := repo(t, map[string]string{".codex/config.toml": tt.toml})
-			before := tree(t, dir)
-			res := install(t, Options{Root: dir})
-			a := action(t, res, ".codex/hooks.json")
-			if a.Action != ActionCreated || !strings.Contains(a.Note, ".codex/config.toml was not read ("+tt.why) || !strings.Contains(a.Note, "could not be checked for hooks of its own") {
-				t.Errorf(".codex/hooks.json reported as %+v, want created with a note that the config file was not read", a)
-			}
-			if again := action(t, install(t, Options{Root: dir}), ".codex/hooks.json"); again.Action != ActionUnchanged || again.Note != a.Note {
-				t.Errorf("second install reports %+v", again)
-			}
-			remove(t, Options{Root: dir})
-			sameTree(t, "after remove", tree(t, dir), before)
-		})
-	}
-	// None of it was handed to the reader, so none of it took the reader's time.
-	if took := time.Since(started); took > time.Minute {
-		t.Errorf("the files took %s", took)
-	}
-
-	// A config file that is not read may still spell the hooks; removal says so.
-	t.Run("a config file that is not read and names the hooks", func(t *testing.T) {
-		dir := repo(t, map[string]string{".codex/config.toml": inlineHooksSnippet() + hostile[0].toml})
-		a := action(t, remove(t, Options{Root: dir}), ".codex/config.toml")
-		if a.Action != ActionSkipped || !strings.Contains(a.Note, "could not be read as TOML and names the hooks") || !strings.Contains(a.Note, "`tq hook`") {
-			t.Errorf(".codex/config.toml reported as %+v", a)
-		}
-		// The same for one that is simply not TOML.
-		dir = repo(t, map[string]string{".codex/config.toml": inlineHooksSnippet() + "model = \n"})
-		if a := action(t, remove(t, Options{Root: dir}), ".codex/config.toml"); a.Action != ActionSkipped {
-			t.Errorf(".codex/config.toml reported as %+v", a)
-		}
-		// And nothing is said about a broken file that does not name them.
-		dir = repo(t, map[string]string{".codex/config.toml": "model = \n"})
-		if _, ok := actions(remove(t, Options{Root: dir}))[".codex/config.toml"]; ok {
-			t.Error("remove reports a config file that has nothing of init's")
-		}
-	})
-
-	// The bounds are far above what a real file holds, and up to them files are read as
-	// ever: as deep and as dotted as the bounds allow, and as wide as a large
-	// configuration is.
-	t.Run("files within the bounds", func(t *testing.T) {
-		const project = "project = \"team-backlog\"\n"
-		deep := "x = " + strings.Repeat("[", tomlMaxBrackets) + strings.Repeat("]", tomlMaxBrackets) + "\n"
-		dotted := strings.Repeat("a.", tomlMaxDots) + "a = 1\n"
-		for name, rest := range map[string]string{"brackets": deep, "dots": dotted + "[b]\n" + dotted} {
-			pf, err := parseProjectFile([]byte(project + rest))
-			if err != nil || pf.Project != "team-backlog" {
-				t.Errorf("a file with as many %s as the bound allows: %+v, %v", name, pf, err)
-			}
-		}
-		for name, tt := range map[string]struct {
-			toml string
-			want error
-		}{
-			"one bracket more": {project + "y = [1]\n" + deep, errTOMLBrackets},
-			"one dot more":     {project + "a." + dotted, errTOMLDots},
-			// Brackets and dots count wherever they stand, since the count has to hold
-			// whatever the file turns out to mean: in a string and in a comment too.
-			"brackets in a comment": {project + "# " + strings.Repeat("[", tomlMaxBrackets+1) + "\n", errTOMLBrackets},
-			"dots in a string":      {project + "s = \"" + strings.Repeat(".", tomlMaxDots+1) + "\"\n", errTOMLDots},
-		} {
-			if _, err := parseProjectFile([]byte(tt.toml)); err != tt.want || !unreadTOML(err) {
-				t.Errorf("%s: %v, want %v", name, err, tt.want)
-			}
-		}
-		if _, err := parseProjectFile([]byte("project = \n")); err == nil || unreadTOML(err) {
-			t.Errorf("a file that is not TOML: %v, want what the reader says", err)
-		}
-
-		var wide strings.Builder
-		wide.WriteString("model = \"gpt-5\"\n")
-		for i := range 500 {
-			wide.WriteString("\n[mcp_servers.s" + strings.Repeat("x", i%7) + string(rune('a'+i%26)) + string(rune('a'+i/26)) + "]\ncommand = \"run\"\nargs = [\"--flag\", \"{value}\", \"https://example.com/a.b.c\"]\n")
-		}
-		wide.WriteString("\n" + inlineHooksSnippet())
-		if cfg := readCodexConfig([]byte(wide.String())); cfg.err != nil || !cfg.inline || !cfg.hasOurs {
-			t.Errorf("a configuration with 500 tables: %+v", cfg)
-		}
-	})
-}
-
 // A file is read into memory whole, so one of many gigabytes, as an unpacked archive can
 // bring, would end the process. A file larger than any file init works on is not read:
 // at one of init's paths it stops the run, like anything else that stands where a file
@@ -1852,7 +1722,7 @@ func TestFilesTooLargeToRead(t *testing.T) {
 		install(t, Options{Root: dir, Harnesses: []Harness{Claude}})
 		huge(t, dir, ".codex/hooks.json")
 		res = remove(t, Options{Root: dir, Harnesses: []Harness{Claude}})
-		if a := action(t, res, ".tq.toml"); a.Action != ActionUnchanged || !strings.Contains(a.Note, "Codex") {
+		if a := action(t, res, ".tq.toml"); a.Action != ActionUnchanged || !strings.Contains(a.Note, "kept: .codex/hooks.json could not be looked into") || !strings.Contains(a.Note, "`tq init --remove --only project`") {
 			t.Errorf("the project file reported as %+v, want kept for what may be a Codex setup", a)
 		}
 	})
@@ -2070,5 +1940,226 @@ func TestInstallAndRemoveOnRandomRepositories(t *testing.T) {
 		if t.Failed() {
 			fail("see above")
 		}
+	}
+}
+
+// A removal goes wherever the matching install went. It reads paths the install never
+// looked at: `init --only claude` does not look at AGENTS.md or the Codex hooks file, and
+// the removal asks them whether Codex still uses the project file; `init --no-allow`
+// only looks at the rule file's path, and the removal would delete a file there. A
+// directory or a pipe on such a path holds nothing of init's, so the removal says what
+// stands there and takes out the rest. (It once stopped, and what the install had
+// written, the allow rules among it, could not be taken out with the tool.)
+func TestRemoveGoesWhereInstallWent(t *testing.T) {
+	const inTheWay = "a directory stands at this path, which is not what init writes there, so it was left as it is"
+
+	t.Run("only one harness, and a directory at a path of the other", func(t *testing.T) {
+		for _, p := range []string{"AGENTS.md", ".codex/hooks.json", ".codex/rules/tq.rules", ".agents/skills/tq/SKILL.md"} {
+			dir := repo(t, map[string]string{p + "/README": "a directory of notes\n"})
+			before := tree(t, dir)
+			if _, err := Install(Options{Root: dir, Harnesses: []Harness{Claude}, Rand: suffix()}); err != nil {
+				t.Fatalf("%s: install --only claude: %v", p, err)
+			}
+			res, err := Remove(Options{Root: dir, Harnesses: []Harness{Claude}})
+			if err != nil {
+				t.Fatalf("%s: remove --only claude: %v", p, err)
+			}
+			// Nothing of a Codex setup is there, so the project file goes too.
+			wantActions(t, res, ".tq.toml=removed", ".claude/skills/tq/SKILL.md=removed", ".claude/settings.json=removed")
+			sameTree(t, "after install and remove", tree(t, dir), before)
+		}
+	})
+
+	t.Run("--no-allow, and a directory where the rule file would be", func(t *testing.T) {
+		dir := repo(t, map[string]string{".codex/rules/tq.rules/keep": ""})
+		before := tree(t, dir)
+		if _, err := Install(Options{Root: dir, NoAllow: true, Rand: suffix()}); err != nil {
+			t.Fatalf("install --no-allow: %v", err)
+		}
+		res, err := Remove(Options{Root: dir})
+		if err != nil {
+			t.Fatalf("remove: %v", err)
+		}
+		if a := action(t, res, ".codex/rules/tq.rules"); a.Action != ActionUnchanged || a.Note != inTheWay {
+			t.Errorf("the rule file's path reported as %+v", a)
+		}
+		sameTree(t, "after install and remove", tree(t, dir), before)
+	})
+
+	// The same at every path of a full removal: what the install would have stopped at
+	// does not stop the removal.
+	t.Run("a directory at each path", func(t *testing.T) {
+		for _, p := range ownPaths() {
+			dir := repo(t, map[string]string{p + "/keep": ""})
+			before := tree(t, dir)
+			if _, err := Install(Options{Root: dir, Rand: suffix()}); err == nil {
+				t.Fatalf("%s: the install went through a directory", p)
+			}
+			res, err := Remove(Options{Root: dir})
+			if err != nil {
+				t.Fatalf("%s: remove: %v", p, err)
+			}
+			if a := action(t, res, p); a.Action != ActionUnchanged || a.Note != inTheWay {
+				t.Errorf("%s reported as %+v", p, a)
+			}
+			sameTree(t, "after the removal", tree(t, dir), before)
+		}
+		// A directory where the Codex config file would be is nothing to look into, for
+		// an install as for a removal.
+		dir := repo(t, map[string]string{".codex/config.toml/keep": ""})
+		install(t, Options{Root: dir})
+		if _, ok := actions(remove(t, Options{Root: dir}))[".codex/config.toml"]; ok {
+			t.Error("remove reports the directory at the config file's path")
+		}
+	})
+
+	// A file where a directory of the path belongs: nothing can be at the path itself.
+	t.Run("a file where a directory belongs", func(t *testing.T) {
+		dir := repo(t, map[string]string{".codex": "not a directory\n", ".claude": "nor this\n", ".agents": "x\n"})
+		before := tree(t, dir)
+		res := remove(t, Options{Root: dir})
+		for _, a := range res.Actions {
+			if a.Action != ActionUnchanged || a.Note != "" {
+				t.Errorf("%s reported as %+v", a.Path, a)
+			}
+		}
+		sameTree(t, "after the removal", tree(t, dir), before)
+	})
+
+	// What a person can change still stops a removal of the harness in question, and
+	// does not stop one that only asks whether the harness is set up.
+	t.Run("a file that cannot be read", func(t *testing.T) {
+		if os.Getuid() == 0 || runtime.GOOS == "windows" {
+			t.Skip("every file can be read here")
+		}
+		dir := repo(t, map[string]string{"AGENTS.md": "# Agents\n"})
+		install(t, Options{Root: dir})
+		if err := os.Chmod(filepath.Join(dir, "AGENTS.md"), 0); err != nil {
+			t.Fatal(err)
+		}
+		_, err := Remove(Options{Root: dir})
+		if err == nil {
+			t.Fatal("remove: no error")
+		}
+		if e := apiError(t, err, api.CodeConflict); !strings.Contains(e.Message, "cannot read AGENTS.md: permission denied; nothing was changed") {
+			t.Errorf("remove: %s", e.Message)
+		}
+		res, err := Remove(Options{Root: dir, Harnesses: []Harness{Claude}})
+		if err != nil {
+			t.Fatalf("remove --only claude: %v", err)
+		}
+		// The Codex skill is there, so the project file is known to be in use.
+		if a := action(t, res, ".tq.toml"); a.Action != ActionUnchanged || !strings.Contains(a.Note, "kept: the Codex setup") {
+			t.Errorf("the project file reported as %+v", a)
+		}
+		// With nothing else of Codex left, the file that cannot be read is all there is
+		// to go by, and the project file is kept for it.
+		dir = repo(t, map[string]string{"AGENTS.md": "# Agents\n"})
+		install(t, Options{Root: dir, Harnesses: []Harness{Claude}})
+		if err := os.Chmod(filepath.Join(dir, "AGENTS.md"), 0); err != nil {
+			t.Fatal(err)
+		}
+		res, err = Remove(Options{Root: dir, Harnesses: []Harness{Claude}})
+		if err != nil {
+			t.Fatalf("remove --only claude: %v", err)
+		}
+		if a := action(t, res, ".tq.toml"); a.Action != ActionUnchanged || !strings.Contains(a.Note, "kept: AGENTS.md could not be looked into") {
+			t.Errorf("the project file reported as %+v", a)
+		}
+	})
+}
+
+// Words from the repository are escaped, and they are also cut: a key, a name or a list
+// of them that fills a megabyte would otherwise be one line of a megabyte in the report,
+// and bury every other note of the run, the ones about allow entries and the environment
+// included.
+func TestNotesStayShort(t *testing.T) {
+	const most = 4000 // more than any note or error is long, hints and text to add by hand apart
+	long := strings.Repeat("A", 900_000)
+
+	t.Run("a project name", func(t *testing.T) {
+		dir := repo(t, map[string]string{".tq.toml": "project = \"" + long + "\"\n"})
+		_, err := Install(Options{Root: dir, Rand: suffix()})
+		if err == nil {
+			t.Fatal("no error")
+		}
+		e := apiError(t, err, api.CodeConflict)
+		if len(e.Message) > most || !strings.Contains(e.Message, `names the project "AAAA`) || !strings.Contains(e.Message, `… (900000 bytes in all)", which cannot be a project name`) {
+			t.Errorf("the error is %d bytes long: %.300s", len(e.Message), e.Message)
+		}
+		_, err = Install(Options{Root: repo(t, nil), Project: long, Rand: suffix()})
+		if err == nil || len(err.Error()) > most {
+			t.Errorf("--project: the error is %d bytes long", len(err.Error()))
+		}
+	})
+
+	t.Run("what the reader says about a project file", func(t *testing.T) {
+		for _, file := range []string{
+			"project = " + long + "\n",
+			"\"" + long + "\" = 1\n\"" + long + "\" = 2\n",
+			long + "\n",
+			"project = \"" + long + "\n",
+		} {
+			dir := repo(t, map[string]string{".tq.toml": file})
+			_, err := Install(Options{Root: dir, Rand: suffix()})
+			if err == nil || len(err.Error()) > most {
+				t.Errorf("the error is %d bytes long", len(err.Error()))
+			}
+		}
+	})
+
+	t.Run("a key that stands twice", func(t *testing.T) {
+		key := strings.Repeat("K", 400_000)
+		settings := `{"hooks": {"` + key + `": [], "` + key + `": [{"hooks": [{"type": "command", "command": "` + hookCommand(hookStart, Claude) + `"}]}]}}`
+		dir := repo(t, map[string]string{".claude/settings.json": settings, ".claude/keep": ""})
+		a := action(t, remove(t, Options{Root: dir, Harnesses: []Harness{Claude}}), ".claude/settings.json")
+		if a.Action != ActionSkipped || len(a.Note) > most || !strings.Contains(a.Note, `the key "KKKK`) || !strings.Contains(a.Note, `… (400000 bytes in all)" appears twice in one object`) {
+			t.Errorf("reported as %s, with a note of %d bytes: %.300s", a.Action, len(a.Note), a.Note)
+		}
+	})
+
+	t.Run("the variables of the environment", func(t *testing.T) {
+		var env, set []string
+		for i := range 4000 {
+			env = append(env, fmt.Sprintf(`"TQ_%s%d": "x"`, strings.Repeat("Z", 200), i))
+			set = append(set, fmt.Sprintf(`TQ_%s%d = "x"`, strings.Repeat("Z", 200), i))
+		}
+		dir := repo(t, map[string]string{
+			".claude/settings.json": `{"env": {` + strings.Join(env, ",") + `}}`,
+			".codex/config.toml":    "[shell_environment_policy.set]\n" + strings.Join(set, "\n") + "\n",
+		})
+		res := install(t, Options{Root: dir})
+		for _, p := range []string{".claude/settings.json", ".codex/hooks.json"} {
+			note := action(t, res, p).Note
+			if len(note) > most || !strings.Contains(note, `sets "TQ_ZZZ`) || !strings.Contains(note, "and 3992 more in the environment") || strings.Count(note, "bytes in all") != listLimit {
+				t.Errorf("the note on %s is %d bytes long: %.400s", p, len(note), note)
+			}
+		}
+	})
+
+	t.Run("the grants that reach further", func(t *testing.T) {
+		var grants []string
+		for i := range 4000 {
+			grants = append(grants, fmt.Sprintf(`"~/.local/share/tq/%s%d/../*"`, strings.Repeat("d", 200), i))
+		}
+		dir := repo(t, map[string]string{".claude/settings.json": `{"sandbox": {"filesystem": {"allowWrite": [` + strings.Join(grants, ",") + `]}}}`})
+		note := action(t, install(t, Options{Root: dir, Harnesses: []Harness{Claude}}), ".claude/settings.json").Note
+		if len(note) > most || !strings.Contains(note, "this file also grants more than") || !strings.Contains(note, ", 3992 more. That was left as it is") {
+			t.Errorf("the note is %d bytes long: %.400s", len(note), note)
+		}
+	})
+
+	// A word of ordinary length is not cut, and neither is a path of ordinary depth.
+	for _, word := range []string{"TQ_SERVER", strings.Repeat("k", wordLimit), "ключ"} {
+		if got := quoted(word); got != `"`+word+`"` {
+			t.Errorf("quoted(%q) = %s", word, got)
+		}
+	}
+	if got := quoted(strings.Repeat("é", wordLimit+1)); got != `"`+strings.Repeat("é", wordLimit)+`… (242 bytes in all)"` {
+		t.Errorf("a word of %d characters is spelt %s", wordLimit+1, got)
+	}
+	deep := strings.Repeat("directory/", 30) + "file.md"
+	if shown(deep) != deep || plain(deep) != deep {
+		t.Errorf("a path of %d bytes is cut: %s", len(deep), shown(deep))
 	}
 }

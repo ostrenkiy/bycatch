@@ -2,7 +2,6 @@ package setup
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
 	"math/rand"
 	"os"
@@ -10,6 +9,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 )
 
 // The reader accepts exactly what encoding/json accepts and rejects what it rejects. A
@@ -719,49 +719,157 @@ func TestRemoveCannotTellAnEmptyContainerFromAMissingOne(t *testing.T) {
 	sameTree(t, "after install and remove behind a link", tree(t, dir), before)
 }
 
-// Taking an entry out means reading the file again, so the time a removal takes grows
-// with the square of how often a file holds init's entries. A file that holds them a few
-// thousand times is still cleaned; one that holds them tens of thousands of times would
-// keep --remove busy for many minutes, so it is left as it is and reported, like any
-// file whose entries cannot be taken out, once the work has reached a bound.
-func TestRemoveGivesUpOnAFileThatHoldsTheEntriesTooOften(t *testing.T) {
+// Taking entries out is one pass that finds them, one that cuts them and one that reads
+// the result, however often the file holds them. (It was once a pass per entry, which
+// took the square of that: a megabyte of settings with a few hundred copies of the hooks
+// kept --remove busy for eight seconds, and one with tens of thousands for an hour.)
+func TestRemoveCleansAFileThatHoldsTheEntriesManyTimes(t *testing.T) {
 	settings := func(copies int) string {
 		return `{"permissions": {"allow": [` + strings.Repeat(`"Bash(tq prime *)", `, copies) + `"Bash(ls)"]}}` + "\n"
 	}
 	const cleaned = `{"permissions": {"allow": ["Bash(ls)"]}}` + "\n"
+	for _, copies := range []int{1, 2000, 45000} {
+		started := time.Now()
+		out, removed, emptied, err := removeEntries([]byte(settings(copies)), everything())
+		if err != nil || !removed || emptied || string(out) != cleaned {
+			t.Errorf("%d copies: removed=%v emptied=%v err=%v, %d bytes left", copies, removed, emptied, err, len(out))
+		}
+		if took := time.Since(started); took > 5*time.Second {
+			t.Errorf("%d copies took %v", copies, took)
+		}
+	}
 
-	// Far more copies than any file has by accident, and still within the bound.
-	if removeWork != 1<<28 {
-		t.Fatalf("the bound is %d bytes", removeWork)
+	// The two files that took eight seconds: a megabyte each, mostly someone's, with
+	// three hundred copies of a hook among it.
+	hook := `{"hooks": [{"type": "command", "command": "` + hookCommand(hookStart, Claude) + `"}]}`
+	const copies = 300
+	src := `{"x": [` + strings.Repeat("0,", (1<<20-(len(hook)+1)*copies-200)/2) + `0], "hooks": {"SessionStart": [` +
+		strings.TrimSuffix(strings.Repeat(hook+",", copies), ",") + `]}}`
+	if len(src) > maxFileSize || len(src) < maxFileSize-1000 {
+		t.Fatalf("the file is %d bytes", len(src))
 	}
-	out, removed, emptied, err := removeEntries([]byte(settings(2000)), everything())
-	if err != nil || !removed || emptied || string(out) != cleaned {
-		t.Errorf("two thousand copies: removed=%v emptied=%v err=%v, %d bytes left", removed, emptied, err, len(out))
+	dir := repo(t, map[string]string{".claude/settings.json": src, ".codex/hooks.json": src})
+	started := time.Now()
+	res := remove(t, Options{Root: dir})
+	took := time.Since(started)
+	for _, p := range []string{".claude/settings.json", ".codex/hooks.json"} {
+		if a := action(t, res, p); a.Action != ActionUpdated {
+			t.Errorf("%s reported as %+v, want updated", p, a)
+		}
+		if got := readFile(t, dir, p); strings.Contains(got, "tq hook") || !strings.HasPrefix(got, `{"x": [0,0,`) || !strings.HasSuffix(got, `0,0]}`) {
+			t.Errorf("%s is %d bytes and ends with %q", p, len(got), got[max(0, len(got)-40):])
+		}
+	}
+	// The race detector makes everything several times slower; without it this is a
+	// fraction of a second.
+	if took > 5*time.Second {
+		t.Errorf("taking the hooks out of two files took %v", took)
+	}
+}
+
+// removeEntriesOneByOne is removal as it was first written: find one entry, cut it out
+// with every container that this leaves empty, read the file again, and so on until
+// nothing is found. It is slow and plainly right, and the removal that does it all at
+// once has to give the same bytes.
+func removeEntriesOneByOne(src []byte, k known) (out []byte, removed, emptied bool, err error) {
+	d, err := openJSON(src)
+	if err != nil {
+		return nil, false, false, err
+	}
+	for {
+		n, err := d.ours(k)
+		if err != nil {
+			return nil, false, false, &leftError{err}
+		}
+		if n == nil {
+			return d.src, removed, false, nil
+		}
+		// With n goes every container that it leaves empty, but never the top level.
+		for n.parent != nil && len(n.parent.kids) == 1 {
+			n = n.parent
+		}
+		c := n.parent
+		if c == nil {
+			if err := d.splice(d.root.start+1, d.root.end-1, ""); err != nil {
+				return nil, false, false, &leftError{err}
+			}
+			return d.src, true, true, nil
+		}
+		// The last child goes together with the comma and the space before it; any other
+		// child goes together with the comma and the space after it.
+		if n.index == len(c.kids)-1 {
+			err = d.splice(c.kids[n.index-1].end, n.end, "")
+		} else {
+			err = d.splice(c.childStart(n.index), c.childStart(n.index+1), "")
+		}
+		if err != nil {
+			return nil, false, false, &leftError{err}
+		}
+		removed = true
+	}
+}
+
+func TestRemoveAtOnceIsRemoveOneByOne(t *testing.T) {
+	same := func(t *testing.T, src string) {
+		t.Helper()
+		out, removed, emptied, err := removeEntries([]byte(src), everything())
+		wantOut, wantRemoved, wantEmptied, wantErr := removeEntriesOneByOne([]byte(src), everything())
+		if (err == nil) != (wantErr == nil) || (err != nil && err.Error() != wantErr.Error()) {
+			t.Fatalf("err %v, one by one %v\n%s", err, wantErr, src)
+		}
+		if string(out) != string(wantOut) || removed != wantRemoved || emptied != wantEmptied {
+			t.Fatalf("removed=%v emptied=%v\n%s\none by one: removed=%v emptied=%v\n%s\nfrom:\n%s", removed, emptied, out, wantRemoved, wantEmptied, wantOut, src)
+		}
+	}
+	start, end := hookCommand(hookStart, Claude), hookCommand(hookEnd, Codex)
+	h := func(command string) string { return `{"type": "command", "command": "` + command + `"}` }
+	for _, src := range []string{
+		`{}`,
+		`{"hooks": {"SessionStart": [{"hooks": [` + h(start) + `]}]}}`,
+		`{"a": 1, "hooks": {"SessionStart": [{"hooks": [` + h(start) + `]}]}, "b": 2}`,
+		`{"hooks": {"SessionStart": [{"matcher": "x", "hooks": [` + h(start) + `, ` + h(end) + `]}, {"hooks": [` + h("other") + `]}]}}`,
+		`{"hooks": {"SessionStart": [{"hooks": [` + h(start) + `, ` + h("other") + `, ` + h(start) + `, ` + h(end) + `]}]}}`,
+		`{"hooks": {"SessionStart": [{"hooks": [` + h("other") + `, ` + h(start) + `, ` + h(end) + `]}], "SessionEnd": [{"hooks": [` + h(end) + `]}]}, "z": 0}`,
+		`{"hooks": {"A": [{"hooks": [` + h(start) + `]}], "A": [{"hooks": [` + h(end) + `]}]}}`,
+		`{"hooks": {"A": [{"hooks": [` + h(start) + `], "hooks": []}]}}`,
+		`{"hooks": {"A": [{"hooks": [{"command": "` + start + `", "command": "x"}]}]}}`,
+		`{"hooks": {"A": [{"hooks": [` + h(start) + `]}]}, "hooks": {}}`,
+		`{"permissions": {"allow": ["Bash(tq prime *)", "x", "Bash(tq add *)", "Bash(tq claim *)", "y", "Bash(tq show *)"]}}`,
+		`{"permissions": {"allow": ["x", "Bash(tq prime *)", "Bash(tq add *)"], "deny": []}, "sandbox": {"filesystem": {"allowWrite": ["~/.local/share/tq/a-1"]}}}`,
+		`{"sandbox": {"filesystem": {"allowWrite": ["~/.local/share/tq/a-1"]}, "filesystem": {"allowWrite": ["~/.local/share/tq/a-1"]}}}`,
+		`{"permissions": {"allow": ["Bash(tq prime *)"]}, "hooks": {"SessionStart": [{"hooks": [` + h(start) + `]}]}}`,
+		"{\n  \"hooks\": {\n    \"SessionEnd\": [\n      {\n        \"hooks\": [\n          " + h(end) + "\n        ]\n      },\n      {\"hooks\": [" + h("x") + "]}\n    ]\n  }\n}\n",
+	} {
+		same(t, src)
 	}
 
-	// The bound itself, lowered so that reaching it takes no time.
-	defer func(work int) { removeWork = work }(removeWork)
-	removeWork = 1 << 20
-	if out, _, _, err := removeEntries([]byte(settings(100)), everything()); err != nil || string(out) != cleaned {
-		t.Errorf("a hundred copies under the lowered bound: %v", err)
-	}
-	many := settings(5000)
-	_, _, _, err = removeEntries([]byte(many), everything())
-	var left *leftError
-	if !errors.As(err, &left) || !errors.Is(err, errTooMany) {
-		t.Fatalf("five thousand copies under the lowered bound: err %v, want errTooMany", err)
-	}
-	dir := repo(t, map[string]string{".claude/settings.json": many, ".tq.toml": projectFileText("p")})
-	res := remove(t, Options{Root: dir, Harnesses: []Harness{Claude}})
-	a := action(t, res, ".claude/settings.json")
-	if a.Action != ActionSkipped || !strings.Contains(a.Note, "so many thousand times") || !strings.Contains(a.Note, "take them out by hand") {
-		t.Errorf("remove reports %+v, want skipped with the reason and what to do", a)
-	}
-	if got := readFile(t, dir, ".claude/settings.json"); got != many {
-		t.Error("the file was changed")
-	}
-	// Install is not held up by such a file: it looks once, and adds what is missing.
-	if a := action(t, install(t, Options{Root: dir, Harnesses: []Harness{Claude}}), ".claude/settings.json"); a.Action != ActionUpdated {
-		t.Errorf("install reports %+v, want updated", a)
+	// And on documents nobody wrote by hand, with the entries added in the ways init
+	// adds them, for one harness, for both, and more than once.
+	rnd := rand.New(rand.NewSource(20261211))
+	for i := range 600 {
+		w := &docWriter{
+			r:      rnd,
+			unit:   []string{"  ", "    ", "\t", " "}[rnd.Intn(4)],
+			nl:     []string{"\n", "\n", "\r\n"}[rnd.Intn(3)],
+			untidy: rnd.Intn(4) == 0,
+		}
+		src := []byte(w.settings())
+		for range rnd.Intn(4) {
+			e := []entries{claudeEntries(true, "repo-3fa9"), claudeEntries(true, "other-0001"), codexEntries(), claudeEntries(false, "")}[rnd.Intn(4)]
+			if out, _, err := addEntries(src, e); err == nil {
+				src = out
+			}
+		}
+		// A second copy of what is there, as a merge of two branches leaves it.
+		if rnd.Intn(3) == 0 {
+			twice := strings.Replace(string(src), `"Bash(tq show *)"`, `"Bash(tq show *)", "Bash(tq show *)", "Bash(ls)", "Bash(tq done *)"`, 1)
+			if json.Valid([]byte(twice)) {
+				src = []byte(twice)
+			}
+		}
+		same(t, string(src))
+		if t.Failed() {
+			t.Fatalf("document %d", i)
+		}
 	}
 }

@@ -2,6 +2,7 @@ package setup
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 
 	"github.com/ostrenkiy/tq/internal/brand"
@@ -15,6 +16,13 @@ import (
 // fenced code block, or indented by four columns or more, which makes the line code or
 // the continuation of something else. People quote the markers in those ways to explain
 // them, and what stands between two quoted markers is theirs.
+//
+// A code block whose fence nothing closes runs to the end of the file, as Markdown has
+// it, and that end is where init would put a block the file does not have yet. A block
+// added there would be part of the code block, and the next run would not find it. And
+// marker lines that already stand there may be an example or may be init's block, below a
+// fence that someone forgot to close. Neither is for init to settle: such a file is left
+// as it is, and the report says which fence to close (openFence).
 
 var (
 	// errMarkers means the marker lines do not pair up, so there is no telling where the
@@ -26,6 +34,20 @@ var (
 	// no telling which one is the block, and none of them is replaced or removed.
 	errBlocks = errors.New("more than one pair of marker lines encloses text, and the texts differ")
 )
+
+// openFence is a code block that nothing closes, where it keeps init from the file: the
+// marker lines stand in it, or the block would have to.
+type openFence struct {
+	line    int  // the line of its fence, counted from 1
+	markers bool // marker lines stand in the code block
+}
+
+func (e *openFence) Error() string {
+	if e.markers {
+		return fmt.Sprintf("the marker lines stand in a code block that is never closed (its fence is on line %d), where Markdown shows them as text", e.line)
+	}
+	return fmt.Sprintf("the file ends in a code block that is never closed (its fence is on line %d), and a block added at the end would be part of it", e.line)
+}
 
 // bom is the byte-order mark that some editors put at the start of a file. It is not
 // part of the first line, and it stays where it is.
@@ -95,13 +117,18 @@ func fenceOf(text string) (char byte, run int, opens, shuts bool) {
 
 // findBlocks returns every block in s, in order.
 func findBlocks(s string) ([]span, error) {
+	blocks, _, err := scanBlocks(s)
+	return blocks, err
+}
+
+// scanBlocks returns every block in s, in order, and the line of the fence of a code
+// block that runs to the end of the file, or 0 when the file does not end in one.
+func scanBlocks(s string) (blocks []span, fence int, err error) {
 	begin, end := brand.MarkerBegin(), brand.MarkerEnd()
 	lines := markdownLines(s)
 
 	// longest[c][i] is the longest fence of c that can end a code block among the lines
-	// from i on. A fence that no later line ends starts no code block here. Markdown lets
-	// such a block run to the end of the file, but init appends its block there: it would
-	// then never find that block again, and append another on every run.
+	// from i on: a fence that no later line ends starts a code block that runs to the end.
 	longest := map[byte][]int{'`': make([]int, len(lines)+1), '~': make([]int, len(lines)+1)}
 	for i := len(lines) - 1; i >= 0; i-- {
 		for char, runs := range longest {
@@ -112,14 +139,24 @@ func findBlocks(s string) ([]span, error) {
 		}
 	}
 
-	var blocks []span
 	open := -1
 	for i := 0; i < len(lines); i++ {
 		l := lines[i]
 		if l.deep {
 			continue
 		}
-		if l.opens && longest[l.fence][i+1] >= l.run {
+		if l.opens && longest[l.fence][i+1] < l.run {
+			// The rest of the file is code. A marker line in it is one that would be a
+			// marker anywhere else.
+			for _, rest := range lines[i+1:] {
+				if !rest.deep && (rest.text == begin || rest.text == end) {
+					return nil, i + 1, &openFence{line: i + 1, markers: true}
+				}
+			}
+			fence = i + 1
+			break
+		}
+		if l.opens {
 			// A code block: go on after the fence that ends it.
 			for i++; !lines[i].shuts || lines[i].fence != l.fence || lines[i].run < l.run; i++ {
 			}
@@ -128,29 +165,29 @@ func findBlocks(s string) ([]span, error) {
 		switch l.text {
 		case begin:
 			if open >= 0 {
-				return nil, errMarkers
+				return nil, 0, errMarkers
 			}
 			open = l.start
 		case end:
 			if open < 0 {
-				return nil, errMarkers
+				return nil, 0, errMarkers
 			}
 			blocks = append(blocks, span{open, l.end})
 			open = -1
 		}
 	}
 	if open >= 0 {
-		return nil, errMarkers
+		return nil, 0, errMarkers
 	}
 	if len(blocks) > 1 {
 		first := inner(s, blocks[0])
 		for _, b := range blocks[1:] {
 			if inner(s, b) != first {
-				return nil, errBlocks
+				return nil, 0, errBlocks
 			}
 		}
 	}
-	return blocks, nil
+	return blocks, fence, nil
 }
 
 // inner is the text between the marker lines of a block, with plain line endings.
@@ -170,7 +207,7 @@ func inner(s string, b span) string {
 // Whether the file ends with a newline is kept as it was. That is also what lets
 // cutBlocks give back exactly the bytes that were there before.
 func addBlock(old, block string) (out string, dropped int, err error) {
-	blocks, err := findBlocks(old)
+	blocks, fence, err := scanBlocks(old)
 	if err != nil {
 		return "", 0, err
 	}
@@ -180,6 +217,9 @@ func addBlock(old, block string) (out string, dropped int, err error) {
 	}
 	text := strings.ReplaceAll(block, "\n", nl)
 	if len(blocks) == 0 {
+		if fence > 0 {
+			return "", 0, &openFence{line: fence}
+		}
 		switch {
 		case old == "" || old == bom:
 			return old + text + nl, 0, nil

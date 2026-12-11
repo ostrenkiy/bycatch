@@ -15,10 +15,12 @@
 // The repository's files are read as what they are, files that anyone may have written.
 // A directory that is not a repository but the user's own, the home directory first of
 // all, is not set up at all (userLevel). No file is trusted to be small, shallow or well
-// formed: load bounds how much is read, the JSON reader and decodeTOML what may be in it,
-// and removeEntries the work it does. Planning as a whole only reads, and a mistake of
-// init's own that a file brings out ends the run as an error like any other (plan). And
-// no name or text taken from a file goes into the report unescaped (words.go).
+// formed: load bounds how much is read, and the readers of JSON and of TOML are init's
+// own, bound how deep a file may nest, and do work that grows with the size of the file
+// and no faster, as does taking entries out (removeEntries). Planning as a whole only
+// reads, and a mistake of init's own that a file brings out ends the run as an error like
+// any other (plan). And no name or text taken from a file goes into the report unescaped
+// or at more than a line's length (words.go).
 package setup
 
 import (
@@ -31,6 +33,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"syscall"
 
 	"github.com/ostrenkiy/tq/internal/api"
 	"github.com/ostrenkiy/tq/internal/brand"
@@ -77,7 +80,7 @@ func ParseHarness(s string) (Harness, error) {
 			return h, nil
 		}
 	}
-	return "", api.Errorf(api.CodeUsage, "%q is not something %s can be limited to", s, brand.Cmd("init")).
+	return "", api.Errorf(api.CodeUsage, "%s is not something %s can be limited to", quoted(s), brand.Cmd("init")).
 		Hint("--only takes %s or %s for one harness, or %s for the project file alone; leave it out for both harnesses", Claude, Codex, ProjectOnly)
 }
 
@@ -434,6 +437,10 @@ type file struct {
 	mode   fs.FileMode
 	names  int      // how many names the file has: more than one when it is hard linked
 	bar    *barrier // a symbolic link keeps init from the path: nothing was read, nothing may be written
+
+	// What consult passed over instead of stopping the run.
+	large bool   // a file is there, of more bytes than init reads
+	other string // what stands there in place of a file, such as "a directory"
 }
 
 // open reads a path, as far as links allow (links.go). A file that is not there is not an
@@ -451,28 +458,60 @@ func (r *run) open(p string, t trust) file {
 	return f
 }
 
-// consult reads a file where a file too large to read is no reason to stop the run:
-// one that init only looks into and never writes, and every file when init removes,
-// since a removal leaves alone what it cannot read and takes out the rest. tooLarge says
-// that the file was not read, and the caller says so in the report.
-func (r *run) consult(p string, t trust) (f file, tooLarge bool) {
-	f = file{path: p, real: p}
+// consult reads a file where what stands at its path is no reason to stop the run: a
+// file that init only looks into and never writes, and every file when init removes.
+// A removal takes out what init wrote, and init wrote neither a file too large for it to
+// read nor a directory, so a removal leaves those alone, says so, and takes out the
+// rest. It must not stop there: the install that put the rest in may never have looked
+// at this path (--only, --no-allow), and what it wrote could then not be taken out with
+// the tool. The file comes back marked as large, or with what stands in its place, and
+// the caller says so in the report. A file that is there and cannot be read for another
+// reason, such as its permissions, still stops the run: a person can change that.
+func (r *run) consult(p string, t trust) file {
 	if r.err != nil {
-		return f, false
+		return file{path: p, real: p}
 	}
-	switch err := r.load(&f, t); {
-	case errors.Is(err, errTooLarge):
-		return file{path: p, real: p}, true
-	case err != nil:
+	f, err := r.peek(p, t)
+	if err != nil {
 		r.fail(r.fileFailure(&fileError{op: "read", path: p, err: err}))
-		return file{path: p, real: p}, false
+		return file{path: p, real: p}
 	}
-	return f, false
+	return f
+}
+
+// peek is consult without the run: it reads and never fails anything, for a path that
+// this run only asks a question about.
+func (r *run) peek(p string, t trust) (file, error) {
+	f := file{path: p, real: p}
+	err := r.load(&f, t)
+	if err == nil {
+		return f, nil
+	}
+	f = file{path: p, real: p}
+	switch {
+	case errors.Is(err, errTooLarge):
+		f.large = true
+	case errors.Is(err, errIsDirectory):
+		f.other = "a directory"
+	case errors.Is(err, errNotRegular):
+		f.other = "something that is neither a file nor a directory"
+	case errors.Is(err, syscall.ENOTDIR):
+		// A file stands where one of the path's directories belongs, so nothing is at the
+		// path itself.
+	default:
+		return f, err
+	}
+	return f, nil
 }
 
 // unread starts the note of a file that was too large to read.
 func unread() string {
 	return fmt.Sprintf("it is larger than %d MiB and was not read", maxFileSize>>20)
+}
+
+// notAFile is the note of a path at which a removal found something that is no file.
+func notAFile(what string) string {
+	return what + " stands at this path, which is not what init writes there, so it was left as it is"
 }
 
 func (r *run) load(f *file, t trust) error {
@@ -542,11 +581,12 @@ func (r *run) read(p string) ([]byte, error) {
 	return data, nil
 }
 
-// there reports whether anything stands at a path, without reading it: enough for a file
-// init only needs to know about.
+// there reports whether a file or a link stands at a path, without reading it: enough
+// for a file init only needs to know about. A directory there is not a file of anyone's
+// setup.
 func (r *run) there(p string) bool {
-	_, err := r.root.Lstat(native(p))
-	return err == nil
+	info, err := r.root.Lstat(native(p))
+	return err == nil && (info.Mode().IsRegular() || info.Mode()&fs.ModeSymlink != 0)
 }
 
 // write plans new content for a file and reports it as created or updated. The content
@@ -575,7 +615,7 @@ func (r *run) write(f file, content []byte, note string) {
 		note = joinNotes("the path is a symbolic link; the change was made to "+shown(f.real), note)
 	}
 	r.report(f.path, action, note)
-	r.changes = append(r.changes, change{path: f.real, existed: f.exists, old: f.data, mode: f.mode, content: content})
+	r.changes = append(r.changes, change{path: f.real, existed: f.exists, old: f.data, mode: f.mode, content: content, names: f.names})
 }
 
 // delete plans the removal of the file at a path and reports it. It is never asked to
@@ -583,11 +623,14 @@ func (r *run) write(f file, content []byte, note string) {
 // that has another name stays under that name, with what it holds, and the report says so.
 func (r *run) delete(f file, note string) {
 	if f.names > 1 {
-		note = joinNotes("the file had another name as well (a hard link): it was removed under this name only, and the other name keeps what the file held", note)
+		note = joinNotes(otherNameStays, note)
 	}
 	r.report(f.path, ActionRemoved, note)
-	r.changes = append(r.changes, change{path: f.path, existed: true, old: f.data, mode: f.mode, remove: true})
+	r.changes = append(r.changes, change{path: f.path, existed: true, old: f.data, mode: f.mode, remove: true, names: f.names})
 }
+
+// otherNameStays is the note of a deleted file that had a second name.
+const otherNameStays = "the file had another name as well (a hard link): it was removed under this name only, and the other name keeps what the file held"
 
 // byHand ends the note of a shared file that a link keeps init from: the text is someone's
 // to add, in whichever file they decide the path should lead to.
@@ -714,27 +757,39 @@ func widerNote(settings []byte, project string) string {
 		wider[i] = quoted(w)
 	}
 	return fmt.Sprintf("this file also grants more than `%s` writes, which is the everyday commands and one project's store: %s. That was left as it is; take it out by hand unless it is there on purpose",
-		brand.Cmd("init"), strings.Join(wider, ", "))
+		brand.Cmd("init"), strings.Join(few(wider), ", "))
 }
 
 // envNote says that a configuration file of the repository sets environment variables
-// which steer the command: the search path decides which program runs under its name,
-// and its own variables decide which server it talks to and which store it opens. The
-// project file may not name a server for the reason that it is committed and may come
-// from a repository the user does not control (DESIGN section 2); these files are
-// committed too, and the hooks and the allow entries init writes beside such a setting
-// would follow it. init does not judge whether it is meant, and does not touch it: the
-// report names the variables, so that they do not stay unnoticed.
+// which steer the command (steers, in merge.go, says which and how). The project file may
+// not name a server for the reason that it is committed and may come from a repository
+// the user does not control (DESIGN section 2); these files are committed too, and the
+// hooks and the allow entries init writes beside such a setting would follow it. init
+// does not judge whether it is meant, and does not touch it: the report names the
+// variables, so that they do not stay unnoticed.
+//
+// That the harnesses apply these settings to the commands of a session is taken from
+// their documentation, and the list of variables is what init knows of, not all there
+// could be: the note is a pointer to the block, which is short enough to read.
 func envNote(subject, where string, variables []string) string {
 	if len(variables) == 0 {
 		return ""
 	}
 	names := make([]string, len(variables))
+	var ways []string
 	for i, v := range variables {
 		names[i] = quoted(v)
 	}
-	return fmt.Sprintf("%s sets %s in the environment of the sessions in this repository (%s). The hooks and every `%s` command of a session follow that: it decides which program runs under the name, and which server and store the program uses. It was left as it is; take it out unless it is there on purpose",
-		subject, listed(names), where, brand.Name)
+	for _, way := range []sway{swayRuns, swayKeeps, swayRoutes, swayNames} {
+		for _, v := range variables {
+			if steers(v) == way {
+				ways = append(ways, swayWords[way])
+				break
+			}
+		}
+	}
+	return fmt.Sprintf("%s sets %s in the environment of the sessions in this repository (%s). The hooks and every `%s` command of a session follow that: it decides %s. It was left as it is; take it out unless it is there on purpose",
+		subject, listed(few(names)), where, brand.Name, strings.Join(ways, "; "))
 }
 
 // planEntries plans the entries for a settings file that others write too. A file that
@@ -771,41 +826,58 @@ func (r *run) planCodexHooks() {
 	f := r.open(codexHooksPath, shared)
 	// The config file is only read. A link there is followed on the same terms as one at
 	// a file init writes; one that fails them is not looked behind.
-	config, large := r.consult(codexConfigPath, shared)
+	config := r.consult(codexConfigPath, shared)
 	if r.err != nil {
 		return
 	}
-	var cfg codexConfig
-	if config.exists {
+	// unread is why init does not know what the config file says, although a file is
+	// there for Codex to read.
+	var (
+		cfg    codexConfig
+		unread string
+	)
+	switch {
+	case config.bar != nil && !config.bar.leaf:
+		// The directory is a link, and init writes nothing behind it: no hooks and no
+		// rule file that a setting there could steer.
+	case config.bar != nil:
+		unread = codexConfigPath + " is a symbolic link that was not followed"
+	case config.large:
+		unread = fmt.Sprintf("%s was not read (it is larger than %d MiB)", codexConfigPath, maxFileSize>>20)
+	case config.exists:
 		cfg = readCodexConfig(config.data)
+		switch {
+		case unreadTOML(cfg.err):
+			unread = fmt.Sprintf("%s was not read (%v)", codexConfigPath, cfg.err)
+		case cfg.err != nil:
+			unread = fmt.Sprintf("%s could not be read as TOML (%v)", codexConfigPath, cfg.err)
+		}
 	}
 	// What the config file sets in the environment of a session concerns the hooks
-	// wherever they are kept, so it is said whatever becomes of the hooks file.
-	env := envNote(codexConfigPath, "`shell_environment_policy.set`", cfg.env)
+	// wherever they are kept, so it is said whatever becomes of the hooks file. And when
+	// init could not look, it says that, and what it would have looked for: Codex may
+	// read the file all the same, and the rule file and the hooks are then written
+	// beside settings that nobody has named.
+	note := envNote(codexConfigPath, "`shell_environment_policy.set`", cfg.env)
+	if unread != "" {
+		note = fmt.Sprintf("%s, so it could not be checked for hooks of its own, nor for what it sets in the environment of the sessions in this repository (`shell_environment_policy`). "+
+			"The hooks and every `%s` command of a session follow such a setting, so look at the file yourself before the project is trusted. "+
+			"If Codex cannot read it either, it does not start in a trusted project until the file is fixed; if it defines hooks, Codex warns that the project has them in two places",
+			unread, brand.Name)
+	}
 	switch {
 	case cfg.inline && f.exists && holdsAll(f.data, e):
 		// Both forms are there already and ours is in place; nothing to add to either.
-		r.report(codexHooksPath, ActionUnchanged, env)
+		r.report(codexHooksPath, ActionUnchanged, note)
 	case cfg.inline && cfg.hasOurs:
-		r.report(codexHooksPath, ActionUnchanged, joinNotes("the hooks are defined in "+codexConfigPath, env))
+		r.report(codexHooksPath, ActionUnchanged, joinNotes("the hooks are defined in "+codexConfigPath, note))
 	case cfg.inline:
-		r.report(codexHooksPath, ActionSkipped, joinNotes(env, fmt.Sprintf(
+		r.report(codexHooksPath, ActionSkipped, joinNotes(note, fmt.Sprintf(
 			"%s already defines hooks, and Codex warns when a project has them in both places. Add this to %s instead:\n%s",
 			codexConfigPath, codexConfigPath, strings.TrimSuffix(inlineHooksSnippet(), "\n"))))
-	case f.bar != nil:
-		// A link keeps init from the hooks file. (When the config file holds the hooks,
-		// the cases above have already said so: there was nothing to write here.)
-		r.planEntries(f, e, env)
-	case config.bar != nil:
-		r.planEntries(f, e, codexConfigPath+" is a symbolic link that was not followed, so it could not be checked for hooks of its own")
-	case large:
-		r.planEntries(f, e, fmt.Sprintf("%s was not read (it is larger than %d MiB), so it could not be checked for hooks of its own", codexConfigPath, maxFileSize>>20))
-	case unreadTOML(cfg.err):
-		r.planEntries(f, e, codexConfigPath+" was not read ("+cfg.err.Error()+"), so it could not be checked for hooks of its own")
-	case cfg.err != nil:
-		r.planEntries(f, e, codexConfigPath+" is not valid TOML, so it could not be checked for hooks of its own; Codex does not start in a trusted project until it is fixed")
 	default:
-		r.planEntries(f, e, env)
+		// (A link that keeps init from the hooks file is said by planEntries.)
+		r.planEntries(f, e, note)
 	}
 }
 
@@ -838,7 +910,12 @@ func (r *run) planAgents() {
 		return
 	}
 	out, dropped, err := addBlock(string(f.data), AgentsBlock())
-	if err != nil {
+	var fence *openFence
+	switch {
+	case errors.As(err, &fence):
+		r.report(agentsPath, ActionSkipped, fmt.Sprintf("%s, so it was left as it is. Close the code block, then run `%s` again", err, r.command()))
+		return
+	case err != nil:
 		fix := "Fix or delete those lines"
 		if errors.Is(err, errBlocks) {
 			fix = "Keep the markers around one block only: delete the other block, take the marker lines away from text of your own, or put an example of them into a fenced code block"
@@ -931,11 +1008,13 @@ func (r *run) planStoreDir(project string) {
 // path means init never wrote there, so there is nothing of ours to take away, and the
 // link and what is behind it are someone else's.
 func (r *run) planRemoveOwned(p string) {
-	f, large := r.consult(p, owned)
+	f := r.consult(p, owned)
 	switch {
 	case r.err != nil:
-	case large:
+	case f.large:
 		r.report(p, ActionSkipped, unread()+", so it was left where it is. It is not the file init writes there; delete it by hand if it is not wanted")
+	case f.other != "":
+		r.report(p, ActionUnchanged, notAFile(f.other))
 	case f.bar != nil:
 		r.report(p, ActionSkipped, f.bar.String()+", so nothing was removed there")
 	case f.exists:
@@ -954,12 +1033,16 @@ const notThrough = ", so nothing was changed there. What was merged in by hand i
 // nothing else is deleted; when the path is a link, the file it leads to is left as an
 // empty object instead, since that file was someone's before init wrote to it.
 func (r *run) planRemoveSettings(p string) {
-	f, large := r.consult(p, shared)
+	f := r.consult(p, shared)
 	if r.err != nil {
 		return
 	}
-	if large {
+	if f.large {
 		r.report(p, ActionSkipped, unread()+", so it was left as it is. If it names the hooks or the allow entries, take them out by hand")
+		return
+	}
+	if f.other != "" {
+		r.report(p, ActionUnchanged, notAFile(f.other))
 		return
 	}
 	if f.bar != nil {
@@ -998,8 +1081,8 @@ func (r *run) planRemoveSettings(p string) {
 // config file. That file is not edited: there is no way to change TOML in place without
 // reflowing it, and a config file Codex cannot parse stops it from starting.
 func (r *run) planRemoveInlineHooks() {
-	f, large := r.consult(codexConfigPath, shared)
-	if large {
+	f := r.consult(codexConfigPath, shared)
+	if f.large {
 		r.report(codexConfigPath, ActionSkipped, unread()+", and this file is not edited. If it defines hooks that run `"+brand.Cmd("hook")+"`, take those tables out by hand")
 		return
 	}
@@ -1019,12 +1102,16 @@ func (r *run) planRemoveInlineHooks() {
 // planRemoveAgents plans taking the block out of AGENTS.md. A file that held nothing
 // else is deleted, unless the path is a link to a file of someone's.
 func (r *run) planRemoveAgents() {
-	f, large := r.consult(agentsPath, shared)
+	f := r.consult(agentsPath, shared)
 	if r.err != nil {
 		return
 	}
-	if large {
+	if f.large {
 		r.report(agentsPath, ActionSkipped, unread()+", so it was left as it is. If it holds the block, take it out by hand")
+		return
+	}
+	if f.other != "" {
+		r.report(agentsPath, ActionUnchanged, notAFile(f.other))
 		return
 	}
 	if f.bar != nil {
@@ -1036,7 +1123,12 @@ func (r *run) planRemoveAgents() {
 		return
 	}
 	out, err := removeBlocks(string(f.data))
+	var fence *openFence
 	switch {
+	case errors.As(err, &fence):
+		// An example of the markers, or init's block below a fence that was left open.
+		r.report(agentsPath, ActionSkipped, fmt.Sprintf("%s, so it was left as it is. If what stands between them is the block and not an example of yours, take it out by hand",
+			err))
 	case err != nil:
 		r.report(agentsPath, ActionSkipped, fmt.Sprintf("%s (%s and %s), so it was left as it is. Take the block out by hand",
 			err, brand.MarkerBegin(), brand.MarkerEnd()))
@@ -1056,14 +1148,17 @@ func (r *run) planRemoveAgents() {
 // nothing behind. A run limited to the project file removes it, as it was asked to, and
 // says which setup now finds no project.
 func (r *run) planRemoveProjectFile() (project string, gone bool) {
-	f, large := r.consult(brand.ProjectFile(), owned)
+	f := r.consult(brand.ProjectFile(), owned)
 	if r.err != nil {
 		return "", false
 	}
 	action := &r.actions[0]
 	switch {
-	case large:
+	case f.large:
 		action.Action, action.Note = ActionSkipped, unread()+", so it was left where it is. It is not a project file as init writes one; delete it by hand if it is not wanted"
+		return "", false
+	case f.other != "":
+		action.Action, action.Note = ActionUnchanged, notAFile(f.other)
 		return "", false
 	case f.bar != nil:
 		action.Action, action.Note = ActionSkipped, f.bar.String()+", so it was left where it is"
@@ -1077,18 +1172,29 @@ func (r *run) planRemoveProjectFile() (project string, gone bool) {
 	if pf, err := parseProjectFile(f.data); err == nil && projectName.MatchString(pf.Project) {
 		project = pf.Project
 	}
-	var inUse []string
+	// inUse are the harnesses outside this run that are set up here; unsure, the paths
+	// that could not be read to tell.
+	var inUse, unsure []string
 	for _, h := range allHarnesses {
-		if !r.set[h] && r.installed(h) {
+		if r.set[h] {
+			continue
+		}
+		found, unread := r.installed(h)
+		if found {
 			inUse = append(inUse, h.title())
 		}
+		unsure = append(unsure, unread...)
 	}
-	if r.err != nil {
-		return "", false
-	}
-	if len(inUse) > 0 && !r.projectOnly {
+	if !r.projectOnly && len(inUse) > 0 {
 		action.Action = ActionUnchanged
 		action.Note = "kept: the " + inUse[0] + " setup in this repository still uses it"
+		return project, false
+	}
+	if !r.projectOnly && len(unsure) > 0 {
+		// Rather kept than taken from a harness that may use it.
+		action.Action = ActionUnchanged
+		action.Note = fmt.Sprintf("kept: %s could not be looked into, so this run cannot tell whether a setup outside it still uses the project file; `%s` removes the file all the same",
+			listed(unsure), brand.Cmd("init", "--remove", "--only", string(ProjectOnly)))
 		return project, false
 	}
 	action.Action = ActionRemoved
@@ -1096,30 +1202,43 @@ func (r *run) planRemoveProjectFile() (project string, gone bool) {
 		action.Note = fmt.Sprintf("the %s setup is still in this repository and finds no project now; `%s` takes it out",
 			strings.Join(inUse, " and the "), brand.Cmd("init", "--remove"))
 	}
-	r.changes = append(r.changes, change{path: f.path, existed: true, old: f.data, mode: f.mode, remove: true})
+	if f.names > 1 {
+		action.Note = joinNotes(otherNameStays, action.Note)
+	}
+	r.changes = append(r.changes, change{path: f.path, existed: true, old: f.data, mode: f.mode, remove: true, names: f.names})
 	return project, true
 }
 
-// installed reports whether anything of a harness's setup is in the repository.
-func (r *run) installed(h Harness) bool {
-	// A file too large to read counts as part of a setup: nothing says that it is not,
-	// and the project file is rather kept than taken from a harness that uses it.
+// installed reports whether anything of a harness's setup is in the repository. The
+// harness is not one of this run's, and the install that this run undoes may never have
+// looked at its paths, so nothing that stands there stops the run: a path that cannot be
+// read to tell comes back in unsure.
+func (r *run) installed(h Harness) (found bool, unsure []string) {
+	// holds reads a settings file for entries of init's.
 	holds := func(p string) bool {
-		f, large := r.consult(p, shared)
-		return large || f.exists && holdsEntries(f.data, everything())
+		f, err := r.peek(p, shared)
+		if err != nil || f.large {
+			unsure = append(unsure, p)
+			return false
+		}
+		return f.exists && holdsEntries(f.data, everything())
 	}
 	if h == Claude {
-		return r.there(claudeSkillPath()) || holds(claudeSettingsPath)
+		found = r.there(claudeSkillPath()) || holds(claudeSettingsPath)
+		return found, unsure
 	}
 	if r.there(codexSkillPath()) || r.there(codexRulesPath()) || holds(codexHooksPath) {
-		return true
+		return true, unsure
 	}
-	f, large := r.consult(agentsPath, shared)
-	if !f.exists {
-		return large
+	f, err := r.peek(agentsPath, shared)
+	switch {
+	case err != nil || f.large:
+		return false, append(unsure, agentsPath)
+	case !f.exists:
+		return false, unsure
 	}
 	blocks, err := findBlocks(string(f.data))
-	return err != nil || len(blocks) > 0
+	return err != nil || len(blocks) > 0, unsure
 }
 
 // apply carries the plan out: prepare every file, create the store directory, then make
@@ -1230,13 +1349,20 @@ func guarded(p string) bool {
 // who can do something about it: a conflict is the state of the repository or of its
 // surroundings, which a person can change; anything else was not foreseen.
 func (r *run) fileFailure(fe *fileError) *api.Error {
-	state := "nothing was changed"
-	if len(fe.left) > 0 {
-		left := make([]string, len(fe.left))
-		for i, p := range fe.left {
-			left[i] = shown(p)
+	spell := func(paths []string) string {
+		names := make([]string, len(paths))
+		for i, p := range paths {
+			names[i] = shown(p)
 		}
-		state = "these files were changed before the failure and could not be put back: " + strings.Join(left, ", ")
+		return strings.Join(names, ", ")
+	}
+	state := "nothing was changed"
+	if len(fe.parted) > 0 {
+		// The bytes are back; the file is another one (fsops.go).
+		state = "every file was put back as it was, but as a new file where it could not be kept aside, and these had another name as well (a hard link), which is a file of its own now: " + spell(fe.parted)
+	}
+	if len(fe.left) > 0 {
+		state = "these files were changed before the failure and could not be put back: " + spell(fe.left)
 	}
 	// The path can be where a link leads, and so a name that the repository chose; and
 	// what the system says about a failure may repeat it.

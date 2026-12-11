@@ -1,16 +1,12 @@
 package setup
 
 import (
-	"bytes"
 	"encoding/hex"
-	"errors"
 	"fmt"
 	"io"
 	"path/filepath"
 	"regexp"
 	"strings"
-
-	"github.com/BurntSushi/toml"
 
 	"github.com/ostrenkiy/tq/internal/api"
 	"github.com/ostrenkiy/tq/internal/brand"
@@ -41,78 +37,14 @@ func parseProjectFile(data []byte) (projectFile, error) {
 	if err != nil {
 		return projectFile{}, err
 	}
-	name, _ := doc["project"].(string)
-	_, server := doc["server"]
-	return projectFile{Project: name, Server: server}, nil
-}
-
-// What a TOML file may hold and still be handed to the TOML reader. The two files init
-// reads may come from anyone, and the reader has two weak spots that a file can aim at.
-//
-// It calls itself once for every array or inline table that stands inside another, and
-// a file that nests a couple of million of them ends the process with a stack overflow,
-// which no code can catch. A value never nests deeper than the file has opening
-// brackets, whatever those stand in, so counting them bounds the depth.
-//
-// And the time it takes for a dotted key grows with the square of the key's parts: a
-// key of 40,000 parts, 80 kB on one line, keeps it busy for half a minute, and one that
-// fills a megabyte for hours. A key stands on one line, so no key has more parts than
-// its line has dots.
-//
-// Neither bound needs init to read TOML on its own account: they hold whatever the
-// bytes turn out to mean. The files init reads stay far below them, with a handful of
-// brackets and a few dots to a line. Within the bounds, and within the size of file
-// that init reads at all (maxFileSize), the reader is through in a second or two.
-const (
-	tomlMaxBrackets = 10000
-	tomlMaxDots     = 100
-)
-
-// tomlBound is a TOML file beyond one of those bounds.
-type tomlBound struct{ what string }
-
-func (e *tomlBound) Error() string {
-	return "it " + e.what + ", far more than a file of its kind has, and a reader of TOML can stall or end on such a file"
-}
-
-var (
-	errTOMLBrackets = &tomlBound{fmt.Sprintf("holds more than %d opening brackets", tomlMaxBrackets)}
-	errTOMLDots     = &tomlBound{fmt.Sprintf("has a line with more than %d dots", tomlMaxDots)}
-)
-
-// unreadTOML reports whether a file was not handed to the TOML reader at all.
-func unreadTOML(err error) bool {
-	var bound *tomlBound
-	return errors.As(err, &bound)
-}
-
-// decodeTOML reads a TOML document that may come from anyone.
-func decodeTOML(data []byte) (map[string]any, error) {
-	if bytes.Count(data, []byte("["))+bytes.Count(data, []byte("{")) > tomlMaxBrackets {
-		return nil, errTOMLBrackets
-	}
-	dots := 0
-	for _, c := range data {
-		switch c {
-		case '\n':
-			dots = 0
-		case '.':
-			if dots++; dots > tomlMaxDots {
-				return nil, errTOMLDots
-			}
-		}
-	}
-	var doc map[string]any
-	if err := toml.Unmarshal(data, &doc); err != nil {
-		return nil, err
-	}
-	return doc, nil
+	name, _ := doc.text("project")
+	return projectFile{Project: name, Server: doc.has("server")}, nil
 }
 
 // checkProjectOptions rejects a name that could not be written to the project file.
 func checkProjectOptions(opts Options) error {
 	if opts.Project != "" && !projectName.MatchString(opts.Project) {
-		return api.Errorf(api.CodeUsage, "%q cannot be a project name", opts.Project).
+		return api.Errorf(api.CodeUsage, "%s cannot be a project name", quoted(opts.Project)).
 			Hint("%s, as in `%s`", nameForm, brand.Cmd("init", "--project", "myrepo"))
 	}
 	return nil
@@ -157,15 +89,15 @@ func (r *run) planProjectFile() string {
 		r.fail(api.Errorf(api.CodeConflict, "%s exists but was not read: %v", p, err).
 			Hint("fix %s, or delete it and run `%s` again to start a new backlog", p, r.command()))
 	case err != nil:
-		// What the reader says about the file can quote the file.
-		r.fail(api.Errorf(api.CodeConflict, "%s exists but is not valid TOML: %s", p, plain(err.Error())).
+		// The reader is init's own (toml.go) and says where it stopped, in its own words.
+		r.fail(api.Errorf(api.CodeConflict, "%s exists but could not be read as TOML (%v)", p, err).
 			Hint("fix %s, or delete it and run `%s` again to start a new backlog", p, r.command()))
 	case pf.Project == "":
 		r.fail(api.Errorf(api.CodeConflict, "%s exists but names no project", p).
 			Hint("add a line `project = \"NAME\"` to %s, or delete the file and run `%s` again to start a new backlog", p, r.command()))
 	case !projectName.MatchString(pf.Project):
 		// The name is about to become a directory and a path the sandbox may write.
-		r.fail(api.Errorf(api.CodeConflict, "%s names the project %q, which cannot be a project name", p, pf.Project).
+		r.fail(api.Errorf(api.CodeConflict, "%s names the project %s, which cannot be a project name", p, quoted(pf.Project)).
 			Hint("%s: change the project line in %s by hand, then run `%s` again", nameForm, p, r.command()))
 	case r.opts.Project != "" && r.opts.Project != pf.Project:
 		r.fail(api.Errorf(api.CodeConflict, "%s already names project %q, and an existing project file is never rewritten", p, pf.Project).

@@ -1,6 +1,8 @@
 package setup
 
 import (
+	"errors"
+	"fmt"
 	"math/rand"
 	"os"
 	"path/filepath"
@@ -60,10 +62,8 @@ func TestAgentsBlock(t *testing.T) {
 		{"markers indented by four spaces are text", "# Notes\n\n    " + begin + "\n    sample\n    " + end + "\n\nrest\n", "# Notes\n\n    " + begin + "\n    sample\n    " + end + "\n\nrest\n\n" + block + "\n", "="},
 		{"markers indented by a tab are text", "\t" + begin + "\n\tsample\n\t" + end + "\n", "\t" + begin + "\n\tsample\n\t" + end + "\n\n" + block + "\n", "="},
 		{"markers in a quotation are text", "> " + begin + "\n> sample\n> " + end + "\n", "> " + begin + "\n> sample\n> " + end + "\n\n" + block + "\n", "="},
-		// A fence that nothing ends hides nothing: the block appended below it has to be
-		// found again, or every run would append another.
-		{"a fence that is never closed", "Text.\n\n```sh\nmake\n", "Text.\n\n```sh\nmake\n\n" + block + "\n", "="},
-		{"a fence that only a longer one could close", "````\ncode\n```\n", "````\ncode\n```\n\n" + block + "\n", "="},
+		// (A fence that nothing closes: TestCodeBlockThatIsNeverClosed.)
+		{"the block above a fence that is never closed", old + "\n\n```sh\nmake\n", block + "\n\n```sh\nmake\n", "```sh\nmake\n"},
 		{"backticks followed by a backtick are no fence", "```a`b\n" + old + "\n```\n", "```a`b\n" + block + "\n```\n", "```a`b\n```\n"},
 		{"a block that someone put between fences is not found, and a second one is added", "```\n" + block + "\n```\n", "```\n" + block + "\n```\n\n" + block + "\n", "="},
 
@@ -143,6 +143,7 @@ func TestAgentsBlockOnRandomFiles(t *testing.T) {
 	pieces := []string{"# Title", "Text.", "", "  indented", "- item", "\t", "a `code` span", "<!-- note -->", "\r",
 		"```", "```sh", "````", "~~~", "~~~~ text", "  ```", "    ```", "```a`b", "    " + begin, "\t" + end, "> " + begin}
 	endings := []string{"\n", "\n", "\r\n", "\n\n", "", "\r"}
+	refused := 0
 	for i := range 20000 {
 		var b strings.Builder
 		if i%7 == 0 {
@@ -154,6 +155,19 @@ func TestAgentsBlockOnRandomFiles(t *testing.T) {
 		}
 		file := b.String()
 		added, dropped, err := addBlock(file, AgentsBlock())
+		if _, fence, _ := scanBlocks(file); fence > 0 {
+			// The file ends in a code block that nothing closes: there is no place for
+			// the block, and nothing to take out.
+			var open *openFence
+			if !errors.As(err, &open) || open.markers || open.line != fence {
+				t.Fatalf("addBlock(%q): %v, want the fence on line %d named", file, err, fence)
+			}
+			if back, err := removeBlocks(file); err != nil || back != file {
+				t.Fatalf("removeBlocks(%q): %q, %v", file, back, err)
+			}
+			refused++
+			continue
+		}
 		if err != nil || dropped != 0 {
 			t.Fatalf("addBlock(%q): %v, %d dropped", file, err, dropped)
 		}
@@ -166,6 +180,9 @@ func TestAgentsBlockOnRandomFiles(t *testing.T) {
 		if back, err := removeBlocks(added); err != nil || back != file {
 			t.Fatalf("remove after add on %q gives %q (%v)", file, back, err)
 		}
+	}
+	if refused < 1000 || refused > 10000 {
+		t.Errorf("%d of 20000 files end in a code block that is never closed", refused)
 	}
 }
 
@@ -538,11 +555,20 @@ func TestAgentsBlockOnRandomFilesWithMarkers(t *testing.T) {
 			b.WriteString(endings[rnd.Intn(len(endings))])
 		}
 		file := b.String()
-		before, findErr := findBlocks(file)
+		before, fence, findErr := scanBlocks(file)
 		added, _, err := addBlock(file, block)
 		_, removeErr := removeBlocks(file)
-		if err != findErr || removeErr != findErr {
-			t.Fatalf("%q: findBlocks says %v, addBlock %v, removeBlocks %v", file, findErr, err, removeErr)
+		if said(removeErr) != said(findErr) {
+			t.Fatalf("%q: findBlocks says %v, removeBlocks %v", file, findErr, removeErr)
+		}
+		// Adding refuses one file more: one without a block that ends in a code block
+		// which nothing closes, so that there is no place for the block.
+		wantErr := findErr
+		if findErr == nil && len(before) == 0 && fence > 0 {
+			wantErr = &openFence{line: fence}
+		}
+		if said(err) != said(wantErr) {
+			t.Fatalf("%q: addBlock says %v, want %v", file, err, wantErr)
 		}
 		if err != nil {
 			continue
@@ -574,8 +600,110 @@ func TestAgentsBlockOnRandomFilesWithMarkers(t *testing.T) {
 			}
 		}
 	}
-	if accepted < 10000 || several < 500 {
+	if accepted < 10000 || several < 300 {
 		t.Errorf("only %d files were accepted and %d of them held several blocks: the test does not test much", accepted, several)
+	}
+}
+
+// said is what an error says, for comparing two of them.
+func said(err error) string {
+	if err == nil {
+		return ""
+	}
+	return err.Error()
+}
+
+// A code block whose fence nothing closes runs to the end of the file: that is how
+// Markdown shows it, and marker lines in it are text like any other in a code block.
+// (They once counted as markers, so that a block appended below such a fence was found
+// again; a person's quoted example there was then rewritten by install and deleted by
+// remove.) Such a file has no place for the block, since the end of the file is inside
+// the code block, and marker lines that stand in it may be an example or the block
+// itself, below a fence someone forgot to close. So the file is left as it is, and the
+// report names the fence.
+func TestCodeBlockThatIsNeverClosed(t *testing.T) {
+	codex := []Harness{Codex}
+	example := "# Notes\n\nWhat init manages looks like this:\n\n```html\n" + begin + "\nmy own words about the block\n" + end + "\n"
+	for name, tt := range map[string]struct {
+		file   string
+		line   int  // of the fence
+		inside bool // marker lines stand in the code block
+	}{
+		"a quoted example":                           {example, 5, true},
+		"the block itself below the fence":           {"Text.\n\n```sh\nmake\n\n" + AgentsBlock() + "\n", 3, true},
+		"one marker only":                            {"~~~\n" + end + "\n", 1, true},
+		"markers indented as code are none":          {"```\n        " + begin + "\n\t" + end + "\n", 1, false},
+		"a block above the fence and markers in it":  {AgentsBlock() + "\n\n```\n" + begin + "\nx\n" + end + "\n", strings.Count(AgentsBlock(), "\n") + 3, true},
+		"no markers":                                 {"Text.\n\n```sh\nmake\n", 3, false},
+		"a fence that only a longer one could close": {"````\ncode\n```\n", 1, false},
+		"a fence of tildes that backticks follow":    {"~~~\ncode\n```\n```\n", 1, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, _, err := addBlock(tt.file, AgentsBlock())
+			var fence *openFence
+			if !errors.As(err, &fence) || fence.line != tt.line || fence.markers != tt.inside {
+				t.Fatalf("addBlock: %v, want the fence on line %d", err, tt.line)
+			}
+			back, err := removeBlocks(tt.file)
+			if tt.inside && (!errors.As(err, &fence) || fence.line != tt.line) || !tt.inside && (err != nil || back != tt.file) {
+				t.Fatalf("removeBlocks: %q, %v", back, err)
+			}
+
+			dir := repo(t, map[string]string{"AGENTS.md": tt.file})
+			res := install(t, Options{Root: dir, Harnesses: codex})
+			a := action(t, res, "AGENTS.md")
+			where := fmt.Sprintf("a code block that is never closed (its fence is on line %d)", tt.line)
+			if a.Action != ActionSkipped || !strings.Contains(a.Note, where) || !strings.Contains(a.Note, "Close the code block, then run `tq init` again") {
+				t.Errorf("install reports %+v, want skipped with the fence and what to do", a)
+			}
+			if again := action(t, install(t, Options{Root: dir, Harnesses: codex}), "AGENTS.md"); again != a {
+				t.Errorf("second install reports %+v", again)
+			}
+			if got := readFile(t, dir, "AGENTS.md"); got != tt.file {
+				t.Errorf("install changed the file: %q", got)
+			}
+
+			res = remove(t, Options{Root: dir, Harnesses: codex})
+			a = action(t, res, "AGENTS.md")
+			switch {
+			case tt.inside && (a.Action != ActionSkipped || !strings.Contains(a.Note, where) || !strings.Contains(a.Note, "take it out by hand")):
+				t.Errorf("remove reports %+v, want skipped with the fence and what to do", a)
+			case !tt.inside && (a.Action != ActionUnchanged || a.Note != ""):
+				t.Errorf("remove reports %+v, want unchanged", a)
+			}
+			if got := readFile(t, dir, "AGENTS.md"); got != tt.file {
+				t.Errorf("remove changed the file: %q", got)
+			}
+			// The rest of the setup went, the project file included.
+			if got := actions(res)[".tq.toml"]; got != ActionRemoved {
+				t.Errorf("project file reported as %q, want removed", got)
+			}
+		})
+	}
+
+	// Once the fence is closed, the file is like any other: an example in the code
+	// block stays, and the block is added below it and taken out again.
+	dir := repo(t, map[string]string{"AGENTS.md": example + "```\n"})
+	install(t, Options{Root: dir, Harnesses: codex})
+	if got := readFile(t, dir, "AGENTS.md"); got != example+"```\n\n"+AgentsBlock()+"\n" {
+		t.Errorf("after install:\n%s", got)
+	}
+	remove(t, Options{Root: dir, Harnesses: codex})
+	if got := readFile(t, dir, "AGENTS.md"); got != example+"```\n" {
+		t.Errorf("after remove:\n%s", got)
+	}
+
+	// A block above the fence is init's as ever, when no marker stands below the fence.
+	dir = repo(t, map[string]string{"AGENTS.md": begin + "\nan earlier text\n" + end + "\n\n```sh\nmake\n"})
+	if a := action(t, install(t, Options{Root: dir, Harnesses: codex}), "AGENTS.md"); a.Action != ActionUpdated {
+		t.Errorf("install reports %+v, want updated", a)
+	}
+	if got := readFile(t, dir, "AGENTS.md"); got != AgentsBlock()+"\n\n```sh\nmake\n" {
+		t.Errorf("after install:\n%s", got)
+	}
+	remove(t, Options{Root: dir, Harnesses: codex})
+	if got := readFile(t, dir, "AGENTS.md"); got != "```sh\nmake\n" {
+		t.Errorf("after remove:\n%s", got)
 	}
 }
 

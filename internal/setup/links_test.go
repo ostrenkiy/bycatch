@@ -2,6 +2,7 @@ package setup
 
 import (
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path"
@@ -1326,7 +1327,8 @@ func TestNamesFromTheRepositoryCannotDrawLinesIntoTheReport(t *testing.T) {
 			t.Fatal("no error")
 		}
 		e := apiError(t, err, api.CodeConflict)
-		if strings.ContainsAny(e.Message, "\n\x1b") || !strings.Contains(e.Message, "INJECTED") {
+		// init's own reader says where it stopped and repeats nothing of the file.
+		if strings.ContainsAny(e.Message, "\n\x1b") || strings.Contains(e.Message, "INJECTED") || !strings.Contains(e.Message, "(line 2: a key is defined twice)") {
 			t.Errorf("the message carries characters from the file, or does not say what is wrong: %q", e.Message)
 		}
 	})
@@ -1589,6 +1591,168 @@ func TestHardLinkedTwinsBehindTwoLinks(t *testing.T) {
 		}
 		if got := readFile(t, dir, "shared/harness.json"); got != claudeSettingsNew {
 			t.Errorf("shared/harness.json:\n%s", got)
+		}
+	})
+}
+
+// A run that fails midway puts back what it had already changed, and what it puts back
+// is the file itself: one that had a second name still has it afterwards. (It once wrote
+// the old bytes into a new file, so the error said "nothing was changed" over two names
+// that were one file before and two after.) And a project file that goes while it has a
+// second name is reported like every other file that does.
+func TestAFailedRunKeepsHardLinkedNamesTogether(t *testing.T) {
+	realRename, realRemove, realLink := renameFile, removeFile, linkFile
+	t.Cleanup(func() { renameFile, removeFile, linkFile = realRename, realRemove, realLink })
+	shared := []string{".claude/settings.json", ".codex/hooks.json", "AGENTS.md"}
+	other := map[string]string{".claude/settings.json": "kept/settings.json", ".codex/hooks.json": "kept/hooks.json", "AGENTS.md": "CLAUDE.md"}
+	// linked makes a repository in which each shared file has a second name.
+	linked := func(t *testing.T, files map[string]string) string {
+		dir := repo(t, files)
+		for _, p := range shared {
+			hardLink(t, dir, p, other[p])
+		}
+		return dir
+	}
+	together := func(t *testing.T, what, dir string) {
+		t.Helper()
+		for _, p := range shared {
+			if !oneFile(t, dir, p, other[p]) {
+				t.Errorf("%s: %s and %s, one file before, are two files now", what, p, other[p])
+			}
+		}
+	}
+	stray := func(t *testing.T, what, dir string) {
+		t.Helper()
+		for name := range tree(t, dir) {
+			if strings.Contains(name, ".old-") || strings.Contains(name, ".tmp-") {
+				t.Errorf("%s: %s was left behind", what, name)
+			}
+		}
+	}
+
+	t.Run("an install", func(t *testing.T) {
+		files := map[string]string{".claude/settings.json": claudeSettingsBefore, ".codex/hooks.json": codexHooksBefore, "AGENTS.md": "# Agents\n"}
+		for failAt := 1; failAt <= 7; failAt++ {
+			dir := linked(t, files)
+			before := tree(t, dir)
+			calls := 0
+			renameFile = func(root *os.Root, from, to string) error {
+				if calls++; calls == failAt {
+					return &os.LinkError{Op: "rename", Old: from, New: to, Err: errors.New("disk fell over")}
+				}
+				return realRename(root, from, to)
+			}
+			_, err := Install(Options{Root: dir, Rand: suffix()})
+			renameFile = realRename
+			if err == nil || !strings.Contains(err.Error(), "nothing was changed") {
+				t.Fatalf("failing rename %d: %v", failAt, err)
+			}
+			what := fmt.Sprintf("after a failure at rename %d", failAt)
+			sameTree(t, what, tree(t, dir), before)
+			together(t, what, dir)
+		}
+		// A run that goes through parts them, as it says, and leaves no spare name.
+		dir := linked(t, files)
+		res := install(t, Options{Root: dir})
+		for _, p := range shared {
+			if a := action(t, res, p); !strings.Contains(a.Note, "hard link") || oneFile(t, dir, p, other[p]) {
+				t.Errorf("%s reported as %+v", p, a)
+			}
+		}
+		stray(t, "after an install", dir)
+	})
+
+	t.Run("a removal", func(t *testing.T) {
+		// Each shared file holds something of its owner's, so it is rewritten and stays,
+		// except the Codex hooks file, which held nothing else and goes.
+		setUp := func(t *testing.T) string {
+			dir := repo(t, map[string]string{".claude/settings.json": claudeSettingsBefore, "AGENTS.md": "# Agents\n"})
+			install(t, Options{Root: dir})
+			for _, p := range shared {
+				hardLink(t, dir, p, other[p])
+			}
+			return dir
+		}
+		for failAt := 1; failAt <= 5; failAt++ {
+			dir := setUp(t)
+			before := tree(t, dir)
+			calls := 0
+			removeFile = func(root *os.Root, name string) error {
+				// The spare names and the directories go the same way; only files of the
+				// setup are counted.
+				if strings.Contains(name, ".old-") || strings.Contains(name, ".tmp-") {
+					return realRemove(root, name)
+				}
+				if calls++; calls == failAt {
+					return &os.PathError{Op: "remove", Path: name, Err: errors.New("disk fell over")}
+				}
+				return realRemove(root, name)
+			}
+			_, err := Remove(Options{Root: dir})
+			removeFile = realRemove
+			if err == nil || !strings.Contains(err.Error(), "nothing was changed") {
+				t.Fatalf("failing removal %d: %v", failAt, err)
+			}
+			what := fmt.Sprintf("after a failure at removal %d", failAt)
+			sameTree(t, what, tree(t, dir), before)
+			together(t, what, dir)
+		}
+		dir := setUp(t)
+		remove(t, Options{Root: dir})
+		stray(t, "after a removal", dir)
+		if got := readFile(t, dir, "kept/hooks.json"); !strings.Contains(got, "tq hook") {
+			t.Errorf("the other name of the hooks file lost what the file held: %q", got)
+		}
+	})
+
+	// Where a file cannot be kept aside under a spare name, its bytes are put back in a
+	// new file, and the error does not say "nothing was changed" over names that were
+	// parted.
+	t.Run("where no spare name can be had", func(t *testing.T) {
+		dir := linked(t, map[string]string{".claude/settings.json": claudeSettingsBefore, ".codex/hooks.json": codexHooksBefore, "AGENTS.md": "# Agents\n"})
+		before := tree(t, dir)
+		linkFile = func(*os.Root, string, string) error { return errors.New("not here") }
+		calls := 0
+		renameFile = func(root *os.Root, from, to string) error {
+			if calls++; calls == 6 {
+				return &os.LinkError{Op: "rename", Old: from, New: to, Err: errors.New("disk fell over")}
+			}
+			return realRename(root, from, to)
+		}
+		_, err := Install(Options{Root: dir, Rand: suffix()})
+		renameFile, linkFile = realRename, realLink
+		if err == nil {
+			t.Fatal("no error")
+		}
+		e := apiError(t, err, api.CodeInternal)
+		if strings.Contains(e.Message, "nothing was changed") || !strings.Contains(e.Message, "had another name as well (a hard link), which is a file of its own now: .codex/hooks.json, .claude/settings.json") {
+			t.Errorf("the error: %s", e.Message)
+		}
+		sameTree(t, "after the failure", tree(t, dir), before)
+		if oneFile(t, dir, ".claude/settings.json", "kept/settings.json") || !oneFile(t, dir, "AGENTS.md", "CLAUDE.md") {
+			t.Error("the settings file was rewritten and put back, and AGENTS.md was not reached: one should be parted from its other name and the other not")
+		}
+	})
+
+	t.Run("the project file with a second name", func(t *testing.T) {
+		dir := repo(t, map[string]string{".tq.toml": "project = \"p\"\n", ".codex/rules/tq.rules": rulesText()})
+		hardLink(t, dir, ".tq.toml", "kept.toml")
+		hardLink(t, dir, ".codex/rules/tq.rules", "kept.rules")
+		res := remove(t, Options{Root: dir})
+		for _, p := range []string{".codex/rules/tq.rules", ".tq.toml"} {
+			if a := action(t, res, p); a.Action != ActionRemoved || !strings.Contains(a.Note, "the file had another name as well (a hard link): it was removed under this name only") {
+				t.Errorf("%s reported as %+v, want removed with a note about its other name", p, a)
+			}
+		}
+		if got := readFile(t, dir, "kept.toml"); got != "project = \"p\"\n" {
+			t.Errorf("the other name holds %q", got)
+		}
+		// With a harness left that uses it, both things are said.
+		dir = repo(t, map[string]string{".tq.toml": "project = \"p\"\n", ".codex/rules/tq.rules": rulesText()})
+		hardLink(t, dir, ".tq.toml", "kept.toml")
+		a := action(t, remove(t, Options{Root: dir, Harnesses: []Harness{ProjectOnly}}), ".tq.toml")
+		if a.Action != ActionRemoved || !strings.Contains(a.Note, "hard link") || !strings.Contains(a.Note, "the Codex setup is still in this repository") {
+			t.Errorf(".tq.toml reported as %+v", a)
 		}
 	})
 }

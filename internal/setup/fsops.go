@@ -18,6 +18,15 @@ import (
 // that looks set up and is not. So every change is prepared first and made visible last,
 // and a failure in the middle of that last step puts back what was already moved.
 //
+// What is put back is the file itself and not a copy of it. A file that is replaced or
+// deleted is first given a spare name beside it, and that name is moved back if the run
+// fails, so the file is then the one it was, with its other names if it had any (hard
+// links) and with everything else a file has besides its bytes. The spare names go once
+// every step has been made. Where a file cannot be given a second name, because the file
+// system has no hard links or the system forbids one to this file, the old bytes are
+// written back as a new file, which is the same to every reader of that one name; if the
+// file had other names, the error says that they are a file of their own now.
+//
 // All paths go through an os.Root opened on the repository, so nothing here can reach a
 // file outside it. Planning has already decided which paths may be touched at all
 // (links.go); what arrives here are paths without a symbolic link in them, and every step
@@ -33,14 +42,16 @@ type change struct {
 	mode    fs.FileMode // its permission bits, which a rewrite keeps
 	content []byte      // what to write; unused when remove is set
 	remove  bool
+	names   int // how many names the file has, when that is more than one
 }
 
 // fileError is a file operation that failed, named the way init reports paths.
 type fileError struct {
-	op   string // "read", "write" or "remove"
-	path string
-	err  error
-	left []string // files changed before the failure that could not be put back
+	op     string // "read", "write" or "remove"
+	path   string
+	err    error
+	left   []string // files changed before the failure that could not be put back
+	parted []string // files put back as new files, which parted them from their other names
 }
 
 var (
@@ -61,6 +72,13 @@ var (
 // a test can make it fail part-way through a run.
 var renameFile = func(root *os.Root, from, to string) error { return root.Rename(from, to) }
 
+// removeFile deletes a file that the run takes out, and linkFile gives a file a second
+// name. They are variables for the same reason.
+var (
+	removeFile = func(root *os.Root, name string) error { return root.Remove(name) }
+	linkFile   = func(root *os.Root, name, second string) error { return root.Link(name, second) }
+)
+
 func native(p string) string { return filepath.FromSlash(p) }
 
 // tx carries one set of changes out.
@@ -68,6 +86,8 @@ type tx struct {
 	root    *os.Root
 	changes []change
 	temps   []string // temps[i] holds the new content of changes[i] until it is renamed
+	kept    []string // kept[i] is the spare name of the file that changes[i] replaced or deleted
+	parted  []string // files that undo could only put back as new files, away from their other names
 	dirs    []string // directories this run created, parents first
 }
 
@@ -94,17 +114,21 @@ func (t *tx) stage() *fileError {
 // removes directories the deletions left empty. If a step fails, the steps before it are
 // undone.
 func (t *tx) finish() *fileError {
+	t.kept = make([]string, len(t.changes))
 	for i, c := range t.changes {
 		op := "write"
 		if c.remove {
 			op = "remove"
 		}
 		err := t.plain(c.path)
+		if err == nil && c.existed {
+			t.kept[i] = t.keep(c.path)
+		}
 		switch {
 		case err != nil:
 		case c.remove:
 			// Gone already is what was wanted.
-			if err = t.root.Remove(native(c.path)); errors.Is(err, fs.ErrNotExist) {
+			if err = removeFile(t.root, native(c.path)); errors.Is(err, fs.ErrNotExist) {
 				err = nil
 			}
 		default:
@@ -113,10 +137,15 @@ func (t *tx) finish() *fileError {
 			}
 		}
 		if err != nil {
+			// The step was not made, so the file is still under its own name.
+			t.drop(i)
 			left := t.undo(i)
 			t.abort()
-			return &fileError{op: op, path: c.path, err: err, left: left}
+			return &fileError{op: op, path: c.path, err: err, left: left, parted: t.parted}
 		}
+	}
+	for i := range t.changes {
+		t.drop(i)
 	}
 	for _, c := range t.changes {
 		if c.remove {
@@ -124,6 +153,33 @@ func (t *tx) finish() *fileError {
 		}
 	}
 	return nil
+}
+
+// keep gives the file at p a spare name beside it and returns that name, or "" when the
+// file cannot have one. The name is new: a link is never made over something that is
+// there.
+func (t *tx) keep(p string) string {
+	for attempt := 0; attempt < 5; attempt++ {
+		var salt [4]byte
+		rand.Read(salt[:])
+		spare := path.Join(path.Dir(p), "."+path.Base(p)+".old-"+hex.EncodeToString(salt[:]))
+		err := linkFile(t.root, native(p), native(spare))
+		if err == nil {
+			return spare
+		}
+		if !errors.Is(err, fs.ErrExist) {
+			break
+		}
+	}
+	return ""
+}
+
+// drop takes the spare name of change i away again.
+func (t *tx) drop(i int) {
+	if t.kept[i] != "" {
+		t.discard(t.kept[i])
+		t.kept[i] = ""
+	}
 }
 
 // abort removes the temporary files and the directories this run created. It takes away
@@ -163,7 +219,7 @@ func (t *tx) undo(n int) (left []string) {
 		c := t.changes[i]
 		var err error
 		if c.existed {
-			err = t.restore(c)
+			err = t.restore(i)
 		} else {
 			err = t.discard(c.path)
 		}
@@ -174,7 +230,21 @@ func (t *tx) undo(n int) (left []string) {
 	return left
 }
 
-func (t *tx) restore(c change) error {
+// restore puts the file of change i back: the file itself, from its spare name, or else
+// its bytes in a new file.
+func (t *tx) restore(i int) error {
+	c := t.changes[i]
+	if spare := t.kept[i]; spare != "" {
+		err := t.plain(c.path)
+		if err == nil {
+			err = t.root.Rename(native(spare), native(c.path))
+		}
+		if err == nil {
+			t.kept[i] = ""
+			return nil
+		}
+		t.drop(i)
+	}
 	tmp, err := t.writeTemp(change{path: c.path, existed: true, mode: c.mode, content: c.old})
 	if err != nil {
 		return err
@@ -183,8 +253,11 @@ func (t *tx) restore(c change) error {
 	if err == nil {
 		err = t.root.Rename(native(tmp), native(c.path))
 	}
-	if err != nil {
+	switch {
+	case err != nil:
 		t.discard(tmp)
+	case c.names > 1:
+		t.parted = append(t.parted, c.path)
 	}
 	return err
 }

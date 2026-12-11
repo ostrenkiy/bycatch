@@ -22,9 +22,35 @@ func printable(r rune) bool {
 	return r != utf8.RuneError && unicode.IsPrint(r)
 }
 
+// wordLimit and pathLimit are how many characters of one word from the repository a
+// report repeats: of a key, a string or a parser's message, and of a path. A file of a
+// megabyte can hold one key that long, and a note that repeated it would bury every
+// other line of the report. What is cut off is counted, so that nobody takes the rest
+// for the whole.
+const (
+	wordLimit = 120
+	pathLimit = 400
+)
+
+// brief cuts a word from the repository down to limit characters.
+func brief(s string, limit int) string {
+	if len(s) <= limit {
+		return s
+	}
+	n := 0
+	for i := range s {
+		if n == limit {
+			return fmt.Sprintf("%s… (%d bytes in all)", s[:i], len(s))
+		}
+		n++
+	}
+	return s
+}
+
 // shown spells a path that the file system gave: as it is when every character of it
 // can be printed, and otherwise in quotes, with the others escaped.
 func shown(name string) string {
+	name = brief(name, pathLimit)
 	for _, r := range name {
 		if !printable(r) {
 			return strconv.Quote(name)
@@ -34,11 +60,12 @@ func shown(name string) string {
 }
 
 // quoted spells a key or a string from a file, always in quotes.
-func quoted(s string) string { return strconv.Quote(s) }
+func quoted(s string) string { return strconv.Quote(brief(s, wordLimit)) }
 
-// plain spells running text from elsewhere, such as a parser's message, on one line:
-// whatever cannot be printed, a line break included, is escaped.
+// plain spells running text from elsewhere, such as what the system says about a
+// failure, on one line: whatever cannot be printed, a line break included, is escaped.
 func plain(s string) string {
+	s = brief(s, pathLimit)
 	var b strings.Builder
 	for len(s) > 0 {
 		r, size := utf8.DecodeRuneInString(s)
@@ -54,6 +81,17 @@ func plain(s string) string {
 		s = s[size:]
 	}
 	return b.String()
+}
+
+// listLimit is how many words from the repository one list in a report names.
+const listLimit = 8
+
+// few shortens a list of words to the first listLimit and the number of the rest.
+func few(words []string) []string {
+	if len(words) <= listLimit {
+		return words
+	}
+	return append(words[:listLimit:listLimit], fmt.Sprintf("%d more", len(words)-listLimit))
 }
 
 // listed joins words into a phrase: "a", "a and b", "a, b and c".

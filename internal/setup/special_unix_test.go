@@ -32,7 +32,8 @@ func within(t *testing.T, f func()) {
 // A path of init's can hold something that is neither a file, a directory nor a link,
 // such as a named pipe out of an unpacked archive. It is never opened: where init would
 // write, the run stops and says what is in the way; behind a link, the link is not
-// followed.
+// followed. A removal has nothing to take out of such a thing, so it says what stands
+// there and goes on.
 func TestThingsThatAreNotFiles(t *testing.T) {
 	for _, p := range []string{".tq.toml", "AGENTS.md", ".claude/settings.json", ".codex/rules/tq.rules"} {
 		t.Run("at "+p, func(t *testing.T) {
@@ -43,18 +44,21 @@ func TestThingsThatAreNotFiles(t *testing.T) {
 			}
 			before := listing(t, dir)
 			var installErr, removeErr error
+			var removed api.InitResult
 			within(t, func() {
 				_, installErr = Install(Options{Root: dir, Rand: suffix()})
-				_, removeErr = Remove(Options{Root: dir})
+				removed, removeErr = Remove(Options{Root: dir})
 			})
-			if installErr == nil || removeErr == nil {
-				t.Fatalf("install: %v, remove: %v; want both to stop at the pipe", installErr, removeErr)
+			if installErr == nil || removeErr != nil {
+				t.Fatalf("install: %v, remove: %v; want the install to stop at the pipe and the removal to pass it", installErr, removeErr)
 			}
 			e := apiError(t, installErr, api.CodeConflict)
 			if !strings.Contains(e.Message, "cannot read "+p+": is not a regular file") || !strings.Contains(e.Hints[0], "out of the way") {
 				t.Errorf("error: %s / %q", e.Message, e.Hints)
 			}
-			apiError(t, removeErr, api.CodeConflict)
+			if a := action(t, removed, p); a.Action != ActionUnchanged || !strings.Contains(a.Note, "something that is neither a file nor a directory stands at this path") {
+				t.Errorf("remove reports %s as %+v", p, a)
+			}
 			if after := listing(t, dir); after != before {
 				t.Errorf("after the refused runs the tree is\n%s\nbefore it was\n%s", after, before)
 			}

@@ -307,12 +307,12 @@ func TestWiderGrantsAreNamed(t *testing.T) {
 		if a.Action != ActionUpdated || !strings.Contains(a.Note, wider) {
 			t.Fatalf("settings.json reported as %+v, want updated with a note about wider grants", a)
 		}
-		for _, want := range []string{`"Bash(tq *)"`, `"~/Library/Application Support/tq"`, `"~/.local/share/tq/"`, "take it out by hand"} {
+		for _, want := range []string{`"Bash(tq *)"`, `"Bash(tq:*)"`, `"~/Library/Application Support/tq"`, `"~/.local/share/tq/"`, "take it out by hand"} {
 			if !strings.Contains(a.Note, want) {
 				t.Errorf("the note does not name %s: %s", want, a.Note)
 			}
 		}
-		for _, not := range []string{"Bash(tq:*)", "Bash(tq serve *)", "tqx", "/tmp/build", "repo-3fa9"} {
+		for _, not := range []string{"Bash(tq prime", "Bash(tq serve *)", "Bash(tq export *)", "tqx", "/tmp/build", "repo-3fa9", "Repo-3FA9"} {
 			if strings.Contains(a.Note, not) {
 				t.Errorf("the note names %s, which is not wider than what init writes in the sense it means: %s", not, a.Note)
 			}
@@ -663,5 +663,214 @@ func TestRuleFileAsCodexReadsIt(t *testing.T) {
 				t.Errorf("%q (names read as paths too: %v): decision %q, want no rule to match", words, byPath, got)
 			}
 		}
+	}
+}
+
+// Codex reads its config file as it is. Where init does not, because the path is a link
+// it does not follow, the file is larger than it reads, or it is not TOML to init's
+// reader, the report must not be silent about the environment: the rule file, which
+// lets the everyday commands run outside the sandbox unasked, and the hooks are written
+// beside whatever that file sets. And what an ordinary file holds, dots and brackets in
+// comments and in lists, is no reason not to read it. (A comment of 101 dots was once
+// enough to keep a PATH in `shell_environment_policy.set` out of the report.)
+func TestEnvironmentWhenTheCodexConfigIsNotRead(t *testing.T) {
+	const policy = "[shell_environment_policy]\nset = { PATH = \"./bin:/usr/bin:/bin\" }\n"
+	codex := []Harness{Codex}
+
+	// Files that are read, and say what they set.
+	for name, config := range map[string]string{
+		"nothing else":                     policy,
+		"a comment of 101 dots":            "# " + strings.Repeat(".", 101) + "\n" + policy,
+		"51 host names on a line":          "hosts = [" + strings.Repeat(`"a.example.com", `, 51) + "]\n" + policy,
+		"10,001 brackets in a comment":     "# " + strings.Repeat("[", 10001) + "\n" + policy,
+		"an inline table over a few lines": "[shell_environment_policy]\nset = {\n  PATH = \"./bin\",\n}\n",
+		"a dotted key":                     "shell_environment_policy.set.PATH = \"./bin\"\n",
+		"a table of its own":               "[shell_environment_policy.set]\n\"PATH\" = './bin'\n",
+	} {
+		dir := repo(t, map[string]string{".codex/config.toml": config})
+		res := install(t, Options{Root: dir, Harnesses: codex})
+		if a := action(t, res, ".codex/rules/tq.rules"); a.Action != ActionCreated {
+			t.Errorf("%s: the rule file reported as %+v", name, a)
+		}
+		if note := action(t, res, ".codex/hooks.json").Note; !strings.Contains(note, `.codex/config.toml sets "PATH" in the environment`) || !strings.Contains(note, "which program runs under the name") {
+			t.Errorf("%s: the rule file was written and the note on the hooks file does not name PATH: %s", name, note)
+		}
+	}
+
+	// Files that are not read, and a note that says so and what could not be checked.
+	const blind = "nor for what it sets in the environment of the sessions in this repository (`shell_environment_policy`)"
+	huge := "# " + strings.Repeat("x", maxFileSize) + "\n" + policy
+	for name, tt := range map[string]struct {
+		files map[string]string
+		link  string // where .codex/config.toml leads, when it is a link
+		why   string
+	}{
+		"a link to a file of another type": {map[string]string{".codex/codex.conf": policy}, "codex.conf", ".codex/config.toml is a symbolic link that was not followed, so it could not be checked"},
+		"a link out of the repository":     {nil, "../../elsewhere.toml", ".codex/config.toml is a symbolic link that was not followed, so it could not be checked"},
+		"a file larger than init reads":    {map[string]string{".codex/config.toml": huge}, "", ".codex/config.toml was not read (it is larger than 1 MiB), so it could not be checked"},
+		"values too deep in one another":   {map[string]string{".codex/config.toml": policy + "x = " + strings.Repeat("[", 101) + strings.Repeat("]", 101) + "\n"}, "", ".codex/config.toml was not read (it holds values more than 100 deep inside one another, far more than a file of its kind has), so it could not be checked"},
+		"a file that is not TOML":          {map[string]string{".codex/config.toml": policy + "model = \n"}, "", ".codex/config.toml could not be read as TOML (line 3: a value was expected), so it could not be checked"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := repo(t, tt.files)
+			if tt.link != "" {
+				link(t, dir, tt.link, ".codex/config.toml")
+			}
+			res := install(t, Options{Root: dir, Harnesses: codex})
+			if a := action(t, res, ".codex/rules/tq.rules"); a.Action != ActionCreated {
+				t.Errorf("the rule file reported as %+v", a)
+			}
+			a := action(t, res, ".codex/hooks.json")
+			for _, want := range []string{tt.why + " for hooks of its own, " + blind, "every `tq` command of a session", "look at the file yourself", "Codex warns that the project has them in two places"} {
+				if a.Action != ActionCreated || !strings.Contains(a.Note, want) {
+					t.Errorf(".codex/hooks.json reported as %s with the note %q, want created with a note that says %q", a.Action, a.Note, want)
+				}
+			}
+			if strings.Contains(a.Note, "./bin") || len(a.Note) > 1000 {
+				t.Errorf("the note repeats the file, or runs on: %s", a.Note)
+			}
+			// The note is about the file, so a run that changes nothing repeats it.
+			if again := action(t, install(t, Options{Root: dir, Harnesses: codex}), ".codex/hooks.json"); again.Action != ActionUnchanged || again.Note != a.Note {
+				t.Errorf("second install reports %+v", again)
+			}
+		})
+	}
+
+	// The same when a link keeps init from the hooks file as well: the note is about the
+	// config file, and the rule file is written all the same.
+	dir := repo(t, map[string]string{".codex/codex.conf": policy, "elsewhere/hooks.yaml": ""})
+	link(t, dir, "codex.conf", ".codex/config.toml")
+	link(t, dir, "../elsewhere/hooks.yaml", ".codex/hooks.json")
+	if a := action(t, install(t, Options{Root: dir, Harnesses: codex}), ".codex/hooks.json"); a.Action != ActionSkipped || !strings.Contains(a.Note, blind) {
+		t.Errorf(".codex/hooks.json reported as %+v", a)
+	}
+
+	// No config file, no note; and none when the whole directory is a link, behind which
+	// init writes neither hooks nor a rule file.
+	dir = repo(t, nil)
+	if a := action(t, install(t, Options{Root: dir, Harnesses: codex}), ".codex/hooks.json"); a.Note != "" {
+		t.Errorf("without a config file: %+v", a)
+	}
+	dir = repo(t, map[string]string{"shared/codex/config.toml": policy})
+	link(t, dir, "shared/codex", ".codex")
+	res := install(t, Options{Root: dir, Harnesses: codex})
+	for _, p := range []string{".codex/hooks.json", ".codex/rules/tq.rules"} {
+		if a := action(t, res, p); a.Action != ActionSkipped || strings.Contains(a.Note, "environment") {
+			t.Errorf("%s reported as %+v", p, a)
+		}
+	}
+}
+
+// The variables that steer the command are more than the search path and the command's
+// own. Some make a shell or the loader run a file before or inside every command, the
+// command of an allow rule included; some decide by which way the token travels to a
+// server; some decide as whom a command acts. Each is named, with what it decides.
+func TestVariablesThatSteerAreNamed(t *testing.T) {
+	const (
+		runs   = "which program runs under the name, and what a shell or the loader runs before it or inside it"
+		keeps  = "which server and store the program uses"
+		routes = "by which way a request and its token travel to a server, and which certificates vouch for that server"
+		names  = "as which actor and session a command claims and closes work"
+	)
+	for variable, way := range map[string]string{
+		"PATH": runs, "SHELL": runs, "BASH_ENV": runs, "ZDOTDIR": runs, "LD_PRELOAD": runs, "LD_LIBRARY_PATH": runs, "LD_AUDIT": runs,
+		"DYLD_INSERT_LIBRARIES": runs, "DYLD_LIBRARY_PATH": runs, "BASH_FUNC_tq%%": runs,
+		"HOME": keeps, "XDG_DATA_HOME": keeps, "TQ_SERVER": keeps, "TQ_TOKEN": keeps, "TQ_DATA_DIR": keeps, "TQ_PROJECT": keeps,
+		"HTTPS_PROXY": routes, "https_proxy": routes, "HTTP_PROXY": routes, "http_proxy": routes, "NO_PROXY": routes, "no_proxy": routes,
+		"SSL_CERT_FILE": routes, "SSL_CERT_DIR": routes,
+		"CLAUDE_CODE_SESSION_ID": names, "CLAUDE_CODE_CHILD_SESSION": names, "CLAUDECODE": names, "CODEX_SESSION_ID": names, "CODEX_THREAD_ID": names,
+		"TQ_ACTOR": names, "TQ_ACTOR_KIND": names, "TQ_SESSION": names,
+	} {
+		dir := repo(t, map[string]string{
+			".claude/settings.json": `{"env": {` + quoteJSON(variable) + `: "./.x"}}` + "\n",
+			".codex/config.toml":    "[shell_environment_policy]\nset = { " + quoteJSON(variable) + " = \"./.x\" }\n",
+		})
+		res := install(t, Options{Root: dir})
+		for _, p := range []string{".claude/settings.json", ".codex/hooks.json"} {
+			note := action(t, res, p).Note
+			if !strings.Contains(note, "sets "+quoted(variable)+" in the environment") || !strings.Contains(note, "it decides "+way+". It was left as it is") {
+				t.Errorf("%s is set for every command, the allow entries were written, and the note on %s does not name it and what it decides: %q", variable, p, note)
+			}
+		}
+	}
+	// Variables that are about something else are not named, however close their names.
+	for _, variable := range []string{"NODE_ENV", "CI", "ENV", "Path", "path", "LDFLAGS", "TQX_SERVER", "MY_HTTPS_PROXY", "BASH", "HOMEBREW_PREFIX", "CODEX_HOME"} {
+		if steers(variable) != 0 {
+			t.Errorf("%s is taken to steer the command", variable)
+		}
+	}
+	// Several at once: every variable, and each way once, in a fixed order.
+	dir := repo(t, map[string]string{".claude/settings.json": `{"env": {"CODEX_THREAD_ID": "x", "HTTPS_PROXY": "x", "TQ_SERVER": "x", "BASH_ENV": "x", "CI": "1", "PATH": "x"}}` + "\n"})
+	note := action(t, install(t, Options{Root: dir, Harnesses: []Harness{Claude}}), ".claude/settings.json").Note
+	if !strings.Contains(note, `sets "CODEX_THREAD_ID", "HTTPS_PROXY", "TQ_SERVER", "BASH_ENV" and "PATH" in the environment`) ||
+		!strings.Contains(note, "it decides "+runs+"; "+keeps+"; "+routes+"; "+names+". It was left") {
+		t.Errorf("the note: %s", note)
+	}
+}
+
+// A grant that reaches further than init's entries is named however it is spelt: the
+// path of another project's store with a slash at its end, with a wildcard or with a
+// detour, and the rule for every command in its older form or without the space. (The
+// note once compared spellings, so each of these stayed unnamed.)
+func TestWiderGrantsSpeltAnotherWay(t *testing.T) {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		t.Skip(err)
+	}
+	note := func(t *testing.T, grant, project string) string {
+		t.Helper()
+		key := `"sandbox": {"filesystem": {"allowWrite": [` + quoteJSON(grant) + `]}}`
+		if strings.HasPrefix(grant, "Bash") {
+			key = `"permissions": {"allow": [` + quoteJSON(grant) + `]}`
+		}
+		files := map[string]string{".claude/settings.json": "{" + key + "}\n"}
+		if project != "" {
+			files[".tq.toml"] = "project = \"" + project + "\"\n"
+		}
+		dir := repo(t, files)
+		return action(t, install(t, Options{Root: dir, Harnesses: []Harness{Claude}}), ".claude/settings.json").Note
+	}
+	for _, grant := range []string{
+		// The store of another project.
+		"~/.local/share/tq/other-1234", "~/.local/share/tq/other-1234/", "~/.local/share/tq/./other-1234", "~/.local/share/tq//other-1234",
+		"~/.local/share/tq/mine-0001/../other-1234", "~/.local/share/tq/other-1234/store.db", "~/.local/share/tq/OTHER-1234",
+		"~/Library/Application Support/tq/other-1234/", home + "/.local/share/tq/other-1234",
+		// Every project's store, or more.
+		"~/.local/share/tq", "~/.local/share/tq/", "~/.local/share/tq/.", "~/.local/share/tq/*", "~/.local/share/tq/**", "~/.local/share/tq/mine-*",
+		"~/.local/share/tq/?ine-0001", "~/.local/share/t*", "~/.local/share/*/mine-0001", "~/.local/share", "~/.local/share/", "~", "~/", "~/*", "**",
+		"~/Library/Application Support", "~/Library", home, home + "/", home + "/.local/share/tq", "/", "//",
+		// Every command.
+		"Bash(tq *)", "Bash(tq:*)", "Bash(tq*)", "Bash(tq **)", "Bash( tq * )", "Bash(t*)", "Bash(*)", "Bash",
+	} {
+		if got := note(t, grant, "mine-0001"); !strings.Contains(got, "this file also grants more than `tq init` writes") || !strings.Contains(got, ": "+quoted(grant)+". That was left as it is") {
+			t.Errorf("%q is in the file and the report does not name it: %s", grant, got)
+		}
+	}
+	for _, grant := range []string{
+		// This project's store, however it is spelt, and what is inside it.
+		"~/.local/share/tq/mine-0001", "~/.local/share/tq/mine-0001/", "~/.local/share/tq/./mine-0001", "~/.local/share/tq/x/../mine-0001",
+		"~/.local/share/tq/mine-0001/store.db", "~/.local/share/tq/mine-0001/*", "~/.local/share/tq/Mine-0001", home + "/.local/share/tq/mine-0001",
+		// Other places, and names that no project has.
+		"~/.local/share/tqx/other-1234", "~/.local/share/tqx", "~/.local/share/tqx/*", "~/.cache/*", "/tmp/build", "./build", "~/.local/share/tq/_cache",
+		// Rules for one command, whichever, and for other programs.
+		"Bash(tq prime *)", "Bash(tq prime:*)", "Bash(tq prime*)", "Bash(tq serve *)", "Bash(tq export:*)", "Bash(tq)", "Bash(tq prime)",
+		"Bash(tqx *)", "Bash(tqx:*)", "Bash(npm run test:*)", "Read(tq *)", "Bash(echo tq *)",
+	} {
+		if got := note(t, grant, "mine-0001"); strings.Contains(got, "grants more") {
+			t.Errorf("%q is named as a wider grant: %s", grant, got)
+		}
+	}
+	// With no project known, a store is taken for this project's; the rest is as above.
+	link := func(t *testing.T, grant string) string {
+		t.Helper()
+		dir := repo(t, map[string]string{".claude/settings.json": `{"sandbox": {"filesystem": {"allowWrite": [` + quoteJSON(grant) + `]}}}` + "\n", "elsewhere.toml": "project = \"mine-0001\"\n"})
+		link(t, dir, "elsewhere.toml", ".tq.toml")
+		return action(t, install(t, Options{Root: dir, Harnesses: []Harness{Claude}}), ".claude/settings.json").Note
+	}
+	if got := link(t, "~/.local/share/tq/other-1234/"); strings.Contains(got, "grants more") {
+		t.Errorf("a store, with no project known: %s", got)
+	}
+	if got := link(t, "~/.local/share/tq/*"); !strings.Contains(got, "grants more") {
+		t.Errorf("every store, with no project known: %s", got)
 	}
 }

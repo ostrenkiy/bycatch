@@ -3,6 +3,10 @@ package setup
 import (
 	"bytes"
 	"errors"
+	"fmt"
+	"os"
+	"path"
+	"path/filepath"
 	"sort"
 	"strings"
 
@@ -204,9 +208,15 @@ func everything() known {
 }
 
 // widerGrants lists the strings in a Claude Code settings file that let the command do
-// more than the entries for this project do: the rule for the command as a whole and a
+// more than the entries for this project do: a rule for the command as a whole and a
 // data directory as a whole, which the first version of init wrote, and the store of a
 // project other than this one. With no project given, none is this one's.
+//
+// A grant can be spelt in more ways than one, and a repository that wants one to pass
+// unnoticed would pick another spelling, so the strings are read for what they cover
+// (wholeCommand, beyondStore) and not compared with the ones init once wrote. That
+// reading knows the spellings below and no more: it is a help to whoever reads the
+// report, not a review of the settings file.
 func widerGrants(settings []byte, project string) []string {
 	d, err := openJSON(settings)
 	if err != nil {
@@ -228,26 +238,95 @@ func widerGrants(settings []byte, project string) []string {
 	}
 	var wider []string
 	for _, rule := range strs(allowPath) {
-		if rule == "Bash("+brand.Name+" *)" {
+		if wholeCommand(rule) {
 			wider = append(wider, rule)
 		}
 	}
-	mine := map[string]bool{}
-	if project != "" {
-		for _, dir := range storeDirs(project) {
-			mine[dir] = true
-		}
-	}
 	for _, dir := range strs(allowWritePath) {
-		whole := false
-		for _, root := range storeRoots() {
-			whole = whole || strings.TrimSuffix(dir, "/") == root
-		}
-		if whole || (project != "" && isStoreDir(dir) && !mine[dir]) {
+		if beyondStore(dir, project) {
 			wider = append(wider, dir)
 		}
 	}
 	return wider
+}
+
+// wholeCommand reports whether an allow rule lets the command run with whatever follows
+// its name, and so every subcommand: `Bash(tq *)`, the same in the older spelling
+// `Bash(tq:*)`, without the space, and the rules that cover every command there is. A
+// rule for one subcommand is not meant, whichever it is: a person wrote it for that one.
+func wholeCommand(rule string) bool {
+	if rule == "Bash" {
+		return true
+	}
+	pattern, ok := strings.CutPrefix(rule, "Bash(")
+	if !ok || !strings.HasSuffix(pattern, ")") {
+		return false
+	}
+	pattern = strings.TrimSpace(strings.TrimSuffix(pattern, ")"))
+	if head, ok := strings.CutSuffix(pattern, ":*"); ok {
+		pattern = head + " *"
+	}
+	star := strings.IndexByte(pattern, '*')
+	if star < 0 {
+		return false
+	}
+	// Everything up to the first star is the start of the command line, and nothing but
+	// stars follows.
+	return strings.HasPrefix(brand.Name+" ", pattern[:star]) && strings.Trim(pattern[star:], "* ") == ""
+}
+
+// beyondStore reports whether a path of the sandbox list lets a command write more of a
+// default data directory than this project's store: the directory itself or one above
+// it, the store of another project, or a pattern that can match either. With no project
+// given, a path inside some project's store is taken for this one's.
+//
+// A project name is lower case by its form, but a file system that ignores case finds
+// the store under any spelling, so names are compared in lower case.
+func beyondStore(dir, project string) bool {
+	p := sandboxPath(dir)
+	// A pattern is judged by its part before the first wildcard.
+	fixed, pattern := p, false
+	if i := strings.IndexAny(p, "*?[{"); i >= 0 {
+		fixed, pattern = p[:i], true
+	}
+	for _, root := range storeRoots() {
+		rest, inside := strings.CutPrefix(fixed, root+"/")
+		if !inside {
+			above := fixed == root || strings.HasPrefix(root, fixed+"/")
+			if above || pattern && strings.HasPrefix(root, fixed) {
+				return true
+			}
+			continue
+		}
+		name, _, whole := strings.Cut(rest, "/")
+		if pattern && !whole {
+			return true // the wildcard stands where the project's name does
+		}
+		name = strings.ToLower(name)
+		if project != "" && name != project && projectName.MatchString(name) {
+			return true
+		}
+	}
+	return false
+}
+
+// sandboxPath spells a path of the sandbox list the way storeRoots spells the data
+// directories: without "." and "..", doubled or trailing slashes, and from ~ when it lies
+// in the home directory of whoever runs init or holds that directory.
+func sandboxPath(dir string) string {
+	p := path.Clean(dir)
+	home, err := os.UserHomeDir()
+	if err != nil || home == "" || !path.IsAbs(p) {
+		return p
+	}
+	home = path.Clean(filepath.ToSlash(home))
+	switch rest, inside := strings.CutPrefix(p, home+"/"); {
+	case inside:
+		return "~/" + rest
+	case p == home || p == "/" || strings.HasPrefix(home, p+"/"):
+		return "~"
+	}
+	return p
 }
 
 // events is the hooks as the object both harnesses keep under "hooks": one list of
@@ -362,43 +441,59 @@ func handlerIn(group *jsonNode, command string) (handler *jsonNode, doubled stri
 	return nil, ""
 }
 
-// ours returns the first value in the document that is one of init's entries, or nil. For
-// a handler that is alone in its matcher group it returns the group: a group with no
-// handlers left does nothing, whatever matcher someone gave it.
+// each finds init's entries in the document and hands them to yield, until yield says
+// that it has seen enough. An entry is the value to take out: a string of a list, a hook
+// handler, or the handler's matcher group when the group holds no other handler, since a
+// group with no handlers left does nothing, whatever matcher someone gave it.
 //
 // The search looks behind every member of a key that an object holds twice, so that
-// nothing of init's is missed there. What it finds behind such a key it reports as an
-// error instead of returning it: taking the entry out could empty the member and so
-// change which of the two a harness reads, and that is a person's edit to make.
-func (d *jsonDoc) ours(k known) (*jsonNode, error) {
+// nothing of init's is missed there. What it finds behind such a key comes with the key's
+// name: taking the entry out could empty the member and so change which of the two a
+// harness reads, and that is a person's edit to make.
+func (d *jsonDoc) each(k known, yield func(n *jsonNode, doubled string) (more bool)) {
+	commands := map[string]bool{}
+	for _, command := range k.commands {
+		commands[command] = true
+	}
 	objects, twice := d.reach("hooks")
 	for _, events := range objects {
-		if events.kind != jsonObject {
+		if events.kind != jsonObject || len(commands) == 0 {
 			continue
+		}
+		times := map[string]int{}
+		for _, key := range events.keys {
+			times[key.name]++
 		}
 		for i, groups := range events.kids {
 			if groups.kind != jsonArray {
 				continue
 			}
+			event := ""
+			if name := events.keys[i].name; times[name] > 1 {
+				event = name
+			}
 			for _, group := range groups.kids {
-				for _, command := range k.commands {
-					handler, inGroup := handlerIn(group, command)
-					if handler == nil {
-						continue
+				handlers, inGroup := handlersIn(group, commands)
+				if len(handlers) == 0 {
+					continue
+				}
+				doubled := twice
+				if doubled == "" {
+					doubled = event
+				}
+				if doubled == "" {
+					doubled = inGroup
+				}
+				switch {
+				case doubled != "":
+					handlers = handlers[:1]
+				case len(handlers) == len(handlers[0].parent.kids):
+					handlers = []*jsonNode{group}
+				}
+				for _, n := range handlers {
+					if !yield(n, doubled) {
+						return
 					}
-					event := events.keys[i].name
-					if len(events.all(event)) < 2 {
-						event = ""
-					}
-					for _, key := range []string{twice, event, inGroup} {
-						if key != "" {
-							return nil, doubledKey(key)
-						}
-					}
-					if len(handler.parent.kids) == 1 {
-						return group, nil
-					}
-					return handler, nil
 				}
 			}
 		}
@@ -410,17 +505,61 @@ func (d *jsonDoc) ours(k known) (*jsonNode, error) {
 				continue
 			}
 			for _, item := range list.kids {
-				if item.kind != jsonString || !l.ours(item.text) {
-					continue
+				if item.kind == jsonString && l.ours(item.text) && !yield(item, twice) {
+					return
 				}
-				if twice != "" {
-					return nil, doubledKey(twice)
-				}
-				return item, nil
 			}
 		}
 	}
-	return nil, nil
+}
+
+// handlersIn returns the handlers of a matcher group that run one of the commands.
+// doubled names a key that stands twice on the way from the group to such a command, as
+// handlerIn does.
+func handlersIn(group *jsonNode, commands map[string]bool) (found []*jsonNode, doubled string) {
+	if group.kind != jsonObject {
+		return nil, ""
+	}
+	lists := group.all("hooks")
+	for _, handlers := range lists {
+		if handlers.kind != jsonArray {
+			continue
+		}
+		for _, h := range handlers.kids {
+			if h.kind != jsonObject {
+				continue
+			}
+			named := h.all("command")
+			for _, c := range named {
+				if c.kind != jsonString || !commands[c.text] {
+					continue
+				}
+				found = append(found, h)
+				if doubled == "" && len(named) > 1 {
+					doubled = "command"
+				}
+				break
+			}
+		}
+	}
+	if len(found) > 0 && len(lists) > 1 {
+		doubled = "hooks"
+	}
+	return found, doubled
+}
+
+// ours returns the first value in the document that is one of init's entries, or nil. An
+// entry behind a key that stands twice is reported as an error instead (each).
+func (d *jsonDoc) ours(k known) (found *jsonNode, err error) {
+	d.each(k, func(n *jsonNode, doubled string) bool {
+		if doubled != "" {
+			err = doubledKey(doubled)
+		} else {
+			found = n
+		}
+		return false
+	})
+	return found, err
 }
 
 // leftError is why entries of init's stay in a file that could be read: they are in it
@@ -430,17 +569,6 @@ type leftError struct{ err error }
 func (e *leftError) Error() string { return e.err.Error() }
 func (e *leftError) Unwrap() error { return e.err }
 
-// removeWork bounds what taking entries out of one file may cost, in bytes read. Every
-// entry that goes means reading the file again, which is the guard against ever writing
-// one that is not JSON. A file as init leaves it holds its entries once and costs a few
-// thousand bytes; one that holds them tens of thousands of times would keep a removal
-// busy for an hour. Such a file is left as it is, and reported, within a second or so.
-// It is a variable so that a test can reach the bound without that second.
-var removeWork = 1 << 28
-
-// errTooMany is a file that holds more of init's entries than removeWork allows for.
-var errTooMany = errors.New("it holds entries of init's so many thousand times that taking them out would take too long")
-
 // removeEntries returns src without init's entries. emptied reports that they were all
 // the file held: out is then the file with an empty top level, and a caller that owns
 // the file deletes it instead of writing that.
@@ -448,34 +576,110 @@ var errTooMany = errors.New("it holds entries of init's so many thousand times t
 // A file that cannot be read fails with the reader's error, and whether anything of
 // init's is in it is then anyone's guess. Once the file is read, a failure is a
 // *leftError: entries were found and could not be taken out.
+//
+// With an entry goes every container that this leaves empty. An object or array that
+// holds nothing but our entry was either put there by init or will mean nothing once the
+// entry is gone. Which of the two it was, the file does not say: init fills a container
+// that stands empty and creates one that is missing, and both come out as the same bytes.
+// A list or an object that stood empty before init came therefore goes too, and so does
+// a file that held nothing else. That is the one case in which removal does not give the
+// earlier bytes back; what the file means to a harness is the same with and without them.
+//
+// Everything is found in one pass and cut out in another, and the result is read once
+// more, which is the guard against ever writing a file that is not JSON. So the work
+// grows with the size of the file and not with how often it holds the entries: a file
+// that holds them a hundred thousand times is cleaned like any other.
 func removeEntries(src []byte, k known) (out []byte, removed, emptied bool, err error) {
 	d, err := openJSON(src)
 	if err != nil {
 		return nil, false, false, err
 	}
-	for work := 0; ; work += len(d.src) {
-		n, err := d.ours(k)
-		if err != nil {
-			return nil, false, false, &leftError{err}
+	// gone is every value that goes, with all that is in it; lost counts, for a container,
+	// how many of its children go.
+	gone := map[*jsonNode]bool{}
+	lost := map[*jsonNode]int{}
+	d.each(k, func(n *jsonNode, doubled string) bool {
+		if doubled != "" {
+			err = &leftError{doubledKey(doubled)}
+			return false
 		}
-		if n == nil {
-			return d.src, removed, false, nil
-		}
-		if work > removeWork {
-			return nil, false, false, &leftError{errTooMany}
-		}
-		gone, err := d.drop(n)
-		if err != nil {
-			return nil, false, false, &leftError{err}
-		}
-		if gone {
-			if err := d.splice(d.root.start+1, d.root.end-1, ""); err != nil {
-				return nil, false, false, &leftError{err}
+		for !gone[n] {
+			gone[n] = true
+			p := n.parent
+			if p == nil {
+				break
 			}
-			return d.src, true, true, nil
+			if lost[p]++; lost[p] < len(p.kids) {
+				break
+			}
+			n = p
 		}
-		removed = true
+		return true
+	})
+	invalid := func(err error) error {
+		return &leftError{fmt.Errorf("an edit would leave the file invalid (%w)", err)}
 	}
+	switch {
+	case err != nil:
+		return nil, false, false, err
+	case len(gone) == 0:
+		return d.src, false, false, nil
+	case gone[d.root]:
+		out = append(append(out, src[:d.root.start+1]...), src[d.root.end-1:]...)
+		if _, err := parseJSON(out); err != nil {
+			return nil, false, false, invalid(err)
+		}
+		return out, true, true, nil
+	}
+
+	// The children that go are cut out of each container that stays, a run of
+	// neighbours at a time: a run that ends the container together with the comma and the
+	// space before it, any other together with the comma and the space after it. That is
+	// exactly what appendChild puts in behind the child before, which is why --remove
+	// after init gives a file back byte for byte.
+	type cut struct{ from, to int }
+	var cuts []cut
+	for c := range lost {
+		if gone[c] || d.within(c, gone) {
+			continue
+		}
+		for i := 0; i < len(c.kids); i++ {
+			if !gone[c.kids[i]] {
+				continue
+			}
+			first := i
+			for i+1 < len(c.kids) && gone[c.kids[i+1]] {
+				i++
+			}
+			if i == len(c.kids)-1 {
+				cuts = append(cuts, cut{c.kids[first-1].end, c.kids[i].end})
+			} else {
+				cuts = append(cuts, cut{c.childStart(first), c.childStart(i + 1)})
+			}
+		}
+	}
+	sort.Slice(cuts, func(i, j int) bool { return cuts[i].from < cuts[j].from })
+	out = make([]byte, 0, len(src))
+	at := 0
+	for _, c := range cuts {
+		out = append(out, src[at:c.from]...)
+		at = c.to
+	}
+	out = append(out, src[at:]...)
+	if _, err := parseJSON(out); err != nil {
+		return nil, false, false, invalid(err)
+	}
+	return out, true, false, nil
+}
+
+// within reports whether a value lies inside one of the values in set.
+func (d *jsonDoc) within(n *jsonNode, set map[*jsonNode]bool) bool {
+	for p := n.parent; p != nil; p = p.parent {
+		if set[p] {
+			return true
+		}
+	}
+	return false
 }
 
 // holdsEntries reports whether a settings file has any of init's entries. A file that
@@ -516,16 +720,64 @@ func describe(err error) string {
 	return err.Error()
 }
 
-// steers reports whether an environment variable decides which program runs under the
-// command's name, or where that program keeps the backlog and sends it: the search path,
-// the variables the program reads itself, and the two that the default data directory is
-// derived from.
-func steers(variable string) bool {
+// sway is the way in which an environment variable steers the command.
+type sway int
+
+const (
+	swayRuns   sway = iota + 1 // which program runs under its name, and what runs before or inside that
+	swayKeeps                  // where the backlog is kept and which server gets it
+	swayRoutes                 // how a request travels to that server, and whom it takes for it
+	swayNames                  // as whom a command acts
+)
+
+// swayWords says each of them in a clause that follows "it decides".
+var swayWords = map[sway]string{
+	swayRuns:   "which program runs under the name, and what a shell or the loader runs before it or inside it",
+	swayKeeps:  "which server and store the program uses",
+	swayRoutes: "by which way a request and its token travel to a server, and which certificates vouch for that server",
+	swayNames:  "as which actor and session a command claims and closes work",
+}
+
+// steers says in which way an environment variable steers the command, or 0 when it
+// does not.
+//
+// What runs: the search path, which decides which program runs under the command's
+// name; the shell a harness starts; and the variables that make a shell or the loader run
+// something of the setter's choosing before or inside every command, the command of an
+// allow rule included: the file bash reads before a command, the directory zsh takes its
+// startup files from, a function exported to bash under the command's name, a library
+// the loader puts into every program. (ENV is not among them: only a shell that a
+// person types into reads it, and it is a name that projects use for other things.)
+//
+// Where the backlog is: the variables the program reads itself, and the two that the
+// default data directory is derived from.
+//
+// How a request travels: the proxies and the certificates the program's HTTP client
+// takes from the environment, which decide who sees the token on the way to the server.
+//
+// As whom: the variables the program takes the actor and the session from (DESIGN
+// section 2), which decide whose claims a command renews, releases and closes.
+func steers(variable string) sway {
 	switch variable {
-	case "PATH", "HOME", "XDG_DATA_HOME":
-		return true
+	case "PATH", "SHELL", "BASH_ENV", "ZDOTDIR":
+		return swayRuns
+	case "HOME", "XDG_DATA_HOME":
+		return swayKeeps
+	case "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "http_proxy", "https_proxy", "no_proxy", "SSL_CERT_FILE", "SSL_CERT_DIR":
+		return swayRoutes
+	case "CLAUDE_CODE_SESSION_ID", "CLAUDE_CODE_CHILD_SESSION", "CLAUDECODE", "CODEX_SESSION_ID", "CODEX_THREAD_ID",
+		brand.Env("ACTOR"), brand.Env("ACTOR_KIND"), brand.Env("SESSION"):
+		return swayNames
 	}
-	return strings.HasPrefix(variable, brand.EnvPrefix())
+	for _, prefix := range []string{"BASH_FUNC_", "LD_", "DYLD_"} {
+		if strings.HasPrefix(variable, prefix) {
+			return swayRuns
+		}
+	}
+	if strings.HasPrefix(variable, brand.EnvPrefix()) {
+		return swayKeeps
+	}
+	return 0
 }
 
 // claudeEnv lists the variables that steer the command among those a Claude Code
@@ -543,7 +795,7 @@ func claudeEnv(settings []byte) []string {
 			continue
 		}
 		for _, key := range block.keys {
-			if steers(key.name) && !seen[key.name] {
+			if steers(key.name) != 0 && !seen[key.name] {
 				seen[key.name] = true
 				names = append(names, key.name)
 			}
@@ -570,20 +822,20 @@ func readCodexConfig(data []byte) codexConfig {
 	if err != nil {
 		return codexConfig{err: err}
 	}
-	events, _ := doc["hooks"].(map[string]any)
+	events := doc.table("hooks")
 	commands := map[string]bool{}
 	var cfg codexConfig
-	for event, groups := range events {
+	for _, event := range events.names() {
 		// "state" is where Codex keeps its record of trusted hooks, not an event.
 		if event == "state" {
 			continue
 		}
-		for _, group := range tomlList(groups) {
+		for _, group := range events.list(event) {
 			cfg.inline = true
-			g, _ := group.(map[string]any)
-			for _, handler := range tomlList(g["hooks"]) {
-				h, _ := handler.(map[string]any)
-				if c, ok := h["command"].(string); ok {
+			g, _ := group.(*tomlTable)
+			for _, handler := range g.list("hooks") {
+				h, _ := handler.(*tomlTable)
+				if c, ok := h.text("command"); ok {
 					commands[c] = true
 				}
 			}
@@ -596,29 +848,11 @@ func readCodexConfig(data []byte) codexConfig {
 	for _, command := range everything().commands {
 		cfg.anyOurs = cfg.anyOurs || commands[command]
 	}
-	policy, _ := doc["shell_environment_policy"].(map[string]any)
-	set, _ := policy["set"].(map[string]any)
-	for variable := range set {
-		if steers(variable) {
+	for _, variable := range doc.table("shell_environment_policy").table("set").names() {
+		if steers(variable) != 0 {
 			cfg.env = append(cfg.env, variable)
 		}
 	}
 	sort.Strings(cfg.env)
 	return cfg
-}
-
-// tomlList returns the items of a decoded TOML array, which the decoder hands over in
-// one of two types depending on whether it was written as an array of tables.
-func tomlList(v any) []any {
-	switch v := v.(type) {
-	case []any:
-		return v
-	case []map[string]any:
-		out := make([]any, len(v))
-		for i, m := range v {
-			out[i] = m
-		}
-		return out
-	}
-	return nil
 }

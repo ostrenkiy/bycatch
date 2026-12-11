@@ -79,7 +79,7 @@ func (n *jsonNode) all(key string) []*jsonNode {
 
 // doubledKey is the error for a key that an object holds more than once.
 func doubledKey(key string) error {
-	return &jsonShapeError{fmt.Sprintf("the key %q appears twice in one object", key)}
+	return &jsonShapeError{fmt.Sprintf("the key %s appears twice in one object", quoted(key))}
 }
 
 // jsonSyntaxError says where a file stops being strict JSON. Comments and trailing commas
@@ -572,7 +572,7 @@ func (d *jsonDoc) splice(start, end int, text string) error {
 // the last child of c, laid out like the children already there.
 //
 // The new text always goes directly behind the previous child: a comma, the separator,
-// the value. removeChild deletes exactly that span, which is why --remove after init
+// the value. removeEntries cuts out exactly that span, which is why --remove after init
 // gives a file back byte for byte.
 func (d *jsonDoc) appendChild(c *jsonNode, key string, value any) error {
 	lead := ""
@@ -600,39 +600,6 @@ func (d *jsonDoc) appendChild(c *jsonNode, key string, value any) error {
 		indent = d.lineIndent(c.start) + d.unit
 	}
 	return d.splice(last, last, ","+d.nl+indent+lead+d.render(value, indent, true))
-}
-
-// removeChild takes child i out of c, which must have other children. The last child
-// goes together with the comma and the space before it; any other child goes together
-// with the comma and the space after it.
-func (d *jsonDoc) removeChild(c *jsonNode, i int) error {
-	if i == len(c.kids)-1 {
-		return d.splice(c.kids[i-1].end, c.kids[i].end, "")
-	}
-	return d.splice(c.childStart(i), c.childStart(i+1), "")
-}
-
-// drop removes n, and with it every container that this leaves empty. An object or array
-// that holds nothing but our entry was either put there by init or will mean nothing
-// once the entry is gone. The top level is never removed: when it would be left empty,
-// drop changes nothing and reports that, and the caller deletes the file instead.
-//
-// Which of the two it was, the file does not say: init fills a container that stands
-// empty and creates one that is missing, and both come out as the same bytes. A list or
-// an object that stood empty before init came therefore goes too, and so does a file that
-// held nothing else. That is the one case in which removal does not give the earlier
-// bytes back; what the file means to a harness is the same with and without them.
-func (d *jsonDoc) drop(n *jsonNode) (emptied bool, err error) {
-	for {
-		p := n.parent
-		if p == nil {
-			return true, nil
-		}
-		if len(p.kids) > 1 {
-			return false, d.removeChild(p, n.index)
-		}
-		n = p
-	}
 }
 
 // ensure makes sure that the array reached through the object keys of path holds an
