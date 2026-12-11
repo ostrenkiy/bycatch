@@ -42,7 +42,12 @@ func (c *opCtx) note(a *api.NoteArgs) (*api.NoteResult, error) {
 	if a.Task != "" {
 		id, err = c.taskArg(a.Task)
 	} else {
-		id, err = c.theOneHeld("note")
+		// A note of another kind than progress keeps its kind in the hints.
+		var flags []string
+		if kind != api.NoteProgress {
+			flags = []string{"--" + kind}
+		}
+		id, err = c.theOneHeld("note", flags...)
 	}
 	if err != nil {
 		return nil, err

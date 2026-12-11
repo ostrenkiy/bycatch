@@ -296,8 +296,26 @@ func TestNote(t *testing.T) {
 		if !contains(e.Message, one) || !contains(e.Message, two) || !hasHint(e, "tq note "+one) || !hasHint(e, "tq note "+two) {
 			t.Errorf("message %q, hints %q", e.Message, e.Hints)
 		}
+		// A handoff from a session that holds two: the hints keep --handoff, so that
+		// following one hands off and gives the claim back rather than writing a
+		// progress note.
+		e = fails(a, api.OpNote, api.NoteArgs{Body: "stopping", Kind: api.NoteHandoff}, api.CodeUsage)
+		for _, id := range []string{one, two} {
+			if !hasHint(e, "tq note "+id+` "..." --handoff`) {
+				t.Errorf("hints %q: want one for %s that keeps --handoff", e.Hints, id)
+			}
+		}
+		for _, h := range e.Hints {
+			if strings.HasPrefix(h, "tq note ") && !strings.Contains(h, "--handoff") {
+				t.Errorf("the hint %q drops --handoff", h)
+			}
+		}
 		a.release(one)
 		a.release(two)
+		e = fails(a, api.OpNote, api.NoteArgs{Body: "stopping", Kind: api.NoteDecision}, api.CodeUsage)
+		if !hasHint(e, `tq note T-41 "..." --decision`) {
+			t.Errorf("hints %q: want the kind kept when no task is held", e.Hints)
+		}
 	})
 	t.Run("a note on a closed task is still a note", func(t *testing.T) {
 		closed := a.file("closed")

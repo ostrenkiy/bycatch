@@ -141,7 +141,10 @@ const sqlSessionClaims = `SELECT ` + taskCols + ` FROM task INDEXED BY task_clai
 
 // theOneHeld resolves an omitted task argument to the one task the session holds.
 // With none or several it is a usage error that lists them, built by the caller's verb.
-func (c *opCtx) theOneHeld(verb string) (int64, error) {
+// flags go into every suggested command after the text: a hint that dropped them would
+// run another operation than the one that was asked for (a note without --handoff is a
+// progress note, which keeps the claim).
+func (c *opCtx) theOneHeld(verb string, flags ...string) (int64, error) {
 	held, err := c.heldBy(c.meta.Session)
 	if err != nil {
 		return 0, err
@@ -151,7 +154,7 @@ func (c *opCtx) theOneHeld(verb string) (int64, error) {
 		return held[0], c.name(held[0])
 	case 0:
 		return 0, usage("no task was named and this session holds none").
-			Hint("name the task: %s", cmd(verb, "T-41", someText)).
+			Hint("name the task: %s", cmd(append([]string{verb, "T-41", someText}, flags...)...)).
 			Hint("%s takes the next ready task", cmd("claim", "--next"))
 	}
 	e := usage("no task was named and this session holds %d: %s", len(held), refList(held, 5))
@@ -159,7 +162,7 @@ func (c *opCtx) theOneHeld(verb string) (int64, error) {
 		if i == 3 {
 			break
 		}
-		e.Hint("%s", cmd(verb, ref(id), someText))
+		e.Hint("%s", cmd(append([]string{verb, ref(id), someText}, flags...)...))
 	}
 	return 0, e
 }
