@@ -1,0 +1,739 @@
+{
+  "about": "Development set for the duplicate check (spec scenario 2, fixed rule 8). Ranker authors may read it and tune against it; the held-out set is the number to quote. Every `stored` task and every background task is seeded into one store; each `report` is then checked against that store without being stored. Paraphrase pairs are the same work filed twice in different words; each note starts with its difficulty (easy: mostly shared words, reordered or inflected; medium: synonyms, abbreviations, an identifier against plain words, or symptom against fix, with a few words still shared; hard: little or no shared wording, mostly cause against symptom, but every hard pair keeps at least one bridge in its text: a shared word or word part, a filer's keyword, a path or the why). Unrelated pairs are different work; each note starts with 'near miss' (same component or many of the same words) or 'unrelated'. Guarantee: no report is the same work as any stored or background task other than the stored task of its own paraphrase pair.",
+  "background": [
+    {"title": "Add 'remember this device' to two-factor login"},
+    {"title": "Allow users to change their email address, with re-verification"},
+    {"title": "OAuth: support Sign in with Apple"},
+    {"title": "Expire API keys that have been unused for 90 days", "why": "Security review finding: 212 keys have not been used in over a year and are still valid.", "labels": ["security"]},
+    {"title": "Annual plans: show the per-month price on the pricing page"},
+    {"title": "Send a receipt email after each successful payment"},
+    {"title": "Dunning: retry failed card payments on days 3, 5 and 7"},
+    {"title": "Highlight matching terms in search results"},
+    {"title": "Search index is rebuilt from scratch on every deploy; make it incremental", "why": "A full rebuild takes 40 minutes and search returns nothing until it finishes."},
+    {"title": "Let users mute notifications for a single thread"},
+    {"title": "Bounce handling: stop emailing addresses that hard-bounce", "why": "Sender reputation dropped: 6% of last month's sends went to dead addresses."},
+    {"title": "Weekly summary email: add a section for overdue tasks"},
+    {"title": "Export the audit log as JSON lines"},
+    {"title": "Importer: support Excel (.xlsx) uploads"},
+    {"title": "Backfill created_by on legacy documents", "why": "About 18% of rows predate the column and show 'unknown author' in the UI.", "paths": ["migrations/"]},
+    {"title": "Data retention: purge soft-deleted records after 30 days"},
+    {"title": "Empty state for the dashboard when there are no projects"},
+    {"title": "Modal traps focus but Esc does not close it", "labels": ["a11y"]},
+    {"title": "Loading skeletons for the activity feed"},
+    {"title": "Table header should stay sticky while scrolling"},
+    {"title": "Toast notifications overlap the cookie banner on mobile"},
+    {"title": "Replace the custom dropdown with the design-system Select"},
+    {"title": "Form validation errors are announced twice by screen readers", "labels": ["a11y"]},
+    {"title": "Breadcrumbs truncate badly on long project names"},
+    {"title": "Add a 'copy link' button to the share dialog"},
+    {"title": "Add ETag support to GET /api/documents/{id}"},
+    {"title": "Version the API via an Accept header instead of the URL prefix"},
+    {"title": "Bulk endpoint for creating tags"},
+    {"title": "Return RFC 7807 problem+json bodies from the API"},
+    {"title": "gRPC: propagate deadlines to the inventory client"},
+    {"title": "Paginate the activity feed with cursors instead of offsets", "why": "Offset pagination skips or repeats items when new activity arrives between pages."},
+    {"title": "Move secrets from .env files to Vault"},
+    {"title": "Autoscale the worker deployment on queue depth", "why": "Workers sit idle overnight and fall an hour behind at 09:00 UTC.", "labels": ["infra"]},
+    {"title": "Set resource requests and limits on all cron jobs"},
+    {"title": "Refresh the staging database weekly from an anonymised prod snapshot"},
+    {"title": "Alert when the 5xx rate stays above 2% for 5 minutes"},
+    {"title": "Enable HTTP/2 on the ingress"},
+    {"title": "Terraform state: move from local files to an S3 backend with locking"},
+    {"title": "Grafana dashboard for queue latency"},
+    {"title": "Run database migrations as a pre-deploy job instead of at app start", "why": "Two replicas starting together both try to apply the same migration and one of them crashes."},
+    {"title": "Run the e2e suite against Firefox as well as Chromium"},
+    {"title": "Fail the build when test coverage drops below 70%"},
+    {"title": "Pre-commit hook for gofmt and goimports"},
+    {"title": "Publish a preview build of the docs for every PR"},
+    {"title": "Split the test suite into shards that run in parallel", "why": "The unit tests alone take 11 minutes on a single runner."},
+    {"title": "Nightly job to check the docs for broken links"},
+    {"title": "Write a style guide for commit messages and PR titles"},
+    {"title": "API reference: add curl and Python examples for every endpoint"},
+    {"title": "Architecture diagram is outdated since the queue migration"},
+    {"title": "Document the on-call escalation policy"},
+    {"title": "Android: support the predictive back gesture"},
+    {"title": "iOS: add a home screen widget for today's tasks"},
+    {"title": "Offline mode: queue edits and sync when the connection returns", "keywords": ["offline", "sync", "conflict resolution"]},
+    {"title": "Deep links from emails open the browser instead of the app", "why": "Universal links are not registered for the click-tracking domain."},
+    {"title": "Add a Content-Security-Policy header in report-only mode", "labels": ["security"]},
+    {"title": "Upgrade OpenSSL in the base image (CVE scan finding)"},
+    {"title": "Secrets scanning in CI with gitleaks", "labels": ["security", "ci"]},
+    {"title": "Bump pgx to v5"},
+    {"title": "Drop support for Node 16 in the SDK"},
+    {"title": "Lazy-load the charting library on the analytics page"},
+    {"title": "Batch inserts in the event ingester", "paths": ["internal/ingest/writer.go"]},
+    {"title": "Precompute tenant usage rollups hourly"},
+    {"title": "Investigate intermittent 'connection reset by peer' from the payments sandbox", "why": "Seen three times this week in the nightly reconciliation job; no pattern yet."},
+    {"title": "Clean up TODOs left in internal/billing after the Stripe migration"}
+  ],
+  "paraphrases": [
+    {
+      "id": "p01",
+      "stored": {"title": "Fix flaky login test"},
+      "report": {"title": "Login test fails randomly"},
+      "note": "medium: the example from spec scenario 2; 'flaky' against 'fails randomly', only 'login test' is shared"
+    },
+    {
+      "id": "p02",
+      "stored": {"title": "Bump golangci-lint to v2 in CI"},
+      "report": {"title": "chore: upgrade golangci-lint to v2 in the CI pipeline"},
+      "note": "easy: same identifier and target version, bump against upgrade"
+    },
+    {
+      "id": "p03",
+      "stored": {"title": "Add pagination to GET /api/orders"},
+      "report": {"title": "GET /api/orders needs pagination", "why": "It returns every order in one response; the mobile client times out on big accounts."},
+      "note": "easy: same endpoint and same noun, the report adds a why"
+    },
+    {
+      "id": "p04",
+      "stored": {"title": "Remove the deprecated v1 export endpoint"},
+      "report": {"title": "Delete deprecated /v1/export endpoint"},
+      "note": "easy: remove against delete, endpoint written as a path"
+    },
+    {
+      "id": "p05",
+      "stored": {"title": "CSV export times out for accounts with more than 50k rows", "why": "The file is built in memory and sent only at the end; the load balancer cuts the request at 60 s."},
+      "report": {"title": "CSV export timeout on large accounts (50k+ rows)"},
+      "note": "easy: 'times out' against 'timeout', mostly shared words"
+    },
+    {
+      "id": "p06",
+      "stored": {"title": "README is missing instructions for running the integration tests locally"},
+      "report": {"title": "Add README instructions for running integration tests locally"},
+      "note": "easy: the gap stated in one filing, the fix in the other, same words"
+    },
+    {
+      "id": "p07",
+      "stored": {"title": "Dark mode: chart tooltips are unreadable"},
+      "report": {"title": "Chart tooltips unreadable in dark mode"},
+      "note": "easy: reordering only"
+    },
+    {
+      "id": "p08",
+      "stored": {"title": "Add index on events(tenant_id, created_at)"},
+      "report": {"title": "events table is missing an index on tenant_id, created_at", "why": "The tenant activity feed does a sequential scan: 1.8 s on the largest tenant."},
+      "note": "easy: same table and columns, 'add' against 'is missing'"
+    },
+    {
+      "id": "p09",
+      "stored": {"title": "Rotate the Stripe webhook signing secret"},
+      "report": {"title": "Stripe webhook signing secret needs rotating", "why": "It was pasted into a shared channel during Tuesday's incident."},
+      "note": "easy: rotate against rotating, reordered"
+    },
+    {
+      "id": "p10",
+      "stored": {"title": "Typo in the password reset email subject"},
+      "report": {"title": "Password reset email subject has a typo (\"Reset you password\")"},
+      "note": "easy: reordering, the report quotes the typo"
+    },
+    {
+      "id": "p11",
+      "stored": {"title": "TestParseConfig fails on Windows because of path separators"},
+      "report": {"title": "TestParseConfig failing on windows-latest: path separator"},
+      "note": "easy: shared test name; fails against failing, separators against separator"
+    },
+    {
+      "id": "p12",
+      "stored": {"title": "Upgrade Postgres from 14 to 16 in docker-compose"},
+      "report": {"title": "docker-compose.yml: upgrade postgres image 14 -> 16"},
+      "note": "easy: same words; file name with extension, arrow instead of from/to"
+    },
+    {
+      "id": "p13",
+      "stored": {"title": "Make the sidebar collapsible on mobile"},
+      "report": {"title": "sidebar should collapse on mobile (noticed while fixing the header)"},
+      "note": "easy: collapsible against collapse, plus a trailing remark typical of a mid-task follow-up"
+    },
+    {
+      "id": "p14",
+      "stored": {"title": "Return the request ID in every error response"},
+      "report": {"title": "follow-up: error responses should include the request ID"},
+      "note": "easy: return against include, singular against plural"
+    },
+    {
+      "id": "p15",
+      "stored": {"title": "Email notifications are sent twice when a comment is edited"},
+      "report": {"title": "Notification emails sent twice after editing a comment"},
+      "note": "easy: reordering and inflection"
+    },
+    {
+      "id": "p16",
+      "stored": {"title": "CLI: add --json output to the status command"},
+      "report": {"title": "status command should support --json"},
+      "note": "easy: same flag and command, shorter wording"
+    },
+    {
+      "id": "p17",
+      "stored": {"title": "Search is slow when the query starts with a wildcard", "why": "p95 is over 3 s; the trigram index is not used for leading wildcards."},
+      "report": {"title": "Leading-wildcard searches take seconds; speed them up"},
+      "note": "medium: 'slow' against 'take seconds', 'starts with' against 'leading' (which the stored why also uses)"
+    },
+    {
+      "id": "p18",
+      "stored": {"title": "Debounce autosave in the note editor"},
+      "report": {"title": "Note editor sends a save request on every keystroke", "why": "Typing one paragraph produces about 300 PUT /notes/{id} calls."},
+      "note": "medium: the fix in one filing, the symptom in the other; 'note editor' is shared"
+    },
+    {
+      "id": "p19",
+      "stored": {"title": "Users get logged out after 15 minutes even while active", "keywords": ["session timeout"]},
+      "report": {"title": "Session expires mid-work: refresh token is not renewed on activity"},
+      "note": "hard: symptom against cause; 'logged out' against 'session expires'. The titles share only active/activity; the filer's keyword 'session timeout' on the stored task is the other bridge"
+    },
+    {
+      "id": "p20",
+      "stored": {"title": "Invoice PDF shows the wrong currency symbol for JPY"},
+      "report": {"title": "Yen invoices render with a dollar sign in the PDF"},
+      "note": "medium: JPY against yen, 'currency symbol' against 'dollar sign'"
+    },
+    {
+      "id": "p21",
+      "stored": {"title": "Memory leak in the websocket hub: connections are never removed on disconnect", "why": "A heap profile after 24 h shows 90k *Client values for about 2k live sockets."},
+      "report": {"title": "ws hub never removes dead clients, RSS grows until the pod is OOM-killed"},
+      "note": "medium: abbreviation (ws), connections against clients, 'memory leak' against 'RSS grows'; hub, never and remove are shared"
+    },
+    {
+      "id": "p22",
+      "stored": {"title": "Uploads larger than 100 MB fail", "why": "nginx answers 413 before the request reaches the app."},
+      "report": {"title": "Raise nginx client_max_body_size: large file uploads get 413 Request Entity Too Large"},
+      "note": "medium: symptom against fix; the stored why carries nginx and 413"
+    },
+    {
+      "id": "p23",
+      "stored": {"title": "Replace moment.js with date-fns"},
+      "report": {"title": "Migrate date formatting off moment to cut bundle size", "why": "moment is about 70 kB gzipped and we call three functions from it; date-fns tree-shakes."},
+      "note": "medium: replace against 'migrate off'; date-fns appears only in the report's why"
+    },
+    {
+      "id": "p24",
+      "stored": {"title": "N+1 queries on the project list page", "why": "The page takes 4 s with 200 projects; the query log shows 201 statements."},
+      "report": {"title": "perf: project list runs one SQL query per row; eager-load the owners"},
+      "note": "medium: the jargon name of the problem against its description"
+    },
+    {
+      "id": "p25",
+      "stored": {"title": "Nightly backup job reports success when pg_dump fails", "paths": ["scripts/backup.sh"]},
+      "report": {"title": "backup.sh ignores the pg_dump exit code, so broken backups go unnoticed", "paths": ["scripts/backup.sh"]},
+      "note": "medium: symptom against cause, shared identifier pg_dump and a shared path"
+    },
+    {
+      "id": "p26",
+      "stored": {"title": "Flaky: TestSchedulerRunsDueJobs depends on the wall clock"},
+      "report": {"title": "Scheduler test is flaky: it calls time.Now and fails around midnight UTC; inject a fake clock"},
+      "note": "medium: the test named by identifier in one filing and described in the other; 'wall clock' against time.Now; flaky and clock are shared"
+    },
+    {
+      "id": "p27",
+      "stored": {"title": "Cache feature flag lookups; every request hits the DB"},
+      "report": {"title": "Feature flags are read from Postgres on each request; add an in-memory cache with a short TTL"},
+      "note": "medium: DB against Postgres, lookups against 'are read', singular against plural"
+    },
+    {
+      "id": "p28",
+      "stored": {"title": "Bump lodash to 4.17.21 (security advisory)"},
+      "report": {"title": "npm audit: lodash command injection via template(), needs >= 4.17.21"},
+      "note": "medium: dependency bump against the finding that motivates it; package name and version shared"
+    },
+    {
+      "id": "p29",
+      "stored": {"title": "Translate the onboarding flow into German"},
+      "report": {"title": "i18n: onboarding screens have no de locale strings"},
+      "note": "hard: German against the locale code de, translate against i18n; only 'onboarding' is shared"
+    },
+    {
+      "id": "p30",
+      "stored": {"title": "Propagate trace context through the job queue"},
+      "report": {"title": "Background jobs start a new trace instead of continuing the request's span"},
+      "note": "medium: fix against symptom; trace and job/jobs shared"
+    },
+    {
+      "id": "p31",
+      "stored": {"title": "Order confirmation page crashes when the cart has a deleted product", "why": "Sentry: nil pointer dereference in renderLineItems, 14 events this week."},
+      "report": {"title": "500 on /checkout/confirm if a line item points at a product that was removed"},
+      "note": "medium: page named in words against its route, crashes against 500, deleted against removed"
+    },
+    {
+      "id": "p32",
+      "stored": {"title": "Terraform: pin the AWS provider version"},
+      "report": {"title": "terraform init pulls the latest aws provider, so plans differ between machines; add a version constraint"},
+      "note": "medium: terse fix against a longer symptom-plus-fix; pin against 'version constraint'"
+    },
+    {
+      "id": "p33",
+      "stored": {"title": "Make the date picker keyboard accessible", "labels": ["a11y"]},
+      "report": {"title": "a11y: date picker cannot be operated without a mouse", "labels": ["a11y"]},
+      "note": "medium: 'keyboard accessible' against 'without a mouse', abbreviation a11y; both carry the label a11y, as do two background tasks"
+    },
+    {
+      "id": "p34",
+      "stored": {"title": "Resize avatar images on upload instead of storing the originals"},
+      "report": {"title": "Profile pictures are stored at full resolution (some are 8 MB); downscale them on upload"},
+      "note": "medium: avatar images against profile pictures, resize against downscale; store and upload are shared"
+    },
+    {
+      "id": "p35",
+      "stored": {"title": "Split handlers.go into per-resource files"},
+      "report": {"title": "Refactor: internal/api/handlers.go is 4,000 lines, break it up by resource", "paths": ["internal/api/handlers.go"]},
+      "note": "medium: split against 'break up'; file name against full path, which the report also records as a path"
+    },
+    {
+      "id": "p36",
+      "stored": {"title": "CI takes 25 minutes: cache Go modules and the build cache between runs"},
+      "report": {"title": "Speed up CI by persisting GOMODCACHE and GOCACHE between workflow runs"},
+      "note": "medium: the caches named in words against their environment variables; CI and 'between runs' are shared"
+    },
+    {
+      "id": "p37",
+      "stored": {"title": "Race condition in cache warmup", "paths": ["internal/cache/warm.go"]},
+      "report": {"title": "go test -race: concurrent map writes in warmCache() when two warmups overlap"},
+      "note": "medium: terse description against tool output with a function name; race and warmup are shared"
+    },
+    {
+      "id": "p38",
+      "stored": {"title": "api pods restart under load because the liveness probe times out", "why": "kubectl describe shows 'Liveness probe failed: context deadline exceeded' a few seconds before each restart."},
+      "report": {"title": "Raise livenessProbe timeoutSeconds on the api deployment: GC pauses under load trip the 1s default and the pods restart"},
+      "note": "medium: symptom against fix; 'liveness probe times out' against the camel-case field names; api, load, pods and restart are shared"
+    },
+    {
+      "id": "p39",
+      "stored": {"title": "Daily report emails arrive a day late for users east of UTC"},
+      "report": {"title": "Daily report job computes 'yesterday' in UTC instead of the recipient's timezone"},
+      "note": "medium: symptom against cause; 'daily report' and UTC shared"
+    },
+    {
+      "id": "p40",
+      "stored": {"title": "Colour contrast on disabled buttons fails WCAG AA", "labels": ["a11y"]},
+      "report": {"title": "Disabled button text color is too light (contrast ratio 2.1:1)"},
+      "note": "medium: British against American spelling, plural against singular, the standard named in one and the measurement in the other"
+    },
+    {
+      "id": "p41",
+      "stored": {"title": "Customers are charged twice when they double-click Pay"},
+      "report": {"title": "Make POST /payments idempotent", "why": "A repeated submit creates a second charge; support had four refund requests this week."},
+      "note": "hard: symptom against fix, no title word in common; the report's why mentions the second charge"
+    },
+    {
+      "id": "p42",
+      "stored": {"title": "Goroutine leak in the search indexer", "why": "The goroutine count grows by about 2k an hour and never comes down."},
+      "report": {"title": "reindex pods are OOMKilled every few hours; pprof shows thousands of blocked channel sends in indexBatch"},
+      "note": "hard: cause against symptom; indexer, reindex and indexBatch are three different tokens"
+    },
+    {
+      "id": "p43",
+      "stored": {"title": "Clock skew between nodes breaks JWT validation", "paths": ["internal/auth/jwt.go"]},
+      "report": {"title": "Intermittent 401 'token used before issued' between services right after a token is minted; allow leeway for iat/nbf", "paths": ["internal/auth/jwt.go"]},
+      "note": "hard: cause against symptom with no title word in common; both filers recorded the same path"
+    },
+    {
+      "id": "p44",
+      "stored": {"title": "Postgres connection pool exhausted during traffic spikes", "keywords": ["too many clients", "pgbouncer", "max_connections"]},
+      "report": {"title": "API returns 'FATAL: sorry, too many clients already' at peak hours"},
+      "note": "hard: the report is the raw error string; the titles share nothing, the filer's keywords on the stored task are the only bridge"
+    },
+    {
+      "id": "p45",
+      "stored": {"title": "Stale prices shown after a product update"},
+      "report": {"title": "Invalidate the product cache on write"},
+      "note": "hard: symptom against fix; only 'product' is shared"
+    },
+    {
+      "id": "p46",
+      "stored": {"title": "Deploys cause a burst of 502s", "why": "The rolling update kills pods that are still serving requests."},
+      "report": {"title": "Add graceful shutdown: drain in-flight requests on SIGTERM before the pod exits"},
+      "note": "hard: symptom against fix, no title word in common; the stored why shares pods and requests"
+    },
+    {
+      "id": "p47",
+      "stored": {"title": "Emoji in display names get corrupted", "why": "users.display_name is utf8, not utf8mb4."},
+      "report": {"title": "Convert the users table to utf8mb4"},
+      "note": "hard: symptom against fix; the cause sits in the stored why"
+    },
+    {
+      "id": "p48",
+      "stored": {"title": "Mobile app drains the battery in the background", "why": "Android vitals flags excessive background wakeups; users report 20% drain overnight."},
+      "report": {"title": "Location polling keeps running after the app is backgrounded; stop the timer in onPause"},
+      "note": "hard: symptom against cause; app shared, background against backgrounded"
+    },
+    {
+      "id": "p49",
+      "stored": {"title": "Disk fills up on the log aggregator host", "why": "/var fills every two to three weeks and ingestion stops until someone clears it by hand."},
+      "report": {"title": "Set up logrotate for /var/log/vector; nothing is ever deleted"},
+      "note": "hard: symptom against fix; 'log' is shared only if the path is split into words"
+    },
+    {
+      "id": "p50",
+      "stored": {"title": "Protect the admin routes with CSRF tokens"},
+      "report": {"title": "Admin forms accept cross-site POSTs; there is no anti-forgery check"},
+      "note": "hard: the acronym against its expansion; only 'admin' is shared"
+    },
+    {
+      "id": "p51",
+      "stored": {"title": "Search ignores accents: 'cafe' does not find 'café'"},
+      "report": {"title": "Normalise diacritics in the search index"},
+      "note": "hard: symptom against fix, accents against diacritics, British spelling; only 'search' is shared"
+    },
+    {
+      "id": "p52",
+      "stored": {"title": "DNS lookups fail intermittently inside the cluster", "why": "Roughly 0.5% of calls between services fail with a resolver error; retries hide most of it."},
+      "report": {"title": "Pods get 'no such host' for internal services a few times an hour; add a node-local DNS cache"},
+      "note": "hard: symptom in general terms against the error string plus a fix; only 'DNS' is shared"
+    },
+    {
+      "id": "p53",
+      "stored": {"title": "Tidy up dangling preview environments", "why": "Every PR gets its own namespace and nothing removes it after the merge."},
+      "report": {"title": "Old PR namespaces are never deleted and the staging cluster is out of quota"},
+      "note": "hard: no title word in common; the stored why is the only bridge, it says that a preview environment is a per-PR namespace (PR and namespace are shared)"
+    },
+    {
+      "id": "p54",
+      "stored": {"title": "Sign-up form accepts e-mail addresses with trailing spaces"},
+      "report": {"title": "Signup form: trim whitespace from email addresses"},
+      "note": "medium: hyphenated against closed compounds (sign-up/signup, e-mail/email), the defect in one filing and the fix in the other"
+    },
+    {
+      "id": "p55",
+      "stored": {"title": "Organisation settings page does not load for viewers"},
+      "report": {"title": "Organization settings page fails to load for the viewer role"},
+      "note": "easy: British against American spelling (organisation/organization), 'does not load' against 'fails to load', plural against singular"
+    }
+  ],
+  "unrelated": [
+    {
+      "id": "u01",
+      "stored": {"title": "Add retry with exponential backoff to outbound webhook delivery", "why": "Receivers that are briefly down lose events for good: we only try once.", "keywords": ["webhooks", "retries"]},
+      "report": {"title": "Add an idempotency key header to outbound webhook deliveries", "why": "Once deliveries are retried, consumers need a way to tell a redelivery from a new event."},
+      "note": "near miss: same component and most of the same words, a different change"
+    },
+    {
+      "id": "u02",
+      "stored": {"title": "Login form shows no error message on a wrong password"},
+      "report": {"title": "Rate-limit login attempts per IP", "why": "Credential stuffing run last night: 40k attempts from a handful of addresses."},
+      "note": "near miss: same component (login), different work; the store also holds the flaky login test of p01"
+    },
+    {
+      "id": "u03",
+      "stored": {"title": "ParseDuration panics on empty input", "paths": ["internal/config/parser.go"]},
+      "report": {"title": "ParseDuration silently accepts negative values", "paths": ["internal/config/parser.go"]},
+      "note": "near miss: two different bugs in one function, both filed with the same path"
+    },
+    {
+      "id": "u04",
+      "stored": {"title": "Upgrade React from 17 to 18"},
+      "report": {"title": "Upgrade React Router from v5 to v6"},
+      "note": "near miss: two different dependency upgrades with overlapping names"
+    },
+    {
+      "id": "u05",
+      "stored": {"title": "Follow the OS dark mode preference by default"},
+      "report": {"title": "Dark mode setting is lost on page reload", "why": "The choice lives in component state only; nothing writes it to localStorage."},
+      "note": "near miss: same feature, a default against a persistence bug"
+    },
+    {
+      "id": "u06",
+      "stored": {"title": "CSV import rejects files that start with a UTF-8 BOM", "why": "Excel on Windows saves CSV with a BOM, so the first header gets an invisible prefix and fails validation."},
+      "report": {"title": "CSV import: let users map columns to custom fields"},
+      "note": "near miss: same component, a bug against a feature"
+    },
+    {
+      "id": "u07",
+      "stored": {"title": "Invoice PDF: company logo is cut off on A4"},
+      "report": {"title": "Invoice PDF: add the customer's VAT number to the header"},
+      "note": "near miss: same document, a layout bug against a new field; the store also holds the currency symbol bug of p20"
+    },
+    {
+      "id": "u08",
+      "stored": {"title": "Post a Slack message when a production deploy fails"},
+      "report": {"title": "Post a Slack message when a new enterprise trial signs up"},
+      "note": "near miss: same mechanism and sentence shape, a different event and audience"
+    },
+    {
+      "id": "u09",
+      "stored": {"title": "Migrate CI from CircleCI to GitHub Actions"},
+      "report": {"title": "Migrate container images from Docker Hub to GHCR"},
+      "note": "near miss: two migrations with the same sentence shape, different systems"
+    },
+    {
+      "id": "u10",
+      "stored": {"title": "Password reset link expires after 5 minutes; extend to 1 hour"},
+      "report": {"title": "Password reset should revoke all existing sessions"},
+      "note": "near miss: same flow, different work; the store also holds the reset email typo of p10"
+    },
+    {
+      "id": "u11",
+      "stored": {"title": "Add unit tests for billing proration"},
+      "report": {"title": "Proration is wrong when a plan is downgraded mid-cycle", "why": "A customer was credited for the full month instead of the 12 unused days."},
+      "note": "near miss: test coverage against a specific bug in the same logic"
+    },
+    {
+      "id": "u12",
+      "stored": {"title": "Search: add a date range filter"},
+      "report": {"title": "Search: allow sorting results by date"},
+      "note": "near miss: two different search features that both mention dates"
+    },
+    {
+      "id": "u13",
+      "stored": {"title": "Redis: set maxmemory-policy to allkeys-lru on the cache instance"},
+      "report": {"title": "Redis: enable AOF persistence on the queue instance"},
+      "note": "near miss: same technology, different setting on a different instance"
+    },
+    {
+      "id": "u14",
+      "stored": {"title": "Document all environment variables in the README"},
+      "report": {"title": "Fail fast at startup when a required environment variable is missing"},
+      "note": "near miss: documentation against a code change about the same thing"
+    },
+    {
+      "id": "u15",
+      "stored": {"title": "Remove the stale feature flag new_checkout"},
+      "report": {"title": "Put the new billing page behind a feature flag"},
+      "note": "near miss: removing one flag against adding another"
+    },
+    {
+      "id": "u16",
+      "stored": {"title": "API returns 500 instead of 404 for unknown order IDs", "why": "GET /api/orders/{id} with a non-existent id panics in the handler instead of answering not found."},
+      "report": {"title": "API should return 409 when an order is cancelled twice"},
+      "note": "near miss: two different status-code defects on the same resource"
+    },
+    {
+      "id": "u17",
+      "stored": {"title": "Add a /healthz endpoint to the worker binary"},
+      "report": {"title": "Expose Prometheus /metrics from the worker binary"},
+      "note": "near miss: same binary, a different endpoint for a different purpose"
+    },
+    {
+      "id": "u18",
+      "stored": {"title": "Docker image is 1.2 GB; switch to a multi-stage build"},
+      "report": {"title": "Container runs as root; add a non-root USER to the Dockerfile"},
+      "note": "near miss: same Dockerfile, image size against a security hardening"
+    },
+    {
+      "id": "u19",
+      "stored": {"title": "Android: photo picker crashes on screen rotation", "why": "IllegalStateException in PickerFragment.onSaveInstanceState; 3% of sessions on Android 14."},
+      "report": {"title": "iOS: photo picker ignores the selection limit"},
+      "note": "near miss: same component on another platform, a different bug"
+    },
+    {
+      "id": "u20",
+      "stored": {"title": "Stripe: handle the invoice.payment_failed webhook"},
+      "report": {"title": "Stripe: handle the customer.subscription.deleted webhook"},
+      "note": "near miss: same sentence, a different event type; the store also holds the signing secret rotation of p09"
+    },
+    {
+      "id": "u21",
+      "stored": {"title": "users table: add a unique index on email"},
+      "report": {"title": "users table: drop the legacy username column"},
+      "note": "near miss: two different schema changes on one table"
+    },
+    {
+      "id": "u22",
+      "stored": {"title": "GraphQL: limit query depth to stop abusive queries", "keywords": ["graphql", "dos"]},
+      "report": {"title": "GraphQL: enable persisted queries for the mobile client"},
+      "note": "near miss: same layer, protection against a performance feature"
+    },
+    {
+      "id": "u23",
+      "stored": {"title": "Flaky: TestUploadResumesAfterDisconnect"},
+      "report": {"title": "Add a test for resuming an upload with an expired token"},
+      "note": "near miss: fixing an unstable test against writing a new one for the same feature"
+    },
+    {
+      "id": "u24",
+      "stored": {"title": "Sentry: scrub PII from breadcrumbs", "labels": ["observability"]},
+      "report": {"title": "Sentry: upload source maps in the release build", "labels": ["observability"]},
+      "note": "near miss: same tool and the same label, different work"
+    },
+    {
+      "id": "u25",
+      "stored": {"title": "Onboarding emails: add a day-3 reminder"},
+      "report": {"title": "Onboarding emails: unsubscribe link returns 404"},
+      "note": "near miss: same email sequence, a new message against a broken link"
+    },
+    {
+      "id": "u26",
+      "stored": {"title": "Kafka consumer lag alert is too noisy; raise the threshold"},
+      "report": {"title": "Kafka consumer crashes on malformed JSON messages", "why": "One bad message on orders.v2 put the consumer into a crash loop for 40 minutes; it should go to a dead-letter topic."},
+      "note": "near miss: same consumer, alert tuning against a crash"
+    },
+    {
+      "id": "u27",
+      "stored": {"title": "Admin dashboard: show active users per tenant"},
+      "report": {"title": "Admin dashboard: let support impersonate a user"},
+      "note": "near miss: two different features of the same screen"
+    },
+    {
+      "id": "u28",
+      "stored": {"title": "Audit log view: make the columns sortable"},
+      "report": {"title": "Audit log should record API key creation and deletion"},
+      "note": "near miss: the audit log's UI against what the audit log captures"
+    },
+    {
+      "id": "u29",
+      "stored": {"title": "Set a default timeout on the shared HTTP client", "paths": ["pkg/httpx/client.go"]},
+      "report": {"title": "Shared HTTP client should send a User-Agent header", "paths": ["pkg/httpx/client.go"]},
+      "note": "near miss: two different changes to one file, both filed with the same path"
+    },
+    {
+      "id": "u30",
+      "stored": {"title": "Fix the govet shadow warnings in internal/billing"},
+      "report": {"title": "Enable the errcheck linter in .golangci.yml"},
+      "note": "near miss: both lint work, different linters; the store also holds the golangci-lint bump of p02"
+    },
+    {
+      "id": "u31",
+      "stored": {"title": "Bump Go from 1.22 to 1.23 in the Dockerfile"},
+      "report": {"title": "Bump Node from 18 to 20 in the Dockerfile"},
+      "note": "near miss: two different toolchain bumps in the same file"
+    },
+    {
+      "id": "u32",
+      "stored": {"title": "Translate the pricing page into French"},
+      "report": {"title": "Translate the pricing page into Spanish"},
+      "note": "near miss: identical except for the language; the store also holds the German onboarding translation of p29"
+    },
+    {
+      "id": "u33",
+      "stored": {"title": "Flaky: TestCheckoutAppliesCoupon times out on CI"},
+      "report": {"title": "Flaky signup test: confirmation email assertion races the mailer"},
+      "note": "near miss: two different flaky tests; the store also holds the flaky login test of p01"
+    },
+    {
+      "id": "u34",
+      "stored": {"title": "Websocket reconnect loop on mobile after the phone sleeps"},
+      "report": {"title": "Websocket messages arrive out of order under load", "why": "Two goroutines write to the same connection, so under load a later frame can overtake an earlier one."},
+      "note": "near miss: same transport, two different bugs; the store also holds the hub memory leak of p21"
+    },
+    {
+      "id": "u35",
+      "stored": {"title": "Add an OpenAPI spec for the public REST API"},
+      "report": {"title": "Footer links are misaligned in Firefox"},
+      "note": "unrelated: API documentation against a browser layout bug"
+    },
+    {
+      "id": "u36",
+      "stored": {"title": "Replace the Makefile with a Taskfile"},
+      "report": {"title": "Support Apple Pay in checkout"},
+      "note": "unrelated: build tooling against a payment feature"
+    },
+    {
+      "id": "u37",
+      "stored": {"title": "Vendor the protobuf definitions instead of fetching them at build time"},
+      "report": {"title": "Add a changelog page to the docs site"},
+      "note": "unrelated: build reproducibility against documentation"
+    },
+    {
+      "id": "u38",
+      "stored": {"title": "Archive projects that have been inactive for 12 months"},
+      "report": {"title": "Tooltip on the save button shows the wrong keyboard shortcut"},
+      "note": "unrelated: data lifecycle against a small UX defect"
+    },
+    {
+      "id": "u39",
+      "stored": {"title": "Set up Renovate for the monorepo"},
+      "report": {"title": "Two-factor authentication: support hardware security keys (WebAuthn)"},
+      "note": "unrelated: dependency automation against an auth feature"
+    },
+    {
+      "id": "u40",
+      "stored": {"title": "Compress API responses with gzip"},
+      "report": {"title": "Write a runbook for rotating the TLS certificates"},
+      "note": "unrelated: performance against operations documentation"
+    },
+    {
+      "id": "u41",
+      "stored": {"title": "Markdown preview does not render tables"},
+      "report": {"title": "Upgrade the Kubernetes cluster to 1.31", "why": "1.28 leaves standard support at the end of the quarter."},
+      "note": "unrelated: editor bug against infrastructure maintenance"
+    },
+    {
+      "id": "u42",
+      "stored": {"title": "Allow bulk-selecting rows in the inbox"},
+      "report": {"title": "Favicon is missing on the status page"},
+      "note": "unrelated: a list feature against a missing asset"
+    },
+    {
+      "id": "u43",
+      "stored": {"title": "Add SSO via SAML for enterprise tenants"},
+      "report": {"title": "Add a dry-run flag to the data migration CLI"},
+      "note": "unrelated: enterprise auth against a command-line option"
+    },
+    {
+      "id": "u44",
+      "stored": {"title": "Remove jQuery from the legacy settings page"},
+      "report": {"title": "Show a progress bar during large file downloads"},
+      "note": "unrelated: front-end cleanup against a download UX feature"
+    },
+    {
+      "id": "u45",
+      "stored": {"title": "Trim trailing whitespace in YAML files via pre-commit"},
+      "report": {"title": "Autocomplete suggests archived tags", "why": "Tags archived last month still show up in the suggestion list."},
+      "note": "unrelated: repository hygiene against a product bug"
+    },
+    {
+      "id": "u46",
+      "stored": {"title": "Sunset the legacy SOAP integration"},
+      "report": {"title": "Crash when opening a push notification while the app is closed"},
+      "note": "unrelated: integration removal against a mobile crash"
+    },
+    {
+      "id": "u47",
+      "stored": {"title": "Add CODEOWNERS for the infra directory"},
+      "report": {"title": "Printing the weekly timesheet cuts off the last column"},
+      "note": "unrelated: repository ownership against a print layout bug"
+    },
+    {
+      "id": "u48",
+      "stored": {"title": "Benchmark the JSON encoder against sonic"},
+      "report": {"title": "Leaderboard query should exclude deactivated users"},
+      "note": "unrelated: a performance experiment against a data correctness bug"
+    },
+    {
+      "id": "u49",
+      "stored": {"title": "Store uploaded files with server-side encryption (SSE-KMS)"},
+      "report": {"title": "Calendar view: week starts on Sunday regardless of locale"},
+      "note": "unrelated: storage security against a localisation bug"
+    },
+    {
+      "id": "u50",
+      "stored": {"title": "Pin GitHub Actions to commit SHAs", "why": "A compromised tag on a third-party action would run inside our release job."},
+      "report": {"title": "Map markers overlap at low zoom; cluster them"},
+      "note": "unrelated: supply-chain hardening against a map UI improvement"
+    },
+    {
+      "id": "u51",
+      "stored": {"title": "Add structured logging (slog) to the importer"},
+      "report": {"title": "Phone number field rejects valid UK mobile numbers"},
+      "note": "unrelated: logging against form validation"
+    },
+    {
+      "id": "u52",
+      "stored": {"title": "Delete the unused staging-eu Terraform workspace"},
+      "report": {"title": "Add undo for deleting a comment"},
+      "note": "unrelated: infrastructure cleanup against a product feature, despite the shared verb"
+    },
+    {
+      "id": "u53",
+      "stored": {"title": "Expose build version and commit at /version"},
+      "report": {"title": "Speed up cold start of the iOS app by lazy-loading the map SDK"},
+      "note": "unrelated: build metadata against mobile start-up time"
+    },
+    {
+      "id": "u54",
+      "stored": {"title": "Raise the API rate limit for enterprise tenants to 600 requests per minute"},
+      "report": {"title": "Return a Retry-After header when the API rate limit is hit"},
+      "note": "near miss: same feature (the API rate limit), a quota change against a response header"
+    },
+    {
+      "id": "u55",
+      "stored": {"title": "Mentions: autocomplete does not find users with a space in their name"},
+      "report": {"title": "No notification email when someone is @mentioned in a comment"},
+      "note": "near miss: same feature (mentions), different bug; the store also holds the doubled comment emails of p15, the opposite defect"
+    },
+    {
+      "id": "u56",
+      "stored": {"title": "orders table: add a foreign key from customer_id to customers"},
+      "report": {"title": "orders table: make customer_id NOT NULL"},
+      "note": "near miss: same column, a different constraint; the report carries the SQL keywords NOT NULL in capitals"
+    }
+  ]
+}
