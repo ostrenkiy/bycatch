@@ -173,19 +173,9 @@ func (a *App) Run(ctx context.Context) (code int) {
 		}
 	}()
 
-	if a.Dir == "" {
-		dir, err := os.Getwd()
-		if err != nil {
-			return a.fail(out, stderr, nil, api.Errorf(api.CodeInternal, "cannot tell the working directory: %v", err).
-				Hint("change to a directory that exists and run the command again"))
-		}
-		a.Dir = dir
-	}
-
-	if e := a.checkClock(); e != nil {
-		return a.fail(out, stderr, nil, e)
-	}
-
+	// The command is found before anything else can fail, so that what it promises its
+	// caller holds for the failures below too: a hook exits 0 even when its working
+	// directory is gone.
 	name, rest, e := a.route()
 	if e != nil {
 		return a.fail(out, stderr, nil, e)
@@ -194,6 +184,19 @@ func (a *App) Run(ctx context.Context) (code int) {
 		return a.help(out, "", rootHelp())
 	}
 	cmd = registry[name]
+
+	if a.Dir == "" {
+		dir, err := os.Getwd()
+		if err != nil {
+			return a.fail(out, stderr, cmd, api.Errorf(api.CodeInternal, "cannot tell the working directory: %v", err).
+				Hint("change to a directory that exists and run the command again"))
+		}
+		a.Dir = dir
+	}
+
+	if e := a.checkClock(); e != nil {
+		return a.fail(out, stderr, cmd, e)
+	}
 	return a.runCommand(ctx, cmd, rest, out, stderr)
 }
 

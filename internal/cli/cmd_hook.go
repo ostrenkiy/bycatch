@@ -1,16 +1,35 @@
 package cli
 
-// Placeholder: the hook command is registered so that the root help, the help of the
-// command and the parsing framework are complete; the engineer who builds it replaces
-// this file.
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os/signal"
+	"strings"
+	"syscall"
+	"time"
+	"unicode"
+	"unicode/utf8"
+
+	"github.com/spf13/pflag"
+
+	"github.com/ostrenkiy/tq/internal/api"
+	"github.com/ostrenkiy/tq/internal/brand"
+	"github.com/ostrenkiy/tq/internal/project"
+)
 
 func init() {
 	register(&Command{
-		Name:      "hook",
-		Summary:   "harness hooks: session-start and session-end (JSON on stdin)",
-		Help:      hookHelp,
-		Run:       notBuilt,
-		Unbuilt:   true,
+		Name:    "hook",
+		Summary: "harness hooks: session-start and session-end (JSON on stdin)",
+		Help:    hookHelp,
+		Flags: func(f *pflag.FlagSet) {
+			f.String("harness", "", "")
+		},
+		Run:       runHook,
 		NoJSON:    true,
 		NeverFail: true,
 	})
@@ -18,8 +37,297 @@ func init() {
 
 const hookHelp = `usage: {cmd} hook session-start | session-end --harness NAME
 
-The entry point for harness hooks. It reads the hook's JSON on stdin and
-never fails the session.
+The entry point for harness hooks; {cmd} init installs both. The hook's JSON
+is read from stdin: session_id, cwd, and source (session-start) or reason
+(session-end). The project is the one cwd belongs to and the session is
+session_id, whatever the environment of the hook process says.
 
-This command is not built yet.
+  session-start    renews the session's claims; when source is resume, takes
+                   back the tasks its own session end gave up; prints the
+                   block {cmd} prime prints, kept under 2,000 characters
+  session-end      gives back every claim of the session; a task without a
+                   handoff note gets one that says so; prints nothing
+  --harness NAME   the harness that runs the hook: claude-code or codex.
+                   It is recorded as the actor of what the hook does
+
+A hook never fails its session: the exit code is always 0. Where no project
+file is found it prints nothing. When the backlog cannot be reached,
+session-start prints one line that says why.
+
+example:
+  echo '{"session_id":"abc","cwd":"/repo","source":"startup"}' |
+    {cmd} hook session-start --harness codex
 `
+
+// The two hooks, as the command line names them.
+const (
+	hookStart = "session-start"
+	hookEnd   = "session-end"
+)
+
+// hookMaxChars is the size the session-start text stays under (DESIGN section 9). Both
+// harnesses would take five times as much; the block is paid for in the context of
+// every session, whether or not that session uses the backlog.
+const hookMaxChars = 2000
+
+// hookTokens is the budget the hook asks the core for. The block's fixed lines take
+// about 650 of the 2,000 characters and the ids, priorities and ages on its rows a few
+// hundred more; the rest, about 1,000 characters or 250 tokens, is free text. Asking
+// for that much lets the core do the cutting, in its own order, in the usual case;
+// hookPrimeText enforces the size whatever comes back.
+const hookTokens = 250
+
+// hookMaxInput bounds what is read from stdin. A hook's JSON is a few hundred bytes.
+const hookMaxInput = 1 << 20
+
+// hookReasonChars bounds the reason on the one line a failed session-start prints.
+const hookReasonChars = 300
+
+// hookBudget is how long a hook may take. The harness kills a hook at its own timeout
+// (DESIGN section 9: 10 s for session start; for session end 5 s in Claude Code and
+// 3 s in Codex) and then shows a failed hook; stopping a little earlier leaves time to
+// say why instead. A variable so that a test can shorten it.
+var hookBudget = func(event, harness string) time.Duration {
+	switch {
+	case event == hookStart:
+		return 8 * time.Second
+	case harness == project.ActorClaudeCode:
+		return 4 * time.Second
+	default:
+		// Codex, and any harness whose timeout is not known: the shortest one.
+		return 2500 * time.Millisecond
+	}
+}
+
+// hookInput is the part of a hook's JSON that is used. Both harnesses send more
+// (the transcript path, the event name, the permission mode); the rest is ignored.
+type hookInput struct {
+	SessionID string `json:"session_id"`
+	Cwd       string `json:"cwd"`
+	Source    string `json:"source"` // session start: startup, resume, clear, compact, fork
+	Reason    string `json:"reason"` // session end: clear, logout, prompt_input_exit, other, ...
+}
+
+func runHook(c *Context) error {
+	// A harness that has stopped reading the hook's output must not get a hook killed
+	// by a signal for it: with SIGPIPE ignored, the write fails and nothing else does.
+	signal.Ignore(syscall.SIGPIPE)
+
+	event := c.Args().Word("event", hookStart, hookEnd)
+	harness := c.Str("harness")
+	if err := c.Err(); err != nil {
+		return err
+	}
+	// The harness is the actor of everything the hook does. init writes the two names
+	// that a command run inside those harnesses is given, so that a session's own
+	// commands and its hooks are one actor in the log; any other harness that sends the
+	// same JSON is taken at its word.
+	harness, err := hookName(harness, "--harness")
+	if err != nil {
+		if !c.Has("harness") {
+			err = api.Errorf(api.CodeUsage, "--harness is missing: it names the harness that runs the hook, such as %s or %s", project.ActorClaudeCode, project.ActorCodex)
+		}
+		return api.AsError(err).Hint("%s", brand.Cmd("hook", event, "--harness", project.ActorClaudeCode))
+	}
+
+	budget := hookBudget(event, harness)
+	ctx, cancel := context.WithTimeout(c.Context(), budget)
+	defer cancel()
+
+	in, err := hookReadInput(ctx, c.Stdin, budget)
+	if err != nil {
+		return err
+	}
+
+	// The directory comes from stdin: the hook process itself may run in the main
+	// checkout while the session works in another worktree.
+	dir := in.Cwd
+	if dir == "" {
+		dir = c.Dir
+	}
+	cfg, err := c.ConfigAt(dir)
+	if e := api.AsError(err); e != nil && e.Code == api.CodeNotFound {
+		// Not a repository with a backlog. A hook installed for every session runs
+		// here too, and has nothing to say.
+		return nil
+	}
+
+	text := ""
+	if err == nil {
+		text, err = hookRun(ctx, c, cfg, event, harness, in)
+	}
+	if err != nil && errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		err = api.Errorf(api.CodeUnavailable, "the backlog did not answer within %s", budget).
+			Hint("%s", brand.Cmd("prime"))
+	}
+	if err != nil && event == hookStart {
+		// What a session-start hook prints is all the session learns about its backlog.
+		// A missing block would read as "no backlog"; one line says the state exists
+		// and could not be read.
+		text, err = hookUnavailable(err), nil
+	}
+	hookPrint(c, text)
+	return err
+}
+
+// hookRun runs the hook's operation as the session the harness named and returns what
+// session-start prints.
+func hookRun(ctx context.Context, c *Context, cfg *project.Config, event, harness string, in hookInput) (string, error) {
+	session, err := hookSession(in.SessionID)
+	if err != nil {
+		return "", err
+	}
+	// Identity comes from the flag and from stdin, not from the environment the
+	// configuration was resolved with: hook processes do not reliably carry it.
+	cfg.Meta = api.Meta{Actor: harness, Kind: api.KindAgent, Session: session}
+	cl, err := c.Client(cfg)
+	if err != nil {
+		return "", err
+	}
+
+	if event == hookEnd {
+		var res api.SessionEndResult
+		return "", cl.Call(ctx, api.OpSessionEnd, api.SessionEndArgs{Reason: strings.TrimSpace(in.Reason)}, &res)
+	}
+
+	var res api.PrimeResult
+	args := api.SessionStartArgs{Source: strings.TrimSpace(in.Source), MaxTokens: hookTokens}
+	if err := cl.Call(ctx, api.OpSessionStart, args, &res); err != nil {
+		return "", err
+	}
+	if res.Now.IsZero() {
+		res.Now = c.Now()
+	}
+	return hookPrimeText(res), nil
+}
+
+// hookReadInput reads and parses the hook's JSON. It gives up when the budget runs out:
+// a wrapper that never closes stdin must not hold a session up.
+func hookReadInput(ctx context.Context, stdin io.Reader, budget time.Duration) (hookInput, error) {
+	var in hookInput
+	bad := func(format string, args ...any) (hookInput, error) {
+		return in, api.Errorf(api.CodeUsage, format, args...).
+			Hint("a harness sends the hook a JSON object on stdin, with session_id and cwd in it")
+	}
+	if project.IsTerminal(stdin) {
+		return bad("the hook's JSON is read from stdin, and stdin is a terminal")
+	}
+
+	type read struct {
+		data []byte
+		err  error
+	}
+	done := make(chan read, 1)
+	go func() {
+		data, err := io.ReadAll(io.LimitReader(stdin, hookMaxInput+1))
+		done <- read{data, err}
+	}()
+	var got read
+	select {
+	case got = <-done:
+	case <-ctx.Done():
+		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+			return bad("no hook input arrived on stdin within %s", budget)
+		}
+		return bad("interrupted while reading the hook input from stdin")
+	}
+
+	data := bytes.TrimSpace(bytes.TrimPrefix(got.data, []byte("\xef\xbb\xbf")))
+	switch {
+	case got.err != nil:
+		return bad("cannot read the hook input from stdin: %v", got.err)
+	case len(data) == 0:
+		return bad("there is no hook input on stdin")
+	case len(got.data) > hookMaxInput:
+		return bad("the hook input on stdin is larger than %d KiB", hookMaxInput/1024)
+	}
+	if err := json.Unmarshal(data, &in); err != nil {
+		var syntax *json.SyntaxError
+		if errors.As(err, &syntax) {
+			return bad("the hook input on stdin is not JSON: %v", syntax)
+		}
+		return bad("the hook input on stdin is not a hook's JSON: session_id, cwd, source and reason are strings in one object")
+	}
+	return in, nil
+}
+
+// hookSession checks the session id a harness sent.
+func hookSession(id string) (string, error) {
+	// No fallback when it is missing: an id made up for the hook could be another
+	// session's, and a session end under it would give that session's claims away.
+	id, err := hookName(id, "the session_id of the hook input")
+	if err != nil {
+		return "", api.AsError(err).Hint("a harness sends its session id as session_id in the JSON on stdin")
+	}
+	return id, nil
+}
+
+// hookName checks a harness name or a session id. Both are stored with every event the
+// hook causes and printed on one line, so the same holds for them as for the identity
+// that other commands take from the environment: plain, one line, not long.
+func hookName(value, what string) (string, error) {
+	value = strings.TrimSpace(value)
+	switch {
+	case value == "":
+		return "", api.Errorf(api.CodeUsage, "%s is empty", what)
+	case len(value) > 128:
+		return "", api.Errorf(api.CodeUsage, "%s is longer than 128 bytes", what)
+	case !utf8.ValidString(value) || strings.ContainsFunc(value, unicode.IsControl):
+		return "", api.Errorf(api.CodeUsage, "%s is not plain one-line text", what)
+	}
+	return value, nil
+}
+
+// hookViews are the forms of the briefing that session-start tries, from everything the
+// core returned down to the least that still names every task the session answers for.
+// The steps follow the core's own order of cuts (lessons, then the queue beyond three,
+// then questions beyond one, then the bodies of notes) and then go on past it.
+func hookViews() []primeView {
+	views := []primeView{
+		primeFull(""),
+		{lessons: 0, ready: -1, questions: -1},
+		{lessons: 0, ready: 3, questions: -1},
+		{lessons: 0, ready: 3, questions: 1},
+		{lessons: 0, ready: 3, questions: 1, note: 300},
+		{lessons: 0, ready: 3, questions: 1, note: 120, title: 60},
+		{lessons: 0, ready: 1, questions: 0, note: 80, title: 40},
+		{lessons: 0, ready: 0, questions: 0, note: -1, title: 40},
+		{lessons: 0, ready: 0, questions: 0, note: -1, title: 40, ids: 20},
+	}
+	for i := range views {
+		// The command has no size to stay under, only the core's budget.
+		views[i].more = brand.Cmd("prime")
+		views[i].reduced = i > 0
+	}
+	return views
+}
+
+// hookPrimeText is the briefing as session-start prints it: the largest view that
+// stays under hookMaxChars characters.
+func hookPrimeText(res api.PrimeResult) string {
+	for _, v := range hookViews() {
+		if text := primeText(res, v); utf8.RuneCountInString(text) < hookMaxChars {
+			return text
+		}
+	}
+	// The last view lists at most a few dozen ids on fixed lines, so this is reached
+	// only with ids far longer than the tool issues. The limit holds even then.
+	return fmt.Sprintf("%s\nthe state does not fit %d characters (%s prints it)\n",
+		cut(primeHeader(res), 200), hookMaxChars, brand.Cmd("prime"))
+}
+
+// hookUnavailable is the one line session-start prints when the project resolved but
+// its backlog could not be read: a fact and its reason, no advice.
+func hookUnavailable(err error) string {
+	reason := cut(readPlain(api.AsError(err).Message), hookReasonChars)
+	return fmt.Sprintf("%s backlog state unavailable: %s\n", brand.Name, reason)
+}
+
+// hookPrint writes what the hook has to say straight to stdout, past the buffer every
+// other command prints through: a failed flush of that buffer would become a non-zero
+// exit, and a hook must exit 0 even when nobody reads it.
+func hookPrint(c *Context, text string) {
+	if text != "" {
+		io.WriteString(c.app.Stdout, text)
+	}
+}
