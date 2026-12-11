@@ -99,20 +99,17 @@ func cut(s string, n int) string {
 // cut does. Use it where a line or a block has a budget on the screen: a character that
 // the writer spells out takes four, six or ten places there, and text cut by the count
 // of its characters can come out ten times as wide as it was allowed to be.
-func cutPrinted(s string, n int) string {
-	return cutToFit(s, n, func(s string) string { return s })
-}
+func cutPrinted(s string, n int) string { return cutToFit(s, n, printedLen) }
 
-// cutToFit returns s if shown(s) prints at most n characters wide, and else the longest
-// start of s that does so with the mark of a cut behind it. shown is how the text will
-// be dressed (in quotes, or not at all) and may only add to it.
-func cutToFit(s string, n int, shown func(string) string) string {
-	if printedLen(shown(s)) <= n {
+// cutToFit returns s if it is at most n wide by the measure width, and else the longest
+// start of s that is, with the mark of a cut behind it. width counts at least one for
+// every character, and never less for a longer text.
+func cutToFit(s string, n int, width func(string) int) string {
+	if width(s) <= n {
 		return s
 	}
-	// Where the first runes of s end. No start of more than n runes can fit: every
-	// rune is at least one character wide when printed. A byte that is no rune counts
-	// as one, and stays the byte it is.
+	// Where the first runes of s end. No start of more than n runes can fit. A byte
+	// that is no rune counts as one, and stays the byte it is.
 	ends := make([]int, 0, 16)
 	for i := 0; i < len(s) && len(ends) < n; {
 		_, size := utf8.DecodeRuneInString(s[i:])
@@ -125,9 +122,8 @@ func cutToFit(s string, n int, shown func(string) string) string {
 		}
 		return strings.TrimRight(s[:ends[k-1]], " ") + "…"
 	}
-	// A longer start never prints narrower, so the longest that fits is found by
-	// halving.
-	k := sort.Search(len(ends)+1, func(k int) bool { return printedLen(shown(start(k))) > n })
+	// A longer start is never narrower, so the longest that fits is found by halving.
+	k := sort.Search(len(ends)+1, func(k int) bool { return width(start(k)) > n })
 	if k == 0 {
 		return "" // not even the mark fits
 	}
@@ -138,18 +134,31 @@ func cutToFit(s string, n int, shown func(string) string) string {
 // A line break in it becomes a space; a tab, and anything else that is not printable,
 // reads as its escape.
 //
-// The 80 characters are counted as they are printed. A title is someone else's text,
-// and one made of characters that are spelt out (an escape character, a zero-width
-// joiner, an invisible tag) would otherwise stand ten times as wide as any other in
-// every list it is in, and use up what a block of a fixed size has for all its lines.
+// The 80 characters are counted as titleLen counts them: a character that is spelt out
+// in hexadecimal counts for the places that takes. A title is someone else's text, and
+// one made of such characters (an escape character, a zero-width joiner, an invisible
+// tag) would otherwise stand ten times as wide as any other in every list it is in,
+// and use up what a block of a fixed size has for all its lines.
 func title(s string) string {
-	const widest = titleWidth + len(`""`)
-	s = oneLine(s)
-	// Nearly every title: nothing in it is spelt out, and it is cut by its characters.
-	if q := quote(cut(s, titleWidth)); printedLen(q) <= widest {
-		return q
+	return quote(cutToFit(oneLine(s), titleWidth, titleLen))
+}
+
+// titleLen is the length a title is cut by: what s takes on the screen between the
+// quotes that quote puts around it, with one exception. A character that quote writes
+// as a backslash and one more (a quote, a backslash, a tab) counts as the one character
+// it is. Text with quotes in it is ordinary, and it is cut where its own eightieth
+// character is; the escapes that run to four, six and ten places are the ones that are
+// counted in full. So a title prints at most twice 80 wide, and that only if it is
+// made of quotes.
+func titleLen(s string) int {
+	n := printedLen(quote(s)) - len(`""`)
+	for i := 0; i < len(s); i++ {
+		switch s[i] {
+		case '"', '\\', '\a', '\b', '\f', '\n', '\r', '\t', '\v':
+			n-- // two places for one character
+		}
 	}
-	return quote(cutToFit(s, widest, quote))
+	return n
 }
 
 // prio renders a priority. One that inheritance raised shows both ends: p3→p0.

@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"math/rand/v2"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -107,14 +108,13 @@ func TestTitleIsCutAsItIsPrinted(t *testing.T) {
 		"bytes that are not text":                      strings.Repeat("\xff", 200),
 		"a word, then a bidi run":                      "Fix the login test " + strings.Repeat("\u202e", 200),
 		"selectors with nothing to do":                 "Fix" + strings.Repeat("\ufe01", 200),
-		"quotes and backslashes":                       strings.Repeat(`"\`, 100),
-		"tabs":                                         "a" + strings.Repeat("\t", 100) + "b",
 		"under 80 characters, over 80 when printed":    strings.Repeat("\x1b", 30),
-		"exactly 80 characters, one of them spelt out": strings.Repeat("x", 79) + "\x07",
+		"exactly 80 characters, one of them spelt out": strings.Repeat("x", 79) + "\x1b",
+		"spelt out between words in quotes":            `say "` + strings.Repeat("\u200b", 20) + `" and "` + strings.Repeat("y", 60) + `"`,
 	} {
 		t.Run(name, func(t *testing.T) {
 			got := title(s)
-			if n := printedLen(got); n > widest {
+			if n := printedLen(got); n > widest+strings.Count(s, `"`) {
 				t.Errorf("title prints %d characters wide, want at most %d (%d and the quotes): %.60s…", n, widest, titleWidth, got)
 			}
 			if !strings.HasPrefix(got, `"`) || !strings.HasSuffix(got, `…"`) {
@@ -128,26 +128,52 @@ func TestTitleIsCutAsItIsPrinted(t *testing.T) {
 				t.Fatalf("the title does not read back as a start of what went in (%v): %s", err, got)
 			}
 			_, size := utf8.DecodeRuneInString(s[len(kept):])
-			if next := quote(s[:len(kept)+size] + "…"); printedLen(next) <= widest {
-				t.Errorf("one more character would have fitted: %d wide", printedLen(next))
+			if next := s[:len(kept)+size] + "…"; titleLen(next) <= titleWidth {
+				t.Errorf("one more character would have fitted: %d wide", titleLen(next))
 			}
 			// And so is the line of a list it stands in.
 			line := sanitised(t, taskLine(api.TaskSummary{ID: "T-41", Priority: 1, EffectivePriority: 1, Title: s}))
-			if n, most := utf8.RuneCountInString(line), len(`T-41  p1  `)+widest; n > most {
+			if n, most := utf8.RuneCountInString(line), len(`T-41  p1  `)+widest+strings.Count(s, `"`); n > most {
 				t.Errorf("the task line is %d characters long, want at most %d", n, most)
 			}
 		})
 	}
 
-	// A title with nothing in it to spell out is cut by its characters, as ever, and
-	// one of 80 is not cut at all.
-	for _, plain := range []string{strings.Repeat("é", titleWidth), strings.Repeat("日本", titleWidth/2), strings.Repeat("🚀", titleWidth), "1\ufe0f\u20e3 " + strings.Repeat("x", titleWidth-4)} {
-		if got := title(plain); got != `"`+plain+`"` {
-			t.Errorf("a title of %d printable characters was changed: %s", titleWidth, got)
+	// A title with nothing in it that is spelt out in hexadecimal is cut by its own
+	// characters, as it always was, and one of 80 is not cut at all. Quotes, a
+	// backslash and a tab are such characters: quote writes each as two, and each
+	// counts as the one it is, so text with quoted words in it is cut where its
+	// eightieth character is.
+	for _, plain := range []string{
+		strings.Repeat("é", titleWidth), strings.Repeat("日本", titleWidth/2), strings.Repeat("🚀", titleWidth),
+		"1\ufe0f\u20e3 " + strings.Repeat("x", titleWidth-4),
+		`T-52 bounced 3 times (released 2, reopened 1). Last: "still red". Rewrite it now`,
+		strings.Repeat(`"\`, titleWidth/2), "a" + strings.Repeat("\t", titleWidth-2) + "b",
+	} {
+		if n := utf8.RuneCountInString(plain); n != titleWidth {
+			t.Fatalf("%q has %d characters, want %d", plain, n, titleWidth)
 		}
-		if got, want := title(plain+" and more"), `"`+cut(plain+" and more", titleWidth)+`"`; got != want {
-			t.Errorf("a long printable title: %s, want %s", got, want)
+		if got := title(plain); got != quote(plain) {
+			t.Errorf("a title of %d characters was changed: %s", titleWidth, got)
 		}
+		if got, want := title(plain+" and more"), quote(cut(plain+" and more", titleWidth)); got != want {
+			t.Errorf("a long title: %s, want %s", got, want)
+		}
+	}
+	rng := rand.New(rand.NewPCG(7, 8))
+	alphabet := []string{"a", "b", " ", "  ", `"`, `\`, "\t", "\n", "é", "日", "🚀", "\u2764\ufe0f", "'", "…", "\a"}
+	for range 2000 {
+		var b strings.Builder
+		for n := rng.IntN(120); n > 0; n-- {
+			b.WriteString(alphabet[rng.IntN(len(alphabet))])
+		}
+		if got, want := title(b.String()), quote(cut(oneLine(b.String()), titleWidth)); got != want {
+			t.Fatalf("title(%q) = %s, want %s", b.String(), got, want)
+		}
+	}
+	// So the widest a title prints is twice 80, for one that is nothing but quotes.
+	if n := printedLen(title(strings.Repeat(`"`, 500))); n != 2*titleWidth-1+len(`""`) {
+		t.Errorf("a title of quotes prints %d characters wide", n)
 	}
 }
 

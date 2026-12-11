@@ -145,10 +145,10 @@
 //     in it reaches a terminal unescaped.
 //   - A character that is escaped is longer on the screen than in the string: four,
 //     six or ten places for one. table and padRight measure a cell as it will be
-//     printed, and title and shortSession hold what they print to their lengths. A
-//     command that lines text up or holds it to a length by its own count does the
-//     same: it measures with printedLen and cuts with cutPrinted, where cut counts
-//     the characters of the text itself.
+//     printed, and title and shortSession count such a character for the places it
+//     takes when they cut. A command that lines text up or holds it to a length by
+//     its own count does the same: it measures with printedLen and cuts with
+//     cutPrinted, where cut counts the characters of the text itself.
 //
 // # Help
 //
