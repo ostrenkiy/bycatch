@@ -1,5 +1,6 @@
 // Package project answers the questions every command starts with: which backlog is
-// this, where is its store or its server, and who is calling.
+// this, where is its store or its server, who is calling, and whether the repository
+// the command runs in is one the backlog belongs to (attach.go).
 //
 // Nothing here reads the process environment or the working directory by itself: both
 // arrive as parameters, so the same code serves a command run in a shell, a harness hook
@@ -75,6 +76,11 @@ type Config struct {
 	ClaimTTL   time.Duration // how long a claim lasts without a write
 	WebhookURL string        // where the digest is pushed; from the environment only
 	Meta       api.Meta      // who is calling
+
+	// FromEnv says that the environment named the project (EnvProject), not the project
+	// file. Such a caller chose the backlog on purpose; a project that a file named is
+	// used only from a repository the backlog is attached to (Admit).
+	FromEnv bool
 }
 
 // Load resolves the whole configuration for a command run in cwd.
@@ -87,6 +93,7 @@ func Load(env Env, cwd string, host Host) (*Config, error) {
 		Project: loc.Project,
 		Root:    loc.Root,
 		File:    loc.File,
+		FromEnv: loc.FromEnv,
 		// Blank space around the token is not the token: a line end that came along
 		// from a file goes here, as it does around every other value.
 		Token:      strings.TrimSpace(env.Get(EnvToken)),

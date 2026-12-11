@@ -211,6 +211,10 @@ type Location struct {
 	Root     string // the project file's directory; the working directory when there is no file
 	File     string // path of the project file, or empty
 	ClaimTTL string // from the file, unparsed
+
+	// FromEnv says that the environment named the project, not the project file: the
+	// caller chose the backlog on purpose, whatever repository the command runs in.
+	FromEnv bool
 }
 
 // Find resolves the project for a command run in cwd: the name in the environment if
@@ -244,7 +248,7 @@ func Find(env Env, cwd string) (*Location, error) {
 		if !ValidName(name) {
 			return nil, badName(name, EnvProject)
 		}
-		loc.Project = name
+		loc.Project, loc.FromEnv = name, true
 		return loc, nil
 	}
 	if path == "" {

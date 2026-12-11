@@ -113,19 +113,19 @@ func TestFind(t *testing.T) {
 			name: "the environment names the project; the file still supplies the rest",
 			env:  Env{EnvProject: "from-env"},
 			cwd:  "repo/pkg",
-			want: Location{Project: "from-env", Root: "repo", File: "repo/" + file, ClaimTTL: "3d"},
+			want: Location{Project: "from-env", Root: "repo", File: "repo/" + file, ClaimTTL: "3d", FromEnv: true},
 		},
 		{
 			name: "the environment alone is enough",
 			env:  Env{EnvProject: "from-env"},
 			cwd:  "elsewhere",
-			want: Location{Project: "from-env", Root: "elsewhere"},
+			want: Location{Project: "from-env", Root: "elsewhere", FromEnv: true},
 		},
 		{
 			name: "a file without a name is fine when the environment gives one",
 			env:  Env{EnvProject: "from-env"},
 			cwd:  "nameless",
-			want: Location{Project: "from-env", Root: "nameless", File: "nameless/" + file, ClaimTTL: "36h"},
+			want: Location{Project: "from-env", Root: "nameless", File: "nameless/" + file, ClaimTTL: "36h", FromEnv: true},
 		},
 		{
 			name: "comments are allowed",
