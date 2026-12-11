@@ -95,8 +95,15 @@ func TestQueryHostileStatementsAreBounded(t *testing.T) {
 	before := w.snapshot()
 	files := dataDir(t, w.dir)
 
+	stopped := 0
 	for _, c := range hostileStatements {
 		t.Run(c.name, func(t *testing.T) {
+			if c.timesOut {
+				// Each of these runs until the time limit; one is enough for a short run.
+				if stopped++; stopped > 1 && testing.Short() {
+					t.Skip("runs until the time limit stops it")
+				}
+			}
 			start := time.Now()
 			res, e := call[api.QueryResult](a, api.OpQuery, api.QueryArgs{SQL: c.sql, Limit: 1 << 30})
 			took := time.Since(start)

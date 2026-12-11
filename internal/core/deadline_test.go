@@ -129,6 +129,11 @@ func TestDeadlineWhileTheWriteLockIsHeld(t *testing.T) {
 		{api.OpQuery, func(string) any { return api.QueryArgs{SQL: "SELECT count(*) FROM tasks"} }},
 	}
 
+	if testing.Short() {
+		// Every case waits out its deadline; two of each kind show the rule.
+		writes, reads = writes[:2], reads[:2]
+	}
+
 	t.Run("an operation that writes waits no longer than its deadline", func(t *testing.T) {
 		w, a, task := deadlineWorld(t, false)
 		before := w.snapshot()
@@ -370,7 +375,7 @@ func TestDeadlineWhileStatementsRun(t *testing.T) {
 	// A second query behind one that is still running waits no longer than its deadline.
 	running := make(chan error, 1)
 	old := queryTimeout
-	queryTimeout = 2 * time.Second
+	queryTimeout = time.Second
 	defer func() { queryTimeout = old }()
 	go func() {
 		_, err := w.hub.Dispatch(context.Background(), testProject, api.OpQuery, a.meta, json.RawMessage(`{"sql":"`+forever+`"}`))
@@ -442,6 +447,9 @@ func TestDeadlineAlreadyPassed(t *testing.T) {
 // long as the busy timeout. Commands of this process that come meanwhile wait no longer
 // than their own deadlines.
 func TestDeadlineWhileTheStoreIsBeingOpened(t *testing.T) {
+	if testing.Short() {
+		t.Skip("waits two seconds for a store that cannot be opened")
+	}
 	w := newWorld(t)
 	a := w.agent("s1")
 	path := store.Path(w.dir, testProject)
