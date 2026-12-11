@@ -40,10 +40,11 @@ func readFixInitCore(t *testing.T, x *testCLI, state api.PrimeResult) {
 		}
 		cfg := x.Opened[len(x.Opened)-1]
 		if cfg.Server == "" {
-			if err := os.MkdirAll(cfg.DataDir, 0o700); err != nil {
+			path := project.StorePath(cfg.DataDir, cfg.Project)
+			if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 				t.Fatal(err)
 			}
-			f, err := os.OpenFile(filepath.Join(cfg.DataDir, cfg.Project+".db"), os.O_CREATE|os.O_WRONLY, 0o600)
+			f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY, 0o600)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -92,7 +93,7 @@ func TestInitTwiceThenRemove(t *testing.T) {
 	x := newTestCLI(t)
 	repo := readFixInitRepo(t, x)
 	dataDir := x.Env[project.EnvDataDir]
-	store := filepath.Join(dataDir, "myrepo.db")
+	store := project.StorePath(dataDir, "myrepo")
 	readFixInitCore(t, x, api.PrimeResult{})
 	rulesNote := "           lets Codex run `" + brand.Name + "` outside its sandbox without asking; `" + brand.Cmd("init", "--no-allow") + "` sets up without it\n"
 	paths := readFixInitPaths()
@@ -367,7 +368,7 @@ func TestInitSaysWhatTheStoreHolds(t *testing.T) {
 			x := newTestCLI(t)
 			readFixInitRepo(t, x)
 			readFixInitCore(t, x, tt.state)
-			store := filepath.Join(x.Env[project.EnvDataDir], "p.db")
+			store := project.StorePath(x.Env[project.EnvDataDir], "p")
 			if tt.exists {
 				if err := os.MkdirAll(filepath.Dir(store), 0o700); err != nil {
 					t.Fatal(err)
@@ -719,7 +720,7 @@ func TestInitRemoveSaysWhereTheStoreIs(t *testing.T) {
 			if r := x.run(args...); r.Code != api.ExitOK {
 				t.Fatalf("init: exit %d, stderr %q", r.Code, r.Stderr)
 			}
-			store := filepath.Join(x.Env[project.EnvDataDir], "p.db")
+			store := project.StorePath(x.Env[project.EnvDataDir], "p")
 			if !tt.used {
 				if err := os.Remove(store); err != nil {
 					t.Fatal(err)

@@ -276,11 +276,11 @@ func initConfig(c *Context, root, name, server string) (*project.Config, error) 
 	return project.Load(env, root, c.app.host())
 }
 
-// initStorePath is where a project's local store lives: one file per project in the
-// data directory (DESIGN section 2). The store itself belongs to the core; the command
-// line only needs the path to tell a person where their work is.
+// initStorePath is where a project's local store lives (project.StorePath, the same
+// file the core opens). The store itself belongs to the core; the command line only
+// needs the path to tell a person where their work is.
 func initStorePath(dataDir, name string) string {
-	return filepath.Join(dataDir, name+".db")
+	return project.StorePath(dataDir, name)
 }
 
 // initStore opens the backlog once, with the operation every session starts with. That
