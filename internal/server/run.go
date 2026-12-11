@@ -52,6 +52,9 @@ type Config struct {
 
 	// Dispatcher replaces the core. Tests use it; leave it nil otherwise.
 	Dispatcher Dispatcher
+
+	// AllowQuery lets the query operation run (Options.AllowQuery).
+	AllowQuery bool
 }
 
 // Run serves until ctx is done, then stops accepting, lets requests in flight finish
@@ -90,7 +93,7 @@ func Run(ctx context.Context, cfg Config) error {
 	if tcp, ok := ln.Addr().(*net.TCPAddr); ok {
 		loopback = tcp.IP.IsLoopback()
 	}
-	h, err := NewHandler(d, Options{Tokens: cfg.Tokens, Loopback: loopback, Logf: cfg.Logf})
+	h, err := NewHandler(d, Options{Tokens: cfg.Tokens, Loopback: loopback, Logf: cfg.Logf, AllowQuery: cfg.AllowQuery})
 	if err != nil {
 		ln.Close()
 		return err

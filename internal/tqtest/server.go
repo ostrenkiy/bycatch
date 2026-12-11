@@ -38,10 +38,11 @@ func (b *lockedBuffer) String() string {
 	return b.buf.String()
 }
 
-// startServer runs `serve --addr 127.0.0.1:0 --data <dir>` with a token and the world's
-// clock file in its environment, waits for the line that says where it listens, and
-// arranges for the server to be stopped, and checked, when the test ends.
-func (w *World) startServer() {
+// startServer runs `serve --addr 127.0.0.1:0 --data <dir>`, with --allow-query when
+// allowQuery is set, with a token and the world's clock file in its environment, waits
+// for the line that says where it listens, and arranges for the server to be stopped,
+// and checked, when the test ends.
+func (w *World) startServer(allowQuery bool) {
 	w.t.Helper()
 	token, err := randomToken()
 	if err != nil {
@@ -49,7 +50,11 @@ func (w *World) startServer() {
 	}
 	w.Token = token
 
-	cmd := exec.Command(w.bin, "serve", "--addr", "127.0.0.1:0", "--data", w.DataDir)
+	args := []string{"serve", "--addr", "127.0.0.1:0", "--data", w.DataDir}
+	if allowQuery {
+		args = append(args, "--allow-query")
+	}
+	cmd := exec.Command(w.bin, args...)
 	cmd.Dir = w.root
 	env := w.baseEnv()
 	env[project.EnvServeTokens] = token

@@ -20,34 +20,35 @@ func init() {
 			f.String("addr", server.DefaultAddr, "")
 			f.String("token-file", "", "")
 			f.String("data", "", "")
+			f.Bool("allow-query", false, "")
 		},
 		Run: runServe,
 	})
 }
 
 const serveHelp = `usage: {cmd} serve [--addr HOST:PORT] [--token-file FILE] [--data DIR]
+       [--allow-query]
 
 Serves every project in the data directory over HTTP until interrupted.
-Clients set {env:SERVER} and {env:TOKEN} in their environment; {file}
-cannot name a server.
+Clients set {env:SERVER} and {env:TOKEN}; {file} cannot name a server.
 
   --addr HOST:PORT   where to listen (default 127.0.0.1:7878; port 0 picks one)
   --token-file FILE  accepted bearer tokens, one per line (# starts a comment)
-  --data DIR         the data directory (default: the same as local mode);
-                     each project's store has a directory of its own in it
+  --data DIR         the data directory (default: the same as local mode)
+  --allow-query      also run query (refused otherwise: one statement can
+                     exhaust the server's memory, and any token holder may)
 
 Tokens also come from {env:SERVE_TOKENS}, comma separated; never from the
-command line. With none configured, one is generated and printed once on
-stderr. Tokens gate access to the server; identity is self-declared.
+command line. With none, one is generated and printed once on stderr.
+Tokens gate access to the server; identity is self-declared.
 
 When ready it prints "listening on http://HOST:PORT" (with --json one line,
 {"listening":"http://HOST:PORT"}). GET /healthz answers ok without a token.
 
-There is no TLS, and a client does not send its token over plain http to
-another machine: reach the server through https (a reverse proxy in front of
-it) or through a tunnel to localhost. On a loopback address the server
-answers only to the Host header of that address, which keeps web pages out:
-a proxy in front of it has to send that one, not the name it was called by.
+No TLS, and a client sends its token over plain http only to a loopback
+address: use https (a reverse proxy) or a tunnel to localhost. On loopback
+the server answers only to the Host header of that address, so a proxy has
+to send that one, not the name it was called by.
 `
 
 func runServe(c *Context) error {
@@ -93,6 +94,9 @@ func runServe(c *Context) error {
 		Tokens:  tokens,
 		Clock:   c.app.clock(),
 		Version: Version,
+		// query runs only when asked for: on a server any token holder could send a
+		// statement that exhausts its memory.
+		AllowQuery: c.Bool("allow-query"),
 		Ready: func(url string) {
 			if c.JSON {
 				ready = c.PrintJSON(struct {

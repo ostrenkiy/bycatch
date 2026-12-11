@@ -52,6 +52,11 @@ type Options struct {
 	// Logf reports failures of the server itself (internal errors, panics). It never
 	// receives a token or a request body. nil discards.
 	Logf func(format string, args ...any)
+
+	// AllowQuery lets the query operation run. Without it query is refused: one
+	// statement written to hold many values can exhaust the server's memory, and any
+	// holder of a token could send it.
+	AllowQuery bool
 }
 
 // StatusFor maps an error class to its HTTP status. The client goes by the class in the
@@ -78,6 +83,7 @@ type handler struct {
 	tokens tokenSet
 	ops    map[string]bool
 	logf   func(format string, args ...any)
+	query  bool // the query operation runs (Options.AllowQuery)
 }
 
 // NewHandler returns the HTTP handler for d.
@@ -86,7 +92,7 @@ func NewHandler(d Dispatcher, opts Options) (http.Handler, error) {
 	if err != nil {
 		return nil, err
 	}
-	h := &handler{d: d, tokens: tokens, ops: map[string]bool{}, logf: opts.Logf}
+	h := &handler{d: d, tokens: tokens, ops: map[string]bool{}, logf: opts.Logf, query: opts.AllowQuery}
 	if h.logf == nil {
 		h.logf = func(string, ...any) {}
 	}
@@ -238,6 +244,10 @@ func (h *handler) operation(w http.ResponseWriter, r *http.Request) {
 			Hint("the client may be newer than the server: compare %s on both", brand.Cmd("version")))
 		return
 	}
+	if op == api.OpQuery && !h.query {
+		writeError(w, StatusFor(api.CodeRefused), queryRefused())
+		return
+	}
 
 	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, MaxBodyBytes))
 	if err != nil {
@@ -352,4 +362,14 @@ func writeError(w http.ResponseWriter, status int, e *api.Error) {
 	setJSONHeaders(w)
 	w.WriteHeader(status)
 	w.Write(buf.Bytes())
+}
+
+// queryRefused is the answer to query on a server that was not started with
+// --allow-query. SQL is checked for being read-only, not for what it costs: one
+// statement can be written to build values without end, and on a server any holder of
+// a token could send it. Where the store is, a query costs only the one who runs it.
+func queryRefused() *api.Error {
+	return api.Errorf(api.CodeRefused, "this server does not run query: one statement can be written to hold enough values to exhaust its memory").
+		Hint("on the machine that holds the store, run the query with %s unset: %s", brand.Env("SERVER"), brand.Cmd("query", `"SELECT ..."`)).
+		Hint("or restart the server with %s", brand.Cmd("serve", "--allow-query"))
 }

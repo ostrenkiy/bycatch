@@ -123,6 +123,13 @@ func (w *World) StorePath() string { return project.StorePath(w.DataDir, w.Proje
 // test's temporary directory, and a server it starts is stopped when the test ends.
 func NewWorld(t testing.TB, mode Mode) *World {
 	t.Helper()
+	return newWorld(t, mode, true)
+}
+
+// newWorld is NewWorld with the choice of whether a served world's server runs query
+// (serve --allow-query). The scenarios use query in both modes, so NewWorld allows it.
+func newWorld(t testing.TB, mode Mode, allowQuery bool) *World {
+	t.Helper()
 	root := t.TempDir()
 	// The temp dir may be reached through a symlink (/var and /private/var on macOS);
 	// resolve it so paths the binary prints compare equal to paths the test builds.
@@ -147,7 +154,7 @@ func NewWorld(t testing.TB, mode Mode) *World {
 	w.writeClock()
 	if mode == Served {
 		w.clientData = filepath.Join(root, "client-data")
-		w.startServer()
+		w.startServer(allowQuery)
 	}
 	return w
 }

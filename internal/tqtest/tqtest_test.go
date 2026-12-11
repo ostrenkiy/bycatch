@@ -519,3 +519,30 @@ func TestModeString(t *testing.T) {
 		t.Errorf("safeName of nothing = %q", got)
 	}
 }
+
+// A server started without --allow-query refuses query, as refused (exit 5), with
+// hints that say where query runs; every other operation it still serves. Local mode
+// runs query as before.
+func TestServerWithoutAllowQuery(t *testing.T) {
+	w := newWorld(t, Served, false)
+	a := w.Actor("ana", "person", "s-1")
+	a.Run("add", "Write the release notes", "--done-when", "the notes are in the repo").OK()
+	a.Run("ready").OK()
+	a.Run("export").OK()
+
+	r := a.JSON(nil, "query", "SELECT ref FROM tasks").Exit(api.ExitRefused)
+	e := r.Err()
+	if e == nil || e.Code != api.CodeRefused || !strings.Contains(e.Message, "this server does not run query") {
+		t.Fatalf("query on a server without --allow-query: %+v\n%s", e, r.Stdout)
+	}
+	joined := strings.Join(e.Hints, "\n")
+	if !strings.Contains(joined, project.EnvServer+" unset") || !strings.Contains(joined, brand.Cmd("serve", "--allow-query")) {
+		t.Errorf("the hints do not say where query runs: %q", e.Hints)
+	}
+
+	// Local mode is unchanged, and so is a server started with the flag.
+	for _, mode := range []Mode{Local, Served} {
+		w := NewWorld(t, mode)
+		w.Actor("ana", "person", "s-1").Run("query", "SELECT ref FROM tasks").OK()
+	}
+}
