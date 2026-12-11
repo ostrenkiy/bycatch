@@ -39,10 +39,6 @@ type Command struct {
 	// NeverFail makes the process exit 0 whatever happens, with at most one line on
 	// stderr: a harness session must not fail because its backlog is unreachable.
 	NeverFail bool
-
-	// Unbuilt marks a placeholder. Its Run is called without parsing the arguments, so
-	// whatever was typed gets the same "not built yet" answer.
-	Unbuilt bool
 }
 
 // commandOrder is the order of the root help and of DESIGN section 7: setup, the

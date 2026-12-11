@@ -277,18 +277,6 @@ func (a *App) runCommand(ctx context.Context, cmd *Command, args []string, out *
 
 	f := flagSet(cmd)
 	c.flags = f
-	if cmd.Unbuilt {
-		// Nothing is parsed for a placeholder: whatever was typed, the answer is the same.
-		c.JSON = !cmd.NoJSON && wantsJSON(args)
-		out.setJSON(c.JSON)
-		for _, arg := range args {
-			if arg == "-h" || arg == "--help" {
-				return a.help(out, cmd.Name, commandHelp(cmd))
-			}
-		}
-		return a.finish(c, out, stderr, cmd.Run(c))
-	}
-
 	p := prepass(args, f)
 	out.setJSON(p.json)
 	c.JSON = p.json

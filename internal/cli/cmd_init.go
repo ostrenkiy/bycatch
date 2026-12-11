@@ -59,9 +59,11 @@ func runInit(c *Context) error {
 	remove := c.Bool("remove")
 	opts := setup.Options{
 		Project: strings.TrimSpace(c.Str("project")),
-		Server:  strings.TrimSpace(c.Str("server")),
 		NoAllow: c.Bool("no-allow"),
 	}
+	// setup no longer writes a server's address, so the flag's value stays here; the
+	// flag itself goes in the next stage.
+	server := strings.TrimSpace(c.Str("server"))
 	if err := c.Err(); err != nil {
 		return err
 	}
@@ -90,17 +92,17 @@ func runInit(c *Context) error {
 		}
 		return initRemove(c, opts)
 	}
-	return initInstall(c, opts)
+	return initInstall(c, opts, server)
 }
 
 // initInstall sets the directory up and then makes sure its backlog can be opened.
-func initInstall(c *Context, opts setup.Options) error {
+func initInstall(c *Context, opts setup.Options, server string) error {
 	top, err := initPlace(c, false)
 	if err != nil {
 		return err
 	}
-	if opts.Server != "" {
-		if _, err := project.CleanServerURL(opts.Server, "--server"); err != nil {
+	if server != "" {
+		if _, err := project.CleanServerURL(server, "--server"); err != nil {
 			return err
 		}
 	}
@@ -108,7 +110,7 @@ func initInstall(c *Context, opts setup.Options) error {
 	// value, a project file that does not parse, no place for the store) is found
 	// before a byte is written. The project's name is not known yet, so a stand-in
 	// takes its place.
-	pre, err := initConfig(c, c.Dir, "precheck", opts.Server)
+	pre, err := initConfig(c, c.Dir, "precheck", server)
 	if err != nil {
 		return err
 	}

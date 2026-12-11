@@ -164,8 +164,6 @@
 // Two engineers add commands to this package at the same time, so an identifier that
 // serves one command carries that command's name (queryHelp, runQuery, queryCell).
 // Shared helpers live in the files without a cmd_ prefix and are not edited per command.
-// A registered command that is not written yet has Unbuilt set and notBuilt as its Run;
-// both go when the command is written.
 //
 // # Tests
 //
