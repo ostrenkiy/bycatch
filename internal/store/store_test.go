@@ -232,8 +232,8 @@ func TestBusyIsClassifiedByCode(t *testing.T) {
 		t.Fatalf("IsBusy(%v) = false", busy)
 	}
 	var ae *api.Error
-	if got := wrap(fmt.Errorf("claim: %w", busy)); !errors.As(got, &ae) || ae.Code != api.CodeUnavailable {
-		t.Errorf("wrap(busy) = %#v, want unavailable", got)
+	if got := Classify(ctx, fmt.Errorf("claim: %w", busy)); !errors.As(got, &ae) || ae.Code != api.CodeUnavailable {
+		t.Errorf("Classify(busy) = %#v, want unavailable", got)
 	}
 	if IsBusy(errors.New("database is locked (5) (SQLITE_BUSY)")) {
 		t.Error("IsBusy matched on message text")

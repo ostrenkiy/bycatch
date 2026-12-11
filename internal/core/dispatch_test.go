@@ -470,7 +470,7 @@ func TestCoreAndStoreImports(t *testing.T) {
 			"github.com/ostrenkiy/tq/internal/store"),
 		"../store": set("context", "database/sql", "embed", "errors", "fmt", "net/url", "os", "path/filepath", "strings",
 			"sync/atomic", "time", "modernc.org/sqlite", "modernc.org/sqlite/lib",
-			"github.com/ostrenkiy/tq/internal/api"),
+			"github.com/ostrenkiy/tq/internal/api", "github.com/ostrenkiy/tq/internal/brand"),
 	}
 	for dir, ok := range allowed {
 		entries, err := os.ReadDir(dir)
