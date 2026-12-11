@@ -13,6 +13,16 @@ func showNames(a *api.ShowArgs) []int64 {
 	return nil
 }
 
+// checkShow refuses what show's arguments alone show to be wrong, before the holder's
+// claim is renewed for looking.
+func checkShow(a *api.ShowArgs) error {
+	prefix, n, err := api.ParseID(a.ID, 0)
+	if err != nil || prefix != api.PrefixTask {
+		return err
+	}
+	return checkBriefArgs(n, a.MaxTokens, a.Notes)
+}
+
 // show returns one task as a brief, one question, or one lesson, by the id's prefix.
 func (c *opCtx) show(a *api.ShowArgs) (*api.ShowResult, error) {
 	prefix, n, err := api.ParseID(a.ID, 0)
@@ -53,8 +63,8 @@ const defaultReadyLimit = 10
 // ready lists the queue in hand-out order (rule 3). The rows, the total and the queue
 // counts all come from the one pass over the open tasks.
 func (c *opCtx) ready(a *api.ReadyArgs) (*api.ReadyResult, error) {
-	if a.Limit < 0 {
-		return nil, usage("a limit cannot be negative").Hint("leave --limit out for the default of %d", defaultReadyLimit)
+	if err := checkReady(a); err != nil {
+		return nil, err
 	}
 	limit := a.Limit
 	if limit == 0 {
@@ -91,4 +101,11 @@ func (c *opCtx) ready(a *api.ReadyArgs) (*api.ReadyResult, error) {
 		}
 	}
 	return res, nil
+}
+
+func checkReady(a *api.ReadyArgs) error {
+	if a.Limit < 0 {
+		return usage("a limit cannot be negative").Hint("leave --limit out for the default of %d", defaultReadyLimit)
+	}
+	return nil
 }

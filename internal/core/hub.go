@@ -12,9 +12,11 @@
 //   - a write operation runs entirely inside one immediate transaction: the sweep that
 //     releases expired claims, then the operation itself, which renews the caller's
 //     claim on each task as it names it;
-//   - a read operation first makes one cheap check and opens a short write transaction
-//     only when a claim has expired or a named claim wants renewing, then runs all its
-//     statements in one read transaction, so it sees one snapshot;
+//   - a read operation is first refused for what its arguments alone show to be wrong
+//     (its check function in the ops table), so that a refused read writes nothing;
+//     then it makes one cheap check and opens a short write transaction only when a
+//     claim has expired or a named claim wants renewing, then runs all its statements
+//     in one read transaction, so it sees one snapshot;
 //   - a detached operation gets the same sweep and then no transaction at all: it brings
 //     its own connection (the read-only one, for query).
 //
@@ -27,7 +29,8 @@
 //
 // Write a method on *opCtx that takes a pointer to the operation's api.XArgs and returns
 // a pointer to its api.XResult, and add one line to the ops table in ops.go: writeOp,
-// readOp or detachedOp around the method. Dispatch does the rest: an operation of
+// readOp or detachedOp around the method (the latter two with the function that checks
+// the arguments before anything is swept or renewed). Dispatch does the rest: an operation of
 // api.Ops that has no line answers "not implemented yet". Inside the method:
 //
 //   - c.taskArg parses a task id from the arguments and records that the caller named
@@ -226,6 +229,11 @@ func (h *Hub) Dispatch(ctx context.Context, project, op string, meta api.Meta, a
 			return err
 		})
 	default:
+		// Arguments that can be refused without the store are refused before the
+		// upkeep, which is committed by itself: a refused operation writes nothing.
+		if err = spec.check(a); err != nil {
+			break
+		}
 		now := h.opts.Clock.Now().Unix()
 		named := spec.names(a)
 		if err = h.upkeep(ctx, p, meta, now, named); err != nil {

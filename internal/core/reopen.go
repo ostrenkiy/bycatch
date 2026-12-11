@@ -222,9 +222,18 @@ func (c *opCtx) undo(t *taskRow, because string) (*api.ReopenResult, error) {
 	if s := d.Into; s != 0 {
 		res.Undid, data.Undid, data.Into = evMerge, evMerge, s
 		summary = fmt.Sprintf("merge into %s undone by %s", ref(s), short(c.meta.Session))
+		// The alias goes, unless another report under the same title is still part of
+		// the survivor: a task still merged into it, or a report folded into it with
+		// add --dup-of. Those found the alias there and recorded none of their own.
 		if d.Alias != "" {
-			if _, err := c.dropTags(s, "alias", []string{d.Alias}); err != nil {
+			needed, err := c.aliasStillNeeded(s, t.ID, d.Alias)
+			if err != nil {
 				return nil, err
+			}
+			if !needed {
+				if _, err := c.dropTags(s, "alias", []string{d.Alias}); err != nil {
+					return nil, err
+				}
 			}
 		}
 		// Each link the merge moved goes back, if the survivor still has it.
@@ -273,3 +282,34 @@ func (c *opCtx) undo(t *taskRow, because string) (*api.ReopenResult, error) {
 	}
 	return res, nil
 }
+
+// aliasStillNeeded reports whether a survivor's alias is the title of a report other
+// than the given task that is still folded into it: a task merged into it, or a report
+// added to it with --dup-of (the survivor's own add_dup events).
+func (c *opCtx) aliasStillNeeded(survivor, except int64, alias string) (bool, error) {
+	merged, err := c.exists(sqlMergedUnderTitle, survivor, except, alias)
+	if err != nil || merged {
+		return merged, err
+	}
+	folds, err := c.taskEvents(survivor, `op = 'add_dup'`, false, 0)
+	if err != nil {
+		return false, err
+	}
+	for _, ev := range folds {
+		var d addDupData
+		if err := ev.decode(&d); err != nil {
+			return false, err
+		}
+		if d.Title == alias {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+// sqlMergedUnderTitle finds a task, other than ?2, that is merged into ?1 and has the
+// title ?3. No index leads from a survivor to what was merged into it, so this reads the
+// canceled tasks, and only them; undoing a merge is rare enough for that.
+const sqlMergedUnderTitle = `
+SELECT 1 FROM task INDEXED BY task_status
+ WHERE status = 'canceled' AND dup_of = ?1 AND id <> ?2 AND title = ?3 LIMIT 1`

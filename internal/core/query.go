@@ -37,6 +37,30 @@ const (
 // see the timeout work without waiting for it.
 var queryTimeout = 5 * time.Second
 
+// checkQuery refuses what can be told from the arguments: a negative limit, and text
+// that is not one reading statement of a size the operation takes.
+func checkQuery(a *api.QueryArgs) error {
+	_, err := queryStatement(a)
+	return err
+}
+
+// queryStatement checks the arguments of query and returns the statement to run.
+func queryStatement(a *api.QueryArgs) (string, error) {
+	if a.Limit < 0 {
+		return "", usage("a limit cannot be negative").Hint("leave --limit out for the default of %d rows", defaultQueryLimit)
+	}
+	stmt, err := singleStatement(a.SQL)
+	if err != nil {
+		return "", err
+	}
+	if len(stmt) > store.QueryStatementLimit {
+		return "", usage("the statement is %d bytes long; %s takes one of at most %d", len(stmt), cmd("query"), store.QueryStatementLimit).
+			Hint("ask for less in one statement: name the columns and narrow the rows with a WHERE").
+			Hint("a long list of ids fits in several statements, a few hundred ids each")
+	}
+	return stmt, nil
+}
+
 // query runs one read-only statement that the tool did not write, over the documented
 // views. Three things keep it from changing anything. The statement must be a single
 // SELECT, WITH or VALUES: a driver handed two statements runs both, so what follows the
@@ -56,21 +80,13 @@ var queryTimeout = 5 * time.Second
 // It is a detached operation: the sweep has run, and there is no transaction of the
 // store's own around it.
 func (c *opCtx) query(a *api.QueryArgs) (*api.QueryResult, error) {
-	if a.Limit < 0 {
-		return nil, usage("a limit cannot be negative").Hint("leave --limit out for the default of %d rows", defaultQueryLimit)
+	stmt, err := queryStatement(a)
+	if err != nil {
+		return nil, err
 	}
 	limit := a.Limit
 	if limit == 0 {
 		limit = defaultQueryLimit
-	}
-	stmt, err := singleStatement(a.SQL)
-	if err != nil {
-		return nil, err
-	}
-	if len(stmt) > store.QueryStatementLimit {
-		return nil, usage("the statement is %d bytes long; %s takes one of at most %d", len(stmt), cmd("query"), store.QueryStatementLimit).
-			Hint("ask for less in one statement: name the columns and narrow the rows with a WHERE").
-			Hint("a long list of ids fits in several statements, a few hundred ids each")
 	}
 	db, err := c.proj.queryDB(c.ctx)
 	if err != nil {

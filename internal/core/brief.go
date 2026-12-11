@@ -36,15 +36,24 @@ const (
 // as a release does; an undo reopens just as a reopen does.
 var historyOps = []string{evClaim, evRelease, evExpire, evPark, evSplit, evCheckFailed, evReopen, evUndo}
 
+// checkBriefArgs refuses a token budget or a notes argument that no brief can be built
+// with.
+func checkBriefArgs(task int64, maxTokens, notes int) error {
+	switch {
+	case maxTokens < 0:
+		return usage("a token budget cannot be negative").Hint("leave --max-tokens out for the default of %d", defaultBriefTokens)
+	case notes < -1:
+		return usage("--notes takes a count or \"all\"").Hint("%s", cmd("show", ref(task), "--notes", "all"))
+	}
+	return nil
+}
+
 // brief builds the brief of a task within a token budget. notes is the caller's notes
 // argument: 0 for the default, a positive number to list at most that many, -1 to list
 // all of them and exempt them from the budget.
 func (c *opCtx) brief(t *taskRow, maxTokens, notes int) (*api.Brief, error) {
-	switch {
-	case maxTokens < 0:
-		return nil, usage("a token budget cannot be negative").Hint("leave --max-tokens out for the default of %d", defaultBriefTokens)
-	case notes < -1:
-		return nil, usage("--notes takes a count or \"all\"").Hint("%s", cmd("show", ref(t.ID), "--notes", "all"))
+	if err := checkBriefArgs(t.ID, maxTokens, notes); err != nil {
+		return nil, err
 	}
 	if maxTokens == 0 {
 		maxTokens = defaultBriefTokens

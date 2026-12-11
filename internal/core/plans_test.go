@@ -58,6 +58,7 @@ func TestQueryPlansDoNotScanTables(t *testing.T) {
 		{name: "a lesson's tags, for its full-text row", sql: sqlLessonTags, args: []any{1}, noSort: true},
 		{name: "children", sql: `SELECT id FROM task INDEXED BY task_parent WHERE parent_id = ? AND status IN ('open','active') ORDER BY id`, args: []any{1}},
 		{name: "live blockers", sql: `SELECT b.id FROM link l CROSS JOIN task b ON b.id = l.src WHERE l.kind = 'blocks' AND l.dst = ? AND b.status IN ('open','active') ORDER BY b.id`, args: []any{1}},
+		{name: "undo of a merge: another task merged under the same title", sql: sqlMergedUnderTitle, args: []any{1, 2, "t"}},
 		{name: "active count", sql: `SELECT count(*) FROM task INDEXED BY task_status WHERE status = 'active'`},
 		{name: "tasks held by others", sql: `SELECT id, priority, created_at FROM task INDEXED BY task_status WHERE status = 'active' AND claim_session <> ?`, args: []any{"s"}},
 		// groom, digest and prime. The suspect table is read whole: it holds only the

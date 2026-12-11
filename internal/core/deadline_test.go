@@ -329,7 +329,7 @@ func TestDeadlineWhileStatementsRun(t *testing.T) {
 	ops["test_slow_read"] = readOp(func(c *opCtx, _ *none) (*none, error) {
 		_, err := c.ints(forever)
 		return &none{}, err
-	}, nil)
+	}, nil, nil)
 	// One that swallows the error of the statement that was stopped, as a careless
 	// operation might, and goes on to commit.
 	ops["test_late_commit"] = writeOp(func(c *opCtx, _ *none) (*none, error) {

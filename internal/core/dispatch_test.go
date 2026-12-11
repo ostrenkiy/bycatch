@@ -261,7 +261,7 @@ func TestDispatchUnplannedFailures(t *testing.T) {
 		ops["test_error"] = readOp(func(c *opCtx, _ *none) (*none, error) {
 			_, err := c.ints(`SELECT no_such_column FROM task`)
 			return nil, err
-		}, nil)
+		}, nil, nil)
 		defer delete(ops, "test_error")
 		_, err := dispatch(t, w.hub, testProject, "test_error", agentMeta, `{}`)
 		if err == nil || err.Code != api.CodeInternal || !strings.Contains(err.Message, "no_such_column") || err.Retryable {

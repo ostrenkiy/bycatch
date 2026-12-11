@@ -36,13 +36,20 @@ const sourceResume = "resume"
 // prime returns the session briefing. It only reads: it names no task, so it renews no
 // claim; the session-start hook does that.
 func (c *opCtx) prime(a *api.PrimeArgs) (*api.PrimeResult, error) {
-	switch {
-	case a.Limit < 0:
-		return nil, usage("a limit cannot be negative").Hint("leave --limit out for the default of %d", defaultPrimeReady)
-	case a.MaxTokens < 0:
-		return nil, usage("a token budget cannot be negative").Hint("leave --max-tokens out for the default of %d", defaultPrimeTokens)
+	if err := checkPrime(a); err != nil {
+		return nil, err
 	}
 	return c.briefing(a.Limit, a.MaxTokens)
+}
+
+func checkPrime(a *api.PrimeArgs) error {
+	switch {
+	case a.Limit < 0:
+		return usage("a limit cannot be negative").Hint("leave --limit out for the default of %d", defaultPrimeReady)
+	case a.MaxTokens < 0:
+		return usage("a token budget cannot be negative").Hint("leave --max-tokens out for the default of %d", defaultPrimeTokens)
+	}
+	return nil
 }
 
 // sessionStart is what the session-start hook runs (rule 2). A session that starts is

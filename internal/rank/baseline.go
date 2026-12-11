@@ -73,7 +73,7 @@ func (baseline) Duplicates(ctx context.Context, q Queryer, d Draft, closedSince 
 		return nil, nil
 	}
 	rows, err := q.QueryContext(ctx, `
-SELECT t.id, t.title, s.tags
+SELECT t.id, t.title
   FROM task_search s JOIN task t ON t.id = s.rowid
  WHERE task_search MATCH ?
    AND t.id <> ?
@@ -82,29 +82,71 @@ SELECT t.id, t.title, s.tags
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-	var out []Match
+	type found struct {
+		id    int64
+		title string
+	}
+	var cands []found
 	for rows.Next() {
-		var id int64
-		var title, tags string
-		if err := rows.Scan(&id, &title, &tags); err != nil {
+		var f found
+		if err := rows.Scan(&f.id, &f.title); err != nil {
+			rows.Close()
 			return nil, err
 		}
-		score, shared := overlap(ws, words(title+" "+tags))
+		cands = append(cands, f)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	var out []Match
+	for _, f := range cands {
+		// The report is scored against the title, against the title with the task's
+		// keywords, labels and paths, and against each alias by itself; the best
+		// score counts. An alias is another report's wording of the same work: joined
+		// to the title it would only dilute both, and every report folded into a
+		// task would make the next match weaker.
+		aliases, others, err := tagsOf(ctx, q, f.id)
+		if err != nil {
+			return nil, err
+		}
+		score, shared := overlap(ws, words(f.title))
+		for _, text := range append([]string{f.title + " " + strings.Join(others, " ")}, aliases...) {
+			if s, sh := overlap(ws, words(text)); s > score {
+				score, shared = s, sh
+			}
+		}
 		if score <= 0 {
 			continue
 		}
-		m := Match{TaskID: id, Score: score, Strong: score >= 0.6}
+		m := Match{TaskID: f.id, Score: score, Strong: score >= 0.6}
 		if len(shared) > 0 {
 			m.Reasons = []string{"shared words: " + strings.Join(shared, ", ")}
 		}
 		out = append(out, m)
 	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].Score > out[j].Score })
 	return out, nil
+}
+
+// tagsOf returns a task's aliases, and its other tags (keywords, labels, paths).
+func tagsOf(ctx context.Context, q Queryer, task int64) (aliases, others []string, err error) {
+	rows, err := q.QueryContext(ctx, `SELECT kind, value FROM tag WHERE task_id = ? ORDER BY kind, value`, task)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var kind, value string
+		if err := rows.Scan(&kind, &value); err != nil {
+			return nil, nil, err
+		}
+		if kind == "alias" {
+			aliases = append(aliases, value)
+		} else {
+			others = append(others, value)
+		}
+	}
+	return aliases, others, rows.Err()
 }
 
 func (baseline) Lessons(ctx context.Context, q Queryer, d Draft, limit int) ([]int64, error) {
