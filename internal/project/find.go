@@ -259,7 +259,11 @@ func Find(env Env, cwd string) (*Location, error) {
 
 // nearestFile walks up from dir and returns the first project file it meets, or "".
 // Whatever bears the file's name and is not a directory is that file: a pipe or a
-// device there is ReadFile's to refuse, not something to walk past.
+// device there is ReadFile's to refuse, not something to walk past. Neither is a link
+// under that name whose target is missing or out of reach. To a look through the link
+// nothing is there, and the search would go on to the project file of a directory
+// further up and work on that backlog without a word: so the name itself is looked at
+// as well.
 func nearestFile(dir string) (string, error) {
 	for {
 		path := filepath.Join(dir, brand.ProjectFile())
@@ -267,11 +271,18 @@ func nearestFile(dir string) (string, error) {
 		switch {
 		case err == nil && !info.IsDir():
 			return path, nil
-		case err != nil && !errors.Is(err, fs.ErrNotExist) && !errors.Is(err, fs.ErrPermission):
-			// A directory that cannot be listed further up is not ours to judge, but any
-			// other failure (an I/O error, a loop of links) should not read as "no project".
+		case errors.Is(err, fs.ErrNotExist) || errors.Is(err, fs.ErrPermission):
+			// Nothing by that name, or a directory further up that may not be looked
+			// into, which is not ours to judge: the walk goes on, unless the name is
+			// there and is a link.
+			if link, lerr := os.Lstat(path); lerr == nil && link.Mode()&fs.ModeSymlink != 0 {
+				return "", deadLink(path, err)
+			}
+		case err != nil:
+			// Any other failure (an I/O error, a loop of links) should not read as "no
+			// project" either.
 			return "", api.Errorf(api.CodeInternal, "cannot look for %s: %v", showPath(path), reason(err)).
-				Hint("look at what is at that path, a link that leads nowhere for instance, and repair or remove it")
+				Hint("look at what is at that path, a link that leads back to itself for instance, and repair or remove it")
 		}
 		parent := filepath.Dir(dir)
 		if parent == dir {
@@ -279,6 +290,26 @@ func nearestFile(dir string) (string, error) {
 		}
 		dir = parent
 	}
+}
+
+// deadLink is the error for a project file that is a link to something that is not
+// there or cannot be reached; err is what following the link came to. The part of a
+// checkout it points into was not fetched (a submodule, a sparse checkout), or the link
+// was committed on another machine with a path of that machine. Like everything else
+// under the file's name it is refused, never skipped.
+func deadLink(path string, err error) error {
+	to := "a file"
+	if target, rerr := os.Readlink(path); rerr == nil {
+		to = showPath(target)
+	}
+	if errors.Is(err, fs.ErrPermission) {
+		return api.Errorf(api.CodeUsage, "%s is a link to %s, which the user who runs the command may not reach, so no project file was read", showPath(path), to).
+			Hint("check the permissions of the directories on the way to what the link points to").
+			Hint("or replace the link with a plain text file that holds one line such as %s = \"myrepo-3fa9\"", keyProject)
+	}
+	return api.Errorf(api.CodeUsage, "%s is a link to %s, which is not there, so no project file was read", showPath(path), to).
+		Hint("fetch what the link points into, a submodule or a part of the checkout that was left out for instance").
+		Hint("or replace the link with a plain text file that holds one line such as %s = \"myrepo-3fa9\"", keyProject)
 }
 
 // notFound is the error for a directory that belongs to no project. Its hints say where

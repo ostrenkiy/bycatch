@@ -494,6 +494,131 @@ func TestProjectFileIsASmallRegularFile(t *testing.T) {
 	})
 }
 
+// DESIGN section 2: nothing ever falls back to a default backlog. Whatever stands under
+// the project file's name is that file, refused if it cannot be one and never skipped.
+// A link whose target is missing is the case that is easy to get wrong: a look through
+// the link says that nothing is there, and the search would walk on to the project file
+// of a directory further up and work on that backlog without a word. A checkout whose
+// project file is a link into a part that was not fetched (a submodule, a sparse
+// checkout), inside a larger repository with a backlog of its own, is how one gets
+// there.
+func TestProjectFileLinkThatLeadsNowhereIsRefused(t *testing.T) {
+	file := brand.ProjectFile()
+	// refused asserts the usage error about the link: it names the link and where it
+	// points, and its hints are about the link, not about a backlog that was not found.
+	refused := func(t *testing.T, err error, link, target, why string) {
+		t.Helper()
+		e := wantError(t, err, api.CodeUsage)
+		if want := link + " is a link to " + target + ", which " + why; !strings.HasPrefix(e.Message, want) || !strings.HasSuffix(e.Message, "so no project file was read") {
+			t.Errorf("message = %q, want it to start with %q", e.Message, want)
+		}
+		hints := strings.Join(e.Hints, "\n")
+		if len(e.Hints) != 2 || !strings.Contains(e.Hints[1], "replace the link with a plain text file") {
+			t.Errorf("hints = %q", e.Hints)
+		}
+		if strings.Contains(hints, "none has one") || strings.Contains(hints, EnvProject) || strings.Contains(hints, brand.Cmd("init")) {
+			t.Errorf("the hints speak of a backlog that was not found, or of a way around the link: %q", e.Hints)
+		}
+	}
+
+	t.Run("with a project file further up", func(t *testing.T) {
+		root := tree(t, map[string]string{
+			file:          `project = "outer-1"`,
+			"inner/deep/": "",
+		})
+		link, target := filepath.Join(root, "inner", file), filepath.Join("..", "shared", file)
+		if err := os.Symlink(target, link); err != nil {
+			t.Skipf("no symbolic links here: %v", err)
+		}
+		for _, dir := range []string{filepath.Join(root, "inner"), filepath.Join(root, "inner", "deep")} {
+			// The variable is no way around it, as for any other file that cannot be read.
+			for _, env := range []Env{{}, {EnvProject: "from-env"}} {
+				loc, err := Find(env, dir)
+				if loc != nil {
+					t.Errorf("Find in %s with %v: project %q from %q; the link was walked past", dir, env, loc.Project, loc.File)
+				}
+				refused(t, err, link, target, "is not there")
+			}
+		}
+		// Above the link, the outer project is found as ever.
+		if loc, err := Find(Env{}, root); err != nil || loc.Project != "outer-1" {
+			t.Errorf("Find in %s = %+v, %v", root, loc, err)
+		}
+		// Once the target is there, the link is followed.
+		if err := os.MkdirAll(filepath.Join(root, "shared"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(root, "shared", file), []byte(`project = "inner-1"`), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if loc, err := Find(Env{}, filepath.Join(root, "inner", "deep")); err != nil || loc.Project != "inner-1" || loc.File != link {
+			t.Errorf("with the target in place: %+v, %v", loc, err)
+		}
+	})
+
+	t.Run("with no project file anywhere", func(t *testing.T) {
+		root := tree(t, map[string]string{"inner/": ""})
+		link := filepath.Join(root, "inner", file)
+		if err := os.Symlink("missing.toml", link); err != nil {
+			t.Skipf("no symbolic links here: %v", err)
+		}
+		// Not "no backlog found", whose hint would say that no directory has the file.
+		_, err := Find(Env{}, filepath.Join(root, "inner"))
+		refused(t, err, link, "missing.toml", "is not there")
+	})
+
+	t.Run("a link to a link to nothing", func(t *testing.T) {
+		root := tree(t, map[string]string{"inner/": ""})
+		link := filepath.Join(root, "inner", file)
+		if err := os.Symlink("hop", link); err != nil {
+			t.Skipf("no symbolic links here: %v", err)
+		}
+		if err := os.Symlink("nowhere", filepath.Join(root, "inner", "hop")); err != nil {
+			t.Fatal(err)
+		}
+		_, err := Find(Env{}, filepath.Join(root, "inner"))
+		refused(t, err, link, "hop", "is not there")
+	})
+
+	t.Run("a target that may not be reached", func(t *testing.T) {
+		root := tree(t, map[string]string{
+			file:          `project = "outer-1"`,
+			"inner/":      "",
+			"locked/file": `project = "locked-1"`,
+		})
+		link, target := filepath.Join(root, "inner", file), filepath.Join(root, "locked", "file")
+		if err := os.Symlink(target, link); err != nil {
+			t.Skipf("no symbolic links here: %v", err)
+		}
+		locked := filepath.Join(root, "locked")
+		if err := os.Chmod(locked, 0); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { os.Chmod(locked, 0o755) })
+		if _, err := os.Stat(target); err == nil {
+			t.Skip("this user enters directories without permission")
+		}
+		loc, err := Find(Env{}, filepath.Join(root, "inner"))
+		if loc != nil {
+			t.Errorf("project %q from %q; the link was walked past", loc.Project, loc.File)
+		}
+		refused(t, err, link, target, "the user who runs the command may not reach")
+	})
+
+	t.Run("a link that leads back to itself", func(t *testing.T) {
+		root := tree(t, map[string]string{file: `project = "outer-1"`, "inner/": ""})
+		link := filepath.Join(root, "inner", file)
+		if err := os.Symlink(file, link); err != nil {
+			t.Skipf("no symbolic links here: %v", err)
+		}
+		_, err := Find(Env{}, filepath.Join(root, "inner"))
+		e, ok := err.(*api.Error)
+		if !ok || len(e.Hints) == 0 || !strings.Contains(e.Message, "cannot look for "+link) {
+			t.Errorf("Find = %v, want an error about %s with a hint", err, link)
+		}
+	})
+}
+
 // A path is one line by definition, and its directories may be named by someone else: a
 // clone brings them, and Git stores a name with a line break in it. An error is read
 // line by line, its hints as what to run next, so a path that holds a line break or a
@@ -557,6 +682,18 @@ func TestPathsInErrorsStayOnOneLine(t *testing.T) {
 			{"a claim lifetime that does not parse", path, func() error {
 				write("project = \"p\"\nclaim_ttl = \"soon\"\n")
 				_, err := Load(env, dir, host)
+				return err
+			}},
+			{"a link to nothing in place of the file", path, func() error {
+				if err := os.Remove(path); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.Symlink("gone\n  try: this", path); err != nil {
+					t.Skipf("no symbolic links here: %v", err)
+				}
+				defer write("")
+				defer os.Remove(path)
+				_, err := Find(Env{}, dir)
 				return err
 			}},
 			{"a directory in place of the file", dir, func() error { _, err := ReadFile(dir); return err }},
