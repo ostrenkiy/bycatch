@@ -161,8 +161,8 @@ var lineCharacters = map[string]string{
 	"a line break":                 "\n",
 	"a tab":                        "\t",
 	"a CRLF line end":              "\r\n",
-	"a line separator (U+2028)":    " ",
-	"a paragraph separator (2029)": " ",
+	"a line separator (U+2028)":    "\u2028",
+	"a paragraph separator (2029)": "\u2029",
 }
 
 // argumentTypes returns the argument type of every operation, from the table Dispatch
@@ -455,8 +455,8 @@ func TestCallerNamesRefuseControlCharacters(t *testing.T) {
 func TestStoredTextIsKeptAsWritten(t *testing.T) {
 	w := newWorld(t)
 	a, maria := w.agent("s1"), w.person("maria")
-	const given = "  first line\r\nsecond\tcolumn\r\n\r\n\tindented — ünïcödé ✓  separated\r\n  "
-	const stored = "first line\nsecond\tcolumn\n\n\tindented — ünïcödé ✓  separated"
+	const given = "  first line\r\nsecond\tcolumn\r\n\r\n\tindented — ünïcödé ✓ \u2028separated\r\n  "
+	const stored = "first line\nsecond\tcolumn\n\n\tindented — ünïcödé ✓ \u2028separated"
 
 	res := a.add(api.AddArgs{Title: "  Fix the “flaky” login test — ünïcödé ✓  ", Why: given, DoneWhen: []string{given, "plain"},
 		Labels: []string{" ci "}, Paths: []string{"internal/auth/login_test.go"}, Keywords: []string{"naïve"}, For: " Мария Иванова "})
@@ -606,7 +606,7 @@ func checkStoredText(t testing.TB, w *world) {
 				}
 				clean := v
 				if c.lines {
-					clean = strings.NewReplacer("\n", "", "\t", "", " ", "", " ", "").Replace(v)
+					clean = strings.NewReplacer("\n", "", "\t", "", "\u2028", "", "\u2029", "").Replace(v)
 				}
 				if !isOneLine(clean) && bad < 10 {
 					bad++

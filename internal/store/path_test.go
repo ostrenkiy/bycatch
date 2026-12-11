@@ -67,7 +67,7 @@ func TestPathRefusesWhatIsNotAProjectName(t *testing.T) {
 func TestValidProjectIsThePatternOfTheDesign(t *testing.T) {
 	pattern := regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,63}$`)
 	names := []string{"", "a", "0", "z9", "myrepo-3fa9", "my.repo_2", "a.", "a-", "a_", ".a", "-a", "_a", "A", "aA", "a b", "a/b", "a\\b",
-		"../escape", "..", ".", "a..b", "x\n", "\nx", "x\r", "x\x00", "x\x00y", "naïve", "ñ", "日本", "a ", "tq", "tq.db", "con", "a:b", "a*b", "a?b", "~", "%2e%2e"}
+		"../escape", "..", ".", "a..b", "x\n", "\nx", "x\r", "x\x00", "x\x00y", "naïve", "ñ", "日本", "a\u2028", "tq", "tq.db", "con", "a:b", "a*b", "a?b", "~", "%2e%2e"}
 	for n := 60; n <= 66; n++ {
 		names = append(names, strings.Repeat("x", n), strings.Repeat("9", n), "a"+strings.Repeat(".", n-1))
 	}
