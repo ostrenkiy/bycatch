@@ -3,6 +3,7 @@ package core
 import (
 	"context"
 	"encoding/json"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"sort"
@@ -11,6 +12,7 @@ import (
 	"time"
 
 	"github.com/ostrenkiy/tq/internal/api"
+	"github.com/ostrenkiy/tq/internal/store"
 )
 
 // query (DESIGN section 5): exactly one statement whose first keyword is SELECT, WITH or
@@ -154,19 +156,35 @@ func TestQueryRowLimit(t *testing.T) {
 	}
 }
 
-// dataDir lists the files of the data directory.
-func dataDir(t *testing.T, dir string) []string {
+// dataDir lists the files under the data directory, each by its path from there: the
+// store of every project in its own directory, and whatever else got in.
+func dataDir(t testing.TB, dir string) []string {
 	t.Helper()
-	entries, err := os.ReadDir(dir)
+	var out []string
+	err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		rel, err := filepath.Rel(dir, path)
+		out = append(out, filepath.ToSlash(rel))
+		return err
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	var out []string
-	for _, e := range entries {
-		out = append(out, e.Name())
-	}
 	sort.Strings(out)
 	return out
+}
+
+// storeFiles are the files a project's store consists of once it has been written to,
+// as dataDir lists them.
+func storeFiles(dir, project string) []string {
+	rel, err := filepath.Rel(dir, store.Path(dir, project))
+	if err != nil {
+		panic(err)
+	}
+	rel = filepath.ToSlash(rel)
+	return []string{rel, rel + "-shm", rel + "-wal"}
 }
 
 // "A test proves that ATTACH, PRAGMA, a second statement and VACUUM INTO leave the store
@@ -179,7 +197,7 @@ func TestQueryRejectionsChangeNothing(t *testing.T) {
 	task := a.file("original title")
 	a.claim(task)
 	a.note(task, "a note")
-	path := filepath.Join(w.dir, testProject+".db")
+	path := store.Path(w.dir, testProject)
 	elsewhere := filepath.Join(w.dir, "elsewhere.db")
 	copyTo := filepath.Join(w.dir, "copy.db")
 	outside := filepath.Join(t.TempDir(), "outside.db")
@@ -274,10 +292,8 @@ func TestQueryRejectionsChangeNothing(t *testing.T) {
 	if _, err := os.Stat(outside); !os.IsNotExist(err) {
 		t.Errorf("a file was created outside the data directory: %v", err)
 	}
-	for _, f := range filesBefore {
-		if f != testProject+".db" && f != testProject+".db-wal" && f != testProject+".db-shm" {
-			t.Errorf("unexpected file in the data directory: %s", f)
-		}
+	if want := storeFiles(w.dir, testProject); !equal(filesBefore, want) {
+		t.Errorf("the data directory holds %v, want the store and nothing else: %v", filesBefore, want)
 	}
 	if got := w.one(`PRAGMA journal_mode`); got != "wal" {
 		t.Errorf("journal mode is %q after the attempts", got)

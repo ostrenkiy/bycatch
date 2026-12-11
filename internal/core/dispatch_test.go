@@ -58,27 +58,41 @@ func TestDispatchProjectNames(t *testing.T) {
 			t.Errorf("project %q: %v, want a usage error", name, err)
 		}
 	}
-	// Stores are opened lazily at <DataDir>/<project>.db: one file per valid name, and
-	// nothing for the names that were refused (no path was ever built from them).
+	// Stores are opened lazily, each in a directory of its own under the data directory
+	// (store.Path): one directory per valid name, holding the store and the two files
+	// SQLite keeps beside it, and nothing for the names that were refused (no path was
+	// ever built from them).
 	entries, err := os.ReadDir(w.dir)
 	if err != nil {
 		t.Fatal(err)
 	}
-	var files []string
+	var dirs []string
 	for _, e := range entries {
-		if strings.HasSuffix(e.Name(), ".db") {
-			files = append(files, strings.TrimSuffix(e.Name(), ".db"))
-		} else if !strings.HasSuffix(e.Name(), ".db-wal") && !strings.HasSuffix(e.Name(), ".db-shm") {
-			t.Errorf("unexpected entry in the data directory: %s", e.Name())
+		if !e.IsDir() {
+			t.Errorf("unexpected file in the data directory: %s", e.Name())
+			continue
+		}
+		dirs = append(dirs, e.Name())
+		if _, err := os.Stat(store.Path(w.dir, e.Name())); err != nil {
+			t.Errorf("project %q has no store where store.Path says: %v", e.Name(), err)
 		}
 	}
-	sort.Strings(files)
+	sort.Strings(dirs)
 	sort.Strings(valid)
-	if !equal(files, valid) {
-		t.Errorf("store files %v, want %v", files, valid)
+	if !equal(dirs, valid) {
+		t.Errorf("project directories %v, want %v", dirs, valid)
 	}
-	if _, err := os.Stat(filepath.Join(filepath.Dir(w.dir), "escape.db")); err == nil {
-		t.Error("a store was created outside the data directory")
+	base := filepath.Base(store.Path(w.dir, "a"))
+	files := dataDir(t, w.dir)
+	for _, f := range files {
+		if name := filepath.Base(f); name != base && name != base+"-wal" && name != base+"-shm" {
+			t.Errorf("unexpected file under the data directory: %s (all: %v)", f, files)
+		}
+	}
+	for _, outside := range []string{"escape", "escape.db", base} {
+		if _, err := os.Stat(filepath.Join(filepath.Dir(w.dir), outside)); err == nil {
+			t.Errorf("%s was created outside the data directory", outside)
+		}
 	}
 }
 
@@ -297,7 +311,7 @@ func TestDispatchUnplannedFailures(t *testing.T) {
 		w := newWorld(t)
 		w.agent("s1").file("task")
 		// Another process holds the write lock for longer than this request will wait.
-		other, err := store.Open(context.Background(), filepath.Join(w.dir, testProject+".db"))
+		other, err := store.Open(context.Background(), store.Path(w.dir, testProject))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -463,7 +477,7 @@ func TestNewHubDefaults(t *testing.T) {
 // things.
 func TestCoreAndStoreImports(t *testing.T) {
 	allowed := map[string]map[string]bool{
-		".": set("bytes", "context", "database/sql", "encoding/json", "errors", "fmt", "io", "path/filepath", "regexp",
+		".": set("bytes", "context", "database/sql", "encoding/json", "errors", "fmt", "io", "path/filepath",
 			"runtime", "sort", "strconv", "strings", "sync", "time", "unicode/utf8",
 			"github.com/ostrenkiy/tq/internal/api", "github.com/ostrenkiy/tq/internal/brand",
 			"github.com/ostrenkiy/tq/internal/clock", "github.com/ostrenkiy/tq/internal/rank",

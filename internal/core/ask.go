@@ -14,7 +14,10 @@ var questionKinds = map[string]bool{
 // queue until the question is answered, and the caller's claim on it is given back.
 // Parking is not a bounce; the session did not fail, it needs a person.
 func (c *opCtx) ask(a *api.AskArgs) (*api.AskResult, error) {
-	text := clean(a.Text)
+	text, err := multiLine("the question", a.Text)
+	if err != nil {
+		return nil, err
+	}
 	kind := a.Kind
 	if kind == "" {
 		kind = api.QuestionKindQuestion
@@ -75,7 +78,6 @@ func (c *opCtx) ask(a *api.AskArgs) (*api.AskResult, error) {
 
 	// The same question again on the same task is a retry, not a second question.
 	var existing int64
-	var err error
 	if t != nil {
 		existing, err = c.getInt(`SELECT id FROM question WHERE status = 'open' AND task_id = ? AND text = ? ORDER BY id LIMIT 1`, t.ID, text)
 	} else {
@@ -153,14 +155,17 @@ func (c *opCtx) answer(a *api.AnswerArgs) (*api.AnswerResult, error) {
 		return nil, noSuchQuestion(qid)
 	}
 	q := rows[0]
-	text := clean(a.Text)
-	forWhom := clean(a.For)
+	text, err := multiLine("the answer", a.Text)
+	if err != nil {
+		return nil, err
+	}
+	forWhom, err := personName(a.For)
+	if err != nil {
+		return nil, err
+	}
 	id := qref(qid)
 	if text == "" && !a.Withdraw {
 		return nil, usage("the answer has no text").Hint("%s", cmd("answer", id, someText))
-	}
-	if !isOneLine(forWhom) {
-		return nil, usage("--for takes a person's name").Hint("give one name, on one line")
 	}
 	result := func(already bool) (*api.AnswerResult, error) {
 		out, err := c.question(qid)

@@ -60,7 +60,7 @@ func (c *opCtx) ready(a *api.ReadyArgs) (*api.ReadyResult, error) {
 	if limit == 0 {
 		limit = defaultReadyLimit
 	}
-	labels, err := cleanList("label", a.Labels)
+	labels, err := lineList("label", a.Labels)
 	if err != nil {
 		return nil, err
 	}

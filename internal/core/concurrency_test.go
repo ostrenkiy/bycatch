@@ -3,7 +3,9 @@ package core
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -16,6 +18,7 @@ import (
 
 	"github.com/ostrenkiy/tq/internal/api"
 	"github.com/ostrenkiy/tq/internal/clock"
+	"github.com/ostrenkiy/tq/internal/store"
 )
 
 // SPEC, done when 3: "Twenty processes running claim --next at the same time never
@@ -321,16 +324,86 @@ const (
 	helperDirEnv     = "CORE_TEST_HELPER_DIR"
 	helperSessionEnv = "CORE_TEST_HELPER_SESSION"
 	helperClockEnv   = "CORE_TEST_HELPER_CLOCK"
+	helperLockEnv    = "CORE_TEST_HELPER_LOCK"  // a data directory: hold the write lock of its store
+	helperQueryEnv   = "CORE_TEST_HELPER_QUERY" // a data directory: run helperSQLEnv through query
+	helperSQLEnv     = "CORE_TEST_HELPER_SQL"
+	helperTimeoutEnv = "CORE_TEST_HELPER_TIMEOUT" // with helperQueryEnv: the time limit of a statement
 )
 
-// TestMain doubles as the helper process of TestConcurrentClaimNextAcrossProcesses: with
-// the environment set it behaves like one short-lived command, `claim --next`, against
-// the given data directory, and prints the id it was handed.
+// TestMain doubles as the helper process of the tests that need a second process. With
+// helperDirEnv set it behaves like one short-lived command, `claim --next`, against the
+// given data directory, and prints the id it was handed
+// (TestConcurrentClaimNextAcrossProcesses). With helperLockEnv set it holds the write
+// lock of a store until its standard input closes (deadline_test.go). With
+// helperQueryEnv set it runs one statement through the query operation and prints how
+// that ended (query_bounds_test.go measures what it cost).
 func TestMain(m *testing.M) {
-	if dir := os.Getenv(helperDirEnv); dir != "" {
-		os.Exit(claimHelper(dir, os.Getenv(helperSessionEnv), os.Getenv(helperClockEnv)))
+	switch {
+	case os.Getenv(helperDirEnv) != "":
+		os.Exit(claimHelper(os.Getenv(helperDirEnv), os.Getenv(helperSessionEnv), os.Getenv(helperClockEnv)))
+	case os.Getenv(helperLockEnv) != "":
+		os.Exit(lockHelper(os.Getenv(helperLockEnv)))
+	case os.Getenv(helperQueryEnv) != "":
+		os.Exit(queryHelper(os.Getenv(helperQueryEnv), os.Getenv(helperSQLEnv)))
 	}
 	os.Exit(m.Run())
+}
+
+// lockHelper opens the store of the test project as another process would, takes the
+// write lock, says so on standard output and keeps the lock until standard input
+// closes. It writes nothing.
+func lockHelper(dir string) int {
+	ctx := context.Background()
+	st, err := store.Open(ctx, store.Path(dir, testProject))
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	defer st.Close()
+	if err := st.Write(ctx, func(store.Tx) error {
+		fmt.Println("locked")
+		io.Copy(io.Discard, os.Stdin)
+		return nil
+	}); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	return 0
+}
+
+// queryHelper runs one statement through the query operation, as `query` run from the
+// command line would, and prints one line saying how it ended.
+func queryHelper(dir, sql string) int {
+	if limit := os.Getenv(helperTimeoutEnv); limit != "" {
+		d, err := time.ParseDuration(limit)
+		if err != nil {
+			fmt.Println(err)
+			return 1
+		}
+		queryTimeout = d
+	}
+	h := NewHub(Options{DataDir: dir, Clock: clock.Fixed(testEpoch), Ranker: &fakeRanker{}})
+	defer h.Close()
+	args, _ := json.Marshal(api.QueryArgs{SQL: sql, Limit: 1 << 30})
+	start := time.Now()
+	raw, err := h.Dispatch(context.Background(), testProject, api.OpQuery, agentMeta, args)
+	took := time.Since(start).Round(time.Millisecond)
+	var ae *api.Error
+	switch {
+	case errors.As(err, &ae):
+		fmt.Printf("%s in %v: %s\n", ae.Code, took, ae.Message)
+	case err != nil:
+		fmt.Printf("failed in %v: %v\n", took, err)
+		return 1
+	default:
+		var res api.QueryResult
+		if err := json.Unmarshal(raw, &res); err != nil {
+			fmt.Println(err)
+			return 1
+		}
+		fmt.Printf("ok in %v: %d rows, %d bytes, truncated %v\n", took, len(res.Rows), len(raw), res.Truncated)
+	}
+	return 0
 }
 
 func claimHelper(dir, session, clockFile string) int {

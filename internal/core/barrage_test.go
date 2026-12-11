@@ -85,7 +85,7 @@ func TestLaterOperationsSurviveAnyArguments(t *testing.T) {
 	if got := w.rows(`PRAGMA foreign_key_check`); len(got) != 0 {
 		t.Errorf("foreign key violations: %v", got)
 	}
-	if got := dataDir(t, w.dir); len(got) != 3 {
+	if got := dataDir(t, w.dir); !equal(got, storeFiles(w.dir, testProject)) {
 		t.Errorf("the data directory holds %v", got)
 	}
 }

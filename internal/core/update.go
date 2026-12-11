@@ -23,16 +23,16 @@ func (c *opCtx) update(a *api.UpdateArgs) (*api.UpdateResult, error) {
 		len(a.AddBlockedBy) + len(a.DropBlockedBy) + len(a.AddRelated) + len(a.DropRelated) +
 		len(a.AddLabels) + len(a.DropLabels) + len(a.AddPaths) + len(a.DropPaths) +
 		len(a.AddKeywords) + len(a.DropKeywords)
-	forWhom := clean(a.For)
+	forWhom, err := personName(a.For)
 	switch {
+	case err != nil:
+		return nil, err
 	case a.Title == nil && a.Why == nil && a.Priority == nil && a.Parent == nil && lists == 0 && !a.Release:
 		return nil, usage("nothing to change was given").
 			Hint("%s lists what can be changed", cmd("update", "--help"))
 	case forWhom != "" && !a.Release:
 		return nil, usage("--for goes with --release: it names the person who said to free a claim").
 			Hint("%s", cmd("update", ref(id), "--release", "--for", "NAME"))
-	case !isOneLine(forWhom):
-		return nil, usage("--for takes a person's name").Hint("give one name, on one line")
 	}
 
 	d := updateData{Was: map[string]any{}}
@@ -47,12 +47,12 @@ func (c *opCtx) update(a *api.UpdateArgs) (*api.UpdateResult, error) {
 	searchable := false // title, why or a tag changed: the full-text row is rewritten
 
 	if a.Title != nil {
-		v := clean(*a.Title)
+		v, err := oneLine("the title", *a.Title, "put the rest in --why")
 		switch {
+		case err != nil:
+			return nil, err
 		case v == "":
 			return nil, usage("a title cannot be empty").Hint("%s", cmd("update", ref(id), "--title", someText))
-		case !isOneLine(v):
-			return nil, usage("a title is one line").Hint("put the rest in --why")
 		case v != t.Title:
 			if err := c.exec(`UPDATE task SET title = ? WHERE id = ?`, v, id); err != nil {
 				return nil, err
@@ -63,7 +63,11 @@ func (c *opCtx) update(a *api.UpdateArgs) (*api.UpdateResult, error) {
 		}
 	}
 	if a.Why != nil {
-		if v := clean(*a.Why); v != t.Why {
+		v, err := multiLine("the why text", *a.Why)
+		if err != nil {
+			return nil, err
+		}
+		if v != t.Why {
 			if err := c.exec(`UPDATE task SET why = ? WHERE id = ?`, v, id); err != nil {
 				return nil, err
 			}
@@ -88,7 +92,7 @@ func (c *opCtx) update(a *api.UpdateArgs) (*api.UpdateResult, error) {
 		}
 	}
 	if a.Parent != nil {
-		if err := c.updateParent(t, clean(*a.Parent), &d, changed); err != nil {
+		if err := c.updateParent(t, strings.TrimSpace(*a.Parent), &d, changed); err != nil {
 			return nil, err
 		}
 	}
@@ -161,11 +165,11 @@ func (c *opCtx) update(a *api.UpdateArgs) (*api.UpdateResult, error) {
 		{"paths", "path", a.DropPaths, a.AddPaths},
 		{"keywords", "keyword", a.DropKeywords, a.AddKeywords},
 	} {
-		drops, err := cleanList(e.kind, e.drop)
+		drops, err := lineList(e.kind, e.drop)
 		if err != nil {
 			return nil, err
 		}
-		adds, err := cleanList(e.kind, e.add)
+		adds, err := lineList(e.kind, e.add)
 		if err != nil {
 			return nil, err
 		}
@@ -326,7 +330,7 @@ func (c *opCtx) updateCriteria(t *taskRow, a *api.UpdateArgs, d *updateData, cha
 			return e.Hint("%s shows them", cmd("show", ref(t.ID)))
 		}
 	}
-	adds, err := cleanTexts("done-when", a.AddDoneWhen)
+	adds, err := textList("done-when", a.AddDoneWhen)
 	if err != nil {
 		return err
 	}

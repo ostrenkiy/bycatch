@@ -20,8 +20,10 @@ func (c *opCtx) note(a *api.NoteArgs) (*api.NoteResult, error) {
 	if kind == "" {
 		kind = api.NoteProgress
 	}
-	body := clean(a.Body)
+	body, err := multiLine("the note", a.Body)
 	switch {
+	case err != nil:
+		return nil, err
 	case !noteKinds[kind]:
 		return nil, usage("%q is not a kind of note", kind).
 			Hint("the kinds are progress, handoff, decision, problem and lesson")
@@ -37,7 +39,6 @@ func (c *opCtx) note(a *api.NoteArgs) (*api.NoteResult, error) {
 	}
 
 	var id int64
-	var err error
 	if a.Task != "" {
 		id, err = c.taskArg(a.Task)
 	} else {
@@ -95,15 +96,15 @@ func (c *opCtx) noteLesson(a *api.NoteArgs, body string) (*api.NoteResult, error
 		return nil, usage("a lesson is a decision, a gotcha or a howto, not %q", a.LessonKind).
 			Hint("%s", cmd("note", someText, "--lesson", "gotcha"))
 	}
-	keywords, err := cleanList("keyword", a.Keywords)
+	keywords, err := lineList("keyword", a.Keywords)
 	if err != nil {
 		return nil, err
 	}
-	labels, err := cleanList("label", a.Labels)
+	labels, err := lineList("label", a.Labels)
 	if err != nil {
 		return nil, err
 	}
-	paths, err := cleanList("path", a.Paths)
+	paths, err := lineList("path", a.Paths)
 	if err != nil {
 		return nil, err
 	}

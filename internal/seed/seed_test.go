@@ -43,7 +43,7 @@ type db struct {
 
 func open(t testing.TB, dir string) *db {
 	t.Helper()
-	st, err := store.Open(context.Background(), filepath.Join(dir, project+".db"))
+	st, err := store.Open(context.Background(), store.Path(dir, project))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -137,6 +137,14 @@ func TestFillWritesARealisticBacklog(t *testing.T) {
 	dir := fill(t, seed.Options{Tasks: n, LiveShare: 0.5, Seed: 1})
 	d := open(t, dir)
 
+	// The store is where every other part of the program looks for it: in the project's
+	// own directory under the data directory.
+	if _, err := os.Stat(filepath.Join(dir, project, "tq.db")); err != nil {
+		t.Errorf("the seeded store is not at <data dir>/<project>/tq.db: %v", err)
+	}
+	if entries, err := os.ReadDir(dir); err != nil || len(entries) != 1 || !entries[0].IsDir() {
+		t.Errorf("the data directory holds %v (%v), want the project's directory alone", entries, err)
+	}
 	// The store is whole: every CHECK held when the rows went in, and nothing dangles.
 	if got := d.rows(`PRAGMA integrity_check`); len(got) != 1 || got[0] != "ok" {
 		t.Errorf("integrity check: %v", got)
@@ -437,7 +445,7 @@ func TestFillOptions(t *testing.T) {
 		if !res.Claimed {
 			t.Error("claim --next handed out nothing")
 		}
-		st, err := store.Open(ctx, filepath.Join(dir, project+".db"))
+		st, err := store.Open(ctx, store.Path(dir, project))
 		if err != nil {
 			t.Fatal(err)
 		}

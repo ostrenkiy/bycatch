@@ -22,18 +22,21 @@ const defaultPriority = 2
 // happens: the task is created; the report is folded into an existing task (--dup-of);
 // or nothing is created and the likely duplicates are listed.
 func (c *opCtx) add(a *api.AddArgs) (*api.AddResult, error) {
-	title := clean(a.Title)
+	title, err := oneLine("the title", a.Title, "put the rest in --why")
 	switch {
+	case err != nil:
+		return nil, err
 	case title == "":
 		return nil, usage("a task needs a title").
 			Hint("%s", cmd("add", `"what has to be done"`, "--done-when", `"how to tell that it is done"`))
-	case !isOneLine(title):
-		return nil, usage("a title is one line").Hint("put the rest in --why")
 	case a.New && a.DupOf != "":
 		return nil, usage("--new and --dup-of contradict each other").
 			Hint("use --dup-of when it is the same work as an existing task, --new when it is not")
 	}
-	why := clean(a.Why)
+	why, err := multiLine("the why text", a.Why)
+	if err != nil {
+		return nil, err
+	}
 	priority := defaultPriority
 	if a.Priority != nil {
 		if priority = *a.Priority; priority < 0 || priority > 3 {
@@ -41,25 +44,25 @@ func (c *opCtx) add(a *api.AddArgs) (*api.AddResult, error) {
 				Hint("priorities run from 0 (most urgent) to 3; the default is %d", defaultPriority)
 		}
 	}
-	doneWhen, err := cleanTexts("done-when", a.DoneWhen)
+	doneWhen, err := textList("done-when", a.DoneWhen)
 	if err != nil {
 		return nil, err
 	}
-	labels, err := cleanList("label", a.Labels)
+	labels, err := lineList("label", a.Labels)
 	if err != nil {
 		return nil, err
 	}
-	paths, err := cleanList("path", a.Paths)
+	paths, err := lineList("path", a.Paths)
 	if err != nil {
 		return nil, err
 	}
-	keywords, err := cleanList("keyword", a.Keywords)
+	keywords, err := lineList("keyword", a.Keywords)
 	if err != nil {
 		return nil, err
 	}
-	forWhom := clean(a.For)
-	if !isOneLine(forWhom) {
-		return nil, usage("--for takes a person's name").Hint("give one name, on one line")
+	forWhom, err := personName(a.For)
+	if err != nil {
+		return nil, err
 	}
 
 	// Every task the report names must exist. Naming one also renews the caller's claim
@@ -284,18 +287,6 @@ type report struct {
 	labels, paths, keywords    []string
 	parent                     *taskRow
 	blocks, blockedBy, related []int64
-}
-
-// cleanTexts trims free-text values that may span lines; an empty one is an error.
-func cleanTexts(what string, vals []string) ([]string, error) {
-	out := make([]string, 0, len(vals))
-	for _, v := range vals {
-		if v = clean(v); v == "" {
-			return nil, usage("an empty %s was given", what).Hint("leave the flag out, or give it text")
-		}
-		out = append(out, v)
-	}
-	return out, nil
 }
 
 // existingTasks parses task ids and checks that each task exists.

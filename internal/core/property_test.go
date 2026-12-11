@@ -553,6 +553,8 @@ func checkInvariants(t *testing.T, w *world) {
 			t.Errorf("%s: %d", name, n)
 		}
 	}
+	// DESIGN section 5: no stored text holds a control character but line breaks and tabs.
+	checkStoredText(t, w)
 	// Rule 6, the count itself: every live task with three unforgiven bounces is held.
 	observer := w.agent("observer")
 	for _, id := range w.rows(`SELECT 'T-' || id FROM task WHERE status = 'open' ORDER BY id`) {

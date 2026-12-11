@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
@@ -28,7 +27,7 @@ func seededHub(t *testing.T, liveFrac float64) (*Hub, string) {
 	t.Helper()
 	dir := t.TempDir()
 	now := testEpoch.Unix()
-	st, err := store.Open(context.Background(), filepath.Join(dir, testProject+".db"))
+	st, err := store.Open(context.Background(), store.Path(dir, testProject))
 	if err != nil {
 		t.Fatal(err)
 	}

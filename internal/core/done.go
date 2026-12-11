@@ -24,13 +24,18 @@ func (c *opCtx) done(a *api.DoneArgs) (*api.DoneResult, error) {
 	if err != nil {
 		return nil, err
 	}
-	outcome, evidence := clean(a.Outcome), clean(a.Evidence)
+	outcome, err := oneLine("the outcome", a.Outcome, "put the detail in --evidence, or in a note first")
+	if err != nil {
+		return nil, err
+	}
+	evidence, err := multiLine("the evidence", a.Evidence)
+	if err != nil {
+		return nil, err
+	}
 	example := cmd("done", ref(id), "--outcome", `"what is true now, in one line"`, "--evidence", `"what proves it"`)
 	switch {
 	case outcome == "":
 		return nil, usage("done needs an outcome: one line, written for a person, saying what is true now").Hint("%s", example)
-	case !isOneLine(outcome):
-		return nil, usage("the outcome is one line").Hint("put the detail in --evidence, or in a note first")
 	case evidence == "":
 		return nil, usage("done needs evidence: what proves the outcome").Hint("%s", example)
 	}

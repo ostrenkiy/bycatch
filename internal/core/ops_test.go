@@ -733,22 +733,31 @@ func equalInts(a, b []int) bool {
 }
 
 // Summaries and messages are printed as they are, so free text is folded into one line
-// before it goes into them: no line break and no control character survives.
+// before it goes into them: no line break and no tab survives. (No other control
+// character gets as far as the store; stored_text_test.go.)
 func TestSummariesAreOneLine(t *testing.T) {
 	w := newWorld(t)
 	a := w.agent("s1")
 	task := a.file("task")
 	a.done(task)
-	a.reopen(task, "first line\nsecond line\twith a tab and \x1b[31man escape\x1b[0m")
+	a.reopen(task, "first line\nsecond line\twith a tab")
 	a.ask(task, "a question\nover two lines")
 	a.cancel(task, "reason\r\nover two lines")
 	for _, s := range w.rows(`SELECT summary FROM event ORDER BY id`) {
-		if !isOneLine(s) || strings.ContainsAny(s, "\t\x1b") {
+		if !isOneLine(s) {
 			t.Errorf("summary %q is not one clean line", s)
 		}
 	}
-	if got := w.one(`SELECT summary FROM event WHERE op = 'reopen'`); got != "reopened by s1: first line second line with a tab and [31man escape [0m" {
+	if got := w.one(`SELECT summary FROM event WHERE op = 'reopen'`); got != "reopened by s1: first line second line with a tab" {
 		t.Errorf("reopen summary %q", got)
+	}
+	if got := w.one(`SELECT summary FROM event WHERE op = 'cancel'`); got != "canceled by s1: reason over two lines" {
+		t.Errorf("cancel summary %q", got)
+	}
+	// Whatever a text holds, also one written before the rule or straight into the
+	// tables, its summary is one clean line.
+	if got := line("a\x1b[31mb\u0085c\u2028d\x00e\u009bf\x7fg\vh", 100); got != "a [31mb c d e f g h" {
+		t.Errorf("line folds control characters to %q", got)
 	}
 	// The note keeps the text as it was written.
 	if got := w.one(`SELECT body FROM note WHERE kind = 'problem'`); !strings.Contains(got, "first line\nsecond line\twith a tab") {

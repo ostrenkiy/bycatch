@@ -19,8 +19,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"math/rand/v2"
-	"path/filepath"
-	"regexp"
 	"sort"
 	"time"
 
@@ -45,16 +43,15 @@ type Options struct {
 	Now time.Time
 }
 
-var projectName = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,63}$`)
-
-// Fill writes the backlog into the store of a project: the file <dataDir>/<project>.db,
-// which is created when it is missing and must not hold a backlog already.
+// Fill writes the backlog into the store of a project, the file store.Path names, which
+// is created with its directories when it is missing and must not hold a backlog
+// already. Nothing is created for a project name that is not one.
 func Fill(ctx context.Context, dataDir, project string, o Options) error {
 	switch {
 	case dataDir == "":
 		return api.Errorf(api.CodeUsage, "no data directory was given").
-			Hint("pass the directory the store file belongs in; %s names the usual one", brand.Env("DATA_DIR"))
-	case !projectName.MatchString(project):
+			Hint("pass the directory the stores belong in; %s names the usual one", brand.Env("DATA_DIR"))
+	case !store.ValidProject(project):
 		return api.Errorf(api.CodeUsage, "%q is not a project name", project).
 			Hint("a project name is lower-case letters, digits, '.', '_' or '-', at most 64 characters, starting with a letter or digit")
 	case o.Tasks < 1:
@@ -85,7 +82,7 @@ func Fill(ctx context.Context, dataDir, project string, o Options) error {
 		return err
 	}
 
-	st, err := store.Open(ctx, filepath.Join(dataDir, project+".db"))
+	st, err := store.Open(ctx, store.Path(dataDir, project))
 	if err != nil {
 		return err
 	}

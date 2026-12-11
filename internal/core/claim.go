@@ -41,7 +41,7 @@ func (c *opCtx) claim(a *api.ClaimArgs) (*api.ClaimResult, error) {
 		ttl = int64(DefaultClaimTTL.Seconds())
 	}
 	if a.Next {
-		labels, err := cleanList("label", a.Labels)
+		labels, err := lineList("label", a.Labels)
 		if err != nil {
 			return nil, err
 		}

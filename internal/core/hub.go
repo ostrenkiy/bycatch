@@ -18,6 +18,11 @@
 //   - a detached operation gets the same sweep and then no transaction at all: it brings
 //     its own connection (the read-only one, for query).
 //
+// A caller's deadline holds throughout: Dispatch answers within moments of the end of
+// its context with an unavailable error, which is safe to retry, and nothing written,
+// whether it was waiting for the store (the write lock another process holds, or this
+// process's one connection) or running statements.
+//
 // # How to add an operation
 //
 // Write a method on *opCtx that takes a pointer to the operation's api.XArgs and returns
@@ -51,7 +56,10 @@
 //   - c.proj.queryDB is the read-only connection for a detached operation;
 //   - errors are built with usage, notFound, conflict and refused (errors.go), each with
 //     at least one hint, the step that respects a guard first; a command shown in a hint
-//     is built with cmd, which keeps the product name in internal/brand.
+//     is built with cmd, which keeps the product name in internal/brand;
+//   - every text argument that is stored goes through oneLine, multiLine, lineList or
+//     textList (text.go), which trim it and refuse control characters. A test walks the
+//     fields of every argument type and fails for one that nobody classified.
 //
 // A write operation gets c.tx; a read operation only c.q. Build the result after the
 // last write: c.urgency and c.queue are computed once per operation and then kept, and
@@ -63,7 +71,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"path/filepath"
-	"regexp"
 	"runtime"
 	"strings"
 	"sync"
@@ -85,7 +92,7 @@ const maxClaimTTL = 366 * 24 * time.Hour
 
 // Options configure a Hub.
 type Options struct {
-	DataDir string      // directory holding one <project>.db file per project
+	DataDir string      // directory holding one directory per project, with its store (store.Path)
 	Clock   clock.Clock // nil means the system clock
 	Ranker  rank.Ranker // nil means the default lexical ranker
 	Version string      // binary version, reported by the info operation
@@ -109,10 +116,37 @@ type project struct {
 	name string
 	path string
 
-	mu    sync.Mutex // serialises opening; the store serialises its own use
-	st    *store.Store
-	query *store.QueryDB
+	// token guards the fields below; the store serialises its own use. It is a
+	// channel holding one token rather than a mutex so that a caller can stop waiting
+	// for it when its context ends.
+	token   chan struct{}
+	st      *store.Store
+	opening *attempt // the store is being opened; nil once that is over
+	query   *store.QueryDB
 }
+
+// attempt is one opening of a project's store. It runs on a goroutine of its own,
+// because the one wait the driver does not end with a context is the wait of a new
+// connection for a file that another process has locked as a whole, and that wait is
+// as long as the busy timeout. The commands that need the store wait for the attempt,
+// each no longer than its own deadline; the attempt goes on and serves whoever comes
+// next.
+type attempt struct {
+	done chan struct{} // closed when the attempt is over
+	err  error         // why it failed; set before done is closed
+}
+
+// lock takes the project's token, or gives up when ctx is done.
+func (p *project) lock(ctx context.Context) error {
+	select {
+	case p.token <- struct{}{}:
+		return nil
+	case <-ctx.Done():
+		return store.Classify(ctx, ctx.Err())
+	}
+}
+
+func (p *project) unlock() { <-p.token }
 
 // opCost counts the expensive passes an operation made. DESIGN section 3 allows one of
 // each; a test holds every operation to that.
@@ -132,8 +166,6 @@ func NewHub(opts Options) *Hub {
 	return &Hub{opts: opts, projects: map[string]*project{}}
 }
 
-var projectNameRE = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,63}$`)
-
 // Dispatch runs one operation against a project's store and returns its result as JSON.
 // args is the JSON form of the operation's api.*Args type. A failure is always an
 // *api.Error.
@@ -145,7 +177,9 @@ func (h *Hub) Dispatch(ctx context.Context, project, op string, meta api.Meta, a
 			result, err = nil, api.Errorf(api.CodeInternal, "%v (%s)", r, panicSite())
 		}
 		if err != nil {
-			result, err = nil, finishError(op, err)
+			// Whatever a context that ended left behind on the way up is that one
+			// failure, and safe to retry.
+			result, err = nil, finishError(op, store.Classify(ctx, err))
 		}
 	}()
 
@@ -158,7 +192,8 @@ func (h *Hub) Dispatch(ctx context.Context, project, op string, meta api.Meta, a
 		return nil, usage("unknown operation %q", op).
 			Hint("the operations are: %s", strings.Join(api.Ops, ", "))
 	}
-	if !projectNameRE.MatchString(project) {
+	// No path is built from a name that is not a project name (store.Path).
+	if !store.ValidProject(project) {
 		return nil, usage("%q is not a project name", project).
 			Hint("a project name is lower-case letters, digits, '.', '_' or '-', at most 64 characters, starting with a letter or digit; check `project` in %s", brand.ProjectFile())
 	}
@@ -237,7 +272,7 @@ func (h *Hub) upkeep(ctx context.Context, p *project, meta api.Meta, now int64, 
 	}
 	var need bool
 	if err := p.st.Peek(ctx, query, qargs...).Scan(&need); err != nil {
-		return err
+		return store.Classify(ctx, err)
 	}
 	if !need {
 		return nil
@@ -251,13 +286,18 @@ func (h *Hub) upkeep(ctx context.Context, p *project, meta api.Meta, now int64, 
 	})
 }
 
-// open returns the project's store, opening it on first use.
+// open returns the project's store, opening it on first use. A command whose context
+// ends while the store is being opened stops waiting; the opening itself is not given up
+// (see attempt), so nothing is opened twice. A failure is not remembered: the next
+// command tries again.
 func (h *Hub) open(ctx context.Context, name string) (*project, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, store.Classify(ctx, err)
+	}
 	h.mu.Lock()
 	if h.closed {
 		h.mu.Unlock()
-		return nil, api.Errorf(api.CodeInternal, "the store was closed while the command was running").
-			Hint("run the command again")
+		return nil, closedError()
 	}
 	if h.opts.DataDir == "" {
 		h.mu.Unlock()
@@ -266,28 +306,71 @@ func (h *Hub) open(ctx context.Context, name string) (*project, error) {
 	}
 	p := h.projects[name]
 	if p == nil {
-		p = &project{name: name, path: filepath.Join(h.opts.DataDir, name+".db")}
+		p = &project{name: name, path: store.Path(h.opts.DataDir, name), token: make(chan struct{}, 1)}
 		h.projects[name] = p
 	}
 	h.mu.Unlock()
 
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	if p.st == nil {
-		st, err := store.Open(ctx, p.path)
-		if err != nil {
+	for {
+		if err := p.lock(ctx); err != nil {
 			return nil, err
 		}
+		if p.st != nil {
+			p.unlock()
+			return p, nil
+		}
+		a := p.opening
+		if a == nil {
+			a = &attempt{done: make(chan struct{})}
+			p.opening = a
+			go h.openStore(context.WithoutCancel(ctx), p, a)
+		}
+		p.unlock()
+		select {
+		case <-a.done:
+			if a.err != nil {
+				return nil, a.err
+			}
+		case <-ctx.Done():
+			return nil, store.Classify(ctx, ctx.Err())
+		}
+	}
+}
+
+// openStore is one attempt to open a project's store. The store is kept unless the Hub
+// was closed meanwhile.
+func (h *Hub) openStore(ctx context.Context, p *project, a *attempt) {
+	st, err := store.Open(ctx, p.path)
+	p.token <- struct{}{}
+	h.mu.Lock()
+	closed := h.closed
+	h.mu.Unlock()
+	switch {
+	case err != nil:
+		a.err = err
+	case closed:
+		st.Close()
+		a.err = closedError()
+	default:
 		p.st = st
 	}
-	return p, nil
+	p.opening = nil
+	p.unlock()
+	close(a.done)
+}
+
+func closedError() *api.Error {
+	return api.Errorf(api.CodeInternal, "the store was closed while the command was running").
+		Hint("run the command again")
 }
 
 // queryDB returns the project's read-only connection for statements the tool did not
 // write (the query operation), opening it on first use.
 func (p *project) queryDB(ctx context.Context) (*store.QueryDB, error) {
-	p.mu.Lock()
-	defer p.mu.Unlock()
+	if err := p.lock(ctx); err != nil {
+		return nil, err
+	}
+	defer p.unlock()
 	if p.query == nil {
 		q, err := store.OpenQuery(ctx, p.path)
 		if err != nil {
@@ -298,7 +381,8 @@ func (p *project) queryDB(ctx context.Context) (*store.QueryDB, error) {
 	return p.query, nil
 }
 
-// Close closes every open store.
+// Close closes every open store. It does not wait for a store that is still being
+// opened: that one is closed as soon as it is open.
 func (h *Hub) Close() error {
 	h.mu.Lock()
 	projects := h.projects
@@ -310,7 +394,7 @@ func (h *Hub) Close() error {
 	// without the lock, and fails cleanly on a closed store.
 	var first error
 	for _, p := range projects {
-		p.mu.Lock()
+		p.token <- struct{}{}
 		if p.query != nil {
 			if err := p.query.Close(); err != nil && first == nil {
 				first = err
@@ -321,7 +405,7 @@ func (h *Hub) Close() error {
 				first = err
 			}
 		}
-		p.mu.Unlock()
+		p.unlock()
 	}
 	return first
 }
@@ -340,11 +424,17 @@ func checkMeta(m api.Meta) error {
 		return usage("the caller has no session id").
 			Hint("set %s to an id that is stable for this session", brand.Env("SESSION"))
 	}
-	for name, v := range map[string]string{"actor": m.Actor, "session": m.Session} {
-		if len(v) > 200 || strings.ContainsFunc(v, func(r rune) bool { return r < 0x20 || r == 0x7f }) ||
-			v != strings.TrimSpace(v) {
-			return usage("the %s %q is not usable as a name", name, v).
-				Hint("use one line of at most 200 characters with no surrounding spaces")
+	// Both are stored with every event and shown in every listing: single-line fields
+	// like any other (text.go), and short.
+	for _, f := range []struct{ what, v, env string }{
+		{"the actor", m.Actor, "ACTOR"}, {"the session", m.Session, "SESSION"},
+	} {
+		more := fmt.Sprintf("use one line of at most 200 characters with no surrounding spaces; it comes from %s", brand.Env(f.env))
+		if _, err := oneLine(f.what, f.v, more); err != nil {
+			return err
+		}
+		if len(f.v) > 200 || f.v != strings.TrimSpace(f.v) {
+			return usage("%s %q is not usable as a name", f.what, f.v).Hint("%s", more)
 		}
 	}
 	return nil

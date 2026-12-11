@@ -18,7 +18,10 @@ func (c *opCtx) reopen(a *api.ReopenArgs) (*api.ReopenResult, error) {
 	if err != nil {
 		return nil, err
 	}
-	because := clean(a.Because)
+	because, err := multiLine("the reason", a.Because)
+	if err != nil {
+		return nil, err
+	}
 	switch t.Status {
 	case api.StatusDone:
 		return c.reopenDone(t, because)

@@ -19,8 +19,14 @@ func (c *opCtx) cancel(a *api.CancelArgs) (*api.CancelResult, error) {
 	if err != nil {
 		return nil, err
 	}
-	reason := clean(a.Reason)
-	forWhom := clean(a.For)
+	reason, err := multiLine("the reason", a.Reason)
+	if err != nil {
+		return nil, err
+	}
+	forWhom, err := personName(a.For)
+	if err != nil {
+		return nil, err
+	}
 	undo := cmd("reopen", ref(id))
 
 	var s *taskRow
@@ -44,8 +50,6 @@ func (c *opCtx) cancel(a *api.CancelArgs) (*api.CancelResult, error) {
 	case forWhom != "" && a.Confirmed != "":
 		return nil, usage("--for and --confirmed are two ways to say the same thing; give one").
 			Hint("--for NAME when a person told you; --confirmed Q-n when a person answered a question about it")
-	case !isOneLine(forWhom):
-		return nil, usage("--for takes a person's name").Hint("give one name, on one line")
 	}
 
 	switch t.Status {

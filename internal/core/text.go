@@ -6,32 +6,109 @@ import (
 	"unicode/utf8"
 )
 
-// clean trims a text argument. Only surrounding white space goes; the text is the
-// caller's and is stored as written.
-func clean(s string) string { return strings.TrimSpace(s) }
+// Stored text (DESIGN section 5, "Text that is stored"). Every text an operation stores
+// goes through one of the four functions below, and nowhere else is a text argument
+// trimmed or checked. Nothing that reaches the store can therefore carry an escape
+// sequence into a terminal or into another session's context; the sanitising writer of
+// the command line is the second layer, not the only one.
+//
+// A field is one of two kinds. A single-line field (a title, an outcome, a name, a
+// label, a path, a keyword, the actor and the session) holds no control character at
+// all, and no Unicode line or paragraph separator, which would break the line just the
+// same. A multi-line field (a why, a done-when, the text of a note, a question or an
+// answer, evidence, a reason) holds line breaks and tabs and no other control
+// character; CRLF line ends are stored as LF. Surrounding white space is trimmed from
+// both kinds. Apart from that the text is the caller's and is stored as written.
 
-// isOneLine reports whether a text can stand on one line of a listing: no line break of
-// any kind and no control character. Titles, outcomes, tags and names are held to it,
-// because they are printed one per line into terminals and into other sessions'
-// context, where a stray escape sequence or line break would forge output.
-func isOneLine(s string) bool {
-	return !strings.ContainsFunc(s, func(r rune) bool {
-		return r < 0x20 && r != '\t' || r == 0x7f || r == 0x85 || r == 0x2028 || r == 0x2029
-	})
+// isControl reports whether r is a control character: Unicode category Cc, which is C0
+// (U+0000 to U+001F), DEL (U+007F) and C1 (U+0080 to U+009F).
+func isControl(r rune) bool {
+	return r < 0x20 || r >= 0x7f && r <= 0x9f
 }
 
-// cleanList trims each value, drops repeats and keeps the first-seen order, so that the
-// same arguments always store the same rows. It reports an empty value as an error.
-func cleanList(what string, vals []string) ([]string, error) {
+// breaksLine reports whether r ends a line: the line breaks among the control
+// characters, and the two separators Unicode has outside them.
+func breaksLine(r rune) bool {
+	switch r {
+	case '\n', '\v', '\f', '\r', 0x85, 0x2028, 0x2029:
+		return true
+	}
+	return false
+}
+
+// isOneLine reports whether a text can stand on one line of a listing as it is: no
+// control character and no line break of any kind.
+func isOneLine(s string) bool {
+	return !strings.ContainsFunc(s, func(r rune) bool { return isControl(r) || breaksLine(r) })
+}
+
+// oneLine trims a single-line field and checks it. what names the field in the error,
+// in the words of the command line ("the title", "--for"); more says where text that
+// does not fit on one line belongs.
+func oneLine(what, s, more string) (string, error) {
+	s = strings.TrimSpace(s)
+	for _, r := range s {
+		switch {
+		case r == '\t' || breaksLine(r):
+			return "", usage("%s is one line of text; this one holds %s", what, runeName(r)).Hint("%s", more)
+		case isControl(r):
+			return "", usage("%s holds %s; it is one line of text, and no control character is ever stored", what, runeName(r)).
+				Hint("%s", noControlHint)
+		}
+	}
+	return s, nil
+}
+
+// multiLine trims a multi-line field and checks it: line breaks and tabs are text, any
+// other control character is refused. A CRLF line end becomes LF first, so that text
+// pasted from a file with such line ends is stored like any other; a carriage return on
+// its own is a control character.
+func multiLine(what, s string) (string, error) {
+	s = strings.TrimSpace(strings.ReplaceAll(s, "\r\n", "\n"))
+	for _, r := range s {
+		if isControl(r) && r != '\n' && r != '\t' {
+			return "", usage("%s holds %s; stored text may hold line breaks and tabs and no other control character", what, runeName(r)).
+				Hint("%s", noControlHint)
+		}
+	}
+	return s, nil
+}
+
+// noControlHint is the next step for a text that was refused for a control character.
+const noControlHint = "write the text without it and run the command again; escape sequences and other control characters are refused so that none can reach a terminal or another session"
+
+// runeName names a character that a field may not hold, for an error.
+func runeName(r rune) string {
+	switch r {
+	case '\n':
+		return "a line break"
+	case '\r':
+		return "a carriage return (U+000D)"
+	case '\t':
+		return "a tab"
+	case 0x1b:
+		return "an escape character (U+001B)"
+	case 0:
+		return "a NUL character (U+0000)"
+	case 0x2028, 0x2029:
+		return fmt.Sprintf("a line separator (U+%04X)", r)
+	}
+	return fmt.Sprintf("the control character U+%04X", r)
+}
+
+// lineList checks a list of single-line values such as labels: it trims each value,
+// drops repeats and keeps the first-seen order, so that the same arguments always store
+// the same rows. An empty value is an error. what is the singular noun: "label".
+func lineList(what string, vals []string) ([]string, error) {
 	var out []string
 	seen := map[string]bool{}
 	for _, v := range vals {
-		v = clean(v)
+		v, err := oneLine("a "+what, v, "put longer text in the task's why or in a note")
+		if err != nil {
+			return nil, err
+		}
 		if v == "" {
 			return nil, usage("an empty %s was given", what).Hint("leave the flag out, or give it a value")
-		}
-		if !isOneLine(v) {
-			return nil, usage("a %s must be one line", what).Hint("put longer text in the task's why or in a note")
 		}
 		if !seen[v] {
 			seen[v] = true
@@ -39,6 +116,28 @@ func cleanList(what string, vals []string) ([]string, error) {
 		}
 	}
 	return out, nil
+}
+
+// textList checks a list of multi-line values such as done-when criteria. An empty
+// value is an error.
+func textList(what string, vals []string) ([]string, error) {
+	out := make([]string, 0, len(vals))
+	for _, v := range vals {
+		v, err := multiLine("a "+what, v)
+		if err != nil {
+			return nil, err
+		}
+		if v == "" {
+			return nil, usage("an empty %s was given", what).Hint("leave the flag out, or give it text")
+		}
+		out = append(out, v)
+	}
+	return out, nil
+}
+
+// personName checks the name of a person given with --for.
+func personName(s string) (string, error) {
+	return oneLine("--for", s, "give one name, on one line")
 }
 
 // cut shortens s to at most max characters, never splitting one, and marks the cut.
@@ -69,7 +168,7 @@ func cutMarked(s string, max int) (string, bool) {
 // character out of a note into someone's terminal.
 func line(s string, max int) string {
 	s = strings.Map(func(r rune) rune {
-		if r < 0x20 || r == 0x7f || r == 0x85 || r == 0x2028 || r == 0x2029 {
+		if isControl(r) || breaksLine(r) {
 			return ' '
 		}
 		return r
