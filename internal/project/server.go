@@ -4,11 +4,13 @@ import (
 	"fmt"
 	"net/netip"
 	"net/url"
+	"strconv"
 	"strings"
 	"unicode"
 	"unicode/utf8"
 
 	"github.com/ostrenkiy/tq/internal/api"
+	"github.com/ostrenkiy/tq/internal/brand"
 )
 
 // The server address decides where every request goes, and with the request the bearer
@@ -25,7 +27,8 @@ import (
 // An address is http://HOST[:PORT] or https://HOST[:PORT], with a path in front of the
 // API if a reverse proxy puts one there. It carries no query and no fragment, and no
 // credentials: a URL is shown in errors and written to logs, and the token has a
-// variable of its own. A colon after the host is followed by a port.
+// variable of its own. A colon after the host is followed by a port, and a port is a
+// number from 1 to 65535.
 func CleanServerURL(raw, source string) (string, error) {
 	u, err := parseServer(raw, source)
 	if err != nil {
@@ -178,6 +181,22 @@ func parseServer(raw, source string) (*url.URL, error) {
 		return nil, bad("the port after the colon is empty").
 			Hint("if the address is put together from a variable, as in http://127.0.0.1:$PORT, check that the variable is set").
 			Hint(form)
+	}
+	// A port is a number from 1 to 65535. Another one is an address that can never be
+	// reached, and it is said here, where it can be read as what it is: found out from a
+	// request, the failure is one to dial, and reads as a server that is down and worth
+	// trying again. url.Parse has let nothing but digits through.
+	if port := u.Port(); port != "" {
+		switch n, err := strconv.Atoi(port); {
+		case err != nil || n > 65535:
+			return nil, bad("its port is above 65535, the highest there is").
+				Hint("check the port: a server prints its address when it starts, as listening on http://HOST:PORT").
+				Hint(form)
+		case n == 0:
+			return nil, bad("its port is 0, which no server can be reached at").
+				Hint("port 0 is what a server is started with to be given a free port (%s): use the address it prints when it starts, as listening on http://HOST:PORT", brand.Cmd("serve", "--addr", "127.0.0.1:0")).
+				Hint(form)
+		}
 	}
 	return u, nil
 }

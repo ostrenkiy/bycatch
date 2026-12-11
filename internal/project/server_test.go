@@ -2,6 +2,7 @@ package project
 
 import (
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -56,6 +57,14 @@ func TestCleanServerURL(t *testing.T) {
 		{"an empty port after a name", "https://backlog.example:", "the port after the colon is empty"},
 		{"an empty port after an address in brackets", "http://[::1]:", "the port after the colon is empty"},
 		{"an empty port in front of a path", "http://localhost:/team/", "the port after the colon is empty"},
+		{"a port past the last one", "http://127.0.0.1:65536", "its port is above 65535"},
+		{"a port with a digit too many", "http://127.0.0.1:99999", "its port is above 65535"},
+		{"the default port typed twice", "http://localhost:78780", "its port is above 65535"},
+		{"a port past the last one, over https", "https://backlog.example:443443", "its port is above 65535"},
+		{"a port past the last one, in front of a path", "http://[::1]:100000/team", "its port is above 65535"},
+		{"a port no number type holds", "http://127.0.0.1:99999999999999999999999999", "its port is above 65535"},
+		{"port 0", "http://127.0.0.1:0", "its port is 0"},
+		{"port 0, however it is written", "https://backlog.example:000", "its port is 0"},
 		{"empty", "   ", "it has to start with http:// or https://"},
 	}
 	for _, tt := range bad {
@@ -84,11 +93,47 @@ func TestCleanServerURL(t *testing.T) {
 	if len(e.Hints) != 2 || !strings.Contains(e.Hints[0], "http://127.0.0.1:$PORT") || !strings.Contains(e.Hints[0], "variable is set") {
 		t.Errorf("hints = %q, want the first to point at a variable that is not set", e.Hints)
 	}
-	// A port that is there is taken as it is written, whatever number it is.
-	for _, in := range []string{"http://127.0.0.1:0", "http://127.0.0.1:80", "https://backlog.example:443", "http://127.0.0.1:07878", "http://[::1]:65535"} {
+	// A port is a number from 1 to 65535: one that is, is taken as it is written.
+	for _, in := range []string{"http://127.0.0.1:1", "http://127.0.0.1:80", "https://backlog.example:443", "http://127.0.0.1:07878", "http://[::1]:65535", "http://127.0.0.1:065535"} {
 		if got, err := CleanServerURL(in, EnvServer); err != nil || got != in {
 			t.Errorf("CleanServerURL(%q) = %q, %v", in, got, err)
 		}
+	}
+	// Port 0 is what a server is started with, not where one is reached: the hint says
+	// where the real address is to be read.
+	_, err = CleanServerURL("http://127.0.0.1:0", EnvServer)
+	e = wantError(t, err, api.CodeUsage)
+	if len(e.Hints) != 2 || !strings.Contains(e.Hints[0], brand.Cmd("serve", "--addr", "127.0.0.1:0")) || !strings.Contains(e.Hints[0], "listening on http://HOST:PORT") {
+		t.Errorf("hints = %q, want the first to say where the address of a server started on port 0 is printed", e.Hints)
+	}
+}
+
+// A setting that can never work is refused where the configuration is resolved, as a
+// usage error that names the variable, and not found out from a request: a port that no
+// machine has fails to dial, which reads as a server that is down, retryable, and an
+// agent takes that as "try again".
+func TestLoadRefusesAPortThatNoMachineHas(t *testing.T) {
+	root := tree(t, map[string]string{brand.ProjectFile(): `project = "p-1"`})
+	for _, server := range []string{"http://127.0.0.1:65536", "http://localhost:78780", "https://backlog.example:443443", "http://[::1]:100000/team", "http://127.0.0.1:0"} {
+		for _, token := range []string{"", "sesame"} {
+			env := Env{EnvServer: server, EnvToken: token, EnvActor: "ana", EnvActorKind: "person", EnvSession: "s-1", "HOME": "/home/u"}
+			cfg, err := Load(env, root, Host{Name: "box"})
+			e := wantError(t, err, api.CodeUsage)
+			if cfg != nil {
+				t.Errorf("%s: Load returned a configuration: %+v", server, *cfg)
+			}
+			if !strings.HasPrefix(e.Message, EnvServer+": ") || !strings.Contains(e.Message, strconv.Quote(server)) || !strings.Contains(e.Message, "its port is ") {
+				t.Errorf("%s: message %q should name %s, the address and the port", server, e.Message, EnvServer)
+			}
+			if e.Retryable {
+				t.Errorf("%s: the refusal is marked as worth trying again", server)
+			}
+		}
+	}
+	// The last port there is stays an address.
+	env := Env{EnvServer: "http://127.0.0.1:65535", EnvActor: "ana", EnvActorKind: "person", EnvSession: "s-1", "HOME": "/home/u"}
+	if cfg, err := Load(env, root, Host{Name: "box"}); err != nil || cfg.Server != "http://127.0.0.1:65535" {
+		t.Errorf("port 65535: %+v, %v", cfg, err)
 	}
 }
 

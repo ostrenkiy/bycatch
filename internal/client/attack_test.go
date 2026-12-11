@@ -20,38 +20,6 @@ import (
 // They are here for the next engineer to watch fail, fix, and fold into the lasting
 // tests.
 
-// An address that can never work is a usage error that names the variable, raised
-// before anything is dialled: that is what the client does for an empty port and for a
-// token that no header can carry, and why ("that failure would read as a server that
-// is down: retryable, with nothing to check but the address").
-//
-// A port above 65535 gets no such answer. The address passes project.CheckServer, the
-// dial fails with "address 99999: invalid port", and the client reports a server that
-// cannot be reached: class unavailable, retryable, exit 1, with the hint to check that
-// a server is running there. An agent tries again; it can do so for ever.
-func TestAttackPortThatNoMachineHasReadsAsAServerThatIsDown(t *testing.T) {
-	for _, server := range []string{"http://127.0.0.1:65536", "http://127.0.0.1:99999", "http://localhost:78780", "http://[::1]:100000"} {
-		t.Run(server, func(t *testing.T) {
-			for _, token := range []string{"", "sesame"} {
-				c := NewHTTP(server, token, "demo", testMeta)
-				err := c.Call(context.Background(), api.OpExport, nil, nil)
-				c.Close()
-				if err == nil {
-					t.Fatalf("a call to %s succeeded", server)
-				}
-				e := api.AsError(err)
-				if e.Code != api.CodeUsage || e.Retryable {
-					t.Errorf("token %q: the error is %s (retryable %v, exit %d): %q; want a usage error about the port in %s, which no retry repairs",
-						token, e.Code, e.Retryable, e.Code.ExitCode(), e.Message, project.EnvServer)
-				}
-				if !strings.Contains(e.Message, project.EnvServer) {
-					t.Errorf("token %q: message %q does not name %s", token, e.Message, project.EnvServer)
-				}
-			}
-		})
-	}
-}
-
 // What answers at the address is told from a server of ours by its reply: fromStatus
 // and notOurs exist for "something between this client and the server answered, or the
 // address is not a server of ours at all", and a 200 that is empty or not JSON is

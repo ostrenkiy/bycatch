@@ -174,6 +174,14 @@ func TestHTTPRefusesAnAddressThatIsNotOne(t *testing.T) {
 		{"no host", "https://", "no host", nil},
 		{"an empty port", "http://127.0.0.1:", "the port after the colon is empty", nil},
 		{"an empty port on another machine", "https://backlog.example:", "the port after the colon is empty", nil},
+		// A port that no machine has is not left to the dial to find out: that failure
+		// is class unavailable, retryable, with the hint to check that a server is
+		// running there, and an agent can follow it for ever.
+		{"a port past the last one", "http://127.0.0.1:65536", "its port is above 65535", nil},
+		{"a port with a digit too many", "http://localhost:78780", "its port is above 65535", nil},
+		{"a port past the last one, on another machine", "https://backlog.example:443443", "its port is above 65535", nil},
+		{"a port past the last one, on the IPv6 loopback", "http://[::1]:100000", "its port is above 65535", nil},
+		{"port 0", "http://127.0.0.1:0", "its port is 0", nil},
 		{"nothing", "", "http:// or https://", nil},
 	}
 	for _, tt := range tests {
@@ -182,6 +190,9 @@ func TestHTTPRefusesAnAddressThatIsNotOne(t *testing.T) {
 				c, s := spied(t, tt.server, token)
 				err := c.Call(context.Background(), api.OpReady, nil, nil)
 				e := wantError(t, err, api.CodeUsage)
+				if e.Retryable {
+					t.Errorf("the refusal of %s is marked as worth trying again", tt.server)
+				}
 				if len(s.sent()) != 0 {
 					t.Fatalf("a request was sent to %s", tt.server)
 				}
@@ -443,13 +454,16 @@ func TestClientAndConfigurationAgreeOnTheAddress(t *testing.T) {
 	root := t.TempDir()
 	for _, server := range []string{
 		"http://127.0.0.1:7878", "http://127.0.0.1:7878/", " http://127.0.0.1:7878 ", "http://127.0.0.1", "http://127.0.0.1:80",
-		"http://127.0.0.1:0", "http://127.0.0.1:07878", "http://localhost:7878", "HTTP://LOCALHOST:7878/team/", "http://[::1]:7878",
+		"http://127.0.0.1:1", "http://127.0.0.1:07878", "http://localhost:7878", "HTTP://LOCALHOST:7878/team/", "http://[::1]:7878", "http://[::1]:65535",
 		"https://backlog.example", "https://backlog.example:443", "https://backlog.example:8443/a/b//", "https://BACKLOG.example.",
 		// An empty port is what http://127.0.0.1:$PORT comes to without the variable.
 		// net/http drops the colon when it builds the request, so the address that is
 		// called would not be the one that was checked: it is refused where addresses
 		// are checked, in words about the port.
 		"http://127.0.0.1:", "http://localhost:", "http://[::1]:", "https://backlog.example:", "http://127.0.0.1:/team",
+		// A port that no machine has would fail to dial, and that reads as a server
+		// that is down; port 0 is where a server is started, not where it is reached.
+		"http://127.0.0.1:65536", "http://localhost:78780", "https://backlog.example:443443", "http://[::1]:100000/team", "http://127.0.0.1:0",
 		"http://backlog.example:7878", "ftp://127.0.0.1", "http://ana@127.0.0.1", "http://127.0.0.1:port", "127.0.0.1:7878", "",
 	} {
 		t.Run(server, func(t *testing.T) {
