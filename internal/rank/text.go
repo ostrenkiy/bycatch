@@ -405,9 +405,10 @@ next:
 
 // marked is the mark a dropped word leaves at its place in a title, or "" when it leaves
 // none. A mark weighs nothing: it does not make two titles more alike or less. It is
-// there for the one question whether two titles say different things at the same place
-// (cover.gaps), which a word can answer although it says nothing about how much they
-// have in common:
+// there for the question whether two titles are other work on the same thing (apart in
+// lexical.go: what they say at the same place, which numbers they name, what they say
+// to add), which a word can answer although it says nothing about how much they have in
+// common:
 //
 //   - a word that says to bring something about (addMark): "Enable tracing" and "Disable
 //     tracing" differ in nothing else;
