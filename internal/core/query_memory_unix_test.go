@@ -52,9 +52,10 @@ const mib = 1 << 20
 
 // The stated bound: a process that runs any of the hostile statements of
 // TestQueryHostileStatementsAreBounded through query never holds more than 64 MiB, of
-// which some 10 MiB are the process itself with the store open. Before the bounds the
-// first statement of the list alone took more than 4 GiB, and several took whatever
-// there was.
+// which some 11 MiB are the process itself with the store open. Before the bounds the
+// first statement of the list, SELECT zeroblob(1000000000), took 13 GiB measured the
+// same way, and the group_concat over a recursive CTE 780 MiB by the time it was
+// stopped.
 //
 // The largest share is the one result a query may carry (maxQueryBytes, 4 MiB) in the
 // forms it passes through on its way out: the rows, their encoding, and what the
