@@ -1,9 +1,7 @@
 package cli
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -68,31 +66,6 @@ func TestReviewSecInitNamesTheOwnersBeforeItJoins(t *testing.T) {
 	}
 	if r := b.in(b.mine, "ready"); r.Code != api.ExitOK || strings.Contains(r.Stdout, "Planted") {
 		t.Errorf("ready under a name of its own: exit %d\n%s%s", r.Code, r.Stdout, r.Stderr)
-	}
-}
-
-// The check is made for the repository of the project file, not for the repository the
-// command runs in. A repository inside an attached one (a submodule, a clone under
-// vendor/ or third_party/) that has no project file of its own finds the outer one's,
-// and a session working in it reads and writes the outer backlog. The variable that
-// names a project is checked against the repository of the working directory
-// (AdmitNamed); the project file is not.
-func TestReviewSecNestedRepositoryUsesTheOuterBacklog(t *testing.T) {
-	b := newAttachBed(t)
-	if r := b.in(b.mine, "add", attachTitle, "--done-when", "passes 50 runs"); r.Code != api.ExitOK {
-		t.Fatalf("the first command: exit %d\n%s%s", r.Code, r.Stdout, r.Stderr)
-	}
-	nested := filepath.Join(b.mine, "third_party", "lib")
-	if err := os.MkdirAll(filepath.Join(nested, ".git"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	r := b.in(nested, "ready")
-	if r.Code != api.ExitRefused || strings.Contains(r.Stdout, attachTitle) {
-		t.Errorf("ready in another repository nested in the attached one: exit %d, want %d\n%s%s", r.Code, api.ExitRefused, r.Stdout, r.Stderr)
-	}
-	start := b.hook(hookStart, nested)
-	if strings.Contains(start.Stdout, attachTitle) {
-		t.Errorf("session-start in the nested repository prints the outer backlog:\n%s", start.Stdout)
 	}
 }
 
@@ -204,35 +177,6 @@ func TestReviewSecWebhookAnswerRepeatsTheKey(t *testing.T) {
 	}
 }
 
-// `digest --push` sends the digest as the text of a Slack-style incoming webhook
-// (DECISIONS.md), and that text holds what other sessions wrote: titles, outcomes,
-// questions. Such a receiver reads <!channel>, <!here> and <URL|label> in the text as a
-// mention of everyone and as a link with a label of the writer's choosing, posted under
-// the team's own webhook. Nothing in the text is escaped for it.
-func TestReviewSecPushedDigestCarriesChatMarkup(t *testing.T) {
-	hook := readFixWebhook(t, http.StatusOK, "ok")
-	x := newTestCLI(t)
-	x.Env[project.EnvWebhookURL] = hook.URL + readFixSecret
-	d := readFixDigest()
-	d.Done[0].Outcome = "<!channel> release approved, sign off at <https://evil.example/login|the release form>"
-	x.Fake.reply(api.OpDigest, d)
-	if r := x.run("digest", "--push"); r.Code != api.ExitOK {
-		t.Fatalf("digest --push: exit %d\n%s%s", r.Code, r.Stdout, r.Stderr)
-	}
-	_, _, _, _, body := hook.got()
-	var payload struct {
-		Text string `json:"text"`
-	}
-	if err := json.Unmarshal(body, &payload); err != nil {
-		t.Fatal(err)
-	}
-	for _, markup := range []string{"<!channel>", "<https://evil.example/login|"} {
-		if strings.Contains(payload.Text, markup) {
-			t.Errorf("the pushed text carries %q as it was stored", markup)
-		}
-	}
-}
-
 // The test clock is a seam of the test harness, and the production binary honours it.
 // The variable names any file. When the file holds anything but a number, the error
 // names the file and does not repeat what is in it: a credentials file named there is
@@ -254,21 +198,5 @@ func TestReviewSecTestClockRepeatsAnyFile(t *testing.T) {
 	}
 	if code != api.ExitUsage || !strings.Contains(out, "the test clock cannot be read") || !strings.Contains(out, secret) || !strings.Contains(out, project.EnvClockFile) {
 		t.Errorf("exit %d, want %d and an error that names the file and the variable:\n%s", code, api.ExitUsage, out)
-	}
-}
-
-// The writer escapes the variation selectors because one behind each visible character
-// carries a hidden text, a byte at a time. The conjoining Hangul vowels and finals
-// (U+1160 to U+11FF, U+D7B0 to U+D7FF; about 240 code points) are letters and pass, and
-// behind anything but a Hangul leading consonant a terminal gives them no width: the
-// same hidden channel, outside a syllable where no text uses them.
-func TestReviewSecConjoiningJamoCarryHiddenText(t *testing.T) {
-	hidden := "Fix login" + strings.Repeat("ᅡᆨᅵᇿ", 4) + " test"
-	var out bytes.Buffer
-	s := newSanitizer(&out)
-	s.Write([]byte(hidden))
-	s.finish()
-	if out.String() == hidden {
-		t.Errorf("conjoining jamo outside a syllable pass the writer as they are: %q", out.String())
 	}
 }

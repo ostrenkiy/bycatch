@@ -5,7 +5,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
+	"math"
 	"net"
 	"net/http"
 	"net/netip"
@@ -26,6 +28,12 @@ const DefaultTimeout = 60 * time.Second
 // maxErrorBody is how much of a failed reply is read. An error envelope is small; a
 // proxy's error page need not be.
 const maxErrorBody = 1 << 20
+
+// maxReplyBody is how much of a reply with a result is read, for every operation but
+// export, whose result is the whole backlog. The largest of the others is a query
+// result, which the core holds to a few mebibytes. Without a bound, whatever answers at
+// the configured address could make a command hold all it sends until the timeout.
+const maxReplyBody = 64 << 20
 
 // HTTP runs operations on a server: POST {server}/v1/{project}/{op} with a bearer token
 // and the same JSON envelope the local client hands to the core.
@@ -168,10 +176,16 @@ func (h *HTTP) Call(ctx context.Context, op string, args, result any) error {
 
 	if resp.StatusCode == http.StatusOK {
 		var env api.Response
-		dec := json.NewDecoder(resp.Body)
+		body := &io.LimitedReader{R: resp.Body, N: maxReplyBody}
+		if op == api.OpExport {
+			body.N = math.MaxInt64
+		}
+		dec := json.NewDecoder(body)
 		if err := dec.Decode(&env); err != nil {
 			var typ *json.UnmarshalTypeError
 			switch {
+			case body.N <= 0:
+				return h.notOurs(fmt.Sprintf("its reply to %s is larger than %d MiB", op, maxReplyBody>>20))
 			case isTransport(err):
 				return h.unreachable(ctx, err)
 			case errors.As(err, &typ):
