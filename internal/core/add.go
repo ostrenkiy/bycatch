@@ -608,9 +608,16 @@ func (c *opCtx) addDup(target string, r report) (*api.AddResult, error) {
 	if r.why != "" {
 		body += ": " + r.why
 	}
+	tail := ""
 	if r.forWhom != "" {
-		body += " (reported for " + r.forWhom + ")"
+		tail = " (reported for " + r.forWhom + ")"
 	}
+	// A why at the size limit leaves no room for the rest: it is cut, and whom the
+	// report was for stays.
+	if len(body)+len(tail) > storedTextLimit {
+		body = cutBytes(body, storedTextLimit-len(tail)-len(cutMark))
+	}
+	body += tail
 	note, err := c.insert(`INSERT INTO note(task_id, kind, body, auto, actor, actor_kind, session, created_at)
 	                       VALUES(?, 'progress', ?, 0, ?, ?, ?, ?)`,
 		s.ID, body, c.meta.Actor, c.meta.Kind, c.meta.Session, c.now)

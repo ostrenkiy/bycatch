@@ -219,7 +219,7 @@ func (c *opCtx) event(e eventSpec) (int64, error) {
 		if err != nil {
 			return 0, err
 		}
-		data = b
+		data = fitData(b, storedTextLimit)
 	}
 	actor, kind, session := c.meta.Actor, c.meta.Kind, c.meta.Session
 	if e.Tool {

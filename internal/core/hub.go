@@ -61,8 +61,10 @@
 //     at least one hint, the step that respects a guard first; a command shown in a hint
 //     is built with cmd, which keeps the product name in internal/brand;
 //   - every text argument that is stored goes through oneLine, multiLine, lineList or
-//     textList (text.go), which trim it and refuse control characters. A test walks the
-//     fields of every argument type and fails for one that nobody classified.
+//     textList (text.go), which trim it and refuse control characters and text over the
+//     size limits. A test walks the fields of every argument type and fails for one
+//     that nobody classified. A text the engine composes from stored ones goes through
+//     fitStored, and event data is cut to the same limit by c.event.
 //
 // A write operation gets c.tx; a read operation only c.q. Build the result after the
 // last write: c.urgency and c.queue are computed once per operation and then kept, and
