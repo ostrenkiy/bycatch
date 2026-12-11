@@ -30,18 +30,29 @@ import (
 //	line and paragraph         \u2028      U+2028 and U+2029, which some terminals and
 //	separator                              most editors treat as a line break
 //	bytes that are not UTF-8   \xff        one escape per byte
+//	variation selectors with   \ufe01      a selector that does not stand directly
+//	nothing to select          \U000e0101  behind a character it can be a variant of
 //
 // Everything else is printed unchanged: letters with accents, CJK, symbols, emoji,
-// combining marks and variation selectors, and every kind of space that has a width.
-// So is a code point that is not assigned and not reserved as invisible: it is drawn
-// as a box, and may be a letter of a Unicode newer than this binary knows.
+// combining marks, and every kind of space that has a width. So is a code point that
+// is not assigned and not reserved as invisible: it is drawn as a box, and may be a
+// letter of a Unicode newer than this binary knows.
 //
 // There are no exceptions among the format characters. The zero-width joiner (U+200D)
 // is one of them, so an emoji that is a joined sequence prints as its parts with \u200d
 // between them, and the non-joiner that Persian and some Indic text use prints as
-// \u200c. A rule that told a harmless invisible character from a harmful one by its
+// \u200c. A rule that told a harmless format character from a harmful one by its
 // neighbours would be a table to keep right; this one is a category. --json carries the
 // same text exactly, escaped the way JSON escapes.
+//
+// The variation selectors are the one kind that is judged by where it stands. They are
+// invisible, and there are 260 of them, so a run of them behind a visible character
+// carries a hidden text a byte at a time; but they are marks, not format characters,
+// and text uses them: the selector that makes a symbol an emoji, the one of a keycap,
+// the variants of an ideograph. A selector is used directly behind the character it
+// selects a form of, one to a character, so that is where one passes, and everywhere
+// else it has nothing to select and is spelt out (see selects). The emoji keep their
+// colour and a hidden text does not arrive.
 //
 // The escapes are for the eye, not for a parser: a backslash that was in the text is
 // printed as it is, so the text `\x1b` and an escaped escape character look alike.
@@ -81,6 +92,58 @@ func reservedInvisible(r rune) bool {
 	}
 	// An assigned character of the list is a letter or a mark, which IsPrint knows.
 	return unicode.Is(unicode.Other_Default_Ignorable_Code_Point, r) && !unicode.IsPrint(r)
+}
+
+// selector reports whether r is a variation selector, as the Unicode property
+// Variation_Selector lists them: U+FE00 to U+FE0F, U+E0100 to U+E01EF, and the three
+// and one that Mongolian has of its own (U+180B to U+180D, U+180F). A test holds the
+// ranges here to the property, rune by rune.
+func selector(r rune) bool {
+	// Two comparisons for nearly all text: what lies between the Mongolian selectors
+	// and U+FE00, CJK included, is done after the first line.
+	if r < 0xfe00 {
+		return r <= 0x180f && r >= 0x180b && r != 0x180e // not the vowel separator, a format character
+	}
+	return r <= 0xfe0f || (r >= 0xe0100 && r <= 0xe01ef)
+}
+
+// selects reports whether the variation selector sel, standing directly behind prev,
+// can have a form of prev to select. Where it cannot, it is printed in escaped form.
+// prev is 0 at the start of the text and behind bytes that are no rune.
+//
+//   - Behind an ASCII character only a digit, # or * takes one: the keycaps, and the
+//     zero with a stroke. No letter of ASCII has a variant, which is what keeps a text
+//     in English from carrying anything.
+//   - The 240 selectors of the supplementary plane belong to ideographs.
+//   - The Mongolian ones belong to the letters of that script.
+//   - U+FE00 to U+FE0F pass behind any other letter, digit, symbol or punctuation
+//     mark: emoji and the symbols that become emoji, mathematical operators, CJK and
+//     Myanmar letters all have variants there, and the list grows with Unicode.
+//
+// Never behind a blank, a line break, a combining mark, another selector, or anything
+// that is itself escaped: none of these is a letter, a digit, a symbol or punctuation.
+// What is left to hide in is one selector of sixteen behind a character that is not
+// ASCII, and one of 240 behind an ideograph.
+func selects(prev, sel rune) bool {
+	switch {
+	case prev < 0x80:
+		return sel >= 0xfe00 && sel <= 0xfe0f && (prev >= '0' && prev <= '9' || prev == '#' || prev == '*')
+	case sel >= 0xe0100:
+		return unicode.Is(unicode.Unified_Ideograph, prev)
+	case sel <= 0x180f:
+		return unicode.Is(unicode.Mongolian, prev) && unicode.IsLetter(prev)
+	}
+	return unicode.IsLetter(prev) || unicode.IsNumber(prev) || unicode.IsSymbol(prev) || unicode.IsPunct(prev)
+}
+
+// runeBefore returns the rune that ends at data[:i], or 0 when nothing is there or the
+// bytes there are no rune.
+func runeBefore(data []byte, i int) rune {
+	r, size := utf8.DecodeLastRune(data[:i])
+	if r == utf8.RuneError && size <= 1 {
+		return 0
+	}
+	return r
 }
 
 const hexDigits = "0123456789abcdef"
@@ -125,8 +188,13 @@ func escapedLen(r rune) int {
 // that does not. What is lined up in columns is measured with this and not with the
 // count of its runes: a cell with a soft hyphen in it comes out five characters longer
 // than it went in, and everything behind it on the row would stand that far off.
+//
+// s is measured as it prints at the start of a line or behind a blank, which is where
+// a cell, a title or a field stands: a variation selector at its very start has
+// nothing to select there.
 func printedLen(s string) int {
 	n := 0
+	prev := rune(0)
 	for i := 0; i < len(s); {
 		b := s[i]
 		if b < utf8.RuneSelf {
@@ -135,6 +203,7 @@ func printedLen(s string) int {
 			} else {
 				n++
 			}
+			prev = rune(b)
 			i++
 			continue
 		}
@@ -142,11 +211,13 @@ func printedLen(s string) int {
 		switch {
 		case r == utf8.RuneError && size == 1:
 			n += escapedLen(0) // a byte that belongs to no rune: \xNN
-		case escapes(r):
+			r = 0
+		case escapes(r) || (selector(r) && !selects(prev, r)):
 			n += escapedLen(r)
 		default:
 			n++
 		}
+		prev = r
 		i += size
 	}
 	return n
@@ -159,10 +230,15 @@ func printedLen(s string) int {
 // writer above it (a buffer that fills up, a copy in chunks) may cut a rune in two, and
 // the two halves must come out as the rune they are. A complete line that goes in comes
 // out at once. It is not safe for concurrent use; output serialises its writers.
+//
+// It remembers one rune, the last it was given, because a variation selector is judged
+// by the character in front of it and that character may have come with the Write
+// before.
 type sanitizer struct {
 	w    io.Writer
 	held [utf8.UTFMax - 1]byte // the start of a rune that was cut off by the end of a Write
 	n    int                   // how many bytes of held are in use
+	last rune                  // the last rune of the Writes so far; 0 at the start and behind bytes that were none
 	buf  []byte                // scratch for output that has escapes in it
 }
 
@@ -186,6 +262,11 @@ func (s *sanitizer) Write(p []byte) (int, error) {
 	}
 	out, rest := s.visible(data)
 	s.n = copy(s.held[:], rest)
+	// The last rune is noted here and not where the bytes are walked: kept up to date
+	// in that loop, it cost plain text a third of its speed.
+	if seen := len(data) - len(rest); seen > 0 {
+		s.last = runeBefore(data, seen)
+	}
 	if len(out) == 0 {
 		return len(p), nil
 	}
@@ -206,7 +287,7 @@ func (s *sanitizer) finish() error {
 	for _, b := range s.held[:s.n] {
 		out = appendEscapedByte(out, b)
 	}
-	s.n = 0
+	s.n, s.last = 0, 0
 	_, err := s.w.Write(out)
 	return err
 }
@@ -216,6 +297,7 @@ func (s *sanitizer) finish() error {
 // result is data itself.
 func (s *sanitizer) visible(data []byte) (out, rest []byte) {
 	buf := s.buf[:0]
+	last := s.last
 	copied := 0 // data[:copied] is in buf; meaningful once changed is set
 	changed := false
 	escape := func(i int) {
@@ -246,7 +328,7 @@ func (s *sanitizer) visible(data []byte) (out, rest []byte) {
 			escape(i)
 			buf = appendEscapedByte(buf, b)
 			copied = i + size
-		case escapes(r):
+		case escapes(r) || (selector(r) && !selects(before(data, i, last), r)):
 			escape(i)
 			buf = appendEscaped(buf, r)
 			copied = i + size
@@ -267,8 +349,20 @@ func (s *sanitizer) visible(data []byte) (out, rest []byte) {
 	return buf, rest
 }
 
-// escapeJSON rewrites a JSON document so that it holds none of the runes that escapes
-// names. encoding/json has taken care of the C0 controls and of bytes that are not
+// before returns the rune in front of data[i]: the one before it in data, or last, the
+// last of the Write before, when data starts there.
+func before(data []byte, i int, last rune) rune {
+	if i == 0 {
+		return last
+	}
+	return runeBefore(data, i)
+}
+
+// escapeJSON rewrites a JSON document so that it holds nothing the writer would print
+// in escaped form: none of the runes that escapes names, and no variation selector
+// that has nothing to select. The document is text on a terminal like any other, and
+// it is as that text that a selector is judged: by the character in front of it in the
+// document. encoding/json has taken care of the C0 controls and of bytes that are not
 // UTF-8; DEL, the C1 controls and the format characters it writes as they are. They can
 // only stand inside a string, where \uXXXX means the same rune, so the document decodes
 // to the same values as before. A document that needs nothing is returned as it is.
@@ -301,7 +395,7 @@ func nextJSONEscape(doc []byte, from int) int {
 			continue
 		}
 		r, size := utf8.DecodeRune(doc[i:])
-		if (r == utf8.RuneError && size == 1) || escapes(r) {
+		if (r == utf8.RuneError && size == 1) || escapes(r) || (selector(r) && !selects(runeBefore(doc, i), r)) {
 			return i
 		}
 		i += size

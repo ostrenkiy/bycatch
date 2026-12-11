@@ -108,7 +108,8 @@
 // for p3→p0, title for a quoted title cut at 80, table for columns, c.Ago, c.Age,
 // c.Until and c.ClockTime for times against the clock seam, span for lengths of time,
 // shortSession for a session id in a line of text, flat and oneLine for text that has
-// to stay on one line, plural, facts, field, quote and shellQuote.
+// to stay on one line, cut and cutPrinted for text that has a length to keep to,
+// plural, facts, field, quote and shellQuote.
 //
 // # Text that other people wrote
 //
@@ -122,10 +123,13 @@
 //     errors. A newline and a tab pass. Every other control character, every bidi or
 //     other invisible format character, every code point that Unicode has reserved as
 //     invisible and every byte that is not UTF-8 comes out in escaped form (\x1b,
-//     \u202e, \xff), the zero-width joiner of an emoji sequence included. A command
-//     has no other way to the process's streams, and a test fails if a file of this
-//     package names os.Stdout, calls fmt.Print or uses the standard logger, under
-//     whatever name it imports the package.
+//     \u202e, \xff), the zero-width joiner of an emoji sequence included. So does a
+//     variation selector that does not stand directly behind a character it can
+//     select a form of: an emoji and a keycap keep theirs, and a run of them, which
+//     is how a text is hidden behind a visible one, is spelt out. A command has no
+//     other way to the process's streams, and a test fails if a file of this package
+//     names os.Stdout, calls fmt.Print or uses the standard logger, under whatever
+//     name it imports the package.
 //   - c.PrintJSON escapes the same characters as \uXXXX inside the strings of the
 //     document, which still decodes to the same values. A command that prints JSON as
 //     text, as export does, passes it through escapeJSON first.
@@ -139,9 +143,12 @@
 //     has one line for it. Text that keeps its lines (a why, the body of a note) is
 //     printed through field or as it is: its line breaks are its own, and nothing else
 //     in it reaches a terminal unescaped.
-//   - A character that is escaped is longer on the screen than in the string. table and
-//     padRight measure a cell as it will be printed; a command that lines text up or
-//     holds it to a length by its own count does the same with printedLen.
+//   - A character that is escaped is longer on the screen than in the string: four,
+//     six or ten places for one. table and padRight measure a cell as it will be
+//     printed, and title and shortSession hold what they print to their lengths. A
+//     command that lines text up or holds it to a length by its own count does the
+//     same: it measures with printedLen and cuts with cutPrinted, where cut counts
+//     the characters of the text itself.
 //
 // # Help
 //

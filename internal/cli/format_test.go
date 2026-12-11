@@ -106,6 +106,7 @@ func TestTitleIsCutAsItIsPrinted(t *testing.T) {
 		"invisible tags":                               strings.Repeat("\U000e0041", 200),
 		"bytes that are not text":                      strings.Repeat("\xff", 200),
 		"a word, then a bidi run":                      "Fix the login test " + strings.Repeat("\u202e", 200),
+		"selectors with nothing to do":                 "Fix" + strings.Repeat("\ufe01", 200),
 		"quotes and backslashes":                       strings.Repeat(`"\`, 100),
 		"tabs":                                         "a" + strings.Repeat("\t", 100) + "b",
 		"under 80 characters, over 80 when printed":    strings.Repeat("\x1b", 30),
