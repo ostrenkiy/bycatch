@@ -91,8 +91,9 @@ func (c *opCtx) update(a *api.UpdateArgs) (*api.UpdateResult, error) {
 			changed("priority")
 		}
 	}
+	var newParent *taskRow // the task T was moved under, if any
 	if a.Parent != nil {
-		if err := c.updateParent(t, strings.TrimSpace(*a.Parent), &d, changed); err != nil {
+		if newParent, err = c.updateParent(t, strings.TrimSpace(*a.Parent), &d, changed); err != nil {
 			return nil, err
 		}
 	}
@@ -226,6 +227,14 @@ func (c *opCtx) update(a *api.UpdateArgs) (*api.UpdateResult, error) {
 			return nil, err
 		}
 	}
+	// Rule 5, as for add --parent: a live task moved under one the caller holds.
+	if newParent != nil && !t.closed() {
+		got, err := c.gainedChild(newParent, id, "moved under it:")
+		if err != nil {
+			return nil, err
+		}
+		res.Raised = raised(res.Raised, got.raised)
+	}
 	res.Changed = d.Changed
 	if res.Task, err = c.summary(id); err != nil {
 		return nil, err
@@ -234,43 +243,44 @@ func (c *opCtx) update(a *api.UpdateArgs) (*api.UpdateResult, error) {
 }
 
 // updateParent moves a task under another parent, or with "none" under no parent.
-// The new parent must be live, and the move must not make a task wait on itself.
-func (c *opCtx) updateParent(t *taskRow, v string, d *updateData, changed func(string)) error {
+// The new parent must be live, and the move must not make a task wait on itself. It
+// returns the new parent when the task was moved under one.
+func (c *opCtx) updateParent(t *taskRow, v string, d *updateData, changed func(string)) (*taskRow, error) {
 	if strings.EqualFold(v, "none") {
 		if t.Parent == 0 {
-			return nil
+			return nil, nil
 		}
 		c.touched()
 		d.Was["parent"] = ref(t.Parent)
 		changed("parent")
-		return c.exec(`UPDATE task SET parent_id = NULL WHERE id = ?`, t.ID)
+		return nil, c.exec(`UPDATE task SET parent_id = NULL WHERE id = ?`, t.ID)
 	}
 	pid, err := c.taskArg(v)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if pid == t.ID {
-		return usage("%s cannot be its own parent", ref(t.ID)).Hint("--parent none takes a task out from under its parent")
+		return nil, usage("%s cannot be its own parent", ref(t.ID)).Hint("--parent none takes a task out from under its parent")
 	}
 	p, err := c.task(pid)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if pid == t.Parent {
-		return nil
+		return nil, nil
 	}
 	if p.closed() {
-		return closedParent(p)
+		return nil, closedParent(p)
 	}
 	if loop, err := c.wouldLoop(pid, t.ID); err != nil {
-		return err
+		return nil, err
 	} else if loop {
-		return loopError(pid, t.ID)
+		return nil, loopError(pid, t.ID)
 	}
 	c.touched()
 	d.Was["parent"] = ref(t.Parent)
 	changed("parent")
-	return c.exec(`UPDATE task SET parent_id = ? WHERE id = ?`, pid, t.ID)
+	return p, c.exec(`UPDATE task SET parent_id = ? WHERE id = ?`, pid, t.ID)
 }
 
 // updateCriteria drops criteria by number and adds new ones. A number is assigned once

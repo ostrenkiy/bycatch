@@ -6,6 +6,7 @@ package core
 
 import (
 	"testing"
+	"time"
 
 	"github.com/ostrenkiy/tq/internal/api"
 )
@@ -220,4 +221,86 @@ func TestRule7MergeOfAClaimedTaskByItsHolder(t *testing.T) {
 	if got := a.show(dup).Task; got.Claim != nil || got.Bounces != 0 || got.State != api.StateReady {
 		t.Errorf("after undo: claim %v, bounces %d, state %s", got.Claim, got.Bounces, got.State)
 	}
+}
+
+// DESIGN section 4 rule 5: "Failed check: while a session holds a goal on a claim
+// recorded as a check, its `reopen` of a descendant, or its `add --parent G`, releases
+// the goal with event `check_failed`" and "Split: when a session adds a child under a
+// task it holds on an ordinary claim, ... its claim is given back with event `split`.
+// Not a bounce."
+//
+// update T --parent G by the session that holds G gives G a live child just as add
+// --parent G does, and is treated the same: a failed check when the claim on G is a
+// completion check, a split otherwise. Before, the holder kept a claim on a goal it
+// could no longer close, and the expiry of that claim later counted as a bounce.
+func TestRule5MovingATaskUnderAHeldTaskIsLikeFilingOne(t *testing.T) {
+	t.Run("a completion check fails", func(t *testing.T) {
+		w := newWorld(t)
+		goal, _ := goalWithChildren(w, "worker-1")
+		checker := w.agent("checker")
+		checker.claim(goal)
+		missing := checker.file("the part nobody did")
+		res := checker.update(api.UpdateArgs{Task: missing, Parent: ptr(goal)})
+		if !equal(res.Changed, []string{"parent"}) {
+			t.Errorf("update changed %v", res.Changed)
+		}
+		if got := checker.show(goal).Task; got.Claim != nil || got.State != api.StateGoal || got.Bounces != 1 {
+			t.Errorf("goal after the failed check: claim %v, state %q, bounces %d; want unclaimed goal with one bounce",
+				got.Claim, got.State, got.Bounces)
+		}
+		got := w.one(`SELECT session, json_extract(data, '$.holder'), json_extract(data, '$.child'), summary
+		                FROM event WHERE task_id = ? AND op = 'check_failed'`, num(goal))
+		if want := "checker|checker|" + itoa(num(missing)) + "|completion check by checker failed: work is missing, moved under it: " + missing; got != want {
+			t.Errorf("check_failed event %q, want %q", got, want)
+		}
+		// The move itself is logged on the task that moved.
+		if got := w.events(missing); !equal(got, []string{"add", "update"}) {
+			t.Errorf("events of %s: %v", missing, got)
+		}
+	})
+	t.Run("an ordinary claim is a split", func(t *testing.T) {
+		w := newWorld(t)
+		a := w.agent("s1")
+		task := a.file("too big")
+		a.claim(task)
+		half := a.file("first half")
+		res := a.update(api.UpdateArgs{Task: half, Parent: ptr(task)})
+		if len(res.Raised) != 0 {
+			t.Errorf("a split raised %+v", res.Raised)
+		}
+		if got := a.state(task); got != api.StateGoal {
+			t.Errorf("split task is %q, want goal", got)
+		}
+		if got := w.events(task); !equal(got, []string{"add", "claim", "split"}) {
+			t.Errorf("events %v", got)
+		}
+		if got := w.one(`SELECT json_extract(data, '$.child') FROM event WHERE task_id = ? AND op = 'split'`, num(task)); got != itoa(num(half)) {
+			t.Errorf("split event names child %q, want %s", got, half)
+		}
+		// Nothing is left to expire: a day later the task has no bounce.
+		w.advance(24 * time.Hour)
+		if got := a.show(task).Task.Bounces; got != 0 {
+			t.Errorf("the split counted as %d bounces", got)
+		}
+		a.claim(half)
+	})
+	t.Run("what is not a split", func(t *testing.T) {
+		w := newWorld(t)
+		a := w.agent("s1")
+		held := a.file("held")
+		a.claim(held)
+		// A task that is done adds no work to the one it moves under.
+		finished := a.file("finished")
+		a.done(finished)
+		a.update(api.UpdateArgs{Task: finished, Parent: ptr(held)})
+		// Another session moving work under a task this one holds ends nobody's claim
+		// (the holder can no longer close it, as when a person files a child).
+		w.agent("s2").update(api.UpdateArgs{Task: w.agent("s2").file("someone else's"), Parent: ptr(held)})
+		if got := w.eventCount(held, "split") + w.eventCount(held, "check_failed"); got != 0 {
+			t.Errorf("%d split or check_failed events", got)
+		}
+		if got := a.show(held).Task.Claim; got == nil || !got.Yours {
+			t.Errorf("the holder lost its claim: %+v", got)
+		}
+	})
 }
