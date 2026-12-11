@@ -284,6 +284,136 @@ func TestS5UrgencyPassesDownAChainOfBlockers(t *testing.T) {
 	})
 }
 
+// Rule 3: "claim --next orders by effective priority, then age." An inherited priority
+// is a priority like any other: a blocker raised to 0 stands among the tasks of priority
+// 0 by its age, ahead of a younger urgent task and behind an older one, and two blockers
+// raised alike are handed out oldest first whatever their own priorities. Every task of
+// effective priority 0 comes before the oldest task of priority 1.
+func TestS5EqualUrgencyIsHandedOutOldestFirst(t *testing.T) {
+	tqtest.EachMode(t, func(t *testing.T, w *tqtest.World) {
+		ana := w.Actor("ana", "person", "s5-ana")
+		agent := w.Actor("codex", "agent", "s5-order")
+
+		changelog := s5File(t, ana, "Tidy the changelog", "--priority", "1",
+			"--done-when", "entries are grouped by release")
+		w.Advance(time.Hour)
+		key := s5File(t, ana, "Rotate the leaked deploy key", "--priority", "0",
+			"--done-when", "the old key is revoked")
+		w.Advance(time.Hour)
+		parser := s5File(t, ana, "Bump parser dependency", "--priority", "3",
+			"--done-when", "go.mod names parser v2 and the tests pass")
+		w.Advance(time.Hour)
+		regression := s5File(t, ana, "Add a regression test for empty input", "--priority", "2",
+			"--done-when", "the test fails on v1.0.0 and passes on the fix")
+		w.Advance(time.Hour)
+		urgent := s5File(t, ana, "Ship the hotfix for the crash on empty input", "--priority", "0",
+			"--blocked-by", parser, "--blocked-by", regression,
+			"--done-when", "release v1.0.1 is tagged")
+		w.Advance(time.Hour)
+		backup := s5File(t, ana, "Restore the nightly backup job", "--priority", "0",
+			"--done-when", "last night's backup exists")
+		w.Advance(time.Hour)
+
+		order := []string{key, parser, regression, backup, changelog}
+		ready := s5Ready(t, ana)
+		if got := s5IDs(ready.Tasks); !slices.Equal(got, order) {
+			t.Fatalf("ready lists %v, want %v: effective priority 0 oldest first (the deploy key, the two blockers, the backup), then the task of priority 1", got, order)
+		}
+		for i, want := range []struct{ own, eff int }{{0, 0}, {3, 0}, {2, 0}, {0, 0}, {1, 1}} {
+			if row := ready.Tasks[i]; row.Priority != want.own || row.EffectivePriority != want.eff {
+				t.Errorf("%s has priority %d and effective priority %d, want %d and %d", row.ID, row.Priority, row.EffectivePriority, want.own, want.eff)
+			}
+		}
+		for _, row := range ready.Tasks[1:3] {
+			if !slices.Equal(row.Unblocks, []string{urgent}) {
+				t.Errorf("%s should say it unblocks %s: %v", row.ID, urgent, row.Unblocks)
+			}
+		}
+		lines := s5TaskLines(ana.Run("ready").OK().Stdout)
+		if got := s5LineIDs(lines); !slices.Equal(got, order) {
+			t.Fatalf("ready prints the tasks as %v, want %v", got, order)
+		}
+		for i, want := range []string{"p0", "p3→p0", "p2→p0", "p0", "p1"} {
+			if f := strings.Fields(lines[i]); f[1] != want {
+				t.Errorf("the line of %s shows the priority %q, want %q:\n%s", f[0], f[1], want, lines[i])
+			}
+		}
+
+		// claim --next hands them out in that order, one per call.
+		for _, want := range order {
+			if got := s5Next(t, agent).Brief.Task.ID; got != want {
+				t.Fatalf("claim --next handed out %s, want %s (the order %v)", got, want, order)
+			}
+		}
+		if got := s5Ready(t, ana); got.Total != 0 || got.Queue.Blocked != 1 {
+			t.Errorf("with everything else claimed, ready counts %d tasks and %d blocked, want 0 and 1 (the hotfix)", got.Total, got.Queue.Blocked)
+		}
+	})
+}
+
+// A blocker is urgent for as long as the urgent work waits on it, and no longer. Rule 3
+// gives a task the urgency of "the tasks it blocks", and DESIGN section 4 says whose:
+// "the priority of every live task that waits on it". When the person drops the urgent
+// task, its blocker goes back to its own place in the queue; when the person undoes
+// that, the blocker is first again. Both by derivation, with no step on the blocker.
+func TestS5UrgencyLastsAsLongAsTheUrgentWork(t *testing.T) {
+	tqtest.EachMode(t, func(t *testing.T, w *tqtest.World) {
+		ana := w.Actor("ana", "person", "s5-ana")
+		agent := w.Actor("claude-code", "agent", "s5-after")
+
+		review := s5File(t, ana, "Review the error messages of the importer", "--priority", "1",
+			"--done-when", "every message names the line it is about")
+		w.Advance(time.Hour)
+		docs := s5File(t, ana, "Document the export command", "--priority", "2",
+			"--done-when", "the README shows an example")
+		w.Advance(time.Hour)
+		blocker := s5File(t, ana, "Bump parser dependency", "--priority", "3",
+			"--done-when", "go.mod names parser v2 and the tests pass")
+		w.Advance(time.Hour)
+		urgent := s5File(t, ana, "Ship the hotfix for the crash on empty input", "--priority", "0",
+			"--blocked-by", blocker, "--done-when", "release v1.0.1 is tagged")
+		w.Advance(time.Hour)
+
+		if got, want := s5IDs(s5Ready(t, ana).Tasks), []string{blocker, review, docs}; !slices.Equal(got, want) {
+			t.Fatalf("while the urgent task waits on it, ready lists %v, want %v (the blocker first)", got, want)
+		}
+
+		// The crash turns out to be fixed upstream: the person cancels the hotfix.
+		var canceled api.CancelResult
+		ana.JSON(&canceled, "cancel", urgent, "--reason", "fixed upstream in parser v1.9.3").OK()
+		ready := s5Ready(t, ana)
+		if got, want := s5IDs(ready.Tasks), []string{review, docs, blocker}; !slices.Equal(got, want) {
+			t.Fatalf("with the urgent task canceled, ready lists %v, want %v (by own priority: nothing urgent waits on the blocker)", got, want)
+		}
+		if last := ready.Tasks[2]; last.EffectivePriority != 3 || len(last.Unblocks) != 0 {
+			t.Errorf("the blocker of a canceled task should have effective priority 3 and unblock nothing: %d, %v", last.EffectivePriority, last.Unblocks)
+		}
+		lines := s5TaskLines(ana.Run("ready").OK().Stdout)
+		if len(lines) != 3 || strings.Fields(lines[2])[1] != "p3" {
+			t.Errorf("the blocker's line should show its own priority, p3, and no raise:\n%s", strings.Join(lines, "\n"))
+		}
+
+		// The person changes their mind and undoes the cancel (DESIGN section 4, rule 7:
+		// "reopen T on a canceled task undoes it"). The blocker heads the queue again.
+		var undone api.ReopenResult
+		ana.JSON(&undone, "reopen", urgent).OK()
+		ready = s5Ready(t, ana)
+		if got, want := s5IDs(ready.Tasks), []string{blocker, review, docs}; !slices.Equal(got, want) {
+			t.Fatalf("with the cancel undone, ready lists %v, want %v", got, want)
+		}
+		if head := ready.Tasks[0]; head.EffectivePriority != 0 || !slices.Equal(head.Unblocks, []string{urgent}) {
+			t.Errorf("the blocker should again have effective priority 0 and unblock %s: %d, %v", urgent, head.EffectivePriority, head.Unblocks)
+		}
+		if got := s5Next(t, agent).Brief.Task.ID; got != blocker {
+			t.Errorf("claim --next handed out %s, want the blocker %s", got, blocker)
+		}
+		// Nothing was written on the blocker: the log holds its filing and the claim.
+		if got := s5Ops(t, ana, blocker); !slices.Equal(got, []string{"add", "claim"}) {
+			t.Errorf("the log of the blocker is %v, want [add claim]", got)
+		}
+	})
+}
+
 // s5File files one task and returns its id.
 func s5File(t *testing.T, a *tqtest.Actor, title string, flags ...string) string {
 	t.Helper()

@@ -31,6 +31,8 @@ import (
 //	TestS1LiveSessionKeepsItsClaim          its other side: what counts as a sign of life
 //	TestS1SessionEndWithoutHandoff          a session that ends, through its hook, without a handoff
 //	TestS1ResumedSessionTakesItsTasksBack   a session that comes back under the same id
+//	TestS1HandedOffTaskIsNotTakenBack       a handoff stands: neither claim --next nor a resume undoes it
+//	TestS1HandoffCoversOnlyTheClaimItEnded  a later claim that ends without a word gets "ended without handoff"
 
 // Session ids in the form the harnesses give theirs.
 const (
@@ -112,6 +114,9 @@ func TestS1HandoffAcrossSessions(t *testing.T) {
 		if len(before.Claims) != 0 || before.ReadyTotal != 2 || len(before.Ready) != 2 || before.Ready[0].ID != bl.task {
 			t.Errorf("prime should show session B no claims and %s at the top of 2 ready tasks: claims %+v, ready %+v of %d",
 				bl.task, before.Claims, before.Ready, before.ReadyTotal)
+		}
+		if text := b.Run("prime").OK().Stdout; !s1ListsTask(text, bl.task, "p1", s1TaskTitle) {
+			t.Errorf("the text of prime should list %s as ready for session B:\n%s", bl.task, text)
 		}
 
 		// "... then tq claim --next, and gets the task with A's note, the goal it belongs
@@ -285,6 +290,17 @@ func TestS1ClaimOfADeadSessionExpires(t *testing.T) {
 		}
 		if !strings.Contains(why.Summary, "claim by "+s1Short(a.id)) || !strings.Contains(why.Summary, "expired after 8h without a write") {
 			t.Errorf("the history should say why the task came back, got %q", why.Summary)
+		}
+		// A session reads show as text. DESIGN section 6: the summary is what "show's
+		// history, the events view and export all print as it is".
+		shown := bl.ana.Run("show", bl.task).OK().Stdout
+		if line := s1Labelled(shown, "history"); !strings.HasPrefix(line, why.Summary+" ") {
+			t.Errorf("the history line of show should start with why the task came back, %q:\n%s", why.Summary, shown)
+		}
+		var dump api.ExportResult
+		bl.ana.JSON(&dump, "export").OK()
+		if last := dump.Events[len(dump.Events)-1]; last.Op != "expire" || last.Task != bl.task || last.Summary != why.Summary || last.Session != a.id {
+			t.Errorf("export should end with the expiry of session A's claim, %q: %+v", why.Summary, last)
 		}
 		// Then where an audit looks: the events view, through query.
 		log := s1Log(t, bl.ana, bl.task)
@@ -491,6 +507,162 @@ func TestS1SessionEndWithoutHandoff(t *testing.T) {
 		}
 		if ops := s1HistoryOps(got.Brief.History); !slices.Equal(ops, []string{"claim", "release", "claim"}) {
 			t.Errorf("the history of the brief, newest first, is %v, want [claim release claim]", ops)
+		}
+		// The briefing of session B picks the task up where a session left it, not where
+		// the tool did. DESIGN section 5, prime: "claims of this session, each with the
+		// newest handoff or progress note an actor wrote".
+		p := s1Prime(t, b)
+		if len(p.Claims) != 1 || p.Claims[0].Task.ID != bl.task {
+			t.Fatalf("prime should list %s as the one claim of session B: %+v", bl.task, p.Claims)
+		}
+		if n := p.Claims[0].LastNote; n == nil || n.Auto || n.Body != "narrowed to the auth package" || n.Session != a.id {
+			t.Errorf("prime should show the claim with A's progress note, not the tool's automatic one: %+v", n)
+		}
+	})
+}
+
+// A handoff is the session's word that it has stopped work on the task. DECISIONS:
+// "note --handoff gives the claim back. A handoff means the session has stopped". So the
+// session that wrote it is not handed the task straight back (DESIGN section 4, rule 3:
+// "tasks whose latest bounce is this session's own voluntary release (handoff, released
+// or failed check): it just gave the task up, so it is not handed straight back. claim T
+// still works"), and a resume does not take it back either (rule 2: a resume takes back
+// "each task whose latest event is this session's own release with reason session_end").
+// Only what its session end released comes back to it.
+func TestS1HandedOffTaskIsNotTakenBack(t *testing.T) {
+	tqtest.EachMode(t, func(t *testing.T, w *tqtest.World) {
+		bl := s1Seed(t, w)
+		a := s1ClaudeCode(w, s1SessionA)
+
+		a.start(t, "startup")
+		if got := s1Next(t, a).Brief.Task.ID; got != bl.task {
+			t.Fatalf("claim --next handed out %s, want %s", got, bl.task)
+		}
+		w.Advance(time.Hour)
+		var noted api.NoteResult
+		a.JSON(&noted, "note", bl.task, "--handoff", s1Handoff).OK()
+		if !noted.Released {
+			t.Fatalf("the handoff should give the claim back: %+v", noted)
+		}
+
+		// The session's briefing still shows what it gave up and nobody has taken since.
+		// DESIGN section 5, prime: "tasks this session released that are still unclaimed".
+		p := s1Prime(t, a)
+		if len(p.Claims) != 0 || !slices.Equal(s1SummaryIDs(p.Released), []string{bl.task}) {
+			t.Errorf("after the handoff prime should show session A no claims and %s as released: claims %+v, released %v",
+				bl.task, p.Claims, s1SummaryIDs(p.Released))
+		}
+
+		// The same session asks for work again (a subagent shares its id): it is not
+		// handed back the task it has just handed off, but the next one, and it is told
+		// what was passed over.
+		next := s1Next(t, a)
+		if next.Brief.Task.ID != bl.docs {
+			t.Fatalf("after its handoff, claim --next handed session A %s, want the next task %s", next.Brief.Task.ID, bl.docs)
+		}
+		if len(next.Skipped) != 1 || next.Skipped[0].ID != bl.task || next.Skipped[0].Reason == "" {
+			t.Errorf("claim --next should report that it passed over %s, which session A gave up: %+v", bl.task, next.Skipped)
+		}
+		// For every other session the handed-off task is ready, at the top of the queue.
+		if got := s1ReadyIDs(t, bl.ana); !slices.Equal(got, []string{bl.task}) {
+			t.Errorf("with %s held, the ready queue is %v, want [%s]", bl.docs, got, bl.task)
+		}
+
+		// The session ends, holding the second task only, and is later resumed.
+		w.Advance(time.Hour)
+		a.end(t, "prompt_input_exit")
+		w.Advance(30 * time.Minute)
+		text := a.start(t, "resume")
+
+		// It takes back what its session end released, and not what it handed off.
+		p = s1Prime(t, a)
+		if len(p.Claims) != 1 || p.Claims[0].Task.ID != bl.docs {
+			t.Fatalf("after resuming, session A should hold %s and nothing else, not the task it handed off: %+v", bl.docs, p.Claims)
+		}
+		if !slices.Equal(s1SummaryIDs(p.Released), []string{bl.task}) {
+			t.Errorf("after resuming, prime should still show %s as released by session A and unclaimed: %v", bl.task, s1SummaryIDs(p.Released))
+		}
+		if !s1ListsTask(text, bl.docs, "p2", s1DocsTitle) {
+			t.Errorf("the session-start text on resume should list %s, the task taken back:\n%s", bl.docs, text)
+		}
+		if got := s1ReadyIDs(t, bl.ana); !slices.Equal(got, []string{bl.task}) {
+			t.Errorf("after the resume the ready queue is %v, want the handed-off task [%s]", got, bl.task)
+		}
+		log := s1Log(t, bl.ana, bl.task)
+		if got := s1Ops(log); !slices.Equal(got, []string{"add", "claim", "note", "release"}) {
+			t.Errorf("the log of the handed-off task holds %v, want [add claim note release]: nothing since the handoff", got)
+		} else if log[3].Data["reason"] != "handoff" {
+			t.Errorf("the release of %s should have the reason handoff: %+v", bl.task, log[3])
+		}
+
+		// "claim T still works."
+		var again api.ClaimResult
+		a.JSON(&again, "claim", bl.task).OK()
+		if !again.Claimed || again.Brief == nil || again.Brief.Task.Claim == nil || again.Brief.Task.Claim.Session != a.id {
+			t.Errorf("session A should be able to take %s back by naming it: %+v", bl.task, again)
+		}
+	})
+}
+
+// A handoff covers the claim it ended, and no later one. DESIGN section 4, rule 2: "At
+// session end, a task the holder wrote no handoff note for during this claim also gets
+// an automatic handoff note, "ended without handoff"." A session that hands a task off,
+// takes it back and then stops without a word has left it unfinished again; the next
+// session must not take the old note for the last word.
+func TestS1HandoffCoversOnlyTheClaimItEnded(t *testing.T) {
+	tqtest.EachMode(t, func(t *testing.T, w *tqtest.World) {
+		const progress = "the clock reset helps; two flakes left in 200 runs"
+		bl := s1Seed(t, w)
+		a := s1Codex(w, s1SessionA)
+		b := s1ClaudeCode(w, s1SessionB)
+
+		a.start(t, "startup")
+		if got := s1Next(t, a).Brief.Task.ID; got != bl.task {
+			t.Fatalf("claim --next handed out %s, want %s", got, bl.task)
+		}
+		w.Advance(time.Hour)
+		a.Run("note", bl.task, "--handoff", s1Handoff).OK()
+
+		// An hour later the same session takes the task again, by name, works on it and
+		// ends without writing a new handoff.
+		w.Advance(time.Hour)
+		a.Run("claim", bl.task).OK()
+		w.Advance(time.Hour)
+		a.Run("note", bl.task, progress).OK()
+		w.Advance(time.Hour)
+		a.end(t, "other")
+		endedAt := w.Now()
+
+		left := s1Show(t, bl.ana, bl.task)
+		if left.Task.State != api.StateReady || left.Task.Claim != nil {
+			t.Fatalf("the session end should have released %s: state %q, claim %+v", bl.task, left.Task.State, left.Task.Claim)
+		}
+		if len(left.Notes) == 0 || left.Notes[0].Kind != api.NoteHandoff || !left.Notes[0].Auto ||
+			left.Notes[0].Body != "ended without handoff" || !left.Notes[0].CreatedAt.Equal(endedAt) {
+			t.Errorf("the newest note should be the automatic \"ended without handoff\": the handoff A wrote belonged to its earlier claim: %+v", left.Notes)
+		}
+		log := s1Log(t, bl.ana, bl.task)
+		want := []string{"add", "claim", "note", "release", "claim", "note", "note", "release"}
+		if got := s1Ops(log); !slices.Equal(got, want) {
+			t.Fatalf("the log of %s holds %v, want %v", bl.task, got, want)
+		}
+		if r := log[len(log)-1]; r.Data["reason"] != "session_end" || r.Session != a.id {
+			t.Errorf("the last release should be session A's, with the reason session_end: %+v", r)
+		}
+
+		// The next session gets both: the old handoff, and the word that the session
+		// stopped again without one; its briefing resumes from A's newest note.
+		w.Advance(time.Hour)
+		got := s1Next(t, b)
+		if got.Brief.Task.ID != bl.task {
+			t.Fatalf("claim --next handed session B %s, want %s", got.Brief.Task.ID, bl.task)
+		}
+		if n := s1Note(got.Brief.Notes, api.NoteHandoff); n == nil || !n.Auto || n.Body != "ended without handoff" {
+			t.Errorf("the newest handoff note in B's brief should be the automatic one: %+v", got.Brief.Notes)
+		}
+		p := s1Prime(t, b)
+		if len(p.Claims) != 1 || p.Claims[0].LastNote == nil || p.Claims[0].LastNote.Body != progress {
+			t.Errorf("prime should show B's claim with A's newest note, %q: %+v", progress, p.Claims)
 		}
 	})
 }
@@ -855,6 +1027,14 @@ func s1Note(notes []api.Note, kind string) *api.Note {
 		}
 	}
 	return nil
+}
+
+func s1SummaryIDs(tasks []api.TaskSummary) []string {
+	ids := make([]string, len(tasks))
+	for i, task := range tasks {
+		ids[i] = task.ID
+	}
+	return ids
 }
 
 func s1LessonIDs(lessons []api.Lesson) []string {

@@ -2,6 +2,8 @@ package scenario
 
 import (
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -55,6 +57,14 @@ func s7FiledByOneClosedByTheOther(t *testing.T, w *tqtest.World, filer, worker *
 	// "two actors and two working directories"
 	if filer.Dir == worker.Dir {
 		t.Fatalf("the two setups share the directory %s", filer.Dir)
+	}
+	// The worker runs its commands, and its harness reports to the hooks, from a
+	// directory deep inside its worktree rather than from the root that holds the
+	// project file. DESIGN section 2: "walk up from the working directory to the nearest
+	// .tq.toml".
+	worker.Dir = filepath.Join(worker.worktree, "internal", "export")
+	if err := os.MkdirAll(worker.Dir, 0o755); err != nil {
+		t.Fatal(err)
 	}
 
 	// The filing session starts. Its harness runs the session-start hook and puts
@@ -121,6 +131,15 @@ func s7FiledByOneClosedByTheOther(t *testing.T, w *tqtest.World, filer, worker *
 	}
 	if !strings.HasPrefix(hints, "  try: ") || refusal.Stdout != "" {
 		t.Errorf("the refusal should be followed by what to try, and stdout should stay empty:\nstdout %q\nstderr %s", refusal.Stdout, refusal.Stderr)
+	}
+	// Nor can the filer close it from under the worker. DESIGN section 5, done: "Held by
+	// another session: conflict."
+	early := filer.JSON(nil, "done", task, "--outcome", "header row added", "--evidence", "looked at one export").Exit(api.ExitConflict)
+	if e := early.Err(); e == nil || e.Code != api.CodeConflict || !strings.Contains(e.Message, s7Short(worker.session)) {
+		t.Errorf("done on a task another session holds should fail as a conflict that names the holding session: %+v", e)
+	}
+	if got := s7Show(t, worker, task).Task; got.Status != api.StatusActive || got.Claim == nil || got.Claim.Session != worker.session || got.Outcome != "" {
+		t.Errorf("after the refused done the task should still be active and held by the worker, with no outcome: %+v", got)
 	}
 
 	// Later both harnesses run their session-start hook again, as they do when a
@@ -190,8 +209,9 @@ func s7FiledByOneClosedByTheOther(t *testing.T, w *tqtest.World, filer, worker *
 // s7Setup is one harness with one session at work in a worktree of its own.
 type s7Setup struct {
 	*tqtest.Actor
-	harness string // what its hooks pass as --harness, and the actor the log is to record
-	session string // the harness's own session id
+	worktree string // the root of its worktree, which holds the project file
+	harness  string // what its hooks pass as --harness, and the actor the log is to record
+	session  string // the harness's own session id
 	// hookLacks names the variable that carries the session id in the commands the
 	// harness runs but not in its hook processes; empty when the hooks carry it too.
 	hookLacks string
@@ -202,13 +222,15 @@ type s7Setup struct {
 // s7ClaudeCode is a Claude Code session. DESIGN section 9: the session id reaches shell
 // commands as CLAUDE_CODE_SESSION_ID and hooks as "stdin JSON session_id (and the env var)".
 func s7ClaudeCode(w *tqtest.World, session string) *s7Setup {
-	return &s7Setup{Actor: w.ClaudeCode(session), harness: "claude-code", session: session, quits: "prompt_input_exit"}
+	a := w.ClaudeCode(session)
+	return &s7Setup{Actor: a, worktree: a.Dir, harness: "claude-code", session: session, quits: "prompt_input_exit"}
 }
 
 // s7Codex is a Codex session. DESIGN section 9: the session id reaches shell commands
 // as CODEX_SESSION_ID and hooks as "stdin JSON session_id only".
 func s7Codex(w *tqtest.World, session string) *s7Setup {
-	return &s7Setup{Actor: w.Codex(session), harness: "codex", session: session, hookLacks: "CODEX_SESSION_ID", quits: "other"}
+	a := w.Codex(session)
+	return &s7Setup{Actor: a, worktree: a.Dir, harness: "codex", session: session, hookLacks: "CODEX_SESSION_ID", quits: "other"}
 }
 
 // hook runs `hook EVENT --harness NAME` as the harness does, with the event's JSON on
@@ -274,7 +296,7 @@ func s7CheckState(t *testing.T, w *tqtest.World, s *s7Setup, text string) {
 		t.Errorf("the session-start text of %s has %d characters, want fewer than 2,000", s.harness, n)
 	}
 	// "no colour, no absolute paths"
-	for what, part := range map[string]string{"an escape sequence": "\x1b", "the worktree's path": s.Dir, "the data directory": w.DataDir} {
+	for what, part := range map[string]string{"an escape sequence": "\x1b", "the worktree's path": s.worktree, "the data directory": w.DataDir} {
 		if strings.Contains(text, part) {
 			t.Errorf("the session-start text of %s holds %s:\n%s", s.harness, what, text)
 		}
