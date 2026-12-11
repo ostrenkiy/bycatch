@@ -656,14 +656,38 @@ func (c candidate) says(said string) (alias string, ok bool) {
 	return "", false
 }
 
-// alive is the condition under which a task t is in the window of the duplicate check:
-// open, active or closed since closedSince (?2, in unix seconds), and not d.Exclude (?1).
-// live adds that it was not merged into another task: a merged task is no candidate, and
-// its titles live on as titles of the task it was merged into (candidates).
-const (
-	alive = `t.id <> ?1 AND (t.status IN ('open','active') OR t.closed_at >= ?2)`
-	live  = alive + ` AND t.dup_of IS NULL`
-)
+// Every statement of the ranker is written so that its plan does not depend on what the
+// planner believes about table sizes (sqlite_stat1). Statistics gathered when a store
+// held one task say that reading the whole task table costs less than looking a row up,
+// and a planner that believes them reads it once for every full-text match, or runs
+// the full-text match once for every task. So:
+//
+//   - a task is never joined. It is looked up by its id in a scalar subquery, which is
+//     planned on its own and always as a lookup, or read through an index named with
+//     INDEXED BY;
+//   - a full-text table is the only table of its SELECT, or the first of a CROSS JOIN,
+//     which fixes the order;
+//   - tags are read through an index named with INDEXED BY: tag_value by kind and value,
+//     the primary key (sqlite_autoindex_tag_1) by task.
+//
+// TestPlansDoNotDependOnStatistics holds every statement to that.
+
+// inWindow is the condition under which a task t is in the window of the duplicate
+// check: open, active or closed since closedSince (?2, in unix seconds).
+const inWindow = `(t.status IN ('open','active') OR t.closed_at >= ?2)`
+
+// live is the condition that the task with the given id is in the window, is not
+// d.Exclude (?1) and was not merged into another task: a merged task is no candidate,
+// and its titles live on as titles of the task it was merged into (candidates).
+func live(id string) string {
+	return id + ` <> ?1 AND (SELECT ` + inWindow + ` AND t.dup_of IS NULL FROM task t WHERE t.id = ` + id + `)`
+}
+
+// liveOrMerged is live for a task that may also stand for the task it was merged into,
+// however long ago.
+func liveOrMerged(id string) string {
+	return id + ` <> ?1 AND (SELECT t.dup_of IS NOT NULL OR ` + inWindow + ` FROM task t WHERE t.id = ` + id + `)`
+}
 
 // mergeDepth is how many merges are followed from a task to the one it ended up in.
 const mergeDepth = 8
@@ -692,48 +716,7 @@ func candidates(ctx context.Context, q Queryer, d Draft, query string, same []in
 	}
 	listed, _ := json.Marshal(append([]int64{}, same...))
 	at, below := sharedPaths(d.Paths)
-	const onPath = `(g.value IN (SELECT value FROM json_each(?4))
-	                 OR EXISTS (SELECT 1 FROM json_each(?9) j WHERE g.value > j.value AND g.value < substr(j.value, 1, length(j.value) - 1) || '0'))`
-	rows, err := q.QueryContext(ctx, `
-WITH RECURSIVE
-found(id) AS (
-  SELECT id FROM (SELECT s.rowid AS id FROM task_search s JOIN task t ON t.id = s.rowid
-                   WHERE task_search MATCH ?5 AND (t.dup_of IS NOT NULL AND t.id <> ?1 OR `+live+`)
-                   ORDER BY round(bm25(task_search, 1e30, 0.0, 1e30), 9), s.rowid DESC LIMIT ?6)
-  UNION
-  SELECT id FROM (SELECT t.id FROM task t WHERE t.parent_id = ?3 AND `+live+` ORDER BY t.id DESC LIMIT ?7)
-  UNION
-  SELECT id FROM (SELECT t.id FROM tag g JOIN task t ON t.id = g.task_id
-                   WHERE g.kind = 'path' AND g.value IN (SELECT value FROM json_each(?4)) AND `+live+`
-                   ORDER BY t.id DESC LIMIT ?7)
-  UNION
-  SELECT id FROM (SELECT t.id FROM json_each(?9) j
-                   CROSS JOIN tag g ON g.kind = 'path' AND g.value > j.value AND g.value < substr(j.value, 1, length(j.value) - 1) || '0'
-                    JOIN task t ON t.id = g.task_id
-                   WHERE `+live+`
-                   ORDER BY t.id DESC LIMIT ?7)
-  UNION
-  SELECT value FROM json_each(?8)
-),
-walk(src, id, depth) AS MATERIALIZED (
-  SELECT id, id, 0 FROM found
-  UNION ALL
-  SELECT w.src, t.dup_of, w.depth + 1 FROM walk w JOIN task t ON t.id = w.id
-   WHERE t.dup_of IS NOT NULL AND w.depth < ?10
-)
-SELECT t.id, t.title, COALESCE(s.tags, ''), COALESCE(t.parent_id = ?3, 0),
-       EXISTS (SELECT 1 FROM tag g WHERE g.task_id = t.id AND g.kind = 'path' AND `+onPath+`),
-       x.kind, x.value
-  FROM (SELECT DISTINCT id FROM walk) hit
- CROSS JOIN task t ON t.id = hit.id
- CROSS JOIN task_search s ON s.rowid = t.id
-  LEFT JOIN (SELECT w.id AS id, g.kind AS kind, g.value AS value
-               FROM walk w CROSS JOIN tag g ON g.task_id = w.src
-              WHERE g.kind = 'alias' OR g.kind = 'keyword' AND w.src = w.id
-              UNION
-             SELECT w.id, 'alias', m.title FROM walk w JOIN task m ON m.id = w.src WHERE w.src <> w.id) x ON x.id = t.id
- WHERE `+live+`
- ORDER BY t.id, x.kind, x.value`,
+	rows, err := q.QueryContext(ctx, candidatesQuery,
 		d.Exclude, closedSince.Unix(), d.Parent, at, query, searchLimit, extraLimit, string(listed), below, mergeDepth)
 	if err != nil {
 		return nil, err
@@ -741,23 +724,88 @@ SELECT t.id, t.title, COALESCE(s.tags, ''), COALESCE(t.parent_id = ?3, 0),
 	defer rows.Close()
 	var out []candidate
 	for rows.Next() {
-		var c candidate
-		var kind, value sql.NullString
-		if err := rows.Scan(&c.id, &c.title, &c.tags, &c.sibling, &c.path, &kind, &value); err != nil {
+		var id int64
+		var title, tags, kind, value sql.NullString
+		var sibling, path sql.NullBool
+		if err := rows.Scan(&id, &title, &tags, &sibling, &path, &kind, &value); err != nil {
 			return nil, err
 		}
-		if n := len(out); n == 0 || out[n-1].id != c.id {
-			out = append(out, c)
+		if !kind.Valid { // the task itself, before its tags
+			out = append(out, candidate{id: id, title: title.String, tags: tags.String, sibling: sibling.Bool, path: path.Bool})
+			continue
 		}
-		switch last := &out[len(out)-1]; kind.String {
-		case "alias":
-			last.aliases = append(last.aliases, value.String)
-		case "keyword":
-			last.keywords = append(last.keywords, value.String)
+		if len(out) == 0 || out[len(out)-1].id != id || !value.Valid {
+			continue // a tag of a task that is not live
+		}
+		// The tags of a task come in order, so one that is listed twice is listed twice
+		// in a row.
+		list := &out[len(out)-1].aliases
+		if kind.String == "keyword" {
+			list = &out[len(out)-1].keywords
+		}
+		if n := len(*list); n == 0 || (*list)[n-1] != value.String {
+			*list = append(*list, value.String)
 		}
 	}
 	return out, rows.Err()
 }
+
+// candidatesQuery reads the candidates (candidates): one row for each live task, then
+// one for each of its keywords and aliases, in that order. Its parameters are the task
+// to leave out (?1), the start of the window (?2), the parent (?3), the paths at and
+// above the report's (?4), the full-text query (?5) and how many of its matches to read
+// (?6), how many siblings and path-sharers (?7), the listed tasks (?8), the prefixes of
+// what lies below the report's paths (?9) and how many merges to follow (?10).
+var candidatesQuery = `
+WITH RECURSIVE
+found(id) AS (
+  SELECT id FROM (SELECT s.rowid AS id FROM task_search s
+                   WHERE task_search MATCH ?5 AND ` + liveOrMerged(`s.rowid`) + `
+                   ORDER BY round(bm25(task_search, 1e30, 0.0, 1e30), 9), s.rowid DESC LIMIT ?6)
+  UNION
+  SELECT id FROM (SELECT t.id AS id FROM task t INDEXED BY task_parent
+                   WHERE t.parent_id = ?3 AND t.id <> ?1 AND ` + inWindow + ` AND t.dup_of IS NULL
+                   ORDER BY t.id DESC LIMIT ?7)
+  UNION
+  SELECT id FROM (SELECT g.task_id AS id FROM tag g INDEXED BY tag_value
+                   WHERE g.kind = 'path' AND g.value IN (SELECT value FROM json_each(?4)) AND ` + live(`g.task_id`) + `
+                   ORDER BY g.task_id DESC LIMIT ?7)
+  UNION
+  SELECT id FROM (SELECT g.task_id AS id FROM json_each(?9) j
+                   CROSS JOIN tag g INDEXED BY tag_value
+                      ON g.kind = 'path' AND g.value > j.value AND g.value < substr(j.value, 1, length(j.value) - 1) || '0'
+                   WHERE ` + live(`g.task_id`) + `
+                   ORDER BY g.task_id DESC LIMIT ?7)
+  UNION
+  SELECT value FROM json_each(?8)
+),
+walk(src, id, depth) AS MATERIALIZED (
+  SELECT id, id, 0 FROM found
+  UNION ALL
+  SELECT w.src, (SELECT t.dup_of FROM task t WHERE t.id = w.id), w.depth + 1 FROM walk w
+   WHERE w.depth < ?10 AND (SELECT t.dup_of FROM task t WHERE t.id = w.id) IS NOT NULL
+)
+SELECT hit.id, (SELECT t.title FROM task t WHERE t.id = hit.id), COALESCE(s.tags, ''),
+       COALESCE((SELECT t.parent_id = ?3 FROM task t WHERE t.id = hit.id), 0),
+       EXISTS (SELECT 1 FROM tag g INDEXED BY sqlite_autoindex_tag_1
+                WHERE g.task_id = hit.id AND g.kind = 'path'
+                  AND (g.value IN (SELECT value FROM json_each(?4))
+                       OR EXISTS (SELECT 1 FROM json_each(?9) j WHERE g.value > j.value AND g.value < substr(j.value, 1, length(j.value) - 1) || '0'))),
+       NULL, NULL
+  FROM (SELECT DISTINCT id FROM walk) hit
+ CROSS JOIN task_search s ON s.rowid = hit.id
+ WHERE ` + live(`hit.id`) + `
+UNION ALL
+SELECT w.id, NULL, NULL, NULL, NULL, 'alias', g.value
+  FROM walk w CROSS JOIN tag g INDEXED BY sqlite_autoindex_tag_1 ON g.task_id = w.src AND g.kind = 'alias'
+UNION ALL
+SELECT w.id, NULL, NULL, NULL, NULL, 'keyword', g.value
+  FROM walk w CROSS JOIN tag g INDEXED BY sqlite_autoindex_tag_1 ON g.task_id = w.id AND g.kind = 'keyword'
+ WHERE w.src = w.id
+UNION ALL
+SELECT w.id, NULL, NULL, NULL, NULL, 'alias', (SELECT m.title FROM task m WHERE m.id = w.src)
+  FROM walk w WHERE w.src <> w.id
+ORDER BY 1, 6, 7`
 
 // plainWords are the words of a title as written: its runs of letters and digits, which
 // is what is left of it when spacing and punctuation are set aside. A combining mark
@@ -839,31 +887,19 @@ func wording(title string) string {
 // in a title or among the tags, which every task with a title of the same wording
 // matches along with some that have none, and their titles are compared here. A few
 // words are enough for that: every further word is one more list of tasks for the index
-// to walk. A title without a word is not in the index at all; the stored titles and
-// aliases are read for it instead.
+// to walk. A title without a word is not in the index at all; the titles of the tasks in
+// the window and the aliases are read for it instead (sameUnwordedQuery).
 func sameTitle(ctx context.Context, q Queryer, d Draft, closedSince time.Time) ([]int64, error) {
 	said := wording(d.Title)
 	if said == "" {
 		return nil, nil
 	}
-	const window = `(t.dup_of IS NOT NULL AND t.id <> ?1 OR ` + live + `)`
 	var rows *sql.Rows
 	var err error
 	if worded(d.Title) {
-		rows, err = q.QueryContext(ctx, `
-SELECT t.id, t.title, a.value, t.dup_of IS NOT NULL
-  FROM task_search s
-  JOIN task t ON t.id = s.rowid
-  LEFT JOIN tag a ON a.task_id = t.id AND a.kind = 'alias'
- WHERE task_search MATCH ?3 AND `+window+`
- ORDER BY s.rowid`, d.Exclude, closedSince.Unix(), "{title tags} : ("+titlePhrases(d.Title)+")")
+		rows, err = q.QueryContext(ctx, sameWordedQuery, d.Exclude, closedSince.Unix(), "{title tags} : ("+titlePhrases(d.Title)+")")
 	} else {
-		rows, err = q.QueryContext(ctx, `
-SELECT t.id, t.title, NULL, t.dup_of IS NOT NULL FROM task t WHERE trim(t.title) = ?3 AND `+window+`
-UNION ALL
-SELECT t.id, t.title, a.value, t.dup_of IS NOT NULL FROM tag a JOIN task t ON t.id = a.task_id
- WHERE a.kind = 'alias' AND trim(a.value) = ?3 AND `+window+`
- ORDER BY 1`, d.Exclude, closedSince.Unix(), said)
+		rows, err = q.QueryContext(ctx, sameUnwordedQuery, d.Exclude, closedSince.Unix(), said)
 	}
 	if err != nil {
 		return nil, err
@@ -902,6 +938,36 @@ SELECT t.id, t.title, a.value, t.dup_of IS NOT NULL FROM tag a JOIN task t ON t.
 	// candidates follows a listed task to the one it was merged into.
 	return append(ids, merged...), nil
 }
+
+// sameWordedQuery reads the tasks that the index finds for the leading words of a title
+// (?3), each with its title, once for each of its aliases, and whether it was merged
+// into another task.
+var sameWordedQuery = `
+SELECT s.rowid, (SELECT t.title FROM task t WHERE t.id = s.rowid), a.value,
+       (SELECT t.dup_of IS NOT NULL FROM task t WHERE t.id = s.rowid)
+  FROM task_search s
+  LEFT JOIN tag a INDEXED BY sqlite_autoindex_tag_1 ON a.task_id = s.rowid AND a.kind = 'alias'
+ WHERE task_search MATCH ?3 AND ` + liveOrMerged(`s.rowid`) + `
+ ORDER BY s.rowid`
+
+// sameUnwordedQuery reads the same for a title without a word (?3), which no index
+// holds: the tasks in the window that have it as their title, and the tasks that have
+// it as an alias. The tasks of the window are read through the indexes on status and on
+// closing time, so what is read grows with the open tasks and not with the store. A
+// task that was merged away before the window is not read by its title; it need not be,
+// because the merge left its title as an alias on the task it was merged into.
+var sameUnwordedQuery = `
+SELECT t.id, t.title, NULL, t.dup_of IS NOT NULL FROM task t INDEXED BY task_status
+ WHERE t.status IN ('open','active') AND trim(t.title) = ?3 AND t.id <> ?1
+UNION ALL
+SELECT t.id, t.title, NULL, t.dup_of IS NOT NULL FROM task t INDEXED BY task_closed
+ WHERE t.closed_at >= ?2 AND trim(t.title) = ?3 AND t.id <> ?1
+UNION ALL
+SELECT a.task_id, (SELECT t.title FROM task t WHERE t.id = a.task_id), a.value,
+       (SELECT t.dup_of IS NOT NULL FROM task t WHERE t.id = a.task_id)
+  FROM tag a INDEXED BY tag_value
+ WHERE a.kind = 'alias' AND trim(a.value) = ?3 AND ` + liveOrMerged(`a.task_id`) + `
+ ORDER BY 1`
 
 // titlePhrases is the full-text expression for the leading words of a title as one
 // phrase: as written, and folded where that is something else, because the index knows
@@ -1101,27 +1167,7 @@ func (lexical) Lessons(ctx context.Context, q Queryer, d Draft, limit int) ([]in
 	}
 	labels, _ := json.Marshal(append([]string{}, d.Labels...))
 	at, _ := sharedPaths(d.Paths)
-	rows, err := q.QueryContext(ctx, `
-WITH hit(id, rank) AS (
-  SELECT s.rowid, s.rank
-    FROM lesson_search s JOIN note n ON n.id = s.rowid
-   WHERE lesson_search MATCH ?1 AND n.kind = 'lesson' AND n.superseded_by IS NULL
-   ORDER BY s.rank LIMIT ?4
-), tagged(id, tags, near) AS (
-  SELECT g.note_id, count(*), max(CASE WHEN g.kind = 'path' THEN length(rtrim(g.value, '/')) ELSE 0 END)
-    FROM note_tag g
-   WHERE g.kind = 'path' AND g.value IN (SELECT value FROM json_each(?2))
-      OR g.kind = 'label' AND g.value IN (SELECT value FROM json_each(?3))
-   GROUP BY g.note_id
-)
-SELECT n.id
-  FROM (SELECT id FROM hit UNION SELECT id FROM tagged) c
-  JOIN note n ON n.id = c.id
-  LEFT JOIN hit ON hit.id = n.id
-  LEFT JOIN tagged ON tagged.id = n.id
- WHERE n.kind = 'lesson' AND n.superseded_by IS NULL
- ORDER BY COALESCE(tagged.tags, 0) DESC, COALESCE(tagged.near, 0) DESC, COALESCE(hit.rank, 0), n.id DESC
- LIMIT ?5`, query, at, string(labels), searchLimit, limit)
+	rows, err := q.QueryContext(ctx, lessonsQuery, query, at, string(labels), searchLimit, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -1135,4 +1181,33 @@ SELECT n.id
 		ids = append(ids, id)
 	}
 	return ids, rows.Err()
+}
+
+// lessonsQuery reads the lessons for Lessons: the best full-text matches of ?1, at most
+// ?4 of them, and the lessons filed for one of the paths ?2 or labels ?3, each once
+// with the number of such tags, the length of the longest such path and its full-text
+// rank; at most ?5 of them, best first.
+var lessonsQuery = `
+WITH hit(id, rank) AS (
+  SELECT s.rowid, s.rank FROM lesson_search s
+   WHERE lesson_search MATCH ?1 AND ` + current(`s.rowid`) + `
+   ORDER BY s.rank LIMIT ?4
+), tagged(id, near) AS (
+  SELECT g.note_id, length(rtrim(g.value, '/')) FROM note_tag g INDEXED BY note_tag_value
+   WHERE g.kind = 'path' AND g.value IN (SELECT value FROM json_each(?2)) AND ` + current(`g.note_id`) + `
+  UNION ALL
+  SELECT g.note_id, 0 FROM note_tag g INDEXED BY note_tag_value
+   WHERE g.kind = 'label' AND g.value IN (SELECT value FROM json_each(?3)) AND ` + current(`g.note_id`) + `
+)
+SELECT id FROM (SELECT id, 0 AS tags, 0 AS near, rank FROM hit
+                UNION ALL
+                SELECT id, 1, near, 0 FROM tagged)
+ GROUP BY id
+ ORDER BY sum(tags) DESC, max(near) DESC, min(rank), id DESC
+ LIMIT ?5`
+
+// current is the condition that the note with the given id is a lesson that no other
+// has superseded.
+func current(id string) string {
+	return `(SELECT n.kind = 'lesson' AND n.superseded_by IS NULL FROM note n WHERE n.id = ` + id + `)`
 }
