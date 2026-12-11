@@ -423,7 +423,7 @@ func TestS2StopListsAtMostThreeCandidates(t *testing.T) {
 			s2File(t, a3, other, "--done-when", "as the title says")
 		}
 		alike := []string{s2File(t, a3, s2First, "--done-when", "passes 50 consecutive runs")}
-		for _, title := range []string{s2Second, "Flaky login test on CI", "Login test is flaky"} {
+		for _, title := range []string{s2Second, "Login test randomly fails", "Login test is flaky"} {
 			alike = append(alike, s2File(t, b7, title, "--done-when", "CI is green ten times in a row", "--new"))
 		}
 
@@ -708,12 +708,20 @@ func TestS2TheStopsRerunHintsGoThrough(t *testing.T) {
 				t.Errorf("no hint offers a rerun with %s: %q", flag, e.Hints)
 				continue
 			}
-			named := strings.Fields(strings.SplitN(e.Hints[at], "rerun with "+flag+" ", 2)[1])[0]
-			named = strings.TrimRight(named, ",.;")
-			r := c2.JSON(nil, "add", s2Second, flag, named)
+			// The rerun as the hint words it: the flag, the task it names, and any further
+			// flag that follows directly (with two matches, --related needs --new as well).
+			rerun := []string{"add", s2Second, flag}
+			for i, f := range strings.Fields(strings.SplitN(e.Hints[at], "rerun with "+flag+" ", 2)[1]) {
+				f = strings.TrimRight(f, ",.;")
+				if i > 0 && !strings.HasPrefix(f, "--") {
+					break
+				}
+				rerun = append(rerun, f)
+			}
+			r := c2.JSON(nil, rerun...)
 			if r.Code != 0 {
-				t.Errorf("the hint %q, followed as it says (add %q %s %s), exits %d, want 0: it names %s, and %s still stops the add\n%s",
-					e.Hints[at], s2Second, flag, named, r.Code, named, live, r.Stdout)
+				t.Errorf("the hint %q, followed as it says (%q), exits %d, want 0: the rerun must not stop again\n%s",
+					e.Hints[at], rerun, r.Code, r.Stdout)
 			}
 		}
 	})

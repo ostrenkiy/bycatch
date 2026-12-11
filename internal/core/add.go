@@ -571,7 +571,13 @@ func (c *opCtx) candidatesError(found []candidate) error {
 		}
 	}
 	if standing != nil {
-		e.Hint("separate work that belongs with %s: rerun with --related %s", ref(standing.task.ID), ref(standing.task.ID))
+		// Naming one candidate answers for that one only (rule 8). With more than one, the
+		// rerun needs --new as well, or the next candidate stops it again.
+		also := ""
+		if len(found) > 1 {
+			also = " --new"
+		}
+		e.Hint("separate work that belongs with %s: rerun with --related %s%s", ref(standing.task.ID), ref(standing.task.ID), also)
 	}
 	e.Hint("unrelated work: rerun with --new")
 	return e
