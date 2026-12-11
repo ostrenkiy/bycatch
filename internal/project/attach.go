@@ -208,6 +208,10 @@ func admit(dataDir, name, root string, refuse func(recorded bool) error) error {
 	return refuse(false)
 }
 
+// OnRecord reports whether a repository is one of roots, the repositories of a record
+// as Attached returns them.
+func OnRecord(roots []string, root string) bool { return onRecord(roots, root) }
+
 // onRecord reports whether a repository is one of roots.
 func onRecord(roots []string, root string) bool {
 	for _, r := range roots {

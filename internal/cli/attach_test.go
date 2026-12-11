@@ -253,7 +253,7 @@ func TestAttachInitWithTheVariableSet(t *testing.T) {
 	}
 	for _, name := range []string{"some-other-backlog", testProject} {
 		b.x.Env[project.EnvProject] = name
-		r := b.in(b.theirs, "init", "--only", "project", "--json")
+		r := b.in(b.theirs, "init", "--only", "project", "--join", "--json")
 		var res api.InitResult
 		oneJSON(t, r.Stdout, &res)
 		last := res.Actions[len(res.Actions)-1]
@@ -311,7 +311,8 @@ func TestAttachHintForABacklogOfItsOwn(t *testing.T) {
 }
 
 // Rule 4: init attaches the repository it runs in and says so; --remove detaches it.
-// Both can be run again.
+// Both can be run again. A backlog that belongs to other repositories is joined only
+// with --join: without it init names them, which no other command does, and stops.
 func TestAttachInitAndRemove(t *testing.T) {
 	b := newAttachBed(t)
 	record := project.AttachedPath(b.data, testProject)
@@ -342,9 +343,40 @@ func TestAttachInitAndRemove(t *testing.T) {
 		t.Errorf("init where the backlog was created: %+v", a)
 	}
 
-	// In the clone: attached, and the person who did it is told what the backlog
+	// In the clone, as the refusal's hint says: init. It names the repository the
+	// backlog belongs to, attaches nothing and does not open the store; the files are
+	// written, and the way on is in the first hint.
+	asked := b.in(b.theirs, "init")
+	wantAsked := "error: backlog " + testProject + " on this machine belongs to " + mineRoot + ", and this repository (" + theirRoot + ") is attached to it only with --join\n" +
+		"  try: if this is another clone of a repository named there: `" + brand.Cmd("init", "--join") + "`\n" +
+		"  try: if it is not, give this repository a backlog of its own: change the project line in " + filepath.Join(b.theirs, brand.ProjectFile()) + " by hand to a new name, then run `" + brand.Cmd("init") + "`\n"
+	if asked.Code != api.ExitRefused || asked.Stderr != wantAsked {
+		t.Errorf("init in the clone without --join: exit %d\n--- stderr\n%s--- want\n%s", asked.Code, asked.Stderr, wantAsked)
+	}
+	if !strings.Contains(asked.Stdout, "skipped    "+record+"\n           this repository is not attached to backlog "+testProject+", which belongs to "+mineRoot+"\n") ||
+		strings.Contains(asked.Stdout, project.StorePath(b.data, testProject)) || strings.Contains(asked.Stdout, "holds") {
+		t.Errorf("the report of init without --join:\n%s", asked.Stdout)
+	}
+	if got := b.record(t); got != mineRoot+"\n" {
+		t.Errorf("init without --join changed the record: %q", got)
+	}
+	if r := b.in(b.theirs, "ready"); r.Code != api.ExitRefused || r.Stdout != "" {
+		t.Errorf("ready in the clone after init without --join: exit %d\n%s%s", r.Code, r.Stdout, r.Stderr)
+	}
+	if j := b.in(b.theirs, "init", "--json"); j.Code != api.ExitRefused || !strings.Contains(j.Stdout, mineRoot) {
+		t.Errorf("init --json in the clone without --join: exit %d\n%s%s", j.Code, j.Stdout, j.Stderr)
+	}
+	// --join means nothing where there is nobody to join, or nothing to attach.
+	if r := b.in(b.mine, "init", "--join"); r.Code != api.ExitOK || b.record(t) != mineRoot+"\n" {
+		t.Errorf("init --join where the backlog was created: exit %d, record %q\n%s", r.Code, b.record(t), r.Stderr)
+	}
+	if r := b.in(b.theirs, "init", "--remove", "--join"); r.Code != api.ExitUsage {
+		t.Errorf("init --remove --join: exit %d, want %d", r.Code, api.ExitUsage)
+	}
+
+	// With --join: attached, and the person who did it is told what the backlog
 	// belonged to before, and that it holds work.
-	first := b.in(b.theirs, "init", "--json")
+	first := b.in(b.theirs, "init", "--join", "--json")
 	a = attachLine(first)
 	want := "this repository (" + theirRoot + ") is attached to backlog " + testProject + "; the backlog already belonged to " + mineRoot
 	if a == nil || a.Action != setup.ActionCreated || a.Note != want {
@@ -494,7 +526,7 @@ func TestAttachHooksFromARepositoryThatIsNotAttached(t *testing.T) {
 	}
 
 	// Once a person has attached the clone, its session gets the briefing.
-	if r := b.in(b.theirs, "init", "--only", "project"); r.Code != api.ExitOK {
+	if r := b.in(b.theirs, "init", "--only", "project", "--join"); r.Code != api.ExitOK {
 		t.Fatalf("init in the clone: exit %d\n%s%s", r.Code, r.Stdout, r.Stderr)
 	}
 	if r := b.hook(hookStart, b.theirs); r.Code != api.ExitOK || !strings.Contains(r.Stdout, attachTitle) || strings.Contains(r.Stdout, "unavailable") {

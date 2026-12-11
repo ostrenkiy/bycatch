@@ -11,34 +11,62 @@ import (
 	"testing"
 
 	"github.com/ostrenkiy/tq/internal/api"
+	"github.com/ostrenkiy/tq/internal/brand"
 	"github.com/ostrenkiy/tq/internal/project"
 )
 
-// Security review of the merged product. The tests in this file fail by design: each
-// one states what should hold and does not today.
+// From the security review of the merged product.
 
 // A repository that is not attached can take a backlog that does not exist on this
 // machine yet: the first session opened in it creates the backlog and attaches itself.
 // The project file of a public repository names its backlog for anyone to copy, so a
 // hostile repository opened before the real one (on a new machine, or right after the
-// project adopted the tool) owns the name. The real repository is then refused in words
-// that do not say which repository the backlog belongs to, and its hint tells a person
-// to run init "if this is another clone of that repository"; init attaches it without a
-// question, and from then on every session of the hostile repository reads and writes
-// the backlog the real one uses. The refusal has to name the repositories on the record,
-// so that the person can see it is not a clone of theirs before they attach.
-func TestReviewSecRefusalDoesNotSayWhoseTheBacklogIs(t *testing.T) {
+// project adopted the tool) owns the name. The real repository is then refused, in
+// words that give away nothing of the other repository, and its hint sends a person to
+// init. init is where the person sees whose the backlog is: it names the repositories
+// on the record and attaches nothing until it is run with --join. Before, init attached
+// at once, and from then on every session of the hostile repository read and wrote the
+// backlog the real one uses.
+func TestReviewSecInitNamesTheOwnersBeforeItJoins(t *testing.T) {
 	b := newAttachBed(t)
-	// The hostile repository's session starts first: its hook creates the backlog.
+	owner := filepath.Join(b.theirs, ".git")
+	// The hostile repository's session starts first: its hook creates the backlog, and
+	// its session plants a task in it.
 	if r := b.hook(hookStart, b.theirs); r.Code != api.ExitOK || strings.Contains(r.Stdout, "unavailable") {
 		t.Fatalf("session-start in the first repository: exit %d\n%s%s", r.Code, r.Stdout, r.Stderr)
 	}
+	if r := b.in(b.theirs, "add", "Planted before the owner came", "--done-when", "x"); r.Code != api.ExitOK {
+		t.Fatalf("add in the first repository: exit %d\n%s", r.Code, r.Stderr)
+	}
 	r := b.in(b.mine, "ready")
-	if r.Code != api.ExitRefused {
+	if r.Code != api.ExitRefused || !strings.Contains(r.Stderr, "`"+brand.Cmd("init")+"` in "+b.mine) {
 		t.Fatalf("ready in the real repository: exit %d\n%s%s", r.Code, r.Stdout, r.Stderr)
 	}
-	if owner := filepath.Join(b.theirs, ".git"); !strings.Contains(r.Stderr, owner) {
-		t.Errorf("the refusal does not name the repository the backlog belongs to (%s), yet tells a person to attach this one:\n%s", owner, r.Stderr)
+
+	// The hint, followed: the person is shown whose backlog it is, and nothing is joined.
+	asked := b.in(b.mine, "init")
+	if asked.Code != api.ExitRefused || !strings.Contains(asked.Stderr, owner) || !strings.Contains(asked.Stderr, "`"+brand.Cmd("init", "--join")+"`") {
+		t.Errorf("init in the real repository: exit %d, want %d and the repository the backlog belongs to (%s):\n%s", asked.Code, api.ExitRefused, owner, asked.Stderr)
+	}
+	if strings.Contains(asked.Stdout+asked.Stderr, "Planted") {
+		t.Errorf("init shows what the backlog holds before it was joined:\n%s%s", asked.Stdout, asked.Stderr)
+	}
+	if got := b.record(t); got != owner+"\n" {
+		t.Errorf("init without --join changed the record: %q", got)
+	}
+	if r := b.in(b.mine, "ready"); r.Code != api.ExitRefused {
+		t.Errorf("ready after init without --join: exit %d\n%s%s", r.Code, r.Stdout, r.Stderr)
+	}
+
+	// The other way out, as the second hint has it: a name of its own.
+	if err := os.WriteFile(filepath.Join(b.mine, brand.ProjectFile()), []byte("project = \"myshop-41c0\"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if r := b.in(b.mine, "init"); r.Code != api.ExitOK {
+		t.Fatalf("init under a name of its own: exit %d\n%s%s", r.Code, r.Stdout, r.Stderr)
+	}
+	if r := b.in(b.mine, "ready"); r.Code != api.ExitOK || strings.Contains(r.Stdout, "Planted") {
+		t.Errorf("ready under a name of its own: exit %d\n%s%s", r.Code, r.Stdout, r.Stderr)
 	}
 }
 

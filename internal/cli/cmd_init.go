@@ -24,6 +24,7 @@ func init() {
 			f.String("project", "", "")
 			f.String("only", "", "")
 			f.Bool("no-allow", false, "")
+			f.Bool("join", false, "")
 			f.Bool("remove", false, "")
 		},
 		Run: runInit,
@@ -31,7 +32,7 @@ func init() {
 }
 
 const initHelp = `usage: {cmd} init [--project NAME] [--only claude|codex|project]
-       [--no-allow] [--remove]
+       [--no-allow] [--join] [--remove]
 
 Sets the repository in this directory up for Claude Code and Codex: {file}
 (names the backlog), the skill, the session hooks, the allow rules and a
@@ -44,19 +45,18 @@ what it writes. Safe to run again: what is in place shows as unchanged.
   --only WHAT      set up, or remove, only claude, only codex, or only the
                    project file
   --no-allow       leave out the entries that let {cmd} run without a prompt
+  --join           attach to a backlog that belongs to other repositories on
+                   this machine; without it init names them and stops there
   --remove         take the setup out and detach; the store and its work stay
 
 Afterwards it opens the backlog's store, says whether that already holds
 work, and lists what a person still has to do: trust the folder in Claude
 Code; in Codex trust the project and review the two hooks in /hooks.
-
-examples:
-  {cmd} init
-  {cmd} init --remove --only codex
+examples: {cmd} init · {cmd} init --remove --only codex
 `
 
 func runInit(c *Context) error {
-	remove := c.Bool("remove")
+	remove, join := c.Bool("remove"), c.Bool("join")
 	opts := setup.Options{
 		Project: strings.TrimSpace(c.Str("project")),
 		NoAllow: c.Bool("no-allow"),
@@ -81,7 +81,7 @@ func runInit(c *Context) error {
 	}
 
 	if remove {
-		for _, name := range []string{"project", "no-allow"} {
+		for _, name := range []string{"project", "no-allow", "join"} {
 			if c.Has(name) {
 				return api.Errorf(api.CodeUsage, "--%s means nothing with --remove", name).
 					Hint("%s takes out whatever was set up, the allow entries included; --only limits it to one harness", brand.Cmd("init", "--remove"))
@@ -89,11 +89,13 @@ func runInit(c *Context) error {
 		}
 		return initRemove(c, opts)
 	}
-	return initInstall(c, opts)
+	return initInstall(c, opts, join)
 }
 
 // initInstall sets the directory up and then makes sure its backlog can be opened.
-func initInstall(c *Context, opts setup.Options) error {
+// join is the person's word that a backlog which belongs to other repositories is this
+// one's as well.
+func initInstall(c *Context, opts setup.Options, join bool) error {
 	top, err := initPlace(c, false)
 	if err != nil {
 		return err
@@ -121,11 +123,17 @@ func initInstall(c *Context, opts setup.Options) error {
 		return err
 	}
 
-	attach, attachErr := initAttach(c, res)
+	attach, attachErr := initAttach(c, res, join)
 	if attach != nil {
 		res.Actions = append(res.Actions, *attach)
 	}
-	store, storeErr := initStore(c, res)
+	var store *api.InitAction
+	var storeErr error
+	if e, ok := attachErr.(*api.Error); !ok || e.Code != api.CodeRefused {
+		// A backlog this repository was not let into is not opened: that would be
+		// refused a second time, for the same reason.
+		store, storeErr = initStore(c, res)
+	}
 	if store != nil {
 		res.Actions = append(res.Actions, *store)
 	}
@@ -203,8 +211,14 @@ func initRemove(c *Context, opts setup.Options) error {
 // through only where it has been taken, and init is not among the commands a harness
 // is set up to run without asking.
 //
+// A backlog whose record names other repositories is joined only with --join. Without
+// it init says whose the backlog is and attaches nothing: the name is committed and
+// public, so a repository that someone else wrote can have taken it on this machine
+// first, and the refusal of the everyday commands does not say where the other
+// repositories are. This is where a person sees them before deciding.
+//
 // A server keeps no such record: whoever holds its token is let in.
-func initAttach(c *Context, res api.InitResult) (*api.InitAction, error) {
+func initAttach(c *Context, res api.InitResult, join bool) (*api.InitAction, error) {
 	if res.Project == "" {
 		return nil, nil // the project file was skipped: no backlog is known
 	}
@@ -231,6 +245,16 @@ func initAttach(c *Context, res api.InitResult) (*api.InitAction, error) {
 	if err != nil {
 		return fail(err)
 	}
+	if len(before) > 0 && !join && !project.OnRecord(before, root) {
+		owners := initOwners(before)
+		act.Action = setup.ActionSkipped
+		act.Note = fmt.Sprintf("this repository is not attached to backlog %s, which belongs to %s", cfg.Project, owners)
+		e := api.Errorf(api.CodeRefused, "backlog %s on this machine belongs to %s, and this repository (%s) is attached to it only with --join", cfg.Project, owners, flat(root)).
+			Hint("if this is another clone of a repository named there: `%s`", brand.Cmd("init", "--join")).
+			Hint("if it is not, give this repository a backlog of its own: change the project line in %s by hand to a new name, then run `%s`",
+				flat(filepath.Join(res.Root, brand.ProjectFile())), brand.Cmd("init"))
+		return act, e
+	}
 	added, err := project.Attach(cfg.DataDir, cfg.Project, root)
 	if err != nil {
 		return fail(err)
@@ -240,26 +264,29 @@ func initAttach(c *Context, res api.InitResult) (*api.InitAction, error) {
 		act.Action = setup.ActionCreated
 		// Whoever attaches a clone should see what else the backlog belongs to: it is
 		// how a repository that borrowed the name of another one's backlog shows.
-		if n := len(before); n > 0 {
-			shown := before
-			if n > initAttachedShown {
-				shown = shown[:initAttachedShown]
-			}
-			for i, r := range shown {
-				shown[i] = flat(r)
-			}
-			act.Note += fmt.Sprintf("; the backlog already belonged to %s", strings.Join(shown, ", "))
-			if n > len(shown) {
-				act.Note += fmt.Sprintf(" and %d more", n-len(shown))
-			}
+		if len(before) > 0 {
+			act.Note += "; the backlog already belonged to " + initOwners(before)
 		}
 	}
 	return act, nil
 }
 
-// initAttachedShown is how many of the repositories a backlog already belonged to the
-// note of a new attachment names.
+// initAttachedShown is how many of the repositories a backlog already belonged to a
+// note or a refusal names.
 const initAttachedShown = 3
+
+// initOwners lists the repositories on a record: the first few, and how many more.
+func initOwners(roots []string) string {
+	shown := make([]string, 0, initAttachedShown)
+	for _, r := range roots[:min(len(roots), initAttachedShown)] {
+		shown = append(shown, flat(r))
+	}
+	list := strings.Join(shown, ", ")
+	if more := len(roots) - len(shown); more > 0 {
+		list += fmt.Sprintf(" and %d more", more)
+	}
+	return list
+}
 
 // initFileGone reports whether a removal took the project file out: the repository
 // then has no backlog any more, and is taken off the backlog's record.

@@ -60,9 +60,19 @@ func attachHook(t *testing.T, a *tqtest.Actor, event, cwd string) tqtest.Result 
 // where its repository is.
 func attachShowsNothing(t *testing.T, what string, r tqtest.Result, owner *tqtest.Actor) {
 	t.Helper()
+	attachShowsNothingOfTheBacklog(t, what, r)
+	if strings.Contains(r.Stdout+r.Stderr, owner.Dir) {
+		t.Errorf("%s shows the owner's repository (%q):\n--- stdout\n%s--- stderr\n%s", what, owner.Dir, r.Stdout, r.Stderr)
+	}
+}
+
+// attachShowsNothingOfTheBacklog fails when output holds anything of what the owner's
+// backlog holds.
+func attachShowsNothingOfTheBacklog(t *testing.T, what string, r tqtest.Result) {
+	t.Helper()
 	for name, part := range map[string]string{
 		"a task's title": attachSecret, "another task's title": attachPlain, "a note": attachNote,
-		"a task id": "T-1", "the owner's repository": owner.Dir, "a word of a title": "payment",
+		"a task id": "T-1", "a word of a title": "payment",
 	} {
 		if strings.Contains(r.Stdout+r.Stderr, part) {
 			t.Errorf("%s shows %s (%q):\n--- stdout\n%s--- stderr\n%s", what, name, part, r.Stdout, r.Stderr)
@@ -174,20 +184,30 @@ func TestAttachACloneThatCarriesTheNameOfABacklog(t *testing.T) {
 	}
 
 	// The clone turns out to be the owner's own second clone. A person attaches it:
-	// init, run there. Its report says that the backlog holds work and what it belonged
-	// to, which is what a person who was about to attach a stranger's repository sees.
+	// init, run there. It first says what the backlog belongs to, which is what a
+	// person who was about to attach a stranger's repository sees, and joins nothing:
+	// the backlog is still, to the byte, what it was.
+	ownerRoot, err := project.RepoRoot(owner.Dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	asked := clone.Run("init").Exit(api.ExitRefused)
+	if !strings.Contains(asked.Stderr, "belongs to "+ownerRoot) || !strings.Contains(asked.Stderr, "`"+brand.Cmd("init", "--join")+"`") {
+		t.Errorf("init in the clone without --join:\n%s", asked.Stderr)
+	}
+	attachShowsNothingOfTheBacklog(t, "init without --join", asked)
+	convFails(t, convBy(clone, "ready"), api.CodeRefused)
+	if after := owner.Run("export").OK().Stdout; after != before {
+		t.Errorf("init without --join changed the backlog:\n--- before\n%s--- after\n%s", before, after)
+	}
+	// With --join its report says that the backlog holds work and what it belonged to.
 	var res api.InitResult
-	clone.JSON(&res, "init").OK()
+	clone.JSON(&res, "init", "--join").OK()
 	var attached *api.InitAction
 	for _, a := range res.Actions {
 		if a.Path == w.AttachedPath() {
 			attached = &a
 		}
-	}
-	// The owner's repository as the record names it: its directory, a plain one.
-	ownerRoot, err := project.RepoRoot(owner.Dir)
-	if err != nil {
-		t.Fatal(err)
 	}
 	if attached == nil || attached.Action != "created" || !strings.Contains(attached.Note, "is attached to backlog "+w.Project) ||
 		!strings.Contains(attached.Note, "the backlog already belonged to "+ownerRoot) {

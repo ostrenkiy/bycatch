@@ -166,7 +166,7 @@ func TestActorsCanUseAStoreWithoutARecord(t *testing.T) {
 // A Stranger is the one actor the harness does not attach: a repository of its own that
 // carries the backlog's name.
 func TestStranger(t *testing.T) {
-	t.Run("local: refused until init is run there", func(t *testing.T) {
+	t.Run("local: refused until a person joins it there", func(t *testing.T) {
 		w := NewWorld(t, Local)
 		a := w.Actor("ana", api.KindPerson, "s-a")
 		a.Run("add", "Fix flaky login test", "--done-when", "passes 50 runs").OK()
@@ -205,8 +205,16 @@ func TestStranger(t *testing.T) {
 			t.Errorf("the record after those: %q", got)
 		}
 
-		// The first hint, as written: init, in the stranger's directory.
-		s.Run("init", "--only", "project").OK()
+		// The first hint, as written: init, in the stranger's directory. It says whose
+		// the backlog is and attaches nothing until it is told to join.
+		asked := s.Run("init", "--only", "project").Exit(api.ExitRefused)
+		if !strings.Contains(asked.Stderr, attachRoots(t, a)[0]) || !strings.Contains(asked.Stderr, "`"+brand.Cmd("init", "--join")+"`") {
+			t.Errorf("init in the stranger's directory:\n%s", asked.Stderr)
+		}
+		if got := attachRecord(t, w); fmt.Sprint(got) != fmt.Sprint(attachRoots(t, a)) {
+			t.Errorf("the record after init without --join: %q", got)
+		}
+		s.Run("init", "--only", "project", "--join").OK()
 		s.JSON(&res, "ready").OK()
 		if res.Total != 1 {
 			t.Errorf("after init: %d tasks, want 1", res.Total)
