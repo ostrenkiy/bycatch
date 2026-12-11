@@ -25,7 +25,7 @@ func TestTokenize(t *testing.T) {
 		"events(tenant_id, created_at)":      "events tenant id created at",
 		"Bump lodash to 4.17.21 (v2)":        "bump lodash to 4.17.21 v2",
 		"timeoutSeconds: 1s":                 "timeout seconds 1s",
-		"café ÜBER naïve":                    "café über naïve",
+		"café ÜBER nai\u0308ve":              "cafe uber naive",
 		"OAuth2Client S3Bucket":              "o auth2 client s3 bucket",
 		"...":                                "",
 		"is 4,000 lines, break it up":        "is 4,000 lines break it up",

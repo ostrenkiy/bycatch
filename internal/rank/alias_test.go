@@ -173,9 +173,9 @@ func TestSpellingATermOutDoesNotWeakenIt(t *testing.T) {
 }
 
 // A report folded into a task is another title of that task. A third wording that says
-// what the folded report said, and more, matches the alias where it matches neither the
-// task's own title nor is found in the task: the alias makes the match, and a reason
-// quotes it.
+// what the folded report said, and more, matches the alias where it does not match the
+// task's own title: the alias makes the match, a reason quotes it, and the words shown
+// are those the report shares with the alias.
 func TestAliasIsAnAlternativeTitle(t *testing.T) {
 	db := newStore(t)
 	folded := addTask(t, db, testTask{Title: "Stabilise the auth suite", Aliases: []string{"Login test fails randomly"}})
@@ -186,7 +186,7 @@ func TestAliasIsAnAlternativeTitle(t *testing.T) {
 	const alias = `also reported as "Login test fails randomly"`
 
 	ms := duplicates(t, db, Draft{Title: "Login test fails randomly on CI after the runner upgrade"})
-	if m := find(ms, folded); !m.Strong || !reflect.DeepEqual(m.Reasons, []string{"shared words: login~auth, test, randomly~stabilise", alias}) {
+	if m := find(ms, folded); !m.Strong || !reflect.DeepEqual(m.Reasons, []string{"shared words: login, test, randomly", alias}) {
 		t.Errorf("a third wording against the task with the alias: %+v", m)
 	}
 	if m := find(ms, bare); m.Strong || len(m.Reasons) != 1 {
@@ -254,10 +254,11 @@ func TestSameTitleAsAnAlias(t *testing.T) {
 	}
 }
 
-// An alias is no way around the rule about parallel titles. A report that is the task's
-// title with another filling stays parallel work when the task gains an alias that has
-// nothing to do with the filling; it is the same work when a title or a tag of the task
-// mentions the filling; and it is parallel to an alias as it is to a title.
+// An alias is no way around the rules that keep other work on the same thing apart
+// (apart). A report is compared with each title of a task on its own: one that is the
+// task's title with another filling stays parallel work whatever was folded into the
+// task, until a folded report matches it by itself. A keyword is not a title: it says
+// what the task is also about, under every title.
 func TestParallelTitlesAndAliases(t *testing.T) {
 	db := newStore(t)
 	for _, title := range []string{"Compress API responses with gzip", "Upgrade React from 17 to 18", "Flaky TestOrderSync on CI"} {
@@ -276,17 +277,20 @@ func TestParallelTitlesAndAliases(t *testing.T) {
 	if strong(staging, deployID) {
 		t.Errorf("%q is parallel to %q", staging, deploy.Title)
 	}
-	addAlias(t, db, deployID, deploy, "Mobile release alerts")
-	deploy.Aliases = append(deploy.Aliases, "Mobile release alerts")
-	if strong(staging, deployID) {
-		t.Errorf("%q is stopped because the task has an alias, although the alias says nothing of staging", staging)
+	// An alias that mentions the filling lends the word to no other title.
+	for _, alias := range []string{"Mobile release alerts", "Staging needs more disk"} {
+		addAlias(t, db, deployID, deploy, alias)
+		deploy.Aliases = append(deploy.Aliases, alias)
 	}
-	if !strong("Post a Slack message when a mobile deploy fails", deployID) {
-		t.Error("the task has an alias about mobile releases: a report about mobile deploys is no longer parallel to it")
+	for _, report := range []string{staging, "Post a Slack message when a mobile deploy fails"} {
+		if strong(report, deployID) {
+			t.Errorf("%q is stopped because an alias of the task mentions its filling, although no title of the task says what it says", report)
+		}
 	}
-	addAlias(t, db, deployID, deploy, "Staging deploys need an alert too")
+	// A folded report that says the same in its own words matches by itself.
+	addAlias(t, db, deployID, deploy, "Staging deploy failures should go to Slack")
 	if !strong(staging, deployID) {
-		t.Errorf("%q must be stopped once a report about staging deploys is folded into the task", staging)
+		t.Errorf("%q must be stopped once a report about staging deploys and Slack is folded into the task", staging)
 	}
 
 	if !strong("Translate the changelog into Spanish", taggedID) || strong("Translate the changelog into German", taggedID) {
@@ -330,7 +334,7 @@ func TestAliasWordsAreSearched(t *testing.T) {
 		t.Fatalf("the index must find a task by a word of its alias: %d %v", found, err)
 	}
 	// The title shares no word with the report; the alias does.
-	ms := duplicates(t, db, Draft{Title: "Zebra importer drops rows with an empty name"})
+	ms := duplicates(t, db, Draft{Title: "Zebra importer loses rows if the name is empty"})
 	if len(ms) == 0 || ms[0].TaskID != task || !ms[0].Strong {
 		t.Errorf("want task %d first and strong among sixty tasks that share two words, got %+v", task, ms[:min(2, len(ms))])
 	}
@@ -365,7 +369,7 @@ func TestRowFindsWhatTheIndexFinds(t *testing.T) {
 		if err := db.QueryRow(`SELECT tags FROM task_search WHERE rowid = ?`, id).Scan(&tags); err != nil {
 			t.Fatal(err)
 		}
-		rows[id], titles[id] = readings(x.Title, tags, nil)[0].row, x.Title
+		rows[id], titles[id] = readings(x.Title, tags, nil, nil)[0].row, x.Title
 		note(x)
 	}
 	for _, x := range f.Background {
@@ -397,7 +401,7 @@ func TestRowFindsWhatTheIndexFinds(t *testing.T) {
 			if r.finds(tm) != indexed[id] {
 				t.Errorf("term %q (%s) in %q: finds says %v, the index %v", tm.text, tm.key, titles[id], r.finds(tm), indexed[id])
 			}
-			if !indexed[id] && readings(titles[id], "", nil)[0].has(tm) {
+			if !indexed[id] && readings(titles[id], "", nil, nil)[0].has(tm) {
 				hidden++
 			}
 		}

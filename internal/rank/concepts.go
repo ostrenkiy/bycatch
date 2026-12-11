@@ -203,10 +203,13 @@ behavior, behaviour
 center, centre
 `
 
-// stopWords carry no information about which work a task is: grammar, and the words every
-// report uses to say "this needs doing" or "this is wrong". A word is dropped in all its
-// inflections, or only as written when marked with "!" (so that "missing" goes but a
-// cache "miss" stays, and "added" goes but an "ad" stays).
+// stopWords carry no information about which work a task is. They come in three
+// paragraphs: grammar, the words every report uses to say "this is wrong" or "this needs
+// doing", and the words that say to bring something about. All are dropped alike; the
+// paragraphs differ in the mark a dropped word may leave at its place (marked in
+// text.go). A word is dropped in all its inflections, or only as written when marked
+// with "!" (so that "missing" goes but a cache "miss" stays, and "added" goes but an "ad"
+// stays).
 const stopWords = `
 a an the and or but nor if then else when while whenever of to in on at by for with without
 from into onto over under up down out off as is are was were be been being am it its this
@@ -220,11 +223,12 @@ ever until new! like! even! currently! actually!
 
 fix fixes fixed fixing hotfix bugfix bug bugs buggy issue issues problem problems error
 errors err fail fails failed failing failure failures broken break breaks breaking wrong
-incorrect incorrectly add added! adding! implement implementation create introduce support
-make makes making made need needs needed want wants ensure sure investigate investigation
-look looks check handle handling allow enable use uses used using try tries trying consider
-please todo wip followup improve improvement better properly correctly proper happen happens
-occur occurs cause causes caused causing seem seems thing things work works working missing!
-lack lacks able unable turn include contain return give gave given! take took taken! put come
-came keep kept become became
+incorrect incorrectly need needs needed want wants ensure sure investigate investigation
+look looks check handle handling try tries trying consider please todo wip followup improve
+improvement better properly correctly proper happen happens occur occurs cause causes caused
+causing seem seems thing things work works working missing! lack lacks able unable turn
+contain return give gave given! take took taken! put come came keep kept become became
+
+add added! adding! implement implementation create introduce support make makes making made
+allow enable use uses used using include
 `

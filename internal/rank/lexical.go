@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 	"unicode"
+	"unicode/utf8"
 )
 
 // Default returns the ranker the binary uses.
@@ -42,6 +43,7 @@ const (
 	extraLimit  = 40 // siblings and tasks on the same path considered beside them
 	sameLimit   = 10 // tasks with the report's own title considered beside them, oldest first
 	resultLimit = 10 // matches returned, unless more than that are strong
+	nameLimit   = 3  // terms that two titles may share as one phrase and still share only a name (apart)
 
 	phraseLimit = 4    // leading words of a title that the index is asked for as one phrase
 	quoteLimit  = 80   // characters of an alias quoted in a reason
@@ -51,24 +53,30 @@ const (
 // lexical ranks by concept-weighted term overlap.
 //
 // Text is reduced to terms (text.go): stemmed words, with the synonyms of concepts.go
-// mapped to one concept. Two tasks are compared by the terms of their titles. Keywords,
-// aliases, labels and paths are further places where a title term may be found; they
-// are never held against a task. The why is not compared: it is context, and context
-// mentions neighbouring work as readily as the work itself. An alias, the title of a
-// report that was folded into a task, is another title of that task: a report is
-// compared with the task once by each of its titles and the best score counts
-// (readings).
+// mapped to one concept. Two tasks are compared by the terms of their titles. A keyword
+// is a further place where a title term may be found; it is never held against a task.
+// The why is not compared: it is context, and context mentions neighbouring work as
+// readily as the work itself. Labels and paths are not compared either: a label routes
+// and a path locates, and work in the same place is not the same work. An alias, the
+// title of a report that was folded into a task, is another title of that task: a
+// report is compared with the task once by each of its titles, each on its own, and the
+// best score counts (readings).
 //
 // Each term has a weight between 0 and 1 that falls with the number of stored tasks
 // that mention it (weigher); a store too small for such counts to mean much is weighed
 // as a larger one (smallStore). For one title against the other task, shared is the weight
 // of its terms the other task mentions and alone the weight of those it does not. A
 // candidate is strong when shared - alone reaches the margin for either of the two
-// titles: so a terse report matches a long title that contains it, and a long report a
+// titles: so a terse report matches a long title that restates it, and a long report a
 // terse title, while two titles that each say something the other does not need all
-// the more in common. Two exceptions keep neighbouring work apart: a scope prefix
-// that both titles carry is not counted as common ground (sharedScope), and titles
-// that are one sentence with one stretch filled in differently are never strong.
+// the more in common.
+//
+// How much two titles share does not settle it alone, because other work on the same
+// thing shares its words too. Three shapes are never strong, whatever they weigh
+// (apart): titles that say different things at the same place, titles that each name a
+// number the other does not, and titles that have nothing in common but one short
+// name. A scope prefix that both titles carry is not counted as common ground either
+// (sharedScope).
 //
 // None of this is asked when the report's title says the same as one of the task's
 // (wording): a report that repeats a stored title is strong whatever the words weigh,
@@ -76,15 +84,28 @@ const (
 type lexical struct {
 	margin   float64
 	minTasks float64 // a store of fewer tasks is weighed as one of this many (smallStore)
+	without  rule    // rules left out, for measuring what each of them costs (TestRuleCosts)
 }
+
+// rule is one of the things that can be held against a match (apart). The ranker
+// applies them all.
+type rule uint8
+
+const (
+	oneName   rule = 1 << iota // titles that share one name and nothing else
+	manyGaps                   // titles with one word swapped for another, when one of them has other stretches of its own besides
+	markWords                  // dropped words that still mark their place (marked)
+	numbering                  // titles that each name a number the other does not
+)
 
 // doc is the normalised form of a task, read by one of its titles: the title it has, or
 // an alias.
 type doc struct {
 	title []term            // distinct terms of the title, in order
-	scope []string          // the first of them, when they stand before a colon: "orders table: ..."
-	text  map[string]string // every term of the task, from its titles and its tags -> as written
-	alts  map[string]bool   // what else its words may be read as (term.alts)
+	line  []term            // the same with the marks of the title among them (marked), each mark once
+	scope []string          // the first of the terms, when they stand before a colon: "orders table: ..."
+	text  map[string]string // every term of the title and of the keywords -> as written
+	alts  map[string]bool   // what else those words may be read as (term.alts)
 	row   *row              // what the full-text index holds of a stored task; nil for a report
 }
 
@@ -92,32 +113,72 @@ type doc struct {
 // and of its tags (indexStems).
 type row struct{ title, tags []string }
 
-// newDoc reads a report: its title, and the tags where a term may be found beside it.
-func newDoc(title, tags string) doc {
+// newDoc reads a report: its title, and the keywords where a term may be found beside it.
+func newDoc(title string, keywords ...string) doc { return read(title, keyTerms(keywords)) }
+
+// keyTerms are the terms of a task's keywords. Each keyword is read on its own: the last
+// word of one and the first of the next are no phrase. No more of them are read than of
+// a title (tokenLimit).
+func keyTerms(keywords []string) []term {
+	var out []term
+	for _, k := range keywords {
+		if len(out) >= tokenLimit {
+			break
+		}
+		out = append(out, terms(k)...)
+	}
+	return out[:min(len(out), tokenLimit)]
+}
+
+// read reads a task by one title, with the terms of its keywords beside it.
+func read(title string, beside []term) doc {
 	d := doc{text: map[string]string{}, alts: map[string]bool{}}
-	d.title, d.scope = d.read(title, terms(title))
-	for _, t := range terms(tags) {
+	toks := tokenize(title)
+next:
+	for _, t := range termsOf(toks[:min(len(toks), tokenLimit)]) {
+		for i := range d.line {
+			if d.line[i].key == t.key && d.line[i].mark == t.mark {
+				d.line[i].alts = append(d.line[i].alts[:len(d.line[i].alts):len(d.line[i].alts)], t.alts...)
+				continue next
+			}
+		}
+		d.line = append(d.line, t)
+	}
+	for _, t := range d.line {
+		if !t.mark {
+			d.add(t)
+			d.title = append(d.title, t)
+		}
+	}
+	for _, t := range beside {
 		d.add(t)
+	}
+	// "orders table: add an index" names its scope before the colon. More than three
+	// words before a colon are a statement ("Scheduler test is flaky: ..."), not a scope.
+	if head, _, ok := strings.Cut(title, ": "); ok && len(tokenize(head)) <= 3 {
+		for i, t := range terms(head) {
+			if i >= len(d.title) || d.title[i].key != t.key {
+				break
+			}
+			d.scope = append(d.scope, t.key)
+		}
 	}
 	return d
 }
 
 // readings reads a stored task once for each of its titles: first by the title it has,
-// then by each alias, the title of a report that was folded into it. Every reading has
-// the same text to find a term in (the title, the aliases and the other tags) and its
-// own title to be found in a report.
-func readings(title, tags string, aliases []string) []doc {
-	head, rest := tokenize(title), tokenize(tags)
-	d := doc{text: map[string]string{}, alts: map[string]bool{}, row: &row{indexStems(head), indexStems(rest)}}
-	d.title, d.scope = d.read(title, termsOf(head))
-	for _, t := range termsOf(rest) {
-		d.add(t)
-	}
-	out := []doc{d}
-	for _, alias := range aliases {
-		r := d
-		r.title, r.scope = d.read(alias, terms(alias))
-		out = append(out, r)
+// then by each alias, the title of a report that was folded into it. A reading is that
+// title and the task's keywords and nothing of the other titles: what a report shares
+// with a task it shares with one of its titles, and words picked from two of them do
+// not make a match that neither makes. So one more alias is one more reading and leaves
+// the others as they were. tags is the task's tags as the index holds them.
+func readings(title, tags string, keywords, aliases []string) []doc {
+	index, beside := &row{indexStems(tokenize(title)), indexStems(tokenize(tags))}, keyTerms(keywords)
+	out := make([]doc, 0, 1+len(aliases))
+	for _, t := range append([]string{title}, aliases...) {
+		d := read(t, beside)
+		d.row = index
+		out = append(out, d)
 	}
 	return out
 }
@@ -134,33 +195,6 @@ func (d doc) add(t term) {
 	}
 }
 
-// read records the terms of a title of the task and returns them, each once and in
-// order, and its scope: "orders table: add an index" names its scope before the colon.
-// More than three words before a colon are a statement ("Scheduler test is flaky:
-// ..."), not a scope.
-func (d doc) read(title string, ts []term) (distinct []term, scope []string) {
-next:
-	for _, t := range ts {
-		d.add(t)
-		for i := range distinct {
-			if distinct[i].key == t.key {
-				distinct[i].alts = append(distinct[i].alts[:len(distinct[i].alts):len(distinct[i].alts)], t.alts...)
-				continue next
-			}
-		}
-		distinct = append(distinct, t)
-	}
-	if head, _, ok := strings.Cut(title, ": "); ok && len(tokenize(head)) <= 3 {
-		for i, t := range terms(head) {
-			if i >= len(distinct) || distinct[i].key != t.key {
-				break
-			}
-			scope = append(scope, t.key)
-		}
-	}
-	return distinct, scope
-}
-
 // has reports whether the task mentions t: by the same term, or by another reading of
 // its own words or of t.
 func (d doc) has(t term) bool {
@@ -175,14 +209,24 @@ func (d doc) has(t term) bool {
 	return false
 }
 
-// says reports whether the title itself mentions t, as has does for the whole task.
-func (d doc) says(t term) bool {
-	for _, own := range d.title {
+// says reports whether the title itself mentions t, as has does for the whole task,
+// and where: the place of the term that mentions it among the title's terms, or -1.
+// A mark is mentioned by the same mark.
+func (d doc) says(t term) (place int, ok bool) {
+	if t.mark {
+		for _, own := range d.line {
+			if own.mark && own.key == t.key {
+				return -1, true
+			}
+		}
+		return -1, false
+	}
+	for i, own := range d.title {
 		if own.key == t.key || slices.Contains(own.alts, t.key) || slices.Contains(t.alts, own.key) {
-			return true
+			return i, true
 		}
 	}
-	return false
+	return -1, false
 }
 
 // finds reports whether the full-text index finds t in the row, in the title or in the
@@ -221,11 +265,21 @@ func within(text, phrase []string) bool {
 // cover is how far the title of one task is found in another.
 type cover struct {
 	shared, alone float64  // weight of the title terms the other task mentions, and of the rest
-	said          float64  // weight of those that the other title itself mentions
 	words         []string // the shared terms as written, with the other task's word after "~" where it differs
-	gaps          int      // runs of consecutive terms the other title does not mention
-	before, after string   // the terms around the last such run
-	elsewhere     bool     // a term the other title does not mention is found in its tags or under another of its titles
+	gaps          []gap    // the stretches of the title that the other title does not mention
+	said          [][2]int // the terms the other title does mention: their places in this title and in that one
+	more          bool     // the title has a term that the other title does not mention
+	elsewhere     bool     // and such a term is found in the other task's keywords
+	adds          int      // the place of the term that follows the title's addMark; -1 when it has no such mark
+}
+
+// gap is a run of consecutive terms and marks of a title that the other title does not
+// mention.
+type gap struct {
+	before, after string // what stands around it in the title; "" where the title begins or ends
+	size          int    // the terms and marks in it
+	elsewhere     bool   // one of its terms is found in the other task's keywords
+	number        bool   // one of its terms or marks is a number
 }
 
 // overlap weighs the title terms of a against b, leaving out the first skip terms. One
@@ -233,49 +287,64 @@ type cover struct {
 // in the store only while the title can still reach floor (shared - alone >= floor); past
 // that each counts in full, as a term never seen: the title is out of the running then,
 // and that saves the queries.
-func overlap(a, b doc, skip int, w *weigher, floor float64) cover {
+func (r lexical) overlap(a, b doc, skip int, w *weigher, floor float64) cover {
 	// A term that the stored task mentions is weighed against that task (against): all
 	// of a's when a is the stored one, else those found in b.
 	stored := b
 	if a.row != nil {
 		stored = a
 	}
-	var c cover
+	c := cover{adds: -1}
 	var lacking []term
-	inGap := false
-	for i, t := range a.title {
-		if i < skip {
+	inGap, place, last := false, -1, ""
+	for _, t := range a.line {
+		if t.mark && r.without&markWords != 0 {
 			continue
 		}
-		found, weight := b.has(t), 0.0
-		if found {
-			weight = w.against(stored, t)
-			c.shared += weight
-			word := t.text
-			if other, ok := b.text[t.key]; ok && stem(other) != stem(word) {
-				word += "~" + other
-			}
-			c.words = append(c.words, word)
-		} else {
-			lacking = append(lacking, t)
+		if !t.mark {
+			place++
+		} else if t.key == addMark {
+			c.adds = place + 1
 		}
-		if b.says(t) {
-			c.said += weight
+		if place < skip-1 || place == skip-1 && !t.mark {
+			last = t.key
+			continue
+		}
+		at, said := b.says(t)
+		if t.mark && said {
+			continue // a mark that both titles carry tells nothing apart, wherever it stands
+		}
+		found := false
+		if !t.mark {
+			if found = b.has(t); found {
+				c.shared += w.against(stored, t)
+				word := t.text
+				if other, ok := b.text[t.key]; ok && stem(other) != stem(word) {
+					word += "~" + other
+				}
+				c.words = append(c.words, word)
+			} else {
+				lacking = append(lacking, t)
+			}
+		}
+		if said {
+			c.said = append(c.said, [2]int{place, at})
 			if inGap {
-				c.after = t.key
+				c.gaps[len(c.gaps)-1].after = t.key
 			}
-			inGap = false
+			inGap, last = false, t.key
 			continue
 		}
-		c.elsewhere = c.elsewhere || found
 		if !inGap {
-			c.gaps++
-			c.before, c.after = "", ""
-			if i > 0 {
-				c.before = a.title[i-1].key
-			}
+			c.gaps = append(c.gaps, gap{before: last})
 		}
-		inGap = true
+		g := &c.gaps[len(c.gaps)-1]
+		g.size++
+		g.elsewhere = g.elsewhere || found
+		g.number = g.number || numeral(t.key)
+		c.more = c.more || !t.mark
+		c.elsewhere = c.elsewhere || found
+		inGap, last = true, t.key
 	}
 	for _, t := range lacking {
 		switch {
@@ -288,6 +357,13 @@ func overlap(a, b doc, skip int, w *weigher, floor float64) cover {
 		}
 	}
 	return c
+}
+
+// numeral reports whether a term or mark is a number as a title writes one: 2, 4.17, 50k,
+// v2. A name with a digit in it (s3, ipv6, utf8) is a word like any other.
+func numeral(key string) bool {
+	key = strings.TrimPrefix(key, "v")
+	return key != "" && key[0] >= '0' && key[0] <= '9'
 }
 
 // score is 0 with nothing in common and reaches one half exactly when shared - alone
@@ -315,13 +391,72 @@ func sharedScope(a, b doc) int {
 	return n
 }
 
+// apart reports whether two titles, each covered by the other, are other work on the
+// same thing however much they share. The words of a feature are in the title of every
+// task about it, so shared weight alone would stop its tests, its documentation and the
+// next bug in it. Three shapes say "same thing, other work":
+//
+// Different things at the same place. "Post a message when a deploy fails" against
+// "Post a message when a trial starts", "Enable tracing" against "Disable tracing",
+// "shard A" against "shard B": each title has a stretch the other does not mention, and
+// the two stretches stand between the same neighbours. When that is all the titles
+// differ in, they are one sentence filled in twice. When one of them says more besides
+// ("Rotate the staging password", "Rotate the production password before the audit"),
+// they are that only if one word is swapped for one word: among other differences, two
+// longer stretches at one place are as likely one thing said in other words.
+//
+// Different numbers. "Upgrade from 4.2 to 5.0" against "Upgrade from 5.0 to 5.1",
+// "phase 1" against "phase 2": each title names a number the other does not, wherever it
+// stands. A number is a version, a part or a case, and another number is another one.
+//
+// One name and nothing else. All that the titles share is a few terms that stand
+// together and in the same order in both, as the name of a thing does, and at least one
+// title says more than that. Two terms are never more than a name: "Add login page"
+// against "Add tests for the login page" or "Login page layout breaks on mobile". Three
+// (nameLimit) can be a whole statement, "Login test fails randomly", which another
+// title may repeat and add to. They are a name when both titles add to them, each
+// something else, and when the titles differ about adding: one says to add the thing and
+// the other does not ("Add config file loading", "Config file loading ignores the
+// environment"), or what they say to add is not the same ("Add tests for config file
+// loading"). A longer stretch repeated word for word says what the work is, and a
+// title that restates another in its own words moves them around.
+//
+// A stretch does not count when the other task mentions one of its terms in a keyword:
+// then that task is about it too.
+func (r lexical) apart(mine, theirs cover) bool {
+	only := len(mine.gaps) == 1 && len(theirs.gaps) == 1
+	for _, g := range mine.gaps {
+		for _, h := range theirs.gaps {
+			switch {
+			case g.elsewhere || h.elsewhere:
+			case g.before == h.before && g.after == h.after && (only || g.size == 1 && h.size == 1 && r.without&manyGaps == 0),
+				g.number && h.number && r.without&numbering == 0:
+				return true
+			}
+		}
+	}
+	n := len(mine.said)
+	if r.without&oneName != 0 || n < 2 || n > nameLimit || len(theirs.said) > nameLimit || mine.elsewhere || theirs.elsewhere || !mine.more && !theirs.more {
+		return false
+	}
+	for i := 1; i < n; i++ {
+		if mine.said[i][0] != mine.said[i-1][0]+1 || mine.said[i][1] != mine.said[i-1][1]+1 {
+			return false
+		}
+	}
+	// The titles agree about adding when neither says to add, or both do and the term
+	// that follows is the same in both.
+	agree := mine.adds < 0 && theirs.adds < 0 || slices.Contains(mine.said, [2]int{mine.adds, theirs.adds})
+	return n == 2 || mine.more && theirs.more || !agree
+}
+
 // evidence is what speaks for one candidate being the same work.
 type evidence struct {
 	id            int64
 	score         float64  // 0 to 1; one half or more is a strong match
 	lead          float64  // the largest margin at which the match would still be strong
 	same          bool     // a title of the task says the same as the report's
-	alias         string   // the alias that says the same, or that the report resembles more than the title; else ""
+	alias         string   // the alias that says the same, or that matches the report better than the title; else ""
 	words         []string // the terms in common, as written
 	path, sibling bool
 }
@@ -329,39 +464,20 @@ type evidence struct {
 // verdict is the outcome of comparing a report with a stored task by one of its titles.
 type verdict struct {
 	score, lead float64  // as in evidence
-	resembles   float64  // how far that title and the report's are found in each other
 	words       []string // the terms in common, as written
 }
 
-// compare weighs the report against one reading of a stored task.
-//
-// The reading's title is held against the report, and under the title the task has
-// also the report's title against the task: the better covered of the two makes the
-// case, so a long report can match a terse title and a terse report a long one. Under an
-// alias only the alias counts, as far as it is found in the report. What the report
-// finds in the task is counted under the task's own title alone, where the rule about
-// parallel titles can speak against it: counted again under every alias, it would get
-// past that rule by an alias that has nothing to do with the report.
-//
-// "Post a message when a deploy fails" against "Post a message when a trial starts",
-// "... into French" against "... into Spanish": two titles that are equal but for one
-// stretch at the same place are one sentence filled in twice. That is parallel work,
-// however much the sentence shares, unless one task mentions the other's filling
-// somewhere else (a keyword, a path, another of its titles): then it is about that too.
-func (r lexical) compare(draft, other doc, alias bool, w *weigher) verdict {
+// compare weighs the report against one reading of a stored task: the reading's title
+// against the report and the report's title against the reading. The better covered of
+// the two makes the case, so a long report can match a terse title and a terse report a
+// long one, unless the two titles are other work on the same thing (apart).
+func (r lexical) compare(draft, other doc, w *weigher) verdict {
 	skip := sharedScope(draft, other)
-	mine := overlap(draft, other, skip, w, math.Inf(-1))
-	theirs := overlap(other, draft, skip, w, r.margin)
-	v := verdict{score: theirs.score(r.margin), lead: theirs.shared - theirs.alone, words: mine.words}
-	v.resembles = v.score
-	if mine.shared > 0 {
-		v.resembles = max(v.resembles, mine.said/(mine.shared+mine.alone+r.margin))
-	}
-	if !alias {
-		v.score, v.lead = max(v.score, mine.score(r.margin)), max(v.lead, mine.shared-mine.alone)
-	}
-	if mine.gaps == 1 && theirs.gaps == 1 && mine.before == theirs.before && mine.after == theirs.after &&
-		!mine.elsewhere && !theirs.elsewhere {
+	mine := r.overlap(draft, other, skip, w, math.Inf(-1))
+	theirs := r.overlap(other, draft, skip, w, r.margin)
+	v := verdict{score: max(mine.score(r.margin), theirs.score(r.margin)), words: mine.words}
+	v.lead = max(mine.shared-mine.alone, theirs.shared-theirs.alone)
+	if r.apart(mine, theirs) {
 		v.score, v.lead = v.score/2, math.Inf(-1)
 	}
 	if len(v.words) == 0 {
@@ -422,11 +538,11 @@ func (r lexical) Duplicates(ctx context.Context, q Queryer, d Draft, closedSince
 //
 // A candidate is compared once for each of its titles, the one it has and its aliases,
 // and the best score counts. Giving a task one more alias therefore never lowers its
-// score for any report: the comparisons it had are still made, none of them comes out
-// worse for the words the alias adds (compare, weigher.against), and the task does not
-// fall behind in the search (candidates).
+// score for any report: the comparisons it had are still made as they were (readings),
+// no term weighs less against the task for the words the alias adds (weigher.against),
+// and the task does not fall behind in the search (candidates).
 func (r lexical) evidence(ctx context.Context, q Queryer, d Draft, closedSince time.Time) ([]evidence, error) {
-	draft := newDoc(d.Title, strings.Join(d.Keywords, " ")+" "+strings.Join(d.Labels, " ")+" "+strings.Join(d.Paths, " "))
+	draft := newDoc(d.Title, d.Keywords...)
 	w := &weigher{ctx: ctx, q: q, known: map[string]float64{}}
 	if err := q.QueryRowContext(ctx, `SELECT COALESCE(MAX(id), 0) FROM task`).Scan(&w.tasks); err != nil {
 		return nil, err
@@ -452,19 +568,18 @@ func (r lexical) evidence(ctx context.Context, q Queryer, d Draft, closedSince t
 			out = append(out, e)
 			continue
 		}
-		// The alias to name in a reason is the one the report resembles most, when that
-		// is more than it resembles the title the task has.
-		resembles := 0.0
-		for i, other := range readings(c.title, c.tags, c.aliases) {
-			v := r.compare(draft, other, i > 0, w)
+		// The words to show are those of the title that matched best, and that title is
+		// quoted when it is an alias.
+		best := -1.0
+		for i, other := range readings(c.title, c.tags, c.keywords, c.aliases) {
+			v := r.compare(draft, other, w)
+			if v.score > best+tie {
+				best, e.words, e.alias = v.score, v.words, ""
+				if i > 0 {
+					e.alias = c.aliases[i-1]
+				}
+			}
 			e.score, e.lead = max(e.score, v.score), max(e.lead, v.lead)
-			if len(e.words) == 0 {
-				e.words = v.words
-			}
-			if i > 0 && v.resembles > resembles+tie {
-				e.alias = c.aliases[i-1]
-			}
-			resembles = max(resembles, v.resembles)
 		}
 		if len(e.words) > 0 || c.path || c.sibling {
 			out = append(out, e)
@@ -475,10 +590,10 @@ func (r lexical) evidence(ctx context.Context, q Queryer, d Draft, closedSince t
 
 // candidate is a stored task to compare with a report.
 type candidate struct {
-	id            int64
-	title, tags   string
-	aliases       []string
-	sibling, path bool
+	id                int64
+	title, tags       string   // tags as the full-text index holds them
+	keywords, aliases []string // aliases: its own, and the titles and aliases of tasks merged into it
+	sibling, path     bool
 }
 
 // says reports whether one of the task's titles has the wording said, and which alias
@@ -498,47 +613,85 @@ func (c candidate) says(said string) (alias string, ok bool) {
 	return "", false
 }
 
-// live is the condition under which a task t is compared with a report at all: open,
-// active or closed since closedSince (?2, in unix seconds), and neither d.Exclude (?1)
-// nor a task merged into another (its title lives on as an alias of the survivor).
-const live = `t.id <> ?1 AND t.dup_of IS NULL AND (t.status IN ('open','active') OR t.closed_at >= ?2)`
+// alive is the condition under which a task t is in the window of the duplicate check:
+// open, active or closed since closedSince (?2, in unix seconds), and not d.Exclude (?1).
+// live adds that it was not merged into another task: a merged task is no candidate, and
+// its titles live on as titles of the task it was merged into (candidates).
+const (
+	alive = `t.id <> ?1 AND (t.status IN ('open','active') OR t.closed_at >= ?2)`
+	live  = alive + ` AND t.dup_of IS NULL`
+)
 
-// candidates reads the tasks to compare with d, each with its aliases: the best
-// full-text matches of query, the siblings of d.Parent, the tasks filed with one of
-// d.Paths or with a directory above it, and the tasks listed in same; among them only
-// those that are live.
+// mergeDepth is how many merges are followed from a task to the one it ended up in.
+const mergeDepth = 8
+
+// candidates reads the tasks to compare with d, each with its keywords and aliases: the
+// best full-text matches of query, the siblings of d.Parent, the tasks that share a
+// path with d, and the tasks listed in same; among them only those that are live.
 //
 // The best matches are those that mention the most telling of the terms asked for, the
 // newest first among equals. How long a task's row is does not count, nor how often it
 // repeats a term: bm25 is given column weights so large that one mention saturates it,
 // and rounding drops what is left of the difference. So a long why or one more alias
 // never moves a task down the list.
+//
+// A match that was merged into another task stands for that task: the merge gave the
+// survivor an alias with the merged task's title and nothing else (DESIGN, rule 7), so
+// the reports folded into the merged task earlier would be forgotten. Its title and its
+// aliases are read as aliases of the task it ended up in.
+//
+// Two tasks share a path when one is filed for the other's path, for a directory above
+// it or for something below it. Siblings and path-sharers are taken newest first among
+// the live ones, so tasks closed long ago do not crowd them out.
 func candidates(ctx context.Context, q Queryer, d Draft, query string, same []int64, closedSince time.Time) ([]candidate, error) {
 	if query == "" {
 		query = `""` // matches nothing: siblings, paths and the same title may still find candidates
 	}
 	listed, _ := json.Marshal(append([]int64{}, same...))
+	at, below := sharedPaths(d.Paths)
+	const onPath = `(g.value IN (SELECT value FROM json_each(?4))
+	                 OR EXISTS (SELECT 1 FROM json_each(?9) j WHERE g.value > j.value AND g.value < substr(j.value, 1, length(j.value) - 1) || '0'))`
 	rows, err := q.QueryContext(ctx, `
+WITH RECURSIVE
+found(id) AS (
+  SELECT id FROM (SELECT s.rowid AS id FROM task_search s JOIN task t ON t.id = s.rowid
+                   WHERE task_search MATCH ?5 AND (t.dup_of IS NOT NULL AND t.id <> ?1 OR `+live+`)
+                   ORDER BY round(bm25(task_search, 1e30, 0.0, 1e30), 9), s.rowid DESC LIMIT ?6)
+  UNION
+  SELECT id FROM (SELECT t.id FROM task t WHERE t.parent_id = ?3 AND `+live+` ORDER BY t.id DESC LIMIT ?7)
+  UNION
+  SELECT id FROM (SELECT t.id FROM tag g JOIN task t ON t.id = g.task_id
+                   WHERE g.kind = 'path' AND g.value IN (SELECT value FROM json_each(?4)) AND `+live+`
+                   ORDER BY t.id DESC LIMIT ?7)
+  UNION
+  SELECT id FROM (SELECT t.id FROM json_each(?9) j
+                   CROSS JOIN tag g ON g.kind = 'path' AND g.value > j.value AND g.value < substr(j.value, 1, length(j.value) - 1) || '0'
+                    JOIN task t ON t.id = g.task_id
+                   WHERE `+live+`
+                   ORDER BY t.id DESC LIMIT ?7)
+  UNION
+  SELECT value FROM json_each(?8)
+),
+walk(src, id, depth) AS MATERIALIZED (
+  SELECT id, id, 0 FROM found
+  UNION ALL
+  SELECT w.src, t.dup_of, w.depth + 1 FROM walk w JOIN task t ON t.id = w.id
+   WHERE t.dup_of IS NOT NULL AND w.depth < ?10
+)
 SELECT t.id, t.title, COALESCE(s.tags, ''), COALESCE(t.parent_id = ?3, 0),
-       EXISTS (SELECT 1 FROM tag g WHERE g.task_id = t.id AND g.kind = 'path'
-                  AND g.value IN (SELECT value FROM json_each(?4))),
-       a.value
-  FROM (SELECT id FROM (SELECT s.rowid AS id FROM task_search s JOIN task t ON t.id = s.rowid
-                         WHERE task_search MATCH ?5 AND `+live+`
-                         ORDER BY round(bm25(task_search, 1e30, 0.0, 1e30), 9), s.rowid DESC LIMIT ?6)
-        UNION
-        SELECT id FROM (SELECT id FROM task WHERE parent_id = ?3 ORDER BY id DESC LIMIT ?7)
-        UNION
-        SELECT id FROM (SELECT task_id AS id FROM tag
-                         WHERE kind = 'path' AND value IN (SELECT value FROM json_each(?4))
-                         ORDER BY task_id DESC LIMIT ?7)
-        UNION
-        SELECT value FROM json_each(?8)) hit
-  JOIN task t ON t.id = hit.id
-  JOIN task_search s ON s.rowid = t.id
-  LEFT JOIN tag a ON a.task_id = t.id AND a.kind = 'alias'
+       EXISTS (SELECT 1 FROM tag g WHERE g.task_id = t.id AND g.kind = 'path' AND `+onPath+`),
+       x.kind, x.value
+  FROM (SELECT DISTINCT id FROM walk) hit
+ CROSS JOIN task t ON t.id = hit.id
+ CROSS JOIN task_search s ON s.rowid = t.id
+  LEFT JOIN (SELECT w.id AS id, g.kind AS kind, g.value AS value
+               FROM walk w CROSS JOIN tag g ON g.task_id = w.src
+              WHERE g.kind = 'alias' OR g.kind = 'keyword' AND w.src = w.id
+              UNION
+             SELECT w.id, 'alias', m.title FROM walk w JOIN task m ON m.id = w.src WHERE w.src <> w.id) x ON x.id = t.id
  WHERE `+live+`
- ORDER BY t.id, a.value`, d.Exclude, closedSince.Unix(), d.Parent, withParents(d.Paths), query, searchLimit, extraLimit, string(listed))
+ ORDER BY t.id, x.kind, x.value`,
+		d.Exclude, closedSince.Unix(), d.Parent, at, query, searchLimit, extraLimit, string(listed), below, mergeDepth)
 	if err != nil {
 		return nil, err
 	}
@@ -546,29 +699,41 @@ SELECT t.id, t.title, COALESCE(s.tags, ''), COALESCE(t.parent_id = ?3, 0),
 	var out []candidate
 	for rows.Next() {
 		var c candidate
-		var alias sql.NullString
-		if err := rows.Scan(&c.id, &c.title, &c.tags, &c.sibling, &c.path, &alias); err != nil {
+		var kind, value sql.NullString
+		if err := rows.Scan(&c.id, &c.title, &c.tags, &c.sibling, &c.path, &kind, &value); err != nil {
 			return nil, err
 		}
 		if n := len(out); n == 0 || out[n-1].id != c.id {
 			out = append(out, c)
 		}
-		if alias.Valid {
-			out[len(out)-1].aliases = append(out[len(out)-1].aliases, alias.String)
+		switch last := &out[len(out)-1]; kind.String {
+		case "alias":
+			last.aliases = append(last.aliases, value.String)
+		case "keyword":
+			last.keywords = append(last.keywords, value.String)
 		}
 	}
 	return out, rows.Err()
 }
 
-// plainWords are the runs of letters and digits in a title, as written: what is left of
-// it when spacing and punctuation are set aside. A combining mark belongs to its letter,
-// and so does a plus or hash sign that ends a word: C++ and C# are not C.
+// plainWords are the words of a title as written: its runs of letters and digits, which
+// is what is left of it when spacing and punctuation are set aside. A combining mark
+// belongs to its letter. Some signs belong to the word they touch and are kept with
+// it: a plus or hash that ends a word (C++ and C# are not C), a plus, minus or
+// exclamation mark that begins one (-1 is not 1, and !ok is not ok), and the comparison
+// signs (a != b is not a == b). A byte that is no valid text is read as a letter, as
+// the full-text index reads it.
 func plainWords(title string) []string {
 	var words []string
 	start := -1 // where the word that is being read began
 	for i, r := range title {
-		in := unicode.IsLetter(r) || unicode.IsNumber(r) || unicode.IsMark(r) || unicode.Is(unicode.Co, r) ||
-			start >= 0 && (r == '+' || r == '#')
+		in := wordRune(r) || strings.ContainsRune("<>=", r) || start >= 0 && (r == '+' || r == '#')
+		if !in && start < 0 && strings.ContainsRune("+-!", r) {
+			// A sign begins a word when a word follows it at once and none stands before it.
+			next, _ := utf8.DecodeRuneInString(title[i+1:])
+			before, _ := utf8.DecodeLastRuneInString(title[:i])
+			in = (wordRune(next) && i+1 < len(title) || r == '!' && next == '=') && (i == 0 || !wordRune(before) && before != r)
+		}
 		switch {
 		case in && start < 0:
 			start = i
@@ -582,20 +747,48 @@ func plainWords(title string) []string {
 	return words
 }
 
-// wording is what a title says, whatever its case, spacing and punctuation: its words in
-// lower case, in order. Two titles of one wording say the same. Nothing looser counts:
-// one more word, another inflection or a synonym makes a paraphrase, and how much a
-// paraphrase has in common is for the weights to say. A title without a letter or digit
-// says only what it is, so it is taken as written; an empty one says nothing.
-func wording(title string) string {
-	if ws := plainWords(title); len(ws) > 0 {
-		return strings.ToLower(strings.Join(ws, " "))
-	}
-	return strings.Trim(title, " ")
+// wordRune reports whether r is part of a word.
+func wordRune(r rune) bool {
+	return unicode.IsLetter(r) || unicode.IsNumber(r) || unicode.IsMark(r) || unicode.Is(unicode.Co, r) || r == utf8.RuneError
 }
 
-// sameTitle finds the live tasks one of whose titles, the one it has or an alias, says
-// the same as d.Title: at most sameLimit of them, oldest first.
+// worded reports whether a title has a word at all: a letter or a digit that the
+// full-text index can find it by.
+func worded(title string) bool {
+	return strings.IndexFunc(title, wordRune) >= 0
+}
+
+// wording is what a title says, whatever its case, spacing and punctuation: its words in
+// lower case, in order, each letter without its accents and in its usual width (fold).
+// Two titles of one wording say the same. Nothing looser counts: one more word, another
+// inflection or a synonym makes a paraphrase, and how much a paraphrase has in common is
+// for the weights to say. A title without a letter or digit says only what it is, so it
+// is taken as written; an empty one says nothing.
+func wording(title string) string {
+	if !worded(title) {
+		return strings.Trim(title, " ")
+	}
+	said := strings.Join(plainWords(fold(title)), " ")
+	if utf8.ValidString(said) {
+		return strings.ToLower(said)
+	}
+	var b strings.Builder // lower case, with the bytes that are no text left as they are
+	for i := 0; i < len(said); {
+		r, size := utf8.DecodeRuneInString(said[i:])
+		if r == utf8.RuneError && size == 1 {
+			b.WriteByte(said[i])
+		} else {
+			b.WriteRune(unicode.ToLower(r))
+		}
+		i += size
+	}
+	return b.String()
+}
+
+// sameTitle finds the tasks one of whose titles, the one it has or an alias, says the
+// same as d.Title: at most sameLimit of them, oldest first. A task that was merged into
+// another counts for the task it ended up in. Whether a task found here is live is left
+// to candidates.
 //
 // The search cannot be trusted to bring them: a title made of words that every report
 // uses ("Fix it") leaves it nothing to look for, and a title of common words has more
@@ -610,37 +803,38 @@ func sameTitle(ctx context.Context, q Queryer, d Draft, closedSince time.Time) (
 	if said == "" {
 		return nil, nil
 	}
+	const window = `(t.dup_of IS NOT NULL AND t.id <> ?1 OR ` + live + `)`
 	var rows *sql.Rows
 	var err error
-	if ws := plainWords(d.Title); len(ws) > 0 {
-		phrase := `"` + strings.Join(ws[:min(len(ws), phraseLimit)], " ") + `"`
+	if worded(d.Title) {
 		rows, err = q.QueryContext(ctx, `
-SELECT t.id, t.title, a.value
+SELECT t.id, t.title, a.value, t.dup_of IS NOT NULL
   FROM task_search s
   JOIN task t ON t.id = s.rowid
   LEFT JOIN tag a ON a.task_id = t.id AND a.kind = 'alias'
- WHERE task_search MATCH ?3 AND `+live+`
- ORDER BY s.rowid`, d.Exclude, closedSince.Unix(), "{title tags} : "+phrase)
+ WHERE task_search MATCH ?3 AND `+window+`
+ ORDER BY s.rowid`, d.Exclude, closedSince.Unix(), "{title tags} : ("+titlePhrases(d.Title)+")")
 	} else {
 		rows, err = q.QueryContext(ctx, `
-SELECT t.id, t.title, NULL FROM task t WHERE trim(t.title) = ?3 AND `+live+`
+SELECT t.id, t.title, NULL, t.dup_of IS NOT NULL FROM task t WHERE trim(t.title) = ?3 AND `+window+`
 UNION ALL
-SELECT t.id, t.title, a.value FROM tag a JOIN task t ON t.id = a.task_id
- WHERE a.kind = 'alias' AND trim(a.value) = ?3 AND `+live+`
+SELECT t.id, t.title, a.value, t.dup_of IS NOT NULL FROM tag a JOIN task t ON t.id = a.task_id
+ WHERE a.kind = 'alias' AND trim(a.value) = ?3 AND `+window+`
  ORDER BY 1`, d.Exclude, closedSince.Unix(), said)
 	}
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-	var ids []int64
+	var ids, merged []int64
 	for rows.Next() {
 		var c candidate
 		var alias sql.NullString
-		if err := rows.Scan(&c.id, &c.title, &alias); err != nil {
+		var gone bool
+		if err := rows.Scan(&c.id, &c.title, &alias, &gone); err != nil {
+			rows.Close()
 			return nil, err
 		}
-		if n := len(ids); n > 0 && ids[n-1] == c.id {
+		if slices.Contains(ids, c.id) || slices.Contains(merged, c.id) {
 			continue
 		}
 		if alias.Valid {
@@ -649,25 +843,65 @@ SELECT t.id, t.title, a.value FROM tag a JOIN task t ON t.id = a.task_id
 		if _, ok := c.says(said); !ok {
 			continue
 		}
-		if len(ids) == sameLimit {
+		if len(ids)+len(merged) == sameLimit {
 			break
 		}
-		ids = append(ids, c.id)
-	}
-	return ids, rows.Err()
-}
-
-// withParents lists paths and the directories that enclose them, as a JSON array: what
-// is filed for a directory shares a path with every file below it.
-func withParents(paths []string) string {
-	out := []string{}
-	for _, p := range paths {
-		for p = strings.TrimRight(p, "/"); p != ""; p = p[:max(strings.LastIndex(p, "/"), 0)] {
-			out = append(out, p, p+"/")
+		if gone {
+			merged = append(merged, c.id)
+		} else {
+			ids = append(ids, c.id)
 		}
 	}
-	b, _ := json.Marshal(out)
-	return string(b)
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	// candidates follows a listed task to the one it was merged into.
+	return append(ids, merged...), nil
+}
+
+// titlePhrases is the full-text expression for the leading words of a title as one
+// phrase: as written, and folded where that is something else, because the index knows
+// accents but not letter widths.
+func titlePhrases(title string) string {
+	phrase := func(s string) string {
+		ws := plainWords(s)
+		return `"` + strings.ReplaceAll(strings.Join(ws[:min(len(ws), phraseLimit)], " "), `"`, "") + `"`
+	}
+	as, folded := phrase(title), phrase(fold(title))
+	if as == folded {
+		return as
+	}
+	return as + " OR " + folded
+}
+
+// pathDepth is how many directories above a path are looked at, and pathLimit how many
+// paths of one report.
+const (
+	pathDepth = 24
+	pathLimit = 16
+)
+
+// sharedPaths lists what a stored path must be to be shared with one of paths, as two
+// JSON arrays: at holds each path and the directories that enclose it, with and without
+// a closing slash (what is filed for a directory shares a path with every file below
+// it), and below holds each path with a closing slash, the prefix of everything filed
+// below it.
+func sharedPaths(paths []string) (at, below string) {
+	exact, prefixes := []string{}, []string{}
+	for _, p := range paths[:min(len(paths), pathLimit)] {
+		p = strings.TrimRight(p, "/")
+		if p != "" {
+			prefixes = append(prefixes, p+"/")
+		}
+		for n := 0; p != "" && n <= pathDepth; n++ {
+			exact = append(exact, p, p+"/")
+			p = p[:max(strings.LastIndex(p, "/"), 0)]
+		}
+	}
+	a, _ := json.Marshal(exact)
+	b, _ := json.Marshal(prefixes)
+	return string(a), string(b)
 }
 
 // weigher turns the number of stored tasks that mention a term into a weight.
@@ -796,14 +1030,21 @@ func (w *weigher) searchQuery(d doc, margin float64) string {
 }
 
 // Lessons implements Ranker: lessons that share a path or a label with d come first, the
-// more the better, then the lessons whose text matches best.
+// more the better and among equals the one filed nearest to a path of d (for the file
+// itself before its directory), then the lessons whose text matches best.
 func (lexical) Lessons(ctx context.Context, q Queryer, d Draft, limit int) ([]int64, error) {
 	if limit <= 0 {
 		return nil, nil
 	}
 	var parts []string
-	for key, text := range newDoc(d.Title, d.Why+" "+strings.Join(d.Keywords, " ")).text {
-		parts = append(parts, matchTerm(term{key: key, text: text}))
+	seen := map[string]bool{}
+	for _, text := range append([]string{d.Title, d.Why}, d.Keywords...) {
+		for _, t := range terms(text) {
+			if !seen[t.key] {
+				seen[t.key] = true
+				parts = append(parts, matchTerm(t))
+			}
+		}
 	}
 	sort.Strings(parts)
 	query := strings.Join(parts, " OR ")
@@ -811,14 +1052,15 @@ func (lexical) Lessons(ctx context.Context, q Queryer, d Draft, limit int) ([]in
 		query = `""` // matches nothing: only paths and labels can find a lesson
 	}
 	labels, _ := json.Marshal(append([]string{}, d.Labels...))
+	at, _ := sharedPaths(d.Paths)
 	rows, err := q.QueryContext(ctx, `
 WITH hit(id, rank) AS (
   SELECT s.rowid, s.rank
     FROM lesson_search s JOIN note n ON n.id = s.rowid
    WHERE lesson_search MATCH ?1 AND n.kind = 'lesson' AND n.superseded_by IS NULL
    ORDER BY s.rank LIMIT ?4
-), tagged(id, tags) AS (
-  SELECT g.note_id, count(*)
+), tagged(id, tags, near) AS (
+  SELECT g.note_id, count(*), max(CASE WHEN g.kind = 'path' THEN length(rtrim(g.value, '/')) ELSE 0 END)
     FROM note_tag g
    WHERE g.kind = 'path' AND g.value IN (SELECT value FROM json_each(?2))
       OR g.kind = 'label' AND g.value IN (SELECT value FROM json_each(?3))
@@ -830,8 +1072,8 @@ SELECT n.id
   LEFT JOIN hit ON hit.id = n.id
   LEFT JOIN tagged ON tagged.id = n.id
  WHERE n.kind = 'lesson' AND n.superseded_by IS NULL
- ORDER BY COALESCE(tagged.tags, 0) DESC, COALESCE(hit.rank, 0), n.id DESC
- LIMIT ?5`, query, withParents(d.Paths), string(labels), searchLimit, limit)
+ ORDER BY COALESCE(tagged.tags, 0) DESC, COALESCE(tagged.near, 0) DESC, COALESCE(hit.rank, 0), n.id DESC
+ LIMIT ?5`, query, at, string(labels), searchLimit, limit)
 	if err != nil {
 		return nil, err
 	}

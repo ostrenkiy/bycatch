@@ -3,6 +3,7 @@ package rank
 import (
 	"strings"
 	"unicode"
+	"unicode/utf8"
 )
 
 // token is one word of a text.
@@ -14,6 +15,7 @@ type token struct {
 	hump  bool   // joined to it with nothing in between: the next hump of a camelCase word
 	apart bool   // parted from the word before it by a comma, colon, bracket or the like
 	ext   bool   // follows a dot, as a file extension does
+	caps  bool   // written in capitals throughout: US, IT, A
 }
 
 // tokenize splits text into lower-cased words. Identifiers and paths fall apart at every
@@ -21,7 +23,7 @@ type token struct {
 // (loginHandler -> login, handler; HTTPServer -> http, server; getURLs -> get, urls).
 func tokenize(text string) []token {
 	var toks []token
-	rs := []rune(text)
+	rs := []rune(fold(text))
 	alnum := func(i int) bool { return unicode.IsLetter(rs[i]) || unicode.IsDigit(rs[i]) }
 	digit := func(i int) bool { return i >= 0 && i < len(rs) && unicode.IsDigit(rs[i]) }
 	hump := func(i int) bool { // does a new word start at rs[i], inside a run of letters?
@@ -46,8 +48,9 @@ func tokenize(text string) []token {
 		for j < len(rs) && (alnum(j) && !hump(j) || (rs[j] == '.' || rs[j] == ',') && digit(j-1) && digit(j+1)) {
 			j++ // a number such as 4.17.21 or 4,000 stays whole
 		}
-		w, gap := strings.ToLower(string(rs[i:j])), string(rs[end:i])
-		t := token{word: w, norm: american(w)}
+		raw, gap := string(rs[i:j]), string(rs[end:i])
+		w := strings.ToLower(raw)
+		t := token{word: w, norm: american(w), caps: raw != w && raw == strings.ToUpper(raw)}
 		t.stem = stem(t.norm)
 		t.glued = len(toks) > 0 && strings.Trim(gap, "-_./") == ""
 		t.hump = len(toks) > 0 && gap == ""
@@ -57,6 +60,56 @@ func tokenize(text string) []token {
 		i, end = j-1, j
 	}
 	return toks
+}
+
+// accents lists, after each plain letter, the forms of it that carry an accent.
+const accents = "a àáâãäåāăą c çćĉċč d ď e èéêëēĕėęě g ĝğġģ h ĥ i ìíîïĩīĭį j ĵ k ķ l ĺļľ n ñńņň " +
+	"o òóôõöōŏő r ŕŗř s śŝşšș t ţťț u ùúûüũūŭůűų w ŵ y ýÿŷ z źżž"
+
+// plain maps a lower-case letter with an accent to the letter without it.
+var plain = map[rune]rune{}
+
+func init() {
+	fs := strings.Fields(accents)
+	for i := 0; i < len(fs); i += 2 {
+		for _, r := range fs[i+1] {
+			plain[r] = rune(fs[i][0])
+		}
+	}
+}
+
+// fold writes text the way the full-text index reads it, and a little further: letters
+// lose their accents, whether written as one character or as a letter and a combining
+// mark, and full-width letters and digits take their usual form. Case stays. So the same
+// title typed twice is the same words however the keyboard or the clipboard encoded it.
+// Bytes that are not valid text are kept as they are.
+func fold(text string) string {
+	clean := true
+	for i := 0; i < len(text) && clean; i++ {
+		clean = text[i] < utf8.RuneSelf
+	}
+	if clean {
+		return text
+	}
+	var b strings.Builder
+	for i := 0; i < len(text); {
+		r, size := utf8.DecodeRuneInString(text[i:])
+		switch {
+		case r == utf8.RuneError && size == 1:
+			b.WriteByte(text[i])
+		case unicode.Is(unicode.Mn, r):
+		case r >= 0xFF01 && r <= 0xFF5E:
+			b.WriteRune(r - 0xFEE0)
+		case plain[r] != 0:
+			b.WriteRune(plain[r])
+		case plain[unicode.ToLower(r)] != 0:
+			b.WriteRune(unicode.ToUpper(plain[unicode.ToLower(r)]))
+		default:
+			b.WriteRune(r)
+		}
+		i += size
+	}
+	return b.String()
 }
 
 // indexStems are the words of a text as the full-text index holds them. The index parts
@@ -165,14 +218,20 @@ var (
 	forms     = map[string][]string{}   // concept -> the ways the table writes it, for search
 	formStems = map[string][][]string{} // concept -> the same as the index holds them (indexStems)
 	stops     = map[string]bool{}       // words and stems that are dropped
+	grammar   = map[string]bool{}       // those of them that are grammar: the first paragraph of stopWords
+	adding    = map[string]bool{}       // those that say to bring something about: the last paragraph
 )
 
 func init() {
-	for _, w := range strings.Fields(stopWords) {
-		if exact, ok := strings.CutSuffix(w, "!"); ok {
-			stops[exact] = true
-		} else {
-			stops[w], stops[stem(w)] = true, true
+	for i, paragraph := range strings.Split(strings.TrimSpace(stopWords), "\n\n") {
+		class := []map[string]bool{grammar, {}, adding}[i]
+		for _, w := range strings.Fields(paragraph) {
+			if exact, ok := strings.CutSuffix(w, "!"); ok {
+				stops[exact], class[exact] = true, true
+			} else {
+				stops[w], stops[stem(w)] = true, true
+				class[w], class[stem(w)] = true, true
+			}
 		}
 	}
 	for _, line := range strings.Split(conceptTable, "\n") {
@@ -192,6 +251,8 @@ func init() {
 			switch {
 			case strings.HasSuffix(e, "!"):
 				exact[toks[0].norm] = name
+			case len(toks) > 1 && adding[head.word]:
+				phrases[key] = addMark // dropped, and marked as its head is: "turn on" is "enable"
 			case len(toks) > 1:
 				phrases[key] = name
 			default:
@@ -234,7 +295,17 @@ type term struct {
 	key  string   // the concept ("=flaky"), or the stem
 	text string   // the word or phrase as written, lower-cased
 	alts []string // what else the word may be read as: see terms
+	mark bool     // a dropped word that still marks its place: see marked
 }
+
+// addMark is the mark of every word that says to bring something about (add, enable,
+// allow, support: the last paragraph of stopWords). They are one mark because they are
+// one thing to say; what stands in their place in another title is not.
+const addMark = "+add"
+
+// tokenLimit is the number of words read from a title. No title comes near it; one that
+// does is cut off there, so that the work done for one report stays bounded.
+const tokenLimit = 96
 
 // prefixes are the combining prefixes that leave the subject of a word unchanged.
 var prefixes = []string{"auto", "mis", "multi", "non", "sub"}
@@ -247,10 +318,23 @@ var prefixes = []string{"auto", "mis", "multi", "non", "sub"}
 // A word also gets alternative readings, which count when the other task uses them:
 // the word run together with a neighbour ("web socket" is websocket, "GitHub" is github),
 // and the base of a word built on a combining prefix (autosave is a save).
-func terms(text string) []term { return termsOf(tokenize(text)) }
+func terms(text string) []term {
+	var out []term
+	for _, t := range termsOf(tokenize(text)) {
+		if !t.mark {
+			out = append(out, t)
+		}
+	}
+	return out
+}
 
-// termsOf is terms for a text that is tokenized already.
+// termsOf is terms for a text that is tokenized already, with the marks left by some of
+// the words it drops (marked) at their places among the terms.
 func termsOf(toks []token) []term {
+	mixed := false // not a title in capitals throughout
+	for _, t := range toks {
+		mixed = mixed || !t.caps && strings.ToUpper(t.word) != t.word
+	}
 	var out []term
 next:
 	for i := 0; i < len(toks); i++ {
@@ -274,7 +358,7 @@ next:
 					words[k] = t.word
 				}
 				if c != "" {
-					out = append(out, term{key: c, text: strings.Join(words, " ")})
+					out = append(out, term{key: c, text: strings.Join(words, " "), mark: c == addMark})
 				}
 				i += n - 1
 				continue next
@@ -283,10 +367,14 @@ next:
 		tok := toks[i]
 		if _, listed := exact[tok.norm]; !listed &&
 			(stops[tok.word] || stops[tok.stem] || len(tok.stem) < 2 || tok.ext && sourceExt[tok.word]) {
+			inName := tok.glued || i+1 < len(toks) && toks[i+1].glued
+			if m := marked(tok, inName, mixed && (i > 0 || len(tok.word) > 1)); m != "" {
+				out = append(out, term{key: m, text: tok.word, mark: true})
+			}
 			continue
 		}
 		t := term{key: readingOf(tok.norm, tok.stem), text: tok.word}
-		if t.key == "" {
+		if t.key == "" || t.key == addMark {
 			continue
 		}
 		for _, j := range []int{i - 1, i + 1} {
@@ -308,4 +396,33 @@ next:
 		out = append(out, t)
 	}
 	return out
+}
+
+// marked is the mark a dropped word leaves at its place in a title, or "" when it leaves
+// none. A mark weighs nothing: it does not make two titles more alike or less. It is
+// there for the one question whether two titles say different things at the same place
+// (cover.gaps), which a word can answer although it says nothing about how much they
+// have in common:
+//
+//   - a word that says to bring something about (addMark): "Enable tracing" and "Disable
+//     tracing" differ in nothing else;
+//   - a word that is plainly a name where it stands: a lone digit or letter (phase 1,
+//     shard B), a grammar word in capitals in a title that is not in capitals throughout
+//     (the US region, shard A; capitalsTell, which a lone letter that begins the title
+//     does not), and any word inside an identifier or a path (inName: TestGetUser is not
+//     TestCreateUser).
+//
+// The other dropped words leave none: "Fix", "Investigate" and "the" are said of any work.
+func marked(tok token, inName, capitalsTell bool) string {
+	switch {
+	case tok.ext && sourceExt[tok.word]:
+		return ""
+	case inName, tok.caps && capitalsTell && grammar[tok.word]:
+		return tok.stem
+	case adding[tok.word] || adding[tok.stem]:
+		return addMark
+	case len(tok.stem) < 2 && !stops[tok.word]:
+		return tok.stem
+	}
+	return ""
 }

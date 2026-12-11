@@ -318,14 +318,15 @@ func TestSiblingsAndPathsAreCandidates(t *testing.T) {
 	oldSibling := addTask(t, db, testTask{Title: "Invoice numbering", Parent: parent, Status: "done", ClosedAt: testNow.AddDate(-1, 0, 0)})
 
 	ms := duplicates(t, db, Draft{Title: "Send a User-Agent header", Parent: parent, Paths: []string{"pkg/httpx/client.go"}})
-	if want := []int64{samePath, sibling}; !reflect.DeepEqual(ids(ms), want) {
-		t.Fatalf("candidates %v, want %v: the one that shares a word first (not %d, closed long ago)", ids(ms), want, oldSibling)
+	if want := []int64{sibling, samePath}; !reflect.DeepEqual(ids(ms), want) {
+		t.Fatalf("candidates %v, want %v (not %d, closed long ago)", ids(ms), want, oldSibling)
 	}
 	if m := find(ms, sibling); m.Strong || !reflect.DeepEqual(m.Reasons, []string{"same parent"}) {
 		t.Errorf("sibling: %+v", m)
 	}
-	// The words of a path count as words of the task: the candidate's title says "client".
-	if m := find(ms, samePath); m.Strong || !reflect.DeepEqual(m.Reasons, []string{"shared words: client", "same path"}) {
+	// The words of a path are not words of the report: the candidate's title says
+	// "client" and the report's does not.
+	if m := find(ms, samePath); m.Strong || !reflect.DeepEqual(m.Reasons, []string{"same path"}) {
 		t.Errorf("same path: %+v", m)
 	}
 	// What is filed for a directory shares a path with the files below it.
@@ -334,8 +335,12 @@ func TestSiblingsAndPathsAreCandidates(t *testing.T) {
 	if m := find(ms, area); !reflect.DeepEqual(m.Reasons, []string{"same path"}) {
 		t.Errorf("file below a stored directory: %+v", ms)
 	}
-	if got, want := withParents([]string{"a/b/c.go", "/x/"}), `["a/b/c.go","a/b/c.go/","a/b","a/b/","a","a/","/x","/x/"]`; got != want {
-		t.Errorf("withParents = %s, want %s", got, want)
+	at, below := sharedPaths([]string{"a/b/c.go", "/x/"})
+	if want := `["a/b/c.go","a/b/c.go/","a/b","a/b/","a","a/","/x","/x/"]`; at != want {
+		t.Errorf("sharedPaths: at = %s, want %s", at, want)
+	}
+	if want := `["a/b/c.go/","/x/"]`; below != want {
+		t.Errorf("sharedPaths: below = %s, want %s", below, want)
 	}
 	// A shared path makes a candidate, never a strong one on its own: two changes to
 	// one file are usually two pieces of work.
@@ -384,11 +389,11 @@ func TestSharedScopeIsNoEvidence(t *testing.T) {
 			one.known[t.key] = 0
 		}
 	}
-	if c := overlap(b, a, sharedScope(a, b), one, 0); c.shared != 2 || c.alone != 1 || c.gaps != 1 || c.before != "=id" ||
+	if c := (lexical{}).overlap(b, a, sharedScope(a, b), one, 0); c.shared != 2 || c.alone != 1 || len(c.gaps) != 1 || c.gaps[0].before != "=id" ||
 		!reflect.DeepEqual(c.words, []string{"customer", "id"}) {
 		t.Errorf("overlap past the scope: %+v", c)
 	}
-	if c := overlap(b, a, 0, one, 0); c.shared != 4 || c.alone != 1 {
+	if c := (lexical{}).overlap(b, a, 0, one, 0); c.shared != 4 || c.alone != 1 {
 		t.Errorf("overlap with the scope: %+v", c)
 	}
 }
