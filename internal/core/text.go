@@ -378,6 +378,12 @@ func refList(ids []int64, max int) string {
 	return b.String()
 }
 
+// quoted puts stored text into a message or a hint as what it is: one line of at most
+// max characters between double quotes, with a quote or a backslash of its own escaped
+// as the command line escapes them in a title. Text another session wrote can then not
+// end the quotes and go on in the words of the tool.
 func quoted(s string, max int) string {
-	return `"` + line(s, max) + `"`
+	return `"` + quoteEscaper.Replace(line(s, max)) + `"`
 }
+
+var quoteEscaper = strings.NewReplacer(`\`, `\\`, `"`, `\"`)

@@ -564,10 +564,10 @@ func (c *opCtx) candidatesError(found []candidate) error {
 	for _, f := range found {
 		switch f.task.Status {
 		case api.StatusDone:
-			e.Hint("%s is done (%s); if the problem is back: %s", ref(f.task.ID), line(f.task.Outcome, 80),
+			e.Hint("%s is done (%s); if the problem is back: %s", ref(f.task.ID), quoted(f.task.Outcome, 80),
 				cmd("reopen", ref(f.task.ID), "--because", someText))
 		case api.StatusCanceled:
-			e.Hint("%s was canceled (%s); if that still holds, there is nothing to file", ref(f.task.ID), line(f.api.Reason, 80))
+			e.Hint("%s was canceled (%s); if that still holds, there is nothing to file", ref(f.task.ID), quoted(f.api.Reason, 80))
 		}
 	}
 	if standing != nil {
@@ -667,7 +667,7 @@ func (c *opCtx) addDup(target string, r report) (*api.AddResult, error) {
 	res := &api.AddResult{Noted: &api.Noted{Task: sum, NoteID: note}, NotApplied: r.notApplied(s.ID)}
 	if s.Status == api.StatusDone {
 		res.Hints = append(res.Hints, fmt.Sprintf("%s is done (%s); if the problem is back: %s",
-			ref(s.ID), line(s.Outcome, 80), cmd("reopen", ref(s.ID), "--because", someText)))
+			ref(s.ID), quoted(s.Outcome, 80), cmd("reopen", ref(s.ID), "--because", someText)))
 	}
 	return res, nil
 }
