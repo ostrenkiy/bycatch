@@ -49,10 +49,10 @@ session_id, whatever the environment of the hook process says.
   --harness NAME   the harness that runs the hook: claude-code or codex.
                    It is recorded as the actor of what the hook does
 
-A hook never fails its session: the exit code is always 0. Where no project
-file is found it prints nothing. When the backlog cannot be reached,
-session-start prints one line that says why. With --json it prints the
-operation's result, or {"error":{...}}, and still exits 0.
+A hook never fails its session: the exit code is always 0. Without a project
+file it prints nothing. When the backlog cannot be reached, or the repository
+is not attached to it, session-start prints one line saying so. With --json
+it prints the operation's result, or {"error":{...}}, and still exits 0.
 
 example:
   echo '{"session_id":"abc","cwd":"/repo","source":"startup"}' |
@@ -154,8 +154,9 @@ func runHook(c *Context) error {
 	}
 
 	var res any
+	detached := false
 	if err == nil {
-		res, err = hookRun(ctx, c, cfg, event, harness, in)
+		res, detached, err = hookRun(ctx, c, cfg, event, harness, in)
 	}
 	if err != nil && errors.Is(ctx.Err(), context.DeadlineExceeded) {
 		err = api.Errorf(api.CodeUnavailable, "the backlog did not answer within %s", budget).
@@ -174,7 +175,7 @@ func runHook(c *Context) error {
 		// What a session-start hook prints is all the session learns about its backlog.
 		// A missing block would read as "no backlog"; one line says the state exists
 		// and could not be read.
-		text, err = hookUnavailable(err), nil
+		text, err = hookUnavailable(err, detached), nil
 	}
 	if start, ok := res.(*api.PrimeResult); ok && err == nil {
 		text = hookPrimeText(*start)
@@ -186,36 +187,40 @@ func runHook(c *Context) error {
 // hookRun runs the hook's operation as the session the harness named and returns its
 // typed result: *api.PrimeResult for session-start (the result its text is rendered
 // from), *api.SessionEndResult for session-end.
-func hookRun(ctx context.Context, c *Context, cfg *project.Config, event, harness string, in hookInput) (any, error) {
+//
+// detached says that the error is the refusal of a repository the backlog is not
+// attached to (project.Admit). That is decided when the client is opened, before any
+// operation, and nothing else refuses there: the operations' own refusals come later.
+func hookRun(ctx context.Context, c *Context, cfg *project.Config, event, harness string, in hookInput) (res any, detached bool, err error) {
 	session, err := hookSession(in.SessionID)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	// Identity comes from the flag and from stdin, not from the environment the
 	// configuration was resolved with: hook processes do not reliably carry it.
 	cfg.Meta = api.Meta{Actor: harness, Kind: api.KindAgent, Session: session}
 	cl, err := c.Client(cfg)
 	if err != nil {
-		return nil, err
+		return nil, api.AsError(err).Code == api.CodeRefused, err
 	}
 
 	if event == hookEnd {
 		var res api.SessionEndResult
 		if err := cl.Call(ctx, api.OpSessionEnd, api.SessionEndArgs{Reason: strings.TrimSpace(in.Reason)}, &res); err != nil {
-			return nil, err
+			return nil, false, err
 		}
-		return &res, nil
+		return &res, false, nil
 	}
 
-	var res api.PrimeResult
+	var start api.PrimeResult
 	args := api.SessionStartArgs{Source: strings.TrimSpace(in.Source), MaxTokens: hookTokens}
-	if err := cl.Call(ctx, api.OpSessionStart, args, &res); err != nil {
-		return nil, err
+	if err := cl.Call(ctx, api.OpSessionStart, args, &start); err != nil {
+		return nil, false, err
 	}
-	if res.Now.IsZero() {
-		res.Now = c.Now()
+	if start.Now.IsZero() {
+		start.Now = c.Now()
 	}
-	return &res, nil
+	return &start, false, nil
 }
 
 // hookReadInput reads and parses the hook's JSON. It gives up when the budget runs out:
@@ -335,8 +340,17 @@ func hookPrimeText(res api.PrimeResult) string {
 
 // hookUnavailable is the one line session-start prints when the project resolved but
 // its backlog could not be read: a fact and its reason, no advice.
-func hookUnavailable(err error) string {
-	reason := cut(readPlain(api.AsError(err).Message), hookReasonChars)
+//
+// One reason comes with its way out: the backlog is not attached to the repository the
+// session works in (detached). Nothing of the backlog is shown there, and the line is
+// all the session learns of why. The way out is a person's step and is worded as one,
+// so that a session hands it on.
+func hookUnavailable(err error, detached bool) string {
+	e := api.AsError(err)
+	reason := cut(readPlain(e.Message), hookReasonChars)
+	if detached && len(e.Hints) > 0 {
+		reason += ": " + cut(readPlain(e.Hints[0]), hookReasonChars)
+	}
 	return fmt.Sprintf("%s backlog state unavailable: %s\n", brand.Name, reason)
 }
 

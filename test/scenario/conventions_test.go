@@ -1510,8 +1510,10 @@ func TestConvExitCodes(t *testing.T) {
 			t.Errorf("no hint names the address %s: %q", url, e.Hints)
 		}
 		convCheckHints(t, convBy(a, "ready"), e)
-		if _, err := os.Stat(w.DataDir); err == nil {
-			t.Errorf("with a server configured the command opened a local store in %s", w.DataDir)
+		// The harness has put the record of the actor's repository there; a store is
+		// what the command would have added.
+		if stores := concStores(t, w); len(stores) != 0 {
+			t.Errorf("with a server configured the command opened a local store: %v", stores)
 		}
 	})
 	t.Run("1 the server does not accept the token", func(t *testing.T) {
@@ -1586,9 +1588,14 @@ func TestConvNoProjectNoBacklog(t *testing.T) {
 		}
 		convCheckHints(t, convBy(lost, args...), e)
 	}
-	// No store appeared anywhere: not for a default project, not for any.
-	if _, err := os.Stat(w.DataDir); err == nil {
-		t.Errorf("commands outside any project created %s: something fell back to a default backlog", w.DataDir)
+	// No store appeared anywhere: not for a default project, not for any. What the
+	// data directory holds is the harness's record of the actor's repository, for the
+	// world's own project.
+	if stores := concStores(t, w); len(stores) != 0 {
+		t.Errorf("commands outside any project created %v: something fell back to a default backlog", stores)
+	}
+	if entries, err := os.ReadDir(w.DataDir); err != nil || len(entries) != 1 || entries[0].Name() != w.Project {
+		t.Errorf("the data directory holds %v (%v), want the directory of the world's own project alone", entries, err)
 	}
 }
 

@@ -81,6 +81,21 @@
 // c.ConfigAt(dir) resolves that directory's project, and c.Client(cfg) opens a client
 // for a configuration whose Meta the hook has replaced.
 //
+// # Whose backlog
+//
+// The project file is committed and the name in it is no secret, so the name alone does
+// not open a local store: the store is used only from a repository the backlog is
+// attached to, or by the command that creates it (project.Admit, which explains why).
+// The framework asks where it opens the real client, which is right before a command's
+// first operation and after its arguments were found to be in order; a command file does
+// nothing for it, and a test's fake client is not asked. A project that the environment
+// named is not asked about, and neither is a server. The refusal is an error like any
+// other (class refused, exit 5). init attaches the repository it runs in and
+// init --remove detaches it, which makes attaching a person's step: no harness is set
+// up to run init without asking. The hook tells the refusal from the failure of an
+// operation by where it comes from, and session-start then prints its one line with the
+// way out in it.
+//
 // # Output
 //
 //   - Text goes to c.Stdout (c.Printf, c.Println). With --json that writer discards, so

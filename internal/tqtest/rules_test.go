@@ -43,10 +43,12 @@ func TestProjectFileWithAServerIsRefused(t *testing.T) {
 		if e == nil || e.Code != api.CodeUsage || len(e.Hints) == 0 || !strings.Contains(e.Hints[0], project.EnvServer) {
 			t.Errorf("--json: %+v", e)
 		}
-		// Nothing was opened for the command: no store of its own, in either mode.
+		// Nothing was opened for the command: no store of its own, in either mode. (The
+		// directory of a local world's store is there since the actor was made: the
+		// harness keeps the record of attached repositories in it.)
 		if w.Mode == Local {
-			if _, err := os.Stat(w.DataDir); !os.IsNotExist(err) {
-				t.Errorf("the refused command created the data directory (stat: %v)", err)
+			if _, err := os.Stat(w.StorePath()); !os.IsNotExist(err) {
+				t.Errorf("the refused command created a store (stat: %v)", err)
 			}
 		}
 		// A command that needs no project still runs there.

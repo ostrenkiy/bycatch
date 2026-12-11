@@ -16,6 +16,18 @@
 //		w.Advance(9 * time.Hour)
 //	})
 //
+// A local store is used only from a repository it is attached to (project.Admit), and
+// the actors' directories are plain directories, each a repository of its own to that
+// rule. So in Local mode the harness attaches every actor when it makes it: it puts the
+// actor's directory on the record of the world's store, the way `init` does for a
+// clone. That creates the directory of the store, with the record in it, before any
+// command has run; the database is still created by the first command that uses it.
+// The record is written whatever is there already. A store that a test wrote itself has
+// none (internal/seed writes the database alone): the actors can use it all the same,
+// whether they were made before it was written or after. Stranger makes the one kind of
+// actor that is not attached. In Served mode nothing is recorded: the server lets in
+// whoever holds its token.
+//
 // Processes get a small, fixed environment, never the test's own: nothing of the
 // machine's harness variables, home directory or data directory leaks in. An actor made
 // with Actor carries its identity in the tool's own variables; ClaudeCode and Codex make
@@ -85,8 +97,9 @@ type World struct {
 	Project string // the name in every actor's project file
 
 	// DataDir holds the stores: the actors' own in Local mode, the server's in Served
-	// mode. It does not exist until a command or the server creates it. The world's
-	// one store is the file StorePath names, in the directory StoreDir names.
+	// mode. It does not exist until the server creates it, or in Local mode until the
+	// first actor is made or a Stranger's command uses the store. The world's one
+	// store is the file StorePath names, in the directory StoreDir names.
 	DataDir string
 
 	// Server and Token are the server's base URL and bearer token in Served mode;
@@ -111,13 +124,19 @@ type World struct {
 }
 
 // StoreDir is the directory of the world's store, <DataDir>/<Project>: the one place a
-// sandbox has to be able to write for this backlog. It exists once a command, or in
-// Served mode the server, has used the store.
+// sandbox has to be able to write for this backlog. In Served mode it exists once the
+// server has used the store; in Local mode once an actor has been made (the record of
+// attached repositories is in it) or a command has used the store.
 func (w *World) StoreDir() string { return project.StoreDir(w.DataDir, w.Project) }
 
 // StorePath is the SQLite file of the world's store, inside StoreDir. The core creates
-// it on first use; a test that seeds or inspects a store directly finds it here.
+// it on first use, never the harness; a test that seeds or inspects a store directly
+// finds it here.
 func (w *World) StorePath() string { return project.StorePath(w.DataDir, w.Project) }
+
+// AttachedPath is the record of the repositories the world's local store is attached
+// to, inside StoreDir: one line for every actor made with Actor, ClaudeCode or Codex.
+func (w *World) AttachedPath() string { return project.AttachedPath(w.DataDir, w.Project) }
 
 // NewWorld makes a fresh backlog for one test. Everything it creates lives under the
 // test's temporary directory, and a server it starts is stopped when the test ends.
@@ -215,7 +234,8 @@ func (w *World) baseEnv() map[string]string {
 
 // Actor is one identity working in one directory.
 type Actor struct {
-	// Dir is the actor's working directory. It holds the project file and nothing else.
+	// Dir is the actor's working directory. It holds the project file and nothing else;
+	// a Stranger's also holds an empty .git directory.
 	Dir string
 
 	w  *World
@@ -254,9 +274,32 @@ func (w *World) Codex(session string) *Actor {
 	})
 }
 
+// Stranger returns an actor like Actor's, except that it is a repository the world's
+// store is not attached to: a directory with the same project file and a .git directory
+// of its own, which the harness does not record. It is what a clone of somebody else's
+// repository is that carries this backlog's name. In Local mode its commands are refused
+// (exit 5) once the store exists, until `init` is run in its directory; where no store
+// exists yet, its first command creates the backlog and attaches it by doing so. In
+// Served mode it works like any other actor.
+func (w *World) Stranger(name, kind, session string) *Actor {
+	w.t.Helper()
+	return w.makeActor(name, map[string]string{
+		project.EnvActor:     name,
+		project.EnvActorKind: kind,
+		project.EnvSession:   session,
+	}, false)
+}
+
 // newActor makes the directory and the environment of an actor; identity is the part of
-// the environment that says who it is.
+// the environment that says who it is. In Local mode the actor is attached to the
+// world's store.
 func (w *World) newActor(name string, identity map[string]string) *Actor {
+	w.t.Helper()
+	return w.makeActor(name, identity, true)
+}
+
+// makeActor is newActor with the choice of whether the actor is attached.
+func (w *World) makeActor(name string, identity map[string]string, attach bool) *Actor {
 	w.t.Helper()
 	w.mu.Lock()
 	w.actors++
@@ -270,6 +313,25 @@ func (w *World) newActor(name string, identity map[string]string) *Actor {
 	content := fmt.Sprintf("project = %q\n", w.Project)
 	if err := os.WriteFile(filepath.Join(dir, brand.ProjectFile()), []byte(content), 0o644); err != nil {
 		w.t.Fatalf("project file: %v", err)
+	}
+	switch {
+	case !attach:
+		// A repository of its own wherever the tests run, inside a checkout included:
+		// its identity is this directory, never one further up that the other actors
+		// may share.
+		if err := os.Mkdir(filepath.Join(dir, ".git"), 0o755); err != nil {
+			w.t.Fatalf("the stranger's git directory: %v", err)
+		}
+	case w.Mode == Local:
+		// The identity is worked out the way the binary does it, so the two agree
+		// wherever the tests run.
+		root, err := project.RepoRoot(dir)
+		if err == nil {
+			_, err = project.Attach(w.DataDir, w.Project, root)
+		}
+		if err != nil {
+			w.t.Fatalf("attaching the actor's directory to the store: %v", err)
+		}
 	}
 
 	env := w.baseEnv()

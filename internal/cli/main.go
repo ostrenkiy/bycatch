@@ -134,7 +134,7 @@ func (a *App) newClient(cfg *project.Config) (client.Client, error) {
 	if a.Client != nil {
 		return a.Client(cfg)
 	}
-	return client.New(client.Config{
+	cl, err := client.New(client.Config{
 		Project: cfg.Project,
 		Meta:    cfg.Meta,
 		Server:  cfg.Server,
@@ -143,6 +143,21 @@ func (a *App) newClient(cfg *project.Config) (client.Client, error) {
 		Clock:   a.clock(),
 		Version: Version,
 	})
+	if err != nil {
+		return nil, err
+	}
+	// The local store of a project that a project file named is used only from a
+	// repository the backlog is attached to, or by the command that creates it. A
+	// client is opened right before its first operation, so this is the last thing
+	// that happens before the store is opened, for every command and for the hooks.
+	// A server is not asked: its token is the gate.
+	if cfg.Server == "" && !cfg.FromEnv && cfg.File != "" {
+		if err := project.Admit(cfg.DataDir, cfg.Project, cfg.File); err != nil {
+			cl.Close()
+			return nil, err
+		}
+	}
+	return cl, nil
 }
 
 // Run executes the command line and returns the exit code.

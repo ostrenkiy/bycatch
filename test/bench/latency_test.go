@@ -456,20 +456,21 @@ func latencyFresh(t *testing.T, machine string) {
 		}
 	}
 
-	// Local mode: a world of its own for every sample, so that not even the data
-	// directory exists.
+	// Local mode: a world of its own for every sample, so that no store exists.
 	for i := 0; i < latencyRuns; i++ {
 		w := tqtest.NewWorld(t, tqtest.Local)
 		s := w.ClaudeCode(fmt.Sprintf("bench-%02d", i))
 		versionRow.add(s.Run("version").OK())
-		if _, err := os.Stat(w.DataDir); !os.IsNotExist(err) {
-			t.Fatalf("the data directory of a new world is there before any command used the store (%v)", err)
+		// The harness has made the directory of the store, for its record of the
+		// actor's repository; the store itself is the first command's to create.
+		if _, err := os.Stat(w.StorePath()); !os.IsNotExist(err) {
+			t.Fatalf("the store of a new world is there before any command used it (%v)", err)
 		}
 		r := firstLocal.add(s.Run("prime").OK())
 		latencySays(t, r, "prime", w.Project, "bench-")
 		againLocal.add(s.Run("prime").OK())
-		if _, err := os.Stat(w.DataDir); err != nil {
-			t.Fatalf("the first command did not create the data directory: %v", err)
+		if _, err := os.Stat(w.StorePath()); err != nil {
+			t.Fatalf("the first command did not create the store: %v", err)
 		}
 		empty(s)
 	}

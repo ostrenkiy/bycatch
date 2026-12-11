@@ -126,7 +126,9 @@ func TestStoreLayout(t *testing.T) {
 			t.Errorf("StorePath = %q, want %q", w.StorePath(), want)
 		}
 
-		a := w.Actor("ana", "person", "s-1")
+		// An actor the harness has not attached, so that in local mode nothing of the
+		// store is there before a command: its first command creates the backlog.
+		a := w.Stranger("ana", "person", "s-1")
 		// A command that never reaches the core leaves no trace of a store.
 		a.Run("version").OK()
 		a.Run("query", "--help").OK()
@@ -151,14 +153,30 @@ func TestStoreLayout(t *testing.T) {
 			t.Errorf("the data directory holds %v (%v), want the directory %s alone", entries, err, w.Project)
 		}
 		// Whatever the store directory holds, it is the store: the file StorePath names
-		// and what SQLite keeps beside it.
+		// and what SQLite keeps beside it. A local store has one file more, the record
+		// of the repositories it is attached to; a server's has none.
 		inside, err := os.ReadDir(w.StoreDir())
 		if err != nil {
 			t.Fatal(err)
 		}
+		record := false
 		for _, e := range inside {
+			if e.Name() == filepath.Base(w.AttachedPath()) {
+				record = true
+				continue
+			}
 			if !strings.HasPrefix(e.Name(), filepath.Base(w.StorePath())) {
 				t.Errorf("the directory of the store holds %s, which is not the store", e.Name())
+			}
+		}
+		if record != (w.Mode == Local) {
+			t.Errorf("a record of attached repositories in the %s store's directory: %v", w.Mode, record)
+		}
+		if w.Mode == Local {
+			if info, err := os.Stat(w.AttachedPath()); err != nil {
+				t.Errorf("the record: %v", err)
+			} else if perm := info.Mode().Perm(); perm != 0o600 {
+				t.Errorf("the record has mode %o, want 600", perm)
 			}
 		}
 		if w.Mode == Served {
