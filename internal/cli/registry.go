@@ -32,10 +32,6 @@ type Command struct {
 	// Exit(n) sets an exit code without printing; nil is success.
 	Run func(c *Context) error
 
-	// NoJSON marks a command that has no --json (the harness hook, whose output is
-	// injected into a session as plain text).
-	NoJSON bool
-
 	// NeverFail makes the process exit 0 whatever happens, with at most one line on
 	// stderr: a harness session must not fail because its backlog is unreachable.
 	NeverFail bool
@@ -95,9 +91,7 @@ func flagSet(cmd *Command) *pflag.FlagSet {
 	f := pflag.NewFlagSet(cmd.Name, pflag.ContinueOnError)
 	f.SortFlags = false
 	f.Usage = func() {}
-	if !cmd.NoJSON {
-		f.Bool(flagJSON, false, "")
-	}
+	f.Bool(flagJSON, false, "")
 	f.Bool(flagHelp, false, "")
 	if cmd.Flags != nil {
 		cmd.Flags(f)

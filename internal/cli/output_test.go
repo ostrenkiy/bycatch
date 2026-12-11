@@ -17,9 +17,6 @@ import (
 // in the registry, whatever it does with an empty command line.
 func TestJSONContractForEveryCommand(t *testing.T) {
 	for _, cmd := range commands() {
-		if cmd.NoJSON {
-			continue
-		}
 		t.Run(cmd.Name, func(t *testing.T) {
 			x := newTestCLI(t)
 			args := []string{cmd.Name, "--json"}
@@ -34,6 +31,14 @@ func TestJSONContractForEveryCommand(t *testing.T) {
 			var doc map[string]json.RawMessage
 			oneJSON(t, r.Stdout, &doc)
 			if r.Code == api.ExitOK {
+				if doc["error"] != nil && cmd.NeverFail {
+					// A command that never fails its caller exits 0 and still reports
+					// what went wrong as the one document.
+					if e := errorDoc(t, r.Stdout); e.Code == "" || e.Message == "" {
+						t.Errorf("the error document lacks a class or a message: %s", r.Stdout)
+					}
+					return
+				}
 				if doc["error"] != nil {
 					t.Errorf("exit 0 with an error document: %s", r.Stdout)
 				}
@@ -406,7 +411,7 @@ func TestCandidatesShape(t *testing.T) {
 // most one line on stderr.
 func TestNeverFail(t *testing.T) {
 	hook := func(run func(c *Context) error) *Command {
-		return &Command{Name: "hook", Help: "usage: {cmd} hook", NoJSON: true, NeverFail: true, Run: run}
+		return &Command{Name: "hook", Help: "usage: {cmd} hook", NeverFail: true, Run: run}
 	}
 	tests := []struct {
 		name string

@@ -332,11 +332,6 @@ func TestHookNeverFails(t *testing.T) {
 			stdin:      valid,
 			wantStderr: said + `unexpected argument "now"` + "\n",
 		},
-		{
-			name: "--json, which the hook does not have", args: []string{"session-start", "--harness", "codex", "--json"},
-			stdin:      valid,
-			wantStderr: said + "unknown flag --json\n",
-		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -862,4 +857,71 @@ func TestHookSurvivesClosedStreams(t *testing.T) {
 			}
 		})
 	}
+}
+
+// hook takes --json like every other command: one document, the typed result of the
+// operation (the prime result session-start's text is rendered from, the session-end
+// result), or {"error":{…}} on a failure; the exit code is 0 whatever happens.
+func TestHookJSON(t *testing.T) {
+	hookIn := func(x *testCLI, cwd string) string {
+		return readFixHookJSON(t, map[string]any{"session_id": "abc", "cwd": cwd})
+	}
+	t.Run("session-start prints the prime result", func(t *testing.T) {
+		x := newTestCLI(t)
+		cwd := readFixHookRepo(t, x)
+		x.Fake.reply(api.OpSessionStart, readFixPrime())
+		x.Stdin = hookIn(x, cwd)
+		r := x.run("hook", "session-start", "--harness", "codex", "--json")
+		var got api.PrimeResult
+		oneJSON(t, r.Stdout, &got)
+		if r.Code != api.ExitOK || r.Stderr != "" {
+			t.Errorf("exit %d, stderr %q", r.Code, r.Stderr)
+		}
+		if len(got.Claims) != 1 || got.Claims[0].Task.ID != "T-41" || got.Queue.Ready != 14 {
+			t.Errorf("the document is not the prime result: %s", r.Stdout)
+		}
+	})
+	t.Run("session-end prints its result", func(t *testing.T) {
+		x := newTestCLI(t)
+		cwd := readFixHookRepo(t, x)
+		x.Fake.reply(api.OpSessionEnd, api.SessionEndResult{})
+		x.Stdin = hookIn(x, cwd)
+		r := x.run("hook", "session-end", "--harness", "codex", "--json")
+		var doc map[string]json.RawMessage
+		oneJSON(t, r.Stdout, &doc)
+		if r.Code != api.ExitOK || doc["error"] != nil || r.Stderr != "" {
+			t.Errorf("exit %d, stdout %s, stderr %q", r.Code, r.Stdout, r.Stderr)
+		}
+		if c := x.Fake.only(t); c.Op != api.OpSessionEnd {
+			t.Errorf("ran %s", c.Op)
+		}
+	})
+	t.Run("a failure is the error document, exit 0", func(t *testing.T) {
+		x := newTestCLI(t)
+		cwd := readFixHookRepo(t, x)
+		x.Fake.fail(api.OpSessionStart, api.Errorf(api.CodeUnavailable, "the store is busy").Hint("try again"))
+		x.Stdin = hookIn(x, cwd)
+		r := x.run("hook", "session-start", "--harness", "codex", "--json")
+		if r.Code != api.ExitOK {
+			t.Errorf("exit %d, want 0", r.Code)
+		}
+		if e := errorDoc(t, r.Stdout); e.Code != api.CodeUnavailable {
+			t.Errorf("error class %s, want unavailable", e.Code)
+		}
+	})
+	t.Run("no project is the error document, exit 0", func(t *testing.T) {
+		x := newTestCLI(t)
+		readFixHookRepo(t, x)
+		x.Stdin = hookIn(x, x.Dir)
+		r := x.run("hook", "session-start", "--harness", "codex", "--json")
+		if r.Code != api.ExitOK {
+			t.Errorf("exit %d, want 0", r.Code)
+		}
+		if e := errorDoc(t, r.Stdout); e.Code != api.CodeNotFound {
+			t.Errorf("error class %s, want not_found", e.Code)
+		}
+		if len(x.Fake.Calls) != 0 {
+			t.Errorf("an operation ran: %+v", x.Fake.Calls)
+		}
+	})
 }

@@ -99,9 +99,9 @@
 //   - c.Stderr is for notes that are not the result ("more rows exist").
 //   - A candidates error (exit 4) is printed in its own shape from Error.Candidates;
 //     `add` returns it like any other error.
-//   - A command that must never fail its caller (the harness hook) sets NeverFail, and
-//     NoJSON if it has no --json: whatever goes wrong, the process exits 0 with at most
-//     one line on stderr.
+//   - A command that must never fail its caller (the harness hook) sets NeverFail:
+//     whatever goes wrong, the process exits 0, with the error as the one document on
+//     stdout under --json and otherwise at most one line on stderr.
 //
 // Text shapes are shared (format.go): taskLine and taskCells for `ID  pN  "title"`
 // lines, questionLine, lessonLine and noteLine for the other things a list shows, prio

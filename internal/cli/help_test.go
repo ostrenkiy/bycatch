@@ -149,7 +149,7 @@ func TestEveryFlagAppearsInHelp(t *testing.T) {
 					t.Errorf("flag --%s is not in the help of %s", name, cmd.Name)
 				}
 			}
-			if !cmd.NoJSON && !strings.Contains(help, "--json") {
+			if !strings.Contains(help, "--json") {
 				t.Errorf("the help of %s does not mention --json", cmd.Name)
 			}
 		})
@@ -171,8 +171,8 @@ func TestFlagsAreWellFormed(t *testing.T) {
 				t.Errorf("%s: flag --%s should be lower case with dashes", cmd.Name, f.Name)
 			}
 		})
-		if cmd.NoJSON && flagSet(cmd).Lookup(flagJSON) != nil {
-			t.Errorf("%s says it has no --json but defines one", cmd.Name)
+		if flagSet(cmd).Lookup(flagJSON) == nil {
+			t.Errorf("%s has no --json; every command takes it", cmd.Name)
 		}
 	}
 }

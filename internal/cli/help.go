@@ -36,9 +36,6 @@ func expand(s string) string {
 // for the flags every command has.
 func commandHelp(cmd *Command) string {
 	text := strings.TrimRight(expand(cmd.Help), "\n") + "\n"
-	if cmd.NoJSON {
-		return text + "also: --help\n"
-	}
 	return text + "also: --json (prints one JSON document instead of text), --help\n"
 }
 
@@ -54,17 +51,6 @@ func rootHelp() string {
 	for _, cmd := range commands() {
 		b.WriteString("  " + padRight(cmd.Name, width) + "  " + expand(cmd.Summary) + "\n")
 	}
-	var textOnly []string
-	for _, cmd := range commands() {
-		if cmd.NoJSON {
-			textOnly = append(textOnly, cmd.Name)
-		}
-	}
-	if len(textOnly) == 0 {
-		b.WriteString("every command takes --help and --json")
-	} else {
-		b.WriteString("every command takes --help; all but " + strings.Join(textOnly, ", ") + " take --json")
-	}
-	b.WriteString(". Start with: " + brand.Cmd("prime") + "\n")
+	b.WriteString("every command takes --help and --json. Start with: " + brand.Cmd("prime") + "\n")
 	return b.String()
 }

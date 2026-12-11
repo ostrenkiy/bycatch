@@ -30,7 +30,6 @@ func init() {
 			f.String("harness", "", "")
 		},
 		Run:       runHook,
-		NoJSON:    true,
 		NeverFail: true,
 	})
 }
@@ -52,7 +51,8 @@ session_id, whatever the environment of the hook process says.
 
 A hook never fails its session: the exit code is always 0. Where no project
 file is found it prints nothing. When the backlog cannot be reached,
-session-start prints one line that says why.
+session-start prints one line that says why. With --json it prints the
+operation's result, or {"error":{...}}, and still exits 0.
 
 example:
   echo '{"session_id":"abc","cwd":"/repo","source":"startup"}' |
@@ -146,59 +146,76 @@ func runHook(c *Context) error {
 		dir = c.Dir
 	}
 	cfg, err := c.ConfigAt(dir)
-	if e := api.AsError(err); e != nil && e.Code == api.CodeNotFound {
+	if e := api.AsError(err); e != nil && e.Code == api.CodeNotFound && !c.JSON {
 		// Not a repository with a backlog. A hook installed for every session runs
-		// here too, and has nothing to say.
+		// here too, and has nothing to say. With --json the caller asked for one
+		// document, so it gets the error, which says no project was found.
 		return nil
 	}
 
-	text := ""
+	var res any
 	if err == nil {
-		text, err = hookRun(ctx, c, cfg, event, harness, in)
+		res, err = hookRun(ctx, c, cfg, event, harness, in)
 	}
 	if err != nil && errors.Is(ctx.Err(), context.DeadlineExceeded) {
 		err = api.Errorf(api.CodeUnavailable, "the backlog did not answer within %s", budget).
 			Hint("%s", brand.Cmd("prime"))
 	}
+	if c.JSON {
+		// One document: the operation's typed result, or the error, which the
+		// framework prints as {"error":{...}} with the exit code still 0.
+		if err != nil {
+			return err
+		}
+		return c.PrintJSON(res)
+	}
+	text := ""
 	if err != nil && event == hookStart {
 		// What a session-start hook prints is all the session learns about its backlog.
 		// A missing block would read as "no backlog"; one line says the state exists
 		// and could not be read.
 		text, err = hookUnavailable(err), nil
 	}
+	if start, ok := res.(*api.PrimeResult); ok && err == nil {
+		text = hookPrimeText(*start)
+	}
 	hookPrint(c, text)
 	return err
 }
 
-// hookRun runs the hook's operation as the session the harness named and returns what
-// session-start prints.
-func hookRun(ctx context.Context, c *Context, cfg *project.Config, event, harness string, in hookInput) (string, error) {
+// hookRun runs the hook's operation as the session the harness named and returns its
+// typed result: *api.PrimeResult for session-start (the result its text is rendered
+// from), *api.SessionEndResult for session-end.
+func hookRun(ctx context.Context, c *Context, cfg *project.Config, event, harness string, in hookInput) (any, error) {
 	session, err := hookSession(in.SessionID)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	// Identity comes from the flag and from stdin, not from the environment the
 	// configuration was resolved with: hook processes do not reliably carry it.
 	cfg.Meta = api.Meta{Actor: harness, Kind: api.KindAgent, Session: session}
 	cl, err := c.Client(cfg)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 
 	if event == hookEnd {
 		var res api.SessionEndResult
-		return "", cl.Call(ctx, api.OpSessionEnd, api.SessionEndArgs{Reason: strings.TrimSpace(in.Reason)}, &res)
+		if err := cl.Call(ctx, api.OpSessionEnd, api.SessionEndArgs{Reason: strings.TrimSpace(in.Reason)}, &res); err != nil {
+			return nil, err
+		}
+		return &res, nil
 	}
 
 	var res api.PrimeResult
 	args := api.SessionStartArgs{Source: strings.TrimSpace(in.Source), MaxTokens: hookTokens}
 	if err := cl.Call(ctx, api.OpSessionStart, args, &res); err != nil {
-		return "", err
+		return nil, err
 	}
 	if res.Now.IsZero() {
 		res.Now = c.Now()
 	}
-	return hookPrimeText(res), nil
+	return &res, nil
 }
 
 // hookReadInput reads and parses the hook's JSON. It gives up when the budget runs out:

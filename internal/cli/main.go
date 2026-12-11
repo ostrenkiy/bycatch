@@ -340,7 +340,13 @@ func (a *App) fail(out *output, stderr io.Writer, cmd *Command, e *api.Error) in
 func (a *App) report(out *output, stderr io.Writer, cmd *Command, e *api.Error, helpful bool) int {
 	e = complete(e, cmd, helpful)
 	if cmd != nil && cmd.NeverFail {
-		// One factual line, and the harness session goes on.
+		// The harness session goes on: with --json the error is still the one
+		// document on stdout, otherwise one factual line goes to stderr.
+		if jsonSet, printed := out.state(); jsonSet && !printed {
+			if err := out.printJSON(api.Response{Error: e}); err == nil {
+				return api.ExitOK
+			}
+		}
 		fmt.Fprintf(stderr, "%s %s: %s\n", brand.Name, cmd.Name, oneLine(e.Message))
 		return api.ExitOK
 	}

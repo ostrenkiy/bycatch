@@ -329,7 +329,7 @@ func TestErrorsArePrintedAsData(t *testing.T) {
 	})
 
 	t.Run("the one line of a command that never fails", func(t *testing.T) {
-		hook := &Command{Name: "hook", Help: "usage: {cmd} hook", NoJSON: true, NeverFail: true, Run: func(c *Context) error {
+		hook := &Command{Name: "hook", Help: "usage: {cmd} hook", NeverFail: true, Run: func(c *Context) error {
 			return api.Errorf(api.CodeUnavailable, "the store\nsays %s", hostile)
 		}}
 		r := newTestCLI(t).runCmd(hook)
@@ -952,7 +952,7 @@ func TestNeverFailWithAStdoutThatIsGone(t *testing.T) {
 		io.WriteString(c.app.Stdout, "written straight through\n")
 		return nil
 	}
-	registry["hooklike"] = &Command{Name: "hooklike", Help: "usage: {cmd} hooklike", NoJSON: true, NeverFail: true, Run: prints}
+	registry["hooklike"] = &Command{Name: "hooklike", Help: "usage: {cmd} hooklike", NeverFail: true, Run: prints}
 	registry["plainlike"] = &Command{Name: "plainlike", Help: "usage: {cmd} plainlike", Run: prints}
 	defer delete(registry, "hooklike")
 	defer delete(registry, "plainlike")

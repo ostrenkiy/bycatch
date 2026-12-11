@@ -391,9 +391,9 @@ func TestConvHelpFitsOneScreen(t *testing.T) {
 		if !strings.Contains(text, called) {
 			t.Errorf("%s does not show how the command is called (%q):\n%s", convLine(args), called, text)
 		}
-		// "Every command takes `--json` and `--help`": the help says so itself, except
-		// for the hook, which DESIGN gives no --json (TestConvHookNeverFailsAndHasNoJSON).
-		if name != "" && name != "hook" && !convHelpNames(text, "--json") {
+		// "Every command takes `--json` and `--help`": the help says so itself, the
+		// hook's included (TestConvHookNeverFailsAndTakesJSON).
+		if name != "" && !convHelpNames(text, "--json") {
 			t.Errorf("%s does not mention --json", convLine(args))
 		}
 		if !convHelpNames(text, "--help") {
@@ -887,7 +887,7 @@ type convRow struct {
 // of its own, because a server does not end by itself and a hook never fails.
 var convElsewhere = map[string]string{
 	"serve": "TestConvServeSaysWhereItListens",
-	"hook":  "TestConvHookNeverFailsAndHasNoJSON",
+	"hook":  "TestConvHookNeverFailsAndTakesJSON",
 }
 
 // convRows has, for each command, an ordinary successful use and a natural failure.
@@ -1304,18 +1304,18 @@ func TestConvServeSaysWhereItListens(t *testing.T) {
 	convCheckHints(t, bad, convFails(t, bad, api.CodeUsage))
 }
 
-// TestConvHookNeverFailsAndHasNoJSON is the row of `hook`, the one command the two
-// conventions are not asked of.
+// TestConvHookNeverFailsAndTakesJSON is the row of `hook`, the one command that never
+// fails.
 //
-// DESIGN section 7 gives it no --json: "`hook` | `session-start | session-end --harness
-// NAME` (hook JSON on stdin; no `--json`)". Section 9 says why: its output is injected
-// into a session, "plain text that never starts with `{` or `[`". And it cannot fail,
-// section 5: "The CLI wrapper never fails a harness session: on any error it prints at
-// most one factual line and exits 0."
+// Without --json its output is injected into a session, "plain text that never starts
+// with `{` or `[`" (DESIGN section 9). It cannot fail, section 5: "The CLI wrapper never
+// fails a harness session: on any error it prints at most one factual line and exits 0."
 //
-// SPEC "Done when" 7 says "Every command has … a `--json` output". The design departs
-// from that for this one command; this test asserts the design.
-func TestConvHookNeverFailsAndHasNoJSON(t *testing.T) {
+// SPEC "Done when" 7 says "Every command has … a `--json` output", and the design
+// owner decided that this holds for the hook too: with --json it prints exactly one
+// document, the typed result of its operation, or {"error":{…}} on a failure, and it
+// still exits 0.
+func TestConvHookNeverFailsAndTakesJSON(t *testing.T) {
 	tqtest.EachMode(t, func(t *testing.T, w *tqtest.World) {
 		s := convNewStage(t, w)
 		id := s.task(s.a, "Rotate the staging token")
@@ -1351,13 +1351,28 @@ func TestConvHookNeverFailsAndHasNoJSON(t *testing.T) {
 			}
 		}
 
-		// No --json: its help does not offer one, and asking for it yields no document.
-		if help := convHelp(t, s.a, "hook"); convHelpNames(help, "--json") {
-			t.Errorf("DESIGN gives hook no --json, and its help names one:\n%s", help)
+		// --json: its help offers it, and each event prints exactly one document, the
+		// typed result of its operation.
+		if help := convHelp(t, s.a, "hook"); !convHelpNames(help, "--json") {
+			t.Errorf("every command takes --json, and the hook's help does not name it:\n%s", help)
 		}
 		r = s.a.RunStdin(start, "hook", "session-start", "--harness", "claude-code", "--json").OK()
-		if text := strings.TrimSpace(r.Stdout); text != "" && (text[0] == '{' || text[0] == '[') {
-			t.Errorf("hook --json printed a JSON document; its output is plain text:\n%s", r.Stdout)
+		var primed api.PrimeResult
+		if err := json.Unmarshal([]byte(r.Stdout), &primed); err != nil || strings.Count(r.Stdout, "\n") != 1 {
+			t.Errorf("hook session-start --json prints one JSON document (%v):\n%s", err, r.Stdout)
+		} else if primed.Project != w.Project || !strings.Contains(r.Stdout, id) {
+			t.Errorf("hook session-start --json is the prime result of %s, where %s is ready:\n%s", w.Project, id, r.Stdout)
+		}
+		r = s.a.RunStdin(end, "hook", "session-end", "--harness", "claude-code", "--json").OK()
+		var ended map[string]json.RawMessage
+		if err := json.Unmarshal([]byte(r.Stdout), &ended); err != nil || ended["error"] != nil || strings.Count(r.Stdout, "\n") != 1 {
+			t.Errorf("hook session-end --json prints its result as one JSON document (%v):\n%s", err, r.Stdout)
+		}
+		// A failure under --json is the error document, and the exit code is still 0.
+		r = s.a.RunStdin("not json", "hook", "session-start", "--harness", "codex", "--json")
+		var failed api.Response
+		if err := json.Unmarshal([]byte(r.Stdout), &failed); r.Code != api.ExitOK || err != nil || failed.Error == nil {
+			t.Errorf("hook --json with bad input: exit %d, want 0 and {\"error\":{…}} as the one document (%v)\n%s", r.Code, err, convDump(r))
 		}
 
 		// It never fails its session: whatever is wrong, exit 0 and at most one line.
