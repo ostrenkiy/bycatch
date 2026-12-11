@@ -19,7 +19,8 @@ package scenario
 // number, and follows the paragraph sentence by sentence. The tests after it cover what
 // the paragraph leaves to the rest of the spec and to the design: the kinds of question
 // and who may settle one, the YOURS line that DECISIONS adds to the digest, and --push
-// with no webhook configured or with one that does not take the digest.
+// with no webhook configured, with one that takes the digest with another 2xx answer,
+// and with one that does not take it (an error, a redirect, a hang-up).
 
 import (
 	"bytes"
@@ -453,6 +454,22 @@ func TestS4DigestAndQuestions(t *testing.T) {
 		if got, want := strings.TrimRight(s4Decode(t, posts[1]).Text, "\n"), strings.TrimRight(text, "\n"); got != want {
 			t.Errorf("digest --push --json sent another text than digest prints:\n%s\n--- printed\n%s", got, want)
 		}
+		// "The same text" is the text of the digest that was asked for: with another
+		// window, the webhook gets that window's digest, as the command prints it.
+		wideText := ana.Run("digest", "--since", "4d").OK().Stdout
+		if pushedWide := ana.Run("digest", "--push", "--since", "4d").OK(); pushedWide.Stdout != wideText {
+			t.Errorf("digest --push --since 4d printed something else than digest --since 4d:\n%s\n--- digest --since 4d\n%s", pushedWide.Stdout, wideText)
+		}
+		if posts = hook.Posts(); len(posts) != 3 {
+			t.Fatalf("after digest --push --since 4d the webhook has %d posts, want 3", len(posts))
+		}
+		widePayload := s4Decode(t, posts[2])
+		if got, want := strings.TrimRight(widePayload.Text, "\n"), strings.TrimRight(wideText, "\n"); got != want {
+			t.Errorf("digest --push --since 4d sent another text than digest --since 4d prints:\n%s\n--- printed\n%s", got, want)
+		}
+		if !widePayload.Since.Equal(w.Now().Add(-96*time.Hour)) || widePayload.Digest.DoneTotal != 7 {
+			t.Errorf("digest --push --since 4d sent since %v and %d done, want the 96-hour window with its 7 done", widePayload.Since, widePayload.Digest.DoneTotal)
+		}
 
 		// ---------------------------------------------------------------------------
 		// "tq answer returns the task to the queue."
@@ -769,6 +786,38 @@ func TestS4DigestPushWithoutAWebhook(t *testing.T) {
 	})
 }
 
+// --push to a webhook that takes the digest without answering 200. Webhooks differ in
+// how they say they took a post; any 2xx answer says it (the DESIGN default for the
+// target: "a generic JSON POST to a configured URL"), so the push succeeded, and the
+// command says so by exiting 0 with the digest on stdout.
+func TestS4DigestPushToAWebhookThatAnswersAnother2xx(t *testing.T) {
+	for _, status := range []int{http.StatusAccepted, http.StatusNoContent} {
+		t.Run(http.StatusText(status), func(t *testing.T) {
+			tqtest.EachMode(t, func(t *testing.T, w *tqtest.World) {
+				ana := w.Actor("ana", api.KindPerson, "ana-term")
+				a := w.Actor("claude-code", api.KindAgent, "sess-a")
+				s4SmallDay(t, a)
+				plain := ana.Run("digest").OK().Stdout
+
+				hook := s4NewHook(t, func(rw http.ResponseWriter, r *http.Request) { rw.WriteHeader(status) })
+				ana.Env(project.EnvWebhookURL, hook.URL)
+				pushed := ana.Run("digest", "--push")
+				if pushed.Code != api.ExitOK || pushed.Stdout != plain {
+					t.Errorf("digest --push to a webhook that answers %d: exit %d, stdout\n%s\n--- want exit 0 and the digest\n%s--- stderr\n%s", status, pushed.Code, pushed.Stdout, plain, pushed.Stderr)
+				}
+				posts := hook.Posts()
+				if len(posts) != 1 {
+					t.Fatalf("the webhook got %d posts, want one", len(posts))
+				}
+				if got, want := strings.TrimRight(s4Decode(t, posts[0]).Text, "\n"), strings.TrimRight(plain, "\n"); got != want {
+					t.Errorf("the webhook got another text than digest prints:\n%s\n--- printed\n%s", got, want)
+				}
+				s4Private(t, w, hook, posts[0], pushed)
+			})
+		})
+	}
+}
+
 // --push to a webhook that does not take the digest. The spec asks for the digest to
 // be posted; when it was not, the command must not look as if it had been: it exits
 // non-zero, says what happened and what to do next, and keeps the address to itself
@@ -798,6 +847,19 @@ func TestS4DigestPushToAFailingWebhook(t *testing.T) {
 				http.Error(rw, "The requested URL "+r.URL.RequestURI()+" was not found on this server.", http.StatusNotFound)
 			},
 			says: "404",
+		},
+		{
+			// The digest is posted to the configured webhook and nowhere else: a
+			// redirect would send it to an address nobody configured (and a 307 keeps
+			// the POST and its body).
+			name: "it redirects to another address",
+			answer: func(rw http.ResponseWriter, r *http.Request) {
+				if r.URL.Path == s4Elsewhere {
+					io.WriteString(rw, "ok")
+					return
+				}
+				http.Redirect(rw, r, s4Elsewhere, http.StatusTemporaryRedirect)
+			},
 		},
 		{
 			name: "it hangs up without an answer",
@@ -840,6 +902,7 @@ func TestS4DigestPushToAFailingWebhook(t *testing.T) {
 					t.Fatalf("the webhook was never called")
 				}
 				s4Private(t, w, hook, posts[0], text)
+				s4NothingElsewhere(t, hook)
 
 				// With --json: one document on stdout, and it is the error.
 				viaJSON := ana.JSON(nil, "digest", "--push")
@@ -861,6 +924,7 @@ func TestS4DigestPushToAFailingWebhook(t *testing.T) {
 					t.Errorf("a webhook that refuses the digest is reported as %s; want a usage error or an unavailable one", e.Code)
 				}
 				s4Private(t, w, hook, posts[0], viaJSON)
+				s4NothingElsewhere(t, hook)
 			})
 		})
 	}
@@ -1098,6 +1162,20 @@ func (h *s4Hook) Posts() []s4Post {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	return slices.Clone(h.posts)
+}
+
+// s4Elsewhere is an address on the webhook's server that nobody configured.
+const s4Elsewhere = "/elsewhere"
+
+// s4NothingElsewhere checks that the digest went to the configured address only
+// (SPEC: "posts the same text to a configured webhook").
+func s4NothingElsewhere(t *testing.T, hook *s4Hook) {
+	t.Helper()
+	for _, post := range hook.Posts() {
+		if post.Path != hook.Path {
+			t.Errorf("a %s request went to %s on the webhook's server, an address nobody configured", post.Method, post.Path)
+		}
+	}
 }
 
 // s4Payload is what --push sends (DESIGN 5, digest).

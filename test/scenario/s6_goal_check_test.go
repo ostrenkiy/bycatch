@@ -12,7 +12,10 @@ package scenario
 // work back, and the three failed rounds. Three more cover what rule 5 adds to it: the
 // override (SPEC: "unless --self-check is given. The log records which happened"), the
 // other way DESIGN gives a checker to fail a goal (filing the work that is missing),
-// and the goal that was closed and gets its check again when a child comes back.
+// and the goal that was closed and gets its check again when a child comes back. The
+// last two take the paragraph's words further than the one-level goal it describes: a
+// session that did a grandchild did part of the goal, and the three failed rounds may
+// be of three kinds (a reopen, a checker whose claim expired, missing work).
 //
 // The spec shows no transcript for this scenario, so the tests assert on the typed
 // results; the text is looked at only where a session with no memory has to read it.
@@ -437,6 +440,15 @@ func TestS6ThreeFailedRoundsRaiseAProblemForThePerson(t *testing.T) {
 		if passed := s6Run[api.ClaimResult](t, worker, "claim", "--next"); passed.Claimed {
 			t.Fatalf("claim --next handed %s to the session that did the goal's children", passed.Brief.Task.ID)
 		}
+		// And insisting on a self-check does not get around the hold: --self-check
+		// overrides rule 5, not rule 6 ("holds the task until it is answered").
+		if insist := s6Run[api.ClaimResult](t, worker, "claim", "--next", "--self-check"); insist.Claimed {
+			t.Fatalf("claim --next --self-check handed out %s although the retry cap holds it", insist.Brief.Task.ID)
+		}
+		s6Fails(t, worker.JSON(nil, "claim", goal, "--self-check"), api.CodeConflict)
+		if got := s6Task(t, idle, goal); got.State != api.StateStuck || got.Claim != nil {
+			t.Fatalf("after the refused claims the goal is %q with claim %+v, want it still stuck and unclaimed", got.State, got.Claim)
+		}
 
 		// The person finds it in the digest, under what needs them and under stuck ...
 		dg := s6Run[api.DigestResult](t, ana, "digest")
@@ -721,6 +733,195 @@ func TestS6MissingWorkFailsTheCheck(t *testing.T) {
 		closed := s6Run[api.DoneResult](t, second, "done", goal, "--outcome", "v2 API shipped", "--evidence", "contract suite against staging: 212 passed, 0 failed")
 		if closed.Task.Status != api.StatusDone || closed.Check != api.CheckIndependent {
 			t.Errorf("done on the goal: status %q, check %q; want done, %q", closed.Task.Status, closed.Check, api.CheckIndependent)
+		}
+	})
+}
+
+// "A session that did none of the children claims it." A child of the goal can be a goal
+// of its own, and whoever did a piece of it did part of the goal's work. DESIGN 4, rule
+// 5: "Let W be the sessions that have a claim or done event on any descendant of the
+// goal", not only on a direct child. A goal is ready only when every one of its children
+// is closed, and the child that is a goal closes only after its own check.
+func TestS6AGrandchildIsWorkOnTheGoalToo(t *testing.T) {
+	tqtest.EachMode(t, func(t *testing.T, w *tqtest.World) {
+		ana := w.Actor("ana", api.KindPerson, "ana-term")
+		worker := w.Actor("codex", api.KindAgent, "sess-work")
+		subPlanner := w.Actor("claude-code", api.KindAgent, "sess-subplan")
+		deep := w.Actor("codex", api.KindAgent, "sess-deep")
+		subChecker := w.Actor("claude-code", api.KindAgent, "sess-subcheck")
+		checker := w.Actor("claude-code", api.KindAgent, "sess-check")
+
+		goal, kids := s6Goal(t, w, ana)
+		// The third child turns out to be two pieces of work: a session takes it and
+		// files them under it, which gives its claim back (a split).
+		s6Run[api.ClaimResult](t, subPlanner, "claim", kids[2])
+		var grandkids []string
+		for _, g := range []struct{ title, doneWhen string }{
+			{"Migrate the web client to v2", "clients/web calls no /v1/ path"},
+			{"Migrate the mobile client to v2", "clients/mobile calls no /v1/ path"},
+		} {
+			res := s6Run[api.AddResult](t, subPlanner, "add", g.title, "--parent", kids[2], "--done-when", g.doneWhen)
+			if res.Created == nil || res.Created.Parent != kids[2] {
+				t.Fatalf("add --parent %s created %+v", kids[2], res.Created)
+			}
+			grandkids = append(grandkids, res.Created.ID)
+		}
+
+		// The first two children are done by one session, the grandchildren by another
+		// that never touches a child of the goal itself.
+		s6Do(t, worker, kids[0], s6Outcomes[0], "checked by hand")
+		s6Do(t, worker, kids[1], s6Outcomes[1], "checked by hand")
+		s6Do(t, deep, grandkids[0], "the web client calls v2", "grep finds no /v1/ call in clients/web")
+		lastDeep := s6Do(t, deep, grandkids[1], "the mobile client calls v2", "grep finds no /v1/ call in clients/mobile")
+
+		// "When the last child closes, the goal itself becomes ready": the third child
+		// is not closed yet, it is only ready for its own check. The goal waits.
+		if got := s6IDs(lastDeep.NowReady); !slices.Contains(got, kids[2]) || slices.Contains(got, goal) {
+			t.Errorf("closing the last grandchild reports %v as now ready, want the child %s and not the goal %s", got, kids[2], goal)
+		}
+		if got := s6Task(t, checker, goal); got.State != api.StateGoal {
+			t.Errorf("with its third child still open the goal is %q, want %q", got.State, api.StateGoal)
+		}
+
+		// The child's own check, by a session that did none of the grandchildren.
+		sub := s6Run[api.ClaimResult](t, subChecker, "claim", "--next")
+		if !sub.Claimed || sub.Brief == nil || sub.Brief.Task.ID != kids[2] || sub.Check != api.CheckIndependent {
+			t.Fatalf("the sub-checker was handed %+v (check %q), want the child %s as an independent check", sub.Brief, sub.Check, kids[2])
+		}
+		closedKid := s6Run[api.DoneResult](t, subChecker, "done", kids[2], "--outcome", s6Outcomes[2], "--evidence", "both clients pass the v2 smoke test")
+		if !slices.Contains(s6IDs(closedKid.NowReady), goal) {
+			t.Errorf("closing the last child reports %v as now ready, want the goal %s", s6IDs(closedKid.NowReady), goal)
+		}
+
+		// The session that only did the grandchildren worked on the goal: it is passed
+		// over and refused, as one that did a child is.
+		passed := s6Run[api.ClaimResult](t, deep, "claim", "--next")
+		if passed.Claimed {
+			t.Fatalf("claim --next handed %s to a session that did two of the goal's grandchildren", passed.Brief.Task.ID)
+		}
+		if len(passed.Skipped) != 1 || passed.Skipped[0].ID != goal || passed.Skipped[0].Reason != "you did its children" {
+			t.Errorf("claim --next by the session that did the grandchildren reports skipped %+v, want %s \"you did its children\"", passed.Skipped, goal)
+		}
+		s6Fails(t, deep.JSON(nil, "claim", goal), api.CodeRefused)
+		s6Fails(t, deep.JSON(nil, "done", goal, "--outcome", "v2 API shipped", "--evidence", "I migrated the clients"), api.CodeRefused)
+		// So are the sessions that split the child and that checked it: each has a claim
+		// on a descendant of the goal.
+		for _, worked := range []*tqtest.Actor{worker, subPlanner, subChecker} {
+			if p := s6Run[api.ClaimResult](t, worked, "claim", "--next"); p.Claimed {
+				t.Fatalf("claim --next handed %s to a session with a claim under the goal", p.Brief.Task.ID)
+			}
+		}
+
+		// A session that did none of it gets the goal as an independent check.
+		check := s6Run[api.ClaimResult](t, checker, "claim", "--next")
+		if !check.Claimed || check.Brief == nil || check.Brief.Task.ID != goal || check.Check != api.CheckIndependent {
+			t.Fatalf("claim --next by a session that did none of the goal's work handed out %+v (check %q), want the goal %s as an independent check", check.Brief, check.Check, goal)
+		}
+		closed := s6Run[api.DoneResult](t, checker, "done", goal, "--outcome", "v2 API shipped", "--evidence", "contract suite against staging: 212 passed, 0 failed")
+		if closed.Task.Status != api.StatusDone || closed.Check != api.CheckIndependent {
+			t.Errorf("done on the goal: status %q, check %q; want done, %q", closed.Task.Status, closed.Check, api.CheckIndependent)
+		}
+	})
+}
+
+// "After three failed rounds the tool raises a problem for the person and stops handing
+// the goal out." A round fails in more ways than one, and they add up. DESIGN 4, rule 6:
+// "Bounce events on a task are release, expire, reopen (not the cascade) and
+// check_failed"; rule 5: a checker's reopen of a descendant "or its add --parent G"
+// fails the check; rule 2: a claim that expires "is a bounce". Here the first checker
+// reopens a child, the second dies in the middle of its check and its claim expires,
+// and the third finds work missing and files it.
+func TestS6EveryKindOfFailedRoundCounts(t *testing.T) {
+	tqtest.EachMode(t, func(t *testing.T, w *tqtest.World) {
+		ana := w.Actor("ana", api.KindPerson, "ana-term")
+		worker := w.Actor("codex", api.KindAgent, "sess-work")
+		idle := w.Actor("claude-code", api.KindAgent, "sess-idle")
+		c1 := w.Actor("claude-code", api.KindAgent, "sess-check-1")
+		c2 := w.Actor("codex", api.KindAgent, "sess-check-2")
+		c3 := w.Actor("claude-code", api.KindAgent, "sess-check-3")
+
+		goal, kids := s6Goal(t, w, ana)
+		for i, kid := range kids {
+			s6Do(t, worker, kid, s6Outcomes[i], "checked by hand")
+		}
+		handOut := func(round int, checker *tqtest.Actor) api.ClaimResult {
+			t.Helper()
+			check := s6Run[api.ClaimResult](t, checker, "claim", "--next")
+			if !check.Claimed || check.Brief == nil || check.Brief.Task.ID != goal || check.Check != api.CheckIndependent {
+				t.Fatalf("round %d: the checker was handed %+v (check %q), want the goal %s as an independent check", round, check.Brief, check.Check, goal)
+			}
+			if check.Brief.Task.Bounces != round-1 {
+				t.Errorf("round %d: the goal counts %d bounces when it is handed out, want %d", round, check.Brief.Task.Bounces, round-1)
+			}
+			return check
+		}
+
+		// Round 1: the check sends a child back with the specific failure.
+		handOut(1, c1)
+		r1 := s6Run[api.ReopenResult](t, c1, "reopen", kids[1], "--because", "POST /v2/items answers 500 when the body is empty")
+		if r1.CheckFailed != goal || len(r1.Raised) != 0 {
+			t.Fatalf("round 1: reopen reports check_failed %q and problems %+v, want the failed check of %s and no problem", r1.CheckFailed, r1.Raised, goal)
+		}
+		s6Do(t, worker, kids[1], s6Outcomes[1]+", again", "checked by hand after the fix")
+
+		// Round 2: the checker dies without a word. Its claim runs out (SPEC, scenario 1:
+		// "If A dies without a note, the claim expires, the task returns to the queue and
+		// the log says why").
+		second := handOut(2, c2)
+		if second.Brief.Task.Claim == nil || !second.Brief.Task.Claim.ExpiresAt.After(w.Now()) {
+			t.Fatalf("round 2: the checker's claim is %+v, want one that expires after %v", second.Brief.Task.Claim, w.Now())
+		}
+		w.Advance(second.Brief.Task.Claim.ExpiresAt.Sub(w.Now()) + time.Minute)
+		if got := s6Task(t, idle, goal); got.Claim != nil || got.State != api.StateReady || got.Bounces != 2 {
+			t.Errorf("round 2: after the checker's claim ran out the goal is %q with claim %+v and %d bounces, want it ready, unclaimed and 2 bounces", got.State, got.Claim, got.Bounces)
+		}
+		if expired := s6Events(t, ana, goal, "expire"); len(expired) != 1 || expired[0].Session != "sess-check-2" {
+			t.Errorf("round 2: the log of the goal has the expiries %+v, want one, of sess-check-2's claim", expired)
+		}
+		if dg := s6Run[api.DigestResult](t, ana, "digest"); dg.NeedsYouTotal != 0 || dg.StuckTotal != 0 {
+			t.Errorf("after two failed rounds the digest has %d questions and %d stuck tasks, want none", dg.NeedsYouTotal, dg.StuckTotal)
+		}
+
+		// Round 3: the check finds work that none of the children did, and files it.
+		handOut(3, c3)
+		filed := s6Run[api.AddResult](t, c3, "add", "Deploy the v2 API to staging", "--parent", goal,
+			"--why", "The goal's criterion is checked against staging, and staging still runs v1.",
+			"--done-when", "staging answers on /v2/health")
+		if filed.Created == nil || filed.CheckFailed != goal {
+			t.Fatalf("round 3: add --parent by the checker: %+v, want a new child and the failed check of %s", filed, goal)
+		}
+		missing := filed.Created.ID
+
+		// "... the tool raises a problem for the person": three failed rounds of three
+		// kinds, one problem, naming the count and the last failure.
+		if len(filed.Raised) != 1 {
+			t.Fatalf("after three failed rounds (a reopen, an expiry, missing work) %d problems were raised, want one: %+v", len(filed.Raised), filed.Raised)
+		}
+		problem := filed.Raised[0]
+		if problem.Kind != api.QuestionKindProblem || problem.Source != api.QuestionSourceRetryCap || problem.Task != goal || !problem.Open {
+			t.Errorf("the problem raised: %+v, want an open retry-cap problem on %s", problem, goal)
+		}
+		for _, part := range []string{goal, "3 times", missing} {
+			if !strings.Contains(problem.Text, part) {
+				t.Errorf("the text of the problem does not mention %q: %q", part, problem.Text)
+			}
+		}
+
+		// "... and stops handing the goal out": not once the missing work is done either.
+		done := s6Do(t, worker, missing, "v2 API runs on staging", "curl staging/v2/health answers 200")
+		if slices.Contains(s6IDs(done.NowReady), goal) {
+			t.Errorf("closing the missing work reports the goal as now ready although a person has to look first")
+		}
+		if got := s6Task(t, idle, goal); got.State != api.StateStuck {
+			t.Errorf("after three failed rounds and the missing work done the goal is %q, want stuck", got.State)
+		}
+		for _, session := range []*tqtest.Actor{idle, c2} {
+			if p := s6Run[api.ClaimResult](t, session, "claim", "--next"); p.Claimed {
+				t.Fatalf("claim --next handed out %s although the retry cap holds the goal", p.Brief.Task.ID)
+			}
+		}
+		if dg := s6Run[api.DigestResult](t, ana, "digest"); dg.NeedsYouTotal != 1 || len(dg.NeedsYou) != 1 || dg.NeedsYou[0].ID != problem.ID {
+			t.Errorf("the digest needs the person for %v (total %d), want the problem %s", dg.NeedsYou, dg.NeedsYouTotal, problem.ID)
 		}
 	})
 }
