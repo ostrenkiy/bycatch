@@ -269,8 +269,9 @@ func (h *HTTP) fromStatus(resp *http.Response) error {
 			Hint("%s", h.tokenHint())
 	case code == http.StatusForbidden:
 		// Not the token, which is refused with 401, and not the server, whose own
-		// refusals say what they are: something in front of it has rules of its own.
-		return api.Errorf(api.CodeUnauthorized, "the request to %s was refused (%s), and not by a %s server: its refusals say why", h.server, status, brand.Name).
+		// refusals come with an error that says what they are: something in front of
+		// it has rules of its own.
+		return api.Errorf(api.CodeUnauthorized, "the request to %s was refused (%s), in a reply that is not a %s server's", h.server, status, brand.Name).
 			Hint("look at what stands in front of the server at %s, a proxy, a gateway or a firewall: it turned the request away", h.server).
 			Hint("check %s; a server answers %s/healthz with ok", project.EnvServer, h.server)
 	case code == http.StatusBadGateway || code == http.StatusServiceUnavailable || code == http.StatusGatewayTimeout:

@@ -64,11 +64,11 @@ func DataDirOn(goos string, env Env, cwd string) (string, error) {
 // defaultDataDir is the data directory when the environment does not name one: the
 // user data directory of the platform, under the home directory.
 //
-// The home directory is taken only as an absolute path, for the reason a relative
-// TQ_DATA_DIR is refused (the variable is EnvDataDir): HOME=. or HOME=home would put
-// the stores under whatever directory a command runs in, inside the working tree, one
-// to a directory. A home directory that is no place is treated like one that is not
-// set, in words that say what it is.
+// The home directory is taken only as an absolute path, for the reason DataDirOn
+// refuses a relative path in the variable: HOME=. or HOME=home would put the stores
+// under whatever directory a command runs in, inside the working tree, one to a
+// directory. A home directory that is no absolute path is refused like one that is
+// not set, in words that say what it is.
 func defaultDataDir(goos string, env Env) (string, error) {
 	home := env.Get("HOME")
 	if goos != "darwin" {
