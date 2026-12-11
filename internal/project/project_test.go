@@ -755,6 +755,83 @@ func TestRelativeDataDirIsRefused(t *testing.T) {
 	}
 }
 
+// A relative HOME is the same thing by another door. With no variable for the data
+// directory it is built from the home directory, so HOME=. or HOME=home would be a
+// relative data directory after all: under whatever directory a command runs in,
+// inside the working tree, one store to a directory. A home directory that is no
+// absolute path is refused like one that is not set, in words that name it. (A
+// relative XDG_DATA_HOME is ignored, as its specification says.)
+func TestRelativeHomeIsRefused(t *testing.T) {
+	for _, goos := range []string{"darwin", "linux"} {
+		for _, home := range []string{".", "home", "./home", "../home", "~", "home\nerror: x"} {
+			for _, env := range []Env{{"HOME": home}, {"HOME": home, "XDG_DATA_HOME": "share"}} {
+				dir, err := DataDirOn(goos, env, "/work/repo/sub")
+				e := wantError(t, err, api.CodeUsage)
+				if dir != "" {
+					t.Errorf("%s, %v: DataDirOn = %q with an error", goos, env, dir)
+				}
+				if want := "cannot place the data directory: HOME is " + strconv.Quote(home) + ", a relative path: "; !strings.HasPrefix(e.Message, want) {
+					t.Errorf("%s, %v: message = %q, want it to start with %q", goos, env, e.Message, want)
+				}
+				// The ways out, the one that needs nothing else repaired first.
+				if len(e.Hints) != 3 || !strings.Contains(e.Hints[0], "set "+EnvDataDir+" to an absolute path") ||
+					!strings.Contains(e.Hints[1], "set HOME to the absolute path") || !strings.Contains(e.Hints[2], EnvServer) {
+					t.Errorf("%s, %v: hints = %q", goos, env, e.Hints)
+				}
+				if all := e.Message + strings.Join(e.Hints, ""); strings.ContainsAny(all, "\n\r\t") {
+					t.Errorf("%s, %v: the error holds a line break: %q %q", goos, env, e.Message, e.Hints)
+				}
+			}
+		}
+	}
+	// Where the home directory is not needed, it is not looked at.
+	for name, env := range map[string]Env{
+		"the variable names the directory":  {"HOME": "home", EnvDataDir: "/data"},
+		"XDG_DATA_HOME is an absolute path": {"HOME": "home", "XDG_DATA_HOME": "/xdg"},
+	} {
+		if dir, err := DataDirOn("linux", env, "/work"); err != nil || !filepath.IsAbs(dir) {
+			t.Errorf("%s: DataDirOn = %q, %v", name, dir, err)
+		}
+	}
+	// On macOS XDG_DATA_HOME is not read, so it does not stand in for a home directory.
+	if _, err := DataDirOn("darwin", Env{"HOME": "home", "XDG_DATA_HOME": "/xdg"}, "/work"); err == nil {
+		t.Error("darwin: a relative HOME was taken because XDG_DATA_HOME is set")
+	}
+	// Both variables wrong: the refusal is about the one that was asked for, and does
+	// not offer to unset it as the way to a default that is no better.
+	_, err := DataDirOn("linux", Env{"HOME": "home", EnvDataDir: "stores"}, "/work")
+	if e := wantError(t, err, api.CodeUsage); !strings.HasPrefix(e.Message, EnvDataDir+" is ") || len(e.Hints) != 1 {
+		t.Errorf("a relative %s and a relative HOME: %q %q", EnvDataDir, e.Message, e.Hints)
+	}
+
+	// The same through Load, as every command resolves its configuration: the same
+	// refusal from every directory of the project, and no configuration.
+	root := tree(t, map[string]string{
+		brand.ProjectFile(): `project = "p-1"`,
+		"sub/deeper/":       "",
+	})
+	host := Host{Name: "box"}
+	env := Env{"HOME": "home", EnvActor: "ana", EnvActorKind: "person", EnvSession: "s-1"}
+	var first *api.Error
+	for _, dir := range []string{root, filepath.Join(root, "sub", "deeper")} {
+		cfg, err := Load(env, dir, host)
+		e := wantError(t, err, api.CodeUsage)
+		if cfg != nil {
+			t.Errorf("Load in %s returned a configuration: %+v", dir, *cfg)
+		}
+		if first == nil {
+			first = e
+		} else if e.Message != first.Message || !reflect.DeepEqual(e.Hints, first.Hints) {
+			t.Errorf("in %s the refusal reads %q %q, in %s %q %q", dir, e.Message, e.Hints, root, first.Message, first.Hints)
+		}
+	}
+	// A command that uses a server has no use for the directory and is not stopped.
+	env[EnvServer] = "http://127.0.0.1:7878"
+	if cfg, err := Load(env, root, host); err != nil || cfg.DataDir != "" {
+		t.Errorf("a relative HOME with a server: %+v, %v", cfg, err)
+	}
+}
+
 // DESIGN section 2: one SQLite file per project, in a directory of its own,
 // <data dir>/<project>/<name>.db, so that a sandbox can be given one project's store.
 func TestStorePath(t *testing.T) {

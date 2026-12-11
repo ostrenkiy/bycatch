@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -274,6 +275,22 @@ func TestNew(t *testing.T) {
 	t.Run("neither a server nor a data directory", func(t *testing.T) {
 		_, err := New(Config{Project: "demo", Meta: testMeta})
 		wantError(t, err, api.CodeUsage)
+	})
+	// The configuration never hands on a relative data directory (project.DataDir
+	// refuses one); a caller that builds a Config of its own gets the same answer, and
+	// nothing is made under the directory the process happens to run in.
+	t.Run("a relative data directory", func(t *testing.T) {
+		t.Chdir(t.TempDir())
+		for _, dir := range []string{"data", "./data", "../data", ".", "~/data"} {
+			c, err := New(Config{Project: "demo", Meta: testMeta, DataDir: dir})
+			e := wantError(t, err, api.CodeUsage)
+			if c != nil || !strings.Contains(e.Message, strconv.Quote(dir)) || !strings.Contains(strings.Join(e.Hints, " "), project.EnvDataDir) {
+				t.Errorf("DataDir %q: client %v, error %q %q; want no client and an error that names the path and %s", dir, c, e.Message, e.Hints, project.EnvDataDir)
+			}
+		}
+		if entries, err := os.ReadDir("."); err != nil || len(entries) != 0 {
+			t.Errorf("the working directory holds %v (%v), want nothing", entries, err)
+		}
 	})
 	t.Run("a project name that could leave the data directory", func(t *testing.T) {
 		_, err := New(Config{Project: "../x", Meta: testMeta, DataDir: t.TempDir()})

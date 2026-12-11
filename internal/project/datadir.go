@@ -1,6 +1,7 @@
 package project
 
 import (
+	"fmt"
 	"path/filepath"
 	"runtime"
 
@@ -61,27 +62,42 @@ func DataDirOn(goos string, env Env, cwd string) (string, error) {
 }
 
 // defaultDataDir is the data directory when the environment does not name one: the
-// user data directory of the platform.
+// user data directory of the platform, under the home directory.
+//
+// The home directory is taken only as an absolute path, for the reason a relative
+// TQ_DATA_DIR is refused (the variable is EnvDataDir): HOME=. or HOME=home would put
+// the stores under whatever directory a command runs in, inside the working tree, one
+// to a directory. A home directory that is no place is treated like one that is not
+// set, in words that say what it is.
 func defaultDataDir(goos string, env Env) (string, error) {
 	home := env.Get("HOME")
-	if goos == "darwin" {
-		if home == "" {
-			return "", noHome()
+	if goos != "darwin" {
+		// A relative XDG_DATA_HOME is invalid by the XDG specification and is ignored.
+		if xdg := env.Get("XDG_DATA_HOME"); filepath.IsAbs(xdg) {
+			return filepath.Join(xdg, brand.DataDirName()), nil
 		}
+	}
+	switch {
+	case home == "":
+		return "", noHome("HOME is not set")
+	case !filepath.IsAbs(home):
+		return "", noHome(fmt.Sprintf("HOME is %q, a relative path: the stores would be kept under every directory a command runs in", home),
+			"or set HOME to the absolute path of the home directory")
+	}
+	if goos == "darwin" {
 		return filepath.Join(home, "Library", "Application Support", brand.DataDirName()), nil
-	}
-	// A relative XDG_DATA_HOME is invalid by the XDG specification and is ignored.
-	if xdg := env.Get("XDG_DATA_HOME"); filepath.IsAbs(xdg) {
-		return filepath.Join(xdg, brand.DataDirName()), nil
-	}
-	if home == "" {
-		return "", noHome()
 	}
 	return filepath.Join(home, ".local", "share", brand.DataDirName()), nil
 }
 
-func noHome() error {
-	return api.Errorf(api.CodeUsage, "cannot place the data directory: HOME is not set").
-		Hint("set %s to a directory that every session of this project can write", EnvDataDir).
-		Hint("or set %s to use a server instead of a local store", EnvServer)
+// noHome is the error for a home directory the data directory cannot be placed under.
+// The first hint is the way out that needs nothing else repaired; more are what this
+// case has of its own.
+func noHome(why string, more ...string) error {
+	e := api.Errorf(api.CodeUsage, "cannot place the data directory: %s", why).
+		Hint("set %s to an absolute path that every session of this project can write", EnvDataDir)
+	for _, hint := range more {
+		e.Hint("%s", hint)
+	}
+	return e.Hint("or set %s to use a server instead of a local store", EnvServer)
 }

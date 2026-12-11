@@ -1,6 +1,7 @@
 package tqtest
 
 import (
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -248,6 +249,46 @@ func TestDirectoryNameCannotForgeTheLinesOfAnError(t *testing.T) {
 		a.Dir = evil
 		check(t, a, api.ExitUsage, file)
 	})
+}
+
+// DESIGN section 2: the data directory "is outside every working tree", so that every
+// clone, worktree and directory of a project meets in one store. A home directory given
+// as a relative path would put it inside: the command stops with a usage error that
+// names HOME, from whichever directory it is run, and leaves nothing behind in the
+// working tree, where the next `git add -A` would commit it.
+func TestRelativeHomeLeavesNothingInTheWorkingTree(t *testing.T) {
+	w := NewWorld(t, Local)
+	a := w.Actor("ana", "person", "s-1")
+	a.Env(project.EnvDataDir, "") // unset: the default data directory, under HOME
+	a.Env("HOME", "home")
+	a.Env("XDG_DATA_HOME", "")
+
+	top := a.Dir
+	sub := filepath.Join(top, "pkg", "deep")
+	if err := os.MkdirAll(sub, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, dir := range []string{top, sub} {
+		a.Dir = dir
+		r := a.Run("export").Exit(api.ExitUsage)
+		if !strings.HasPrefix(r.Stderr, "error: cannot place the data directory: HOME is \"home\", a relative path") ||
+			!strings.Contains(r.Stderr, "\n  try: set "+project.EnvDataDir+" to an absolute path") || r.Stdout != "" {
+			t.Errorf("in %s: stdout %q, stderr:\n%s", dir, r.Stdout, r.Stderr)
+		}
+		// The hook stays quiet about it and fails no session.
+		a.RunStdin(`{"session_id":"s-1","cwd":"`+dir+`","source":"startup"}`, "hook", "session-start", "--harness", "codex").OK()
+	}
+
+	var made []string
+	filepath.WalkDir(top, func(path string, d fs.DirEntry, err error) error {
+		if rel, _ := filepath.Rel(top, path); err == nil && rel != "." && rel != brand.ProjectFile() && rel != "pkg" && rel != filepath.Join("pkg", "deep") {
+			made = append(made, rel)
+		}
+		return nil
+	})
+	if len(made) != 0 {
+		t.Errorf("the commands left %d entries inside the working tree:\n  %s", len(made), strings.Join(made, "\n  "))
+	}
 }
 
 // wantPlain fails the test if text holds a control character other than a newline or a

@@ -14,55 +14,6 @@ import (
 // 2 and 8 that the package does not hold yet, and FAILS BY DESIGN until it does. They
 // are here for the next engineer to watch fail, fix, and fold into the lasting tests.
 
-// Rule 2: one project has one store, <data dir>/<project>, wherever a command runs,
-// and the data directory lies outside every working tree. A relative TQ_DATA_DIR is
-// refused for exactly that reason (TestRelativeDataDirIsRefused): it would be another
-// directory, and another store, for every directory a command runs in.
-//
-// A relative HOME is the same thing by another door. With no TQ_DATA_DIR the data
-// directory is built from HOME as it stands, so HOME=. or HOME=home gives a relative
-// data directory, which the local client then makes under whatever directory the
-// command runs in: inside the working tree, one store per directory, and not a word.
-// (On Linux a relative XDG_DATA_HOME is ignored already; HOME is not looked at.)
-func TestAttackRelativeHomeGivesAStorePerDirectory(t *testing.T) {
-	for _, goos := range []string{"darwin", "linux"} {
-		for _, home := range []string{".", "home", "./home", "../home", "~"} {
-			t.Run(goos+" HOME="+home, func(t *testing.T) {
-				env := Env{"HOME": home}
-				dir, err := DataDirOn(goos, env, "/work/repo/sub")
-				if err == nil && !filepath.IsAbs(dir) {
-					t.Errorf("DataDirOn = %q: a relative data directory, so the store of project p is %q under every directory a command runs in",
-						dir, StorePath(dir, "p"))
-				}
-				if err != nil {
-					// Refusing is the answer TQ_DATA_DIR gets; it has to read like one.
-					wantError(t, err, api.CodeUsage)
-				}
-			})
-		}
-	}
-
-	// The same through Load, as every command resolves its configuration: from two
-	// directories of one project the store has to be one and the same path.
-	root := tree(t, map[string]string{
-		brand.ProjectFile(): `project = "p-1"`,
-		"sub/deeper/":       "",
-	})
-	host := Host{Name: "box"}
-	env := Env{"HOME": "home", EnvActor: "ana", EnvActorKind: "person", EnvSession: "s-1"}
-	for _, dir := range []string{root, filepath.Join(root, "sub", "deeper")} {
-		cfg, err := Load(env, dir, host)
-		if err != nil {
-			wantError(t, err, api.CodeUsage)
-			continue
-		}
-		if !filepath.IsAbs(cfg.DataDir) {
-			t.Errorf("Load in %s: DataDir = %q, relative: a command run there keeps its store in %s",
-				dir, cfg.DataDir, filepath.Join(dir, StorePath(cfg.DataDir, cfg.Project)))
-		}
-	}
-}
-
 // Section 2: "Nothing ever falls back to a default backlog", and find.go says of
 // whatever stands under the project file's name: "It is refused, never skipped: the
 // search does not go on to a file further up as if this one were not there."

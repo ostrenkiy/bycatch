@@ -3,6 +3,7 @@ package client
 import (
 	"errors"
 	"io/fs"
+	"path/filepath"
 
 	"github.com/ostrenkiy/tq/internal/api"
 	"github.com/ostrenkiy/tq/internal/clock"
@@ -38,6 +39,14 @@ func New(cfg Config) (Client, error) {
 	if cfg.DataDir == "" {
 		return nil, api.Errorf(api.CodeUsage, "no data directory and no server to use").
 			Hint("set %s to a directory, or %s to a server address", project.EnvDataDir, project.EnvServer)
+	}
+	// The configuration resolves the data directory to an absolute path or refuses it
+	// (project.DataDir). A client handed a configuration from somewhere else is held to
+	// the same rule: a relative path would be a store of its own under every directory
+	// a command runs in.
+	if !filepath.IsAbs(cfg.DataDir) {
+		return nil, api.Errorf(api.CodeUsage, "the data directory %q is a relative path: the store would be another one in every directory a command runs in", cfg.DataDir).
+			Hint("set %s to an absolute path, the same for every session of this project", project.EnvDataDir)
 	}
 	hub := core.NewHub(core.Options{DataDir: cfg.DataDir, Clock: cfg.Clock, Version: cfg.Version})
 	l := NewLocal(hub, cfg.Project, cfg.Meta)
