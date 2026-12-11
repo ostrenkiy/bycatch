@@ -38,6 +38,18 @@ func TestDuplicateEval(t *testing.T) {
 		if len(res.FalseAlarms) > 0 {
 			t.Logf("%-8s false alarms: %v", name, res.FalseAlarms)
 		}
+		// The same tasks filed one by one into an empty store, in file order and in
+		// three shuffled orders: every stop here is a wrong one.
+		for _, seed := range []int64{0, 1, 2, 3} {
+			rep, err := eval.Replay(context.Background(), rank.Default(), f, t.TempDir(), seed)
+			if err != nil {
+				t.Fatalf("%s: %v", name, err)
+			}
+			t.Logf("%-8s %s (order %d)", name, rep, seed)
+			for _, s := range rep.Stops {
+				t.Logf("%-8s   stopped %q against %q", name, s.Title, s.Against)
+			}
+		}
 		if len(f.Paraphrases) < 30 || len(f.Unrelated) < 30 {
 			t.Errorf("%s: the spec asks for at least 30 paraphrased and 30 unrelated pairs, got %d and %d",
 				name, len(f.Paraphrases), len(f.Unrelated))
