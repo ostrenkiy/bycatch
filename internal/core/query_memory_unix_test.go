@@ -64,6 +64,11 @@ const mib = 1 << 20
 // garbage collector has not yet taken back.
 const queryMemoryBound = 64 * mib
 
+// queryMemoryGrowth is how much more than an ordinary statement a hostile one may hold
+// where the operating system's figure for an ordinary statement is itself over the
+// bound.
+const queryMemoryGrowth = 32 * mib
+
 func TestQueryMemoryInAChildProcess(t *testing.T) {
 	if testing.Short() || raceEnabled {
 		t.Skip("starts a process per statement; under the race detector memory is not the program's own")
@@ -97,6 +102,10 @@ func TestQueryMemoryInAChildProcess(t *testing.T) {
 	if t.Failed() {
 		return
 	}
+	// On Linux a child's peak includes what this test process held when it started the
+	// child, so an ordinary statement can already read above the bound there. What a
+	// statement adds is then held against the ordinary statement's own figure.
+	bound := max(int64(queryMemoryBound), base+queryMemoryGrowth)
 	worst, worstName := int64(0), ""
 	for i, c := range hostileStatements {
 		peak, line := peaks[i], lines[i]
@@ -104,8 +113,8 @@ func TestQueryMemoryInAChildProcess(t *testing.T) {
 		if peak > worst {
 			worst, worstName = peak, c.name
 		}
-		if peak > queryMemoryBound {
-			t.Errorf("%s: the process held %.1f MiB at its peak; the bound is %d MiB", c.name, float64(peak)/mib, queryMemoryBound/mib)
+		if peak > bound {
+			t.Errorf("%s: the process held %.1f MiB at its peak; the bound is %.1f MiB", c.name, float64(peak)/mib, float64(bound)/mib)
 		}
 		// Each ends as the in-process test says it does: a usage error or a result.
 		if !strings.HasPrefix(line, "usage in ") && !strings.HasPrefix(line, "ok in ") {

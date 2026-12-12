@@ -6,13 +6,19 @@ problems are in `DECISIONS.md`.
 
 ## Not verified
 
-**Linux: built, not run.** `make cross` builds static binaries for linux/amd64 and
-linux/arm64 without CGO, but every test ran on macOS (darwin/arm64) only. No Linux machine
-was available and the container runtime on this machine was not running. Assumed: pure Go
-plus a pure-Go SQLite behave the same on Linux. The parts most likely to differ are the
-terminal check, the default data directory (`${XDG_DATA_HOME:-~/.local/share}/tq`), the
-file system identity behind attached repositories, and file locking under concurrency. To
-close: run `make check` on a Linux machine or in a container.
+**Linux: run in containers on arm64 only.** On 2026-12-12 every test package ran on Linux
+(linux/arm64, kernel 6.12) in containers on the build machine: the binary and the test
+binaries were cross-compiled on macOS and run as a non-root user, once on Debian 13 (glibc)
+and, for the tests that need `git`, once on Alpine 3.22 (musl). All pass, including the
+seven scenarios in both modes, the concurrency proof and the benchmark (medians of 25, 23
+and 18 ms for `prime`, `ready` and `claim --next` on the half-live store). Not run:
+linux/amd64, for which the binary only builds; the two import-graph tests, which need the Go
+toolchain and read source, so they say the same on every system; and a real Linux machine,
+where the default data directory (`${XDG_DATA_HOME:-~/.local/share}/tq`) and a file system
+other than a container's would be exercised. One test needed a change to pass there: a
+child process's peak memory on Linux includes what its parent held, so the bound of the
+`query` memory test is now taken from an ordinary statement's figure when that is higher.
+To close: run `make check` on a Linux/amd64 machine.
 
 **Codex: checked statically, never run.** There is no `codex` on PATH. A copy bundled with
 the ChatGPT desktop app (0.173.0-alpha) was used to check the generated rules file with
