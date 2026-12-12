@@ -358,7 +358,8 @@ allow rule per everyday command), the skill in `.agents/skills/tq/SKILL.md`, and
 of about ten lines in `AGENTS.md` that asks a session to run `tq prime` when no backlog
 state is in its context. `tq init --only codex` writes only these (and `.tq.toml`). When
 `.codex/config.toml` already has inline `[hooks]`, `init` leaves `hooks.json` alone and
-prints the snippet to add by hand. The Codex setup has been checked statically only (see
+prints the snippet to add by hand. The Codex setup was run once with `codex exec`; the
+interactive path, where a person trusts the project and reviews the hooks, was not (see
 `PROBLEMS.md`).
 
 ### What a person does once

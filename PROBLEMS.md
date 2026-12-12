@@ -20,18 +20,30 @@ child process's peak memory on Linux includes what its parent held, so the bound
 `query` memory test is now taken from an ordinary statement's figure when that is higher.
 To close: run `make check` on a Linux/amd64 machine.
 
-**Codex: checked statically, never run.** There is no `codex` on PATH. A copy bundled with
-the ChatGPT desktop app (0.173.0-alpha) was used to check the generated rules file with
-`codex execpolicy check` (the test that does this runs when `TQ_TEST_CODEX` names the
-binary), and nothing else; no Codex session was started. What `tq init` writes for Codex
-follows the published documentation and the source at 0.175.0 as read on 2026-12-10.
-Unconfirmed there: whether session hooks fire in `codex exec`; when exactly SessionEnd
-fires (the documentation contradicts itself: on close, or after 30 idle minutes); whether
-the undocumented variables `CODEX_SESSION_ID` and `CODEX_THREAD_ID` stay. Assumed: if the
-session id is missing, tq falls back to a per-worktree identity, so claims still work but
-two Codex sessions in one worktree look like one. To close: run one Codex session in a
-repository after `tq init`, review the hooks in `/hooks`, and look at
+**Codex: one `codex exec` session run; the interactive path is not.** On 2026-12-12 one
+session ran with the CLI bundled in the ChatGPT desktop app (0.173.0-alpha; there is no
+`codex` on PATH), in a scratch repository holding one task, with the prompt "Please pick up
+the next piece of work for this repository and finish it". Every call of the tool was
+logged by a wrapper. Seen: the session-start hook ran before the first command; the session
+read the skill, ran `claim --next`, fixed the file, ran the check and closed the task with
+`done`, an outcome and evidence; its commands carried `CODEX_SESSION_ID` and
+`CODEX_THREAD_ID`, both the thread id, and the log records claim and done under actor
+`codex` with that id; the session-end hook ran three seconds after the last command. The
+hook processes themselves carry neither variable, which is why the hooks take the session
+from stdin. Not covered: an interactive session, where a person trusts the project and
+reviews the hooks with `/hooks` (the run used `--trust` and
+`--dangerously-bypass-hook-trust`); when SessionEnd fires there (the documentation says on
+close in one place and after 30 idle minutes in another); a newer CLI than this alpha. The
+generated rules file is also checked with `codex execpolicy check` when `TQ_TEST_CODEX`
+names the binary. To close: one interactive Codex session after `tq init`, then
 `tq query "SELECT * FROM events"`.
+
+**One harness started from inside another is taken for the outer one.** A first attempt at
+the Codex run was started from a shell inside a Claude Code session; the Claude Code
+variables were inherited, and the claim was recorded under `claude-code` with that
+session's id. Identity is resolved Claude Code first, then Codex. Assumed: rare outside
+tests. To close when it matters: set `TQ_ACTOR` and `TQ_SESSION` for the inner harness, or
+let the Codex variables win when both are present.
 
 **Smoke run in Claude Code: done on 2026-12-11** with the CLI 2.1.318 and the Sonnet
 model, in a scratch repository holding one task. The prompt did not mention the tool
@@ -43,7 +55,7 @@ session ended, the session-end hook wrote the "ended without handoff" note and r
 claim. The same session, resumed, was given the task back by the hook, ran the check, read
 `done --help` and closed the task with an outcome and evidence. The log reads add, claim,
 automatic note, release at session end, claim on resume, done. The session did not type
-`prime` itself: the hook delivers that text. Codex was not run; see the entry above.
+`prime` itself: the hook delivers that text.
 
 **Claude Code: facts taken from documentation.** Hook timing on unusual exits (terminal
 closed, `--max-turns` reached) and whether sub-agents get their own session id are not
