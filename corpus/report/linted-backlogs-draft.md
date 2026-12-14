@@ -3,8 +3,8 @@
 **Draft, not published.** Numbers are from one run on 14 and 15 December 2026 with
 `tq health`, rules and detector version `health-2` (commit `5b1357a`). The duplicate
 labels behind the error rates were proposed by two model labelers and reviewed by a third
-model reader; a person has not yet confirmed them, and that confirmation comes before
-anything here is published.
+model reader. No person checked individual pairs: the owner accepted labeling by models
+on 15 December 2026, and the report says so wherever it gives an error rate's source.
 
 `tq health` is a linter for backlogs that coding agents write to. It reads a repository's
 backlog, changes nothing, and reports seven kinds of finding by fixed rules, with no model
@@ -202,8 +202,9 @@ and a duplicate finding with a measured error rate.
 - Nothing here shows who filed an item. 93% of the qualifying Backlog.md repositories
   carry agent instruction files, so agents work in them; that is as far as the evidence
   goes.
-- The duplicate labels are proposals by models, reviewed by another model. A person has
-  not confirmed them.
+- The duplicate labels were made by models and reviewed by another model, with no person
+  checking individual pairs. Where two model labelers saw the same pair they agreed on
+  96%, which measures their consistency, not their correctness.
 - The duplicate benchmark is Backlog.md only; for Beads only the reported pairs were
   labeled.
 - No embeddings were tried: no endpoint was available. A ranker that reads meaning, not

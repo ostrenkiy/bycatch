@@ -5,9 +5,13 @@
 
 RUN_DIR is a corpus run made with the detector under test (its repos/NNN.json hold the
 findings and every candidate); BENCH_DIR holds the benchmark.jsonl labeled for the same
-list of repositories. Several pairs of directories are measured as one set. --repos A-B
-keeps the repositories whose number in the list lies in that range (per pair of
-directories), which is how the tuning side and the held-out side are told apart.
+list of repositories. Several pairs of directories are measured as one set. BENCH_DIR:A-B
+keeps the repositories whose number in the list lies in that range, which is how the
+tuning side and the held-out side are told apart when one list holds both; --repos=A-B
+does the same for every pair of directories.
+
+A reported pair that has no label is counted as "not labeled" and left out of the rates:
+a detector that reports pairs outside the labeled pool needs those pairs labeled first.
 
 Prints, for what the check reports and for what the ranker alone calls strong:
 how many reported pairs are the same work, overlap or different work, and how many of
@@ -52,8 +56,13 @@ def main(argv):
     labels = {}                               # same key -> row of benchmark.jsonl
     pools = collections.Counter()             # (stratum) -> pairs in the pool, when the bench says
     repos, version = set(), set()
+    glo, ghi = lo, hi
     for si in range(0, len(args), 2):
         run, bench = args[si], args[si + 1]
+        lo, hi = glo, ghi
+        if ":" in bench:  # BENCH:A-B keeps the repositories A to B of this pair of directories
+            bench, span = bench.rsplit(":", 1)
+            lo, hi = (int(x) for x in span.split("-"))
         for path in sorted(glob.glob(os.path.join(run, "repos", "*.json"))):
             r = json.load(open(path, encoding="utf-8"))
             if not r.get("report") or not (lo <= r["n"] <= hi):
@@ -92,6 +101,9 @@ def main(argv):
         print("  of the labeled duplicates, reported: %s" % pct(hit, len(same)))
         hit2 = sum(1 for k in same + over if k in got)
         print("  of the labeled duplicates and overlaps, reported: %s" % pct(hit2, len(same) + len(over)))
+        if unl:
+            for k in sorted(k for k in got if k not in labels)[:20]:
+                print("    not labeled: repository %d of set %d: %s ~ %s" % (k[1], k[0] // 2 + 1, k[2], k[3]))
 
     print("\nwhere the labeled duplicates came from (stratum: same / labeled)")
     st = collections.Counter(); st_same = collections.Counter()

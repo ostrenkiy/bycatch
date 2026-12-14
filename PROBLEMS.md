@@ -87,12 +87,13 @@ report on a `bd` repository is a report on its last export. To close: read throu
 `bd list --json --all --limit 0 --readonly` where a database exists, once `bd` may be
 installed.
 
-**The duplicate labels are not confirmed by a person.** All 1,500 labels (1,480 in the
+**The duplicate labels were made by models, and the owner accepted that.** All 1,500 labels (1,480 in the
 Backlog.md benchmark, 20 for Beads) were proposed by model labelers and settled by a third
 reader where two disagreed; the 159 that decide the numbers were then reviewed blind by a
-stronger model, which changed 27 of them. The brief asks that the owner confirm a part before any number
-is published. Assumed: the proposed labels are used for the draft, marked unconfirmed. To
-close: the owner works through the `review.md` sheets under `corpus/local/bench*` (99, 29 and 20
+stronger model, which changed 27 of them. The brief asked that the owner confirm a part before any number
+is published; on 2026-12-15 the owner said labeling by models is acceptable and can be
+automated this way, so no person checked individual pairs. The limit stays: the labels
+are as good as the models' reading of two task texts. To tighten it: the owner works through the `review.md` sheets under `corpus/local/bench*` (99, 29 and 20
 pairs: every pair proposed as same or overlap and a sample of the rest) or a part of them,
 and the corrections are merged with `corpus/bench/merge.py` before the report leaves draft.
 

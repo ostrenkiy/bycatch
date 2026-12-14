@@ -499,9 +499,10 @@ departs from that brief or settles what the brief left open:
   the same work; 2 stay as proposed. The detector was not touched. On the tuning side the
   pair rule still keeps every real duplicate among the reported pairs (5 of 97 before,
   5 of 30 after).
-- **The owner's confirmation of labels is still open.** On 2026-12-15 the owner asked for
-  the work to go on without stops; the labels stay marked unconfirmed, the report says so
-  at its top, and it is a draft until a part is confirmed. Nothing was published.
+- **Labels by models stand, at the owner's word.** The brief asked that the owner confirm
+  a part of the labels. On 2026-12-15 the owner said that labeling by models is acceptable
+  and can be automated this way. The report states at its top and in its limits that no
+  person checked individual pairs. Nothing was published; where to publish is undecided.
 
 ## Dependencies
 

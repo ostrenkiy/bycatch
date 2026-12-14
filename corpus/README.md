@@ -46,7 +46,36 @@ go run ./corpus/run -list corpus/local/repos.tsv -out corpus/local/run-1
   called same or overlap and a sample of the rest (`merge.py --check-sheet`); splits go
   to a third reader in `adjudicated.jsonl`. Every label is marked unconfirmed until the
   owner has confirmed a part (`review.md`).
-- **Measure.** `measure.py RUN BENCH --repos=A-B` for one side.
+- **Measure.** `measure.py RUN BENCH:A-B` for the repositories A to B of a list.
+
+The benchmark of the first report, as it lies under `corpus/local/` on the machine that
+made it (lists, clones, runs and labels are not in git, and nothing here can be redone
+on another machine without labeling again):
+
+| What | Where |
+| --- | --- |
+| Lists | `bench-repos.tsv` (lines 1 to 12 tune, 13 to 42 hold out), `heldout2-repos.tsv` (60, hold out), `beads-repos.tsv` (50), `report-repos.tsv` (the 140 of the report) |
+| Runs | `bench-run`, `heldout2-run`, `beads-run`, `report-run`: rewritten by every `go run ./corpus/run` with the same `-out` |
+| Labels | `bench/benchmark.jsonl` (1,091 pairs), `bench-h2/benchmark.jsonl` (389), `bench-beads/benchmark.jsonl` (20 reported pairs) |
+
+```
+# rerun the check on the labeled repositories (clones are reused, a minute or two)
+go run ./corpus/run -list corpus/local/bench-repos.tsv -out corpus/local/bench-run
+go run ./corpus/run -list corpus/local/heldout2-repos.tsv -out corpus/local/heldout2-run
+
+# tuning side: choose rules and thresholds here, and only here
+python3 corpus/bench/measure.py corpus/local/bench-run corpus/local/bench:1-12
+
+# held-out side: one measurement per frozen detector version
+python3 corpus/bench/measure.py corpus/local/bench-run corpus/local/bench:13-42 \
+        corpus/local/heldout2-run corpus/local/bench-h2
+```
+
+The labeled pool was filled from what the lexical ranker and the other methods proposed.
+A detector that reports other pairs gets them listed as "not labeled"; they have to be
+labeled (a sheet with `go run ./corpus/bench`, labelers by `LABELING.md`, `merge.py`)
+before its precision can be stated, and every duplicate found that way joins the known
+duplicates that recall is counted over, for every detector.
 
 What stays out of git: everything under `corpus/local/` — the lists, the clones, the
 per-repository results and the labeled pairs. They hold other people's backlog content and the names of their
