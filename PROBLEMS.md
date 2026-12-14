@@ -89,14 +89,15 @@ installed.
 
 **The duplicate labels are not confirmed by a person.** All 1,500 labels (1,480 in the
 Backlog.md benchmark, 20 for Beads) were proposed by model labelers and settled by a third
-reader where two disagreed. The brief asks that the owner confirm a part before any number
+reader where two disagreed; the 159 that decide the numbers were then reviewed blind by a
+stronger model, which changed 27 of them. The brief asks that the owner confirm a part before any number
 is published. Assumed: the proposed labels are used for the draft, marked unconfirmed. To
-close: the owner works through the `review.md` sheets under `corpus/local/bench*` (111, 34 and 20
+close: the owner works through the `review.md` sheets under `corpus/local/bench*` (99, 29 and 20
 pairs: every pair proposed as same or overlap and a sample of the rest) or a part of them,
 and the corrections are merged with `corpus/bench/merge.py` before the report leaves draft.
 
 **The duplicate finding is right about one time in three and finds about one duplicate
-in four.** Measured on the held-out side (see `DECISIONS.md`, "The first report run"). What
+in five.** Measured on the held-out side (see `DECISIONS.md`, "The first report run"). What
 it misses are two reports of one thing in different words; what it wrongly reports are
 related tasks with nearly the same title. A lexical ranker will not get much further; the
 comparison with an embeddings ranker is the open experiment. One known loss of the pair

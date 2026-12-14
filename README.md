@@ -469,9 +469,9 @@ With more than one store in one repository, `--store backlog.md`, `--store beads
 
 Findings are likely, not certain: a likely duplicate is a pair that looks like the same
 work to a lexical ranker (the one `tq add` uses), not a confirmed one. Measured on 90
-public backlogs that were not used to build the check, 5 of the 13 pairs it reported were
-the same work (38%, 95% interval 18% to 64%), 8 were the same or overlapping work, and it
-found 5 of the 19 duplicates that any method found (26%). The other six findings are
+public backlogs that were not used to build the check, 4 of the 13 pairs it reported were
+the same work (31%, 95% interval 13% to 58%), 7 were the same or overlapping work, and it
+found 4 of the 18 duplicates that any method found (22%). The other six findings are
 definitions and have no error rate of that kind. The check makes no
 model call and no network call, and the same backlog on the same day gives the same output.
 `--as-of DATE` fixes the day.

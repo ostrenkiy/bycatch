@@ -2,8 +2,9 @@
 
 **Draft, not published.** Numbers are from one run on 14 and 15 December 2026 with
 `tq health`, rules and detector version `health-2` (commit `5b1357a`). The duplicate
-labels behind the error rates were proposed by two model labelers and have not yet been
-confirmed by a person; that confirmation comes before anything here is published.
+labels behind the error rates were proposed by two model labelers and reviewed by a third
+model reader; a person has not yet confirmed them, and that confirmation comes before
+anything here is published.
 
 `tq health` is a linter for backlogs that coding agents write to. It reads a repository's
 backlog, changes nothing, and reports seven kinds of finding by fixed rules, with no model
@@ -22,11 +23,11 @@ not the subject, and no repository, project or person is named.
   the median one kept with Beads had 85%.
 - **Duplicates are rare.** The linter reported a likely duplicate in 15 of 78 backlogs,
   never touching more than 12% of a backlog's open items. Looking for duplicates by every
-  method we had, in 90 backlogs with 2,588 open items, we found 19 pairs, in 3 backlogs.
+  method we had, in 90 backlogs with 2,588 open items, we found 18 pairs, in 2 backlogs.
 - **The duplicate finding is right about one time in three.** Of the 31 pairs it reported
-  in the sample, 11 were the same work (35%, 95% interval 21% to 53%) and 19 were the same
-  work or overlapping work (61%, 44% to 76%). It found 5 of the 19 known duplicates (26%,
-  12% to 49%).
+  in the sample, 10 were the same work (32%, 95% interval 19% to 50%) and 18 were the same
+  work or overlapping work (58%, 41% to 74%). It found 4 of the 18 known duplicates (22%,
+  9% to 45%).
 - **Vague one-liners are rare** where the tool has a template (6 of 50 backlogs had any),
   and more common where it has not (13 of 28).
 
@@ -128,21 +129,25 @@ descriptions, of children of one parent, of weaker ranker candidates and of rand
 model labelers that saw neither the source of a pair nor the ranker's score. Where both
 labeled a pair (583 pairs) they agreed on 96%; a third reader settled the rest. Where one
 labeled a pair, a second re-read everything the first called same or overlapping and a
-sample of what it called different, and changed none of that sample.
+sample of what it called different, and changed none of that sample. A third, stronger
+model reader then labeled blind the 159 pairs that decide the numbers: every pair called
+same or overlapping, every reported pair called different, and a sample of the rest. It
+agreed on 130; the 29 differences were read one by one and 27 were settled its way, most
+of them pairs called overlapping that are consecutive steps or different targets.
 
-**On the 90 held-out repositories** (549 labeled pairs: 19 same, 25 overlapping):
+**On the 90 held-out repositories** (549 labeled pairs: 18 same, 18 overlapping):
 
 | | Reported | Same work | Same or overlapping | Known duplicates found |
 | --- | --- | --- | --- | --- |
-| `health-2` | 13 | 5 (38%, 18% to 64%) | 8 (62%, 36% to 82%) | 5 of 19 (26%, 12% to 49%) |
-| The ranker's strong line alone | 21 | 6 (29%, 14% to 50%) | 12 (57%, 37% to 76%) | 6 of 19 (32%, 15% to 54%) |
+| `health-2` | 13 | 4 (31%, 13% to 58%) | 7 (54%, 29% to 77%) | 4 of 18 (22%, 9% to 45%) |
+| The ranker's strong line alone | 21 | 5 (24%, 11% to 45%) | 11 (52%, 32% to 72%) | 5 of 18 (28%, 12% to 51%) |
 
 **On the 50 Beads repositories** every reported pair was labeled the same way, by two
 labelers: 18 reported, 6 the same work (33%, 16% to 56%), 11 the same or overlapping (61%,
 39% to 80%). What it missed there was not measured.
 
-Brackets are 95% intervals. They are wide because duplicates are few: all 19 known
-duplicates of the held-out side sit in 3 of 90 repositories, 12 of them in one.
+Brackets are 95% intervals. They are wide because duplicates are few: all 18 known
+duplicates of the held-out side sit in 2 of 90 repositories, 12 of them in one.
 
 **What "known duplicates" means.** Recall is over the duplicates that some method found,
 not over all that exist. The 102 random pairs and the 40 sibling pairs of the held-out
@@ -159,7 +164,7 @@ rarer, it removed 8 pairs: 4 different, 3 overlapping and 1 real duplicate.
 
 - **Template series.** Before the rule above, most of what the check reported in large
   backlogs was one series of sibling tasks. This was the first thing real data showed.
-- **Duplicates it misses.** 14 of the 19 known duplicates were not reported. 13 score
+- **Duplicates it misses.** 14 of the 18 known duplicates were not reported. 13 score
   below the ranker's strong line: the two reports use different words for one thing
   ("Sidebar goes blank after resize" against "Blank panel when the window shrinks", to
   invent a pair). One has word-for-word the same title twice and was dropped by the pair
@@ -197,7 +202,8 @@ and a duplicate finding with a measured error rate.
 - Nothing here shows who filed an item. 93% of the qualifying Backlog.md repositories
   carry agent instruction files, so agents work in them; that is as far as the evidence
   goes.
-- The duplicate labels are proposals by models. A person has not confirmed them.
+- The duplicate labels are proposals by models, reviewed by another model. A person has
+  not confirmed them.
 - The duplicate benchmark is Backlog.md only; for Beads only the reported pairs were
   labeled.
 - No embeddings were tried: no endpoint was available. A ranker that reads meaning, not

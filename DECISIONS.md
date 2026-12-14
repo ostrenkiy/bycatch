@@ -468,9 +468,10 @@ departs from that brief or settles what the brief left open:
   random joined the 30, labeled by the same protocol, because 30 random repositories held
   17 duplicates in 2 of them. The 90 are also the Backlog.md sample of the report: random,
   never tuned on, and with every reported pair already labeled.
-- **Held-out result for health-2**: 13 pairs reported in 90 repositories, 5 the same work
-  (38%, 95% interval 18% to 64%), 8 the same or overlapping; 5 of 19 known duplicates found
-  (26%, 12% to 49%). v1's strong line alone: 21 reported, 6 the same, 6 of 19 found. The
+- **Held-out result for health-2**: 13 pairs reported in 90 repositories, 4 the same work
+  (31%, 95% interval 13% to 58%), 7 the same or overlapping; 4 of 18 known duplicates found
+  (22%, 9% to 45%). v1's strong line alone: 21 reported, 5 the same, 5 of 18 found. These
+  are the numbers after the label review below; before it they read 5 of 13 and 5 of 19. The
   pair rule helps where templated series exist, which is in large backlogs; on a random
   backlog it changes little, and it lost one duplicate whose two copies were each alike
   to a third task. It was not changed after the measurement.
@@ -488,6 +489,16 @@ departs from that brief or settles what the brief left open:
   without an error.
 - **Acceptance sections are read the same way in every store** (`health.Sections`): in a
   Backlog.md task body and in a Beads description, design or notes.
+- **The labels that decide the numbers were reviewed blind by a stronger model.** At the
+  owner's word on 2026-12-15 one Fable reader labeled 159 pairs without seeing the
+  proposed labels: all 103 proposed as same or overlap, all 31 reported pairs proposed as
+  different, and 25 unreported pairs that one labeler had seen. It agreed on 130. Each of
+  the 29 differences was read and settled (`adjudicated.jsonl`, "review of 2026-12-15"):
+  17 pairs called overlap are different work (consecutive steps, different targets), 7
+  called same are overlap (one task contains the other and more), 3 called overlap are
+  the same work; 2 stay as proposed. The detector was not touched. On the tuning side the
+  pair rule still keeps every real duplicate among the reported pairs (5 of 97 before,
+  5 of 30 after).
 - **The owner's confirmation of labels is still open.** On 2026-12-15 the owner asked for
   the work to go on without stops; the labels stay marked unconfirmed, the report says so
   at its top, and it is a draft until a part is confirmed. Nothing was published.
