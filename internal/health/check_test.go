@@ -292,6 +292,48 @@ func TestLikelyDuplicates(t *testing.T) {
 	}
 }
 
+// Tasks cut from one template are alike in pairs, every one to every other. They are a
+// series, not duplicates: found on the first run over real backlogs, where one series of
+// 65 cleanup tasks was most of what the check reported.
+func TestASeriesIsNotAPairOfDuplicates(t *testing.T) {
+	titles := []string{
+		"Rotate the signing key for outgoing webhooks", "Paginate the audit log endpoint", "Cache avatars at the edge",
+		"Trim debug logging in the importer", "Pin the toolchain version in CI", "Index invoices by customer",
+		"Retry failed webhook deliveries with backoff", "Split the fixture files by feature", "Mute alerts during deploys",
+		"Sign release builds", "Rename the legacy feature flags", "Shard the job queue by tenant",
+		"Add a dark theme to the settings page", "Document the backup restore drill", "Upgrade the PDF renderer",
+		"Remove the unused admin export", "Throttle password reset mails", "Show the plan name on invoices",
+		"Translate the onboarding mails to German", "Archive projects after a year of silence", "Compress uploaded images",
+		"Warn before deleting a workspace", "Batch the nightly usage report", "Expire sessions after thirty days",
+		"Validate IBAN numbers in the payout form", "Sort the member list by last seen",
+	}
+	var items []Item
+	for i, title := range titles {
+		items = append(items, good(fmt.Sprintf("task-%d", i+1), title))
+	}
+	// A pair filed twice, and four tasks with one title: the pair is a finding.
+	items = append(items, good("task-40", "Fix the flaky login test on CI"), good("task-41", "Fix the flaky login test on CI"))
+	for i := range 4 {
+		items = append(items, good(fmt.Sprintf("task-%d", 50+i), "Clean formatter debt in the billing module"))
+	}
+	rep := check(t, items...)
+	if got, want := ids(rep, KindDuplicates), []string{"task-40~task-41"}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("likely duplicates: got %v, want %v", got, want)
+	}
+	series := 0
+	for _, c := range rep.Candidates {
+		if c.Series {
+			series++
+			if !c.Strong || c.Reported() {
+				t.Fatalf("a series pair that is not strong, or is reported: %+v", c)
+			}
+		}
+	}
+	if series != 6 {
+		t.Fatalf("%d pairs marked as a series, want the 6 among four tasks", series)
+	}
+}
+
 func TestSameInputSameOutput(t *testing.T) {
 	var items []Item
 	for i := range 40 {

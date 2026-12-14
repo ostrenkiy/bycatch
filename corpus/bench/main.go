@@ -111,6 +111,9 @@ func main() {
 	clones := flag.String("clones", filepath.Join("corpus", "local", "clones"), "directory of the clones")
 	out := flag.String("out", "", "directory for the benchmark")
 	seed := flag.Uint64("seed", 20261215, "seed of the sample")
+	full := flag.String("full", "", "strata (comma separated) of which every pair is taken, as of strong")
+	start := flag.Int("start", 1, "number of the first pair, so that two samples do not share ids")
+	features := flag.String("features", "", "instead of sampling: for every pair of this benchmark.jsonl that the run holds, print what a detector could know about it, tab separated")
 	more := flag.String("more", "", "after a first sample: write every pair of these strata (comma separated) that pairs.jsonl does not hold yet to more-pairs.jsonl and more-sheet.jsonl")
 	flag.Parse()
 	if *run == "" || *out == "" {
@@ -126,6 +129,12 @@ func main() {
 		fail(err)
 	}
 
+	if *features != "" {
+		if err := writeFeatures(*features, files, *clones); err != nil {
+			fail(err)
+		}
+		return
+	}
 	rng := rand.New(rand.NewPCG(*seed, *seed^0x9e3779b97f4a7c15))
 	pool := map[string][][]pair{} // stratum → one shuffled list per repository
 	items := map[int][]health.Item{}
@@ -170,7 +179,14 @@ func main() {
 	var sample []pair
 	taken := map[string]bool{}
 	drawn := map[string]int{}
+	whole := map[string]bool{"strong": true}
+	for _, name := range strings.Split(*full, ",") {
+		whole[strings.TrimSpace(name)] = true
+	}
 	for _, s := range strata {
+		if whole[s.name] {
+			s.quota, s.perRepo = 1<<20, 1<<20
+		}
 		lists := pool[s.name]
 		rng.Shuffle(len(lists), func(i, j int) { lists[i], lists[j] = lists[j], lists[i] })
 		gave := make([]int, len(lists))
@@ -188,7 +204,7 @@ func main() {
 					// One series of tasks cut from a template would otherwise be
 					// most of a stratum: at most three pairs that begin alike.
 					lead := fmt.Sprintf("%d\x00%s", p.RepoN, leadWords(items[p.RepoN][p.ia].Title, 3))
-					if taken[key] || (s.name != "strong" && series[lead] >= 3) {
+					if taken[key] || (!whole[s.name] && series[lead] >= 3) {
 						continue
 					}
 					taken[key] = true
@@ -212,7 +228,7 @@ func main() {
 	var sheet []sheetRow
 	for i := range sample {
 		p := &sample[i]
-		p.ID = fmt.Sprintf("p%03d", i+1)
+		p.ID = fmt.Sprintf("p%03d", *start+i)
 		a, b := show(items[p.RepoN][p.ia]), show(items[p.RepoN][p.ib])
 		if rng.IntN(2) == 1 {
 			a, b = b, a
@@ -615,5 +631,126 @@ func writeMore(out string, names []string, pool map[string][][]pair, items map[i
 		return err
 	}
 	fmt.Printf("%d more pairs of %s\n", len(rest), strings.Join(names, ", "))
+	return nil
+}
+
+// labeled is one line of benchmark.jsonl.
+type labeled struct {
+	Pair    string `json:"pair"`
+	RepoN   int    `json:"repo_n"`
+	A       string `json:"a"`
+	B       string `json:"b"`
+	Stratum string `json:"stratum"`
+	Label   string `json:"label"`
+}
+
+// writeFeatures prints, for each labeled pair, the ranker's score and what else can be
+// read off the backlog without knowing the label: how many other open items each of the
+// two is alike to (a pair is two, a series cut from a template is many), how alike the
+// titles and the bodies are, and how far apart the two were filed.
+func writeFeatures(bench string, files []string, clones string) error {
+	f, err := os.Open(bench)
+	if err != nil {
+		return err
+	}
+	byRepo := map[int][]labeled{}
+	sc := bufio.NewScanner(f)
+	sc.Buffer(make([]byte, 1<<20), 1<<20)
+	for sc.Scan() {
+		var l labeled
+		if err := json.Unmarshal(sc.Bytes(), &l); err != nil {
+			f.Close()
+			return err
+		}
+		byRepo[l.RepoN] = append(byRepo[l.RepoN], l)
+	}
+	f.Close()
+
+	fmt.Println("pair\trepo_n\tstratum\tlabel\tscore\tstrong\tsame_title\ttrigram\tbody\tdeg30_a\tdeg30_b\tdeg50_a\tdeg50_b\ttdeg_a\ttdeg_b\tlead_a\tlead_b\tgap_days\topen")
+	for _, file := range files {
+		var r runResult
+		data, err := os.ReadFile(file)
+		if err != nil {
+			return err
+		}
+		if err := json.Unmarshal(data, &r); err != nil {
+			return err
+		}
+		pairs := byRepo[r.N]
+		if r.Report == nil || len(pairs) == 0 {
+			continue
+		}
+		b, err := backlogmd.Adapter{}.Load(context.Background(), filepath.Join(clones, strings.ReplaceAll(r.Repo, "/", "__")))
+		if err != nil {
+			return err
+		}
+		its := b.Items
+		at := map[string]int{}
+		var live []int
+		for i, it := range its {
+			at[it.ID] = i
+			if it.Status.Live() && !it.Shelved {
+				live = append(live, i)
+			}
+		}
+		type sk struct{ a, b string }
+		score := map[sk]health.Candidate{}
+		deg30, deg50 := map[string]int{}, map[string]int{}
+		for _, c := range r.Report.Candidates {
+			score[sk{c.A, c.B}], score[sk{c.B, c.A}] = c, c
+			if c.Score >= 0.30 {
+				deg30[c.A]++
+				deg30[c.B]++
+			}
+			if c.Strong {
+				deg50[c.A]++
+				deg50[c.B]++
+			}
+		}
+		grams := map[int]map[string]bool{}
+		lead := map[string]int{}
+		for _, i := range live {
+			grams[i] = trigrams(its[i].Title)
+			lead[leadWords(its[i].Title, 3)]++
+		}
+		tdeg := map[int]int{}
+		for x := 0; x < len(live); x++ {
+			for y := x + 1; y < len(live); y++ {
+				if jaccard(grams[live[x]], grams[live[y]]) >= trigramFloor {
+					tdeg[live[x]]++
+					tdeg[live[y]]++
+				}
+			}
+		}
+		vecs, norms := bodyVectors(its, live)
+		for _, l := range pairs {
+			i, okA := at[l.A]
+			j, okB := at[l.B]
+			if !okA || !okB {
+				continue
+			}
+			c := score[sk{l.A, l.B}]
+			body := 0.0
+			if norms[i] > 0 && norms[j] > 0 {
+				body = dot(vecs[i], vecs[j]) / (norms[i] * norms[j])
+			}
+			gap := -1
+			if !its[i].Created.IsZero() && !its[j].Created.IsZero() {
+				gap = int(math.Abs(its[i].Created.Sub(its[j].Created).Hours()) / 24)
+			}
+			same := 0
+			if plain(its[i].Title) == plain(its[j].Title) {
+				same = 1
+			}
+			strong := 0
+			if c.Strong {
+				strong = 1
+			}
+			fmt.Printf("%s\t%d\t%s\t%s\t%.3f\t%d\t%d\t%.3f\t%.3f\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\n",
+				l.Pair, r.N, l.Stratum, l.Label, c.Score, strong, same, jaccard(trigrams(its[i].Title), trigrams(its[j].Title)), body,
+				deg30[l.A], deg30[l.B], deg50[l.A], deg50[l.B], tdeg[i], tdeg[j],
+				lead[leadWords(its[i].Title, 3)], lead[leadWords(its[j].Title, 3)], gap, len(live))
+		}
+	}
 	return nil
 }

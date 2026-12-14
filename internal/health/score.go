@@ -111,7 +111,8 @@ func Explain() string {
 		fmt.Fprintf(&b, "  %-18s %6d  %3.0f%% of open items\n", k.Kind, k.Weight, k.FullAt*100)
 	}
 	b.WriteString("\nrules\n")
-	fmt.Fprintf(&b, "  %-18s two open items the duplicate ranker finds strongly alike\n", KindDuplicates)
+	fmt.Fprintf(&b, "  %-18s two open items the duplicate ranker finds strongly alike,\n", KindDuplicates)
+	fmt.Fprintf(&b, "  %-18s each of them to no third item (that would be a series)\n", "")
 	fmt.Fprintf(&b, "  %-18s an open item with no completion criteria and no open child\n", KindNoCriteria)
 	fmt.Fprintf(&b, "  %-18s body and criteria together have fewer than %d words\n", KindVague, VagueWords)
 	fmt.Fprintf(&b, "  %-18s open and unchanged for %d days or more\n", KindUntouched, UntouchedDays)

@@ -419,7 +419,7 @@ prints a score from 0 to 100 with the findings that matter most.
 ```
 $ tq health
 backlog health 35 / 100
-backlog.md · backlog · 8 items, 6 open · as of 2026-12-14 · health-1
+backlog.md · backlog · 8 items, 6 open · as of 2026-12-14 · health-2
 
                     findings   open items   points lost
 likely duplicates          1      2   33%    25.0 of 25
@@ -459,12 +459,12 @@ With more than one store in one repository, `--store backlog.md`, `--store beads
 
 | Finding | Rule |
 | --- | --- |
-| likely duplicates | two open items the duplicate ranker finds strongly alike. A pair the backlog itself links (parent and child, an item and its dependency) is not a finding. |
+| likely duplicates | two open items the duplicate ranker finds strongly alike, each of them to no third item. Tasks cut from one template are alike in families, not in pairs, and are left out as a series. A pair the backlog itself links (parent and child, an item and its dependency) is not a finding either. |
 | no criteria | an open item with no completion criteria. An item with an open child is not asked for its own: it is done when its children are. |
 | vague | body and criteria together have fewer than 8 words |
 | untouched | open, and unchanged for 30 days or more by the store's own dates |
 | stalled | in progress, and unchanged for 14 days or more |
-| broken links | a parent that is missing or closed; a dependency that is missing or canceled. A dependency that is done is a dependency met. |
+| broken links | a parent that is missing, canceled, or done while the item is still open; a dependency that is missing or canceled. A dependency that is done is a dependency met. |
 | priority-pile-up | more than a third of the open items that have a priority are at the top one, among at least 10 such items |
 
 Findings are likely, not certain: a likely duplicate is a pair that looks like the same
@@ -494,7 +494,7 @@ Rates, not counts: a large backlog does not score worse for being large. Every p
 is one kind's share of the open items, shown on its line of the output. A kind that could
 not be checked, because the store records no dates, is left out of both sums and the
 output says so. A backlog with nothing open scores 100. The weights are a judgement of
-what each mess costs the next session that picks up work; they are named `health-1` and
+what each mess costs the next session that picks up work; they are named `health-2` and
 any change to a rule, a threshold or a weight changes that name.
 
 `--json` prints everything: every finding with its ids, reason and fix, each kind's rate

@@ -432,6 +432,36 @@ departs from that brief or settles what the brief left open:
   top of the ranking and two of them held nearly all reported pairs, so 30 more were drawn
   at random from the other qualifying ones.
 
+## Detector health-2: tuning and freeze
+
+- **The benchmark is split by repository, not by pair.** The tuning side is the 12
+  repositories of the first run (picked from the top of the ranking and looked at while
+  the check was built); the held-out side is repositories drawn at random and never used
+  to choose a rule. A split by pair would put tasks of one templated series on both sides
+  and make any rule about series look better than it is. The sides are therefore not
+  halves by count: 931 labeled pairs tune, the random repositories hold out.
+- **One rule was added: a duplicate is a pair, not a family.** A strong pair is reported
+  only when neither item is strongly alike to a third open item. On the tuning side v1's
+  strong line alone reported 97 pairs, of which 5 were the same work and 6 overlapped; with
+  the rule it reports 30, with the same 5 and 6. What it removes are tasks cut from one
+  template, which are alike to many siblings each. The pairs left out stay in `--json`,
+  marked `series`, and the output says how many there are.
+- **The strong line stays where v1 has it.** Reporting from a score of 0.30 with the same
+  rule found 8 of the 13 duplicates of the tuning side instead of 5 and reported 143 pairs
+  instead of 30, more than nine in ten of them different work. Asking that the bodies be
+  alike as well left 10 reported pairs with 3 duplicates among them and lost 2 of the 5;
+  with 13 duplicates to tune on, that difference is noise, and a threshold fitted to it
+  would not be a finding. Neither is in health-2.
+- **No embeddings comparison.** No endpoint was available on the build machine. The ranker
+  is still an argument (`health.Options.Ranker`); the comparison is a second run of
+  `corpus/bench` once an endpoint is named.
+- **"Parent is done" stays a broken link, said in full**: "parent X is done and this is
+  still open". It was 67 of 70 broken-link findings in the first run: not a dangling
+  reference, but work that the closed parent no longer accounts for.
+- **health-2 was committed before the held-out side was measured**, and nothing in it was
+  changed afterwards. The held-out pairs' titles had been read once, when the labelers'
+  disagreements were settled; no detector output was compared with them before the freeze.
+
 ## Dependencies
 
 `modernc.org/sqlite` (BSD-3-Clause), `github.com/spf13/pflag` (BSD-3-Clause),

@@ -13,14 +13,22 @@ import (
 
 // Candidate is a pair of live items the ranker finds alike. Strong means "likely the
 // same work" in the ranker's own terms; the rest are what a looser reading would add,
-// kept for the benchmark and never reported as findings.
+// kept for the benchmark and never reported as findings. Of the strong pairs, those
+// that stand alone are the findings (Reported).
 type Candidate struct {
-	A       string   `json:"a"`
-	B       string   `json:"b"`
-	Score   float64  `json:"score"`
-	Strong  bool     `json:"strong"`
+	A      string  `json:"a"`
+	B      string  `json:"b"`
+	Score  float64 `json:"score"`
+	Strong bool    `json:"strong"`
+	// Series marks a strong pair that is not reported: one of its items is strongly
+	// alike to a third item as well. Two tasks filed for the same work are a pair;
+	// tasks cut from one template are a family, each alike to several others.
+	Series  bool     `json:"series,omitempty"`
 	Reasons []string `json:"reasons,omitempty"`
 }
+
+// Reported says whether the pair is a finding: strong, and no part of a series.
+func (c Candidate) Reported() bool { return c.Strong && !c.Series }
 
 // index is the items in a store of v1's schema, held in memory, which is what a
 // rank.Ranker reads. Building it writes no file.
@@ -153,13 +161,26 @@ func candidates(ctx context.Context, r rank.Ranker, items []Item, ids map[string
 			found[k] = c
 		}
 	}
+	// How many others each item is strongly alike to. More than one, and what looks like
+	// a duplicate is one of a series: on real backlogs most strong pairs are tasks cut
+	// from one template, the same sentence with another module or another date in it.
+	partners := map[string]int{}
+	for _, c := range found {
+		if c.Strong {
+			partners[c.A]++
+			partners[c.B]++
+		}
+	}
 	out := make([]Candidate, 0, len(found))
 	for _, c := range found {
+		c.Series = c.Strong && (partners[c.A] > 1 || partners[c.B] > 1)
 		out = append(out, c)
 	}
 	sort.Slice(out, func(i, j int) bool {
 		a, b := out[i], out[j]
 		switch {
+		case a.Reported() != b.Reported():
+			return a.Reported()
 		case a.Strong != b.Strong:
 			return a.Strong
 		case a.Score != b.Score:

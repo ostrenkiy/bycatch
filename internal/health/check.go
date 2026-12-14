@@ -23,7 +23,7 @@ const (
 
 // Version names the rules, the thresholds and the score formula together. A change to
 // any of them changes it, so that two numbers are compared only when it is the same.
-const Version = "health-1"
+const Version = "health-2"
 
 // The thresholds of the rules.
 const (
@@ -69,8 +69,8 @@ type Report struct {
 	Kinds    []KindResult `json:"kinds"`
 	Top      []Finding    `json:"top"`
 	Findings []Finding    `json:"findings"`
-	// Candidates is every pair the ranker proposed, strong or not. Only the strong ones
-	// are findings.
+	// Candidates is every pair the ranker proposed, strong or not. The findings are the
+	// strong ones that are no part of a series.
 	Candidates []Candidate `json:"candidates"`
 	Skipped    []Skipped   `json:"skipped"`
 	Notes      []string    `json:"notes"`
@@ -116,6 +116,15 @@ func Check(ctx context.Context, b *Backlog, opt Options) (*Report, error) {
 		return nil, err
 	}
 	rep.Candidates = append(rep.Candidates, cands...)
+	series := 0
+	for _, p := range cands {
+		if p.Series {
+			series++
+		}
+	}
+	if series > 0 {
+		rep.Notes = append(rep.Notes, fmt.Sprintf("%d strongly alike pairs are not reported as duplicates: their items are alike to several others, as tasks cut from one template are", series))
+	}
 
 	found := map[string][]Finding{
 		KindDuplicates: c.duplicates(cands),
@@ -180,7 +189,7 @@ func (c *checker) finding(kind string, ids []string, reason, fix string) Finding
 func (c *checker) duplicates(cands []Candidate) []Finding {
 	out := []Finding{}
 	for _, p := range cands {
-		if !p.Strong {
+		if !p.Reported() {
 			continue
 		}
 		reason := "look like the same work"
@@ -314,7 +323,7 @@ func (c *checker) brokenLinks() []Finding {
 			case c.items[p-1].Status == Canceled:
 				broken = append(broken, "parent "+it.Parent+" was canceled")
 			case c.items[p-1].Status == Done:
-				broken = append(broken, "parent "+it.Parent+" is done")
+				broken = append(broken, "parent "+it.Parent+" is done and this is still open")
 			}
 		}
 		for _, d := range it.DependsOn {
