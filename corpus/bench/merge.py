@@ -3,14 +3,19 @@
 
     python3 corpus/bench/merge.py corpus/local/bench
 
-Reads pairs.jsonl, sheet.jsonl, labels-1-*.jsonl and labels-2-*.jsonl in the directory
-and, if it is there, adjudicated.jsonl (one line per pair the two disagreed on, with the
+Reads pairs.jsonl and sheet.jsonl (and more-pairs.jsonl, more-sheet.jsonl when a later
+addition exists), every labels-W-N.jsonl (part N of labeler W) in the directory and, if
+it is there, adjudicated.jsonl (one line per pair the two disagreed on, with the
 label a third reader settled on). Writes:
 
     benchmark.jsonl    every pair with both labels, the proposed label and how it was reached
     disagreements.md   the pairs the two labelers split on, for the third reader
     review.md          a sheet for the owner: every pair proposed as same or overlap, and a
                        seeded sample of the rest, each with a line to confirm or correct
+
+With --check-sheet it writes check-sheet.jsonl instead: for the pairs only one labeler
+has seen, every pair called same or overlap and a seeded sample of those called
+different, for a second labeler.
 
 Every label here is a proposal until the owner has confirmed a part: benchmark.jsonl
 says so in each line ("confirmed": false).
@@ -25,17 +30,48 @@ def lines(path):
         return [json.loads(l) for l in f if l.strip()]
 
 
-def labels(d, who):
-    out = {}
-    for path in sorted(glob.glob(os.path.join(d, "labels-%s-*.jsonl" % who))):
+def labels(d):
+    """Every label in the directory: pair -> {labeler: row}. A file labels-W-N.jsonl is
+    part N of labeler W."""
+    out = collections.defaultdict(dict)
+    for path in sorted(glob.glob(os.path.join(d, "labels-*-*.jsonl"))):
+        who = os.path.basename(path).split("-")[1]
         for row in lines(path):
             lab = str(row.get("label", "")).strip().lower()
             if lab not in LABELS:
                 raise SystemExit("%s: pair %s has the label %r" % (path, row.get("pair"), row.get("label")))
-            if row["pair"] in out:
-                raise SystemExit("%s: pair %s is labeled twice" % (path, row["pair"]))
-            out[row["pair"]] = row
+            if who in out[row["pair"]]:
+                raise SystemExit("%s: pair %s is labeled twice by labeler %s" % (path, row["pair"], who))
+            row["label"] = lab
+            out[row["pair"]][who] = row
     return out
+
+
+def both(d, name):
+    """A file of the first sample and, when it is there, of the later addition."""
+    rows = lines(os.path.join(d, name))
+    more = os.path.join(d, "more-" + name)
+    if os.path.exists(more):
+        rows += lines(more)
+    return rows
+
+
+def check_sheet(d, extra):
+    """For pairs that one labeler has seen: a sheet for a second one, with every pair the
+    first called same or overlap and a seeded sample of those called different."""
+    sheet = {s["pair"]: s for s in both(d, "sheet.jsonl")}
+    got = labels(d)
+    once = {p: next(iter(v.values())) for p, v in got.items() if len(v) == 1}
+    hot = sorted(p for p, r in once.items() if r["label"] != "different")
+    cold = sorted(p for p, r in once.items() if r["label"] == "different")
+    rng = random.Random(20261216)
+    pick = hot + rng.sample(cold, min(extra, len(cold)))
+    rng.shuffle(pick)
+    with open(os.path.join(d, "check-sheet.jsonl"), "w", encoding="utf-8") as f:
+        for p in pick:
+            f.write(json.dumps({"pair": p, "a": sheet[p]["b"], "b": sheet[p]["a"]}, ensure_ascii=False) + "\n")
+    print("check-sheet.jsonl: %d pairs (%d called same or overlap, %d of %d called different)" % (
+        len(pick), len(hot), len(pick) - len(hot), len(cold)))
 
 
 def item(x):
@@ -50,12 +86,12 @@ def item(x):
 
 
 def main(d):
-    pairs = {p["pair"]: p for p in lines(os.path.join(d, "pairs.jsonl"))}
-    sheet = {s["pair"]: s for s in lines(os.path.join(d, "sheet.jsonl"))}
-    one, two = labels(d, "1"), labels(d, "2")
-    missing = [p for p in pairs if p not in one or p not in two]
+    pairs = {p["pair"]: p for p in both(d, "pairs.jsonl")}
+    sheet = {s["pair"]: s for s in both(d, "sheet.jsonl")}
+    got = labels(d)
+    missing = [p for p in pairs if p not in got]
     if missing:
-        raise SystemExit("%d pairs lack a label from one of the labelers, e.g. %s" % (len(missing), missing[:5]))
+        raise SystemExit("%d pairs have no label yet, e.g. %s" % (len(missing), missing[:5]))
     settled = {}
     adj = os.path.join(d, "adjudicated.jsonl")
     if os.path.exists(adj):
@@ -63,14 +99,18 @@ def main(d):
 
     rows, split = [], []
     table = collections.Counter()
+    one, two = {}, {}
     for pid in sorted(pairs):
-        p, a, b = pairs[pid], one[pid], two[pid]
-        table[(a["label"], b["label"])] += 1
+        p = pairs[pid]
+        mine = [got[pid][w] for w in sorted(got[pid])]
         row = {"pair": pid, "repo_n": p["repo_n"], "a": p["a"], "b": p["b"], "stratum": p["stratum"],
                "sources": p["sources"], "ranker_score": p["ranker_score"], "ranker_strong": p["ranker_strong"],
-               "labels": [a["label"], b["label"]], "confirmed": False}
-        if a["label"] == b["label"]:
-            row["label"], row["how"] = a["label"], "both labelers"
+               "labels": [m["label"] for m in mine], "confirmed": False}
+        if len(mine) >= 2:
+            one[pid], two[pid] = mine[0], mine[1]
+            table[(mine[0]["label"], mine[1]["label"])] += 1
+        if len(set(row["labels"])) == 1:
+            row["label"], row["how"] = mine[0]["label"], "both labelers" if len(mine) >= 2 else "one labeler"
         elif pid in settled:
             row["label"], row["how"] = settled[pid]["label"], "third reader"
         else:
@@ -78,12 +118,12 @@ def main(d):
             split.append(pid)
         rows.append(row)
 
-    n = len(rows)
+    n = sum(table.values())
     agree = sum(v for (x, y), v in table.items() if x == y)
     # Cohen's kappa over the three labels.
     pe = sum((sum(v for (x, _), v in table.items() if x == l) / n) * (sum(v for (_, y), v in table.items() if y == l) / n) for l in LABELS)
     kappa = (agree / n - pe) / (1 - pe) if pe < 1 else 1.0
-    print("%d pairs; the two labelers agree on %d (%.1f%%), kappa %.2f" % (n, agree, 100 * agree / n, kappa))
+    print("%d pairs, %d of them seen by two labelers, who agree on %d (%.1f%%), kappa %.2f" % (len(rows), n, agree, 100 * agree / n, kappa))
     print("labeler 1 \\ labeler 2   " + "  ".join("%9s" % l for l in LABELS))
     for x in LABELS:
         print("%-22s " % x + "  ".join("%9d" % table[(x, y)] for y in LABELS))
@@ -96,11 +136,10 @@ def main(d):
     with open(os.path.join(d, "disagreements.md"), "w", encoding="utf-8") as f:
         f.write("# Pairs the two labelers split on\n\n")
         for r in rows:
-            if r["labels"][0] == r["labels"][1]:
+            if len(set(r["labels"])) == 1:
                 continue
             s = sheet[r["pair"]]
-            f.write("## %s — %s / %s%s\n\n" % (r["pair"], r["labels"][0], r["labels"][1],
-                                               "  → " + r["label"] if r["label"] else ""))
+            f.write("## %s — %s%s\n\n" % (r["pair"], " / ".join(r["labels"]), "  → " + r["label"] if r["label"] else ""))
             f.write("1: %s  \n2: %s\n\n" % (one[r["pair"]].get("reason", ""), two[r["pair"]].get("reason", "")))
             f.write(item(s["a"]) + "\n\n" + item(s["b"]) + "\n\n")
 
@@ -129,11 +168,16 @@ def main(d):
             f.write("# %s\n\n" % title)
             for r in group:
                 s = sheet[r["pair"]]
-                f.write("## %s — proposed: %s (%s; labelers said %s / %s)\n\nowner:\n\n" % (
-                    r["pair"], r["label"], r["how"], r["labels"][0], r["labels"][1]))
+                f.write("## %s — proposed: %s (%s; labelers said %s)\n\nowner:\n\n" % (
+                    r["pair"], r["label"], r["how"], " / ".join(r["labels"])))
                 f.write(item(s["a"]) + "\n\n" + item(s["b"]) + "\n\n---\n\n")
     print("\nreview.md: %d pairs for the owner" % (len(hot) + len(strong_diff) + len(other_diff)))
 
 
 if __name__ == "__main__":
-    main(sys.argv[1] if len(sys.argv) > 1 else os.path.join("corpus", "local", "bench"))
+    args = [a for a in sys.argv[1:] if not a.startswith("--")]
+    where = args[0] if args else os.path.join("corpus", "local", "bench")
+    if "--check-sheet" in sys.argv:
+        check_sheet(where, 80)
+    else:
+        main(where)

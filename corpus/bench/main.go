@@ -111,6 +111,7 @@ func main() {
 	clones := flag.String("clones", filepath.Join("corpus", "local", "clones"), "directory of the clones")
 	out := flag.String("out", "", "directory for the benchmark")
 	seed := flag.Uint64("seed", 20261215, "seed of the sample")
+	more := flag.String("more", "", "after a first sample: write every pair of these strata (comma separated) that pairs.jsonl does not hold yet to more-pairs.jsonl and more-sheet.jsonl")
 	flag.Parse()
 	if *run == "" || *out == "" {
 		flag.Usage()
@@ -155,6 +156,13 @@ func main() {
 			rng.Shuffle(len(ps), func(i, j int) { ps[i], ps[j] = ps[j], ps[i] })
 			pool[stratum] = append(pool[stratum], ps)
 		}
+	}
+
+	if *more != "" {
+		if err := writeMore(*out, strings.Split(*more, ","), pool, items, rng); err != nil {
+			fail(err)
+		}
+		return
 	}
 
 	// Draw: one pair from each repository in turn, so that no repository fills a
@@ -539,4 +547,73 @@ func show(it health.Item) shown {
 		s.Criteria = append(s.Criteria, clip(c, 160))
 	}
 	return s
+}
+
+// writeMore writes, for the strata named, every pair of the pool that the first sample
+// left out, numbered on from the first sample's last pair.
+func writeMore(out string, names []string, pool map[string][][]pair, items map[int][]health.Item, rng *rand.Rand) error {
+	have := map[string]bool{}
+	f, err := os.Open(filepath.Join(out, "pairs.jsonl"))
+	if err != nil {
+		return err
+	}
+	n := 0
+	sc := bufio.NewScanner(f)
+	sc.Buffer(make([]byte, 1<<20), 1<<20)
+	for sc.Scan() {
+		var p pair
+		if err := json.Unmarshal(sc.Bytes(), &p); err != nil {
+			f.Close()
+			return err
+		}
+		have[fmt.Sprintf("%d\x00%s\x00%s", p.RepoN, p.A, p.B)] = true
+		n++
+	}
+	f.Close()
+	if err := sc.Err(); err != nil {
+		return err
+	}
+
+	var rest []pair
+	for _, name := range names {
+		name = strings.TrimSpace(name)
+		for _, list := range pool[name] {
+			for _, p := range list {
+				if !have[fmt.Sprintf("%d\x00%s\x00%s", p.RepoN, p.A, p.B)] {
+					p.Stratum = name
+					rest = append(rest, p)
+				}
+			}
+		}
+	}
+	// A fixed order first, so that the shuffle does not depend on how the pool was built.
+	sort.Slice(rest, func(i, j int) bool {
+		a, b := rest[i], rest[j]
+		if a.RepoN != b.RepoN {
+			return a.RepoN < b.RepoN
+		}
+		if a.ia != b.ia {
+			return a.ia < b.ia
+		}
+		return a.ib < b.ib
+	})
+	rng.Shuffle(len(rest), func(i, j int) { rest[i], rest[j] = rest[j], rest[i] })
+	var sheet []sheetRow
+	for i := range rest {
+		p := &rest[i]
+		p.ID = fmt.Sprintf("p%04d", n+i+1)
+		a, b := show(items[p.RepoN][p.ia]), show(items[p.RepoN][p.ib])
+		if rng.IntN(2) == 1 {
+			a, b = b, a
+		}
+		sheet = append(sheet, sheetRow{Pair: p.ID, A: a, B: b})
+	}
+	if err := writeLines(filepath.Join(out, "more-pairs.jsonl"), rest); err != nil {
+		return err
+	}
+	if err := writeLines(filepath.Join(out, "more-sheet.jsonl"), sheet); err != nil {
+		return err
+	}
+	fmt.Printf("%d more pairs of %s\n", len(rest), strings.Join(names, ", "))
+	return nil
 }
