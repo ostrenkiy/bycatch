@@ -124,25 +124,26 @@ Initialise the project and configure the linters.
 
 func TestReadsATaskOfTheCurrentShape(t *testing.T) {
 	dir := tree(t, map[string]string{
-		"backlog/config.yml":                        "project_name: \"Fixture\"\nstatuses: [\"To Do\", \"In Progress\", \"Done\"]\n",
-		"backlog/tasks/task-12 - Export-job.md":     current,
-		"backlog/tasks/task-7 - CLI-set-up.md":      legacy,
-		"backlog/tasks/task-3 - Third.md":           "---\nid: TASK-3\ntitle: Third\nstatus: To Do\n---\n",
-		"backlog/tasks/task-10 - Parent.md":         "---\nid: TASK-10\ntitle: Parent\nstatus: To Do\n---\n",
-		"backlog/tasks/readme.md":                   "About this folder.",
-		"backlog/tasks/notes.md":                    "No frontmatter here.",
-		"backlog/docs/doc-1 - Not-a-task.md":        "---\nid: doc-1\ntitle: A document\n---\n",
-		"backlog/decisions/decision-1 - Not-one.md": "---\nid: decision-1\ntitle: A decision\n---\n",
-		"backlog/archive/drafts/draft-9 - Gone.md":  "---\nid: DRAFT-9\ntitle: Gone\n---\n",
-		"backlog/milestones/m-1 - first.md":         "---\nid: m-1\ntitle: first\n---\n",
-		"backlog/archive/tasks/task-0 - Dropped.md": "---\nid: task-0\ntitle: Dropped\nstatus: To Do\n---\n",
-		"backlog/completed/task-1 - Finished.md":    "---\nid: task-1\ntitle: Finished\nstatus: Done\n---\n",
-		"backlog/drafts/draft-1 - Idea.md":          "---\nid: DRAFT-1\ntitle: An idea\nstatus: To Do\n---\n",
-		"backlog/tasks/task-20 - Folded.md":         "---\nid: TASK-20\ntitle: >-\n  A title long enough that the writer folded it\n  over two lines\nstatus: To Do\n---\n",
-		"backlog/tasks/task-21 - Named-by-file.md":  "---\nstatus: To Do\n---\n",
-		"backlog/tasks/untitled.md":                 "---\ntitle: No id anywhere\n---\n",
-		"backlog/tasks/task-22 - Quoted-status.md":  "---\nid: TASK-22\ntitle: 'It''s quoted'\nstatus: \"Done\"\n---\n",
-		"backlog/tasks/task-23 - Windows.md":        "\xef\xbb\xbf---\r\nid: TASK-23\r\ntitle: Line ends of another system\r\nstatus: To Do\r\n---\r\n\r\n## Description\r\n\r\nText.\r\n",
+		"backlog/config.yml":                         "project_name: \"Fixture\"\nstatuses: [\"To Do\", \"In Progress\", \"Done\"]\n",
+		"backlog/tasks/task-12 - Export-job.md":      current,
+		"backlog/tasks/task-7 - CLI-set-up.md":       legacy,
+		"backlog/tasks/task-3 - Third.md":            "---\nid: TASK-3\ntitle: Third\nstatus: To Do\n---\n",
+		"backlog/tasks/task-10 - Parent.md":          "---\nid: TASK-10\ntitle: Parent\nstatus: To Do\n---\n",
+		"backlog/tasks/readme.md":                    "About this folder.",
+		"backlog/tasks/notes.md":                     "No frontmatter here.",
+		"backlog/docs/doc-1 - Not-a-task.md":         "---\nid: doc-1\ntitle: A document\n---\n",
+		"backlog/decisions/decision-1 - Not-one.md":  "---\nid: decision-1\ntitle: A decision\n---\n",
+		"backlog/archive/drafts/draft-9 - Gone.md":   "---\nid: DRAFT-9\ntitle: Gone\n---\n",
+		"backlog/milestones/m-1 - first.md":          "---\nid: m-1\ntitle: first\n---\n",
+		"backlog/archive/tasks/task-0 - Dropped.md":  "---\nid: task-0\ntitle: Dropped\nstatus: To Do\n---\n",
+		"backlog/archive/tasks/task-2 - Old-done.md": "---\nid: task-2\ntitle: Archived when done\nstatus: Done\n---\n",
+		"backlog/completed/task-1 - Finished.md":     "---\nid: task-1\ntitle: Finished\nstatus: Done\n---\n",
+		"backlog/drafts/draft-1 - Idea.md":           "---\nid: DRAFT-1\ntitle: An idea\nstatus: To Do\n---\n",
+		"backlog/tasks/task-20 - Folded.md":          "---\nid: TASK-20\ntitle: >-\n  A title long enough that the writer folded it\n  over two lines\nstatus: To Do\n---\n",
+		"backlog/tasks/task-21 - Named-by-file.md":   "---\nstatus: To Do\n---\n",
+		"backlog/tasks/untitled.md":                  "---\ntitle: No id anywhere\n---\n",
+		"backlog/tasks/task-22 - Quoted-status.md":   "---\nid: TASK-22\ntitle: 'It''s quoted'\nstatus: \"Done\"\n---\n",
+		"backlog/tasks/task-23 - Windows.md":         "\xef\xbb\xbf---\r\nid: TASK-23\r\ntitle: Line ends of another system\r\nstatus: To Do\r\n---\r\n\r\n## Description\r\n\r\nText.\r\n",
 	})
 	if !(Adapter{}).Find(dir) {
 		t.Fatal("the backlog folder is not found")
@@ -178,7 +179,7 @@ func TestReadsATaskOfTheCurrentShape(t *testing.T) {
 		t.Fatalf("legacy task: created %v, depends on %v", old.Created, old.DependsOn)
 	}
 
-	for id, st := range map[string]health.Status{"task-0": health.Canceled, "task-1": health.Done, "TASK-22": health.Done, "TASK-3": health.Open} {
+	for id, st := range map[string]health.Status{"task-0": health.Canceled, "task-2": health.Done, "task-1": health.Done, "TASK-22": health.Done, "TASK-3": health.Open} {
 		if got := item(t, b, id).Status; got != st {
 			t.Errorf("%s is %s, want %s", id, got, st)
 		}
@@ -198,7 +199,7 @@ func TestReadsATaskOfTheCurrentShape(t *testing.T) {
 	if got := item(t, b, "TASK-23"); got.Title != "Line ends of another system" || got.Body != "Text." {
 		t.Errorf("file with a byte order mark and CRLF: %+v", got)
 	}
-	if len(b.Items) != 11 {
+	if len(b.Items) != 12 {
 		t.Errorf("%d items: documents, decisions, milestones, archived drafts and readme files are not tasks", len(b.Items))
 	}
 	var skipped []string

@@ -22,3 +22,6 @@
 
 # corpus runs: clones, repo lists and per-repo results hold other people's content
 /corpus/local/
+
+# Python bytecode of the corpus scripts
+__pycache__/

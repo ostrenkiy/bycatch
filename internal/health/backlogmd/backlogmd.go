@@ -377,7 +377,11 @@ func parseTask(src, file string, at place, cfg config) (it health.Item, parent s
 	case inCompleted:
 		it.Status = health.Done
 	case inArchive:
-		it.Status = health.Canceled
+		// Archived before it was finished, unless its status line says it was done:
+		// older versions of the tool archived finished tasks here too.
+		if it.Status = status(f.text("status"), cfg); it.Status != health.Done {
+			it.Status = health.Canceled
+		}
 	case inDrafts:
 		it.Status, it.Shelved = health.Open, true
 	default:
