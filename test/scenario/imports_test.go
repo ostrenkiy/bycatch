@@ -34,7 +34,7 @@ import (
 var importsCore = []string{
 	"internal/core", "internal/store", "internal/rank", "internal/seed", "internal/setup", "internal/project", "internal/api",
 	// The health check: "The check itself makes no model calls and no network calls."
-	"internal/health", "internal/health/backlogmd", "internal/health/tqstore",
+	"internal/health", "internal/health/backlogmd", "internal/health/beads", "internal/health/tqstore",
 }
 
 // importsDriver is the SQLite driver. DESIGN section 1: "Third-party modules:

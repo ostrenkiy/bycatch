@@ -391,6 +391,17 @@ departs from that brief or settles what the brief left open:
   ("Won't Do" is canceled), then by its place between the first and last column. A task in
   `completed/` is done and one in `archive/tasks/` is canceled whatever its status line
   says; a draft resolves as a link target and is otherwise left alone.
+- **Beads is read from `.beads/issues.jsonl`, not through `bd`.** A clone has no database,
+  and the command that makes one writes into the clone and may use the network; the file
+  is what a clone holds, for `bd` and for `br`. Wisps, templates, pinned issues and the
+  machinery's own records (agents, roles, messages, gates, molecules) are not backlog work
+  and are left out. A line that is not an issue is listed as skipped by its number.
+- **Beads statuses:** `open` is open and `in_progress` (and `hooked`, on an agent's hook)
+  under way; `blocked`, `deferred` and a project's own statuses are open, as in
+  Backlog.md: nobody is working on them; `closed` is done; a deleted issue (`tombstone`)
+  is read as canceled, so a link to it reads as dropped, not missing; a `br` draft is
+  shelved. Priority 0 to 4 reads as 1 to 5; only `blocks` edges are dependencies, and a
+  `parent-child` edge (or a hierarchical id, `bd-a3f8.1`) names the parent.
 - **The corpus runner is a program of its own** (`corpus/run`), not a command: it starts
   git and uses the network, which nothing in the binary does. It counts ages to the day of
   each repository's last commit, so a backlog is judged as it stood when someone last

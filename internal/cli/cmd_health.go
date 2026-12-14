@@ -16,6 +16,7 @@ import (
 	"github.com/ostrenkiy/tq/internal/brand"
 	"github.com/ostrenkiy/tq/internal/health"
 	"github.com/ostrenkiy/tq/internal/health/backlogmd"
+	"github.com/ostrenkiy/tq/internal/health/beads"
 	"github.com/ostrenkiy/tq/internal/health/tqstore"
 	"github.com/ostrenkiy/tq/internal/project"
 )
@@ -47,10 +48,10 @@ repository in DIR (default: here), changes nothing, and prints a score from
   stalled             in progress and unchanged for 14 days or more
   broken links        a parent or dependency that is gone or canceled
   priority-pile-up    too large a share of open items at the top priority
-Needs no setup; reads Backlog.md folders and {cmd} stores; makes no model
-call and no network call. Findings are likely, not certain.
+Needs no setup; reads Backlog.md folders, Beads exports and {cmd} stores;
+no model call, no network call. Findings are likely, not certain.
 
-  --store NAME   backlog.md or {cmd}, when a repository has both
+  --store NAME   backlog.md, beads or {cmd}, when a repository has several
   --as-of DATE   count ages to this day (YYYY-MM-DD) instead of today
   --limit N      show the N most important findings (default 5)
   --explain      print the score formula and the rules, and read nothing
@@ -62,7 +63,7 @@ examples:
 
 // healthAdapters are the stores the check can read, in the order they are looked for.
 func healthAdapters(c *Context) []health.Adapter {
-	return []health.Adapter{backlogmd.Adapter{}, healthOwn{c}}
+	return []health.Adapter{backlogmd.Adapter{}, beads.Adapter{}, healthOwn{c}}
 }
 
 func runHealth(c *Context) error {
@@ -167,7 +168,7 @@ func healthFind(c *Context, dir, want string) (health.Adapter, string, error) {
 	if want != "" {
 		e = api.Errorf(api.CodeNotFound, "no %s backlog in %s or in a directory above it", want, quote(dir))
 	}
-	return nil, "", e.Hint("looked for a Backlog.md folder (backlog/ with tasks/ in it) and for %s", brand.ProjectFile()).
+	return nil, "", e.Hint("looked for a Backlog.md folder (backlog/ with tasks/ in it), for %s and for %s", beads.File, brand.ProjectFile()).
 		Hint("run it inside the repository, or name the directory: %s", brand.Cmd("health", "DIR"))
 }
 

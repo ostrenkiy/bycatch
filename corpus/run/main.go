@@ -32,6 +32,7 @@ import (
 
 	"github.com/ostrenkiy/tq/internal/health"
 	"github.com/ostrenkiy/tq/internal/health/backlogmd"
+	"github.com/ostrenkiy/tq/internal/health/beads"
 )
 
 // repo is one line of the list.
@@ -213,6 +214,8 @@ func check(ctx context.Context, store, dir string) (commit string, rep *health.R
 	switch store {
 	case "backlogmd", "backlog.md":
 		adapter = backlogmd.Adapter{}
+	case "beads":
+		adapter = beads.Adapter{}
 	default:
 		return stamp, nil, fmt.Errorf("no adapter for store %q", store)
 	}

@@ -72,18 +72,20 @@ medians of 16 to 40 ms there. To close: run `make bench` on slower hardware and 
 
 ## Health check: open
 
-**No Beads adapter yet.** The brief asks for one "if it can read through the `bd` command
-line". Checked against Beads 1.4.0 on 2026-12-14 (sources, not a run): the data lives in a
-Dolt database under `.beads/embeddeddolt/`, which git ignores; a fresh clone has no
-database, `bd` then answers "Database not initialized" and `bd bootstrap` writes into the
-clone and may fetch from the network. So `bd` can read a repository on the machine where
-its database lives, and cannot read someone else's clone without changing it. What a clone
-does contain, in many public repositories, is `.beads/issues.jsonl`: the committed data of
-the Rust port (`br`), and an optional export of `bd` that can lag its database. Assumed for
-now: Beads is left out of the first run. Planned: an adapter that reads
-`.beads/issues.jsonl` as a file (covers public repositories, with the lag stated as a
-limit), and reading through `bd list --json --all --limit 0 --readonly` where a database
-exists. `bd` is not installed on the build machine; installing it needs the owner's word.
+**Beads is read from its committed file, not through `bd`.** The brief asks for an adapter
+"if it can read through the `bd` command line". Checked against Beads 1.4.0 on 2026-12-14
+(sources, not a run): the data lives in a Dolt database under `.beads/embeddeddolt/`, which
+git ignores, so a clone has no database; `bd` then answers "Database not initialized", and
+`bd bootstrap` writes into the clone and may fetch from the network. `bd` is not installed
+on the build machine either, and installing it needs the owner's word. So `health` reads
+`.beads/issues.jsonl` as a file and runs nothing. For the Rust port (`br`) and for `bd`
+before 0.50 that file is the data itself. For `bd` today it is an export the project opts
+into: it can lag the database indefinitely (it is refreshed only on some writes and
+commits), and by default it leaves out wisps, templates, memories and the machinery's own
+records (agents, roles, messages), which the adapter would leave out anyway. Assumed: a
+report on a `bd` repository is a report on its last export. To close: read through
+`bd list --json --all --limit 0 --readonly` where a database exists, once `bd` may be
+installed.
 
 **No embeddings comparison yet.** No embeddings endpoint is configured on the build machine
 (no key in the environment, no local model server). The ranker sits behind `rank.Ranker`,

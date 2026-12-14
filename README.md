@@ -440,17 +440,20 @@ stalled             task-5  "Paginate the audit log endpoint"
 …
 ```
 
-It needs no setup: no `tq init`, no project file, no store. It reads two kinds of store
-today, each through an adapter that turns the store's records into the same normalized
-items, so the rules never see a format:
+It needs no setup: no `tq init`, no project file, no store. It reads three kinds of
+store today, each through an adapter that turns the store's records into the same
+normalized items, so the rules never see a format:
 
 | Store | What is read | How |
 | --- | --- | --- |
 | Backlog.md | the task files under `backlog/` (or `.backlog/`, or the folder a root `backlog.config.yml` names): `tasks/`, `completed/`, `archive/tasks/`, `drafts/` | files only; the Backlog.md tool is not needed and not run |
+| Beads | the committed `.beads/issues.jsonl`, of `bd` or of its Rust port `br` | the file only; `bd` and `br` are not run and no database is opened |
 | tq | the project's store on this machine | the store file opened read-only; no claim is released or renewed, and no store is created when there is none |
 
-Beads is not read yet; `PROBLEMS.md` says why and what is planned. With both stores in
-one repository, `--store backlog.md` or `--store tq` picks one.
+For Beads the file is the data itself for `br` and for `bd` before 0.50, and an export
+of the database for `bd` today, which can lag it; `PROBLEMS.md` says what that costs.
+With more than one store in one repository, `--store backlog.md`, `--store beads` or
+`--store tq` picks one.
 
 **The seven findings.** "Open" means open or in progress.
 

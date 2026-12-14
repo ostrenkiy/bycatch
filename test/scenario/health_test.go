@@ -317,3 +317,74 @@ func TestHealthWhichBacklog(t *testing.T) {
 	a.Run("health", "--as-of", "yesterday").Exit(api.ExitUsage)
 	a.Run("health", filepath.Join(empty, "missing")).Exit(api.ExitNotFound)
 }
+
+// A repository that commits a Beads file, invented for this test, and nothing else of
+// Beads: no database, and no bd to run. The check reads the file, tells deleted issues
+// from missing ones, skips a line it cannot read, and leaves every file as it was.
+func TestHealthReadsABeadsFileAndChangesNothing(t *testing.T) {
+	w := tqtest.NewWorld(t, tqtest.Local)
+	a := w.Actor("claude-code", "agent", "sess-a")
+	repo := filepath.Join(t.TempDir(), "repo")
+	described := `"description":"Webhook deliveries are signed with a key that has not changed since the service started.","acceptance_criteria":"- [ ] deliveries signed with the old key are refused\n- [ ] the new key is in the vault"`
+	lines := []string{
+		`{"_schema":"beads-jsonl/1"}`,
+		`{"_type":"issue","id":"bx-1","title":"Rotate the webhook signing key",` + described + `,"status":"open","priority":1,"created_at":"2026-12-01T09:00:00Z","updated_at":"2026-12-01T09:00:00Z"}`,
+		`{"_type":"issue","id":"bx-2","title":"Clean up","status":"open","priority":2,"created_at":"2026-12-02T09:00:00.5-05:00","updated_at":"2026-12-02T09:00:00.5-05:00"}`,
+		`{"_type":"issue","id":"bx-3","title":"Paginate the audit log endpoint",` + described + `,"status":"in_progress","priority":2,"created_at":"2026-05-01T09:00:00Z","updated_at":"2026-06-01T09:00:00Z"}`,
+		`not json at all`,
+		`{"_type":"issue","id":"bx-4","title":"Cache avatars at the edge",` + described + `,"status":"blocked","priority":3,"created_at":"2026-12-03T09:00:00Z","updated_at":"2026-12-03T09:00:00Z","dependencies":[{"issue_id":"bx-4","depends_on_id":"bx-5","type":"blocks"},{"issue_id":"bx-4","depends_on_id":"bx-6","type":"blocks"}]}`,
+		`{"id":"bx-5","title":"Deleted","status":"tombstone","priority":2,"created_at":"2026-11-01T09:00:00Z","updated_at":"2026-11-02T09:00:00Z"}`,
+		`{"_type":"issue","id":"bx-6","title":"Trim debug logging","status":"closed","priority":2,"created_at":"2026-11-01T09:00:00Z","updated_at":"2026-11-03T09:00:00Z"}`,
+		`{"_type":"issue","id":"bx-7","title":"A wisp","ephemeral":true,"status":"open"}`,
+	}
+	files := map[string]string{
+		".beads/issues.jsonl": strings.Join(lines, "\n") + "\n",
+		".beads/config.yaml":  "issue-prefix: bx\n",
+		"README.md":           "# A repository\n",
+	}
+	for name, text := range files {
+		path := filepath.Join(repo, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	before := healthSnapshot(t, repo)
+
+	var rep health.Report
+	a.JSON(&rep, "health", repo, "--json", "--as-of", "2026-12-14").OK()
+	if rep.Store != "beads" || rep.Path != ".beads/issues.jsonl" || rep.Items != 6 || rep.Open != 4 {
+		t.Fatalf("report head: %+v", rep)
+	}
+	found := map[string][]string{}
+	for _, f := range rep.Findings {
+		found[f.Kind] = append(found[f.Kind], strings.Join(f.IDs, "~"))
+	}
+	want := map[string][]string{
+		health.KindNoCriteria: {"bx-2"},
+		health.KindVague:      {"bx-2"},
+		health.KindStalled:    {"bx-3"},
+		health.KindBrokenLink: {"bx-4"},
+	}
+	for kind, ids := range want {
+		if !slices.Equal(found[kind], ids) {
+			t.Errorf("%s: got %v, want %v", kind, found[kind], ids)
+		}
+	}
+	if len(found) != len(want) {
+		t.Errorf("findings by kind: %v", found)
+	}
+	for _, f := range rep.Findings {
+		if f.Kind == health.KindBrokenLink && (!strings.Contains(f.Reason, "bx-5") || strings.Contains(f.Reason, "missing")) {
+			t.Errorf("a deleted issue reads as missing: %+v", f)
+		}
+	}
+	if len(rep.Skipped) != 1 || rep.Skipped[0].What != "line 5" {
+		t.Errorf("skipped: %+v", rep.Skipped)
+	}
+	a.Run("health", repo, "--store", "beads").OK()
+
+	healthUntouched(t, "the repository", before, healthSnapshot(t, repo))
+}
