@@ -98,11 +98,20 @@ pairs: every pair proposed as same or overlap and a sample of the rest) or a par
 and the corrections are merged with `corpus/bench/merge.py` before the report leaves draft.
 
 **The duplicate finding is right about one time in three and finds about one duplicate
-in five.** Measured on the held-out side (see `DECISIONS.md`, "The first report run"). What
+in four.** Measured on the held-out side (see `DECISIONS.md`, "Detector health-3"). What
 it misses are two reports of one thing in different words; what it wrongly reports are
 related tasks with nearly the same title. A lexical ranker will not get much further; the
-comparison with an embeddings ranker is the open experiment. One known loss of the pair
-rule: a task filed twice under the same title, where both copies are alike to a third.
+comparison with an embeddings ranker is the open experiment (backlog task T-18, which
+waits for the owner to name an endpoint).
+
+**One rule of health-3 was written after the held-out side had been seen.** The pair rule
+of health-2 dropped a task filed twice under one title where both copies were alike to a
+third; health-3 reports a title carried by exactly two open items. The tuning side had no
+such case, so the rule was prompted by the held-out one, and one of the five duplicates
+found there is that pair: 4 of 18 is the clean figure, 5 of 18 the figure of the version
+in use. The rule let no other pair through on the 90 held-out or the 50 Beads
+repositories. Assumed: saying so in the report is enough. To close: measure health-3 on
+repositories drawn after its freeze, which needs labels for a new pool.
 
 **Beads: what is not read.** 29 qualifying repositories keep one file per issue in
 `.beads/issues/` and no `issues.jsonl`; they are not read. Recall of the duplicate finding

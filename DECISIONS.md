@@ -541,7 +541,22 @@ Two things the first report run left open (backlog task T-19), settled on the tu
   held-out side, so recovering it there is no evidence. What the held-out measurement
   can still show is what else the rule lets through, and the Beads sample, where no
   rule was ever chosen, shows the same.
-- **health-3 was committed before either was measured with it.**
+- **health-3 was committed before either was measured with it** (commit `acf9788`).
+- **Held-out result for health-3**: 14 pairs reported in 90 repositories: 5 the same work
+  (36%, 95% interval 16% to 61%), 3 overlapping, 6 different; 5 of 18 known duplicates
+  found (28%, 12% to 51%). Against health-2 that is one pair more, the one the rule was
+  written for, and nothing else: every reported pair had a label already. The pair rule
+  now withholds 7 strong pairs there, 4 different and 3 overlapping, and no duplicate.
+  Beads, 50 repositories: the same 18 reported pairs as before (6 the same work, 5
+  overlapping, 7 different). Over the three sets 7 reported pairs have equal titles, and
+  6 of them are the same work.
+- **The report run was redone with health-3** and `corpus/report/aggregate.json`, the
+  draft and the README carry its numbers: 32 pairs reported over the 140 repositories, 11
+  the same work, 8 overlapping, 13 different. The numbers under "The first report run"
+  above are those of health-2 and stay as the record of that version.
+- **The embeddings comparison cannot change this version.** The brief rules out
+  embeddings as the default, so the comparison (backlog task T-18) adds a second row to
+  the report's table and leaves health-3 and its run as they are.
 
 ## Dependencies
 

@@ -1,5 +1,5 @@
 {
-  "version": "health-2",
+  "version": "health-3",
   "listed": 140,
   "checked": 140,
   "counted": 78,
@@ -103,7 +103,7 @@
   },
   "totals": {
     "broken-link": 57,
-    "likely-duplicates": 60,
+    "likely-duplicates": 62,
     "no-criteria": 2114,
     "priority-pile-up": 168,
     "stalled": 448,
@@ -113,10 +113,10 @@
   "total_open": 4586,
   "candidates": 20204,
   "strong_candidates": 40,
-  "reported_pairs": 30,
+  "reported_pairs": 31,
   "by_store": {
     "backlogmd": {
-      "version": "health-2",
+      "version": "health-3",
       "listed": 90,
       "checked": 90,
       "counted": 50,
@@ -147,7 +147,7 @@
         "n": 50,
         "min": 53,
         "q1": 73.25,
-        "median": 80.5,
+        "median": 79.5,
         "q3": 95.75,
         "max": 100,
         "non_zero": 50
@@ -168,7 +168,7 @@
           "q1": 0,
           "median": 0,
           "q3": 0,
-          "max": 0.0784313725490196,
+          "max": 0.09803921568627451,
           "non_zero": 7
         },
         "no-criteria": {
@@ -219,7 +219,7 @@
       },
       "totals": {
         "broken-link": 36,
-        "likely-duplicates": 26,
+        "likely-duplicates": 28,
         "no-criteria": 512,
         "priority-pile-up": 168,
         "stalled": 278,
@@ -229,10 +229,10 @@
       "total_open": 2465,
       "candidates": 10134,
       "strong_candidates": 21,
-      "reported_pairs": 13
+      "reported_pairs": 14
     },
     "beads": {
-      "version": "health-2",
+      "version": "health-3",
       "listed": 50,
       "checked": 50,
       "counted": 28,

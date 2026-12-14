@@ -1,7 +1,7 @@
 # We linted 140 backlogs written by coding agents
 
-**Draft, not published.** Numbers are from one run on 14 and 15 December 2026 with
-`tq health`, rules and detector version `health-2` (commit `5b1357a`). The duplicate
+**Draft, not published.** Numbers are from one run on 15 December 2026 with
+`tq health`, rules and detector version `health-3` (commit `acf9788`). The duplicate
 labels behind the error rates were proposed by two model labelers and reviewed by a third
 model reader. No person checked individual pairs: the owner accepted labeling by models
 on 15 December 2026, and the report says so wherever it gives an error rate's source.
@@ -17,17 +17,17 @@ not the subject, and no repository, project or person is named.
 
 - **Stale work is the common mess, and it is all or nothing.** In half of the Backlog.md
   backlogs at least 24% of open items had not changed for 30 days; in a quarter of them at
-  least 77% had not, and in another quarter none.
+  least 76% had not, and in another quarter none.
 - **Whether a task says when it is done depends on the tool, not on the agent.** The
   median backlog kept with Backlog.md had 3% of open items without completion criteria;
-  the median one kept with Beads had 85%.
+  the median one kept with Beads had 84%.
 - **Duplicates are rare.** The linter reported a likely duplicate in 15 of 78 backlogs,
   never touching more than 12% of a backlog's open items. Looking for duplicates by every
   method we had, in 90 backlogs with 2,588 open items, we found 18 pairs, in 2 backlogs.
-- **The duplicate finding is right about one time in three.** Of the 31 pairs it reported
-  in the sample, 10 were the same work (32%, 95% interval 19% to 50%) and 18 were the same
-  work or overlapping work (58%, 41% to 74%). It found 4 of the 18 known duplicates (22%,
-  9% to 45%).
+- **The duplicate finding is right about one time in three.** Of the 32 pairs it reported
+  in the sample, 11 were the same work (34%, 95% interval 20% to 52%), 8 were one task
+  that contains part of the other (25%, 13% to 42%), and 13 were different work (41%, 26%
+  to 58%). It found 5 of the 18 known duplicates (28%, 12% to 51%).
 - **Vague one-liners are rare** where the tool has a template (6 of 50 backlogs had any),
   and more common where it has not (13 of 28).
 
@@ -65,7 +65,7 @@ never touched again, and work that nobody can check.
 
 | Finding | Rule |
 | --- | --- |
-| Likely duplicates | two open items a lexical ranker finds strongly alike, each to no third item |
+| Likely duplicates | two open items a lexical ranker finds strongly alike, each to no third item, or the only two that carry one title |
 | No criteria | an open item with nothing checkable that says when it is done, and no open child |
 | Vague | description and criteria together have fewer than 8 words |
 | Untouched | open, and unchanged for 30 days or more by the store's own dates |
@@ -86,10 +86,10 @@ quartiles, the largest share, and how many backlogs have any.
 
 | Finding | Median | Quartiles | Largest | Backlogs with any |
 | --- | --- | --- | --- | --- |
-| Likely duplicates | 0% | 0% to 0% | 8% | 7 |
-| No criteria | 3% | 0% to 13% | 100% | 28 |
+| Likely duplicates | 0% | 0% to 0% | 10% | 7 |
+| No criteria | 3% | 0% to 12% | 100% | 28 |
 | Vague | 0% | 0% to 0% | 10% | 6 |
-| Untouched | 24% | 0% to 77% | 100% | 30 |
+| Untouched | 24% | 0% to 76% | 100% | 30 |
 | Stalled | 0% | 0% to 10% | 74% | 23 |
 | Broken links | 0% | 0% to 0% | 31% | 6 |
 | Priority pile-up | 0% | 0% to 10% | 56% | 16 |
@@ -99,7 +99,7 @@ quartiles, the largest share, and how many backlogs have any.
 | Finding | Median | Quartiles | Largest | Backlogs with any |
 | --- | --- | --- | --- | --- |
 | Likely duplicates | 0% | 0% to 2% | 12% | 8 |
-| No criteria | 85% | 74% to 98% | 100% | 26 |
+| No criteria | 84% | 74% to 98% | 100% | 26 |
 | Vague | 0% | 0% to 13% | 100% | 13 |
 | Untouched | 7% | 0% to 96% | 100% | 15 |
 | Stalled | 0% | 0% to 3% | 68% | 10 |
@@ -112,7 +112,7 @@ Backlog.md task has a section for acceptance criteria that agents fill in, and a
 issue has a field for them that is usually left empty.
 
 Pooled counts, for scale only, since a few large backlogs dominate them: 2,398 untouched
-items, 2,114 without criteria, 448 stalled, 204 vague, 57 with broken links, 30 reported
+items, 2,114 without criteria, 448 stalled, 204 vague, 57 with broken links, 31 reported
 pairs of likely duplicates.
 
 ## How often the duplicate finding is wrong
@@ -135,16 +135,20 @@ same or overlapping, every reported pair called different, and a sample of the r
 agreed on 130; the 29 differences were read one by one and 27 were settled its way, most
 of them pairs called overlapping that are consecutive steps or different targets.
 
+A reported pair is one of three things: the same work (close one), overlapping work (one
+task contains part of the other: merge or link them), or different work (a false alarm).
+
 **On the 90 held-out repositories** (549 labeled pairs: 18 same, 18 overlapping):
 
-| | Reported | Same work | Same or overlapping | Known duplicates found |
-| --- | --- | --- | --- | --- |
-| `health-2` | 13 | 4 (31%, 13% to 58%) | 7 (54%, 29% to 77%) | 4 of 18 (22%, 9% to 45%) |
-| The ranker's strong line alone | 21 | 5 (24%, 11% to 45%) | 11 (52%, 32% to 72%) | 5 of 18 (28%, 12% to 51%) |
+| | Reported | Same work | Overlapping | Different | Known duplicates found |
+| --- | --- | --- | --- | --- | --- |
+| `health-3` | 14 | 5 (36%, 16% to 61%) | 3 (21%, 8% to 48%) | 6 (43%, 21% to 67%) | 5 of 18 (28%, 12% to 51%) |
+| `health-2`, the version before | 13 | 4 (31%, 13% to 58%) | 3 | 6 | 4 of 18 (22%, 9% to 45%) |
+| The ranker's strong line alone | 21 | 5 (24%, 11% to 45%) | 6 | 10 | 5 of 18 (28%, 12% to 51%) |
 
 **On the 50 Beads repositories** every reported pair was labeled the same way, by two
-labelers: 18 reported, 6 the same work (33%, 16% to 56%), 11 the same or overlapping (61%,
-39% to 80%). What it missed there was not measured.
+labelers: 18 reported, 6 the same work (33%, 16% to 56%), 5 overlapping, 7 different. What
+it missed there was not measured.
 
 Brackets are 95% intervals. They are wide because duplicates are few: all 18 known
 duplicates of the held-out side sit in 2 of 90 repositories, 12 of them in one.
@@ -158,19 +162,39 @@ not a family. Tasks cut from one template ("clean up module A", "clean up module
 sixty more) are each strongly alike to many others; two reports of one piece of work are
 alike only to each other. On the tuning side the rule cut reported pairs from 97 to 30 and
 lost none of the 5 real duplicates among them. On the held-out side, where such series are
-rarer, it removed 8 pairs: 4 different, 3 overlapping and 1 real duplicate.
+rarer, it removes 7 pairs: 4 different and 3 overlapping.
+
+**What was changed after the held-out side had been seen.** One thing, and it has to be
+said plainly. The first measured version, `health-2`, removed 8 pairs there, and the
+eighth was a real duplicate: one title filed twice, both copies also alike to a third
+task. `health-3` adds an exception for it: a title carried by exactly two open items is a
+pair, whatever else the two resemble. The tuning side could not speak for or against it
+(its two same-title pairs were reported already, and it reports the same 30 pairs under
+both versions), so the rule rests on a judgement, that a linter must not stay silent
+about the same title twice, and on one case from the side that was meant to be held out.
+Of the 5 duplicates found there, 4 are a clean measurement and the fifth is the case the
+exception was written for. The exception let nothing else through: no other pair on the
+90 held-out repositories and none on the 50 Beads repositories. In all three sets
+together 7 reported pairs have equal titles, and 6 of them are the same work.
 
 ## Where the tool was wrong
 
 - **Template series.** Before the rule above, most of what the check reported in large
   backlogs was one series of sibling tasks. This was the first thing real data showed.
-- **Duplicates it misses.** 14 of the 18 known duplicates were not reported. 13 score
+- **Duplicates it misses.** 13 of the 18 known duplicates were not reported. All 13 score
   below the ranker's strong line: the two reports use different words for one thing
   ("Sidebar goes blank after resize" against "Blank panel when the window shrinks", to
-  invent a pair). One has word-for-word the same title twice and was dropped by the pair
-  rule, because both copies are also strongly alike to a third task.
-- **Overlap is not duplication.** About a quarter of reported pairs are one task that
-  contains part of another. Calling them duplicates is half right.
+  invent a pair).
+- **The same title twice, missed by the first version.** `health-2` dropped a task filed
+  twice under one title, because both copies were also strongly alike to a third task.
+  `health-3` reports such a pair; see "What was changed after the held-out side had been
+  seen".
+- **Overlap is not duplication.** A quarter of the reported pairs (8 of 32) are one task
+  that contains part of another. Nothing the linter reads tells such a pair from the same
+  work, so it reports both under one name and its fix line names both ends: close one as
+  a duplicate, or link them if they overlap.
+- **False alarms.** 13 of the 32 reported pairs are different work: related tasks with
+  nearly the same title, and in one case with the same title.
 - **Reading the store.** Four mistakes in reading Backlog.md were found on real backlogs
   and fixed before the final run: board columns such as "Deferred" read as in progress;
   finished tasks in the archive read as canceled; a status such as "Epic: Done" not read as

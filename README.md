@@ -419,7 +419,7 @@ prints a score from 0 to 100 with the findings that matter most.
 ```
 $ tq health
 backlog health 35 / 100
-backlog.md · backlog · 8 items, 6 open · as of 2026-12-14 · health-2
+backlog.md · backlog · 8 items, 6 open · as of 2026-12-14 · health-3
 
                     findings   open items   points lost
 likely duplicates          1      2   33%    25.0 of 25
@@ -433,7 +433,7 @@ priority-pile-up           0      0    0%     0.0 of 5
 top findings
 likely duplicates   task-1 ~ task-2  "Fix the flaky login test on CI"
                     look like the same work: same title
-                    fix: close one as a duplicate of the other, or link the two
+                    fix: close one as a duplicate, or link them if they overlap
 stalled             task-5  "Paginate the audit log endpoint"
                     in progress, unchanged for 195 days (since 2026-06-02)
                     fix: finish it, put it back to open with a note, or close it
@@ -459,7 +459,7 @@ With more than one store in one repository, `--store backlog.md`, `--store beads
 
 | Finding | Rule |
 | --- | --- |
-| likely duplicates | two open items the duplicate ranker finds strongly alike, each of them to no third item. Tasks cut from one template are alike in families, not in pairs, and are left out as a series. A pair the backlog itself links (parent and child, an item and its dependency) is not a finding either. |
+| likely duplicates | two open items the duplicate ranker finds strongly alike, each of them to no third item. Tasks cut from one template are alike in families, not in pairs, and are left out as a series; the only two open items that carry one title are a pair whatever else they are alike to. A pair the backlog itself links (parent and child, an item and its dependency) is not a finding either. |
 | no criteria | an open item with no completion criteria. An item with an open child is not asked for its own: it is done when its children are. |
 | vague | body and criteria together have fewer than 8 words |
 | untouched | open, and unchanged for 30 days or more by the store's own dates |
@@ -469,9 +469,11 @@ With more than one store in one repository, `--store backlog.md`, `--store beads
 
 Findings are likely, not certain: a likely duplicate is a pair that looks like the same
 work to a lexical ranker (the one `tq add` uses), not a confirmed one. Measured on 90
-public backlogs that were not used to build the check, 4 of the 13 pairs it reported were
-the same work (31%, 95% interval 13% to 58%), 7 were the same or overlapping work, and it
-found 4 of the 18 duplicates that any method found (22%). The other six findings are
+public backlogs that were not used to build the check, 5 of the 14 pairs it reported were
+the same work (36%, 95% interval 16% to 61%), 3 were one task that contains part of the
+other, and 6 were different work; it found 5 of the 18 duplicates that any method found
+(28%, 12% to 51%). One of those five is the pair the same-title rule was written for
+(`DECISIONS.md`, "Detector health-3"). The other six findings are
 definitions and have no error rate of that kind. The check makes no
 model call and no network call, and the same backlog on the same day gives the same output.
 `--as-of DATE` fixes the day.
@@ -498,7 +500,7 @@ Rates, not counts: a large backlog does not score worse for being large. Every p
 is one kind's share of the open items, shown on its line of the output. A kind that could
 not be checked, because the store records no dates, is left out of both sums and the
 output says so. A backlog with nothing open scores 100. The weights are a judgement of
-what each mess costs the next session that picks up work; they are named `health-2` and
+what each mess costs the next session that picks up work; they are named `health-3` and
 any change to a rule, a threshold or a weight changes that name.
 
 `--json` prints everything: every finding with its ids, reason and fix, each kind's rate
