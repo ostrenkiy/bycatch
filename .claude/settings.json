@@ -1,0 +1,52 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "command -v tq >/dev/null 2>&1 && tq hook session-start --harness claude-code || true",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "SessionEnd": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "command -v tq >/dev/null 2>&1 && tq hook session-end --harness claude-code || true",
+            "timeout": 5
+          }
+        ]
+      }
+    ]
+  },
+  "permissions": {
+    "allow": [
+      "Bash(tq prime *)",
+      "Bash(tq add *)",
+      "Bash(tq claim *)",
+      "Bash(tq show *)",
+      "Bash(tq note *)",
+      "Bash(tq update *)",
+      "Bash(tq done *)",
+      "Bash(tq reopen *)",
+      "Bash(tq cancel *)",
+      "Bash(tq ask *)",
+      "Bash(tq answer *)",
+      "Bash(tq ready *)",
+      "Bash(tq groom *)",
+      "Bash(tq query *)"
+    ]
+  },
+  "sandbox": {
+    "filesystem": {
+      "allowWrite": [
+        "~/Library/Application Support/tq/tq-d477",
+        "~/.local/share/tq/tq-d477"
+      ]
+    }
+  }
+}

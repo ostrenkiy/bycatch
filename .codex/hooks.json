@@ -1,0 +1,26 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "command -v tq >/dev/null 2>&1 && tq hook session-start --harness codex || true",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "SessionEnd": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "command -v tq >/dev/null 2>&1 && tq hook session-end --harness codex || true",
+            "timeout": 3
+          }
+        ]
+      }
+    ]
+  }
+}
