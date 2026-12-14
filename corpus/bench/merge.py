@@ -118,7 +118,7 @@ def main(d):
             split.append(pid)
         rows.append(row)
 
-    n = sum(table.values())
+    n = sum(table.values()) or 1
     agree = sum(v for (x, y), v in table.items() if x == y)
     # Cohen's kappa over the three labels.
     pe = sum((sum(v for (x, _), v in table.items() if x == l) / n) * (sum(v for (_, y), v in table.items() if y == l) / n) for l in LABELS)

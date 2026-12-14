@@ -52,7 +52,8 @@ type result struct {
 }
 
 // sparse is what a clone checks out: the folders a backlog can be in.
-var sparse = []string{"/backlog/", "/.backlog/", "/.beads/", "/backlog.config.yml"}
+// Of a Beads folder only the export is taken: some repositories commit a database beside it.
+var sparse = []string{"/backlog/", "/.backlog/", "/.beads/issues.jsonl", "/backlog.config.yml"}
 
 func main() {
 	list := flag.String("list", "", "the list of repositories: store, tab, owner/name per line")

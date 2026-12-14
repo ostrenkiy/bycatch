@@ -38,6 +38,7 @@ import (
 
 	"github.com/ostrenkiy/tq/internal/health"
 	"github.com/ostrenkiy/tq/internal/health/backlogmd"
+	"github.com/ostrenkiy/tq/internal/health/beads"
 )
 
 // The quotas of the sample and how many pairs one repository may give to a stratum.
@@ -111,6 +112,7 @@ func main() {
 	clones := flag.String("clones", filepath.Join("corpus", "local", "clones"), "directory of the clones")
 	out := flag.String("out", "", "directory for the benchmark")
 	seed := flag.Uint64("seed", 20261215, "seed of the sample")
+	only := flag.String("only", "", "write only these strata (comma separated), for a sample that asks one thing")
 	full := flag.String("full", "", "strata (comma separated) of which every pair is taken, as of strong")
 	start := flag.Int("start", 1, "number of the first pair, so that two samples do not share ids")
 	features := flag.String("features", "", "instead of sampling: for every pair of this benchmark.jsonl that the run holds, print what a detector could know about it, tab separated")
@@ -148,11 +150,11 @@ func main() {
 		if err := json.Unmarshal(data, &r); err != nil {
 			fail(fmt.Errorf("%s: %v", f, err))
 		}
-		if r.Report == nil || r.Store != "backlogmd" {
+		if r.Report == nil || adapterFor(r.Store) == nil {
 			continue
 		}
 		dir := filepath.Join(*clones, strings.ReplaceAll(r.Repo, "/", "__"))
-		b, err := backlogmd.Adapter{}.Load(context.Background(), dir)
+		b, err := adapterFor(r.Store).Load(context.Background(), dir)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "%d: %v\n", r.N, err)
 			continue
@@ -179,6 +181,12 @@ func main() {
 	var sample []pair
 	taken := map[string]bool{}
 	drawn := map[string]int{}
+	wanted := map[string]bool{}
+	for _, name := range strings.Split(*only, ",") {
+		if name = strings.TrimSpace(name); name != "" {
+			wanted[name] = true
+		}
+	}
 	whole := map[string]bool{"strong": true}
 	for _, name := range strings.Split(*full, ",") {
 		whole[strings.TrimSpace(name)] = true
@@ -186,6 +194,9 @@ func main() {
 	for _, s := range strata {
 		if whole[s.name] {
 			s.quota, s.perRepo = 1<<20, 1<<20
+		}
+		if len(wanted) > 0 && !wanted[s.name] {
+			continue
 		}
 		lists := pool[s.name]
 		rng.Shuffle(len(lists), func(i, j int) { lists[i], lists[j] = lists[j], lists[i] })
@@ -253,6 +264,18 @@ func main() {
 		repos[p.RepoN] = true
 	}
 	fmt.Printf("%d pairs from %d repositories\n", len(sample), len(repos))
+}
+
+// adapterFor names the adapter that reads a store of the corpus list, nil for a store
+// that is not read.
+func adapterFor(store string) health.Adapter {
+	switch store {
+	case "backlogmd", "backlog.md":
+		return backlogmd.Adapter{}
+	case "beads":
+		return beads.Adapter{}
+	}
+	return nil
 }
 
 func fail(err error) {
@@ -680,7 +703,10 @@ func writeFeatures(bench string, files []string, clones string) error {
 		if r.Report == nil || len(pairs) == 0 {
 			continue
 		}
-		b, err := backlogmd.Adapter{}.Load(context.Background(), filepath.Join(clones, strings.ReplaceAll(r.Repo, "/", "__")))
+		if adapterFor(r.Store) == nil {
+			continue
+		}
+		b, err := adapterFor(r.Store).Load(context.Background(), filepath.Join(clones, strings.ReplaceAll(r.Repo, "/", "__")))
 		if err != nil {
 			return err
 		}

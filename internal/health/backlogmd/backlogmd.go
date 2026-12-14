@@ -13,6 +13,7 @@ import (
 	"sort"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/ostrenkiy/tq/internal/health"
 )
@@ -290,7 +291,7 @@ func readConfig(path string) config {
 
 // Words that say what a status means, whatever the board calls its columns.
 var (
-	doneWords     = []string{"done", "complete", "completed", "closed", "finished", "resolved", "shipped", "merged", "released", "deployed"}
+	doneWords     = []string{"done", "complete", "completed", "closed", "finished", "resolved", "shipped", "merged", "released", "deployed", "verified"}
 	canceledWords = []string{"won't do", "wont do", "wontdo", "will not do", "canceled", "cancelled", "rejected", "abandoned", "dropped", "obsolete", "duplicate", "invalid", "archived"}
 	openWords     = []string{"to do", "todo", "to-do", "backlog", "open", "new", "planned", "ready", "next", "icebox", "later", "someday", "triage", "pending", "not started", "draft", "proposed", "idea", "deferred", "queued", "parked", "blocked", "on hold", "paused"}
 	activeWords   = []string{"in progress", "in-progress", "inprogress", "doing", "wip", "started", "active", "in review", "review", "testing", "in testing", "working", "verify", "verifying"}
@@ -324,6 +325,14 @@ func status(raw string, cfg config) health.Status {
 		return health.Canceled
 	case in(activeWords):
 		return health.Active
+	}
+	// A status of a board's own that ends in a word for finished ("Epic: Done") is
+	// finished, unless it says otherwise ("Not Done").
+	if words := strings.FieldsFunc(s, func(r rune) bool { return !unicode.IsLetter(r) && r != '\'' }); len(words) > 1 {
+		last := words[len(words)-1]
+		if slices.Contains(doneWords, last) && !slices.Contains(words, "not") && !slices.Contains(words, "to") {
+			return health.Done
+		}
 	}
 	// started is the first column that names work in flight; a column of the board's
 	// own naming before it is still waiting, one after it is under way.
@@ -427,10 +436,22 @@ func date(s string) time.Time {
 	return time.Time{}
 }
 
-// sections splits a task's body into what is written about it and its acceptance
+// criteriaHeading reports whether a heading opens a section that says when the task is
+// done: the tool's own "Acceptance Criteria" and what people write in its place.
+func criteriaHeading(h string) bool {
+	for _, lead := range []string{"acceptance", "dod", "done when", "done criteria", "success criteria", "exit criteria", "completion criteria"} {
+		if h == lead || strings.HasPrefix(h, lead+" ") || strings.HasPrefix(h, lead+":") {
+			return true
+		}
+	}
+	return false
+}
+
+// sections splits a task's body into what is written about it and its completion
 // criteria. Headings, the tool's comment markers and the definition of done are left
 // out: the definition of done is the project's standing checklist, copied into every
-// task, and says nothing about this one.
+// task, and says nothing about this one. In a criteria section each list item is a
+// criterion; a section written as prose is read line by line.
 func sections(body string) (text string, criteria []string) {
 	const (
 		prose = iota
@@ -440,6 +461,15 @@ func sections(body string) (text string, criteria []string) {
 	in := prose
 	fenced := false
 	var b strings.Builder
+	var listed, lines []string // of the criteria section being read
+	closeSection := func() {
+		if len(listed) > 0 {
+			criteria = append(criteria, listed...)
+		} else {
+			criteria = append(criteria, lines...)
+		}
+		listed, lines = nil, nil
+	}
 	for _, line := range strings.Split(body, "\n") {
 		t := strings.TrimSpace(line)
 		if strings.HasPrefix(t, "```") || strings.HasPrefix(t, "~~~") {
@@ -447,12 +477,13 @@ func sections(body string) (text string, criteria []string) {
 			continue
 		}
 		if !fenced && strings.HasPrefix(t, "#") {
+			closeSection()
 			h := strings.ToLower(strings.TrimSpace(strings.TrimLeft(t, "#")))
 			switch {
-			case strings.HasPrefix(h, "acceptance criteria"):
-				in = acceptance
 			case strings.HasPrefix(h, "definition of done"):
 				in = doneDef
+			case criteriaHeading(h):
+				in = acceptance
 			default:
 				in = prose
 			}
@@ -464,7 +495,9 @@ func sections(body string) (text string, criteria []string) {
 		switch in {
 		case acceptance:
 			if c := bullet(t); c != "" {
-				criteria = append(criteria, c)
+				listed = append(listed, c)
+			} else if t != "" {
+				lines = append(lines, t)
 			}
 		case prose:
 			if t != "" {
@@ -473,6 +506,7 @@ func sections(body string) (text string, criteria []string) {
 			}
 		}
 	}
+	closeSection()
 	return strings.TrimSpace(b.String()), criteria
 }
 

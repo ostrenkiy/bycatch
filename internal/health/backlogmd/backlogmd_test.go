@@ -237,6 +237,11 @@ func TestStatus(t *testing.T) {
 		// A board of its own: what stands before "In Progress" still waits.
 		{"Shelf", config{statuses: []string{"Proposed", "To Do", "Shelf", "In Progress", "Dark", "Verify", "Done"}}, health.Open},
 		{"Dark", config{statuses: []string{"Proposed", "To Do", "Shelf", "In Progress", "Dark", "Verify", "Done"}}, health.Active},
+		{"Basic: Done", config{}, health.Done},
+		{"Epic - Completed", config{}, health.Done},
+		{"Not Done", config{}, health.Open},
+		{"To Be Done", config{}, health.Open},
+		{"Verified", config{}, health.Done},
 		{"Deferred", config{}, health.Open},
 		{"Blocked", config{}, health.Open},
 		{"Queued", config{statuses: []string{"To Do", "In Progress", "Queued", "Done"}}, health.Open},
@@ -329,6 +334,25 @@ func TestBodyLeavesOutMarkupAndTheStandingChecklist(t *testing.T) {
 	}
 	if want := []string{"First", "Second", "Third", ""}; !reflect.DeepEqual(criteria, want[:3]) {
 		t.Errorf("criteria %q", criteria)
+	}
+}
+
+func TestCriteriaUnderOtherHeadingsAndAsProse(t *testing.T) {
+	for name, c := range map[string]struct {
+		body string
+		want []string
+	}{
+		"a heading of the project's own": {"## Acceptance Gate\n- [ ] the gate passes\n", []string{"the gate passes"}},
+		"an abbreviation":                {"## DoD\n\n1. merged\n2. deployed\n", []string{"merged", "deployed"}},
+		"prose instead of a list":        {"## Acceptance and evidence\n\nThe export holds a header line.\nA run with no rows exits 0.\n\n## Notes\n\nLater.", []string{"The export holds a header line.", "A run with no rows exits 0."}},
+		"a list wins over prose":         {"## Acceptance Criteria\nAll of these:\n- [ ] one\n- [ ] two\n", []string{"one", "two"}},
+		"done when":                      {"### Done when:\n- the flag is gone\n", []string{"the flag is gone"}},
+		"the standing checklist is not":  {"## Definition of Done\n- [ ] tests pass\n", nil},
+		"a heading that only sounds so":  {"## Acceptances pending\n- one\n", nil},
+	} {
+		if _, got := sections(c.body); !reflect.DeepEqual(got, c.want) {
+			t.Errorf("%s: criteria %q, want %q", name, got, c.want)
+		}
 	}
 }
 
