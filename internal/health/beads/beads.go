@@ -247,14 +247,20 @@ func parse(line []byte) (it health.Item, es []edge, keep bool, why string) {
 		it.Priority = int(p) + 1
 	}
 
+	// The field made for them comes first; a section of the description, the design or
+	// the notes that is headed as acceptance criteria counts as well, read the way it
+	// is read in any store whose items are Markdown. In the sample of the first run
+	// about one open issue in fourteen kept its criteria only there.
+	it.Criteria = criteria(f.text("acceptance_criteria"))
 	var body []string
 	for _, name := range []string{"description", "design", "notes"} {
-		if s := f.text(name); s != "" {
-			body = append(body, s)
+		text, more := health.Sections(f.text(name))
+		if text != "" {
+			body = append(body, text)
 		}
+		it.Criteria = append(it.Criteria, more...)
 	}
 	it.Body = strings.Join(body, "\n")
-	it.Criteria = criteria(f.text("acceptance_criteria"))
 
 	var labels []string
 	if json.Unmarshal(f["labels"], &labels) == nil {

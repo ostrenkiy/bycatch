@@ -323,7 +323,7 @@ func TestOnlyRegularFilesOfBoundedSizeAreRead(t *testing.T) {
 }
 
 func TestBodyLeavesOutMarkupAndTheStandingChecklist(t *testing.T) {
-	body, criteria := sections(strings.Join([]string{
+	body, criteria := health.Sections(strings.Join([]string{
 		"## Description", "", "<!-- SECTION:DESCRIPTION:BEGIN -->", "Words here.", "<!-- SECTION:DESCRIPTION:END -->", "",
 		"## Acceptance Criteria", "<!-- AC:BEGIN -->", "- [ ] #1 First", "* [X] Second", "3. Third", "not a list item", "- [ ] #12", "<!-- AC:END -->",
 		"## Definition of Done", "- [ ] #1 tests pass",
@@ -350,7 +350,7 @@ func TestCriteriaUnderOtherHeadingsAndAsProse(t *testing.T) {
 		"the standing checklist is not":  {"## Definition of Done\n- [ ] tests pass\n", nil},
 		"a heading that only sounds so":  {"## Acceptances pending\n- one\n", nil},
 	} {
-		if _, got := sections(c.body); !reflect.DeepEqual(got, c.want) {
+		if _, got := health.Sections(c.body); !reflect.DeepEqual(got, c.want) {
 			t.Errorf("%s: criteria %q, want %q", name, got, c.want)
 		}
 	}

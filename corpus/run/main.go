@@ -109,6 +109,17 @@ func main() {
 	}
 
 	agg := aggregate(results, *minItems, *minOpen)
+	// The same numbers for each store alone: stores differ more than repositories do.
+	stores := map[string][]result{}
+	for _, r := range results {
+		stores[r.Store] = append(stores[r.Store], r)
+	}
+	if len(stores) > 1 {
+		agg.ByStore = map[string]aggregateDoc{}
+		for name, rs := range stores {
+			agg.ByStore[name] = aggregate(rs, *minItems, *minOpen)
+		}
+	}
 	if err := writeJSON(filepath.Join(*out, "aggregate.json"), agg); err != nil {
 		fail(err)
 	}
@@ -332,6 +343,9 @@ type aggregateDoc struct {
 	// Candidates is how many pairs the ranker proposed in all, strong or not.
 	Candidates       int `json:"candidates"`
 	StrongCandidates int `json:"strong_candidates"`
+	// Reported is how many of the strong pairs the check reports as likely duplicates.
+	Reported int                     `json:"reported_pairs"`
+	ByStore  map[string]aggregateDoc `json:"by_store,omitempty"`
 }
 
 func aggregate(results []result, minItems, minOpen int) aggregateDoc {
@@ -364,6 +378,9 @@ func aggregate(results []result, minItems, minOpen int) aggregateDoc {
 			if c.Strong {
 				agg.StrongCandidates++
 			}
+			if c.Reported() {
+				agg.Reported++
+			}
 		}
 	}
 	agg.Items, agg.Open, agg.Score = spreadOf(items), spreadOf(open), spreadOf(scores)
@@ -394,6 +411,14 @@ func (a aggregateDoc) text() string {
 			row(k.Kind, s, true)
 		}
 	}
-	fmt.Fprintf(&b, "candidate pairs: %d, of them strong: %d\n", a.Candidates, a.StrongCandidates)
+	fmt.Fprintf(&b, "candidate pairs: %d, of them strong: %d, reported: %d\n", a.Candidates, a.StrongCandidates, a.Reported)
+	names := make([]string, 0, len(a.ByStore))
+	for name := range a.ByStore {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	for _, name := range names {
+		b.WriteString("\n== " + name + a.ByStore[name].text())
+	}
 	return b.String()
 }

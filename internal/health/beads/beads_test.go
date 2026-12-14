@@ -310,3 +310,36 @@ func TestReadingStopsAtTheFileCap(t *testing.T) {
 		t.Errorf("err %v, %d lines, last %q", err, calls, last)
 	}
 }
+
+// Criteria written into the description under a heading count, as they do in a
+// Backlog.md task; the field made for them still comes first.
+func TestCriteriaInsideTheDescription(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, ".beads"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	lines := `{"id":"bd-1","title":"Export job writes an empty file","status":"open","description":"The nightly export is empty.\n\n## Acceptance Criteria\n- [ ] a header line is written\n- [ ] exit code 0\n\n## Notes\nSeen twice."}
+{"id":"bd-2","title":"Rotate the signing key","status":"open","acceptance_criteria":"the old key is refused","description":"Plain text.\n\n### Done when\nthe new key signs"}
+{"id":"bd-3","title":"Trim the logs","status":"open","description":"Only a description here."}
+`
+	if err := os.WriteFile(filepath.Join(dir, ".beads", "issues.jsonl"), []byte(lines), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	b, err := Adapter{}.Load(context.Background(), dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string][]string{
+		"bd-1": {"a header line is written", "exit code 0"},
+		"bd-2": {"the old key is refused", "the new key signs"},
+		"bd-3": nil,
+	}
+	for _, it := range b.Items {
+		if !reflect.DeepEqual(it.Criteria, want[it.ID]) {
+			t.Errorf("%s: criteria %q, want %q", it.ID, it.Criteria, want[it.ID])
+		}
+	}
+	if got := b.Items[0].Body; got != "The nightly export is empty.\nSeen twice." {
+		t.Errorf("body %q", got)
+	}
+}

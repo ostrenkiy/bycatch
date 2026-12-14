@@ -196,6 +196,7 @@ func main() {
 			s.quota, s.perRepo = 1<<20, 1<<20
 		}
 		if len(wanted) > 0 && !wanted[s.name] {
+			drawn[s.name] = len(sample)
 			continue
 		}
 		lists := pool[s.name]
