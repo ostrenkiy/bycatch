@@ -54,9 +54,9 @@ on another machine without labeling again):
 
 | What | Where |
 | --- | --- |
-| Lists | `bench-repos.tsv` (lines 1 to 12 tune, 13 to 42 hold out), `heldout2-repos.tsv` (60, hold out), `beads-repos.tsv` (50), `report-repos.tsv` (the 140 of the report) |
-| Runs | `bench-run`, `heldout2-run`, `beads-run`, `report-run`: rewritten by every `go run ./corpus/run` with the same `-out`; `emb-bench-run`, `emb-heldout2-run`: the same two lists with the embeddings ranker |
-| Labels | `bench/benchmark.jsonl` (1,091 pairs), `bench-h2/benchmark.jsonl` (389), `bench-beads/benchmark.jsonl` (20 reported pairs), `bench-emb/benchmark.jsonl` (6 pairs of the `bench-repos.tsv` list that only the embeddings ranker reported) |
+| Lists | `bench-repos.tsv` (lines 1 to 12 tune, 13 to 42 hold out), `heldout2-repos.tsv` (60, hold out), `beads-repos.tsv` (50), `batch2-bmd-repos.tsv` (the other 329 qualifying Backlog.md repositories), `batch2-beads-repos.tsv` (300 more owners), `report-repos.tsv` (the 769 of the report: all of these but the 12 tuning lines; `report-repos-140.tsv` is the list of the first version) |
+| Runs | `bench-run`, `heldout2-run`, `beads-run`, `report-run`: rewritten by every `go run ./corpus/run` with the same `-out`; `batch2-bmd-run`, `batch2-beads-run`: the second batch; `emb-bench-run`, `emb-heldout2-run`, `emb-b2-bmd-run`, `emb-b2-beads-run`: the same lists with the embeddings ranker |
+| Labels | `bench/benchmark.jsonl` (1,091 pairs), `bench-h2/benchmark.jsonl` (389), `bench-beads/benchmark.jsonl` (20 reported pairs), `bench-emb/benchmark.jsonl` (6 pairs of the `bench-repos.tsv` list that only the embeddings ranker reported), `bench-b2/benchmark.jsonl` (527, the second Backlog.md batch), `bench-b2-beads/benchmark.jsonl` (233 reported pairs of the second Beads batch) |
 
 ```
 # rerun the check on the labeled repositories (clones are reused, a minute or two)
@@ -99,6 +99,17 @@ go run ./corpus/bench -run corpus/local/emb-bench-run -out corpus/local/bench-em
 # measured against the pool and the pairs labeled since
 python3 corpus/bench/measure.py corpus/local/emb-bench-run corpus/local/bench+corpus/local/bench-emb:13-42
 ```
+
+## A large batch
+
+Labeling whole every pair with similar titles does not scale to hundreds of repositories.
+`corpus/bench/lean.py` builds a narrower pool from the full one and an embeddings run,
+writes the sheets (`sheet-1-N.jsonl` for a first labeler, `sheet-2-N.jsonl` for a second
+who reads the pairs that decide the numbers, `sheet-3-1.jsonl` for a third who reads the
+pairs the two split on) and turns the third reader's labels into `adjudicated.jsonl`;
+`merge.py` then writes the benchmark as before. Its docstring gives the commands.
+`python3 corpus/bench/report_numbers.py` prints every number of the report draft from the
+runs and labels named above.
 
 What stays out of git: everything under `corpus/local/` — the lists, the clones, the
 per-repository results and the labeled pairs. They hold other people's backlog content and the names of their

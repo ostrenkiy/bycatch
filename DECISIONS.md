@@ -638,9 +638,88 @@ is available (backlog task T-18). Chosen on the tuning side, frozen, then measur
   the line so high. The held-out repositories were drawn at random and are ordinary in
   size.
 - **What follows for the tool: nothing yet.** The brief keeps embeddings out of the
-  default, and one model on one repository's duplicates is a lead. The report gives both
-  rows and says so. Whether `tq` gets an opt-in embeddings ranker is filed as a task of
-  its own.
+  default, and one model on one repository's duplicates is a lead. It was tested on
+  repositories read afterwards and did not hold: "The second batch", below.
+
+## The second batch
+
+The owner asked whether more repositories would help and, on 2026-12-15, said to go
+ahead: every remaining qualifying Backlog.md repository with full labeling, more Beads
+owners than the 150 proposed, labeling kept lean and the reviews off the strongest model.
+That lifts the brief's limit of 200 analyzed repositories for this batch; 781 have been
+analyzed (12 to tune, 90 and 329 Backlog.md, 50 and 300 Beads).
+
+- **The report's sample is 769 repositories, and its title counts the 765 that were
+  read.** Backlog.md: all 431 qualifying repositories but the 12 the check was built on.
+  Beads: 350 owners at random of 1,397, one repository of each. The lists and seeds are in
+  `corpus/README.md`.
+- **The first report's medians did not survive.** With 78 rated backlogs the median share
+  of untouched items was 24% for Backlog.md and 7% for Beads; with 388 it is 0% and 60%.
+  A share that is all or nothing in most backlogs has an unstable median. The draft now
+  leads with how many backlogs have any and with the upper quartile, and says so.
+- **Two reading mistakes in Beads were fixed, and the version stays health-3**, as with
+  the earlier ones: the rules did not change. Steps of a wisp that carry no flag of their
+  own are known by their id (`prefix-wisp-hash`); in one backlog more than 2,300 of them
+  had read as open tasks with a missing parent. A convoy, the orchestrator's record of
+  what it delivers, is left out like the other records of the machinery; in the same
+  backlog 22 of them had read as the task they track filed twice. Both were found by
+  looking at outliers and at what labelers said about pairs, and all lists were rerun.
+- **Not fixed: completion criteria under headings in other languages** (`PROBLEMS.md`).
+- **The pool of the second batch is narrower than the first** (`corpus/bench/lean.py`).
+  Kept whole: every pair either ranker reports and every pair the lexical ranker calls
+  strong. Of the pairs with similar titles or a lexical score from 0.30 to the strong
+  line, only those the embeddings model puts at a cosine of 0.80 or more, at most 20 of
+  a kind in one repository, the closest first; in the first benchmark that floor kept 16
+  of the 17 duplicates those two kinds held and about half of the second kind. Siblings
+  and the two weaker bands, which had held no duplicate in 180 labeled pairs, are left
+  out; 40 pairs of similar bodies and 60 random ones stay as a bound, and held none.
+  527 pairs for 325 repositories, where the first way would have labeled 1,208 and more.
+  Recall on this batch is therefore over what a narrower search found.
+- **Labels of the second batch: Opus readers only.** One labeler for every pair. A second,
+  blind, for every pair called same or overlap, every reported pair called different and
+  60 of the rest (Backlog.md: 161 pairs, 91% agreement); for Beads, where the pool is
+  reported pairs only and most are one title filed twice, every pair called different or
+  overlap and 60 of those called same (130 pairs, 94%; all 54 of those 60 that are still
+  reported were confirmed). A third, blind, for the 22 pairs the two split on; two of
+  three decide, and no pair split three ways. Five pairs that came up after the convoy
+  fix were labeled by the session itself as first labeler and went to the second like
+  the rest. The blind review by Fable that changed 27 of 159 labels in the first batch
+  was not repeated, at the owner's word to save it; the draft's limits say so.
+- **Results, rules of health-3 with each ranker** (the lexical one is the check as it
+  ships; the embeddings ranker is frozen at 0.94 on titles, see above):
+
+  | Repositories | Ranker | Reported | Same work | Overlap | Different | Known duplicates found |
+  | --- | --- | --- | --- | --- | --- | --- |
+  | Backlog.md, 325 | lexical | 29 | 10 (34%, 20% to 53%) | 5 | 14 | 10 of 23 (43%, 26% to 63%) |
+  | Backlog.md, 325 | embeddings | 35 | 11 (31%, 19% to 48%) | 0 | 24 | 11 of 23 (48%, 29% to 67%) |
+  | Backlog.md, 90 + 325 | lexical | 43 | 15 (35%, 22% to 50%) | 8 | 20 | 15 of 42 (36%, 23% to 51%) |
+  | Backlog.md, 90 + 325 | embeddings | 54 | 22 (41%, 29% to 54%) | 2 | 30 | 22 of 42 (52%, 38% to 67%) |
+  | Beads, 300 | lexical | 165 | 136 (82%, 76% to 87%) | 6 | 23 | not measured |
+  | Beads, 300 | embeddings | 168 | 128 (76%, 69% to 82%) | 1 | 39 | not measured |
+  | Beads, 50 + 300 | lexical | 183 | 142 (78%, 71% to 83%) | 11 | 30 | not measured |
+
+  `python3 corpus/bench/report_numbers.py` prints these and every other number of the
+  draft.
+- **The embeddings lead did not hold.** On the 325 repositories read after both rankers
+  were frozen, the embeddings ranker finds 11 of 23 known duplicates and the lexical one
+  10 (8 both, 3 and 2 alone), with 24 false alarms against 14; no pair that it alone put
+  into the pool is a duplicate. The gain in the first 90 was one repository's. On Beads it
+  is slightly worse. Recommendation recorded for the owner's decision: no opt-in
+  embeddings ranker on this evidence.
+- **The 23 known duplicates of the 325 sit in 15 repositories**, at most 4 in one, where
+  the 19 of the first 90 sat in 2. That is what the batch was for.
+- **The pair rule has a price that the tuning side did not show.** In the 325 it
+  withholds 27 of 56 strong pairs: 21 different work, 2 overlap, 4 real duplicates. The
+  strong line alone would find 14 of 23 with one report in four right; with the rule the
+  check finds 10 with one in three right. Kept as it is: it was not chosen on these
+  repositories and is not changed on them (`PROBLEMS.md`).
+- **The same-title rule passes a clean test.** Alone it reports 1 pair in the 325
+  Backlog.md repositories and 4 in the 300 Beads ones, all 5 the same work. Of 117
+  reported pairs with equal titles over all sets, 116 are the same work.
+- **Beads is a different picture from Backlog.md, and from the first 50 Beads
+  repositories.** There 6 of 18 reported pairs were the same work; in the 300 it is 136 of
+  165, of which 108 are one title filed twice and 69 sit in two backlogs. Without those
+  two it is 67 of 96. The report gives the stores apart and never one pooled rate.
 
 ## Dependencies
 

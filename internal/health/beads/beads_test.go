@@ -223,7 +223,7 @@ func TestRecordsThatAreNotWorkAreLeftOut(t *testing.T) {
 {"id":"w-10","title":"scratch","storage_class":"ephemeral"}
 {"_type":"comment","id":"w-11","text":"not an issue"}
 {"id":"w-12","title":"plain work","ephemeral":false,"is_template":false,"issue_type":"chore"}
-{"id":"hq-wisp-0084","title":"a step of a wisp, known by its id alone","issue_type":"task","status":"open"}
+{"id":"bd-wisp-x7k2","title":"a step of a wisp, known by its id alone","issue_type":"task","status":"open"}
 `))
 	if got := ids(b); !reflect.DeepEqual(got, []string{"w-12"}) || len(b.Skipped) != 0 {
 		t.Errorf("items %v, skipped %+v", got, b.Skipped)

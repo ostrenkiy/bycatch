@@ -1,351 +1,351 @@
 {
   "version": "health-3",
-  "listed": 140,
-  "checked": 140,
-  "counted": 78,
+  "listed": 769,
+  "checked": 765,
+  "counted": 388,
   "min_items": 20,
   "min_open": 10,
   "stores": {
-    "backlog.md": 50,
-    "beads": 28
+    "backlog.md": 203,
+    "beads": 185
   },
   "items": {
-    "n": 78,
-    "min": 21,
-    "q1": 49.5,
-    "median": 87.5,
-    "q3": 180,
+    "n": 388,
+    "min": 20,
+    "q1": 51.75,
+    "median": 94,
+    "q3": 231.5,
     "max": 2765,
-    "non_zero": 78
+    "non_zero": 388
   },
   "open": {
-    "n": 78,
+    "n": 388,
     "min": 10,
-    "q1": 20,
-    "median": 33.5,
-    "q3": 62,
-    "max": 415,
-    "non_zero": 78
+    "q1": 18,
+    "median": 29,
+    "q3": 56,
+    "max": 571,
+    "non_zero": 388
   },
   "score": {
-    "n": 78,
-    "min": 40,
-    "q1": 64.25,
-    "median": 76,
-    "q3": 85,
+    "n": 388,
+    "min": 23,
+    "q1": 61,
+    "median": 75,
+    "q3": 87.25,
     "max": 100,
-    "non_zero": 78
+    "non_zero": 388
   },
   "rates": {
     "broken-link": {
-      "n": 78,
+      "n": 388,
       "min": 0,
       "q1": 0,
       "median": 0,
       "q3": 0,
-      "max": 0.3076923076923077,
-      "non_zero": 10
+      "max": 1,
+      "non_zero": 62
     },
     "likely-duplicates": {
-      "n": 78,
+      "n": 388,
       "min": 0,
       "q1": 0,
       "median": 0,
       "q3": 0,
-      "max": 0.11764705882352941,
-      "non_zero": 15
+      "max": 0.6440677966101694,
+      "non_zero": 69
     },
     "no-criteria": {
-      "n": 78,
+      "n": 388,
       "min": 0,
       "q1": 0,
-      "median": 0.115898588734857,
-      "q3": 0.8433388157894737,
+      "median": 0.4235632183908046,
+      "q3": 0.8735119047619048,
       "max": 1,
-      "non_zero": 54
+      "non_zero": 274
     },
     "priority-pile-up": {
-      "n": 78,
+      "n": 388,
       "min": 0,
       "q1": 0,
       "median": 0,
       "q3": 0,
-      "max": 0.5625,
-      "non_zero": 16
+      "max": 0.6071428571428571,
+      "non_zero": 67
     },
     "stalled": {
-      "n": 76,
+      "n": 384,
       "min": 0,
       "q1": 0,
       "median": 0,
-      "q3": 0.06269778481012658,
-      "max": 0.7437185929648241,
-      "non_zero": 33
+      "q3": 0.06680672268907563,
+      "max": 0.9279279279279279,
+      "non_zero": 151
     },
     "untouched": {
-      "n": 76,
+      "n": 384,
       "min": 0,
       "q1": 0,
-      "median": 0.19090909090909092,
-      "q3": 0.8333333333333334,
+      "median": 0.14285714285714285,
+      "q3": 0.8478260869565217,
       "max": 1,
-      "non_zero": 45
+      "non_zero": 216
     },
     "vague": {
-      "n": 78,
+      "n": 388,
       "min": 0,
       "q1": 0,
       "median": 0,
-      "q3": 0,
+      "q3": 0.013849500483403158,
       "max": 1,
-      "non_zero": 19
+      "non_zero": 107
     }
   },
   "totals": {
-    "broken-link": 57,
-    "likely-duplicates": 62,
-    "no-criteria": 2114,
-    "priority-pile-up": 168,
-    "stalled": 448,
-    "untouched": 2398,
-    "vague": 204
+    "broken-link": 361,
+    "likely-duplicates": 446,
+    "no-criteria": 10243,
+    "priority-pile-up": 609,
+    "stalled": 1469,
+    "untouched": 8617,
+    "vague": 1163
   },
-  "total_open": 4586,
-  "candidates": 20204,
-  "strong_candidates": 40,
-  "reported_pairs": 31,
+  "total_open": 20790,
+  "candidates": 89534,
+  "strong_candidates": 598,
+  "reported_pairs": 223,
   "by_store": {
     "backlogmd": {
       "version": "health-3",
-      "listed": 90,
-      "checked": 90,
-      "counted": 50,
+      "listed": 419,
+      "checked": 415,
+      "counted": 203,
       "min_items": 20,
       "min_open": 10,
       "stores": {
-        "backlog.md": 50
+        "backlog.md": 203
       },
       "items": {
-        "n": 50,
+        "n": 203,
         "min": 21,
-        "q1": 49.5,
-        "median": 85.5,
-        "q3": 158.75,
-        "max": 624,
-        "non_zero": 50
+        "q1": 46,
+        "median": 94,
+        "q3": 220.5,
+        "max": 1752,
+        "non_zero": 203
       },
       "open": {
-        "n": 50,
+        "n": 203,
         "min": 10,
-        "q1": 18.25,
-        "median": 31.5,
-        "q3": 50.5,
-        "max": 199,
-        "non_zero": 50
+        "q1": 17.5,
+        "median": 28,
+        "q3": 51,
+        "max": 421,
+        "non_zero": 203
       },
       "score": {
-        "n": 50,
-        "min": 53,
-        "q1": 73.25,
-        "median": 79.5,
-        "q3": 95.75,
+        "n": 203,
+        "min": 38,
+        "q1": 75.5,
+        "median": 85,
+        "q3": 97,
         "max": 100,
-        "non_zero": 50
+        "non_zero": 203
       },
       "rates": {
         "broken-link": {
-          "n": 50,
+          "n": 203,
           "min": 0,
           "q1": 0,
           "median": 0,
           "q3": 0,
           "max": 0.3076923076923077,
-          "non_zero": 6
-        },
-        "likely-duplicates": {
-          "n": 50,
-          "min": 0,
-          "q1": 0,
-          "median": 0,
-          "q3": 0,
-          "max": 0.09803921568627451,
-          "non_zero": 7
-        },
-        "no-criteria": {
-          "n": 50,
-          "min": 0,
-          "q1": 0,
-          "median": 0.032841874346351045,
-          "q3": 0.12482827525914825,
-          "max": 1,
-          "non_zero": 28
-        },
-        "priority-pile-up": {
-          "n": 50,
-          "min": 0,
-          "q1": 0,
-          "median": 0,
-          "q3": 0.09936960849369608,
-          "max": 0.5625,
-          "non_zero": 16
-        },
-        "stalled": {
-          "n": 49,
-          "min": 0,
-          "q1": 0,
-          "median": 0,
-          "q3": 0.1,
-          "max": 0.7437185929648241,
-          "non_zero": 23
-        },
-        "untouched": {
-          "n": 49,
-          "min": 0,
-          "q1": 0,
-          "median": 0.23618090452261306,
-          "q3": 0.7647058823529411,
-          "max": 1,
           "non_zero": 30
         },
-        "vague": {
-          "n": 50,
+        "likely-duplicates": {
+          "n": 203,
           "min": 0,
           "q1": 0,
           "median": 0,
           "q3": 0,
-          "max": 0.09803921568627451,
-          "non_zero": 6
+          "max": 0.15384615384615385,
+          "non_zero": 26
+        },
+        "no-criteria": {
+          "n": 203,
+          "min": 0,
+          "q1": 0,
+          "median": 0,
+          "q3": 0.1993216280925778,
+          "max": 1,
+          "non_zero": 98
+        },
+        "priority-pile-up": {
+          "n": 203,
+          "min": 0,
+          "q1": 0,
+          "median": 0,
+          "q3": 0.06650700073691967,
+          "max": 0.6071428571428571,
+          "non_zero": 61
+        },
+        "stalled": {
+          "n": 200,
+          "min": 0,
+          "q1": 0,
+          "median": 0,
+          "q3": 0.05086739194354602,
+          "max": 0.9279279279279279,
+          "non_zero": 68
+        },
+        "untouched": {
+          "n": 200,
+          "min": 0,
+          "q1": 0,
+          "median": 0,
+          "q3": 0.6499462943071965,
+          "max": 1,
+          "non_zero": 99
+        },
+        "vague": {
+          "n": 203,
+          "min": 0,
+          "q1": 0,
+          "median": 0,
+          "q3": 0,
+          "max": 0.9090909090909091,
+          "non_zero": 19
         }
       },
       "totals": {
-        "broken-link": 36,
-        "likely-duplicates": 28,
-        "no-criteria": 512,
-        "priority-pile-up": 168,
-        "stalled": 278,
-        "untouched": 1157,
-        "vague": 31
+        "broken-link": 116,
+        "likely-duplicates": 82,
+        "no-criteria": 2252,
+        "priority-pile-up": 540,
+        "stalled": 765,
+        "untouched": 2952,
+        "vague": 110
       },
-      "total_open": 2465,
-      "candidates": 10134,
-      "strong_candidates": 21,
-      "reported_pairs": 14
+      "total_open": 9607,
+      "candidates": 37626,
+      "strong_candidates": 75,
+      "reported_pairs": 41
     },
     "beads": {
       "version": "health-3",
-      "listed": 50,
-      "checked": 50,
-      "counted": 28,
+      "listed": 350,
+      "checked": 350,
+      "counted": 185,
       "min_items": 20,
       "min_open": 10,
       "stores": {
-        "beads": 28
+        "beads": 185
       },
       "items": {
-        "n": 28,
-        "min": 22,
-        "q1": 54,
-        "median": 93.5,
-        "q3": 202.25,
+        "n": 185,
+        "min": 20,
+        "q1": 56,
+        "median": 94,
+        "q3": 236,
         "max": 2765,
-        "non_zero": 28
+        "non_zero": 185
       },
       "open": {
-        "n": 28,
+        "n": 185,
         "min": 10,
-        "q1": 25,
-        "median": 39,
-        "q3": 85.75,
-        "max": 415,
-        "non_zero": 28
+        "q1": 19,
+        "median": 30,
+        "q3": 62,
+        "max": 571,
+        "non_zero": 185
       },
       "score": {
-        "n": 28,
-        "min": 40,
-        "q1": 60,
-        "median": 63.5,
-        "q3": 79,
+        "n": 185,
+        "min": 23,
+        "q1": 55,
+        "median": 63,
+        "q3": 73,
         "max": 100,
-        "non_zero": 28
+        "non_zero": 185
       },
       "rates": {
         "broken-link": {
-          "n": 28,
+          "n": 185,
           "min": 0,
           "q1": 0,
           "median": 0,
           "q3": 0,
-          "max": 0.03614457831325301,
-          "non_zero": 4
+          "max": 1,
+          "non_zero": 32
         },
         "likely-duplicates": {
-          "n": 28,
-          "min": 0,
-          "q1": 0,
-          "median": 0,
-          "q3": 0.02440140308067714,
-          "max": 0.11764705882352941,
-          "non_zero": 8
-        },
-        "no-criteria": {
-          "n": 28,
-          "min": 0,
-          "q1": 0.7424065420560748,
-          "median": 0.8449519230769231,
-          "q3": 0.9784090909090909,
-          "max": 1,
-          "non_zero": 26
-        },
-        "priority-pile-up": {
-          "n": 28,
+          "n": 185,
           "min": 0,
           "q1": 0,
           "median": 0,
           "q3": 0,
-          "max": 0,
-          "non_zero": 0
+          "max": 0.6440677966101694,
+          "non_zero": 43
+        },
+        "no-criteria": {
+          "n": 185,
+          "min": 0,
+          "q1": 0.6268656716417911,
+          "median": 0.8461538461538461,
+          "q3": 0.9629629629629629,
+          "max": 1,
+          "non_zero": 176
+        },
+        "priority-pile-up": {
+          "n": 185,
+          "min": 0,
+          "q1": 0,
+          "median": 0,
+          "q3": 0,
+          "max": 0.2727272727272727,
+          "non_zero": 6
         },
         "stalled": {
-          "n": 27,
+          "n": 184,
           "min": 0,
           "q1": 0,
           "median": 0,
-          "q3": 0.025807525807525808,
-          "max": 0.6822429906542056,
-          "non_zero": 10
+          "q3": 0.07356439007815155,
+          "max": 0.8181818181818182,
+          "non_zero": 83
         },
         "untouched": {
-          "n": 27,
+          "n": 184,
           "min": 0,
           "q1": 0,
-          "median": 0.07142857142857142,
-          "q3": 0.9599067599067599,
+          "median": 0.5976890756302521,
+          "q3": 0.9503048780487804,
           "max": 1,
-          "non_zero": 15
+          "non_zero": 117
         },
         "vague": {
-          "n": 28,
+          "n": 185,
           "min": 0,
           "q1": 0,
           "median": 0,
-          "q3": 0.13409926470588235,
+          "q3": 0.09615384615384616,
           "max": 1,
-          "non_zero": 13
+          "non_zero": 88
         }
       },
       "totals": {
-        "broken-link": 21,
-        "likely-duplicates": 34,
-        "no-criteria": 1602,
-        "priority-pile-up": 0,
-        "stalled": 170,
-        "untouched": 1241,
-        "vague": 173
+        "broken-link": 245,
+        "likely-duplicates": 364,
+        "no-criteria": 7991,
+        "priority-pile-up": 69,
+        "stalled": 704,
+        "untouched": 5665,
+        "vague": 1053
       },
-      "total_open": 2121,
-      "candidates": 10070,
-      "strong_candidates": 19,
-      "reported_pairs": 17
+      "total_open": 11183,
+      "candidates": 51908,
+      "strong_candidates": 523,
+      "reported_pairs": 182
     }
   }
 }

@@ -87,30 +87,46 @@ report on a `bd` repository is a report on its last export. To close: read throu
 `bd list --json --all --limit 0 --readonly` where a database exists, once `bd` may be
 installed.
 
-**The duplicate labels were made by models, and the owner accepted that.** All 1,506 labels (1,486 in the
-Backlog.md benchmark, 20 for Beads) were proposed by model labelers and settled by a third
-reader where two disagreed; the 159 that decide the numbers were then reviewed blind by a
-stronger model, which changed 27 of them. The brief asked that the owner confirm a part before any number
-is published; on 2026-12-15 the owner said labeling by models is acceptable and can be
-automated this way, so no person checked individual pairs. The limit stays: the labels
-are as good as the models' reading of two task texts. To tighten it: the owner works through the `review.md` sheets under `corpus/local/bench*` (99, 29 and 20
-pairs: every pair proposed as same or overlap and a sample of the rest) or a part of them,
-and the corrections are merged with `corpus/bench/merge.py` before the report leaves draft.
+**The duplicate labels were made by models, and the owner accepted that.** All 2,266
+labels were made by model labelers and settled by a third reader where two disagreed
+(`DECISIONS.md`, "Duplicate benchmark" and "The second batch"). The brief asked that the
+owner confirm a part before any number is published; on 2026-12-15 the owner said labeling
+by models is acceptable and can be automated this way, so no person checked individual
+pairs. Two things limit them. The labels are as good as the models' reading of two task
+texts. And the 760 of the second batch were read by Opus labelers only, at the owner's
+word to keep the labeling lean: the stronger model that reviewed the 159 decisive pairs
+of the first batch, and changed 27 of them, mostly overlap that was different work, did
+not read these. To tighten it: the owner works through the `review.md` sheets under
+`corpus/local/bench*`, or a part of them, and the corrections are merged with
+`corpus/bench/merge.py` before the report leaves draft.
 
-**The duplicate finding is right about one time in three and finds about one duplicate
-in four.** Measured on the held-out side (see `DECISIONS.md`, "Detector health-3"). What
-it misses are two reports of one thing in different words; what it wrongly reports are
-related tasks with nearly the same title. A lexical ranker will not get much further; the
-comparison with an embeddings ranker is described below.
+**The duplicate finding is right one time in three in Backlog.md backlogs and four in
+five in Beads ones, and finds about one known duplicate in three.** Measured on 415 and
+350 repositories that it was not tuned on (`DECISIONS.md`, "The second batch"). In the
+first 90 of them, what it missed were two reports of one thing in different words and
+what it wrongly reported were related tasks with nearly the same title; the misses and
+false alarms of the rest were counted, not read one by one. An embeddings ranker found
+more in one repository and no more in the 325 read last.
 
-**One rule of health-3 was written after the held-out side had been seen.** The pair rule
-of health-2 dropped a task filed twice under one title where both copies were alike to a
-third; health-3 reports a title carried by exactly two open items. The tuning side had no
-such case, so the rule was prompted by the held-out one, and one of the five duplicates
-found there is that pair: 4 of 19 is the clean figure, 5 of 19 the figure of the version
-in use. The rule let no other pair through on the 90 held-out or the 50 Beads
-repositories. Assumed: saying so in the report is enough. To close: measure health-3 on
-repositories drawn after its freeze, which needs labels for a new pool.
+**The pair rule withholds real duplicates.** A strong pair is not reported when one of
+its items is strongly alike to a third. On the tuning side that cost none of the 5
+duplicates. On 325 repositories read afterwards it withheld 27 of 56 strong pairs: 21
+different work, 2 overlapping and 4 of the 14 real duplicates. Assumed: fewer false
+alarms are worth it, as the brief puts a known error rate before the best detector. To
+close: a rule that tells a family from a pair with a neighbour, chosen on the tuning side
+and measured on repositories not read yet, of which Backlog.md has none left.
+
+**The same-title rule of health-3 was written after the first 90 repositories had been
+seen**, for a duplicate the pair rule withheld there. Closed as far as it can be: on the
+625 repositories read afterwards the rule alone reported 5 pairs and all 5 are the same
+work; of 117 reported pairs with equal titles, 116 are.
+
+**Criteria are known by English headings.** A section of completion criteria is
+recognized by its heading ("Acceptance Criteria", "Done when" and the like). At least two
+Backlog.md backlogs of the second batch are written in other languages and have every
+open item counted under "no criteria". Not fixed: a list of headings per language would
+never end. To close: read the tool's own markers where a file has them, and say in the
+output that no criteria section was recognized in any item.
 
 **Beads: what is not read.** 29 qualifying repositories keep one file per issue in
 `.beads/issues/` and no `issues.jsonl`; they are not read. Recall of the duplicate finding
@@ -118,18 +134,15 @@ was not measured on Beads. A repository whose Backlog.md folder has a name of it
 choosing is found by `tq health` but not by the corpus runner, whose sparse checkout takes
 only `backlog/` and `.backlog/`.
 
-**The embeddings comparison rests on one model and one repository.** With
-`nomic-embed-text` as the ranker (a local model through Ollama, at the owner's word of
-2026-12-15) the rules of health-3 found 11 of the 19 known duplicates of the held-out side
-where the lexical ranker finds 5, and 11 of the 19 pairs it reported were the same work.
-All six duplicates it adds are in one repository; on the tuning side both rankers find 5
-of 11 (`DECISIONS.md`, "The embeddings comparison"). So it is not known whether the gain
-holds on other backlogs, with another model, or on Beads, where it was not run. Assumed:
-the report may give the figures with that limit said beside them. To close: draw new
-repositories, label a pool for them and measure both rankers there; the owner's limit of
-200 analyzed repositories leaves room for 48 more. Ollama and the model stay installed
-on the build machine (about 600 MB with Ollama's own libraries); `ollama serve` has to
-be running for `go run ./corpus/run -ranker embed`.
+**The embeddings ranker did not hold up, on one model.** With `nomic-embed-text` (a local
+model through Ollama, at the owner's word of 2026-12-15) the rules of health-3 found 11
+of 19 known duplicates in the first 90 repositories where the lexical ranker finds 5, all
+of the gain in one repository. On the 325 read afterwards it found 11 of 23 against 10,
+with 24 false alarms against 14, and on 300 Beads repositories 128 of its 168 pairs were
+the same work against 136 of 165 (`DECISIONS.md`, "The second batch"). What is not known:
+another model, a line chosen on more than 12 repositories, or both rankers together.
+Ollama and the model stay installed on the build machine (about 600 MB with Ollama's own
+libraries); `ollama serve` has to be running for `go run ./corpus/run -ranker embed`.
 
 **A Backlog.md reader of the working tree sees one branch.** The Backlog.md tool, by
 default, also shows tasks that exist only on other recent branches. `health` reads the
