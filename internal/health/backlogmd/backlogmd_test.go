@@ -233,6 +233,12 @@ func TestStatus(t *testing.T) {
 		// The last column is the finished one even when its name sounds like work.
 		{"Review", config{statuses: []string{"To Do", "Doing", "Review"}}, health.Done},
 		{"Review", config{statuses: []string{"To Do", "Review", "Done"}}, health.Active},
+		// A board of its own: what stands before "In Progress" still waits.
+		{"Shelf", config{statuses: []string{"Proposed", "To Do", "Shelf", "In Progress", "Dark", "Verify", "Done"}}, health.Open},
+		{"Dark", config{statuses: []string{"Proposed", "To Do", "Shelf", "In Progress", "Dark", "Verify", "Done"}}, health.Active},
+		{"Deferred", config{}, health.Open},
+		{"Blocked", config{}, health.Open},
+		{"Queued", config{statuses: []string{"To Do", "In Progress", "Queued", "Done"}}, health.Open},
 	} {
 		if got := status(c.raw, c.cfg); got != c.want {
 			t.Errorf("status %q on board %v is %s, want %s", c.raw, c.cfg.statuses, got, c.want)

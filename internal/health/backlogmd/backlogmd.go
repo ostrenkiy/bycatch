@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -291,13 +292,14 @@ func readConfig(path string) config {
 var (
 	doneWords     = []string{"done", "complete", "completed", "closed", "finished", "resolved", "shipped", "merged", "released", "deployed"}
 	canceledWords = []string{"won't do", "wont do", "wontdo", "will not do", "canceled", "cancelled", "rejected", "abandoned", "dropped", "obsolete", "duplicate", "invalid", "archived"}
-	openWords     = []string{"to do", "todo", "to-do", "backlog", "open", "new", "planned", "ready", "next", "icebox", "later", "someday", "triage", "pending", "not started", "draft", "proposed", "idea"}
-	activeWords   = []string{"in progress", "in-progress", "inprogress", "doing", "wip", "started", "active", "in review", "review", "testing", "in testing", "blocked", "on hold", "paused", "working"}
+	openWords     = []string{"to do", "todo", "to-do", "backlog", "open", "new", "planned", "ready", "next", "icebox", "later", "someday", "triage", "pending", "not started", "draft", "proposed", "idea", "deferred", "queued", "parked", "blocked", "on hold", "paused"}
+	activeWords   = []string{"in progress", "in-progress", "inprogress", "doing", "wip", "started", "active", "in review", "review", "testing", "in testing", "working", "verify", "verifying"}
 )
 
 // status reads a status line. The last column of the board is done, whatever it is
-// called; then the known words decide; a column the board names its own way is read by
-// its position: the first is open and what lies between first and last is work in flight.
+// called; then the known words decide (a task that is blocked, deferred or on hold is
+// open: nobody is working on it); a column the board names its own way is read by its
+// position: open before the first column that names work in flight, under way after it.
 func status(raw string, cfg config) health.Status {
 	s := strings.ToLower(strings.Join(strings.Fields(raw), " "))
 	s = strings.ReplaceAll(s, "’", "'")
@@ -323,12 +325,22 @@ func status(raw string, cfg config) health.Status {
 	case in(activeWords):
 		return health.Active
 	}
+	// started is the first column that names work in flight; a column of the board's
+	// own naming before it is still waiting, one after it is under way.
+	started := 0
+	for i, col := range cfg.statuses {
+		c := strings.ToLower(strings.Join(strings.Fields(col), " "))
+		if slices.Contains(activeWords, c) {
+			started = i
+			break
+		}
+	}
 	for i, col := range cfg.statuses {
 		if !same(col) {
 			continue
 		}
 		switch {
-		case i == 0:
+		case i == 0 || i < started:
 			return health.Open
 		case i == len(cfg.statuses)-1:
 			return health.Done

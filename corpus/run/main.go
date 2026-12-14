@@ -61,6 +61,7 @@ func main() {
 	minItems := flag.Int("min-items", 20, "a repository counts in the aggregate from this many items")
 	minOpen := flag.Int("min-open", 10, "and from this many open items")
 	pause := flag.Duration("pause", 2*time.Second, "wait between two clones")
+	discard := flag.Bool("discard", false, "delete each clone once its result is written, to save disk space")
 	flag.Parse()
 	if *list == "" || *out == "" {
 		flag.Usage()
@@ -96,6 +97,10 @@ func main() {
 			fail(err)
 		}
 		fmt.Fprintln(os.Stderr, line(res))
+		if *discard {
+			// Only ever a directory this run named itself, under the clones directory.
+			os.RemoveAll(dir)
+		}
 		if fresh && i+1 < len(repos) {
 			time.Sleep(*pause)
 		}
