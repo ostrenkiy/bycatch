@@ -407,6 +407,31 @@ departs from that brief or settles what the brief left open:
   each repository's last commit, so a backlog is judged as it stood when someone last
   worked there, and checks out only the backlog folders of a shallow clone.
 
+## Duplicate benchmark
+
+- **The pairs and their labels stay on the build machine** (`corpus/local/bench`, ignored by
+  git): they are other people's backlog text. The tools that make them (`corpus/bench`) and
+  the numbers measured on them are what is committed.
+- **Every pair the check reports is labeled, not a sample of them.** The first run's
+  reported pairs were few (108 over 42 repositories) and most came from one series of
+  templated tasks, so a capped sample would have misstated the share that is wrong.
+- **The rest of the pool is sampled by where a pair came from**: the ranker's weaker
+  candidates in three score bands, children of one parent, title trigrams, weighted body
+  words, and random pairs, each spread over the repositories with a seed. Embeddings were
+  not a source: no endpoint was available. Recall measured on such a pool is recall among
+  the duplicates some method could find, not among all that exist; the random pairs bound
+  what every method missed.
+- **Three labels, not two**: same, overlap, different. Many reported pairs are neither the
+  same work nor unrelated (one task contains part of the other). Precision is stated both
+  ways, with overlap counted as wrong and as right.
+- **Labels are proposed by two labelers working apart** (Opus subagents, blind to the
+  source of a pair and to the ranker's score, the pairs in different order and the two
+  items swapped), and a third reader settles the pairs they split on. Every label is
+  marked unconfirmed until the owner has confirmed a part.
+- **42 repositories, not 10**, for the pool: the 12 of the first run were picked from the
+  top of the ranking and two of them held nearly all reported pairs, so 30 more were drawn
+  at random from the other qualifying ones.
+
 ## Dependencies
 
 `modernc.org/sqlite` (BSD-3-Clause), `github.com/spf13/pflag` (BSD-3-Clause),
