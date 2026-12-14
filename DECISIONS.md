@@ -593,12 +593,14 @@ is available (backlog task T-18). Chosen on the tuning side, frozen, then measur
   | 0.96 | 361 | 14 | 3 | 1 | 10 | 0 | 3 of 10 |
   | lexical, health-3 | 97 | 30 | 5 | 5 | 20 | 0 | 5 of 10 |
 
-- **The model sees the paraphrases, and nearly everything else.** 9 of the 10 known
+- **The model sees the paraphrases, and much else.** 9 of the 10 known
   duplicates of the tuning side score 0.82 or more with it, where the lexical ranker
   calls 5 strong. But 5,642 pairs score that high: the tasks of one backlog are about one
-  product and are all alike in meaning to a degree. The pair rule then withholds a real
-  duplicate together with the family around it, and what is left is no better than what
-  the lexical ranker reports.
+  product and are all alike in meaning to a degree. A lower line takes in more of
+  everything and finds no more duplicates (5 again at 0.88, among 90 reported pairs), and
+  a line that keeps the rest out leaves duplicates below it:
+  the ones this ranker misses on the tuning side at 0.94 score from 0.76 to 0.94, and the
+  pair rule withholds none of them.
 - **The two rankers find different duplicates.** On the tuning side the lexical one finds
   5, this one 4, both 3, either 6 of 10; of the pairs they report, 6 are the same.
 - **Two other ways to use the vectors were looked at on the tuning side and not taken.**
@@ -630,10 +632,11 @@ is available (backlog task T-18). Chosen on the tuning side, frozen, then measur
   which they are not.
 - **Tuning side, with the three pairs labeled**: lexical 30 reported, 5 the same work, 5
   of 11 known duplicates found; embeddings 27 reported, 5 the same work, 5 of 11 found.
-  No gain there. The tuning repositories were picked from the top of the ranking and two
-  of them are backlogs of over a thousand open items full of templated tasks, where the
-  model finds 1,490 pairs at 0.94 or more; the held-out repositories were drawn at
-  random and are ordinary in size.
+  No gain there. The tuning repositories were picked from the top of the ranking; one
+  of them, a backlog of 1,121 open items with long series of templated tasks, holds 1,434
+  of the 1,490 pairs the model puts at 0.94 or more, and it is that backlog which forces
+  the line so high. The held-out repositories were drawn at random and are ordinary in
+  size.
 - **What follows for the tool: nothing yet.** The brief keeps embeddings out of the
   default, and one model on one repository's duplicates is a lead. The report gives both
   rows and says so. Whether `tq` gets an opt-in embeddings ranker is filed as a task of

@@ -17,17 +17,18 @@ not the subject, and no repository, project or person is named.
 
 - **Stale work is the common mess, and it is all or nothing.** In half of the Backlog.md
   backlogs at least 24% of open items had not changed for 30 days; in a quarter of them at
-  least 76% had not, and in another quarter none.
-- **Whether a task says when it is done depends on the tool, not on the agent.** The
+  least 76% had not, and in 19 of the 49 that record dates, none.
+- **Whether a task says when it is done differs by tool.** The
   median backlog kept with Backlog.md had 3% of open items without completion criteria;
   the median one kept with Beads had 84%.
 - **Duplicates are rare.** The linter reported a likely duplicate in 15 of 78 backlogs,
   never touching more than 12% of a backlog's open items. Looking for duplicates by every
   method we had, in 90 backlogs with 2,588 open items, we found 19 pairs, in 2 backlogs.
 - **The duplicate finding is right about one time in three.** Of the 32 pairs it reported
-  in the sample, 11 were the same work (34%, 95% interval 20% to 52%), 8 were one task
-  that contains part of the other (25%, 13% to 42%), and 13 were different work (41%, 26%
-  to 58%). It found 5 of the 19 known duplicates (26%, 12% to 49%).
+  in the 140 repositories, 11 were the same work (34%, 95% interval 20% to 52%), 8 were
+  one task that contains part of the other (25%, 13% to 42%), and 13 were different work
+  (41%, 26% to 58%). In the 90 Backlog.md repositories, where misses were measured too, it
+  found 5 of the 19 known duplicates (26%, 12% to 49%).
 - **A ranker that reads meaning found twice as many, in one backlog.** With a small
   embeddings model in place of the linter's word-based ranker, the same rules found 11 of
   the 19 known duplicates and were right about 11 of the 19 pairs they reported. All six
@@ -119,7 +120,8 @@ issue has a field for them that is usually left empty.
 
 Pooled counts, for scale only, since a few large backlogs dominate them: 2,398 untouched
 items, 2,114 without criteria, 448 stalled, 204 vague, 57 with broken links, 31 reported
-pairs of likely duplicates.
+pairs of likely duplicates. (The error rates below count 32 reported pairs: one is in a
+backlog with too few open items to be among the 78.)
 
 ## How often the duplicate finding is wrong
 
@@ -169,9 +171,9 @@ side held none. The count is not closed: it was 18 until the embeddings ranker r
 one more, and every rate over it was restated.
 
 **What was tuned.** One rule, on the 12 tuning repositories only: a duplicate is a pair,
-not a family. Tasks cut from one template ("clean up module A", "clean up module B", and
-sixty more) are each strongly alike to many others; two reports of one piece of work are
-alike only to each other. On the tuning side the rule cut reported pairs from 97 to 30 and
+not a family. Tasks cut from one template ("clean up module A", "clean up module B" and
+dozens more, to invent a series) are each strongly alike to many others; two reports of
+one piece of work are alike only to each other. On the tuning side the rule cut reported pairs from 97 to 30 and
 lost none of the 5 real duplicates among them. On the held-out side, where such series are
 rarer, it removes 7 pairs: 4 different and 3 overlapping.
 
@@ -202,13 +204,14 @@ This is a comparison made beside the linter: `tq health` uses no model.
 - **All six it added are in one repository**, the one that holds 13 of the 19 known
   duplicates. In the other, each ranker found 1 of 6.
 - **On the tuning side there was no gain**: each ranker found 5 of 11 known duplicates
-  there, with 27 and 30 reported pairs. Those 12 repositories include two backlogs of
-  over a thousand open items each, full of tasks cut from templates. To the model the
-  tasks of one such backlog are nearly all alike in meaning (1,490 pairs at 0.94 or
-  more), and the pair rule then withholds a real duplicate with the family around it.
-- **It misses differently**: of the 8 known duplicates it did not report, 7 score below
-  its line and 1 was withheld by the pair rule. The two rankers report mostly different
-  pairs; 6 are reported by both.
+  there, with 27 and 30 reported pairs. The line is the reason. One of those backlogs
+  has 1,121 open items with long series of tasks cut from templates, and the model puts
+  1,434 pairs of them at 0.94 or more; a lower line takes in more of everything and finds
+  no more duplicates (at 0.88 it also finds 5, among 90 reported pairs). The 6 duplicates
+  it misses there all score below the line, from 0.76 up.
+- **What it misses on the held-out side**: of the 8 known duplicates it did not report,
+  7 score below its line and 1 was withheld by the pair rule. The two rankers report
+  mostly different pairs; 6 are reported by both.
 
 One small model, one line, one benchmark: enough to say that reading meaning can find
 what words miss in an ordinary backlog, and not enough to say how often.
@@ -232,10 +235,10 @@ what words miss in an ordinary backlog, and not enough to say how often.
 - **False alarms.** 13 of the 32 reported pairs are different work: related tasks with
   nearly the same title, and in one case with the same title.
 - **Reading the store.** Four mistakes in reading Backlog.md were found on real backlogs
-  and fixed before the final run: board columns such as "Deferred" read as in progress;
-  finished tasks in the archive read as canceled; a status such as "Epic: Done" not read as
-  done; acceptance sections under other headings ("Acceptance Gate", "Done when") not read
-  as criteria. Others of the same kind surely remain.
+  and fixed before the final run: board columns for parked work read as in progress;
+  finished tasks in the archive read as canceled; a status that says done after a prefix
+  not read as done; acceptance sections under headings of a project's own choosing not
+  read as criteria. Others of the same kind surely remain.
 - **Dates.** Backlog.md records a change only when its own tool makes it. A task edited by
   hand, or by an agent writing the file, looks untouched.
 - **A standing checklist is not criteria.** A "Definition of Done" copied into every task
