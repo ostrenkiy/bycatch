@@ -607,8 +607,37 @@ is available (backlog task T-18). Chosen on the tuning side, frozen, then measur
   (lexical score from 0.30 and cosine from 0.92, then the pair rule) report 26 pairs with
   the same 5 duplicates and 5 overlaps as the lexical 30: four false alarms fewer, which
   on 10 duplicates is no finding.
-- **Frozen before the held-out side was run with it.** The three tuning pairs without a
-  label are labeled with the held-out ones.
+- **Frozen before the held-out side was run with it** (commit `e3a727a`). The three
+  tuning pairs without a label were labeled with the held-out ones.
+- **Six pairs that only this ranker reports were labeled**, three on each side, by two
+  Opus labelers and one Fable reader working apart (`corpus/local/bench-emb`). They
+  agreed on five; the sixth, a tuning pair, was settled as the same work with two of the
+  three. One held-out pair is a duplicate that no other method had proposed, so the
+  known duplicates of the held-out side are 19, not 18, and the lexical ranker's share
+  is restated over 19 wherever it is quoted. The pool now holds 1,486 labeled pairs.
+- **Held-out result**, 90 repositories, rules of health-3 with each ranker:
+
+  | Ranker | Reported | Same work | Overlap | Different | Known duplicates found |
+  | --- | --- | --- | --- | --- | --- |
+  | lexical | 14 | 5 (36%, 16% to 61%) | 3 | 6 | 5 of 19 (26%, 12% to 49%) |
+  | `nomic-embed-text`, titles, 0.94 | 19 | 11 (58%, 36% to 77%) | 2 | 6 | 11 of 19 (58%, 36% to 77%) |
+
+  The embeddings ranker finds every duplicate the lexical one finds and six more. Of the
+  8 it misses, 7 are below its line and 1 is withheld by the pair rule.
+- **The gain is one repository's.** The 19 known duplicates sit in two repositories, 13
+  and 6. In the first the lexical ranker finds 4 and the embeddings ranker 10; in the
+  second each finds 1. The intervals above treat 19 duplicates as 19 independent cases,
+  which they are not.
+- **Tuning side, with the three pairs labeled**: lexical 30 reported, 5 the same work, 5
+  of 11 known duplicates found; embeddings 27 reported, 5 the same work, 5 of 11 found.
+  No gain there. The tuning repositories were picked from the top of the ranking and two
+  of them are backlogs of over a thousand open items full of templated tasks, where the
+  model finds 1,490 pairs at 0.94 or more; the held-out repositories were drawn at
+  random and are ordinary in size.
+- **What follows for the tool: nothing yet.** The brief keeps embeddings out of the
+  default, and one model on one repository's duplicates is a lead. The report gives both
+  rows and says so. Whether `tq` gets an opt-in embeddings ranker is filed as a task of
+  its own.
 
 ## Dependencies
 

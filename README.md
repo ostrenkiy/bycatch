@@ -471,9 +471,11 @@ Findings are likely, not certain: a likely duplicate is a pair that looks like t
 work to a lexical ranker (the one `tq add` uses), not a confirmed one. Measured on 90
 public backlogs that were not used to build the check, 5 of the 14 pairs it reported were
 the same work (36%, 95% interval 16% to 61%), 3 were one task that contains part of the
-other, and 6 were different work; it found 5 of the 18 duplicates that any method found
-(28%, 12% to 51%). One of those five is the pair the same-title rule was written for
-(`DECISIONS.md`, "Detector health-3"). The other six findings are
+other, and 6 were different work; it found 5 of the 19 duplicates that any method found
+(26%, 12% to 49%). One of those five is the pair the same-title rule was written for
+(`DECISIONS.md`, "Detector health-3"). In a comparison made outside the binary, the same
+rules over a small embeddings model found 11 of the 19, all of the gain in one repository
+(`DECISIONS.md`, "The embeddings comparison"). The other six findings are
 definitions and have no error rate of that kind. The check makes no
 model call and no network call, and the same backlog on the same day gives the same output.
 `--as-of DATE` fixes the day.

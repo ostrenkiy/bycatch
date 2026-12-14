@@ -87,7 +87,7 @@ report on a `bd` repository is a report on its last export. To close: read throu
 `bd list --json --all --limit 0 --readonly` where a database exists, once `bd` may be
 installed.
 
-**The duplicate labels were made by models, and the owner accepted that.** All 1,500 labels (1,480 in the
+**The duplicate labels were made by models, and the owner accepted that.** All 1,506 labels (1,486 in the
 Backlog.md benchmark, 20 for Beads) were proposed by model labelers and settled by a third
 reader where two disagreed; the 159 that decide the numbers were then reviewed blind by a
 stronger model, which changed 27 of them. The brief asked that the owner confirm a part before any number
@@ -101,14 +101,13 @@ and the corrections are merged with `corpus/bench/merge.py` before the report le
 in four.** Measured on the held-out side (see `DECISIONS.md`, "Detector health-3"). What
 it misses are two reports of one thing in different words; what it wrongly reports are
 related tasks with nearly the same title. A lexical ranker will not get much further; the
-comparison with an embeddings ranker is the open experiment (backlog task T-18, which
-waits for the owner to name an endpoint).
+comparison with an embeddings ranker is described below.
 
 **One rule of health-3 was written after the held-out side had been seen.** The pair rule
 of health-2 dropped a task filed twice under one title where both copies were alike to a
 third; health-3 reports a title carried by exactly two open items. The tuning side had no
 such case, so the rule was prompted by the held-out one, and one of the five duplicates
-found there is that pair: 4 of 18 is the clean figure, 5 of 18 the figure of the version
+found there is that pair: 4 of 19 is the clean figure, 5 of 19 the figure of the version
 in use. The rule let no other pair through on the 90 held-out or the 50 Beads
 repositories. Assumed: saying so in the report is enough. To close: measure health-3 on
 repositories drawn after its freeze, which needs labels for a new pool.
@@ -119,9 +118,18 @@ was not measured on Beads. A repository whose Backlog.md folder has a name of it
 choosing is found by `tq health` but not by the corpus runner, whose sparse checkout takes
 only `backlog/` and `.backlog/`.
 
-**No embeddings comparison yet.** No embeddings endpoint is configured on the build machine
-(no key in the environment, no local model server). The ranker sits behind `rank.Ranker`,
-so the comparison is a second run with another ranker once an endpoint is named.
+**The embeddings comparison rests on one model and one repository.** With
+`nomic-embed-text` as the ranker (a local model through Ollama, at the owner's word of
+2026-12-15) the rules of health-3 found 11 of the 19 known duplicates of the held-out side
+where the lexical ranker finds 5, and 11 of the 19 pairs it reported were the same work.
+All six duplicates it adds are in one repository; on the tuning side both rankers find 5
+of 11 (`DECISIONS.md`, "The embeddings comparison"). So it is not known whether the gain
+holds on other backlogs, with another model, or on Beads, where it was not run. Assumed:
+the report may give the figures with that limit said beside them. To close: draw new
+repositories, label a pool for them and measure both rankers there; the owner's limit of
+200 analyzed repositories leaves room for 48 more. Ollama and the model stay installed
+on the build machine (about 600 MB with Ollama's own libraries); `ollama serve` has to
+be running for `go run ./corpus/run -ranker embed`.
 
 **A Backlog.md reader of the working tree sees one branch.** The Backlog.md tool, by
 default, also shows tasks that exist only on other recent branches. `health` reads the

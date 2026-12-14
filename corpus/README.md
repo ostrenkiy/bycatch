@@ -55,8 +55,8 @@ on another machine without labeling again):
 | What | Where |
 | --- | --- |
 | Lists | `bench-repos.tsv` (lines 1 to 12 tune, 13 to 42 hold out), `heldout2-repos.tsv` (60, hold out), `beads-repos.tsv` (50), `report-repos.tsv` (the 140 of the report) |
-| Runs | `bench-run`, `heldout2-run`, `beads-run`, `report-run`: rewritten by every `go run ./corpus/run` with the same `-out` |
-| Labels | `bench/benchmark.jsonl` (1,091 pairs), `bench-h2/benchmark.jsonl` (389), `bench-beads/benchmark.jsonl` (20 reported pairs) |
+| Runs | `bench-run`, `heldout2-run`, `beads-run`, `report-run`: rewritten by every `go run ./corpus/run` with the same `-out`; `emb-bench-run`, `emb-heldout2-run`: the same two lists with the embeddings ranker |
+| Labels | `bench/benchmark.jsonl` (1,091 pairs), `bench-h2/benchmark.jsonl` (389), `bench-beads/benchmark.jsonl` (20 reported pairs), `bench-emb/benchmark.jsonl` (6 pairs of the `bench-repos.tsv` list that only the embeddings ranker reported) |
 
 ```
 # rerun the check on the labeled repositories (clones are reused, a minute or two)
@@ -64,10 +64,10 @@ go run ./corpus/run -list corpus/local/bench-repos.tsv -out corpus/local/bench-r
 go run ./corpus/run -list corpus/local/heldout2-repos.tsv -out corpus/local/heldout2-run
 
 # tuning side: choose rules and thresholds here, and only here
-python3 corpus/bench/measure.py corpus/local/bench-run corpus/local/bench:1-12
+python3 corpus/bench/measure.py corpus/local/bench-run corpus/local/bench+corpus/local/bench-emb:1-12
 
 # held-out side: one measurement per frozen detector version
-python3 corpus/bench/measure.py corpus/local/bench-run corpus/local/bench:13-42 \
+python3 corpus/bench/measure.py corpus/local/bench-run corpus/local/bench+corpus/local/bench-emb:13-42 \
         corpus/local/heldout2-run corpus/local/bench-h2
 ```
 
@@ -76,6 +76,29 @@ A detector that reports other pairs gets them listed as "not labeled"; they have
 labeled (a sheet with `go run ./corpus/bench`, labelers by `LABELING.md`, `merge.py`)
 before its precision can be stated, and every duplicate found that way joins the known
 duplicates that recall is counted over, for every detector.
+
+## Another ranker
+
+`go run ./corpus/run -ranker embed` runs the same check with an embeddings ranker
+(`corpus/embed`) in place of the lexical one. It asks a model server on this machine
+(Ollama's `/api/embed`; `-embed-model`, `-embed-strong` and `-embed-body` choose the model,
+the cosine line and how much of the description is embedded) and keeps the vectors under
+`corpus/local/embed-cache`. The check in the binary cannot use it: nothing under `corpus/`
+is linked into `tq`, and a test holds that. Give such a run a directory of its own; the
+directories named above hold the runs the report is written from.
+
+```
+ollama serve &                      # and once: ollama pull nomic-embed-text
+go run ./corpus/run -list corpus/local/bench-repos.tsv -ranker embed -embed-strong 0.94 \
+       -out corpus/local/emb-bench-run
+
+# a sheet of the pairs this run reports that the pool does not hold, to be labeled
+go run ./corpus/bench -run corpus/local/emb-bench-run -out corpus/local/bench-emb \
+       -unlabeled corpus/local/bench/benchmark.jsonl -start 5001
+
+# measured against the pool and the pairs labeled since
+python3 corpus/bench/measure.py corpus/local/emb-bench-run corpus/local/bench+corpus/local/bench-emb:13-42
+```
 
 What stays out of git: everything under `corpus/local/` — the lists, the clones, the
 per-repository results and the labeled pairs. They hold other people's backlog content and the names of their

@@ -23,11 +23,17 @@ not the subject, and no repository, project or person is named.
   the median one kept with Beads had 84%.
 - **Duplicates are rare.** The linter reported a likely duplicate in 15 of 78 backlogs,
   never touching more than 12% of a backlog's open items. Looking for duplicates by every
-  method we had, in 90 backlogs with 2,588 open items, we found 18 pairs, in 2 backlogs.
+  method we had, in 90 backlogs with 2,588 open items, we found 19 pairs, in 2 backlogs.
 - **The duplicate finding is right about one time in three.** Of the 32 pairs it reported
   in the sample, 11 were the same work (34%, 95% interval 20% to 52%), 8 were one task
   that contains part of the other (25%, 13% to 42%), and 13 were different work (41%, 26%
-  to 58%). It found 5 of the 18 known duplicates (28%, 12% to 51%).
+  to 58%). It found 5 of the 19 known duplicates (26%, 12% to 49%).
+- **A ranker that reads meaning found twice as many, in one backlog.** With a small
+  embeddings model in place of the linter's word-based ranker, the same rules found 11 of
+  the 19 known duplicates and were right about 11 of the 19 pairs they reported. All six
+  duplicates it added are in one repository, and on the 12 repositories used for tuning
+  the two rankers did equally well. That is a lead, not a result. The linter as shipped
+  uses no model.
 - **Vague one-liners are rare** where the tool has a template (6 of 50 backlogs had any),
   and more common where it has not (13 of 28).
 
@@ -133,29 +139,34 @@ sample of what it called different, and changed none of that sample. A third, st
 model reader then labeled blind the 159 pairs that decide the numbers: every pair called
 same or overlapping, every reported pair called different, and a sample of the rest. It
 agreed on 130; the 29 differences were read one by one and 27 were settled its way, most
-of them pairs called overlapping that are consecutive steps or different targets.
+of them pairs called overlapping that are consecutive steps or different targets. Six more
+pairs, which only the embeddings ranker described below reported, were labeled afterwards
+by three model readers working apart, who split on one; that makes 1,486.
 
 A reported pair is one of three things: the same work (close one), overlapping work (one
 task contains part of the other: merge or link them), or different work (a false alarm).
 
-**On the 90 held-out repositories** (549 labeled pairs: 18 same, 18 overlapping):
+**On the 90 held-out repositories** (552 labeled pairs: 19 same, 19 overlapping):
 
 | | Reported | Same work | Overlapping | Different | Known duplicates found |
 | --- | --- | --- | --- | --- | --- |
-| `health-3` | 14 | 5 (36%, 16% to 61%) | 3 (21%, 8% to 48%) | 6 (43%, 21% to 67%) | 5 of 18 (28%, 12% to 51%) |
-| `health-2`, the version before | 13 | 4 (31%, 13% to 58%) | 3 | 6 | 4 of 18 (22%, 9% to 45%) |
-| The ranker's strong line alone | 21 | 5 (24%, 11% to 45%) | 6 | 10 | 5 of 18 (28%, 12% to 51%) |
+| `health-3` | 14 | 5 (36%, 16% to 61%) | 3 (21%, 8% to 48%) | 6 (43%, 21% to 67%) | 5 of 19 (26%, 12% to 49%) |
+| `health-2`, the version before | 13 | 4 (31%, 13% to 58%) | 3 | 6 | 4 of 19 (21%, 9% to 43%) |
+| The ranker's strong line alone | 21 | 5 (24%, 11% to 45%) | 6 | 10 | 5 of 19 (26%, 12% to 49%) |
+| `health-3` with an embeddings ranker | 19 | 11 (58%, 36% to 77%) | 2 (11%, 3% to 31%) | 6 (32%, 15% to 54%) | 11 of 19 (58%, 36% to 77%) |
 
 **On the 50 Beads repositories** every reported pair was labeled the same way, by two
 labelers: 18 reported, 6 the same work (33%, 16% to 56%), 5 overlapping, 7 different. What
 it missed there was not measured.
 
-Brackets are 95% intervals. They are wide because duplicates are few: all 18 known
-duplicates of the held-out side sit in 2 of 90 repositories, 12 of them in one.
+Brackets are 95% intervals. They are wide because duplicates are few, and they are
+narrower than they should be, because the duplicates are not spread out: all 19 known
+duplicates of the held-out side sit in 2 of 90 repositories, 13 of them in one.
 
 **What "known duplicates" means.** Recall is over the duplicates that some method found,
 not over all that exist. The 102 random pairs and the 40 sibling pairs of the held-out
-side held none.
+side held none. The count is not closed: it was 18 until the embeddings ranker reported
+one more, and every rate over it was restated.
 
 **What was tuned.** One rule, on the 12 tuning repositories only: a duplicate is a pair,
 not a family. Tasks cut from one template ("clean up module A", "clean up module B", and
@@ -177,14 +188,39 @@ exception was written for. The exception let nothing else through: no other pair
 90 held-out repositories and none on the 50 Beads repositories. In all three sets
 together 7 reported pairs have equal titles, and 6 of them are the same work.
 
+**A ranker that reads meaning.** The linter's ranker compares words. Most of what it
+misses is one thing said in different words, so the same rules were run once more with a
+ranker that compares meaning: `nomic-embed-text`, a small open embeddings model, run on
+the same machine, on the titles alone, two items being strongly alike from a cosine of
+0.94. That line was chosen on the 12 tuning repositories, where it reports as many pairs
+as the word-based ranker (27 against 30), and frozen before the held-out side was run.
+This is a comparison made beside the linter: `tq health` uses no model.
+
+- **On the held-out side it found 11 of the 19 known duplicates against 5**, every one
+  the word-based ranker found and six more, and 11 of the 19 pairs it reported were the
+  same work against 5 of 14.
+- **All six it added are in one repository**, the one that holds 13 of the 19 known
+  duplicates. In the other, each ranker found 1 of 6.
+- **On the tuning side there was no gain**: each ranker found 5 of 11 known duplicates
+  there, with 27 and 30 reported pairs. Those 12 repositories include two backlogs of
+  over a thousand open items each, full of tasks cut from templates. To the model the
+  tasks of one such backlog are nearly all alike in meaning (1,490 pairs at 0.94 or
+  more), and the pair rule then withholds a real duplicate with the family around it.
+- **It misses differently**: of the 8 known duplicates it did not report, 7 score below
+  its line and 1 was withheld by the pair rule. The two rankers report mostly different
+  pairs; 6 are reported by both.
+
+One small model, one line, one benchmark: enough to say that reading meaning can find
+what words miss in an ordinary backlog, and not enough to say how often.
+
 ## Where the tool was wrong
 
 - **Template series.** Before the rule above, most of what the check reported in large
   backlogs was one series of sibling tasks. This was the first thing real data showed.
-- **Duplicates it misses.** 13 of the 18 known duplicates were not reported. All 13 score
+- **Duplicates it misses.** 14 of the 19 known duplicates were not reported. All 14 score
   below the ranker's strong line: the two reports use different words for one thing
   ("Sidebar goes blank after resize" against "Blank panel when the window shrinks", to
-  invent a pair).
+  invent a pair). The embeddings ranker reports 6 of the 14.
 - **The same title twice, missed by the first version.** `health-2` dropped a task filed
   twice under one title, because both copies were also strongly alike to a third task.
   `health-3` reports such a pair; see "What was changed after the held-out side had been
@@ -231,8 +267,8 @@ and a duplicate finding with a measured error rate.
   96%, which measures their consistency, not their correctness.
 - The duplicate benchmark is Backlog.md only; for Beads only the reported pairs were
   labeled.
-- No embeddings were tried: no endpoint was available. A ranker that reads meaning, not
-  words, is the obvious next comparison for the duplicates this one misses.
+- The embeddings comparison is one small model with one line on one benchmark, and its
+  gain comes from one repository. It was not run on the Beads sample.
 
 ## Reproduce
 
@@ -242,6 +278,7 @@ go run ./corpus/run -list LIST -out OUT      # shallow, sparse clones; the check
 go run ./corpus/bench -run OUT -out BENCH    # the pool of pairs and the labeling sheet
 python3 corpus/bench/merge.py BENCH          # labels of two labelers into one benchmark
 python3 corpus/bench/measure.py OUT BENCH    # precision and recall with intervals
+go run ./corpus/run -ranker embed -list LIST -out OUT2   # the same check with the embeddings ranker
 ```
 
 `corpus/report/aggregate.json` holds the aggregate of this run. Lists of repositories,
