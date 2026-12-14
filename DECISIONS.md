@@ -428,9 +428,9 @@ departs from that brief or settles what the brief left open:
   source of a pair and to the ranker's score, the pairs in different order and the two
   items swapped), and a third reader settles the pairs they split on. Every label is
   marked unconfirmed until the owner has confirmed a part.
-- **42 repositories, not 10**, for the pool: the 12 of the first run were picked from the
-  top of the ranking and two of them held nearly all reported pairs, so 30 more were drawn
-  at random from the other qualifying ones.
+- **102 repositories, not 10**, for the pool: the 12 of the first run were picked from the
+  top of the ranking and two of them held nearly all reported pairs, so 30 and then 60
+  more were drawn at random from the other qualifying ones. 1,480 pairs are labeled.
 
 ## Detector health-2: tuning and freeze
 
@@ -461,6 +461,36 @@ departs from that brief or settles what the brief left open:
 - **health-2 was committed before the held-out side was measured**, and nothing in it was
   changed afterwards. The held-out pairs' titles had been read once, when the labelers'
   disagreements were settled; no detector output was compared with them before the freeze.
+
+## The first report run
+
+- **The held-out side was enlarged before it was measured**: 60 more repositories drawn at
+  random joined the 30, labeled by the same protocol, because 30 random repositories held
+  17 duplicates in 2 of them. The 90 are also the Backlog.md sample of the report: random,
+  never tuned on, and with every reported pair already labeled.
+- **Held-out result for health-2**: 13 pairs reported in 90 repositories, 5 the same work
+  (38%, 95% interval 18% to 64%), 8 the same or overlapping; 5 of 19 known duplicates found
+  (26%, 12% to 49%). v1's strong line alone: 21 reported, 6 the same, 6 of 19 found. The
+  pair rule helps where templated series exist, which is in large backlogs; on a random
+  backlog it changes little, and it lost one duplicate whose two copies were each alike
+  to a third task. It was not changed after the measurement.
+- **The report's sample is 140 repositories, not 50**: 90 Backlog.md and 50 Beads. Beads
+  repositories are drawn one per owner, because five owners hold 25 to 56 of them each.
+  Rates are over the 78 backlogs with at least 20 items and 10 open ones; the brief's
+  bar of 20 items alone would average in backlogs with two open items.
+- **For Beads only the reported pairs were labeled**, by two labelers: precision is
+  measured there (6 of 18 the same work), recall is not.
+- **Reading mistakes found by the runs were fixed after the freeze, the duplicate rule was
+  not touched.** Round one (12 repositories): parked board columns read as in progress;
+  archived finished tasks read as canceled. Round two (60 more): "Epic: Done" not read as
+  done; acceptance sections under other headings or written as prose. Round three (50
+  Beads): criteria written inside a description. The final run read all 140 repositories
+  without an error.
+- **Acceptance sections are read the same way in every store** (`health.Sections`): in a
+  Backlog.md task body and in a Beads description, design or notes.
+- **The owner's confirmation of labels is still open.** On 2026-12-15 the owner asked for
+  the work to go on without stops; the labels stay marked unconfirmed, the report says so
+  at its top, and it is a draft until a part is confirmed. Nothing was published.
 
 ## Dependencies
 

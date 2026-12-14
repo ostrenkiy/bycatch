@@ -468,7 +468,11 @@ With more than one store in one repository, `--store backlog.md`, `--store beads
 | priority-pile-up | more than a third of the open items that have a priority are at the top one, among at least 10 such items |
 
 Findings are likely, not certain: a likely duplicate is a pair that looks like the same
-work to a lexical ranker (the one `tq add` uses), not a confirmed one. The check makes no
+work to a lexical ranker (the one `tq add` uses), not a confirmed one. Measured on 90
+public backlogs that were not used to build the check, 5 of the 13 pairs it reported were
+the same work (38%, 95% interval 18% to 64%), 8 were the same or overlapping work, and it
+found 5 of the 19 duplicates that any method found (26%). The other six findings are
+definitions and have no error rate of that kind. The check makes no
 model call and no network call, and the same backlog on the same day gives the same output.
 `--as-of DATE` fixes the day.
 
@@ -509,8 +513,11 @@ type, which overlaps with "no criteria"), `bd duplicates` (exact content match) 
 any store, likely duplicates by a ranker with a measured error rate, and the same rules
 whichever tool keeps the files.
 
-The corpus runner (`go run ./corpus/run`) runs the check over a list of public
-repositories and writes per-repository results and an aggregate; see `corpus/README.md`.
+**The first run over public backlogs.** `corpus/report/linted-backlogs-draft.md` is a
+draft report on 140 public repositories that keep their backlog with Backlog.md or Beads:
+the sample, the rates of each finding, the error rate of the duplicate finding and where
+the tool was wrong. `corpus/README.md` says how the numbers are produced: the search for
+repositories, the runner, the duplicate benchmark and its measurement.
 
 ## The ideas in brief
 

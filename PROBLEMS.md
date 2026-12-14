@@ -87,6 +87,27 @@ report on a `bd` repository is a report on its last export. To close: read throu
 `bd list --json --all --limit 0 --readonly` where a database exists, once `bd` may be
 installed.
 
+**The duplicate labels are not confirmed by a person.** All 1,500 labels (1,480 in the
+Backlog.md benchmark, 20 for Beads) were proposed by model labelers and settled by a third
+reader where two disagreed. The brief asks that the owner confirm a part before any number
+is published. Assumed: the proposed labels are used for the draft, marked unconfirmed. To
+close: the owner works through the `review.md` sheets under `corpus/local/bench*` (111, 34 and 20
+pairs: every pair proposed as same or overlap and a sample of the rest) or a part of them,
+and the corrections are merged with `corpus/bench/merge.py` before the report leaves draft.
+
+**The duplicate finding is right about one time in three and finds about one duplicate
+in four.** Measured on the held-out side (see `DECISIONS.md`, "The first report run"). What
+it misses are two reports of one thing in different words; what it wrongly reports are
+related tasks with nearly the same title. A lexical ranker will not get much further; the
+comparison with an embeddings ranker is the open experiment. One known loss of the pair
+rule: a task filed twice under the same title, where both copies are alike to a third.
+
+**Beads: what is not read.** 29 qualifying repositories keep one file per issue in
+`.beads/issues/` and no `issues.jsonl`; they are not read. Recall of the duplicate finding
+was not measured on Beads. A repository whose Backlog.md folder has a name of its own
+choosing is found by `tq health` but not by the corpus runner, whose sparse checkout takes
+only `backlog/` and `.backlog/`.
+
 **No embeddings comparison yet.** No embeddings endpoint is configured on the build machine
 (no key in the environment, no local model server). The ranker sits behind `rank.Ranker`,
 so the comparison is a second run with another ranker once an endpoint is named.
