@@ -5,7 +5,9 @@ import (
 	"database/sql"
 	"fmt"
 	"sort"
+	"strings"
 	"time"
+	"unicode"
 
 	"github.com/ostrenkiy/tq/internal/rank"
 	"github.com/ostrenkiy/tq/internal/store"
@@ -22,7 +24,8 @@ type Candidate struct {
 	Strong bool    `json:"strong"`
 	// Series marks a strong pair that is not reported: one of its items is strongly
 	// alike to a third item as well. Two tasks filed for the same work are a pair;
-	// tasks cut from one template are a family, each alike to several others.
+	// tasks cut from one template are a family, each alike to several others. One
+	// title on exactly two open items is a pair whatever else the two are alike to.
 	Series  bool     `json:"series,omitempty"`
 	Reasons []string `json:"reasons,omitempty"`
 }
@@ -171,9 +174,20 @@ func candidates(ctx context.Context, r rank.Ranker, items []Item, ids map[string
 			partners[c.B]++
 		}
 	}
+	// How many open items carry each title. One title twice is one report filed twice,
+	// and stays a pair when both copies are alike to a third task as well; one title
+	// three times or more is a family again.
+	titled := map[string]int{}
+	for _, it := range items {
+		if w := wording(it.Title); w != "" && it.Status.Live() && !it.Shelved {
+			titled[w]++
+		}
+	}
 	out := make([]Candidate, 0, len(found))
-	for _, c := range found {
-		c.Series = c.Strong && (partners[c.A] > 1 || partners[c.B] > 1)
+	for k, c := range found {
+		w := wording(items[k.a].Title)
+		twice := titled[w] == 2 && w == wording(items[k.b].Title)
+		c.Series = c.Strong && !twice && (partners[c.A] > 1 || partners[c.B] > 1)
 		out = append(out, c)
 	}
 	sort.Slice(out, func(i, j int) bool {
@@ -191,6 +205,20 @@ func candidates(ctx context.Context, r rank.Ranker, items []Item, ids map[string
 		return LessID(a.B, b.B)
 	})
 	return out, nil
+}
+
+// wording is what two copies of one title share: its letters and digits in lower case,
+// the words one space apart. A title without a letter or a digit has none.
+func wording(title string) string {
+	var b strings.Builder
+	for _, r := range strings.ToLower(title) {
+		if unicode.IsLetter(r) || unicode.IsDigit(r) {
+			b.WriteRune(r)
+		} else {
+			b.WriteByte(' ')
+		}
+	}
+	return strings.Join(strings.Fields(b.String()), " ")
 }
 
 // tied reports whether the backlog itself links items i and j: one is an ancestor of

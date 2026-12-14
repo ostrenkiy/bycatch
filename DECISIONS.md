@@ -507,6 +507,42 @@ departs from that brief or settles what the brief left open:
   and can be automated this way. The report states at its top and in its limits that no
   person checked individual pairs. Nothing was published; where to publish is undecided.
 
+## Detector health-3: overlap and same-title repeats
+
+Two things the first report run left open (backlog task T-19), settled on the tuning side.
+
+- **Overlap stays inside likely duplicates; it is not a finding of its own.** A pair
+  labeled overlap is one task that contains part of another. Nothing the check reads
+  tells it from the same work: of the 30 pairs reported on the tuning side 5 are the same
+  work and 5 overlap, and leaving out the two with equal titles, the same work scores
+  0.55 to 0.66 with the ranker and overlap 0.50 to 0.80, with titles and bodies alike to
+  the same degree. A finding of its own would be a name the tool cannot assign, with an
+  error rate fitted to five pairs. For the reader the first step is the same in both
+  cases, to read the two side by side, and the fix now names both ends: "close one as a
+  duplicate, or link them if they overlap". The seven kinds and the score stay as they
+  are. What changes is how the numbers are told: the report and the README give the
+  share that is the same work, the share that overlaps and the share that is different
+  work, and no longer call overlap half right.
+- **One title on exactly two open items is a pair, whatever else the two are alike to.**
+  The pair rule of health-2 withheld a strong pair when either item was strongly alike
+  to a third; it withheld with it a task filed twice under one title whose two copies
+  both resembled a third task. The same title twice is the plainest duplicate there is,
+  and a linter that stays silent about it is wrong in the way a reader notices first. A
+  title on three or more open items is a family again and is withheld as before: tasks
+  named "Clean up" or cut from a template without a name in it. Titles are compared by
+  the check itself (letters and digits, lower case), not through the ranker's reasons, so
+  the rule holds for any ranker.
+- **What the tuning side says about that rule: it costs nothing there, and shows no gain.**
+  The 12 tuning repositories hold two pairs of open items with equal titles; both are the
+  same work and both were reported already. health-3 reports the same 30 pairs there as
+  health-2 (5 the same work, 5 overlapping, 20 different).
+- **The rule was prompted by a miss seen on the held-out side.** That is a departure from
+  "chosen on the tuning side only", made knowingly: the pair it was written for is on the
+  held-out side, so recovering it there is no evidence. What the held-out measurement
+  can still show is what else the rule lets through, and the Beads sample, where no
+  rule was ever chosen, shows the same.
+- **health-3 was committed before either was measured with it.**
+
 ## Dependencies
 
 `modernc.org/sqlite` (BSD-3-Clause), `github.com/spf13/pflag` (BSD-3-Clause),

@@ -23,7 +23,7 @@ const (
 
 // Version names the rules, the thresholds and the score formula together. A change to
 // any of them changes it, so that two numbers are compared only when it is the same.
-const Version = "health-2"
+const Version = "health-3"
 
 // The thresholds of the rules.
 const (
@@ -197,7 +197,7 @@ func (c *checker) duplicates(cands []Candidate) []Finding {
 			reason += ": " + strings.Join(p.Reasons, "; ")
 		}
 		out = append(out, c.finding(KindDuplicates, []string{p.A, p.B}, reason,
-			"close one as a duplicate of the other, or link the two"))
+			"close one as a duplicate, or link them if they overlap"))
 	}
 	return out
 }

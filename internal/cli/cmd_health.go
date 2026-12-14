@@ -236,7 +236,7 @@ func healthLabel(kind string) string {
 //	top findings
 //	likely duplicates   task-41 ~ task-87  "Fix the flaky login test"
 //	                    look like the same work: shared words: login, flaky
-//	                    fix: close one as a duplicate of the other, or link them …
+//	                    fix: close one as a duplicate, or link them if they overlap
 func healthText(rep *health.Report) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "backlog health %d / 100\n", rep.Score)
