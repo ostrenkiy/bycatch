@@ -339,6 +339,63 @@ fixable findings.
   run freely only as a whole command line. Without the first a session sees the state but
   not the loop; the second is a failure an agent cannot infer.
 
+## Health check (`tq health`)
+
+Built from the brief "Backlog health check and report: handoff" (2026-12-13). Where it
+departs from that brief or settles what the brief left open:
+
+- **The store of this tool is read from its file, read-only, not through an operation.**
+  Every operation begins by releasing claims that have run out and renewing the caller's
+  own, so a check that went through `export` would change what it reads. `health` opens the
+  file the way `query` does (`mode=ro`), still only from a repository attached to the
+  backlog, and creates no store where there is none. SQLite may leave its two bookkeeping
+  files (`-shm`, an empty `-wal`) beside the store, as `query` does; the store file and its
+  content are not written. With `TQ_SERVER` set the store is elsewhere and reading it would
+  be a network call, so `health` refuses and says so.
+- **One detector for every store.** An adapter returns normalized items; the items are
+  loaded into an in-memory database of v1's schema and v1's ranker runs on it through
+  `rank.Ranker`, unchanged. A finding is a pair the ranker calls strong; `--json` also
+  lists the weaker pairs it proposed, which is the loose candidate list the benchmark
+  starts from. A different ranker (embeddings) is a different `Options.Ranker`.
+- **A dependency that is done is not a broken link.** The brief lists "a parent or
+  dependency that points at a missing, closed or canceled item". Backlog.md and Beads keep
+  a dependency on its item after the item is done; that is a dependency met, and reporting
+  it would make most finished chains of work a finding. A parent that is done while its
+  child is open, and anything that points at a missing or canceled item, is reported.
+- **An item with an open child is not asked for criteria of its own.** It is done when its
+  children are, which is how v1 treats a goal.
+- **Vague is fewer than 8 words in body and criteria together.** A title with two concrete
+  criteria can be acted on; a title with "It is broken again." cannot. In a Backlog.md task
+  the Definition of Done counts as neither body nor criteria: it is the project's standing
+  checklist, copied into every task.
+- **Ages come from the store's own dates and are counted in whole UTC days.** Backlog.md
+  dates are often a day without a time. An item without any date is not checked for
+  untouched or stalled; when no open item has a date, both kinds are left out of the score
+  rather than counted as clean, and the output says so.
+- **Priority pile-up is one finding for the backlog**: more than a third of at least 10
+  prioritized open items at the top priority. The items over the third are what it costs.
+- **Score: linear loss up to a cap per kind** (README, "The score"). Weights that sum to
+  100 with a plain rate would leave almost every real backlog above 90; the cap says at
+  which rate a kind has cost all it can.
+- **The top findings take one from each kind in turn**, kinds in order of points lost, so
+  five findings are not five of the same kind.
+- **One store per run.** Two stores in one directory are a usage error that names both;
+  `--store` picks. Nothing is guessed.
+- **`health` is not among the commands `init` pre-allows for a harness.** It takes a
+  directory; what a session may read outside its repository is a person's call.
+- **Backlog.md frontmatter is read by a small reader of its own**, not a YAML library:
+  old task files hold lines that are not YAML (`assignee: @name`), the files come from
+  repositories nobody here wrote, and no dependency is added.
+- **Status words first, then the board.** A Backlog.md status is read as done when it is
+  the last column of the configured board (the tool's own rule), then by known words
+  ("Won't Do" is canceled), then by its place between the first and last column. A task in
+  `completed/` is done and one in `archive/tasks/` is canceled whatever its status line
+  says; a draft resolves as a link target and is otherwise left alone.
+- **The corpus runner is a program of its own** (`corpus/run`), not a command: it starts
+  git and uses the network, which nothing in the binary does. It counts ages to the day of
+  each repository's last commit, so a backlog is judged as it stood when someone last
+  worked there, and checks out only the backlog folders of a shallow clone.
+
 ## Dependencies
 
 `modernc.org/sqlite` (BSD-3-Clause), `github.com/spf13/pflag` (BSD-3-Clause),

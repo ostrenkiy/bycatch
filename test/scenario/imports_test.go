@@ -31,7 +31,11 @@ import (
 // the operations, the store, the ranker, the seeding of test stores, the installer, the
 // project configuration and the contract. None of them may reach the network or start a
 // process.
-var importsCore = []string{"internal/core", "internal/store", "internal/rank", "internal/seed", "internal/setup", "internal/project", "internal/api"}
+var importsCore = []string{
+	"internal/core", "internal/store", "internal/rank", "internal/seed", "internal/setup", "internal/project", "internal/api",
+	// The health check: "The check itself makes no model calls and no network calls."
+	"internal/health", "internal/health/backlogmd", "internal/health/tqstore",
+}
 
 // importsDriver is the SQLite driver. DESIGN section 1: "Third-party modules:
 // `modernc.org/sqlite` (driver)". SPEC, "Storage": "Use a pure-Go SQLite driver".
@@ -47,8 +51,10 @@ var importsNetworkFiles = []string{
 }
 
 // importsProcessDirs are the only directories of this module with files, tests aside,
-// that import os/exec: the test harness, which builds the binary and runs it.
-var importsProcessDirs = []string{"internal/tqtest"}
+// that import os/exec: the test harness, which builds the binary and runs it, and the
+// corpus runner, a program of its own that clones public repositories with git and is
+// no part of the binary.
+var importsProcessDirs = []string{"corpus/run", "internal/tqtest"}
 
 // importsGo runs the go tool in a directory of the module, the way the harness builds
 // the binary: without cgo, as released, and without the network. An empty dir is the

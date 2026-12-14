@@ -550,7 +550,9 @@ func TestEverydayCommands(t *testing.T) {
 			others = append(others, c)
 		}
 	}
-	sameList(t, "commands without an allow rule", others, []string{"init", "serve", "digest", "export", "hook", "version"})
+	// health is not pre-allowed either: it takes a directory, and what a session may
+	// read outside its repository is the person's call, not the installer's.
+	sameList(t, "commands without an allow rule", others, []string{"init", "serve", "digest", "export", "hook", "version", "health"})
 
 	// Claude Code: Bash(<name> <command> *), one per command, in that order.
 	var rules []string

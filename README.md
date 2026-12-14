@@ -395,6 +395,7 @@ From `tq --help`. Every command takes `--help` and `--json`.
 | `answer` | answer a question; its task returns to the queue |
 | `ready` | the ready queue in hand-out order |
 | `groom` | what is wrong with the backlog, with the command that fixes each |
+| `health` | lint a backlog that coding agents write to: score, top findings |
 | `digest` | what needs a person, then what was done; `--push` posts it |
 | `query` | read-only SQL over the documented views |
 | `export` | a full JSON dump of the backlog |
@@ -406,6 +407,107 @@ Exit codes: 0 ok, 1 failure, 2 usage, 3 not found, 4 likely duplicates found and
 created, 5 refused and needs confirmation, 6 conflict with the current state, 7
 `groom --check` found something an agent can fix. Every error says what to do next on
 `try:` lines.
+
+## Backlog health check
+
+`tq health` is a linter for backlogs that coding agents write to. It is the same backlog
+as before; what changed is who files into it and how fast, and what piles up is what
+people already have words for: duplicate tasks, stale tasks, vague one-liners and
+abandoned plans. One command reads the backlog of a repository, changes nothing, and
+prints a score from 0 to 100 with the findings that matter most.
+
+```
+$ tq health
+backlog health 35 / 100
+backlog.md · backlog · 8 items, 6 open · as of 2026-12-14 · health-1
+
+                    findings   open items   points lost
+likely duplicates          1      2   33%    25.0 of 25
+no criteria                1      1   17%     6.7 of 20
+vague                      1      1   17%     8.3 of 15
+untouched                  1      1   17%     5.0 of 15
+stalled                    1      1   17%    10.0 of 10
+broken links               1      1   17%    10.0 of 10
+priority-pile-up           0      0    0%     0.0 of 5
+
+top findings
+likely duplicates   task-1 ~ task-2  "Fix the flaky login test on CI"
+                    look like the same work: same title
+                    fix: close one as a duplicate of the other, or link the two
+stalled             task-5  "Paginate the audit log endpoint"
+                    in progress, unchanged for 195 days (since 2026-06-02)
+                    fix: finish it, put it back to open with a note, or close it
+…
+```
+
+It needs no setup: no `tq init`, no project file, no store. It reads two kinds of store
+today, each through an adapter that turns the store's records into the same normalized
+items, so the rules never see a format:
+
+| Store | What is read | How |
+| --- | --- | --- |
+| Backlog.md | the task files under `backlog/` (or `.backlog/`, or the folder a root `backlog.config.yml` names): `tasks/`, `completed/`, `archive/tasks/`, `drafts/` | files only; the Backlog.md tool is not needed and not run |
+| tq | the project's store on this machine | the store file opened read-only; no claim is released or renewed, and no store is created when there is none |
+
+Beads is not read yet; `PROBLEMS.md` says why and what is planned. With both stores in
+one repository, `--store backlog.md` or `--store tq` picks one.
+
+**The seven findings.** "Open" means open or in progress.
+
+| Finding | Rule |
+| --- | --- |
+| likely duplicates | two open items the duplicate ranker finds strongly alike. A pair the backlog itself links (parent and child, an item and its dependency) is not a finding. |
+| no criteria | an open item with no completion criteria. An item with an open child is not asked for its own: it is done when its children are. |
+| vague | body and criteria together have fewer than 8 words |
+| untouched | open, and unchanged for 30 days or more by the store's own dates |
+| stalled | in progress, and unchanged for 14 days or more |
+| broken links | a parent that is missing or closed; a dependency that is missing or canceled. A dependency that is done is a dependency met. |
+| priority-pile-up | more than a third of the open items that have a priority are at the top one, among at least 10 such items |
+
+Findings are likely, not certain: a likely duplicate is a pair that looks like the same
+work to a lexical ranker (the one `tq add` uses), not a confirmed one. The check makes no
+model call and no network call, and the same backlog on the same day gives the same output.
+`--as-of DATE` fixes the day.
+
+**The score** (`tq health --explain` prints this with the numbers in use):
+
+```
+rate(kind)  = open items the kind's findings touch / open items
+lost(kind)  = weight(kind) × min(1, rate(kind) / full-loss rate(kind))
+score       = round(100 × (1 − sum of lost / sum of weights))
+```
+
+| Kind | Weight | All of it is lost at |
+| --- | --- | --- |
+| likely duplicates | 25 | 20% of open items |
+| no criteria | 20 | 50% |
+| vague | 15 | 30% |
+| untouched | 15 | 50% |
+| stalled | 10 | 10% |
+| broken links | 10 | 10% |
+| priority-pile-up | 5 | 50% (the items over the allowed third count) |
+
+Rates, not counts: a large backlog does not score worse for being large. Every point lost
+is one kind's share of the open items, shown on its line of the output. A kind that could
+not be checked, because the store records no dates, is left out of both sums and the
+output says so. A backlog with nothing open scores 100. The weights are a judgement of
+what each mess costs the next session that picks up work; they are named `health-1` and
+any change to a rule, a threshold or a weight changes that name.
+
+`--json` prints everything: every finding with its ids, reason and fix, each kind's rate
+and loss, the entries that could not be read as items, and every pair the ranker proposed,
+strong or not.
+
+**What others already report.** Backlog.md's own `backlog overview` reports stale tasks
+(30 days) and stalled work in progress (14 days), and `backlog doctor` reports duplicate
+ids and dependency cycles. Beads has `bd stale`, `bd lint` (missing sections per issue
+type, which overlaps with "no criteria"), `bd duplicates` (exact content match) and
+`bd find-duplicates` (word overlap or a model). What `tq health` adds is one score over
+any store, likely duplicates by a ranker with a measured error rate, and the same rules
+whichever tool keeps the files.
+
+The corpus runner (`go run ./corpus/run`) runs the check over a list of public
+repositories and writes per-repository results and an aggregate; see `corpus/README.md`.
 
 ## The ideas in brief
 

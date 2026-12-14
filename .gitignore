@@ -19,3 +19,6 @@
 
 # worktrees used by parallel build agents
 /.worktrees/
+
+# corpus runs: clones, repo lists and per-repo results hold other people's content
+/corpus/local/

@@ -40,6 +40,7 @@ import (
 
 	"github.com/ostrenkiy/tq/internal/api"
 	"github.com/ostrenkiy/tq/internal/brand"
+	"github.com/ostrenkiy/tq/internal/health"
 	"github.com/ostrenkiy/tq/internal/project"
 	"github.com/ostrenkiy/tq/internal/tqtest"
 )
@@ -1091,6 +1092,23 @@ var convRows = []convRow{
 				return nil
 			},
 			fail: convBy(s.b, "groom", "--limit", "-1"), class: api.CodeUsage,
+		}
+	}},
+	{"health", func(s *convStage) convPair {
+		// It reads a folder of task files and never the backlog of this tool's server,
+		// so the same run succeeds in both modes.
+		repo := filepath.Join(s.t.TempDir(), "repo")
+		healthRepo(s.t, repo)
+		var res health.Report
+		return convPair{
+			ok: convBy(s.a, "health", repo), into: &res,
+			seen: func() error {
+				if res.Store != "backlog.md" || res.Items != 8 || len(res.Top) == 0 {
+					return fmt.Errorf("want the report of the folder's eight items, got %+v", res)
+				}
+				return nil
+			},
+			fail: convBy(s.a, "health", repo, "--limit", "-1"), class: api.CodeUsage,
 		}
 	}},
 	{"digest", func(s *convStage) convPair {

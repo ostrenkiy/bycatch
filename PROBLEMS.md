@@ -70,6 +70,35 @@ fire on start, end and resume. To close: one session ended by closing the termin
 running at the same time. Assumed: an ordinary laptop is within the 100 ms limit, given
 medians of 16 to 40 ms there. To close: run `make bench` on slower hardware and on Linux.
 
+## Health check: open
+
+**No Beads adapter yet.** The brief asks for one "if it can read through the `bd` command
+line". Checked against Beads 1.4.0 on 2026-12-14 (sources, not a run): the data lives in a
+Dolt database under `.beads/embeddeddolt/`, which git ignores; a fresh clone has no
+database, `bd` then answers "Database not initialized" and `bd bootstrap` writes into the
+clone and may fetch from the network. So `bd` can read a repository on the machine where
+its database lives, and cannot read someone else's clone without changing it. What a clone
+does contain, in many public repositories, is `.beads/issues.jsonl`: the committed data of
+the Rust port (`br`), and an optional export of `bd` that can lag its database. Assumed for
+now: Beads is left out of the first run. Planned: an adapter that reads
+`.beads/issues.jsonl` as a file (covers public repositories, with the lag stated as a
+limit), and reading through `bd list --json --all --limit 0 --readonly` where a database
+exists. `bd` is not installed on the build machine; installing it needs the owner's word.
+
+**No embeddings comparison yet.** No embeddings endpoint is configured on the build machine
+(no key in the environment, no local model server). The ranker sits behind `rank.Ranker`,
+so the comparison is a second run with another ranker once an endpoint is named.
+
+**A Backlog.md reader of the working tree sees one branch.** The Backlog.md tool, by
+default, also shows tasks that exist only on other recent branches. `health` reads the
+files that are checked out, so it can see fewer tasks than `backlog task list`. A workspace
+configuration (`projects:` with several child projects) is read as one project, the one in
+the directory itself.
+
+**"Unchanged" is what the store's dates say.** Backlog.md writes `updated_date` only when
+its own tool changes a task; an edit by hand or by an agent writing the file directly
+leaves the date alone, and such a task can be reported untouched though it was edited.
+
 ## Known limits
 
 **The duplicate check is lexical and conservative.** It catches reports that share wording

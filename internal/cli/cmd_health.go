@@ -1,0 +1,289 @@
+package cli
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/spf13/pflag"
+
+	"github.com/ostrenkiy/tq/internal/api"
+	"github.com/ostrenkiy/tq/internal/brand"
+	"github.com/ostrenkiy/tq/internal/health"
+	"github.com/ostrenkiy/tq/internal/health/backlogmd"
+	"github.com/ostrenkiy/tq/internal/health/tqstore"
+	"github.com/ostrenkiy/tq/internal/project"
+)
+
+func init() {
+	register(&Command{
+		Name:    "health",
+		Summary: "lint a backlog that coding agents write to: score, top findings",
+		Help:    healthHelp,
+		Flags: func(f *pflag.FlagSet) {
+			f.String("store", "", "")
+			f.String("as-of", "", "")
+			f.Int("limit", 0, "")
+			f.Bool("explain", false, "")
+		},
+		Run: runHealth,
+	})
+}
+
+const healthHelp = `usage: {cmd} health [DIR] [--store NAME] [--as-of DATE] [--limit N] [--explain]
+
+A linter for backlogs that coding agents write to. Reads the backlog of the
+repository in DIR (default: here), changes nothing, and prints a score from
+0 to 100 with the findings that matter most:
+  likely duplicates   two open items that look like the same work
+  no criteria         an open item with nothing checkable that says when done
+  vague               a title with no body, or too little to act on
+  untouched           open and unchanged for 30 days or more
+  stalled             in progress and unchanged for 14 days or more
+  broken links        a parent or dependency that is gone or canceled
+  priority-pile-up    too large a share of open items at the top priority
+Needs no setup; reads Backlog.md folders and {cmd} stores; makes no model
+call and no network call. Findings are likely, not certain.
+
+  --store NAME   backlog.md or {cmd}, when a repository has both
+  --as-of DATE   count ages to this day (YYYY-MM-DD) instead of today
+  --limit N      show the N most important findings (default 5)
+  --explain      print the score formula and the rules, and read nothing
+
+examples:
+  {cmd} health
+  {cmd} health ../other-repo --json
+`
+
+// healthAdapters are the stores the check can read, in the order they are looked for.
+func healthAdapters(c *Context) []health.Adapter {
+	return []health.Adapter{backlogmd.Adapter{}, healthOwn{c}}
+}
+
+func runHealth(c *Context) error {
+	dir := c.Path(c.Args().OptText("directory"))
+	storeName := strings.ToLower(strings.TrimSpace(c.Str("store")))
+	limit := c.Count("limit")
+	now := c.Now()
+	if c.Has("as-of") {
+		day, err := time.Parse(time.DateOnly, strings.TrimSpace(c.Str("as-of")))
+		if err != nil {
+			c.Fail(usagef("--as-of takes a day written as YYYY-MM-DD, not %s", quote(c.Str("as-of"))))
+		}
+		now = day
+	}
+	if err := c.Err(); err != nil {
+		return err
+	}
+
+	if c.Bool("explain") {
+		if c.JSON {
+			return c.PrintJSON(health.Formula())
+		}
+		c.Printf("%s", health.Explain())
+		return nil
+	}
+
+	adapter, at, err := healthFind(c, dir, storeName)
+	if err != nil {
+		return err
+	}
+	b, err := adapter.Load(c.Context(), at)
+	if err != nil {
+		return healthError(err)
+	}
+	rep, err := health.Check(c.Context(), b, health.Options{Now: now, Top: limit})
+	if err != nil {
+		return healthError(err)
+	}
+	if c.JSON {
+		return c.PrintJSON(rep)
+	}
+	c.Printf("%s", healthText(rep))
+	return nil
+}
+
+// healthError turns a failure of reading or checking into the error the command line
+// prints. An adapter may return an *api.Error of its own.
+func healthError(err error) error {
+	var e *api.Error
+	if errors.As(err, &e) {
+		return e
+	}
+	return api.Errorf(api.CodeInternal, "cannot read the backlog: %v", err)
+}
+
+// healthFind looks for a backlog in dir and then in each directory above it, and stops
+// at the first directory that has one. Two stores in one directory are a question for
+// the caller, not a guess.
+func healthFind(c *Context, dir, want string) (health.Adapter, string, error) {
+	adapters := healthAdapters(c)
+	var names []string
+	for _, a := range adapters {
+		names = append(names, a.Name())
+	}
+	if want != "" {
+		known := false
+		for _, a := range adapters {
+			known = known || a.Name() == want
+		}
+		if !known {
+			return nil, "", usagef("--store takes one of %s, not %s", strings.Join(names, ", "), quote(want))
+		}
+	}
+	if info, err := os.Stat(dir); err != nil || !info.IsDir() {
+		return nil, "", api.Errorf(api.CodeNotFound, "%s is not a directory", quote(dir))
+	}
+	for at := dir; ; {
+		var found []health.Adapter
+		for _, a := range adapters {
+			if (want == "" || a.Name() == want) && a.Find(at) {
+				found = append(found, a)
+			}
+		}
+		switch {
+		case len(found) == 1:
+			return found[0], at, nil
+		case len(found) > 1:
+			var here []string
+			for _, a := range found {
+				here = append(here, a.Name())
+			}
+			return nil, "", usagef("%s holds more than one backlog: %s", quote(at), strings.Join(here, ", ")).
+				Hint("name the one to lint: %s", brand.Cmd("health", "--store", here[0]))
+		}
+		up := filepath.Dir(at)
+		if up == at {
+			break
+		}
+		at = up
+	}
+	e := api.Errorf(api.CodeNotFound, "no backlog in %s or in a directory above it", quote(dir))
+	if want != "" {
+		e = api.Errorf(api.CodeNotFound, "no %s backlog in %s or in a directory above it", want, quote(dir))
+	}
+	return nil, "", e.Hint("looked for a Backlog.md folder (backlog/ with tasks/ in it) and for %s", brand.ProjectFile()).
+		Hint("run it inside the repository, or name the directory: %s", brand.Cmd("health", "DIR"))
+}
+
+// healthOwn reads this tool's own store, the one the project file in a directory names.
+// The store is opened read-only and only from a repository attached to it, as for every
+// other command; unlike every other command, nothing is created when there is none.
+type healthOwn struct{ c *Context }
+
+func (healthOwn) Name() string { return tqstore.Name() }
+
+func (healthOwn) Find(dir string) bool {
+	info, err := os.Lstat(filepath.Join(dir, brand.ProjectFile()))
+	return err == nil && info.Mode().IsRegular()
+}
+
+func (a healthOwn) Load(ctx context.Context, dir string) (*health.Backlog, error) {
+	cfg, err := a.c.ConfigAt(dir)
+	if err != nil {
+		return nil, err
+	}
+	if cfg.Server != "" {
+		return nil, usagef("%s reads a store on this machine, and %s sends commands to a server", brand.Cmd("health"), project.EnvServer).
+			Hint("run it with %s unset to lint the local store", project.EnvServer)
+	}
+	path := project.StorePath(cfg.DataDir, cfg.Project)
+	if _, err := os.Lstat(path); errors.Is(err, fs.ErrNotExist) {
+		return nil, api.Errorf(api.CodeNotFound, "backlog %s has no store on this machine yet: there is nothing to lint", cfg.Project).
+			Hint("the first command that files a task creates it: %s", brand.Cmd("add", "--help"))
+	}
+	// The store exists, so admitting writes nothing: it passes or refuses.
+	switch {
+	case cfg.FromEnv && cfg.Dir != "":
+		err = project.AdmitNamed(cfg.DataDir, cfg.Project, cfg.Dir)
+	case !cfg.FromEnv && cfg.File != "":
+		err = project.Admit(cfg.DataDir, cfg.Project, cfg.File)
+	}
+	if err != nil {
+		return nil, err
+	}
+	return tqstore.Load(ctx, path, "project "+cfg.Project, a.c.Now())
+}
+
+// healthLabel is how a kind of finding reads in text.
+func healthLabel(kind string) string {
+	switch kind {
+	case health.KindDuplicates:
+		return "likely duplicates"
+	case health.KindNoCriteria:
+		return "no criteria"
+	case health.KindBrokenLink:
+		return "broken links"
+	}
+	return kind // vague, untouched, stalled, priority-pile-up
+}
+
+// healthText renders a report:
+//
+//	backlog health 72 / 100
+//	backlog.md · backlog · 184 items, 61 open · as of 2026-12-14 · health-1
+//
+//	                   findings   open items   points lost
+//	likely duplicates         3    6    10%    12.3 of 25
+//	…
+//
+//	top findings
+//	likely duplicates   task-41 ~ task-87  "Fix the flaky login test"
+//	                    look like the same work: shared words: login, flaky
+//	                    fix: close one as a duplicate of the other, or link them …
+func healthText(rep *health.Report) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "backlog health %d / 100\n", rep.Score)
+	fmt.Fprintf(&b, "%s\n\n", facts(rep.Store, flat(rep.Path),
+		fmt.Sprintf("%s, %d open", plural(rep.Items, "item", "items"), rep.Open),
+		"as of "+rep.AsOf, rep.Version))
+
+	const label = 20
+	b.WriteString(padRight("", label) + "findings   open items   points lost\n")
+	for _, k := range rep.Kinds {
+		if !k.Checked {
+			b.WriteString(padRight(healthLabel(k.Kind), label) + "not checked: the store records no dates\n")
+			continue
+		}
+		fmt.Fprintf(&b, "%s%8d   %4d  %3.0f%%   %5.1f of %d\n", padRight(healthLabel(k.Kind), label),
+			k.Findings, k.Affected, k.Rate*100, k.Lost, k.Weight)
+	}
+
+	if len(rep.Top) > 0 {
+		b.WriteString("\ntop findings\n")
+	}
+	for _, f := range rep.Top {
+		ids := strings.Join(f.IDs, ", ")
+		switch f.Kind {
+		case health.KindDuplicates:
+			ids = strings.Join(f.IDs, " ~ ")
+		case health.KindPileUp:
+			ids = fmt.Sprintf("%d items", len(f.IDs))
+		}
+		line := padRight(healthLabel(f.Kind), label) + flat(ids)
+		if f.Title != "" && f.Kind != health.KindPileUp {
+			line += "  " + quote(cutToFit(oneLine(f.Title), 48, titleLen))
+		}
+		b.WriteString(line + "\n")
+		b.WriteString(padRight("", label) + cutPrinted(readPlain(f.Reason), 80-label) + "\n")
+		b.WriteString(padRight("", label) + "fix: " + readPlain(f.Fix) + "\n")
+	}
+
+	for _, n := range rep.Notes {
+		b.WriteString("\nnote: " + n + "\n")
+	}
+	if n := len(rep.Skipped); n > 0 {
+		fmt.Fprintf(&b, "\n%s could not be read as items; --json lists them\n", plural(n, "entry", "entries"))
+	}
+	b.WriteString("\n")
+	if rest := len(rep.Findings) - len(rep.Top); rest > 0 {
+		fmt.Fprintf(&b, "%d more: %s\n", rest, brand.Cmd("health", "--json"))
+	}
+	b.WriteString("how the score is made: " + brand.Cmd("health", "--explain") + "\n")
+	return b.String()
+}
