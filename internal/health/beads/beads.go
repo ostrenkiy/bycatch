@@ -180,8 +180,13 @@ func (f fields) has(name string) bool {
 
 // notWork are the issue types Beads keeps for its own machinery, not for work: bd's
 // export leaves most of them out by default, and bd list hides them.
+//
+// A convoy is such a record too: it tracks other issues as they are delivered and is
+// made by the orchestrator, often with the title of the one issue it tracks, so that it
+// read as that issue filed twice.
 var notWork = map[string]bool{
 	"molecule": true, "gate": true, "message": true, "event": true, "agent": true, "role": true,
+	"convoy": true,
 }
 
 // parse reads one line. keep is false for a record that is not backlog work, which is
@@ -212,6 +217,11 @@ func parse(line []byte) (it health.Item, es []edge, keep bool, why string) {
 	switch {
 	case f.flag("ephemeral"), f.flag("is_template"), f.text("wisp_type") != "",
 		notWork[strings.ToLower(f.text("issue_type"))], status == "pinned":
+		return it, nil, false, ""
+	// A wisp is also known by its id (prefix-wisp-hash). Some exports flag only the
+	// wisp itself as ephemeral and write its steps without the flag: in one public
+	// backlog 2,400 such steps read as open tasks with a missing parent.
+	case strings.Contains(strings.ToLower(it.ID), "-wisp-"):
 		return it, nil, false, ""
 	}
 	switch strings.ToLower(f.text("storage_class")) {
