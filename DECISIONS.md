@@ -341,7 +341,10 @@ fixable findings.
 
 ## Health check (`tq health`)
 
-Built from the brief "Backlog health check and report: handoff" (2026-12-13). Where it
+Built from the owner's brief "Backlog health check and report: handoff" (2026-12-13), a
+Claude Doc: https://claude.ai/artifact/6kny2QaxVFkF6W2aUxk7mS (it opens only for accounts
+that have access; a session reads it with the Claude Docs tools). It gives the framing, the
+completion criteria, what is out of scope and what needs the owner's word first. Where it
 departs from that brief or settles what the brief left open:
 
 - **The store of this tool is read from its file, read-only, not through an operation.**
