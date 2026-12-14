@@ -117,6 +117,7 @@ func main() {
 	start := flag.Int("start", 1, "number of the first pair, so that two samples do not share ids")
 	features := flag.String("features", "", "instead of sampling: for every pair of this benchmark.jsonl that the run holds, print what a detector could know about it, tab separated")
 	more := flag.String("more", "", "after a first sample: write every pair of these strata (comma separated) that pairs.jsonl does not hold yet to more-pairs.jsonl and more-sheet.jsonl")
+	unlabeled := flag.String("unlabeled", "", "for a run of another detector: write every pair the run reports that these benchmark.jsonl files (comma separated) do not hold to pairs.jsonl and sheet.jsonl of -out")
 	flag.Parse()
 	if *run == "" || *out == "" {
 		flag.Usage()
@@ -141,6 +142,7 @@ func main() {
 	pool := map[string][][]pair{} // stratum → one shuffled list per repository
 	items := map[int][]health.Item{}
 	available := map[string]int{}
+	reported := map[string]bool{} // repository, a, b of every pair a run reports
 	for _, f := range files {
 		var r runResult
 		data, err := os.ReadFile(f)
@@ -162,6 +164,11 @@ func main() {
 		its := b.Items
 		sort.SliceStable(its, func(i, j int) bool { return health.LessID(its[i].ID, its[j].ID) })
 		items[r.N] = its
+		for _, c := range r.Report.Candidates {
+			if c.Reported() {
+				reported[pairKey(r.N, c.A, c.B)] = true
+			}
+		}
 		for stratum, ps := range propose(r, its, rng) {
 			available[stratum] += len(ps)
 			rng.Shuffle(len(ps), func(i, j int) { ps[i], ps[j] = ps[j], ps[i] })
@@ -171,6 +178,12 @@ func main() {
 
 	if *more != "" {
 		if err := writeMore(*out, strings.Split(*more, ","), pool, items, rng); err != nil {
+			fail(err)
+		}
+		return
+	}
+	if *unlabeled != "" {
+		if err := writeUnlabeled(*out, strings.Split(*unlabeled, ","), reported, pool["strong"], items, *start, rng); err != nil {
 			fail(err)
 		}
 		return
@@ -655,6 +668,80 @@ func writeMore(out string, names []string, pool map[string][][]pair, items map[i
 		return err
 	}
 	fmt.Printf("%d more pairs of %s\n", len(rest), strings.Join(names, ", "))
+	return nil
+}
+
+func pairKey(repo int, a, b string) string {
+	if b < a {
+		a, b = b, a
+	}
+	return fmt.Sprintf("%d\x00%s\x00%s", repo, a, b)
+}
+
+// writeUnlabeled writes a sheet of the pairs a run reports that no benchmark file named
+// holds: what a detector other than the one the pool was built with reports outside the
+// pool. Its precision cannot be stated before they are labeled.
+func writeUnlabeled(out string, benches []string, reported map[string]bool, strong [][]pair, items map[int][]health.Item, start int, rng *rand.Rand) error {
+	have := map[string]bool{}
+	for _, path := range benches {
+		f, err := os.Open(strings.TrimSpace(path))
+		if err != nil {
+			return err
+		}
+		sc := bufio.NewScanner(f)
+		sc.Buffer(make([]byte, 1<<20), 1<<20)
+		for sc.Scan() {
+			var l labeled
+			if err := json.Unmarshal(sc.Bytes(), &l); err != nil {
+				f.Close()
+				return err
+			}
+			if l.Label != "" {
+				have[pairKey(l.RepoN, l.A, l.B)] = true
+			}
+		}
+		f.Close()
+		if err := sc.Err(); err != nil {
+			return err
+		}
+	}
+	var rest []pair
+	for _, list := range strong {
+		for _, p := range list {
+			if k := pairKey(p.RepoN, p.A, p.B); reported[k] && !have[k] {
+				p.Stratum = "strong"
+				rest = append(rest, p)
+			}
+		}
+	}
+	sort.Slice(rest, func(i, j int) bool {
+		a, b := rest[i], rest[j]
+		if a.RepoN != b.RepoN {
+			return a.RepoN < b.RepoN
+		}
+		if a.ia != b.ia {
+			return a.ia < b.ia
+		}
+		return a.ib < b.ib
+	})
+	rng.Shuffle(len(rest), func(i, j int) { rest[i], rest[j] = rest[j], rest[i] })
+	var sheet []sheetRow
+	for i := range rest {
+		p := &rest[i]
+		p.ID = fmt.Sprintf("p%04d", start+i)
+		a, b := show(items[p.RepoN][p.ia]), show(items[p.RepoN][p.ib])
+		if rng.IntN(2) == 1 {
+			a, b = b, a
+		}
+		sheet = append(sheet, sheetRow{Pair: p.ID, A: a, B: b})
+	}
+	if err := writeLines(filepath.Join(out, "pairs.jsonl"), rest); err != nil {
+		return err
+	}
+	if err := writeLines(filepath.Join(out, "sheet.jsonl"), sheet); err != nil {
+		return err
+	}
+	fmt.Printf("%d reported pairs without a label\n", len(rest))
 	return nil
 }
 

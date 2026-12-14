@@ -8,7 +8,9 @@ findings and every candidate); BENCH_DIR holds the benchmark.jsonl labeled for t
 list of repositories. Several pairs of directories are measured as one set. BENCH_DIR:A-B
 keeps the repositories whose number in the list lies in that range, which is how the
 tuning side and the held-out side are told apart when one list holds both; --repos=A-B
-does the same for every pair of directories.
+does the same for every pair of directories. BENCH_DIR+BENCH_DIR reads the labels of
+several directories for one run: the pool, and the pairs another detector reported
+outside it, labeled later.
 
 A reported pair that has no label is counted as "not labeled" and left out of the rates:
 a detector that reports pairs outside the labeled pool needs those pairs labeled first.
@@ -75,13 +77,14 @@ def main(argv):
             for c in r["report"]["candidates"]:
                 if c["strong"]:
                     strong.add((si, r["n"]) + tuple(sorted((c["a"], c["b"]))))
-        for row in lines(os.path.join(bench, "benchmark.jsonl")):
-            if lo <= row["repo_n"] <= hi and row.get("label"):
-                labels[(si, row["repo_n"]) + tuple(sorted((row["a"], row["b"])))] = row
-        stats = os.path.join(bench, "pool.json")
-        if os.path.exists(stats):
-            for k, v in json.load(open(stats)).items():
-                pools[k] += v
+        for part in bench.split("+"):
+            for row in lines(os.path.join(part, "benchmark.jsonl")):
+                if lo <= row["repo_n"] <= hi and row.get("label"):
+                    labels[(si, row["repo_n"]) + tuple(sorted((row["a"], row["b"])))] = row
+            stats = os.path.join(part, "pool.json")
+            if os.path.exists(stats):
+                for k, v in json.load(open(stats)).items():
+                    pools[k] += v
 
     print("detector %s; %d repositories; %d labeled pairs" % (", ".join(sorted(version)), len(repos), len(labels)))
     by = collections.Counter(r["label"] for r in labels.values())

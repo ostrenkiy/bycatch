@@ -558,6 +558,58 @@ Two things the first report run left open (backlog task T-19), settled on the tu
   embeddings as the default, so the comparison (backlog task T-18) adds a second row to
   the report's table and leaves health-3 and its run as they are.
 
+## The embeddings comparison
+
+The brief asks for the lexical ranker to be compared with an embeddings one if an endpoint
+is available (backlog task T-18). Chosen on the tuning side, frozen, then measured.
+
+- **A local model, at the owner's word of 2026-12-15: `nomic-embed-text` through Ollama.**
+  Ollama 0.40.21 from Homebrew, serving on localhost; the model has 137 million
+  parameters, vectors of 768 numbers, the Apache 2.0 license and 274 MB on disk. No task
+  text leaves the machine. `embeddinggemma` was pulled first and removed: this build of
+  Ollama could not load it, and it comes under terms of use the owner had not seen. One
+  model was tried, so this compares the lexical ranker with this small model, not with
+  embeddings as such.
+- **The ranker is `corpus/embed`, outside the check.** `go run ./corpus/run -ranker embed`
+  uses it; `tq health` cannot, and still makes no network call. It is a `rank.Ranker`: it
+  embeds every open item once (vectors are cached under `corpus/local/embed-cache`) and
+  calls two items strongly alike from a cosine line. The rules of health-3 apply on top,
+  the pair rule and the same-title rule. A run made with it names itself, for example
+  `health-3+nomic-embed-text(title)@0.94`.
+- **The title alone is embedded.** With the first 800 characters of the description added,
+  the check found fewer of the 10 known duplicates of the tuning side at every line from
+  0.86 to 0.94 (3 at most, against 4 or 5).
+- **The strong line is 0.94: where it reports as many pairs on the tuning side as the
+  lexical ranker does** (27 against 30), so that the two are compared at the same amount
+  of noise. No line does better. What the check reports with this ranker on the 12
+  tuning repositories, by line:
+
+  | Line | Strongly alike | Reported | Same work | Overlap | Different | No label yet | Known duplicates found |
+  | --- | --- | --- | --- | --- | --- | --- | --- |
+  | 0.84 | 4,251 | 181 | 2 | 3 | 31 | 145 | 2 of 10 |
+  | 0.88 | 3,155 | 90 | 5 | 1 | 28 | 56 | 5 of 10 |
+  | 0.92 | 2,445 | 44 | 4 | 4 | 23 | 13 | 4 of 10 |
+  | 0.94 | 1,490 | 27 | 4 | 3 | 17 | 3 | 4 of 10 |
+  | 0.96 | 361 | 14 | 3 | 1 | 10 | 0 | 3 of 10 |
+  | lexical, health-3 | 97 | 30 | 5 | 5 | 20 | 0 | 5 of 10 |
+
+- **The model sees the paraphrases, and nearly everything else.** 9 of the 10 known
+  duplicates of the tuning side score 0.82 or more with it, where the lexical ranker
+  calls 5 strong. But 5,642 pairs score that high: the tasks of one backlog are about one
+  product and are all alike in meaning to a degree. The pair rule then withholds a real
+  duplicate together with the family around it, and what is left is no better than what
+  the lexical ranker reports.
+- **The two rankers find different duplicates.** On the tuning side the lexical one finds
+  5, this one 4, both 3, either 6 of 10; of the pairs they report, 6 are the same.
+- **Two other ways to use the vectors were looked at on the tuning side and not taken.**
+  A margin (a pair is strong when it is ahead of either item's next neighbour by 0.02 to
+  0.08) finds at most 6 of 10 and then reports 235 pairs or more. Both rankers together
+  (lexical score from 0.30 and cosine from 0.92, then the pair rule) report 26 pairs with
+  the same 5 duplicates and 5 overlaps as the lexical 30: four false alarms fewer, which
+  on 10 duplicates is no finding.
+- **Frozen before the held-out side was run with it.** The three tuning pairs without a
+  label are labeled with the held-out ones.
+
 ## Dependencies
 
 `modernc.org/sqlite` (BSD-3-Clause), `github.com/spf13/pflag` (BSD-3-Clause),

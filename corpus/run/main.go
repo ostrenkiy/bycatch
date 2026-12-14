@@ -30,6 +30,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ostrenkiy/tq/corpus/embed"
 	"github.com/ostrenkiy/tq/internal/health"
 	"github.com/ostrenkiy/tq/internal/health/backlogmd"
 	"github.com/ostrenkiy/tq/internal/health/beads"
@@ -64,6 +65,12 @@ func main() {
 	minOpen := flag.Int("min-open", 10, "and from this many open items")
 	pause := flag.Duration("pause", 2*time.Second, "wait between two clones")
 	discard := flag.Bool("discard", false, "delete each clone once its result is written, to save disk space")
+	ranker := flag.String("ranker", "lexical", "the duplicate ranker: lexical (the check's own) or embed (an embeddings model, for the comparison)")
+	embedURL := flag.String("embed-url", "http://127.0.0.1:11434/api/embed", "with -ranker embed: the embeddings endpoint (Ollama's)")
+	embedModel := flag.String("embed-model", "nomic-embed-text", "with -ranker embed: the model")
+	embedPrefix := flag.String("embed-prefix", "clustering: ", "with -ranker embed: what the model wants before a text that is compared with others")
+	embedStrong := flag.Float64("embed-strong", 0.9, "with -ranker embed: cosine from which two items are strongly alike")
+	embedBody := flag.Int("embed-body", 0, "with -ranker embed: runes of the description embedded after the title; 0 is the title alone")
 	flag.Parse()
 	if *list == "" || *out == "" {
 		flag.Usage()
@@ -82,6 +89,17 @@ func main() {
 		}
 	}
 
+	var emb *embed.Ranker
+	switch *ranker {
+	case "lexical":
+	case "embed":
+		emb = &embed.Ranker{URL: *embedURL, Model: *embedModel, Prefix: *embedPrefix, Strong: *embedStrong,
+			Floor: 0.6, Top: 15, Body: *embedBody,
+			Cache: filepath.Join(filepath.Dir(*clones), "embed-cache", strings.NewReplacer("/", "_", ":", "_").Replace(*embedModel)+".jsonl")}
+	default:
+		fail(fmt.Errorf("no ranker %q: lexical or embed", *ranker))
+	}
+
 	ctx := context.Background()
 	var results []result
 	for i, r := range repos {
@@ -89,7 +107,7 @@ func main() {
 		dir := filepath.Join(*clones, strings.ReplaceAll(r.Name, "/", "__"))
 		fresh, err := clone(ctx, r.Name, dir)
 		if err == nil {
-			res.Commit, res.Report, err = check(ctx, r.Store, dir)
+			res.Commit, res.Report, err = check(ctx, r.Store, dir, emb)
 		}
 		if err != nil {
 			res.Error = err.Error()
@@ -213,7 +231,7 @@ func clone(ctx context.Context, name, dir string) (fresh bool, err error) {
 }
 
 // check runs the health check on a clone, as of its last commit.
-func check(ctx context.Context, store, dir string) (commit string, rep *health.Report, err error) {
+func check(ctx context.Context, store, dir string, emb *embed.Ranker) (commit string, rep *health.Report, err error) {
 	stamp, err := git(ctx, dir, "log", "-1", "--format=%cI")
 	if err != nil {
 		return "", nil, err
@@ -243,7 +261,16 @@ func check(ctx context.Context, store, dir string) (commit string, rep *health.R
 	if err != nil {
 		return stamp, nil, err
 	}
-	rep, err = health.Check(ctx, b, health.Options{Now: at})
+	opt := health.Options{Now: at}
+	if emb != nil {
+		emb.Reset()
+		opt.Ranker = emb
+	}
+	rep, err = health.Check(ctx, b, opt)
+	if err == nil && emb != nil {
+		// The rules are the check's; the ranker is not. A run says which one it used.
+		rep.Version += "+" + emb.Name()
+	}
 	return stamp, rep, err
 }
 

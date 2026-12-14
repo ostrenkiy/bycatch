@@ -42,8 +42,11 @@ var importsCore = []string{
 const importsDriver = "modernc.org/sqlite"
 
 // importsNetworkFiles are the only files of this module, tests aside, that import net or
-// net/http: the server, the HTTP client, and the digest command for its push.
+// net/http: the server, the HTTP client, and the digest command for its push; and, no
+// part of the binary, the embeddings ranker of the corpus tools, which asks a local
+// model server for vectors when the duplicate benchmark compares rankers.
 var importsNetworkFiles = []string{
+	"corpus/embed/embed.go",      // research only: the binary links nothing under corpus/
 	"internal/cli/cmd_digest.go", // `digest --push` posts to the webhook
 	"internal/client/http.go",    // the client side of `serve`
 	"internal/server/run.go",     // `serve`
@@ -290,6 +293,15 @@ func TestImportsOnlyServeAndDigestPushTouchTheNetwork(t *testing.T) {
 	for _, dir := range process {
 		if !slices.Contains(importsProcessDirs, dir) {
 			t.Errorf("%s imports os/exec. Nothing that ships starts a process; only the test harness does: %q", dir, importsProcessDirs)
+		}
+	}
+
+	// The corpus tools may start git and ask a model server because they do not ship:
+	// the binary depends on none of them.
+	module, _ := importsModule(t)
+	for _, dep := range strings.Fields(importsGo(t, root, nil, "list", "-deps", "./cmd/tq")) {
+		if strings.HasPrefix(dep, module+"/corpus/") {
+			t.Errorf("the binary depends on %s; nothing under corpus/ may ship", dep)
 		}
 	}
 }
