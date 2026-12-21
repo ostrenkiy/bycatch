@@ -889,6 +889,9 @@ type convRow struct {
 var convElsewhere = map[string]string{
 	"serve": "TestConvServeSaysWhereItListens",
 	"hook":  "TestConvHookNeverFailsAndTakesJSON",
+	// The buffer it sorts is on the caller's machine and never behind a server, so its
+	// runs are not the same in both modes.
+	"sort": "TestLoopSortFollowsTheConventions",
 }
 
 // convRows has, for each command, an ordinary successful use and a natural failure.

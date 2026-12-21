@@ -93,6 +93,15 @@ func TestSetupTextsHoldForTheReadCommands(t *testing.T) {
 				t.Errorf("%q: exit %d, stderr %q", m.Line, r.Code, r.Stderr)
 				continue
 			}
+			if event == hookStop {
+				// The stop hook is the loop's: in a repository that is not on it, it
+				// asks the tracker nothing and prints nothing.
+				if len(x.Fake.Calls) != 0 || r.Stdout != "" {
+					t.Errorf("%q ran %+v and printed %q", m.Line, x.Fake.Calls, r.Stdout)
+				}
+				ran++
+				continue
+			}
 			wantOp := map[string]string{hookStart: api.OpSessionStart, hookEnd: api.OpSessionEnd}[event]
 			if call := x.Fake.only(t); call.Op != wantOp || wantOp == "" {
 				t.Errorf("%q ran %s, want %s", m.Line, call.Op, wantOp)
@@ -106,8 +115,8 @@ func TestSetupTextsHoldForTheReadCommands(t *testing.T) {
 			}
 			ran++
 		}
-		if ran != 4 {
-			t.Errorf("%d hook lines ran, want 4: two hooks for each of two harnesses", ran)
+		if ran != 5 {
+			t.Errorf("%d hook lines ran, want 5: two hooks for each of two harnesses, and the stop hook of Claude Code", ran)
 		}
 	})
 

@@ -98,18 +98,49 @@ func TestPluginFiles(t *testing.T) {
 		t.Errorf("marketplace lists %v, want the one plugin with source ./plugin", plugins)
 	}
 
-	// The plugin's hooks are the hooks init writes for Claude Code, word for word.
-	// (Installing both runs each hook twice, which is why the README says to pick one.)
+	// The plugin's hooks are the three events of the loop. Each starts the program
+	// itself with its arguments, and no shell: the handoff's rule that "hooks call the
+	// binary directly … so nothing depends on bash being present". (Installing the
+	// plugin and the project hooks runs each hook twice, so a repository has one.)
 	hooks := decode(t, files["plugin/hooks/hooks.json"])
 	if keys := topKeys(t, files["plugin/hooks/hooks.json"]); !reflect.DeepEqual(keys, []string{"description", "hooks"}) {
 		t.Errorf("hooks.json has top-level keys %v; a plugin hooks file needs the hooks wrapper", keys)
 	}
-	if !reflect.DeepEqual(hooks["hooks"], decode(t, claudeSettingsNew)["hooks"]) {
-		t.Errorf("the plugin's hooks differ from the project hooks:\n%s", files["plugin/hooks/hooks.json"])
+	events, _ := hooks["hooks"].(map[string]any)
+	if len(events) != 3 {
+		t.Errorf("the plugin has hooks for %d events, want SessionStart, Stop and SessionEnd", len(events))
+	}
+	for event, want := range map[string]struct {
+		sub     string
+		timeout float64
+	}{"SessionStart": {"session-start", 10}, "Stop": {"stop", 10}, "SessionEnd": {"session-end", 5}} {
+		groups, _ := events[event].([]any)
+		if len(groups) != 1 {
+			t.Errorf("%s has %d matcher groups, want one", event, len(groups))
+			continue
+		}
+		group, _ := groups[0].(map[string]any)
+		handlers, _ := group["hooks"].([]any)
+		if len(group) != 1 || len(handlers) != 1 {
+			t.Errorf("%s: want one handler and no matcher, got %v", event, group)
+			continue
+		}
+		handler, _ := handlers[0].(map[string]any)
+		wantHandler := map[string]any{
+			"type": "command", "command": brand.Name, "timeout": want.timeout,
+			"args": []any{"hook", want.sub, "--harness", "claude-code"},
+		}
+		if !reflect.DeepEqual(handler, wantHandler) {
+			t.Errorf("%s runs %v, want %v", event, handler, wantHandler)
+		}
+	}
+	if strings.Contains(files["plugin/hooks/hooks.json"], "command -v") || strings.Contains(files["plugin/hooks/hooks.json"], "||") {
+		t.Error("a hook of the plugin is a shell command line")
 	}
 
-	if files["plugin/skills/tq/SKILL.md"] != SkillText() {
-		t.Error("the plugin's skill differs from the installed skill")
+	// The plugin carries the skill of the loop.
+	if files["plugin/skills/tq/SKILL.md"] != LoopSkillText() || LoopSkillText() == SkillText() {
+		t.Error("the plugin's skill is not the skill of the loop")
 	}
 	for path, content := range files {
 		if !strings.HasSuffix(content, "\n") || strings.Contains(content, "\r") {

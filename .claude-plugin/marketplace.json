@@ -8,7 +8,7 @@
     {
       "name": "tq",
       "source": "./plugin",
-      "description": "A shared backlog for coding agents that outlives any single session: backlog state at session start, claims given back at session end, and the skill for the tq command"
+      "description": "Keeps what agent sessions leave behind from piling up: the brief at session start, one question at the end of a turn to sort what the session noted, and the skill for the tq command"
     }
   ]
 }

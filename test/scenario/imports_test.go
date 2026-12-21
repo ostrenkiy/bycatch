@@ -11,6 +11,13 @@ package scenario
 // A program calls the network through package net and calls a model through an HTTP
 // client or a child process. So the proof is about three packages of the standard
 // library: net, net/http and os/exec. The go tool says who imports what.
+//
+// The loop (docs/slice-one-plan.md) keeps both rules and changes one sentence. The
+// handoff's "Done when" 7: "tq makes no model calls." The plan: "`gh` and not the API.
+// No credentials in `tq` … This reverses a v1 rule, 'nothing that ships starts a
+// process', for one package." So one package of the binary may import os/exec, the
+// GitHub adapter, which runs `gh issue create`; the buffer, the rules, the loop, the
+// home contract and the Markdown adapter are held to what the core is held to.
 
 import (
 	"bytes"
@@ -35,6 +42,10 @@ var importsCore = []string{
 	"internal/core", "internal/store", "internal/rank", "internal/seed", "internal/setup", "internal/project", "internal/api",
 	// The health check: "The check itself makes no model calls and no network calls."
 	"internal/health", "internal/health/backlogmd", "internal/health/beads", "internal/health/tqstore",
+	// The loop: the buffer of leftovers, the rules file, the operations, the contract
+	// for homes and the home that is a Markdown file. None of them starts a process;
+	// the one home that does is not among them.
+	"internal/buffer", "internal/rules", "internal/loop", "internal/home", "internal/home/markdown",
 }
 
 // importsDriver is the SQLite driver. DESIGN section 1: "Third-party modules:
@@ -54,10 +65,14 @@ var importsNetworkFiles = []string{
 }
 
 // importsProcessDirs are the only directories of this module with files, tests aside,
-// that import os/exec: the test harness, which builds the binary and runs it, and the
+// that import os/exec: the test harness, which builds the binary and runs it; the
 // corpus runner, a program of its own that clones public repositories with git and is
-// no part of the binary.
-var importsProcessDirs = []string{"corpus/run", "internal/tqtest"}
+// no part of the binary; and the GitHub adapter, the one package of the binary that
+// starts a process, the GitHub command-line program.
+var importsProcessDirs = []string{"corpus/run", "internal/home/github", "internal/tqtest"}
+
+// importsProcessShipped is the one of them that is part of the binary.
+const importsProcessShipped = "internal/home/github"
 
 // importsGo runs the go tool in a directory of the module, the way the harness builds
 // the binary: without cgo, as released, and without the network. An empty dir is the
@@ -225,9 +240,9 @@ func TestImportsCoreReachesNoNetworkAndNoProcess(t *testing.T) {
 // Every Go file of the module that is not a test is read, whatever platform it is for,
 // and the files that import net or anything under it are named: the server, the HTTP
 // client and the digest command, and no other. (net/url and net/netip only parse
-// addresses; they open nothing.) The same for os/exec, which only the test harness
-// imports: nothing that ships starts a process, so nothing can call out to a model
-// through one.
+// addresses; they open nothing.) The same for os/exec: of what ships, only the GitHub
+// adapter imports it, to run `gh`, and only the command line reaches that adapter, so
+// nothing else can start a process and nothing calls out to a model through one.
 func TestImportsOnlyServeAndDigestPushTouchTheNetwork(t *testing.T) {
 	_, root := importsModule(t)
 	dirs := strings.Split(strings.TrimSpace(importsGo(t, root, nil, "list", "-f", "{{.Dir}}", "./...")), "\n")
@@ -292,13 +307,35 @@ func TestImportsOnlyServeAndDigestPushTouchTheNetwork(t *testing.T) {
 	}
 	for _, dir := range process {
 		if !slices.Contains(importsProcessDirs, dir) {
-			t.Errorf("%s imports os/exec. Nothing that ships starts a process; only the test harness does: %q", dir, importsProcessDirs)
+			t.Errorf("%s imports os/exec. Of what ships, only the GitHub adapter starts a process: %q", dir, importsProcessDirs)
+		}
+	}
+	for _, dir := range importsProcessDirs {
+		if !slices.Contains(process, dir) {
+			t.Errorf("%s no longer imports os/exec; the list in this test names it as one of the few that do", dir)
+		}
+	}
+
+	// The adapter that starts a process is reached by the command line and by nothing
+	// else of this module: no other package can send through it.
+	module, _ := importsModule(t)
+	shipped := module + "/" + importsProcessShipped
+	users := importsGo(t, root, nil, "list", "-f", `{{.ImportPath}}{{range .Imports}} {{.}}{{end}}`, "./...")
+	for _, line := range strings.Split(users, "\n") {
+		fields := strings.Fields(line)
+		if len(fields) > 1 && slices.Contains(fields[1:], shipped) && fields[0] != module+"/internal/cli" {
+			t.Errorf("%s imports %s; only the command line may", fields[0], shipped)
+		}
+	}
+	// And the harness, which also starts processes, is no part of the binary.
+	for _, dep := range strings.Fields(importsGo(t, root, nil, "list", "-deps", "./cmd/"+filepath.Base(module))) {
+		if dep == module+"/internal/tqtest" {
+			t.Errorf("the binary depends on %s; the test harness does not ship", dep)
 		}
 	}
 
 	// The corpus tools may start git and ask a model server because they do not ship:
 	// the binary depends on none of them.
-	module, _ := importsModule(t)
 	for _, dep := range strings.Fields(importsGo(t, root, nil, "list", "-deps", "./cmd/tq")) {
 		if strings.HasPrefix(dep, module+"/corpus/") {
 			t.Errorf("the binary depends on %s; nothing under corpus/ may ship", dep)

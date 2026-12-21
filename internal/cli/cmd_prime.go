@@ -7,6 +7,7 @@ import (
 
 	"github.com/ostrenkiy/tq/internal/api"
 	"github.com/ostrenkiy/tq/internal/brand"
+	"github.com/ostrenkiy/tq/internal/loop"
 )
 
 func init() {
@@ -29,6 +30,7 @@ session holds, each with its latest handoff or progress note; the tasks it
 gave back that nobody has taken; the top of the ready queue; the open
 questions; the number of grooming findings; the lessons that match the held
 tasks. The session-start hook prints the same block into a new session.
+Where the repository has {rules}, the unsorted leftovers come first.
 
   --limit N        list the top N ready tasks (default 5)
   --max-tokens N   the budget for the whole block (default 600). To fit it,
@@ -55,7 +57,23 @@ func runPrime(c *Context) error {
 	if err := c.Call(api.OpPrime, args, &res); err != nil {
 		return err
 	}
+	// In a repository on the loop the briefing opens with what is in the buffer of
+	// leftovers. That is read here, beside the operation and not in it: the buffer is
+	// on this machine, and the core's briefing is what it was.
+	var left *loop.State
+	if cfg, err := c.Config(); err == nil {
+		state, on, err := leftState(c, cfg)
+		if err != nil {
+			return err
+		}
+		if on {
+			left = &state
+		}
+	}
 	if c.JSON {
+		if left != nil {
+			return c.PrintJSON(primeWithLeftovers{res, left})
+		}
 		return c.PrintJSON(res)
 	}
 	if res.Now.IsZero() {
@@ -66,6 +84,16 @@ func runPrime(c *Context) error {
 		budget = primeDefaultTokens
 	}
 	more := brand.Cmd("prime", "--max-tokens", strconv.Itoa(2*budget))
+	if left != nil {
+		c.Printf("%s", leftText(*left, leftFull))
+	}
 	c.Printf("%s", primeText(res, primeFull(more)))
 	return nil
+}
+
+// primeWithLeftovers is the briefing of a repository on the loop as --json prints it:
+// the prime result as it always was, and the buffer under one more key.
+type primeWithLeftovers struct {
+	api.PrimeResult
+	Leftovers *loop.State `json:"leftovers,omitempty"`
 }

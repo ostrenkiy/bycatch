@@ -1,0 +1,643 @@
+// Package loop is what a repository on the loop does with a leftover: it is noted in
+// the buffer, and later it is done, sent to the home of its kind, put in its place by
+// the agent, or dropped. The rules file says which kinds there are and where each goes;
+// the buffer keeps the item until then; a home takes it.
+//
+// Every rule of the loop is here, behind the command line, which only reads arguments
+// and prints results. Nothing here judges a text: which kind an item is, who owns it
+// and whether it is worth keeping is said by whoever calls. The package starts no
+// process and reaches no network; the homes it sends to are handed to it.
+package loop
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/ostrenkiy/tq/internal/api"
+	"github.com/ostrenkiy/tq/internal/brand"
+	"github.com/ostrenkiy/tq/internal/buffer"
+	"github.com/ostrenkiy/tq/internal/home"
+	"github.com/ostrenkiy/tq/internal/rules"
+)
+
+// Limits on what an item holds. The buffer is for leftovers of a line or a paragraph,
+// read again in every brief until they are sorted; a document belongs in a file.
+const (
+	MaxTitle    = 200
+	MaxWhy      = 4000
+	MaxDoneWhen = 1000
+	MaxOwner    = 100
+	MaxAnswer   = 2000
+	MaxPointer  = 400
+)
+
+// Homes gives the adapter for a kind whose home has one: a tracker or a file.
+type Homes func(k rules.Kind) (home.Home, error)
+
+// Loop is the loop of one repository, for one caller at one moment.
+type Loop struct {
+	Rules  *rules.Rules
+	Buffer buffer.Buffer
+	Homes  Homes
+	Who    api.Meta  // who is calling
+	Now    time.Time // the time of the call
+}
+
+// Entry is an item in the buffer as a list shows it.
+type Entry struct {
+	buffer.Item
+	AgeSeconds int64 `json:"age_seconds"`
+	Stale      bool  `json:"stale,omitempty"` // unsorted for longer than the age limit
+}
+
+// Age is how long the item has been in the buffer.
+func (e Entry) Age() time.Duration { return time.Duration(e.AgeSeconds) * time.Second }
+
+// State is what the buffer holds.
+type State struct {
+	// Unsorted are the items a session can sort: those past the age limit first, each
+	// group oldest first.
+	Unsorted []Entry `json:"unsorted"`
+
+	// Waiting are the items that wait for a person, oldest first. They are not flagged
+	// as stale: no session can settle them.
+	Waiting []Entry `json:"waiting"`
+
+	Stale           int   `json:"stale"`             // how many of Unsorted are past the age limit
+	AgeLimitSeconds int64 `json:"age_limit_seconds"` // the limit
+}
+
+// AgeLimit is the age past which an unsorted item is flagged.
+func (s State) AgeLimit() time.Duration { return time.Duration(s.AgeLimitSeconds) * time.Second }
+
+// State reads the buffer.
+func (l *Loop) State(ctx context.Context) (State, error) {
+	items, err := l.Buffer.List(ctx)
+	if err != nil {
+		return State{}, err
+	}
+	return l.state(items), nil
+}
+
+func (l *Loop) state(items []buffer.Item) State {
+	s := State{Unsorted: []Entry{}, Waiting: []Entry{}, AgeLimitSeconds: int64(l.Rules.AgeLimit / time.Second)}
+	for _, it := range items {
+		e := l.entry(it)
+		if it.Waits {
+			e.Stale = false
+			s.Waiting = append(s.Waiting, e)
+			continue
+		}
+		if e.Stale {
+			s.Stale++
+		}
+		s.Unsorted = append(s.Unsorted, e)
+	}
+	// Stable: within the stale and within the rest, the order of the ids stays.
+	sort.SliceStable(s.Unsorted, func(i, j int) bool { return s.Unsorted[i].Stale && !s.Unsorted[j].Stale })
+	return s
+}
+
+func (l *Loop) entry(it buffer.Item) Entry {
+	age := l.Now.Sub(it.NotedAt)
+	if age < 0 {
+		age = 0
+	}
+	return Entry{Item: it, AgeSeconds: int64(age / time.Second), Stale: it.Open() && !it.Waits && age > l.Rules.AgeLimit}
+}
+
+// NoteArgs is a leftover as it is noted.
+type NoteArgs struct {
+	Title    string
+	Why      string
+	Kind     string // optional: it can be said when the item is sorted
+	DoneWhen string // optional
+}
+
+// Note puts a leftover into the buffer.
+func (l *Loop) Note(ctx context.Context, a NoteArgs) (Entry, error) {
+	title, err := oneLine("title", a.Title, MaxTitle)
+	if err != nil {
+		return Entry{}, err.Hint("the title says what it is in one line; the rest goes in --why")
+	}
+	if title == "" {
+		return Entry{}, api.Errorf(api.CodeUsage, "the title is empty")
+	}
+	why, err := text("reason", a.Why, MaxWhy)
+	if err != nil {
+		return Entry{}, err
+	}
+	if why == "" {
+		return Entry{}, api.Errorf(api.CodeUsage, "a leftover is noted with its reason: without it nobody can tell later whether it is worth keeping").
+			Hint("%s", brand.Cmd("add", shellQuote(title), "--why", `"..."`))
+	}
+	doneWhen, err := text("done-when", a.DoneWhen, MaxDoneWhen)
+	if err != nil {
+		return Entry{}, err
+	}
+	n := buffer.Note{Title: title, Why: why, DoneWhen: doneWhen, Actor: l.Who.Actor, Session: l.Who.Session, At: l.Now}
+	if strings.TrimSpace(a.Kind) != "" {
+		k, ok := l.Rules.Kind(a.Kind)
+		if !ok {
+			return Entry{}, l.Rules.NotAKind(a.Kind)
+		}
+		n.Kind, n.Waits = k.Name, k.Home == rules.HomeBuffer
+	}
+	it, addErr := l.Buffer.Add(ctx, n)
+	if addErr != nil {
+		return Entry{}, addErr
+	}
+	return l.entry(it), nil
+}
+
+// Result is what sorting an item came to.
+type Result struct {
+	Item buffer.Item `json:"item"`
+
+	// Already says that the item had left the buffer this way before, and the call
+	// changed nothing: repeating a sort is safe.
+	Already bool `json:"already,omitempty"`
+
+	// Waits says that the item stays in the buffer for a person to answer.
+	Waits bool `json:"waits,omitempty"`
+}
+
+// get reads an item for a sort. An item that is sorted already comes back with sorted
+// set; one that is not there is a not-found error.
+func (l *Loop) get(ctx context.Context, id int64) (buffer.Item, error) {
+	it, err := l.Buffer.Get(ctx, id)
+	if errors.Is(err, buffer.ErrNotFound) {
+		return buffer.Item{}, api.Errorf(api.CodeNotFound, "there is no leftover %s", buffer.Ref(id)).
+			Hint("%s lists the leftovers in the buffer", brand.Cmd("sort"))
+	}
+	return it, err
+}
+
+// gone is the answer to sorting an item that left the buffer before: the same outcome
+// again changes nothing, another one is a contradiction.
+func gone(it buffer.Item, want string) (Result, error) {
+	if it.Outcome == want {
+		return Result{Item: it, Already: true}, nil
+	}
+	return Result{}, api.Errorf(api.CodeConflict, "%s left the buffer before: %s", it.Ref, left(it)).
+		Hint("%s lists what is still in the buffer", brand.Cmd("sort"))
+}
+
+// left says how an item left the buffer, in words.
+func left(it buffer.Item) string {
+	when := it.SortedAt.UTC().Format("2006-01-02")
+	switch it.Outcome {
+	case buffer.Sent:
+		return fmt.Sprintf("it was sent to %s on %s", it.Pointer, when)
+	case buffer.Placed:
+		return fmt.Sprintf("it was placed in %s on %s", it.Pointer, when)
+	case buffer.Dropped:
+		return "it was dropped on " + when
+	default:
+		return "it was done on " + when
+	}
+}
+
+// close takes an item out of the buffer one of the plain ways.
+func (l *Loop) close(ctx context.Context, id int64, outcome, pointer string) (Result, error) {
+	it, err := l.get(ctx, id)
+	if err != nil {
+		return Result{}, err
+	}
+	if !it.Open() {
+		return gone(it, outcome)
+	}
+	sorted, err := l.Buffer.Sort(ctx, id, buffer.Sorting{Outcome: outcome, Pointer: pointer, At: l.Now})
+	var before *buffer.SortedError
+	if errors.As(err, &before) {
+		// Another session sorted it in between.
+		return gone(before.Item, outcome)
+	}
+	if err != nil {
+		return Result{}, err
+	}
+	return Result{Item: sorted}, nil
+}
+
+// Done records that an item was done on the spot.
+func (l *Loop) Done(ctx context.Context, id int64) (Result, error) {
+	return l.close(ctx, id, buffer.Done, "")
+}
+
+// Drop takes an item out that is not worth keeping.
+func (l *Loop) Drop(ctx context.Context, id int64) (Result, error) {
+	return l.close(ctx, id, buffer.Dropped, "")
+}
+
+// SetKind says what an item is, without sorting it. A kind that waits for a person
+// (a question) is thereby settled as far as a session can settle it.
+func (l *Loop) SetKind(ctx context.Context, id int64, kind string) (Result, error) {
+	it, err := l.get(ctx, id)
+	if err != nil {
+		return Result{}, err
+	}
+	if !it.Open() {
+		return Result{}, api.Errorf(api.CodeConflict, "%s left the buffer before: %s", it.Ref, left(it)).
+			Hint("%s lists what is still in the buffer", brand.Cmd("sort"))
+	}
+	k, ok := l.Rules.Kind(kind)
+	if !ok {
+		return Result{}, l.Rules.NotAKind(kind)
+	}
+	waits := k.Home == rules.HomeBuffer
+	it, err = l.Buffer.Update(ctx, id, buffer.Change{Kind: &k.Name, Waits: &waits})
+	if err != nil {
+		return Result{}, sortedSince(err)
+	}
+	return Result{Item: it, Waits: waits}, nil
+}
+
+// sortedSince turns the buffer's word that an item was sorted in between into the
+// conflict a caller reads.
+func sortedSince(err error) error {
+	var before *buffer.SortedError
+	if errors.As(err, &before) {
+		return api.Errorf(api.CodeConflict, "%s left the buffer in the meantime: %s", before.Item.Ref, left(before.Item)).
+			Hint("%s lists what is still in the buffer", brand.Cmd("sort"))
+	}
+	return err
+}
+
+// SendArgs is what a send may say. What an earlier, failed send of the same item said
+// is remembered, so a repeat can leave it out.
+type SendArgs struct {
+	Kind     string    // needed when the item has none yet
+	Owner    string    // who answers for the item
+	To       string    // the doc, for a kind whose home has no fixed file
+	DoneWhen string    // how to tell that it is done, for work
+	Date     time.Time // zero: the day of the call
+}
+
+// shape fills in what a send or a placing was told, checks each part and says what the
+// item is. The parts that were given are kept with the item whatever happens next.
+func (l *Loop) shape(ctx context.Context, it buffer.Item, a SendArgs) (buffer.Item, rules.Kind, error) {
+	name := strings.TrimSpace(a.Kind)
+	if name == "" {
+		name = it.Kind
+	}
+	if name == "" {
+		return it, rules.Kind{}, api.Errorf(api.CodeUsage, "%s has no kind yet, and its kind decides where it goes", it.Ref).
+			Hint("say what it is with --kind: the kinds are %s", list(l.Rules.KindNames()))
+	}
+	k, ok := l.Rules.Kind(name)
+	if !ok {
+		return it, rules.Kind{}, l.Rules.NotAKind(name)
+	}
+	owner, err := oneLine("owner", a.Owner, MaxOwner)
+	if err != nil {
+		return it, k, err
+	}
+	doneWhen, err := text("done-when", a.DoneWhen, MaxDoneWhen)
+	if err != nil {
+		return it, k, err
+	}
+	to := strings.TrimSpace(a.To)
+	if to != "" {
+		if why := rules.CheckTarget(to); why != "" {
+			return it, k, api.Errorf(api.CodeUsage, "--to %s: a doc is named by its path in the repository, %s", quote(to), why).
+				Hint("write it as --to docs/FILE.md, or --to docs/FILE.md#Heading for a section of it")
+		}
+	}
+
+	waits := k.Home == rules.HomeBuffer
+	ch := buffer.Change{Kind: &k.Name, Waits: &waits}
+	if owner != "" {
+		ch.Owner = &owner
+	}
+	if doneWhen != "" {
+		ch.DoneWhen = &doneWhen
+	}
+	if to != "" {
+		ch.To = &to
+	}
+	it, upErr := l.Buffer.Update(ctx, it.ID, ch)
+	if upErr != nil {
+		return it, k, sortedSince(upErr)
+	}
+	return it, k, nil
+}
+
+// item is a buffer item as a home takes it.
+func (l *Loop) item(it buffer.Item, k rules.Kind, date time.Time) home.Item {
+	if date.IsZero() {
+		date = l.Now
+	}
+	why := it.Why
+	if it.Answer != "" {
+		// An answered question carries its answer home with it.
+		why = strings.TrimSpace(why + "\nAnswer: " + it.Answer)
+	}
+	return home.Item{
+		Kind: k.Name, Title: it.Title, Why: why, Owner: it.Owner, Date: date,
+		DoneWhen: it.DoneWhen, NeedsDoneWhen: k.NeedsDoneWhen(), To: it.To,
+	}
+}
+
+// missing turns the parts an item lacks into the usage error that names the flag for each.
+func missing(it buffer.Item, parts []string, flag string) *api.Error {
+	e := api.Errorf(api.CodeUsage, "%s has no %s, and nothing is kept without it", it.Ref, list(parts))
+	for _, part := range parts {
+		switch part {
+		case home.PartOwner:
+			e.Hint("say who answers for it: %s", brand.Cmd("sort", it.Ref, flag, "--owner", "NAME"))
+		case home.PartDoneWhen:
+			e.Hint("say how to tell that it is done: --done-when TEXT")
+		case home.PartKind:
+			e.Hint("say what it is: --kind KIND")
+		case home.PartReason:
+			e.Hint("it was noted without a reason: drop it and note it again with --why")
+		}
+	}
+	return e
+}
+
+// Send sends an item to the home of its kind.
+func (l *Loop) Send(ctx context.Context, id int64, a SendArgs) (Result, error) {
+	it, err := l.get(ctx, id)
+	if err != nil {
+		return Result{}, err
+	}
+	if !it.Open() {
+		return gone(it, buffer.Sent)
+	}
+	it, k, err := l.shape(ctx, it, a)
+	if err != nil {
+		return Result{}, err
+	}
+	switch k.Home {
+	case rules.HomeBuffer:
+		// Its home is the buffer: it stays until a person answers it.
+		return Result{Item: it, Waits: true}, nil
+	case rules.HomeAgent:
+		place := k.Place
+		if place == "" {
+			place = "its place"
+		}
+		return Result{}, api.Errorf(api.CodeUsage, "a %s has no adapter yet: nothing here writes it for you", k.Name).
+			Hint("put it in %s yourself, then record where it went: %s", place, brand.Cmd("sort", it.Ref, "--placed", "PATH", "--owner", "NAME"))
+	}
+
+	out := l.item(it, k, a.Date)
+	if parts := home.Missing(out); len(parts) > 0 {
+		return Result{}, missing(it, parts, "--send")
+	}
+	if l.Homes == nil {
+		return Result{}, api.Errorf(api.CodeInternal, "no home is set up for the kind %s", k.Name).
+			Hint("this is a bug in %s: report it with the command that caused it", brand.Name)
+	}
+	h, err := l.Homes(k)
+	if err != nil {
+		return Result{}, err
+	}
+	pointer, err := h.Send(ctx, out)
+	if err != nil {
+		return Result{}, l.failed(ctx, it, k, home.AsError(err))
+	}
+	sorted, err := l.Buffer.Sort(ctx, id, buffer.Sorting{Outcome: buffer.Sent, Pointer: string(pointer), At: l.Now})
+	if err != nil {
+		// The home has the item and the buffer does not know it. Saying so is all that
+		// is left: a second send would make a second entry.
+		return Result{}, api.Errorf(api.CodeInternal, "%s went to %s, and the buffer could not record that: %v", it.Ref, pointer, err).
+			Hint("do not send it again: record where it went with %s", brand.Cmd("sort", it.Ref, "--placed", string(pointer)))
+	}
+	return Result{Item: sorted}, nil
+}
+
+// failed records a send that failed and returns the error a caller reads. The item
+// stays in the buffer either way.
+func (l *Loop) failed(ctx context.Context, it buffer.Item, k rules.Kind, e *home.Error) error {
+	if len(e.Missing) > 0 {
+		return missing(it, e.Missing, "--send")
+	}
+	msg := flat(e.Message)
+	// Best effort: the send has failed already, and its error is the one to report.
+	l.Buffer.Update(ctx, it.ID, buffer.Change{Failure: &msg, FailedAt: l.Now})
+
+	var out *api.Error
+	if e.Cause == home.Unreachable {
+		out = api.Errorf(api.CodeUnavailable, "the home of a %s could not be reached: %s; %s stays in the buffer, marked as failed to send", k.Name, msg, it.Ref)
+	} else {
+		out = api.Errorf(api.CodeConflict, "the home of a %s did not take %s: %s; it stays in the buffer", k.Name, it.Ref, msg)
+	}
+	for _, hint := range e.Hints {
+		out.Hint("%s", flat(hint))
+	}
+	if e.Cause == home.Unreachable {
+		out.Hint("send it again later; what was said about it is remembered: %s", brand.Cmd("sort", it.Ref, "--send"))
+	}
+	if k.Home == rules.HomeMarkdown && k.Path == "" && it.To == "" {
+		out.Hint("name the doc it belongs in: %s", brand.Cmd("sort", it.Ref, "--send", "--to", "FILE"))
+	}
+	if len(out.Hints) == 0 {
+		out.Hint("%s shows the item as it stands", brand.Cmd("sort"))
+	}
+	return out
+}
+
+// Placed records where the agent itself put an item: one of a kind that has no adapter,
+// or one it wrote into its home by hand.
+func (l *Loop) Placed(ctx context.Context, id int64, where string, a SendArgs) (Result, error) {
+	where = strings.TrimSpace(where)
+	switch {
+	case where == "":
+		return Result{}, api.Errorf(api.CodeUsage, "--placed is empty: it says where the item went")
+	case strings.ContainsAny(where, "\r\n\t") || !utf8.ValidString(where):
+		return Result{}, api.Errorf(api.CodeUsage, "--placed says where the item went in one line: a path or an address")
+	case utf8.RuneCountInString(where) > MaxPointer:
+		return Result{}, api.Errorf(api.CodeUsage, "--placed is longer than %d characters: it is a path or an address, not the item", MaxPointer)
+	}
+	it, err := l.get(ctx, id)
+	if err != nil {
+		return Result{}, err
+	}
+	if !it.Open() {
+		if it.Outcome == buffer.Placed && it.Pointer != where {
+			return Result{}, api.Errorf(api.CodeConflict, "%s left the buffer before: %s", it.Ref, left(it)).
+				Hint("%s lists what is still in the buffer", brand.Cmd("sort"))
+		}
+		return gone(it, buffer.Placed)
+	}
+	it, k, err := l.shape(ctx, it, a)
+	if err != nil {
+		return Result{}, err
+	}
+	if k.Home == rules.HomeBuffer {
+		return Result{}, api.Errorf(api.CodeUsage, "a %s is placed nowhere: it waits in the buffer until a person answers it", k.Name).
+			Hint("a person answers it with %s", brand.Cmd("sort", it.Ref, "--answer", `"..."`))
+	}
+	if parts := home.Missing(l.item(it, k, a.Date)); len(parts) > 0 {
+		// Where an item goes by hand, when it is done is said there too.
+		parts = without(parts, home.PartDoneWhen)
+		if len(parts) > 0 {
+			return Result{}, missing(it, parts, "--placed PATH")
+		}
+	}
+	if err := l.placedFile(where); err != nil {
+		return Result{}, err
+	}
+	sorted, err := l.Buffer.Sort(ctx, id, buffer.Sorting{Outcome: buffer.Placed, Pointer: where, At: l.Now})
+	if err != nil {
+		return Result{}, sortedSince(err)
+	}
+	return Result{Item: sorted}, nil
+}
+
+// placedFile checks a pointer that names a file of the repository: the file has to be
+// there. Whatever is no relative path (an address, a path elsewhere) is taken at its word.
+func (l *Loop) placedFile(where string) error {
+	file, _, _ := strings.Cut(where, "#")
+	if strings.Contains(file, "://") || filepath.IsAbs(file) || home.CheckPath(file) != "" || l.Rules.Root == "" {
+		return nil
+	}
+	_, err := os.Stat(filepath.Join(l.Rules.Root, filepath.FromSlash(file)))
+	if errors.Is(err, fs.ErrNotExist) {
+		return api.Errorf(api.CodeNotFound, "there is no file %s in the repository, so the item cannot have gone there", file).
+			Hint("put the item in its place first, then record the path of that file, relative to the repository root")
+	}
+	return nil
+}
+
+// Answer records what a person answered to an item that waits for one. The item is in
+// the buffer as a leftover again, with the answer on it and no kind: the next session
+// reads the answer in its brief and sorts it, as the decision or the fact it has become.
+func (l *Loop) Answer(ctx context.Context, id int64, answer, by string) (Result, error) {
+	answer, err := text("answer", answer, MaxAnswer)
+	if err != nil {
+		return Result{}, err
+	}
+	if answer == "" {
+		return Result{}, api.Errorf(api.CodeUsage, "the answer is empty")
+	}
+	by, err = oneLine("owner", by, MaxOwner)
+	if err != nil {
+		return Result{}, err
+	}
+	it, getErr := l.get(ctx, id)
+	if getErr != nil {
+		return Result{}, getErr
+	}
+	switch {
+	case !it.Open():
+		return Result{}, api.Errorf(api.CodeConflict, "%s left the buffer before: %s", it.Ref, left(it)).
+			Hint("%s lists what is still in the buffer", brand.Cmd("sort"))
+	case !it.Waits:
+		return Result{}, api.Errorf(api.CodeUsage, "%s does not wait for an answer: it is a leftover to sort", it.Ref).
+			Hint("%s lists the items that wait for a person", brand.Cmd("sort"))
+	}
+	if by == "" {
+		if l.Who.Kind != api.KindPerson {
+			// An answer is a person's. A session that passes one on says whose it is.
+			return Result{}, api.Errorf(api.CodeRefused, "%s waits for a person, and the answer has to be a person's", it.Ref).
+				Hint("ask the person; then pass their answer on with the name of who gave it: %s", brand.Cmd("sort", it.Ref, "--answer", `"..."`, "--owner", "NAME"))
+		}
+		by = l.Who.Actor
+	}
+	none, no := "", false
+	it, upErr := l.Buffer.Update(ctx, id, buffer.Change{Answer: &answer, Owner: &by, Kind: &none, Waits: &no, Unask: true})
+	if upErr != nil {
+		return Result{}, sortedSince(upErr)
+	}
+	return Result{Item: it}, nil
+}
+
+// Ask is what a session is asked at the end of a turn.
+type Ask struct {
+	// Sort are the items the session noted and has to sort; Waiting the ones it noted
+	// that wait for a person, which it can only pass on.
+	Sort    []Entry `json:"sort"`
+	Waiting []Entry `json:"waiting"`
+}
+
+// Empty reports whether there is nothing to ask.
+func (a Ask) Empty() bool { return len(a.Sort) == 0 && len(a.Waiting) == 0 }
+
+// Stop is the end of a turn: it returns the items the session noted and has not been
+// asked about, and marks them as asked, so that no item is asked about twice.
+func (l *Loop) Stop(ctx context.Context) (Ask, error) {
+	items, err := l.Buffer.Ask(ctx, l.Who.Session, l.Rules.AskAfter, l.Now)
+	if err != nil {
+		return Ask{}, err
+	}
+	ask := Ask{Sort: []Entry{}, Waiting: []Entry{}}
+	for _, it := range items {
+		if it.Waits {
+			ask.Waiting = append(ask.Waiting, l.entry(it))
+		} else {
+			ask.Sort = append(ask.Sort, l.entry(it))
+		}
+	}
+	return ask, nil
+}
+
+// SessionEnd records that the caller's session closed, with what it left in the buffer.
+func (l *Loop) SessionEnd(ctx context.Context, reason string) (buffer.End, error) {
+	return l.Buffer.EndSession(ctx, buffer.End{Session: l.Who.Session, Actor: l.Who.Actor, Reason: flat(reason), At: l.Now})
+}
+
+// oneLine checks a value that is one line by definition.
+func oneLine(what, s string, max int) (string, *api.Error) {
+	s = strings.TrimSpace(s)
+	switch {
+	case !utf8.ValidString(s):
+		return "", api.Errorf(api.CodeUsage, "the %s is not valid UTF-8 text", what)
+	case strings.ContainsAny(s, "\r\n"):
+		return "", api.Errorf(api.CodeUsage, "the %s runs over several lines; it is one line", what)
+	case utf8.RuneCountInString(s) > max:
+		return "", api.Errorf(api.CodeUsage, "the %s is %d characters long; the most is %d", what, utf8.RuneCountInString(s), max)
+	}
+	return s, nil
+}
+
+// text checks a value that may run over several lines.
+func text(what, s string, max int) (string, *api.Error) {
+	s = strings.TrimSpace(strings.ReplaceAll(s, "\r\n", "\n"))
+	switch {
+	case !utf8.ValidString(s):
+		return "", api.Errorf(api.CodeUsage, "the %s is not valid UTF-8 text", what)
+	case utf8.RuneCountInString(s) > max:
+		return "", api.Errorf(api.CodeUsage, "the %s is %d characters long; the most is %d: the buffer holds leftovers, and a document belongs in a file", what, utf8.RuneCountInString(s), max)
+	}
+	return s, nil
+}
+
+// flat puts a text on one line.
+func flat(s string) string { return strings.Join(strings.Fields(s), " ") }
+
+// quote spells a value a caller gave, on one line.
+func quote(s string) string { return fmt.Sprintf("%q", s) }
+
+// shellQuote spells a value as an argument of a command line in a hint.
+func shellQuote(s string) string {
+	return `"` + strings.NewReplacer(`\`, `\\`, `"`, `\"`, "`", "\\`", "$", `\$`).Replace(s) + `"`
+}
+
+func without(list []string, drop string) []string {
+	var out []string
+	for _, v := range list {
+		if v != drop {
+			out = append(out, v)
+		}
+	}
+	return out
+}
+
+// list joins words into a phrase: "a", "a and b", "a, b and c".
+func list(words []string) string {
+	if len(words) < 2 {
+		return strings.Join(words, "")
+	}
+	return strings.Join(words[:len(words)-1], ", ") + " and " + words[len(words)-1]
+}

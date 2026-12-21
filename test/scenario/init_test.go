@@ -318,7 +318,7 @@ func initSorted(lists ...[]string) []string {
 // initEveryday are the commands DESIGN section 9 lets run without a prompt: "Commands:
 // `prime`, `add`, `claim`, `show`, `note`, `update`, `done`, `reopen`, `cancel`, `ask`,
 // `answer`, `ready`, `groom`, `query`."
-var initEveryday = []string{"prime", "add", "claim", "show", "note", "update", "done", "reopen", "cancel", "ask", "answer", "ready", "groom", "query"}
+var initEveryday = []string{"prime", "add", "sort", "claim", "show", "note", "update", "done", "reopen", "cancel", "ask", "answer", "ready", "groom", "query"}
 
 // initHook is one command hook of a settings file.
 type initHook struct {

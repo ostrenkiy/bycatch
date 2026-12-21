@@ -1,10 +1,13 @@
 package cli
 
 import (
+	"strings"
+
 	"github.com/spf13/pflag"
 
 	"github.com/ostrenkiy/tq/internal/api"
 	"github.com/ostrenkiy/tq/internal/brand"
+	"github.com/ostrenkiy/tq/internal/loop"
 )
 
 func init() {
@@ -27,6 +30,7 @@ func init() {
 			f.Bool("new", false, "")
 			f.String("dup-of", "", "")
 			f.StringArray("related", nil, "")
+			f.String("kind", "", "")
 		},
 		Run: runAdd,
 	})
@@ -36,7 +40,6 @@ const addHelp = `usage: {cmd} add TITLE [--why TEXT] [--done-when TEXT]... [flag
 
 Files a task as a brief for a session with no memory: what, why, and how to
 tell that it is done. A task with no --done-when is filed but not handed out.
-
   --why TEXT         the reason and the context
   --done-when TEXT   one checkable criterion; repeat the flag for more
   --priority N       0 (most urgent) to 3; default 2
@@ -47,17 +50,33 @@ tell that it is done. A task with no --done-when is filed but not handed out.
                      synonym (each repeatable)
   --for PERSON       the person on whose behalf it is filed
   --while T          the task it came up during (default: the one you hold)
-
 A likely duplicate is listed instead of created (exit 4). Then rerun with:
   --dup-of T         fold this report into T as a note
   --related T        file it, linked to T (repeatable)
   --new              file it anyway
 
+Where the repository has {rules}, add notes a leftover instead: TITLE
+and --why are needed, --kind K says what it is, and {cmd} sort sends it home.
 TITLE and every TEXT may be - to read it from stdin.
 example: {cmd} add "Fix flaky login test" --done-when "50 runs pass" --path auth/
 `
 
 func runAdd(c *Context) error {
+	// In a repository on the loop the title and its reason go to the buffer of
+	// leftovers on this machine, and no client is asked: the branch is here, before
+	// anything of the tracker is read.
+	l, err := c.Loop()
+	if err != nil {
+		return err
+	}
+	if l != nil {
+		return addLeftover(c, l)
+	}
+	if c.Has("kind") {
+		c.Fail(usagef("--kind says what a leftover is, and this repository is not on the loop: it has no %s", brand.RulesFile()).
+			Hint("leave --kind out to file a task; `%s` switches the repository to the loop", brand.Cmd("init", "--loop")))
+	}
+
 	a := c.Args()
 	args := api.AddArgs{
 		Title:     a.Text("title"),
@@ -131,4 +150,50 @@ func addState(t api.TaskSummary) string {
 		return ""
 	}
 	return ", " + t.State
+}
+
+// addTrackerFlags are the flags of add that describe a task of the tracker. A leftover
+// has none of that yet: what it needs beyond its title and reason is said when it is
+// sorted.
+var addTrackerFlags = []string{"priority", "parent", "blocks", "blocked-by", "label", "path", "keyword", "for", "while", "new", "dup-of", "related"}
+
+// addLeftover is add in a repository on the loop: it notes a leftover in the buffer.
+func addLeftover(c *Context, l *loop.Loop) error {
+	a := c.Args()
+	args := loop.NoteArgs{
+		Title:    a.Text("title"),
+		Why:      c.Text("why"),
+		Kind:     c.Str("kind"),
+		DoneWhen: strings.Join(writeTexts(c, "done-when"), "\n"),
+	}
+	if a.More() {
+		c.Fail(usagef("unexpected argument %s: add takes one argument, the title", quote(a.take())).
+			Hint("a title with spaces goes in quotes; the reason goes in --why"))
+	}
+	for _, name := range addTrackerFlags {
+		if c.Has(name) {
+			c.Fail(usagef("--%s describes a task of the tracker, and this repository is on the loop (%s): add notes a leftover here", name, brand.RulesFile()).
+				Hint("note it with its title and --why; what else it needs is said when it is sorted, with %s", brand.Cmd("sort")))
+			break
+		}
+	}
+	if err := c.Err(); err != nil {
+		return err
+	}
+	e, err := l.Note(c.Context(), args)
+	if err != nil {
+		return err
+	}
+	if c.JSON {
+		return c.PrintJSON(e)
+	}
+	switch {
+	case e.Waits:
+		c.Printf("+ %s noted as a %s: it waits for a person\n", e.Ref, flat(e.Kind))
+	case e.Kind != "":
+		c.Printf("+ %s noted as a %s, unsorted\n", e.Ref, flat(e.Kind))
+	default:
+		c.Printf("+ %s noted, unsorted\n", e.Ref)
+	}
+	return nil
 }

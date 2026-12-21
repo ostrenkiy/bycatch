@@ -25,10 +25,14 @@ import (
 // pre-allowed, and what is not"): the everyday commands, each by name, and write access
 // to this one project's store.
 
-// Hook timeouts, in seconds. A session waits for its start hook, so that one is short.
+// Hook timeouts, in seconds. A session waits for its start hook, so that one is short,
+// and for the stop hook of the loop, which runs at the end of every turn.
 // The end hooks get what each harness allows: Claude Code gives all end hooks 1.5 s
 // between them unless a settings file asks for more; Codex accepts at most 3 s.
-const startTimeout = 10
+const (
+	startTimeout = 10
+	stopTimeout  = 10
+)
 
 func (h Harness) endTimeout() int {
 	if h == Codex {
@@ -42,16 +46,27 @@ type hookEntry struct {
 	event   string
 	command string
 	timeout int
+
+	// args, when set, makes the handler start command as a program with these
+	// arguments and no shell in between. The plugin's hooks are written this way; the
+	// entries init merges into settings files are command lines, which is the form its
+	// own entries are found again by.
+	args []string
 }
 
 // group is the entry as the harnesses store it: a matcher group with one handler and no
 // matcher, so it runs for every way a session can start or end.
 func (h hookEntry) group() jsonFields {
-	return jsonFields{{"hooks", []any{jsonFields{
-		{"type", "command"},
-		{"command", h.command},
-		{"timeout", h.timeout},
-	}}}}
+	handler := jsonFields{{"type", "command"}, {"command", h.command}}
+	if h.args != nil {
+		list := make([]any, len(h.args))
+		for i, a := range h.args {
+			list[i] = a
+		}
+		handler = append(handler, jsonField{"args", list})
+	}
+	handler = append(handler, jsonField{"timeout", h.timeout})
+	return jsonFields{{"hooks", []any{handler}}}
 }
 
 // listEntry is one string in a list of strings, such as a permission rule.
@@ -82,8 +97,34 @@ type knownList struct {
 
 func harnessHooks(h Harness) []hookEntry {
 	return []hookEntry{
-		{eventStart, hookCommand(hookStart, h), startTimeout},
-		{eventEnd, hookCommand(hookEnd, h), h.endTimeout()},
+		{event: eventStart, command: hookCommand(hookStart, h), timeout: startTimeout},
+		{event: eventEnd, command: hookCommand(hookEnd, h), timeout: h.endTimeout()},
+	}
+}
+
+// loopHooks is harnessHooks for a repository on the loop: the same two, and between
+// them, for Claude Code, the stop hook. Codex gets none in this slice: its entries stay
+// as they are, because it ties its trust in a hook to the hook's exact text.
+func loopHooks(h Harness) []hookEntry {
+	hooks := harnessHooks(h)
+	if h != Claude {
+		return hooks
+	}
+	stop := hookEntry{event: eventStop, command: hookCommand(hookStop, h), timeout: stopTimeout}
+	return []hookEntry{hooks[0], stop, hooks[1]}
+}
+
+// pluginHooks are the hooks of the Claude Code plugin: the three events of the loop,
+// each started as the program itself with its arguments, so that no shell is needed and
+// nothing depends on which shell a machine has.
+func pluginHooks() []hookEntry {
+	direct := func(event, sub string, timeout int) hookEntry {
+		return hookEntry{event: event, command: brand.Name, args: []string{"hook", sub, "--harness", Claude.hookName()}, timeout: timeout}
+	}
+	return []hookEntry{
+		direct(eventStart, hookStart, startTimeout),
+		direct(eventStop, hookStop, stopTimeout),
+		direct(eventEnd, hookEnd, Claude.endTimeout()),
 	}
 }
 
@@ -93,7 +134,7 @@ func harnessHooks(h Harness) []hookEntry {
 // can send the backlog off the machine; hook is run by the harness, not by a session, and
 // version changes nothing.
 var everydayCommands = []string{
-	"prime", "add", "claim", "show", "note", "update", "done",
+	"prime", "add", "sort", "claim", "show", "note", "update", "done",
 	"reopen", "cancel", "ask", "answer", "ready", "groom", "query",
 }
 
@@ -181,6 +222,13 @@ func claudeEntries(allow bool, project string) entries {
 	return e
 }
 
+// onLoop is the entries of a repository on the loop: the same, with the stop hook among
+// the hooks where the harness gets one.
+func (e entries) onLoop(h Harness) entries {
+	e.hooks = loopHooks(h)
+	return e
+}
+
 // codexEntries is what .codex/hooks.json gets. Only hooks: that file takes nothing else.
 func codexEntries() entries { return entries{hooks: harnessHooks(Codex)} }
 
@@ -194,7 +242,8 @@ func codexEntries() entries { return entries{hooks: harnessHooks(Codex)} }
 func everything() known {
 	var commands, stores []string
 	for _, h := range allHarnesses {
-		for _, hook := range harnessHooks(h) {
+		// The hooks of the loop are the others and one more, so this is all of them.
+		for _, hook := range loopHooks(h) {
 			commands = append(commands, hook.command)
 		}
 	}

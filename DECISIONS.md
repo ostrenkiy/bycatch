@@ -776,6 +776,164 @@ Windows it could not open a store.
   machine where it took 384 s, and the eval 15 s where it took 60 s. The store that `Open`
   makes is not affected.
 
+## Context health, slice one
+
+The loop was added beside v1 on 2026-12-22, from `docs/slice-one-plan.md`: a session notes
+a leftover with `tq add`, the Stop hook asks it once to sort, `tq sort` does each item,
+sends it to the home of its kind or drops it, and the next brief lists what is unsorted.
+A repository is on the loop while `.tq.rules.toml` is in its root. The plan holds the
+choices made before the build; these were made in it. Each is a default.
+
+The three points the plan left open:
+
+- **A person answers a question with `tq sort B --answer TEXT`, and the answer makes the
+  item a leftover again.** It keeps its title and reason, carries the answer, has no kind
+  any more and is asked about once more. The next session reads it in its brief and sorts
+  it as the decision or the fact it has become, does what it says, or drops it. So an
+  answer leaves through the same drain as everything else, and the program does not have
+  to judge what the answer is. An agent may pass a person's answer on by naming the
+  person (`--owner NAME`); without a name the answer is refused from an agent, as v1's
+  `answer` refuses it.
+- **A question is not unsorted, and the brief never flags it.** The brief counts and
+  lists the items that wait for a person apart from the unsorted ones, with their age and
+  without the age limit. The Stop hook names a question the session noted once, in words
+  of its own: put it to the person in your reply. A session can do nothing else about it.
+- **The eight kinds stay for the trial.** They are in the preset and nowhere in the code,
+  so cutting one is a deletion in a file. Two things keep the choice cheap for a session:
+  an item can be noted without a kind, and `tq sort` lists the kinds with a line each
+  whenever an unsorted item has none. A word that is no kind (problem, lesson, status,
+  report, 24 in all) is refused with what it becomes. The buffer keeps the kind and the
+  outcome of every sorted item, so after the trial the kinds can be counted.
+
+The command line:
+
+- **One new command, `sort`, and the root help stays on one screen.** The help was full
+  at 24 lines, so its last line went into the usage line: "every command takes --help and
+  --json" stayed, "flags go anywhere after the command" and "Start with: tq prime" went.
+- **A leftover's id is `B-12`.** T, Q and L are the tracker's; `sort` reads its own ids
+  and `internal/api` is not touched.
+- **On the loop `add` needs a title and `--why`.** A reason is part of the shape of a kept
+  item, and it cannot be supplied later by a session that no longer has the context.
+  `--kind` and `--done-when` may be given; the flags that describe a task of the tracker
+  are refused, so that nothing is dropped without a word. Off the loop `--kind` is refused.
+- **`sort` with no item lists, with an item alone shows it, and `--kind` alone sets the
+  kind.** A flag that does not go with the chosen way is an error, not ignored.
+- **A send remembers what it was told.** The kind, the owner, the done-when and the doc
+  are kept with the item, so a send that failed is repeated with `--send` alone. The
+  failure is kept too, and the list shows it.
+- **How a failed send ends:** a part of the shape is missing: usage (exit 2); the home
+  refused the item: conflict (6); the home could not be reached: unavailable (1), which
+  is the class that is safe to retry. The item stays in the buffer in all three.
+- **`--placed` is open to every kind but a question.** It records where an agent put an
+  item by hand, also one whose kind has an adapter: a fact that was worked into its doc
+  as prose is better than an entry appended to it. The owner is still required; a path
+  that looks like a file of the repository has to exist; a done-when is not asked for.
+- **The date is the day of the sort where the session runs**, in the machine's time
+  zone. Every time `tq` prints is UTC and says so; a bare date in a doc says nothing of
+  the kind, and for somebody working past midnight east of Greenwich the UTC day is
+  yesterday. `--date` overrides it.
+- **With `--json` the loop adds one key and changes none.** `prime` and the session hooks
+  print the tracker's result with `leftovers` beside its fields.
+
+The rules file:
+
+- **A kind names one of four homes:** `github-issues`, `markdown`, `agent` (the agent
+  places it) and `buffer` (it waits for a person). A Markdown kind with a `path` has a
+  file of its own; without one, the item names its doc. `needs = ["done-when"]` is how
+  the file says that work states when it is done. `[instead]` lists what is not a kind.
+- **The file is read strictly.** An unknown key is an error, as in the project file, and
+  a file that cannot be used stops `add`, `sort` and `prime` with the reason: while the
+  file is there nothing falls back to the tracker. It is read whole by every command, the
+  Stop hook included, so it may be 8 KiB at most; the preset is under 4.
+- **The preset's files are `docs/decisions.md` and `docs/ideas.md`**, as the handoff says.
+  This repository's own rules are written when it switches.
+
+The buffer:
+
+- **Sorting takes the text away.** What stays of a sorted item is its kind, owner,
+  outcome, pointer and times: the home has the content, and no history is kept.
+- **An item is sorted once**, and the same sort again says "already" and changes nothing.
+- **The buffer's file is held to the attach rule of the store** (`project.Admit`): it is
+  a local file of the project, and a clone that only knows the project's name gets
+  neither.
+- **With `TQ_SERVER` set there is no buffer**, and `sort` says so instead of listing
+  nothing.
+
+The homes:
+
+- **A Markdown entry is a list item**: a bold first line with the day and the title, the
+  reason, the done-when where there is one, the owner. It goes to the end of the file or,
+  for `FILE#Heading`, to the end of that section. A file or heading of the kind's own is
+  made when it is missing; a doc that an item names has to exist, heading included, so a
+  slip in a name makes no stray file. The pointer is `file:line`.
+- **Line endings: what is in the file is written back byte for byte**, and the added lines
+  end in CRLF where the file has any.
+- **Two sessions in one working tree do not lose each other's entry.** A lock file beside
+  the target exists while a writer works; one older than 30 seconds is taken over.
+- **Nothing is written through a symbolic link or outside the repository root.**
+- **An entry goes to a Markdown doc and to nothing else.** The file's name has to end in
+  `.md` or `.markdown`, no part of its path may be hidden, and it may not be an
+  instruction file (`AGENTS.md`, `CLAUDE.md`, `SKILL.md` and their like). `sort` runs
+  without a prompt, and `--to` takes the name of a file from a session: without this rule
+  it would let a session add lines to a script, to a settings file or to the files every
+  later session takes its orders from, past whatever the harness asks before an edit. A
+  rule still reaches an instruction file the way the handoff has it: placed by hand.
+- **A new issue comes from `gh issue create --title=… --body=…`** run in the repository
+  root, with no shell, no prompt and 30 seconds to answer. The owner stands in the body
+  and is not an assignee: the name need not be a GitHub login. What `gh` says when it
+  fails decides the class; what cannot be told counts as "could not be reached", which
+  blames nobody's item. Nothing outside the adapter's own tests can choose the program
+  it runs.
+
+The brief and the hooks:
+
+- **The leftovers stand above the tracker's block**, which is printed as it was. Their
+  header is always there, also with nothing in the buffer.
+- **The hook's leftovers block stays under 1,200 characters**, on top of the 2,000 of the
+  tracker's block. Items past the age limit come first and are the last to be cut.
+- **`prime` fails when the buffer cannot be read; the session-start hook prints one line**
+  and the tracker's block: a brief without leftovers would read as "nothing unsorted".
+- **The Stop hook asks when the session has noted at least `ask_after` items it was not
+  asked about**, 1 by default. The items are marked as asked in the transaction that
+  reads them, so two hooks of one session cannot both ask. It never asks while
+  `stop_hook_active` is set, and where no buffer file exists it opens nothing.
+- **Its answer is one JSON document on stdout with exit 0**, `decision` and `reason`. The
+  reason names the items and the three ways out, and ends by saying that the question
+  comes once.
+- **`session-end` writes one record** where a buffer exists: the session, the actor, the
+  harness's reason, the time and how many of its items the session left.
+
+The skill, the plugin and `init`:
+
+- **"One screen" is 45 lines of 90 columns for the skill's body**, measured by a test. The
+  skill names the preset's kinds; a repository that changes its kinds changes the skill.
+- **The plugin carries the loop: its skill and three hooks.** Each hook is the program and
+  its arguments (`"command": "tq"`, `"args": […]`), with no shell. A missing `tq` is
+  therefore no longer silent there. Where a repository has no rules file the plugin's
+  hooks do what v1's did, and the Stop hook does nothing.
+- **`tq init --loop` writes the rules file**, and `init` in a repository that has the file
+  writes the loop's skill in place of the tracker's and a Stop hook for Claude Code. The
+  rules file is never rewritten and `--remove` leaves it: it is the repository's own.
+- **The hook entries `init` merges into settings files stay shell one-liners**, the Stop
+  entry included. `init` finds its own entries again by their command text, and changing
+  the form would mean telling old entries from new in files other tools write too. That
+  is left for the step that switches this repository.
+- **Codex gets no Stop hook.** Its entries are as they were, since it ties its trust in a
+  hook to the exact text; a Codex plugin is a later slice.
+- **`sort` is pre-allowed like `add`.** A session cannot drain the buffer at the end of a
+  turn if every sort prompts. `sort --send` can start `gh`, which is the first thing a
+  pre-allowed command does outside the machine.
+
+What v1 keeps:
+
+- **`tq.db` stays at schema version 1 and no tracker operation changed.** The buffer is
+  `buffer.db` beside it, with a schema version of its own. `store.Open` is one call of the
+  new `store.OpenFile` with the store's own layout.
+- **"Nothing that ships starts a process" now has one exception**, the GitHub adapter. The
+  import test names it, checks that only the command line reaches it, and holds the
+  buffer, the rules, the loop, the home contract and the Markdown adapter to what the
+  core is held to.
+
 ## Dependencies
 
 `modernc.org/sqlite` (BSD-3-Clause), `github.com/spf13/pflag` (BSD-3-Clause),

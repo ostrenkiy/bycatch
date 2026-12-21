@@ -1,0 +1,432 @@
+package cli
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"os"
+	"strings"
+	"testing"
+	"time"
+	"unicode/utf8"
+
+	"github.com/ostrenkiy/tq/internal/api"
+	"github.com/ostrenkiy/tq/internal/brand"
+	"github.com/ostrenkiy/tq/internal/buffer"
+	"github.com/ostrenkiy/tq/internal/loop"
+	"github.com/ostrenkiy/tq/internal/project"
+)
+
+// leftPrime is a prime result of the tracker, the same in every test here: what the
+// loop adds is told apart from it.
+func leftPrime() api.PrimeResult {
+	return api.PrimeResult{
+		Project: testProject, Now: testNow,
+		Actor: api.Meta{Actor: testActor, Kind: api.KindAgent, Session: testSession},
+	}
+}
+
+// leftHookInput is a hook's JSON for the test's own session and directory.
+func leftHookInput(t *testing.T, x *testCLI, more map[string]any) string {
+	t.Helper()
+	fields := map[string]any{"session_id": testSession, "cwd": x.Dir}
+	for k, v := range more {
+		fields[k] = v
+	}
+	return readFixHookJSON(t, fields)
+}
+
+// The plan: "Lines are added to the v1 text: unsorted leftovers with their age, those
+// past the age limit first. They are composed in the command-line layer, outside the
+// core prime operation, and only where the rules file exists, so the v1 text and its
+// tests do not move."
+func TestPrimeOpensWithTheLeftovers(t *testing.T) {
+	// The tracker's own text, from a repository that is not on the loop.
+	plain := newTestCLI(t)
+	plain.Fake.reply(api.OpPrime, leftPrime())
+	v1 := sortOK(t, plain, "prime")
+	if strings.Contains(v1, "leftovers") {
+		t.Fatalf("prime without the rules file speaks of leftovers:\n%s", v1)
+	}
+
+	x := sortCLI(t)
+	x.Fake.reply(api.OpPrime, leftPrime())
+	sortOK(t, x, "add", "Fix the flaky login test", "--why", "it fails about one run in ten")
+	sortOK(t, x, "add", "Keep the v1 API, or may it break?", "--why", "two customers use it", "--kind", "question")
+	x.Now = testNow.Add(2 * time.Hour)
+	sortOK(t, x, "add", "Tune the cache size", "--why", "p95 is over budget", "--kind", "task")
+
+	reply := leftPrime()
+	reply.Now = x.Now
+	x.Fake.reply(api.OpPrime, reply)
+	plain.Fake.reply(api.OpPrime, reply)
+	plain.Now = x.Now
+	v1 = sortOK(t, plain, "prime")
+
+	want := brand.Name + ` leftovers · 2 unsorted · 1 waiting for a person
+  B-1  2h   no kind yet  "Fix the flaky login test"
+  B-3  <1m  task         "Tune the cache size"
+waiting for a person
+  B-2  2h  question  "Keep the v1 API, or may it break?"
+` + brand.Cmd("add", "TITLE", "--why", "TEXT") + ` notes a leftover · ` + brand.Cmd("sort") + ` lists them with their reasons · ` + brand.Cmd("sort", "ID", "--done") + `, --drop or --send --owner NAME sorts one
+`
+	got := sortOK(t, x, "prime")
+	if got != want+v1 {
+		t.Errorf("prime on the loop:\n%s\nwant the leftovers and then the tracker's text unchanged:\n%s", got, want+v1)
+	}
+	// The core was asked what it is always asked.
+	if call := x.Fake.Calls[len(x.Fake.Calls)-1]; call.Op != api.OpPrime || call.Args != "{}" {
+		t.Errorf("the prime operation was called with %+v", call)
+	}
+
+	// Scenario 6: "An item left unsorted past the age limit is flagged at the top of
+	// the brief." A question of the same age is not.
+	x.Now = testNow.Add(3*24*time.Hour + time.Hour)
+	got = sortOK(t, x, "prime")
+	top := strings.SplitN(got, "\n", 3)
+	if top[0] != brand.Name+" leftovers · 2 unsorted, 1 past the limit of 3d · 1 waiting for a person" ||
+		top[1] != `  B-1  3d  no kind yet  "Fix the flaky login test"  past the limit of 3d` {
+		t.Errorf("the top of the brief with an item past the limit:\n%s\n%s", top[0], top[1])
+	}
+	if strings.Count(got, "past the limit of 3d") != 2 {
+		t.Errorf("only the one unsorted item past the limit is flagged:\n%s", got)
+	}
+
+	// --json: the prime result as ever, with the buffer under one more key.
+	var doc struct {
+		Project   string      `json:"project"`
+		Leftovers *loop.State `json:"leftovers"`
+	}
+	r := x.run("prime", "--json")
+	oneJSON(t, r.Stdout, &doc)
+	if r.Code != api.ExitOK || doc.Project != testProject || doc.Leftovers == nil || len(doc.Leftovers.Unsorted) != 2 || doc.Leftovers.Stale != 1 {
+		t.Errorf("prime --json on the loop: %s", r.Stdout)
+	}
+	var raw map[string]json.RawMessage
+	oneJSON(t, plain.run("prime", "--json").Stdout, &raw)
+	if _, has := raw["leftovers"]; has {
+		t.Error("prime --json without the rules file has a leftovers key")
+	}
+}
+
+// Scenario 1 ends: "The buffer is empty and the next brief shows nothing unsorted."
+func TestPrimeWithAnEmptyBuffer(t *testing.T) {
+	x := sortCLI(t)
+	x.Fake.reply(api.OpPrime, leftPrime())
+	got := sortOK(t, x, "prime")
+	if !strings.HasPrefix(got, brand.Name+" leftovers · 0 unsorted · 0 waiting for a person\n"+brand.Cmd("add", "TITLE")) {
+		t.Errorf("the brief of an empty buffer:\n%s", got)
+	}
+	if _, err := os.Stat(sortBufferFile(x)); !os.IsNotExist(err) {
+		t.Error("a brief made the buffer's file")
+	}
+}
+
+// A buffer that cannot be read stops prime with the reason: the repository is on the
+// loop, and a brief without the leftovers would read as "nothing unsorted".
+func TestPrimeWithABufferThatCannotBeRead(t *testing.T) {
+	x := sortCLI(t)
+	x.Fake.reply(api.OpPrime, leftPrime())
+	if err := os.MkdirAll(sortBufferFile(x), 0o755); err != nil { // a directory where the file belongs
+		t.Fatal(err)
+	}
+	r := x.run("prime")
+	if r.Code == api.ExitOK || r.Stdout != "" || !strings.Contains(r.Stderr, "buffer") {
+		t.Errorf("prime with a buffer that is a directory: exit %d\n%s%s", r.Code, r.Stdout, r.Stderr)
+	}
+}
+
+// Scenario 2: "The agent notes two leftovers and the terminal is killed. The next
+// session's brief lists both as unsorted, with their age." Scenario 7: "After the
+// context is compacted, the brief is printed again".
+func TestHookSessionStartListsWhatAnotherSessionLeft(t *testing.T) {
+	x := sortCLI(t)
+	sortOK(t, x, "add", "Fix the flaky login test", "--why", "it fails about one run in ten")
+	sortOK(t, x, "add", "Tune the cache size", "--why", "p95 is over budget")
+	// No stop hook and no session-end hook ran: the session was killed.
+
+	x.Now = testNow.Add(26 * time.Hour)
+	reply := leftPrime()
+	reply.Now = x.Now
+	x.Fake.reply(api.OpSessionStart, reply)
+	plain := newTestCLI(t)
+	plain.Now = x.Now
+	plain.Fake.reply(api.OpSessionStart, reply)
+	plain.Stdin = leftHookInput(t, plain, map[string]any{"session_id": "the-next-session", "source": "startup"})
+	v1 := sortOK(t, plain, "hook", "session-start", "--harness", "claude-code")
+
+	for _, source := range []string{"startup", "compact", "resume"} {
+		x.Stdin = leftHookInput(t, x, map[string]any{"session_id": "the-next-session", "source": source})
+		got := sortOK(t, x, "hook", "session-start", "--harness", "claude-code")
+		want := brand.Name + ` leftovers · 2 unsorted · 0 waiting for a person
+  B-1  1d  no kind yet  "Fix the flaky login test"
+  B-2  1d  no kind yet  "Tune the cache size"
+`
+		if !strings.HasPrefix(got, want) || !strings.HasSuffix(got, v1) || len(got) != len(want)+len(leftCommands())+1+len(v1) {
+			t.Errorf("source %s: the hook prints:\n%s\nwant the leftovers, then the tracker's text:\n%s", source, got, want+leftCommands()+"\n"+v1)
+		}
+	}
+
+	// --json carries the buffer with the prime result.
+	var doc struct {
+		Leftovers *loop.State `json:"leftovers"`
+	}
+	r := x.run("hook", "session-start", "--harness", "claude-code", "--json")
+	oneJSON(t, r.Stdout, &doc)
+	if r.Code != api.ExitOK || doc.Leftovers == nil || len(doc.Leftovers.Unsorted) != 2 {
+		t.Errorf("hook session-start --json: %s", r.Stdout)
+	}
+}
+
+// The block the hook adds stays under its size whatever the buffer holds, and still
+// says how much there is.
+func TestHookLeftoversStayUnderTheirSize(t *testing.T) {
+	x := sortCLI(t)
+	long := strings.Repeat("a very long title of a leftover ", 6)
+	for i := range 60 {
+		kind := []string{}
+		if i%7 == 0 {
+			kind = []string{"--kind", "question"}
+		}
+		sortOK(t, x, append([]string{"add", fmt.Sprintf("%d %s", i, long), "--why", "x"}, kind...)...)
+	}
+	x.Now = testNow.Add(5 * 24 * time.Hour)
+	reply := leftPrime()
+	reply.Now = x.Now
+	x.Fake.reply(api.OpSessionStart, reply)
+	x.Stdin = leftHookInput(t, x, map[string]any{"source": "startup"})
+	got := sortOK(t, x, "hook", "session-start", "--harness", "claude-code")
+	block, _, _ := strings.Cut(got, brand.Name+" backlog state")
+	if n := utf8.RuneCountInString(block); n >= leftHookChars {
+		t.Errorf("the leftovers block is %d characters; the limit is %d:\n%s", n, leftHookChars, block)
+	}
+	if !strings.HasPrefix(block, brand.Name+" leftovers · 51 unsorted, 51 past the limit of 3d · 9 waiting for a person\n") {
+		t.Errorf("the header does not count what there is:\n%s", block)
+	}
+	if !strings.Contains(block, "more\n") || !strings.Contains(block, "B-2 ") {
+		t.Errorf("the block lists the first items and counts the rest:\n%s", block)
+	}
+	if utf8.RuneCountInString(got) >= leftHookChars+hookMaxChars {
+		t.Errorf("the whole hook text is %d characters", utf8.RuneCountInString(got))
+	}
+}
+
+// A hook never fails its session, and a repository on the loop whose buffer cannot be
+// read says so in one line instead of showing no leftovers.
+func TestHookSessionStartWithABufferThatCannotBeRead(t *testing.T) {
+	x := sortCLI(t)
+	x.Fake.reply(api.OpSessionStart, leftPrime())
+	if err := os.MkdirAll(sortBufferFile(x), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	x.Stdin = leftHookInput(t, x, map[string]any{"source": "startup"})
+	r := x.run("hook", "session-start", "--harness", "claude-code")
+	lines := strings.SplitN(r.Stdout, "\n", 2)
+	if r.Code != api.ExitOK || !strings.HasPrefix(lines[0], brand.Name+" leftovers unavailable: ") || !strings.HasPrefix(lines[1], brand.Name+" backlog state") {
+		t.Errorf("exit %d:\n%s--- stderr\n%s", r.Code, r.Stdout, r.Stderr)
+	}
+}
+
+// The plan: "tq hook stop: if the session noted items it has not been asked about, it
+// marks them as asked and answers {"decision":"block","reason":…} once. It never blocks
+// when stop_hook_active is true." Scenario 8: "The Stop hook never asks twice in a row
+// for the same items."
+func TestHookStopAsksOnce(t *testing.T) {
+	x := sortCLI(t)
+	stop := func(more map[string]any) result {
+		t.Helper()
+		fields := map[string]any{"hook_event_name": "Stop", "stop_hook_active": false}
+		for k, v := range more {
+			fields[k] = v
+		}
+		x.Stdin = leftHookInput(t, x, fields)
+		r := x.run("hook", "stop", "--harness", "claude-code")
+		if r.Code != api.ExitOK || r.Stderr != "" {
+			t.Fatalf("hook stop: exit %d, stderr %q", r.Code, r.Stderr)
+		}
+		return r
+	}
+
+	// A session that noted nothing is not asked, and no file appears.
+	if r := stop(nil); r.Stdout != "" {
+		t.Fatalf("a session that noted nothing is asked: %s", r.Stdout)
+	}
+	if _, err := os.Stat(sortBufferFile(x)); !os.IsNotExist(err) {
+		t.Error("the stop hook made the buffer's file")
+	}
+
+	sortOK(t, x, "add", "Fix the flaky login test", "--why", "it fails about one run in ten")
+	sortOK(t, x, "add", "Tune the cache size", "--why", "p95 is over budget", "--kind", "task")
+	sortOK(t, x, "add", "Keep the v1 API, or may it break?", "--why", "two customers use it", "--kind", "question")
+
+	// Another session's stop finds nothing of its own.
+	if r := stop(map[string]any{"session_id": "another-session"}); r.Stdout != "" {
+		t.Errorf("a session is asked about another's items: %s", r.Stdout)
+	}
+	// While the session is going on at a stop hook's word, it is not asked.
+	if r := stop(map[string]any{"stop_hook_active": true}); r.Stdout != "" {
+		t.Errorf("asked although stop_hook_active is true: %s", r.Stdout)
+	}
+
+	r := stop(nil)
+	var doc map[string]string
+	oneJSON(t, r.Stdout, &doc)
+	if len(doc) != 2 || doc["decision"] != "block" {
+		t.Fatalf("the hook's answer: %s", r.Stdout)
+	}
+	want := `This session noted 2 leftovers that are not sorted yet. Sort each before you stop: do it, send it home, or drop it.
+  B-1  "Fix the flaky login test"
+  B-2  task "Tune the cache size"
+Done on the spot: ` + brand.Cmd("sort", "B-1", "--done") + `
+Worth keeping: ` + brand.Cmd("sort", "B-1", "--send", "--kind", "KIND", "--owner", "NAME") + ` (work also takes --done-when)
+Not worth keeping: ` + brand.Cmd("sort", "B-1", "--drop") + `
+` + brand.Cmd("sort") + ` lists them with their reasons and the kinds there are.
+This session noted 1 question for a person. Put it to them in your reply; it stays in the buffer until a person answers.
+  B-3  question "Keep the v1 API, or may it break?"
+You are asked about these items once. What is still unsorted shows in the next session's brief.`
+	if doc["reason"] != want {
+		t.Errorf("the reason:\n%s\nwant:\n%s", doc["reason"], want)
+	}
+
+	// Asked once: the same items do not come up again, whatever the session did.
+	if r := stop(nil); r.Stdout != "" {
+		t.Errorf("asked a second time: %s", r.Stdout)
+	}
+	// One more item, one more question, about that item alone.
+	sortOK(t, x, "add", "Rename the helper", "--why", "its name misleads")
+	r = stop(nil)
+	oneJSON(t, r.Stdout, &doc)
+	if !strings.HasPrefix(doc["reason"], "This session noted 1 leftover that is not sorted yet.") || !strings.Contains(doc["reason"], "B-4") || strings.Contains(doc["reason"], "B-1 ") || strings.Contains(doc["reason"], "question") {
+		t.Errorf("the second question:\n%s", doc["reason"])
+	}
+	if r := stop(nil); r.Stdout != "" {
+		t.Errorf("asked again: %s", r.Stdout)
+	}
+	if len(x.Fake.Calls) != 0 {
+		t.Errorf("the stop hook called the tracker: %+v", x.Fake.Calls)
+	}
+}
+
+func TestHookStopJSONAndFailures(t *testing.T) {
+	x := sortCLI(t)
+	sortOK(t, x, "add", "Fix the flaky login test", "--why", "it fails about one run in ten")
+
+	x.Stdin = leftHookInput(t, x, map[string]any{"hook_event_name": "Stop"})
+	var res hookStopResult
+	r := x.run("hook", "stop", "--harness", "claude-code", "--json")
+	oneJSON(t, r.Stdout, &res)
+	if r.Code != api.ExitOK || !res.Asked || len(res.Ask.Sort) != 1 || res.Ask.Sort[0].Ref != "B-1" || res.Reason == "" {
+		t.Errorf("hook stop --json: %s", r.Stdout)
+	}
+	r = x.run("hook", "stop", "--harness", "claude-code", "--json")
+	res = hookStopResult{}
+	oneJSON(t, r.Stdout, &res)
+	if r.Code != api.ExitOK || res.Asked || res.Reason != "" {
+		t.Errorf("hook stop --json, the second time: %s", r.Stdout)
+	}
+
+	// Whatever is wrong, the session goes on: exit 0, nothing on stdout, one line at most.
+	sortOK(t, x, "add", "One more", "--why", "x")
+	for what, stdin := range map[string]string{
+		"no input":      "",
+		"not JSON":      "stop!",
+		"no session id": readFixHookJSON(t, map[string]any{"cwd": x.Dir}),
+	} {
+		x.Stdin = stdin
+		r := x.run("hook", "stop", "--harness", "claude-code")
+		if r.Code != api.ExitOK || r.Stdout != "" || strings.Count(r.Stderr, "\n") != 1 {
+			t.Errorf("%s: exit %d, stdout %q, stderr %q", what, r.Code, r.Stdout, r.Stderr)
+		}
+	}
+	// A rules file that cannot be used: one line, and the session stops as usual.
+	broken := newTestCLI(t)
+	broken.onLoop()
+	sortOK(t, broken, "add", "One", "--why", "x")
+	if err := os.WriteFile(broken.Dir+"/"+brand.RulesFile(), []byte("kinds = [\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	broken.Stdin = leftHookInput(t, broken, nil)
+	if r := broken.run("hook", "stop", "--harness", "claude-code"); r.Code != api.ExitOK || r.Stdout != "" || !strings.Contains(r.Stderr, brand.RulesFile()) {
+		t.Errorf("a broken rules file: exit %d, stdout %q, stderr %q", r.Code, r.Stdout, r.Stderr)
+	}
+}
+
+// Without the rules file the stop hook is nothing: it prints nothing and touches nothing,
+// also where a buffer is left from a time the repository was on the loop.
+func TestHookStopWhereTheLoopIsOff(t *testing.T) {
+	x := sortCLI(t)
+	sortOK(t, x, "add", "Fix the flaky login test", "--why", "it fails about one run in ten")
+	if err := os.Remove(x.Dir + "/" + brand.RulesFile()); err != nil {
+		t.Fatal(err)
+	}
+	x.Stdin = leftHookInput(t, x, nil)
+	for _, args := range [][]string{{"hook", "stop", "--harness", "claude-code"}, {"hook", "stop", "--harness", "codex"}} {
+		if r := x.run(args...); r.Code != api.ExitOK || r.Stdout != "" || r.Stderr != "" {
+			t.Errorf("%v without the rules file: exit %d, stdout %q, stderr %q", args, r.Code, r.Stdout, r.Stderr)
+		}
+	}
+	// Outside any project it has nothing to say either.
+	lost := newTestCLI(t)
+	delete(lost.Env, project.EnvProject)
+	lost.Stdin = leftHookInput(t, lost, nil)
+	if r := lost.run("hook", "stop", "--harness", "claude-code"); r.Code != api.ExitOK || r.Stdout != "" || r.Stderr != "" {
+		t.Errorf("outside any project: exit %d, stdout %q, stderr %q", r.Code, r.Stdout, r.Stderr)
+	}
+	// With a server configured the loop is off.
+	served := sortCLI(t)
+	sortOK(t, served, "add", "One", "--why", "x")
+	served.Env[project.EnvServer], served.Env[project.EnvToken] = "https://tracker.example.test", "a-token"
+	served.Stdin = leftHookInput(t, served, nil)
+	if r := served.run("hook", "stop", "--harness", "claude-code"); r.Code != api.ExitOK || r.Stdout != "" || r.Stderr != "" {
+		t.Errorf("with a server: exit %d, stdout %q, stderr %q", r.Code, r.Stdout, r.Stderr)
+	}
+}
+
+// The plan: "session-end also writes one buffer record." The handoff: "SessionEnd is for
+// bookkeeping only, such as recording that the session closed with unsorted items."
+func TestHookSessionEndRecordsWhatTheSessionLeft(t *testing.T) {
+	x := sortCLI(t)
+	sortOK(t, x, "add", "Fix the flaky login test", "--why", "it fails about one run in ten")
+	sortOK(t, x, "add", "Tune the cache size", "--why", "p95 is over budget")
+	sortOK(t, x, "sort", "B-2", "--drop")
+
+	x.Now = testNow.Add(time.Hour)
+	x.Fake.reply(api.OpSessionEnd, api.SessionEndResult{})
+	x.Stdin = leftHookInput(t, x, map[string]any{"hook_event_name": "SessionEnd", "reason": "prompt_input_exit"})
+	r := x.run("hook", "session-end", "--harness", "claude-code")
+	if r.Code != api.ExitOK || r.Stdout != "" || r.Stderr != "" {
+		t.Fatalf("exit %d, stdout %q, stderr %q", r.Code, r.Stdout, r.Stderr)
+	}
+	// The tracker's own session end still ran, as it does without the loop.
+	if call := x.Fake.only(t); call.Op != api.OpSessionEnd || call.Args != `{"reason":"prompt_input_exit"}` {
+		t.Errorf("call = %+v", call)
+	}
+	b := buffer.Open(sortBufferFile(x))
+	defer b.Close()
+	ends, err := b.Ends(context.Background())
+	want := buffer.End{Session: testSession, Actor: "claude-code", Reason: "prompt_input_exit", At: x.Now, Left: 1}
+	if err != nil || len(ends) != 1 || ends[0] != want {
+		t.Errorf("the buffer's records: %+v, %v\nwant one: %+v", ends, err, want)
+	}
+
+	// --json: the tracker's result with the record under one more key.
+	var doc struct {
+		Leftovers *buffer.End `json:"leftovers"`
+	}
+	r = x.run("hook", "session-end", "--harness", "claude-code", "--json")
+	oneJSON(t, r.Stdout, &doc)
+	if r.Code != api.ExitOK || doc.Leftovers == nil || doc.Leftovers.Left != 1 {
+		t.Errorf("hook session-end --json: %s", r.Stdout)
+	}
+
+	// Where nothing was ever noted, no record and no file.
+	empty := sortCLI(t)
+	empty.Fake.reply(api.OpSessionEnd, api.SessionEndResult{})
+	empty.Stdin = leftHookInput(t, empty, map[string]any{"reason": "other"})
+	if r := empty.run("hook", "session-end", "--harness", "claude-code"); r.Code != api.ExitOK || r.Stdout != "" || r.Stderr != "" {
+		t.Errorf("exit %d, stdout %q, stderr %q", r.Code, r.Stdout, r.Stderr)
+	}
+	if _, err := os.Stat(sortBufferFile(empty)); !os.IsNotExist(err) {
+		t.Error("a session end made the buffer's file")
+	}
+}

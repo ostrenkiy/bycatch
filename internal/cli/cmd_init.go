@@ -25,6 +25,7 @@ func init() {
 			f.String("only", "", "")
 			f.Bool("no-allow", false, "")
 			f.Bool("join", false, "")
+			f.Bool("loop", false, "")
 			f.Bool("remove", false, "")
 		},
 		Run: runInit,
@@ -32,7 +33,7 @@ func init() {
 }
 
 const initHelp = `usage: {cmd} init [--project NAME] [--only claude|codex|project]
-       [--no-allow] [--join] [--remove]
+       [--no-allow] [--join] [--loop] [--remove]
 
 Sets the repository in this directory up for Claude Code and Codex: {file}
 (names the backlog), the skill, the session hooks, the allow rules and a
@@ -47,6 +48,7 @@ what it writes. Safe to run again: what is in place shows as unchanged.
   --no-allow       leave out the entries that let {cmd} run without a prompt
   --join           attach to a backlog that belongs to other repositories on
                    this machine; without it init names them and stops there
+  --loop           put the repository on the loop: also write {rules}
   --remove         take the setup out and detach; the store and its work stay
 
 Afterwards it opens the backlog's store, says whether that already holds
@@ -60,6 +62,7 @@ func runInit(c *Context) error {
 	opts := setup.Options{
 		Project: strings.TrimSpace(c.Str("project")),
 		NoAllow: c.Bool("no-allow"),
+		Loop:    c.Bool("loop"),
 	}
 	if err := c.Err(); err != nil {
 		return err
@@ -81,7 +84,7 @@ func runInit(c *Context) error {
 	}
 
 	if remove {
-		for _, name := range []string{"project", "no-allow", "join"} {
+		for _, name := range []string{"project", "no-allow", "join", "loop"} {
 			if c.Has(name) {
 				return api.Errorf(api.CodeUsage, "--%s means nothing with --remove", name).
 					Hint("%s takes out whatever was set up, the allow entries included; --only limits it to one harness", brand.Cmd("init", "--remove"))

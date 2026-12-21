@@ -1,0 +1,47 @@
+---
+name: {{.Skill}}
+description: Explains how this repository keeps what a session leaves behind from piling up. A leftover (a follow-up, a decision, a correction, an idea, a question for a person) is noted with the {{.Name}} command and sorted before the session stops. Use when something worth keeping turns up that has no home yet, when asked at the end of a turn to sort leftovers, when the session brief lists unsorted items, or when deciding what kind of item something is, even if nobody has mentioned leftovers. Not for the step list of the task in hand, which stays in the session's own to-do tool.
+---
+
+# {{.Name}}: note a leftover, sort it before stopping
+
+A session ends and its context goes with it. What it found and did not finish is
+lost, or piles up in files that later sessions read as truth. So a leftover goes into
+a buffer outside the working tree, and the buffer has to drain: each item is done,
+sent to its home, or dropped. The next session's brief lists what is still unsorted.
+
+## Note it when it turns up
+
+`{{.Name}} add "TITLE" --why "REASON"` as soon as something worth keeping has no home:
+a follow-up, a decision that was made, a correction, an idea, a question only a
+person can settle. The reason is required, because without it nobody can tell later
+whether the item still matters.
+{{template "boundary" .}}.
+
+## Sort before stopping
+
+The harness asks once, at the end of a turn, about what this session noted. Take the
+cheapest outcome that is honest:
+
+- `{{.Name}} sort ID --done` when doing it took less than writing it up.
+- `{{.Name}} sort ID --drop` when no later reader would miss it. Status notes,
+  summaries and what the code already says go this way.
+- `{{.Name}} sort ID --send --kind KIND --owner NAME` when it is worth keeping. The
+  owner is the person who answers for it, usually whoever asked for the work.
+
+## Choosing a kind
+
+The kind decides the home, so choose by what the item is for:
+
+- task: work someone should do, with `{{.Name}} sort ID --send --done-when TEXT`.
+  It becomes an issue.
+- decision: a choice that was made, with its reason. idea: might be worth doing,
+  nobody committed. Each is added to its file.
+- fact: how something is, where the code does not say it. `{{.Name}} sort ID --send --to DOC`
+  names the doc it belongs in.
+- question: only a person can settle it. It waits in the buffer; put it to them.
+- rule, procedure, plan: no adapter writes these. Put the text where it belongs,
+  then record where: `{{.Name}} sort ID --placed PATH --owner NAME`.
+
+A problem, a lesson or a report is not a kind: `{{.Name}}` says what it becomes.
+`{{.Name}} sort` lists the buffer with reasons, and `{{.Name}} prime` prints the brief.

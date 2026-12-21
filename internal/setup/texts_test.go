@@ -369,7 +369,8 @@ func TestSkillAndAgentsBlockAgree(t *testing.T) {
 	}
 }
 
-// The same skill text goes to both harnesses and into the plugin.
+// The same skill text goes to both harnesses. The plugin carries the skill of the loop,
+// which a repository on the loop gets from init as well (loop_test.go).
 func TestSkillCopiesAreIdentical(t *testing.T) {
 	dir := repo(t, nil)
 	install(t, Options{Root: dir})
@@ -379,8 +380,8 @@ func TestSkillCopiesAreIdentical(t *testing.T) {
 		t.Error("the Claude Code copy and the Codex copy of the skill differ")
 	}
 	for _, f := range PluginFiles() {
-		if strings.HasSuffix(f.Path, "SKILL.md") && f.Content != claude {
-			t.Errorf("%s differs from the installed skill", f.Path)
+		if strings.HasSuffix(f.Path, "SKILL.md") && f.Content != LoopSkillText() {
+			t.Errorf("%s differs from the skill of the loop", f.Path)
 		}
 	}
 }
@@ -503,7 +504,7 @@ func TestCodexRule(t *testing.T) {
 // routinely, and no others. Both harnesses get exactly that list, and it is the list the
 // design gives.
 func TestEverydayCommands(t *testing.T) {
-	want := []string{"prime", "add", "claim", "show", "note", "update", "done", "reopen", "cancel", "ask", "answer", "ready", "groom", "query"}
+	want := []string{"prime", "add", "sort", "claim", "show", "note", "update", "done", "reopen", "cancel", "ask", "answer", "ready", "groom", "query"}
 	if !reflect.DeepEqual(everydayCommands, want) {
 		t.Fatalf("everyday commands %v, want %v", everydayCommands, want)
 	}
@@ -598,7 +599,7 @@ func TestInitRowOfTheDesign(t *testing.T) {
 	for f := range flags {
 		got = append(got, f)
 	}
-	sameList(t, "flags of init in DESIGN section 7", got, []string{"--project", "--only", "--no-allow", "--join", "--remove", "--json", "--help"})
+	sameList(t, "flags of init in DESIGN section 7", got, []string{"--project", "--only", "--no-allow", "--join", "--loop", "--remove", "--json", "--help"})
 
 	b, err := os.ReadFile(filepath.Join(moduleRoot(t), "docs", "DESIGN.md"))
 	if err != nil {
@@ -621,9 +622,9 @@ func TestInitRowOfTheDesign(t *testing.T) {
 	for i := range typ.NumField() {
 		fields = append(fields, typ.Field(i).Name)
 	}
-	// Root and DataDir come from where the command runs, Rand from the tests; the other
-	// four are the four flags.
-	sameList(t, "fields of Options", fields, []string{"Root", "Project", "Harnesses", "NoAllow", "DataDir", "Rand"})
+	// Root and DataDir come from where the command runs, Rand from the tests; the others
+	// are flags (--join and --remove are the command line's own).
+	sameList(t, "fields of Options", fields, []string{"Root", "Project", "Harnesses", "Loop", "NoAllow", "DataDir", "Rand"})
 }
 
 // The snippet shown for a project with inline hooks is valid TOML, means the same two
@@ -965,7 +966,7 @@ func TestMentionsExist(t *testing.T) {
 
 	// The hook subcommands and harness names are what DESIGN section 7 and 9 give.
 	design, _ := os.ReadFile(filepath.Join(moduleRoot(t), "docs", "DESIGN.md"))
-	for _, want := range []string{"`session-start \\| session-end --harness NAME`", "### `tq hook session-start --harness claude-code|codex`", "### `tq hook session-end --harness claude-code|codex`"} {
+	for _, want := range []string{"`session-start \\| stop \\| session-end --harness NAME`", "### `tq hook session-start --harness claude-code|codex`", "### `tq hook session-end --harness claude-code|codex`"} {
 		if !strings.Contains(string(design), want) {
 			t.Errorf("docs/DESIGN.md no longer says %q; the hook commands follow it", want)
 		}

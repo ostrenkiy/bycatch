@@ -320,12 +320,12 @@ func TestHookNeverFails(t *testing.T) {
 		{
 			name: "no event", args: []string{"--harness", "codex"},
 			stdin:      valid,
-			wantStderr: said + "missing event: session-start or session-end\n",
+			wantStderr: said + "missing event: session-start or stop or session-end\n",
 		},
 		{
 			name: "an event that is not a hook", args: []string{"session-pause", "--harness", "codex"},
 			stdin:      valid,
-			wantStderr: said + `unknown event "session-pause": want session-start or session-end` + "\n",
+			wantStderr: said + `unknown event "session-pause": want session-start or stop or session-end` + "\n",
 		},
 		{
 			name: "an argument too many", args: []string{"session-end", "now", "--harness", "codex"},
