@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -323,7 +324,13 @@ func TestReadOnlyStore(t *testing.T) {
 		if op == api.OpAdd {
 			args = api.AddArgs{Title: "two", New: true}
 		}
-		if ae := dispatchRaw(t, h, op, args); ae == nil || ae.Code == "" || len(ae.Hints) == 0 {
+		ae := dispatchRaw(t, h, op, args)
+		if ae == nil && op == api.OpReady && runtime.GOOS == "windows" {
+			// Windows closes the files to writing and ignores the mode of the
+			// directory, so a read still gets the files it needs beside the store.
+			continue
+		}
+		if ae == nil || ae.Code == "" || len(ae.Hints) == 0 {
 			t.Errorf("%s on a read-only store: %+v", op, ae)
 		}
 	}

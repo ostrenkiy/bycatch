@@ -95,7 +95,11 @@ and `project.StorePath` (command line) define it, and a test holds them equal. T
 directory is `TQ_DATA_DIR`, else `~/Library/Application Support/tq` on macOS, else
 `${XDG_DATA_HOME:-~/.local/share}/tq`. `TQ_DATA_DIR`, and `HOME` where the default is
 needed, must be absolute paths (a relative one would give one project a store per working
-directory) and are a `usage` error otherwise; a relative `XDG_DATA_HOME` is ignored. A
+directory) and are a `usage` error otherwise; a relative `XDG_DATA_HOME` is ignored. On
+Windows the default is `%USERPROFILE%\.local\share\tq`: the home directory is the profile
+(`HOME` only where there is none), `XDG_DATA_HOME` is not read, and the directory is not
+under `AppData`, where a packaged program's writes are redirected (DECISIONS, "Windows").
+The mode of a directory says nothing there; the directory is as private as the profile. A
 command that uses a server needs no data directory. The store is outside every working
 tree. Each project has its own directory so that a harness sandbox can be given write
 access to one project's store and nothing else (section 9).

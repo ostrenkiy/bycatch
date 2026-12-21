@@ -498,7 +498,7 @@ func TestOnlyProject(t *testing.T) {
 		}
 		sameList(t, "files written", changed(before, tree(t, dir)), []string{".tq.toml"})
 		sameTree(t, "the repository", tree(t, dir), map[string]string{"README.md": "hello\n", ".tq.toml": projectFileText("repo-3fa9")})
-		if info, err := os.Stat(store); err != nil || !info.IsDir() || info.Mode().Perm() != 0o700 {
+		if info, err := os.Stat(store); err != nil || !info.IsDir() || !permIs(info, 0o700) {
 			t.Errorf("the store directory: %v, %v", info, err)
 		}
 		next := strings.Join(res.Next, "\n")
@@ -775,7 +775,7 @@ func TestVariablesThatSteerAreNamed(t *testing.T) {
 	for variable, way := range map[string]string{
 		"PATH": runs, "SHELL": runs, "BASH_ENV": runs, "ZDOTDIR": runs, "LD_PRELOAD": runs, "LD_LIBRARY_PATH": runs, "LD_AUDIT": runs,
 		"DYLD_INSERT_LIBRARIES": runs, "DYLD_LIBRARY_PATH": runs, "BASH_FUNC_tq%%": runs,
-		"HOME": keeps, "XDG_DATA_HOME": keeps, "TQ_SERVER": keeps, "TQ_TOKEN": keeps, "TQ_DATA_DIR": keeps, "TQ_PROJECT": keeps,
+		"HOME": keeps, "USERPROFILE": keeps, "XDG_DATA_HOME": keeps, "TQ_SERVER": keeps, "TQ_TOKEN": keeps, "TQ_DATA_DIR": keeps, "TQ_PROJECT": keeps,
 		"HTTPS_PROXY": routes, "https_proxy": routes, "HTTP_PROXY": routes, "http_proxy": routes, "NO_PROXY": routes, "no_proxy": routes,
 		"SSL_CERT_FILE": routes, "SSL_CERT_DIR": routes,
 		"CLAUDE_CODE_SESSION_ID": names, "CLAUDE_CODE_CHILD_SESSION": names, "CLAUDECODE": names, "CODEX_SESSION_ID": names, "CODEX_THREAD_ID": names,

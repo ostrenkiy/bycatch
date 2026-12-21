@@ -61,6 +61,29 @@ func DataDirOn(goos string, env Env, cwd string) (string, error) {
 	return "", e
 }
 
+// HomeDirOn returns the home directory the environment names for an operating system,
+// and the variable it was read from, for messages.
+//
+// Everywhere but on Windows that is HOME. Windows keeps the home directory in
+// USERPROFILE, and HOME is there only what a shell made of it: PowerShell, cmd and a
+// harness hook that is started without a shell have none, and a Unix-style shell may
+// point it somewhere else. The profile is therefore taken first, so that every session
+// on the machine arrives at one directory, and HOME only where there is no profile.
+func HomeDirOn(goos string, env Env) (dir, variable string) {
+	if goos == "windows" {
+		if profile := env.Get("USERPROFILE"); profile != "" || env.Get("HOME") == "" {
+			return profile, "USERPROFILE"
+		}
+	}
+	return env.Get("HOME"), "HOME"
+}
+
+// HomeDir is HomeDirOn for the operating system the program runs on.
+func HomeDir(env Env) string {
+	dir, _ := HomeDirOn(runtime.GOOS, env)
+	return dir
+}
+
 // defaultDataDir is the data directory when the environment does not name one: the
 // user data directory of the platform, under the home directory.
 //
@@ -69,9 +92,18 @@ func DataDirOn(goos string, env Env, cwd string) (string, error) {
 // under whatever directory a command runs in, inside the working tree, one to a
 // directory. A home directory that is no absolute path is refused like one that is
 // not set, in words that say what it is.
+//
+// On Windows it is the directory Linux uses, under the profile, and not a directory
+// under AppData, where such data usually goes. A program that was installed as a
+// package (the Claude desktop app is one) has what it and its child processes write
+// under AppData redirected into a directory of its own, without an error: a session of
+// that program and a session in a terminal would each keep a store, and neither would
+// see the other's. XDG_DATA_HOME is not read there either. It is no convention of the
+// platform, and where a shell profile sets it, the sessions that start without that
+// shell would again keep a store of their own.
 func defaultDataDir(goos string, env Env) (string, error) {
-	home := env.Get("HOME")
-	if goos != "darwin" {
+	home, variable := HomeDirOn(goos, env)
+	if goos != "darwin" && goos != "windows" {
 		// A relative XDG_DATA_HOME is invalid by the XDG specification and is ignored.
 		if xdg := env.Get("XDG_DATA_HOME"); filepath.IsAbs(xdg) {
 			return filepath.Join(xdg, brand.DataDirName()), nil
@@ -79,10 +111,10 @@ func defaultDataDir(goos string, env Env) (string, error) {
 	}
 	switch {
 	case home == "":
-		return "", noHome("HOME is not set")
+		return "", noHome(variable + " is not set")
 	case !filepath.IsAbs(home):
-		return "", noHome(fmt.Sprintf("HOME is %q, a relative path: the stores would be kept under every directory a command runs in", home),
-			"or set HOME to the absolute path of the home directory")
+		return "", noHome(fmt.Sprintf("%s is %q, a relative path: the stores would be kept under every directory a command runs in", variable, home),
+			fmt.Sprintf("or set %s to the absolute path of the home directory", variable))
 	}
 	if goos == "darwin" {
 		return filepath.Join(home, "Library", "Application Support", brand.DataDirName()), nil

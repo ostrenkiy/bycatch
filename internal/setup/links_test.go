@@ -7,6 +7,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -437,6 +438,9 @@ func TestSharedFilesFollowOnlyLinksTheyMayWriteThrough(t *testing.T) {
 		for _, tc := range linkCases {
 			t.Run(p+"/"+tc.name, func(t *testing.T) {
 				t.Parallel() // each case has a world of its own
+				if tc.why == "which is executable" {
+					noExecuteBit(t)
+				}
 				top, dir := world(t)
 				real := tc.make(t, top, dir, p)
 				before := tree(t, top)
@@ -474,7 +478,7 @@ func TestSharedFilesFollowOnlyLinksTheyMayWriteThrough(t *testing.T) {
 				}
 				sameList(t, "files that differ after install", changed(before, after), in(append(without(initFiles, p), real)...))
 				// The file keeps its mode: it was not executable and must not become so.
-				if info, err := os.Stat(filepath.Join(dir, filepath.FromSlash(real))); err != nil || info.Mode().Perm() != 0o644 {
+				if info, err := os.Stat(filepath.Join(dir, filepath.FromSlash(real))); err != nil || !permIs(info, 0o644) {
 					t.Errorf("%s after the change: %v, %v", real, info, err)
 				}
 
@@ -496,6 +500,16 @@ func TestSharedFilesFollowOnlyLinksTheyMayWriteThrough(t *testing.T) {
 	}
 }
 
+// noExecuteBit skips a test that marks a file executable where files carry no such mark:
+// on Windows what runs is decided by the name's extension, and a file of the extension
+// that a link must keep is never one that runs.
+func noExecuteBit(t *testing.T) {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		t.Skip("no execute bit to mark a file with")
+	}
+}
+
 // The allowed case that the rule exists for: AGENTS.md and CLAUDE.md linked together, so
 // that both harnesses read one text.
 func TestAgentsLinkedToClaudeFile(t *testing.T) {
@@ -512,14 +526,15 @@ func TestAgentsLinkedToClaudeFile(t *testing.T) {
 			t.Errorf("%s: AGENTS.md reported as %+v", target, a)
 		}
 		after := tree(t, top)
-		if after["repo/AGENTS.md"] != "-> "+target || after["repo/CLAUDE.md"] != text+"\n"+AgentsBlock()+"\n" {
+		// A link's target reads back in the system's own separators.
+		if after["repo/AGENTS.md"] != "-> "+filepath.FromSlash(target) || after["repo/CLAUDE.md"] != text+"\n"+AgentsBlock()+"\n" {
 			t.Errorf("%s: AGENTS.md is %q and CLAUDE.md is\n%s", target, after["repo/AGENTS.md"], after["repo/CLAUDE.md"])
 		}
 		info, err := os.Lstat(filepath.Join(dir, "AGENTS.md"))
 		if err != nil || info.Mode()&fs.ModeSymlink == 0 {
 			t.Errorf("%s: AGENTS.md was replaced by a plain file: %v, %v", target, info, err)
 		}
-		if info, err := os.Stat(filepath.Join(dir, "CLAUDE.md")); err != nil || info.Mode().Perm() != 0o640 {
+		if info, err := os.Stat(filepath.Join(dir, "CLAUDE.md")); err != nil || !permIs(info, 0o640) {
 			t.Errorf("%s: CLAUDE.md lost its mode: %v, %v", target, info, err)
 		}
 		sameList(t, "files that differ after install", changed(before, after), in(append(without(initFiles, "AGENTS.md"), "CLAUDE.md")...))
@@ -571,10 +586,11 @@ func TestSettingsLinkedToAFileWithContent(t *testing.T) {
 		if got := after[in(tt.real)[0]]; got != tt.after {
 			t.Errorf("%s:\n%s\nwant:\n%s", tt.real, got, tt.after)
 		}
-		if got := after[in(tt.at)[0]]; got != "-> "+tt.target {
+		// A link's target reads back in the system's own separators.
+		if got := after[in(tt.at)[0]]; got != "-> "+filepath.FromSlash(tt.target) {
 			t.Errorf("%s is %q, want the link it was", tt.at, got)
 		}
-		if info, err := os.Stat(filepath.Join(dir, filepath.FromSlash(tt.real))); err != nil || info.Mode().Perm() != 0o600 {
+		if info, err := os.Stat(filepath.Join(dir, filepath.FromSlash(tt.real))); err != nil || !permIs(info, 0o600) {
 			t.Errorf("%s lost its mode: %v, %v", tt.real, info, err)
 		}
 		afterInstall(t, top, dir, before, res)
@@ -835,6 +851,7 @@ func TestRemoveDoesNotGoThroughLinksEither(t *testing.T) {
 		{
 			name: "AGENTS.md linked to a script",
 			setup: func(t *testing.T, top, dir string) {
+				noExecuteBit(t)
 				write(t, dir, "bin/agents.md", agents, 0o755)
 				link(t, dir, "bin/agents.md", "AGENTS.md")
 			},
@@ -843,6 +860,7 @@ func TestRemoveDoesNotGoThroughLinksEither(t *testing.T) {
 		{
 			name: "settings linked to an executable",
 			setup: func(t *testing.T, top, dir string) {
+				noExecuteBit(t)
 				write(t, dir, "bin/settings.json", claudeSettingsNew, 0o755)
 				link(t, dir, "../bin/settings.json", ".claude/settings.json")
 			},
@@ -1062,7 +1080,7 @@ func TestFailureAfterAFollowedLinkIsUndone(t *testing.T) {
 			t.Errorf("failing rename %d: message %s", failAt, e.Message)
 		}
 		sameTree(t, "after a failure", tree(t, top), before)
-		if info, err := os.Stat(filepath.Join(dir, "config/claude.json")); err != nil || info.Mode().Perm() != 0o600 {
+		if info, err := os.Stat(filepath.Join(dir, "config/claude.json")); err != nil || !permIs(info, 0o600) {
 			t.Errorf("failing rename %d: the file behind the link lost its mode: %v, %v", failAt, info, err)
 		}
 	}

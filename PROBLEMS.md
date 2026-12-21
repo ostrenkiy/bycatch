@@ -18,7 +18,33 @@ where the default data directory (`${XDG_DATA_HOME:-~/.local/share}/tq`) and a f
 other than a container's would be exercised. One test needed a change to pass there: a
 child process's peak memory on Linux includes what its parent held, so the bound of the
 `query` memory test is now taken from an ordinary statement's figure when that is higher.
-To close: run `make check` on a Linux/amd64 machine.
+To close: run `make check` on a Linux/amd64 machine. On 2026-12-21 the unit and scenario
+test binaries, cross-compiled on the Windows build machine, ran on linux/amd64 under WSL 2
+(Ubuntu 24.04, glibc, kernel 5.15, a non-root user) and pass. Not run there: the `rank`
+package, the benchmark, and the import-graph tests, which skip without the Go toolchain.
+
+**Windows: one machine, and the workflow has not run.** Windows support was added on
+2026-12-21 (DECISIONS, "Windows"). Before it no command could open a store there, and 288
+unit tests and all 97 scenario tests failed. After it every test package passes on Windows
+11 (windows/amd64, Go 1.27.5) with `TQ_TEST_TIMING_FACTOR=3`, the seven scenarios in both
+modes and the concurrency proof included. Not verified:
+
+- `.github/workflows/test.yml` has never run, because the branch is not pushed. Its Linux
+  leg is stood in for by the WSL run above.
+- No Claude Code session has run with the hooks on Windows. `tq init` still writes v1's
+  hook commands, which are shell one-liners. Claude Code's hooks reference (read on
+  2026-12-21) says it runs them in Git Bash where that is installed and in PowerShell
+  where it is not, and PowerShell cannot run them.
+- A Windows machine that cannot make symbolic links. The build machine can (Developer
+  Mode), and the tests that need a link skip where making one is refused.
+- A store on a network share. A table test holds its address; no store was opened on one.
+- Whether Claude Code's sandbox on Windows reads the entries `init` writes for the store
+  directory, which are spelt `~/.local/share/tq/<project>`.
+- `tq serve` stopped with Ctrl+C by a person at a console. The harness stops it with
+  Ctrl+Break, which a Go program receives the same way.
+
+To close: push the branch and read the workflow's result, then run one Claude Code session
+on Windows from a repository that `tq init` set up.
 
 **Codex: one `codex exec` session run; the interactive path is not.** On 2026-12-12 one
 session ran with the CLI bundled in the ChatGPT desktop app (0.173.0-alpha; there is no
@@ -66,9 +92,19 @@ does not finish is covered by claim expiry (8 hours). The smoke run above saw bo
 fire on start, end and resume. To close: one session ended by closing the terminal, then
 `tq query` over `events`.
 
-**Latency measured on one machine.** `make bench` ran on an Apple M4 Pro, with other work
-running at the same time. Assumed: an ordinary laptop is within the 100 ms limit, given
-medians of 16 to 40 ms there. To close: run `make bench` on slower hardware and on Linux.
+**Latency: within the limit on one machine, over it for one store on a second.** `make
+bench` ran on an Apple M4 Pro, with other work running at the same time, with medians of 16
+to 40 ms. On 2026-12-22 it ran on the Windows build machine (windows/amd64, 16 CPUs), which
+is about two and a half times slower in process and takes 21 ms to start a process at all.
+There the store the design holds the limit on, half of the tasks live, is within it:
+`prime` 71 ms (84 ms for a session that holds claims), `ready` 66 ms, `claim --next` 55 ms.
+The store with all 10,000 tasks live is not: `prime` takes 100.5 ms, and 111 ms for a
+session that holds claims, so the benchmark fails there. Through a server every median is
+under 100 ms. The same in-process medians were measured under Linux on that machine, so the
+difference is the machine and the cost of starting a process, not a slower query on
+Windows. Not decided: whether that machine is "an ordinary laptop" in the spec's sense, and
+whether `prime` on an all-live store of that size needs work. To close: run `make bench` on
+Linux on comparable hardware.
 
 ## Health check: open
 
@@ -240,7 +276,21 @@ that a web page cannot drive it; a proxy that passes on the public name is refus
 by design and stated in `tq serve --help` and the README; there is nothing to close unless
 the server learns a list of accepted names.
 
+**Windows: four small gaps.** A person in the window Git Bash opens is taken for an agent,
+because that window is no console; `TQ_ACTOR_KIND=person` says otherwise. In `init`, a
+missing parent directory can be reported as something in the way, because Windows gives a
+path that cannot be found the same error number as a file where a directory belongs. A
+sandbox grant spelt in other letter case than the home directory (`c:\users\...`) is not
+recognised as wider than what `init` writes. And the system's own error texts end in a full
+stop there, so a message that quotes one before its own full stop shows two.
+
 ## Solved along the way
+
+**Windows could open no store.** The address handed to SQLite put a drive letter where the
+host of a `file:` URI belongs. `tq init` wrote its files and then failed on the store, so a
+repository looked set up and was not. Fixed with the rest of the Windows work on 2026-12-21;
+three faults (this one, a test binary built without `.exe`, and a test server stopped with
+a signal Windows lacks) accounted for all but 44 of the 385 failing tests.
 
 **No Go toolchain on the machine.** Installed Go 1.27 with Homebrew after asking.
 

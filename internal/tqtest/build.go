@@ -86,7 +86,7 @@ func buildBinary() {
 		build.err = err
 		return
 	}
-	out := filepath.Join(dir, brand.Name)
+	out := filepath.Join(dir, brand.Name+exeSuffix)
 	cmd := exec.Command("go", "build", "-o", out, "./cmd/"+brand.Name)
 	cmd.Dir = root
 	// As released: no CGO. And no network: a module missing from the cache should fail

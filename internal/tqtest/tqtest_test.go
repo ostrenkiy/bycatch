@@ -143,7 +143,7 @@ func TestStoreLayout(t *testing.T) {
 			if err != nil || !info.IsDir() {
 				t.Fatalf("%s %s was not created: %v", what, path, err)
 			}
-			if perm := info.Mode().Perm(); perm != 0o700 {
+			if perm := info.Mode().Perm(); hasPermissionBits && perm != 0o700 {
 				t.Errorf("%s has mode %o, want 700", what, perm)
 			}
 		}
@@ -175,7 +175,7 @@ func TestStoreLayout(t *testing.T) {
 		if w.Mode == Local {
 			if info, err := os.Stat(w.AttachedPath()); err != nil {
 				t.Errorf("the record: %v", err)
-			} else if perm := info.Mode().Perm(); perm != 0o600 {
+			} else if perm := info.Mode().Perm(); hasPermissionBits && perm != 0o600 {
 				t.Errorf("the record has mode %o, want 600", perm)
 			}
 		}
@@ -414,15 +414,16 @@ func TestBinaryIsBuiltOnce(t *testing.T) {
 	if second := Binary(t); second != first {
 		t.Errorf("Binary returned %q and then %q", first, second)
 	}
+	// What makes a file a program is a permission bit, or on Windows its suffix.
 	info, err := os.Stat(first)
-	if err != nil || info.Mode()&0o111 == 0 {
+	if err != nil || (hasPermissionBits && info.Mode()&0o111 == 0) || !strings.HasSuffix(first, exeSuffix) {
 		t.Fatalf("the binary at %s is not an executable file: %v", first, err)
 	}
 	// A prebuilt binary is used where it is; one the harness builds has the product's
 	// name and sits in a directory that carries this process's id.
 	if os.Getenv(EnvBinary) == "" {
-		if filepath.Base(first) != brand.Name {
-			t.Errorf("the binary is called %q, want %q", filepath.Base(first), brand.Name)
+		if filepath.Base(first) != brand.Name+exeSuffix {
+			t.Errorf("the binary is called %q, want %q", filepath.Base(first), brand.Name+exeSuffix)
 		}
 		dir := filepath.Base(filepath.Dir(first))
 		if want := binDirPrefix() + strconv.Itoa(os.Getpid()) + "-"; !strings.HasPrefix(dir, want) {

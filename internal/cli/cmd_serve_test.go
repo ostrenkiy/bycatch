@@ -174,7 +174,7 @@ func TestServeErrors(t *testing.T) {
 		{"an argument", []string{"now"}, nil, api.ExitUsage, `unexpected argument "now"`},
 		{"a token on the command line is not a thing", []string{"--token", "x"}, nil, api.ExitUsage, "unknown flag --token"},
 		{"a token that cannot be sent", nil, project.Env{project.EnvServeTokens: "two words"}, api.ExitUsage, project.EnvServeTokens},
-		{"nowhere to put the data", nil, project.Env{project.EnvDataDir: ""}, api.ExitUsage, "HOME is not set"},
+		{"nowhere to put the data", nil, project.Env{project.EnvDataDir: ""}, api.ExitUsage, homeNotSet()},
 		{"a relative data directory in the environment", nil, project.Env{project.EnvDataDir: "stores"}, api.ExitUsage, project.EnvDataDir + ` is "stores", a relative path`},
 	}
 	for _, tt := range tests {

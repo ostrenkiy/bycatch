@@ -547,7 +547,7 @@ func (r *run) load(f *file, t trust) error {
 	if err != nil {
 		return err
 	}
-	f.data, f.mode, f.names, f.exists = data, info.Mode(), names(info), true
+	f.data, f.mode, f.names, f.exists = data, info.Mode(), names(r.root, native(f.real), info), true
 	return nil
 }
 
@@ -966,7 +966,7 @@ func (r *run) overridden(f file, writing bool) bool {
 	if errA != nil || errB != nil || !os.SameFile(read, held) {
 		return true
 	}
-	return writing && names(held) > 1 && r.twoNames(real, f.real)
+	return writing && names(r.root, native(f.real), held) > 1 && r.twoNames(real, f.real)
 }
 
 // planStoreDir reports the directory of this project's store, <data dir>/<project>. It

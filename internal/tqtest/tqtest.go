@@ -53,6 +53,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -222,12 +223,19 @@ func (w *World) writeClock() {
 
 // baseEnv is the whole environment of a process the harness starts, before identity.
 func (w *World) baseEnv() map[string]string {
-	return map[string]string{
+	env := map[string]string{
 		"PATH":               os.Getenv("PATH"),
 		"HOME":               filepath.Join(w.root, "home"),
 		"TMPDIR":             filepath.Join(w.root, "tmp"),
 		project.EnvClockFile: w.ClockFile,
 	}
+	// Windows names the temporary directory in TMP and TEMP, and with neither set it
+	// falls back to the Windows directory. It has no USERPROFILE here on purpose: the
+	// program then takes HOME for the home directory, as the tests set it.
+	if runtime.GOOS == "windows" {
+		env["TMP"], env["TEMP"] = env["TMPDIR"], env["TMPDIR"]
+	}
+	return env
 }
 
 // ---------------------------------------------------------------------------------------

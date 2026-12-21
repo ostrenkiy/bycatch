@@ -170,7 +170,7 @@ func (g importsGraph) own(pkg string) bool {
 //     neither. Outside the driver, and in a core package that does not use the store,
 //     there is none.
 func TestImportsCoreReachesNoNetworkAndNoProcess(t *testing.T) {
-	for _, platform := range [][2]string{{"linux", "amd64"}, {"linux", "arm64"}, {"darwin", "amd64"}, {"darwin", "arm64"}} {
+	for _, platform := range [][2]string{{"linux", "amd64"}, {"linux", "arm64"}, {"darwin", "amd64"}, {"darwin", "arm64"}, {"windows", "amd64"}} {
 		goos, goarch := platform[0], platform[1]
 		t.Run(goos+"_"+goarch, func(t *testing.T) {
 			g := importsRead(t, goos, goarch)

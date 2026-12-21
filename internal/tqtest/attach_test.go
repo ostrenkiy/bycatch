@@ -78,11 +78,11 @@ func TestActorsAreAttached(t *testing.T) {
 	c := w.Codex("s-c")
 	for what, path := range map[string]string{"the data directory": w.DataDir, "the directory of the store": w.StoreDir()} {
 		info, err := os.Stat(path)
-		if err != nil || !info.IsDir() || info.Mode().Perm() != 0o700 {
+		if err != nil || !info.IsDir() || (hasPermissionBits && info.Mode().Perm() != 0o700) {
 			t.Fatalf("%s: %v, want a directory of mode 700", what, err)
 		}
 	}
-	if info, err := os.Stat(w.AttachedPath()); err != nil || info.Mode().Perm() != 0o600 {
+	if info, err := os.Stat(w.AttachedPath()); err != nil || (hasPermissionBits && info.Mode().Perm() != 0o600) {
 		t.Fatalf("the record: %v, want a file of mode 600", err)
 	}
 	want := attachRoots(t, a, b, c)

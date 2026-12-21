@@ -37,6 +37,9 @@ func newStore(t testing.TB) *sql.DB {
 	}
 	t.Cleanup(func() { db.Close() })
 	db.SetMaxOpenConns(1)
+	if _, err := db.Exec(store.Throwaway); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := db.Exec(store.Schema); err != nil {
 		t.Fatal(err)
 	}

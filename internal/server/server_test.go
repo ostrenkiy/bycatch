@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -909,7 +910,8 @@ func TestRun(t *testing.T) {
 			t.Fatal("the server did not become ready")
 		}
 		info, err := os.Stat(dir)
-		if err != nil || !info.IsDir() || info.Mode().Perm() != 0o700 {
+		// Windows reports every directory as 0777: it has no permission bits to look at.
+		if err != nil || !info.IsDir() || (runtime.GOOS != "windows" && info.Mode().Perm() != 0o700) {
 			t.Errorf("data directory: %v, %v", info, err)
 		}
 		cancel()
@@ -995,7 +997,7 @@ func TestRun(t *testing.T) {
 				t.Fatalf("StoreDir = %q, want %q", store, want)
 			}
 			info, err := os.Stat(store)
-			if err != nil || !info.IsDir() || info.Mode().Perm() != 0o700 {
+			if err != nil || !info.IsDir() || (runtime.GOOS != "windows" && info.Mode().Perm() != 0o700) {
 				t.Errorf("the directory of %s: %v, %v; want a directory with mode 700", name, info, err)
 			}
 		}

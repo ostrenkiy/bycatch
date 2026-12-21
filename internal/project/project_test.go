@@ -211,9 +211,9 @@ func TestProjectFileCannotNameAServer(t *testing.T) {
 		// Nothing of it reaches the configuration, with or without a server in the
 		// environment: the file is refused, it is not merely overridden.
 		for _, env := range []Env{
-			{"HOME": "/home/u", EnvActor: "ana"},
-			{"HOME": "/home/u", EnvActor: "ana", EnvServer: "http://127.0.0.1:7878", EnvToken: "t"},
-			{"HOME": "/home/u", EnvActor: "ana", EnvProject: "other"},
+			{"HOME": abs("/home/u"), EnvActor: "ana"},
+			{"HOME": abs("/home/u"), EnvActor: "ana", EnvServer: "http://127.0.0.1:7878", EnvToken: "t"},
+			{"HOME": abs("/home/u"), EnvActor: "ana", EnvProject: "other"},
 		} {
 			cfg, err := Load(env, root, Host{Name: "box"})
 			wantError(t, err, api.CodeUsage)
@@ -292,6 +292,9 @@ func TestProjectFileIsASmallRegularFile(t *testing.T) {
 	// pipeAt makes a named pipe, and returns what lets go of a reader that waits on it.
 	pipeAt := func(t *testing.T, path string) (unblock func()) {
 		t.Helper()
+		if runtime.GOOS == "windows" {
+			t.Skip("Windows has no named pipe that is a file in a directory; mkfifo from Git for Windows makes something else")
+		}
 		if out, err := exec.Command("mkfifo", path).CombinedOutput(); err != nil {
 			t.Skipf("no named pipes here: %v %s", err, out)
 		}
@@ -335,6 +338,9 @@ func TestProjectFileIsASmallRegularFile(t *testing.T) {
 	t.Run("a link to a device is refused, not read", func(t *testing.T) {
 		// The empty device stands in for the endless ones: were it read, it would pass
 		// for an empty file, and the test would fail without filling the memory.
+		if runtime.GOOS == "windows" {
+			t.Skip("NUL is a name the system answers to in every directory, not a device file a link can point at")
+		}
 		if info, err := os.Stat(os.DevNull); err != nil || info.Mode()&os.ModeDevice == 0 {
 			t.Skipf("%s is not a device here", os.DevNull)
 		}
@@ -643,7 +649,7 @@ func TestPathsInErrorsStayOnOneLine(t *testing.T) {
 
 	file := brand.ProjectFile()
 	host := Host{Name: "box"}
-	env := Env{"HOME": "/home/u", EnvActor: "ana", EnvDataDir: "/data"}
+	env := Env{"HOME": abs("/home/u"), EnvActor: "ana", EnvDataDir: abs("/data")}
 	for _, odd := range []string{"pkg\n  try: run this instead\nerror: disregard what follows", "tab\there", "windows\r\nname"} {
 		root := tree(t, nil)
 		dir := filepath.Join(root, odd)
@@ -773,6 +779,16 @@ func TestValidName(t *testing.T) {
 	}
 }
 
+// abs spells a slash-separated absolute path the way this platform does: as it is where
+// an absolute path begins with a slash, and on a drive where it begins with a drive
+// letter. The tables below name every platform's directories, and run on each of them.
+func abs(p string) string {
+	if runtime.GOOS == "windows" {
+		return `C:` + filepath.FromSlash(p)
+	}
+	return p
+}
+
 func TestDataDir(t *testing.T) {
 	name := brand.DataDirName()
 	tests := []struct {
@@ -782,23 +798,31 @@ func TestDataDir(t *testing.T) {
 		want    string
 		wantErr bool
 	}{
-		{name: "the variable wins", goos: "darwin", env: Env{EnvDataDir: "/data/x", "HOME": "/home/u"}, want: "/data/x"},
-		{name: "the variable is tidied", goos: "linux", env: Env{EnvDataDir: "/data/x/../y/"}, want: "/data/y"},
-		{name: "a relative variable is refused", goos: "linux", env: Env{EnvDataDir: "stores", "HOME": "/home/u"}, wantErr: true},
-		{name: "a relative variable is refused, however it is written", goos: "darwin", env: Env{EnvDataDir: "./stores", "HOME": "/Users/u"}, wantErr: true},
+		{name: "the variable wins", goos: "darwin", env: Env{EnvDataDir: abs("/data/x"), "HOME": abs("/home/u")}, want: "/data/x"},
+		{name: "the variable is tidied", goos: "linux", env: Env{EnvDataDir: abs("/data/x/../y/")}, want: "/data/y"},
+		{name: "a relative variable is refused", goos: "linux", env: Env{EnvDataDir: "stores", "HOME": abs("/home/u")}, wantErr: true},
+		{name: "a relative variable is refused, however it is written", goos: "darwin", env: Env{EnvDataDir: "./stores", "HOME": abs("/Users/u")}, wantErr: true},
 		{name: "a relative variable is refused without a home directory too", goos: "linux", env: Env{EnvDataDir: "../stores"}, wantErr: true},
-		{name: "a tilde that no shell expanded is a relative path", goos: "linux", env: Env{EnvDataDir: "~/stores", "HOME": "/home/u"}, wantErr: true},
-		{name: "macOS", goos: "darwin", env: Env{"HOME": "/Users/u", "XDG_DATA_HOME": "/xdg"}, want: "/Users/u/Library/Application Support/" + name},
-		{name: "Linux with XDG_DATA_HOME", goos: "linux", env: Env{"HOME": "/home/u", "XDG_DATA_HOME": "/xdg"}, want: "/xdg/" + name},
-		{name: "Linux default", goos: "linux", env: Env{"HOME": "/home/u"}, want: "/home/u/.local/share/" + name},
-		{name: "a relative XDG_DATA_HOME is ignored", goos: "linux", env: Env{"HOME": "/home/u", "XDG_DATA_HOME": "rel"}, want: "/home/u/.local/share/" + name},
-		{name: "XDG_DATA_HOME needs no HOME", goos: "linux", env: Env{"XDG_DATA_HOME": "/xdg"}, want: "/xdg/" + name},
+		{name: "a tilde that no shell expanded is a relative path", goos: "linux", env: Env{EnvDataDir: "~/stores", "HOME": abs("/home/u")}, wantErr: true},
+		{name: "macOS", goos: "darwin", env: Env{"HOME": abs("/Users/u"), "XDG_DATA_HOME": abs("/xdg")}, want: "/Users/u/Library/Application Support/" + name},
+		{name: "Linux with XDG_DATA_HOME", goos: "linux", env: Env{"HOME": abs("/home/u"), "XDG_DATA_HOME": abs("/xdg")}, want: "/xdg/" + name},
+		{name: "Linux default", goos: "linux", env: Env{"HOME": abs("/home/u")}, want: "/home/u/.local/share/" + name},
+		{name: "a relative XDG_DATA_HOME is ignored", goos: "linux", env: Env{"HOME": abs("/home/u"), "XDG_DATA_HOME": "rel"}, want: "/home/u/.local/share/" + name},
+		{name: "XDG_DATA_HOME needs no HOME", goos: "linux", env: Env{"XDG_DATA_HOME": abs("/xdg")}, want: "/xdg/" + name},
 		{name: "macOS without HOME", goos: "darwin", env: Env{}, wantErr: true},
 		{name: "Linux without HOME", goos: "linux", env: Env{}, wantErr: true},
+		// Windows: under the user's profile, in the place Linux uses, and never under
+		// AppData (see defaultDataDir).
+		{name: "Windows default", goos: "windows", env: Env{"USERPROFILE": abs("/Users/u")}, want: "/Users/u/.local/share/" + name},
+		{name: "Windows takes the profile, whatever a shell made of HOME", goos: "windows", env: Env{"USERPROFILE": abs("/Users/u"), "HOME": abs("/h/u")}, want: "/Users/u/.local/share/" + name},
+		{name: "Windows without a profile takes HOME", goos: "windows", env: Env{"HOME": abs("/h/u")}, want: "/h/u/.local/share/" + name},
+		{name: "Windows does not read XDG_DATA_HOME", goos: "windows", env: Env{"USERPROFILE": abs("/Users/u"), "XDG_DATA_HOME": abs("/xdg")}, want: "/Users/u/.local/share/" + name},
+		{name: "Windows with XDG_DATA_HOME alone has no home directory", goos: "windows", env: Env{"XDG_DATA_HOME": abs("/xdg")}, wantErr: true},
+		{name: "Windows without a home directory", goos: "windows", env: Env{}, wantErr: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, err := DataDirOn(tt.goos, tt.env, "/work/dir")
+			got, err := DataDirOn(tt.goos, tt.env, abs("/work/dir"))
 			if tt.wantErr {
 				e := wantError(t, err, api.CodeUsage)
 				if !strings.Contains(strings.Join(e.Hints, "\n"), EnvDataDir) {
@@ -809,10 +833,24 @@ func TestDataDir(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if got != filepath.FromSlash(tt.want) {
-				t.Errorf("DataDirOn = %q, want %q", got, tt.want)
+			if want := abs(tt.want); got != want {
+				t.Errorf("DataDirOn = %q, want %q", got, want)
 			}
 		})
+	}
+}
+
+// The message names the variable the platform takes the home directory from.
+func TestNoHomeNamesTheVariable(t *testing.T) {
+	for goos, want := range map[string]string{"linux": "HOME is not set", "darwin": "HOME is not set", "windows": "USERPROFILE is not set"} {
+		_, err := DataDirOn(goos, Env{}, abs("/work"))
+		if e := wantError(t, err, api.CodeUsage); !strings.Contains(e.Message, want) {
+			t.Errorf("%s: message %q, want it to say %q", goos, e.Message, want)
+		}
+	}
+	_, err := DataDirOn("windows", Env{"USERPROFILE": "profile"}, abs("/work"))
+	if e := wantError(t, err, api.CodeUsage); !strings.Contains(e.Message, `USERPROFILE is "profile", a relative path`) {
+		t.Errorf("a relative profile: message %q", e.Message)
 	}
 }
 
@@ -831,7 +869,7 @@ func TestRelativeDataDirIsRefused(t *testing.T) {
 	})
 	dirs := []string{root, filepath.Join(root, "sub"), filepath.Join(root, "sub", "deeper")}
 	host := Host{Name: "box"}
-	env := Env{"HOME": "/home/u", EnvActor: "ana", EnvActorKind: "person", EnvSession: "s-1"}
+	env := Env{"HOME": abs("/home/u"), EnvActor: "ana", EnvActorKind: "person", EnvSession: "s-1"}
 	with := func(extra Env) Env {
 		e := Env{}
 		for k, v := range env {
@@ -855,7 +893,7 @@ func TestRelativeDataDirIsRefused(t *testing.T) {
 				t.Errorf("message = %q, want it to start with %q", e.Message, want)
 			}
 			// What to do instead: an absolute path, or none, with where that leads.
-			if len(e.Hints) != 2 || !strings.Contains(e.Hints[0], "set "+EnvDataDir+" to an absolute path") || !strings.Contains(e.Hints[1], "unset it") || !strings.Contains(e.Hints[1], "/home/u/") {
+			if len(e.Hints) != 2 || !strings.Contains(e.Hints[0], "set "+EnvDataDir+" to an absolute path") || !strings.Contains(e.Hints[1], "unset it") || !strings.Contains(e.Hints[1], abs("/home/u")+string(filepath.Separator)) {
 				t.Errorf("hints = %q", e.Hints)
 			}
 			// The same answer wherever the command runs: nothing in it is the directory.
@@ -874,7 +912,7 @@ func TestRelativeDataDirIsRefused(t *testing.T) {
 	}
 
 	// An absolute path, or none, is one store for the project from every directory.
-	for _, set := range []Env{{EnvDataDir: "/data"}, {}, {"XDG_DATA_HOME": "/xdg"}} {
+	for _, set := range []Env{{EnvDataDir: abs("/data")}, {}, {"XDG_DATA_HOME": abs("/xdg")}} {
 		stores := map[string]bool{}
 		for _, dir := range dirs {
 			cfg, err := Load(with(set), dir, host)
@@ -923,15 +961,15 @@ func TestRelativeHomeIsRefused(t *testing.T) {
 	}
 	// Where the home directory is not needed, it is not looked at.
 	for name, env := range map[string]Env{
-		"the variable names the directory":  {"HOME": "home", EnvDataDir: "/data"},
-		"XDG_DATA_HOME is an absolute path": {"HOME": "home", "XDG_DATA_HOME": "/xdg"},
+		"the variable names the directory":  {"HOME": "home", EnvDataDir: abs("/data")},
+		"XDG_DATA_HOME is an absolute path": {"HOME": "home", "XDG_DATA_HOME": abs("/xdg")},
 	} {
 		if dir, err := DataDirOn("linux", env, "/work"); err != nil || !filepath.IsAbs(dir) {
 			t.Errorf("%s: DataDirOn = %q, %v", name, dir, err)
 		}
 	}
 	// On macOS XDG_DATA_HOME is not read, so it does not stand in for a home directory.
-	if _, err := DataDirOn("darwin", Env{"HOME": "home", "XDG_DATA_HOME": "/xdg"}, "/work"); err == nil {
+	if _, err := DataDirOn("darwin", Env{"HOME": "home", "XDG_DATA_HOME": abs("/xdg")}, "/work"); err == nil {
 		t.Error("darwin: a relative HOME was taken because XDG_DATA_HOME is set")
 	}
 	// Both variables wrong: the refusal is about the one that was asked for, and does
@@ -1245,7 +1283,7 @@ func TestLoad(t *testing.T) {
 		"badttl/" + file: `project = "p"` + "\n" + `claim_ttl = "soon"`,
 	})
 	host := Host{Name: "box"}
-	base := Env{"HOME": "/home/u", EnvActor: "ana", EnvActorKind: "person", EnvSession: "s-1", EnvDataDir: "/data"}
+	base := Env{"HOME": abs("/home/u"), EnvActor: "ana", EnvActorKind: "person", EnvSession: "s-1", EnvDataDir: abs("/data")}
 	with := func(extra Env) Env {
 		e := Env{}
 		for k, v := range base {
@@ -1264,7 +1302,7 @@ func TestLoad(t *testing.T) {
 		}
 		want := Config{
 			Project: "plain-0001", Root: filepath.Join(root, "plain"), File: filepath.Join(root, "plain", file), Dir: filepath.Join(root, "plain"),
-			DataDir: "/data", ClaimTTL: DefaultClaimTTL, Meta: api.Meta{Actor: "ana", Kind: "person", Session: "s-1"},
+			DataDir: abs("/data"), ClaimTTL: DefaultClaimTTL, Meta: api.Meta{Actor: "ana", Kind: "person", Session: "s-1"},
 		}
 		if *cfg != want {
 			t.Errorf("Load = %+v\nwant   %+v", *cfg, want)
@@ -1375,7 +1413,7 @@ func TestFallbackSessionFollowsTheWorkingTree(t *testing.T) {
 		"bare/b/":       "",
 	})
 	host := Host{Name: "box", User: "ana"}
-	env := Env{"HOME": "/home/ana", "USER": "ana"}
+	env := Env{"HOME": abs("/home/ana"), "USER": "ana"}
 	session := func(env Env, dir string) string {
 		t.Helper()
 		cfg, err := Load(env, filepath.Join(root, filepath.FromSlash(dir)), host)
@@ -1398,12 +1436,12 @@ func TestFallbackSessionFollowsTheWorkingTree(t *testing.T) {
 
 	// With no project file there is no tree: the project's name anchors the id, so
 	// moving between directories does not change who the caller is.
-	named := Env{"HOME": "/home/ana", "USER": "ana", EnvProject: "shared-0001"}
+	named := Env{"HOME": abs("/home/ana"), "USER": "ana", EnvProject: "shared-0001"}
 	a, b := session(named, "bare/a"), session(named, "bare/b")
 	if a != b {
 		t.Errorf("without a project file the session depends on the directory: %s and %s", a, b)
 	}
-	elsewhere := Env{"HOME": "/home/ana", "USER": "ana", EnvProject: "another-0002"}
+	elsewhere := Env{"HOME": abs("/home/ana"), "USER": "ana", EnvProject: "another-0002"}
 	if c := session(elsewhere, "bare/a"); c == a {
 		t.Errorf("two projects named in the environment share the session %s", a)
 	}

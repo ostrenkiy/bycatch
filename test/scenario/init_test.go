@@ -1029,10 +1029,7 @@ func TestInitAllOrNothing(t *testing.T) {
 	}
 	b := initNewBed(t, "webshop")
 	b.write(".codex/config.toml", "model = \"gpt-5.2-codex\"\n")
-	if err := os.Chmod(b.path(".codex"), 0o555); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { os.Chmod(b.path(".codex"), 0o755) })
+	unprotect := protectDir(t, b.path(".codex"))
 	before := b.tree()
 
 	r := b.run("init", "--json")
@@ -1052,9 +1049,7 @@ func TestInitAllOrNothing(t *testing.T) {
 		t.Errorf("the failed init wrote into the home directory: %v", left)
 	}
 
-	if err := os.Chmod(b.path(".codex"), 0o755); err != nil {
-		t.Fatal(err)
-	}
+	unprotect()
 	b.init()
 	if got, want := initNewFiles(before, b.tree()), initSorted([]string{brand.ProjectFile()}, initClaudeSet(), initCodexSet()); !slices.Equal(got, want) {
 		t.Errorf("with the directory writable again init created\n  %q\nwant\n  %q", got, want)

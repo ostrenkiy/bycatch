@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -83,19 +84,22 @@ func TestAttachWritesTheRecord(t *testing.T) {
 		t.Fatalf("a project without a record: %v, %v", roots, err)
 	}
 
-	added, err := Attach(b.data, attachProject, "/repos/one/.git")
+	added, err := Attach(b.data, attachProject, abs("/repos/one/.git"))
 	if err != nil || !added {
 		t.Fatalf("the first attachment: added %v, %v", added, err)
 	}
-	for what, p := range map[string]string{"the data directory": b.data, "the directory of the store": filepath.Dir(path)} {
-		if mode := attachMode(t, p); mode != 0o700 {
-			t.Errorf("%s has mode %o, want 700", what, mode)
+	// Windows reports one mode for every file whatever was asked, so there is none to look at.
+	if runtime.GOOS != "windows" {
+		for what, p := range map[string]string{"the data directory": b.data, "the directory of the store": filepath.Dir(path)} {
+			if mode := attachMode(t, p); mode != 0o700 {
+				t.Errorf("%s has mode %o, want 700", what, mode)
+			}
+		}
+		if mode := attachMode(t, path); mode != 0o600 {
+			t.Errorf("the record has mode %o, want 600", mode)
 		}
 	}
-	if mode := attachMode(t, path); mode != 0o600 {
-		t.Errorf("the record has mode %o, want 600", mode)
-	}
-	if got := b.record(t); got != "/repos/one/.git\n" {
+	if got := b.record(t); got != abs("/repos/one/.git")+"\n" {
 		t.Errorf("the record holds %q", got)
 	}
 	// No database appeared: the record is not the store.
@@ -104,32 +108,32 @@ func TestAttachWritesTheRecord(t *testing.T) {
 	}
 
 	// Again: nothing changes.
-	if added, err := Attach(b.data, attachProject, "/repos/one/.git"); err != nil || added {
+	if added, err := Attach(b.data, attachProject, abs("/repos/one/.git")); err != nil || added {
 		t.Errorf("the same attachment again: added %v, %v", added, err)
 	}
 	// Another repository is another line, after the first. A path may hold spaces and
 	// anything else that is not a line break.
-	second := "/repos/the second one/with\ttab/.git"
+	second := abs("/repos/the second one/with\ttab/.git")
 	if added, err := Attach(b.data, attachProject, second); err != nil || !added {
 		t.Errorf("a second repository: added %v, %v", added, err)
 	}
-	if got, want := b.record(t), "/repos/one/.git\n"+second+"\n"; got != want {
+	if got, want := b.record(t), abs("/repos/one/.git")+"\n"+second+"\n"; got != want {
 		t.Errorf("the record holds %q, want %q", got, want)
 	}
 	roots, err := Attached(b.data, attachProject)
-	if err != nil || !reflect.DeepEqual(roots, []string{"/repos/one/.git", second}) {
+	if err != nil || !reflect.DeepEqual(roots, []string{abs("/repos/one/.git"), second}) {
 		t.Errorf("Attached = %q, %v", roots, err)
 	}
 
 	// A record whose last line somebody left without its end is not run together with
 	// the next one.
-	if err := os.WriteFile(path, []byte("/by/hand"), 0o600); err != nil {
+	if err := os.WriteFile(path, []byte(abs("/by/hand")), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Attach(b.data, attachProject, "/repos/one/.git"); err != nil {
+	if _, err := Attach(b.data, attachProject, abs("/repos/one/.git")); err != nil {
 		t.Fatal(err)
 	}
-	if got, want := b.record(t), "/by/hand\n/repos/one/.git\n"; got != want {
+	if got, want := b.record(t), abs("/by/hand")+"\n"+abs("/repos/one/.git")+"\n"; got != want {
 		t.Errorf("after a line without its end: %q, want %q", got, want)
 	}
 }
@@ -161,34 +165,34 @@ func TestAttachRefusesALineBreak(t *testing.T) {
 func TestDetach(t *testing.T) {
 	b := newAttachBed(t)
 	// Nothing there at all: no error, and nothing created.
-	if removed, err := Detach(b.data, attachProject, "/repos/one/.git"); err != nil || removed {
+	if removed, err := Detach(b.data, attachProject, abs("/repos/one/.git")); err != nil || removed {
 		t.Errorf("detaching from a project without a record: removed %v, %v", removed, err)
 	}
 	if _, err := os.Stat(b.data); !os.IsNotExist(err) {
 		t.Errorf("detaching created the data directory (stat: %v)", err)
 	}
 
-	for _, root := range []string{"/repos/one/.git", "/repos/two/.git", "/repos/three/.git"} {
+	for _, root := range []string{abs("/repos/one/.git"), abs("/repos/two/.git"), abs("/repos/three/.git")} {
 		if _, err := Attach(b.data, attachProject, root); err != nil {
 			t.Fatal(err)
 		}
 	}
 	b.database(t)
-	if removed, err := Detach(b.data, attachProject, "/repos/two/.git"); err != nil || !removed {
+	if removed, err := Detach(b.data, attachProject, abs("/repos/two/.git")); err != nil || !removed {
 		t.Fatalf("Detach: removed %v, %v", removed, err)
 	}
-	if got, want := b.record(t), "/repos/one/.git\n/repos/three/.git\n"; got != want {
+	if got, want := b.record(t), abs("/repos/one/.git")+"\n"+abs("/repos/three/.git")+"\n"; got != want {
 		t.Errorf("the record holds %q, want %q", got, want)
 	}
-	if mode := attachMode(t, AttachedPath(b.data, attachProject)); mode != 0o600 {
+	if mode := attachMode(t, AttachedPath(b.data, attachProject)); runtime.GOOS != "windows" && mode != 0o600 { // Windows has no permission bits to look at
 		t.Errorf("the rewritten record has mode %o, want 600", mode)
 	}
 	// Again: it is not on the record, and the record is as it was.
-	if removed, err := Detach(b.data, attachProject, "/repos/two/.git"); err != nil || removed {
+	if removed, err := Detach(b.data, attachProject, abs("/repos/two/.git")); err != nil || removed {
 		t.Errorf("the same detachment again: removed %v, %v", removed, err)
 	}
 	// The last ones: the record stays, empty, and the store is not touched.
-	for _, root := range []string{"/repos/one/.git", "/repos/three/.git"} {
+	for _, root := range []string{abs("/repos/one/.git"), abs("/repos/three/.git")} {
 		if removed, err := Detach(b.data, attachProject, root); err != nil || !removed {
 			t.Errorf("Detach(%s): removed %v, %v", root, removed, err)
 		}

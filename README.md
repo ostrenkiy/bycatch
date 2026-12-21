@@ -729,6 +729,7 @@ quoted; for a path-only address, an answer that repeats the path or one of its s
 **Where the data lives.** One SQLite file per project, at `<data dir>/<project>/tq.db`,
 outside every working tree. The data directory is `TQ_DATA_DIR` if set, else
 `~/Library/Application Support/tq` on macOS, else `${XDG_DATA_HOME:-~/.local/share}/tq`.
+On Windows it is `%USERPROFILE%\.local\share\tq`.
 `TQ_DATA_DIR` and `HOME` must be absolute paths. The project directory (mode 0700) also
 holds the `attached` record.
 
@@ -876,12 +877,19 @@ session-start hook.
 | `make test` | `vet`, `fmt`, `unit` and `scenario`: everything except the benchmark |
 | `make eval` | the duplicate-check eval |
 | `make bench` | the 10,000-task latency benchmark |
-| `make cross` | static binaries for linux/amd64, linux/arm64, darwin/amd64 and darwin/arm64 in `dist/` |
+| `make cross` | static binaries for linux/amd64, linux/arm64, darwin/amd64, darwin/arm64 and windows/amd64 in `dist/` |
 | `make plugin` | regenerate `plugin/` from the templates `tq init` uses |
 | `make check` | `test`, `cross`, `eval` and `bench`: the full final check |
 
 `go test ./... -count=1` runs all of it, the benchmark included, and takes several minutes;
 with `-short` the benchmark is skipped.
+
+On Windows there is no `make`: run the `go` commands the targets stand for, with
+`CGO_ENABLED=0`, for example `go test ./internal/... -count=1` and
+`go test ./test/scenario/... -count=1`. `.github/workflows/test.yml` runs `vet`, the format
+check and both of those on Linux and on Windows for every pull request. The timing tests
+hold medians set on a developer's laptop; on a slower machine `TQ_TEST_TIMING_FACTOR=2`
+(any whole number) widens them by that factor.
 
 Layout of the tests:
 

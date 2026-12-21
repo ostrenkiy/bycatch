@@ -280,7 +280,7 @@ func (t *tx) plain(p string) error {
 			case info.Mode()&fs.ModeSymlink != 0:
 				return &fs.PathError{Op: "write", Path: sub, Err: errLinked}
 			case !info.IsDir():
-				return &fs.PathError{Op: "write", Path: sub, Err: syscall.ENOTDIR}
+				return &fs.PathError{Op: "write", Path: sub, Err: errNotDir}
 			}
 		}
 	}
@@ -359,7 +359,7 @@ func (t *tx) mkdirs(dir string) error {
 		case err == nil && info.Mode()&fs.ModeSymlink != 0:
 			return &fs.PathError{Op: "mkdir", Path: p, Err: errLinked}
 		case err == nil:
-			return &fs.PathError{Op: "mkdir", Path: p, Err: syscall.ENOTDIR}
+			return &fs.PathError{Op: "mkdir", Path: p, Err: errNotDir}
 		case !errors.Is(err, fs.ErrNotExist):
 			return err
 		}

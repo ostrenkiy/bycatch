@@ -10,19 +10,6 @@ import (
 	"github.com/ostrenkiy/tq/internal/api"
 )
 
-// readOnly makes a directory unwritable for the length of a test, the way a harness
-// sandbox presents a path it protects.
-func readOnly(t *testing.T, dir string) {
-	t.Helper()
-	if os.Geteuid() == 0 {
-		t.Skip("permission bits do not stop root")
-	}
-	if err := os.Chmod(dir, 0o555); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { os.Chmod(dir, 0o755) })
-}
-
 // DESIGN section 9: when run inside a harness sandbox that protects .claude/, .codex/ or
 // .agents/, init says so instead of failing halfway.
 func TestProtectedDirectories(t *testing.T) {
@@ -41,7 +28,7 @@ func TestProtectedDirectories(t *testing.T) {
 				t.Fatal("no error")
 			}
 			e := apiError(t, err, api.CodeConflict)
-			for _, want := range []string{"cannot write " + protected + "/", "permission denied", "harness sandbox protects .claude/, .codex/ and .agents/", "nothing was changed"} {
+			for _, want := range []string{"cannot write " + protected + "/", deniedText, "harness sandbox protects .claude/, .codex/ and .agents/", "nothing was changed"} {
 				if !strings.Contains(e.Message, want) {
 					t.Errorf("message does not say %q: %s", want, e.Message)
 				}
@@ -93,7 +80,7 @@ func TestUnwritableFileOutsideTheProtectedDirectories(t *testing.T) {
 		t.Fatal("no error")
 	}
 	e := apiError(t, err, api.CodeConflict)
-	if strings.Contains(e.Message, "sandbox") || !strings.Contains(e.Message, "permission denied") {
+	if strings.Contains(e.Message, "sandbox") || !strings.Contains(e.Message, deniedText) {
 		t.Errorf("message: %s", e.Message)
 	}
 	sameTree(t, "after the failed install", tree(t, dir), before)

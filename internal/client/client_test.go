@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strconv"
 	"strings"
 	"testing"
@@ -204,7 +205,8 @@ func TestNew(t *testing.T) {
 			if err != nil || !info.IsDir() {
 				t.Fatalf("%s was not created: %v", what, err)
 			}
-			if perm := info.Mode().Perm(); perm != 0o700 {
+			// Windows reports every directory as 0777: it has no permission bits to look at.
+			if perm := info.Mode().Perm(); runtime.GOOS != "windows" && perm != 0o700 {
 				t.Errorf("%s has mode %o, want 700", what, perm)
 			}
 		}
@@ -226,7 +228,7 @@ func TestNew(t *testing.T) {
 			}
 			_ = c.Call(context.Background(), api.OpExport, nil, nil)
 			c.Close()
-			if info, err := os.Stat(project.StoreDir(dir, name)); err != nil || !info.IsDir() || info.Mode().Perm() != 0o700 {
+			if info, err := os.Stat(project.StoreDir(dir, name)); err != nil || !info.IsDir() || (runtime.GOOS != "windows" && info.Mode().Perm() != 0o700) {
 				t.Errorf("the directory of %s: %v, %v", name, info, err)
 			}
 		}
@@ -242,10 +244,10 @@ func TestNew(t *testing.T) {
 		}
 		defer c.Close()
 		_ = c.Call(context.Background(), api.OpExport, nil, nil)
-		if info, err := os.Stat(dir); err != nil || info.Mode().Perm() != 0o755 {
+		if info, err := os.Stat(dir); err != nil || (runtime.GOOS != "windows" && info.Mode().Perm() != 0o755) {
 			t.Errorf("the data directory: %v, %v; want it left at 755", info, err)
 		}
-		if info, err := os.Stat(project.StoreDir(dir, "demo")); err != nil || info.Mode().Perm() != 0o700 {
+		if info, err := os.Stat(project.StoreDir(dir, "demo")); err != nil || (runtime.GOOS != "windows" && info.Mode().Perm() != 0o700) {
 			t.Errorf("the project's directory: %v, %v; want 700", info, err)
 		}
 	})

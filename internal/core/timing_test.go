@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"os"
 	"sort"
 	"strconv"
 	"strings"
@@ -11,6 +12,7 @@ import (
 	"time"
 
 	"github.com/ostrenkiy/tq/internal/api"
+	"github.com/ostrenkiy/tq/internal/brand"
 	"github.com/ostrenkiy/tq/internal/clock"
 	"github.com/ostrenkiy/tq/internal/store"
 )
@@ -20,7 +22,22 @@ import (
 // test/bench; this test holds the in-process share of that budget to 30 ms, so that a
 // slow query shows up here, next to the query, and not at the end.
 
-const timingLimit = 30 * time.Millisecond
+const timingBase = 30 * time.Millisecond
+
+// timingLimit is that share on the machine the tests run on. The 30 ms were set on a
+// developer's laptop, and a median is a statement about one machine: a shared runner or
+// an older machine says in the environment how many times slower it is, and a query
+// that got slower by more than that still fails here.
+var timingLimit = timingBase * time.Duration(timingFactor())
+
+// timingFactor reads that number, a whole number of at least 1, which it is without one.
+func timingFactor() int {
+	n, err := strconv.Atoi(os.Getenv(brand.Env("TEST_TIMING_FACTOR")))
+	if err != nil || n < 1 {
+		return 1
+	}
+	return n
+}
 
 // seededHub builds a store of 10,000 tasks straight in the tables and opens a Hub on it.
 func seededHub(t *testing.T, liveFrac float64) (*Hub, string) {
