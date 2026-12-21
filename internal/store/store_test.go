@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strings"
 	"sync"
@@ -476,7 +477,13 @@ func wantInternalWithHint(t *testing.T, err error, substr string) {
 // The data directory is created on first use, and a directory name may hold any
 // character a person's home directory can.
 func TestOpenCreatesDirectoryWithOddName(t *testing.T) {
-	dir := filepath.Join(t.TempDir(), "Application Support", "a?b#c%20d&e=f Мария +x;y")
+	// Every character here means something in a URI. A question mark means something
+	// in a Windows file name too, where no directory can carry one.
+	odd := "a?b#c%20d&e=f Мария +x;y"
+	if runtime.GOOS == "windows" {
+		odd = strings.ReplaceAll(odd, "?", "")
+	}
+	dir := filepath.Join(t.TempDir(), "Application Support", odd)
 	path := Path(dir, "my.project-1")
 	ctx := context.Background()
 	s, err := Open(ctx, path)

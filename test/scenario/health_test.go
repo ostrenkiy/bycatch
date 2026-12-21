@@ -33,7 +33,11 @@ func healthSnapshot(t *testing.T, dir string) map[string]string {
 		if err != nil {
 			return err
 		}
-		info, err := d.Info()
+		// Asked of the entry itself, not taken from the listing of its directory:
+		// Windows keeps a copy of a directory's times in the listing of its parent
+		// and brings it up to date late, so the listing can show an older time until
+		// something merely reads the directory, which would look like a change.
+		info, err := os.Lstat(path)
 		if err != nil {
 			return err
 		}

@@ -1238,6 +1238,7 @@ func TestConvServeSaysWhereItListens(t *testing.T) {
 	defer cancel()
 	cmd := exec.CommandContext(ctx, tqtest.Binary(t), "serve", "--json", "--addr", "127.0.0.1:0", "--data", filepath.Join(root, "data"))
 	cmd.Dir = root
+	tqtest.Interruptible(cmd)
 	// The small, fixed environment the harness gives its processes, and a token.
 	cmd.Env = []string{
 		"PATH=" + os.Getenv("PATH"),
@@ -1297,7 +1298,7 @@ func TestConvServeSaysWhereItListens(t *testing.T) {
 	}
 
 	// Asked to stop, it ends cleanly, and the one line stays the one document on stdout.
-	if err := cmd.Process.Signal(os.Interrupt); err != nil {
+	if err := tqtest.Interrupt(cmd.Process); err != nil {
 		t.Fatal(err)
 	}
 	select {

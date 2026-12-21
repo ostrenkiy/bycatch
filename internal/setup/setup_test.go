@@ -1077,8 +1077,8 @@ func TestStoreDirectory(t *testing.T) {
 				t.Fatalf("%s not created: %v", d, err)
 			}
 			// Only the user's own backlog lives here.
-			if perm := info.Mode().Perm(); perm != 0o700 {
-				t.Errorf("%s has mode %o, want 700", d, perm)
+			if !permIs(info, 0o700) {
+				t.Errorf("%s has mode %o, want 700", d, info.Mode().Perm())
 			}
 		}
 		sameTree(t, "the data directory", tree(t, data), map[string]string{"repo-3fa9/": ""})
@@ -1115,7 +1115,7 @@ func TestStoreDirectory(t *testing.T) {
 		}
 		install(t, Options{Root: dir, DataDir: data})
 		sameTree(t, "the data directory", tree(t, data), map[string]string{"other-1a2b/": "", "other-1a2b/tq.db": "theirs", "repo-3fa9/": ""})
-		if info, err := os.Stat(other); err != nil || info.Mode().Perm() != 0o755 {
+		if info, err := os.Stat(other); err != nil || !permIs(info, 0o755) {
 			t.Errorf("the other project's directory was touched: %v, %v", info, err)
 		}
 	})
@@ -1179,7 +1179,7 @@ func TestNoteForAMovedDataDirectory(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			home := t.TempDir()
-			t.Setenv("HOME", home)
+			setHome(t, home)
 			data := filepath.Join(append([]string{home}, tt.data...)...)
 			if len(tt.data) == 1 && tt.data[0] == elsewhere {
 				data = filepath.Join(t.TempDir(), "backlogs")
@@ -1204,11 +1204,10 @@ func TestNoteForAMovedDataDirectory(t *testing.T) {
 
 	t.Run("the default behind a linked home directory", func(t *testing.T) {
 		real := t.TempDir()
-		linked := filepath.Join(t.TempDir(), "home")
-		if err := os.Symlink(real, linked); err != nil {
-			t.Fatal(err)
-		}
-		t.Setenv("HOME", linked)
+		top := t.TempDir()
+		link(t, top, real, "home")
+		linked := filepath.Join(top, "home")
+		setHome(t, linked)
 		data := filepath.Join(real, ".local", "share", "tq")
 		a := action(t, install(t, Options{Root: repo(t, nil), DataDir: data}), filepath.Join(data, "repo-3fa9"))
 		if strings.Contains(a.Note, moved) {
@@ -1219,7 +1218,7 @@ func TestNoteForAMovedDataDirectory(t *testing.T) {
 	// The entries in the settings file never follow the moved directory: they are read by
 	// everyone who clones the repository.
 	t.Run("the settings name the defaults all the same", func(t *testing.T) {
-		t.Setenv("HOME", t.TempDir())
+		setHome(t, t.TempDir())
 		dir, data := repo(t, nil), filepath.Join(t.TempDir(), "backlogs")
 		install(t, Options{Root: dir, DataDir: data})
 		if got := readFile(t, dir, ".claude/settings.json"); got != claudeSettingsNew || strings.Contains(got, data) {
@@ -1229,7 +1228,7 @@ func TestNoteForAMovedDataDirectory(t *testing.T) {
 
 	// Without a home directory there is no telling, and the note is made.
 	t.Run("no home directory", func(t *testing.T) {
-		t.Setenv("HOME", "")
+		setHome(t, "")
 		data := filepath.Join(t.TempDir(), "backlogs")
 		a := action(t, install(t, Options{Root: repo(t, nil), DataDir: data}), filepath.Join(data, "repo-3fa9"))
 		if !strings.Contains(a.Note, moved) {
@@ -1314,11 +1313,11 @@ func TestFileModeIsKept(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if info.Mode().Perm() != 0o600 {
+	if !permIs(info, 0o600) {
 		t.Errorf("mode %o after the merge, want 600", info.Mode().Perm())
 	}
 	remove(t, Options{Root: dir})
-	if info, err = os.Stat(path); err != nil || info.Mode().Perm() != 0o600 {
+	if info, err = os.Stat(path); err != nil || !permIs(info, 0o600) {
 		t.Errorf("mode after remove: %v, %v", info, err)
 	}
 }
@@ -1472,7 +1471,7 @@ func TestUserLevelDirectoryIsNotARepository(t *testing.T) {
 		write(t, dir, ".codex/config.toml", "model = \"gpt-5\"\n", 0o644)
 		write(t, dir, ".codex/rules/tq.rules", "prefix_rule(pattern=[\"tq\"], decision=\"prompt\")\n", 0o644)
 		write(t, dir, "AGENTS.md", "# Mine\n\n"+AgentsBlock()+"\n", 0o644)
-		t.Setenv("HOME", dir)
+		setHome(t, dir)
 		t.Setenv("CLAUDE_CONFIG_DIR", "")
 		t.Setenv("CODEX_HOME", "")
 		return top, dir
@@ -1579,7 +1578,7 @@ func TestUserLevelDirectoryIsNotARepository(t *testing.T) {
 
 	// Where the home directory is not known there is nothing to compare with.
 	t.Run("no home directory", func(t *testing.T) {
-		t.Setenv("HOME", "")
+		setHome(t, "")
 		dir := repo(t, nil)
 		install(t, Options{Root: dir})
 		remove(t, Options{Root: dir})
@@ -1616,8 +1615,14 @@ func TestFilesTooLargeToRead(t *testing.T) {
 			if err != nil {
 				return err
 			}
+			size := info.Size()
+			if d.IsDir() && runtime.GOOS == "windows" {
+				// Windows gives a directory the size of its index, which grows when files
+				// are made in it and does not shrink when they go, so it tells nothing.
+				size = 0
+			}
 			rel, _ := filepath.Rel(dir, p)
-			fmt.Fprintf(&b, "%s %s %d\n", d.Type(), filepath.ToSlash(rel), info.Size())
+			fmt.Fprintf(&b, "%s %s %d\n", d.Type(), filepath.ToSlash(rel), size)
 			return nil
 		})
 		if err != nil {

@@ -252,8 +252,26 @@ func dsn(abs string, readOnly bool) string {
 	// slip through, this stores it as the same unix seconds instead of the driver's
 	// default text, which includes the process-local monotonic clock reading.
 	q.Set("_time_integer_format", "unix")
-	u := url.URL{Scheme: "file", Path: abs, RawQuery: q.Encode()}
+	u := url.URL{Scheme: "file", Path: uriPath(abs, filepath.Separator), RawQuery: q.Encode()}
 	return u.String()
+}
+
+// uriPath is the path of the file: URI for an absolute file name of a platform whose
+// path separator is sep.
+//
+// The path of such a URI begins with a slash and is written with slashes. A Unix name
+// is one already. A Windows name is not: C:\dir\tq.db has to become /C:/dir/tq.db, or
+// the URI reads file://C:..., the drive letter stands where the host belongs, and SQLite
+// refuses the address. SQLite takes the slash before a drive letter off again. A share,
+// \\host\share\dir, keeps both of its slashes and makes file:////host/share/dir.
+func uriPath(abs string, sep byte) string {
+	if sep != '/' {
+		abs = strings.ReplaceAll(abs, string(sep), "/")
+	}
+	if !strings.HasPrefix(abs, "/") {
+		abs = "/" + abs
+	}
+	return abs
 }
 
 // ensureWAL switches a new file to write-ahead logging. The mode persists in the file,

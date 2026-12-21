@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -237,5 +238,46 @@ func TestTheOldLayoutIsNotUsed(t *testing.T) {
 	}
 	if s.Path() != Path(data, "proj") {
 		t.Errorf("the store is at %q", s.Path())
+	}
+}
+
+// The address SQLite gets is a file: URI whose authority is empty on every platform. A
+// Windows drive path or share does not begin with a slash, and without one the drive
+// letter stands where the host of the URI belongs: SQLite then refuses the address
+// ("invalid uri authority") and no store on that platform can be opened. The separator
+// is a parameter so that the Windows spelling is pinned on every platform.
+func TestURIPath(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		abs  string
+		sep  byte
+		want string
+	}{
+		{"a Unix path is taken as it is", "/home/u/.local/share/tq/proj/tq.db", '/', "/home/u/.local/share/tq/proj/tq.db"},
+		{"a backslash in a Unix name is part of the name", `/data/odd\name/tq.db`, '/', `/data/odd\name/tq.db`},
+		{"a drive path gets a leading slash and forward slashes", `C:\Users\u\.local\share\tq\proj\tq.db`, '\\', "/C:/Users/u/.local/share/tq/proj/tq.db"},
+		{"a share keeps both of its slashes", `\\host\share\tq\proj\tq.db`, '\\', "//host/share/tq/proj/tq.db"},
+	} {
+		if got := uriPath(c.abs, c.sep); got != c.want {
+			t.Errorf("%s: uriPath(%q) = %q, want %q", c.name, c.abs, got, c.want)
+		}
+	}
+}
+
+// The whole address, for a path of this platform: no host, and the path comes back as
+// one a file can be opened at.
+func TestDSNHasNoAuthority(t *testing.T) {
+	abs := filepath.Join(t.TempDir(), "with space", "tq.db")
+	for _, readOnly := range []bool{false, true} {
+		u, err := url.Parse(dsn(abs, readOnly))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if u.Scheme != "file" || u.Host != "" {
+			t.Errorf("read-only %v: scheme %q, host %q in %q: want file and no host", readOnly, u.Scheme, u.Host, u)
+		}
+		if got := uriPath(abs, filepath.Separator); u.Path != got {
+			t.Errorf("read-only %v: the path of the address is %q, want %q", readOnly, u.Path, got)
+		}
 	}
 }

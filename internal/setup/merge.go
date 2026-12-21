@@ -314,9 +314,15 @@ func beyondStore(dir, project string) bool {
 // directories: without "." and "..", doubled or trailing slashes, and from ~ when it lies
 // in the home directory of whoever runs init or holds that directory.
 func sandboxPath(dir string) string {
+	abs := path.IsAbs(dir)
+	if !abs && filepath.IsAbs(dir) {
+		// A Windows path starts with its drive and may be spelt with either separator;
+		// with forward slashes it compares with the home directory below.
+		dir, abs = filepath.ToSlash(dir), true
+	}
 	p := path.Clean(dir)
 	home, err := os.UserHomeDir()
-	if err != nil || home == "" || !path.IsAbs(p) {
+	if err != nil || home == "" || !abs {
 		return p
 	}
 	home = path.Clean(filepath.ToSlash(home))
@@ -749,8 +755,8 @@ var swayWords = map[sway]string{
 // the loader puts into every program. (ENV is not among them: only a shell that a
 // person types into reads it, and it is a name that projects use for other things.)
 //
-// Where the backlog is: the variables the program reads itself, and the two that the
-// default data directory is derived from.
+// Where the backlog is: the variables the program reads itself, and the three that the
+// default data directory is derived from (USERPROFILE is the home directory on Windows).
 //
 // How a request travels: the proxies and the certificates the program's HTTP client
 // takes from the environment, which decide who sees the token on the way to the server.
@@ -761,7 +767,7 @@ func steers(variable string) sway {
 	switch variable {
 	case "PATH", "SHELL", "BASH_ENV", "ZDOTDIR":
 		return swayRuns
-	case "HOME", "XDG_DATA_HOME":
+	case "HOME", "USERPROFILE", "XDG_DATA_HOME":
 		return swayKeeps
 	case "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "http_proxy", "https_proxy", "no_proxy", "SSL_CERT_FILE", "SSL_CERT_DIR":
 		return swayRoutes

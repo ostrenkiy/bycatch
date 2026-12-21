@@ -109,7 +109,7 @@ func (r *run) lstat(p string) (link string, info fs.FileInfo, err error) {
 		case info.Mode()&fs.ModeSymlink != 0:
 			return sub, info, nil
 		case i < len(parts)-1 && !info.IsDir():
-			return "", nil, &fs.PathError{Op: "open", Path: sub, Err: syscall.ENOTDIR}
+			return "", nil, &fs.PathError{Op: "open", Path: sub, Err: errNotDir}
 		}
 	}
 	return "", info, nil
@@ -150,7 +150,7 @@ func (r *run) resolve(p string) (string, error) {
 			// Nothing leads on from a file, not even "." or "..": the operating system
 			// refuses such a path, so a link spelt that way leads nowhere.
 			if len(rest) > 0 && !info.IsDir() {
-				return "", &fs.PathError{Op: "follow", Path: sub, Err: syscall.ENOTDIR}
+				return "", &fs.PathError{Op: "follow", Path: sub, Err: errNotDir}
 			}
 			done = append(done, part)
 			continue
@@ -344,7 +344,7 @@ func (r *run) holder(p, real string, info fs.FileInfo) string {
 		// file do not meet: each leaves a file of its own. Holding the second one back
 		// would only last until the first write had parted the names, and the next run
 		// would then write what this one skipped.
-		return names(info) < 2 || !r.twoNames(real, other)
+		return names(r.root, native(other), info) < 2 || !r.twoNames(real, other)
 	}
 	for _, own := range ownPaths() {
 		if own != p && same(own) {

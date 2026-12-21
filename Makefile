@@ -33,10 +33,10 @@ bench:            ## 10,000-task store: median wall time of prime, ready, claim 
 test: vet fmt unit scenario  ## everything except the benchmark
 
 cross:            ## one static binary per target, no CGO
-	@for t in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64; do \
-	  os=$${t%/*}; arch=$${t#*/}; \
-	  GOOS=$$os GOARCH=$$arch go build $(GOFLAGS) -ldflags '$(LDFLAGS)' -o dist/tq-$$os-$$arch $(PKG) \
-	    && echo "built dist/tq-$$os-$$arch" || exit 1; \
+	@for t in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64; do \
+	  os=$${t%/*}; arch=$${t#*/}; ext=; [ "$$os" = windows ] && ext=.exe; \
+	  GOOS=$$os GOARCH=$$arch go build $(GOFLAGS) -ldflags '$(LDFLAGS)' -o dist/tq-$$os-$$arch$$ext $(PKG) \
+	    && echo "built dist/tq-$$os-$$arch$$ext" || exit 1; \
 	done
 
 plugin:           ## regenerate the installable Claude Code plugin tree from the embedded templates

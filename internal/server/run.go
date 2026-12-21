@@ -10,7 +10,6 @@ import (
 	"net/http"
 	"os"
 	"strings"
-	"syscall"
 	"time"
 
 	"github.com/ostrenkiy/tq/internal/api"
@@ -180,10 +179,10 @@ func (w logWriter) Write(p []byte) (int, error) {
 func listenError(addr string, err error) error {
 	free := brand.Cmd("serve", "--addr", "127.0.0.1:0")
 	switch {
-	case errors.Is(err, syscall.EADDRINUSE):
+	case addressInUse(err):
 		return api.Errorf(api.CodeConflict, "cannot listen on %s: the address is already in use", addr).
 			Hint("another server may be running there already; to pick a free port: %s", free)
-	case errors.Is(err, syscall.EACCES):
+	case listenDenied(err):
 		return api.Errorf(api.CodeUsage, "cannot listen on %s: permission denied", addr).
 			Hint("use a port above 1023, or let the system pick one: %s", free)
 	default:

@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strings"
 	"testing"
@@ -45,7 +46,9 @@ func write(t *testing.T, dir, name, content string, mode fs.FileMode) {
 	}
 }
 
-// link makes a symbolic link in a test directory.
+// link makes a symbolic link in a test directory. Windows lets only some users make one
+// (an administrator, or anyone once Developer Mode is on); for the others the test is
+// skipped, since what it is about cannot be set up there.
 func link(t *testing.T, dir, target, name string) {
 	t.Helper()
 	p := filepath.Join(dir, filepath.FromSlash(name))
@@ -53,8 +56,30 @@ func link(t *testing.T, dir, target, name string) {
 		t.Fatal(err)
 	}
 	if err := os.Symlink(target, p); err != nil {
+		if runtime.GOOS == "windows" && errors.Is(err, errNoLinkPrivilege) {
+			t.Skipf("symbolic links need a privilege this user does not hold: %v", err)
+		}
 		t.Fatal(err)
 	}
+}
+
+// setHome makes dir the home directory for the length of a test, or leaves none when it
+// is empty. os.UserHomeDir reads HOME, but USERPROFILE on Windows, so both are set.
+func setHome(t *testing.T, dir string) {
+	t.Helper()
+	t.Setenv("HOME", dir)
+	t.Setenv("USERPROFILE", dir)
+}
+
+// permIs reports whether a file or directory has the permission bits perm. Windows keeps
+// no such bits: it reports 0666 for a file that may be written, 0444 for one with the
+// read-only attribute, and 0777 for every directory. There only the owner's write bit,
+// which stands for the read-only attribute, can be compared.
+func permIs(info fs.FileInfo, perm fs.FileMode) bool {
+	if runtime.GOOS == "windows" {
+		return info.Mode().Perm()&0o200 == perm&0o200
+	}
+	return info.Mode().Perm() == perm
 }
 
 // changed lists the files and links that differ between two trees of one directory:

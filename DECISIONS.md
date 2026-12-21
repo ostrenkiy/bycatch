@@ -721,6 +721,53 @@ analyzed (12 to tune, 90 and 329 Backlog.md, 50 and 300 Beads).
   165, of which 108 are one title filed twice and 69 sit in two backlogs. Without those
   two it is 67 of 96. The report gives the stores apart and never one pooled rate.
 
+## Windows
+
+Windows was added on 2026-12-21. Until then v1 had run on macOS and Linux only, and on
+Windows it could not open a store.
+
+- **The data directory is `%USERPROFILE%\.local\share\tq`, not a directory under `AppData`.**
+  A program installed as a package (the Claude desktop app is one) has what it and its
+  child processes write under `AppData` redirected into a folder of its own, without an
+  error. A store there would be one store for the sessions of that app and another for
+  sessions in a terminal, and neither would see the other's items. Tested with a probe
+  file on the build machine.
+- **The home directory on Windows is `USERPROFILE`; `HOME` counts only where there is no
+  profile.** PowerShell, cmd and a hook started without a shell have no `HOME`, and a
+  Unix-style shell can set one that differs. Taking the profile first gives every session
+  one directory. `XDG_DATA_HOME` is not read on Windows for the same reason: where a shell
+  profile sets it, the sessions that start without that shell would keep a second store.
+- **The store's address is a `file:` URI with an empty authority on every platform.** A
+  drive path is written `/C:/...` for it. Without that the drive letter stood where the
+  host belongs and SQLite refused every address.
+- **Text files are LF in every working tree** (`.gitattributes`). Templates are embedded as
+  they are on disk and generated files are compared byte for byte, so a CRLF checkout, which
+  Git for Windows makes by default, put a carriage return into hook commands.
+- **Permission bits are not asserted on Windows.** It reports 0666 for a file and 0777 for a
+  directory whatever was asked for. The directories are made by the same calls and are as
+  private as the profile they lie in. Tests compare modes where there are modes.
+- **A protected directory is an access-list entry on Windows**, a deny entry for everyone set
+  with `icacls`, where the Unix tests take the write bit off. The all-or-nothing tests of
+  `init` therefore run on Windows too, and pass.
+- **A file where a directory belongs is reported as "not a directory" on Windows as well.**
+  The system's own number for it there is the one for a path that cannot be found, and its
+  text would send the reader looking for a missing directory.
+- **The test harness stops its server with Ctrl+Break on Windows**, sent to a process group
+  of the server's own. A Go program receives it as the interrupt that Ctrl+C makes, so the
+  clean shutdown is tested there as it is with a signal on Unix.
+- **A person is recognised at a console only.** cmd, PowerShell and Windows Terminal are
+  consoles. The window Git Bash opens hands a program a pipe, and a person there is taken
+  for an agent unless `TQ_ACTOR_KIND` says otherwise.
+- **The timing tests take a factor from the environment** (`TQ_TEST_TIMING_FACTOR`, a whole
+  number, 1 without it). The 30 ms were set on one laptop, and a median is a statement
+  about a machine, not about a system: on the Windows build machine `prime` takes 33 ms
+  under Windows and 32 ms under Linux. That machine needs 2, or 3 while other packages'
+  tests run beside it, and the shared runners of the workflow get 5. The benchmark that
+  holds the spec's 100 ms is not widened.
+- **Hard links are counted on Windows** by opening the file, since the system hands the
+  count over only for an open file. `init` then keeps hard-linked names together there as
+  it does on Unix.
+
 ## Dependencies
 
 `modernc.org/sqlite` (BSD-3-Clause), `github.com/spf13/pflag` (BSD-3-Clause),

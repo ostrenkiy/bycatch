@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -108,7 +109,8 @@ func TestAttachCheck(t *testing.T) {
 	if got := b.record(t); got != mineRoot+"\n" {
 		t.Fatalf("the record holds %q, want %q", got, mineRoot+"\n")
 	}
-	if info, err := os.Stat(project.AttachedPath(b.data, testProject)); err != nil || info.Mode().Perm() != 0o600 {
+	// Windows reports every file as 0666: it has no permission bits to look at.
+	if info, err := os.Stat(project.AttachedPath(b.data, testProject)); err != nil || (runtime.GOOS != "windows" && info.Mode().Perm() != 0o600) {
 		t.Errorf("the record: %v, want a file of mode 600", err)
 	}
 	if r := b.in(b.mine, "ready"); r.Code != api.ExitOK || !strings.Contains(r.Stdout, attachTitle) {
@@ -363,7 +365,7 @@ func TestAttachInitAndRemove(t *testing.T) {
 	if r := b.in(b.theirs, "ready"); r.Code != api.ExitRefused || r.Stdout != "" {
 		t.Errorf("ready in the clone after init without --join: exit %d\n%s%s", r.Code, r.Stdout, r.Stderr)
 	}
-	if j := b.in(b.theirs, "init", "--json"); j.Code != api.ExitRefused || !strings.Contains(j.Stdout, mineRoot) {
+	if j := b.in(b.theirs, "init", "--json"); j.Code != api.ExitRefused || !strings.Contains(j.Stdout, jsonText(t, mineRoot)) {
 		t.Errorf("init --json in the clone without --join: exit %d\n%s%s", j.Code, j.Stdout, j.Stderr)
 	}
 	// --join means nothing where there is nobody to join, or nothing to attach.

@@ -201,6 +201,9 @@ func TestRepoRootOfAMalformedGit(t *testing.T) {
 			}
 		}},
 		{"a named pipe, which is not opened", func(t *testing.T, b bed) {
+			if runtime.GOOS == "windows" {
+				t.Skip("Windows has no named pipe that is a file in a directory; mkfifo from Git for Windows makes something else")
+			}
 			if out, err := exec.Command("mkfifo", b.git).CombinedOutput(); err != nil {
 				t.Skipf("no named pipes here: %v %s", err, out)
 			}

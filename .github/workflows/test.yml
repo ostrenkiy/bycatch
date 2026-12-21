@@ -1,0 +1,50 @@
+# The whole suite on Linux and on Windows, for every pull request and for main.
+# macOS is where tq is developed and is not run here.
+name: test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    env:
+      CGO_ENABLED: "0"
+      # The timing tests hold medians that were set on a developer's laptop. A shared
+      # runner is several times slower and uneven, so the limits are widened here; a
+      # query that got an order of magnitude slower still fails.
+      TQ_TEST_TIMING_FACTOR: "5"
+    steps:
+      # Actions are named by commit, so that a tag moved later cannot change what runs.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      # The harness builds the binary with the module proxy off, and the import tests
+      # read the dependencies of every platform the binary ships for.
+      - name: Download modules
+        run: go mod download
+      - name: Vet
+        run: go vet ./...
+      - name: Format
+        shell: bash
+        run: test -z "$(gofmt -l .)" || (gofmt -l . && echo 'run gofmt -w on the files above' && exit 1)
+      - name: Unit tests
+        run: go test ./internal/... -count=1
+      - name: Scenario tests
+        run: go test ./test/scenario/... -count=1

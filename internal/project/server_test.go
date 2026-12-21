@@ -116,7 +116,7 @@ func TestLoadRefusesAPortThatNoMachineHas(t *testing.T) {
 	root := tree(t, map[string]string{brand.ProjectFile(): `project = "p-1"`})
 	for _, server := range []string{"http://127.0.0.1:65536", "http://localhost:78780", "https://backlog.example:443443", "http://[::1]:100000/team", "http://127.0.0.1:0"} {
 		for _, token := range []string{"", "sesame"} {
-			env := Env{EnvServer: server, EnvToken: token, EnvActor: "ana", EnvActorKind: "person", EnvSession: "s-1", "HOME": "/home/u"}
+			env := Env{EnvServer: server, EnvToken: token, EnvActor: "ana", EnvActorKind: "person", EnvSession: "s-1", "HOME": abs("/home/u")}
 			cfg, err := Load(env, root, Host{Name: "box"})
 			e := wantError(t, err, api.CodeUsage)
 			if cfg != nil {
@@ -131,7 +131,7 @@ func TestLoadRefusesAPortThatNoMachineHas(t *testing.T) {
 		}
 	}
 	// The last port there is stays an address.
-	env := Env{EnvServer: "http://127.0.0.1:65535", EnvActor: "ana", EnvActorKind: "person", EnvSession: "s-1", "HOME": "/home/u"}
+	env := Env{EnvServer: "http://127.0.0.1:65535", EnvActor: "ana", EnvActorKind: "person", EnvSession: "s-1", "HOME": abs("/home/u")}
 	if cfg, err := Load(env, root, Host{Name: "box"}); err != nil || cfg.Server != "http://127.0.0.1:65535" {
 		t.Errorf("port 65535: %+v, %v", cfg, err)
 	}
@@ -392,7 +392,7 @@ func TestLoadChecksTheToken(t *testing.T) {
 	root := tree(t, map[string]string{brand.ProjectFile(): `project = "p-1"`})
 	host := Host{Name: "box"}
 	load := func(server, token string) (*Config, error) {
-		env := Env{"HOME": "/home/u", EnvActor: "ana", EnvToken: token}
+		env := Env{"HOME": abs("/home/u"), EnvActor: "ana", EnvToken: token}
 		if server != "" {
 			env[EnvServer] = server
 		}
@@ -438,7 +438,7 @@ func TestLoadAppliesTheTokenRule(t *testing.T) {
 	root := tree(t, map[string]string{brand.ProjectFile(): `project = "p-1"`})
 	host := Host{Name: "box"}
 	load := func(server, token string) (*Config, error) {
-		env := Env{"HOME": "/home/u", EnvActor: "ana", EnvServer: server}
+		env := Env{"HOME": abs("/home/u"), EnvActor: "ana", EnvServer: server}
 		if token != "" {
 			env[EnvToken] = token
 		}

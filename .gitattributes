@@ -1,0 +1,4 @@
+# Every text file is LF in the repository and in the working tree, on every system.
+# Templates are embedded into the binary as they are on disk and generated files are
+# compared byte for byte, so a CRLF checkout (the Git for Windows default) breaks both.
+* text=auto eol=lf

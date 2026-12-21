@@ -56,6 +56,7 @@ func (w *World) startServer(allowQuery bool) {
 	}
 	cmd := exec.Command(w.bin, args...)
 	cmd.Dir = w.root
+	Interruptible(cmd)
 	env := w.baseEnv()
 	env[project.EnvServeTokens] = token
 	for k, v := range env {
@@ -102,7 +103,7 @@ func (w *World) startServer(allowQuery bool) {
 
 	// stop asks the server to finish and reports whether it did so by itself, and how.
 	stop := func() (stopped bool, err error) {
-		interrupt(cmd.Process)
+		Interrupt(cmd.Process)
 		select {
 		case err := <-exited:
 			return true, err

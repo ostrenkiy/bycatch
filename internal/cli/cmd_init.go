@@ -340,7 +340,7 @@ func initPlace(c *Context, removing bool) (top string, err error) {
 		command = brand.Cmd("init", "--remove")
 	}
 
-	if !removing && initSameDir(dir, c.Env.Get("HOME")) {
+	if !removing && initSameDir(dir, project.HomeDir(c.Env)) {
 		return "", api.Errorf(api.CodeConflict,
 			"%s is the home directory: .claude/ and .codex/ here hold the user's own settings, which every session on this machine reads, and `%s` writes project files only", dir, command).
 			Hint("run `%s` in the repository that should get a backlog", command)

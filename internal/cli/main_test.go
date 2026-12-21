@@ -12,6 +12,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"testing"
@@ -307,7 +308,12 @@ func TestBrokenTestClockIsAHardError(t *testing.T) {
 			}
 			code := app.Run(context.Background())
 			text := stdout.String() + stderr.String()
-			if code != api.ExitUsage || !strings.Contains(text, "the test clock cannot be read") || !strings.Contains(text, path) || !strings.Contains(text, project.EnvClockFile) {
+			// A JSON document spells the backslashes of a Windows path doubled.
+			spelled := path
+			if args[len(args)-1] == "--json" {
+				spelled = jsonText(t, path)
+			}
+			if code != api.ExitUsage || !strings.Contains(text, "the test clock cannot be read") || !strings.Contains(text, spelled) || !strings.Contains(text, project.EnvClockFile) {
 				t.Errorf("%s clock, %v: exit %d\n%s", name, args, code, text)
 			}
 			if strings.Contains(text, "goroutine") {
@@ -335,23 +341,26 @@ func TestStdoutThatCannotBeWritten(t *testing.T) {
 // The working directory defaults to the process's own.
 func TestWorkingDirectoryDefault(t *testing.T) {
 	var seen string
-	registry["where"] = &Command{Name: "where", Help: "usage: {cmd} where", Run: func(c *Context) error {
-		seen = c.Dir
-		c.Printf("%s|%s\n", c.Path("rel/file"), c.Path("/abs/file"))
-		return nil
-	}}
-	defer delete(registry, "where")
-
 	wd, err := os.Getwd()
 	if err != nil {
 		t.Fatal(err)
 	}
+	// An absolute path needs a drive letter on Windows; the root of the working
+	// directory's volume is absolute on every platform.
+	absFile := filepath.Join(filepath.VolumeName(wd)+string(filepath.Separator), "abs", "file")
+	registry["where"] = &Command{Name: "where", Help: "usage: {cmd} where", Run: func(c *Context) error {
+		seen = c.Dir
+		c.Printf("%s|%s\n", c.Path("rel/file"), c.Path(absFile))
+		return nil
+	}}
+	defer delete(registry, "where")
+
 	var stdout bytes.Buffer
 	app := &App{Args: []string{"where"}, Stdout: &stdout, Stderr: io.Discard, Env: project.Env{}}
 	if code := app.Run(context.Background()); code != api.ExitOK || seen != wd {
 		t.Errorf("exit %d, Dir %q, want %q", code, seen, wd)
 	}
-	if want := filepath.Join(wd, "rel", "file") + "|" + filepath.FromSlash("/abs/file") + "\n"; stdout.String() != want {
+	if want := filepath.Join(wd, "rel", "file") + "|" + absFile + "\n"; stdout.String() != want {
 		t.Errorf("Path: %q, want %q", stdout.String(), want)
 	}
 }
@@ -387,4 +396,21 @@ func TestImportRules(t *testing.T) {
 			}
 		}
 	}
+}
+
+// homeNotSet is what the data directory's error says when no home directory is set: it
+// names the variable the running platform looks for.
+func homeNotSet() string {
+	_, variable := project.HomeDirOn(runtime.GOOS, project.Env{})
+	return variable + " is not set"
+}
+
+// jsonText is s as a JSON document spells it inside a string.
+func jsonText(t *testing.T, s string) string {
+	t.Helper()
+	b, err := json.Marshal(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b[1 : len(b)-1])
 }
