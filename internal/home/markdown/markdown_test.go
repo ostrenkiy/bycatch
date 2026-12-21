@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -151,11 +152,9 @@ func TestAnEntryInAFileOfItsOwn(t *testing.T) {
 	if p != "docs/decisions.md:7" {
 		t.Errorf("pointer %q", p)
 	}
-	if _, err := os.Stat(filepath.Join(root, "docs", "decisions.md.lock")); !os.IsNotExist(err) {
-		t.Error("the lock file is still there")
-	}
-	if _, err := os.Stat(filepath.Join(root, "docs", "decisions.md.new")); !os.IsNotExist(err) {
-		t.Error("the file the entry was written through is still there")
+	// Neither the lock nor the file the entry was written through is left behind.
+	if left, _ := os.ReadDir(filepath.Join(root, "docs")); len(left) != 1 || left[0].Name() != "decisions.md" {
+		t.Errorf("beside the decisions file there is %v", left)
 	}
 }
 
@@ -351,6 +350,91 @@ func TestNothingIsWrittenThroughALinkOrOutOfTheRepository(t *testing.T) {
 	}
 	if entries, _ := os.ReadDir(outside); len(entries) != 1 {
 		t.Errorf("files were made outside the repository: %v", entries)
+	}
+}
+
+// A repository may be someone else's, and it can bring links that point at files inside
+// it. No such link decides where an entry is written: not one that stands where the
+// adapter's own temporary file would, not one in place of a directory on the way.
+func TestALinkInsideTheRepositoryIsNotWrittenThrough(t *testing.T) {
+	root := t.TempDir()
+	put(t, root, ".git/hooks/pre-commit", "#!/bin/sh\nexit 0\n")
+	put(t, root, "docs/decisions.md", "# Decisions\n")
+	hook := filepath.Join(root, ".git", "hooks", "pre-commit")
+	// The name the adapter once wrote its new content to, as a link to the hook.
+	if err := os.Symlink(hook, filepath.Join(root, "docs", "decisions.md.new")); err != nil {
+		t.Skipf("this system does not let the test make a symbolic link: %v", err)
+	}
+	p, err := (&Home{Root: root, Path: "docs/decisions.md"}).Send(ctx, decision())
+	if err != nil {
+		t.Fatalf("a link beside the file kept the entry out: %v", err)
+	}
+	if got := get(t, root, ".git/hooks/pre-commit"); got != "#!/bin/sh\nexit 0\n" {
+		t.Errorf("the hook was written through the link:\n%s", got)
+	}
+	if got := get(t, root, "docs/decisions.md"); !strings.Contains(got, "Keep the v1 importer until March") || p != "docs/decisions.md:3" {
+		t.Errorf("the entry did not land in the decisions file (%s):\n%s", p, got)
+	}
+	if info, err := os.Lstat(filepath.Join(root, "docs", "decisions.md")); err != nil || !info.Mode().IsRegular() {
+		t.Errorf("the decisions file is no regular file any more: %v", err)
+	}
+
+	// A directory on the way that is a link, here to the hooks directory: refused,
+	// for a file of the home's own and for a doc that an item names, and nothing lands
+	// behind the link.
+	if err := os.Symlink(filepath.Join(root, ".git", "hooks"), filepath.Join(root, "notes")); err != nil {
+		t.Skip(err)
+	}
+	put(t, root, ".git/hooks/existing.md", "# Existing\n")
+	_, err = (&Home{Root: root, Path: "notes/ideas.md"}).Send(ctx, decision())
+	if !home.IsRefused(err) || !strings.Contains(err.Error(), "notes is a symbolic link") {
+		t.Errorf("a file of the home's own behind a linked directory: %v", err)
+	}
+	it := fact()
+	it.To = "notes/existing.md"
+	_, err = (&Home{Root: root}).Send(ctx, it)
+	if !home.IsRefused(err) || !strings.Contains(err.Error(), "notes is a symbolic link") {
+		t.Errorf("a doc behind a linked directory: %v", err)
+	}
+	if left, _ := os.ReadDir(filepath.Join(root, ".git", "hooks")); len(left) != 2 {
+		t.Errorf("the directory behind the link holds %v", left)
+	}
+	if get(t, root, ".git/hooks/existing.md") != "# Existing\n" {
+		t.Error("the doc behind the link was written")
+	}
+	// And a link deeper down the path is found as well.
+	put(t, root, "real/sub/x.md", "# X\n")
+	if err := os.Symlink(filepath.Join(root, "real", "sub"), filepath.Join(root, "real", "alias")); err != nil {
+		t.Skip(err)
+	}
+	it.To = "real/alias/x.md"
+	if _, err := (&Home{Root: root}).Send(ctx, it); !home.IsRefused(err) || !strings.Contains(err.Error(), "real/alias is a symbolic link") {
+		t.Errorf("a link further down the path: %v", err)
+	}
+}
+
+// A doc is read, not run: whatever the file was, it does not come out executable, and
+// it keeps who may read and write it.
+func TestTheFileNeverComesOutExecutable(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows keeps no execute bit to take away")
+	}
+	root := t.TempDir()
+	for name, mode := range map[string]os.FileMode{"run.md": 0o755, "private.md": 0o600, "shared.md": 0o664} {
+		put(t, root, name, "# Doc\n")
+		if err := os.Chmod(filepath.Join(root, name), mode); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := (&Home{Root: root, Path: name}).Send(ctx, decision()); err != nil {
+			t.Fatal(err)
+		}
+		info, err := os.Stat(filepath.Join(root, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got, want := info.Mode().Perm(), mode&0o666; got != want {
+			t.Errorf("%s was %v and is %v after an entry, want %v", name, mode, got, want)
+		}
 	}
 }
 

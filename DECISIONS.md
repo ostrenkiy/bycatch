@@ -870,7 +870,13 @@ The homes:
   end in CRLF where the file has any.
 - **Two sessions in one working tree do not lose each other's entry.** A lock file beside
   the target exists while a writer works; one older than 30 seconds is taken over.
-- **Nothing is written through a symbolic link or outside the repository root.**
+- **Nothing is written through a symbolic link or outside the repository root.** No
+  directory on the way to the file may be a link, nor the file itself: inside the root a
+  link can lead anywhere, a git hook included, and a repository can bring one. The new
+  content goes into a new file of a random name, which could not have been put there
+  beforehand as a link, and the file never comes out executable. A security review of
+  the first commit found that the first version wrote through a link at a name it could
+  foresee.
 - **An entry goes to a Markdown doc and to nothing else.** The file's name has to end in
   `.md` or `.markdown`, no part of its path may be hidden, and it may not be an
   instruction file (`AGENTS.md`, `CLAUDE.md`, `SKILL.md` and their like). `sort` runs

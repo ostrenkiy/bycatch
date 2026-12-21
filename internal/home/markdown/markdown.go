@@ -13,13 +13,19 @@
 // end of the section under that heading. A file is written back with the line endings
 // it has, and nothing else in it changes.
 //
-// The adapter writes inside the repository root and nowhere else: the file is reached
-// through the root, so that neither a path nor a symbolic link leads out of it. It
-// starts no process.
+// The adapter writes inside the repository root and nowhere else, and to the file that
+// was named and no other. The file is reached through the root, so that no path leads
+// out of it; no directory on the way and no file it touches may be a symbolic link,
+// which inside the root could lead anywhere, version-control metadata included; and the
+// new content is written to a new file of a random name that then takes the target's
+// place. A repository may be someone else's, and a link it brings must not decide where
+// an entry lands. The adapter starts no process.
 package markdown
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -78,15 +84,8 @@ func (h *Home) Send(ctx context.Context, it home.Item) (home.Pointer, error) {
 
 	missing := home.Refuse("there is no file %s in the repository: a %s goes to a doc that exists", file, it.Kind).
 		Hint("name the doc it belongs in by its path from the repository root")
-	if dir := path.Dir(file); dir != "." {
-		if _, err := root.Stat(dir); errors.Is(err, fs.ErrNotExist) {
-			if !own {
-				return "", missing
-			}
-			if err := root.MkdirAll(dir, 0o755); err != nil {
-				return "", home.Unreached("the directory %s cannot be made: %v", dir, reason(err))
-			}
-		}
+	if err := directories(root, file, own, missing); err != nil {
+		return "", err
 	}
 	unlock, err := lock(ctx, root, file)
 	if err != nil {
@@ -341,19 +340,68 @@ func read(root *os.Root, file string) (text string, mode fs.FileMode, exists boo
 	return string(data), info.Mode().Perm(), true, nil
 }
 
-// write puts the new content in place: into a file beside the target, which then takes
-// the target's name, so that a reader sees the old file or the new one and never half.
+// directories makes sure that every directory on the way to a file is a real directory
+// of the repository. One that is a symbolic link is refused: inside the root a link can
+// lead anywhere, into .git as well, and the entry would be written where nobody named.
+// One that is missing is made for a file that is the home's own, and is the end of the
+// road for a doc that an item named.
+func directories(root *os.Root, file string, own bool, missing *home.Error) error {
+	if path.Dir(file) == "." {
+		return nil
+	}
+	dir := ""
+	for _, part := range strings.Split(path.Dir(file), "/") {
+		dir = path.Join(dir, part)
+		info, err := root.Lstat(dir)
+		switch {
+		case errors.Is(err, fs.ErrNotExist):
+			if !own {
+				return missing
+			}
+			if err := root.Mkdir(dir, 0o755); err != nil && !errors.Is(err, fs.ErrExist) {
+				return home.Unreached("the directory %s cannot be made: %v", dir, reason(err))
+			}
+		case err != nil:
+			return home.Unreached("%s cannot be looked at: %v", dir, reason(err))
+		case info.Mode()&fs.ModeSymlink != 0:
+			return home.Refuse("%s is a symbolic link, and an entry is not written through one", dir).
+				Hint("name the doc by the path of the directory the link leads to")
+		case !info.IsDir():
+			return home.Refuse("%s is not a directory", dir)
+		}
+	}
+	return nil
+}
+
+// write puts the new content in place: into a new file beside the target, which then
+// takes the target's name, so that a reader sees the old file or the new one and never
+// half.
+//
+// The new file has a random name and must not exist yet. A name that could be foreseen
+// could be a link that someone put in the way, and opening it would write the content
+// wherever the link leads; a name that has to be new cannot be one. And the file never
+// comes out executable, whatever the old one was: a doc is read, not run.
 func write(root *os.Root, file, content string, mode fs.FileMode, exists bool) error {
 	if len(content) > MaxFileBytes {
 		return home.Refuse("%s would grow beyond %d MiB with this entry", file, MaxFileBytes>>20)
 	}
-	if dir := path.Dir(file); dir != "." {
-		if err := root.MkdirAll(dir, 0o755); err != nil {
-			return home.Unreached("the directory %s cannot be made: %v", dir, reason(err))
+	perm := mode.Perm() & 0o666
+	if perm&0o600 == 0 {
+		perm = 0o644
+	}
+	var (
+		tmp string
+		f   *os.File
+		err error
+	)
+	for range 8 {
+		var random [6]byte
+		rand.Read(random[:])
+		tmp = file + "." + hex.EncodeToString(random[:]) + ".new"
+		if f, err = root.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, perm); !errors.Is(err, fs.ErrExist) {
+			break
 		}
 	}
-	tmp := file + ".new"
-	f, err := root.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, mode)
 	if err != nil {
 		return home.Unreached("%s cannot be written: %v", file, reason(err)).
 			Hint("check that the file and its directory can be written by the user who runs the command")
@@ -363,8 +411,8 @@ func write(root *os.Root, file, content string, mode fs.FileMode, exists bool) e
 		err = cerr
 	}
 	if err == nil && exists {
-		// The file keeps the permissions it had.
-		root.Chmod(tmp, mode)
+		// The file keeps who may read and write it.
+		root.Chmod(tmp, perm)
 	}
 	if err == nil {
 		err = root.Rename(tmp, file)
