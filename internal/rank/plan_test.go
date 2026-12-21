@@ -146,6 +146,9 @@ func TestPlansDoNotDependOnStatistics(t *testing.T) {
 			t.Fatal(err)
 		}
 		db.SetMaxOpenConns(1)
+		if _, err := db.Exec(store.Throwaway); err != nil {
+			t.Fatal(err)
+		}
 		return db
 	}
 	exec := func(db *sql.DB, query string, args ...any) {

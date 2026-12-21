@@ -115,6 +115,10 @@ func open(ctx context.Context, dir string) (*sql.DB, func(Task) (int64, error), 
 		return nil, nil, err
 	}
 	db.SetMaxOpenConns(1)
+	if _, err := db.ExecContext(ctx, store.Throwaway); err != nil {
+		db.Close()
+		return nil, nil, fmt.Errorf("settings: %w", err)
+	}
 	if _, err := db.ExecContext(ctx, store.Schema); err != nil {
 		db.Close()
 		return nil, nil, fmt.Errorf("schema: %w", err)

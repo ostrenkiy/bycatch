@@ -767,6 +767,14 @@ Windows it could not open a store.
 - **Hard links are counted on Windows** by opening the file, since the system hands the
   count over only for an open file. `init` then keeps hard-linked names together there as
   it does on Unix.
+- **A test's throwaway store does not wait for the disk** (`store.Throwaway`: the journal in
+  memory, no flush). The ranker's tests and the duplicate eval make hundreds of stores and
+  fill them statement by statement, and with SQLite's own settings each statement is
+  flushed by itself: microseconds on Linux, milliseconds on Windows. On the first run of the
+  workflow the ranker's package passed in under four minutes on Linux and was ended by the
+  ten-minute test timeout on Windows. With the setting it takes 146 s on the Windows build
+  machine where it took 384 s, and the eval 15 s where it took 60 s. The store that `Open`
+  makes is not affected.
 
 ## Dependencies
 
