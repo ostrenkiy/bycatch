@@ -128,10 +128,8 @@ func TestLoopSkillCovers(t *testing.T) {
 		}
 	}
 	// The tracker's vocabulary is the other skill's.
-	for _, word := range []string{"claim", "groom", "handoff", "backlog"} {
-		if strings.Contains(strings.ToLower(body), word) {
-			t.Errorf("the skill of the loop speaks of %q, which belongs to the tracker", word)
-		}
+	if word := trackerWords.FindString(body); word != "" {
+		t.Errorf("the skill of the loop speaks of %q, which belongs to the tracker", word)
 	}
 }
 
@@ -149,6 +147,10 @@ func TestLoopSkillMentions(t *testing.T) {
 		{MentionLoopSkill, n + " sort ID --placed PATH --owner NAME", "sort", []string{"--placed", "--owner"}},
 		{MentionLoopSkill, n + " sort", "sort", nil},
 		{MentionLoopSkill, n + " prime", "prime", nil},
+		{MentionLoopAgents, n + " add", "add", nil},
+		{MentionLoopAgents, n + " add --why", "add", []string{"--why"}},
+		{MentionLoopAgents, n + " sort", "sort", nil},
+		{MentionLoopAgents, n + " prime", "prime", nil},
 		{MentionHooks, n + " hook stop --harness claude-code", "hook", []string{"--harness"}},
 	}
 	got := Mentions()
@@ -169,6 +171,91 @@ func TestLoopSkillMentions(t *testing.T) {
 		}
 		if m.Source == MentionHooks && strings.Contains(m.Line, " stop ") && strings.Contains(m.Line, "codex") {
 			t.Errorf("Codex has no stop hook in this slice: %q", m.Line)
+		}
+	}
+}
+
+// The words of the tracker, which neither text of the loop uses: a session that reads of
+// a backlog, of claims or of a ready queue beside the skill of the loop has two
+// instructions that disagree.
+var trackerWords = regexp.MustCompile(`(?i)backlog|\bclaim|\bready\b|\bqueue\b|\bgroom|\bhand(ing)?[ -]?off\b`)
+
+// The AGENTS.md block of a repository on the loop has the shape of the tracker's and
+// passes the same lint: three short paragraphs between the markers, loaded into every
+// session. It says what a leftover is, how one is noted and sorted, and where the brief
+// comes from when no hook printed it.
+func TestLoopAgentsBlockText(t *testing.T) {
+	block := LoopAgentsBlock()
+	lines := strings.Split(block, "\n")
+	if lines[0] != brand.MarkerBegin() || lines[len(lines)-1] != brand.MarkerEnd() {
+		t.Errorf("the block is not delimited by the marker lines:\n%s", block)
+	}
+	if blocks, err := findBlocks(block + "\n"); err != nil || len(blocks) != 1 {
+		t.Errorf("the block does not read back as one block (%v)", err)
+	}
+	if len(lines) < 7 || len(lines) > 12 {
+		t.Errorf("the block has %d lines, want about ten: it is loaded into every session", len(lines))
+	}
+	if n := utf8.RuneCountInString(block); n > 1200 {
+		t.Errorf("the block has %d characters; it is loaded into every session", n)
+	}
+	inner := strings.Join(lines[1:len(lines)-1], "\n")
+	lint(t, 'A', "the loop's AGENTS.md block", inner)
+	if m := trackerWords.FindString(inner); m != "" {
+		t.Errorf("the block speaks of %q, which belongs to the tracker:\n%s", m, inner)
+	}
+	for _, m := range regexp.MustCompile(`(?m)^\s*[-*] |^\s*\d+\. `).FindAllString(inner, -1) {
+		t.Errorf("the block has a list item %q; it is three short paragraphs", m)
+	}
+	for what, re := range map[string]string{
+		"what a leftover is":                    `worth keeping[^.]*no home yet`,
+		"how one is noted, and when":            "`tq add` when it turns up",
+		"that a reason is needed, and why":      "`--why`[^.]*because",
+		"when to sort":                          "(?i)before the session stops[^.]*`tq sort`",
+		"where the brief comes from, and why":   "If no brief [^.]*`tq prime`[^.]*without it[^.]*\\.",
+		"where the rest is said":                "`" + brand.SkillName() + "` skill",
+		"what does not belong among the others": regexp.QuoteMeta(phrase("boundary")),
+	} {
+		if !regexp.MustCompile(re).MatchString(inner) {
+			t.Errorf("the block does not say %s (no match for %q):\n%s", what, re, inner)
+		}
+	}
+}
+
+// The block and the skill of the loop can load side by side, so what both say they say in
+// the same words, and the block sends nobody to a command the skill does not explain.
+func TestLoopSkillAndAgentsBlockAgree(t *testing.T) {
+	_, _, skill := loopSkillParts(t)
+	block := LoopAgentsBlock()
+	// The skill is wrapped and the block is not: both are read without the line breaks.
+	flat := func(s string) string { return strings.Join(strings.Fields(s), " ") }
+	for _, same := range []string{
+		phrase("boundary"),
+		"A session ends and its context goes with it",
+		"because without it nobody can tell later whether the item still matters",
+		"done, sent to its home, or dropped",
+	} {
+		for what, text := range map[string]string{"skill": skill, "block": block} {
+			if !strings.Contains(flat(text), same) {
+				t.Errorf("the %s of the loop does not say %q", what, same)
+			}
+		}
+	}
+	explained := map[string]bool{}
+	for _, m := range textMentions(MentionLoopSkill, LoopSkillText()) {
+		explained[m.Command] = true
+		for _, f := range m.Flags {
+			explained[m.Command+" "+f] = true
+		}
+	}
+	for _, m := range textMentions(MentionLoopAgents, block) {
+		if !explained[m.Command] {
+			t.Errorf("the block names `%s`, the skill does not", m.Line)
+		}
+		for _, f := range m.Flags {
+			if !explained[m.Command+" "+f] {
+				t.Errorf("the block names `%s`, and the skill does not use %s", m.Line, f)
+			}
 		}
 	}
 }
@@ -295,6 +382,76 @@ func TestRulesFileIsTheSwitchForInit(t *testing.T) {
 	}
 }
 
+// The block in AGENTS.md follows the rules file like the skill and the hooks do: with the
+// file it is the loop's, without it the tracker's. The one is replaced by the other in
+// place, and the repository's own text around it stays.
+func TestAgentsBlockFollowsTheRulesFile(t *testing.T) {
+	if LoopAgentsBlock() == AgentsBlock() {
+		t.Error("the two blocks are the same text")
+	}
+	around := func(block string) string { return "# Agents\n\nUse tabs.\n\n" + block + "\n\n## More\n" }
+	for _, tt := range []struct {
+		name        string
+		rules, loop bool
+		want, other string
+	}{
+		{"no rules file", false, false, AgentsBlock(), LoopAgentsBlock()},
+		{"a rules file", true, false, LoopAgentsBlock(), AgentsBlock()},
+		{"--loop", false, true, LoopAgentsBlock(), AgentsBlock()},
+		{"--loop over a rules file", true, true, LoopAgentsBlock(), AgentsBlock()},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			for before, after := range map[string]string{
+				"":               tt.want + "\n",
+				around(tt.other): around(tt.want),
+			} {
+				files := map[string]string{}
+				if before != "" {
+					files[agentsPath] = before
+				}
+				if tt.rules {
+					files[brand.RulesFile()] = rules.Preset()
+				}
+				dir := repo(t, files)
+				install(t, Options{Root: dir, Loop: tt.loop})
+				if got := readFile(t, dir, agentsPath); got != after {
+					t.Errorf("AGENTS.md:\n%s\nwant:\n%s", got, after)
+				}
+			}
+		})
+	}
+
+	// Where init does not write the file, the text it hands over is the same choice.
+	t.Run("handed over to finish by hand", func(t *testing.T) {
+		dir := repo(t, map[string]string{brand.RulesFile(): rules.Preset()})
+		link(t, dir, "../outside.md", agentsPath)
+		a := action(t, install(t, Options{Root: dir}), agentsPath)
+		if a.Action != ActionSkipped || !strings.HasSuffix(a.Note, "\n"+LoopAgentsBlock()) {
+			t.Errorf("AGENTS.md reported as %+v, want the loop's block to add by hand", a)
+		}
+	})
+}
+
+// This repository uses its own setup, and what init wrote into it is committed. A session
+// here reads these files, so they follow the templates: after a change to one, build the
+// command and run `init` at the top of the repository.
+func TestThisRepositoryHasTheTextsOfInit(t *testing.T) {
+	root := moduleRoot(t)
+	skill, block := SkillText(), AgentsBlock()
+	if _, err := os.Stat(filepath.Join(root, brand.RulesFile())); err == nil {
+		skill, block = LoopSkillText(), LoopAgentsBlock()
+	}
+	for _, p := range []string{claudeSkillPath(), codexSkillPath()} {
+		if readFile(t, root, p) != skill {
+			t.Errorf("%s is not what init writes here; build the command and run `init`", p)
+		}
+	}
+	agents := readFile(t, root, agentsPath)
+	if out, _, err := addBlock(agents, block); err != nil || out != agents {
+		t.Errorf("the block in %s is not what init writes here (%v); build the command and run `init`:\n%s", agentsPath, err, agents)
+	}
+}
+
 // A repository that used the tracker goes on the loop by one more run, and back by
 // deleting the rules file and running again; --remove takes out everything init wrote,
 // the stop hook included, and leaves the rules file, which is the repository's.
@@ -314,7 +471,7 @@ func TestSwitchingToTheLoopAndBack(t *testing.T) {
 		codexSkillPath():   ActionUpdated,
 		claudeSettingsPath: ActionUpdated,
 		codexHooksPath:     ActionUnchanged,
-		agentsPath:         ActionUnchanged,
+		agentsPath:         ActionUpdated,
 	} {
 		if got[path] != want {
 			t.Errorf("going on the loop: %s is %s, want %s", path, got[path], want)
@@ -345,8 +502,8 @@ func TestSwitchingToTheLoopAndBack(t *testing.T) {
 		t.Fatal(err)
 	}
 	install(t, Options{Root: dir2})
-	if readFile(t, dir2, claudeSkillPath()) != SkillText() {
-		t.Error("without the rules file the skill is not the tracker's again")
+	if readFile(t, dir2, claudeSkillPath()) != SkillText() || readFile(t, dir2, agentsPath) != AgentsBlock()+"\n" {
+		t.Error("without the rules file the skill and the block are not the tracker's again")
 	}
 	// The stop hook stays in the settings: init adds entries and takes none out on an
 	// install. Without the rules file it does nothing, and --remove takes it out.

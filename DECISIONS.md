@@ -923,6 +923,14 @@ The skill, the plugin and `init`:
 - **`tq init --loop` writes the rules file**, and `init` in a repository that has the file
   writes the loop's skill in place of the tracker's and a Stop hook for Claude Code. The
   rules file is never rewritten and `--remove` leaves it: it is the repository's own.
+- **The block in `AGENTS.md` follows the rules file too** (issue 5). On the loop it says what
+  the loop's skill says, in three short paragraphs between the same markers, so that one
+  block takes the other's place. It asks for `tq prime` when no brief is in context: until
+  a person has trusted the Codex hooks, nothing else prints one. It says to sort before
+  the session stops and not that the harness asks, because Codex has no Stop hook. A
+  repository that was on the loop already gets the block with its next `tq init`.
+- **A test holds this repository's own skill and block to the templates**, as another does
+  for the plugin. After a change to a template, run `init` here from a fresh build.
 - **The hook entries `init` merges into settings files stay shell one-liners**, the Stop
   entry included. `init` finds its own entries again by their command text, and changing
   the form would mean telling old entries from new in files other tools write too. That

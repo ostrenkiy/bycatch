@@ -10,9 +10,9 @@ been run with the loop.
 
 `tq init` writes files into the repository for Codex, with or without the loop: two hooks in
 `.codex/hooks.json`, allow rules in `.codex/rules/tq.rules`, the skill in `.agents/skills/tq/`
-and a block in `AGENTS.md`. On the loop a Codex session therefore gets the brief and the loop's
-skill. It is not asked to sort at the end of a turn, and the block in `AGENTS.md` still describes
-the tracker ([issue 5](https://github.com/ostrenkiy/tq/issues/5)).
+and a block in `AGENTS.md`. On the loop a Codex session therefore gets the brief, the loop's
+skill and a block that says to sort before the session stops. It is not asked to at the end of a
+turn.
 
 All the logic is in `tq`, and it serves Codex already. Fed by hand with the fields Codex
 documents, `tq hook stop --harness codex` answers `{"decision":"block","reason":…}`, which is what

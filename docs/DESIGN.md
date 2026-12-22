@@ -1136,21 +1136,22 @@ goes to the server and `sort` says that there is no buffer.
 
 `tq init --loop` writes the rules file from the preset when there is none and never rewrites
 one that is there. In a repository that has the file, `init`, with or without `--loop`, departs
-from the table in section 9 in two things:
+from the table in section 9 in three things:
 
 - both skill files hold the loop's skill in place of the tracker's;
-- `.claude/settings.json` gets a `Stop` hook beside the other two, with a timeout of 10 s.
+- `.claude/settings.json` gets a `Stop` hook beside the other two, with a timeout of 10 s;
+- the block in `AGENTS.md` is about noting and sorting leftovers. It says what the loop's skill
+  says in fewer words, and still asks for `tq prime` when no brief is in context.
 
-The Codex hooks and the allow rules are the same as without the loop. So is the block in
-`AGENTS.md`, which still speaks of the tracker (`PROBLEMS.md`). `sort` is not pre-allowed
+The Codex hooks and the allow rules are the same as without the loop. `sort` is not pre-allowed
 (section 9): Claude Code, in its default mode, asks before each one, and init's last lines say
 how a person allows it for their own sessions. A session may still ask in words before it opens
 an issue.
 
 To leave the loop, the rules file is deleted and `tq init` run again, which brings the
-tracker's skill back. The `Stop` entry stays in the settings and does nothing there. Items that
-were still unsorted stay in the buffer, and no command shows them until the rules file is back.
-`tq init --remove` leaves the rules file.
+tracker's skill and its block in `AGENTS.md` back. The `Stop` entry stays in the settings and
+does nothing there. Items that were still unsorted stay in the buffer, and no command shows them
+until the rules file is back. `tq init --remove` leaves the rules file.
 
 ### The rules file and the kinds
 
