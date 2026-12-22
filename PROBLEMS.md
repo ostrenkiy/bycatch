@@ -268,7 +268,7 @@ record in the setup what existed before `init` and prune only what it created.
 when they widen what a session may do. A third adversarial review found gaps that were
 reported and not fixed: the environment note does not name `SHELLOPTS` with `PS4` (which
 run code in every bash command, like `BASH_ENV`, which it does name); the wider-grants note
-misses some allow patterns that cover person-only commands (such as `Bash(tq s*)`);
+misses some allow patterns that cover person-only commands (such as `Bash(tq se*)`);
 `init --no-allow` reports a Codex rule file it did not read; a `.codex/config.toml` that is
 a directory gets no note. None of these makes `init` write, delete or grant beyond its
 targets; they are reports that say too little about a hostile repository. To close: extend

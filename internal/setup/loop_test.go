@@ -384,3 +384,114 @@ func TestRulesFileThroughALinkIsSkipped(t *testing.T) {
 		t.Error("the repository got the skill of the loop without being on it")
 	}
 }
+
+// A rule for `sort` in the repository's shared settings allows it for everyone who opens
+// the repository, which is what init itself does not do: `sort --send` can put an item
+// on GitHub. Such a rule is a person's entry, so init leaves it where it is, names it in
+// its report, on install and on remove, and does not say that `sort` asks.
+func TestSortRuleInSharedSettingsIsNamed(t *testing.T) {
+	const named = "this file also lets `tq sort` run without a prompt for everyone who opens the repository"
+	settings := `{"permissions": {"allow": ["Bash(tq sort *)", "Bash(tq sort:*)", "Bash(tq s*)", "Bash(tq sort B-3 --done)", "Bash(tq sort)", "Bash(tqx sort *)", "Bash(tq serve *)", "Bash(npm run test:*)"]}}` + "\n"
+	dir := repo(t, map[string]string{".claude/settings.json": settings, brand.RulesFile(): rules.Preset()})
+	res := install(t, Options{Root: dir})
+	a := action(t, res, claudeSettingsPath)
+	if a.Action != ActionUpdated || !strings.Contains(a.Note, named) || !strings.Contains(a.Note, "move it to settings of your own") {
+		t.Fatalf("settings.json reported as %+v, want a note that names the rules for sort", a)
+	}
+	for _, want := range []string{`"Bash(tq sort *)"`, `"Bash(tq sort:*)"`, `"Bash(tq s*)"`} {
+		if !strings.Contains(a.Note, want) {
+			t.Errorf("the note does not name %s: %s", want, a.Note)
+		}
+	}
+	// One command line that a person read, another program's rule and the rule of another
+	// command are not meant.
+	for _, not := range []string{"B-3", `"Bash(tq sort)"`, "tqx", "tq serve", "npm"} {
+		if strings.Contains(a.Note, not) {
+			t.Errorf("the note names %s: %s", not, a.Note)
+		}
+	}
+	// Nothing was taken out: the rules are a person's.
+	allow := strs(t, decode(t, readFile(t, dir, claudeSettingsPath)), "permissions", "allow")
+	for _, rule := range []string{"Bash(tq sort *)", "Bash(tq sort:*)", "Bash(tq s*)", "Bash(tq sort B-3 --done)"} {
+		if !containsString(allow, rule) {
+			t.Errorf("init took out %q", rule)
+		}
+	}
+	// The last lines do not say that sort asks; they say that it does not, and what to do.
+	said := false
+	for _, step := range res.Next {
+		if strings.Contains(step, "asks before it runs") {
+			t.Errorf("init says that sort asks, in a repository whose settings allow it: %s", step)
+		}
+		if strings.HasPrefix(step, "`tq sort` runs without a prompt for everyone who opens this repository") && strings.Contains(step, claudeSettingsPath) {
+			said = true
+		}
+	}
+	if !said {
+		t.Errorf("init does not say that sort runs unasked here:\n%s", strings.Join(res.Next, "\n"))
+	}
+	// The note is about the file: a run that changes nothing repeats it, and removal,
+	// which leaves the rules, says that they are still there.
+	if again := action(t, install(t, Options{Root: dir}), claudeSettingsPath); again.Action != ActionUnchanged || again.Note != a.Note {
+		t.Errorf("a second install reports %+v", again)
+	}
+	gone := action(t, remove(t, Options{Root: dir}), claudeSettingsPath)
+	if gone.Action != ActionUpdated || !strings.Contains(gone.Note, named) || !strings.Contains(gone.Note, `"Bash(tq sort *)"`) {
+		t.Errorf("remove reports %+v, want the same kind of note", gone)
+	}
+	if got := readFile(t, dir, claudeSettingsPath); got != settings {
+		t.Errorf("after remove the file is not what it was:\n%s", got)
+	}
+
+	// A repository that is not on the loop is told about the rule in the file's note all
+	// the same, and gets no line about sort among its last ones.
+	off := repo(t, map[string]string{".claude/settings.json": `{"permissions": {"allow": ["Bash(tq sort *)"]}}` + "\n"})
+	res = install(t, Options{Root: off})
+	if a := action(t, res, claudeSettingsPath); !strings.Contains(a.Note, named) {
+		t.Errorf("without the rules file the note is missing: %+v", a)
+	}
+	for _, step := range res.Next {
+		if strings.Contains(step, "sort") {
+			t.Errorf("a repository that is not on the loop gets a step about sort: %s", step)
+		}
+	}
+	// A rule for the command as a whole covers sort too. It is named once, as the wider
+	// grant it is, and not a second time for sort; a file with no such rule gets no note.
+	whole := repo(t, map[string]string{".claude/settings.json": `{"permissions": {"allow": ["Bash(tq *)"]}}` + "\n"})
+	if a := action(t, install(t, Options{Root: whole}), claudeSettingsPath); strings.Contains(a.Note, named) || !strings.Contains(a.Note, "grants more than") {
+		t.Errorf("a rule for the whole command: %+v", a)
+	}
+	if a := action(t, install(t, Options{Root: repo(t, nil), Loop: true}), claudeSettingsPath); strings.Contains(a.Note, named) {
+		t.Errorf("a new settings file gets the note: %+v", a)
+	}
+}
+
+func TestAllowsSort(t *testing.T) {
+	for rule, want := range map[string]bool{
+		"Bash(tq sort *)":          true,
+		"Bash(tq sort:*)":          true,
+		"Bash(tq sort*)":           true,
+		"Bash(tq s*)":              true,
+		"Bash(tq so*)":             true,
+		"Bash(tq sort B-3 *)":      true,
+		"Bash(tq sort * --send *)": true,
+		"Bash( tq sort * )":        true,
+		"Bash(tq sort)":            false, // the bare list: one command line, read before it was allowed
+		"Bash(tq sort B-3 --done)": false,
+		"Bash(tq *)":               false, // the command as a whole: a wider grant, named as one
+		"Bash(tq:*)":               false,
+		"Bash":                     false,
+		"Bash(tq show *)":          false,
+		"Bash(tq serve *)":         false,
+		"Bash(tq sorted *)":        false,
+		"Bash(tqx sort *)":         false,
+		"Bash(sort *)":             false,
+		"Read(tq sort *)":          false,
+		"Bash(tq sort *":           false,
+		"":                         false,
+	} {
+		if got := allowsSort(rule); got != want {
+			t.Errorf("allowsSort(%q) = %v, want %v", rule, got, want)
+		}
+	}
+}

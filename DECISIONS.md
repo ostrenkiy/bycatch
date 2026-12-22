@@ -936,8 +936,10 @@ The skill, the plugin and `init`:
   a secret as an issue with no prompt on the way. So `init` writes no rule for `sort` into
   the repository, for either harness, and says in its last lines how a person lets their
   own sessions sort unasked: `"Bash(tq sort *)"` in `permissions.allow` of their own
-  Claude Code settings. Sending as a command of its own, which alone would ask, is a
-  design for after the trial.
+  Claude Code settings. A rule of that kind in the repository's shared settings allows
+  `sort` for everyone who opens it; `init` leaves it there, since a person wrote it,
+  names it in its report, and then does not say that `sort` asks. Sending as a command
+  of its own, which alone would ask, is a design for after the trial.
 
 What v1 keeps:
 

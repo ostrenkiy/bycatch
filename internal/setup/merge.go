@@ -314,13 +314,9 @@ func wholeCommand(rule string) bool {
 	if rule == "Bash" {
 		return true
 	}
-	pattern, ok := strings.CutPrefix(rule, "Bash(")
-	if !ok || !strings.HasSuffix(pattern, ")") {
+	pattern, ok := bashPattern(rule)
+	if !ok {
 		return false
-	}
-	pattern = strings.TrimSpace(strings.TrimSuffix(pattern, ")"))
-	if head, ok := strings.CutSuffix(pattern, ":*"); ok {
-		pattern = head + " *"
 	}
 	star := strings.IndexByte(pattern, '*')
 	if star < 0 {
@@ -329,6 +325,72 @@ func wholeCommand(rule string) bool {
 	// Everything up to the first star is the start of the command line, and nothing but
 	// stars follows.
 	return strings.HasPrefix(brand.Name+" ", pattern[:star]) && strings.Trim(pattern[star:], "* ") == ""
+}
+
+// bashPattern is the command pattern of a Bash allow rule, with the older spelling
+// `name:*` written as `name *`.
+func bashPattern(rule string) (pattern string, ok bool) {
+	pattern, ok = strings.CutPrefix(rule, "Bash(")
+	if !ok || !strings.HasSuffix(pattern, ")") {
+		return "", false
+	}
+	pattern = strings.TrimSpace(strings.TrimSuffix(pattern, ")"))
+	if head, ok := strings.CutSuffix(pattern, ":*"); ok {
+		pattern = head + " *"
+	}
+	return pattern, true
+}
+
+// allowsSort reports whether an allow rule lets `sort` run with arguments nobody has
+// seen: `Bash(tq sort *)`, the same in its other spellings, and a pattern that covers
+// it among other commands, such as `Bash(tq s*)`. A rule for the command as a whole
+// covers it too, and is wholeCommand's to name. A rule without a star is one command
+// line that a person read before they allowed it, and is not meant.
+//
+// init writes no rule for `sort`, because `sort --send` can put an item on GitHub: what
+// leaves the machine unasked is for each person to allow in settings of their own. A
+// rule in the repository's shared settings allows it for everyone who opens the
+// repository, so init names it (sortNote), as it names the grants that are wider than
+// its own. Like that reading, this one is a help to whoever reads the report, not a
+// review of the settings file.
+func allowsSort(rule string) bool {
+	if wholeCommand(rule) {
+		return false
+	}
+	pattern, ok := bashPattern(rule)
+	if !ok {
+		return false
+	}
+	star := strings.IndexByte(pattern, '*')
+	if star < 0 {
+		return false
+	}
+	// What stands before the first star is the start of the command line: the rule
+	// covers `sort` when that start leads into `<name> sort ` or goes on from it.
+	fixed, sort := pattern[:star], brand.Cmd("sort")+" "
+	return strings.HasPrefix(sort, fixed) || strings.HasPrefix(fixed, sort)
+}
+
+// sortGrants lists the allow rules of a Claude Code settings file that let `sort` run
+// without a prompt (allowsSort).
+func sortGrants(settings []byte) []string {
+	d, err := openJSON(settings)
+	if err != nil {
+		return nil
+	}
+	var grants []string
+	lists, _ := d.reach(allowPath...)
+	for _, list := range lists {
+		if list.kind != jsonArray {
+			continue
+		}
+		for _, item := range list.kids {
+			if item.kind == jsonString && allowsSort(item.text) {
+				grants = append(grants, item.text)
+			}
+		}
+	}
+	return grants
 }
 
 // beyondStore reports whether a path of the sandbox list lets a command write more of a

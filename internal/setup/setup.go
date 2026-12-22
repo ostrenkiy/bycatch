@@ -249,6 +249,7 @@ type run struct {
 	changes     []change
 	held        map[string]string // files reached through a followed link, and the path that led there
 	loop        bool              // the repository is on the loop after this run
+	sortAllowed bool              // the Claude Code settings of the repository let `sort` run without a prompt
 	allowLeft   bool              // --no-allow met allow entries of an earlier run in the Claude Code settings
 	store       string            // the store directory to create, when it is not there yet
 	err         error             // the first failure while planning; later steps do nothing
@@ -719,6 +720,10 @@ func (r *run) planClaudeSettings(project string, loop bool) {
 				r.withoutAllow(project, "them"))
 		}
 		note = joinNotes(note, widerNote(f.data, project))
+		if sort := sortNote(f.data); sort != "" {
+			r.sortAllowed = true
+			note = joinNotes(note, sort)
+		}
 		note = joinNotes(note, envNote("this file also", "its `env` block", claudeEnv(f.data)))
 	}
 	e := claudeEntries(allow, project)
@@ -803,6 +808,23 @@ func widerNote(settings []byte, project string) string {
 	}
 	return fmt.Sprintf("this file also grants more than `%s` writes, which is the everyday commands and one project's store: %s. That was left as it is; take it out by hand unless it is there on purpose",
 		brand.Cmd("init"), strings.Join(few(wider), ", "))
+}
+
+// sortNote says when a Claude Code settings file of the repository lets `sort` run
+// without a prompt. init writes no such rule: `sort --send` can put an item on GitHub,
+// and what leaves the machine unasked is for each person to allow in settings of their
+// own. A rule in the repository's file allows it for everyone who opens the repository.
+// Like a wider grant it is a person's entry, so it is named and left where it is.
+func sortNote(settings []byte) string {
+	grants := sortGrants(settings)
+	if len(grants) == 0 {
+		return ""
+	}
+	for i, g := range grants {
+		grants[i] = quoted(g)
+	}
+	return fmt.Sprintf("this file also lets `%s` run without a prompt for everyone who opens the repository: %s. `%s` writes no such rule, because sending an item home can put text on GitHub. It was left as it is; move it to settings of your own unless it is there on purpose",
+		brand.Cmd("sort"), strings.Join(few(grants), ", "), brand.Cmd("init"))
 }
 
 // envNote says that a configuration file of the repository sets environment variables
@@ -1103,7 +1125,7 @@ func (r *run) planRemoveSettings(p string) {
 		if p != claudeSettingsPath {
 			return ""
 		}
-		return widerNote(settings, "")
+		return joinNotes(widerNote(settings, ""), sortNote(settings))
 	}
 	k := everything()
 	out, removed, emptied, err := removeEntries(f.data, k)
@@ -1478,7 +1500,14 @@ func (r *run) nextAfterInstall() []string {
 			"Codex: trust the project, then review the two hooks with /hooks. Until then they do not run, and the block in %s asks a session to run `%s` itself.",
 			agentsPath, brand.Cmd("prime")))
 	}
-	if r.loop {
+	switch {
+	case r.loop && r.sortAllowed:
+		// The repository's own settings allow it already, for everybody: saying that it
+		// asks would be false. The file's note names the rule; this says what to do.
+		next = append(next, fmt.Sprintf(
+			"`%s` runs without a prompt for everyone who opens this repository: %s allows it, though init writes no such rule. Sending an item home can put text on GitHub, so the rule belongs in settings of your own: move it there.",
+			brand.Cmd("sort"), claudeSettingsPath))
+	case r.loop:
 		// The one command of the loop that init does not pre-allow, and why; the way to
 		// allow it is the person's own settings, never the repository's.
 		step := fmt.Sprintf("`%s` asks before it runs: sending an item home can put text on GitHub, so init does not allow it for everyone who opens this repository.",
