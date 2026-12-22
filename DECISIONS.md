@@ -978,3 +978,9 @@ the module graph, MPL-2.0 on a test-only dependency of the driver's libc, is not
 into the binary. `init` reads TOML with a small reader of its own: the library's cost grows
 faster than its input on hostile files, and init reads files from repositories it does not
 trust.
+
+## Noted in sessions
+
+- **2026-12-22 · Switch to the loop without the week-long tally of repeated decisions**
+  Waiting a week for the tally would hold up the trial.
+  Owner: ostrenkiy

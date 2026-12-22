@@ -25,10 +25,9 @@ kinds). The [master doc](https://claude.ai/artifact/SVx6spjjXPRQTfToJ21fBb) defi
 - **This repository is on the loop** (2026-12-22), through `tq init --loop`; its decisions go
   to `DECISIONS.md`. The numbers from before the switch are in
   [context-health/baseline-2026-12-22.md](context-health/baseline-2026-12-22.md).
-- **Scenarios 1 and 2 were run by hand** in real sessions here (2026-12-22), and both held.
-  What they showed is in `PROBLEMS.md` under "The loop".
-- **Still open: the rest of step 6 and step 7.** Scenario 5 by hand in a real session in this
-  repository, then the README, the note on Codex and the check against "Done when".
+- **Step 6, the runs by hand, is done** (2026-12-22). Scenarios 1, 2 and 5 were run in real
+  sessions here, and all three held. What they showed is in `PROBLEMS.md` under "The loop".
+- **Still open: step 7.** The README, the note on Codex and the check against "Done when".
 - **The trial is this repository**, not ai-agent-platform (owner, 2026-12-22). A baseline
   was recorded in ai-agent-platform on 2026-12-21 (`docs/context-health/` there) and stays
   as a record; this repository has a short one of its own.

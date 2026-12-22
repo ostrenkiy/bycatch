@@ -56,8 +56,8 @@ To close: run one Claude Code session on a Windows machine without Git Bash.
 and this repository was put on the loop the same day. The nine scenarios of the handoff run
 as tests of the built binary (`test/scenario/loop_s1_…` to `loop_s9_…`) and pass on Windows
 and, cross-compiled, under WSL 2. The tests drive the hooks with the JSON the hooks
-reference describes. Two of the three to be run by hand were run in this repository on
-2026-12-22, with Claude Code 2.1.354 and the hooks from `tq init`:
+reference describes. The three to be run by hand were run in this repository on
+2026-12-22, with Claude Code 2.1.354 and 2.1.355 and the hooks from `tq init`:
 
 - **Scenario 1**, by the owner in the desktop app. The session noted three leftovers and was
   asked once, at the end of its turn. It did the first (B-1, a rewrap), gave the other two a
@@ -68,7 +68,11 @@ reference describes. Two of the three to be run by hand were run in this reposit
 - **Scenario 2**, in a terminal. The session noted two leftovers, and the owner closed its
   tab while it ran `sleep 120`: neither the Stop hook nor the session-end hook left anything
   in the buffer. The brief of the next session listed both notes, with their age. That next
-  session was a headless one (`claude -p`, 2.1.355), and its end was recorded.
+  session was a headless one (`claude -p`), and its end was recorded.
+- **Scenario 5**, in a headless session. A decision went to "Noted in sessions" in
+  `DECISIONS.md` with its owner, reason and date. A fact sent without a doc was refused and
+  stayed in the buffer. Asked by the Stop hook, the session left it there and said why: it had
+  been told to name no doc. The hook's question did not mention `--to`, which a fact needs.
 
 Not verified:
 
@@ -76,10 +80,11 @@ Not verified:
   the program as a bare `tq` with an `args` list; the hooks reference (read on 2026-12-22)
   says such a hook is started directly with no shell and, on Windows, needs a real `.exe`,
   and does not say whether a bare name is looked up on PATH there.
-- Whether sessions that are asked by the Stop hook sort, as a rule. The one that was asked
-  sorted what it could do by itself and left two items until the owner answered; with no
-  answer they would have stayed unsorted. The text of the question and the moment it comes
-  are the handoff's two experiments; nothing but a default has been chosen.
+- Whether sessions that are asked by the Stop hook sort, as a rule. Two were asked. One sorted
+  what it could do by itself and left two items until the owner answered; the other left its
+  one item, as its instructions had it. With no answer both would have left something in the
+  buffer. The text of the question and the moment it comes are the handoff's two
+  experiments; nothing but a default has been chosen.
 - What the GitHub adapter does when the real `gh` (2.93.0) fails. Two issues were made with
   it; of its failures only the message for a directory without a repository was read. How
   the others are told apart (not signed in, no network, a label that does not exist, issues
@@ -88,12 +93,10 @@ Not verified:
 - The eleven statements of the handoff's "Done when", as a whole: they are checked in the
   plan's step 7. The second, scenarios 1 to 9 as automated tests on both systems, holds: the
   workflow passed with them on `ubuntu-latest` and `windows-latest` in pull request 3.
-- This repository's own rules file in use. It is the preset with one change: decisions go to
-  the section "Noted in sessions" of `DECISIONS.md`. In a scratch clone, with the hook
-  commands of `.claude/settings.json` run by hand, a decision landed in that section, and a
-  fact without a doc was refused and kept.
+- `tq sort --drop` by a session of its own accord. In these runs nothing was dropped but the
+  test notes, afterwards.
 
-To close: scenario 5 by hand in a session here (the rest of the plan's step 6).
+To close: the plan's step 7, and the two weeks of the trial.
 
 **Codex: one `codex exec` session run; the interactive path is not.** On 2026-12-12 one
 session ran with the CLI bundled in the ChatGPT desktop app (0.173.0-alpha; there is no
