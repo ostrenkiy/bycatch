@@ -1,9 +1,10 @@
 # tq design
 
-How tq v1 is built: the architecture, the data model, the exact meaning of each rule and
-each command. `docs/SPEC.md` says what the product must do and wins any conflict;
-`DECISIONS.md` lists where this design departs from it and why. The code contract lives in
-two files that this document explains rather than repeats:
+How tq is built: the architecture, the data model, the exact meaning of each rule and each
+command. Sections 1 to 10 describe the tracker (v1) and what the loop shares with it; section
+11 describes the loop. For the tracker `docs/SPEC.md` says what the product must do and wins any
+conflict; `DECISIONS.md` lists where this design departs from it and why. The code contract
+lives in two files that this document explains rather than repeats:
 
 - `internal/api/api.go` — every operation's arguments and result, the error classes and exit codes
 - `internal/store/schema.sql` — tables, indexes and the documented views
@@ -23,13 +24,18 @@ internal/client   Client interface; Local (in-process core) and HTTP implementat
 internal/server   `tq serve`: bearer auth, routing to Hub.Dispatch
 internal/project  .tq.toml discovery, configuration and environment, data directory, identity,
                   the record of attached repositories
-internal/setup    `tq init` / `--remove`: embedded skill, hooks and AGENTS.md templates
+internal/setup    `tq init` / `--remove`: embedded skills, hooks and AGENTS.md templates
+internal/buffer   the loop: the buffer contract and its SQLite file (section 11)
+internal/rules    the loop: reads the rules file, holds the preset of kinds
+internal/home     the loop: the contract for homes; markdown and github below it are the adapters
+internal/loop     the loop: what happens to a leftover, behind the command line
+internal/health   `tq health`: the rules and the score; an adapter for each store below it
 internal/cli      argument parsing, help, the sanitising writer, text and JSON rendering, exit codes
 internal/seed     writes a realistic backlog of any size straight into a store (bench, tests)
 internal/tqtest   test harness: build the binary once, run it as an actor, both modes, fake clock
 ```
 
-One code path for both modes:
+One code path for both modes of the tracker:
 
 ```
 cli command ── builds api.XArgs ──► client.Call(ctx, op, args, &result)
@@ -46,20 +52,23 @@ or the wall clock directly.
 
 Dependency rules (tests enforce each):
 
-- No package of this module among `api`, `store`, `rank`, `core`, `seed`, `setup` and
-  `project` imports `net`, `net/http` or `os/exec`, and `net/http` is in none of their
-  import closures. The SQLite driver links `net` and `os/exec` into `store` (and so into
-  `core` and `seed`) through its C runtime; that is the driver's own code. Only `server`,
-  `client` (HTTP) and the digest push in `cli` touch the network; only `tqtest` starts
-  processes.
+- No package of this module among `api`, `store`, `rank`, `core`, `seed`, `setup`, `project`,
+  `health`, `buffer`, `rules`, `loop`, `home` and `home/markdown` imports `net`, `net/http` or
+  `os/exec`, and `net/http` is in none of their import closures. The SQLite driver links `net`
+  and `os/exec` into `store` (and so into what uses it) through its C runtime; that is the
+  driver's own code. Only `server`, `client` (HTTP) and the digest push in `cli` touch the
+  network. One package of the binary starts a process, `home/github`, which runs `gh`, and only
+  `cli` imports it. Outside the binary `tqtest` and the corpus runner start processes.
 - `core` imports `api`, `store`, `rank`, `clock`, `brand`. `cli` imports `api`, `client`,
-  `project`, `setup`, `server` (for `serve`), `clock`, `brand` and never `core` or `store`:
-  the local client owns those, and gives `version` the schema version.
+  `project`, `setup`, `server` (for `serve`), `clock`, `brand`, and for the loop and the health
+  check `loop`, `buffer`, `rules`, `home`, `health` and their adapters; it never imports `core`
+  or `store`: the local client owns those, and gives `version` the schema version.
 - Third-party modules: `modernc.org/sqlite` (driver), `github.com/spf13/pflag` (flags after
   positional arguments), `github.com/BurntSushi/toml` (`.tq.toml`, read by `project` under a
-  4 KiB cap), and `golang.org/x/sys` (terminal detection). `setup` reads TOML with a linear
-  reader of its own and uses the library only in its tests, because the library's cost grows
-  faster than the input on hostile files. Nothing else without a line in `DECISIONS.md`.
+  4 KiB cap, and `.tq.rules.toml`, read by `rules` under one of 8 KiB), and `golang.org/x/sys`
+  (terminal detection). `setup` reads TOML with a linear reader of its own and uses the
+  library only in its tests, because the library's cost grows faster than the input on hostile
+  files. Nothing else without a line in `DECISIONS.md`.
 - The name: `brand.Name = "tq"` is the single constant. The environment prefix (`TQ_`), the
   project file (`.tq.toml`), the data directory, the store file, the skill name and the
   marker comments derive from it. Commands shown to users in hints and suggestions are
@@ -655,12 +664,10 @@ also accepted before it. Every command takes `--json` and `--help`. List command
 | `hook` | `session-start \| stop \| session-end --harness NAME` (hook JSON on stdin) |
 | `version` | |
 
-`sort`, `add --kind`, `init --loop` and `hook stop` belong to the loop of slice one, which
-this document does not describe yet: a repository with `.tq.rules.toml` in its root notes
-leftovers in a buffer beside the store (`buffer.db`) and sorts them from there, and `add`
-files no task in it. `docs/slice-one-plan.md` says what the loop is and
-`DECISIONS.md`, "Context health, slice one", what was chosen while it was built. Without
-the rules file every command does what the rest of this document says.
+`sort`, `add --kind`, `init --loop` and `hook stop` belong to the loop (section 11). Where the
+repository is on it, `add` notes a leftover and files no task. Without the rules file every
+command does what sections 2 to 10 say. `health` is described in `docs/tracker.md`, "Backlog
+health check".
 
 Durations accept Go syntax plus `d` for days (`36h`, `3d`). `--because` and `--reason` are
 aliases of each other on `reopen` and `cancel`, and both accept the text as a positional.
@@ -901,7 +908,7 @@ resolves; on a store failure or an unattached repository prints one factual line
 the reason; refuses to act without a `session_id`; identical state gives identical bytes.
 On resume the claims line names the tasks taken back. It gives itself 8 s, less than the
 10 s the harness allows. With `--json` it prints the operation's result, or the error
-document, and still exits 0.
+document, and still exits 0. On the loop the leftovers stand above this text (section 11).
 
 ### `tq hook session-end --harness claude-code|codex`
 
@@ -927,6 +934,8 @@ listing what `show`, `claim --next`, `add`, `done`, `groom` do, as facts. No sec
 no imperatives, no headings such as "instructions", no colour, no absolute paths.
 
 ### What `tq init` writes (and `--remove` takes out)
+
+The table is for a repository that is not on the loop; section 11 says what differs on it.
 
 | Path | Content | Rule |
 | --- | --- | --- |
@@ -1013,25 +1022,26 @@ instead of failing halfway.
 
 The skill, the Codex skill and the AGENTS.md block are generated from one embedded source.
 The same source also produces an installable Claude Code plugin tree under `plugin/`
-(`.claude-plugin/plugin.json`, `hooks/hooks.json`, `skills/tq/SKILL.md`), listed by a
-marketplace file at the repo root (`.claude-plugin/marketplace.json`, source `./plugin`),
-for people who prefer a user-level install; a test keeps the committed tree identical to
-the generated one (`make plugin` regenerates it), and the plugin's version is a hash of its
-content. Installing both the plugin and the project hooks would run every hook twice; the
-README says to pick one, and init notes it when the settings file enables the plugin.
+(`.claude-plugin/plugin.json`, `hooks/hooks.json`, `skills/tq/SKILL.md`), which carries the
+loop's skill and hooks (section 11). It is listed by a marketplace file at the repo root
+(`.claude-plugin/marketplace.json`, source `./plugin`), for people who prefer a user-level
+install; a test keeps the committed tree identical to the generated one (`make plugin`
+regenerates it), and the plugin's version is a hash of its content. Installing both the
+plugin and the project hooks would run every hook twice; `docs/tracker.md` says to pick one,
+and init notes it when the settings file enables the plugin.
 
 ### The skill
 
-One file, at most 60 lines, frontmatter `name` and `description` only (so both harnesses and
-the Agent Skills standard accept it, and Claude Code loads it without a permission prompt).
-The body covers what the spec lists, each as a statement with its reason, plus a short part
-on working a task (claim, done with outcome and evidence, the handoff note, expiry, lessons)
-and one sentence saying that the harness lets a command run freely only as a whole command
-line. It shows `tq` commands on their own: no pipes, redirects, `&&` chains or variable
-prefixes, because those defeat the allow rules of both harnesses. A test lints it: no
-emphasis words or all-caps rules, no role or persona lines, no numbered required sequences,
-every command and flag it names exists in the binary, and the two copies and the AGENTS.md
-block agree.
+The tracker's skill is one file, at most 60 lines, frontmatter `name` and `description` only
+(so both harnesses and the Agent Skills standard accept it, and Claude Code loads it without
+a permission prompt). On the loop the loop's skill takes its place (section 11). The body
+covers what the spec lists, each as a statement with its reason, plus a short part on working
+a task (claim, done with outcome and evidence, the handoff note, expiry, lessons) and one
+sentence saying that the harness lets a command run freely only as a whole command line. It
+shows `tq` commands on their own: no pipes, redirects, `&&` chains or variable prefixes,
+because those defeat the allow rules of both harnesses. A test lints it: no emphasis words or
+all-caps rules, no role or persona lines, no numbered required sequences, every command and
+flag it names exists in the binary, and the two copies and the AGENTS.md block agree.
 
 ## 10. Tests
 
@@ -1060,7 +1070,8 @@ block agree.
   `TestDuplicateEval` prints recall and false-positive rate for both (pair protocol: one
   store holding every stored task, each report asked alone), and then a replay: the
   fixture's distinct tasks filed one by one into an empty store, in file order and three
-  shuffled orders, where every stop is a wrong one. The README records the held-out numbers.
+  shuffled orders, where every stop is a wrong one. `docs/tracker.md` records the held-out
+  numbers.
 - **Benchmark** (`test/bench`): `internal/seed` writes 10,000-task stores with parents,
   blockers, questions, notes and events in realistic proportion, half of them live and all
   of them live. `TestLatency` runs `prime` (of a new session and of one holding claims),
@@ -1088,3 +1099,185 @@ Every actor directory holds the same `.tq.toml` and is attached to the backlog;
 `TQ_PROJECT` is left unset; processes get a fixed environment and inherit nothing; in
 served mode the server process reads the same clock file and is started with
 `--allow-query`. `TQ_TEST_BIN` points the harness at a prebuilt binary.
+
+## 11. The loop
+
+The loop is what a repository opts in to so that what a session leaves behind does not pile up.
+A leftover is noted in a buffer beside the store, the session is asked once at the end of a
+turn to sort it, each item is done, sent to its home or dropped, and the next session's brief
+lists what is still unsorted. It was built beside the tracker as slice one:
+`docs/slice-one-plan.md` is the plan, and `DECISIONS.md`, "Context health, slice one", says
+what was chosen while it was built and why.
+
+```
+$ tq add "Login test fails about 1 run in 10" --why "Seen twice today; it blocks merges."
++ B-1 noted, unsorted
+$ tq add "Sessions expire after 30 minutes" --why "Ana chose it: a longer one failed the audit." --kind decision
++ B-2 noted as a decision, unsorted
+$ tq sort B-1 --send --kind task --owner ana --done-when "go test -count=50 ./auth passes"
++ B-1 sent to https://github.com/acme/webapp/issues/12
+$ tq sort B-2 --send --owner ana
++ B-2 sent to docs/decisions.md:3
+```
+
+(A stand-in for `gh` gave the address of the issue.)
+
+The loop does not go through the client or the core. `add` and `sort` branch off in the command
+line before a client is asked, `prime` and `hook` read the buffer beside the tracker's operation,
+and `internal/loop` holds what they share. The buffer never reaches a server, the tracker's
+store keeps schema version 1, and no operation of sections 3 to 6 knows of the loop.
+
+### The switch
+
+A repository is on the loop while `.tq.rules.toml` lies beside its project file. Anything of
+that name counts, a file that cannot be read included: `add`, `sort` and `prime` then stop with
+the reason, and nothing falls back to the tracker. With `TQ_SERVER` set the loop is off: `add`
+goes to the server and `sort` says that there is no buffer.
+
+`tq init --loop` writes the rules file from the preset when there is none and never rewrites
+one that is there. In a repository that has the file, `init`, with or without `--loop`, departs
+from the table in section 9 in three things:
+
+- both skill files hold the loop's skill in place of the tracker's;
+- `.claude/settings.json` gets a `Stop` hook beside the other two, with a timeout of 10 s;
+- the block in `AGENTS.md` is about noting and sorting leftovers. It says what the loop's skill
+  says in fewer words, and still asks for `tq prime` when no brief is in context.
+
+The Codex hooks and the allow rules are the same as without the loop. `sort` is not pre-allowed
+(section 9): Claude Code, in its default mode, asks before each one, and init's last lines say
+how a person allows it for their own sessions. A session may still ask in words before it opens
+an issue.
+
+To leave the loop, the rules file is deleted and `tq init` run again, which brings the
+tracker's skill and its block in `AGENTS.md` back. The `Stop` entry stays in the settings and
+does nothing there. Items that were still unsorted stay in the buffer, and no command shows them
+until the rules file is back. `tq init --remove` leaves the rules file.
+
+### The rules file and the kinds
+
+Every item has at most one kind until it is sorted and exactly one when it is kept. The kinds
+are not in the code: they are tables of the rules file, `[kinds.NAME]`, and the code knows only
+the four homes a kind can name. The preset (`internal/rules/preset.toml`) has eight:
+
+| Kind | `home` in the preset | What `tq sort --send` does |
+| --- | --- | --- |
+| task | `github-issues`, `needs = ["done-when"]` | makes an issue |
+| decision | `markdown`, `docs/decisions.md` | adds an entry to that file |
+| idea | `markdown`, `docs/ideas.md` | adds an entry to that file |
+| fact | `markdown`, no path | adds an entry to the doc named with `--to`; refused without one |
+| question | `buffer` | keeps it in the buffer until a person answers |
+| rule, procedure, plan | `agent` | refuses, and says to put it in its `place` and record that with `--placed` |
+
+- **A kind** has a `home`, and can have `is` (what it is, in a few words), `path` (Markdown),
+  `label` (GitHub; the label has to exist), `place` (agent, in words), `needs` (today only
+  `done-when`) and `lifetime`. Lifetimes are kept for later checks; nothing enforces them.
+- **`[buffer]`** has `age_limit` (3 days), past which an unsorted item is flagged, and
+  `ask_after` (1), the number of new items after which a session is asked.
+- **`[instead]`** maps words that are not kinds (problem, lesson, status, report and others) to
+  what they become. `--kind` with such a word is refused with that text.
+
+The file is read strictly, because it is committed and may be somebody else's: a regular file
+of at most 8 KiB, every key known, every path inside the repository.
+
+### The buffer
+
+`internal/buffer` is a contract with one implementation, a SQLite file:
+`<data dir>/<project>/buffer.db`, beside `tq.db`, so every worktree shares it. It has a schema
+version of its own, is opened with the settings of section 2 and is held to the record of
+attached repositories. Only `add` creates it; every other call finds a missing buffer empty.
+
+- **An item** has an id `B-n`, a title of one line, a reason, who noted it and when, and,
+  once somebody said so, its kind, owner, done-when and doc. The title holds at most 200
+  characters, the reason 4,000.
+- **An item is sorted once**: `done`, `sent`, `placed` or `dropped`. Sorting takes its text away
+  and keeps the kind, the owner, the outcome, the pointer and the times. The same outcome again
+  changes nothing; another one is a `conflict`.
+- **A session that ends** leaves one record: its id, the actor, the reason and how many of its
+  items were still in the buffer. No command prints these records yet.
+
+`tq export` does not include the buffer.
+
+### Homes
+
+`internal/home` is the contract for the places items go to. `Send` takes an item and returns a
+pointer to where it went, or an error that leaves the home as it was. The item has to have a
+kind, a title, an owner, a reason and a date, and a done-when where its kind needs one; a home
+refuses an item that lacks any of them. An error says which of two things happened: the home
+**refused** the item, or it **could not be reached** and the same send may go through later.
+Which kind goes to which home is the rules file's to say. Two adapters exist:
+
+- **Markdown** (`internal/home/markdown`) adds a list item to a file of the repository: the day
+  and the title in bold, the reason, the done-when, the owner. It goes to the end of the file,
+  or of the section for `FILE#Heading`, and the pointer is `file:line`. A file or heading that
+  the rules file names is made when it is missing; a doc named with `--to` has to exist. The
+  target is a `.md` or `.markdown` file, not hidden and not an instruction file such as
+  `AGENTS.md`, and nothing is written through a symbolic link. The rest of the file, its line
+  endings included, stays as it is. A lock file beside the target keeps two writers apart.
+- **GitHub Issues** (`internal/home/github`) runs `gh issue create` in the repository, without a
+  shell and with 30 seconds to answer, and returns the address of the issue. The person's own
+  sign-in in `gh` decides what can be reached; tq holds no credentials. The owner stands in the
+  issue's text and is not made its assignee.
+
+### `tq add` and `tq sort`
+
+`add` takes a title and `--why`, both needed, and `--kind` and `--done-when`. The flags that
+describe a task of the tracker are a `usage` error, and no duplicate check runs. Off the loop
+`--kind` is refused.
+
+`sort` alone lists the buffer: the unsorted items, those past the age limit first, then the
+ones that wait for a person, and the kinds when an unsorted item has none. With an item alone it
+shows that item. One flag says how the item leaves:
+
+| Flag | What it does |
+| --- | --- |
+| `--done`, `--drop` | takes the item out |
+| `--send` | sends it to the home of its kind; takes `--kind`, `--owner`, `--done-when`, `--to`, `--date` |
+| `--placed PATH` | records where the agent put it, whatever its kind but a question; takes `--kind`, `--owner`, `--date`; the owner is needed, a done-when is not; a path that looks like a file of the repository has to exist |
+| `--answer TEXT` | a person's answer to a question; an agent adds `--owner NAME`. The item is a leftover again, with the answer on it and no kind, and is asked about once more |
+| `--kind K` alone | sets the kind without sorting |
+
+The date is the day of the sort in the machine's time zone unless `--date` says otherwise. What
+a send was told is kept with the item, so a send that failed is repeated with `--send` alone. A
+send that fails leaves the item in the buffer: a missing part is `usage` (exit 2), a refusal by
+the home `conflict` (6), a home out of reach `unavailable` (1). The last two are recorded and
+shown in the list.
+
+### The three hooks and the skill
+
+All three start with the JSON on stdin as in section 9 and exit 0 always.
+
+- **`session-start`** prints the leftovers block above the tracker's: a header with the counts,
+  which is there with an empty buffer too, one line to an item with its age, kind and title,
+  those past the age limit first, then the items that wait for a person, which are never
+  flagged as stale. The block stays under 1,200 characters, on top of the 2,000 of section 9.
+  When the rules file or the buffer cannot be read, one line says so and the tracker's block
+  still follows. `tq prime` prints the same block uncut, and fails in that case.
+- **`stop`** runs at the end of every turn. When the session has noted at least `ask_after`
+  items it was not asked about, it marks them as asked, in the transaction that reads them, and
+  prints `{"decision":"block","reason":…}`, which makes the session go on. The reason names the
+  items and the ways out. A question is named once too, to be put to the person. The hook says
+  nothing when `stop_hook_active` is true, when there is no buffer, and off the loop. It gives
+  itself 4 s.
+- **`session-end`** writes the record of the session where a buffer exists, beside releasing
+  the claims. It asks nothing: a closing session can no longer act.
+
+With `--json`, `prime`, `session-start` and `session-end` add one key, `leftovers`, to the
+tracker's result.
+
+The loop's skill says when to note a leftover, how to choose a kind and how to sort. Its body
+fits one screen, 45 lines of 90 columns, and a test holds it to that.
+
+The Claude Code plugin carries that skill and all three hooks. Its hooks name the program
+and its arguments (`"command": "tq"`, `"args": […]`) and need no shell; those that `init` writes
+are shell one-liners (section 9). In a repository without a rules file the plugin's `stop` does
+nothing and the other two serve the tracker. `init` writes no `Stop` hook for Codex;
+`docs/codex-plugin.md` says what a Codex plugin needs.
+
+### Tests
+
+`buffertest.Run` and `hometest.Run` are the test suites of the two contracts; a new buffer or a
+new adapter is done when it passes. The nine scenarios of the handoff run the built binary, one
+file each (`test/scenario/loop_s1_…` to `loop_s9_…`), with a stand-in for `gh` first on the PATH
+of every process. The import test holds the buffer, the rules, the loop, the home contract and
+the Markdown adapter to what the core is held to, and lets one package of the binary start a
+process, the GitHub adapter.

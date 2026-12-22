@@ -90,10 +90,6 @@ Not verified:
   the others are told apart (not signed in, no network, a label that does not exist, issues
   switched off) rests on what `gh` is known to print, and a message nobody foresaw counts as
   "could not be reached".
-- Why the scenario tests are slow on `windows-latest`. They took from five to more than ten
-  minutes there, against under two on `ubuntu-latest` and three to six on the build machine.
-  On 2026-12-22 two runs on `main` hit Go's limit of ten minutes; the workflow now gives them
-  twenty (issue 6). The log shows tests that pass slowly, not one that hangs.
 - `tq sort --drop` by a session of its own accord. In these runs nothing was dropped but the
   test notes, afterwards.
 
@@ -326,7 +322,7 @@ To close: leave the query hint out when the client talks to a server that refuse
 **A reverse proxy in front of a loopback server must send the `Host` header of the address
 it forwards to.** On a loopback address the server answers only to a loopback `Host`, so
 that a web page cannot drive it; a proxy that passes on the public name is refused. This is
-by design and stated in `tq serve --help` and the README; there is nothing to close unless
+by design and stated in `tq serve --help` and `docs/tracker.md`; there is nothing to close unless
 the server learns a list of accepted names.
 
 **The loop: what it knowingly does not do.** `sort` is not pre-allowed (DECISIONS,
@@ -359,7 +355,42 @@ sandbox grant spelt in other letter case than the home directory (`c:\users\...`
 recognised as wider than what `init` writes. And the system's own error texts end in a full
 stop there, so a message that quotes one before its own full stop shows two.
 
+**Every command starts slowly on a Windows machine set to UTC.** Windows calls that zone
+"Coordinated Universal Time" and Go's table of zone names has it as "UTC", so Go looks for
+the name in the registry and reads every time zone there. The TOML library asks for the local
+zone when it is loaded, so every command pays, `tq version` too: on the workflow's runner a
+start took 44 ms with that zone and 16 ms with another. By Go's source the same search runs
+where Windows gives the zone's name in a language other than English; that was not measured.
+The build machine, on Georgian time, does not have it (0.6 ms). To close: a TOML library that
+asks for the zone when it needs it, or the name added to Go's table.
+
 ## Solved along the way
+
+**The scenario tests took five to more than ten minutes on `windows-latest`** and under two
+on `ubuntu-latest` (issue 6). The cause, found on 2026-12-22, is the runner's time zone, UTC,
+with the search described under "Known limits": 28 ms in every process, and the tests start
+about 7,900. On one runner, with only the zone changed, 28 of the 110 tests (1,486
+processes) went from 99 s to 57 s, and the start of `tq` from 44 ms to 16 ms and back to 44
+when the zone was put back. The workflow now sets a zone with the same offset and a name Go
+knows. Medians, measured that day:
+
+| | `windows-latest` | `ubuntu-latest` | build machine, Windows | build machine, WSL |
+|---|---|---|---|---|
+| start of an empty Go program | 9 ms | 1.2 to 1.6 ms | 14.5 ms | 1.6 ms |
+| start of `tq` (`tq version`) | 38 to 54 ms, other zone 16 ms | 4.3 to 5.3 ms | 21 ms | 5.4 ms |
+| `add`, local mode | 87 to 92 ms | 11.5 ms | 37 ms | 17 ms |
+| the same with SQLite's flush off | 58 to 75 ms | 10 ms | 34 ms | not measured |
+| the 110 tests, summed, before the change | 521 s | 65 s | not measured alone | not measured alone |
+
+What is left of the difference is the start of a process, which costs more on Windows for any
+program, and the flush: a local command that writes flushes three times, because it is the
+last to close the store. Ruled out: antivirus on the runner, where real-time protection is
+off and both drives are excluded; the size of the binary, since a stripped one starts no
+faster; and tests that fill stores statement by statement, as the ranker's did, since the
+scenario tests write only through commands. With the temporary directory on the runner's
+faster drive `D:` the tests took 490 s instead of 521, less than two runs differ by, so it
+stays where it is. On the build machine antivirus is on and was not measured apart: the first
+start of a new copy of `tq` takes 1.1 s there and the next 20 ms, but a run makes only a few.
 
 **Windows could open no store.** The address handed to SQLite put a drive letter where the
 host of a `file:` URI belongs. `tq init` wrote its files and then failed on the store, so a
