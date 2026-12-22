@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -14,7 +15,11 @@ import (
 	"github.com/ostrenkiy/tq/internal/api"
 	"github.com/ostrenkiy/tq/internal/client"
 	"github.com/ostrenkiy/tq/internal/clock"
+	"github.com/ostrenkiy/tq/internal/home"
+	"github.com/ostrenkiy/tq/internal/home/hometest"
+	"github.com/ostrenkiy/tq/internal/loop"
 	"github.com/ostrenkiy/tq/internal/project"
+	"github.com/ostrenkiy/tq/internal/rules"
 )
 
 // This file is the harness every command's tests use. A test builds a testCLI, tells
@@ -49,6 +54,39 @@ type testCLI struct {
 	// line to stdout. It is how a test stops a command that runs until interrupted
 	// (serve) after it has said that it is ready.
 	StopAfterLine bool
+
+	// Zone is the time zone a calendar day is taken in; UTC unless a test moves it, so
+	// that no test depends on where the machine stands.
+	Zone *time.Location
+
+	// Homes are the homes a repository on the loop sends to, by the name the rules file
+	// gives the kind of home ("github-issues", "markdown"). They are always fakes: no
+	// test of this package writes a doc or starts the GitHub command-line program.
+	Homes map[string]*hometest.Fake
+}
+
+func (x *testCLI) zone() *time.Location {
+	if x.Zone != nil {
+		return x.Zone
+	}
+	return time.UTC
+}
+
+// home returns the fake home of one kind of home, made on first use.
+func (x *testCLI) home(name string) *hometest.Fake {
+	if x.Homes[name] == nil {
+		x.Homes[name] = &hometest.Fake{}
+	}
+	return x.Homes[name]
+}
+
+// onLoop switches the test's repository to the loop: it writes the preset rules file
+// into the working directory, which is where the project is taken to be.
+func (x *testCLI) onLoop() {
+	x.t.Helper()
+	if err := os.WriteFile(rules.Path(x.Dir), []byte(rules.Preset()), 0o644); err != nil {
+		x.t.Fatal(err)
+	}
 }
 
 // The identity and project of a default testCLI.
@@ -71,10 +109,11 @@ func newTestCLI(t *testing.T) *testCLI {
 			project.EnvDataDir:   filepath.Join(tmp, "data"),
 			"HOME":               filepath.Join(tmp, "home"),
 		},
-		Dir:  tmp,
-		Now:  testNow,
-		Host: project.Host{Name: "testhost", User: "osuser"},
-		Fake: &fakeClient{},
+		Dir:   tmp,
+		Now:   testNow,
+		Host:  project.Host{Name: "testhost", User: "osuser"},
+		Fake:  &fakeClient{},
+		Homes: map[string]*hometest.Fake{},
 	}
 }
 
@@ -131,6 +170,10 @@ func (x *testCLI) app(args []string, stdout, stderr io.Writer) *App {
 			x.Opened = append(x.Opened, cfg)
 			return x.Fake, nil
 		},
+		Homes: func(*rules.Rules) loop.Homes {
+			return func(k rules.Kind) (home.Home, error) { return x.home(k.Home), nil }
+		},
+		Zone: x.zone(),
 	}
 }
 

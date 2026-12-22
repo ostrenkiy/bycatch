@@ -632,9 +632,10 @@ also accepted before it. Every command takes `--json` and `--help`. List command
 
 | Command | Arguments and flags |
 | --- | --- |
-| `init` | `[--project NAME] [--only claude\|codex\|project] [--no-allow] [--join] [--remove]` |
+| `init` | `[--project NAME] [--only claude\|codex\|project] [--no-allow] [--join] [--loop] [--remove]` |
 | `prime` | `[--limit N] [--max-tokens N]` |
-| `add` | `TITLE [--why TEXT] [--done-when TEXT]… [--priority 0-3] [--parent T] [--blocks T]… [--blocked-by T]… [--label L]… [--path P]… [--keyword K]… [--for PERSON] [--while T] [--new] [--dup-of T] [--related T]…` |
+| `add` | `TITLE [--why TEXT] [--done-when TEXT]… [--priority 0-3] [--parent T] [--blocks T]… [--blocked-by T]… [--label L]… [--path P]… [--keyword K]… [--for PERSON] [--while T] [--new] [--dup-of T] [--related T]… [--kind K]` |
+| `sort` | `[B] [--done \| --drop \| --send \| --placed PATH \| --answer TEXT] [--kind K] [--owner NAME] [--to DOC] [--done-when TEXT] [--date DAY]` |
 | `claim` | `T \| --next [--label L]… [--ttl DURATION] [--self-check] [--max-tokens N]` |
 | `show` | `ID [--max-tokens N] [--notes N\|all]` |
 | `note` | `[T] TEXT [--progress \| --handoff \| --decision \| --problem \| --lesson decision\|gotcha\|howto] [--keyword K]… [--label L]… [--path P]… [--supersedes L]` |
@@ -651,8 +652,15 @@ also accepted before it. Every command takes `--json` and `--help`. List command
 | `query` | `SQL [--limit N]` |
 | `export` | (no arguments) |
 | `serve` | `[--addr HOST:PORT] [--token-file FILE] [--data DIR] [--allow-query]` |
-| `hook` | `session-start \| session-end --harness NAME` (hook JSON on stdin) |
+| `hook` | `session-start \| stop \| session-end --harness NAME` (hook JSON on stdin) |
 | `version` | |
+
+`sort`, `add --kind`, `init --loop` and `hook stop` belong to the loop of slice one, which
+this document does not describe yet: a repository with `.tq.rules.toml` in its root notes
+leftovers in a buffer beside the store (`buffer.db`) and sorts them from there, and `add`
+files no task in it. `docs/slice-one-plan.md` says what the loop is and
+`DECISIONS.md`, "Context health, slice one", what was chosen while it was built. Without
+the rules file every command does what the rest of this document says.
 
 Durations accept Go syntax plus `d` for days (`36h`, `3d`). `--because` and `--reason` are
 aliases of each other on `reopen` and `cancel`, and both accept the text as a positional.
@@ -936,8 +944,9 @@ the backlog without a prompt on every call, and they are as narrow as that purpo
 
 - Commands: `prime`, `add`, `claim`, `show`, `note`, `update`, `done`, `reopen`, `cancel`,
   `ask`, `answer`, `ready`, `groom`, `query`. Not `init` (rewrites project configuration),
-  `serve` (opens a port), `digest` (`--push` sends data off the machine) or `export`: those
-  are a person's actions and keep prompting.
+  `serve` (opens a port), `digest` (`--push` sends data off the machine), `export` or
+  `sort` (`--send` can put an item on GitHub): those are a person's actions and keep
+  prompting, unless a person allows one in settings of their own.
 - Files: only `<data dir>/<project>`, never the data directory as a whole, so a sandboxed
   command in one repository cannot touch another repository's backlog. The entries name
   the two default data directories; a store moved by `TQ_DATA_DIR` gets a note saying so.

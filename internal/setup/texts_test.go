@@ -369,7 +369,8 @@ func TestSkillAndAgentsBlockAgree(t *testing.T) {
 	}
 }
 
-// The same skill text goes to both harnesses and into the plugin.
+// The same skill text goes to both harnesses. The plugin carries the skill of the loop,
+// which a repository on the loop gets from init as well (loop_test.go).
 func TestSkillCopiesAreIdentical(t *testing.T) {
 	dir := repo(t, nil)
 	install(t, Options{Root: dir})
@@ -379,8 +380,8 @@ func TestSkillCopiesAreIdentical(t *testing.T) {
 		t.Error("the Claude Code copy and the Codex copy of the skill differ")
 	}
 	for _, f := range PluginFiles() {
-		if strings.HasSuffix(f.Path, "SKILL.md") && f.Content != claude {
-			t.Errorf("%s differs from the installed skill", f.Path)
+		if strings.HasSuffix(f.Path, "SKILL.md") && f.Content != LoopSkillText() {
+			t.Errorf("%s differs from the skill of the loop", f.Path)
 		}
 	}
 }
@@ -529,7 +530,7 @@ func TestEverydayCommands(t *testing.T) {
 	if !reflect.DeepEqual(allowed, everydayCommands) {
 		t.Errorf("DESIGN section 9 pre-allows %v, the code %v", allowed, everydayCommands)
 	}
-	sameList(t, "what DESIGN section 9 says is not pre-allowed", refused, []string{"init", "serve", "digest", "export"})
+	sameList(t, "what DESIGN section 9 says is not pre-allowed", refused, []string{"init", "serve", "digest", "export", "sort"})
 
 	// Every one of them is a command of DESIGN section 7, and the commands that get no
 	// rule are exactly these.
@@ -551,8 +552,10 @@ func TestEverydayCommands(t *testing.T) {
 		}
 	}
 	// health is not pre-allowed either: it takes a directory, and what a session may
-	// read outside its repository is the person's call, not the installer's.
-	sameList(t, "commands without an allow rule", others, []string{"init", "serve", "digest", "export", "hook", "version", "health"})
+	// read outside its repository is the person's call, not the installer's. Nor is
+	// sort, the loop's own command: `sort --send` can put an item on GitHub, and what
+	// leaves the machine unasked is the person's call too (the owner, 2026-12-22).
+	sameList(t, "commands without an allow rule", others, []string{"init", "serve", "digest", "export", "hook", "version", "health", "sort"})
 
 	// Claude Code: Bash(<name> <command> *), one per command, in that order.
 	var rules []string
@@ -575,17 +578,27 @@ func TestEverydayCommands(t *testing.T) {
 			t.Errorf("%q is not recognised as a rule of ours", r)
 		}
 	}
-	for _, r := range []string{"Bash(tq *)", "Bash(tq)", "Bash(tq:*)", "Bash(tq init *)", "Bash(tq serve *)", "Bash(tq digest *)", "Bash(tq export *)", "Bash(tq hook *)", "Bash(tq version *)", "Bash(tq prime)", "Bash(tq prime*)", "Bash(tq prime:*)", "Bash(tq prime *) ", "Read(tq prime *)", ""} {
+	for _, r := range []string{"Bash(tq *)", "Bash(tq)", "Bash(tq:*)", "Bash(tq sort *)", "Bash(tq init *)", "Bash(tq serve *)", "Bash(tq digest *)", "Bash(tq export *)", "Bash(tq hook *)", "Bash(tq version *)", "Bash(tq prime)", "Bash(tq prime*)", "Bash(tq prime:*)", "Bash(tq prime *) ", "Read(tq prime *)", ""} {
 		if isAllowRule(r) {
 			t.Errorf("%q is recognised as a rule of ours", r)
 		}
 	}
 	// The skill names no command that would still ask: a session that follows it is not
-	// stopped by a prompt.
+	// stopped by a prompt. The skill of the loop names one that does, `sort`, and has
+	// to: sorting is what it is about. Whether that runs unasked is for the person to
+	// say, and init tells them how (TestInstallLoop).
+	asks := 0
 	for _, mention := range Mentions() {
+		if mention.Source == MentionLoopSkill && mention.Command == "sort" {
+			asks++
+			continue
+		}
 		if mention.Source != MentionHooks && mention.Command != "" && !everyday[mention.Command] {
 			t.Errorf("%s names `%s`, which is not pre-allowed", mention.Source, mention.Line)
 		}
+	}
+	if asks == 0 {
+		t.Error("the skill of the loop does not name sort; the exception above has nothing to except")
 	}
 }
 
@@ -598,7 +611,7 @@ func TestInitRowOfTheDesign(t *testing.T) {
 	for f := range flags {
 		got = append(got, f)
 	}
-	sameList(t, "flags of init in DESIGN section 7", got, []string{"--project", "--only", "--no-allow", "--join", "--remove", "--json", "--help"})
+	sameList(t, "flags of init in DESIGN section 7", got, []string{"--project", "--only", "--no-allow", "--join", "--loop", "--remove", "--json", "--help"})
 
 	b, err := os.ReadFile(filepath.Join(moduleRoot(t), "docs", "DESIGN.md"))
 	if err != nil {
@@ -621,9 +634,9 @@ func TestInitRowOfTheDesign(t *testing.T) {
 	for i := range typ.NumField() {
 		fields = append(fields, typ.Field(i).Name)
 	}
-	// Root and DataDir come from where the command runs, Rand from the tests; the other
-	// four are the four flags.
-	sameList(t, "fields of Options", fields, []string{"Root", "Project", "Harnesses", "NoAllow", "DataDir", "Rand"})
+	// Root and DataDir come from where the command runs, Rand from the tests; the others
+	// are flags (--join and --remove are the command line's own).
+	sameList(t, "fields of Options", fields, []string{"Root", "Project", "Harnesses", "Loop", "NoAllow", "DataDir", "Rand"})
 }
 
 // The snippet shown for a project with inline hooks is valid TOML, means the same two
@@ -965,7 +978,7 @@ func TestMentionsExist(t *testing.T) {
 
 	// The hook subcommands and harness names are what DESIGN section 7 and 9 give.
 	design, _ := os.ReadFile(filepath.Join(moduleRoot(t), "docs", "DESIGN.md"))
-	for _, want := range []string{"`session-start \\| session-end --harness NAME`", "### `tq hook session-start --harness claude-code|codex`", "### `tq hook session-end --harness claude-code|codex`"} {
+	for _, want := range []string{"`session-start \\| stop \\| session-end --harness NAME`", "### `tq hook session-start --harness claude-code|codex`", "### `tq hook session-end --harness claude-code|codex`"} {
 		if !strings.Contains(string(design), want) {
 			t.Errorf("docs/DESIGN.md no longer says %q; the hook commands follow it", want)
 		}

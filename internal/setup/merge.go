@@ -25,10 +25,14 @@ import (
 // pre-allowed, and what is not"): the everyday commands, each by name, and write access
 // to this one project's store.
 
-// Hook timeouts, in seconds. A session waits for its start hook, so that one is short.
+// Hook timeouts, in seconds. A session waits for its start hook, so that one is short,
+// and for the stop hook of the loop, which runs at the end of every turn.
 // The end hooks get what each harness allows: Claude Code gives all end hooks 1.5 s
 // between them unless a settings file asks for more; Codex accepts at most 3 s.
-const startTimeout = 10
+const (
+	startTimeout = 10
+	stopTimeout  = 10
+)
 
 func (h Harness) endTimeout() int {
 	if h == Codex {
@@ -42,16 +46,27 @@ type hookEntry struct {
 	event   string
 	command string
 	timeout int
+
+	// args, when set, makes the handler start command as a program with these
+	// arguments and no shell in between. The plugin's hooks are written this way; the
+	// entries init merges into settings files are command lines, which is the form its
+	// own entries are found again by.
+	args []string
 }
 
 // group is the entry as the harnesses store it: a matcher group with one handler and no
 // matcher, so it runs for every way a session can start or end.
 func (h hookEntry) group() jsonFields {
-	return jsonFields{{"hooks", []any{jsonFields{
-		{"type", "command"},
-		{"command", h.command},
-		{"timeout", h.timeout},
-	}}}}
+	handler := jsonFields{{"type", "command"}, {"command", h.command}}
+	if h.args != nil {
+		list := make([]any, len(h.args))
+		for i, a := range h.args {
+			list[i] = a
+		}
+		handler = append(handler, jsonField{"args", list})
+	}
+	handler = append(handler, jsonField{"timeout", h.timeout})
+	return jsonFields{{"hooks", []any{handler}}}
 }
 
 // listEntry is one string in a list of strings, such as a permission rule.
@@ -82,8 +97,34 @@ type knownList struct {
 
 func harnessHooks(h Harness) []hookEntry {
 	return []hookEntry{
-		{eventStart, hookCommand(hookStart, h), startTimeout},
-		{eventEnd, hookCommand(hookEnd, h), h.endTimeout()},
+		{event: eventStart, command: hookCommand(hookStart, h), timeout: startTimeout},
+		{event: eventEnd, command: hookCommand(hookEnd, h), timeout: h.endTimeout()},
+	}
+}
+
+// loopHooks is harnessHooks for a repository on the loop: the same two, and between
+// them, for Claude Code, the stop hook. Codex gets none in this slice: its entries stay
+// as they are, because it ties its trust in a hook to the hook's exact text.
+func loopHooks(h Harness) []hookEntry {
+	hooks := harnessHooks(h)
+	if h != Claude {
+		return hooks
+	}
+	stop := hookEntry{event: eventStop, command: hookCommand(hookStop, h), timeout: stopTimeout}
+	return []hookEntry{hooks[0], stop, hooks[1]}
+}
+
+// pluginHooks are the hooks of the Claude Code plugin: the three events of the loop,
+// each started as the program itself with its arguments, so that no shell is needed and
+// nothing depends on which shell a machine has.
+func pluginHooks() []hookEntry {
+	direct := func(event, sub string, timeout int) hookEntry {
+		return hookEntry{event: event, command: brand.Name, args: []string{"hook", sub, "--harness", Claude.hookName()}, timeout: timeout}
+	}
+	return []hookEntry{
+		direct(eventStart, hookStart, startTimeout),
+		direct(eventStop, hookStop, stopTimeout),
+		direct(eventEnd, hookEnd, Claude.endTimeout()),
 	}
 }
 
@@ -92,6 +133,13 @@ func harnessHooks(h Harness) []hookEntry {
 // decision: init rewrites project configuration, serve opens a port, digest and export
 // can send the backlog off the machine; hook is run by the harness, not by a session, and
 // version changes nothing.
+//
+// sort is not among them either, although a session on the loop uses it at the end of
+// every turn: `sort --send` can put an item on GitHub as an issue, which is text leaving
+// the machine, and what leaves the machine unasked is for the person to say. A person
+// who wants sessions to sort without a prompt allows it in settings of their own, and
+// init tells them how (nextAfterInstall); it writes no such rule for everybody who
+// opens the repository.
 var everydayCommands = []string{
 	"prime", "add", "claim", "show", "note", "update", "done",
 	"reopen", "cancel", "ask", "answer", "ready", "groom", "query",
@@ -181,6 +229,13 @@ func claudeEntries(allow bool, project string) entries {
 	return e
 }
 
+// onLoop is the entries of a repository on the loop: the same, with the stop hook among
+// the hooks where the harness gets one.
+func (e entries) onLoop(h Harness) entries {
+	e.hooks = loopHooks(h)
+	return e
+}
+
 // codexEntries is what .codex/hooks.json gets. Only hooks: that file takes nothing else.
 func codexEntries() entries { return entries{hooks: harnessHooks(Codex)} }
 
@@ -194,7 +249,8 @@ func codexEntries() entries { return entries{hooks: harnessHooks(Codex)} }
 func everything() known {
 	var commands, stores []string
 	for _, h := range allHarnesses {
-		for _, hook := range harnessHooks(h) {
+		// The hooks of the loop are the others and one more, so this is all of them.
+		for _, hook := range loopHooks(h) {
 			commands = append(commands, hook.command)
 		}
 	}
@@ -258,13 +314,9 @@ func wholeCommand(rule string) bool {
 	if rule == "Bash" {
 		return true
 	}
-	pattern, ok := strings.CutPrefix(rule, "Bash(")
-	if !ok || !strings.HasSuffix(pattern, ")") {
+	pattern, ok := bashPattern(rule)
+	if !ok {
 		return false
-	}
-	pattern = strings.TrimSpace(strings.TrimSuffix(pattern, ")"))
-	if head, ok := strings.CutSuffix(pattern, ":*"); ok {
-		pattern = head + " *"
 	}
 	star := strings.IndexByte(pattern, '*')
 	if star < 0 {
@@ -273,6 +325,72 @@ func wholeCommand(rule string) bool {
 	// Everything up to the first star is the start of the command line, and nothing but
 	// stars follows.
 	return strings.HasPrefix(brand.Name+" ", pattern[:star]) && strings.Trim(pattern[star:], "* ") == ""
+}
+
+// bashPattern is the command pattern of a Bash allow rule, with the older spelling
+// `name:*` written as `name *`.
+func bashPattern(rule string) (pattern string, ok bool) {
+	pattern, ok = strings.CutPrefix(rule, "Bash(")
+	if !ok || !strings.HasSuffix(pattern, ")") {
+		return "", false
+	}
+	pattern = strings.TrimSpace(strings.TrimSuffix(pattern, ")"))
+	if head, ok := strings.CutSuffix(pattern, ":*"); ok {
+		pattern = head + " *"
+	}
+	return pattern, true
+}
+
+// allowsSort reports whether an allow rule lets `sort` run with arguments nobody has
+// seen: `Bash(tq sort *)`, the same in its other spellings, and a pattern that covers
+// it among other commands, such as `Bash(tq s*)`. A rule for the command as a whole
+// covers it too, and is wholeCommand's to name. A rule without a star is one command
+// line that a person read before they allowed it, and is not meant.
+//
+// init writes no rule for `sort`, because `sort --send` can put an item on GitHub: what
+// leaves the machine unasked is for each person to allow in settings of their own. A
+// rule in the repository's shared settings allows it for everyone who opens the
+// repository, so init names it (sortNote), as it names the grants that are wider than
+// its own. Like that reading, this one is a help to whoever reads the report, not a
+// review of the settings file.
+func allowsSort(rule string) bool {
+	if wholeCommand(rule) {
+		return false
+	}
+	pattern, ok := bashPattern(rule)
+	if !ok {
+		return false
+	}
+	star := strings.IndexByte(pattern, '*')
+	if star < 0 {
+		return false
+	}
+	// What stands before the first star is the start of the command line: the rule
+	// covers `sort` when that start leads into `<name> sort ` or goes on from it.
+	fixed, sort := pattern[:star], brand.Cmd("sort")+" "
+	return strings.HasPrefix(sort, fixed) || strings.HasPrefix(fixed, sort)
+}
+
+// sortGrants lists the allow rules of a Claude Code settings file that let `sort` run
+// without a prompt (allowsSort).
+func sortGrants(settings []byte) []string {
+	d, err := openJSON(settings)
+	if err != nil {
+		return nil
+	}
+	var grants []string
+	lists, _ := d.reach(allowPath...)
+	for _, list := range lists {
+		if list.kind != jsonArray {
+			continue
+		}
+		for _, item := range list.kids {
+			if item.kind == jsonString && allowsSort(item.text) {
+				grants = append(grants, item.text)
+			}
+		}
+	}
+	return grants
 }
 
 // beyondStore reports whether a path of the sandbox list lets a command write more of a

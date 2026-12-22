@@ -38,9 +38,10 @@ type Command struct {
 }
 
 // commandOrder is the order of the root help and of DESIGN section 7: setup, the
-// session's own loop, the views, the escape hatches.
+// session's own loop, the views, the escape hatches. `sort` stands behind `add`, which
+// notes what it sorts.
 var commandOrder = []string{
-	"init", "prime", "add", "claim", "show", "note", "update", "done", "reopen", "cancel",
+	"init", "prime", "add", "sort", "claim", "show", "note", "update", "done", "reopen", "cancel",
 	"ask", "answer", "ready", "groom", "health", "digest", "query", "export", "serve", "hook", "version",
 }
 

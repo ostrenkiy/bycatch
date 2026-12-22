@@ -8,10 +8,19 @@ kinds). The [master doc](https://claude.ai/artifact/SVx6spjjXPRQTfToJ21fBb) defi
 ## Status
 
 - **Step 0, Windows, is done** (2026-12-21). The whole suite passes on Windows 11, and the
-  same tree passes on Linux under WSL 2. What was decided is in `DECISIONS.md` under
-  "Windows"; what is not verified, the workflow run above all, is in `PROBLEMS.md`.
-- **Steps 1 to 7 have not started.** The three questions below are answered, so nothing
-  waits on the owner. Start at step 1.
+  same tree passes on Linux under WSL 2. The workflow ran and passed on `ubuntu-latest`
+  and `windows-latest` in pull request 1 and on `main` after the merge. What was decided
+  is in `DECISIONS.md` under "Windows"; what is still not verified is in `PROBLEMS.md`.
+- **Steps 1 to 5 are built** (2026-12-22), on the branch `slice-one-loop`, and stop at
+  the second stop point: nothing has been tried in a real session, and this repository
+  still uses the v1 skill and hooks. What was built follows this plan; the choices made
+  on the way, the three under "Still to settle while building" among them, are in
+  `DECISIONS.md` under "Context health, slice one", and what is not verified is in
+  `PROBLEMS.md`. The working names stayed: the command is `tq sort`, the rules file is
+  `.tq.rules.toml`, and `tq init --loop` writes it.
+- **Steps 6 and 7 have not started.** Step 6 begins with the scenarios as tests of the
+  built binary, the one with GitHub Issues among them, which needs a stand-in for `gh` on
+  the PATH of the test's processes.
 - **The trial is this repository**, not ai-agent-platform (owner, 2026-12-22). A baseline
   was recorded in ai-agent-platform on 2026-12-21 (`docs/context-health/` there) and stays
   as a record; this repository needs a short one of its own before it switches to the loop.
@@ -174,7 +183,10 @@ Each is a default that one constant or one line of the rules file changes.
 
 ## Still to settle while building
 
-These came with the kinds and are choices of the build, noted where they are made.
+These came with the kinds and are choices of the build, noted where they are made. All
+three were settled on 2026-12-22 (`DECISIONS.md`, "Context health, slice one"): a person
+answers with `tq sort B --answer TEXT` and the item is a leftover again; the brief lists
+questions apart and never flags them; the eight kinds stay for the trial.
 
 - **How a question leaves the buffer.** It waits for a person. What the person runs to answer
   it, and whether the answer then becomes a decision or a fact, is not written down yet.
@@ -203,6 +215,20 @@ These came with the kinds and are choices of the build, noted where they are mad
    **Answered on 2026-12-22:** the question falls away. A trial in ai-agent-platform would
    mean two weeks of work there only to try the loop, so the trial is this repository, where
    the work is.
+
+## Where the build differs from this plan
+
+- **`init` learned the loop, in a small way.** The plan lists the installer as reused as
+  it is. Nothing could put a repository on the loop without it, so `tq init --loop`
+  writes the rules file, and `init` in a repository that has the file writes the loop's
+  skill and a Stop hook for Claude Code.
+- **The hook entries `init` merges stay shell one-liners.** The plan gives Claude Code's
+  entries the form `"command": "tq"` with `"args"`. The plugin's hooks have it; the
+  entries in `.claude/settings.json` do not yet, because `init` finds its own entries
+  again by their command text. A missing `tq` is therefore silent in a repository set up
+  by `init` and not silent with the plugin.
+- **`add` on the loop needs `--why`, and takes `--kind` and `--done-when`.** The plan says
+  "a title and `--why` go to the buffer".
 
 ## Where this differs from the handoff
 

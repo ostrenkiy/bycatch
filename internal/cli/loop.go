@@ -1,0 +1,220 @@
+package cli
+
+import (
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/ostrenkiy/tq/internal/api"
+	"github.com/ostrenkiy/tq/internal/brand"
+	"github.com/ostrenkiy/tq/internal/buffer"
+	"github.com/ostrenkiy/tq/internal/home"
+	"github.com/ostrenkiy/tq/internal/home/github"
+	"github.com/ostrenkiy/tq/internal/home/markdown"
+	"github.com/ostrenkiy/tq/internal/loop"
+	"github.com/ostrenkiy/tq/internal/project"
+	"github.com/ostrenkiy/tq/internal/rules"
+)
+
+// The loop (see package loop) is the one part of the command line that does not go
+// through a client. A leftover is noted in a buffer on this machine and sorted from
+// there, whatever the tracker is: so the commands that take part in it (add, sort,
+// prime, hook) branch here, before any client is asked, and the buffer never reaches a
+// server.
+//
+// A repository is on the loop while the rules file is in its root, next to the project
+// file. With a server configured the loop is off: a session that may have no lasting
+// disk has nowhere to keep a buffer.
+
+// Loop returns the loop of the repository the command runs in, or nil when it is not
+// on the loop. A configuration that does not resolve also gives nil: the command then
+// goes its usual way and reports that in its own words and its own order.
+func (c *Context) Loop() (*loop.Loop, error) {
+	cfg, err := c.Config()
+	if err != nil {
+		return nil, nil
+	}
+	return c.LoopAt(cfg)
+}
+
+// LoopAt is Loop for a configuration of the caller's own making: the harness hook, which
+// is told its directory and its session on stdin.
+//
+// The buffer is a local file of the project like the store, and the same rule lets a
+// repository use it (admit). Nothing is opened yet: the buffer opens its file when a
+// call first needs it, and only a note creates it.
+func (c *Context) LoopAt(cfg *project.Config) (*loop.Loop, error) {
+	if cfg == nil || cfg.Server != "" || cfg.DataDir == "" || !rules.Exists(cfg.Root) {
+		return nil, nil
+	}
+	r, err := rules.Load(cfg.Root)
+	if err != nil {
+		return nil, err
+	}
+	if err := admit(cfg); err != nil {
+		return nil, api.AsError(err)
+	}
+	buf := buffer.Open(loopBufferPath(cfg))
+	c.buffers = append(c.buffers, buf)
+	return &loop.Loop{Rules: r, Buffer: buf, Homes: c.app.homes(r), Who: cfg.Meta, Now: c.Now()}, nil
+}
+
+// loopBufferPath is where a project's buffer lies: beside its store.
+func loopBufferPath(cfg *project.Config) string {
+	return buffer.Path(project.StoreDir(cfg.DataDir, cfg.Project))
+}
+
+// closeBuffers releases every buffer the command opened.
+func (c *Context) closeBuffers() {
+	for _, b := range c.buffers {
+		b.Close()
+	}
+	c.buffers = nil
+}
+
+// homes returns the adapters for a repository's rules.
+func (a *App) homes(r *rules.Rules) loop.Homes {
+	if a.Homes != nil {
+		return a.Homes(r)
+	}
+	return func(k rules.Kind) (home.Home, error) {
+		switch k.Home {
+		case rules.HomeMarkdown:
+			return &markdown.Home{Root: r.Root, Path: k.Path}, nil
+		case rules.HomeGitHub:
+			return &github.Home{Dir: r.Root, Label: k.Label}, nil
+		}
+		return nil, api.Errorf(api.CodeInternal, "the home %s has no adapter", k.Home).
+			Hint("this is a bug in %s: report it with the command that caused it", brand.Name)
+	}
+}
+
+// Today is the calendar day of this invocation where the session runs: the day a person
+// there would write. It is the date an item gets when it is sent home. Every time the
+// command line prints is UTC and says so; a bare date in a doc says nothing of the kind,
+// and for somebody working past midnight east of Greenwich the UTC day is yesterday.
+// The value is that day at midnight UTC, which a home prints as the day alone.
+func (c *Context) Today() time.Time {
+	zone := c.app.Zone
+	if zone == nil {
+		zone = time.Local
+	}
+	y, m, d := c.Now().In(zone).Date()
+	return time.Date(y, m, d, 0, 0, 0, 0, time.UTC)
+}
+
+// loopOff is the error of a command that only the loop has, in a repository that is
+// not on it.
+func loopOff(c *Context) error {
+	cfg, err := c.Config()
+	if err != nil {
+		return err
+	}
+	if cfg.Server != "" {
+		return api.Errorf(api.CodeNotFound, "there is no buffer of leftovers here: with %s set, everything goes to the server", project.EnvServer).
+			Hint("unset %s to use the buffer on this machine", project.EnvServer)
+	}
+	return api.Errorf(api.CodeNotFound, "this repository is not on the loop: there is no %s in %s", brand.RulesFile(), cfg.Root).
+		Hint("`%s` writes that file, with the kinds of item and where each goes", brand.Cmd("init", "--loop")).
+		Hint("without it, %s files a task and %s shows the queue", brand.Cmd("add"), brand.Cmd("ready"))
+}
+
+// ---------------------------------------------------------------------------------------
+// Text shapes
+// ---------------------------------------------------------------------------------------
+
+// loopAge is how long an item has been in the buffer, in its largest unit.
+func loopAge(e loop.Entry) string { return age(time.Unix(e.AgeSeconds, 0), time.Unix(0, 0)) }
+
+// loopKind is an item's kind in a list, or the words that say it has none yet.
+func loopKind(it buffer.Item) string {
+	if it.Kind == "" {
+		return "no kind yet"
+	}
+	return flat(it.Kind)
+}
+
+// loopCells is one item as the cells of one line: `B-3  5d  task  "title"`, with what
+// else is to be said about it at the end.
+func loopCells(e loop.Entry, more ...string) []string {
+	cells := []string{e.Ref, loopAge(e), loopKind(e.Item), title(e.Title)}
+	if tail := facts(more...); tail != "" {
+		cells = append(cells, tail)
+	}
+	return cells
+}
+
+// loopFacts is what a list says about an item beyond its line: that it is past the age
+// limit, and that a send of it failed.
+func loopFacts(e loop.Entry, limit time.Duration) []string {
+	var out []string
+	if e.Stale {
+		out = append(out, "past the limit of "+span(limit))
+	}
+	if e.Failure != "" {
+		out = append(out, "send failed")
+	}
+	if e.Answer != "" {
+		out = append(out, "answered")
+	}
+	return out
+}
+
+// loopHeader is the first line of every list of the buffer: what it is, and the counts.
+func loopHeader(s loop.State) string {
+	unsorted := fmt.Sprintf("%d unsorted", len(s.Unsorted))
+	if s.Stale > 0 {
+		unsorted += fmt.Sprintf(", %d past the limit of %s", s.Stale, span(s.AgeLimit()))
+	}
+	return facts(brand.Name+" leftovers", unsorted, fmt.Sprintf("%d waiting for a person", len(s.Waiting)))
+}
+
+// loopLeft says how a sorted item left the buffer: "sent to https://…".
+func loopLeft(it buffer.Item) string {
+	switch it.Outcome {
+	case buffer.Sent:
+		return "sent to " + flat(it.Pointer)
+	case buffer.Placed:
+		return "placed in " + flat(it.Pointer)
+	default:
+		return it.Outcome
+	}
+}
+
+// loopGoes says where a kind's items go, for a person or a session choosing a kind.
+func loopGoes(k rules.Kind) string {
+	switch k.Home {
+	case rules.HomeGitHub:
+		return "an issue in this repository"
+	case rules.HomeMarkdown:
+		if k.Path != "" {
+			return "an entry in " + flat(k.Path)
+		}
+		return "an entry in the doc named with --to"
+	case rules.HomeBuffer:
+		return "stays here until a person answers"
+	default:
+		if k.Place != "" {
+			return "placed by hand: " + flat(k.Place)
+		}
+		return "placed by hand"
+	}
+}
+
+// loopKinds is the table of kinds: the name, then what it is and where it goes.
+func loopKinds(r *rules.Rules) string {
+	var t table
+	for _, k := range r.Kinds {
+		t.add(k.Name, facts(flat(k.Is), loopGoes(k)))
+	}
+	return t.String()
+}
+
+// loopIndent sets every line of a block in by a prefix.
+func loopIndent(block, prefix string) string {
+	if block == "" {
+		return ""
+	}
+	lines := strings.Split(strings.TrimRight(block, "\n"), "\n")
+	return prefix + strings.Join(lines, "\n"+prefix) + "\n"
+}

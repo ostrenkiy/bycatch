@@ -100,6 +100,13 @@ type Options struct {
 	// as the only value means none: the project file and the store directory alone.
 	Harnesses []Harness
 
+	// Loop puts the repository on the loop: Install writes the rules file, with the kinds
+	// of item and where each goes, unless there is one already. A repository that has the
+	// file is on the loop with or without the option, and gets the skill and the hooks of
+	// the loop in place of the tracker's. Remove leaves the rules file alone: it is the
+	// repository's own configuration.
+	Loop bool
+
 	// NoAllow leaves out the entries that let the everyday commands run without a prompt
 	// and reach the store: the Claude Code allow rules and sandbox paths, and the Codex
 	// rule file. It leaves out, it does not take out: entries that an earlier run wrote
@@ -159,12 +166,18 @@ func Install(opts Options) (api.InitResult, error) {
 	var project string
 	r.plan(func() {
 		project = r.planProjectFile()
+		loop := r.planRulesFile()
+		r.loop = loop
+		skill := SkillText()
+		if loop {
+			skill = LoopSkillText()
+		}
 		if r.set[Claude] {
-			r.planOwned(claudeSkillPath(), SkillText(), "")
-			r.planClaudeSettings(project)
+			r.planOwned(claudeSkillPath(), skill, "")
+			r.planClaudeSettings(project, loop)
 		}
 		if r.set[Codex] {
-			r.planOwned(codexSkillPath(), SkillText(), "")
+			r.planOwned(codexSkillPath(), skill, "")
 			r.planCodexHooks()
 			if opts.NoAllow {
 				r.planRulesLeft(project)
@@ -235,6 +248,8 @@ type run struct {
 	actions     []api.InitAction
 	changes     []change
 	held        map[string]string // files reached through a followed link, and the path that led there
+	loop        bool              // the repository is on the loop after this run
+	sortAllowed bool              // the Claude Code settings of the repository let `sort` run without a prompt
 	allowLeft   bool              // --no-allow met allow entries of an earlier run in the Claude Code settings
 	store       string            // the store directory to create, when it is not there yet
 	err         error             // the first failure while planning; later steps do nothing
@@ -652,10 +667,37 @@ func (r *run) planOwned(p, content, note string) {
 	}
 }
 
+// planRulesFile reports whether the repository is on the loop after this run, and with
+// Options.Loop plans the rules file that puts it there. The file is the repository's to
+// change, so one that exists is never rewritten, and nothing is read from it here: its
+// presence is the switch, for init as for every command.
+func (r *run) planRulesFile() (loop bool) {
+	p := brand.RulesFile()
+	if !r.opts.Loop {
+		return r.err == nil && r.there(p)
+	}
+	f := r.open(p, owned)
+	switch {
+	case r.err != nil:
+		return false
+	case f.bar != nil:
+		r.report(p, ActionSkipped, fmt.Sprintf("%s, so it was not written, and the repository is not on the loop. To have it written, %s and run `%s` again",
+			f.bar, f.bar.fix(), brand.Cmd("init", "--loop")))
+		return false
+	case f.exists:
+		r.report(p, ActionUnchanged, "")
+		return true
+	}
+	r.write(f, []byte(RulesFileText()), fmt.Sprintf(
+		"puts this repository on the loop: `%s` notes a leftover and `%s` sends it home. It names the kinds of item and where each goes; change it to fit, and delete it to go back to the tracker",
+		brand.Cmd("add"), brand.Cmd("sort")))
+	return true
+}
+
 // planClaudeSettings plans the hooks and the allow entries in .claude/settings.json. The
 // sandbox paths name the project's store, so they are left out when the project is not
-// known.
-func (r *run) planClaudeSettings(project string) {
+// known. loop adds the stop hook of the loop.
+func (r *run) planClaudeSettings(project string, loop bool) {
 	f := r.open(claudeSettingsPath, shared)
 	if r.err != nil {
 		return
@@ -663,7 +705,7 @@ func (r *run) planClaudeSettings(project string) {
 	allow := !r.opts.NoAllow
 	note := ""
 	if f.exists && enablesPlugin(f.data) {
-		note = "this file also enables the " + brand.Name + " plugin, which brings the same two hooks: with both in place each hook runs twice, so keep one of the two"
+		note = "this file also enables the " + brand.Name + " plugin, which brings the same hooks: with both in place each hook runs twice, so keep one of the two"
 	}
 	if allow && project == "" {
 		note = joinNotes(note, "the sandbox paths were left out: they name the project, and "+brand.ProjectFile()+" was skipped")
@@ -678,9 +720,17 @@ func (r *run) planClaudeSettings(project string) {
 				r.withoutAllow(project, "them"))
 		}
 		note = joinNotes(note, widerNote(f.data, project))
+		if sort := sortNote(f.data); sort != "" {
+			r.sortAllowed = true
+			note = joinNotes(note, sort)
+		}
 		note = joinNotes(note, envNote("this file also", "its `env` block", claudeEnv(f.data)))
 	}
-	r.planEntries(f, claudeEntries(allow, project), note)
+	e := claudeEntries(allow, project)
+	if loop {
+		e = e.onLoop(Claude)
+	}
+	r.planEntries(f, e, note)
 }
 
 // planRulesLeft reports the Codex rule file of an earlier run that a run with --no-allow
@@ -758,6 +808,23 @@ func widerNote(settings []byte, project string) string {
 	}
 	return fmt.Sprintf("this file also grants more than `%s` writes, which is the everyday commands and one project's store: %s. That was left as it is; take it out by hand unless it is there on purpose",
 		brand.Cmd("init"), strings.Join(few(wider), ", "))
+}
+
+// sortNote says when a Claude Code settings file of the repository lets `sort` run
+// without a prompt. init writes no such rule: `sort --send` can put an item on GitHub,
+// and what leaves the machine unasked is for each person to allow in settings of their
+// own. A rule in the repository's file allows it for everyone who opens the repository.
+// Like a wider grant it is a person's entry, so it is named and left where it is.
+func sortNote(settings []byte) string {
+	grants := sortGrants(settings)
+	if len(grants) == 0 {
+		return ""
+	}
+	for i, g := range grants {
+		grants[i] = quoted(g)
+	}
+	return fmt.Sprintf("this file also lets `%s` run without a prompt for everyone who opens the repository: %s. `%s` writes no such rule, because sending an item home can put text on GitHub. It was left as it is; move it to settings of your own unless it is there on purpose",
+		brand.Cmd("sort"), strings.Join(few(grants), ", "), brand.Cmd("init"))
 }
 
 // envNote says that a configuration file of the repository sets environment variables
@@ -1058,7 +1125,7 @@ func (r *run) planRemoveSettings(p string) {
 		if p != claudeSettingsPath {
 			return ""
 		}
-		return widerNote(settings, "")
+		return joinNotes(widerNote(settings, ""), sortNote(settings))
 	}
 	k := everything()
 	out, removed, emptied, err := removeEntries(f.data, k)
@@ -1432,6 +1499,24 @@ func (r *run) nextAfterInstall() []string {
 		next = append(next, fmt.Sprintf(
 			"Codex: trust the project, then review the two hooks with /hooks. Until then they do not run, and the block in %s asks a session to run `%s` itself.",
 			agentsPath, brand.Cmd("prime")))
+	}
+	switch {
+	case r.loop && r.sortAllowed:
+		// The repository's own settings allow it already, for everybody: saying that it
+		// asks would be false. The file's note names the rule; this says what to do.
+		next = append(next, fmt.Sprintf(
+			"`%s` runs without a prompt for everyone who opens this repository: %s allows it, though init writes no such rule. Sending an item home can put text on GitHub, so the rule belongs in settings of your own: move it there.",
+			brand.Cmd("sort"), claudeSettingsPath))
+	case r.loop:
+		// The one command of the loop that init does not pre-allow, and why; the way to
+		// allow it is the person's own settings, never the repository's.
+		step := fmt.Sprintf("`%s` asks before it runs: sending an item home can put text on GitHub, so init does not allow it for everyone who opens this repository.",
+			brand.Cmd("sort"))
+		if r.set[Claude] {
+			step += fmt.Sprintf(" To let your own Claude Code sessions sort without a prompt, add %q to permissions.allow in settings of your own (.claude/settings.local.json here, or your user settings).",
+				allowRule("sort"))
+		}
+		next = append(next, step)
 	}
 	next = append(next, fmt.Sprintf(
 		"Hooks run with the PATH of the harness, not of this terminal. If a new session shows no backlog state, check that `%s` is on that PATH and restart the harness.",

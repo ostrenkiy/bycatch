@@ -76,25 +76,50 @@ type Tx interface {
 type Store struct {
 	db   *sql.DB
 	path string
+	file File
 }
+
+// File says which of this program's database files a Store is: the schema a new file
+// gets, and the number that marks a file as holding that schema. The project's store is
+// one such file (Open); the buffer for leftovers, which lies beside it, is another. Both
+// are opened with the same settings: write-ahead logging, the busy timeout, an immediate
+// lock for every write.
+type File struct {
+	Schema  string // the DDL of a new file
+	Version int    // stored in PRAGMA user_version once Schema has been applied
+
+	// Noun is what messages call the file ("store"), and Fresh what moving a file that
+	// cannot be used out of the way gives ("to start a new backlog").
+	Noun  string
+	Fresh string
+}
+
+// backlog is the project's store: the file Open opens.
+var backlog = File{Schema: Schema, Version: SchemaVersion, Noun: "store", Fresh: "to start a new backlog"}
 
 // Open opens the store at path, creating the file, its directories and the schema when
 // they are missing. Any number of processes may open the same new file at once: exactly
 // one of them creates the schema and the others wait for it. A context that ends while
 // Open waits for another process is an unavailable error.
 func Open(ctx context.Context, path string) (*Store, error) {
+	return OpenFile(ctx, path, backlog)
+}
+
+// OpenFile is Open for a database file of another kind: it creates the file with f's
+// schema when it is missing, and refuses a file that holds anything else.
+func OpenFile(ctx context.Context, path string, f File) (*Store, error) {
 	abs, err := filepath.Abs(path)
 	if err != nil {
-		return nil, openError(path, err)
+		return nil, f.openError(path, err)
 	}
 	// The data directory and the project's directory in it (see Path) hold people's task
 	// text; whichever of them is missing is created for its owner alone.
 	if err := os.MkdirAll(filepath.Dir(abs), 0o700); err != nil {
-		return nil, openError(abs, err)
+		return nil, f.openError(abs, err)
 	}
-	s, err := connect(abs)
+	s, err := connect(abs, f)
 	if err != nil {
-		return nil, openError(abs, err)
+		return nil, f.openError(abs, err)
 	}
 	// A file somebody else made, or a newer version of this program, is refused before
 	// anything is written to it: the switch to write-ahead logging below is stored in
@@ -105,34 +130,34 @@ func Open(ctx context.Context, path string) (*Store, error) {
 	// with tables and no version, which is what a foreign file looks like.
 	if err := s.Read(ctx, func(q Queryer) error { return s.refuseForeign(ctx, q) }); err != nil {
 		s.db.Close()
-		return nil, wrapOpen(ctx, abs, err)
+		return nil, f.wrapOpen(ctx, abs, err)
 	}
 	if err := s.ensureWAL(ctx); err != nil {
 		s.db.Close()
-		return nil, wrapOpen(ctx, abs, err)
+		return nil, f.wrapOpen(ctx, abs, err)
 	}
 	if err := s.migrate(ctx); err != nil {
 		s.db.Close()
-		return nil, wrapOpen(ctx, abs, err)
+		return nil, f.wrapOpen(ctx, abs, err)
 	}
 	dropped, err := s.discardStatistics(ctx)
 	if err != nil {
 		s.db.Close()
-		return nil, wrapOpen(ctx, abs, err)
+		return nil, f.wrapOpen(ctx, abs, err)
 	}
 	if dropped {
 		// This connection read the statistics with the schema, before it dropped
 		// them, and would go on planning with them. A new connection has none.
 		s.db.Close()
-		if s, err = connect(abs); err != nil {
-			return nil, openError(abs, err)
+		if s, err = connect(abs, f); err != nil {
+			return nil, f.openError(abs, err)
 		}
 	}
 	return s, nil
 }
 
 // connect opens the one connection of a Store without reading the file.
-func connect(abs string) (*Store, error) {
+func connect(abs string, f File) (*Store, error) {
 	db, err := sql.Open("sqlite", dsn(abs, false))
 	if err != nil {
 		return nil, err
@@ -141,7 +166,7 @@ func connect(abs string) (*Store, error) {
 	// the connection string are the only per-connection state, and there is one page
 	// cache.
 	db.SetMaxOpenConns(1)
-	return &Store{db: db, path: abs}, nil
+	return &Store{db: db, path: abs, file: f}, nil
 }
 
 // discardStatistics removes the query planner's statistics tables when the file holds
@@ -199,16 +224,17 @@ func (s *Store) refuseForeign(ctx context.Context, q Queryer) error {
 	if err != nil {
 		return err
 	}
+	f := s.file
 	switch {
-	case v == SchemaVersion:
+	case v == f.Version:
 		return nil
-	case v > SchemaVersion:
+	case v > f.Version:
 		return api.Errorf(api.CodeInternal,
-			"the store has schema version %d and this program knows version %d", v, SchemaVersion).
-			Hint("use the newer version of the program that last wrote this store")
+			"the %s has schema version %d and this program knows version %d", f.Noun, v, f.Version).
+			Hint("use the newer version of the program that last wrote this %s", f.Noun)
 	case v != 0:
-		return api.Errorf(api.CodeInternal, "the store has schema version %d, which no release wrote", v).
-			Hint("restore the store file from a copy, or move it away to start a new backlog")
+		return api.Errorf(api.CodeInternal, "the %s has schema version %d, which no release wrote", f.Noun, v).
+			Hint("restore the %s file from a copy, or move it away %s", f.Noun, f.Fresh)
 	}
 	var objects int
 	if err := q.QueryRowContext(ctx, `SELECT count(*) FROM sqlite_master`).Scan(&objects); err != nil {
@@ -298,7 +324,7 @@ func (s *Store) ensureWAL(caller context.Context) error {
 				// dot-file locking). Several processes could then corrupt each
 				// other's view of the store, so this is fatal.
 				return api.Errorf(api.CodeInternal,
-					"the store cannot use write-ahead logging here (journal mode stays %q)", mode).
+					"the %s cannot use write-ahead logging here (journal mode stays %q)", s.file.Noun, mode).
 					Hint("put the data directory on a local disk that this process may lock files on")
 			}
 		}
@@ -323,7 +349,7 @@ func (s *Store) ensureWAL(caller context.Context) error {
 // immediate transaction, so of any number of processes opening a new file at once
 // exactly one creates the schema; the others wait on the write lock and then see it.
 func (s *Store) migrate(ctx context.Context) error {
-	if v, err := userVersion(ctx, s.db); err == nil && v == SchemaVersion {
+	if v, err := userVersion(ctx, s.db); err == nil && v == s.file.Version {
 		return nil
 	}
 	return s.Write(ctx, func(tx Tx) error {
@@ -332,13 +358,13 @@ func (s *Store) migrate(ctx context.Context) error {
 		if err := s.refuseForeign(ctx, tx); err != nil {
 			return err
 		}
-		if v, err := userVersion(ctx, tx); err != nil || v == SchemaVersion {
+		if v, err := userVersion(ctx, tx); err != nil || v == s.file.Version {
 			return err
 		}
-		if _, err := tx.ExecContext(ctx, Schema); err != nil {
+		if _, err := tx.ExecContext(ctx, s.file.Schema); err != nil {
 			return fmt.Errorf("create schema: %w", err)
 		}
-		_, err := tx.ExecContext(ctx, fmt.Sprintf("PRAGMA user_version = %d", SchemaVersion))
+		_, err := tx.ExecContext(ctx, fmt.Sprintf("PRAGMA user_version = %d", s.file.Version))
 		return err
 	})
 }
@@ -530,11 +556,11 @@ func (e *PragmaDenied) Error() string {
 func OpenQuery(ctx context.Context, path string) (*QueryDB, error) {
 	abs, err := filepath.Abs(path)
 	if err != nil {
-		return nil, openError(path, err)
+		return nil, backlog.openError(path, err)
 	}
 	db, err := sql.Open("sqlite", dsn(abs, true))
 	if err != nil {
-		return nil, openError(abs, err)
+		return nil, backlog.openError(abs, err)
 	}
 	db.SetMaxOpenConns(1)
 	q := &QueryDB{db: db}
@@ -544,7 +570,7 @@ func OpenQuery(ctx context.Context, path string) (*QueryDB, error) {
 		return c.QueryRowContext(ctx, `SELECT count(*) FROM sqlite_master`).Scan(&n)
 	}); err != nil {
 		db.Close()
-		return nil, wrapOpen(ctx, abs, err)
+		return nil, backlog.wrapOpen(ctx, abs, err)
 	}
 	return q, nil
 }
@@ -730,21 +756,21 @@ func Classify(ctx context.Context, err error) error {
 
 // wrapOpen is Classify for a store that could not be opened: what is not safe to retry
 // names the path and says what to check.
-func wrapOpen(ctx context.Context, path string, err error) error {
+func (f File) wrapOpen(ctx context.Context, path string, err error) error {
 	err = Classify(ctx, err)
 	var ae *api.Error
 	if errors.As(err, &ae) {
 		return err
 	}
-	return openError(path, err)
+	return f.openError(path, err)
 }
 
-func openError(path string, err error) error {
-	e := api.Errorf(api.CodeInternal, "cannot open the store at %s: %v", path, err)
+func (f File) openError(path string, err error) error {
+	e := api.Errorf(api.CodeInternal, "cannot open the %s at %s: %v", f.Noun, path, err)
 	switch primaryCode(err) {
 	case sqlite3.SQLITE_NOTADB, sqlite3.SQLITE_CORRUPT:
 		// The directory is fine; the file is not a store, or no longer a whole one.
-		return e.Hint("restore the store file from a copy, or move it away to start a new backlog").
+		return e.Hint("restore the %s file from a copy, or move it away %s", f.Noun, f.Fresh).
 			Hint("or point the data directory somewhere else")
 	}
 	return e.Hint("check that the directory exists and that this user may write to it")

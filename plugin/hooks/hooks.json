@@ -1,12 +1,35 @@
 {
-  "description": "Prints the backlog state when a session starts and gives the session's claims back when it ends. Does nothing where the tq command is not installed.",
+  "description": "Prints the brief when a session starts, asks the session once at the end of a turn to sort the leftovers it noted, and records the session's end. Each hook starts the tq command directly, so it has to be on PATH.",
   "hooks": {
     "SessionStart": [
       {
         "hooks": [
           {
             "type": "command",
-            "command": "command -v tq >/dev/null 2>&1 && tq hook session-start --harness claude-code || true",
+            "command": "tq",
+            "args": [
+              "hook",
+              "session-start",
+              "--harness",
+              "claude-code"
+            ],
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "tq",
+            "args": [
+              "hook",
+              "stop",
+              "--harness",
+              "claude-code"
+            ],
             "timeout": 10
           }
         ]
@@ -17,7 +40,13 @@
         "hooks": [
           {
             "type": "command",
-            "command": "command -v tq >/dev/null 2>&1 && tq hook session-end --harness claude-code || true",
+            "command": "tq",
+            "args": [
+              "hook",
+              "session-end",
+              "--harness",
+              "claude-code"
+            ],
             "timeout": 5
           }
         ]

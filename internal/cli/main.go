@@ -16,7 +16,9 @@ import (
 	"github.com/ostrenkiy/tq/internal/brand"
 	"github.com/ostrenkiy/tq/internal/client"
 	"github.com/ostrenkiy/tq/internal/clock"
+	"github.com/ostrenkiy/tq/internal/loop"
 	"github.com/ostrenkiy/tq/internal/project"
+	"github.com/ostrenkiy/tq/internal/rules"
 )
 
 // Version is the binary's version. The linker sets it (see the Makefile); a binary
@@ -61,6 +63,14 @@ type App struct {
 
 	// Host says what identity needs to know about the machine; nil means detect it.
 	Host *project.Host
+
+	// Homes gives the adapters a repository on the loop sends its leftovers to; nil
+	// means the real ones (files in the repository, issues through the GitHub CLI).
+	Homes func(r *rules.Rules) loop.Homes
+
+	// Zone is the time zone a calendar day is taken in, for the date on an item that
+	// is sent home; nil means the machine's own.
+	Zone *time.Location
 
 	// whole is set in the App a command sees (forCommand): the invocation as Main or a
 	// test made it, with the process's own streams.
@@ -153,19 +163,24 @@ func (a *App) newClient(cfg *project.Config) (client.Client, error) {
 	// inside a git repository and not outside one. A server is not asked: its token is
 	// the gate.
 	if cfg.Server == "" {
-		var err error
-		switch {
-		case cfg.FromEnv && cfg.Dir != "":
-			err = project.AdmitNamed(cfg.DataDir, cfg.Project, cfg.Dir)
-		case !cfg.FromEnv && cfg.File != "":
-			err = project.Admit(cfg.DataDir, cfg.Project, cfg.File)
-		}
-		if err != nil {
+		if err := admit(cfg); err != nil {
 			cl.Close()
 			return nil, err
 		}
 	}
 	return cl, nil
+}
+
+// admit asks whether the repository a command runs in may use the project's local
+// files: the store, and the buffer beside it (project.Admit, project.AdmitNamed).
+func admit(cfg *project.Config) error {
+	switch {
+	case cfg.FromEnv && cfg.Dir != "":
+		return project.AdmitNamed(cfg.DataDir, cfg.Project, cfg.Dir)
+	case !cfg.FromEnv && cfg.File != "":
+		return project.Admit(cfg.DataDir, cfg.Project, cfg.File)
+	}
+	return nil
 }
 
 // Run executes the command line and returns the exit code.
@@ -299,6 +314,7 @@ func (a *App) runCommand(ctx context.Context, cmd *Command, args []string, out *
 		c.Stdin = strings.NewReader("")
 	}
 	defer c.closeClients()
+	defer c.closeBuffers()
 
 	f := flagSet(cmd)
 	c.flags = f

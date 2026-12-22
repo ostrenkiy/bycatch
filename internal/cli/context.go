@@ -14,6 +14,7 @@ import (
 
 	"github.com/ostrenkiy/tq/internal/api"
 	"github.com/ostrenkiy/tq/internal/brand"
+	"github.com/ostrenkiy/tq/internal/buffer"
 	"github.com/ostrenkiy/tq/internal/client"
 	"github.com/ostrenkiy/tq/internal/project"
 )
@@ -71,6 +72,7 @@ type Context struct {
 	cfgDone bool
 	client  client.Client
 	opened  []client.Client
+	buffers []buffer.Buffer // the buffers of leftovers the command opened (loop.go)
 }
 
 // Context returns the invocation's context. It ends when the process is told to stop.

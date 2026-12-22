@@ -1,0 +1,362 @@
+package buffer
+
+import (
+	"context"
+	"database/sql"
+	_ "embed"
+	"errors"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"sync"
+	"time"
+
+	"github.com/ostrenkiy/tq/internal/store"
+)
+
+// FileName is the name of the buffer's file. It lies in the directory of the project's
+// store, <data dir>/<project>, which every worktree of a repository shares and which
+// lies outside all of them.
+const FileName = "buffer.db"
+
+// Path returns the buffer's file for a project whose store directory is dir.
+func Path(dir string) string { return filepath.Join(dir, FileName) }
+
+//go:embed schema.sql
+var schema string
+
+// SchemaVersion is the version of the buffer's own schema. The project's store counts
+// its versions by itself.
+const SchemaVersion = 1
+
+// layout makes the store package open the buffer's file with the settings of the
+// project's store: write-ahead logging, the busy timeout, an immediate lock for a write.
+var layout = store.File{Schema: schema, Version: SchemaVersion, Noun: "buffer", Fresh: "to start with an empty buffer"}
+
+// file is the buffer in a SQLite file. It opens the file when a call first needs it,
+// and only Add creates it.
+type file struct {
+	path string
+
+	mu sync.Mutex
+	st *store.Store
+}
+
+// Open returns the buffer kept in the file at path. Nothing is read or written yet: the
+// file is opened by the first call that needs it and created by the first Add.
+func Open(path string) Buffer { return &file{path: path} }
+
+// db returns the open file, or nil when there is none yet and create is false.
+func (b *file) db(ctx context.Context, create bool) (*store.Store, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.st != nil {
+		return b.st, nil
+	}
+	if !create {
+		if _, err := os.Stat(b.path); errors.Is(err, fs.ErrNotExist) {
+			return nil, nil
+		}
+	}
+	st, err := store.OpenFile(ctx, b.path, layout)
+	if err != nil {
+		return nil, err
+	}
+	b.st = st
+	return st, nil
+}
+
+const columns = `id, title, why, kind, waits, owner, done_when, target, answer, actor, session,
+	noted_at, asked_at, failure, failed_at, outcome, pointer, sorted_at`
+
+type scanner interface{ Scan(dest ...any) error }
+
+func scan(row scanner) (Item, error) {
+	var (
+		it                     Item
+		noted                  int64
+		asked, failed, sortedT sql.NullInt64
+	)
+	err := row.Scan(&it.ID, &it.Title, &it.Why, &it.Kind, &it.Waits, &it.Owner, &it.DoneWhen, &it.To, &it.Answer,
+		&it.Actor, &it.Session, &noted, &asked, &it.Failure, &failed, &it.Outcome, &it.Pointer, &sortedT)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Item{}, ErrNotFound
+	}
+	if err != nil {
+		return Item{}, err
+	}
+	it.Ref = Ref(it.ID)
+	it.NotedAt = time.Unix(noted, 0).UTC()
+	it.AskedAt, it.FailedAt, it.SortedAt = moment(asked), moment(failed), moment(sortedT)
+	return it, nil
+}
+
+func moment(v sql.NullInt64) time.Time {
+	if !v.Valid {
+		return time.Time{}
+	}
+	return time.Unix(v.Int64, 0).UTC()
+}
+
+// unix is a time as it is stored; the zero time is NULL.
+func unix(t time.Time) any {
+	if t.IsZero() {
+		return nil
+	}
+	return t.Unix()
+}
+
+func one(ctx context.Context, q store.Queryer, id int64) (Item, error) {
+	return scan(q.QueryRowContext(ctx, `SELECT `+columns+` FROM item WHERE id = ?`, id))
+}
+
+func many(ctx context.Context, q store.Queryer, where string, args ...any) ([]Item, error) {
+	rows, err := q.QueryContext(ctx, `SELECT `+columns+` FROM item WHERE `+where+` ORDER BY id`, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Item
+	for rows.Next() {
+		it, err := scan(rows)
+		if err != nil {
+			return nil, err
+		}
+		items = append(items, it)
+	}
+	return items, rows.Err()
+}
+
+// Add implements Buffer.
+func (b *file) Add(ctx context.Context, n Note) (it Item, err error) {
+	st, err := b.db(ctx, true)
+	if err != nil {
+		return Item{}, err
+	}
+	err = st.Write(ctx, func(tx store.Tx) error {
+		res, err := tx.ExecContext(ctx,
+			`INSERT INTO item (title, why, kind, waits, done_when, actor, session, noted_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+			n.Title, n.Why, n.Kind, n.Waits, n.DoneWhen, n.Actor, n.Session, n.At.Unix())
+		if err != nil {
+			return err
+		}
+		id, err := res.LastInsertId()
+		if err != nil {
+			return err
+		}
+		it, err = one(ctx, tx, id)
+		return err
+	})
+	return it, err
+}
+
+// List implements Buffer.
+func (b *file) List(ctx context.Context) (items []Item, err error) {
+	st, err := b.db(ctx, false)
+	if err != nil || st == nil {
+		return nil, err
+	}
+	err = st.Read(ctx, func(q store.Queryer) error {
+		items, err = many(ctx, q, `outcome = ''`)
+		return err
+	})
+	return items, err
+}
+
+// Get implements Buffer.
+func (b *file) Get(ctx context.Context, id int64) (it Item, err error) {
+	st, err := b.db(ctx, false)
+	if err != nil {
+		return Item{}, err
+	}
+	if st == nil {
+		return Item{}, ErrNotFound
+	}
+	err = st.Read(ctx, func(q store.Queryer) error {
+		it, err = one(ctx, q, id)
+		return err
+	})
+	return it, err
+}
+
+// inBuffer reads an item inside a write and refuses one that is sorted.
+func inBuffer(ctx context.Context, tx store.Tx, id int64) (Item, error) {
+	it, err := one(ctx, tx, id)
+	if err != nil {
+		return Item{}, err
+	}
+	if !it.Open() {
+		return Item{}, &SortedError{Item: it}
+	}
+	return it, nil
+}
+
+// Update implements Buffer.
+func (b *file) Update(ctx context.Context, id int64, ch Change) (it Item, err error) {
+	st, err := b.db(ctx, false)
+	if err != nil {
+		return Item{}, err
+	}
+	if st == nil {
+		return Item{}, ErrNotFound
+	}
+	// A nil argument leaves its column as it is.
+	text := func(s *string) any {
+		if s == nil {
+			return nil
+		}
+		return *s
+	}
+	var waits, failedAt any
+	if ch.Waits != nil {
+		waits = *ch.Waits
+	}
+	if ch.Failure != nil {
+		failedAt = unix(ch.FailedAt)
+	}
+	err = st.Write(ctx, func(tx store.Tx) error {
+		if _, err := inBuffer(ctx, tx, id); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE item SET
+				kind = coalesce(?, kind), waits = coalesce(?, waits), owner = coalesce(?, owner),
+				done_when = coalesce(?, done_when), target = coalesce(?, target), answer = coalesce(?, answer),
+				failure = coalesce(?, failure), failed_at = coalesce(?, failed_at),
+				asked_at = CASE WHEN ? THEN NULL ELSE asked_at END
+			WHERE id = ?`,
+			text(ch.Kind), waits, text(ch.Owner), text(ch.DoneWhen), text(ch.To), text(ch.Answer),
+			text(ch.Failure), failedAt, ch.Unask, id); err != nil {
+			return err
+		}
+		it, err = one(ctx, tx, id)
+		return err
+	})
+	return it, err
+}
+
+// Sort implements Buffer.
+func (b *file) Sort(ctx context.Context, id int64, s Sorting) (it Item, err error) {
+	if !ValidOutcome(s.Outcome) {
+		return Item{}, ErrOutcome
+	}
+	st, err := b.db(ctx, false)
+	if err != nil {
+		return Item{}, err
+	}
+	if st == nil {
+		return Item{}, ErrNotFound
+	}
+	err = st.Write(ctx, func(tx store.Tx) error {
+		if _, err := inBuffer(ctx, tx, id); err != nil {
+			return err
+		}
+		// The text goes: its home has it now, or nobody wanted it.
+		if _, err := tx.ExecContext(ctx, `UPDATE item SET
+				title = '', why = '', done_when = '', target = '', answer = '', failure = '',
+				outcome = ?, pointer = ?, sorted_at = ?
+			WHERE id = ?`, s.Outcome, s.Pointer, s.At.Unix(), id); err != nil {
+			return err
+		}
+		it, err = one(ctx, tx, id)
+		return err
+	})
+	return it, err
+}
+
+// Ask implements Buffer.
+func (b *file) Ask(ctx context.Context, session string, min int, at time.Time) (items []Item, err error) {
+	st, err := b.db(ctx, false)
+	if err != nil || st == nil {
+		return nil, err
+	}
+	const unasked = `outcome = '' AND session = ? AND asked_at IS NULL`
+	if min < 1 {
+		min = 1
+	}
+	// The hook that asks runs at the end of every turn, and nearly always finds nothing:
+	// a look without a transaction keeps it from waiting for the write lock then. What
+	// it sees is checked again inside the write.
+	var n int
+	if err := st.Peek(ctx, `SELECT count(*) FROM item WHERE `+unasked, session).Scan(&n); err != nil {
+		return nil, store.Classify(ctx, err)
+	}
+	if n < min {
+		return nil, nil
+	}
+	err = st.Write(ctx, func(tx store.Tx) error {
+		found, err := many(ctx, tx, unasked, session)
+		if err != nil || len(found) < min {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE item SET asked_at = ? WHERE `+unasked, at.Unix(), session); err != nil {
+			return err
+		}
+		for i := range found {
+			found[i].AskedAt = time.Unix(at.Unix(), 0).UTC()
+		}
+		items = found
+		return nil
+	})
+	return items, err
+}
+
+// EndSession implements Buffer.
+func (b *file) EndSession(ctx context.Context, e End) (End, error) {
+	st, err := b.db(ctx, false)
+	if err != nil || st == nil {
+		return End{}, err
+	}
+	e.At = time.Unix(e.At.Unix(), 0).UTC()
+	err = st.Write(ctx, func(tx store.Tx) error {
+		if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM item WHERE outcome = '' AND session = ?`, e.Session).Scan(&e.Left); err != nil {
+			return err
+		}
+		_, err := tx.ExecContext(ctx, `INSERT INTO session_end (session, actor, reason, ended_at, items_left) VALUES (?, ?, ?, ?, ?)`,
+			e.Session, e.Actor, e.Reason, e.At.Unix(), e.Left)
+		return err
+	})
+	if err != nil {
+		return End{}, err
+	}
+	return e, nil
+}
+
+// Ends implements Buffer.
+func (b *file) Ends(ctx context.Context) (ends []End, err error) {
+	st, err := b.db(ctx, false)
+	if err != nil || st == nil {
+		return nil, err
+	}
+	err = st.Read(ctx, func(q store.Queryer) error {
+		rows, err := q.QueryContext(ctx, `SELECT session, actor, reason, ended_at, items_left FROM session_end ORDER BY id`)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var (
+				e  End
+				at int64
+			)
+			if err := rows.Scan(&e.Session, &e.Actor, &e.Reason, &at, &e.Left); err != nil {
+				return err
+			}
+			e.At = time.Unix(at, 0).UTC()
+			ends = append(ends, e)
+		}
+		return rows.Err()
+	})
+	return ends, err
+}
+
+// Close implements Buffer.
+func (b *file) Close() error {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.st == nil {
+		return nil
+	}
+	err := b.st.Close()
+	b.st = nil
+	return err
+}

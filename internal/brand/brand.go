@@ -22,6 +22,10 @@ func Env(suffix string) string { return EnvPrefix() + suffix }
 // ProjectFile is the committed file that names the project, e.g. ".tq.toml".
 func ProjectFile() string { return "." + Name + ".toml" }
 
+// RulesFile is the committed file that says what a repository does with what sessions
+// leave behind, e.g. ".tq.rules.toml". Where it exists, the repository is on the loop.
+func RulesFile() string { return "." + Name + ".rules.toml" }
+
 // DataDirName is the directory name under the user data directory, e.g. "tq".
 func DataDirName() string { return Name }
 

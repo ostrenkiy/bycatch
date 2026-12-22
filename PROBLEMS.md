@@ -22,15 +22,19 @@ To close: run `make check` on a Linux/amd64 machine. On 2026-12-21 the unit and 
 test binaries, cross-compiled on the Windows build machine, ran on linux/amd64 under WSL 2
 (Ubuntu 24.04, glibc, kernel 5.15, a non-root user) and pass. Not run there: the `rank`
 package, the benchmark, and the import-graph tests, which skip without the Go toolchain.
+On 2026-12-22 the tree with the loop ran there the same way, the `rank` package included;
+the benchmark and the import-graph tests again did not.
 
-**Windows: one machine, and the workflow has not run.** Windows support was added on
+**Windows: one machine and the workflow's runners.** Windows support was added on
 2026-12-21 (DECISIONS, "Windows"). Before it no command could open a store there, and 288
 unit tests and all 97 scenario tests failed. After it every test package passes on Windows
 11 (windows/amd64, Go 1.27.5) with `TQ_TEST_TIMING_FACTOR=3`, the seven scenarios in both
-modes and the concurrency proof included. Not verified:
+modes and the concurrency proof included. `.github/workflows/test.yml` ran the same day
+and passed on `ubuntu-latest` and on `windows-latest`: for the last commit of pull request
+1 of `ostrenkiy/tq`, and again for `main` after the merge. Its Linux leg is the first run
+of the whole suite, the `rank` package included, on linux/amd64 with the Go toolchain. Not
+verified:
 
-- `.github/workflows/test.yml` has never run, because the branch is not pushed. Its Linux
-  leg is stood in for by the WSL run above.
 - No Claude Code session has run with the hooks on Windows. `tq init` still writes v1's
   hook commands, which are shell one-liners. Claude Code's hooks reference (read on
   2026-12-21) says it runs them in Git Bash where that is installed and in PowerShell
@@ -43,8 +47,33 @@ modes and the concurrency proof included. Not verified:
 - `tq serve` stopped with Ctrl+C by a person at a console. The harness stops it with
   Ctrl+Break, which a Go program receives the same way.
 
-To close: push the branch and read the workflow's result, then run one Claude Code session
-on Windows from a repository that `tq init` set up.
+To close: run one Claude Code session on Windows from a repository that `tq init` set up.
+
+**The loop: built and tested, not yet run in a session.** Steps 1 to 5 of
+`docs/slice-one-plan.md` were built on 2026-12-22 (DECISIONS, "Context health, slice one")
+and stop at the plan's second stop point, before anything is tried in a real session. The
+tests drive the hooks with the JSON the hooks reference describes. Not verified:
+
+- No Claude Code session has run with the three hooks. In particular the plugin's hooks
+  name the program as a bare `tq` with an `args` list; the hooks reference (read on
+  2026-12-22) says such a hook is started directly with no shell and, on Windows, needs a
+  real `.exe`, and does not say whether a bare name is looked up on PATH there.
+- Whether a session that is asked by the Stop hook sorts, or answers the question in
+  words and stops. The text of the question and the moment it comes are the handoff's two
+  experiments; nothing but a default has been chosen.
+- The GitHub adapter has made no real issue. It ran against a stand-in for `gh`; of the
+  real `gh` (2.93.0) only the message for a directory without a repository was read. How
+  the others are told apart (not signed in, no network, a label that does not exist,
+  issues switched off) rests on what `gh` is known to print, and a message nobody foresaw
+  counts as "could not be reached".
+- The eleven statements of the handoff's "Done when": scenarios 1 to 9 as tests of the
+  built binary on both systems are the plan's step 6. Of them the unit tests cover all
+  nine against stand-ins; through the binary only the Markdown home, the hooks, the brief
+  and the two worktrees have run.
+- This repository's own rules file. The plan sends its decisions to `DECISIONS.md` and its
+  facts to the doc the agent names; the preset names `docs/decisions.md`.
+
+To close: step 6 of the plan, then scenarios 1, 2 and 5 by hand in a session here.
 
 **Codex: one `codex exec` session run; the interactive path is not.** On 2026-12-12 one
 session ran with the CLI bundled in the ChatGPT desktop app (0.173.0-alpha; there is no
@@ -239,7 +268,7 @@ record in the setup what existed before `init` and prune only what it created.
 when they widen what a session may do. A third adversarial review found gaps that were
 reported and not fixed: the environment note does not name `SHELLOPTS` with `PS4` (which
 run code in every bash command, like `BASH_ENV`, which it does name); the wider-grants note
-misses some allow patterns that cover person-only commands (such as `Bash(tq s*)`);
+misses some allow patterns that cover person-only commands (such as `Bash(tq se*)`);
 `init --no-allow` reports a Codex rule file it did not read; a `.codex/config.toml` that is
 a directory gets no note. None of these makes `init` write, delete or grant beyond its
 targets; they are reports that say too little about a hostile repository. To close: extend
@@ -275,6 +304,24 @@ it forwards to.** On a loopback address the server answers only to a loopback `H
 that a web page cannot drive it; a proxy that passes on the public name is refused. This is
 by design and stated in `tq serve --help` and the README; there is nothing to close unless
 the server learns a list of accepted names.
+
+**The loop: what it knowingly does not do.** `sort` is not pre-allowed (DECISIONS,
+"Context health, slice one"), so a session that is asked to sort at the end of a turn is
+held at a prompt for every `tq sort`, until the person has allowed it in settings of
+their own; `init` says how in its last lines, the plugin says nothing. A second send of one item that starts
+before the first has finished can make two issues: the home is written before the buffer
+records it, and no transaction spans the two. A `gh` that is cut off after 30 seconds may
+have made the issue; the error says to look before sending again. Codex has no Stop hook,
+so a Codex session is told about leftovers by the brief and the skill alone. The Stop hook
+that `init` writes for Claude Code is a shell one-liner like its other two, which
+PowerShell cannot run (see "Windows" above); the plugin's are not. That entry stays in
+the settings when a repository leaves the loop, where it does nothing. The skill names the
+kinds of the preset, so a repository that changes its kinds has a skill that is out of
+step until someone edits it. A lock file `NAME.lock` that a killed writer left beside a
+Markdown home holds other writers off for 30 seconds. `--placed` takes an address or an
+absolute path at its word. And a rules file is read whole by every command, the Stop hook
+after every turn included: one of 8 KiB that is written to be slow to parse costs each of
+them a fraction of a second.
 
 **Windows: four small gaps.** A person in the window Git Bash opens is taken for an agent,
 because that window is no console; `TQ_ACTOR_KIND=person` says otherwise. In `init`, a

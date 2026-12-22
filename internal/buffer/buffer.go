@@ -1,0 +1,225 @@
+// Package buffer is the inbox for what a session leaves behind: a leftover is noted
+// here with one fast call, stays until it is sorted, and then leaves. A leftover is
+// sorted when it was done on the spot, sent to its home, put in its place by the agent,
+// or dropped.
+//
+// The buffer is a contract (Buffer) with one implementation, a SQLite file beside the
+// project's store (Open). The contract, which buffertest.Run holds an implementation to:
+//
+//   - Only Add creates the buffer. Every other call finds a buffer that does not exist
+//     yet empty and leaves it that way: List, Ask and Ends return nothing, Get, Update
+//     and Sort say that the item is not there, and EndSession records nothing.
+//   - Nothing that was added is lost, whoever else writes at the same moment: every
+//     Add gets an id of its own, and ids only grow.
+//   - An item is in the buffer until it is sorted. Sorting it takes its text away and
+//     keeps what little says where it went: the outcome, the pointer, the kind, the
+//     owner and the times. No history is kept.
+//   - An item is sorted once. Sorting or changing it again changes nothing and returns
+//     a *SortedError with the item as it was sorted, so a caller can tell a repeat from
+//     a contradiction.
+//   - Ask hands out each item once: the items a session noted and was not asked about,
+//     marked as asked in the same step, so that two hooks of one session cannot both
+//     ask about the same item.
+//
+// The buffer knows nothing about kinds, homes or rules. It keeps what it is told about
+// an item; what a kind means is decided above it.
+package buffer
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// The ways an item leaves the buffer.
+const (
+	Done    = "done"    // it was done on the spot
+	Sent    = "sent"    // an adapter sent it to its home
+	Placed  = "placed"  // the agent put it in its place and recorded where
+	Dropped = "dropped" // it was not worth keeping
+)
+
+// Outcomes lists the ways an item leaves the buffer.
+var Outcomes = []string{Done, Sent, Placed, Dropped}
+
+// Item is one leftover.
+type Item struct {
+	ID    int64  `json:"-"`
+	Ref   string `json:"id"` // the id as it is typed and printed: B-12
+	Title string `json:"title,omitempty"`
+	Why   string `json:"why,omitempty"`
+
+	// Kind is what the item is, once somebody said so: when it was noted or when it is
+	// sorted. Waits says that it waits for a person and is not a session's to sort.
+	Kind  string `json:"kind,omitempty"`
+	Waits bool   `json:"waits,omitempty"`
+
+	// What a send needs beyond the title and the reason. It is kept with the item, so
+	// that a send that failed is repeated without saying it all again.
+	Owner    string `json:"owner,omitempty"`
+	DoneWhen string `json:"done_when,omitempty"`
+	To       string `json:"to,omitempty"`
+
+	// Answer is what a person answered, for an item that waited for one.
+	Answer string `json:"answer,omitempty"`
+
+	// Who noted it, and when.
+	Actor   string    `json:"actor"`
+	Session string    `json:"session"`
+	NotedAt time.Time `json:"noted_at"`
+
+	// AskedAt is when the session that noted the item was asked to sort it; zero until then.
+	AskedAt time.Time `json:"asked_at,omitzero"`
+
+	// Failure is what the last send that failed said, and FailedAt when; a later send
+	// that works clears neither, because the item is gone by then.
+	Failure  string    `json:"failure,omitempty"`
+	FailedAt time.Time `json:"failed_at,omitzero"`
+
+	// Outcome is empty while the item is in the buffer, and one of Outcomes after.
+	// Pointer says where a sent or placed item went.
+	Outcome  string    `json:"outcome,omitempty"`
+	Pointer  string    `json:"pointer,omitempty"`
+	SortedAt time.Time `json:"sorted_at,omitzero"`
+}
+
+// Open reports whether the item is still in the buffer.
+func (it Item) Open() bool { return it.Outcome == "" }
+
+// Note is a leftover as it is noted.
+type Note struct {
+	Title    string
+	Why      string
+	Kind     string
+	Waits    bool
+	DoneWhen string
+	Actor    string
+	Session  string
+	At       time.Time
+}
+
+// Change says what to change about an item that is in the buffer. A nil field stays as
+// it is.
+type Change struct {
+	Kind     *string
+	Waits    *bool
+	Owner    *string
+	DoneWhen *string
+	To       *string
+	Answer   *string
+
+	// Failure records a send that failed, at FailedAt.
+	Failure  *string
+	FailedAt time.Time
+
+	// Unask forgets that the item's session was asked about it, so that it is asked
+	// about again. An answer does that: the item is news once more.
+	Unask bool
+}
+
+// Sorting says how an item leaves the buffer.
+type Sorting struct {
+	Outcome string    // one of Outcomes
+	Pointer string    // where it went; for Sent and Placed
+	At      time.Time // when
+}
+
+// End is the record of one session that closed.
+type End struct {
+	Session string    `json:"session"`
+	Actor   string    `json:"actor"`
+	Reason  string    `json:"reason,omitempty"` // what the harness said about the end
+	At      time.Time `json:"ended_at"`
+
+	// Left is how many of the items the session noted were still in the buffer.
+	Left int `json:"left"`
+}
+
+// Buffer holds leftovers until they are sorted.
+type Buffer interface {
+	// Add notes a leftover and returns it with its id.
+	Add(ctx context.Context, n Note) (Item, error)
+
+	// List returns the items in the buffer, oldest first.
+	List(ctx context.Context) ([]Item, error)
+
+	// Get returns one item, in the buffer or sorted. ErrNotFound when there is none.
+	Get(ctx context.Context, id int64) (Item, error)
+
+	// Update changes an item that is in the buffer and returns it.
+	Update(ctx context.Context, id int64, ch Change) (Item, error)
+
+	// Sort takes an item out of the buffer and returns what is kept of it.
+	Sort(ctx context.Context, id int64, s Sorting) (Item, error)
+
+	// Ask returns the items in the buffer that the session noted and has not been asked
+	// about, oldest first, and marks them as asked at the given time. With fewer than
+	// min such items it returns none and marks none.
+	Ask(ctx context.Context, session string, min int, at time.Time) ([]Item, error)
+
+	// EndSession records that a session closed, and returns the record with the number
+	// of items the session left. On a buffer that does not exist it records nothing.
+	EndSession(ctx context.Context, e End) (End, error)
+
+	// Ends returns the records of closed sessions, oldest first.
+	Ends(ctx context.Context) ([]End, error)
+
+	// Close releases the buffer. The items stay.
+	Close() error
+}
+
+// ErrNotFound is the error for an id that no item has.
+var ErrNotFound = errors.New("no such item in the buffer")
+
+// SortedError is the error of sorting or changing an item that left the buffer before.
+type SortedError struct {
+	Item Item // the item as it was sorted
+}
+
+func (e *SortedError) Error() string {
+	return fmt.Sprintf("%s was sorted before: %s", e.Item.Ref, e.Item.Outcome)
+}
+
+// ErrOutcome is the error for a sorting whose outcome is none of Outcomes.
+var ErrOutcome = errors.New("an item leaves the buffer as done, sent, placed or dropped")
+
+// ValidOutcome reports whether s is a way an item leaves the buffer.
+func ValidOutcome(s string) bool {
+	for _, o := range Outcomes {
+		if s == o {
+			return true
+		}
+	}
+	return false
+}
+
+// idPrefix is the letter of an item's id. Tasks, questions and lessons of the tracker
+// have T, Q and L.
+const idPrefix = 'B'
+
+// Ref formats an id the one way it is printed: B-12.
+func Ref(id int64) string { return string(idPrefix) + "-" + strconv.FormatInt(id, 10) }
+
+// ParseRef reads an id as a person or a session types it: B-12, b-12, B12 or 12.
+func ParseRef(s string) (int64, error) {
+	t := strings.TrimSpace(s)
+	if len(t) > 0 && (t[0] == idPrefix || t[0] == idPrefix+('a'-'A')) {
+		t = strings.TrimPrefix(t[1:], "-")
+	}
+	if t == "" || len(t) > 18 {
+		return 0, fmt.Errorf("%q is not the id of a leftover", s)
+	}
+	for _, c := range t {
+		if c < '0' || c > '9' {
+			return 0, fmt.Errorf("%q is not the id of a leftover", s)
+		}
+	}
+	n, err := strconv.ParseInt(t, 10, 64)
+	if err != nil || n < 1 {
+		return 0, fmt.Errorf("%q is not the id of a leftover", s)
+	}
+	return n, nil
+}

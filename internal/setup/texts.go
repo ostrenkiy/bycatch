@@ -10,6 +10,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/ostrenkiy/tq/internal/brand"
+	"github.com/ostrenkiy/tq/internal/rules"
 )
 
 // Every word init writes comes from these files. They spell the product name as a
@@ -77,9 +78,18 @@ func capital(s string) string {
 // phrase renders one of the shared phrases defined in templates/common.tmpl.
 func phrase(name string) string { return render(name, baseData()) }
 
-// SkillText is the skill file. Claude Code, Codex and the plugin get the same bytes:
-// the frontmatter holds only the two keys every reader of the format accepts.
+// SkillText is the skill file of a repository that uses the tracker. Claude Code and
+// Codex get the same bytes: the frontmatter holds only the two keys every reader of the
+// format accepts.
 func SkillText() string { return render("skill.md.tmpl", baseData()) }
+
+// LoopSkillText is the skill file of a repository on the loop, and the plugin's: when
+// to note a leftover, how to choose its kind and how to sort it, on one screen. It has
+// the name of the other skill and takes its place; a repository has one of the two.
+func LoopSkillText() string { return render("skill-loop.md.tmpl", baseData()) }
+
+// RulesFileText is the rules file init writes for a repository that goes on the loop.
+func RulesFileText() string { return rules.Preset() }
 
 // AgentsBlock is the block init keeps in AGENTS.md, markers included, without a final
 // newline.
@@ -103,11 +113,15 @@ func projectFileText(project string) string {
 }
 
 // Hook subcommands, as `hook` takes them, and the events they are registered under.
+// The stop hook belongs to the loop: it asks a session once, at the end of a turn, to
+// sort what it noted.
 const (
 	hookStart = "session-start"
+	hookStop  = "stop"
 	hookEnd   = "session-end"
 
 	eventStart = "SessionStart"
+	eventStop  = "Stop"
 	eventEnd   = "SessionEnd"
 )
 
@@ -142,19 +156,25 @@ type Mention struct {
 
 // Where a Mention comes from.
 const (
-	MentionSkill  = "skill"
-	MentionAgents = "agents"
-	MentionHooks  = "hooks"
+	MentionSkill     = "skill"
+	MentionLoopSkill = "loop skill"
+	MentionAgents    = "agents"
+	MentionHooks     = "hooks"
 )
 
-// Mentions lists every command line in the skill, in the AGENTS.md block and in the
-// hook entries, in order of appearance and without repeats.
+// Mentions lists every command line in the two skills, in the AGENTS.md block and in
+// the hook entries, in order of appearance and without repeats.
 func Mentions() []Mention {
 	var out []Mention
 	out = append(out, textMentions(MentionSkill, SkillText())...)
+	out = append(out, textMentions(MentionLoopSkill, LoopSkillText())...)
 	out = append(out, textMentions(MentionAgents, AgentsBlock())...)
 	for _, h := range allHarnesses {
-		for _, sub := range []string{hookStart, hookEnd} {
+		subs := []string{hookStart, hookEnd}
+		if h == Claude {
+			subs = []string{hookStart, hookStop, hookEnd}
+		}
+		for _, sub := range subs {
 			out = append(out, Mention{
 				Source:  MentionHooks,
 				Line:    brand.Cmd("hook", sub, "--harness", h.hookName()),

@@ -22,11 +22,13 @@ var envPlaceholder = regexp.MustCompile(`\{env:([A-Z0-9_]+)\}`)
 //	{cmd}        the command name
 //	{env:NAME}   the environment variable with that suffix
 //	{file}       the project file
+//	{rules}      the rules file
 //
 // Help texts and other fixed prose are written with these placeholders.
 func expand(s string) string {
 	s = strings.ReplaceAll(s, "{cmd}", brand.Name)
 	s = strings.ReplaceAll(s, "{file}", brand.ProjectFile())
+	s = strings.ReplaceAll(s, "{rules}", brand.RulesFile())
 	return envPlaceholder.ReplaceAllStringFunc(s, func(m string) string {
 		return brand.Env(envPlaceholder.FindStringSubmatch(m)[1])
 	})
@@ -39,11 +41,13 @@ func commandHelp(cmd *Command) string {
 	return text + "also: --json (prints one JSON document instead of text), --help\n"
 }
 
-// rootHelp lists every command with its one-line summary, on one screen.
+// rootHelp lists every command with its one-line summary, on one screen. The screen is
+// full: two lines of its own and one for each of the 22 commands. The usage line
+// therefore says in its second half what a closing line said before `sort` came.
 func rootHelp() string {
 	var b strings.Builder
 	b.WriteString(brand.Name + ": " + brand.Tagline + "\n")
-	b.WriteString("usage: " + brand.Cmd("<command>", "[arguments]", "[flags]") + "   (flags go anywhere after the command)\n")
+	b.WriteString("usage: " + brand.Cmd("<command>", "[arguments]", "[flags]") + "   every command takes --help and --json\n")
 	width := 0
 	for _, cmd := range commands() {
 		width = max(width, utf8.RuneCountInString(cmd.Name))
@@ -51,6 +55,5 @@ func rootHelp() string {
 	for _, cmd := range commands() {
 		b.WriteString("  " + padRight(cmd.Name, width) + "  " + expand(cmd.Summary) + "\n")
 	}
-	b.WriteString("every command takes --help and --json. Start with: " + brand.Cmd("prime") + "\n")
 	return b.String()
 }
