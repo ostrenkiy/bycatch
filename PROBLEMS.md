@@ -36,12 +36,11 @@ and passed on `ubuntu-latest` and on `windows-latest`: for the last commit of pu
 of the whole suite, the `rank` package included, on linux/amd64 with the Go toolchain. Not
 verified:
 
-- Two of the three hooks that `tq init` writes, in a Claude Code session on Windows. The
-  session-start hook has run in one: on 2026-12-22, in the desktop app, when the session
-  that switched this repository was compacted, and its brief reached the session. The
-  hook commands are shell one-liners. Claude Code's hooks reference (read on 2026-12-21)
-  says it runs them in Git Bash where that is installed, as it is on this machine, and in
-  PowerShell where it is not, and PowerShell cannot run them.
+- The hooks that `tq init` writes, on a Windows machine without Git Bash. All three have run in
+  Claude Code sessions on this machine, which has it, on 2026-12-22 (see "The loop" below).
+  They are shell one-liners. Claude Code's hooks reference (read on 2026-12-21) says it runs
+  them in Git Bash where that is installed and in PowerShell where it is not, and PowerShell
+  cannot run them.
 - A Windows machine that cannot make symbolic links. The build machine can (Developer
   Mode), and the tests that need a link skip where making one is refused.
 - A store on a network share. A table test holds its address; no store was opened on one.
@@ -50,37 +49,54 @@ verified:
 - `tq serve` stopped with Ctrl+C by a person at a console. The harness stops it with
   Ctrl+Break, which a Go program receives the same way.
 
-To close: run one Claude Code session on Windows from a repository that `tq init` set up.
+To close: run one Claude Code session on a Windows machine without Git Bash.
 
-**The loop: built and tested, not yet used in a session.** Steps 1 to 5 of
+**The loop: used in its first real sessions, on one machine.** Steps 1 to 5 of
 `docs/slice-one-plan.md` were built on 2026-12-22 (DECISIONS, "Context health, slice one"),
 and this repository was put on the loop the same day. The nine scenarios of the handoff run
 as tests of the built binary (`test/scenario/loop_s1_…` to `loop_s9_…`) and pass on Windows
 and, cross-compiled, under WSL 2. The tests drive the hooks with the JSON the hooks
-reference describes. Not verified:
+reference describes. The three to be run by hand were run in this repository on
+2026-12-22, with Claude Code 2.1.354 and 2.1.355 and the hooks from `tq init`:
 
-- The Stop and session-end hooks in a Claude Code session; the session-start hook has run
-  in one (see "Windows" above). None of the plugin's hooks has run in one. They name the
-  program as a bare `tq` with an `args` list; the hooks reference (read on 2026-12-22) says
-  such a hook is started directly with no shell and, on Windows, needs a real `.exe`, and
-  does not say whether a bare name is looked up on PATH there.
-- Whether a session that is asked by the Stop hook sorts, or answers the question in
-  words and stops. The text of the question and the moment it comes are the handoff's two
+- **Scenario 1**, by the owner in the desktop app. The session noted three leftovers and was
+  asked once, at the end of its turn. It did the first (B-1, a rewrap), gave the other two a
+  kind, and asked the owner before it sent them, because that opens issues in the owner's
+  name; the hook did not ask again. At the owner's word it sent both, and issues 5 and 6 of
+  `ostrenkiy/tq` are the first real ones the GitHub adapter made. Nothing was dropped: the
+  note meant for that turned out to have a real problem behind it.
+- **Scenario 2**, in a terminal. The session noted two leftovers, and the owner closed its
+  tab while it ran `sleep 120`: neither the Stop hook nor the session-end hook left anything
+  in the buffer. The brief of the next session listed both notes, with their age. That next
+  session was a headless one (`claude -p`), and its end was recorded.
+- **Scenario 5**, in a headless session. A decision went to "Noted in sessions" in
+  `DECISIONS.md` with its owner, reason and date. A fact sent without a doc was refused and
+  stayed in the buffer. Asked by the Stop hook, the session left it there and said why: it had
+  been told to name no doc. The hook's question did not mention `--to`, which a fact needs.
+
+Not verified:
+
+- The plugin's hooks in a Claude Code session; those that ran are `init`'s. The plugin's name
+  the program as a bare `tq` with an `args` list; the hooks reference (read on 2026-12-22)
+  says such a hook is started directly with no shell and, on Windows, needs a real `.exe`,
+  and does not say whether a bare name is looked up on PATH there.
+- Whether sessions that are asked by the Stop hook sort, as a rule. Two were asked. One sorted
+  what it could do by itself and left two items until the owner answered; the other left its
+  one item, as its instructions had it. With no answer both would have left something in the
+  buffer. The text of the question and the moment it comes are the handoff's two
   experiments; nothing but a default has been chosen.
-- The GitHub adapter has made no real issue. By itself and in the built binary it ran
-  against a stand-in for `gh`; of the real `gh` (2.93.0) only the message for a directory
-  without a repository was read. How the others are told apart (not signed in, no network, a
-  label that does not exist, issues switched off) rests on what `gh` is known to print, and
-  a message nobody foresaw counts as "could not be reached".
+- What the GitHub adapter does when the real `gh` (2.93.0) fails. Two issues were made with
+  it; of its failures only the message for a directory without a repository was read. How
+  the others are told apart (not signed in, no network, a label that does not exist, issues
+  switched off) rests on what `gh` is known to print, and a message nobody foresaw counts as
+  "could not be reached".
 - The eleven statements of the handoff's "Done when", as a whole: they are checked in the
   plan's step 7. The second, scenarios 1 to 9 as automated tests on both systems, holds: the
   workflow passed with them on `ubuntu-latest` and `windows-latest` in pull request 3.
-- This repository's own rules file in use. It is the preset with one change: decisions go to
-  the section "Noted in sessions" of `DECISIONS.md`. In a scratch clone, with the hook
-  commands of `.claude/settings.json` run by hand, the question came once, a decision
-  landed in that section, and a fact without a doc was refused and kept.
+- `tq sort --drop` by a session of its own accord. In these runs nothing was dropped but the
+  test notes, afterwards.
 
-To close: scenarios 1, 2 and 5 by hand in a session here (the rest of the plan's step 6).
+To close: the plan's step 7, and the two weeks of the trial.
 
 **Codex: one `codex exec` session run; the interactive path is not.** On 2026-12-12 one
 session ran with the CLI bundled in the ChatGPT desktop app (0.173.0-alpha; there is no
