@@ -941,6 +941,15 @@ The skill, the plugin and `init`:
   names it in its report, and then does not say that `sort` asks. Sending as a command
   of its own, which alone would ask, is a design for after the trial.
 
+The tests:
+
+- **The scenario tests run a stand-in for `gh`, and check that they do.** Their test binary is also the stand-in:
+  before any test runs, a copy of it named `gh` is put first on the PATH that every process
+  of a test gets, and the run stops there if a lookup finds another. The stand-in writes down
+  every call; a test that sends a task fails unless the stand-in is what ran, and a send that
+  no test prepared for fails the whole run. A variable alone would have left it to each new
+  test to remember.
+
 What v1 keeps:
 
 - **`tq.db` stays at schema version 1 and no tracker operation changed.** The buffer is

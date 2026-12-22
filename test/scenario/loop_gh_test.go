@@ -1,0 +1,246 @@
+package scenario
+
+// The stand-in for `gh`.
+//
+// A task goes home through `gh issue create`: the built binary looks the program up on
+// PATH and runs it in the repository root. No test may reach the real one, which may be
+// installed and signed in on the machine that runs the tests. So this package's test
+// binary is also a `gh`, as the one of internal/home/github is: before any test runs,
+// TestMain puts a copy of it, under that name, into a directory of its own, and that
+// directory first on the PATH of the test process, which is the PATH every process of a
+// test gets. That this holds is checked and not agreed:
+//
+//   - TestMain looks `gh` up the way the binary does, and runs no test unless what it
+//     finds is the stand-in.
+//   - The stand-in writes every call down. A test sends a task through loopGh.send,
+//     which fails the test unless the stand-in is what ran.
+//   - A test that sends a task and has set no stand-in up (loopGhFor) gets no issue, and
+//     the whole run fails at its end, also where the test took the failed send for the
+//     one it wanted.
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strconv"
+	"strings"
+	"testing"
+
+	"github.com/ostrenkiy/tq/internal/brand"
+	"github.com/ostrenkiy/tq/internal/tqtest"
+)
+
+// What a test tells the stand-in, through the environment of the actor that sends.
+const (
+	loopGhState = "GH_STANDIN_STATE" // a directory: the calls of this test
+	loopGhMode  = "GH_STANDIN_MODE"  // how it behaves; without it, it makes the issue
+)
+
+// loopGhOffline is the mode in which GitHub cannot be reached.
+const loopGhOffline = "offline"
+
+// loopGhStray is the directory, beside the stand-in, of the calls no test has asked for.
+const loopGhStray = "stray"
+
+// loopGhCall is one run of the stand-in, as it wrote it down.
+type loopGhCall struct {
+	Args []string `json:"args"`
+	Dir  string   `json:"dir"`           // where it ran
+	URL  string   `json:"url,omitempty"` // the issue it made, if it made one
+}
+
+// loopGhMain is what TestMain does. In a process that was started as `gh` it is the
+// stand-in; otherwise it runs the tests with the stand-in in place. It returns the exit
+// code.
+//
+// The name of the file decides, and not a variable: a `gh` that was started without the
+// variables must not take itself for the test binary and run every test again.
+func loopGhMain(run func() int) int {
+	fail := func(err error) int {
+		fmt.Fprintln(os.Stderr, "the stand-in for gh:", err)
+		return 1
+	}
+	self, err := os.Executable()
+	if err != nil {
+		return fail(err)
+	}
+	if strings.TrimSuffix(filepath.Base(self), ".exe") == "gh" {
+		return loopGhStandin(filepath.Dir(self), os.Args[1:])
+	}
+
+	dir, err := loopGhInstall(self)
+	if dir != "" {
+		defer os.RemoveAll(dir)
+	}
+	if err != nil {
+		return fail(err)
+	}
+	code := run()
+	stray, err := loopGhRead(filepath.Join(dir, loopGhStray))
+	if err != nil {
+		return fail(err)
+	}
+	for _, c := range stray {
+		code = fail(fmt.Errorf("a test sent a task without loopGhFor: gh %q in %s", c.Args, c.Dir))
+	}
+	return code
+}
+
+// loopGhInstall puts the stand-in first on PATH and returns the directory it is in.
+func loopGhInstall(self string) (dir string, err error) {
+	// Named like the directories the harness builds into, with the process id in the same
+	// place: what a run that is killed leaves behind, the harness's next one removes.
+	dir, err = os.MkdirTemp("", brand.Name+"-test-bin-"+strconv.Itoa(os.Getpid())+"-gh-")
+	if err != nil {
+		return "", err
+	}
+	if err := os.Mkdir(filepath.Join(dir, loopGhStray), 0o755); err != nil {
+		return dir, err
+	}
+	program, err := os.ReadFile(self)
+	if err != nil {
+		return dir, err
+	}
+	gh := filepath.Join(dir, "gh")
+	if runtime.GOOS == "windows" {
+		gh += ".exe"
+	}
+	if err := os.WriteFile(gh, program, 0o755); err != nil {
+		return dir, err
+	}
+	if err := os.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH")); err != nil {
+		return dir, err
+	}
+	found, err := exec.LookPath("gh")
+	if err != nil {
+		return dir, err
+	}
+	if !loopSameFile(found, gh) {
+		return dir, fmt.Errorf("gh on PATH is %s, and it has to be %s", found, gh)
+	}
+	return dir, nil
+}
+
+// loopGhStandin does what `gh issue create` does, as far as the binary can see, and
+// writes the call down. home is the directory the stand-in is in.
+func loopGhStandin(home string, args []string) int {
+	fail := func(said any) int {
+		fmt.Fprintln(os.Stderr, said)
+		return 1
+	}
+	state, mode := os.Getenv(loopGhState), os.Getenv(loopGhMode)
+	if state == "" {
+		state, mode = filepath.Join(home, loopGhStray), loopGhStray
+	}
+	dir, err := os.Getwd()
+	if err != nil {
+		return fail(err)
+	}
+
+	// Every call has a file of its own, numbered in the order they came.
+	open := func(n int) (*os.File, error) {
+		return os.OpenFile(filepath.Join(state, strconv.Itoa(n)), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+	}
+	n := 1
+	file, err := open(n)
+	for errors.Is(err, fs.ErrExist) {
+		n++
+		file, err = open(n)
+	}
+	if err != nil {
+		return fail(err)
+	}
+	call := loopGhCall{Args: args, Dir: dir}
+	said := ""
+	switch {
+	case mode == loopGhStray:
+		said = "this is the stand-in for gh, and the test that ran it has set none up"
+	case mode == loopGhOffline:
+		said = "error connecting to api.github.com\ncheck your internet connection or https://githubstatus.com"
+	case len(args) < 2 || args[0] != "issue" || args[1] != "create":
+		said = fmt.Sprintf("the stand-in for gh knows `issue create` only, got: %q", args)
+	default:
+		call.URL = "https://github.com/example/repo/issues/" + strconv.Itoa(n)
+	}
+	err = json.NewEncoder(file).Encode(call)
+	if err := errors.Join(err, file.Close()); err != nil {
+		return fail(err)
+	}
+	if said != "" {
+		return fail(said)
+	}
+	fmt.Fprint(os.Stderr, "\nCreating issue in example/repo\n\n")
+	fmt.Println(call.URL)
+	return 0
+}
+
+// loopGhRead returns the calls in a directory of the stand-in's, in their order.
+func loopGhRead(state string) ([]loopGhCall, error) {
+	var calls []loopGhCall
+	for n := 1; ; n++ {
+		data, err := os.ReadFile(filepath.Join(state, strconv.Itoa(n)))
+		if errors.Is(err, fs.ErrNotExist) {
+			return calls, nil
+		}
+		if err != nil {
+			return nil, err
+		}
+		var c loopGhCall
+		if err := json.Unmarshal(data, &c); err != nil {
+			return nil, fmt.Errorf("call %d is not as the stand-in writes it: %v: %q", n, err, data)
+		}
+		calls = append(calls, c)
+	}
+}
+
+// loopGh is the `gh` of one test: its issues and its calls are no other test's.
+type loopGh struct {
+	t     *testing.T
+	state string
+}
+
+// loopGhFor gives a test its stand-in, for the actors that will send a task. An actor's
+// variable loopGhMode says how it behaves.
+func loopGhFor(t *testing.T, actors ...*tqtest.Actor) *loopGh {
+	t.Helper()
+	g := &loopGh{t: t, state: t.TempDir()}
+	for _, a := range actors {
+		a.Env(loopGhState, g.state)
+	}
+	return g
+}
+
+// calls returns every call so far, those that failed included.
+func (g *loopGh) calls() []loopGhCall {
+	g.t.Helper()
+	calls, err := loopGhRead(g.state)
+	if err != nil {
+		g.t.Fatal(err)
+	}
+	return calls
+}
+
+// send runs a command line that sends one task and returns its result. It fails the test
+// unless that ran the stand-in, once: whatever else the send did, it did not go to a
+// `gh` this test does not know of.
+func (g *loopGh) send(a *tqtest.Actor, args ...string) tqtest.Result {
+	g.t.Helper()
+	before := len(g.calls())
+	r := a.Run(args...)
+	if ran := len(g.calls()) - before; ran != 1 {
+		g.t.Fatalf("%q ran the stand-in for gh %d times, want once\n%s", args, ran, convDump(r))
+	}
+	return r
+}
+
+// loopSameFile says whether two paths lead to one file or directory, however each is spelt.
+func loopSameFile(a, b string) bool {
+	ia, errA := os.Stat(a)
+	ib, errB := os.Stat(b)
+	return errA == nil && errB == nil && os.SameFile(ia, ib)
+}

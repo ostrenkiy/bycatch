@@ -22,8 +22,9 @@ To close: run `make check` on a Linux/amd64 machine. On 2026-12-21 the unit and 
 test binaries, cross-compiled on the Windows build machine, ran on linux/amd64 under WSL 2
 (Ubuntu 24.04, glibc, kernel 5.15, a non-root user) and pass. Not run there: the `rank`
 package, the benchmark, and the import-graph tests, which skip without the Go toolchain.
-On 2026-12-22 the tree with the loop ran there the same way, the `rank` package included;
-the benchmark and the import-graph tests again did not.
+On 2026-12-22 the tree with the loop ran there the same way, the `rank` package included,
+and once more with the loop's nine scenarios; the benchmark and the import-graph tests
+again did not.
 
 **Windows: one machine and the workflow's runners.** Windows support was added on
 2026-12-21 (DECISIONS, "Windows"). Before it no command could open a store there, and 288
@@ -50,9 +51,11 @@ verified:
 To close: run one Claude Code session on Windows from a repository that `tq init` set up.
 
 **The loop: built and tested, not yet run in a session.** Steps 1 to 5 of
-`docs/slice-one-plan.md` were built on 2026-12-22 (DECISIONS, "Context health, slice one")
-and stop at the plan's second stop point, before anything is tried in a real session. The
-tests drive the hooks with the JSON the hooks reference describes. Not verified:
+`docs/slice-one-plan.md` were built on 2026-12-22 (DECISIONS, "Context health, slice one"),
+and nothing has been tried in a real session since. The nine scenarios of the handoff run
+as tests of the built binary (`test/scenario/loop_s1_…` to `loop_s9_…`) and pass on Windows
+and, cross-compiled, under WSL 2. The tests drive the hooks with the JSON the hooks
+reference describes. Not verified:
 
 - No Claude Code session has run with the three hooks. In particular the plugin's hooks
   name the program as a bare `tq` with an `args` list; the hooks reference (read on
@@ -61,19 +64,18 @@ tests drive the hooks with the JSON the hooks reference describes. Not verified:
 - Whether a session that is asked by the Stop hook sorts, or answers the question in
   words and stops. The text of the question and the moment it comes are the handoff's two
   experiments; nothing but a default has been chosen.
-- The GitHub adapter has made no real issue. It ran against a stand-in for `gh`; of the
-  real `gh` (2.93.0) only the message for a directory without a repository was read. How
-  the others are told apart (not signed in, no network, a label that does not exist,
-  issues switched off) rests on what `gh` is known to print, and a message nobody foresaw
-  counts as "could not be reached".
-- The eleven statements of the handoff's "Done when": scenarios 1 to 9 as tests of the
-  built binary on both systems are the plan's step 6. Of them the unit tests cover all
-  nine against stand-ins; through the binary only the Markdown home, the hooks, the brief
-  and the two worktrees have run.
+- The GitHub adapter has made no real issue. By itself and in the built binary it ran
+  against a stand-in for `gh`; of the real `gh` (2.93.0) only the message for a directory
+  without a repository was read. How the others are told apart (not signed in, no network, a
+  label that does not exist, issues switched off) rests on what `gh` is known to print, and
+  a message nobody foresaw counts as "could not be reached".
+- The eleven statements of the handoff's "Done when", as a whole: they are checked in the
+  plan's step 7. Of the second, scenarios 1 to 9 as automated tests on both systems, what is
+  open is the workflow, which has not run with them yet.
 - This repository's own rules file. The plan sends its decisions to `DECISIONS.md` and its
   facts to the doc the agent names; the preset names `docs/decisions.md`.
 
-To close: step 6 of the plan, then scenarios 1, 2 and 5 by hand in a session here.
+To close: scenarios 1, 2 and 5 by hand in a session here (the rest of the plan's step 6).
 
 **Codex: one `codex exec` session run; the interactive path is not.** On 2026-12-12 one
 session ran with the CLI bundled in the ChatGPT desktop app (0.173.0-alpha; there is no
