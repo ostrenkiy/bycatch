@@ -3,6 +3,8 @@
 Where tq v1 departs from `docs/SPEC.md`, where the spec left a choice open, and why each
 was made. `docs/DESIGN.md` describes the result in full; this file is the list of choices.
 Known limits that remain are kept in `PROBLEMS.md`.
+Where an entry from before 2026-12-22 names the README, the text it means is now in
+`docs/tracker.md`.
 
 ## Answers to the spec's open questions
 

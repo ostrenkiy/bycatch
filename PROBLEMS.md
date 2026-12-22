@@ -322,7 +322,7 @@ To close: leave the query hint out when the client talks to a server that refuse
 **A reverse proxy in front of a loopback server must send the `Host` header of the address
 it forwards to.** On a loopback address the server answers only to a loopback `Host`, so
 that a web page cannot drive it; a proxy that passes on the public name is refused. This is
-by design and stated in `tq serve --help` and the README; there is nothing to close unless
+by design and stated in `tq serve --help` and `docs/tracker.md`; there is nothing to close unless
 the server learns a list of accepted names.
 
 **The loop: what it knowingly does not do.** `sort` is not pre-allowed (DECISIONS,
