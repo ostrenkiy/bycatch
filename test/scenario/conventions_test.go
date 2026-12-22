@@ -586,7 +586,7 @@ func convWords(s string) []convWord {
 }
 
 var (
-	convIDShape    = regexp.MustCompile(`^[TQLtql]-?[0-9]+$`)
+	convIDShape    = regexp.MustCompile(`^[TQLBtqlb]-?[0-9]+$`)
 	convBlankShape = regexp.MustCompile(`^[A-Z][A-Z0-9_|:-]*$`)
 	convNameShape  = regexp.MustCompile(`^[a-z][a-z-]*$`)
 	convStrayFlag  = regexp.MustCompile(`(?:^|[^A-Za-z0-9-])(--[a-z0-9][a-z0-9-]*)`)
@@ -721,7 +721,7 @@ func convReadHint(hint string, commands []string) convReading {
 // above takes for a command line. It runs nothing: it is the check of the instrument the
 // other tests measure hints with.
 func TestConvHintReading(t *testing.T) {
-	commands := []string{"init", "add", "claim", "show", "note", "update", "reopen", "ready", "query", "serve", "hook", "answer"}
+	commands := []string{"init", "add", "claim", "show", "note", "update", "reopen", "ready", "query", "serve", "hook", "answer", "sort"}
 	n := brand.Name
 	run := func(line ...string) string { return "run " + convLine(line) }
 	for _, tc := range []struct {
@@ -738,6 +738,7 @@ func TestConvHintReading(t *testing.T) {
 		{"for example: " + n + " update T-1 --priority 1", []string{run("update", "T-1", "--priority", "1")}},
 		{"it waits for a person (" + n + " show Q-9)", []string{run("show", "Q-9")}},
 		{"see " + n + " hook session-start --help", []string{run("hook", "session-start", "--help")}},
+		{"send it again later: " + n + " sort B-3 --send", []string{run("sort", "B-3", "--send")}},
 		// A sentence that starts with a command line.
 		{n + " reopen T-4 undoes the cancel", []string{run("reopen", "T-4")}},
 		{n + ` query "SELECT ref FROM tasks WHERE state = 'ready'" lists them`, []string{run("query", "SELECT ref FROM tasks WHERE state = 'ready'")}},

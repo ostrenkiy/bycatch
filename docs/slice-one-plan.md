@@ -11,16 +11,21 @@ kinds). The [master doc](https://claude.ai/artifact/SVx6spjjXPRQTfToJ21fBb) defi
   same tree passes on Linux under WSL 2. The workflow ran and passed on `ubuntu-latest`
   and `windows-latest` in pull request 1 and on `main` after the merge. What was decided
   is in `DECISIONS.md` under "Windows"; what is still not verified is in `PROBLEMS.md`.
-- **Steps 1 to 5 are built** (2026-12-22), on the branch `slice-one-loop`, and stop at
+- **Steps 1 to 5 are built** (2026-12-22) and on `main` since pull request 2. They stop at
   the second stop point: nothing has been tried in a real session, and this repository
   still uses the v1 skill and hooks. What was built follows this plan; the choices made
   on the way, the three under "Still to settle while building" among them, are in
   `DECISIONS.md` under "Context health, slice one", and what is not verified is in
   `PROBLEMS.md`. The working names stayed: the command is `tq sort`, the rules file is
   `.tq.rules.toml`, and `tq init --loop` writes it.
-- **Steps 6 and 7 have not started.** Step 6 begins with the scenarios as tests of the
-  built binary, the one with GitHub Issues among them, which needs a stand-in for `gh` on
-  the PATH of the test's processes.
+- **Step 6, the tests, is done** (2026-12-22). Each of the nine scenarios has a test that
+  runs the built binary, in a file that carries its number (`test/scenario/loop_s1_…` to
+  `loop_s9_…`), with the hooks fed the JSON a harness sends. They pass on Windows 11 and on
+  Linux under WSL 2. The two that send a task, 1 and 4, run a stand-in for `gh`, which
+  stands before the real one on the PATH of every test of that package. No scenario showed a defect in the loop.
+- **Still open: the rest of step 6 and step 7.** Scenarios 1, 2 and 5 by hand in a real
+  session in this repository, then the README, the note on Codex and the check against "Done
+  when".
 - **The trial is this repository**, not ai-agent-platform (owner, 2026-12-22). A baseline
   was recorded in ai-agent-platform on 2026-12-21 (`docs/context-health/` there) and stays
   as a record; this repository needs a short one of its own before it switches to the loop.
