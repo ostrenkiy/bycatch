@@ -73,8 +73,8 @@ reference describes. Not verified:
   label that does not exist, issues switched off) rests on what `gh` is known to print, and
   a message nobody foresaw counts as "could not be reached".
 - The eleven statements of the handoff's "Done when", as a whole: they are checked in the
-  plan's step 7. Of the second, scenarios 1 to 9 as automated tests on both systems, what is
-  open is the workflow, which has not run with them yet.
+  plan's step 7. The second, scenarios 1 to 9 as automated tests on both systems, holds: the
+  workflow passed with them on `ubuntu-latest` and `windows-latest` in pull request 3.
 - This repository's own rules file in use. It is the preset with one change: decisions go to
   the section "Noted in sessions" of `DECISIONS.md`. In a scratch clone, with the hook
   commands of `.claude/settings.json` run by hand, the question came once, a decision
