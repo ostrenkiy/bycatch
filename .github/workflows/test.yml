@@ -48,5 +48,7 @@ jobs:
       # tests take two and a half on a developer's machine, and a runner is slower.
       - name: Unit tests
         run: go test ./internal/... -count=1 -timeout 20m
+      # Go's ten minutes are not enough on windows-latest, where runs have taken from five to
+      # more than ten. On ubuntu-latest they take under two.
       - name: Scenario tests
-        run: go test ./test/scenario/... -count=1
+        run: go test ./test/scenario/... -count=1 -timeout 20m
