@@ -276,7 +276,7 @@ func commandSpans(t *testing.T, what, text string) []string {
 // DESIGN section 9: the skill shows commands on their own: no pipes, redirects, &&
 // chains or variable prefixes, because those defeat the allow rules of both harnesses.
 func TestCommandsAreShownOnTheirOwn(t *testing.T) {
-	for what, text := range map[string]string{"skill": SkillText(), "AGENTS.md block": AgentsBlock()} {
+	for what, text := range map[string]string{"skill": SkillText(), "AGENTS.md block": AgentsBlock(), "the loop's AGENTS.md block": LoopAgentsBlock()} {
 		spans := commandSpans(t, what, text)
 		if len(spans) == 0 {
 			t.Errorf("%s shows no command at all", what)
@@ -584,12 +584,12 @@ func TestEverydayCommands(t *testing.T) {
 		}
 	}
 	// The skill names no command that would still ask: a session that follows it is not
-	// stopped by a prompt. The skill of the loop names one that does, `sort`, and has
-	// to: sorting is what it is about. Whether that runs unasked is for the person to
-	// say, and init tells them how (TestInstallLoop).
+	// stopped by a prompt. The skill of the loop and its AGENTS.md block name one that
+	// does, `sort`, and have to: sorting is what they are about. Whether that runs unasked
+	// is for the person to say, and init tells them how (TestInstallLoop).
 	asks := 0
 	for _, mention := range Mentions() {
-		if mention.Source == MentionLoopSkill && mention.Command == "sort" {
+		if (mention.Source == MentionLoopSkill || mention.Source == MentionLoopAgents) && mention.Command == "sort" {
 			asks++
 			continue
 		}
@@ -938,7 +938,7 @@ func TestMentionsExist(t *testing.T) {
 			}
 		}
 	}
-	for _, source := range []string{MentionSkill, MentionAgents, MentionHooks} {
+	for _, source := range []string{MentionSkill, MentionAgents, MentionLoopAgents, MentionHooks} {
 		if !seen[source] {
 			t.Errorf("no mentions from %s", source)
 		}

@@ -336,17 +336,17 @@ their own; `init` says how in its last lines, the plugin says nothing. A second 
 before the first has finished can make two issues: the home is written before the buffer
 records it, and no transaction spans the two. A `gh` that is cut off after 30 seconds may
 have made the issue; the error says to look before sending again. Codex has no Stop hook,
-so a Codex session is told about leftovers by the brief and the skill alone. The Stop hook
-that `init` writes for Claude Code is a shell one-liner like its other two, which
+so a Codex session is told about leftovers by the brief, the skill and `AGENTS.md` alone. The
+Stop hook that `init` writes for Claude Code is a shell one-liner like its other two, which
 PowerShell cannot run (see "Windows" above); the plugin's are not. That entry stays in
 the settings when a repository leaves the loop, where it does nothing. The skill names the
 kinds of the preset, so a repository that changes its kinds has a skill that is out of
 step until someone edits it. A lock file `NAME.lock` that a killed writer left beside a
 Markdown home holds other writers off for 30 seconds. `--placed` takes an address or an
-absolute path at its word. The block `init` keeps in `AGENTS.md` is the tracker's on the
-loop too: it speaks of a backlog of tasks and a ready queue, where the skill speaks of
-leftovers to sort (issue 5). The plugin has it the other way round: its skill is the loop's in a
-repository without a rules file too, where `tq sort` is refused. Leftovers that are still
+absolute path at its word. The brief prints the tracker's block below the leftovers, with claims
+and a ready queue, and that block's last line says that `tq add` files a task, which on the loop
+it does not (issue 9). The plugin's skill is the loop's in a repository without a rules file too,
+where `tq sort` is refused. Leftovers that are still
 unsorted when a repository leaves the loop stay in `buffer.db`, and no command shows them until
 the rules file is back. A send that lacks both a kind and an owner is told about the kind first
 and about the owner on the next try. And a rules file is read whole by every command, the Stop hook

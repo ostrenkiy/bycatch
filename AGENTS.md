@@ -1,9 +1,9 @@
 <!-- tq:begin -->
-## Shared backlog (tq)
+## Leftovers (tq)
 
-This repository keeps a task backlog that outlives a session, behind the `tq` command. It holds what would be lost or stuck when a session ends: tasks another session may pick up, things found mid-task that are out of scope, unfinished work with a handoff note, questions and problems for a person, and lessons worth keeping. The steps of the task in hand stay in the session's own to-do tool.
+A session ends and its context goes with it, so this repository keeps a buffer for leftovers behind the `tq` command: what is worth keeping and has no home yet, such as a follow-up, a decision, a correction, an idea, or a question for a person. The steps of the task in hand stay in the session's own to-do tool.
 
-If no block of backlog state is in context yet, run `tq prime` before choosing work: it prints this session's claims, the top of the ready queue and the open questions, and without it a session cannot see what is already taken or waiting.
+A leftover is noted with `tq add` when it turns up, and `--why` takes the reason, because without it nobody can tell later whether the item still matters. Before the session stops, it sorts what it noted: `tq sort` lists the items, and each is done, sent to its home, or dropped, so that they do not pile up.
 
-The `tq` skill explains how the backlog is used, and `tq --help` lists the commands.
+If no brief of unsorted leftovers is in context yet, run `tq prime`: it prints one, and without it a session cannot see what earlier sessions left. The `tq` skill explains how to choose a kind and how to sort.
 <!-- tq:end -->

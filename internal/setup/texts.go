@@ -91,10 +91,17 @@ func LoopSkillText() string { return render("skill-loop.md.tmpl", baseData()) }
 // RulesFileText is the rules file init writes for a repository that goes on the loop.
 func RulesFileText() string { return rules.Preset() }
 
-// AgentsBlock is the block init keeps in AGENTS.md, markers included, without a final
-// newline.
+// AgentsBlock is the block init keeps in AGENTS.md of a repository that uses the tracker,
+// markers included, without a final newline.
 func AgentsBlock() string {
 	return strings.TrimRight(render("agents.md.tmpl", baseData()), "\n")
+}
+
+// LoopAgentsBlock is the block of a repository on the loop: what the loop's skill says,
+// in fewer words. It stands between the same markers, so that the one takes the place of
+// the other when a repository goes on the loop or leaves it.
+func LoopAgentsBlock() string {
+	return strings.TrimRight(render("agents-loop.md.tmpl", baseData()), "\n")
 }
 
 // rulesText is the Codex rule file: one rule per everyday command, which lets that
@@ -148,7 +155,7 @@ func inlineHooksSnippet() string {
 // harness. The command line owns the real command tree; a test there can walk this list
 // and fail when a text names a command or a flag that does not exist.
 type Mention struct {
-	Source  string   // MentionSkill, MentionAgents or MentionHooks
+	Source  string   // one of the Mention constants below
 	Line    string   // the command line with the product name, e.g. "tq claim --next"
 	Command string   // the subcommand; empty when the line is the bare command
 	Flags   []string // the --flags on the line, in order
@@ -156,19 +163,21 @@ type Mention struct {
 
 // Where a Mention comes from.
 const (
-	MentionSkill     = "skill"
-	MentionLoopSkill = "loop skill"
-	MentionAgents    = "agents"
-	MentionHooks     = "hooks"
+	MentionSkill      = "skill"
+	MentionLoopSkill  = "loop skill"
+	MentionAgents     = "agents"
+	MentionLoopAgents = "loop agents"
+	MentionHooks      = "hooks"
 )
 
-// Mentions lists every command line in the two skills, in the AGENTS.md block and in
-// the hook entries, in order of appearance and without repeats.
+// Mentions lists every command line in the two skills, in the two AGENTS.md blocks and
+// in the hook entries, in order of appearance and without repeats.
 func Mentions() []Mention {
 	var out []Mention
 	out = append(out, textMentions(MentionSkill, SkillText())...)
 	out = append(out, textMentions(MentionLoopSkill, LoopSkillText())...)
 	out = append(out, textMentions(MentionAgents, AgentsBlock())...)
+	out = append(out, textMentions(MentionLoopAgents, LoopAgentsBlock())...)
 	for _, h := range allHarnesses {
 		subs := []string{hookStart, hookEnd}
 		if h == Claude {

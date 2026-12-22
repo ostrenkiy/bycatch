@@ -102,9 +102,9 @@ type Options struct {
 
 	// Loop puts the repository on the loop: Install writes the rules file, with the kinds
 	// of item and where each goes, unless there is one already. A repository that has the
-	// file is on the loop with or without the option, and gets the skill and the hooks of
-	// the loop in place of the tracker's. Remove leaves the rules file alone: it is the
-	// repository's own configuration.
+	// file is on the loop with or without the option, and gets the skill, the hooks and
+	// the AGENTS.md block of the loop in place of the tracker's. Remove leaves the rules
+	// file alone: it is the repository's own configuration.
 	Loop bool
 
 	// NoAllow leaves out the entries that let the everyday commands run without a prompt
@@ -168,9 +168,9 @@ func Install(opts Options) (api.InitResult, error) {
 		project = r.planProjectFile()
 		loop := r.planRulesFile()
 		r.loop = loop
-		skill := SkillText()
+		skill, block := SkillText(), AgentsBlock()
 		if loop {
-			skill = LoopSkillText()
+			skill, block = LoopSkillText(), LoopAgentsBlock()
 		}
 		if r.set[Claude] {
 			r.planOwned(claudeSkillPath(), skill, "")
@@ -187,7 +187,7 @@ func Install(opts Options) (api.InitResult, error) {
 					"lets Codex run the everyday `%s` commands, and only those, outside its sandbox without asking; `%s` sets up without it",
 					brand.Name, brand.Cmd("init", "--no-allow")))
 			}
-			r.planAgents()
+			r.planAgents(block)
 		}
 		r.planStoreDir(project)
 	})
@@ -966,17 +966,17 @@ func joinNotes(a, b string) string {
 // first, so text beyond this offset in AGENTS.md is the first to be cut.
 const codexDocBudget = 32 * 1024
 
-// planAgents plans the block in AGENTS.md.
-func (r *run) planAgents() {
+// planAgents plans the block in AGENTS.md: block is the tracker's or the loop's.
+func (r *run) planAgents(block string) {
 	f := r.open(agentsPath, shared)
 	if r.err != nil {
 		return
 	}
 	if f.bar != nil {
-		r.report(agentsPath, ActionSkipped, f.bar.String()+byHand+AgentsBlock())
+		r.report(agentsPath, ActionSkipped, f.bar.String()+byHand+block)
 		return
 	}
-	out, dropped, err := addBlock(string(f.data), AgentsBlock())
+	out, dropped, err := addBlock(string(f.data), block)
 	var fence *openFence
 	switch {
 	case errors.As(err, &fence):
