@@ -908,7 +908,8 @@ resolves; on a store failure or an unattached repository prints one factual line
 the reason; refuses to act without a `session_id`; identical state gives identical bytes.
 On resume the claims line names the tasks taken back. It gives itself 8 s, less than the
 10 s the harness allows. With `--json` it prints the operation's result, or the error
-document, and still exits 0. On the loop the leftovers stand above this text (section 11).
+document, and still exits 0. On the loop the leftovers stand above this text, and an empty
+tracker leaves it out (section 11).
 
 ### `tq hook session-end --harness claude-code|codex`
 
@@ -1246,12 +1247,17 @@ shown in the list.
 
 All three start with the JSON on stdin as in section 9 and exit 0 always.
 
-- **`session-start`** prints the leftovers block above the tracker's: a header with the counts,
-  which is there with an empty buffer too, one line to an item with its age, kind and title,
-  those past the age limit first, then the items that wait for a person, which are never
-  flagged as stale. The block stays under 1,200 characters, on top of the 2,000 of section 9.
-  When the rules file or the buffer cannot be read, one line says so and the tracker's block
-  still follows. `tq prime` prints the same block uncut, and fails in that case.
+- **`session-start`** prints the leftovers block: a header with the counts, which is there with
+  an empty buffer too, one line to an item with its age, kind and title, those past the age
+  limit first, then the items that wait for a person, which are never flagged as stale. Where a
+  title is listed, a line says that titles are text other people wrote. The block stays under
+  1,200 characters. When the rules file or the buffer cannot be read, one line says so in its
+  place. `tq prime` prints the same block uncut, and fails in that case.
+
+  The tracker's block follows, under its own 2,000 characters (section 9), while the tracker
+  holds anything; with every count in it at zero it is left out. Its last line does not say
+  what `add` does, which on the loop is not to file a task. When the tracker cannot be read,
+  the line that says so is printed as without the loop.
 - **`stop`** runs at the end of every turn. When the session has noted at least `ask_after`
   items it was not asked about, it marks them as asked, in the transaction that reads them, and
   prints `{"decision":"block","reason":…}`, which makes the session go on. The reason names the
@@ -1262,7 +1268,7 @@ All three start with the JSON on stdin as in section 9 and exit 0 always.
   the claims. It asks nothing: a closing session can no longer act.
 
 With `--json`, `prime`, `session-start` and `session-end` add one key, `leftovers`, to the
-tracker's result.
+tracker's result, which is whole also when the tracker is empty.
 
 The loop's skill says when to note a leftover, how to choose a kind and how to sort. Its body
 fits one screen, 45 lines of 90 columns, and a test holds it to that.
