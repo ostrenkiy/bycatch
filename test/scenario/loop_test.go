@@ -268,8 +268,8 @@ func TestLoopAQuestionWaitsForAPerson(t *testing.T) {
 		!strings.HasPrefix(lines[2], "  "+question+"  4d  question  ") || strings.Contains(brief, "past the limit") {
 		t.Errorf("the next session's brief:\n%s", brief)
 	}
-	if !strings.Contains(brief, brand.Name+" backlog state") {
-		t.Errorf("the brief lacks the tracker's block:\n%s", brief)
+	if strings.Contains(brief, "backlog") {
+		t.Errorf("the brief shows a tracker that holds nothing:\n%s", brief)
 	}
 
 	// A person answers; the item is a leftover again, and past the limit by its age.
@@ -286,5 +286,40 @@ func TestLoopAQuestionWaitsForAPerson(t *testing.T) {
 	}
 	if s := loopState(t, b); len(s.Unsorted)+len(s.Waiting) != 0 {
 		t.Errorf("the buffer is not empty at the end: %+v", s)
+	}
+}
+
+// TestLoopBriefAndTheTracker: what a session on the loop reads of the tracker. A task filed
+// before the repository went on the loop is still work, so the brief shows the tracker while
+// there is one, and never says that `add` files a task. When the last is closed, the tracker
+// leaves the brief. Without the rules file the brief is the tracker's alone.
+func TestLoopBriefAndTheTracker(t *testing.T) {
+	w := tqtest.NewWorld(t, tqtest.Local)
+	a := w.ClaudeCode("sess-a")
+	var filed api.AddResult
+	a.JSON(&filed, "add", "Fix the flaky login test", "--done-when", "50 runs pass").OK()
+	files := brand.Cmd("add") + " files a task"
+	if brief := loopStart(t, a, "sess-a", "startup"); !strings.HasPrefix(brief, brand.Name+" backlog state") || !strings.Contains(brief, files) || strings.Contains(brief, "leftover") {
+		t.Errorf("the brief without the loop:\n%s", brief)
+	}
+
+	loopOn(t, a, "")
+	briefs := func() map[string]string {
+		return map[string]string{"the session-start hook": loopStart(t, a, "sess-a", "clear"), "prime": a.Run("prime").OK().Stdout}
+	}
+	for what, brief := range briefs() {
+		if !strings.HasPrefix(brief, brand.Name+" leftovers · ") || !strings.Contains(brief, brand.Name+" backlog state") || !strings.Contains(brief, filed.Created.ID+" ") {
+			t.Errorf("%s with a task left in the tracker:\n%s", what, brief)
+		}
+		if strings.Contains(brief, files) {
+			t.Errorf("%s says that add files a task, which on the loop it does not:\n%s", what, brief)
+		}
+	}
+
+	a.Run("cancel", filed.Created.ID, "--because", "it was the network").OK()
+	for what, brief := range briefs() {
+		if !strings.HasPrefix(brief, brand.Name+" leftovers · ") || strings.Contains(brief, "backlog") || strings.Count(brief, "\n") != 2 {
+			t.Errorf("%s with nothing in the tracker:\n%s", what, brief)
+		}
 	}
 }

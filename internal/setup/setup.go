@@ -1518,9 +1518,15 @@ func (r *run) nextAfterInstall() []string {
 		}
 		next = append(next, step)
 	}
+	// What every session shows where the hooks run. On the loop the backlog state is not
+	// there while the tracker is empty; the leftovers are, with nothing in the buffer too.
+	shows := "backlog state"
+	if r.loop {
+		shows = "brief of leftovers"
+	}
 	next = append(next, fmt.Sprintf(
-		"Hooks run with the PATH of the harness, not of this terminal. If a new session shows no backlog state, check that `%s` is on that PATH and restart the harness.",
-		brand.Name))
+		"Hooks run with the PATH of the harness, not of this terminal. If a new session shows no %s, check that `%s` is on that PATH and restart the harness.",
+		shows, brand.Name))
 	return next
 }
 

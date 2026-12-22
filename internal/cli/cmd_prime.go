@@ -30,7 +30,8 @@ session holds, each with its latest handoff or progress note; the tasks it
 gave back that nobody has taken; the top of the ready queue; the open
 questions; the number of grooming findings; the lessons that match the held
 tasks. The session-start hook prints the same block into a new session.
-Where the repository has {rules}, the unsorted leftovers come first.
+Where the repository has {rules}, the unsorted leftovers come first,
+and an empty backlog is left out.
 
   --limit N        list the top N ready tasks (default 5)
   --max-tokens N   the budget for the whole block (default 600). To fit it,
@@ -83,11 +84,15 @@ func runPrime(c *Context) error {
 	if budget == 0 {
 		budget = primeDefaultTokens
 	}
-	more := brand.Cmd("prime", "--max-tokens", strconv.Itoa(2*budget))
+	view := primeFull(brand.Cmd("prime", "--max-tokens", strconv.Itoa(2*budget)))
 	if left != nil {
 		c.Printf("%s", leftText(*left, leftFull))
+		if primeEmpty(res) {
+			return nil
+		}
+		view.loop = true
 	}
-	c.Printf("%s", primeText(res, primeFull(more)))
+	c.Printf("%s", primeText(res, view))
 	return nil
 }
 

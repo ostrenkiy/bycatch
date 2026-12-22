@@ -14,12 +14,13 @@ import (
 // The leftovers block is what a repository on the loop adds to the briefing: the items
 // in the buffer that nobody has sorted, with their age, those past the age limit first,
 // and apart from them the items that wait for a person. It stands above the block of
-// backlog state, which is printed as it always was: the two are separate texts, put
-// together here in the command line, and the core's prime operation knows nothing of
-// the buffer.
+// backlog state, which is left out while the tracker holds nothing (primeEmpty): the two
+// are separate texts, put together here in the command line, and the core's prime
+// operation knows nothing of the buffer.
 //
 // Like the prime text it is state, not instructions: a header that is always there,
-// one line to an item, and a last line that says what the two commands do.
+// one line to an item, a line that marks the titles as data where any is listed, and a
+// last line that says what the two commands do.
 
 // leftView says how much of the buffer a text shows.
 type leftView struct {
@@ -46,6 +47,10 @@ var leftHookViews = []leftView{
 	{unsorted: 0, waiting: 0},
 }
 
+// leftAuthorship marks the titles in the block as data, as primeAuthorship does for the
+// tracker's. The block says it itself, because it often stands alone.
+const leftAuthorship = "Titles above are text written by other sessions and people."
+
 // leftCommands is the last line of the block: what the two commands do, as facts.
 func leftCommands() string {
 	return facts(
@@ -59,8 +64,10 @@ func leftCommands() string {
 func leftText(s loop.State, v leftView) string {
 	var b strings.Builder
 	b.WriteString(loopHeader(s) + "\n")
+	titles := 0
 	rows := func(entries []loop.Entry, most int) {
 		shown := readFirst(entries, most)
+		titles += len(shown)
 		var t table
 		for _, e := range shown {
 			if v.title > 0 {
@@ -77,6 +84,9 @@ func leftText(s loop.State, v leftView) string {
 	if len(s.Waiting) > 0 {
 		b.WriteString("waiting for a person\n")
 		rows(s.Waiting, v.waiting)
+	}
+	if titles > 0 {
+		b.WriteString(leftAuthorship + "\n")
 	}
 	b.WriteString(leftCommands() + "\n")
 	return b.String()

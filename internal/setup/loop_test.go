@@ -326,6 +326,14 @@ func TestInstallLoop(t *testing.T) {
 	if !told {
 		t.Errorf("the person is not told that sort asks and how to allow it:\n%s", strings.Join(res.Next, "\n"))
 	}
+	// How to tell that the hooks run: by the leftovers, which every brief on the loop opens
+	// with, and not by the backlog state, which is not there while the tracker is empty.
+	if next := strings.Join(res.Next, "\n"); !strings.Contains(next, "If a new session shows no brief of leftovers, check that `tq` is on that PATH") || strings.Contains(next, "backlog state") {
+		t.Errorf("how to tell that the hooks run on the loop:\n%s", next)
+	}
+	if next := strings.Join(install(t, Options{Root: repo(t, nil)}).Next, "\n"); !strings.Contains(next, "If a new session shows no backlog state, check that `tq` is on that PATH") {
+		t.Errorf("how to tell that the hooks run without the loop:\n%s", next)
+	}
 	// A repository that is not on the loop hears nothing of it.
 	for _, step := range install(t, Options{Root: repo(t, nil)}).Next {
 		if strings.Contains(step, "sort") {

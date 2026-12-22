@@ -896,8 +896,15 @@ The homes:
 
 The brief and the hooks:
 
-- **The leftovers stand above the tracker's block**, which is printed as it was. Their
-  header is always there, also with nothing in the buffer.
+- **The leftovers stand above the tracker's block, which is left out while the tracker is
+  empty** (owner, 2026-12-23, issue 9; until then it was printed as it was). Empty means
+  that every count in it is zero. One task, question or finding from before the switch
+  brings the block back, so no work drops out of sight, but without the words that `add`
+  files a task, which on the loop it does not. With `--json` nothing is left out: the
+  counts are there to be read. A tracker that cannot be read is still said to be so.
+- **The header of the leftovers is always there**, also with nothing in the buffer.
+- **The leftovers block says itself that its titles are text other people wrote.** The
+  tracker's block said it for both, and it is mostly gone now.
 - **The hook's leftovers block stays under 1,200 characters**, on top of the 2,000 of the
   tracker's block. Items past the age limit come first and are the last to be cut.
 - **`prime` fails when the buffer cannot be read; the session-start hook prints one line**

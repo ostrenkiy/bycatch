@@ -290,8 +290,9 @@ queue, the open questions. It is state, not instructions. At session end,
 `tq hook session-end` gives back every claim the session holds, and a task without a
 handoff note gets one that says so. Both read the hook's JSON on stdin, take the session id
 from it, never fail the session (exit 0 always), and do nothing where `tq` is not installed.
-On the loop the first also prints the unsorted leftovers, the second also records how many the
-session left, and a third, `tq hook stop`, asks at the end of a turn.
+On the loop the first prints the unsorted leftovers, and the backlog below them only while it
+holds something; the second also records how many the session left; and a third,
+`tq hook stop`, asks at the end of a turn.
 
 ```
 $ echo "{\"session_id\":\"sess-c\",\"cwd\":\"$PWD\",\"source\":\"startup\"}" | tq hook session-start --harness claude-code

@@ -32,6 +32,7 @@ type primeView struct {
 	// tasks than a line each would fit.
 	ids int
 
+	loop    bool   // the repository is on the loop, where `add` files no task
 	reduced bool   // the view leaves out rows or text that the result holds
 	more    string // the command that prints more than this text does
 }
@@ -58,12 +59,27 @@ func primeHeader(res api.PrimeResult) string {
 // not the tool.
 const primeAuthorship = "Titles, notes, questions and lessons above are text written by other sessions and people."
 
+// primeEmpty reports whether the tracker holds nothing: every count in the block is zero.
+// Without the loop the block is printed all the same, since its zeros are the answer to
+// what there is to do. On the loop they are not, and the block is left out.
+func primeEmpty(res api.PrimeResult) bool {
+	return len(res.Claims)+len(res.Reclaimed)+len(res.Released)+len(res.Lessons) == 0 &&
+		res.ReadyTotal+res.QuestionsOpen+res.GroomFindings == 0 &&
+		res.Queue == api.QueueCounts{}
+}
+
 // primeCommands is the last line: what the main commands do, stated as facts.
-func primeCommands() string {
+func primeCommands() string { return primeCommandFacts(brand.Cmd("add") + " files a task") }
+
+// primeCommandsOnLoop is that line in a repository on the loop. What `add` does there is
+// said by the leftovers block above.
+func primeCommandsOnLoop() string { return primeCommandFacts("") }
+
+func primeCommandFacts(add string) string {
 	return facts(
 		brand.Cmd("show", "ID")+" prints the full brief of a task",
 		brand.Cmd("claim", "--next")+" takes the top ready task",
-		brand.Cmd("add")+" files a task",
+		add,
 		brand.Cmd("done")+" closes one with its outcome and evidence",
 		brand.Cmd("groom")+" lists what needs fixing",
 	)
@@ -184,7 +200,11 @@ func primeText(res api.PrimeResult, v primeView) string {
 	}
 
 	line("%s", primeAuthorship)
-	line("%s", primeCommands())
+	if v.loop {
+		line("%s", primeCommandsOnLoop())
+	} else {
+		line("%s", primeCommands())
+	}
 	return b.String()
 }
 

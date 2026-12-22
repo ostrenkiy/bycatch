@@ -31,11 +31,11 @@ func TestLoopS7Compaction(t *testing.T) {
 	w.Advance(40 * time.Minute)
 
 	// The brief is the state of now, not the text from the start of the session, and it
-	// is whole: the leftovers and the tracker's block.
+	// is whole. The tracker holds nothing, so there is no block of it.
 	want := brand.Name + " leftovers · 1 unsorted · 0 waiting for a person\n" +
 		"  " + flaky + "  40m  no kind yet  \"Fix the flaky login test\"\n"
 	brief := loopStart(t, a, "sess-a", "compact")
-	if !strings.HasPrefix(brief, want) || !strings.Contains(brief, brand.Name+" backlog state") {
+	if !strings.HasPrefix(brief, want) || !strings.Contains(brief, brand.Cmd("add", "TITLE")) || strings.Contains(brief, "backlog") {
 		t.Errorf("the brief after the compaction:\n%s\nwant it to open with:\n%s", brief, want)
 	}
 }
