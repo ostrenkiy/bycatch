@@ -23,8 +23,14 @@ import (
 func TestReviewSecOKReplyIsReadWithoutBound(t *testing.T) {
 	const chunk = 1 << 20
 	const chunks = 96
-	var sent atomic.Int64
+	// Each request has its own count. The handler of a reply the client gave up on can finish
+	// a write, and count it, after the next request has begun.
+	var sentReady, sentExport atomic.Int64
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		sent := &sentReady
+		if strings.HasSuffix(r.URL.Path, "/"+api.OpExport) {
+			sent = &sentExport
+		}
 		io.Copy(io.Discard, r.Body)
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusOK)
@@ -45,7 +51,7 @@ func TestReviewSecOKReplyIsReadWithoutBound(t *testing.T) {
 	var res api.ReadyResult
 	err := c.Call(context.Background(), api.OpReady, api.ReadyArgs{}, &res)
 	e := api.AsError(err)
-	if got := sent.Load(); err == nil || got > 80<<20 {
+	if got := sentReady.Load(); err == nil || got > 80<<20 {
 		t.Fatalf("a 200 reply of %d MiB was read whole (%d MiB taken from the connection), call error %v", chunks, got>>20, err)
 	}
 	if e.Code != api.CodeInternal || !strings.Contains(e.Message, "its reply to ready is larger than 64 MiB") || len(e.Hints) == 0 {
@@ -53,12 +59,11 @@ func TestReviewSecOKReplyIsReadWithoutBound(t *testing.T) {
 	}
 
 	// The same reply to export is read to its end: a backlog is as large as it is.
-	sent.Store(0)
 	var dump map[string]any
 	if err := c.Call(context.Background(), api.OpExport, api.ExportArgs{}, &dump); err != nil {
 		t.Fatalf("export with a reply of %d MiB: %v", chunks, err)
 	}
-	if got := sent.Load(); got != chunks*chunk {
+	if got := sentExport.Load(); got != chunks*chunk {
 		t.Errorf("export read %d MiB of %d", got>>20, chunks)
 	}
 }
