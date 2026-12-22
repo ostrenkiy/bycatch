@@ -942,10 +942,11 @@ no imperatives, no headings such as "instructions", no colour, no absolute paths
 **What is pre-allowed, and what is not.** The allow entries exist so that a session can use
 the backlog without a prompt on every call, and they are as narrow as that purpose:
 
-- Commands: `prime`, `add`, `sort`, `claim`, `show`, `note`, `update`, `done`, `reopen`,
-  `cancel`, `ask`, `answer`, `ready`, `groom`, `query`. Not `init` (rewrites project configuration),
-  `serve` (opens a port), `digest` (`--push` sends data off the machine) or `export`: those
-  are a person's actions and keep prompting.
+- Commands: `prime`, `add`, `claim`, `show`, `note`, `update`, `done`, `reopen`, `cancel`,
+  `ask`, `answer`, `ready`, `groom`, `query`. Not `init` (rewrites project configuration),
+  `serve` (opens a port), `digest` (`--push` sends data off the machine), `export` or
+  `sort` (`--send` can put an item on GitHub): those are a person's actions and keep
+  prompting, unless a person allows one in settings of their own.
 - Files: only `<data dir>/<project>`, never the data directory as a whole, so a sandboxed
   command in one repository cannot touch another repository's backlog. The entries name
   the two default data directories; a store moved by `TQ_DATA_DIR` gets a note saying so.

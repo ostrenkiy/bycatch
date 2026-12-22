@@ -222,10 +222,10 @@ func SplitDoc(doc string) (file, heading string) {
 // sentence: "the path X, which leaves the repository".
 //
 // A doc is a Markdown file of the repository that people read (CheckPath says what a
-// path inside the repository is). It is not any file a session cares to name: the
-// commands that send an item home run without a prompt, and through them a session must
-// not be able to add a line to a script, to a settings file, or to the instruction
-// files that every later session takes its orders from. Those are written by hand, with
+// path inside the repository is). It is not any file a session cares to name: where a
+// person has allowed it, the command that sends an item home runs without a prompt, and
+// through it a session must not be able to add a line to a script, to a settings file,
+// or to the instruction files that every later session takes its orders from. Those are written by hand, with
 // whatever the harness asks before it lets a session edit a file.
 func CheckDoc(doc string) string {
 	file, _, _ := strings.Cut(doc, "#")

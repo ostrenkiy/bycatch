@@ -221,9 +221,29 @@ func TestInstallLoop(t *testing.T) {
 	if codex := loopHookCommands(t, readFile(t, dir, codexHooksPath)); len(codex) != 2 || codex["Stop"] != nil {
 		t.Errorf("the Codex hooks: %v", codex)
 	}
-	// `sort` runs without a prompt, like the other everyday commands.
-	if allow := strs(t, decode(t, readFile(t, dir, claudeSettingsPath)), "permissions", "allow"); !containsString(allow, "Bash(tq sort *)") {
+	// `sort` is not pre-allowed, in the settings file or in the Codex rules: sending an
+	// item can put text on GitHub, and init allows nothing that leaves the machine. The
+	// person is told so, and how to allow it for themselves.
+	if allow := strs(t, decode(t, readFile(t, dir, claudeSettingsPath)), "permissions", "allow"); containsString(allow, "Bash(tq sort *)") || !containsString(allow, "Bash(tq add *)") {
 		t.Errorf("the allow rules: %v", allow)
+	}
+	if strings.Contains(readFile(t, dir, codexRulesPath()), `"sort"`) {
+		t.Error("the Codex rule file allows sort")
+	}
+	told := false
+	for _, step := range res.Next {
+		if strings.HasPrefix(step, "`tq sort` asks before it runs") {
+			told = strings.Contains(step, `"Bash(tq sort *)"`) && strings.Contains(step, "settings of your own") && !strings.Contains(step, "\n")
+		}
+	}
+	if !told {
+		t.Errorf("the person is not told that sort asks and how to allow it:\n%s", strings.Join(res.Next, "\n"))
+	}
+	// A repository that is not on the loop hears nothing of it.
+	for _, step := range install(t, Options{Root: repo(t, nil)}).Next {
+		if strings.Contains(step, "sort") {
+			t.Errorf("a repository that is not on the loop is told about sort: %s", step)
+		}
 	}
 
 	// Safe to run again, with or without the option: nothing changes.

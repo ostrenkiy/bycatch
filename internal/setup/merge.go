@@ -133,8 +133,15 @@ func pluginHooks() []hookEntry {
 // decision: init rewrites project configuration, serve opens a port, digest and export
 // can send the backlog off the machine; hook is run by the harness, not by a session, and
 // version changes nothing.
+//
+// sort is not among them either, although a session on the loop uses it at the end of
+// every turn: `sort --send` can put an item on GitHub as an issue, which is text leaving
+// the machine, and what leaves the machine unasked is for the person to say. A person
+// who wants sessions to sort without a prompt allows it in settings of their own, and
+// init tells them how (nextAfterInstall); it writes no such rule for everybody who
+// opens the repository.
 var everydayCommands = []string{
-	"prime", "add", "sort", "claim", "show", "note", "update", "done",
+	"prime", "add", "claim", "show", "note", "update", "done",
 	"reopen", "cancel", "ask", "answer", "ready", "groom", "query",
 }
 

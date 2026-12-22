@@ -92,7 +92,7 @@ const claudeSettingsAfter = `{
     ]
   },
   "permissions": {
-    "allow": ["Bash(npm run test:*)", "Read(~/.zshrc)", "Bash(tq prime *)", "Bash(tq add *)", "Bash(tq sort *)", "Bash(tq claim *)", "Bash(tq show *)", "Bash(tq note *)", "Bash(tq update *)", "Bash(tq done *)", "Bash(tq reopen *)", "Bash(tq cancel *)", "Bash(tq ask *)", "Bash(tq answer *)", "Bash(tq ready *)", "Bash(tq groom *)", "Bash(tq query *)"],
+    "allow": ["Bash(npm run test:*)", "Read(~/.zshrc)", "Bash(tq prime *)", "Bash(tq add *)", "Bash(tq claim *)", "Bash(tq show *)", "Bash(tq note *)", "Bash(tq update *)", "Bash(tq done *)", "Bash(tq reopen *)", "Bash(tq cancel *)", "Bash(tq ask *)", "Bash(tq answer *)", "Bash(tq ready *)", "Bash(tq groom *)", "Bash(tq query *)"],
     "deny": ["Bash(curl *)"]
   },
   "env": { "FOO": "bar" },
@@ -139,7 +139,6 @@ const claudeSettingsNew = `{
     "allow": [
       "Bash(tq prime *)",
       "Bash(tq add *)",
-      "Bash(tq sort *)",
       "Bash(tq claim *)",
       "Bash(tq show *)",
       "Bash(tq note *)",
@@ -171,7 +170,6 @@ const claudeSettingsNew = `{
 var allowRulesWant = []string{
 	"Bash(tq prime *)",
 	"Bash(tq add *)",
-	"Bash(tq sort *)",
 	"Bash(tq claim *)",
 	"Bash(tq show *)",
 	"Bash(tq note *)",
@@ -194,7 +192,6 @@ const codexGuardWant = `host_executable(name="tq", paths=[])
 // The rules of the Codex rule file: one per everyday command and no other.
 const codexRulesWant = `prefix_rule(pattern=["tq", "prime"], decision="allow")
 prefix_rule(pattern=["tq", "add"], decision="allow")
-prefix_rule(pattern=["tq", "sort"], decision="allow")
 prefix_rule(pattern=["tq", "claim"], decision="allow")
 prefix_rule(pattern=["tq", "show"], decision="allow")
 prefix_rule(pattern=["tq", "note"], decision="allow")

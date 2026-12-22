@@ -879,11 +879,12 @@ The homes:
   foresee.
 - **An entry goes to a Markdown doc and to nothing else.** The file's name has to end in
   `.md` or `.markdown`, no part of its path may be hidden, and it may not be an
-  instruction file (`AGENTS.md`, `CLAUDE.md`, `SKILL.md` and their like). `sort` runs
-  without a prompt, and `--to` takes the name of a file from a session: without this rule
-  it would let a session add lines to a script, to a settings file or to the files every
-  later session takes its orders from, past whatever the harness asks before an edit. A
-  rule still reaches an instruction file the way the handoff has it: placed by hand.
+  instruction file (`AGENTS.md`, `CLAUDE.md`, `SKILL.md` and their like). Where a person
+  has allowed `sort`, it runs without a prompt, and `--to` takes the name of a file from a
+  session: without this rule it would let a session add lines to a script, to a settings
+  file or to the files every later session takes its orders from, past whatever the
+  harness asks before an edit. A rule still reaches an instruction file the way the
+  handoff has it: placed by hand.
 - **A new issue comes from `gh issue create --title=… --body=…`** run in the repository
   root, with no shell, no prompt and 30 seconds to answer. The owner stands in the body
   and is not an assignee: the name need not be a GitHub login. What `gh` says when it
@@ -926,9 +927,17 @@ The skill, the plugin and `init`:
   is left for the step that switches this repository.
 - **Codex gets no Stop hook.** Its entries are as they were, since it ties its trust in a
   hook to the exact text; a Codex plugin is a later slice.
-- **`sort` is pre-allowed like `add`.** A session cannot drain the buffer at the end of a
-  turn if every sort prompts. `sort --send` can start `gh`, which is the first thing a
-  pre-allowed command does outside the machine.
+- **`sort` is not pre-allowed; a person allows it in settings of their own** (owner,
+  2026-12-22). `sort --send` can put an item on GitHub as an issue, which is text leaving
+  the machine without a question, and v1 kept `digest` and `export` off the list for that
+  reason. The first commit of the loop did pre-allow it, since a session cannot drain the
+  buffer at the end of a turn if every sort prompts; a security review of that commit
+  named the leak: a session that reads a stranger's text and is talked into it could file
+  a secret as an issue with no prompt on the way. So `init` writes no rule for `sort` into
+  the repository, for either harness, and says in its last lines how a person lets their
+  own sessions sort unasked: `"Bash(tq sort *)"` in `permissions.allow` of their own
+  Claude Code settings. Sending as a command of its own, which alone would ask, is a
+  design for after the trial.
 
 What v1 keeps:
 

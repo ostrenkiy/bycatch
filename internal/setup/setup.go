@@ -167,6 +167,7 @@ func Install(opts Options) (api.InitResult, error) {
 	r.plan(func() {
 		project = r.planProjectFile()
 		loop := r.planRulesFile()
+		r.loop = loop
 		skill := SkillText()
 		if loop {
 			skill = LoopSkillText()
@@ -247,6 +248,7 @@ type run struct {
 	actions     []api.InitAction
 	changes     []change
 	held        map[string]string // files reached through a followed link, and the path that led there
+	loop        bool              // the repository is on the loop after this run
 	allowLeft   bool              // --no-allow met allow entries of an earlier run in the Claude Code settings
 	store       string            // the store directory to create, when it is not there yet
 	err         error             // the first failure while planning; later steps do nothing
@@ -1475,6 +1477,17 @@ func (r *run) nextAfterInstall() []string {
 		next = append(next, fmt.Sprintf(
 			"Codex: trust the project, then review the two hooks with /hooks. Until then they do not run, and the block in %s asks a session to run `%s` itself.",
 			agentsPath, brand.Cmd("prime")))
+	}
+	if r.loop {
+		// The one command of the loop that init does not pre-allow, and why; the way to
+		// allow it is the person's own settings, never the repository's.
+		step := fmt.Sprintf("`%s` asks before it runs: sending an item home can put text on GitHub, so init does not allow it for everyone who opens this repository.",
+			brand.Cmd("sort"))
+		if r.set[Claude] {
+			step += fmt.Sprintf(" To let your own Claude Code sessions sort without a prompt, add %q to permissions.allow in settings of your own (.claude/settings.local.json here, or your user settings).",
+				allowRule("sort"))
+		}
+		next = append(next, step)
 	}
 	next = append(next, fmt.Sprintf(
 		"Hooks run with the PATH of the harness, not of this terminal. If a new session shows no backlog state, check that `%s` is on that PATH and restart the harness.",

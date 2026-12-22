@@ -504,7 +504,7 @@ func TestCodexRule(t *testing.T) {
 // routinely, and no others. Both harnesses get exactly that list, and it is the list the
 // design gives.
 func TestEverydayCommands(t *testing.T) {
-	want := []string{"prime", "add", "sort", "claim", "show", "note", "update", "done", "reopen", "cancel", "ask", "answer", "ready", "groom", "query"}
+	want := []string{"prime", "add", "claim", "show", "note", "update", "done", "reopen", "cancel", "ask", "answer", "ready", "groom", "query"}
 	if !reflect.DeepEqual(everydayCommands, want) {
 		t.Fatalf("everyday commands %v, want %v", everydayCommands, want)
 	}
@@ -530,7 +530,7 @@ func TestEverydayCommands(t *testing.T) {
 	if !reflect.DeepEqual(allowed, everydayCommands) {
 		t.Errorf("DESIGN section 9 pre-allows %v, the code %v", allowed, everydayCommands)
 	}
-	sameList(t, "what DESIGN section 9 says is not pre-allowed", refused, []string{"init", "serve", "digest", "export"})
+	sameList(t, "what DESIGN section 9 says is not pre-allowed", refused, []string{"init", "serve", "digest", "export", "sort"})
 
 	// Every one of them is a command of DESIGN section 7, and the commands that get no
 	// rule are exactly these.
@@ -552,8 +552,10 @@ func TestEverydayCommands(t *testing.T) {
 		}
 	}
 	// health is not pre-allowed either: it takes a directory, and what a session may
-	// read outside its repository is the person's call, not the installer's.
-	sameList(t, "commands without an allow rule", others, []string{"init", "serve", "digest", "export", "hook", "version", "health"})
+	// read outside its repository is the person's call, not the installer's. Nor is
+	// sort, the loop's own command: `sort --send` can put an item on GitHub, and what
+	// leaves the machine unasked is the person's call too (the owner, 2026-12-22).
+	sameList(t, "commands without an allow rule", others, []string{"init", "serve", "digest", "export", "hook", "version", "health", "sort"})
 
 	// Claude Code: Bash(<name> <command> *), one per command, in that order.
 	var rules []string
@@ -576,17 +578,27 @@ func TestEverydayCommands(t *testing.T) {
 			t.Errorf("%q is not recognised as a rule of ours", r)
 		}
 	}
-	for _, r := range []string{"Bash(tq *)", "Bash(tq)", "Bash(tq:*)", "Bash(tq init *)", "Bash(tq serve *)", "Bash(tq digest *)", "Bash(tq export *)", "Bash(tq hook *)", "Bash(tq version *)", "Bash(tq prime)", "Bash(tq prime*)", "Bash(tq prime:*)", "Bash(tq prime *) ", "Read(tq prime *)", ""} {
+	for _, r := range []string{"Bash(tq *)", "Bash(tq)", "Bash(tq:*)", "Bash(tq sort *)", "Bash(tq init *)", "Bash(tq serve *)", "Bash(tq digest *)", "Bash(tq export *)", "Bash(tq hook *)", "Bash(tq version *)", "Bash(tq prime)", "Bash(tq prime*)", "Bash(tq prime:*)", "Bash(tq prime *) ", "Read(tq prime *)", ""} {
 		if isAllowRule(r) {
 			t.Errorf("%q is recognised as a rule of ours", r)
 		}
 	}
 	// The skill names no command that would still ask: a session that follows it is not
-	// stopped by a prompt.
+	// stopped by a prompt. The skill of the loop names one that does, `sort`, and has
+	// to: sorting is what it is about. Whether that runs unasked is for the person to
+	// say, and init tells them how (TestInstallLoop).
+	asks := 0
 	for _, mention := range Mentions() {
+		if mention.Source == MentionLoopSkill && mention.Command == "sort" {
+			asks++
+			continue
+		}
 		if mention.Source != MentionHooks && mention.Command != "" && !everyday[mention.Command] {
 			t.Errorf("%s names `%s`, which is not pre-allowed", mention.Source, mention.Line)
 		}
+	}
+	if asks == 0 {
+		t.Error("the skill of the loop does not name sort; the exception above has nothing to except")
 	}
 }
 
