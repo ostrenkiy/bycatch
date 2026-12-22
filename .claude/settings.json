@@ -21,6 +21,17 @@
           }
         ]
       }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "command -v tq >/dev/null 2>&1 && tq hook stop --harness claude-code || true",
+            "timeout": 10
+          }
+        ]
+      }
     ]
   },
   "permissions": {

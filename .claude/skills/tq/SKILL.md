@@ -1,40 +1,47 @@
 ---
 name: tq
-description: Explains how this repository's shared task backlog (the tq command) is used so that work outlives the session that found or started it. Use when choosing what to work on or resuming unfinished work, when stopping before a task is finished, when something out of scope turns up that is worth a follow-up, when a question needs a person, or when the backlog needs tidying, even if nobody has mentioned the backlog. Not for the step list of the task in hand, which stays in the session's own to-do tool.
+description: Explains how this repository keeps what a session leaves behind from piling up. A leftover (a follow-up, a decision, a correction, an idea, a question for a person) is noted with the tq command and sorted before the session stops. Use when something worth keeping turns up that has no home yet, when asked at the end of a turn to sort leftovers, when the session brief lists unsorted items, or when deciding what kind of item something is, even if nobody has mentioned leftovers. Not for the step list of the task in hand, which stays in the session's own to-do tool.
 ---
 
-# tq: a backlog that outlives the session
+# tq: note a leftover, sort it before stopping
 
-A session ends and its context goes with it. The backlog holds the work that would be lost or stuck at that point, so that the next session, another harness or a person can carry on without this conversation. Every session working in this repository shares it, which is also how parallel sessions avoid doing the same task twice.
+A session ends and its context goes with it. What it found and did not finish is
+lost, or piles up in files that later sessions read as truth. So a leftover goes into
+a buffer outside the working tree, and the buffer has to drain: each item is done,
+sent to its home, or dropped. The next session's brief lists what is still unsorted.
 
-A block of backlog state (this session's claims, the top of the ready queue, the open questions) normally arrives at the start of a session; `tq prime` prints it when it is missing or stale, and `tq --help` lists the commands. The harness is set up to let a `tq` command run freely only when it is the whole command line: inside a pipe or a chain it can be held for approval or cut off from its store.
+## Note it when it turns up
 
-## What belongs in the backlog
+`tq add "TITLE" --why "REASON"` as soon as something worth keeping has no home:
+a follow-up, a decision that was made, a correction, an idea, a question only a
+person can settle. The reason is required, because without it nobody can tell later
+whether the item still matters.
+The steps of the task in hand stay in the session's own to-do tool.
 
-The test is whether something would be lost or stuck if the session ended now. That covers tasks another session may pick up, things found mid-task that are out of scope, unfinished work with a handoff note, questions and problems for a person, and lessons worth keeping. The steps of the task in hand stay in the session's own to-do tool, because nobody else needs them and every entry in the backlog is read by each later session.
+## Sort before stopping
 
-## A task is a brief for a session with no memory
+The harness asks once, at the end of a turn, about what this session noted. Take the
+cheapest outcome that is honest:
 
-Whoever picks a task up has none of this conversation: not the files read, the decisions made, or the names coined along the way. So `tq add` takes the goal as the title, the reason and context as `--why`, and what finished looks like as `--done-when`, repeated once per checkable criterion. A task without a done-when is not handed out, because nobody could tell when to stop.
+- `tq sort ID --done` when doing it took less than writing it up.
+- `tq sort ID --drop` when no later reader would miss it. Status notes,
+  summaries and what the code already says go this way.
+- `tq sort ID --send --kind KIND --owner NAME` when it is worth keeping. The
+  owner is the person who answers for it, usually whoever asked for the work.
 
-## Working on a task
+## Choosing a kind
 
-`tq claim --next` takes the top ready task and prints its brief; the claim is what tells other sessions the task is taken. `tq done` closes it with `--outcome`, one line written for a person, and `--evidence`, what proves it.
+The kind decides the home, so choose by what the item is for:
 
-When the session stops before the task is done, `tq note --handoff` records where things stand, what is left and what was ruled out, and gives the claim back; without it the next session starts the task from nothing. A claim also lapses after hours without a command from its holder, since a session can end without saying so. What the next session would otherwise learn the hard way goes in with `tq note --lesson gotcha` (or `decision`, or `howto`) and comes back beside the tasks it matches.
+- task: work someone should do, with `tq sort ID --send --done-when TEXT`.
+  It becomes an issue.
+- decision: a choice that was made, with its reason. idea: might be worth doing,
+  nobody committed. Each is added to its file.
+- fact: how something is, where the code does not say it. `tq sort ID --send --to DOC`
+  names the doc it belongs in.
+- question: only a person can settle it. It waits in the buffer; put it to them.
+- rule, procedure, plan: no adapter writes these. Put the text where it belongs,
+  then record where: `tq sort ID --placed PATH --owner NAME`.
 
-## Follow-ups
-
-A follow-up is worth filing when a later session would lose real time rediscovering it, or when it will not happen unless it is written down. What the next reader would notice within minutes is noise in the queue. When `tq add` finds a likely duplicate it creates nothing and lists the matches; `--dup-of` folds the report into the existing task, so there is one task with two reports instead of two tasks nobody connects.
-
-## Questions for a person
-
-`tq ask` is for what only a person can settle: a decision that is theirs, an approval, or a problem such as access no session has. It parks the task, so other work can go on while the answer is pending. People do not watch the backlog; they read a digest with these questions at the top, so each one needs to stand on its own. Choices of naming and style are the session's to make and note.
-
-## A clean backlog
-
-The backlog is clean when `tq groom` reports nothing to fix. Each finding comes with the commands that resolve it; what waits on a person is listed apart and does not count. Canceling or merging a task that a person filed needs that person's word, and the command is refused without it. `tq reopen` undoes a cancel or a merge.
-
-## Splitting and delegating
-
-Splitting a task into children with `tq add --parent`, or handing a part to another session or a subagent, pays off when the part needs different context, can run in parallel, or will not fit in this session. Otherwise doing it here is cheaper, because every handoff starts cold. When its last child closes, a parent comes up for a completion check by a session that did none of the children, since an author's own check finds less.
+A problem, a lesson or a report is not a kind: `tq` says what it becomes.
+`tq sort` lists the buffer with reasons, and `tq prime` prints the brief.

@@ -1,0 +1,100 @@
+# tq: what this repository does with what agent sessions leave behind.
+#
+# While this file is here, the repository is on the loop. `tq add` notes a leftover
+# in a buffer outside the working tree, the Stop hook asks a session once to sort what
+# it noted, and `tq sort` does each item, sends it to the home of its kind, or drops
+# it. Without the file, `tq add` files a task in the tracker of tq itself.
+#
+# Every value below is a default to change. Commit the file, so that every worktree and
+# every session agrees.
+
+[buffer]
+age_limit = "3d"  # an item left unsorted for longer is flagged at the top of the brief
+ask_after = 1     # the Stop hook asks once a session has noted this many new items
+
+# The kinds of item. An item has exactly one, given when it is noted or when it is
+# sorted. `home` says where a sorted item of the kind goes:
+#
+#   github-issues  an issue in this repository, made with `gh issue create`
+#   markdown       an entry added to the file `path` ("file.md" or "file.md#Heading");
+#                  without a path, to the doc that is named when the item is sorted
+#   agent          no adapter yet: the agent puts it in `place` and records where
+#   buffer         nowhere: it stays in the buffer until a person answers it
+#
+# `needs` lists what an item of the kind has to say beyond its owner, reason and date.
+# `lifetime` is kept here for later checks; only the buffer's age limit is enforced.
+
+[kinds.task]
+is = "work someone should do"
+home = "github-issues"
+needs = ["done-when"]
+lifetime = "until done or dropped"
+# label = "triage"  # a label for the new issue; it has to exist in the repository
+
+[kinds.question]
+is = "something only a person can settle"
+home = "buffer"
+lifetime = "until answered"
+
+[kinds.idea]
+is = "something that might be worth doing, with nobody committed to it"
+home = "markdown"
+path = "docs/ideas.md"
+lifetime = "expires unless someone takes it on"
+
+[kinds.decision]
+is = "a choice that was made, with its reason"
+home = "markdown"
+path = "DECISIONS.md#Noted in sessions"
+lifetime = "kept; replaced only by a newer decision"
+
+[kinds.rule]
+is = "a short instruction that applies in every session"
+home = "agent"
+place = "the instruction file"
+lifetime = "until removed"
+
+[kinds.procedure]
+is = "steps for a recurring job"
+home = "agent"
+place = "a skill or a how-to page"
+lifetime = "until the job changes"
+
+[kinds.fact]
+is = "how something is or works, when the code does not already say it"
+home = "markdown"
+lifetime = "validated again from time to time"
+
+[kinds.plan]
+is = "the intended shape of one change"
+home = "agent"
+place = "a plan file or the task itself"
+lifetime = "expires when the change ships"
+
+# What is not a kind. An item called one of these is refused, and the refusal says what
+# it becomes instead.
+[instead]
+bug = "a task"
+chore = "a task"
+debt = "a task"
+deferral = "a task"
+follow-up = "a task"
+spike = "a task"
+problem = "a task, a question, or a decision to accept it"
+risk = "a task, a question, or a decision to accept it"
+blocker = "a task, a question, or a decision to accept it"
+assumption = "a question"
+lesson = "a rule, a fact, or a task to add a test"
+gotcha = "a rule, a fact, or a task to add a test"
+term = "a fact"
+pointer = "a fact"
+constraint = "a rule"
+convention = "a rule"
+preference = "a rule"
+status = "nothing to keep: the brief says where things stand, so drop it or do what it reminds of"
+progress = "nothing to keep: the brief says where things stand, so drop it or do what it reminds of"
+handoff = "nothing to keep: the brief says where things stand, so drop it or do what it reminds of"
+summary = "nothing to keep: it was written to be read once, so attach it to its task or drop it"
+report = "nothing to keep: it was written to be read once, so attach it to its task or drop it"
+notes = "raw material: distil it into a decision, a fact or a task, or drop it"
+research = "raw material: distil it into a decision, a fact or a task, or drop it"
