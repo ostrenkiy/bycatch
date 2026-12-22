@@ -188,6 +188,10 @@ func AdmitNamed(dataDir, name, dir string) error {
 	})
 }
 
+// admitBetween runs in admit after the record was read and before the store is looked for.
+// It does nothing; a test puts another command there.
+var admitBetween = func() {}
+
 // admit applies the rules to one repository. refuse makes the error; recorded says
 // whether the record names any repository at all.
 func admit(dataDir, name, root string, refuse func(recorded bool) error) error {
@@ -201,11 +205,21 @@ func admit(dataDir, name, root string, refuse func(recorded bool) error) error {
 	if len(roots) > 0 {
 		return refuse(true)
 	}
+	admitBetween()
 	if _, err := os.Lstat(StorePath(dataDir, name)); errors.Is(err, fs.ErrNotExist) {
 		_, err := Attach(dataDir, name, root)
 		return err
 	}
-	return refuse(false)
+	// The store is there and the record named nobody. Another first command may have made
+	// both since the record was read: it writes the record before the store, so a record
+	// that goes with this store is there by now.
+	if roots, _, err = readAttached(AttachedPath(dataDir, name)); err != nil {
+		return err
+	}
+	if onRecord(roots, root) {
+		return nil
+	}
+	return refuse(len(roots) > 0)
 }
 
 // OnRecord reports whether a repository is one of roots, the repositories of a record

@@ -556,6 +556,42 @@ func TestAdmitUnderAnotherSpellingOfThePath(t *testing.T) {
 	}
 }
 
+// The narrow case of the test below, every time: another first command writes the record and
+// creates the store after this one has read the record and before it looks for the store. A
+// command of the same repository goes on, and one of another repository is told whose the
+// backlog is.
+func TestAdmitWhileAnotherFirstCommandCreatesTheStore(t *testing.T) {
+	for _, tt := range []struct {
+		name    string
+		file    func(b attachBed) string
+		refused string
+	}{
+		{"of the same repository", func(b attachBed) string { return b.file }, ""},
+		{"of another repository", func(b attachBed) string { return b.theirFile }, "belongs to another repository"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			b := newAttachBed(t)
+			t.Cleanup(func() { admitBetween = func() {} })
+			admitBetween = func() {
+				admitBetween = func() {}
+				if err := Admit(b.data, attachProject, b.file); err != nil {
+					t.Fatalf("the other command: %v", err)
+				}
+				if err := os.WriteFile(StorePath(b.data, attachProject), nil, 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			err := Admit(b.data, attachProject, tt.file(b))
+			switch {
+			case tt.refused == "" && err != nil:
+				t.Errorf("Admit = %v, want the command to go on", err)
+			case tt.refused != "" && (err == nil || !strings.Contains(err.Error(), tt.refused)):
+				t.Errorf("Admit = %v, want a refusal that says %q", err, tt.refused)
+			}
+		})
+	}
+}
+
 // Twenty first commands at once, from the worktrees of one repository: every one of
 // them is the command that creates the backlog, or finds its repository on the record.
 func TestAdmitTwentyFirstCommandsAtOnce(t *testing.T) {
