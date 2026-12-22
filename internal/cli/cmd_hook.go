@@ -208,8 +208,8 @@ func runHook(c *Context) error {
 		// and could not be read.
 		text, err = hookUnavailable(err, detached), nil
 	}
-	if start, ok := res.(*api.PrimeResult); ok && err == nil {
-		text = hookPrimeText(*start)
+	if start, ok := res.(*api.PrimeResult); ok && err == nil && !(left.on && primeEmpty(*start)) {
+		text = hookPrimeText(*start, left.on)
 	}
 	if event == hookStart {
 		text = left.text() + text
@@ -557,9 +557,10 @@ func hookViews() []primeView {
 }
 
 // hookPrimeText is the briefing as session-start prints it: the largest view that
-// stays under hookMaxChars characters.
-func hookPrimeText(res api.PrimeResult) string {
+// stays under hookMaxChars characters. loop says that the repository is on the loop.
+func hookPrimeText(res api.PrimeResult, loop bool) string {
 	for _, v := range hookViews() {
+		v.loop = loop
 		if text := primeText(res, v); utf8.RuneCountInString(text) < hookMaxChars {
 			return text
 		}

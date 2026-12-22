@@ -343,10 +343,8 @@ the settings when a repository leaves the loop, where it does nothing. The skill
 kinds of the preset, so a repository that changes its kinds has a skill that is out of
 step until someone edits it. A lock file `NAME.lock` that a killed writer left beside a
 Markdown home holds other writers off for 30 seconds. `--placed` takes an address or an
-absolute path at its word. The brief prints the tracker's block below the leftovers, with claims
-and a ready queue, and that block's last line says that `tq add` files a task, which on the loop
-it does not (issue 9). The plugin's skill is the loop's in a repository without a rules file too,
-where `tq sort` is refused. Leftovers that are still
+absolute path at its word. The plugin's skill is the loop's in a repository without a rules file
+too, where `tq sort` is refused. Leftovers that are still
 unsorted when a repository leaves the loop stay in `buffer.db`, and no command shows them until
 the rules file is back. A send that lacks both a kind and an owner is told about the kind first
 and about the owner on the next try. And a rules file is read whole by every command, the Stop hook
