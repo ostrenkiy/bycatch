@@ -92,7 +92,7 @@ Not verified:
   "could not be reached".
 - Why the scenario tests are slow on `windows-latest`. They took from five to more than ten
   minutes there, against under two on `ubuntu-latest` and three to six on the build machine.
-  On 2026-12-22 one run on `main` hit Go's limit of ten minutes; the workflow now gives them
+  On 2026-12-22 two runs on `main` hit Go's limit of ten minutes; the workflow now gives them
   twenty (issue 6). The log shows tests that pass slowly, not one that hangs.
 - `tq sort --drop` by a session of its own accord. In these runs nothing was dropped but the
   test notes, afterwards.
