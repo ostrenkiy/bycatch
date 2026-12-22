@@ -4,6 +4,21 @@
 > <https://claude.ai/artifact/6M3eFnJLuUMzVfKi39Vqdd> (revision 15). The artifact is the
 > source of truth; this copy exists so the repo, its tests and `DECISIONS.md` can refer to it.
 
+> **Note, 2026-12-22.** This is the spec of the tracker (v1), and it is not updated for what came
+> after. The loop, slice one, is specified by the
+> [build handoff](https://claude.ai/artifact/KXHyiGF8gTXtD6RGm1Crdy) and by
+> [slice-one-plan.md](slice-one-plan.md). It changed these lines of "Done when" on purpose:
+>
+> - **2, the scenarios.** In a repository on the loop `add` notes a leftover in a buffer on this
+>   machine: it files no task and runs no duplicate check. The seven scenarios hold where the
+>   repository is not on the loop.
+> - **5, `init --remove`.** It leaves the loop's rules file, which is the repository's own.
+> - **8, the network.** The core still makes no network call, but `tq sort --send` starts `gh` to
+>   make a GitHub issue. That adapter is the one package of the binary that starts a process.
+>
+> What lines 4 and 10 put in the README, the eval's numbers and the quickstart, is in
+> [tracker.md](tracker.md).
+
 ## Goal
 
 Build `tq`: a small command-line program and a plugin that give coding agents a shared backlog which outlives any single session. Agents running in Claude Code or Codex file, claim, hand off and close work in it. People file work too, and get a digest plus the few questions only they can answer.

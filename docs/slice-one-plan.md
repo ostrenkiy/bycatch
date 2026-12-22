@@ -261,6 +261,11 @@ was corrected afterwards.
   by `init` and not silent with the plugin.
 - **`add` on the loop needs `--why`, and takes `--kind` and `--done-when`.** The plan says
   "a title and `--why` go to the buffer".
+- **The documentation came after the slice** (2026-12-22). Step 7 put the loop at the top of the
+  README and left the rest of the plan's row on the docs undone, so line 11 of the check above
+  held for the README's first section only. Afterwards the README was cut to under a page, the
+  tracker's part of it moved to `docs/tracker.md`, and `docs/DESIGN.md` gained the loop as its
+  section 11. `docs/SPEC.md` did not gain it: it stays the tracker's spec, with a note at its top.
 
 ## Where this differs from the handoff
 
