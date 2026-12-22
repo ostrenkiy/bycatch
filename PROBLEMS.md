@@ -90,13 +90,14 @@ Not verified:
   the others are told apart (not signed in, no network, a label that does not exist, issues
   switched off) rests on what `gh` is known to print, and a message nobody foresaw counts as
   "could not be reached".
-- The eleven statements of the handoff's "Done when", as a whole: they are checked in the
-  plan's step 7. The second, scenarios 1 to 9 as automated tests on both systems, holds: the
-  workflow passed with them on `ubuntu-latest` and `windows-latest` in pull request 3.
+- Why the scenario tests are slow on `windows-latest`. They took from five to more than ten
+  minutes there, against under two on `ubuntu-latest` and three to six on the build machine.
+  On 2026-12-22 one run on `main` hit Go's limit of ten minutes; the workflow now gives them
+  twenty (issue 6). The log shows tests that pass slowly, not one that hangs.
 - `tq sort --drop` by a session of its own accord. In these runs nothing was dropped but the
   test notes, afterwards.
 
-To close: the plan's step 7, and the two weeks of the trial.
+To close: the two weeks of the trial.
 
 **Codex: one `codex exec` session run; the interactive path is not.** On 2026-12-12 one
 session ran with the CLI bundled in the ChatGPT desktop app (0.173.0-alpha; there is no
@@ -344,7 +345,11 @@ step until someone edits it. A lock file `NAME.lock` that a killed writer left b
 Markdown home holds other writers off for 30 seconds. `--placed` takes an address or an
 absolute path at its word. The block `init` keeps in `AGENTS.md` is the tracker's on the
 loop too: it speaks of a backlog of tasks and a ready queue, where the skill speaks of
-leftovers to sort. And a rules file is read whole by every command, the Stop hook
+leftovers to sort (issue 5). The plugin has it the other way round: its skill is the loop's in a
+repository without a rules file too, where `tq sort` is refused. Leftovers that are still
+unsorted when a repository leaves the loop stay in `buffer.db`, and no command shows them until
+the rules file is back. A send that lacks both a kind and an owner is told about the kind first
+and about the owner on the next try. And a rules file is read whole by every command, the Stop hook
 after every turn included: one of 8 KiB that is written to be slow to parse costs each of
 them a fraction of a second.
 
@@ -363,6 +368,14 @@ host of a `file:` URI belongs. `tq init` wrote its files and then failed on the 
 repository looked set up and was not. Fixed with the rest of the Windows work on 2026-12-21;
 three faults (this one, a test binary built without `.exe`, and a test server stopped with
 a signal Windows lacks) accounted for all but 44 of the 385 failing tests.
+
+**Two races that showed under load on Windows**, found and fixed on 2026-12-22. A first
+command could be refused in its own repository when another first command wrote the record of
+attached repositories and made the store between its two looks (one of twenty commands, in a
+run on `main`). And a writer of a Markdown home that had queued for more than half a second
+gave up at the first "access is denied", which Windows says of a lock that is being removed at
+that moment; its item stayed in the buffer as one that failed to send. Each has a test that
+plays the order exactly.
 
 **No Go toolchain on the machine.** Installed Go 1.27 with Homebrew after asking.
 

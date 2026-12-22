@@ -27,7 +27,12 @@ kinds). The [master doc](https://claude.ai/artifact/SVx6spjjXPRQTfToJ21fBb) defi
   [context-health/baseline-2026-12-22.md](context-health/baseline-2026-12-22.md).
 - **Step 6, the runs by hand, is done** (2026-12-22). Scenarios 1, 2 and 5 were run in real
   sessions here, and all three held. What they showed is in `PROBLEMS.md` under "The loop".
-- **Still open: step 7.** The README, the note on Codex and the check against "Done when".
+- **Step 7 is done** (2026-12-22). The README opens with the loop, `docs/codex-plugin.md` says
+  what a Codex plugin would need, and the check is below, under "The check against 'Done
+  when'". Two races that the test runs had shown on Windows were fixed on the way.
+- **Next: the two weeks of the trial**, until about 2027-01-05. Then the first two numbers of
+  the baseline are taken again, and the auto mode is built (owner, 2026-12-22, in
+  `DECISIONS.md` under "Noted in sessions").
 - **The trial is this repository**, not ai-agent-platform (owner, 2026-12-22). A baseline
   was recorded in ai-agent-platform on 2026-12-21 (`docs/context-health/` there) and stays
   as a record; this repository has a short one of its own.
@@ -222,6 +227,26 @@ questions apart and never flags them; the eight kinds stay for the trial.
    **Answered on 2026-12-22:** the question falls away. A trial in ai-agent-platform would
    mean two weeks of work there only to try the loop, so the trial is this repository, where
    the work is.
+
+## The check against "Done when"
+
+Made on 2026-12-22 by an agent that was given the handoff's eleven statements and the code, and
+none of the builder's conclusions. What it found wrong in the README and in the note on Codex
+was corrected afterwards.
+
+| # | Statement, in short | Result |
+| --- | --- | --- |
+| 1 | baseline recorded before the switch | in part: two of three numbers; the tally of repeated decisions was skipped at the owner's word |
+| 2 | scenarios 1 to 9 pass as tests on Linux and Windows | holds |
+| 3 | scenarios 1, 2 and 5 run by hand | holds, with two gaps: nothing was dropped in scenario 1, and scenario 5 and the second session of scenario 2 were headless |
+| 4 | one contract for homes, both adapters pass it, kinds from the rules file | holds |
+| 5 | the buffer behind an interface | holds; the Stop hook also looks at the buffer file's path itself, to see whether there is one |
+| 6 | all logic in `tq`, a thin plugin, a note on Codex | holds |
+| 7 | no model calls | holds |
+| 8 | the skill fits on one screen | holds |
+| 9 | a send without kind, owner, reason or date is refused | in part: `tq` stamps the date (question 1 above), a missing reason is refused when the item is noted, and a missing kind is named before a missing owner |
+| 10 | the v1 tracker unchanged, existing tests pass | in part: no change to its operations or its store; tests that pin the surface were edited, as said below |
+| 11 | the README explains the loop and the install in under a page | holds |
 
 ## Where the build differs from this plan
 

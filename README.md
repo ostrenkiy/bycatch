@@ -12,20 +12,23 @@ and close work in. A repository that is not on the loop uses that, and it is des
 "The tracker" on.
 
 It is one Go binary and a few SQLite files on your machine, and it makes no model calls. It
-touches the network only in `tq serve`, in `tq digest --push`, and through your own `gh` when
-`tq sort --send` turns a task into a GitHub issue.
+touches the network only in `tq serve`, in `tq digest --push`, in a command that `TQ_SERVER`
+points at such a server, and through your own `gh` when `tq sort --send` turns a task into a
+GitHub issue.
 
 ## The loop
 
 **Install it once per machine.** You need Go 1.27, and `gh`, signed in, if tasks are to become
 GitHub issues. In a checkout of this repository run `make build` and copy `bin/tq` to a
 directory on the PATH that Claude Code starts with. On Windows, where there is no `make`, run
-`go build -o tq.exe ./cmd/tq` and copy `tq.exe`.
+`go build -o tq.exe ./cmd/tq` and copy `tq.exe`; the hooks need Git Bash there.
 
 **Switch a repository on.** At its top run `tq init --loop` and commit what it writes: the
-rules file `.tq.rules.toml`, a skill and three hooks. Open the rules file and change where
-things go. Then start Claude Code there and accept the prompt to trust the folder. Deleting the
-rules file and running `tq init` again goes back to the tracker.
+rules file `.tq.rules.toml`, the project file, a skill, the hooks, rules that allow the everyday
+`tq` commands, and a block in `AGENTS.md`. Open the rules file and change where things go. Then
+start Claude Code there and accept the prompt to trust the folder. To go back to the tracker,
+sort what is in the buffer first, since nothing shows it afterwards; then delete the rules file
+and run `tq init` again.
 
 **What happens then:**
 
@@ -56,9 +59,10 @@ $ tq sort B-2 --send --owner ana
 ```
 
 **Sorting asks you first.** `tq sort` can put text on GitHub, so `init` does not allow it for
-everyone who opens the repository, and Claude Code asks before it runs. To let your own
-sessions sort without that prompt, add `"Bash(tq sort *)"` to `permissions.allow` in
-`.claude/settings.local.json`. A session may still ask you in words before it opens an issue.
+everyone who opens the repository, and Claude Code, in its default mode, asks before it runs
+it. To let your own sessions sort without that prompt, add `"Bash(tq sort *)"` to
+`permissions.allow` in `.claude/settings.local.json`. A session may still ask you in words
+before it opens an issue.
 
 Codex has no question at the end of a turn yet; `docs/codex-plugin.md` says what that needs.
 
@@ -69,7 +73,8 @@ notes a leftover instead of filing a task; the other commands work on the tasks 
 
 The transcripts in this README were produced by the binary built here, in a scratch git
 repository called `webapp`, with `TQ_DATA_DIR` pointing at a scratch directory. The path of
-that scratch directory is shortened to `/…`, and `[…]` marks lines that were cut.
+that scratch directory is shortened to `/…`, and `[…]` marks lines that were cut. In "The
+loop" a stand-in for `gh` gave the address of the issue.
 
 ### Build and install
 
@@ -404,8 +409,9 @@ Use one of these two routes, not both: with both installed every hook runs twice
   tq init --only project
   ```
 
-  The plugin carries the loop: its skill and all three hooks. In a repository without a rules
-  file its hooks do what the tracker's do. It brings no allow rules, so each `tq` command asks
+  The plugin is for repositories on the loop: it carries the loop's skill and all three hooks.
+  In a repository without a rules file its hooks do what the tracker's do, but its skill speaks
+  of `tq sort`, which is refused there. It brings no allow rules, so each `tq` command asks
   for permission until you allow it in your own settings. According to the Claude Code
   documentation read during the build, a plugin hook cannot raise the session-end time
   budget the way the project settings file does; claim expiry covers an end hook that is

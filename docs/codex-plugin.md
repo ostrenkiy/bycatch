@@ -11,7 +11,8 @@ been run with the loop.
 `tq init` writes files into the repository for Codex, with or without the loop: two hooks in
 `.codex/hooks.json`, allow rules in `.codex/rules/tq.rules`, the skill in `.agents/skills/tq/`
 and a block in `AGENTS.md`. On the loop a Codex session therefore gets the brief and the loop's
-skill. It is not asked to sort at the end of a turn.
+skill. It is not asked to sort at the end of a turn, and the block in `AGENTS.md` still describes
+the tracker ([issue 5](https://github.com/ostrenkiy/tq/issues/5)).
 
 All the logic is in `tq`, and it serves Codex already. Fed by hand with the fields Codex
 documents, `tq hook stop --harness codex` answers `{"decision":"block","reason":…}`, which is what
@@ -44,18 +45,20 @@ Codex takes to go on, and it prints nothing the second time.
 - Trust the hooks. Codex skips a new or changed hook until it was reviewed with `/hooks`, and
   installing a plugin does not trust its hooks.
 - Allow the commands. The page on plugins names no way for a plugin to carry rules, so the allow
-  rules stay a file that `tq init` writes or a person adds. Without them a `tq` command cannot
-  write its store from inside the default sandbox.
+  rules stay a file that `tq init` writes or a person adds. The store lies outside the
+  repository, where the default sandbox does not let a command write; a rule lets it run outside
+  the sandbox.
 - Not have both. With the plugin and `init`'s files in one repository every hook would run twice.
 
 ## To find out first
 
 - **Whether hooks in a plugin run outside the desktop app.** The page on plugins says they are
-  supported for plugins installed by hand in Codex desktop; the page on hooks has no such limit.
-  A plugin with hooks cannot be in the public directory.
-- **How `tq sort --send` reaches GitHub.** `init` writes no allow rule for `sort`, so Codex asks
-  first. Whether a command it lets out of the sandbox also has the network, which `gh` needs, is
-  not said in the pages read.
+  supported for plugins installed by hand in Codex desktop; the page on hooks rules them out only
+  for cloud orchestration. A plugin with hooks cannot be in the public directory.
+- **How `tq sort --send` reaches GitHub.** `init` writes no allow rule for `sort`. Whether Codex
+  then asks the person, has its automatic review decide, or lets the command fail depends on the
+  approval setting, and the pages do not spell it out. Nor do they say whether a command that is
+  let out of the sandbox has the network, which `gh` needs.
 - **Whether a hook's command runs through a shell**, and which one on Windows. `init`'s two entries
   are shell one-liners; the ones above need none.
 - **A limit on being asked again.** Claude Code stops after eight times in a row. The page on hooks
