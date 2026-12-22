@@ -950,6 +950,14 @@ The tests:
   no test prepared for fails the whole run. A variable alone would have left it to each new
   test to remember.
 
+This repository on the loop:
+
+- **Its hooks come from `tq init`, not from the plugin.** It already had the two that v1's
+  `init` wrote, and with the plugin installed as well every hook would run twice.
+- **Its decisions go to the section "Noted in sessions" of this file.** The preset names
+  `docs/decisions.md`, which would be a second file of decisions beside this one. The rest
+  of `.tq.rules.toml` is the preset.
+
 What v1 keeps:
 
 - **`tq.db` stays at schema version 1 and no tracker operation changed.** The buffer is

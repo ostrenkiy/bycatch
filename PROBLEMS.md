@@ -36,10 +36,12 @@ and passed on `ubuntu-latest` and on `windows-latest`: for the last commit of pu
 of the whole suite, the `rank` package included, on linux/amd64 with the Go toolchain. Not
 verified:
 
-- No Claude Code session has run with the hooks on Windows. `tq init` still writes v1's
-  hook commands, which are shell one-liners. Claude Code's hooks reference (read on
-  2026-12-21) says it runs them in Git Bash where that is installed and in PowerShell
-  where it is not, and PowerShell cannot run them.
+- Two of the three hooks that `tq init` writes, in a Claude Code session on Windows. The
+  session-start hook has run in one: on 2026-12-22, in the desktop app, when the session
+  that switched this repository was compacted, and its brief reached the session. The
+  hook commands are shell one-liners. Claude Code's hooks reference (read on 2026-12-21)
+  says it runs them in Git Bash where that is installed, as it is on this machine, and in
+  PowerShell where it is not, and PowerShell cannot run them.
 - A Windows machine that cannot make symbolic links. The build machine can (Developer
   Mode), and the tests that need a link skip where making one is refused.
 - A store on a network share. A table test holds its address; no store was opened on one.
@@ -50,17 +52,18 @@ verified:
 
 To close: run one Claude Code session on Windows from a repository that `tq init` set up.
 
-**The loop: built and tested, not yet run in a session.** Steps 1 to 5 of
+**The loop: built and tested, not yet used in a session.** Steps 1 to 5 of
 `docs/slice-one-plan.md` were built on 2026-12-22 (DECISIONS, "Context health, slice one"),
-and nothing has been tried in a real session since. The nine scenarios of the handoff run
+and this repository was put on the loop the same day. The nine scenarios of the handoff run
 as tests of the built binary (`test/scenario/loop_s1_…` to `loop_s9_…`) and pass on Windows
 and, cross-compiled, under WSL 2. The tests drive the hooks with the JSON the hooks
 reference describes. Not verified:
 
-- No Claude Code session has run with the three hooks. In particular the plugin's hooks
-  name the program as a bare `tq` with an `args` list; the hooks reference (read on
-  2026-12-22) says such a hook is started directly with no shell and, on Windows, needs a
-  real `.exe`, and does not say whether a bare name is looked up on PATH there.
+- The Stop and session-end hooks in a Claude Code session; the session-start hook has run
+  in one (see "Windows" above). None of the plugin's hooks has run in one. They name the
+  program as a bare `tq` with an `args` list; the hooks reference (read on 2026-12-22) says
+  such a hook is started directly with no shell and, on Windows, needs a real `.exe`, and
+  does not say whether a bare name is looked up on PATH there.
 - Whether a session that is asked by the Stop hook sorts, or answers the question in
   words and stops. The text of the question and the moment it comes are the handoff's two
   experiments; nothing but a default has been chosen.
@@ -72,8 +75,10 @@ reference describes. Not verified:
 - The eleven statements of the handoff's "Done when", as a whole: they are checked in the
   plan's step 7. Of the second, scenarios 1 to 9 as automated tests on both systems, what is
   open is the workflow, which has not run with them yet.
-- This repository's own rules file. The plan sends its decisions to `DECISIONS.md` and its
-  facts to the doc the agent names; the preset names `docs/decisions.md`.
+- This repository's own rules file in use. It is the preset with one change: decisions go to
+  the section "Noted in sessions" of `DECISIONS.md`. In a scratch clone, with the hook
+  commands of `.claude/settings.json` run by hand, the question came once, a decision
+  landed in that section, and a fact without a doc was refused and kept.
 
 To close: scenarios 1, 2 and 5 by hand in a session here (the rest of the plan's step 6).
 
@@ -321,7 +326,9 @@ the settings when a repository leaves the loop, where it does nothing. The skill
 kinds of the preset, so a repository that changes its kinds has a skill that is out of
 step until someone edits it. A lock file `NAME.lock` that a killed writer left beside a
 Markdown home holds other writers off for 30 seconds. `--placed` takes an address or an
-absolute path at its word. And a rules file is read whole by every command, the Stop hook
+absolute path at its word. The block `init` keeps in `AGENTS.md` is the tracker's on the
+loop too: it speaks of a backlog of tasks and a ready queue, where the skill speaks of
+leftovers to sort. And a rules file is read whole by every command, the Stop hook
 after every turn included: one of 8 KiB that is written to be slow to parse costs each of
 them a fraction of a second.
 
