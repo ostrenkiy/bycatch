@@ -984,3 +984,7 @@ trust.
 - **2026-12-22 · Switch to the loop without the week-long tally of repeated decisions**
   Waiting a week for the tally would hold up the trial.
   Owner: ostrenkiy
+- **2026-12-22 · Build an optional auto mode, in which a session sorts and sends without asking the person first?**
+  In the hand runs both sessions that were asked to sort left items until a person answered; ostrenkiy suggested a setting on 2026-12-22. It would have to be a person's own setting, off by default and not in the committed .tq.rules.toml: with it a repository from a stranger could have text sent to GitHub under somebody's name.
+  Answer: After the trial, about 2027-01-05. Then as proposed: a person's own setting, off by default, never in the committed rules file; the session lists what it sent and dropped.
+  Owner: ostrenkiy

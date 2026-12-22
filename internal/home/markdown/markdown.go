@@ -432,6 +432,12 @@ const (
 	lockDenied = 500 * time.Millisecond // how long a failure that is not "taken" is tried again
 )
 
+// makeLock makes the lock file, which must not be there. A variable so that a test can say
+// what the system answers.
+var makeLock = func(root *os.Root, name string) (*os.File, error) {
+	return root.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+}
+
 // lock keeps two sessions in one working tree from adding to a file at the same moment,
 // where the second would write the file back without the first one's entry. The lock is
 // a file beside the target that exists while a writer works. One left behind by a
@@ -439,27 +445,32 @@ const (
 func lock(ctx context.Context, root *os.Root, file string) (unlock func(), err error) {
 	name := file + ".lock"
 	begin := time.Now()
+	var denied time.Time // since when every answer was something else than "taken"
 	for {
-		f, err := root.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+		f, err := makeLock(root, name)
 		if err == nil {
 			f.Close()
 			return func() { root.Remove(name) }, nil
 		}
 		held := errors.Is(err, fs.ErrExist)
 		if held {
+			denied = time.Time{}
 			if info, serr := root.Lstat(name); serr == nil && time.Since(info.ModTime()) > lockStale {
 				root.Remove(name)
 				continue
 			}
+		} else if denied.IsZero() {
+			denied = time.Now()
 		}
 		// A lock that another writer is removing at this moment is reported by Windows
 		// as a file that may not be touched, not as one that exists. So any failure is
-		// tried again for a short while before it is taken for what it says.
-		switch waited := time.Since(begin); {
-		case held && waited > lockWait:
+		// tried again for a short while before it is taken for what it says. That while
+		// begins with the failure: the time spent waiting for other writers is no part of it.
+		switch {
+		case time.Since(begin) > lockWait:
 			return nil, home.Unreached("%s is being written by another session", file).
 				Hint("send the item again in a moment; if no session is writing, delete %s", name)
-		case !held && waited > lockDenied:
+		case !held && time.Since(denied) > lockDenied:
 			return nil, home.Unreached("%s cannot be written: %v", file, reason(err)).
 				Hint("check that the file's directory can be written by the user who runs the command")
 		}

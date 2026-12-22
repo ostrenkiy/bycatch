@@ -3,6 +3,7 @@ package markdown
 import (
 	"context"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -10,6 +11,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/ostrenkiy/tq/internal/home"
@@ -435,6 +437,50 @@ func TestTheFileNeverComesOutExecutable(t *testing.T) {
 		if got, want := info.Mode().Perm(), mode&0o666; got != want {
 			t.Errorf("%s was %v and is %v after an entry, want %v", name, mode, got, want)
 		}
+	}
+}
+
+// Windows says "access is denied" of a lock that is being removed at that moment. A writer
+// goes on through that however long it has waited already, and gives up only when it is all
+// it hears.
+func TestADeniedLockIsTriedAgain(t *testing.T) {
+	real := makeLock
+	t.Cleanup(func() { makeLock = real })
+	for _, tt := range []struct {
+		name           string
+		held, denied   time.Duration
+		wantErr        string
+		atLeast, under time.Duration
+	}{
+		{"for a moment, after a long wait", lockWait - time.Second, 20 * time.Millisecond, "", 0, lockWait},
+		{"for a moment, at once", 0, 20 * time.Millisecond, "", 0, time.Second},
+		{"and nothing else", 0, time.Hour, "cannot be written", lockDenied, 2 * lockDenied},
+		{"and nothing else, after a long wait", 2 * time.Second, time.Hour, "cannot be written", 2*time.Second + lockDenied, 2*time.Second + 2*lockDenied},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := t.TempDir()
+			synctest.Test(t, func(t *testing.T) {
+				begin := time.Now()
+				makeLock = func(root *os.Root, name string) (*os.File, error) {
+					switch waited := time.Since(begin); {
+					case waited < tt.held:
+						return nil, &fs.PathError{Op: "openat", Path: name, Err: fs.ErrExist}
+					case waited < tt.held+tt.denied:
+						return nil, &fs.PathError{Op: "openat", Path: name, Err: fs.ErrPermission}
+					}
+					return real(root, name)
+				}
+				_, err := (&Home{Root: dir, Path: "ideas.md"}).Send(ctx, decision())
+				switch took := time.Since(begin); {
+				case tt.wantErr == "" && err != nil:
+					t.Errorf("Send = %v, want the entry written", err)
+				case tt.wantErr != "" && (err == nil || !strings.Contains(err.Error(), tt.wantErr)):
+					t.Errorf("Send = %v, want an error that says %q", err, tt.wantErr)
+				case took < tt.atLeast || took >= tt.under:
+					t.Errorf("Send took %v, want at least %v and under %v", took, tt.atLeast, tt.under)
+				}
+			})
+		})
 	}
 }
 

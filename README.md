@@ -1,18 +1,80 @@
 # tq
 
-tq is a small command-line program that gives coding agents a shared backlog which outlives
-any single session. Sessions end and forget, parallel sessions collide over the same work,
-agents file duplicates and vague one-liners, and ordinary trackers assume a person opens
-them every day. Agents running in Claude Code or Codex file, claim, hand off and close work
-in tq; people file work too, and get a digest plus the few questions only they can answer.
-It is one Go binary and one SQLite file per project, makes no model calls, and touches the
-network only in `tq serve` and `tq digest --push`.
+tq is a small command-line program that keeps what coding agents leave behind from piling
+up. A session ends with things it noticed and did not finish: follow-ups, decisions,
+corrections, ideas. tq holds them in a buffer outside the working tree, asks the session to
+sort them before it stops, sends each one worth keeping to the place your project already
+uses for it, and shows the next session what is still unsorted. That is the loop, and a
+repository opts in to it.
 
-## Quickstart (five minutes)
+tq also holds the task tracker it started as: a backlog that sessions file, claim, hand off
+and close work in. A repository that is not on the loop uses that, and it is described from
+"The tracker" on.
+
+It is one Go binary and a few SQLite files on your machine, and it makes no model calls. It
+touches the network only in `tq serve`, in `tq digest --push`, in a command that `TQ_SERVER`
+points at such a server, and through your own `gh` when `tq sort --send` turns a task into a
+GitHub issue.
+
+## The loop
+
+**Install it once per machine.** You need Go 1.27, and `gh`, signed in, if tasks are to become
+GitHub issues. In a checkout of this repository run `make build` and copy `bin/tq` to a
+directory on the PATH that Claude Code starts with. On Windows, where there is no `make`, run
+`go build -o tq.exe ./cmd/tq` and copy `tq.exe`; the hooks need Git Bash there.
+
+**Switch a repository on.** At its top run `tq init --loop` and commit what it writes: the
+rules file `.tq.rules.toml`, the project file, a skill, the hooks, rules that allow the everyday
+`tq` commands, and a block in `AGENTS.md`. Open the rules file and change where things go. Then
+start Claude Code there and accept the prompt to trust the folder. To go back to the tracker,
+sort what is in the buffer first, since nothing shows it afterwards; then delete the rules file
+and run `tq init` again.
+
+**What happens then:**
+
+1. **Note.** When something turns up that has no home yet, the session runs `tq add` with a
+   title and a reason.
+2. **Sort.** At the end of a turn a hook asks the session, once, about what it noted. It does
+   each item, sends it home, or drops it. An item goes home only with a kind, an owner and a
+   reason; tq adds the date.
+3. **Brief.** The next session starts with a list of what is still unsorted, and how old it is.
+
+| Kind | Where it goes, unless the rules file says otherwise |
+| --- | --- |
+| task | a GitHub issue; it also needs `--done-when` |
+| decision, idea | an entry in `docs/decisions.md` or `docs/ideas.md` |
+| fact | an entry in the doc named with `--to` |
+| question | stays in the buffer until a person answers |
+| rule, procedure, plan | the agent puts it in its place and records where, with `--placed` |
+
+```
+$ tq add "Login test fails about 1 run in 10" --why "Seen twice today; it blocks merges."
++ B-1 noted, unsorted
+$ tq add "Sessions expire after 30 minutes" --why "Ana chose it: a longer one failed the audit." --kind decision
++ B-2 noted as a decision, unsorted
+$ tq sort B-1 --send --kind task --owner ana --done-when "go test -count=50 ./auth passes"
++ B-1 sent to https://github.com/acme/webapp/issues/12
+$ tq sort B-2 --send --owner ana
++ B-2 sent to docs/decisions.md:3
+```
+
+**Sorting asks you first.** `tq sort` can put text on GitHub, so `init` does not allow it for
+everyone who opens the repository, and Claude Code, in its default mode, asks before it runs
+it. To let your own sessions sort without that prompt, add `"Bash(tq sort *)"` to
+`permissions.allow` in `.claude/settings.local.json`. A session may still ask you in words
+before it opens an issue.
+
+Codex has no question at the end of a turn yet; `docs/codex-plugin.md` says what that needs.
+
+## The tracker: quickstart (five minutes)
+
+From here on this README describes a repository that is not on the loop. On the loop `tq add`
+notes a leftover instead of filing a task; the other commands work on the tasks that are there.
 
 The transcripts in this README were produced by the binary built here, in a scratch git
 repository called `webapp`, with `TQ_DATA_DIR` pointing at a scratch directory. The path of
-that scratch directory is shortened to `/…`, and `[…]` marks lines that were cut.
+that scratch directory is shortened to `/…`, and `[…]` marks lines that were cut. In "The
+loop" a stand-in for `gh` gave the address of the issue.
 
 ### Build and install
 
@@ -71,13 +133,14 @@ The cut line appears only when `TQ_DATA_DIR` moves the store away from the defau
 directory.
 
 The whole of it is `tq init [--project NAME] [--only claude|codex|project] [--no-allow]
-[--join] [--remove]`. `--project` names the backlog, `--only` sets up one harness or the
+[--join] [--loop] [--remove]`. `--project` names the backlog, `--only` sets up one harness or the
 project file alone, `--no-allow` leaves out the entries that let `tq` run without a
 prompt, `--join` attaches to a backlog that belongs to other repositories on this machine
-(without it init names them and stops there), and `--remove` takes the setup out again.
+(without it init names them and stops there), `--loop` puts the repository on the loop, and
+`--remove` takes the setup out again.
 `--join` with `--remove` is a usage error.
 
-### The loop
+### A task from start to finish
 
 Each command records who ran it: an actor name, a kind (person or agent) and a session id.
 Inside Claude Code or Codex these come from the harness (actor `claude-code` or `codex`,
@@ -288,6 +351,8 @@ queue, the open questions. It is state, not instructions. At session end,
 `tq hook session-end` gives back every claim the session holds, and a task without a
 handoff note gets one that says so. Both read the hook's JSON on stdin, take the session id
 from it, never fail the session (exit 0 always), and do nothing where `tq` is not installed.
+On the loop the first also prints the unsorted leftovers, the second also records how many the
+session left, and a third, `tq hook stop`, asks at the end of a turn.
 
 ```
 $ echo "{\"session_id\":\"sess-c\",\"cwd\":\"$PWD\",\"source\":\"startup\"}" | tq hook session-start --harness claude-code
@@ -329,7 +394,7 @@ expire, 8 hours after the last command that named the task.
 
 Use one of these two routes, not both: with both installed every hook runs twice.
 
-- **Project files** (what `tq init` writes). `.claude/settings.json` gets the two hooks,
+- **Project files** (what `tq init` writes). `.claude/settings.json` gets the hooks,
   `permissions.allow` rules for the everyday commands, and a sandbox write grant for this
   project's store directory; `.claude/skills/tq/SKILL.md` is the skill. Everyone who opens
   the repository gets them with no install step. `tq init --only claude` writes only these
@@ -344,7 +409,9 @@ Use one of these two routes, not both: with both installed every hook runs twice
   tq init --only project
   ```
 
-  The plugin brings the hooks and the skill but no allow rules, so each `tq` command asks
+  The plugin is for repositories on the loop: it carries the loop's skill and all three hooks.
+  In a repository without a rules file its hooks do what the tracker's do, but its skill speaks
+  of `tq sort`, which is refused there. It brings no allow rules, so each `tq` command asks
   for permission until you allow it in your own settings. According to the Claude Code
   documentation read during the build, a plugin hook cannot raise the session-end time
   budget the way the project settings file does; claim expiry covers an end hook that is
@@ -383,7 +450,8 @@ From `tq --help`. Every command takes `--help` and `--json`.
 | --- | --- |
 | `init` | set up the project in a repo and install the plugin files |
 | `prime` | session briefing: your claims, the queue, open questions |
-| `add` | file a task; stops and shows likely duplicates before creating |
+| `add` | file a task; stops and shows likely duplicates before creating. On the loop, note a leftover |
+| `sort` | empty the buffer of leftovers: do, send home or drop each |
 | `claim` | take a task atomically; `--next` takes the top ready one |
 | `show` | the full brief for one task, within a token budget |
 | `note` | append progress, a handoff, a decision or a lesson |
@@ -400,7 +468,7 @@ From `tq --help`. Every command takes `--help` and `--json`.
 | `query` | read-only SQL over the documented views |
 | `export` | a full JSON dump of the backlog |
 | `serve` | the same operations over HTTP, for sandboxes and small teams |
-| `hook` | harness hooks: session-start and session-end (JSON on stdin) |
+| `hook` | harness hooks: session-start, stop, session-end (JSON on stdin) |
 | `version` | print the version of this binary and of the store schema |
 
 Exit codes: 0 ok, 1 failure, 2 usage, 3 not found, 4 likely duplicates found and nothing
@@ -634,7 +702,8 @@ neither write the store in the user data directory nor reach a server on localho
 `init` allows the everyday commands one by one, for both harnesses: `prime`, `add`,
 `claim`, `show`, `note`, `update`, `done`, `reopen`, `cancel`, `ask`, `answer`, `ready`,
 `groom`, `query`. It leaves out `init` (rewrites project configuration), `serve` (opens a
-port), `digest` (`--push` sends data off the machine) and `export`: those keep asking.
+port), `digest` (`--push` sends data off the machine), `sort` (`--send` can put an item on
+GitHub) and `export`: those keep asking.
 For the Claude Code sandbox it grants write access to this project's store directory only,
 never the whole data directory. The Codex rule file applies only to `tq` called by name,
 not to a file named `tq` that a session wrote somewhere. `tq init --no-allow` sets up
@@ -690,6 +759,12 @@ This is not a sandbox. A session told to go around it can read the database file
 or append to the record, and settings that set `TQ_DATA_DIR` or `TQ_SERVER` are not
 covered. In serve mode there is no such check; the token is the gate.
 
+**One command starts another program.** `tq sort --send` runs `gh issue create` for a kind whose
+home is GitHub Issues, with your own sign-in and in the repository you are in. Nothing else in tq
+starts a process, and a test checks it. The rules file is committed and may come from a
+repository you do not control: it is read strictly, and a path in it cannot leave the
+repository.
+
 **Stored text is printed as data.** Titles, notes, answers and query results are written
 by other sessions and people. Single-line fields refuse control characters when stored,
 multi-line fields accept only newline and tab, and every printed field goes through one
@@ -731,7 +806,8 @@ outside every working tree. The data directory is `TQ_DATA_DIR` if set, else
 `~/Library/Application Support/tq` on macOS, else `${XDG_DATA_HOME:-~/.local/share}/tq`.
 On Windows it is `%USERPROFILE%\.local\share\tq`.
 `TQ_DATA_DIR` and `HOME` must be absolute paths. The project directory (mode 0700) also
-holds the `attached` record.
+holds the `attached` record and, on the loop, `buffer.db`: the leftovers, which `tq export` does
+not include. Once an item is sorted, the buffer keeps only what became of it.
 
 **Export.** `tq export` prints everything as one JSON document: tasks with their criteria,
 tags, links and notes, questions, lessons and the event log.
@@ -873,7 +949,7 @@ session-start hook.
 | --- | --- |
 | `make build` | the binary for this machine, in `bin/` |
 | `make unit` | unit tests in `internal/` |
-| `make scenario` | the seven acceptance scenarios and the concurrency test, each in local mode and through `tq serve` |
+| `make scenario` | the seven acceptance scenarios and the concurrency test, each in local mode and through `tq serve`, and the nine scenarios of the loop |
 | `make test` | `vet`, `fmt`, `unit` and `scenario`: everything except the benchmark |
 | `make eval` | the duplicate-check eval |
 | `make bench` | the 10,000-task latency benchmark |
@@ -896,8 +972,8 @@ Layout of the tests:
 - Unit tests sit beside the code in `internal/`. `internal/core` holds the eight rules,
   `internal/rank` the ranker, `internal/setup` what `init` writes and removes,
   `internal/cli` parsing, help size and output.
-- `test/scenario` drives the built binary through the seven scenarios of the spec, the
-  concurrency test (20 processes running `claim --next` at once), `init` end to end,
+- `test/scenario` drives the built binary through the seven scenarios of the spec, the nine of
+  the loop (`loop_s1_…` to `loop_s9_…`), the concurrency test (20 processes running `claim --next` at once), `init` end to end,
   attached repositories, and conventions every command keeps (`--help` fits a screen,
   `--json` everywhere, exit codes).
 - `test/bench` is the latency benchmark; `internal/seed` builds its store.
