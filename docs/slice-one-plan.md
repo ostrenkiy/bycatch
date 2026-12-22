@@ -246,8 +246,9 @@ questions apart and never flags them; the eight kinds stay for the trial.
 - **A missing `tq` is no longer silent.** v1 guards its hooks with `command -v tq … || true`.
   Without a shell there is no guard, so Claude Code shows a notice that the hook failed and
   carries on.
-- **The token baseline is not complete.** The `/context all` reading needs a session the
-  owner opens; the standalone `claude` on the build machine is logged out.
+- **The token baseline was read by the owner**, with `/context all` in a new session of the
+  desktop app; the standalone `claude` on the build machine is logged out. The third number of
+  the handoff, decisions repeated per week, was skipped at the owner's word.
 - **The trial project.** The handoff and the master doc still name ai-agent-platform for the
   baseline, the hand-run scenarios and the two weeks of use. The owner moved all three to
   this repository on 2026-12-22, in the build session. The two docs were not changed.
