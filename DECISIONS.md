@@ -1153,6 +1153,23 @@ What v1 keeps:
   buffer, the rules, the loop, the home contract and the Markdown adapter to what the
   core is held to.
 
+One item, one entry (step 1 of `docs/shared-inbox-plan.md`, 2026-12-24). What the owner decided is
+the shared inbox; the rest was chosen while building:
+
+- **A send reserves its item first**, in the buffer and not in the home, so it holds for every
+  home. Without it, six commands at a time that sent each of four items made 21 entries.
+- **A reservation is given for a length of time and not until a time of the caller's.** The
+  buffer's own clock decides, which a server needs, since two machines can disagree. It also keeps
+  an item that turned up again from being judged by the time of its old sort.
+- **It lasts two minutes**, twice what the slowest home may take. That is also how long an item is
+  blocked after a send that was killed.
+- **The holder is a random text for each send**, because one session can run two at a time.
+- **A command that comes too late gets `unavailable`**, the class that is safe to try again, and
+  not `conflict`: the send may still fail and leave the item.
+- **Every note has a key now**, although nothing sends one twice before there is a server. Notes
+  made from here on can be recognised then, and the format of `buffer.db` changes once and not twice.
+- **`buffer.db` goes to version 3**: three columns with defaults, no row changed.
+
 ## Dependencies
 
 `modernc.org/sqlite` (BSD-3-Clause), `github.com/spf13/pflag` (BSD-3-Clause),
@@ -1184,4 +1201,7 @@ trust.
   Owner: ostrenkiy
 - **2026-12-24 · GitHub Issues is not the default home for everybody; tq init sets up the homes with the person**
   Decided by ostrenkiy on 2026-12-24. People keep their work in other tools, such as Linear, and leaning on GitHub Issues would be bad for the product: tq is a flexible layer between the trackers, knowledge bases and other tools a project already uses. This repository keeps GitHub Issues for its own tasks and ideas. That tq also becomes independent of source control providers was raised as a likely direction and is not decided. Still open is how init asks, and what happens when nobody answers (issue 19). Until that is built, the rules file of a new repository still sends tasks to GitHub Issues.
+  Owner: ostrenkiy
+- **2026-12-24 · The owner judges the trial of tq item by item, not by counts**
+  Chosen by ostrenkiy on 2026-12-24, before the result is known. Whether the items mattered shows if tq is useful; how many were noted and sorted only shows that sessions follow the rule. On 5 January 2027 the owner says of each item that counts: "I would have missed this", "I would have known anyway" or "noise". The criteria and what counts are in docs/slice-one-plan.md, "How the trial is judged" (issue 16).
   Owner: ostrenkiy

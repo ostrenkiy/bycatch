@@ -155,7 +155,7 @@ func (l *Loop) Note(ctx context.Context, a NoteArgs) (Noted, error) {
 	if err != nil {
 		return Noted{}, err
 	}
-	n := buffer.Note{Title: title, Why: why, DoneWhen: doneWhen, Actor: l.Who.Actor, Session: l.Who.Session, At: l.Now}
+	n := buffer.Note{Key: newKey(), Title: title, Why: why, DoneWhen: doneWhen, Actor: l.Who.Actor, Session: l.Who.Session, At: l.Now}
 	if strings.TrimSpace(a.Kind) != "" {
 		k, ok := l.Rules.Kind(a.Kind)
 		if !ok {
@@ -310,7 +310,7 @@ func (l *Loop) close(ctx context.Context, id int64, outcome, pointer string) (Re
 		return gone(before.Item, outcome)
 	}
 	if err != nil {
-		return Result{}, err
+		return Result{}, changedSince(err)
 	}
 	return Result{Item: sorted}, nil
 }
@@ -349,20 +349,9 @@ func (l *Loop) SetKind(ctx context.Context, id int64, kind string) (Result, erro
 	}
 	it, err = l.Buffer.Update(ctx, id, buffer.Change{Kind: &k.Name, Waits: &waits})
 	if err != nil {
-		return Result{}, sortedSince(err)
+		return Result{}, changedSince(err)
 	}
 	return Result{Item: it, Waits: waits}, nil
-}
-
-// sortedSince turns the buffer's word that an item was sorted in between into the
-// conflict a caller reads.
-func sortedSince(err error) error {
-	var before *buffer.SortedError
-	if errors.As(err, &before) {
-		return api.Errorf(api.CodeConflict, "%s left the buffer in the meantime: %s", before.Item.Ref, left(before.Item)).
-			Hint("%s lists what is still in the buffer", brand.Cmd("sort"))
-	}
-	return err
 }
 
 // SendArgs is what a send may say. What an earlier, failed send of the same item said
@@ -376,8 +365,9 @@ type SendArgs struct {
 }
 
 // shape fills in what a send or a placing was told, checks each part and says what the
-// item is. The parts that were given are kept with the item whatever happens next.
-func (l *Loop) shape(ctx context.Context, it buffer.Item, a SendArgs) (buffer.Item, rules.Kind, error) {
+// item is. The parts that were given are kept with the item whatever happens next. holder is
+// who has reserved the item, if the caller did.
+func (l *Loop) shape(ctx context.Context, it buffer.Item, a SendArgs, holder string) (buffer.Item, rules.Kind, error) {
 	name := strings.TrimSpace(a.Kind)
 	if name == "" {
 		name = it.Kind
@@ -414,7 +404,7 @@ func (l *Loop) shape(ctx context.Context, it buffer.Item, a SendArgs) (buffer.It
 		}
 	}
 
-	ch := buffer.Change{Kind: &k.Name, Waits: &waits}
+	ch := buffer.Change{Kind: &k.Name, Waits: &waits, Holder: holder}
 	if owner != "" {
 		ch.Owner = &owner
 	}
@@ -426,7 +416,7 @@ func (l *Loop) shape(ctx context.Context, it buffer.Item, a SendArgs) (buffer.It
 	}
 	it, upErr := l.Buffer.Update(ctx, it.ID, ch)
 	if upErr != nil {
-		return it, k, sortedSince(upErr)
+		return it, k, changedSince(upErr)
 	}
 	return it, k, nil
 }
@@ -474,7 +464,17 @@ func (l *Loop) Send(ctx context.Context, id int64, a SendArgs) (Result, error) {
 	if !it.Open() {
 		return gone(it, buffer.Sent)
 	}
-	it, k, err := l.shape(ctx, it, a)
+	it, holder, release, err := l.reserve(ctx, id)
+	var before *buffer.SortedError
+	if errors.As(err, &before) {
+		// Another session sorted it in between.
+		return gone(before.Item, buffer.Sent)
+	}
+	if err != nil {
+		return Result{}, changedSince(err)
+	}
+	defer release()
+	it, k, err := l.shape(ctx, it, a, holder)
 	if err != nil {
 		return Result{}, err
 	}
@@ -503,9 +503,9 @@ func (l *Loop) Send(ctx context.Context, id int64, a SendArgs) (Result, error) {
 	}
 	pointer, err := h.Send(ctx, out)
 	if err != nil {
-		return Result{}, l.failed(ctx, it, k, home.AsError(err))
+		return Result{}, l.failed(ctx, it, k, home.AsError(err), holder)
 	}
-	s := buffer.Sorting{Outcome: buffer.Sent, Pointer: string(pointer), At: l.Now}
+	s := buffer.Sorting{Outcome: buffer.Sent, Pointer: string(pointer), At: l.Now, Holder: holder}
 	next := l.keepSent(&s, h, out, pointer)
 	sorted, err := l.Buffer.Sort(ctx, id, s)
 	if err != nil {
@@ -519,13 +519,13 @@ func (l *Loop) Send(ctx context.Context, id int64, a SendArgs) (Result, error) {
 
 // failed records a send that failed and returns the error a caller reads. The item
 // stays in the buffer either way.
-func (l *Loop) failed(ctx context.Context, it buffer.Item, k rules.Kind, e *home.Error) error {
+func (l *Loop) failed(ctx context.Context, it buffer.Item, k rules.Kind, e *home.Error, holder string) error {
 	if len(e.Missing) > 0 {
 		return missing(it, e.Missing, "--send")
 	}
 	msg := flat(e.Message)
 	// Best effort: the send has failed already, and its error is the one to report.
-	l.Buffer.Update(ctx, it.ID, buffer.Change{Failure: &msg, FailedAt: l.Now})
+	l.Buffer.Update(ctx, it.ID, buffer.Change{Failure: &msg, FailedAt: l.Now, Holder: holder})
 
 	var out *api.Error
 	if e.Cause == home.Unreachable {
@@ -574,7 +574,7 @@ func (l *Loop) Placed(ctx context.Context, id int64, where string, a SendArgs) (
 	if err := l.guard(it, guardLeaves); err != nil {
 		return Result{}, err
 	}
-	it, k, err := l.shape(ctx, it, a)
+	it, k, err := l.shape(ctx, it, a, "")
 	if err != nil {
 		return Result{}, err
 	}
@@ -590,7 +590,7 @@ func (l *Loop) Placed(ctx context.Context, id int64, where string, a SendArgs) (
 	}
 	sorted, err := l.Buffer.Sort(ctx, id, buffer.Sorting{Outcome: buffer.Placed, Pointer: where, At: l.Now, Keep: l.keepUntil(), Trace: l.tracePlaced(where)})
 	if err != nil {
-		return Result{}, sortedSince(err)
+		return Result{}, changedSince(err)
 	}
 	return Result{Item: sorted}, nil
 }
@@ -656,7 +656,7 @@ func (l *Loop) Answer(ctx context.Context, id int64, answer, by string) (Result,
 	none, no := "", false
 	it, upErr := l.Buffer.Update(ctx, id, buffer.Change{Answer: &answer, Owner: &by, Kind: &none, Waits: &no, Unask: true})
 	if upErr != nil {
-		return Result{}, sortedSince(upErr)
+		return Result{}, changedSince(upErr)
 	}
 	return Result{Item: it}, nil
 }
