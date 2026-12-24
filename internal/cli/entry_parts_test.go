@@ -35,7 +35,7 @@ func TestTheAgentHearsFirstWhatAnEntryContains(t *testing.T) {
 
 	// The connection broke while the entry was made: whoever repeats it looks first.
 	out := sortOK(t, x, "sort", "B-1", "--send", "--owner", "ana", "--done-when", "50 runs pass")
-	for _, want := range []string{"with all of this in the entry itself, the reason word for word:\n", "If a call fails or its answer is lost, look for the title there before you try again: the entry may have been made.\n"} {
+	for _, want := range []string{"with all of this in the entry itself, the reason word for word:\n", "If a call fails or its answer is lost, look for the title there before you try again, and once more after a minute: the entry may have been made, and a list can lag behind.\n"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("the send lacks %q:\n%s", want, out)
 		}

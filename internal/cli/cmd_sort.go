@@ -377,7 +377,7 @@ func sortHandoffText(it buffer.Item, h loop.Handoff) string {
 			b.WriteString("  " + field(width, f[0], f[1]) + "\n")
 		}
 	}
-	b.WriteString("If a call fails or its answer is lost, look for the title there before you try again: the entry may have been made.\n")
+	b.WriteString("If a call fails or its answer is lost, look for the title there before you try again, and once more after a minute: the entry may have been made, and a list can lag behind.\n")
 	b.WriteString("Then record its address or path: " + h.Record + "\n")
 	b.WriteString("Until then " + it.Ref + " stays in the buffer. For 15 minutes no other session can sort it.\n")
 	return b.String()

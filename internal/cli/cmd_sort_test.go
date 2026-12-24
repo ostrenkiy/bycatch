@@ -379,7 +379,7 @@ Put it there with your own tools, with all of this in the entry itself, the reas
   title      Run the linter before a commit
   why        CI caught three format slips
   owner      ana
-If a call fails or its answer is lost, look for the title there before you try again: the entry may have been made.
+If a call fails or its answer is lost, look for the title there before you try again, and once more after a minute: the entry may have been made, and a list can lag behind.
 Then record its address or path: ` + brand.Cmd("sort", "B-1", "--placed", "ADDRESS") + `
 Until then B-1 stays in the buffer. For 15 minutes no other session can sort it.
 `
