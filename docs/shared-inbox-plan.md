@@ -73,17 +73,25 @@ ALTER TABLE item ADD COLUMN held_until INTEGER;
 CREATE UNIQUE INDEX item_note_key ON item(note_key) WHERE note_key <> '';
 ```
 
-An upgrade does not exist yet: `internal/store` refuses a file of any other version. Issue 14 needs
-one first. What this step needs from it:
+An upgrade does not exist yet: `internal/store` refuses a file of any other version. Agreed with the
+work on issue 14 on 2026-12-24, as a plan and not yet as code:
 
-- a list of steps, one from each version to the next, so that a second change adds one entry;
-- all of them in the one write transaction in which `migrate` reads the version again, so that two
-  processes opening an old file upgrade it once;
+- That fix builds the upgrade: an ordered list of steps, one for each version, run in the one write
+  transaction in which `migrate` reads the version again, so that two processes opening an old file
+  upgrade it once.
+- Its own step is version 2, a new table for kept copies. **This step is version 3**, also when both
+  are merged before a build is installed: a development build may have made a version 2 file by
+  then, which would never get these columns.
+- Bringing an item back uses its row and its id again, so `note_key` survives. The test for that
+  belongs to this step.
+- The kept copies sit behind the `Buffer` contract, so that a server can provide them too.
 - `tq.db` stays at version 1, and a file from a newer version is still refused.
 
-If both changes are merged before a build with either is installed, they share one version. If not,
-this one takes the next number. An older `tq` cannot open an upgraded file, so the owner is asked
-before a new build is installed on a computer with a real inbox.
+This depends on the owner's choice in issue 14. If tq is to keep no copy, that fix leaves `buffer.db`
+alone, and this step builds the upgrade itself and is version 2.
+
+An older `tq` cannot open an upgraded file, so the owner is asked before a new build is installed on
+a computer with a real inbox.
 
 ### Tests
 
@@ -102,6 +110,7 @@ Beside the contract:
 
 - [ ] `internal/buffer`: a version 1 file with open, waiting and sorted items opens after the
       upgrade with all of them, also when several processes open it at once.
+- [ ] `internal/buffer`: a note repeated after its item was sorted and brought back finds that item.
 - [ ] `internal/loop`: two sends of one item at the same moment reach the home once; a send that
       failed can be repeated at once.
 - [ ] The scenario tests pass unchanged.
