@@ -10,16 +10,12 @@
 // person already has, which also decides what can be reached, and it takes the
 // repository from the directory it runs in, so no other repository is ever named.
 //
-// This is the one package of the binary that starts a process. Nothing that ships
-// calls a model or the network by itself; what `gh` does is `gh`'s.
+// The package starts nothing by itself: it is handed a runner that runs `gh` (package run).
 package github
 
 import (
-	"bytes"
 	"context"
 	"errors"
-	"os"
-	"os/exec"
 	"regexp"
 	"strings"
 	"time"
@@ -48,6 +44,9 @@ type Home struct {
 	// the date field DayField of a new issue holds that day, counted from the item's date.
 	LookAgain int
 
+	// Run starts `gh`.
+	Run home.Runner
+
 	// bin is the program to run; empty means `gh`, looked up on PATH. Only this
 	// package's tests set it, to a stand-in: nothing outside can choose what is run.
 	bin string
@@ -55,13 +54,6 @@ type Home struct {
 	// Timeout is how long gh may take to make an issue, and once more how long for the
 	// questions before it, where there are any; zero means DefaultTimeout.
 	Timeout time.Duration
-}
-
-// Installed reports whether the GitHub command-line program is on PATH. It is looked for and
-// not started, so whether somebody is signed in is not known.
-func Installed() bool {
-	_, err := exec.LookPath("gh")
-	return err == nil
 }
 
 // Safety implements home.Home: an issue is on GitHub, whatever happens here.
@@ -77,15 +69,14 @@ func (h *Home) Send(ctx context.Context, it home.Item) (home.Pointer, error) {
 	}
 	bin := h.bin
 	if bin == "" {
-		bin = "gh"
+		bin = Program
 	}
-	path, err := exec.LookPath(bin)
-	if err != nil {
+	if h.Run == nil || !h.Run.Has(bin) {
 		return "", home.Unreached("the GitHub command-line program (%s) is not installed, or not on PATH", bin).
 			Hint("install it from https://cli.github.com, sign in with `gh auth login`, then send the item again")
 	}
 
-	gh := program{path: path, dir: h.Dir, timeout: h.Timeout}
+	gh := program{runner: h.Run, name: bin, dir: h.Dir, timeout: h.Timeout}
 	if gh.timeout <= 0 {
 		gh.timeout = DefaultTimeout
 	}
@@ -112,8 +103,8 @@ func (h *Home) create(ctx context.Context, gh program, it home.Item) (home.Point
 	switch {
 	case out.cut != nil:
 		return "", out.cut.Hint(lookFirst)
-	case out.failed != nil:
-		return "", failure(out.failed, out.stderr, h.Label)
+	case out.failed():
+		return "", failure(out, out.stderr, h.Label)
 	}
 	if url := issueURL(out.stdout); url != "" {
 		return home.Pointer(url), nil
@@ -127,7 +118,8 @@ func noAddress() *home.Error {
 
 // program is `gh`, ready to be run in the repository.
 type program struct {
-	path    string
+	runner  home.Runner
+	name    string
 	dir     string
 	timeout time.Duration // for one call that makes something, or for the questions before it
 }
@@ -135,34 +127,31 @@ type program struct {
 // output is what came of one run of `gh`.
 type output struct {
 	stdout, stderr string
-	failed         error       // set when gh ended by itself, and not well
+	exit           int         // how gh ended by itself; 0 when it went well
+	unrun          error       // set when gh could not be run
 	cut            *home.Error // set when gh was stopped from here: what it did is not known
 }
 
+// failed says that gh ended by itself, and not well, or did not run.
+func (o output) failed() bool { return o.unrun != nil || o.exit != 0 }
+
 // run runs `gh` once.
 func (p program) run(ctx context.Context, stdin string, args ...string) output {
-	cmd := exec.CommandContext(ctx, p.path, args...)
-	cmd.Dir = p.dir
-	// No terminal to ask on and no colours in what comes back, also where they are forced.
-	cmd.Env = append(os.Environ(), "GH_PROMPT_DISABLED=1", "NO_COLOR=1", "CLICOLOR=0", "CLICOLOR_FORCE=0", "GH_NO_UPDATE_NOTIFIER=1")
-	if stdin != "" {
-		cmd.Stdin = strings.NewReader(stdin)
-	}
-	var stdout, stderr bytes.Buffer
-	cmd.Stdout, cmd.Stderr = &stdout, &stderr
-	cmd.WaitDelay = 2 * time.Second
-
-	err := cmd.Run()
-	out := output{stdout: stdout.String(), stderr: stderr.String()}
+	ran, err := p.runner.Run(ctx, home.Call{
+		Program: p.name, Args: args, Dir: p.dir, Stdin: stdin,
+		// No terminal to ask on and no colours in what comes back, also where they are forced.
+		Env: []string{"GH_PROMPT_DISABLED=1", "NO_COLOR=1", "CLICOLOR=0", "CLICOLOR_FORCE=0", "GH_NO_UPDATE_NOTIFIER=1"},
+	})
+	out := output{stdout: ran.Stdout, stderr: ran.Stderr}
 	switch {
-	case err == nil:
+	case err == nil && ran.Exit == 0:
 		// Done is done, also when the time ran out in the same moment.
 	case errors.Is(ctx.Err(), context.DeadlineExceeded):
 		out.cut = home.Unreached("gh did not answer within %s", p.timeout)
 	case ctx.Err() != nil:
 		out.cut = home.Unreached("the send was called off while gh was running")
 	default:
-		out.failed = err
+		out.exit, out.unrun = ran.Exit, err
 	}
 	return out
 }
@@ -197,16 +186,13 @@ func issueURL(out string) string {
 // refused the issue, or it could not be reached. What cannot be told is taken for the
 // second: nothing then says that the item is at fault, and the item stays where it is
 // either way.
-func failure(runErr error, stderr, label string) *home.Error {
+func failure(out output, stderr, label string) *home.Error {
+	if out.unrun != nil {
+		return home.Unreached("gh could not be started: %v", out.unrun)
+	}
+	exit := out.exit
 	said := firstLine(stderr)
 	low := strings.ToLower(stderr)
-	exit := -1
-	var ee *exec.ExitError
-	if errors.As(runErr, &ee) {
-		exit = ee.ExitCode()
-	} else {
-		return home.Unreached("gh could not be started: %v", runErr)
-	}
 	with := func(e *home.Error) *home.Error {
 		if said != "" {
 			e.Message += ": " + said

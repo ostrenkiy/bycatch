@@ -2,10 +2,10 @@
 // says what the repository does with what sessions leave behind. Its presence switches
 // the repository to the loop; a repository without it uses the tracker as before.
 //
-// The file holds the kinds of item, each with its home and its lifetime, the paths of
-// the Markdown homes, the buffer's age limit and when a session is asked to sort. None
+// The file holds the kinds of item, each with its home and its lifetime, the settings
+// of the homes, the buffer's age limit and when a session is asked to sort. None
 // of that is written into the code: the program knows the ways an item can go home
-// (the Home* constants) and learns every kind from the file. Preset is the file a
+// (the Home* constants, and the list of homes) and learns every kind from the file. Preset is the file a
 // repository starts from.
 //
 // The file is committed and may come from a repository the user does not control. It
@@ -31,22 +31,55 @@ import (
 	"github.com/ostrenkiy/tq/internal/api"
 	"github.com/ostrenkiy/tq/internal/brand"
 	"github.com/ostrenkiy/tq/internal/home"
+	"github.com/ostrenkiy/tq/internal/homes"
 	"github.com/ostrenkiy/tq/internal/project"
 )
 
-// The ways a sorted item goes home, as the rules file names them.
+// The ways of an item that are no matter of one home. Every other value of `home` is the key of
+// an adapter in the list of homes (package homes).
 const (
-	HomeGitHub   = "github-issues" // an adapter makes an issue
-	HomeMarkdown = "markdown"      // an adapter adds an entry to a file
-	HomeAgent    = "agent"         // the agent puts it there with its own tools and records where
-	HomeBuffer   = "buffer"        // it stays in the buffer until a person answers it
+	HomeAgent  = "agent"  // the agent puts it there with its own tools and records where
+	HomeBuffer = "buffer" // it stays in the buffer until a person answers it
 
 	// Nobody has said yet where such items go (choose.go). They stay in the buffer.
 	HomeUndecided = "undecided"
 )
 
-// Homes lists them.
-var Homes = []string{HomeGitHub, HomeMarkdown, HomeAgent, HomeBuffer, HomeUndecided}
+// keyPlace is the setting of HomeAgent: the tool or the place, in words.
+const keyPlace = "place"
+
+// Homes lists the values of `home`.
+func Homes() []string {
+	var out []string
+	for _, a := range homes.Adapters() {
+		out = append(out, a.Key)
+	}
+	return append(out, HomeAgent, HomeBuffer, HomeUndecided)
+}
+
+// settings lists the keys that belong to one home, each with that home. A home with fewer
+// comes first, so that a kind is explained from the simple to the special.
+func settings() (keys []string, of map[string]string) {
+	of = map[string]string{}
+	adapters := homes.Adapters()
+	sort.SliceStable(adapters, func(i, j int) bool { return len(adapters[i].Settings) < len(adapters[j].Settings) })
+	add := func(key, home string) {
+		keys = append(keys, key)
+		of[key] = home
+	}
+	for i, a := range adapters {
+		if i == 1 { // the agent's own has one as well
+			add(keyPlace, HomeAgent)
+		}
+		for _, set := range a.Settings {
+			add(set.Key, a.Key)
+		}
+	}
+	if len(adapters) < 2 {
+		add(keyPlace, HomeAgent)
+	}
+	return keys, of
+}
 
 // NeedDoneWhen is the one thing `needs` can ask of a kind today: an item of the kind
 // says how to tell that it is done.
@@ -69,20 +102,38 @@ var preset string
 
 // Preset is the rules file a repository starts from: the eight kinds with their lifetimes,
 // and with a home where that does not depend on the tools a project uses.
-func Preset() string { return strings.ReplaceAll(preset, "{cmd}", brand.Name) }
+func Preset() string {
+	var docs, samples strings.Builder
+	for _, a := range homes.Adapters() {
+		for i, line := range strings.Split(a.Doc, "\n") {
+			key := ""
+			if i == 0 {
+				key = a.Key
+			}
+			fmt.Fprintf(&docs, "#   %-13s  %s\n", key, line)
+		}
+		if a.Sample != "" {
+			samples.WriteString("# " + strings.ReplaceAll(a.Sample, "\n", "\n# ") + "\n")
+		}
+	}
+	return strings.NewReplacer("{cmd}", brand.Name, "{homes}", docs.String(), "{samples}", samples.String()).Replace(preset)
+}
 
 // Kind is one kind of item.
 type Kind struct {
-	Name      string   `json:"name"`
-	Is        string   `json:"is,omitempty"`         // what it is, in a few words
-	Home      string   `json:"home"`                 // one of Homes
-	Path      string   `json:"path,omitempty"`       // markdown: the file, with an optional #Heading
-	Place     string   `json:"place,omitempty"`      // agent: where such an item usually goes, in words
-	Label     string   `json:"label,omitempty"`      // github-issues: a label for the new issue
-	Type      string   `json:"type,omitempty"`       // github-issues: the type of the new issue
-	LookAgain int      `json:"look_again,omitempty"` // github-issues: after how many days somebody looks at the issue again; 0 for never
-	Needs     []string `json:"needs,omitempty"`      // what an item of the kind has to say
-	Lifetime  string   `json:"lifetime,omitempty"`   // kept for later checks
+	Name     string        `json:"name"`
+	Is       string        `json:"is,omitempty"`       // what it is, in a few words
+	Home     string        `json:"home"`               // one of Homes
+	Place    string        `json:"place,omitempty"`    // agent: where such an item usually goes, in words
+	Set      home.Settings `json:"set,omitempty"`      // the settings of the home; nil when there are none
+	Needs    []string      `json:"needs,omitempty"`    // what an item of the kind has to say
+	Lifetime string        `json:"lifetime,omitempty"` // kept for later checks
+}
+
+// Adapter returns the adapter of the kind's home, or nil when tq does not send there itself.
+func (k Kind) Adapter() *home.Adapter {
+	h, _ := homes.ByKey(k.Home)
+	return h.Adapter
 }
 
 // NeedsDoneWhen reports whether an item of the kind has to say when it is done.
@@ -125,18 +176,50 @@ type file struct {
 		AgeLimit string `toml:"age_limit"`
 		AskAfter *int   `toml:"ask_after"`
 	} `toml:"buffer"`
-	Kinds map[string]struct {
-		Is        string   `toml:"is"`
-		Home      string   `toml:"home"`
-		Path      string   `toml:"path"`
-		Place     string   `toml:"place"`
-		Label     string   `toml:"label"`
-		Type      string   `toml:"type"`
-		LookAgain string   `toml:"look_again"`
-		Needs     []string `toml:"needs"`
-		Lifetime  string   `toml:"lifetime"`
-	} `toml:"kinds"`
-	Instead map[string]string `toml:"instead"`
+	// Which keys a kind can have is said by the list of homes, so they are read one by one.
+	Kinds   map[string]map[string]toml.Primitive `toml:"kinds"`
+	Instead map[string]string                    `toml:"instead"`
+}
+
+// table is a kind as TOML spells it.
+type table struct {
+	text  map[string]string
+	needs []string
+}
+
+// tables reads the keys that a kind can have, and returns the others, which nobody knows: the
+// library takes a key for read that it has put into a map. A key is taken in any case, as the
+// library does it for the rest of the file; of two spellings the exact one counts.
+func tables(md toml.MetaData, kinds map[string]map[string]toml.Primitive) (map[string]table, []toml.Key, error) {
+	var unknown []toml.Key
+	keys, _ := settings()
+	keys = append(keys, "is", "home", "lifetime")
+	out := map[string]table{}
+	for name, raw := range kinds {
+		t := table{text: map[string]string{}}
+		for written, value := range raw {
+			key := strings.ToLower(written)
+			if _, exact := raw[key]; exact && written != key {
+				md.PrimitiveDecode(value, new(any))
+				continue
+			}
+			if key == "needs" {
+				if err := md.PrimitiveDecode(value, &t.needs); err != nil {
+					return nil, nil, err
+				}
+			} else if contains(keys, key) {
+				var text string
+				if err := md.PrimitiveDecode(value, &text); err != nil {
+					return nil, nil, err
+				}
+				t.text[key] = text
+			} else {
+				unknown = append(unknown, toml.Key{"kinds", name, written})
+			}
+		}
+		out[name] = t
+	}
+	return out, unknown, nil
 }
 
 // Load reads the rules file of a repository root.
@@ -159,6 +242,11 @@ func Parse(text, name string) (*Rules, error) {
 	shown := showPath(name)
 	var f file
 	md, err := toml.Decode(text, &f)
+	var kinds map[string]table
+	var unknown []toml.Key
+	if err == nil {
+		kinds, unknown, err = tables(md, f.Kinds)
+	}
 	if err != nil {
 		msg := err.Error()
 		var pe toml.ParseError
@@ -167,7 +255,17 @@ func Parse(text, name string) (*Rules, error) {
 		}
 		return nil, bad(shown, "is not valid TOML: %s", oneLine(msg))
 	}
-	if unknown := md.Undecoded(); len(unknown) > 0 {
+	settingKeys, homeOf := settings()
+	for _, key := range md.Keys() {
+		// The library takes anything else for an empty table.
+		if len(key) == 2 && strings.EqualFold(key[0], "kinds") {
+			if is := md.Type(key...); is != "" && is != "Hash" {
+				return nil, bad(shown, "has %s, which is no table", showKey(key.String())).
+					Hint("a kind is a table: the line [kinds.NAME], and its keys below it")
+			}
+		}
+	}
+	if unknown = append(unknown, md.Undecoded()...); len(unknown) > 0 {
 		// A table nobody knows is reported by what stands in it, not once more by itself.
 		var keys []string
 		for _, k := range unknown {
@@ -185,7 +283,7 @@ func Parse(text, name string) (*Rules, error) {
 			keys = append(keys[:5], fmt.Sprintf("%d more", n-5))
 		}
 		return nil, bad(shown, "has %s it does not know: %s", plural(n, "a key", "keys"), strings.Join(keys, ", ")).
-			Hint("a kind takes is, home, path, place, label, type, look_again, needs and lifetime; [buffer] takes age_limit and ask_after")
+			Hint("a kind takes is, home, %s, needs and lifetime; [buffer] takes age_limit and ask_after", strings.Join(settingKeys, ", "))
 	}
 
 	r := &Rules{File: name, AgeLimit: DefaultAgeLimit, AskAfter: DefaultAskAfter, instead: map[string]string{}}
@@ -213,54 +311,47 @@ func Parse(text, name string) (*Rules, error) {
 		}
 	}
 	for _, name := range names {
-		k := f.Kinds[name]
+		k := kinds[name]
 		if !kindName.MatchString(name) {
 			return nil, bad(shown, "names a kind %s: a kind is a lower-case word such as task", showKey(name))
 		}
 		kind := Kind{
-			Name: name, Is: oneLine(k.Is), Home: strings.TrimSpace(k.Home), Path: strings.TrimSpace(k.Path),
-			Place: oneLine(k.Place), Label: strings.TrimSpace(k.Label), Type: strings.TrimSpace(k.Type), Lifetime: oneLine(k.Lifetime),
+			Name: name, Is: oneLine(k.text["is"]), Home: strings.TrimSpace(k.text["home"]),
+			Place: oneLine(k.text[keyPlace]), Lifetime: oneLine(k.text["lifetime"]),
 		}
-		lookAgain := strings.TrimSpace(k.LookAgain)
 		where := "the kind " + name
 		switch {
 		case kind.Home == "":
-			return nil, bad(shown, "gives %s no home", where).Hint("a home is one of %s", strings.Join(Homes, ", "))
-		case !contains(Homes, kind.Home):
+			return nil, bad(shown, "gives %s no home", where).Hint("a home is one of %s", strings.Join(Homes(), ", "))
+		case !contains(Homes(), kind.Home):
 			return nil, bad(shown, "gives %s the home %s, which is none", where, showKey(kind.Home)).
-				Hint("a home is one of %s", strings.Join(Homes, ", "))
-		case kind.Path != "" && kind.Home != HomeMarkdown:
-			return nil, bad(shown, "gives %s a path, which only the home %s takes", where, HomeMarkdown)
-		case kind.Label != "" && kind.Home != HomeGitHub:
-			return nil, bad(shown, "gives %s a label, which only the home %s takes", where, HomeGitHub)
-		case kind.Type != "" && kind.Home != HomeGitHub:
-			return nil, bad(shown, "gives %s a type, which only the home %s takes", where, HomeGitHub)
-		case lookAgain != "" && kind.Home != HomeGitHub:
-			return nil, bad(shown, "gives %s a look_again, which only the home %s takes", where, HomeGitHub)
-		case kind.Place != "" && kind.Home != HomeAgent:
-			return nil, bad(shown, "gives %s a place, which only the home %s takes", where, HomeAgent)
-		case strings.ContainsAny(kind.Label, "\r\n\t") || len(kind.Label) > 50:
-			return nil, bad(shown, "gives %s a label that is no label: one line of at most 50 bytes", where)
-		case strings.ContainsAny(kind.Type, "\r\n\t") || len(kind.Type) > 100:
-			return nil, bad(shown, "gives %s a type that is none: it is one line of at most 100 bytes", where)
+				Hint("a home is one of %s", strings.Join(Homes(), ", "))
 		}
-		if lookAgain != "" {
-			// The field on GitHub holds a date, so only whole days make sense.
-			const day = 24 * time.Hour
-			d, err := project.ParseDuration(lookAgain)
-			if err != nil || d < day || d%day != 0 {
-				return nil, bad(shown, "gives %s look_again = %q, which is no number of days", where, lookAgain).
-					Hint("write it as look_again = \"30d\"")
-			}
-			kind.LookAgain = int(d / day)
-		}
-		if kind.Path != "" {
-			if why := CheckTarget(kind.Path); why != "" {
-				return nil, bad(shown, "gives %s the path %s, %s", where, showKey(kind.Path), why).
-					Hint("a path is relative to the repository root and stays inside it, such as docs/decisions.md")
+		for _, key := range settingKeys {
+			if strings.TrimSpace(k.text[key]) != "" && homeOf[key] != kind.Home {
+				return nil, bad(shown, "gives %s %s, which only the home %s takes", where, home.WithArticle(key), homeOf[key])
 			}
 		}
-		for _, need := range k.Needs {
+		if a := kind.Adapter(); a != nil {
+			for _, set := range a.Settings {
+				value := strings.TrimSpace(k.text[set.Key])
+				if value == "" {
+					continue
+				}
+				if why, hint := set.Check(value); why != "" {
+					e := bad(shown, "gives %s %s", where, why)
+					if hint != "" {
+						e.Hint("%s", hint)
+					}
+					return nil, e
+				}
+				if kind.Set == nil {
+					kind.Set = home.Settings{}
+				}
+				kind.Set[set.Key] = value
+			}
+		}
+		for _, need := range k.needs {
 			if need != NeedDoneWhen {
 				return nil, bad(shown, "says %s needs %s: the one thing a kind can need is %s", where, showKey(need), NeedDoneWhen)
 			}
@@ -330,7 +421,7 @@ func (r *Rules) NotAKind(word string) *api.Error {
 	return e.Hint("the kinds are %s", list(r.KindNames()))
 }
 
-// CheckTarget says what is wrong with the place a Markdown item is to go, "file.md" or
+// CheckTarget says what is wrong with the doc an item is to go to, "file.md" or
 // "file.md#Heading", or "" when nothing is (home.CheckDoc).
 func CheckTarget(target string) string { return home.CheckDoc(target) }
 
@@ -424,19 +515,5 @@ func showPath(p string) string {
 	return p
 }
 
-// showKey renders a word from the file for a message: a plain word as it is, anything
-// else in quotes with its odd characters escaped, and never more than a line of it.
-func showKey(key string) string {
-	if len(key) > 60 {
-		key = key[:60] + "…"
-	}
-	for _, r := range key {
-		if !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '_' || r == '-' || r == '.' || r == '/') {
-			return fmt.Sprintf("%q", key)
-		}
-	}
-	if key == "" {
-		return `""`
-	}
-	return key
-}
+// showKey renders a word from the file for a message.
+func showKey(key string) string { return home.ShowWord(key) }

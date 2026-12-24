@@ -16,7 +16,7 @@ package scenario
 // handoff's "Done when" 7: "tq makes no model calls." The plan: "`gh` and not the API.
 // No credentials in `tq` … This reverses a v1 rule, 'nothing that ships starts a
 // process', for one package." So one package of the binary may import os/exec, the
-// GitHub adapter, which runs `gh issue create`; the buffer, the rules, the loop, the
+// runner of the programs that homes work through (`gh`); the buffer, the rules, the loop, the
 // home contract and the Markdown adapter are held to what the core is held to.
 
 import (
@@ -27,11 +27,15 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"sort"
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/ostrenkiy/tq/internal/home"
+	"github.com/ostrenkiy/tq/internal/homes"
 )
 
 // importsCore are the packages that hold the backlog's logic and everything it rests on:
@@ -48,6 +52,9 @@ var importsCore = []string{
 	"internal/buffer", "internal/rules", "internal/loop", "internal/home", "internal/home/markdown", "internal/home/watch",
 	// What a project uses is read from its files, and nobody is asked.
 	"internal/advise",
+	// The list of homes with its adapters. One that works through a program is handed the
+	// means to run it, and has none of its own.
+	"internal/homes", "internal/home/github",
 }
 
 // importsDriver is the SQLite driver. DESIGN section 1: "Third-party modules:
@@ -69,12 +76,12 @@ var importsNetworkFiles = []string{
 // importsProcessDirs are the only directories of this module with files, tests aside,
 // that import os/exec: the test harness, which builds the binary and runs it; the
 // corpus runner, a program of its own that clones public repositories with git and is
-// no part of the binary; and the GitHub adapter, the one package of the binary that
-// starts a process, the GitHub command-line program.
-var importsProcessDirs = []string{"corpus/run", "internal/home/github", "internal/tqtest"}
+// no part of the binary; and the runner, the one package of the binary that starts a
+// process: the program that a home declares in the list of homes.
+var importsProcessDirs = []string{"corpus/run", "internal/home/run", "internal/tqtest"}
 
 // importsProcessShipped is the one of them that is part of the binary.
-const importsProcessShipped = "internal/home/github"
+const importsProcessShipped = "internal/home/run"
 
 // importsGo runs the go tool in a directory of the module, the way the harness builds
 // the binary: without cgo, as released, and without the network. An empty dir is the
@@ -242,8 +249,8 @@ func TestImportsCoreReachesNoNetworkAndNoProcess(t *testing.T) {
 // Every Go file of the module that is not a test is read, whatever platform it is for,
 // and the files that import net or anything under it are named: the server, the HTTP
 // client and the digest command, and no other. (net/url and net/netip only parse
-// addresses; they open nothing.) The same for os/exec: of what ships, only the GitHub
-// adapter imports it, to run `gh`, and only the command line reaches that adapter, so
+// addresses; they open nothing.) The same for os/exec: of what ships, only the
+// runner of the homes' programs imports it, and only the command line reaches that, so
 // nothing else can start a process and nothing calls out to a model through one.
 func TestImportsOnlyServeAndDigestPushTouchTheNetwork(t *testing.T) {
 	_, root := importsModule(t)
@@ -309,7 +316,7 @@ func TestImportsOnlyServeAndDigestPushTouchTheNetwork(t *testing.T) {
 	}
 	for _, dir := range process {
 		if !slices.Contains(importsProcessDirs, dir) {
-			t.Errorf("%s imports os/exec. Of what ships, only the GitHub adapter starts a process: %q", dir, importsProcessDirs)
+			t.Errorf("%s imports os/exec. Of what ships, only the runner of the homes' programs starts a process: %q", dir, importsProcessDirs)
 		}
 	}
 	for _, dir := range importsProcessDirs {
@@ -318,8 +325,8 @@ func TestImportsOnlyServeAndDigestPushTouchTheNetwork(t *testing.T) {
 		}
 	}
 
-	// The adapter that starts a process is reached by the command line and by nothing
-	// else of this module: no other package can send through it.
+	// The package that starts a process is reached by the command line and by nothing
+	// else of this module: no other package can start anything.
 	module, _ := importsModule(t)
 	shipped := module + "/" + importsProcessShipped
 	users := importsGo(t, root, nil, "list", "-f", `{{.ImportPath}}{{range .Imports}} {{.}}{{end}}`, "./...")
@@ -341,6 +348,26 @@ func TestImportsOnlyServeAndDigestPushTouchTheNetwork(t *testing.T) {
 	for _, dep := range strings.Fields(importsGo(t, root, nil, "list", "-deps", "./cmd/tq")) {
 		if strings.HasPrefix(dep, module+"/corpus/") {
 			t.Errorf("the binary depends on %s; nothing under corpus/ may ship", dep)
+		}
+	}
+}
+
+// TestImportsFollowTheListOfHomes: an adapter that does not say so in the list opens no
+// connection of its own, and none starts a process: the one it declares is run for it.
+func TestImportsFollowTheListOfHomes(t *testing.T) {
+	g := importsRead(t, "linux", "amd64")
+	for _, a := range homes.Adapters() {
+		pkg := reflect.TypeOf(a.New(home.Place{Root: t.TempDir()})).Elem().PkgPath()
+		if _, ok := g.imports[pkg]; !ok {
+			t.Errorf("the home %s is made by %s, which is not in the graph", a.Key, pkg)
+			continue
+		}
+		deps := g.closure(pkg)
+		if deps["os/exec"] {
+			t.Errorf("the home %s can start a process: %s", a.Key, g.path(pkg, "os/exec"))
+		}
+		if deps["net"] && !a.Network {
+			t.Errorf("the home %s reaches the network, and its entry does not say so: %s", a.Key, g.path(pkg, "net"))
 		}
 	}
 }

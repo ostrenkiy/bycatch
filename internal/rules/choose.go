@@ -10,6 +10,8 @@ import (
 
 	"github.com/ostrenkiy/tq/internal/api"
 	"github.com/ostrenkiy/tq/internal/brand"
+	"github.com/ostrenkiy/tq/internal/home"
+	"github.com/ostrenkiy/tq/internal/homes"
 )
 
 // Where things go is a person's to say, and the preset says it for nobody: the kinds that
@@ -47,7 +49,17 @@ func (t Topic) Question() string {
 }
 
 // HomeWords says what an answer looks like.
-const HomeWords = `HOME is a tool in words, such as "Linear, team Web", or github, files, or a file such as docs/notes.md`
+func HomeWords() string {
+	out := `HOME is a tool in words, such as "` + homes.Example + `", or `
+	var examples []string
+	for _, a := range homes.Adapters() {
+		out += a.Answers[0] + ", "
+		if a.Example != "" {
+			examples = append(examples, a.Example)
+		}
+	}
+	return out + "or " + strings.Join(examples, ", or ")
+}
 
 // Record is the command that records an answer to the topic.
 func (t Topic) Record() string {
@@ -61,63 +73,65 @@ func (t Topic) Record() string {
 type Choice struct {
 	Kind  string
 	Home  string // one of Homes, or empty
-	Path  string // HomeMarkdown
-	Place string // HomeAgent: the tool, in words
+	Value string // what the answer says beyond that: the tool in words for HomeAgent, else the adapter's first setting
 }
 
 // maxPlace is how long the words for a place may be when they are recorded, and how much
 // of such words is shown (Shown).
 const maxPlace = 200
 
-// ParseChoice reads the answer for one kind as a person gives it: "github", "files", a
-// Markdown file, "later", or a tool in words. flag is how the caller names the answer.
+// ParseChoice reads the answer for one kind as a person gives it: the name of a home that tq
+// sends to itself, an answer that such a home takes, such as a file, "later", or a tool in
+// words. flag is how the caller names the answer.
 func ParseChoice(flag, kind, answer string) (Choice, *api.Error) {
 	c := Choice{Kind: kind}
 	s := oneLine(answer)
-	switch strings.ToLower(s) {
+	low := strings.ToLower(s)
+	switch low {
 	case "":
-		return c, api.Errorf(api.CodeUsage, "%s is empty", flag).Hint("%s", HomeWords)
+		return c, api.Errorf(api.CodeUsage, "%s is empty", flag).Hint("%s", HomeWords())
 	case "later", HomeUndecided:
 		return c, nil
-	case "github", "github issues", HomeGitHub:
-		c.Home = HomeGitHub
-		return c, nil
-	case "file", "files", HomeMarkdown:
-		c.Home = HomeMarkdown
-		if kind != "fact" { // a fact goes to the doc it belongs in, named when it is sorted
-			c.Path = "docs/" + kind + "s.md"
+	}
+	for _, a := range homes.Adapters() {
+		if low == a.Key || contains(a.Answers, low) {
+			c.Home = a.Key
+			if a.Default != nil {
+				c.Value = a.Default(kind)
+			}
+			return c, nil
 		}
-		return c, nil
 	}
 	for _, r := range s {
 		if !unicode.IsPrint(r) {
 			return c, api.Errorf(api.CodeUsage, "%s has a character in it that cannot be seen: %q", flag, r)
 		}
 	}
-	file, _, _ := strings.Cut(strings.ToLower(s), "#")
-	address := strings.Contains(s, "://")
-	doc := !address && !strings.Contains(file, " ") && (strings.HasSuffix(file, ".md") || strings.HasSuffix(file, ".markdown"))
-	switch {
-	case doc:
-		if why := CheckTarget(s); why != "" {
-			return c, api.Errorf(api.CodeUsage, "%s %q: a file is named by its path in the repository, %s", flag, s, why).
-				Hint("write it as docs/notes.md")
+	for _, a := range homes.Adapters() {
+		if a.Takes == nil {
+			continue
 		}
-		c.Home, c.Path = HomeMarkdown, s
-		return c, nil
-	case !address && !strings.Contains(s, " ") && strings.ContainsAny(s, `/\\`):
-		return c, api.Errorf(api.CodeUsage, "%s %q looks like a path and names no Markdown file", flag, s).
-			Hint("a file ends in .md. For a folder say what goes in it, such as \"%s, one file for each\": the agent then writes the file", s)
-	case utf8.RuneCountInString(s) > maxPlace:
-		return c, api.Errorf(api.CodeUsage, "%s is %d characters long; the most is %d: it names a tool and the place in it", flag, utf8.RuneCountInString(s), maxPlace)
+		value, mine, bad := a.Takes(s)
+		if bad != nil {
+			e := api.Errorf(api.CodeUsage, "%s %q%s", flag, s, bad.Message)
+			for _, hint := range bad.Hints {
+				e.Hint("%s", hint)
+			}
+			return c, e
+		}
+		if mine {
+			c.Home, c.Value = a.Key, value
+			return c, nil
+		}
 	}
-	c.Home, c.Place = HomeAgent, s
+	if n := utf8.RuneCountInString(s); n > maxPlace {
+		return c, api.Errorf(api.CodeUsage, "%s is %d characters long; the most is %d: it names a tool and the place in it", flag, n, maxPlace)
+	}
+	c.Home, c.Value = HomeAgent, s
 	return c, nil
 }
 
-// Choices reads one answer for all kinds of a topic. The kinds do not share a file that the
-// answer names: ideas get one beside it, where no task is mistaken for one, and a fact goes
-// to the doc it belongs in.
+// Choices reads one answer for all kinds of a topic.
 func (t Topic) Choices(answer string) ([]Choice, *api.Error) {
 	var out []Choice
 	for i, kind := range t.Kinds {
@@ -125,12 +139,8 @@ func (t Topic) Choices(answer string) ([]Choice, *api.Error) {
 		if err != nil {
 			return nil, err
 		}
-		if i > 0 && c.Home == HomeMarkdown {
-			c.Path = ""
-			if kind == "idea" {
-				first, _, _ := strings.Cut(out[0].Path, "#")
-				c.Path = first[:strings.LastIndex(first, "/")+1] + "ideas.md"
-			}
+		if h, ok := homes.ByKey(c.Home); ok && i > 0 && h.Adapter.Beside != nil {
+			c.Value = h.Adapter.Beside(out[0].Value, kind)
 		}
 		out = append(out, c)
 	}
@@ -139,18 +149,34 @@ func (t Topic) Choices(answer string) ([]Choice, *api.Error) {
 
 // Answer spells a choice the way ParseChoice reads it.
 func (c Choice) Answer() string {
-	switch c.Home {
-	case "":
+	if c.Home == "" {
 		return "later"
-	case HomeGitHub:
-		return "github"
-	case HomeMarkdown:
-		if c.Path == "" {
-			return "files"
-		}
-		return c.Path
 	}
-	return c.Place
+	if h, ok := homes.ByKey(c.Home); ok && c.Value == "" {
+		return h.Adapter.Answers[0]
+	}
+	return c.Value
+}
+
+// choice is the home that a kind has.
+func (k Kind) choice() Choice {
+	c := Choice{Kind: k.Name, Home: k.Home, Value: k.Place}
+	if a := k.Adapter(); a != nil && len(a.Settings) > 0 {
+		c.Value = k.Set[a.Settings[0].Key]
+	}
+	return c
+}
+
+// with is a kind without a home with the one that was chosen for it.
+func (k Kind) with(c Choice) Kind {
+	k.Home = c.Home
+	switch a := k.Adapter(); {
+	case a == nil:
+		k.Place = c.Value
+	case c.Value != "":
+		k.Set = home.Settings{a.Settings[0].Key: c.Value}
+	}
+	return k
 }
 
 // Filled is what came of recording choices in a rules file.
@@ -177,12 +203,12 @@ func Fill(text, name string, choices []Choice) (Filled, error) {
 		case c.Home == "" || !ok:
 			continue
 		case k.Home != HomeUndecided:
-			if k.Home != c.Home || k.Path != c.Path || k.Place != c.Place {
+			if k.choice() != c {
 				out.Chosen = append(out.Chosen, k.Name)
 			}
 			continue
 		}
-		k.Home, k.Path, k.Place = c.Home, c.Path, c.Place
+		k = k.with(c)
 		want[k.Name] = k
 		out.Kinds = append(out.Kinds, k.Name)
 		out.Text = setHome(out.Text, k.Name, homeLines(k))
@@ -211,11 +237,14 @@ func Fill(text, name string, choices []Choice) (Filled, error) {
 
 func homeLines(k Kind) []string {
 	lines := []string{"home = " + tomlString(k.Home)}
-	if k.Path != "" {
-		lines = append(lines, "path = "+tomlString(k.Path))
-	}
-	if k.Place != "" {
-		lines = append(lines, "place = "+tomlString(k.Place))
+	if a := k.Adapter(); a != nil {
+		for _, set := range a.Settings {
+			if v := k.Set[set.Key]; v != "" {
+				lines = append(lines, set.Key+" = "+tomlString(v))
+			}
+		}
+	} else if k.Place != "" {
+		lines = append(lines, keyPlace+" = "+tomlString(k.Place))
 	}
 	return lines
 }

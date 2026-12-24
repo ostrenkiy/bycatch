@@ -37,7 +37,7 @@ func TestPresetIsTheEightKinds(t *testing.T) {
 	}
 	for i, w := range want {
 		k := r.Kinds[i]
-		if k.Name != w.name || k.Home != w.home || k.Path != w.path || k.NeedsDoneWhen() != w.doneWhen {
+		if k.Name != w.name || k.Home != w.home || k.Set["path"] != w.path || k.NeedsDoneWhen() != w.doneWhen {
 			t.Errorf("kind %d is %+v, want %+v", i, k, w)
 		}
 		if k.Is == "" || k.Lifetime == "" {
@@ -135,10 +135,10 @@ Wish = "a task"
 		t.Errorf("age limit %v, ask after %d", r.AgeLimit, r.AskAfter)
 	}
 	task, _ := r.Kind("task")
-	if task.Label != "triage" || len(task.Needs) != 1 || !task.NeedsDoneWhen() {
+	if task.Set["label"] != "triage" || len(task.Needs) != 1 || !task.NeedsDoneWhen() {
 		t.Errorf("task: %+v", task)
 	}
-	if d, _ := r.Kind("decision"); d.Path != "DECISIONS.md#From sessions" {
+	if d, _ := r.Kind("decision"); d.Set["path"] != "DECISIONS.md#From sessions" {
 		t.Errorf("decision: %+v", d)
 	}
 	if s, ok := r.Instead("wish"); !ok || s != "a task" {
@@ -168,10 +168,10 @@ look_again = "30d"
 	if err != nil {
 		t.Fatal(err)
 	}
-	if k, _ := r.Kind("task"); k.Type != "Task" || k.LookAgain != 0 {
+	if k, _ := r.Kind("task"); k.Set["type"] != "Task" || k.Set["look_again"] != "" {
 		t.Errorf("task: %+v", k)
 	}
-	if k, _ := r.Kind("idea"); k.Type != "Idea" || k.LookAgain != 30 {
+	if k, _ := r.Kind("idea"); k.Set["type"] != "Idea" || k.Set["look_again"] != "30d" {
 		t.Errorf("idea: %+v", k)
 	}
 
@@ -181,7 +181,7 @@ look_again = "30d"
 		t.Fatal(err)
 	}
 	for _, k := range preset.Kinds {
-		if k.Type != "" || k.LookAgain != 0 || k.Label != "" {
+		if k.Set["type"] != "" || k.Set["look_again"] != "" || k.Set["label"] != "" {
 			t.Errorf("the preset gives the issues of a kind something of its own: %+v", k)
 		}
 	}
@@ -197,7 +197,7 @@ look_again = "30d"
 	if err != nil {
 		t.Fatal(err)
 	}
-	if k, _ := r.Kind("task"); k.Label != "triage" || k.Type != "Bug" || k.LookAgain != 14 {
+	if k, _ := r.Kind("task"); k.Set["label"] != "triage" || k.Set["type"] != "Bug" || k.Set["look_again"] != "14d" {
 		t.Errorf("task, with everything on: %+v", k)
 	}
 }

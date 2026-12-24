@@ -15,6 +15,7 @@ import (
 
 	"github.com/ostrenkiy/tq/internal/home"
 	"github.com/ostrenkiy/tq/internal/home/hometest"
+	"github.com/ostrenkiy/tq/internal/home/run"
 )
 
 // The adapter is tested against a stand-in for `gh` (the plan: "Tested against a
@@ -152,7 +153,7 @@ func newWorld(t *testing.T, mode string) *world {
 	if err != nil {
 		t.Fatal(err)
 	}
-	w := &world{t: t, state: t.TempDir(), home: &Home{Dir: t.TempDir(), bin: self}}
+	w := &world{t: t, state: t.TempDir(), home: &Home{Dir: t.TempDir(), Run: run.For(self), bin: self}}
 	t.Setenv(standinState, w.state)
 	t.Setenv(standinMode, mode)
 	return w
@@ -243,8 +244,9 @@ func TestHoldsToTheContract(t *testing.T) {
 		}
 	}
 	hometest.Run(t, hometest.Subject{
-		New:  make("ok"),
-		Item: task,
+		Together: Adapter.Together,
+		New:      make("ok"),
+		Item:     task,
 		Read: func(t *testing.T, h home.Home, p home.Pointer) string {
 			is := worlds[h].at(p)
 			return is.title + "\n" + is.body

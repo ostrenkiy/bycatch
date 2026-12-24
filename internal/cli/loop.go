@@ -9,8 +9,8 @@ import (
 	"github.com/ostrenkiy/tq/internal/brand"
 	"github.com/ostrenkiy/tq/internal/buffer"
 	"github.com/ostrenkiy/tq/internal/home"
-	"github.com/ostrenkiy/tq/internal/home/github"
-	"github.com/ostrenkiy/tq/internal/home/markdown"
+	"github.com/ostrenkiy/tq/internal/home/run"
+	"github.com/ostrenkiy/tq/internal/home/watch"
 	"github.com/ostrenkiy/tq/internal/loop"
 	"github.com/ostrenkiy/tq/internal/project"
 	"github.com/ostrenkiy/tq/internal/rules"
@@ -56,7 +56,7 @@ func (c *Context) LoopAt(cfg *project.Config) (*loop.Loop, error) {
 	}
 	buf := buffer.Open(loopBufferPath(cfg))
 	c.buffers = append(c.buffers, buf)
-	return &loop.Loop{Rules: r, Buffer: buf, Homes: c.app.homes(r), Files: markdown.Files{Root: r.Root}, Who: cfg.Meta, Now: c.Now()}, nil
+	return &loop.Loop{Rules: r, Buffer: buf, Homes: c.app.homes(r), Files: watch.Files{Root: r.Root}, Who: cfg.Meta, Now: c.Now()}, nil
 }
 
 // loopBufferPath is where a project's buffer lies: beside its store.
@@ -78,11 +78,12 @@ func (a *App) homes(r *rules.Rules) loop.Homes {
 		return a.Homes(r)
 	}
 	return func(k rules.Kind) (home.Home, error) {
-		switch k.Home {
-		case rules.HomeMarkdown:
-			return &markdown.Home{Root: r.Root, Path: k.Path}, nil
-		case rules.HomeGitHub:
-			return &github.Home{Dir: r.Root, Label: k.Label, Type: k.Type, LookAgain: k.LookAgain}, nil
+		if adapter := k.Adapter(); adapter != nil {
+			at := home.Place{Root: r.Root, Set: k.Set}
+			if adapter.Program != nil {
+				at.Run = run.For(adapter.Program.Name)
+			}
+			return adapter.New(at), nil
 		}
 		return nil, api.Errorf(api.CodeInternal, "the home %s has no adapter", k.Home).
 			Hint("this is a bug in %s: report it with the command that caused it", brand.Name)
@@ -186,14 +187,14 @@ func loopLeft(it buffer.Item) string {
 
 // loopGoes says where a kind's items go, for a person or a session choosing a kind.
 func loopGoes(k rules.Kind) string {
-	switch k.Home {
-	case rules.HomeGitHub:
-		return "an issue in this repository"
-	case rules.HomeMarkdown:
-		if k.Path != "" {
-			return "an entry in " + flat(rules.Shown(k.Path))
+	if a := k.Adapter(); a != nil {
+		set := home.Settings{}
+		for key, v := range k.Set {
+			set[key] = rules.Shown(v)
 		}
-		return "an entry in the doc named with --to"
+		return flat(a.Goes(set))
+	}
+	switch k.Home {
 	case rules.HomeBuffer:
 		return "stays here until a person answers"
 	case rules.HomeUndecided:
@@ -211,7 +212,7 @@ func loopGoes(k rules.Kind) string {
 func loopAsk(u loop.Undecided) string {
 	return "Ask the person: " + u.Question + "\n" +
 		"Record the answer: " + u.Record + "\n" +
-		"  " + rules.HomeWords + "\n" +
+		"  " + rules.HomeWords() + "\n" +
 		"  " + brand.Cmd("init") + " says what the project uses already, with advice\n"
 }
 

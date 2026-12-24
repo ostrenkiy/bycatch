@@ -13,7 +13,9 @@ import (
 	"github.com/ostrenkiy/tq/internal/buffer"
 	"github.com/ostrenkiy/tq/internal/buffer/buffertest"
 	"github.com/ostrenkiy/tq/internal/home"
+	"github.com/ostrenkiy/tq/internal/home/github"
 	"github.com/ostrenkiy/tq/internal/home/hometest"
+	"github.com/ostrenkiy/tq/internal/home/markdown"
 	"github.com/ostrenkiy/tq/internal/rules"
 	"github.com/ostrenkiy/tq/internal/rules/rulestest"
 )
@@ -239,10 +241,10 @@ func TestSendSaysWhatIsMissing(t *testing.T) {
 	if err != nil {
 		t.Fatalf("with everything said over three calls: %v", err)
 	}
-	if len(w.homes[rules.HomeGitHub].Sent()) != 1 {
+	if len(w.homes[github.Adapter.Key].Sent()) != 1 {
 		t.Error("nothing was sent")
 	}
-	for _, name := range []string{rules.HomeMarkdown} {
+	for _, name := range []string{markdown.Adapter.Key} {
 		if w.homes[name] != nil {
 			t.Errorf("a task went to the home %s", name)
 		}
@@ -263,7 +265,7 @@ func TestSendGoesToTheHomeOfTheKind(t *testing.T) {
 	if r.Already || r.Item.Outcome != buffer.Sent || r.Item.Pointer != "fake://items/1" || r.Item.Kind != "task" || r.Item.Owner != "ana" || r.Item.Title != "" {
 		t.Errorf("the sent item: %+v", r.Item)
 	}
-	sent := w.homes[rules.HomeGitHub].Sent()
+	sent := w.homes[github.Adapter.Key].Sent()
 	want := home.Item{
 		Kind: "task", Title: "Fix the flaky login test", Why: "it came up while fixing the login test", Owner: "ana",
 		Noted: testNow, Date: testNow, DoneWhen: "50 runs pass", NeedsDoneWhen: true,
@@ -277,7 +279,7 @@ func TestSendGoesToTheHomeOfTheKind(t *testing.T) {
 	if _, err := l.Send(ctx, decision.ID, SendArgs{Owner: "ana", Date: day}); err != nil {
 		t.Fatal(err)
 	}
-	if got := w.homes[rules.HomeMarkdown].Sent(); len(got) != 1 || got[0].Kind != "decision" || !got[0].Date.Equal(day) || got[0].NeedsDoneWhen {
+	if got := w.homes[markdown.Adapter.Key].Sent(); len(got) != 1 || got[0].Kind != "decision" || !got[0].Date.Equal(day) || got[0].NeedsDoneWhen {
 		t.Errorf("the decisions file got %+v", got)
 	}
 
@@ -285,7 +287,7 @@ func TestSendGoesToTheHomeOfTheKind(t *testing.T) {
 	if r, err := l.Send(ctx, task.ID, SendArgs{}); err != nil || !r.Already || r.Item.Pointer != "fake://items/1" {
 		t.Errorf("a second send: %+v, %v", r, err)
 	}
-	if n := len(w.homes[rules.HomeGitHub].Sent()); n != 1 {
+	if n := len(w.homes[github.Adapter.Key].Sent()); n != 1 {
 		t.Errorf("a second send made %d entries", n)
 	}
 	_, err = l.Drop(ctx, task.ID)
@@ -301,7 +303,7 @@ func TestSendToAHomeThatCannotBeReached(t *testing.T) {
 	w := newWorld(t)
 	l := w.agent()
 	it := w.note(l, "Fix the flaky login test")
-	w.homes[rules.HomeGitHub] = &hometest.Fake{Fail: home.Unreached("gh could not connect to api.github.com").Hint("check the network")}
+	w.homes[github.Adapter.Key] = &hometest.Fake{Fail: home.Unreached("gh could not connect to api.github.com").Hint("check the network")}
 
 	_, err := l.Send(ctx, it.ID, SendArgs{Kind: "task", Owner: "ana", DoneWhen: "50 runs pass"})
 	e := fails(t, err, api.CodeUnavailable, "the home of a task could not be reached", "gh could not connect to api.github.com",
@@ -322,11 +324,11 @@ func TestSendToAHomeThatCannotBeReached(t *testing.T) {
 	}
 
 	// The home is back: the send is repeated with nothing said again.
-	w.homes[rules.HomeGitHub] = &hometest.Fake{}
+	w.homes[github.Adapter.Key] = &hometest.Fake{}
 	if r, err := l.Send(ctx, it.ID, SendArgs{}); err != nil || r.Item.Outcome != buffer.Sent {
 		t.Errorf("the repeated send: %+v, %v", r, err)
 	}
-	if sent := w.homes[rules.HomeGitHub].Sent(); len(sent) != 1 || sent[0].Owner != "ana" || sent[0].DoneWhen != "50 runs pass" {
+	if sent := w.homes[github.Adapter.Key].Sent(); len(sent) != 1 || sent[0].Owner != "ana" || sent[0].DoneWhen != "50 runs pass" {
 		t.Errorf("the tracker got %+v", sent)
 	}
 }
@@ -335,7 +337,7 @@ func TestSendThatTheHomeRefuses(t *testing.T) {
 	w := newWorld(t)
 	l := w.agent()
 	fact := w.note(l, "The token is cached at start-up", "fact")
-	w.homes[rules.HomeMarkdown] = &hometest.Fake{Fail: home.Refuse("a fact goes to a doc that is named when it is sorted, and none was named")}
+	w.homes[markdown.Adapter.Key] = &hometest.Fake{Fail: home.Refuse("a fact goes to a doc that is named when it is sorted, and none was named")}
 
 	_, err := l.Send(ctx, fact.ID, SendArgs{Owner: "ana"})
 	fails(t, err, api.CodeConflict, "the home of a fact did not take B-1", "none was named", "it stays in the buffer", "sort B-1 --send --to FILE")
@@ -348,11 +350,11 @@ func TestSendThatTheHomeRefuses(t *testing.T) {
 	fails(t, err, api.CodeUsage, "--to", "leaves the repository")
 
 	// With a doc named, the item carries it to the home.
-	w.homes[rules.HomeMarkdown] = &hometest.Fake{}
+	w.homes[markdown.Adapter.Key] = &hometest.Fake{}
 	if _, err := l.Send(ctx, fact.ID, SendArgs{To: "docs/auth.md#Tokens"}); err != nil {
 		t.Fatal(err)
 	}
-	if sent := w.homes[rules.HomeMarkdown].Sent(); len(sent) != 1 || sent[0].To != "docs/auth.md#Tokens" {
+	if sent := w.homes[markdown.Adapter.Key].Sent(); len(sent) != 1 || sent[0].To != "docs/auth.md#Tokens" {
 		t.Errorf("the doc home got %+v", sent)
 	}
 }
@@ -468,7 +470,7 @@ func TestAnswer(t *testing.T) {
 	if _, err := agent.Send(ctx, q.ID, SendArgs{Kind: "decision"}); err != nil {
 		t.Fatal(err)
 	}
-	sent := w.homes[rules.HomeMarkdown].Sent()
+	sent := w.homes[markdown.Adapter.Key].Sent()
 	if len(sent) != 1 || sent[0].Owner != "ana" || !strings.Contains(sent[0].Why, "Answer: Keep v1 until March") || !strings.Contains(sent[0].Why, q.Why) {
 		t.Errorf("the decisions file got %+v", sent)
 	}
