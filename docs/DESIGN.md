@@ -1147,16 +1147,16 @@ store keeps schema version 1, and no operation of sections 3 to 6 knows of the l
 
 A repository is on the loop while `.tq.rules.toml` lies beside its project file. Anything of
 that name counts, a file that cannot be read included: `add`, `sort` and `prime` then stop with
-the reason, and nothing falls back to the tracker. With `TQ_SERVER` set the buffer is
-the one on that server, and a repository without the file keeps the tracker there.
+the reason, and nothing falls back to the tracker. With `TQ_SERVER` set the buffer is the one on
+that server, and a repository without the file keeps the tracker there.
 
 A new repository goes on the loop with a plain `tq init`, which writes the rules file from the
 preset. New means that neither the rules file nor the project file is there. A project file
 alone, written by init or by hand, says that the repository uses the tracker; `init` leaves
 that as it is and says so, and `--loop` writes the rules file there. `--tracker` gives a new
 repository the tracker, does nothing more in one that has it, and is refused with `conflict`
-where the rules file is. `--loop` with `--tracker` is a `usage` error. While the loop is off
-with `TQ_SERVER` set, a new repository gets the tracker there. The command line decides this
+where the rules file is. `--loop` with `--tracker` is a `usage` error. With `TQ_SERVER` set the
+same holds, and init adds that the server has to share the inbox. The command line decides this
 (`initInstall`); package `setup` writes the rules file only when `Options.Loop` says so, and
 never rewrites one that is there. In a repository that has the file, `init`, with or without
 `--loop`, departs from the table in section 9 in three things:
