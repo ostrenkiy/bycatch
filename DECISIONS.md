@@ -1085,6 +1085,6 @@ trust.
 - **2026-12-24 · Ideas of this repository go to GitHub Issues, not to a file**
   Decided by ostrenkiy on 2026-12-24, after three ideas had been filed there (issues 23 to 25). Ideas and tasks can then link to each other, and docs/ideas.md had not been started, so nothing has to move. It holds for this repository only: what tq gives a new one is still docs/ideas.md.
   Owner: ostrenkiy
-- **2026-12-24 · Issues are sorted by GitHub's type and status, and two labels say what those cannot**
-  ostrenkiy asked for labels that support the system, and then pointed to GitHub's types and fields. An issue has exactly one type, as an item has one kind, and its status moves by itself when a pull request is linked, so nobody has to keep it right. Labels named task and next said the same by hand and were dropped after an hour. What is left: idea, which tq sets itself, because it cannot set a type yet, and needs-decision, for what waits for the owner. Blocked is a link. AGENTS.md tells agents how to use this, and the trial's baseline notes what that adds to every session.
+- **2026-12-24 · Issues are sorted by GitHub's type and status, and one label says what those cannot**
+  ostrenkiy asked for labels that support the system, and then pointed to GitHub's types and fields. An issue has exactly one type, as an item has one kind, and its status moves by itself when a pull request is linked, so nobody has to keep it right. Labels that said the same by hand are gone again: task and next after an hour, and idea once tq could set the type itself (issue 29). What is left is needs-decision, for what waits for the owner. Blocked is a link. AGENTS.md tells agents how to use this, and the trial's baseline notes what that adds to every session.
   Owner: ostrenkiy
