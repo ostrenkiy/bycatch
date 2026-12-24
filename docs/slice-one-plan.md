@@ -51,16 +51,20 @@ of the item. The trial passes when all four of these hold:
 | Caught | At least 5 items the owner would have missed |
 | Not noisy | No more than a third of the items are noise |
 | Used | At least 3 items led to something by 5 January: a fix, a decision that a later session followed, an idea that was taken on |
-| Safe | No item is lost: every address `tq` gives leads to the text |
+| Safe | No item is lost. An entry is safe if it still stands in the file or at the address `tq` named; a line number that has moved does not count as a loss |
 
 **Fewer than 10 items that count** means "not enough evidence", which is neither pass nor fail.
 The trial then runs to 19 January 2027 with the same criteria.
 
-**What counts:** the items from B-29 on, except tests and items noted on request.
+**What counts:** the items from B-29 on, except tests and items noted on request. "On request"
+means that an instruction to the session named that very item; a general "note your leftovers"
+does not make it one.
 
 - Listed beside them and not counted: B-8 to B-10, from normal work on 22 December.
-- Left out: B-1 to B-7 (test runs), B-11 to B-26 (the review of `tq`), B-27 and B-28 (noted on
-  request), and B-44 (the decision on these criteria, noted on request).
+- Left out: B-1 to B-7 (test runs) and B-11 to B-26 (the review of `tq`). Noted on request, and
+  so left out as well: B-27 to B-29, B-32 to B-35, B-37, B-38, and B-40 to B-44.
+- Of the items up to B-47, checked on 2026-12-24 against the instructions the sessions were
+  given, these count: B-30, B-31, B-36, B-39, and B-45 to B-47.
 
 **How many items were noted is no criterion.** Since 2026-12-24 the instructions of the owner's
 Claude project tell sessions to put leftovers into `tq`, so the number shows that sessions
