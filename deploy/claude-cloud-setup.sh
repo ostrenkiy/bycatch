@@ -1,12 +1,17 @@
 #!/bin/bash
 # The setup script of a Claude cloud environment that uses a shared inbox (docs/shared-inbox.md).
 # It holds no key. Whatever goes wrong here, the session starts all the same.
-v=vX.Y.Z # the version of tq: https://github.com/ostrenkiy/homebrew-tap/releases
+# The version of tq and the checksum of its download for Linux (amd64), both from
+# https://github.com/ostrenkiy/homebrew-tap/releases
+v=v0.2.0
+sum=3c4b36ed770d053042bd78fbeb7fbb07ca3dd3346a0a9d07f426f1ca67021f8c
 
 (
   set -e
   cd "$(mktemp -d)"
-  curl -fsSL "https://github.com/ostrenkiy/homebrew-tap/releases/download/$v/tq-$v-linux-amd64.tar.gz" | tar -xz
+  curl -fsSL -o tq.tar.gz "https://github.com/ostrenkiy/homebrew-tap/releases/download/$v/tq-$v-linux-amd64.tar.gz"
+  echo "$sum  tq.tar.gz" | sha256sum -c --quiet
+  tar -xzf tq.tar.gz
   TQ_INSTALL_DIR=/usr/local/bin sh tq-*/install.sh
 ) || echo "tq was not installed"
 
