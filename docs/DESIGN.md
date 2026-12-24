@@ -1531,6 +1531,34 @@ In a repository that keeps no details, the entry names the larger item and gets 
 asks the session to name what it dropped. With `details = "entry"` the three weights are not
 mentioned, `--under` is refused and nothing similar is looked for.
 
+### Grooming on request
+
+What a project keeps grows, and the brief shows the buffer only. Asked to groom, the session runs
+`tq groom`, which prints how (issue 43): where the kinds are kept by the rules file, and the steps. The
+person's own agent does the work, because it takes judgment and tq makes no model call. tq reads none
+of the places and says so, since an empty list used to read as "all is in order".
+
+The text comes from the program. The skill has to fit a screen and loads whenever a leftover is noted;
+it names the command in one line. The steps have the order that a trial by hand on another project's
+long list taught:
+
+- **What changed around the project comes before the items.** One plan that is put off can settle more
+  items than all comparing of texts. Repeats were rare.
+- **Every item gets one result:** it stays, sleeps, becomes a detail, moves to the place of another kind, is
+  folded into another, or is over. A new owner is not one: items that had only been given a new owner were mostly still open.
+- **The person decides about groups,** seven at most. What a person decided or asked for is no part of a
+  group. Nothing changes before a yes.
+- **Evidence.** Some items that looked like repeats were none once the code was open. What was not checked
+  is said.
+
+With `--json` the text is `guide`, beside the findings of the tracker, which come first where there are
+any. `--check` is a `conflict` (exit 6) on the loop unless the tracker has something to fix: it cannot
+say that places nobody read are clean. A skill for details that are filed as entries does not name
+grooming, so a repository from before these settings goes on as it was; the command works there too.
+
+Not built yet: that tq counts the items before and after, that the brief offers grooming, and that it is
+prepared on a schedule.
+
 ### An item and its change
 
 An item goes home, and later a commit or a pull request settles it. Each names the other in one line, so

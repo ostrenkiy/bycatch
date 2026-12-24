@@ -10,6 +10,9 @@ has to be there before the version is tagged.
   `docs/ideas/` and `docs/tasks/`. To switch an existing one, change `path = "docs/decisions.md"` to
   `path = "docs/decisions/"` in `.tq.rules.toml`; what is in the old file stays there. Update tq on every
   computer first: an older one refuses a file with such a path.
+- Ask your agent to groom the backlog, a document or a topic: `tq groom` tells it how, and where your
+  project keeps things. It brings you a few decisions and changes nothing before your yes. `tq groom --check`
+  no longer reports a repository with `.tq.rules.toml` as clean.
 - `tq add --help` and `tq prime --help` describe the inbox. In a project that uses the task tracker they
   describe the tracker, as before.
 
