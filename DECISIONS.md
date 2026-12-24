@@ -973,9 +973,8 @@ This repository on the loop:
   `init` wrote, and with the plugin installed as well every hook would run twice.
 - **Its decisions go to the section "Noted in sessions" of this file.** The preset names
   `docs/decisions.md`, which would be a second file of decisions beside this one.
-- **Its ideas go to GitHub Issues, and what `tq` sends there gets a label**, `task` or
-  `idea`, both since 2026-12-24 ("Noted in sessions"). The rest of `.tq.rules.toml` is the
-  preset.
+- **Its ideas go to GitHub Issues, with the label `idea`**, since 2026-12-24 ("Noted in
+  sessions"). The rest of `.tq.rules.toml` is the preset.
 
 What v1 keeps:
 
@@ -1010,6 +1009,6 @@ trust.
 - **2026-12-24 · Ideas of this repository go to GitHub Issues, not to a file**
   Decided by ostrenkiy on 2026-12-24, after three ideas had been filed there (issues 23 to 25). Ideas and tasks can then link to each other, and docs/ideas.md had not been started, so nothing has to move. It holds for this repository only: what tq gives a new one is still docs/ideas.md.
   Owner: ostrenkiy
-- **2026-12-24 · Four labels for the issues: tq sets task and idea, people set needs-decision and next**
-  ostrenkiy asked on 2026-12-24 for labels that support the system. task and idea are the two kinds that become issues here, so tq sets them by itself, and an issue with neither did not come through tq. needs-decision lists what waits for the owner, next says what comes first. The other six kinds get no label, because they never become issues, and there is none for blocked, because GitHub has links for that. AGENTS.md tells agents how to treat them, and the trial's baseline notes what that adds to every session.
+- **2026-12-24 · Issues are sorted by GitHub's type and status, and two labels say what those cannot**
+  ostrenkiy asked for labels that support the system, and then pointed to GitHub's types and fields. An issue has exactly one type, as an item has one kind, and its status moves by itself when a pull request is linked, so nobody has to keep it right. Labels named task and next said the same by hand and were dropped after an hour. What is left: idea, which tq sets itself, because it cannot set a type yet, and needs-decision, for what waits for the owner. Blocked is a link. AGENTS.md tells agents how to use this, and the trial's baseline notes what that adds to every session.
   Owner: ostrenkiy

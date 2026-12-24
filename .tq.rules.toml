@@ -29,7 +29,7 @@ is = "work someone should do"
 home = "github-issues"
 needs = ["done-when"]
 lifetime = "until done or dropped"
-label = "task"  # a label for the new issue; it has to exist in the repository
+# label = "triage"  # a label for the new issue; it has to exist in the repository
 
 [kinds.question]
 is = "something only a person can settle"

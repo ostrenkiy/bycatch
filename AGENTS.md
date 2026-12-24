@@ -10,8 +10,7 @@ If no brief of unsorted leftovers is in context yet, run `tq prime`: it prints o
 
 ## Issues
 
-Tasks and ideas of this repository are GitHub issues. `tq` labels what it sends as `task` or `idea`; the other two labels are set by hand.
+Tasks and ideas of this repository are GitHub issues, and the status of an issue says where it stands. `Todo` comes before `Backlog`; the owner says what goes there. Set `In progress` when you start, so that no other session takes the same one: `gh api -X PATCH "repos/{owner}/{repo}/issues/N" -f status="In progress"`. A linked pull request moves it on from there.
 
-- `idea`: nobody has committed to it, so ask the owner before building it.
-- `needs-decision`: part of it is for the owner to decide. When that is settled, note the decision with `tq add` and take the label off.
-- `next`: comes before the other issues. The owner says which.
+- Label `idea`: nobody has committed to it, so ask the owner before building it.
+- Label `needs-decision`: part of it is for the owner to decide. When that is settled, note the decision with `tq add` and take the label off.
