@@ -3,6 +3,7 @@ package cli
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/ostrenkiy/tq/internal/api"
@@ -18,6 +19,10 @@ func groomCount(c *Context) error {
 		return usagef("--limit and --check are about the tracker, and do not go with --list and --count")
 	case c.Bool("list") && c.Has("count"):
 		return usagef("--list and --count are 2 steps: list first, then count")
+	case c.Has("only") && !c.Bool("list"):
+		return usagef("--only goes with --list: the list says what it is about, and --count reads it there")
+	case c.Has("only") && len(groomOnly(c)) == 0:
+		return usagef("--only names kinds, such as task, or task,idea")
 	case c.Bool("applied") && !c.Has("count"):
 		return usagef("--applied goes with --count FILE")
 	}
@@ -29,9 +34,20 @@ func groomCount(c *Context) error {
 		return loopOff(c)
 	}
 	if c.Bool("list") {
-		held := l.Held(c.Context())
+		held, err := l.Held(c.Context(), groomOnly(c)...)
+		if err != nil {
+			return err
+		}
 		if c.JSON {
 			return c.PrintJSON(held)
+		}
+		if len(held.Only) > 0 {
+			line, err := json.Marshal(map[string][]string{"only": held.Only})
+			if err != nil {
+				return err
+			}
+			c.Printf("%s\n", line)
+			c.Printf("# left out: %s\n", readPlain(strings.Join(held.LeftOut, "; ")))
 		}
 		for _, place := range held.Unseen {
 			c.Printf("# not read: %s\n", readPlain(place))
@@ -49,12 +65,16 @@ func groomCount(c *Context) error {
 		return nil
 	}
 
-	results, _, err := groomRead(c, c.Str("count"))
+	list, err := groomRead(c, c.Str("count"))
 	if err != nil {
 		return err
 	}
-	counted := loop.CountGroomed(l.Held(c.Context()), results, c.Bool("applied"))
-	if c.Bool("applied") && len(counted.Problems) == 0 && len(results) > 0 {
+	held, err := l.Held(c.Context(), list.only...)
+	if err != nil {
+		return err
+	}
+	counted := loop.CountGroomed(held, list.results, c.Bool("applied"))
+	if c.Bool("applied") && len(counted.Problems) == 0 && len(list.results) > 0 {
 		if cfg, err := c.Config(); err == nil {
 			loopTally(cfg).Groomed(c.Now())
 		}
@@ -72,15 +92,34 @@ func groomCount(c *Context) error {
 	return nil
 }
 
+// groomList is what a file of results says: the items, the kinds it is about when it is not about
+// all of them, and the text for the person where a proposal is prepared.
+type groomList struct {
+	results  []loop.Groomed
+	only     []string
+	proposal string
+}
+
+// groomOnly is what --only names: kinds, with commas between them.
+func groomOnly(c *Context) []string {
+	var out []string
+	for _, k := range strings.Split(c.Str("only"), ",") {
+		if k = strings.ToLower(strings.TrimSpace(k)); k != "" && !slices.Contains(out, k) {
+			out = append(out, k)
+		}
+	}
+	return out
+}
+
 // groomRead reads the file of results: a line of JSON for each item. Lines that start with # are
 // notes, as --list writes them. A line with nothing but `proposal` is the text for the person.
 //
 // Every line has to be one of these, and no error repeats what a line says. A session can run this
 // without asking, so a file that is something else, such as a key, must not end up in the inbox.
-func groomRead(c *Context, name string) (out []loop.Groomed, proposal string, err error) {
+func groomRead(c *Context, name string) (out groomList, err error) {
 	text, err := listText(c, name, "list of results", brand.Cmd("groom", "--list")+" > FILE writes one to fill in")
 	if err != nil {
-		return nil, "", err
+		return out, err
 	}
 	for i, line := range strings.Split(text, "\n") {
 		line = strings.TrimSpace(line)
@@ -89,19 +128,26 @@ func groomRead(c *Context, name string) (out []loop.Groomed, proposal string, er
 		}
 		var g struct {
 			loop.Groomed
-			Proposal string `json:"proposal"`
+			Proposal string   `json:"proposal"`
+			Only     []string `json:"only"`
 		}
 		err := json.Unmarshal([]byte(line), &g)
-		if err == nil && g.Proposal != "" && g.Groomed == (loop.Groomed{}) && proposal == "" {
-			proposal = g.Proposal
-			continue
+		if err == nil && g.Groomed == (loop.Groomed{}) {
+			switch {
+			case g.Proposal != "" && g.Only == nil && out.proposal == "":
+				out.proposal = g.Proposal
+				continue
+			case len(g.Only) > 0 && g.Proposal == "" && out.only == nil:
+				out.only = g.Only
+				continue
+			}
 		}
-		if err != nil || g.Proposal != "" || g.Place == "" || g.Title == "" {
-			return nil, "", usagef("line %d is no item: each line is JSON with place, title, result, to and why", i+1)
+		if err != nil || g.Proposal != "" || g.Only != nil || g.Place == "" || g.Title == "" {
+			return groomList{}, usagef("line %d is no item: each line is JSON with place, title, result, to and why", i+1)
 		}
-		out = append(out, g.Groomed)
+		out.results = append(out.results, g.Groomed)
 	}
-	return out, proposal, nil
+	return out, nil
 }
 
 // groomProblemsMost is how many problems are printed. --json has them all.
@@ -128,7 +174,12 @@ func groomCountText(n loop.Counted, applied bool) string {
 	if len(parts) > 0 {
 		b.WriteString(" (" + strings.Join(parts, ", ") + ")")
 	}
-	fmt.Fprintf(&b, ", %s read by %s\n", plural(n.Held, "item", "items"), brand.Name)
+	fmt.Fprintf(&b, ", %s read by %s", plural(n.Held, "item", "items"), brand.Name)
+	if len(n.Only) > 0 {
+		// On the same line, because this line is what a person gets to see.
+		fmt.Fprintf(&b, ". Only %s; nothing is said about %s", readPlain(strings.Join(n.Only, ", ")), readPlain(strings.Join(n.LeftOut, "; ")))
+	}
+	b.WriteString("\n")
 	for _, p := range n.Problems[:min(len(n.Problems), groomProblemsMost)] {
 		b.WriteString("  " + readPlain(p) + "\n")
 	}

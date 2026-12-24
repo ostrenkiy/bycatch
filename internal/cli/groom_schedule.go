@@ -118,14 +118,15 @@ func groomPrepared(c *Context, l *loop.Loop, cfg *project.Config) error {
 	// The proposal is a line of the list. It has many lines of its own, and in the sandbox of Codex
 	// a command that is fed by another one is kept from the inbox. A file of free text would let a
 	// session put any file into the inbox without asking.
-	results, proposal, err := groomRead(c, name)
+	list, err := groomRead(c, name)
 	if err != nil {
 		return err
 	}
-	if len(results) == 0 {
+	if len(list.results) == 0 {
 		return usagef("%s has no item in it", quote(name))
 	}
-	if proposal = strings.TrimSpace(proposal); proposal == "" {
+	proposal := strings.TrimSpace(list.proposal)
+	if proposal == "" {
 		return usagef("%s has no proposal: it is what the person reads", quote(name)).
 			Hint(`add a line {"proposal": "..."} to the list, with \n for each new line of the text`)
 	}
@@ -142,7 +143,11 @@ func groomPrepared(c *Context, l *loop.Loop, cfg *project.Config) error {
 			}
 		}
 	}
-	counted := loop.CountGroomed(l.Held(c.Context()), results, false)
+	held, err := l.Held(c.Context(), list.only...)
+	if err != nil {
+		return err
+	}
+	counted := loop.CountGroomed(held, list.results, false)
 	if len(counted.Problems) > 0 {
 		c.Printf("%s", groomCountText(counted, false))
 		return Exit(api.ExitFindings)
@@ -170,7 +175,7 @@ func groomPrepared(c *Context, l *loop.Loop, cfg *project.Config) error {
 	proposal += "\n\n" + strings.SplitN(groomCountText(counted, false), "\n", 2)[0] +
 		"\nThe whole list" + host + ": " + filepath.ToSlash(kept) +
 		"\nTo go on: pass the answer on, change what got a yes, and settle it as " + brand.Cmd("groom") + " says."
-	noted, err := l.Prepare(c.Context(), "Which of these groomings do you want? "+plural(len(results), "item", "items")+" looked at", proposal)
+	noted, err := l.Prepare(c.Context(), "Which of these groomings do you want? "+plural(len(list.results), "item", "items")+" looked at", proposal)
 	if err != nil {
 		return err
 	}

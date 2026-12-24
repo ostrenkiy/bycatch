@@ -22,6 +22,7 @@ func init() {
 			f.Bool("check", false, "")
 			f.Bool("list", false, "")
 			f.String("count", "", "")
+			f.String("only", "", "")
 			f.Bool("applied", false, "")
 			f.Bool("later", false, "")
 			f.Bool("scheduled", false, "")
@@ -32,12 +33,12 @@ func init() {
 	})
 }
 
-const groomHelp = `usage: {cmd} groom [--list | --count FILE [--applied] | --later]
+const groomHelp = `usage: {cmd} groom [--list [--only KINDS] | --count FILE [--applied] | --later]
        {cmd} groom [--every PERIOD | --scheduled | --prepared FILE]
 Where the repository has {rules}: how to groom the places where it
 keeps tasks and notes, for the agent that does it. {cmd} changes none of them.
-  --list         what they hold, a line of JSON for each item. Asks a tracker
-                 that {cmd} can read, over the network
+  --list         what they and the inbox hold, a line of JSON for each item.
+                 Asks a tracker that {cmd} can read. --only task,idea: a part
   --count FILE   whether every item has one result; FILE is that list with
                  "result", "to" and "why" filled in, or - for stdin
   --applied      after the change: what stays is there, and the rest is gone
@@ -65,7 +66,7 @@ func runGroom(c *Context) error {
 	if c.Bool("scheduled") || c.Has("prepared") || c.Has("every") {
 		return groomSchedule(c)
 	}
-	if c.Bool("list") || c.Has("count") || c.Bool("applied") {
+	if c.Bool("list") || c.Has("only") || c.Has("count") || c.Bool("applied") {
 		return groomCount(c)
 	}
 

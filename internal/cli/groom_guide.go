@@ -69,6 +69,7 @@ where things are kept
    what they do not say, and together with the proposal.
 3. Give every item one of these results. There is no other, such as "dropped":
   stays    somebody should act on it, or it is still true and needed. Name the urgent ones
+  changes  it stays, but its title, text, type or status is wrong. "to" says what is put right
   sleeps   it waits for something that can be looked up: a date, a release, another item. Write down
            what it waits for. If that has happened already, it stays
 {detail}
@@ -81,10 +82,11 @@ where things are kept
    place, usually the one that others point to. The rest moves there and leaves a line behind.
 4. Check before you claim. Open the code or the decision for everything that is folded, over or
    urgent, and say what you did not check. Titles that look alike are no proof.
-5. Let {cmd} count. {cmd} groom --list > FILE writes what it can read, outside the repository. Fill
-   in "result", "to" and "why" on every line, add a line for each item from a place it did not read,
-   and run {cmd} groom --count FILE until it adds up. Run each {cmd} command on its own, not joined
-   with others: a sandbox can let {cmd} through only then.
+5. Let {cmd} count. {cmd} groom --list > FILE writes what it can read, outside the repository. For a
+   part add --only task, or other kinds of the table above, or inbox: never call "stays" what you
+   have not read. Fill in "result", "to" and "why" on every line, add a line for each item from a
+   place it did not read, and run {cmd} groom --count FILE until it adds up. Run each {cmd} command
+   on its own, not joined with others: a sandbox can let {cmd} through only then.
 `
 
 // groomAsk ends the guide where a person is there to answer.

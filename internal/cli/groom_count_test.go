@@ -86,3 +86,47 @@ func TestGroomCountUsage(t *testing.T) {
 		t.Error("--list without a rules file succeeds")
 	}
 }
+
+// The first real grooming was one of the tasks. The list also held 327 decisions, and the line
+// called them "stays" though nobody had read them (issue 43).
+func TestGroomOfAPart(t *testing.T) {
+	x := healthOnLoop(t, rules.Choice{Kind: "task", Home: "markdown", Value: "docs/tasks/"}, rules.Choice{Kind: "decision", Home: "markdown", Value: "docs/decisions.md"})
+	x.Real = true
+	healthWrite(t, x, "docs/tasks/a.md", "# A\n")
+	healthWrite(t, x, "docs/decisions.md", "- **2026-09-02 · D**\n")
+	sortOK(t, x, "add", "Noted", "--why", "x")
+
+	all := sortOK(t, x, "groom", "--list")
+	for _, want := range []string{`"title":"A"`, `"title":"D"`, `"place":"B-1","title":"Noted"`} {
+		if !strings.Contains(all, want) {
+			t.Errorf("the whole list lacks %s:\n%s", want, all)
+		}
+	}
+	part := sortOK(t, x, "groom", "--list", "--only", "task")
+	if !strings.HasPrefix(part, `{"only":["task"]}`+"\n") || !strings.Contains(part, `"title":"A"`) || strings.Contains(part, `"title":"D"`) || strings.Contains(part, "Noted") {
+		t.Errorf("the list of the tasks:\n%s", part)
+	}
+	filled := strings.Replace(part, `"title":"A","result":"","to":"","why":""`, `"title":"A","result":"changes","to":"title: A2","why":"it is about A2"`, 1)
+	healthWrite(t, x, "g.jsonl", filled)
+	out := sortOK(t, x, "groom", "--count", "g.jsonl")
+	line, _, _ := strings.Cut(out, "\n")
+	for _, want := range []string{"it adds up: 1 result (1 changes), 1 item read", "Only task", "nothing is said about", "the inbox", "docs/decisions.md"} {
+		if !strings.Contains(line, want) {
+			t.Errorf("the line does not say %q: %s", want, line)
+		}
+	}
+	// Whoever takes the scope out of the list has not shown that the rest was read.
+	healthWrite(t, x, "cut.jsonl", strings.SplitN(filled, "\n", 2)[1])
+	if r := x.run("groom", "--count", "cut.jsonl"); r.Code != api.ExitFindings || !strings.Contains(r.Stdout, "missing from the results") {
+		t.Errorf("without its first line: exit %d\n%s", r.Code, r.Stdout)
+	}
+	// The title is put right, and the item is where it was.
+	healthWrite(t, x, "docs/tasks/a.md", "# A2\n")
+	sortOK(t, x, "groom", "--count", "g.jsonl", "--applied")
+
+	if in := sortOK(t, x, "groom", "--list", "--only", "inbox"); !strings.Contains(in, "Noted") || strings.Contains(in, `"title":"A2"`) {
+		t.Errorf("the inbox alone:\n%s", in)
+	}
+	sortFails(t, x, api.ExitUsage, "task", "groom", "--list", "--only", "tasks")
+	sortFails(t, x, api.ExitUsage, "goes with --list", "groom", "--count", "g.jsonl", "--only", "task")
+}
