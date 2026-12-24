@@ -714,8 +714,8 @@ that `TQ_SERVER` points at such a server, and through your own `gh` when `tq sor
 a task into a GitHub issue.
 
 **One command starts another program.** `tq sort --send` runs `gh` for a kind whose home is GitHub
-Issues, with your own sign-in and in the repository you are in: `gh issue create`, or `gh browse`
-and `gh api` for an issue with a type or a day. Nothing else in tq starts a process, and a test
+Issues, with your own sign-in and in the repository you are in: `gh browse` to learn which that is,
+and `gh api` to ask and to make the issue. Nothing else in tq starts a process, and a test
 checks it. The rules file is committed and may come from a repository you do not control: it is
 read strictly, and a path in it cannot leave the repository.
 
