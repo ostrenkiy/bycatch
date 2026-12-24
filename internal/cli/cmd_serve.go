@@ -34,14 +34,14 @@ Serves the tracker of every project over HTTP until interrupted.
 Clients set {env:SERVER} and {env:TOKEN}; {file} cannot name a server.
 
   --addr HOST:PORT   where to listen (default 127.0.0.1:7878; port 0 picks one)
-  --token-file FILE  accepted bearer tokens, one per line (# starts a comment)
+  --token-file FILE  the accepted keys, one per line (# starts a comment)
   --data DIR         the data directory (default: the same as local mode)
   --inbox            share the inbox of leftovers of every project as well
   --allow-query      also run query, which can exhaust the server's memory
 
-Tokens also come from {env:SERVE_TOKENS}, comma separated; never from the
-command line. With none, one is generated and printed once on stderr.
-A token opens every project of the server; identity is self-declared.
+A key is TOKEN, or NAME: TOKEN [PROJECT ...] to say whose it is and which
+projects it opens (default: all). Keys also come from {env:SERVE_TOKENS},
+comma separated. With none, one is generated and printed once on stderr.
 
 When ready it prints "listening on http://HOST:PORT" (with --json one line,
 {"listening":"http://HOST:PORT"}). GET /healthz answers ok without a token.
@@ -73,16 +73,16 @@ func runServe(c *Context) error {
 	if tokenFile != "" {
 		tokenFile = c.Path(tokenFile)
 	}
-	tokens, err := server.LoadTokens(c.Env.Get(project.EnvServeTokens), tokenFile)
+	keys, err := server.LoadTokens(c.Env.Get(project.EnvServeTokens), tokenFile)
 	if err != nil {
 		return err
 	}
-	if len(tokens) == 0 {
+	if len(keys) == 0 {
 		token, err := server.GenerateToken()
 		if err != nil {
 			return err
 		}
-		tokens = []string{token}
+		keys = []server.Key{{Token: token}}
 		// Shown once and only here: it is never logged and cannot be asked for again.
 		fmt.Fprintf(c.Stderr, "no token configured (%s or --token-file): generated one for this run\n", project.EnvServeTokens)
 		fmt.Fprintf(c.Stderr, "clients send it as %s=%s\n", project.EnvToken, token)
@@ -92,7 +92,7 @@ func runServe(c *Context) error {
 	err = server.Run(c.Context(), server.Config{
 		Addr:    c.Str("addr"),
 		DataDir: dataDir,
-		Tokens:  tokens,
+		Keys:    keys,
 		Clock:   c.app.clock(),
 		Version: Version,
 		// query runs only when asked for: on a server any token holder could send a

@@ -1265,6 +1265,22 @@ The commands on a shared inbox (step 3, 2026-12-24), chosen while building:
 - **`tq init` gives a new repository the inbox with a server too**, and says that the server has to
   share it.
 
+Keys for some projects, and whose key it was (owner, 2026-12-24: both belong in v1). Chosen while
+building:
+
+- **One line says it all: `NAME: TOKEN [PROJECT ...]`.** The colon with a blank behind it tells a
+  name from a token. Two words without it stay an error, or a passphrase would become a name and a
+  short key. A token alone means what it meant before.
+- **The server's word stands beside the sender's**, and does not replace it. The sender says which
+  agent and session it was, which the server cannot know; the server says whose key it was.
+- **Answers are marked too**, because an answer is taken for a person's word. That a person gave it
+  still cannot be checked, only whose key it came with.
+- **The brief does not show it.** `tq sort ID` does. A name on every line would cost every session
+  words, and in most inboxes it would always be the same one.
+- **The tracker's events stay as they are.** Only the limit to projects holds there.
+- **Keys change with a restart of the server**, as before.
+- **`buffer.db` goes to version 4**: two columns with defaults, no row changed.
+
 ## What runs on GitHub
 
 Chosen on 2026-12-24 (issue 56). ostrenkiy asked for far less time and cost, since the tests

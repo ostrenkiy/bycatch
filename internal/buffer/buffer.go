@@ -111,6 +111,12 @@ type Item struct {
 	// there is none. Back says why an item that was sorted is in the buffer again.
 	KeptUntil time.Time `json:"kept_until,omitzero"`
 	Back      string    `json:"back,omitempty"`
+
+	// By and AnswerBy are the names of the keys that the note and the answer came to a server
+	// with. The server says them. Actor, Session and Owner are what the sender says. Empty in
+	// an inbox on this machine, and for a key without a name.
+	By       string `json:"by,omitempty"`
+	AnswerBy string `json:"answer_by,omitempty"`
 }
 
 // Open reports whether the item is still in the buffer.
@@ -130,6 +136,10 @@ type Note struct {
 	Actor    string    `json:"actor,omitempty"`
 	Session  string    `json:"session,omitempty"`
 	At       time.Time `json:"at,omitzero"`
+
+	// By is the name of the key it came with (Item.By). A server fills it in, whatever a
+	// client sent.
+	By string `json:"by,omitempty"`
 }
 
 // Change says what to change about an item that is in the buffer. A nil field stays as
@@ -149,6 +159,10 @@ type Change struct {
 	// Unask forgets that the item's session was asked about it, so that it is asked
 	// about again. An answer does that: the item is news once more.
 	Unask bool `json:"unask,omitempty"`
+
+	// AnswerBy is the name of the key that Answer came with, filled in by a server like
+	// Note.By. Without an Answer it means nothing.
+	AnswerBy string `json:"answer_by,omitempty"`
 
 	// Holder is who changes the item, where it is reserved.
 	Holder string `json:"holder,omitempty"`

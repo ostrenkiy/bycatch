@@ -714,8 +714,15 @@ func TestLoadTokens(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if !reflect.DeepEqual(got, tt.want) {
-				t.Errorf("LoadTokens = %q, want %q", got, tt.want)
+			var tokens []string
+			for _, k := range got {
+				if k.Name != "" || k.Projects != nil {
+					t.Errorf("a token alone has a name or projects: %+v", k)
+				}
+				tokens = append(tokens, k.Token)
+			}
+			if !reflect.DeepEqual(tokens, tt.want) {
+				t.Errorf("LoadTokens = %q, want %q", tokens, tt.want)
 			}
 		})
 	}
@@ -776,23 +783,23 @@ func TestGenerateToken(t *testing.T) {
 	if len(a) != 64 || a == b {
 		t.Errorf("tokens %q and %q: want two different 64-digit tokens", a, b)
 	}
-	if _, err := newTokenSet([]string{a}); err != nil {
+	if _, err := newKeySet([]string{a}, nil); err != nil {
 		t.Errorf("a generated token is not accepted as a token: %v", err)
 	}
 }
 
 func TestTokenSetMatch(t *testing.T) {
-	set, err := newTokenSet([]string{"short", strings.Repeat("long", 40)})
+	set, err := newKeySet([]string{"short", strings.Repeat("long", 40)}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, tok := range []string{"short", strings.Repeat("long", 40)} {
-		if !set.match(tok) {
+		if set.match(tok) == nil {
 			t.Errorf("match(%q) = false", tok)
 		}
 	}
 	for _, tok := range []string{"", "shor", "shortt", "SHORT", strings.Repeat("long", 39)} {
-		if set.match(tok) {
+		if set.match(tok) != nil {
 			t.Errorf("match(%q) = true", tok)
 		}
 	}

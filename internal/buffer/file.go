@@ -31,11 +31,15 @@ var upgrade2 string
 //go:embed upgrade_3.sql
 var upgrade3 string
 
+//go:embed upgrade_4.sql
+var upgrade4 string
+
 // upgrades are the steps from version 1 of the schema on (store.File). A new version is a
 // file upgrade_N.sql and one more line here.
 var upgrades = []string{
 	upgrade2, // 2: the copies that are kept of sorted items
 	upgrade3, // 3: a key for each note, and reservations
+	upgrade4, // 4: whose key a note and an answer came with
 }
 
 // SchemaVersion is the version of the buffer's own schema. The project's store counts
@@ -80,7 +84,7 @@ func (b *file) db(ctx context.Context, create bool) (*store.Store, error) {
 }
 
 const columns = `id, title, why, kind, waits, owner, done_when, target, answer, actor, session,
-	noted_at, asked_at, failure, failed_at, outcome, pointer, sorted_at,
+	noted_at, asked_at, failure, failed_at, outcome, pointer, sorted_at, noted_by, answer_by,
 	(SELECT until FROM kept WHERE kept.item = item.id AND kept.back = ''),
 	coalesce((SELECT back FROM kept WHERE kept.item = item.id), '')`
 
@@ -94,7 +98,7 @@ func scan(row scanner) (Item, error) {
 		until                  sql.NullInt64
 	)
 	err := row.Scan(&it.ID, &it.Title, &it.Why, &it.Kind, &it.Waits, &it.Owner, &it.DoneWhen, &it.To, &it.Answer,
-		&it.Actor, &it.Session, &noted, &asked, &it.Failure, &failed, &it.Outcome, &it.Pointer, &sortedT, &until, &it.Back)
+		&it.Actor, &it.Session, &noted, &asked, &it.Failure, &failed, &it.Outcome, &it.Pointer, &sortedT, &it.By, &it.AnswerBy, &until, &it.Back)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Item{}, ErrNotFound
 	}
@@ -158,8 +162,8 @@ func (b *file) Add(ctx context.Context, n Note) (it Item, err error) {
 			}
 		}
 		res, err := tx.ExecContext(ctx,
-			`INSERT INTO item (note_key, title, why, kind, waits, done_when, actor, session, noted_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			n.Key, n.Title, n.Why, n.Kind, n.Waits, n.DoneWhen, n.Actor, n.Session, n.At.Unix())
+			`INSERT INTO item (note_key, title, why, kind, waits, done_when, actor, session, noted_at, noted_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			n.Key, n.Title, n.Why, n.Kind, n.Waits, n.DoneWhen, n.Actor, n.Session, n.At.Unix(), n.By)
 		if err != nil {
 			return err
 		}
@@ -249,10 +253,11 @@ func (b *file) Update(ctx context.Context, id int64, ch Change) (it Item, err er
 				kind = coalesce(?, kind), waits = coalesce(?, waits), owner = coalesce(?, owner),
 				done_when = coalesce(?, done_when), target = coalesce(?, target), answer = coalesce(?, answer),
 				failure = coalesce(?, failure), failed_at = coalesce(?, failed_at),
-				asked_at = CASE WHEN ? THEN NULL ELSE asked_at END
+				asked_at = CASE WHEN ? THEN NULL ELSE asked_at END,
+				answer_by = CASE WHEN ? THEN ? ELSE answer_by END
 			WHERE id = ?`,
 			text(ch.Kind), waits, text(ch.Owner), text(ch.DoneWhen), text(ch.To), text(ch.Answer),
-			text(ch.Failure), failedAt, ch.Unask, id); err != nil {
+			text(ch.Failure), failedAt, ch.Unask, ch.Answer != nil, ch.AnswerBy, id); err != nil {
 			return err
 		}
 		it, err = one(ctx, tx, id)

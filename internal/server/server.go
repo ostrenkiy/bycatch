@@ -8,8 +8,9 @@
 //
 // The handler is a transport and nothing more: it checks who may call, bounds what it
 // reads, and hands the same JSON the local client would hand to the core. Identity in
-// meta is self-declared, exactly as in local mode; tokens gate access to the server and
-// are not per-user access control.
+// meta is self-declared, exactly as in local mode; tokens gate access to the server.
+// A key can be limited to some projects and can have a name, which the inbox writes on what
+// comes with it.
 package server
 
 import (
@@ -42,8 +43,10 @@ const MaxBodyBytes = 1 << 20
 
 // Options configure the handler.
 type Options struct {
-	// Tokens are the bearer tokens that may call operations. At least one is required.
+	// Tokens are bearer tokens that open every project and have no name; Keys can have
+	// both. At least one of either is required.
 	Tokens []string
+	Keys   []Key
 
 	// Loopback says the listener is bound to a loopback address. The handler then
 	// refuses a Host header that is not a loopback name, so a web page that points a
@@ -91,21 +94,21 @@ func StatusFor(code api.Code) int {
 }
 
 type handler struct {
-	d      Dispatcher
-	tokens tokenSet
-	ops    map[string]bool
-	logf   func(format string, args ...any)
-	query  bool // the query operation runs (Options.AllowQuery)
-	inbox  Inbox
+	d     Dispatcher
+	keys  keySet
+	ops   map[string]bool
+	logf  func(format string, args ...any)
+	query bool // the query operation runs (Options.AllowQuery)
+	inbox Inbox
 }
 
 // NewHandler returns the HTTP handler for d.
 func NewHandler(d Dispatcher, opts Options) (http.Handler, error) {
-	tokens, err := newTokenSet(opts.Tokens)
+	keys, err := newKeySet(opts.Tokens, opts.Keys)
 	if err != nil {
 		return nil, err
 	}
-	h := &handler{d: d, tokens: tokens, ops: map[string]bool{}, logf: opts.Logf, query: opts.AllowQuery, inbox: opts.Inbox}
+	h := &handler{d: d, keys: keys, ops: map[string]bool{}, logf: opts.Logf, query: opts.AllowQuery, inbox: opts.Inbox}
 	if h.logf == nil {
 		h.logf = func(string, ...any) {}
 	}
@@ -234,7 +237,8 @@ func (h *handler) healthz(w http.ResponseWriter, r *http.Request) {
 func (h *handler) operation(w http.ResponseWriter, r *http.Request) {
 	// The token comes first: without one a caller learns nothing, not even which
 	// projects or operations exist.
-	if e := h.authorize(r); e != nil {
+	key, e := h.authorize(r)
+	if e != nil {
 		w.Header().Set("WWW-Authenticate", "Bearer")
 		writeError(w, http.StatusUnauthorized, e)
 		return
@@ -250,6 +254,13 @@ func (h *handler) operation(w http.ResponseWriter, r *http.Request) {
 	if !project.ValidName(name) {
 		writeError(w, http.StatusBadRequest, api.Errorf(api.CodeUsage, "%q cannot name a project", name).
 			Hint("use 1 to 64 of a-z, 0-9, dot, dash and underscore, starting with a letter or digit"))
+		return
+	}
+	// Before anything that depends on the project or the operation, and in the same words
+	// for a project that is not there.
+	if !key.opens(name) {
+		writeError(w, http.StatusForbidden, api.Errorf(api.CodeUnauthorized, "this key does not open the project %s", name).
+			Hint("whoever runs the server can add the project to the key"))
 		return
 	}
 	d := h.d
@@ -287,7 +298,7 @@ func (h *handler) operation(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	result, err := d.Dispatch(r.Context(), name, op, req.Meta, req.Args)
+	result, err := d.Dispatch(inbox.WithKey(r.Context(), key.Name), name, op, req.Meta, req.Args)
 	if err != nil {
 		e := api.AsError(err)
 		if e.Code == api.CodeInternal {
@@ -313,19 +324,20 @@ func (h *handler) operation(w http.ResponseWriter, r *http.Request) {
 	w.Write([]byte("}\n"))
 }
 
-// authorize checks the bearer token.
-func (h *handler) authorize(r *http.Request) *api.Error {
+// authorize checks the bearer token and returns the key it is.
+func (h *handler) authorize(r *http.Request) (*Key, *api.Error) {
 	scheme, token, ok := strings.Cut(strings.TrimSpace(r.Header.Get("Authorization")), " ")
 	token = strings.TrimSpace(token)
 	if !ok || !strings.EqualFold(scheme, "Bearer") || token == "" {
-		return api.Errorf(api.CodeUnauthorized, "the request carries no bearer token").
+		return nil, api.Errorf(api.CodeUnauthorized, "the request carries no bearer token").
 			Hint("send the header Authorization: Bearer TOKEN, with a token this server was started with")
 	}
-	if !h.tokens.match(token) {
-		return api.Errorf(api.CodeUnauthorized, "the bearer token is not one this server accepts").
+	key := h.keys.match(token)
+	if key == nil {
+		return nil, api.Errorf(api.CodeUnauthorized, "the bearer token is not one this server accepts").
 			Hint("use a token this server was started with (%s, or its token file)", project.EnvServeTokens)
 	}
-	return nil
+	return key, nil
 }
 
 // decodeRequest reads the envelope and checks what the core would otherwise trust:
