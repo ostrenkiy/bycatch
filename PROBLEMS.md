@@ -85,11 +85,16 @@ Not verified:
   one item, as its instructions had it. With no answer both would have left something in the
   buffer. The text of the question and the moment it comes are the handoff's two
   experiments; nothing but a default has been chosen.
-- What the GitHub adapter does when the real `gh` (2.93.0) fails. Two issues were made with
-  it; of its failures only the message for a directory without a repository was read. How
-  the others are told apart (not signed in, no network, a label that does not exist, issues
-  switched off) rests on what `gh` is known to print, and a message nobody foresaw counts as
-  "could not be reached".
+- What the GitHub adapter does when the real `gh` (2.93.0) fails. With `gh issue create` only
+  the message for a directory without a repository was read. With the calls for an issue that
+  has a type or a day more was tried on 2026-12-24. With GitHub: one issue was made (31), and
+  a second send of the same words found it; not signed in, a sign-in it does not know, no way
+  out, a type and a label that do not exist. With a server on the same machine that answered
+  as GitHub's documentation has it: an issue that is turned down, issues switched off, an
+  archived and a renamed repository, a gateway that gives up, a line that is cut, the send
+  after a lost answer, a person without write access, and an answer that shows the type left
+  out. Not tried: what GitHub itself says in those cases, and a real server other than
+  github.com. A message nobody foresaw counts as "could not be reached".
 - `tq sort --drop` by a session of its own accord. In these runs nothing was dropped but the
   test notes, afterwards.
 
@@ -331,8 +336,9 @@ held at a prompt for every `tq sort`, until the person has allowed it in setting
 their own; `init` says how in its last lines, the plugin says nothing. A second send of one item that starts
 before the first has finished can make two issues: the home is written before the buffer
 records it, and no transaction spans the two. A `gh` that is cut off after 30 seconds may
-have made the issue; the error says to look before sending again. Codex has no Stop hook,
-so a Codex session is told about leftovers by the brief, the skill and `AGENTS.md` alone. The
+have made the issue; the error says to look before sending again. For an issue with a type or
+a day the next send looks by itself, among the 100 newest and by the words. Codex has no Stop
+hook, so a Codex session is told about leftovers by the brief, the skill and `AGENTS.md` alone. The
 Stop hook that `init` writes for Claude Code is a shell one-liner like its other two, which
 PowerShell cannot run (see "Windows" above); the plugin's are not. That entry stays in
 the settings when a repository leaves the loop, where it does nothing. The skill names the

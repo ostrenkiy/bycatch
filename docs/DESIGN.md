@@ -1172,6 +1172,12 @@ the four homes a kind can name. The preset (`internal/rules/preset.toml`) has ei
 - **A kind** has a `home`, and can have `is` (what it is, in a few words), `path` (Markdown),
   `label` (GitHub; the label has to exist), `place` (agent, in words), `needs` (today only
   `done-when`) and `lifetime`. Lifetimes are kept for later checks; nothing enforces them.
+- **A kind that goes to GitHub** can also give its issues a type and a day, and gives them neither
+  unless the file says so. `type = "Task"` names the type. `look_again = "30d"` writes a day into
+  the date field `Look again on`, 30 days after the date of the item; it takes whole days, written
+  like `age_limit`. Types and fields belong to the account that owns the repository. A person adds
+  them there, in the settings under Planning, and the field has to have this name. A tq from before
+  these keys refuses a file that has them, so everybody in the repository updates first.
 - **`[buffer]`** has `age_limit` (3 days), past which an unsorted item is flagged, and
   `ask_after` (1), the number of new items after which a session is asked.
 - **`[instead]`** maps words that are not kinds (problem, lesson, status, report and others) to
@@ -1218,6 +1224,30 @@ Which kind goes to which home is the rules file's to say. Two adapters exist:
   shell and with 30 seconds to answer, and returns the address of the issue. The person's own
   sign-in in `gh` decides what can be reached; tq holds no credentials. The owner stands in the
   issue's text and is not made its assignee.
+
+  An issue with a type or a day is made another way, because `gh issue create` knows no fields and
+  looks a type up only when the issue has been made. It takes three calls, and only the last one
+  makes something:
+
+  1. `gh browse --no-browser` says which repository this is and on which server. `gh api` would work
+     out the repository by itself, but it goes to the person's default server.
+  2. `gh api graphql` asks GitHub what the repository has: the type, the field with its number, the
+     label, what the person may do there, and the 100 newest issues. Whatever is missing is refused
+     here, in one message. So is a person without write access, because GitHub would leave out the
+     type, the day and the label and not say so.
+  3. `gh api --method POST repos/OWNER/NAME/issues` makes the issue with everything on it, under the
+     name the repository has now. If GitHub's answer shows that it left something out all the same,
+     the send fails and names the issue.
+
+  The first two share the 30 seconds, and the last has 30 of its own: GitHub gives a call up after
+  ten, so by then it is settled whether there is an issue.
+
+  GitHub can make the issue and its answer can still get lost. The next send then finds the issue in
+  the second call, open or closed, by its title and its text, and takes its address. Only the day in
+  the last line may be another. An issue that is found and lacks something it is to have now, such
+  as its type, is refused with its address; no second one is made then either. What is not found is
+  an issue that somebody has reworded since, one behind a hundred newer ones, and one that GitHub was
+  still making.
 
 ### `tq add` and `tq sort`
 

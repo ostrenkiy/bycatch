@@ -2,6 +2,8 @@ package github
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -19,7 +21,8 @@ import (
 // stand-in gh built by the test"). The stand-in is this test binary itself: started with
 // the variables below it does what `gh issue create` does, as far as the adapter can
 // see, and runs no test. So the tests need neither GitHub nor a Go toolchain, and never
-// reach the `gh` that may be installed on the machine.
+// reach the `gh` that may be installed on the machine. What it does for an issue with a
+// type or a day is in typed_test.go.
 const (
 	standinState = "GH_STANDIN_STATE" // a directory: the issues the stand-in has made
 	standinMode  = "GH_STANDIN_MODE"  // how it behaves
@@ -37,6 +40,9 @@ func standin(state, mode string, args []string) int {
 		fmt.Fprintln(os.Stderr, said)
 		return code
 	}
+	if err := standinNote(state, args); err != nil {
+		return fail(1, err.Error())
+	}
 	switch mode {
 	case "offline":
 		return fail(1, "error connecting to api.github.com\ncheck your internet connection or https://githubstatus.com")
@@ -48,6 +54,12 @@ func standin(state, mode string, args []string) int {
 		return fail(1, "the 'example/repo' repository has disabled issues")
 	case "invalid":
 		return fail(1, "HTTP 422: Validation Failed (https://api.github.com/repos/example/repo/issues)")
+	case "gone":
+		return fail(1, "HTTP 410: Gone (https://api.github.com/graphql)")
+	case "garbled":
+		return fail(1, "HTTP 400: Problems parsing JSON (https://api.github.com/graphql)")
+	case "oldserver":
+		return fail(1, "GraphQL: Field 'issueTypes' doesn't exist on type 'Repository'")
 	case "norepo":
 		return fail(1, "failed to run git: fatal: not a git repository (or any of the parent directories): .git")
 	case "other":
@@ -63,8 +75,11 @@ func standin(state, mode string, args []string) int {
 	if os.Getenv("GH_PROMPT_DISABLED") == "" {
 		return fail(1, "the stand-in was started without GH_PROMPT_DISABLED")
 	}
+	if len(args) > 1 && (args[0] == "browse" || args[0] == "api") {
+		return standinTyped(state, args)
+	}
 	if len(args) < 4 || args[0] != "issue" || args[1] != "create" {
-		return fail(1, "the stand-in knows `issue create` only, got: "+strings.Join(args, " "))
+		return fail(1, "the stand-in knows `issue create`, `browse` and `api` only, got: "+strings.Join(args, " "))
 	}
 	var title, body, label string
 	for _, a := range args[2:] {
@@ -82,6 +97,18 @@ func standin(state, mode string, args []string) int {
 	if title == "" || body == "" {
 		return fail(1, "title and body are required when not running interactively")
 	}
+	n, err := standinMake(state, title, body, label, "")
+	if err != nil {
+		return fail(1, err.Error())
+	}
+	fmt.Fprint(os.Stderr, "\nCreating issue in example/repo\n\n")
+	fmt.Printf("https://github.com/example/repo/issues/%d\n", n)
+	return 0
+}
+
+// standinMake keeps an issue under the next number and returns the number. typed is what
+// only an issue with a type or a day has.
+func standinMake(state, title, body, label, typed string) (int, error) {
 	cwd, _ := os.Getwd()
 	for n := 1; ; n++ {
 		f, err := os.OpenFile(filepath.Join(state, strconv.Itoa(n)), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
@@ -89,14 +116,25 @@ func standin(state, mode string, args []string) int {
 			continue
 		}
 		if err != nil {
-			return fail(1, err.Error())
+			return 0, err
 		}
-		fmt.Fprintf(f, "%s\n-----\n%s\n-----\n%s\n-----\n%s\n", title, body, label, cwd)
-		f.Close()
-		fmt.Fprint(os.Stderr, "\nCreating issue in example/repo\n\n")
-		fmt.Printf("https://github.com/example/repo/issues/%d\n", n)
-		return 0
+		fmt.Fprintf(f, "%s\n-----\n%s\n-----\n%s\n-----\n%s\n-----\n%s\n", title, body, label, cwd, typed)
+		return n, f.Close()
 	}
+}
+
+// standinNote writes down that the stand-in was called, and with what.
+func standinNote(state string, args []string) error {
+	line, err := json.Marshal(args)
+	if err != nil {
+		return err
+	}
+	f, err := os.OpenFile(filepath.Join(state, "calls"), os.O_WRONLY|os.O_CREATE|os.O_APPEND, 0o644)
+	if err != nil {
+		return err
+	}
+	_, err = f.Write(append(line, '\n'))
+	return errors.Join(err, f.Close())
 }
 
 // world is one repository with a stand-in gh that keeps its issues in a directory.
@@ -119,22 +157,51 @@ func newWorld(t *testing.T, mode string) *world {
 }
 
 // issue is one issue the stand-in made.
-type issue struct{ title, body, label, cwd string }
+type issue struct{ title, body, label, cwd, typed string }
 
 func (w *world) issues() []issue {
 	w.t.Helper()
+	all, err := standinIssues(w.state)
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	return all
+}
+
+func standinIssues(state string) ([]issue, error) {
 	var out []issue
 	for n := 1; ; n++ {
-		data, err := os.ReadFile(filepath.Join(w.state, strconv.Itoa(n)))
+		data, err := os.ReadFile(filepath.Join(state, strconv.Itoa(n)))
 		if err != nil {
-			return out
+			return out, nil
 		}
 		parts := strings.Split(strings.TrimSuffix(string(data), "\n"), "\n-----\n")
-		if len(parts) != 4 {
-			w.t.Fatalf("issue %d is not as the stand-in writes it: %q", n, data)
+		if len(parts) != 5 {
+			return nil, fmt.Errorf("issue %d is not as the stand-in writes it: %q", n, data)
 		}
-		out = append(out, issue{parts[0], parts[1], parts[2], parts[3]})
+		out = append(out, issue{parts[0], parts[1], parts[2], parts[3], parts[4]})
 	}
+}
+
+// calls returns every run of the stand-in so far, as the arguments it got.
+func (w *world) calls() [][]string {
+	w.t.Helper()
+	data, err := os.ReadFile(filepath.Join(w.state, "calls"))
+	if err != nil && !os.IsNotExist(err) {
+		w.t.Fatal(err)
+	}
+	var out [][]string
+	for _, line := range strings.Split(strings.TrimSpace(string(data)), "\n") {
+		var args []string
+		if line == "" {
+			continue
+		}
+		if err := json.Unmarshal([]byte(line), &args); err != nil {
+			w.t.Fatal(err)
+		}
+		out = append(out, args)
+	}
+	return out
 }
 
 var issueNumber = regexp.MustCompile(`^https://github\.com/example/repo/issues/(\d+)$`)
@@ -247,6 +314,10 @@ func TestWhatAFailedGhMeans(t *testing.T) {
 		"nolabel":  {home.Refused, `the repository has no label "triage": could not add label: 'triage' not found`, "make the label"},
 		"noissues": {home.Refused, "the repository does not take issues: the 'example/repo' repository has disabled issues", ""},
 		"invalid":  {home.Refused, "GitHub did not take the issue: HTTP 422: Validation Failed", ""},
+		// What the calls for a type or a day tell apart is not told apart here.
+		"gone":      {home.Unreachable, "gh could not make the issue (exit 1): HTTP 410: Gone", ""},
+		"garbled":   {home.Unreachable, "gh could not make the issue (exit 1): HTTP 400: Problems parsing JSON", ""},
+		"oldserver": {home.Unreachable, "gh could not make the issue (exit 1): GraphQL: Field 'issueTypes' doesn't exist", ""},
 	} {
 		w := newWorld(t, mode)
 		w.home.Label = "triage"

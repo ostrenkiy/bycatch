@@ -926,6 +926,46 @@ The homes:
   blames nobody's item. Nothing outside the adapter's own tests can choose the program
   it runs.
 
+An issue's type and its day (issue 29, 2026-12-24):
+
+- **Two keys for a kind that goes to GitHub, `type` and `look_again`, and both are off.**
+  The preset shows them as comments: types and fields belong to an account, so what one
+  has another may lack. The day is counted from the date of the item, in whole days.
+- **An idea of this repository is looked at again after 30 days** (owner, 2026-12-24). The
+  rules file here gets both keys only when the new build is installed, since an older one
+  refuses a file with a key it does not know, and the hooks stop with it.
+- **The field is found by its name, and the name is fixed: `Look again on`.** GraphQL
+  gives the field's number to whoever may see the field, so no number of an account stands
+  in a file. REST lists the fields of a personal account only for a sign-in with the right
+  `read:user`, which `gh` does not ask for by itself. Another name would be one more key,
+  for which nobody has asked.
+- **A kind with neither key still goes through `gh issue create`.** The issue suggested
+  `gh api` for every kind. But `gh api` goes to the person's default server, also when the
+  repository is on another one; under the old name of a renamed repository it makes
+  nothing; and GitHub does not say what it does with a label that is not there. The new
+  way takes care of all three. Those who do not use the keys would gain nothing from it
+  and carry the risk, and for them an issue is to stay what it is. The price is two ways
+  to make an issue.
+- **Whatever the repository lacks is refused before anything is made, all of it in one
+  message.** A type that is switched off counts as missing. Types and labels are taken in
+  any case, as `gh issue create` takes a label, and go out as the repository spells them.
+- **A person without write access is refused as well.** GitHub would make the issue, leave
+  out its type, day and label, and not say so. The other way would be to let it, since the
+  last line of the text names the kind. Refusing won because a send does what the rules
+  file says or says that it does not; if outsiders are to send, this is the line to change.
+- **What GitHub leaves out all the same is said**, with the address of the issue. A token
+  can have fewer rights than its person, and only the answer shows it. This is the one
+  error of a home that leaves something behind. The other way would be to report the issue
+  as sent, and nobody would look at an idea without a day again.
+- **Sending again after a lost answer looks for the issue first.** Before this, a hint said
+  to look, and the next session never saw the hint. The question to GitHub is asked anyway,
+  so it brings the 100 newest issues along. One with the same title and text is taken for
+  the one that was made, also when it is closed or somebody else's; if it lacks what is
+  asked for now, the send is refused with its address. Two leftovers in the same words thus
+  become one issue. A mark in the text of the issue would find reworded ones too, but it
+  would stand in every issue for the sake of a rare case. `gh issue create` asks nothing
+  first, so there the hint stays.
+
 The brief and the hooks:
 
 - **The leftovers stand above the tracker's block, which is left out while the tracker is
