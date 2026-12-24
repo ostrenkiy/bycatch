@@ -55,6 +55,8 @@ type Item struct {
 	// Shelved marks an entry the store keeps apart from the backlog proper (a draft).
 	// Links to it resolve, and nothing is reported about it.
 	Shelved bool
+	// NoEnd marks an entry that is not asked when it is done, such as an idea.
+	NoEnd bool
 }
 
 // Changed is when the item last changed, as far as the store says: the later of its two
@@ -78,6 +80,9 @@ type Backlog struct {
 	Path    string // where it was read from, as shown to the reader
 	Items   []Item
 	Skipped []Skipped
+	// Unchecked are the kinds of finding that this reading says nothing about, each with the
+	// reason. They are left out of the score, because no finding would read as "all is well".
+	Unchecked map[string]string
 	// Suggest gives a store's own words for a fix, usually a command. It may be nil
 	// and may return "" for a finding it has nothing better for.
 	Suggest func(Finding) string

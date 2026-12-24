@@ -185,6 +185,44 @@ type Reader interface {
 	Entries(ctx context.Context) ([]Entry, error)
 }
 
+// Told is an entry with what is written about it, for checks of what a home holds. It is also the
+// line of the list that an agent brings from a home that tq cannot read.
+type Told struct {
+	Entry
+	Text     string    `json:"text,omitempty"`      // without the title, and as Markdown where the home has it so
+	DoneWhen string    `json:"done_when,omitempty"` // where it stands apart from the text
+	Active   bool      `json:"active,omitempty"`    // somebody is at it
+	Created  time.Time `json:"created,omitzero"`
+	Updated  time.Time `json:"updated,omitzero"` // zero where the home does not know
+	Kind     string    `json:"kind,omitempty"`   // of the rules file, where the item says it
+	Type     string    `json:"type,omitempty"`   // the home's own word for what it is
+}
+
+// Teller is a home that can say what is written about the items it holds.
+type Teller interface {
+	// Tell returns the open items, and notes on what a reader has to know about them, such as
+	// that there are more. The error, when there is one, is an *Error.
+	Tell(ctx context.Context) (items []Told, notes []string, err error)
+}
+
+// Tail reads the last lines that a home writes under an item, such as
+// "Owner: ana · sorted 2026-12-24 · kind: task", and returns the text without them and the kind.
+func Tail(text string) (rest, kind string) {
+	lines := strings.Split(strings.ReplaceAll(text, "\r\n", "\n"), "\n")
+	var keep []string
+	for _, l := range lines {
+		t := strings.TrimSpace(l)
+		if !strings.HasPrefix(t, "Owner: ") {
+			keep = append(keep, l)
+			continue
+		}
+		if _, k, ok := strings.Cut(t, " · kind: "); ok {
+			kind, _, _ = strings.Cut(k, " ")
+		}
+	}
+	return strings.TrimSpace(strings.Join(keep, "\n")), kind
+}
+
 // Standing is what became of an item in its home.
 type Standing int
 
