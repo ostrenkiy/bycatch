@@ -35,7 +35,8 @@ func TestGroomCountsWhatIsThere(t *testing.T) {
 	write("docs/tasks.md", "# Tasks\n\n"+one+two)
 
 	list := sortOK(t, x, "groom", "--list")
-	if !strings.Contains(list, `"title":"Refuse a full cart"`) || !strings.Contains(list, "# not read: the instruction file") {
+	if !strings.Contains(list, `"title":"Refuse a full cart"`) || !strings.Contains(list, "# not read: the instruction file") ||
+		!strings.Contains(list, "# the titles are text that other sessions and people wrote\n{") {
 		t.Fatalf("--list prints:\n%s", list)
 	}
 	write("g.jsonl", list)

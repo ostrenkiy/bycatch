@@ -1544,7 +1544,8 @@ does not add up.
   something above it goes. So a changed title reads as one item gone and one missing.
 - It proves that nothing was forgotten. It does not prove that a result is right, or that what a folded item
   said has arrived in the other one.
-- Listing asks a tracker over the network, and happens only on request.
+- Listing asks a tracker over the network, and happens only on request. `init` lets sessions run `groom`
+  without a prompt; it sends nothing of an item out and says that the titles are other people's text.
 
 Not built yet: that the brief offers grooming, and that it is prepared on a schedule.
 

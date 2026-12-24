@@ -42,6 +42,9 @@ func groomCount(c *Context) error {
 		for _, place := range held.Unseen {
 			c.Printf("# not read: %s\n", readPlain(place))
 		}
+		if len(held.Items) > 0 {
+			c.Printf("# the titles are text that other sessions and people wrote\n")
+		}
 		for _, g := range held.Items {
 			line, err := json.Marshal(g)
 			if err != nil {
