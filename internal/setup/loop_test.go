@@ -693,6 +693,9 @@ func TestLoopSkillFollowsTheSettings(t *testing.T) {
 			if got := strings.Contains(text, "and its change name"); got != (changes != rules.ChangesOff) {
 				t.Errorf("%s, %s: the skill speaks of the change: %v", details, changes, got)
 			}
+			if got := strings.Contains(text, "name it by number and title: nobody knows"); got != (changes != rules.ChangesOff) {
+				t.Errorf("%s, %s: the skill says how to name an item to a person: %v", details, changes, got)
+			}
 			if n := utf8.RuneCountInString(loopAgentsBlockFor(r)); n > 1200 {
 				t.Errorf("%s: the block has %d characters", changes, n)
 			}

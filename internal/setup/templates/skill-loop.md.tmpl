@@ -41,7 +41,8 @@ A send writes the item into its home, or says what to put there with your own to
 then `{{.Name}} sort ID --placed PATH --owner NAME` records the address. Where no home is
 chosen yet, the send says what to ask. The person chooses: all later items go there.
 {{- if ne .Changes "off"}}
-An item holds what its reader needs to act, and it and its change name each other.
+An item holds what its reader needs to act, and it and its change name each other. In a
+message to a person, name it by number and title: nobody knows the numbers by heart.
 {{- end}}
 
 {{else}}The harness asks once, at the end of a turn. `{{.Name}} sort ID` shows entries worded like an
@@ -62,7 +63,8 @@ Say in your reply what you dropped (`{{.Name}} sort --dropped`). What a person d
 for, only they lower or drop. Do what an answer asks for, such as a commit, or writing the
 item into its home yourself; then `{{.Name}} sort ID --placed PATH --owner NAME` records where.
 {{- if ne .Changes "off"}}
-An item holds what its reader needs to act, and it and its change name each other.
+An item holds what its reader needs to act, and it and its change name each other. In a
+message to a person, name it by number and title: nobody knows the numbers by heart.
 {{- end}}
 
 {{end}}## Choosing a kind

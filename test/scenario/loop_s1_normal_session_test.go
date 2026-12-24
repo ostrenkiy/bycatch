@@ -53,7 +53,7 @@ func TestLoopS1NormalSession(t *testing.T) {
 	sent := gh.send(a, "sort", flaky, "--send", "--kind", "task", "--owner", "ana", "--done-when", "50 runs pass").OK()
 	a.Dir = root
 	const issue = "https://github.com/example/repo/issues/1"
-	if sent.Stdout != "+ "+flaky+" sent to "+issue+"\n" {
+	if first, rest, _ := strings.Cut(sent.Stdout, "\n"); first != "+ "+flaky+" sent to "+issue || !strings.Contains(rest, `says "Closes #1"`) {
 		t.Errorf("--send prints %q", sent.Stdout)
 	}
 	// The issue has the owner, the reason and the day. gh ran in the root of the

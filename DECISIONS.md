@@ -1198,6 +1198,9 @@ when the work has an item, with a setting. Chosen while building:
   it only where somebody has connected them, and tq cannot see that.
 - **For Jira the key stands alone and in the title**, as its documentation shows it. It does not say whether a
   key behind another word counts, nor that the description does. For Linear the title is one of the places.
+- **That a message to a person names an item by number and title** (owner, 2026-12-15) stands in the
+  same place of the skill and comes with the same setting, so this repository's copy stays as it is
+  until the trial is over.
 - **`always` is said and not checked.** A check needs the source control provider, which can wait.
 
 ## Dependencies
