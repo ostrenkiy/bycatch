@@ -3,9 +3,12 @@ package loop
 import (
 	"context"
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 
+	"github.com/ostrenkiy/tq/internal/api"
+	"github.com/ostrenkiy/tq/internal/brand"
 	"github.com/ostrenkiy/tq/internal/home"
 	"github.com/ostrenkiy/tq/internal/rules"
 )
@@ -15,25 +18,26 @@ import (
 // what is there comes from the homes, and the results are held against it: once before the
 // person is asked, and once after the change.
 
-// The results that an item can have. All but the first two take it off the list it stands on.
+// The results that an item can have. All but the first three take it off the list it stands on.
 const (
-	GroomStays  = "stays"
-	GroomSleeps = "sleeps"
-	GroomDetail = "detail"
-	GroomMoves  = "moves"
-	GroomFolded = "folded"
-	GroomOver   = "over"
+	GroomStays   = "stays"
+	GroomChanges = "changes" // it stays, and its title, text, type or status is put right
+	GroomSleeps  = "sleeps"
+	GroomDetail  = "detail"
+	GroomMoves   = "moves"
+	GroomFolded  = "folded"
+	GroomOver    = "over"
 )
 
 // GroomResults lists them, in the order of the guide.
-var GroomResults = []string{GroomStays, GroomSleeps, GroomDetail, GroomMoves, GroomFolded, GroomOver}
+var GroomResults = []string{GroomStays, GroomChanges, GroomSleeps, GroomDetail, GroomMoves, GroomFolded, GroomOver}
 
 // Groomed is one item and what grooming makes of it. In a fresh list the result is empty.
 type Groomed struct {
 	Place  string `json:"place"`
 	Title  string `json:"title"`
 	Result string `json:"result"`
-	To     string `json:"to"`  // where it goes: needed for detail, moves and folded
+	To     string `json:"to"`  // where it goes, or what it becomes: needed for changes, detail, moves and folded
 	Why    string `json:"why"` // needed for all but stays
 }
 
@@ -41,6 +45,11 @@ type Groomed struct {
 type Held struct {
 	Items  []Groomed `json:"items"`
 	Unseen []string  `json:"unseen"` // places that were not read, or not to the end
+
+	// Only are the kinds that were asked for, empty for all, and LeftOut the places of the others:
+	// nothing is said about these.
+	Only    []string `json:"only,omitempty"`
+	LeftOut []string `json:"left_out,omitempty"`
 
 	// read says for each home that was read whether a place is one of its own. An item that is
 	// gone from such a place is missed, also when nothing else is left there.
@@ -73,12 +82,56 @@ type Partial interface {
 	Unread(ctx context.Context) (int, error)
 }
 
-// Held lists what the homes hold. It asks them, so a home on the network is asked over it.
-func (l *Loop) Held(ctx context.Context) Held {
-	out := Held{Items: []Groomed{}, Unseen: []string{}}
+// GroomInbox names the inbox among the kinds that a grooming can be about. What waits there has no
+// home yet, or waits for a person.
+const GroomInbox = "inbox"
+
+var inboxRef = regexp.MustCompile(`^B-[0-9]+$`)
+
+// Held lists what the homes and the inbox hold, or only what the kinds in only say. It asks the
+// homes, so one on the network is asked over it. Kinds that share a place are read together.
+func (l *Loop) Held(ctx context.Context, only ...string) (Held, error) {
+	out := Held{Items: []Groomed{}, Unseen: []string{}, Only: only}
+	spots := map[string]bool{}
+	for _, name := range only {
+		k, ok := l.Rules.Kind(name)
+		switch {
+		case name == GroomInbox, ok && (k.Home == rules.HomeBuffer || k.Home == rules.HomeUndecided):
+			spots[GroomInbox] = true
+		case ok:
+			spots[k.Home+"\x00"+k.Spot()+"\x00"+k.Place] = true
+		default:
+			return Held{}, api.Errorf(api.CodeUsage, "%q is no kind of %s", name, brand.RulesFile()).
+				Hint("name one or more of %s, or %s", strings.Join(l.Rules.KindNames(), ", "), GroomInbox)
+		}
+	}
+	// wanted says whether a kind is asked for, and notes the place of one that is not.
+	wanted := func(k rules.Kind, where string) bool {
+		if len(only) == 0 || spots[k.Home+"\x00"+k.Spot()+"\x00"+k.Place] {
+			return true
+		}
+		if !slices.Contains(out.LeftOut, where) {
+			out.LeftOut = append(out.LeftOut, where)
+		}
+		return false
+	}
+
+	if len(only) == 0 || spots[GroomInbox] {
+		items, err := l.Buffer.List(ctx)
+		if err != nil {
+			return Held{}, err
+		}
+		for _, it := range items {
+			out.Items = append(out.Items, Groomed{Place: it.Ref, Title: flat(it.Title)})
+		}
+		out.read = append(out.read, inboxRef.MatchString)
+	} else {
+		out.LeftOut = append(out.LeftOut, "the inbox")
+	}
+
 	seen := map[string]bool{}
 	for _, k := range l.Rules.Kinds {
-		if place := rules.Shown(k.Place); k.Home == rules.HomeAgent && place != "" && !slices.Contains(out.Unseen, place) {
+		if place := rules.Shown(k.Place); k.Home == rules.HomeAgent && place != "" && wanted(k, place) && !slices.Contains(out.Unseen, place) {
 			out.Unseen = append(out.Unseen, place)
 		}
 	}
@@ -87,11 +140,14 @@ func (l *Loop) Held(ctx context.Context) Held {
 		for key, v := range k.Set {
 			set[key] = v
 		}
+		where := flat(k.Adapter().Goes(set))
+		if !wanted(k, where) {
+			continue
+		}
 		if open := k.Adapter().Open; open != nil && open(set) != "" {
 			out.Unseen = append(out.Unseen, "the places of the kind "+k.Name+", which are named one by one")
 			continue
 		}
-		where := flat(k.Adapter().Goes(set))
 		h, err := l.Homes(k)
 		if err != nil {
 			out.Unseen = append(out.Unseen, where+" ("+flat(err.Error())+")")
@@ -124,7 +180,7 @@ func (l *Loop) Held(ctx context.Context) Held {
 			}
 		}
 	}
-	return out
+	return out, nil
 }
 
 // Counted is how the results hold up against what the homes hold.
@@ -134,6 +190,8 @@ type Counted struct {
 	Own      int            `json:"own"`      // items from places that tq did not read: only the agent counted them
 	Problems []string       `json:"problems"` // empty when the numbers add up
 	Unseen   []string       `json:"unseen"`
+	Only     []string       `json:"only,omitempty"`
+	LeftOut  []string       `json:"left_out,omitempty"`
 }
 
 // groomKey tells items apart. The line of an entry in a file is left out, because it moves as
@@ -146,23 +204,37 @@ func groomKey(g Groomed) (place, key string) {
 	return place, place + "\x00" + flat(g.Title)
 }
 
+// atLine reports whether the place of an item is a line of a file. Any other address stays with its
+// item, whatever is done to the title.
+func atLine(g Groomed) bool {
+	place, _ := groomKey(g)
+	return place != strings.TrimSpace(g.Place)
+}
+
 // CountGroomed holds results against what the homes hold: before the change every item has to
 // have one, and with applied what stays has to be there and everything else gone.
 func CountGroomed(held Held, results []Groomed, applied bool) Counted {
-	out := Counted{Held: len(held.Items), Results: map[string]int{}, Problems: []string{}, Unseen: held.Unseen}
+	out := Counted{Held: len(held.Items), Results: map[string]int{}, Problems: []string{}, Unseen: held.Unseen, Only: held.Only, LeftOut: held.LeftOut}
 	problem := func(g Groomed, format string, args ...any) {
 		out.Problems = append(out.Problems, fmt.Sprintf("%s %q: ", g.Place, flat(g.Title))+fmt.Sprintf(format, args...))
 	}
-	there := map[string]int{}
+	there, left, address := map[string]int{}, map[string]int{}, map[string]bool{}
+	fresh := map[string]int{} // entries of a file that no result names: a title that was put right is one
 	for _, g := range held.Items {
-		_, key := groomKey(g)
+		place, key := groomKey(g)
 		there[key]++
+		left[key]++
+		fresh[place]++
+		if !atLine(g) {
+			address[place] = true
+		}
+	}
+	for _, g := range results {
+		if place, key := groomKey(g); there[key] > 0 && fresh[place] > 0 {
+			fresh[place]--
+		}
 	}
 
-	left := map[string]int{}
-	for key, n := range there {
-		left[key] = n
-	}
 	for _, g := range results {
 		if !slices.Contains(GroomResults, g.Result) {
 			if g.Result == "" {
@@ -172,21 +244,35 @@ func CountGroomed(held Held, results []Groomed, applied bool) Counted {
 			}
 		} else {
 			out.Results[g.Result]++
-			if needsTo := g.Result == GroomDetail || g.Result == GroomMoves || g.Result == GroomFolded; needsTo && strings.TrimSpace(g.To) == "" {
-				problem(g, "%s, and `to` does not say where", g.Result)
+			switch g.Result {
+			case GroomChanges:
+				if strings.TrimSpace(g.To) == "" {
+					problem(g, "%s, and `to` does not say what is put right", g.Result)
+				}
+			case GroomDetail, GroomMoves, GroomFolded:
+				if strings.TrimSpace(g.To) == "" {
+					problem(g, "%s, and `to` does not say where", g.Result)
+				}
 			}
 			if g.Result != GroomStays && strings.TrimSpace(g.Why) == "" {
 				problem(g, "%s, and `why` does not say why", g.Result)
 			}
 		}
 		place, key := groomKey(g)
-		keeps := g.Result == GroomStays || g.Result == GroomSleeps
+		keeps := g.Result == GroomStays || g.Result == GroomChanges || g.Result == GroomSleeps
 		switch {
-		case left[key] > 0 && applied && !keeps:
-			left[key]--
-			problem(g, "%s, and still on the list", g.Result)
 		case left[key] > 0:
 			left[key]--
+			if applied && !keeps {
+				problem(g, "%s, and still on the list", g.Result)
+			}
+		case applied && address[place] && there[key] == 0:
+			// It has another title at the same address.
+			if !keeps {
+				problem(g, "%s, and still on the list under another title", g.Result)
+			}
+		case applied && g.Result == GroomChanges && fresh[place] > 0:
+			fresh[place]--
 		case applied && !keeps:
 		case there[key] > 0:
 			problem(g, "it has more than one result")
