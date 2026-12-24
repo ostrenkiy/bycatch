@@ -40,7 +40,8 @@ const (
 type Config struct {
 	Addr    string      // HOST:PORT; empty means DefaultAddr, port 0 picks a free port
 	DataDir string      // each project's store lives in a directory of its own in here; created if missing
-	Tokens  []string    // accepted bearer tokens; at least one
+	Tokens  []string    // accepted bearer tokens that open every project
+	Keys    []Key       // accepted keys with a name or for some projects; at least one of either
 	Clock   clock.Clock // nil means the system clock
 	Version string      // the binary's version, handed to the core
 
@@ -69,7 +70,7 @@ func Run(ctx context.Context, cfg Config) error {
 		addr = DefaultAddr
 	}
 	// Check the tokens before anything is opened or bound.
-	if _, err := newTokenSet(cfg.Tokens); err != nil {
+	if _, err := newKeySet(cfg.Tokens, cfg.Keys); err != nil {
 		return err
 	}
 
@@ -103,7 +104,7 @@ func Run(ctx context.Context, cfg Config) error {
 	if tcp, ok := ln.Addr().(*net.TCPAddr); ok {
 		loopback = tcp.IP.IsLoopback()
 	}
-	h, err := NewHandler(d, Options{Tokens: cfg.Tokens, Loopback: loopback, Logf: cfg.Logf, AllowQuery: cfg.AllowQuery, Inbox: box})
+	h, err := NewHandler(d, Options{Tokens: cfg.Tokens, Keys: cfg.Keys, Loopback: loopback, Logf: cfg.Logf, AllowQuery: cfg.AllowQuery, Inbox: box})
 	if err != nil {
 		ln.Close()
 		return err

@@ -44,6 +44,7 @@ type operation func(ctx context.Context, b buffer.Buffer) (Reply, error)
 // what to do.
 var operations = map[string]func(args json.RawMessage) (operation, error){
 	opAdd: on(func(ctx context.Context, b buffer.Buffer, a *addArgs) (Reply, error) {
+		a.Note.By = keyName(ctx) // whatever the sender says
 		return one(b.Add(ctx, a.Note))
 	}, func(a *addArgs) error {
 		n := a.Note
@@ -59,6 +60,7 @@ var operations = map[string]func(args json.RawMessage) (operation, error){
 		return one(b.Get(ctx, a.ID))
 	}, nil),
 	opUpdate: on(func(ctx context.Context, b buffer.Buffer, a *updateArgs) (Reply, error) {
+		a.Change.AnswerBy = keyName(ctx)
 		return one(b.Update(ctx, a.ID, a.Change))
 	}, func(a *updateArgs) error {
 		or := func(s *string) string {
@@ -196,14 +198,28 @@ func first(errs ...error) error {
 	return nil
 }
 
+type keyOf struct{}
+
+// WithKey says in a context whose key a request came with. Only the server that checked the
+// key may say it.
+func WithKey(ctx context.Context, name string) context.Context {
+	return context.WithValue(ctx, keyOf{}, name)
+}
+
+func keyName(ctx context.Context) string {
+	name, _ := ctx.Value(keyOf{}).(string)
+	return name
+}
+
 // Is reports whether op is an operation of the inbox.
 func Is(op string) bool { return operations[op] != nil }
 
 // Has is Is, for a server that is handed a Hub.
 func (h *Hub) Has(op string) bool { return Is(op) }
 
-// Dispatch runs one operation on the inbox of a project. Who calls is not looked at: a note
-// says itself who made it, and a key opens every project of the server.
+// Dispatch runs one operation on the inbox of a project. What the caller says of
+// itself (api.Meta) is not looked at. Whose key it was comes in the context (WithKey), and
+// whether that key opens the project was checked before.
 func (h *Hub) Dispatch(ctx context.Context, name, op string, _ api.Meta, args json.RawMessage) (json.RawMessage, error) {
 	read := operations[op]
 	if read == nil {

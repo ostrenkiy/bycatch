@@ -501,7 +501,7 @@ func (m *Memory) Add(_ context.Context, n buffer.Note) (buffer.Item, error) {
 	}
 	it := buffer.Item{
 		ID: id, Ref: buffer.Ref(id), Title: n.Title, Why: n.Why, Kind: n.Kind, Waits: n.Waits,
-		DoneWhen: n.DoneWhen, Actor: n.Actor, Session: n.Session, NotedAt: second(n.At),
+		DoneWhen: n.DoneWhen, Actor: n.Actor, Session: n.Session, NotedAt: second(n.At), By: n.By,
 	}
 	m.items = append(m.items, it)
 	return it, nil
@@ -556,6 +556,9 @@ func (m *Memory) Update(_ context.Context, id int64, ch buffer.Change) (buffer.I
 	set(&it.DoneWhen, ch.DoneWhen)
 	set(&it.To, ch.To)
 	set(&it.Answer, ch.Answer)
+	if ch.Answer != nil {
+		it.AnswerBy = ch.AnswerBy
+	}
 	if ch.Waits != nil {
 		it.Waits = *ch.Waits
 	}
@@ -595,6 +598,7 @@ func (m *Memory) Sort(_ context.Context, id int64, s buffer.Sorting) (buffer.Ite
 		ID: it.ID, Ref: it.Ref, Kind: it.Kind, Waits: it.Waits, Owner: it.Owner,
 		Actor: it.Actor, Session: it.Session, NotedAt: it.NotedAt, AskedAt: it.AskedAt, FailedAt: it.FailedAt,
 		Outcome: s.Outcome, Pointer: s.Pointer, SortedAt: second(s.At), KeptUntil: second(s.Keep),
+		By: it.By, AnswerBy: it.AnswerBy,
 	}
 	return *it, nil
 }
