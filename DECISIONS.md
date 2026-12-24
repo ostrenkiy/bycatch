@@ -1195,3 +1195,6 @@ trust.
 - **2026-12-24 · The owner judges the trial of tq item by item, not by counts**
   Chosen by ostrenkiy on 2026-12-24, before the result is known. Whether the items mattered shows if tq is useful; how many were noted and sorted only shows that sessions follow the rule. On 5 January 2027 the owner says of each item that counts: "I would have missed this", "I would have known anyway" or "noise". The criteria and what counts are in docs/slice-one-plan.md, "How the trial is judged" (issue 16).
   Owner: ostrenkiy
+- **2026-12-24 · No opt-in embeddings ranker for the duplicate check**
+  On 325 Backlog.md repositories read after both rankers were frozen, the embeddings one found 11 of 23 known duplicates and the lexical one 10, with 24 false alarms against 14; on 300 Beads repositories it was slightly worse ('The second batch' above). The question had waited since 15 December as Q-6 in the old tracker. ostrenkiy left the choice to Claude on 2026-12-24. Not tried: another model, or both rankers together.
+  Owner: ostrenkiy
