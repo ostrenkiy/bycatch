@@ -13,7 +13,7 @@ import (
 func init() {
 	register(&Command{
 		Name:    "prime",
-		Summary: "session briefing: your claims, the queue, open questions",
+		Summary: "session brief: unsorted leftovers, then the open work of the tracker",
 		Help:    primeHelp,
 		Flags: func(f *pflag.FlagSet) {
 			f.Int("limit", 0, "")

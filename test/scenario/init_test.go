@@ -172,10 +172,12 @@ func (b *initBed) ok(args ...string) initRun {
 	return r
 }
 
-// init runs `init --json` with more flags and returns its typed result.
+// init runs `init --tracker --json` with more flags and returns its typed result. The
+// table of DESIGN section 9, which these tests hold init to, is that of a repository that
+// uses the tracker; TestInitGivesANewRepositoryTheInbox is about the other one.
 func (b *initBed) init(flags ...string) api.InitResult {
 	b.t.Helper()
-	r := b.ok(append([]string{"init", "--json"}, flags...)...)
+	r := b.ok(append([]string{"init", "--tracker", "--json"}, flags...)...)
 	var res api.InitResult
 	if err := convStrict(r.stdout, &res); err != nil {
 		b.t.Fatalf("%v\n%s", err, r)
@@ -857,7 +859,7 @@ func TestInitOnlyProject(t *testing.T) {
 	b := initNewBed(t, "webshop")
 	before := b.tree()
 
-	r := b.run("init", "--only", "project", "--json")
+	r := b.run("init", "--tracker", "--only", "project", "--json")
 	if r.code != api.ExitOK {
 		t.Fatalf("init --only project is the third form DESIGN gives --only:\n%s", r)
 	}
@@ -1329,5 +1331,41 @@ func TestInitThenASessionStartsAndEnds(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// TestInitGivesANewRepositoryTheInbox: DESIGN section 11, "The switch". A plain `init` in
+// a new repository is all it takes to note a leftover and to sort it, and a plain `init`
+// in a repository that uses the tracker leaves it there.
+func TestInitGivesANewRepositoryTheInbox(t *testing.T) {
+	b := initNewBed(t, "webshop")
+	before := b.tree()
+	b.ok("init")
+	want := initSorted([]string{brand.ProjectFile(), brand.RulesFile()}, initClaudeSet(), initCodexSet())
+	if got := initNewFiles(before, b.tree()); !slices.Equal(got, want) {
+		t.Errorf("init created\n  %q\nwant\n  %q", got, want)
+	}
+	if stop := b.settings(initSettings).ours("Stop"); len(stop) != 1 {
+		t.Errorf("%s has %d stop hooks of ours, want 1", initSettings, len(stop))
+	}
+	if out := b.ok("add", "Cache the price list", "--why", "It is read on every page.", "--kind", "idea").stdout; !strings.Contains(out, "B-1 noted as an idea, unsorted") {
+		t.Errorf("add prints %q", out)
+	}
+	if out := b.ok("sort", "B-1", "--send", "--owner", "ana").stdout; !strings.Contains(out, "B-1 sent to docs/ideas.md") {
+		t.Errorf("sort prints %q", out)
+	}
+	if ideas := b.read("docs/ideas.md"); !strings.Contains(ideas, "Cache the price list") || !strings.Contains(ideas, "Owner: ana") {
+		t.Errorf("docs/ideas.md holds:\n%s", ideas)
+	}
+
+	old := initNewBed(t, "archive")
+	old.init()
+	once := old.tree()
+	old.ok("init")
+	if changes := initChanges(once, old.tree()); len(changes) > 0 {
+		t.Errorf("a plain init changed a repository that uses the tracker:\n  %s", strings.Join(changes, "\n  "))
+	}
+	if r := old.run("sort"); r.code != api.ExitNotFound {
+		t.Errorf("sort in a repository that uses the tracker:\n%s", r)
 	}
 }

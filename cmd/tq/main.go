@@ -1,4 +1,4 @@
-// Command tq is a shared backlog for coding agents that outlives any single session.
+// Command tq is an inbox for what coding agent sessions leave behind.
 package main
 
 import (

@@ -11,7 +11,7 @@ import "strings"
 const Name = "tq"
 
 // Tagline is the one-line description used in help and generated files.
-const Tagline = "a shared backlog for coding agents that outlives any single session"
+const Tagline = "an inbox for what coding agent sessions leave behind"
 
 // EnvPrefix is the prefix of every environment variable the tool reads, e.g. "TQ_".
 func EnvPrefix() string { return strings.ToUpper(Name) + "_" }

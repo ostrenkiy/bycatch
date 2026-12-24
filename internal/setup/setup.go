@@ -104,7 +104,8 @@ type Options struct {
 	// of item and where each goes, unless there is one already. A repository that has the
 	// file is on the loop with or without the option, and gets the skill, the hooks and
 	// the AGENTS.md block of the loop in place of the tracker's. Remove leaves the rules
-	// file alone: it is the repository's own configuration.
+	// file alone: it is the repository's own configuration. That a new repository gets the
+	// loop unless told otherwise is decided by the command line, which sets this option.
 	Loop bool
 
 	// NoAllow leaves out the entries that let the everyday commands run without a prompt
@@ -689,7 +690,7 @@ func (r *run) planRulesFile() (loop bool) {
 		return true
 	}
 	r.write(f, []byte(RulesFileText()), fmt.Sprintf(
-		"puts this repository on the loop: `%s` notes a leftover and `%s` sends it home. It names the kinds of item and where each goes; change it to fit, and delete it to go back to the tracker",
+		"puts this repository on the loop: `%s` notes a leftover and `%s` sends it home. It names the kinds of item and where each goes; change it to fit",
 		brand.Cmd("add"), brand.Cmd("sort")))
 	return true
 }
@@ -766,8 +767,26 @@ func (r *run) withoutAllow(project, what string) string {
 	if project != "" {
 		again = append(again, "--project", project)
 	}
+	again = append(again, r.keepsTracker()...)
 	return fmt.Sprintf("To set up without %s, run `%s` and then `%s`",
 		what, brand.Cmd(append([]string{"init", "--remove"}, only...)...), brand.Cmd(again...))
+}
+
+// keepsTracker is what a command that sets this repository up again needs beyond the
+// rest. Without its project file a repository counts as new, and the command line gives a
+// new one the loop; so where no rules file says that this one is on the loop, the command
+// has to ask for the tracker.
+func (r *run) keepsTracker() []string {
+	if r.loop || r.there(brand.RulesFile()) {
+		return nil
+	}
+	return []string{"--tracker"}
+}
+
+// again is the command that sets this repository up as what it is, also after its
+// project file was deleted.
+func (r *run) again() string {
+	return brand.Cmd(append([]string{"init"}, r.keepsTracker()...)...)
 }
 
 // enablesPlugin reports whether a Claude Code settings file switches our plugin on for
@@ -1481,8 +1500,12 @@ func (r *run) nextAfterInstall() []string {
 		next = append(next, "Commit the files above, so that every clone and worktree of this repository uses the same backlog.")
 	}
 	if r.projectOnly {
+		what := "Only the project file was"
+		if r.loop {
+			what = "Only the project file and the rules file were"
+		}
 		next = append(next, fmt.Sprintf(
-			"Only the project file was set up. The hooks and the skill come from the plugin, which each person installs for themselves; `%s` without --only writes them into the repository instead.",
+			what+" set up. The hooks and the skill come from the plugin, which each person installs for themselves; `%s` without --only writes them into the repository instead.",
 			brand.Cmd("init")))
 	}
 	if r.set[Claude] {
@@ -1538,7 +1561,12 @@ func (r *run) nextAfterRemove(project string, projectFileGone bool) []string {
 	if projectFileGone && project != "" {
 		next = append(next, fmt.Sprintf(
 			"The backlog itself was not deleted: the store of project %q is still in the data directory, and `%s` attaches a repository to it again.",
-			project, brand.Cmd("init", "--project", project)))
+			project, brand.Cmd(append([]string{"init", "--project", project}, r.keepsTracker()...)...)))
+		// A new repository gets the rules file unasked, so its person may not know it.
+		if r.there(brand.RulesFile()) {
+			next = append(next, fmt.Sprintf(
+				"%s stays, since it holds this repository's own choices. Delete it by hand if nothing is to use it any more.", brand.RulesFile()))
+		}
 	}
 	return next
 }

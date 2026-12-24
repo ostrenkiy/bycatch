@@ -1002,7 +1002,20 @@ The skill, the plugin and `init`:
   its arguments (`"command": "tq"`, `"args": […]`), with no shell. A missing `tq` is
   therefore no longer silent there. Where a repository has no rules file the plugin's
   hooks do what v1's did, and the Stop hook does nothing.
-- **`tq init --loop` writes the rules file**, and `init` in a repository that has the file
+- **A plain `tq init` puts a new repository on the loop** (owner, 2026-12-24, issue 17);
+  `--tracker` gives it the tracker. Until then the loop took `--loop`, so a newcomer met the
+  frozen tracker first and `add --kind` and `sort` were refused. The other ways were to refuse
+  until the person picks one, which makes the first command fail, and to end with a pointer to
+  `--loop`, which leaves the newcomer in the wrong place.
+- **What is set up already is not switched.** A project file without a rules file means the
+  tracker, a project file written by hand included, and `init` says so in its last lines.
+  Chosen while building, not by the owner: `--loop` with `--tracker` is a usage error;
+  `--tracker` is refused where the rules file is, because leftovers in the buffer would drop
+  out of sight; with `TQ_SERVER` a new repository gets the tracker for as long as the loop
+  is off there (`initGetsInbox`, one line to change); and the commands that `init` prints for setting up again carry `--tracker`.
+- **The help still lists the tracker's commands.** What becomes of them waits for issue 23.
+- **`tq init --loop` writes the rules file** (since issue 17 a plain `init` in a new repository
+  does too), and `init` in a repository that has the file
   writes the loop's skill in place of the tracker's and a Stop hook for Claude Code. The
   rules file is never rewritten and `--remove` leaves it: it is the repository's own.
 - **The block in `AGENTS.md` follows the rules file too** (issue 5). On the loop it says what
@@ -1090,4 +1103,7 @@ trust.
   Owner: ostrenkiy
 - **2026-12-24 · tq v1 gets a shared inbox on a server that people run themselves**
   Decided by ostrenkiy on 2026-12-24. Cloud sessions have no lasting disk, so what they note is lost, and two computers do not see each other's notes. The server holds only the inbox; sessions still send items home themselves, so it needs no access to code or trackers and ties tq to no provider. The local inbox stays the default. v1 ships later for it, and somebody has to run a small server. Not chosen: a local v1 with the server right after, notes kept on GitHub, and a paid hosted server from the start; a hosted version is not part of v1. This replaces the choice of slice one that the loop is off while TQ_SERVER is set, once it is built. Plan: docs/shared-inbox-plan.md. Issue 36.
+  Owner: ostrenkiy
+- **2026-12-24 · GitHub Issues is not the default home for everybody; tq init sets up the homes with the person**
+  Decided by ostrenkiy on 2026-12-24. People keep their work in other tools, such as Linear, and leaning on GitHub Issues would be bad for the product: tq is a flexible layer between the trackers, knowledge bases and other tools a project already uses. This repository keeps GitHub Issues for its own tasks and ideas. That tq also becomes independent of source control providers was raised as a likely direction and is not decided. Still open is how init asks, and what happens when nobody answers (issue 19). Until that is built, the rules file of a new repository still sends tasks to GitHub Issues.
   Owner: ostrenkiy

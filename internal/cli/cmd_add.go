@@ -7,13 +7,14 @@ import (
 
 	"github.com/ostrenkiy/tq/internal/api"
 	"github.com/ostrenkiy/tq/internal/brand"
+	"github.com/ostrenkiy/tq/internal/home"
 	"github.com/ostrenkiy/tq/internal/loop"
 )
 
 func init() {
 	register(&Command{
 		Name:    "add",
-		Summary: "file a task; stops and shows likely duplicates before creating",
+		Summary: "note a leftover and why; with the task tracker, file a task",
 		Help:    addHelp,
 		Flags: func(f *pflag.FlagSet) {
 			f.String("why", "", "")
@@ -189,9 +190,9 @@ func addLeftover(c *Context, l *loop.Loop) error {
 	}
 	switch {
 	case e.Waits:
-		c.Printf("+ %s noted as a %s: it waits for a person\n", e.Ref, flat(e.Kind))
+		c.Printf("+ %s noted as %s: it waits for a person\n", e.Ref, flat(home.WithArticle(e.Kind)))
 	case e.Kind != "":
-		c.Printf("+ %s noted as a %s, unsorted\n", e.Ref, flat(e.Kind))
+		c.Printf("+ %s noted as %s, unsorted\n", e.Ref, flat(home.WithArticle(e.Kind)))
 	default:
 		c.Printf("+ %s noted, unsorted\n", e.Ref)
 	}
