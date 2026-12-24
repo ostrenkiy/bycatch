@@ -154,7 +154,10 @@ type Note struct {
 }
 
 // Change says what to change about an item that is in the buffer. A nil field stays as
-// it is.
+// it is, with two exceptions, which also hold for a client of a server that is too old to know
+// of them. A change that says whether the item waits, and not whether it is prepared, leaves it
+// not prepared. And a yes is to the item as it was: a change that gives another kind, owner,
+// done-when, doc or larger item, and does not say yes itself, takes the yes back.
 type Change struct {
 	Kind     *string `json:"kind,omitempty"`
 	Waits    *bool   `json:"waits,omitempty"`

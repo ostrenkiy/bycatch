@@ -184,6 +184,20 @@ func Run(t *testing.T, place func(t *testing.T) func() buffer.Buffer) {
 		if got, err = b.Update(ctx, it.ID, buffer.Change{Approved: str("")}); err != nil || got.Approved != "" {
 			t.Errorf("taken back: %+v, %v", got, err)
 		}
+		// An older client knows of neither. The yes is to the item as it was, and an item that
+		// is made to wait is not prepared by that.
+		b.Update(ctx, it.ID, buffer.Change{Kind: str("task"), Owner: str("ana"), Approved: str("ana")})
+		if got, err = b.Update(ctx, it.ID, buffer.Change{Kind: str("task"), Owner: str("ana"), Waits: &off}); err != nil || got.Approved != "ana" {
+			t.Errorf("said again as it was: %+v, %v", got, err)
+		}
+		if got, err = b.Update(ctx, it.ID, buffer.Change{Owner: str("ben")}); err != nil || got.Approved != "" {
+			t.Errorf("changed after the yes: %+v, %v", got, err)
+		}
+		b.Update(ctx, it.ID, buffer.Change{Waits: &on, Prepared: &on})
+		if got, err = b.Update(ctx, it.ID, buffer.Change{Waits: &on, Kind: str("question")}); err != nil || got.Proposed() || !got.Waits {
+			t.Errorf("made a question: %+v, %v", got, err)
+		}
+		b.Update(ctx, it.ID, buffer.Change{Waits: &off, Kind: str(""), Owner: str(""), PartOf: str("")})
 		got, err = b.Update(ctx, it.ID, buffer.Change{Failure: str("the tracker did not answer"), FailedAt: at})
 		if err != nil || got.Failure != "the tracker did not answer" || !got.FailedAt.Equal(at) || !got.Open() {
 			t.Fatalf("after a failed send: %+v, %v", got, err)
@@ -563,15 +577,22 @@ func (m *Memory) Update(_ context.Context, id int64, ch buffer.Change) (buffer.I
 			*dst = *src
 		}
 	}
+	was := *it
 	set(&it.Kind, ch.Kind)
 	set(&it.Owner, ch.Owner)
 	set(&it.DoneWhen, ch.DoneWhen)
 	set(&it.To, ch.To)
 	set(&it.Answer, ch.Answer)
-	set(&it.Approved, ch.Approved)
 	set(&it.PartOf, ch.PartOf)
+	if it.Kind != was.Kind || it.Owner != was.Owner || it.DoneWhen != was.DoneWhen || it.To != was.To || it.PartOf != was.PartOf {
+		it.Approved = ""
+	}
+	set(&it.Approved, ch.Approved)
 	if ch.Says() {
 		it.AnswerBy = ch.AnswerBy
+	}
+	if ch.Waits != nil {
+		it.Prepared = false
 	}
 	if ch.Prepared != nil {
 		it.Prepared = *ch.Prepared

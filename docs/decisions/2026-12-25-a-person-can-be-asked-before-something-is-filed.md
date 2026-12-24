@@ -28,6 +28,9 @@ works: [DESIGN.md, "A person's yes"](../DESIGN.md#a-persons-yes).
 - **New columns in the inbox** (version 5): that an item is prepared, who approved it, and the larger item it
   belongs to. The first two could not be read from what was there: a question whose kind changes in the rules
   file must stay a question.
+- **Two rules of the inbox guard against older clients**: an item that is made to wait without a word on whether
+  it is prepared is not prepared, and a change of what was approved takes the yes back. A server applies them
+  for every client.
 - **The automatic mode** ("Noted in sessions" in `DECISIONS.md`) is not built. When it is, `ask_first`
   should win over it.
 - **This repository does not use the setting yet**: an older tq refuses the file, and the trial should not
@@ -35,3 +38,17 @@ works: [DESIGN.md, "A person's yes"](../DESIGN.md#a-persons-yes).
 
 Tried on 2026-12-25 with a fresh Claude Code session in a made-up project: it prepared two tasks, asked,
 and passed "yes to the tests one, no to the float one" on. Codex was not tried.
+
+## Old and new versions on one server
+
+Tried on the same day with this build and `aecbc40`, each as the server and as the client.
+
+- **New server, older client: nothing is lost.** The older one lists a prepared item as waiting for a person and
+  refuses to end the waiting. It does not know `--yes`: a yes goes through `--answer`, after which the item is a
+  leftover with that answer, to be given its kind and owner again. One gap: the session that noted an item can,
+  with an older tq, give it another kind for ten minutes, as it can with a question. That takes one session with
+  two versions of tq.
+- **Older server, new client: everything works but asking first.** Preparing an item fails with `unknown field
+  "prepared"` and the advice to compare the versions, and the item stays unsorted.
+- **`ask_first` in the rules file stops an older client**: it refuses the whole file and says which key it does not
+  know. So the line comes last, after the server, every computer and the setup script of the cloud sessions.

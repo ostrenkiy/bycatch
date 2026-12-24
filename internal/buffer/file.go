@@ -262,10 +262,14 @@ func (b *file) Update(ctx context.Context, id int64, ch Change) (it Item, err er
 				failure = coalesce(?, failure), failed_at = coalesce(?, failed_at),
 				asked_at = CASE WHEN ? THEN NULL ELSE asked_at END,
 				answer_by = CASE WHEN ? THEN ? ELSE answer_by END,
-				prepared = coalesce(?, prepared), approved = coalesce(?, approved), part_of = coalesce(?, part_of)
+				prepared = coalesce(?, CASE WHEN ? IS NULL THEN prepared ELSE 0 END),
+				approved = coalesce(?, CASE WHEN kind = coalesce(?, kind) AND owner = coalesce(?, owner) AND done_when = coalesce(?, done_when)
+					AND target = coalesce(?, target) AND part_of = coalesce(?, part_of) THEN approved ELSE '' END),
+				part_of = coalesce(?, part_of)
 			WHERE id = ?`,
 			text(ch.Kind), waits, text(ch.Owner), text(ch.DoneWhen), text(ch.To), text(ch.Answer),
-			text(ch.Failure), failedAt, ch.Unask, ch.Says(), ch.AnswerBy, prepared, text(ch.Approved), text(ch.PartOf), id); err != nil {
+			text(ch.Failure), failedAt, ch.Unask, ch.Says(), ch.AnswerBy, prepared, waits,
+			text(ch.Approved), text(ch.Kind), text(ch.Owner), text(ch.DoneWhen), text(ch.To), text(ch.PartOf), text(ch.PartOf), id); err != nil {
 			return err
 		}
 		it, err = one(ctx, tx, id)
