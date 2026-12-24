@@ -120,73 +120,73 @@ func (it Item) Open() bool { return it.Outcome == "" }
 type Note struct {
 	// Key is an id that the sender made for this note, so that it can send the note again
 	// when it does not know whether the first one arrived. Empty for a note that is sent once.
-	Key string
+	Key string `json:"key,omitempty"`
 
-	Title    string
-	Why      string
-	Kind     string
-	Waits    bool
-	DoneWhen string
-	Actor    string
-	Session  string
-	At       time.Time
+	Title    string    `json:"title"`
+	Why      string    `json:"why,omitempty"`
+	Kind     string    `json:"kind,omitempty"`
+	Waits    bool      `json:"waits,omitempty"`
+	DoneWhen string    `json:"done_when,omitempty"`
+	Actor    string    `json:"actor,omitempty"`
+	Session  string    `json:"session,omitempty"`
+	At       time.Time `json:"at,omitzero"`
 }
 
 // Change says what to change about an item that is in the buffer. A nil field stays as
 // it is.
 type Change struct {
-	Kind     *string
-	Waits    *bool
-	Owner    *string
-	DoneWhen *string
-	To       *string
-	Answer   *string
+	Kind     *string `json:"kind,omitempty"`
+	Waits    *bool   `json:"waits,omitempty"`
+	Owner    *string `json:"owner,omitempty"`
+	DoneWhen *string `json:"done_when,omitempty"`
+	To       *string `json:"to,omitempty"`
+	Answer   *string `json:"answer,omitempty"`
 
 	// Failure records a send that failed, at FailedAt.
-	Failure  *string
-	FailedAt time.Time
+	Failure  *string   `json:"failure,omitempty"`
+	FailedAt time.Time `json:"failed_at,omitzero"`
 
 	// Unask forgets that the item's session was asked about it, so that it is asked
 	// about again. An answer does that: the item is news once more.
-	Unask bool
+	Unask bool `json:"unask,omitempty"`
 
 	// Holder is who changes the item, where it is reserved.
-	Holder string
+	Holder string `json:"holder,omitempty"`
 }
 
 // Sorting says how an item leaves the buffer.
 type Sorting struct {
-	Outcome string    // one of Outcomes
-	Pointer string    // where it went; for Sent and Placed
-	At      time.Time // when
+	Outcome string    `json:"outcome"`           // one of Outcomes
+	Pointer string    `json:"pointer,omitempty"` // where it went; for Sent and Placed
+	At      time.Time `json:"at,omitzero"`       // when
 
 	// Keep, when set, leaves a copy of the text behind, to be kept until then at most.
 	// Trace is stored with it, as it is: what the caller needs to look for the item where
 	// it went.
-	Keep  time.Time
-	Trace string
+	Keep  time.Time `json:"keep,omitzero"`
+	Trace string    `json:"trace,omitempty"`
 
 	// NotWaiting refuses, with ErrWaits, an item that waits for a person: for a sort that
 	// nobody asked for. It is looked at in the step that sorts, so nothing comes between.
-	NotWaiting bool
+	NotWaiting bool `json:"not_waiting,omitempty"`
 
 	// Holder is who sorts the item, where it is reserved.
-	Holder string
+	Holder string `json:"holder,omitempty"`
 }
 
 // Kept is the copy of an item that was sorted.
 type Kept struct {
-	ID    int64     // the copy's own id
-	Item  Item      // the item as it was sorted, with the text it had
-	Trace string    // as the sort gave it
-	Until time.Time // how long to keep it at most
+	ID    int64     `json:"id"`              // the copy's own id
+	Item  Item      `json:"item"`            // the item as it was sorted, with the text it had
+	Trace string    `json:"trace,omitempty"` // as the sort gave it
+	Until time.Time `json:"until,omitzero"`  // how long to keep it at most
 
 	// Missed is when the item was first looked for and not found; zero when it was not.
-	Missed time.Time
+	Missed time.Time `json:"missed,omitzero"`
 
 	// Back is set once the text is back in its item, which is then in the buffer again.
 	// What is left of the copy then says how the item was sorted; the text of Item is empty.
-	Back string
+	Back string `json:"back,omitempty"`
 }
 
 // End is the record of one session that closed.

@@ -1173,6 +1173,19 @@ the shared inbox; the rest was chosen while building:
   made from here on can be recognised then, and the format of `buffer.db` changes once and not twice.
 - **`buffer.db` goes to version 3**: three columns with defaults, no row changed.
 
+The inbox on a server (step 2 of `docs/shared-inbox-plan.md`, 2026-12-24), chosen while building:
+
+- **`tq serve` serves the inbox without a switch.** Whoever runs a server for the tracker already
+  shares every project of its data directory with everybody who has a token. The inbox of the same
+  directory is now among it, and the help says so.
+- **The server takes each call of the buffer contract as it is** and adds no rules. So the suite of
+  the contract is also the test of the connection, and the rules of the loop stay in one place.
+- **A field that the server does not know is refused**, as the tracker does it. Passed over, a guard
+  of a newer client, such as the holder of a reservation, would be lost without a word.
+- **What was lost is asked for again only where that is safe**: a note with a key, a reservation, a
+  sort. A lost answer to the question at the end of a turn is not repeated; the brief still lists
+  the items.
+
 ## What runs on GitHub
 
 Chosen on 2026-12-24 (issue 56). ostrenkiy asked for far less time and cost, since the tests
@@ -1235,6 +1248,9 @@ trust.
   Owner: ostrenkiy
 - **2026-12-24 · The owner judges the trial of tq item by item, not by counts**
   Chosen by ostrenkiy on 2026-12-24, before the result is known. Whether the items mattered shows if tq is useful; how many were noted and sorted only shows that sessions follow the rule. On 5 January 2027 the owner says of each item that counts: "I would have missed this", "I would have known anyway" or "noise". The criteria and what counts are in docs/slice-one-plan.md, "How the trial is judged" (issue 16).
+  Owner: ostrenkiy
+- **2026-12-24 · No opt-in embeddings ranker for the duplicate check**
+  On 325 Backlog.md repositories read after both rankers were frozen, the embeddings one found 11 of 23 known duplicates and the lexical one 10, with 24 false alarms against 14; on 300 Beads repositories it was slightly worse ('The second batch' above). The question had waited since 15 December as Q-6 in the old tracker. ostrenkiy left the choice to Claude on 2026-12-24. Not tried: another model, or both rankers together.
   Owner: ostrenkiy
 - **2026-12-24 · Before something is filed, the agent looks for the same purpose, and a topic is gathered on request**
   Decided by ostrenkiy on 2026-12-24, after slice two, the health check and grooming turned out to be one topic in many places. The agent searches the homes under two or three names; a new entry that is part of a larger one names it, and the larger one gets a line back. "Groom this topic" joins scattered places into a main one, after a person's yes. It works with any tool, because the agent uses each tool's own search. A comparison of titles found none of these overlaps. Not chosen: only a search skill, which works when somebody remembers to ask; an index of topics, one more place to keep true; and a better duplicate check. Issues 40 and 43.
