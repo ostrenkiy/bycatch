@@ -190,7 +190,11 @@ type Rules struct {
 	AskAfter int           // a session is asked once it has this many items it was not asked about
 	Details  string        // what becomes of a small detail: one of Details
 	Changes  string        // which changes name an item: one of Changes
-	Kinds    []Kind        // in the order of the file
+
+	// OfferAfter is after how many items that went home a grooming is offered; 0 for never, as
+	// in a file that does not say it.
+	OfferAfter int
+	Kinds      []Kind // in the order of the file
 
 	instead map[string]string
 }
@@ -220,6 +224,9 @@ type file struct {
 	Links struct {
 		Changes string `toml:"changes"`
 	} `toml:"links"`
+	Groom struct {
+		OfferAfter int `toml:"offer_after"`
+	} `toml:"groom"`
 	// Which keys a kind can have is said by the list of homes, so they are read one by one.
 	Kinds   map[string]map[string]toml.Primitive `toml:"kinds"`
 	Instead map[string]string                    `toml:"instead"`
@@ -327,7 +334,7 @@ func Parse(text, name string) (*Rules, error) {
 			keys = append(keys[:5], fmt.Sprintf("%d more", n-5))
 		}
 		return nil, bad(shown, "has %s it does not know: %s", plural(n, "a key", "keys"), strings.Join(keys, ", ")).
-			Hint("a kind takes is, home, %s, needs and lifetime; [buffer] takes age_limit and ask_after; [weight] takes details; [links] takes changes", strings.Join(settingKeys, ", "))
+			Hint("a kind takes is, home, %s, needs and lifetime; [buffer] takes age_limit and ask_after; [weight] takes details; [links] takes changes; [groom] takes offer_after", strings.Join(settingKeys, ", "))
 	}
 
 	r := &Rules{File: name, AgeLimit: DefaultAgeLimit, AskAfter: DefaultAskAfter, Details: DefaultDetails, Changes: DefaultChanges, instead: map[string]string{}}
@@ -364,6 +371,12 @@ func Parse(text, name string) (*Rules, error) {
 				Hint("write it as %s = %q", one.key, one.usual)
 		}
 	}
+
+	if n := f.Groom.OfferAfter; n < 0 || n > 10000 {
+		return nil, bad(shown, "offer_after is %d: it is the number of items that went home after which a grooming is offered, or 0 for never", n).
+			Hint("write it as offer_after = 20")
+	}
+	r.OfferAfter = f.Groom.OfferAfter
 
 	// The kinds in the order of the file, which is the order they are listed in.
 	var names []string

@@ -3,6 +3,7 @@ package cli
 import (
 	"fmt"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/ostrenkiy/tq/internal/api"
@@ -88,6 +89,9 @@ func leftText(s loop.State, v leftView) string {
 	for _, u := range s.Undecided {
 		b.WriteString("no home chosen yet for " + u.Words + ": " + u.Record + " records where a person wants them\n")
 	}
+	if s.Groom != nil {
+		b.WriteString(leftGroom(*s.Groom) + "\n")
+	}
 	if titles > 0 {
 		b.WriteString(leftAuthorship + "\n")
 	}
@@ -125,5 +129,22 @@ func leftState(c *Context, cfg *project.Config) (state loop.State, on bool, err 
 		return loop.State{}, false, nil
 	}
 	state, err = l.State(c.Context())
+	state.Groom = l.GroomDue(c.Context(), loopTally(cfg).Read())
 	return state, true, err
+}
+
+// leftGroom is the one line that offers a grooming. The person decides, so it says how to pass
+// their no on as well: an offer that cannot be put off is soon read over.
+func leftGroom(due loop.GroomDue) string {
+	n := plural(due.Items, "item", "items")
+	switch {
+	case due.Place != "":
+		n = fmt.Sprintf("%d stand at one place (%s) and were never groomed", due.Items, due.Place)
+	case due.Since.IsZero():
+		n += " went home from this computer and nothing was groomed yet"
+	default:
+		n += " went home from this computer since " + due.Since.Format(time.DateOnly)
+	}
+	return "grooming: " + n + ". Offer it to the person in one line of your reply; " +
+		brand.Cmd("groom") + " says how, " + brand.Cmd("groom", "--later") + " puts it off"
 }

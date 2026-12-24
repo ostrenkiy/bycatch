@@ -221,6 +221,11 @@ func runSort(c *Context) error {
 	if err != nil {
 		return err
 	}
+	if s := res.Item.Outcome; !res.Already && !c.Bool("undo") && (s == buffer.Sent || s == buffer.Placed) && l.Rules.OfferAfter > 0 {
+		if cfg, err := c.Config(); err == nil {
+			loopTally(cfg).Home(c.Now())
+		}
+	}
 	if c.JSON {
 		return c.PrintJSON(res)
 	}

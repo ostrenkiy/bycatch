@@ -23,13 +23,14 @@ func init() {
 			f.Bool("list", false, "")
 			f.String("count", "", "")
 			f.Bool("applied", false, "")
+			f.Bool("later", false, "")
 		},
 		Run: runGroom,
 	})
 }
 
 const groomHelp = `usage: {cmd} groom [--list | --count FILE [--applied]]
-       {cmd} groom [--limit N] [--check]
+       {cmd} groom --later | [--limit N] [--check]
 
 Where the repository has {rules}: how to groom the places where it
 keeps tasks and notes, for the agent that does it. {cmd} changes none of them.
@@ -38,10 +39,11 @@ keeps tasks and notes, for the agent that does it. {cmd} changes none of them.
   --count FILE   whether every item has one result; FILE is that list with
                  "result", "to" and "why" filled in, or - for stdin
   --applied      after the change: what stays is there, and the rest is gone
+  --later        a person said "not now": the brief offers it again only after
+                 as many new items
 
-For the tracker of {cmd}: what an agent can fix, with the commands that do
-(likely duplicates, tasks without done-when, orphans), then what waits on a
-person. A clean tracker lists nothing.
+For the tracker of {cmd}: what an agent can fix, with the commands that do,
+then what waits on a person. A clean tracker lists nothing.
   --limit N      list at most N findings (default 20)
   --check        exit 7 when there is something an agent can fix. --count
                  exits 7 too when the numbers do not add up
@@ -54,6 +56,9 @@ examples:
 func runGroom(c *Context) error {
 	args := api.GroomArgs{Limit: c.Count("limit")}
 	check := c.Bool("check")
+	if c.Bool("later") {
+		return groomLater(c)
+	}
 	if c.Bool("list") || c.Has("count") || c.Bool("applied") {
 		return groomCount(c)
 	}

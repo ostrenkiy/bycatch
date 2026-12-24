@@ -54,6 +54,11 @@ func groomCount(c *Context) error {
 		return err
 	}
 	counted := loop.CountGroomed(l.Held(c.Context()), results, c.Bool("applied"))
+	if c.Bool("applied") && len(counted.Problems) == 0 && len(results) > 0 {
+		if cfg, err := c.Config(); err == nil {
+			loopTally(cfg).Groomed(c.Now())
+		}
+	}
 	if c.JSON {
 		if err := c.PrintJSON(counted); err != nil {
 			return err
@@ -127,4 +132,34 @@ func groomCountText(n loop.Counted, applied bool) string {
 		b.WriteString("not read: " + readPlain(place) + "\n")
 	}
 	return b.String()
+}
+
+// groomLater passes a person's "not now" on: the count starts anew without a grooming.
+func groomLater(c *Context) error {
+	for _, other := range []string{"list", "count", "applied", "limit", "check"} {
+		if c.Has(other) {
+			return usagef("--later goes alone: it only puts the offer off")
+		}
+	}
+	l, err := c.Loop()
+	if err != nil {
+		return err
+	}
+	if l == nil {
+		return loopOff(c)
+	}
+	cfg, err := c.Config()
+	if err != nil {
+		return err
+	}
+	loopTally(cfg).Later(c.Now())
+	again := "the brief does not offer it in this project"
+	if n := l.Rules.OfferAfter; n > 0 {
+		again = "the brief offers it again after " + plural(n, "new item", "new items")
+	}
+	if c.JSON {
+		return c.PrintJSON(map[string]int{"offer_after": l.Rules.OfferAfter})
+	}
+	c.Printf("+ put off: %s; %s works at any time\n", again, brand.Cmd("groom"))
+	return nil
 }
