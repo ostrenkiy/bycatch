@@ -195,5 +195,6 @@ func addLeftover(c *Context, l *loop.Loop) error {
 	default:
 		c.Printf("+ %s noted, unsorted\n", e.Ref)
 	}
+	c.Hints(e.Hints)
 	return nil
 }

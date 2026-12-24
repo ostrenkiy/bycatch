@@ -799,13 +799,45 @@ The three points the plan left open:
 - **A question is not unsorted, and the brief never flags it.** The brief counts and
   lists the items that wait for a person apart from the unsorted ones, with their age and
   without the age limit. The Stop hook names a question the session noted once, in words
-  of its own: put it to the person in your reply. A session can do nothing else about it.
+  of its own: put it to the person in your reply. A session can do nothing else about it,
+  which nothing enforced until issue 15 (below).
 - **The eight kinds stay for the trial.** They are in the preset and nowhere in the code,
   so cutting one is a deletion in a file. Two things keep the choice cheap for a session:
   an item can be noted without a kind, and `tq sort` lists the kinds with a line each
   whenever an unsorted item has none. A word that is no kind (problem, lesson, status,
   report, 24 in all) is refused with what it becomes. The buffer keeps the kind and the
   outcome of every sorted item, so after the trial the kinds can be counted.
+
+What waits for a person (issue 15, 2026-12-24):
+
+- **A question leaves only with a person's word.** Before, a session could settle one alone:
+  close it, file it as a decision under the person's name, record it as placed, or call it
+  an idea and drop it. Now an agent is refused each of these, with exit 5 as for an answer
+  without a name, and is told how to pass an answer on. A person is not refused, because
+  what they do with a question is their word on it.
+- **An agent passes that word on in one way, `--answer TEXT --owner NAME`, also when the word
+  is "drop it".** The issue suggested that `--done` and `--drop` take `--owner` as well. That
+  would keep a name and lose what was said. With one way the words stay with the item until
+  it is sorted, and whoever sorts it sees when they are worth keeping: "we dropped it in
+  March" is a decision to send home. The price is a second command.
+- **A slip is corrected with `--kind` alone, by the session that noted the item, until the
+  Stop hook has listed it and for ten minutes at most.** Up to the list it was not told to
+  put the question to anyone, and it could as well not have noted it. The issue suggested the
+  list as the only limit, and the list does not always come: a session that was killed is
+  never asked, Codex has no Stop hook, and what is noted while a session goes on at the
+  hook's word is listed a turn later. So who asks and the clock count too. Ten minutes is a
+  guess, one constant in the code: a slip is noticed at once or not at all. `--send` with
+  another kind is refused from the start: a correction is a step of its own, and nothing is
+  filed on the way.
+- **What that leaves open.** In those minutes a session can take its own question back and
+  drop it, also one that a person made of its item just then. And an item that is made a
+  question by mistake after the list needs a person's word to become something else. That
+  mistake costs a question too many and loses nothing. To tell these cases apart the buffer
+  would have to record who made an item a question and when, which is a new schema in the
+  middle of the trial.
+- **The kind stays optional, and a title that ends in "?" gets one hint.** The last character
+  is all that is looked at, so no model is needed, and the session decides. The hint names the
+  kind of the rules file that waits for a person, whatever it is called there.
 
 The command line:
 

@@ -39,7 +39,10 @@ The kind decides the home, so choose by what the item is for:
   nobody committed. Each is added to its file.
 - fact: how something is, where the code does not say it. `tq sort ID --send --to DOC`
   names the doc it belongs in.
-- question: only a person can settle it. It waits in the buffer; put it to them.
+- question: only a person can settle it. It waits in the buffer; put it to them. Only
+  their word takes it out, "drop it" included: `tq sort ID --answer TEXT --owner NAME`
+  makes it a leftover again. The session that noted it can correct its kind until the
+  end of a turn lists it, for ten minutes at most: `tq sort ID --kind KIND`.
 - rule, procedure, plan: no adapter writes these. Put the text where it belongs,
   then record where: `tq sort ID --placed PATH --owner NAME`.
 

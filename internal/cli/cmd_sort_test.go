@@ -14,6 +14,7 @@ import (
 	"github.com/ostrenkiy/tq/internal/loop"
 	"github.com/ostrenkiy/tq/internal/project"
 	"github.com/ostrenkiy/tq/internal/rules"
+	"github.com/ostrenkiy/tq/internal/setup"
 )
 
 // sortCLI is a repository on the loop.
@@ -101,6 +102,63 @@ func TestAddNotesALeftoverOnTheLoop(t *testing.T) {
 	oneJSON(t, x.run("sort", "B-5", "--json").Stdout, &res)
 	if res.Item.Why != "a reason\nof two lines" {
 		t.Errorf("the reason read from stdin: %q", res.Item.Why)
+	}
+}
+
+// Issue 15: "It may never learn that it is one. The kind is optional when an item is noted",
+// and it stays so. A title that ends in a question mark and has no kind gets one hint. It
+// takes nothing but the last character to give it, and the session decides.
+func TestAddHintsThatATitleAsksSomething(t *testing.T) {
+	x := sortCLI(t)
+	hint := func(ref, kind string) string {
+		return "if only a person can settle it, say so: " + brand.Cmd("sort", ref, "--kind", kind)
+	}
+	if out := sortOK(t, x, "add", "Should the export include archived reports?", "--why", "The spec does not say."); out != "+ B-1 noted, unsorted\n  try: "+hint("B-1", "question")+"\n" {
+		t.Errorf("add prints %q", out)
+	}
+	var doc struct {
+		loop.Entry
+		Hints []string `json:"hints"`
+	}
+	r := x.run("add", "Is Go 1.26 still needed?", "--why", "CI time", "--json")
+	oneJSON(t, r.Stdout, &doc)
+	if r.Code != api.ExitOK || doc.Ref != "B-2" || doc.Title != "Is Go 1.26 still needed?" || len(doc.Hints) != 1 || doc.Hints[0] != hint("B-2", "question") {
+		t.Errorf("add --json: exit %d\n%s", r.Code, r.Stdout)
+	}
+	// The command that the hint names does what it says.
+	sortOK(t, x, "sort", "B-1", "--kind", "question")
+	if out := sortOK(t, x, "sort"); !strings.Contains(out, "1 unsorted · 1 waiting for a person") {
+		t.Errorf("after the hint was followed:\n%s", out)
+	}
+
+	// Nothing to say: the kind was given, whichever it is, or the title asks nothing.
+	for _, args := range [][]string{
+		{"add", "Keep the v1 API, or may it break?", "--why", "x", "--kind", "question"},
+		{"add", "Is another build tool worth a look?", "--why", "x", "--kind", "idea"},
+		{"add", "Fix the flaky login test", "--why", "does it fail elsewhere?"},
+		{"add", "Say what ? matches in a path", "--why", "x"},
+	} {
+		if out := sortOK(t, x, args...); strings.Contains(out, "try:") || strings.Count(out, "\n") != 1 {
+			t.Errorf("%v prints\n%s", args, out)
+		}
+		if out := sortOK(t, x, append(args, "--json")...); strings.Contains(out, "hints") {
+			t.Errorf("%v --json prints\n%s", args, out)
+		}
+	}
+
+	// The kind in the hint is the rules file's own: the one whose items wait for a person.
+	// Where no kind does, there is nothing to suggest.
+	for kinds, want := range map[string]string{
+		"[kinds.task]\nhome = \"github-issues\"\n[kinds.ask-ana]\nhome = \"buffer\"\n[kinds.approval]\nhome = \"buffer\"\n": "+ B-1 noted, unsorted\n  try: " + hint("B-1", "ask-ana") + "\n",
+		"[kinds.task]\nhome = \"github-issues\"\n": "+ B-1 noted, unsorted\n",
+	} {
+		own := newTestCLI(t)
+		if err := os.WriteFile(rules.Path(own.Dir), []byte(kinds), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if out := sortOK(t, own, "add", "Is Go 1.26 still needed?", "--why", "CI time"); out != want {
+			t.Errorf("with the kinds\n%sadd prints %q, want %q", kinds, out, want)
+		}
 	}
 }
 
@@ -359,6 +417,109 @@ func TestSortAnswer(t *testing.T) {
 	sortOK(t, x, "sort", "B-2", "--answer", "yes", "--owner", "lin")
 	if out := sortOK(t, x, "sort", "B-2", "--kind", "fact"); out != "+ B-2 is a fact\n" {
 		t.Errorf("--kind fact prints %q", out)
+	}
+}
+
+// sortAs makes the command lines that follow those of a person.
+func sortAs(x *testCLI, person string) {
+	x.Env[project.EnvActor], x.Env[project.EnvActorKind] = person, api.KindPerson
+}
+
+// sortEndTurn runs the stop hook at the end of a turn that left something behind.
+func sortEndTurn(t *testing.T, x *testCLI) {
+	t.Helper()
+	x.Stdin = leftHookInput(t, x, map[string]any{"hook_event_name": "Stop", "stop_hook_active": false})
+	if out := sortOK(t, x, "hook", "stop", "--harness", "claude-code"); out == "" {
+		t.Fatal("the end of the turn lists nothing")
+	}
+}
+
+// Issue 15: "tq sort B-1 --drop and --done work on a question that nobody has answered",
+// "--send --kind decision --owner NAME files the open question as a decision", "and --kind idea
+// ends the waiting, after which --drop works". An agent gets exit 5 for each, and is told how
+// to pass a person's word on. To a person each does what it says.
+func TestSortLeavesAQuestionToItsPerson(t *testing.T) {
+	passOn := "\n  try: ask the person; then pass their answer on with the name of who gave it: " + brand.Cmd("sort", "B-1", "--answer", `"..."`, "--owner", "NAME") + "\n"
+	for _, way := range [][]string{
+		{"--done"},
+		{"--drop"},
+		{"--send", "--kind", "decision", "--owner", "ana"},
+		{"--placed", "https://wiki.example.test/rules", "--kind", "rule", "--owner", "ana"},
+		{"--kind", "idea"},
+	} {
+		t.Run(strings.Join(way, " "), func(t *testing.T) {
+			x := sortCLI(t)
+			sortOK(t, x, "add", "May we drop Windows 10?", "--why", "Two users.", "--kind", "question")
+			sortEndTurn(t, x)
+			command := append([]string{"sort", "B-1"}, way...)
+
+			r := x.run(command...)
+			if r.Code != api.ExitRefused || r.Stdout != "" || !strings.HasPrefix(r.Stderr, "error: B-1 waits for a person") || !strings.Contains(r.Stderr, passOn) {
+				t.Errorf("an agent: exit %d\n--- stdout\n%s--- stderr\n%s", r.Code, r.Stdout, r.Stderr)
+			}
+			if e := sortFails(t, x, api.ExitRefused, "B-1 waits for a person", command...); e.Code != api.CodeRefused {
+				t.Errorf("the error is of class %s", e.Code)
+			}
+			// The question is where it was, with all that was said of it, and nothing was filed.
+			if out := sortOK(t, x, "sort"); !strings.Contains(out, "0 unsorted · 1 waiting for a person") ||
+				!strings.Contains(out, `question  "May we drop Windows 10?"`) || !strings.Contains(out, "why: Two users.") {
+				t.Errorf("the buffer after the refusal:\n%s", out)
+			}
+			if len(x.Homes) != 0 {
+				t.Errorf("a home was asked: %v", x.Homes)
+			}
+
+			sortAs(x, "ana")
+			if out := sortOK(t, x, command...); !strings.HasPrefix(out, "+ B-1 ") {
+				t.Errorf("a person: %q", out)
+			}
+			if out := sortOK(t, x, "sort"); !strings.Contains(out, "0 waiting for a person") {
+				t.Errorf("the buffer after the person's word:\n%s", out)
+			}
+		})
+	}
+}
+
+// The way on that the refusal names, for the person who says that it may go: that is an
+// answer too, and after it the item is dropped like any leftover.
+func TestSortDropsAQuestionOnceThePersonSaidSo(t *testing.T) {
+	x := sortCLI(t)
+	sortOK(t, x, "add", "May I delete the old bucket?", "--why", "It costs 40 a month.", "--kind", "question")
+	want := "error: B-1 waits for a person, and only a person's word takes it out of the buffer\n" +
+		"  try: ask the person; then pass their answer on with the name of who gave it: " + brand.Cmd("sort", "B-1", "--answer", `"..."`, "--owner", "NAME") + "\n" +
+		"  try: \"drop it\" is an answer too: with it the item is a leftover again, to sort like any other\n"
+	if r := x.run("sort", "B-1", "--drop"); r.Code != api.ExitRefused || r.Stderr != want {
+		t.Errorf("exit %d\n%s\nwant:\n%s", r.Code, r.Stderr, want)
+	}
+	sortOK(t, x, "sort", "B-1", "--answer", "drop it, somebody else has done that", "--owner", "ana")
+	if out := sortOK(t, x, "sort", "B-1", "--drop"); out != "+ B-1 dropped\n" {
+		t.Errorf("--drop after the answer prints %q", out)
+	}
+
+	// A question by mistake is none, and the session says so before its turn ends.
+	sortOK(t, x, "add", "Fix the flaky login test", "--why", "it fails about one run in ten", "--kind", "question")
+	if out := sortOK(t, x, "sort", "B-2", "--kind", "task"); out != "+ B-2 is a task\n" {
+		t.Errorf("--kind task prints %q", out)
+	}
+	if out := sortOK(t, x, "sort"); !strings.Contains(out, "1 unsorted · 0 waiting for a person") {
+		t.Errorf("the buffer after the correction:\n%s", out)
+	}
+}
+
+// Issue 15: "The help of `sort` and the skill say the same." A session reads the one or the
+// other, so what they say of a question they say in the same words.
+func TestHelpAndSkillSayTheSameOfAQuestion(t *testing.T) {
+	for what, text := range map[string]string{"the help of sort": commandHelp(registry["sort"]), "the skill": setup.LoopSkillText()} {
+		for _, same := range []string{
+			"nly their word takes it out",
+			"--answer",
+			"--owner NAME",
+			"The session that noted it can correct its kind until the end of a turn lists it, for ten minutes at most",
+		} {
+			if !strings.Contains(flat(text), same) {
+				t.Errorf("%s does not say %q:\n%s", what, same, text)
+			}
+		}
 	}
 }
 

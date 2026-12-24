@@ -122,40 +122,62 @@ type NoteArgs struct {
 	DoneWhen string // optional
 }
 
+// Noted is a leftover as it was noted, and what there is to say about it at once.
+type Noted struct {
+	Entry
+	Hints []string `json:"hints,omitempty"`
+}
+
 // Note puts a leftover into the buffer.
-func (l *Loop) Note(ctx context.Context, a NoteArgs) (Entry, error) {
+func (l *Loop) Note(ctx context.Context, a NoteArgs) (Noted, error) {
 	title, err := oneLine("title", a.Title, MaxTitle)
 	if err != nil {
-		return Entry{}, err.Hint("the title says what it is in one line; the rest goes in --why")
+		return Noted{}, err.Hint("the title says what it is in one line; the rest goes in --why")
 	}
 	if title == "" {
-		return Entry{}, api.Errorf(api.CodeUsage, "the title is empty")
+		return Noted{}, api.Errorf(api.CodeUsage, "the title is empty")
 	}
 	why, err := text("reason", a.Why, MaxWhy)
 	if err != nil {
-		return Entry{}, err
+		return Noted{}, err
 	}
 	if why == "" {
-		return Entry{}, api.Errorf(api.CodeUsage, "a leftover is noted with its reason: without it nobody can tell later whether it is worth keeping").
+		return Noted{}, api.Errorf(api.CodeUsage, "a leftover is noted with its reason: without it nobody can tell later whether it is worth keeping").
 			Hint("%s", brand.Cmd("add", shellQuote(title), "--why", `"..."`))
 	}
 	doneWhen, err := text("done-when", a.DoneWhen, MaxDoneWhen)
 	if err != nil {
-		return Entry{}, err
+		return Noted{}, err
 	}
 	n := buffer.Note{Title: title, Why: why, DoneWhen: doneWhen, Actor: l.Who.Actor, Session: l.Who.Session, At: l.Now}
 	if strings.TrimSpace(a.Kind) != "" {
 		k, ok := l.Rules.Kind(a.Kind)
 		if !ok {
-			return Entry{}, l.Rules.NotAKind(a.Kind)
+			return Noted{}, l.Rules.NotAKind(a.Kind)
 		}
 		n.Kind, n.Waits = k.Name, k.Home == rules.HomeBuffer
 	}
 	it, addErr := l.Buffer.Add(ctx, n)
 	if addErr != nil {
-		return Entry{}, addErr
+		return Noted{}, addErr
 	}
-	return l.entry(it), nil
+	return Noted{Entry: l.entry(it), Hints: l.asksSomething(it)}, nil
+}
+
+// asksSomething is the hint for an item without a kind whose title ends in a question mark.
+// Sorted as an ordinary leftover it is done, sent home or dropped, and never put to the
+// person it may be for. The last character is all that is looked at: whether it is a question
+// for a person is still said by whoever calls.
+func (l *Loop) asksSomething(it buffer.Item) []string {
+	if it.Kind != "" || !strings.HasSuffix(it.Title, "?") {
+		return nil
+	}
+	for _, k := range l.Rules.Kinds {
+		if k.Home == rules.HomeBuffer {
+			return []string{"if only a person can settle it, say so: " + brand.Cmd("sort", it.Ref, "--kind", k.Name)}
+		}
+	}
+	return nil
 }
 
 // Result is what sorting an item came to.
@@ -206,6 +228,50 @@ func left(it buffer.Item) string {
 	}
 }
 
+// refuse is the error of an agent that would settle by itself what waits for a person. The
+// way on is always the same: to ask, and to pass the answer on.
+func refuse(it buffer.Item, why string) *api.Error {
+	return api.Errorf(api.CodeRefused, "%s waits for a person%s", it.Ref, why).
+		Hint("ask the person; then pass their answer on with the name of who gave it: %s", brand.Cmd("sort", it.Ref, "--answer", `"..."`, "--owner", "NAME"))
+}
+
+// guard keeps an item that waits for a person from an agent. Whatever would end the waiting
+// asks here first: the item leaves the buffer, or it becomes something that waits for nobody.
+//
+// A person is not refused, because what they do with a question is their word on it. An
+// agent has one way to pass a person's word on, which is Answer: it keeps what they said and
+// who said it, and leaves an ordinary leftover to sort.
+func (l *Loop) guard(it buffer.Item, why string) error {
+	if !it.Waits || l.Who.Kind == api.KindPerson {
+		return nil
+	}
+	return refuse(it, why).
+		Hint(`"drop it" is an answer too: with it the item is a leftover again, to sort like any other`)
+}
+
+// What guard says of the two ways to end the waiting.
+const (
+	guardLeaves = ", and only a person's word takes it out of the buffer"
+	guardKind   = ": only the session that noted it can correct its kind, until the end of a turn lists it, for ten minutes at most"
+)
+
+// slipTime is how long a session can take back a kind that was given by mistake (ownSlip). A
+// slip is noticed at once or not at all.
+const slipTime = 10 * time.Minute
+
+// ownSlip reports whether the caller can still take back a kind that was given by mistake: it
+// is the session that noted the item, which it could as well not have done. That ends when the
+// end of a turn lists the item, because from there on the session has been told to put it to
+// the person, and when a person has answered it.
+//
+// The list alone would not do. Only the session that noted an item is ever asked about it, so
+// the question of a session that was killed is never listed, and every later session could
+// change it. In a harness without a Stop hook nothing is, and what a session notes while it
+// goes on at the hook's word is listed a turn later: so the clock ends it as well.
+func (l *Loop) ownSlip(it buffer.Item) bool {
+	return it.Session == l.Who.Session && it.AskedAt.IsZero() && it.Answer == "" && l.Now.Sub(it.NotedAt) < slipTime
+}
+
 // close takes an item out of the buffer one of the plain ways.
 func (l *Loop) close(ctx context.Context, id int64, outcome, pointer string) (Result, error) {
 	it, err := l.get(ctx, id)
@@ -214,6 +280,9 @@ func (l *Loop) close(ctx context.Context, id int64, outcome, pointer string) (Re
 	}
 	if !it.Open() {
 		return gone(it, outcome)
+	}
+	if err := l.guard(it, guardLeaves); err != nil {
+		return Result{}, err
 	}
 	sorted, err := l.Buffer.Sort(ctx, id, buffer.Sorting{Outcome: outcome, Pointer: pointer, At: l.Now})
 	var before *buffer.SortedError
@@ -238,7 +307,8 @@ func (l *Loop) Drop(ctx context.Context, id int64) (Result, error) {
 }
 
 // SetKind says what an item is, without sorting it. A kind that waits for a person
-// (a question) is thereby settled as far as a session can settle it.
+// (a question) is thereby settled as far as a session can settle it: every session may give
+// an item such a kind, and to take it away again is a person's, but for a slip (ownSlip).
 func (l *Loop) SetKind(ctx context.Context, id int64, kind string) (Result, error) {
 	it, err := l.get(ctx, id)
 	if err != nil {
@@ -253,6 +323,11 @@ func (l *Loop) SetKind(ctx context.Context, id int64, kind string) (Result, erro
 		return Result{}, l.Rules.NotAKind(kind)
 	}
 	waits := k.Home == rules.HomeBuffer
+	if !waits && !l.ownSlip(it) {
+		if err := l.guard(it, guardKind); err != nil {
+			return Result{}, err
+		}
+	}
 	it, err = l.Buffer.Update(ctx, id, buffer.Change{Kind: &k.Name, Waits: &waits})
 	if err != nil {
 		return Result{}, sortedSince(err)
@@ -296,6 +371,14 @@ func (l *Loop) shape(ctx context.Context, it buffer.Item, a SendArgs) (buffer.It
 	if !ok {
 		return it, rules.Kind{}, l.Rules.NotAKind(name)
 	}
+	waits := k.Home == rules.HomeBuffer
+	if !waits {
+		// Before anything is written: what was said is kept also when the send fails, and a
+		// kind that waits for nobody would have ended the waiting by then.
+		if err := l.guard(it, guardLeaves); err != nil {
+			return it, k, err
+		}
+	}
 	owner, err := oneLine("owner", a.Owner, MaxOwner)
 	if err != nil {
 		return it, k, err
@@ -312,7 +395,6 @@ func (l *Loop) shape(ctx context.Context, it buffer.Item, a SendArgs) (buffer.It
 		}
 	}
 
-	waits := k.Home == rules.HomeBuffer
 	ch := buffer.Change{Kind: &k.Name, Waits: &waits}
 	if owner != "" {
 		ch.Owner = &owner
@@ -470,6 +552,9 @@ func (l *Loop) Placed(ctx context.Context, id int64, where string, a SendArgs) (
 		}
 		return gone(it, buffer.Placed)
 	}
+	if err := l.guard(it, guardLeaves); err != nil {
+		return Result{}, err
+	}
 	it, k, err := l.shape(ctx, it, a)
 	if err != nil {
 		return Result{}, err
@@ -540,8 +625,7 @@ func (l *Loop) Answer(ctx context.Context, id int64, answer, by string) (Result,
 	if by == "" {
 		if l.Who.Kind != api.KindPerson {
 			// An answer is a person's. A session that passes one on says whose it is.
-			return Result{}, api.Errorf(api.CodeRefused, "%s waits for a person, and the answer has to be a person's", it.Ref).
-				Hint("ask the person; then pass their answer on with the name of who gave it: %s", brand.Cmd("sort", it.Ref, "--answer", `"..."`, "--owner", "NAME"))
+			return Result{}, refuse(it, ", and the answer has to be a person's")
 		}
 		by = l.Who.Actor
 	}
