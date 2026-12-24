@@ -136,15 +136,15 @@ up, and a Windows machine with Smart App Control on. To close: the test with fri
 
 **Codex on the loop: run on Windows by script, not by a person.** On 2026-12-24 the Codex of the
 desktop app (0.167.0-alpha.4.1, windows/amd64) ran in scratch repositories on the loop, with
-`--dangerously-bypass-hook-trust`. With its real model it read the skill, noted a leftover and sorted
-it into a file without being asked; `tq sort` was allowed there by a rule, in place of a person's
-yes. With a stand-in for the model, which stopped without sorting, the Stop hook asked once and Codex
-went on. Without such a rule `tq sort` fails: on Windows the sandbox lets no program open the user's
-own folder, so every tq command that stays inside it fails with "Access is denied", a `tq add` that is
-joined with another command included. The error then says to ask for the command to run outside the
-sandbox, on its own. Not seen: the trust given through `/hooks`, Codex asking a
-person to let `tq sort` out, and any of this on macOS or Linux. To close: one interactive session on a
-Mac.
+`--dangerously-bypass-hook-trust`. With its real model it read the skill, noted a leftover and
+sorted it into a file without being asked; `tq sort` was allowed there by a rule, in place of a
+person's yes. With a stand-in for the model, which stopped without sorting, the Stop hook asked
+once and Codex went on. Without such a rule `tq sort` fails: on Windows the sandbox lets no
+program open the user's own folder, so every tq command that stays inside it fails with "Access is
+denied", a `tq add` that is joined with another command included. The error then says to ask for
+the command to run outside the sandbox, on its own. Not seen: the trust given through `/hooks`,
+Codex asking a person to let `tq sort` out, and any of this on macOS or Linux. To close: one
+interactive session on a Mac.
 
 **One harness started from inside another is taken for the outer one.** A first attempt at
 the Codex run was started from a shell inside a Claude Code session; the Claude Code
