@@ -54,7 +54,8 @@ the person decides. {cmd} has not read these places, so this is no sign that the
 where things are kept
 {kinds}
 1. Take what was asked for: a document, a topic, or everything. Read all of it, with your own tools.
-   If an earlier proposal still waits for an answer, bring that one up instead.
+   If an earlier proposal still waits for an answer, bring that one up instead. For tasks,
+   {cmd} health names old, vague and repeated ones: places to look first, and no verdicts.
 2. Ask first what changed around the project: a plan put off, a user gone, a part replaced. One such
    change can settle many items. Ask the person one question about it if the answer moves many.
 3. Give every item one result:

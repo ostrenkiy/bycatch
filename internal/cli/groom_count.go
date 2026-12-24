@@ -2,19 +2,13 @@ package cli
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
-	"io/fs"
-	"os"
 	"strings"
 
 	"github.com/ostrenkiy/tq/internal/api"
 	"github.com/ostrenkiy/tq/internal/brand"
 	"github.com/ostrenkiy/tq/internal/loop"
 )
-
-// groomFileMost is the largest file of results that is read: about 40,000 items.
-const groomFileMost = 16 << 20
 
 // groomCount is `groom --list` and `groom --count`: what the homes hold, and whether the
 // results of a grooming account for all of it.
@@ -76,26 +70,9 @@ func groomCount(c *Context) error {
 // groomRead reads the file of results: a line of JSON for each item. Lines that start with # are
 // notes, as --list writes them.
 func groomRead(c *Context, name string) ([]loop.Groomed, error) {
-	var text string
-	if name == "-" {
-		text = c.stdinText("results")
-		if err := c.Err(); err != nil {
-			return nil, err
-		}
-	} else {
-		info, err := os.Stat(c.Path(name))
-		switch {
-		case errors.Is(err, fs.ErrNotExist):
-			return nil, api.Errorf(api.CodeNotFound, "there is no file %s", quote(name)).
-				Hint("%s > FILE writes one to fill in", brand.Cmd("groom", "--list"))
-		case err != nil || !info.Mode().IsRegular() || info.Size() > groomFileMost:
-			return nil, usagef("%s is no file of results that can be read", quote(name))
-		}
-		b, err := os.ReadFile(c.Path(name))
-		if err != nil {
-			return nil, usagef("%s cannot be read: %v", quote(name), err)
-		}
-		text = strings.TrimPrefix(string(b), "\ufeff")
+	text, err := listText(c, name, "list of results", brand.Cmd("groom", "--list")+" > FILE writes one to fill in")
+	if err != nil {
+		return nil, err
 	}
 	var out []loop.Groomed
 	for i, line := range strings.Split(text, "\n") {

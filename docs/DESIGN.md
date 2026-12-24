@@ -682,7 +682,7 @@ also accepted before it. Every command takes `--json` and `--help`. List command
 | `answer` | `Q TEXT [--for PERSON] [--withdraw]` |
 | `ready` | `[--limit N] [--label L]…` |
 | `groom` | `[--list] [--count FILE] [--applied] [--limit N] [--check]` |
-| `health` | `[DIR] [--store NAME] [--as-of DATE] [--limit N] [--explain]` |
+| `health` | `[DIR] [--online] [--from FILE] [--store NAME] [--as-of DATE] [--limit N] [--explain]` |
 | `digest` | `[--since DURATION] [--limit N] [--push]` |
 | `query` | `SQL [--limit N]` |
 | `export` | (no arguments) |
@@ -1568,6 +1568,33 @@ does not add up.
   without a prompt; it sends nothing of an item out and says that the titles are other people's text.
 
 Not built yet: that the brief offers grooming, and that it is prepared on a schedule.
+
+### Checks of the tasks in their homes
+
+On the loop `tq health` checks the tasks where the rules file says they are (issue 22). It used to read the
+tracker of tq, which is empty there, and gave 100 out of 100. The checks and the score are the ones of
+`docs/tracker.md`, "Backlog health check", and they know items only: `health.FromHome` makes them of what a
+home tells, so no check knows which home it was.
+
+| Where the tasks are | What `tq health` does |
+| --- | --- |
+| a home that tq reads on this machine, such as a file | checks them |
+| a tracker that tq can read | no score, exit 6, and how to ask for it: `--online`. Nothing goes over the network unasked |
+| a home that only the agent reaches | no score, exit 6. The agent brings the list with its own tools: `--from FILE`, a line of JSON for each open item (`home.Told`) |
+| no home chosen | no score, exit 6 |
+
+- Only kinds that need a done-when are read. A decision that is a year old is no untouched work. An item of
+  another kind that lies in the same place, such as an idea, is not asked when it is done.
+- **What was not read is "not checked", with the reason,** and stays out of the score: links and priorities
+  everywhere, and stalled where no item says when it changed. A score of a part would read as one of all, so
+  one place that cannot be read means no score.
+- `home.Teller` is what a home implements to be checked. Its notes say what a reader has to know: that
+  comments and bots renew the date of an issue, that ages in a file count from the day in the title, that the
+  list was cut off.
+- GitHub is asked by REST alone, a page of 100 at a time and 1,000 at most, so it works in Claude's cloud
+  sessions too.
+- The titles come from the tracker, where strangers may write. They are printed on one line and cut, as
+  everywhere.
 
 ### An item and its change
 

@@ -28,6 +28,8 @@ func init() {
 		Help:    healthHelp,
 		Flags: func(f *pflag.FlagSet) {
 			f.String("store", "", "")
+			f.Bool("online", false, "")
+			f.String("from", "", "")
 			f.String("as-of", "", "")
 			f.Int("limit", 0, "")
 			f.Bool("explain", false, "")
@@ -36,29 +38,28 @@ func init() {
 	})
 }
 
-const healthHelp = `usage: {cmd} health [DIR] [--store NAME] [--as-of DATE] [--limit N] [--explain]
+const healthHelp = `usage: {cmd} health [DIR] [--online] [--from FILE] [--store NAME]
+                [--as-of DATE] [--limit N] [--explain]
 
-A linter for backlogs that coding agents write to. Reads the backlog of the
-repository in DIR (default: here), changes nothing, and prints a score from
-0 to 100 with the findings that matter most:
-  likely duplicates   two open items that look like the same work
-  no criteria         an open item with nothing checkable that says when done
-  vague               a title with no body, or too little to act on
-  untouched           open and unchanged for 30 days or more
-  stalled             in progress and unchanged for 14 days or more
-  broken links        a parent or dependency that is gone or canceled
-  priority-pile-up    too large a share of open items at the top priority
-Needs no setup; reads Backlog.md folders, Beads exports and {cmd} stores;
-no model call, no network call. Findings are likely, not certain.
+A linter for backlogs that coding agents write to. Changes nothing, and prints a
+score from 0 to 100 with the findings that matter most: likely duplicates, no
+criteria, vague, untouched for 30 days, stalled for 14, broken links, too many
+at the top priority. They are likely, not certain.
+Reads the tasks where {rules} says they are kept, else the Backlog.md
+folder, Beads export or {cmd} store in DIR (default: here) or above it.
 
+  --online       ask a tracker that {cmd} can read. Without it nothing goes
+                 over the network, and a tracker gets no score
+  --from FILE    check a list that you bring from any other tool, or - for
+                 stdin: a line of JSON for each open item with place, title,
+                 text, done_when, active, created and updated
   --store NAME   backlog.md, beads or {cmd}, when a repository has several
   --as-of DATE   count ages to this day (YYYY-MM-DD) instead of today
   --limit N      show the N most important findings (default 5)
   --explain      print the score formula and the rules, and read nothing
 
 examples:
-  {cmd} health
-  {cmd} health ../other-repo --json
+  {cmd} health --online
 `
 
 // healthAdapters are the stores the check can read, in the order they are looked for.
@@ -91,18 +92,15 @@ func runHealth(c *Context) error {
 		return nil
 	}
 
-	adapter, at, err := healthFind(c, dir, storeName)
+	b, err := healthLoad(c, dir, storeName)
 	if err != nil {
 		return err
 	}
-	b, err := adapter.Load(c.Context(), at)
+	rep, err := health.Check(c.Context(), &b.Backlog, health.Options{Now: now, Top: limit})
 	if err != nil {
 		return healthError(err)
 	}
-	rep, err := health.Check(c.Context(), b, health.Options{Now: now, Top: limit})
-	if err != nil {
-		return healthError(err)
-	}
+	rep.Notes = append(rep.Notes, b.notes...)
 	if c.JSON {
 		return c.PrintJSON(rep)
 	}
@@ -255,7 +253,11 @@ func healthText(rep *health.Report) string {
 	b.WriteString(padRight("", label) + "findings   open items   points lost\n")
 	for _, k := range rep.Kinds {
 		if !k.Checked {
-			b.WriteString(padRight(healthLabel(k.Kind), label) + "not checked: the store records no dates\n")
+			why := k.Why
+			if why == "" {
+				why = "the store records no dates"
+			}
+			b.WriteString(padRight(healthLabel(k.Kind), label) + "not checked: " + why + "\n")
 			continue
 		}
 		fmt.Fprintf(&b, "%s%8d   %4d  %3.0f%%   %5.1f of %d\n", padRight(healthLabel(k.Kind), label),

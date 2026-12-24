@@ -10,6 +10,9 @@ has to be there before the version is tagged.
   no longer reports a repository with `.tq.rules.toml` as clean.
 - When an agent grooms, tq counts: `tq groom --list` and `--count` find every item that the agent forgot, and
   what went missing in the change.
+- `tq health` checks the tasks where your project keeps them. A file is read at once, GitHub Issues with
+  `--online`, and a list from any other tool with `--from FILE`. It gives no score for what it did not read;
+  before, it gave 100 out of 100 there.
 - `tq add --help` and `tq prime --help` describe the inbox. In a project that uses the task tracker they
   describe the tracker, as before.
 

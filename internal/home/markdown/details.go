@@ -286,19 +286,7 @@ func (t text) link(r region, name string) (content string, changed bool) {
 // Entries implements home.Reader: the entries of the home's own file. A home without one has
 // nothing to look through before an item names its doc.
 func (h *Home) Entries(ctx context.Context) ([]home.Entry, error) {
-	file, _ := home.SplitDoc(h.Path)
-	if file == "" || home.CheckDoc(file) != "" {
-		return nil, nil
-	}
-	if err := home.Reachable(ctx); err != nil {
-		return nil, err
-	}
-	root, err := os.OpenRoot(h.Root)
-	if err != nil {
-		return nil, home.Unreached("the repository at %s cannot be opened: %v", h.Root, reason(err))
-	}
-	defer root.Close()
-	content, _, _, err := read(root, file)
+	content, file, err := h.content(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -309,24 +297,26 @@ func (h *Home) Entries(ctx context.Context) ([]home.Entry, error) {
 // Unread counts the lines of the file that may be items and that Entries does not list: list
 // items without a bold title, and rows of tables. Whoever counts what is there has to know.
 func (h *Home) Unread(ctx context.Context) (int, error) {
-	file, _ := home.SplitDoc(h.Path)
+	_, unread, err := h.lines(ctx)
+	return unread, err
+}
+
+// content reads the file of the home; without one, and without a file, it is empty.
+func (h *Home) content(ctx context.Context) (content, file string, err error) {
+	file, _ = home.SplitDoc(h.Path)
 	if file == "" || home.CheckDoc(file) != "" {
-		return 0, nil
+		return "", "", nil
 	}
 	if err := home.Reachable(ctx); err != nil {
-		return 0, err
+		return "", "", err
 	}
 	root, err := os.OpenRoot(h.Root)
 	if err != nil {
-		return 0, home.Unreached("the repository at %s cannot be opened: %v", h.Root, reason(err))
+		return "", "", home.Unreached("the repository at %s cannot be opened: %v", h.Root, reason(err))
 	}
 	defer root.Close()
-	content, _, _, err := read(root, file)
-	if err != nil {
-		return 0, err
-	}
-	_, unread := entriesOf(file, split(content).lines)
-	return unread, nil
+	content, _, _, err = read(root, file)
+	return content, file, err
 }
 
 // titleLines is over how many lines a bold title may be wrapped.
