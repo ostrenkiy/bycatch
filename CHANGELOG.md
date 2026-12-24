@@ -10,6 +10,9 @@ has to be there before the version is tagged.
   no longer reports a repository with `.tq.rules.toml` as clean.
 - `tq add --help` and `tq prime --help` describe the inbox. In a project that uses the task tracker they
   describe the tracker, as before.
+- `tq hook ... --below` gives the brief and the question about leftovers to a session that starts in the
+  folder above your repositories, as the threads of a Claude project do. It is meant for a cloud machine
+  that holds only repositories you chose.
 
 ## v0.2.0 (2026-12-24)
 
