@@ -6,6 +6,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/ostrenkiy/tq/internal/brand"
+	"github.com/ostrenkiy/tq/internal/rules"
 )
 
 // The size every help text has to fit: one screen.
@@ -36,9 +37,25 @@ func expand(s string) string {
 
 // commandHelp is what `<command> --help` prints: the command's own text, then one line
 // for the flags every command has.
-func commandHelp(cmd *Command) string {
-	text := strings.TrimRight(expand(cmd.Help), "\n") + "\n"
+func commandHelp(cmd *Command) string { return helpText(cmd.Help) }
+
+func helpText(help string) string {
+	text := strings.TrimRight(expand(help), "\n") + "\n"
 	return text + "also: --json (prints one JSON document instead of text), --help\n"
+}
+
+// helpHere is the help of a command where it is asked for: the loop's, unless this is a
+// project that uses the tracker. Where there is no project yet the loop is what a new one
+// gets. Only the configuration is read and whether the rules file is there: help opens no
+// store, and it never fails.
+func helpHere(c *Context) string {
+	if c.Cmd.LoopHelp == "" {
+		return commandHelp(c.Cmd)
+	}
+	if cfg, err := c.Config(); err == nil && !rules.Exists(cfg.Root) {
+		return commandHelp(c.Cmd)
+	}
+	return helpText(c.Cmd.LoopHelp)
 }
 
 // rootHelp lists every command with its one-line summary, on one screen. The screen is

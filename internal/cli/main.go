@@ -327,7 +327,7 @@ func (a *App) runCommand(ctx context.Context, cmd *Command, args []string, out *
 	out.setJSON(p.json)
 	c.JSON = p.json
 	if p.help {
-		return a.help(out, cmd.Name, commandHelp(cmd))
+		return a.help(out, cmd.Name, helpHere(c))
 	}
 	if p.err != nil {
 		return a.fail(out, stderr, cmd, p.err)

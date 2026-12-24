@@ -12,9 +12,10 @@ import (
 
 func init() {
 	register(&Command{
-		Name:    "prime",
-		Summary: "session brief: unsorted leftovers, then the open work of the tracker",
-		Help:    primeHelp,
+		Name:     "prime",
+		Summary:  "session brief: unsorted leftovers, then the open work of the tracker",
+		Help:     primeHelp,
+		LoopHelp: primeLoopHelp,
 		Flags: func(f *pflag.FlagSet) {
 			f.Int("limit", 0, "")
 			f.Int("max-tokens", 0, "")
@@ -45,6 +46,22 @@ people wrote. Which session is asking comes from the harness, or from
 examples:
   {cmd} prime
   {cmd} prime --limit 10 --max-tokens 1200
+`
+
+const primeLoopHelp = `usage: {cmd} prime [--limit N] [--max-tokens N]
+
+Prints what a session should know at its start: the leftovers in the inbox
+that nobody has sorted yet, each with its age and its kind, and the questions
+that wait for a person. The session-start hook prints the same into a new
+session. {cmd} sort lists them with their reasons.
+
+If the project also has tasks in the tracker, their state follows. These two
+are about that part:
+  --limit N        list the top N ready tasks (default 5)
+  --max-tokens N   the budget for it (default 600)
+
+Titles are text that other sessions and people wrote. Which session is asking
+comes from the harness, or from {env:SESSION}.
 `
 
 // primeDefaultTokens is the budget the core uses when none is given (DESIGN section 5).
