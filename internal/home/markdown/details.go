@@ -299,7 +299,8 @@ func (h *Home) Entries(ctx context.Context) ([]home.Entry, error) {
 	}
 	defer root.Close()
 	if home.IsFolder(file) {
-		return filesIn(ctx, root, strings.TrimSuffix(file, "/"))
+		entries, _, err := filesIn(ctx, root, strings.TrimSuffix(file, "/"))
+		return entries, err
 	}
 	content, _, _, err := read(root, file)
 	if err != nil {
@@ -310,10 +311,10 @@ func (h *Home) Entries(ctx context.Context) ([]home.Entry, error) {
 }
 
 // Unread counts the lines of the file that may be items and that Entries does not list: list
-// items without a bold title, and rows of tables. Whoever counts what is there has to know.
+// items without a bold title, and rows of tables; in a folder what filesIn leaves out. Whoever counts what is there has to know.
 func (h *Home) Unread(ctx context.Context) (int, error) {
 	file, _ := home.SplitDoc(h.Path)
-	if file == "" || home.CheckDoc(file) != "" {
+	if file == "" || home.CheckPlace(file) != "" {
 		return 0, nil
 	}
 	if err := home.Reachable(ctx); err != nil {
@@ -324,6 +325,10 @@ func (h *Home) Unread(ctx context.Context) (int, error) {
 		return 0, home.Unreached("the repository at %s cannot be opened: %v", h.Root, reason(err))
 	}
 	defer root.Close()
+	if home.IsFolder(file) {
+		_, unread, err := filesIn(ctx, root, strings.TrimSuffix(file, "/"))
+		return unread, err
+	}
 	content, _, _, err := read(root, file)
 	if err != nil {
 		return 0, err
