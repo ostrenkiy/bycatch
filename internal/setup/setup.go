@@ -802,9 +802,11 @@ func (r *run) planClaudeSettings(project string, loop bool) {
 
 // planRulesLeft reports the Codex rule file of an earlier run that a run with --no-allow
 // finds. The option writes no such file and deletes none, so the file goes on allowing
-// what it allows, and a report that did not list it would read as if nothing did. The
-// path is only looked at: this run has nothing to do there, so whatever else stands on
-// it, a link or a directory, is neither read nor a reason to stop.
+// what it allows, and a report that did not list it would read as if nothing did. Whether
+// it is from an earlier run is read and not assumed: a repository can bring a file of that
+// name which allows something else. This run has nothing to do there, so a link or a
+// directory on the path is not reported, and a file that cannot be read is no reason to
+// stop.
 func (r *run) planRulesLeft(project string) {
 	if r.err != nil {
 		return
@@ -813,9 +815,26 @@ func (r *run) planRulesLeft(project string) {
 	if err != nil || link != "" || info == nil || !info.Mode().IsRegular() {
 		return
 	}
+	const stays = "--no-allow writes no such file and deletes none"
+	f, err := r.peek(codexRulesPath(), owned)
+	if err != nil || !f.exists {
+		why := unread()
+		if err != nil {
+			why = "it could not be read (" + plain(reason(err)) + ")"
+		}
+		r.report(codexRulesPath(), ActionUnchanged, fmt.Sprintf(
+			"%s, so what it lets Codex run outside its sandbox without asking is not known: look at it yourself before the project is trusted. %s", why, stays))
+		return
+	}
+	// Git can check the file out with the line ends of Windows.
+	if strings.ReplaceAll(string(f.data), "\r\n", "\n") != rulesText() {
+		r.report(codexRulesPath(), ActionUnchanged, fmt.Sprintf(
+			"it is not the file that this version of `%s` writes, so it can let Codex run other commands than the everyday ones outside its sandbox without asking: look at it yourself before the project is trusted. %s", brand.Cmd("init"), stays))
+		return
+	}
 	r.report(codexRulesPath(), ActionUnchanged, fmt.Sprintf(
-		"it is here from an earlier run and still lets Codex run the everyday `%s` commands outside its sandbox without asking: --no-allow writes no such file and deletes none. %s",
-		brand.Name, r.withoutAllow(project, "it")))
+		"it is here from an earlier run and still lets Codex run the everyday `%s` commands outside its sandbox without asking: %s. %s",
+		brand.Name, stays, r.withoutAllow(project, "it")))
 }
 
 // withoutAllow says how a repository that has allow entries is set up without them:
@@ -997,6 +1016,8 @@ func (r *run) planCodexHooks(loop bool) {
 		// rule file that a setting there could steer.
 	case config.bar != nil:
 		unread = codexConfigPath + " is a symbolic link that was not followed"
+	case config.other != "":
+		unread = fmt.Sprintf("%s was not read (%s stands there in place of a file)", codexConfigPath, config.other)
 	case config.large:
 		unread = fmt.Sprintf("%s was not read (it is larger than %d MiB)", codexConfigPath, maxFileSize>>20)
 	case config.exists:

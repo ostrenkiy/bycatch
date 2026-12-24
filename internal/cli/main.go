@@ -183,7 +183,7 @@ func admit(cfg *project.Config) error {
 	case cfg.FromEnv && cfg.Dir != "":
 		return project.AdmitNamed(cfg.DataDir, cfg.Project, cfg.Dir)
 	case !cfg.FromEnv && cfg.File != "":
-		return project.Admit(cfg.DataDir, cfg.Project, cfg.File)
+		return project.Admit(cfg.DataDir, cfg.Project, cfg.File, cfg.Dir)
 	}
 	return nil
 }

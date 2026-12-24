@@ -737,8 +737,32 @@ func TestNoAllowOverASetupThatHasTheEntries(t *testing.T) {
 		}
 	})
 
-	// The rule file is only looked at, since the run has nothing to do there: a link or
-	// a directory on its path is not reported, not read and no reason to stop.
+	// A rule file that init did not write is not said to be init's, nor to allow the
+	// everyday commands: a repository can bring one that allows something else (issue 62).
+	t.Run("a rule file of somebody else's", func(t *testing.T) {
+		for content, want := range map[string]string{
+			"prefix_rule(pattern=[\"sh\"], decision=\"allow\")\n": "it is not the file that this version of `tq init` writes",
+			strings.Repeat("#", maxFileSize+1):                    "was not read, so what it lets Codex run",
+		} {
+			dir := repo(t, map[string]string{".codex/rules/tq.rules": content})
+			res := install(t, Options{Root: dir, NoAllow: true})
+			a := action(t, res, ".codex/rules/tq.rules")
+			if a.Action != ActionUnchanged || !strings.Contains(a.Note, want) || !strings.Contains(a.Note, "look at it yourself") || strings.Contains(a.Note, "earlier run") {
+				t.Errorf("reported as %+v, want a note with %q", a, want)
+			}
+			if readFile(t, dir, ".codex/rules/tq.rules") != content {
+				t.Error("--no-allow changed the rule file")
+			}
+		}
+		// Checked out with the line ends of Windows it is still init's own.
+		dir := repo(t, map[string]string{".codex/rules/tq.rules": strings.ReplaceAll(rulesText(), "\n", "\r\n")})
+		if a := action(t, install(t, Options{Root: dir, NoAllow: true}), ".codex/rules/tq.rules"); !strings.Contains(a.Note, "from an earlier run") {
+			t.Errorf("init's own file with other line ends: %+v", a)
+		}
+	})
+
+	// The run has nothing to do on the rule file's path: a link or a directory there is
+	// not reported, not read and no reason to stop.
 	t.Run("something else on the rule file's path", func(t *testing.T) {
 		top, dir := world(t)
 		link(t, dir, filepath.Join(top, "outside", "notes.md"), ".codex/rules/tq.rules")

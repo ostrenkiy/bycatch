@@ -48,9 +48,9 @@ retry cap holds (STUCK), tasks agents filed (NEW), merges and cancels
                      {"project","since","until","text","digest":{...}}
 
 The webhook URL is read from the environment only: it is a secret, and
-{file} is committed. "text" holds what this command prints, so a
-Slack-style incoming webhook shows it as it is; "digest" is the --json
-result. For a daily digest, run it from cron.
+{file} is committed. "text" is what this command prints, with &, < and >
+escaped as Slack asks, so that no title can mention people or disguise a
+link; "digest" is the --json result. For a daily digest, run it from cron.
 
 examples:
   {cmd} digest --since 3d
@@ -98,7 +98,7 @@ func runDigest(c *Context) error {
 			Project: res.Project,
 			Since:   res.Since,
 			Until:   res.Until,
-			Text:    strings.TrimRight(text, "\n"),
+			Text:    digestEscape.Replace(strings.TrimRight(text, "\n")),
 			Digest:  res,
 		})
 	}
@@ -258,8 +258,8 @@ func digestWindow(d time.Duration) string {
 // ---------------------------------------------------------------------------------------
 
 // digestPayload is what --push sends: the generic JSON POST of DECISIONS.md. "text" is
-// the digest as printed, which is all a Slack-style incoming webhook needs; "digest"
-// is the typed result for a receiver that wants to format it itself.
+// the digest as printed and escaped (digestEscape), which is all a Slack-style incoming
+// webhook needs; "digest" is the typed result for a receiver that wants to format it itself.
 type digestPayload struct {
 	Project string           `json:"project"`
 	Since   time.Time        `json:"since"`
@@ -267,6 +267,12 @@ type digestPayload struct {
 	Text    string           `json:"text"`
 	Digest  api.DigestResult `json:"digest"`
 }
+
+// digestEscape takes the markup out of a text for Slack, which reads <!channel> as a
+// mention of everyone and <URL|label> as a link under another name. Titles and outcomes
+// come from other sessions and from what those have read. These are the three characters
+// that Slack's formatting rules ask a sender to escape, and it shows them as they were.
+var digestEscape = strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;")
 
 // digestPushTimeout bounds the whole push, connection included: a digest usually runs
 // from cron, where a hung webhook would otherwise hang every run after it. A variable

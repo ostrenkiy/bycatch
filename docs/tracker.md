@@ -676,7 +676,8 @@ error: backlog webapp-d099 on this machine belongs to another repository, and th
   try: to give this repository a backlog of its own instead, change the project line in /…/clone/.tq.toml by hand to a new name, then run `tq init` in /…/clone
 ```
 
-In another clone, or in a repository moved to a new path, attaching takes two steps.
+In another clone, also one made anew at the path of a deleted one, or in a repository moved
+to a new path, attaching takes two steps.
 `tq init` names the repositories the backlog already belongs to, attaches nothing and
 exits 5; a person who sees that this is another clone of one of them runs
 `tq init --join`:
@@ -705,6 +706,11 @@ unchanged  /…/data/webapp-d099/tq.db
 The project name is committed and public, so a repository opened first can take it; the
 everyday refusals tell a session nothing about the owner's repository, and `tq init` is
 where a person sees whose backlog it is before joining.
+
+A repository inside another one, such as a submodule or a clone under `vendor/`, does not get
+the backlog of the repository around it. If it is part of the same work, a person runs
+`tq init --join` in it, which attaches it and writes no files there; `tq init --remove` undoes
+that. Plain `tq init` gives it a backlog of its own.
 
 This is not a sandbox. A session told to go around it can read the database file directly
 or append to the record, and settings that set `TQ_DATA_DIR` or `TQ_SERVER` are not
@@ -752,7 +758,9 @@ only the scheme and host of the webhook. When the webhook refuses the digest, it
 is quoted after the status line only where it cannot repeat the secret part of the
 address: for an address with credentials or a query string, nothing the webhook answers is
 quoted; for a path-only address, an answer that repeats the path or one of its segments
-(compared without regard to case, parts under four characters ignored) is not quoted.
+(compared without regard to case, parts under four characters ignored) is not quoted. The
+pushed `text` has `&`, `<` and `>` escaped, so that no title can mention people in Slack or
+disguise a link.
 
 ## Data, export, query and uninstall
 
