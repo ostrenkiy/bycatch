@@ -67,7 +67,7 @@ func (r *run) planProjectFile() string {
 		r.report(p, ActionSkipped, fmt.Sprintf(
 			"%s, nor read through one, so this run knows no project and left out what is named after it (the sandbox paths, the store directory). "+
 				"Put a regular file that names the project in the link's place, or remove the link to start a new backlog, then run `%s` again",
-			f.bar, r.command()))
+			f.bar, r.again()))
 		return ""
 	}
 	if !f.exists {
@@ -87,14 +87,14 @@ func (r *run) planProjectFile() string {
 	switch {
 	case unreadTOML(err):
 		r.fail(api.Errorf(api.CodeConflict, "%s exists but was not read: %v", p, err).
-			Hint("fix %s, or delete it and run `%s` again to start a new backlog", p, r.command()))
+			Hint("fix %s, or delete it and run `%s` again to start a new backlog", p, r.again()))
 	case err != nil:
 		// The reader is init's own (toml.go) and says where it stopped, in its own words.
 		r.fail(api.Errorf(api.CodeConflict, "%s exists but could not be read as TOML (%v)", p, err).
-			Hint("fix %s, or delete it and run `%s` again to start a new backlog", p, r.command()))
+			Hint("fix %s, or delete it and run `%s` again to start a new backlog", p, r.again()))
 	case pf.Project == "":
 		r.fail(api.Errorf(api.CodeConflict, "%s exists but names no project", p).
-			Hint("add a line `project = \"NAME\"` to %s, or delete the file and run `%s` again to start a new backlog", p, r.command()))
+			Hint("add a line `project = \"NAME\"` to %s, or delete the file and run `%s` again to start a new backlog", p, r.again()))
 	case !projectName.MatchString(pf.Project):
 		// The name is about to become a directory and a path the sandbox may write.
 		r.fail(api.Errorf(api.CodeConflict, "%s names the project %s, which cannot be a project name", p, quoted(pf.Project)).

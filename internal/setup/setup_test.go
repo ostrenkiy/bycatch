@@ -685,13 +685,13 @@ func TestNoAllowOverASetupThatHasTheEntries(t *testing.T) {
 	)
 	sameTree(t, "after --no-allow over a full setup", tree(t, dir), installed)
 	settings := action(t, res, ".claude/settings.json").Note
-	for _, want := range []string{"allow entries of an earlier run are still in this file", "the sandbox paths", still + " adds none and takes none out", "`tq init --remove` and then `tq init --no-allow --project repo-3fa9`"} {
+	for _, want := range []string{"allow entries of an earlier run are still in this file", "the sandbox paths", still + " adds none and takes none out", "`tq init --remove` and then `tq init --no-allow --project repo-3fa9 --tracker`"} {
 		if !strings.Contains(settings, want) {
 			t.Errorf("the settings file's note does not say %q: %s", want, settings)
 		}
 	}
 	rules := action(t, res, ".codex/rules/tq.rules").Note
-	for _, want := range []string{"from an earlier run", "still lets Codex run the everyday `tq` commands outside its sandbox without asking", still + " writes no such file and deletes none", "`tq init --remove` and then `tq init --no-allow --project repo-3fa9`"} {
+	for _, want := range []string{"from an earlier run", "still lets Codex run the everyday `tq` commands outside its sandbox without asking", still + " writes no such file and deletes none", "`tq init --remove` and then `tq init --no-allow --project repo-3fa9 --tracker`"} {
 		if !strings.Contains(rules, want) {
 			t.Errorf("the rule file's note does not say %q: %s", want, rules)
 		}
@@ -725,11 +725,11 @@ func TestNoAllowOverASetupThatHasTheEntries(t *testing.T) {
 		dir := repo(t, nil)
 		install(t, Options{Root: dir, Project: "team-backlog"})
 		res := install(t, Options{Root: dir, NoAllow: true, Harnesses: []Harness{Codex}})
-		if note := action(t, res, ".codex/rules/tq.rules").Note; !strings.Contains(note, "`tq init --remove --only codex` and then `tq init --no-allow --only codex --project team-backlog`") {
+		if note := action(t, res, ".codex/rules/tq.rules").Note; !strings.Contains(note, "`tq init --remove --only codex` and then `tq init --no-allow --only codex --project team-backlog --tracker`") {
 			t.Errorf("the rule file's note: %s", note)
 		}
 		res = install(t, Options{Root: dir, NoAllow: true, Harnesses: []Harness{Claude}})
-		if note := action(t, res, ".claude/settings.json").Note; !strings.Contains(note, "`tq init --remove --only claude` and then `tq init --no-allow --only claude --project team-backlog`") {
+		if note := action(t, res, ".claude/settings.json").Note; !strings.Contains(note, "`tq init --remove --only claude` and then `tq init --no-allow --only claude --project team-backlog --tracker`") {
 			t.Errorf("the settings file's note: %s", note)
 		}
 		if _, ok := actions(res)[".codex/rules/tq.rules"]; ok {
@@ -1024,7 +1024,7 @@ func TestRemoveResult(t *testing.T) {
 		"AGENTS.md=removed",
 	)
 	next := strings.Join(res.Next, "\n")
-	for _, want := range []string{"Commit", "not deleted", "`tq init --project team-backlog`"} {
+	for _, want := range []string{"Commit", "not deleted", "`tq init --project team-backlog --tracker`"} {
 		if !strings.Contains(next, want) {
 			t.Errorf("next steps do not mention %q:\n%s", want, next)
 		}

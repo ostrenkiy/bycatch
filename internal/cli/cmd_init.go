@@ -12,13 +12,14 @@ import (
 	"github.com/ostrenkiy/tq/internal/api"
 	"github.com/ostrenkiy/tq/internal/brand"
 	"github.com/ostrenkiy/tq/internal/project"
+	"github.com/ostrenkiy/tq/internal/rules"
 	"github.com/ostrenkiy/tq/internal/setup"
 )
 
 func init() {
 	register(&Command{
 		Name:    "init",
-		Summary: "set up the project in a repo and install the plugin files",
+		Summary: "set a repository up: the inbox for leftovers, the skill, the hooks",
 		Help:    initHelp,
 		Flags: func(f *pflag.FlagSet) {
 			f.String("project", "", "")
@@ -26,39 +27,40 @@ func init() {
 			f.Bool("no-allow", false, "")
 			f.Bool("join", false, "")
 			f.Bool("loop", false, "")
+			f.Bool("tracker", false, "")
 			f.Bool("remove", false, "")
 		},
 		Run: runInit,
 	})
 }
 
-const initHelp = `usage: {cmd} init [--project NAME] [--only claude|codex|project]
-       [--no-allow] [--join] [--loop] [--remove]
+const initHelp = `usage: {cmd} init [--project NAME] [--only claude|codex|project] [--no-allow]
+       [--join] [--loop | --tracker] [--remove]
 
-Sets the repository in this directory up for Claude Code and Codex: {file}
-(names the backlog), the skill, the session hooks, the allow rules and a
-block in AGENTS.md. Attaches this clone to the backlog's store, which only
-attached repositories use. Run it at the top of the repository and commit
-what it writes. Safe to run again: what is in place shows as unchanged.
+Sets the repository in this directory up for Claude Code and Codex. A new one
+gets the inbox for leftovers ({rules}); one that is set up stays with
+what it uses. Writes {file} (names the backlog), the skill, a block in
+AGENTS.md, the allow rules and the hooks. Claude Code gets three: session start,
+stop (asks a session to sort its leftovers) and session end; Codex gets start
+and end. Run it at the top of the repository and commit what it writes.
 
   --project NAME   name the backlog (default: the directory's name and four
                    random hex digits); an existing {file} is never rewritten
-  --only WHAT      set up, or remove, only claude, only codex, or only the
-                   project file
+  --only WHAT      set up, or remove, only claude, codex or the project file
   --no-allow       leave out the entries that let {cmd} run without a prompt
   --join           attach to a backlog that belongs to other repositories on
                    this machine; without it init names them and stops there
-  --loop           put the repository on the loop: also write {rules}
+  --loop           give a repository that uses the task tracker the inbox
+  --tracker        set a new repository up with the task tracker, not the inbox
   --remove         take the setup out and detach; the store and its work stay
 
-Afterwards it opens the backlog's store, says whether that already holds
-work, and lists what a person still has to do: trust the folder in Claude
-Code; in Codex trust the project and review the two hooks in /hooks.
-examples: {cmd} init · {cmd} init --remove --only codex
+Afterwards it lists what a person still has to do: trust the folder in Claude
+Code; in Codex trust the project and review its two hooks in /hooks.
+examples: {cmd} init · {cmd} init --tracker · {cmd} init --remove --only codex
 `
 
 func runInit(c *Context) error {
-	remove, join := c.Bool("remove"), c.Bool("join")
+	remove, join, tracker := c.Bool("remove"), c.Bool("join"), c.Bool("tracker")
 	opts := setup.Options{
 		Project: strings.TrimSpace(c.Str("project")),
 		NoAllow: c.Bool("no-allow"),
@@ -84,7 +86,7 @@ func runInit(c *Context) error {
 	}
 
 	if remove {
-		for _, name := range []string{"project", "no-allow", "join", "loop"} {
+		for _, name := range []string{"project", "no-allow", "join", "loop", "tracker"} {
 			if c.Has(name) {
 				return api.Errorf(api.CodeUsage, "--%s means nothing with --remove", name).
 					Hint("%s takes out whatever was set up, the allow entries included; --only limits it to one harness", brand.Cmd("init", "--remove"))
@@ -92,13 +94,35 @@ func runInit(c *Context) error {
 		}
 		return initRemove(c, opts)
 	}
-	return initInstall(c, opts, join)
+	if opts.Loop && tracker {
+		return api.Errorf(api.CodeUsage, "--loop and --tracker exclude each other: a repository uses the inbox for leftovers or the task tracker").
+			Hint("leave both out: a new repository gets the inbox, and one that is set up stays with what it uses")
+	}
+	return initInstall(c, opts, join, tracker)
 }
+
+// initNew reports whether nothing in the directory says yet what the repository uses.
+// The rules file says the inbox. The project file without it says the tracker, however
+// the file came there: it is what every repository had before the inbox was the default,
+// and running init once more must not switch one of them.
+func initNew(dir string) bool {
+	if rules.Exists(dir) {
+		return false
+	}
+	_, err := os.Lstat(filepath.Join(dir, brand.ProjectFile()))
+	return os.IsNotExist(err)
+}
+
+// initGetsInbox is the rule for a new repository whose person named neither the inbox nor
+// the tracker: it gets the inbox. With a server it gets the tracker for as long as the
+// inbox is off there (LoopAt), since a rules file would then switch on nothing. When the
+// inbox works with a server, this is the line to change.
+func initGetsInbox(server string) bool { return server == "" }
 
 // initInstall sets the directory up and then makes sure its backlog can be opened.
 // join is the person's word that a backlog which belongs to other repositories is this
-// one's as well.
-func initInstall(c *Context, opts setup.Options, join bool) error {
+// one's as well; tracker, that a new repository is to have the tracker.
+func initInstall(c *Context, opts setup.Options, join, tracker bool) error {
 	top, err := initPlace(c, false)
 	if err != nil {
 		return err
@@ -110,6 +134,15 @@ func initInstall(c *Context, opts setup.Options, join bool) error {
 	pre, err := initConfig(c, c.Dir, "precheck")
 	if err != nil {
 		return err
+	}
+	if tracker && rules.Exists(c.Dir) {
+		return api.Errorf(api.CodeConflict, "this repository uses the inbox for leftovers: %s is there, and init never takes it out", brand.RulesFile()).
+			Hint("to go over to the tracker, sort what is in the buffer (`%s` lists it), delete %s by hand and run `%s` again",
+				brand.Cmd("sort"), brand.RulesFile(), brand.Cmd("init", "--tracker"))
+	}
+	fresh := initNew(c.Dir)
+	if fresh && !tracker && initGetsInbox(pre.Server) {
+		opts.Loop = true
 	}
 	opts.Root = c.Dir
 	if pre.Server == "" {
@@ -149,6 +182,17 @@ func initInstall(c *Context, opts setup.Options, join bool) error {
 		res.Next = append(res.Next, fmt.Sprintf(
 			"%s is set to %q in this environment and takes precedence over %s: commands run here use that backlog, not %q, until it is unset. Inside a git repository they are refused unless that backlog is attached to the repository as well; this run attached %q only.",
 			project.EnvProject, name, brand.ProjectFile(), res.Project, res.Project))
+	}
+
+	// Whoever did not ask for the tracker is told that this is what the repository has.
+	switch {
+	case tracker || opts.Loop || rules.Exists(c.Dir):
+	case fresh: // initGetsInbox said no
+		res.Next = append(res.Next, fmt.Sprintf(
+			"This repository was set up with the task tracker, because %s is set and the inbox for leftovers does not work with a server yet.", project.EnvServer))
+	case pre.Server == "":
+		res.Next = append(res.Next, fmt.Sprintf(
+			"This repository uses the task tracker, and that was not changed. `%s` gives it the inbox for leftovers instead.", brand.Cmd("init", "--loop")))
 	}
 
 	if err := initPrint(c, res); err != nil {

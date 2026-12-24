@@ -1002,7 +1002,20 @@ The skill, the plugin and `init`:
   its arguments (`"command": "tq"`, `"args": […]`), with no shell. A missing `tq` is
   therefore no longer silent there. Where a repository has no rules file the plugin's
   hooks do what v1's did, and the Stop hook does nothing.
-- **`tq init --loop` writes the rules file**, and `init` in a repository that has the file
+- **A plain `tq init` puts a new repository on the loop** (owner, 2026-12-24, issue 17);
+  `--tracker` gives it the tracker. Until then the loop took `--loop`, so a newcomer met the
+  frozen tracker first and `add --kind` and `sort` were refused. The other ways were to refuse
+  until the person picks one, which makes the first command fail, and to end with a pointer to
+  `--loop`, which leaves the newcomer in the wrong place.
+- **What is set up already is not switched.** A project file without a rules file means the
+  tracker, a project file written by hand included, and `init` says so in its last lines.
+  Chosen while building, not by the owner: `--loop` with `--tracker` is a usage error;
+  `--tracker` is refused where the rules file is, because leftovers in the buffer would drop
+  out of sight; with `TQ_SERVER` a new repository gets the tracker for as long as the loop
+  is off there (`initGetsInbox`, one line to change); and the commands that `init` prints for setting up again carry `--tracker`.
+- **The help still lists the tracker's commands.** What becomes of them waits for issue 23.
+- **`tq init --loop` writes the rules file** (since issue 17 a plain `init` in a new repository
+  does too), and `init` in a repository that has the file
   writes the loop's skill in place of the tracker's and a Stop hook for Claude Code. The
   rules file is never rewritten and `--remove` leaves it: it is the repository's own.
 - **The block in `AGENTS.md` follows the rules file too** (issue 5). On the loop it says what

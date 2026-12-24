@@ -602,7 +602,7 @@ func TestEverydayCommands(t *testing.T) {
 	}
 }
 
-// DESIGN section 7: `init` takes --project, --only, --no-allow, --join and --remove, and --only
+// DESIGN section 7: `init` takes --project, --only, --no-allow, --join, --loop, --tracker and --remove, and --only
 // takes claude, codex or project. Options has a field for each and for nothing else that
 // a flag would set: there is no server to name.
 func TestInitRowOfTheDesign(t *testing.T) {
@@ -611,7 +611,7 @@ func TestInitRowOfTheDesign(t *testing.T) {
 	for f := range flags {
 		got = append(got, f)
 	}
-	sameList(t, "flags of init in DESIGN section 7", got, []string{"--project", "--only", "--no-allow", "--join", "--loop", "--remove", "--json", "--help"})
+	sameList(t, "flags of init in DESIGN section 7", got, []string{"--project", "--only", "--no-allow", "--join", "--loop", "--tracker", "--remove", "--json", "--help"})
 
 	b, err := os.ReadFile(filepath.Join(moduleRoot(t), "docs", "DESIGN.md"))
 	if err != nil {
@@ -635,7 +635,7 @@ func TestInitRowOfTheDesign(t *testing.T) {
 		fields = append(fields, typ.Field(i).Name)
 	}
 	// Root and DataDir come from where the command runs, Rand from the tests; the others
-	// are flags (--join and --remove are the command line's own).
+	// are flags (--join, --tracker and --remove are the command line's own).
 	sameList(t, "fields of Options", fields, []string{"Root", "Project", "Harnesses", "Loop", "NoAllow", "DataDir", "Rand"})
 }
 

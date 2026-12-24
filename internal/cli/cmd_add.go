@@ -14,7 +14,7 @@ import (
 func init() {
 	register(&Command{
 		Name:    "add",
-		Summary: "file a task; stops and shows likely duplicates before creating",
+		Summary: "note a leftover and why; with the task tracker, file a task",
 		Help:    addHelp,
 		Flags: func(f *pflag.FlagSet) {
 			f.String("why", "", "")
