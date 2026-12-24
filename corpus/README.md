@@ -111,6 +111,21 @@ pairs the two split on) and turns the third reader's labels into `adjudicated.js
 `python3 corpus/bench/report_numbers.py` prints every number of the report draft from the
 runs and labels named above.
 
+## Before believing a number
+
+What the runs of December 2026 taught:
+
+- **Look at the outliers first.** Each of the first three rounds found mistakes in reading a store
+  that no fixture had shown. A backlog where one finding touches 60% or more of the open items is
+  either a real mess or a reading mistake.
+- **Count the repositories a result sits in.** An embeddings ranker led by 11 to 5 on the first 90
+  repositories, all of it in one of them; on 325 more it was 11 to 10.
+- **A median over a few dozen backlogs is no headline.** With 78 rated backlogs the median share of
+  untouched items was 24% for Backlog.md and 7% for Beads; with 388 it was 0% and 60%.
+- **Round from the unrounded value** in `aggregate.json`. The runner prints one decimal already:
+  12.48% is printed as 12.5% and would then become 13%.
+- **Copy a run directory before a rerun overwrites it.** Comparing two versions pair by pair needs both.
+
 What stays out of git: everything under `corpus/local/` — the lists, the clones, the
 per-repository results and the labeled pairs. They hold other people's backlog content and the names of their
 repositories. Only derived statistics that name no repository, project or person are ever

@@ -440,7 +440,7 @@ var scenarios = []struct {
 			if a.Action != ActionSkipped {
 				t.Fatalf("hooks.json reported as %q, want skipped", a.Action)
 			}
-			if !strings.HasSuffix(a.Note, ":\n"+strings.TrimSuffix(inlineHooksSnippet(), "\n")) {
+			if !strings.HasSuffix(a.Note, ":\n"+strings.TrimSuffix(inlineHooksSnippet(harnessHooks(Codex)), "\n")) {
 				t.Errorf("note does not end with the snippet to add by hand:\n%s", a.Note)
 			}
 			if _, err := os.Stat(filepath.Join(dir, ".codex/hooks.json")); err == nil {
@@ -1655,7 +1655,7 @@ func TestFilesTooLargeToRead(t *testing.T) {
 		}
 	})
 	t.Run("two million nested arrays in the Codex config file", func(t *testing.T) {
-		dir := repo(t, map[string]string{".codex/config.toml": inlineHooksSnippet() + deep})
+		dir := repo(t, map[string]string{".codex/config.toml": inlineHooksSnippet(harnessHooks(Codex)) + deep})
 		before := sizes(t, dir)
 		res := install(t, Options{Root: dir})
 		a := action(t, res, ".codex/hooks.json")
@@ -1862,7 +1862,7 @@ func TestInstallAndRemoveOnRandomRepositories(t *testing.T) {
 			`{"permissions": {"allow": ["Bash(tq prime *)"], "allow": []}}` + "\n", `{"env": {"PATH": "x", "TQ_SERVER": "y"}, "enabledPlugins": {"tq@tq": true}}`,
 			settingsWithComment, `{"hooks": []}`, "[]", "\xef\xbb\xbf{}", `{"permissions": {"allow": []}, "sandbox": {"filesystem": {"allowWrite": []}}}` + "\n"}},
 		{".codex/hooks.json", []string{"{}\n", codexHooksBefore, codexHooksNew, doubled, `{"hooks": {"SessionStart": [], "SessionStart": []}}`, "{", `{"description": "x"}`}},
-		{".codex/config.toml", []string{codexInlineHooksConfig, inlineHooksSnippet(), "model = \n", "[shell_environment_policy]\nset = { PATH = \"x\" }\n",
+		{".codex/config.toml", []string{codexInlineHooksConfig, inlineHooksSnippet(harnessHooks(Codex)), "model = \n", "[shell_environment_policy]\nset = { PATH = \"x\" }\n",
 			"x = " + strings.Repeat("[", 20000) + strings.Repeat("]", 20000) + "\n"}},
 		{".codex/rules/tq.rules", []string{rulesText(), "an older rule file\n"}},
 		{"AGENTS.md", []string{"# Notes\n", "# Notes", block + "\n", "A\n\n" + earlier + "\n\nB\n", earlier + "\n" + earlier, earlier + "\n\n" + block + "\n",

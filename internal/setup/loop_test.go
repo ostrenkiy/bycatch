@@ -9,6 +9,7 @@ import (
 	"testing"
 	"unicode/utf8"
 
+	"github.com/ostrenkiy/tq/internal/api"
 	"github.com/ostrenkiy/tq/internal/brand"
 	"github.com/ostrenkiy/tq/internal/rules"
 	"github.com/ostrenkiy/tq/internal/rules/rulestest"
@@ -159,6 +160,7 @@ func TestLoopSkillMentions(t *testing.T) {
 		{MentionLoopAgents, n + " sort", "sort", nil},
 		{MentionLoopAgents, n + " prime", "prime", nil},
 		{MentionHooks, n + " hook stop --harness claude-code", "hook", []string{"--harness"}},
+		{MentionHooks, n + " hook stop --harness codex", "hook", []string{"--harness"}},
 	}
 	got := Mentions()
 	for _, w := range want {
@@ -175,9 +177,6 @@ func TestLoopSkillMentions(t *testing.T) {
 	for _, m := range got {
 		if m.Source == MentionLoopSkill && m.Command == "" && m.Line != n {
 			t.Errorf("a flag of the skill stands without its command: %q", m.Line)
-		}
-		if m.Source == MentionHooks && strings.Contains(m.Line, " stop ") && strings.Contains(m.Line, "codex") {
-			t.Errorf("Codex has no stop hook in this slice: %q", m.Line)
 		}
 	}
 }
@@ -285,6 +284,45 @@ func loopHookCommands(t *testing.T, src string) map[string][]string {
 	return out
 }
 
+// A repository that was set up before Codex had the stop hook gets it with the next run,
+// once, beside the two that were there; --remove takes out all three.
+func TestCodexStopHookIsAddedToAnOlderSetup(t *testing.T) {
+	dir := repo(t, nil)
+	install(t, Options{Root: dir})
+	old := loopHookCommands(t, readFile(t, dir, codexHooksPath))
+	install(t, Options{Root: dir, Loop: true})
+	got := loopHookCommands(t, readFile(t, dir, codexHooksPath))
+	if len(got["Stop"]) != 1 || !reflect.DeepEqual(got["SessionStart"], old["SessionStart"]) || !reflect.DeepEqual(got["SessionEnd"], old["SessionEnd"]) {
+		t.Errorf("the Codex hooks after the second run: %v; before it: %v", got, old)
+	}
+	if a := action(t, install(t, Options{Root: dir}), codexHooksPath); a.Action != ActionUnchanged {
+		t.Errorf("a third run reports %+v", a)
+	}
+	remove(t, Options{Root: dir})
+	if _, err := os.Stat(filepath.Join(dir, codexHooksPath)); !os.IsNotExist(err) {
+		t.Errorf("--remove left the Codex hooks (stat: %v)", err)
+	}
+}
+
+// Where a project keeps its Codex hooks in config.toml, init writes no second file and
+// hands over what is missing there, and only that.
+func TestCodexStopHookInTheConfigFile(t *testing.T) {
+	const stop = "tq hook stop --harness codex"
+	run := func(config string) api.InitAction {
+		dir := repo(t, map[string]string{codexConfigPath: config})
+		return action(t, install(t, Options{Root: dir, Harnesses: []Harness{Codex}, Loop: true}), codexHooksPath)
+	}
+	if a := run(codexInlineHooksConfig); a.Action != ActionSkipped || strings.Count(a.Note, "tq hook ") != 6 || !strings.Contains(a.Note, stop) {
+		t.Errorf("none of ours is there: %+v", a)
+	}
+	if a := run(inlineHooksSnippet(harnessHooks(Codex))); a.Action != ActionSkipped || strings.Count(a.Note, "tq hook ") != 2 || !strings.Contains(a.Note, stop) {
+		t.Errorf("the two older ones are there: %+v", a)
+	}
+	if a := run(inlineHooksSnippet(loopHooks(Codex))); a.Action != ActionUnchanged {
+		t.Errorf("all three are there: %+v", a)
+	}
+}
+
 // `init --loop` puts a repository on the loop: the rules file, the skill of the loop in
 // place of the tracker's, and the stop hook beside the two there were.
 func TestInstallLoop(t *testing.T) {
@@ -311,9 +349,33 @@ func TestInstallLoop(t *testing.T) {
 	if stop := dig(t, decode(t, readFile(t, dir, claudeSettingsPath)), "hooks", "Stop", 0, "hooks", 0, "timeout"); stop != float64(10) {
 		t.Errorf("the stop hook's timeout is %v", stop)
 	}
-	// Codex keeps its two hooks: it has no stop hook in this slice.
-	if codex := loopHookCommands(t, readFile(t, dir, codexHooksPath)); len(codex) != 2 || codex["Stop"] != nil {
-		t.Errorf("the Codex hooks: %v", codex)
+	// Codex gets the same three. Its trust is given to each hook by its text, so the two
+	// that a repository without the loop has are the same here, to the letter.
+	stopCodex := "command -v tq >/dev/null 2>&1 && tq hook stop --harness codex || true"
+	codex := loopHookCommands(t, readFile(t, dir, codexHooksPath))
+	plain := repo(t, nil)
+	install(t, Options{Root: plain})
+	two := loopHookCommands(t, readFile(t, plain, codexHooksPath))
+	if len(two) != 2 || two["Stop"] != nil {
+		t.Errorf("the Codex hooks without the loop: %v", two)
+	}
+	two["Stop"] = []string{stopCodex}
+	if !reflect.DeepEqual(codex, two) {
+		t.Errorf("the Codex hooks: %v, want %v", codex, two)
+	}
+	// Codex runs hooks in PowerShell on Windows, so each has a line of its own for that.
+	hooksDoc := decode(t, readFile(t, dir, codexHooksPath))
+	for event, sub := range map[string]string{"SessionStart": "session-start", "Stop": "stop", "SessionEnd": "session-end"} {
+		want := "if (Get-Command tq -ErrorAction SilentlyContinue) { tq hook " + sub + " --harness codex }; exit 0"
+		if got := dig(t, hooksDoc, "hooks", event, 0, "hooks", 0, "commandWindows"); got != want {
+			t.Errorf("%s on Windows: %v, want %q", event, got, want)
+		}
+	}
+	if s := readFile(t, dir, claudeSettingsPath) + readFile(t, plain, codexHooksPath); strings.Contains(s, "commandWindows") {
+		t.Error("a line for Windows stands where it does not belong")
+	}
+	if next := strings.Join(res.Next, "\n"); !strings.Contains(next, "review the three hooks with /hooks") {
+		t.Errorf("the person is not told of the three hooks:\n%s", next)
 	}
 	// `sort` is not pre-allowed, in the settings file or in the Codex rules: sending an
 	// item can put text on GitHub, and init allows nothing that leaves the machine. The
@@ -489,7 +551,7 @@ func TestSwitchingToTheLoopAndBack(t *testing.T) {
 		claudeSkillPath():  ActionUpdated,
 		codexSkillPath():   ActionUpdated,
 		claudeSettingsPath: ActionUpdated,
-		codexHooksPath:     ActionUnchanged,
+		codexHooksPath:     ActionUpdated,
 		agentsPath:         ActionUpdated,
 	} {
 		if got[path] != want {
