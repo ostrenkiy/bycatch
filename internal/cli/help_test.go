@@ -215,3 +215,52 @@ func TestHelpAsJSONIsOneDocument(t *testing.T) {
 		}
 	}
 }
+
+// `add` and `prime` do something else on the loop than in the tracker, and their help
+// follows the project. An agent that read the tracker's flags first tried them on the loop
+// and was refused (2026-12-24).
+func TestHelpFollowsTheProject(t *testing.T) {
+	for name, words := range map[string][2]string{
+		"add":   {"Files a task", "Notes a leftover in the inbox"},
+		"prime": {"the top of the ready queue", "the leftovers in the inbox"},
+	} {
+		cmd := registry[name]
+		fitsOneScreen(t, "the loop's help of "+name, helpText(cmd.LoopHelp))
+
+		tracker := newTestCLI(t).run(name, "--help").Stdout
+		if tracker != commandHelp(cmd) || !strings.Contains(tracker, words[0]) {
+			t.Errorf("%s in a project on the tracker:\n%s", name, tracker)
+		}
+		x := newTestCLI(t)
+		x.onLoop()
+		here := x.run(name, "--help").Stdout
+		if here != helpText(cmd.LoopHelp) || !strings.Contains(here, words[1]) {
+			t.Errorf("%s on the loop:\n%s", name, here)
+		}
+		if again := x.run("help", name).Stdout; again != here {
+			t.Errorf("`help %s` differs from --help", name)
+		}
+		if len(x.Fake.Calls) != 0 {
+			t.Errorf("%s: help touched the backlog", name)
+		}
+		// A new project gets the loop, so that is what someone without one reads.
+		none := newTestCLI(t)
+		none.Env = map[string]string{}
+		if got := none.run(name, "--help").Stdout; got != here {
+			t.Errorf("%s without a project:\n%s", name, got)
+		}
+	}
+
+	// No flag that `add` refuses on the loop is named in its help there, and every other is.
+	help := helpText(registry["add"].LoopHelp)
+	for _, flag := range addTrackerFlags {
+		if strings.Contains(help, "--"+flag) {
+			t.Errorf("the help of add on the loop names --%s, which is refused there", flag)
+		}
+	}
+	for _, flag := range []string{"--why", "--kind", "--done-when"} {
+		if !strings.Contains(help, flag) {
+			t.Errorf("the help of add on the loop does not name %s", flag)
+		}
+	}
+}
