@@ -27,9 +27,11 @@ internal/project  .tq.toml discovery, configuration and environment, data direct
 internal/setup    `tq init` / `--remove`: embedded skills, hooks and AGENTS.md templates
 internal/buffer   the loop: the buffer contract and its SQLite file (section 11)
 internal/rules    the loop: reads the rules file, holds the preset of kinds
-internal/home     the loop: the contract for homes; markdown and github below it are the adapters
+internal/home     the loop: the contract for homes; markdown and github below it are the adapters,
+                  and run starts the programs that adapters work through
 internal/loop     the loop: what happens to a leftover, behind the command line
-internal/advise   the loop: what a home offers, what a project uses, and the advice of `init`
+internal/homes    the loop: the one list of homes, with what each offers and its adapter
+internal/advise   the loop: what a kind needs, what a project uses, and the advice of `init`
 internal/health   `tq health`: the rules and the score; an adapter for each store below it
 internal/cli      argument parsing, help, the sanitising writer, text and JSON rendering, exit codes
 internal/seed     writes a realistic backlog of any size straight into a store (bench, tests)
@@ -54,15 +56,17 @@ or the wall clock directly.
 Dependency rules (tests enforce each):
 
 - No package of this module among `api`, `store`, `rank`, `core`, `seed`, `setup`, `project`,
-  `health`, `buffer`, `rules`, `loop`, `advise`, `home` and `home/markdown` imports `net`, `net/http` or
-  `os/exec`, and `net/http` is in none of their import closures. The SQLite driver links `net`
-  and `os/exec` into `store` (and so into what uses it) through its C runtime; that is the
-  driver's own code. Only `server`, `client` (HTTP) and the digest push in `cli` touch the
-  network. One package of the binary starts a process, `home/github`, which runs `gh`, and only
-  `cli` imports it. Outside the binary `tqtest` and the corpus runner start processes.
+  `health`, `buffer`, `rules`, `loop`, `advise`, `homes`, `home`, `home/markdown` and
+  `home/github` imports `net`, `net/http` or `os/exec`, and `net/http` is in none of their
+  import closures. The SQLite driver links `net` and `os/exec` into `store` (and so into what
+  uses it) through its C runtime; that is the driver's own code. Only `server`, `client` (HTTP)
+  and the digest push in `cli` touch the network. One package of the binary starts a process,
+  `home/run`, and only `cli` imports it. It hands an adapter a runner for the one program that
+  its entry in the list declares (`gh`). Outside the binary `tqtest` and the corpus runner
+  start processes.
 - `core` imports `api`, `store`, `rank`, `clock`, `brand`. `cli` imports `api`, `client`,
   `project`, `setup`, `server` (for `serve`), `clock`, `brand`, and for the loop and the health
-  check `loop`, `buffer`, `rules`, `home`, `health` and their adapters; it never imports `core`
+  check `loop`, `buffer`, `rules`, `homes`, `advise`, `home` with `run` and `watch`, and `health`; it never imports `core`
   or `store`: the local client owns those, and gives `version` the schema version.
 - Third-party modules: `modernc.org/sqlite` (driver), `github.com/spf13/pflag` (flags after
   positional arguments), `github.com/BurntSushi/toml` (`.tq.toml`, read by `project` under a
@@ -1241,9 +1245,42 @@ the fourth depends on the people, and the last three say how to treat the home.
 A home that meets all three needs is a good fit, one that misses one is fair, and the rest is poor.
 So tasks fit a tracker and neither a file nor a wiki; ideas fit a tracker or a wiki; decisions and
 facts fit files, are fair in a wiki, and do badly in a tracker, where a closed issue looks over.
-`internal/advise` holds the rows that `init` advises on: a tracker, a wiki, a file and a folder,
-against tasks, ideas, decisions and facts. Another question is another field of `Offer`. When an
+The rows that `init` advises on are in `internal/homes`: a tracker, a wiki, a file and a folder. What
+tasks, ideas, decisions and facts need is in `internal/advise`. Another question is another field of
+`Offer`. When an
 item is safe is the `Safety` of `internal/home`, which each adapter answers for itself.
+
+### How to add a home
+
+`internal/homes` is one list, and every other package reads it: the rules file and its explanations,
+`init` with its advice and its help, `sort`, and the test of what may start a program. A home is
+described nowhere else. A test fails when general code names one.
+
+**Any tool works without an entry**: a person names it in words, the agent puts items there, and tq
+records the address. An entry is worth it when `init` is to recognise the tool and advise it.
+
+1. **Describe it**, in one entry of `list.go`: the name, the class (`Tracker` or `Wiki`, or an `Offer`
+   with answers of its own to the questions above), what an item becomes there, and how a project
+   shows it: the words of a connector's name and the hosts. Link the tool's documentation for the
+   answers in the pull request, because no test can try them.
+2. **Write an adapter only if that is not enough**: people's agents have no connector for the tool,
+   often get the item wrong, or tq has to read the tool later. It is a package under `internal/home`
+   with a `home.Home` (`Send` and `Safety`; `home.Checker` too where an item is safe only later) and
+   a `home.Adapter`: the key and the answers that choose it, its settings with their checks, what
+   to say when something is missing on the machine, and the program it may start. The entry holds it.
+3. **Hold it to the contract** with `hometest.Run`, against a stand-in. What the adapter claims is
+   tried there: that nothing is half sent, when an item is safe, and that two sends at the same
+   moment both arrive.
+4. **Send one item for real**, to a project made for the test, before it ships.
+
+An adapter that works through a command-line program starts nothing itself: it asks the
+`home.Runner` that the command line hands it, which runs the declared program and no other. One that
+talks to a server over HTTP would be the first: `rules` and `init` read the list, so its package may
+not import `net/http`, and it needs a client handed in the same way. That is not built.
+
+What every home keeps to: no credentials in tq or in the repository; no setting of the rules file
+names a program or a server, since that file can be a stranger's; and a repository changes from the
+agent to an adapter only when a person says so.
 
 ### Choosing the homes
 
