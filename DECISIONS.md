@@ -1205,6 +1205,7 @@ when the work has an item, with a setting. Chosen while building:
   same place of the skill and comes with the same setting, so this repository's copy stays as it is
   until the trial is over.
 - **`always` is said and not checked.** A check needs the source control provider, which can wait.
+
 ## What runs on GitHub
 
 Chosen on 2026-12-24 (issue 56). ostrenkiy asked for far less time and cost, since the tests

@@ -5,7 +5,7 @@ description: Explains how this repository keeps what a session leaves behind fro
 
 # {{.Name}}: note a leftover, sort it before stopping
 
-{{if eq .Details "entry"}}A session ends and its context goes with it. What it found and did not finish is
+{{if and (eq .Details "entry") (eq .Changes "off")}}A session ends and its context goes with it. What it found and did not finish is
 lost, or piles up in files that later sessions read as truth. So a leftover goes into
 a buffer outside the working tree, and the buffer has to drain: each item is done,
 sent to its home, or dropped. The next session's brief lists what is still unsorted.
