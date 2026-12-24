@@ -107,6 +107,11 @@ func (l *Loop) Under(ctx context.Context, id int64, under string, date time.Time
 
 	h := l.quiet(under)
 	if h == nil {
+		// From here on the line is this session's to write, and no other's.
+		release()
+		if _, err := l.Buffer.Reserve(ctx, id, l.ownHold(), handoffFor); err != nil {
+			return Result{}, changedSince(err)
+		}
 		return Result{Item: it, Detail: true, Handoff: &Handoff{
 			Place: under, Line: d.Line(), Record: brand.Cmd("sort", it.Ref, "--placed", "ADDRESS", "--detail"),
 		}}, nil
@@ -201,7 +206,7 @@ func (l *Loop) PlacedDetail(ctx context.Context, id int64, where string) (Result
 	if err := l.placedFile(where); err != nil {
 		return Result{}, err
 	}
-	sorted, err := l.Buffer.Sort(ctx, id, buffer.Sorting{Outcome: buffer.Placed, Pointer: where, At: l.Now, Keep: l.keepUntil(), Trace: l.tracePlaced(where)})
+	sorted, err := l.Buffer.Sort(ctx, id, buffer.Sorting{Outcome: buffer.Placed, Pointer: where, At: l.Now, Keep: l.keepUntil(), Trace: l.tracePlaced(where), Holder: l.ownHold()})
 	if err != nil {
 		return Result{}, changedSince(err)
 	}

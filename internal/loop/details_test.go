@@ -87,6 +87,10 @@ func TestADetailThatDoesNotGetThereStays(t *testing.T) {
 	if s, _ := l.State(ctx); len(s.Unsorted) != 1 {
 		t.Errorf("the item is not in the buffer any more: %+v", s)
 	}
+	// Meanwhile no other session writes the same line.
+	other := w.as("codex", api.KindAgent, "sess-b")
+	_, err = other.PlacedDetail(ctx, e.ID, "https://linear.app/a/issue/ENG-12")
+	fails(t, err, api.CodeUnavailable, "")
 	if res, err = l.PlacedDetail(ctx, e.ID, "https://linear.app/a/issue/ENG-12"); err != nil || res.Item.Pointer != "https://linear.app/a/issue/ENG-12#details" {
 		t.Errorf("%+v, %v", res, err)
 	}
