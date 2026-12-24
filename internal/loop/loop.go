@@ -83,6 +83,9 @@ type State struct {
 	// Undecided are the kinds without a home that Unsorted has items of (homes.go).
 	Undecided []Undecided `json:"undecided,omitempty"`
 
+	// Groom is set when a grooming is worth offering (tally.go).
+	Groom *GroomDue `json:"groom,omitempty"`
+
 	// ByAgent are the places where the agent makes the entries itself, for what Unsorted has
 	// items of. Whoever lists the buffer hears of them before the first entry is made.
 	ByAgent []Reach `json:"by_agent,omitempty"`

@@ -1,0 +1,113 @@
+package cli
+
+import (
+	"fmt"
+	"os"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/ostrenkiy/tq/internal/api"
+	"github.com/ostrenkiy/tq/internal/rules"
+)
+
+const offerLine = "grooming: "
+
+// offers starts a session and returns the line that offers a grooming, or "".
+func offers(t *testing.T, x *testCLI, session string) string {
+	t.Helper()
+	x.Stdin = fmt.Sprintf(`{"session_id":%q,"hook_event_name":"SessionStart","cwd":%q}`, session, x.Dir)
+	defer func() { x.Stdin = "" }()
+	out := sortOK(t, x, "hook", "session-start", "--harness", "claude-code")
+	for _, l := range strings.Split(out, "\n") {
+		if strings.HasPrefix(l, offerLine) {
+			return l
+		}
+	}
+	return ""
+}
+
+func offerSetting(t *testing.T, x *testCLI, n int) {
+	t.Helper()
+	b, err := os.ReadFile(rules.Path(x.Dir))
+	if err != nil {
+		t.Fatal(err)
+	}
+	healthWrite(t, x, ".tq.rules.toml", strings.Replace(string(b), "offer_after = 20", fmt.Sprintf("offer_after = %d", n), 1))
+}
+
+// Issue 43, step 2: the brief offers a grooming when enough went home, once a day, whatever the
+// home, and a person can put it off.
+func TestBriefOffersAGrooming(t *testing.T) {
+	x := healthOnLoop(t)
+	offerSetting(t, x, 2)
+	send := func(title string) {
+		t.Helper()
+		sortOK(t, x, "add", title, "--why", "x", "--kind", "idea")
+		ref := "B-" + fmt.Sprint(len(x.home("markdown").Sent())+len(x.home("github-issues").Sent())+1)
+		sortOK(t, x, "sort", ref, "--send", "--owner", "ana")
+	}
+	send("One")
+	if l := offers(t, x, "s-10"); l != "" {
+		t.Errorf("after one item: %s", l)
+	}
+	send("Two")
+	l := offers(t, x, "s-11")
+	for _, want := range []string{"2 items went home from this computer", "Offer it to the person", "groom says how", "groom --later puts it off"} {
+		if !strings.Contains(l, want) {
+			t.Errorf("the offer does not say %q: %q", want, l)
+		}
+	}
+	if l := offers(t, x, "s-12"); l != "" {
+		t.Errorf("twice on one day: %s", l)
+	}
+	x.Now = x.Now.Add(24 * time.Hour)
+	if l := offers(t, x, "s-13"); l == "" {
+		t.Error("nothing on the next day")
+	}
+
+	if out := sortOK(t, x, "groom", "--later"); !strings.Contains(out, "again after 2 new items") {
+		t.Errorf("--later prints %q", out)
+	}
+	x.Now = x.Now.Add(24 * time.Hour)
+	if l := offers(t, x, "s-14"); l != "" {
+		t.Errorf("after it was put off: %s", l)
+	}
+	sortFails(t, x, api.ExitUsage, "goes alone", "groom", "--later", "--list")
+}
+
+// A project that comes with a long list is offered one at once, and a grooming that adds up
+// ends the offer.
+func TestBriefOffersTheFirstGrooming(t *testing.T) {
+	x := healthOnLoop(t, rules.Choice{Kind: "task", Home: "markdown", Value: "docs/tasks.md"})
+	x.Real = true
+	offerSetting(t, x, 2)
+	healthWrite(t, x, "docs/tasks.md", "- **2026-09-02 · A**\n- **2026-09-03 · B**\n")
+	if l := offers(t, x, "s-10"); !strings.Contains(l, "2 stand at one place") || !strings.Contains(l, "docs/tasks.md") {
+		t.Errorf("the offer: %q", l)
+	}
+	healthWrite(t, x, "g.jsonl", `{"place":"docs/tasks.md:1","title":"A","result":"stays"}`+"\n"+`{"place":"docs/tasks.md:2","title":"B","result":"stays"}`+"\n")
+	sortOK(t, x, "groom", "--count", "g.jsonl", "--applied")
+	x.Now = x.Now.Add(48 * time.Hour)
+	if l := offers(t, x, "s-11"); l != "" {
+		t.Errorf("after a grooming: %s", l)
+	}
+}
+
+// A rules file from before says nothing of it, and nothing changes there.
+func TestNoOfferWithoutTheSetting(t *testing.T) {
+	x := healthOnLoop(t, rules.Choice{Kind: "task", Home: "markdown", Value: "docs/tasks.md"})
+	x.Real = true
+	b, err := os.ReadFile(rules.Path(x.Dir))
+	if err != nil {
+		t.Fatal(err)
+	}
+	healthWrite(t, x, ".tq.rules.toml", strings.Replace(string(b), "[groom]\noffer_after = 20\n", "", 1))
+	healthWrite(t, x, "docs/tasks.md", strings.Repeat("- **2026-09-02 · A**\n", 40))
+	if l := offers(t, x, "s-10"); l != "" {
+		t.Errorf("offered: %s", l)
+	}
+	if out := sortOK(t, x, "prime"); strings.Contains(out, offerLine+"4") {
+		t.Errorf("prime offers it:\n%s", out)
+	}
+}

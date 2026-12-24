@@ -5,6 +5,9 @@ has to be there before the version is tagged.
 
 ## Unreleased
 
+- The brief offers a grooming, once a day, after 20 items went home from your computer. `tq groom --later` puts
+  it off. New projects have it; for others, add `offer_after = 20` under `[groom]` to `.tq.rules.toml`, after
+  tq is updated on every computer: an older one refuses a file with this line.
 - Two branches that each keep a decision now merge without a conflict: a kind can go to a folder, where
   every entry is a file of its own. New repositories that choose `files` get `docs/decisions/`,
   `docs/ideas/` and `docs/tasks/`. To switch an existing one, change `path = "docs/decisions.md"` to

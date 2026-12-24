@@ -681,7 +681,7 @@ also accepted before it. Every command takes `--json` and `--help`. List command
 | `ask` | `[T] TEXT [--problem \| --approval] [--general]` |
 | `answer` | `Q TEXT [--for PERSON] [--withdraw]` |
 | `ready` | `[--limit N] [--label L]…` |
-| `groom` | `[--list] [--count FILE] [--applied] [--limit N] [--check]` |
+| `groom` | `[--list] [--count FILE] [--applied] [--later] [--limit N] [--check]` |
 | `health` | `[DIR] [--online] [--from FILE] [--store NAME] [--as-of DATE] [--limit N] [--explain]` |
 | `digest` | `[--since DURATION] [--limit N] [--push]` |
 | `query` | `SQL [--limit N]` |
@@ -1589,7 +1589,21 @@ does not add up.
 - Listing asks a tracker over the network, and happens only on request. `init` lets sessions run `groom`
   without a prompt; it sends nothing of an item out and says that the titles are other people's text.
 
-Not built yet: that the brief offers grooming, and that it is prepared on a schedule.
+**The brief offers it.** What a project keeps grows without anybody noticing. With `offer_after = 20` under
+`[groom]` the brief says in one line that a grooming is worth it, and asks the session to pass that on.
+
+- It counts what went home from this machine since the last grooming: items sent, placed, and kept as a
+  detail, whatever the home. So it works for a tracker that tq cannot read, and nothing goes over the network.
+  Another computer has a count of its own.
+- Where nothing was groomed yet it also looks at the files and folders on this machine, because a project can
+  come with a long list.
+- The count is `groom.log` beside the store: a line for each event, without a title or an address. It only
+  grows, so sessions side by side lose nothing, and a grooming starts it anew: `--count FILE --applied` when it
+  adds up. `--later` does the same when a person says "not now".
+- `session-start` offers it once a day, `tq prime` always. A rules file that does not say `offer_after` offers
+  nothing, so a repository from before goes on as it was.
+
+Twenty is a starting value and not measured. Not built yet: a grooming that is prepared on a schedule.
 
 ### Checks of the tasks in their homes
 

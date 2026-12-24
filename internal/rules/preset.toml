@@ -21,6 +21,11 @@ details = "quiet"
 [links]
 changes = "item"
 
+# What a project keeps grows, so the brief offers a grooming, once a day, after this many items
+# went home from a computer. 0 for never. `{cmd} groom` says how it goes, at any time.
+[groom]
+offer_after = 20
+
 # The kinds of item. An item has exactly one, given when it is noted or when it is
 # sorted. `home` says where a sorted item of the kind goes:
 #

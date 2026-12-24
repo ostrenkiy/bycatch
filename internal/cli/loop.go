@@ -2,6 +2,7 @@ package cli
 
 import (
 	"fmt"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -91,6 +92,15 @@ func (c *Context) loopBuffer(cfg *project.Config) (buffer.Buffer, error) {
 // loopBufferPath is where a project's buffer lies: beside its store.
 func loopBufferPath(cfg *project.Config) string {
 	return buffer.Path(project.StoreDir(cfg.DataDir, cfg.Project))
+}
+
+// loopTally is the count of what went home from this machine, beside the store of the project.
+// Without a place on this machine it counts nothing.
+func loopTally(cfg *project.Config) loop.Tally {
+	if cfg == nil || cfg.DataDir == "" {
+		return loop.Tally{}
+	}
+	return loop.Tally{File: filepath.Join(project.StoreDir(cfg.DataDir, cfg.Project), "groom.log")}
 }
 
 // closeBuffers releases every buffer the command opened.
