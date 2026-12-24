@@ -9,7 +9,11 @@
 //     Two customers still send v1 files.
 //     Owner: ana
 //
-// It goes to the end of the file, or, when the place is named as FILE#Heading, to the
+// or, where the place is a folder, a file of its own there, named by the day and the title
+// (folder.go). Two branches that each add to one file add at the same spot, and the second
+// merge stops; two new files never clash.
+//
+// A list item goes to the end of the file, or, when the place is named as FILE#Heading, to the
 // end of the section under that heading. A file is written back with the line endings
 // it has, and nothing else in it changes.
 //
@@ -48,8 +52,9 @@ type Home struct {
 	// Root is the repository root.
 	Root string
 
-	// Path is the place every item of this home goes to: "file.md" or "file.md#Heading".
-	// A file or a heading that is not there yet is made. Empty means the home has no
+	// Path is the place every item of this home goes to: "file.md", "file.md#Heading", or
+	// "folder/", where each gets a file of its own.
+	// A folder, a file or a heading that is not there yet is made. Empty means the home has no
 	// place of its own: an item then names its doc (Item.To), which has to exist.
 	Path string
 }
@@ -66,9 +71,9 @@ func (h *Home) Send(ctx context.Context, it home.Item) (home.Pointer, error) {
 	if target == "" {
 		// No catch-all file: one would become the pile this tool is there to prevent.
 		return "", home.Refuse("%s goes to the doc it belongs in, and none was named", home.WithArticle(it.Kind)).
-			Hint("name the file, and the heading if the file has sections: FILE or FILE#Heading")
+			Hint("name the file, and the heading if the file has sections: FILE or FILE#Heading; or a folder for a file of its own: FOLDER/")
 	}
-	if why := home.CheckDoc(target); why != "" {
+	if why := home.CheckPlace(target); why != "" {
 		return "", home.Refuse("%q is not a doc of this repository: it is a path %s", target, why)
 	}
 	file, heading := home.SplitDoc(target)
@@ -82,6 +87,9 @@ func (h *Home) Send(ctx context.Context, it home.Item) (home.Pointer, error) {
 	}
 	defer root.Close()
 
+	if home.IsFolder(file) {
+		return sendFile(ctx, root, strings.TrimSuffix(file, "/"), own, it)
+	}
 	missing := home.Refuse("there is no file %s in the repository: %s goes to a doc that exists", file, home.WithArticle(it.Kind)).
 		Hint("name the doc it belongs in by its path from the repository root")
 	if err := directories(root, file, own, missing); err != nil {

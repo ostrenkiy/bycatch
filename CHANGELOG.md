@@ -5,6 +5,11 @@ has to be there before the version is tagged.
 
 ## Unreleased
 
+- Two branches that each keep a decision now merge without a conflict: a kind can go to a folder, where
+  every entry is a file of its own. New repositories that choose `files` get `docs/decisions/`,
+  `docs/ideas/` and `docs/tasks/`. To switch an existing one, change `path = "docs/decisions.md"` to
+  `path = "docs/decisions/"` in `.tq.rules.toml`; what is in the old file stays there. Update tq on every
+  computer first: an older one refuses a file with such a path.
 - Ask your agent to groom the backlog, a document or a topic: `tq groom` tells it how, and where your
   project keeps things. It brings you a few decisions and changes nothing before your yes. `tq groom --check`
   no longer reports a repository with `.tq.rules.toml` as clean.

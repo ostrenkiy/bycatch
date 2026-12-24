@@ -1172,11 +1172,11 @@ $ tq add "Sessions expire after 30 minutes" --why "Ana chose it: a longer one fa
 $ tq sort B-1 --send --kind task --owner ana --done-when "go test -count=50 ./auth passes"
 + B-1 sent to https://github.com/acme/webapp/issues/12
 $ tq sort B-2 --send --owner ana
-+ B-2 sent to docs/decisions.md:3
-  commit docs/decisions.md with the work it belongs to: until then only this working tree has the entry
++ B-2 sent to docs/decisions/2026-12-24-sessions-expire-after-30-minutes.md
+  commit docs/decisions/2026-12-24-sessions-expire-after-30-minutes.md with the work it belongs to: until then only this working tree has the entry
 ```
 
-(In this repository tasks were set to go to GitHub Issues and decisions to a file. A stand-in for
+(In this repository tasks were set to go to GitHub Issues and decisions to a folder. A stand-in for
 `gh` gave the address of the issue.)
 
 The loop does not go through the client or the core. `add` and `sort` branch off in the command
@@ -1232,7 +1232,7 @@ waits in the buffer, and `rule`, `procedure` and `plan` are placed by the agent.
 | `home` | What `tq sort --send` does |
 | --- | --- |
 | `github-issues` | makes an issue |
-| `markdown` | adds an entry to the file `path`; without a `path`, to the doc named with `--to` |
+| `markdown` | makes a file for the entry in the folder `path` (`docs/decisions/`), or adds the entry to the file `path`; without a `path`, to the doc or folder named with `--to` |
 | `agent` | prints where the item goes (`place`, in words) and all that belongs in it, what to do when a call fails or its answer is lost, and the `--placed` command that records the address. The item stays in the buffer until then. A list of the buffer and a look at one item name this command first, because an agent that makes the entry before it has asked leaves things out (issue 82) |
 | `buffer` | keeps it in the buffer until a person answers |
 | `undecided` | keeps it in the buffer, which is no failed send, and prints what to ask the person and the command that records the answer |
@@ -1358,13 +1358,13 @@ agent to an adapter only when a person says so.
   tools tq knows, and what is printed is tq's own name for the tool.
 - **It advises one home for each kind that has none**: the best fit among what was found. Of two
   that fit as well, what the project made for the kind comes first, then a connector, then the
-  host of the repository. Where nothing suits, it is a file, and the advice says what a file lacks.
+  host of the repository. Where nothing suits, it is a folder with one file for each entry, and the advice says what that lacks.
 - **It asks a person at a terminal**, and Enter means later. Everywhere else, `--json` included, it
   waits for nothing and prints the findings, the advice and the command that records them. An
   agent adds the tools that only it knows of and asks the person first.
 - **The answers** are `--home KIND=HOME`, for one kind, and `--tasks HOME` and `--decisions HOME`,
   for tasks and ideas and for decisions and facts. `HOME` is a tool in words, `github`, `files`, a
-  Markdown file, or `later`. In a repository that is set up, a run with nothing but these changes
+  folder (`docs/decisions/`), a Markdown file, or `later`. `files` means a folder for each kind. In a repository that is set up, a run with nothing but these changes
   the rules file alone.
 - **A choice fills in `undecided` and replaces nothing.** The line of the kind is changed and the
   rest of the file stays, comments included. The result is read again, and unless it says just
@@ -1436,10 +1436,18 @@ the item may be in the home all the same, the error says that too.
 Which kind goes to which home is the rules file's to say. Two adapters exist, and every other tool
 is reached by the agent (`home = "agent"`), so tq holds no credentials and calls no connector:
 
-- **Markdown** (`internal/home/markdown`) adds a list item to a file of the repository: the day
+- **Markdown** (`internal/home/markdown`) keeps entries in files of the repository, in one of two ways.
+  **In a folder**, `docs/decisions/`, every entry is a file of its own: the title as its heading, the
+  day and the owner, the reason, the done-when. This is what `files` means for tasks, ideas and
+  decisions, because two branches that each add an entry then merge without a conflict. The name is
+  the day and the title, `2026-12-24-keep-v1-until-march.md`, and the pointer is the path. A file that
+  is there is never touched: the same title on the same day gets a number. A title too long for the
+  name, or without a letter, gets six digits made from the whole title. One clash is left: the same
+  title on the same day in two branches, which is as a rule one thing noted twice.
+  **In one file**, `docs/decisions.md`, it adds a list item, where two branches clash: the day
   and the title in bold, the reason, the done-when, the owner. It goes to the end of the file,
   or of the section for `FILE#Heading`, and the pointer is `file:line`. A file or heading that
-  the rules file names is made when it is missing; a doc named with `--to` has to exist. The
+  the rules file names is made when it is missing; a doc or folder named with `--to` has to exist. The
   target is a `.md` or `.markdown` file, not hidden and not an instruction file such as
   `AGENTS.md`, and nothing is written through a symbolic link. The rest of the file, its line
   endings included, stays as it is. A lock file beside the target keeps two writers apart.

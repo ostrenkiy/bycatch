@@ -39,7 +39,8 @@ first sort. A home is one of these:
 - **Any tool your agent can reach**, such as Linear, Jira, GitLab, Notion or Confluence:
   `tq init --tasks "Linear, team Web"`. The agent creates the item with its own connector, and tq
   records the address. tq holds no password and calls no such tool itself.
-- **Files in the repository**, which tq writes: `tq init --decisions files`.
+- **Files in the repository**, which tq writes, one for each entry, so that branches merge without a
+  conflict: `tq init --decisions files`.
 - **GitHub Issues**, which tq makes through your own `gh`: `tq init --tasks github`.
 
 `tq init --home KIND=HOME` chooses for one kind. The choices are lines in `.tq.rules.toml`, where a
@@ -73,7 +74,7 @@ that uses the task tracker keeps it when `tq init` runs again; `tq init --loop` 
 - [docs/SPEC.md](docs/SPEC.md) and [docs/slice-one-plan.md](docs/slice-one-plan.md): what the
   tracker and the loop were built from.
 - [docs/codex-plugin.md](docs/codex-plugin.md): what a Codex plugin would need.
-- [DECISIONS.md](DECISIONS.md): choices and their reasons. [PROBLEMS.md](PROBLEMS.md): what is not
+- [docs/decisions/](docs/decisions/) and, up to 24 December 2026, [DECISIONS.md](DECISIONS.md): choices and their reasons. [PROBLEMS.md](PROBLEMS.md): what is not
   verified, and known limits.
 - [docs/knowledge.md](docs/knowledge.md): where the boards, Claude docs and studies around tq are,
   what each one answers, and which are out of date.

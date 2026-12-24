@@ -483,9 +483,9 @@ func (r *Rules) NotAKind(word string) *api.Error {
 	return e.Hint("the kinds are %s", list(r.KindNames()))
 }
 
-// CheckTarget says what is wrong with the doc an item is to go to, "file.md" or
-// "file.md#Heading", or "" when nothing is (home.CheckDoc).
-func CheckTarget(target string) string { return home.CheckDoc(target) }
+// CheckTarget says what is wrong with the place an item is to go to, "file.md",
+// "file.md#Heading" or "folder/", or "" when nothing is (home.CheckPlace).
+func CheckTarget(target string) string { return home.CheckPlace(target) }
 
 // readSmall returns the content of the rules file at p, or says why it is not one to read.
 func readSmall(p string) ([]byte, error) {

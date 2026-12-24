@@ -65,26 +65,26 @@ func TestLook(t *testing.T) {
 		found  string
 		homes  []string // for task, idea, decision and fact
 	}{
-		"nothing at all": {homes: []string{"docs/tasks.md", "docs/ideas.md", "docs/decisions.md", "files"}},
+		"nothing at all": {homes: []string{"docs/tasks/", "docs/ideas/", "docs/decisions/", "files"}},
 		"a remote on GitHub": {remote: []string{"git@github.com:ana/shop.git"}, gh: true, found: "a Git remote on github.com",
-			homes: []string{"github", "github", "docs/decisions.md", "files"}},
+			homes: []string{"github", "github", "docs/decisions/", "files"}},
 		"a remote on GitLab": {remote: []string{"https://ana:" + secret + "@gitlab.example.test/shop.git"}, gh: true, found: "a Git remote on gitlab.example.test",
-			homes: []string{"GitLab, as an issue", "GitLab, as an issue", "docs/decisions.md", "files"}},
+			homes: []string{"GitLab, as an issue", "GitLab, as an issue", "docs/decisions/", "files"}},
 		"a remote on a host that says nothing": {remote: []string{"https://git.example.test/shop"}, found: "a Git remote on git.example.test",
-			homes: []string{"docs/tasks.md", "docs/ideas.md", "docs/decisions.md", "files"}},
+			homes: []string{"docs/tasks/", "docs/ideas/", "docs/decisions/", "files"}},
 		"a connector comes before the remote": {files: map[string]string{".mcp.json": linear}, remote: []string{"https://github.com/ana/shop"}, gh: true, found: "a connector for Linear",
-			homes: []string{"Linear, as an issue", "Linear, as an issue", "docs/decisions.md", "files"}},
+			homes: []string{"Linear, as an issue", "Linear, as an issue", "docs/decisions/", "files"}},
 		"a wiki takes ideas, and no tasks": {files: map[string]string{".codex/config.toml": "[mcp_servers.notion]\ncommand = \"x\"\nenv = { KEY = \"" + secret + "\" }\n"}, found: "a connector for Notion",
-			homes: []string{"docs/tasks.md", "Notion, as a page", "docs/decisions.md", "files"}},
+			homes: []string{"docs/tasks/", "Notion, as a page", "docs/decisions/", "files"}},
 		"one connector for Jira and Confluence": {files: map[string]string{".vscode/mcp.json": `{"servers":{"atlassian":{}}}`}, found: "a connector for Confluence",
-			homes: []string{"Jira, as an issue", "Jira, as an issue", "docs/decisions.md", "files"}},
+			homes: []string{"Jira, as an issue", "Jira, as an issue", "docs/decisions/", "files"}},
 		"files of the project's own": {files: map[string]string{"Decisions.md": "# D\n", "docs/adr/": "", "TODO.md": ""}, found: "docs/adr",
-			homes: []string{"TODO.md", "docs/ideas.md", "docs/adr, one file for each decision", "files"}},
+			homes: []string{"TODO.md", "docs/ideas/", "docs/adr, one file for each decision", "files"}},
 		"a decisions file, as it is spelt": {files: map[string]string{"Decisions.md": "# D\n"}, found: "Decisions.md",
-			homes: []string{"docs/tasks.md", "docs/ideas.md", "Decisions.md", "files"}},
-		"settings that are no JSON": {files: map[string]string{".mcp.json": "{ // " + secret}, homes: []string{"docs/tasks.md", "docs/ideas.md", "docs/decisions.md", "files"}},
+			homes: []string{"docs/tasks/", "docs/ideas/", "Decisions.md", "files"}},
+		"settings that are no JSON": {files: map[string]string{".mcp.json": "{ // " + secret}, homes: []string{"docs/tasks/", "docs/ideas/", "docs/decisions/", "files"}},
 		"a name that only looks like a tool": {files: map[string]string{".mcp.json": `{"mcpServers":{"bilinear":{"url":"https://notlinear.app"}}}`},
-			homes: []string{"docs/tasks.md", "docs/ideas.md", "docs/decisions.md", "files"}},
+			homes: []string{"docs/tasks/", "docs/ideas/", "docs/decisions/", "files"}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			r := Look(project(t, tc.files), Seen{Remotes: tc.remote, Has: func(string) bool { return tc.gh }}, append([]string{"experiment"}, four...))
