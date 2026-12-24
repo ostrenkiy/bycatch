@@ -24,7 +24,11 @@ scoop bucket add tq https://github.com/ostrenkiy/homebrew-tap
 scoop install tq/tq
 ```
 
-If you use neither, there is [another way](#without-homebrew-or-scoop) at the end.
+If you use neither, there is [another way](#without-homebrew-or-scoop) at the end. If you had tq before,
+installed in another way, delete that one first: it can hide the new one.
+
+Homebrew may print a long warning about untrusted taps in the middle of this. It is about other taps
+on your computer and not about tq, and the installation goes on.
 
 Open a new terminal and check it:
 
@@ -93,12 +97,14 @@ of its conversation with Claude or Codex.
    the inbox is stored, and an older one cannot open it after that.
 
    ```sh
-   cp -R ~/.local/share/tq ~/tq-backup                        # Linux
-   cp -R ~/Library/Application\ Support/tq ~/tq-backup        # macOS
+   # macOS
+   cp -R ~/Library/Application\ Support/tq ~/tq-backup-$(date +%Y-%m-%d-%H%M)
+   # Linux
+   cp -R ~/.local/share/tq ~/tq-backup-$(date +%Y-%m-%d-%H%M)
    ```
 
    ```powershell
-   Copy-Item -Recurse "$env:USERPROFILE\.local\share\tq" "$env:USERPROFILE\tq-backup"
+   Copy-Item -Recurse "$env:USERPROFILE\.local\share\tq" "$env:USERPROFILE\tq-backup-$(Get-Date -Format yyyy-MM-dd-HHmm)"
    ```
 
 2. Run `brew upgrade tq`, or on Windows `scoop update` and then `scoop update tq`. Your inbox and your
@@ -119,6 +125,9 @@ the place of the folder it came from. What was noted since then is lost.
 
 - **`tq` is not found.** Open a new terminal. If that does not help, look at what the installation said
   in its last lines.
+- **`tq version` shows an old version.** Another tq stands in front of the new one. `which -a tq`, or
+  `where.exe tq` on Windows, lists them all. Delete the one that did not come from Homebrew or Scoop,
+  often `~/.local/bin/tq`, and open a new terminal.
 - **A new session shows no list.** Restart Claude Code or Codex after installing tq, and check that you
   trusted the folder, and in Codex the entries under `/hooks`. With an empty inbox the list is a single line.
 - **Windows blocks the program.** Smart App Control blocks programs that are not signed. Do not turn

@@ -136,14 +136,15 @@ up, and a Windows machine with Smart App Control on. To close: the test with fri
 
 **Codex on the loop: run on Windows by script, not by a person.** On 2026-12-24 the Codex of the
 desktop app (0.167.0-alpha.4.1, windows/amd64) ran in scratch repositories on the loop, with
-`--dangerously-bypass-hook-trust`. With its real model it read the skill, noted a leftover and sorted
-it into a file without being asked; `tq sort` was allowed there by a rule, in place of a person's
-yes. With a stand-in for the model, which stopped without sorting, the Stop hook asked once and Codex
-went on. Without such a rule `tq sort` fails: on Windows the sandbox lets no program open the user's
-own folder, so every tq command that stays inside it fails with "Access is denied", a `tq add` that is
-joined with another command included. Not seen: the trust given through `/hooks`, Codex asking a
-person to let `tq sort` out, and any of this on macOS or Linux. To close: one interactive session on a
-Mac.
+`--dangerously-bypass-hook-trust`. With its real model it read the skill, noted a leftover and
+sorted it into a file without being asked; `tq sort` was allowed there by a rule, in place of a
+person's yes. With a stand-in for the model, which stopped without sorting, the Stop hook asked
+once and Codex went on. Without such a rule `tq sort` fails: on Windows the sandbox lets no
+program open the user's own folder, so every tq command that stays inside it fails with "Access is
+denied", a `tq add` that is joined with another command included. The error then says to ask for
+the command to run outside the sandbox, on its own. Not seen: the trust given through `/hooks`,
+Codex asking a person to let `tq sort` out, and any of this on macOS or Linux. To close: one
+interactive session on a Mac.
 
 **One harness started from inside another is taken for the outer one.** A first attempt at
 the Codex run was started from a shell inside a Claude Code session; the Claude Code
@@ -414,10 +415,10 @@ asks for the zone when it needs it, or the name added to Go's table.
 
 ### The three weights
 
-- **Writing a detail into an issue was not tried on the real GitHub.** The stand-in does what the
-  documentation says and what the versions of this repository's issues show. Not known is whether
-  GitHub can take longer to list a new version than the next question comes; the adapter would then
-  write the same text again, which changes nothing.
+- **A program that writes back an old description can still wipe a detail.** Tried on github.com on
+  2026-12-24 with issue 73: details arrived, three sessions at once lost none, and a change that
+  somebody else made between tq's read and its write was put back. But whoever reads a description,
+  waits, and then writes it back whole takes out what came in between, and tq is gone by then.
 
 ## Solved along the way
 

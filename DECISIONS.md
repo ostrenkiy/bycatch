@@ -1195,8 +1195,8 @@ one setting chooses. What follows was chosen while building:
   Closed issues are not looked through.
 - **A lost edit on GitHub is found by the versions of the description.** The other ways were a lock, which
   holds on one machine only, and to read once more after writing, which misses a slower writer. That
-  GitHub lists every version with its whole text was read from this repository's issues; writing was
-  tried against a stand-in only (`PROBLEMS.md`).
+  GitHub lists every version with its whole text was read from this repository's issues, and the
+  whole was tried on github.com with issue 73.
 - **The bound on the preset's size went from 4 to 5 KiB**, of the 8 that a rules file may have.
 
 An item and its change name each other (issue 38, 2026-12-24). The owner leaned to linking a change only
