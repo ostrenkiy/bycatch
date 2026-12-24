@@ -374,8 +374,7 @@ recorded it: the reservation runs out after two minutes, and nothing says that t
 Two agents that put one item into a tool themselves and record it with `--placed` can still both
 do so. A `gh` that is cut off after 30 seconds may
 have made the issue; the next send looks for it by itself, among the 100 newest. In a cloud session
-of Claude pull requests count among those 100. Codex has no Stop hook, so a
-Codex session is told about leftovers by the brief, the skill and `AGENTS.md` alone. The
+of Claude pull requests count among those 100. The
 Stop hook that `init` writes for Claude Code is a shell one-liner like its other two, which
 PowerShell cannot run (see "Windows" above); the plugin's are not. That entry stays in
 the settings when a repository leaves the loop, where it does nothing. The skill names the
