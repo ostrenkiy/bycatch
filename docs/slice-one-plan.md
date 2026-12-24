@@ -32,10 +32,55 @@ kinds). The [master doc](https://claude.ai/artifact/SVx6spjjXPRQTfToJ21fBb) defi
   when'". Two races that the test runs had shown on Windows were fixed on the way.
 - **Next: the two weeks of the trial**, until about 2027-01-05. Then the first two numbers of
   the baseline are taken again, and the auto mode is built (owner, 2026-12-22, in
-  `DECISIONS.md` under "Noted in sessions").
+  `DECISIONS.md` under "Noted in sessions"). What the trial has to show is below, under
+  "How the trial is judged".
 - **The trial is this repository**, not ai-agent-platform (owner, 2026-12-22). A baseline
   was recorded in ai-agent-platform on 2026-12-21 (`docs/context-health/` there) and stays
   as a record; this repository has a short one of its own.
+
+## How the trial is judged
+
+Chosen by ostrenkiy on 2026-12-24, before the result is known (issue 16).
+
+On 5 January 2027 the owner gives each item that counts one of three answers: "I would have
+missed this", "I would have known anyway", or "noise". They answer before they see what became
+of the item. The trial passes when all four of these hold:
+
+| Criterion | What it takes |
+|---|---|
+| Caught | At least 5 items the owner would have missed |
+| Not noisy | No more than a third of the items are noise |
+| Used | At least 3 items led to something by 5 January: a fix, a decision that a later session followed, an idea that was taken on |
+| Safe | No item is lost. An entry is safe if it still stands in the file or at the address `tq` named; a line number that has moved does not count as a loss |
+
+**Fewer than 10 items that count** means "not enough evidence", which is neither pass nor fail.
+The trial then runs to 19 January 2027 with the same criteria.
+
+**What counts:** the items from B-29 on, except tests and items noted on request. "On request"
+means that an instruction to the session named that very item; a general "note your leftovers"
+does not make it one.
+
+- Listed beside them and not counted: B-8 to B-10, from normal work on 22 December.
+- Left out: B-1 to B-7 (test runs) and B-11 to B-26 (the review of `tq`). Noted on request, and
+  so left out as well: B-27 to B-29, B-32 to B-35, B-37, B-38, and B-40 to B-44.
+- Of the items up to B-47, checked on 2026-12-24 against the instructions the sessions were
+  given, these count: B-30, B-31, B-36, B-39, and B-45 to B-47.
+
+**How many items were noted is no criterion.** Since 2026-12-24 the instructions of the owner's
+Claude project tell sessions to put leftovers into `tq`, so the number shows that sessions
+follow a rule and not that the loop helps.
+
+**What is weak about this:** the thresholds are guesses. The owner judges their own tool. And
+nothing here shows what `tq` failed to catch.
+
+**To record until then:**
+
+- The final report of a session lists its leftovers, the dropped ones too: number, title,
+  whether somebody asked for the item, and what became of it. `tq` does not keep the title for
+  good once an item is sorted, and for a dropped one nothing else has it.
+- `buffer.db` is copied before any update of `tq` that changes its format (issue 14).
+- A MacBook has a buffer of its own, which is counted separately. Cloud threads are left out,
+  because `tq` does not run in them.
 
 ## In short
 

@@ -11,8 +11,8 @@ import (
 	"github.com/ostrenkiy/tq/internal/brand"
 )
 
-// The preset is the eight kinds of the master doc, each with the home the handoff's
-// table gives it. They are in the file and not in the code: this test is the one place
+// The preset is the eight kinds of the master doc. The four whose home depends on the tools
+// of a project have none: nobody but a person of the project can say it. They are in the file and not in the code: this test is the one place
 // that spells them.
 func TestPresetIsTheEightKinds(t *testing.T) {
 	r, err := Parse(Preset(), "preset")
@@ -23,13 +23,13 @@ func TestPresetIsTheEightKinds(t *testing.T) {
 		name, home, path string
 		doneWhen         bool
 	}{
-		{"task", HomeGitHub, "", true},
+		{"task", HomeUndecided, "", true},
 		{"question", HomeBuffer, "", false},
-		{"idea", HomeMarkdown, "docs/ideas.md", false},
-		{"decision", HomeMarkdown, "docs/decisions.md", false},
+		{"idea", HomeUndecided, "", false},
+		{"decision", HomeUndecided, "", false},
 		{"rule", HomeAgent, "", false},
 		{"procedure", HomeAgent, "", false},
-		{"fact", HomeMarkdown, "", false}, // no path: a fact goes to the doc the agent names
+		{"fact", HomeUndecided, "", false},
 		{"plan", HomeAgent, "", false},
 	}
 	if len(r.Kinds) != len(want) {
@@ -186,7 +186,7 @@ look_again = "30d"
 		}
 	}
 	// It shows them as comments, and each works as it stands once the # is taken away.
-	on := Preset()
+	on := strings.ReplaceAll(Preset(), `"undecided"`, `"github-issues"`)
 	for _, key := range []string{"label", "type", "look_again"} {
 		if strings.Count(on, "\n# "+key+" = ") != 1 {
 			t.Fatalf("the preset does not show %s once, as a line to switch on", key)
@@ -197,7 +197,7 @@ look_again = "30d"
 	if err != nil {
 		t.Fatal(err)
 	}
-	if k, _ := r.Kind("task"); k.Label != "triage" || k.Type != "Task" || k.LookAgain != 30 {
+	if k, _ := r.Kind("task"); k.Label != "triage" || k.Type != "Bug" || k.LookAgain != 14 {
 		t.Errorf("task, with everything on: %+v", k)
 	}
 }

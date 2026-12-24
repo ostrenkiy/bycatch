@@ -861,7 +861,8 @@ The command line:
 - **`--placed` is open to every kind but a question.** It records where an agent put an
   item by hand, also one whose kind has an adapter: a fact that was worked into its doc
   as prose is better than an entry appended to it. The owner is still required; a path
-  that looks like a file of the repository has to exist; a done-when is not asked for.
+  that looks like a file of the repository has to exist. Since issue 19 a done-when is asked
+  for where the kind needs one, because an agent now puts whole tasks into a tracker.
 - **The date is the day of the sort where the session runs**, in the machine's time
   zone. Every time `tq` prints is UTC and says so; a bare date in a doc says nothing of
   the kind, and for somebody working past midnight east of Greenwich the UTC day is
@@ -871,16 +872,19 @@ The command line:
 
 The rules file:
 
-- **A kind names one of four homes:** `github-issues`, `markdown`, `agent` (the agent
-  places it) and `buffer` (it waits for a person). A Markdown kind with a `path` has a
+- **A kind names one of five homes:** `github-issues`, `markdown`, `agent` (the agent
+  places it), `buffer` (it waits for a person) and, since issue 19, `undecided`. A Markdown kind with a `path` has a
   file of its own; without one, the item names its doc. `needs = ["done-when"]` is how
   the file says that work states when it is done. `[instead]` lists what is not a kind.
 - **The file is read strictly.** An unknown key is an error, as in the project file, and
   a file that cannot be used stops `add`, `sort` and `prime` with the reason: while the
   file is there nothing falls back to the tracker. It is read whole by every command, the
-  Stop hook included, so it may be 8 KiB at most; the preset is under 4.
-- **The preset's files are `docs/decisions.md` and `docs/ideas.md`**, as the handoff says.
-  This repository's own rules are written when it switches.
+  Stop hook included, so it may be 8 KiB at most; the preset is about 4.
+- **The preset chooses no tool** (owner, 2026-12-24, issue 19). This replaces the master doc of
+  2026-12-21, by which every kind ships with a default home: tasks went to GitHub Issues, and
+  ideas and decisions to `docs/ideas.md` and `docs/decisions.md`. What suits this repository had
+  become everybody's rule. Kinds, lifetimes and the shape of an item keep their defaults; homes
+  are advised and confirmed. This repository's own `.tq.rules.toml` is as it was.
 
 The buffer:
 
@@ -1054,6 +1058,29 @@ The skill, the plugin and `init`:
   `--tracker` is refused where the rules file is, because leftovers in the buffer would drop
   out of sight; with `TQ_SERVER` a new repository gets the tracker for as long as the loop
   is off there (`initGetsInbox`, one line to change); and the commands that `init` prints for setting up again carry `--tracker`.
+- **tq guesses no home** (owner, 2026-12-24, issue 19). Until somebody picks one, items stay in
+  the inbox, and the agent asks at the first sort. The other way was to send tasks to
+  `docs/tasks.md` until told otherwise. The owner said it of tasks; that ideas, decisions and
+  facts wait in the same way was chosen while building.
+- **Other tools are reached through the agent's own connector** (owner, 2026-12-24, issue 19). The
+  agent creates the item in Linear, Jira, GitLab, Notion or wherever, and tq records its address.
+  So one way covers every tool, tq holds no password, and it cannot check that the item is there.
+  The built-in homes stay GitHub Issues and Markdown.
+- **A home is judged by its properties** (owner, 2026-12-24, issues 19 and 28), so that a kind can
+  live in any home that has what it needs. The definition is in `docs/DESIGN.md`, section 11, and
+  `init` advises from it after looking at what the project uses.
+- **Chosen while building issue 19, not by the owner:**
+  - GitHub Issues is taken for every kind, decisions included, with a line on what it lacks.
+  - A connector named in the project's settings is preferred to the host of its repository: it was
+    set up for the project's tools, and the host only says where the code is.
+  - A send that waits for a choice, or for the agent to place the item, ends with exit 0: nothing
+    failed. `--json` tells the two apart (`undecided`, `handoff`).
+  - An `init` that only names homes changes the rules file and nothing else, since the setup may
+    be for one harness. It never replaces a home; that is done by hand.
+  - The end of a turn raises a missing home once in a session. No new column was needed: an open
+    item of the same subject that was listed before says that it was raised.
+  - **An older tq refuses a rules file with `undecided` in it**, as it does any home it does not
+    know. Everybody who works in a new repository needs this version.
 - **The help still lists the tracker's commands.** What becomes of them waits for issue 23.
 - **`tq init --loop` writes the rules file** (since issue 17 a plain `init` in a new repository
   does too), and `init` in a repository that has the file
@@ -1116,6 +1143,23 @@ What v1 keeps:
   buffer, the rules, the loop, the home contract and the Markdown adapter to what the
   core is held to.
 
+One item, one entry (step 1 of `docs/shared-inbox-plan.md`, 2026-12-24). What the owner decided is
+the shared inbox; the rest was chosen while building:
+
+- **A send reserves its item first**, in the buffer and not in the home, so it holds for every
+  home. Without it, six commands at a time that sent each of four items made 21 entries.
+- **A reservation is given for a length of time and not until a time of the caller's.** The
+  buffer's own clock decides, which a server needs, since two machines can disagree. It also keeps
+  an item that turned up again from being judged by the time of its old sort.
+- **It lasts two minutes**, twice what the slowest home may take. That is also how long an item is
+  blocked after a send that was killed.
+- **The holder is a random text for each send**, because one session can run two at a time.
+- **A command that comes too late gets `unavailable`**, the class that is safe to try again, and
+  not `conflict`: the send may still fail and leave the item.
+- **Every note has a key now**, although nothing sends one twice before there is a server. Notes
+  made from here on can be recognised then, and the format of `buffer.db` changes once and not twice.
+- **`buffer.db` goes to version 3**: three columns with defaults, no row changed.
+
 ## What runs on GitHub
 
 Chosen on 2026-12-24 (issue 56). ostrenkiy asked for far less time and cost, since the tests
@@ -1175,4 +1219,7 @@ trust.
   Owner: ostrenkiy
 - **2026-12-24 · GitHub Issues is not the default home for everybody; tq init sets up the homes with the person**
   Decided by ostrenkiy on 2026-12-24. People keep their work in other tools, such as Linear, and leaning on GitHub Issues would be bad for the product: tq is a flexible layer between the trackers, knowledge bases and other tools a project already uses. This repository keeps GitHub Issues for its own tasks and ideas. That tq also becomes independent of source control providers was raised as a likely direction and is not decided. Still open is how init asks, and what happens when nobody answers (issue 19). Until that is built, the rules file of a new repository still sends tasks to GitHub Issues.
+  Owner: ostrenkiy
+- **2026-12-24 · The owner judges the trial of tq item by item, not by counts**
+  Chosen by ostrenkiy on 2026-12-24, before the result is known. Whether the items mattered shows if tq is useful; how many were noted and sorted only shows that sessions follow the rule. On 5 January 2027 the owner says of each item that counts: "I would have missed this", "I would have known anyway" or "noise". The criteria and what counts are in docs/slice-one-plan.md, "How the trial is judged" (issue 16).
   Owner: ostrenkiy

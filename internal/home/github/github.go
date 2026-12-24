@@ -57,6 +57,13 @@ type Home struct {
 	Timeout time.Duration
 }
 
+// Installed reports whether the GitHub command-line program is on PATH. It is looked for and
+// not started, so whether somebody is signed in is not known.
+func Installed() bool {
+	_, err := exec.LookPath("gh")
+	return err == nil
+}
+
 // Safety implements home.Home: an issue is on GitHub, whatever happens here.
 func (h *Home) Safety() home.Safety { return home.OnArrival }
 
@@ -207,6 +214,12 @@ func failure(runErr error, stderr, label string) *home.Error {
 		return e
 	}
 	switch {
+	case contains(low, "none of the git remotes"):
+		// gh adds here how to sign in to another server, which is no way on for a
+		// repository that is on GitLab: so its own words are left out.
+		return home.Unreached("none of the Git remotes of this repository is on a GitHub server that gh knows").
+			Hint("for a repository on another host, choose another home: change `home` of the kind in the rules file").
+			Hint("for a GitHub server of a company, a person signs in with `gh auth login --hostname HOST`")
 	case strings.Contains(low, "label") && strings.Contains(low, "not found"):
 		return with(home.Refuse("the repository has no label %q", label)).
 			Hint("make the label in the repository, or take `label` out of the rules file")
@@ -217,7 +230,7 @@ func failure(runErr error, stderr, label string) *home.Error {
 	case exit == 4 || contains(low, "gh auth login", "not logged in", "authentication", "bad credentials", "http 401"):
 		return with(home.Unreached("gh is not signed in to GitHub")).
 			Hint("a person signs in with `gh auth login`; then send the item again")
-	case contains(low, "not a git repository", "no git remotes", "none of the git remotes", "no known github host", "unable to determine"):
+	case contains(low, "not a git repository", "no git remotes", "no known github host", "unable to determine"):
 		return with(home.Unreached("gh finds no GitHub repository for this directory")).
 			Hint("the repository needs a remote on GitHub; `gh repo view` shows what gh sees")
 	}

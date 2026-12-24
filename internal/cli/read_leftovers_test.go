@@ -360,8 +360,9 @@ func TestHookStopAsksOnce(t *testing.T) {
   B-1  "Fix the flaky login test"
   B-2  task "Tune the cache size"
 Done on the spot: ` + brand.Cmd("sort", "B-1", "--done") + `
-Worth keeping: ` + brand.Cmd("sort", "B-1", "--send", "--kind", "KIND", "--owner", "NAME") + ` (work also takes --done-when)
+Worth keeping: ` + brand.Cmd("sort", "B-1", "--send", "--kind", "KIND", "--owner", "NAME") + ` (task: also --done-when TEXT)
 Not worth keeping: ` + brand.Cmd("sort", "B-1", "--drop") + `
+Where it goes: task: an issue in this repository
 ` + brand.Cmd("sort") + ` lists them with their reasons and the kinds there are.
 This session noted 1 question for a person. Put it to them in your reply; it stays in the buffer until a person answers.
   B-3  question "Keep the v1 API, or may it break?"

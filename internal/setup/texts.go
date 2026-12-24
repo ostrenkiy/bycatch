@@ -27,11 +27,12 @@ var templates = sync.OnceValue(func() *template.Template {
 // textData is everything a template may refer to. One struct for all of them keeps a
 // misspelt field a failure at render time instead of an empty string in a written file.
 type textData struct {
-	Name    string // the command
-	Tagline string
-	Skill   string // the skill's name and directory
-	Begin   string // markers of the AGENTS.md block
-	End     string
+	Name      string // the command
+	Tagline   string
+	Skill     string // the skill's name and directory
+	RulesFile string // the rules file of the loop
+	Begin     string // markers of the AGENTS.md block
+	End       string
 
 	Project string // project file
 
@@ -48,11 +49,12 @@ type textData struct {
 
 func baseData() textData {
 	return textData{
-		Name:    brand.Name,
-		Tagline: brand.Tagline,
-		Skill:   brand.SkillName(),
-		Begin:   brand.MarkerBegin(),
-		End:     brand.MarkerEnd(),
+		Name:      brand.Name,
+		Tagline:   brand.Tagline,
+		Skill:     brand.SkillName(),
+		RulesFile: brand.RulesFile(),
+		Begin:     brand.MarkerBegin(),
+		End:       brand.MarkerEnd(),
 	}
 }
 

@@ -74,6 +74,9 @@ type State struct {
 
 	Stale           int   `json:"stale"`             // how many of Unsorted are past the age limit
 	AgeLimitSeconds int64 `json:"age_limit_seconds"` // the limit
+
+	// Undecided are the kinds without a home that Unsorted has items of (homes.go).
+	Undecided []Undecided `json:"undecided,omitempty"`
 }
 
 // AgeLimit is the age past which an unsorted item is flagged.
@@ -104,6 +107,7 @@ func (l *Loop) state(items []buffer.Item) State {
 		s.Unsorted = append(s.Unsorted, e)
 	}
 	// Stable: within the stale and within the rest, the order of the ids stays.
+	s.Undecided = l.undecidedIn(s.Unsorted)
 	sort.SliceStable(s.Unsorted, func(i, j int) bool { return s.Unsorted[i].Stale && !s.Unsorted[j].Stale })
 	return s
 }
@@ -151,7 +155,7 @@ func (l *Loop) Note(ctx context.Context, a NoteArgs) (Noted, error) {
 	if err != nil {
 		return Noted{}, err
 	}
-	n := buffer.Note{Title: title, Why: why, DoneWhen: doneWhen, Actor: l.Who.Actor, Session: l.Who.Session, At: l.Now}
+	n := buffer.Note{Key: newKey(), Title: title, Why: why, DoneWhen: doneWhen, Actor: l.Who.Actor, Session: l.Who.Session, At: l.Now}
 	if strings.TrimSpace(a.Kind) != "" {
 		k, ok := l.Rules.Kind(a.Kind)
 		if !ok {
@@ -192,6 +196,11 @@ type Result struct {
 
 	// Waits says that the item stays in the buffer for a person to answer.
 	Waits bool `json:"waits,omitempty"`
+
+	// Undecided says that the item stays because its kind has no home yet, and Handoff that
+	// it stays until the agent has put it into its home (homes.go).
+	Undecided *Undecided `json:"undecided,omitempty"`
+	Handoff   *Handoff   `json:"handoff,omitempty"`
 
 	// Next is what makes a sent item safe, in the words of a home where it is not yet.
 	Next string `json:"next,omitempty"`
@@ -301,7 +310,7 @@ func (l *Loop) close(ctx context.Context, id int64, outcome, pointer string) (Re
 		return gone(before.Item, outcome)
 	}
 	if err != nil {
-		return Result{}, err
+		return Result{}, changedSince(err)
 	}
 	return Result{Item: sorted}, nil
 }
@@ -340,20 +349,9 @@ func (l *Loop) SetKind(ctx context.Context, id int64, kind string) (Result, erro
 	}
 	it, err = l.Buffer.Update(ctx, id, buffer.Change{Kind: &k.Name, Waits: &waits})
 	if err != nil {
-		return Result{}, sortedSince(err)
+		return Result{}, changedSince(err)
 	}
 	return Result{Item: it, Waits: waits}, nil
-}
-
-// sortedSince turns the buffer's word that an item was sorted in between into the
-// conflict a caller reads.
-func sortedSince(err error) error {
-	var before *buffer.SortedError
-	if errors.As(err, &before) {
-		return api.Errorf(api.CodeConflict, "%s left the buffer in the meantime: %s", before.Item.Ref, left(before.Item)).
-			Hint("%s lists what is still in the buffer", brand.Cmd("sort"))
-	}
-	return err
 }
 
 // SendArgs is what a send may say. What an earlier, failed send of the same item said
@@ -367,8 +365,9 @@ type SendArgs struct {
 }
 
 // shape fills in what a send or a placing was told, checks each part and says what the
-// item is. The parts that were given are kept with the item whatever happens next.
-func (l *Loop) shape(ctx context.Context, it buffer.Item, a SendArgs) (buffer.Item, rules.Kind, error) {
+// item is. The parts that were given are kept with the item whatever happens next. holder is
+// who has reserved the item, if the caller did.
+func (l *Loop) shape(ctx context.Context, it buffer.Item, a SendArgs, holder string) (buffer.Item, rules.Kind, error) {
 	name := strings.TrimSpace(a.Kind)
 	if name == "" {
 		name = it.Kind
@@ -405,7 +404,7 @@ func (l *Loop) shape(ctx context.Context, it buffer.Item, a SendArgs) (buffer.It
 		}
 	}
 
-	ch := buffer.Change{Kind: &k.Name, Waits: &waits}
+	ch := buffer.Change{Kind: &k.Name, Waits: &waits, Holder: holder}
 	if owner != "" {
 		ch.Owner = &owner
 	}
@@ -417,7 +416,7 @@ func (l *Loop) shape(ctx context.Context, it buffer.Item, a SendArgs) (buffer.It
 	}
 	it, upErr := l.Buffer.Update(ctx, it.ID, ch)
 	if upErr != nil {
-		return it, k, sortedSince(upErr)
+		return it, k, changedSince(upErr)
 	}
 	return it, k, nil
 }
@@ -465,7 +464,17 @@ func (l *Loop) Send(ctx context.Context, id int64, a SendArgs) (Result, error) {
 	if !it.Open() {
 		return gone(it, buffer.Sent)
 	}
-	it, k, err := l.shape(ctx, it, a)
+	it, holder, release, err := l.reserve(ctx, id)
+	var before *buffer.SortedError
+	if errors.As(err, &before) {
+		// Another session sorted it in between.
+		return gone(before.Item, buffer.Sent)
+	}
+	if err != nil {
+		return Result{}, changedSince(err)
+	}
+	defer release()
+	it, k, err := l.shape(ctx, it, a, holder)
 	if err != nil {
 		return Result{}, err
 	}
@@ -473,18 +482,16 @@ func (l *Loop) Send(ctx context.Context, id int64, a SendArgs) (Result, error) {
 	case rules.HomeBuffer:
 		// Its home is the buffer: it stays until a person answers it.
 		return Result{Item: it, Waits: true}, nil
-	case rules.HomeAgent:
-		place := k.Place
-		if place == "" {
-			place = "its place"
-		}
-		return Result{}, api.Errorf(api.CodeUsage, "%s has no adapter yet: nothing here writes it for you", home.WithArticle(k.Name)).
-			Hint("put it in %s yourself, then record where it went: %s", place, brand.Cmd("sort", it.Ref, "--placed", "PATH", "--owner", "NAME"))
+	case rules.HomeUndecided:
+		return l.stays(it, k), nil
 	}
 
 	out := l.item(it, k, a.Date)
 	if parts := home.Missing(out); len(parts) > 0 {
 		return Result{}, missing(it, parts, "--send")
+	}
+	if k.Home == rules.HomeAgent {
+		return l.handoff(it, k), nil
 	}
 	if l.Homes == nil {
 		return Result{}, api.Errorf(api.CodeInternal, "no home is set up for the kind %s", k.Name).
@@ -496,9 +503,9 @@ func (l *Loop) Send(ctx context.Context, id int64, a SendArgs) (Result, error) {
 	}
 	pointer, err := h.Send(ctx, out)
 	if err != nil {
-		return Result{}, l.failed(ctx, it, k, home.AsError(err))
+		return Result{}, l.failed(ctx, it, k, home.AsError(err), holder)
 	}
-	s := buffer.Sorting{Outcome: buffer.Sent, Pointer: string(pointer), At: l.Now}
+	s := buffer.Sorting{Outcome: buffer.Sent, Pointer: string(pointer), At: l.Now, Holder: holder}
 	next := l.keepSent(&s, h, out, pointer)
 	sorted, err := l.Buffer.Sort(ctx, id, s)
 	if err != nil {
@@ -512,13 +519,13 @@ func (l *Loop) Send(ctx context.Context, id int64, a SendArgs) (Result, error) {
 
 // failed records a send that failed and returns the error a caller reads. The item
 // stays in the buffer either way.
-func (l *Loop) failed(ctx context.Context, it buffer.Item, k rules.Kind, e *home.Error) error {
+func (l *Loop) failed(ctx context.Context, it buffer.Item, k rules.Kind, e *home.Error, holder string) error {
 	if len(e.Missing) > 0 {
 		return missing(it, e.Missing, "--send")
 	}
 	msg := flat(e.Message)
 	// Best effort: the send has failed already, and its error is the one to report.
-	l.Buffer.Update(ctx, it.ID, buffer.Change{Failure: &msg, FailedAt: l.Now})
+	l.Buffer.Update(ctx, it.ID, buffer.Change{Failure: &msg, FailedAt: l.Now, Holder: holder})
 
 	var out *api.Error
 	if e.Cause == home.Unreachable {
@@ -541,8 +548,8 @@ func (l *Loop) failed(ctx context.Context, it buffer.Item, k rules.Kind, e *home
 	return out
 }
 
-// Placed records where the agent itself put an item: one of a kind that has no adapter,
-// or one it wrote into its home by hand.
+// Placed records where the agent itself put an item: one whose home it reaches with its own
+// tools, or one it wrote into its home by hand.
 func (l *Loop) Placed(ctx context.Context, id int64, where string, a SendArgs) (Result, error) {
 	where = strings.TrimSpace(where)
 	switch {
@@ -567,7 +574,7 @@ func (l *Loop) Placed(ctx context.Context, id int64, where string, a SendArgs) (
 	if err := l.guard(it, guardLeaves); err != nil {
 		return Result{}, err
 	}
-	it, k, err := l.shape(ctx, it, a)
+	it, k, err := l.shape(ctx, it, a, "")
 	if err != nil {
 		return Result{}, err
 	}
@@ -576,18 +583,14 @@ func (l *Loop) Placed(ctx context.Context, id int64, where string, a SendArgs) (
 			Hint("a person answers it with %s", brand.Cmd("sort", it.Ref, "--answer", `"..."`))
 	}
 	if parts := home.Missing(l.item(it, k, a.Date)); len(parts) > 0 {
-		// Where an item goes by hand, when it is done is said there too.
-		parts = without(parts, home.PartDoneWhen)
-		if len(parts) > 0 {
-			return Result{}, missing(it, parts, "--placed PATH")
-		}
+		return Result{}, missing(it, parts, "--placed PATH")
 	}
 	if err := l.placedFile(where); err != nil {
 		return Result{}, err
 	}
 	sorted, err := l.Buffer.Sort(ctx, id, buffer.Sorting{Outcome: buffer.Placed, Pointer: where, At: l.Now, Keep: l.keepUntil(), Trace: l.tracePlaced(where)})
 	if err != nil {
-		return Result{}, sortedSince(err)
+		return Result{}, changedSince(err)
 	}
 	return Result{Item: sorted}, nil
 }
@@ -653,7 +656,7 @@ func (l *Loop) Answer(ctx context.Context, id int64, answer, by string) (Result,
 	none, no := "", false
 	it, upErr := l.Buffer.Update(ctx, id, buffer.Change{Answer: &answer, Owner: &by, Kind: &none, Waits: &no, Unask: true})
 	if upErr != nil {
-		return Result{}, sortedSince(upErr)
+		return Result{}, changedSince(upErr)
 	}
 	return Result{Item: it}, nil
 }
@@ -664,26 +667,40 @@ type Ask struct {
 	// that wait for a person, which it can only pass on.
 	Sort    []Entry `json:"sort"`
 	Waiting []Entry `json:"waiting"`
+
+	// Undecided are the kinds without a home that Sort has items of: a session is told once
+	// to put that to the person.
+	Undecided []Undecided `json:"undecided,omitempty"`
 }
 
 // Empty reports whether there is nothing to ask.
 func (a Ask) Empty() bool { return len(a.Sort) == 0 && len(a.Waiting) == 0 }
 
 // Stop is the end of a turn: it returns the items the session noted and has not been
-// asked about, and marks them as asked, so that no item is asked about twice.
+// asked about, and marks them as asked, so that no item is asked about twice. An item whose
+// kind has no home is left out when the session was told of that kind before: until the
+// person has chosen there is nothing new to say, and the brief lists it.
 func (l *Loop) Stop(ctx context.Context) (Ask, error) {
 	items, err := l.Buffer.Ask(ctx, l.Who.Session, l.Rules.AskAfter, l.Now)
 	if err != nil {
 		return Ask{}, err
 	}
+	raised, err := l.raised(ctx, items)
+	if err != nil {
+		return Ask{}, err
+	}
 	ask := Ask{Sort: []Entry{}, Waiting: []Entry{}}
 	for _, it := range items {
+		if t, ok := l.undecidedOf(it.Kind); ok && raised[t.Words] {
+			continue
+		}
 		if it.Waits {
 			ask.Waiting = append(ask.Waiting, l.entry(it))
 		} else {
 			ask.Sort = append(ask.Sort, l.entry(it))
 		}
 	}
+	ask.Undecided = l.undecidedIn(ask.Sort)
 	return ask, nil
 }
 
@@ -727,16 +744,6 @@ func quote(s string) string { return fmt.Sprintf("%q", s) }
 // shellQuote spells a value as an argument of a command line in a hint.
 func shellQuote(s string) string {
 	return `"` + strings.NewReplacer(`\`, `\\`, `"`, `\"`, "`", "\\`", "$", `\$`).Replace(s) + `"`
-}
-
-func without(list []string, drop string) []string {
-	var out []string
-	for _, v := range list {
-		if v != drop {
-			out = append(out, v)
-		}
-	}
-	return out
 }
 
 // list joins words into a phrase: "a", "a and b", "a, b and c".

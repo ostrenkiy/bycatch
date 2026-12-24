@@ -9,6 +9,7 @@ import (
 
 	"github.com/ostrenkiy/tq/internal/api"
 	"github.com/ostrenkiy/tq/internal/rules"
+	"github.com/ostrenkiy/tq/internal/rules/rulestest"
 	"github.com/ostrenkiy/tq/internal/tqtest"
 )
 
@@ -26,8 +27,8 @@ func TestLoopAnIdeaGetsItsTypeAndItsDay(t *testing.T) {
 	ideas := func(keys string) {
 		t.Helper()
 		const file = "home = \"markdown\"\npath = \"docs/ideas.md\"\n"
-		text := strings.Replace(rules.Preset(), file, "home = \"github-issues\"\n"+keys, 1)
-		if text == rules.Preset() {
+		text := strings.Replace(rulestest.Chosen(), file, "home = \"github-issues\"\n"+keys, 1)
+		if text == rulestest.Chosen() {
 			t.Fatal("the preset no longer sends an idea to docs/ideas.md")
 		}
 		if err := os.WriteFile(rules.Path(a.Dir), []byte(text), 0o644); err != nil {

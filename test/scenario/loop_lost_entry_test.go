@@ -13,6 +13,7 @@ import (
 	"github.com/ostrenkiy/tq/internal/buffer"
 	"github.com/ostrenkiy/tq/internal/loop"
 	"github.com/ostrenkiy/tq/internal/rules"
+	"github.com/ostrenkiy/tq/internal/rules/rulestest"
 	"github.com/ostrenkiy/tq/internal/tqtest"
 )
 
@@ -37,7 +38,7 @@ func lostWorld(t *testing.T) (a, b *tqtest.Actor, w *tqtest.World) {
 	}
 	w = tqtest.NewWorld(t, tqtest.Local)
 	a, b = w.ClaudeCode("sess-a"), w.ClaudeCode("sess-b")
-	text := strings.Replace(rules.Preset(), "home = \"github-issues\"\n", "home = \"markdown\"\npath = \"docs/tasks.md\"\n", 1)
+	text := strings.Replace(rulestest.Chosen(), "home = \"github-issues\"\n", "home = \"markdown\"\npath = \"docs/tasks.md\"\n", 1)
 	if err := os.WriteFile(rules.Path(a.Dir), []byte(text), 0o644); err != nil {
 		t.Fatal(err)
 	}

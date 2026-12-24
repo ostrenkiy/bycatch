@@ -10,23 +10,38 @@
 //     yet empty and leaves it that way: List, Ask and Ends return nothing, Get, Update
 //     and Sort say that the item is not there, there are no copies, and EndSession
 //     records nothing.
+//
 //   - Nothing that was added is lost, whoever else writes at the same moment: every
 //     Add gets an id of its own, and ids only grow.
+//
 //   - An item is in the buffer until it is sorted. Sorting it takes its text away and
 //     keeps what little says where it went: the outcome, the pointer, the kind, the
 //     owner and the times. No history is kept.
+//
 //   - Where a sort says so (Sorting.Keep), a copy of the text stays behind for a while:
 //     the home does not have it for certain yet, or the sort may have been a mistake. A
 //     copy goes back into its item (Restore) or is erased (Erase), and the item, with its
 //     id, outlives it either way. The buffer erases no copy by itself: when one is no
 //     longer needed is decided above it. A copy has an id of its own, new with every sort,
 //     so that whoever decided about an earlier one changes nothing.
+//
 //   - An item is sorted once. Sorting or changing it again changes nothing and returns
 //     a *SortedError with the item as it was sorted, so a caller can tell a repeat from
 //     a contradiction.
+//
 //   - Ask hands out each item once: the items a session noted and was not asked about,
 //     marked as asked in the same step, so that two hooks of one session cannot both
 //     ask about the same item.
+//
+//   - A note that arrives again is not a second item. Its sender gives it a key, and Add
+//     returns the item that a note with that key has made, as it is now: also one that was
+//     sorted since, so the key outlives the text.
+//
+//   - A reserved item is changed and sorted by its holder alone (Reserve); for anybody else
+//     that changes nothing and returns a *ReservedError. Reading and Ask take no notice of
+//     it. A reservation ends with a release, with the sort, or when its time is up, so that
+//     a holder that died blocks nobody for long. From then on everybody may change the item,
+//     the old holder included, until somebody reserves it anew.
 //
 // The buffer knows nothing about kinds, homes or rules. It keeps what it is told about
 // an item; what a kind means is decided above it.
@@ -103,6 +118,10 @@ func (it Item) Open() bool { return it.Outcome == "" }
 
 // Note is a leftover as it is noted.
 type Note struct {
+	// Key is an id that the sender made for this note, so that it can send the note again
+	// when it does not know whether the first one arrived. Empty for a note that is sent once.
+	Key string
+
 	Title    string
 	Why      string
 	Kind     string
@@ -130,6 +149,9 @@ type Change struct {
 	// Unask forgets that the item's session was asked about it, so that it is asked
 	// about again. An answer does that: the item is news once more.
 	Unask bool
+
+	// Holder is who changes the item, where it is reserved.
+	Holder string
 }
 
 // Sorting says how an item leaves the buffer.
@@ -147,6 +169,9 @@ type Sorting struct {
 	// NotWaiting refuses, with ErrWaits, an item that waits for a person: for a sort that
 	// nobody asked for. It is looked at in the step that sorts, so nothing comes between.
 	NotWaiting bool
+
+	// Holder is who sorts the item, where it is reserved.
+	Holder string
 }
 
 // Kept is the copy of an item that was sorted.
@@ -188,6 +213,13 @@ type Buffer interface {
 
 	// Update changes an item that is in the buffer and returns it.
 	Update(ctx context.Context, id int64, ch Change) (Item, error)
+
+	// Reserve keeps an item that is in the buffer for one holder, for as long as d by the
+	// buffer's own clock, and returns the item. The holder can reserve it again.
+	Reserve(ctx context.Context, id int64, holder string, d time.Duration) (Item, error)
+
+	// Release ends the reservation of a holder. Where that holder has none it does nothing.
+	Release(ctx context.Context, id int64, holder string) error
 
 	// Sort takes an item out of the buffer and returns what is kept of it.
 	Sort(ctx context.Context, id int64, s Sorting) (Item, error)
@@ -241,6 +273,20 @@ type SortedError struct {
 func (e *SortedError) Error() string {
 	return fmt.Sprintf("%s was sorted before: %s", e.Item.Ref, e.Item.Outcome)
 }
+
+// ReservedError is the error of reserving, changing or sorting an item that somebody else
+// has reserved.
+type ReservedError struct {
+	Item  Item      // the item as it is
+	Until time.Time // when the reservation runs out at the latest
+}
+
+func (e *ReservedError) Error() string {
+	return fmt.Sprintf("%s is reserved until %s", e.Item.Ref, e.Until.UTC().Format(time.TimeOnly+" MST"))
+}
+
+// ErrHolder is the error of a reservation that does not say for whom it is.
+var ErrHolder = errors.New("a reservation needs a holder")
 
 // ErrOutcome is the error for a sorting whose outcome is none of Outcomes.
 var ErrOutcome = errors.New("an item leaves the buffer as done, sent, placed or dropped")

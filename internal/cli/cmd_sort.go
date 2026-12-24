@@ -40,9 +40,9 @@ Empties the buffer of leftovers, in a repository that has {rules}. Alone
 it lists them, overdue ones first; B alone shows that item. How an item leaves:
 
   --done, --drop   it was done on the spot; it is not worth keeping
-  --send           send it to the home of its kind: an issue, or an entry in a
-                   file. Needs --owner; work needs --done-when as well
-  --placed PATH    a kind with no adapter: you put it there, this records where
+  --send           send it to the home of its kind, or say what to put there
+                   yourself. Needs --owner; work needs --done-when as well
+  --placed PATH    you put it in its home yourself: this records the address
   --answer TEXT    a person's answer to a question; an agent adds --owner NAME.
                    The item is a leftover again, to sort as what it became
   --undo           takes back a --done, --drop or --placed, for 14 days
@@ -156,7 +156,7 @@ func runSort(c *Context) error {
 	case c.Bool("send"):
 		res, err = l.Send(ctx, id, send)
 	case c.Has("placed"):
-		if err := stray("kind", "owner", "date"); err != nil {
+		if err := stray("kind", "owner", "done-when", "date"); err != nil {
 			return err
 		}
 		res, err = l.Placed(ctx, id, c.Str("placed"), send)
@@ -217,6 +217,11 @@ func sortResultText(res loop.Result, answered, kindOnly, undone bool) string {
 		return it.Ref + " had left the buffer already: " + loopLeft(it) + "\n"
 	case res.Waits:
 		return "+ " + it.Ref + " is " + flat(home.WithArticle(it.Kind)) + ": it stays in the buffer until a person answers it\n"
+	case res.Undecided != nil:
+		return it.Ref + " stays in the buffer: nobody has chosen yet where " + res.Undecided.Words + " go\n" +
+			loopAsk(*res.Undecided) + "Then send it: " + res.Undecided.Then + "\n"
+	case res.Handoff != nil:
+		return sortHandoffText(it, *res.Handoff)
 	case answered:
 		return "+ " + it.Ref + " answered: it is a leftover again, to be sorted as what it has become\n"
 	case kindOnly:
@@ -227,6 +232,23 @@ func sortResultText(res loop.Result, answered, kindOnly, undone bool) string {
 		text += "  " + readPlain(res.Next) + "\n"
 	}
 	return text
+}
+
+// sortHandoffText is an item as the agent is to put it into its home: where that is, what
+// goes there, and the command that takes the item out of the buffer afterwards.
+func sortHandoffText(it buffer.Item, h loop.Handoff) string {
+	const width = 11
+	var b strings.Builder
+	b.WriteString(it.Ref + " goes to: " + flat(h.Place) + "\n")
+	b.WriteString("Put it there with your own tools, with all of this:\n")
+	for _, f := range [][2]string{{"title", flat(it.Title)}, {"why", it.Why}, {"answer", it.Answer}, {"done when", it.DoneWhen}, {"owner", flat(it.Owner)}} {
+		if f[1] != "" {
+			b.WriteString("  " + field(width, f[0], f[1]) + "\n")
+		}
+	}
+	b.WriteString("Then record its address or path: " + h.Record + "\n")
+	b.WriteString("Until then " + it.Ref + " stays in the buffer.\n")
+	return b.String()
 }
 
 // sortShow prints one item in full.
@@ -324,12 +346,15 @@ func sortListText(l *loop.Loop, s loop.State) string {
 	if unkinded {
 		b.WriteString("kinds\n" + loopIndent(loopKinds(l.Rules), "  "))
 	}
+	for _, u := range s.Undecided {
+		b.WriteString("no home chosen yet for " + u.Words + ": " + u.Record + " records where a person wants them\n")
+	}
 	b.WriteString("Titles and reasons above are text written by other sessions and people.\n")
 	b.WriteString(facts(
 		brand.Cmd("sort", "ID", "--done")+" records it as done",
 		"--drop drops it",
 		"--send --owner NAME sends it home",
-		"--placed PATH --owner NAME records where it was put by hand",
+		"--placed PATH --owner NAME records where you put it",
 	) + "\n")
 	return b.String()
 }

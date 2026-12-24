@@ -37,6 +37,7 @@ import (
 
 	"github.com/ostrenkiy/tq/internal/api"
 	"github.com/ostrenkiy/tq/internal/brand"
+	"github.com/ostrenkiy/tq/internal/rules"
 )
 
 // Harness is an agent harness init can set a repository up for.
@@ -107,6 +108,11 @@ type Options struct {
 	// file alone: it is the repository's own configuration. That a new repository gets the
 	// loop unless told otherwise is decided by the command line, which sets this option.
 	Loop bool
+
+	// Homes are the homes that were chosen for kinds of item. They are written into a new
+	// rules file, and into one that is there where it says that a kind is undecided. A home
+	// that somebody chose is never changed.
+	Homes []rules.Choice
 
 	// NoAllow leaves out the entries that let the everyday commands run without a prompt
 	// and reach the store: the Claude Code allow rules and sandbox paths, and the Codex
@@ -674,7 +680,7 @@ func (r *run) planOwned(p, content, note string) {
 // presence is the switch, for init as for every command.
 func (r *run) planRulesFile() (loop bool) {
 	p := brand.RulesFile()
-	if !r.opts.Loop {
+	if !r.opts.Loop && len(r.opts.Homes) == 0 {
 		return r.err == nil && r.there(p)
 	}
 	f := r.open(p, owned)
@@ -686,13 +692,65 @@ func (r *run) planRulesFile() (loop bool) {
 			f.bar, f.bar.fix(), brand.Cmd("init", "--loop")))
 		return false
 	case f.exists:
-		r.report(p, ActionUnchanged, "")
+		r.planHomes(f)
 		return true
 	}
-	r.write(f, []byte(RulesFileText()), fmt.Sprintf(
+	filled, err := rules.Fill(RulesFileText(), p, r.opts.Homes)
+	if err != nil {
+		r.fail(err)
+		return false
+	}
+	r.write(f, []byte(filled.Text), fmt.Sprintf(
 		"puts this repository on the loop: `%s` notes a leftover and `%s` sends it home. It names the kinds of item and where each goes; change it to fit",
 		brand.Cmd("add"), brand.Cmd("sort")))
 	return true
+}
+
+// planHomes records the chosen homes in a rules file that is there. It is read only when
+// there is something to record: otherwise its presence is all that counts.
+func (r *run) planHomes(f file) {
+	if len(r.opts.Homes) == 0 {
+		r.report(f.path, ActionUnchanged, "")
+		return
+	}
+	filled, err := rules.Fill(string(f.data), f.path, r.opts.Homes)
+	if err != nil {
+		r.fail(err)
+		return
+	}
+	kept := ""
+	if len(filled.Chosen) > 0 {
+		kept = fmt.Sprintf("a home was chosen before for %s, and init never replaces one", strings.Join(filled.Chosen, ", "))
+	}
+	switch {
+	case len(filled.Kinds) > 0:
+		r.write(f, []byte(filled.Text), kept)
+	case kept != "":
+		r.fail(api.Errorf(api.CodeConflict, "%s; nothing was changed", kept).
+			Hint("change `home` under [kinds.%s] in %s by hand", filled.Chosen[0], f.path))
+	default:
+		r.report(f.path, ActionUnchanged, "")
+	}
+}
+
+// RecordHomes writes the chosen homes into the rules file of a repository that is set up,
+// and touches nothing else.
+func RecordHomes(opts Options) (api.InitResult, error) {
+	opts.Project, opts.Harnesses = "", []Harness{ProjectOnly}
+	r, err := start(opts, false)
+	if err != nil {
+		return api.InitResult{}, err
+	}
+	defer r.root.Close()
+	r.plan(func() { r.planRulesFile() })
+	if err := r.apply(); err != nil {
+		return api.InitResult{}, err
+	}
+	var next []string
+	if r.changed() {
+		next = append(next, fmt.Sprintf("Commit %s, so that every worktree and every session agrees.", brand.RulesFile()))
+	}
+	return api.InitResult{Root: r.dir, Actions: r.actions, Next: next}, nil
 }
 
 // planClaudeSettings plans the hooks and the allow entries in .claude/settings.json. The
@@ -842,7 +900,7 @@ func sortNote(settings []byte) string {
 	for i, g := range grants {
 		grants[i] = quoted(g)
 	}
-	return fmt.Sprintf("this file also lets `%s` run without a prompt for everyone who opens the repository: %s. `%s` writes no such rule, because sending an item home can put text on GitHub. It was left as it is; move it to settings of your own unless it is there on purpose",
+	return fmt.Sprintf("this file also lets `%s` run without a prompt for everyone who opens the repository: %s. `%s` writes no such rule, because sending an item home can put it where others read it, such as on GitHub. It was left as it is; move it to settings of your own unless it is there on purpose",
 		brand.Cmd("sort"), strings.Join(few(grants), ", "), brand.Cmd("init"))
 }
 
@@ -1528,12 +1586,12 @@ func (r *run) nextAfterInstall() []string {
 		// The repository's own settings allow it already, for everybody: saying that it
 		// asks would be false. The file's note names the rule; this says what to do.
 		next = append(next, fmt.Sprintf(
-			"`%s` runs without a prompt for everyone who opens this repository: %s allows it, though init writes no such rule. Sending an item home can put text on GitHub, so the rule belongs in settings of your own: move it there.",
+			"`%s` runs without a prompt for everyone who opens this repository: %s allows it, though init writes no such rule. Sending an item home can put it where others read it, such as on GitHub, so the rule belongs in settings of your own: move it there.",
 			brand.Cmd("sort"), claudeSettingsPath))
 	case r.loop:
 		// The one command of the loop that init does not pre-allow, and why; the way to
 		// allow it is the person's own settings, never the repository's.
-		step := fmt.Sprintf("`%s` asks before it runs: sending an item home can put text on GitHub, so init does not allow it for everyone who opens this repository.",
+		step := fmt.Sprintf("`%s` asks before it runs: sending an item home can put it where others read it, such as on GitHub, so init does not allow it for everyone who opens this repository.",
 			brand.Cmd("sort"))
 		if r.set[Claude] {
 			step += fmt.Sprintf(" To let your own Claude Code sessions sort without a prompt, add %q to permissions.allow in settings of your own (.claude/settings.local.json here, or your user settings).",
