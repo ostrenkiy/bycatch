@@ -641,7 +641,7 @@ also accepted before it. Every command takes `--json` and `--help`. List command
 
 | Command | Arguments and flags |
 | --- | --- |
-| `init` | `[--project NAME] [--only claude\|codex\|project] [--no-allow] [--join] [--loop] [--remove]` |
+| `init` | `[--project NAME] [--only claude\|codex\|project] [--no-allow] [--join] [--loop] [--tracker] [--remove]` |
 | `prime` | `[--limit N] [--max-tokens N]` |
 | `add` | `TITLE [--why TEXT] [--done-when TEXT]… [--priority 0-3] [--parent T] [--blocks T]… [--blocked-by T]… [--label L]… [--path P]… [--keyword K]… [--for PERSON] [--while T] [--new] [--dup-of T] [--related T]… [--kind K]` |
 | `sort` | `[B] [--done \| --drop \| --send \| --placed PATH \| --answer TEXT] [--kind K] [--owner NAME] [--to DOC] [--done-when TEXT] [--date DAY]` |
@@ -1007,19 +1007,20 @@ that stood on one of init's paths before init, a settings file that held nothing
 a directory left empty do not come back. `--no-allow` leaves the allow entries out; it does
 not take out entries an earlier run wrote.
 
-`--only claude` or `--only codex` limits it to one harness (the `AGENTS.md` block belongs to
-the Codex set; with `--only`, `--remove` keeps `.tq.toml` while the other harness still
-uses it); `--only project` writes the project file and the store directory alone, for
-people who installed the plugin and want no project hooks beside it. `--join` attaches the
-repository to a backlog whose record names other repositories on this machine; without it
-init names them and stops there, with exit 5 (section 2). `--join` with `--remove` is a
-`usage` error. With `TQ_SERVER` set
-there is no local store: init creates no data directory and attaches nothing. After
-writing, init opens the backlog's store, says whether it already holds work, and prints
-under `left for a person:` what a person still has to do: commit; trust the folder in
-Claude Code; in Codex trust the project and review the two hooks in `/hooks`. When run
-inside a harness sandbox that protects `.claude/`, `.codex/` or `.agents/`, it says so
-instead of failing halfway.
+`--only claude` or `--only codex` limits it to one harness (the `AGENTS.md` block
+belongs to the Codex set; with `--only`, `--remove` keeps `.tq.toml` while the other
+harness still uses it); `--only project` writes the project file and the store directory
+alone, and in a new repository the rules file (section 11), for people who installed the plugin and want no project hooks beside it. `--join`
+attaches the repository to a backlog whose record names other repositories on this
+machine; without it init names them and stops there, with exit 5 (section 2). `--join`
+with `--remove` is a `usage` error. The commands init prints for setting a repository up
+again say `--tracker` where no rules file is there, since without its project file the
+repository would count as new. With `TQ_SERVER` set there is no local store: init
+creates no data directory and attaches nothing. After writing, init opens the backlog's
+store, says whether it already holds work, and prints under `left for a person:` what a
+person still has to do: commit; trust the folder in Claude Code; in Codex trust the
+project and review the two hooks in `/hooks`. When run inside a harness sandbox that
+protects `.claude/`, `.codex/` or `.agents/`, it says so instead of failing halfway.
 
 The skill, the Codex skill and the AGENTS.md block are generated from one embedded source.
 The same source also produces an installable Claude Code plugin tree under `plugin/`
@@ -1103,7 +1104,7 @@ served mode the server process reads the same clock file and is started with
 
 ## 11. The loop
 
-The loop is what a repository opts in to so that what a session leaves behind does not pile up.
+The loop is what a new repository gets so that what a session leaves behind does not pile up.
 A leftover is noted in a buffer beside the store, the session is asked once at the end of a
 turn to sort it, each item is done, sent to its home or dropped, and the next session's brief
 lists what is still unsorted. It was built beside the tracker as slice one:
@@ -1135,9 +1136,16 @@ that name counts, a file that cannot be read included: `add`, `sort` and `prime`
 the reason, and nothing falls back to the tracker. With `TQ_SERVER` set the loop is off: `add`
 goes to the server and `sort` says that there is no buffer.
 
-`tq init --loop` writes the rules file from the preset when there is none and never rewrites
-one that is there. In a repository that has the file, `init`, with or without `--loop`, departs
-from the table in section 9 in three things:
+A new repository goes on the loop with a plain `tq init`, which writes the rules file from the
+preset. New means that neither the rules file nor the project file is there. A project file
+alone, written by init or by hand, says that the repository uses the tracker; `init` leaves
+that as it is and says so, and `--loop` writes the rules file there. `--tracker` gives a new
+repository the tracker, does nothing more in one that has it, and is refused with `conflict`
+where the rules file is. `--loop` with `--tracker` is a `usage` error. While the loop is off
+with `TQ_SERVER` set, a new repository gets the tracker there. The command line decides this
+(`initInstall`); package `setup` writes the rules file only when `Options.Loop` says so, and
+never rewrites one that is there. In a repository that has the file, `init`, with or without
+`--loop`, departs from the table in section 9 in three things:
 
 - both skill files hold the loop's skill in place of the tracker's;
 - `.claude/settings.json` gets a `Stop` hook beside the other two, with a timeout of 10 s;
@@ -1152,7 +1160,7 @@ an issue.
 To leave the loop, the rules file is deleted and `tq init` run again, which brings the
 tracker's skill and its block in `AGENTS.md` back. The `Stop` entry stays in the settings and
 does nothing there. Items that were still unsorted stay in the buffer, and no command shows them
-until the rules file is back. `tq init --remove` leaves the rules file.
+until the rules file is back. `tq init --remove` leaves the rules file and says so.
 
 ### The rules file and the kinds
 

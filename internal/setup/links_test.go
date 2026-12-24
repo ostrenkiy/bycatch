@@ -321,7 +321,13 @@ func TestOwnedPathsAreNotWrittenThroughALink(t *testing.T) {
 				if a.Action != ActionSkipped || !strings.HasPrefix(a.Note, "the path is a symbolic link, and this file is never written through one") {
 					t.Errorf("%s reported as %+v, want skipped because the path is a link", p, a)
 				}
-				if !strings.HasSuffix(a.Note, "run `tq init` again") {
+				again := "run `tq init` again"
+				if p == ".tq.toml" {
+					// The way out may be to remove the link, and without its project file
+					// the repository would count as new.
+					again = "run `tq init --tracker` again"
+				}
+				if !strings.HasSuffix(a.Note, again) {
 					t.Errorf("the note does not say what to do: %q", a.Note)
 				}
 				// Everything else is written; the path and what the link leads to are not.
@@ -966,7 +972,7 @@ func TestProjectFileThatIsALink(t *testing.T) {
 		t.Errorf("the run names project %q, read through the link", res.Project)
 	}
 	a := action(t, res, ".tq.toml")
-	for _, want := range []string{"the path is a symbolic link", "nor read through one", "knows no project", "the sandbox paths, the store directory", "run `tq init` again"} {
+	for _, want := range []string{"the path is a symbolic link", "nor read through one", "knows no project", "the sandbox paths, the store directory", "run `tq init --tracker` again"} {
 		if a.Action != ActionSkipped || !strings.Contains(a.Note, want) {
 			t.Errorf(".tq.toml reported as %+v, want skipped with a note that says %q", a, want)
 		}

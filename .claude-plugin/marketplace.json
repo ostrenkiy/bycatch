@@ -1,6 +1,6 @@
 {
   "name": "tq",
-  "description": "The Claude Code plugin for tq, a shared backlog for coding agents that outlives any single session",
+  "description": "The Claude Code plugin for tq, an inbox for what coding agent sessions leave behind",
   "owner": {
     "name": "the tq authors"
   },

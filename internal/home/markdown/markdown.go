@@ -65,7 +65,7 @@ func (h *Home) Send(ctx context.Context, it home.Item) (home.Pointer, error) {
 	}
 	if target == "" {
 		// No catch-all file: one would become the pile this tool is there to prevent.
-		return "", home.Refuse("a %s goes to the doc it belongs in, and none was named", it.Kind).
+		return "", home.Refuse("%s goes to the doc it belongs in, and none was named", home.WithArticle(it.Kind)).
 			Hint("name the file, and the heading if the file has sections: FILE or FILE#Heading")
 	}
 	if why := home.CheckDoc(target); why != "" {
@@ -82,7 +82,7 @@ func (h *Home) Send(ctx context.Context, it home.Item) (home.Pointer, error) {
 	}
 	defer root.Close()
 
-	missing := home.Refuse("there is no file %s in the repository: a %s goes to a doc that exists", file, it.Kind).
+	missing := home.Refuse("there is no file %s in the repository: %s goes to a doc that exists", file, home.WithArticle(it.Kind)).
 		Hint("name the doc it belongs in by its path from the repository root")
 	if err := directories(root, file, own, missing); err != nil {
 		return "", err

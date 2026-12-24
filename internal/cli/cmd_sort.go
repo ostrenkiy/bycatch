@@ -10,6 +10,7 @@ import (
 	"github.com/ostrenkiy/tq/internal/api"
 	"github.com/ostrenkiy/tq/internal/brand"
 	"github.com/ostrenkiy/tq/internal/buffer"
+	"github.com/ostrenkiy/tq/internal/home"
 	"github.com/ostrenkiy/tq/internal/loop"
 )
 
@@ -206,11 +207,11 @@ func sortResultText(res loop.Result, answered, kindOnly bool) string {
 	case res.Already:
 		return it.Ref + " had left the buffer already: " + loopLeft(it) + "\n"
 	case res.Waits:
-		return "+ " + it.Ref + " is a " + flat(it.Kind) + ": it stays in the buffer until a person answers it\n"
+		return "+ " + it.Ref + " is " + flat(home.WithArticle(it.Kind)) + ": it stays in the buffer until a person answers it\n"
 	case answered:
 		return "+ " + it.Ref + " answered: it is a leftover again, to be sorted as what it has become\n"
 	case kindOnly:
-		return "+ " + it.Ref + " is a " + flat(it.Kind) + "\n"
+		return "+ " + it.Ref + " is " + flat(home.WithArticle(it.Kind)) + "\n"
 	}
 	return "+ " + it.Ref + " " + loopLeft(it) + "\n"
 }

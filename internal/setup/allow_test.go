@@ -519,7 +519,7 @@ func TestOnlyProject(t *testing.T) {
 
 		res = remove(t, Options{Root: dir, DataDir: data, Harnesses: only})
 		wantActions(t, res, ".tq.toml=removed")
-		if res.Project != "repo-3fa9" || !strings.Contains(strings.Join(res.Next, "\n"), "`tq init --project repo-3fa9`") {
+		if res.Project != "repo-3fa9" || !strings.Contains(strings.Join(res.Next, "\n"), "`tq init --project repo-3fa9 --tracker`") {
 			t.Errorf("remove reports project %q and next steps %q", res.Project, res.Next)
 		}
 		sameTree(t, "after remove", tree(t, dir), before)

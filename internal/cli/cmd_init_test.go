@@ -12,6 +12,7 @@ import (
 	"github.com/ostrenkiy/tq/internal/api"
 	"github.com/ostrenkiy/tq/internal/brand"
 	"github.com/ostrenkiy/tq/internal/project"
+	"github.com/ostrenkiy/tq/internal/rules"
 	"github.com/ostrenkiy/tq/internal/setup"
 )
 
@@ -123,7 +124,7 @@ func TestInitTwiceThenRemove(t *testing.T) {
 	}
 
 	// First run: everything is created, the store included.
-	first := x.run("init", "--project", "myrepo")
+	first := x.run("init", "--tracker", "--project", "myrepo")
 	if first.Code != api.ExitOK || first.Stderr != "" {
 		t.Fatalf("init: exit %d, stderr %q\n%s", first.Code, first.Stderr, first.Stdout)
 	}
@@ -164,7 +165,8 @@ func TestInitTwiceThenRemove(t *testing.T) {
 		t.Errorf("the store was opened as %+v", cfg)
 	}
 
-	// Second run: every path is unchanged and no byte differs.
+	// Second run, without --tracker: the repository stays with the tracker, every path is
+	// unchanged and no byte differs.
 	second := x.run("init")
 	if second.Code != api.ExitOK || second.Stderr != "" {
 		t.Fatalf("second init: exit %d, stderr %q", second.Code, second.Stderr)
@@ -196,7 +198,7 @@ func TestInitTwiceThenRemove(t *testing.T) {
 	if got != want.String() {
 		t.Errorf("removal:\n%s\nwant:\n%s", got, want.String())
 	}
-	if steps := strings.Join(next, "\n"); !strings.Contains(steps, "was not deleted") || !strings.Contains(steps, brand.Cmd("init", "--project", "myrepo")) {
+	if steps := strings.Join(next, "\n"); !strings.Contains(steps, "was not deleted") || !strings.Contains(steps, brand.Cmd("init", "--project", "myrepo", "--tracker")) {
 		t.Errorf("the removal should say that the backlog is kept and how to attach to it again:\n%s", steps)
 	}
 	if left := readFixTree(t, repo); len(left) != 0 {
@@ -234,7 +236,7 @@ func TestInitFlags(t *testing.T) {
 	claude := []string{".claude/skills/" + brand.SkillName() + "/SKILL.md", ".claude/settings.json"}
 	codex := []string{".agents/skills/" + brand.SkillName() + "/SKILL.md", ".codex/hooks.json", ".codex/rules/" + brand.Name + ".rules", "AGENTS.md"}
 	withFile := func(paths ...[]string) []string {
-		out := []string{brand.ProjectFile()}
+		out := []string{brand.ProjectFile(), brand.RulesFile()}
 		for _, p := range paths {
 			out = append(out, p...)
 		}
@@ -290,6 +292,15 @@ func TestInitFlags(t *testing.T) {
 			},
 		},
 	}
+	tests = append(tests, struct {
+		name      string
+		args      []string
+		wantFiles []string
+		check     func(t *testing.T, x *testCLI, res api.InitResult, tree map[string]string)
+	}{
+		name: "--tracker leaves out the rules file", args: []string{"--tracker", "--project", "p"},
+		wantFiles: readFixInitPaths(),
+	})
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			x := newTestCLI(t)
@@ -626,6 +637,10 @@ func TestInitErrors(t *testing.T) {
 			wantErr: "--project means nothing with --remove", wantHint: brand.Cmd("init", "--remove") + " takes out whatever was set up"},
 		{name: "--no-allow with --remove", args: []string{"init", "--no-allow", "--remove"}, wantCode: api.ExitUsage,
 			wantErr: "--no-allow means nothing with --remove", wantHint: "--only limits it to one harness"},
+		{name: "--tracker with --remove", args: []string{"init", "--tracker", "--remove"}, wantCode: api.ExitUsage,
+			wantErr: "--tracker means nothing with --remove", wantHint: brand.Cmd("init", "--remove") + " takes out whatever was set up"},
+		{name: "--loop with --tracker", args: []string{"init", "--loop", "--tracker"}, wantCode: api.ExitUsage,
+			wantErr: "--loop and --tracker exclude each other", wantHint: "leave both out"},
 		{name: "a variable the first command would trip over", args: []string{"init"}, env: map[string]string{project.EnvClaimTTL: "soon"}, wantCode: api.ExitUsage,
 			wantErr: project.EnvClaimTTL + `: "soon" is not a duration`, wantHint: "write a number and a unit"},
 		{name: "an identity that is none", args: []string{"init"}, env: map[string]string{project.EnvActorKind: "robot"}, wantCode: api.ExitUsage,
@@ -740,7 +755,7 @@ func TestInitRemoveSaysWhereTheStoreIs(t *testing.T) {
 	x := newTestCLI(t)
 	repo := readFixInitRepo(t, x)
 	readFixInitCore(t, x, api.PrimeResult{})
-	x.run("init", "--project", "p")
+	x.run("init", "--tracker", "--project", "p")
 	r := x.run("init", "--remove", "--only", "codex")
 	if r.Code != api.ExitOK || !strings.Contains(r.Stdout, "unchanged  "+brand.ProjectFile()+"\n           kept: the Claude Code setup in this repository still uses it\n") {
 		t.Errorf("exit %d, stdout:\n%s", r.Code, r.Stdout)
@@ -791,5 +806,145 @@ left for a person:
 	bare := api.InitResult{Root: "/home/ana/dev/myrepo", Actions: []api.InitAction{{Path: ".tq.toml", Action: "unchanged"}}}
 	if got, want := initText(bare), "root /home/ana/dev/myrepo\nunchanged  .tq.toml\n"; got != want {
 		t.Errorf("text:\n%s\nwant:\n%s", got, want)
+	}
+}
+
+// What init sets up when it is told neither --loop nor --tracker: the inbox in a new
+// repository, and in one that is set up already whatever it uses. A case names the files
+// that are there before; a person's first command afterwards shows what the repository has.
+func TestInitChoosesTheInboxForANewRepository(t *testing.T) {
+	ownRules := "[kinds.task]\nhome = \"agent\"\n"
+	tests := []struct {
+		name      string
+		files     map[string]string
+		server    bool
+		args      []string
+		wantRules string // what the rules file holds afterwards; empty for none
+		wantNext  string // a step that has to be there; empty when none may name the tracker
+	}{
+		{name: "a new repository", wantRules: rules.Preset()},
+		{name: "a new repository, the project file alone", args: []string{"--only", "project"}, wantRules: rules.Preset()},
+		{name: "a new repository with --loop", args: []string{"--loop"}, wantRules: rules.Preset()},
+		{name: "a new repository with --tracker", args: []string{"--tracker"}},
+		{name: "a project file, written by init or by hand, and no rules file",
+			files:    map[string]string{brand.ProjectFile(): "project = \"p\"\n"},
+			wantNext: "This repository uses the task tracker, and that was not changed. `" + brand.Cmd("init", "--loop") + "` gives it"},
+		{name: "the same with --tracker", args: []string{"--tracker"},
+			files: map[string]string{brand.ProjectFile(): "project = \"p\"\n"}},
+		{name: "the same with --loop", args: []string{"--loop"},
+			files: map[string]string{brand.ProjectFile(): "project = \"p\"\n"}, wantRules: rules.Preset()},
+		{name: "both files",
+			files: map[string]string{brand.ProjectFile(): "project = \"p\"\n", brand.RulesFile(): ownRules}, wantRules: ownRules},
+		{name: "a rules file that a removal left",
+			files: map[string]string{brand.RulesFile(): ownRules}, wantRules: ownRules},
+		{name: "a new repository with a server", server: true,
+			wantNext: "This repository was set up with the task tracker, because " + project.EnvServer + " is set"},
+		{name: "a new repository with a server and --loop", server: true, args: []string{"--loop"}, wantRules: rules.Preset()},
+		{name: "a repository that is set up, with a server", server: true,
+			files: map[string]string{brand.ProjectFile(): "project = \"p\"\n"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			x := newTestCLI(t)
+			repo := readFixInitRepo(t, x)
+			readFixInitCore(t, x, api.PrimeResult{})
+			if tt.server {
+				x.Env[project.EnvServer] = "http://127.0.0.1:7878"
+			}
+			for name, text := range tt.files {
+				if err := os.WriteFile(filepath.Join(repo, name), []byte(text), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			r := x.run(append([]string{"init"}, tt.args...)...)
+			if r.Code != api.ExitOK || r.Stderr != "" {
+				t.Fatalf("exit %d, stderr %q", r.Code, r.Stderr)
+			}
+			tree := readFixTree(t, repo)
+			got, there := tree[brand.RulesFile()]
+			if there != (tt.wantRules != "") || got != tt.wantRules {
+				t.Errorf("the rules file is there: %v, want %v; it holds:\n%s", there, tt.wantRules != "", got)
+			}
+			if skill, ok := tree[".claude/skills/"+brand.SkillName()+"/SKILL.md"]; ok {
+				want := setup.SkillText()
+				if there {
+					want = setup.LoopSkillText()
+				}
+				if skill != want {
+					t.Errorf("the skill does not match what the repository uses (rules file: %v)", there)
+				}
+			}
+			_, next := readFixInitSplit(t, r.Stdout)
+			steps := strings.Join(next, "\n")
+			if tt.wantNext == "" && strings.Contains(steps, "task tracker") || !strings.Contains(steps, tt.wantNext) {
+				t.Errorf("the steps:\n%s\nwant one with %q", steps, tt.wantNext)
+			}
+
+			// Once more, without --loop or --tracker: nothing changes, whatever the first
+			// run was told.
+			second := []string{"init"}
+			if len(tt.args) > 0 && tt.args[0] == "--only" {
+				second = append(second, tt.args...)
+			}
+			if again := x.run(second...); again.Code != api.ExitOK || !reflect.DeepEqual(readFixTree(t, repo), tree) {
+				t.Errorf("a second, plain init: exit %d, or it changed the repository", again.Code)
+			}
+		})
+	}
+}
+
+// --tracker does not take a repository off the inbox: the rules file is its own, and what
+// is still in the buffer would drop out of sight.
+func TestInitTrackerWhereTheInboxIs(t *testing.T) {
+	x := newTestCLI(t)
+	repo := readFixInitRepo(t, x)
+	readFixInitCore(t, x, api.PrimeResult{})
+	if r := x.run("init"); r.Code != api.ExitOK {
+		t.Fatalf("init: exit %d, stderr %q", r.Code, r.Stderr)
+	}
+	before := readFixTree(t, repo)
+	r := x.run("init", "--tracker")
+	if r.Code != api.ExitConflict || !strings.Contains(r.Stderr, "this repository uses the inbox for leftovers") || !strings.Contains(r.Stderr, "delete "+brand.RulesFile()+" by hand") {
+		t.Errorf("exit %d, stderr %q", r.Code, r.Stderr)
+	}
+	if !reflect.DeepEqual(readFixTree(t, repo), before) {
+		t.Error("a refused run changed the repository")
+	}
+}
+
+// After a removal the repository counts as new, so the command that brings a backlog back
+// says --tracker where that is what it was. Followed to the letter, it does.
+func TestInitRemoveSaysHowToComeBack(t *testing.T) {
+	for _, args := range [][]string{{"--tracker"}, nil} {
+		x := newTestCLI(t)
+		repo := readFixInitRepo(t, x)
+		readFixInitCore(t, x, api.PrimeResult{})
+		x.run(append([]string{"init", "--project", "p"}, args...)...)
+		before := readFixTree(t, repo)
+		r := x.run("init", "--remove")
+		back := append([]string{"init", "--project", "p"}, args...)
+		if !strings.Contains(r.Stdout, "`"+brand.Cmd(back...)+"` attaches a repository to it again") {
+			t.Errorf("%v: the way back is not %v:\n%s", args, back, r.Stdout)
+		}
+		if stays := strings.Contains(r.Stdout, brand.RulesFile()+" stays"); stays != (args == nil) {
+			t.Errorf("%v: the removal says that the rules file stays: %v", args, stays)
+		}
+		if r := x.run(back...); r.Code != api.ExitOK || !reflect.DeepEqual(readFixTree(t, repo), before) {
+			t.Errorf("%v: %v does not bring the setup back: exit %d", args, back, r.Code)
+		}
+	}
+}
+
+// init --help names every hook that init installs, for each harness.
+func TestInitHelpNamesTheHooks(t *testing.T) {
+	help := strings.Join(strings.Fields(expand(initHelp)), " ")
+	for _, want := range []string{
+		"Claude Code gets three: session start, stop (asks a session to sort its leftovers) and session end",
+		"Codex gets start and end",
+		"--tracker",
+	} {
+		if !strings.Contains(help, want) {
+			t.Errorf("the help does not say %q:\n%s", want, expand(initHelp))
+		}
 	}
 }

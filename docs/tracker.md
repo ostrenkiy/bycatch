@@ -1,9 +1,10 @@
 # The tracker
 
-The tracker is what tq started as: a backlog that agent sessions file, claim, hand off and
-close work in. A repository that is not on the loop uses it, and this document describes such
-a repository. The loop, where a session notes leftovers and sorts them, is in the
-[README](../README.md) and in section 11 of the [design](DESIGN.md).
+The tracker is what tq started as: a backlog that agent sessions file, claim, hand off
+and close work in. A new repository gets it with `tq init --tracker`; a plain `tq init`
+sets up the loop there. This document describes a repository that uses the tracker. The
+loop, where a session notes leftovers and sorts them, is in the [README](../README.md)
+and in section 11 of the [design](DESIGN.md).
 
 On the loop `tq add` notes a leftover instead of filing a task; the other commands work on the
 tasks that are there. The command table, the health check, the security notes, where the data
@@ -37,14 +38,16 @@ tq 191abf6 (schema 1)
 
 ### Set up a repository
 
-Run `tq init` once at the top of a git repository and commit what it writes. The committed
-`.tq.toml` names the backlog, so every worktree of the repository uses the same one.
-Another clone on the same machine is attached in two steps: `tq init` in it, which names
-the repositories the backlog belongs to and exits 5, then `tq init --join` (see "Attached
-repositories" below).
+Run `tq init --tracker` once at the top of a git repository and commit what it writes.
+The committed `.tq.toml` names the backlog, so every worktree of the repository uses the
+same one. From then on a plain `tq init` keeps the tracker: a repository that has
+`.tq.toml` and no `.tq.rules.toml` is not moved to the loop, which takes `tq init
+--loop`. Another clone on the same machine is attached in two steps: `tq init` in it,
+which names the repositories the backlog belongs to and exits 5, then `tq init --join`
+(see "Attached repositories" below).
 
 ```
-$ tq init
+$ tq init --tracker
 project webapp-d099, root /…/webapp
 created    .tq.toml
 created    .claude/skills/tq/SKILL.md
@@ -72,12 +75,15 @@ The cut line appears only when `TQ_DATA_DIR` moves the store away from the defau
 directory.
 
 The whole of it is `tq init [--project NAME] [--only claude|codex|project] [--no-allow]
-[--join] [--loop] [--remove]`. `--project` names the backlog, `--only` sets up one harness or the
-project file alone, `--no-allow` leaves out the entries that let `tq` run without a
-prompt, `--join` attaches to a backlog that belongs to other repositories on this machine
-(without it init names them and stops there), `--loop` puts the repository on the loop, and
-`--remove` takes the setup out again.
-`--join` with `--remove` is a usage error.
+[--join] [--loop | --tracker] [--remove]`. `--project` names the backlog, `--only` sets
+up one harness or the project file alone, `--no-allow` leaves out the entries that let
+`tq` run without a prompt, `--join` attaches to a backlog that belongs to other
+repositories on this machine (without it init names them and stops there), `--loop`
+moves a repository from the tracker to the loop, `--tracker` gives a new one the
+tracker, and `--remove` takes the setup out again. `--join`, `--loop` or `--tracker`
+with `--remove` is a usage error, and so is `--loop` with `--tracker`. Where
+`.tq.rules.toml` is there, `--tracker` is refused: the file is deleted by hand. For now
+a new repository also gets the tracker while `TQ_SERVER` is set, and `init` says so.
 
 ### A task from start to finish
 
@@ -350,7 +356,8 @@ Use one of these two routes, not both: with both installed every hook runs twice
   ```
 
   The plugin is for repositories on the loop: it carries the loop's skill and all three hooks.
-  In a repository without a rules file its hooks do what the tracker's do, but its skill speaks
+  `tq init --only project` in a new repository writes the rules file as well.
+  In a repository without one the plugin's hooks do what the tracker's do, but its skill speaks
   of `tq sort`, which is refused there. It brings no allow rules, so each `tq` command asks
   for permission until you allow it in your own settings. According to the Claude Code
   documentation read during the build, a plugin hook cannot raise the session-end time
@@ -388,9 +395,9 @@ From `tq --help`. Every command takes `--help` and `--json`.
 
 | Command | What it does |
 | --- | --- |
-| `init` | set up the project in a repo and install the plugin files |
-| `prime` | session briefing: your claims, the queue, open questions |
-| `add` | file a task; stops and shows likely duplicates before creating. On the loop, note a leftover |
+| `init` | set a repository up: the inbox for leftovers, the skill, the hooks |
+| `prime` | session brief: unsorted leftovers, then the open work of the tracker |
+| `add` | note a leftover and why; with the task tracker, file a task, or stop and show likely duplicates |
 | `sort` | empty the buffer of leftovers: do, send home or drop each |
 | `claim` | take a task atomically; `--next` takes the top ready one |
 | `show` | the full brief for one task, within a token budget |
@@ -811,7 +818,7 @@ unchanged  /…/data/webapp-d099/tq.db
            the store of backlog webapp-d099 stays: --remove takes out the setup, never the work
 left for a person:
   - Commit the change, so that other clones and worktrees follow.
-  - The backlog itself was not deleted: the store of project "webapp-d099" is still in the data directory, and `tq init --project webapp-d099` attaches a repository to it again.
+  - The backlog itself was not deleted: the store of project "webapp-d099" is still in the data directory, and `tq init --project webapp-d099 --tracker` attaches a repository to it again.
 ```
 
 In the settings files it merged into, `--remove` takes out only its own entries (one
