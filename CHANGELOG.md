@@ -5,6 +5,11 @@ has to be there before the version is tagged.
 
 ## Unreleased
 
+## v0.3.0 (2026-12-25)
+
+The inbox is stored as in v0.2.0. If you come from v0.1.0, copy your inbox before you update; the
+[guide](docs/getting-started.md#update) says how.
+
 - Two branches that each keep a decision now merge without a conflict: a kind can go to a folder, where
   every entry is a file of its own. New repositories that choose `files` get `docs/decisions/`,
   `docs/ideas/` and `docs/tasks/`. To switch an existing one, change `path = "docs/decisions.md"` to
@@ -15,9 +20,12 @@ has to be there before the version is tagged.
   no longer reports a repository with `.tq.rules.toml` as clean.
 - When an agent grooms, tq counts: `tq groom --list` and `--count` find every item that the agent forgot, and
   what went missing in the change.
-- `tq health` checks the tasks where your project keeps them. A file is read at once, GitHub Issues with
-  `--online`, and a list from any other tool with `--from FILE`. It gives no score for what it did not read;
-  before, it gave 100 out of 100 there.
+- `tq health` checks the tasks where your project keeps them. A file or a folder of entries is read at once,
+  GitHub Issues with `--online`, and a list from any other tool with `--from FILE`. It says so when a place
+  holds no open item, and gives no score for what it did not read. **If your tasks are in a tracker, plain
+  `tq health` now ends with an error and a hint** (exit 6); before, it gave 100 out of 100 there.
+- Where the agent makes an entry itself, such as in Linear or Jira, it hears first what the entry has to
+  contain. A project that is set up already gets this with the next `tq init`.
 - `tq add --help` and `tq prime --help` describe the inbox. In a project that uses the task tracker they
   describe the tracker, as before.
 - `tq hook ... --below` gives the brief and the question about leftovers to a session that starts in the
