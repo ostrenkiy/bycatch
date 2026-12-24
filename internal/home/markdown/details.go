@@ -293,7 +293,8 @@ func (h *Home) Entries(ctx context.Context) ([]home.Entry, error) {
 			return nil, err
 		}
 		defer root.Close()
-		return filesIn(ctx, root, folder)
+		entries, _, err := filesIn(ctx, root, folder)
+		return entries, err
 	}
 	content, file, err := h.content(ctx)
 	if err != nil {
@@ -312,9 +313,18 @@ func (h *Home) Most() int {
 }
 
 // Unread counts the lines of the file that may be items and that Entries does not list: list
-// items without a bold title, and rows of tables. Whoever counts what is there has to know. In a
-// folder every file is an entry.
+// items without a bold title, and rows of tables; in a folder what filesIn leaves out. Whoever
+// counts what is there has to know.
 func (h *Home) Unread(ctx context.Context) (int, error) {
+	if folder, ok := h.folder(); ok {
+		root, err := h.open(ctx)
+		if err != nil {
+			return 0, err
+		}
+		defer root.Close()
+		_, unread, err := filesIn(ctx, root, folder)
+		return unread, err
+	}
 	_, unread, err := h.lines(ctx)
 	return unread, err
 }

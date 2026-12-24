@@ -139,6 +139,9 @@ func TestHealthOfAListThatIsBrought(t *testing.T) {
 func TestHealthAndGroomingOfAFolder(t *testing.T) {
 	x := healthOnLoop(t, rules.Choice{Kind: "task", Home: "markdown", Value: "docs/tasks/"})
 	x.Real = true
+	if out := sortOK(t, x, "health"); !strings.Contains(out, "no open item was found there, so the score says nothing") {
+		t.Errorf("an empty place reads as one that is well:\n%s", out)
+	}
 	bill, slow := "docs/tasks/2026-09-02-pay-the-bill.md", "docs/tasks/2026-12-20-improve-performance.md"
 	healthWrite(t, x, bill, "# Pay the bill\n\n2026-09-02 · Owner: bo\n\nThe bill of the last quarter is due on Monday, says Bo.\n\nDone when: the bill is paid\n")
 	healthWrite(t, x, slow, "# Improve performance\n\n2026-12-20 · Owner: bo\n")

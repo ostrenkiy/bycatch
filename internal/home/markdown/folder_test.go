@@ -124,6 +124,10 @@ func TestEntriesOfAFolder(t *testing.T) {
 	if got, err := h.Entries(ctx); err != nil || fmt.Sprint(got) != fmt.Sprint(want) {
 		t.Errorf("%+v, %v\nwant %+v", got, err, want)
 	}
+	// The folder below is not looked into, and whoever counts is told of it.
+	if n, err := h.Unread(ctx); err != nil || n != 1 {
+		t.Errorf("%d unread, %v; want the folder below", n, err)
+	}
 }
 
 func TestNoLinkLeadsAnEntryOutOfItsFolder(t *testing.T) {

@@ -57,9 +57,12 @@ func TestTellReadsFilesOfPeople(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	got, _, err := (&Home{Root: root, Path: "docs/tasks/"}).Tell(ctx)
-	if err != nil || len(got) != 2 {
-		t.Fatalf("%+v, %v", got, err)
+	if err := os.Mkdir(filepath.Join(root, "docs", "tasks", "old"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	got, notes, err := (&Home{Root: root, Path: "docs/tasks/"}).Tell(ctx)
+	if err != nil || len(got) != 2 || !strings.Contains(strings.Join(notes, "\n"), "1 files or folders in docs/tasks/ were not read") {
+		t.Fatalf("%+v, %q, %v", got, notes, err)
 	}
 	if g := got[0]; g.Title != "2026-01-02-no-head" || g.Text != "Only a text." || g.Created.Year() != 2026 {
 		t.Errorf("%+v", g)

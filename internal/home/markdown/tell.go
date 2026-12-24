@@ -66,13 +66,16 @@ func (h *Home) tellFolder(ctx context.Context, folder string) ([]home.Told, []st
 		return nil, nil, err
 	}
 	defer root.Close()
-	entries, err := filesIn(ctx, root, folder)
-	if err != nil || len(entries) == 0 {
-		return []home.Told{}, nil, err
+	entries, unread, err := filesIn(ctx, root, folder)
+	if err != nil {
+		return nil, nil, err
 	}
-	notes := []string{"a file does not say when an entry last changed: ages count from the day in it or in its name"}
-	if len(entries) >= maxFiles {
-		notes = append(notes, fmt.Sprintf("only the last %d files by name were read", maxFiles))
+	var notes []string
+	if len(entries) > 0 {
+		notes = append(notes, "a file does not say when an entry last changed: ages count from the day in it or in its name")
+	}
+	if unread > 0 {
+		notes = append(notes, fmt.Sprintf("%d files or folders in %s/ were not read, and may hold items too", unread, folder))
 	}
 	out := make([]home.Told, len(entries))
 	for i, e := range entries {

@@ -112,6 +112,9 @@ func healthHomes(c *Context, root string) (*healthRead, error) {
 	if len(stores) == 0 {
 		return nil, api.Errorf(api.CodeConflict, "no score: no kind in %s is asked when it is done, so there are no tasks to check", brand.RulesFile()).Hint("%s", bring)
 	}
+	if len(told) == 0 {
+		notes = append(notes, "no open item was found there, so the score says nothing")
+	}
 	return &healthRead{*health.FromHome(strings.Join(stores, ", "), strings.Join(places, ", "), told, noEnd), notes}, nil
 }
 

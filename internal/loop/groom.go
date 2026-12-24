@@ -114,7 +114,7 @@ func (l *Loop) Held(ctx context.Context) Held {
 		}
 		if p, ok := h.(Partial); ok {
 			if n, err := p.Unread(ctx); err == nil && n > 0 {
-				out.Unseen = append(out.Unseen, fmt.Sprintf("%d lines that look like items, in a form that is not known (%s)", n, where))
+				out.Unseen = append(out.Unseen, fmt.Sprintf("%d lines or files that look like items, in a form that is not known (%s)", n, where))
 			}
 		}
 		for _, e := range entries {
