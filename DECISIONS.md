@@ -343,6 +343,9 @@ fixable findings.
 
 ## Health check (`tq health`)
 
+What comes next for it, and how it relates to grooming, is
+[issue 22](https://github.com/ostrenkiy/tq/issues/22).
+
 Built from the owner's brief "Backlog health check and report: handoff" (2026-12-13), a
 Claude Doc: https://claude.ai/artifact/6kny2QaxVFkF6W2aUxk7mS (it opens only for accounts
 that have access; a session reads it with the Claude Docs tools). It gives the framing, the
