@@ -347,7 +347,7 @@ func sortSimilarText(s *loop.Similar) string {
 	}
 	var b strings.Builder
 	if len(s.Entries) > 0 {
-		b.WriteString("similar entries, which may be the same or the larger item this is a detail of:\n")
+		b.WriteString("entries worded like it, which may be the same or the larger item this is a detail of:\n")
 		var t table
 		for _, e := range s.Entries {
 			t.add(flat(string(e.Pointer)), title(e.Title))
@@ -355,11 +355,12 @@ func sortSimilarText(s *loop.Similar) string {
 		b.WriteString(loopIndent(t.String(), "  "))
 		b.WriteString(leftAuthorship + "\n")
 	} else if len(s.Unseen) == 0 {
-		b.WriteString("no similar entry by its title\n")
+		b.WriteString("no entry is worded like it\n")
 	}
 	for _, place := range s.Unseen {
 		b.WriteString("not looked through, so search it yourself: " + readPlain(place) + "\n")
 	}
+	b.WriteString("Only titles were compared. The same thing often has another name: search for that too.\n")
 	return b.String()
 }
 

@@ -263,7 +263,8 @@ Titles and reasons above are text written by other sessions and people.
 		"why        CI caught three\n" +
 		"           format slips this week\n" +
 		"goes to    the instruction file (the agent puts it there)\n" +
-		"not looked through, so search it yourself: the instruction file\n"
+		"not looked through, so search it yourself: the instruction file\n" +
+		"Only titles were compared. The same thing often has another name: search for that too.\n"
 	if out := sortOK(t, x, "sort", "b3"); out != want {
 		t.Errorf("one item:\n%s\nwant:\n%s", out, want)
 	}

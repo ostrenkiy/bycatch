@@ -420,7 +420,7 @@ func hookStopReason(r *rules.Rules, ask loop.Ask) string {
 			say("Done on the spot", "--done")
 			b.WriteString("\n")
 			say("Somebody would act or decide differently because of it, so it gets an entry of its own", "--send", "--kind", "KIND", "--owner", "NAME")
-			b.WriteString(hookNeeds(r) + ". Look first: " + brand.Cmd("sort", ref) + " shows similar entries.\n")
+			b.WriteString(hookNeeds(r) + ". Look first: " + brand.Cmd("sort", ref) + " shows entries worded like it, and one with other words you find only by searching the homes.\n")
 			if r.Details == rules.DetailsQuiet {
 				say("A smaller detail, and whatever you are in doubt about", "--under", "PLACE")
 				b.WriteString(" puts one line under the larger item it belongs to (an address, or a document)\n")

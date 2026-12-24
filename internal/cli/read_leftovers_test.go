@@ -361,7 +361,7 @@ func TestHookStopAsksOnce(t *testing.T) {
   B-1  "Fix the flaky login test"
   B-2  task "Tune the cache size"
 Done on the spot: ` + sort + ` --done
-Somebody would act or decide differently because of it, so it gets an entry of its own: ` + sort + ` --send --kind KIND --owner NAME (task: also --done-when TEXT). Look first: ` + sort + ` shows similar entries.
+Somebody would act or decide differently because of it, so it gets an entry of its own: ` + sort + ` --send --kind KIND --owner NAME (task: also --done-when TEXT). Look first: ` + sort + ` shows entries worded like it, and one with other words you find only by searching the homes.
 A smaller detail, and whatever you are in doubt about: ` + sort + ` --under PLACE puts one line under the larger item it belongs to (an address, or a document)
 Said already where its reader will meet it, or only a status: ` + sort + ` --drop. Name in your reply what you dropped.
 What a person decided or asked for is not yours alone to lower or drop: ask them.

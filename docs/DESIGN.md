@@ -1397,7 +1397,9 @@ its places, and adds the line. A detail that is there already is not added twice
 the home of its kind, or from all while it has none: the entries of the Markdown files and the 300
 newest open issues. Two titles are similar when they share two words that matter and half of those of the
 shorter one. Titles are compared on this machine, so nothing of the item goes to GitHub. It never
-stops a send. Homes that tq cannot read are named, for the agent to search.
+stops a send. Homes that tq cannot read are named, for the agent to search. An empty list says little:
+among the issues of tq's own repository the comparison found none of those that do overlap. So the
+answer, the skill and the end of a turn all say to search the homes for other words as well.
 
 **What was dropped.** `tq sort --dropped` lists it with its reasons for 14 days, and the end of a turn
 asks the session to name what it dropped. With `details = "entry"` the three weights are not

@@ -5,10 +5,9 @@ description: Explains how this repository keeps what a session leaves behind fro
 
 # tq: note a leftover, sort it before stopping
 
-A session ends and its context goes with it. What it found and did not finish is
-lost, or piles up in files that later sessions read as truth. So a leftover goes into
-a buffer outside the working tree, and the buffer has to drain: each item is done,
-sent to its home, or dropped. The next session's brief lists what is still unsorted.
+A session ends and its context goes with it. What it found and did not finish goes into a
+buffer outside the working tree, and the buffer has to drain: each item is done, sent to
+its home, or dropped. The next session's brief lists what is still unsorted.
 
 ## Note it when it turns up
 
@@ -20,7 +19,8 @@ The steps of the task in hand stay in the session's own to-do tool.
 
 ## Sort before stopping
 
-The harness asks once, at the end of a turn. `tq sort ID` shows an item and similar ones:
+The harness asks once, at the end of a turn. `tq sort ID` shows entries worded like an
+item; most that are about the same are worded otherwise, so search the homes as well:
 
 - `tq sort ID --done` when doing it took less than writing it up.
 - `tq sort ID --send --kind KIND --owner NAME` if somebody would act or decide differently
