@@ -50,5 +50,7 @@ To leave the loop, sort what is in the buffer, since nothing shows it afterwards
 - [docs/codex-plugin.md](docs/codex-plugin.md): what a Codex plugin would need.
 - [DECISIONS.md](DECISIONS.md): choices and their reasons. [PROBLEMS.md](PROBLEMS.md): what is not
   verified, and known limits.
+- [docs/knowledge.md](docs/knowledge.md): where the boards, Claude docs and studies around tq are,
+  what each one answers, and which are out of date.
 
 Apache-2.0 ([LICENSE](LICENSE)); compiled-in modules are in [THIRD_PARTY.md](THIRD_PARTY.md).
