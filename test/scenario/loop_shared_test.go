@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httputil"
 	"net/url"
+	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -151,5 +152,46 @@ func TestAServerThatDoesNotShareInboxes(t *testing.T) {
 	res := a.Run("add", "Tune the cache", "--why", loopWhy)
 	if res.Code != api.ExitRefused || !strings.Contains(res.Stderr, "does not share the inbox") || !strings.Contains(res.Stderr, "--inbox") {
 		t.Errorf("exit code %d: %s%s", res.Code, res.Stdout, res.Stderr)
+	}
+}
+
+// A thread of a Claude project starts above its repositories and has a new machine each time:
+// there is no record there of what is attached, and the token is the gate.
+func TestASessionAboveItsRepositoryUsesTheSharedInbox(t *testing.T) {
+	w := tqtest.NewSharedWorld(t)
+	r := newRoad(t, w.Server)
+	desk, cloud := machine(t, w, r, "desk", "sess-d"), machine(t, w, r, "cloud", "sess-c")
+	loopNote(t, desk, "Tune the cache")
+
+	// The cloud's clone, in a folder with nothing around it.
+	above := t.TempDir()
+	clone := filepath.Join(above, "shop")
+	if err := os.CopyFS(clone, os.DirFS(cloud.Dir)); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.RemoveAll(filepath.Join(clone, ".git")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(filepath.Join(clone, ".git"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	hook := func(event string) string {
+		t.Helper()
+		in := `{"session_id":"sess-c","source":"startup","cwd":` + strconv.Quote(above) + `}`
+		return cloud.RunStdin(in, "hook", event, "--harness", project.ActorClaudeCode).OK().Stdout
+	}
+	if brief := hook("session-start"); !strings.Contains(brief, "in shop (") || !strings.Contains(brief, "Tune the cache") {
+		t.Errorf("the brief above the repository:\n%s", brief)
+	}
+	if ask := hook("stop"); ask != "" {
+		t.Errorf("a session that noted nothing is asked:\n%s", ask)
+	}
+	cloud.Dir = clone
+	id := loopNote(t, cloud, "Rename the helper")
+	if ask := hook("stop"); !strings.Contains(ask, "In shop, below") || !strings.Contains(ask, id) {
+		t.Errorf("the end of the turn above the repository: %q", ask)
+	}
+	if ask := hook("stop"); ask != "" {
+		t.Errorf("asked twice:\n%s", ask)
 	}
 }

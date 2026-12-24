@@ -7,6 +7,9 @@ has to be there before the version is tagged.
 
 - `tq add --help` and `tq prime --help` describe the inbox. In a project that uses the task tracker they
   describe the tracker, as before.
+- A session that starts in the folder above your repositories, as the threads of a Claude project do, gets
+  the brief and the question about leftovers too. Only repositories directly in that folder count, and on your
+  own computer only those where you use tq already.
 
 ## v0.2.0 (2026-12-24)
 
