@@ -7,10 +7,11 @@ below are the agent's, unless a line says otherwise.
 
 ## Status
 
-Steps 1 to 3 are built (2026-12-24), on top of the fix of
+Steps 1 to 4 are built (2026-12-24), on top of the fix of
 [issue 14](https://github.com/ostrenkiy/tq/issues/14). What was chosen on the way is in
 `DECISIONS.md`: "One item, one entry", "The inbox on a server" and "The commands on a shared inbox".
-Step 4 is next. This repository keeps its local inbox until the trial ends, about 2027-01-05: build
+Step 5 is begun: the [guide](shared-inbox.md) is a draft,
+and its steps for Fly.io and for a cloud session have not been tried. This repository keeps its local inbox until the trial ends, about 2027-01-05: build
 and test in scratch repositories, with `TQ_DATA_DIR` in a scratch folder.
 
 ## For every home, not for this repository

@@ -1,0 +1,5 @@
+# What the image of deploy/fly/Dockerfile does not need.
+.git
+.claude
+dist
+corpus
