@@ -115,8 +115,8 @@ func TestSetupTextsHoldForTheReadCommands(t *testing.T) {
 			}
 			ran++
 		}
-		if ran != 5 {
-			t.Errorf("%d hook lines ran, want 5: two hooks for each of two harnesses, and the stop hook of Claude Code", ran)
+		if ran != 6 {
+			t.Errorf("%d hook lines ran, want 6: three hooks for each of two harnesses", ran)
 		}
 	})
 

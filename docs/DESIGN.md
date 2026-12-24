@@ -949,7 +949,7 @@ The table is for a repository that is not on the loop; section 11 says what diff
 | `.claude/skills/tq/SKILL.md` | the skill | whole file owned by tq |
 | `.claude/settings.json` | merged: `SessionStart` and `SessionEnd` command hooks; `permissions.allow` gets the everyday-command rules; `sandbox.filesystem.allowWrite` gets this project's store directory (its macOS and its Linux path) | other keys untouched; our entries recognised by their text; `--no-allow` skips the last two |
 | `.agents/skills/tq/SKILL.md` | the same skill text | whole file owned by tq |
-| `.codex/hooks.json` | merged: the same two hooks (SessionEnd `timeout` 3); nothing added at top level | foreign content untouched; skipped, with a printed snippet, when `.codex/config.toml` has inline `[hooks]` |
+| `.codex/hooks.json` | merged: the same two hooks (SessionEnd `timeout` 3), on the loop three, each with a `commandWindows`; nothing added at top level | foreign content untouched; skipped, with a printed snippet, when `.codex/config.toml` has inline `[hooks]` |
 | `.codex/rules/tq.rules` | the prefix rules for the everyday commands, then `host_executable(name="tq", paths=[])` so the rules apply only to the command called by its name | whole file owned by tq; `--no-allow` skips it |
 | `AGENTS.md` | a block of about ten lines between `<!-- tq:begin -->` and `<!-- tq:end -->`: what the backlog is, a line asking for `tq prime` when no state block is in context, a pointer to the skill | replaced in place when present, else appended; markers count only where Markdown reads them (outside code blocks, at most three spaces in); a second pair around other text, or an unclosed code block at the end, makes init skip the file; `--remove` deletes the block and the file if it is then empty |
 | `<data dir>/<project>/` | the store directory, the record of attached repositories with this repository on it, and the store | created when missing; `--remove` takes the repository off the record and leaves the store |
@@ -1160,7 +1160,10 @@ never rewrites one that is there. In a repository that has the file, `init`, wit
 - the block in `AGENTS.md` is about noting and sorting leftovers. It says what the loop's skill
   says in fewer words, and still asks for `tq prime` when no brief is in context.
 
-The Codex hooks and the allow rules are the same as without the loop. `sort` is not pre-allowed
+`.codex/hooks.json` gets the `Stop` hook as well, and each of its three hooks has a second line,
+`commandWindows`: Codex runs hooks in PowerShell on Windows, where the line for `sh` does nothing.
+An entry that an earlier run wrote stays as it is, without that line. The allow rules are the same
+as without the loop. `sort` is not pre-allowed
 (section 9): Claude Code, in its default mode, asks before each one, and init's last lines say
 how a person allows it for their own sessions. A session may still ask in words before it opens
 an issue.
@@ -1476,8 +1479,7 @@ Any session can make an item a question, at any time. The way back has one excep
 slip: with `--kind` alone, the session that noted the item can change its kind until the `stop`
 hook has listed it or a person has answered it, and for ten minutes at most. The list alone would
 not do as the limit, because it does not always come. Only the session that noted an item is ever
-asked about it, so the question of a session that was killed is never listed; Codex has no `stop`
-hook; and what is noted while a session goes on at the hook's word is listed a turn later.
+asked about it, so the question of a session that was killed is never listed; and what is noted while a session goes on at the hook's word is listed a turn later.
 
 The date is the day of the sort in the machine's time zone unless `--date` says otherwise. What
 a send was told is kept with the item, so a send that failed is repeated with `--send` alone. A
@@ -1520,8 +1522,7 @@ fits one screen, 45 lines of 90 columns, and a test holds it to that.
 The Claude Code plugin carries that skill and all three hooks. Its hooks name the program
 and its arguments (`"command": "tq"`, `"args": […]`) and need no shell; those that `init` writes
 are shell one-liners (section 9). In a repository without a rules file the plugin's `stop` does
-nothing and the other two serve the tracker. `init` writes no `Stop` hook for Codex;
-`docs/codex-plugin.md` says what a Codex plugin needs.
+nothing and the other two serve the tracker. `docs/codex-plugin.md` says what a Codex plugin needs.
 
 ### Tests
 
