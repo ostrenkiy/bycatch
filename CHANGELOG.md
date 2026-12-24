@@ -5,6 +5,9 @@ has to be there before the version is tagged.
 
 ## Unreleased
 
+- Ask your agent to groom the backlog, a document or a topic: `tq groom` tells it how, and where your
+  project keeps things. It brings you a few decisions and changes nothing before your yes. `tq groom --check`
+  no longer reports a repository with `.tq.rules.toml` as clean.
 - `tq add --help` and `tq prime --help` describe the inbox. In a project that uses the task tracker they
   describe the tracker, as before.
 - `tq hook ... --below` gives the brief and the question about leftovers to a session that starts in the
