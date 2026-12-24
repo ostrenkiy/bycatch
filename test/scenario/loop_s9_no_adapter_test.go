@@ -6,7 +6,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ostrenkiy/tq/internal/api"
 	"github.com/ostrenkiy/tq/internal/brand"
 	"github.com/ostrenkiy/tq/internal/buffer"
 	"github.com/ostrenkiy/tq/internal/loop"
@@ -37,11 +36,13 @@ func TestLoopS9NoAdapter(t *testing.T) {
 	before := files()
 	rule := loopNote(t, a, "Run the linter before a commit")
 
-	// A send says that nothing writes a rule, and how to go on; and nothing is written.
-	r := a.Run("sort", rule, "--send", "--kind", "rule", "--owner", "ana").Exit(api.ExitUsage)
-	if !strings.Contains(r.Stderr, "a rule has no adapter yet") || !strings.Contains(r.Stderr, "the instruction file") ||
-		!strings.Contains(r.Stderr, brand.Cmd("sort", rule, "--placed", "PATH", "--owner", "NAME")) {
-		t.Errorf("the send of a rule:\n%s", r.Stderr)
+	// A send says where a rule goes, what to put there and how to go on; and nothing is
+	// written.
+	r := a.Run("sort", rule, "--send", "--kind", "rule", "--owner", "ana").OK()
+	for _, want := range []string{rule + " goes to: the instruction file", "Run the linter before a commit", loopWhy, brand.Cmd("sort", rule, "--placed", "ADDRESS")} {
+		if !strings.Contains(r.Stdout, want) {
+			t.Errorf("the send of a rule does not say %q:\n%s", want, r.Stdout)
+		}
 	}
 	if after := files(); after != before {
 		t.Errorf("the send of a rule changed the files of the repository: %s, before: %s", after, before)

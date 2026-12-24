@@ -30,6 +30,7 @@ internal/inbox    the buffer contract over a connection: a server's side and a c
 internal/rules    the loop: reads the rules file, holds the preset of kinds
 internal/home     the loop: the contract for homes; markdown and github below it are the adapters
 internal/loop     the loop: what happens to a leftover, behind the command line
+internal/advise   the loop: what a home offers, what a project uses, and the advice of `init`
 internal/health   `tq health`: the rules and the score; an adapter for each store below it
 internal/cli      argument parsing, help, the sanitising writer, text and JSON rendering, exit codes
 internal/seed     writes a realistic backlog of any size straight into a store (bench, tests)
@@ -54,7 +55,7 @@ or the wall clock directly.
 Dependency rules (tests enforce each):
 
 - No package of this module among `api`, `store`, `rank`, `core`, `seed`, `setup`, `project`,
-  `health`, `buffer`, `rules`, `loop`, `home` and `home/markdown` imports `net`, `net/http` or
+  `health`, `buffer`, `rules`, `loop`, `advise`, `home` and `home/markdown` imports `net`, `net/http` or
   `os/exec`, and `net/http` is in none of their import closures. The SQLite driver links `net`
   and `os/exec` into `store` (and so into what uses it) through its C runtime; that is the
   driver's own code. Only `server`, `client` (HTTP) and the digest push in `cli` touch the
@@ -642,7 +643,7 @@ also accepted before it. Every command takes `--json` and `--help`. List command
 
 | Command | Arguments and flags |
 | --- | --- |
-| `init` | `[--project NAME] [--only claude\|codex\|project] [--no-allow] [--join] [--loop] [--tracker] [--remove]` |
+| `init` | `[--project NAME] [--only claude\|codex\|project] [--no-allow] [--join] [--loop] [--tracker] [--home KIND=HOME]… [--tasks HOME] [--decisions HOME] [--remove]` |
 | `prime` | `[--limit N] [--max-tokens N]` |
 | `add` | `TITLE [--why TEXT] [--done-when TEXT]… [--priority 0-3] [--parent T] [--blocks T]… [--blocked-by T]… [--label L]… [--path P]… [--keyword K]… [--for PERSON] [--while T] [--new] [--dup-of T] [--related T]… [--kind K]` |
 | `sort` | `[B] [--done \| --drop \| --send \| --placed PATH \| --answer TEXT \| --undo] [--kind K] [--owner NAME] [--to DOC] [--done-when TEXT] [--date DAY]` |
@@ -1116,7 +1117,8 @@ served mode the server process reads the same clock file and is started with
 The loop is what a new repository gets so that what a session leaves behind does not pile up.
 A leftover is noted in a buffer beside the store, the session is asked once at the end of a
 turn to sort it, each item is done, sent to its home or dropped, and the next session's brief
-lists what is still unsorted. It was built beside the tracker as slice one:
+lists what is still unsorted. tq routes leftovers to the tools a project has; it is no place where
+things are kept, and it does not keep two tools in step. It was built beside the tracker as slice one:
 `docs/slice-one-plan.md` is the plan, and `DECISIONS.md`, "Context health, slice one", says
 what was chosen while it was built and why.
 
@@ -1132,7 +1134,8 @@ $ tq sort B-2 --send --owner ana
   commit docs/decisions.md with the work it belongs to: until then only this working tree has the entry
 ```
 
-(A stand-in for `gh` gave the address of the issue.)
+(In this repository tasks were set to go to GitHub Issues and decisions to a file. A stand-in for
+`gh` gave the address of the issue.)
 
 The loop does not go through the client or the core. `add` and `sort` branch off in the command
 line before a client is asked, `prime` and `hook` read the buffer beside the tracker's operation,
@@ -1176,16 +1179,18 @@ until the rules file is back. `tq init --remove` leaves the rules file and says 
 
 Every item has at most one kind until it is sorted and exactly one when it is kept. The kinds
 are not in the code: they are tables of the rules file, `[kinds.NAME]`, and the code knows only
-the four homes a kind can name. The preset (`internal/rules/preset.toml`) has eight:
+the homes a kind can name. The preset (`internal/rules/preset.toml`) has eight kinds. It gives
+each its lifetime, and a home only where that does not depend on the tools of a project: `question`
+waits in the buffer, and `rule`, `procedure` and `plan` are placed by the agent. `task`, `idea`,
+`decision` and `fact` are `undecided` until a person chooses.
 
-| Kind | `home` in the preset | What `tq sort --send` does |
-| --- | --- | --- |
-| task | `github-issues`, `needs = ["done-when"]` | makes an issue |
-| decision | `markdown`, `docs/decisions.md` | adds an entry to that file |
-| idea | `markdown`, `docs/ideas.md` | adds an entry to that file |
-| fact | `markdown`, no path | adds an entry to the doc named with `--to`; refused without one |
-| question | `buffer` | keeps it in the buffer until a person answers |
-| rule, procedure, plan | `agent` | refuses, and says to put it in its `place` and record that with `--placed` |
+| `home` | What `tq sort --send` does |
+| --- | --- |
+| `github-issues` | makes an issue |
+| `markdown` | adds an entry to the file `path`; without a `path`, to the doc named with `--to` |
+| `agent` | prints where the item goes (`place`, in words) and all that belongs in it, and the `--placed` command that records the address. The item stays in the buffer until then |
+| `buffer` | keeps it in the buffer until a person answers |
+| `undecided` | keeps it in the buffer, which is no failed send, and prints what to ask the person and the command that records the answer |
 
 - **A kind** has a `home`, and can have `is` (what it is, in a few words), `path` (Markdown),
   `label` (GitHub; the label has to exist), `place` (agent, in words), `needs` (today only
@@ -1202,7 +1207,77 @@ the four homes a kind can name. The preset (`internal/rules/preset.toml`) has ei
   what they become. `--kind` with such a word is refused with that text.
 
 The file is read strictly, because it is committed and may be somebody else's: a regular file
-of at most 8 KiB, every key known, every path inside the repository.
+of at most 8 KiB, every key known, every path inside the repository. What it says in words is
+printed on one line and cut at 200 characters.
+
+### What makes a home fit
+
+A home is judged by what it offers, and whatever its name: Linear, Jira and GitHub Issues are
+trackers, Notion and Confluence are wikis. The first three questions decide whether a kind fits,
+the fourth depends on the people, and the last three say how to treat the home.
+
+1. **How does an item end there?** By the work that settles it, by hand, or never.
+2. **How does it reach its reader?** Through a list of what is open, a mention, a search, beside
+   the code, or by loading itself into a session.
+3. **One copy for everybody, or one with every branch?**
+4. **Who can read it?**
+5. **When is it safe?** On arrival; later, and tq can check; or tq cannot check. The words are those
+   of "When an item is safe", below, by which the loop keeps its copies.
+6. **What can a program ask it later?**
+7. **Can two branches or two people add at the same moment** without a conflict?
+
+| What it offers | Ends | Reaches its reader by | Copy | Read by | Safe | Can be asked for | Adding together |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| A tracker | by the work | lists, mentions, search | one | whoever has access to it | on arrival | state, owner, labels, dates | yes |
+| A wiki | by hand | mentions, search | one | whoever has access to it | on arrival | owner, last change | yes |
+| One file in the repository | never | lying beside the code | one in each branch | whoever has the repository | once on the main branch, which tq can check | the day and owner in the entry | no: both add at the same spot |
+| A folder, one file for each | never | lying beside the code | one in each branch | whoever has the repository | once on the main branch, which tq can check | the day and owner in the file | yes |
+| The instruction file | never | loading in every session | one in each branch | whoever has the repository | once on the main branch, which tq can check | its size | no |
+| A skill | never | loading when the job matches | one in each branch | whoever has the repository | once on the main branch, which tq can check | nothing | yes |
+| The buffer | by an answer | the brief of the next session | one on each machine | sessions on that machine | on arrival, on one disk | everything | yes |
+| A tool tq does not know | – | – | – | – | tq cannot check | – | – |
+
+| What a kind needs | To end | To reach | Copy |
+| --- | --- | --- | --- |
+| task | by the work | whoever looks for what to do next: a list | one |
+| idea | at least by hand | whoever decides what comes next: a list or a mention | one |
+| question | by an answer | one person, soon | one |
+| decision, fact | never: closed must not look like over | whoever changes what it is about: beside the code | any; with the code if it is about the code |
+| rule | never | every session, before any work | with the code |
+| procedure | never | whoever does that job | with the code |
+| plan | with its change | whoever makes that change | with that change |
+
+A home that meets all three needs is a good fit, one that misses one is fair, and the rest is poor.
+So tasks fit a tracker and neither a file nor a wiki; ideas fit a tracker or a wiki; decisions and
+facts fit files, are fair in a wiki, and do badly in a tracker, where a closed issue looks over.
+`internal/advise` holds the rows that `init` advises on: a tracker, a wiki, a file and a folder,
+against tasks, ideas, decisions and facts. Another question is another field of `Offer`. When an
+item is safe is the `Safety` of `internal/home`, which each adapter answers for itself.
+
+### Choosing the homes
+
+`tq init` looks, advises and asks, and a person chooses.
+
+- **It looks at files and starts no program**: the hosts of the Git remotes, `gh` on the PATH, files
+  and folders under the usual names for tasks, ideas and decisions, and the connectors in
+  `.mcp.json`, `.cursor/mcp.json`, `.vscode/mcp.json` and `.codex/config.toml`. Such settings can
+  hold keys: only the names of connectors and the hosts of their addresses are compared with the
+  tools tq knows, and what is printed is tq's own name for the tool.
+- **It advises one home for each kind that has none**: the best fit among what was found. Of two
+  that fit as well, what the project made for the kind comes first, then a connector, then the
+  host of the repository. Where nothing suits, it is a file, and the advice says what a file lacks.
+- **It asks a person at a terminal**, and Enter means later. Everywhere else, `--json` included, it
+  waits for nothing and prints the findings, the advice and the command that records them. An
+  agent adds the tools that only it knows of and asks the person first.
+- **The answers** are `--home KIND=HOME`, for one kind, and `--tasks HOME` and `--decisions HOME`,
+  for tasks and ideas and for decisions and facts. `HOME` is a tool in words, `github`, `files`, a
+  Markdown file, or `later`. In a repository that is set up, a run with nothing but these changes
+  the rules file alone.
+- **A choice fills in `undecided` and replaces nothing.** The line of the kind is changed and the
+  rest of the file stays, comments included. The result is read again, and unless it says just
+  what was asked for, nothing is written and the lines to add by hand are printed.
+- **A home that fits badly is taken all the same**, with one line on what it lacks. For GitHub
+  Issues, `init` says when `gh` or a remote on GitHub is missing.
 
 ### The buffer
 
@@ -1245,7 +1320,8 @@ kind, a title, an owner, a reason and a date, and a done-when where its kind nee
 refuses an item that lacks any of them. An error says which of two things happened: the home
 **refused** the item, or it **could not be reached** and the same send may go through later. When
 the item may be in the home all the same, the error says that too.
-Which kind goes to which home is the rules file's to say. Two adapters exist:
+Which kind goes to which home is the rules file's to say. Two adapters exist, and every other tool
+is reached by the agent (`home = "agent"`), so tq holds no credentials and calls no connector:
 
 - **Markdown** (`internal/home/markdown`) adds a list item to a file of the repository: the day
   and the title in bold, the reason, the done-when, the owner. It goes to the end of the file,
@@ -1327,6 +1403,11 @@ never run, so a commit cannot be looked into; what can be told is this:
 - The directory, the repository or the disk cannot be reached, or the worktree is locked, which is
   what Git asks for on a disk that comes and goes. Then it cannot tell.
 
+**What the agent puts into a home itself** (`home = "agent"`) is `--placed`, whatever the home is. A
+tracker is safe on arrival, but tq did not see the item arrive and knows only the address it was
+told: so it keeps its copy for 14 days, never brings the item back by itself, and `--undo` does.
+An item whose kind has no home yet was not sent, so it is neither safe nor lost: it is in the buffer.
+
 What `--done`, `--drop` and `--placed` take out is kept for 14 days as well, and `--undo` brings it
 back. A sent item is not undone, because its home would keep it. An item that was placed in a file
 of the repository also comes back by itself when that file got lost, by the same rules; only the file
@@ -1351,7 +1432,7 @@ shows that item. One flag says how the item leaves:
 | --- | --- |
 | `--done`, `--drop` | takes the item out |
 | `--send` | sends it to the home of its kind; takes `--kind`, `--owner`, `--done-when`, `--to`, `--date` |
-| `--placed PATH` | records where the agent put it, whatever its kind but a question; takes `--kind`, `--owner`, `--date`; the owner is needed, a done-when is not; a path that looks like a file of the repository has to exist |
+| `--placed PATH` | records where the agent put it, whatever its kind but a question; takes `--kind`, `--owner`, `--done-when`, `--date`; the owner is needed, and a done-when where the kind needs one; a path that looks like a file of the repository has to exist |
 | `--answer TEXT` | a person's answer to a question; an agent adds `--owner NAME`. The item is a leftover again, with the answer on it and no kind, and is asked about once more |
 | `--undo` | brings back what `--done`, `--drop` or `--placed` took out, for 14 days, with its text and under its id |
 | `--kind K` alone | sets the kind without sorting |
@@ -1394,7 +1475,9 @@ All three start with the JSON on stdin as in section 9 and exit 0 always.
 - **`stop`** runs at the end of every turn. When the session has noted at least `ask_after`
   items it was not asked about, it marks them as asked, in the transaction that reads them, and
   prints `{"decision":"block","reason":…}`, which makes the session go on. The reason names the
-  items and the ways out. A question is named once too, to be put to the person. The hook says
+  items, the ways out, and where their kinds go by the rules file. Where a kind has no home yet it
+  says what to ask the person, once in a session for each such subject: a later item of that kind is
+  then not asked about, and the brief lists it. A question is named once too, to be put to the person. The hook says
   nothing when `stop_hook_active` is true, when there is no buffer, and off the loop. It gives
   itself 4 s.
 - **`session-end`** writes the record of the session where a buffer exists, beside releasing

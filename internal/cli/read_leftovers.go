@@ -85,6 +85,9 @@ func leftText(s loop.State, v leftView) string {
 		b.WriteString("waiting for a person\n")
 		rows(s.Waiting, v.waiting)
 	}
+	for _, u := range s.Undecided {
+		b.WriteString("no home chosen yet for " + u.Words + ": " + u.Record + " records where a person wants them\n")
+	}
 	if titles > 0 {
 		b.WriteString(leftAuthorship + "\n")
 	}

@@ -1,0 +1,118 @@
+package loop
+
+import (
+	"context"
+
+	"github.com/ostrenkiy/tq/internal/brand"
+	"github.com/ostrenkiy/tq/internal/buffer"
+	"github.com/ostrenkiy/tq/internal/home"
+	"github.com/ostrenkiy/tq/internal/rules"
+)
+
+// Two kinds of home are not an adapter's. A home that the agent reaches with its own tools
+// gets the item from the agent: the loop says what goes where and is told the address. And
+// where nobody has chosen a home yet, the item stays in the buffer, which is no failure: what
+// is missing is a person's word, so the loop says what to ask and how to record the answer.
+
+// Handoff is what an agent needs to put an item into its home. The item itself, with its
+// owner and its done-when, is beside it in the Result.
+type Handoff struct {
+	Place  string `json:"place"`  // the tool, in the words of the rules file
+	Record string `json:"record"` // the command that records where the item went
+}
+
+// Undecided says that kinds have no home yet.
+type Undecided struct {
+	Kinds    []string `json:"kinds"`
+	Words    string   `json:"words"`    // the kinds in a sentence
+	Question string   `json:"question"` // what to ask a person
+	Record   string   `json:"record"`   // the command that records the answer
+	Then     string   `json:"then,omitempty"`
+}
+
+func undecided(t rules.Topic) Undecided {
+	return Undecided{Kinds: t.Kinds, Words: t.Words, Question: t.Question(), Record: t.Record()}
+}
+
+// undecidedOf returns the topic of a kind that has no home yet.
+func (l *Loop) undecidedOf(kind string) (rules.Topic, bool) {
+	if k, ok := l.Rules.Kind(kind); !ok || k.Home != rules.HomeUndecided {
+		return rules.Topic{}, false
+	}
+	for _, t := range l.Rules.Undecided() {
+		for _, name := range t.Kinds {
+			if name == kind {
+				return t, true
+			}
+		}
+	}
+	return rules.Topic{}, false
+}
+
+// undecidedIn returns the topics without a home that the items are about, each once.
+func (l *Loop) undecidedIn(items []Entry) []Undecided {
+	var out []Undecided
+	seen := map[string]bool{}
+	for _, e := range items {
+		if t, ok := l.undecidedOf(e.Kind); ok && !seen[t.Words] {
+			seen[t.Words] = true
+			out = append(out, undecided(t))
+		}
+	}
+	return out
+}
+
+// stays is the answer to sending an item whose kind has no home yet. What was said about the
+// item is kept with it, so the send that follows the choice says only what is missing.
+func (l *Loop) stays(it buffer.Item, k rules.Kind) Result {
+	t, _ := l.undecidedOf(k.Name)
+	u := undecided(t)
+	then := []string{"sort", it.Ref, "--send"}
+	if it.Owner == "" {
+		then = append(then, "--owner", "NAME")
+	}
+	if k.NeedsDoneWhen() && it.DoneWhen == "" {
+		then = append(then, "--done-when", "TEXT")
+	}
+	u.Then = brand.Cmd(then...)
+	return Result{Item: it, Undecided: &u}
+}
+
+// handoff is the answer to sending an item that the agent puts into its home itself.
+func (l *Loop) handoff(it buffer.Item, k rules.Kind) Result {
+	place := rules.Shown(k.Place)
+	if place == "" {
+		place = "the place where " + home.WithArticle(k.Name) + " belongs"
+	}
+	return Result{Item: it, Handoff: &Handoff{Place: place, Record: brand.Cmd("sort", it.Ref, "--placed", "ADDRESS")}}
+}
+
+// raised returns the topics that the caller's session was asked to put to a person before:
+// one of its items that waits for a home was listed at the end of an earlier turn. now are
+// the items that are being listed.
+func (l *Loop) raised(ctx context.Context, now []buffer.Item) (map[string]bool, error) {
+	listed := map[int64]bool{}
+	ask := false
+	for _, it := range now {
+		listed[it.ID] = true
+		_, ok := l.undecidedOf(it.Kind)
+		ask = ask || ok
+	}
+	if !ask {
+		return nil, nil
+	}
+	items, err := l.Buffer.List(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]bool{}
+	for _, it := range items {
+		if it.Session != l.Who.Session || it.AskedAt.IsZero() || listed[it.ID] {
+			continue
+		}
+		if t, ok := l.undecidedOf(it.Kind); ok {
+			out[t.Words] = true
+		}
+	}
+	return out, nil
+}

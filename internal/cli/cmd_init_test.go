@@ -941,7 +941,7 @@ func TestInitHelpNamesTheHooks(t *testing.T) {
 	for _, want := range []string{
 		"Claude Code gets three: session start, stop (asks a session to sort its leftovers) and session end",
 		"Codex gets start and end",
-		"--tracker",
+		"--tracker", "--home KIND=HOME", "--tasks HOME", "--decisions",
 	} {
 		if !strings.Contains(help, want) {
 			t.Errorf("the help does not say %q:\n%s", want, expand(initHelp))

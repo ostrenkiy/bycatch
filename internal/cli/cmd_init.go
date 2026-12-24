@@ -9,6 +9,7 @@ import (
 
 	"github.com/spf13/pflag"
 
+	"github.com/ostrenkiy/tq/internal/advise"
 	"github.com/ostrenkiy/tq/internal/api"
 	"github.com/ostrenkiy/tq/internal/brand"
 	"github.com/ostrenkiy/tq/internal/project"
@@ -28,35 +29,36 @@ func init() {
 			f.Bool("join", false, "")
 			f.Bool("loop", false, "")
 			f.Bool("tracker", false, "")
+			f.StringArray("home", nil, "")
+			f.String("tasks", "", "")
+			f.String("decisions", "", "")
 			f.Bool("remove", false, "")
 		},
 		Run: runInit,
 	})
 }
 
-const initHelp = `usage: {cmd} init [--project NAME] [--only claude|codex|project] [--no-allow]
-       [--join] [--loop | --tracker] [--remove]
+const initHelp = `usage: {cmd} init [--home KIND=HOME]... [--tasks HOME] [--decisions HOME]
+       [--project NAME] [--only claude|codex|project] [--no-allow] [--join]
+       [--loop | --tracker] [--remove]
 
-Sets the repository in this directory up for Claude Code and Codex. A new one
-gets the inbox for leftovers ({rules}); one that is set up stays with
-what it uses. Writes {file} (names the backlog), the skill, a block in
-AGENTS.md, the allow rules and the hooks. Claude Code gets three: session start,
-stop (asks a session to sort its leftovers) and session end; Codex gets start
-and end. Run it at the top of the repository and commit what it writes.
+Sets this repository up: {file}, the skill, a block in AGENTS.md, allow rules
+and the hooks. Claude Code gets three: session start, stop (asks a session to
+sort its leftovers) and session end; Codex gets start and end. A new one gets
+the inbox ({rules}); one that is set up stays with what it uses.
+Looks at what the project uses and advises where each kind of item goes. The
+person chooses, at a terminal or with these; run again to record a choice:
 
-  --project NAME   name the backlog (default: the directory's name and four
-                   random hex digits); an existing {file} is never rewritten
-  --only WHAT      set up, or remove, only claude, codex or the project file
-  --no-allow       leave out the entries that let {cmd} run without a prompt
-  --join           attach to a backlog that belongs to other repositories on
-                   this machine; without it init names them and stops there
-  --loop           give a repository that uses the task tracker the inbox
-  --tracker        set a new repository up with the task tracker, not the inbox
-  --remove         take the setup out and detach; the store and its work stay
-
-Afterwards it lists what a person still has to do: trust the folder in Claude
-Code; in Codex trust the project and review its two hooks in /hooks.
-examples: {cmd} init · {cmd} init --tracker · {cmd} init --remove --only codex
+  --home KIND=HOME  HOME is a tool in words ("Linear, team Web"), github,
+                    files, FILE.md or later. Never replaces a chosen home
+  --tasks HOME      the same for tasks and ideas; --decisions: decisions, facts
+  --project NAME    name the backlog (default: the directory's, and four digits)
+  --only WHAT       set up, or remove, only claude, codex or the project file
+  --no-allow        leave out the entries that let {cmd} run without a prompt
+  --join            attach to a backlog that other repositories here use
+  --loop            give a repository that uses the task tracker the inbox
+  --tracker         set a new repository up with the task tracker instead
+  --remove          take the setup out and detach; the store and its work stay
 `
 
 func runInit(c *Context) error {
@@ -77,6 +79,10 @@ func runInit(c *Context) error {
 				Hint("give it a value, or leave the flag out")
 		}
 	}
+	choices, err := initChoices(c)
+	if err != nil {
+		return err
+	}
 	if c.Has("only") {
 		h, err := setup.ParseHarness(strings.TrimSpace(c.Str("only")))
 		if err != nil {
@@ -86,7 +92,7 @@ func runInit(c *Context) error {
 	}
 
 	if remove {
-		for _, name := range []string{"project", "no-allow", "join", "loop", "tracker"} {
+		for _, name := range []string{"project", "no-allow", "join", "loop", "tracker", "home", "tasks", "decisions"} {
 			if c.Has(name) {
 				return api.Errorf(api.CodeUsage, "--%s means nothing with --remove", name).
 					Hint("%s takes out whatever was set up, the allow entries included; --only limits it to one harness", brand.Cmd("init", "--remove"))
@@ -98,7 +104,7 @@ func runInit(c *Context) error {
 		return api.Errorf(api.CodeUsage, "--loop and --tracker exclude each other: a repository uses the inbox for leftovers or the task tracker").
 			Hint("leave both out: a new repository gets the inbox, and one that is set up stays with what it uses")
 	}
-	return initInstall(c, opts, join, tracker)
+	return initInstall(c, opts, choices, join, tracker)
 }
 
 // initNew reports whether nothing in the directory says yet what the repository uses.
@@ -122,7 +128,7 @@ func initGetsInbox(server string) bool { return server == "" }
 // initInstall sets the directory up and then makes sure its backlog can be opened.
 // join is the person's word that a backlog which belongs to other repositories is this
 // one's as well; tracker, that a new repository is to have the tracker.
-func initInstall(c *Context, opts setup.Options, join, tracker bool) error {
+func initInstall(c *Context, opts setup.Options, choices []rules.Choice, join, tracker bool) error {
 	top, err := initPlace(c, false)
 	if err != nil {
 		return err
@@ -145,6 +151,25 @@ func initInstall(c *Context, opts setup.Options, join, tracker bool) error {
 		opts.Loop = true
 	}
 	opts.Root = c.Dir
+	var report advise.Report
+	if opts.Loop || rules.Exists(c.Dir) {
+		if choices, report, err = initHomes(c, pre, choices); err != nil {
+			return err
+		}
+		opts.Homes = choices
+	} else if len(choices) > 0 {
+		return api.Errorf(api.CodeUsage, "where things go is for the inbox for leftovers, and this repository is to have the task tracker").
+			Hint("%s gives it the inbox", brand.Cmd("init", "--loop"))
+	}
+	if initRecordOnly(c, choices) {
+		res, err := setup.RecordHomes(opts)
+		if err != nil {
+			return err
+		}
+		res.Homes = initHomesResult(c, choices, report)
+		res.Next = append(res.Next, initGitHub(c, choices)...)
+		return initPrint(c, res)
+	}
 	if pre.Server == "" {
 		// With a server (named by the environment) there is no local store, and nothing
 		// of this machine's to create.
@@ -193,6 +218,11 @@ func initInstall(c *Context, opts setup.Options, join, tracker bool) error {
 	case pre.Server == "":
 		res.Next = append(res.Next, fmt.Sprintf(
 			"This repository uses the task tracker, and that was not changed. `%s` gives it the inbox for leftovers instead.", brand.Cmd("init", "--loop")))
+	}
+
+	if rules.Exists(c.Dir) {
+		res.Homes = initHomesResult(c, choices, report)
+		res.Next = append(res.Next, initGitHub(c, choices)...)
 	}
 
 	if err := initPrint(c, res); err != nil {
@@ -560,6 +590,9 @@ func initText(res api.InitResult) string {
 	for _, a := range res.Actions {
 		b.WriteString(padRight(a.Action, initActionWidth) + "  " + a.Path + "\n")
 		b.WriteString(readIndent(a.Note, under))
+	}
+	if res.Homes != nil {
+		b.WriteString(initHomesText(res.Homes))
 	}
 	if len(res.Next) > 0 {
 		b.WriteString(initNextLabel + "\n")

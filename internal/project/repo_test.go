@@ -5,6 +5,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 
@@ -348,5 +349,44 @@ func TestRepoRootWithRealGit(t *testing.T) {
 	run(other, "init", "-q")
 	if got := repoRoot(t, other); got == want || got != filepath.Join(other, ".git") {
 		t.Errorf("a second repository: %s", got)
+	}
+}
+
+// The addresses of the remotes are read from the repository's configuration, from any of its
+// worktrees, and from remotes alone.
+func TestGitRemotes(t *testing.T) {
+	git, err := exec.LookPath("git")
+	if err != nil {
+		t.Skip("git is not on PATH")
+	}
+	root := t.TempDir()
+	main, side := filepath.Join(root, "main"), filepath.Join(root, "side")
+	run := func(args ...string) {
+		t.Helper()
+		cmd := exec.Command(git, append([]string{"-C", main, "-c", "user.name=t", "-c", "user.email=t@example.test"}, args...)...)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+	}
+	if err := os.Mkdir(main, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if got := GitRemotes(main); got != nil {
+		t.Errorf("without a repository: %q", got)
+	}
+	run("init", "-q")
+	if got := GitRemotes(main); got != nil {
+		t.Errorf("without a remote: %q", got)
+	}
+	run("remote", "add", "origin", "git@example.test:ana/shop.git")
+	run("remote", "add", "other", "https://ana:secret@git.example.test/shop")
+	run("config", "branch.main.url", "not-a-remote")
+	run("commit", "-q", "--allow-empty", "-m", "first")
+	run("worktree", "add", "-q", "-b", "side", side)
+	want := []string{"git@example.test:ana/shop.git", "https://ana:secret@git.example.test/shop"}
+	for _, dir := range []string{main, side} {
+		if got := GitRemotes(dir); !slices.Equal(got, want) {
+			t.Errorf("in %s: %q, want %q", dir, got, want)
+		}
 	}
 }

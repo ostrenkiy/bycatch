@@ -191,24 +191,35 @@ func loopGoes(k rules.Kind) string {
 		return "an issue in this repository"
 	case rules.HomeMarkdown:
 		if k.Path != "" {
-			return "an entry in " + flat(k.Path)
+			return "an entry in " + flat(rules.Shown(k.Path))
 		}
 		return "an entry in the doc named with --to"
 	case rules.HomeBuffer:
 		return "stays here until a person answers"
+	case rules.HomeUndecided:
+		return "no home chosen yet, so it stays here"
 	default:
 		if k.Place != "" {
-			return "placed by hand: " + flat(k.Place)
+			return flat(rules.Shown(k.Place)) + " (the agent puts it there)"
 		}
-		return "placed by hand"
+		return "the agent puts it in its place"
 	}
+}
+
+// loopAsk says how a choice of homes gets made: what to ask, and the command that records
+// the answer.
+func loopAsk(u loop.Undecided) string {
+	return "Ask the person: " + u.Question + "\n" +
+		"Record the answer: " + u.Record + "\n" +
+		"  " + rules.HomeWords + "\n" +
+		"  " + brand.Cmd("init") + " says what the project uses already, with advice\n"
 }
 
 // loopKinds is the table of kinds: the name, then what it is and where it goes.
 func loopKinds(r *rules.Rules) string {
 	var t table
 	for _, k := range r.Kinds {
-		t.add(k.Name, facts(flat(k.Is), loopGoes(k)))
+		t.add(k.Name, facts(flat(rules.Shown(k.Is)), loopGoes(k)))
 	}
 	return t.String()
 }

@@ -4,8 +4,8 @@ tq is an inbox for what coding agents leave behind, and it has to drain. A sessi
 things it noticed and did not finish: follow-ups, decisions, corrections, ideas. tq holds them in
 a buffer outside the working tree, asks the session to sort them before it stops, sends each one
 worth keeping to the place your project already uses for it, and shows the next session what is
-still unsorted. That is the loop. It is a layer between the tools you have and takes the place of
-none of them: a file in the repository says where each kind of item goes.
+still unsorted. That is the loop. tq routes leftovers to the tools a project already has and takes
+the place of none of them: a file in the repository says where each kind of item goes.
 
 tq is one Go binary and a few SQLite files on your machine. It makes no model calls, and the loop
 reaches the network only where a kind goes to GitHub, and then through your own `gh`.
@@ -19,28 +19,41 @@ reaches the network only where a kind goes to GitHub, and then through your own 
    reason; tq adds the date.
 3. **Brief.** The next session starts with a list of what is still unsorted, and how old it is.
 
-Where each kind goes is yours to say, in `.tq.rules.toml`. tq itself can write an entry in a
-Markdown file or a GitHub issue. For any other tool a kind gets `home = "agent"`: the agent puts
-the item there, and tq records where. The file starts out like this:
+Every item has a kind, and every kind has a **home** that a person chose:
 
-| Kind | Where it goes at first |
-| --- | --- |
-| task | a GitHub issue; it also needs `--done-when` |
-| decision, idea | an entry in `docs/decisions.md` or `docs/ideas.md` |
-| fact | an entry in the doc named with `--to` |
-| question | stays in the buffer until a person answers |
-| rule, procedure, plan | the agent puts it in its place and records where, with `--placed` |
+| Kind | What it is | What suits it |
+| --- | --- | --- |
+| task | work someone should do; it also needs `--done-when` | a tracker, where the work closes it |
+| idea | something that might be worth doing | a tracker or a wiki |
+| decision, fact | what was chosen and why; how something is | files beside the code, or a wiki |
+| question | only a person can settle it | it stays in the buffer until they answer |
+| rule, procedure, plan | for every session; for a recurring job; for one change | the instruction file, a skill, the change |
+
+`tq init` looks at what the project uses already (its Git remote, its files of decisions, the
+connectors named in its settings), advises a home for each kind with the reason, and asks. Nothing
+is chosen silently: until somebody chooses, such items wait in the buffer, and the agent asks at the
+first sort. A home is one of these:
+
+- **Any tool your agent can reach**, such as Linear, Jira, GitLab, Notion or Confluence:
+  `tq init --tasks "Linear, team Web"`. The agent creates the item with its own connector, and tq
+  records the address. tq holds no password and calls no such tool itself.
+- **Files in the repository**, which tq writes: `tq init --decisions files`.
+- **GitHub Issues**, which tq makes through your own `gh`: `tq init --tasks github`.
+
+`tq init --home KIND=HOME` chooses for one kind. The choices are lines in `.tq.rules.toml`, where a
+person can change them. What makes a home fit is in
+[docs/DESIGN.md](docs/DESIGN.md#what-makes-a-home-fit).
 
 ## Install
 
-1. **Once per machine.** You need Go 1.27, and `gh`, signed in, while a kind goes to GitHub, as
-   tasks do until you change it. In a checkout of this repository run `make build` and copy
+1. **Once per machine.** You need Go 1.27, and `gh`, signed in, if a kind is to go to GitHub Issues.
+   In a checkout of this repository run `make build` and copy
    `bin/tq` to a directory on the PATH that Claude Code starts with. On Windows, where there is no
    `make`, run `go build -o tq.exe ./cmd/tq` and copy `tq.exe`; the hooks need Git Bash there.
-2. **Once per repository.** At its top run `tq init`, set in `.tq.rules.toml` where things
-   go, and commit. Then start Claude Code there and accept the prompt to trust the folder.
+2. **Once per repository.** At its top run `tq init`, choose where things go, and commit. Then start Claude Code there and accept the prompt to trust the folder.
 3. **If you want no prompt for each sort**, add `"Bash(tq sort *)"` to `permissions.allow` in
-   `.claude/settings.local.json`. `init` leaves that to you, because a sort can put text on GitHub.
+   `.claude/settings.local.json`. `init` leaves that to you, because a sort can put
+   an item where others read it, such as on GitHub.
 
 To leave the loop, sort what is in the buffer, since nothing shows it afterwards; then delete
 `.tq.rules.toml` and run `tq init` again. Codex sessions are not asked to sort yet. A repository

@@ -4,7 +4,7 @@
 //
 // The file holds the kinds of item, each with its home and its lifetime, the paths of
 // the Markdown homes, the buffer's age limit and when a session is asked to sort. None
-// of that is written into the code: the program knows the four ways an item can go home
+// of that is written into the code: the program knows the ways an item can go home
 // (the Home* constants) and learns every kind from the file. Preset is the file a
 // repository starts from.
 //
@@ -38,12 +38,15 @@ import (
 const (
 	HomeGitHub   = "github-issues" // an adapter makes an issue
 	HomeMarkdown = "markdown"      // an adapter adds an entry to a file
-	HomeAgent    = "agent"         // no adapter: the agent places it and records where
+	HomeAgent    = "agent"         // the agent puts it there with its own tools and records where
 	HomeBuffer   = "buffer"        // it stays in the buffer until a person answers it
+
+	// Nobody has said yet where such items go (choose.go). They stay in the buffer.
+	HomeUndecided = "undecided"
 )
 
 // Homes lists them.
-var Homes = []string{HomeGitHub, HomeMarkdown, HomeAgent, HomeBuffer}
+var Homes = []string{HomeGitHub, HomeMarkdown, HomeAgent, HomeBuffer, HomeUndecided}
 
 // NeedDoneWhen is the one thing `needs` can ask of a kind today: an item of the kind
 // says how to tell that it is done.
@@ -55,7 +58,7 @@ const (
 	DefaultAskAfter = 1
 )
 
-// MaxFileBytes is the largest rules file that is read. The preset is under 4 KiB. The
+// MaxFileBytes is the largest rules file that is read. The preset is about 4 KiB. The
 // bound is low for the reason the project file's is: every command reads the file, the
 // Stop hook after every turn, and what the TOML parser spends on a hostile text grows
 // faster than the text.
@@ -64,8 +67,8 @@ const MaxFileBytes = 8 << 10
 //go:embed preset.toml
 var preset string
 
-// Preset is the rules file a repository starts from: the eight kinds with their default
-// homes and lifetimes.
+// Preset is the rules file a repository starts from: the eight kinds with their lifetimes,
+// and with a home where that does not depend on the tools a project uses.
 func Preset() string { return strings.ReplaceAll(preset, "{cmd}", brand.Name) }
 
 // Kind is one kind of item.
@@ -322,7 +325,7 @@ func (r *Rules) NotAKind(word string) *api.Error {
 	shown := showKey(strings.TrimSpace(word))
 	e := api.Errorf(api.CodeUsage, "%s is not a kind of item", shown)
 	if becomes, ok := r.Instead(word); ok {
-		e = api.Errorf(api.CodeUsage, "%s is not a kind of item: it becomes %s", shown, becomes)
+		e = api.Errorf(api.CodeUsage, "%s is not a kind of item: it becomes %s", shown, Shown(becomes))
 	}
 	return e.Hint("the kinds are %s", list(r.KindNames()))
 }

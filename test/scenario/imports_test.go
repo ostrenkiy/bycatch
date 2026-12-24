@@ -46,6 +46,8 @@ var importsCore = []string{
 	// for homes and the home that is a Markdown file. None of them starts a process;
 	// the one home that does is not among them.
 	"internal/buffer", "internal/inbox", "internal/rules", "internal/loop", "internal/home", "internal/home/markdown", "internal/home/watch",
+	// What a project uses is read from its files, and nobody is asked.
+	"internal/advise",
 }
 
 // importsDriver is the SQLite driver. DESIGN section 1: "Third-party modules:

@@ -23,6 +23,7 @@ import (
 	"github.com/ostrenkiy/tq/internal/loop"
 	"github.com/ostrenkiy/tq/internal/project"
 	"github.com/ostrenkiy/tq/internal/rules"
+	"github.com/ostrenkiy/tq/internal/rules/rulestest"
 	"github.com/ostrenkiy/tq/internal/tqtest"
 )
 
@@ -31,7 +32,7 @@ import (
 // preset.
 func loopOn(t *testing.T, a *tqtest.Actor, more string) {
 	t.Helper()
-	if err := os.WriteFile(rules.Path(a.Dir), []byte(rules.Preset()+more), 0o644); err != nil {
+	if err := os.WriteFile(rules.Path(a.Dir), []byte(rulestest.Chosen()+more), 0o644); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -170,7 +171,7 @@ func TestLoopSortFollowsTheConventions(t *testing.T) {
 		{convBy(a, "sort", id, "--send"), api.CodeUsage, "has no kind yet"},
 		{convBy(a, "sort", id, "--send", "--kind", "task"), api.CodeUsage, "has no owner and done-when"},
 		{convBy(a, "sort", id, "--send", "--kind", "lesson", "--owner", "ana"), api.CodeUsage, "lesson is not a kind of item"},
-		{convBy(a, "sort", id, "--send", "--kind", "rule", "--owner", "ana"), api.CodeUsage, "a rule has no adapter yet"},
+		{convBy(a, "sort", id, "--placed", "https://tracker.example.test/1", "--kind", "task", "--owner", "ana"), api.CodeUsage, "has no done-when"},
 		{convBy(a, "sort", id, "--send", "--kind", "fact", "--owner", "ana"), api.CodeConflict, "a fact goes to the doc it belongs in"},
 		{convBy(a, "sort", id, "--done", "--drop"), api.CodeUsage, "--done and --drop"},
 		{convBy(a, "sort", done, "--drop"), api.CodeConflict, "left the buffer before"},

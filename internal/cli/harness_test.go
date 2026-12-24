@@ -20,6 +20,7 @@ import (
 	"github.com/ostrenkiy/tq/internal/loop"
 	"github.com/ostrenkiy/tq/internal/project"
 	"github.com/ostrenkiy/tq/internal/rules"
+	"github.com/ostrenkiy/tq/internal/rules/rulestest"
 )
 
 // This file is the harness every command's tests use. A test builds a testCLI, tells
@@ -59,6 +60,9 @@ type testCLI struct {
 	// that no test depends on where the machine stands.
 	Zone *time.Location
 
+	// GitHub is whether gh is on PATH, and Interactive whether a person can be asked.
+	GitHub, Interactive bool
+
 	// Homes are the homes a repository on the loop sends to, by the name the rules file
 	// gives the kind of home ("github-issues", "markdown"). They are always fakes: no
 	// test of this package writes a doc or starts the GitHub command-line program.
@@ -84,7 +88,7 @@ func (x *testCLI) home(name string) *hometest.Fake {
 // into the working directory, which is where the project is taken to be.
 func (x *testCLI) onLoop() {
 	x.t.Helper()
-	if err := os.WriteFile(rules.Path(x.Dir), []byte(rules.Preset()), 0o644); err != nil {
+	if err := os.WriteFile(rules.Path(x.Dir), []byte(rulestest.Chosen()), 0o644); err != nil {
 		x.t.Fatal(err)
 	}
 }
@@ -173,7 +177,9 @@ func (x *testCLI) app(args []string, stdout, stderr io.Writer) *App {
 		Homes: func(*rules.Rules) loop.Homes {
 			return func(k rules.Kind) (home.Home, error) { return x.home(k.Home), nil }
 		},
-		Zone: x.zone(),
+		Zone:        x.zone(),
+		GitHub:      func() bool { return x.GitHub },
+		Interactive: func() bool { return x.Interactive },
 	}
 }
 
