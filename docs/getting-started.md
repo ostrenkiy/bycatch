@@ -25,8 +25,8 @@ Return. The line looks like this:
 sh ~/Downloads/tq-VERSION-macos/install.sh
 ```
 
-Do not open `tq` itself with a double click. macOS would say that it could not verify it, because
-tq is not signed with Apple yet. The installer takes the "downloaded" mark off the copy it
+Do not open `tq` itself with a double click: macOS refuses to start it, because tq is not signed with
+Apple yet. The installer takes the "downloaded" mark off the copy it
 installs, and says so.
 
 **Windows.** Unpack the zip, open PowerShell in the unpacked folder and run:
@@ -89,10 +89,10 @@ Then try:
 > Look through this project for one thing worth fixing later. Note it with tq, and do not fix it.
 
 - The agent runs `tq add` with a title and a reason.
-- When its turn ends, Claude Code asks it once to sort what it noted. In Codex this question does not
-  come yet; the instructions tell the agent to sort, and if it forgets, say "sort your leftovers".
-- The agent does the item, sends it to the place you chose, or drops it. It asks you before it runs `tq sort`, because that can put text where
-  others read it.
+- When its turn ends, it is asked once to sort what it noted.
+- It does the item, sends it to the place you chose, or drops it. You are asked before `tq sort` runs,
+  because that can put text where others read it. Codex may first say that the command was refused:
+  its sandbox does not let it reach the inbox. Allow it to run outside the sandbox.
 - Whatever stays unsorted is on the list that your next session starts with.
 
 After that there is nothing to remember: work as usual. To look yourself, run `tq sort` for the list
