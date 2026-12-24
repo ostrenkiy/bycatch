@@ -14,7 +14,7 @@ When the work has an item, the change and the item name each other. A change wit
 
 The inbox of this repository is on a server since 25 December 2026, and the owner's computers have `TQ_SERVER` and `TQ_TOKEN` set. A scratch `TQ_DATA_DIR` alone does not keep a trial apart any more: set `TQ_SERVER` empty as well, or point it at a `tq serve --inbox` of your own, or the notes of the trial land in the real inbox. The test suite does this by itself. On the MacBook the values also stand under `env` in `~/.claude/settings.json`, so a trial that starts a real Claude Code session has to check there that they are off. Never print `TQ_TOKEN`.
 
-A build that changes the format of the inbox goes on the server first and then on the computers. The owner has to unlock the way to the server, so say so in the pull request.
+A build that changes the format of the inbox goes on the server first and then on the computers. The owner has to unlock the way to the server, so say so in the pull request. A published version installs itself there once `deploy/server-update.sh` is switched on (issue 102). It tries a new version with the requests `inbox_add` and `inbox_list` as an older tq sends them, so those have to keep working, or no server takes the update.
 
 ## Decisions and build notes
 

@@ -88,6 +88,13 @@ func runServe(c *Context) error {
 		fmt.Fprintf(c.Stderr, "clients send it as %s=%s\n", project.EnvToken, token)
 	}
 
+	updateKey := ""
+	if file := c.Env.Get(project.EnvServeUpdateKey); file != "" {
+		if updateKey, err = server.LoadUpdateKey(file); err != nil {
+			return err
+		}
+	}
+
 	var ready error
 	err = server.Run(c.Context(), server.Config{
 		Addr:    c.Str("addr"),
@@ -99,6 +106,7 @@ func runServe(c *Context) error {
 		// statement that exhausts its memory.
 		AllowQuery: c.Bool("allow-query"),
 		Inbox:      c.Bool("inbox"),
+		UpdateKey:  updateKey,
 		Ready: func(url string) {
 			if c.JSON {
 				ready = c.PrintJSON(struct {

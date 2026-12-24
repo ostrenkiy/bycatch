@@ -1,0 +1,484 @@
+//go:build linux
+
+package main
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"net"
+	"net/http"
+	"os"
+	"os/exec"
+	"os/user"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"sync"
+	"syscall"
+	"testing"
+	"time"
+
+	"github.com/ostrenkiy/tq/internal/api"
+	"github.com/ostrenkiy/tq/internal/buffer"
+	"github.com/ostrenkiy/tq/internal/client"
+	"github.com/ostrenkiy/tq/internal/inbox"
+)
+
+// These run deploy/server-update.sh as it ships, against real servers, with archives and a
+// formula made by release. Only systemctl is a stand-in, because a test cannot count on systemd.
+
+const updateKey = "a-key-for-this-test-only"
+
+// systemctl of the stand-in: one service, whose process id is in a file.
+const fakeSystemctl = `#!/bin/sh
+here=$(dirname "$0")
+pid=$(cat "$here/pid" 2>/dev/null)
+alive() { [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; }
+case $1 in
+start)
+	alive && exit 0
+	. "$here/serve.conf"
+	setsid "$program" serve --inbox --addr "$addr" --token-file "$here/keys" --data "$data" >>"$here/serve.log" 2>&1 </dev/null &
+	echo $! >"$here/pid" ;;
+stop)
+	alive || exit 0
+	kill "$pid"
+	while alive; do sleep 0.05; done ;;
+is-active) alive ;;
+show) if alive; then echo "$pid"; else echo 0; fi ;;
+esac
+`
+
+// builds are the two programs the tests update between: the tree as it is, and one whose
+// inbox has a format that the first cannot open.
+var builds struct {
+	once        sync.Once
+	dir         string
+	today, next string
+	err         error
+}
+
+func TestMain(m *testing.M) {
+	code := m.Run()
+	os.RemoveAll(builds.dir)
+	os.Exit(code)
+}
+
+func programs(t *testing.T) (today, next string) {
+	t.Helper()
+	builds.once.Do(func() {
+		if builds.dir, builds.err = os.MkdirTemp("", "tq-update-test-"); builds.err != nil {
+			return
+		}
+		builds.today, builds.next = filepath.Join(builds.dir, "today"), filepath.Join(builds.dir, "next")
+		file, err := filepath.Abs("../internal/buffer/file.go")
+		if err != nil {
+			builds.err = err
+			return
+		}
+		source, err := os.ReadFile(file)
+		if err != nil {
+			builds.err = err
+			return
+		}
+		const list = "var upgrades = []string{"
+		at := bytes.Index(source, []byte(list))
+		end := at + bytes.Index(source[max(at, 0):], []byte("\n}"))
+		if at < 0 || end <= at {
+			builds.err = fmt.Errorf("%s has no %q", file, list)
+			return
+		}
+		changed := string(source[:end]) + "\n\t\"CREATE TABLE from_the_future (x);\"," + string(source[end:])
+		changedFile, overlay := filepath.Join(builds.dir, "file.go"), filepath.Join(builds.dir, "overlay.json")
+		names, _ := json.Marshal(map[string]any{"Replace": map[string]string{file: changedFile}})
+		if err := os.WriteFile(changedFile, []byte(changed), 0o600); err != nil {
+			builds.err = err
+			return
+		}
+		if err := os.WriteFile(overlay, names, 0o600); err != nil {
+			builds.err = err
+			return
+		}
+		for out, flags := range map[string][]string{builds.today: nil, builds.next: {"-overlay", overlay}} {
+			args := append([]string{"build", "-o", out}, flags...)
+			cmd := exec.Command("go", append(args, "./cmd/tq")...)
+			cmd.Dir = ".."
+			cmd.Env = append(os.Environ(), "CGO_ENABLED=0", "GOPROXY=off")
+			if text, err := cmd.CombinedOutput(); err != nil {
+				builds.err = fmt.Errorf("%w\n%s", err, text)
+				return
+			}
+		}
+	})
+	if builds.err != nil {
+		t.Fatal(builds.err)
+	}
+	return builds.today, builds.next
+}
+
+// named is a program that says it is a version, and otherwise does what body says.
+func named(version, body string) string {
+	return "#!/bin/sh\nif [ \"$1\" = version ]; then echo \"tq " + version + " (schema 1)\"; exit; fi\n" + body + "\n"
+}
+
+// real is a version that is program in all else.
+func real(version, program string) string { return named(version, "exec "+program+` "$@"`) }
+
+type machine struct {
+	t                          *testing.T
+	dir, data, program, script string
+	url                        string
+}
+
+// newMachine is a server that runs v1.0.0 and holds one note.
+func newMachine(t *testing.T) *machine {
+	t.Helper()
+	t.Parallel()
+	for _, need := range []string{"curl", "setpriv", "flock", "setsid"} {
+		if _, err := exec.LookPath(need); err != nil {
+			t.Skipf("%s is not on this computer", need)
+		}
+	}
+	today, _ := programs(t)
+	dir := t.TempDir()
+	m := &machine{t: t, dir: dir, data: filepath.Join(dir, "data"), program: filepath.Join(dir, "bin", "tq")}
+	// The script and the program on trial run as the same user here.
+	me, err := user.Current()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	addr := ln.Addr().String()
+	ln.Close()
+	m.url = "http://" + addr
+	script, err := os.ReadFile("../deploy/server-update.sh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.script = filepath.Join(dir, "bin", "tq-update")
+	m.write("bin/tq-update", string(script))
+	m.write("bin/systemctl", fakeSystemctl)
+	m.write("bin/keys", "laptop: "+updateKey+"\n")
+	m.write("bin/serve.conf", "program="+m.program+"\naddr="+addr+"\ndata="+m.data+"\n")
+	m.write("bin/tq", real("v1.0.0", today))
+	m.write("update.conf", strings.Join([]string{
+		"user=" + me.Username, "program=" + m.program, "data=" + m.data, "url=" + m.url,
+		"state=" + filepath.Join(dir, "state"), "settle=1", "patience=5", "report_to=site",
+		"self=" + m.script, "protocols='=file'", "published=file://" + filepath.Join(dir, "tq.rb"), "",
+	}, "\n"))
+	if err := os.Mkdir(m.data, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	m.systemctl("start")
+	t.Cleanup(func() { m.systemctl("stop") })
+	m.add("Before the update")
+	return m
+}
+
+func (m *machine) write(name, text string) {
+	m.t.Helper()
+	path := filepath.Join(m.dir, name)
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		m.t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(text), 0o755); err != nil {
+		m.t.Fatal(err)
+	}
+}
+
+func (m *machine) command(name string, args ...string) *exec.Cmd {
+	cmd := exec.Command(name, args...)
+	cmd.Env = append(os.Environ(), "PATH="+filepath.Join(m.dir, "bin")+":"+os.Getenv("PATH"),
+		"TQ_UPDATE_CONF="+filepath.Join(m.dir, "update.conf"))
+	return cmd
+}
+
+func (m *machine) systemctl(verb string) {
+	m.t.Helper()
+	if out, err := m.command(filepath.Join(m.dir, "bin", "systemctl"), verb, "tq").CombinedOutput(); err != nil {
+		m.t.Fatalf("systemctl %s: %v\n%s", verb, err, out)
+	}
+}
+
+// publish makes the archives and the formula of a version whose program is the one given.
+func (m *machine) publish(version, program string) {
+	m.t.Helper()
+	out := filepath.Join(m.dir, "dl", version)
+	build := func(_, version, goos, goarch, to string) error {
+		data := fakeProgram(version, goos, goarch)
+		if goos == runtime.GOOS && goarch == runtime.GOARCH {
+			data = []byte(program)
+		}
+		return os.WriteFile(to, data, 0o600)
+	}
+	if err := release("..", version, out, "file://"+out, build); err != nil {
+		m.t.Fatal(err)
+	}
+	formula, err := os.ReadFile(filepath.Join(out, "tq.rb"))
+	if err != nil {
+		m.t.Fatal(err)
+	}
+	m.write("tq.rb", string(formula))
+}
+
+// update runs the script and returns what it said.
+func (m *machine) update(ok bool, args ...string) string {
+	m.t.Helper()
+	out, err := m.command("sh", append([]string{m.script}, args...)...).CombinedOutput()
+	if (err == nil) != ok {
+		m.t.Fatalf("the update ended with %v, want success: %v\n%s", err, ok, out)
+	}
+	return string(out)
+}
+
+func (m *machine) inbox() buffer.Buffer {
+	for range 200 {
+		if resp, err := http.Get(m.url + "/healthz"); err == nil {
+			resp.Body.Close()
+			break
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	return inbox.New(client.NewHTTP(m.url, updateKey, "site", api.Meta{Actor: "ana", Kind: api.KindPerson, Session: "s"}))
+}
+
+func (m *machine) add(title string) {
+	m.t.Helper()
+	b := m.inbox()
+	defer b.Close()
+	if _, err := b.Add(context.Background(), buffer.Note{Title: title, Why: "a reason", Actor: "ana", Session: "s", At: time.Now()}); err != nil {
+		m.t.Fatalf("adding %q: %v", title, err)
+	}
+}
+
+// holds checks the titles in the inbox, in their order.
+func (m *machine) holds(want ...string) {
+	m.t.Helper()
+	b := m.inbox()
+	defer b.Close()
+	items, err := b.List(context.Background())
+	if err != nil {
+		m.t.Fatalf("the inbox cannot be read: %v", err)
+	}
+	var got []string
+	for _, it := range items {
+		got = append(got, it.Title)
+	}
+	if strings.Join(got, "|") != strings.Join(want, "|") {
+		m.t.Errorf("the inbox holds %q, want %q", got, want)
+	}
+}
+
+func (m *machine) runs(want string) {
+	m.t.Helper()
+	out, err := exec.Command(m.program, "version").Output()
+	if err != nil || !strings.HasPrefix(string(out), "tq "+want+" ") {
+		m.t.Errorf("the program is %q (%v), want %s", out, err, want)
+	}
+}
+
+func (m *machine) glob(pattern string) []string {
+	found, _ := filepath.Glob(filepath.Join(m.dir, "state", pattern))
+	return found
+}
+
+func says(t *testing.T, out, want string) {
+	t.Helper()
+	if !strings.Contains(out, want) {
+		t.Errorf("it does not say %q:\n%s", want, out)
+	}
+}
+
+func TestAServerUpdatesItself(t *testing.T) {
+	m := newMachine(t)
+	_, next := programs(t)
+	m.publish("v1.1.0", real("v1.1.0", next)) // and changes the format of the inbox
+	says(t, m.update(true), "updated from v1.0.0 to v1.1.0")
+	m.runs("v1.1.0")
+	m.holds("Before the update")
+	m.add("After the update")
+	m.holds("Before the update", "After the update")
+	if got := m.glob("copies/*/data/site/buffer.db"); len(got) != 1 {
+		t.Errorf("copies: %q, want one", got)
+	}
+	if got := m.glob("work.*"); len(got) != 0 {
+		t.Errorf("left behind: %q", got)
+	}
+	says(t, m.update(true), "v1.1.0 is the newest")
+
+	// Never back to an older one, and only the newest copies stay.
+	m.publish("v1.0.5", named("v1.0.5", "exit 1"))
+	says(t, m.update(true), "newer than the published v1.0.5")
+	for _, v := range []string{"v1.2.0", "v1.3.0", "v1.10.0"} {
+		m.publish(v, real(v, next))
+		m.update(true)
+		m.runs(v)
+	}
+	if got := m.glob("copies/*"); len(got) != 3 {
+		t.Errorf("%d copies are kept, want 3: %q", len(got), got)
+	}
+	m.holds("Before the update", "After the update")
+}
+
+func TestAVersionThatFailsOnTheCopyChangesNothing(t *testing.T) {
+	m := newMachine(t)
+	_, next := programs(t)
+	m.publish("v1.1.0", named("v1.1.0", "echo it is broken >&2; exit 1"))
+	says(t, m.update(false), "it is broken")
+	m.runs("v1.0.0")
+	const note = "The tq server did not take the update to v1.1.0"
+	m.holds("Before the update", note)
+	// It is not tried every hour, and not reported every hour.
+	says(t, m.update(true), "failed here before")
+	m.holds("Before the update", note)
+	m.update(false, "--again") // tq itself refuses the same note twice
+
+	m.publish("v1.1.1", real("v1.1.1", next))
+	m.update(true)
+	m.runs("v1.1.1")
+	m.holds("Before the update", note)
+}
+
+// failsLater is a version that passes on the copy and stops as the service once the file is there.
+func (m *machine) failsLater(version, program string) string {
+	return named(version, `case "$*" in *"--addr 127.0.0.1:0 "*) exec `+program+` "$@" ;; esac
+`+program+` "$@" &
+trap 'kill $!; exit' TERM
+while [ ! -f `+filepath.Join(m.dir, "stop")+` ]; do sleep 0.05; done
+kill $!`)
+}
+
+// updateAndAdd updates to a version that fails later, with a note made while it is up.
+func (m *machine) updateAndAdd(title string) string {
+	m.t.Helper()
+	m.write("update.conf", string(must(os.ReadFile(filepath.Join(m.dir, "update.conf"))))+"settle=4\n")
+	done := make(chan string)
+	go func() {
+		out, _ := m.command("sh", m.script).CombinedOutput()
+		done <- string(out)
+	}()
+	m.waitForPhase("switching")
+	m.add(title)
+	m.write("stop", "")
+	return <-done
+}
+
+func must[T any](v T, err error) T {
+	if err != nil {
+		panic(err)
+	}
+	return v
+}
+
+func (m *machine) waitForPhase(want string) {
+	m.t.Helper()
+	for range 3000 {
+		if data, _ := os.ReadFile(filepath.Join(m.dir, "state", "phase")); strings.HasPrefix(string(data), want+" ") {
+			return
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	m.t.Fatalf("the update did not get to %q", want)
+}
+
+func TestANoteBetweenTheUpdateAndGoingBackStays(t *testing.T) {
+	m := newMachine(t)
+	today, _ := programs(t)
+	m.publish("v1.1.0", m.failsLater("v1.1.0", today))
+	out := m.updateAndAdd("In between")
+	m.runs("v1.0.0")
+	m.holds("Before the update", "In between", "The tq server took back the update to v1.1.0")
+	if strings.Contains(out, "set-aside") {
+		t.Errorf("something was set aside although v1.0.0 can read it:\n%s", out)
+	}
+}
+
+func TestANoteInAFormatTheOldVersionCannotReadIsSetAsideAndReported(t *testing.T) {
+	m := newMachine(t)
+	_, next := programs(t)
+	m.publish("v1.1.0", m.failsLater("v1.1.0", next))
+	out := m.updateAndAdd("In between")
+	says(t, out, "Look for notes that came in after the copy")
+	m.runs("v1.0.0")
+	m.holds("Before the update", "The tq server took back the update to v1.1.0")
+	var kept []byte
+	for _, f := range m.glob("copies/*.set-aside/site/buffer.db*") {
+		kept = append(kept, must(os.ReadFile(f))...)
+	}
+	if !bytes.Contains(kept, []byte("In between")) {
+		t.Error("the note is gone from what was set aside")
+	}
+}
+
+func TestAnotherDownloadThanThePublishedOneIsRefused(t *testing.T) {
+	m := newMachine(t)
+	_, next := programs(t)
+	m.publish("v1.1.0", real("v1.1.0", next))
+	archive := filepath.Join(m.dir, "dl", "v1.1.0", "tq-v1.1.0-linux-"+runtime.GOARCH+".tar.gz")
+	if err := os.WriteFile(archive, append(must(os.ReadFile(archive)), 'x'), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	says(t, m.update(false), "does not have the published checksum")
+	m.runs("v1.0.0")
+	m.holds("Before the update", "The tq server refused the download of v1.1.0")
+}
+
+// cutOff kills the update in a phase, as a machine that goes down does, and starts the server.
+func (m *machine) cutOff(phase string) {
+	m.t.Helper()
+	cmd := m.command("sh", m.script)
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	if err := cmd.Start(); err != nil {
+		m.t.Fatal(err)
+	}
+	m.waitForPhase(phase)
+	time.Sleep(300 * time.Millisecond)
+	syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+	cmd.Wait()
+	m.systemctl("stop")
+	m.systemctl("start")
+}
+
+func TestAnUpdateThatWasCutOffIsLookedAfter(t *testing.T) {
+	t.Run("while it copied", func(t *testing.T) {
+		m := newMachine(t)
+		_, next := programs(t)
+		m.publish("v1.1.0", real("v1.1.0", next))
+		m.cutOff("copying")
+		m.runs("v1.0.0")
+		m.holds("Before the update")
+		m.update(true) // starts again
+		m.runs("v1.1.0")
+		m.holds("Before the update")
+	})
+	t.Run("after it switched", func(t *testing.T) {
+		m := newMachine(t)
+		_, next := programs(t)
+		m.write("update.conf", string(must(os.ReadFile(filepath.Join(m.dir, "update.conf"))))+"settle=2\n")
+		m.publish("v1.1.0", real("v1.1.0", next))
+		m.cutOff("switching")
+		out := m.update(true)
+		says(t, out, "the last update was cut off")
+		says(t, out, "updated from v1.0.0 to v1.1.0")
+		m.holds("Before the update")
+	})
+	t.Run("and the new version does not run", func(t *testing.T) {
+		m := newMachine(t)
+		_, next := programs(t)
+		m.write("update.conf", string(must(os.ReadFile(filepath.Join(m.dir, "update.conf"))))+"settle=2\n")
+		m.publish("v1.1.0", m.failsLater("v1.1.0", next))
+		m.cutOff("switching")
+		m.add("In between")
+		m.write("stop", "")
+		time.Sleep(200 * time.Millisecond)
+		out := m.update(true)
+		says(t, out, "took back the update to v1.1.0")
+		m.runs("v1.0.0")
+		m.holds("Before the update", "The tq server took back the update to v1.1.0")
+	})
+}

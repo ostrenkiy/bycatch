@@ -124,8 +124,15 @@ func TestEachArchiveHoldsWhatAPersonNeeds(t *testing.T) {
 		if _, ok := files[top+other]; ok {
 			t.Errorf("%s holds %s, which is for another system", name, other)
 		}
-		if len(files) != 6 {
-			t.Errorf("%s holds %d files, want 6", name, len(files))
+		want := 6
+		if s.goos == "linux" {
+			want++
+			if f := files[top+"server-update.sh"]; f.mode&0o111 == 0 || !strings.HasPrefix(f.data, "#!/bin/sh\n") {
+				t.Errorf("%s: server-update.sh is missing or would not start", name)
+			}
+		}
+		if len(files) != want {
+			t.Errorf("%s holds %d files, want %d", name, len(files), want)
 		}
 		got := files[top+program]
 		if got.mode&0o111 == 0 {

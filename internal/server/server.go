@@ -5,6 +5,7 @@
 //	                          {"meta":{…},"args":{…}}  →  200 {"result":{…}}
 //	                                                       or an error status with {"error":{…}}
 //	GET  /healthz             200 ok, no token needed
+//	POST /update              where it is switched on: ask for an update (Updates)
 //
 // The handler is a transport and nothing more: it checks who may call, bounds what it
 // reads, and hands the same JSON the local client would hand to the core. Identity in
@@ -65,6 +66,9 @@ type Options struct {
 	// Inbox answers the operations of the inbox of leftovers, which lies beside the
 	// tracker. nil is a server that does not share it, and says so.
 	Inbox Inbox
+
+	// Updates answers /update. nil is a server that nobody can ask for an update.
+	Updates *Updates
 }
 
 // Inbox is a second Dispatcher, which says which operations are its own. *inbox.Hub
@@ -119,6 +123,9 @@ func NewHandler(d Dispatcher, opts Options) (http.Handler, error) {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/healthz", h.healthz)
 	mux.HandleFunc("/v1/{project}/{op}", h.operation)
+	if opts.Updates != nil {
+		mux.HandleFunc("/update", opts.Updates.handler(h.logf))
+	}
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, api.Errorf(api.CodeNotFound, "nothing is served at %s", r.URL.Path).
 			Hint("operations are POST /v1/{project}/{op}; GET /healthz says whether the server is up"))

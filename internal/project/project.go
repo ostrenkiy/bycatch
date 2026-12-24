@@ -31,6 +31,8 @@ var (
 	EnvSession     = brand.Env("SESSION")         // identity: session id
 	EnvClockFile   = brand.Env("TEST_CLOCK_FILE") // test seam: file holding unix seconds
 	EnvServeTokens = brand.Env("SERVE_TOKENS")    // tokens the server accepts, comma separated
+
+	EnvServeUpdateKey = brand.Env("SERVE_UPDATE_KEY_FILE") // file with the key that asks the server to update itself
 )
 
 // DefaultClaimTTL is how long a claim lasts when nothing configures it. DECISIONS.md

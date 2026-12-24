@@ -347,6 +347,14 @@ func contents(root string, program []byte, s system) ([]file, error) {
 		}
 		files = append(files, file{f.name, f.mode, data})
 	}
+	if s.goos == "linux" {
+		// With it a server updates itself (docs/shared-inbox.md).
+		data, err := os.ReadFile(filepath.Join(root, "deploy", "server-update.sh"))
+		if err != nil {
+			return nil, err
+		}
+		files = append(files, file{"server-update.sh", 0o755, data})
+	}
 	return files, nil
 }
 

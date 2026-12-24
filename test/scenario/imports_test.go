@@ -71,6 +71,7 @@ var importsNetworkFiles = []string{
 	"internal/client/http.go",    // the client side of `serve`
 	"internal/server/run.go",     // `serve`
 	"internal/server/server.go",  // `serve`
+	"internal/server/update.go",  // `serve`, the address by which a release asks for an update
 }
 
 // importsProcessDirs are the only directories of this module with files, tests aside,
