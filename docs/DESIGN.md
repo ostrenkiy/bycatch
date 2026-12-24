@@ -681,7 +681,7 @@ also accepted before it. Every command takes `--json` and `--help`. List command
 | `ask` | `[T] TEXT [--problem \| --approval] [--general]` |
 | `answer` | `Q TEXT [--for PERSON] [--withdraw]` |
 | `ready` | `[--limit N] [--label L]…` |
-| `groom` | `[--limit N] [--check]` |
+| `groom` | `[--list] [--count FILE] [--applied] [--limit N] [--check]` |
 | `health` | `[DIR] [--store NAME] [--as-of DATE] [--limit N] [--explain]` |
 | `digest` | `[--since DURATION] [--limit N] [--push]` |
 | `query` | `SQL [--limit N]` |
@@ -1559,8 +1559,26 @@ any. `--check` is a `conflict` (exit 6) on the loop unless the tracker has somet
 say that places nobody read are clean. A skill for details that are filed as entries does not name
 grooming, so a repository from before these settings goes on as it was; the command works there too.
 
-Not built yet: that tq counts the items before and after, that the brief offers grooming, and that it is
-prepared on a schedule.
+**tq counts, not the agent.** An agent that checks its own count can miss what it forgot. `tq groom --list`
+writes what the homes hold, a line of JSON for each item with `place` and `title`, and empty `result`, `to`
+and `why`. The agent fills them in. `tq groom --count FILE` reads the homes again and names every item that
+has no result or two, a result that is none, one that does not say where to or why, and an item that is not
+there. With `--applied`, after the change, what stays has to be there and everything else gone. Exit 7 when it
+does not add up.
+
+- It uses `home.Reader`, so it works for every home that lists its entries. Items of other places are added
+  by the agent and reported apart, because only the agent counted them. Each place that was not read is named,
+  and so is a home that stops at a number of entries (`loop.Capped`). In a file only list items with a bold
+  title are entries; how many other lines look like items, such as checkboxes and rows of a table, is said
+  (`loop.Partial`).
+- An item is known by its file and its title. The line in the file is left out, because it moves as soon as
+  something above it goes. So a changed title reads as one item gone and one missing.
+- It proves that nothing was forgotten. It does not prove that a result is right, or that what a folded item
+  said has arrived in the other one.
+- Listing asks a tracker over the network, and happens only on request. `init` lets sessions run `groom`
+  without a prompt; it sends nothing of an item out and says that the titles are other people's text.
+
+Not built yet: that the brief offers grooming, and that it is prepared on a schedule.
 
 ### An item and its change
 
