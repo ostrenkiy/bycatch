@@ -1202,6 +1202,9 @@ one setting chooses. What follows was chosen while building:
   the search is asked for in the skill and at the end of a turn, and tq does not check that it was
   done. The flag is `--part-of`. The entry goes home first, because the line back needs its address;
   so the line can fail when the entry is there, and the answer then hands it over.
+
+  GitHub lists every version with its whole text was read from this repository's issues, and the
+  whole was tried on github.com with issue 73.
 - **The bound on the preset's size went from 4 to 5 KiB**, of the 8 that a rules file may have.
 
 An item and its change name each other (issue 38, 2026-12-24). The owner leaned to linking a change only
