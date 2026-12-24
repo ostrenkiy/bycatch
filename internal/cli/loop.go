@@ -56,7 +56,7 @@ func (c *Context) LoopAt(cfg *project.Config) (*loop.Loop, error) {
 	}
 	buf := buffer.Open(loopBufferPath(cfg))
 	c.buffers = append(c.buffers, buf)
-	return &loop.Loop{Rules: r, Buffer: buf, Homes: c.app.homes(r), Who: cfg.Meta, Now: c.Now()}, nil
+	return &loop.Loop{Rules: r, Buffer: buf, Homes: c.app.homes(r), Files: markdown.Files{Root: r.Root}, Who: cfg.Meta, Now: c.Now()}, nil
 }
 
 // loopBufferPath is where a project's buffer lies: beside its store.
@@ -156,6 +156,9 @@ func loopFacts(e loop.Entry, limit time.Duration) []string {
 	}
 	if e.Answer != "" {
 		out = append(out, "answered")
+	}
+	if e.Back != "" {
+		out = append(out, "came back")
 	}
 	return out
 }

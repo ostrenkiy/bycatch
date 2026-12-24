@@ -79,14 +79,19 @@ type Store struct {
 	file File
 }
 
-// File says which of this program's database files a Store is: the schema a new file
-// gets, and the number that marks a file as holding that schema. The project's store is
-// one such file (Open); the buffer for leftovers, which lies beside it, is another. Both
-// are opened with the same settings: write-ahead logging, the busy timeout, an immediate
-// lock for every write.
+// File says which of this program's database files a Store is: the schema of its first
+// version, and the steps from each version to the next. The project's store is one such
+// file (Open); the buffer for leftovers, which lies beside it, is another. Both are opened
+// with the same settings: write-ahead logging, the busy timeout, an immediate lock for
+// every write.
 type File struct {
-	Schema  string // the DDL of a new file
-	Version int    // stored in PRAGMA user_version once Schema has been applied
+	Schema string // the DDL of version 1, which never changes once it was released
+
+	// Upgrades are the steps to the later versions, in order: the first takes a file from
+	// version 1 to 2, the next from 2 to 3. Each is SQL that runs inside a transaction. A
+	// new version is one more step at the end; a step that was released never changes. A
+	// new file takes every step too, so that it cannot differ from one that was upgraded.
+	Upgrades []string
 
 	// Noun is what messages call the file ("store"), and Fresh what moving a file that
 	// cannot be used out of the way gives ("to start a new backlog").
@@ -94,8 +99,12 @@ type File struct {
 	Fresh string
 }
 
+// Version is the version a file has after the last step. It is stored in PRAGMA
+// user_version.
+func (f File) Version() int { return 1 + len(f.Upgrades) }
+
 // backlog is the project's store: the file Open opens.
-var backlog = File{Schema: Schema, Version: SchemaVersion, Noun: "store", Fresh: "to start a new backlog"}
+var backlog = File{Schema: Schema, Noun: "store", Fresh: "to start a new backlog"}
 
 // Open opens the store at path, creating the file, its directories and the schema when
 // they are missing. Any number of processes may open the same new file at once: exactly
@@ -218,7 +227,8 @@ func (s *Store) discardStatistics(ctx context.Context) (bool, error) {
 
 // refuseForeign says whether the file is one this program must leave alone: a database
 // something else created, or a store of a schema version this build does not know. It
-// only reads. A file that does not exist yet, or is empty, is fine.
+// only reads. A file that does not exist yet, or is empty, is fine, and so is one of an
+// earlier version, which migrate upgrades.
 func (s *Store) refuseForeign(ctx context.Context, q Queryer) error {
 	v, err := userVersion(ctx, q)
 	if err != nil {
@@ -226,15 +236,15 @@ func (s *Store) refuseForeign(ctx context.Context, q Queryer) error {
 	}
 	f := s.file
 	switch {
-	case v == f.Version:
+	case v >= 1 && v <= f.Version():
 		return nil
-	case v > f.Version:
+	case v > f.Version():
 		return api.Errorf(api.CodeInternal,
-			"the %s has schema version %d and this program knows version %d", f.Noun, v, f.Version).
-			Hint("use the newer version of the program that last wrote this %s", f.Noun)
+			"the %s has schema version %d and this program knows version %d", f.Noun, v, f.Version()).
+			Hint("nothing is wrong with the file, so leave it where it is: use the newer version of the program that last wrote this %s", f.Noun)
 	case v != 0:
 		return api.Errorf(api.CodeInternal, "the %s has schema version %d, which no release wrote", f.Noun, v).
-			Hint("restore the %s file from a copy, or move it away %s", f.Noun, f.Fresh)
+			Hint("something else wrote that number: restore the %s file from a copy", f.Noun)
 	}
 	var objects int
 	if err := q.QueryRowContext(ctx, `SELECT count(*) FROM sqlite_master`).Scan(&objects); err != nil {
@@ -345,11 +355,13 @@ func (s *Store) ensureWAL(caller context.Context) error {
 	}
 }
 
-// migrate creates the schema in a new file. The version is read again inside the
-// immediate transaction, so of any number of processes opening a new file at once
-// exactly one creates the schema; the others wait on the write lock and then see it.
+// migrate brings a file to the version this program knows: it creates the schema in a new
+// file, and takes an older one through the steps it lacks. The version is read again inside
+// the immediate transaction, so of any number of processes opening such a file at once
+// exactly one does the work; the others wait on the write lock and then see it. All steps
+// and the new number are one transaction: a file is upgraded whole or stays as it was.
 func (s *Store) migrate(ctx context.Context) error {
-	if v, err := userVersion(ctx, s.db); err == nil && v == s.file.Version {
+	if v, err := userVersion(ctx, s.db); err == nil && v == s.file.Version() {
 		return nil
 	}
 	return s.Write(ctx, func(tx Tx) error {
@@ -358,13 +370,22 @@ func (s *Store) migrate(ctx context.Context) error {
 		if err := s.refuseForeign(ctx, tx); err != nil {
 			return err
 		}
-		if v, err := userVersion(ctx, tx); err != nil || v == s.file.Version {
+		v, err := userVersion(ctx, tx)
+		if err != nil || v == s.file.Version() {
 			return err
 		}
-		if _, err := tx.ExecContext(ctx, s.file.Schema); err != nil {
-			return fmt.Errorf("create schema: %w", err)
+		if v == 0 {
+			if _, err := tx.ExecContext(ctx, s.file.Schema); err != nil {
+				return fmt.Errorf("create schema: %w", err)
+			}
+			v = 1
 		}
-		_, err := tx.ExecContext(ctx, fmt.Sprintf("PRAGMA user_version = %d", s.file.Version))
+		for ; v < s.file.Version(); v++ {
+			if _, err := tx.ExecContext(ctx, s.file.Upgrades[v-1]); err != nil {
+				return fmt.Errorf("upgrade the %s from version %d to %d: %w", s.file.Noun, v, v+1, err)
+			}
+		}
+		_, err = tx.ExecContext(ctx, fmt.Sprintf("PRAGMA user_version = %d", s.file.Version()))
 		return err
 	})
 }

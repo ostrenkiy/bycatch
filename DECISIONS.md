@@ -891,6 +891,8 @@ The buffer:
 - **Sorting takes the text away.** What stays of a sorted item is its kind, owner,
   outcome, pointer and times: the home has the content, and no history is kept.
 - **An item is sorted once**, and the same sort again says "already" and changes nothing.
+- **For a while a copy of the text stays behind** (issue 14, below), which is not history: it goes
+  as soon as the home has the item for certain.
 - **The buffer's file is held to the attach rule of the store** (`project.Admit`): it is
   a local file of the project, and a clone that only knows the project's name gets
   neither.
@@ -972,6 +974,45 @@ An issue's type and its day (issue 29, 2026-12-24):
   address. A mark in the text of the issue would find changed ones too, but it would stand
   in every issue for the sake of a rare case. `gh issue create` asks nothing first, so there
   the hint stays.
+
+A copy until an item is safe (issue 14, 2026-12-24):
+
+- **tq keeps the text of a sorted item for up to 14 days, and a lost entry comes back into the
+  brief** (owner, 2026-12-24). Until then a sort erased the text at once. An entry in a file was
+  lost with a worktree that was deleted before a commit, and tq still said "sent". It was so for
+  every kind that goes to a file, and a wrong `--drop` could not be taken back. The buffer still
+  keeps no history: it holds things "for hours or days, not months" (master doc).
+- **The loop goes by what a home says of itself, not by which home it is.** That is the direction
+  the owner gave for homes on the same day (issue 28, and "GitHub Issues is not the default home
+  for everybody", issue 17). There are three answers: safe on arrival, safe later, and "cannot
+  tell". What cannot tell never brings an item back, because a false return costs trust in the
+  brief each time. A new home has to answer, and `hometest` holds it to its answer.
+
+What follows was chosen while building, not by the owner:
+
+- **A text is safe once it stands in a second working tree.** Only a commit carries it there. The
+  question "has it reached the main branch?" would need Git's objects or git itself, and tq reads
+  Git's files only. The price is a branch made from another unmerged one: if both are thrown away,
+  the entry is lost.
+- **"Nothing was committed" is read from Git's logs as well as from the branch.** The branch alone
+  misleads: whoever sends on `main`, then runs `git switch -c` and commits there, leaves `main`
+  where it was, and the entry would have come back although it was committed.
+- **What may only be on its way gets `age_limit` to turn up**, 3 days, counted from the first time it
+  was missed. A branch is often merged and its worktree deleted before the main checkout is pulled.
+- **After 14 days a copy goes also when nobody could tell**, for example when the disk was away all
+  that time. The choice that the owner made says that it goes then.
+- **`--done` and `--placed` can be undone too**, not only `--drop`: the same slip is as easy there.
+- **`buffer.db` goes to version 2 with one new table**, and the first command of the new build does
+  that. An older build then refuses the file, so there is no way back to it; the other way, a table
+  without a new number, would have let an older build go on erasing at once and not say so. The
+  steps are a list in `store.File`, one for each version, and a new file takes them all, so a new
+  buffer and an upgraded one cannot differ.
+- **A newer file is no longer said to be in the way.** The old message for an unknown version told
+  the reader to move the file aside and start empty, which for real data is the wrong advice.
+- **The skill no longer says that a task becomes an issue or a decision goes to a file.** The rules
+  file decides that. Its room went to a sentence that holds for any home: do what the answer to a
+  send says makes the item safe.
+- **Two branches that each add an entry to one file still clash.** That part of issue 14 is open.
 
 The brief and the hooks:
 

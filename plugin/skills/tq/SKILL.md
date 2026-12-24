@@ -25,8 +25,9 @@ cheapest outcome that is honest:
 
 - `tq sort ID --done` when doing it took less than writing it up.
 - `tq sort ID --drop` when no later reader would miss it, as with status notes.
-- `tq sort ID --send --kind KIND --owner NAME` when it is worth keeping. The
-  owner is the person who answers for it, usually whoever asked for the work.
+- `tq sort ID --send --kind KIND --owner NAME` when it is worth keeping. The owner is
+  the person who answers for it, usually whoever asked for the work. If the answer says
+  what makes it safe there, do that with the work: until then it can get lost.
 
 A send writes the item into its home, or says what to put there with your own tools;
 then `tq sort ID --placed PATH --owner NAME` records the address. Where no home is
@@ -38,8 +39,7 @@ The kind decides the home, by `.tq.rules.toml`, so choose by what the item is fo
 
 - task: work someone should do, with `tq sort ID --send --done-when TEXT`.
 - decision: a choice that was made, with its reason. idea: nobody committed to it yet.
-- fact: how something is, where the code does not say it. Among files,
-  `tq sort ID --send --to DOC` names the doc it belongs in.
+- fact: what the code does not say. In files, `tq sort ID --send --to DOC` names the doc.
 - question: only a person can settle it. It waits in the buffer; put it to them. Only
   their word takes it out, "drop it" included: `tq sort ID --answer TEXT --owner NAME`
   makes it a leftover again. The session that noted it can correct its kind until the

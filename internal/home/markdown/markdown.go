@@ -132,9 +132,12 @@ func (h *Home) Send(ctx context.Context, it home.Item) (home.Pointer, error) {
 	return home.Pointer(fmt.Sprintf("%s:%d", file, line)), nil
 }
 
+// firstLine is what an entry opens with, and what it is found by later (Trace).
+func firstLine(it home.Item) string { return "**" + it.Day() + " · " + oneLine(it.Title) + "**" }
+
 // entry is an item as the lines of one list item.
 func entry(it home.Item) []string {
-	lines := []string{"- **" + it.Day() + " · " + oneLine(it.Title) + "**"}
+	lines := []string{"- " + firstLine(it)}
 	body := func(text string) {
 		for _, l := range strings.Split(strings.ReplaceAll(text, "\r\n", "\n"), "\n") {
 			if l = strings.TrimRight(l, " \t\r"); l == "" {
