@@ -400,13 +400,37 @@ func hookStopReason(r *rules.Rules, ask loop.Ask) string {
 		return several
 	}
 	if n := len(ask.Sort); n > 0 {
-		b.WriteString(fmt.Sprintf("This session noted %s that %s not sorted yet. Sort each before you stop: do it, send it home, or drop it.\n",
-			plural(n, "leftover", "leftovers"), one(n, "is", "are")))
-		items(ask.Sort)
 		ref := ask.Sort[0].Ref
-		b.WriteString("Done on the spot: " + brand.Cmd("sort", ref, "--done") + "\n")
-		b.WriteString("Worth keeping: " + brand.Cmd("sort", ref, "--send", "--kind", "KIND", "--owner", "NAME") + hookNeeds(r) + "\n")
-		b.WriteString("Not worth keeping: " + brand.Cmd("sort", ref, "--drop") + "\n")
+		say := func(when string, args ...string) {
+			b.WriteString(when + ": " + brand.Cmd(append([]string{"sort", ref}, args...)...))
+		}
+		b.WriteString(fmt.Sprintf("This session noted %s that %s not sorted yet. ", plural(n, "leftover", "leftovers"), one(n, "is", "are")))
+		if r.Details == rules.DetailsEntry {
+			b.WriteString("Sort each before you stop: do it, send it home, or drop it.\n")
+			items(ask.Sort)
+			say("Done on the spot", "--done")
+			b.WriteString("\n")
+			say("Worth keeping", "--send", "--kind", "KIND", "--owner", "NAME")
+			b.WriteString(hookNeeds(r) + "\n")
+			say("Not worth keeping", "--drop")
+			b.WriteString("\n")
+		} else {
+			b.WriteString("Sort each before you stop, by its weight.\n")
+			items(ask.Sort)
+			say("Done on the spot", "--done")
+			b.WriteString("\n")
+			say("Somebody would act or decide differently because of it, so it gets an entry of its own", "--send", "--kind", "KIND", "--owner", "NAME")
+			b.WriteString(hookNeeds(r) + ". Look first: " + brand.Cmd("sort", ref) + " shows similar entries.\n")
+			if r.Details == rules.DetailsQuiet {
+				say("A smaller detail, and whatever you are in doubt about", "--under", "PLACE")
+				b.WriteString(" puts one line under the larger item it belongs to (an address, or a document)\n")
+				say("Said already where its reader will meet it, or only a status", "--drop")
+			} else {
+				say("A smaller detail, or said already, or only a status", "--drop")
+			}
+			b.WriteString(". Name in your reply what you dropped.\n")
+			b.WriteString("What a person decided or asked for is not yours alone to lower or drop: ask them.\n")
+		}
 		b.WriteString(hookHomes(r, ask))
 		b.WriteString(brand.Cmd("sort") + " lists them with their reasons and the kinds there are.\n")
 	}

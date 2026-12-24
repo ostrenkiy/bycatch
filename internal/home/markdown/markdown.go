@@ -101,35 +101,44 @@ func (h *Home) Send(ctx context.Context, it home.Item) (home.Pointer, error) {
 		return "", missing
 	}
 
-	// The file as it is: every line with the end it has, which is written back
-	// untouched, and beside it the line's text, which is what is looked at.
-	raw := strings.SplitAfter(old, "\n")
-	if raw[len(raw)-1] == "" {
-		raw = raw[:len(raw)-1]
-	}
-	lines := make([]string, len(raw))
-	for i, r := range raw {
-		lines[i] = strings.TrimRight(r, "\r\n")
-	}
-	eol := "\n"
-	if strings.Contains(old, "\r\n") {
-		eol = "\r\n"
-	}
-
+	doc := split(old)
 	var pre []string
 	if !exists {
 		pre = []string{"# " + heading1(file), ""}
 	}
-	at, section, err := place(lines, heading, own, file)
+	at, section, err := place(doc.lines, heading, own, file)
 	if err != nil {
 		return "", err
 	}
-	content, line := splice(raw, lines, at, append(pre, section...), entry(it), eol)
+	content, line := splice(doc.raw, doc.lines, at, append(pre, section...), entry(it), doc.eol)
 
 	if err := write(root, file, content, mode, exists); err != nil {
 		return "", err
 	}
 	return home.Pointer(fmt.Sprintf("%s:%d", file, line)), nil
+}
+
+// text is a file as it is: every line with the end it has, which is written back untouched, and
+// beside it the line's text, which is what is looked at.
+type text struct {
+	raw, lines []string
+	eol        string // what an added line ends in
+	mode       fs.FileMode
+}
+
+func split(content string) text {
+	t := text{raw: strings.SplitAfter(content, "\n"), eol: "\n"}
+	if t.raw[len(t.raw)-1] == "" {
+		t.raw = t.raw[:len(t.raw)-1]
+	}
+	t.lines = make([]string, len(t.raw))
+	for i, r := range t.raw {
+		t.lines[i] = strings.TrimRight(r, "\r\n")
+	}
+	if strings.Contains(content, "\r\n") {
+		t.eol = "\r\n"
+	}
+	return t
 }
 
 // firstLine is what an entry opens with, and what it is found by later (Trace).
@@ -138,8 +147,8 @@ func firstLine(it home.Item) string { return "**" + it.Day() + " · " + oneLine(
 // entry is an item as the lines of one list item.
 func entry(it home.Item) []string {
 	lines := []string{"- " + firstLine(it)}
-	body := func(text string) {
-		for _, l := range strings.Split(strings.ReplaceAll(text, "\r\n", "\n"), "\n") {
+	body := func(said string) {
+		for _, l := range strings.Split(strings.ReplaceAll(said, "\r\n", "\n"), "\n") {
 			if l = strings.TrimRight(l, " \t\r"); l == "" {
 				lines = append(lines, "")
 			} else {

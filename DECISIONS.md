@@ -1160,6 +1160,32 @@ the shared inbox; the rest was chosen while building:
   made from here on can be recognised then, and the format of `buffer.db` changes once and not twice.
 - **`buffer.db` goes to version 3**: three columns with defaults, no row changed.
 
+The three weights (issue 40, 2026-12-24). The owner decided that trash is dropped and shown, that
+small details stay without the weight of larger things, that they go under the larger item, and that
+one setting chooses. What follows was chosen while building:
+
+- **A rules file without the setting goes on as before.** Only the preset says `quiet`, so new
+  repositories get it and no other changes by an update. This one has no line for it, because a
+  different sort would blur the trial (issue 16); after the trial it is one line and an `init`. The
+  other way, quiet for everybody at once, would have changed what running repositories do.
+- **The skill is worded by the setting**, so `init` now reads the rules file. The plugin has one text
+  for all repositories, that of the preset; where another setting holds, the command says so.
+- **A detail leaves as `placed`, not as an outcome of its own.** `buffer.db` keeps its format, which the
+  shared inbox is changing at the same time. An address with `#details` tells it from an item.
+- **No owner, kind or done-when for a detail.** Asking for them would make the small way as long as the
+  large one, and the larger item has them.
+- **Details of a file stand in a second file**, as the owner's design has it. Two branches that add to
+  one such file still clash, as with every file (issue 14).
+- **Similar entries are shown by `sort B-n` and not by the send.** A send that showed them would come
+  too late or stand in the way. So a session that does not look first does not see them.
+- **Titles are compared here and not searched for on GitHub.** Looking at an item sends nothing out.
+  Closed issues are not looked through.
+- **A lost edit on GitHub is found by the versions of the description.** The other ways were a lock, which
+  holds on one machine only, and to read once more after writing, which misses a slower writer. That
+  GitHub lists every version with its whole text was read from this repository's issues; writing was
+  tried against a stand-in only (`PROBLEMS.md`).
+- **The bound on the preset's size went from 4 to 5 KiB**, of the 8 that a rules file may have.
+
 ## Dependencies
 
 `modernc.org/sqlite` (BSD-3-Clause), `github.com/spf13/pflag` (BSD-3-Clause),

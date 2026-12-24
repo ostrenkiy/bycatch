@@ -382,6 +382,13 @@ where Windows gives the zone's name in a language other than English; that was n
 The build machine, on Georgian time, does not have it (0.6 ms). To close: a TOML library that
 asks for the zone when it needs it, or the name added to Go's table.
 
+### The three weights
+
+- **Writing a detail into an issue was not tried on the real GitHub.** The stand-in does what the
+  documentation says and what the versions of this repository's issues show. Not known is whether
+  GitHub can take longer to list a new version than the next question comes; the adapter would then
+  write the same text again, which changes nothing.
+
 ## Solved along the way
 
 **The scenario tests took five to more than ten minutes on `windows-latest`** and under two

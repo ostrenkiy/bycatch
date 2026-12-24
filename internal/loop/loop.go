@@ -16,6 +16,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 	"time"
@@ -202,8 +203,17 @@ type Result struct {
 	Undecided *Undecided `json:"undecided,omitempty"`
 	Handoff   *Handoff   `json:"handoff,omitempty"`
 
-	// Next is what makes a sent item safe, in the words of a home where it is not yet.
+	// Next is what makes a sent item safe, in the words of a home where it is not yet; for an
+	// item that was brought back, what is left of it where it had been put.
 	Next string `json:"next,omitempty"`
+
+	// Detail says that the item left as a detail (details.go), and Under what the larger item
+	// is called, where its home knows.
+	Detail bool   `json:"detail,omitempty"`
+	Under  string `json:"under,omitempty"`
+
+	// Similar is what homes hold already, for an item that is looked at (similar.go).
+	Similar *Similar `json:"similar,omitempty"`
 }
 
 // get reads an item for a sort. An item that is sorted already comes back with sorted
@@ -551,25 +561,16 @@ func (l *Loop) failed(ctx context.Context, it buffer.Item, k rules.Kind, e *home
 // Placed records where the agent itself put an item: one whose home it reaches with its own
 // tools, or one it wrote into its home by hand.
 func (l *Loop) Placed(ctx context.Context, id int64, where string, a SendArgs) (Result, error) {
-	where = strings.TrimSpace(where)
-	switch {
-	case where == "":
-		return Result{}, api.Errorf(api.CodeUsage, "--placed is empty: it says where the item went")
-	case strings.ContainsAny(where, "\r\n\t") || !utf8.ValidString(where):
-		return Result{}, api.Errorf(api.CodeUsage, "--placed says where the item went in one line: a path or an address")
-	case utf8.RuneCountInString(where) > MaxPointer:
-		return Result{}, api.Errorf(api.CodeUsage, "--placed is longer than %d characters: it is a path or an address, not the item", MaxPointer)
+	where, err := pointer(where)
+	if err != nil {
+		return Result{}, err
 	}
 	it, err := l.get(ctx, id)
 	if err != nil {
 		return Result{}, err
 	}
 	if !it.Open() {
-		if it.Outcome == buffer.Placed && it.Pointer != where {
-			return Result{}, api.Errorf(api.CodeConflict, "%s left the buffer before: %s", it.Ref, left(it)).
-				Hint("%s lists what is still in the buffer", brand.Cmd("sort"))
-		}
-		return gone(it, buffer.Placed)
+		return gonePlaced(it, where)
 	}
 	if err := l.guard(it, guardLeaves); err != nil {
 		return Result{}, err
@@ -595,6 +596,30 @@ func (l *Loop) Placed(ctx context.Context, id int64, where string, a SendArgs) (
 	return Result{Item: sorted}, nil
 }
 
+// pointer checks the address that an agent records.
+func pointer(where string) (string, error) {
+	where = strings.TrimSpace(where)
+	switch {
+	case where == "":
+		return "", api.Errorf(api.CodeUsage, "--placed is empty: it says where the item went")
+	case strings.ContainsAny(where, "\r\n\t") || !utf8.ValidString(where):
+		return "", api.Errorf(api.CodeUsage, "--placed says where the item went in one line: a path or an address")
+	case utf8.RuneCountInString(where) > MaxPointer:
+		return "", api.Errorf(api.CodeUsage, "--placed is longer than %d characters: it is a path or an address, not the item", MaxPointer)
+	}
+	return where, nil
+}
+
+// gonePlaced is gone for an item that is to be recorded as placed: at another address than
+// before is a contradiction too.
+func gonePlaced(it buffer.Item, where string) (Result, error) {
+	if it.Outcome == buffer.Placed && it.Pointer != where {
+		return Result{}, api.Errorf(api.CodeConflict, "%s left the buffer before: %s", it.Ref, left(it)).
+			Hint("%s lists what is still in the buffer", brand.Cmd("sort"))
+	}
+	return gone(it, buffer.Placed)
+}
+
 // placedFile checks a pointer that names a file of the repository: the file has to be
 // there. Whatever is no relative path (an address, a path elsewhere) is taken at its word.
 func (l *Loop) placedFile(where string) error {
@@ -610,9 +635,13 @@ func (l *Loop) placedFile(where string) error {
 	return nil
 }
 
+// lineOf is the line in a pointer such as docs/ideas.md:12.
+var lineOf = regexp.MustCompile(`:\d+$`)
+
 // repositoryFile is the file of the repository that a pointer names, if it names one.
 func (l *Loop) repositoryFile(where string) (file string, ok bool) {
 	file, _, _ = strings.Cut(where, "#")
+	file = lineOf.ReplaceAllString(file, "")
 	if strings.Contains(file, "://") || filepath.IsAbs(file) || home.CheckPath(file) != "" || l.Rules.Root == "" {
 		return "", false
 	}

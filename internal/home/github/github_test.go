@@ -77,6 +77,13 @@ func standin(state, mode string, args []string) int {
 	if os.Getenv("GH_PROMPT_DISABLED") == "" {
 		return fail(1, "the stand-in was started without GH_PROMPT_DISABLED")
 	}
+	if out, code, ok := standinDetails(state, args); ok {
+		fmt.Print(printed(out))
+		if code != 0 {
+			fmt.Fprintln(os.Stderr, "gh: "+firstLine(out))
+		}
+		return code
+	}
 	if len(args) > 1 && (args[0] == "browse" || args[0] == "api") {
 		return standinTyped(state, args)
 	}
@@ -308,20 +315,20 @@ func TestWhatAFailedGhMeans(t *testing.T) {
 		says  string
 		hint  string
 	}{
-		"offline": {home.Unreachable, "gh could not make the issue (exit 1): error connecting to api.github.com", ""},
+		"offline": {home.Unreachable, "gh failed (exit 1): error connecting to api.github.com", ""},
 		"noauth":  {home.Unreachable, "gh is not signed in to GitHub: To get started with GitHub CLI, please run: gh auth login", "gh auth login"},
 		"norepo":  {home.Unreachable, "gh finds no GitHub repository for this directory: failed to run git: fatal: not a git repository", "gh repo view"},
 		// A repository on GitLab, say: signing in is no way on, though gh speaks of it.
 		"elsewhere": {home.Unreachable, "none of the Git remotes of this repository is on a GitHub server that gh knows", "choose another home"},
-		"other":     {home.Unreachable, "gh could not make the issue (exit 1): something nobody foresaw", ""},
+		"other":     {home.Unreachable, "gh failed (exit 1): something nobody foresaw", ""},
 		"silent":    {home.Unreachable, "gh ended without the address of the issue it made", "look at the repository's issues"},
 		"nolabel":   {home.Refused, `the repository has no label "triage": could not add label: 'triage' not found`, "make the label"},
 		"noissues":  {home.Refused, "the repository does not take issues: the 'example/repo' repository has disabled issues", ""},
 		"invalid":   {home.Refused, "GitHub did not take the issue: HTTP 422: Validation Failed", ""},
 		// What the calls for a type or a day tell apart is not told apart here.
-		"gone":      {home.Unreachable, "gh could not make the issue (exit 1): HTTP 410: Gone", ""},
-		"garbled":   {home.Unreachable, "gh could not make the issue (exit 1): HTTP 400: Problems parsing JSON", ""},
-		"oldserver": {home.Unreachable, "gh could not make the issue (exit 1): GraphQL: Field 'issueTypes' doesn't exist", ""},
+		"gone":      {home.Unreachable, "gh failed (exit 1): HTTP 410: Gone", ""},
+		"garbled":   {home.Unreachable, "gh failed (exit 1): HTTP 400: Problems parsing JSON", ""},
+		"oldserver": {home.Unreachable, "gh failed (exit 1): GraphQL: Field 'issueTypes' doesn't exist", ""},
 	} {
 		w := newWorld(t, mode)
 		w.home.Label = "triage"

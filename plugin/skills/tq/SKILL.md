@@ -20,18 +20,18 @@ The steps of the task in hand stay in the session's own to-do tool.
 
 ## Sort before stopping
 
-The harness asks once, at the end of a turn, about what this session noted. Take the
-cheapest outcome that is honest:
+The harness asks once, at the end of a turn. `tq sort ID` shows an item and similar ones:
 
 - `tq sort ID --done` when doing it took less than writing it up.
-- `tq sort ID --drop` when no later reader would miss it, as with status notes.
-- `tq sort ID --send --kind KIND --owner NAME` when it is worth keeping. The owner is
-  the person who answers for it, usually whoever asked for the work. If the answer says
-  what makes it safe there, do that with the work: until then it can get lost.
+- `tq sort ID --send --kind KIND --owner NAME` if somebody would act or decide differently
+  because of it. The owner is the person who answers for it, usually whoever asked for it.
+- `tq sort ID --under PLACE` if it could only help somebody who works on exactly this, and
+  in doubt. It becomes one line under the larger item: an address, or a document.
+- `tq sort ID --drop` if its reader meets it elsewhere already, or it was only a status.
 
-A send writes the item into its home, or says what to put there with your own tools;
-then `tq sort ID --placed PATH --owner NAME` records the address. Where no home is
-chosen yet, the send says what to ask. The person chooses: all later items go there.
+Say in your reply what you dropped (`tq sort --dropped`). What a person decided or asked
+for, only they lower or drop. Do what an answer asks for, such as a commit, or writing the
+item into its home yourself; then `tq sort ID --placed PATH --owner NAME` records where.
 
 ## Choosing a kind
 
@@ -41,9 +41,9 @@ The kind decides the home, by `.tq.rules.toml`, so choose by what the item is fo
 - decision: a choice that was made, with its reason. idea: nobody committed to it yet.
 - fact: what the code does not say. In files, `tq sort ID --send --to DOC` names the doc.
 - question: only a person can settle it. It waits in the buffer; put it to them. Only
-  their word takes it out, "drop it" included: `tq sort ID --answer TEXT --owner NAME`
-  makes it a leftover again. The session that noted it can correct its kind until the
-  end of a turn lists it, for ten minutes at most: `tq sort ID --kind KIND`.
+  their word takes it out: `tq sort ID --answer TEXT --owner NAME`. The session that
+  noted it can correct its kind until the end of a turn lists it, for ten minutes at
+  most: `tq sort ID --kind KIND`.
 - rule: for every session. procedure: a recurring job. plan: the shape of one change.
 
 A problem, a lesson or a report is not a kind: `tq` says what it becomes.

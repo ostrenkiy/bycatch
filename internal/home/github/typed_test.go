@@ -1009,7 +1009,7 @@ func TestWhatAFailedCallMeans(t *testing.T) {
 		},
 		"no repository there": {
 			at("browse", "", "https://github.com/example/repo doesn't exist\n"),
-			home.Unreachable, "gh could not make the issue (exit 1): https://github.com/example/repo doesn't exist", "", false,
+			home.Unreachable, "gh failed (exit 1): https://github.com/example/repo doesn't exist", "", false,
 		},
 		"no address of the repository": {
 			answer{At: "browse", Stdout: "\n"},
@@ -1029,7 +1029,7 @@ func TestWhatAFailedCallMeans(t *testing.T) {
 		},
 		"a gateway that gives up on the question": {
 			at("graphql", "", "gh: HTTP 502\n"),
-			home.Unreachable, "gh could not make the issue (exit 1): HTTP 502", "", false,
+			home.Unreachable, "gh failed (exit 1): HTTP 502", "", false,
 		},
 		"an issue GitHub turns down": {
 			api("issues", 422, "Validation Failed", `{"resource":"Issue","field":"title","code":"custom","message":"title is too long (maximum is 256 characters)"},{"resource":"Issue","field":"type","code":"invalid"}`),
@@ -1045,31 +1045,31 @@ func TestWhatAFailedCallMeans(t *testing.T) {
 		},
 		"a sign-in without the right": {
 			api("issues", 403, "Resource not accessible by personal access token", ""),
-			home.Unreachable, "gh could not make the issue (exit 1): Resource not accessible by personal access token (HTTP 403)", "", false,
+			home.Unreachable, "gh failed (exit 1): Resource not accessible by personal access token (HTTP 403)", "", false,
 		},
 		"too many at once": {
 			api("issues", 429, "You have exceeded a secondary rate limit", ""),
-			home.Unreachable, "gh could not make the issue (exit 1): You have exceeded a secondary rate limit (HTTP 429)", "", false,
+			home.Unreachable, "gh failed (exit 1): You have exceeded a secondary rate limit (HTTP 429)", "", false,
 		},
 		"no way to GitHub": {
 			at("issues", "", "error connecting to api.github.com\ncheck your internet connection or https://githubstatus.com\n"),
-			home.Unreachable, "gh could not make the issue (exit 1): error connecting to api.github.com", "", false,
+			home.Unreachable, "gh failed (exit 1): error connecting to api.github.com", "", false,
 		},
 		"a proxy that refuses": {
 			at("issues", "", "Post \"https://api.github.com/repos/example/repo/issues\": proxyconnect tcp: dial tcp 127.0.0.1:9: connection refused\n"),
-			home.Unreachable, "gh could not make the issue (exit 1): Post", "", false,
+			home.Unreachable, "gh failed (exit 1): Post", "", false,
 		},
 		"a repository that was renamed just now": {
 			at("issues", `{"message":"Temporary Redirect"}`, "gh: HTTP 307\n"),
-			home.Unreachable, "gh could not make the issue (exit 1): HTTP 307", "", false,
+			home.Unreachable, "gh failed (exit 1): HTTP 307", "", false,
 		},
 		"a server in trouble": {
 			api("issues", 503, "Service unavailable", ""),
-			home.Unreachable, "gh could not make the issue (exit 1): Service unavailable (HTTP 503)", "", true,
+			home.Unreachable, "gh failed (exit 1): Service unavailable (HTTP 503)", "", true,
 		},
 		"something nobody foresaw": {
 			at("issues", "", "something nobody foresaw\n"),
-			home.Unreachable, "gh could not make the issue (exit 1): something nobody foresaw", "", true,
+			home.Unreachable, "gh failed (exit 1): something nobody foresaw", "", true,
 		},
 	} {
 		w := newTypedWorld(t, "ok")

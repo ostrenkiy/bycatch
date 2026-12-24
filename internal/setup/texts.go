@@ -31,6 +31,7 @@ type textData struct {
 	Tagline   string
 	Skill     string // the skill's name and directory
 	RulesFile string // the rules file of the loop
+	Details   string // what becomes of a small detail, by the rules file
 	Begin     string // markers of the AGENTS.md block
 	End       string
 
@@ -53,6 +54,7 @@ func baseData() textData {
 		Tagline:   brand.Tagline,
 		Skill:     brand.SkillName(),
 		RulesFile: brand.RulesFile(),
+		Details:   rules.DetailsQuiet,
 		Begin:     brand.MarkerBegin(),
 		End:       brand.MarkerEnd(),
 	}
@@ -87,8 +89,21 @@ func SkillText() string { return render("skill.md.tmpl", baseData()) }
 
 // LoopSkillText is the skill file of a repository on the loop, and the plugin's: when
 // to note a leftover, how to choose its kind and how to sort it, on one screen. It has
-// the name of the other skill and takes its place; a repository has one of the two.
+// the name of the other skill and takes its place; a repository has one of the two. This is
+// the text for the settings of the preset. The plugin has one text for all repositories, and
+// where another setting holds, the commands say so.
 func LoopSkillText() string { return render("skill-loop.md.tmpl", baseData()) }
+
+// loopSkillFor is the skill file of a repository with rules of its own. With nil, for rules
+// that cannot be read, it is that of a file that leaves every setting out.
+func loopSkillFor(r *rules.Rules) string {
+	d := baseData()
+	d.Details = rules.DefaultDetails
+	if r != nil {
+		d.Details = r.Details
+	}
+	return render("skill-loop.md.tmpl", d)
+}
 
 // RulesFileText is the rules file init writes for a repository that goes on the loop.
 func RulesFileText() string { return rules.Preset() }
