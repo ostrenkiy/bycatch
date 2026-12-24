@@ -28,6 +28,10 @@ type Subject struct {
 	// Entries counts the items the home holds.
 	Entries func(t *testing.T, h home.Home) int
 
+	// Lose makes a home of the kind home.Later lose the item at a pointer, the way its
+	// items get lost before they are safe. Nil for a home of another kind.
+	Lose func(t *testing.T, h home.Home, p home.Pointer)
+
 	// Unreachable makes a home of the same kind that cannot be reached. Nil for a home
 	// that is always in reach.
 	Unreachable func(t *testing.T) home.Home
@@ -196,6 +200,10 @@ func Run(t *testing.T, s Subject) {
 		oneLine(t, home.AsError(err))
 	})
 
+	t.Run("a home says when an item is safe, and what became of one that is not yet", func(t *testing.T) {
+		safety(t, s)
+	})
+
 	t.Run("a home that cannot be reached says so, and does not blame the item", func(t *testing.T) {
 		if s.Unreachable == nil {
 			t.Skip("this home is always in reach")
@@ -224,6 +232,73 @@ func Run(t *testing.T, s Subject) {
 	})
 }
 
+// safety holds a home to what it says of itself: whoever sends keeps a copy of the item, or
+// gives it back to the person, by these answers alone.
+func safety(t *testing.T, s Subject) {
+	ctx := context.Background()
+	h := s.New(t)
+	it := s.Item()
+	p, err := h.Send(ctx, it)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, checks := h.(home.Checker)
+	switch h.Safety() {
+	case home.OnArrival, home.Unknown:
+		if s.Lose != nil {
+			t.Error("the subject knows how an item gets lost, and the home does not say that one can")
+		}
+		return
+	case home.Later:
+		if !checks {
+			t.Fatal("an item is safe only later, and the home cannot say what became of it: it has to be a home.Checker, or answer home.Unknown")
+		}
+		if s.Lose == nil {
+			t.Fatal("an item is safe only later: the subject has to say how one gets lost")
+		}
+	default:
+		t.Fatalf("safety %d is none of the answers", h.Safety())
+	}
+
+	trace, next := c.Trace(it, p)
+	if trace == "" || strings.ContainsAny(trace, "\r\n") {
+		t.Errorf("the trace is %q, want one line", trace)
+	}
+	if next == "" || strings.ContainsAny(next, "\r\n") {
+		t.Errorf("what makes the item safe is %q, want one line", next)
+	}
+	two := s.Item()
+	two.Title = "Pin the clock in the auth tests"
+	p2, err := h.Send(ctx, two)
+	if err != nil {
+		t.Fatal(err)
+	}
+	trace2, _ := c.Trace(two, p2)
+
+	there := func(s home.Standing) bool { return s == home.Stands || s == home.Safe }
+	got := c.Look(ctx, []string{trace, "", "no trace of this home", `{"other":"home"}`, trace2})
+	if len(got) != 5 {
+		t.Fatalf("%d answers to 5 traces", len(got))
+	}
+	if !there(got[0]) || !there(got[4]) {
+		t.Errorf("two items that were just sent: %v and %v", got[0], got[4])
+	}
+	for _, other := range got[1:4] {
+		if other != home.CannotTell {
+			t.Errorf("a trace that is none of this home's: %v, want CannotTell: the item is not to be called lost", other)
+		}
+	}
+	if got := c.Look(ctx, nil); len(got) != 0 {
+		t.Errorf("%d answers to no trace", len(got))
+	}
+
+	s.Lose(t, h, p)
+	got = c.Look(ctx, []string{trace, trace2})
+	if len(got) != 2 || (got[0] != home.Lost && got[0] != home.NotFound) {
+		t.Errorf("an item that got lost: %v, want Lost or NotFound", got)
+	}
+}
+
 // oneLine checks the form of an error: a message and hints that each fit one line.
 func oneLine(t *testing.T, e *home.Error) {
 	t.Helper()
@@ -243,8 +318,51 @@ type Fake struct {
 	// Fail, when set, is what every send returns once the item's shape was checked.
 	Fail error
 
+	// Unsure makes it a home that cannot tell what becomes of an item. Otherwise an item is
+	// safe on arrival; Loose is the home where it is not.
+	Unsure bool
+
 	mu   sync.Mutex
 	sent []home.Item
+}
+
+// Safety implements home.Home.
+func (f *Fake) Safety() home.Safety {
+	if f.Unsure {
+		return home.Unknown
+	}
+	return home.OnArrival
+}
+
+// Loose is a Fake whose items are safe only later. A test says what became of them.
+type Loose struct {
+	Fake
+
+	// Now is what became of the items, by pointer; one that is not in it stands.
+	Now map[home.Pointer]home.Standing
+}
+
+// Safety implements home.Home.
+func (l *Loose) Safety() home.Safety { return home.Later }
+
+// Trace implements home.Checker.
+func (l *Loose) Trace(_ home.Item, p home.Pointer) (trace, next string) {
+	return string(p), "make " + string(p) + " safe"
+}
+
+// Look implements home.Checker.
+func (l *Loose) Look(_ context.Context, traces []string) []home.Standing {
+	out := make([]home.Standing, len(traces))
+	for i, trace := range traces {
+		if _, ok := l.At(home.Pointer(trace)); !ok {
+			continue
+		}
+		out[i] = home.Stands
+		if s, ok := l.Now[home.Pointer(trace)]; ok {
+			out[i] = s
+		}
+	}
+	return out
 }
 
 // Send implements home.Home.

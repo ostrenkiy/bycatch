@@ -353,8 +353,12 @@ terminal of an editor is taken for an agent where the Claude Code extension runs
 do, such as dropping a question; `TQ_ACTOR_KIND=person` says otherwise. The plugin's skill is the
 loop's in a repository without a rules file too, where `tq sort` is refused. Leftovers that are
 still unsorted when a repository leaves the loop stay in `buffer.db`, and no command shows them
-until the rules file is back. A send that lacks both a kind and an owner is told about the kind first
-and about the owner on the next try. And a rules file is read whole by every command, the Stop hook
+until the rules file is back. Whether an entry in a file got lost is told by its first line, so one
+whose title somebody has rewritten, or that was moved to another file, comes back into the brief
+although it is there, and so does a task that was finished and taken out of its file before it was
+merged; `--done` settles each. Of two entries with the same title and day, one stands for both. An
+entry that lies uncommitted for more than 14 days is not kept any longer. A send that lacks both
+a kind and an owner is told about the kind first and about the owner on the next try. And a rules file is read whole by every command, the Stop hook
 after every turn included: one of 8 KiB that is written to be slow to parse costs each of
 them a fraction of a second.
 

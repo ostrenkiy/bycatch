@@ -1,4 +1,5 @@
--- tq buffer schema, version 1.
+-- tq buffer schema, version 1. This file does not change any more: a later version is a step
+-- of its own (upgrade_N.sql), which files that hold this one go through.
 --
 -- The buffer is a file of its own beside the project's store, which keeps schema
 -- version 1 of its own: an older binary goes on working next to this one, and no

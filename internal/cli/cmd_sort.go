@@ -1,13 +1,11 @@
 package cli
 
 import (
-	"errors"
 	"strings"
 	"time"
 
 	"github.com/spf13/pflag"
 
-	"github.com/ostrenkiy/tq/internal/api"
 	"github.com/ostrenkiy/tq/internal/brand"
 	"github.com/ostrenkiy/tq/internal/buffer"
 	"github.com/ostrenkiy/tq/internal/home"
@@ -25,6 +23,7 @@ func init() {
 			f.Bool("send", false, "")
 			f.String("placed", "", "")
 			f.String("answer", "", "")
+			f.Bool("undo", false, "")
 			f.String("kind", "", "")
 			f.String("owner", "", "")
 			f.String("to", "", "")
@@ -35,18 +34,18 @@ func init() {
 	})
 }
 
-const sortHelp = `usage: {cmd} sort [B] [--done | --drop | --send | --placed PATH | --answer TEXT]
+const sortHelp = `usage: {cmd} sort [B] [--done|--drop|--send|--placed PATH|--answer TEXT|--undo]
 
 Empties the buffer of leftovers, in a repository that has {rules}. Alone
 it lists them, overdue ones first; B alone shows that item. How an item leaves:
 
-  --done           it was done on the spot
-  --drop           it is not worth keeping
+  --done, --drop   it was done on the spot; it is not worth keeping
   --send           send it to the home of its kind: an issue, or an entry in a
                    file. Needs --owner; work needs --done-when as well
   --placed PATH    a kind with no adapter: you put it there, this records where
   --answer TEXT    a person's answer to a question; an agent adds --owner NAME.
                    The item is a leftover again, to sort as what it became
+  --undo           takes back a --done, --drop or --placed, for 14 days
 
   --kind K         what the item is. Alone it only sets the kind
   --owner NAME     who answers for the item once it is kept
@@ -61,7 +60,7 @@ example: {cmd} sort B-3 --send --kind task --owner ana --done-when "50 runs pass
 `
 
 // sortWays are the flags that say how an item leaves the buffer; one of them at most.
-var sortWays = []string{"done", "drop", "send", "placed", "answer"}
+var sortWays = []string{"done", "drop", "send", "placed", "answer", "undo"}
 
 func runSort(c *Context) error {
 	a := c.Args()
@@ -166,6 +165,11 @@ func runSort(c *Context) error {
 			return err
 		}
 		res, err = l.Answer(ctx, id, answer, c.Str("owner"))
+	case c.Bool("undo"):
+		if err := stray(); err != nil {
+			return err
+		}
+		res, err = l.Undo(ctx, id)
 	case c.Has("kind"):
 		if err := stray("kind"); err != nil {
 			return err
@@ -183,7 +187,7 @@ func runSort(c *Context) error {
 	if c.JSON {
 		return c.PrintJSON(res)
 	}
-	c.Printf("%s", sortResultText(res, c.Has("answer"), c.Has("kind") && len(ways) == 0))
+	c.Printf("%s", sortResultText(res, c.Has("answer"), c.Has("kind") && len(ways) == 0, c.Bool("undo")))
 	return nil
 }
 
@@ -200,10 +204,15 @@ func sortDate(c *Context) time.Time {
 	return day
 }
 
-// sortResultText says what a sort came to, in one line.
-func sortResultText(res loop.Result, answered, kindOnly bool) string {
+// sortResultText says what a sort came to, in one line, and in a second one what makes a
+// sent item safe, where its home says that it is not yet.
+func sortResultText(res loop.Result, answered, kindOnly, undone bool) string {
 	it := res.Item
 	switch {
+	case undone && res.Already:
+		return it.Ref + " is in the buffer already\n"
+	case undone:
+		return "+ " + it.Ref + " is in the buffer again: " + title(it.Title) + "\n"
 	case res.Already:
 		return it.Ref + " had left the buffer already: " + loopLeft(it) + "\n"
 	case res.Waits:
@@ -213,17 +222,17 @@ func sortResultText(res loop.Result, answered, kindOnly bool) string {
 	case kindOnly:
 		return "+ " + it.Ref + " is " + flat(home.WithArticle(it.Kind)) + "\n"
 	}
-	return "+ " + it.Ref + " " + loopLeft(it) + "\n"
+	text := "+ " + it.Ref + " " + loopLeft(it) + "\n"
+	if res.Next != "" {
+		text += "  " + readPlain(res.Next) + "\n"
+	}
+	return text
 }
 
 // sortShow prints one item in full.
 func sortShow(c *Context, l *loop.Loop, id int64) error {
-	it, err := l.Buffer.Get(c.Context(), id)
+	it, err := l.Show(c.Context(), id)
 	if err != nil {
-		if errors.Is(err, buffer.ErrNotFound) {
-			return api.Errorf(api.CodeNotFound, "there is no leftover %s", buffer.Ref(id)).
-				Hint("%s lists the leftovers in the buffer", brand.Cmd("sort"))
-		}
 		return err
 	}
 	if c.JSON {
@@ -246,6 +255,9 @@ func sortItemText(l *loop.Loop, it buffer.Item) string {
 	if !it.Open() {
 		b.WriteString(facts(it.Ref, loopLeft(it)+" on "+it.SortedAt.Format(time.DateOnly), flat(it.Kind), noted) + "\n")
 		line("owner", flat(it.Owner))
+		if !it.KeptUntil.IsZero() {
+			line("text kept", "until "+it.KeptUntil.Format(time.DateOnly)+" at the latest")
+		}
 		return b.String()
 	}
 	state := "unsorted"
@@ -259,6 +271,7 @@ func sortItemText(l *loop.Loop, it buffer.Item) string {
 	line("done when", it.DoneWhen)
 	line("owner", flat(it.Owner))
 	line("to", flat(it.To))
+	line("came back", readPlain(it.Back))
 	if k, ok := l.Rules.Kind(it.Kind); ok {
 		line("goes to", loopGoes(k))
 	}
@@ -290,6 +303,9 @@ func sortListText(l *loop.Loop, s loop.State) string {
 			}
 			if e.Answer != "" {
 				b.WriteString("      answer: " + cut(readPlain(e.Answer), sortWhyChars) + "\n")
+			}
+			if e.Back != "" {
+				b.WriteString("      came back: " + cut(readPlain(e.Back), sortWhyChars) + "\n")
 			}
 			if e.Failure != "" {
 				b.WriteString("      send failed " + ago(l.Now, e.FailedAt) + ": " + cut(readPlain(e.Failure), sortWhyChars) + "\n")

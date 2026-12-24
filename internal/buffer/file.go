@@ -25,13 +25,22 @@ func Path(dir string) string { return filepath.Join(dir, FileName) }
 //go:embed schema.sql
 var schema string
 
+//go:embed upgrade_2.sql
+var upgrade2 string
+
+// upgrades are the steps from version 1 of the schema on (store.File). A new version is a
+// file upgrade_N.sql and one more line here.
+var upgrades = []string{
+	upgrade2, // 2: the copies that are kept of sorted items
+}
+
 // SchemaVersion is the version of the buffer's own schema. The project's store counts
 // its versions by itself.
-const SchemaVersion = 1
+var SchemaVersion = layout.Version()
 
 // layout makes the store package open the buffer's file with the settings of the
 // project's store: write-ahead logging, the busy timeout, an immediate lock for a write.
-var layout = store.File{Schema: schema, Version: SchemaVersion, Noun: "buffer", Fresh: "to start with an empty buffer"}
+var layout = store.File{Schema: schema, Upgrades: upgrades, Noun: "buffer", Fresh: "to start with an empty buffer"}
 
 // file is the buffer in a SQLite file. It opens the file when a call first needs it,
 // and only Add creates it.
@@ -67,7 +76,9 @@ func (b *file) db(ctx context.Context, create bool) (*store.Store, error) {
 }
 
 const columns = `id, title, why, kind, waits, owner, done_when, target, answer, actor, session,
-	noted_at, asked_at, failure, failed_at, outcome, pointer, sorted_at`
+	noted_at, asked_at, failure, failed_at, outcome, pointer, sorted_at,
+	(SELECT until FROM kept WHERE kept.item = item.id AND kept.back = ''),
+	coalesce((SELECT back FROM kept WHERE kept.item = item.id), '')`
 
 type scanner interface{ Scan(dest ...any) error }
 
@@ -76,9 +87,10 @@ func scan(row scanner) (Item, error) {
 		it                     Item
 		noted                  int64
 		asked, failed, sortedT sql.NullInt64
+		until                  sql.NullInt64
 	)
 	err := row.Scan(&it.ID, &it.Title, &it.Why, &it.Kind, &it.Waits, &it.Owner, &it.DoneWhen, &it.To, &it.Answer,
-		&it.Actor, &it.Session, &noted, &asked, &it.Failure, &failed, &it.Outcome, &it.Pointer, &sortedT)
+		&it.Actor, &it.Session, &noted, &asked, &it.Failure, &failed, &it.Outcome, &it.Pointer, &sortedT, &until, &it.Back)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Item{}, ErrNotFound
 	}
@@ -88,6 +100,7 @@ func scan(row scanner) (Item, error) {
 	it.Ref = Ref(it.ID)
 	it.NotedAt = time.Unix(noted, 0).UTC()
 	it.AskedAt, it.FailedAt, it.SortedAt = moment(asked), moment(failed), moment(sortedT)
+	it.KeptUntil = moment(until)
 	return it, nil
 }
 
@@ -247,10 +260,26 @@ func (b *file) Sort(ctx context.Context, id int64, s Sorting) (it Item, err erro
 		return Item{}, ErrNotFound
 	}
 	err = st.Write(ctx, func(tx store.Tx) error {
-		if _, err := inBuffer(ctx, tx, id); err != nil {
+		was, err := inBuffer(ctx, tx, id)
+		if err != nil {
 			return err
 		}
-		// The text goes: its home has it now, or nobody wanted it.
+		if s.NotWaiting && was.Waits {
+			return ErrWaits
+		}
+		// The text goes: its home has it now, or nobody wanted it. Where that is not
+		// certain yet, a copy stays behind for a while.
+		if _, err := tx.ExecContext(ctx, `DELETE FROM kept WHERE item = ?`, id); err != nil {
+			return err
+		}
+		if !s.Keep.IsZero() {
+			if _, err := tx.ExecContext(ctx, `INSERT INTO kept
+					(item, title, why, done_when, target, answer, outcome, pointer, sorted_at, trace, until)
+				SELECT id, title, why, done_when, target, answer, ?, ?, ?, ?, ? FROM item WHERE id = ?`,
+				s.Outcome, s.Pointer, s.At.Unix(), s.Trace, s.Keep.Unix(), id); err != nil {
+				return err
+			}
+		}
 		if _, err := tx.ExecContext(ctx, `UPDATE item SET
 				title = '', why = '', done_when = '', target = '', answer = '', failure = '',
 				outcome = ?, pointer = ?, sorted_at = ?
