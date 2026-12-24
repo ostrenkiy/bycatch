@@ -7,3 +7,11 @@ A leftover is noted with `tq add` when it turns up, and `--why` takes the reason
 
 If no brief of unsorted leftovers is in context yet, run `tq prime`: it prints one, and without it a session cannot see what earlier sessions left. The `tq` skill explains how to choose a kind and how to sort.
 <!-- tq:end -->
+
+## Issues
+
+Tasks and ideas of this repository are GitHub issues. `tq` labels what it sends as `task` or `idea`; the other two labels are set by hand.
+
+- `idea`: nobody has committed to it, so ask the owner before building it.
+- `needs-decision`: part of it is for the owner to decide. When that is settled, note the decision with `tq add` and take the label off.
+- `next`: comes before the other issues. The owner says which.
