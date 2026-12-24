@@ -343,6 +343,9 @@ fixable findings.
 
 ## Health check (`tq health`)
 
+What comes next for it, and how it relates to grooming, is
+[issue 22](https://github.com/ostrenkiy/tq/issues/22).
+
 Built from the owner's brief "Backlog health check and report: handoff" (2026-12-13), a
 Claude Doc: https://claude.ai/artifact/6kny2QaxVFkF6W2aUxk7mS (it opens only for accounts
 that have access; a session reads it with the Claude Docs tools). It gives the framing, the
@@ -824,7 +827,7 @@ What waits for a person (issue 15, 2026-12-24):
   Stop hook has listed it and for ten minutes at most.** Up to the list it was not told to
   put the question to anyone, and it could as well not have noted it. The issue suggested the
   list as the only limit, and the list does not always come: a session that was killed is
-  never asked, Codex has no Stop hook, and what is noted while a session goes on at the
+  never asked, and what is noted while a session goes on at the
   hook's word is listed a turn later. So who asks and the clock count too. Ten minutes is a
   guess, one constant in the code: a slip is noticed at once or not at all. `--send` with
   another kind is refused from the start: a correction is a step of its own, and nothing is
@@ -1089,7 +1092,7 @@ The skill, the plugin and `init`:
   the loop's skill says, in three short paragraphs between the same markers, so that one
   block takes the other's place. It asks for `tq prime` when no brief is in context: until
   a person has trusted the Codex hooks, nothing else prints one. It says to sort before
-  the session stops and not that the harness asks, because Codex has no Stop hook. A
+  the session stops and not that the harness asks, because in Codex that waits for the trust too. A
   repository that was on the loop already gets the block with its next `tq init`.
 - **A test holds this repository's own skill and block to the templates**, as another does
   for the plugin. After a change to a template, run `init` here from a fresh build.
@@ -1097,8 +1100,18 @@ The skill, the plugin and `init`:
   entry included. `init` finds its own entries again by their command text, and changing
   the form would mean telling old entries from new in files other tools write too. That
   is left for the step that switches this repository.
-- **Codex gets no Stop hook.** Its entries are as they were, since it ties its trust in a
-  hook to the exact text; a Codex plugin is a later slice.
+- **Codex got no Stop hook at first, and has one since 2026-12-24** (issue 18). It was left out
+  because Codex ties its trust in a hook to the exact text. But that trust is given to each hook by
+  itself, so a third one costs one review with `/hooks`. About half the people who are to try tq
+  first use Codex.
+- **Its hooks have a line of their own for Windows**, `commandWindows`. Codex runs hooks in PowerShell
+  there, where the line for `sh` does nothing and says nothing, so on Windows no hook of tq's had
+  ever worked in Codex. Only a repository on the loop gets the lines; the tracker's file stays as it
+  was. An entry that is there already is not rewritten, since that would take away its trust:
+  `tq init --remove` and `tq init` renew it.
+- **`sort` gets no rule for Codex either.** A rule that says "ask the person" was considered. Codex
+  takes the strictest rule that fits, so it would overrule a person who allowed `sort` for
+  themselves. Without it Codex asks before the command leaves the sandbox.
 - **`sort` is not pre-allowed; a person allows it in settings of their own** (owner,
   2026-12-22). `sort --send` can put an item on GitHub as an issue, which is text leaving
   the machine without a question, and v1 kept `digest` and `export` off the list for that
@@ -1250,4 +1263,13 @@ trust.
   Owner: ostrenkiy
 - **2026-12-24 · The owner judges the trial of tq item by item, not by counts**
   Chosen by ostrenkiy on 2026-12-24, before the result is known. Whether the items mattered shows if tq is useful; how many were noted and sorted only shows that sessions follow the rule. On 5 January 2027 the owner says of each item that counts: "I would have missed this", "I would have known anyway" or "noise". The criteria and what counts are in docs/slice-one-plan.md, "How the trial is judged" (issue 16).
+  Owner: ostrenkiy
+- **2026-12-24 · No opt-in embeddings ranker for the duplicate check**
+  On 325 Backlog.md repositories read after both rankers were frozen, the embeddings one found 11 of 23 known duplicates and the lexical one 10, with 24 false alarms against 14; on 300 Beads repositories it was slightly worse ('The second batch' above). The question had waited since 15 December as Q-6 in the old tracker. ostrenkiy left the choice to Claude on 2026-12-24. Not tried: another model, or both rankers together.
+  Owner: ostrenkiy
+- **2026-12-24 · Before something is filed, the agent looks for the same purpose, and a topic is gathered on request**
+  Decided by ostrenkiy on 2026-12-24, after slice two, the health check and grooming turned out to be one topic in many places. The agent searches the homes under two or three names; a new entry that is part of a larger one names it, and the larger one gets a line back. "Groom this topic" joins scattered places into a main one, after a person's yes. It works with any tool, because the agent uses each tool's own search. A comparison of titles found none of these overlaps. Not chosen: only a search skill, which works when somebody remembers to ask; an index of topics, one more place to keep true; and a better duplicate check. Issues 40 and 43.
+  Owner: ostrenkiy
+- **2026-12-24 · v1 checks the tasks in the tracker; the checks on documents come after v1**
+  Decided by ostrenkiy on 2026-12-24, who accepts that v1 ships later for it. On the loop `tq health` gave 100 out of 100 and `tq groom` printed nothing, because both looked at the old, empty tracker only. In v1 they stop doing that, and tq reports old, vague and repeated tasks in a home it can read, GitHub Issues first, and only when asked. The agent had advised to do only the first half in v1. Documents, instruction files, skills and memory are step 2 of issue 22.
   Owner: ostrenkiy

@@ -76,7 +76,7 @@ func TestTOMLReaderAgreesWithTheLibrary(t *testing.T) {
 		"",
 		"\n\n# nothing but a comment\n",
 		projectFileText("team-backlog"),
-		inlineHooksSnippet(),
+		inlineHooksSnippet(harnessHooks(Codex)),
 		codexInlineHooksConfig,
 		"model = \"gpt-5\"\n\n[shell_environment_policy]\ninherit = \"core\"\nset = { TQ_SERVER = \"https://backlog.example.net\", CI = \"1\", PATH = \"./bin:/usr/bin\" }\n",
 		"a = 1\nb = -17\nc = +0\nd = 1_000\ne = 0xDEAD_beef\nf = 0o755\ng = 0b1101\n",
@@ -420,7 +420,7 @@ func TestTOMLBounds(t *testing.T) {
 	for i := range 500 {
 		wide.WriteString("\n[mcp_servers.s" + strings.Repeat("x", i%7) + string(rune('a'+i%26)) + string(rune('a'+i/26)) + "]\ncommand = \"run\"\nargs = [\"--flag\", \"{value}\", \"https://example.com/a.b.c\"]\n")
 	}
-	wide.WriteString("\n" + inlineHooksSnippet())
+	wide.WriteString("\n" + inlineHooksSnippet(harnessHooks(Codex)))
 	if cfg := readCodexConfig([]byte(wide.String())); cfg.err != nil || !cfg.inline || !cfg.hasOurs {
 		t.Errorf("a configuration with 500 tables: %+v", cfg)
 	}
@@ -495,13 +495,13 @@ func TestTOMLThatIsNotRead(t *testing.T) {
 
 	// A config file that is not read may still spell the hooks; removal says so.
 	t.Run("a config file that is not read and names the hooks", func(t *testing.T) {
-		dir := repo(t, map[string]string{".codex/config.toml": inlineHooksSnippet() + hostile[0].toml})
+		dir := repo(t, map[string]string{".codex/config.toml": inlineHooksSnippet(harnessHooks(Codex)) + hostile[0].toml})
 		a := action(t, remove(t, Options{Root: dir}), ".codex/config.toml")
 		if a.Action != ActionSkipped || !strings.Contains(a.Note, "could not be read as TOML and names the hooks") || !strings.Contains(a.Note, "`tq hook`") {
 			t.Errorf(".codex/config.toml reported as %+v", a)
 		}
 		// The same for one that is simply not TOML.
-		dir = repo(t, map[string]string{".codex/config.toml": inlineHooksSnippet() + "model = \n"})
+		dir = repo(t, map[string]string{".codex/config.toml": inlineHooksSnippet(harnessHooks(Codex)) + "model = \n"})
 		if a := action(t, remove(t, Options{Root: dir}), ".codex/config.toml"); a.Action != ActionSkipped {
 			t.Errorf(".codex/config.toml reported as %+v", a)
 		}
