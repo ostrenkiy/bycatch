@@ -5,6 +5,12 @@ has to be there before the version is tagged.
 
 ## Unreleased
 
+- **Your agent can ask before it files something.** `tq init --ask-first task,idea` switches it on, `all` for
+  every kind. The agent prepares the items, you say yes or no to one or to all of them, and what waits for
+  you no longer looks unsorted. `tq sort ID --ask` does it for a single item.
+- **Copy your inbox before you update; this version changes how it is stored.** With a server of your own,
+  update the server first and then every computer. Add `ask_first` to `.tq.rules.toml` only after that: an
+  older tq refuses a file with it.
 - The brief offers a grooming, once a day, after 20 items went home from your computer. `tq groom --later` puts
   it off. New projects have it; for others, add `offer_after = 20` under `[groom]` to `.tq.rules.toml`, after
   tq is updated on every computer: an older one refuses a file with this line.

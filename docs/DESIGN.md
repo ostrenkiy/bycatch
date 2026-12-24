@@ -1239,7 +1239,7 @@ waits in the buffer, and `rule`, `procedure` and `plan` are placed by the agent.
 
 - **A kind** has a `home`, and can have `is` (what it is, in a few words), `path` (Markdown),
   `label` (GitHub; the label has to exist), `place` (agent, in words), `needs` (today only
-  `done-when`) and `lifetime`. Lifetimes are kept for later checks; nothing enforces them.
+  `done-when`), `ask_first` ("A person's yes", below) and `lifetime`. Lifetimes are kept for later checks; nothing enforces them.
 - **A kind that goes to GitHub** can also give its issues a type and a day, and gives them neither
   unless the file says so. `type = "Task"` names the type. `look_again = "30d"` writes a day into
   the date field `Look again on`, 30 days after the date of the item; it takes whole days, written
@@ -1736,7 +1736,9 @@ shows that item. One flag says how the item leaves:
 | `--placed ADDRESS --detail` | records where the agent wrote the line of a detail |
 | `--placed PATH` | records where the agent put it, whatever its kind but a question; takes `--kind`, `--owner`, `--done-when`, `--part-of`, `--date`; the owner is needed, and a done-when where the kind needs one; a path that looks like a file of the repository has to exist. For a kind of `agent` and an address of the web, an owner or a done-when that is first said here is named again: the entry was made without it |
 | `--answer TEXT` | a person's answer to a question; an agent adds `--owner NAME`. The item is a leftover again, with the answer on it and no kind, and is asked about once more |
-| `--undo` | brings back what `--done`, `--drop` or `--placed` took out, for 14 days, with its text and under its id |
+| `--ask` | prepares it like `--send` and leaves it to a person ("A person's yes", below); takes the same flags |
+| `--yes`, `--no` | a person's word on one or several prepared items; an agent adds `--by NAME` |
+| `--undo` | brings back what `--done`, `--drop`, `--no` or `--placed` took out, for 14 days, with its text and under its id |
 | `--dropped`, without an item | lists what was dropped and can be brought back |
 | `--kind K` alone | sets the kind without sorting |
 
@@ -1752,6 +1754,46 @@ slip: with `--kind` alone, the session that noted the item can change its kind u
 hook has listed it or a person has answered it, and for ten minutes at most. The list alone would
 not do as the limit, because it does not always come. Only the session that noted an item is ever
 asked about it, so the question of a session that was killed is never listed; and what is noted while a session goes on at the hook's word is listed a turn later.
+
+### A person's yes
+
+Some people want to be asked before something is filed. `ask_first = true` in the table of a kind says
+so. A `--send` by an agent then prepares the item: everything a send needs has to be there, the doc
+included where the home leaves it open, and the item stays in the buffer until a person says yes or
+no. `--ask` does the same for one item, whatever the file says.
+
+| Command | What it does |
+| --- | --- |
+| `tq sort B-1 B-2 --yes --by NAME` | sends each as it was prepared |
+| `tq sort B-1 B-2 --no --by NAME` | drops each; `--undo` brings one back for 14 days, waiting as before |
+| `tq sort all --yes`, a person's only | the same for everything that waits for a yes |
+
+- **An agent passes the word on and says whose it is.** Without `--by` it is refused (exit 5), and so is
+  whatever else would end the waiting: `--done`, `--drop`, `--placed`, `--under`, another kind. An agent
+  names the items and cannot say `all`, because another session may have prepared one since the person
+  saw the list. A person at a terminal needs no name, and their own `--send` is their yes.
+- **The yes is to the item as it stands**: its kind, owner, done-when, doc and larger item. An agent that
+  changes one of them has prepared something else, and the item waits again.
+- **The yes outlives a send that fails.** The item is then unsorted, marked with who approved it, and the
+  next `--send` needs no other. For a kind of `agent` the yes prints what belongs in the entry; a yes that
+  a person gives at a terminal leaves that to the next session.
+- **Several items are independent.** One that fails keeps no other from going. Each has its line, and the
+  exit code is that of the first failure. With `--json` several items give `results`, one entry for each
+  with a `result` or an `error`.
+- **The brief, the list and the `stop` hook** keep such items apart from the unsorted ones and from the
+  questions; in JSON they are `proposed`. The hook says before the sort that a send only prepares, and
+  names what was prepared once, to be put to the person.
+- **A detail is not asked about** (`--under`): it is one line and gets no entry of its own.
+- **Limits.** tq cannot check that the person said it, as with an answer to a question. The setting lies in
+  a file of the repository that a session could edit; what waits already goes on waiting then. And the yes
+  names the item and not a version of it: if another session prepares it anew between the question and the
+  yes, the yes is to the newer one.
+
+`tq init --ask-first task,idea` writes the setting, `all` for every kind that goes somewhere and `none` to
+take it out; at a terminal `init` asks when homes are chosen. Without the setting a session files by
+itself. A tq from before the key refuses a file that has it. In the buffer this is version 5 of the schema.
+
+### Dates and failures
 
 The date is the day of the sort in the machine's time zone unless `--date` says otherwise. What
 a send was told is kept with the item, so a send that failed is repeated with `--send` alone. A
