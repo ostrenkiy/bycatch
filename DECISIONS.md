@@ -928,8 +928,8 @@ The homes:
   file or to the files every later session takes its orders from, past whatever the
   harness asks before an edit. A rule still reaches an instruction file the way the
   handoff has it: placed by hand.
-- **A new issue comes from `gh`**, at first from `gh issue create` and since issue 36 from `gh api`, run in the repository
-  root, with no shell, no prompt and 30 seconds to answer. The owner stands in the body
+- **A new issue comes from `gh`**, at first from `gh issue create` and since issue 36 from
+  `gh api`, run in the repository root, with no shell, no prompt and 30 seconds to answer. The owner stands in the body
   and is not an assignee: the name need not be a GitHub login. What `gh` says when it
   fails decides the class; what cannot be told counts as "could not be reached", which
   blames nobody's item. Nothing outside the adapter's own tests can choose the program
