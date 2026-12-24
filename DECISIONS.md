@@ -1404,3 +1404,6 @@ trust.
 - **2026-12-24 · v1 checks the tasks in the tracker; the checks on documents come after v1**
   Decided by ostrenkiy on 2026-12-24, who accepts that v1 ships later for it. On the loop `tq health` gave 100 out of 100 and `tq groom` printed nothing, because both looked at the old, empty tracker only. In v1 they stop doing that, and tq reports old, vague and repeated tasks in a home it can read, GitHub Issues first, and only when asked. The agent had advised to do only the first half in v1. Documents, instruction files, skills and memory are step 2 of issue 22.
   Owner: ostrenkiy
+- **2026-12-24 · v1 also settles the clash of two branches in one file, and lets a task wait for a person's yes**
+  Decided by ostrenkiy on 2026-12-24. Of 87 merges in this repository since 20 December 18 had a conflict, and in 10 of those DECISIONS.md was among the files; sessions side by side are how tq is meant to be used. And 12 of 14 tasks that a session was asked to sort stayed in the inbox, because it may not file them without a person. The second is built after the trial, because it changes how sessions sort, so v1 comes after 2027-01-05. Issues 14 and 74.
+  Owner: ostrenkiy
