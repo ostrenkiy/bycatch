@@ -3,16 +3,15 @@
 A note for a later slice. Nothing here is built. What Codex allows was read on 2026-12-22 in its
 pages on [hooks](https://learn.chatgpt.com/docs/hooks),
 [rules](https://learn.chatgpt.com/codex/agent-configuration/rules) and
-[building plugins](https://developers.openai.com/plugins/build/plugins); no Codex session has
+[building plugins](https://developers.openai.com/plugins/build/plugins); one Codex session has
 been run with the loop.
 
 ## What is there today
 
-`tq init` writes files into the repository for Codex, with or without the loop: two hooks in
+`tq init` writes files into the repository for Codex, with or without the loop: hooks in
 `.codex/hooks.json`, allow rules in `.codex/rules/tq.rules`, the skill in `.agents/skills/tq/`
-and a block in `AGENTS.md`. On the loop a Codex session therefore gets the brief, the loop's
-skill and a block that says to sort before the session stops. It is not asked to at the end of a
-turn.
+and a block in `AGENTS.md`. Without the loop there are two hooks. On it there are three, as in Claude
+Code: a session gets the brief, and is asked once at the end of a turn to sort what it noted.
 
 All the logic is in `tq`, and it serves Codex already. Fed by hand with the fields Codex
 documents, `tq hook stop --harness codex` answers `{"decision":"block","reason":…}`, which is what
@@ -36,9 +35,6 @@ Codex takes to go on, and it prints nothing the second time.
    arguments as in Claude Code.
 4. **A target in `make plugin`**, which generates the tree from the templates `init` uses, and
    the test that keeps the two the same.
-5. **The same Stop entry in what `init` writes**, for people who do not install the plugin. Codex
-   ties its trust in a hook to a hash of it, so everybody has to review the hooks again after
-   the change.
 
 ## What a person has to do
 
@@ -59,8 +55,8 @@ Codex takes to go on, and it prints nothing the second time.
   then asks the person, has its automatic review decide, or lets the command fail depends on the
   approval setting, and the pages do not spell it out. Nor do they say whether a command that is
   let out of the sandbox has the network, which `gh` needs.
-- **Whether a hook's command runs through a shell**, and which one on Windows. `init`'s two entries
-  are shell one-liners; the ones above need none.
+- **Whether a hook's command runs through a shell on macOS and Linux.** On Windows it does: PowerShell,
+  seen on 2026-12-24, where `commandWindows` takes the place of `command`.
 - **A limit on being asked again.** Claude Code stops after eight times in a row. The page on hooks
   names none for Codex. `tq` asks once and heeds `stop_hook_active`, so it should not matter.
 - **The session id.** The hooks take it from their input. The commands of a session take it from

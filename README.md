@@ -59,7 +59,7 @@ person can change them. What makes a home fit is in
    an item where others read it, such as on GitHub.
 
 To leave the loop, sort what is in the buffer, since nothing shows it afterwards; then delete
-`.tq.rules.toml` and run `tq init` again. Codex sessions are not asked to sort yet. A repository
+`.tq.rules.toml` and run `tq init` again. A repository
 that uses the task tracker keeps it when `tq init` runs again; `tq init --loop` moves it to the loop.
 
 ## More

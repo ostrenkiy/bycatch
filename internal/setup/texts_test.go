@@ -651,8 +651,8 @@ func TestInlineHooksSnippet(t *testing.T) {
 			}
 		}
 	}
-	if _, err := toml.Decode(inlineHooksSnippet(), &doc); err != nil {
-		t.Fatalf("the snippet is not valid TOML: %v\n%s", err, inlineHooksSnippet())
+	if _, err := toml.Decode(inlineHooksSnippet(harnessHooks(Codex)), &doc); err != nil {
+		t.Fatalf("the snippet is not valid TOML: %v\n%s", err, inlineHooksSnippet(harnessHooks(Codex)))
 	}
 	for _, h := range harnessHooks(Codex) {
 		groups := doc.Hooks[h.event]
@@ -665,7 +665,7 @@ func TestInlineHooksSnippet(t *testing.T) {
 		}
 	}
 
-	config := codexInlineHooksConfig + "\n" + inlineHooksSnippet()
+	config := codexInlineHooksConfig + "\n" + inlineHooksSnippet(harnessHooks(Codex))
 	dir := repo(t, map[string]string{".codex/config.toml": config})
 	before := tree(t, dir)
 	res := install(t, Options{Root: dir, Harnesses: []Harness{Codex}})
@@ -825,7 +825,7 @@ func TestTemplates(t *testing.T) {
 	data := baseData()
 	data.Project, data.Commands = "p", []string{"prime"}
 	data.Event, data.Harness = hookStart, "codex"
-	data.StartCommand, data.EndCommand, data.StartTimeout, data.EndTimeout = "a", "b", 1, 2
+	data.Hooks = []hookData{{Event: "E", Command: "a", Timeout: 1}}
 	for _, tmpl := range templates().Templates() {
 		if tmpl.Name() == "" {
 			continue
@@ -1023,7 +1023,7 @@ func TestReadCodexConfig(t *testing.T) {
 		{name: "arrays of tables", toml: codexInlineHooksConfig, inline: true},
 		{name: "an inline table", toml: "hooks = { Stop = [ { hooks = [ { type = \"command\", command = \"echo\" } ] } ] }\n", inline: true},
 		{name: "dotted keys", toml: "[hooks]\nStop = [ { hooks = [ { type = \"command\", command = \"echo\" } ] } ]\n", inline: true},
-		{name: "ours, pasted from the snippet", toml: inlineHooksSnippet(), inline: true, hasOurs: true, anyOurs: true},
+		{name: "ours, pasted from the snippet", toml: inlineHooksSnippet(harnessHooks(Codex)), inline: true, hasOurs: true, anyOurs: true},
 		{name: "one of ours", toml: "[[hooks.SessionStart]]\n[[hooks.SessionStart.hooks]]\ntype = \"command\"\ncommand = \"" + start + "\"\n", inline: true, anyOurs: true},
 		{name: "ours in an inline table", toml: "[hooks]\nSessionStart = [ { hooks = [ { type = \"command\", command = \"" + start + "\" } ] } ]\nSessionEnd = [ { hooks = [ { type = \"command\", command = \"" + end + "\" } ] } ]\n", inline: true, hasOurs: true, anyOurs: true},
 		{name: "the Claude Code hook, imported", toml: "[[hooks.SessionStart]]\n[[hooks.SessionStart.hooks]]\ntype = \"command\"\ncommand = \"" + hookCommand(hookStart, Claude) + "\"\n", inline: true, anyOurs: true},

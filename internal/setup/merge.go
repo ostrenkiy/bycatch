@@ -47,6 +47,11 @@ type hookEntry struct {
 	command string
 	timeout int
 
+	// windows, when set, is the line that takes command's place on Windows. Only Codex
+	// has such a field, and needs it: it runs hooks in PowerShell there, where command,
+	// a line for sh, does nothing and says nothing. Claude Code uses Git Bash.
+	windows string
+
 	// args, when set, makes the handler start command as a program with these
 	// arguments and no shell in between. The plugin's hooks are written this way; the
 	// entries init merges into settings files are command lines, which is the form its
@@ -58,6 +63,9 @@ type hookEntry struct {
 // matcher, so it runs for every way a session can start or end.
 func (h hookEntry) group() jsonFields {
 	handler := jsonFields{{"type", "command"}, {"command", h.command}}
+	if h.windows != "" {
+		handler = append(handler, jsonField{"commandWindows", h.windows})
+	}
 	if h.args != nil {
 		list := make([]any, len(h.args))
 		for i, a := range h.args {
@@ -103,15 +111,18 @@ func harnessHooks(h Harness) []hookEntry {
 }
 
 // loopHooks is harnessHooks for a repository on the loop: the same two, and between
-// them, for Claude Code, the stop hook. Codex gets none in this slice: its entries stay
-// as they are, because it ties its trust in a hook to the hook's exact text.
+// them the stop hook. For Codex each also has its line for Windows. An entry that an
+// earlier run wrote is found by its command and stays as it is: Codex ties its trust in a
+// hook to the whole of it.
 func loopHooks(h Harness) []hookEntry {
 	hooks := harnessHooks(h)
-	if h != Claude {
-		return hooks
+	hooks = []hookEntry{hooks[0], {event: eventStop, command: hookCommand(hookStop, h), timeout: stopTimeout}, hooks[1]}
+	if h == Codex {
+		for i, sub := range []string{hookStart, hookStop, hookEnd} {
+			hooks[i].windows = windowsHookCommand(sub, h)
+		}
 	}
-	stop := hookEntry{event: eventStop, command: hookCommand(hookStop, h), timeout: stopTimeout}
-	return []hookEntry{hooks[0], stop, hooks[1]}
+	return hooks
 }
 
 // pluginHooks are the hooks of the Claude Code plugin: the three events of the loop,
@@ -230,7 +241,7 @@ func claudeEntries(allow bool, project string) entries {
 }
 
 // onLoop is the entries of a repository on the loop: the same, with the stop hook among
-// the hooks where the harness gets one.
+// the hooks.
 func (e entries) onLoop(h Harness) entries {
 	e.hooks = loopHooks(h)
 	return e
@@ -931,7 +942,8 @@ func claudeEnv(settings []byte) []string {
 // codexConfig is what init needs to know about a project's .codex/config.toml.
 type codexConfig struct {
 	inline  bool     // it defines hooks of its own
-	hasOurs bool     // both of our hooks are among them
+	hasOurs bool     // the two hooks that every repository gets are among them
+	hasStop bool     // and so is the stop hook of the loop
 	anyOurs bool     // at least one of our hooks, for any harness, is among them
 	env     []string // the variables it sets for the commands of a session that steer ours, sorted
 	err     error    // it could not be read as TOML
@@ -969,6 +981,7 @@ func readCodexConfig(data []byte) codexConfig {
 	for _, h := range harnessHooks(Codex) {
 		cfg.hasOurs = cfg.hasOurs && commands[h.command]
 	}
+	cfg.hasStop = commands[hookCommand(hookStop, Codex)]
 	for _, command := range everything().commands {
 		cfg.anyOurs = cfg.anyOurs || commands[command]
 	}

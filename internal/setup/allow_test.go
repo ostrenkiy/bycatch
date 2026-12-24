@@ -441,7 +441,7 @@ func TestSessionEnvironmentIsNamed(t *testing.T) {
 		// before the text to add by hand.
 		dir = repo(t, map[string]string{".codex/config.toml": codex + "\n" + codexInlineHooksConfig[strings.Index(codexInlineHooksConfig, "[[hooks"):]})
 		a := action(t, install(t, Options{Root: dir, Harnesses: []Harness{Codex}}), ".codex/hooks.json")
-		if a.Action != ActionSkipped || !strings.HasPrefix(a.Note, `.codex/config.toml sets "TQ_DATA_DIR" and "TQ_SERVER"`) || !strings.HasSuffix(a.Note, ":\n"+strings.TrimSuffix(inlineHooksSnippet(), "\n")) {
+		if a.Action != ActionSkipped || !strings.HasPrefix(a.Note, `.codex/config.toml sets "TQ_DATA_DIR" and "TQ_SERVER"`) || !strings.HasSuffix(a.Note, ":\n"+strings.TrimSuffix(inlineHooksSnippet(harnessHooks(Codex)), "\n")) {
 			t.Errorf(".codex/hooks.json reported as %+v, want skipped, the note first and the snippet last", a)
 		}
 
