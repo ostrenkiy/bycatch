@@ -52,7 +52,8 @@ func TestInitHomesByFlag(t *testing.T) {
 		"later":            {[]string{"--tasks", "later", "--decisions", "later"}, homesNone},
 		"tasks to GitHub":  {[]string{"--tasks", "github"}, "github-issues | github-issues | undecided | undecided"},
 		"tasks to a tool":  {[]string{"--tasks", "Linear, team Web"}, "agent Linear, team Web | agent Linear, team Web | undecided | undecided"},
-		"all in files":     {[]string{"--tasks", "files", "--decisions", "files"}, "markdown docs/tasks.md | markdown docs/ideas.md | markdown docs/decisions.md | markdown"},
+		"all in files":     {[]string{"--tasks", "files", "--decisions", "files"}, "markdown docs/tasks/ | markdown docs/ideas/ | markdown docs/decisions/ | markdown"},
+		"in a folder":      {[]string{"--tasks", "notes/work/", "--decisions", "adr/"}, "markdown notes/work/ | markdown notes/ideas/ | markdown adr/ | markdown"},
 		"by kind":          {[]string{"--home", "task=Jira", "--home", "decision=DECISIONS.md"}, "agent Jira | undecided | markdown DECISIONS.md | undecided"},
 		"a kind of a pair": {[]string{"--tasks", "github", "--home", "idea=Notion"}, "github-issues | agent Notion | undecided | undecided"},
 	} {
@@ -113,15 +114,15 @@ func TestInitHomesErrors(t *testing.T) {
 
 // The dialogue at a terminal. Enter, silence and nonsense all mean later.
 func TestInitHomesDialogue(t *testing.T) {
-	const advised = "github-issues | github-issues | markdown docs/decisions.md | markdown"
+	const advised = "github-issues | github-issues | markdown docs/decisions/ | markdown"
 	for name, tc := range map[string]struct{ typed, want string }{
 		"accept all":        {"a\n", advised},
 		"Enter":             {"\n", homesNone},
 		"later":             {"l\n", homesNone},
 		"nothing typed":     {"", homesNone},
 		"nonsense":          {"x\ny\nz\na\n", homesNone},
-		"by group":          {"g\nLinear, team Web\na\n", "agent Linear, team Web | agent Linear, team Web | markdown docs/decisions.md | markdown"},
-		"a mistake, then":   {"g\ndocs/adr\nfiles\n\n", "markdown docs/tasks.md | markdown docs/ideas.md | undecided | undecided"},
+		"by group":          {"g\nLinear, team Web\na\n", "agent Linear, team Web | agent Linear, team Web | markdown docs/decisions/ | markdown"},
+		"a mistake, then":   {"g\ndocs/adr\nfiles\n\n", "markdown docs/tasks/ | markdown docs/ideas/ | undecided | undecided"},
 		"by kind":           {"k\na\nNotion\n\nfiles\n", "github-issues | agent Notion | undecided | markdown"},
 		"the input ends":    {"k\ngithub\n", "github-issues | undecided | undecided | undecided"},
 		"no newline at end": {"g\ngithub", "github-issues | github-issues | undecided | undecided"},
@@ -161,7 +162,7 @@ func TestInitHomesDialogue(t *testing.T) {
 		if r.Code != api.ExitOK || r.Stderr != "" || homesOf(t, x) != homesNone {
 			t.Errorf("%s: exit %d, homes %s, stderr %q", name, r.Code, homesOf(t, x), r.Stderr)
 		}
-		if !strings.Contains(r.Stdout, "--home task=github --home idea=github --home decision=docs/decisions.md --home fact=files") {
+		if !strings.Contains(r.Stdout, "--home task=github --home idea=github --home decision=docs/decisions/ --home fact=files") {
 			t.Errorf("%s: the advice is not there as a command:\n%s", name, r.Stdout)
 		}
 	}

@@ -249,7 +249,7 @@ func TestAFileThatCannotBeUsed(t *testing.T) {
 }
 
 func TestCheckTarget(t *testing.T) {
-	for _, ok := range []string{"DECISIONS.md", "docs/decisions.md", "docs/a b.md#Known limits", "PROBLEMS.md#Not verified", "docs/x.y/z.md", "docs/NOTES.MARKDOWN", "README.md"} {
+	for _, ok := range []string{"DECISIONS.md", "docs/decisions.md", "docs/a b.md#Known limits", "PROBLEMS.md#Not verified", "docs/x.y/z.md", "docs/NOTES.MARKDOWN", "README.md", "docs/", "docs/adr/"} {
 		if why := CheckTarget(ok); why != "" {
 			t.Errorf("CheckTarget(%q) = %q, want it taken", ok, why)
 		}
@@ -265,7 +265,12 @@ func TestCheckTarget(t *testing.T) {
 		`docs\x.md`:       "backslashes",
 		"docs//x.md":      "not a plain path",
 		"./x.md":          "not a plain path",
-		"docs/":           "names a directory",
+		"docs/#Heading":   "only a file has headings",
+		"/docs/":          "not relative",
+		"docs/../x/":      "leaves the repository",
+		"docs//":          "not a plain path",
+		".github/":        "hidden",
+		".git/x/":         "inside .git",
 		".git/config":     "inside .git",
 		"docs/.git/x":     "inside .git",
 		// A doc is a Markdown file that people read: not a script, not a settings file,

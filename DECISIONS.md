@@ -1,5 +1,9 @@
 # Decisions
 
+**Nothing is added here since 2026-12-24.** Newer decisions and build notes are in
+[docs/decisions/](docs/decisions/), one file for each, because branches that added to this file
+clashed (issue 14). What stands here still holds unless a newer file says otherwise.
+
 Where tq v1 departs from `docs/SPEC.md`, where the spec left a choice open, and why each
 was made. `docs/DESIGN.md` describes the result in full; this file is the list of choices.
 Known limits that remain are kept in `PROBLEMS.md`.
@@ -1021,7 +1025,8 @@ What follows was chosen while building, not by the owner:
 - **The skill no longer says that a task becomes an issue or a decision goes to a file.** The rules
   file decides that. Its room went to a sentence that holds for any home: do what the answer to a
   send says makes the item safe.
-- **Two branches that each add an entry to one file still clash.** That part of issue 14 is open.
+- **Two branches that each add an entry to one file still clash.** Since then a folder can be the place
+  (`docs/decisions/2026-12-24-how-a-folder-became-a-home.md`).
 
 The brief and the hooks:
 

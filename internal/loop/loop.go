@@ -426,7 +426,7 @@ func (l *Loop) shape(ctx context.Context, it buffer.Item, a SendArgs, holder str
 	if to != "" {
 		if why := rules.CheckTarget(to); why != "" {
 			return it, k, api.Errorf(api.CodeUsage, "--to %s: a doc is named by its path in the repository, %s", quote(to), why).
-				Hint("write it as --to docs/FILE.md, or --to docs/FILE.md#Heading for a section of it")
+				Hint("write it as --to docs/FILE.md, --to docs/FILE.md#Heading for a section of it, or --to docs/FOLDER/ for a file of its own")
 		}
 	}
 

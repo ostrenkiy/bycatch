@@ -5,6 +5,11 @@ has to be there before the version is tagged.
 
 ## Unreleased
 
+- Two branches that each keep a decision now merge without a conflict: a kind can go to a folder, where
+  every entry is a file of its own. New repositories that choose `files` get `docs/decisions/`,
+  `docs/ideas/` and `docs/tasks/`. To switch an existing one, change `path = "docs/decisions.md"` to
+  `path = "docs/decisions/"` in `.tq.rules.toml`; what is in the old file stays there. Update tq on every
+  computer first: an older one refuses a file with such a path.
 - When Codex keeps a command of tq in its sandbox, the error says how to go on.
 - The guide has a part for agents, so that Claude Code or Codex can install tq and set it up for you.
 - The installer for Windows says what is left to do when it may not change the PATH.

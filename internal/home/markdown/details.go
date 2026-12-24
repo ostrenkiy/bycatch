@@ -278,11 +278,11 @@ func (t text) link(r region, name string) (content string, changed bool) {
 	return b.String(), true
 }
 
-// Entries implements home.Reader: the entries of the home's own file. A home without one has
+// Entries implements home.Reader: the entries of the home's own file or folder. A home without one has
 // nothing to look through before an item names its doc.
 func (h *Home) Entries(ctx context.Context) ([]home.Entry, error) {
 	file, _ := home.SplitDoc(h.Path)
-	if file == "" || home.CheckDoc(file) != "" {
+	if file == "" || home.CheckPlace(file) != "" {
 		return nil, nil
 	}
 	if err := home.Reachable(ctx); err != nil {
@@ -293,6 +293,9 @@ func (h *Home) Entries(ctx context.Context) ([]home.Entry, error) {
 		return nil, home.Unreached("the repository at %s cannot be opened: %v", h.Root, reason(err))
 	}
 	defer root.Close()
+	if home.IsFolder(file) {
+		return filesIn(ctx, root, strings.TrimSuffix(file, "/"))
+	}
 	content, _, _, err := read(root, file)
 	if err != nil {
 		return nil, err
