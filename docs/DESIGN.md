@@ -26,6 +26,7 @@ internal/project  .tq.toml discovery, configuration and environment, data direct
                   the record of attached repositories
 internal/setup    `tq init` / `--remove`: embedded skills, hooks and AGENTS.md templates
 internal/buffer   the loop: the buffer contract and its SQLite file (section 11)
+internal/inbox    the buffer contract over a connection: a server's side and a client's (section 8)
 internal/rules    the loop: reads the rules file, holds the preset of kinds
 internal/home     the loop: the contract for homes; markdown and github below it are the adapters
 internal/loop     the loop: what happens to a leftover, behind the command line
@@ -831,7 +832,7 @@ it is the true last sign of life.
 `{"error":{…}}`: 400 usage, 401 unauthorized, 404 not_found, 409 candidates, refused and
 conflict, 503 unavailable, 500 internal. Beyond these: 413 for a body over 1 MiB and 405
 for a wrong method (class usage), 403 for a cross-origin request or a refused `Host`
-(class unauthorized). An op not in `api.Ops` or a meta without actor, kind and session is
+(class unauthorized). An op that is neither in `api.Ops` nor one of the inbox, or a meta without actor, kind and session is
 400. `GET /healthz` → `200 ok` without auth. The client turns the error body back into
 `*api.Error`, so exit codes match local mode; a 200 reply that holds neither a result nor
 an error is reported as not coming from a tq server. An unreachable server is
@@ -853,6 +854,15 @@ an error is reported as not coming from a tq server. An unreachable server is
   `Host` header that is not a loopback name, so a web page cannot drive a local server. A
   reverse proxy in front of a loopback server must therefore send the `Host` of the address
   it forwards to; the refusal's hints say so.
+- **The inbox of leftovers** (section 11) is served beside the tracker, from the same data
+  directory: one operation for each call of the buffer contract, `inbox_add` to `inbox_ends`
+  (`internal/inbox`). No command uses it yet. An error of the contract, such as "sorted before", is
+  a 200 with a `problem` and the item, so nothing of it is lost on the way. An argument that the
+  server does not know is refused, because an old server must not pass over a newer guard. Texts
+  and times are bounded, and a reservation to an hour. Only `inbox_add` makes a directory. The
+  client asks once more when the answer to a note, a reservation or a sort was lost. The server
+  sends no item home, and does not check who may settle a question: that is the loop's, on the
+  caller's side.
 - `query` is refused (`refused`, 409) unless the server was started with `--allow-query`:
   one statement can be written to exhaust the server's memory (section 5), and any token
   holder may send one. Its hints name the local query and the flag.
@@ -945,7 +955,7 @@ The table is for a repository that is not on the loop; section 11 says what diff
 | `.claude/skills/tq/SKILL.md` | the skill | whole file owned by tq |
 | `.claude/settings.json` | merged: `SessionStart` and `SessionEnd` command hooks; `permissions.allow` gets the everyday-command rules; `sandbox.filesystem.allowWrite` gets this project's store directory (its macOS and its Linux path) | other keys untouched; our entries recognised by their text; `--no-allow` skips the last two |
 | `.agents/skills/tq/SKILL.md` | the same skill text | whole file owned by tq |
-| `.codex/hooks.json` | merged: the same two hooks (SessionEnd `timeout` 3); nothing added at top level | foreign content untouched; skipped, with a printed snippet, when `.codex/config.toml` has inline `[hooks]` |
+| `.codex/hooks.json` | merged: the same two hooks (SessionEnd `timeout` 3), on the loop three, each with a `commandWindows`; nothing added at top level | foreign content untouched; skipped, with a printed snippet, when `.codex/config.toml` has inline `[hooks]` |
 | `.codex/rules/tq.rules` | the prefix rules for the everyday commands, then `host_executable(name="tq", paths=[])` so the rules apply only to the command called by its name | whole file owned by tq; `--no-allow` skips it |
 | `AGENTS.md` | a block of about ten lines between `<!-- tq:begin -->` and `<!-- tq:end -->`: what the backlog is, a line asking for `tq prime` when no state block is in context, a pointer to the skill | replaced in place when present, else appended; markers count only where Markdown reads them (outside code blocks, at most three spaces in); a second pair around other text, or an unclosed code block at the end, makes init skip the file; `--remove` deletes the block and the file if it is then empty |
 | `<data dir>/<project>/` | the store directory, the record of attached repositories with this repository on it, and the store | created when missing; `--remove` takes the repository off the record and leaves the store |
@@ -1156,7 +1166,10 @@ never rewrites one that is there. In a repository that has the file, `init`, wit
 - the block in `AGENTS.md` is about noting and sorting leftovers. It says what the loop's skill
   says in fewer words, and still asks for `tq prime` when no brief is in context.
 
-The Codex hooks and the allow rules are the same as without the loop. `sort` is not pre-allowed
+`.codex/hooks.json` gets the `Stop` hook as well, and each of its three hooks has a second line,
+`commandWindows`: Codex runs hooks in PowerShell on Windows, where the line for `sh` does nothing.
+An entry that an earlier run wrote stays as it is, without that line. The allow rules are the same
+as without the loop. `sort` is not pre-allowed
 (section 9): Claude Code, in its default mode, asks before each one, and init's last lines say
 how a person allows it for their own sessions. A session may still ask in words before it opens
 an issue.
@@ -1300,8 +1313,8 @@ at version 1.
 - **A copy of the text is kept for up to 14 days** where the sort may turn out wrong ("When an item
   is safe", below). It lies in a table of its own, and erasing it leaves the item's row.
 - **A note that arrives twice is one item.** `add` gives every note a random key, and the buffer
-  answers a key it has with the item it made, also when that was sorted since. Nothing sends a
-  note twice yet; a buffer on a server will.
+  answers a key it has with the item it made, also when that was sorted since. The client of a
+  server sends a note again when the answer was lost.
 - **An item is sent by one command at a time.** A send reserves the item before it writes to the
   home, for two minutes at most, and frees it when it stops. Meanwhile any other change of the item
   is `unavailable` (1) and changes nothing. A reservation that ran out blocks nobody. The clock of
@@ -1527,8 +1540,7 @@ Any session can make an item a question, at any time. The way back has one excep
 slip: with `--kind` alone, the session that noted the item can change its kind until the `stop`
 hook has listed it or a person has answered it, and for ten minutes at most. The list alone would
 not do as the limit, because it does not always come. Only the session that noted an item is ever
-asked about it, so the question of a session that was killed is never listed; Codex has no `stop`
-hook; and what is noted while a session goes on at the hook's word is listed a turn later.
+asked about it, so the question of a session that was killed is never listed; and what is noted while a session goes on at the hook's word is listed a turn later.
 
 The date is the day of the sort in the machine's time zone unless `--date` says otherwise. What
 a send was told is kept with the item, so a send that failed is repeated with `--send` alone. A
@@ -1571,8 +1583,7 @@ fits one screen, 45 lines of 90 columns, and a test holds it to that.
 The Claude Code plugin carries that skill and all three hooks. Its hooks name the program
 and its arguments (`"command": "tq"`, `"args": […]`) and need no shell; those that `init` writes
 are shell one-liners (section 9). In a repository without a rules file the plugin's `stop` does
-nothing and the other two serve the tracker. `init` writes no `Stop` hook for Codex;
-`docs/codex-plugin.md` says what a Codex plugin needs.
+nothing and the other two serve the tracker. `docs/codex-plugin.md` says what a Codex plugin needs.
 
 ### Tests
 
