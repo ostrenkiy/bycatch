@@ -12,6 +12,14 @@ Nothing is built. Step 1 is designed here and waits for the fix of
 file. This repository keeps its local inbox until the trial ends, about 2027-01-05: build and test
 in scratch repositories, with `TQ_DATA_DIR` in a scratch folder.
 
+## For every home, not for this repository
+
+tq is a layer between tools, and the way this repository is set up is one case of many. So the
+server and the contract know no home: a kind may go to an issue tracker through an adapter, to a
+file, or to a tool that only the agent can reach, such as Linear through its connector. Every rule
+below has to hold for all three. Which homes there are and how `tq init` chooses them is not decided
+here (issues 17 and 19).
+
 ## The steps
 
 Each step is one pull request. Steps 1 to 3 need no server on the internet.
@@ -21,8 +29,9 @@ Each step is one pull request. Steps 1 to 3 need no server on the internet.
    client that passes `buffertest.Run` over HTTP with the rules of `internal/client/http.go`.
 3. **Switch the command over**: `LoopAt` and `loopOff` in `internal/cli/loop.go`, the hooks, the
    notes that wait for a network, and the text of `tq init`. A server too old for the inbox gives a
-   clear error, and nothing falls back to the tracker.
-4. **Send to GitHub from a cloud session**, where only REST through `gh api` is allowed
+   clear error, and nothing falls back to the tracker. An agent that puts an item into a tool itself
+   can reserve it first (below).
+4. **Make the GitHub adapter work in a cloud session**, where only REST through `gh api` is allowed
    ([issue 36](https://github.com/ostrenkiy/tq/issues/36),
    [issue 31](https://github.com/ostrenkiy/tq/issues/31)).
 5. **Write the guide and try it for real.** The owner chooses first where the server runs.
@@ -57,8 +66,13 @@ Release(ctx context.Context, id int64, holder string) error
 - `Sort` ends the reservation. `Ask`, `List` and `EndSession` do not look at it.
 - `loop.Send` reserves before it changes anything, sends what `Reserve` returned, and releases on
   every way out that did not send.
-- **It lasts two minutes.** The GitHub home may take 30 seconds for its questions and 30 for making
-  the issue, so one minute is the longest send today.
+- **For a send by an adapter it lasts two minutes.** The slowest one today, GitHub, may take 30
+  seconds for its questions and 30 for making the issue. The caller gives the time, so a home that
+  needs longer can have it.
+- **An agent that places an item itself needs one too.** Otherwise two sessions can both create the
+  same ticket, since tq hears of it only afterwards, through `--placed`. The contract is enough for
+  it. Step 3 adds the command: it reserves the item for the session, for some minutes, and
+  `--placed` from that session ends the reservation. Its name and its time are still open.
 - Over HTTP the server's clock decides, because two machines can disagree about the time. The time
   an item was noted stays the sender's.
 
@@ -121,9 +135,8 @@ Beside the contract:
   still in the inbox, and a second send makes a second entry. The GitHub home can find its own issue
   after a lost answer; the Markdown home cannot. Step 3 should at least say that an earlier send
   never reported back.
-- **`--placed` is not covered.** With Linear or another tool the agent creates the entry itself and
-  tells tq afterwards, so two sessions can both create it. tq would need a way to reserve an item
-  before the agent starts.
+- **An agent has to ask for its reservation.** If it creates a ticket without one, tq cannot stop a
+  second session from doing the same. The skill has to say so.
 - **Lost answers of other calls** (step 2). A repeated `Sort` finds the item sorted by itself, which
   `loop.Send` reports as a failure today. A repeated `Ask` returns nothing, so that session is not
   asked.
