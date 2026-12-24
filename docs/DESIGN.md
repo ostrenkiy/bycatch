@@ -869,7 +869,8 @@ an error is reported as not coming from a tq server. An unreachable server is
 - **A key is `TOKEN`, or `NAME: TOKEN [PROJECT ...]`.** With projects it opens those and no
   other, for the inbox and for the tracker; any other project is 403, in the same words whether it
   is there or not. A token alone has no name and opens everything. The same token twice is an error
-  where one of the two has a name.
+  where one of the two has a name. In the variable either all keys have a name or none: a comma in
+  place of a blank between two projects would otherwise make a key of the second.
 - Identity in `meta` is self-declared, as in local mode. In the inbox the server writes the name of
   the key on each note and on each answer (`by`, `answer_by`), whatever the sender says, and
   `tq sort ID` shows it. The tracker's events carry only what the sender says. The server keeps no record of attached

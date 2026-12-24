@@ -28,14 +28,17 @@ func TestLoadKeys(t *testing.T) {
 		t.Errorf("%+v, %v\nwant %+v", got, err, want)
 	}
 	for in, says := range map[string]string{
-		"two words":                "cannot be sent in a header", // a passphrase is not taken for a name and a key
-		"ana:":                     "no key",
-		"a b: key":                 "cannot be sent in a header",
-		"änne: key":                "name",
-		"ana: key Not/Valid":       "project",
-		"ana: key-1,bob:key-1":     "", // a token may hold a colon
+		"two words":          "cannot be sent in a header", // a passphrase is not taken for a name and a key
+		"ana:":               "no key",
+		"a b: key":           "cannot be sent in a header",
+		"änne: key":          "name",
+		"ana: key Not/Valid": "project",
+		"bob:key-1":          "", // a token may hold a colon
+		// A comma where a blank belongs would make a key of the project, one that opens
+		// everything.
+		"bob: key-1 tq,site":       "without a name",
+		"plain,bob: key-2":         "without a name",
 		"ana: key-1,bob: key-1":    "twice",
-		"key-1,bob: key-1":         "twice",
 		"ana: key-1 tq,ana: key-1": "twice",
 	} {
 		_, err := LoadTokens(in, "")

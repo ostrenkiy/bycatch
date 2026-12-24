@@ -158,6 +158,15 @@ func LoadTokens(fromEnv, file string) ([]Key, error) {
 			return nil, err
 		}
 	}
+	// A comma between two projects ends the entry, and the second project would be a key by
+	// itself, one that opens everything and that anybody can guess. So where one entry of the
+	// variable has a name, all have. In the file every key has a line, and this cannot happen.
+	named := slices.ContainsFunc(tokens, func(k Key) bool { return k.Name != "" })
+	if named && slices.ContainsFunc(tokens, func(k Key) bool { return k.Name == "" }) {
+		return nil, api.Errorf(api.CodeUsage, "%s holds keys with a name and one without a name", project.EnvServeTokens).
+			Hint("between two projects of a key stands a blank and no comma: write %s", keyForm).
+			Hint("give every key there a name, or use a token file")
+	}
 	if file != "" {
 		data, err := os.ReadFile(file)
 		if err != nil {
