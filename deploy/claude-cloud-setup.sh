@@ -6,14 +6,14 @@
 v=v0.2.0
 sum=3c4b36ed770d053042bd78fbeb7fbb07ca3dd3346a0a9d07f426f1ca67021f8c
 
-(
-  set -e
-  cd "$(mktemp -d)"
-  curl -fsSL -o tq.tar.gz "https://github.com/ostrenkiy/homebrew-tap/releases/download/$v/tq-$v-linux-amd64.tar.gz"
-  echo "$sum  tq.tar.gz" | sha256sum -c --quiet
-  tar -xzf tq.tar.gz
-  TQ_INSTALL_DIR=/usr/local/bin sh tq-*/install.sh
-) || echo "tq was not installed"
+# Joined with &&, so that nothing is installed that is not the download the checksum is for.
+# (Bash takes no notice of "set -e" in front of "||".)
+cd "$(mktemp -d)" &&
+  curl -fsSL -o tq.tar.gz "https://github.com/ostrenkiy/homebrew-tap/releases/download/$v/tq-$v-linux-amd64.tar.gz" &&
+  echo "$sum  tq.tar.gz" | sha256sum -c --quiet &&
+  tar -xzf tq.tar.gz &&
+  TQ_INSTALL_DIR=/usr/local/bin sh "tq-$v-linux-amd64/install.sh" ||
+  echo "tq was not installed"
 
 mkdir -p ~/.claude
 
