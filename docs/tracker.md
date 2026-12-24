@@ -75,7 +75,8 @@ The cut line appears only when `TQ_DATA_DIR` moves the store away from the defau
 directory.
 
 The whole of it is `tq init [--project NAME] [--only claude|codex|project] [--no-allow]
-[--join] [--loop | --tracker] [--remove]`. `--project` names the backlog, `--only` sets
+[--join] [--loop | --tracker] [--home KIND=HOME] [--tasks HOME] [--decisions HOME]
+[--remove]`. `--project` names the backlog, `--only` sets
 up one harness or the project file alone, `--no-allow` leaves out the entries that let
 `tq` run without a prompt, `--join` attaches to a backlog that belongs to other
 repositories on this machine (without it init names them and stops there), `--loop`
@@ -83,7 +84,8 @@ moves a repository from the tracker to the loop, `--tracker` gives a new one the
 tracker, and `--remove` takes the setup out again. `--join`, `--loop` or `--tracker`
 with `--remove` is a usage error, and so is `--loop` with `--tracker`. Where
 `.tq.rules.toml` is there, `--tracker` is refused: the file is deleted by hand. For now
-a new repository also gets the tracker while `TQ_SERVER` is set, and `init` says so.
+a new repository also gets the tracker while `TQ_SERVER` is set, and `init` says so. `--home`,
+`--tasks` and `--decisions` say where leftovers go, and mean nothing with the tracker.
 
 ### A task from start to finish
 
