@@ -87,8 +87,8 @@ work on issue 14 on 2026-12-24, as a plan and not yet as code:
 - The kept copies sit behind the `Buffer` contract, so that a server can provide them too.
 - `tq.db` stays at version 1, and a file from a newer version is still refused.
 
-This depends on the owner's choice in issue 14. If tq is to keep no copy, that fix leaves `buffer.db`
-alone, and this step builds the upgrade itself and is version 2.
+The owner chose on 2026-12-24 that tq keeps such copies and restores lost entries, so version 2 is
+taken.
 
 An older `tq` cannot open an upgraded file, so the owner is asked before a new build is installed on
 a computer with a real inbox.
