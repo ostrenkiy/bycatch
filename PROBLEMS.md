@@ -51,6 +51,15 @@ verified:
 
 To close: run one Claude Code session on a Windows machine without Git Bash.
 
+**macOS: one machine, on Apple silicon.** On 2026-12-24 every test package passed on macOS 27.2.1
+(darwin/arm64, an Apple M4 Pro, Go 1.27.5) at `aaa0875`, the scenario tests and the benchmark
+included, and again, without the benchmark, on the branch of pull request 42 (`65f425a`). In
+sessions of Claude Code 2.1.352 the brief was shown, the Stop hook asked once, and the next
+session's brief listed what was left. The questions of `tq init` were answered in a terminal: all
+of the advice, by group, for each kind, later, Enter, a wrong letter and Ctrl-C, which wrote
+nothing. Not verified: a Mac with an Intel processor, and Codex, whose `codex` command is not on
+that machine. To close: run the suite on an Intel Mac; issue 18 has the Codex session.
+
 **The loop: used in its first real sessions, on one machine.** Steps 1 to 5 of
 `docs/slice-one-plan.md` were built on 2026-12-22 (DECISIONS, "Context health, slice one"),
 and this repository was put on the loop the same day. The nine scenarios of the handoff run
