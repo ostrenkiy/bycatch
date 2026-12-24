@@ -1201,6 +1201,14 @@ one setting chooses. What follows was chosen while building:
   Closed issues are not looked through.
 - **A lost edit on GitHub is found by the versions of the description.** The other ways were a lock, which
   holds on one machine only, and to read once more after writing, which misses a slower writer. That
+  GitHub lists every version with its whole text was read from this repository's issues; writing was
+  tried against a stand-in only (`PROBLEMS.md`).
+- **One purpose, one place** (owner, 2026-12-24): the agent searches all the project's tools before a new
+  entry, and an entry that is part of a larger one names it and is named by it. Chosen while building:
+  the search is asked for in the skill and at the end of a turn, and tq does not check that it was
+  done. The flag is `--part-of`. The entry goes home first, because the line back needs its address;
+  so the line can fail when the entry is there, and the answer then hands it over.
+
   GitHub lists every version with its whole text was read from this repository's issues, and the
   whole was tried on github.com with issue 73.
 - **In Claude's cloud sessions an issue gets no detail from tq.** They refuse GraphQL, and REST does not show

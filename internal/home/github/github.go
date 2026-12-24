@@ -138,6 +138,10 @@ func body(it home.Item) string {
 		b.WriteString("\n**Done when**\n\n" + done + "\n")
 	}
 	b.WriteString("\nOwner: " + oneLine(it.Owner) + " · sorted " + it.Day() + " · kind: " + oneLine(it.Kind) + "\n")
+	if it.PartOf != "" {
+		// After the line with the owner, so that a repeated send still finds the issue (apart).
+		b.WriteString("\nPart of " + oneLine(it.PartOf) + "\n")
+	}
 	return b.String()
 }
 

@@ -18,11 +18,12 @@ matters. The steps of the task in hand stay in the session's own to-do tool.
 
 ## Sort before stopping
 
-The harness asks once, at the end of a turn. `tq sort ID` shows entries worded like an
-item; most that are about the same are worded otherwise, so search the homes as well:
+The harness asks once, at the end of a turn, about what this session noted:
 - `tq sort ID --done` when doing it took less than writing it up.
 - `tq sort ID --send --kind KIND --owner NAME` if somebody would act or decide differently
-  because of it. The owner is the person who answers for it, usually whoever asked for it.
+  because of it. The owner is the person who answers for it. First search the project's
+  tools for what it is for, under two or three names: `tq sort ID` finds similar words
+  only. Add to one with that purpose, or tie them: `tq sort ID --send --part-of PLACE`.
 - `tq sort ID --under PLACE` if it could only help somebody who works on exactly this, and
   in doubt. It becomes one line under the larger item: an address, or a document.
 - `tq sort ID --drop` if its reader meets it elsewhere already, or it was only a status.
@@ -36,7 +37,6 @@ message to a person, name it by number and title: nobody knows the numbers by he
 ## Choosing a kind
 
 The kind decides the home, by `.tq.rules.toml`, so choose by what the item is for:
-
 - task: work someone should do, with `tq sort ID --send --done-when TEXT`.
 - decision: a choice that was made, with its reason. idea: nobody committed to it yet.
 - fact: what the code does not say. In files, `tq sort ID --send --to DOC` names the doc.

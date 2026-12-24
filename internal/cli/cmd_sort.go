@@ -31,6 +31,7 @@ func init() {
 			f.String("kind", "", "")
 			f.String("owner", "", "")
 			f.String("to", "", "")
+			f.String("part-of", "", "")
 			f.String("done-when", "", "")
 			f.String("date", "", "")
 		},
@@ -44,8 +45,8 @@ Empties the buffer of leftovers, in a repository that has {rules}. Alone
 it lists them; B alone shows that item, with similar entries. How one leaves:
 
   --done, --drop   it was done on the spot; it is not worth keeping
-  --send           send it to the home of its kind, or say what to put there
-                   yourself. Needs --owner; work needs --done-when as well
+  --send           send it to the home of its kind, or say what to put there.
+                   Needs --owner; work needs --done-when as well
   --under X        a small detail: one line under X, the larger item it is about
                    (an address, 12, FILE, FILE#Heading or FILE:LINE)
   --placed PATH    you put it there yourself: records where (--detail: a line)
@@ -53,10 +54,10 @@ it lists them; B alone shows that item, with similar entries. How one leaves:
                    The item is a leftover again, to sort as what it became
   --undo           takes back a --done, --drop or --placed, for 14 days
   --dropped        lists what was dropped and can still be taken back
-
   --kind K         what the item is. Alone it only sets the kind
   --owner NAME     who answers for the item      --done-when T  how work is done
   --to DOC         the file a fact goes to       --date DAY     default: today
+  --part-of X      the larger item it belongs to; each then names the other
 
 A question waits for a person. Only their word takes it out. The session that
 noted it can correct its kind until the end of a turn lists it, for ten minutes
@@ -102,7 +103,7 @@ func runSort(c *Context) error {
 
 	// Which of the other flags a way of leaving takes.
 	stray := func(allowed ...string) error {
-		for _, name := range []string{"kind", "owner", "to", "done-when", "date"} {
+		for _, name := range []string{"kind", "owner", "to", "part-of", "done-when", "date"} {
 			if c.Has(name) && !strings.Contains(" "+strings.Join(allowed, " ")+" ", " "+name+" ") {
 				what := "a list of the buffer"
 				if len(ways) == 1 {
@@ -115,7 +116,7 @@ func runSort(c *Context) error {
 		}
 		return nil
 	}
-	send := loop.SendArgs{Kind: c.Str("kind"), Owner: c.Str("owner"), To: c.Str("to"), DoneWhen: c.Text("done-when"), Date: date}
+	send := loop.SendArgs{Kind: c.Str("kind"), Owner: c.Str("owner"), To: c.Str("to"), DoneWhen: c.Text("done-when"), Date: date, PartOf: c.Str("part-of")}
 	answer := c.Text("answer")
 	if err := c.Err(); err != nil {
 		return err
@@ -192,7 +193,7 @@ func runSort(c *Context) error {
 		}
 		res, err = l.PlacedDetail(ctx, id, c.Str("placed"))
 	case c.Has("placed"):
-		if err := stray("kind", "owner", "done-when", "date"); err != nil {
+		if err := stray("kind", "owner", "part-of", "done-when", "date"); err != nil {
 			return err
 		}
 		res, err = l.Placed(ctx, id, c.Str("placed"), send)
@@ -270,7 +271,22 @@ func sortResultText(res loop.Result, answered, kindOnly, undone bool) string {
 		}
 		return text + "\n" + sortNext(res.Next)
 	}
-	return "+ " + it.Ref + " " + loopLeft(it) + "\n" + sortNext(res.Next) + sortLinkText(res.Link)
+	return "+ " + it.Ref + " " + loopLeft(it) + "\n" + sortNext(res.Next) + sortBackText(res.Back) + sortLinkText(res.Link)
+}
+
+// sortBackText says what became of the line in the larger item that an entry is part of.
+func sortBackText(b *loop.Back) string {
+	switch {
+	case b == nil:
+		return ""
+	case b.Pointer != "":
+		return "  " + flat(b.Place) + " names it now, in " + flat(b.Pointer) + "\n" + sortNext(b.Next)
+	}
+	text := "  now add this line to " + flat(b.Place) + ", with your own tools, under the heading Details and not as a comment:\n"
+	if b.Failed != "" {
+		text = "  " + flat(b.Place) + " could not be given its line (" + readPlain(b.Failed) + "). Add it there, under the heading Details:\n"
+	}
+	return text + "    - " + readPlain(b.Line) + "\n"
 }
 
 // sortLinkText says how the change that settles an item and the item name each other.
@@ -331,7 +347,7 @@ func sortHandoffText(it buffer.Item, h loop.Handoff) string {
 	}
 	b.WriteString(it.Ref + " goes to: " + flat(h.Place) + "\n")
 	b.WriteString("Put it there with your own tools, with all of this:\n")
-	for _, f := range [][2]string{{"title", flat(it.Title)}, {"why", it.Why}, {"answer", it.Answer}, {"done when", it.DoneWhen}, {"owner", flat(it.Owner)}} {
+	for _, f := range [][2]string{{"title", flat(it.Title)}, {"why", it.Why}, {"answer", it.Answer}, {"done when", it.DoneWhen}, {"owner", flat(it.Owner)}, {"part of", flat(h.PartOf)}} {
 		if f[1] != "" {
 			b.WriteString("  " + field(width, f[0], f[1]) + "\n")
 		}
@@ -375,7 +391,7 @@ func sortSimilarText(s *loop.Similar) string {
 	for _, place := range s.Unseen {
 		b.WriteString("not looked through, so search it yourself: " + readPlain(place) + "\n")
 	}
-	b.WriteString("Only titles were compared. The same thing often has another name: search for that too.\n")
+	b.WriteString("Only titles were compared. Search the homes for what it is for, under two or three names.\n")
 	return b.String()
 }
 

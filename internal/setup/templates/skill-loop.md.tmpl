@@ -45,11 +45,12 @@ An item holds what its reader needs to act, and it and its change name each othe
 message to a person, name it by number and title: nobody knows the numbers by heart.
 {{- end}}
 
-{{else}}The harness asks once, at the end of a turn. `{{.Name}} sort ID` shows entries worded like an
-item; most that are about the same are worded otherwise, so search the homes as well:
+{{else}}The harness asks once, at the end of a turn, about what this session noted:
 - `{{.Name}} sort ID --done` when doing it took less than writing it up.
 - `{{.Name}} sort ID --send --kind KIND --owner NAME` if somebody would act or decide differently
-  because of it. The owner is the person who answers for it, usually whoever asked for it.
+  because of it. The owner is the person who answers for it. First search the project's
+  tools for what it is for, under two or three names: `{{.Name}} sort ID` finds similar words
+  only. Add to one with that purpose, or tie them: `{{.Name}} sort ID --send --part-of PLACE`.
 {{- if eq .Details "quiet"}}
 - `{{.Name}} sort ID --under PLACE` if it could only help somebody who works on exactly this, and
   in doubt. It becomes one line under the larger item: an address, or a document.
@@ -69,7 +70,8 @@ message to a person, name it by number and title: nobody knows the numbers by he
 {{end}}## Choosing a kind
 
 The kind decides the home, by `{{.RulesFile}}`, so choose by what the item is for:
-
+{{- if eq .Details "entry"}}
+{{end}}
 - task: work someone should do, with `{{.Name}} sort ID --send --done-when TEXT`.
 - decision: a choice that was made, with its reason. idea: nobody committed to it yet.
 - fact: what the code does not say. In files, `{{.Name}} sort ID --send --to DOC` names the doc.

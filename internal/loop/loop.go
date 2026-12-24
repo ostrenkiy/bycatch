@@ -224,6 +224,9 @@ type Result struct {
 	// empty but there for work in a file of the repository.
 	Link *home.Link `json:"link,omitempty"`
 
+	// Back is the line in the larger item, for one that is part of it (partof.go).
+	Back *Back `json:"back,omitempty"`
+
 	// Similar is what homes hold already, for an item that is looked at (similar.go).
 	Similar *Similar `json:"similar,omitempty"`
 }
@@ -384,6 +387,7 @@ type SendArgs struct {
 	To       string    // the doc, for a kind whose home has no fixed file
 	DoneWhen string    // how to tell that it is done, for work
 	Date     time.Time // zero: the day of the call
+	PartOf   string    // the larger item it belongs to, which then names it (partof.go); not remembered
 }
 
 // shape fills in what a send or a placing was told, checks each part and says what the
@@ -479,6 +483,10 @@ func missing(it buffer.Item, parts []string, flag string) *api.Error {
 
 // Send sends an item to the home of its kind.
 func (l *Loop) Send(ctx context.Context, id int64, a SendArgs) (Result, error) {
+	partOf, bad := larger(a.PartOf)
+	if bad != nil {
+		return Result{}, bad
+	}
 	it, err := l.get(ctx, id)
 	if err != nil {
 		return Result{}, err
@@ -509,6 +517,7 @@ func (l *Loop) Send(ctx context.Context, id int64, a SendArgs) (Result, error) {
 	}
 
 	out := l.item(it, k, a.Date)
+	out.PartOf = partOf
 	if parts := home.Missing(out); len(parts) > 0 {
 		return Result{}, missing(it, parts, "--send")
 	}
@@ -518,7 +527,7 @@ func (l *Loop) Send(ctx context.Context, id int64, a SendArgs) (Result, error) {
 		if _, err := l.Buffer.Reserve(ctx, id, l.ownHold(), handoffFor); err != nil {
 			return Result{}, changedSince(err)
 		}
-		return l.handoff(it, k), nil
+		return l.handoff(it, k, partOf), nil
 	}
 	if l.Homes == nil {
 		return Result{}, api.Errorf(api.CodeInternal, "no home is set up for the kind %s", k.Name).
@@ -541,7 +550,7 @@ func (l *Loop) Send(ctx context.Context, id int64, a SendArgs) (Result, error) {
 		return Result{}, api.Errorf(api.CodeInternal, "%s went to %s, and the buffer could not record that: %v", it.Ref, pointer, err).
 			Hint("do not send it again: record where it went with %s", brand.Cmd("sort", it.Ref, "--placed", string(pointer)))
 	}
-	return Result{Item: sorted, Next: next, Link: l.link(sorted)}, nil
+	return Result{Item: sorted, Next: next, Link: l.link(sorted), Back: l.back(ctx, partOf, out.Title, sorted.Pointer, a.Date)}, nil
 }
 
 // failed records a send that failed and returns the error a caller reads. The item
@@ -582,6 +591,10 @@ func (l *Loop) Placed(ctx context.Context, id int64, where string, a SendArgs) (
 	if err != nil {
 		return Result{}, err
 	}
+	partOf, bad := larger(a.PartOf)
+	if bad != nil {
+		return Result{}, bad
+	}
 	it, err := l.get(ctx, id)
 	if err != nil {
 		return Result{}, err
@@ -610,7 +623,7 @@ func (l *Loop) Placed(ctx context.Context, id int64, where string, a SendArgs) (
 	if err != nil {
 		return Result{}, changedSince(err)
 	}
-	return Result{Item: sorted, Link: l.link(sorted)}, nil
+	return Result{Item: sorted, Link: l.link(sorted), Back: l.back(ctx, partOf, it.Title, where, a.Date)}, nil
 }
 
 // pointer checks the address that an agent records.
