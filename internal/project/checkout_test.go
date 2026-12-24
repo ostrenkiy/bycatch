@@ -5,6 +5,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -15,10 +16,18 @@ import (
 // gitIn runs git in a directory, with nobody's settings.
 func gitIn(t *testing.T, dir string, args ...string) {
 	t.Helper()
+	gitAt(t, time.Now(), dir, args...)
+}
+
+// gitAt is gitIn with the time that git writes down.
+func gitAt(t *testing.T, at time.Time, dir string, args ...string) {
+	t.Helper()
+	date := strconv.FormatInt(at.Unix(), 10) + " +0000"
 	cmd := exec.Command("git", args...)
 	cmd.Dir = dir
 	cmd.Env = append(os.Environ(), "GIT_CONFIG_GLOBAL="+os.DevNull, "GIT_CONFIG_NOSYSTEM=1",
-		"GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@example.invalid", "GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@example.invalid")
+		"GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@example.invalid", "GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@example.invalid",
+		"GIT_AUTHOR_DATE="+date, "GIT_COMMITTER_DATE="+date)
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("git %s: %v\n%s", strings.Join(args, " "), err, out)
 	}
@@ -34,6 +43,8 @@ func commit(t *testing.T, dir, file string) {
 }
 
 // gitRepo is a repository with one commit on main and one linked worktree on the branch b.
+// Both branches were made an hour ago: Git writes whole seconds, so a branch made in the same
+// second as a send is taken for one that was made after it.
 func gitRepo(t *testing.T) (main, linked string) {
 	t.Helper()
 	if _, err := exec.LookPath("git"); err != nil {
@@ -48,8 +59,9 @@ func gitRepo(t *testing.T) (main, linked string) {
 		t.Fatal(err)
 	}
 	gitIn(t, main, "init", "-q", "-b", "main")
-	commit(t, main, "first")
-	gitIn(t, main, "worktree", "add", "-q", linked, "-b", "b")
+	before := time.Now().Add(-time.Hour)
+	gitAt(t, before, main, "commit", "-q", "--allow-empty", "-m", "first")
+	gitAt(t, before, main, "worktree", "add", "-q", linked, "-b", "b")
 	return main, linked
 }
 
