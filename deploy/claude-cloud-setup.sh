@@ -17,20 +17,21 @@ cd "$(mktemp -d)" &&
 
 mkdir -p ~/.claude
 
-# Threads of a Claude project do not run the hooks of a repository. Whether they run these, which
-# are there before the session starts, is being tried: ~/tq-hooks.log says so.
+# Threads of a Claude project do not run the hooks of a repository, but they run these. They start
+# above their repositories, which --below is for: it trusts every repository in that folder.
+# A session that starts in a repository with hooks of its own gets the brief from those.
 [ -e ~/.claude/settings.json ] || cat > ~/.claude/settings.json <<'JSON'
 {
   "hooks": {
     "SessionStart": [{"hooks": [{"type": "command", "timeout": 10,
-      "command": "echo start >> ~/tq-hooks.log; tq hook session-start --harness claude-code --below"}]}],
+      "command": "grep -qs 'tq hook session-start' .claude/settings.json || tq hook session-start --harness claude-code --below"}]}],
     "Stop": [{"hooks": [{"type": "command", "timeout": 10,
-      "command": "echo stop >> ~/tq-hooks.log; tq hook stop --harness claude-code --below"}]}]
+      "command": "tq hook stop --harness claude-code --below"}]}]
   }
 }
 JSON
 
-# This file is read in every cloud session, so it does the job where hooks do not run.
+# This file is read in every cloud session.
 grep -qs 'tq prime' ~/.claude/CLAUDE.md || cat >> ~/.claude/CLAUDE.md <<'TEXT'
 In a repository with a file .tq.rules.toml: if no brief of unsorted leftovers is in context, run
 `tq prime` when you start. Note what is worth keeping and has no home yet with

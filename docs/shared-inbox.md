@@ -4,13 +4,13 @@ Without this, every computer has an inbox of its own, and what a cloud session n
 machine. With a server, all of them use one inbox: a note made anywhere is in the next brief
 everywhere. If you work on one computer, you do not need it.
 
-**Draft.** Steps 1 to 3 were followed on 2026-12-24, with a server on DigitalOcean and a Windows
-computer. Step 4, the cloud session, has not been tried yet.
+**What was tried** on 2026-12-24: a server on DigitalOcean, a Windows computer, and a thread of a Claude
+project in the cloud. Not tried yet: a Mac as the computer, and Codex in the cloud.
 
 You need:
 
 - a machine that is always on and can be reached over `https://`
-- tq on every computer that takes part, in a version that knows `tq serve --inbox`
+- tq v0.3.0 or newer on the server and on every computer that takes part
 
 ## Before you start: who can read what
 
@@ -24,9 +24,9 @@ an agent can still be misled by what it reads.
 
 ## 1. A machine and a name
 
-A small virtual machine is enough: tq and the proxy use less than 200 MB of memory. On DigitalOcean the
-smallest one cost $4.00 a month in December 2026, and daily backups $1.20. A container service without
-a lasting disk does not fit, because the inbox is a file.
+A small virtual machine is enough: tq and the proxy use less than 200 MB of memory. On DigitalOcean
+the smallest one cost $4.00 a month in December 2026, and daily backups $1.20. A container service
+without a lasting disk does not fit, because the inbox is a file.
 
 - Take Ubuntu, and switch on daily backups.
 - Let in ports 80 and 443 for everybody, and 22 (SSH) only for yourself.
@@ -121,20 +121,29 @@ shows it again.
 
 ## 4. Connect Claude's cloud sessions
 
-In the settings of your [cloud environment](https://code.claude.com/docs/en/cloud-environments):
+Make a [cloud environment](https://code.claude.com/docs/en/cloud-environments) of its own for this, and
+use it only for sessions whose repositories you chose yourself: tq trusts every repository there. Your
+other cloud sessions stay as they are.
 
-1. **Network secret:** the host `inbox.example.com`, the header `Authorization`, the prefix `Bearer` and a
-   key as the value. The key stays outside the machine, and the host is reachable with it.
-2. **Environment variable:** `TQ_SERVER=https://inbox.example.com`. Do not set `TQ_TOKEN`: everybody who
-   uses the environment could read it.
-3. **Setup script:** [deploy/claude-cloud-setup.sh](../deploy/claude-cloud-setup.sh), with the version of
-   tq that you want in its first line of code. It installs tq and tells the agent about it.
+1. At [claude.ai/code](https://claude.ai/code), start a new session, open the environment selector under
+   the message box and choose **New environment**:
+   - **Network access:** **Limited**, with **Allow package managers**, so that tq can be downloaded.
+   - **Environment variables:** `TQ_SERVER=https://inbox.example.com`. Do not add `TQ_TOKEN`: everybody
+     who uses the environment could read it.
+   - **Setup script:** the content of [claude-cloud-setup.sh](../deploy/claude-cloud-setup.sh). It installs
+     tq, sets up its reminders and tells the agent about it. There is no key in it.
+2. Save it and open it again. Under **Network secrets**, add one of the type **Bearer** for the website
+   `inbox.example.com`, with the header `Authorization`, the prefix `Bearer` and a key as the value. The
+   key stays outside the machine, and the host can be reached with it.
+3. Choose the environment for a session, or for a Claude project in its settings under **Environment**. It
+   counts for new sessions and threads.
 
-**Does tq remind the agent there?** A session that you start with one repository runs the hooks of
-that repository, so it gets the brief and the question at the end of a turn. A thread of a Claude
-project does [not run them](https://code.claude.com/docs/en/claude-projects). There the text above has
-to do, and an agent can forget it. Its notes reach the inbox all the same, and the next session on a
-computer shows them.
+A new session then opens with what lies in the inbox, and at the end of a turn the agent is asked once
+about what it noted. This works in the threads of a project too, although they
+[do not run the hooks of a repository](https://code.claude.com/docs/en/claude-projects).
+
+To use a newer tq, change the version and the checksum at the top of the script. To undo all this, choose
+another environment and take the key back.
 
 **Sending items home from there.** An entry in a file is safe once the session has committed and pushed
 it. GitHub Issues work for the repositories of the session. For another tool the agent needs a

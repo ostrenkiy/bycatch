@@ -23,6 +23,8 @@ has to be there before the version is tagged.
 - `tq hook ... --below` gives the brief and the question about leftovers to a session that starts in the
   folder above your repositories, as the threads of a Claude project do. It is meant for a cloud machine
   that holds only repositories you chose.
+- A guide for one inbox on a server of your own, for several computers and Claude's cloud sessions:
+  [docs/shared-inbox.md](docs/shared-inbox.md).
 
 ## v0.2.0 (2026-12-24)
 
