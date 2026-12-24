@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"database/sql"
+	_ "embed"
 	"errors"
 	"fmt"
 	"os"
@@ -110,8 +111,8 @@ func TestFileSettings(t *testing.T) {
 		rows.Scan(&name)
 		tables = append(tables, name)
 	}
-	if got := strings.Join(tables, " "); got != "item session_end" {
-		t.Errorf("tables %q, want the buffer's two and none of the store's", got)
+	if got := strings.Join(tables, " "); got != "item kept session_end" {
+		t.Errorf("tables %q, want the buffer's three and none of the store's", got)
 	}
 }
 
@@ -164,6 +165,95 @@ func TestFileThatIsNotABuffer(t *testing.T) {
 	defer nb.Close()
 	if _, err := nb.List(ctx); err == nil || !strings.Contains(err.Error(), "the buffer has schema version") {
 		t.Errorf("a newer buffer: %v", err)
+	}
+}
+
+//go:embed testdata/schema_1.sql
+var schema1 string
+
+// A buffer that was written before there were copies opens with everything in it: open and
+// waiting items, sorted ones, the records of sessions, and the ids, which go on from where
+// they were. testdata/schema_1.sql is the schema as the first release wrote it.
+func TestAVersion1BufferIsUpgraded(t *testing.T) {
+	ctx := context.Background()
+	path := newPath(t)
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	db, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(schema1 + `
+		INSERT INTO item (id, title, why, kind, actor, session, noted_at) VALUES (1, 'Tune the cache', 'p95 is over budget', 'task', 'claude-code', 's1', 1798000000);
+		INSERT INTO item (id, title, why, kind, waits, owner, done_when, target, answer, actor, session, noted_at, asked_at, failure, failed_at)
+			VALUES (2, 'Keep v1?', 'Two customers', 'question', 1, 'ana', 'dw', 'docs/x.md', 'yes', 'claude-code', 's1', 1798000001, 1798000002, 'no answer', 1798000003);
+		INSERT INTO item (id, kind, owner, actor, session, noted_at, outcome, pointer, sorted_at) VALUES (3, 'decision', 'ana', 'claude-code', 's1', 1798000004, 'sent', 'docs/decisions.md:3', 1798000005);
+		INSERT INTO item (id, actor, session, noted_at, outcome, sorted_at) VALUES (9, 'claude-code', 's1', 1798000006, 'dropped', 1798000007);
+		INSERT INTO session_end (session, actor, reason, ended_at, items_left) VALUES ('s1', 'claude-code', 'clear', 1798000008, 2);
+		PRAGMA user_version = 1`); err != nil {
+		t.Fatal(err)
+	}
+	dump := func(db *sql.DB, table string) string {
+		t.Helper()
+		rows, err := db.Query("SELECT * FROM " + table + " ORDER BY id")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer rows.Close()
+		names, _ := rows.Columns()
+		var out strings.Builder
+		for rows.Next() {
+			cells := make([]any, len(names))
+			for i := range cells {
+				cells[i] = new(any)
+			}
+			if err := rows.Scan(cells...); err != nil {
+				t.Fatal(err)
+			}
+			for i, c := range cells {
+				fmt.Fprintf(&out, "%s=%v ", names[i], *c.(*any))
+			}
+			out.WriteString("\n")
+		}
+		return out.String()
+	}
+	items, ends := dump(db, "item"), dump(db, "session_end")
+	db.Close()
+
+	b := buffer.Open(path)
+	list, err := b.List(ctx)
+	if err != nil || len(list) != 2 || list[0].Title != "Tune the cache" || list[1].Answer != "yes" || !list[1].Waits {
+		t.Fatalf("the list after the upgrade: %+v, %v", list, err)
+	}
+	if it, err := b.Get(ctx, 3); err != nil || it.Outcome != buffer.Sent || it.Pointer != "docs/decisions.md:3" || !it.KeptUntil.IsZero() {
+		t.Errorf("an item that was sent before the upgrade: %+v, %v", it, err)
+	}
+	if copies, err := b.Kept(ctx); err != nil || len(copies) != 0 {
+		t.Errorf("copies: %+v, %v", copies, err)
+	}
+	b.Close()
+
+	db, _ = sql.Open("sqlite", path)
+	if got := dump(db, "item"); got != items {
+		t.Errorf("the items after the upgrade:\n%s\nwant\n%s", got, items)
+	}
+	if got := dump(db, "session_end"); got != ends {
+		t.Errorf("the sessions after the upgrade:\n%s\nwant\n%s", got, ends)
+	}
+	db.Close()
+
+	b = buffer.Open(path)
+	defer b.Close()
+	it, err := b.Add(ctx, buffer.Note{Title: "One more", Actor: "a", Session: "s", At: buffertest.Start})
+	if err != nil || it.ID != 10 {
+		t.Errorf("the next item is %s (%v), want B-10", it.Ref, err)
+	}
+	if _, err := b.Sort(ctx, 1, buffer.Sorting{Outcome: buffer.Dropped, At: buffertest.Start, Keep: buffertest.Start.Add(time.Hour)}); err != nil {
+		t.Error(err)
+	}
+	if copies, err := b.Kept(ctx); err != nil || len(copies) != 1 || copies[0].Item.Title != "Tune the cache" {
+		t.Errorf("a copy in an upgraded buffer: %+v, %v", copies, err)
 	}
 }
 

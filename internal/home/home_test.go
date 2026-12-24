@@ -20,6 +20,33 @@ func whole() home.Item {
 	}
 }
 
+// One made-up home for each answer about when an item is safe.
+func TestFakesOfEverySafetyHoldToTheContract(t *testing.T) {
+	subject := hometest.Subject{
+		Item: func() home.Item {
+			return home.Item{Kind: "decision", Title: "Keep v1", Why: "Two customers.", Owner: "ana", Date: hometest.Day}
+		},
+		Read: func(t *testing.T, h home.Home, p home.Pointer) string {
+			it, _ := h.(interface {
+				At(home.Pointer) (home.Item, bool)
+			}).At(p)
+			return hometest.Text(it)
+		},
+		Entries: func(t *testing.T, h home.Home) int { return len(h.(interface{ Sent() []home.Item }).Sent()) },
+	}
+	t.Run("unknown", func(t *testing.T) {
+		s := subject
+		s.New = func(t *testing.T) home.Home { return &hometest.Fake{Unsure: true} }
+		hometest.Run(t, s)
+	})
+	t.Run("later", func(t *testing.T) {
+		s := subject
+		s.New = func(t *testing.T) home.Home { return &hometest.Loose{Now: map[home.Pointer]home.Standing{}} }
+		s.Lose = func(t *testing.T, h home.Home, p home.Pointer) { h.(*hometest.Loose).Now[p] = home.Lost }
+		hometest.Run(t, s)
+	})
+}
+
 // The suite itself, run against the home the other packages' tests send to: a contract
 // that nothing could pass would prove nothing about the adapters.
 func TestFakeHoldsToTheContract(t *testing.T) {

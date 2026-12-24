@@ -8,6 +8,7 @@ import (
 	"github.com/ostrenkiy/tq/internal/api"
 	"github.com/ostrenkiy/tq/internal/brand"
 	"github.com/ostrenkiy/tq/internal/buffer"
+	"github.com/ostrenkiy/tq/internal/home"
 	"github.com/ostrenkiy/tq/internal/rules"
 )
 
@@ -132,4 +133,101 @@ func TestStopRaisesAMissingHomeOnce(t *testing.T) {
 	a = w.agent()
 	w.note(a, "seven", "task")
 	check(a, "B-7 ", "")
+}
+
+// Where the two ways of not losing an item meet (keep.go). What the agent puts into a home
+// itself is kept for 14 days, since tq knows only the address: it never comes back by itself,
+// and a person or a session can take it back, whole.
+func TestAnItemInAHomeOfTheAgentsKeepsItsCopy(t *testing.T) {
+	n := newNet(t)
+	w := &world{t: t, buf: n.buf, rules: n.rules, now: testNow}
+	w.choose(rules.Choice{Kind: "task", Home: rules.HomeAgent, Place: "Linear, team Web"})
+	n.rules = w.rules
+	put := func() Result {
+		t.Helper()
+		l := n.loop()
+		e, err := l.Note(ctx, NoteArgs{Title: "Fix the login", Why: "It fails.", Kind: "task"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if r, err := l.Send(ctx, e.ID, SendArgs{Owner: "ana", DoneWhen: "50 runs pass"}); err != nil || r.Handoff == nil || !r.Item.KeptUntil.IsZero() || len(n.copies()) != 0 {
+			t.Fatalf("an item that is still in the buffer has no copy: %+v, %v", r, err)
+		}
+		r, err := l.Placed(ctx, e.ID, "https://linear.example.test/WEB-1", SendArgs{})
+		if err != nil || !r.Item.KeptUntil.Equal(testNow.Add(14*day)) {
+			t.Fatalf("placed: %+v, %v", r, err)
+		}
+		return r
+	}
+	first := put()
+	for _, d := range []time.Duration{day, 13 * day} {
+		if got := n.unsorted(n.after(d)); len(got) != 0 || len(n.copies()) != 1 {
+			t.Errorf("after %v the brief lists %+v; %d copies", d, got, len(n.copies()))
+		}
+	}
+	r, err := n.loop().Undo(ctx, first.Item.ID)
+	if err != nil || !r.Item.Open() || r.Item.Title != "Fix the login" || r.Item.Why != "It fails." || r.Item.Owner != "ana" || r.Item.DoneWhen != "50 runs pass" {
+		t.Errorf("taken back: %+v, %v", r, err)
+	}
+	// It can go the same way again with nothing said anew.
+	if r, err := n.loop().Send(ctx, first.Item.ID, SendArgs{}); err != nil || r.Handoff == nil {
+		t.Errorf("sent again: %+v, %v", r, err)
+	}
+	n.loop().Placed(ctx, first.Item.ID, "https://linear.example.test/WEB-2", SendArgs{})
+	if got := n.unsorted(n.after(30 * day)); len(got) != 0 || len(n.copies()) != 0 {
+		t.Errorf("after 30 days: %+v; %d copies", got, len(n.copies()))
+	}
+}
+
+// An item whose kind has no home was not sent: there is no copy of it, no time runs out for it,
+// and it is in the buffer for as long as it takes. A wrong drop of it is undone like any other.
+func TestAnUndecidedItemIsNeitherSentNorLost(t *testing.T) {
+	n := newNet(t)
+	w := &world{t: t, buf: n.buf, rules: n.rules, now: testNow}
+	w.use(rules.Preset())
+	n.rules = w.rules
+	l := n.loop()
+	e, err := l.Note(ctx, NoteArgs{Title: "Keep v1", Why: "Two customers.", Kind: "decision"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r, err := l.Send(ctx, e.ID, SendArgs{Owner: "ana"}); err != nil || r.Undecided == nil || r.Next != "" || r.Item.Outcome != "" || !r.Item.KeptUntil.IsZero() {
+		t.Fatalf("sent: %+v, %v", r, err)
+	}
+	for _, d := range []time.Duration{0, 10 * day, 60 * day} {
+		got := n.unsorted(n.after(d))
+		if len(got) != 1 || got[0].Title != "Keep v1" || got[0].Back != "" || got[0].Failure != "" || len(n.copies()) != 0 {
+			t.Errorf("after %v: %+v; %d copies", d, got, len(n.copies()))
+		}
+	}
+	n.now = testNow
+	if _, err := n.loop().Drop(ctx, e.ID); err != nil {
+		t.Fatal(err)
+	}
+	r, err := n.after(day).Undo(ctx, e.ID)
+	if err != nil || !r.Item.Open() || r.Item.Title != "Keep v1" || r.Item.Kind != "decision" {
+		t.Fatalf("a drop, undone: %+v, %v", r, err)
+	}
+
+	// Once a home is chosen the item is kept, or not, as that home says; what was sent there is
+	// not taken back, and what got lost there returns. Should its kind have no home by then,
+	// it waits for one again.
+	w.choose(rules.Choice{Kind: "decision", Home: rules.HomeMarkdown, Path: "docs/decisions.md"})
+	n.rules = w.rules
+	r, err = n.loop().Send(ctx, e.ID, SendArgs{})
+	if err != nil || r.Item.Outcome != buffer.Sent || r.Next == "" || r.Item.KeptUntil.IsZero() || len(n.copies()) != 1 {
+		t.Fatalf("sent after the choice: %+v, %v", r, err)
+	}
+	_, err = n.loop().Undo(ctx, e.ID)
+	fails(t, err, api.CodeConflict, "cannot be taken back")
+	w.use(rules.Preset())
+	undecided := w.rules
+	n.later.Now[home.Pointer(r.Item.Pointer)] = home.Lost
+	if got := n.unsorted(n.loop()); len(got) != 1 || got[0].Back == "" || got[0].Title != "Keep v1" {
+		t.Fatalf("the lost entry: %+v", got)
+	}
+	n.rules = undecided
+	if r, err := n.loop().Send(ctx, e.ID, SendArgs{}); err != nil || r.Undecided == nil || !r.Item.Open() {
+		t.Errorf("sent where there is no home any more: %+v, %v", r, err)
+	}
 }

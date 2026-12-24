@@ -7,7 +7,11 @@
 // here is specific to one project or to one tracker.
 package advise
 
-import "strings"
+import (
+	"strings"
+
+	"github.com/ostrenkiy/tq/internal/home"
+)
 
 // Ending is how an item ends in a home.
 type Ending int
@@ -30,37 +34,28 @@ const (
 	ReachJob                       // it loads when the job matches
 )
 
-// Safety is when an item that was added cannot get lost any more.
-type Safety int
-
-const (
-	SafeOnArrival Safety = iota // as soon as the home has it
-	SafeLater                   // once the change is on the main branch, which tq can check
-	SafeUnknown                 // tq cannot check
-)
-
 // Offer is what a class of homes offers.
 type Offer struct {
 	Name     string // the class, in words
 	Ends     Ending
 	Reaches  Reader
-	Branches bool   // every branch has a copy of its own, which changes and is reviewed with the code
-	OpenTo   string // who can read it
-	Safe     Safety
-	Together bool   // two branches or people can add at the same moment without a conflict
-	Asks     string // what a program can ask it later
+	Branches bool        // every branch has a copy of its own, which changes and is reviewed with the code
+	OpenTo   string      // who can read it
+	Safe     home.Safety // by its nature; of what the agent puts there itself, tq knows only the address
+	Together bool        // two branches or people can add at the same moment without a conflict
+	Asks     string      // what a program can ask it later
 }
 
 // The classes. A tool is judged by its class, whatever its name.
 var (
 	Tracker = Offer{Name: "an issue tracker", Ends: EndsByWork, Reaches: ReachLists | ReachPeople | ReachSearch,
-		OpenTo: "whoever has access to the tracker", Safe: SafeOnArrival, Together: true, Asks: "state, owner, labels, dates"}
+		OpenTo: "whoever has access to the tracker", Safe: home.OnArrival, Together: true, Asks: "state, owner, labels, dates"}
 	Wiki = Offer{Name: "a wiki", Ends: EndsByHand, Reaches: ReachPeople | ReachSearch,
-		OpenTo: "whoever has access to the wiki", Safe: SafeOnArrival, Together: true, Asks: "owner, last change"}
+		OpenTo: "whoever has access to the wiki", Safe: home.OnArrival, Together: true, Asks: "owner, last change"}
 	File = Offer{Name: "one file in the repository", Ends: EndsNever, Reaches: ReachCode, Branches: true,
-		OpenTo: "whoever has the repository", Safe: SafeLater, Asks: "the day and the owner in the entry"}
+		OpenTo: "whoever has the repository", Safe: home.Later, Asks: "the day and the owner in the entry"}
 	Folder = Offer{Name: "a folder with one file for each", Ends: EndsNever, Reaches: ReachCode, Branches: true,
-		OpenTo: "whoever has the repository", Safe: SafeLater, Together: true, Asks: "the day and the owner in the file"}
+		OpenTo: "whoever has the repository", Safe: home.Later, Together: true, Asks: "the day and the owner in the file"}
 )
 
 // Need is what a kind of item needs from its home.

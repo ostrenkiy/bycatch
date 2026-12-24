@@ -47,8 +47,9 @@ type Loop struct {
 	Rules  *rules.Rules
 	Buffer buffer.Buffer
 	Homes  Homes
-	Who    api.Meta  // who is calling
-	Now    time.Time // the time of the call
+	Files  home.Files // watches the files an agent put items into; nil when nothing does
+	Who    api.Meta   // who is calling
+	Now    time.Time  // the time of the call
 }
 
 // Entry is an item in the buffer as a list shows it.
@@ -81,8 +82,9 @@ type State struct {
 // AgeLimit is the age past which an unsorted item is flagged.
 func (s State) AgeLimit() time.Duration { return time.Duration(s.AgeLimitSeconds) * time.Second }
 
-// State reads the buffer.
+// State reads the buffer, once it was seen to that what got lost is in it again.
 func (l *Loop) State(ctx context.Context) (State, error) {
+	l.settle(ctx, 0)
 	items, err := l.Buffer.List(ctx)
 	if err != nil {
 		return State{}, err
@@ -199,11 +201,16 @@ type Result struct {
 	// it stays until the agent has put it into its home (homes.go).
 	Undecided *Undecided `json:"undecided,omitempty"`
 	Handoff   *Handoff   `json:"handoff,omitempty"`
+
+	// Next is what makes a sent item safe, in the words of a home where it is not yet.
+	Next string `json:"next,omitempty"`
 }
 
 // get reads an item for a sort. An item that is sorted already comes back with sorted
-// set; one that is not there is a not-found error.
+// set; one that is not there is a not-found error. An item that got lost where it was sent
+// is in the buffer again by then.
 func (l *Loop) get(ctx context.Context, id int64) (buffer.Item, error) {
+	l.settle(ctx, id)
 	it, err := l.Buffer.Get(ctx, id)
 	if errors.Is(err, buffer.ErrNotFound) {
 		return buffer.Item{}, api.Errorf(api.CodeNotFound, "there is no leftover %s", buffer.Ref(id)).
@@ -218,8 +225,11 @@ func gone(it buffer.Item, want string) (Result, error) {
 	if it.Outcome == want {
 		return Result{Item: it, Already: true}, nil
 	}
-	return Result{}, api.Errorf(api.CodeConflict, "%s left the buffer before: %s", it.Ref, left(it)).
-		Hint("%s lists what is still in the buffer", brand.Cmd("sort"))
+	e := api.Errorf(api.CodeConflict, "%s left the buffer before: %s", it.Ref, left(it))
+	if undoable(it) {
+		e.Hint("%s brings it back", brand.Cmd("sort", it.Ref, "--undo"))
+	}
+	return Result{}, e.Hint("%s lists what is still in the buffer", brand.Cmd("sort"))
 }
 
 // left says how an item left the buffer, in words.
@@ -293,7 +303,7 @@ func (l *Loop) close(ctx context.Context, id int64, outcome, pointer string) (Re
 	if err := l.guard(it, guardLeaves); err != nil {
 		return Result{}, err
 	}
-	sorted, err := l.Buffer.Sort(ctx, id, buffer.Sorting{Outcome: outcome, Pointer: pointer, At: l.Now})
+	sorted, err := l.Buffer.Sort(ctx, id, buffer.Sorting{Outcome: outcome, Pointer: pointer, At: l.Now, Keep: l.keepUntil()})
 	var before *buffer.SortedError
 	if errors.As(err, &before) {
 		// Another session sorted it in between.
@@ -495,14 +505,16 @@ func (l *Loop) Send(ctx context.Context, id int64, a SendArgs) (Result, error) {
 	if err != nil {
 		return Result{}, l.failed(ctx, it, k, home.AsError(err))
 	}
-	sorted, err := l.Buffer.Sort(ctx, id, buffer.Sorting{Outcome: buffer.Sent, Pointer: string(pointer), At: l.Now})
+	s := buffer.Sorting{Outcome: buffer.Sent, Pointer: string(pointer), At: l.Now}
+	next := l.keepSent(&s, h, out, pointer)
+	sorted, err := l.Buffer.Sort(ctx, id, s)
 	if err != nil {
 		// The home has the item and the buffer does not know it. Saying so is all that
 		// is left: a second send would make a second entry.
 		return Result{}, api.Errorf(api.CodeInternal, "%s went to %s, and the buffer could not record that: %v", it.Ref, pointer, err).
 			Hint("do not send it again: record where it went with %s", brand.Cmd("sort", it.Ref, "--placed", string(pointer)))
 	}
-	return Result{Item: sorted}, nil
+	return Result{Item: sorted, Next: next}, nil
 }
 
 // failed records a send that failed and returns the error a caller reads. The item
@@ -576,7 +588,7 @@ func (l *Loop) Placed(ctx context.Context, id int64, where string, a SendArgs) (
 	if err := l.placedFile(where); err != nil {
 		return Result{}, err
 	}
-	sorted, err := l.Buffer.Sort(ctx, id, buffer.Sorting{Outcome: buffer.Placed, Pointer: where, At: l.Now})
+	sorted, err := l.Buffer.Sort(ctx, id, buffer.Sorting{Outcome: buffer.Placed, Pointer: where, At: l.Now, Keep: l.keepUntil(), Trace: l.tracePlaced(where)})
 	if err != nil {
 		return Result{}, sortedSince(err)
 	}
@@ -586,8 +598,8 @@ func (l *Loop) Placed(ctx context.Context, id int64, where string, a SendArgs) (
 // placedFile checks a pointer that names a file of the repository: the file has to be
 // there. Whatever is no relative path (an address, a path elsewhere) is taken at its word.
 func (l *Loop) placedFile(where string) error {
-	file, _, _ := strings.Cut(where, "#")
-	if strings.Contains(file, "://") || filepath.IsAbs(file) || home.CheckPath(file) != "" || l.Rules.Root == "" {
+	file, ok := l.repositoryFile(where)
+	if !ok {
 		return nil
 	}
 	_, err := os.Stat(filepath.Join(l.Rules.Root, filepath.FromSlash(file)))
@@ -596,6 +608,15 @@ func (l *Loop) placedFile(where string) error {
 			Hint("put the item in its place first, then record the path of that file, relative to the repository root")
 	}
 	return nil
+}
+
+// repositoryFile is the file of the repository that a pointer names, if it names one.
+func (l *Loop) repositoryFile(where string) (file string, ok bool) {
+	file, _, _ = strings.Cut(where, "#")
+	if strings.Contains(file, "://") || filepath.IsAbs(file) || home.CheckPath(file) != "" || l.Rules.Root == "" {
+		return "", false
+	}
+	return file, true
 }
 
 // Answer records what a person answered to an item that waits for one. The item is in

@@ -760,7 +760,8 @@ outside every working tree. The data directory is `TQ_DATA_DIR` if set, else
 On Windows it is `%USERPROFILE%\.local\share\tq`.
 `TQ_DATA_DIR` and `HOME` must be absolute paths. The project directory (mode 0700) also
 holds the `attached` record and, on the loop, `buffer.db`: the leftovers, which `tq export` does
-not include. Once an item is sorted, the buffer keeps only what became of it.
+not include. Once an item is sorted, the buffer keeps only what became of it, and for up to
+14 days a copy of its text where the sort may turn out wrong.
 
 **Export.** `tq export` prints everything as one JSON document: tasks with their criteria,
 tags, links and notes, questions, lessons and the event log.

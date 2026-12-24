@@ -891,6 +891,8 @@ The buffer:
 - **Sorting takes the text away.** What stays of a sorted item is its kind, owner,
   outcome, pointer and times: the home has the content, and no history is kept.
 - **An item is sorted once**, and the same sort again says "already" and changes nothing.
+- **For a while a copy of the text stays behind** (issue 14, below), which is not history: it goes
+  as soon as the home has the item for certain.
 - **The buffer's file is held to the attach rule of the store** (`project.Admit`): it is
   a local file of the project, and a clone that only knows the project's name gets
   neither.
@@ -972,6 +974,45 @@ An issue's type and its day (issue 29, 2026-12-24):
   address. A mark in the text of the issue would find changed ones too, but it would stand
   in every issue for the sake of a rare case. `gh issue create` asks nothing first, so there
   the hint stays.
+
+A copy until an item is safe (issue 14, 2026-12-24):
+
+- **tq keeps the text of a sorted item for up to 14 days, and a lost entry comes back into the
+  brief** (owner, 2026-12-24). Until then a sort erased the text at once. An entry in a file was
+  lost with a worktree that was deleted before a commit, and tq still said "sent". It was so for
+  every kind that goes to a file, and a wrong `--drop` could not be taken back. The buffer still
+  keeps no history: it holds things "for hours or days, not months" (master doc).
+- **The loop goes by what a home says of itself, not by which home it is.** That is the direction
+  the owner gave for homes on the same day (issue 28, and "GitHub Issues is not the default home
+  for everybody", issue 17). There are three answers: safe on arrival, safe later, and "cannot
+  tell". What cannot tell never brings an item back, because a false return costs trust in the
+  brief each time. A new home has to answer, and `hometest` holds it to its answer.
+
+What follows was chosen while building, not by the owner:
+
+- **A text is safe once it stands in a second working tree.** Only a commit carries it there. The
+  question "has it reached the main branch?" would need Git's objects or git itself, and tq reads
+  Git's files only. The price is a branch made from another unmerged one: if both are thrown away,
+  the entry is lost.
+- **"Nothing was committed" is read from Git's logs as well as from the branch.** The branch alone
+  misleads: whoever sends on `main`, then runs `git switch -c` and commits there, leaves `main`
+  where it was, and the entry would have come back although it was committed.
+- **What may only be on its way gets `age_limit` to turn up**, 3 days, counted from the first time it
+  was missed. A branch is often merged and its worktree deleted before the main checkout is pulled.
+- **After 14 days a copy goes also when nobody could tell**, for example when the disk was away all
+  that time. The choice that the owner made says that it goes then.
+- **`--done` and `--placed` can be undone too**, not only `--drop`: the same slip is as easy there.
+- **`buffer.db` goes to version 2 with one new table**, and the first command of the new build does
+  that. An older build then refuses the file, so there is no way back to it; the other way, a table
+  without a new number, would have let an older build go on erasing at once and not say so. The
+  steps are a list in `store.File`, one for each version, and a new file takes them all, so a new
+  buffer and an upgraded one cannot differ.
+- **A newer file is no longer said to be in the way.** The old message for an unknown version told
+  the reader to move the file aside and start empty, which for real data is the wrong advice.
+- **The skill no longer says that a task becomes an issue or a decision goes to a file.** The rules
+  file decides that. Its room went to a sentence that holds for any home: do what the answer to a
+  send says makes the item safe.
+- **Two branches that each add an entry to one file still clash.** That part of issue 14 is open.
 
 The brief and the hooks:
 
@@ -1153,6 +1194,9 @@ trust.
   Owner: ostrenkiy
 - **2026-12-24 · Issues are sorted by GitHub's type and status, and one label says what those cannot**
   ostrenkiy asked for labels that support the system, and then pointed to GitHub's types and fields. An issue has exactly one type, as an item has one kind, and its status moves by itself when a pull request is linked, so nobody has to keep it right. Labels that said the same by hand are gone again: task and next after an hour, and idea once tq could set the type itself (issue 29). What is left is needs-decision, for what waits for the owner. Blocked is a link. AGENTS.md tells agents how to use this, and the trial's baseline notes what that adds to every session.
+  Owner: ostrenkiy
+- **2026-12-24 · tq v1 gets a shared inbox on a server that people run themselves**
+  Decided by ostrenkiy on 2026-12-24. Cloud sessions have no lasting disk, so what they note is lost, and two computers do not see each other's notes. The server holds only the inbox; sessions still send items home themselves, so it needs no access to code or trackers and ties tq to no provider. The local inbox stays the default. v1 ships later for it, and somebody has to run a small server. Not chosen: a local v1 with the server right after, notes kept on GitHub, and a paid hosted server from the start; a hosted version is not part of v1. This replaces the choice of slice one that the loop is off while TQ_SERVER is set, once it is built. Plan: docs/shared-inbox-plan.md. Issue 36.
   Owner: ostrenkiy
 - **2026-12-24 · GitHub Issues is not the default home for everybody; tq init sets up the homes with the person**
   Decided by ostrenkiy on 2026-12-24. People keep their work in other tools, such as Linear, and leaning on GitHub Issues would be bad for the product: tq is a flexible layer between the trackers, knowledge bases and other tools a project already uses. This repository keeps GitHub Issues for its own tasks and ideas. That tq also becomes independent of source control providers was raised as a likely direction and is not decided. Still open is how init asks, and what happens when nobody answers (issue 19). Until that is built, the rules file of a new repository still sends tasks to GitHub Issues.
