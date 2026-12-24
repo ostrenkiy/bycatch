@@ -46,11 +46,14 @@ person can change them. What makes a home fit is in
 
 ## Install
 
-1. **Once per machine.** You need Go 1.27, and `gh`, signed in, if a kind is to go to GitHub Issues.
-   In a checkout of this repository run `make build` and copy
-   `bin/tq` to a directory on the PATH that Claude Code starts with. On Windows, where there is no
-   `make`, run `go build -o tq.exe ./cmd/tq` and copy `tq.exe`; the hooks need Git Bash there.
-2. **Once per repository.** At its top run `tq init`, choose where things go, and commit. Then start Claude Code there and accept the prompt to trust the folder.
+1. **Once per machine.** Take the download for your system and run the installer in it:
+   [getting started](docs/getting-started.md) has the steps, and what to expect in the first session.
+   From a checkout, with Go 1.27: `make build`, then copy `bin/tq` to a directory on the PATH that
+   Claude Code or Codex starts with. On Windows, where there is no `make`, run
+   `go build -o tq.exe ./cmd/tq`; the hooks need Git Bash there. `gh`, signed in, is needed only if a
+   kind is to go to GitHub Issues.
+2. **Once per repository.** At its top run `tq init`, choose where things go, and commit. Then start
+   Claude Code there and accept the prompt to trust the folder.
 3. **If you want no prompt for each sort**, add `"Bash(tq sort *)"` to `permissions.allow` in
    `.claude/settings.local.json`. `init` leaves that to you, because a sort can put
    an item where others read it, such as on GitHub.

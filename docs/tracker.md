@@ -907,6 +907,7 @@ session-start hook.
 | `make eval` | the duplicate-check eval |
 | `make bench` | the 10,000-task latency benchmark |
 | `make cross` | static binaries for linux/amd64, linux/arm64, darwin/amd64, darwin/arm64 and windows/amd64 in `dist/` |
+| `go run ./release -version v0.1.0` | the downloads, with checksums, in `dist/release/`; `release/try.sh` installs one in a home of its own and follows the guide |
 | `make plugin` | regenerate `plugin/` from the templates `tq init` uses |
 | `make check` | `test`, `cross`, `eval` and `bench`: the full final check |
 
@@ -916,7 +917,8 @@ with `-short` the benchmark is skipped.
 On Windows there is no `make`: run the `go` commands the targets stand for, with
 `CGO_ENABLED=0`, for example `go test ./internal/... -count=1` and
 `go test ./test/scenario/... -count=1`. `.github/workflows/test.yml` runs `vet`, the format
-check and both of those on Linux and on Windows for every pull request. The timing tests
+check and both of those on Linux and on Windows for every pull request, and on macOS too once a change
+is on `main` and for releases. The timing tests
 hold medians set on a developer's laptop; on a slower machine `TQ_TEST_TIMING_FACTOR=2`
 (any whole number) widens them by that factor.
 

@@ -1102,6 +1102,34 @@ What v1 keeps:
   buffer, the rules, the loop, the home contract and the Markdown adapter to what the
   core is held to.
 
+## Downloads
+
+For the test with friends (issue 39), while the repository is private. Decided by ostrenkiy on
+2026-12-24: the files are sent to friends by hand, with no second repository for them; the name
+stays for the test. Most of the friends use a Mac, and about half of them Codex. The rest was chosen
+while building:
+
+- **One download for every Mac.** Whoever sends a file by hand would have to ask which processor the
+  other person has. `release` joins the two builds into a universal program itself, because Apple's
+  `lipo` exists only on a Mac. The price is 14 MB where one build is 7.
+- **A zip for the Mac, not a `.tar.gz`.** Safari takes the `.gz` off by itself, and the command in the
+  guide would then fail.
+- **The installer is a script beside the program.** It copies one file to `~/.local/bin`, where Claude
+  Code's own installer puts `claude`. On Windows it also adds that folder to the person's PATH; on
+  the other systems it prints the line, since that file belongs to the person.
+- **It takes the quarantine mark off the copy it installs, and says so.** tq is not signed with Apple,
+  and macOS does not start a marked program that is not. Starting the installer by name is the
+  person's word for it. Signed and notarized downloads would end the need; that takes the owner's
+  own membership in Apple's developer programme.
+- **It tries the new program before it replaces the old one**, so that a download that does not start
+  leaves a working tq in place.
+- **It does not copy the inbox.** The guide says how, because an older tq refuses an inbox that a newer
+  one has opened, and a copy made while sessions run might not be whole.
+- **macOS in the tests runs on `main` and for releases, not for every pull request**: a minute there
+  costs about ten times one on Linux.
+- **A tag publishes a release in this repository.** It is as private as the repository is, and would
+  become public with it.
+
 ## Dependencies
 
 `modernc.org/sqlite` (BSD-3-Clause), `github.com/spf13/pflag` (BSD-3-Clause),

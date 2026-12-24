@@ -70,8 +70,9 @@ var importsNetworkFiles = []string{
 // that import os/exec: the test harness, which builds the binary and runs it; the
 // corpus runner, a program of its own that clones public repositories with git and is
 // no part of the binary; and the GitHub adapter, the one package of the binary that
-// starts a process, the GitHub command-line program.
-var importsProcessDirs = []string{"corpus/run", "internal/home/github", "internal/tqtest"}
+// starts a process, the GitHub command-line program. `release` packs the downloads: it
+// starts the go tool and is no part of the binary either.
+var importsProcessDirs = []string{"corpus/run", "internal/home/github", "internal/tqtest", "release"}
 
 // importsProcessShipped is the one of them that is part of the binary.
 const importsProcessShipped = "internal/home/github"
