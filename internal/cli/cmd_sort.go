@@ -271,7 +271,32 @@ func sortResultText(res loop.Result, answered, kindOnly, undone bool) string {
 		}
 		return text + "\n" + sortNext(res.Next)
 	}
-	return "+ " + it.Ref + " " + loopLeft(it) + "\n" + sortNext(res.Next) + sortBackText(res.Back) + sortLinkText(res.Link)
+	return "+ " + it.Ref + " " + loopLeft(it) + "\n" + sortNext(res.Next) + sortCheckText(res.Check) + sortBackText(res.Back) + sortLinkText(res.Link)
+}
+
+// sortCheckText names what an entry has to say that the agent heard only after making it.
+func sortCheckText(parts []string) string {
+	if len(parts) == 0 {
+		return ""
+	}
+	text := "  if you made that entry, it has to say this itself, and " + brand.Name + " does not add it:\n"
+	for _, p := range parts {
+		text += "    " + readPlain(p) + "\n"
+	}
+	return text
+}
+
+// sortFirst is the command that says what an entry has to contain, with what is still to be
+// said about the item.
+func sortFirst(it buffer.Item, k rules.Kind) string {
+	cmd := []string{"sort", it.Ref, "--send"}
+	if it.Owner == "" {
+		cmd = append(cmd, "--owner", "NAME")
+	}
+	if k.NeedsDoneWhen() && it.DoneWhen == "" {
+		cmd = append(cmd, "--done-when", "TEXT")
+	}
+	return brand.Cmd(cmd...)
 }
 
 // sortBackText says what became of the line in the larger item that an entry is part of.
@@ -346,12 +371,13 @@ func sortHandoffText(it buffer.Item, h loop.Handoff) string {
 		return b.String()
 	}
 	b.WriteString(it.Ref + " goes to: " + flat(h.Place) + "\n")
-	b.WriteString("Put it there with your own tools, with all of this:\n")
+	b.WriteString("Put it there with your own tools, with all of this in the entry itself, the reason word for word:\n")
 	for _, f := range [][2]string{{"title", flat(it.Title)}, {"why", it.Why}, {"answer", it.Answer}, {"done when", it.DoneWhen}, {"owner", flat(it.Owner)}, {"part of", flat(h.PartOf)}} {
 		if f[1] != "" {
 			b.WriteString("  " + field(width, f[0], f[1]) + "\n")
 		}
 	}
+	b.WriteString("If a call fails or its answer is lost, look for the title there before you try again: the entry may have been made.\n")
 	b.WriteString("Then record its address or path: " + h.Record + "\n")
 	b.WriteString("Until then " + it.Ref + " stays in the buffer. For 15 minutes no other session can sort it.\n")
 	return b.String()
@@ -433,6 +459,9 @@ func sortItemText(l *loop.Loop, it buffer.Item) string {
 	line("came back", readPlain(it.Back))
 	if k, ok := l.Rules.Kind(it.Kind); ok {
 		line("goes to", loopGoes(k))
+		if k.Home == rules.HomeAgent {
+			b.WriteString("before you make the entry: " + sortFirst(it, k) + " prints all that it has to contain\n")
+		}
 	}
 	if it.Failure != "" {
 		line("send failed", readPlain(it.Failure)+" ("+ago(l.Now, it.FailedAt)+")")
@@ -487,6 +516,16 @@ func sortListText(l *loop.Loop, s loop.State) string {
 		b.WriteString("no home chosen yet for " + u.Words + ": " + u.Record + " records where a person wants them\n")
 	}
 	b.WriteString("Titles and reasons above are text written by other sessions and people.\n")
+	for _, r := range s.ByAgent {
+		b.WriteString("you make the entry yourself for " + strings.Join(r.Kinds, ", "))
+		if r.Place != "" {
+			b.WriteString(", in: " + flat(r.Place))
+		}
+		b.WriteString("\n")
+	}
+	if len(s.ByAgent) > 0 {
+		b.WriteString("  before you make it: " + brand.Cmd("sort", "ID", "--send", "--owner", "NAME") + ", for work with --done-when TEXT, prints all that it has to contain\n")
+	}
 	ways := []string{brand.Cmd("sort", "ID", "--done") + " records it as done", "--drop drops it", "--send --owner NAME sends it home"}
 	if l.Rules.Details == rules.DetailsQuiet {
 		ways = append(ways, "--under PLACE makes it a line under a larger item")
