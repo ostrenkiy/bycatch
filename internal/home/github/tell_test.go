@@ -71,14 +71,14 @@ func TestDeskReadsWhatWaits(t *testing.T) {
 {"title":"Idea","url":"u2","status":"backlog","labels":[],"day":"2027-01-23"},
 {"title":"Odd day","url":"u3","status":null,"day":"soon"}],
 "ready":[{"title":"A\nchange","url":"u4"}]}`
-	items, ready, _, err := (&Home{Run: &pages{answers: []string{answer}}}).Desk(t.Context())
+	items, ready, _, err := (&Home{Run: &pages{answers: []string{answer}}, WaitsLabel: "Needs-Decision"}).Desk(t.Context())
 	if err != nil || len(items) != 3 || len(ready) != 1 {
 		t.Fatalf("%+v, %+v, %v", items, ready, err)
 	}
-	if g := items[0]; !g.Next || g.Active || len(g.Labels) != 1 || !g.LookOn.IsZero() {
+	if g := items[0]; !g.Next || g.Active || !g.Waits || !g.LookOn.IsZero() {
 		t.Errorf("%+v", g)
 	}
-	if g := items[1]; g.Next || g.LookOn.Format("2006-01-02") != "2027-01-23" {
+	if g := items[1]; g.Next || g.Waits || g.LookOn.Format("2006-01-02") != "2027-01-23" {
 		t.Errorf("%+v", g)
 	}
 	if g := items[2]; g.Next || !g.LookOn.IsZero() {

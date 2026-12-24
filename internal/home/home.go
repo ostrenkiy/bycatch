@@ -193,8 +193,8 @@ type Told struct {
 	DoneWhen string    `json:"done_when,omitempty"` // where it stands apart from the text
 	Active   bool      `json:"active,omitempty"`    // somebody is at it
 	Next     bool      `json:"next,omitempty"`      // a person marked it as what comes next, where the home has such a mark
-	Labels   []string  `json:"labels,omitempty"`
-	LookOn   time.Time `json:"look_on,omitzero"` // the day somebody looks at it again
+	Waits    bool      `json:"waits,omitempty"`     // part of it is for a person to decide, where the home has such a mark
+	LookOn   time.Time `json:"look_on,omitzero"`    // the day somebody looks at it again
 	Created  time.Time `json:"created,omitzero"`
 	Updated  time.Time `json:"updated,omitzero"` // zero where the home does not know
 	Kind     string    `json:"kind,omitempty"`   // of the rules file, where the item says it

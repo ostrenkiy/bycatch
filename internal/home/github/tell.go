@@ -4,7 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/ostrenkiy/tq/internal/home"
@@ -27,6 +29,11 @@ const (
 	statusPlanned = "planned"
 	statusStarted = "started"
 )
+
+// waits reports whether the labels of an issue say that it waits for a person.
+func (h *Home) waits(labels []string) bool {
+	return h.WaitsLabel != "" && slices.ContainsFunc(labels, func(l string) bool { return strings.EqualFold(l, h.WaitsLabel) })
+}
 
 // Tell implements home.Teller: the open issues, newest first. It asks by REST alone, which also
 // Claude's cloud sessions let through.
@@ -73,7 +80,7 @@ func (h *Home) Desk(ctx context.Context) ([]home.Told, []home.Entry, []string, e
 			items = append(items, home.Told{
 				Entry: home.Entry{Title: oneLine(is.Title), Pointer: home.Pointer(is.URL)},
 				Text:  text, Kind: kind, Type: is.Type, Active: is.Status == statusStarted, Next: is.Status == statusPlanned,
-				Labels: is.Labels, LookOn: day,
+				Waits: h.waits(is.Labels), LookOn: day,
 				Created: is.Created, Updated: is.Updated,
 			})
 		}
