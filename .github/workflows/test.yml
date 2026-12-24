@@ -1,17 +1,39 @@
-# The whole suite on Linux and on Windows, for every pull request and for main.
-# macOS is where tq is developed and is not run here.
+# A pull request gets a short run on Linux. The whole suite runs on Linux, Windows and macOS
+# once a week and on request, for example before a release or for a change that is about
+# one system:
+#
+#   gh workflow run test.yml --ref BRANCH -f system=macos-latest
+#
+# The reason is the price. In a private repository a Linux minute costs $0.006, a Windows
+# minute $0.010 and a macOS minute $0.062, and the tests are run on the machine a change is
+# made on before it is pushed (DECISIONS, "What runs on GitHub"). A merge is not run again:
+# a pull request is tested as merged with main.
 name: test
 
 on:
-  push:
-    branches: [main]
   pull_request:
+    # Documents alone start no run, except the ones that tests read.
+    paths:
+      - "**"
+      - "!*.md"
+      - "!docs/**"
+      - AGENTS.md
+      - docs/DESIGN.md
+  schedule:
+    - cron: "17 4 * * 1"
+  workflow_dispatch:
+    inputs:
+      system:
+        description: Where to run the whole suite
+        type: choice
+        default: all
+        options: [all, ubuntu-latest, windows-latest, macos-latest]
 
 permissions:
   contents: read
 
 concurrency:
-  group: test-${{ github.ref }}
+  group: test-${{ github.event_name }}-${{ inputs.system }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -22,13 +44,19 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        os: >-
+          ${{ fromJSON(
+            github.event_name == 'pull_request' && '["ubuntu-latest"]'
+            || (inputs.system || 'all') == 'all' && '["ubuntu-latest", "windows-latest", "macos-latest"]'
+            || format('["{0}"]', inputs.system)) }}
     env:
       CGO_ENABLED: "0"
       # The timing tests hold medians that were set on a developer's laptop. A shared
       # runner is several times slower and uneven, so the limits are widened here; a
       # query that got an order of magnitude slower still fails.
       TQ_TEST_TIMING_FACTOR: "5"
+      # -short leaves out the timing tests and the long random and concurrent ones.
+      SHORT: ${{ github.event_name == 'pull_request' }}
     steps:
       # Actions are named by commit, so that a tag moved later cannot change what runs.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -48,14 +76,18 @@ jobs:
         run: go mod download
       - name: Vet
         run: go vet ./...
+      # Compiles everything, the tests included, for the systems this run does not start.
+      - name: Vet for Windows and macOS
+        if: github.event_name == 'pull_request'
+        run: GOOS=windows go vet ./... && GOOS=darwin GOARCH=arm64 go vet ./...
       - name: Format
         shell: bash
         run: test -z "$(gofmt -l .)" || (gofmt -l . && echo 'run gofmt -w on the files above' && exit 1)
       # Go ends a package's tests after ten minutes unless told otherwise. The ranker's
       # tests take two and a half on a developer's machine, and a runner is slower.
       - name: Unit tests
-        run: go test ./internal/... -count=1 -timeout 20m
+        run: go test ./internal/... -count=1 -short=${{ env.SHORT }} -timeout 20m
       # Before the time zone was set above, runs on windows-latest took from five to more than
       # Go's ten minutes. On ubuntu-latest they take under two.
       - name: Scenario tests
-        run: go test ./test/scenario/... -count=1 -timeout 20m
+        run: go test ./test/scenario/... -count=1 -short=${{ env.SHORT }} -timeout 20m
