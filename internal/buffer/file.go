@@ -260,8 +260,12 @@ func (b *file) Sort(ctx context.Context, id int64, s Sorting) (it Item, err erro
 		return Item{}, ErrNotFound
 	}
 	err = st.Write(ctx, func(tx store.Tx) error {
-		if _, err := inBuffer(ctx, tx, id); err != nil {
+		was, err := inBuffer(ctx, tx, id)
+		if err != nil {
 			return err
+		}
+		if s.NotWaiting && was.Waits {
+			return ErrWaits
 		}
 		// The text goes: its home has it now, or nobody wanted it. Where that is not
 		// certain yet, a copy stays behind for a while.

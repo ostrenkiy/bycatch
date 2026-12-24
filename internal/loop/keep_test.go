@@ -235,6 +235,20 @@ func TestAHomeThatIsSafeLater(t *testing.T) {
 		becomes(n, r, home.Safe)
 		gone(t, n, n.after(3*day), 0)
 	})
+	t.Run("it turns up after somebody made it a question: only a person takes that away", func(t *testing.T) {
+		n, r := start(t)
+		becomes(n, r, home.Lost)
+		back(t, n, r, n.after(day))
+		if _, err := n.loop().SetKind(ctx, r.Item.ID, "question"); err != nil {
+			t.Fatal(err)
+		}
+		for _, s := range []home.Standing{home.Stands, home.Safe} {
+			becomes(n, r, s)
+			if s, err := n.after(2 * day).State(ctx); err != nil || len(s.Waiting) != 1 || s.Waiting[0].Title == "" {
+				t.Errorf("the question is not in the buffer any more: %+v, %v", s, err)
+			}
+		}
+	})
 	t.Run("a second send of an item that turned up makes no second entry", func(t *testing.T) {
 		n, r := start(t)
 		becomes(n, r, home.Lost)
@@ -345,6 +359,33 @@ func TestAnItemPlacedByHand(t *testing.T) {
 	got := n.unsorted(n.after(2 * day))
 	if len(got) != 1 || got[0].Ref != file.Ref || got[0].Back != "it was placed in AGENTS.md#Rules on 2026-12-22, and is not there any more" {
 		t.Errorf("the brief lists %+v, want %s", got, file.Ref)
+	}
+}
+
+// A hand-placed item is looked for whatever its kind is by now. One that came back and was made
+// a question does not leave because its file turned up: only a person's word takes it out.
+func TestAPlacedItemThatBecameAQuestionStays(t *testing.T) {
+	n := newNet(t)
+	if err := os.WriteFile(filepath.Join(n.rules.Root, "AGENTS.md"), []byte("# Agents\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	e, err := n.loop().Note(ctx, NoteArgs{Title: "Run the linter", Why: "x", Kind: "rule"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := n.loop().Placed(ctx, e.ID, "AGENTS.md", SendArgs{Owner: "ana"}); err != nil {
+		t.Fatal(err)
+	}
+	n.files.now["AGENTS.md"] = home.Lost
+	if got := n.unsorted(n.after(day)); len(got) != 1 {
+		t.Fatalf("the brief lists %+v", got)
+	}
+	if _, err := n.loop().SetKind(ctx, e.ID, "question"); err != nil {
+		t.Fatal(err)
+	}
+	n.files.now["AGENTS.md"] = home.Stands
+	if s, err := n.after(2 * day).State(ctx); err != nil || len(s.Waiting) != 1 || s.Waiting[0].Title != "Run the linter" {
+		t.Errorf("the question is not in the buffer any more: %+v, %v", s, err)
 	}
 }
 

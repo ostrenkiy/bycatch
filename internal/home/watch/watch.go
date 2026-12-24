@@ -91,7 +91,7 @@ func Look(root string, traces []string) []home.Standing {
 type looker struct {
 	here  string // the common directory of the caller's repository
 	files map[string]content
-	trees map[string][]string
+	trees map[string][]string // by where a text was put: the directories to look in
 }
 
 type found int
@@ -161,22 +161,23 @@ func (l *looker) others(t trace) []string {
 	if t.In == nil {
 		return nil
 	}
-	var dirs []string
-	for _, common := range []string{l.here, t.In.Common} {
-		if common == "" || (common == l.here && len(dirs) > 0) {
-			continue
-		}
-		tops, ok := l.trees[common]
-		if !ok {
-			tops = project.Checkouts(common)
-			l.trees[common] = tops
-		}
-		for _, top := range tops {
+	key := t.Dir + "\x00" + t.In.Common
+	dirs, ok := l.trees[key]
+	if ok {
+		return dirs
+	}
+	repositories := []string{t.In.Common}
+	if l.here != "" && l.here != t.In.Common {
+		repositories = append(repositories, l.here)
+	}
+	for _, common := range repositories {
+		for _, top := range project.Checkouts(common) {
 			if dir := filepath.Join(top, filepath.FromSlash(t.Sub)); !same(dir, t.Dir) {
 				dirs = append(dirs, dir)
 			}
 		}
 	}
+	l.trees[key] = dirs
 	return dirs
 }
 

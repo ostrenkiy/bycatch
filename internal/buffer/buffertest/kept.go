@@ -135,6 +135,30 @@ func runKept(t *testing.T, fresh func(*testing.T) buffer.Buffer, add func(*testi
 		}
 	})
 
+	t.Run("a sort that nobody asked for leaves what waits for a person", func(t *testing.T) {
+		b := fresh(t)
+		it := add(t, b, "Keep v1?", "sess-a")
+		waits := true
+		was, err := b.Update(ctx, it.ID, buffer.Change{Waits: &waits})
+		if err != nil {
+			t.Fatal(err)
+		}
+		s := buffer.Sorting{Outcome: buffer.Sent, At: Start, NotWaiting: true, Keep: until}
+		if _, err := b.Sort(ctx, it.ID, s); !errors.Is(err, buffer.ErrWaits) {
+			t.Errorf("sorted: %v, want ErrWaits", err)
+		}
+		if got, err := b.Get(ctx, it.ID); err != nil || got != was || len(copies(t, b)) != 0 {
+			t.Errorf("the item: %+v, %v", got, err)
+		}
+		waits = false
+		if _, err := b.Update(ctx, it.ID, buffer.Change{Waits: &waits}); err != nil {
+			t.Fatal(err)
+		}
+		if got, err := b.Sort(ctx, it.ID, s); err != nil || got.Open() {
+			t.Errorf("an item that does not wait: %+v, %v", got, err)
+		}
+	})
+
 	t.Run("a copy remembers when its item was missed", func(t *testing.T) {
 		b := fresh(t)
 		sorted(t, b)

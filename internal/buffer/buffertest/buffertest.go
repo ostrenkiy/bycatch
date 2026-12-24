@@ -575,6 +575,9 @@ func (m *Memory) Sort(_ context.Context, id int64, s buffer.Sorting) (buffer.Ite
 	if !it.Open() {
 		return buffer.Item{}, &buffer.SortedError{Item: *it}
 	}
+	if s.NotWaiting && it.Waits {
+		return buffer.Item{}, buffer.ErrWaits
+	}
 	m.kept = slices.DeleteFunc(m.kept, func(k buffer.Kept) bool { return k.Item.ID == id })
 	if !s.Keep.IsZero() {
 		m.last++

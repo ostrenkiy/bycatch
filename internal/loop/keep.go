@@ -118,12 +118,13 @@ func (l *Loop) settleKept(ctx context.Context, k buffer.Kept, s home.Standing) {
 
 // settleBack is settle for an item that came back because it was not to be found. Should it
 // turn up after all, it leaves the buffer again, sorted as it was: sending it once more would
-// put it into its home twice.
+// put it into its home twice. One that waits for a person by now stays: nobody but them takes
+// it out (guard).
 func (l *Loop) settleBack(ctx context.Context, k buffer.Kept, s home.Standing) {
 	if s != home.Safe && s != home.Stands {
 		return
 	}
-	again := buffer.Sorting{Outcome: k.Item.Outcome, Pointer: k.Item.Pointer, At: k.Item.SortedAt}
+	again := buffer.Sorting{Outcome: k.Item.Outcome, Pointer: k.Item.Pointer, At: k.Item.SortedAt, NotWaiting: true}
 	if s == home.Stands && l.Now.Before(k.Until) {
 		again.Keep, again.Trace = k.Until, k.Trace
 	}

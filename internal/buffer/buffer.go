@@ -143,6 +143,10 @@ type Sorting struct {
 	// it went.
 	Keep  time.Time
 	Trace string
+
+	// NotWaiting refuses, with ErrWaits, an item that waits for a person: for a sort that
+	// nobody asked for. It is looked at in the step that sorts, so nothing comes between.
+	NotWaiting bool
 }
 
 // Kept is the copy of an item that was sorted.
@@ -225,6 +229,9 @@ var ErrNotFound = errors.New("no such item in the buffer")
 
 // ErrNotKept is the error for a copy that is not there, or that was restored already.
 var ErrNotKept = errors.New("no such copy in the buffer")
+
+// ErrWaits is the error of a sort with NotWaiting for an item that waits for a person.
+var ErrWaits = errors.New("the item waits for a person")
 
 // SortedError is the error of sorting or changing an item that left the buffer before.
 type SortedError struct {
