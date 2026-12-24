@@ -1,7 +1,8 @@
 #!/bin/sh
 # Installs tq with Homebrew from a tap of its own on this computer, checks it, and takes all of it
 # out again. The formula is made keg-only for this, so `tq` in your terminal and in running
-# sessions stays the one you have.
+# sessions stays the one you have. What stays behind: the Ruby gems that `brew style` and
+# `brew test` fetch for themselves the first time.
 #
 #   sh release/try-brew.sh
 set -eu
@@ -13,6 +14,8 @@ if brew list --formula 2>/dev/null | grep -qx tq || brew tap | grep -qx "$tap"; 
 fi
 export HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 HOMEBREW_NO_ANALYTICS=1 HOMEBREW_NO_ENV_HINTS=1
 out=$(mktemp -d)
+# Without this the commands for developers switch a developer mode on, for good.
+export HOMEBREW_DEVELOPER=1 HOMEBREW_CACHE="$out/cache"
 clean() {
 	brew uninstall --formula "$tap/tq" >/dev/null 2>&1 || true
 	brew untap "$tap" >/dev/null 2>&1 || true
@@ -24,10 +27,10 @@ go run ./release -version v0.0.1-brew -out "$out" -from "file://$out"
 brew tap-new --no-git "$tap" >/dev/null
 dir=$(brew --repository "$tap")
 mkdir -p "$dir/Formula"
+cp "$out/tq.rb" "$dir/Formula/tq.rb"
+echo "== style"
+brew style "$tap/tq"
 awk '{ print } /^  license / { print "\n  keg_only \"this is a test\"" }' "$out/tq.rb" >"$dir/Formula/tq.rb"
-
-echo "== style, of the formula as it is"
-cp "$out/tq.rb" "$out/style.rb" && brew style "$out/style.rb" || echo "(style has remarks)"
 echo "== install"
 brew install "$tap/tq"
 tq="$(brew --prefix "$tap/tq")/bin/tq"
@@ -36,7 +39,10 @@ echo "== the installed program"
 if [ "$(uname -s)" = Darwin ]; then
 	xattr -l "$tq"
 	! xattr -p com.apple.quarantine "$tq" >/dev/null 2>&1 || { echo "FAILED: it carries the mark of a download" >&2; exit 1; }
-	codesign -v "$tq" && echo "the signature the linker gave it is whole"
+	# Apple silicon starts nothing without a signature, if only the one the Go linker gives.
+	# The Intel half has none and needs none.
+	codesign -v --arch arm64 "$tq"
+	echo "the signature of the half for Apple silicon is whole"
 fi
 echo "== the formula's own test"
 brew test "$tap/tq"

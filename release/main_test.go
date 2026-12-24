@@ -5,8 +5,11 @@ import (
 	"archive/zip"
 	"bytes"
 	"compress/gzip"
+	"crypto/sha256"
 	"debug/macho"
 	"encoding/binary"
+	"encoding/json"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -223,6 +226,40 @@ func TestTheFormulaNamesTheArchivesAndTheirChecksums(t *testing.T) {
 		if !strings.Contains(formula, want) {
 			t.Errorf("the formula lacks %q:\n%s", want, formula)
 		}
+	}
+}
+
+// Scoop looks for the program in the folder that the zip unpacks to.
+func TestTheScoopEntryFitsTheArchiveForWindows(t *testing.T) {
+	out := t.TempDir()
+	if err := release("..", "v9.8.7", out, "https://example.com/dl", fakeBuild); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(filepath.Join(out, "tq.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var entry struct {
+		Version, Bin string
+		Architecture map[string]struct {
+			URL, Hash string
+			Dir       string `json:"extract_dir"`
+		}
+	}
+	if err := json.Unmarshal(data, &entry); err != nil {
+		t.Fatalf("%v\n%s", err, data)
+	}
+	got := entry.Architecture["64bit"]
+	archive := filepath.Join(out, "tq-v9.8.7-windows-amd64.zip")
+	raw, err := os.ReadFile(archive)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if entry.Version != "9.8.7" || got.URL != "https://example.com/dl/tq-v9.8.7-windows-amd64.zip" || got.Hash != fmt.Sprintf("%x", sha256.Sum256(raw)) {
+		t.Errorf("the entry does not name the archive: %s", data)
+	}
+	if _, ok := unpack(t, archive)[got.Dir+"/"+entry.Bin]; !ok {
+		t.Errorf("the zip has no %s/%s", got.Dir, entry.Bin)
 	}
 }
 

@@ -3,8 +3,9 @@
 //
 //	go run ./release -version v0.1.0 -out dist/release
 //	go run ./release -version v0.1.0 -notes      the changelog's section, on stdout
-//	go run ./release -version v0.1.0 -from URL   also the Homebrew formula, for the
-//	                                             address where the archives will be
+//	go run ./release -version v0.1.0 -from URL   also the Homebrew formula and the Scoop
+//	                                             entry, for the address where the archives
+//	                                             will be
 //
 // It is a program of its own and no part of tq: it starts the go tool, which nothing that
 // ships may do. It is written in Go and not in a shell so that a release packed on
@@ -19,6 +20,7 @@ import (
 	"crypto/sha256"
 	_ "embed"
 	"encoding/binary"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -69,7 +71,7 @@ var versionShape = regexp.MustCompile(`^[0-9A-Za-z][0-9A-Za-z.+-]*$`)
 func main() {
 	version := flag.String("version", "", "the version, such as v0.1.0")
 	out := flag.String("out", filepath.Join("dist", "release"), "directory for the archives")
-	from := flag.String("from", "", "the address the archives will have; also writes the Homebrew formula")
+	from := flag.String("from", "", "the address the archives will have; also writes the Homebrew formula and the Scoop entry")
 	onlyNotes := flag.Bool("notes", false, "print the version's section of CHANGELOG.md and stop")
 	flag.Parse()
 	if err := run(*version, *out, *from, *onlyNotes); err != nil {
@@ -177,6 +179,13 @@ func release(root, version, out, from string, build builder) error {
 		if err := os.WriteFile(filepath.Join(out, brand.Name+".rb"), []byte(text), 0o644); err != nil {
 			return err
 		}
+		entry, err := scoopEntry(version, strings.TrimRight(from, "/"), sums)
+		if err != nil {
+			return err
+		}
+		if err := os.WriteFile(filepath.Join(out, brand.Name+".json"), entry, 0o644); err != nil {
+			return err
+		}
 	}
 	return os.WriteFile(filepath.Join(out, "checksums.txt"), []byte(strings.Join(sums, "")), 0o644)
 }
@@ -187,17 +196,62 @@ var addressShape = regexp.MustCompile(`^(https|file)://[0-9A-Za-z._~/:%+-]+$`)
 //go:embed formula.rb.tmpl
 var formulaText string
 
-// formula is the Homebrew formula for the archives. sums are their lines of the
-// checksums, in the order of systems. It is a formula and not a cask: Homebrew marks what
-// a cask downloads for macOS to check, and macOS does not start a program that is marked
-// and not signed with Apple.
-func formula(version, from string, sums []string) (string, error) {
-	type download struct{ URL, Sum string }
+type download struct{ URL, Sum string }
+
+// downloadsFrom is each system's archive with its address and checksum. sums are the lines
+// of the checksums, in the order of systems.
+func downloadsFrom(from string, sums []string) map[string]download {
 	downloads := map[string]download{}
 	for i, s := range systems {
 		sum, name, _ := strings.Cut(strings.TrimSpace(sums[i]), "  ")
 		downloads[s.name()] = download{from + "/" + name, sum}
 	}
+	return downloads
+}
+
+// scoopEntry is the manifest for Scoop, the package manager for command-line programs on
+// Windows. "suggest" is a line it prints, and no dependency: Git may be there without Scoop.
+func scoopEntry(version, from string, sums []string) ([]byte, error) {
+	for _, s := range systems {
+		if s.goos != "windows" {
+			continue
+		}
+		d := downloadsFrom(from, sums)[s.name()]
+		var b bytes.Buffer
+		enc := json.NewEncoder(&b)
+		enc.SetEscapeHTML(false)
+		enc.SetIndent("", "    ")
+		err := enc.Encode(struct {
+			Version      string            `json:"version"`
+			Description  string            `json:"description"`
+			Homepage     string            `json:"homepage"`
+			License      string            `json:"license"`
+			Suggest      map[string]string `json:"suggest"`
+			Architecture any               `json:"architecture"`
+			Bin          string            `json:"bin"`
+			Notes        []string          `json:"notes"`
+		}{
+			Version:     strings.TrimPrefix(version, "v"),
+			Description: "Inbox for what coding agents leave behind",
+			Homepage:    "https://github.com/ostrenkiy/" + brand.Name,
+			License:     "Apache-2.0",
+			Suggest:     map[string]string{"Git for Windows, whose Git Bash the hooks need": "main/git"},
+			Architecture: map[string]any{"64bit": map[string]string{
+				"url": d.URL, "hash": d.Sum, "extract_dir": folder(version, s),
+			}},
+			Bin:   s.program(),
+			Notes: []string{"Next: in a repository of yours, run: " + brand.Cmd("init"), "Restart Claude Code or Codex if one is running."},
+		})
+		return b.Bytes(), err
+	}
+	return nil, errors.New("there is no download for Windows")
+}
+
+// formula is the Homebrew formula for the archives. It is a formula and not a cask: Homebrew marks what
+// a cask downloads for macOS to check, and macOS does not start a program that is marked
+// and not signed with Apple.
+func formula(version, from string, sums []string) (string, error) {
+	downloads := downloadsFrom(from, sums)
 	t, err := template.New("").Option("missingkey=error").Parse(formulaText)
 	if err != nil {
 		return "", err

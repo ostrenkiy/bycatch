@@ -1180,7 +1180,13 @@ while building:
   write code expect. Homebrew puts the mark of a download only on what a cask brings (its code names
   quarantine under `cask/` and not where formulae are installed), and macOS does not start a marked
   program that Apple does not know. The release tool writes the formula, with the checksums of the
-  archives it has just packed. Where the archives are to be downloaded from is not decided.
+  archives it has just packed. On 2026-12-24 Homebrew 7.0.14 installed it from a tap on a Mac: the
+  program carried no mark and started. Where the archives are to be downloaded from is not decided.
+- **Scoop on Windows for the test, winget once tq is public.** Scoop takes an entry from any
+  repository, so the one that holds the formula will do. winget takes it from Microsoft's own
+  repository, after a check and a moderator's review, and needs a public download (issue 20). The
+  release tool writes the Scoop entry too. It fits what Scoop's schema and source ask for; Scoop
+  itself has not installed it yet.
 - **The downloads are made on a developer's machine, by one command.** While they are sent by hand,
   a workflow that builds them would only cost minutes on GitHub.
 

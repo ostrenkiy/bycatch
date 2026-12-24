@@ -5,9 +5,16 @@ class {{.Class}} < Formula
   version "{{.Version}}"
   license "Apache-2.0"
 
+  # One file for both processors; Homebrew's style wants each to be named.
   on_macos do
-    url "{{.Mac.URL}}"
-    sha256 "{{.Mac.Sum}}"
+    on_arm do
+      url "{{.Mac.URL}}"
+      sha256 "{{.Mac.Sum}}"
+    end
+    on_intel do
+      url "{{.Mac.URL}}"
+      sha256 "{{.Mac.Sum}}"
+    end
   end
 
   on_linux do
