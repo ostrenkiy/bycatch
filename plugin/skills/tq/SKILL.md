@@ -23,7 +23,7 @@ The harness asks once, at the end of a turn, about what this session noted:
 - `tq sort ID --send --kind KIND --owner NAME` if somebody would act or decide differently
   because of it. The owner is the person who answers for it. First search the project's
   tools for what it is for, under two or three names: `tq sort ID` finds similar words
-  only. Add to one that has that purpose, or tie them: `tq sort ID --send --part-of PLACE`.
+  only. Add to one with that purpose, or tie them: `tq sort ID --send --part-of PLACE`.
 - `tq sort ID --under PLACE` if it could only help somebody who works on exactly this, and
   in doubt. It becomes one line under the larger item: an address, or a document.
 - `tq sort ID --drop` if its reader meets it elsewhere already, or it was only a status.
