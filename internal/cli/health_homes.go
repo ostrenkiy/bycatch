@@ -1,0 +1,177 @@
+package cli
+
+import (
+	"encoding/json"
+	"os"
+	"slices"
+	"strings"
+
+	"github.com/ostrenkiy/tq/internal/api"
+	"github.com/ostrenkiy/tq/internal/brand"
+	"github.com/ostrenkiy/tq/internal/health"
+	"github.com/ostrenkiy/tq/internal/health/tqstore"
+	"github.com/ostrenkiy/tq/internal/home"
+	"github.com/ostrenkiy/tq/internal/rules"
+)
+
+// healthRead is a backlog with what the reader of the report has to know about the reading.
+type healthRead struct {
+	health.Backlog
+	notes []string
+}
+
+// healthLoad reads the backlog that a command line names: a list that was brought, the tasks of a
+// repository on the loop where its rules file says they are, or a store.
+func healthLoad(c *Context, dir, store string) (*healthRead, error) {
+	if c.Has("from") {
+		if c.Bool("online") || store != "" {
+			return nil, usagef("--from brings the list itself, and does not go with --online or --store")
+		}
+		told, err := healthBrought(c, c.Str("from"))
+		if err != nil {
+			return nil, err
+		}
+		return &healthRead{Backlog: *health.FromHome("a list", c.Str("from"), told, func(t home.Told) bool { return t.Kind == "idea" })}, nil
+	}
+	adapter, at, err := healthFind(c, dir, store)
+	if err != nil {
+		return nil, err
+	}
+	// The tracker of a repository on the loop is not where its tasks are. An empty one scored 100.
+	if adapter.Name() == tqstore.Name() && store == "" && rules.Exists(at) {
+		return healthHomes(c, at)
+	}
+	if c.Bool("online") {
+		return nil, usagef("--online asks the places named in %s, and the backlog in %s is a store on this machine", brand.RulesFile(), quote(at))
+	}
+	b, err := adapter.Load(c.Context(), at)
+	if err != nil {
+		return nil, healthError(err)
+	}
+	return &healthRead{Backlog: *b}, nil
+}
+
+// healthHomes reads the kinds that say when they are done: the tasks. What is kept for good, such
+// as a decision, is not untouched work. A place that cannot be read gets no score, because a
+// score of the rest would read as one of all.
+func healthHomes(c *Context, root string) (*healthRead, error) {
+	r, err := rules.Load(root)
+	if err != nil {
+		return nil, err
+	}
+	noEnd := func(t home.Told) bool {
+		for _, k := range r.Kinds {
+			if !k.NeedsDoneWhen() && (t.Kind == k.Name || t.Type != "" && strings.EqualFold(t.Type, k.Set["type"])) {
+				return true
+			}
+		}
+		return false
+	}
+	bring := brand.Cmd("health", "--from", "FILE") + " checks a list that you bring with your own tools; " + brand.Cmd("health", "--help") + " shows its form"
+	var told []home.Told
+	var stores, places, notes, seen []string
+	for _, k := range r.Kinds {
+		spot := k.Home + "\x00" + k.Spot()
+		if !k.NeedsDoneWhen() || slices.Contains(seen, spot) {
+			continue
+		}
+		seen = append(seen, spot)
+		goes := loopGoes(k)
+		a := k.Adapter()
+		if a == nil {
+			e := api.Errorf(api.CodeConflict, "no score: %s cannot read where a %s goes (%s)", brand.Name, k.Name, goes)
+			if k.Home == rules.HomeUndecided {
+				return nil, e.Hint("%s says how to choose a place", brand.Cmd("init"))
+			}
+			return nil, e.Hint("%s", bring)
+		}
+		if (a.Program != nil || a.Network) && !c.Bool("online") {
+			return nil, api.Errorf(api.CodeConflict, "no score yet: a %s goes to a tracker (%s), which is read only when asked to", k.Name, goes).
+				Hint("%s asks it, over the network", brand.Cmd("health", "--online"))
+		}
+		h, err := c.app.homes(r)(k)
+		if err != nil {
+			return nil, healthError(err)
+		}
+		t, ok := h.(home.Teller)
+		if !ok {
+			return nil, api.Errorf(api.CodeConflict, "no score: %s cannot read %s back", brand.Name, goes).Hint("%s", bring)
+		}
+		items, more, err := t.Tell(c.Context())
+		if err != nil {
+			e := home.AsError(err)
+			out := api.Errorf(api.CodeUnavailable, "no score: %s", flat(e.Message))
+			for _, hint := range e.Hints {
+				out = out.Hint("%s", hint)
+			}
+			return nil, out.Hint("%s", bring)
+		}
+		told, notes = append(told, items...), append(notes, more...)
+		stores, places = append(stores, k.Home), append(places, goes)
+	}
+	if len(stores) == 0 {
+		return nil, api.Errorf(api.CodeConflict, "no score: no kind in %s is asked when it is done, so there are no tasks to check", brand.RulesFile()).Hint("%s", bring)
+	}
+	if len(told) == 0 {
+		notes = append(notes, "no open item was found there, so the score says nothing")
+	}
+	return &healthRead{*health.FromHome(strings.Join(stores, ", "), strings.Join(places, ", "), told, noEnd), notes}, nil
+}
+
+// healthBrought reads a list of open items, a line of JSON for each, as `groom --list` prints them
+// and with more about each where the tool it comes from knows it.
+func healthBrought(c *Context, name string) ([]home.Told, error) {
+	text, err := listText(c, name, "list", "a line of JSON for each item: "+brand.Cmd("health", "--help"))
+	if err != nil {
+		return nil, err
+	}
+	out := []home.Told{}
+	seen := map[home.Pointer]bool{}
+	for i, line := range strings.Split(text, "\n") {
+		if line = strings.TrimSpace(line); line == "" || line[0] == '#' {
+			continue
+		}
+		var t struct {
+			home.Told
+			Place home.Pointer `json:"place"`
+		}
+		if err := json.Unmarshal([]byte(line), &t); err != nil {
+			return nil, usagef("line %d is no item: %v", i+1, err).Hint("dates are written as 2026-12-24T00:00:00Z; the form is in %s", brand.Cmd("health", "--help"))
+		}
+		if t.Place != "" {
+			t.Pointer = t.Place
+		}
+		if t.Pointer == "" || strings.TrimSpace(t.Title) == "" {
+			return nil, usagef("line %d has no place or no title", i+1)
+		}
+		if seen[t.Pointer] {
+			return nil, usagef("line %d has the place of an earlier line, %s", i+1, quote(string(t.Pointer)))
+		}
+		seen[t.Pointer] = true
+		out = append(out, t.Told)
+	}
+	return out, nil
+}
+
+// listText reads a file that an agent wrote, or stdin.
+func listText(c *Context, name, what, hint string) (string, error) {
+	if name == "-" {
+		text := c.stdinText(what)
+		return text, c.Err()
+	}
+	info, err := os.Stat(c.Path(name))
+	switch {
+	case os.IsNotExist(err):
+		return "", api.Errorf(api.CodeNotFound, "there is no file %s", quote(name)).Hint("%s", hint)
+	case err != nil || !info.Mode().IsRegular() || info.Size() > listFileMost:
+		return "", usagef("%s is no file that can be read as a %s", quote(name), what)
+	}
+	b, err := os.ReadFile(c.Path(name))
+	if err != nil {
+		return "", usagef("%s cannot be read: %v", quote(name), err)
+	}
+	return strings.TrimPrefix(string(b), "\ufeff"), nil
+}
+
+// listFileMost is the largest list that is read: about 40,000 items.
+const listFileMost = 16 << 20

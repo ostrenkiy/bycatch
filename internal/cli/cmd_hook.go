@@ -271,6 +271,14 @@ func hookLeftovers(ctx context.Context, c *Context, cfg *project.Config, event, 
 			left.err = err
 			return left
 		}
+		// Once a day: every session starts with this block, and one line is not to become a nag.
+		if tally := loopTally(cfg); l.Rules.OfferAfter > 0 {
+			if t := tally.Read(); t.Offered.UTC().Format(time.DateOnly) != c.Now().UTC().Format(time.DateOnly) {
+				if state.Groom = l.GroomDue(ctx, t); state.Groom != nil {
+					tally.Offered(c.Now())
+				}
+			}
+		}
 		left.state = &state
 		return left
 	}

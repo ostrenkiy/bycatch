@@ -43,6 +43,7 @@ var formula = []weight{
 type KindResult struct {
 	Kind     string  `json:"kind"`
 	Checked  bool    `json:"checked"`
+	Why      string  `json:"why,omitempty"` // it was not checked, where the reading knows the reason
 	Findings int     `json:"findings"`
 	Affected int     `json:"affected"` // live items the findings touch
 	Rate     float64 `json:"rate"`     // Affected / live items

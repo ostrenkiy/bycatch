@@ -433,6 +433,10 @@ people already have words for: duplicate tasks, stale tasks, vague one-liners an
 abandoned plans. One command reads the backlog of a repository, changes nothing, and
 prints a score from 0 to 100 with the findings that matter most.
 
+In a repository with `.tq.rules.toml` it checks the tasks where that file says they are kept, and asks a
+tracker only with `--online`: [DESIGN.md](DESIGN.md#checks-of-the-tasks-in-their-homes) says how. What
+follows is about the stores on this machine.
+
 ```
 $ tq health
 backlog health 35 / 100

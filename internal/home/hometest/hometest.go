@@ -367,9 +367,15 @@ type Fake struct {
 	// safe on arrival; Loose is the home where it is not.
 	Unsure bool
 
+	// Told is what Tell answers.
+	Told []home.Told
+
 	mu   sync.Mutex
 	sent []home.Item
 }
+
+// Tell implements home.Teller.
+func (f *Fake) Tell(context.Context) ([]home.Told, []string, error) { return f.Told, nil, f.Fail }
 
 // Safety implements home.Home.
 func (f *Fake) Safety() home.Safety {

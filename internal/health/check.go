@@ -146,9 +146,12 @@ func Check(ctx context.Context, b *Backlog, opt Options) (*Report, error) {
 		}
 	}
 
+	for kind := range b.Unchecked {
+		delete(found, kind)
+	}
 	for _, k := range formula {
 		fs, checked := found[k.Kind]
-		res := KindResult{Kind: k.Kind, Checked: checked, Weight: k.Weight, FullAt: k.FullAt, Findings: len(fs)}
+		res := KindResult{Kind: k.Kind, Checked: checked, Why: b.Unchecked[k.Kind], Weight: k.Weight, FullAt: k.FullAt, Findings: len(fs)}
 		if checked {
 			res.Affected = c.affected(k.Kind, fs)
 		}
@@ -219,7 +222,7 @@ func (c *checker) noCriteria() []Finding {
 	parents := c.containers()
 	for _, i := range c.live {
 		it := c.items[i]
-		if len(it.Criteria) > 0 || parents[i] {
+		if len(it.Criteria) > 0 || parents[i] || it.NoEnd {
 			continue
 		}
 		out = append(out, c.finding(KindNoCriteria, []string{it.ID}, "nothing checkable says when it is done",

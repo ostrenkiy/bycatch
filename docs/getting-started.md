@@ -95,7 +95,8 @@ with its reasons.
 
 tq has no account, no server of its own and no usage statistics, and it makes no calls to a model.
 The inbox is a file on your computer. An item leaves it only when it is sorted into a place you
-chose, such as a GitHub issue. As with everything an agent reads, the items it works with are part
+chose, such as a GitHub issue. Only if you set up [a server of your own](shared-inbox.md) does the
+inbox lie there instead. As with everything an agent reads, the items it works with are part
 of its conversation with Claude or Codex.
 
 ## Update
