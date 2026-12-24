@@ -320,12 +320,16 @@ func hookStopRun(ctx context.Context, c *Context, cfg *project.Config, harness s
 	var res hookStopResult
 	res.Ask = loop.Ask{Sort: []loop.Entry{}, Waiting: []loop.Entry{}}
 	ask := func() error {
-		if in.StopHookActive || cfg.Server != "" || cfg.DataDir == "" {
+		if in.StopHookActive || cfg.Server == "" && cfg.DataDir == "" {
 			return nil
 		}
-		// Nothing was ever noted here: there is no buffer, and nothing to look into.
-		if _, err := os.Stat(loopBufferPath(cfg)); err != nil {
-			return nil
+		// Nothing was ever noted here: there is no buffer, and nothing to look into. With a
+		// server the buffer itself knows whether this session noted something, and asks the
+		// server only then.
+		if cfg.Server == "" {
+			if _, err := os.Stat(loopBufferPath(cfg)); err != nil {
+				return nil
+			}
 		}
 		session, err := hookSession(in.SessionID)
 		if err != nil {
@@ -384,7 +388,7 @@ func hookStopReason(r *rules.Rules, ask loop.Ask) string {
 		for _, e := range readFirst(entries, hookStopItems) {
 			kind := ""
 			if e.Kind != "" {
-				kind = flat(e.Kind) + " "
+				kind = loopKindName(e.Kind) + " "
 			}
 			b.WriteString("  " + e.Ref + "  " + kind + title(e.Title) + "\n")
 		}

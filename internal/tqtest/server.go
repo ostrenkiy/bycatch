@@ -42,7 +42,7 @@ func (b *lockedBuffer) String() string {
 // allowQuery is set, with a token and the world's clock file in its environment, waits
 // for the line that says where it listens, and arranges for the server to be stopped,
 // and checked, when the test ends.
-func (w *World) startServer(allowQuery bool) {
+func (w *World) startServer(allowQuery bool, flags ...string) {
 	w.t.Helper()
 	token, err := randomToken()
 	if err != nil {
@@ -54,6 +54,7 @@ func (w *World) startServer(allowQuery bool) {
 	if allowQuery {
 		args = append(args, "--allow-query")
 	}
+	args = append(args, flags...)
 	cmd := exec.Command(w.bin, args...)
 	cmd.Dir = w.root
 	Interruptible(cmd)
@@ -143,8 +144,9 @@ func (w *World) startServer(allowQuery bool) {
 			w.t.Errorf("the server exited with an error when asked to stop: %v\n--- stderr\n%s", err, stderr.String())
 		}
 		// In served mode no client process may open a store of its own. A local client
-		// would have made its data directory, and in it the directory of the store.
-		if _, err := os.Stat(w.clientData); err == nil {
+		// would have made the store.
+		// What a machine keeps beside an inbox on a server is no store.
+		if _, err := os.Stat(project.StorePath(w.clientData, w.Project)); err == nil {
 			w.t.Errorf("a client created %s (its local store would be %s): it used a local store although a server was configured",
 				w.clientData, project.StorePath(w.clientData, w.Project))
 		}
