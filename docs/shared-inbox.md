@@ -12,7 +12,7 @@ neither on a computer nor in its cloud.
 The quickest way is to let your agent do it. Tell Claude Code or Codex:
 
 > Set up one tq inbox for my computers and Claude's cloud sessions. The guide is at
-> https://github.com/ostrenkiy/homebrew-tap/blob/main/shared-inbox.md
+> https://github.com/ostrenkiy/tq/blob/main/docs/shared-inbox.md
 
 ## Who does what
 
@@ -222,7 +222,7 @@ other cloud sessions stay as they are.
    - **Environment variables:** `TQ_SERVER=https://inbox.example.com`. Do not add `TQ_TOKEN`: everybody
      who uses the environment could read it.
    - **Setup script:** the content of
-     [claude-cloud-setup.sh](https://github.com/ostrenkiy/homebrew-tap/blob/main/claude-cloud-setup.sh).
+     [claude-cloud-setup.sh](https://github.com/ostrenkiy/tq/blob/main/deploy/claude-cloud-setup.sh).
      It installs tq, sets up its reminders and tells the agent about it. There is no key in it.
 2. Save it and open it again. Under **Network secrets**, choose **Add secret**, of the type **Bearer**.
    **Allowed websites** is `inbox.example.com`, the header `Authorization`, the prefix `Bearer`, and the
