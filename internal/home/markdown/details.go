@@ -186,6 +186,11 @@ type region struct {
 var (
 	bold  = regexp.MustCompile(`^ {0,3}[-*+] +\*\*(.+?)\*\*`)
 	dated = regexp.MustCompile(`^\d{4}-\d{2}-\d{2} · `)
+
+	opened = regexp.MustCompile(`^ {0,3}[-*+] +\*\*`)         // a bold title that may end on a later line
+	item   = regexp.MustCompile(`^(?:[-*+]|\d{1,9}[.)]) +\S`) // an item of a list that is in no other
+	row    = regexp.MustCompile(`^\|.*\|`)                    // a row of a table
+	ruler  = regexp.MustCompile(`^\|[ :|-]+\|\s*$`)           // the line under its head
 )
 
 // find finds a larger item: the section under a heading, or what stands at a line, or the
@@ -294,17 +299,72 @@ func (h *Home) Entries(ctx context.Context) ([]home.Entry, error) {
 	}
 	defer root.Close()
 	if home.IsFolder(file) {
-		return filesIn(ctx, root, strings.TrimSuffix(file, "/"))
+		entries, _, err := filesIn(ctx, root, strings.TrimSuffix(file, "/"))
+		return entries, err
 	}
 	content, _, _, err := read(root, file)
 	if err != nil {
 		return nil, err
 	}
-	var out []home.Entry
-	for i, l := range split(content).lines {
-		if m := bold.FindStringSubmatch(l); m != nil {
+	entries, _ := entriesOf(file, split(content).lines)
+	return entries, nil
+}
+
+// Unread counts the lines of the file that may be items and that Entries does not list: list
+// items without a bold title, and rows of tables; in a folder what filesIn leaves out. Whoever counts what is there has to know.
+func (h *Home) Unread(ctx context.Context) (int, error) {
+	file, _ := home.SplitDoc(h.Path)
+	if file == "" || home.CheckPlace(file) != "" {
+		return 0, nil
+	}
+	if err := home.Reachable(ctx); err != nil {
+		return 0, err
+	}
+	root, err := os.OpenRoot(h.Root)
+	if err != nil {
+		return 0, home.Unreached("the repository at %s cannot be opened: %v", h.Root, reason(err))
+	}
+	defer root.Close()
+	if home.IsFolder(file) {
+		_, unread, err := filesIn(ctx, root, strings.TrimSuffix(file, "/"))
+		return unread, err
+	}
+	content, _, _, err := read(root, file)
+	if err != nil {
+		return 0, err
+	}
+	_, unread := entriesOf(file, split(content).lines)
+	return unread, nil
+}
+
+// titleLines is over how many lines a bold title may be wrapped.
+const titleLines = 4
+
+// entriesOf reads the entries: list items that open with a bold title, which may be wrapped.
+// The other lines that may be items are counted.
+func entriesOf(file string, lines []string) (out []home.Entry, unread int) {
+	for i, l := range lines {
+		m := bold.FindStringSubmatch(l)
+		if m == nil && opened.MatchString(l) {
+			wrapped := l
+			for _, next := range lines[i+1 : min(len(lines), i+titleLines)] {
+				if next = strings.TrimSpace(next); next == "" || item.MatchString(next) {
+					break
+				}
+				wrapped += " " + next
+				if m = bold.FindStringSubmatch(wrapped); m != nil {
+					break
+				}
+			}
+		}
+		switch {
+		case m != nil:
 			out = append(out, home.Entry{Title: dated.ReplaceAllString(m[1], ""), Pointer: home.Pointer(file + ":" + strconv.Itoa(i+1))})
+		case item.MatchString(l):
+			unread++
+		case row.MatchString(l) && i > 0 && row.MatchString(lines[i-1]) && !ruler.MatchString(l):
+			unread++ // every row but the head, which is the first
 		}
 	}
-	return out, nil
+	return out, unread
 }

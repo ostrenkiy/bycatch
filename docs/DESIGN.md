@@ -681,7 +681,7 @@ also accepted before it. Every command takes `--json` and `--help`. List command
 | `ask` | `[T] TEXT [--problem \| --approval] [--general]` |
 | `answer` | `Q TEXT [--for PERSON] [--withdraw]` |
 | `ready` | `[--limit N] [--label L]…` |
-| `groom` | `[--limit N] [--check]` |
+| `groom` | `[--list] [--count FILE] [--applied] [--limit N] [--check]` |
 | `health` | `[DIR] [--store NAME] [--as-of DATE] [--limit N] [--explain]` |
 | `digest` | `[--since DURATION] [--limit N] [--push]` |
 | `query` | `SQL [--limit N]` |
@@ -951,6 +951,17 @@ On resume the claims line names the tasks taken back. It gives itself 8 s, less 
 10 s the harness allows. With `--json` it prints the operation's result, or the error
 document, and still exits 0. On the loop the leftovers stand above this text, and an empty
 tracker leaves it out (section 11).
+
+**Above the repositories.** With `--below`, where `cwd` is in no project and in no git repository, the
+hooks look at the git repositories directly in it, because a thread of a Claude project starts in the folder that
+its repositories were cloned into. With one, every hook works as if the session were in it, and its text
+says in which directory the commands run. With several, session-start prints one line of counts for
+each of the first eight, the stop hook asks about every one the session noted something in, and the
+tracker is left out. Nobody opened these repositories, so the hooks let none in: a repository that is not
+attached to its backlog is passed over in silence, and none gets a backlog made. A server keeps no
+record of what is attached. There the flag is the consent to every repository in that folder, to its
+rules file and to the homes it names, so it belongs on a cloud machine that holds chosen repositories
+only. `init` never writes it. The other commands do not look down.
 
 ### `tq hook session-end --harness claude-code|codex`
 
@@ -1222,7 +1233,7 @@ waits in the buffer, and `rule`, `procedure` and `plan` are placed by the agent.
 | --- | --- |
 | `github-issues` | makes an issue |
 | `markdown` | makes a file for the entry in the folder `path` (`docs/decisions/`), or adds the entry to the file `path`; without a `path`, to the doc or folder named with `--to` |
-| `agent` | prints where the item goes (`place`, in words) and all that belongs in it, and the `--placed` command that records the address. The item stays in the buffer until then |
+| `agent` | prints where the item goes (`place`, in words) and all that belongs in it, what to do when a call fails or its answer is lost, and the `--placed` command that records the address. The item stays in the buffer until then. A list of the buffer and a look at one item name this command first, because an agent that makes the entry before it has asked leaves things out (issue 82) |
 | `buffer` | keeps it in the buffer until a person answers |
 | `undecided` | keeps it in the buffer, which is no failed send, and prints what to ask the person and the command that records the answer |
 
@@ -1556,8 +1567,26 @@ any. `--check` is a `conflict` (exit 6) on the loop unless the tracker has somet
 say that places nobody read are clean. A skill for details that are filed as entries does not name
 grooming, so a repository from before these settings goes on as it was; the command works there too.
 
-Not built yet: that tq counts the items before and after, that the brief offers grooming, and that it is
-prepared on a schedule.
+**tq counts, not the agent.** An agent that checks its own count can miss what it forgot. `tq groom --list`
+writes what the homes hold, a line of JSON for each item with `place` and `title`, and empty `result`, `to`
+and `why`. The agent fills them in. `tq groom --count FILE` reads the homes again and names every item that
+has no result or two, a result that is none, one that does not say where to or why, and an item that is not
+there. With `--applied`, after the change, what stays has to be there and everything else gone. Exit 7 when it
+does not add up.
+
+- It uses `home.Reader`, so it works for every home that lists its entries. Items of other places are added
+  by the agent and reported apart, because only the agent counted them. Each place that was not read is named,
+  and so is a home that stops at a number of entries (`loop.Capped`). In a file only list items with a bold
+  title are entries; how many other lines look like items, such as checkboxes and rows of a table, is said
+  (`loop.Partial`).
+- An item is known by its file and its title. The line in the file is left out, because it moves as soon as
+  something above it goes. So a changed title reads as one item gone and one missing.
+- It proves that nothing was forgotten. It does not prove that a result is right, or that what a folded item
+  said has arrived in the other one.
+- Listing asks a tracker over the network, and happens only on request. `init` lets sessions run `groom`
+  without a prompt; it sends nothing of an item out and says that the titles are other people's text.
+
+Not built yet: that the brief offers grooming, and that it is prepared on a schedule.
 
 ### An item and its change
 
@@ -1661,7 +1690,7 @@ shows that item. One flag says how the item leaves:
 | `--send` | sends it to the home of its kind; takes `--kind`, `--owner`, `--done-when`, `--to`, `--part-of`, `--date` |
 | `--under PLACE` | makes it a detail of a larger item; takes `--date` |
 | `--placed ADDRESS --detail` | records where the agent wrote the line of a detail |
-| `--placed PATH` | records where the agent put it, whatever its kind but a question; takes `--kind`, `--owner`, `--done-when`, `--part-of`, `--date`; the owner is needed, and a done-when where the kind needs one; a path that looks like a file of the repository has to exist |
+| `--placed PATH` | records where the agent put it, whatever its kind but a question; takes `--kind`, `--owner`, `--done-when`, `--part-of`, `--date`; the owner is needed, and a done-when where the kind needs one; a path that looks like a file of the repository has to exist. For a kind of `agent` and an address of the web, an owner or a done-when that is first said here is named again: the entry was made without it |
 | `--answer TEXT` | a person's answer to a question; an agent adds `--owner NAME`. The item is a leftover again, with the answer on it and no kind, and is asked about once more |
 | `--undo` | brings back what `--done`, `--drop` or `--placed` took out, for 14 days, with its text and under its id |
 | `--dropped`, without an item | lists what was dropped and can be brought back |

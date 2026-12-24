@@ -137,44 +137,51 @@ func writeNew(ctx context.Context, root *os.Root, file, content string) (done bo
 
 // filesIn lists the entries of a folder, the last by name first, which are the newest where
 // names begin with a day or a number. Files of details and a README are no entries. A file is
-// called by its first heading, and by its name where it has none.
-func filesIn(ctx context.Context, root *os.Root, folder string) ([]home.Entry, error) {
+// called by its first heading, and by its name where it has none. unread counts what may hold
+// entries too and is not listed: files beyond the most, folders in it, and links.
+func filesIn(ctx context.Context, root *os.Root, folder string) (out []home.Entry, unread int, err error) {
 	// A linked directory is not looked through, as nothing is written into one. One that is
 	// not there yet has no entries.
 	switch err := directories(root, folder+"/x", false, home.Refuse("missing")); {
 	case err != nil && home.IsRefused(err):
-		return nil, nil
+		return nil, 0, nil
 	case err != nil:
-		return nil, err
+		return nil, 0, err
 	}
 	d, err := root.Open(folder)
 	if err != nil {
-		return nil, home.Unreached("%s cannot be looked through: %v", folder, reason(err))
+		return nil, 0, home.Unreached("%s cannot be looked through: %v", folder, reason(err))
 	}
 	defer d.Close()
 	list, err := d.ReadDir(-1)
 	if err != nil {
-		return nil, home.Unreached("%s cannot be looked through: %v", folder, reason(err))
+		return nil, 0, home.Unreached("%s cannot be looked through: %v", folder, reason(err))
 	}
 	var names []string
 	for _, e := range list {
 		low := strings.ToLower(e.Name())
 		ext := path.Ext(low)
 		_, details := quietFile(low)
-		if e.Type().IsRegular() && (ext == ".md" || ext == ".markdown") && !details && strings.TrimSuffix(low, ext) != "readme" {
+		page := (ext == ".md" || ext == ".markdown") && !details && strings.TrimSuffix(low, ext) != "readme"
+		switch {
+		case e.IsDir(), page && !e.Type().IsRegular():
+			unread++
+		case page:
 			names = append(names, e.Name())
 		}
 	}
 	slices.Sort(names)
 	slices.Reverse(names)
-	var out []home.Entry
-	for _, name := range names[:min(len(names), maxFiles)] {
+	if n := len(names) - maxFiles; n > 0 {
+		names, unread = names[:maxFiles], unread+n
+	}
+	for _, name := range names {
 		if err := home.Reachable(ctx); err != nil {
-			return nil, err
+			return nil, 0, err
 		}
 		out = append(out, home.Entry{Title: titleOf(root, folder+"/"+name), Pointer: home.Pointer(folder + "/" + name)})
 	}
-	return out, nil
+	return out, unread, nil
 }
 
 // titleOf is the first heading of a file, or its name.

@@ -247,6 +247,9 @@ const (
 	entriesTime = 10 * time.Second
 )
 
+// Most is where Entries stops. Whoever counts what is there has to know.
+func (h *Home) Most() int { return entriesMost }
+
 // Entries implements home.Reader: the open issues, newest first.
 func (h *Home) Entries(ctx context.Context) ([]home.Entry, error) {
 	if err := home.Reachable(ctx); err != nil {

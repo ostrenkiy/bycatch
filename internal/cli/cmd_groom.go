@@ -20,37 +20,43 @@ func init() {
 		Flags: func(f *pflag.FlagSet) {
 			f.Int("limit", 0, "")
 			f.Bool("check", false, "")
+			f.Bool("list", false, "")
+			f.String("count", "", "")
+			f.Bool("applied", false, "")
 		},
 		Run: runGroom,
 	})
 }
 
-const groomHelp = `usage: {cmd} groom [--limit N] [--check]
+const groomHelp = `usage: {cmd} groom [--list | --count FILE [--applied]]
+       {cmd} groom [--limit N] [--check]
 
 Where the repository has {rules}: how to groom the places where it
-keeps tasks and notes. What to read, which results an item can have, what to
-ask the person. {cmd} reads and changes none of them.
+keeps tasks and notes, for the agent that does it. {cmd} changes none of them.
+  --list         what these places hold, one line of JSON for each item. Asks
+                 a tracker that {cmd} can read, over the network
+  --count FILE   whether every item has one result; FILE is that list with
+                 "result", "to" and "why" filled in, or - for stdin
+  --applied      after the change: what stays is there, and the rest is gone
 
-For the tracker it lists what is wrong. What an agent can fix comes first,
-each with the commands that fix it:
-  duplicates?    two live tasks that look like the same work
-  no criteria    an open task without done-when: it is never handed out
-  orphaned       a live task whose parent was canceled
-Then what waits on a person: tasks that are stuck, and old questions. A
-clean tracker lists nothing, and what waits does not count against it.
-
-  --limit N   list at most N findings (default 20)
-  --check     exit 7 when there is something an agent can fix, for scripts.
-              It gives no verdict on places other than the tracker
+For the tracker of {cmd}: what an agent can fix, with the commands that do
+(likely duplicates, tasks without done-when, orphans), then what waits on a
+person. A clean tracker lists nothing.
+  --limit N      list at most N findings (default 20)
+  --check        exit 7 when there is something an agent can fix. --count
+                 exits 7 too when the numbers do not add up
 
 examples:
-  {cmd} groom
-  {cmd} groom --check --limit 5
+  {cmd} groom --list > groom.jsonl
+  {cmd} groom --count groom.jsonl
 `
 
 func runGroom(c *Context) error {
 	args := api.GroomArgs{Limit: c.Count("limit")}
 	check := c.Bool("check")
+	if c.Bool("list") || c.Has("count") || c.Bool("applied") {
+		return groomCount(c)
+	}
 
 	var res api.GroomResult
 	if err := c.Call(api.OpGroom, args, &res); err != nil {
