@@ -129,6 +129,15 @@ Beside the contract:
       failed can be repeated at once.
 - [ ] The scenario tests pass unchanged.
 
+## Before people share an inbox
+
+- [ ] **Invisible Hangul letters no longer reach an agent unescaped.** Some of them pass the output
+  sanitiser (`internal/cli/sanitize.go`), so a title can carry text that a person does not see and
+  an agent reads. In a local inbox the notes are a person's own. In a shared one they come from
+  everybody with a key, and the brief puts them into other people's sessions. `PROBLEMS.md` lists
+  the conjoining vowels and finals; the fix has to look at the Hangul fillers as well. It is work of
+  its own, not a step of this plan, and has to be merged before step 5.
+
 ## Known limits, to settle in a later step
 
 - **A session that dies between the send and the record.** The reservation runs out, the item is
