@@ -136,7 +136,8 @@ Beside the contract:
   an agent reads. In a local inbox the notes are a person's own. In a shared one they come from
   everybody with a key, and the brief puts them into other people's sessions. `PROBLEMS.md` lists
   the conjoining vowels and finals; the fix has to look at the Hangul fillers as well. It is work of
-  its own, not a step of this plan, and has to be merged before step 5.
+  its own, [issue 47](https://github.com/ostrenkiy/tq/issues/47), not a step of this plan, and has
+  to be merged before step 5.
 
 ## Known limits, to settle in a later step
 
