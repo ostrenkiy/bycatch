@@ -1032,7 +1032,7 @@ func TestCodexConfigBehindALink(t *testing.T) {
 		// The hooks are where the project keeps them, so there is nothing to write at
 		// the hooks file and the link there, wherever it leads, is not init's concern.
 		top, dir := world(t)
-		write(t, dir, ".codex/config.toml", codexInlineHooksConfig+"\n"+inlineHooksSnippet(), 0o644)
+		write(t, dir, ".codex/config.toml", codexInlineHooksConfig+"\n"+inlineHooksSnippet(harnessHooks(Codex)), 0o644)
 		link(t, dir, filepath.Join(top, "outside", "settings.json"), ".codex/hooks.json")
 		before := tree(t, top)
 		res := install(t, Options{Root: dir, Harnesses: []Harness{Codex}})

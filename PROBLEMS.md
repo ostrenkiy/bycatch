@@ -118,6 +118,15 @@ generated rules file is also checked with `codex execpolicy check` when `TQ_TEST
 names the binary. To close: one interactive Codex session after `tq init`, then
 `tq query "SELECT * FROM events"`.
 
+**Codex on the loop: the hooks ran, no real model did.** On 2026-12-24 the Codex of the desktop app
+(0.167.0-alpha.4.1, windows/amd64) ran in a scratch repository on the loop, with
+`--dangerously-bypass-hook-trust` and a stand-in for the model on the same machine, because the
+sign-in had run out. Seen: the brief reached the session, the session noted a leftover, the Stop hook
+answered once with the question, and Codex went on with it. `tq sort` then failed inside the sandbox
+("Access is denied"), since no rule lets it out. Not seen: a real model, the trust given through
+`/hooks`, Codex asking a person to let `tq sort` out of the sandbox, and any of this on macOS or
+Linux. To close: one interactive session on a Mac.
+
 **One harness started from inside another is taken for the outer one.** A first attempt at
 the Codex run was started from a shell inside a Claude Code session; the Claude Code
 variables were inherited, and the claim was recorded under `claude-code` with that

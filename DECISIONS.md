@@ -824,7 +824,7 @@ What waits for a person (issue 15, 2026-12-24):
   Stop hook has listed it and for ten minutes at most.** Up to the list it was not told to
   put the question to anyone, and it could as well not have noted it. The issue suggested the
   list as the only limit, and the list does not always come: a session that was killed is
-  never asked, Codex has no Stop hook, and what is noted while a session goes on at the
+  never asked, and what is noted while a session goes on at the
   hook's word is listed a turn later. So who asks and the clock count too. Ten minutes is a
   guess, one constant in the code: a slip is noticed at once or not at all. `--send` with
   another kind is refused from the start: a correction is a step of its own, and nothing is
@@ -1049,7 +1049,7 @@ The skill, the plugin and `init`:
   the loop's skill says, in three short paragraphs between the same markers, so that one
   block takes the other's place. It asks for `tq prime` when no brief is in context: until
   a person has trusted the Codex hooks, nothing else prints one. It says to sort before
-  the session stops and not that the harness asks, because Codex has no Stop hook. A
+  the session stops and not that the harness asks, because in Codex that waits for the trust too. A
   repository that was on the loop already gets the block with its next `tq init`.
 - **A test holds this repository's own skill and block to the templates**, as another does
   for the plugin. After a change to a template, run `init` here from a fresh build.
@@ -1057,8 +1057,18 @@ The skill, the plugin and `init`:
   entry included. `init` finds its own entries again by their command text, and changing
   the form would mean telling old entries from new in files other tools write too. That
   is left for the step that switches this repository.
-- **Codex gets no Stop hook.** Its entries are as they were, since it ties its trust in a
-  hook to the exact text; a Codex plugin is a later slice.
+- **Codex got no Stop hook at first, and has one since 2026-12-24** (issue 18). It was left out
+  because Codex ties its trust in a hook to the exact text. But that trust is given to each hook by
+  itself, so a third one costs one review with `/hooks`. About half the people who are to try tq
+  first use Codex.
+- **Its hooks have a line of their own for Windows**, `commandWindows`. Codex runs hooks in PowerShell
+  there, where the line for `sh` does nothing and says nothing, so on Windows no hook of tq's had
+  ever worked in Codex. Only a repository on the loop gets the lines; the tracker's file stays as it
+  was. An entry that is there already is not rewritten, since that would take away its trust:
+  `tq init --remove` and `tq init` renew it.
+- **`sort` gets no rule for Codex either.** A rule that says "ask the person" was considered. Codex
+  takes the strictest rule that fits, so it would overrule a person who allowed `sort` for
+  themselves. Without it Codex asks before the command leaves the sandbox.
 - **`sort` is not pre-allowed; a person allows it in settings of their own** (owner,
   2026-12-22). `sort --send` can put an item on GitHub as an issue, which is text leaving
   the machine without a question, and v1 kept `digest` and `export` off the list for that
