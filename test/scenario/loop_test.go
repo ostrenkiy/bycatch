@@ -190,8 +190,8 @@ func TestLoopSortFollowsTheConventions(t *testing.T) {
 		t.Errorf("after the failed sorts the buffer holds %+v", s.Unsorted)
 	}
 
-	// Where the repository is not on the loop, and where a server is used, `sort` says
-	// that there is nothing to sort and how to get there.
+	// Where the repository is not on the loop, and where a server does not share the inbox,
+	// `sort` says so and how to get there.
 	off := w.Actor("codex", "agent", "sess-b")
 	e := convFails(t, convBy(off, "sort"), api.CodeNotFound)
 	if !strings.Contains(e.Message, "not on the loop") {
@@ -202,17 +202,13 @@ func TestLoopSortFollowsTheConventions(t *testing.T) {
 	served := tqtest.NewWorld(t, tqtest.Served)
 	sa := served.Actor("claude-code", "agent", "sess-a")
 	loopOn(t, sa, "")
-	e = convFails(t, convBy(sa, "sort"), api.CodeNotFound)
-	if !strings.Contains(e.Message, "everything goes to the server") {
+	e = convFails(t, convBy(sa, "sort"), api.CodeRefused)
+	if !strings.Contains(e.Message, "does not share the inbox") {
 		t.Errorf("sort with a server: %s", e.Message)
 	}
 	convCheckHints(t, convBy(sa, "sort"), e)
-	// And with a server `add` files a task there, as it does without the rules file.
-	var filed api.AddResult
-	sa.JSON(&filed, "add", "Fix the flaky login test", "--done-when", "50 runs pass").OK()
-	if filed.Created == nil || !strings.HasPrefix(filed.Created.ID, "T-") {
-		t.Errorf("add with a server and the rules file: %+v", filed)
-	}
+	// Nothing falls back to the tracker there.
+	convFails(t, convBy(sa, "add", "Fix the flaky login test", "--why", "it fails"), api.CodeRefused)
 }
 
 // A question is what no session can sort. It waits in the buffer for a person, across

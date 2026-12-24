@@ -247,7 +247,7 @@ func sortHandoffText(it buffer.Item, h loop.Handoff) string {
 		}
 	}
 	b.WriteString("Then record its address or path: " + h.Record + "\n")
-	b.WriteString("Until then " + it.Ref + " stays in the buffer.\n")
+	b.WriteString("Until then " + it.Ref + " stays in the buffer. For 15 minutes no other session can sort it.\n")
 	return b.String()
 }
 
@@ -310,7 +310,7 @@ const sortWhyChars = 160
 // its reason, then the ones that wait for a person, then how an item leaves.
 func sortListText(l *loop.Loop, s loop.State) string {
 	var b strings.Builder
-	b.WriteString(loopHeader(s) + "\n")
+	b.WriteString(loopHeader(s) + "\n" + loopUnsent(s))
 	if len(s.Unsorted) == 0 && len(s.Waiting) == 0 {
 		b.WriteString("the buffer is empty\n")
 		return b.String()

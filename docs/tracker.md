@@ -595,8 +595,9 @@ cap raises). Canceling or merging a task a person filed needs
 
 Local mode needs no server: every process opens the project's SQLite file. Use
 `tq serve` when sessions cannot reach that file: cloud sandboxes, other machines, or a
-small team sharing one backlog. The server serves every project in its data directory, and
-beside each backlog the inbox of leftovers: whoever has a token can read and change both. A
+small team sharing one backlog. The server serves every project in its data directory,
+and with `--inbox` the inbox of leftovers of each: whoever has a token can read and change all of
+it. A
 client names its project through `.tq.toml` as usual and sends its requests to the server
 named by `TQ_SERVER`, with the token in `TQ_TOKEN`.
 

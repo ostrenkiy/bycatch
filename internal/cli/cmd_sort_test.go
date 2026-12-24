@@ -162,8 +162,8 @@ func TestAddHintsThatATitleAsksSomething(t *testing.T) {
 	}
 }
 
-// The plan: "Without the file add does what v1 does, to the byte." And: "With TQ_SERVER
-// set the loop is off. add goes to the server as in v1."
+// The plan: "Without the file add does what v1 does, to the byte." With a server as well: a
+// repository without a rules file keeps the tracker there.
 func TestAddWithoutTheRulesFileIsTheTrackers(t *testing.T) {
 	reply := api.AddResult{Created: &api.TaskSummary{ID: "T-1", Title: "Fix the flaky login test", State: api.StateReady}}
 
@@ -177,8 +177,7 @@ func TestAddWithoutTheRulesFileIsTheTrackers(t *testing.T) {
 		t.Error("add without the rules file made a buffer")
 	}
 
-	// With the rules file and a server, the same bytes and the same operation.
-	served := sortCLI(t)
+	served := newTestCLI(t)
 	served.Env[project.EnvServer] = "https://tracker.example.test"
 	served.Env[project.EnvToken] = "a-token"
 	served.Fake.reply(api.OpAdd, reply)
@@ -373,7 +372,7 @@ Put it there with your own tools, with all of this:
   why        CI caught three format slips
   owner      ana
 Then record its address or path: ` + brand.Cmd("sort", "B-1", "--placed", "ADDRESS") + `
-Until then B-1 stays in the buffer.
+Until then B-1 stays in the buffer. For 15 minutes no other session can sort it.
 `
 	if out := sortOK(t, x, "sort", "B-1", "--send", "--owner", "ana"); out != want {
 		t.Errorf("--send prints:\n%s\nwant:\n%s", out, want)
@@ -569,10 +568,10 @@ func TestSortWhereTheLoopIsOff(t *testing.T) {
 	}
 	sortFails(t, x, api.ExitNotFound, "not on the loop", "sort", "B-1", "--done")
 
-	served := sortCLI(t)
+	served := newTestCLI(t)
 	served.Env[project.EnvServer] = "https://tracker.example.test"
 	served.Env[project.EnvToken] = "a-token"
-	sortFails(t, served, api.ExitNotFound, "with "+project.EnvServer+" set, everything goes to the server", "sort")
+	sortFails(t, served, api.ExitNotFound, "this repository is not on the loop", "sort")
 	if len(x.Fake.Calls)+len(served.Fake.Calls) != 0 {
 		t.Error("sort called the tracker")
 	}

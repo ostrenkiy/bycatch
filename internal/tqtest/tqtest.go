@@ -148,9 +148,17 @@ func NewWorld(t testing.TB, mode Mode) *World {
 	return newWorld(t, mode, true)
 }
 
+// NewSharedWorld is NewWorld in Served mode with a server that shares the inbox of
+// leftovers too (serve --inbox). Its actors are on one machine until a test gives one a
+// data directory of its own (project.EnvDataDir).
+func NewSharedWorld(t testing.TB) *World {
+	t.Helper()
+	return newWorld(t, Served, true, "--inbox")
+}
+
 // newWorld is NewWorld with the choice of whether a served world's server runs query
 // (serve --allow-query). The scenarios use query in both modes, so NewWorld allows it.
-func newWorld(t testing.TB, mode Mode, allowQuery bool) *World {
+func newWorld(t testing.TB, mode Mode, allowQuery bool, flags ...string) *World {
 	t.Helper()
 	root := t.TempDir()
 	// The temp dir may be reached through a symlink (/var and /private/var on macOS);
@@ -176,7 +184,7 @@ func newWorld(t testing.TB, mode Mode, allowQuery bool) *World {
 	w.writeClock()
 	if mode == Served {
 		w.clientData = filepath.Join(root, "client-data")
-		w.startServer(allowQuery)
+		w.startServer(allowQuery, flags...)
 	}
 	return w
 }

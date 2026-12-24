@@ -21,26 +21,27 @@ func init() {
 			f.String("token-file", "", "")
 			f.String("data", "", "")
 			f.Bool("allow-query", false, "")
+			f.Bool("inbox", false, "")
 		},
 		Run: runServe,
 	})
 }
 
 const serveHelp = `usage: {cmd} serve [--addr HOST:PORT] [--token-file FILE] [--data DIR]
-       [--allow-query]
+       [--inbox] [--allow-query]
 
-Serves every project, tracker and inbox, over HTTP until interrupted.
+Serves the tracker of every project over HTTP until interrupted.
 Clients set {env:SERVER} and {env:TOKEN}; {file} cannot name a server.
 
   --addr HOST:PORT   where to listen (default 127.0.0.1:7878; port 0 picks one)
   --token-file FILE  accepted bearer tokens, one per line (# starts a comment)
   --data DIR         the data directory (default: the same as local mode)
-  --allow-query      also run query (refused otherwise: one statement can
-                     exhaust the server's memory, and any token holder may)
+  --inbox            share the inbox of leftovers of every project as well
+  --allow-query      also run query, which can exhaust the server's memory
 
 Tokens also come from {env:SERVE_TOKENS}, comma separated; never from the
 command line. With none, one is generated and printed once on stderr.
-A token opens every project, its inbox too; identity is self-declared.
+A token opens every project of the server; identity is self-declared.
 
 When ready it prints "listening on http://HOST:PORT" (with --json one line,
 {"listening":"http://HOST:PORT"}). GET /healthz answers ok without a token.
@@ -97,6 +98,7 @@ func runServe(c *Context) error {
 		// query runs only when asked for: on a server any token holder could send a
 		// statement that exhausts its memory.
 		AllowQuery: c.Bool("allow-query"),
+		Inbox:      c.Bool("inbox"),
 		Ready: func(url string) {
 			if c.JSON {
 				ready = c.PrintJSON(struct {

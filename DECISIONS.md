@@ -896,8 +896,7 @@ The buffer:
 - **The buffer's file is held to the attach rule of the store** (`project.Admit`): it is
   a local file of the project, and a clone that only knows the project's name gets
   neither.
-- **With `TQ_SERVER` set there is no buffer**, and `sort` says so instead of listing
-  nothing.
+- **With `TQ_SERVER` set there was no buffer** until step 3 of the shared inbox (below).
 
 The homes:
 
@@ -1162,9 +1161,9 @@ the shared inbox; the rest was chosen while building:
 
 The inbox on a server (step 2 of `docs/shared-inbox-plan.md`, 2026-12-24), chosen while building:
 
-- **`tq serve` serves the inbox without a switch.** Whoever runs a server for the tracker already
-  shares every project of its data directory with everybody who has a token. The inbox of the same
-  directory is now among it, and the help says so.
+- **`tq serve` shares the inbox only with `--inbox`** (owner, 2026-12-24). It was built without a
+  switch first: whoever ran a server for the tracker would have shared the inboxes of the same data
+  directory after an update, without having asked for it.
 - **The server takes each call of the buffer contract as it is** and adds no rules. So the suite of
   the contract is also the test of the connection, and the rules of the loop stay in one place.
 - **A field that the server does not know is refused**, as the tracker does it. Passed over, a guard
@@ -1172,6 +1171,22 @@ The inbox on a server (step 2 of `docs/shared-inbox-plan.md`, 2026-12-24), chose
 - **What was lost is asked for again only where that is safe**: a note with a key, a reservation, a
   sort. A lost answer to the question at the end of a turn is not repeated; the brief still lists
   the items.
+
+The commands on a shared inbox (step 3, 2026-12-24), chosen while building:
+
+- **A note that cannot be sent is kept and the command succeeds.** The session has lost nothing and
+  goes on. Only a server out of reach does that; one that refuses is an error, because waiting would
+  not help and nobody would see it.
+- **The warning about machines that are thrown away is always printed.** Nothing tells tq reliably
+  that it runs in a cloud session.
+- **What is waiting belongs to one server's address.** Notes for one server never go to another.
+- **A copy is judged only on the machine that sent the item.** Elsewhere the file is missing, and
+  every item sent to a file would have come back. If the machine is gone, nobody can tell, and the
+  copy goes after its 14 days: an entry lost with a cloud session does not come back by itself.
+- **An item that an agent puts into its home itself is reserved for that session for 15 minutes**,
+  so that two sessions do not make the same ticket. It holds without a server too.
+- **`tq init` gives a new repository the inbox with a server too**, and says that the server has to
+  share it.
 
 ## What runs on GitHub
 

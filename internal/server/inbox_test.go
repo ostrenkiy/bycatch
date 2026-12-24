@@ -89,13 +89,14 @@ func TestAnInboxNeedsAKey(t *testing.T) {
 	}
 }
 
-// A server that is too old has no inbox, and says so. Nothing else is done instead.
-func TestAServerWithoutAnInboxSaysSo(t *testing.T) {
+// Sharing the inbox is a choice of whoever runs the server. One that does not says so, and
+// nothing else is done instead.
+func TestAServerThatDoesNotShareTheInboxSaysSo(t *testing.T) {
 	core := &fakeCore{}
 	b := remote(start(t, core, Options{}), testToken, "demo")
 	defer b.Close()
 	_, err := b.List(context.Background())
-	if err == nil || api.AsError(err).Code != api.CodeUsage || !strings.Contains(err.Error(), "no operation") {
+	if err == nil || api.AsError(err).Code != api.CodeRefused || !strings.Contains(err.Error(), "does not share the inbox") || !strings.Contains(strings.Join(api.AsError(err).Hints, " "), "--inbox") {
 		t.Errorf("list: %v", err)
 	}
 	if core.count() != 0 {
@@ -180,30 +181,33 @@ func TestALostAnswerIsAskedForAgain(t *testing.T) {
 	}
 }
 
-// Run serves the inbox beside the tracker, from the same data directory.
+// Run serves the inbox beside the tracker, from the same data directory, when it is told to.
 func TestRunServesTheInbox(t *testing.T) {
-	ctx, cancel := context.WithCancel(context.Background())
-	url, done := make(chan string, 1), make(chan error, 1)
-	dataDir := filepath.Join(t.TempDir(), "data")
-	go func() {
-		done <- Run(ctx, Config{Addr: "127.0.0.1:0", DataDir: dataDir, Tokens: []string{testToken}, Ready: func(u string) { url <- u }})
-	}()
-	hc := client.NewHTTP(<-url, testToken, "demo", testMeta)
-	b := inbox.New(hc)
-	if _, err := b.Add(ctx, buffer.Note{Title: "Tune the cache", Why: "slow", Actor: "a", Session: "s", At: buffertest.Start}); err != nil {
-		t.Errorf("add: %v", err)
-	}
-	var raw json.RawMessage
-	if err := hc.Call(ctx, api.OpReady, nil, &raw); err != nil {
-		t.Errorf("the tracker beside it: %v", err)
-	}
-	b.Close()
-	cancel()
-	if err := <-done; err != nil {
-		t.Error(err)
-	}
-	// The files are closed: Windows would not let go of them otherwise.
-	if err := os.RemoveAll(dataDir); err != nil {
-		t.Error(err)
+	for _, inboxOn := range []bool{true, false} {
+		ctx, cancel := context.WithCancel(context.Background())
+		url, done := make(chan string, 1), make(chan error, 1)
+		dataDir := filepath.Join(t.TempDir(), "data")
+		go func() {
+			done <- Run(ctx, Config{Addr: "127.0.0.1:0", DataDir: dataDir, Tokens: []string{testToken}, Inbox: inboxOn, Ready: func(u string) { url <- u }})
+		}()
+		hc := client.NewHTTP(<-url, testToken, "demo", testMeta)
+		b := inbox.New(hc)
+		_, err := b.Add(ctx, buffer.Note{Title: "Tune the cache", Why: "slow", Actor: "a", Session: "s", At: buffertest.Start})
+		if inboxOn && err != nil || !inboxOn && (err == nil || api.AsError(err).Code != api.CodeRefused) {
+			t.Errorf("add with the inbox on (%v): %v", inboxOn, err)
+		}
+		var raw json.RawMessage
+		if err := hc.Call(ctx, api.OpReady, nil, &raw); err != nil {
+			t.Errorf("the tracker beside it: %v", err)
+		}
+		b.Close()
+		cancel()
+		if err := <-done; err != nil {
+			t.Error(err)
+		}
+		// The files are closed: Windows would not let go of them otherwise.
+		if err := os.RemoveAll(dataDir); err != nil {
+			t.Error(err)
+		}
 	}
 }

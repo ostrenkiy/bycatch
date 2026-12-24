@@ -193,8 +193,11 @@ func first(errs ...error) error {
 	return nil
 }
 
-// Has reports whether op is an operation of the inbox.
-func (h *Hub) Has(op string) bool { return operations[op] != nil }
+// Is reports whether op is an operation of the inbox.
+func Is(op string) bool { return operations[op] != nil }
+
+// Has is Is, for a server that is handed a Hub.
+func (h *Hub) Has(op string) bool { return Is(op) }
 
 // Dispatch runs one operation on the inbox of a project. Who calls is not looked at: a note
 // says itself who made it, and a key opens every project of the server.

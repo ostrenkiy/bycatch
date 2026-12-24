@@ -8,9 +8,11 @@ import (
 	"github.com/ostrenkiy/tq/internal/api"
 	"github.com/ostrenkiy/tq/internal/brand"
 	"github.com/ostrenkiy/tq/internal/buffer"
+	"github.com/ostrenkiy/tq/internal/client"
 	"github.com/ostrenkiy/tq/internal/home"
 	"github.com/ostrenkiy/tq/internal/home/github"
 	"github.com/ostrenkiy/tq/internal/home/markdown"
+	"github.com/ostrenkiy/tq/internal/inbox"
 	"github.com/ostrenkiy/tq/internal/loop"
 	"github.com/ostrenkiy/tq/internal/project"
 	"github.com/ostrenkiy/tq/internal/rules"
@@ -19,12 +21,12 @@ import (
 // The loop (see package loop) is the one part of the command line that does not go
 // through a client. A leftover is noted in a buffer on this machine and sorted from
 // there, whatever the tracker is: so the commands that take part in it (add, sort,
-// prime, hook) branch here, before any client is asked, and the buffer never reaches a
-// server.
+// prime, hook) branch here, before any client is asked. With a server configured the
+// buffer is the one on that server (package inbox), and only what has not reached it lies
+// here.
 //
 // A repository is on the loop while the rules file is in its root, next to the project
-// file. With a server configured the loop is off: a session that may have no lasting
-// disk has nowhere to keep a buffer.
+// file.
 
 // Loop returns the loop of the repository the command runs in, or nil when it is not
 // on the loop. A configuration that does not resolve also gives nil: the command then
@@ -41,22 +43,49 @@ func (c *Context) Loop() (*loop.Loop, error) {
 // is told its directory and its session on stdin.
 //
 // The buffer is a local file of the project like the store, and the same rule lets a
-// repository use it (admit). Nothing is opened yet: the buffer opens its file when a
+// repository use it (admit). On a server the token is what lets a command in, as it is for
+// the tracker. Nothing is opened yet: the buffer opens its file when a
 // call first needs it, and only a note creates it.
 func (c *Context) LoopAt(cfg *project.Config) (*loop.Loop, error) {
-	if cfg == nil || cfg.Server != "" || cfg.DataDir == "" || !rules.Exists(cfg.Root) {
+	if cfg == nil || cfg.Server == "" && cfg.DataDir == "" || !rules.Exists(cfg.Root) {
 		return nil, nil
 	}
 	r, err := rules.Load(cfg.Root)
 	if err != nil {
 		return nil, err
 	}
-	if err := admit(cfg); err != nil {
-		return nil, api.AsError(err)
+	buf, err := c.loopBuffer(cfg)
+	if err != nil {
+		return nil, err
 	}
-	buf := buffer.Open(loopBufferPath(cfg))
 	c.buffers = append(c.buffers, buf)
 	return &loop.Loop{Rules: r, Buffer: buf, Homes: c.app.homes(r), Files: markdown.Files{Root: r.Root}, Who: cfg.Meta, Now: c.Now()}, nil
+}
+
+// inboxTimeout bounds one call to the inbox on a server. The tracker's is longer, because an
+// export may take its time; here a session waits for a line of text.
+const inboxTimeout = 15 * time.Second
+
+// loopBuffer is the buffer that a configuration names: on a server, or in a file here.
+func (c *Context) loopBuffer(cfg *project.Config) (buffer.Buffer, error) {
+	if cfg.Server == "" {
+		if err := admit(cfg); err != nil {
+			return nil, api.AsError(err)
+		}
+		return buffer.Open(loopBufferPath(cfg)), nil
+	}
+	line, err := c.Client(cfg)
+	if err != nil {
+		return nil, err
+	}
+	if h, ok := line.(*client.HTTP); ok {
+		h.SetTimeout(inboxTimeout)
+	}
+	if cfg.DataDir == "" {
+		// No place on this machine for a note that has to wait: then it fails instead.
+		return inbox.New(line), nil
+	}
+	return inbox.Shared(line, inbox.Dir(project.StoreDir(cfg.DataDir, cfg.Project), cfg.Server)), nil
 }
 
 // loopBufferPath is where a project's buffer lies: beside its store.
@@ -109,10 +138,6 @@ func loopOff(c *Context) error {
 	cfg, err := c.Config()
 	if err != nil {
 		return err
-	}
-	if cfg.Server != "" {
-		return api.Errorf(api.CodeNotFound, "there is no buffer of leftovers here: with %s set, everything goes to the server", project.EnvServer).
-			Hint("unset %s to use the buffer on this machine", project.EnvServer)
 	}
 	return api.Errorf(api.CodeNotFound, "this repository is not on the loop: there is no %s in %s", brand.RulesFile(), cfg.Root).
 		Hint("`%s` writes that file, with the kinds of item and where each goes", brand.Cmd("init", "--loop")).
@@ -231,4 +256,13 @@ func loopIndent(block, prefix string) string {
 	}
 	lines := strings.Split(strings.TrimRight(block, "\n"), "\n")
 	return prefix + strings.Join(lines, "\n"+prefix) + "\n"
+}
+
+// loopUnsent says that notes of this machine are not in the list, or nothing. A server that
+// is out of reach is reported as that; what is left here then was refused by it.
+func loopUnsent(s loop.State) string {
+	if s.Unsent == 0 {
+		return ""
+	}
+	return plural(s.Unsent, "note", "notes") + " of this machine not listed: the server did not take what was sent\n"
 }
