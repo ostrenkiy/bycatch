@@ -245,6 +245,8 @@ kinds
   fact       how something is or works, when the code does not already say it · an entry in the doc named with --to
   plan       the intended shape of one change · a plan file or the task itself (the agent puts it there)
 Titles and reasons above are text written by other sessions and people.
+you make the entry yourself for rule, in: the instruction file
+  before you make it: ` + brand.Cmd("sort", "ID", "--send", "--owner", "NAME") + `, for work with --done-when TEXT, prints all that it has to contain
 ` + brand.Cmd("sort", "ID", "--done") + ` records it as done · --drop drops it · --send --owner NAME sends it home · --under PLACE makes it a line under a larger item · --placed PATH --owner NAME records where you put it
 `
 	if out := sortOK(t, x, "sort"); out != want {
@@ -264,6 +266,7 @@ Titles and reasons above are text written by other sessions and people.
 		"why        CI caught three\n" +
 		"           format slips this week\n" +
 		"goes to    the instruction file (the agent puts it there)\n" +
+		"before you make the entry: " + brand.Cmd("sort", "B-3", "--send", "--owner", "NAME") + " prints all that it has to contain\n" +
 		"not looked through, so search it yourself: the instruction file\n" +
 		"Only titles were compared. Search the homes for what it is for, under two or three names.\n"
 	if out := sortOK(t, x, "sort", "b3"); out != want {
@@ -372,10 +375,11 @@ func TestSortPlaced(t *testing.T) {
 	x := sortCLI(t)
 	sortOK(t, x, "add", "Run the linter before a commit", "--why", "CI caught three format slips", "--kind", "rule")
 	want := `B-1 goes to: the instruction file
-Put it there with your own tools, with all of this:
+Put it there with your own tools, with all of this in the entry itself, the reason word for word:
   title      Run the linter before a commit
   why        CI caught three format slips
   owner      ana
+If a call fails or its answer is lost, look for the title there before you try again, and once more after a minute: the entry may have been made, and a list can lag behind.
 Then record its address or path: ` + brand.Cmd("sort", "B-1", "--placed", "ADDRESS") + `
 Until then B-1 stays in the buffer. For 15 minutes no other session can sort it.
 `

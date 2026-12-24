@@ -1233,7 +1233,7 @@ waits in the buffer, and `rule`, `procedure` and `plan` are placed by the agent.
 | --- | --- |
 | `github-issues` | makes an issue |
 | `markdown` | adds an entry to the file `path`; without a `path`, to the doc named with `--to` |
-| `agent` | prints where the item goes (`place`, in words) and all that belongs in it, and the `--placed` command that records the address. The item stays in the buffer until then |
+| `agent` | prints where the item goes (`place`, in words) and all that belongs in it, what to do when a call fails or its answer is lost, and the `--placed` command that records the address. The item stays in the buffer until then. A list of the buffer and a look at one item name this command first, because an agent that makes the entry before it has asked leaves things out (issue 82) |
 | `buffer` | keeps it in the buffer until a person answers |
 | `undecided` | keeps it in the buffer, which is no failed send, and prints what to ask the person and the command that records the answer |
 
@@ -1682,7 +1682,7 @@ shows that item. One flag says how the item leaves:
 | `--send` | sends it to the home of its kind; takes `--kind`, `--owner`, `--done-when`, `--to`, `--part-of`, `--date` |
 | `--under PLACE` | makes it a detail of a larger item; takes `--date` |
 | `--placed ADDRESS --detail` | records where the agent wrote the line of a detail |
-| `--placed PATH` | records where the agent put it, whatever its kind but a question; takes `--kind`, `--owner`, `--done-when`, `--part-of`, `--date`; the owner is needed, and a done-when where the kind needs one; a path that looks like a file of the repository has to exist |
+| `--placed PATH` | records where the agent put it, whatever its kind but a question; takes `--kind`, `--owner`, `--done-when`, `--part-of`, `--date`; the owner is needed, and a done-when where the kind needs one; a path that looks like a file of the repository has to exist. For a kind of `agent` and an address of the web, an owner or a done-when that is first said here is named again: the entry was made without it |
 | `--answer TEXT` | a person's answer to a question; an agent adds `--owner NAME`. The item is a leftover again, with the answer on it and no kind, and is asked about once more |
 | `--undo` | brings back what `--done`, `--drop` or `--placed` took out, for 14 days, with its text and under its id |
 | `--dropped`, without an item | lists what was dropped and can be brought back |

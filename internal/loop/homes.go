@@ -2,6 +2,7 @@ package loop
 
 import (
 	"context"
+	"strings"
 
 	"github.com/ostrenkiy/tq/internal/brand"
 	"github.com/ostrenkiy/tq/internal/buffer"
@@ -95,6 +96,61 @@ func (l *Loop) handoff(it buffer.Item, k rules.Kind, partOf string) Result {
 		record = append(record, "--part-of", shellQuote(partOf))
 	}
 	return Result{Item: it, Handoff: &Handoff{Place: place, PartOf: partOf, Record: brand.Cmd(record...)}}
+}
+
+// Reach is a place that the agent reaches with its own tools, and the kinds that go there.
+type Reach struct {
+	Kinds []string `json:"kinds"`
+	Place string   `json:"place,omitempty"`
+}
+
+// byAgent returns the places where the agent makes the entries for these items, in the order
+// of the kinds. An item that has no kind yet can still become any of the usual ones.
+func (l *Loop) byAgent(items []Entry) []Reach {
+	has := map[string]bool{}
+	for _, e := range items {
+		has[e.Kind] = true
+	}
+	if has[""] {
+		for _, t := range rules.Topics {
+			for _, name := range t.Kinds {
+				has[name] = true
+			}
+		}
+	}
+	var out []Reach
+	at := map[string]int{}
+	for _, k := range l.Rules.Kinds {
+		if k.Home != rules.HomeAgent || !has[k.Name] {
+			continue
+		}
+		place := rules.Shown(k.Place)
+		i, ok := at[place]
+		if !ok {
+			i = len(out)
+			at[place] = i
+			out = append(out, Reach{Place: place})
+		}
+		out[i].Kinds = append(out[i].Kinds, k.Name)
+	}
+	return out
+}
+
+// untold returns what was first said about an item with the address of its entry. The agent
+// made the entry before that, so it may lack it. In a file of the repository, such as the one
+// with the rules, an entry has a form of its own.
+func untold(before, now buffer.Item, k rules.Kind, where string) []string {
+	if k.Home != rules.HomeAgent || !strings.Contains(where, "://") {
+		return nil
+	}
+	var out []string
+	if before.Owner == "" && now.Owner != "" {
+		out = append(out, "owner: "+now.Owner)
+	}
+	if before.DoneWhen == "" && now.DoneWhen != "" {
+		out = append(out, "done when: "+now.DoneWhen)
+	}
+	return out
 }
 
 // raised returns the topics that the caller's session was asked to put to a person before:
