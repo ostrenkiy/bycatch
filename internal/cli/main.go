@@ -384,6 +384,9 @@ func (a *App) fail(out *output, stderr io.Writer, cmd *Command, e *api.Error) in
 
 // report is fail with the choice of whether a usage error points at the command's help.
 func (a *App) report(out *output, stderr io.Writer, cmd *Command, e *api.Error, helpful bool) int {
+	if e.Code == api.CodeInternal && project.InCodexSandbox(a.Env) {
+		e = sandboxed(e, cmd)
+	}
 	e = complete(e, cmd, helpful)
 	if cmd != nil && cmd.NeverFail {
 		// The harness session goes on: with --json the error is still the one
@@ -403,6 +406,21 @@ func (a *App) report(out *output, stderr io.Writer, cmd *Command, e *api.Error, 
 	}
 	writeError(stderr, e, a.nowForErrors())
 	return e.Code.ExitCode()
+}
+
+// sandboxed gives an error that Codex's sandbox most likely caused the one way out there
+// is, in place of hints that lead a session to look for a fault in its paths. A command
+// that is joined with another one is named, because the rules that let the everyday
+// commands out hold only for a command that stands alone.
+func sandboxed(e *api.Error, cmd *Command) *api.Error {
+	name := "COMMAND"
+	if cmd != nil {
+		name = cmd.Name
+	}
+	out := *e
+	out.Hints = []string{fmt.Sprintf("Codex ran this inside its sandbox, which keeps %s from the inbox: ask for approval to run `%s` outside the sandbox, as a command of its own and not joined with others",
+		brand.Name, brand.Cmd(name, "..."))}
+	return &out
 }
 
 // wantsJSON reports whether the arguments ask for JSON. It is the cheap look taken

@@ -5,6 +5,10 @@ has to be there before the version is tagged.
 
 ## Unreleased
 
+- When Codex keeps a command of tq in its sandbox, the error says how to go on.
+
+## v0.1.0 (2026-12-24)
+
 The first version meant for people other than its author.
 
 - tq comes with Homebrew on macOS and Linux and with Scoop on Windows, or as a file with an installer.
