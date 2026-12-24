@@ -1168,16 +1168,16 @@ made by the agent that did the work. Until then every pull request and every mer
 whole suite on Linux and Windows: about ten minutes and $0.15 a run, $8.80 in four days, of
 which Windows was three quarters. GitHub Free includes $12 a month for a private repository.
 
-- **A pull request gets one short run, on Linux.** Changes are made on Windows and macOS, so
+- **A pull request gets one short run, on Linux, and so does a merge.** Changes are made on Windows and macOS, so
   Linux is the system a local run does not cover. `-short` leaves out the timing tests and
   the long random and concurrent ones. The code and the tests are compiled for Windows and
   macOS there as well, which costs seconds.
 - **A change to documents only starts no run,** except for the documents that tests read:
   `AGENTS.md`, `LICENSE` and `docs/DESIGN.md`. A test that starts to read another one has to
   add it to the list in `.github/workflows/test.yml`.
-- **A merge starts no run.** The run of a pull request tests it together with `main` as it
-  was then. Two pull requests that break each other only when both are in are found by the
-  next pull request's run or the weekly one.
+- **Merges are tested although their pull requests were.** Leaving them out was the first plan.
+  On the same day pull request 42 passed, was merged after another one, and `main` failed: a
+  test of the one did not hold with the code of the other. Only the run of the merge showed it.
 - **The whole suite runs on Linux, Windows and macOS on Monday mornings and on request**
   (`gh workflow run test.yml --ref BRANCH -f system=all`, or one system's name). Ask for it
   before a release, and for a change to code that is particular to one system. macOS costs

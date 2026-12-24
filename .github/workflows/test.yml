@@ -1,24 +1,27 @@
-# A pull request gets a short run on Linux. The whole suite runs on Linux, Windows and macOS
-# once a week and on request, for example before a release or for a change that is about
-# one system:
+# A pull request and a merge each get a short run on Linux. A merge is tested as well because
+# two pull requests can each pass and still break each other. The whole suite runs on Linux,
+# Windows and macOS once a week and on request, for example before a release or for a change
+# that is about one system:
 #
 #   gh workflow run test.yml --ref BRANCH -f system=macos-latest
 #
 # The reason is the price. In a private repository a Linux minute costs $0.006, a Windows
 # minute $0.010 and a macOS minute $0.062, and the tests are run on the machine a change is
-# made on before it is pushed (DECISIONS, "What runs on GitHub"). A merge starts no run:
-# the run of a pull request already tests it together with main as main was at that time.
+# made on before it is pushed (DECISIONS, "What runs on GitHub").
 name: test
 
 on:
   pull_request:
     # Documents alone start no run, except the ones that tests read.
-    paths:
+    paths: &paths
       - "**"
       - "!*.md"
       - "!docs/**"
       - AGENTS.md
       - docs/DESIGN.md
+  push:
+    branches: [main]
+    paths: *paths
   schedule:
     - cron: "17 4 * * 1"
   workflow_dispatch:
@@ -46,7 +49,7 @@ jobs:
       matrix:
         os: >-
           ${{ fromJSON(
-            github.event_name == 'pull_request' && '["ubuntu-latest"]'
+            contains(fromJSON('["pull_request", "push"]'), github.event_name) && '["ubuntu-latest"]'
             || (inputs.system || 'all') == 'all' && '["ubuntu-latest", "windows-latest", "macos-latest"]'
             || format('["{0}"]', inputs.system)) }}
     env:
@@ -56,7 +59,7 @@ jobs:
       # query that got an order of magnitude slower still fails.
       TQ_TEST_TIMING_FACTOR: "5"
       # -short leaves out the timing tests and the long random and concurrent ones.
-      SHORT: ${{ github.event_name == 'pull_request' }}
+      SHORT: ${{ contains(fromJSON('["pull_request", "push"]'), github.event_name) }}
     steps:
       # Actions are named by commit, so that a tag moved later cannot change what runs.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -78,7 +81,7 @@ jobs:
         run: go vet ./...
       # Compiles everything, the tests included, for the systems this run does not start.
       - name: Vet for Windows and macOS
-        if: github.event_name == 'pull_request'
+        if: env.SHORT == 'true'
         run: GOOS=windows go vet ./... && GOOS=darwin GOARCH=arm64 go vet ./...
       - name: Format
         shell: bash
