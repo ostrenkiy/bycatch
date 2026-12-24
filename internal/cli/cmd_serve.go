@@ -29,7 +29,7 @@ func init() {
 const serveHelp = `usage: {cmd} serve [--addr HOST:PORT] [--token-file FILE] [--data DIR]
        [--allow-query]
 
-Serves every project in the data directory over HTTP until interrupted.
+Serves every project, tracker and inbox, over HTTP until interrupted.
 Clients set {env:SERVER} and {env:TOKEN}; {file} cannot name a server.
 
   --addr HOST:PORT   where to listen (default 127.0.0.1:7878; port 0 picks one)
@@ -40,7 +40,7 @@ Clients set {env:SERVER} and {env:TOKEN}; {file} cannot name a server.
 
 Tokens also come from {env:SERVE_TOKENS}, comma separated; never from the
 command line. With none, one is generated and printed once on stderr.
-Tokens gate access to the server; identity is self-declared.
+A token opens every project, its inbox too; identity is self-declared.
 
 When ready it prints "listening on http://HOST:PORT" (with --json one line,
 {"listening":"http://HOST:PORT"}). GET /healthz answers ok without a token.

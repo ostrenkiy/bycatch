@@ -45,7 +45,7 @@ var importsCore = []string{
 	// The loop: the buffer of leftovers, the rules file, the operations, the contract
 	// for homes and the home that is a Markdown file. None of them starts a process;
 	// the one home that does is not among them.
-	"internal/buffer", "internal/rules", "internal/loop", "internal/home", "internal/home/markdown", "internal/home/watch",
+	"internal/buffer", "internal/inbox", "internal/rules", "internal/loop", "internal/home", "internal/home/markdown", "internal/home/watch",
 }
 
 // importsDriver is the SQLite driver. DESIGN section 1: "Third-party modules:

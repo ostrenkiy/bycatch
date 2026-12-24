@@ -16,6 +16,7 @@ import (
 	"github.com/ostrenkiy/tq/internal/brand"
 	"github.com/ostrenkiy/tq/internal/clock"
 	"github.com/ostrenkiy/tq/internal/core"
+	"github.com/ostrenkiy/tq/internal/inbox"
 	"github.com/ostrenkiy/tq/internal/project"
 )
 
@@ -68,6 +69,7 @@ func Run(ctx context.Context, cfg Config) error {
 		return err
 	}
 
+	var box Inbox
 	d := cfg.Dispatcher
 	if d == nil {
 		if cfg.DataDir == "" {
@@ -81,6 +83,9 @@ func Run(ctx context.Context, cfg Config) error {
 		}
 		hub := core.NewHub(core.Options{DataDir: cfg.DataDir, Clock: cfg.Clock, Version: cfg.Version})
 		defer hub.Close()
+		leftovers := inbox.NewHub(cfg.DataDir)
+		defer leftovers.Close()
+		box = leftovers
 		d = storeDirs{core: hub, dataDir: cfg.DataDir, logf: cfg.Logf}
 	}
 
@@ -92,7 +97,7 @@ func Run(ctx context.Context, cfg Config) error {
 	if tcp, ok := ln.Addr().(*net.TCPAddr); ok {
 		loopback = tcp.IP.IsLoopback()
 	}
-	h, err := NewHandler(d, Options{Tokens: cfg.Tokens, Loopback: loopback, Logf: cfg.Logf, AllowQuery: cfg.AllowQuery})
+	h, err := NewHandler(d, Options{Tokens: cfg.Tokens, Loopback: loopback, Logf: cfg.Logf, AllowQuery: cfg.AllowQuery, Inbox: box})
 	if err != nil {
 		ln.Close()
 		return err

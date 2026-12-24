@@ -1,0 +1,244 @@
+package inbox
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"io/fs"
+	"os"
+	"strings"
+	"sync"
+	"time"
+	"unicode/utf8"
+
+	"github.com/ostrenkiy/tq/internal/api"
+	"github.com/ostrenkiy/tq/internal/brand"
+	"github.com/ostrenkiy/tq/internal/buffer"
+	"github.com/ostrenkiy/tq/internal/loop"
+	"github.com/ostrenkiy/tq/internal/project"
+)
+
+// maxHold is the longest reservation. A holder that died blocks its item that long.
+const maxHold = time.Hour
+
+// Hub answers the operations from the inboxes of one data directory: for each project the
+// file that tq uses on that machine itself. It is safe for concurrent use.
+type Hub struct {
+	dataDir string
+
+	mu     sync.Mutex
+	open   map[string]buffer.Buffer
+	closed bool
+}
+
+// NewHub returns a Hub. An inbox is opened on its first use, and created by its first note.
+func NewHub(dataDir string) *Hub {
+	return &Hub{dataDir: dataDir, open: map[string]buffer.Buffer{}}
+}
+
+// operation runs one decoded call on a buffer.
+type operation func(ctx context.Context, b buffer.Buffer) (Reply, error)
+
+// operations reads the arguments of each operation, refuses what is out of bounds, and says
+// what to do.
+var operations = map[string]func(args json.RawMessage) (operation, error){
+	opAdd: on(func(ctx context.Context, b buffer.Buffer, a *addArgs) (Reply, error) {
+		return one(b.Add(ctx, a.Note))
+	}, func(a *addArgs) error {
+		n := a.Note
+		return first(line("title", n.Title, loop.MaxTitle), text("why", n.Why), text("kind", n.Kind), text("done_when", n.DoneWhen),
+			line("key", n.Key, maxName), line("actor", n.Actor, maxName), line("session", n.Session, maxName))
+	}),
+	opList: on(func(ctx context.Context, b buffer.Buffer, _ *noArgs) (Reply, error) {
+		items, err := b.List(ctx)
+		return Reply{Items: items}, err
+	}, nil),
+	opGet: on(func(ctx context.Context, b buffer.Buffer, a *idArgs) (Reply, error) {
+		return one(b.Get(ctx, a.ID))
+	}, nil),
+	opUpdate: on(func(ctx context.Context, b buffer.Buffer, a *updateArgs) (Reply, error) {
+		return one(b.Update(ctx, a.ID, a.Change))
+	}, func(a *updateArgs) error {
+		for name, s := range map[string]*string{"kind": a.Change.Kind, "owner": a.Change.Owner, "done_when": a.Change.DoneWhen,
+			"to": a.Change.To, "answer": a.Change.Answer, "failure": a.Change.Failure} {
+			if s != nil {
+				if err := text(name, *s); err != nil {
+					return err
+				}
+			}
+		}
+		return nil
+	}),
+	opReserve: on(func(ctx context.Context, b buffer.Buffer, a *reserveArgs) (Reply, error) {
+		return one(b.Reserve(ctx, a.ID, a.Holder, time.Duration(a.ForMS)*time.Millisecond))
+	}, func(a *reserveArgs) error {
+		if a.ForMS > maxHold.Milliseconds() {
+			return api.Errorf(api.CodeUsage, "an item is reserved for an hour at most").
+				Hint("reserve it again before the hour is over")
+		}
+		return line("holder", a.Holder, maxName)
+	}),
+	opRelease: on(func(ctx context.Context, b buffer.Buffer, a *releaseArgs) (Reply, error) {
+		return Reply{}, b.Release(ctx, a.ID, a.Holder)
+	}, nil),
+	opSort: on(func(ctx context.Context, b buffer.Buffer, a *sortArgs) (Reply, error) {
+		return one(b.Sort(ctx, a.ID, a.Sorting))
+	}, func(a *sortArgs) error {
+		return first(text("pointer", a.Sorting.Pointer), text("trace", a.Sorting.Trace))
+	}),
+	opKept: on(func(ctx context.Context, b buffer.Buffer, _ *noArgs) (Reply, error) {
+		copies, err := b.Kept(ctx)
+		return Reply{Kept: copies}, err
+	}, nil),
+	opMissed: on(func(ctx context.Context, b buffer.Buffer, a *missedArgs) (Reply, error) {
+		return Reply{}, b.Missed(ctx, a.Copy, a.At)
+	}, nil),
+	opRestore: on(func(ctx context.Context, b buffer.Buffer, a *restoreArgs) (Reply, error) {
+		return one(b.Restore(ctx, a.Copy, a.Back))
+	}, func(a *restoreArgs) error { return text("back", a.Back) }),
+	opErase: on(func(ctx context.Context, b buffer.Buffer, a *eraseArgs) (Reply, error) {
+		return Reply{}, b.Erase(ctx, a.Copy)
+	}, nil),
+	opAsk: on(func(ctx context.Context, b buffer.Buffer, a *askArgs) (Reply, error) {
+		items, err := b.Ask(ctx, a.Session, a.Min, a.At)
+		return Reply{Items: items}, err
+	}, nil),
+	opEndSession: on(func(ctx context.Context, b buffer.Buffer, a *endArgs) (Reply, error) {
+		e, err := b.EndSession(ctx, a.End)
+		return Reply{End: &e}, err
+	}, func(a *endArgs) error {
+		return first(line("session", a.End.Session, maxName), line("actor", a.End.Actor, maxName), text("reason", a.End.Reason))
+	}),
+	opEnds: on(func(ctx context.Context, b buffer.Buffer, _ *noArgs) (Reply, error) {
+		ends, err := b.Ends(ctx)
+		return Reply{Ends: ends}, err
+	}, nil),
+}
+
+func one(it buffer.Item, err error) (Reply, error) { return Reply{Item: &it}, err }
+
+// on is one line of the table above: how to run an operation, and what to check first.
+func on[A any](run func(context.Context, buffer.Buffer, *A) (Reply, error), check func(*A) error) func(json.RawMessage) (operation, error) {
+	return func(raw json.RawMessage) (operation, error) {
+		a := new(A)
+		dec := json.NewDecoder(bytes.NewReader(raw))
+		dec.DisallowUnknownFields()
+		if err := dec.Decode(a); err != nil {
+			return nil, api.Errorf(api.CodeUsage, "the arguments are not usable: %v", err).
+				Hint("the caller may be newer than the server: compare %s on both", brand.Cmd("version"))
+		}
+		if check != nil {
+			if err := check(a); err != nil {
+				return nil, err
+			}
+		}
+		return func(ctx context.Context, b buffer.Buffer) (Reply, error) { return run(ctx, b, a) }, nil
+	}
+}
+
+// The bounds on a text. The loop holds an item to tighter ones before it is sent (package
+// loop); these keep whoever has a key from filling every brief, or the disk, with one call.
+const (
+	maxText = loop.MaxWhy
+	maxName = 200
+)
+
+func text(name, s string) error {
+	if utf8.RuneCountInString(s) > maxText {
+		return api.Errorf(api.CodeUsage, "%s is longer than %d characters", name, maxText).Hint("shorten it: a document belongs in a file")
+	}
+	return nil
+}
+
+func line(name, s string, max int) error {
+	switch {
+	case utf8.RuneCountInString(s) > max:
+		return api.Errorf(api.CodeUsage, "%s is longer than %d characters", name, max).Hint("shorten it")
+	case strings.ContainsAny(s, "\r\n"):
+		return api.Errorf(api.CodeUsage, "%s has to be one line", name).Hint("put the rest into the reason")
+	}
+	return nil
+}
+
+func first(errs ...error) error {
+	for _, err := range errs {
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// Has reports whether op is an operation of the inbox.
+func (h *Hub) Has(op string) bool { return operations[op] != nil }
+
+// Dispatch runs one operation on the inbox of a project. Who calls is not looked at: a note
+// says itself who made it, and a key opens every project of the server.
+func (h *Hub) Dispatch(ctx context.Context, name, op string, _ api.Meta, args json.RawMessage) (json.RawMessage, error) {
+	read := operations[op]
+	if read == nil {
+		return nil, api.Errorf(api.CodeUsage, "the inbox has no operation %q", op).
+			Hint("the caller may be newer than the server: compare %s on both", brand.Cmd("version"))
+	}
+	run, err := read(args)
+	if err != nil {
+		return nil, err
+	}
+	b, done, err := h.buffer(name, op == opAdd)
+	if err != nil {
+		return nil, err
+	}
+	defer done()
+	p, err := run(ctx, b)
+	if err != nil {
+		if p, err = asProblem(err); err != nil {
+			e := api.AsError(err)
+			if len(e.Hints) == 0 {
+				e.Hint("run the command again; if it fails again, tell whoever runs the server")
+			}
+			return nil, e
+		}
+	}
+	return json.Marshal(p)
+}
+
+// buffer returns the inbox of a project and what to do when the call is over. An inbox that
+// exists stays open for the next call. One that does not is not remembered, so that asking
+// for names that nobody uses leaves nothing behind.
+func (h *Hub) buffer(name string, create bool) (buffer.Buffer, func(), error) {
+	if !project.ValidName(name) {
+		return nil, nil, api.Errorf(api.CodeUsage, "%q cannot name a project", name).
+			Hint("use 1 to 64 of a-z, 0-9, dot, dash and underscore, starting with a letter or digit")
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.closed {
+		return nil, nil, api.Errorf(api.CodeUnavailable, "the server is stopping").Hint("try again when it is back")
+	}
+	if b := h.open[name]; b != nil {
+		return b, func() {}, nil
+	}
+	path := buffer.Path(project.StoreDir(h.dataDir, name))
+	b := buffer.Open(path)
+	if !create {
+		if _, err := os.Stat(path); errors.Is(err, fs.ErrNotExist) {
+			return b, func() { b.Close() }, nil
+		}
+	}
+	h.open[name] = b
+	return b, func() {}, nil
+}
+
+// Close closes every inbox. Calls that come later are refused.
+func (h *Hub) Close() error {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.closed = true
+	var errs []error
+	for _, b := range h.open {
+		errs = append(errs, b.Close())
+	}
+	h.open = nil
+	return errors.Join(errs...)
+}

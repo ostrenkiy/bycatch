@@ -1133,6 +1133,19 @@ the shared inbox; the rest was chosen while building:
   made from here on can be recognised then, and the format of `buffer.db` changes once and not twice.
 - **`buffer.db` goes to version 3**: three columns with defaults, no row changed.
 
+The inbox on a server (step 2 of `docs/shared-inbox-plan.md`, 2026-12-24), chosen while building:
+
+- **`tq serve` serves the inbox without a switch.** Whoever runs a server for the tracker already
+  shares every project of its data directory with everybody who has a token. The inbox of the same
+  directory is now among it, and the help says so.
+- **The server takes each call of the buffer contract as it is** and adds no rules. So the suite of
+  the contract is also the test of the connection, and the rules of the loop stay in one place.
+- **A field that the server does not know is refused**, as the tracker does it. Passed over, a guard
+  of a newer client, such as the holder of a reservation, would be lost without a word.
+- **What was lost is asked for again only where that is safe**: a note with a key, a reservation, a
+  sort. A lost answer to the question at the end of a turn is not repeated; the brief still lists
+  the items.
+
 ## Dependencies
 
 `modernc.org/sqlite` (BSD-3-Clause), `github.com/spf13/pflag` (BSD-3-Clause),

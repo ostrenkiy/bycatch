@@ -1,0 +1,129 @@
+// Package inbox carries the buffer contract (package buffer) over a connection: Hub answers
+// its calls from the files of a server, and New returns a buffer that makes them. Each call
+// of the contract is one operation with an envelope like the tracker's (package api), so a
+// key, a project and every limit of the transport are checked as they are there.
+//
+// The server only keeps the items. It sends none home and knows no rules: what a kind means,
+// and who may settle a question, is decided by the loop on the caller's side.
+//
+// The package reaches no network. It is handed the line to use (Caller).
+package inbox
+
+import (
+	"errors"
+	"time"
+
+	"github.com/ostrenkiy/tq/internal/buffer"
+)
+
+// The operations, one for each call of buffer.Buffer.
+const (
+	opAdd        = "inbox_add"
+	opList       = "inbox_list"
+	opGet        = "inbox_get"
+	opUpdate     = "inbox_update"
+	opReserve    = "inbox_reserve"
+	opRelease    = "inbox_release"
+	opSort       = "inbox_sort"
+	opKept       = "inbox_kept"
+	opMissed     = "inbox_missed"
+	opRestore    = "inbox_restore"
+	opErase      = "inbox_erase"
+	opAsk        = "inbox_ask"
+	opEndSession = "inbox_end_session"
+	opEnds       = "inbox_ends"
+)
+
+// What each operation takes. The server refuses a field it does not know: an older server
+// that passed over a newer guard would do what the caller wanted to rule out.
+type (
+	noArgs  struct{}
+	addArgs struct {
+		Note buffer.Note `json:"note"`
+	}
+	idArgs struct {
+		ID int64 `json:"id"`
+	}
+	updateArgs struct {
+		ID     int64         `json:"id"`
+		Change buffer.Change `json:"change"`
+	}
+	reserveArgs struct {
+		ID     int64  `json:"id"`
+		Holder string `json:"holder"`
+		ForMS  int64  `json:"for_ms"`
+	}
+	releaseArgs struct {
+		ID     int64  `json:"id"`
+		Holder string `json:"holder"`
+	}
+	sortArgs struct {
+		ID      int64          `json:"id"`
+		Sorting buffer.Sorting `json:"sorting"`
+	}
+	missedArgs struct {
+		Copy int64     `json:"copy"`
+		At   time.Time `json:"at"`
+	}
+	restoreArgs struct {
+		Copy int64  `json:"copy"`
+		Back string `json:"back"`
+	}
+	eraseArgs struct {
+		Copy int64 `json:"copy"`
+	}
+	askArgs struct {
+		Session string    `json:"session"`
+		Min     int       `json:"min"`
+		At      time.Time `json:"at"`
+	}
+	endArgs struct {
+		End buffer.End `json:"end"`
+	}
+)
+
+// Reply is what every operation answers with; each fills the part it has.
+type Reply struct {
+	Item  *buffer.Item  `json:"item,omitempty"`
+	Items []buffer.Item `json:"items,omitempty"`
+	Kept  []buffer.Kept `json:"kept,omitempty"`
+	End   *buffer.End   `json:"end,omitempty"`
+	Ends  []buffer.End  `json:"ends,omitempty"`
+
+	// Problem is the error of the contract that the call came to. Such an answer is part of
+	// the contract, with the item it is about, and no failure of the server.
+	Problem string    `json:"problem,omitempty"`
+	Until   time.Time `json:"until,omitzero"` // with problemReserved
+}
+
+const (
+	problemSorted   = "sorted"
+	problemReserved = "reserved"
+)
+
+// problems are the errors of the contract that say nothing beyond themselves.
+var problems = map[string]error{
+	"not_found": buffer.ErrNotFound,
+	"not_kept":  buffer.ErrNotKept,
+	"waits":     buffer.ErrWaits,
+	"outcome":   buffer.ErrOutcome,
+	"holder":    buffer.ErrHolder,
+}
+
+// asProblem puts an error of the contract into a reply. Any other error stays one.
+func asProblem(err error) (Reply, error) {
+	var sorted *buffer.SortedError
+	if errors.As(err, &sorted) {
+		return Reply{Problem: problemSorted, Item: &sorted.Item}, nil
+	}
+	var held *buffer.ReservedError
+	if errors.As(err, &held) {
+		return Reply{Problem: problemReserved, Item: &held.Item, Until: held.Until}, nil
+	}
+	for name, known := range problems {
+		if errors.Is(err, known) {
+			return Reply{Problem: name}, nil
+		}
+	}
+	return Reply{}, err
+}
