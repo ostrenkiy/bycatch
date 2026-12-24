@@ -8,6 +8,8 @@ has to be there before the version is tagged.
 - Ask your agent to groom the backlog, a document or a topic: `tq groom` tells it how, and where your
   project keeps things. It brings you a few decisions and changes nothing before your yes. `tq groom --check`
   no longer reports a repository with `.tq.rules.toml` as clean.
+- When an agent grooms, tq counts: `tq groom --list` and `--count` find every item that the agent forgot, and
+  what went missing in the change.
 - `tq add --help` and `tq prime --help` describe the inbox. In a project that uses the task tracker they
   describe the tracker, as before.
 

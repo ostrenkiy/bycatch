@@ -27,7 +27,7 @@ func TestGroomOnTheLoopSaysHow(t *testing.T) {
 		"few decisions":                   "At most seven",
 		"a new owner is no result":        "A new owner is not a result",
 		"that a decision keeps its words": "keeps its words and its reason",
-		"that every item is accounted":    "every item once",
+		"that every item is accounted":    "--count FILE until it adds up",
 		"evidence":                        "what you did not check",
 		"what is of another kind":         "what was decided is a decision",
 		"a topic in many places":          "one main place",
