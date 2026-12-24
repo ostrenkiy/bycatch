@@ -320,10 +320,11 @@ func TestRestatements(t *testing.T) {
 // the development fixture stopped and wrongly stopped, the restatements of the attack
 // backlogs stopped, and the wrong stops of the replays, first with the rules added one
 // after the other and then with each one left out of the full set. It asserts nothing;
-// the numbers are for whoever changes a rule.
+// the numbers are for whoever changes a rule. Go shows them with -v only, so without it the
+// test is skipped: it takes longer than the rest of the package together.
 func TestRuleCosts(t *testing.T) {
-	if testing.Short() {
-		t.Skip("files the replays once for every row")
+	if testing.Short() || !testing.Verbose() {
+		t.Skip("files the replays once for every row, and prints with -v only")
 	}
 	sets := replaySets(t)
 	type row struct {
