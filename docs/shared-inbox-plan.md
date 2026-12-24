@@ -118,13 +118,9 @@ Beside the contract:
 
 ## Before people share an inbox
 
-- [ ] **Invisible Hangul letters no longer reach an agent unescaped.** Some of them pass the output
-  sanitiser (`internal/cli/sanitize.go`), so a title can carry text that a person does not see and
-  an agent reads. In a local inbox the notes are a person's own. In a shared one they come from
-  everybody with a key, and the brief puts them into other people's sessions. `PROBLEMS.md` lists
-  the conjoining vowels and finals; the fix has to look at the Hangul fillers as well. It is work of
-  its own, [issue 47](https://github.com/ostrenkiy/tq/issues/47), not a step of this plan, and has
-  to be merged before step 5.
+- [x] **Invisible Hangul letters no longer reach an agent unescaped**
+  ([issue 47](https://github.com/ostrenkiy/tq/issues/47)). They could carry text that a person does
+  not see and an agent reads, and in a shared inbox the notes come from everybody with a key.
 
 ## Known limits, to settle in a later step
 

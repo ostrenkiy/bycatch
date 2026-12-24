@@ -276,10 +276,16 @@ fixable findings.
 ## Output
 
 - **Text from the backlog is printed as data.** One sanitising writer escapes control and
-  format characters, invisible reserved code points and invalid UTF-8 in text mode, and
+  format characters, invisible characters and invalid UTF-8 in text mode, and
   `--json` escapes the same runes. Variation selectors pass only where they select a
   registered presentation (U+FE0E and U+FE0F behind such a character or in a keycap), so
   they cannot carry hidden text; the zero-width joiner is escaped, which splits joined emoji.
+- **Hangul vowels and finals pass only inside a syllable, and the Hangul fillers never**
+  (issue 47, 2026-12-24, chosen while building). A row of them is drawn as nothing and could tell
+  an agent something that a person does not see. Korean text is unchanged, also in the decomposed
+  form that macOS uses for file names. What it costs: the fillers were printed on purpose before,
+  for old Korean text and for names that are meant to look blank; so were the combining grapheme
+  joiner and two Khmer vowels, which hide a text just as well. They show as `\u3164` and the like.
 - **Titles are cut to 80 characters by printed width**, an escape counting for what it
   prints. Session ids longer than 12 characters are shown as their first 8 in text.
 - **The candidates error keeps the spec's transcript shape** (`? …`, the matches, one

@@ -731,11 +731,11 @@ pre-pass runs before pflag:
   query cells and error messages are written by other sessions and people, or come from a
   server, so in text mode everything passes through one sanitising writer: a newline and a
   tab pass, every other non-printable rune (control characters, escape sequences, bidi and
-  zero-width format characters, the zero-width joiner, invisible code points reserved by
-  Unicode, invalid UTF-8) is printed in escaped form (`\x1b`, `‮`). Variation selectors
+  zero-width format characters, the zero-width joiner, every character that Unicode says is
+  drawn as nothing, the Hangul fillers included, invalid UTF-8) is printed in escaped form (`\x1b`, `‮`). Variation selectors
   carry no hidden text: only U+FE0E and U+FE0F pass, and only behind a code point with a
   registered presentation sequence or as the middle of a keycap sequence; every other one
-  is escaped. Fields that are one line by definition are also flattened to one line. JSON
+  is escaped. A Hangul vowel or final passes only as part of a syllable. Fields that are one line by definition are also flattened to one line. JSON
   output escapes the same runes inside strings. A terminal therefore never receives an
   escape sequence that a task title carried. Titles are cut to 80 characters by printed
   width, so an escape counts for what it prints.
