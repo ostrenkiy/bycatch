@@ -30,9 +30,10 @@ const addFor = 15 * time.Second
 //     them first. A note has a key, so one that arrived without an answer stays one item.
 //   - noted/: which sessions have noted something they were not asked about yet. The end of a
 //     turn asks the server only then.
-//   - id: a name for this machine. What is remembered of a file in a working tree
-//     (Sorting.Trace) means nothing on another one: there the file is missing, and the item
-//     would come back as lost although it is not.
+//   - traces/: what is remembered of a file in a working tree (Sorting.Trace). The server
+//     gets a mark in place of it. On another machine the file is missing, and the item would
+//     come back as lost although it is not. And a trace says which files to open: that must
+//     never come from a server, where everybody with a key can write it.
 type shared struct {
 	buffer.Buffer // the server's
 	dir           string
@@ -255,14 +256,14 @@ func (s *shared) Update(ctx context.Context, id int64, ch buffer.Change) (buffer
 }
 
 func (s *shared) Sort(ctx context.Context, id int64, so buffer.Sorting) (buffer.Item, error) {
-	so.Trace = s.sign(so.Trace)
+	so.Trace = s.lay(id, so.Trace)
 	return run(s, ctx, func() (buffer.Item, error) { return s.Buffer.Sort(ctx, id, so) })
 }
 
 func (s *shared) Kept(ctx context.Context) ([]buffer.Kept, error) {
 	copies, err := run(s, ctx, func() ([]buffer.Kept, error) { return s.Buffer.Kept(ctx) })
 	for i := range copies {
-		copies[i].Trace = s.own(copies[i].Trace)
+		copies[i].Trace = s.pick(copies[i].Item.ID, copies[i].Trace)
 	}
 	return copies, err
 }
@@ -284,45 +285,56 @@ func (s *shared) Ask(ctx context.Context, session string, min int, at time.Time)
 // Traces of this machine
 // ---------------------------------------------------------------------------------------
 
-// id returns the name of this machine, made on first use. A machine that cannot keep one has
-// none, and then no trace is its own.
-func (s *shared) id() string {
-	path := filepath.Join(s.dir, "id")
-	if data, err := os.ReadFile(path); err == nil {
-		return strings.TrimSpace(string(data))
-	}
-	if err := os.MkdirAll(s.dir, 0o700); err != nil {
+// traceFor is how long a trace is kept: longer than any copy that it belongs to.
+const traceFor = 60 * 24 * time.Hour
+
+// kept is a trace as it lies here. A mark that somebody puts on another item finds nothing.
+type kept struct {
+	Item  int64  `json:"item"`
+	Trace string `json:"trace"`
+}
+
+// lay keeps the trace of an item here and returns the mark for it. Without a place to keep it
+// the item has none, and then nobody can tell what becomes of its entry.
+func (s *shared) lay(item int64, trace string) string {
+	if trace == "" {
 		return ""
 	}
-	// Whoever makes the file names the machine; all others read it.
-	if f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600); err == nil {
-		id := rand.Text()
-		_, err := f.WriteString(id)
-		if errors.Join(err, f.Close()) == nil {
-			return id
+	s.sweep()
+	data, err := json.Marshal(kept{item, trace})
+	if err != nil {
+		return ""
+	}
+	mark := rand.Text()
+	if s.write("traces/"+mark, data) != nil {
+		return ""
+	}
+	return mark
+}
+
+// pick returns the trace that belongs to a mark of this machine, and nothing for any other
+// text. A mark is letters and digits only, so it names no file but one of ours.
+func (s *shared) pick(item int64, mark string) string {
+	if len(mark) != len(rand.Text()) || strings.Trim(mark, "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567") != "" {
+		return ""
+	}
+	data, err := os.ReadFile(filepath.Join(s.dir, "traces", mark))
+	var k kept
+	if err != nil || json.Unmarshal(data, &k) != nil || k.Item != item {
+		return ""
+	}
+	return k.Trace
+}
+
+// sweep deletes the traces of copies that are long gone.
+func (s *shared) sweep() {
+	entries, err := os.ReadDir(filepath.Join(s.dir, "traces"))
+	if err != nil {
+		return
+	}
+	for _, e := range entries {
+		if info, err := e.Info(); err == nil && time.Since(info.ModTime()) > traceFor {
+			os.Remove(filepath.Join(s.dir, "traces", e.Name()))
 		}
 	}
-	data, _ := os.ReadFile(path)
-	return strings.TrimSpace(string(data))
-}
-
-// sign says in a trace which machine it is from.
-func (s *shared) sign(trace string) string {
-	id := ""
-	if trace != "" {
-		id = s.id()
-	}
-	if id == "" {
-		return ""
-	}
-	return id + " " + trace
-}
-
-// own returns a trace of this machine as it was given, and nothing for any other.
-func (s *shared) own(trace string) string {
-	id, rest, ok := strings.Cut(trace, " ")
-	if !ok || id != s.id() {
-		return ""
-	}
-	return rest
 }

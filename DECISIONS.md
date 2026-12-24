@@ -1196,6 +1196,9 @@ The commands on a shared inbox (step 3, 2026-12-24), chosen while building:
 - **A copy is judged only on the machine that sent the item.** Elsewhere the file is missing, and
   every item sent to a file would have come back. If the machine is gone, nobody can tell, and the
   copy goes after its 14 days: an entry lost with a cloud session does not come back by itself.
+- **The server never holds which file an entry went to**, only a mark for it. A security review
+  found that a holder of a key could otherwise have made another person's tq open any path, on
+  Windows also one on a foreign server.
 - **An item that an agent puts into its home itself is reserved for that session for 15 minutes**,
   so that two sessions do not make the same ticket. It holds without a server too.
 - **`tq init` gives a new repository the inbox with a server too**, and says that the server has to

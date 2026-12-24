@@ -156,8 +156,12 @@ func loopKind(it buffer.Item) string {
 	if it.Kind == "" {
 		return "no kind yet"
 	}
-	return flat(it.Kind)
+	return loopKindName(it.Kind)
 }
+
+// loopKindName is a kind as an item says it. That is a word of the rules file when tq wrote
+// it; in a shared inbox others write too, so it cannot run on.
+func loopKindName(kind string) string { return cut(readPlain(kind), 30) }
 
 // loopCells is one item as the cells of one line: `B-3  5d  task  "title"`, with what
 // else is to be said about it at the end.

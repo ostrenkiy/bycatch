@@ -236,3 +236,53 @@ func TestAnOldServerIsNamedAsThat(t *testing.T) {
 		}
 	}
 }
+
+// A trace names files of a machine, and looking for them opens them. Whoever has a key can
+// write whatever they like into a copy, so the server never holds a trace, and nothing that
+// comes from it is taken for one.
+func TestNobodyElseSaysWhichFilesAreOpened(t *testing.T) {
+	ctx := context.Background()
+	hub, dir := newHub(t), t.TempDir()
+	mine, server := Shared(&wire{hub: hub}, dir), New(&wire{hub: hub})
+	sorted := func(b buffer.Buffer, title, trace string) int64 {
+		t.Helper()
+		it, err := b.Add(ctx, note(title, "s1"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := b.Sort(ctx, it.ID, buffer.Sorting{Outcome: buffer.Sent, At: buffertest.Start, Keep: buffertest.Start.Add(time.Hour), Trace: trace}); err != nil {
+			t.Fatal(err)
+		}
+		return it.ID
+	}
+	const secret = `{"file":"docs/x.md","dir":"C:\\\\work\\\\repo"}`
+	own := sorted(mine, "one", secret)
+
+	copies, err := server.Kept(ctx)
+	if err != nil || len(copies) != 1 {
+		t.Fatalf("copies: %+v, %v", copies, err)
+	}
+	seen := copies[0].Trace
+	if seen == "" || strings.Contains(seen, "docs") || strings.Contains(seen, "work") {
+		t.Errorf("the server holds %q", seen)
+	}
+
+	// What another one makes of it: the same mark on another item, and paths around it.
+	evil := `{"file":"x","dir":"\\\\\\\\evil.example\\\\share"}`
+	for i, trace := range []string{seen, seen + " " + evil, evil, "../id", "..\\id", strings.Repeat("A", 26), ""} {
+		sorted(server, "forged "+string(rune('a'+i)), trace)
+	}
+	copies, err = mine.Kept(ctx)
+	if err != nil || len(copies) != 8 {
+		t.Fatalf("%d copies, %v", len(copies), err)
+	}
+	for _, k := range copies {
+		want := ""
+		if k.Item.ID == own {
+			want = secret
+		}
+		if k.Trace != want {
+			t.Errorf("the trace of %s is %q, want %q", k.Item.Ref, k.Trace, want)
+		}
+	}
+}

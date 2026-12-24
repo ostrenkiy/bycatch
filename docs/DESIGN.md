@@ -1331,8 +1331,10 @@ Three things lie on the machine, in `<data dir>/<project>/shared/<hash of the ad
   A note that the server refuses is an error at once.
 - **Which sessions noted something they were not asked about.** The end of a turn contacts the
   server only for those.
-- **A name for the machine.** What is remembered of an entry in a file is judged on the machine
-  that wrote it. On another one the file is missing, and the item would come back as lost.
+- **What is remembered of an entry in a file**, for 60 days. The server gets a random mark in place
+  of it. Only the machine that wrote the entry can judge it: on another one the file is missing,
+  and the item would come back as lost. It also says which files to open, and that must not come
+  from a server, where everybody with a key can write.
 
 ### Homes
 

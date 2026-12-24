@@ -275,7 +275,7 @@ func sortItemText(l *loop.Loop, it buffer.Item) string {
 	}
 	noted := "noted " + ago(l.Now, it.NotedAt) + " by " + flat(it.Actor) + ", session " + shortSession(it.Session)
 	if !it.Open() {
-		b.WriteString(facts(it.Ref, loopLeft(it)+" on "+it.SortedAt.Format(time.DateOnly), flat(it.Kind), noted) + "\n")
+		b.WriteString(facts(it.Ref, loopLeft(it)+" on "+it.SortedAt.Format(time.DateOnly), loopKindName(it.Kind), noted) + "\n")
 		line("owner", flat(it.Owner))
 		if !it.KeptUntil.IsZero() {
 			line("text kept", "until "+it.KeptUntil.Format(time.DateOnly)+" at the latest")

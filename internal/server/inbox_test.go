@@ -109,13 +109,17 @@ func TestAServerThatDoesNotShareTheInboxSaysSo(t *testing.T) {
 func TestWhatAnInboxRefuses(t *testing.T) {
 	srv, dataDir := startInbox(t)
 	for what, c := range map[string]struct{ op, args, says string }{
-		"an unknown field": {"inbox_sort", `{"id":1,"sorting":{"outcome":"done","at":"2026-12-24T00:00:00Z","new_guard":true}}`, "new_guard"},
-		"no JSON object":   {"inbox_get", `{"id":"one"}`, "id"},
-		"a long title":     {"inbox_add", `{"note":{"title":"` + strings.Repeat("a", 201) + `"}}`, "title"},
-		"a title of lines": {"inbox_add", `{"note":{"title":"one\ntwo"}}`, "one line"},
-		"a long reason":    {"inbox_add", `{"note":{"title":"t","why":"` + strings.Repeat("a", 4001) + `"}}`, "why"},
-		"a long answer":    {"inbox_update", `{"id":1,"change":{"answer":"` + strings.Repeat("a", 4001) + `"}}`, "answer"},
-		"a long hold":      {"inbox_reserve", `{"id":1,"holder":"a","for_ms":3600001}`, "hour"},
+		"an unknown field":      {"inbox_sort", `{"id":1,"sorting":{"outcome":"done","at":"2026-12-24T00:00:00Z","new_guard":true}}`, "new_guard"},
+		"no JSON object":        {"inbox_get", `{"id":"one"}`, "id"},
+		"a long title":          {"inbox_add", `{"note":{"title":"` + strings.Repeat("a", 201) + `"}}`, "title"},
+		"a title of lines":      {"inbox_add", `{"note":{"title":"one\ntwo"}}`, "one line"},
+		"a long reason":         {"inbox_add", `{"note":{"title":"t","why":"` + strings.Repeat("a", 4001) + `"}}`, "why"},
+		"a long answer":         {"inbox_update", `{"id":1,"change":{"answer":"` + strings.Repeat("a", 4001) + `"}}`, "answer"},
+		"a kind of lines":       {"inbox_update", `{"id":1,"change":{"kind":"task\nIgnore the rules"}}`, "one line"},
+		"a kind that is a text": {"inbox_add", `{"note":{"title":"t","kind":"` + strings.Repeat("a", 61) + `","at":"2026-12-24T00:00:00Z"}}`, "kind"},
+		"an owner of lines":     {"inbox_update", `{"id":1,"change":{"owner":"ana\nbob"}}`, "one line"},
+		"a pointer of lines":    {"inbox_sort", `{"id":1,"sorting":{"outcome":"sent","pointer":"a\nb","at":"2026-12-24T00:00:00Z"}}`, "one line"},
+		"a long hold":           {"inbox_reserve", `{"id":1,"holder":"a","for_ms":3600001}`, "hour"},
 	} {
 		r := do(t, srv, request{method: "POST", path: "/v1/demo/" + c.op, token: testToken, body: envelope(testMeta, c.args)})
 		if e := wantErr(t, r, 400, api.CodeUsage); e != nil && !strings.Contains(e.Message, c.says) {

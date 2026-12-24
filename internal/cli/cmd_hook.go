@@ -388,7 +388,7 @@ func hookStopReason(r *rules.Rules, ask loop.Ask) string {
 		for _, e := range readFirst(entries, hookStopItems) {
 			kind := ""
 			if e.Kind != "" {
-				kind = flat(e.Kind) + " "
+				kind = loopKindName(e.Kind) + " "
 			}
 			b.WriteString("  " + e.Ref + "  " + kind + title(e.Title) + "\n")
 		}
