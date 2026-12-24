@@ -19,6 +19,12 @@ import (
 type Handoff struct {
 	Place  string `json:"place"`  // the tool, in the words of the rules file
 	Record string `json:"record"` // the command that records where the item went
+
+	// PartOf is the larger item that the entry is to name.
+	PartOf string `json:"part_of,omitempty"`
+
+	// Line is what to add at the place, for a detail.
+	Line string `json:"line,omitempty"`
 }
 
 // Undecided says that kinds have no home yet.
@@ -79,12 +85,16 @@ func (l *Loop) stays(it buffer.Item, k rules.Kind) Result {
 }
 
 // handoff is the answer to sending an item that the agent puts into its home itself.
-func (l *Loop) handoff(it buffer.Item, k rules.Kind) Result {
+func (l *Loop) handoff(it buffer.Item, k rules.Kind, partOf string) Result {
 	place := rules.Shown(k.Place)
 	if place == "" {
 		place = "the place where " + home.WithArticle(k.Name) + " belongs"
 	}
-	return Result{Item: it, Handoff: &Handoff{Place: place, Record: brand.Cmd("sort", it.Ref, "--placed", "ADDRESS")}}
+	record := []string{"sort", it.Ref, "--placed", "ADDRESS"}
+	if partOf != "" {
+		record = append(record, "--part-of", shellQuote(partOf))
+	}
+	return Result{Item: it, Handoff: &Handoff{Place: place, PartOf: partOf, Record: brand.Cmd(record...)}}
 }
 
 // raised returns the topics that the caller's session was asked to put to a person before:

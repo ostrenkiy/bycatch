@@ -446,7 +446,7 @@ func TestRulesFileIsTheSwitchForInit(t *testing.T) {
 			t.Errorf("a run without --loop reports the rules file: %+v", a)
 		}
 	}
-	if readFile(t, dir, claudeSkillPath()) != LoopSkillText() {
+	if readFile(t, dir, claudeSkillPath()) != loopSkillFor(nil) {
 		t.Error("a repository with the rules file did not get the skill of the loop")
 	}
 	if hooks := loopHookCommands(t, readFile(t, dir, claudeSettingsPath)); len(hooks["Stop"]) != 1 {
@@ -516,7 +516,11 @@ func TestThisRepositoryHasTheTextsOfInit(t *testing.T) {
 	root := moduleRoot(t)
 	skill, block := SkillText(), AgentsBlock()
 	if _, err := os.Stat(filepath.Join(root, brand.RulesFile())); err == nil {
-		skill, block = LoopSkillText(), LoopAgentsBlock()
+		r, err := rules.Load(root)
+		if err != nil {
+			t.Fatal(err)
+		}
+		skill, block = loopSkillFor(r), loopAgentsBlockFor(r)
 	}
 	for _, p := range []string{claudeSkillPath(), codexSkillPath()} {
 		if readFile(t, root, p) != skill {
@@ -727,5 +731,60 @@ func TestAllowsSort(t *testing.T) {
 		if got := allowsSort(rule); got != want {
 			t.Errorf("allowsSort(%q) = %v, want %v", rule, got, want)
 		}
+	}
+}
+
+// The skill says what holds in its repository (issue 40): with details kept quietly it names the
+// way to make one, and otherwise it does not. Every wording fits the screen.
+func TestLoopSkillFollowsTheSettings(t *testing.T) {
+	preset := &rules.Rules{Details: rules.DetailsQuiet, Changes: rules.ChangesItem}
+	if loopSkillFor(preset) != LoopSkillText() || loopAgentsBlockFor(preset) != LoopAgentsBlock() {
+		t.Error("the preset's texts are not those of its settings")
+	}
+	before := &rules.Rules{Details: rules.DetailsEntry, Changes: rules.ChangesOff}
+	if loopSkillFor(nil) != loopSkillFor(before) || loopAgentsBlockFor(nil) != loopAgentsBlockFor(before) {
+		t.Error("a file that leaves the settings out does not go on as it was")
+	}
+	for _, details := range rules.Details {
+		for _, changes := range rules.Changes {
+			r := &rules.Rules{Details: details, Changes: changes}
+			text := loopSkillFor(r)
+			if got := strings.Contains(text, "--under"); got != (details == rules.DetailsQuiet) {
+				t.Errorf("%s: the skill names --under: %v", details, got)
+			}
+			if got := strings.Contains(text, "and its change name"); got != (changes != rules.ChangesOff) {
+				t.Errorf("%s, %s: the skill speaks of the change: %v", details, changes, got)
+			}
+			if got := strings.Contains(text, "name it by number and title: nobody knows"); got != (changes != rules.ChangesOff) {
+				t.Errorf("%s, %s: the skill says how to name an item to a person: %v", details, changes, got)
+			}
+			if n := utf8.RuneCountInString(loopAgentsBlockFor(r)); n > 1200 {
+				t.Errorf("%s: the block has %d characters", changes, n)
+			}
+			_, body, _ := strings.Cut(strings.TrimPrefix(text, "---\n"), "\n---\n\n")
+			lines := strings.Split(strings.TrimSuffix(body, "\n"), "\n")
+			if len(lines) > loopSkillLines {
+				t.Errorf("%s, %s: %d lines", details, changes, len(lines))
+			}
+			for _, l := range lines {
+				if utf8.RuneCountInString(l) > loopSkillColumns {
+					t.Errorf("%s, %s: a line is too wide: %s", details, changes, l)
+				}
+			}
+		}
+	}
+	// Changing the setting and running init again changes the skill.
+	dir := repo(t, map[string]string{brand.RulesFile(): rulestest.Chosen()})
+	install(t, Options{Root: dir})
+	if readFile(t, dir, claudeSkillPath()) != LoopSkillText() {
+		t.Error("init did not write the skill for details kept quietly")
+	}
+	text := strings.Replace(rulestest.Chosen(), `details = "quiet"`, `details = "drop"`, 1)
+	if err := os.WriteFile(filepath.Join(dir, brand.RulesFile()), []byte(text), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	install(t, Options{Root: dir})
+	if readFile(t, dir, claudeSkillPath()) != loopSkillFor(&rules.Rules{Details: rules.DetailsDrop, Changes: rules.ChangesItem}) {
+		t.Error("init did not follow a changed setting")
 	}
 }
