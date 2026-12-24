@@ -71,7 +71,9 @@ where things are kept
    place, usually the one that others point to. The rest moves there and leaves a line behind.
 4. Check before you claim. Open the code or the decision for everything that is folded, over or
    urgent, and say what you did not check. Titles that look alike are no proof.
-5. Count: every item once, with its result. The numbers have to add up to what you read.
+5. Let {cmd} count. {cmd} groom --list > FILE writes what it can read, outside the repository. Fill
+   in "result", "to" and "why" on every line, add a line for each item from a place it did not read,
+   and run {cmd} groom --count FILE until it adds up.
 6. Show the person a proposal: what is urgent first, then the decisions. At most seven, one for a
    group, each with its size, the reason and examples, and the full list behind it. What a person
    decided or asked for is no part of a group: it gets a question of its own.
@@ -82,5 +84,6 @@ Change nothing before the person says yes, and then only what got a yes. No answ
 - In a tracker, close and do not delete, and write on the item where it went and why.
 - A decision keeps its words and its reason. Only a newer decision replaces it.
 - Look for places that name what you closed or moved, and correct them.
+- Set what got a no to stays in the file, and run {cmd} groom --count FILE --applied.
 Then say in a line or two what moved, and how to undo it.
 `
