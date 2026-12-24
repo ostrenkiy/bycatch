@@ -617,6 +617,16 @@ func TestAttachARepositoryInsideAnother(t *testing.T) {
 					!strings.Contains(r.Stderr, "`"+brand.Cmd("init", "--join")+"` in it") {
 					t.Errorf("ready in %s: exit %d\n%s%s", dir, r.Code, r.Stdout, r.Stderr)
 				}
+				// health looks for the project file by itself, and is held to the same.
+				for _, args := range [][]string{{"health"}, {"health", dir}} {
+					from := dir
+					if len(args) > 1 {
+						from = b.mine
+					}
+					if r := b.in(from, args...); r.Code != api.ExitRefused || r.Stdout != "" || !strings.Contains(r.Stderr, "this repository lies inside another one") {
+						t.Errorf("%v for %s: exit %d\n%s%s", args, dir, r.Code, r.Stdout, r.Stderr)
+					}
+				}
 				if r := b.hook(hookStart, dir); r.Code != api.ExitOK || strings.Contains(r.Stdout, attachTitle) || !strings.Contains(r.Stdout, "unavailable") {
 					t.Errorf("session-start in %s: exit %d\n%s%s", dir, r.Code, r.Stdout, r.Stderr)
 				}

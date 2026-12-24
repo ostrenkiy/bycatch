@@ -62,8 +62,9 @@ examples:
 `
 
 // healthAdapters are the stores the check can read, in the order they are looked for.
-func healthAdapters(c *Context) []health.Adapter {
-	return []health.Adapter{backlogmd.Adapter{}, beads.Adapter{}, healthOwn{c}}
+// dir is where the search starts.
+func healthAdapters(c *Context, dir string) []health.Adapter {
+	return []health.Adapter{backlogmd.Adapter{}, beads.Adapter{}, healthOwn{c, dir}}
 }
 
 func runHealth(c *Context) error {
@@ -123,7 +124,7 @@ func healthError(err error) error {
 // at the first directory that has one. Two stores in one directory are a question for
 // the caller, not a guess.
 func healthFind(c *Context, dir, want string) (health.Adapter, string, error) {
-	adapters := healthAdapters(c)
+	adapters := healthAdapters(c, dir)
 	var names []string
 	for _, a := range adapters {
 		names = append(names, a.Name())
@@ -175,7 +176,13 @@ func healthFind(c *Context, dir, want string) (health.Adapter, string, error) {
 // healthOwn reads this tool's own store, the one the project file in a directory names.
 // The store is opened read-only and only from a repository attached to it, as for every
 // other command; unlike every other command, nothing is created when there is none.
-type healthOwn struct{ c *Context }
+//
+// from is the directory the search started in. It can be in another repository than the
+// project file that was found above it, and it is the one that has to be attached.
+type healthOwn struct {
+	c    *Context
+	from string
+}
 
 func (healthOwn) Name() string { return tqstore.Name() }
 
@@ -200,10 +207,10 @@ func (a healthOwn) Load(ctx context.Context, dir string) (*health.Backlog, error
 	}
 	// The store exists, so admitting creates nothing: it passes or refuses.
 	switch {
-	case cfg.FromEnv && cfg.Dir != "":
-		err = project.AdmitNamed(cfg.DataDir, cfg.Project, cfg.Dir)
+	case cfg.FromEnv:
+		err = project.AdmitNamed(cfg.DataDir, cfg.Project, a.from)
 	case !cfg.FromEnv && cfg.File != "":
-		err = project.Admit(cfg.DataDir, cfg.Project, cfg.File, cfg.Dir)
+		err = project.Admit(cfg.DataDir, cfg.Project, cfg.File, a.from)
 	}
 	if err != nil {
 		return nil, err
