@@ -996,7 +996,7 @@ What follows was chosen while building, not by the owner:
 - **What may only be on its way gets `age_limit` to turn up**, 3 days, counted from the first time it
   was missed. A branch is often merged and its worktree deleted before the main checkout is pulled.
 - **After 14 days a copy goes also when nobody could tell**, for example when the disk was away all
-  that time. The owner's words were that it goes then.
+  that time. The choice that the owner made says that it goes then.
 - **`--done` and `--placed` can be undone too**, not only `--drop`: the same slip is as easy there.
 - **`buffer.db` goes to version 2 with one new table**, and the first command of the new build does
   that. An older build then refuses the file, so there is no way back to it; the other way, a table
