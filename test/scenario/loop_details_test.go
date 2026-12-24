@@ -119,7 +119,7 @@ func TestLoopOnePurposeOnePlace(t *testing.T) {
 	for _, c := range gh.calls() {
 		if c.URL != "" {
 			made = c.URL
-			if text := strings.Join(c.Args, "\n"); !strings.Contains(text, "\n\nPart of #900\n") {
+			if text := c.Stdin; !strings.Contains(text, `\n\nPart of #900\n`) {
 				t.Errorf("the new issue does not name the larger one:\n%s", text)
 			}
 		}

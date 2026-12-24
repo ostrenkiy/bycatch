@@ -91,6 +91,7 @@ func leftText(s loop.State, v leftView) string {
 	if titles > 0 {
 		b.WriteString(leftAuthorship + "\n")
 	}
+	b.WriteString(loopUnsent(s))
 	b.WriteString(leftCommands() + "\n")
 	return b.String()
 }

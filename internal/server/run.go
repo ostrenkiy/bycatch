@@ -55,6 +55,10 @@ type Config struct {
 
 	// AllowQuery lets the query operation run (Options.AllowQuery).
 	AllowQuery bool
+
+	// Inbox shares the inboxes of leftovers in DataDir too. Whoever has a token can then
+	// read and change them.
+	Inbox bool
 }
 
 // Run serves until ctx is done, then stops accepting, lets requests in flight finish
@@ -83,9 +87,11 @@ func Run(ctx context.Context, cfg Config) error {
 		}
 		hub := core.NewHub(core.Options{DataDir: cfg.DataDir, Clock: cfg.Clock, Version: cfg.Version})
 		defer hub.Close()
-		leftovers := inbox.NewHub(cfg.DataDir)
-		defer leftovers.Close()
-		box = leftovers
+		if cfg.Inbox {
+			leftovers := inbox.NewHub(cfg.DataDir)
+			defer leftovers.Close()
+			box = leftovers
+		}
 		d = storeDirs{core: hub, dataDir: cfg.DataDir, logf: cfg.Logf}
 	}
 

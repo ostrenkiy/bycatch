@@ -5,9 +5,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net/url"
 	"os"
 	"path/filepath"
-	"reflect"
 	"regexp"
 	"slices"
 	"strconv"
@@ -38,6 +38,7 @@ type repository struct {
 	Closed     []int         // the issues that are closed
 	Newer      int           // how many issues other people have made since
 	Leaves     bool          // it leaves out a new issue's type, day and label, whatever the person may do
+	NoGraphQL  bool          // it turns every question in GraphQL down, as Claude's cloud does
 	Terse      bool          // its answer about a new issue does not mention fields
 	Slow       time.Duration // how long it takes over each question and each issue
 	Ahead      time.Duration // how far its clock is ahead of this machine's
@@ -49,9 +50,9 @@ func (r repository) writes() bool {
 	return r.Permission == "WRITE" || r.Permission == "MAINTAIN" || r.Permission == "ADMIN"
 }
 
-// answer is what the stand-in says at one of the three calls in place of its own answer.
+// answer is what the stand-in says at one of the calls in place of its own answer.
 type answer struct {
-	At     string // the call: browse, graphql or issues
+	At     string // the call: browse, graphql, rest or issues
 	Stdout string
 	Stderr string
 	Exit   int
@@ -65,7 +66,6 @@ func newTypedWorld(t *testing.T, mode string) *world {
 	t.Helper()
 	w := newWorld(t, mode)
 	w.home.Type, w.home.LookAgain = "Idea", 30
-	w.set(func(*repository) {})
 	return w
 }
 
@@ -106,9 +106,13 @@ func (w *world) says(a *answer) {
 func standinTyped(state string, args []string) int {
 	step := args[0]
 	if step == "api" {
-		step = "issues"
-		if args[1] == "graphql" {
+		switch {
+		case args[1] == "graphql":
 			step = "graphql"
+		case slices.Contains(args, "POST"):
+			step = "issues"
+		default:
+			step = "rest"
 		}
 	}
 	work := func() (string, string, int) {
@@ -124,7 +128,15 @@ func standinTyped(state string, args []string) int {
 		case "browse":
 			return r.browse(args)
 		case "graphql":
+			if r.NoGraphQL {
+				// As gh 2.89.0 said it in a cloud session on 2026-12-24. The middle stands for a
+				// few hundred characters about pull requests.
+				said := "GitHub GraphQL is not available from Claude Code sessions; use the REST API (gh api repos/{owner}/{repo}/...). " + strings.Repeat("For a pull request, use another call. ", 12)
+				return `{"message":"` + said + `"}`, "gh: " + said + " (HTTP 403)\n", 1
+			}
 			return r.graphql(state, args)
+		case "rest":
+			return r.rest(state, args)
 		default:
 			return r.make(state, args)
 		}
@@ -405,7 +417,103 @@ func (r repository) graphql(state string, args []string) (stdout, stderr string,
 	return string(out), "", 0
 }
 
-// typed is what an issue has that `gh issue create` cannot give it.
+// rest is `gh api PATH` for the questions that GraphQL is not there for.
+func (r repository) rest(state string, args []string) (stdout, stderr string, code int) {
+	in, rest, err := flags(args, 1)
+	if err != nil || len(rest) != 1 {
+		return "", fmt.Sprintf("the stand-in does not know this call of gh api (%v): %q", err, args), 1
+	}
+	type object = map[string]any
+	missing := func() (string, string, int) {
+		return `{"message":"Not Found","documentation_url":"https://docs.github.com/rest","status":"404"}`, "gh: Not Found (HTTP 404)\n", 1
+	}
+	say := func(v any) (string, string, int) {
+		out, err := json.Marshal(v)
+		if err != nil {
+			return "", err.Error(), 1
+		}
+		return string(out), "", 0
+	}
+	path, ok := strings.CutPrefix(rest[0], "repos/"+r.remote())
+	if !ok {
+		path, ok = strings.CutPrefix(rest[0], "repos/"+r.Name)
+	}
+	if !ok || in["--hostname"] != r.Host {
+		return missing()
+	}
+	time.Sleep(r.Slow)
+	switch {
+	case path == "":
+		about := object{"full_name": r.Name}
+		if r.Permission != "" {
+			about["permissions"] = object{"admin": r.Permission == "ADMIN", "maintain": r.Permission == "MAINTAIN" || r.Permission == "ADMIN", "push": r.writes(), "pull": true}
+		}
+		return say(about)
+	case path == "/issue-types":
+		if r.Types == nil {
+			return missing()
+		}
+		list := []object{}
+		for _, name := range r.Types {
+			list = append(list, object{"name": name, "is_enabled": true})
+		}
+		for _, name := range r.Off {
+			list = append(list, object{"name": name, "is_enabled": false})
+		}
+		return say(list)
+	case strings.HasPrefix(path, "/labels/"):
+		want, err := url.PathUnescape(strings.TrimPrefix(path, "/labels/"))
+		for _, name := range r.Labels {
+			if err == nil && strings.EqualFold(name, want) {
+				return say(object{"name": name})
+			}
+		}
+		return missing()
+	case path == "/issues?state=all&sort=created&direction=desc&per_page=100":
+		all, err := standinIssues(state)
+		if err != nil {
+			return "", err.Error(), 1
+		}
+		list := []object{}
+		for n := range r.Newer {
+			list = append(list, object{"title": "Something else", "body": nil, "created_at": time.Now().UTC().Format(time.RFC3339),
+				"html_url": fmt.Sprintf("https://%s/%s/pull/%d", r.Host, r.Name, 1000+n), "pull_request": object{}, "type": nil, "labels": []object{}, "issue_field_values": []object{}})
+		}
+		for n := len(all); n > 0; n-- {
+			made, err := os.Stat(filepath.Join(state, strconv.Itoa(n)))
+			if err != nil {
+				return "", err.Error(), 1
+			}
+			var has typed
+			if all[n-1].typed != "" {
+				if err := json.Unmarshal([]byte(all[n-1].typed), &has); err != nil {
+					return "", err.Error(), 1
+				}
+			}
+			labels, values := []object{}, []object{{"issue_field_id": 9, "issue_field_name": "Customer", "data_type": "text", "value": "x"}}
+			for _, l := range strings.FieldsFunc(all[n-1].label, func(c rune) bool { return c == ',' }) {
+				labels = append(labels, object{"name": l})
+			}
+			for _, f := range has.Fields {
+				for name, number := range r.Dates {
+					if number == fmt.Sprint(f.ID) {
+						values = append(values, object{"issue_field_id": f.ID, "issue_field_name": name, "data_type": "date", "value": f.Value})
+					}
+				}
+			}
+			is := object{"title": all[n-1].title, "body": all[n-1].body, "created_at": made.ModTime().Add(r.Ahead).UTC().Format(time.RFC3339),
+				"html_url": fmt.Sprintf("https://%s/%s/issues/%d", r.Host, r.Name, n), "type": nil, "labels": labels, "issue_field_values": values}
+			if has.Type != "" {
+				is["type"] = object{"name": has.Type}
+			}
+			list = append(list, is)
+		}
+		return say(list[:min(len(list), 100)])
+	}
+	return missing()
+}
+
+// typed is what an issue has besides its text and its label.
 type typed struct {
 	Type   string `json:"type,omitempty"`
 	Fields []struct {
@@ -572,25 +680,119 @@ func TestATypeAloneAndADayAlone(t *testing.T) {
 	}
 }
 
-// "Without the new keys in the rules file an issue is what it is today": the same one
-// call, to the letter.
-func TestWithoutATypeOrADayTheCallIsTheOldOne(t *testing.T) {
+// An issue without a type and a day goes the same way as one with them, so that a lost answer
+// makes no second one either, and somebody without write access can still make it.
+func TestAPlainIssueGoesTheSameWay(t *testing.T) {
 	w := newWorld(t, "ok")
-	if _, err := w.home.Send(ctx, idea()); err != nil {
+	w.set(func(r *repository) { r.Permission = "READ" })
+	p, err := w.home.Send(ctx, idea())
+	if err != nil {
 		t.Fatal(err)
 	}
+	if got := w.at(p); got.title != "Show the buffer in the status line" || got.label != "" || got.typed != "{}" {
+		t.Errorf("the issue: %+v", got)
+	}
+	if n := len(w.calls()); n != 3 {
+		t.Errorf("gh ran %d times, want 3", n)
+	}
+	// A label is left out without a word there, so it is refused first.
 	w.home.Label = "triage"
-	if _, err := w.home.Send(ctx, idea()); err != nil {
-		t.Fatal(err)
+	if _, err := w.home.Send(ctx, task()); !home.IsRefused(err) || !strings.Contains(err.Error(), "without write access") {
+		t.Errorf("a label without the right to give one: %v", err)
 	}
-	call := []string{"issue", "create", "--title=Show the buffer in the status line",
-		"--body=Nobody looks at it between two briefs.\nA number would do.\n\nOwner: ana · sorted 2026-12-22 · kind: idea\n"}
-	if got, want := w.calls(), [][]string{call, append(slices.Clone(call), "--label=triage")}; !reflect.DeepEqual(got, want) {
-		t.Errorf("gh was called with\n%q\nwant\n%q", got, want)
+
+	for name, how := range lost {
+		w := newWorld(t, "ok")
+		w.sendLosing(task(), how)
+		if p, err := w.home.Send(ctx, task()); err != nil || w.made() != 1 {
+			t.Errorf("%s: the next send came to %q, %v, and there are %d issues", name, p, err, w.made())
+		}
 	}
 }
 
-// A name is taken in any case, as `gh issue create` takes a label, and goes out as the
+// Claude's cloud lets nobody ask GitHub in GraphQL. The same questions go out over REST then,
+// and everything holds as before.
+func TestWhereGraphQLIsRefused(t *testing.T) {
+	cloud := func(t *testing.T) *world {
+		w := newTypedWorld(t, "ok")
+		w.set(func(r *repository) { r.NoGraphQL = true })
+		return w
+	}
+	t.Run("a plain issue", func(t *testing.T) {
+		w := cloud(t)
+		w.home.Type, w.home.LookAgain = "", 0
+		if _, err := w.home.Send(ctx, task()); err != nil || w.made() != 1 {
+			t.Errorf("%v, %d issues", err, w.made())
+		}
+	})
+	t.Run("a type and a label, in any case", func(t *testing.T) {
+		w := cloud(t)
+		w.home.Type, w.home.Label, w.home.LookAgain = "idea", "TRIAGE later", 0
+		p, err := w.home.Send(ctx, idea())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := w.at(p); got.label != "triage later" || got.typed != `{"type":"Idea"}` {
+			t.Errorf("the issue: %+v", got)
+		}
+	})
+	t.Run("what is missing is refused first", func(t *testing.T) {
+		w := cloud(t)
+		w.home.Type, w.home.Label, w.home.LookAgain = "Epic", "nope", 0
+		_, err := w.home.Send(ctx, idea())
+		if !home.IsRefused(err) || !strings.Contains(err.Error(), `no label "nope" and no issue type "Epic"`) || w.made() != 0 {
+			t.Errorf("%v, %d issues", err, w.made())
+		}
+	})
+	t.Run("without write access", func(t *testing.T) {
+		w := cloud(t)
+		w.set(func(r *repository) { r.NoGraphQL, r.Permission = true, "READ" })
+		if _, err := w.home.Send(ctx, idea()); !home.IsRefused(err) || !strings.Contains(err.Error(), "without write access") {
+			t.Errorf("%v", err)
+		}
+	})
+	// The number of a field is told only by an issue that uses it.
+	t.Run("a day", func(t *testing.T) {
+		w := cloud(t)
+		_, err := w.home.Send(ctx, idea())
+		if !home.IsUnreachable(err) || !strings.Contains(err.Error(), `"Look again on"`) || !strings.Contains(hints(err), "outside the cloud") || w.made() != 0 {
+			t.Fatalf("with no issue that has a day: %v\n%s", err, hints(err))
+		}
+		w.set(func(*repository) {})
+		first := idea()
+		first.Title = "Another idea"
+		if _, err := w.home.Send(ctx, first); err != nil {
+			t.Fatal(err)
+		}
+		w.set(func(r *repository) { r.NoGraphQL = true })
+		p, err := w.home.Send(ctx, idea())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := w.at(p); !strings.Contains(got.typed, "51875199") {
+			t.Errorf("the issue has no day: %+v", got)
+		}
+	})
+	t.Run("a lost answer makes no second issue", func(t *testing.T) {
+		for name, how := range lost {
+			w := cloud(t)
+			w.home.LookAgain = 0
+			w.sendLosing(idea(), how)
+			if p, err := w.home.Send(ctx, idea()); err != nil || w.made() != 1 {
+				t.Errorf("%s: the next send came to %q, %v, and there are %d issues", name, p, err, w.made())
+			}
+		}
+	})
+	t.Run("a question that fails", func(t *testing.T) {
+		w := cloud(t)
+		w.says(&answer{At: "rest", Stderr: "gh: HTTP 502\n", Exit: 1})
+		if _, err := w.home.Send(ctx, idea()); !home.IsUnreachable(err) || strings.Contains(hints(err), mayBeMade) {
+			t.Errorf("%v\n%s", err, hints(err))
+		}
+	})
+}
+
+// A name is taken in any case and goes out as the
 // repository writes it: GitHub does not say what it does with another spelling.
 func TestATypeAndALabelAreTakenInAnyCase(t *testing.T) {
 	w := newTypedWorld(t, "ok")

@@ -218,6 +218,12 @@ func readIssue(ctx context.Context, gh program, server, owner, name, number stri
 			return issueNow{}, home.Refuse("%s/%s has no issue %s", owner, name, number).
 				Hint("the larger item is an issue, and no pull request: name it by its number or its address")
 		}
+		if noGraphQL(err) {
+			// REST has the description and not its versions. Without them a change that somebody
+			// else makes in the same moment would be lost and nobody would know.
+			return issueNow{}, home.Refuse("GraphQL is refused here, as in the cloud sessions of Claude, and without it nobody can tell whether a change of somebody else would be written over").
+				Hint("add the line to the issue with your own tools, and record its address with --placed ADDRESS --detail")
+		}
 		return issueNow{}, err
 	}
 	var answer struct {

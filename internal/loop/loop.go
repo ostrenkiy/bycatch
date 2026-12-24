@@ -73,6 +73,10 @@ type State struct {
 	// as stale: no session can settle them.
 	Waiting []Entry `json:"waiting"`
 
+	// Unsent is how many notes of this machine a server did not take. They are in none of
+	// the lists.
+	Unsent int `json:"unsent,omitempty"`
+
 	Stale           int   `json:"stale"`             // how many of Unsorted are past the age limit
 	AgeLimitSeconds int64 `json:"age_limit_seconds"` // the limit
 
@@ -90,7 +94,11 @@ func (l *Loop) State(ctx context.Context) (State, error) {
 	if err != nil {
 		return State{}, err
 	}
-	return l.state(items), nil
+	st := l.state(items)
+	if b, ok := l.Buffer.(interface{ Unsent() int }); ok {
+		st.Unsent = b.Unsent()
+	}
+	return st, nil
 }
 
 func (l *Loop) state(items []buffer.Item) State {
@@ -320,7 +328,7 @@ func (l *Loop) close(ctx context.Context, id int64, outcome, pointer string) (Re
 	if err := l.guard(it, guardLeaves); err != nil {
 		return Result{}, err
 	}
-	sorted, err := l.Buffer.Sort(ctx, id, buffer.Sorting{Outcome: outcome, Pointer: pointer, At: l.Now, Keep: l.keepUntil()})
+	sorted, err := l.Buffer.Sort(ctx, id, buffer.Sorting{Outcome: outcome, Pointer: pointer, At: l.Now, Keep: l.keepUntil(), Holder: l.ownHold()})
 	var before *buffer.SortedError
 	if errors.As(err, &before) {
 		// Another session sorted it in between.
@@ -364,7 +372,7 @@ func (l *Loop) SetKind(ctx context.Context, id int64, kind string) (Result, erro
 			return Result{}, err
 		}
 	}
-	it, err = l.Buffer.Update(ctx, id, buffer.Change{Kind: &k.Name, Waits: &waits})
+	it, err = l.Buffer.Update(ctx, id, buffer.Change{Kind: &k.Name, Waits: &waits, Holder: l.ownHold()})
 	if err != nil {
 		return Result{}, changedSince(err)
 	}
@@ -514,6 +522,11 @@ func (l *Loop) Send(ctx context.Context, id int64, a SendArgs) (Result, error) {
 		return Result{}, missing(it, parts, "--send")
 	}
 	if k.Home == rules.HomeAgent {
+		// From here on the item is this session's to put there, and no other's.
+		release()
+		if _, err := l.Buffer.Reserve(ctx, id, l.ownHold(), handoffFor); err != nil {
+			return Result{}, changedSince(err)
+		}
 		return l.handoff(it, k, partOf), nil
 	}
 	if l.Homes == nil {
@@ -592,7 +605,7 @@ func (l *Loop) Placed(ctx context.Context, id int64, where string, a SendArgs) (
 	if err := l.guard(it, guardLeaves); err != nil {
 		return Result{}, err
 	}
-	it, k, err := l.shape(ctx, it, a, "")
+	it, k, err := l.shape(ctx, it, a, l.ownHold())
 	if err != nil {
 		return Result{}, err
 	}
@@ -606,7 +619,7 @@ func (l *Loop) Placed(ctx context.Context, id int64, where string, a SendArgs) (
 	if err := l.placedFile(where); err != nil {
 		return Result{}, err
 	}
-	sorted, err := l.Buffer.Sort(ctx, id, buffer.Sorting{Outcome: buffer.Placed, Pointer: where, At: l.Now, Keep: l.keepUntil(), Trace: l.tracePlaced(where)})
+	sorted, err := l.Buffer.Sort(ctx, id, buffer.Sorting{Outcome: buffer.Placed, Pointer: where, At: l.Now, Keep: l.keepUntil(), Trace: l.tracePlaced(where), Holder: l.ownHold()})
 	if err != nil {
 		return Result{}, changedSince(err)
 	}
@@ -700,7 +713,7 @@ func (l *Loop) Answer(ctx context.Context, id int64, answer, by string) (Result,
 		by = l.Who.Actor
 	}
 	none, no := "", false
-	it, upErr := l.Buffer.Update(ctx, id, buffer.Change{Answer: &answer, Owner: &by, Kind: &none, Waits: &no, Unask: true})
+	it, upErr := l.Buffer.Update(ctx, id, buffer.Change{Answer: &answer, Owner: &by, Kind: &none, Waits: &no, Unask: true, Holder: l.ownHold()})
 	if upErr != nil {
 		return Result{}, changedSince(upErr)
 	}

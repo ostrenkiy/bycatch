@@ -409,7 +409,7 @@ func TestInitWhenTheStoreCannotBeOpened(t *testing.T) {
 		repo := readFixInitRepo(t, x)
 		x.Fake.fail(api.OpPrime, failure)
 		x.Env[project.EnvServer] = "http://127.0.0.1:7878"
-		r := x.run("init", "--project", "p")
+		r := x.run("init", "--project", "p", "--tracker")
 		if r.Code != api.ExitFailure || r.Stderr != wantErr {
 			t.Errorf("exit %d, stderr:\n%s\nwant:\n%s", r.Code, r.Stderr, wantErr)
 		}
@@ -837,11 +837,13 @@ func TestInitChoosesTheInboxForANewRepository(t *testing.T) {
 			files: map[string]string{brand.ProjectFile(): "project = \"p\"\n", brand.RulesFile(): ownRules}, wantRules: ownRules},
 		{name: "a rules file that a removal left",
 			files: map[string]string{brand.RulesFile(): ownRules}, wantRules: ownRules},
-		{name: "a new repository with a server", server: true,
-			wantNext: "This repository was set up with the task tracker, because " + project.EnvServer + " is set"},
+		{name: "a new repository with a server", server: true, wantRules: rules.Preset(),
+			wantNext: "The inbox of this repository is on the server"},
+		{name: "a new repository with a server and --tracker", server: true, args: []string{"--tracker"}},
 		{name: "a new repository with a server and --loop", server: true, args: []string{"--loop"}, wantRules: rules.Preset()},
 		{name: "a repository that is set up, with a server", server: true,
-			files: map[string]string{brand.ProjectFile(): "project = \"p\"\n"}},
+			files:    map[string]string{brand.ProjectFile(): "project = \"p\"\n"},
+			wantNext: "This repository uses the task tracker, and that was not changed."},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

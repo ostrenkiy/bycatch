@@ -48,13 +48,13 @@ func wantPrintable(t *testing.T, what, text string) {
 	if !utf8.ValidString(text) {
 		t.Errorf("%s is not UTF-8: %q", what, text)
 	}
-	prev := rune(0)
+	prev, prev2 := rune(0), rune(0)
 	for i, r := range text {
-		if escapes(r) || (styleSelector(r) && !styled(prev, r, runeAtString(text, i+utf8.RuneLen(r)))) {
+		if escapes(r) || (jamo(r) && !joined(prev2, prev, r)) || (styleSelector(r) && !styled(prev, r, runeAtString(text, i+utf8.RuneLen(r)))) {
 			t.Errorf("%s holds %U as itself: %q", what, r, text)
 			return
 		}
-		prev = r
+		prev2, prev = prev, r
 	}
 }
 

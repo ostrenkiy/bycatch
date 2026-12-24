@@ -23,6 +23,10 @@ import (
 // same. That a write is not refused when somebody else wrote in between is how GitHub's
 // documentation has it: the call takes a description and no condition.
 
+// standinNoGraphQL makes the stand-in refuse GraphQL for a detail, in the words of the proxy of
+// Claude's cloud sessions (typed_test.go). `gh issue list` asks with GraphQL too.
+const standinNoGraphQL = "GH_STANDIN_NO_GRAPHQL"
+
 // versions are the descriptions of one issue of the stand-in's, oldest first. Between is what
 // other people write in the moments between a read of the adapter and its next write, and After
 // what they write right after it, one for each write.
@@ -85,6 +89,9 @@ func standinDetails(state string, args []string) (out string, code int, ok bool)
 			return err.Error(), 1, true
 		}
 		return string(data), 0, true
+	}
+	if os.Getenv(standinNoGraphQL) != "" && (args[0] == "issue" || strings.HasPrefix(joined, "api graphql ")) {
+		return "GitHub GraphQL is not available from Claude Code sessions; use the REST API (HTTP 403)", 1, true
 	}
 	switch {
 	case strings.HasPrefix(joined, "issue list --state=open "):
@@ -276,6 +283,23 @@ func TestADetailThatIsRefusedChangesNothing(t *testing.T) {
 		if h.Holds(under) {
 			t.Errorf("%q is taken for an issue", under)
 		}
+	}
+}
+
+// A cloud session of Claude lets no GraphQL through. Nothing is written then, and nothing is looked
+// through, and both say so.
+func TestADetailWhereGraphQLIsRefused(t *testing.T) {
+	w, h := issueWith(t, "Old.")
+	t.Setenv(standinNoGraphQL, "1")
+	_, err := h.AddDetail(t.Context(), "12", detail("Mine."))
+	if !home.IsRefused(err) || !strings.Contains(err.Error(), "GraphQL is refused here") || !strings.Contains(hints(err), "--placed ADDRESS --detail") {
+		t.Errorf("%v\n%s", err, hints(err))
+	}
+	if w.body() != "Old." {
+		t.Errorf("something was written: %q", w.body())
+	}
+	if got, err := h.Entries(t.Context()); err == nil || len(got) != 0 {
+		t.Errorf("the issues: %v, %v", got, err)
 	}
 }
 

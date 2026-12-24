@@ -47,7 +47,7 @@ var operations = map[string]func(args json.RawMessage) (operation, error){
 		return one(b.Add(ctx, a.Note))
 	}, func(a *addArgs) error {
 		n := a.Note
-		return first(line("title", n.Title, loop.MaxTitle), text("why", n.Why), text("kind", n.Kind), text("done_when", n.DoneWhen),
+		return first(line("title", n.Title, loop.MaxTitle), text("why", n.Why), line("kind", n.Kind, maxKind), text("done_when", n.DoneWhen),
 			line("key", n.Key, maxName), line("actor", n.Actor, maxName), line("session", n.Session, maxName),
 			moment("at", n.At))
 	}),
@@ -61,15 +61,16 @@ var operations = map[string]func(args json.RawMessage) (operation, error){
 	opUpdate: on(func(ctx context.Context, b buffer.Buffer, a *updateArgs) (Reply, error) {
 		return one(b.Update(ctx, a.ID, a.Change))
 	}, func(a *updateArgs) error {
-		for name, s := range map[string]*string{"kind": a.Change.Kind, "owner": a.Change.Owner, "done_when": a.Change.DoneWhen,
-			"to": a.Change.To, "answer": a.Change.Answer, "failure": a.Change.Failure} {
-			if s != nil {
-				if err := text(name, *s); err != nil {
-					return err
-				}
+		or := func(s *string) string {
+			if s == nil {
+				return ""
 			}
+			return *s
 		}
-		return ifSet("failed_at", a.Change.FailedAt)
+		ch := a.Change
+		return first(line("kind", or(ch.Kind), maxKind), line("owner", or(ch.Owner), maxName), line("to", or(ch.To), maxPlace),
+			text("done_when", or(ch.DoneWhen)), text("answer", or(ch.Answer)), text("failure", or(ch.Failure)),
+			ifSet("failed_at", ch.FailedAt))
 	}),
 	opReserve: on(func(ctx context.Context, b buffer.Buffer, a *reserveArgs) (Reply, error) {
 		return one(b.Reserve(ctx, a.ID, a.Holder, time.Duration(a.ForMS)*time.Millisecond))
@@ -87,7 +88,7 @@ var operations = map[string]func(args json.RawMessage) (operation, error){
 	opSort: on(func(ctx context.Context, b buffer.Buffer, a *sortArgs) (Reply, error) {
 		return one(b.Sort(ctx, a.ID, a.Sorting))
 	}, func(a *sortArgs) error {
-		return first(text("pointer", a.Sorting.Pointer), text("trace", a.Sorting.Trace),
+		return first(line("pointer", a.Sorting.Pointer, maxPlace), line("trace", a.Sorting.Trace, maxText),
 			moment("at", a.Sorting.At), ifSet("keep", a.Sorting.Keep))
 	}),
 	opKept: on(func(ctx context.Context, b buffer.Buffer, _ *noArgs) (Reply, error) {
@@ -144,8 +145,10 @@ func on[A any](run func(context.Context, buffer.Buffer, *A) (Reply, error), chec
 // The bounds on a text. The loop holds an item to tighter ones before it is sent (package
 // loop); these keep whoever has a key from filling every brief, or the disk, with one call.
 const (
-	maxText = loop.MaxWhy
-	maxName = 200
+	maxText  = loop.MaxWhy
+	maxName  = 200
+	maxKind  = 60   // a kind is a word of the rules file
+	maxPlace = 1000 // a path or an address
 )
 
 func text(name, s string) error {
@@ -193,8 +196,11 @@ func first(errs ...error) error {
 	return nil
 }
 
-// Has reports whether op is an operation of the inbox.
-func (h *Hub) Has(op string) bool { return operations[op] != nil }
+// Is reports whether op is an operation of the inbox.
+func Is(op string) bool { return operations[op] != nil }
+
+// Has is Is, for a server that is handed a Hub.
+func (h *Hub) Has(op string) bool { return Is(op) }
 
 // Dispatch runs one operation on the inbox of a project. Who calls is not looked at: a note
 // says itself who made it, and a key opens every project of the server.
