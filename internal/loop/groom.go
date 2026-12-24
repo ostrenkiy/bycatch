@@ -68,6 +68,11 @@ func placeOf(set home.Settings, h home.Home) func(string) bool {
 // Capped is a home.Reader that stops at a number of entries.
 type Capped interface{ Most() int }
 
+// Partial is a home.Reader that knows of lines that may be items and that it cannot read.
+type Partial interface {
+	Unread(ctx context.Context) (int, error)
+}
+
 // Held lists what the homes hold. It asks them, so a home on the network is asked over it.
 func (l *Loop) Held(ctx context.Context) Held {
 	out := Held{Items: []Groomed{}, Unseen: []string{}}
@@ -106,6 +111,11 @@ func (l *Loop) Held(ctx context.Context) Held {
 			out.Unseen = append(out.Unseen, fmt.Sprintf("%s, beyond the first %d", where, c.Most()))
 		} else {
 			out.read = append(out.read, placeOf(set, h))
+		}
+		if p, ok := h.(Partial); ok {
+			if n, err := p.Unread(ctx); err == nil && n > 0 {
+				out.Unseen = append(out.Unseen, fmt.Sprintf("%d lines that look like items, in a form that is not known (%s)", n, where))
+			}
 		}
 		for _, e := range entries {
 			if p := string(e.Pointer); !seen[p] {

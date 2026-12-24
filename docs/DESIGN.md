@@ -1537,7 +1537,9 @@ does not add up.
 
 - It uses `home.Reader`, so it works for every home that lists its entries. Items of other places are added
   by the agent and reported apart, because only the agent counted them. Each place that was not read is named,
-  and so is a home that stops at a number of entries (`loop.Capped`).
+  and so is a home that stops at a number of entries (`loop.Capped`). In a file only list items with a bold
+  title are entries; how many other lines look like items, such as checkboxes and rows of a table, is said
+  (`loop.Partial`).
 - An item is known by its file and its title. The line in the file is left out, because it moves as soon as
   something above it goes. So a changed title reads as one item gone and one missing.
 - It proves that nothing was forgotten. It does not prove that a result is right, or that what a folded item
