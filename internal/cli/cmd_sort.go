@@ -405,6 +405,9 @@ func sortItemText(l *loop.Loop, it buffer.Item) string {
 		}
 	}
 	noted := "noted " + ago(l.Now, it.NotedAt) + " by " + flat(it.Actor) + ", session " + shortSession(it.Session)
+	if it.By != "" {
+		noted += ", with the key of " + readPlain(it.By)
+	}
 	if !it.Open() {
 		b.WriteString(facts(it.Ref, loopLeft(it)+" on "+it.SortedAt.Format(time.DateOnly), loopKindName(it.Kind), noted) + "\n")
 		line("owner", flat(it.Owner))
@@ -421,6 +424,9 @@ func sortItemText(l *loop.Loop, it buffer.Item) string {
 	line("title", flat(it.Title))
 	line("why", it.Why)
 	line("answer", it.Answer)
+	if it.Answer != "" && it.AnswerBy != "" {
+		line("answered", "with the key of "+readPlain(it.AnswerBy))
+	}
 	line("done when", it.DoneWhen)
 	line("owner", flat(it.Owner))
 	line("to", flat(it.To))

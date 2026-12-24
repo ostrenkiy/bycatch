@@ -1,7 +1,9 @@
 package buffer_test
 
 import (
+	"context"
 	"testing"
+	"time"
 
 	"github.com/ostrenkiy/tq/internal/buffer"
 	"github.com/ostrenkiy/tq/internal/buffer/buffertest"
@@ -43,5 +45,28 @@ func TestOutcomes(t *testing.T) {
 	}
 	if !(buffer.Item{}).Open() || (buffer.Item{Outcome: buffer.Done}).Open() {
 		t.Error("an item is in the buffer exactly while it has no outcome")
+	}
+}
+
+// Whose key a note and an answer came with is kept, and outlives the text. A server says it
+// (package inbox), so this is not part of the contract that a client is held to.
+func TestWhoseKeyItWasIsKept(t *testing.T) {
+	ctx := context.Background()
+	for what, b := range map[string]buffer.Buffer{"memory": buffertest.NewMemory(), "file": buffer.Open(newPath(t))} {
+		it, err := b.Add(ctx, buffer.Note{Title: "t", Actor: "a", Session: "s", At: buffertest.Start, By: "ana"})
+		if err != nil || it.By != "ana" {
+			t.Fatalf("%s: %+v, %v", what, it, err)
+		}
+		yes := "yes"
+		if it, err = b.Update(ctx, it.ID, buffer.Change{Answer: &yes, AnswerBy: "bob"}); err != nil || it.AnswerBy != "bob" || it.By != "ana" {
+			t.Errorf("%s: answered: %+v, %v", what, it, err)
+		}
+		if it, err = b.Sort(ctx, it.ID, buffer.Sorting{Outcome: buffer.Dropped, At: buffertest.Start, Keep: buffertest.Start.Add(time.Hour)}); err != nil || it.By != "ana" || it.AnswerBy != "bob" {
+			t.Errorf("%s: sorted: %+v, %v", what, it, err)
+		}
+		if copies, err := b.Kept(ctx); err != nil || len(copies) != 1 || copies[0].Item.By != "ana" || copies[0].Item.AnswerBy != "bob" {
+			t.Errorf("%s: the copy: %+v, %v", what, copies, err)
+		}
+		b.Close()
 	}
 }
