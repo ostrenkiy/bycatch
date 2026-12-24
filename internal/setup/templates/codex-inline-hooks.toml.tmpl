@@ -1,11 +1,8 @@
-[[hooks.SessionStart]]
-[[hooks.SessionStart.hooks]]
+{{range $i, $h := .Hooks}}{{if $i}}
+{{end}}[[hooks.{{$h.Event}}]]
+[[hooks.{{$h.Event}}.hooks]]
 type = "command"
-command = "{{.StartCommand}}"
-timeout = {{.StartTimeout}}
-
-[[hooks.SessionEnd]]
-[[hooks.SessionEnd.hooks]]
-type = "command"
-command = "{{.EndCommand}}"
-timeout = {{.EndTimeout}}
+command = "{{$h.Command}}"
+{{if $h.Windows}}command_windows = "{{$h.Windows}}"
+{{end}}timeout = {{$h.Timeout}}
+{{end}}

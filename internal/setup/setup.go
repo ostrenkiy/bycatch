@@ -185,7 +185,7 @@ func Install(opts Options) (api.InitResult, error) {
 		}
 		if r.set[Codex] {
 			r.planOwned(codexSkillPath(), skill, "")
-			r.planCodexHooks()
+			r.planCodexHooks(loop)
 			if opts.NoAllow {
 				r.planRulesLeft(project)
 			} else {
@@ -965,8 +965,11 @@ func (r *run) planEntries(f file, e entries, note string) {
 // planCodexHooks plans the Codex hooks. They go into hooks.json unless the project
 // already keeps hooks in its config file: Codex loads both and warns about it, so the
 // second form is not created next to the first.
-func (r *run) planCodexHooks() {
+func (r *run) planCodexHooks(loop bool) {
 	e := codexEntries()
+	if loop {
+		e = e.onLoop(Codex)
+	}
 	f := r.open(codexHooksPath, shared)
 	// The config file is only read. A link there is followed on the same terms as one at
 	// a file init writes; one that fails them is not looked behind.
@@ -1013,12 +1016,16 @@ func (r *run) planCodexHooks() {
 	case cfg.inline && f.exists && holdsAll(f.data, e):
 		// Both forms are there already and ours is in place; nothing to add to either.
 		r.report(codexHooksPath, ActionUnchanged, note)
-	case cfg.inline && cfg.hasOurs:
+	case cfg.inline && cfg.hasOurs && (cfg.hasStop || !loop):
 		r.report(codexHooksPath, ActionUnchanged, joinNotes("the hooks are defined in "+codexConfigPath, note))
 	case cfg.inline:
+		missing := e.hooks
+		if cfg.hasOurs {
+			missing = e.hooks[1:2] // the stop hook
+		}
 		r.report(codexHooksPath, ActionSkipped, joinNotes(note, fmt.Sprintf(
 			"%s already defines hooks, and Codex warns when a project has them in both places. Add this to %s instead:\n%s",
-			codexConfigPath, codexConfigPath, strings.TrimSuffix(inlineHooksSnippet(), "\n"))))
+			codexConfigPath, codexConfigPath, strings.TrimSuffix(inlineHooksSnippet(missing), "\n"))))
 	default:
 		// (A link that keeps init from the hooks file is said by planEntries.)
 		r.planEntries(f, e, note)
@@ -1577,9 +1584,13 @@ func (r *run) nextAfterInstall() []string {
 		next = append(next, "Claude Code: start it in this directory and accept the prompt to trust the folder. "+what)
 	}
 	if r.set[Codex] {
+		count := "two"
+		if r.loop {
+			count = "three"
+		}
 		next = append(next, fmt.Sprintf(
-			"Codex: trust the project, then review the two hooks with /hooks. Until then they do not run, and the block in %s asks a session to run `%s` itself.",
-			agentsPath, brand.Cmd("prime")))
+			"Codex: trust the project, then review the %s hooks with /hooks. Until then they do not run, and the block in %s asks a session to run `%s` itself.",
+			count, agentsPath, brand.Cmd("prime")))
 	}
 	switch {
 	case r.loop && r.sortAllowed:

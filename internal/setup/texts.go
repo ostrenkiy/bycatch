@@ -41,10 +41,7 @@ type textData struct {
 	Event   string // hook command: the hook subcommand and the harness it reports
 	Harness string
 
-	StartCommand string // hooks written as TOML
-	EndCommand   string
-	StartTimeout int
-	EndTimeout   int
+	Hooks []hookData // hooks written as TOML
 }
 
 func baseData() textData {
@@ -144,12 +141,27 @@ func hookCommand(sub string, h Harness) string {
 	return strings.TrimRight(render("hook-command.tmpl", d), "\n")
 }
 
-// inlineHooksSnippet is the Codex hooks as TOML, for a project whose .codex/config.toml
-// already defines hooks: Codex warns when one project has both forms.
-func inlineHooksSnippet() string {
+// hookData is one hook as the TOML template takes it.
+type hookData struct {
+	Event, Command, Windows string
+	Timeout                 int
+}
+
+// windowsHookCommand is hookCommand for PowerShell, in words that Windows PowerShell 5.1
+// knows too. It holds no double quote, so it stands in JSON and TOML as it is.
+func windowsHookCommand(sub string, h Harness) string {
 	d := baseData()
-	d.StartCommand, d.EndCommand = hookCommand(hookStart, Codex), hookCommand(hookEnd, Codex)
-	d.StartTimeout, d.EndTimeout = startTimeout, Codex.endTimeout()
+	d.Event, d.Harness = sub, h.hookName()
+	return strings.TrimRight(render("hook-command-windows.tmpl", d), "\n")
+}
+
+// inlineHooksSnippet is Codex hooks as TOML, for a project whose .codex/config.toml
+// already defines hooks: Codex warns when one project has both forms.
+func inlineHooksSnippet(hooks []hookEntry) string {
+	d := baseData()
+	for _, h := range hooks {
+		d.Hooks = append(d.Hooks, hookData{Event: h.event, Command: h.command, Windows: h.windows, Timeout: h.timeout})
+	}
 	return render("codex-inline-hooks.toml.tmpl", d)
 }
 
@@ -181,11 +193,7 @@ func Mentions() []Mention {
 	out = append(out, textMentions(MentionAgents, AgentsBlock())...)
 	out = append(out, textMentions(MentionLoopAgents, LoopAgentsBlock())...)
 	for _, h := range allHarnesses {
-		subs := []string{hookStart, hookEnd}
-		if h == Claude {
-			subs = []string{hookStart, hookStop, hookEnd}
-		}
-		for _, sub := range subs {
+		for _, sub := range []string{hookStart, hookStop, hookEnd} {
 			out = append(out, Mention{
 				Source:  MentionHooks,
 				Line:    brand.Cmd("hook", sub, "--harness", h.hookName()),
