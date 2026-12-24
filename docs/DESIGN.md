@@ -681,7 +681,7 @@ also accepted before it. Every command takes `--json` and `--help`. List command
 | `ask` | `[T] TEXT [--problem \| --approval] [--general]` |
 | `answer` | `Q TEXT [--for PERSON] [--withdraw]` |
 | `ready` | `[--limit N] [--label L]…` |
-| `groom` | `[--list] [--count FILE] [--applied] [--later] [--every PERIOD] [--scheduled] [--prepared FILE] [--limit N] [--check]` |
+| `groom` | `[--list [--only KINDS]] [--count FILE] [--applied] [--later] [--every PERIOD] [--scheduled] [--prepared FILE] [--limit N] [--check]` |
 | `health` | `[DIR] [--online] [--from FILE] [--store NAME] [--as-of DATE] [--limit N] [--explain]` |
 | `digest` | `[--since DURATION] [--limit N] [--push]` |
 | `query` | `SQL [--limit N]` |
@@ -1582,8 +1582,14 @@ does not add up.
   and so is a home that stops at a number of entries (`loop.Capped`). In a file only list items with a bold
   title are entries; how many other lines look like items, such as checkboxes and rows of a table, is said
   (`loop.Partial`).
+- **A part can be groomed.** `--list --only task` lists the places of these kinds alone, and `inbox` names the
+  inbox. The list says in its first line what it is about, `--count` reads it there, and the line it prints
+  names what nothing is said about. Without it, a grooming of the tasks called 327 decisions "stays" that
+  nobody had read. Kinds that share a place are read together.
+- The items of the inbox are listed as well: what is not sorted yet, and what waits for a person.
 - An item is known by its file and its title. The line in the file is left out, because it moves as soon as
-  something above it goes. So a changed title reads as one item gone and one missing.
+  something above it goes. After the change, an item at an address of its own, such as an issue or a file,
+  may have a new title. In a file with many entries that is taken from an item that `changes`.
 - It proves that nothing was forgotten. It does not prove that a result is right, or that what a folded item
   said has arrived in the other one.
 - Listing asks a tracker over the network, and happens only on request. `init` lets sessions run `groom`
