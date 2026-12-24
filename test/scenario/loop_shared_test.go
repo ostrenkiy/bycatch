@@ -156,7 +156,7 @@ func TestAServerThatDoesNotShareInboxes(t *testing.T) {
 }
 
 // A thread of a Claude project starts above its repositories and has a new machine each time:
-// there is no record there of what is attached, and the token is the gate.
+// there is no record there of what is attached, and --below says that the folder is its own.
 func TestASessionAboveItsRepositoryUsesTheSharedInbox(t *testing.T) {
 	w := tqtest.NewSharedWorld(t)
 	r := newRoad(t, w.Server)
@@ -178,7 +178,7 @@ func TestASessionAboveItsRepositoryUsesTheSharedInbox(t *testing.T) {
 	hook := func(event string) string {
 		t.Helper()
 		in := `{"session_id":"sess-c","source":"startup","cwd":` + strconv.Quote(above) + `}`
-		return cloud.RunStdin(in, "hook", event, "--harness", project.ActorClaudeCode).OK().Stdout
+		return cloud.RunStdin(in, "hook", event, "--harness", project.ActorClaudeCode, "--below").OK().Stdout
 	}
 	if brief := hook("session-start"); !strings.Contains(brief, "in shop (") || !strings.Contains(brief, "Tune the cache") {
 		t.Errorf("the brief above the repository:\n%s", brief)

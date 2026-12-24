@@ -3,6 +3,8 @@ package cli
 import (
 	"encoding/json"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -56,7 +58,7 @@ func (b *belowBed) at(t *testing.T, event, dir string, more ...string) result {
 	t.Helper()
 	b.x.Stdin = readFixHookJSON(t, map[string]any{"session_id": testSession, "cwd": dir, "source": "startup", "reason": "other"})
 	defer func() { b.x.Stdin = "" }()
-	r := b.in(b.top, append([]string{"hook", event, "--harness", "claude-code"}, more...)...)
+	r := b.in(b.top, append([]string{"hook", event, "--harness", "claude-code", "--below"}, more...)...)
 	if r.Code != api.ExitOK {
 		t.Errorf("%s in %s: exit %d\n%s", event, dir, r.Code, r.Stderr)
 	}
@@ -208,6 +210,27 @@ func TestHooksAboveLetNoRepositoryIn(t *testing.T) {
 			t.Errorf("session-start:\n%s%s", r.Stdout, r.Stderr)
 		}
 	})
+}
+
+// Without --below no hook looks down, and with a server neither: no record there says which
+// repositories are the person's own.
+func TestHooksLookBelowOnlyWhenTold(t *testing.T) {
+	b := newBelowBed(t)
+	b.note(t, b.repo(t, "shop", "shop-1a2b"), "Fix the flaky login test")
+	calls := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { calls++ }))
+	defer srv.Close()
+	for _, server := range []string{"", srv.URL} {
+		b.x.Env[project.EnvServer] = server
+		for _, event := range []string{hookStart, hookStop, hookEnd} {
+			if r := b.hook(event, b.top); r.Code != api.ExitOK || r.Stdout != "" || r.Stderr != "" {
+				t.Errorf("server %q, %s: exit %d\n%s%s", server, event, r.Code, r.Stdout, r.Stderr)
+			}
+		}
+	}
+	if calls != 0 {
+		t.Errorf("the server was asked %d times", calls)
+	}
 }
 
 // The other commands do not look down: only a hook is run in a place nobody chose.

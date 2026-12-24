@@ -952,14 +952,16 @@ On resume the claims line names the tasks taken back. It gives itself 8 s, less 
 document, and still exits 0. On the loop the leftovers stand above this text, and an empty
 tracker leaves it out (section 11).
 
-**Above the repositories.** Where `cwd` is in no project and in no git repository, the hooks look at
-the git repositories directly in it, because a thread of a Claude project starts in the folder that
+**Above the repositories.** With `--below`, where `cwd` is in no project and in no git repository, the
+hooks look at the git repositories directly in it, because a thread of a Claude project starts in the folder that
 its repositories were cloned into. With one, every hook works as if the session were in it, and its text
 says in which directory the commands run. With several, session-start prints one line of counts for
 each of the first eight, the stop hook asks about every one the session noted something in, and the
 tracker is left out. Nobody opened these repositories, so the hooks let none in: a repository that is not
-attached to its backlog is passed over in silence, and none gets a backlog made. With a server the
-token is the gate, as everywhere. The other commands do not look down.
+attached to its backlog is passed over in silence, and none gets a backlog made. A server keeps no
+record of what is attached. There the flag is the consent to every repository in that folder, to its
+rules file and to the homes it names, so it belongs on a cloud machine that holds chosen repositories
+only. `init` never writes it. The other commands do not look down.
 
 ### `tq hook session-end --harness claude-code|codex`
 

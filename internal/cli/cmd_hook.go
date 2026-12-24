@@ -32,18 +32,19 @@ func init() {
 		Help:    hookHelp,
 		Flags: func(f *pflag.FlagSet) {
 			f.String("harness", "", "")
+			f.Bool("below", false, "")
 		},
 		Run:       runHook,
 		NeverFail: true,
 	})
 }
 
-const hookHelp = `usage: {cmd} hook session-start | stop | session-end --harness NAME
+const hookHelp = `usage: {cmd} hook session-start | stop | session-end --harness NAME [--below]
 
 The entry point for harness hooks; {cmd} init installs them. The hook's JSON
 is read from stdin: session_id, cwd, and source, stop_hook_active or reason.
-The project is the one cwd belongs to, or those directly below it, and the
-session is session_id, whatever the environment of the hook process says.
+The project is the one cwd belongs to and the session is session_id, whatever
+the environment of the hook process says.
 
   session-start    renews the session's claims; when source is resume, takes
                    back the tasks its own session end gave up; prints the
@@ -52,8 +53,8 @@ session is session_id, whatever the environment of the hook process says.
                    once, as {"decision":"block",...}, to sort what it noted
   session-end      gives back every claim of the session; a task without a
                    handoff note gets one that says so; prints nothing
-  --harness NAME   the harness that runs the hook: claude-code or codex.
-                   It is recorded as the actor of what the hook does
+  --harness NAME   who runs the hook, and acts in it: claude-code or codex
+  --below          where cwd is above its repositories, use those directly in it
 
 A hook never fails its session: the exit code is always 0. Without a project
 file it prints nothing. When the backlog cannot be reached, or the repository
@@ -160,7 +161,10 @@ func runHook(c *Context) error {
 	cfg, err := c.ConfigAt(dir)
 	var below *project.Config // the project, when it is in the one repository below dir
 	if e := api.AsError(err); e != nil && e.Code == api.CodeNotFound {
-		found := hookBelow(c, dir)
+		var found []*project.Config
+		if c.Bool("below") {
+			found = hookBelow(c, dir)
+		}
 		switch {
 		case len(found) == 1:
 			below, cfg, err = found[0], found[0], nil

@@ -16,7 +16,8 @@ const maxBelowEntries = 1000
 
 // Below returns the git repositories directly in dir that have a project file, by name. It is
 // for the harness hooks alone: a session can start in the folder its repositories were cloned
-// into, as a thread in Claude's cloud does.
+// into, as a thread in Claude's cloud does. The hook has to be told to (--below): whoever
+// wrote its command line says with it that the repositories in that folder are theirs.
 //
 // It looks only where no repository is around dir. Below a repository, others are what it
 // brought along (a submodule, a clone under vendor/), and Admit says what holds for them. Links
@@ -57,7 +58,9 @@ func exists(path string) bool {
 // MayUseBelow reports whether a hook may use the project of a repository that Below found.
 // With a local store the repository has to be attached already. Admit would attach the first
 // one that comes with a new name, which is right for a command somebody ran in it, and wrong
-// for a repository that merely lies there. On a server the token is the gate, as everywhere.
+// for a repository that merely lies there. A server keeps no such record, and a new machine in
+// a cloud has none: there --below is the whole consent, so a hook for every folder of a
+// person's own computer is not to have it.
 func MayUseBelow(cfg *Config) (bool, error) {
 	if cfg.Server != "" {
 		return true, nil
