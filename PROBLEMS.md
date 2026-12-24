@@ -414,10 +414,10 @@ asks for the zone when it needs it, or the name added to Go's table.
 
 ### The three weights
 
-- **Writing a detail into an issue was not tried on the real GitHub.** The stand-in does what the
-  documentation says and what the versions of this repository's issues show. Not known is whether
-  GitHub can take longer to list a new version than the next question comes; the adapter would then
-  write the same text again, which changes nothing.
+- **A program that writes back an old description can still wipe a detail.** Tried on github.com on
+  2026-12-24 with issue 73: details arrived, three sessions at once lost none, and a change that
+  somebody else made between tq's read and its write was put back. But whoever reads a description,
+  waits, and then writes it back whole takes out what came in between, and tq is gone by then.
 
 ## Solved along the way
 
