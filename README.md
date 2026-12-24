@@ -70,6 +70,8 @@ that uses the task tracker keeps it when `tq init` runs again; `tq init --loop` 
 - [docs/tracker.md](docs/tracker.md): the task tracker tq started as, which a new repository
   gets with `tq init --tracker`; also every command, `tq health`, serve mode, security, data,
   uninstall and development.
+- [docs/shared-inbox.md](docs/shared-inbox.md): one inbox for several computers and Claude's cloud
+  sessions, on a server of your own.
 - [docs/DESIGN.md](docs/DESIGN.md): how tq is built; section 11 is the loop.
 - [docs/SPEC.md](docs/SPEC.md) and [docs/slice-one-plan.md](docs/slice-one-plan.md): what the
   tracker and the loop were built from.
