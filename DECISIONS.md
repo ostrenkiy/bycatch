@@ -1160,6 +1160,34 @@ the shared inbox; the rest was chosen while building:
   made from here on can be recognised then, and the format of `buffer.db` changes once and not twice.
 - **`buffer.db` goes to version 3**: three columns with defaults, no row changed.
 
+## What runs on GitHub
+
+Chosen on 2026-12-24 (issue 56). ostrenkiy asked for far less time and cost, since the tests
+are mostly run on the machine a change is made on before it is pushed; the split below was
+made by the agent that did the work. Until then every pull request and every merge ran the
+whole suite on Linux and Windows: about ten minutes and $0.15 a run, $8.80 in four days, of
+which Windows was three quarters. GitHub Free includes $12 a month for a private repository.
+
+- **A pull request gets one short run, on Linux, and so does a merge.** Changes are made on Windows and macOS, so
+  Linux is the system a local run does not cover. `-short` leaves out the timing tests and
+  the long random and concurrent ones. The code and the tests are compiled for Windows and
+  macOS there as well, which takes a minute without a build cache and seconds with one.
+- **A change to documents only starts no run,** except for the documents that tests read:
+  `AGENTS.md`, `LICENSE` and `docs/DESIGN.md`. A test that starts to read another one has to
+  add it to the list in `.github/workflows/test.yml`.
+- **Merges are tested although their pull requests were.** Leaving them out was the first plan.
+  On the same day pull request 42 passed, was merged after another one, and `main` failed: a
+  test of the one did not hold with the code of the other. Only the run of the merge showed it.
+- **The whole suite runs on Linux, Windows and macOS on Monday mornings and on request**
+  (`gh workflow run test.yml --ref BRANCH -f system=all`, or one system's name). Ask for it
+  before a release, and for a change to code that is particular to one system. macOS costs
+  ten times what Linux does a minute, so it is not part of a pull request.
+- **`TestRuleCosts` runs with `-v` only.** It checks nothing and prints numbers that Go shows
+  with `-v` alone, and it took more than half of the ranker's test time everywhere.
+
+Standard runners cost nothing in a public repository. When this one becomes public, the
+whole suite can run for every pull request again.
+
 ## Dependencies
 
 `modernc.org/sqlite` (BSD-3-Clause), `github.com/spf13/pflag` (BSD-3-Clause),
