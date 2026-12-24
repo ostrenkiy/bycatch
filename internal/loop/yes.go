@@ -58,18 +58,44 @@ func (l *Loop) keepWord(it buffer.Item, waits, ask bool, ch *buffer.Change) {
 
 // rekind is keepWord for a kind that is set alone.
 func (l *Loop) rekind(it buffer.Item, k rules.Kind, ch *buffer.Change) error {
+	if err := l.guardWord(it, k); err != nil {
+		return err
+	}
 	no, none := false, ""
 	if it.Prepared {
 		ch.Prepared = &no
 	}
 	if it.Approved != "" && k.Name != it.Kind {
-		if k.Home != rules.HomeBuffer && !l.person() {
-			return api.Errorf(api.CodeRefused, "%s said yes to %s as %s", it.Approved, it.Ref, home.WithArticle(it.Kind)).
-				Hint("prepare it as something else, and ask again: %s", brand.Cmd("sort", it.Ref, "--ask", "--kind", k.Name))
-		}
 		ch.Approved = &none
 	}
 	return nil
+}
+
+// guardWord keeps an agent from giving another kind to an item that a person was asked about,
+// without asking again. That holds for a question too: its own session could take that kind back
+// for a while (ownSlip), and nothing would be left of the asking.
+func (l *Loop) guardWord(it buffer.Item, k rules.Kind) error {
+	switch {
+	case l.person():
+		return nil
+	case it.Proposed():
+		return refuseProposed(it)
+	case it.Approved == "" || k.Name == it.Kind:
+		return nil
+	}
+	return api.Errorf(api.CodeRefused, "%s said yes to %s as %s", it.Approved, it.Ref, home.WithArticle(it.Kind)).
+		Hint("send it as that: %s", brand.Cmd("sort", it.Ref, "--send")).
+		Hint("or prepare it as something else, and ask again: %s", brand.Cmd("sort", it.Ref, "--ask", "--kind", "KIND"))
+}
+
+// approvedDetail is the error of an agent that would make a detail of an item that a person said
+// yes to as an entry of its own.
+func (l *Loop) approvedDetail(it buffer.Item) error {
+	if it.Approved == "" || l.person() {
+		return nil
+	}
+	return api.Errorf(api.CodeRefused, "%s said yes to an entry of its own for %s", it.Approved, it.Ref).
+		Hint("send it: %s", brand.Cmd("sort", it.Ref, "--send"))
 }
 
 // propose leaves a complete item in the buffer until a person has said yes or no.
@@ -153,6 +179,17 @@ func (l *Loop) Approve(ctx context.Context, id int64, by string) (Result, error)
 		return Result{}, l.Rules.NotAKind(it.Kind)
 	}
 	if it.Proposed() {
+		// Nobody changes it between this look at it and the yes.
+		var holder string
+		var release func()
+		if it, holder, release, err = l.reserve(ctx, id); err != nil {
+			return Result{}, changedSince(err)
+		}
+		defer release()
+		if !it.Proposed() || it.Kind != k.Name {
+			return Result{}, api.Errorf(api.CodeConflict, "%s was changed in the meantime, and the yes was to what it was before", it.Ref).
+				Hint("look at it again: %s", brand.Cmd("sort", it.Ref))
+		}
 		// The rules may have changed since it was prepared. Then it is not what they were asked.
 		if k.Home == rules.HomeUndecided {
 			return l.stays(it, k), nil
@@ -161,10 +198,11 @@ func (l *Loop) Approve(ctx context.Context, id int64, by string) (Result, error)
 			return Result{}, missing(it, parts, "--ask")
 		}
 		no := false
-		it, err = l.Buffer.Update(ctx, id, buffer.Change{Waits: &no, Prepared: &no, Approved: &by, Unask: true, Holder: l.ownHold()})
+		it, err = l.Buffer.Update(ctx, id, buffer.Change{Waits: &no, Prepared: &no, Approved: &by, Unask: true, Holder: holder})
 		if err != nil {
 			return Result{}, changedSince(err)
 		}
+		release()
 	}
 	if k.Home == rules.HomeAgent && l.person() {
 		// An agent has the tools for it. The next one finds the yes in its brief.
@@ -184,6 +222,13 @@ func (l *Loop) Refuse(ctx context.Context, id int64, by string) (Result, error) 
 	}
 	if by, err = l.said(it, by); err != nil {
 		return Result{}, err
+	}
+	if it.Approved != "" {
+		// The no is the last word. Brought back, the item waits for a yes again.
+		yes, none := true, ""
+		if _, err := l.Buffer.Update(ctx, id, buffer.Change{Waits: &yes, Prepared: &yes, Approved: &none, Holder: l.ownHold()}); err != nil {
+			return Result{}, changedSince(err)
+		}
 	}
 	sorted, err := l.Buffer.Sort(ctx, id, buffer.Sorting{Outcome: buffer.Dropped, Pointer: by + " said no", At: l.Now, Keep: l.keepUntil(), Holder: l.ownHold()})
 	var before *buffer.SortedError

@@ -451,6 +451,11 @@ func (l *Loop) shape(ctx context.Context, it buffer.Item, a SendArgs, holder str
 			return it, k, false, err
 		}
 	}
+	if waits {
+		if err := l.guardWord(it, k); err != nil {
+			return it, k, false, err
+		}
+	}
 	owner, err := oneLine("owner", a.Owner, MaxOwner)
 	if err != nil {
 		return it, k, false, err

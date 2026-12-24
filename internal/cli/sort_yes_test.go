@@ -9,6 +9,7 @@ import (
 	"github.com/ostrenkiy/tq/internal/brand"
 	"github.com/ostrenkiy/tq/internal/home/github"
 	"github.com/ostrenkiy/tq/internal/loop"
+	"github.com/ostrenkiy/tq/internal/project"
 	"github.com/ostrenkiy/tq/internal/rules"
 )
 
@@ -50,7 +51,7 @@ func TestSortYesAndNo(t *testing.T) {
 			id+" is prepared and waits for a person's yes; nothing was sent", "--yes --by NAME")
 	}
 	list := sortOK(t, x, "sort")
-	contains(t, "the list", list, "1 unsorted · 3 waiting for a person", "prepared, waiting for a person's yes\n", "owner: ana", "done when: it runs", "GitHub")
+	contains(t, "the list", list, "1 unsorted · 3 waiting for a person", "prepared, waiting for a person's yes\n", "to: an issue in this repository · owner: ana · done when: it runs")
 	contains(t, "the brief", sortOK(t, x, "prime"), "prepared, waiting for a person's yes: ", "One", "Three")
 	contains(t, "one item", sortOK(t, x, "sort", "B-1"), "prepared, waits for a person's yes")
 
@@ -127,5 +128,26 @@ func TestInitAskFirst(t *testing.T) {
 	x.run("init", "--ask-first", "none")
 	if got, _ := rules.Load(x.Dir); len(got.AsksFirst()) != 0 {
 		t.Errorf("still asks about %v", got.AsksFirst())
+	}
+}
+
+// At a terminal init asks once somebody has chosen homes. Enter leaves it as it is.
+func TestInitAsksWhetherToAskFirst(t *testing.T) {
+	for typed, want := range map[string]string{
+		"a\nt\n":    "task,idea",
+		"a\ne\n":    "task,idea,decision,rule,procedure,fact,plan",
+		"a\n\n":     "",
+		"a\nx\nt\n": "task,idea",
+		"a\n":       "",
+		"l\nt\n":    "",
+	} {
+		x := homesRepo(t, "https://github.com/ana/shop.git")
+		x.Env[project.EnvActorKind] = api.KindPerson
+		x.Interactive, x.GitHub, x.Stdin = true, true, typed
+		r := x.run("init")
+		got, err := rules.Load(x.Dir)
+		if r.Code != api.ExitOK || err != nil || strings.Join(got.AsksFirst(), ",") != want {
+			t.Errorf("%q: exit %d, asks first about %v, want %q\n%s", typed, r.Code, got.AsksFirst(), want, r.Stderr)
+		}
 	}
 }

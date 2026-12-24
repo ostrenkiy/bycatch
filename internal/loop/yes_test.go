@@ -54,11 +54,12 @@ func TestATaskWaitsForAYes(t *testing.T) {
 	}
 
 	for what, do := range map[string]func() error{
-		"yes":  func() error { _, err := w.agent().Approve(ctx, a.ID, ""); return err },
-		"no":   func() error { _, err := w.agent().Refuse(ctx, a.ID, " "); return err },
-		"done": func() error { _, err := w.agent().Done(ctx, a.ID); return err },
-		"drop": func() error { _, err := w.agent().Drop(ctx, a.ID); return err },
-		"kind": func() error { _, err := w.agent().SetKind(ctx, a.ID, "idea"); return err },
+		"yes":      func() error { _, err := w.agent().Approve(ctx, a.ID, ""); return err },
+		"no":       func() error { _, err := w.agent().Refuse(ctx, a.ID, " "); return err },
+		"done":     func() error { _, err := w.agent().Done(ctx, a.ID); return err },
+		"drop":     func() error { _, err := w.agent().Drop(ctx, a.ID); return err },
+		"kind":     func() error { _, err := w.agent().SetKind(ctx, a.ID, "idea"); return err },
+		"question": func() error { _, err := w.agent().SetKind(ctx, a.ID, "question"); return err },
 		"placed": func() error {
 			_, err := w.agent().Placed(ctx, a.ID, "https://example.com/1", SendArgs{})
 			return err
@@ -156,11 +157,20 @@ func TestAYesIsToTheItemAsItStands(t *testing.T) {
 	if r, err := w.agent().Send(ctx, ids[1], SendArgs{DoneWhen: "something else"}); err != nil || !r.Proposed || r.Item.Approved != "" {
 		t.Errorf("changed after the yes: %+v, %v", r, err)
 	}
-	if _, err := w.agent().SetKind(ctx, ids[2], "question"); err != nil {
-		t.Error(err)
+	// Not even as a question, whose kind its session could take back.
+	fails(t, second(w.agent().SetKind(ctx, ids[2], "question")), api.CodeRefused, "ana said yes")
+	fails(t, second(w.agent().Send(ctx, ids[2], SendArgs{Kind: "question"})), api.CodeRefused, "ana said yes")
+	fails(t, second(w.agent().Send(ctx, ids[1], SendArgs{Kind: "question"})), api.CodeRefused, "waits for a person's yes")
+	fails(t, second(w.agent().Under(ctx, ids[2], "item 1", testNow)), api.CodeRefused, "an entry of its own")
+	// A later no is the last word: what comes back waits again.
+	if _, err := w.agent().Refuse(ctx, ids[2], "ana"); err != nil {
+		t.Fatal(err)
 	}
-	if it := w.held(ids[2]); it.Approved != "" || it.Proposed() || !it.Waits {
-		t.Errorf("made a question: %+v", it)
+	if r, err := w.agent().Undo(ctx, ids[2]); err != nil || !r.Item.Proposed() || r.Item.Approved != "" {
+		t.Errorf("brought back after a no: %+v, %v", r, err)
+	}
+	if r, err := w.agent().Send(ctx, ids[2], SendArgs{}); err != nil || !r.Proposed {
+		t.Errorf("sent after a no: %+v, %v", r, err)
 	}
 	if n := len(gh.Sent()); n != 1 {
 		t.Errorf("%d items were sent, want 1", n)

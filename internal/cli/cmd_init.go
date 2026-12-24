@@ -58,7 +58,7 @@ person chooses, at a terminal or with these; run again to record a choice:
   --join            attach to a backlog that other repositories here use; in a
                     submodule, to the one of the repository around it
   --loop, --tracker give one that uses the task tracker the inbox; or the other
-  --ask-first KINDS a person says yes before these are filed: task,idea, all, none
+  --ask-first KINDS a person says yes before these go home: task,idea; all; none
   --remove          take the setup out and detach; the store and its work stay
 `
 
