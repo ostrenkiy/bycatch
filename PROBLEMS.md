@@ -125,7 +125,8 @@ it into a file without being asked; `tq sort` was allowed there by a rule, in pl
 yes. With a stand-in for the model, which stopped without sorting, the Stop hook asked once and Codex
 went on. Without such a rule `tq sort` fails: on Windows the sandbox lets no program open the user's
 own folder, so every tq command that stays inside it fails with "Access is denied", a `tq add` that is
-joined with another command included. Not seen: the trust given through `/hooks`, Codex asking a
+joined with another command included. The error then says to ask for the command to run outside the
+sandbox, on its own. Not seen: the trust given through `/hooks`, Codex asking a
 person to let `tq sort` out, and any of this on macOS or Linux. To close: one interactive session on a
 Mac.
 

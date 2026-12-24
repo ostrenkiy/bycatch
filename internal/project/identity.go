@@ -29,6 +29,19 @@ const (
 	envCodexThread   = "CODEX_THREAD_ID"
 )
 
+// Variables Codex sets in a command that it runs inside its sandbox: the first on macOS,
+// the second wherever the sandbox also shuts off the network, which is the default.
+const (
+	envCodexSandbox   = "CODEX_SANDBOX"
+	envCodexNoNetwork = "CODEX_SANDBOX_NETWORK_DISABLED"
+)
+
+// InCodexSandbox reports whether Codex runs this command inside its sandbox. There the
+// store cannot be written, and on Windows not even the path of the project can be read.
+func InCodexSandbox(env Env) bool {
+	return env.Get(envCodexSandbox) != "" || env.Get(envCodexNoNetwork) != ""
+}
+
 // Host is what identity needs to know about the machine and the process, beyond the
 // environment.
 type Host struct {
