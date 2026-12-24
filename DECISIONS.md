@@ -932,8 +932,9 @@ An issue's type and its day (issue 29, 2026-12-24):
   The preset shows them as comments: types and fields belong to an account, so what one
   has another may lack. The day is counted from the date of the item, in whole days.
 - **An idea of this repository is looked at again after 30 days** (owner, 2026-12-24). The
-  rules file here gets both keys only when the new build is installed, since an older one
-  refuses a file with a key it does not know, and the hooks stop with it.
+  rules file here got both keys after the new build was installed and not before: an older
+  one refuses a file with a key it does not know. `sort` then fails, and the Stop hook goes
+  quiet without a message. So every machine that works here needs the new build first.
 - **The field is found by its name, and the name is fixed: `Look again on`.** GraphQL
   gives the field's number to whoever may see the field, so no number of an account stands
   in a file. REST lists the fields of a personal account only for a sign-in with the right
@@ -1047,8 +1048,9 @@ This repository on the loop:
   `init` wrote, and with the plugin installed as well every hook would run twice.
 - **Its decisions go to the section "Noted in sessions" of this file.** The preset names
   `docs/decisions.md`, which would be a second file of decisions beside this one.
-- **Its ideas go to GitHub Issues, with the label `idea`**, since 2026-12-24 ("Noted in
-  sessions"). The rest of `.tq.rules.toml` is the preset.
+- **Its ideas go to GitHub Issues**, since 2026-12-24 ("Noted in sessions"), with the type
+  `Idea` and a day 30 days on; its tasks have the type `Task`. The rest of `.tq.rules.toml`
+  is the preset.
 
 What v1 keeps:
 
