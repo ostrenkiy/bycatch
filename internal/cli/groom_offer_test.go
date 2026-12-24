@@ -102,7 +102,9 @@ func TestNoOfferWithoutTheSetting(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	healthWrite(t, x, ".tq.rules.toml", strings.Replace(string(b), "[groom]\noffer_after = 20\n", "", 1))
+	text, rest, _ := strings.Cut(string(b), "[groom]\n")
+	_, rest, _ = strings.Cut(rest, "every = \"off\"\n")
+	healthWrite(t, x, ".tq.rules.toml", text+rest)
 	healthWrite(t, x, "docs/tasks.md", strings.Repeat("- **2026-09-02 · A**\n", 40))
 	if l := offers(t, x, "s-10"); l != "" {
 		t.Errorf("offered: %s", l)

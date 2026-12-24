@@ -1663,6 +1663,11 @@ func (r *run) nextAfterInstall() []string {
 		}
 		next = append(next, step)
 	}
+	if r.loop {
+		next = append(next, fmt.Sprintf(
+			"What the project keeps can be tidied up from time to time: tell your agent \"groom this project every week\". It then prepares a proposal and changes nothing without your yes. Nothing is scheduled until you say so; `%s` says more.",
+			brand.Cmd("groom", "--help")))
+	}
 	// What every session shows where the hooks run. On the loop the backlog state is not
 	// there while the tracker is empty; the leftovers are, with nothing in the buffer too.
 	shows := "backlog state"

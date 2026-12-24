@@ -681,7 +681,7 @@ also accepted before it. Every command takes `--json` and `--help`. List command
 | `ask` | `[T] TEXT [--problem \| --approval] [--general]` |
 | `answer` | `Q TEXT [--for PERSON] [--withdraw]` |
 | `ready` | `[--limit N] [--label L]…` |
-| `groom` | `[--list] [--count FILE] [--applied] [--later] [--limit N] [--check]` |
+| `groom` | `[--list] [--count FILE] [--applied] [--later] [--every PERIOD] [--scheduled] [--prepared FILE] [--limit N] [--check]` |
 | `health` | `[DIR] [--online] [--from FILE] [--store NAME] [--as-of DATE] [--limit N] [--explain]` |
 | `digest` | `[--since DURATION] [--limit N] [--push]` |
 | `query` | `SQL [--limit N]` |
@@ -1603,7 +1603,28 @@ does not add up.
 - `session-start` offers it once a day, `tq prime` always. A rules file that does not say `offer_after` offers
   nothing, so a repository from before goes on as it was.
 
-Twenty is a starting value and not measured. Not built yet: a grooming that is prepared on a schedule.
+Twenty is a starting value and not measured.
+
+**On a schedule** the person's own agent prepares a grooming and changes nothing. tq starts no agent. The
+period, `every = "7d"` under `[groom]`, belongs to the project; the schedule is in the agent app of one
+person, whose subscription it uses. tq cannot set that, so `tq groom --every 7d` changes the line in the rules
+file and prints what to set in the app. Nothing is scheduled before a person asks for it.
+
+- **The task of the run is one line,** "Run `tq groom --scheduled` and do what it prints." A better procedure
+  comes with an update of tq, and nobody touches the schedule.
+- **It stops at once** when it is switched off, when an earlier proposal is not settled, before the period is
+  over, and when fewer than `offer_after` items came in (20 where the file does not say). The period has a
+  slack of a quarter, a day at most: an app starts at the same hour, and the last run took some minutes.
+- **The proposal is a question in the inbox.** `--prepared FILE` takes it only when the list adds up,
+  keeps the list beside the store, and notes the question, which the brief of the next session names. The
+  person answers as with any question, and the session that hears the answer applies it.
+- **The text of the proposal is a line of the list,** `{"proposal": "…"}`. `init` lets sessions run `groom`
+  without a prompt, and an inbox can be on a server, so a flag that takes any file would carry any file off the
+  machine. A file with one line that is no item and no proposal is refused, and the refusal does not repeat it.
+- **Files get no change to review beforehand,** as was planned at first. The person says yes and no to groups,
+  and a finished change would have to be taken apart after the first no.
+- A grooming by hand works at any time, and the next period counts from it.
+- While the run comes by, the brief offers nothing. When it stays away for twice its period, the offer is back.
 
 ### Checks of the tasks in their homes
 

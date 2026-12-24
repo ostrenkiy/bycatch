@@ -24,33 +24,36 @@ func init() {
 			f.String("count", "", "")
 			f.Bool("applied", false, "")
 			f.Bool("later", false, "")
+			f.Bool("scheduled", false, "")
+			f.String("prepared", "", "")
+			f.String("every", "", "")
 		},
 		Run: runGroom,
 	})
 }
 
-const groomHelp = `usage: {cmd} groom [--list | --count FILE [--applied]]
-       {cmd} groom --later | [--limit N] [--check]
-
+const groomHelp = `usage: {cmd} groom [--list | --count FILE [--applied] | --later]
+       {cmd} groom [--every PERIOD | --scheduled | --prepared FILE]
 Where the repository has {rules}: how to groom the places where it
 keeps tasks and notes, for the agent that does it. {cmd} changes none of them.
-  --list         what these places hold, one line of JSON for each item. Asks
-                 a tracker that {cmd} can read, over the network
+  --list         what they hold, a line of JSON for each item. Asks a tracker
+                 that {cmd} can read, over the network
   --count FILE   whether every item has one result; FILE is that list with
                  "result", "to" and "why" filled in, or - for stdin
   --applied      after the change: what stays is there, and the rest is gone
-  --later        a person said "not now": the brief offers it again only after
-                 as many new items
-
+  --later        a person said "not now": offer it again after as many items
+  --every 7d     have one prepared by a scheduled run, or off. It changes
+                 {rules} and says what to set in your agent app
+  --scheduled    what such a run does now, if there is anything to do
+  --prepared FILE  leaves its proposal in the inbox, for a person to answer
+usage: {cmd} groom [--limit N] [--check]
 For the tracker of {cmd}: what an agent can fix, with the commands that do,
 then what waits on a person. A clean tracker lists nothing.
   --limit N      list at most N findings (default 20)
-  --check        exit 7 when there is something an agent can fix. --count
-                 exits 7 too when the numbers do not add up
+  --check        exit 7 when there is something to fix, as --count does
 
 examples:
   {cmd} groom --list > groom.jsonl
-  {cmd} groom --count groom.jsonl
 `
 
 func runGroom(c *Context) error {
@@ -58,6 +61,9 @@ func runGroom(c *Context) error {
 	check := c.Bool("check")
 	if c.Bool("later") {
 		return groomLater(c)
+	}
+	if c.Bool("scheduled") || c.Has("prepared") || c.Has("every") {
+		return groomSchedule(c)
 	}
 	if c.Bool("list") || c.Has("count") || c.Bool("applied") {
 		return groomCount(c)
