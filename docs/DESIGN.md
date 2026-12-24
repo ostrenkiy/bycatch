@@ -1913,8 +1913,10 @@ for it.
 
 - **When.** At the first end of a turn whose last message has 200 characters or more, or where the
   record of the session has 600,000 bytes. The second is for a session that talks to the person
-  through a tool, as in a thread of a Claude project, and ends its turn on a short line. Of the
-  record only the size is looked at: its format is not stable in Codex, and it can lag behind.
+  through a tool, as in a thread of a Claude project, and ends its turn on a short line. A smaller
+  record is looked through for a text of 200 characters that went out through such a tool
+  (`mcp__…` with send, post, reply, message or comment in its name). That is Claude Code's format;
+  a record in another one holds none, so there a short session of that kind is not asked.
 - **Once.** `asked.log` beside the store has a line with the time and the id of each session that
   was asked, for 60 days. It is on this machine also where the buffer is on a server. When it
   cannot be written nobody is asked, because the question would come after every turn.

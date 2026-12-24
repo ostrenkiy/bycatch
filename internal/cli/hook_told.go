@@ -1,7 +1,10 @@
 package cli
 
 import (
+	"bufio"
+	"encoding/json"
 	"os"
+	"regexp"
 	"unicode/utf8"
 
 	"github.com/ostrenkiy/tq/internal/brand"
@@ -20,11 +23,58 @@ const (
 	// toldReply is how long a last message is, in characters, that may name something.
 	toldReply = 200
 	// toldRecord is how large the record of a session is, in bytes, that did some work, however
-	// short its last message: some sessions talk to the person through a tool. Only the size is
-	// looked at. A new session in an empty project has 0.3 MB in Claude Code, one with real work
-	// more than 0.8 MB.
+	// short its last message. A new session in an empty project has 0.3 MB in Claude Code, one with
+	// real work more than 0.8 MB. A smaller record is looked through for a reply that went out
+	// through a tool.
 	toldRecord = 600_000
 )
+
+// toldTool matches the tools of other programs that carry a message to a person, as in a thread
+// of a Claude project: mcp__SERVER__post_message.
+var toldTool = regexp.MustCompile(`(?i)^mcp__.*(send|post|reply|message|comment)`)
+
+// toldThroughTool reports whether the record of a session holds a reply of some length that went
+// out through such a tool. The format is Claude Code's, one JSON document to a line. A record in
+// another format has none, and nothing of what is read is kept.
+func toldThroughTool(file string) bool {
+	f, err := os.Open(file)
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	lines := bufio.NewScanner(f)
+	lines.Buffer(nil, toldRecord)
+	for lines.Scan() {
+		var line struct {
+			Type    string `json:"type"`
+			Message struct {
+				Content json.RawMessage `json:"content"`
+			} `json:"message"`
+		}
+		if json.Unmarshal(lines.Bytes(), &line) != nil || line.Type != "assistant" {
+			continue
+		}
+		var parts []struct {
+			Type  string         `json:"type"`
+			Name  string         `json:"name"`
+			Input map[string]any `json:"input"`
+		}
+		if json.Unmarshal(line.Message.Content, &parts) != nil {
+			continue
+		}
+		for _, p := range parts {
+			if p.Type != "tool_use" || !toldTool.MatchString(p.Name) {
+				continue
+			}
+			for _, v := range p.Input {
+				if text, ok := v.(string); ok && utf8.RuneCountInString(text) >= toldReply {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
 
 // hookToldDue reports whether a session is to be asked now, and notes that it is.
 func hookToldDue(c *Context, cfg *project.Config, r *rules.Rules, session string, in hookInput) bool {
@@ -33,7 +83,7 @@ func hookToldDue(c *Context, cfg *project.Config, r *rules.Rules, session string
 	}
 	if utf8.RuneCountInString(in.LastMessage) < toldReply {
 		info, err := os.Stat(in.Transcript)
-		if in.Transcript == "" || err != nil || !info.Mode().IsRegular() || info.Size() < toldRecord {
+		if in.Transcript == "" || err != nil || !info.Mode().IsRegular() || info.Size() < toldRecord && !toldThroughTool(in.Transcript) {
 			return false
 		}
 	}

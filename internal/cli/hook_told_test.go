@@ -104,6 +104,39 @@ func TestStopAsksAfterMuchWorkWithAShortLastMessage(t *testing.T) {
 	}
 }
 
+// A short session that sends its reply through a tool is asked too: the two ideas of issue 109 went
+// out that way.
+func TestStopAsksAfterAReplyThroughATool(t *testing.T) {
+	x := sortCLI(t)
+	record := filepath.Join(t.TempDir(), "session.jsonl")
+	in := map[string]any{"last_assistant_message": "I posted it.", "transcript_path": record}
+	long := strings.Repeat("Two ideas exist only on the page. ", 10)
+	use := func(kind, tool, text string) string {
+		return readFixHookJSON(t, map[string]any{"type": kind, "message": map[string]any{"content": []any{
+			map[string]any{"type": "tool_use", "name": tool, "input": map[string]any{"text": text, "n": 1}},
+		}}}) + "\n"
+	}
+	write := func(lines ...string) {
+		t.Helper()
+		if err := os.WriteFile(record, []byte(strings.Join(lines, "")), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	other := []string{
+		"not JSON\n", `{"type":"assistant","message":{"content":"text"}}` + "\n", `{"type":"assistant","message":7}` + "\n",
+		use("assistant", "Write", long), use("assistant", "mcp__docs__read", long),
+		use("assistant", "mcp__chat__post_message", "Done."), use("user", "mcp__chat__post_message", long),
+	}
+	write(other...)
+	if q := toldStop(t, x, in); q != "" {
+		t.Errorf("asked although no longer reply went out:\n%s", q)
+	}
+	write(append(other, use("assistant", "mcp__chat__post_message", long))...)
+	if q := toldStop(t, x, in); !strings.HasPrefix(q, toldStart) {
+		t.Errorf("not asked after a reply through a tool: %q", q)
+	}
+}
+
 func TestStopAsksWhatWasToldOnlyWhereTheRulesSaySo(t *testing.T) {
 	x := sortCLI(t)
 	file := rules.Path(x.Dir)
