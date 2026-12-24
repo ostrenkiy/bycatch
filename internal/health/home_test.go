@@ -55,7 +55,7 @@ func TestFromHomeSaysWhatWasNotRead(t *testing.T) {
 	told := []home.Told{{Entry: home.Entry{Title: "Pay the bill", Pointer: "x:1"}}}
 	for updated, want := range map[bool]string{false: "stalled broken-link priority-pile-up ", true: "broken-link priority-pile-up "} {
 		now := time.Date(2026, 12, 24, 0, 0, 0, 0, time.UTC)
-		told[0].Created = now
+		told[0].Created, told[0].Updated = now, time.Time{}
 		if updated {
 			told[0].Updated = now
 		}
