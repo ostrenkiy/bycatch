@@ -1182,11 +1182,17 @@ while building:
   program that Apple does not know. The release tool writes the formula, with the checksums of the
   archives it has just packed. On 2026-12-24 Homebrew 7.0.14 installed it from a tap on a Mac: the
   program carried no mark and started. Where the archives are to be downloaded from is not decided.
-- **Scoop on Windows for the test, winget once tq is public.** Scoop takes an entry from any
-  repository, so the one that holds the formula will do. winget takes it from Microsoft's own
-  repository, after a check and a moderator's review, and needs a public download (issue 20). The
-  release tool writes the Scoop entry too. It fits what Scoop's schema and source ask for; Scoop
-  itself has not installed it yet.
+- **winget is the way tq is to reach people on Windows; Scoop serves the test with friends until
+  then.** Decided by ostrenkiy on 2026-12-24, because winget is what people on Windows expect and
+  comes with the system. It takes an entry only through Microsoft's public repository, where each
+  version is scanned and a moderator reviews it. The download has to be at the publisher's own
+  release location; the source need not be public. So a public repository with nothing but the
+  built files would do. The advice of the agent that looked it up is to wait until tq is public: an entry can be found by everybody,
+  and during a test every fix would wait for a review.
+- **The release tool writes the Scoop entry** beside the formula. Scoop takes it from any
+  repository, so one can hold both. On 2026-12-24 a temporary copy of Scoop installed tq from it on
+  Windows 11, updated it to a second version and took it out again; the hooks work through the small
+  program that Scoop puts on the PATH.
 - **The downloads are made on a developer's machine, by one command.** While they are sent by hand,
   a workflow that builds them would only cost minutes on GitHub.
 
