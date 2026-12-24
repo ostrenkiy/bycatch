@@ -67,7 +67,7 @@ func (w *world) note(l *Loop, title string, kind ...string) Entry {
 	if err != nil {
 		w.t.Fatalf("note %q: %v", title, err)
 	}
-	return e
+	return e.Entry
 }
 
 // fails checks that an error is of a class and says certain things.
@@ -421,8 +421,11 @@ func TestPlaced(t *testing.T) {
 		}
 	}
 	q := w.note(l, "Keep v1?", "question")
-	_, err = l.Placed(ctx, q.ID, "AGENTS.md", SendArgs{Owner: "ana"})
+	_, err = w.person().Placed(ctx, q.ID, "AGENTS.md", SendArgs{Owner: "ana"})
 	fails(t, err, api.CodeUsage, "a question is placed nowhere", "--answer")
+	// An agent is told whose word it takes, and how to pass it on (issue 15).
+	_, err = l.Placed(ctx, q.ID, "AGENTS.md", SendArgs{Owner: "ana"})
+	fails(t, err, api.CodeRefused, q.Ref+" waits for a person", "sort "+q.Ref+` --answer "..." --owner NAME`)
 }
 
 // The plan's open point, settled: a person answers a question with the same command,
@@ -471,6 +474,220 @@ func TestAnswer(t *testing.T) {
 	}
 }
 
+// listed notes a question as the agent's session and ends the turn: the session has been
+// told to put it to the person.
+func (w *world) listed(title string) Entry {
+	w.t.Helper()
+	q := w.note(w.agent(), title, "question")
+	if ask, err := w.agent().Stop(ctx); err != nil || len(ask.Waiting) != 1 || ask.Waiting[0].ID != q.ID {
+		w.t.Fatalf("the end of the turn does not list the question alone: %+v, %v", ask, err)
+	}
+	return q
+}
+
+// held reads an item as the buffer holds it.
+func (w *world) held(id int64) buffer.Item {
+	w.t.Helper()
+	it, err := w.buf.Get(ctx, id)
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	return it
+}
+
+// takeAway are the ways to take a question away from the person it waits for, by the
+// command line of each. left is how the item has left the buffer where the way is open,
+// and "" where it stays there as something else.
+var takeAway = map[string]struct {
+	do   func(l *Loop, id int64) (Result, error)
+	left string
+}{
+	"--done": {func(l *Loop, id int64) (Result, error) { return l.Done(ctx, id) }, buffer.Done},
+	"--drop": {func(l *Loop, id int64) (Result, error) { return l.Drop(ctx, id) }, buffer.Dropped},
+	"--send --kind decision --owner ana": {func(l *Loop, id int64) (Result, error) {
+		return l.Send(ctx, id, SendArgs{Kind: "decision", Owner: "ana"})
+	}, buffer.Sent},
+	"--placed URL --kind rule --owner ana": {func(l *Loop, id int64) (Result, error) {
+		return l.Placed(ctx, id, "https://wiki.example.test/rules", SendArgs{Kind: "rule", Owner: "ana"})
+	}, buffer.Placed},
+	"--kind idea": {func(l *Loop, id int64) (Result, error) { return l.SetKind(ctx, id, "idea") }, ""},
+}
+
+// passOn is the hint that every refusal gives: how an agent passes a person's word on.
+const passOn = `sort B-1 --answer "..." --owner NAME`
+
+// Issue 15: a question is something only a person can settle, and a session could settle it
+// alone. It closed it, filed it as a decision under the person's name, or called it an idea
+// and dropped it. An agent has one way on now, to pass the person's word on.
+func TestAnAgentCannotTakeAQuestionAway(t *testing.T) {
+	for way, take := range takeAway {
+		t.Run(way, func(t *testing.T) {
+			w := newWorld(t)
+			q := w.listed("May we drop Windows 10?")
+			before := w.held(q.ID)
+
+			_, err := take.do(w.agent(), q.ID)
+			fails(t, err, api.CodeRefused, "B-1 waits for a person", "ask the person", passOn)
+			// A refusal changes nothing: the text is there, and so is the waiting.
+			if after := w.held(q.ID); after != before {
+				t.Errorf("the refusal changed the question:\n%+v\nbefore:\n%+v", after, before)
+			}
+			if len(w.homes) != 0 {
+				t.Errorf("a home was asked: %v", w.homes)
+			}
+
+			// With the person's word the item is a leftover, and the same call goes through.
+			if _, err := w.agent().Answer(ctx, q.ID, "Yes, after March", "ana"); err != nil {
+				t.Fatal(err)
+			}
+			if r, err := take.do(w.agent(), q.ID); err != nil || r.Waits || r.Item.Outcome != take.left {
+				t.Errorf("after the answer was passed on: %+v, %v", r, err)
+			}
+		})
+	}
+}
+
+// What a send was told is kept with the item even when the send fails, the kind included.
+// So a send that lacks its owner ended the waiting on the way to its usage error, and a drop
+// went through after it.
+func TestAFailedSendDoesNotEndTheWaiting(t *testing.T) {
+	w := newWorld(t)
+	q := w.listed("May we drop Windows 10?")
+	_, err := w.agent().Send(ctx, q.ID, SendArgs{Kind: "task"})
+	fails(t, err, api.CodeRefused, "B-1 waits for a person", passOn)
+	if it := w.held(q.ID); !it.Waits || it.Kind != "question" {
+		t.Errorf("after the send the question is %+v", it)
+	}
+	_, err = w.agent().Drop(ctx, q.ID)
+	fails(t, err, api.CodeRefused, passOn)
+}
+
+// A person is not refused: what they do with a question is their word on it.
+func TestAPersonMaySettleAQuestionInAnyWay(t *testing.T) {
+	for way, take := range takeAway {
+		t.Run(way, func(t *testing.T) {
+			w := newWorld(t)
+			q := w.listed("May we drop Windows 10?")
+			r, err := take.do(w.person(), q.ID)
+			if err != nil || r.Waits || r.Item.Waits && take.left == "" || r.Item.Outcome != take.left {
+				t.Fatalf("a person: %+v, %v", r, err)
+			}
+			if take.left == "" {
+				// It waits for nobody any more, so an agent may drop it like any leftover.
+				if r, err := w.agent().Drop(ctx, q.ID); err != nil || r.Item.Outcome != buffer.Dropped {
+					t.Errorf("an agent drops what a person made an idea: %+v, %v", r, err)
+				}
+			}
+		})
+	}
+}
+
+// A kind given by mistake can be corrected, by the session that noted the item, until the end
+// of a turn lists it and for ten minutes at most.
+func TestASlipIsCorrectedUntilTheQuestionIsListed(t *testing.T) {
+	w := newWorld(t)
+	other := w.as("claude-code", api.KindAgent, "sess-b")
+	slip := w.note(w.agent(), "Fix the flaky login test", "question")
+
+	// Another session cannot do it. A session that was killed is never asked about what it
+	// noted, so the list alone would leave its questions open to every later session.
+	_, err := other.SetKind(ctx, slip.ID, "task")
+	fails(t, err, api.CodeRefused, "B-1 waits for a person", "the session that noted it", passOn)
+	// A correction is a step of its own: nothing leaves on the way.
+	_, err = w.agent().Send(ctx, slip.ID, SendArgs{Kind: "task", Owner: "ana", DoneWhen: "50 runs pass"})
+	fails(t, err, api.CodeRefused, passOn)
+	_, err = w.agent().Drop(ctx, slip.ID)
+	fails(t, err, api.CodeRefused, passOn)
+
+	r, err := w.agent().SetKind(ctx, slip.ID, "task")
+	if err != nil || r.Waits || r.Item.Waits || r.Item.Kind != "task" {
+		t.Fatalf("the session corrects its slip: %+v, %v", r, err)
+	}
+	// The end of the turn then lists it as the leftover it is.
+	if ask, err := w.agent().Stop(ctx); err != nil || len(ask.Sort) != 1 || len(ask.Waiting) != 0 {
+		t.Errorf("after the correction the turn ends with %+v, %v", ask, err)
+	}
+
+	// Towards a person every session may correct a kind, at any time.
+	r, err = other.SetKind(ctx, slip.ID, "question")
+	if err != nil || !r.Waits || !r.Item.Waits {
+		t.Fatalf("another session makes it a question: %+v, %v", r, err)
+	}
+	// And from there it is the person's: the list of the turn has come and gone.
+	_, err = w.agent().SetKind(ctx, slip.ID, "task")
+	fails(t, err, api.CodeRefused, "B-1 waits for a person", passOn)
+}
+
+// The list does not always come, or not soon: Codex has no hook that asks, and what a session
+// notes while it goes on at the hook's word is listed a turn later. So the clock ends it too.
+func TestASlipIsCorrectedWithinTenMinutes(t *testing.T) {
+	w := newWorld(t)
+	w.note(w.agent(), "Fix the flaky login test", "question")
+	w.note(w.agent(), "Tune the cache size", "question")
+	w.now = testNow.Add(10*time.Minute - time.Second)
+	if r, err := w.agent().SetKind(ctx, 1, "task"); err != nil || r.Item.Waits {
+		t.Errorf("a second before the ten minutes are over: %+v, %v", r, err)
+	}
+	w.now = testNow.Add(10 * time.Minute)
+	_, err := w.agent().SetKind(ctx, 2, "task")
+	fails(t, err, api.CodeRefused, "B-2 waits for a person", "for ten minutes at most", `sort B-2 --answer "..." --owner NAME`)
+}
+
+// Once a person has answered, the item is no slip of the session any more. An answer makes it
+// news for its session again, and when the person then opens the question once more, that is
+// their word too.
+func TestAQuestionThatIsOpenedAgainIsNoSlip(t *testing.T) {
+	w := newWorld(t)
+	q := w.listed("May we drop Windows 10?")
+	if _, err := w.agent().Answer(ctx, q.ID, "Yes, after March", "ana"); err != nil {
+		t.Fatal(err)
+	}
+	if r, err := w.person().SetKind(ctx, q.ID, "question"); err != nil || !r.Item.Waits || !r.Item.AskedAt.IsZero() {
+		t.Fatalf("the person opens it again: %+v, %v", r, err)
+	}
+	_, err := w.agent().SetKind(ctx, q.ID, "idea")
+	fails(t, err, api.CodeRefused, "B-1 waits for a person", passOn)
+}
+
+// An item waits because it was noted so, whatever the rules file says by now: the file lies in
+// the repository, where a session can edit it.
+func TestAQuestionWaitsWhateverTheRulesSayNow(t *testing.T) {
+	w := newWorld(t)
+	q := w.listed("May we drop Windows 10?")
+	r, err := rules.Parse("[kinds.question]\nhome = \"github-issues\"\n", "the rules file")
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.rules = r
+	_, err = w.agent().Send(ctx, q.ID, SendArgs{Owner: "ana"})
+	fails(t, err, api.CodeRefused, "B-1 waits for a person", passOn)
+	_, err = w.agent().Drop(ctx, q.ID)
+	fails(t, err, api.CodeRefused, "B-1 waits for a person", passOn)
+	if len(w.homes) != 0 {
+		t.Errorf("a home was asked: %v", w.homes)
+	}
+}
+
+// It is the waiting that is protected, not the word "question": the rules file names the
+// kinds, and one that waits for a person may give way to another that does.
+func TestAQuestionMayBecomeAnotherKindThatWaits(t *testing.T) {
+	w := newWorld(t)
+	r, err := rules.Parse("[kinds.ask]\nhome = \"buffer\"\n[kinds.approval]\nhome = \"buffer\"\n[kinds.task]\nhome = \"github-issues\"\n", "the rules file")
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.rules = r
+	q := w.note(w.agent(), "May we drop Windows 10?", "ask")
+	w.agent().Stop(ctx)
+	if r, err := w.agent().SetKind(ctx, q.ID, "approval"); err != nil || !r.Waits || r.Item.Kind != "approval" {
+		t.Errorf("from one kind that waits to another: %+v, %v", r, err)
+	}
+	_, err = w.agent().SetKind(ctx, q.ID, "task")
+	fails(t, err, api.CodeRefused, passOn)
+	_, err = w.agent().Drop(ctx, q.ID)
+	fails(t, err, api.CodeRefused, passOn)
+}
+
 func TestSetKind(t *testing.T) {
 	w := newWorld(t)
 	l := w.agent()
@@ -479,7 +696,7 @@ func TestSetKind(t *testing.T) {
 	if err != nil || !r.Waits || !r.Item.Waits || r.Item.Kind != "question" {
 		t.Fatalf("set to a question: %+v, %v", r, err)
 	}
-	// Changing its mind takes it out of the waiting again.
+	// Within the turn that noted it the session can change its mind, and the waiting ends.
 	r, err = l.SetKind(ctx, it.ID, "idea")
 	if err != nil || r.Waits || r.Item.Waits || r.Item.Kind != "idea" {
 		t.Errorf("set to an idea: %+v, %v", r, err)

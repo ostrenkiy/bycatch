@@ -37,8 +37,7 @@ func init() {
 const sortHelp = `usage: {cmd} sort [B] [--done | --drop | --send | --placed PATH | --answer TEXT]
 
 Empties the buffer of leftovers, in a repository that has {rules}. Alone
-it lists what is in the buffer, overdue items first; with an item alone it
-shows that item. One of these says how the item leaves:
+it lists them, overdue ones first; B alone shows that item. How an item leaves:
 
   --done           it was done on the spot
   --drop           it is not worth keeping
@@ -48,14 +47,15 @@ shows that item. One of these says how the item leaves:
   --answer TEXT    a person's answer to a question; an agent adds --owner NAME.
                    The item is a leftover again, to sort as what it became
 
-  --kind K         what the item is, if nobody said yet. Alone it only sets
-                   the kind; a question then waits for a person
+  --kind K         what the item is. Alone it only sets the kind
   --owner NAME     who answers for the item once it is kept
   --to DOC         the file a fact goes to: FILE or FILE#Heading
   --done-when T    how to tell that the work is done
   --date DAY       the date on a kept item, YYYY-MM-DD (default: today)
 
-A send that fails leaves the item in the buffer; repeat it with --send alone.
+A question waits for a person, and only their word takes it out: an agent passes
+it on with --answer. The session that noted it can correct its kind until the
+end of a turn lists it, for ten minutes at most. Repeat a failed --send alone.
 example: {cmd} sort B-3 --send --kind task --owner ana --done-when "50 runs pass"
 `
 

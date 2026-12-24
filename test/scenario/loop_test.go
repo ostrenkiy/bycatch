@@ -289,6 +289,74 @@ func TestLoopAQuestionWaitsForAPerson(t *testing.T) {
 	}
 }
 
+// Issue 15: a question leaves only with a person's word, whatever a session tries, be it the
+// one that noted the question or a later one. The harness's own session ids and its stop hook
+// decide here who may still correct a slip.
+func TestLoopAQuestionLeavesOnlyWithAPersonsWord(t *testing.T) {
+	w := tqtest.NewWorld(t, tqtest.Local)
+	a := w.ClaudeCode("sess-a")
+	loopOn(t, a, "")
+	refused := func(who *tqtest.Actor, args ...string) {
+		t.Helper()
+		call := convBy(who, append([]string{"sort"}, args...)...)
+		e := convFails(t, call, api.CodeRefused)
+		if !strings.Contains(e.Message, args[0]+" waits for a person") || !strings.Contains(strings.Join(e.Hints, "\n"), brand.Cmd("sort", args[0], "--answer", `"..."`, "--owner", "NAME")) {
+			t.Errorf("%s: %s\n%s", call.line(), e.Message, strings.Join(e.Hints, "\n"))
+		}
+		convCheckHints(t, call, e)
+	}
+
+	bucket := loopNote(t, a, "May I delete the old bucket?", "--kind", "question")
+	windows := loopNote(t, a, "May we drop Windows 10?", "--kind", "question")
+	// A slip is corrected in the turn that made it, and is then a leftover like any other.
+	slip := loopNote(t, a, "Fix the flaky login test", "--kind", "question")
+	a.Run("sort", slip, "--kind", "task").OK()
+	a.Run("sort", slip, "--drop").OK()
+
+	// The end of the turn lists the two that are left. From here on they are the person's.
+	if asked := loopStop(t, a, "sess-a", false); !strings.HasPrefix(asked, "This session noted 2 questions for a person.") {
+		t.Errorf("the end of the turn:\n%s", asked)
+	}
+	refused(a, bucket, "--drop")
+	refused(a, bucket, "--done")
+	refused(a, windows, "--send", "--kind", "decision", "--owner", "ana")
+	refused(a, windows, "--placed", "https://wiki.example.test/rules", "--kind", "rule", "--owner", "ana")
+	refused(a, windows, "--kind", "idea")
+
+	// A session that is killed is never asked about what it noted. The next one reads its
+	// question in the brief, and can settle it as little.
+	killed := w.ClaudeCode("sess-b")
+	loopOn(t, killed, "")
+	addresses := loopNote(t, killed, "May we store e-mail addresses?", "--kind", "question")
+	next := w.ClaudeCode("sess-c")
+	loopOn(t, next, "")
+	if brief := loopStart(t, next, "sess-c", "startup"); !strings.Contains(brief, addresses+" ") {
+		t.Errorf("the next session's brief:\n%s", brief)
+	}
+	refused(next, addresses, "--kind", "idea")
+	refused(next, addresses, "--drop")
+
+	if s := loopState(t, next); len(s.Unsorted) != 0 || len(s.Waiting) != 3 {
+		t.Errorf("after every refusal the buffer holds %+v", s)
+	}
+	if _, err := os.Stat(filepath.Join(a.Dir, "docs", "decisions.md")); !os.IsNotExist(err) {
+		t.Errorf("an open question made a file of decisions (%v)", err)
+	}
+
+	// A person's word: their own command, or an answer that an agent passes on.
+	ana := w.Actor("ana", api.KindPerson, "ana-terminal")
+	loopOn(t, ana, "")
+	ana.Run("sort", bucket, "--drop").OK()
+	next.Run("sort", windows, "--answer", "Yes, after March", "--owner", "ana").OK()
+	next.Run("sort", windows, "--send", "--kind", "decision").OK()
+	if got, _ := os.ReadFile(filepath.Join(next.Dir, "docs", "decisions.md")); !strings.Contains(string(got), "Answer: Yes, after March") || !strings.Contains(string(got), "Owner: ana") {
+		t.Errorf("the answered question as a decision:\n%s", got)
+	}
+	if s := loopState(t, next); len(s.Unsorted) != 0 || len(s.Waiting) != 1 || s.Waiting[0].Ref != addresses {
+		t.Errorf("at the end the buffer holds %+v", s)
+	}
+}
+
 // TestLoopBriefAndTheTracker: what a session on the loop reads of the tracker. A task filed
 // before the repository went on the loop is still work, so the brief shows the tracker while
 // there is one, and never says that `add` files a task. When the last is closed, the tracker

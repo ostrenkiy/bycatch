@@ -339,16 +339,22 @@ the settings when a repository leaves the loop, where it does nothing. The skill
 kinds of the preset, so a repository that changes its kinds has a skill that is out of
 step until someone edits it. A lock file `NAME.lock` that a killed writer left beside a
 Markdown home holds other writers off for 30 seconds. `--placed` takes an address or an
-absolute path at its word. The plugin's skill is the loop's in a repository without a rules file
-too, where `tq sort` is refused. Leftovers that are still
-unsorted when a repository leaves the loop stay in `buffer.db`, and no command shows them until
-the rules file is back. A send that lacks both a kind and an owner is told about the kind first
+absolute path at its word. So does `--answer` with the name an agent gives: that a person said
+it cannot be checked. A session can take back a question that it noted less than ten minutes
+ago, by changing the kind, until the end of a turn has listed it. A person who types in the
+terminal of an editor is taken for an agent where the Claude Code extension runs, because it sets
+`CLAUDECODE` there (its documentation says so; not tried), and is refused what only a person may
+do, such as dropping a question; `TQ_ACTOR_KIND=person` says otherwise. The plugin's skill is the
+loop's in a repository without a rules file too, where `tq sort` is refused. Leftovers that are
+still unsorted when a repository leaves the loop stay in `buffer.db`, and no command shows them
+until the rules file is back. A send that lacks both a kind and an owner is told about the kind first
 and about the owner on the next try. And a rules file is read whole by every command, the Stop hook
 after every turn included: one of 8 KiB that is written to be slow to parse costs each of
 them a fraction of a second.
 
 **Windows: four small gaps.** A person in the window Git Bash opens is taken for an agent,
-because that window is no console; `TQ_ACTOR_KIND=person` says otherwise. In `init`, a
+because that window is no console, and is refused the same as in an editor's terminal (see "The
+loop" above); `TQ_ACTOR_KIND=person` says otherwise. In `init`, a
 missing parent directory can be reported as something in the way, because Windows gives a
 path that cannot be found the same error number as a file where a directory belongs. A
 sandbox grant spelt in other letter case than the home directory (`c:\users\...`) is not

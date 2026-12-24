@@ -1225,6 +1225,11 @@ Which kind goes to which home is the rules file's to say. Two adapters exist:
 describe a task of the tracker are a `usage` error, and no duplicate check runs. Off the loop
 `--kind` is refused.
 
+A title that ends in a question mark and has no kind gets one hint, as text and as `hints` with
+`--json`: if only a person can settle it, `tq sort B-n --kind question` says so. The kind in the
+hint is the first one of the rules file that waits for a person. The last character of the title
+is all that is looked at, and the kind stays optional.
+
 `sort` alone lists the buffer: the unsorted items, those past the age limit first, then the
 ones that wait for a person, and the kinds when an unsorted item has none. With an item alone it
 shows that item. One flag says how the item leaves:
@@ -1236,6 +1241,20 @@ shows that item. One flag says how the item leaves:
 | `--placed PATH` | records where the agent put it, whatever its kind but a question; takes `--kind`, `--owner`, `--date`; the owner is needed, a done-when is not; a path that looks like a file of the repository has to exist |
 | `--answer TEXT` | a person's answer to a question; an agent adds `--owner NAME`. The item is a leftover again, with the answer on it and no kind, and is asked about once more |
 | `--kind K` alone | sets the kind without sorting |
+
+**What waits for a person leaves only with a person's word.** An agent that would end the waiting
+is `refused` (exit 5), and nothing changes: with `--done`, `--drop` or `--placed`, with `--send`
+and a kind that waits for nobody, and with such a kind alone. The refusal says how to pass a
+person's word on: `--answer TEXT --owner NAME`, after which the item is a leftover like any
+other. A person is not refused, because what they do with a question is their word on it.
+`--send` without another kind says that the question stays, to an agent too.
+
+Any session can make an item a question, at any time. The way back has one exception, for a
+slip: with `--kind` alone, the session that noted the item can change its kind until the `stop`
+hook has listed it or a person has answered it, and for ten minutes at most. The list alone would
+not do as the limit, because it does not always come. Only the session that noted an item is ever
+asked about it, so the question of a session that was killed is never listed; Codex has no `stop`
+hook; and what is noted while a session goes on at the hook's word is listed a turn later.
 
 The date is the day of the sort in the machine's time zone unless `--date` says otherwise. What
 a send was told is kept with the item, so a send that failed is repeated with `--send` alone. A
