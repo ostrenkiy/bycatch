@@ -6,6 +6,8 @@ has to be there before the version is tagged.
 ## Unreleased
 
 - When Codex keeps a command of tq in its sandbox, the error says how to go on.
+- The guide has a part for agents, so that Claude Code or Codex can install tq and set it up for you.
+- The installer for Windows says what is left to do when it may not change the PATH.
 - A small leftover becomes one quiet line under the larger item it belongs to: `tq sort ID --under PLACE`.
   `tq sort --dropped` lists what was dropped, for 14 days.
 - An item and the change that settles it name each other: tq says how, such as `Closes #12`.

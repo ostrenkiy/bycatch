@@ -135,6 +135,14 @@ download: `spctl` rejected it with "no usable signature", and the installed copy
 ran. Not tried: a Mac with an Intel processor, Linux on ARM, the window that a double click brings
 up, and a Windows machine with Smart App Control on. To close: the test with friends (issue 39).
 
+**An agent that installs tq: tried on Windows, in runs without a person.** On 2026-12-24 Claude Code
+and Codex each got one sentence and the guide, in an empty project with a user folder of its own and
+Scoop on the PATH. Both installed v0.1.0 and set the project up, and both said rightly what was left
+for a person. Codex managed only with the part of the guide for agents: before, it joined commands, so
+that no approval applied, and looked for ways around its sandbox. Rules stood in for a person who
+approves `scoop` and `tq`. Not tried: macOS with Homebrew, a person who approves, and a computer
+without Scoop. To close: one such run on a Mac.
+
 **Codex on the loop: run on Windows by script, not by a person.** On 2026-12-24 the Codex of the
 desktop app (0.167.0-alpha.4.1, windows/amd64) ran in scratch repositories on the loop, with
 `--dangerously-bypass-hook-trust`. With its real model it read the skill, noted a leftover and
