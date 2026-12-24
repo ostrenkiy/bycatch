@@ -1,6 +1,6 @@
 {
   "name": "tq",
-  "version": "b4817ef83598",
+  "version": "a6bb88cf411b",
   "description": "Keeps what agent sessions leave behind from piling up: the brief at session start, one question at the end of a turn to sort what the session noted, and the skill for the tq command",
   "author": {
     "name": "the tq authors"
