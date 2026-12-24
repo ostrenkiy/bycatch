@@ -37,12 +37,12 @@ func groomSchedule(c *Context) error {
 	}
 	if len(ways) != 1 {
 		if len(ways) == 0 {
-			return usagef("--why goes with --prepared FILE: it is the text of the proposal")
+			return usagef("--text goes with --prepared FILE: it is the file with the proposal in words")
 		}
 		return usagef("%s are %d steps: give one", strings.Join(ways, " and "), len(ways))
 	}
-	if c.Has("why") != c.Has("prepared") {
-		return usagef("--prepared FILE and --why TEXT go together: the list with its results, and the proposal in words")
+	if c.Has("text") != c.Has("prepared") {
+		return usagef("--prepared FILE and --text FILE go together: the list with its results, and the proposal in words")
 	}
 	l, err := c.Loop()
 	if err != nil {
@@ -119,11 +119,16 @@ func groomRun(c *Context, l *loop.Loop, cfg *project.Config) error {
 func groomPrepared(c *Context, l *loop.Loop, cfg *project.Config) error {
 	name := c.Str("prepared")
 	if name == "-" {
-		return usagef("--prepared takes a file: stdin is for the proposal, with --why -")
+		return usagef("--prepared takes a file, which is kept until the proposal is settled")
 	}
-	proposal := c.Text("why")
-	if err := c.Err(); err != nil {
+	// The proposal comes in a file too. It has many lines, and in the sandbox of Codex a command
+	// that is fed by another one is kept from the inbox.
+	proposal, err := listText(c, c.Str("text"), "proposal", "write the proposal into a file and name that file")
+	if err != nil {
 		return err
+	}
+	if proposal = strings.TrimSpace(proposal); proposal == "" {
+		return usagef("%s is empty: it is what the person reads", quote(c.Str("text")))
 	}
 	results, err := groomRead(c, name)
 	if err != nil {

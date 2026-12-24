@@ -681,7 +681,7 @@ also accepted before it. Every command takes `--json` and `--help`. List command
 | `ask` | `[T] TEXT [--problem \| --approval] [--general]` |
 | `answer` | `Q TEXT [--for PERSON] [--withdraw]` |
 | `ready` | `[--limit N] [--label L]…` |
-| `groom` | `[--list] [--count FILE] [--applied] [--later] [--every PERIOD] [--scheduled] [--prepared FILE --why TEXT] [--limit N] [--check]` |
+| `groom` | `[--list] [--count FILE] [--applied] [--later] [--every PERIOD] [--scheduled] [--prepared FILE --text FILE] [--limit N] [--check]` |
 | `health` | `[DIR] [--online] [--from FILE] [--store NAME] [--as-of DATE] [--limit N] [--explain]` |
 | `digest` | `[--since DURATION] [--limit N] [--push]` |
 | `query` | `SQL [--limit N]` |
@@ -1615,7 +1615,7 @@ file and prints what to set in the app. Nothing is scheduled before a person ask
 - **It stops at once** when it is switched off, when an earlier proposal is not settled, before the period is
   over, and when fewer than `offer_after` items came in (20 where the file does not say). The period has a
   slack of a quarter, a day at most: an app starts at the same hour, and the last run took some minutes.
-- **The proposal is a question in the inbox.** `--prepared FILE --why TEXT` takes it only when the list adds up,
+- **The proposal is a question in the inbox.** `--prepared FILE --text FILE` takes it only when the list adds up,
   keeps the list beside the store, and notes the question, which the brief of the next session names. The
   person answers as with any question, and the session that hears the answer applies it.
 - **Files get no change to review beforehand,** as was planned at first. The person says yes and no to groups,

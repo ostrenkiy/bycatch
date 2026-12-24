@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/ostrenkiy/tq/internal/api"
+	"github.com/ostrenkiy/tq/internal/brand"
 	"github.com/ostrenkiy/tq/internal/project"
 )
 
@@ -95,7 +96,7 @@ func SetEvery(root, value string) (*Rules, *api.Error) {
 		return nil, api.Errorf(api.CodeConflict, "%s is written in a way that the period could not be recorded in; nothing was changed", showPath(path)).
 			Hint("put every = %q under [groom] in it", value)
 	}
-	tmp, err := os.CreateTemp(filepath.Dir(path), ".tq-rules-*")
+	tmp, err := os.CreateTemp(filepath.Dir(path), "."+brand.Name+"-rules-*")
 	if err != nil {
 		return nil, api.Errorf(api.CodeConflict, "%s cannot be written: %v", showPath(path), err)
 	}

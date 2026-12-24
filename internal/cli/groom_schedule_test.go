@@ -20,6 +20,7 @@ func scheduledShop(t *testing.T) *testCLI {
 	x.Real = true
 	offerSetting(t, x, 2)
 	healthWrite(t, x, "docs/tasks.md", "- **2026-09-02 · A**\n- **2026-09-03 · B**\n")
+	healthWrite(t, x, "p.txt", "1. Close A: it is built.\n\n2. Keep B.\n")
 	healthWrite(t, x, "g.jsonl", `{"place":"docs/tasks.md:1","title":"A","result":"over","why":"built"}`+"\n"+`{"place":"docs/tasks.md:2","title":"B","result":"stays"}`+"\n")
 	return x
 }
@@ -48,7 +49,7 @@ func TestScheduledGroomingFromEndToEnd(t *testing.T) {
 		t.Fatal(err)
 	}
 	guide := sortOK(t, x, "groom", "--scheduled")
-	for _, want := range []string{"Nobody is there to answer", "groom --prepared FILE --why -", "docs/tasks.md"} {
+	for _, want := range []string{"Nobody is there to answer", "groom --prepared FILE --text FILE2", "docs/tasks.md"} {
 		if !strings.Contains(guide, want) {
 			t.Errorf("the run is not told %q:\n%s", want, guide)
 		}
@@ -59,10 +60,10 @@ func TestScheduledGroomingFromEndToEnd(t *testing.T) {
 
 	// A list that forgot something is not put to a person.
 	healthWrite(t, x, "half.jsonl", `{"place":"docs/tasks.md:2","title":"B","result":"stays"}`+"\n")
-	if r := x.run("groom", "--prepared", "half.jsonl", "--why", "1. Close A"); r.Code != api.ExitFindings || !strings.Contains(r.Stdout, "missing from the results") {
+	if r := x.run("groom", "--prepared", "half.jsonl", "--text", "p.txt"); r.Code != api.ExitFindings || !strings.Contains(r.Stdout, "missing from the results") {
 		t.Errorf("a list that forgot an item: exit %d\n%s", r.Code, r.Stdout)
 	}
-	if out := sortOK(t, x, "groom", "--prepared", "g.jsonl", "--why", "1. Close A: it is built."); !strings.Contains(out, "B-1 waits for a person") {
+	if out := sortOK(t, x, "groom", "--prepared", "g.jsonl", "--text", "p.txt"); !strings.Contains(out, "B-1 waits for a person") {
 		t.Errorf("--prepared prints %q", out)
 	}
 	if out := sortOK(t, x, "sort", "B-1"); !strings.Contains(out, "1. Close A") || !strings.Contains(out, "it adds up: 2 results") || !strings.Contains(out, ".jsonl") {
@@ -74,7 +75,7 @@ func TestScheduledGroomingFromEndToEnd(t *testing.T) {
 
 	x.Now = x.Now.Add(30 * 24 * time.Hour)
 	skips("while the question waits", "not settled yet")
-	sortFails(t, x, api.ExitConflict, "B-1", "groom", "--prepared", "g.jsonl", "--why", "again")
+	sortFails(t, x, api.ExitConflict, "B-1", "groom", "--prepared", "g.jsonl", "--text", "p.txt")
 	sortOK(t, x, "sort", "B-1", "--answer", "yes to 1", "--owner", "ana")
 	skips("answered, and not applied", "not settled yet")
 
@@ -150,5 +151,10 @@ func TestEveryChangesOneLine(t *testing.T) {
 		}
 	}
 	sortFails(t, x, api.ExitUsage, "go together", "groom", "--prepared", "g.jsonl")
+	healthWrite(t, x, "empty.txt", "\n")
+	empty := x.run("groom", "--prepared", "g.jsonl", "--text", "empty.txt")
+	if empty.Code != api.ExitUsage || !strings.Contains(empty.Stderr, "is empty") {
+		t.Errorf("an empty proposal: exit %d\n%s", empty.Code, empty.Stderr)
+	}
 	sortFails(t, x, api.ExitUsage, "2 steps", "groom", "--every", "7d", "--scheduled")
 }

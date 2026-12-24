@@ -106,8 +106,9 @@ To have one prepared from time to time: {cmd} groom --every 7d, any other period
 `
 
 // groomLeave ends it for a scheduled run.
-const groomLeave = `6. Nobody is there to answer, so change nothing, ask nothing, and leave the proposal in the inbox:
-   {cmd} groom --prepared FILE --why - with the text on stdin, 3,500 characters at most. It says what is
+const groomLeave = `6. Nobody is there to answer, so change nothing, ask nothing, and leave the proposal in the inbox.
+   Write it into a second file, beside the list: {cmd} groom --prepared FILE --text FILE2 takes both.
+   It has 3,500 characters at most, and says what is
    urgent, then at most seven numbered decisions, one for a group, each with its size, the reason and
    an example, and last what you did not check and what only the person can say. What a person
    decided or asked for is no part of a group: it gets a question of its own.
