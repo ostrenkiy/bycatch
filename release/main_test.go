@@ -222,7 +222,7 @@ func TestTheFormulaNamesTheArchivesAndTheirChecksums(t *testing.T) {
 			t.Errorf("the formula lacks %s with its checksum:\n%s", name, formula)
 		}
 	}
-	for _, want := range []string{"class Tq < Formula\n", "version \"9.8.7\"\n", "bin.install \"tq\"\n"} {
+	for _, want := range []string{"class Tq < Formula\n", "version \"9.8.7\"\n", "homepage \"https://github.com/ostrenkiy/homebrew-tap\"\n", "bin.install \"tq\"\n"} {
 		if !strings.Contains(formula, want) {
 			t.Errorf("the formula lacks %q:\n%s", want, formula)
 		}
