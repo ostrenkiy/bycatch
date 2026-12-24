@@ -80,6 +80,17 @@ func Run(t *testing.T, place func(t *testing.T) func() buffer.Buffer) {
 		if e, err := b.EndSession(ctx, buffer.End{Session: "sess-a", Actor: "claude-code", At: Start}); err != nil || e.Left != 0 {
 			t.Errorf("end session: %+v, %v", e, err)
 		}
+		if copies, err := b.Kept(ctx); err != nil || len(copies) != 0 {
+			t.Errorf("kept: %v, %v", copies, err)
+		}
+		for what, err := range map[string]error{"missed": b.Missed(ctx, 1, Start), "erase": b.Erase(ctx, 1)} {
+			if !errors.Is(err, buffer.ErrNotKept) {
+				t.Errorf("%s: %v, want ErrNotKept", what, err)
+			}
+		}
+		if _, err := b.Restore(ctx, 1, ""); !errors.Is(err, buffer.ErrNotKept) {
+			t.Errorf("restore: %v, want ErrNotKept", err)
+		}
 		if ends, err := b.Ends(ctx); err != nil || len(ends) != 0 {
 			t.Errorf("a session's end was recorded in a buffer that does not exist: %v, %v", ends, err)
 		}
@@ -245,6 +256,8 @@ func Run(t *testing.T, place func(t *testing.T) func() buffer.Buffer) {
 			}
 		}
 	})
+
+	runKept(t, fresh, add)
 
 	t.Run("a session is asked about each of its items once", func(t *testing.T) {
 		b := fresh(t)
@@ -456,6 +469,8 @@ func Run(t *testing.T, place func(t *testing.T) func() buffer.Buffer) {
 type Memory struct {
 	mu    sync.Mutex
 	items []buffer.Item // by id: items[i] has the id i+1
+	kept  []buffer.Kept // the copies that are there, in no order
+	last  int64         // the id of the last copy
 	ends  []buffer.End
 }
 
@@ -560,10 +575,18 @@ func (m *Memory) Sort(_ context.Context, id int64, s buffer.Sorting) (buffer.Ite
 	if !it.Open() {
 		return buffer.Item{}, &buffer.SortedError{Item: *it}
 	}
+	m.kept = slices.DeleteFunc(m.kept, func(k buffer.Kept) bool { return k.Item.ID == id })
+	if !s.Keep.IsZero() {
+		m.last++
+		k := buffer.Kept{ID: m.last, Item: *it, Trace: s.Trace, Until: second(s.Keep)}
+		k.Item.Failure, k.Item.FailedAt, k.Item.Back = "", time.Time{}, ""
+		k.Item.Outcome, k.Item.Pointer, k.Item.SortedAt = s.Outcome, s.Pointer, second(s.At)
+		m.kept = append(m.kept, k)
+	}
 	*it = buffer.Item{
 		ID: it.ID, Ref: it.Ref, Kind: it.Kind, Waits: it.Waits, Owner: it.Owner,
 		Actor: it.Actor, Session: it.Session, NotedAt: it.NotedAt, AskedAt: it.AskedAt, FailedAt: it.FailedAt,
-		Outcome: s.Outcome, Pointer: s.Pointer, SortedAt: second(s.At),
+		Outcome: s.Outcome, Pointer: s.Pointer, SortedAt: second(s.At), KeptUntil: second(s.Keep),
 	}
 	return *it, nil
 }

@@ -8,12 +8,19 @@
 //
 //   - Only Add creates the buffer. Every other call finds a buffer that does not exist
 //     yet empty and leaves it that way: List, Ask and Ends return nothing, Get, Update
-//     and Sort say that the item is not there, and EndSession records nothing.
+//     and Sort say that the item is not there, there are no copies, and EndSession
+//     records nothing.
 //   - Nothing that was added is lost, whoever else writes at the same moment: every
 //     Add gets an id of its own, and ids only grow.
 //   - An item is in the buffer until it is sorted. Sorting it takes its text away and
 //     keeps what little says where it went: the outcome, the pointer, the kind, the
 //     owner and the times. No history is kept.
+//   - Where a sort says so (Sorting.Keep), a copy of the text stays behind for a while:
+//     the home does not have it for certain yet, or the sort may have been a mistake. A
+//     copy goes back into its item (Restore) or is erased (Erase), and the item, with its
+//     id, outlives it either way. The buffer erases no copy by itself: when one is no
+//     longer needed is decided above it. A copy has an id of its own, new with every sort,
+//     so that whoever decided about an earlier one changes nothing.
 //   - An item is sorted once. Sorting or changing it again changes nothing and returns
 //     a *SortedError with the item as it was sorted, so a caller can tell a repeat from
 //     a contradiction.
@@ -84,6 +91,11 @@ type Item struct {
 	Outcome  string    `json:"outcome,omitempty"`
 	Pointer  string    `json:"pointer,omitempty"`
 	SortedAt time.Time `json:"sorted_at,omitzero"`
+
+	// KeptUntil is how long at most a copy of a sorted item's text is kept; zero when
+	// there is none. Back says why an item that was sorted is in the buffer again.
+	KeptUntil time.Time `json:"kept_until,omitzero"`
+	Back      string    `json:"back,omitempty"`
 }
 
 // Open reports whether the item is still in the buffer.
@@ -125,6 +137,27 @@ type Sorting struct {
 	Outcome string    // one of Outcomes
 	Pointer string    // where it went; for Sent and Placed
 	At      time.Time // when
+
+	// Keep, when set, leaves a copy of the text behind, to be kept until then at most.
+	// Trace is stored with it, as it is: what the caller needs to look for the item where
+	// it went.
+	Keep  time.Time
+	Trace string
+}
+
+// Kept is the copy of an item that was sorted.
+type Kept struct {
+	ID    int64     // the copy's own id
+	Item  Item      // the item as it was sorted, with the text it had
+	Trace string    // as the sort gave it
+	Until time.Time // how long to keep it at most
+
+	// Missed is when the item was first looked for and not found; zero when it was not.
+	Missed time.Time
+
+	// Back is set once the text is back in its item, which is then in the buffer again.
+	// What is left of the copy then says how the item was sorted; the text of Item is empty.
+	Back string
 }
 
 // End is the record of one session that closed.
@@ -155,6 +188,22 @@ type Buffer interface {
 	// Sort takes an item out of the buffer and returns what is kept of it.
 	Sort(ctx context.Context, id int64, s Sorting) (Item, error)
 
+	// Kept returns the copies, in the order of their items.
+	Kept(ctx context.Context) ([]Kept, error)
+
+	// Missed records when the item of a copy was first not found; the zero time takes
+	// that back.
+	Missed(ctx context.Context, copy int64, at time.Time) error
+
+	// Restore puts the text of a copy back into its item, which is then in the buffer
+	// again under its own id. With a reason, back, the item says why it is there, and the
+	// copy goes on saying how it was sorted until it is sorted again; without one nothing
+	// is left of the copy.
+	Restore(ctx context.Context, copy int64, back string) (Item, error)
+
+	// Erase deletes a copy. The item stays as it is.
+	Erase(ctx context.Context, copy int64) error
+
 	// Ask returns the items in the buffer that the session noted and has not been asked
 	// about, oldest first, and marks them as asked at the given time. With fewer than
 	// min such items it returns none and marks none.
@@ -173,6 +222,9 @@ type Buffer interface {
 
 // ErrNotFound is the error for an id that no item has.
 var ErrNotFound = errors.New("no such item in the buffer")
+
+// ErrNotKept is the error for a copy that is not there, or that was restored already.
+var ErrNotKept = errors.New("no such copy in the buffer")
 
 // SortedError is the error of sorting or changing an item that left the buffer before.
 type SortedError struct {
