@@ -6,6 +6,8 @@ A session ends and its context goes with it, so this repository keeps a buffer f
 A leftover is noted with `tq add` when it turns up, and `--why` takes the reason, because without it nobody can tell later whether the item still matters. Before the session stops, it sorts what it noted: `tq sort` lists the items, and each is done, sent to its home, or dropped, so that they do not pile up.
 
 If no brief of unsorted leftovers is in context yet, run `tq prime`: it prints one, and without it a session cannot see what earlier sessions left. The `tq` skill explains how to choose a kind and how to sort.
+
+When the work has an item, the change and the item name each other. A change without one is fine. Commit message and pull or merge request name it in the form its tool knows (`Closes #12`, `Fixes ENG-12`), or by address. If the item does not show the change by itself, add the address of the change there.
 <!-- tq:end -->
 
 ## Trying a build of tq

@@ -5,6 +5,9 @@ has to be there before the version is tagged.
 
 ## Unreleased
 
+- Say "groom this project every week", and your agent prepares a clean-up while you do something else. It
+  leaves a question in the inbox and changes nothing without your yes. `tq groom --every 14d` or `off` changes
+  it. The setting is `every` under `[groom]` in `.tq.rules.toml`; update tq on every computer first.
 - The brief offers a grooming, once a day, after 20 items went home from your computer. `tq groom --later` puts
   it off. New projects have it; for others, add `offer_after = 20` under `[groom]` to `.tq.rules.toml`, after
   tq is updated on every computer: an older one refuses a file with this line.

@@ -194,7 +194,11 @@ type Rules struct {
 	// OfferAfter is after how many items that went home a grooming is offered; 0 for never, as
 	// in a file that does not say it.
 	OfferAfter int
-	Kinds      []Kind // in the order of the file
+
+	// Every is how long after a grooming the next one is prepared by a scheduled run; 0 for
+	// never. The schedule itself belongs to the agent app of one person (every.go).
+	Every time.Duration
+	Kinds []Kind // in the order of the file
 
 	instead map[string]string
 }
@@ -225,7 +229,8 @@ type file struct {
 		Changes string `toml:"changes"`
 	} `toml:"links"`
 	Groom struct {
-		OfferAfter int `toml:"offer_after"`
+		OfferAfter int    `toml:"offer_after"`
+		Every      string `toml:"every"`
 	} `toml:"groom"`
 	// Which keys a kind can have is said by the list of homes, so they are read one by one.
 	Kinds   map[string]map[string]toml.Primitive `toml:"kinds"`
@@ -334,7 +339,7 @@ func Parse(text, name string) (*Rules, error) {
 			keys = append(keys[:5], fmt.Sprintf("%d more", n-5))
 		}
 		return nil, bad(shown, "has %s it does not know: %s", plural(n, "a key", "keys"), strings.Join(keys, ", ")).
-			Hint("a kind takes is, home, %s, needs and lifetime; [buffer] takes age_limit and ask_after; [weight] takes details; [links] takes changes; [groom] takes offer_after", strings.Join(settingKeys, ", "))
+			Hint("a kind takes is, home, %s, needs and lifetime; [buffer] takes age_limit and ask_after; [weight] takes details; [links] takes changes; [groom] takes offer_after and every", strings.Join(settingKeys, ", "))
 	}
 
 	r := &Rules{File: name, AgeLimit: DefaultAgeLimit, AskAfter: DefaultAskAfter, Details: DefaultDetails, Changes: DefaultChanges, instead: map[string]string{}}
@@ -377,6 +382,13 @@ func Parse(text, name string) (*Rules, error) {
 			Hint("write it as offer_after = 20")
 	}
 	r.OfferAfter = f.Groom.OfferAfter
+	if md.IsDefined("groom", "every") {
+		every, why := ParseEvery(f.Groom.Every)
+		if why != "" {
+			return nil, bad(shown, "every is %q under [groom], %s", oneLine(f.Groom.Every), why).Hint("write it as every = \"7d\", or every = \"off\"")
+		}
+		r.Every = every
+	}
 
 	// The kinds in the order of the file, which is the order they are listed in.
 	var names []string
