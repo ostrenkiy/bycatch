@@ -595,7 +595,8 @@ cap raises). Canceling or merging a task a person filed needs
 
 Local mode needs no server: every process opens the project's SQLite file. Use
 `tq serve` when sessions cannot reach that file: cloud sandboxes, other machines, or a
-small team sharing one backlog. The server serves every project in its data directory; a
+small team sharing one backlog. The server serves every project in its data directory, and
+beside each backlog the inbox of leftovers: whoever has a token can read and change both. A
 client names its project through `.tq.toml` as usual and sends its requests to the server
 named by `TQ_SERVER`, with the token in `TQ_TOKEN`.
 
@@ -902,12 +903,13 @@ session-start hook.
 | Target | What it does |
 | --- | --- |
 | `make build` | the binary for this machine, in `bin/` |
-| `make unit` | unit tests in `internal/` |
+| `make unit` | unit tests in `internal/`, and those of the downloads in `release/` |
 | `make scenario` | the seven acceptance scenarios and the concurrency test, each in local mode and through `tq serve`, and the nine scenarios of the loop |
 | `make test` | `vet`, `fmt`, `unit` and `scenario`: everything except the benchmark |
 | `make eval` | the duplicate-check eval |
 | `make bench` | the 10,000-task latency benchmark |
 | `make cross` | static binaries for linux/amd64, linux/arm64, darwin/amd64, darwin/arm64 and windows/amd64 in `dist/` |
+| `go run ./release -version v0.1.0` | the downloads, with checksums, in `dist/release/`; `release/try.sh` installs one in a home of its own and follows the guide. With `-from URL` also the Scoop entry and the Homebrew formula, which `release/try-brew.sh` tries on a Mac or Linux |
 | `make plugin` | regenerate `plugin/` from the templates `tq init` uses |
 | `make check` | `test`, `cross`, `eval` and `bench`: the full final check |
 

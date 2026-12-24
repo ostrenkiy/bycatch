@@ -57,6 +57,17 @@ type Options struct {
 	// statement written to hold many values can exhaust the server's memory, and any
 	// holder of a token could send it.
 	AllowQuery bool
+
+	// Inbox answers the operations of the inbox of leftovers, which lies beside the
+	// tracker. nil is a server without one.
+	Inbox Inbox
+}
+
+// Inbox is a second Dispatcher, which says which operations are its own. *inbox.Hub
+// implements it.
+type Inbox interface {
+	Dispatcher
+	Has(op string) bool
 }
 
 // StatusFor maps an error class to its HTTP status. The client goes by the class in the
@@ -84,6 +95,7 @@ type handler struct {
 	ops    map[string]bool
 	logf   func(format string, args ...any)
 	query  bool // the query operation runs (Options.AllowQuery)
+	inbox  Inbox
 }
 
 // NewHandler returns the HTTP handler for d.
@@ -92,7 +104,7 @@ func NewHandler(d Dispatcher, opts Options) (http.Handler, error) {
 	if err != nil {
 		return nil, err
 	}
-	h := &handler{d: d, tokens: tokens, ops: map[string]bool{}, logf: opts.Logf, query: opts.AllowQuery}
+	h := &handler{d: d, tokens: tokens, ops: map[string]bool{}, logf: opts.Logf, query: opts.AllowQuery, inbox: opts.Inbox}
 	if h.logf == nil {
 		h.logf = func(string, ...any) {}
 	}
@@ -239,7 +251,10 @@ func (h *handler) operation(w http.ResponseWriter, r *http.Request) {
 			Hint("use 1 to 64 of a-z, 0-9, dot, dash and underscore, starting with a letter or digit"))
 		return
 	}
-	if !h.ops[op] {
+	d := h.d
+	if h.inbox != nil && h.inbox.Has(op) {
+		d = h.inbox
+	} else if !h.ops[op] {
 		writeError(w, http.StatusBadRequest, api.Errorf(api.CodeUsage, "this server has no operation %q", op).
 			Hint("the client may be newer than the server: compare %s on both", brand.Cmd("version")))
 		return
@@ -267,7 +282,7 @@ func (h *handler) operation(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	result, err := h.d.Dispatch(r.Context(), name, op, req.Meta, req.Args)
+	result, err := d.Dispatch(r.Context(), name, op, req.Meta, req.Args)
 	if err != nil {
 		e := api.AsError(err)
 		if e.Code == api.CodeInternal {

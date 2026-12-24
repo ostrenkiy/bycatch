@@ -49,7 +49,7 @@ var importsCore = []string{
 	// The loop: the buffer of leftovers, the rules file, the operations, the contract
 	// for homes and the home that is a Markdown file. None of them starts a process;
 	// the one home that does is not among them.
-	"internal/buffer", "internal/rules", "internal/loop", "internal/home", "internal/home/markdown", "internal/home/watch",
+	"internal/buffer", "internal/inbox", "internal/rules", "internal/loop", "internal/home", "internal/home/markdown", "internal/home/watch",
 	// What a project uses is read from its files, and nobody is asked.
 	"internal/advise",
 	// The list of homes with its adapters. One that works through a program is handed the
@@ -77,8 +77,9 @@ var importsNetworkFiles = []string{
 // that import os/exec: the test harness, which builds the binary and runs it; the
 // corpus runner, a program of its own that clones public repositories with git and is
 // no part of the binary; and the runner, the one package of the binary that starts a
-// process: the program that a home declares in the list of homes.
-var importsProcessDirs = []string{"corpus/run", "internal/home/run", "internal/tqtest"}
+// process: the program that a home declares in the list of homes. `release` packs the
+// downloads: it starts the go tool and is no part of the binary either.
+var importsProcessDirs = []string{"corpus/run", "internal/home/run", "internal/tqtest", "release"}
 
 // importsProcessShipped is the one of them that is part of the binary.
 const importsProcessShipped = "internal/home/run"

@@ -26,6 +26,7 @@ internal/project  .tq.toml discovery, configuration and environment, data direct
                   the record of attached repositories
 internal/setup    `tq init` / `--remove`: embedded skills, hooks and AGENTS.md templates
 internal/buffer   the loop: the buffer contract and its SQLite file (section 11)
+internal/inbox    the buffer contract over a connection: a server's side and a client's (section 8)
 internal/rules    the loop: reads the rules file, holds the preset of kinds
 internal/home     the loop: the contract for homes; markdown and github below it are the adapters,
                   and run starts the programs that adapters work through
@@ -835,7 +836,7 @@ it is the true last sign of life.
 `{"error":{…}}`: 400 usage, 401 unauthorized, 404 not_found, 409 candidates, refused and
 conflict, 503 unavailable, 500 internal. Beyond these: 413 for a body over 1 MiB and 405
 for a wrong method (class usage), 403 for a cross-origin request or a refused `Host`
-(class unauthorized). An op not in `api.Ops` or a meta without actor, kind and session is
+(class unauthorized). An op that is neither in `api.Ops` nor one of the inbox, or a meta without actor, kind and session is
 400. `GET /healthz` → `200 ok` without auth. The client turns the error body back into
 `*api.Error`, so exit codes match local mode; a 200 reply that holds neither a result nor
 an error is reported as not coming from a tq server. An unreachable server is
@@ -857,6 +858,15 @@ an error is reported as not coming from a tq server. An unreachable server is
   `Host` header that is not a loopback name, so a web page cannot drive a local server. A
   reverse proxy in front of a loopback server must therefore send the `Host` of the address
   it forwards to; the refusal's hints say so.
+- **The inbox of leftovers** (section 11) is served beside the tracker, from the same data
+  directory: one operation for each call of the buffer contract, `inbox_add` to `inbox_ends`
+  (`internal/inbox`). No command uses it yet. An error of the contract, such as "sorted before", is
+  a 200 with a `problem` and the item, so nothing of it is lost on the way. An argument that the
+  server does not know is refused, because an old server must not pass over a newer guard. Texts
+  and times are bounded, and a reservation to an hour. Only `inbox_add` makes a directory. The
+  client asks once more when the answer to a note, a reservation or a sort was lost. The server
+  sends no item home, and does not check who may settle a question: that is the loop's, on the
+  caller's side.
 - `query` is refused (`refused`, 409) unless the server was started with `--allow-query`:
   one statement can be written to exhaust the server's memory (section 5), and any token
   holder may send one. Its hints name the local query and the flag.
@@ -1332,8 +1342,8 @@ at version 1.
 - **A copy of the text is kept for up to 14 days** where the sort may turn out wrong ("When an item
   is safe", below). It lies in a table of its own, and erasing it leaves the item's row.
 - **A note that arrives twice is one item.** `add` gives every note a random key, and the buffer
-  answers a key it has with the item it made, also when that was sorted since. Nothing sends a
-  note twice yet; a buffer on a server will.
+  answers a key it has with the item it made, also when that was sorted since. The client of a
+  server sends a note again when the answer was lost.
 - **An item is sent by one command at a time.** A send reserves the item before it writes to the
   home, for two minutes at most, and frees it when it stops. Meanwhile any other change of the item
   is `unavailable` (1) and changes nothing. A reservation that ran out blocks nobody. The clock of

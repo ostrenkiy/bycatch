@@ -1,0 +1,106 @@
+# Installs or updates tq on Windows, from the folder this file is in:
+#
+#   powershell -ExecutionPolicy Bypass -File .\install.ps1
+#
+# It copies one file, tq.exe, to .local\bin in your user folder (or to -Dir), and adds
+# that folder to your own PATH if it is not there. Running a newer copy of it updates tq.
+# This file is plain ASCII, because Windows PowerShell 5.1 reads it in the system's code page.
+param(
+    [string]$Dir = (Join-Path $env:USERPROFILE '.local\bin'),
+    [switch]$NoPath
+)
+$ErrorActionPreference = 'Stop'
+
+function Fail([string]$why) {
+    Write-Host "tq was not installed: $why" -ForegroundColor Red
+    exit 1
+}
+
+# What a copy of tq says its version is, or nothing if it does not start.
+function Get-TqVersion([string]$path) {
+    try { $line = & $path version 2>$null } catch { return $null }
+    if ($LASTEXITCODE -ne 0 -or -not $line) { return $null }
+    return ([string]@($line)[0]).Split(' ')[1]
+}
+
+function Test-InPath([string]$list, [string]$folder) {
+    foreach ($p in $list.Split(';')) {
+        if ($p -and [Environment]::ExpandEnvironmentVariables($p).TrimEnd('\') -ieq $folder.TrimEnd('\')) { return $true }
+    }
+    return $false
+}
+
+$from = Join-Path $PSScriptRoot 'tq.exe'
+if (-not (Test-Path -LiteralPath $from)) {
+    Fail 'there is no tq.exe beside install.ps1. Unpack the whole download and run it from there.'
+}
+$Dir = [IO.Path]::GetFullPath($Dir)
+$target = Join-Path $Dir 'tq.exe'
+$new = Join-Path $Dir "tq-new-$PID.exe"
+$aside = Join-Path $Dir 'tq-old.exe'
+
+New-Item -ItemType Directory -Force -Path $Dir | Out-Null
+$old = $null
+if (Test-Path -LiteralPath $target) { $old = Get-TqVersion $target }
+
+# The new program is tried under another name first, so that a copy that does not start
+# never takes the place of one that does.
+Copy-Item -LiteralPath $from -Destination $new -Force
+Unblock-File -LiteralPath $new
+$now = Get-TqVersion $new
+if (-not $now) {
+    Remove-Item -LiteralPath $new -Force
+    Fail 'the new program does not start here. Windows may have blocked it: Smart App Control does that to programs that are not signed yet. Tell us, please.'
+}
+
+# Windows does not let a running program be replaced, but it can be renamed.
+if (Test-Path -LiteralPath $aside) { Remove-Item -LiteralPath $aside -Force -ErrorAction SilentlyContinue }
+if (Test-Path -LiteralPath $target) {
+    try { Move-Item -LiteralPath $target -Destination $aside -Force }
+    catch {
+        Remove-Item -LiteralPath $new -Force
+        Fail "tq is in use. Close Claude Code and Codex, then run this again."
+    }
+}
+Move-Item -LiteralPath $new -Destination $target
+if (Test-Path -LiteralPath $aside) { Remove-Item -LiteralPath $aside -Force -ErrorAction SilentlyContinue }
+
+if (-not $old) { Write-Host "tq $now is installed in $Dir." }
+elseif ($old -eq $now) { Write-Host "tq $now was already installed in $Dir; it was put there again." }
+else { Write-Host "tq is updated from $old to $now in $Dir." }
+
+if (-not $NoPath) {
+    # Read and written as it stands: the usual call would replace entries such as
+    # %USERPROFILE%\bin by what they mean today.
+    $key = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Environment', $true)
+    $mine = [string]$key.GetValue('Path', '', 'DoNotExpandEnvironmentNames')
+    $machine = [string][Environment]::GetEnvironmentVariable('Path', 'Machine')
+    if (-not (Test-InPath $mine $Dir) -and -not (Test-InPath $machine $Dir)) {
+        $all = $mine.TrimEnd(';')
+        if ($all) { $all += ';' }
+        $key.SetValue('Path', $all + $Dir, 'ExpandString')
+        # Setting any variable this way tells running programs that the environment changed.
+        [Environment]::SetEnvironmentVariable('TQ_INSTALL_NOTICE', '1', 'User')
+        [Environment]::SetEnvironmentVariable('TQ_INSTALL_NOTICE', $null, 'User')
+        Write-Host "$Dir was added to your PATH. Open a new terminal, and restart Claude Code or Codex."
+    }
+    $key.Close()
+}
+
+$first = Get-Command tq -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+if ($first -and $first.Source -ine $target) {
+    Write-Host "Careful: typing tq starts another program, $($first.Source). Remove that one, or put $Dir before it in your PATH." -ForegroundColor Yellow
+}
+
+# The hooks that tq sets up are lines for a shell that Git for Windows brings along.
+$bash = $false
+$git = Get-Command git -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+if ($git) {
+    $up = Split-Path (Split-Path $git.Source)
+    foreach ($p in @("$up\bin\bash.exe", "$(Split-Path $up)\bin\bash.exe")) { if (Test-Path -LiteralPath $p) { $bash = $true } }
+}
+if (-not $bash -and -not (Test-Path "$env:ProgramFiles\Git\bin\bash.exe")) {
+    Write-Host 'tq needs Git for Windows, which was not found: https://git-scm.com/downloads/win' -ForegroundColor Yellow
+}
+Write-Host ''
+Write-Host 'Next: in a repository of yours, run: tq init'
