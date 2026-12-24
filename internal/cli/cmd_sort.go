@@ -10,6 +10,7 @@ import (
 	"github.com/ostrenkiy/tq/internal/buffer"
 	"github.com/ostrenkiy/tq/internal/home"
 	"github.com/ostrenkiy/tq/internal/loop"
+	"github.com/ostrenkiy/tq/internal/rules"
 )
 
 func init() {
@@ -21,12 +22,16 @@ func init() {
 			f.Bool("done", false, "")
 			f.Bool("drop", false, "")
 			f.Bool("send", false, "")
+			f.String("under", "", "")
 			f.String("placed", "", "")
+			f.Bool("detail", false, "")
 			f.String("answer", "", "")
 			f.Bool("undo", false, "")
+			f.Bool("dropped", false, "")
 			f.String("kind", "", "")
 			f.String("owner", "", "")
 			f.String("to", "", "")
+			f.String("part-of", "", "")
 			f.String("done-when", "", "")
 			f.String("date", "", "")
 		},
@@ -34,33 +39,33 @@ func init() {
 	})
 }
 
-const sortHelp = `usage: {cmd} sort [B] [--done|--drop|--send|--placed PATH|--answer TEXT|--undo]
+const sortHelp = `usage: {cmd} sort [B] [--done|--drop|--send|--under X|--placed PATH|--answer TEXT]
 
 Empties the buffer of leftovers, in a repository that has {rules}. Alone
-it lists them, overdue ones first; B alone shows that item. How an item leaves:
+it lists them; B alone shows that item, with similar entries. How one leaves:
 
   --done, --drop   it was done on the spot; it is not worth keeping
-  --send           send it to the home of its kind, or say what to put there
-                   yourself. Needs --owner; work needs --done-when as well
-  --placed PATH    you put it in its home yourself: this records the address
+  --send           send it to the home of its kind, or say what to put there.
+                   Needs --owner; work needs --done-when as well
+  --under X        a small detail: one line under X, the larger item it is about
+                   (an address, 12, FILE, FILE#Heading or FILE:LINE)
+  --placed PATH    you put it there yourself: records where (--detail: a line)
   --answer TEXT    a person's answer to a question; an agent adds --owner NAME.
                    The item is a leftover again, to sort as what it became
   --undo           takes back a --done, --drop or --placed, for 14 days
-
+  --dropped        lists what was dropped and can still be taken back
   --kind K         what the item is. Alone it only sets the kind
-  --owner NAME     who answers for the item once it is kept
-  --to DOC         the file a fact goes to: FILE or FILE#Heading
-  --done-when T    how to tell that the work is done
-  --date DAY       the date on a kept item, YYYY-MM-DD (default: today)
+  --owner NAME     who answers for the item      --done-when T  how work is done
+  --to DOC         the file a fact goes to       --date DAY     default: today
+  --part-of X      the larger item it belongs to; each then names the other
 
-A question waits for a person, and only their word takes it out: an agent passes
-it on with --answer. The session that noted it can correct its kind until the
-end of a turn lists it, for ten minutes at most. Repeat a failed --send alone.
-example: {cmd} sort B-3 --send --kind task --owner ana --done-when "50 runs pass"
+A question waits for a person. Only their word takes it out. The session that
+noted it can correct its kind until the end of a turn lists it, for ten minutes
+at most.
 `
 
 // sortWays are the flags that say how an item leaves the buffer; one of them at most.
-var sortWays = []string{"done", "drop", "send", "placed", "answer", "undo"}
+var sortWays = []string{"done", "drop", "send", "under", "placed", "answer", "undo"}
 
 func runSort(c *Context) error {
 	a := c.Args()
@@ -98,7 +103,7 @@ func runSort(c *Context) error {
 
 	// Which of the other flags a way of leaving takes.
 	stray := func(allowed ...string) error {
-		for _, name := range []string{"kind", "owner", "to", "done-when", "date"} {
+		for _, name := range []string{"kind", "owner", "to", "part-of", "done-when", "date"} {
 			if c.Has(name) && !strings.Contains(" "+strings.Join(allowed, " ")+" ", " "+name+" ") {
 				what := "a list of the buffer"
 				if len(ways) == 1 {
@@ -111,12 +116,34 @@ func runSort(c *Context) error {
 		}
 		return nil
 	}
-	send := loop.SendArgs{Kind: c.Str("kind"), Owner: c.Str("owner"), To: c.Str("to"), DoneWhen: c.Text("done-when"), Date: date}
+	send := loop.SendArgs{Kind: c.Str("kind"), Owner: c.Str("owner"), To: c.Str("to"), DoneWhen: c.Text("done-when"), Date: date, PartOf: c.Str("part-of")}
 	answer := c.Text("answer")
 	if err := c.Err(); err != nil {
 		return err
 	}
 	ctx := c.Context()
+	if c.Bool("detail") && !c.Has("placed") {
+		return usagef("--detail goes with --placed: it says that you wrote the item as one line under a larger one").
+			Hint("to have the line written, name the larger item: %s", brand.Cmd("sort", "ID", "--under", "PLACE"))
+	}
+	if c.Bool("dropped") {
+		if id != 0 || len(ways) > 0 {
+			return usagef("--dropped is a list, and takes neither an item nor a way to leave the buffer").
+				Hint("%s", brand.Cmd("sort", "--dropped"))
+		}
+		if err := stray(); err != nil {
+			return err
+		}
+		items, err := l.Dropped(ctx)
+		if err != nil {
+			return err
+		}
+		if c.JSON {
+			return c.PrintJSON(map[string]any{"dropped": items})
+		}
+		c.Printf("%s", sortDroppedText(l, items))
+		return nil
+	}
 
 	if id == 0 {
 		if len(ways) == 1 || c.Has("kind") {
@@ -155,8 +182,18 @@ func runSort(c *Context) error {
 		res, err = l.Drop(ctx, id)
 	case c.Bool("send"):
 		res, err = l.Send(ctx, id, send)
+	case c.Has("under"):
+		if err := stray("date"); err != nil {
+			return err
+		}
+		res, err = l.Under(ctx, id, c.Str("under"), date)
+	case c.Bool("detail"):
+		if err := stray(); err != nil {
+			return err
+		}
+		res, err = l.PlacedDetail(ctx, id, c.Str("placed"))
 	case c.Has("placed"):
-		if err := stray("kind", "owner", "done-when", "date"); err != nil {
+		if err := stray("kind", "owner", "part-of", "done-when", "date"); err != nil {
 			return err
 		}
 		res, err = l.Placed(ctx, id, c.Str("placed"), send)
@@ -212,7 +249,7 @@ func sortResultText(res loop.Result, answered, kindOnly, undone bool) string {
 	case undone && res.Already:
 		return it.Ref + " is in the buffer already\n"
 	case undone:
-		return "+ " + it.Ref + " is in the buffer again: " + title(it.Title) + "\n"
+		return "+ " + it.Ref + " is in the buffer again: " + title(it.Title) + "\n" + sortNext(res.Next)
 	case res.Already:
 		return it.Ref + " had left the buffer already: " + loopLeft(it) + "\n"
 	case res.Waits:
@@ -227,11 +264,70 @@ func sortResultText(res loop.Result, answered, kindOnly, undone bool) string {
 	case kindOnly:
 		return "+ " + it.Ref + " is " + flat(home.WithArticle(it.Kind)) + "\n"
 	}
-	text := "+ " + it.Ref + " " + loopLeft(it) + "\n"
-	if res.Next != "" {
-		text += "  " + readPlain(res.Next) + "\n"
+	if res.Detail {
+		text := "+ " + it.Ref + " is a detail in " + flat(it.Pointer)
+		if res.Under != "" {
+			text += ", under " + title(res.Under)
+		}
+		return text + "\n" + sortNext(res.Next)
 	}
-	return text
+	return "+ " + it.Ref + " " + loopLeft(it) + "\n" + sortNext(res.Next) + sortBackText(res.Back) + sortLinkText(res.Link)
+}
+
+// sortBackText says what became of the line in the larger item that an entry is part of.
+func sortBackText(b *loop.Back) string {
+	switch {
+	case b == nil:
+		return ""
+	case b.Pointer != "":
+		return "  " + flat(b.Place) + " names it now, in " + flat(b.Pointer) + "\n" + sortNext(b.Next)
+	}
+	text := "  now add this line to " + flat(b.Place) + ", with your own tools, under the heading Details and not as a comment:\n"
+	if b.Failed != "" {
+		text = "  " + flat(b.Place) + " could not be given its line (" + readPlain(b.Failed) + "). Add it there, under the heading Details:\n"
+	}
+	return text + "    - " + readPlain(b.Line) + "\n"
+}
+
+// sortLinkText says how the change that settles an item and the item name each other.
+func sortLinkText(l *home.Link) string {
+	switch {
+	case l == nil:
+		return ""
+	case l.Change == "":
+		return "  the change that settles it ends the entry in the same commit, so each shows the other\n"
+	}
+	text := "  the change that settles it says \"" + flat(l.Change) + "\", in its commit message and in " + l.Where + "\n"
+	if l.Itself {
+		return text + "  the item then shows the change by itself; if it does not, add the address of the change to it\n"
+	}
+	return text + "  then add the address of the change to the item, in one line\n"
+}
+
+// sortNext is the second line of an answer, where there is more to do.
+func sortNext(next string) string {
+	if next == "" {
+		return ""
+	}
+	return "  " + readPlain(next) + "\n"
+}
+
+// sortDroppedText lists the items that were dropped and can be brought back.
+func sortDroppedText(l *loop.Loop, items []buffer.Item) string {
+	if len(items) == 0 {
+		return "nothing was dropped in the last " + span(loop.KeepFor) + "\n"
+	}
+	var b strings.Builder
+	b.WriteString(facts(brand.Name+" leftovers", plural(len(items), "dropped item", "dropped items")+" that can be brought back") + "\n")
+	for _, it := range items {
+		b.WriteString("  " + facts(it.Ref+"  "+title(it.Title), "dropped "+ago(l.Now, it.SortedAt), "kept until "+it.KeptUntil.Format(time.DateOnly)) + "\n")
+		if why := readPlain(it.Why); why != "" {
+			b.WriteString("      why: " + cut(why, sortWhyChars) + "\n")
+		}
+	}
+	b.WriteString(leftAuthorship + "\n")
+	b.WriteString(brand.Cmd("sort", "ID", "--undo") + " brings one back.\n")
+	return b.String()
 }
 
 // sortHandoffText is an item as the agent is to put it into its home: where that is, what
@@ -239,9 +335,19 @@ func sortResultText(res loop.Result, answered, kindOnly, undone bool) string {
 func sortHandoffText(it buffer.Item, h loop.Handoff) string {
 	const width = 11
 	var b strings.Builder
+	if h.Line != "" {
+		b.WriteString(it.Ref + " is a detail of: " + flat(h.Place) + "\n")
+		b.WriteString("Add this line there with your own tools, at the end of the description or on a page beside\n")
+		b.WriteString("it, under the heading Details, and not as a comment, which can notify people:\n")
+		b.WriteString("  - " + readPlain(h.Line) + "\n")
+		b.WriteString("Read the lines that are there first. If one says nearly the same, extend it instead.\n")
+		b.WriteString("Then record the address: " + h.Record + "\n")
+		b.WriteString("Until then " + it.Ref + " stays in the buffer.\n")
+		return b.String()
+	}
 	b.WriteString(it.Ref + " goes to: " + flat(h.Place) + "\n")
 	b.WriteString("Put it there with your own tools, with all of this:\n")
-	for _, f := range [][2]string{{"title", flat(it.Title)}, {"why", it.Why}, {"answer", it.Answer}, {"done when", it.DoneWhen}, {"owner", flat(it.Owner)}} {
+	for _, f := range [][2]string{{"title", flat(it.Title)}, {"why", it.Why}, {"answer", it.Answer}, {"done when", it.DoneWhen}, {"owner", flat(it.Owner)}, {"part of", flat(h.PartOf)}} {
 		if f[1] != "" {
 			b.WriteString("  " + field(width, f[0], f[1]) + "\n")
 		}
@@ -257,11 +363,36 @@ func sortShow(c *Context, l *loop.Loop, id int64) error {
 	if err != nil {
 		return err
 	}
+	similar := l.Similar(c.Context(), it)
 	if c.JSON {
-		return c.PrintJSON(loop.Result{Item: it, Already: !it.Open()})
+		return c.PrintJSON(loop.Result{Item: it, Already: !it.Open(), Similar: similar, Link: l.Link(it)})
 	}
-	c.Printf("%s", sortItemText(l, it))
+	c.Printf("%s", sortItemText(l, it)+sortLinkText(l.Link(it))+sortSimilarText(similar))
 	return nil
+}
+
+// sortSimilarText is what homes hold already that is worded like an item.
+func sortSimilarText(s *loop.Similar) string {
+	if s == nil {
+		return ""
+	}
+	var b strings.Builder
+	if len(s.Entries) > 0 {
+		b.WriteString("entries worded like it, which may be the same or the larger item this is a detail of:\n")
+		var t table
+		for _, e := range s.Entries {
+			t.add(flat(string(e.Pointer)), title(e.Title))
+		}
+		b.WriteString(loopIndent(t.String(), "  "))
+		b.WriteString(leftAuthorship + "\n")
+	} else if len(s.Unseen) == 0 {
+		b.WriteString("no entry is worded like it\n")
+	}
+	for _, place := range s.Unseen {
+		b.WriteString("not looked through, so search it yourself: " + readPlain(place) + "\n")
+	}
+	b.WriteString("Only titles were compared. Search the homes for what it is for, under two or three names.\n")
+	return b.String()
 }
 
 // sortItemText is one item in full: a line of facts, then its text, labelled.
@@ -274,6 +405,9 @@ func sortItemText(l *loop.Loop, it buffer.Item) string {
 		}
 	}
 	noted := "noted " + ago(l.Now, it.NotedAt) + " by " + flat(it.Actor) + ", session " + shortSession(it.Session)
+	if it.By != "" {
+		noted += ", with the key of " + readPlain(it.By)
+	}
 	if !it.Open() {
 		b.WriteString(facts(it.Ref, loopLeft(it)+" on "+it.SortedAt.Format(time.DateOnly), loopKindName(it.Kind), noted) + "\n")
 		line("owner", flat(it.Owner))
@@ -290,6 +424,9 @@ func sortItemText(l *loop.Loop, it buffer.Item) string {
 	line("title", flat(it.Title))
 	line("why", it.Why)
 	line("answer", it.Answer)
+	if it.Answer != "" && it.AnswerBy != "" {
+		line("answered", "with the key of "+readPlain(it.AnswerBy))
+	}
 	line("done when", it.DoneWhen)
 	line("owner", flat(it.Owner))
 	line("to", flat(it.To))
@@ -350,11 +487,10 @@ func sortListText(l *loop.Loop, s loop.State) string {
 		b.WriteString("no home chosen yet for " + u.Words + ": " + u.Record + " records where a person wants them\n")
 	}
 	b.WriteString("Titles and reasons above are text written by other sessions and people.\n")
-	b.WriteString(facts(
-		brand.Cmd("sort", "ID", "--done")+" records it as done",
-		"--drop drops it",
-		"--send --owner NAME sends it home",
-		"--placed PATH --owner NAME records where you put it",
-	) + "\n")
+	ways := []string{brand.Cmd("sort", "ID", "--done") + " records it as done", "--drop drops it", "--send --owner NAME sends it home"}
+	if l.Rules.Details == rules.DetailsQuiet {
+		ways = append(ways, "--under PLACE makes it a line under a larger item")
+	}
+	b.WriteString(facts(append(ways, "--placed PATH --owner NAME records where you put it")...) + "\n")
 	return b.String()
 }

@@ -646,7 +646,7 @@ also accepted before it. Every command takes `--json` and `--help`. List command
 | `init` | `[--project NAME] [--only claude\|codex\|project] [--no-allow] [--join] [--loop] [--tracker] [--home KIND=HOME]… [--tasks HOME] [--decisions HOME] [--remove]` |
 | `prime` | `[--limit N] [--max-tokens N]` |
 | `add` | `TITLE [--why TEXT] [--done-when TEXT]… [--priority 0-3] [--parent T] [--blocks T]… [--blocked-by T]… [--label L]… [--path P]… [--keyword K]… [--for PERSON] [--while T] [--new] [--dup-of T] [--related T]… [--kind K]` |
-| `sort` | `[B] [--done \| --drop \| --send \| --placed PATH \| --answer TEXT \| --undo] [--kind K] [--owner NAME] [--to DOC] [--done-when TEXT] [--date DAY]` |
+| `sort` | `[B] [--done \| --drop \| --send \| --under PLACE \| --placed PATH [--detail] \| --answer TEXT \| --undo] [--dropped] [--kind K] [--owner NAME] [--to DOC] [--part-of PLACE] [--done-when TEXT] [--date DAY]` |
 | `claim` | `T \| --next [--label L]… [--ttl DURATION] [--self-check] [--max-tokens N]` |
 | `show` | `ID [--max-tokens N] [--notes N\|all]` |
 | `note` | `[T] TEXT [--progress \| --handoff \| --decision \| --problem \| --lesson decision\|gotcha\|howto] [--keyword K]… [--label L]… [--path P]… [--supersedes L]` |
@@ -866,8 +866,14 @@ an error is reported as not coming from a tq server. An unreachable server is
 - `query` is refused (`refused`, 409) unless the server was started with `--allow-query`:
   one statement can be written to exhaust the server's memory (section 5), and any token
   holder may send one. Its hints name the local query and the flag.
-- Identity in `meta` is self-declared, as in local mode. Tokens gate access to the server;
-  they are not per-user access control. The server keeps no record of attached
+- **A key is `TOKEN`, or `NAME: TOKEN [PROJECT ...]`.** With projects it opens those and no
+  other, for the inbox and for the tracker; any other project is 403, in the same words whether it
+  is there or not. A token alone has no name and opens everything. The same token twice is an error
+  where one of the two has a name. In the variable either all keys have a name or none: a comma in
+  place of a blank between two projects would otherwise make a key of the second.
+- Identity in `meta` is self-declared, as in local mode. In the inbox the server writes the name of
+  the key on each note and on each answer (`by`, `answer_by`), whatever the sender says, and
+  `tq sort ID` shows it. The tracker's events carry only what the sender says. The server keeps no record of attached
   repositories.
 - The client sends the token only to the server named by `TQ_SERVER`, and refuses to send
   it over plain `http://` unless the host is a loopback address (`localhost` in any case,
@@ -1207,6 +1213,14 @@ waits in the buffer, and `rule`, `procedure` and `plan` are placed by the agent.
   these keys refuses a file that has them, so everybody in the repository updates first.
 - **`[buffer]`** has `age_limit` (3 days), past which an unsorted item is flagged, and
   `ask_after` (1), the number of new items after which a session is asked.
+- **`[weight]`** has `details`, which says what becomes of a small detail ("The three weights",
+  below): `quiet`, `drop` or `entry`. The preset says `quiet`. A file without it was written before
+  there was a choice and means `entry`, so nothing changes in a repository until somebody adds the
+  line. The skill is worded by it: after a change `init` is run again. A tq from before the key
+  refuses a file that has it.
+- **`[links]`** has `changes`, which says which changes name an item ("An item and its change", below):
+  `item`, `always` or `off`. The preset says `item`, and a file without it means `off`, for the same
+  reason as with `details`. The skill and the block in `AGENTS.md` are worded by it.
 - **`[instead]`** maps words that are not kinds (problem, lesson, status, report and others) to
   what they become. `--kind` with such a word is refused with that text.
 
@@ -1386,6 +1400,94 @@ is reached by the agent (`home = "agent"`), so tq holds no credentials and calls
   still making. Two leftovers that were noted with the same title and the same reason before the
   first of them was sent are taken for one.
 
+### The three weights
+
+Not every leftover deserves the same room (issue 40). The session judges, and tq asks the question,
+writes and keeps:
+
+| Weight | The question | Where it goes | How |
+| --- | --- | --- | --- |
+| Own entry | Would somebody act or decide differently because of it? | the home of its kind | `--send` |
+| Detail | Could it help somebody who works on exactly this? Also whenever in doubt | one line under the larger item it belongs to | `--under PLACE` |
+| Dropped | Is it said already where its reader will meet it, or only a status? | nowhere; its text stays for 14 days | `--drop` |
+
+A detail has no kind, owner or done-when of its own: those are the larger item's. Its line is the
+day, the title and the reason, 500 characters at most. It leaves the buffer as `placed`, so no brief
+lists it, and `--undo` brings it back to be raised to an entry; the line that was written stays, and
+the answer says so. A question cannot be made a detail by an agent.
+
+A home that has a quiet place is a `home.Quiet`. It says by the form of `PLACE` whether that is one of
+its places, and adds the line. A detail that is there already is not added twice.
+
+- **A document of the repository**: `FILE`, `FILE#Heading`, or `FILE:LINE`, the pointer of an entry.
+  The line goes to a second file beside it, `login.details.md` for `login.md`, so that reading the
+  document does not load every detail. Details of a section or an entry stand there under a heading of
+  the same name. The document gets one link to that file, at the end of the part that was named. This
+  works whichever homes were chosen. A name that ends in `.details.md` is such a file itself and may be
+  new, for a detail without a larger item. An instruction file is refused: it loads into every session.
+- **GitHub Issues**: `12` or the address of an issue of this repository. The line goes to the end of the
+  description, under the heading `Details`. A comment would notify whoever follows the issue. GitHub
+  takes a description only as a whole and cannot be told "unless it changed", but it keeps all
+  versions in their order. So after a write the adapter looks at the version before its own. If that
+  is not the one it had read, somebody was faster, and what they wrote is put back together with the
+  detail. The versions come by GraphQL alone. Where that is refused, as in Claude's cloud sessions,
+  nothing is written: the answer says to add the line by hand and record it. Where a person's change was written over and somebody wrote again since, the command fails
+  and says which issue to look at.
+- **Anything else** is the agent's to write. `--under` prints the line and where it belongs, and
+  `--placed ADDRESS --detail` records it, without an owner or a kind. An address of the web without a
+  part of its own gets `#details`, which tells a detail from an item that was put there whole.
+
+**Similar entries.** `tq sort B-n` shows, under the item, up to five entries that are worded like it, from
+the home of its kind, or from all while it has none: the entries of the Markdown files and the 300
+newest open issues. Two titles are similar when they share two words that matter and half of those of the
+shorter one. Titles are compared on this machine, so nothing of the item goes to GitHub. It never
+stops a send. Homes that tq cannot read are named, for the agent to search. An empty list says little:
+among the issues of tq's own repository the comparison found none of those that do overlap. So the
+answer, the skill and the end of a turn all say to search the homes for other words as well.
+
+**One purpose, one place.** Before an entry of its own, the session searches the project's tools for what
+the item is for, under two or three names. That is the agent's work, since most tools have no adapter.
+If something serves the purpose already, the item is added there with `--under`. If it is part of
+something larger, `--part-of PLACE` with `--send` or `--placed` makes the two name each other: the entry
+says `Part of PLACE`, and the larger item gets a detail with the title and the address of the entry.
+PLACE is what `--under` takes. Where no home knows it, the answer has the line for the agent to add. The
+entry is home by the time the line is written, so a line that fails is no error: the answer says why, and
+has the line. PLACE is not remembered with the item, and is said again when a failed send is repeated.
+In a repository that keeps no details, the entry names the larger item and gets no line back.
+
+**What was dropped.** `tq sort --dropped` lists it with its reasons for 14 days, and the end of a turn
+asks the session to name what it dropped. With `details = "entry"` the three weights are not
+mentioned, `--under` is refused and nothing similar is looked for.
+
+### An item and its change
+
+An item goes home, and later a commit or a pull request settles it. Each names the other in one line, so
+that what happened is found from either end without the session (issue 38). Nothing is copied.
+
+After a send or a `--placed`, and when an item that went home is shown, `tq sort` prints the line. It
+goes by the form of the address, because most tools have no adapter:
+
+| The address | The change says | Beside the commit message, in |
+| --- | --- | --- |
+| `…/issues/12` of the project's own repository, made by the GitHub adapter | `Closes #12` | the description |
+| `…/OWNER/NAME/issues/12` | `Closes OWNER/NAME#12` | the description |
+| `…/GROUP/PROJECT/-/issues/12`, also `work_items` | `Closes GROUP/PROJECT#12` | the description |
+| `…/browse/JRA-12` | `JRA-12` | the title |
+| `…/ENG-12/…` | `Fixes ENG-12` | the title |
+| any other address | the address | the description |
+| work in a file of the repository | nothing: the change ends the entry in the same commit | – |
+
+In all but the last two rows the tracker shows the change on the item by itself, once somebody has connected it to
+the place of the code. tq cannot see whether it is, so it says to look, and otherwise to write the
+address of the change into the item. The agent does that with its own tools. A detail has no line, and
+neither has a decision or a rule in a file, which is committed with the work it belongs to.
+
+| `changes` | What it does |
+| --- | --- |
+| `item` | the line is printed, and the texts say: when the work has an item. A change without one is fine, and nobody is asked |
+| `always` | the same, and the texts say to make an item first where the work has none. tq does not check it |
+| `off` | nothing is printed or said |
+
 ### When an item is safe
 
 A home says of itself when an item is safe in it (`Safety`), and the loop goes by that answer and
@@ -1456,10 +1558,13 @@ shows that item. One flag says how the item leaves:
 | Flag | What it does |
 | --- | --- |
 | `--done`, `--drop` | takes the item out |
-| `--send` | sends it to the home of its kind; takes `--kind`, `--owner`, `--done-when`, `--to`, `--date` |
-| `--placed PATH` | records where the agent put it, whatever its kind but a question; takes `--kind`, `--owner`, `--done-when`, `--date`; the owner is needed, and a done-when where the kind needs one; a path that looks like a file of the repository has to exist |
+| `--send` | sends it to the home of its kind; takes `--kind`, `--owner`, `--done-when`, `--to`, `--part-of`, `--date` |
+| `--under PLACE` | makes it a detail of a larger item; takes `--date` |
+| `--placed ADDRESS --detail` | records where the agent wrote the line of a detail |
+| `--placed PATH` | records where the agent put it, whatever its kind but a question; takes `--kind`, `--owner`, `--done-when`, `--part-of`, `--date`; the owner is needed, and a done-when where the kind needs one; a path that looks like a file of the repository has to exist |
 | `--answer TEXT` | a person's answer to a question; an agent adds `--owner NAME`. The item is a leftover again, with the answer on it and no kind, and is asked about once more |
 | `--undo` | brings back what `--done`, `--drop` or `--placed` took out, for 14 days, with its text and under its id |
+| `--dropped`, without an item | lists what was dropped and can be brought back |
 | `--kind K` alone | sets the kind without sorting |
 
 **What waits for a person leaves only with a person's word.** An agent that would end the waiting

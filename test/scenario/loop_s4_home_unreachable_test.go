@@ -27,7 +27,7 @@ func TestLoopS4HomeUnreachable(t *testing.T) {
 	// A clear message: which home, why, what became of the item, and what to do next.
 	a.Env(loopGhMode, loopGhOffline)
 	r := gh.send(a, "sort", id, "--send", "--kind", "task", "--owner", "ana", "--done-when", "50 runs pass").Exit(api.ExitFailure)
-	want := "error: the home of a task could not be reached: gh could not make the issue (exit 1): error connecting to api.github.com; " +
+	want := "error: the home of a task could not be reached: gh failed (exit 1): error connecting to api.github.com; " +
 		id + " stays in the buffer, marked as failed to send\n"
 	if r.Stdout != "" || !strings.HasPrefix(r.Stderr, want) || !strings.Contains(r.Stderr, brand.Cmd("sort", id, "--send")) {
 		t.Errorf("the failed send:\n%s\nwant it to say:\n%s", convDump(r), want)

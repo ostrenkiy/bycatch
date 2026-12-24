@@ -16,7 +16,9 @@ reaches the network only where a kind goes to GitHub, and then through your own 
    title and a reason.
 2. **Sort.** At the end of a turn a hook asks the session, once, about what it noted. It does
    each item, sends it home, or drops it. An item goes home only with a kind, an owner and a
-   reason; tq adds the date.
+   reason; tq adds the date. A small detail gets no entry of its own: it becomes one line under
+   the larger item it belongs to. What was dropped can be brought back for 14 days.
+   When a change settles an item later, tq says how the two name each other, such as `Closes #12`.
 3. **Brief.** The next session starts with a list of what is still unsorted, and how old it is.
 
 Every item has a kind, and every kind has a **home** that a person chose:
@@ -75,5 +77,8 @@ that uses the task tracker keeps it when `tq init` runs again; `tq init --loop` 
   verified, and known limits.
 - [docs/knowledge.md](docs/knowledge.md): where the boards, Claude docs and studies around tq are,
   what each one answers, and which are out of date.
+
+tq is free, and so is a server you run yourself, for teams too. A server that we run for you may
+cost money one day; there is none today.
 
 Apache-2.0 ([LICENSE](LICENSE)); compiled-in modules are in [THIRD_PARTY.md](THIRD_PARTY.md).
