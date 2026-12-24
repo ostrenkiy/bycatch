@@ -29,7 +29,7 @@ Every line was last checked on 2026-12-24.
 
 | State | What | The question it answers | Describes | Kept by |
 | --- | --- | --- | --- | --- |
-| **Current** | Overview: [tq: how it works and where it stands](https://claude.ai/artifact/LbPrMZkTfrT4gmT88tBzLB), 18 boards | How does tq work, who is it for, where does it stand and what comes next? [Board by board](#the-overview-board-by-board) | commit `7b8fa17`, 2026-12-23 | ostrenkiy |
+| **Current** | Overview: [tq: how it works and where it stands](https://claude.ai/artifact/LbPrMZkTfrT4gmT88tBzLB), 18 boards | How does tq work, who is it for, where does it stand and what comes next? [Board by board](#the-overview-board-by-board) | commit `7b8fa17`, 2026-12-23; boards 4, 17 and 18 brought up to date on 2026-12-24 | ostrenkiy |
 | **Current** | Master doc: [Project context layer for coding agents](https://claude.ai/artifact/SVx6spjjXPRQTfToJ21fBb) | What is tq for, what was decided and why, what is the evidence, and what is still open? | 2026-12-21, with three decisions of 2026-12-22. It still speaks of the loop as planned; the loop was built on 2026-12-22 | ostrenkiy |
 | **Current** | Study: [We linted 765 backlogs written by coding agents](../corpus/report/linted-backlogs-draft.md), a draft | How messy are the task lists that agents write to, and how often is a "likely duplicate" wrong? [How it was made](../corpus/README.md) | the run of 2026-12-15 with rules `health-3`, which `tq health` still uses | ostrenkiy |
 | **Current** | Baseline: [Context-health baseline](context-health/baseline-2026-12-22.md) | What were the numbers before the trial, and how are they taken again? | commit `bcec62c`, 2026-12-22; compared again about 2027-01-05 | ostrenkiy |
@@ -41,8 +41,8 @@ Every line was last checked on 2026-12-24.
 
 ## The overview, board by board
 
-All 18 are current, describe commit `7b8fa17`, 2026-12-23, and are kept by ostrenkiy. The work they
-led to is filed as issues 14 to 25.
+All 18 are current, describe commit `7b8fa17`, 2026-12-23, and are kept by ostrenkiy. Boards 4, 17 and
+18 were brought up to date on 2026-12-24. The work they led to is filed as issues 14 to 25.
 
 | Board | The question it answers |
 | --- | --- |

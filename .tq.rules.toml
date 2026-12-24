@@ -38,9 +38,9 @@ lifetime = "until answered"
 
 [kinds.idea]
 is = "something that might be worth doing, with nobody committed to it"
-home = "markdown"
-path = "docs/ideas.md"
+home = "github-issues"
 lifetime = "expires unless someone takes it on"
+label = "idea"
 
 [kinds.decision]
 is = "a choice that was made, with its reason"
