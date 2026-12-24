@@ -136,7 +136,7 @@ func groomCountText(n loop.Counted, applied bool) string {
 
 // groomLater passes a person's "not now" on: the count starts anew without a grooming.
 func groomLater(c *Context) error {
-	for _, other := range []string{"list", "count", "applied", "limit", "check"} {
+	for _, other := range []string{"list", "count", "applied", "limit", "check", "scheduled", "prepared", "why", "every"} {
 		if c.Has(other) {
 			return usagef("--later goes alone: it only puts the offer off")
 		}
