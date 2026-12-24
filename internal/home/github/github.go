@@ -45,6 +45,9 @@ type Home struct {
 	// the date field DayField of a new issue holds that day, counted from the item's date.
 	LookAgain int
 
+	// WaitsLabel is the label of issues that a person has to decide about, when it is set.
+	WaitsLabel string
+
 	// Run starts `gh`.
 	Run home.Runner
 

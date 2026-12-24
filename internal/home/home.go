@@ -192,6 +192,9 @@ type Told struct {
 	Text     string    `json:"text,omitempty"`      // without the title, and as Markdown where the home has it so
 	DoneWhen string    `json:"done_when,omitempty"` // where it stands apart from the text
 	Active   bool      `json:"active,omitempty"`    // somebody is at it
+	Next     bool      `json:"next,omitempty"`      // a person marked it as what comes next, where the home has such a mark
+	Waits    bool      `json:"waits,omitempty"`     // part of it is for a person to decide, where the home has such a mark
+	LookOn   time.Time `json:"look_on,omitzero"`    // the day somebody looks at it again
 	Created  time.Time `json:"created,omitzero"`
 	Updated  time.Time `json:"updated,omitzero"` // zero where the home does not know
 	Kind     string    `json:"kind,omitempty"`   // of the rules file, where the item says it
@@ -203,6 +206,15 @@ type Teller interface {
 	// Tell returns the open items, and notes on what a reader has to know about them, such as
 	// that there are more. The error, when there is one, is an *Error.
 	Tell(ctx context.Context) (items []Told, notes []string, err error)
+}
+
+// Desk is a home where changes wait for a person as well, beside the open items.
+type Desk interface {
+	Teller
+
+	// Desk returns what Tell does, and the changes that are ready for a person's yes: those that
+	// their author still works on are left out.
+	Desk(ctx context.Context) (items []Told, ready []Entry, notes []string, err error)
 }
 
 // Tail reads the last lines that a home writes under an item, such as

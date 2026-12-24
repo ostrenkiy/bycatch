@@ -668,7 +668,7 @@ also accepted before it. Every command takes `--json` and `--help`. List command
 | Command | Arguments and flags |
 | --- | --- |
 | `init` | `[--project NAME] [--only claude\|codex\|project] [--no-allow] [--join] [--loop] [--tracker] [--home KIND=HOME]… [--tasks HOME] [--decisions HOME] [--ask-first KINDS] [--remove]` |
-| `prime` | `[--limit N] [--max-tokens N]` |
+| `prime` | `[--limit N] [--max-tokens N] [--overview [--from -]]` |
 | `add` | `TITLE [--why TEXT] [--done-when TEXT]… [--priority 0-3] [--parent T] [--blocks T]… [--blocked-by T]… [--label L]… [--path P]… [--keyword K]… [--for PERSON] [--while T] [--new] [--dup-of T] [--related T]… [--kind K]` |
 | `sort` | `[B] [--done \| --drop \| --send \| --under PLACE \| --placed PATH [--detail] \| --answer TEXT \| --undo] [--dropped] [--kind K] [--owner NAME] [--to DOC] [--part-of PLACE] [--done-when TEXT] [--date DAY]` |
 | `claim` | `T \| --next [--label L]… [--ttl DURATION] [--self-check] [--max-tokens N]` |
@@ -1244,6 +1244,7 @@ waits in the buffer, and `rule`, `procedure` and `plan` are placed by the agent.
 - **A kind** has a `home`, and can have `is` (what it is, in a few words), `path` (Markdown),
   `label` (GitHub; the label has to exist), `place` (agent, in words), `needs` (today only
   `done-when`), `ask_first` ("A person's yes", below) and `lifetime`. Lifetimes are kept for later checks; nothing enforces them.
+- **`waits_label`** (GitHub) is the label of issues that a person has to decide about ("The overview", below).
 - **A kind that goes to GitHub** can also give its issues a type and a day, and gives them neither
   unless the file says so. `type = "Task"` names the type. `look_again = "30d"` writes a day into
   the date field `Look again on`, 30 days after the date of the item; it takes whole days, written
@@ -1635,6 +1636,33 @@ file and prints what to set in the app. Nothing is scheduled before a person ask
   and a finished change would have to be taken apart after the first no.
 - A grooming by hand works at any time, and the next period counts from it.
 - While the run comes by, the brief offers nothing. When it stays away for twice its period, the offer is back.
+
+### The overview
+
+Whoever hands out the work asks "what now?". `tq prime --overview` answers it (issue 35): what waits for a
+person, what they marked as next, how much is in progress. It runs only when asked. The brief at the start
+of a session stays offline and short.
+
+| Part | Where it comes from |
+| --- | --- |
+| waits: yes or no, answer | the inbox: prepared items, questions |
+| waits: merge | changes that are ready, from a home that is a `home.Desk`; drafts stay out |
+| waits: decide | tasks with the mark of the home for it: on GitHub the label that `waits_label` of the kind names |
+| waits: look again | tasks whose day has come |
+| next | the home's own mark: on GitHub the status category `planned`, to which `Todo` belongs |
+| in progress | a number. A task without a change for five days is named |
+
+- **tq ranks nothing.** Where nothing is marked, it lists up to 20 open tasks with the start of their reasons,
+  and says to suggest one with what goes wrong if it is never done. Tasks with a day that has not come stay out.
+- **A task stands in one part.** One that waits for a person is not next as well: nobody can start it.
+- **A place that cannot be read is named, with the reason, and the rest is shown.** Without any place that was
+  read, nothing is said about next and in progress: a zero would read as "none".
+- **It says when and where it was read,** because each computer may have an inbox of its own.
+- **Any other tool:** the agent brings the open tasks on stdin with `--from -`, a line of JSON for each
+  (`home.Told`). A file is not taken: `init` lets sessions run `prime` without a prompt.
+- **An option of `prime`, and no command:** it is a brief, it only reads, and the root help is full.
+
+A chat without a repository and without tq, such as the one of a Claude project, asks a thread that has both.
 
 ### Checks of the tasks in their homes
 

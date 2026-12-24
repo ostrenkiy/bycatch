@@ -16,6 +16,7 @@ const (
 	setLabel     = "label"
 	setType      = "type"
 	setLookAgain = "look_again"
+	setWaits     = "waits_label"
 )
 
 // Adapter is this home for the list (package homes).
@@ -28,12 +29,8 @@ label = "triage"
 type = "Bug"
 look_again = "14d"  # 14 days after the sort, in the date field "Look again on"`,
 	Settings: []home.Setting{
-		{Key: setLabel, Check: func(v string) (why, hint string) {
-			if strings.ContainsAny(v, "\r\n\t") || len(v) > 50 {
-				return "a label that is no label: one line of at most 50 bytes", ""
-			}
-			return "", ""
-		}},
+		{Key: setLabel, Check: isLabel},
+		{Key: setWaits, Check: isLabel},
 		{Key: setType, Check: func(v string) (why, hint string) {
 			if strings.ContainsAny(v, "\r\n\t") || len(v) > 100 {
 				return "a type that is none: it is one line of at most 100 bytes", ""
@@ -49,11 +46,18 @@ look_again = "14d"  # 14 days after the sort, in the date field "Look again on"`
 	},
 	Goes: func(home.Settings) string { return "an issue in this repository" },
 	New: func(at home.Place) home.Home {
-		return &Home{Dir: at.Root, Run: at.Run, Label: at.Set[setLabel], Type: at.Set[setType], LookAgain: days(at.Set[setLookAgain])}
+		return &Home{Dir: at.Root, Run: at.Run, Label: at.Set[setLabel], Type: at.Set[setType], LookAgain: days(at.Set[setLookAgain]), WaitsLabel: at.Set[setWaits]}
 	},
 	Together: true,
 	Program:  &home.Program{Name: Program, Called: "the GitHub command-line program (gh)"},
 	Ready:    ready,
+}
+
+func isLabel(v string) (why, hint string) {
+	if strings.ContainsAny(v, "\r\n\t") || len(v) > 50 {
+		return "a label that is no label: one line of at most 50 bytes", ""
+	}
+	return "", ""
 }
 
 // days reads a number of days as the rules file has it, "30d". The field on GitHub holds a

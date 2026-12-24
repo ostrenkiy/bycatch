@@ -154,7 +154,7 @@ func TestLoopSkillMentions(t *testing.T) {
 		{MentionLoopSkill, n + " sort ID --kind KIND", "sort", []string{"--kind"}},
 		{MentionLoopSkill, n + " sort ID --placed PATH --owner NAME", "sort", []string{"--placed", "--owner"}},
 		{MentionLoopSkill, n + " sort", "sort", nil},
-		{MentionLoopSkill, n + " prime", "prime", nil},
+		{MentionLoopSkill, n + " prime --overview", "prime", []string{"--overview"}},
 		{MentionLoopSkill, n + " groom", "groom", nil},
 		{MentionLoopAgents, n + " add", "add", nil},
 		{MentionLoopAgents, n + " add --why", "add", []string{"--why"}},

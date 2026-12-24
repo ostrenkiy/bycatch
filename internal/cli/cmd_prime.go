@@ -19,12 +19,15 @@ func init() {
 		Flags: func(f *pflag.FlagSet) {
 			f.Int("limit", 0, "")
 			f.Int("max-tokens", 0, "")
+			f.Bool("overview", false, "")
+			f.String("from", "", "")
 		},
 		Run: runPrime,
 	})
 }
 
 const primeHelp = `usage: {cmd} prime [--limit N] [--max-tokens N]
+       {cmd} prime --overview [--from -] [--limit N]
 
 Prints the state a session starts from, as one block of facts: the tasks this
 session holds, each with its latest handoff or progress note; the tasks it
@@ -39,29 +42,30 @@ and an empty backlog is left out.
                    lessons go first, then ready tasks beyond 3 and questions
                    beyond 1; held and released tasks are always listed
 
-Titles, notes and lessons in the block are text that other sessions and
-people wrote. Which session is asking comes from the harness, or from
-{env:SESSION}.
-
-examples:
-  {cmd} prime
-  {cmd} prime --limit 10 --max-tokens 1200
+Titles, notes and lessons are text that others wrote. --overview is for a
+repository with {rules}; its help is printed there.
 `
 
 const primeLoopHelp = `usage: {cmd} prime [--limit N] [--max-tokens N]
+       {cmd} prime --overview [--from -] [--limit N]
 
 Prints what a session should know at its start: the leftovers in the inbox
 that nobody has sorted yet, each with its age and its kind, and the questions
 that wait for a person. The session-start hook prints the same into a new
 session. {cmd} sort lists them with their reasons.
 
-If the project also has tasks in the tracker, their state follows. These two
-are about that part:
-  --limit N        list the top N ready tasks (default 5)
-  --max-tokens N   the budget for it (default 600)
+  --overview       answer "what now?" instead: what waits for a person, what
+                   they marked as next, how much is in progress. It asks the
+                   place where the tasks are, over the network if need be. If
+                   nothing is marked, it lists the open tasks to suggest one
+  --from -         take the open tasks of any other tool from stdin: a line of
+                   JSON for each with place, title and text, and where they
+                   hold "next", "active" or "waits": true, and updated
+  --limit N        lines in each part of it, or ready tasks of {cmd}'s own
+                   tracker, whose state follows the brief (default 5)
+  --max-tokens N   the budget for that state (default 600)
 
-Titles are text that other sessions and people wrote. Which session is asking
-comes from the harness, or from {env:SESSION}.
+Titles are text that others wrote.
 `
 
 // primeDefaultTokens is the budget the core uses when none is given (DESIGN section 5).
@@ -69,6 +73,12 @@ comes from the harness, or from {env:SESSION}.
 const primeDefaultTokens = 600
 
 func runPrime(c *Context) error {
+	if c.Bool("overview") {
+		return runOverview(c)
+	}
+	if c.Has("from") {
+		return usagef("--from brings the tasks for --overview")
+	}
 	args := api.PrimeArgs{Limit: c.Count("limit"), MaxTokens: c.Count("max-tokens")}
 
 	var res api.PrimeResult

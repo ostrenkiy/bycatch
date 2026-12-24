@@ -8,6 +8,11 @@ has to be there before the version is tagged.
 - **Your agent can ask before it files something.** `tq init --ask-first task,idea` switches it on, `all` for
   every kind. The agent prepares the items, you say yes or no to one or to all of them, and what waits for
   you no longer looks unsorted. `tq sort ID --ask` does it for a single item.
+- **Ask "what now?"** and your agent runs `tq prime --overview`: what waits for you, what you marked as next in
+  your tracker, and how much is in progress. If nothing is marked, it suggests one task and says why. It reads
+  Markdown files and GitHub Issues; for another tool your agent brings the list. On GitHub, next is the status
+  `Todo`. To list issues with a label as waiting for you, add `waits_label = "needs-decision"` to the kind in
+  `.tq.rules.toml`, after tq is updated on every computer.
 - **Copy your inbox before you update; this version changes how it is stored.** With a server of your own,
   update the server first and then every computer. Add `ask_first` to `.tq.rules.toml` only after that: an
   older tq refuses a file with it.
