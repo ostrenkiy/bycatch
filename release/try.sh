@@ -89,8 +89,8 @@ note
 run tq prime
 has "1 unsorted"
 run tq sort B-1 --send --owner ana --done-when "50 runs pass"
-has "docs/tasks.md"
-run cat docs/tasks.md
+has "docs/tasks/"
+run cat docs/tasks/*.md
 has "Fix the login test"
 run tq prime
 has "0 unsorted"
