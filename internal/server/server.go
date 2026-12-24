@@ -26,6 +26,7 @@ import (
 
 	"github.com/ostrenkiy/tq/internal/api"
 	"github.com/ostrenkiy/tq/internal/brand"
+	"github.com/ostrenkiy/tq/internal/inbox"
 	"github.com/ostrenkiy/tq/internal/project"
 )
 
@@ -59,7 +60,7 @@ type Options struct {
 	AllowQuery bool
 
 	// Inbox answers the operations of the inbox of leftovers, which lies beside the
-	// tracker. nil is a server without one.
+	// tracker. nil is a server that does not share it, and says so.
 	Inbox Inbox
 }
 
@@ -254,6 +255,10 @@ func (h *handler) operation(w http.ResponseWriter, r *http.Request) {
 	d := h.d
 	if h.inbox != nil && h.inbox.Has(op) {
 		d = h.inbox
+	} else if h.inbox == nil && inbox.Is(op) {
+		writeError(w, StatusFor(api.CodeRefused), api.Errorf(api.CodeRefused, "this server does not share the inbox of leftovers").
+			Hint("whoever runs the server can turn that on: %s", brand.Cmd("serve", "--inbox")))
+		return
 	} else if !h.ops[op] {
 		writeError(w, http.StatusBadRequest, api.Errorf(api.CodeUsage, "this server has no operation %q", op).
 			Hint("the client may be newer than the server: compare %s on both", brand.Cmd("version")))

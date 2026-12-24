@@ -458,13 +458,17 @@ func TestHookStopWhereTheLoopIsOff(t *testing.T) {
 	if r := lost.run("hook", "stop", "--harness", "claude-code"); r.Code != api.ExitOK || r.Stdout != "" || r.Stderr != "" {
 		t.Errorf("outside any project: exit %d, stdout %q, stderr %q", r.Code, r.Stdout, r.Stderr)
 	}
-	// With a server configured the loop is off.
+	// With a server the end of a turn looks at that one's inbox, and only for a session that
+	// noted something there. What is in the file of this machine is not looked at.
 	served := sortCLI(t)
 	sortOK(t, served, "add", "One", "--why", "x")
 	served.Env[project.EnvServer], served.Env[project.EnvToken] = "https://tracker.example.test", "a-token"
 	served.Stdin = leftHookInput(t, served, nil)
 	if r := served.run("hook", "stop", "--harness", "claude-code"); r.Code != api.ExitOK || r.Stdout != "" || r.Stderr != "" {
 		t.Errorf("with a server: exit %d, stdout %q, stderr %q", r.Code, r.Stdout, r.Stderr)
+	}
+	if len(served.Fake.Calls) != 0 {
+		t.Errorf("the server was asked: %+v", served.Fake.Calls)
 	}
 }
 

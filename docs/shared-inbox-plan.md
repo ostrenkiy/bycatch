@@ -7,11 +7,11 @@ below are the agent's, unless a line says otherwise.
 
 ## Status
 
-Steps 1 and 2 are built (2026-12-24), on top of the fix of
+Steps 1 to 3 are built (2026-12-24), on top of the fix of
 [issue 14](https://github.com/ostrenkiy/tq/issues/14). What was chosen on the way is in
-`DECISIONS.md`, under "One item, one entry" and "The inbox on a server". Step 3 is next: before it,
-no command uses the inbox of a server. This repository keeps its local inbox until the trial ends,
-about 2027-01-05: build and test in scratch repositories, with `TQ_DATA_DIR` in a scratch folder.
+`DECISIONS.md`: "One item, one entry", "The inbox on a server" and "The commands on a shared inbox".
+Step 4 is next. This repository keeps its local inbox until the trial ends, about 2027-01-05: build
+and test in scratch repositories, with `TQ_DATA_DIR` in a scratch folder.
 
 ## For every home, not for this repository
 
@@ -33,8 +33,7 @@ Each step is one pull request. Steps 1 to 3 need no server on the internet.
    clear error, and nothing falls back to the tracker. An agent that puts an item into a tool itself
    can reserve it first (below).
 4. **Make the GitHub adapter work in a cloud session**, where only REST through `gh api` is allowed
-   ([issue 36](https://github.com/ostrenkiy/tq/issues/36),
-   [issue 31](https://github.com/ostrenkiy/tq/issues/31)).
+   ([issue 36](https://github.com/ostrenkiy/tq/issues/36)).
 5. **Write the guide and try it for real.** The owner chooses first where the server runs.
 
 ## Step 1: the contract
@@ -71,9 +70,8 @@ Release(ctx context.Context, id int64, holder string) error
   seconds for its questions and 30 for making the issue. The caller gives the time, so a home that
   needs longer can have it.
 - **An agent that places an item itself needs one too.** Otherwise two sessions can both create the
-  same ticket, since tq hears of it only afterwards, through `--placed`. The contract is enough for
-  it. Step 3 adds the command: it reserves the item for the session, for some minutes, and
-  `--placed` from that session ends the reservation. Its name and its time are still open.
+  same ticket, since tq hears of it only afterwards, through `--placed`. So `--send` for such a home
+  reserves the item for the session, for 15 minutes, and `--placed` ends the reservation.
 - The buffer's own clock decides, so over HTTP it is the server's: two machines can disagree about
   the time. The time an item was noted stays the sender's.
 
@@ -120,13 +118,9 @@ Beside the contract:
 
 ## Before people share an inbox
 
-- [ ] **Invisible Hangul letters no longer reach an agent unescaped.** Some of them pass the output
-  sanitiser (`internal/cli/sanitize.go`), so a title can carry text that a person does not see and
-  an agent reads. In a local inbox the notes are a person's own. In a shared one they come from
-  everybody with a key, and the brief puts them into other people's sessions. `PROBLEMS.md` lists
-  the conjoining vowels and finals; the fix has to look at the Hangul fillers as well. It is work of
-  its own, [issue 47](https://github.com/ostrenkiy/tq/issues/47), not a step of this plan, and has
-  to be merged before step 5.
+- [x] **Invisible Hangul letters no longer reach an agent unescaped**
+  ([issue 47](https://github.com/ostrenkiy/tq/issues/47)). They could carry text that a person does
+  not see and an agent reads, and in a shared inbox the notes come from everybody with a key.
 
 ## Known limits, to settle in a later step
 
@@ -134,9 +128,10 @@ Beside the contract:
   still in the inbox, and a second send makes a second entry. The GitHub home can find its own issue
   after a lost answer; the Markdown home cannot. Step 3 should at least say that an earlier send
   never reported back.
-- **An agent has to ask for its reservation.** If it creates a ticket without one, tq cannot stop a
-  second session from doing the same. The skill has to say so.
+- **An agent can still go around the reservation**, by making a ticket without `tq sort --send`.
 - **A lost answer to `Ask`** is not repeated: the items are marked as asked, and that session is not
   asked about them. The brief still lists them.
-- **A note that waits for the network has no number** (step 3): the server gives out B-1, B-2 and so
-  on, so `tq add` cannot print one while it is offline.
+- **A note that waits for the network has no number**: the server gives out B-1, B-2 and so on, so
+  `tq add` says that the note gets one later.
+- **An entry that was lost together with its machine**, such as a cloud session's that was never
+  committed, does not come back by itself. Nobody else can tell that it is gone.

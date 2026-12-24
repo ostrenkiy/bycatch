@@ -119,12 +119,6 @@ func initNew(dir string) bool {
 	return os.IsNotExist(err)
 }
 
-// initGetsInbox is the rule for a new repository whose person named neither the inbox nor
-// the tracker: it gets the inbox. With a server it gets the tracker for as long as the
-// inbox is off there (LoopAt), since a rules file would then switch on nothing. When the
-// inbox works with a server, this is the line to change.
-func initGetsInbox(server string) bool { return server == "" }
-
 // initInstall sets the directory up and then makes sure its backlog can be opened.
 // join is the person's word that a backlog which belongs to other repositories is this
 // one's as well; tracker, that a new repository is to have the tracker.
@@ -147,7 +141,7 @@ func initInstall(c *Context, opts setup.Options, choices []rules.Choice, join, t
 				brand.Cmd("sort"), brand.RulesFile(), brand.Cmd("init", "--tracker"))
 	}
 	fresh := initNew(c.Dir)
-	if fresh && !tracker && initGetsInbox(pre.Server) {
+	if fresh && !tracker {
 		opts.Loop = true
 	}
 	opts.Root = c.Dir
@@ -212,15 +206,17 @@ func initInstall(c *Context, opts setup.Options, choices []rules.Choice, join, t
 	// Whoever did not ask for the tracker is told that this is what the repository has.
 	switch {
 	case tracker || opts.Loop || rules.Exists(c.Dir):
-	case fresh: // initGetsInbox said no
-		res.Next = append(res.Next, fmt.Sprintf(
-			"This repository was set up with the task tracker, because %s is set and the inbox for leftovers does not work with a server yet.", project.EnvServer))
-	case pre.Server == "":
+	default:
 		res.Next = append(res.Next, fmt.Sprintf(
 			"This repository uses the task tracker, and that was not changed. `%s` gives it the inbox for leftovers instead.", brand.Cmd("init", "--loop")))
 	}
 
 	if rules.Exists(c.Dir) {
+		if pre.Server != "" {
+			res.Next = append(res.Next, fmt.Sprintf(
+				"The inbox of this repository is on the server that %s names. Whoever runs that server has to share it: `%s`.",
+				project.EnvServer, brand.Cmd("serve", "--inbox")))
+		}
 		res.Homes = initHomesResult(c, choices, report)
 		res.Next = append(res.Next, initGitHub(c, choices)...)
 	}

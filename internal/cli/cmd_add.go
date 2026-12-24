@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"errors"
 	"strings"
 
 	"github.com/spf13/pflag"
@@ -8,6 +9,7 @@ import (
 	"github.com/ostrenkiy/tq/internal/api"
 	"github.com/ostrenkiy/tq/internal/brand"
 	"github.com/ostrenkiy/tq/internal/home"
+	"github.com/ostrenkiy/tq/internal/inbox"
 	"github.com/ostrenkiy/tq/internal/loop"
 )
 
@@ -182,6 +184,10 @@ func addLeftover(c *Context, l *loop.Loop) error {
 		return err
 	}
 	e, err := l.Note(c.Context(), args)
+	var waits *inbox.WaitingError
+	if errors.As(err, &waits) {
+		return addWaits(c, args, waits)
+	}
 	if err != nil {
 		return err
 	}
@@ -197,5 +203,23 @@ func addLeftover(c *Context, l *loop.Loop) error {
 		c.Printf("+ %s noted, unsorted\n", e.Ref)
 	}
 	c.Hints(e.Hints)
+	return nil
+}
+
+// addWaits reports a note that could not reach the server and is kept on this machine. The
+// command has done what it can, so it does not fail: a session that notes something and
+// goes on has lost nothing.
+func addWaits(c *Context, args loop.NoteArgs, waits *inbox.WaitingError) error {
+	why := readPlain(api.AsError(waits.Cause).Message)
+	if c.JSON {
+		return c.PrintJSON(struct {
+			Waiting bool   `json:"waiting_here"`
+			Title   string `json:"title"`
+			Reason  string `json:"reason"`
+		}{true, strings.TrimSpace(args.Title), why})
+	}
+	c.Printf("+ noted on this machine only: %s\n", why)
+	c.Printf("  the next %s command here that reaches the server sends it, and it gets its id then\n", brand.Name)
+	c.Printf("  if this machine is thrown away before that, as a cloud session's is, the note goes with it\n")
 	return nil
 }
