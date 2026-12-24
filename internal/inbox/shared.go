@@ -55,7 +55,8 @@ func short(s string) string {
 }
 
 // Shared returns the inbox of a project on a server, with what this machine keeps in dir.
-// Nothing is written or sent before the first call.
+// Nothing is written or sent before the first call. Without a dir nothing is kept here: a
+// note that cannot be sent is an error, and no entry in a file is looked for.
 func Shared(line Caller, dir string) buffer.Buffer {
 	return &shared{Buffer: New(line), dir: dir}
 }
@@ -77,8 +78,14 @@ func unavailable(err error) bool {
 	return errors.As(err, &e) && e.Code == api.CodeUnavailable
 }
 
+// errNoDir is why nothing can be kept on a machine without a data directory.
+var errNoDir = errors.New("there is no data directory")
+
 // write puts a file into the directory, whole or not at all.
 func (s *shared) write(name string, data []byte) error {
+	if s.dir == "" {
+		return errNoDir
+	}
 	path := filepath.Join(s.dir, filepath.FromSlash(name))
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
@@ -100,6 +107,9 @@ func (s *shared) write(name string, data []byte) error {
 
 // waiting lists the notes that wait, oldest first.
 func (s *shared) waiting() []string {
+	if s.dir == "" {
+		return nil
+	}
 	entries, err := os.ReadDir(filepath.Join(s.dir, "waiting"))
 	if err != nil {
 		return nil
@@ -186,7 +196,9 @@ func (s *shared) markPath(session string) string {
 func (s *shared) mark(session string) error { return s.write("noted/"+short(session), nil) }
 
 // unmark takes the mark away and reports whether it was there: of several hooks one gets it.
-func (s *shared) unmark(session string) bool { return os.Remove(s.markPath(session)) == nil }
+func (s *shared) unmark(session string) bool {
+	return s.dir != "" && os.Remove(s.markPath(session)) == nil
+}
 
 // ---------------------------------------------------------------------------------------
 // buffer.Buffer
@@ -271,7 +283,7 @@ func (s *shared) Kept(ctx context.Context) ([]buffer.Kept, error) {
 // Ask implements buffer.Buffer. It asks the server only when the session has noted something
 // on this machine since it was asked last: this runs at the end of every turn.
 func (s *shared) Ask(ctx context.Context, session string, min int, at time.Time) ([]buffer.Item, error) {
-	if !s.unmark(session) {
+	if !s.unmark(session) && s.dir != "" { // without a place for marks nobody knows
 		return nil, nil
 	}
 	items, err := run(s, ctx, func() ([]buffer.Item, error) { return s.Buffer.Ask(ctx, session, min, at) })
@@ -297,7 +309,7 @@ type kept struct {
 // lay keeps the trace of an item here and returns the mark for it. Without a place to keep it
 // the item has none, and then nobody can tell what becomes of its entry.
 func (s *shared) lay(item int64, trace string) string {
-	if trace == "" {
+	if trace == "" || s.dir == "" {
 		return ""
 	}
 	s.sweep()
@@ -315,7 +327,7 @@ func (s *shared) lay(item int64, trace string) string {
 // pick returns the trace that belongs to a mark of this machine, and nothing for any other
 // text. A mark is letters and digits only, so it names no file but one of ours.
 func (s *shared) pick(item int64, mark string) string {
-	if len(mark) != len(rand.Text()) || strings.Trim(mark, "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567") != "" {
+	if s.dir == "" || len(mark) != len(rand.Text()) || strings.Trim(mark, "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567") != "" {
 		return ""
 	}
 	data, err := os.ReadFile(filepath.Join(s.dir, "traces", mark))

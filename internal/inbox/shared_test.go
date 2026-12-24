@@ -286,3 +286,40 @@ func TestNobodyElseSaysWhichFilesAreOpened(t *testing.T) {
 		}
 	}
 }
+
+// A sandbox may have no place for files at all. Then nothing is written, not even where the
+// command runs; a note that cannot be sent is an error, and no trace from the server is taken.
+func TestWithoutAPlaceForFiles(t *testing.T) {
+	t.Chdir(t.TempDir())
+	ctx := context.Background()
+	hub := newHub(t)
+	server, b := New(&wire{hub: hub}), Shared(&wire{hub: hub}, "")
+	for i, who := range []buffer.Buffer{server, b} {
+		it, err := who.Add(ctx, note([]string{"theirs", "mine"}[i], "s1"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := who.Sort(ctx, it.ID, buffer.Sorting{Outcome: buffer.Sent, At: buffertest.Start, Keep: buffertest.Start.Add(time.Hour), Trace: `{"file":"x","dir":"/somewhere"}`}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if copies, err := b.Kept(ctx); err != nil || len(copies) != 2 || copies[0].Trace != "" || copies[1].Trace != "" {
+		t.Errorf("copies: %+v, %v", copies, err)
+	}
+	if copies, err := server.Kept(ctx); err != nil || copies[1].Trace != "" {
+		t.Errorf("the server was told a path: %+v, %v", copies, err)
+	}
+
+	// Nobody knows whether the session noted something, so the server is asked.
+	b.Add(ctx, note("three", "s1"))
+	if asked, err := b.Ask(ctx, "s1", 1, buffertest.Start); err != nil || len(asked) != 1 {
+		t.Errorf("asked about %+v, %v", asked, err)
+	}
+	var waits *WaitingError
+	if _, err := Shared(&wire{hub: hub, cut: true}, "").Add(ctx, note("four", "s1")); err == nil || errors.As(err, &waits) || !strings.Contains(err.Error(), "not noted") {
+		t.Errorf("a note without a server: %v", err)
+	}
+	if entries, err := os.ReadDir("."); err != nil || len(entries) != 0 {
+		t.Errorf("files in the working directory: %v, %v", entries, err)
+	}
+}

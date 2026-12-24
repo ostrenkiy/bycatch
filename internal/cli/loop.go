@@ -81,11 +81,11 @@ func (c *Context) loopBuffer(cfg *project.Config) (buffer.Buffer, error) {
 	if h, ok := line.(*client.HTTP); ok {
 		h.SetTimeout(inboxTimeout)
 	}
-	if cfg.DataDir == "" {
-		// No place on this machine for a note that has to wait: then it fails instead.
-		return inbox.New(line), nil
+	dir := "" // no place on this machine for a note that has to wait: then it fails instead
+	if cfg.DataDir != "" {
+		dir = inbox.Dir(project.StoreDir(cfg.DataDir, cfg.Project), cfg.Server)
 	}
-	return inbox.Shared(line, inbox.Dir(project.StoreDir(cfg.DataDir, cfg.Project), cfg.Server)), nil
+	return inbox.Shared(line, dir), nil
 }
 
 // loopBufferPath is where a project's buffer lies: beside its store.
