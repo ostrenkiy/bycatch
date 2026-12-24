@@ -52,13 +52,9 @@ func TestFromHomeChecks(t *testing.T) {
 
 // What was not read is not clean. It costs nothing and earns nothing.
 func TestFromHomeSaysWhatWasNotRead(t *testing.T) {
-	told := []home.Told{{Entry: home.Entry{Title: "Pay the bill", Pointer: "x:1"}}}
-	for updated, want := range map[bool]string{false: "stalled broken-link priority-pile-up ", true: "broken-link priority-pile-up "} {
-		now := time.Date(2026, 12, 24, 0, 0, 0, 0, time.UTC)
-		told[0].Created = now
-		if updated {
-			told[0].Updated = now
-		}
+	now := time.Date(2026, 12, 24, 0, 0, 0, 0, time.UTC)
+	for updated, want := range map[time.Time]string{{}: "stalled broken-link priority-pile-up ", now: "broken-link priority-pile-up "} {
+		told := []home.Told{{Entry: home.Entry{Title: "Pay the bill", Pointer: "x:1"}, Created: now, Updated: updated}}
 		rep, err := Check(context.Background(), FromHome("h", "p", told, nil), Options{Now: now})
 		if err != nil {
 			t.Fatal(err)
@@ -73,7 +69,7 @@ func TestFromHomeSaysWhatWasNotRead(t *testing.T) {
 			}
 		}
 		if got != want {
-			t.Errorf("not checked: %q, want %q", got, want)
+			t.Errorf("updated %v: not checked: %q, want %q", updated, got, want)
 		}
 	}
 }
