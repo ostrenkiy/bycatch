@@ -162,6 +162,9 @@ Linux on comparable hardware.
 
 ## Health check: open
 
+The work on the check and on its score is [issue 22](https://github.com/ostrenkiy/tq/issues/22).
+Here stands what is known not to work.
+
 **Beads is read from its committed file, not through `bd`.** The brief asks for an adapter
 "if it can read through the `bd` command line". Checked against Beads 1.4.0 on 2026-12-14
 (sources, not a run): the data lives in a Dolt database under `.beads/embeddeddolt/`, which
