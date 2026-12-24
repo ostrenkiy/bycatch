@@ -76,19 +76,9 @@ func (h *Home) Send(ctx context.Context, it home.Item) (home.Pointer, error) {
 	if err := home.Reachable(ctx); err != nil {
 		return "", err
 	}
-	bin := h.bin
-	if bin == "" {
-		bin = "gh"
-	}
-	path, err := exec.LookPath(bin)
+	gh, err := h.program()
 	if err != nil {
-		return "", home.Unreached("the GitHub command-line program (%s) is not installed, or not on PATH", bin).
-			Hint("install it from https://cli.github.com, sign in with `gh auth login`, then send the item again")
-	}
-
-	gh := program{path: path, dir: h.Dir, timeout: h.Timeout}
-	if gh.timeout <= 0 {
-		gh.timeout = DefaultTimeout
+		return "", err
 	}
 	return h.create(ctx, gh, it)
 }
@@ -191,7 +181,7 @@ func failure(runErr error, stderr string) *home.Error {
 		return with(home.Unreached("gh finds no GitHub repository for this directory")).
 			Hint("the repository needs a remote on GitHub; `gh repo view` shows what gh sees")
 	}
-	return with(home.Unreached("gh could not make the issue (exit %d)", exit))
+	return with(home.Unreached("gh failed (exit %d)", exit))
 }
 
 func contains(s string, any ...string) bool {

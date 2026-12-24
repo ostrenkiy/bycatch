@@ -177,7 +177,7 @@ func Install(opts Options) (api.InitResult, error) {
 		r.loop = loop
 		skill, block := SkillText(), AgentsBlock()
 		if loop {
-			skill, block = LoopSkillText(), LoopAgentsBlock()
+			skill, block = loopSkillFor(r.rules), LoopAgentsBlock()
 		}
 		if r.set[Claude] {
 			r.planOwned(claudeSkillPath(), skill, "")
@@ -256,6 +256,7 @@ type run struct {
 	changes     []change
 	held        map[string]string // files reached through a followed link, and the path that led there
 	loop        bool              // the repository is on the loop after this run
+	rules       *rules.Rules      // its rules then; nil when they cannot be read
 	sortAllowed bool              // the Claude Code settings of the repository let `sort` run without a prompt
 	allowLeft   bool              // --no-allow met allow entries of an earlier run in the Claude Code settings
 	store       string            // the store directory to create, when it is not there yet
@@ -676,12 +677,17 @@ func (r *run) planOwned(p, content, note string) {
 
 // planRulesFile reports whether the repository is on the loop after this run, and with
 // Options.Loop plans the rules file that puts it there. The file is the repository's to
-// change, so one that exists is never rewritten, and nothing is read from it here: its
-// presence is the switch, for init as for every command.
+// change, so one that exists is never rewritten. Its presence is the switch, for init as for
+// every command; what it says decides only how the skill is worded (run.rules).
 func (r *run) planRulesFile() (loop bool) {
 	p := brand.RulesFile()
 	if !r.opts.Loop && len(r.opts.Homes) == 0 {
-		return r.err == nil && r.there(p)
+		if r.err != nil || !r.there(p) {
+			return false
+		}
+		// One that cannot be read is reported by every other command.
+		r.rules, _ = rules.Load(r.dir)
+		return true
 	}
 	f := r.open(p, owned)
 	switch {
@@ -693,6 +699,7 @@ func (r *run) planRulesFile() (loop bool) {
 		return false
 	case f.exists:
 		r.planHomes(f)
+		r.rules, _ = rules.Parse(string(f.data), p)
 		return true
 	}
 	filled, err := rules.Fill(RulesFileText(), p, r.opts.Homes)
@@ -700,6 +707,7 @@ func (r *run) planRulesFile() (loop bool) {
 		r.fail(err)
 		return false
 	}
+	r.rules, _ = rules.Parse(filled.Text, p)
 	r.write(f, []byte(filled.Text), fmt.Sprintf(
 		"puts this repository on the loop: `%s` notes a leftover and `%s` sends it home. It names the kinds of item and where each goes; change it to fit",
 		brand.Cmd("add"), brand.Cmd("sort")))

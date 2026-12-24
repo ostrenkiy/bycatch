@@ -19,6 +19,9 @@ import (
 type Handoff struct {
 	Place  string `json:"place"`  // the tool, in the words of the rules file
 	Record string `json:"record"` // the command that records where the item went
+
+	// Line is what to add at the place, for a detail.
+	Line string `json:"line,omitempty"`
 }
 
 // Undecided says that kinds have no home yet.

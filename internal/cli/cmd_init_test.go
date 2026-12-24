@@ -813,7 +813,7 @@ left for a person:
 // repository, and in one that is set up already whatever it uses. A case names the files
 // that are there before; a person's first command afterwards shows what the repository has.
 func TestInitChoosesTheInboxForANewRepository(t *testing.T) {
-	ownRules := "[kinds.task]\nhome = \"agent\"\n"
+	ownRules := "[weight]\ndetails = \"quiet\"\n[kinds.task]\nhome = \"agent\"\n"
 	tests := []struct {
 		name      string
 		files     map[string]string

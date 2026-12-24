@@ -409,6 +409,13 @@ where Windows gives the zone's name in a language other than English; that was n
 The build machine, on Georgian time, does not have it (0.6 ms). To close: a TOML library that
 asks for the zone when it needs it, or the name added to Go's table.
 
+### The three weights
+
+- **A program that writes back an old description can still wipe a detail.** Tried on github.com on
+  2026-12-24 with issue 73: details arrived, three sessions at once lost none, and a change that
+  somebody else made between tq's read and its write was put back. But whoever reads a description,
+  waits, and then writes it back whole takes out what came in between, and tq is gone by then.
+
 ## Solved along the way
 
 **The scenario tests took five to more than ten minutes on `windows-latest`** and under two

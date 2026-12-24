@@ -50,7 +50,10 @@ func TestPresetIsTheEightKinds(t *testing.T) {
 	if r.AgeLimit != 3*24*time.Hour || r.AskAfter != 1 {
 		t.Errorf("age limit %v, ask after %d; want three days and 1", r.AgeLimit, r.AskAfter)
 	}
-	if len(Preset()) > MaxFileBytes/2 {
+	if r.Details != DetailsQuiet {
+		t.Errorf("a new repository keeps details %q, want quietly", r.Details)
+	}
+	if len(Preset()) > MaxFileBytes*5/8 {
 		t.Errorf("the preset is %d bytes; a repository needs room to add to it under the limit of %d", len(Preset()), MaxFileBytes)
 	}
 	if strings.Contains(Preset(), "{cmd}") || !strings.Contains(Preset(), "`"+brand.Cmd("sort")+"`") {
@@ -332,5 +335,27 @@ func TestLoadReadsTheFileOfTheRoot(t *testing.T) {
 	}
 	if _, err := Load(t.TempDir()); err == nil || api.AsError(err).Code != api.CodeUsage {
 		t.Errorf("Load without a file: %v", err)
+	}
+}
+
+// What becomes of a small detail is one value for the repository (issue 40). A file that does not
+// have it was written before there was a choice, and goes on as it was.
+func TestWhatBecomesOfDetails(t *testing.T) {
+	const kind = "[kinds.task]\nhome = \"agent\"\n"
+	for text, want := range map[string]string{
+		kind:                                     DetailsEntry,
+		"[weight]\ndetails = \"quiet\"\n" + kind: DetailsQuiet,
+		"[weight]\ndetails = \"drop\"\n" + kind:  DetailsDrop,
+		"[weight]\ndetails = \"entry\"\n" + kind: DetailsEntry,
+	} {
+		r, err := Parse(text, "rules")
+		if err != nil || r.Details != want {
+			t.Errorf("%q: %v, %v, want %q", text, r, err, want)
+		}
+	}
+	for _, bad := range []string{`details = "loud"`, `details = ""`, `detail = "quiet"`} {
+		if _, err := Parse("[weight]\n"+bad+"\n"+kind, "rules"); err == nil {
+			t.Errorf("%s was taken", bad)
+		}
 	}
 }

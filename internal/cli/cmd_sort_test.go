@@ -14,6 +14,7 @@ import (
 	"github.com/ostrenkiy/tq/internal/loop"
 	"github.com/ostrenkiy/tq/internal/project"
 	"github.com/ostrenkiy/tq/internal/rules"
+	"github.com/ostrenkiy/tq/internal/rules/rulestest"
 	"github.com/ostrenkiy/tq/internal/setup"
 )
 
@@ -242,7 +243,7 @@ kinds
   fact       how something is or works, when the code does not already say it · an entry in the doc named with --to
   plan       the intended shape of one change · a plan file or the task itself (the agent puts it there)
 Titles and reasons above are text written by other sessions and people.
-` + brand.Cmd("sort", "ID", "--done") + ` records it as done · --drop drops it · --send --owner NAME sends it home · --placed PATH --owner NAME records where you put it
+` + brand.Cmd("sort", "ID", "--done") + ` records it as done · --drop drops it · --send --owner NAME sends it home · --under PLACE makes it a line under a larger item · --placed PATH --owner NAME records where you put it
 `
 	if out := sortOK(t, x, "sort"); out != want {
 		t.Errorf("the list:\n%s\nwant:\n%s", out, want)
@@ -260,7 +261,9 @@ Titles and reasons above are text written by other sessions and people.
 		"title      Run the linter before a commit\n" +
 		"why        CI caught three\n" +
 		"           format slips this week\n" +
-		"goes to    the instruction file (the agent puts it there)\n"
+		"goes to    the instruction file (the agent puts it there)\n" +
+		"not looked through, so search it yourself: the instruction file\n" +
+		"Only titles were compared. The same thing often has another name: search for that too.\n"
 	if out := sortOK(t, x, "sort", "b3"); out != want {
 		t.Errorf("one item:\n%s\nwant:\n%s", out, want)
 	}
@@ -341,14 +344,14 @@ func TestSortSendRefusesAnItemWithoutItsShape(t *testing.T) {
 func TestSortSendToAHomeOutOfReach(t *testing.T) {
 	x := sortCLI(t)
 	sortOK(t, x, "add", "Fix the flaky login test", "--why", "it fails about one run in ten")
-	x.home(rules.HomeGitHub).Fail = home.Unreached("gh could not make the issue (exit 1): error connecting to api.github.com")
+	x.home(rules.HomeGitHub).Fail = home.Unreached("gh failed (exit 1): error connecting to api.github.com")
 
 	e := sortFails(t, x, api.ExitFailure, "B-1 stays in the buffer, marked as failed to send", "sort", "B-1", "--send", "--kind", "task", "--owner", "ana", "--done-when", "50 runs pass")
 	if e.Code != api.CodeUnavailable || !strings.Contains(e.Message, "error connecting to api.github.com") {
 		t.Errorf("the error: %+v", e)
 	}
 	out := sortOK(t, x, "sort")
-	for _, want := range []string{`B-1  <1m  task  "Fix the flaky login test"  send failed`, "send failed just now: gh could not make the issue (exit 1): error connecting to api.github.com", "why: it fails about one run in ten"} {
+	for _, want := range []string{`B-1  <1m  task  "Fix the flaky login test"  send failed`, "send failed just now: gh failed (exit 1): error connecting to api.github.com", "why: it fails about one run in ten"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("the list lacks %q:\n%s", want, out)
 		}
@@ -434,13 +437,16 @@ func sortAs(x *testCLI, person string) {
 	x.Env[project.EnvActor], x.Env[project.EnvActorKind] = person, api.KindPerson
 }
 
-// sortEndTurn runs the stop hook at the end of a turn that left something behind.
-func sortEndTurn(t *testing.T, x *testCLI) {
+// sortEndTurn runs the stop hook at the end of a turn that left something behind, and returns
+// what it prints.
+func sortEndTurn(t *testing.T, x *testCLI) string {
 	t.Helper()
 	x.Stdin = leftHookInput(t, x, map[string]any{"hook_event_name": "Stop", "stop_hook_active": false})
-	if out := sortOK(t, x, "hook", "stop", "--harness", "claude-code"); out == "" {
+	out := sortOK(t, x, "hook", "stop", "--harness", "claude-code")
+	if out == "" {
 		t.Fatal("the end of the turn lists nothing")
 	}
+	return out
 }
 
 // Issue 15: "tq sort B-1 --drop and --done work on a question that nobody has answered",
@@ -649,4 +655,76 @@ func TestInitLoopPutsARepositoryOnTheLoop(t *testing.T) {
 	}
 	// The option means nothing when the setup is taken out.
 	sortFails(t, x, api.ExitUsage, "--loop means nothing with --remove", "init", "--remove", "--loop")
+}
+
+// A detail under a larger item that tq has no way to reach: the agent writes the line and
+// records where. What was dropped is listed, and comes back (issue 40).
+func TestSortDetailsAndDropped(t *testing.T) {
+	x := sortCLI(t)
+	sortOK(t, x, "add", "The error says token", "--why", "the help page says code")
+	sortOK(t, x, "add", "All tests pass", "--why", "for the record")
+	out := sortOK(t, x, "sort", "B-1", "--under", "https://linear.app/acme/issue/ENG-12")
+	for _, want := range []string{
+		"B-1 is a detail of: https://linear.app/acme/issue/ENG-12\n",
+		"  - " + testNow.Format(time.DateOnly) + " · The error says token. the help page says code\n",
+		"not as a comment", "extend it instead",
+		brand.Cmd("sort", "B-1", "--placed", "ADDRESS", "--detail") + "\n", "Until then B-1 stays in the buffer.\n",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("a detail for the agent does not say %q:\n%s", want, out)
+		}
+	}
+	// No owner, no kind.
+	out = sortOK(t, x, "sort", "B-1", "--placed", "https://linear.app/acme/issue/ENG-12", "--detail")
+	if out != "+ B-1 is a detail in https://linear.app/acme/issue/ENG-12#details\n" {
+		t.Errorf("recorded: %q", out)
+	}
+	if out = sortOK(t, x, "sort", "--dropped"); out != "nothing was dropped in the last 14d\n" {
+		t.Errorf("nothing dropped: %q", out)
+	}
+	sortOK(t, x, "sort", "B-2", "--drop")
+	out = sortOK(t, x, "sort", "--dropped")
+	for _, want := range []string{"1 dropped item", `B-2  "All tests pass"`, "why: for the record", brand.Cmd("sort", "ID", "--undo")} {
+		if !strings.Contains(out, want) {
+			t.Errorf("the list of what was dropped does not say %q:\n%s", want, out)
+		}
+	}
+	sortOK(t, x, "sort", "B-2", "--undo")
+	if out = sortOK(t, x, "sort", "B-1", "--undo"); !strings.Contains(out, "ENG-12#details is still there") {
+		t.Errorf("undoing a detail does not say that the line stays: %q", out)
+	}
+
+	sortFails(t, x, api.ExitUsage, "--detail goes with --placed", "sort", "B-1", "--detail")
+	sortFails(t, x, api.ExitUsage, "--owner does not go with --under", "sort", "B-1", "--under", "x", "--owner", "ana")
+	sortFails(t, x, api.ExitUsage, "--dropped is a list", "sort", "B-1", "--dropped")
+}
+
+// Each value of the setting does what it says, and a rules file without it keeps what the
+// session is told as it was.
+func TestSortSettingForDetails(t *testing.T) {
+	for _, c := range []struct {
+		setting       string
+		says, saysNot string
+		refusal       string
+	}{
+		{"details = \"drop\"", "A smaller detail, or said already", "--under", "keeps no details"},
+		{"details = \"entry\"", "Not worth keeping", "--under", "gets an entry of its own"},
+		{"", "Not worth keeping", "--under", "gets an entry of its own"},
+	} {
+		x := sortCLI(t)
+		text := strings.Replace(rulestest.Chosen(), `details = "quiet"`, c.setting, 1)
+		if err := os.WriteFile(rules.Path(x.Dir), []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		sortOK(t, x, "add", "The error says token", "--why", "the help page says code")
+		sortFails(t, x, api.ExitConflict, c.refusal, "sort", "B-1", "--under", "docs/a.md")
+		sortFails(t, x, api.ExitConflict, c.refusal, "sort", "B-1", "--placed", "https://example.com/1", "--detail")
+		if out := sortOK(t, x, "sort"); strings.Contains(out, "--under") {
+			t.Errorf("%q: the list offers --under:\n%s", c.setting, out)
+		}
+		reason := sortEndTurn(t, x)
+		if !strings.Contains(reason, c.says) || strings.Contains(reason, c.saysNot) {
+			t.Errorf("%q: the end of a turn says:\n%s", c.setting, reason)
+		}
+	}
 }
