@@ -9,12 +9,13 @@ import (
 
 	"github.com/ostrenkiy/tq/internal/api"
 	"github.com/ostrenkiy/tq/internal/brand"
+	"github.com/ostrenkiy/tq/internal/rules"
 )
 
 func init() {
 	register(&Command{
 		Name:    "groom",
-		Summary: "what is wrong with the backlog, with the command that fixes each",
+		Summary: "how to groom what a project keeps; what the tracker has to fix",
 		Help:    groomHelp,
 		Flags: func(f *pflag.FlagSet) {
 			f.Int("limit", 0, "")
@@ -26,21 +27,21 @@ func init() {
 
 const groomHelp = `usage: {cmd} groom [--limit N] [--check]
 
-Lists what is wrong with the backlog. Findings an agent can fix come first,
-each followed by the commands that fix it:
+Where the repository has {rules}: how to groom the places where it
+keeps tasks and notes. What to read, which results an item can have, what to
+ask the person. {cmd} reads and changes none of them.
+
+For the tracker it lists what is wrong. What an agent can fix comes first,
+each with the commands that fix it:
   duplicates?    two live tasks that look like the same work
   no criteria    an open task without done-when: it is never handed out
   orphaned       a live task whose parent was canceled
-Then, under "waiting on a person", what only a person can settle:
-  stuck          a task the retry cap holds until its problem is answered
-  old question   a question that has been open for more than 3 days
+Then what waits on a person: tasks that are stuck, and old questions. A
+clean tracker lists nothing, and what waits does not count against it.
 
   --limit N   list at most N findings (default 20)
-  --check     exit 7 when there is something an agent can fix, for scripts
-
-Without --check the exit code is 0 whenever the command ran: findings are
-its result, not a failure. A clean backlog prints nothing. What waits on a
-person is listed, but does not count against a clean backlog.
+  --check     exit 7 when there is something an agent can fix, for scripts.
+              It gives no verdict on places other than the tracker
 
 examples:
   {cmd} groom
@@ -55,6 +56,13 @@ func runGroom(c *Context) error {
 	if err := c.Call(api.OpGroom, args, &res); err != nil {
 		return err
 	}
+	l, err := c.Loop()
+	if err != nil {
+		return err
+	}
+	if l != nil {
+		return groomOnTheLoop(c, l.Rules, res, check)
+	}
 	if c.JSON {
 		if err := c.PrintJSON(res); err != nil {
 			return err
@@ -67,6 +75,41 @@ func runGroom(c *Context) error {
 	if check && res.Total > 0 {
 		return Exit(api.ExitFindings)
 	}
+	return nil
+}
+
+// groomGuided is the result of a repository on the loop as --json prints it: the findings of
+// the tracker, and how to groom everything else.
+type groomGuided struct {
+	api.GroomResult
+	Guide string `json:"guide"`
+}
+
+// groomOnTheLoop prints what the tracker still holds, and then the guide. The tracker of a
+// repository on the loop is usually empty, so its silence says nothing about the project.
+func groomOnTheLoop(c *Context, r *rules.Rules, res api.GroomResult, check bool) error {
+	if check {
+		if res.Total > 0 {
+			if c.JSON {
+				if err := c.PrintJSON(res); err != nil {
+					return err
+				}
+			} else {
+				c.Printf("%s", groomText(res))
+			}
+			return Exit(api.ExitFindings)
+		}
+		return api.Errorf(api.CodeConflict, "--check knows the tracker of %s only, and this repository keeps its tasks and notes elsewhere", brand.Name).
+			Hint("%s says where they are and how to groom them", brand.Cmd("groom"))
+	}
+	guide := groomGuide(r)
+	if c.JSON {
+		return c.PrintJSON(groomGuided{res, guide})
+	}
+	if found := groomText(res); found != "" {
+		c.Printf("%s\n", found)
+	}
+	c.Printf("%s", guide)
 	return nil
 }
 

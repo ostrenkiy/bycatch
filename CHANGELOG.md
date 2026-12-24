@@ -5,6 +5,9 @@ has to be there before the version is tagged.
 
 ## Unreleased
 
+- Ask your agent to groom the backlog, a document or a topic: `tq groom` tells it how, and where your
+  project keeps things. It brings you a few decisions and changes nothing before your yes. `tq groom --check`
+  no longer reports a repository with `.tq.rules.toml` as clean.
 - When Codex keeps a command of tq in its sandbox, the error says how to go on.
 - The guide has a part for agents, so that Claude Code or Codex can install tq and set it up for you.
 - The installer for Windows says what is left to do when it may not change the PATH.

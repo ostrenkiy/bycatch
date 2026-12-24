@@ -1,6 +1,6 @@
 ---
 name: tq
-description: Explains how this repository keeps what a session leaves behind from piling up. A leftover (a follow-up, a decision, a correction, an idea, a question for a person) is noted with the tq command and sorted before the session stops. Use when something worth keeping turns up that has no home yet, when asked at the end of a turn to sort leftovers, when the session brief lists unsorted items, or when deciding what kind of item something is, even if nobody has mentioned leftovers. Not for the step list of the task in hand, which stays in the session's own to-do tool.
+description: Explains how this repository keeps what a session leaves behind from piling up. A leftover (a follow-up, a decision, a correction, an idea, a question for a person) is noted with the tq command and sorted before the session stops. Use when something worth keeping turns up that has no home yet, when asked at the end of a turn to sort leftovers, when the session brief lists unsorted items, or when deciding what kind of item something is, even if nobody has mentioned leftovers. Also use when asked to groom, tidy or clean up a backlog, a document, a topic or everything a project keeps. Not for the step list of the task in hand, which stays in the session's own to-do tool.
 ---
 
 # tq: note a leftover, sort it before stopping
@@ -47,4 +47,4 @@ The kind decides the home, by `.tq.rules.toml`, so choose by what the item is fo
 - rule: for every session. procedure: a recurring job. plan: the shape of one change.
 
 A problem, a lesson or a report is not a kind: `tq` says what it becomes.
-`tq sort` lists the buffer with reasons, and `tq prime` prints the brief.
+`tq sort` lists the buffer, `tq prime` prints the brief, `tq groom` says how to groom.

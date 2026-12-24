@@ -411,7 +411,7 @@ From `tq --help`. Every command takes `--help` and `--json`.
 | `ask` | park a task on a question for a person |
 | `answer` | answer a question; its task returns to the queue |
 | `ready` | the ready queue in hand-out order |
-| `groom` | what is wrong with the backlog, with the command that fixes each |
+| `groom` | how to groom what a project keeps; what the tracker has to fix |
 | `health` | lint a backlog that coding agents write to: score, top findings |
 | `digest` | what needs a person, then what was done; `--push` posts it |
 | `query` | read-only SQL over the documented views |
