@@ -1,17 +1,42 @@
-# The whole suite on Linux and on Windows, for every pull request and for main.
-# macOS is where tq is developed and is not run here.
+# A pull request and a merge each get a short run on Linux. A merge is tested as well because
+# two pull requests can each pass and still break each other. The whole suite runs on Linux,
+# Windows and macOS once a week and on request, for example before a release or for a change
+# that is about one system:
+#
+#   gh workflow run test.yml --ref BRANCH -f system=macos-latest
+#
+# The reason is the price. In a private repository a Linux minute costs $0.006, a Windows
+# minute $0.010 and a macOS minute $0.062, and the tests are run on the machine a change is
+# made on before it is pushed (DECISIONS, "What runs on GitHub").
 name: test
 
 on:
+  pull_request:
+    # Documents alone start no run, except the ones that tests read.
+    paths: &paths
+      - "**"
+      - "!*.md"
+      - "!docs/**"
+      - AGENTS.md
+      - docs/DESIGN.md
   push:
     branches: [main]
-  pull_request:
+    paths: *paths
+  schedule:
+    - cron: "17 4 * * 1"
+  workflow_dispatch:
+    inputs:
+      system:
+        description: Where to run the whole suite
+        type: choice
+        default: all
+        options: [all, ubuntu-latest, windows-latest, macos-latest]
 
 permissions:
   contents: read
 
 concurrency:
-  group: test-${{ github.ref }}
+  group: test-${{ github.event_name }}-${{ inputs.system }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -22,19 +47,30 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        os: >-
+          ${{ fromJSON(
+            contains(fromJSON('["pull_request", "push"]'), github.event_name) && '["ubuntu-latest"]'
+            || (inputs.system || 'all') == 'all' && '["ubuntu-latest", "windows-latest", "macos-latest"]'
+            || format('["{0}"]', inputs.system)) }}
     env:
       CGO_ENABLED: "0"
       # The timing tests hold medians that were set on a developer's laptop. A shared
       # runner is several times slower and uneven, so the limits are widened here; a
       # query that got an order of magnitude slower still fails.
       TQ_TEST_TIMING_FACTOR: "5"
+      # -short leaves out the timing tests and the long random and concurrent ones.
+      SHORT: ${{ contains(fromJSON('["pull_request", "push"]'), github.event_name) }}
     steps:
       # Actions are named by commit, so that a tag moved later cannot change what runs.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
+          # The build cache is saved once for each version of these files. This one is among
+          # them because its steps decide what the cache holds.
+          cache-dependency-path: |
+            go.sum
+            .github/workflows/test.yml
       # Windows calls UTC "Coordinated Universal Time", a name Go has no entry for. Every
       # process that asks for the local zone then reads all time zones in the registry, which
       # took 28 ms of each of the 7,900 starts of the scenario tests (PROBLEMS, "Solved along
@@ -48,14 +84,22 @@ jobs:
         run: go mod download
       - name: Vet
         run: go vet ./...
+      # Compiles everything, the tests included, for the systems a short run does not start.
+      # It takes a minute without the build cache. The weekly run does it too, so that a cache
+      # it saves holds this as well.
+      - name: Vet for Windows and macOS
+        if: runner.os == 'Linux'
+        run: GOOS=windows go vet ./... && GOOS=darwin GOARCH=arm64 go vet ./...
       - name: Format
         shell: bash
         run: test -z "$(gofmt -l .)" || (gofmt -l . && echo 'run gofmt -w on the files above' && exit 1)
       # Go ends a package's tests after ten minutes unless told otherwise. The ranker's
       # tests take two and a half on a developer's machine, and a runner is slower.
+      # Every package outside test/, which holds the scenarios and the benchmark.
       - name: Unit tests
-        run: go test ./internal/... -count=1 -timeout 20m
+        shell: bash
+        run: go test $(go list ./... | grep -v /test/) -count=1 -short=${{ env.SHORT }} -timeout 20m
       # Before the time zone was set above, runs on windows-latest took from five to more than
       # Go's ten minutes. On ubuntu-latest they take under two.
       - name: Scenario tests
-        run: go test ./test/scenario/... -count=1 -timeout 20m
+        run: go test ./test/scenario/... -count=1 -short=${{ env.SHORT }} -timeout 20m
