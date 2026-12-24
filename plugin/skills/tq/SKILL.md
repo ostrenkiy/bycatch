@@ -29,8 +29,8 @@ The harness asks once, at the end of a turn, about what this session noted:
 - `tq sort ID --drop` if its reader meets it elsewhere already, or it was only a status.
 
 Say in your reply what you dropped (`tq sort --dropped`). What a person decided or asked
-for, only they lower or drop. Do what an answer asks for, such as a commit, or writing the
-item into its home yourself; then `tq sort ID --placed PATH --owner NAME` records where.
+for, only they lower or drop. Do what an answer asks for. `tq sort ID --send` says first
+what to put in an entry you make; `tq sort ID --placed PATH --owner NAME` records where.
 An item holds what its reader needs to act, and it and its change name each other. In a
 message to a person, name it by number and title: nobody knows the numbers by heart.
 
