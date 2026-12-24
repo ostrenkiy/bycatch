@@ -3,6 +3,7 @@ package inbox
 import (
 	"context"
 	"errors"
+	"strings"
 	"time"
 
 	"github.com/ostrenkiy/tq/internal/api"
@@ -27,6 +28,11 @@ func New(line Caller) buffer.Buffer { return &remote{line: line} }
 func (r *remote) call(ctx context.Context, op string, args any) (Reply, error) {
 	var p Reply
 	if err := r.line.Call(ctx, op, args, &p); err != nil {
+		if e := api.AsError(err); e.Code == api.CodeUsage && strings.Contains(e.Message, "has no operation") {
+			// Every server says this of what it does not know.
+			return Reply{}, api.Errorf(api.CodeConflict, "the server is too old for the inbox of leftovers, and nothing was done").
+				Hint("whoever runs the server has to update %s there", brand.Name)
+		}
 		return Reply{}, err
 	}
 	// The number of an item is not sent beside the id it is printed with.

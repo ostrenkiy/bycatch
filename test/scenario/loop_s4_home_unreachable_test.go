@@ -1,7 +1,6 @@
 package scenario
 
 import (
-	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -28,7 +27,7 @@ func TestLoopS4HomeUnreachable(t *testing.T) {
 	// A clear message: which home, why, what became of the item, and what to do next.
 	a.Env(loopGhMode, loopGhOffline)
 	r := gh.send(a, "sort", id, "--send", "--kind", "task", "--owner", "ana", "--done-when", "50 runs pass").Exit(api.ExitFailure)
-	want := "error: the home of a task could not be reached: gh could not make the issue (exit 1): error connecting to api.github.com; " +
+	want := "error: the home of a task could not be reached: gh failed (exit 1): error connecting to api.github.com; " +
 		id + " stays in the buffer, marked as failed to send\n"
 	if r.Stdout != "" || !strings.HasPrefix(r.Stderr, want) || !strings.Contains(r.Stderr, brand.Cmd("sort", id, "--send")) {
 		t.Errorf("the failed send:\n%s\nwant it to say:\n%s", convDump(r), want)
@@ -68,15 +67,9 @@ func TestLoopS4HomeUnreachable(t *testing.T) {
 		t.Errorf("the next brief does not say that the send failed:\n%s\nwant the line\n%s", brief, line)
 	}
 	gh.send(b, "sort", id, "--send").OK()
-	var issues []loopGhCall
-	for _, c := range gh.calls() {
-		if c.URL != "" {
-			issues = append(issues, c)
-		}
-	}
 	body := loopWhy + "\n\n**Done when**\n\n50 runs pass\n\nOwner: ana · sorted " + loopDay(w) + " · kind: task\n"
-	if len(issues) != 1 || !slices.Contains(issues[0].Args, "--title=Fix the flaky login test") || !slices.Contains(issues[0].Args, "--body="+body) {
-		t.Errorf("the issues that were made: %q\nwant one, with the body %q", issues, body)
+	if _, texts := gh.made(); len(texts) != 1 || texts[0] != [2]string{"Fix the flaky login test", body} {
+		t.Errorf("the issues that were made: %q\nwant one, with the body %q", texts, body)
 	}
 	if s := loopState(t, b); len(s.Unsorted) != 0 {
 		t.Errorf("the buffer after the send that worked: %+v", s.Unsorted)

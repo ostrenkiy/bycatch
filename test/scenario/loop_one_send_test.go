@@ -43,15 +43,20 @@ func TestOneItemSentFromManyWorktreesGoesHomeOnce(t *testing.T) {
 			}
 		}
 	}
-	entries := 0
-	for _, who := range []*tqtest.Actor{a, b} {
+	if n := entriesOf(t, "Keep v1 until March", a, b); n != rounds {
+		t.Errorf("%d items made %d entries", rounds, n)
+	}
+}
+
+// entriesOf counts the entries with a title in the decisions of several checkouts.
+func entriesOf(t *testing.T, title string, checkouts ...*tqtest.Actor) (n int) {
+	t.Helper()
+	for _, who := range checkouts {
 		text, err := os.ReadFile(filepath.Join(who.Dir, "docs", "decisions.md"))
 		if err != nil && !os.IsNotExist(err) {
 			t.Fatal(err)
 		}
-		entries += strings.Count(string(text), "Keep v1 until March")
+		n += strings.Count(string(text), title)
 	}
-	if entries != rounds {
-		t.Errorf("%d items made %d entries", rounds, entries)
-	}
+	return n
 }

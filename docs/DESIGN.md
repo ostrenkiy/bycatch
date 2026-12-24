@@ -650,7 +650,7 @@ also accepted before it. Every command takes `--json` and `--help`. List command
 | `init` | `[--project NAME] [--only claude\|codex\|project] [--no-allow] [--join] [--loop] [--tracker] [--home KIND=HOME]… [--tasks HOME] [--decisions HOME] [--remove]` |
 | `prime` | `[--limit N] [--max-tokens N]` |
 | `add` | `TITLE [--why TEXT] [--done-when TEXT]… [--priority 0-3] [--parent T] [--blocks T]… [--blocked-by T]… [--label L]… [--path P]… [--keyword K]… [--for PERSON] [--while T] [--new] [--dup-of T] [--related T]… [--kind K]` |
-| `sort` | `[B] [--done \| --drop \| --send \| --placed PATH \| --answer TEXT \| --undo] [--kind K] [--owner NAME] [--to DOC] [--done-when TEXT] [--date DAY]` |
+| `sort` | `[B] [--done \| --drop \| --send \| --under PLACE \| --placed PATH [--detail] \| --answer TEXT \| --undo] [--dropped] [--kind K] [--owner NAME] [--to DOC] [--part-of PLACE] [--done-when TEXT] [--date DAY]` |
 | `claim` | `T \| --next [--label L]… [--ttl DURATION] [--self-check] [--max-tokens N]` |
 | `show` | `ID [--max-tokens N] [--notes N\|all]` |
 | `note` | `[T] TEXT [--progress \| --handoff \| --decision \| --problem \| --lesson decision\|gotcha\|howto] [--keyword K]… [--label L]… [--path P]… [--supersedes L]` |
@@ -735,11 +735,11 @@ pre-pass runs before pflag:
   query cells and error messages are written by other sessions and people, or come from a
   server, so in text mode everything passes through one sanitising writer: a newline and a
   tab pass, every other non-printable rune (control characters, escape sequences, bidi and
-  zero-width format characters, the zero-width joiner, invisible code points reserved by
-  Unicode, invalid UTF-8) is printed in escaped form (`\x1b`, `‮`). Variation selectors
+  zero-width format characters, the zero-width joiner, every character that Unicode says is
+  drawn as nothing, the Hangul fillers included, invalid UTF-8) is printed in escaped form (`\x1b`, `‮`). Variation selectors
   carry no hidden text: only U+FE0E and U+FE0F pass, and only behind a code point with a
   registered presentation sequence or as the middle of a keycap sequence; every other one
-  is escaped. Fields that are one line by definition are also flattened to one line. JSON
+  is escaped. A Hangul vowel or final passes only as part of a syllable. Fields that are one line by definition are also flattened to one line. JSON
   output escapes the same runes inside strings. A terminal therefore never receives an
   escape sequence that a task title carried. Titles are cut to 80 characters by printed
   width, so an escape counts for what it prints.
@@ -858,9 +858,9 @@ an error is reported as not coming from a tq server. An unreachable server is
   `Host` header that is not a loopback name, so a web page cannot drive a local server. A
   reverse proxy in front of a loopback server must therefore send the `Host` of the address
   it forwards to; the refusal's hints say so.
-- **The inbox of leftovers** (section 11) is served beside the tracker, from the same data
+- **The inbox of leftovers** (section 11) is shared only by `tq serve --inbox`, from the same data
   directory: one operation for each call of the buffer contract, `inbox_add` to `inbox_ends`
-  (`internal/inbox`). No command uses it yet. An error of the contract, such as "sorted before", is
+  (`internal/inbox`). Without the flag they are `refused`. An error of the contract, such as "sorted before", is
   a 200 with a `problem` and the item, so nothing of it is lost on the way. An argument that the
   server does not know is refused, because an old server must not pass over a newer guard. Texts
   and times are bounded, and a reservation to an hour. Only `inbox_add` makes a directory. The
@@ -1144,23 +1144,23 @@ $ tq sort B-2 --send --owner ana
 
 The loop does not go through the client or the core. `add` and `sort` branch off in the command
 line before a client is asked, `prime` and `hook` read the buffer beside the tracker's operation,
-and `internal/loop` holds what they share. The buffer never reaches a server, the tracker's
+and `internal/loop` holds what they share. With a server the buffer is the one there ("An inbox on a server", below), the tracker's
 store keeps schema version 1, and no operation of sections 3 to 6 knows of the loop.
 
 ### The switch
 
 A repository is on the loop while `.tq.rules.toml` lies beside its project file. Anything of
 that name counts, a file that cannot be read included: `add`, `sort` and `prime` then stop with
-the reason, and nothing falls back to the tracker. With `TQ_SERVER` set the loop is off: `add`
-goes to the server and `sort` says that there is no buffer.
+the reason, and nothing falls back to the tracker. With `TQ_SERVER` set the buffer is the one on
+that server, and a repository without the file keeps the tracker there.
 
 A new repository goes on the loop with a plain `tq init`, which writes the rules file from the
 preset. New means that neither the rules file nor the project file is there. A project file
 alone, written by init or by hand, says that the repository uses the tracker; `init` leaves
 that as it is and says so, and `--loop` writes the rules file there. `--tracker` gives a new
 repository the tracker, does nothing more in one that has it, and is refused with `conflict`
-where the rules file is. `--loop` with `--tracker` is a `usage` error. While the loop is off
-with `TQ_SERVER` set, a new repository gets the tracker there. The command line decides this
+where the rules file is. `--loop` with `--tracker` is a `usage` error. With `TQ_SERVER` set the
+same holds, and init adds that the server has to share the inbox. The command line decides this
 (`initInstall`); package `setup` writes the rules file only when `Options.Loop` says so, and
 never rewrites one that is there. In a repository that has the file, `init`, with or without
 `--loop`, departs from the table in section 9 in three things:
@@ -1211,6 +1211,14 @@ waits in the buffer, and `rule`, `procedure` and `plan` are placed by the agent.
   these keys refuses a file that has them, so everybody in the repository updates first.
 - **`[buffer]`** has `age_limit` (3 days), past which an unsorted item is flagged, and
   `ask_after` (1), the number of new items after which a session is asked.
+- **`[weight]`** has `details`, which says what becomes of a small detail ("The three weights",
+  below): `quiet`, `drop` or `entry`. The preset says `quiet`. A file without it was written before
+  there was a choice and means `entry`, so nothing changes in a repository until somebody adds the
+  line. The skill is worded by it: after a change `init` is run again. A tq from before the key
+  refuses a file that has it.
+- **`[links]`** has `changes`, which says which changes name an item ("An item and its change", below):
+  `item`, `always` or `off`. The preset says `item`, and a file without it means `off`, for the same
+  reason as with `details`. The skill and the block in `AGENTS.md` are worded by it.
 - **`[instead]`** maps words that are not kinds (problem, lesson, status, report and others) to
   what they become. `--kind` with such a word is refused with that text.
 
@@ -1281,6 +1289,9 @@ records the address. An entry is worth it when `init` is to recognise the tool a
    with a `home.Home` (`Send` and `Safety`; `home.Checker` too where an item is safe only later) and
    a `home.Adapter`: the key and the answers that choose it, its settings with their checks, what
    to say when something is missing on the machine, and the program it may start. The entry holds it.
+   Two more parts are optional, and `sort` uses them where the home has them: `home.Quiet`, a place
+   for details under a larger item (`--under`), and `home.Reader`, which lists what the home holds
+   so that an entry worded like the item is shown before a second one is made.
 3. **Hold it to the contract** with `hometest.Run`, against a stand-in. What the adapter claims is
    tried there: that nothing is half sent, when an item is safe, and that two sends at the same
    moment both arrive.
@@ -1290,6 +1301,10 @@ An adapter that works through a command-line program starts nothing itself: it a
 `home.Runner` that the command line hands it, which runs the declared program and no other. One that
 talks to a server over HTTP would be the first: `rules` and `init` read the list, so its package may
 not import `net/http`, and it needs a client handed in the same way. That is not built.
+
+How a change names an item ("Closes #12") goes by the form of the item's address and not by the home,
+so that it holds for a tool without an entry too (`internal/home/link.go`). A tracker whose addresses
+have a form of their own needs a line there.
 
 What every home keeps to: no credentials in tq or in the repository; no setting of the rules file
 names a program or a server, since that file can be a stranger's; and a repository changes from the
@@ -1345,13 +1360,33 @@ at version 1.
   answers a key it has with the item it made, also when that was sorted since. The client of a
   server sends a note again when the answer was lost.
 - **An item is sent by one command at a time.** A send reserves the item before it writes to the
-  home, for two minutes at most, and frees it when it stops. Meanwhile any other change of the item
+  home, for two minutes at most, and frees it when it stops. An item that is handed to the agent
+  stays reserved for that session for 15 minutes. Meanwhile any other change of the item
   is `unavailable` (1) and changes nothing. A reservation that ran out blocks nobody. The clock of
   the buffer's machine decides, never a caller's.
 - **A session that ends** leaves one record: its id, the actor, the reason and how many of its
   items were still in the buffer. No command prints these records yet.
 
 `tq export` does not include the buffer.
+
+### An inbox on a server
+
+With `TQ_SERVER` and `TQ_TOKEN` set, `add`, `sort`, `prime` and the hooks use the buffer of a server
+that was started with `tq serve --inbox`. The server only holds the items: a session still sends
+them home itself. A server that does not share the inbox, or is too old for it, is an error, and
+nothing falls back to the tracker or to the file of this machine.
+
+Three things lie on the machine, in `<data dir>/<project>/shared/<hash of the address>`:
+
+- **Notes that did not reach the server.** `add` tries for up to 15 seconds, then keeps the note,
+  says so and exits 0. The next command that gets through sends it first. Its key keeps it one item.
+  A note that the server refuses is an error at once.
+- **Which sessions noted something they were not asked about.** The end of a turn contacts the
+  server only for those.
+- **What is remembered of an entry in a file**, for 60 days. The server gets a random mark in place
+  of it. Only the machine that wrote the entry can judge it: on another one the file is missing,
+  and the item would come back as lost. It also says which files to open, and that must not come
+  from a server, where everybody with a key can write.
 
 ### Homes
 
@@ -1371,21 +1406,22 @@ is reached by the agent (`home = "agent"`), so tq holds no credentials and calls
   target is a `.md` or `.markdown` file, not hidden and not an instruction file such as
   `AGENTS.md`, and nothing is written through a symbolic link. The rest of the file, its line
   endings included, stays as it is. A lock file beside the target keeps two writers apart.
-- **GitHub Issues** (`internal/home/github`) runs `gh issue create` in the repository, without a
-  shell and with 30 seconds to answer, and returns the address of the issue. The person's own
+- **GitHub Issues** (`internal/home/github`) runs `gh` in the repository, without a shell, and
+  returns the address of the issue. The person's own
   sign-in in `gh` decides what can be reached; tq holds no credentials. The owner stands in the
   issue's text and is not made its assignee.
 
-  An issue with a type or a day is made another way, because `gh issue create` knows no fields and
-  looks a type up only when the issue has been made. It takes three calls, and only the last one
-  makes something:
+  Every issue takes three calls, and only the last one makes something:
 
   1. `gh browse --no-browser` says which repository this is and on which server. `gh api` would work
      out the repository by itself, but it goes to the person's default server.
   2. `gh api graphql` asks GitHub what the repository has: the type, the field with its number, the
      label, what the person may do there, and the 100 newest issues. Whatever is missing is refused
-     here, in one message. So is a person without write access, because GitHub would leave out the
-     type, the day and the label and not say so.
+     here, in one message. So is a person without write access where the issue is to have a type, a
+     day or a label, because GitHub would leave those out and not say so.
+     Claude's cloud sessions refuse GraphQL. The same questions go out over REST there, one call for
+     each part. One thing cannot be found out that way: the number of the date field while none of
+     the 100 newest issues uses it. The send then fails, and the item stays.
   3. `gh api --method POST repos/OWNER/NAME/issues` makes the issue with everything on it, under the
      name the repository has now. If GitHub's answer shows that it left something out all the same,
      the send fails and names the issue.
@@ -1401,6 +1437,94 @@ is reached by the agent (`home = "agent"`), so tq holds no credentials and calls
   or reason somebody has changed since, one behind a hundred newer ones, and one that GitHub was
   still making. Two leftovers that were noted with the same title and the same reason before the
   first of them was sent are taken for one.
+
+### The three weights
+
+Not every leftover deserves the same room (issue 40). The session judges, and tq asks the question,
+writes and keeps:
+
+| Weight | The question | Where it goes | How |
+| --- | --- | --- | --- |
+| Own entry | Would somebody act or decide differently because of it? | the home of its kind | `--send` |
+| Detail | Could it help somebody who works on exactly this? Also whenever in doubt | one line under the larger item it belongs to | `--under PLACE` |
+| Dropped | Is it said already where its reader will meet it, or only a status? | nowhere; its text stays for 14 days | `--drop` |
+
+A detail has no kind, owner or done-when of its own: those are the larger item's. Its line is the
+day, the title and the reason, 500 characters at most. It leaves the buffer as `placed`, so no brief
+lists it, and `--undo` brings it back to be raised to an entry; the line that was written stays, and
+the answer says so. A question cannot be made a detail by an agent.
+
+A home that has a quiet place is a `home.Quiet`. It says by the form of `PLACE` whether that is one of
+its places, and adds the line. A detail that is there already is not added twice.
+
+- **A document of the repository**: `FILE`, `FILE#Heading`, or `FILE:LINE`, the pointer of an entry.
+  The line goes to a second file beside it, `login.details.md` for `login.md`, so that reading the
+  document does not load every detail. Details of a section or an entry stand there under a heading of
+  the same name. The document gets one link to that file, at the end of the part that was named. This
+  works whichever homes were chosen. A name that ends in `.details.md` is such a file itself and may be
+  new, for a detail without a larger item. An instruction file is refused: it loads into every session.
+- **GitHub Issues**: `12` or the address of an issue of this repository. The line goes to the end of the
+  description, under the heading `Details`. A comment would notify whoever follows the issue. GitHub
+  takes a description only as a whole and cannot be told "unless it changed", but it keeps all
+  versions in their order. So after a write the adapter looks at the version before its own. If that
+  is not the one it had read, somebody was faster, and what they wrote is put back together with the
+  detail. The versions come by GraphQL alone. Where that is refused, as in Claude's cloud sessions,
+  nothing is written: the answer says to add the line by hand and record it. Where a person's change was written over and somebody wrote again since, the command fails
+  and says which issue to look at.
+- **Anything else** is the agent's to write. `--under` prints the line and where it belongs, and
+  `--placed ADDRESS --detail` records it, without an owner or a kind. An address of the web without a
+  part of its own gets `#details`, which tells a detail from an item that was put there whole.
+
+**Similar entries.** `tq sort B-n` shows, under the item, up to five entries that are worded like it, from
+the home of its kind, or from all while it has none: the entries of the Markdown files and the 300
+newest open issues. Two titles are similar when they share two words that matter and half of those of the
+shorter one. Titles are compared on this machine, so nothing of the item goes to GitHub. It never
+stops a send. Homes that tq cannot read are named, for the agent to search. An empty list says little:
+among the issues of tq's own repository the comparison found none of those that do overlap. So the
+answer, the skill and the end of a turn all say to search the homes for other words as well.
+
+**One purpose, one place.** Before an entry of its own, the session searches the project's tools for what
+the item is for, under two or three names. That is the agent's work, since most tools have no adapter.
+If something serves the purpose already, the item is added there with `--under`. If it is part of
+something larger, `--part-of PLACE` with `--send` or `--placed` makes the two name each other: the entry
+says `Part of PLACE`, and the larger item gets a detail with the title and the address of the entry.
+PLACE is what `--under` takes. Where no home knows it, the answer has the line for the agent to add. The
+entry is home by the time the line is written, so a line that fails is no error: the answer says why, and
+has the line. PLACE is not remembered with the item, and is said again when a failed send is repeated.
+In a repository that keeps no details, the entry names the larger item and gets no line back.
+
+**What was dropped.** `tq sort --dropped` lists it with its reasons for 14 days, and the end of a turn
+asks the session to name what it dropped. With `details = "entry"` the three weights are not
+mentioned, `--under` is refused and nothing similar is looked for.
+
+### An item and its change
+
+An item goes home, and later a commit or a pull request settles it. Each names the other in one line, so
+that what happened is found from either end without the session (issue 38). Nothing is copied.
+
+After a send or a `--placed`, and when an item that went home is shown, `tq sort` prints the line. It
+goes by the form of the address, because most tools have no adapter:
+
+| The address | The change says | Beside the commit message, in |
+| --- | --- | --- |
+| `…/issues/12` of the project's own repository, made by the GitHub adapter | `Closes #12` | the description |
+| `…/OWNER/NAME/issues/12` | `Closes OWNER/NAME#12` | the description |
+| `…/GROUP/PROJECT/-/issues/12`, also `work_items` | `Closes GROUP/PROJECT#12` | the description |
+| `…/browse/JRA-12` | `JRA-12` | the title |
+| `…/ENG-12/…` | `Fixes ENG-12` | the title |
+| any other address | the address | the description |
+| work in a file of the repository | nothing: the change ends the entry in the same commit | – |
+
+In all but the last two rows the tracker shows the change on the item by itself, once somebody has connected it to
+the place of the code. tq cannot see whether it is, so it says to look, and otherwise to write the
+address of the change into the item. The agent does that with its own tools. A detail has no line, and
+neither has a decision or a rule in a file, which is committed with the work it belongs to.
+
+| `changes` | What it does |
+| --- | --- |
+| `item` | the line is printed, and the texts say: when the work has an item. A change without one is fine, and nobody is asked |
+| `always` | the same, and the texts say to make an item first where the work has none. tq does not check it |
+| `off` | nothing is printed or said |
 
 ### When an item is safe
 
@@ -1472,10 +1596,13 @@ shows that item. One flag says how the item leaves:
 | Flag | What it does |
 | --- | --- |
 | `--done`, `--drop` | takes the item out |
-| `--send` | sends it to the home of its kind; takes `--kind`, `--owner`, `--done-when`, `--to`, `--date` |
-| `--placed PATH` | records where the agent put it, whatever its kind but a question; takes `--kind`, `--owner`, `--done-when`, `--date`; the owner is needed, and a done-when where the kind needs one; a path that looks like a file of the repository has to exist |
+| `--send` | sends it to the home of its kind; takes `--kind`, `--owner`, `--done-when`, `--to`, `--part-of`, `--date` |
+| `--under PLACE` | makes it a detail of a larger item; takes `--date` |
+| `--placed ADDRESS --detail` | records where the agent wrote the line of a detail |
+| `--placed PATH` | records where the agent put it, whatever its kind but a question; takes `--kind`, `--owner`, `--done-when`, `--part-of`, `--date`; the owner is needed, and a done-when where the kind needs one; a path that looks like a file of the repository has to exist |
 | `--answer TEXT` | a person's answer to a question; an agent adds `--owner NAME`. The item is a leftover again, with the answer on it and no kind, and is asked about once more |
 | `--undo` | brings back what `--done`, `--drop` or `--placed` took out, for 14 days, with its text and under its id |
+| `--dropped`, without an item | lists what was dropped and can be brought back |
 | `--kind K` alone | sets the kind without sorting |
 
 **What waits for a person leaves only with a person's word.** An agent that would end the waiting

@@ -141,3 +141,25 @@ func TestUndecided(t *testing.T) {
 		t.Errorf("Shown: %d characters", len([]rune(s)))
 	}
 }
+
+// Only what says where items go is a part of the choice. A label is none: a repository that
+// labels its issues has the home it is asked for already.
+func TestASettingThatIsNoPlace(t *testing.T) {
+	text := "[kinds.task]\nhome = \"" + github.Adapter.Key + "\"\nlabel = \"triage\"\n[kinds.idea]\nhome = \"" + markdown.Adapter.Key + "\"\npath = \"docs/ideas.md\"\n[kinds.plan]\nhome = \"agent\"\nplace = \"Jira\"\n"
+	got, err := Fill(text, "the file", []Choice{{Kind: "task", Home: github.Adapter.Key}, {Kind: "idea", Home: markdown.Adapter.Key, Value: "docs/other.md"}})
+	if err != nil || got.Text != text || !reflect.DeepEqual(got.Chosen, []string{"idea"}) {
+		t.Errorf("%+v, %v; want only the other file to be another home", got.Chosen, err)
+	}
+	r, err := Parse(text, "the file")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for kind, want := range map[string]string{"task": "", "idea": "docs/ideas.md", "plan": "Jira"} {
+		if k, _ := r.Kind(kind); k.Spot() != want {
+			t.Errorf("the spot of %s is %q, want %q", kind, k.Spot(), want)
+		}
+	}
+	if always := Always(); len(always) != 1 || always[0].Home != markdown.Adapter.Key {
+		t.Errorf("the homes every project has: %+v", always)
+	}
+}

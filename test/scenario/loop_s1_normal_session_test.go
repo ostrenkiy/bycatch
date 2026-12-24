@@ -3,7 +3,6 @@ package scenario
 import (
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -52,16 +51,16 @@ func TestLoopS1NormalSession(t *testing.T) {
 	}
 	sent := gh.send(a, "sort", flaky, "--send", "--kind", "task", "--owner", "ana", "--done-when", "50 runs pass").OK()
 	a.Dir = root
-	const issue = "https://github.com/example/repo/issues/1"
-	if sent.Stdout != "+ "+flaky+" sent to "+issue+"\n" {
+	const issue = "https://github.com/example/repo/issues/3" // the stand-in numbers its calls
+	if first, rest, _ := strings.Cut(sent.Stdout, "\n"); first != "+ "+flaky+" sent to "+issue || !strings.Contains(rest, `says "Closes #3"`) {
 		t.Errorf("--send prints %q", sent.Stdout)
 	}
 	// The issue has the owner, the reason and the day. gh ran in the root of the
 	// repository, which is how it knows whose issue it is.
 	body := loopWhy + "\n\n**Done when**\n\n50 runs pass\n\nOwner: ana · sorted " + loopDay(w) + " · kind: task\n"
-	want := []string{"issue", "create", "--title=Fix the flaky login test", "--body=" + body}
-	if calls := gh.calls(); len(calls) != 1 || !slices.Equal(calls[0].Args, want) || calls[0].URL != issue || !loopSameFile(calls[0].Dir, root) {
-		t.Errorf("gh was called with\n%q\nwant one call, in %s, with\n%q", calls, root, want)
+	calls, texts := gh.made()
+	if len(calls) != 1 || texts[0] != [2]string{"Fix the flaky login test", body} || calls[0].URL != issue || !loopSameFile(calls[0].Dir, root) {
+		t.Errorf("the issues %+v were made with %q\nwant one, from %s, with the body\n%q", calls, texts, root, body)
 	}
 
 	// ... and drops one.

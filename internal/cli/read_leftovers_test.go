@@ -356,12 +356,16 @@ func TestHookStopAsksOnce(t *testing.T) {
 	if len(doc) != 2 || doc["decision"] != "block" {
 		t.Fatalf("the hook's answer: %s", r.Stdout)
 	}
-	want := `This session noted 2 leftovers that are not sorted yet. Sort each before you stop: do it, send it home, or drop it.
+	sort := brand.Cmd("sort", "B-1")
+	want := `This session noted 2 leftovers that are not sorted yet. Sort each before you stop, by its weight.
   B-1  "Fix the flaky login test"
   B-2  task "Tune the cache size"
-Done on the spot: ` + brand.Cmd("sort", "B-1", "--done") + `
-Worth keeping: ` + brand.Cmd("sort", "B-1", "--send", "--kind", "KIND", "--owner", "NAME") + ` (task: also --done-when TEXT)
-Not worth keeping: ` + brand.Cmd("sort", "B-1", "--drop") + `
+Done on the spot: ` + sort + ` --done
+Somebody would act or decide differently because of it, so it gets an entry of its own: ` + sort + ` --send --kind KIND --owner NAME (task: also --done-when TEXT).
+  Before that, search the project's tools for what it is for, under two or three names; ` + sort + ` shows only entries worded like it. If one is for that already, add to it. If it is part of a larger one, say so with --part-of PLACE.
+A smaller detail, and whatever you are in doubt about: ` + sort + ` --under PLACE puts one line under the larger item it belongs to (an address, or a document)
+Said already where its reader will meet it, or only a status: ` + sort + ` --drop. Name in your reply what you dropped.
+What a person decided or asked for is not yours alone to lower or drop: ask them.
 Where it goes: task: an issue in this repository
 ` + brand.Cmd("sort") + ` lists them with their reasons and the kinds there are.
 This session noted 1 question for a person. Put it to them in your reply; it stays in the buffer until a person answers.
@@ -455,13 +459,17 @@ func TestHookStopWhereTheLoopIsOff(t *testing.T) {
 	if r := lost.run("hook", "stop", "--harness", "claude-code"); r.Code != api.ExitOK || r.Stdout != "" || r.Stderr != "" {
 		t.Errorf("outside any project: exit %d, stdout %q, stderr %q", r.Code, r.Stdout, r.Stderr)
 	}
-	// With a server configured the loop is off.
+	// With a server the end of a turn looks at that one's inbox, and only for a session that
+	// noted something there. What is in the file of this machine is not looked at.
 	served := sortCLI(t)
 	sortOK(t, served, "add", "One", "--why", "x")
 	served.Env[project.EnvServer], served.Env[project.EnvToken] = "https://tracker.example.test", "a-token"
 	served.Stdin = leftHookInput(t, served, nil)
 	if r := served.run("hook", "stop", "--harness", "claude-code"); r.Code != api.ExitOK || r.Stdout != "" || r.Stderr != "" {
 		t.Errorf("with a server: exit %d, stdout %q, stderr %q", r.Code, r.Stdout, r.Stderr)
+	}
+	if len(served.Fake.Calls) != 0 {
+		t.Errorf("the server was asked: %+v", served.Fake.Calls)
 	}
 }
 

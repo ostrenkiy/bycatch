@@ -16,6 +16,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 	"time"
@@ -72,6 +73,10 @@ type State struct {
 	// as stale: no session can settle them.
 	Waiting []Entry `json:"waiting"`
 
+	// Unsent is how many notes of this machine a server did not take. They are in none of
+	// the lists.
+	Unsent int `json:"unsent,omitempty"`
+
 	Stale           int   `json:"stale"`             // how many of Unsorted are past the age limit
 	AgeLimitSeconds int64 `json:"age_limit_seconds"` // the limit
 
@@ -89,7 +94,11 @@ func (l *Loop) State(ctx context.Context) (State, error) {
 	if err != nil {
 		return State{}, err
 	}
-	return l.state(items), nil
+	st := l.state(items)
+	if b, ok := l.Buffer.(interface{ Unsent() int }); ok {
+		st.Unsent = b.Unsent()
+	}
+	return st, nil
 }
 
 func (l *Loop) state(items []buffer.Item) State {
@@ -202,8 +211,24 @@ type Result struct {
 	Undecided *Undecided `json:"undecided,omitempty"`
 	Handoff   *Handoff   `json:"handoff,omitempty"`
 
-	// Next is what makes a sent item safe, in the words of a home where it is not yet.
+	// Next is what makes a sent item safe, in the words of a home where it is not yet; for an
+	// item that was brought back, what is left of it where it had been put.
 	Next string `json:"next,omitempty"`
+
+	// Detail says that the item left as a detail (details.go), and Under what the larger item
+	// is called, where its home knows.
+	Detail bool   `json:"detail,omitempty"`
+	Under  string `json:"under,omitempty"`
+
+	// Link is how the item and the change that settles it name each other (links.go). It is
+	// empty but there for work in a file of the repository.
+	Link *home.Link `json:"link,omitempty"`
+
+	// Back is the line in the larger item, for one that is part of it (partof.go).
+	Back *Back `json:"back,omitempty"`
+
+	// Similar is what homes hold already, for an item that is looked at (similar.go).
+	Similar *Similar `json:"similar,omitempty"`
 }
 
 // get reads an item for a sort. An item that is sorted already comes back with sorted
@@ -303,7 +328,7 @@ func (l *Loop) close(ctx context.Context, id int64, outcome, pointer string) (Re
 	if err := l.guard(it, guardLeaves); err != nil {
 		return Result{}, err
 	}
-	sorted, err := l.Buffer.Sort(ctx, id, buffer.Sorting{Outcome: outcome, Pointer: pointer, At: l.Now, Keep: l.keepUntil()})
+	sorted, err := l.Buffer.Sort(ctx, id, buffer.Sorting{Outcome: outcome, Pointer: pointer, At: l.Now, Keep: l.keepUntil(), Holder: l.ownHold()})
 	var before *buffer.SortedError
 	if errors.As(err, &before) {
 		// Another session sorted it in between.
@@ -347,7 +372,7 @@ func (l *Loop) SetKind(ctx context.Context, id int64, kind string) (Result, erro
 			return Result{}, err
 		}
 	}
-	it, err = l.Buffer.Update(ctx, id, buffer.Change{Kind: &k.Name, Waits: &waits})
+	it, err = l.Buffer.Update(ctx, id, buffer.Change{Kind: &k.Name, Waits: &waits, Holder: l.ownHold()})
 	if err != nil {
 		return Result{}, changedSince(err)
 	}
@@ -362,6 +387,7 @@ type SendArgs struct {
 	To       string    // the doc, for a kind whose home has no fixed file
 	DoneWhen string    // how to tell that it is done, for work
 	Date     time.Time // zero: the day of the call
+	PartOf   string    // the larger item it belongs to, which then names it (partof.go); not remembered
 }
 
 // shape fills in what a send or a placing was told, checks each part and says what the
@@ -457,6 +483,10 @@ func missing(it buffer.Item, parts []string, flag string) *api.Error {
 
 // Send sends an item to the home of its kind.
 func (l *Loop) Send(ctx context.Context, id int64, a SendArgs) (Result, error) {
+	partOf, bad := larger(a.PartOf)
+	if bad != nil {
+		return Result{}, bad
+	}
 	it, err := l.get(ctx, id)
 	if err != nil {
 		return Result{}, err
@@ -487,11 +517,17 @@ func (l *Loop) Send(ctx context.Context, id int64, a SendArgs) (Result, error) {
 	}
 
 	out := l.item(it, k, a.Date)
+	out.PartOf = partOf
 	if parts := home.Missing(out); len(parts) > 0 {
 		return Result{}, missing(it, parts, "--send")
 	}
 	if k.Home == rules.HomeAgent {
-		return l.handoff(it, k), nil
+		// From here on the item is this session's to put there, and no other's.
+		release()
+		if _, err := l.Buffer.Reserve(ctx, id, l.ownHold(), handoffFor); err != nil {
+			return Result{}, changedSince(err)
+		}
+		return l.handoff(it, k, partOf), nil
 	}
 	if l.Homes == nil {
 		return Result{}, api.Errorf(api.CodeInternal, "no home is set up for the kind %s", k.Name).
@@ -514,7 +550,7 @@ func (l *Loop) Send(ctx context.Context, id int64, a SendArgs) (Result, error) {
 		return Result{}, api.Errorf(api.CodeInternal, "%s went to %s, and the buffer could not record that: %v", it.Ref, pointer, err).
 			Hint("do not send it again: record where it went with %s", brand.Cmd("sort", it.Ref, "--placed", string(pointer)))
 	}
-	return Result{Item: sorted, Next: next}, nil
+	return Result{Item: sorted, Next: next, Link: l.link(sorted), Back: l.back(ctx, partOf, out.Title, sorted.Pointer, a.Date)}, nil
 }
 
 // failed records a send that failed and returns the error a caller reads. The item
@@ -551,30 +587,25 @@ func (l *Loop) failed(ctx context.Context, it buffer.Item, k rules.Kind, e *home
 // Placed records where the agent itself put an item: one whose home it reaches with its own
 // tools, or one it wrote into its home by hand.
 func (l *Loop) Placed(ctx context.Context, id int64, where string, a SendArgs) (Result, error) {
-	where = strings.TrimSpace(where)
-	switch {
-	case where == "":
-		return Result{}, api.Errorf(api.CodeUsage, "--placed is empty: it says where the item went")
-	case strings.ContainsAny(where, "\r\n\t") || !utf8.ValidString(where):
-		return Result{}, api.Errorf(api.CodeUsage, "--placed says where the item went in one line: a path or an address")
-	case utf8.RuneCountInString(where) > MaxPointer:
-		return Result{}, api.Errorf(api.CodeUsage, "--placed is longer than %d characters: it is a path or an address, not the item", MaxPointer)
+	where, err := pointer(where)
+	if err != nil {
+		return Result{}, err
+	}
+	partOf, bad := larger(a.PartOf)
+	if bad != nil {
+		return Result{}, bad
 	}
 	it, err := l.get(ctx, id)
 	if err != nil {
 		return Result{}, err
 	}
 	if !it.Open() {
-		if it.Outcome == buffer.Placed && it.Pointer != where {
-			return Result{}, api.Errorf(api.CodeConflict, "%s left the buffer before: %s", it.Ref, left(it)).
-				Hint("%s lists what is still in the buffer", brand.Cmd("sort"))
-		}
-		return gone(it, buffer.Placed)
+		return gonePlaced(it, where)
 	}
 	if err := l.guard(it, guardLeaves); err != nil {
 		return Result{}, err
 	}
-	it, k, err := l.shape(ctx, it, a, "")
+	it, k, err := l.shape(ctx, it, a, l.ownHold())
 	if err != nil {
 		return Result{}, err
 	}
@@ -588,11 +619,35 @@ func (l *Loop) Placed(ctx context.Context, id int64, where string, a SendArgs) (
 	if err := l.placedFile(where); err != nil {
 		return Result{}, err
 	}
-	sorted, err := l.Buffer.Sort(ctx, id, buffer.Sorting{Outcome: buffer.Placed, Pointer: where, At: l.Now, Keep: l.keepUntil(), Trace: l.tracePlaced(where)})
+	sorted, err := l.Buffer.Sort(ctx, id, buffer.Sorting{Outcome: buffer.Placed, Pointer: where, At: l.Now, Keep: l.keepUntil(), Trace: l.tracePlaced(where), Holder: l.ownHold()})
 	if err != nil {
 		return Result{}, changedSince(err)
 	}
-	return Result{Item: sorted}, nil
+	return Result{Item: sorted, Link: l.link(sorted), Back: l.back(ctx, partOf, it.Title, where, a.Date)}, nil
+}
+
+// pointer checks the address that an agent records.
+func pointer(where string) (string, error) {
+	where = strings.TrimSpace(where)
+	switch {
+	case where == "":
+		return "", api.Errorf(api.CodeUsage, "--placed is empty: it says where the item went")
+	case strings.ContainsAny(where, "\r\n\t") || !utf8.ValidString(where):
+		return "", api.Errorf(api.CodeUsage, "--placed says where the item went in one line: a path or an address")
+	case utf8.RuneCountInString(where) > MaxPointer:
+		return "", api.Errorf(api.CodeUsage, "--placed is longer than %d characters: it is a path or an address, not the item", MaxPointer)
+	}
+	return where, nil
+}
+
+// gonePlaced is gone for an item that is to be recorded as placed: at another address than
+// before is a contradiction too.
+func gonePlaced(it buffer.Item, where string) (Result, error) {
+	if it.Outcome == buffer.Placed && it.Pointer != where {
+		return Result{}, api.Errorf(api.CodeConflict, "%s left the buffer before: %s", it.Ref, left(it)).
+			Hint("%s lists what is still in the buffer", brand.Cmd("sort"))
+	}
+	return gone(it, buffer.Placed)
 }
 
 // placedFile checks a pointer that names a file of the repository: the file has to be
@@ -610,9 +665,13 @@ func (l *Loop) placedFile(where string) error {
 	return nil
 }
 
+// lineOf is the line in a pointer such as docs/ideas.md:12.
+var lineOf = regexp.MustCompile(`:\d+$`)
+
 // repositoryFile is the file of the repository that a pointer names, if it names one.
 func (l *Loop) repositoryFile(where string) (file string, ok bool) {
 	file, _, _ = strings.Cut(where, "#")
+	file = lineOf.ReplaceAllString(file, "")
 	if strings.Contains(file, "://") || filepath.IsAbs(file) || home.CheckPath(file) != "" || l.Rules.Root == "" {
 		return "", false
 	}
@@ -654,7 +713,7 @@ func (l *Loop) Answer(ctx context.Context, id int64, answer, by string) (Result,
 		by = l.Who.Actor
 	}
 	none, no := "", false
-	it, upErr := l.Buffer.Update(ctx, id, buffer.Change{Answer: &answer, Owner: &by, Kind: &none, Waits: &no, Unask: true})
+	it, upErr := l.Buffer.Update(ctx, id, buffer.Change{Answer: &answer, Owner: &by, Kind: &none, Waits: &no, Unask: true, Holder: l.ownHold()})
 	if upErr != nil {
 		return Result{}, changedSince(upErr)
 	}

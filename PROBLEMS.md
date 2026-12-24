@@ -94,16 +94,17 @@ Not verified:
   one item, as its instructions had it. With no answer both would have left something in the
   buffer. The text of the question and the moment it comes are the handoff's two
   experiments; nothing but a default has been chosen.
-- What the GitHub adapter does when the real `gh` (2.93.0) fails. With `gh issue create` only
-  the message for a directory without a repository was read. With the calls for an issue that
-  has a type or a day more was tried on 2026-12-24. With GitHub: one issue was made (31), and
+- What the GitHub adapter does when the real `gh` (2.93.0) fails. Tried on 2026-12-24 with
+  GitHub: one issue was made (31), and
   a second send of the same words found it; not signed in, a sign-in it does not know, no way
   out, a type and a label that do not exist. With a server on the same machine that answered
   as GitHub's documentation has it: an issue that is turned down, issues switched off, an
   archived and a renamed repository, a gateway that gives up, a line that is cut, the send
   after a lost answer, a person without write access, and an answer that shows the type left
   out. Not tried: what GitHub itself says in those cases, and a real server other than
-  github.com. A message nobody foresaw counts as "could not be reached".
+  github.com. A message nobody foresaw counts as "could not be reached". In a cloud session of
+  Claude, `gh browse`, a question over REST and the refusal of GraphQL were tried, and making an
+  issue was not.
 - `tq sort --drop` by a session of its own accord. In these runs nothing was dropped but the
   test notes, afterwards.
 
@@ -136,14 +137,15 @@ up, and a Windows machine with Smart App Control on. To close: the test with fri
 
 **Codex on the loop: run on Windows by script, not by a person.** On 2026-12-24 the Codex of the
 desktop app (0.167.0-alpha.4.1, windows/amd64) ran in scratch repositories on the loop, with
-`--dangerously-bypass-hook-trust`. With its real model it read the skill, noted a leftover and sorted
-it into a file without being asked; `tq sort` was allowed there by a rule, in place of a person's
-yes. With a stand-in for the model, which stopped without sorting, the Stop hook asked once and Codex
-went on. Without such a rule `tq sort` fails: on Windows the sandbox lets no program open the user's
-own folder, so every tq command that stays inside it fails with "Access is denied", a `tq add` that is
-joined with another command included. Not seen: the trust given through `/hooks`, Codex asking a
-person to let `tq sort` out, and any of this on macOS or Linux. To close: one interactive session on a
-Mac.
+`--dangerously-bypass-hook-trust`. With its real model it read the skill, noted a leftover and
+sorted it into a file without being asked; `tq sort` was allowed there by a rule, in place of a
+person's yes. With a stand-in for the model, which stopped without sorting, the Stop hook asked
+once and Codex went on. Without such a rule `tq sort` fails: on Windows the sandbox lets no
+program open the user's own folder, so every tq command that stays inside it fails with "Access is
+denied", a `tq add` that is joined with another command included. The error then says to ask for
+the command to run outside the sandbox, on its own. Not seen: the trust given through `/hooks`,
+Codex asking a person to let `tq sort` out, and any of this on macOS or Linux. To close: one
+interactive session on a Mac.
 
 **One harness started from inside another is taken for the outer one.** A first attempt at
 the Codex run was started from a shell inside a Claude Code session; the Claude Code
@@ -345,11 +347,6 @@ the same path, such as a marker file written into the git directory at attach ti
 Found in a security review and not fixed. To close: escape `<`, `>` and `&` in the `text`
 field, as Slack's own formatting rules ask.
 
-**Conjoining Hangul vowels and finals pass the output sanitiser.** U+1160 to U+11FF and
-U+D7B0 to U+D7FF render with no width when they follow no leading consonant, so they can
-carry hidden text the way variation selectors could. Found in a security review and not
-fixed. To close: escape them where they do not follow a Hangul leading consonant.
-
 **A server started without `--allow-query` still suggests `tq query`.** The hints of a
 not-found error and of a failed duplicate check name `tq query`, which that server refuses.
 To close: leave the query hint out when the client talks to a server that refuses it.
@@ -368,8 +365,8 @@ make two entries only when the first was killed after it wrote to the home and b
 recorded it: the reservation runs out after two minutes, and nothing says that the item is there.
 Two agents that put one item into a tool themselves and record it with `--placed` can still both
 do so. A `gh` that is cut off after 30 seconds may
-have made the issue; the error says to look before sending again. For an issue with a type or
-a day the next send looks for it by itself, among the 100 newest. Codex has no Stop hook, so a
+have made the issue; the next send looks for it by itself, among the 100 newest. In a cloud session
+of Claude pull requests count among those 100. Codex has no Stop hook, so a
 Codex session is told about leftovers by the brief, the skill and `AGENTS.md` alone. The
 Stop hook that `init` writes for Claude Code is a shell one-liner like its other two, which
 PowerShell cannot run (see "Windows" above); the plugin's are not. That entry stays in
@@ -411,6 +408,13 @@ start took 44 ms with that zone and 16 ms with another. By Go's source the same 
 where Windows gives the zone's name in a language other than English; that was not measured.
 The build machine, on Georgian time, does not have it (0.6 ms). To close: a TOML library that
 asks for the zone when it needs it, or the name added to Go's table.
+
+### The three weights
+
+- **A program that writes back an old description can still wipe a detail.** Tried on github.com on
+  2026-12-24 with issue 73: details arrived, three sessions at once lost none, and a change that
+  somebody else made between tq's read and its write was put back. But whoever reads a description,
+  waits, and then writes it back whole takes out what came in between, and tq is gone by then.
 
 ## Solved along the way
 

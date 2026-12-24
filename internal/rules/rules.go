@@ -85,10 +85,34 @@ func settings() (keys []string, of map[string]string) {
 // says how to tell that it is done.
 const NeedDoneWhen = "done-when"
 
-// Defaults for a file that leaves a setting out.
+// What becomes of a small detail, as `details` of [weight] says it: a leftover that is worth
+// keeping and that nobody would act or decide differently for.
+const (
+	DetailsQuiet = "quiet" // one line under the larger item it belongs to
+	DetailsDrop  = "drop"  // it is dropped
+	DetailsEntry = "entry" // an entry of its own, like every other leftover
+)
+
+// Details lists them.
+var Details = []string{DetailsQuiet, DetailsDrop, DetailsEntry}
+
+// Which changes name an item, as `changes` of [links] says it.
+const (
+	ChangesItem   = "item"   // a change names its item when the work has one
+	ChangesAlways = "always" // every change has an item: where there is none, one is made
+	ChangesOff    = "off"    // nothing is said about it
+)
+
+// Changes lists them.
+var Changes = []string{ChangesItem, ChangesAlways, ChangesOff}
+
+// Defaults for a file that leaves a setting out. A file from before `details` and `changes`
+// goes on as it was: the preset, which a new repository starts from, says "quiet" and "item".
 const (
 	DefaultAgeLimit = 3 * 24 * time.Hour
 	DefaultAskAfter = 1
+	DefaultDetails  = DetailsEntry
+	DefaultChanges  = ChangesOff
 )
 
 // MaxFileBytes is the largest rules file that is read. The preset is about 4 KiB. The
@@ -136,6 +160,18 @@ func (k Kind) Adapter() *home.Adapter {
 	return h.Adapter
 }
 
+// Always returns a kind without a name for each home that every project has, whether the rules
+// name it or not.
+func Always() []Kind {
+	var out []Kind
+	for _, h := range homes.All() {
+		if h.Always {
+			out = append(out, Kind{Home: h.Adapter.Key})
+		}
+	}
+	return out
+}
+
 // NeedsDoneWhen reports whether an item of the kind has to say when it is done.
 func (k Kind) NeedsDoneWhen() bool {
 	for _, n := range k.Needs {
@@ -152,6 +188,8 @@ type Rules struct {
 	Root     string        // the repository root: the file's directory
 	AgeLimit time.Duration // an unsorted item older than this is flagged
 	AskAfter int           // a session is asked once it has this many items it was not asked about
+	Details  string        // what becomes of a small detail: one of Details
+	Changes  string        // which changes name an item: one of Changes
 	Kinds    []Kind        // in the order of the file
 
 	instead map[string]string
@@ -176,6 +214,12 @@ type file struct {
 		AgeLimit string `toml:"age_limit"`
 		AskAfter *int   `toml:"ask_after"`
 	} `toml:"buffer"`
+	Weight struct {
+		Details string `toml:"details"`
+	} `toml:"weight"`
+	Links struct {
+		Changes string `toml:"changes"`
+	} `toml:"links"`
 	// Which keys a kind can have is said by the list of homes, so they are read one by one.
 	Kinds   map[string]map[string]toml.Primitive `toml:"kinds"`
 	Instead map[string]string                    `toml:"instead"`
@@ -283,10 +327,10 @@ func Parse(text, name string) (*Rules, error) {
 			keys = append(keys[:5], fmt.Sprintf("%d more", n-5))
 		}
 		return nil, bad(shown, "has %s it does not know: %s", plural(n, "a key", "keys"), strings.Join(keys, ", ")).
-			Hint("a kind takes is, home, %s, needs and lifetime; [buffer] takes age_limit and ask_after", strings.Join(settingKeys, ", "))
+			Hint("a kind takes is, home, %s, needs and lifetime; [buffer] takes age_limit and ask_after; [weight] takes details; [links] takes changes", strings.Join(settingKeys, ", "))
 	}
 
-	r := &Rules{File: name, AgeLimit: DefaultAgeLimit, AskAfter: DefaultAskAfter, instead: map[string]string{}}
+	r := &Rules{File: name, AgeLimit: DefaultAgeLimit, AskAfter: DefaultAskAfter, Details: DefaultDetails, Changes: DefaultChanges, instead: map[string]string{}}
 	if s := strings.TrimSpace(f.Buffer.AgeLimit); s != "" {
 		d, err := project.ParseDuration(s)
 		if err != nil || d < time.Minute {
@@ -301,6 +345,24 @@ func Parse(text, name string) (*Rules, error) {
 				Hint("write it as ask_after = 1")
 		}
 		r.AskAfter = *f.Buffer.AskAfter
+	}
+
+	for _, one := range []struct {
+		table, key, says, usual string
+		known                   []string
+		to                      *string
+	}{
+		{"weight", "details", f.Weight.Details, DetailsQuiet, Details, &r.Details},
+		{"links", "changes", f.Links.Changes, ChangesItem, Changes, &r.Changes},
+	} {
+		if !md.IsDefined(one.table, one.key) {
+			continue
+		}
+		*one.to = strings.TrimSpace(one.says)
+		if !contains(one.known, *one.to) {
+			return nil, bad(shown, "says %s = %q under [%s], which is none of %s", one.key, oneLine(*one.to), one.table, list(one.known)).
+				Hint("write it as %s = %q", one.key, one.usual)
+		}
 	}
 
 	// The kinds in the order of the file, which is the order they are listed in.

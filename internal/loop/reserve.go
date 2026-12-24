@@ -20,6 +20,15 @@ import (
 // after a send that was killed.
 const reserveFor = 2 * time.Minute
 
+// handoffFor is how long an item is a session's own that is to put it into its home itself,
+// with a tool that this program cannot use. The session records it with Placed; one that
+// never comes back blocks the item no longer than this.
+const handoffFor = 15 * time.Minute
+
+// ownHold is the holder of an item that was handed to the calling session. Whatever that
+// session does with the item goes by it, so that it is never in its own way.
+func (l *Loop) ownHold() string { return "session " + l.Who.Session }
+
 // releaseFor is how long a send that stopped may take to free its item, also when the command
 // was told to stop. The reservation runs out by itself if that is not enough.
 const releaseFor = 2 * time.Second
@@ -33,6 +42,13 @@ func newKey() string { return rand.Text() }
 func (l *Loop) reserve(ctx context.Context, id int64) (it buffer.Item, holder string, release func(), err error) {
 	holder = newKey()
 	it, err = l.Buffer.Reserve(ctx, id, holder, reserveFor)
+	var held *buffer.ReservedError
+	if errors.As(err, &held) {
+		// It may have been handed to this very session, which sends it once more.
+		if l.Buffer.Release(ctx, id, l.ownHold()) == nil {
+			it, err = l.Buffer.Reserve(ctx, id, holder, reserveFor)
+		}
+	}
 	if err != nil {
 		return buffer.Item{}, "", nil, err
 	}
@@ -53,8 +69,8 @@ func changedSince(err error) error {
 	}
 	var held *buffer.ReservedError
 	if errors.As(err, &held) {
-		return api.Errorf(api.CodeUnavailable, "%s is being sent by another command, and nothing was changed", held.Item.Ref).
-			Hint("try again in a moment; if that command was stopped, the item is free after %s", held.Until.Format("15:04:05 MST"))
+		return api.Errorf(api.CodeUnavailable, "%s is being sent by another command or session, and nothing was changed", held.Item.Ref).
+			Hint("try again later; if the other one was stopped, the item is free after %s", held.Until.Format("15:04:05 MST"))
 	}
 	return err
 }

@@ -160,11 +160,20 @@ func (c Choice) Answer() string {
 
 // choice is the home that a kind has.
 func (k Kind) choice() Choice {
-	c := Choice{Kind: k.Name, Home: k.Home, Value: k.Place}
-	if a := k.Adapter(); a != nil && len(a.Settings) > 0 {
-		c.Value = k.Set[a.Settings[0].Key]
+	return Choice{Kind: k.Name, Home: k.Home, Value: k.Spot()}
+}
+
+// Spot is the place in its home where the items of a kind go, such as a file, as far as the
+// rules say one. A setting that no answer gives a value to, such as a label, is no place.
+func (k Kind) Spot() string {
+	a := k.Adapter()
+	switch {
+	case a == nil:
+		return k.Place
+	case len(a.Settings) == 0 || a.Default == nil && a.Takes == nil:
+		return ""
 	}
-	return c
+	return k.Set[a.Settings[0].Key]
 }
 
 // with is a kind without a home with the one that was chosen for it.

@@ -51,8 +51,6 @@ func standin(state, mode string, args []string) int {
 		return fail(4, "To get started with GitHub CLI, please run:  gh auth login\nAlternatively, populate the GH_TOKEN environment variable with a GitHub API authentication token.")
 	case "elsewhere":
 		return fail(1, "none of the git remotes configured for this repository point to a known GitHub host. To tell gh about a new GitHub host, please use `gh auth login`")
-	case "nolabel":
-		return fail(1, "could not add label: 'triage' not found")
 	case "noissues":
 		return fail(1, "the 'example/repo' repository has disabled issues")
 	case "invalid":
@@ -78,35 +76,17 @@ func standin(state, mode string, args []string) int {
 	if os.Getenv("GH_PROMPT_DISABLED") == "" {
 		return fail(1, "the stand-in was started without GH_PROMPT_DISABLED")
 	}
-	if len(args) > 1 && (args[0] == "browse" || args[0] == "api") {
-		return standinTyped(state, args)
-	}
-	if len(args) < 4 || args[0] != "issue" || args[1] != "create" {
-		return fail(1, "the stand-in knows `issue create`, `browse` and `api` only, got: "+strings.Join(args, " "))
-	}
-	var title, body, label string
-	for _, a := range args[2:] {
-		switch {
-		case strings.HasPrefix(a, "--title="):
-			title = strings.TrimPrefix(a, "--title=")
-		case strings.HasPrefix(a, "--body="):
-			body = strings.TrimPrefix(a, "--body=")
-		case strings.HasPrefix(a, "--label="):
-			label = strings.TrimPrefix(a, "--label=")
-		default:
-			return fail(1, "unknown argument: "+a)
+	if out, code, ok := standinDetails(state, args); ok {
+		fmt.Print(printed(out))
+		if code != 0 {
+			fmt.Fprintln(os.Stderr, "gh: "+firstLine(out))
 		}
+		return code
 	}
-	if title == "" || body == "" {
-		return fail(1, "title and body are required when not running interactively")
+	if len(args) < 2 || args[0] != "browse" && args[0] != "api" {
+		return fail(1, "the stand-in knows `browse` and `api` only, got: "+strings.Join(args, " "))
 	}
-	n, err := standinMake(state, title, body, label, "")
-	if err != nil {
-		return fail(1, err.Error())
-	}
-	fmt.Fprint(os.Stderr, "\nCreating issue in example/repo\n\n")
-	fmt.Printf("https://github.com/example/repo/issues/%d\n", n)
-	return 0
+	return standinTyped(state, args)
 }
 
 // standinMake keeps an issue under the next number and returns the number. typed is what
@@ -156,6 +136,7 @@ func newWorld(t *testing.T, mode string) *world {
 	w := &world{t: t, state: t.TempDir(), home: &Home{Dir: t.TempDir(), Run: run.For(self), bin: self}}
 	t.Setenv(standinState, w.state)
 	t.Setenv(standinMode, mode)
+	w.set(func(*repository) {})
 	return w
 }
 
@@ -310,20 +291,18 @@ func TestWhatAFailedGhMeans(t *testing.T) {
 		says  string
 		hint  string
 	}{
-		"offline": {home.Unreachable, "gh could not make the issue (exit 1): error connecting to api.github.com", ""},
+		"offline": {home.Unreachable, "gh failed (exit 1): error connecting to api.github.com", ""},
 		"noauth":  {home.Unreachable, "gh is not signed in to GitHub: To get started with GitHub CLI, please run: gh auth login", "gh auth login"},
 		"norepo":  {home.Unreachable, "gh finds no GitHub repository for this directory: failed to run git: fatal: not a git repository", "gh repo view"},
 		// A repository on GitLab, say: signing in is no way on, though gh speaks of it.
 		"elsewhere": {home.Unreachable, "none of the Git remotes of this repository is on a GitHub server that gh knows", "choose another home"},
-		"other":     {home.Unreachable, "gh could not make the issue (exit 1): something nobody foresaw", ""},
-		"silent":    {home.Unreachable, "gh ended without the address of the issue it made", "look at the repository's issues"},
-		"nolabel":   {home.Refused, `the repository has no label "triage": could not add label: 'triage' not found`, "make the label"},
+		"other":     {home.Unreachable, "gh failed (exit 1): something nobody foresaw", ""},
+		"silent":    {home.Unreachable, "gh did not say which repository this directory belongs to", "gh browse --no-browser"},
 		"noissues":  {home.Refused, "the repository does not take issues: the 'example/repo' repository has disabled issues", ""},
 		"invalid":   {home.Refused, "GitHub did not take the issue: HTTP 422: Validation Failed", ""},
-		// What the calls for a type or a day tell apart is not told apart here.
-		"gone":      {home.Unreachable, "gh could not make the issue (exit 1): HTTP 410: Gone", ""},
-		"garbled":   {home.Unreachable, "gh could not make the issue (exit 1): HTTP 400: Problems parsing JSON", ""},
-		"oldserver": {home.Unreachable, "gh could not make the issue (exit 1): GraphQL: Field 'issueTypes' doesn't exist", ""},
+		"gone":      {home.Refused, "the repository does not take issues: HTTP 410: Gone", ""},
+		"garbled":   {home.Refused, "GitHub did not take the issue: HTTP 400: Problems parsing JSON", ""},
+		"oldserver": {home.Refused, "this GitHub server knows no types or no fields of an issue: GraphQL: Field 'issueTypes' doesn't exist", ""},
 	} {
 		w := newWorld(t, mode)
 		w.home.Label = "triage"
@@ -374,20 +353,5 @@ func TestGhThatDoesNotAnswer(t *testing.T) {
 	}
 	if took := time.Since(begin); took > 10*time.Second {
 		t.Errorf("the send took %v with a timeout of 300ms", took)
-	}
-}
-
-func TestIssueURL(t *testing.T) {
-	for out, want := range map[string]string{
-		"https://github.com/o/r/issues/7\n":                                "https://github.com/o/r/issues/7",
-		"Creating issue in o/r\r\n\r\nhttps://github.com/o/r/issues/7\r\n": "https://github.com/o/r/issues/7",
-		"warning: something\nhttps://ghe.example.test/o/r/issues/12":       "https://ghe.example.test/o/r/issues/12",
-		"":                           "",
-		"created issue 7":            "",
-		"see https://example.test x": "",
-	} {
-		if got := issueURL(out); got != want {
-			t.Errorf("issueURL(%q) = %q, want %q", out, got, want)
-		}
 	}
 }

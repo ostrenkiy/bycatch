@@ -24,9 +24,8 @@
 //   - A home makes no judgement about the item beyond its shape. Which kind goes to
 //     which home is the rules file's to say, not the adapter's.
 //
-// Adapters live in packages below this one. This package and the Markdown adapter start
-// no process and reach no network; the GitHub adapter is the one package of the binary
-// that starts a process.
+// Adapters live in packages below this one. Neither this package nor an adapter starts a process
+// or opens a connection: an adapter that works through a program is handed a Runner (adapter.go).
 package home
 
 import (
@@ -57,6 +56,10 @@ type Item struct {
 	// work, which has to say it; other kinds may leave it empty.
 	DoneWhen      string
 	NeedsDoneWhen bool
+
+	// PartOf names the larger item that this one belongs to, if there is one. The home writes it
+	// as it is, in a line of its own.
+	PartOf string
 
 	// To names the place inside the home, for a home that has more than one: the doc a
 	// fact goes to. A home with one place ignores it.
@@ -119,6 +122,66 @@ type Files interface {
 	// Look answers as Checker.Look does. What the agent wrote is not known, so at most it
 	// says that the file stands.
 	Look(ctx context.Context, traces []string) []Standing
+}
+
+// Detail is a leftover that is worth keeping and too small for an entry of its own: one line
+// under the larger item it belongs to.
+type Detail struct {
+	Text string    // one line
+	Date time.Time // the day it was sorted
+}
+
+// MakeDetail puts a title and its reason on one line.
+func MakeDetail(title, why string, date time.Time) Detail {
+	title, why = strings.Join(strings.Fields(title), " "), strings.Join(strings.Fields(why), " ")
+	switch {
+	case why == "":
+	case strings.HasSuffix(title, ".") || strings.HasSuffix(title, "!") || strings.HasSuffix(title, "?"):
+		title += " " + why
+	default:
+		title += ". " + why
+	}
+	return Detail{Text: title, Date: date}
+}
+
+// Line is the detail as a home writes it, without what makes it an item of a list.
+func (d Detail) Line() string { return d.Date.UTC().Format(time.DateOnly) + " · " + d.Text }
+
+// Quiet is a home that has a place for details: out of its lists and out of the way of whoever
+// reads the larger item, and there for whoever opens that item or searches the home.
+type Quiet interface {
+	// Holds reports whether the words name a place of this home. It goes by their form
+	// alone: whether the place is there is found out by AddDetail.
+	Holds(under string) bool
+
+	// AddDetail adds a detail to the larger item that under names. A detail that is there
+	// already is not added again, so a call whose answer got lost can be repeated. What else
+	// the item says is left as it is, also where somebody changes it at the same moment. The
+	// error, when there is one, is an *Error.
+	AddDetail(ctx context.Context, under string, d Detail) (Added, error)
+}
+
+// Added is where a detail went.
+type Added struct {
+	Pointer Pointer
+	Under   string // what the larger item is called, where the home knows
+
+	// Trace and Next are those of a Checker, for a home where a detail is safe only later.
+	// The trace is one that Files can read.
+	Trace, Next string
+}
+
+// Entry is something a home holds already, for whoever wants to know before adding to it.
+type Entry struct {
+	Title   string  `json:"title"`
+	Pointer Pointer `json:"pointer"`
+}
+
+// Reader is a home that can say what it holds.
+type Reader interface {
+	// Entries returns the entries, those that are over left out where the home knows. No text
+	// of an item goes to the home for this. The error, when there is one, is an *Error.
+	Entries(ctx context.Context) ([]Entry, error)
 }
 
 // Standing is what became of an item in its home.

@@ -188,6 +188,9 @@ func undoable(it buffer.Item) bool { return !it.KeptUntil.IsZero() && it.Outcome
 // Show returns one item, in the buffer or sorted.
 func (l *Loop) Show(ctx context.Context, id int64) (buffer.Item, error) { return l.get(ctx, id) }
 
+// Link is how the item and the change that settles it name each other, for one that is shown.
+func (l *Loop) Link(it buffer.Item) *home.Link { return l.link(it) }
+
 // Undo puts an item back into the buffer that was done, dropped or placed, with the text it
 // had. An item that was sent stays where it is: its home has it, and would keep it.
 func (l *Loop) Undo(ctx context.Context, id int64) (Result, error) {
@@ -216,7 +219,11 @@ func (l *Loop) Undo(ctx context.Context, id int64) (Result, error) {
 			return Result{}, api.Errorf(api.CodeUnavailable, "%s could not be brought back: %v", it.Ref, err).
 				Hint("try again: %s", brand.Cmd("sort", it.Ref, "--undo"))
 		}
-		return Result{Item: back}, nil
+		res := Result{Item: back}
+		if it.Outcome == buffer.Placed {
+			res.Next = "what was put into " + it.Pointer + " is still there: take it out if it goes somewhere else now"
+		}
+		return res, nil
 	}
 	return Result{}, api.Errorf(api.CodeNotFound, "the text of %s is gone: %s, and a copy is kept for %d days", it.Ref, left(it), int(KeepFor.Hours()/24)).
 		Hint("note it anew: %s", brand.Cmd("add", "TITLE", "--why", `"..."`))

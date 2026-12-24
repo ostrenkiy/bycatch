@@ -276,10 +276,16 @@ fixable findings.
 ## Output
 
 - **Text from the backlog is printed as data.** One sanitising writer escapes control and
-  format characters, invisible reserved code points and invalid UTF-8 in text mode, and
+  format characters, invisible characters and invalid UTF-8 in text mode, and
   `--json` escapes the same runes. Variation selectors pass only where they select a
   registered presentation (U+FE0E and U+FE0F behind such a character or in a keycap), so
   they cannot carry hidden text; the zero-width joiner is escaped, which splits joined emoji.
+- **Hangul vowels and finals pass only inside a syllable, and the Hangul fillers never**
+  (issue 47, 2026-12-24, chosen while building). A row of them is drawn as nothing and could tell
+  an agent something that a person does not see. Korean text is unchanged, also in the decomposed
+  form that macOS uses for file names. What it costs: the fillers were printed on purpose before,
+  for old Korean text and for names that are meant to look blank; so were the combining grapheme
+  joiner and two Khmer vowels, which hide a text just as well. They show as `\u3164` and the like.
 - **Titles are cut to 80 characters by printed width**, an escape counting for what it
   prints. Session ids longer than 12 characters are shown as their first 8 in text.
 - **The candidates error keeps the spec's transcript shape** (`? …`, the matches, one
@@ -899,8 +905,7 @@ The buffer:
 - **The buffer's file is held to the attach rule of the store** (`project.Admit`): it is
   a local file of the project, and a clone that only knows the project's name gets
   neither.
-- **With `TQ_SERVER` set there is no buffer**, and `sort` says so instead of listing
-  nothing.
+- **With `TQ_SERVER` set there was no buffer** until step 3 of the shared inbox (below).
 
 The homes:
 
@@ -928,8 +933,8 @@ The homes:
   file or to the files every later session takes its orders from, past whatever the
   harness asks before an edit. A rule still reaches an instruction file the way the
   handoff has it: placed by hand.
-- **A new issue comes from `gh issue create --title=… --body=…`** run in the repository
-  root, with no shell, no prompt and 30 seconds to answer. The owner stands in the body
+- **A new issue comes from `gh`**, at first from `gh issue create` and since issue 36 from
+  `gh api`, run in the repository root, with no shell, no prompt and 30 seconds to answer. The owner stands in the body
   and is not an assignee: the name need not be a GitHub login. What `gh` says when it
   fails decides the class; what cannot be told counts as "could not be reached", which
   blames nobody's item. Nothing outside the adapter's own tests can choose the program
@@ -949,17 +954,19 @@ An issue's type and its day (issue 29, 2026-12-24):
   in a file. REST lists the fields of a personal account only for a sign-in with the right
   `read:user`, which `gh` does not ask for by itself. Another name would be one more key,
   for which nobody has asked.
-- **A kind with neither key still goes through `gh issue create`.** The issue suggested
-  `gh api` for every kind. But `gh api` goes to the person's default server, also when the
-  repository is on another one; under the old name of a renamed repository it makes
-  nothing; and GitHub does not say what it does with a label that is not there. The new
-  way takes care of all three. Those who do not use the keys would gain nothing from it
-  and carry the risk, and for them an issue is to stay what it is. The price is two ways
-  to make an issue.
+- **Every kind goes the same way** (issue 36, 2026-12-24). At first a kind with neither key still
+  went through `gh issue create`, so that nothing changed for those who do not use the keys. Two
+  things weigh more now: that command does not work in Claude's cloud sessions, which refuse
+  GraphQL, and it asks nothing first, so a lost answer could make a second issue. The price is two
+  more calls for each send, about two seconds.
+- **Where GraphQL is refused, the same is asked over REST**, and not everywhere, because on a
+  computer it takes twice as long and cannot tell the number of a date field that no issue uses.
+- **A day whose field cannot be found out stops the send.** The other way would be to make the
+  issue without its day, and nobody would look at the idea again.
 - **Whatever the repository lacks is refused before anything is made, all of it in one
   message.** A type that is switched off counts as missing. Types and labels are taken in
-  any case, as `gh issue create` takes a label, and go out as the repository spells them.
-- **A person without write access is refused as well.** GitHub would make the issue, leave
+  any case and go out as the repository spells them.
+- **A person without write access is refused as well**, where the issue is to have any of the three. GitHub would make the issue, leave
   out its type, day and label, and not say so. The other way would be to let it, since the
   last line of the text names the kind. Refusing won because a send does what the rules
   file says or says that it does not; if outsiders are to send, this is the line to change.
@@ -975,8 +982,7 @@ An issue's type and its day (issue 29, 2026-12-24):
   again later gets an issue of its own, although it says the same; an hour is allowed for
   clocks that differ. If the issue lacks what is asked for now, the send is refused with its
   address. A mark in the text of the issue would find changed ones too, but it would stand
-  in every issue for the sake of a rare case. `gh issue create` asks nothing first, so there
-  the hint stays.
+  in every issue for the sake of a rare case.
 
 A copy until an item is safe (issue 14, 2026-12-24):
 
@@ -1183,11 +1189,65 @@ the shared inbox; the rest was chosen while building:
   made from here on can be recognised then, and the format of `buffer.db` changes once and not twice.
 - **`buffer.db` goes to version 3**: three columns with defaults, no row changed.
 
+The three weights (issue 40, 2026-12-24). The owner decided that trash is dropped and shown, that
+small details stay without the weight of larger things, that they go under the larger item, and that
+one setting chooses. What follows was chosen while building:
+
+- **A rules file without the setting goes on as before.** Only the preset says `quiet`, so new
+  repositories get it and no other changes by an update. This one has no line for it, because a
+  different sort would blur the trial (issue 16); after the trial it is one line and an `init`. The
+  other way, quiet for everybody at once, would have changed what running repositories do.
+- **The skill is worded by the setting**, so `init` now reads the rules file. The plugin has one text
+  for all repositories, that of the preset; where another setting holds, the command says so.
+- **A detail leaves as `placed`, not as an outcome of its own.** `buffer.db` keeps its format, which the
+  shared inbox is changing at the same time. An address with `#details` tells it from an item.
+- **No owner, kind or done-when for a detail.** Asking for them would make the small way as long as the
+  large one, and the larger item has them.
+- **Details of a file stand in a second file**, as the owner's design has it. Two branches that add to
+  one such file still clash, as with every file (issue 14).
+- **Similar entries are shown by `sort B-n` and not by the send.** A send that showed them would come
+  too late or stand in the way. So a session that does not look first does not see them.
+- **Titles are compared here and not searched for on GitHub.** Looking at an item sends nothing out.
+  Closed issues are not looked through.
+- **A lost edit on GitHub is found by the versions of the description.** The other ways were a lock, which
+  holds on one machine only, and to read once more after writing, which misses a slower writer. That
+  GitHub lists every version with its whole text was read from this repository's issues; writing was
+  tried against a stand-in only (`PROBLEMS.md`).
+- **One purpose, one place** (owner, 2026-12-24): the agent searches all the project's tools before a new
+  entry, and an entry that is part of a larger one names it and is named by it. Chosen while building:
+  the search is asked for in the skill and at the end of a turn, and tq does not check that it was
+  done. The flag is `--part-of`. The entry goes home first, because the line back needs its address;
+  so the line can fail when the entry is there, and the answer then hands it over.
+
+  GitHub lists every version with its whole text was read from this repository's issues, and the
+  whole was tried on github.com with issue 73.
+- **In Claude's cloud sessions an issue gets no detail from tq.** They refuse GraphQL, and REST does not show
+  the versions, so a lost edit would go unseen. The agent adds the line itself there. Similar entries
+  are not looked for either, and the answer names GitHub as a place to search.
+- **The bound on the preset's size went from 4 to 5 KiB**, of the 8 that a rules file may have.
+
+An item and its change name each other (issue 38, 2026-12-24). The owner leaned to linking a change only
+when the work has an item, with a setting. Chosen while building:
+
+- **The key is `changes` under `[links]`**, with `item`, `always` and `off`. As with the weights, only the
+  preset switches it on, and this repository waits for the end of the trial.
+- **The form is read off the address and not off a setting.** Any tool can be a home, and its address is
+  all that tq has of an item there. A server under a name of its own is recognised too, because the
+  path is looked at and not the host. A wrong guess costs one line that a tracker does not react to.
+- **tq says that the tracker shows the change "by itself; if it does not, add the address".** Linear and Jira do
+  it only where somebody has connected them, and tq cannot see that.
+- **For Jira the key stands alone and in the title**, as its documentation shows it. It does not say whether a
+  key behind another word counts, nor that the description does. For Linear the title is one of the places.
+- **That a message to a person names an item by number and title** (owner, 2026-12-15) stands in the
+  same place of the skill and comes with the same setting, so this repository's copy stays as it is
+  until the trial is over.
+- **`always` is said and not checked.** A check needs the source control provider, which can wait.
+
 The inbox on a server (step 2 of `docs/shared-inbox-plan.md`, 2026-12-24), chosen while building:
 
-- **`tq serve` serves the inbox without a switch.** Whoever runs a server for the tracker already
-  shares every project of its data directory with everybody who has a token. The inbox of the same
-  directory is now among it, and the help says so.
+- **`tq serve` shares the inbox only with `--inbox`** (owner, 2026-12-24). It was built without a
+  switch first: whoever ran a server for the tracker would have shared the inboxes of the same data
+  directory after an update, without having asked for it.
 - **The server takes each call of the buffer contract as it is** and adds no rules. So the suite of
   the contract is also the test of the connection, and the rules of the loop stay in one place.
 - **A field that the server does not know is refused**, as the tracker does it. Passed over, a guard
@@ -1195,6 +1255,25 @@ The inbox on a server (step 2 of `docs/shared-inbox-plan.md`, 2026-12-24), chose
 - **What was lost is asked for again only where that is safe**: a note with a key, a reservation, a
   sort. A lost answer to the question at the end of a turn is not repeated; the brief still lists
   the items.
+
+The commands on a shared inbox (step 3, 2026-12-24), chosen while building:
+
+- **A note that cannot be sent is kept and the command succeeds.** The session has lost nothing and
+  goes on. Only a server out of reach does that; one that refuses is an error, because waiting would
+  not help and nobody would see it.
+- **The warning about machines that are thrown away is always printed.** Nothing tells tq reliably
+  that it runs in a cloud session.
+- **What is waiting belongs to one server's address.** Notes for one server never go to another.
+- **A copy is judged only on the machine that sent the item.** Elsewhere the file is missing, and
+  every item sent to a file would have come back. If the machine is gone, nobody can tell, and the
+  copy goes after its 14 days: an entry lost with a cloud session does not come back by itself.
+- **The server never holds which file an entry went to**, only a mark for it. A security review
+  found that a holder of a key could otherwise have made another person's tq open any path, on
+  Windows also one on a foreign server.
+- **An item that an agent puts into its home itself is reserved for that session for 15 minutes**,
+  so that two sessions do not make the same ticket. It holds without a server too.
+- **`tq init` gives a new repository the inbox with a server too**, and says that the server has to
+  share it.
 
 ## What runs on GitHub
 
@@ -1300,6 +1379,9 @@ trust.
   Owner: ostrenkiy
 - **2026-12-24 · tq v1 gets a shared inbox on a server that people run themselves**
   Decided by ostrenkiy on 2026-12-24. Cloud sessions have no lasting disk, so what they note is lost, and two computers do not see each other's notes. The server holds only the inbox; sessions still send items home themselves, so it needs no access to code or trackers and ties tq to no provider. The local inbox stays the default. v1 ships later for it, and somebody has to run a small server. Not chosen: a local v1 with the server right after, notes kept on GitHub, and a paid hosted server from the start; a hosted version is not part of v1. This replaces the choice of slice one that the loop is off while TQ_SERVER is set, once it is built. Plan: docs/shared-inbox-plan.md. Issue 36.
+  Owner: ostrenkiy
+- **2026-12-24 · tq and a server people run themselves are free, for teams too; a server we run may cost money later**
+  Decided by ostrenkiy on 2026-12-24. In a cloud session tq keeps nothing without a server, so a paid server would lock those people out, and tq needs users before it needs income. Maybe paid later: a server that we run, and controls that only big companies ask for, such as one record for the whole company. Neither is in v1 or planned, and which controls is open; ostrenkiy wants the ideas tested first. The price is that big companies may run tq for years and pay nothing. Not chosen: a paid licence for teams, which needs a second licence and a check in the code, and to decide after the test with friends. Issue 64.
   Owner: ostrenkiy
 - **2026-12-24 · GitHub Issues is not the default home for everybody; tq init sets up the homes with the person**
   Decided by ostrenkiy on 2026-12-24. People keep their work in other tools, such as Linear, and leaning on GitHub Issues would be bad for the product: tq is a flexible layer between the trackers, knowledge bases and other tools a project already uses. This repository keeps GitHub Issues for its own tasks and ideas. That tq also becomes independent of source control providers was raised as a likely direction and is not decided. Still open is how init asks, and what happens when nobody answers (issue 19). Until that is built, the rules file of a new repository still sends tasks to GitHub Issues.

@@ -5,6 +5,18 @@ has to be there before the version is tagged.
 
 ## Unreleased
 
+- When Codex keeps a command of tq in its sandbox, the error says how to go on.
+- A small leftover becomes one quiet line under the larger item it belongs to: `tq sort ID --under PLACE`.
+  `tq sort --dropped` lists what was dropped, for 14 days.
+- An item and the change that settles it name each other: tq says how, such as `Closes #12`.
+- Before a new entry the agent searches your tools for the same purpose, and `--part-of` links an entry
+  with the larger one it belongs to.
+- New repositories start with all three. An existing one goes on as before until you add `details = "quiet"`
+  under `[weight]` and `changes = "item"` under `[links]` to `.tq.rules.toml` and run `tq init`. Update tq on
+  every computer first: an older one refuses a file with these lines.
+
+## v0.1.0 (2026-12-24)
+
 The first version meant for people other than its author.
 
 - tq comes with Homebrew on macOS and Linux and with Scoop on Windows, or as a file with an installer.

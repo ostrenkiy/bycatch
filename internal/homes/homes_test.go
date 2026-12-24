@@ -129,7 +129,9 @@ func TestNoHomeIsNamedOutsideTheList(t *testing.T) {
 			rel, _ := filepath.Rel(root, p)
 			rel = filepath.ToSlash(rel)
 			if d.IsDir() {
-				if rel == "internal/homes" || rel == "internal/home" {
+				// The list, and the packages of the adapters. What is general in the contract
+				// for homes is read like everything else.
+				if rel == "internal/homes" || filepath.ToSlash(filepath.Dir(rel)) == "internal/home" {
 					return filepath.SkipDir
 				}
 				return nil

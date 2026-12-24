@@ -81,7 +81,7 @@ func TestSanitizerEscapes(t *testing.T) {
 		{"spaces that have a width", "a\u00a0b\u2003c\u3000d\u202fe", "a\u00a0b\u2003c\u3000d\u202fe"},
 		{"the replacement character itself", "a\ufffdb", "a\ufffdb"},
 		{"a private-use character", "\ue000", "\ue000"},
-		{"invisible letters and marks that text uses", "\u3164\u115f\uffa0 a\u034fb", "\u3164\u115f\uffa0 a\u034fb"},
+		{"invisible letters and marks", "\u3164\u115f\uffa0 a\u034fb", `\u3164\u115f\uffa0 a\u034fb`},
 		{"a variation selector beyond the BMP", "\u845b\U000e0100", "\u845b" + `\U000e0100`},
 		{"a code point that is neither assigned nor reserved as invisible", "\u0378\U000e1000", "\u0378\U000e1000"},
 
@@ -115,18 +115,17 @@ func TestSanitizerEscapes(t *testing.T) {
 
 // escapes is the definition: every control character but newline and tab, every format
 // character, the two separators that break a line, and every code point that Unicode
-// has reserved as invisible and not assigned. The fast paths in it must not have moved
-// a boundary.
+// says is drawn as nothing. The fast paths in it must not have moved a boundary.
 //
 // The last part is what the categories leave out. Unicode keeps the list of what is
 // drawn as nothing in a property, Default_Ignorable_Code_Point, and the part of it that
 // no category covers (Other_Default_Ignorable_Code_Point) holds a few letters and marks,
-// which text uses and which are printed, and thousands of code points that are not
-// assigned: a text made of those is as hidden as one made of tag characters.
+// the Hangul fillers among them, and thousands of code points that are not assigned: a
+// text made of those is as hidden as one made of tag characters.
 func TestEscapesIsTheUnicodeClasses(t *testing.T) {
 	reserved := 0
 	for r := rune(0); r <= unicode.MaxRune; r++ {
-		invisible := unicode.Is(unicode.Other_Default_Ignorable_Code_Point, r) && !unicode.IsPrint(r)
+		invisible := unicode.Is(unicode.Other_Default_Ignorable_Code_Point, r)
 		// Every variation selector but the two style selectors, which are judged by
 		// where they stand (styled).
 		vs := unicode.Is(unicode.Variation_Selector, r) && r != 0xfe0e && r != 0xfe0f
@@ -135,12 +134,8 @@ func TestEscapesIsTheUnicodeClasses(t *testing.T) {
 		if got := escapes(r); got != want {
 			t.Fatalf("escapes(%U) = %v, want %v", r, got, want)
 		}
-		if invisible {
+		if invisible && !unicode.IsPrint(r) {
 			reserved++
-		}
-		// What is drawn as nothing by definition and is printed is a letter or a mark.
-		if unicode.Is(unicode.Other_Default_Ignorable_Code_Point, r) && !escapes(r) && !unicode.IsLetter(r) && !unicode.IsMark(r) && !styleSelector(r) {
-			t.Errorf("%U is drawn as nothing, is neither a letter nor a mark, and is printed as it is", r)
 		}
 	}
 	if reserved == 0 {
@@ -160,11 +155,17 @@ func TestEscapesIsTheUnicodeClasses(t *testing.T) {
 			t.Errorf("escapes(%U) = false", r)
 		}
 	}
-	// Invisible and assigned: the Hangul fillers, the combining grapheme joiner, a Khmer
-	// inherent vowel, and the two style selectors, which are not escaped as a class but
-	// by where they stand (styled). And not assigned but not invisible either: drawn as
-	// a box, and perhaps a letter of a newer Unicode.
-	for _, r := range []rune{0xfe0e, 0xfe0f, 0x115f, 0x1160, 0x3164, 0xffa0, 0x034f, 0x17b4, 0x0378, 0xffff, 0xe1000, 0x10ffff, 0xe000} {
+	// Invisible and assigned: the Hangul fillers, the combining grapheme joiner and two Khmer
+	// inherent vowels.
+	for _, r := range []rune{0x115f, 0x1160, 0x3164, 0xffa0, 0x034f, 0x17b4, 0x17b5} {
+		if !escapes(r) {
+			t.Errorf("escapes(%U) = false", r)
+		}
+	}
+	// The two style selectors and the Hangul vowels and finals are not escaped as a class
+	// but by where they stand (styled, joined). And not assigned but not invisible either:
+	// drawn as a box, and perhaps a letter of a newer Unicode.
+	for _, r := range []rune{0xfe0e, 0xfe0f, 0x1161, 0x11a8, 0xd7b0, 0xd7cb, 0x0378, 0xffff, 0xe1000, 0x10ffff, 0xe000} {
 		if escapes(r) {
 			t.Errorf("escapes(%U) = true", r)
 		}
@@ -506,6 +507,7 @@ func TestSanitizerOnRandomInput(t *testing.T) {
 		"a", " ", "\n", "\t", "é", "日", "🚀", "\ufe0f", "\x1b", "\r", "\x00", "\x7f", "\u0085", "\u202e", "\u200d",
 		"\u2028", "\ufeff", "\U000e0041", "\xff", "\xc3", "\xe2\x82", "\xf0\x9f", "\x80", `\`, "x1b",
 		"1", "\ufe00", "\U000e0100", "\u180b", "\u1820", "\u2764",
+		"\u1112", "\u1161", "\u11ab", "\ud558", "\u115f", "\u1160",
 	}
 	for range 2000 {
 		var in strings.Builder
@@ -543,22 +545,25 @@ func TestSanitizerOnRandomInput(t *testing.T) {
 // harmless reports whether text is one the writer has no reason to change: UTF-8 with
 // no rune that escapes names and no variation selector at all.
 func harmless(text string) bool {
-	return utf8.ValidString(text) && !strings.ContainsFunc(text, func(r rune) bool { return escapes(r) || selector(r) })
+	return utf8.ValidString(text) && !strings.ContainsFunc(text, func(r rune) bool { return escapes(r) || selector(r) || jamo(r) })
 }
 
 // wantNothingToEscape asserts that out, which the writer or escapeJSON made of in, holds
 // no rune that escapes names and no style selector but where it selects a presentation.
 func wantNothingToEscape(t *testing.T, in, out string) {
 	t.Helper()
-	prev := rune(0)
+	prev, prev2 := rune(0), rune(0)
 	for i, r := range out {
+		if jamo(r) && !joined(prev2, prev, r) {
+			t.Fatalf("%q let %U through behind %U %U, where it is not drawn: %+q", in, r, prev2, prev, out)
+		}
 		if escapes(r) {
 			t.Fatalf("%q let %U through: %q", in, r, out)
 		}
 		if styleSelector(r) && !styled(prev, r, runeAtString(out, i+utf8.RuneLen(r))) {
 			t.Fatalf("%q let %U through behind %U, where it selects nothing: %+q", in, r, prev, out)
 		}
-		prev = r
+		prev2, prev = prev, r
 	}
 }
 
@@ -580,8 +585,9 @@ func TestPrintedLenIsWhatTheWriterPrints(t *testing.T) {
 			continue
 		}
 		want := 1
-		// A variation selector alone has nothing to select.
-		if escapes(r) || selector(r) {
+		// A variation selector alone has nothing to select, and a Hangul vowel or final
+		// alone nothing to join.
+		if escapes(r) || selector(r) || jamo(r) {
 			want = len(appendEscaped(nil, r))
 			if escapedLen(r) != want {
 				t.Fatalf("escapedLen(%U) = %d; the escape is %q", r, escapedLen(r), appendEscaped(nil, r))
@@ -600,6 +606,7 @@ func TestPrintedLenIsWhatTheWriterPrints(t *testing.T) {
 		"a", " ", "\n", "\t", "é", "日", "🚀", "\ufe0f", "\x1b", "\r", "\x00", "\x7f", "\u0085", "\u202e", "\u200d",
 		"\u2028", "\ufeff", "\U000e0041", "\U000e0080", "\xff", "\xc3", "\xe2\x82", "\xf0\x9f", "\x80", `\`, "x1b",
 		"1", "\ufe00", "\U000e0100", "\u180b", "\u1820", "\u2764",
+		"\u1112", "\u1161", "\u11ab", "\ud558", "\u115f", "\u1160",
 	}
 	for range 2000 {
 		var in strings.Builder
@@ -617,6 +624,7 @@ func FuzzSanitizer(f *testing.F) {
 	f.Add([]byte("plain text\n"), uint16(0))
 	f.Add([]byte("\xe2\x80\xae\xf3\xa0\x81\x81\xff\x1b"), uint16(3))
 	f.Add([]byte("1\ufe0f\u20e3 a\ufe01\ufe02 \u845b\U000e0100\U000e0101 \u2764\ufe0f"), uint16(11))
+	f.Add([]byte("\u1112\u1161\u11ab \u1161\u11ab \ud558\u11ab\u11ab"), uint16(8))
 	f.Fuzz(func(t *testing.T, data []byte, cut uint16) {
 		whole := sanitised(t, string(data))
 		if !utf8.ValidString(whole) {
@@ -719,7 +727,7 @@ func TestEscapeJSON(t *testing.T) {
 
 	// A document with nothing to escape is returned as it is, not copied, whatever
 	// script it is written in.
-	for _, title := range []string{"plain ascii", "naïve café 日本語 🚀 ⚠️ — p3→p0"} {
+	for _, title := range []string{"plain ascii", "naïve café 日本語 한국어 🚀 ⚠️ — p3→p0"} {
 		clean, _ := encodeJSON(doc{Title: title, Notes: []string{"a"}}, "")
 		if got := escapeJSON(clean); &got[0] != &clean[0] || len(got) != len(clean) {
 			t.Errorf("a clean document was copied: %q", title)
@@ -740,6 +748,7 @@ func TestEscapeJSONOnRandomStrings(t *testing.T) {
 	alphabet := []string{
 		"a", `"`, `\`, "\n", "é", "🚀", "\x1b", "\x7f", "\u0085", "\u202e", "\u200d", "\u2028", "\U000e0041", "\U0001d173", "\xff", "\xe2\x82",
 		"1", "日", "\ufe0f", "\ufe00", "\U000e0100", "\u2764",
+		"\u1112", "\u1161", "\u11ab", "\ud558",
 	}
 	for range 2000 {
 		values := make([]string, 1+rng.IntN(3))
@@ -805,12 +814,12 @@ func TestSourceFilesHoldNoInvisibleCharacters(t *testing.T) {
 		checked++
 		rel, _ := filepath.Rel(root, path)
 		for n, line := range strings.Split(string(data), "\n") {
-			prev := rune(0)
+			prev, prev2 := rune(0), rune(0)
 			for i, r := range line {
-				if escapes(r) || (styleSelector(r) && !styled(prev, r, runeAtString(line, i+utf8.RuneLen(r)))) {
+				if escapes(r) || (jamo(r) && !joined(prev2, prev, r)) || (styleSelector(r) && !styled(prev, r, runeAtString(line, i+utf8.RuneLen(r)))) {
 					t.Errorf("%s:%d holds %U as itself: spell it as the escape %+q", rel, n+1, r, r)
 				}
-				prev = r
+				prev2, prev = prev, r
 			}
 		}
 		return nil
@@ -851,4 +860,39 @@ func BenchmarkSanitizer(b *testing.B) {
 			escapeJSON(doc)
 		}
 	})
+}
+
+// Hangul vowels and finals are drawn as nothing, or nearly, where they do not follow the
+// letter they belong to, so a row of them carries a hidden text (issue 47). They pass in a
+// syllable, which is how Korean is written in decomposed form, and nowhere else.
+func TestHangulPartsPassOnlyInASyllable(t *testing.T) {
+	const (
+		lead, vowel, final = "\u1112", "\u1161", "\u11ab" // together one syllable
+		oldVowel, oldFinal = "\ud7b0", "\ud7cb"
+		open               = "\ud558" // a syllable without a final, in one character
+		closed             = "\ud55c" // the same with one
+	)
+	for _, tt := range []struct{ name, in, want string }{
+		{"ordinary Korean", "한국어 제목: 로그인 테스트 수정", "한국어 제목: 로그인 테스트 수정"},
+		{"a syllable in parts", lead + vowel + final, lead + vowel + final},
+		{"two of them", lead + vowel + final + lead + vowel, lead + vowel + final + lead + vowel},
+		{"old letters", lead + oldVowel + oldFinal, lead + oldVowel + oldFinal},
+		{"a final behind an open syllable", open + final, open + final},
+		{"a lead alone, which is drawn", lead + "a", lead + "a"},
+		{"a vowel alone", vowel, `\u1161`},
+		{"parts behind a word", "fix" + vowel + final + vowel, `fix\u1161\u11ab\u1161`},
+		{"a row behind a lead", lead + vowel + vowel + vowel, lead + vowel + `\u1161\u1161`},
+		{"a row of finals", lead + vowel + final + final, lead + vowel + final + `\u11ab`},
+		{"a final behind a lead", lead + final, lead + `\u11ab`},
+		{"a final behind a closed syllable", closed + final, closed + `\u11ab`},
+		{"a vowel behind a syllable", open + vowel, open + `\u1161`},
+		{"old letters alone", oldVowel + oldFinal, `\ud7b0\ud7cb`},
+		// The filler counts as a lead for Unicode and is invisible: it lets nothing through.
+		{"parts behind a filler", "\u115f" + vowel + final, `\u115f\u1161\u11ab`},
+		{"the other fillers", "\u1160\u3164\uffa0", `\u1160\u3164\uffa0`},
+	} {
+		if got := sanitised(t, tt.in); got != tt.want {
+			t.Errorf("%s: %q comes out as %q, want %q", tt.name, tt.in, got, tt.want)
+		}
+	}
 }
