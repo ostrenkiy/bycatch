@@ -119,6 +119,11 @@ type hookInput struct {
 	// StopHookActive is set on a stop when the session is already going on because a
 	// stop hook asked it to: the hook then never asks again.
 	StopHookActive bool `json:"stop_hook_active"`
+
+	// LastMessage is the reply a turn ended with, and Transcript the path of the session's record,
+	// both on a stop. Codex may leave either out.
+	LastMessage string `json:"last_assistant_message"`
+	Transcript  string `json:"transcript_path"`
 }
 
 func runHook(c *Context) error {
@@ -334,12 +339,13 @@ type hookStopResult struct {
 	Asked  bool     `json:"asked"`
 	Reason string   `json:"reason,omitempty"` // what the session is told
 	Ask    loop.Ask `json:"ask"`
+	Told   bool     `json:"told,omitempty"` // asked what it told the person and did not note
 }
 
 // hookStopRun is the stop hook: the end of a turn. below is the project when it lies below
 // the session's directory, and nil otherwise.
 func hookStopRun(ctx context.Context, c *Context, cfg, below *project.Config, harness string, in hookInput) error {
-	res, err := hookAsk(ctx, c, cfg, harness, in)
+	res, err := hookAsk(ctx, c, cfg, harness, in, below == nil)
 	if err != nil && errors.Is(ctx.Err(), context.DeadlineExceeded) {
 		err = api.Errorf(api.CodeUnavailable, "the buffer of leftovers did not answer in time").Hint("%s", brand.Cmd("sort"))
 	}
@@ -360,9 +366,11 @@ func hookStopRun(ctx context.Context, c *Context, cfg, below *project.Config, ha
 
 // hookAsk works out what a session is to be asked at the end of a turn. Where it noted
 // leftovers it has not been asked about, it marks them as asked and gives the reason to go on,
-// once. It asks about nothing twice, and never when the session is already going on at a stop
-// hook's word.
-func hookAsk(ctx context.Context, c *Context, cfg *project.Config, harness string, in hookInput) (hookStopResult, error) {
+// once. Once in a session it also asks what the session told the person and did not note
+// (hook_told.go). It asks about nothing twice, and never when the session is already going on at
+// a stop hook's word. told is false for a project that lies below the session's directory: a
+// session above several would get the question once for each.
+func hookAsk(ctx context.Context, c *Context, cfg *project.Config, harness string, in hookInput, told bool) (hookStopResult, error) {
 	var res hookStopResult
 	res.Ask = loop.Ask{Sort: []loop.Entry{}, Waiting: []loop.Entry{}}
 	if in.StopHookActive || cfg.Server == "" && cfg.DataDir == "" {
@@ -371,10 +379,10 @@ func hookAsk(ctx context.Context, c *Context, cfg *project.Config, harness strin
 	// Nothing was ever noted here: there is no buffer, and nothing to look into. With a
 	// server the buffer itself knows whether this session noted something, and asks the
 	// server only then.
+	empty := false
 	if cfg.Server == "" {
-		if _, err := os.Stat(loopBufferPath(cfg)); err != nil {
-			return res, nil
-		}
+		_, err := os.Stat(loopBufferPath(cfg))
+		empty = err != nil
 	}
 	session, err := hookSession(in.SessionID)
 	if err != nil {
@@ -383,15 +391,27 @@ func hookAsk(ctx context.Context, c *Context, cfg *project.Config, harness strin
 	own := *cfg
 	own.Meta = api.Meta{Actor: harness, Kind: api.KindAgent, Session: session}
 	l, err := c.LoopAt(&own)
+	if err != nil && empty {
+		// It would be said after every turn, where nothing was noted and nothing is lost.
+		return res, nil
+	}
 	if err != nil || l == nil {
 		return res, err
 	}
-	found, err := l.Stop(ctx)
-	if err != nil {
-		return res, err
+	if !empty {
+		found, err := l.Stop(ctx)
+		if err != nil {
+			return res, err
+		}
+		if !found.Empty() {
+			res.Asked, res.Ask, res.Reason = true, found, hookStopReason(l.Rules, found)
+		}
 	}
-	if !found.Empty() {
-		res.Asked, res.Ask, res.Reason = true, found, hookStopReason(l.Rules, found)
+	if told && hookToldDue(c, cfg, l.Rules, session, in) {
+		if res.Asked {
+			res.Reason += "\n\n"
+		}
+		res.Asked, res.Told, res.Reason = true, true, res.Reason+hookToldReason()
 	}
 	return res, nil
 }

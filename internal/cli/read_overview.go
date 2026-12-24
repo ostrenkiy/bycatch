@@ -211,7 +211,7 @@ func overviewText(o overview, limit int) string {
 
 	var rows [][]string
 	for _, e := range o.Proposed {
-		rows = append(rows, []string{"yes or no", e.Ref, facts(title(e.Title), loopKind(e.Item))})
+		rows = append(rows, []string{"yes or no", e.Ref, facts(title(e.Title), loopKind(e.Item), adviceFact(e))})
 	}
 	for _, e := range o.Questions {
 		rows = append(rows, []string{"answer", e.Ref, title(e.Title)})

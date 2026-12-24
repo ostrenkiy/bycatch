@@ -5,11 +5,12 @@
 # it noted, and `{cmd} sort` does each item, sends it to the home of its kind, or drops
 # it. Without the file, `{cmd} add` files a task in the tracker of {cmd} itself.
 #
-# Every value below is yours to change. Commit the file, so that all worktrees agree.
+# Every value is yours to change. Commit the file, so all worktrees agree.
 
 [buffer]
 age_limit = "3d"  # an item left unsorted for longer is flagged at the top of the brief
 ask_after = 1     # the Stop hook asks once a session has noted this many new items
+ask_told = true   # and once what it only told you
 
 # A small detail is worth a line and no entry of its own: "quiet" puts it under the larger
 # item, "drop" drops it, "entry" files it all the same. Run `{cmd} init` after a change.
@@ -25,8 +26,8 @@ changes = "item"
 # went home from a computer. 0 for never. `{cmd} groom` says how it goes, at any time.
 [groom]
 offer_after = 20
-# How often a scheduled run of a person's own agent prepares one, such as "7d", or "off". It only
-# leaves a proposal in the inbox. `{cmd} groom --every 7d` changes this line and says what else to do.
+# How often a scheduled run prepares one, such as "7d", or "off". It only
+# leaves a proposal in the inbox. `{cmd} groom --every 7d` changes it.
 every = "off"
 
 # The kinds of item. An item has exactly one, given when it is noted or when it is

@@ -1,0 +1,47 @@
+# A session is asked once what it told the person and did not note
+
+2026-12-25 · Owner: ostrenkiy
+
+ostrenkiy decided on 2026-12-25 (issue 109), after an idea that stood only in a reply was lost:
+
+- **The hook asks the agent once in a session, whether or not it noted something,** and what it notes waits for
+  the person with the agent's advice. This is part of v1.
+- **A question window** comes right after v1.
+- **There is no limit on the number of ideas,** neither for noting nor for asking. Quality has to come from the
+  question.
+- **This repository switches it on after 5 January 2027,** so that the trial (issue 16) stays clean.
+
+Chosen by Claude while building it, not yet confirmed:
+
+- **`ask_told` under `[buffer]`, on in the preset and off in a file without the line.** So nothing changes in a
+  project until somebody adds it. A tq from before the key refuses the file.
+- **The agent judges what counts.** Looking for phrases such as "haven't filed" did well on old records, from
+  which the phrases came, and found nothing in eight new sessions.
+- **The skill and the instruction file stay as they are.** Stronger words there helped Claude Code and did nothing
+  in Codex in six sessions, and the skill is full.
+- **It asks after a reply of 200 characters, or when the record of the session has 600,000 bytes.** The numbers are
+  guesses. The second is for sessions that talk to the person through a tool. A short session of that kind is
+  not asked.
+- **What was asked is remembered in a file on the machine,** not in the inbox, whose format stays as it is.
+- **The advice is the start of the reason,** "Keep: " or "Leave out: ", and no field of its own.
+
+## What the tests showed
+
+Fresh sessions in small made-up projects, with the build of this change and jobs that were not used to find the
+wording. A model counted the loose ends that the person was told of, and how many of them the inbox held.
+
+| | Setting off | Setting on |
+| --- | --- | --- |
+| Claude Code, 9 and 15 sessions | 5 of 47 | 55 of 67 |
+| Codex, 6 and 9 sessions | 0 of 11 | 10 of 13 |
+
+- **Filler:** in 6 sessions with nothing worth keeping, 4 of which were asked, none noted anything. An earlier wording had made 10 of 12
+  note something; the question now says what does not count, and that nothing is a normal answer.
+- **Advice:** "leave out" 8 times and "keep" 28 times, where the earlier wording gave 4 and 87. A second model that
+  did not see the advice found none of the "keep" items useless, and none of the "leave out" ones clearly useful.
+- **The last message** was never empty in Codex, which it had been before.
+- **An agent that was told to change nothing** noted nothing in one session, until the question said that noting
+  changes nothing in the project.
+
+Not tried with this build: long sessions, and a thread of a Claude project. A session is asked once, so an idea
+that comes up hours later is not covered. On the old records one of three known losses was of that kind.
