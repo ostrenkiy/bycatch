@@ -1351,7 +1351,12 @@ func TestInitGivesANewRepositoryTheInbox(t *testing.T) {
 	if out := b.ok("add", "Cache the price list", "--why", "It is read on every page.", "--kind", "idea").stdout; !strings.Contains(out, "B-1 noted as an idea, unsorted") {
 		t.Errorf("add prints %q", out)
 	}
-	if out := b.ok("sort", "B-1", "--send", "--owner", "ana").stdout; !strings.Contains(out, "B-1 sent to docs/ideas.md") {
+	// Nobody has said where ideas go: the item stays, and the way on is said.
+	if out := b.ok("sort", "B-1", "--send", "--owner", "ana").stdout; !strings.Contains(out, "B-1 stays in the buffer") || !strings.Contains(out, brand.Cmd("init", "--tasks", "HOME")) {
+		t.Errorf("sort before a home was chosen prints %q", out)
+	}
+	b.ok("init", "--tasks", "files")
+	if out := b.ok("sort", "B-1", "--send").stdout; !strings.Contains(out, "B-1 sent to docs/ideas.md") {
 		t.Errorf("sort prints %q", out)
 	}
 	if ideas := b.read("docs/ideas.md"); !strings.Contains(ideas, "Cache the price list") || !strings.Contains(ideas, "Owner: ana") {
@@ -1367,5 +1372,34 @@ func TestInitGivesANewRepositoryTheInbox(t *testing.T) {
 	}
 	if r := old.run("sort"); r.code != api.ExitNotFound {
 		t.Errorf("sort in a repository that uses the tracker:\n%s", r)
+	}
+}
+
+// TestInitHomeOfTheAgents: DESIGN section 11, "Choosing the homes" and "When an item is safe". A
+// tool that the agent reaches itself is chosen with one command; what is put there is kept for a
+// while and can be taken back, and what waits for a choice is neither sent nor lost.
+func TestInitHomeOfTheAgents(t *testing.T) {
+	b := initNewBed(t, "webshop")
+	b.ok("init", "--tasks", "Linear, team Web")
+	b.ok("add", "Fix the login", "--why", "It fails.", "--kind", "task")
+	out := b.ok("sort", "B-1", "--send", "--owner", "ana", "--done-when", "50 runs pass").stdout
+	for _, want := range []string{"B-1 goes to: Linear, team Web", "50 runs pass", brand.Cmd("sort", "B-1", "--placed", "ADDRESS")} {
+		if !strings.Contains(out, want) {
+			t.Errorf("the send does not say %q:\n%s", want, out)
+		}
+	}
+	b.ok("sort", "B-1", "--placed", "https://linear.example.test/WEB-1")
+	if out := b.ok("sort", "B-1").stdout; !strings.Contains(out, "placed in https://linear.example.test/WEB-1") || !strings.Contains(out, "text kept") {
+		t.Errorf("the item, placed:\n%s", out)
+	}
+	if out := b.ok("sort", "B-1", "--undo").stdout; !strings.Contains(out, "B-1 is in the buffer again") {
+		t.Errorf("--undo prints %q", out)
+	}
+
+	b.ok("add", "Keep v1", "--why", "Two customers.", "--kind", "decision")
+	b.ok("sort", "B-2", "--send", "--owner", "ana")
+	list := b.ok("sort").stdout
+	if !strings.Contains(list, "B-2") || strings.Contains(list, "came back") || strings.Contains(list, "send failed") || !strings.Contains(list, "no home chosen yet for decisions and facts") {
+		t.Errorf("the list:\n%s", list)
 	}
 }

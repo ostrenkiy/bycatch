@@ -881,6 +881,37 @@ type InitResult struct {
 	Root    string       `json:"root"`
 	Actions []InitAction `json:"actions"`
 	Next    []string     `json:"next,omitempty"` // what a person still has to do
+
+	Homes *InitHomes `json:"homes,omitempty"` // where things go; absent when this run had nothing to say of it
+}
+
+// InitHomes is where the kinds of item go: what a run recorded, and what a person has yet to
+// choose, with what the project uses and the advice that follows from it.
+type InitHomes struct {
+	Chosen    []InitHome   `json:"chosen,omitempty"`
+	Undecided []string     `json:"undecided,omitempty"` // kinds without a home
+	Found     []InitFound  `json:"found,omitempty"`
+	Advice    []InitAdvice `json:"advice,omitempty"`
+	Accept    string       `json:"accept,omitempty"` // the command that records all of the advice
+	Choose    string       `json:"choose,omitempty"` // the form of the command for another choice
+}
+
+type InitHome struct {
+	Kind string `json:"kind"`
+	Home string `json:"home"`
+	Note string `json:"note,omitempty"` // what the home lacks for the kind
+}
+
+type InitFound struct {
+	What  string `json:"what"`
+	Where string `json:"where,omitempty"`
+}
+
+type InitAdvice struct {
+	Kind string `json:"kind"`
+	Home string `json:"home"`
+	Fit  string `json:"fit"` // good, fair or poor
+	Why  string `json:"why"`
 }
 
 type VersionResult struct {

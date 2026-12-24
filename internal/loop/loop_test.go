@@ -9,11 +9,13 @@ import (
 	"time"
 
 	"github.com/ostrenkiy/tq/internal/api"
+	"github.com/ostrenkiy/tq/internal/brand"
 	"github.com/ostrenkiy/tq/internal/buffer"
 	"github.com/ostrenkiy/tq/internal/buffer/buffertest"
 	"github.com/ostrenkiy/tq/internal/home"
 	"github.com/ostrenkiy/tq/internal/home/hometest"
 	"github.com/ostrenkiy/tq/internal/rules"
+	"github.com/ostrenkiy/tq/internal/rules/rulestest"
 )
 
 var testNow = time.Date(2026, 12, 22, 14, 10, 0, 0, time.UTC)
@@ -30,7 +32,7 @@ type world struct {
 
 func newWorld(t *testing.T) *world {
 	t.Helper()
-	r, err := rules.Parse(rules.Preset(), "the rules file")
+	r, err := rules.Parse(rulestest.Chosen(), "the rules file")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -372,8 +374,12 @@ func TestSendOfAKindThatHasNoAdapter(t *testing.T) {
 		t.Errorf("after the question: %+v", s)
 	}
 
-	_, err = l.Send(ctx, rule.ID, SendArgs{Kind: "rule", Owner: "ana"})
-	fails(t, err, api.CodeUsage, "a rule has no adapter yet", "the instruction file", "sort B-2 --placed PATH --owner NAME")
+	_, err = l.Send(ctx, rule.ID, SendArgs{Kind: "rule"})
+	fails(t, err, api.CodeUsage, "B-2 has no owner")
+	r, err = l.Send(ctx, rule.ID, SendArgs{Owner: "ana"})
+	if err != nil || r.Handoff == nil || r.Handoff.Place != "the instruction file" || r.Handoff.Record != brand.Cmd("sort", "B-2", "--placed", "ADDRESS") || !r.Item.Open() || r.Item.Failure != "" {
+		t.Errorf("a rule, sent: %+v, %v", r, err)
+	}
 	if len(w.homes) != 0 {
 		t.Errorf("a home was asked: %v", w.homes)
 	}
@@ -413,10 +419,10 @@ func TestPlaced(t *testing.T) {
 	fails(t, err, api.CodeConflict, "it was placed in AGENTS.md")
 
 	// An address is taken at its word, a section of a file by its file, and a task that
-	// was put somewhere by hand needs no done-when here.
+	// was put somewhere by hand says when it is done, as every kept task does.
 	for where, kind := range map[string]string{"https://wiki.example.test/howto": "procedure", "AGENTS.md#Rules": "rule", "AGENTS.md": "task"} {
 		it := w.note(l, "one for "+where)
-		if r, err := l.Placed(ctx, it.ID, where, SendArgs{Kind: kind, Owner: "ana"}); err != nil || r.Item.Pointer != where {
+		if r, err := l.Placed(ctx, it.ID, where, SendArgs{Kind: kind, Owner: "ana", DoneWhen: "it is there"}); err != nil || r.Item.Pointer != where {
 			t.Errorf("placed in %s: %+v, %v", where, r, err)
 		}
 	}

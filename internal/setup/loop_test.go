@@ -11,6 +11,7 @@ import (
 
 	"github.com/ostrenkiy/tq/internal/brand"
 	"github.com/ostrenkiy/tq/internal/rules"
+	"github.com/ostrenkiy/tq/internal/rules/rulestest"
 )
 
 // The screen the skill of the loop has to fit: its body, without the frontmatter.
@@ -424,7 +425,7 @@ func TestAgentsBlockFollowsTheRulesFile(t *testing.T) {
 					files[agentsPath] = before
 				}
 				if tt.rules {
-					files[brand.RulesFile()] = rules.Preset()
+					files[brand.RulesFile()] = rulestest.Chosen()
 				}
 				dir := repo(t, files)
 				install(t, Options{Root: dir, Loop: tt.loop})
@@ -437,7 +438,7 @@ func TestAgentsBlockFollowsTheRulesFile(t *testing.T) {
 
 	// Where init does not write the file, the text it hands over is the same choice.
 	t.Run("handed over to finish by hand", func(t *testing.T) {
-		dir := repo(t, map[string]string{brand.RulesFile(): rules.Preset()})
+		dir := repo(t, map[string]string{brand.RulesFile(): rulestest.Chosen()})
 		link(t, dir, "../outside.md", agentsPath)
 		a := action(t, install(t, Options{Root: dir}), agentsPath)
 		if a.Action != ActionSkipped || !strings.HasSuffix(a.Note, "\n"+LoopAgentsBlock()) {
@@ -563,7 +564,7 @@ func TestRulesFileThroughALinkIsSkipped(t *testing.T) {
 func TestSortRuleInSharedSettingsIsNamed(t *testing.T) {
 	const named = "this file also lets `tq sort` run without a prompt for everyone who opens the repository"
 	settings := `{"permissions": {"allow": ["Bash(tq sort *)", "Bash(tq sort:*)", "Bash(tq s*)", "Bash(tq sort B-3 --done)", "Bash(tq sort)", "Bash(tqx sort *)", "Bash(tq serve *)", "Bash(npm run test:*)"]}}` + "\n"
-	dir := repo(t, map[string]string{".claude/settings.json": settings, brand.RulesFile(): rules.Preset()})
+	dir := repo(t, map[string]string{".claude/settings.json": settings, brand.RulesFile(): rulestest.Chosen()})
 	res := install(t, Options{Root: dir})
 	a := action(t, res, claudeSettingsPath)
 	if a.Action != ActionUpdated || !strings.Contains(a.Note, named) || !strings.Contains(a.Note, "move it to settings of your own") {
