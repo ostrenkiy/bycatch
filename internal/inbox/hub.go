@@ -48,7 +48,8 @@ var operations = map[string]func(args json.RawMessage) (operation, error){
 	}, func(a *addArgs) error {
 		n := a.Note
 		return first(line("title", n.Title, loop.MaxTitle), text("why", n.Why), text("kind", n.Kind), text("done_when", n.DoneWhen),
-			line("key", n.Key, maxName), line("actor", n.Actor, maxName), line("session", n.Session, maxName))
+			line("key", n.Key, maxName), line("actor", n.Actor, maxName), line("session", n.Session, maxName),
+			moment("at", n.At))
 	}),
 	opList: on(func(ctx context.Context, b buffer.Buffer, _ *noArgs) (Reply, error) {
 		items, err := b.List(ctx)
@@ -68,13 +69,14 @@ var operations = map[string]func(args json.RawMessage) (operation, error){
 				}
 			}
 		}
-		return nil
+		return ifSet("failed_at", a.Change.FailedAt)
 	}),
 	opReserve: on(func(ctx context.Context, b buffer.Buffer, a *reserveArgs) (Reply, error) {
 		return one(b.Reserve(ctx, a.ID, a.Holder, time.Duration(a.ForMS)*time.Millisecond))
 	}, func(a *reserveArgs) error {
-		if a.ForMS > maxHold.Milliseconds() {
-			return api.Errorf(api.CodeUsage, "an item is reserved for an hour at most").
+		// Before it is multiplied: a number far below zero would come out far above.
+		if a.ForMS < 1 || a.ForMS > maxHold.Milliseconds() {
+			return api.Errorf(api.CodeUsage, "an item is reserved for a millisecond at least and an hour at most").
 				Hint("reserve it again before the hour is over")
 		}
 		return line("holder", a.Holder, maxName)
@@ -85,7 +87,8 @@ var operations = map[string]func(args json.RawMessage) (operation, error){
 	opSort: on(func(ctx context.Context, b buffer.Buffer, a *sortArgs) (Reply, error) {
 		return one(b.Sort(ctx, a.ID, a.Sorting))
 	}, func(a *sortArgs) error {
-		return first(text("pointer", a.Sorting.Pointer), text("trace", a.Sorting.Trace))
+		return first(text("pointer", a.Sorting.Pointer), text("trace", a.Sorting.Trace),
+			moment("at", a.Sorting.At), ifSet("keep", a.Sorting.Keep))
 	}),
 	opKept: on(func(ctx context.Context, b buffer.Buffer, _ *noArgs) (Reply, error) {
 		copies, err := b.Kept(ctx)
@@ -93,7 +96,7 @@ var operations = map[string]func(args json.RawMessage) (operation, error){
 	}, nil),
 	opMissed: on(func(ctx context.Context, b buffer.Buffer, a *missedArgs) (Reply, error) {
 		return Reply{}, b.Missed(ctx, a.Copy, a.At)
-	}, nil),
+	}, func(a *missedArgs) error { return ifSet("at", a.At) }),
 	opRestore: on(func(ctx context.Context, b buffer.Buffer, a *restoreArgs) (Reply, error) {
 		return one(b.Restore(ctx, a.Copy, a.Back))
 	}, func(a *restoreArgs) error { return text("back", a.Back) }),
@@ -103,12 +106,13 @@ var operations = map[string]func(args json.RawMessage) (operation, error){
 	opAsk: on(func(ctx context.Context, b buffer.Buffer, a *askArgs) (Reply, error) {
 		items, err := b.Ask(ctx, a.Session, a.Min, a.At)
 		return Reply{Items: items}, err
-	}, nil),
+	}, func(a *askArgs) error { return moment("at", a.At) }),
 	opEndSession: on(func(ctx context.Context, b buffer.Buffer, a *endArgs) (Reply, error) {
 		e, err := b.EndSession(ctx, a.End)
 		return Reply{End: &e}, err
 	}, func(a *endArgs) error {
-		return first(line("session", a.End.Session, maxName), line("actor", a.End.Actor, maxName), text("reason", a.End.Reason))
+		return first(line("session", a.End.Session, maxName), line("actor", a.End.Actor, maxName), text("reason", a.End.Reason),
+			moment("ended_at", a.End.At))
 	}),
 	opEnds: on(func(ctx context.Context, b buffer.Buffer, _ *noArgs) (Reply, error) {
 		ends, err := b.Ends(ctx)
@@ -159,6 +163,25 @@ func line(name, s string, max int) error {
 		return api.Errorf(api.CodeUsage, "%s has to be one line", name).Hint("put the rest into the reason")
 	}
 	return nil
+}
+
+// moment bounds a time. JSON takes years up to 9999 in any zone, and the same moment can lie
+// in the year 10000 in UTC, which JSON does not write: once stored, it would break every list
+// that has it.
+func moment(name string, t time.Time) error {
+	if y := t.UTC().Year(); y < 1970 || y > 9998 {
+		return api.Errorf(api.CodeUsage, "%s is missing or no time that can be kept", name).
+			Hint("send it as 2026-12-24T09:00:00Z")
+	}
+	return nil
+}
+
+// ifSet is moment for a time that may be left out.
+func ifSet(name string, t time.Time) error {
+	if t.IsZero() {
+		return nil
+	}
+	return moment(name, t)
 }
 
 func first(errs ...error) error {

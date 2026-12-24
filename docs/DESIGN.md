@@ -859,7 +859,7 @@ an error is reported as not coming from a tq server. An unreachable server is
   (`internal/inbox`). No command uses it yet. An error of the contract, such as "sorted before", is
   a 200 with a `problem` and the item, so nothing of it is lost on the way. An argument that the
   server does not know is refused, because an old server must not pass over a newer guard. Texts
-  are bounded, and a reservation to an hour. Only `inbox_add` makes a directory. The client asks
+  and times are bounded, and a reservation to an hour. Only `inbox_add` makes a directory. The client asks
   once more when the answer to a note, a reservation or a sort was lost. The server sends no item
   home, and does not check who may settle a question: that is the loop's, on the caller's side.
 - `query` is refused (`refused`, 409) unless the server was started with `--allow-query`:
