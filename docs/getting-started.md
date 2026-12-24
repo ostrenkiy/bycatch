@@ -11,38 +11,20 @@ You need a Git repository, and [Claude Code](https://code.claude.com/docs/en/set
 
 ## 1. Install tq
 
-| Computer | Download |
-| --- | --- |
-| Mac, any | `tq-VERSION-macos.zip` |
-| Windows | `tq-VERSION-windows-amd64.zip` |
-| Linux | `tq-VERSION-linux-amd64.tar.gz`, or `linux-arm64` for ARM |
-
-**Mac.** Double-click the zip, unless your browser has unpacked it already. Open Terminal, type
-`sh` and a space, drag the file `install.sh` from the unpacked folder into the window, and press
-Return. The line looks like this:
+**Mac and Linux**, with [Homebrew](https://brew.sh):
 
 ```sh
-sh ~/Downloads/tq-VERSION-macos/install.sh
+brew install ostrenkiy/tap/tq
 ```
 
-Do not open `tq` itself with a double click: macOS refuses to start it, because tq is not signed with
-Apple yet. The installer takes the "downloaded" mark off the copy it
-installs, and says so.
-
-**Windows.** Unpack the zip, open PowerShell in the unpacked folder and run:
+**Windows**, with [Scoop](https://scoop.sh):
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\install.ps1
+scoop bucket add tq https://github.com/ostrenkiy/homebrew-tap
+scoop install tq/tq
 ```
 
-**Linux.** In the folder with the download, with the version it has:
-
-```sh
-tar xzf tq-VERSION-linux-amd64.tar.gz && sh tq-VERSION-linux-amd64/install.sh
-```
-
-The installer copies one file to `~/.local/bin` and says what is left to do, if anything. It needs
-no administrator.
+If you use neither, there is [another way](#without-homebrew-or-scoop) at the end.
 
 Open a new terminal and check it:
 
@@ -119,29 +101,60 @@ of its conversation with Claude or Codex.
    Copy-Item -Recurse "$env:USERPROFILE\.local\share\tq" "$env:USERPROFILE\tq-backup"
    ```
 
-2. Take the newer download and run the installer again, as in step 1. Your inbox and your choices
-   stay. The release notes say what is new.
+2. Run `brew upgrade tq`, or on Windows `scoop update` and then `scoop update tq`. Your inbox and your
+   choices stay. The release notes say what is new.
 
-To go back, install the older download and put the copy in the place of the folder it came from.
+To go back, install the older version from its [download](#without-homebrew-or-scoop) and put the copy in the place of the folder it came from.
 What was noted since then is lost.
 
 ## Take it out
 
 1. In the repository run `tq sort` and deal with what is still there. Then run `tq init --remove`,
    delete `.tq.rules.toml`, and commit.
-2. Delete the program: `rm ~/.local/bin/tq`, or on Windows `del "$env:USERPROFILE\.local\bin\tq.exe"`
-   in PowerShell.
+2. Run `brew uninstall tq`, or `scoop uninstall tq`.
 3. Your inboxes stay until you delete them: `~/Library/Application Support/tq` on macOS,
    `~/.local/share/tq` on Linux, and `.local\share\tq` in your user folder on Windows.
 
 ## When something is off
 
-- **`tq` is not found.** Open a new terminal. If that does not help, run the installer again and do
-  what its last lines say.
+- **`tq` is not found.** Open a new terminal. If that does not help, look at what the installation said
+  in its last lines.
 - **A new session shows no list.** Restart Claude Code or Codex after installing tq, and check that you
   trusted the folder, and in Codex the entries under `/hooks`. With an empty inbox the list is a single line.
 - **Windows blocks the program.** Smart App Control blocks programs that are not signed. Do not turn
   it off for tq; tell us instead.
+
+## Without Homebrew or Scoop
+
+Take the file for your computer from the [releases](https://github.com/ostrenkiy/homebrew-tap/releases),
+or from the person who told you about tq. It brings an installer, which copies one file to
+`~/.local/bin`, needs no administrator, and says what is left to do. To update, run the installer of a
+newer file. To remove tq, delete `~/.local/bin/tq`, on Windows `.local\bin\tq.exe` in your user
+folder. Use one way only: with two, an old tq can stand in front of the new one.
+
+| Computer | File |
+| --- | --- |
+| Mac, any | `tq-VERSION-macos.zip` |
+| Windows | `tq-VERSION-windows-amd64.zip` |
+| Linux | `tq-VERSION-linux-amd64.tar.gz`, or `linux-arm64` for ARM |
+
+**Mac.** Double-click the zip, unless your browser has unpacked it already. Open Terminal, type
+`sh` and a space, drag the file `install.sh` from the unpacked folder into the window, and press
+Return. Do not open `tq` itself with a double click: macOS refuses to start it, because tq is not
+signed with Apple yet. The installer takes the "downloaded" mark off the copy it installs, and says
+so.
+
+**Windows.** Unpack the zip, open PowerShell in the unpacked folder and run:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\install.ps1
+```
+
+**Linux.** In the folder with the file, with the version it has:
+
+```sh
+tar xzf tq-VERSION-linux-amd64.tar.gz && sh tq-VERSION-linux-amd64/install.sh
+```
 
 ## Tell us
 

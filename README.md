@@ -46,10 +46,10 @@ person can change them. What makes a home fit is in
 
 ## Install
 
-1. **Once per machine.** Take the download for your system and run the installer in it:
-   [getting started](docs/getting-started.md) has the steps, and what to expect in the first session.
-   From a checkout, with Go 1.27: `make build`, then copy `bin/tq` to a directory on the PATH that
-   Claude Code or Codex starts with. On Windows, where there is no `make`, run
+1. **Once per machine.** `brew install ostrenkiy/tap/tq` on macOS and Linux, Scoop on Windows, or a file
+   with an installer: [getting started](docs/getting-started.md) has the steps, and what to expect in
+   the first session. From a checkout, with Go 1.27: `make build`, then copy `bin/tq` to a directory on
+   the PATH that Claude Code or Codex starts with. On Windows, where there is no `make`, run
    `go build -o tq.exe ./cmd/tq`; the hooks need Git Bash there. `gh`, signed in, is needed only if a
    kind is to go to GitHub Issues.
 2. **Once per repository.** At its top run `tq init`, choose where things go, and commit. Then start

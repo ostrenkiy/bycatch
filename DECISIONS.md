@@ -1156,12 +1156,15 @@ What v1 keeps:
 ## Downloads
 
 For the test with friends (issue 39), while the repository is private. Decided by ostrenkiy on
-2026-12-24: the files are sent to friends by hand, with no second repository for them; the name
-stays for the test. Most of the friends use a Mac, and about half of them Codex. The rest was chosen
-while building:
+2026-12-24: the name stays for the test, and tq is to come the way people who write code expect, so
+through package managers. Most of the friends use a Mac, and about half of them Codex. The rest was
+chosen while building:
 
-- **One download for every Mac.** Whoever sends a file by hand would have to ask which processor the
-  other person has. `release` joins the two builds into a universal program itself, because Apple's
+- **Homebrew and Scoop come first, a file with an installer second.** The file was to be the only way
+  when the owner still meant to send it by hand. It stays for people who use neither, above all on
+  Windows, where Scoop has to be installed first and winget is not possible yet. The archives are the
+  same for all of them.
+- **One download for every Mac.** Nobody has to know which processor a Mac has. `release` joins the two builds into a universal program itself, because Apple's
   `lipo` exists only on a Mac. The price is 14 MB where one build is 7.
 - **A zip for the Mac, not a `.tar.gz`.** Safari takes the `.gz` off by itself, and the command in the
   guide would then fail.
@@ -1181,7 +1184,8 @@ while building:
   quarantine under `cask/` and not where formulae are installed), and macOS does not start a marked
   program that Apple does not know. The release tool writes the formula, with the checksums of the
   archives it has just packed. On 2026-12-24 Homebrew 7.0.14 installed it from a tap on a Mac: the
-  program carried no mark and started. Where the archives are to be downloaded from is not decided.
+  program carried no mark and started. They are to be downloaded from a public
+  repository that holds only them and the entries, `ostrenkiy/homebrew-tap`, once ostrenkiy agrees to it.
 - **winget is the way tq is to reach people on Windows; Scoop serves the test with friends until
   then.** Decided by ostrenkiy on 2026-12-24, because winget is what people on Windows expect and
   comes with the system. It takes an entry only through Microsoft's public repository, where each
@@ -1193,8 +1197,8 @@ while building:
   repository, so one can hold both. On 2026-12-24 a temporary copy of Scoop installed tq from it on
   Windows 11, updated it to a second version and took it out again; the hooks work through the small
   program that Scoop puts on the PATH.
-- **The downloads are made on a developer's machine, by one command.** While they are sent by hand,
-  a workflow that builds them would only cost minutes on GitHub.
+- **The downloads are made on a developer's machine, by one command.** While there are few
+  versions, a workflow that builds them would only cost minutes on GitHub.
 
 ## Dependencies
 
