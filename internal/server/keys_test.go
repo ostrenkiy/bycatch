@@ -21,8 +21,8 @@ func TestLoadKeys(t *testing.T) {
 	if err := os.WriteFile(file, []byte("# the team\nana: key-a\nbob:  key-b  tq site-1 \r\nplain-1\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	got, err := LoadTokens("eve: key-e tq, plain-2", file)
-	want := []Key{{Token: "key-e", Name: "eve", Projects: []string{"tq"}}, {Token: "plain-2"},
+	got, err := LoadTokens("eve: key-e tq, dan: key-d", file)
+	want := []Key{{Token: "key-e", Name: "eve", Projects: []string{"tq"}}, {Token: "key-d", Name: "dan"},
 		{Token: "key-a", Name: "ana"}, {Token: "key-b", Name: "bob", Projects: []string{"tq", "site-1"}}, {Token: "plain-1"}}
 	if err != nil || !reflect.DeepEqual(got, want) {
 		t.Errorf("%+v, %v\nwant %+v", got, err, want)
