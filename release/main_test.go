@@ -88,7 +88,7 @@ func unpack(t *testing.T, path string) map[string]packed {
 
 func TestEachArchiveHoldsWhatAPersonNeeds(t *testing.T) {
 	out := t.TempDir()
-	if err := release("..", "v9.8.7", out, fakeBuild); err != nil {
+	if err := release("..", "v9.8.7", out, "", fakeBuild); err != nil {
 		t.Fatal(err)
 	}
 	sums, err := os.ReadFile(filepath.Join(out, "checksums.txt"))
@@ -170,7 +170,7 @@ func TestAUniversalProgramTakesOnlyMacBuilds(t *testing.T) {
 func TestTheSameSourceGivesTheSameArchives(t *testing.T) {
 	a, b := t.TempDir(), t.TempDir()
 	for _, out := range []string{a, b} {
-		if err := release("..", "v1.0.0", out, fakeBuild); err != nil {
+		if err := release("..", "v1.0.0", out, "", fakeBuild); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -183,8 +183,53 @@ func TestTheSameSourceGivesTheSameArchives(t *testing.T) {
 
 func TestAVersionThatIsNoFileNameIsRefused(t *testing.T) {
 	for _, v := range []string{"", "../v1", "v1 0", "v1/2", "-v1"} {
-		if err := release("..", v, t.TempDir(), fakeBuild); err == nil {
+		if err := release("..", v, t.TempDir(), "", fakeBuild); err == nil {
 			t.Errorf("version %q was taken", v)
+		}
+	}
+}
+
+// The formula has to name each archive with its own checksum: Homebrew refuses a download
+// that does not fit, and a person can do nothing about it.
+func TestTheFormulaNamesTheArchivesAndTheirChecksums(t *testing.T) {
+	out := t.TempDir()
+	if err := release("..", "v9.8.7", out, "https://example.com/dl/v9.8.7/", fakeBuild); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(filepath.Join(out, "tq.rb"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	formula := string(data)
+	sums, err := os.ReadFile(filepath.Join(out, "checksums.txt"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, line := range strings.Split(strings.TrimSpace(string(sums)), "\n") {
+		sum, name, _ := strings.Cut(line, "  ")
+		pair := "url \"https://example.com/dl/v9.8.7/" + name + "\"\n"
+		at := strings.Index(formula, pair)
+		if strings.Contains(name, "windows") {
+			if at >= 0 {
+				t.Errorf("the formula names %s, and Homebrew does not run on Windows", name)
+			}
+			continue
+		}
+		if at < 0 || !strings.HasPrefix(strings.TrimSpace(formula[at+len(pair):]), "sha256 \""+sum+"\"") {
+			t.Errorf("the formula lacks %s with its checksum:\n%s", name, formula)
+		}
+	}
+	for _, want := range []string{"class Tq < Formula\n", "version \"9.8.7\"\n", "bin.install \"tq\"\n"} {
+		if !strings.Contains(formula, want) {
+			t.Errorf("the formula lacks %q:\n%s", want, formula)
+		}
+	}
+}
+
+func TestAnAddressThatCouldLeaveItsQuotesIsRefused(t *testing.T) {
+	for _, from := range []string{"example.com/dl", "https://example.com/\"; system(\"x\")", "https://example.com/#{1}", "https://example.com/a b"} {
+		if err := release("..", "v1.0.0", t.TempDir(), from, fakeBuild); err == nil {
+			t.Errorf("address %q was taken", from)
 		}
 	}
 }

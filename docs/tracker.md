@@ -908,7 +908,7 @@ session-start hook.
 | `make eval` | the duplicate-check eval |
 | `make bench` | the 10,000-task latency benchmark |
 | `make cross` | static binaries for linux/amd64, linux/arm64, darwin/amd64, darwin/arm64 and windows/amd64 in `dist/` |
-| `go run ./release -version v0.1.0` | the downloads, with checksums, in `dist/release/`; `release/try.sh` installs one in a home of its own and follows the guide |
+| `go run ./release -version v0.1.0` | the downloads, with checksums, in `dist/release/`; `release/try.sh` installs one in a home of its own and follows the guide. With `-from URL` also the Homebrew formula, which `release/try-brew.sh` tries on a Mac or Linux |
 | `make plugin` | regenerate `plugin/` from the templates `tq init` uses |
 | `make check` | `test`, `cross`, `eval` and `bench`: the full final check |
 

@@ -3,6 +3,8 @@
 //
 //	go run ./release -version v0.1.0 -out dist/release
 //	go run ./release -version v0.1.0 -notes      the changelog's section, on stdout
+//	go run ./release -version v0.1.0 -from URL   also the Homebrew formula, for the
+//	                                             address where the archives will be
 //
 // It is a program of its own and no part of tq: it starts the go tool, which nothing that
 // ships may do. It is written in Go and not in a shell so that a release packed on
@@ -15,6 +17,7 @@ import (
 	"bytes"
 	"compress/gzip"
 	"crypto/sha256"
+	_ "embed"
 	"encoding/binary"
 	"errors"
 	"flag"
@@ -25,6 +28,7 @@ import (
 	"regexp"
 	"strings"
 	"sync"
+	"text/template"
 	"time"
 
 	"github.com/ostrenkiy/tq/internal/brand"
@@ -65,15 +69,16 @@ var versionShape = regexp.MustCompile(`^[0-9A-Za-z][0-9A-Za-z.+-]*$`)
 func main() {
 	version := flag.String("version", "", "the version, such as v0.1.0")
 	out := flag.String("out", filepath.Join("dist", "release"), "directory for the archives")
+	from := flag.String("from", "", "the address the archives will have; also writes the Homebrew formula")
 	onlyNotes := flag.Bool("notes", false, "print the version's section of CHANGELOG.md and stop")
 	flag.Parse()
-	if err := run(*version, *out, *onlyNotes); err != nil {
+	if err := run(*version, *out, *from, *onlyNotes); err != nil {
 		fmt.Fprintln(os.Stderr, "release:", err)
 		os.Exit(1)
 	}
 }
 
-func run(version, out string, onlyNotes bool) error {
+func run(version, out, from string, onlyNotes bool) error {
 	if _, err := os.Stat("go.mod"); err != nil {
 		return errors.New("run it at the top of the repository")
 	}
@@ -89,7 +94,7 @@ func run(version, out string, onlyNotes bool) error {
 		fmt.Print(text)
 		return nil
 	}
-	return release(".", version, out, goBuild)
+	return release(".", version, out, from, goBuild)
 }
 
 // builder makes the program for one operating system and architecture.
@@ -131,9 +136,12 @@ func archiveName(version string, s system) string {
 
 // release builds and packs every system, two at a time, and writes the checksums last:
 // where that file is, the archives it names are whole.
-func release(root, version, out string, build builder) error {
+func release(root, version, out, from string, build builder) error {
 	if !versionShape.MatchString(version) {
 		return fmt.Errorf("%q is no version: use letters, digits, dots, plus and minus, such as v0.1.0", version)
+	}
+	if from != "" && !addressShape.MatchString(from) {
+		return fmt.Errorf("%q is no address for downloads: it starts with https:// or file:// and has no spaces or quotes", from)
 	}
 	if err := os.MkdirAll(out, 0o755); err != nil {
 		return err
@@ -161,7 +169,49 @@ func release(root, version, out string, build builder) error {
 	if err := errors.Join(errs...); err != nil {
 		return err
 	}
+	if from != "" {
+		text, err := formula(version, strings.TrimRight(from, "/"), sums)
+		if err != nil {
+			return err
+		}
+		if err := os.WriteFile(filepath.Join(out, brand.Name+".rb"), []byte(text), 0o644); err != nil {
+			return err
+		}
+	}
 	return os.WriteFile(filepath.Join(out, "checksums.txt"), []byte(strings.Join(sums, "")), 0o644)
+}
+
+// addressShape keeps an address inside the quotes of the formula, which is Ruby.
+var addressShape = regexp.MustCompile(`^(https|file)://[0-9A-Za-z._~/:%+-]+$`)
+
+//go:embed formula.rb.tmpl
+var formulaText string
+
+// formula is the Homebrew formula for the archives. sums are their lines of the
+// checksums, in the order of systems. It is a formula and not a cask: Homebrew marks what
+// a cask downloads for macOS to check, and macOS does not start a program that is marked
+// and not signed with Apple.
+func formula(version, from string, sums []string) (string, error) {
+	type download struct{ URL, Sum string }
+	downloads := map[string]download{}
+	for i, s := range systems {
+		sum, name, _ := strings.Cut(strings.TrimSpace(sums[i]), "  ")
+		downloads[s.name()] = download{from + "/" + name, sum}
+	}
+	t, err := template.New("").Option("missingkey=error").Parse(formulaText)
+	if err != nil {
+		return "", err
+	}
+	var b strings.Builder
+	err = t.Execute(&b, map[string]any{
+		"Name":    brand.Name,
+		"Class":   strings.ToUpper(brand.Name[:1]) + brand.Name[1:],
+		"Version": strings.TrimPrefix(version, "v"),
+		"Mac":     downloads["macos"],
+		"Intel":   downloads["linux-amd64"],
+		"Arm":     downloads["linux-arm64"],
+	})
+	return b.String(), err
 }
 
 // one makes the archive of one system and returns its line of the checksums.

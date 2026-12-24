@@ -1,0 +1,39 @@
+# Written by `go run ./release` in the repository of {{.Name}}. Do not edit it here.
+class {{.Class}} < Formula
+  desc "Inbox for what coding agents leave behind"
+  homepage "https://github.com/ostrenkiy/{{.Name}}"
+  version "{{.Version}}"
+  license "Apache-2.0"
+
+  on_macos do
+    url "{{.Mac.URL}}"
+    sha256 "{{.Mac.Sum}}"
+  end
+
+  on_linux do
+    on_intel do
+      url "{{.Intel.URL}}"
+      sha256 "{{.Intel.Sum}}"
+    end
+    on_arm do
+      url "{{.Arm.URL}}"
+      sha256 "{{.Arm.Sum}}"
+    end
+  end
+
+  def install
+    bin.install "{{.Name}}"
+    doc.install "GETTING-STARTED.md"
+  end
+
+  def caveats
+    <<~EOS
+      Next: in a repository of yours, run: {{.Name}} init
+      Restart Claude Code or Codex if one is running.
+    EOS
+  end
+
+  test do
+    assert_match version.to_s, shell_output("#{bin}/{{.Name}} version")
+  end
+end

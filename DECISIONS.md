@@ -1176,6 +1176,11 @@ while building:
   leaves a working tq in place.
 - **It does not copy the inbox.** The guide says how, because an older tq refuses an inbox that a newer
   one has opened, and a copy made while sessions run might not be whole.
+- **For Homebrew a formula, not a cask.** ostrenkiy asked on 2026-12-24 for the way that people who
+  write code expect. Homebrew puts the mark of a download only on what a cask brings (its code names
+  quarantine under `cask/` and not where formulae are installed), and macOS does not start a marked
+  program that Apple does not know. The release tool writes the formula, with the checksums of the
+  archives it has just packed. Where the archives are to be downloaded from is not decided.
 - **The downloads are made on a developer's machine, by one command.** While they are sent by hand,
   a workflow that builds them would only cost minutes on GitHub.
 
