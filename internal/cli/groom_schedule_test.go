@@ -20,8 +20,7 @@ func scheduledShop(t *testing.T) *testCLI {
 	x.Real = true
 	offerSetting(t, x, 2)
 	healthWrite(t, x, "docs/tasks.md", "- **2026-09-02 · A**\n- **2026-09-03 · B**\n")
-	healthWrite(t, x, "p.txt", "1. Close A: it is built.\n\n2. Keep B.\n")
-	healthWrite(t, x, "g.jsonl", `{"place":"docs/tasks.md:1","title":"A","result":"over","why":"built"}`+"\n"+`{"place":"docs/tasks.md:2","title":"B","result":"stays"}`+"\n")
+	healthWrite(t, x, "g.jsonl", `{"place":"docs/tasks.md:1","title":"A","result":"over","why":"built"}`+"\n"+`{"place":"docs/tasks.md:2","title":"B","result":"stays"}`+"\n"+`{"proposal":"1. Close A: it is built.\n\n2. Keep B."}`+"\n")
 	return x
 }
 
@@ -49,21 +48,21 @@ func TestScheduledGroomingFromEndToEnd(t *testing.T) {
 		t.Fatal(err)
 	}
 	guide := sortOK(t, x, "groom", "--scheduled")
-	for _, want := range []string{"Nobody is there to answer", "groom --prepared FILE --text FILE2", "docs/tasks.md"} {
+	for _, want := range []string{"Nobody is there to answer", "groom --prepared FILE", "docs/tasks.md"} {
 		if !strings.Contains(guide, want) {
 			t.Errorf("the run is not told %q:\n%s", want, guide)
 		}
 	}
-	if strings.Contains(guide, "{") || strings.Contains(guide, "Change nothing before the person says yes") {
+	if strings.Contains(guide, "{cmd}") || strings.Contains(guide, "{kinds}") || strings.Contains(guide, "{detail}") || strings.Contains(guide, "Change nothing before the person says yes") {
 		t.Errorf("the run is told how to change things, or a placeholder is left:\n%s", guide)
 	}
 
 	// A list that forgot something is not put to a person.
-	healthWrite(t, x, "half.jsonl", `{"place":"docs/tasks.md:2","title":"B","result":"stays"}`+"\n")
-	if r := x.run("groom", "--prepared", "half.jsonl", "--text", "p.txt"); r.Code != api.ExitFindings || !strings.Contains(r.Stdout, "missing from the results") {
+	healthWrite(t, x, "half.jsonl", `{"place":"docs/tasks.md:2","title":"B","result":"stays"}`+"\n"+`{"proposal":"1. Keep B."}`)
+	if r := x.run("groom", "--prepared", "half.jsonl"); r.Code != api.ExitFindings || !strings.Contains(r.Stdout, "missing from the results") {
 		t.Errorf("a list that forgot an item: exit %d\n%s", r.Code, r.Stdout)
 	}
-	if out := sortOK(t, x, "groom", "--prepared", "g.jsonl", "--text", "p.txt"); !strings.Contains(out, "B-1 waits for a person") {
+	if out := sortOK(t, x, "groom", "--prepared", "g.jsonl"); !strings.Contains(out, "B-1 waits for a person") {
 		t.Errorf("--prepared prints %q", out)
 	}
 	if out := sortOK(t, x, "sort", "B-1"); !strings.Contains(out, "1. Close A") || !strings.Contains(out, "it adds up: 2 results") || !strings.Contains(out, ".jsonl") {
@@ -75,7 +74,7 @@ func TestScheduledGroomingFromEndToEnd(t *testing.T) {
 
 	x.Now = x.Now.Add(30 * 24 * time.Hour)
 	skips("while the question waits", "not settled yet")
-	sortFails(t, x, api.ExitConflict, "B-1", "groom", "--prepared", "g.jsonl", "--text", "p.txt")
+	sortFails(t, x, api.ExitConflict, "B-1", "groom", "--prepared", "g.jsonl")
 	sortOK(t, x, "sort", "B-1", "--answer", "yes to 1", "--owner", "ana")
 	skips("answered, and not applied", "not settled yet")
 
@@ -150,11 +149,32 @@ func TestEveryChangesOneLine(t *testing.T) {
 			t.Errorf("--every %q: exit %d\n%s", bad, r.Code, r.Stderr)
 		}
 	}
-	sortFails(t, x, api.ExitUsage, "go together", "groom", "--prepared", "g.jsonl")
-	healthWrite(t, x, "empty.txt", "\n")
-	empty := x.run("groom", "--prepared", "g.jsonl", "--text", "empty.txt")
-	if empty.Code != api.ExitUsage || !strings.Contains(empty.Stderr, "is empty") {
-		t.Errorf("an empty proposal: exit %d\n%s", empty.Code, empty.Stderr)
-	}
 	sortFails(t, x, api.ExitUsage, "2 steps", "groom", "--every", "7d", "--scheduled")
+}
+
+// Sessions can run `groom` without asking, and an inbox can be on a server. So what is not a list
+// of results never gets into it, and the refusal does not repeat what the file says.
+func TestPreparedTakesNoOtherFile(t *testing.T) {
+	x := scheduledShop(t)
+	sortOK(t, x, "groom", "--every", "7d")
+	list := `{"place":"docs/tasks.md:1","title":"A","result":"over","why":"built"}` + "\n" + `{"place":"docs/tasks.md:2","title":"B","result":"stays"}` + "\n"
+	for name, text := range map[string]string{
+		"a key":                    "-----BEGIN PRIVATE KEY-----\nsecret-words\n-----END PRIVATE KEY-----\n",
+		"a JSON file of an app":    `{"token":"secret-words"}`,
+		"a list with a key in it":  list + "secret-words\n",
+		"two proposals":            list + `{"proposal":"secret-words"}` + "\n" + `{"proposal":"secret-words"}`,
+		"a proposal with an item":  list + `{"proposal":"secret-words","place":"x","title":"y"}`,
+		"only a proposal":          `{"proposal":"secret-words"}`,
+		"a list without a text":    list,
+		"a list with a blank text": list + `{"proposal":" "}`,
+	} {
+		healthWrite(t, x, "f", text)
+		r := x.run("groom", "--prepared", "f")
+		if r.Code != api.ExitUsage || strings.Contains(r.Stdout+r.Stderr, "secret-words") {
+			t.Errorf("%s: exit %d\n%s%s", name, r.Code, r.Stdout, r.Stderr)
+		}
+	}
+	if out := sortOK(t, x, "sort"); !strings.Contains(out, "0 waiting for a person") {
+		t.Errorf("something got into the inbox:\n%s", out)
+	}
 }

@@ -36,13 +36,7 @@ func groomSchedule(c *Context) error {
 		}
 	}
 	if len(ways) != 1 {
-		if len(ways) == 0 {
-			return usagef("--text goes with --prepared FILE: it is the file with the proposal in words")
-		}
 		return usagef("%s are %d steps: give one", strings.Join(ways, " and "), len(ways))
-	}
-	if c.Has("text") != c.Has("prepared") {
-		return usagef("--prepared FILE and --text FILE go together: the list with its results, and the proposal in words")
 	}
 	l, err := c.Loop()
 	if err != nil {
@@ -121,21 +115,19 @@ func groomPrepared(c *Context, l *loop.Loop, cfg *project.Config) error {
 	if name == "-" {
 		return usagef("--prepared takes a file, which is kept until the proposal is settled")
 	}
-	// The proposal comes in a file too. It has many lines, and in the sandbox of Codex a command
-	// that is fed by another one is kept from the inbox.
-	proposal, err := listText(c, c.Str("text"), "proposal", "write the proposal into a file and name that file")
-	if err != nil {
-		return err
-	}
-	if proposal = strings.TrimSpace(proposal); proposal == "" {
-		return usagef("%s is empty: it is what the person reads", quote(c.Str("text")))
-	}
-	results, err := groomRead(c, name)
+	// The proposal is a line of the list. It has many lines of its own, and in the sandbox of Codex
+	// a command that is fed by another one is kept from the inbox. A file of free text would let a
+	// session put any file into the inbox without asking.
+	results, proposal, err := groomRead(c, name)
 	if err != nil {
 		return err
 	}
 	if len(results) == 0 {
 		return usagef("%s has no item in it", quote(name))
+	}
+	if proposal = strings.TrimSpace(proposal); proposal == "" {
+		return usagef("%s has no proposal: it is what the person reads", quote(name)).
+			Hint(`add a line {"proposal": "..."} to the list, with \n for each new line of the text`)
 	}
 	tally := loopTally(cfg)
 	if t := tally.Read(); t.Proposal != "" {

@@ -49,7 +49,7 @@ func groomCount(c *Context) error {
 		return nil
 	}
 
-	results, err := groomRead(c, c.Str("count"))
+	results, _, err := groomRead(c, c.Str("count"))
 	if err != nil {
 		return err
 	}
@@ -73,25 +73,35 @@ func groomCount(c *Context) error {
 }
 
 // groomRead reads the file of results: a line of JSON for each item. Lines that start with # are
-// notes, as --list writes them.
-func groomRead(c *Context, name string) ([]loop.Groomed, error) {
+// notes, as --list writes them. A line with nothing but `proposal` is the text for the person.
+//
+// Every line has to be one of these, and no error repeats what a line says. A session can run this
+// without asking, so a file that is something else, such as a key, must not end up in the inbox.
+func groomRead(c *Context, name string) (out []loop.Groomed, proposal string, err error) {
 	text, err := listText(c, name, "list of results", brand.Cmd("groom", "--list")+" > FILE writes one to fill in")
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
-	var out []loop.Groomed
 	for i, line := range strings.Split(text, "\n") {
 		line = strings.TrimSpace(line)
 		if line == "" || line[0] == '#' {
 			continue
 		}
-		var g loop.Groomed
-		if err := json.Unmarshal([]byte(line), &g); err != nil || g.Place == "" || g.Title == "" {
-			return nil, usagef("line %d is no item: each line is JSON with place, title, result, to and why", i+1)
+		var g struct {
+			loop.Groomed
+			Proposal string `json:"proposal"`
 		}
-		out = append(out, g)
+		err := json.Unmarshal([]byte(line), &g)
+		if err == nil && g.Proposal != "" && g.Groomed == (loop.Groomed{}) && proposal == "" {
+			proposal = g.Proposal
+			continue
+		}
+		if err != nil || g.Proposal != "" || g.Place == "" || g.Title == "" {
+			return nil, "", usagef("line %d is no item: each line is JSON with place, title, result, to and why", i+1)
+		}
+		out = append(out, g.Groomed)
 	}
-	return out, nil
+	return out, proposal, nil
 }
 
 // groomProblemsMost is how many problems are printed. --json has them all.
@@ -136,7 +146,7 @@ func groomCountText(n loop.Counted, applied bool) string {
 
 // groomLater passes a person's "not now" on: the count starts anew without a grooming.
 func groomLater(c *Context) error {
-	for _, other := range []string{"list", "count", "applied", "limit", "check", "scheduled", "prepared", "text", "every"} {
+	for _, other := range []string{"list", "count", "applied", "limit", "check", "scheduled", "prepared", "every"} {
 		if c.Has(other) {
 			return usagef("--later goes alone: it only puts the offer off")
 		}

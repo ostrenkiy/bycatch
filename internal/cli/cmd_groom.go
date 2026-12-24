@@ -26,7 +26,6 @@ func init() {
 			f.Bool("later", false, "")
 			f.Bool("scheduled", false, "")
 			f.String("prepared", "", "")
-			f.String("text", "", "")
 			f.String("every", "", "")
 		},
 		Run: runGroom,
@@ -34,7 +33,7 @@ func init() {
 }
 
 const groomHelp = `usage: {cmd} groom [--list | --count FILE [--applied] | --later]
-       {cmd} groom [--every PERIOD | --scheduled | --prepared FILE --text FILE]
+       {cmd} groom [--every PERIOD | --scheduled | --prepared FILE]
 Where the repository has {rules}: how to groom the places where it
 keeps tasks and notes, for the agent that does it. {cmd} changes none of them.
   --list         what they hold, a line of JSON for each item. Asks a tracker
@@ -63,7 +62,7 @@ func runGroom(c *Context) error {
 	if c.Bool("later") {
 		return groomLater(c)
 	}
-	if c.Bool("scheduled") || c.Has("prepared") || c.Has("every") || c.Has("text") {
+	if c.Bool("scheduled") || c.Has("prepared") || c.Has("every") {
 		return groomSchedule(c)
 	}
 	if c.Bool("list") || c.Has("count") || c.Bool("applied") {
