@@ -6,8 +6,8 @@
 #
 # The reason is the price. In a private repository a Linux minute costs $0.006, a Windows
 # minute $0.010 and a macOS minute $0.062, and the tests are run on the machine a change is
-# made on before it is pushed (DECISIONS, "What runs on GitHub"). A merge is not run again:
-# a pull request is tested as merged with main.
+# made on before it is pushed (DECISIONS, "What runs on GitHub"). A merge starts no run:
+# the run of a pull request already tests it together with main as main was at that time.
 name: test
 
 on:
@@ -85,8 +85,10 @@ jobs:
         run: test -z "$(gofmt -l .)" || (gofmt -l . && echo 'run gofmt -w on the files above' && exit 1)
       # Go ends a package's tests after ten minutes unless told otherwise. The ranker's
       # tests take two and a half on a developer's machine, and a runner is slower.
+      # Every package outside test/, which holds the scenarios and the benchmark.
       - name: Unit tests
-        run: go test ./internal/... -count=1 -short=${{ env.SHORT }} -timeout 20m
+        shell: bash
+        run: go test $(go list ./... | grep -v /test/) -count=1 -short=${{ env.SHORT }} -timeout 20m
       # Before the time zone was set above, runs on windows-latest took from five to more than
       # Go's ten minutes. On ubuntu-latest they take under two.
       - name: Scenario tests

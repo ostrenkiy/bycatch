@@ -1116,6 +1116,34 @@ What v1 keeps:
   buffer, the rules, the loop, the home contract and the Markdown adapter to what the
   core is held to.
 
+## What runs on GitHub
+
+Chosen on 2026-12-24 (issue 56). ostrenkiy asked for far less time and cost, since the tests
+are mostly run on the machine a change is made on before it is pushed; the split below was
+made by the agent that did the work. Until then every pull request and every merge ran the
+whole suite on Linux and Windows: about ten minutes and $0.15 a run, $8.80 in four days, of
+which Windows was three quarters. GitHub Free includes $12 a month for a private repository.
+
+- **A pull request gets one short run, on Linux.** Changes are made on Windows and macOS, so
+  Linux is the system a local run does not cover. `-short` leaves out the timing tests and
+  the long random and concurrent ones. The code and the tests are compiled for Windows and
+  macOS there as well, which costs seconds.
+- **A change to documents only starts no run,** except for the documents that tests read:
+  `AGENTS.md`, `LICENSE` and `docs/DESIGN.md`. A test that starts to read another one has to
+  add it to the list in `.github/workflows/test.yml`.
+- **A merge starts no run.** The run of a pull request tests it together with `main` as it
+  was then. Two pull requests that break each other only when both are in are found by the
+  next pull request's run or the weekly one.
+- **The whole suite runs on Linux, Windows and macOS on Monday mornings and on request**
+  (`gh workflow run test.yml --ref BRANCH -f system=all`, or one system's name). Ask for it
+  before a release, and for a change to code that is particular to one system. macOS costs
+  ten times what Linux does a minute, so it is not part of a pull request.
+- **`TestRuleCosts` runs with `-v` only.** It checks nothing and prints numbers that Go shows
+  with `-v` alone, and it took more than half of the ranker's test time everywhere.
+
+Standard runners cost nothing in a public repository. When this one becomes public, the
+whole suite can run for every pull request again.
+
 ## Dependencies
 
 `modernc.org/sqlite` (BSD-3-Clause), `github.com/spf13/pflag` (BSD-3-Clause),
