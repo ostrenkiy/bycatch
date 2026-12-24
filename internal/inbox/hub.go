@@ -71,6 +71,7 @@ var operations = map[string]func(args json.RawMessage) (operation, error){
 		}
 		ch := a.Change
 		return first(line("kind", or(ch.Kind), maxKind), line("owner", or(ch.Owner), maxName), line("to", or(ch.To), maxPlace),
+			line("part_of", or(ch.PartOf), maxPlace), line("approved", or(ch.Approved), maxName),
 			text("done_when", or(ch.DoneWhen)), text("answer", or(ch.Answer)), text("failure", or(ch.Failure)),
 			ifSet("failed_at", ch.FailedAt))
 	}),

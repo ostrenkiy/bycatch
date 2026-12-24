@@ -172,7 +172,19 @@ func Run(t *testing.T, place func(t *testing.T) func() buffer.Buffer) {
 		b := fresh(t)
 		it := add(t, b, "Tune the cache size", "sess-a")
 		at := Start.Add(time.Hour)
-		got, err := b.Update(ctx, it.ID, buffer.Change{Failure: str("the tracker did not answer"), FailedAt: at})
+		// A person's yes, and what it is about, and a yes that is taken back.
+		on, off := true, false
+		got, err := b.Update(ctx, it.ID, buffer.Change{Waits: &on, Prepared: &on, PartOf: str("#12")})
+		if err != nil || !got.Proposed() || got.PartOf != "#12" || got.Approved != "" {
+			t.Errorf("prepared: %+v, %v", got, err)
+		}
+		if got, err = b.Update(ctx, it.ID, buffer.Change{Waits: &off, Prepared: &off, Approved: str("ana")}); err != nil || got.Waits || got.Prepared || got.Approved != "ana" || got.PartOf != "#12" {
+			t.Errorf("approved: %+v, %v", got, err)
+		}
+		if got, err = b.Update(ctx, it.ID, buffer.Change{Approved: str("")}); err != nil || got.Approved != "" {
+			t.Errorf("taken back: %+v, %v", got, err)
+		}
+		got, err = b.Update(ctx, it.ID, buffer.Change{Failure: str("the tracker did not answer"), FailedAt: at})
 		if err != nil || got.Failure != "the tracker did not answer" || !got.FailedAt.Equal(at) || !got.Open() {
 			t.Fatalf("after a failed send: %+v, %v", got, err)
 		}
@@ -556,8 +568,13 @@ func (m *Memory) Update(_ context.Context, id int64, ch buffer.Change) (buffer.I
 	set(&it.DoneWhen, ch.DoneWhen)
 	set(&it.To, ch.To)
 	set(&it.Answer, ch.Answer)
-	if ch.Answer != nil {
+	set(&it.Approved, ch.Approved)
+	set(&it.PartOf, ch.PartOf)
+	if ch.Says() {
 		it.AnswerBy = ch.AnswerBy
+	}
+	if ch.Prepared != nil {
+		it.Prepared = *ch.Prepared
 	}
 	if ch.Waits != nil {
 		it.Waits = *ch.Waits
@@ -598,7 +615,7 @@ func (m *Memory) Sort(_ context.Context, id int64, s buffer.Sorting) (buffer.Ite
 		ID: it.ID, Ref: it.Ref, Kind: it.Kind, Waits: it.Waits, Owner: it.Owner,
 		Actor: it.Actor, Session: it.Session, NotedAt: it.NotedAt, AskedAt: it.AskedAt, FailedAt: it.FailedAt,
 		Outcome: s.Outcome, Pointer: s.Pointer, SortedAt: second(s.At), KeptUntil: second(s.Keep),
-		By: it.By, AnswerBy: it.AnswerBy,
+		By: it.By, AnswerBy: it.AnswerBy, Prepared: it.Prepared, Approved: it.Approved, PartOf: it.PartOf,
 	}
 	return *it, nil
 }

@@ -84,6 +84,13 @@ type Item struct {
 	Owner    string `json:"owner,omitempty"`
 	DoneWhen string `json:"done_when,omitempty"`
 	To       string `json:"to,omitempty"`
+	PartOf   string `json:"part_of,omitempty"`
+
+	// Prepared says that everything a send needs was said and a person was to be asked first:
+	// together with Waits, the item waits for their yes and not for an answer. Approved is the
+	// person who gave it, to sending the item as it stands.
+	Prepared bool   `json:"prepared,omitempty"`
+	Approved string `json:"approved,omitempty"`
 
 	// Answer is what a person answered, for an item that waited for one.
 	Answer string `json:"answer,omitempty"`
@@ -102,7 +109,8 @@ type Item struct {
 	FailedAt time.Time `json:"failed_at,omitzero"`
 
 	// Outcome is empty while the item is in the buffer, and one of Outcomes after.
-	// Pointer says where a sent or placed item went.
+	// Pointer says where a sent or placed item went, and of a dropped one that a person said no
+	// to, who that was.
 	Outcome  string    `json:"outcome,omitempty"`
 	Pointer  string    `json:"pointer,omitempty"`
 	SortedAt time.Time `json:"sorted_at,omitzero"`
@@ -112,12 +120,15 @@ type Item struct {
 	KeptUntil time.Time `json:"kept_until,omitzero"`
 	Back      string    `json:"back,omitempty"`
 
-	// By and AnswerBy are the names of the keys that the note and the answer came to a server
-	// with. The server says them. Actor, Session and Owner are what the sender says. Empty in
+	// By and AnswerBy are the names of the keys that the note, and the answer or the yes, came
+	// to a server with. The server says them. Actor, Session and Owner are what the sender says. Empty in
 	// an inbox on this machine, and for a key without a name.
 	By       string `json:"by,omitempty"`
 	AnswerBy string `json:"answer_by,omitempty"`
 }
+
+// Proposed reports whether the item waits for a person's yes.
+func (it Item) Proposed() bool { return it.Waits && it.Prepared }
 
 // Open reports whether the item is still in the buffer.
 func (it Item) Open() bool { return it.Outcome == "" }
@@ -150,6 +161,9 @@ type Change struct {
 	Owner    *string `json:"owner,omitempty"`
 	DoneWhen *string `json:"done_when,omitempty"`
 	To       *string `json:"to,omitempty"`
+	PartOf   *string `json:"part_of,omitempty"`
+	Prepared *bool   `json:"prepared,omitempty"`
+	Approved *string `json:"approved,omitempty"` // the empty text takes a yes back
 	Answer   *string `json:"answer,omitempty"`
 
 	// Failure records a send that failed, at FailedAt.
@@ -160,18 +174,21 @@ type Change struct {
 	// about again. An answer does that: the item is news once more.
 	Unask bool `json:"unask,omitempty"`
 
-	// AnswerBy is the name of the key that Answer came with, filled in by a server like
-	// Note.By. Without an Answer it means nothing.
+	// AnswerBy is the name of the key that Answer or a yes (Approved) came with, filled in by a
+	// server like Note.By. Without either it means nothing.
 	AnswerBy string `json:"answer_by,omitempty"`
 
 	// Holder is who changes the item, where it is reserved.
 	Holder string `json:"holder,omitempty"`
 }
 
+// Says reports whether the change brings a person's word: an answer, or a yes.
+func (ch Change) Says() bool { return ch.Answer != nil || ch.Approved != nil && *ch.Approved != "" }
+
 // Sorting says how an item leaves the buffer.
 type Sorting struct {
 	Outcome string    `json:"outcome"`           // one of Outcomes
-	Pointer string    `json:"pointer,omitempty"` // where it went; for Sent and Placed
+	Pointer string    `json:"pointer,omitempty"` // where it went; for Dropped, who said no
 	At      time.Time `json:"at,omitzero"`       // when
 
 	// Keep, when set, leaves a copy of the text behind, to be kept until then at most.

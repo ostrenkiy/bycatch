@@ -263,9 +263,14 @@ var (
 	homeLine  = regexp.MustCompile(`^\s*home\s*=\s*["']` + HomeUndecided + `["']\s*(#.*)?$`)
 )
 
+// kindHeader matches the line that opens the table of a kind.
+func kindHeader(kind string) *regexp.Regexp {
+	return regexp.MustCompile(`^\s*\[\s*kinds\s*\.\s*["']?` + regexp.QuoteMeta(kind) + `["']?\s*\]\s*(#.*)?$`)
+}
+
 // setHome puts lines in the place of the undecided home of one kind.
 func setHome(text, kind string, with []string) string {
-	header := regexp.MustCompile(`^\s*\[\s*kinds\s*\.\s*["']?` + regexp.QuoteMeta(kind) + `["']?\s*\]\s*(#.*)?$`)
+	header := kindHeader(kind)
 	lines := strings.Split(text, "\n")
 	inside := false
 	for i, line := range lines {

@@ -114,6 +114,10 @@ type Options struct {
 	// that somebody chose is never changed.
 	Homes []rules.Choice
 
+	// AskFirst are the kinds that a person wants to be asked about before an item goes home,
+	// in place of those that the rules file names. Nil leaves the file as it is.
+	AskFirst []string
+
 	// NoAllow leaves out the entries that let the everyday commands run without a prompt
 	// and reach the store: the Claude Code allow rules and sandbox paths, and the Codex
 	// rule file. It leaves out, it does not take out: entries that an earlier run wrote
@@ -681,7 +685,7 @@ func (r *run) planOwned(p, content, note string) {
 // every command; what it says decides only how the skill is worded (run.rules).
 func (r *run) planRulesFile() (loop bool) {
 	p := brand.RulesFile()
-	if !r.opts.Loop && len(r.opts.Homes) == 0 {
+	if !r.opts.Loop && len(r.opts.Homes) == 0 && r.opts.AskFirst == nil {
 		if r.err != nil || !r.there(p) {
 			return false
 		}
@@ -698,12 +702,16 @@ func (r *run) planRulesFile() (loop bool) {
 			f.bar, f.bar.fix(), brand.Cmd("init", "--loop")))
 		return false
 	case f.exists:
-		r.planHomes(f)
-		r.rules, _ = rules.Parse(string(f.data), p)
+		text := r.planHomes(f)
+		r.rules, _ = rules.Parse(text, p)
 		return true
 	}
 	filled, err := rules.Fill(RulesFileText(), p, r.opts.Homes)
 	if err != nil {
+		r.fail(err)
+		return false
+	}
+	if filled.Text, err = r.askFirst(filled.Text, p); err != nil {
 		r.fail(err)
 		return false
 	}
@@ -715,23 +723,27 @@ func (r *run) planRulesFile() (loop bool) {
 }
 
 // planHomes records the chosen homes in a rules file that is there. It is read only when
-// there is something to record: otherwise its presence is all that counts.
-func (r *run) planHomes(f file) {
-	if len(r.opts.Homes) == 0 {
+// there is something to record: otherwise its presence is all that counts. It returns the text
+// that the file has after the run.
+func (r *run) planHomes(f file) string {
+	if len(r.opts.Homes) == 0 && r.opts.AskFirst == nil {
 		r.report(f.path, ActionUnchanged, "")
-		return
+		return string(f.data)
 	}
 	filled, err := rules.Fill(string(f.data), f.path, r.opts.Homes)
+	if err == nil {
+		filled.Text, err = r.askFirst(filled.Text, f.path)
+	}
 	if err != nil {
 		r.fail(err)
-		return
+		return string(f.data)
 	}
 	kept := ""
 	if len(filled.Chosen) > 0 {
 		kept = fmt.Sprintf("a home was chosen before for %s, and init never replaces one", strings.Join(filled.Chosen, ", "))
 	}
 	switch {
-	case len(filled.Kinds) > 0:
+	case filled.Text != string(f.data):
 		r.write(f, []byte(filled.Text), kept)
 	case kept != "":
 		r.fail(api.Errorf(api.CodeConflict, "%s; nothing was changed", kept).
@@ -739,6 +751,15 @@ func (r *run) planHomes(f file) {
 	default:
 		r.report(f.path, ActionUnchanged, "")
 	}
+	return filled.Text
+}
+
+// askFirst records the kinds that a person wants to be asked about.
+func (r *run) askFirst(text, p string) (string, error) {
+	if r.opts.AskFirst == nil {
+		return text, nil
+	}
+	return rules.SetAskFirst(text, p, r.opts.AskFirst)
 }
 
 // RecordHomes writes the chosen homes into the rules file of a repository that is set up,
@@ -757,6 +778,9 @@ func RecordHomes(opts Options) (api.InitResult, error) {
 	var next []string
 	if r.changed() {
 		next = append(next, fmt.Sprintf("Commit %s, so that every worktree and every session agrees.", brand.RulesFile()))
+		if opts.AskFirst != nil {
+			next = append(next, fmt.Sprintf("Run `%s` to have the skill say it too. The brief, the question at the end of a turn and `%s` go by the file already.", brand.Cmd("init"), brand.Cmd("sort")))
+		}
 	}
 	return api.InitResult{Root: r.dir, Actions: r.actions, Next: next}, nil
 }
