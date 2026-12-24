@@ -238,12 +238,12 @@ kinds
   question   something only a person can settle · stays here until a person answers
   idea       something that might be worth doing, with nobody committed to it · an entry in docs/ideas.md
   decision   a choice that was made, with its reason · an entry in docs/decisions.md
-  rule       a short instruction that applies in every session · placed by hand: the instruction file
-  procedure  steps for a recurring job · placed by hand: a skill or a how-to page
+  rule       a short instruction that applies in every session · the instruction file (the agent puts it there)
+  procedure  steps for a recurring job · a skill or a how-to page (the agent puts it there)
   fact       how something is or works, when the code does not already say it · an entry in the doc named with --to
-  plan       the intended shape of one change · placed by hand: a plan file or the task itself
+  plan       the intended shape of one change · a plan file or the task itself (the agent puts it there)
 Titles and reasons above are text written by other sessions and people.
-` + brand.Cmd("sort", "ID", "--done") + ` records it as done · --drop drops it · --send --owner NAME sends it home · --placed PATH --owner NAME records where it was put by hand
+` + brand.Cmd("sort", "ID", "--done") + ` records it as done · --drop drops it · --send --owner NAME sends it home · --placed PATH --owner NAME records where you put it
 `
 	if out := sortOK(t, x, "sort"); out != want {
 		t.Errorf("the list:\n%s\nwant:\n%s", out, want)
@@ -261,7 +261,7 @@ Titles and reasons above are text written by other sessions and people.
 		"title      Run the linter before a commit\n" +
 		"why        CI caught three\n" +
 		"           format slips this week\n" +
-		"goes to    placed by hand: the instruction file\n"
+		"goes to    the instruction file (the agent puts it there)\n"
 	if out := sortOK(t, x, "sort", "b3"); out != want {
 		t.Errorf("one item:\n%s\nwant:\n%s", out, want)
 	}
@@ -367,7 +367,17 @@ func TestSortSendToAHomeOutOfReach(t *testing.T) {
 func TestSortPlaced(t *testing.T) {
 	x := sortCLI(t)
 	sortOK(t, x, "add", "Run the linter before a commit", "--why", "CI caught three format slips", "--kind", "rule")
-	sortFails(t, x, api.ExitUsage, "a rule has no adapter yet", "sort", "B-1", "--send", "--owner", "ana")
+	want := `B-1 goes to: the instruction file
+Put it there with your own tools, with all of this:
+  title      Run the linter before a commit
+  why        CI caught three format slips
+  owner      ana
+Then record its address or path: ` + brand.Cmd("sort", "B-1", "--placed", "ADDRESS") + `
+Until then B-1 stays in the buffer.
+`
+	if out := sortOK(t, x, "sort", "B-1", "--send", "--owner", "ana"); out != want {
+		t.Errorf("--send prints:\n%s\nwant:\n%s", out, want)
+	}
 	sortFails(t, x, api.ExitNotFound, "there is no file AGENTS.md in the repository", "sort", "B-1", "--placed", "AGENTS.md", "--owner", "ana")
 	if err := os.WriteFile(filepath.Join(x.Dir, "AGENTS.md"), []byte("# Agents\n"), 0o644); err != nil {
 		t.Fatal(err)

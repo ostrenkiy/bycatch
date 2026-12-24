@@ -5,8 +5,7 @@
 # it noted, and `{cmd} sort` does each item, sends it to the home of its kind, or drops
 # it. Without the file, `{cmd} add` files a task in the tracker of {cmd} itself.
 #
-# Every value below is a default to change. Commit the file, so that every worktree and
-# every session agrees.
+# Every value below is yours to change. Commit the file, so that all worktrees agree.
 
 [buffer]
 age_limit = "3d"  # an item left unsorted for longer is flagged at the top of the brief
@@ -18,21 +17,22 @@ ask_after = 1     # the Stop hook asks once a session has noted this many new it
 #   github-issues  an issue in this repository, made with `gh`
 #   markdown       an entry added to the file `path` ("file.md" or "file.md#Heading");
 #                  without a path, to the doc that is named when the item is sorted
-#   agent          no adapter yet: the agent puts it in `place` and records where
+#   agent          any other tool or place, named in `place`: the agent puts it there
 #   buffer         nowhere: it stays in the buffer until a person answers it
+#   undecided      it stays in the buffer until somebody chooses: `{cmd} init` advises
 #
 # `needs` lists what an item of the kind has to say beyond its owner, reason and date.
-# `lifetime` is kept here for later checks; only the buffer's age limit is enforced.
+# `lifetime` is kept for later checks.
 
 [kinds.task]
 is = "work someone should do"
-home = "github-issues"
+home = "undecided"
 needs = ["done-when"]
 lifetime = "until done or dropped"
 # Any kind that goes to GitHub can have these too, once GitHub has what they name:
 # label = "triage"
-# type = "Task"
-# look_again = "30d"  # 30 days after the sort, in the date field "Look again on"
+# type = "Bug"
+# look_again = "14d"  # 14 days after the sort, in the date field "Look again on"
 
 [kinds.question]
 is = "something only a person can settle"
@@ -41,14 +41,12 @@ lifetime = "until answered"
 
 [kinds.idea]
 is = "something that might be worth doing, with nobody committed to it"
-home = "markdown"
-path = "docs/ideas.md"
+home = "undecided"
 lifetime = "expires unless someone takes it on"
 
 [kinds.decision]
 is = "a choice that was made, with its reason"
-home = "markdown"
-path = "docs/decisions.md"
+home = "undecided"
 lifetime = "kept; replaced only by a newer decision"
 
 [kinds.rule]
@@ -65,7 +63,7 @@ lifetime = "until the job changes"
 
 [kinds.fact]
 is = "how something is or works, when the code does not already say it"
-home = "markdown"
+home = "undecided"
 lifetime = "validated again from time to time"
 
 [kinds.plan]

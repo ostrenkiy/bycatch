@@ -68,6 +68,11 @@ type App struct {
 	// means the real ones (files in the repository, issues through the GitHub CLI).
 	Homes func(r *rules.Rules) loop.Homes
 
+	// GitHub says whether the GitHub command-line program is on PATH, and Interactive
+	// whether a person can be asked something; nil means find out.
+	GitHub      func() bool
+	Interactive func() bool
+
 	// Zone is the time zone a calendar day is taken in, for the date on an item that
 	// is sent home; nil means the machine's own.
 	Zone *time.Location

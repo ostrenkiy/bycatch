@@ -1351,7 +1351,12 @@ func TestInitGivesANewRepositoryTheInbox(t *testing.T) {
 	if out := b.ok("add", "Cache the price list", "--why", "It is read on every page.", "--kind", "idea").stdout; !strings.Contains(out, "B-1 noted as an idea, unsorted") {
 		t.Errorf("add prints %q", out)
 	}
-	if out := b.ok("sort", "B-1", "--send", "--owner", "ana").stdout; !strings.Contains(out, "B-1 sent to docs/ideas.md") {
+	// Nobody has said where ideas go: the item stays, and the way on is said.
+	if out := b.ok("sort", "B-1", "--send", "--owner", "ana").stdout; !strings.Contains(out, "B-1 stays in the buffer") || !strings.Contains(out, brand.Cmd("init", "--tasks", "HOME")) {
+		t.Errorf("sort before a home was chosen prints %q", out)
+	}
+	b.ok("init", "--tasks", "files")
+	if out := b.ok("sort", "B-1", "--send").stdout; !strings.Contains(out, "B-1 sent to docs/ideas.md") {
 		t.Errorf("sort prints %q", out)
 	}
 	if ideas := b.read("docs/ideas.md"); !strings.Contains(ideas, "Cache the price list") || !strings.Contains(ideas, "Owner: ana") {

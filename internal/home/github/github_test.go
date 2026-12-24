@@ -48,6 +48,8 @@ func standin(state, mode string, args []string) int {
 		return fail(1, "error connecting to api.github.com\ncheck your internet connection or https://githubstatus.com")
 	case "noauth":
 		return fail(4, "To get started with GitHub CLI, please run:  gh auth login\nAlternatively, populate the GH_TOKEN environment variable with a GitHub API authentication token.")
+	case "elsewhere":
+		return fail(1, "none of the git remotes configured for this repository point to a known GitHub host. To tell gh about a new GitHub host, please use `gh auth login`")
 	case "nolabel":
 		return fail(1, "could not add label: 'triage' not found")
 	case "noissues":
@@ -306,14 +308,16 @@ func TestWhatAFailedGhMeans(t *testing.T) {
 		says  string
 		hint  string
 	}{
-		"offline":  {home.Unreachable, "gh could not make the issue (exit 1): error connecting to api.github.com", ""},
-		"noauth":   {home.Unreachable, "gh is not signed in to GitHub: To get started with GitHub CLI, please run: gh auth login", "gh auth login"},
-		"norepo":   {home.Unreachable, "gh finds no GitHub repository for this directory: failed to run git: fatal: not a git repository", "gh repo view"},
-		"other":    {home.Unreachable, "gh could not make the issue (exit 1): something nobody foresaw", ""},
-		"silent":   {home.Unreachable, "gh ended without the address of the issue it made", "look at the repository's issues"},
-		"nolabel":  {home.Refused, `the repository has no label "triage": could not add label: 'triage' not found`, "make the label"},
-		"noissues": {home.Refused, "the repository does not take issues: the 'example/repo' repository has disabled issues", ""},
-		"invalid":  {home.Refused, "GitHub did not take the issue: HTTP 422: Validation Failed", ""},
+		"offline": {home.Unreachable, "gh could not make the issue (exit 1): error connecting to api.github.com", ""},
+		"noauth":  {home.Unreachable, "gh is not signed in to GitHub: To get started with GitHub CLI, please run: gh auth login", "gh auth login"},
+		"norepo":  {home.Unreachable, "gh finds no GitHub repository for this directory: failed to run git: fatal: not a git repository", "gh repo view"},
+		// A repository on GitLab, say: signing in is no way on, though gh speaks of it.
+		"elsewhere": {home.Unreachable, "none of the Git remotes of this repository is on a GitHub server that gh knows", "choose another home"},
+		"other":     {home.Unreachable, "gh could not make the issue (exit 1): something nobody foresaw", ""},
+		"silent":    {home.Unreachable, "gh ended without the address of the issue it made", "look at the repository's issues"},
+		"nolabel":   {home.Refused, `the repository has no label "triage": could not add label: 'triage' not found`, "make the label"},
+		"noissues":  {home.Refused, "the repository does not take issues: the 'example/repo' repository has disabled issues", ""},
+		"invalid":   {home.Refused, "GitHub did not take the issue: HTTP 422: Validation Failed", ""},
 		// What the calls for a type or a day tell apart is not told apart here.
 		"gone":      {home.Unreachable, "gh could not make the issue (exit 1): HTTP 410: Gone", ""},
 		"garbled":   {home.Unreachable, "gh could not make the issue (exit 1): HTTP 400: Problems parsing JSON", ""},

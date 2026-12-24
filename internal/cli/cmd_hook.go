@@ -22,6 +22,7 @@ import (
 	"github.com/ostrenkiy/tq/internal/buffer"
 	"github.com/ostrenkiy/tq/internal/loop"
 	"github.com/ostrenkiy/tq/internal/project"
+	"github.com/ostrenkiy/tq/internal/rules"
 )
 
 func init() {
@@ -341,7 +342,7 @@ func hookStopRun(ctx context.Context, c *Context, cfg *project.Config, harness s
 			return err
 		}
 		if !found.Empty() {
-			res.Asked, res.Ask, res.Reason = true, found, hookStopReason(found)
+			res.Asked, res.Ask, res.Reason = true, found, hookStopReason(l.Rules, found)
 		}
 		return nil
 	}
@@ -374,9 +375,10 @@ func hookStopRun(ctx context.Context, c *Context, cfg *project.Config, harness s
 const hookStopItems = 8
 
 // hookStopReason is what a session is told at the end of a turn in which it left
-// something behind: which items, and the ways each can leave. It is asked once, so the
+// something behind: which items, where their kinds go by the rules file, and the ways each
+// can leave. It is asked once, so the
 // text ends by saying what happens to what stays.
-func hookStopReason(ask loop.Ask) string {
+func hookStopReason(r *rules.Rules, ask loop.Ask) string {
 	var b strings.Builder
 	items := func(entries []loop.Entry) {
 		for _, e := range readFirst(entries, hookStopItems) {
@@ -403,8 +405,9 @@ func hookStopReason(ask loop.Ask) string {
 		items(ask.Sort)
 		ref := ask.Sort[0].Ref
 		b.WriteString("Done on the spot: " + brand.Cmd("sort", ref, "--done") + "\n")
-		b.WriteString("Worth keeping: " + brand.Cmd("sort", ref, "--send", "--kind", "KIND", "--owner", "NAME") + " (work also takes --done-when)\n")
+		b.WriteString("Worth keeping: " + brand.Cmd("sort", ref, "--send", "--kind", "KIND", "--owner", "NAME") + hookNeeds(r) + "\n")
 		b.WriteString("Not worth keeping: " + brand.Cmd("sort", ref, "--drop") + "\n")
+		b.WriteString(hookHomes(r, ask))
 		b.WriteString(brand.Cmd("sort") + " lists them with their reasons and the kinds there are.\n")
 	}
 	if n := len(ask.Waiting); n > 0 {
@@ -413,6 +416,48 @@ func hookStopReason(ask loop.Ask) string {
 		items(ask.Waiting)
 	}
 	b.WriteString("You are asked about these items once. What is still unsorted shows in the next session's brief.")
+	return b.String()
+}
+
+// hookNeeds names the kinds that a send has to say more about.
+func hookNeeds(r *rules.Rules) string {
+	var kinds []string
+	for _, k := range r.Kinds {
+		if k.NeedsDoneWhen() {
+			kinds = append(kinds, k.Name)
+		}
+	}
+	if len(kinds) == 0 {
+		return ""
+	}
+	return " (" + strings.Join(kinds, ", ") + ": also --done-when TEXT)"
+}
+
+// hookStopKinds is how many kinds the question names the home of.
+const hookStopKinds = 4
+
+// hookHomes says where the kinds of the listed items go, and what to put to the person where
+// that is not chosen yet.
+func hookHomes(r *rules.Rules, ask loop.Ask) string {
+	var b strings.Builder
+	var goes []string
+	seen := map[string]bool{}
+	for _, e := range ask.Sort {
+		k, ok := r.Kind(e.Kind)
+		if !ok || seen[k.Name] || k.Home == rules.HomeUndecided {
+			continue
+		}
+		seen[k.Name] = true
+		if len(goes) < hookStopKinds {
+			goes = append(goes, k.Name+": "+loopGoes(k))
+		}
+	}
+	if len(goes) > 0 {
+		b.WriteString("Where it goes: " + strings.Join(goes, "; ") + "\n")
+	}
+	for _, u := range ask.Undecided {
+		b.WriteString("Nobody has chosen yet where " + u.Words + " go; until then they stay in the buffer.\n" + loopAsk(u))
+	}
 	return b.String()
 }
 
