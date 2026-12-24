@@ -26,17 +26,17 @@ cheapest outcome that is honest:
 - `tq sort ID --done` when doing it took less than writing it up.
 - `tq sort ID --drop` when no later reader would miss it. Status notes,
   summaries and what the code already says go this way.
-- `tq sort ID --send --kind KIND --owner NAME` when it is worth keeping. The
-  owner is the person who answers for it, usually whoever asked for the work.
+- `tq sort ID --send --kind KIND --owner NAME` when it is worth keeping. The owner is
+  the person who answers for it, usually whoever asked for the work. If the answer says
+  what makes it safe there, do that with the work: until then it can get lost.
 
 ## Choosing a kind
 
 The kind decides the home, so choose by what the item is for:
 
 - task: work someone should do, with `tq sort ID --send --done-when TEXT`.
-  It becomes an issue.
 - decision: a choice that was made, with its reason. idea: might be worth doing,
-  nobody committed. Each is added to its file.
+  nobody committed.
 - fact: how something is, where the code does not say it. `tq sort ID --send --to DOC`
   names the doc it belongs in.
 - question: only a person can settle it. It waits in the buffer; put it to them. Only

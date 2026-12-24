@@ -19,7 +19,8 @@ the [README](../README.md#more).
   tq sort ID --send --kind fact --to "docs/knowledge.md#Added later" --owner NAME
   ```
 
-  Then commit this file, because `tq` keeps no copy.
+  Then commit this file: until it has reached another working tree, `tq` has only its own copy, and that
+  for 14 days at most.
 
 ## The index
 
