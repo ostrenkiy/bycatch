@@ -15,9 +15,10 @@ import (
 
 func init() {
 	register(&Command{
-		Name:    "add",
-		Summary: "note a leftover and why; with the task tracker, file a task",
-		Help:    addHelp,
+		Name:     "add",
+		Summary:  "note a leftover and why; with the task tracker, file a task",
+		Help:     addHelp,
+		LoopHelp: addLoopHelp,
 		Flags: func(f *pflag.FlagSet) {
 			f.String("why", "", "")
 			f.StringArray("done-when", nil, "")
@@ -62,6 +63,27 @@ Where the repository has {rules}, add notes a leftover instead: TITLE
 and --why are needed, --kind K says what it is, and {cmd} sort sends it home.
 TITLE and every TEXT may be - to read it from stdin.
 example: {cmd} add "Fix flaky login test" --done-when "50 runs pass" --path auth/
+`
+
+const addLoopHelp = `usage: {cmd} add TITLE --why TEXT [--kind K] [--done-when TEXT]...
+
+Notes a leftover in the inbox: something worth keeping that has no home yet,
+such as a follow-up, a decision, a correction, an idea or a question.
+  --why TEXT         the reason. It is required: without it nobody can tell
+                     later whether the item still matters
+  --kind K           what it is, such as task, decision, idea, fact, question;
+                     {rules} has the list. It can wait until sorting
+  --done-when TEXT   for work: how to tell that it is done (repeatable)
+
+Nothing else is needed now. {cmd} sort sends the item home, and says then
+what is still missing. TITLE and every TEXT may be - to read it from stdin.
+
+examples:
+  {cmd} add "Fix flaky login test" --why "It failed 3 of 20 runs today"
+  {cmd} add "Keep times in UTC" --why "Two clocks disagreed" --kind decision
+
+In a project that uses the task tracker, add files a task and takes more flags;
+there this help describes them.
 `
 
 func runAdd(c *Context) error {

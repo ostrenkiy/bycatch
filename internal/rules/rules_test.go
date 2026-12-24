@@ -37,7 +37,7 @@ func TestPresetIsTheEightKinds(t *testing.T) {
 	}
 	for i, w := range want {
 		k := r.Kinds[i]
-		if k.Name != w.name || k.Home != w.home || k.Path != w.path || k.NeedsDoneWhen() != w.doneWhen {
+		if k.Name != w.name || k.Home != w.home || k.Set["path"] != w.path || k.NeedsDoneWhen() != w.doneWhen {
 			t.Errorf("kind %d is %+v, want %+v", i, k, w)
 		}
 		if k.Is == "" || k.Lifetime == "" {
@@ -141,10 +141,10 @@ Wish = "a task"
 		t.Errorf("age limit %v, ask after %d", r.AgeLimit, r.AskAfter)
 	}
 	task, _ := r.Kind("task")
-	if task.Label != "triage" || len(task.Needs) != 1 || !task.NeedsDoneWhen() {
+	if task.Set["label"] != "triage" || len(task.Needs) != 1 || !task.NeedsDoneWhen() {
 		t.Errorf("task: %+v", task)
 	}
-	if d, _ := r.Kind("decision"); d.Path != "DECISIONS.md#From sessions" {
+	if d, _ := r.Kind("decision"); d.Set["path"] != "DECISIONS.md#From sessions" {
 		t.Errorf("decision: %+v", d)
 	}
 	if s, ok := r.Instead("wish"); !ok || s != "a task" {
@@ -174,10 +174,10 @@ look_again = "30d"
 	if err != nil {
 		t.Fatal(err)
 	}
-	if k, _ := r.Kind("task"); k.Type != "Task" || k.LookAgain != 0 {
+	if k, _ := r.Kind("task"); k.Set["type"] != "Task" || k.Set["look_again"] != "" {
 		t.Errorf("task: %+v", k)
 	}
-	if k, _ := r.Kind("idea"); k.Type != "Idea" || k.LookAgain != 30 {
+	if k, _ := r.Kind("idea"); k.Set["type"] != "Idea" || k.Set["look_again"] != "30d" {
 		t.Errorf("idea: %+v", k)
 	}
 
@@ -187,7 +187,7 @@ look_again = "30d"
 		t.Fatal(err)
 	}
 	for _, k := range preset.Kinds {
-		if k.Type != "" || k.LookAgain != 0 || k.Label != "" {
+		if k.Set["type"] != "" || k.Set["look_again"] != "" || k.Set["label"] != "" {
 			t.Errorf("the preset gives the issues of a kind something of its own: %+v", k)
 		}
 	}
@@ -203,7 +203,7 @@ look_again = "30d"
 	if err != nil {
 		t.Fatal(err)
 	}
-	if k, _ := r.Kind("task"); k.Label != "triage" || k.Type != "Bug" || k.LookAgain != 14 {
+	if k, _ := r.Kind("task"); k.Set["label"] != "triage" || k.Set["type"] != "Bug" || k.Set["look_again"] != "14d" {
 		t.Errorf("task, with everything on: %+v", k)
 	}
 }
@@ -249,25 +249,33 @@ func TestAFileThatCannotBeUsed(t *testing.T) {
 }
 
 func TestCheckTarget(t *testing.T) {
-	for _, ok := range []string{"DECISIONS.md", "docs/decisions.md", "docs/a b.md#Known limits", "PROBLEMS.md#Not verified", "docs/x.y/z.md", "docs/NOTES.MARKDOWN", "README.md"} {
+	for _, ok := range []string{"DECISIONS.md", "docs/decisions.md", "docs/a b.md#Known limits", "PROBLEMS.md#Not verified", "docs/x.y/z.md", "docs/NOTES.MARKDOWN", "README.md", "docs/", "docs/adr/", "docs/a~b.md", "docs/~2 weeks.md"} {
 		if why := CheckTarget(ok); why != "" {
 			t.Errorf("CheckTarget(%q) = %q, want it taken", ok, why)
 		}
 	}
 	for bad, want := range map[string]string{
-		"":                "names no file",
-		"#Heading":        "names no file",
-		"../x.md":         "leaves the repository",
-		"docs/../../x.md": "leaves the repository",
-		"/x.md":           "not relative",
-		`C:\x.md`:         "backslashes",
-		"C:/x.md":         "not relative",
-		`docs\x.md`:       "backslashes",
-		"docs//x.md":      "not a plain path",
-		"./x.md":          "not a plain path",
-		"docs/":           "names a directory",
-		".git/config":     "inside .git",
-		"docs/.git/x":     "inside .git",
+		"":                 "names no file",
+		"#Heading":         "names no file",
+		"../x.md":          "leaves the repository",
+		"docs/../../x.md":  "leaves the repository",
+		"/x.md":            "not relative",
+		`C:\x.md`:          "backslashes",
+		"C:/x.md":          "not relative",
+		`docs\x.md`:        "backslashes",
+		"docs//x.md":       "not a plain path",
+		"./x.md":           "not a plain path",
+		"docs/#Heading":    "only a file has headings",
+		"/docs/":           "not relative",
+		"docs/../x/":       "leaves the repository",
+		"docs//":           "not a plain path",
+		".github/":         "hidden",
+		"CLAUDE~1/rules/":  "short form",
+		"GIT~1/x.md":       "short form",
+		"docs/AGENTS~1.MD": "short form",
+		".git/x/":          "inside .git",
+		".git/config":      "inside .git",
+		"docs/.git/x":      "inside .git",
 		// A doc is a Markdown file that people read: not a script, not a settings file,
 		// and not a file that sessions take their orders from.
 		"Makefile":                   "not a Markdown file",

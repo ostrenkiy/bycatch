@@ -5,7 +5,33 @@ has to be there before the version is tagged.
 
 ## Unreleased
 
+- Two branches that each keep a decision now merge without a conflict: a kind can go to a folder, where
+  every entry is a file of its own. New repositories that choose `files` get `docs/decisions/`,
+  `docs/ideas/` and `docs/tasks/`. To switch an existing one, change `path = "docs/decisions.md"` to
+  `path = "docs/decisions/"` in `.tq.rules.toml`; what is in the old file stays there. Update tq on every
+  computer first: an older one refuses a file with such a path.
+- Ask your agent to groom the backlog, a document or a topic: `tq groom` tells it how, and where your
+  project keeps things. It brings you a few decisions and changes nothing before your yes. `tq groom --check`
+  no longer reports a repository with `.tq.rules.toml` as clean.
+- When an agent grooms, tq counts: `tq groom --list` and `--count` find every item that the agent forgot, and
+  what went missing in the change.
+- `tq health` checks the tasks where your project keeps them. A file is read at once, GitHub Issues with
+  `--online`, and a list from any other tool with `--from FILE`. It gives no score for what it did not read;
+  before, it gave 100 out of 100 there.
+- `tq add --help` and `tq prime --help` describe the inbox. In a project that uses the task tracker they
+  describe the tracker, as before.
+- `tq hook ... --below` gives the brief and the question about leftovers to a session that starts in the
+  folder above your repositories, as the threads of a Claude project do. It is meant for a cloud machine
+  that holds only repositories you chose.
+
+## v0.2.0 (2026-12-24)
+
+**Copy your inbox before you update.** This version changes how the inbox is stored, and v0.1.0 cannot
+open it afterwards. The [guide](docs/getting-started.md#update) says how.
+
 - When Codex keeps a command of tq in its sandbox, the error says how to go on.
+- The guide has a part for agents, so that Claude Code or Codex can install tq and set it up for you.
+- The installer for Windows says what is left to do when it may not change the PATH.
 - A small leftover becomes one quiet line under the larger item it belongs to: `tq sort ID --under PLACE`.
   `tq sort --dropped` lists what was dropped, for 14 days.
 - An item and the change that settles it name each other: tq says how, such as `Closes #12`.
@@ -14,6 +40,9 @@ has to be there before the version is tagged.
 - New repositories start with all three. An existing one goes on as before until you add `details = "quiet"`
   under `[weight]` and `changes = "item"` under `[links]` to `.tq.rules.toml` and run `tq init`. Update tq on
   every computer first: an older one refuses a file with these lines.
+- Several computers can share one inbox on a server of your own. This is new and still being tried out, and
+  nothing changes unless you set a server up.
+- More characters that are drawn as nothing are shown as codes, so that a title cannot hide text.
 
 ## v0.1.0 (2026-12-24)
 

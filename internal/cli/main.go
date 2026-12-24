@@ -65,12 +65,12 @@ type App struct {
 	Host *project.Host
 
 	// Homes gives the adapters a repository on the loop sends its leftovers to; nil
-	// means the real ones (files in the repository, issues through the GitHub CLI).
+	// means the real ones (those of the list, package homes).
 	Homes func(r *rules.Rules) loop.Homes
 
-	// GitHub says whether the GitHub command-line program is on PATH, and Interactive
+	// Has says whether a program that a home works through is on PATH, and Interactive
 	// whether a person can be asked something; nil means find out.
-	GitHub      func() bool
+	Has         func(program string) bool
 	Interactive func() bool
 
 	// Zone is the time zone a calendar day is taken in, for the date on an item that
@@ -183,7 +183,7 @@ func admit(cfg *project.Config) error {
 	case cfg.FromEnv && cfg.Dir != "":
 		return project.AdmitNamed(cfg.DataDir, cfg.Project, cfg.Dir)
 	case !cfg.FromEnv && cfg.File != "":
-		return project.Admit(cfg.DataDir, cfg.Project, cfg.File)
+		return project.Admit(cfg.DataDir, cfg.Project, cfg.File, cfg.Dir)
 	}
 	return nil
 }
@@ -327,7 +327,7 @@ func (a *App) runCommand(ctx context.Context, cmd *Command, args []string, out *
 	out.setJSON(p.json)
 	c.JSON = p.json
 	if p.help {
-		return a.help(out, cmd.Name, commandHelp(cmd))
+		return a.help(out, cmd.Name, helpHere(c))
 	}
 	if p.err != nil {
 		return a.fail(out, stderr, cmd, p.err)

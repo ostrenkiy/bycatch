@@ -28,6 +28,8 @@ func init() {
 		Help:    healthHelp,
 		Flags: func(f *pflag.FlagSet) {
 			f.String("store", "", "")
+			f.Bool("online", false, "")
+			f.String("from", "", "")
 			f.String("as-of", "", "")
 			f.Int("limit", 0, "")
 			f.Bool("explain", false, "")
@@ -36,34 +38,34 @@ func init() {
 	})
 }
 
-const healthHelp = `usage: {cmd} health [DIR] [--store NAME] [--as-of DATE] [--limit N] [--explain]
+const healthHelp = `usage: {cmd} health [DIR] [--online] [--from FILE] [--store NAME]
+                [--as-of DATE] [--limit N] [--explain]
 
-A linter for backlogs that coding agents write to. Reads the backlog of the
-repository in DIR (default: here), changes nothing, and prints a score from
-0 to 100 with the findings that matter most:
-  likely duplicates   two open items that look like the same work
-  no criteria         an open item with nothing checkable that says when done
-  vague               a title with no body, or too little to act on
-  untouched           open and unchanged for 30 days or more
-  stalled             in progress and unchanged for 14 days or more
-  broken links        a parent or dependency that is gone or canceled
-  priority-pile-up    too large a share of open items at the top priority
-Needs no setup; reads Backlog.md folders, Beads exports and {cmd} stores;
-no model call, no network call. Findings are likely, not certain.
+A linter for backlogs that coding agents write to. Changes nothing, and prints a
+score from 0 to 100 with the findings that matter most: likely duplicates, no
+criteria, vague, untouched for 30 days, stalled for 14, broken links, too many
+at the top priority. They are likely, not certain.
+Reads the tasks where {rules} says they are kept, else the Backlog.md
+folder, Beads export or {cmd} store in DIR (default: here) or above it.
 
+  --online       ask a tracker that {cmd} can read. Without it nothing goes
+                 over the network, and a tracker gets no score
+  --from FILE    check a list that you bring from any other tool, or - for
+                 stdin: a line of JSON for each open item with place, title,
+                 text, done_when, active, created and updated
   --store NAME   backlog.md, beads or {cmd}, when a repository has several
   --as-of DATE   count ages to this day (YYYY-MM-DD) instead of today
   --limit N      show the N most important findings (default 5)
   --explain      print the score formula and the rules, and read nothing
 
 examples:
-  {cmd} health
-  {cmd} health ../other-repo --json
+  {cmd} health --online
 `
 
 // healthAdapters are the stores the check can read, in the order they are looked for.
-func healthAdapters(c *Context) []health.Adapter {
-	return []health.Adapter{backlogmd.Adapter{}, beads.Adapter{}, healthOwn{c}}
+// dir is where the search starts.
+func healthAdapters(c *Context, dir string) []health.Adapter {
+	return []health.Adapter{backlogmd.Adapter{}, beads.Adapter{}, healthOwn{c, dir}}
 }
 
 func runHealth(c *Context) error {
@@ -90,18 +92,15 @@ func runHealth(c *Context) error {
 		return nil
 	}
 
-	adapter, at, err := healthFind(c, dir, storeName)
+	b, err := healthLoad(c, dir, storeName)
 	if err != nil {
 		return err
 	}
-	b, err := adapter.Load(c.Context(), at)
+	rep, err := health.Check(c.Context(), &b.Backlog, health.Options{Now: now, Top: limit})
 	if err != nil {
 		return healthError(err)
 	}
-	rep, err := health.Check(c.Context(), b, health.Options{Now: now, Top: limit})
-	if err != nil {
-		return healthError(err)
-	}
+	rep.Notes = append(rep.Notes, b.notes...)
 	if c.JSON {
 		return c.PrintJSON(rep)
 	}
@@ -123,7 +122,7 @@ func healthError(err error) error {
 // at the first directory that has one. Two stores in one directory are a question for
 // the caller, not a guess.
 func healthFind(c *Context, dir, want string) (health.Adapter, string, error) {
-	adapters := healthAdapters(c)
+	adapters := healthAdapters(c, dir)
 	var names []string
 	for _, a := range adapters {
 		names = append(names, a.Name())
@@ -175,7 +174,13 @@ func healthFind(c *Context, dir, want string) (health.Adapter, string, error) {
 // healthOwn reads this tool's own store, the one the project file in a directory names.
 // The store is opened read-only and only from a repository attached to it, as for every
 // other command; unlike every other command, nothing is created when there is none.
-type healthOwn struct{ c *Context }
+//
+// from is the directory the search started in. It can be in another repository than the
+// project file that was found above it, and it is the one that has to be attached.
+type healthOwn struct {
+	c    *Context
+	from string
+}
 
 func (healthOwn) Name() string { return tqstore.Name() }
 
@@ -198,12 +203,12 @@ func (a healthOwn) Load(ctx context.Context, dir string) (*health.Backlog, error
 		return nil, api.Errorf(api.CodeNotFound, "backlog %s has no store on this machine yet: there is nothing to lint", cfg.Project).
 			Hint("the first command that files a task creates it: %s", brand.Cmd("add", "--help"))
 	}
-	// The store exists, so admitting writes nothing: it passes or refuses.
+	// The store exists, so admitting creates nothing: it passes or refuses.
 	switch {
-	case cfg.FromEnv && cfg.Dir != "":
-		err = project.AdmitNamed(cfg.DataDir, cfg.Project, cfg.Dir)
+	case cfg.FromEnv:
+		err = project.AdmitNamed(cfg.DataDir, cfg.Project, a.from)
 	case !cfg.FromEnv && cfg.File != "":
-		err = project.Admit(cfg.DataDir, cfg.Project, cfg.File)
+		err = project.Admit(cfg.DataDir, cfg.Project, cfg.File, a.from)
 	}
 	if err != nil {
 		return nil, err
@@ -248,7 +253,11 @@ func healthText(rep *health.Report) string {
 	b.WriteString(padRight("", label) + "findings   open items   points lost\n")
 	for _, k := range rep.Kinds {
 		if !k.Checked {
-			b.WriteString(padRight(healthLabel(k.Kind), label) + "not checked: the store records no dates\n")
+			why := k.Why
+			if why == "" {
+				why = "the store records no dates"
+			}
+			b.WriteString(padRight(healthLabel(k.Kind), label) + "not checked: " + why + "\n")
 			continue
 		}
 		fmt.Fprintf(&b, "%s%8d   %4d  %3.0f%%   %5.1f of %d\n", padRight(healthLabel(k.Kind), label),

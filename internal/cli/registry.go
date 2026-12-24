@@ -23,6 +23,11 @@ type Command struct {
 	// {env:NAME}, {file}) stand for the names derived from the product name.
 	Help string
 
+	// LoopHelp, when set, is printed in place of Help except where a repository uses the
+	// tracker. It is for a command that does something else on the loop: with Help alone
+	// an agent there reads of flags first that are refused. It is held to the same size.
+	LoopHelp string
+
 	// Flags declares the command's own flags. --json and --help are added by the
 	// framework. Repeatable flags are StringArray, never StringSlice, which would
 	// split a text at its commas.

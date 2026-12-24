@@ -82,6 +82,10 @@ type State struct {
 
 	// Undecided are the kinds without a home that Unsorted has items of (homes.go).
 	Undecided []Undecided `json:"undecided,omitempty"`
+
+	// ByAgent are the places where the agent makes the entries itself, for what Unsorted has
+	// items of. Whoever lists the buffer hears of them before the first entry is made.
+	ByAgent []Reach `json:"by_agent,omitempty"`
 }
 
 // AgeLimit is the age past which an unsorted item is flagged.
@@ -117,6 +121,7 @@ func (l *Loop) state(items []buffer.Item) State {
 	}
 	// Stable: within the stale and within the rest, the order of the ids stays.
 	s.Undecided = l.undecidedIn(s.Unsorted)
+	s.ByAgent = l.byAgent(s.Unsorted)
 	sort.SliceStable(s.Unsorted, func(i, j int) bool { return s.Unsorted[i].Stale && !s.Unsorted[j].Stale })
 	return s
 }
@@ -223,6 +228,10 @@ type Result struct {
 	// Link is how the item and the change that settles it name each other (links.go). It is
 	// empty but there for work in a file of the repository.
 	Link *home.Link `json:"link,omitempty"`
+
+	// Check is what the entry has to say and the agent was not told before it made it: the
+	// owner and the done-when, where they were first given with the address.
+	Check []string `json:"check,omitempty"`
 
 	// Back is the line in the larger item, for one that is part of it (partof.go).
 	Back *Back `json:"back,omitempty"`
@@ -426,7 +435,7 @@ func (l *Loop) shape(ctx context.Context, it buffer.Item, a SendArgs, holder str
 	if to != "" {
 		if why := rules.CheckTarget(to); why != "" {
 			return it, k, api.Errorf(api.CodeUsage, "--to %s: a doc is named by its path in the repository, %s", quote(to), why).
-				Hint("write it as --to docs/FILE.md, or --to docs/FILE.md#Heading for a section of it")
+				Hint("write it as --to docs/FILE.md, --to docs/FILE.md#Heading for a section of it, or --to docs/FOLDER/ for a file of its own")
 		}
 	}
 
@@ -575,7 +584,7 @@ func (l *Loop) failed(ctx context.Context, it buffer.Item, k rules.Kind, e *home
 	if e.Cause == home.Unreachable {
 		out.Hint("send it again later; what was said about it is remembered: %s", brand.Cmd("sort", it.Ref, "--send"))
 	}
-	if k.Home == rules.HomeMarkdown && k.Path == "" && it.To == "" {
+	if a := k.Adapter(); a != nil && a.Open != nil && a.Open(k.Set) != "" && it.To == "" {
 		out.Hint("name the doc it belongs in: %s", brand.Cmd("sort", it.Ref, "--send", "--to", "FILE"))
 	}
 	if len(out.Hints) == 0 {
@@ -605,6 +614,7 @@ func (l *Loop) Placed(ctx context.Context, id int64, where string, a SendArgs) (
 	if err := l.guard(it, guardLeaves); err != nil {
 		return Result{}, err
 	}
+	before := it
 	it, k, err := l.shape(ctx, it, a, l.ownHold())
 	if err != nil {
 		return Result{}, err
@@ -623,7 +633,7 @@ func (l *Loop) Placed(ctx context.Context, id int64, where string, a SendArgs) (
 	if err != nil {
 		return Result{}, changedSince(err)
 	}
-	return Result{Item: sorted, Link: l.link(sorted), Back: l.back(ctx, partOf, it.Title, where, a.Date)}, nil
+	return Result{Item: sorted, Check: untold(before, it, k, where), Link: l.link(sorted), Back: l.back(ctx, partOf, it.Title, where, a.Date)}, nil
 }
 
 // pointer checks the address that an agent records.

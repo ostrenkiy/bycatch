@@ -1,6 +1,6 @@
 ---
 name: tq
-description: Explains how this repository keeps what a session leaves behind from piling up. A leftover (a follow-up, a decision, a correction, an idea, a question for a person) is noted with the tq command and sorted before the session stops. Use when something worth keeping turns up that has no home yet, when asked at the end of a turn to sort leftovers, when the session brief lists unsorted items, or when deciding what kind of item something is, even if nobody has mentioned leftovers. Not for the step list of the task in hand, which stays in the session's own to-do tool.
+description: Explains how this repository keeps what a session leaves behind from piling up. A leftover (a follow-up, a decision, a correction, an idea, a question for a person) is noted with the tq command and sorted before the session stops. Use when something worth keeping turns up that has no home yet, when asked at the end of a turn to sort leftovers, when the session brief lists unsorted items, or when deciding what kind of item something is, even if nobody has mentioned leftovers. Also use when asked to groom, tidy or clean up a backlog, a document, a topic or everything a project keeps. Not for the step list of the task in hand, which stays in the session's own to-do tool.
 ---
 
 # tq: note a leftover, sort it before stopping
@@ -29,8 +29,8 @@ The harness asks once, at the end of a turn, about what this session noted:
 - `tq sort ID --drop` if its reader meets it elsewhere already, or it was only a status.
 
 Say in your reply what you dropped (`tq sort --dropped`). What a person decided or asked
-for, only they lower or drop. Do what an answer asks for, such as a commit, or writing the
-item into its home yourself; then `tq sort ID --placed PATH --owner NAME` records where.
+for, only they lower or drop. Do what an answer asks for. `tq sort ID --send` says first
+what to put in an entry you make; `tq sort ID --placed PATH --owner NAME` records where.
 An item holds what its reader needs to act, and it and its change name each other. In a
 message to a person, name it by number and title: nobody knows the numbers by heart.
 
@@ -47,4 +47,4 @@ The kind decides the home, by `.tq.rules.toml`, so choose by what the item is fo
 - rule: for every session. procedure: a recurring job. plan: the shape of one change.
 
 A problem, a lesson or a report is not a kind: `tq` says what it becomes.
-`tq sort` lists the buffer with reasons, and `tq prime` prints the brief.
+`tq sort` lists the buffer, `tq prime` prints the brief, `tq groom` says how to groom.

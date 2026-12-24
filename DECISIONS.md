@@ -1,5 +1,9 @@
 # Decisions
 
+**Nothing is added here since 2026-12-24.** Newer decisions and build notes are in
+[docs/decisions/](docs/decisions/), one file for each, because branches that added to this file
+clashed (issue 14). What stands here still holds unless a newer file says otherwise.
+
 Where tq v1 departs from `docs/SPEC.md`, where the spec left a choice open, and why each
 was made. `docs/DESIGN.md` describes the result in full; this file is the list of choices.
 Known limits that remain are kept in `PROBLEMS.md`.
@@ -205,6 +209,9 @@ fixable findings.
   regard to case; parts under four characters are ignored.
   A configuration fault (no URL, a 3xx or 4xx) is usage, a passing fault unavailable; the
   digest is printed first either way.
+- **The pushed `text` is escaped for Slack** (`&`, `<`, `>`; issue 46), so that a title written
+  by another session cannot mention everyone or put a link under another name. Any other
+  receiver sees `&lt;` where a title has `<`; one that minds takes `digest`, which is as stored.
 
 ## Storage, modes and identity
 
@@ -219,6 +226,17 @@ fixable findings.
   wrote could otherwise read and write one of the user's backlogs. A store records its
   repositories (worktrees of one repository are one). Served mode is gated by its token
   instead. It is not a sandbox.
+- **A repository inside another one needs a word of its own** (issue 44): it finds the outer
+  project file, which is no sign that the owner meant it. A wanted submodule is attached once
+  with `tq init --join` in it, which writes no files, since those would be commits in somebody
+  else's repository. Repositories below a project file that is in no repository are held to the
+  same, because untrusted code is cloned into a folder of projects as easily as into `vendor/`.
+- **An attached repository holds a mark, a random id in its git directory** (issue 45), so that
+  another one at the same path is refused. The price: whoever deletes a clone and clones it
+  again to the same path attaches it once more, with `tq init --join`. The ids are in a file
+  beside the record, because an older tq reads every line of the record as a path. An inode or
+  a creation time would have needed no file in `.git`, but inodes are used again and a restored
+  backup has new ones.
 - **`tq init` attaches only the repository that creates a backlog, or one whose store has
   no record.** Where the record already names other repositories, `tq init` names them,
   attaches nothing and exits 5; a person who sees that it is another clone of one of them
@@ -1021,7 +1039,8 @@ What follows was chosen while building, not by the owner:
 - **The skill no longer says that a task becomes an issue or a decision goes to a file.** The rules
   file decides that. Its room went to a sentence that holds for any home: do what the answer to a
   send says makes the item safe.
-- **Two branches that each add an entry to one file still clash.** That part of issue 14 is open.
+- **Two branches that each add an entry to one file still clash.** Since then a folder can be the place
+  (`docs/decisions/2026-12-24-how-a-folder-became-a-home.md`).
 
 The brief and the hooks:
 
@@ -1090,6 +1109,16 @@ The skill, the plugin and `init`:
     item of the same subject that was listed before says that it was raised.
   - **An older tq refuses a rules file with `undecided` in it**, as it does any home it does not
     know. Everybody who works in a new repository needs this version.
+- **Every home is one entry in one list** (`internal/homes`, issue 24), so that a tool is added
+  quickly once the first users have said what they use (owner, 2026-12-24). Chosen while building:
+  - The list holds the adapters too, and core packages read it. So the GitHub adapter no longer
+    starts `gh` itself: it is handed a runner (`internal/home/run`), which only the command line
+    can make and which runs the declared program alone. The other way, a list of descriptions
+    beside a table of adapters, would have been two places to keep in step.
+  - The settings of a home are read by the names in its entry. Two messages changed with that, both
+    for a file that was refused before too: a kind that is no table is said to be none, where the
+    library's words printed Go types. Of a key spelt twice (`PLACE`, `place`) the exact one counts;
+    before it was either.
 - **The help still lists the tracker's commands.** What becomes of them waits for issue 23.
 - **`tq init --loop` writes the rules file** (since issue 17 a plain `init` in a new repository
   does too), and `init` in a repository that has the file
@@ -1403,4 +1432,13 @@ trust.
   Owner: ostrenkiy
 - **2026-12-24 · v1 checks the tasks in the tracker; the checks on documents come after v1**
   Decided by ostrenkiy on 2026-12-24, who accepts that v1 ships later for it. On the loop `tq health` gave 100 out of 100 and `tq groom` printed nothing, because both looked at the old, empty tracker only. In v1 they stop doing that, and tq reports old, vague and repeated tasks in a home it can read, GitHub Issues first, and only when asked. The agent had advised to do only the first half in v1. Documents, instruction files, skills and memory are step 2 of issue 22.
+  Owner: ostrenkiy
+- **2026-12-24 · v1 also settles the clash of two branches in one file, and lets a task wait for a person's yes**
+  Decided by ostrenkiy on 2026-12-24. Of 87 merges in this repository since 20 December 18 had a conflict, and in 10 of those DECISIONS.md was among the files; sessions side by side are how tq is meant to be used. And 12 of 14 tasks that a session was asked to sort stayed in the inbox, because it may not file them without a person. The second is built after the trial, because it changes how sessions sort, so v1 comes after 2027-01-05. Issues 14 and 74.
+  Owner: ostrenkiy
+- **2026-12-24 · `tq groom` says how to groom, and the skill only leads to it**
+  Chosen by Claude on 2026-12-24 while building step 1 of issue 43, after ostrenkiy asked to build grooming and make it work great; not yet confirmed. The issue had said "the procedure in the skill, no new command". The skill is at its limit of one screen and loads whenever a leftover is noted, so the procedure would have cost every session. `tq groom` existed and printed nothing on the loop, which read as "all is in order". An update of tq now also brings a better procedure, without a new `tq init`. Not chosen: a second skill, whose description loads into every session and which has to be installed for each harness. To change it, move the text of internal/cli/groom_guide.go into a skill.
+  Owner: ostrenkiy
+- **2026-12-24 · An agent hears what an entry has to contain before it makes one, for every tool it reaches itself**
+  Chosen by Claude on 2026-12-24 while building issue 82; not yet confirmed by ostrenkiy. In a test with GitHub, Codex made 33 issues without tq's adapter and none named the owner: tq said what belongs in an entry only after `--send`, and Codex made the entries before that. Now `tq sort` and `tq sort ID` name that command first, the answer to it says to look for the title before a failed call is repeated, and again after a minute, because GitHub showed a new issue in its list too late in one run, and `--placed` names again what was said too late. tq still takes the address at its word, because it cannot read a tool it has no adapter for. Not chosen: refusing `--placed` without a `--send` before it, which would stop an entry that a person or an earlier session made.
   Owner: ostrenkiy

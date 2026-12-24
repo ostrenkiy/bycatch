@@ -198,6 +198,10 @@ var addressShape = regexp.MustCompile(`^(https|file)://[0-9A-Za-z._~/:%+-]+$`)
 //go:embed formula.rb.tmpl
 var formulaText string
 
+// homepage is where the entries point a person: the public repository with the guide. The
+// one with the source is private, and who follows a link there finds nothing.
+const homepage = "https://github.com/ostrenkiy/homebrew-tap"
+
 type download struct{ URL, Sum string }
 
 // downloadsFrom is each system's archive with its address and checksum. sums are the lines
@@ -235,7 +239,7 @@ func scoopEntry(version, from string, sums []string) ([]byte, error) {
 		}{
 			Version:     strings.TrimPrefix(version, "v"),
 			Description: "Inbox for what coding agents leave behind",
-			Homepage:    "https://github.com/ostrenkiy/" + brand.Name,
+			Homepage:    homepage,
 			License:     "Apache-2.0",
 			Suggest:     map[string]string{"Git for Windows, whose Git Bash the hooks need": "main/git"},
 			Architecture: map[string]any{"64bit": map[string]string{
@@ -260,12 +264,13 @@ func formula(version, from string, sums []string) (string, error) {
 	}
 	var b strings.Builder
 	err = t.Execute(&b, map[string]any{
-		"Name":    brand.Name,
-		"Class":   strings.ToUpper(brand.Name[:1]) + brand.Name[1:],
-		"Version": strings.TrimPrefix(version, "v"),
-		"Mac":     downloads["macos"],
-		"Intel":   downloads["linux-amd64"],
-		"Arm":     downloads["linux-arm64"],
+		"Name":     brand.Name,
+		"Homepage": homepage,
+		"Class":    strings.ToUpper(brand.Name[:1]) + brand.Name[1:],
+		"Version":  strings.TrimPrefix(version, "v"),
+		"Mac":      downloads["macos"],
+		"Intel":    downloads["linux-amd64"],
+		"Arm":      downloads["linux-arm64"],
 	})
 	return b.String(), err
 }

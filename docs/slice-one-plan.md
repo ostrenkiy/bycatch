@@ -36,7 +36,7 @@ kinds). The [master doc](https://claude.ai/artifact/SVx6spjjXPRQTfToJ21fBb) defi
   "How the trial is judged".
 - **Slice two is [issue 22](https://github.com/ostrenkiy/tq/issues/22)**: the checks that find what
   is old, too long, unowned or repeated. It has no other brief. The issue also lists the others of
-  the same topic: the weight of an item (40), links (38), grooming (43) and the score (53).
+  the same topic: the weight of an item (40), links (38) and grooming (43).
 - **The trial is this repository**, not ai-agent-platform (owner, 2026-12-22). A baseline
   was recorded in ai-agent-platform on 2026-12-21 (`docs/context-health/` there) and stays
   as a record; this repository has a short one of its own.

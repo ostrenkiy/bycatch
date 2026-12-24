@@ -155,6 +155,7 @@ func TestLoopSkillMentions(t *testing.T) {
 		{MentionLoopSkill, n + " sort ID --placed PATH --owner NAME", "sort", []string{"--placed", "--owner"}},
 		{MentionLoopSkill, n + " sort", "sort", nil},
 		{MentionLoopSkill, n + " prime", "prime", nil},
+		{MentionLoopSkill, n + " groom", "groom", nil},
 		{MentionLoopAgents, n + " add", "add", nil},
 		{MentionLoopAgents, n + " add --why", "add", []string{"--why"}},
 		{MentionLoopAgents, n + " sort", "sort", nil},
@@ -183,8 +184,9 @@ func TestLoopSkillMentions(t *testing.T) {
 
 // The words of the tracker, which neither text of the loop uses: a session that reads of
 // a backlog, of claims or of a ready queue beside the skill of the loop has two
-// instructions that disagree.
-var trackerWords = regexp.MustCompile(`(?i)backlog|\bclaim|\bready\b|\bqueue\b|\bgroom|\bhand(ing)?[ -]?off\b`)
+// instructions that disagree. Grooming is a word of both: on the loop `groom` says how to
+// tidy what the project keeps (issue 43).
+var trackerWords = regexp.MustCompile(`(?i)backlog|\bclaim|\bready\b|\bqueue\b|\bhand(ing)?[ -]?off\b`)
 
 // The AGENTS.md block of a repository on the loop has the shape of the tracker's and
 // passes the same lint: three short paragraphs between the markers, loaded into every

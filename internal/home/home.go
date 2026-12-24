@@ -24,9 +24,8 @@
 //   - A home makes no judgement about the item beyond its shape. Which kind goes to
 //     which home is the rules file's to say, not the adapter's.
 //
-// Adapters live in packages below this one. This package and the Markdown adapter start
-// no process and reach no network; the GitHub adapter is the one package of the binary
-// that starts a process.
+// Adapters live in packages below this one. Neither this package nor an adapter starts a process
+// or opens a connection: an adapter that works through a program is handed a Runner (adapter.go).
 package home
 
 import (
@@ -35,6 +34,7 @@ import (
 	"fmt"
 	"path"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"time"
 )
@@ -183,6 +183,44 @@ type Reader interface {
 	// Entries returns the entries, those that are over left out where the home knows. No text
 	// of an item goes to the home for this. The error, when there is one, is an *Error.
 	Entries(ctx context.Context) ([]Entry, error)
+}
+
+// Told is an entry with what is written about it, for checks of what a home holds. It is also the
+// line of the list that an agent brings from a home that tq cannot read.
+type Told struct {
+	Entry
+	Text     string    `json:"text,omitempty"`      // without the title, and as Markdown where the home has it so
+	DoneWhen string    `json:"done_when,omitempty"` // where it stands apart from the text
+	Active   bool      `json:"active,omitempty"`    // somebody is at it
+	Created  time.Time `json:"created,omitzero"`
+	Updated  time.Time `json:"updated,omitzero"` // zero where the home does not know
+	Kind     string    `json:"kind,omitempty"`   // of the rules file, where the item says it
+	Type     string    `json:"type,omitempty"`   // the home's own word for what it is
+}
+
+// Teller is a home that can say what is written about the items it holds.
+type Teller interface {
+	// Tell returns the open items, and notes on what a reader has to know about them, such as
+	// that there are more. The error, when there is one, is an *Error.
+	Tell(ctx context.Context) (items []Told, notes []string, err error)
+}
+
+// Tail reads the last lines that a home writes under an item, such as
+// "Owner: ana · sorted 2026-12-24 · kind: task", and returns the text without them and the kind.
+func Tail(text string) (rest, kind string) {
+	lines := strings.Split(strings.ReplaceAll(text, "\r\n", "\n"), "\n")
+	var keep []string
+	for _, l := range lines {
+		t := strings.TrimSpace(l)
+		if !strings.HasPrefix(t, "Owner: ") {
+			keep = append(keep, l)
+			continue
+		}
+		if _, k, ok := strings.Cut(t, " · kind: "); ok {
+			kind, _, _ = strings.Cut(k, " ")
+		}
+	}
+	return strings.TrimSpace(strings.Join(keep, "\n")), kind
 }
 
 // Standing is what became of an item in its home.
@@ -345,6 +383,24 @@ func SplitDoc(doc string) (file, heading string) {
 	return strings.TrimSpace(file), strings.TrimSpace(heading)
 }
 
+// IsFolder reports whether a place in the repository is written as a folder, "docs/decisions/",
+// where every entry gets a file of its own.
+func IsFolder(place string) bool { return strings.HasSuffix(strings.TrimSpace(place), "/") }
+
+// CheckPlace says what is wrong with the name of a place that entries go to, a doc (CheckDoc) or
+// a folder of them, "docs/decisions/", or "" when nothing is.
+func CheckPlace(place string) string {
+	folder, heading, cut := strings.Cut(place, "#")
+	if !IsFolder(folder) {
+		return CheckDoc(place)
+	}
+	if cut {
+		return "which gives a folder the heading " + ShowWord(strings.TrimSpace(heading)) + ": only a file has headings"
+	}
+	// The rules for a doc, for one that would lie in the folder.
+	return CheckDoc(strings.TrimSuffix(folder, "/") + "/entry.md")
+}
+
 // CheckDoc says what is wrong with the name of a doc that an entry is added to,
 // "file.md" or "file.md#Heading", or "" when nothing is. The words are the end of a
 // sentence: "the path X, which leaves the repository".
@@ -388,6 +444,10 @@ var instructionFiles = []string{
 	"agents.md", "agents.override.md", "claude.md", "claude.local.md", "gemini.md", "skill.md", "copilot-instructions.md",
 }
 
+// shortName is the form of the second name that Windows can give a file: CLAUDE~1 opens .claude,
+// and AGENTS~1.MD opens agents.override.md, so what is checked would not be what is opened.
+var shortName = regexp.MustCompile(`~[0-9]+(\.[^.]*)?$`)
+
 // CheckPath says what is wrong with a path as the name of a file inside a repository,
 // or "" when nothing is: it has to be relative, written with forward slashes, stay
 // inside the repository and outside .git, and name a file.
@@ -416,6 +476,9 @@ func CheckPath(file string) string {
 			return "which is not a plain path"
 		case ".git":
 			return "which lies inside .git"
+		}
+		if shortName.MatchString(part) {
+			return "which has a part like NAME~1, the short form that Windows keeps of another name: write the name in full"
 		}
 	}
 	return ""

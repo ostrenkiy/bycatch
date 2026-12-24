@@ -9,6 +9,8 @@ import (
 	"github.com/ostrenkiy/tq/internal/brand"
 	"github.com/ostrenkiy/tq/internal/buffer"
 	"github.com/ostrenkiy/tq/internal/home"
+	"github.com/ostrenkiy/tq/internal/home/github"
+	"github.com/ostrenkiy/tq/internal/home/markdown"
 	"github.com/ostrenkiy/tq/internal/rules"
 )
 
@@ -57,7 +59,7 @@ func TestSendWhereNoHomeIsChosen(t *testing.T) {
 	// Chosen, it goes; and what was said before is remembered.
 	it = w.note(w.agent(), "Tune the cache", "task")
 	w.agent().Send(ctx, it.ID, SendArgs{Owner: "ana", DoneWhen: "p95 under 200 ms"})
-	w.choose(rules.Choice{Kind: "task", Home: rules.HomeGitHub})
+	w.choose(rules.Choice{Kind: "task", Home: github.Adapter.Key})
 	if r, err := w.agent().Send(ctx, it.ID, SendArgs{}); err != nil || r.Item.Outcome != buffer.Sent {
 		t.Errorf("sent after the choice: %+v, %v", r, err)
 	}
@@ -66,7 +68,7 @@ func TestSendWhereNoHomeIsChosen(t *testing.T) {
 // The agent's own connector: the send says what to put where, and the address ends it.
 func TestSendThroughTheAgent(t *testing.T) {
 	w := newWorld(t)
-	w.choose(rules.Choice{Kind: "task", Home: rules.HomeAgent, Place: "Linear, team Web"})
+	w.choose(rules.Choice{Kind: "task", Home: rules.HomeAgent, Value: "Linear, team Web"})
 	it := w.note(w.agent(), "Fix the flaky login test", "task")
 	_, err := w.agent().Send(ctx, it.ID, SendArgs{Owner: "ana"})
 	fails(t, err, api.CodeUsage, "B-1 has no done-when")
@@ -129,7 +131,7 @@ func TestStopRaisesAMissingHomeOnce(t *testing.T) {
 	w.note(b, "six", "task")
 	check(b, "B-6 ", "tasks and ideas; ")
 	// Once there is a home, a new item is asked about like any other.
-	w.choose(rules.Choice{Kind: "task", Home: rules.HomeGitHub})
+	w.choose(rules.Choice{Kind: "task", Home: github.Adapter.Key})
 	a = w.agent()
 	w.note(a, "seven", "task")
 	check(a, "B-7 ", "")
@@ -141,7 +143,7 @@ func TestStopRaisesAMissingHomeOnce(t *testing.T) {
 func TestAnItemInAHomeOfTheAgentsKeepsItsCopy(t *testing.T) {
 	n := newNet(t)
 	w := &world{t: t, buf: n.buf, rules: n.rules, now: testNow}
-	w.choose(rules.Choice{Kind: "task", Home: rules.HomeAgent, Place: "Linear, team Web"})
+	w.choose(rules.Choice{Kind: "task", Home: rules.HomeAgent, Value: "Linear, team Web"})
 	n.rules = w.rules
 	put := func() Result {
 		t.Helper()
@@ -212,7 +214,7 @@ func TestAnUndecidedItemIsNeitherSentNorLost(t *testing.T) {
 	// Once a home is chosen the item is kept, or not, as that home says; what was sent there is
 	// not taken back, and what got lost there returns. Should its kind have no home by then,
 	// it waits for one again.
-	w.choose(rules.Choice{Kind: "decision", Home: rules.HomeMarkdown, Path: "docs/decisions.md"})
+	w.choose(rules.Choice{Kind: "decision", Home: markdown.Adapter.Key, Value: "docs/decisions.md"})
 	n.rules = w.rules
 	r, err = n.loop().Send(ctx, e.ID, SendArgs{})
 	if err != nil || r.Item.Outcome != buffer.Sent || r.Next == "" || r.Item.KeptUntil.IsZero() || len(n.copies()) != 1 {

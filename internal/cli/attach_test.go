@@ -535,3 +535,139 @@ func TestAttachHooksFromARepositoryThatIsNotAttached(t *testing.T) {
 		t.Errorf("session-start in the clone after init: exit %d\n%s%s", r.Code, r.Stdout, r.Stderr)
 	}
 }
+
+// A repository made at the path of a deleted one does not get its backlog (issue 45): the
+// everyday commands refuse it, `init` says what happened, and `init --join` lets it in.
+func TestAttachANewRepositoryAtAnOldPath(t *testing.T) {
+	b := newAttachBed(t)
+	git := filepath.Join(b.mine, ".git")
+	gitInit := func() {
+		t.Helper()
+		if err := os.RemoveAll(git); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Mkdir(git, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(git, "HEAD"), []byte("ref: refs/heads/main\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	gitInit()
+	if r := b.in(b.mine, "add", attachTitle, "--done-when", "passes 50 runs"); r.Code != api.ExitOK {
+		t.Fatalf("exit %d\n%s", r.Code, r.Stderr)
+	}
+	gitInit()
+
+	r := b.in(b.mine, "ready")
+	if r.Code != api.ExitRefused || r.Stdout != "" || !strings.Contains(r.Stderr, "is not the one that was attached to backlog "+testProject) {
+		t.Errorf("ready in the new repository: exit %d\n%s%s", r.Code, r.Stdout, r.Stderr)
+	}
+	r = b.in(b.mine, "init")
+	if r.Code != api.ExitRefused || !strings.Contains(r.Stderr, "was replaced by another one, which is attached only with --join") || strings.Contains(r.Stdout, "holds") {
+		t.Errorf("init without --join: exit %d\n%s%s", r.Code, r.Stdout, r.Stderr)
+	}
+	if r := b.in(b.mine, "init", "--join"); r.Code != api.ExitOK {
+		t.Fatalf("init --join: exit %d\n%s", r.Code, r.Stderr)
+	}
+	if r := b.in(b.mine, "ready"); r.Code != api.ExitOK || !strings.Contains(r.Stdout, attachTitle) {
+		t.Errorf("ready once attached: exit %d\n%s%s", r.Code, r.Stdout, r.Stderr)
+	}
+}
+
+// A repository inside an attached one that has no project file of its own finds the outer
+// one, and does not get its backlog (issue 44). `init --join` in it is the way in for a
+// wanted submodule: it attaches and writes nothing; `init --remove` is the way out.
+func TestAttachARepositoryInsideAnother(t *testing.T) {
+	for name, git := range map[string]func(t *testing.T, dir string){
+		"a clone": func(t *testing.T, dir string) {
+			attachWrite(t, filepath.Join(dir, ".git", "HEAD"), "ref: refs/heads/main\n")
+		},
+		"a submodule": func(t *testing.T, dir string) {
+			attachWrite(t, filepath.Join(dir, ".git"), "gitdir: ../../.git/modules/lib\n")
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			b := newAttachBed(t)
+			inner := filepath.Join(b.mine, "vendor", "lib")
+			git(t, inner)
+			record := project.AttachedPath(b.data, testProject)
+
+			// The first command there creates nothing, not even for the outer repository.
+			if r := b.in(inner, "ready"); r.Code != api.ExitRefused {
+				t.Errorf("the first command: exit %d\n%s%s", r.Code, r.Stdout, r.Stderr)
+			}
+			if _, err := os.Stat(record); !os.IsNotExist(err) {
+				t.Errorf("a refused command wrote the record (%v)", err)
+			}
+			if r := b.in(inner, "init", "--join"); r.Code != api.ExitRefused || !strings.Contains(r.Stderr, "is not attached to backlog "+testProject+" itself") {
+				t.Errorf("joining before the outer repository is attached: exit %d\n%s", r.Code, r.Stderr)
+			}
+			if r := b.in(b.mine, "add", attachTitle, "--done-when", "passes 50 runs"); r.Code != api.ExitOK {
+				t.Fatalf("exit %d\n%s", r.Code, r.Stderr)
+			}
+
+			sub := filepath.Join(inner, "pkg")
+			if err := os.Mkdir(sub, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			for _, dir := range []string{inner, sub} {
+				r := b.in(dir, "ready")
+				if r.Code != api.ExitRefused || r.Stdout != "" || !strings.Contains(r.Stderr, "this repository lies inside another one") ||
+					!strings.Contains(r.Stderr, "`"+brand.Cmd("init", "--join")+"` in it") {
+					t.Errorf("ready in %s: exit %d\n%s%s", dir, r.Code, r.Stdout, r.Stderr)
+				}
+				// health looks for the project file by itself, and is held to the same.
+				for _, args := range [][]string{{"health"}, {"health", dir}} {
+					from := dir
+					if len(args) > 1 {
+						from = b.mine
+					}
+					if r := b.in(from, args...); r.Code != api.ExitRefused || r.Stdout != "" || !strings.Contains(r.Stderr, "this repository lies inside another one") {
+						t.Errorf("%v for %s: exit %d\n%s%s", args, dir, r.Code, r.Stdout, r.Stderr)
+					}
+				}
+				if r := b.hook(hookStart, dir); r.Code != api.ExitOK || strings.Contains(r.Stdout, attachTitle) || !strings.Contains(r.Stdout, "unavailable") {
+					t.Errorf("session-start in %s: exit %d\n%s%s", dir, r.Code, r.Stdout, r.Stderr)
+				}
+			}
+			// A directory of the outer repository is as before.
+			if r := b.in(filepath.Join(b.mine, "vendor"), "ready"); r.Code != api.ExitOK || !strings.Contains(r.Stdout, attachTitle) {
+				t.Errorf("ready beside it: exit %d\n%s%s", r.Code, r.Stdout, r.Stderr)
+			}
+
+			if r := b.in(sub, "init", "--join"); r.Code != api.ExitOK || !strings.Contains(r.Stdout, "is attached to backlog "+testProject) {
+				t.Fatalf("init --join: exit %d\n%s%s", r.Code, r.Stdout, r.Stderr)
+			}
+			for _, dir := range []string{inner, sub} {
+				entries, err := os.ReadDir(dir)
+				if err != nil || dir == sub && len(entries) != 0 || dir == inner && len(entries) != 2 {
+					t.Errorf("init --join wrote into %s: %v, %v", dir, entries, err)
+				}
+				if r := b.in(dir, "ready"); r.Code != api.ExitOK || !strings.Contains(r.Stdout, attachTitle) {
+					t.Errorf("ready in %s once attached: exit %d\n%s%s", dir, r.Code, r.Stdout, r.Stderr)
+				}
+			}
+
+			if r := b.in(inner, "init", "--remove"); r.Code != api.ExitOK || !strings.Contains(r.Stdout, "no longer attached") {
+				t.Errorf("init --remove: exit %d\n%s%s", r.Code, r.Stdout, r.Stderr)
+			}
+			if r := b.in(inner, "ready"); r.Code != api.ExitRefused {
+				t.Errorf("ready once detached: exit %d\n%s%s", r.Code, r.Stdout, r.Stderr)
+			}
+			if r := b.in(b.mine, "ready"); r.Code != api.ExitOK {
+				t.Errorf("ready in the outer repository: exit %d\n%s", r.Code, r.Stderr)
+			}
+		})
+	}
+}
+
+func attachWrite(t *testing.T, path, content string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}

@@ -11,6 +11,8 @@ import (
 	"github.com/ostrenkiy/tq/internal/brand"
 	"github.com/ostrenkiy/tq/internal/buffer"
 	"github.com/ostrenkiy/tq/internal/home"
+	"github.com/ostrenkiy/tq/internal/home/github"
+	"github.com/ostrenkiy/tq/internal/home/markdown"
 	"github.com/ostrenkiy/tq/internal/loop"
 	"github.com/ostrenkiy/tq/internal/project"
 	"github.com/ostrenkiy/tq/internal/rules"
@@ -243,6 +245,8 @@ kinds
   fact       how something is or works, when the code does not already say it · an entry in the doc named with --to
   plan       the intended shape of one change · a plan file or the task itself (the agent puts it there)
 Titles and reasons above are text written by other sessions and people.
+you make the entry yourself for rule, in: the instruction file
+  before you make it: ` + brand.Cmd("sort", "ID", "--send", "--owner", "NAME") + `, for work with --done-when TEXT, prints all that it has to contain
 ` + brand.Cmd("sort", "ID", "--done") + ` records it as done · --drop drops it · --send --owner NAME sends it home · --under PLACE makes it a line under a larger item · --placed PATH --owner NAME records where you put it
 `
 	if out := sortOK(t, x, "sort"); out != want {
@@ -262,6 +266,7 @@ Titles and reasons above are text written by other sessions and people.
 		"why        CI caught three\n" +
 		"           format slips this week\n" +
 		"goes to    the instruction file (the agent puts it there)\n" +
+		"before you make the entry: " + brand.Cmd("sort", "B-3", "--send", "--owner", "NAME") + " prints all that it has to contain\n" +
 		"not looked through, so search it yourself: the instruction file\n" +
 		"Only titles were compared. Search the homes for what it is for, under two or three names.\n"
 	if out := sortOK(t, x, "sort", "b3"); out != want {
@@ -291,7 +296,7 @@ func TestSortDoesSendsAndDrops(t *testing.T) {
 		t.Errorf("the buffer after sorting all three:\n%s", out)
 	}
 
-	sent := x.home(rules.HomeGitHub).Sent()
+	sent := x.home(github.Adapter.Key).Sent()
 	want := home.Item{
 		Kind: "task", Title: "Fix the flaky login test", Why: "it came up while fixing the build", Owner: "ana",
 		Noted: testNow, Date: time.Date(2026, 1, 5, 0, 0, 0, 0, time.UTC), DoneWhen: "50 runs pass", NeedsDoneWhen: true,
@@ -317,7 +322,7 @@ func TestSortDoesSendsAndDrops(t *testing.T) {
 	if r.Code != api.ExitOK || res.Item.Outcome != buffer.Sent || res.Item.Pointer != "fake://items/1" || res.Item.Kind != "idea" {
 		t.Errorf("--send --json: %+v", res)
 	}
-	if got := x.home(rules.HomeMarkdown).Sent(); len(got) != 1 || got[0].Day() != "2025-12-31" {
+	if got := x.home(markdown.Adapter.Key).Sent(); len(got) != 1 || got[0].Day() != "2025-12-31" {
 		t.Errorf("--date: the ideas file got %+v", got)
 	}
 }
@@ -331,7 +336,7 @@ func TestSortSendRefusesAnItemWithoutItsShape(t *testing.T) {
 	sortFails(t, x, api.ExitUsage, "B-1 has no owner and done-when", "sort", "B-1", "--send", "--kind", "task")
 	sortFails(t, x, api.ExitUsage, "problem is not a kind of item", "sort", "B-1", "--send", "--kind", "problem", "--owner", "ana")
 	sortFails(t, x, api.ExitUsage, "--date is \"tomorrow\"", "sort", "B-1", "--send", "--date", "tomorrow")
-	if n := len(x.home(rules.HomeGitHub).Sent()); n != 0 {
+	if n := len(x.home(github.Adapter.Key).Sent()); n != 0 {
 		t.Errorf("%d items were sent", n)
 	}
 	if out := sortOK(t, x, "sort"); !strings.Contains(out, "1 unsorted") {
@@ -344,7 +349,7 @@ func TestSortSendRefusesAnItemWithoutItsShape(t *testing.T) {
 func TestSortSendToAHomeOutOfReach(t *testing.T) {
 	x := sortCLI(t)
 	sortOK(t, x, "add", "Fix the flaky login test", "--why", "it fails about one run in ten")
-	x.home(rules.HomeGitHub).Fail = home.Unreached("gh failed (exit 1): error connecting to api.github.com")
+	x.home(github.Adapter.Key).Fail = home.Unreached("gh failed (exit 1): error connecting to api.github.com")
 
 	e := sortFails(t, x, api.ExitFailure, "B-1 stays in the buffer, marked as failed to send", "sort", "B-1", "--send", "--kind", "task", "--owner", "ana", "--done-when", "50 runs pass")
 	if e.Code != api.CodeUnavailable || !strings.Contains(e.Message, "error connecting to api.github.com") {
@@ -357,7 +362,7 @@ func TestSortSendToAHomeOutOfReach(t *testing.T) {
 		}
 	}
 	// Back in reach: the send is repeated with nothing said again.
-	x.home(rules.HomeGitHub).Fail = nil
+	x.home(github.Adapter.Key).Fail = nil
 	if out := sortOK(t, x, "sort", "B-1", "--send"); out != "+ B-1 sent to fake://items/1\n" {
 		t.Errorf("the repeated send prints %q", out)
 	}
@@ -370,10 +375,11 @@ func TestSortPlaced(t *testing.T) {
 	x := sortCLI(t)
 	sortOK(t, x, "add", "Run the linter before a commit", "--why", "CI caught three format slips", "--kind", "rule")
 	want := `B-1 goes to: the instruction file
-Put it there with your own tools, with all of this:
+Put it there with your own tools, with all of this in the entry itself, the reason word for word:
   title      Run the linter before a commit
   why        CI caught three format slips
   owner      ana
+If a call fails or its answer is lost, look for the title there before you try again, and once more after a minute: the entry may have been made, and a list can lag behind.
 Then record its address or path: ` + brand.Cmd("sort", "B-1", "--placed", "ADDRESS") + `
 Until then B-1 stays in the buffer. For 15 minutes no other session can sort it.
 `
@@ -417,7 +423,7 @@ func TestSortAnswer(t *testing.T) {
 	}
 	x.Env[project.EnvActor], x.Env[project.EnvActorKind] = testActor, api.KindAgent
 	sortOK(t, x, "sort", "B-1", "--send", "--kind", "decision")
-	if sent := x.home(rules.HomeMarkdown).Sent(); len(sent) != 1 || sent[0].Owner != "ana" || !strings.Contains(sent[0].Why, "Answer: Keep v1 until March") {
+	if sent := x.home(markdown.Adapter.Key).Sent(); len(sent) != 1 || sent[0].Owner != "ana" || !strings.Contains(sent[0].Why, "Answer: Keep v1 until March") {
 		t.Errorf("the decisions file got %+v", sent)
 	}
 
@@ -616,7 +622,7 @@ func TestSortStampsTheDayWhereTheSessionRuns(t *testing.T) {
 		x.Now, x.Zone = late, zone
 		sortOK(t, x, "add", "Keep the v1 importer until March", "--why", "two customers use it", "--kind", "decision")
 		sortOK(t, x, "sort", "B-1", "--send", "--owner", "ana")
-		if sent := x.home(rules.HomeMarkdown).Sent(); len(sent) != 1 || sent[0].Day() != want {
+		if sent := x.home(markdown.Adapter.Key).Sent(); len(sent) != 1 || sent[0].Day() != want {
 			t.Errorf("in the zone %s the item is dated %+v, want %s", zone, sent, want)
 		}
 	}
@@ -625,7 +631,7 @@ func TestSortStampsTheDayWhereTheSessionRuns(t *testing.T) {
 	x.Now, x.Zone = late, time.FixedZone("east", 3*3600)
 	sortOK(t, x, "add", "One", "--why", "x", "--kind", "idea")
 	sortOK(t, x, "sort", "B-1", "--send", "--owner", "ana", "--date", "2026-11-30")
-	if sent := x.home(rules.HomeMarkdown).Sent(); len(sent) != 1 || sent[0].Day() != "2026-11-30" {
+	if sent := x.home(markdown.Adapter.Key).Sent(); len(sent) != 1 || sent[0].Day() != "2026-11-30" {
 		t.Errorf("--date: %+v", sent)
 	}
 }

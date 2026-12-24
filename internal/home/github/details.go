@@ -3,7 +3,6 @@ package github
 import (
 	"context"
 	"encoding/json"
-	"os/exec"
 	"regexp"
 	"strconv"
 	"strings"
@@ -248,6 +247,9 @@ const (
 	entriesTime = 10 * time.Second
 )
 
+// Most is where Entries stops. Whoever counts what is there has to know.
+func (h *Home) Most() int { return entriesMost }
+
 // Entries implements home.Reader: the open issues, newest first.
 func (h *Home) Entries(ctx context.Context) ([]home.Entry, error) {
 	if err := home.Reachable(ctx); err != nil {
@@ -279,14 +281,13 @@ func (h *Home) Entries(ctx context.Context) ([]home.Entry, error) {
 func (h *Home) program() (program, *home.Error) {
 	bin := h.bin
 	if bin == "" {
-		bin = "gh"
+		bin = Program
 	}
-	path, err := exec.LookPath(bin)
-	if err != nil {
+	if h.Run == nil || !h.Run.Has(bin) {
 		return program{}, home.Unreached("the GitHub command-line program (%s) is not installed, or not on PATH", bin).
 			Hint("install it from https://cli.github.com, sign in with `gh auth login`, then try again")
 	}
-	gh := program{path: path, dir: h.Dir, timeout: h.Timeout}
+	gh := program{runner: h.Run, name: bin, dir: h.Dir, timeout: h.Timeout}
 	if gh.timeout <= 0 {
 		gh.timeout = DefaultTimeout
 	}

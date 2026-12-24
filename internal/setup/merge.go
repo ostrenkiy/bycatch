@@ -305,7 +305,7 @@ func widerGrants(settings []byte, project string) []string {
 	}
 	var wider []string
 	for _, rule := range strs(allowPath) {
-		if wholeCommand(rule) {
+		if wholeCommand(rule) || coversPersonCommand(rule) {
 			wider = append(wider, rule)
 		}
 	}
@@ -336,6 +336,32 @@ func wholeCommand(rule string) bool {
 	// Everything up to the first star is the start of the command line, and nothing but
 	// stars follows.
 	return strings.HasPrefix(brand.Name+" ", pattern[:star]) && strings.Trim(pattern[star:], "* ") == ""
+}
+
+// personCommands are the commands besides `sort` that init leaves out of the allow rules
+// because of what they do (everydayCommands says what that is). `sort` has a remark of its
+// own (allowsSort).
+var personCommands = []string{"init", "serve", "digest", "export", "hook"}
+
+// coversPersonCommand reports whether an allow rule lets one of the personCommands run
+// without spelling it out: `Bash(tq se*)`, or `Bash(tq * --json)`. Like allowsSort it
+// judges a pattern by what stands before its first star.
+func coversPersonCommand(rule string) bool {
+	pattern, ok := bashPattern(rule)
+	if !ok {
+		return false
+	}
+	fixed, _, star := strings.Cut(pattern, "*")
+	start, named := strings.CutPrefix(fixed, brand.Name+" ")
+	if !star || !named {
+		return false
+	}
+	for _, command := range personCommands {
+		if command != start && strings.HasPrefix(command, start) {
+			return true
+		}
+	}
+	return false
 }
 
 // bashPattern is the command pattern of a Bash allow rule, with the older spelling
@@ -880,7 +906,9 @@ var swayWords = map[sway]string{
 // name; the shell a harness starts; and the variables that make a shell or the loader run
 // something of the setter's choosing before or inside every command, the command of an
 // allow rule included: the file bash reads before a command, the directory zsh takes its
-// startup files from, a function exported to bash under the command's name, a library
+// startup files from, the options bash starts with (SHELLOPTS) and the prompt it expands
+// before each command it traces (PS4), which together run code in every command and of which
+// the first alone can keep every command from running, a function exported to bash under the command's name, a library
 // the loader puts into every program. (ENV is not among them: only a shell that a
 // person types into reads it, and it is a name that projects use for other things.)
 //
@@ -894,7 +922,7 @@ var swayWords = map[sway]string{
 // section 2), which decide whose claims a command renews, releases and closes.
 func steers(variable string) sway {
 	switch variable {
-	case "PATH", "SHELL", "BASH_ENV", "ZDOTDIR":
+	case "PATH", "SHELL", "BASH_ENV", "ZDOTDIR", "SHELLOPTS", "PS4":
 		return swayRuns
 	case "HOME", "USERPROFILE", "XDG_DATA_HOME":
 		return swayKeeps

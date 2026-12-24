@@ -28,9 +28,11 @@ internal/setup    `tq init` / `--remove`: embedded skills, hooks and AGENTS.md t
 internal/buffer   the loop: the buffer contract and its SQLite file (section 11)
 internal/inbox    the buffer contract over a connection: a server's side and a client's (section 8)
 internal/rules    the loop: reads the rules file, holds the preset of kinds
-internal/home     the loop: the contract for homes; markdown and github below it are the adapters
+internal/home     the loop: the contract for homes; markdown and github below it are the adapters,
+                  and run starts the programs that adapters work through
 internal/loop     the loop: what happens to a leftover, behind the command line
-internal/advise   the loop: what a home offers, what a project uses, and the advice of `init`
+internal/homes    the loop: the one list of homes, with what each offers and its adapter
+internal/advise   the loop: what a kind needs, what a project uses, and the advice of `init`
 internal/health   `tq health`: the rules and the score; an adapter for each store below it
 internal/cli      argument parsing, help, the sanitising writer, text and JSON rendering, exit codes
 internal/seed     writes a realistic backlog of any size straight into a store (bench, tests)
@@ -55,15 +57,17 @@ or the wall clock directly.
 Dependency rules (tests enforce each):
 
 - No package of this module among `api`, `store`, `rank`, `core`, `seed`, `setup`, `project`,
-  `health`, `buffer`, `rules`, `loop`, `advise`, `home` and `home/markdown` imports `net`, `net/http` or
-  `os/exec`, and `net/http` is in none of their import closures. The SQLite driver links `net`
-  and `os/exec` into `store` (and so into what uses it) through its C runtime; that is the
-  driver's own code. Only `server`, `client` (HTTP) and the digest push in `cli` touch the
-  network. One package of the binary starts a process, `home/github`, which runs `gh`, and only
-  `cli` imports it. Outside the binary `tqtest` and the corpus runner start processes.
+  `health`, `buffer`, `rules`, `loop`, `advise`, `homes`, `home`, `home/markdown` and
+  `home/github` imports `net`, `net/http` or `os/exec`, and `net/http` is in none of their
+  import closures. The SQLite driver links `net` and `os/exec` into `store` (and so into what
+  uses it) through its C runtime; that is the driver's own code. Only `server`, `client` (HTTP)
+  and the digest push in `cli` touch the network. One package of the binary starts a process,
+  `home/run`, and only `cli` imports it. It hands an adapter a runner for the one program that
+  its entry in the list declares (`gh`). Outside the binary `tqtest` and the corpus runner
+  start processes.
 - `core` imports `api`, `store`, `rank`, `clock`, `brand`. `cli` imports `api`, `client`,
   `project`, `setup`, `server` (for `serve`), `clock`, `brand`, and for the loop and the health
-  check `loop`, `buffer`, `rules`, `home`, `health` and their adapters; it never imports `core`
+  check `loop`, `buffer`, `rules`, `homes`, `advise`, `home` with `run` and `watch`, and `health`; it never imports `core`
   or `store`: the local client owns those, and gives `version` the schema version.
 - Third-party modules: `modernc.org/sqlite` (driver), `github.com/spf13/pflag` (flags after
   positional arguments), `github.com/BurntSushi/toml` (`.tq.toml`, read by `project` under a
@@ -123,7 +127,26 @@ common directory, so that all worktrees of a repository are one, or the project 
 directory outside git. The identity is read from the file system, never by running git; a
 worktree's `.git` file is followed only if the git directory it names lies directly in
 `<common>/worktrees/` of the common directory its `commondir` names (judged by real paths)
-and its `gitdir` file points back. Before the local store is opened, for every command and
+and its `gitdir` file points back.
+
+A path does not say which repository is there, so attaching also marks the repository: a
+random id in the file `tq-id` of its git common directory, which no clone brings along. The
+ids are kept in `<data dir>/<project>/attached-ids`, one `ID PATH` per line, the last line
+for a path counting. An attached path whose repository does not hold its id is `refused`
+("is not the one that was attached"), and `tq init --join` attaches the new one. A path
+without an id on record, from an older version, is let in and marked by the first command
+that can write there. Where no mark can be kept (outside git, a submodule, a git directory
+that cannot be written) the path alone decides. `tq init --remove` takes the mark out,
+unless another backlog in the data directory goes by it.
+
+The project file above a directory can belong to another repository than the directory: a
+submodule or a clone under `vendor/` without a project file of its own finds the one of the
+repository around it. Such a repository has to be on the record itself, and is `refused`
+otherwise. `tq init --join` in it attaches it and writes nothing there; `tq init --remove`
+in it detaches it. The same holds for repositories below a project file that is in no
+repository. A linked worktree is the same repository and needs nothing.
+
+Before the local store is opened, for every command and
 both hooks:
 
 - the repository is on the record: go on;
@@ -570,7 +593,8 @@ cap's included, most blocking first, older first on a tie (current, not windowed
 `NewUrgent` of those have priority 0. `Merged` / `Canceled`: merge and cancel events in the
 window not since undone. The CLI renders the text; `--push` POSTs
 `{"project","since","until","text","digest":{…}}` as JSON to the URL in `TQ_WEBHOOK_URL`,
-from the client side. The URL is read from the environment only: webhook URLs are secrets
+from the client side. In `text` the characters `&`, `<` and `>` are escaped as Slack asks;
+`digest` holds everything as stored. The URL is read from the environment only: webhook URLs are secrets
 and `.tq.toml` is committed. The push has 10 s, follows no redirect, counts any 2xx as
 delivered, and prints only the scheme and host of the URL. No URL, a URL that is not a web
 address, a 3xx or another 4xx is `usage`; a network failure, a timeout, a 5xx, 429 or 408
@@ -657,8 +681,8 @@ also accepted before it. Every command takes `--json` and `--help`. List command
 | `ask` | `[T] TEXT [--problem \| --approval] [--general]` |
 | `answer` | `Q TEXT [--for PERSON] [--withdraw]` |
 | `ready` | `[--limit N] [--label L]…` |
-| `groom` | `[--limit N] [--check]` |
-| `health` | `[DIR] [--store NAME] [--as-of DATE] [--limit N] [--explain]` |
+| `groom` | `[--list] [--count FILE] [--applied] [--limit N] [--check]` |
+| `health` | `[DIR] [--online] [--from FILE] [--store NAME] [--as-of DATE] [--limit N] [--explain]` |
 | `digest` | `[--since DURATION] [--limit N] [--push]` |
 | `query` | `SQL [--limit N]` |
 | `export` | (no arguments) |
@@ -928,6 +952,17 @@ On resume the claims line names the tasks taken back. It gives itself 8 s, less 
 document, and still exits 0. On the loop the leftovers stand above this text, and an empty
 tracker leaves it out (section 11).
 
+**Above the repositories.** With `--below`, where `cwd` is in no project and in no git repository, the
+hooks look at the git repositories directly in it, because a thread of a Claude project starts in the folder that
+its repositories were cloned into. With one, every hook works as if the session were in it, and its text
+says in which directory the commands run. With several, session-start prints one line of counts for
+each of the first eight, the stop hook asks about every one the session noted something in, and the
+tracker is left out. Nobody opened these repositories, so the hooks let none in: a repository that is not
+attached to its backlog is passed over in silence, and none gets a backlog made. A server keeps no
+record of what is attached. There the flag is the consent to every repository in that folder, to its
+rules file and to the homes it names, so it belongs on a cloud machine that holds chosen repositories
+only. `init` never writes it. The other commands do not look down.
+
 ### `tq hook session-end --harness claude-code|codex`
 
 Reads the hook JSON (`session_id`, `cwd`, `reason`), runs `session_end`, prints nothing,
@@ -964,7 +999,7 @@ The table is for a repository that is not on the loop; section 11 says what diff
 | `.codex/hooks.json` | merged: the same two hooks (SessionEnd `timeout` 3), on the loop three, each with a `commandWindows`; nothing added at top level | foreign content untouched; skipped, with a printed snippet, when `.codex/config.toml` has inline `[hooks]` |
 | `.codex/rules/tq.rules` | the prefix rules for the everyday commands, then `host_executable(name="tq", paths=[])` so the rules apply only to the command called by its name | whole file owned by tq; `--no-allow` skips it |
 | `AGENTS.md` | a block of about ten lines between `<!-- tq:begin -->` and `<!-- tq:end -->`: what the backlog is, a line asking for `tq prime` when no state block is in context, a pointer to the skill | replaced in place when present, else appended; markers count only where Markdown reads them (outside code blocks, at most three spaces in); a second pair around other text, or an unclosed code block at the end, makes init skip the file; `--remove` deletes the block and the file if it is then empty |
-| `<data dir>/<project>/` | the store directory, the record of attached repositories with this repository on it, and the store | created when missing; `--remove` takes the repository off the record and leaves the store |
+| `<data dir>/<project>/` | the store directory, the record of attached repositories with this repository on it, and the store; the repository's git directory gets the mark `tq-id` | created when missing; `--remove` takes the repository off the record, and the mark out, and leaves the store |
 
 **What is pre-allowed, and what is not.** The allow entries exist so that a session can use
 the backlog without a prompt on every call, and they are as narrow as that purpose:
@@ -1137,11 +1172,11 @@ $ tq add "Sessions expire after 30 minutes" --why "Ana chose it: a longer one fa
 $ tq sort B-1 --send --kind task --owner ana --done-when "go test -count=50 ./auth passes"
 + B-1 sent to https://github.com/acme/webapp/issues/12
 $ tq sort B-2 --send --owner ana
-+ B-2 sent to docs/decisions.md:3
-  commit docs/decisions.md with the work it belongs to: until then only this working tree has the entry
++ B-2 sent to docs/decisions/2026-12-24-sessions-expire-after-30-minutes.md
+  commit docs/decisions/2026-12-24-sessions-expire-after-30-minutes.md with the work it belongs to: until then only this working tree has the entry
 ```
 
-(In this repository tasks were set to go to GitHub Issues and decisions to a file. A stand-in for
+(In this repository tasks were set to go to GitHub Issues and decisions to a folder. A stand-in for
 `gh` gave the address of the issue.)
 
 The loop does not go through the client or the core. `add` and `sort` branch off in the command
@@ -1197,8 +1232,8 @@ waits in the buffer, and `rule`, `procedure` and `plan` are placed by the agent.
 | `home` | What `tq sort --send` does |
 | --- | --- |
 | `github-issues` | makes an issue |
-| `markdown` | adds an entry to the file `path`; without a `path`, to the doc named with `--to` |
-| `agent` | prints where the item goes (`place`, in words) and all that belongs in it, and the `--placed` command that records the address. The item stays in the buffer until then |
+| `markdown` | makes a file for the entry in the folder `path` (`docs/decisions/`), or adds the entry to the file `path`; without a `path`, to the doc or folder named with `--to` |
+| `agent` | prints where the item goes (`place`, in words) and all that belongs in it, what to do when a call fails or its answer is lost, and the `--placed` command that records the address. The item stays in the buffer until then. A list of the buffer and a look at one item name this command first, because an agent that makes the entry before it has asked leaves things out (issue 82) |
 | `buffer` | keeps it in the buffer until a person answers |
 | `undecided` | keeps it in the buffer, which is no failed send, and prints what to ask the person and the command that records the answer |
 
@@ -1268,9 +1303,49 @@ the fourth depends on the people, and the last three say how to treat the home.
 A home that meets all three needs is a good fit, one that misses one is fair, and the rest is poor.
 So tasks fit a tracker and neither a file nor a wiki; ideas fit a tracker or a wiki; decisions and
 facts fit files, are fair in a wiki, and do badly in a tracker, where a closed issue looks over.
-`internal/advise` holds the rows that `init` advises on: a tracker, a wiki, a file and a folder,
-against tasks, ideas, decisions and facts. Another question is another field of `Offer`. When an
+The rows that `init` advises on are in `internal/homes`: a tracker, a wiki, a file and a folder. What
+tasks, ideas, decisions and facts need is in `internal/advise`. Another question is another field of
+`Offer`. When an
 item is safe is the `Safety` of `internal/home`, which each adapter answers for itself.
+
+### How to add a home
+
+`internal/homes` is one list, and every other package reads it: the rules file and its explanations,
+`init` with its advice and its help, `sort`, and the test of what may start a program. A home is
+described nowhere else. A test fails when general code names one.
+
+**Any tool works without an entry**: a person names it in words, the agent puts items there, and tq
+records the address. An entry is worth it when `init` is to recognise the tool and advise it.
+
+1. **Describe it**, in one entry of `list.go`: the name, the class (`Tracker` or `Wiki`, or an `Offer`
+   with answers of its own to the questions above), what an item becomes there, and how a project
+   shows it: the words of a connector's name and the hosts. Link the tool's documentation for the
+   answers in the pull request, because no test can try them.
+2. **Write an adapter only if that is not enough**: people's agents have no connector for the tool,
+   often get the item wrong, or tq has to read the tool later. It is a package under `internal/home`
+   with a `home.Home` (`Send` and `Safety`; `home.Checker` too where an item is safe only later) and
+   a `home.Adapter`: the key and the answers that choose it, its settings with their checks, what
+   to say when something is missing on the machine, and the program it may start. The entry holds it.
+   Two more parts are optional, and `sort` uses them where the home has them: `home.Quiet`, a place
+   for details under a larger item (`--under`), and `home.Reader`, which lists what the home holds
+   so that an entry worded like the item is shown before a second one is made.
+3. **Hold it to the contract** with `hometest.Run`, against a stand-in. What the adapter claims is
+   tried there: that nothing is half sent, when an item is safe, and that two sends at the same
+   moment both arrive.
+4. **Send one item for real**, to a project made for the test, before it ships.
+
+An adapter that works through a command-line program starts nothing itself: it asks the
+`home.Runner` that the command line hands it, which runs the declared program and no other. One that
+talks to a server over HTTP would be the first: `rules` and `init` read the list, so its package may
+not import `net/http`, and it needs a client handed in the same way. That is not built.
+
+How a change names an item ("Closes #12") goes by the form of the item's address and not by the home,
+so that it holds for a tool without an entry too (`internal/home/link.go`). A tracker whose addresses
+have a form of their own needs a line there.
+
+What every home keeps to: no credentials in tq or in the repository; no setting of the rules file
+names a program or a server, since that file can be a stranger's; and a repository changes from the
+agent to an adapter only when a person says so.
 
 ### Choosing the homes
 
@@ -1283,13 +1358,13 @@ item is safe is the `Safety` of `internal/home`, which each adapter answers for 
   tools tq knows, and what is printed is tq's own name for the tool.
 - **It advises one home for each kind that has none**: the best fit among what was found. Of two
   that fit as well, what the project made for the kind comes first, then a connector, then the
-  host of the repository. Where nothing suits, it is a file, and the advice says what a file lacks.
+  host of the repository. Where nothing suits, it is a folder with one file for each entry, and the advice says what that lacks.
 - **It asks a person at a terminal**, and Enter means later. Everywhere else, `--json` included, it
   waits for nothing and prints the findings, the advice and the command that records them. An
   agent adds the tools that only it knows of and asks the person first.
 - **The answers** are `--home KIND=HOME`, for one kind, and `--tasks HOME` and `--decisions HOME`,
   for tasks and ideas and for decisions and facts. `HOME` is a tool in words, `github`, `files`, a
-  Markdown file, or `later`. In a repository that is set up, a run with nothing but these changes
+  folder (`docs/decisions/`), a Markdown file, or `later`. `files` means a folder for each kind. In a repository that is set up, a run with nothing but these changes
   the rules file alone.
 - **A choice fills in `undecided` and replaces nothing.** The line of the kind is changed and the
   rest of the file stays, comments included. The result is read again, and unless it says just
@@ -1361,10 +1436,18 @@ the item may be in the home all the same, the error says that too.
 Which kind goes to which home is the rules file's to say. Two adapters exist, and every other tool
 is reached by the agent (`home = "agent"`), so tq holds no credentials and calls no connector:
 
-- **Markdown** (`internal/home/markdown`) adds a list item to a file of the repository: the day
+- **Markdown** (`internal/home/markdown`) keeps entries in files of the repository, in one of two ways.
+  **In a folder**, `docs/decisions/`, every entry is a file of its own: the title as its heading, the
+  day and the owner, the reason, the done-when. This is what `files` means for tasks, ideas and
+  decisions, because two branches that each add an entry then merge without a conflict. The name is
+  the day and the title, `2026-12-24-keep-v1-until-march.md`, and the pointer is the path. A file that
+  is there is never touched: the same title on the same day gets a number. A title too long for the
+  name, or without a letter, gets six digits made from the whole title. One clash is left: the same
+  title on the same day in two branches, which is as a rule one thing noted twice.
+  **In one file**, `docs/decisions.md`, it adds a list item, where two branches clash: the day
   and the title in bold, the reason, the done-when, the owner. It goes to the end of the file,
   or of the section for `FILE#Heading`, and the pointer is `file:line`. A file or heading that
-  the rules file names is made when it is missing; a doc named with `--to` has to exist. The
+  the rules file names is made when it is missing; a doc or folder named with `--to` has to exist. The
   target is a `.md` or `.markdown` file, not hidden and not an instruction file such as
   `AGENTS.md`, and nothing is written through a symbolic link. The rest of the file, its line
   endings included, stays as it is. A lock file beside the target keeps two writers apart.
@@ -1458,6 +1541,82 @@ In a repository that keeps no details, the entry names the larger item and gets 
 **What was dropped.** `tq sort --dropped` lists it with its reasons for 14 days, and the end of a turn
 asks the session to name what it dropped. With `details = "entry"` the three weights are not
 mentioned, `--under` is refused and nothing similar is looked for.
+
+### Grooming on request
+
+What a project keeps grows, and the brief shows the buffer only. Asked to groom, the session runs
+`tq groom`, which prints how (issue 43): where the kinds are kept by the rules file, and the steps. The
+person's own agent does the work, because it takes judgment and tq makes no model call. tq reads none
+of the places and says so, since an empty list used to read as "all is in order".
+
+The text comes from the program. The skill has to fit a screen and loads whenever a leftover is noted;
+it names the command in one line. The steps have the order that a trial by hand on another project's
+long list taught:
+
+- **What changed around the project comes before the items.** One plan that is put off can settle more
+  items than all comparing of texts. Repeats were rare.
+- **Every item gets one result:** it stays, sleeps, becomes a detail, moves to the place of another kind, is
+  folded into another, or is over. A new owner is not one: items that had only been given a new owner were mostly still open.
+- **The person decides about groups,** seven at most. What a person decided or asked for is no part of a
+  group. Nothing changes before a yes.
+- **The proposal and the last message end with the line that the count printed.** Codex left the count out
+  while the steps only told it to count, and asked a question before it had read what answered it. With the
+  line as part of the answer it counted.
+- **Evidence.** Some items that looked like repeats were none once the code was open. What was not checked
+  is said.
+
+With `--json` the text is `guide`, beside the findings of the tracker, which come first where there are
+any. `--check` is a `conflict` (exit 6) on the loop unless the tracker has something to fix: it cannot
+say that places nobody read are clean. A skill for details that are filed as entries does not name
+grooming, so a repository from before these settings goes on as it was; the command works there too.
+
+**tq counts, not the agent.** An agent that checks its own count can miss what it forgot. `tq groom --list`
+writes what the homes hold, a line of JSON for each item with `place` and `title`, and empty `result`, `to`
+and `why`. The agent fills them in. `tq groom --count FILE` reads the homes again and names every item that
+has no result or two, a result that is none, one that does not say where to or why, and an item that is not
+there. With `--applied`, after the change, what stays has to be there and everything else gone. Exit 7 when it
+does not add up.
+
+- It uses `home.Reader`, so it works for every home that lists its entries. Items of other places are added
+  by the agent and reported apart, because only the agent counted them. Each place that was not read is named,
+  and so is a home that stops at a number of entries (`loop.Capped`). In a file only list items with a bold
+  title are entries; how many other lines look like items, such as checkboxes and rows of a table, is said
+  (`loop.Partial`).
+- An item is known by its file and its title. The line in the file is left out, because it moves as soon as
+  something above it goes. So a changed title reads as one item gone and one missing.
+- It proves that nothing was forgotten. It does not prove that a result is right, or that what a folded item
+  said has arrived in the other one.
+- Listing asks a tracker over the network, and happens only on request. `init` lets sessions run `groom`
+  without a prompt; it sends nothing of an item out and says that the titles are other people's text.
+
+Not built yet: that the brief offers grooming, and that it is prepared on a schedule.
+
+### Checks of the tasks in their homes
+
+On the loop `tq health` checks the tasks where the rules file says they are (issue 22). It used to read the
+tracker of tq, which is empty there, and gave 100 out of 100. The checks and the score are the ones of
+`docs/tracker.md`, "Backlog health check", and they know items only: `health.FromHome` makes them of what a
+home tells, so no check knows which home it was.
+
+| Where the tasks are | What `tq health` does |
+| --- | --- |
+| a home that tq reads on this machine, such as a file | checks them |
+| a tracker that tq can read | no score, exit 6, and how to ask for it: `--online`. Nothing goes over the network unasked |
+| a home that only the agent reaches | no score, exit 6. The agent brings the list with its own tools: `--from FILE`, a line of JSON for each open item (`home.Told`) |
+| no home chosen | no score, exit 6 |
+
+- Only kinds that need a done-when are read. A decision that is a year old is no untouched work. An item of
+  another kind that lies in the same place, such as an idea, is not asked when it is done.
+- **What was not read is "not checked", with the reason,** and stays out of the score: links and priorities
+  everywhere, and stalled where no item says when it changed. A score of a part would read as one of all, so
+  one place that cannot be read means no score.
+- `home.Teller` is what a home implements to be checked. Its notes say what a reader has to know: that
+  comments and bots renew the date of an issue, that ages in a file count from the day in the title, that the
+  list was cut off. In a folder every file is an item, and its age counts from the day in it or in its name.
+- GitHub is asked by REST alone, a page of 100 at a time and 1,000 at most, so it works in Claude's cloud
+  sessions too.
+- The titles come from the tracker, where strangers may write. They are printed on one line and cut, as
+  everywhere.
 
 ### An item and its change
 
@@ -1561,7 +1720,7 @@ shows that item. One flag says how the item leaves:
 | `--send` | sends it to the home of its kind; takes `--kind`, `--owner`, `--done-when`, `--to`, `--part-of`, `--date` |
 | `--under PLACE` | makes it a detail of a larger item; takes `--date` |
 | `--placed ADDRESS --detail` | records where the agent wrote the line of a detail |
-| `--placed PATH` | records where the agent put it, whatever its kind but a question; takes `--kind`, `--owner`, `--done-when`, `--part-of`, `--date`; the owner is needed, and a done-when where the kind needs one; a path that looks like a file of the repository has to exist |
+| `--placed PATH` | records where the agent put it, whatever its kind but a question; takes `--kind`, `--owner`, `--done-when`, `--part-of`, `--date`; the owner is needed, and a done-when where the kind needs one; a path that looks like a file of the repository has to exist. For a kind of `agent` and an address of the web, an owner or a done-when that is first said here is named again: the entry was made without it |
 | `--answer TEXT` | a person's answer to a question; an agent adds `--owner NAME`. The item is a leftover again, with the answer on it and no kind, and is asked about once more |
 | `--undo` | brings back what `--done`, `--drop` or `--placed` took out, for 14 days, with its text and under its id |
 | `--dropped`, without an item | lists what was dropped and can be brought back |

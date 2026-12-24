@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/ostrenkiy/tq/internal/homes"
 	"github.com/ostrenkiy/tq/internal/rules"
 )
 
@@ -19,14 +20,14 @@ func TestMatch(t *testing.T) {
 		"decision": {Poor, Fair, Good, Good},
 		"fact":     {Poor, Fair, Good, Good},
 	} {
-		for i, o := range []Offer{Tracker, Wiki, File, Folder} {
+		for i, o := range []homes.Offer{homes.Tracker, homes.Wiki, homes.File, homes.Folder} {
 			g, why, ok := Match(kind, o)
 			if !ok || g != want[i] || why == "" || strings.Contains(why, "\n") {
 				t.Errorf("%s in %s: %s (%s), want %s", kind, o.Name, g, why, want[i])
 			}
 		}
 	}
-	if _, _, ok := Match("experiment", Tracker); ok {
+	if _, _, ok := Match("experiment", homes.Tracker); ok {
 		t.Error("a kind of the repository's own is judged")
 	}
 }
@@ -64,29 +65,29 @@ func TestLook(t *testing.T) {
 		found  string
 		homes  []string // for task, idea, decision and fact
 	}{
-		"nothing at all": {homes: []string{"docs/tasks.md", "docs/ideas.md", "docs/decisions.md", "files"}},
+		"nothing at all": {homes: []string{"docs/tasks/", "docs/ideas/", "docs/decisions/", "files"}},
 		"a remote on GitHub": {remote: []string{"git@github.com:ana/shop.git"}, gh: true, found: "a Git remote on github.com",
-			homes: []string{"github", "github", "docs/decisions.md", "files"}},
+			homes: []string{"github", "github", "docs/decisions/", "files"}},
 		"a remote on GitLab": {remote: []string{"https://ana:" + secret + "@gitlab.example.test/shop.git"}, gh: true, found: "a Git remote on gitlab.example.test",
-			homes: []string{"GitLab, as an issue", "GitLab, as an issue", "docs/decisions.md", "files"}},
+			homes: []string{"GitLab, as an issue", "GitLab, as an issue", "docs/decisions/", "files"}},
 		"a remote on a host that says nothing": {remote: []string{"https://git.example.test/shop"}, found: "a Git remote on git.example.test",
-			homes: []string{"docs/tasks.md", "docs/ideas.md", "docs/decisions.md", "files"}},
+			homes: []string{"docs/tasks/", "docs/ideas/", "docs/decisions/", "files"}},
 		"a connector comes before the remote": {files: map[string]string{".mcp.json": linear}, remote: []string{"https://github.com/ana/shop"}, gh: true, found: "a connector for Linear",
-			homes: []string{"Linear, as an issue", "Linear, as an issue", "docs/decisions.md", "files"}},
+			homes: []string{"Linear, as an issue", "Linear, as an issue", "docs/decisions/", "files"}},
 		"a wiki takes ideas, and no tasks": {files: map[string]string{".codex/config.toml": "[mcp_servers.notion]\ncommand = \"x\"\nenv = { KEY = \"" + secret + "\" }\n"}, found: "a connector for Notion",
-			homes: []string{"docs/tasks.md", "Notion, as a page", "docs/decisions.md", "files"}},
+			homes: []string{"docs/tasks/", "Notion, as a page", "docs/decisions/", "files"}},
 		"one connector for Jira and Confluence": {files: map[string]string{".vscode/mcp.json": `{"servers":{"atlassian":{}}}`}, found: "a connector for Confluence",
-			homes: []string{"Jira, as an issue", "Jira, as an issue", "docs/decisions.md", "files"}},
+			homes: []string{"Jira, as an issue", "Jira, as an issue", "docs/decisions/", "files"}},
 		"files of the project's own": {files: map[string]string{"Decisions.md": "# D\n", "docs/adr/": "", "TODO.md": ""}, found: "docs/adr",
-			homes: []string{"TODO.md", "docs/ideas.md", "docs/adr, one file for each decision", "files"}},
+			homes: []string{"TODO.md", "docs/ideas/", "docs/adr, one file for each decision", "files"}},
 		"a decisions file, as it is spelt": {files: map[string]string{"Decisions.md": "# D\n"}, found: "Decisions.md",
-			homes: []string{"docs/tasks.md", "docs/ideas.md", "Decisions.md", "files"}},
-		"settings that are no JSON": {files: map[string]string{".mcp.json": "{ // " + secret}, homes: []string{"docs/tasks.md", "docs/ideas.md", "docs/decisions.md", "files"}},
+			homes: []string{"docs/tasks/", "docs/ideas/", "Decisions.md", "files"}},
+		"settings that are no JSON": {files: map[string]string{".mcp.json": "{ // " + secret}, homes: []string{"docs/tasks/", "docs/ideas/", "docs/decisions/", "files"}},
 		"a name that only looks like a tool": {files: map[string]string{".mcp.json": `{"mcpServers":{"bilinear":{"url":"https://notlinear.app"}}}`},
-			homes: []string{"docs/tasks.md", "docs/ideas.md", "docs/decisions.md", "files"}},
+			homes: []string{"docs/tasks/", "docs/ideas/", "docs/decisions/", "files"}},
 	} {
 		t.Run(name, func(t *testing.T) {
-			r := Look(project(t, tc.files), Seen{Remotes: tc.remote, GitHub: tc.gh}, append([]string{"experiment"}, four...))
+			r := Look(project(t, tc.files), Seen{Remotes: tc.remote, Has: func(string) bool { return tc.gh }}, append([]string{"experiment"}, four...))
 			var homes []string
 			for i, a := range r.Advice {
 				homes = append(homes, a.Home)
@@ -111,26 +112,19 @@ func TestLook(t *testing.T) {
 		})
 	}
 	// A file is a poor home for tasks, and that is said.
-	r := Look(t.TempDir(), Seen{}, four)
+	r := Look(t.TempDir(), Seen{Has: func(string) bool { return false }}, four)
 	if a := r.Advice[0]; a.Fit != "poor" || !strings.Contains(a.Why, "nothing there marks it as over") || !strings.Contains(a.Why, "every branch has a list of its own") {
 		t.Errorf("tasks in a file: %+v", a)
 	}
-	r = Look(t.TempDir(), Seen{Remotes: []string{"https://github.com/a/b"}}, four)
+	r = Look(t.TempDir(), Seen{Remotes: []string{"https://github.com/a/b"}, Has: func(string) bool { return false }}, four)
 	if !strings.Contains(r.Advice[0].Why, "gh), which is not on PATH") {
 		t.Errorf("GitHub without gh: %+v", r.Advice[0])
 	}
 }
 
-func TestHosts(t *testing.T) {
-	got := hosts([]string{"git@github.com:a/b", "ssh://git@ssh.github.com:443/a/b", "https://u:p@GitLab.com/x", "work:a/b", "/srv/git/x", `C:\git\x`, "file:///x", "https://evil\x1b.test/", "../up"})
-	if want := []string{"github.com", "gitlab.com"}; !reflect.DeepEqual(got, want) {
-		t.Errorf("hosts %q, want %q", got, want)
-	}
-}
-
 func TestClass(t *testing.T) {
-	for place, want := range map[string]string{"Linear, team Web": Tracker.Name, "Notion": Wiki.Name, "GitHub through the connector": Tracker.Name, "our own thing": ""} {
-		if o, ok := Class(rules.Choice{Home: rules.HomeAgent, Place: place}); o.Name != want || ok != (want != "") {
+	for place, want := range map[string]string{"Linear, team Web": homes.Tracker.Name, "Notion": homes.Wiki.Name, "GitHub through the connector": homes.Tracker.Name, "our own thing": ""} {
+		if o, ok := Class(rules.HomeAgent, place); o.Name != want || ok != (want != "") {
 			t.Errorf("%q is taken for %q", place, o.Name)
 		}
 	}

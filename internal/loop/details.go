@@ -130,13 +130,13 @@ func (l *Loop) Under(ctx context.Context, id int64, under string, date time.Time
 	return Result{Item: sorted, Next: added.Next, Detail: true, Under: added.Under}, nil
 }
 
-// quiet returns the home that knows the place, or nil. A document of the repository can have
-// details whichever homes were chosen. Any other home is asked only where the rules name it.
+// quiet returns the home that knows the place, or nil. A home that every project has, such as
+// the documents of the repository, can have details whichever homes were chosen. Any other home is asked only where the rules name it.
 func (l *Loop) quiet(under string) home.Quiet {
 	if l.Homes == nil {
 		return nil
 	}
-	for _, k := range append(l.adapters(), rules.Kind{Home: rules.HomeMarkdown}) {
+	for _, k := range append(l.adapters(), rules.Always()...) {
 		h, err := l.Homes(k)
 		if err != nil {
 			continue
@@ -153,10 +153,10 @@ func (l *Loop) adapters() []rules.Kind {
 	var out []rules.Kind
 	seen := map[string]bool{}
 	for _, k := range l.Rules.Kinds {
-		if k.Home != rules.HomeMarkdown && k.Home != rules.HomeGitHub {
+		if k.Adapter() == nil {
 			continue
 		}
-		if place := k.Home + "\x00" + k.Path; !seen[place] {
+		if place := k.Home + "\x00" + k.Spot(); !seen[place] {
 			seen[place] = true
 			out = append(out, k)
 		}

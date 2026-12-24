@@ -2,6 +2,7 @@ package markdown
 
 import (
 	"context"
+	"math"
 	"os"
 	"path"
 	"regexp"
@@ -186,6 +187,11 @@ type region struct {
 var (
 	bold  = regexp.MustCompile(`^ {0,3}[-*+] +\*\*(.+?)\*\*`)
 	dated = regexp.MustCompile(`^\d{4}-\d{2}-\d{2} · `)
+
+	opened = regexp.MustCompile(`^ {0,3}[-*+] +\*\*`)         // a bold title that may end on a later line
+	item   = regexp.MustCompile(`^(?:[-*+]|\d{1,9}[.)]) +\S`) // an item of a list that is in no other
+	row    = regexp.MustCompile(`^\|.*\|`)                    // a row of a table
+	ruler  = regexp.MustCompile(`^\|[ :|-]+\|\s*$`)           // the line under its head
 )
 
 // find finds a larger item: the section under a heading, or what stands at a line, or the
@@ -278,13 +284,61 @@ func (t text) link(r region, name string) (content string, changed bool) {
 	return b.String(), true
 }
 
-// Entries implements home.Reader: the entries of the home's own file. A home without one has
+// Entries implements home.Reader: the entries of the home's own file or folder. A home without one has
 // nothing to look through before an item names its doc.
 func (h *Home) Entries(ctx context.Context) ([]home.Entry, error) {
-	file, _ := home.SplitDoc(h.Path)
-	if file == "" || home.CheckDoc(file) != "" {
-		return nil, nil
+	if folder, ok := h.folder(); ok {
+		root, err := h.open(ctx)
+		if err != nil {
+			return nil, err
+		}
+		defer root.Close()
+		entries, _, err := filesIn(ctx, root, folder)
+		return entries, err
 	}
+	content, file, err := h.content(ctx)
+	if err != nil {
+		return nil, err
+	}
+	entries, _ := entriesOf(file, split(content).lines)
+	return entries, nil
+}
+
+// Most is where Entries stops: a folder is read up to a number of files, and a file to its end.
+func (h *Home) Most() int {
+	if _, ok := h.folder(); ok {
+		return maxFiles
+	}
+	return math.MaxInt
+}
+
+// Unread counts the lines of the file that may be items and that Entries does not list: list
+// items without a bold title, and rows of tables; in a folder what filesIn leaves out. Whoever
+// counts what is there has to know.
+func (h *Home) Unread(ctx context.Context) (int, error) {
+	if folder, ok := h.folder(); ok {
+		root, err := h.open(ctx)
+		if err != nil {
+			return 0, err
+		}
+		defer root.Close()
+		_, unread, err := filesIn(ctx, root, folder)
+		return unread, err
+	}
+	_, unread, err := h.lines(ctx)
+	return unread, err
+}
+
+// folder is the folder of the home, without its slash, where every entry has a file of its own.
+func (h *Home) folder() (string, bool) {
+	if !home.IsFolder(h.Path) || home.CheckPlace(h.Path) != "" {
+		return "", false
+	}
+	return strings.TrimSuffix(strings.TrimSpace(h.Path), "/"), true
+}
+
+// open opens the repository, for reading what is in it.
+func (h *Home) open(ctx context.Context) (*os.Root, error) {
 	if err := home.Reachable(ctx); err != nil {
 		return nil, err
 	}
@@ -292,16 +346,52 @@ func (h *Home) Entries(ctx context.Context) ([]home.Entry, error) {
 	if err != nil {
 		return nil, home.Unreached("the repository at %s cannot be opened: %v", h.Root, reason(err))
 	}
-	defer root.Close()
-	content, _, _, err := read(root, file)
-	if err != nil {
-		return nil, err
+	return root, nil
+}
+
+// content reads the file of the home; without one, and without a file, it is empty.
+func (h *Home) content(ctx context.Context) (content, file string, err error) {
+	file, _ = home.SplitDoc(h.Path)
+	if file == "" || home.CheckDoc(file) != "" {
+		return "", "", nil
 	}
-	var out []home.Entry
-	for i, l := range split(content).lines {
-		if m := bold.FindStringSubmatch(l); m != nil {
+	root, err := h.open(ctx)
+	if err != nil {
+		return "", "", err
+	}
+	defer root.Close()
+	content, _, _, err = read(root, file)
+	return content, file, err
+}
+
+// titleLines is over how many lines a bold title may be wrapped.
+const titleLines = 4
+
+// entriesOf reads the entries: list items that open with a bold title, which may be wrapped.
+// The other lines that may be items are counted.
+func entriesOf(file string, lines []string) (out []home.Entry, unread int) {
+	for i, l := range lines {
+		m := bold.FindStringSubmatch(l)
+		if m == nil && opened.MatchString(l) {
+			wrapped := l
+			for _, next := range lines[i+1 : min(len(lines), i+titleLines)] {
+				if next = strings.TrimSpace(next); next == "" || item.MatchString(next) {
+					break
+				}
+				wrapped += " " + next
+				if m = bold.FindStringSubmatch(wrapped); m != nil {
+					break
+				}
+			}
+		}
+		switch {
+		case m != nil:
 			out = append(out, home.Entry{Title: dated.ReplaceAllString(m[1], ""), Pointer: home.Pointer(file + ":" + strconv.Itoa(i+1))})
+		case item.MatchString(l):
+			unread++
+		case row.MatchString(l) && i > 0 && row.MatchString(lines[i-1]) && !ruler.MatchString(l):
+			unread++ // every row but the head, which is the first
 		}
 	}
-	return out, nil
+	return out, unread
 }

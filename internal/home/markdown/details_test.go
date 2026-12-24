@@ -2,6 +2,8 @@ package markdown
 
 import (
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -151,5 +153,36 @@ func TestEntriesOfAFile(t *testing.T) {
 	}
 	if got, err := h.Entries(ctx); err != nil || len(got) != 1 || got[0] != (home.Entry{Title: decision().Title, Pointer: p}) {
 		t.Errorf("%+v, %v", got, err)
+	}
+}
+
+// Issue 43: a count of what is there may miss nothing silently. A title that is wrapped is an
+// entry like any other, and what is written in another form is at least counted.
+func TestEntriesMissNothingSilently(t *testing.T) {
+	root := t.TempDir()
+	text := strings.Join([]string{
+		"# Tasks", "",
+		"- **2026-09-02 · A title that goes on",
+		"  over a second line**",
+		"  Owner: sam",
+		"  - a part of it",
+		"- **One line**",
+		"- [ ] a checkbox",
+		"- plain",
+		"1. numbered",
+		"- **never closed",
+		"- plain again", "",
+		"| id | what |", "| --- | --- |", "| 1 | a row |", "| 2 | another |", "",
+	}, "\n")
+	if err := os.WriteFile(filepath.Join(root, "t.md"), []byte(text), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	h := &Home{Root: root, Path: "t.md"}
+	got, err := h.Entries(ctx)
+	if err != nil || len(got) != 2 || got[0] != (home.Entry{Title: "A title that goes on over a second line", Pointer: "t.md:3"}) || got[1].Title != "One line" {
+		t.Errorf("entries %+v, %v", got, err)
+	}
+	if n, err := h.Unread(ctx); err != nil || n != 7 {
+		t.Errorf("%d lines unread, %v; want 5 items and 2 rows", n, err)
 	}
 }

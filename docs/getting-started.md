@@ -9,6 +9,13 @@ You need a Git repository, and [Claude Code](https://code.claude.com/docs/en/set
 [Codex](https://learn.chatgpt.com/docs/codex/cli). On Windows you also need
 [Git for Windows](https://git-scm.com/downloads/win).
 
+The quickest way is to let your agent do it. In a repository of yours, tell Claude Code or Codex:
+
+> Install tq and set it up for this project. The guide is at
+> https://github.com/ostrenkiy/homebrew-tap/blob/main/GETTING-STARTED.md
+
+Agents: read [this part](#if-you-are-an-agent) first.
+
 ## 1. Install tq
 
 **Mac and Linux**, with [Homebrew](https://brew.sh):
@@ -27,8 +34,8 @@ scoop install tq/tq
 If you use neither, there is [another way](#without-homebrew-or-scoop) at the end. If you had tq before,
 installed in another way, delete that one first: it can hide the new one.
 
-Homebrew may print a long warning about untrusted taps in the middle of this. It is about other taps
-on your computer and not about tq, and the installation goes on.
+Homebrew can print a lot here. It may update itself and other packages first, clean up old copies, and
+warn at length about untrusted taps. None of that is about tq, and the installation goes on.
 
 Open a new terminal and check it:
 
@@ -94,7 +101,8 @@ of its conversation with Claude or Codex.
 ## Update
 
 1. Close Claude Code and Codex, then copy your inboxes to a safe place. A newer tq can change how
-   the inbox is stored, and an older one cannot open it after that.
+   the inbox is stored, as v0.2.0 does, and an older one cannot open it after that. Update tq on
+   every computer where you work on the same repository.
 
    ```sh
    # macOS
@@ -164,6 +172,28 @@ powershell -ExecutionPolicy Bypass -File .\install.ps1
 ```sh
 tar xzf tq-VERSION-linux-amd64.tar.gz && sh tq-VERSION-linux-amd64/install.sh
 ```
+
+## If you are an agent
+
+- **Run each command by itself**, not joined with others by `;` or `&&`. An approval holds for one command.
+- **Run them outside your sandbox**, and ask for approval where you have to: `brew` and `scoop` need the
+  network, and `tq` needs its inbox, which lies outside the project. If a command cannot reach the network
+  or is denied access, that is the reason. Do not look for a way around it. If nobody can approve, stop
+  and say which commands are left.
+- **Install tq once.** If `tq version` answers already, compare it with the newest version among the
+  [releases](https://github.com/ostrenkiy/homebrew-tap/releases). If it is older, or no version number,
+  tell the person and offer to [update](#update) it, the copy of the inboxes first.
+- **Without Homebrew or Scoop** do not install one unasked: use the [file](#without-homebrew-or-scoop).
+- **Where things go is the person's choice.** Run `tq init`, show them its advice and ask. If they are
+  not there, leave it open: items wait in the inbox until somebody chooses. If they told you already,
+  pass it on, such as `tq init --tasks files --decisions files`.
+- **`tq init` lets the everyday commands of tq run without a prompt**, in this project only, and says so.
+  `tq sort` is not among them, on purpose: it can put text where others read it. Do not offer to allow
+  it; the person can ask for that. If they want no command to run without a prompt, use
+  `tq init --no-allow`.
+- **Leave to the person** what only they can do: restart Claude Code or Codex, trust the folder, and in
+  Codex trust the hooks of tq under `/hooks`. Until then a session shows no list. Commit the files if
+  they want you to commit.
 
 ## Tell us
 

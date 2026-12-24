@@ -49,13 +49,13 @@ the inbox ({rules}); one that is set up stays with what it uses.
 Looks at what the project uses and advises where each kind of item goes. The
 person chooses, at a terminal or with these; run again to record a choice:
 
-  --home KIND=HOME  HOME is a tool in words ("Linear, team Web"), github,
-                    files, FILE.md or later. Never replaces a chosen home
+  --home KIND=HOME  {homes}
   --tasks HOME      the same for tasks and ideas; --decisions: decisions, facts
   --project NAME    name the backlog (default: the directory's, and four digits)
   --only WHAT       set up, or remove, only claude, codex or the project file
   --no-allow        leave out the entries that let {cmd} run without a prompt
-  --join            attach to a backlog that other repositories here use
+  --join            attach to a backlog that other repositories here use; in a
+                    submodule, to the one of the repository around it
   --loop            give a repository that uses the task tracker the inbox
   --tracker         set a new repository up with the task tracker instead
   --remove          take the setup out and detach; the store and its work stay
@@ -127,6 +127,11 @@ func initInstall(c *Context, opts setup.Options, choices []rules.Choice, join, t
 	if err != nil {
 		return err
 	}
+	if join {
+		if done, err := initJoinOuter(c); done || err != nil {
+			return err
+		}
+	}
 	// Whatever would make the first command after init fail (a variable with a bad
 	// value, a project file that does not parse, no place for the store, a repository
 	// that cannot be attached) is found before a byte is written. The project's name
@@ -161,7 +166,7 @@ func initInstall(c *Context, opts setup.Options, choices []rules.Choice, join, t
 			return err
 		}
 		res.Homes = initHomesResult(c, choices, report)
-		res.Next = append(res.Next, initGitHub(c, choices)...)
+		res.Next = append(res.Next, initReady(c, choices)...)
 		return initPrint(c, res)
 	}
 	if pre.Server == "" {
@@ -218,7 +223,7 @@ func initInstall(c *Context, opts setup.Options, choices []rules.Choice, join, t
 				project.EnvServer, brand.Cmd("serve", "--inbox")))
 		}
 		res.Homes = initHomesResult(c, choices, report)
-		res.Next = append(res.Next, initGitHub(c, choices)...)
+		res.Next = append(res.Next, initReady(c, choices)...)
 	}
 
 	if err := initPrint(c, res); err != nil {
@@ -233,6 +238,9 @@ func initInstall(c *Context, opts setup.Options, choices []rules.Choice, join, t
 // initRemove takes the setup out and says where the work is that it leaves behind.
 func initRemove(c *Context, opts setup.Options) error {
 	if _, err := initPlace(c, true); err != nil {
+		return err
+	}
+	if done, err := initLeaveOuter(c); done || err != nil {
 		return err
 	}
 	opts.Root = c.Dir
@@ -278,6 +286,84 @@ func initRemove(c *Context, opts setup.Options) error {
 	return detachErr
 }
 
+// initOuter finds the backlog of the repository around this one, for a repository without
+// a project file of its own: a submodule, or a clone inside another working tree. res names
+// that backlog and the top of this repository. cfg is nil when there is none.
+func initOuter(c *Context) (cfg *project.Config, res api.InitResult, err error) {
+	env := maps.Clone(c.Env)
+	delete(env, project.EnvProject) // the file decides here, as everywhere in init
+	cfg, err = project.Load(env, c.Dir, c.app.host())
+	if err != nil {
+		return nil, res, nil // no project above, or one that init reports in its own way
+	}
+	if _, nested, err := project.Nested(cfg.File, cfg.Dir); err != nil || !nested {
+		return nil, res, err
+	}
+	top := cfg.Dir
+	for filepath.Dir(top) != top {
+		if _, err := os.Lstat(filepath.Join(top, ".git")); err == nil {
+			break
+		}
+		top = filepath.Dir(top)
+	}
+	return cfg, api.InitResult{Project: cfg.Project, Root: top}, nil
+}
+
+// initJoinOuter attaches a repository that lies inside another one to that one's backlog
+// and writes nothing into it. It is how a wanted submodule gets in. done is false when this
+// is no such repository, or when the flags say that it is to be set up by itself.
+func initJoinOuter(c *Context) (done bool, err error) {
+	for _, name := range []string{"project", "only", "no-allow", "loop", "tracker", "home", "tasks", "decisions"} {
+		if c.Has(name) {
+			return false, nil
+		}
+	}
+	cfg, res, err := initOuter(c)
+	if cfg == nil || err != nil {
+		return false, err
+	}
+	if cfg.Server != "" {
+		return true, api.Errorf(api.CodeUsage, "backlog %s is on a server here, which lets in whoever has its token: there is nothing to attach", cfg.Project).
+			Hint("commands work in this repository as they are; to set it up by itself, leave --join out")
+	}
+	outer, err := project.RepoRoot(filepath.Dir(cfg.File))
+	if err != nil {
+		return true, err
+	}
+	// Whose backlog it is, is settled where the project file is, before others join.
+	if attached, err := project.IsAttached(cfg.DataDir, cfg.Project, outer); err != nil {
+		return true, err
+	} else if !attached {
+		return true, api.Errorf(api.CodeRefused, "the repository around this one is not attached to backlog %s itself", cfg.Project).
+			Hint("run `%s` in %s first", brand.Cmd("init"), flat(filepath.Dir(cfg.File)))
+	}
+	attach, attachErr := initAttach(c, res, true)
+	if attach != nil {
+		res.Actions = append(res.Actions, *attach)
+	}
+	if err := initPrint(c, res); err != nil {
+		return true, err
+	}
+	return true, attachErr
+}
+
+// initLeaveOuter undoes initJoinOuter.
+func initLeaveOuter(c *Context) (done bool, err error) {
+	cfg, res, err := initOuter(c)
+	if cfg == nil || cfg.Server != "" || err != nil {
+		return false, err
+	}
+	detach, detachErr := initDetach(res, cfg.DataDir)
+	if detach == nil {
+		return false, nil // it was never attached
+	}
+	res.Actions = append(res.Actions, *detach)
+	if err := initPrint(c, res); err != nil {
+		return true, err
+	}
+	return true, detachErr
+}
+
 // initAttach puts the repository on the record of its backlog's local store: from then
 // on the commands and hooks run in it, in any of its worktrees, may use the backlog
 // (project.Admit). This is the step that takes a person. The everyday commands are let
@@ -318,7 +404,21 @@ func initAttach(c *Context, res api.InitResult, join bool) (*api.InitAction, err
 	if err != nil {
 		return fail(err)
 	}
-	if len(before) > 0 && !join && !project.OnRecord(before, root) {
+	attached, err := project.IsAttached(cfg.DataDir, cfg.Project, root)
+	if err != nil {
+		return fail(err)
+	}
+	if !attached && !join && project.OnRecord(before, root) {
+		// The path is on the record, for a repository that is not there any more.
+		act.Action = setup.ActionSkipped
+		act.Note = fmt.Sprintf("this repository is not the one that was attached to backlog %s at this path", cfg.Project)
+		e := api.Errorf(api.CodeRefused, "the repository that was attached to backlog %s at %s was replaced by another one, which is attached only with --join", cfg.Project, flat(root)).
+			Hint("if this is a new clone of that repository: `%s`", brand.Cmd("init", "--join")).
+			Hint("if it is not, give this repository a backlog of its own: change the project line in %s by hand to a new name, then run `%s`",
+				flat(filepath.Join(res.Root, brand.ProjectFile())), brand.Cmd("init"))
+		return act, e
+	}
+	if len(before) > 0 && !attached && !join {
 		owners := initOwners(before)
 		act.Action = setup.ActionSkipped
 		act.Note = fmt.Sprintf("this repository is not attached to backlog %s, which belongs to %s", cfg.Project, owners)
