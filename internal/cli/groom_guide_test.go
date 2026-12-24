@@ -25,6 +25,7 @@ func TestGroomOnTheLoopSaysHow(t *testing.T) {
 		"the world before the items":      "what changed around the project",
 		"no change before a yes":          "Change nothing before the person says yes",
 		"to read before asking":           "Ask the person only what they do not say",
+		"what a sandbox needs":            "command on its own, not joined with others",
 		"the proof after the change":      "End with the line that --applied printed",
 		"the proof of the count":          "Without that line the proposal is not ready",
 		"few decisions":                   "At most seven",

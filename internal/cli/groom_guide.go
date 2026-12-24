@@ -75,7 +75,8 @@ where things are kept
    urgent, and say what you did not check. Titles that look alike are no proof.
 5. Let {cmd} count. {cmd} groom --list > FILE writes what it can read, outside the repository. Fill
    in "result", "to" and "why" on every line, add a line for each item from a place it did not read,
-   and run {cmd} groom --count FILE until it adds up.
+   and run {cmd} groom --count FILE until it adds up. Run each {cmd} command on its own, not joined
+   with others: a sandbox can let {cmd} through only then.
 6. Show the person a proposal: what is urgent first, then the decisions. At most seven, one for a
    group, each with its size, the reason and examples, and the full list behind it. What a person
    decided or asked for is no part of a group: it gets a question of its own.
