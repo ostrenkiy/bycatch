@@ -34,6 +34,7 @@ import (
 	"fmt"
 	"path"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"time"
 )
@@ -405,6 +406,10 @@ var instructionFiles = []string{
 	"agents.md", "agents.override.md", "claude.md", "claude.local.md", "gemini.md", "skill.md", "copilot-instructions.md",
 }
 
+// shortName is the form of the second name that Windows can give a file: CLAUDE~1 opens .claude,
+// and AGENTS~1.MD opens agents.override.md, so what is checked would not be what is opened.
+var shortName = regexp.MustCompile(`~[0-9]+(\.[^.]*)?$`)
+
 // CheckPath says what is wrong with a path as the name of a file inside a repository,
 // or "" when nothing is: it has to be relative, written with forward slashes, stay
 // inside the repository and outside .git, and name a file.
@@ -433,6 +438,9 @@ func CheckPath(file string) string {
 			return "which is not a plain path"
 		case ".git":
 			return "which lies inside .git"
+		}
+		if shortName.MatchString(part) {
+			return "which has a part like NAME~1, the short form that Windows keeps of another name: write the name in full"
 		}
 	}
 	return ""
