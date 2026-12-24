@@ -3,8 +3,8 @@
 # It holds no key. Whatever goes wrong here, the session starts all the same.
 # The version of tq and the checksum of its download for Linux (amd64), both from
 # https://github.com/ostrenkiy/homebrew-tap/releases
-v=v0.2.0
-sum=3c4b36ed770d053042bd78fbeb7fbb07ca3dd3346a0a9d07f426f1ca67021f8c
+v=v0.3.0
+sum=2bfbc161a219b5ebc0ce06b172c5c77907f4e2491bbd8bb2288d0b149c3c4ab7
 
 # Joined with &&, so that nothing is installed that is not the download the checksum is for.
 # (Bash takes no notice of "set -e" in front of "||".)
