@@ -468,7 +468,7 @@ func (l *Loop) Send(ctx context.Context, id int64, a SendArgs) (Result, error) {
 		if place == "" {
 			place = "its place"
 		}
-		return Result{}, api.Errorf(api.CodeUsage, "a %s has no adapter yet: nothing here writes it for you", k.Name).
+		return Result{}, api.Errorf(api.CodeUsage, "%s has no adapter yet: nothing here writes it for you", home.WithArticle(k.Name)).
 			Hint("put it in %s yourself, then record where it went: %s", place, brand.Cmd("sort", it.Ref, "--placed", "PATH", "--owner", "NAME"))
 	}
 
@@ -510,9 +510,9 @@ func (l *Loop) failed(ctx context.Context, it buffer.Item, k rules.Kind, e *home
 
 	var out *api.Error
 	if e.Cause == home.Unreachable {
-		out = api.Errorf(api.CodeUnavailable, "the home of a %s could not be reached: %s; %s stays in the buffer, marked as failed to send", k.Name, msg, it.Ref)
+		out = api.Errorf(api.CodeUnavailable, "the home of %s could not be reached: %s; %s stays in the buffer, marked as failed to send", home.WithArticle(k.Name), msg, it.Ref)
 	} else {
-		out = api.Errorf(api.CodeConflict, "the home of a %s did not take %s: %s; it stays in the buffer", k.Name, it.Ref, msg)
+		out = api.Errorf(api.CodeConflict, "the home of %s did not take %s: %s; it stays in the buffer", home.WithArticle(k.Name), it.Ref, msg)
 	}
 	for _, hint := range e.Hints {
 		out.Hint("%s", flat(hint))
@@ -560,7 +560,7 @@ func (l *Loop) Placed(ctx context.Context, id int64, where string, a SendArgs) (
 		return Result{}, err
 	}
 	if k.Home == rules.HomeBuffer {
-		return Result{}, api.Errorf(api.CodeUsage, "a %s is placed nowhere: it waits in the buffer until a person answers it", k.Name).
+		return Result{}, api.Errorf(api.CodeUsage, "%s is placed nowhere: it waits in the buffer until a person answers it", home.WithArticle(k.Name)).
 			Hint("a person answers it with %s", brand.Cmd("sort", it.Ref, "--answer", `"..."`))
 	}
 	if parts := home.Missing(l.item(it, k, a.Date)); len(parts) > 0 {
