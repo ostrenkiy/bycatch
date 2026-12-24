@@ -901,7 +901,7 @@ session-start hook.
 | Target | What it does |
 | --- | --- |
 | `make build` | the binary for this machine, in `bin/` |
-| `make unit` | unit tests in `internal/` |
+| `make unit` | unit tests in `internal/`, and those of the downloads in `release/` |
 | `make scenario` | the seven acceptance scenarios and the concurrency test, each in local mode and through `tq serve`, and the nine scenarios of the loop |
 | `make test` | `vet`, `fmt`, `unit` and `scenario`: everything except the benchmark |
 | `make eval` | the duplicate-check eval |
@@ -917,8 +917,7 @@ with `-short` the benchmark is skipped.
 On Windows there is no `make`: run the `go` commands the targets stand for, with
 `CGO_ENABLED=0`, for example `go test ./internal/... -count=1` and
 `go test ./test/scenario/... -count=1`. `.github/workflows/test.yml` runs `vet`, the format
-check and both of those on Linux and on Windows for every pull request, and on macOS too once a change
-is on `main` and for releases. The timing tests
+check and both of those on Linux and on Windows for every pull request. The timing tests
 hold medians set on a developer's laptop; on a slower machine `TQ_TEST_TIMING_FACTOR=2`
 (any whole number) widens them by that factor.
 

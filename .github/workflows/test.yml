@@ -1,24 +1,17 @@
 # The whole suite on Linux and on Windows, for every pull request and for main.
-# macOS costs about ten times as much a minute as Linux, so it runs once a change is on main,
-# and for releases: release.yml calls this file.
+# macOS is where tq is developed and is not run here.
 name: test
 
 on:
   push:
     branches: [main]
   pull_request:
-  workflow_call:
-    inputs:
-      systems:
-        description: the runners to use, as a JSON list
-        type: string
-        required: true
 
 permissions:
   contents: read
 
 concurrency:
-  group: test-${{ github.workflow }}-${{ github.ref }}
+  group: test-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -29,7 +22,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(inputs.systems || (github.event_name == 'push' && '["ubuntu-latest", "windows-latest", "macos-latest"]') || '["ubuntu-latest", "windows-latest"]') }}
+        os: [ubuntu-latest, windows-latest]
     env:
       CGO_ENABLED: "0"
       # The timing tests hold medians that were set on a developer's laptop. A shared
@@ -61,7 +54,7 @@ jobs:
       # Go ends a package's tests after ten minutes unless told otherwise. The ranker's
       # tests take two and a half on a developer's machine, and a runner is slower.
       - name: Unit tests
-        run: go test ./internal/... ./release/... -count=1 -timeout 20m
+        run: go test ./internal/... -count=1 -timeout 20m
       # Before the time zone was set above, runs on windows-latest took from five to more than
       # Go's ten minutes. On ubuntu-latest they take under two.
       - name: Scenario tests

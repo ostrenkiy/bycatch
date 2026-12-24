@@ -1125,10 +1125,8 @@ while building:
   leaves a working tq in place.
 - **It does not copy the inbox.** The guide says how, because an older tq refuses an inbox that a newer
   one has opened, and a copy made while sessions run might not be whole.
-- **macOS in the tests runs on `main` and for releases, not for every pull request**: a minute there
-  costs about ten times one on Linux.
-- **A tag publishes a release in this repository.** It is as private as the repository is, and would
-  become public with it.
+- **The downloads are made on a developer's machine, by one command.** While they are sent by hand,
+  a workflow that builds them would only cost minutes on GitHub.
 
 ## Dependencies
 
