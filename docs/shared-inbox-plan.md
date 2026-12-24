@@ -7,10 +7,9 @@ below are the agent's, unless a line says otherwise.
 
 ## Status
 
-Nothing is built. Step 1 is designed here and waits for the fix of
-[issue 14](https://github.com/ostrenkiy/tq/issues/14), which changes the same contract and the same
-file. This repository keeps its local inbox until the trial ends, about 2027-01-05: build and test
-in scratch repositories, with `TQ_DATA_DIR` in a scratch folder.
+Step 1 is being built, on top of the fix of [issue 14](https://github.com/ostrenkiy/tq/issues/14),
+which was merged on 2026-12-24. This repository keeps its local inbox until the trial ends, about
+2027-01-05: build and test in scratch repositories, with `TQ_DATA_DIR` in a scratch folder.
 
 ## For every home, not for this repository
 
@@ -87,22 +86,10 @@ ALTER TABLE item ADD COLUMN held_until INTEGER;
 CREATE UNIQUE INDEX item_note_key ON item(note_key) WHERE note_key <> '';
 ```
 
-An upgrade does not exist yet: `internal/store` refuses a file of any other version. Agreed with the
-work on issue 14 on 2026-12-24, as a plan and not yet as code:
-
-- That fix builds the upgrade: an ordered list of steps, one for each version, run in the one write
-  transaction in which `migrate` reads the version again, so that two processes opening an old file
-  upgrade it once.
-- Its own step is version 2, a new table for kept copies. **This step is version 3**, also when both
-  are merged before a build is installed: a development build may have made a version 2 file by
-  then, which would never get these columns.
-- Bringing an item back uses its row and its id again, so `note_key` survives. The test for that
-  belongs to this step.
-- The kept copies sit behind the `Buffer` contract, so that a server can provide them too.
-- `tq.db` stays at version 1, and a file from a newer version is still refused.
-
-The owner chose on 2026-12-24 that tq keeps such copies and restores lost entries, so version 2 is
-taken.
+The upgrade itself came with the fix of issue 14: an ordered list of steps in `internal/store`, one
+for each version, run in one write transaction. Version 2 is the table of kept copies. **This step
+is version 3**, one more entry in that list. Bringing an item back uses its row and its id again, so
+`note_key` survives; the test for that belongs to this step. `tq.db` stays at version 1.
 
 An older `tq` cannot open an upgraded file, so the owner is asked before a new build is installed on
 a computer with a real inbox.
