@@ -6,6 +6,8 @@ has to be there before the version is tagged.
 ## Unreleased
 
 - When Codex keeps a command of tq in its sandbox, the error says how to go on.
+- The guide has a part for agents, so that Claude Code or Codex can install tq and set it up for you.
+- The installer for Windows says what is left to do when it may not change the PATH.
 
 ## v0.1.0 (2026-12-24)
 

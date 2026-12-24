@@ -72,19 +72,25 @@ else { Write-Host "tq is updated from $old to $now in $Dir." }
 if (-not $NoPath) {
     # Read and written as it stands: the usual call would replace entries such as
     # %USERPROFILE%\bin by what they mean today.
-    $key = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Environment', $true)
-    $mine = [string]$key.GetValue('Path', '', 'DoNotExpandEnvironmentNames')
-    $machine = [string][Environment]::GetEnvironmentVariable('Path', 'Machine')
-    if (-not (Test-InPath $mine $Dir) -and -not (Test-InPath $machine $Dir)) {
-        $all = $mine.TrimEnd(';')
-        if ($all) { $all += ';' }
-        $key.SetValue('Path', $all + $Dir, 'ExpandString')
-        # Setting any variable this way tells running programs that the environment changed.
-        [Environment]::SetEnvironmentVariable('TQ_INSTALL_NOTICE', '1', 'User')
-        [Environment]::SetEnvironmentVariable('TQ_INSTALL_NOTICE', $null, 'User')
-        Write-Host "$Dir was added to your PATH. Open a new terminal, and restart Claude Code or Codex."
+    try {
+        $key = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Environment', $true)
+        $mine = [string]$key.GetValue('Path', '', 'DoNotExpandEnvironmentNames')
+        $machine = [string][Environment]::GetEnvironmentVariable('Path', 'Machine')
+        if (-not (Test-InPath $mine $Dir) -and -not (Test-InPath $machine $Dir)) {
+            $all = $mine.TrimEnd(';')
+            if ($all) { $all += ';' }
+            $key.SetValue('Path', $all + $Dir, 'ExpandString')
+            # Setting any variable this way tells running programs that the environment changed.
+            [Environment]::SetEnvironmentVariable('TQ_INSTALL_NOTICE', '1', 'User')
+            [Environment]::SetEnvironmentVariable('TQ_INSTALL_NOTICE', $null, 'User')
+            Write-Host "$Dir was added to your PATH. Open a new terminal, and restart Claude Code or Codex."
+        }
+        $key.Close()
     }
-    $key.Close()
+    catch {
+        # In the sandbox of an agent the registry is closed. tq is installed all the same.
+        Write-Host "One step is left: your PATH could not be changed from here. Add $Dir to it, or run this installer in a terminal of your own." -ForegroundColor Yellow
+    }
 }
 
 $first = Get-Command tq -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
