@@ -918,7 +918,8 @@ with `-short` the benchmark is skipped.
 On Windows there is no `make`: run the `go` commands the targets stand for, with
 `CGO_ENABLED=0`, for example `go test ./internal/... -count=1` and
 `go test ./test/scenario/... -count=1`. `.github/workflows/test.yml` runs `vet`, the format
-check and both of those on Linux and on Windows for every pull request. The timing tests
+check and both of those: with `-short` on Linux for a pull request and a merge, and in full on Linux,
+Windows and macOS once a week and on request. The timing tests
 hold medians set on a developer's laptop; on a slower machine `TQ_TEST_TIMING_FACTOR=2`
 (any whole number) widens them by that factor.
 
