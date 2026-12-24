@@ -70,7 +70,7 @@ func TestAnItemIsSentByOneSessionAtATime(t *testing.T) {
 }
 
 // A send that did not happen leaves the item to everybody at once, whatever stopped it: an
-// error, or a home that takes nothing from tq itself. The buffer is a file here, which does
+// error, or a home that nobody has chosen yet. The buffer is a file here, which does
 // nothing for a command that was told to stop.
 func TestASendThatStoppedLeavesTheItemFree(t *testing.T) {
 	task := SendArgs{Kind: "task", Owner: "ana", DoneWhen: "p95 under 200 ms"}
@@ -83,9 +83,6 @@ func TestASendThatStoppedLeavesTheItemFree(t *testing.T) {
 		"a part is missing": {send: func(l *Loop, id int64) (Result, error) {
 			return l.Send(ctx, id, SendArgs{Kind: "task"})
 		}},
-		"the agent is to put it there": {send: func(l *Loop, id int64) (Result, error) {
-			return l.Send(ctx, id, SendArgs{Kind: "rule", Owner: "ana"})
-		}, stays: func(r Result) bool { return r.Handoff != nil }},
 		"the kind has no home yet": {send: func(l *Loop, id int64) (Result, error) {
 			r, err := rules.Parse(rules.Preset(), "the rules file")
 			if err != nil {
@@ -122,6 +119,44 @@ func TestASendThatStoppedLeavesTheItemFree(t *testing.T) {
 		}
 		if _, err := second.Drop(ctx, it.ID); err != nil {
 			t.Errorf("%s: a drop right after: %v", what, err)
+		}
+	}
+}
+
+// An item that the agent puts into its home itself is that session's own for a while, or two
+// sessions would each make the same ticket. The session is never in its own way.
+func TestAnItemThatIsHandedOverIsOneSessions(t *testing.T) {
+	const address = "https://linear.example/T-7"
+	handed := func(t *testing.T) (w *world, own, other *Loop, id int64) {
+		w = newWorld(t)
+		own, other = w.agent(), w.as("codex", api.KindAgent, "sess-b")
+		id = w.note(own, "Run the linter before every commit").ID
+		if r, err := own.Send(ctx, id, SendArgs{Kind: "rule", Owner: "ana"}); err != nil || r.Handoff == nil {
+			t.Fatalf("the send: %+v, %v", r, err)
+		}
+		return w, own, other, id
+	}
+
+	_, own, other, id := handed(t)
+	_, err := other.Send(ctx, id, SendArgs{})
+	fails(t, err, api.CodeUnavailable, "another command or session")
+	_, err = other.Placed(ctx, id, address, SendArgs{})
+	fails(t, err, api.CodeUnavailable, "another command or session")
+	if r, err := own.Send(ctx, id, SendArgs{}); err != nil || r.Handoff == nil {
+		t.Errorf("the same session sends it once more: %+v, %v", r, err)
+	}
+	if r, err := own.Placed(ctx, id, address, SendArgs{}); err != nil || r.Item.Pointer != address {
+		t.Errorf("the session records it: %+v, %v", r, err)
+	}
+
+	for what, do := range map[string]func(l *Loop, id int64) (Result, error){
+		"drop": func(l *Loop, id int64) (Result, error) { return l.Drop(ctx, id) },
+		"done": func(l *Loop, id int64) (Result, error) { return l.Done(ctx, id) },
+		"kind": func(l *Loop, id int64) (Result, error) { return l.SetKind(ctx, id, "idea") },
+	} {
+		_, own, _, id := handed(t)
+		if _, err := do(own, id); err != nil {
+			t.Errorf("%s by the session that has the item: %v", what, err)
 		}
 	}
 }

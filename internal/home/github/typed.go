@@ -3,6 +3,7 @@ package github
 import (
 	"context"
 	"encoding/json"
+	"net/url"
 	"regexp"
 	"slices"
 	"strconv"
@@ -24,8 +25,8 @@ const clocks = time.Hour
 // whereToAdd is where a type or a field is made.
 const whereToAdd = "in the settings of the account that owns the repository, under Planning"
 
-// createTyped makes an issue that has a type, a day or both. It takes three calls, and
-// only the last of them makes something:
+// create makes an issue, with its label, its type and its day where it is to have them. It
+// takes three calls, and only the last of them makes something:
 //
 //  1. gh says which repository this directory belongs to, and on which server.
 //  2. GitHub says whether the repository has the type, the field and the label, what the
@@ -38,7 +39,7 @@ const whereToAdd = "in the settings of the account that owns the repository, und
 // and it was made after the item was noted. Not found is an issue whose title or reason
 // somebody has changed since, one behind a hundred newer ones, and one that GitHub was still
 // making when it was looked for.
-func (h *Home) createTyped(ctx context.Context, gh program, it home.Item) (home.Pointer, error) {
+func (h *Home) create(ctx context.Context, gh program, it home.Item) (home.Pointer, error) {
 	asking, cancel := context.WithTimeout(ctx, gh.timeout)
 	defer cancel()
 	server, owner, name, err := where(asking, gh)
@@ -46,6 +47,9 @@ func (h *Home) createTyped(ctx context.Context, gh program, it home.Item) (home.
 		return "", err
 	}
 	repo, err := h.ask(asking, gh, server, owner, name)
+	if err != nil && noGraphQL(err) {
+		repo, err = h.askREST(asking, gh, server, owner, name)
+	}
 	if err != nil {
 		return "", err
 	}
@@ -177,7 +181,7 @@ var repoAddress = regexp.MustCompile(`(?m)^https?://([^/\s]+)/([^/\s]+)/([^/\s]+
 // where asks gh which repository the directory belongs to. `gh api` can work out the owner
 // and the name by itself, but not the server: it goes to the person's default one, and for
 // somebody who is signed in to two that can be the wrong one. `gh browse --no-browser`
-// prints the address, and chooses among several remotes as `gh issue create` does.
+// prints the address, and chooses among several remotes as every command of gh does.
 func where(ctx context.Context, gh program) (server, owner, name string, err *home.Error) {
 	out, err := gh.call(ctx, "", "browse", "--no-browser")
 	if err != nil {
@@ -193,39 +197,52 @@ func where(ctx context.Context, gh program) (server, owner, name string, err *ho
 
 type named struct{ Name string }
 
+type issueType struct {
+	Name      string
+	IsEnabled bool
+}
+
+type dateField struct {
+	Name           string
+	FullDatabaseID json.Number
+}
+
+type fieldOf struct{ Field named }
+
+// oldIssue is an issue that is there already.
+type oldIssue struct {
+	Title, Body, URL string
+	CreatedAt        time.Time
+	IssueType        named
+	Labels           struct{ Nodes []named }
+	IssueFieldValues struct{ Nodes []fieldOf }
+}
+
 // known is what GitHub says about the repository: what it is called now, what the person may
 // do there, and the parts that were asked for.
 type known struct {
 	NameWithOwner    string
 	ViewerPermission string
 	IssueTypes       struct {
-		Nodes []struct {
-			Name      string
-			IsEnabled bool
-		}
+		Nodes []issueType
 	}
 	IssueFields struct {
-		Nodes []struct {
-			Name           string
-			FullDatabaseID json.Number
-		}
+		Nodes []dateField
 	}
+	// FieldsInUse says that IssueFields holds only the fields that the newest issues use.
+	FieldsInUse bool
+
 	Label  named
 	Labels struct{ Nodes []named }
 	Issues struct {
-		Nodes []struct {
-			Title, Body, URL string
-			CreatedAt        time.Time
-			IssueType        named
-			Labels           struct{ Nodes []named }
-			IssueFieldValues struct{ Nodes []struct{ Field named } }
-		}
+		Nodes []oldIssue
 	}
 }
 
 // ask asks GitHub, in one question, for all that has to be known before the issue is made.
-// It only reads. GraphQL is the way to ask: it gives the number of a field to whoever may
-// see the field, while REST wants a right for that which a sign-in in gh does not have.
+// It only reads. GraphQL is the way to ask: it is one call, and it gives the number of a
+// field to whoever may see the field, while REST wants a right for that which a sign-in in gh
+// does not have.
 func (h *Home) ask(ctx context.Context, gh program, server, owner, name string) (known, *home.Error) {
 	args := []string{"api", "graphql", "--hostname", server, "-f", "owner=" + owner, "-f", "name=" + name}
 	takes := "$owner: String!, $name: String!"
@@ -262,13 +279,114 @@ func (h *Home) ask(ctx context.Context, gh program, server, owner, name string) 
 	return answer.Data.Repository, nil
 }
 
+// noGraphQL reports whether an error is the refusal of whoever stands between gh and GitHub
+// to pass GraphQL on. The proxy of Claude's cloud sessions does that, and lets REST through.
+func noGraphQL(e *home.Error) bool {
+	return strings.Contains(e.Message, "GraphQL is not available")
+}
+
+// askREST is ask where GraphQL is refused. It takes a call for each part. What it cannot find
+// out is the number of a field that none of the newest issues uses.
+func (h *Home) askREST(ctx context.Context, gh program, server, owner, name string) (known, *home.Error) {
+	at := "repos/" + owner + "/" + name
+	// get reads one part. found is false where GitHub says that there is none.
+	get := func(path string, into any) (found bool, err *home.Error) {
+		out, err := gh.call(ctx, "", "api", "--hostname", server, at+path)
+		if err != nil {
+			if out.cut == nil && contains(out.stderr, "HTTP 404") {
+				return false, nil
+			}
+			return false, err
+		}
+		if json.Unmarshal([]byte(out.stdout), into) != nil {
+			return false, home.Unreached("GitHub's answer about the repository could not be read")
+		}
+		return true, nil
+	}
+
+	var about struct {
+		FullName    string `json:"full_name"`
+		Permissions *struct{ Push, Maintain, Admin bool }
+	}
+	found, err := get("", &about)
+	if err != nil {
+		return known{}, err
+	}
+	if !found || about.FullName == "" {
+		return known{}, home.Unreached("GitHub does not show the repository %s/%s to this sign-in", owner, name).
+			Hint("a cloud session reaches only the repositories that were added to it")
+	}
+	repo := known{NameWithOwner: about.FullName, FieldsInUse: true}
+	at = "repos/" + about.FullName
+	if p := about.Permissions; p != nil {
+		repo.ViewerPermission = "READ"
+		if p.Push || p.Maintain || p.Admin {
+			repo.ViewerPermission = "WRITE"
+		}
+	}
+	if h.Label != "" {
+		if _, err := get("/labels/"+url.PathEscape(h.Label), &repo.Label); err != nil {
+			return known{}, err
+		}
+	}
+	if h.Type != "" {
+		var types []struct {
+			Name    string
+			Enabled bool `json:"is_enabled"`
+		}
+		if _, err := get("/issue-types", &types); err != nil {
+			return known{}, err
+		}
+		for _, t := range types {
+			repo.IssueTypes.Nodes = append(repo.IssueTypes.Nodes, issueType{t.Name, t.Enabled})
+		}
+	}
+	// Pull requests are among them, and are no issues.
+	var newest []struct {
+		Title, Body string
+		URL         string    `json:"html_url"`
+		Created     time.Time `json:"created_at"`
+		Type        named
+		Labels      []named
+		Fields      []struct {
+			ID   json.Number `json:"issue_field_id"`
+			Name string      `json:"issue_field_name"`
+			Data string      `json:"data_type"`
+		} `json:"issue_field_values"`
+		PullRequest *struct{} `json:"pull_request"`
+	}
+	if _, err := get("/issues?state=all&sort=created&direction=desc&per_page=100", &newest); err != nil {
+		return known{}, err
+	}
+	for _, is := range newest {
+		if is.PullRequest != nil {
+			continue
+		}
+		old := oldIssue{Title: is.Title, Body: is.Body, URL: is.URL, CreatedAt: is.Created, IssueType: is.Type}
+		old.Labels.Nodes = is.Labels
+		for _, f := range is.Fields {
+			if f.Data != "date" {
+				continue
+			}
+			old.IssueFieldValues.Nodes = append(old.IssueFieldValues.Nodes, fieldOf{named{f.Name}})
+			repo.IssueFields.Nodes = append(repo.IssueFields.Nodes, dateField{f.Name, f.ID})
+		}
+		repo.Issues.Nodes = append(repo.Issues.Nodes, old)
+	}
+	return repo, nil
+}
+
 // fill makes the issue of an item, with its label, its type and its day, each as the
 // repository knows it. What the repository does not have is refused, all of it at once.
 func (h *Home) fill(it home.Item, repo known) (newIssue, *home.Error) {
+	extras := h.Type != "" || h.LookAgain > 0 || h.Label != ""
 	switch repo.ViewerPermission {
 	case "WRITE", "MAINTAIN", "ADMIN":
 	case "": // GitHub does not say. Its answer to the last call shows what it left out.
 	default:
+		if !extras {
+			break // whoever may read can make a plain issue
+		}
 		return newIssue{}, home.Refuse("gh is signed in as somebody without write access to %s, and GitHub would leave out the issue's type, day and label without a word", repo.NameWithOwner).
 			Hint("somebody with write access can send it; or make the issue by hand and record its address with --placed")
 	}
@@ -311,6 +429,10 @@ func (h *Home) fill(it home.Item, repo known) (newIssue, *home.Error) {
 				day := it.Date.UTC().AddDate(0, 0, h.LookAgain).Format(time.DateOnly)
 				issue.Fields = []fieldValue{{ID: f.FullDatabaseID, Value: day}}
 			}
+		}
+		if issue.Fields == nil && repo.FieldsInUse && len(lacks) == 0 {
+			return newIssue{}, home.Unreached("GitHub does not say here which number the date field %q has, because none of the repository's 100 newest issues uses it", DayField).
+				Hint("send the item from a computer outside the cloud, or have a person give one issue a day in that field; then it can be sent from here too")
 		}
 		if issue.Fields == nil {
 			lacks = append(lacks, `no date field "`+DayField+`"`)
@@ -365,9 +487,9 @@ func shown(text string) string {
 
 func caret(r rune) string { return "^" + string(r&0x1f+'@') }
 
-// call runs `gh` once for an issue with a type or a day and says what a failure means. `gh
-// api` tells more than `gh issue create`: the status of GitHub's answer, as in "gh: Validation
-// Failed (HTTP 422)", and the answer itself, which says what was wrong with which part.
+// call runs `gh` once and says what a failure means. `gh api` tells the status of GitHub's
+// answer, as in "gh: Validation Failed (HTTP 422)", and the answer itself, which says what
+// was wrong with which part.
 func (p program) call(ctx context.Context, stdin string, args ...string) (output, *home.Error) {
 	out := p.run(ctx, stdin, args...)
 	if out.failed == nil {
@@ -389,7 +511,7 @@ func (p program) call(ctx context.Context, stdin string, args ...string) (output
 		return out, home.Refuse("this GitHub server knows no types or no fields of an issue: %s", said).
 			Hint("take `type` and `look_again` out of the rules file")
 	}
-	return out, failure(out.failed, stderr, "")
+	return out, failure(out.failed, stderr)
 }
 
 // details is what GitHub's answer to a failed call says beyond its one-line message: what was

@@ -22,7 +22,7 @@ func TestLoopItemAndChangeNameEachOther(t *testing.T) {
 		at   string   // where the agent puts the item, for a tool without an adapter
 		says []string // what the answer says
 	}{
-		"GitHub Issues":         {"github", "", []string{`says "Closes #1", in its commit message`, "description", backByItself}},
+		"GitHub Issues":         {"github", "", []string{`says "Closes #3", in its commit message`, "description", backByItself}},
 		"a tracker, no adapter": {"Linear, team Web", "https://linear.app/acme/issue/ENG-12/login", []string{`says "Fixes ENG-12"`, "title", backByItself}},
 		"a tool nobody foresaw": {"the wall in room 4", "https://wall.example.com/cards/77", []string{`says "https://wall.example.com/cards/77"`, backByHand}},
 		"a file":                {"docs/tasks.md", "", []string{"ends the entry in the same commit"}},

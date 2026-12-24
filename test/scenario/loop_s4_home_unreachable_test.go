@@ -1,7 +1,6 @@
 package scenario
 
 import (
-	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -68,15 +67,9 @@ func TestLoopS4HomeUnreachable(t *testing.T) {
 		t.Errorf("the next brief does not say that the send failed:\n%s\nwant the line\n%s", brief, line)
 	}
 	gh.send(b, "sort", id, "--send").OK()
-	var issues []loopGhCall
-	for _, c := range gh.calls() {
-		if c.URL != "" {
-			issues = append(issues, c)
-		}
-	}
 	body := loopWhy + "\n\n**Done when**\n\n50 runs pass\n\nOwner: ana · sorted " + loopDay(w) + " · kind: task\n"
-	if len(issues) != 1 || !slices.Contains(issues[0].Args, "--title=Fix the flaky login test") || !slices.Contains(issues[0].Args, "--body="+body) {
-		t.Errorf("the issues that were made: %q\nwant one, with the body %q", issues, body)
+	if _, texts := gh.made(); len(texts) != 1 || texts[0] != [2]string{"Fix the flaky login test", body} {
+		t.Errorf("the issues that were made: %q\nwant one, with the body %q", texts, body)
 	}
 	if s := loopState(t, b); len(s.Unsorted) != 0 {
 		t.Errorf("the buffer after the send that worked: %+v", s.Unsorted)

@@ -731,11 +731,11 @@ pre-pass runs before pflag:
   query cells and error messages are written by other sessions and people, or come from a
   server, so in text mode everything passes through one sanitising writer: a newline and a
   tab pass, every other non-printable rune (control characters, escape sequences, bidi and
-  zero-width format characters, the zero-width joiner, invisible code points reserved by
-  Unicode, invalid UTF-8) is printed in escaped form (`\x1b`, `‮`). Variation selectors
+  zero-width format characters, the zero-width joiner, every character that Unicode says is
+  drawn as nothing, the Hangul fillers included, invalid UTF-8) is printed in escaped form (`\x1b`, `‮`). Variation selectors
   carry no hidden text: only U+FE0E and U+FE0F pass, and only behind a code point with a
   registered presentation sequence or as the middle of a keycap sequence; every other one
-  is escaped. Fields that are one line by definition are also flattened to one line. JSON
+  is escaped. A Hangul vowel or final passes only as part of a syllable. Fields that are one line by definition are also flattened to one line. JSON
   output escapes the same runes inside strings. A terminal therefore never receives an
   escape sequence that a task title carried. Titles are cut to 80 characters by printed
   width, so an escape counts for what it prints.
@@ -854,9 +854,9 @@ an error is reported as not coming from a tq server. An unreachable server is
   `Host` header that is not a loopback name, so a web page cannot drive a local server. A
   reverse proxy in front of a loopback server must therefore send the `Host` of the address
   it forwards to; the refusal's hints say so.
-- **The inbox of leftovers** (section 11) is served beside the tracker, from the same data
+- **The inbox of leftovers** (section 11) is shared only by `tq serve --inbox`, from the same data
   directory: one operation for each call of the buffer contract, `inbox_add` to `inbox_ends`
-  (`internal/inbox`). No command uses it yet. An error of the contract, such as "sorted before", is
+  (`internal/inbox`). Without the flag they are `refused`. An error of the contract, such as "sorted before", is
   a 200 with a `problem` and the item, so nothing of it is lost on the way. An argument that the
   server does not know is refused, because an old server must not pass over a newer guard. Texts
   and times are bounded, and a reservation to an hour. Only `inbox_add` makes a directory. The
@@ -1140,23 +1140,23 @@ $ tq sort B-2 --send --owner ana
 
 The loop does not go through the client or the core. `add` and `sort` branch off in the command
 line before a client is asked, `prime` and `hook` read the buffer beside the tracker's operation,
-and `internal/loop` holds what they share. The buffer never reaches a server, the tracker's
+and `internal/loop` holds what they share. With a server the buffer is the one there ("An inbox on a server", below), the tracker's
 store keeps schema version 1, and no operation of sections 3 to 6 knows of the loop.
 
 ### The switch
 
 A repository is on the loop while `.tq.rules.toml` lies beside its project file. Anything of
 that name counts, a file that cannot be read included: `add`, `sort` and `prime` then stop with
-the reason, and nothing falls back to the tracker. With `TQ_SERVER` set the loop is off: `add`
-goes to the server and `sort` says that there is no buffer.
+the reason, and nothing falls back to the tracker. With `TQ_SERVER` set the buffer is the one on
+that server, and a repository without the file keeps the tracker there.
 
 A new repository goes on the loop with a plain `tq init`, which writes the rules file from the
 preset. New means that neither the rules file nor the project file is there. A project file
 alone, written by init or by hand, says that the repository uses the tracker; `init` leaves
 that as it is and says so, and `--loop` writes the rules file there. `--tracker` gives a new
 repository the tracker, does nothing more in one that has it, and is refused with `conflict`
-where the rules file is. `--loop` with `--tracker` is a `usage` error. While the loop is off
-with `TQ_SERVER` set, a new repository gets the tracker there. The command line decides this
+where the rules file is. `--loop` with `--tracker` is a `usage` error. With `TQ_SERVER` set the
+same holds, and init adds that the server has to share the inbox. The command line decides this
 (`initInstall`); package `setup` writes the rules file only when `Options.Loop` says so, and
 never rewrites one that is there. In a repository that has the file, `init`, with or without
 `--loop`, departs from the table in section 9 in three things:
@@ -1316,13 +1316,33 @@ at version 1.
   answers a key it has with the item it made, also when that was sorted since. The client of a
   server sends a note again when the answer was lost.
 - **An item is sent by one command at a time.** A send reserves the item before it writes to the
-  home, for two minutes at most, and frees it when it stops. Meanwhile any other change of the item
+  home, for two minutes at most, and frees it when it stops. An item that is handed to the agent
+  stays reserved for that session for 15 minutes. Meanwhile any other change of the item
   is `unavailable` (1) and changes nothing. A reservation that ran out blocks nobody. The clock of
   the buffer's machine decides, never a caller's.
 - **A session that ends** leaves one record: its id, the actor, the reason and how many of its
   items were still in the buffer. No command prints these records yet.
 
 `tq export` does not include the buffer.
+
+### An inbox on a server
+
+With `TQ_SERVER` and `TQ_TOKEN` set, `add`, `sort`, `prime` and the hooks use the buffer of a server
+that was started with `tq serve --inbox`. The server only holds the items: a session still sends
+them home itself. A server that does not share the inbox, or is too old for it, is an error, and
+nothing falls back to the tracker or to the file of this machine.
+
+Three things lie on the machine, in `<data dir>/<project>/shared/<hash of the address>`:
+
+- **Notes that did not reach the server.** `add` tries for up to 15 seconds, then keeps the note,
+  says so and exits 0. The next command that gets through sends it first. Its key keeps it one item.
+  A note that the server refuses is an error at once.
+- **Which sessions noted something they were not asked about.** The end of a turn contacts the
+  server only for those.
+- **What is remembered of an entry in a file**, for 60 days. The server gets a random mark in place
+  of it. Only the machine that wrote the entry can judge it: on another one the file is missing,
+  and the item would come back as lost. It also says which files to open, and that must not come
+  from a server, where everybody with a key can write.
 
 ### Homes
 
@@ -1342,21 +1362,22 @@ is reached by the agent (`home = "agent"`), so tq holds no credentials and calls
   target is a `.md` or `.markdown` file, not hidden and not an instruction file such as
   `AGENTS.md`, and nothing is written through a symbolic link. The rest of the file, its line
   endings included, stays as it is. A lock file beside the target keeps two writers apart.
-- **GitHub Issues** (`internal/home/github`) runs `gh issue create` in the repository, without a
-  shell and with 30 seconds to answer, and returns the address of the issue. The person's own
+- **GitHub Issues** (`internal/home/github`) runs `gh` in the repository, without a shell, and
+  returns the address of the issue. The person's own
   sign-in in `gh` decides what can be reached; tq holds no credentials. The owner stands in the
   issue's text and is not made its assignee.
 
-  An issue with a type or a day is made another way, because `gh issue create` knows no fields and
-  looks a type up only when the issue has been made. It takes three calls, and only the last one
-  makes something:
+  Every issue takes three calls, and only the last one makes something:
 
   1. `gh browse --no-browser` says which repository this is and on which server. `gh api` would work
      out the repository by itself, but it goes to the person's default server.
   2. `gh api graphql` asks GitHub what the repository has: the type, the field with its number, the
      label, what the person may do there, and the 100 newest issues. Whatever is missing is refused
-     here, in one message. So is a person without write access, because GitHub would leave out the
-     type, the day and the label and not say so.
+     here, in one message. So is a person without write access where the issue is to have a type, a
+     day or a label, because GitHub would leave those out and not say so.
+     Claude's cloud sessions refuse GraphQL. The same questions go out over REST there, one call for
+     each part. One thing cannot be found out that way: the number of the date field while none of
+     the 100 newest issues uses it. The send then fails, and the item stays.
   3. `gh api --method POST repos/OWNER/NAME/issues` makes the issue with everything on it, under the
      name the repository has now. If GitHub's answer shows that it left something out all the same,
      the send fails and names the issue.
@@ -1403,7 +1424,8 @@ its places, and adds the line. A detail that is there already is not added twice
   takes a description only as a whole and cannot be told "unless it changed", but it keeps all
   versions in their order. So after a write the adapter looks at the version before its own. If that
   is not the one it had read, somebody was faster, and what they wrote is put back together with the
-  detail. Where a person's change was written over and somebody wrote again since, the command fails
+  detail. The versions come by GraphQL alone. Where that is refused, as in Claude's cloud sessions,
+  nothing is written: the answer says to add the line by hand and record it. Where a person's change was written over and somebody wrote again since, the command fails
   and says which issue to look at.
 - **Anything else** is the agent's to write. `--under` prints the line and where it belongs, and
   `--placed ADDRESS --detail` records it, without an owner or a kind. An address of the web without a
