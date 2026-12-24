@@ -20,7 +20,6 @@ matters. The steps of the task in hand stay in the session's own to-do tool.
 
 The harness asks once, at the end of a turn. `tq sort ID` shows entries worded like an
 item; most that are about the same are worded otherwise, so search the homes as well:
-
 - `tq sort ID --done` when doing it took less than writing it up.
 - `tq sort ID --send --kind KIND --owner NAME` if somebody would act or decide differently
   because of it. The owner is the person who answers for it, usually whoever asked for it.
