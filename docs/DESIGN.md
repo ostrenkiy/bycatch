@@ -645,7 +645,7 @@ also accepted before it. Every command takes `--json` and `--help`. List command
 | `init` | `[--project NAME] [--only claude\|codex\|project] [--no-allow] [--join] [--loop] [--tracker] [--home KIND=HOME]… [--tasks HOME] [--decisions HOME] [--remove]` |
 | `prime` | `[--limit N] [--max-tokens N]` |
 | `add` | `TITLE [--why TEXT] [--done-when TEXT]… [--priority 0-3] [--parent T] [--blocks T]… [--blocked-by T]… [--label L]… [--path P]… [--keyword K]… [--for PERSON] [--while T] [--new] [--dup-of T] [--related T]… [--kind K]` |
-| `sort` | `[B] [--done \| --drop \| --send \| --placed PATH \| --answer TEXT] [--kind K] [--owner NAME] [--to DOC] [--done-when TEXT] [--date DAY]` |
+| `sort` | `[B] [--done \| --drop \| --send \| --placed PATH \| --answer TEXT \| --undo] [--kind K] [--owner NAME] [--to DOC] [--done-when TEXT] [--date DAY]` |
 | `claim` | `T \| --next [--label L]… [--ttl DURATION] [--self-check] [--max-tokens N]` |
 | `show` | `ID [--max-tokens N] [--notes N\|all]` |
 | `note` | `[T] TEXT [--progress \| --handoff \| --decision \| --problem \| --lesson decision\|gotcha\|howto] [--keyword K]… [--label L]… [--path P]… [--supersedes L]` |
@@ -1122,6 +1122,7 @@ $ tq sort B-1 --send --kind task --owner ana --done-when "go test -count=50 ./au
 + B-1 sent to https://github.com/acme/webapp/issues/12
 $ tq sort B-2 --send --owner ana
 + B-2 sent to docs/decisions.md:3
+  commit docs/decisions.md with the work it belongs to: until then only this working tree has the entry
 ```
 
 (In this repository tasks were set to go to GitHub Issues and decisions to a file. A stand-in for
@@ -1214,7 +1215,8 @@ the fourth depends on the people, and the last three say how to treat the home.
    the code, or by loading itself into a session.
 3. **One copy for everybody, or one with every branch?**
 4. **Who can read it?**
-5. **When is it safe?** On arrival; later, and tq can check; or tq cannot check.
+5. **When is it safe?** On arrival; later, and tq can check; or tq cannot check. The words are those
+   of "When an item is safe", below, by which the loop keeps its copies.
 6. **What can a program ask it later?**
 7. **Can two branches or two people add at the same moment** without a conflict?
 
@@ -1244,7 +1246,7 @@ So tasks fit a tracker and neither a file nor a wiki; ideas fit a tracker or a w
 facts fit files, are fair in a wiki, and do badly in a tracker, where a closed issue looks over.
 `internal/advise` holds the rows that `init` advises on: a tracker, a wiki, a file and a folder,
 against tasks, ideas, decisions and facts. Another question is another field of `Offer`. When an
-item is safe is written down here and not acted on yet (issue 14).
+item is safe is the `Safety` of `internal/home`, which each adapter answers for itself.
 
 ### Choosing the homes
 
@@ -1278,12 +1280,20 @@ item is safe is written down here and not acted on yet (issue 14).
 version of its own, is opened with the settings of section 2 and is held to the record of
 attached repositories. Only `add` creates it; every other call finds a missing buffer empty.
 
+Version 1 of the schema is `schema.sql`, and each later version is a step of its own,
+`upgrade_N.sql`. The first command of a newer tq that opens an older buffer takes it through the
+steps it lacks, all in one transaction, and a new buffer goes through the same steps. An older tq
+refuses a newer buffer and says that nothing is wrong with the file. `tq.db` has no steps and stays
+at version 1.
+
 - **An item** has an id `B-n`, a title of one line, a reason, who noted it and when, and,
   once somebody said so, its kind, owner, done-when and doc. The title holds at most 200
   characters, the reason 4,000.
 - **An item is sorted once**: `done`, `sent`, `placed` or `dropped`. Sorting takes its text away
   and keeps the kind, the owner, the outcome, the pointer and the times. The same outcome again
   changes nothing; another one is a `conflict`.
+- **A copy of the text is kept for up to 14 days** where the sort may turn out wrong ("When an item
+  is safe", below). It lies in a table of its own, and erasing it leaves the item's row.
 - **A session that ends** leaves one record: its id, the actor, the reason and how many of its
   items were still in the buffer. No command prints these records yet.
 
@@ -1338,6 +1348,58 @@ is reached by the agent (`home = "agent"`), so tq holds no credentials and calls
   still making. Two leftovers that were noted with the same title and the same reason before the
   first of them was sent are taken for one.
 
+### When an item is safe
+
+A home says of itself when an item is safe in it (`Safety`), and the loop goes by that answer and
+never by which home it is:
+
+| Answer | What it means | What tq does with its copy |
+| --- | --- | --- |
+| `OnArrival` | nothing that happens on this machine loses the item: GitHub Issues | keeps none |
+| `Later` | something has to happen first, and the home can say what became of the item: a Markdown file, until the entry is committed | keeps it up to 14 days, and brings the item back when it got lost |
+| `Unknown` | the home cannot tell | keeps it 14 days, and never brings the item back by itself |
+
+A home that answers `Later` also says, after a send, what makes the item safe; `sort --send` prints
+that as a second line, and `--json` has it as `next`. It is asked about its items (`Look`) before
+every brief and every list, and a command about one item asks about that one. The `stop` hook does
+not ask. There are five answers:
+
+| The home says | What happens |
+| --- | --- |
+| it is there for good | the copy is erased |
+| it is there, and can still get lost | the copy stays until its 14 days are over |
+| it is gone | the item is in the buffer again, with its text and under its id |
+| it is not to be found, but may be on its way | the same, unless it turns up within `age_limit` (3 days), or by the end of the 14 days if that is sooner |
+| it cannot tell | nothing, until the 14 days are over and the copy goes |
+
+An item that came back is marked `came back` in the brief, and `tq sort` says where it had been
+sent. Sending it again needs nothing said again. If the entry turns up after all, the item leaves
+the buffer by itself, so that it is not sent twice.
+
+**How the Markdown home knows** (`internal/home/watch`). With the send it remembers the working tree,
+the branch, the commit it stood on, and the first line of the entry. Git's files are read and git is
+never run, so a commit cannot be looked into; what can be told is this:
+
+- The entry stands in another working tree of the repository. Only a commit carries it there, so it is
+  safe. This holds after a squash too, since the text is looked for and not a commit.
+- It stands where it was written, committed or not.
+- It is in no working tree, and nothing was committed since the send: the branch has not moved, HEAD's
+  log shows no commit, and no branch made since has gone on from there. Then it is gone.
+- It is in no working tree, but something may have been committed. It can be on a branch that is not
+  merged, or not pulled here.
+- The directory, the repository or the disk cannot be reached, or the worktree is locked, which is
+  what Git asks for on a disk that comes and goes. Then it cannot tell.
+
+**What the agent puts into a home itself** (`home = "agent"`) is `--placed`, whatever the home is. A
+tracker is safe on arrival, but tq did not see the item arrive and knows only the address it was
+told: so it keeps its copy for 14 days, never brings the item back by itself, and `--undo` does.
+An item whose kind has no home yet was not sent, so it is neither safe nor lost: it is in the buffer.
+
+What `--done`, `--drop` and `--placed` take out is kept for 14 days as well, and `--undo` brings it
+back. A sent item is not undone, because its home would keep it. An item that was placed in a file
+of the repository also comes back by itself when that file got lost, by the same rules; only the file
+is known, not what the agent wrote into it.
+
 ### `tq add` and `tq sort`
 
 `add` takes a title and `--why`, both needed, and `--kind` and `--done-when`. The flags that
@@ -1359,6 +1421,7 @@ shows that item. One flag says how the item leaves:
 | `--send` | sends it to the home of its kind; takes `--kind`, `--owner`, `--done-when`, `--to`, `--date` |
 | `--placed PATH` | records where the agent put it, whatever its kind but a question; takes `--kind`, `--owner`, `--done-when`, `--date`; the owner is needed, and a done-when where the kind needs one; a path that looks like a file of the repository has to exist |
 | `--answer TEXT` | a person's answer to a question; an agent adds `--owner NAME`. The item is a leftover again, with the answer on it and no kind, and is asked about once more |
+| `--undo` | brings back what `--done`, `--drop` or `--placed` took out, for 14 days, with its text and under its id |
 | `--kind K` alone | sets the kind without sorting |
 
 **What waits for a person leaves only with a person's word.** An agent that would end the waiting

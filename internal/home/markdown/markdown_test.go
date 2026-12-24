@@ -99,6 +99,11 @@ func TestHoldsToTheContract(t *testing.T) {
 			Item:    decision,
 			Read:    func(t *testing.T, h home.Home, p home.Pointer) string { return entryAt(t, h.(*Home).Root, p) },
 			Entries: func(t *testing.T, h home.Home) int { return entries(t, h.(*Home).Root) },
+			Lose: func(t *testing.T, h home.Home, p home.Pointer) {
+				root := h.(*Home).Root
+				file, _, _ := strings.Cut(string(p), ":")
+				put(t, root, file, strings.Replace(get(t, root, file), entryAt(t, root, p), "", 1))
+			},
 		})
 	})
 	t.Run("a home whose items name their doc", func(t *testing.T) {
@@ -111,6 +116,11 @@ func TestHoldsToTheContract(t *testing.T) {
 			Item:    fact,
 			Read:    func(t *testing.T, h home.Home, p home.Pointer) string { return entryAt(t, h.(*Home).Root, p) },
 			Entries: func(t *testing.T, h home.Home) int { return entries(t, h.(*Home).Root) },
+			Lose: func(t *testing.T, h home.Home, p home.Pointer) {
+				root := h.(*Home).Root
+				file, _, _ := strings.Cut(string(p), ":")
+				put(t, root, file, strings.Replace(get(t, root, file), entryAt(t, root, p), "", 1))
+			},
 		})
 	})
 }

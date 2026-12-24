@@ -64,6 +64,9 @@ func Installed() bool {
 	return err == nil
 }
 
+// Safety implements home.Home: an issue is on GitHub, whatever happens here.
+func (h *Home) Safety() home.Safety { return home.OnArrival }
+
 // Send implements home.Home.
 func (h *Home) Send(ctx context.Context, it home.Item) (home.Pointer, error) {
 	if err := home.Check(it); err != nil {
