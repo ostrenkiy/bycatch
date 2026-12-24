@@ -1216,6 +1216,13 @@ at version 1.
   changes nothing; another one is a `conflict`.
 - **A copy of the text is kept for up to 14 days** where the sort may turn out wrong ("When an item
   is safe", below). It lies in a table of its own, and erasing it leaves the item's row.
+- **A note that arrives twice is one item.** `add` gives every note a random key, and the buffer
+  answers a key it has with the item it made, also when that was sorted since. Nothing sends a
+  note twice yet; a buffer on a server will.
+- **An item is sent by one command at a time.** A send reserves the item before it writes to the
+  home, for two minutes at most, and frees it when it stops. Meanwhile any other change of the item
+  is `unavailable` (1) and changes nothing. A reservation that ran out blocks nobody. The clock of
+  the buffer's machine decides, never a caller's.
 - **A session that ends** leaves one record: its id, the actor, the reason and how many of its
   items were still in the buffer. No command prints these records yet.
 

@@ -258,6 +258,8 @@ func Run(t *testing.T, place func(t *testing.T) func() buffer.Buffer) {
 	})
 
 	runKept(t, fresh, add)
+	runRepeats(t, place)
+	runReserved(t, place, add)
 
 	t.Run("a session is asked about each of its items once", func(t *testing.T) {
 		b := fresh(t)
@@ -472,10 +474,12 @@ type Memory struct {
 	kept  []buffer.Kept // the copies that are there, in no order
 	last  int64         // the id of the last copy
 	ends  []buffer.End
+	keys  map[string]int64 // the item that each key made
+	held  map[int64]hold   // the reservations, by item
 }
 
 // NewMemory returns an empty buffer.
-func NewMemory() *Memory { return &Memory{} }
+func NewMemory() *Memory { return &Memory{keys: map[string]int64{}, held: map[int64]hold{}} }
 
 func second(t time.Time) time.Time {
 	if t.IsZero() {
@@ -488,7 +492,13 @@ func second(t time.Time) time.Time {
 func (m *Memory) Add(_ context.Context, n buffer.Note) (buffer.Item, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if id, ok := m.keys[n.Key]; ok {
+		return m.items[id-1], nil
+	}
 	id := int64(len(m.items) + 1)
+	if n.Key != "" {
+		m.keys[n.Key] = id
+	}
 	it := buffer.Item{
 		ID: id, Ref: buffer.Ref(id), Title: n.Title, Why: n.Why, Kind: n.Kind, Waits: n.Waits,
 		DoneWhen: n.DoneWhen, Actor: n.Actor, Session: n.Session, NotedAt: second(n.At),
@@ -532,12 +542,9 @@ func (m *Memory) Get(_ context.Context, id int64) (buffer.Item, error) {
 func (m *Memory) Update(_ context.Context, id int64, ch buffer.Change) (buffer.Item, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	it, err := m.at(id)
+	it, err := m.open(id, ch.Holder)
 	if err != nil {
 		return buffer.Item{}, err
-	}
-	if !it.Open() {
-		return buffer.Item{}, &buffer.SortedError{Item: *it}
 	}
 	set := func(dst *string, src *string) {
 		if src != nil {
@@ -568,16 +575,14 @@ func (m *Memory) Sort(_ context.Context, id int64, s buffer.Sorting) (buffer.Ite
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	it, err := m.at(id)
+	it, err := m.open(id, s.Holder)
 	if err != nil {
 		return buffer.Item{}, err
-	}
-	if !it.Open() {
-		return buffer.Item{}, &buffer.SortedError{Item: *it}
 	}
 	if s.NotWaiting && it.Waits {
 		return buffer.Item{}, buffer.ErrWaits
 	}
+	delete(m.held, id)
 	m.kept = slices.DeleteFunc(m.kept, func(k buffer.Kept) bool { return k.Item.ID == id })
 	if !s.Keep.IsZero() {
 		m.last++
