@@ -197,6 +197,9 @@ func loopFacts(e loop.Entry, limit time.Duration) []string {
 	if e.Answer != "" {
 		out = append(out, "answered")
 	}
+	if e.Approved != "" {
+		out = append(out, "approved by "+cut(readPlain(e.Approved), 30)+", to be sent")
+	}
 	if e.Back != "" {
 		out = append(out, "came back")
 	}
@@ -209,7 +212,7 @@ func loopHeader(s loop.State) string {
 	if s.Stale > 0 {
 		unsorted += fmt.Sprintf(", %d past the limit of %s", s.Stale, span(s.AgeLimit()))
 	}
-	return facts(brand.Name+" leftovers", unsorted, fmt.Sprintf("%d waiting for a person", len(s.Waiting)))
+	return facts(brand.Name+" leftovers", unsorted, fmt.Sprintf("%d waiting for a person", len(s.Waiting)+len(s.Proposed)))
 }
 
 // loopLeft says how a sorted item left the buffer: "sent to https://…".
@@ -219,6 +222,11 @@ func loopLeft(it buffer.Item) string {
 		return "sent to " + flat(it.Pointer)
 	case buffer.Placed:
 		return "placed in " + flat(it.Pointer)
+	case buffer.Dropped:
+		if it.Pointer != "" {
+			return "dropped, " + readPlain(it.Pointer)
+		}
+		return it.Outcome
 	default:
 		return it.Outcome
 	}
@@ -246,6 +254,14 @@ func loopGoes(k rules.Kind) string {
 	}
 }
 
+// loopFirst says that a person is asked before an item of the kind goes there, or nothing.
+func loopFirst(k rules.Kind) string {
+	if !k.AskFirst {
+		return ""
+	}
+	return "after a person's yes"
+}
+
 // loopAsk says how a choice of homes gets made: what to ask, and the command that records
 // the answer.
 func loopAsk(u loop.Undecided) string {
@@ -259,7 +275,7 @@ func loopAsk(u loop.Undecided) string {
 func loopKinds(r *rules.Rules) string {
 	var t table
 	for _, k := range r.Kinds {
-		t.add(k.Name, facts(flat(rules.Shown(k.Is)), loopGoes(k)))
+		t.add(k.Name, facts(flat(rules.Shown(k.Is)), loopGoes(k), loopFirst(k)))
 	}
 	return t.String()
 }

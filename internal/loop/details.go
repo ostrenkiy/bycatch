@@ -87,6 +87,9 @@ func (l *Loop) Under(ctx context.Context, id int64, under string, date time.Time
 	if err := l.detailsKept(it.Ref); err != nil {
 		return Result{}, err
 	}
+	if err := l.approvedDetail(it); err != nil {
+		return Result{}, err
+	}
 	d, err := l.detail(it, date)
 	if err != nil {
 		return Result{}, err
@@ -201,6 +204,9 @@ func (l *Loop) PlacedDetail(ctx context.Context, id int64, where string) (Result
 		return Result{}, err
 	}
 	if err := l.detailsKept(it.Ref); err != nil {
+		return Result{}, err
+	}
+	if err := l.approvedDetail(it); err != nil {
 		return Result{}, err
 	}
 	if err := l.placedFile(where); err != nil {

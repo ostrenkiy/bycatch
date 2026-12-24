@@ -5,6 +5,15 @@ has to be there before the version is tagged.
 
 ## Unreleased
 
+- **Your agent can ask before it files something.** `tq init --ask-first task,idea` switches it on, `all` for
+  every kind. The agent prepares the items, you say yes or no to one or to all of them, and what waits for
+  you no longer looks unsorted. `tq sort ID --ask` does it for a single item.
+- **Copy your inbox before you update; this version changes how it is stored.** With a server of your own,
+  update the server first and then every computer. Add `ask_first` to `.tq.rules.toml` only after that: an
+  older tq refuses a file with it.
+- Say "groom this project every week", and your agent prepares a clean-up while you do something else. It
+  leaves a question in the inbox and changes nothing without your yes. `tq groom --every 14d` or `off` changes
+  it. The setting is `every` under `[groom]` in `.tq.rules.toml`; update tq on every computer first.
 - The brief offers a grooming, once a day, after 20 items went home from your computer. `tq groom --later` puts
   it off. New projects have it; for others, add `offer_after = 20` under `[groom]` to `.tq.rules.toml`, after
   tq is updated on every computer: an older one refuses a file with this line.
@@ -35,8 +44,6 @@ The inbox is stored as in v0.2.0. If you come from v0.1.0, copy your inbox befor
 - `tq hook ... --below` gives the brief and the question about leftovers to a session that starts in the
   folder above your repositories, as the threads of a Claude project do. It is meant for a cloud machine
   that holds only repositories you chose.
-- A guide for one inbox on a server of your own, for several computers and Claude's cloud sessions:
-  [docs/shared-inbox.md](docs/shared-inbox.md).
 
 ## v0.2.0 (2026-12-24)
 

@@ -1,0 +1,145 @@
+package cli
+
+import (
+	"strings"
+
+	"github.com/ostrenkiy/tq/internal/api"
+	"github.com/ostrenkiy/tq/internal/brand"
+	"github.com/ostrenkiy/tq/internal/buffer"
+	"github.com/ostrenkiy/tq/internal/loop"
+)
+
+// A person says yes or no to what was prepared (package loop, yes.go). The word can be for many
+// items at once, so this is the one way of `sort` that takes several.
+
+// sortAll stands for every item that waits for a yes.
+const sortAll = "all"
+
+// sortWord is what came of the word on one item.
+type sortWord struct {
+	ID     string       `json:"id"`
+	Result *loop.Result `json:"result,omitempty"`
+	Error  *api.Error   `json:"error,omitempty"`
+}
+
+// sortIDs reads the items that a yes or a no is for, each once.
+func sortIDs(c *Context, l *loop.Loop, words []string) ([]int64, error) {
+	if len(words) == 1 && strings.EqualFold(words[0], sortAll) {
+		if c.cfg == nil || c.cfg.Meta.Kind != api.KindPerson {
+			// Another session may have prepared something since the person saw the list.
+			return nil, usagef("a person's word is for what they were shown, so name the items").
+				Hint("%s lists what waits for a yes", brand.Cmd("sort"))
+		}
+		ids, err := l.Proposals(c.Context())
+		if err == nil && len(ids) == 0 {
+			err = api.Errorf(api.CodeNotFound, "nothing waits for a yes").Hint("%s lists the buffer", brand.Cmd("sort"))
+		}
+		return ids, err
+	}
+	var ids []int64
+	seen := map[int64]bool{}
+	for _, word := range words {
+		id, err := buffer.ParseRef(word)
+		if err != nil {
+			return nil, sortNoID(word)
+		}
+		if !seen[id] {
+			seen[id] = true
+			ids = append(ids, id)
+		}
+	}
+	return ids, nil
+}
+
+func sortNoID(word string) *api.Error {
+	return usagef("%s is not the id of a leftover", quote(word)).
+		Hint("the ids of leftovers look like B-12; %s lists them", brand.Cmd("sort"))
+}
+
+// sortSay passes a yes or a no on for each item. One that fails does not keep the others from
+// going: each says what came of it, and the command fails with the class of the first failure.
+func sortSay(c *Context, l *loop.Loop, words []string, yes bool, by string) error {
+	ids, err := sortIDs(c, l, words)
+	if err != nil {
+		return err
+	}
+	say := l.Refuse
+	if yes {
+		say = l.Approve
+	}
+	one := func(id int64) (loop.Result, error) {
+		res, err := say(c.Context(), id, by)
+		if err == nil {
+			sortTally(c, l, res)
+		}
+		return res, err
+	}
+	if len(ids) == 1 && !strings.EqualFold(words[0], sortAll) {
+		res, err := one(ids[0])
+		if err != nil {
+			return err
+		}
+		if c.JSON {
+			return c.PrintJSON(res)
+		}
+		c.Printf("%s", sortResultText(res, false, false, false))
+		return nil
+	}
+	var out []sortWord
+	code := api.ExitOK
+	for _, id := range ids {
+		w := sortWord{ID: buffer.Ref(id)}
+		if res, err := one(id); err != nil {
+			w.Error = api.AsError(err)
+			if code == api.ExitOK {
+				code = w.Error.Code.ExitCode()
+			}
+		} else {
+			w.Result = &res
+		}
+		out = append(out, w)
+	}
+	if c.JSON {
+		if err := c.PrintJSON(map[string]any{"results": out}); err != nil {
+			return err
+		}
+	} else {
+		for _, w := range out {
+			if w.Error == nil {
+				c.Printf("%s", sortResultText(*w.Result, false, false, false))
+				continue
+			}
+			c.Printf("! %s: %s\n", w.ID, readPlain(w.Error.Message))
+			for _, hint := range w.Error.Hints {
+				c.Printf("  try: %s\n", readPlain(hint))
+			}
+		}
+	}
+	if code != api.ExitOK {
+		return &exitError{code: code}
+	}
+	return nil
+}
+
+// sortTally counts an item that went home, for the offer of a grooming.
+func sortTally(c *Context, l *loop.Loop, res loop.Result) {
+	if s := res.Item.Outcome; res.Already || s != buffer.Sent && s != buffer.Placed || l.Rules.OfferAfter <= 0 {
+		return
+	}
+	if cfg, err := c.Config(); err == nil {
+		loopTally(cfg).Home(c.Now())
+	}
+}
+
+// sayYes is the pair of commands that pass a person's word on. refs are the items, or a
+// stand-in for them.
+func sayYes(refs ...string) string {
+	return brand.Cmd(append(append([]string{"sort"}, refs...), "--yes", "--by", "NAME")...) + ", or --no"
+}
+
+// sortProposedText is the answer to a send that waits for a person's yes.
+func sortProposedText(it buffer.Item) string {
+	return "+ " + it.Ref + " is prepared and waits for a person's yes; nothing was sent\n" +
+		"  put it to them in your reply, by number and title, with where it goes\n" +
+		"  pass their word on: " + sayYes(it.Ref) + ". Several ids can stand in one command\n"
+}

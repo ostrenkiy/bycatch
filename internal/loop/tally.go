@@ -5,9 +5,12 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
+	"github.com/ostrenkiy/tq/internal/api"
+	"github.com/ostrenkiy/tq/internal/brand"
 	"github.com/ostrenkiy/tq/internal/home"
 	"github.com/ostrenkiy/tq/internal/rules"
 )
@@ -24,6 +27,9 @@ const (
 	tallyGroomed = "groomed" // the places were groomed, and it added up
 	tallyLater   = "later"   // a person put it off
 	tallyOffered = "offered" // a session was told to offer it
+	tallyRan     = "ran"     // a scheduled run asked whether there is something to do
+
+	tallyPrepared = "prepared" // a proposal waits in the inbox; its item follows the time
 )
 
 // Tallied is what a tally says.
@@ -31,16 +37,28 @@ type Tallied struct {
 	Items   int       // went home since the last grooming, or since it was put off
 	Since   time.Time // zero where neither has happened
 	Offered time.Time
+
+	Ran      time.Time
+	Prepared time.Time // the last proposal, and the item that asks a person about it
+	Proposal string
 }
 
 // Home notes an item that went home, Groomed a grooming, Later that a person put it off, and
 // Offered that a session was told.
 func (t Tally) Home(now time.Time)    { t.add(tallyHome, now, false) }
 func (t Tally) Groomed(now time.Time) { t.add(tallyGroomed, now, true) }
-func (t Tally) Later(now time.Time)   { t.add(tallyLater, now, true) }
+func (t Tally) Later(now time.Time)   { t.add(tallyLater, now, false) } // a proposal still waits
 func (t Tally) Offered(now time.Time) { t.add(tallyOffered, now, false) }
 
-func (t Tally) add(what string, now time.Time, anew bool) {
+// Ran notes that a scheduled run asked, and Prepared the item of a proposal.
+func (t Tally) Ran(now time.Time) { t.add(tallyRan, now, false) }
+func (t Tally) Prepared(now time.Time, ref string) {
+	t.line(tallyPrepared, now, " "+ref, false)
+}
+
+func (t Tally) add(what string, now time.Time, anew bool) { t.line(what, now, "", anew) }
+
+func (t Tally) line(what string, now time.Time, more string, anew bool) {
 	if t.File == "" {
 		return
 	}
@@ -56,7 +74,7 @@ func (t Tally) add(what string, now time.Time, anew bool) {
 		return
 	}
 	defer f.Close()
-	f.WriteString(what + " " + now.UTC().Format(time.RFC3339) + "\n")
+	f.WriteString(what + " " + now.UTC().Format(time.RFC3339) + more + "\n")
 }
 
 // Read adds the lines up.
@@ -71,6 +89,7 @@ func (t Tally) Read() (out Tallied) {
 	defer f.Close()
 	for lines := bufio.NewScanner(f); lines.Scan(); {
 		what, when, _ := strings.Cut(lines.Text(), " ")
+		when, more, _ := strings.Cut(when, " ")
 		at, err := time.Parse(time.RFC3339, when)
 		if err != nil {
 			continue
@@ -79,9 +98,13 @@ func (t Tally) Read() (out Tallied) {
 		case tallyHome:
 			out.Items++
 		case tallyGroomed, tallyLater:
-			out.Items, out.Since = 0, at
+			out.Items, out.Since, out.Offered = 0, at, time.Time{}
 		case tallyOffered:
 			out.Offered = at
+		case tallyRan:
+			out.Ran = at
+		case tallyPrepared:
+			out.Prepared, out.Proposal = at, more
 		}
 	}
 	return out
@@ -98,7 +121,15 @@ type GroomDue struct {
 // whatever the home. Where nothing was groomed yet it also looks at the places in files here,
 // because a project can come with a long list. Nothing goes over the network.
 func (l *Loop) GroomDue(ctx context.Context, t Tallied) *GroomDue {
-	most := l.Rules.OfferAfter
+	// Where a scheduled run comes by, nobody needs to offer it. When it has not come for twice
+	// its period, the schedule is gone or its machine is off, and the offer is back.
+	if l.Rules.Every > 0 && l.Now.Sub(t.Ran) < 2*l.Rules.Every {
+		return nil
+	}
+	return l.groomDue(ctx, t, l.Rules.OfferAfter)
+}
+
+func (l *Loop) groomDue(ctx context.Context, t Tallied, most int) *GroomDue {
 	switch {
 	case most <= 0:
 		return nil
@@ -128,4 +159,57 @@ func (l *Loop) GroomDue(ctx context.Context, t Tallied) *GroomDue {
 		}
 	}
 	return nil
+}
+
+// scheduledAfter is after how many items a scheduled run prepares a grooming, where the rules
+// file offers none: a run that finds little to do costs more than it brings.
+const scheduledAfter = 20
+
+// Skip says why a scheduled run has nothing to do, or "" when it is to prepare a grooming.
+func (l *Loop) Skip(ctx context.Context, t Tallied) (string, error) {
+	every := l.Rules.Every
+	if every <= 0 {
+		return "a grooming on a schedule is switched off in this project; the schedule in the app can go", nil
+	}
+	if t.Proposal != "" {
+		items, err := l.Buffer.List(ctx)
+		if err != nil {
+			return "", err
+		}
+		for _, it := range items {
+			if it.Ref == t.Proposal {
+				return "the proposal of " + t.Prepared.Format(time.DateOnly) + " (" + it.Ref + ") is not settled yet", nil
+			}
+		}
+	}
+	last := t.Since
+	if t.Prepared.After(last) {
+		last = t.Prepared
+	}
+	// An app starts its run at the same hour, and the last one took some minutes. Without some
+	// slack a run every week would find six days and 23 hours, and only work every other time.
+	slack := min(every/4, 24*time.Hour)
+	if since := l.Now.Sub(last); !last.IsZero() && since < every-slack {
+		return "the last one was on " + last.Format(time.DateOnly) + ", and the next is due on " + last.Add(every).Format(time.DateOnly), nil
+	}
+	most := l.Rules.OfferAfter
+	if most <= 0 {
+		most = scheduledAfter
+	}
+	if l.groomDue(ctx, t, most) == nil {
+		return "fewer than " + strconv.Itoa(most) + " items came in since the last one", nil
+	}
+	return "", nil
+}
+
+// Prepare leaves a proposal in the inbox as a question for a person. Nothing else happens until
+// they answer.
+func (l *Loop) Prepare(ctx context.Context, title, proposal string) (Noted, error) {
+	for _, k := range l.Rules.Kinds {
+		if k.Home == rules.HomeBuffer {
+			return l.Note(ctx, NoteArgs{Title: title, Why: proposal, Kind: k.Name})
+		}
+	}
+	return Noted{}, api.Errorf(api.CodeConflict, "no kind in %s waits for a person, so a proposal has no place to wait", brand.RulesFile()).
+		Hint("give a kind home = %q, as [kinds.question] has it in a new project", rules.HomeBuffer)
 }

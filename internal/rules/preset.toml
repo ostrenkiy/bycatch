@@ -25,6 +25,9 @@ changes = "item"
 # went home from a computer. 0 for never. `{cmd} groom` says how it goes, at any time.
 [groom]
 offer_after = 20
+# How often a scheduled run of a person's own agent prepares one, such as "7d", or "off". It only
+# leaves a proposal in the inbox. `{cmd} groom --every 7d` changes this line and says what else to do.
+every = "off"
 
 # The kinds of item. An item has exactly one, given when it is noted or when it is
 # sorted. `home` says where a sorted item of the kind goes:
@@ -33,6 +36,8 @@ offer_after = 20
 #   buffer         nowhere: it stays in the buffer until a person answers it
 #   undecided      it stays in the buffer until somebody chooses: `{cmd} init` advises
 #
+# `ask_first = true` lets a person say yes before an item of the kind goes home: a session prepares
+# it, and it waits. Without the line a session files it. `{cmd} init --ask-first task,idea` sets it.
 # `needs` lists what an item of the kind has to say beyond its owner, reason and date.
 # `lifetime` is kept for later checks.
 

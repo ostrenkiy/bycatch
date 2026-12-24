@@ -152,6 +152,9 @@ type Kind struct {
 	Set      home.Settings `json:"set,omitempty"`      // the settings of the home; nil when there are none
 	Needs    []string      `json:"needs,omitempty"`    // what an item of the kind has to say
 	Lifetime string        `json:"lifetime,omitempty"` // kept for later checks
+
+	// AskFirst says that a person says yes to an item of the kind before it goes home.
+	AskFirst bool `json:"ask_first,omitempty"`
 }
 
 // Adapter returns the adapter of the kind's home, or nil when tq does not send there itself.
@@ -194,7 +197,11 @@ type Rules struct {
 	// OfferAfter is after how many items that went home a grooming is offered; 0 for never, as
 	// in a file that does not say it.
 	OfferAfter int
-	Kinds      []Kind // in the order of the file
+
+	// Every is how long after a grooming the next one is prepared by a scheduled run; 0 for
+	// never. The schedule itself belongs to the agent app of one person (every.go).
+	Every time.Duration
+	Kinds []Kind // in the order of the file
 
 	instead map[string]string
 }
@@ -225,7 +232,8 @@ type file struct {
 		Changes string `toml:"changes"`
 	} `toml:"links"`
 	Groom struct {
-		OfferAfter int `toml:"offer_after"`
+		OfferAfter int    `toml:"offer_after"`
+		Every      string `toml:"every"`
 	} `toml:"groom"`
 	// Which keys a kind can have is said by the list of homes, so they are read one by one.
 	Kinds   map[string]map[string]toml.Primitive `toml:"kinds"`
@@ -236,7 +244,11 @@ type file struct {
 type table struct {
 	text  map[string]string
 	needs []string
+	ask   bool
 }
+
+// keyAsk is the setting of a kind that a person is asked about first.
+const keyAsk = "ask_first"
 
 // tables reads the keys that a kind can have, and returns the others, which nobody knows: the
 // library takes a key for read that it has put into a map. A key is taken in any case, as the
@@ -256,6 +268,10 @@ func tables(md toml.MetaData, kinds map[string]map[string]toml.Primitive) (map[s
 			}
 			if key == "needs" {
 				if err := md.PrimitiveDecode(value, &t.needs); err != nil {
+					return nil, nil, err
+				}
+			} else if key == keyAsk {
+				if err := md.PrimitiveDecode(value, &t.ask); err != nil {
 					return nil, nil, err
 				}
 			} else if contains(keys, key) {
@@ -334,7 +350,7 @@ func Parse(text, name string) (*Rules, error) {
 			keys = append(keys[:5], fmt.Sprintf("%d more", n-5))
 		}
 		return nil, bad(shown, "has %s it does not know: %s", plural(n, "a key", "keys"), strings.Join(keys, ", ")).
-			Hint("a kind takes is, home, %s, needs and lifetime; [buffer] takes age_limit and ask_after; [weight] takes details; [links] takes changes; [groom] takes offer_after", strings.Join(settingKeys, ", "))
+			Hint("a kind takes is, home, %s, needs, ask_first and lifetime; [buffer] takes age_limit and ask_after; [weight] takes details; [links] takes changes; [groom] takes offer_after and every", strings.Join(settingKeys, ", "))
 	}
 
 	r := &Rules{File: name, AgeLimit: DefaultAgeLimit, AskAfter: DefaultAskAfter, Details: DefaultDetails, Changes: DefaultChanges, instead: map[string]string{}}
@@ -377,6 +393,13 @@ func Parse(text, name string) (*Rules, error) {
 			Hint("write it as offer_after = 20")
 	}
 	r.OfferAfter = f.Groom.OfferAfter
+	if md.IsDefined("groom", "every") {
+		every, why := ParseEvery(f.Groom.Every)
+		if why != "" {
+			return nil, bad(shown, "every is %q under [groom], %s", oneLine(f.Groom.Every), why).Hint("write it as every = \"7d\", or every = \"off\"")
+		}
+		r.Every = every
+	}
 
 	// The kinds in the order of the file, which is the order they are listed in.
 	var names []string
@@ -392,7 +415,7 @@ func Parse(text, name string) (*Rules, error) {
 		}
 		kind := Kind{
 			Name: name, Is: oneLine(k.text["is"]), Home: strings.TrimSpace(k.text["home"]),
-			Place: oneLine(k.text[keyPlace]), Lifetime: oneLine(k.text["lifetime"]),
+			Place: oneLine(k.text[keyPlace]), Lifetime: oneLine(k.text["lifetime"]), AskFirst: k.ask,
 		}
 		where := "the kind " + name
 		switch {
@@ -401,6 +424,9 @@ func Parse(text, name string) (*Rules, error) {
 		case !contains(Homes(), kind.Home):
 			return nil, bad(shown, "gives %s the home %s, which is none", where, showKey(kind.Home)).
 				Hint("a home is one of %s", strings.Join(Homes(), ", "))
+		}
+		if kind.AskFirst && kind.Home == HomeBuffer {
+			return nil, bad(shown, "says ask_first of %s, which waits for a person anyway", where).Hint("take that line out")
 		}
 		for _, key := range settingKeys {
 			if strings.TrimSpace(k.text[key]) != "" && homeOf[key] != kind.Home {
@@ -450,6 +476,17 @@ func Parse(text, name string) (*Rules, error) {
 		}
 	}
 	return r, nil
+}
+
+// AsksFirst lists the kinds that a person says yes to before an item goes home.
+func (r *Rules) AsksFirst() []string {
+	var out []string
+	for _, k := range r.Kinds {
+		if k.AskFirst {
+			out = append(out, k.Name)
+		}
+	}
+	return out
 }
 
 // Kind returns the kind of that name. The name is taken in any case.

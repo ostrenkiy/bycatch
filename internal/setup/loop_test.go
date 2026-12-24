@@ -747,10 +747,14 @@ func TestLoopSkillFollowsTheSettings(t *testing.T) {
 	if loopSkillFor(nil) != loopSkillFor(before) || loopAgentsBlockFor(nil) != loopAgentsBlockFor(before) {
 		t.Error("a file that leaves the settings out does not go on as it was")
 	}
-	for _, details := range rules.Details {
-		for _, changes := range rules.Changes {
-			r := &rules.Rules{Details: details, Changes: changes}
+	for i := range len(rules.Details) * len(rules.Changes) * 2 {
+		details, changes, ask := rules.Details[i/2%len(rules.Details)], rules.Changes[i/2/len(rules.Details)], i%2 == 1
+		{
+			r := &rules.Rules{Details: details, Changes: changes, Kinds: []rules.Kind{{Name: "task", AskFirst: ask}}}
 			text := loopSkillFor(r)
+			if got := strings.Contains(text, "sort ID ID --yes --by NAME"); got != ask {
+				t.Errorf("%s, %s: the skill says how to pass a yes on: %v, want %v", details, changes, got, ask)
+			}
 			if got := strings.Contains(text, "--under"); got != (details == rules.DetailsQuiet) {
 				t.Errorf("%s: the skill names --under: %v", details, got)
 			}
