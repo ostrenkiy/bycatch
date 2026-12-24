@@ -329,31 +329,12 @@ that its removal leaves empty, so an empty list that stood on one of init's path
 Assumed: an empty list or directory carries no meaning a person would miss. To close:
 record in the setup what existed before `init` and prune only what it created.
 
-**Installer notes that remain incomplete.** `init` reads existing settings and prints notes
-when they widen what a session may do. A third adversarial review found gaps that were
-reported and not fixed: the environment note does not name `SHELLOPTS` with `PS4` (which
-run code in every bash command, like `BASH_ENV`, which it does name); the wider-grants note
-misses some allow patterns that cover person-only commands (such as `Bash(tq se*)`);
-`init --no-allow` reports a Codex rule file it did not read; a `.codex/config.toml` that is
-a directory gets no note. None of these makes `init` write, delete or grant beyond its
-targets; they are reports that say too little about a hostile repository. To close: extend
-the note checks in `internal/setup` with these cases and their tests.
-
-**A repository nested inside an attached one uses the outer backlog.** A git repository
-inside an attached one (a submodule, a clone under `vendor/`) that has no project file of
-its own resolves to the outer `.tq.toml`, and the attach check follows the project file's
-repository, so the nested one is let in. Found in a security review and not fixed. To
-close: check the repository of the working directory as well as that of the project file.
-
-**The attach record keeps a repository by the path of its git directory.** A different
-repository cloned later to the path of a deleted, attached one is let in. Found in a
-security review and not fixed. To close: record an identity that survives a new clone at
-the same path, such as a marker file written into the git directory at attach time.
-
-**`digest --push` sends titles and outcomes as stored.** A Slack-style receiver reads
-`<!channel>` and `<URL|label>` written by another session as a mention and a labelled link.
-Found in a security review and not fixed. To close: escape `<`, `>` and `&` in the `text`
-field, as Slack's own formatting rules ask.
+**Where no mark can be kept, an attached path is let in whatever is there.** A repository is
+told from a later one at its path by a mark in its git directory (DESIGN, "Attached
+repositories"). There is none for a directory outside git or a submodule, for a repository
+whose git directory tq cannot write, and for one attached by an older tq until the first
+command of this version runs in it. Assumed: the case is rare, since another repository has
+to land on the same path and carry the same project name.
 
 **A server started without `--allow-query` still suggests `tq query`.** The hints of a
 not-found error and of a failed duplicate check name `tq query`, which that server refuses.

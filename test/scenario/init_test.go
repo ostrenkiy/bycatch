@@ -279,11 +279,16 @@ func initChanges(before, after initTree) []string {
 	return out
 }
 
-// initNewFiles lists the files and links of after that before does not have.
+// initMark is the mark by which an attached repository is told from another one at its
+// path. It lies in the git directory, is no part of the setup that is committed, and goes
+// with `init --remove` like the rest.
+const initMark = ".git/" + brand.Name + "-id"
+
+// initNewFiles lists the files and links of after that before does not have, but for the mark.
 func initNewFiles(before, after initTree) []string {
 	var out []string
 	for p, what := range after {
-		if _, ok := before[p]; !ok && what != "directory" {
+		if _, ok := before[p]; !ok && what != "directory" && p != initMark {
 			out = append(out, p)
 		}
 	}
@@ -424,11 +429,14 @@ func TestInitSetsUpAFreshRepository(t *testing.T) {
 	}
 
 	// The seven paths of the table, and nothing else: no other file appears, none that
-	// was there changes, and the repository's own .git is not touched.
+	// was there changes, and the repository's own .git gets the mark alone.
 	after := b.tree()
 	want := initSorted([]string{brand.ProjectFile()}, initClaudeSet(), initCodexSet())
 	if got := initNewFiles(before, after); !slices.Equal(got, want) {
 		t.Errorf("init created\n  %q\nDESIGN section 9 lists\n  %q", got, want)
+	}
+	if _, ok := after[initMark]; !ok {
+		t.Errorf("init did not mark the repository: there is no %s", initMark)
 	}
 	for _, change := range initChanges(before, after) {
 		if !strings.HasPrefix(change, "new: ") {

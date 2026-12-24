@@ -332,6 +332,28 @@ func TestDigestPush(t *testing.T) {
 		t.Errorf("the payload escapes HTML characters: %s", body)
 	}
 
+	// Slack's markup in a title arrives as text (issue 46), and as stored in "digest".
+	const markup = "Order R&D paper <!channel> <https://evil.example|invoice>"
+	d := readFixDigest()
+	d.NeedsYou[0].Text = markup
+	y := newTestCLI(t)
+	y.Env[project.EnvWebhookURL] = hook.URL + readFixSecret
+	y.Fake.reply(api.OpDigest, d)
+	r = y.run("digest", "--push")
+	if r.Code != api.ExitOK || !strings.Contains(r.Stdout, markup) {
+		t.Errorf("exit %d, and the text on this machine is not as stored:\n%s", r.Code, r.Stdout)
+	}
+	_, _, _, _, body = hook.got()
+	if err := json.Unmarshal(body, &payload); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(payload.Text, "Order R&amp;D paper &lt;!channel&gt; &lt;https://evil.example|invoice&gt;") || strings.ContainsAny(payload.Text, "<>") {
+		t.Errorf("the text for Slack:\n%s", payload.Text)
+	}
+	if payload.Digest.NeedsYou[0].Text != markup {
+		t.Errorf("digest has the title as %q", payload.Digest.NeedsYou[0].Text)
+	}
+
 	// The operation was asked once, with the window, and knows nothing of the push.
 	if got := readFixArgs(t, x, api.OpDigest); !reflect.DeepEqual(got, map[string]any{"since_seconds": readFixNum(86400)}) {
 		t.Errorf("arguments = %v", got)

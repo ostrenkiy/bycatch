@@ -209,6 +209,9 @@ fixable findings.
   regard to case; parts under four characters are ignored.
   A configuration fault (no URL, a 3xx or 4xx) is usage, a passing fault unavailable; the
   digest is printed first either way.
+- **The pushed `text` is escaped for Slack** (`&`, `<`, `>`; issue 46), so that a title written
+  by another session cannot mention everyone or put a link under another name. Any other
+  receiver sees `&lt;` where a title has `<`; one that minds takes `digest`, which is as stored.
 
 ## Storage, modes and identity
 
@@ -223,6 +226,17 @@ fixable findings.
   wrote could otherwise read and write one of the user's backlogs. A store records its
   repositories (worktrees of one repository are one). Served mode is gated by its token
   instead. It is not a sandbox.
+- **A repository inside another one needs a word of its own** (issue 44): it finds the outer
+  project file, which is no sign that the owner meant it. A wanted submodule is attached once
+  with `tq init --join` in it, which writes no files, since those would be commits in somebody
+  else's repository. Repositories below a project file that is in no repository are held to the
+  same, because untrusted code is cloned into a folder of projects as easily as into `vendor/`.
+- **An attached repository holds a mark, a random id in its git directory** (issue 45), so that
+  another one at the same path is refused. The price: whoever deletes a clone and clones it
+  again to the same path attaches it once more, with `tq init --join`. The ids are in a file
+  beside the record, because an older tq reads every line of the record as a path. An inode or
+  a creation time would have needed no file in `.git`, but inodes are used again and a restored
+  backup has new ones.
 - **`tq init` attaches only the repository that creates a backlog, or one whose store has
   no record.** Where the record already names other repositories, `tq init` names them,
   attaches nothing and exits 5; a person who sees that it is another clone of one of them
