@@ -473,12 +473,19 @@ func hookStopReason(r *rules.Rules, ask loop.Ask) string {
 			b.WriteString("What a person decided or asked for is not yours alone to lower or drop: ask them.\n")
 		}
 		b.WriteString(hookHomes(r, ask))
+		b.WriteString(hookAsksFirst(r, ask))
 		b.WriteString(brand.Cmd("sort") + " lists them with their reasons and the kinds there are.\n")
 	}
 	if n := len(ask.Waiting); n > 0 {
 		b.WriteString(fmt.Sprintf("This session noted %s for a person. Put %s to them in your reply; %s in the buffer until a person answers.\n",
 			plural(n, "question", "questions"), one(n, "it", "them"), one(n, "it stays", "they stay")))
 		items(ask.Waiting)
+	}
+	if n := len(ask.Proposed); n > 0 {
+		b.WriteString(fmt.Sprintf("This session prepared %s for a person's yes. Unless your reply did it already, put %s to them by number and title, with where %s.\n",
+			plural(n, "item", "items"), one(n, "it", "them"), one(n, "it goes", "each goes")))
+		items(ask.Proposed)
+		b.WriteString("Pass their word on: " + sayYes(ask.Proposed[0].Ref) + ". Several ids can stand in one command.\n")
 	}
 	b.WriteString("You are asked about these items once. What is still unsorted shows in the next session's brief.")
 	return b.String()
@@ -496,6 +503,22 @@ func hookNeeds(r *rules.Rules) string {
 		return ""
 	}
 	return " (" + strings.Join(kinds, ", ") + ": also --done-when TEXT)"
+}
+
+// hookAsksFirst says for which kinds a send only prepares the item, where one of the listed items
+// is of such a kind or can still become one.
+func hookAsksFirst(r *rules.Rules, ask loop.Ask) string {
+	kinds := r.AsksFirst()
+	concerned := false
+	for _, e := range ask.Sort {
+		k, ok := r.Kind(e.Kind)
+		concerned = concerned || e.Approved == "" && (!ok || k.AskFirst)
+	}
+	if len(kinds) == 0 || !concerned {
+		return ""
+	}
+	return "A person is asked first here (" + cut(strings.Join(kinds, ", "), 200) + "): --send only prepares the item then. " +
+		"Put what you prepared to them in your reply, by number and title, with where it goes, and pass their word on: " + sayYes("ID", "ID") + ".\n"
 }
 
 // hookStopKinds is how many kinds the question names the home of.

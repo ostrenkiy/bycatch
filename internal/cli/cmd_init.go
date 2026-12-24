@@ -32,6 +32,7 @@ func init() {
 			f.StringArray("home", nil, "")
 			f.String("tasks", "", "")
 			f.String("decisions", "", "")
+			f.String("ask-first", "", "")
 			f.Bool("remove", false, "")
 		},
 		Run: runInit,
@@ -40,7 +41,7 @@ func init() {
 
 const initHelp = `usage: {cmd} init [--home KIND=HOME]... [--tasks HOME] [--decisions HOME]
        [--project NAME] [--only claude|codex|project] [--no-allow] [--join]
-       [--loop | --tracker] [--remove]
+       [--loop | --tracker] [--ask-first KINDS] [--remove]
 
 Sets this repository up: {file}, the skill, a block in AGENTS.md, allow rules
 and the hooks. Claude Code gets three: session start, stop (asks a session to
@@ -56,8 +57,8 @@ person chooses, at a terminal or with these; run again to record a choice:
   --no-allow        leave out the entries that let {cmd} run without a prompt
   --join            attach to a backlog that other repositories here use; in a
                     submodule, to the one of the repository around it
-  --loop            give a repository that uses the task tracker the inbox
-  --tracker         set a new repository up with the task tracker instead
+  --loop, --tracker give one that uses the task tracker the inbox; or the other
+  --ask-first KINDS a person says yes before these go home: task,idea; all; none
   --remove          take the setup out and detach; the store and its work stay
 `
 
@@ -92,7 +93,7 @@ func runInit(c *Context) error {
 	}
 
 	if remove {
-		for _, name := range []string{"project", "no-allow", "join", "loop", "tracker", "home", "tasks", "decisions"} {
+		for _, name := range []string{"project", "no-allow", "join", "loop", "tracker", "home", "tasks", "decisions", "ask-first"} {
 			if c.Has(name) {
 				return api.Errorf(api.CodeUsage, "--%s means nothing with --remove", name).
 					Hint("%s takes out whatever was set up, the allow entries included; --only limits it to one harness", brand.Cmd("init", "--remove"))
@@ -152,12 +153,19 @@ func initInstall(c *Context, opts setup.Options, choices []rules.Choice, join, t
 	opts.Root = c.Dir
 	var report advise.Report
 	if opts.Loop || rules.Exists(c.Dir) {
-		if choices, report, err = initHomes(c, pre, choices); err != nil {
+		if opts.AskFirst, err = initAskFirst(c); err != nil {
 			return err
 		}
+		var asked []string
+		if choices, asked, report, err = initHomes(c, pre, choices); err != nil {
+			return err
+		}
+		if opts.AskFirst == nil {
+			opts.AskFirst = asked
+		}
 		opts.Homes = choices
-	} else if len(choices) > 0 {
-		return api.Errorf(api.CodeUsage, "where things go is for the inbox for leftovers, and this repository is to have the task tracker").
+	} else if len(choices) > 0 || c.Has("ask-first") {
+		return api.Errorf(api.CodeUsage, "where things go, and who is asked first, is for the inbox for leftovers, and this repository is to have the task tracker").
 			Hint("%s gives it the inbox", brand.Cmd("init", "--loop"))
 	}
 	if initRecordOnly(c, choices) {
@@ -166,7 +174,7 @@ func initInstall(c *Context, opts setup.Options, choices []rules.Choice, join, t
 			return err
 		}
 		res.Homes = initHomesResult(c, choices, report)
-		res.Next = append(res.Next, initReady(c, choices)...)
+		res.Next = append(append(res.Next, initReady(c, choices)...), initAskHint(c, opts)...)
 		return initPrint(c, res)
 	}
 	if pre.Server == "" {
@@ -223,7 +231,7 @@ func initInstall(c *Context, opts setup.Options, choices []rules.Choice, join, t
 				project.EnvServer, brand.Cmd("serve", "--inbox")))
 		}
 		res.Homes = initHomesResult(c, choices, report)
-		res.Next = append(res.Next, initReady(c, choices)...)
+		res.Next = append(append(res.Next, initReady(c, choices)...), initAskHint(c, opts)...)
 	}
 
 	if err := initPrint(c, res); err != nil {
@@ -313,7 +321,7 @@ func initOuter(c *Context) (cfg *project.Config, res api.InitResult, err error) 
 // and writes nothing into it. It is how a wanted submodule gets in. done is false when this
 // is no such repository, or when the flags say that it is to be set up by itself.
 func initJoinOuter(c *Context) (done bool, err error) {
-	for _, name := range []string{"project", "only", "no-allow", "loop", "tracker", "home", "tasks", "decisions"} {
+	for _, name := range []string{"project", "only", "no-allow", "loop", "tracker", "home", "tasks", "decisions", "ask-first"} {
 		if c.Has(name) {
 			return false, nil
 		}

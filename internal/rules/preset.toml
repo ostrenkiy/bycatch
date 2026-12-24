@@ -36,6 +36,8 @@ every = "off"
 #   buffer         nowhere: it stays in the buffer until a person answers it
 #   undecided      it stays in the buffer until somebody chooses: `{cmd} init` advises
 #
+# `ask_first = true` lets a person say yes before an item of the kind goes home: a session prepares
+# it, and it waits. Without the line a session files it. `{cmd} init --ask-first task,idea` sets it.
 # `needs` lists what an item of the kind has to say beyond its owner, reason and date.
 # `lifetime` is kept for later checks.
 

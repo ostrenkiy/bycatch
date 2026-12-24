@@ -88,6 +88,10 @@ Then try:
   its sandbox does not let it reach the inbox. Allow it to run outside the sandbox.
 - Whatever stays unsorted is on the list that your next session starts with.
 
+**Your agent files leftovers by itself and tells you.** To be asked first, run
+`tq init --ask-first task,idea`, or `all`. It then prepares them, lists them in its reply, and files what you
+say yes to. You can answer for several at once: "yes to 1 and 2, no to 3".
+
 After that there is nothing to remember: work as usual. To look yourself, run `tq sort` for the list
 with its reasons.
 
@@ -95,9 +99,9 @@ with its reasons.
 
 tq has no account, no server of its own and no usage statistics, and it makes no calls to a model.
 The inbox is a file on your computer. An item leaves it only when it is sorted into a place you
-chose, such as a GitHub issue. Only if you set up [a server of your own](shared-inbox.md) does the
-inbox lie there instead. As with everything an agent reads, the items it works with are part
-of its conversation with Claude or Codex.
+chose, such as a GitHub issue. Only if you set up a server of your
+own does the inbox lie there instead. As with everything an agent reads, the items it works with are
+part of its conversation with Claude or Codex.
 
 ## Update
 

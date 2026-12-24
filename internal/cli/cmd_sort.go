@@ -22,6 +22,10 @@ func init() {
 			f.Bool("done", false, "")
 			f.Bool("drop", false, "")
 			f.Bool("send", false, "")
+			f.Bool("ask", false, "")
+			f.Bool("yes", false, "")
+			f.Bool("no", false, "")
+			f.String("by", "", "")
 			f.String("under", "", "")
 			f.String("placed", "", "")
 			f.Bool("detail", false, "")
@@ -40,19 +44,19 @@ func init() {
 }
 
 const sortHelp = `usage: {cmd} sort [B] [--done|--drop|--send|--under X|--placed PATH|--answer TEXT]
-
+       {cmd} sort B... --yes|--no [--by NAME]
 Empties the buffer of leftovers, in a repository that has {rules}. Alone
 it lists them; B alone shows that item, with similar entries. How one leaves:
-
   --done, --drop   it was done on the spot; it is not worth keeping
   --send           send it to the home of its kind, or say what to put there.
                    Needs --owner; work needs --done-when as well
+  --ask            prepare it as --send does, and let a person say yes first
+  --yes, --no      their word on what was prepared; an agent adds --by NAME
   --under X        a small detail: one line under X, the larger item it is about
                    (an address, 12, FILE, FILE#Heading or FILE:LINE)
   --placed PATH    you put it there yourself: records where (--detail: a line)
-  --answer TEXT    a person's answer to a question; an agent adds --owner NAME.
-                   The item is a leftover again, to sort as what it became
-  --undo           takes back a --done, --drop or --placed, for 14 days
+  --answer TEXT    a person's answer to a question; an agent adds --owner NAME
+  --undo           takes back a --done, --drop, --no or --placed, for 14 days
   --dropped        lists what was dropped and can still be taken back
   --kind K         what the item is. Alone it only sets the kind
   --owner NAME     who answers for the item      --done-when T  how work is done
@@ -65,17 +69,21 @@ at most.
 `
 
 // sortWays are the flags that say how an item leaves the buffer; one of them at most.
-var sortWays = []string{"done", "drop", "send", "under", "placed", "answer", "undo"}
+var sortWays = []string{"done", "drop", "send", "ask", "yes", "no", "under", "placed", "answer", "undo"}
 
 func runSort(c *Context) error {
 	a := c.Args()
 	var id int64
-	if a.More() {
+	var words []string // the items of a yes or a no
+	if c.Bool("yes") || c.Bool("no") {
+		for a.More() {
+			words = append(words, a.take())
+		}
+	} else if a.More() {
 		word := a.take()
 		n, err := buffer.ParseRef(word)
 		if err != nil {
-			c.Fail(usagef("%s is not the id of a leftover", quote(word)).
-				Hint("the ids of leftovers look like B-12; %s lists them", brand.Cmd("sort")))
+			c.Fail(sortNoID(word))
 		}
 		id = n
 	}
@@ -103,7 +111,7 @@ func runSort(c *Context) error {
 
 	// Which of the other flags a way of leaving takes.
 	stray := func(allowed ...string) error {
-		for _, name := range []string{"kind", "owner", "to", "part-of", "done-when", "date"} {
+		for _, name := range []string{"kind", "owner", "to", "part-of", "done-when", "date", "by"} {
 			if c.Has(name) && !strings.Contains(" "+strings.Join(allowed, " ")+" ", " "+name+" ") {
 				what := "a list of the buffer"
 				if len(ways) == 1 {
@@ -116,7 +124,7 @@ func runSort(c *Context) error {
 		}
 		return nil
 	}
-	send := loop.SendArgs{Kind: c.Str("kind"), Owner: c.Str("owner"), To: c.Str("to"), DoneWhen: c.Text("done-when"), Date: date, PartOf: c.Str("part-of")}
+	send := loop.SendArgs{Kind: c.Str("kind"), Owner: c.Str("owner"), To: c.Str("to"), DoneWhen: c.Text("done-when"), Date: date, PartOf: c.Str("part-of"), Ask: c.Bool("ask")}
 	answer := c.Text("answer")
 	if err := c.Err(); err != nil {
 		return err
@@ -143,6 +151,17 @@ func runSort(c *Context) error {
 		}
 		c.Printf("%s", sortDroppedText(l, items))
 		return nil
+	}
+
+	if c.Bool("yes") || c.Bool("no") {
+		if err := stray("by"); err != nil {
+			return err
+		}
+		if len(words) == 0 {
+			return usagef("%s is about the items a person was asked about: say which", ways[0]).
+				Hint("%s lists what waits for a yes", brand.Cmd("sort"))
+		}
+		return sortSay(c, l, words, c.Bool("yes"), c.Str("by"))
 	}
 
 	if id == 0 {
@@ -180,7 +199,11 @@ func runSort(c *Context) error {
 			return err
 		}
 		res, err = l.Drop(ctx, id)
-	case c.Bool("send"):
+	case c.Bool("send"), c.Bool("ask"):
+		if c.Has("by") {
+			return usagef("--by names who said yes or no to an item that was prepared").
+				Hint("prepare it first, then: %s", sayYes("ID"))
+		}
 		res, err = l.Send(ctx, id, send)
 	case c.Has("under"):
 		if err := stray("date"); err != nil {
@@ -221,10 +244,8 @@ func runSort(c *Context) error {
 	if err != nil {
 		return err
 	}
-	if s := res.Item.Outcome; !res.Already && !c.Bool("undo") && (s == buffer.Sent || s == buffer.Placed) && l.Rules.OfferAfter > 0 {
-		if cfg, err := c.Config(); err == nil {
-			loopTally(cfg).Home(c.Now())
-		}
+	if !c.Bool("undo") {
+		sortTally(c, l, res)
 	}
 	if c.JSON {
 		return c.PrintJSON(res)
@@ -257,6 +278,10 @@ func sortResultText(res loop.Result, answered, kindOnly, undone bool) string {
 		return "+ " + it.Ref + " is in the buffer again: " + title(it.Title) + "\n" + sortNext(res.Next)
 	case res.Already:
 		return it.Ref + " had left the buffer already: " + loopLeft(it) + "\n"
+	case res.Proposed:
+		return sortProposedText(it)
+	case res.Later:
+		return "+ " + it.Ref + " has your yes: the next session puts it into its home\n"
 	case res.Waits:
 		return "+ " + it.Ref + " is " + flat(home.WithArticle(it.Kind)) + ": it stays in the buffer until a person answers it\n"
 	case res.Undecided != nil:
@@ -448,7 +473,10 @@ func sortItemText(l *loop.Loop, it buffer.Item) string {
 		return b.String()
 	}
 	state := "unsorted"
-	if it.Waits {
+	switch {
+	case it.Proposed():
+		state = "prepared, waits for a person's yes"
+	case it.Waits:
 		state = "waits for a person"
 	}
 	b.WriteString(facts(it.Ref, state, loopKind(it), noted) + "\n")
@@ -461,6 +489,14 @@ func sortItemText(l *loop.Loop, it buffer.Item) string {
 	line("done when", it.DoneWhen)
 	line("owner", flat(it.Owner))
 	line("to", flat(it.To))
+	line("part of", flat(it.PartOf))
+	if it.Approved != "" {
+		yes := "by " + readPlain(it.Approved)
+		if it.AnswerBy != "" && it.Answer == "" {
+			yes += ", with the key of " + readPlain(it.AnswerBy)
+		}
+		line("approved", yes)
+	}
 	line("came back", readPlain(it.Back))
 	if k, ok := l.Rules.Kind(it.Kind); ok {
 		line("goes to", loopGoes(k))
@@ -477,12 +513,27 @@ func sortItemText(l *loop.Loop, it buffer.Item) string {
 // sortWhyChars is how much of an item's reason a list shows under its line.
 const sortWhyChars = 160
 
+// sortProposal is what a person has to see of an item to say yes: where it goes, and what the
+// session said about it.
+func sortProposal(r *rules.Rules, it buffer.Item) string {
+	var parts []string
+	if k, ok := r.Kind(it.Kind); ok {
+		parts = append(parts, "to: "+loopGoes(k))
+	}
+	for _, f := range [][2]string{{"doc", it.To}, {"part of", it.PartOf}, {"owner", it.Owner}, {"done when", it.DoneWhen}} {
+		if f[1] != "" {
+			parts = append(parts, f[0]+": "+cut(readPlain(f[1]), sortWhyChars))
+		}
+	}
+	return "      " + facts(parts...) + "\n"
+}
+
 // sortListText is the buffer as `sort` lists it: the items a session can sort, each with
 // its reason, then the ones that wait for a person, then how an item leaves.
 func sortListText(l *loop.Loop, s loop.State) string {
 	var b strings.Builder
 	b.WriteString(loopHeader(s) + "\n" + loopUnsent(s))
-	if len(s.Unsorted) == 0 && len(s.Waiting) == 0 {
+	if len(s.Unsorted)+len(s.Waiting)+len(s.Proposed) == 0 {
 		b.WriteString("the buffer is empty\n")
 		return b.String()
 	}
@@ -493,6 +544,9 @@ func sortListText(l *loop.Loop, s loop.State) string {
 			b.WriteString(loopIndent(row.String(), "  "))
 			if why := readPlain(e.Why); why != "" {
 				b.WriteString("      why: " + cut(why, sortWhyChars) + "\n")
+			}
+			if e.Proposed() {
+				b.WriteString(sortProposal(l.Rules, e.Item))
 			}
 			if e.Answer != "" {
 				b.WriteString("      answer: " + cut(readPlain(e.Answer), sortWhyChars) + "\n")
@@ -509,6 +563,11 @@ func sortListText(l *loop.Loop, s loop.State) string {
 	group(s.Unsorted)
 	b.WriteString("waiting for a person\n")
 	group(s.Waiting)
+	if len(s.Proposed) > 0 {
+		b.WriteString("prepared, waiting for a person's yes\n")
+		group(s.Proposed)
+		b.WriteString("  ask the person, by number and title, and pass their word on: " + sayYes("ID", "ID") + "\n")
+	}
 
 	unkinded := false
 	for _, e := range s.Unsorted {

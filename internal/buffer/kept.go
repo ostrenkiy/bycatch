@@ -21,7 +21,7 @@ func (b *file) Kept(ctx context.Context) (copies []Kept, err error) {
 		rows, err := q.QueryContext(ctx, `SELECT kept.id, kept.item, kept.title, kept.why, kept.done_when, kept.target, kept.answer,
 				kept.outcome, kept.pointer, kept.sorted_at, kept.trace, kept.until, kept.missed_at, kept.back,
 				item.kind, item.waits, item.owner, item.actor, item.session, item.noted_at, item.asked_at,
-				item.noted_by, item.answer_by
+				item.noted_by, item.answer_by, item.prepared, item.approved, item.part_of
 			FROM kept JOIN item ON item.id = kept.item ORDER BY kept.item`)
 		if err != nil {
 			return err
@@ -37,7 +37,7 @@ func (b *file) Kept(ctx context.Context) (copies []Kept, err error) {
 			if err := rows.Scan(&k.ID, &it.ID, &it.Title, &it.Why, &it.DoneWhen, &it.To, &it.Answer,
 				&it.Outcome, &it.Pointer, &sorted, &k.Trace, &until, &missed, &k.Back,
 				&it.Kind, &it.Waits, &it.Owner, &it.Actor, &it.Session, &noted, &asked,
-				&it.By, &it.AnswerBy); err != nil {
+				&it.By, &it.AnswerBy, &it.Prepared, &it.Approved, &it.PartOf); err != nil {
 				return err
 			}
 			it.Ref = Ref(it.ID)

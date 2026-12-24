@@ -18,6 +18,7 @@ import (
 	"github.com/ostrenkiy/tq/internal/homes"
 	"github.com/ostrenkiy/tq/internal/project"
 	"github.com/ostrenkiy/tq/internal/rules"
+	"github.com/ostrenkiy/tq/internal/setup"
 )
 
 // Where things go is chosen by a person, for each kind of item. init looks at what the
@@ -91,14 +92,14 @@ func initOpen(r *rules.Rules, choices []rules.Choice) []string {
 // initHomes settles where things go before anything is written: from the flags, and at a
 // terminal from the person. The report says what was found and advised for the kinds that
 // the flags leave open.
-func initHomes(c *Context, cfg *project.Config, choices []rules.Choice) ([]rules.Choice, advise.Report, error) {
+func initHomes(c *Context, cfg *project.Config, choices []rules.Choice) (_ []rules.Choice, askFirst []string, _ advise.Report, _ error) {
 	r, err := initRules(c.Dir)
 	if err != nil {
 		if len(choices) == 0 {
 			// The commands that need the file say what is wrong with it.
-			return nil, advise.Report{}, nil
+			return nil, nil, advise.Report{}, nil
 		}
-		return nil, advise.Report{}, err
+		return nil, nil, advise.Report{}, err
 	}
 	for _, choice := range choices {
 		if _, ok := r.Kind(choice.Kind); !ok {
@@ -108,7 +109,7 @@ func initHomes(c *Context, cfg *project.Config, choices []rules.Choice) ([]rules
 				}
 			}
 			if !ok {
-				return nil, advise.Report{}, r.NotAKind(choice.Kind)
+				return nil, nil, advise.Report{}, r.NotAKind(choice.Kind)
 			}
 		}
 	}
@@ -121,18 +122,88 @@ func initHomes(c *Context, cfg *project.Config, choices []rules.Choice) ([]rules
 	}
 	without := initOpen(r, chosen)
 	if len(without) == 0 {
-		return choices, advise.Report{}, nil
+		return choices, nil, advise.Report{}, nil
 	}
 	report := advise.Look(c.Dir, advise.Seen{Remotes: project.GitRemotes(c.Dir), Has: c.app.has}, without)
 	open := initOpen(r, choices)
 	if len(open) > 0 && !c.JSON && cfg.Meta.Kind == api.KindPerson && c.app.interactive() {
-		said, err := initDialogue(c, r, report, open)
+		in := newInitLines(c.Context(), c.Stdin)
+		said, err := initDialogue(c, in, r, report, open)
 		if err != nil {
-			return nil, report, err
+			return nil, nil, report, err
 		}
 		choices = append(choices, said...)
+		if len(said) > 0 && len(r.AsksFirst()) == 0 && !c.Has("ask-first") {
+			if askFirst, err = initAskDialogue(c, in, r); err != nil {
+				return nil, nil, report, err
+			}
+		}
 	}
-	return choices, report, nil
+	return choices, askFirst, report, nil
+}
+
+// initAskFirst reads the flag that says which kinds a person wants to be asked about.
+func initAskFirst(c *Context) ([]string, error) {
+	if !c.Has("ask-first") {
+		return nil, nil
+	}
+	r, err := initRules(c.Dir)
+	if err != nil {
+		return nil, err
+	}
+	kinds, bad := r.ParseAskFirst(c.Str("ask-first"))
+	if bad != nil {
+		return nil, bad
+	}
+	return kinds, nil
+}
+
+// initAskDialogue asks whether a person wants to say yes before something is filed. Enter
+// means no, which is what holds where nobody was asked.
+func initAskDialogue(c *Context, in *initLines, r *rules.Rules) ([]string, error) {
+	fmt.Fprintf(c.Stderr, "Should an agent ask you before it files something?\n"+
+		"  t  yes, for tasks and ideas\n  e  yes, for everything\n  n  no, it files and tells you (or press Enter)\n")
+	for try := 0; try < initTries; try++ {
+		fmt.Fprint(c.Stderr, "> ")
+		line, err := in.next()
+		if err == errNoAnswer {
+			return nil, nil
+		} else if err != nil {
+			return nil, err
+		}
+		switch strings.ToLower(line) {
+		case "", "n", "no":
+			return nil, nil
+		case "e", "everything":
+			kinds, _ := r.ParseAskFirst("all")
+			return kinds, nil
+		case "t", "tasks":
+			var kinds []string
+			for _, kind := range rules.Topics[0].Kinds {
+				if k, ok := r.Kind(kind); ok && k.Home != rules.HomeBuffer {
+					kinds = append(kinds, kind)
+				}
+			}
+			return kinds, nil
+		}
+		fmt.Fprint(c.Stderr, "Type one of the letters above.\n")
+	}
+	return nil, nil
+}
+
+// initAskHint puts the same question to whoever chose homes without a dialogue: often an agent,
+// which hands it on.
+func initAskHint(c *Context, opts setup.Options) []string {
+	chosen := false
+	for _, choice := range opts.Homes {
+		chosen = chosen || choice.Home != ""
+	}
+	r, err := rules.Load(c.Dir)
+	if err != nil || !chosen || opts.AskFirst != nil || len(r.AsksFirst()) > 0 || c.app.interactive() {
+		return nil
+	}
+	return []string{fmt.Sprintf("Decide whether an agent asks before it files something. It files by itself now; `%s` makes it prepare tasks and ideas and wait for a yes, and `all` does so for every kind.",
+		brand.Cmd("init", "--ask-first", strings.Join(rules.Topics[0].Kinds, ",")))}
 }
 
 // has reports whether a program that a home works through is on PATH.
@@ -213,8 +284,7 @@ const initTries = 3
 
 // initDialogue shows what was found and advised, and asks. Enter always means later: nothing
 // is chosen by saying nothing.
-func initDialogue(c *Context, r *rules.Rules, report advise.Report, open []string) ([]rules.Choice, error) {
-	in := newInitLines(c.Context(), c.Stdin)
+func initDialogue(c *Context, in *initLines, r *rules.Rules, report advise.Report, open []string) ([]rules.Choice, error) {
 	say := func(format string, args ...any) { fmt.Fprintf(c.Stderr, format, args...) }
 	say("%s", initReportText(report))
 	advised := map[string]rules.Choice{}
@@ -380,7 +450,7 @@ func initHomesResult(c *Context, choices []rules.Choice, report advise.Report) *
 		if choice.Home == "" || !ok {
 			continue
 		}
-		h := api.InitHome{Kind: k.Name, Home: loopGoes(k)}
+		h := api.InitHome{Kind: k.Name, Home: facts(loopGoes(k), loopFirst(k))}
 		if offer, ok := advise.Class(k.Home, k.Place); ok {
 			if g, why, ok := advise.Match(k.Name, offer); ok && g != advise.Good {
 				h.Note = fmt.Sprintf("%s fit: %s", g, why)
@@ -476,7 +546,7 @@ func initReady(c *Context, choices []rules.Choice) []string {
 // up, and nothing but homes was named. The rest of the setup is then not touched, which may
 // be for one harness only.
 func initRecordOnly(c *Context, choices []rules.Choice) bool {
-	if len(choices) == 0 || !rules.Exists(c.Dir) {
+	if len(choices) == 0 && !c.Has("ask-first") || !rules.Exists(c.Dir) {
 		return false
 	}
 	for _, name := range []string{"project", "only", "no-allow", "join"} {

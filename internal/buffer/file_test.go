@@ -236,7 +236,7 @@ func TestAVersion1BufferIsUpgraded(t *testing.T) {
 
 	db, _ = sql.Open("sqlite", path)
 	// Later versions added columns, each empty in a row from before.
-	if got := strings.ReplaceAll(dump(db, "item"), "note_key= held_by= held_until=<nil> noted_by= answer_by= ", ""); got != items {
+	if got := strings.ReplaceAll(dump(db, "item"), "note_key= held_by= held_until=<nil> noted_by= answer_by= prepared=0 approved= part_of= ", ""); got != items {
 		t.Errorf("the items after the upgrade:\n%s\nwant\n%s", got, items)
 	}
 	if got := dump(db, "session_end"); got != ends {
