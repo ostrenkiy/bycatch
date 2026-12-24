@@ -50,6 +50,10 @@ const (
 // loopGhOffline is the mode in which GitHub cannot be reached.
 const loopGhOffline = "offline"
 
+// loopGhBody is the file with the description of the stand-in's issue 900, which was there
+// before the test.
+const loopGhBody = "body-900"
+
 // loopGhStray is the directory, beside the stand-in, of the calls no test has asked for.
 const loopGhStray = "stray"
 
@@ -179,6 +183,27 @@ func loopGhStandin(home string, args []string) int {
 		said = "error connecting to api.github.com\ncheck your internet connection or https://githubstatus.com"
 	case slices.Equal(args, []string{"browse", "--no-browser"}):
 		answer = "https://github.com/example/repo"
+	case len(args) > 1 && args[0] == "api" && args[1] == "graphql" && strings.Contains(args[len(args)-1], "issue(number:"):
+		// The one issue whose description it knows.
+		body, _ := os.ReadFile(filepath.Join(state, loopGhBody))
+		out, err := json.Marshal(map[string]any{"data": map[string]any{"repository": map[string]any{"nameWithOwner": "example/repo", "issue": map[string]any{
+			"url": "https://github.com/example/repo/issues/900", "title": "Log in again after a day", "body": string(body), "viewerCanUpdate": true,
+			"userContentEdits": map[string]any{"nodes": []any{}}}}}})
+		if err != nil {
+			return fail(err)
+		}
+		answer = string(out)
+	case slices.Contains(args, "PATCH") && slices.Contains(args, "repos/example/repo/issues/900"):
+		var in struct{ Body string }
+		if err := json.NewDecoder(os.Stdin).Decode(&in); err != nil {
+			return fail(err)
+		}
+		if err := os.WriteFile(filepath.Join(state, loopGhBody), []byte(in.Body), 0o644); err != nil {
+			return fail(err)
+		}
+		answer = "{}"
+	case len(args) > 1 && args[0] == "issue" && args[1] == "list":
+		answer = `[{"title":"Log in again after a day","url":"https://github.com/example/repo/issues/900"}]`
 	case len(args) > 1 && args[0] == "api" && args[1] == "graphql":
 		answer = loopGhRepository
 	case slices.Contains(args, "repos/example/repo/issues") && args[0] == "api":
