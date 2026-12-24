@@ -1172,6 +1172,12 @@ the four homes a kind can name. The preset (`internal/rules/preset.toml`) has ei
 - **A kind** has a `home`, and can have `is` (what it is, in a few words), `path` (Markdown),
   `label` (GitHub; the label has to exist), `place` (agent, in words), `needs` (today only
   `done-when`) and `lifetime`. Lifetimes are kept for later checks; nothing enforces them.
+- **A kind that goes to GitHub** can also give its issues a type and a day, and gives them neither
+  unless the file says so. `type = "Task"` names the type. `look_again = "30d"` writes a day into
+  the date field `Look again on`, 30 days after the date of the item; it takes whole days, written
+  like `age_limit`. Types and fields belong to the account that owns the repository. A person adds
+  them there, in the settings under Planning, and the field has to have this name. A tq from before
+  these keys refuses a file that has them, so everybody in the repository updates first.
 - **`[buffer]`** has `age_limit` (3 days), past which an unsorted item is flagged, and
   `ask_after` (1), the number of new items after which a session is asked.
 - **`[instead]`** maps words that are not kinds (problem, lesson, status, report and others) to
@@ -1204,7 +1210,8 @@ attached repositories. Only `add` creates it; every other call finds a missing b
 pointer to where it went, or an error that leaves the home as it was. The item has to have a
 kind, a title, an owner, a reason and a date, and a done-when where its kind needs one; a home
 refuses an item that lacks any of them. An error says which of two things happened: the home
-**refused** the item, or it **could not be reached** and the same send may go through later.
+**refused** the item, or it **could not be reached** and the same send may go through later. When
+the item may be in the home all the same, the error says that too.
 Which kind goes to which home is the rules file's to say. Two adapters exist:
 
 - **Markdown** (`internal/home/markdown`) adds a list item to a file of the repository: the day
@@ -1218,6 +1225,32 @@ Which kind goes to which home is the rules file's to say. Two adapters exist:
   shell and with 30 seconds to answer, and returns the address of the issue. The person's own
   sign-in in `gh` decides what can be reached; tq holds no credentials. The owner stands in the
   issue's text and is not made its assignee.
+
+  An issue with a type or a day is made another way, because `gh issue create` knows no fields and
+  looks a type up only when the issue has been made. It takes three calls, and only the last one
+  makes something:
+
+  1. `gh browse --no-browser` says which repository this is and on which server. `gh api` would work
+     out the repository by itself, but it goes to the person's default server.
+  2. `gh api graphql` asks GitHub what the repository has: the type, the field with its number, the
+     label, what the person may do there, and the 100 newest issues. Whatever is missing is refused
+     here, in one message. So is a person without write access, because GitHub would leave out the
+     type, the day and the label and not say so.
+  3. `gh api --method POST repos/OWNER/NAME/issues` makes the issue with everything on it, under the
+     name the repository has now. If GitHub's answer shows that it left something out all the same,
+     the send fails and names the issue.
+
+  The first two share the 30 seconds, and the last has 30 of its own: GitHub gives a call up after
+  ten, so by then it is settled whether there is an issue.
+
+  GitHub can make the issue and its answer can still get lost. The next send then finds the issue in
+  the second call, open or closed, and takes its address: it has the title and the reason of the
+  leftover, and it was made after the leftover was noted, give or take an hour between the two
+  clocks. If it lacks something it is to have now, such as its type or its done-when, the send is
+  refused with its address, and no second one is made then either. Not found is an issue whose title
+  or reason somebody has changed since, one behind a hundred newer ones, and one that GitHub was
+  still making. Two leftovers that were noted with the same title and the same reason before the
+  first of them was sent are taken for one.
 
 ### `tq add` and `tq sort`
 

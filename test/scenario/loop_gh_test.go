@@ -17,16 +17,21 @@ package scenario
 //   - A test that sends a task and has set no stand-in up (loopGhFor) gets no issue, and
 //     the whole run fails at its end, also where the test took the failed send for the
 //     one it wanted.
+//
+// An issue with a type or a day goes home through three other calls. The stand-in answers
+// them for a repository that has both; loop_gh_typed_test.go is the test that needs them.
 
 import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -47,11 +52,18 @@ const loopGhOffline = "offline"
 // loopGhStray is the directory, beside the stand-in, of the calls no test has asked for.
 const loopGhStray = "stray"
 
+// loopGhRepository is what GitHub says about the stand-in's repository, when it is asked
+// what an issue can be given there.
+const loopGhRepository = `{"data":{"repository":{"nameWithOwner":"example/repo","viewerPermission":"WRITE","issues":{"nodes":[]},` +
+	`"issueTypes":{"nodes":[{"name":"Task","isEnabled":true},{"name":"Idea","isEnabled":true}]},` +
+	`"issueFields":{"nodes":[{"name":"Look again on","fullDatabaseId":"51875199"}]}}}}`
+
 // loopGhCall is one run of the stand-in, as it wrote it down.
 type loopGhCall struct {
-	Args []string `json:"args"`
-	Dir  string   `json:"dir"`           // where it ran
-	URL  string   `json:"url,omitempty"` // the issue it made, if it made one
+	Args  []string `json:"args"`
+	Dir   string   `json:"dir"`             // where it ran
+	Stdin string   `json:"stdin,omitempty"` // the issue, where it does not stand in the arguments
+	URL   string   `json:"url,omitempty"`   // the issue it made, if it made one
 }
 
 // loopGhMain is what TestMain does. In a process that was started as `gh` it is the
@@ -126,8 +138,9 @@ func loopGhInstall(self string) (dir string, err error) {
 	return dir, nil
 }
 
-// loopGhStandin does what `gh issue create` does, as far as the binary can see, and
-// writes the call down. home is the directory the stand-in is in.
+// loopGhStandin does what `gh issue create` does, and the three calls for an issue with a
+// type or a day, as far as the binary can see, and writes the call down. home is the
+// directory the stand-in is in.
 func loopGhStandin(home string, args []string) int {
 	fail := func(said any) int {
 		fmt.Fprintln(os.Stderr, said)
@@ -156,16 +169,30 @@ func loopGhStandin(home string, args []string) int {
 		return fail(err)
 	}
 	call := loopGhCall{Args: args, Dir: dir}
-	said := ""
+	issue := "https://github.com/example/repo/issues/" + strconv.Itoa(n)
+	said, answer := "", ""
 	switch {
 	case mode == loopGhStray:
 		said = "this is the stand-in for gh, and the test that ran it has set none up"
 	case mode == loopGhOffline:
 		said = "error connecting to api.github.com\ncheck your internet connection or https://githubstatus.com"
+	case slices.Equal(args, []string{"browse", "--no-browser"}):
+		answer = "https://github.com/example/repo"
+	case len(args) > 1 && args[0] == "api" && args[1] == "graphql":
+		answer = loopGhRepository
+	case slices.Contains(args, "repos/example/repo/issues") && args[0] == "api":
+		stdin, err := io.ReadAll(os.Stdin)
+		if err != nil {
+			return fail(err)
+		}
+		call.Stdin, call.URL = string(stdin), issue
+		if answer, err = loopGhMade(issue, stdin); err != nil {
+			return fail(err)
+		}
 	case len(args) < 2 || args[0] != "issue" || args[1] != "create":
-		said = fmt.Sprintf("the stand-in for gh knows `issue create` only, got: %q", args)
+		said = fmt.Sprintf("the stand-in for gh does not know this call: %q", args)
 	default:
-		call.URL = "https://github.com/example/repo/issues/" + strconv.Itoa(n)
+		call.URL, answer = issue, issue
 	}
 	err = json.NewEncoder(file).Encode(call)
 	if err := errors.Join(err, file.Close()); err != nil {
@@ -174,9 +201,32 @@ func loopGhStandin(home string, args []string) int {
 	if said != "" {
 		return fail(said)
 	}
-	fmt.Fprint(os.Stderr, "\nCreating issue in example/repo\n\n")
-	fmt.Println(call.URL)
+	if call.URL != "" {
+		fmt.Fprint(os.Stderr, "\nCreating issue in example/repo\n\n")
+	}
+	fmt.Println(answer)
 	return 0
+}
+
+// loopGhMade is GitHub's answer to the call that made an issue: its address, and what the
+// issue has got.
+func loopGhMade(url string, issue []byte) (string, error) {
+	var in struct {
+		Type   string `json:"type"`
+		Fields []struct {
+			ID    int64  `json:"field_id"`
+			Value string `json:"value"`
+		} `json:"issue_field_values"`
+	}
+	if err := json.Unmarshal(issue, &in); err != nil {
+		return "", err
+	}
+	fields := []map[string]any{}
+	for _, f := range in.Fields {
+		fields = append(fields, map[string]any{"issue_field_id": f.ID, "value": f.Value})
+	}
+	out, err := json.Marshal(map[string]any{"html_url": url, "type": map[string]any{"name": in.Type}, "labels": []any{}, "issue_field_values": fields})
+	return string(out), err
 }
 
 // loopGhRead returns the calls in a directory of the stand-in's, in their order.

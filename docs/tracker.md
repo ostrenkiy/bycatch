@@ -703,11 +703,11 @@ covered. In serve mode there is no such check; the token is the gate.
 that `TQ_SERVER` points at such a server, and through your own `gh` when `tq sort --send` turns
 a task into a GitHub issue.
 
-**One command starts another program.** `tq sort --send` runs `gh issue create` for a kind whose
-home is GitHub Issues, with your own sign-in and in the repository you are in. Nothing else in tq
-starts a process, and a test checks it. The rules file is committed and may come from a
-repository you do not control: it is read strictly, and a path in it cannot leave the
-repository.
+**One command starts another program.** `tq sort --send` runs `gh` for a kind whose home is GitHub
+Issues, with your own sign-in and in the repository you are in: `gh issue create`, or `gh browse`
+and `gh api` for an issue with a type or a day. Nothing else in tq starts a process, and a test
+checks it. The rules file is committed and may come from a repository you do not control: it is
+read strictly, and a path in it cannot leave the repository.
 
 **Stored text is printed as data.** Titles, notes, answers and query results are written
 by other sessions and people. Single-line fields refuse control characters when stored,

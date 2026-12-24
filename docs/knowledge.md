@@ -44,7 +44,9 @@ Every line was last checked on 2026-12-24.
 All 18 are current, describe commit `7b8fa17`, 2026-12-23, and are kept by ostrenkiy. Boards 4, 17 and
 18 were brought up to date on 2026-12-24. The work they led to is filed as issues 14 to 25. Issue 15 is
 done since, and three boards do not say so yet: 17 lists it as a gap, 12 quotes the skill as it was, and
-4 lets anyone close a question.
+4 lets anyone close a question. So is issue 29, and for a kind with a `type` or `look_again` five boards
+are not right any more: 4 names one `gh` call where there are three, 3, 8 and 17 have a person look for
+the issue after a lost answer, and 16 calls most failures of `gh` untested.
 
 | Board | The question it answers |
 | --- | --- |

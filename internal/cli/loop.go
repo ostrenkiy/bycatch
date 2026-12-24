@@ -82,7 +82,7 @@ func (a *App) homes(r *rules.Rules) loop.Homes {
 		case rules.HomeMarkdown:
 			return &markdown.Home{Root: r.Root, Path: k.Path}, nil
 		case rules.HomeGitHub:
-			return &github.Home{Dir: r.Root, Label: k.Label}, nil
+			return &github.Home{Dir: r.Root, Label: k.Label, Type: k.Type, LookAgain: k.LookAgain}, nil
 		}
 		return nil, api.Errorf(api.CodeInternal, "the home %s has no adapter", k.Home).
 			Hint("this is a bug in %s: report it with the command that caused it", brand.Name)

@@ -15,7 +15,7 @@ ask_after = 1     # the Stop hook asks once a session has noted this many new it
 # The kinds of item. An item has exactly one, given when it is noted or when it is
 # sorted. `home` says where a sorted item of the kind goes:
 #
-#   github-issues  an issue in this repository, made with `gh issue create`
+#   github-issues  an issue in this repository, made with `gh`
 #   markdown       an entry added to the file `path` ("file.md" or "file.md#Heading");
 #                  without a path, to the doc that is named when the item is sorted
 #   agent          no adapter yet: the agent puts it in `place` and records where
@@ -29,7 +29,10 @@ is = "work someone should do"
 home = "github-issues"
 needs = ["done-when"]
 lifetime = "until done or dropped"
-# label = "triage"  # a label for the new issue; it has to exist in the repository
+# Any kind that goes to GitHub can have these too, once GitHub has what they name:
+# label = "triage"
+# type = "Task"
+# look_again = "30d"  # 30 days after the sort, in the date field "Look again on"
 
 [kinds.question]
 is = "something only a person can settle"

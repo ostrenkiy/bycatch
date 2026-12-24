@@ -264,7 +264,7 @@ func TestSendGoesToTheHomeOfTheKind(t *testing.T) {
 	sent := w.homes[rules.HomeGitHub].Sent()
 	want := home.Item{
 		Kind: "task", Title: "Fix the flaky login test", Why: "it came up while fixing the login test", Owner: "ana",
-		Date: testNow, DoneWhen: "50 runs pass", NeedsDoneWhen: true,
+		Noted: testNow, Date: testNow, DoneWhen: "50 runs pass", NeedsDoneWhen: true,
 	}
 	if len(sent) != 1 || sent[0] != want {
 		t.Errorf("the tracker got %+v\nwant            %+v", sent, want)

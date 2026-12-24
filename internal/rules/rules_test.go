@@ -152,6 +152,56 @@ Wish = "a task"
 	}
 }
 
+// Issue 29: a kind that goes to GitHub can say which type its issues have, and after how
+// many days somebody looks at them again.
+func TestATypeAndADayForAnIssue(t *testing.T) {
+	r, err := Parse(`
+[kinds.task]
+home = "github-issues"
+type = " Task "
+
+[kinds.idea]
+home = "github-issues"
+type = "Idea"
+look_again = "30d"
+`, "f")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if k, _ := r.Kind("task"); k.Type != "Task" || k.LookAgain != 0 {
+		t.Errorf("task: %+v", k)
+	}
+	if k, _ := r.Kind("idea"); k.Type != "Idea" || k.LookAgain != 30 {
+		t.Errorf("idea: %+v", k)
+	}
+
+	// Types and fields belong to the account on GitHub, so the preset asks for none.
+	preset, err := Parse(Preset(), "preset")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, k := range preset.Kinds {
+		if k.Type != "" || k.LookAgain != 0 || k.Label != "" {
+			t.Errorf("the preset gives the issues of a kind something of its own: %+v", k)
+		}
+	}
+	// It shows them as comments, and each works as it stands once the # is taken away.
+	on := Preset()
+	for _, key := range []string{"label", "type", "look_again"} {
+		if strings.Count(on, "\n# "+key+" = ") != 1 {
+			t.Fatalf("the preset does not show %s once, as a line to switch on", key)
+		}
+		on = strings.Replace(on, "\n# "+key+" = ", "\n"+key+" = ", 1)
+	}
+	r, err = Parse(on, "the preset with everything on")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if k, _ := r.Kind("task"); k.Label != "triage" || k.Type != "Task" || k.LookAgain != 30 {
+		t.Errorf("task, with everything on: %+v", k)
+	}
+}
+
 func TestAFileThatCannotBeUsed(t *testing.T) {
 	for name, tc := range map[string]struct{ text, want string }{
 		"not TOML":              {"[kinds.task\nhome = 1", "is not valid TOML"},
@@ -163,6 +213,12 @@ func TestAFileThatCannotBeUsed(t *testing.T) {
 		"a path for an issue":   {"[kinds.task]\nhome = \"github-issues\"\npath = \"x.md\"\n", "a path, which only the home markdown takes"},
 		"a label for a file":    {"[kinds.fact]\nhome = \"markdown\"\nlabel = \"x\"\n", "a label, which only the home github-issues takes"},
 		"a place for a file":    {"[kinds.fact]\nhome = \"markdown\"\nplace = \"x\"\n", "a place, which only the home agent takes"},
+		"a type for a file":     {"[kinds.fact]\nhome = \"markdown\"\ntype = \"Task\"\n", "a type, which only the home github-issues takes"},
+		"a day for a file":      {"[kinds.idea]\nhome = \"markdown\"\nlook_again = \"30d\"\n", "a look_again, which only the home github-issues takes"},
+		"a type of two lines":   {"[kinds.task]\nhome = \"github-issues\"\ntype = \"a\\nb\"\n", "a type that is none"},
+		"a day that is none":    {"[kinds.idea]\nhome = \"github-issues\"\nlook_again = \"soon\"\n", "look_again = \"soon\", which is no number of days"},
+		"a day of hours":        {"[kinds.idea]\nhome = \"github-issues\"\nlook_again = \"36h\"\n", "look_again = \"36h\", which is no number of days"},
+		"a day that is today":   {"[kinds.idea]\nhome = \"github-issues\"\nlook_again = \"0d\"\n", "look_again = \"0d\", which is no number of days"},
 		"a path that leaves":    {"[kinds.fact]\nhome = \"markdown\"\npath = \"../x.md\"\n", "which leaves the repository"},
 		"an absolute path":      {"[kinds.fact]\nhome = \"markdown\"\npath = \"/etc/x.md\"\n", "which is not relative to the repository root"},
 		"a drive path":          {"[kinds.fact]\nhome = \"markdown\"\npath = \"C:/x.md\"\n", "which is not relative to the repository root"},
