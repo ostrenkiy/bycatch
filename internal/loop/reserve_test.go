@@ -69,34 +69,43 @@ func TestAnItemIsSentByOneSessionAtATime(t *testing.T) {
 	}
 }
 
-// A send that did not happen leaves the item to everybody at once, whatever stopped it. The
-// buffer is a file here, which does nothing for a command that was told to stop.
+// A send that did not happen leaves the item to everybody at once, whatever stopped it: an
+// error, or a home that takes nothing from tq itself. The buffer is a file here, which does
+// nothing for a command that was told to stop.
 func TestASendThatStoppedLeavesTheItemFree(t *testing.T) {
 	task := SendArgs{Kind: "task", Owner: "ana", DoneWhen: "p95 under 200 ms"}
 	to := func(h home.Home) Homes { return func(rules.Kind) (home.Home, error) { return h, nil } }
-	for what, send := range map[string]func(l *Loop, id int64) error{
-		"a part is missing": func(l *Loop, id int64) error {
-			_, err := l.Send(ctx, id, SendArgs{Kind: "task"})
-			return err
-		},
-		"the kind has no adapter": func(l *Loop, id int64) error {
-			_, err := l.Send(ctx, id, SendArgs{Kind: "rule", Owner: "ana"})
-			return err
-		},
-		"the home is out of reach": func(l *Loop, id int64) error {
+	for what, tc := range map[string]struct {
+		send func(l *Loop, id int64) (Result, error)
+		// stays is set where the send ends without an error: it says why the item stays.
+		stays func(Result) bool
+	}{
+		"a part is missing": {send: func(l *Loop, id int64) (Result, error) {
+			return l.Send(ctx, id, SendArgs{Kind: "task"})
+		}},
+		"the agent is to put it there": {send: func(l *Loop, id int64) (Result, error) {
+			return l.Send(ctx, id, SendArgs{Kind: "rule", Owner: "ana"})
+		}, stays: func(r Result) bool { return r.Handoff != nil }},
+		"the kind has no home yet": {send: func(l *Loop, id int64) (Result, error) {
+			r, err := rules.Parse(rules.Preset(), "the rules file")
+			if err != nil {
+				return Result{}, err
+			}
+			l.Rules = r
+			return l.Send(ctx, id, task)
+		}, stays: func(r Result) bool { return r.Undecided != nil }},
+		"the home is out of reach": {send: func(l *Loop, id int64) (Result, error) {
 			l.Homes = to(&hometest.Fake{Fail: home.Unreached("no answer")})
-			_, err := l.Send(ctx, id, task)
-			return err
-		},
-		"the command was stopped": func(l *Loop, id int64) error {
+			return l.Send(ctx, id, task)
+		}},
+		"the command was stopped": {send: func(l *Loop, id int64) (Result, error) {
 			ctx, cancel := context.WithCancel(ctx)
 			l.Homes = func(rules.Kind) (home.Home, error) {
 				cancel()
 				return &hometest.Fake{Fail: home.Unreached("stopped")}, nil
 			}
-			_, err := l.Send(ctx, id, task)
-			return err
-		},
+			return l.Send(ctx, id, task)
+		}},
 	} {
 		w := newWorld(t)
 		b := buffer.Open(buffer.Path(t.TempDir()))
@@ -104,8 +113,12 @@ func TestASendThatStoppedLeavesTheItemFree(t *testing.T) {
 		first, second := w.agent(), w.as("codex", api.KindAgent, "sess-b")
 		first.Buffer, second.Buffer = b, b
 		it := w.note(first, "Tune the cache size")
-		if err := send(first, it.ID); err == nil {
+		r, err := tc.send(first, it.ID)
+		switch {
+		case tc.stays == nil && err == nil:
 			t.Errorf("%s: no error", what)
+		case tc.stays != nil && (err != nil || !tc.stays(r) || !r.Item.Open()):
+			t.Errorf("%s: %+v, %v; want the item to stay, and why", what, r, err)
 		}
 		if _, err := second.Drop(ctx, it.ID); err != nil {
 			t.Errorf("%s: a drop right after: %v", what, err)
