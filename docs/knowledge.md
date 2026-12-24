@@ -42,7 +42,9 @@ Every line was last checked on 2026-12-24.
 ## The overview, board by board
 
 All 18 are current, describe commit `7b8fa17`, 2026-12-23, and are kept by ostrenkiy. Boards 4, 17 and
-18 were brought up to date on 2026-12-24. The work they led to is filed as issues 14 to 25.
+18 were brought up to date on 2026-12-24. The work they led to is filed as issues 14 to 25. Issue 15 is
+done since, and three boards do not say so yet: 17 lists it as a gap, 12 quotes the skill as it was, and
+4 lets anyone close a question.
 
 | Board | The question it answers |
 | --- | --- |
