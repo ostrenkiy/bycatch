@@ -107,7 +107,9 @@ func goBuild(root, version, goos, goarch, out string) error {
 	if err != nil {
 		return err
 	}
-	cmd := exec.Command("go", "build", "-trimpath",
+	// Without -buildvcs=false the program would name the commit, and call it changed when any
+	// file of the checkout is: the version says which release it is, and nothing else.
+	cmd := exec.Command("go", "build", "-trimpath", "-buildvcs=false",
 		"-ldflags", "-s -w -X github.com/ostrenkiy/"+brand.Name+"/internal/cli.Version="+version,
 		"-o", abs, "./cmd/"+brand.Name)
 	cmd.Dir = root

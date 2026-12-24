@@ -28,10 +28,14 @@ var schema string
 //go:embed upgrade_2.sql
 var upgrade2 string
 
+//go:embed upgrade_3.sql
+var upgrade3 string
+
 // upgrades are the steps from version 1 of the schema on (store.File). A new version is a
 // file upgrade_N.sql and one more line here.
 var upgrades = []string{
 	upgrade2, // 2: the copies that are kept of sorted items
+	upgrade3, // 3: a key for each note, and reservations
 }
 
 // SchemaVersion is the version of the buffer's own schema. The project's store counts
@@ -147,9 +151,15 @@ func (b *file) Add(ctx context.Context, n Note) (it Item, err error) {
 		return Item{}, err
 	}
 	err = st.Write(ctx, func(tx store.Tx) error {
+		if n.Key != "" {
+			it, err = scan(tx.QueryRowContext(ctx, `SELECT `+columns+` FROM item WHERE note_key = ?`, n.Key))
+			if !errors.Is(err, ErrNotFound) {
+				return err
+			}
+		}
 		res, err := tx.ExecContext(ctx,
-			`INSERT INTO item (title, why, kind, waits, done_when, actor, session, noted_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-			n.Title, n.Why, n.Kind, n.Waits, n.DoneWhen, n.Actor, n.Session, n.At.Unix())
+			`INSERT INTO item (note_key, title, why, kind, waits, done_when, actor, session, noted_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			n.Key, n.Title, n.Why, n.Kind, n.Waits, n.DoneWhen, n.Actor, n.Session, n.At.Unix())
 		if err != nil {
 			return err
 		}
@@ -192,14 +202,18 @@ func (b *file) Get(ctx context.Context, id int64) (it Item, err error) {
 	return it, err
 }
 
-// inBuffer reads an item inside a write and refuses one that is sorted.
-func inBuffer(ctx context.Context, tx store.Tx, id int64) (Item, error) {
+// inBuffer reads an item inside a write, for whoever wants to change it. It refuses one that
+// is sorted, and one that somebody else has reserved.
+func inBuffer(ctx context.Context, tx store.Tx, id int64, holder string) (Item, error) {
 	it, err := one(ctx, tx, id)
 	if err != nil {
 		return Item{}, err
 	}
 	if !it.Open() {
 		return Item{}, &SortedError{Item: it}
+	}
+	if err := free(ctx, tx, it, holder); err != nil {
+		return Item{}, err
 	}
 	return it, nil
 }
@@ -228,7 +242,7 @@ func (b *file) Update(ctx context.Context, id int64, ch Change) (it Item, err er
 		failedAt = unix(ch.FailedAt)
 	}
 	err = st.Write(ctx, func(tx store.Tx) error {
-		if _, err := inBuffer(ctx, tx, id); err != nil {
+		if _, err := inBuffer(ctx, tx, id, ch.Holder); err != nil {
 			return err
 		}
 		if _, err := tx.ExecContext(ctx, `UPDATE item SET
@@ -260,7 +274,7 @@ func (b *file) Sort(ctx context.Context, id int64, s Sorting) (it Item, err erro
 		return Item{}, ErrNotFound
 	}
 	err = st.Write(ctx, func(tx store.Tx) error {
-		was, err := inBuffer(ctx, tx, id)
+		was, err := inBuffer(ctx, tx, id, s.Holder)
 		if err != nil {
 			return err
 		}
@@ -282,7 +296,7 @@ func (b *file) Sort(ctx context.Context, id int64, s Sorting) (it Item, err erro
 		}
 		if _, err := tx.ExecContext(ctx, `UPDATE item SET
 				title = '', why = '', done_when = '', target = '', answer = '', failure = '',
-				outcome = ?, pointer = ?, sorted_at = ?
+				outcome = ?, pointer = ?, sorted_at = ?, held_by = '', held_until = NULL
 			WHERE id = ?`, s.Outcome, s.Pointer, s.At.Unix(), id); err != nil {
 			return err
 		}

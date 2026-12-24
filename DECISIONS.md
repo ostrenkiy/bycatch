@@ -343,6 +343,9 @@ fixable findings.
 
 ## Health check (`tq health`)
 
+What comes next for it, and how it relates to grooming, is
+[issue 22](https://github.com/ostrenkiy/tq/issues/22).
+
 Built from the owner's brief "Backlog health check and report: handoff" (2026-12-13), a
 Claude Doc: https://claude.ai/artifact/6kny2QaxVFkF6W2aUxk7mS (it opens only for accounts
 that have access; a session reads it with the Claude Docs tools). It gives the framing, the
@@ -1153,50 +1156,96 @@ What v1 keeps:
   buffer, the rules, the loop, the home contract and the Markdown adapter to what the
   core is held to.
 
+One item, one entry (step 1 of `docs/shared-inbox-plan.md`, 2026-12-24). What the owner decided is
+the shared inbox; the rest was chosen while building:
+
+- **A send reserves its item first**, in the buffer and not in the home, so it holds for every
+  home. Without it, six commands at a time that sent each of four items made 21 entries.
+- **A reservation is given for a length of time and not until a time of the caller's.** The
+  buffer's own clock decides, which a server needs, since two machines can disagree. It also keeps
+  an item that turned up again from being judged by the time of its old sort.
+- **It lasts two minutes**, twice what the slowest home may take. That is also how long an item is
+  blocked after a send that was killed.
+- **The holder is a random text for each send**, because one session can run two at a time.
+- **A command that comes too late gets `unavailable`**, the class that is safe to try again, and
+  not `conflict`: the send may still fail and leave the item.
+- **Every note has a key now**, although nothing sends one twice before there is a server. Notes
+  made from here on can be recognised then, and the format of `buffer.db` changes once and not twice.
+- **`buffer.db` goes to version 3**: three columns with defaults, no row changed.
+
+## What runs on GitHub
+
+Chosen on 2026-12-24 (issue 56). ostrenkiy asked for far less time and cost, since the tests
+are mostly run on the machine a change is made on before it is pushed; the split below was
+made by the agent that did the work. Until then every pull request and every merge ran the
+whole suite on Linux and Windows: about ten minutes and $0.15 a run, $8.80 in four days, of
+which Windows was three quarters. GitHub Free includes $12 a month for a private repository.
+
+- **A pull request gets one short run, on Linux, and so does a merge.** Changes are made on Windows and macOS, so
+  Linux is the system a local run does not cover. `-short` leaves out the timing tests and
+  the long random and concurrent ones. The code and the tests are compiled for Windows and
+  macOS there as well, which takes a minute without a build cache and seconds with one.
+- **A change to documents only starts no run,** except for the documents that tests read:
+  `AGENTS.md`, `LICENSE` and `docs/DESIGN.md`. A test that starts to read another one has to
+  add it to the list in `.github/workflows/test.yml`.
+- **Merges are tested although their pull requests were.** Leaving them out was the first plan.
+  On the same day pull request 42 passed, was merged after another one, and `main` failed: a
+  test of the one did not hold with the code of the other. Only the run of the merge showed it.
+- **The whole suite runs on Linux, Windows and macOS on Monday mornings and on request**
+  (`gh workflow run test.yml --ref BRANCH -f system=all`, or one system's name). Ask for it
+  before a release, and for a change to code that is particular to one system. macOS costs
+  ten times what Linux does a minute, so it is not part of a pull request.
+- **`TestRuleCosts` runs with `-v` only.** It checks nothing and prints numbers that Go shows
+  with `-v` alone, and it took more than half of the ranker's test time everywhere.
+
+Standard runners cost nothing in a public repository. When this one becomes public, the
+whole suite can run for every pull request again.
+
 ## Downloads
 
 For the test with friends (issue 39), while the repository is private. Decided by ostrenkiy on
-2026-12-24: the name stays for the test, and tq is to come the way people who write code expect, so
-through package managers. Most of the friends use a Mac, and about half of them Codex. The rest was
-chosen while building:
+2026-12-24: the name stays for the test, and tq is to come the way people who write code expect,
+so through package managers. Most of the friends use a Mac, and about half of them Codex. The rest
+was chosen while building:
 
-- **Homebrew and Scoop come first, a file with an installer second.** The file was to be the only way
-  when the owner still meant to send it by hand. It stays for people who use neither, above all on
-  Windows, where Scoop has to be installed first and winget is not possible yet. The archives are the
-  same for all of them.
-- **One download for every Mac.** Nobody has to know which processor a Mac has. `release` joins the two builds into a universal program itself, because Apple's
-  `lipo` exists only on a Mac. The price is 14 MB where one build is 7.
-- **A zip for the Mac, not a `.tar.gz`.** Safari takes the `.gz` off by itself, and the command in the
-  guide would then fail.
-- **The installer is a script beside the program.** It copies one file to `~/.local/bin`, where Claude
-  Code's own installer puts `claude`. On Windows it also adds that folder to the person's PATH; on
-  the other systems it prints the line, since that file belongs to the person.
-- **It takes the quarantine mark off the copy it installs, and says so.** tq is not signed with Apple,
-  and macOS does not start a marked program that is not. Starting the installer by name is the
-  person's word for it. Signed and notarized downloads would end the need; that takes the owner's
-  own membership in Apple's developer programme.
-- **It tries the new program before it replaces the old one**, so that a download that does not start
-  leaves a working tq in place.
-- **It does not copy the inbox.** The guide says how, because an older tq refuses an inbox that a newer
-  one has opened, and a copy made while sessions run might not be whole.
-- **For Homebrew a formula, not a cask.** ostrenkiy asked on 2026-12-24 for the way that people who
-  write code expect. Homebrew puts the mark of a download only on what a cask brings (its code names
-  quarantine under `cask/` and not where formulae are installed), and macOS does not start a marked
-  program that Apple does not know. The release tool writes the formula, with the checksums of the
-  archives it has just packed. On 2026-12-24 Homebrew 7.0.14 installed it from a tap on a Mac: the
-  program carried no mark and started. They are to be downloaded from a public
-  repository that holds only them and the entries, `ostrenkiy/homebrew-tap`, once ostrenkiy agrees to it.
+- **Homebrew and Scoop come first, a file with an installer second.** The file was to be the only
+  way when the owner still meant to send it by hand. It stays for people who use neither, above
+  all on Windows, where Scoop has to be installed first and winget is not possible yet. The
+  archives are the same for all of them.
+- **One download for every Mac.** Nobody has to know which processor a Mac has. `release` joins
+  the two builds into a universal program itself, because Apple's `lipo` exists only on a Mac. The
+  price is 14 MB where one build is 7.
+- **A zip for the Mac, not a `.tar.gz`.** Safari takes the `.gz` off by itself, and the command in
+  the guide would then fail.
+- **The installer is a script beside the program.** It copies one file to `~/.local/bin`, where
+  Claude Code's own installer puts `claude`. On Windows it also adds that folder to the person's
+  PATH; on the other systems it prints the line, since that file belongs to the person.
+- **It takes the quarantine mark off the copy it installs, and says so.** tq is not signed with
+  Apple, and macOS does not start a marked program that is not. Starting the installer by name is
+  the person's word for it. Signed and notarized downloads would end the need; that takes the
+  owner's own membership in Apple's developer programme.
+- **It tries the new program before it replaces the old one**, so that a download that does not
+  start leaves a working tq in place.
+- **It does not copy the inbox.** The guide says how, because an older tq refuses an inbox that a
+  newer one has opened, and a copy made while sessions run might not be whole.
+- **For Homebrew a formula, not a cask.** ostrenkiy asked on 2026-12-24 for the way that people
+  who write code expect. Homebrew puts the mark of a download only on what a cask brings (its code
+  names quarantine under `cask/` and not where formulae are installed), and macOS does not start a
+  marked program that Apple does not know. The release tool writes the formula, with the checksums
+  of the archives it has just packed. On 2026-12-24 Homebrew 7.0.14 installed it from a tap on a
+  Mac: the program carried no mark and started. They are to be downloaded from a public repository
+  that holds only them and the entries, `ostrenkiy/homebrew-tap`, once ostrenkiy agrees to it.
 - **winget is the way tq is to reach people on Windows; Scoop serves the test with friends until
   then.** Decided by ostrenkiy on 2026-12-24, because winget is what people on Windows expect and
   comes with the system. It takes an entry only through Microsoft's public repository, where each
   version is scanned and a moderator reviews it. The download has to be at the publisher's own
   release location; the source need not be public. So a public repository with nothing but the
-  built files would do. The advice of the agent that looked it up is to wait until tq is public: an entry can be found by everybody,
-  and during a test every fix would wait for a review.
+  built files would do. The advice of the agent that looked it up is to wait until tq is public:
+  an entry can be found by everybody, and during a test every fix would wait for a review.
 - **The release tool writes the Scoop entry** beside the formula. Scoop takes it from any
-  repository, so one can hold both. On 2026-12-24 a temporary copy of Scoop installed tq from it on
-  Windows 11, updated it to a second version and took it out again; the hooks work through the small
-  program that Scoop puts on the PATH.
+  repository, so one can hold both. On 2026-12-24 a temporary copy of Scoop installed tq from it
+  on Windows 11, updated it to a second version and took it out again; the hooks work through the
+  small program that Scoop puts on the PATH.
 - **The downloads are made on a developer's machine, by one command.** While there are few
   versions, a workflow that builds them would only cost minutes on GitHub.
 
@@ -1231,4 +1280,13 @@ trust.
   Owner: ostrenkiy
 - **2026-12-24 · GitHub Issues is not the default home for everybody; tq init sets up the homes with the person**
   Decided by ostrenkiy on 2026-12-24. People keep their work in other tools, such as Linear, and leaning on GitHub Issues would be bad for the product: tq is a flexible layer between the trackers, knowledge bases and other tools a project already uses. This repository keeps GitHub Issues for its own tasks and ideas. That tq also becomes independent of source control providers was raised as a likely direction and is not decided. Still open is how init asks, and what happens when nobody answers (issue 19). Until that is built, the rules file of a new repository still sends tasks to GitHub Issues.
+  Owner: ostrenkiy
+- **2026-12-24 · The owner judges the trial of tq item by item, not by counts**
+  Chosen by ostrenkiy on 2026-12-24, before the result is known. Whether the items mattered shows if tq is useful; how many were noted and sorted only shows that sessions follow the rule. On 5 January 2027 the owner says of each item that counts: "I would have missed this", "I would have known anyway" or "noise". The criteria and what counts are in docs/slice-one-plan.md, "How the trial is judged" (issue 16).
+  Owner: ostrenkiy
+- **2026-12-24 · Before something is filed, the agent looks for the same purpose, and a topic is gathered on request**
+  Decided by ostrenkiy on 2026-12-24, after slice two, the health check and grooming turned out to be one topic in many places. The agent searches the homes under two or three names; a new entry that is part of a larger one names it, and the larger one gets a line back. "Groom this topic" joins scattered places into a main one, after a person's yes. It works with any tool, because the agent uses each tool's own search. A comparison of titles found none of these overlaps. Not chosen: only a search skill, which works when somebody remembers to ask; an index of topics, one more place to keep true; and a better duplicate check. Issues 40 and 43.
+  Owner: ostrenkiy
+- **2026-12-24 · v1 checks the tasks in the tracker; the checks on documents come after v1**
+  Decided by ostrenkiy on 2026-12-24, who accepts that v1 ships later for it. On the loop `tq health` gave 100 out of 100 and `tq groom` printed nothing, because both looked at the old, empty tracker only. In v1 they stop doing that, and tq reports old, vague and repeated tasks in a home it can read, GitHub Issues first, and only when asked. The agent had advised to do only the first half in v1. Documents, instruction files, skills and memory are step 2 of issue 22.
   Owner: ostrenkiy

@@ -235,7 +235,8 @@ func TestAVersion1BufferIsUpgraded(t *testing.T) {
 	b.Close()
 
 	db, _ = sql.Open("sqlite", path)
-	if got := dump(db, "item"); got != items {
+	// Later versions added columns, each empty in a row from before.
+	if got := strings.ReplaceAll(dump(db, "item"), "note_key= held_by= held_until=<nil> ", ""); got != items {
 		t.Errorf("the items after the upgrade:\n%s\nwant\n%s", got, items)
 	}
 	if got := dump(db, "session_end"); got != ends {
@@ -427,5 +428,47 @@ func TestWritersInSeparateProcesses(t *testing.T) {
 		if n := perSession[fmt.Sprintf("sess-%d", w)]; n != each {
 			t.Errorf("writer %d has %d items in the buffer, want %d", w, n, each)
 		}
+	}
+}
+
+//go:embed upgrade_2.sql
+var upgrade2 string
+
+// A buffer of version 2, with a copy that was kept: the copy, the items and their ids are
+// there after the upgrade, and the item of the copy can come back.
+func TestAVersion2BufferIsUpgraded(t *testing.T) {
+	path := newPath(t)
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	db, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(schema1 + upgrade2 + `
+		INSERT INTO item (id, title, why, kind, waits, actor, session, noted_at) VALUES (4, 'Keep v1?', 'Two customers', 'question', 1, 'claude-code', 's1', 1798000000);
+		INSERT INTO item (id, kind, owner, actor, session, noted_at, outcome, pointer, sorted_at) VALUES (5, 'decision', 'ana', 'claude-code', 's1', 1798000001, 'sent', 'docs/v1.md:3', 1798000002);
+		INSERT INTO kept (id, item, title, why, done_when, target, answer, outcome, pointer, sorted_at, trace, until)
+			VALUES (7, 5, 'Keep v1', 'Two customers', '', '', '', 'sent', 'docs/v1.md:3', 1798000002, 'a trace', 1799000000);
+		PRAGMA user_version = 2`); err != nil {
+		t.Fatal(err)
+	}
+	db.Close()
+
+	ctx := context.Background()
+	b := buffer.Open(path)
+	defer b.Close()
+	if list, err := b.List(ctx); err != nil || len(list) != 1 || list[0].Ref != "B-4" || list[0].Title != "Keep v1?" || !list[0].Waits {
+		t.Errorf("the list after the upgrade: %+v, %v", list, err)
+	}
+	copies, err := b.Kept(ctx)
+	if err != nil || len(copies) != 1 || copies[0].ID != 7 || copies[0].Item.Title != "Keep v1" || copies[0].Trace != "a trace" {
+		t.Fatalf("the copy after the upgrade: %+v, %v", copies, err)
+	}
+	if it, err := b.Restore(ctx, 7, ""); err != nil || it.Ref != "B-5" || it.Title != "Keep v1" || !it.Open() {
+		t.Errorf("the item that came back: %+v, %v", it, err)
+	}
+	if _, err := b.Reserve(ctx, 5, "a", time.Minute); err != nil {
+		t.Errorf("reserve in an upgraded buffer: %v", err)
 	}
 }

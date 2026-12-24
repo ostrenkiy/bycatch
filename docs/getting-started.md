@@ -104,8 +104,8 @@ of its conversation with Claude or Codex.
 2. Run `brew upgrade tq`, or on Windows `scoop update` and then `scoop update tq`. Your inbox and your
    choices stay. The release notes say what is new.
 
-To go back, install the older version from its [download](#without-homebrew-or-scoop) and put the copy in the place of the folder it came from.
-What was noted since then is lost.
+To go back, install the older version from its [file](#without-homebrew-or-scoop) and put the copy in
+the place of the folder it came from. What was noted since then is lost.
 
 ## Take it out
 
