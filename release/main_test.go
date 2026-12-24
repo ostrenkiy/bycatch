@@ -1,0 +1,288 @@
+package main
+
+import (
+	"archive/tar"
+	"archive/zip"
+	"bytes"
+	"compress/gzip"
+	"crypto/sha256"
+	"debug/macho"
+	"encoding/binary"
+	"encoding/json"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// The programs are stand-ins: building five of them is the workflow's job, and these
+// tests are about what a person who unpacks an archive finds.
+func fakeBuild(_, version, goos, goarch, out string) error {
+	return os.WriteFile(out, fakeProgram(version, goos, goarch), 0o600)
+}
+
+func fakeProgram(version, goos, goarch string) []byte {
+	text := []byte(version + " for " + goos + "/" + goarch)
+	if goos != "darwin" {
+		return text
+	}
+	cpu := uint32(macho.CpuArm64)
+	if goarch == "amd64" {
+		cpu = uint32(macho.CpuAmd64)
+	}
+	head := make([]byte, 32) // a Mach-O header without any load command
+	for i, v := range []uint32{macho.Magic64, cpu, 0, uint32(macho.TypeExec)} {
+		binary.LittleEndian.PutUint32(head[4*i:], v)
+	}
+	return append(head, text...)
+}
+
+type packed struct {
+	mode os.FileMode
+	data string
+}
+
+func unpack(t *testing.T, path string) map[string]packed {
+	t.Helper()
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	files := map[string]packed{}
+	if strings.HasSuffix(path, ".zip") {
+		zr, err := zip.NewReader(bytes.NewReader(raw), int64(len(raw)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, f := range zr.File {
+			r, err := f.Open()
+			if err != nil {
+				t.Fatal(err)
+			}
+			data, err := io.ReadAll(r)
+			if err != nil {
+				t.Fatal(err)
+			}
+			files[f.Name] = packed{f.Mode(), string(data)}
+		}
+		return files
+	}
+	gz, err := gzip.NewReader(bytes.NewReader(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for tr := tar.NewReader(gz); ; {
+		h, err := tr.Next()
+		if err == io.EOF {
+			return files
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		data, err := io.ReadAll(tr)
+		if err != nil {
+			t.Fatal(err)
+		}
+		files[h.Name] = packed{h.FileInfo().Mode(), string(data)}
+	}
+}
+
+func TestEachArchiveHoldsWhatAPersonNeeds(t *testing.T) {
+	out := t.TempDir()
+	if err := release("..", "v9.8.7", out, "", fakeBuild); err != nil {
+		t.Fatal(err)
+	}
+	sums, err := os.ReadFile(filepath.Join(out, "checksums.txt"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := strings.Count(string(sums), "\n"); n != len(systems) {
+		t.Errorf("checksums.txt has %d lines for %d archives", n, len(systems))
+	}
+	for _, s := range systems {
+		name := archiveName("v9.8.7", s)
+		if !strings.Contains(string(sums), "  "+name+"\n") {
+			t.Errorf("checksums.txt does not name %s", name)
+		}
+		files := unpack(t, filepath.Join(out, name))
+		top := "tq-v9.8.7-" + s.name() + "/"
+		program, installer, other := "tq", "install.sh", "install.ps1"
+		if s.goos == "windows" {
+			program, installer, other = "tq.exe", "install.ps1", "install.sh"
+		}
+		for _, want := range []string{program, installer, "system.txt", "GETTING-STARTED.md", "LICENSE", "THIRD_PARTY.md"} {
+			f, ok := files[top+want]
+			if !ok || f.data == "" {
+				t.Errorf("%s: %s is missing or empty", name, want)
+			}
+			if strings.Contains(f.data, "\r") {
+				t.Errorf("%s: %s has CRLF line ends, which sh cannot read", name, want)
+			}
+		}
+		if _, ok := files[top+other]; ok {
+			t.Errorf("%s holds %s, which is for another system", name, other)
+		}
+		if len(files) != 6 {
+			t.Errorf("%s holds %d files, want 6", name, len(files))
+		}
+		got := files[top+program]
+		if got.mode&0o111 == 0 {
+			t.Errorf("%s: the program has mode %v and would not start", name, got.mode)
+		}
+		if s.goos != "darwin" {
+			if want := string(fakeProgram("v9.8.7", s.goos, s.goarch[0])); got.data != want {
+				t.Errorf("%s: the program is %q, want %q", name, got.data, want)
+			}
+		} else {
+			testUniversal(t, []byte(got.data), "v9.8.7", s)
+		}
+		if got := files[top+"system.txt"].data; got != s.name()+"\n" {
+			t.Errorf("%s: system.txt says %q", name, got)
+		}
+	}
+}
+
+// The standard library reads such files, so it says whether this one is well made.
+func testUniversal(t *testing.T, data []byte, version string, s system) {
+	t.Helper()
+	fat, err := macho.NewFatFile(bytes.NewReader(data))
+	if err != nil {
+		t.Fatalf("the program for macOS: %v", err)
+	}
+	if len(fat.Arches) != len(s.goarch) {
+		t.Fatalf("the program for macOS holds %d builds, want %d", len(fat.Arches), len(s.goarch))
+	}
+	for i, a := range fat.Arches {
+		if a.Offset%(1<<14) != 0 || a.Align != 14 {
+			t.Errorf("part %d starts at %d, aligned to 2^%d", i, a.Offset, a.Align)
+		}
+		if got, want := data[a.Offset:a.Offset+a.Size], fakeProgram(version, s.goos, s.goarch[i]); !bytes.Equal(got, want) {
+			t.Errorf("part %d is %q, want %q", i, got, want)
+		}
+	}
+}
+
+func TestAUniversalProgramTakesOnlyMacBuilds(t *testing.T) {
+	if _, err := universal([][]byte{[]byte("not a program at all")}); err == nil {
+		t.Error("something that is no Mac program was taken")
+	}
+}
+
+func TestTheSameSourceGivesTheSameArchives(t *testing.T) {
+	a, b := t.TempDir(), t.TempDir()
+	for _, out := range []string{a, b} {
+		if err := release("..", "v1.0.0", out, "", fakeBuild); err != nil {
+			t.Fatal(err)
+		}
+	}
+	x, _ := os.ReadFile(filepath.Join(a, "checksums.txt"))
+	y, _ := os.ReadFile(filepath.Join(b, "checksums.txt"))
+	if len(x) == 0 || !bytes.Equal(x, y) {
+		t.Errorf("two runs differ:\n%s\n%s", x, y)
+	}
+}
+
+func TestAVersionThatIsNoFileNameIsRefused(t *testing.T) {
+	for _, v := range []string{"", "../v1", "v1 0", "v1/2", "-v1"} {
+		if err := release("..", v, t.TempDir(), "", fakeBuild); err == nil {
+			t.Errorf("version %q was taken", v)
+		}
+	}
+}
+
+// The formula has to name each archive with its own checksum: Homebrew refuses a download
+// that does not fit, and a person can do nothing about it.
+func TestTheFormulaNamesTheArchivesAndTheirChecksums(t *testing.T) {
+	out := t.TempDir()
+	if err := release("..", "v9.8.7", out, "https://example.com/dl/v9.8.7/", fakeBuild); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(filepath.Join(out, "tq.rb"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	formula := string(data)
+	sums, err := os.ReadFile(filepath.Join(out, "checksums.txt"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, line := range strings.Split(strings.TrimSpace(string(sums)), "\n") {
+		sum, name, _ := strings.Cut(line, "  ")
+		pair := "url \"https://example.com/dl/v9.8.7/" + name + "\"\n"
+		at := strings.Index(formula, pair)
+		if strings.Contains(name, "windows") {
+			if at >= 0 {
+				t.Errorf("the formula names %s, and Homebrew does not run on Windows", name)
+			}
+			continue
+		}
+		if at < 0 || !strings.HasPrefix(strings.TrimSpace(formula[at+len(pair):]), "sha256 \""+sum+"\"") {
+			t.Errorf("the formula lacks %s with its checksum:\n%s", name, formula)
+		}
+	}
+	for _, want := range []string{"class Tq < Formula\n", "version \"9.8.7\"\n", "bin.install \"tq\"\n"} {
+		if !strings.Contains(formula, want) {
+			t.Errorf("the formula lacks %q:\n%s", want, formula)
+		}
+	}
+}
+
+// Scoop looks for the program in the folder that the zip unpacks to.
+func TestTheScoopEntryFitsTheArchiveForWindows(t *testing.T) {
+	out := t.TempDir()
+	if err := release("..", "v9.8.7", out, "https://example.com/dl", fakeBuild); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(filepath.Join(out, "tq.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var entry struct {
+		Version, Bin string
+		Architecture map[string]struct {
+			URL, Hash string
+			Dir       string `json:"extract_dir"`
+		}
+	}
+	if err := json.Unmarshal(data, &entry); err != nil {
+		t.Fatalf("%v\n%s", err, data)
+	}
+	got := entry.Architecture["64bit"]
+	archive := filepath.Join(out, "tq-v9.8.7-windows-amd64.zip")
+	raw, err := os.ReadFile(archive)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if entry.Version != "9.8.7" || got.URL != "https://example.com/dl/tq-v9.8.7-windows-amd64.zip" || got.Hash != fmt.Sprintf("%x", sha256.Sum256(raw)) {
+		t.Errorf("the entry does not name the archive: %s", data)
+	}
+	if _, ok := unpack(t, archive)[got.Dir+"/"+entry.Bin]; !ok {
+		t.Errorf("the zip has no %s/%s", got.Dir, entry.Bin)
+	}
+}
+
+func TestAnAddressThatCouldLeaveItsQuotesIsRefused(t *testing.T) {
+	for _, from := range []string{"example.com/dl", "https://example.com/\"; system(\"x\")", "https://example.com/#{1}", "https://example.com/a b"} {
+		if err := release("..", "v1.0.0", t.TempDir(), from, fakeBuild); err == nil {
+			t.Errorf("address %q was taken", from)
+		}
+	}
+}
+
+func TestNotesAreTheVersionsOwnSection(t *testing.T) {
+	const log = "# Changelog\n\n## Unreleased\n\n- not yet\n\n## v0.2.0 (2027-01-10)\n\n- second\n\n### Fixed\n\n- a thing\n\n## v0.1.0 (2027-01-02)\n\n- first\n"
+	got, err := notes(log, "v0.2.0")
+	if err != nil || got != "- second\n\n### Fixed\n\n- a thing\n" {
+		t.Errorf("notes of v0.2.0: %q, %v", got, err)
+	}
+	if got, err := notes(log, "v0.1.0"); err != nil || got != "- first\n" {
+		t.Errorf("notes of v0.1.0: %q, %v", got, err)
+	}
+	for _, v := range []string{"v0.3.0", "v0.2", "v0.1.00"} {
+		if _, err := notes(log, v); err == nil {
+			t.Errorf("%s has no section, and was taken", v)
+		}
+	}
+}

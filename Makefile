@@ -19,7 +19,7 @@ fmt:              ## fail if any file is not gofmt-clean
 	@test -z "$$(gofmt -l .)" || (gofmt -l . && echo 'run gofmt -w on the files above' && exit 1)
 
 unit:             ## unit tests (fast; no built binary needed)
-	go test ./internal/...
+	go test ./internal/... ./release/...
 
 scenario:         ## the seven acceptance scenarios and the concurrency test, both modes
 	go test ./test/scenario/... -count=1

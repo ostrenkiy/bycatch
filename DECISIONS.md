@@ -1232,6 +1232,54 @@ which Windows was three quarters. GitHub Free includes $12 a month for a private
 Standard runners cost nothing in a public repository. When this one becomes public, the
 whole suite can run for every pull request again.
 
+## Downloads
+
+For the test with friends (issue 39), while the repository is private. Decided by ostrenkiy on
+2026-12-24: the name stays for the test, and tq is to come the way people who write code expect,
+so through package managers. Most of the friends use a Mac, and about half of them Codex. The rest
+was chosen while building:
+
+- **Homebrew and Scoop come first, a file with an installer second.** The file was to be the only
+  way when the owner still meant to send it by hand. It stays for people who use neither, above
+  all on Windows, where Scoop has to be installed first and winget is not possible yet. The
+  archives are the same for all of them.
+- **One download for every Mac.** Nobody has to know which processor a Mac has. `release` joins
+  the two builds into a universal program itself, because Apple's `lipo` exists only on a Mac. The
+  price is 14 MB where one build is 7.
+- **A zip for the Mac, not a `.tar.gz`.** Safari takes the `.gz` off by itself, and the command in
+  the guide would then fail.
+- **The installer is a script beside the program.** It copies one file to `~/.local/bin`, where
+  Claude Code's own installer puts `claude`. On Windows it also adds that folder to the person's
+  PATH; on the other systems it prints the line, since that file belongs to the person.
+- **It takes the quarantine mark off the copy it installs, and says so.** tq is not signed with
+  Apple, and macOS does not start a marked program that is not. Starting the installer by name is
+  the person's word for it. Signed and notarized downloads would end the need; that takes the
+  owner's own membership in Apple's developer programme.
+- **It tries the new program before it replaces the old one**, so that a download that does not
+  start leaves a working tq in place.
+- **It does not copy the inbox.** The guide says how, because an older tq refuses an inbox that a
+  newer one has opened, and a copy made while sessions run might not be whole.
+- **For Homebrew a formula, not a cask.** ostrenkiy asked on 2026-12-24 for the way that people
+  who write code expect. Homebrew puts the mark of a download only on what a cask brings (its code
+  names quarantine under `cask/` and not where formulae are installed), and macOS does not start a
+  marked program that Apple does not know. The release tool writes the formula, with the checksums
+  of the archives it has just packed. On 2026-12-24 Homebrew 7.0.14 installed it from a tap on a
+  Mac: the program carried no mark and started. They are to be downloaded from a public repository
+  that holds only them and the entries, `ostrenkiy/homebrew-tap`, once ostrenkiy agrees to it.
+- **winget is the way tq is to reach people on Windows; Scoop serves the test with friends until
+  then.** Decided by ostrenkiy on 2026-12-24, because winget is what people on Windows expect and
+  comes with the system. It takes an entry only through Microsoft's public repository, where each
+  version is scanned and a moderator reviews it. The download has to be at the publisher's own
+  release location; the source need not be public. So a public repository with nothing but the
+  built files would do. The advice of the agent that looked it up is to wait until tq is public:
+  an entry can be found by everybody, and during a test every fix would wait for a review.
+- **The release tool writes the Scoop entry** beside the formula. Scoop takes it from any
+  repository, so one can hold both. On 2026-12-24 a temporary copy of Scoop installed tq from it
+  on Windows 11, updated it to a second version and took it out again; the hooks work through the
+  small program that Scoop puts on the PATH.
+- **The downloads are made on a developer's machine, by one command.** While there are few
+  versions, a workflow that builds them would only cost minutes on GitHub.
+
 ## Dependencies
 
 `modernc.org/sqlite` (BSD-3-Clause), `github.com/spf13/pflag` (BSD-3-Clause),

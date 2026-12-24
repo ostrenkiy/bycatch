@@ -127,6 +127,13 @@ generated rules file is also checked with `codex execpolicy check` when `TQ_TEST
 names the binary. To close: one interactive Codex session after `tq init`, then
 `tq query "SELECT * FROM events"`.
 
+**The downloads: tried on one Mac, one Windows machine and one Linux.** On 2026-12-24
+`release/try.sh` installed the download, installed it again and followed the guide on macOS 27.2.1
+(Apple silicon), Windows 11 and Ubuntu 24.04 under WSL. On the Mac the program carried the mark of a
+download: `spctl` rejected it with "no usable signature", and the installed copy, without the mark,
+ran. Not tried: a Mac with an Intel processor, Linux on ARM, the window that a double click brings
+up, and a Windows machine with Smart App Control on. To close: the test with friends (issue 39).
+
 **Codex on the loop: run on Windows by script, not by a person.** On 2026-12-24 the Codex of the
 desktop app (0.167.0-alpha.4.1, windows/amd64) ran in scratch repositories on the loop, with
 `--dangerously-bypass-hook-trust`. With its real model it read the skill, noted a leftover and sorted
