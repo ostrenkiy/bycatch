@@ -23,9 +23,9 @@ mkdir -p ~/.claude
 {
   "hooks": {
     "SessionStart": [{"hooks": [{"type": "command", "timeout": 10,
-      "command": "echo start >> ~/tq-hooks.log; tq hook session-start --harness claude-code"}]}],
+      "command": "echo start >> ~/tq-hooks.log; tq hook session-start --harness claude-code --below"}]}],
     "Stop": [{"hooks": [{"type": "command", "timeout": 10,
-      "command": "echo stop >> ~/tq-hooks.log; tq hook stop --harness claude-code"}]}]
+      "command": "echo stop >> ~/tq-hooks.log; tq hook stop --harness claude-code --below"}]}]
   }
 }
 JSON
