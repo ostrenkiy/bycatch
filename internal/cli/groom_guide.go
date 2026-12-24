@@ -56,9 +56,10 @@ where things are kept
 1. Take what was asked for: a document, a topic, or everything. Read all of it, with your own tools.
    If an earlier proposal still waits for an answer, bring that one up instead. For tasks,
    {cmd} health names old, vague and repeated ones: places to look first, and no verdicts.
-2. Ask first what changed around the project: a plan put off, a user gone, a part replaced. One such
-   change can settle many items. Ask the person one question about it if the answer moves many.
-3. Give every item one result:
+2. Then look for what changed around the project: a plan put off, a user gone, a part replaced. One
+   such change can settle many items. The project's own documents often say it. Ask the person only
+   what they do not say, and together with the proposal.
+3. Give every item one of these results. There is no other, such as "dropped":
   stays    somebody should act on it, or it is still true and needed. Name the urgent ones
   sleeps   it waits for something that can be looked up: a date, a release, another item. Write down
            what it waits for. If that has happened already, it stays
@@ -78,6 +79,7 @@ where things are kept
 6. Show the person a proposal: what is urgent first, then the decisions. At most seven, one for a
    group, each with its size, the reason and examples, and the full list behind it. What a person
    decided or asked for is no part of a group: it gets a question of its own.
+   End it with the line that --count printed. Without that line the proposal is not ready.
 
 Change nothing before the person says yes, and then only what got a yes. No answer is no.
 - Before you change an item, look at it again. If it changed since you read it, leave it and say so.
@@ -86,5 +88,6 @@ Change nothing before the person says yes, and then only what got a yes. No answ
 - A decision keeps its words and its reason. Only a newer decision replaces it.
 - Look for places that name what you closed or moved, and correct them.
 - Set what got a no to stays in the file, and run {cmd} groom --count FILE --applied.
-Then say in a line or two what moved, and how to undo it.
+Then say in a line or two what moved, and how to undo it. End with the line that --applied printed:
+without it nobody knows whether something got lost.
 `

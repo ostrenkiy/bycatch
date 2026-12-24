@@ -1540,6 +1540,9 @@ long list taught:
   folded into another, or is over. A new owner is not one: items that had only been given a new owner were mostly still open.
 - **The person decides about groups,** seven at most. What a person decided or asked for is no part of a
   group. Nothing changes before a yes.
+- **The proposal and the last message end with the line that the count printed.** Codex left the count out
+  while the steps only told it to count, and asked a question before it had read what answered it. With the
+  line as part of the answer it counted.
 - **Evidence.** Some items that looked like repeats were none once the code was open. What was not checked
   is said.
 
