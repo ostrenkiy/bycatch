@@ -1249,7 +1249,8 @@ Which kind goes to which home is the rules file's to say. Two adapters exist:
   clocks. If it lacks something it is to have now, such as its type or its done-when, the send is
   refused with its address, and no second one is made then either. Not found is an issue whose title
   or reason somebody has changed since, one behind a hundred newer ones, and one that GitHub was
-  still making.
+  still making. Two leftovers that were noted with the same title and the same reason before the
+  first of them was sent are taken for one.
 
 ### `tq add` and `tq sort`
 

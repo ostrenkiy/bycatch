@@ -808,7 +808,8 @@ func TestTheIssueIsFoundAgain(t *testing.T) {
 func TestAnIssueThatIsThereAndLacksSomething(t *testing.T) {
 	const at = "the issue is there, https://github.com/example/repo/issues/1, but without "
 	for name, tc := range map[string]struct {
-		first func(*Home) // how it was sent the first time
+		item  func(*home.Item) // the item, both times
+		first func(*Home)      // how it was sent the first time
 		then  func(*Home, *home.Item)
 		says  string
 	}{
@@ -836,10 +837,18 @@ func TestAnIssueThatIsThereAndLacksSomething(t *testing.T) {
 			then: func(_ *Home, it *home.Item) { it.DoneWhen = "the number is there" },
 			says: at + "this owner, kind and done-when",
 		},
+		"sent with a way to tell that it is done, and a reason that has one": {
+			item: func(it *home.Item) { it.Why = "The issue said:\n\n**Done when**\n\nit works\n\nThat was too little." },
+			then: func(_ *Home, it *home.Item) { it.DoneWhen = "the number is there" },
+			says: at + "this owner, kind and done-when",
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			w := newTypedWorld(t, "ok")
 			it, now := idea(), *w.home
+			if tc.item != nil {
+				tc.item(&it)
+			}
 			if tc.first != nil {
 				tc.first(w.home)
 			}

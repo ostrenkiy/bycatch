@@ -337,7 +337,7 @@ func apart(text string) (why, told string) {
 	}
 	line, _, _ := strings.Cut(text[i+1:], "\n")
 	why = text[:i]
-	if j := strings.LastIndex(why, "\n**Done when**"); j >= 0 {
+	if j := strings.Index(why, "\n**Done when**"); j >= 0 { // the first: a reason can have one of its own
 		why, told = why[:j], why[j:]
 	}
 	return shown(why), shown(told + "\n" + sortedOn.ReplaceAllString(line, " · "))
