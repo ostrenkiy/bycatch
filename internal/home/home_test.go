@@ -23,6 +23,7 @@ func whole() home.Item {
 // One made-up home for each answer about when an item is safe.
 func TestFakesOfEverySafetyHoldToTheContract(t *testing.T) {
 	subject := hometest.Subject{
+		Together: true,
 		Item: func() home.Item {
 			return home.Item{Kind: "decision", Title: "Keep v1", Why: "Two customers.", Owner: "ana", Date: hometest.Day}
 		},
@@ -51,8 +52,9 @@ func TestFakesOfEverySafetyHoldToTheContract(t *testing.T) {
 // that nothing could pass would prove nothing about the adapters.
 func TestFakeHoldsToTheContract(t *testing.T) {
 	hometest.Run(t, hometest.Subject{
-		New:  func(t *testing.T) home.Home { return &hometest.Fake{} },
-		Item: whole,
+		Together: true,
+		New:      func(t *testing.T) home.Home { return &hometest.Fake{} },
+		Item:     whole,
 		Read: func(t *testing.T, h home.Home, p home.Pointer) string {
 			it, ok := h.(*hometest.Fake).At(p)
 			if !ok {

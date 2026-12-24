@@ -38,13 +38,13 @@ func (l *Loop) Similar(ctx context.Context, it buffer.Item) *Similar {
 	out := &Similar{Entries: []home.Entry{}}
 	look := l.adapters()
 	if k, ok := l.Rules.Kind(it.Kind); ok {
-		switch k.Home {
-		case rules.HomeAgent:
+		switch {
+		case k.Home == rules.HomeAgent:
 			look = nil
 			if place := rules.Shown(k.Place); place != "" {
 				out.Unseen = append(out.Unseen, place)
 			}
-		case rules.HomeMarkdown, rules.HomeGitHub:
+		case k.Adapter() != nil:
 			look = []rules.Kind{k}
 		}
 	} else {

@@ -65,12 +65,12 @@ type App struct {
 	Host *project.Host
 
 	// Homes gives the adapters a repository on the loop sends its leftovers to; nil
-	// means the real ones (files in the repository, issues through the GitHub CLI).
+	// means the real ones (those of the list, package homes).
 	Homes func(r *rules.Rules) loop.Homes
 
-	// GitHub says whether the GitHub command-line program is on PATH, and Interactive
+	// Has says whether a program that a home works through is on PATH, and Interactive
 	// whether a person can be asked something; nil means find out.
-	GitHub      func() bool
+	Has         func(program string) bool
 	Interactive func() bool
 
 	// Zone is the time zone a calendar day is taken in, for the date on an item that

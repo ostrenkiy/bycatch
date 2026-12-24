@@ -49,8 +49,7 @@ the inbox ({rules}); one that is set up stays with what it uses.
 Looks at what the project uses and advises where each kind of item goes. The
 person chooses, at a terminal or with these; run again to record a choice:
 
-  --home KIND=HOME  HOME is a tool in words ("Linear, team Web"), github,
-                    files, FILE.md or later. Never replaces a chosen home
+  --home KIND=HOME  {homes}
   --tasks HOME      the same for tasks and ideas; --decisions: decisions, facts
   --project NAME    name the backlog (default: the directory's, and four digits)
   --only WHAT       set up, or remove, only claude, codex or the project file
@@ -161,7 +160,7 @@ func initInstall(c *Context, opts setup.Options, choices []rules.Choice, join, t
 			return err
 		}
 		res.Homes = initHomesResult(c, choices, report)
-		res.Next = append(res.Next, initGitHub(c, choices)...)
+		res.Next = append(res.Next, initReady(c, choices)...)
 		return initPrint(c, res)
 	}
 	if pre.Server == "" {
@@ -218,7 +217,7 @@ func initInstall(c *Context, opts setup.Options, choices []rules.Choice, join, t
 				project.EnvServer, brand.Cmd("serve", "--inbox")))
 		}
 		res.Homes = initHomesResult(c, choices, report)
-		res.Next = append(res.Next, initGitHub(c, choices)...)
+		res.Next = append(res.Next, initReady(c, choices)...)
 	}
 
 	if err := initPrint(c, res); err != nil {

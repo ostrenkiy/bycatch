@@ -32,6 +32,10 @@ type Subject struct {
 	// items get lost before they are safe. Nil for a home of another kind.
 	Lose func(t *testing.T, h home.Home, p home.Pointer)
 
+	// Together says that the home claims to take two items at the same moment
+	// (home.Adapter.Together). The claim is tried.
+	Together bool
+
 	// Unreachable makes a home of the same kind that cannot be reached. Nil for a home
 	// that is always in reach.
 	Unreachable func(t *testing.T) home.Home
@@ -198,6 +202,47 @@ func Run(t *testing.T, s Subject) {
 			t.Errorf("a send that was called off left %d items in the home", n)
 		}
 		oneLine(t, home.AsError(err))
+	})
+
+	t.Run("two sends at the same moment both arrive whole", func(t *testing.T) {
+		if !s.Together {
+			t.Skip("this home does not claim it")
+		}
+		h := s.New(t)
+		titles := []string{"Keep the v1 importer until March", "Pin the clock in the auth tests"}
+		var at [2]home.Pointer
+		var failed [2]error
+		var done sync.WaitGroup
+		start := make(chan struct{})
+		for i, title := range titles {
+			it := s.Item()
+			it.Title = title
+			done.Add(1)
+			go func() {
+				defer done.Done()
+				<-start
+				at[i], failed[i] = h.Send(ctx, it)
+			}()
+		}
+		close(start)
+		done.Wait()
+		if failed[0] != nil || failed[1] != nil {
+			t.Fatalf("two sends at once: %v, %v", failed[0], failed[1])
+		}
+		if n := s.Entries(t, h); n != 2 || at[0] == at[1] {
+			t.Errorf("the home holds %d items, at %q and %q", n, at[0], at[1])
+		}
+		for i := range titles {
+			held := s.Read(t, h, at[i])
+			for _, text := range []string{titles[i], s.Item().Owner, strings.Split(s.Item().Why, "\n")[0]} {
+				if !strings.Contains(held, text) {
+					t.Errorf("the item at %s lacks %q:\n%s", at[i], text, held)
+				}
+			}
+			if strings.Contains(held, titles[1-i]) {
+				t.Errorf("the item at %s holds the other one too:\n%s", at[i], held)
+			}
+		}
 	})
 
 	t.Run("a home says when an item is safe, and what became of one that is not yet", func(t *testing.T) {

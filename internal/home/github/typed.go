@@ -492,7 +492,7 @@ func caret(r rune) string { return "^" + string(r&0x1f+'@') }
 // was wrong with which part.
 func (p program) call(ctx context.Context, stdin string, args ...string) (output, *home.Error) {
 	out := p.run(ctx, stdin, args...)
-	if out.failed == nil {
+	if !out.failed() {
 		return out, out.cut
 	}
 	stderr := strings.TrimPrefix(out.stderr, "gh: ")
@@ -511,7 +511,7 @@ func (p program) call(ctx context.Context, stdin string, args ...string) (output
 		return out, home.Refuse("this GitHub server knows no types or no fields of an issue: %s", said).
 			Hint("take `type` and `look_again` out of the rules file")
 	}
-	return out, failure(out.failed, stderr)
+	return out, failure(out, stderr)
 }
 
 // details is what GitHub's answer to a failed call says beyond its one-line message: what was

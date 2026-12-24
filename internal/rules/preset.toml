@@ -24,10 +24,7 @@ changes = "item"
 # The kinds of item. An item has exactly one, given when it is noted or when it is
 # sorted. `home` says where a sorted item of the kind goes:
 #
-#   github-issues  an issue in this repository, made with `gh`
-#   markdown       an entry added to the file `path` ("file.md" or "file.md#Heading");
-#                  without a path, to the doc that is named when the item is sorted
-#   agent          any other tool or place, named in `place`: the agent puts it there
+{homes}#   agent          any other tool or place, named in `place`: the agent puts it there
 #   buffer         nowhere: it stays in the buffer until a person answers it
 #   undecided      it stays in the buffer until somebody chooses: `{cmd} init` advises
 #
@@ -39,11 +36,7 @@ is = "work someone should do"
 home = "undecided"
 needs = ["done-when"]
 lifetime = "until done or dropped"
-# Any kind that goes to GitHub can have these too, once GitHub has what they name:
-# label = "triage"
-# type = "Bug"
-# look_again = "14d"  # 14 days after the sort, in the date field "Look again on"
-
+{samples}
 [kinds.question]
 is = "something only a person can settle"
 home = "buffer"

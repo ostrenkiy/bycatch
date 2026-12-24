@@ -36,7 +36,7 @@ func homesOf(t *testing.T, x *testCLI) string {
 	var out []string
 	for _, name := range []string{"task", "idea", "decision", "fact"} {
 		k, _ := r.Kind(name)
-		out = append(out, strings.TrimSpace(k.Home+" "+k.Path+k.Place))
+		out = append(out, strings.TrimSpace(k.Home+" "+k.Set["path"]+k.Place))
 	}
 	return strings.Join(out, " | ")
 }
