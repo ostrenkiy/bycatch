@@ -2,9 +2,10 @@
 // issue with the GitHub command-line program, run in the repository, and returns the
 // address of the issue.
 //
-// An issue is made with `gh issue create`. That cannot give it a day, and finds out too
-// late that a type is not there: when the issue has been made. So an issue that is to have
-// a type or a day is made with `gh api` (typed.go).
+// Every issue is made with `gh api`, after the repository was asked what it has (typed.go).
+// `gh issue create` cannot give an issue a day, finds out too late that a type is not there,
+// asks nothing that would show an issue whose answer was lost, and does not work in the
+// cloud sessions of Claude, which let nobody use GraphQL.
 //
 // Going through `gh` keeps credentials out of this program: `gh` uses the sign-in the
 // person already has, which also decides what can be reached, and it takes the
@@ -89,36 +90,7 @@ func (h *Home) Send(ctx context.Context, it home.Item) (home.Pointer, error) {
 	if gh.timeout <= 0 {
 		gh.timeout = DefaultTimeout
 	}
-	if h.Type != "" || h.LookAgain > 0 {
-		return h.createTyped(ctx, gh, it)
-	}
 	return h.create(ctx, gh, it)
-}
-
-// lookFirst is the hint of a send that failed although the issue may be there.
-const lookFirst = "look at the repository's issues before sending again: the issue may have been made"
-
-// create makes an issue with `gh issue create`.
-func (h *Home) create(ctx context.Context, gh program, it home.Item) (home.Pointer, error) {
-	ctx, cancel := context.WithTimeout(ctx, gh.timeout)
-	defer cancel()
-	// The values go in as --name=value, so that a title that starts with a dash is a
-	// title; nothing is passed through a shell.
-	args := []string{"issue", "create", "--title=" + oneLine(it.Title), "--body=" + body(it)}
-	if h.Label != "" {
-		args = append(args, "--label="+h.Label)
-	}
-	out := gh.run(ctx, "", args...)
-	switch {
-	case out.cut != nil:
-		return "", out.cut.Hint(lookFirst)
-	case out.failed != nil:
-		return "", failure(out.failed, out.stderr, h.Label)
-	}
-	if url := issueURL(out.stdout); url != "" {
-		return home.Pointer(url), nil
-	}
-	return "", noAddress().Hint(lookFirst)
 }
 
 func noAddress() *home.Error {
@@ -181,23 +153,11 @@ func body(it home.Item) string {
 
 var address = regexp.MustCompile(`^https?://\S+$`)
 
-// issueURL finds the address `gh issue create` prints when it has made the issue: the
-// last line of its output that is an address.
-func issueURL(out string) string {
-	lines := strings.Split(strings.ReplaceAll(out, "\r\n", "\n"), "\n")
-	for i := len(lines) - 1; i >= 0; i-- {
-		if l := strings.TrimSpace(lines[i]); address.MatchString(l) {
-			return l
-		}
-	}
-	return ""
-}
-
 // failure reads what a failed `gh` said and says which of the two it was: GitHub
 // refused the issue, or it could not be reached. What cannot be told is taken for the
 // second: nothing then says that the item is at fault, and the item stays where it is
 // either way.
-func failure(runErr error, stderr, label string) *home.Error {
+func failure(runErr error, stderr string) *home.Error {
 	said := firstLine(stderr)
 	low := strings.ToLower(stderr)
 	exit := -1
@@ -220,9 +180,6 @@ func failure(runErr error, stderr, label string) *home.Error {
 		return home.Unreached("none of the Git remotes of this repository is on a GitHub server that gh knows").
 			Hint("for a repository on another host, choose another home: change `home` of the kind in the rules file").
 			Hint("for a GitHub server of a company, a person signs in with `gh auth login --hostname HOST`")
-	case strings.Contains(low, "label") && strings.Contains(low, "not found"):
-		return with(home.Refuse("the repository has no label %q", label)).
-			Hint("make the label in the repository, or take `label` out of the rules file")
 	case contains(low, "issues are disabled", "has disabled issues", "disabled issues"):
 		return with(home.Refuse("the repository does not take issues"))
 	case contains(low, "http 422", "validation failed", "unprocessable"):

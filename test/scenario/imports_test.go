@@ -16,7 +16,7 @@ package scenario
 // handoff's "Done when" 7: "tq makes no model calls." The plan: "`gh` and not the API.
 // No credentials in `tq` … This reverses a v1 rule, 'nothing that ships starts a
 // process', for one package." So one package of the binary may import os/exec, the
-// GitHub adapter, which runs `gh issue create`; the buffer, the rules, the loop, the
+// GitHub adapter, which runs `gh`; the buffer, the rules, the loop, the
 // home contract and the Markdown adapter are held to what the core is held to.
 
 import (

@@ -2,7 +2,7 @@ package scenario
 
 // The stand-in for `gh`.
 //
-// A task goes home through `gh issue create`: the built binary looks the program up on
+// A task goes home through three calls of `gh`: the built binary looks the program up on
 // PATH and runs it in the repository root. No test may reach the real one, which may be
 // installed and signed in on the machine that runs the tests. So this package's test
 // binary is also a `gh`, as the one of internal/home/github is: before any test runs,
@@ -18,8 +18,9 @@ package scenario
 //     the whole run fails at its end, also where the test took the failed send for the
 //     one it wanted.
 //
-// An issue with a type or a day goes home through three other calls. The stand-in answers
-// them for a repository that has both; loop_gh_typed_test.go is the test that needs them.
+// The calls ask which repository it is, ask what that has, and make the issue. The stand-in
+// answers for a repository that has types and a date field; loop_gh_typed_test.go is the test
+// that needs those.
 
 import (
 	"encoding/json"
@@ -138,8 +139,8 @@ func loopGhInstall(self string) (dir string, err error) {
 	return dir, nil
 }
 
-// loopGhStandin does what `gh issue create` does, and the three calls for an issue with a
-// type or a day, as far as the binary can see, and writes the call down. home is the
+// loopGhStandin answers the three calls that make an issue, as far as the binary can see, and
+// writes each down. home is the
 // directory the stand-in is in.
 func loopGhStandin(home string, args []string) int {
 	fail := func(said any) int {
@@ -189,10 +190,8 @@ func loopGhStandin(home string, args []string) int {
 		if answer, err = loopGhMade(issue, stdin); err != nil {
 			return fail(err)
 		}
-	case len(args) < 2 || args[0] != "issue" || args[1] != "create":
-		said = fmt.Sprintf("the stand-in for gh does not know this call: %q", args)
 	default:
-		call.URL, answer = issue, issue
+		said = fmt.Sprintf("the stand-in for gh does not know this call: %q", args)
 	}
 	err = json.NewEncoder(file).Encode(call)
 	if err := errors.Join(err, file.Close()); err != nil {
@@ -200,9 +199,6 @@ func loopGhStandin(home string, args []string) int {
 	}
 	if said != "" {
 		return fail(said)
-	}
-	if call.URL != "" {
-		fmt.Fprint(os.Stderr, "\nCreating issue in example/repo\n\n")
 	}
 	fmt.Println(answer)
 	return 0
@@ -276,16 +272,32 @@ func (g *loopGh) calls() []loopGhCall {
 }
 
 // send runs a command line that sends one task and returns its result. It fails the test
-// unless that ran the stand-in, once: whatever else the send did, it did not go to a
+// unless that ran the stand-in, for the three calls or up to the one that failed: whatever else the send did, it did not go to a
 // `gh` this test does not know of.
 func (g *loopGh) send(a *tqtest.Actor, args ...string) tqtest.Result {
 	g.t.Helper()
 	before := len(g.calls())
 	r := a.Run(args...)
-	if ran := len(g.calls()) - before; ran != 1 {
-		g.t.Fatalf("%q ran the stand-in for gh %d times, want once\n%s", args, ran, convDump(r))
+	if ran := len(g.calls()) - before; ran != 3 && (r.Code == 0 || ran < 1 || ran > 3) {
+		g.t.Fatalf("%q ran the stand-in for gh %d times, want 3\n%s", args, ran, convDump(r))
 	}
 	return r
+}
+
+// made returns the calls that made an issue, and the title and the body of each.
+func (g *loopGh) made() (calls []loopGhCall, texts [][2]string) {
+	g.t.Helper()
+	for _, c := range g.calls() {
+		if c.URL == "" {
+			continue
+		}
+		var issue struct{ Title, Body string }
+		if err := json.Unmarshal([]byte(c.Stdin), &issue); err != nil {
+			g.t.Fatalf("the issue is no JSON: %v: %q", err, c.Stdin)
+		}
+		calls, texts = append(calls, c), append(texts, [2]string{issue.Title, issue.Body})
+	}
+	return calls, texts
 }
 
 // loopSameFile says whether two paths lead to one file or directory, however each is spelt.

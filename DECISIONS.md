@@ -928,7 +928,7 @@ The homes:
   file or to the files every later session takes its orders from, past whatever the
   harness asks before an edit. A rule still reaches an instruction file the way the
   handoff has it: placed by hand.
-- **A new issue comes from `gh issue create --title=… --body=…`** run in the repository
+- **A new issue comes from `gh`**, at first from `gh issue create` and since issue 36 from `gh api`, run in the repository
   root, with no shell, no prompt and 30 seconds to answer. The owner stands in the body
   and is not an assignee: the name need not be a GitHub login. What `gh` says when it
   fails decides the class; what cannot be told counts as "could not be reached", which
@@ -949,17 +949,19 @@ An issue's type and its day (issue 29, 2026-12-24):
   in a file. REST lists the fields of a personal account only for a sign-in with the right
   `read:user`, which `gh` does not ask for by itself. Another name would be one more key,
   for which nobody has asked.
-- **A kind with neither key still goes through `gh issue create`.** The issue suggested
-  `gh api` for every kind. But `gh api` goes to the person's default server, also when the
-  repository is on another one; under the old name of a renamed repository it makes
-  nothing; and GitHub does not say what it does with a label that is not there. The new
-  way takes care of all three. Those who do not use the keys would gain nothing from it
-  and carry the risk, and for them an issue is to stay what it is. The price is two ways
-  to make an issue.
+- **Every kind goes the same way** (issue 36, 2026-12-24). At first a kind with neither key still
+  went through `gh issue create`, so that nothing changed for those who do not use the keys. Two
+  things weigh more now: that command does not work in Claude's cloud sessions, which refuse
+  GraphQL, and it asks nothing first, so a lost answer could make a second issue. The price is two
+  more calls for each send, about two seconds.
+- **Where GraphQL is refused, the same is asked over REST**, and not everywhere, because on a
+  computer it takes twice as long and cannot tell the number of a date field that no issue uses.
+- **A day whose field cannot be found out stops the send.** The other way would be to make the
+  issue without its day, and nobody would look at the idea again.
 - **Whatever the repository lacks is refused before anything is made, all of it in one
   message.** A type that is switched off counts as missing. Types and labels are taken in
-  any case, as `gh issue create` takes a label, and go out as the repository spells them.
-- **A person without write access is refused as well.** GitHub would make the issue, leave
+  any case and go out as the repository spells them.
+- **A person without write access is refused as well**, where the issue is to have any of the three. GitHub would make the issue, leave
   out its type, day and label, and not say so. The other way would be to let it, since the
   last line of the text names the kind. Refusing won because a send does what the rules
   file says or says that it does not; if outsiders are to send, this is the line to change.
@@ -975,8 +977,7 @@ An issue's type and its day (issue 29, 2026-12-24):
   again later gets an issue of its own, although it says the same; an hour is allowed for
   clocks that differ. If the issue lacks what is asked for now, the send is refused with its
   address. A mark in the text of the issue would find changed ones too, but it would stand
-  in every issue for the sake of a rare case. `gh issue create` asks nothing first, so there
-  the hint stays.
+  in every issue for the sake of a rare case.
 
 A copy until an item is safe (issue 14, 2026-12-24):
 

@@ -1334,21 +1334,22 @@ is reached by the agent (`home = "agent"`), so tq holds no credentials and calls
   target is a `.md` or `.markdown` file, not hidden and not an instruction file such as
   `AGENTS.md`, and nothing is written through a symbolic link. The rest of the file, its line
   endings included, stays as it is. A lock file beside the target keeps two writers apart.
-- **GitHub Issues** (`internal/home/github`) runs `gh issue create` in the repository, without a
-  shell and with 30 seconds to answer, and returns the address of the issue. The person's own
+- **GitHub Issues** (`internal/home/github`) runs `gh` in the repository, without a shell, and
+  returns the address of the issue. The person's own
   sign-in in `gh` decides what can be reached; tq holds no credentials. The owner stands in the
   issue's text and is not made its assignee.
 
-  An issue with a type or a day is made another way, because `gh issue create` knows no fields and
-  looks a type up only when the issue has been made. It takes three calls, and only the last one
-  makes something:
+  Every issue takes three calls, and only the last one makes something:
 
   1. `gh browse --no-browser` says which repository this is and on which server. `gh api` would work
      out the repository by itself, but it goes to the person's default server.
   2. `gh api graphql` asks GitHub what the repository has: the type, the field with its number, the
      label, what the person may do there, and the 100 newest issues. Whatever is missing is refused
-     here, in one message. So is a person without write access, because GitHub would leave out the
-     type, the day and the label and not say so.
+     here, in one message. So is a person without write access where the issue is to have a type, a
+     day or a label, because GitHub would leave those out and not say so.
+     Claude's cloud sessions refuse GraphQL. The same questions go out over REST there, one call for
+     each part. One thing cannot be found out that way: the number of the date field while none of
+     the 100 newest issues uses it. The send then fails, and the item stays.
   3. `gh api --method POST repos/OWNER/NAME/issues` makes the issue with everything on it, under the
      name the repository has now. If GitHub's answer shows that it left something out all the same,
      the send fails and names the issue.
