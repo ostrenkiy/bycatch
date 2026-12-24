@@ -189,9 +189,9 @@ Each is a default that one constant or one line of the rules file changes.
 - **With `TQ_SERVER` set the loop is off.** `add` goes to the server as in v1. A buffer for
   sessions without a lasting disk is a later slice.
 - **Homes of this repository, for the trial:** a task goes to GitHub Issues of
-  `ostrenkiy/tq`, a decision to `DECISIONS.md`, an idea to a new ideas file, and a fact to
-  the doc the agent names, which for something not verified or a known limit is
-  `PROBLEMS.md`.
+  `ostrenkiy/tq`, a decision to `DECISIONS.md`, an idea to a new ideas file (since
+  2026-12-24 to GitHub Issues as well), and a fact to the doc the agent names, which for
+  something not verified or a known limit is `PROBLEMS.md`.
 
 ## Still to settle while building
 

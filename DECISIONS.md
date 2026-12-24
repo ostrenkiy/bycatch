@@ -972,8 +972,10 @@ This repository on the loop:
 - **Its hooks come from `tq init`, not from the plugin.** It already had the two that v1's
   `init` wrote, and with the plugin installed as well every hook would run twice.
 - **Its decisions go to the section "Noted in sessions" of this file.** The preset names
-  `docs/decisions.md`, which would be a second file of decisions beside this one. The rest
-  of `.tq.rules.toml` is the preset.
+  `docs/decisions.md`, which would be a second file of decisions beside this one.
+- **Its ideas go to GitHub Issues, and what `tq` sends there gets a label**, `task` or
+  `idea`, both since 2026-12-24 ("Noted in sessions"). The rest of `.tq.rules.toml` is the
+  preset.
 
 What v1 keeps:
 
@@ -1004,4 +1006,10 @@ trust.
 - **2026-12-22 · Build an optional auto mode, in which a session sorts and sends without asking the person first?**
   In the hand runs both sessions that were asked to sort left items until a person answered; ostrenkiy suggested a setting on 2026-12-22. It would have to be a person's own setting, off by default and not in the committed .tq.rules.toml: with it a repository from a stranger could have text sent to GitHub under somebody's name.
   Answer: After the trial, about 2027-01-05. Then as proposed: a person's own setting, off by default, never in the committed rules file; the session lists what it sent and dropped.
+  Owner: ostrenkiy
+- **2026-12-24 · Ideas of this repository go to GitHub Issues, not to a file**
+  Decided by ostrenkiy on 2026-12-24, after three ideas had been filed there (issues 23 to 25). Ideas and tasks can then link to each other, and docs/ideas.md had not been started, so nothing has to move. It holds for this repository only: what tq gives a new one is still docs/ideas.md.
+  Owner: ostrenkiy
+- **2026-12-24 · Four labels for the issues: tq sets task and idea, people set needs-decision and next**
+  ostrenkiy asked on 2026-12-24 for labels that support the system. task and idea are the two kinds that become issues here, so tq sets them by itself, and an issue with neither did not come through tq. needs-decision lists what waits for the owner, next says what comes first. The other six kinds get no label, because they never become issues, and there is none for blocked, because GitHub has links for that. AGENTS.md tells agents how to treat them, and the trial's baseline notes what that adds to every session.
   Owner: ostrenkiy

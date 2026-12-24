@@ -29,7 +29,7 @@ is = "work someone should do"
 home = "github-issues"
 needs = ["done-when"]
 lifetime = "until done or dropped"
-# label = "triage"  # a label for the new issue; it has to exist in the repository
+label = "task"  # a label for the new issue; it has to exist in the repository
 
 [kinds.question]
 is = "something only a person can settle"
@@ -38,9 +38,9 @@ lifetime = "until answered"
 
 [kinds.idea]
 is = "something that might be worth doing, with nobody committed to it"
-home = "markdown"
-path = "docs/ideas.md"
+home = "github-issues"
 lifetime = "expires unless someone takes it on"
+label = "idea"
 
 [kinds.decision]
 is = "a choice that was made, with its reason"
