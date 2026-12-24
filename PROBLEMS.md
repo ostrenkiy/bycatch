@@ -346,11 +346,6 @@ the same path, such as a marker file written into the git directory at attach ti
 Found in a security review and not fixed. To close: escape `<`, `>` and `&` in the `text`
 field, as Slack's own formatting rules ask.
 
-**Conjoining Hangul vowels and finals pass the output sanitiser.** U+1160 to U+11FF and
-U+D7B0 to U+D7FF render with no width when they follow no leading consonant, so they can
-carry hidden text the way variation selectors could. Found in a security review and not
-fixed. To close: escape them where they do not follow a Hangul leading consonant.
-
 **A server started without `--allow-query` still suggests `tq query`.** The hints of a
 not-found error and of a failed duplicate check name `tq query`, which that server refuses.
 To close: leave the query hint out when the client talks to a server that refuses it.

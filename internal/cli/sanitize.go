@@ -24,9 +24,11 @@ import (
 //	format characters          \u202e      category Cf: the bidi controls, zero-width
 //	                           \U000e0041  space and joiners, the byte order mark, the
 //	                                       soft hyphen, the invisible tag characters
-//	code points reserved       \u2065      what Unicode has set aside to be drawn as
-//	as invisible               \U000e0080  nothing and not assigned yet: no text has a
-//	                                       use for them, and a terminal shows nothing
+//	invisible characters       \u2065      what Unicode says is drawn as nothing: code
+//	                           \u3164      points set aside for that, the Hangul fillers
+//	                                       and three marks
+//	Hangul vowels and finals   \u1161      where they are not part of a syllable, and are
+//	                                       drawn as nothing
 //	line and paragraph         \u2028      U+2028 and U+2029, which some terminals and
 //	separator                              most editors treat as a line break
 //	bytes that are not UTF-8   \xff        one escape per byte
@@ -76,25 +78,53 @@ func escapes(r rune) bool {
 	case r == textStyle || r == emojiStyle:
 		return false // judged by where it stands: see styled
 	}
-	return selector(r) || unicode.Is(unicode.Cf, r) || reservedInvisible(r)
+	return selector(r) || unicode.Is(unicode.Cf, r) || invisible(r)
 }
 
-// reservedInvisible reports whether r is a code point that Unicode has set aside to be
-// drawn as nothing and has not assigned yet. The format characters are not the whole
-// list of what is invisible: Default_Ignorable_Code_Point is, and beside them it names
-// a few letters and marks that text does use (the Hangul fillers, the combining
-// grapheme joiner; those are printed) and ranges kept free for invisible characters to
-// come: U+2065, U+FFF0 to U+FFF8, and most of U+E0000 to U+E0FFF around the tag
-// characters. Those carry a hidden text as well as a tag character does, so they are
-// escaped like one.
-func reservedInvisible(r rune) bool {
-	// None of them lies below U+FFF0 but U+2065: nearly all text is done here. A test
-	// holds this short cut, rune by rune, to the definition in the line below.
-	if r < 0xfff0 && r != 0x2065 {
+// invisible reports whether r is a code point that Unicode says is drawn as nothing and
+// that is no format character. Default_Ignorable_Code_Point is the whole list. Beside the
+// format characters it names ranges kept free for invisible characters to come (U+2065,
+// U+FFF0 to U+FFF8, most of U+E0000 to U+E0FFF around the tag characters) and a few letters
+// and marks: the four Hangul fillers, the combining grapheme joiner and two Khmer inherent
+// vowels. Some old or scholarly text uses those, and prints with their escapes in it. A row
+// of any of them carries a hidden text as well as tag characters do.
+func invisible(r rune) bool {
+	// Nearly all text is done here. A test holds this short cut, rune by rune, to the
+	// property in the last line.
+	switch {
+	case r < 0x034f, r > 0x17b5 && r < 0x2065, r > 0x3164 && r < 0xfe00:
 		return false
 	}
-	// An assigned character of the list is a letter or a mark, which IsPrint knows.
-	return unicode.Is(unicode.Other_Default_Ignorable_Code_Point, r) && !unicode.IsPrint(r)
+	return unicode.Is(unicode.Other_Default_Ignorable_Code_Point, r)
+}
+
+// jamo reports whether r is a Hangul vowel or final that is written behind the letters
+// before it. A leading consonant is drawn alone and is not meant; the vowel U+1160 is a
+// filler, and always escaped.
+func jamo(r rune) bool { return r >= 0x1161 && r <= 0x11ff || r >= 0xd7b0 && r <= 0xd7ff }
+
+func jamoFinal(r rune) bool { return r >= 0x11a8 && r <= 0x11ff || r >= 0xd7cb && r <= 0xd7ff }
+
+// jamoLead reports whether r is a leading consonant that is drawn: the filler U+115F is none.
+func jamoLead(r rune) bool { return r >= 0x1100 && r < 0x115f || r >= 0xa960 && r <= 0xa97c }
+
+// openSyllable reports whether r is a whole syllable in one character that has no final.
+func openSyllable(r rune) bool { return r >= 0xac00 && r <= 0xd7a3 && (r-0xac00)%28 == 0 }
+
+// joined reports whether the Hangul vowel or final r, standing behind prev2 and prev, is
+// part of a syllable and is printed as it is. Anywhere else it is drawn as nothing or
+// nearly nothing, and a row of them carries a hidden text.
+//
+//   - A vowel passes directly behind a leading consonant.
+//   - A final passes directly behind such a pair, or behind a syllable without a final.
+//
+// One of each and no more: Korean in decomposed form, as macOS writes file names, needs no
+// other sequence.
+func joined(prev2, prev, r rune) bool {
+	if !jamoFinal(r) {
+		return jamoLead(prev)
+	}
+	return openSyllable(prev) || jamo(prev) && !jamoFinal(prev) && jamoLead(prev2)
 }
 
 // selector reports whether r is a variation selector, as the Unicode property
@@ -224,7 +254,7 @@ func escapedLen(r rune) int {
 // nothing to select there. At its end, a keycap that is cut off is no keycap.
 func printedLen(s string) int {
 	n := 0
-	prev := rune(0)
+	prev, prev2 := rune(0), rune(0)
 	for i := 0; i < len(s); {
 		b := s[i]
 		if b < utf8.RuneSelf {
@@ -233,7 +263,7 @@ func printedLen(s string) int {
 			} else {
 				n++
 			}
-			prev = rune(b)
+			prev2, prev = prev, rune(b)
 			i++
 			continue
 		}
@@ -242,12 +272,12 @@ func printedLen(s string) int {
 		case r == utf8.RuneError && size == 1:
 			n += escapedLen(0) // a byte that belongs to no rune: \xNN
 			r = 0
-		case escapes(r) || (styleSelector(r) && !styled(prev, r, runeAtString(s, i+size))):
+		case escapes(r) || (jamo(r) && !joined(prev2, prev, r)) || (styleSelector(r) && !styled(prev, r, runeAtString(s, i+size))):
 			n += escapedLen(r)
 		default:
 			n++
 		}
-		prev = r
+		prev2, prev = prev, r
 		i += size
 	}
 	return n
@@ -263,14 +293,15 @@ func printedLen(s string) int {
 // the rune after it. A complete line that goes in comes out at once. It is not safe for
 // concurrent use; output serialises its writers.
 //
-// It remembers one rune, the last it was given, because a variation selector is judged
-// by the character in front of it and that character may have come with the Write
-// before.
+// It remembers two runes, the last it was given, because a variation selector is judged
+// by the character in front of it, a Hangul final by two, and those may have come with the
+// Write before.
 type sanitizer struct {
 	w    io.Writer
 	held [2*utf8.UTFMax - 2]byte // a U+FE0F that waits for the rune after it, and the start of a rune that was cut off by the end of a Write
 	n    int                     // how many bytes of held are in use
 	last rune                    // the last rune of the Writes so far; 0 at the start and behind bytes that were none
+	prev rune                    // the one before it
 	buf  []byte                  // scratch for output that has escapes in it
 }
 
@@ -297,7 +328,7 @@ func (s *sanitizer) Write(p []byte) (int, error) {
 	// The last rune is noted here and not where the bytes are walked: kept up to date
 	// in that loop, it cost plain text a third of its speed.
 	if seen := len(data) - len(rest); seen > 0 {
-		s.last = runeBefore(data, seen)
+		s.prev, s.last = twoBefore(data, seen, s.prev, s.last)
 	}
 	if len(out) == 0 {
 		return len(p), nil
@@ -318,7 +349,7 @@ func (s *sanitizer) finish() error {
 	}
 	data := append([]byte(nil), s.held[:s.n]...)
 	out, _ := s.visible(data, true)
-	s.n, s.last = 0, 0
+	s.n, s.prev, s.last = 0, 0, 0
 	_, err := s.w.Write(out)
 	return err
 }
@@ -366,6 +397,12 @@ walk:
 			escape(i)
 			buf = appendEscaped(buf, r)
 			copied = i + size
+		case jamo(r):
+			if prev2, prev := twoBefore(data, i, s.prev, last); !joined(prev2, prev, r) {
+				escape(i)
+				buf = appendEscaped(buf, r)
+				copied = i + size
+			}
 		case styleSelector(r):
 			prev := before(data, i, last)
 			if !final && waitsForNext(prev, r) && !utf8.FullRune(data[i+size:]) {
@@ -402,9 +439,19 @@ func before(data []byte, i int, last rune) rune {
 	return runeBefore(data, i)
 }
 
+// twoBefore returns the two runes in front of data[i]. prev and last are the last two of the
+// Write before, for when data starts there.
+func twoBefore(data []byte, i int, prev, last rune) (prev2, prev1 rune) {
+	if i == 0 {
+		return prev, last
+	}
+	_, size := utf8.DecodeLastRune(data[:i])
+	return before(data, i-size, last), runeBefore(data, i)
+}
+
 // escapeJSON rewrites a JSON document so that it holds nothing the writer would print
-// in escaped form: none of the runes that escapes names, and no variation selector
-// that has nothing to select. The document is text on a terminal like any other, and
+// in escaped form: none of the runes that escapes names, no variation selector that has
+// nothing to select and no Hangul part outside a syllable. The document is text on a terminal like any other, and
 // it is as that text that a selector is judged: by the character in front of it in the
 // document. encoding/json has taken care of the C0 controls and of bytes that are not
 // UTF-8; DEL, the C1 controls and the format characters it writes as they are. They can
@@ -439,12 +486,18 @@ func nextJSONEscape(doc []byte, from int) int {
 			continue
 		}
 		r, size := utf8.DecodeRune(doc[i:])
-		if (r == utf8.RuneError && size == 1) || escapes(r) || (styleSelector(r) && !styled(runeBefore(doc, i), r, runeAt(doc, i+size))) {
+		if (r == utf8.RuneError && size == 1) || escapes(r) || (jamo(r) && !joinedIn(doc, i, r)) || (styleSelector(r) && !styled(runeBefore(doc, i), r, runeAt(doc, i+size))) {
 			return i
 		}
 		i += size
 	}
 	return -1
+}
+
+// joinedIn is joined for the rune at doc[i].
+func joinedIn(doc []byte, i int, r rune) bool {
+	prev2, prev := twoBefore(doc, i, 0, 0)
+	return joined(prev2, prev, r)
 }
 
 // appendJSONEscape appends r as JSON spells an escaped rune: \uXXXX, and a surrogate
