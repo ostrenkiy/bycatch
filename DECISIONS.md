@@ -1171,7 +1171,7 @@ which Windows was three quarters. GitHub Free includes $12 a month for a private
 - **A pull request gets one short run, on Linux, and so does a merge.** Changes are made on Windows and macOS, so
   Linux is the system a local run does not cover. `-short` leaves out the timing tests and
   the long random and concurrent ones. The code and the tests are compiled for Windows and
-  macOS there as well, which costs seconds.
+  macOS there as well, which takes a minute without a build cache and seconds with one.
 - **A change to documents only starts no run,** except for the documents that tests read:
   `AGENTS.md`, `LICENSE` and `docs/DESIGN.md`. A test that starts to read another one has to
   add it to the list in `.github/workflows/test.yml`.

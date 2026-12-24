@@ -66,6 +66,11 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
+          # The build cache is saved once for each version of these files. This one is among
+          # them because its steps decide what the cache holds.
+          cache-dependency-path: |
+            go.sum
+            .github/workflows/test.yml
       # Windows calls UTC "Coordinated Universal Time", a name Go has no entry for. Every
       # process that asks for the local zone then reads all time zones in the registry, which
       # took 28 ms of each of the 7,900 starts of the scenario tests (PROBLEMS, "Solved along
@@ -79,9 +84,11 @@ jobs:
         run: go mod download
       - name: Vet
         run: go vet ./...
-      # Compiles everything, the tests included, for the systems this run does not start.
+      # Compiles everything, the tests included, for the systems a short run does not start.
+      # It takes a minute without the build cache. The weekly run does it too, so that a cache
+      # it saves holds this as well.
       - name: Vet for Windows and macOS
-        if: env.SHORT == 'true'
+        if: runner.os == 'Linux'
         run: GOOS=windows go vet ./... && GOOS=darwin GOARCH=arm64 go vet ./...
       - name: Format
         shell: bash
