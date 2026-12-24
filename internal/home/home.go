@@ -58,6 +58,10 @@ type Item struct {
 	DoneWhen      string
 	NeedsDoneWhen bool
 
+	// PartOf names the larger item that this one belongs to, if there is one. The home writes it
+	// as it is, in a line of its own.
+	PartOf string
+
 	// To names the place inside the home, for a home that has more than one: the doc a
 	// fact goes to. A home with one place ignores it.
 	To string

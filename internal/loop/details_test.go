@@ -176,3 +176,43 @@ func TestSimilarEntriesAreShown(t *testing.T) {
 		t.Errorf("%+v", s)
 	}
 }
+
+// "One that is part of a larger entry ends with a line in both" (issue 40).
+func TestAPartAndItsLargerItemNameEachOther(t *testing.T) {
+	ctx := context.Background()
+	w := newWorld(t)
+	l, q := quietLoop(w)
+	task := SendArgs{Kind: "task", Owner: "ana", DoneWhen: "it is done", PartOf: "item 12"}
+	res, err := l.Send(ctx, w.note(l, "Show the age of a session").ID, task)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := q.Sent(); len(got) != 1 || got[0].PartOf != "item 12" {
+		t.Errorf("the entry does not name the larger one: %+v", got)
+	}
+	if want := "item 12: 2026-12-22 · Part: Show the age of a session (fake://items/1)"; len(q.lines) != 1 || q.lines[0] != want || res.Back == nil || res.Back.Pointer == "" {
+		t.Errorf("the larger item: %q, %+v, want %q", q.lines, res.Back, want)
+	}
+
+	// A larger item that no home knows is the agent's to change, and so is one that failed.
+	task.PartOf = "12" // which this home does not hold
+	if res, err = l.Send(ctx, w.note(l, "Another").ID, task); err != nil || res.Back == nil || res.Back.Pointer != "" || res.Back.Place != "#12" || !strings.Contains(res.Back.Line, "Part: Another") {
+		t.Errorf("%+v, %v", res.Back, err)
+	}
+	// Placed by hand, the entry gets its line back too.
+	res, err = l.Placed(ctx, w.note(l, "By hand").ID, "https://example.com/7", SendArgs{Kind: "task", Owner: "ana", DoneWhen: "x", PartOf: "item 12"})
+	if err != nil || res.Back == nil || len(q.lines) != 2 || !strings.Contains(q.lines[1], "By hand (https://example.com/7)") {
+		t.Errorf("%+v, %v, %q", res.Back, err, q.lines)
+	}
+	q.fail = home.Refuse("it is closed for good")
+	res, err = l.Placed(ctx, w.note(l, "Too late").ID, "https://example.com/8", SendArgs{Kind: "task", Owner: "ana", DoneWhen: "x", PartOf: "item 12"})
+	if err != nil || res.Item.Open() || res.Back.Failed == "" || res.Back.Line == "" {
+		t.Errorf("a line back that failed: %+v, %v", res, err)
+	}
+	// Where no details are kept, nothing is written into the larger item.
+	q.fail, w.rules.Details = nil, rules.DetailsDrop
+	task.PartOf = "item 12"
+	if res, err = l.Send(ctx, w.note(l, "Quiet").ID, task); err != nil || res.Back != nil || len(q.lines) != 2 {
+		t.Errorf("%+v, %v, %q", res.Back, err, q.lines)
+	}
+}

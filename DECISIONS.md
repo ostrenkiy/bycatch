@@ -1187,6 +1187,11 @@ one setting chooses. What follows was chosen while building:
   holds on one machine only, and to read once more after writing, which misses a slower writer. That
   GitHub lists every version with its whole text was read from this repository's issues; writing was
   tried against a stand-in only (`PROBLEMS.md`).
+- **One purpose, one place** (owner, 2026-12-24): the agent searches all the project's tools before a new
+  entry, and an entry that is part of a larger one names it and is named by it. Chosen while building:
+  the search is asked for in the skill and at the end of a turn, and tq does not check that it was
+  done. The flag is `--part-of`. The entry goes home first, because the line back needs its address;
+  so the line can fail when the entry is there, and the answer then hands it over.
 - **The bound on the preset's size went from 4 to 5 KiB**, of the 8 that a rules file may have.
 
 An item and its change name each other (issue 38, 2026-12-24). The owner leaned to linking a change only

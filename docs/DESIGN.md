@@ -645,7 +645,7 @@ also accepted before it. Every command takes `--json` and `--help`. List command
 | `init` | `[--project NAME] [--only claude\|codex\|project] [--no-allow] [--join] [--loop] [--tracker] [--home KIND=HOME]… [--tasks HOME] [--decisions HOME] [--remove]` |
 | `prime` | `[--limit N] [--max-tokens N]` |
 | `add` | `TITLE [--why TEXT] [--done-when TEXT]… [--priority 0-3] [--parent T] [--blocks T]… [--blocked-by T]… [--label L]… [--path P]… [--keyword K]… [--for PERSON] [--while T] [--new] [--dup-of T] [--related T]… [--kind K]` |
-| `sort` | `[B] [--done \| --drop \| --send \| --under PLACE \| --placed PATH [--detail] \| --answer TEXT \| --undo] [--dropped] [--kind K] [--owner NAME] [--to DOC] [--done-when TEXT] [--date DAY]` |
+| `sort` | `[B] [--done \| --drop \| --send \| --under PLACE \| --placed PATH [--detail] \| --answer TEXT \| --undo] [--dropped] [--kind K] [--owner NAME] [--to DOC] [--part-of PLACE] [--done-when TEXT] [--date DAY]` |
 | `claim` | `T \| --next [--label L]… [--ttl DURATION] [--self-check] [--max-tokens N]` |
 | `show` | `ID [--max-tokens N] [--notes N\|all]` |
 | `note` | `[T] TEXT [--progress \| --handoff \| --decision \| --problem \| --lesson decision\|gotcha\|howto] [--keyword K]… [--label L]… [--path P]… [--supersedes L]` |
@@ -1404,6 +1404,16 @@ stops a send. Homes that tq cannot read are named, for the agent to search. An e
 among the issues of tq's own repository the comparison found none of those that do overlap. So the
 answer, the skill and the end of a turn all say to search the homes for other words as well.
 
+**One purpose, one place.** Before an entry of its own, the session searches the project's tools for what
+the item is for, under two or three names. That is the agent's work, since most tools have no adapter.
+If something serves the purpose already, the item is added there with `--under`. If it is part of
+something larger, `--part-of PLACE` with `--send` or `--placed` makes the two name each other: the entry
+says `Part of PLACE`, and the larger item gets a detail with the title and the address of the entry.
+PLACE is what `--under` takes. Where no home knows it, the answer has the line for the agent to add. The
+entry is home by the time the line is written, so a line that fails is no error: the answer says why, and
+has the line. PLACE is not remembered with the item, and is said again when a failed send is repeated.
+In a repository that keeps no details, the entry names the larger item and gets no line back.
+
 **What was dropped.** `tq sort --dropped` lists it with its reasons for 14 days, and the end of a turn
 asks the session to name what it dropped. With `details = "entry"` the three weights are not
 mentioned, `--under` is refused and nothing similar is looked for.
@@ -1507,10 +1517,10 @@ shows that item. One flag says how the item leaves:
 | Flag | What it does |
 | --- | --- |
 | `--done`, `--drop` | takes the item out |
-| `--send` | sends it to the home of its kind; takes `--kind`, `--owner`, `--done-when`, `--to`, `--date` |
+| `--send` | sends it to the home of its kind; takes `--kind`, `--owner`, `--done-when`, `--to`, `--part-of`, `--date` |
 | `--under PLACE` | makes it a detail of a larger item; takes `--date` |
 | `--placed ADDRESS --detail` | records where the agent wrote the line of a detail |
-| `--placed PATH` | records where the agent put it, whatever its kind but a question; takes `--kind`, `--owner`, `--done-when`, `--date`; the owner is needed, and a done-when where the kind needs one; a path that looks like a file of the repository has to exist |
+| `--placed PATH` | records where the agent put it, whatever its kind but a question; takes `--kind`, `--owner`, `--done-when`, `--part-of`, `--date`; the owner is needed, and a done-when where the kind needs one; a path that looks like a file of the repository has to exist |
 | `--answer TEXT` | a person's answer to a question; an agent adds `--owner NAME`. The item is a leftover again, with the answer on it and no kind, and is asked about once more |
 | `--undo` | brings back what `--done`, `--drop` or `--placed` took out, for 14 days, with its text and under its id |
 | `--dropped`, without an item | lists what was dropped and can be brought back |

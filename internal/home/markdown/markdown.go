@@ -161,6 +161,9 @@ func entry(it home.Item) []string {
 		body("Done when: " + done)
 	}
 	body("Owner: " + oneLine(it.Owner))
+	if it.PartOf != "" {
+		body("Part of " + oneLine(it.PartOf))
+	}
 	return lines
 }
 
