@@ -1,6 +1,7 @@
 package server
 
 import (
+	"cmp"
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
@@ -8,6 +9,8 @@ import (
 	"errors"
 	"io/fs"
 	"os"
+	"regexp"
+	"slices"
 	"strings"
 	"unicode"
 
@@ -15,58 +18,138 @@ import (
 	"github.com/ostrenkiy/tq/internal/project"
 )
 
-// tokenSet holds a digest of each accepted token. Comparing digests keeps the
-// comparison constant-time whatever the length of the token a caller presents.
-type tokenSet [][sha256.Size]byte
+// Key is a bearer token that a server accepts, and what it stands for.
+type Key struct {
+	Token string
 
-func newTokenSet(tokens []string) (tokenSet, error) {
-	if len(tokens) == 0 {
+	// Name says whose key it is: a person or a cloud environment. The server writes it on
+	// what comes with the key. Empty for a key that says nothing.
+	Name string
+
+	// Projects are the ones it opens; none means every project of the server.
+	Projects []string
+}
+
+// opens reports whether the key opens a project.
+func (k *Key) opens(project string) bool {
+	return len(k.Projects) == 0 || slices.Contains(k.Projects, project)
+}
+
+// keySet holds a digest of each accepted token. Comparing digests keeps the comparison
+// constant-time whatever the length of the token a caller presents.
+type keySet []struct {
+	sum [sha256.Size]byte
+	key Key
+}
+
+func newKeySet(tokens []string, keys []Key) (keySet, error) {
+	all := make([]Key, 0, len(tokens)+len(keys))
+	for _, t := range tokens {
+		all = append(all, Key{Token: t})
+	}
+	all = append(all, keys...)
+	if len(all) == 0 {
 		return nil, api.Errorf(api.CodeInternal, "the server was given no token to accept").
 			Hint("set %s, name a token file, or let the server generate a token", project.EnvServeTokens)
 	}
-	set := make(tokenSet, 0, len(tokens))
-	for _, t := range tokens {
-		if err := checkToken(t); err != nil {
+	set := make(keySet, len(all))
+	for i, k := range all {
+		if err := checkToken(k.Token); err != nil {
 			return nil, err
 		}
-		set = append(set, sha256.Sum256([]byte(t)))
+		set[i].sum = sha256.Sum256([]byte(k.Token))
+		k.Token = "" // not needed any more
+		set[i].key = k
 	}
 	return set, nil
 }
 
-// match reports whether presented is one of the accepted tokens. It looks at every
-// token every time, so the answer takes as long for a wrong token as for a right one.
-func (s tokenSet) match(presented string) bool {
+// match returns the key that was presented, or nil. It looks at every key every time, so
+// the answer takes as long for a wrong token as for a right one.
+func (s keySet) match(presented string) *Key {
 	sum := sha256.Sum256([]byte(presented))
-	found := 0
+	found := -1
 	for i := range s {
-		found |= subtle.ConstantTimeCompare(sum[:], s[i][:])
+		found = subtle.ConstantTimeSelect(subtle.ConstantTimeCompare(sum[:], s[i].sum[:]), i, found)
 	}
-	return found == 1
+	if found < 0 {
+		return nil
+	}
+	return &s[found].key
 }
+
+// keyForm is how a key with a name is written.
+const keyForm = "NAME: TOKEN PROJECT PROJECT, where no PROJECT means every one"
+
+var keyNamed = regexp.MustCompile(`^(\S*):(?:\s+(.*))?$`)
+
+// parseKey reads one entry: a token alone, or a name with a colon, a token, and the projects
+// it opens. The blank behind the colon is what tells the two apart: a token holds none. Two
+// words without a colon stay an error, so that a passphrase is not taken for a name and a
+// short key.
+func parseKey(entry string) (Key, error) {
+	bad := func(format string, args ...any) (Key, error) {
+		return Key{}, api.Errorf(api.CodeUsage, format, args...).Hint("write %s", keyForm)
+	}
+	m := keyNamed.FindStringSubmatch(entry)
+	if m == nil || !strings.HasSuffix(entry, ":") && m[2] == "" {
+		return Key{Token: entry}, checkToken(entry)
+	}
+	words := strings.Fields(m[2])
+	k := Key{Name: m[1]}
+	if !keyName.MatchString(k.Name) {
+		return bad("the name of a key is 1 to 40 letters, digits, dots, dashes and underscores")
+	}
+	if len(words) == 0 {
+		return bad("there is no key behind the name %s", k.Name)
+	}
+	k.Token = words[0]
+	if err := checkToken(k.Token); err != nil {
+		return Key{}, err
+	}
+	for _, p := range words[1:] {
+		if !project.ValidName(p) {
+			return bad("the key of %s names %q, which cannot be a project", k.Name, p)
+		}
+		k.Projects = append(k.Projects, p)
+	}
+	return k, nil
+}
+
+var keyName = regexp.MustCompile(`^[A-Za-z0-9._-]{1,40}$`)
 
 // LoadTokens gathers the accepted tokens from the server's variable (comma separated)
 // and from a token file (one per line; blank lines and lines starting with # are
-// skipped). Both sources count when both are given. Tokens are never taken from the
+// skipped), each a token alone or with a name and projects (parseKey). Both sources count
+// when both are given. Tokens are never taken from the
 // command line, where every user of the machine could read them.
 //
 // It returns no tokens and no error when neither source is configured: the caller then
 // generates one.
-func LoadTokens(fromEnv, file string) ([]string, error) {
-	var tokens []string
-	seen := map[string]bool{}
+func LoadTokens(fromEnv, file string) ([]Key, error) {
+	var tokens []Key
+	seen := map[string]Key{}
 	add := func(t, source string) error {
 		t = strings.TrimSpace(t)
-		if t == "" || seen[t] {
+		if t == "" {
 			return nil
 		}
-		if err := checkToken(t); err != nil {
+		k, err := parseKey(t)
+		if err != nil {
 			e := api.AsError(err)
 			e.Message = source + ": " + e.Message
 			return e
 		}
-		seen[t] = true
-		tokens = append(tokens, t)
+		if old, ok := seen[k.Token]; ok {
+			if k.Name == "" && old.Name == "" {
+				return nil
+			}
+			// One of the two would silently decide what the key opens.
+			return api.Errorf(api.CodeUsage, "%s: the same key is there twice, for %s", source, cmp.Or(k.Name, old.Name)).
+				Hint("give each its own key, and name all its projects in one line")
+		}
+		seen[k.Token] = k
+		tokens = append(tokens, k)
 		return nil
 	}
 

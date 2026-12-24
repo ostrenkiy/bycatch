@@ -617,8 +617,9 @@ T-3  p2  "Tidy up the settings page"           <1m
 
 - **Tokens** come from `TQ_SERVE_TOKENS` (comma separated) or `--token-file` (one per
   line), never from the command line. With neither, the server generates one and prints it
-  once on stderr. A token gates access to the server; identity inside a request is
-  self-declared, as in local mode.
+  once on stderr. Written as `ana: TOKEN tq site`, a token has a name and opens only the projects
+  behind it; without projects it opens every one. Identity inside a request is self-declared, as in
+  local mode. In the inbox of leftovers the server adds whose token it was.
 - **TLS.** The server has none. The default bind is `127.0.0.1:7878`. A client sends its
   token over plain `http://` only to a loopback address, so a remote server is reached
   through a reverse proxy with TLS (`https://`) or a tunnel to localhost:
