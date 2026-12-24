@@ -333,9 +333,11 @@ the server learns a list of accepted names.
 **The loop: what it knowingly does not do.** `sort` is not pre-allowed (DECISIONS,
 "Context health, slice one"), so a session that is asked to sort at the end of a turn is
 held at a prompt for every `tq sort`, until the person has allowed it in settings of
-their own; `init` says how in its last lines, the plugin says nothing. A second send of one item that starts
-before the first has finished can make two issues: the home is written before the buffer
-records it, and no transaction spans the two. A `gh` that is cut off after 30 seconds may
+their own; `init` says how in its last lines, the plugin says nothing. Two sends of one item
+make two entries only when the first was killed after it wrote to the home and before the buffer
+recorded it: the reservation runs out after two minutes, and nothing says that the item is there.
+Two agents that put one item into a tool themselves and record it with `--placed` can still both
+do so. A `gh` that is cut off after 30 seconds may
 have made the issue; the error says to look before sending again. For an issue with a type or
 a day the next send looks for it by itself, among the 100 newest. Codex has no Stop hook, so a
 Codex session is told about leftovers by the brief, the skill and `AGENTS.md` alone. The

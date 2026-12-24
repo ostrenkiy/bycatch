@@ -7,9 +7,11 @@ below are the agent's, unless a line says otherwise.
 
 ## Status
 
-Step 1 is being built, on top of the fix of [issue 14](https://github.com/ostrenkiy/tq/issues/14),
-which was merged on 2026-12-24. This repository keeps its local inbox until the trial ends, about
-2027-01-05: build and test in scratch repositories, with `TQ_DATA_DIR` in a scratch folder.
+Step 1 is built (2026-12-24), on top of the fix of
+[issue 14](https://github.com/ostrenkiy/tq/issues/14); what was chosen on the way is in
+`DECISIONS.md`, "One item, one entry". Step 2 is next. This repository keeps its local inbox until
+the trial ends, about 2027-01-05: build and test in scratch repositories, with `TQ_DATA_DIR` in a
+scratch folder.
 
 ## For every home, not for this repository
 
@@ -49,8 +51,8 @@ Each step is one pull request. Steps 1 to 3 need no server on the internet.
 ### An item is sent by one session at a time
 
 ```go
-// Reserve keeps the item for one holder until the given time.
-Reserve(ctx context.Context, id int64, holder string, at, until time.Time) (Item, error)
+// Reserve keeps the item for one holder, for as long as d by the buffer's own clock.
+Reserve(ctx context.Context, id int64, holder string, d time.Duration) (Item, error)
 
 // Release gives a reservation back. Without one of this holder it changes nothing.
 Release(ctx context.Context, id int64, holder string) error
@@ -72,8 +74,8 @@ Release(ctx context.Context, id int64, holder string) error
   same ticket, since tq hears of it only afterwards, through `--placed`. The contract is enough for
   it. Step 3 adds the command: it reserves the item for the session, for some minutes, and
   `--placed` from that session ends the reservation. Its name and its time are still open.
-- Over HTTP the server's clock decides, because two machines can disagree about the time. The time
-  an item was noted stays the sender's.
+- The buffer's own clock decides, so over HTTP it is the server's: two machines can disagree about
+  the time. The time an item was noted stays the sender's.
 
 ### The file
 
@@ -98,23 +100,23 @@ a computer with a real inbox.
 
 New cases in `buffertest.Run`, which the SQLite file and `Memory` both have to pass:
 
-- [ ] The same key twice gives one item, also from eight writers at the same moment.
-- [ ] A repeat after the sort returns the sorted item and puts nothing back into the buffer.
-- [ ] Notes without a key are never taken for repeats.
-- [ ] Of many holders that reserve one item at the same moment, exactly one gets it.
-- [ ] Nobody but the holder changes or sorts a reserved item, and the error names the time.
-- [ ] After the time has run out another holder gets the item, and the first can no longer sort it.
-- [ ] A release by somebody else changes nothing.
-- [ ] Reserving a sorted item gives a `*SortedError`, and one that is not there `ErrNotFound`.
+- [x] The same key twice gives one item, also from eight writers at the same moment.
+- [x] A repeat after the sort returns the sorted item and puts nothing back into the buffer.
+- [x] Notes without a key are never taken for repeats.
+- [x] Of many holders that reserve one item at the same moment, exactly one gets it.
+- [x] Nobody but the holder changes or sorts a reserved item, and the error names the time.
+- [x] After the time has run out another holder gets the item, and the first can no longer sort it.
+- [x] A release by somebody else changes nothing.
+- [x] Reserving a sorted item gives a `*SortedError`, and one that is not there `ErrNotFound`.
 
 Beside the contract:
 
-- [ ] `internal/buffer`: a version 1 file with open, waiting and sorted items opens after the
+- [x] `internal/buffer`: a version 1 file with open, waiting and sorted items opens after the
       upgrade with all of them, also when several processes open it at once.
-- [ ] `internal/buffer`: a note repeated after its item was sorted and brought back finds that item.
-- [ ] `internal/loop`: two sends of one item at the same moment reach the home once; a send that
+- [x] `internal/buffer`: a note repeated after its item was sorted and brought back finds that item.
+- [x] `internal/loop`: two sends of one item at the same moment reach the home once; a send that
       failed can be repeated at once.
-- [ ] The scenario tests pass unchanged.
+- [x] The scenario tests pass unchanged.
 
 ## Before people share an inbox
 
