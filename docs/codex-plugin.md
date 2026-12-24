@@ -3,7 +3,7 @@
 A note for a later slice. Nothing here is built. What Codex allows was read on 2026-12-22 in its
 pages on [hooks](https://learn.chatgpt.com/docs/hooks),
 [rules](https://learn.chatgpt.com/codex/agent-configuration/rules) and
-[building plugins](https://developers.openai.com/plugins/build/plugins); no Codex session has
+[building plugins](https://developers.openai.com/plugins/build/plugins); one Codex session has
 been run with the loop.
 
 ## What is there today
