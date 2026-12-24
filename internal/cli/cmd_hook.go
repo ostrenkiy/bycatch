@@ -32,13 +32,14 @@ func init() {
 		Help:    hookHelp,
 		Flags: func(f *pflag.FlagSet) {
 			f.String("harness", "", "")
+			f.Bool("below", false, "")
 		},
 		Run:       runHook,
 		NeverFail: true,
 	})
 }
 
-const hookHelp = `usage: {cmd} hook session-start | stop | session-end --harness NAME
+const hookHelp = `usage: {cmd} hook session-start | stop | session-end --harness NAME [--below]
 
 The entry point for harness hooks; {cmd} init installs them. The hook's JSON
 is read from stdin: session_id, cwd, and source, stop_hook_active or reason.
@@ -52,8 +53,8 @@ the environment of the hook process says.
                    once, as {"decision":"block",...}, to sort what it noted
   session-end      gives back every claim of the session; a task without a
                    handoff note gets one that says so; prints nothing
-  --harness NAME   the harness that runs the hook: claude-code or codex.
-                   It is recorded as the actor of what the hook does
+  --harness NAME   who runs the hook, and acts in it: claude-code or codex
+  --below          where cwd is above its repositories, use those directly in it
 
 A hook never fails its session: the exit code is always 0. Without a project
 file it prints nothing. When the backlog cannot be reached, or the repository
@@ -158,11 +159,23 @@ func runHook(c *Context) error {
 		dir = c.Dir
 	}
 	cfg, err := c.ConfigAt(dir)
-	if e := api.AsError(err); e != nil && e.Code == api.CodeNotFound && !c.JSON {
-		// Not a repository with a backlog. A hook installed for every session runs
-		// here too, and has nothing to say. With --json the caller asked for one
-		// document, so it gets the error, which says no project was found.
-		return nil
+	var below *project.Config // the project, when it is in the one repository below dir
+	if e := api.AsError(err); e != nil && e.Code == api.CodeNotFound {
+		var found []*project.Config
+		if c.Bool("below") {
+			found = hookBelow(c, dir)
+		}
+		switch {
+		case len(found) == 1:
+			below, cfg, err = found[0], found[0], nil
+		case len(found) > 1:
+			return hookSeveral(ctx, c, found, event, harness, in)
+		case !c.JSON:
+			// Not a repository with a backlog. A hook installed for every session runs
+			// here too, and has nothing to say. With --json the caller asked for one
+			// document, so it gets the error, which says no project was found.
+			return nil
+		}
 	}
 
 	if event == hookStop {
@@ -170,7 +183,7 @@ func runHook(c *Context) error {
 		if err != nil {
 			return err
 		}
-		return hookStopRun(ctx, c, cfg, harness, in)
+		return hookStopRun(ctx, c, cfg, below, harness, in)
 	}
 
 	var res any
@@ -214,6 +227,9 @@ func runHook(c *Context) error {
 	}
 	if event == hookStart {
 		text = left.text() + text
+		if below != nil && text != "" {
+			text = belowWhere(below) + text
+		}
 	}
 	hookPrint(c, text)
 	if err == nil {
@@ -312,50 +328,18 @@ type hookStopResult struct {
 	Ask    loop.Ask `json:"ask"`
 }
 
-// hookStopRun is the stop hook: the end of a turn. Where the session noted leftovers it
-// has not been asked about, it marks them as asked and answers the harness with a
-// decision to go on and the reason, once. It asks about nothing twice, and never when
-// the session is already going on at a stop hook's word.
-func hookStopRun(ctx context.Context, c *Context, cfg *project.Config, harness string, in hookInput) error {
-	var res hookStopResult
-	res.Ask = loop.Ask{Sort: []loop.Entry{}, Waiting: []loop.Entry{}}
-	ask := func() error {
-		if in.StopHookActive || cfg.Server == "" && cfg.DataDir == "" {
-			return nil
-		}
-		// Nothing was ever noted here: there is no buffer, and nothing to look into. With a
-		// server the buffer itself knows whether this session noted something, and asks the
-		// server only then.
-		if cfg.Server == "" {
-			if _, err := os.Stat(loopBufferPath(cfg)); err != nil {
-				return nil
-			}
-		}
-		session, err := hookSession(in.SessionID)
-		if err != nil {
-			return err
-		}
-		own := *cfg
-		own.Meta = api.Meta{Actor: harness, Kind: api.KindAgent, Session: session}
-		l, err := c.LoopAt(&own)
-		if err != nil || l == nil {
-			return err
-		}
-		found, err := l.Stop(ctx)
-		if err != nil {
-			return err
-		}
-		if !found.Empty() {
-			res.Asked, res.Ask, res.Reason = true, found, hookStopReason(l.Rules, found)
-		}
-		return nil
-	}
-	err := ask()
+// hookStopRun is the stop hook: the end of a turn. below is the project when it lies below
+// the session's directory, and nil otherwise.
+func hookStopRun(ctx context.Context, c *Context, cfg, below *project.Config, harness string, in hookInput) error {
+	res, err := hookAsk(ctx, c, cfg, harness, in)
 	if err != nil && errors.Is(ctx.Err(), context.DeadlineExceeded) {
 		err = api.Errorf(api.CodeUnavailable, "the buffer of leftovers did not answer in time").Hint("%s", brand.Cmd("sort"))
 	}
 	if err != nil {
 		return err
+	}
+	if res.Asked && below != nil {
+		res.Reason = belowWhereStop(below) + res.Reason
 	}
 	if c.JSON {
 		return c.PrintJSON(res)
@@ -363,11 +347,54 @@ func hookStopRun(ctx context.Context, c *Context, cfg *project.Config, harness s
 	if !res.Asked {
 		return nil
 	}
-	// What a harness reads from a stop hook: one JSON document that says to go on, and why.
+	return hookBlock(c, res.Reason)
+}
+
+// hookAsk works out what a session is to be asked at the end of a turn. Where it noted
+// leftovers it has not been asked about, it marks them as asked and gives the reason to go on,
+// once. It asks about nothing twice, and never when the session is already going on at a stop
+// hook's word.
+func hookAsk(ctx context.Context, c *Context, cfg *project.Config, harness string, in hookInput) (hookStopResult, error) {
+	var res hookStopResult
+	res.Ask = loop.Ask{Sort: []loop.Entry{}, Waiting: []loop.Entry{}}
+	if in.StopHookActive || cfg.Server == "" && cfg.DataDir == "" {
+		return res, nil
+	}
+	// Nothing was ever noted here: there is no buffer, and nothing to look into. With a
+	// server the buffer itself knows whether this session noted something, and asks the
+	// server only then.
+	if cfg.Server == "" {
+		if _, err := os.Stat(loopBufferPath(cfg)); err != nil {
+			return res, nil
+		}
+	}
+	session, err := hookSession(in.SessionID)
+	if err != nil {
+		return res, err
+	}
+	own := *cfg
+	own.Meta = api.Meta{Actor: harness, Kind: api.KindAgent, Session: session}
+	l, err := c.LoopAt(&own)
+	if err != nil || l == nil {
+		return res, err
+	}
+	found, err := l.Stop(ctx)
+	if err != nil {
+		return res, err
+	}
+	if !found.Empty() {
+		res.Asked, res.Ask, res.Reason = true, found, hookStopReason(l.Rules, found)
+	}
+	return res, nil
+}
+
+// hookBlock prints what a harness reads from a stop hook: one JSON document that says to go
+// on, and why.
+func hookBlock(c *Context, reason string) error {
 	doc, err := encodeJSON(struct {
 		Decision string `json:"decision"`
 		Reason   string `json:"reason"`
-	}{"block", res.Reason}, "")
+	}{"block", reason}, "")
 	if err != nil {
 		return err
 	}
