@@ -8,6 +8,14 @@ has to be there before the version is tagged.
 - Ask your agent to groom the backlog, a document or a topic: `tq groom` tells it how, and where your
   project keeps things. It brings you a few decisions and changes nothing before your yes. `tq groom --check`
   no longer reports a repository with `.tq.rules.toml` as clean.
+- `tq add --help` and `tq prime --help` describe the inbox. In a project that uses the task tracker they
+  describe the tracker, as before.
+
+## v0.2.0 (2026-12-24)
+
+**Copy your inbox before you update.** This version changes how the inbox is stored, and v0.1.0 cannot
+open it afterwards. The [guide](docs/getting-started.md#update) says how.
+
 - When Codex keeps a command of tq in its sandbox, the error says how to go on.
 - The guide has a part for agents, so that Claude Code or Codex can install tq and set it up for you.
 - The installer for Windows says what is left to do when it may not change the PATH.
@@ -19,6 +27,9 @@ has to be there before the version is tagged.
 - New repositories start with all three. An existing one goes on as before until you add `details = "quiet"`
   under `[weight]` and `changes = "item"` under `[links]` to `.tq.rules.toml` and run `tq init`. Update tq on
   every computer first: an older one refuses a file with these lines.
+- Several computers can share one inbox on a server of your own. This is new and still being tried out, and
+  nothing changes unless you set a server up.
+- More characters that are drawn as nothing are shown as codes, so that a title cannot hide text.
 
 ## v0.1.0 (2026-12-24)
 
