@@ -1364,11 +1364,13 @@ func TestInitGivesANewRepositoryTheInbox(t *testing.T) {
 		t.Errorf("sort before a home was chosen prints %q", out)
 	}
 	b.ok("init", "--tasks", "files")
-	if out := b.ok("sort", "B-1", "--send").stdout; !strings.Contains(out, "B-1 sent to docs/ideas.md") {
-		t.Errorf("sort prints %q", out)
+	out := b.ok("sort", "B-1", "--send").stdout
+	file := regexp.MustCompile(`B-1 sent to (docs/ideas/\d{4}-\d\d-\d\d-cache-the-price-list\.md)\n`).FindStringSubmatch(out)
+	if file == nil {
+		t.Fatalf("sort prints %q", out)
 	}
-	if ideas := b.read("docs/ideas.md"); !strings.Contains(ideas, "Cache the price list") || !strings.Contains(ideas, "Owner: ana") {
-		t.Errorf("docs/ideas.md holds:\n%s", ideas)
+	if ideas := b.read(file[1]); !strings.Contains(ideas, "Cache the price list") || !strings.Contains(ideas, "Owner: ana") {
+		t.Errorf("docs/ideas/ holds:\n%s", ideas)
 	}
 
 	old := initNewBed(t, "archive")

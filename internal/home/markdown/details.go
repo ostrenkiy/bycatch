@@ -2,6 +2,7 @@ package markdown
 
 import (
 	"context"
+	"math"
 	"os"
 	"path"
 	"regexp"
@@ -283,9 +284,17 @@ func (t text) link(r region, name string) (content string, changed bool) {
 	return b.String(), true
 }
 
-// Entries implements home.Reader: the entries of the home's own file. A home without one has
+// Entries implements home.Reader: the entries of the home's own file or folder. A home without one has
 // nothing to look through before an item names its doc.
 func (h *Home) Entries(ctx context.Context) ([]home.Entry, error) {
+	if folder, ok := h.folder(); ok {
+		root, err := h.open(ctx)
+		if err != nil {
+			return nil, err
+		}
+		defer root.Close()
+		return filesIn(ctx, root, folder)
+	}
 	content, file, err := h.content(ctx)
 	if err != nil {
 		return nil, err
@@ -294,11 +303,40 @@ func (h *Home) Entries(ctx context.Context) ([]home.Entry, error) {
 	return entries, nil
 }
 
+// Most is where Entries stops: a folder is read up to a number of files, and a file to its end.
+func (h *Home) Most() int {
+	if _, ok := h.folder(); ok {
+		return maxFiles
+	}
+	return math.MaxInt
+}
+
 // Unread counts the lines of the file that may be items and that Entries does not list: list
-// items without a bold title, and rows of tables. Whoever counts what is there has to know.
+// items without a bold title, and rows of tables. Whoever counts what is there has to know. In a
+// folder every file is an entry.
 func (h *Home) Unread(ctx context.Context) (int, error) {
 	_, unread, err := h.lines(ctx)
 	return unread, err
+}
+
+// folder is the folder of the home, without its slash, where every entry has a file of its own.
+func (h *Home) folder() (string, bool) {
+	if !home.IsFolder(h.Path) || home.CheckPlace(h.Path) != "" {
+		return "", false
+	}
+	return strings.TrimSuffix(strings.TrimSpace(h.Path), "/"), true
+}
+
+// open opens the repository, for reading what is in it.
+func (h *Home) open(ctx context.Context) (*os.Root, error) {
+	if err := home.Reachable(ctx); err != nil {
+		return nil, err
+	}
+	root, err := os.OpenRoot(h.Root)
+	if err != nil {
+		return nil, home.Unreached("the repository at %s cannot be opened: %v", h.Root, reason(err))
+	}
+	return root, nil
 }
 
 // content reads the file of the home; without one, and without a file, it is empty.
@@ -307,12 +345,9 @@ func (h *Home) content(ctx context.Context) (content, file string, err error) {
 	if file == "" || home.CheckDoc(file) != "" {
 		return "", "", nil
 	}
-	if err := home.Reachable(ctx); err != nil {
-		return "", "", err
-	}
-	root, err := os.OpenRoot(h.Root)
+	root, err := h.open(ctx)
 	if err != nil {
-		return "", "", home.Unreached("the repository at %s cannot be opened: %v", h.Root, reason(err))
+		return "", "", err
 	}
 	defer root.Close()
 	content, _, _, err = read(root, file)

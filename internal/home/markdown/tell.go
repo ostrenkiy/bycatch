@@ -3,14 +3,20 @@ package markdown
 import (
 	"context"
 	"fmt"
+	"path"
+	"regexp"
 	"strings"
 	"time"
 
 	"github.com/ostrenkiy/tq/internal/home"
 )
 
-// Tell implements home.Teller: the entries of the file with the lines under each.
+// Tell implements home.Teller: the entries of the file with the lines under each, or the files of
+// the folder.
 func (h *Home) Tell(ctx context.Context) ([]home.Told, []string, error) {
+	if folder, ok := h.folder(); ok {
+		return h.tellFolder(ctx, folder)
+	}
 	entries, err := h.Entries(ctx)
 	if err != nil || len(entries) == 0 {
 		return []home.Told{}, nil, err
@@ -51,6 +57,51 @@ func (h *Home) Tell(ctx context.Context) ([]home.Told, []string, error) {
 	return out, notes, nil
 }
 
+// ownedLine is the line under the title of an entry in a file of its own (fileOf).
+var ownedLine = regexp.MustCompile(`^(\d{4}-\d{2}-\d{2}) · Owner: `)
+
+func (h *Home) tellFolder(ctx context.Context, folder string) ([]home.Told, []string, error) {
+	root, err := h.open(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer root.Close()
+	entries, err := filesIn(ctx, root, folder)
+	if err != nil || len(entries) == 0 {
+		return []home.Told{}, nil, err
+	}
+	notes := []string{"a file does not say when an entry last changed: ages count from the day in it or in its name"}
+	if len(entries) >= maxFiles {
+		notes = append(notes, fmt.Sprintf("only the last %d files by name were read", maxFiles))
+	}
+	out := make([]home.Told, len(entries))
+	for i, e := range entries {
+		if err := home.Reachable(ctx); err != nil {
+			return nil, nil, err
+		}
+		content, _, _, err := read(root, string(e.Pointer))
+		if err != nil {
+			return nil, nil, err
+		}
+		lines := split(content).lines
+		if found := headings(lines); len(found) > 0 && found[0].text == e.Title {
+			lines = lines[found[0].line+1:]
+		}
+		day := path.Base(string(e.Pointer))
+		var text []string
+		for _, l := range lines {
+			if m := ownedLine.FindStringSubmatch(strings.TrimSpace(l)); m != nil {
+				day = m[1]
+				continue
+			}
+			text = append(text, l)
+		}
+		out[i] = home.Told{Entry: e, Created: dayAt(day)}
+		out[i].Text, out[i].Kind = home.Tail(strings.Join(text, "\n"))
+	}
+	return out, notes, nil
+}
+
 // lines are the lines of the file, and how many of them Unread counts.
 func (h *Home) lines(ctx context.Context) ([]string, int, error) {
 	content, file, err := h.content(ctx)
@@ -68,13 +119,18 @@ func lineOf(p home.Pointer) int {
 	return n
 }
 
-// dayOf is the day that opens a title, the zero time when it has none.
+// dayOf is the day that opens a bold title, the zero time when it has none.
 func dayOf(line string) time.Time {
 	_, title, _ := strings.Cut(line, "**")
-	if len(title) < len(time.DateOnly) {
+	return dayAt(title)
+}
+
+// dayAt is the day that a text begins with, the zero time when it begins with none.
+func dayAt(text string) time.Time {
+	if len(text) < len(time.DateOnly) {
 		return time.Time{}
 	}
-	day, err := time.Parse(time.DateOnly, title[:len(time.DateOnly)])
+	day, err := time.Parse(time.DateOnly, text[:len(time.DateOnly)])
 	if err != nil {
 		return time.Time{}
 	}

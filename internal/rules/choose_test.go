@@ -15,7 +15,8 @@ func TestParseChoice(t *testing.T) {
 		"github":                         {Home: github.Adapter.Key},
 		"GitHub Issues":                  {Home: github.Adapter.Key},
 		"later":                          {},
-		"files":                          {Home: markdown.Adapter.Key, Value: "docs/tasks.md"},
+		"files":                          {Home: markdown.Adapter.Key, Value: "docs/tasks/"},
+		"docs/work/":                     {Home: markdown.Adapter.Key, Value: "docs/work/"},
 		"docs/work.md":                   {Home: markdown.Adapter.Key, Value: "docs/work.md"},
 		"docs/work.md#To do":             {Home: markdown.Adapter.Key, Value: "docs/work.md#To do"},
 		"Linear, team Web":               {Home: HomeAgent, Value: "Linear, team Web"},
@@ -58,7 +59,7 @@ func TestTopicChoices(t *testing.T) {
 		return []string{cs[0].Value, cs[1].Value}
 	}
 	for answer, want := range map[string][]string{
-		"files": {"docs/tasks.md", "docs/ideas.md"}, "WORK.md": {"WORK.md", "ideas.md"}, "notes/w.md#Open": {"notes/w.md#Open", "notes/ideas.md"},
+		"files": {"docs/tasks/", "docs/ideas/"}, "work/": {"work/", "ideas/"}, "notes/work/": {"notes/work/", "notes/ideas/"}, "WORK.md": {"WORK.md", "ideas.md"}, "notes/w.md#Open": {"notes/w.md#Open", "notes/ideas.md"},
 	} {
 		if got := paths(Topics[0], answer); !reflect.DeepEqual(got, want) {
 			t.Errorf("tasks in %s: %q, want %q", answer, got, want)

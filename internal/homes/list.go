@@ -54,7 +54,7 @@ var list = []Home{
 	{Name: "GitHub Issues", Offer: Tracker, Words: []string{"github"}, Hosts: []string{github.Host}, Adapter: github.Adapter},
 	{Name: "a folder in the repository", Offer: Folder, Place: "{path}, one file for each {kind}",
 		Files: map[string][]string{"decision": {"docs/adr/", "docs/adrs/", "docs/decisions/", "docs/architecture/decisions/", "doc/adr/", "adr/"}}},
-	{Name: "a file in the repository", Offer: File, Always: true, Adapter: markdown.Adapter,
+	{Name: "files in the repository", Offer: Folder, Always: true, Adapter: markdown.Adapter,
 		Files: map[string][]string{
 			"task":     {"docs/tasks.md", "TASKS.md", "TODO.md"},
 			"idea":     {"docs/ideas.md", "IDEAS.md"},

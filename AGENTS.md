@@ -8,6 +8,10 @@ A leftover is noted with `tq add` when it turns up, and `--why` takes the reason
 If no brief of unsorted leftovers is in context yet, run `tq prime`: it prints one, and without it a session cannot see what earlier sessions left. The `tq` skill explains how to choose a kind and how to sort.
 <!-- tq:end -->
 
+## Decisions and build notes
+
+Each decision, and the choices made while building a change, is a file of its own in `docs/decisions/`: `YYYY-MM-DD-what-it-is-about.md`, with a title, the day and the owner, and the reasons. Two branches that add to one shared file clash when they are merged. So nothing is added to `DECISIONS.md` any more; what is in it still holds unless a newer file says otherwise.
+
 ## Issues
 
 Tasks and ideas of this repository are GitHub issues, and the status of an issue says where it stands. `Todo` comes before `Backlog`; the owner says what goes there. Set `In progress` when you start, so that no other session takes the same one: `gh api -X PATCH "repos/{owner}/{repo}/issues/N" -f status="In progress"`. A linked pull request moves it on from there.

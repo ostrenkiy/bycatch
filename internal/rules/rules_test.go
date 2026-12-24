@@ -249,25 +249,33 @@ func TestAFileThatCannotBeUsed(t *testing.T) {
 }
 
 func TestCheckTarget(t *testing.T) {
-	for _, ok := range []string{"DECISIONS.md", "docs/decisions.md", "docs/a b.md#Known limits", "PROBLEMS.md#Not verified", "docs/x.y/z.md", "docs/NOTES.MARKDOWN", "README.md"} {
+	for _, ok := range []string{"DECISIONS.md", "docs/decisions.md", "docs/a b.md#Known limits", "PROBLEMS.md#Not verified", "docs/x.y/z.md", "docs/NOTES.MARKDOWN", "README.md", "docs/", "docs/adr/", "docs/a~b.md", "docs/~2 weeks.md"} {
 		if why := CheckTarget(ok); why != "" {
 			t.Errorf("CheckTarget(%q) = %q, want it taken", ok, why)
 		}
 	}
 	for bad, want := range map[string]string{
-		"":                "names no file",
-		"#Heading":        "names no file",
-		"../x.md":         "leaves the repository",
-		"docs/../../x.md": "leaves the repository",
-		"/x.md":           "not relative",
-		`C:\x.md`:         "backslashes",
-		"C:/x.md":         "not relative",
-		`docs\x.md`:       "backslashes",
-		"docs//x.md":      "not a plain path",
-		"./x.md":          "not a plain path",
-		"docs/":           "names a directory",
-		".git/config":     "inside .git",
-		"docs/.git/x":     "inside .git",
+		"":                 "names no file",
+		"#Heading":         "names no file",
+		"../x.md":          "leaves the repository",
+		"docs/../../x.md":  "leaves the repository",
+		"/x.md":            "not relative",
+		`C:\x.md`:          "backslashes",
+		"C:/x.md":          "not relative",
+		`docs\x.md`:        "backslashes",
+		"docs//x.md":       "not a plain path",
+		"./x.md":           "not a plain path",
+		"docs/#Heading":    "only a file has headings",
+		"/docs/":           "not relative",
+		"docs/../x/":       "leaves the repository",
+		"docs//":           "not a plain path",
+		".github/":         "hidden",
+		"CLAUDE~1/rules/":  "short form",
+		"GIT~1/x.md":       "short form",
+		"docs/AGENTS~1.MD": "short form",
+		".git/x/":          "inside .git",
+		".git/config":      "inside .git",
+		"docs/.git/x":      "inside .git",
 		// A doc is a Markdown file that people read: not a script, not a settings file,
 		// and not a file that sessions take their orders from.
 		"Makefile":                   "not a Markdown file",

@@ -134,3 +134,40 @@ func TestHealthOfAListThatIsBrought(t *testing.T) {
 	sortFails2("no place or no title", "health", "--from", "bare.jsonl")
 	sortFails2("does not go with", "health", "--from", "l.jsonl", "--online")
 }
+
+// Every entry in a file of its own, which is what a new project gets (issue 14).
+func TestHealthAndGroomingOfAFolder(t *testing.T) {
+	x := healthOnLoop(t, rules.Choice{Kind: "task", Home: "markdown", Value: "docs/tasks/"})
+	x.Real = true
+	bill, slow := "docs/tasks/2026-09-02-pay-the-bill.md", "docs/tasks/2026-12-20-improve-performance.md"
+	healthWrite(t, x, bill, "# Pay the bill\n\n2026-09-02 · Owner: bo\n\nThe bill of the last quarter is due on Monday, says Bo.\n\nDone when: the bill is paid\n")
+	healthWrite(t, x, slow, "# Improve performance\n\n2026-12-20 · Owner: bo\n")
+	var rep health.Report
+	oneJSON(t, sortOK(t, x, "health", "--as-of", "2026-12-24", "--json"), &rep)
+	got := map[string]string{}
+	for _, f := range rep.Findings {
+		got[f.Kind] += f.IDs[0] + " "
+	}
+	if len(got) != 3 || got[health.KindNoCriteria] != slow+" " || got[health.KindVague] != slow+" " || got[health.KindUntouched] != bill+" " {
+		t.Errorf("findings %v", got)
+	}
+
+	list := sortOK(t, x, "groom", "--list")
+	list = strings.Replace(list, `"title":"Pay the bill","result":""`, `"title":"Pay the bill","result":"stays"`, 1)
+	list = strings.Replace(list, `"title":"Improve performance","result":"","to":"","why":""`, `"title":"Improve performance","result":"over","why":"nobody knows what is slow"`, 1)
+	healthWrite(t, x, "g.jsonl", list)
+	sortOK(t, x, "groom", "--count", "g.jsonl")
+	for _, step := range []struct {
+		gone string
+		code int
+	}{{"", api.ExitFindings}, {slow, api.ExitOK}, {bill, api.ExitFindings}} {
+		if step.gone != "" {
+			if err := os.Remove(filepath.Join(x.Dir, step.gone)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if r := x.run("groom", "--count", "g.jsonl", "--applied"); r.Code != step.code {
+			t.Errorf("without %q: exit %d, want %d\n%s", step.gone, r.Code, step.code, r.Stdout)
+		}
+	}
+}
