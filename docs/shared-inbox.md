@@ -5,7 +5,7 @@ machine. With a server, all of them use one inbox: a note made anywhere is in th
 everywhere. If you work on one computer, you do not need it.
 
 **What was tried** on 2026-12-24: a server on DigitalOcean, a Windows computer, and a thread of a Claude
-project in the cloud. Not tried yet: a Mac as the computer, and Codex in the cloud.
+project in the cloud. A MacBook joined on 2026-12-25. Not tried yet: Codex, and a computer with Linux.
 
 You need:
 
@@ -109,15 +109,32 @@ export TQ_TOKEN=KEY
 [Environment]::SetEnvironmentVariable("TQ_TOKEN", "KEY", "User")
 ```
 
-Restart Claude Code or Codex, so that they see the variables. In a repository with `.tq.rules.toml`:
+The Claude desktop app on a Mac does not reliably take what `~/.zshrc` exports. Put both variables into
+the `env` part of `~/.claude/settings.json` as well, which every local session gets.
+
+Quit Claude Code or Codex completely, so that they see the variables: closing the window is not enough,
+the app goes on in the tray or the menu bar. A session that was open before still uses the inbox of the
+computer. In a repository with `.tq.rules.toml`:
 
 ```sh
 tq sort                                   # the shared inbox, empty at first
 ```
 
 **From then on every repository on that computer uses the server.** What lies in the inbox of the
-computer stays there and is not moved. Sort it before you switch: with the variables unset, `tq sort`
-shows it again.
+computer stays there and is not moved by itself: with the variables unset, `tq sort` shows it again.
+Sort it before you switch. The items of **one** computer can also go to the server as they are, with
+their numbers, dates and history, as long as the project has nothing on the server yet:
+
+1. Update tq on both sides to the same version, and note nothing until the last step.
+2. Copy `buffer.db` with SQLite's backup, not as a file. It lies in the folder of the project under
+   `~/.local/share/tq` (on a Mac `~/Library/Application Support/tq`).
+3. Stop tq on the server, put the copy at `/var/lib/tq/PROJECT/buffer.db`, owned by `tq`, delete a
+   `buffer.db-wal` and `buffer.db-shm` beside it, and start tq again.
+
+A second computer cannot do that, because both have a B-1.
+
+**Trying a build of tq, or a script that runs it?** Set `TQ_SERVER` empty for it, besides a scratch
+`TQ_DATA_DIR`. Otherwise it writes to the real inbox.
 
 ## 4. Connect Claude's cloud sessions
 

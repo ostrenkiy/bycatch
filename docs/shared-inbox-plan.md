@@ -11,10 +11,12 @@ Steps 1 to 4 are built (2026-12-24), on top of the fix of
 [issue 14](https://github.com/ostrenkiy/tq/issues/14). What was chosen on the way is in
 `DECISIONS.md`: "One item, one entry", "The inbox on a server" and "The commands on a shared inbox".
 Step 5: a first server runs on DigitalOcean since that day, a Windows computer and a cloud thread of
-a Claude project shared it, and the [guide](shared-inbox.md) is written from that. Not tried yet: a
-MacBook, Codex in the cloud, and sending an item home from a cloud session. Keys for some projects
-were added to v1. This repository keeps its local inbox until the trial ends, about
-2027-01-05: build and test in scratch repositories, with `TQ_DATA_DIR` in a scratch folder.
+a Claude project shared it, and the [guide](shared-inbox.md) is written from that. Not tried yet:
+Codex in the cloud, and sending an item home from a cloud session. Keys for some projects
+were added to v1. Since 2026-12-25 this repository
+uses the server on the owner's Windows computer and MacBook
+([why and how](decisions/2026-12-25-tqs-own-inbox-moves-to-the-server.md)): build and test in scratch
+repositories, with `TQ_DATA_DIR` in a scratch folder and `TQ_SERVER` empty.
 
 ## For every home, not for this repository
 

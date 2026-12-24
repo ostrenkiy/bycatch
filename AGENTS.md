@@ -8,6 +8,12 @@ A leftover is noted with `tq add` when it turns up, and `--why` takes the reason
 If no brief of unsorted leftovers is in context yet, run `tq prime`: it prints one, and without it a session cannot see what earlier sessions left. The `tq` skill explains how to choose a kind and how to sort.
 <!-- tq:end -->
 
+## Trying a build of tq
+
+The inbox of this repository is on a server since 25 December 2026, and the owner's computers have `TQ_SERVER` and `TQ_TOKEN` set. A scratch `TQ_DATA_DIR` alone does not keep a trial apart any more: set `TQ_SERVER` empty as well, or point it at a `tq serve --inbox` of your own, or the notes of the trial land in the real inbox. The test suite does this by itself. Never print `TQ_TOKEN`.
+
+A build that changes the format of the inbox goes on the server first and then on the computers. The owner has to unlock the way to the server, so say so in the pull request.
+
 ## Decisions and build notes
 
 Each decision, and the choices made while building a change, is a file of its own in `docs/decisions/`: `YYYY-MM-DD-what-it-is-about.md`, with a title, the day and the owner, and the reasons. Two branches that add to one shared file clash when they are merged. So nothing is added to `DECISIONS.md` any more; what is in it still holds unless a newer file says otherwise.
