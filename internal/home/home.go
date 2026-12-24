@@ -17,6 +17,10 @@
 //     not take this item as it is, and sending it again unchanged gets the same answer.
 //     Or the home could not be reached: the item is fine, and the same send may go
 //     through later. Whoever called keeps the item in both cases.
+//   - A home says whether an item is safe there as soon as it has arrived (Safety). Where
+//     it is safe only later, the home can be asked what became of an item (Checker), and
+//     where nobody can tell, it says that. The sender keeps a copy until then. It goes by
+//     these answers alone, and not by which home it is.
 //   - A home makes no judgement about the item beyond its shape. Which kind goes to
 //     which home is the rules file's to say, not the adapter's.
 //
@@ -71,7 +75,62 @@ type Home interface {
 	// Send puts the item into the home and returns where it went. The error, when there
 	// is one, is an *Error.
 	Send(ctx context.Context, it Item) (Pointer, error)
+
+	// Safety says whether an item that arrived can still get lost. It is the same for
+	// every item of the home. A home that answers Later is a Checker.
+	Safety() Safety
 }
+
+// Safety is when an item is safe in a home.
+type Safety int
+
+const (
+	// Unknown: the home cannot tell what becomes of an item. The sender keeps a copy for a
+	// while, for a person who wants it back, and never takes the item for lost.
+	Unknown Safety = iota
+	// OnArrival: once Send has returned, nothing that happens on this machine loses the item.
+	OnArrival
+	// Later: something has to happen first, such as a commit. The home is a Checker.
+	Later
+)
+
+// Checker is a home whose items are safe only later, and which can say what became of one.
+type Checker interface {
+	Home
+
+	// Trace returns what Look needs to find an item again that Send has just put at p, and
+	// one line that says what makes the item safe, for whoever sent it. The trace is stored
+	// as it is and read by nobody else.
+	Trace(it Item, p Pointer) (trace, next string)
+
+	// Look says what became of items, one answer for each trace. Every brief asks this, so
+	// it answers from what is at hand on this machine, at once. A trace that it cannot read,
+	// such as one of another home, gets CannotTell.
+	Look(ctx context.Context, traces []string) []Standing
+}
+
+// Files watches the files of the repository that an agent put an item into by hand. No home
+// took the item, so none can be asked about it.
+type Files interface {
+	// Trace returns what Look needs to find out later whether the change to a file, named
+	// by its path in the repository, got lost.
+	Trace(file string) string
+
+	// Look answers as Checker.Look does. What the agent wrote is not known, so at most it
+	// says that the file stands.
+	Look(ctx context.Context, traces []string) []Standing
+}
+
+// Standing is what became of an item in its home.
+type Standing int
+
+const (
+	CannotTell Standing = iota // the home cannot say: this is never a reason to call it lost
+	Safe                       // it is there for good
+	Stands                     // it is there, and can still get lost
+	NotFound                   // it is not to be found, but may only be on its way
+	Lost                       // it is gone
+)
 
 // Cause says why a send failed.
 type Cause int
