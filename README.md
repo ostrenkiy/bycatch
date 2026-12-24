@@ -76,4 +76,7 @@ that uses the task tracker keeps it when `tq init` runs again; `tq init --loop` 
 - [docs/knowledge.md](docs/knowledge.md): where the boards, Claude docs and studies around tq are,
   what each one answers, and which are out of date.
 
+tq is free, and so is a server you run yourself, for teams too. A server that we run for you may
+cost money one day; there is none today.
+
 Apache-2.0 ([LICENSE](LICENSE)); compiled-in modules are in [THIRD_PARTY.md](THIRD_PARTY.md).
