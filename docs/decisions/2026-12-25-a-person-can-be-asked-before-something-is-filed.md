@@ -33,8 +33,8 @@ works: [DESIGN.md, "A person's yes"](../DESIGN.md#a-persons-yes).
   for every client.
 - **The automatic mode** ("Noted in sessions" in `DECISIONS.md`) is not built. When it is, `ask_first`
   should win over it.
-- **This repository does not use the setting yet**: an older tq refuses the file, and the trial should not
-  change under way.
+- **This repository does not use the setting yet**: an older tq refuses the file, so the line has to wait for
+  the server and every computer.
 
 Tried on 2026-12-25 with a fresh Claude Code session in a made-up project: it prepared two tasks, asked,
 and passed "yes to the tests one, no to the float one" on. Codex was not tried.
