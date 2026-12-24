@@ -11,7 +11,8 @@
 //     an item that lacks any of them, in an error that names every part that is missing
 //     (Check does that; an adapter calls it first).
 //   - A send either puts the whole item into the home and returns a pointer that leads
-//     to it, or returns an error and leaves the home as it was.
+//     to it, or returns an error and leaves the home as it was. Where the answer of a home
+//     can get lost on its way, the error says that the item may be there all the same.
 //   - An error says which of two things happened. The home refused the item: it will
 //     not take this item as it is, and sending it again unchanged gets the same answer.
 //     Or the home could not be reached: the item is fine, and the same send may go
@@ -40,6 +41,10 @@ type Item struct {
 	Title string // one line
 	Why   string // the reason it is kept; may run over several lines
 	Owner string // who answers for it
+
+	// Noted is when the item was noted. A home whose answer can get lost knows by it which of
+	// the things it holds cannot come from an earlier send of this item.
+	Noted time.Time
 
 	// Date is the day the item was sorted. A home writes it as a calendar day, in UTC.
 	Date time.Time

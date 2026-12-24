@@ -1210,7 +1210,8 @@ attached repositories. Only `add` creates it; every other call finds a missing b
 pointer to where it went, or an error that leaves the home as it was. The item has to have a
 kind, a title, an owner, a reason and a date, and a done-when where its kind needs one; a home
 refuses an item that lacks any of them. An error says which of two things happened: the home
-**refused** the item, or it **could not be reached** and the same send may go through later.
+**refused** the item, or it **could not be reached** and the same send may go through later. When
+the item may be in the home all the same, the error says that too.
 Which kind goes to which home is the rules file's to say. Two adapters exist:
 
 - **Markdown** (`internal/home/markdown`) adds a list item to a file of the repository: the day
@@ -1243,10 +1244,11 @@ Which kind goes to which home is the rules file's to say. Two adapters exist:
   ten, so by then it is settled whether there is an issue.
 
   GitHub can make the issue and its answer can still get lost. The next send then finds the issue in
-  the second call, open or closed, by its title and its text, and takes its address. Only the day in
-  the last line may be another. An issue that is found and lacks something it is to have now, such
-  as its type, is refused with its address; no second one is made then either. What is not found is
-  an issue that somebody has reworded since, one behind a hundred newer ones, and one that GitHub was
+  the second call, open or closed, and takes its address: it has the title and the reason of the
+  leftover, and it was made after the leftover was noted, give or take an hour between the two
+  clocks. If it lacks something it is to have now, such as its type or its done-when, the send is
+  refused with its address, and no second one is made then either. Not found is an issue whose title
+  or reason somebody has changed since, one behind a hundred newer ones, and one that GitHub was
   still making.
 
 ### `tq add` and `tq sort`

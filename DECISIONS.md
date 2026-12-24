@@ -954,17 +954,19 @@ An issue's type and its day (issue 29, 2026-12-24):
   last line of the text names the kind. Refusing won because a send does what the rules
   file says or says that it does not; if outsiders are to send, this is the line to change.
 - **What GitHub leaves out all the same is said**, with the address of the issue. A token
-  can have fewer rights than its person, and only the answer shows it. This is the one
-  error of a home that leaves something behind. The other way would be to report the issue
+  can have fewer rights than its person, and only the answer shows it. Like a lost answer,
+  this is an error that leaves an issue behind. The other way would be to report the issue
   as sent, and nobody would look at an idea without a day again.
 - **Sending again after a lost answer looks for the issue first.** Before this, a hint said
   to look, and the next session never saw the hint. The question to GitHub is asked anyway,
-  so it brings the 100 newest issues along. One with the same title and text is taken for
-  the one that was made, also when it is closed or somebody else's; if it lacks what is
-  asked for now, the send is refused with its address. Two leftovers in the same words thus
-  become one issue. A mark in the text of the issue would find reworded ones too, but it
-  would stand in every issue for the sake of a rare case. `gh issue create` asks nothing
-  first, so there the hint stays.
+  so it brings the 100 newest issues along, open and closed. The one that an earlier send
+  made has the title and the reason of the leftover, and it came after the leftover was
+  noted; for that an item now carries the time of its note home. So a leftover that is noted
+  again later gets an issue of its own, although it says the same; an hour is allowed for
+  clocks that differ. If the issue lacks what is asked for now, the send is refused with its
+  address. A mark in the text of the issue would find changed ones too, but it would stand
+  in every issue for the sake of a rare case. `gh issue create` asks nothing first, so there
+  the hint stays.
 
 The brief and the hooks:
 

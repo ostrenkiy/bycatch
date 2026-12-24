@@ -40,6 +40,7 @@ type repository struct {
 	Leaves     bool          // it leaves out a new issue's type, day and label, whatever the person may do
 	Terse      bool          // its answer about a new issue does not mention fields
 	Slow       time.Duration // how long it takes over each question and each issue
+	Ahead      time.Duration // how far its clock is ahead of this machine's
 }
 
 // writes says whether the person has write access. GitHub's documentation: only then can they
@@ -159,16 +160,17 @@ func standinTyped(state string, args []string) int {
 
 // printed is an answer of GitHub as gh prints it. It writes a control character as ^[ and the
 // like, also where the text only spells one out as \u001b, so that none reaches a terminal
-// (package asciisanitizer of go-gh). And it colours JSON where that is forced, whatever
-// NO_COLOR says.
+// (the table is that of package asciisanitizer of go-gh 2.13.0). And it colours JSON where
+// that is forced, whatever NO_COLOR says.
 func printed(answer string) string {
-	answer = control.ReplaceAllStringFunc(answer, func(found string) string {
+	answer = escaped.ReplaceAllStringFunc(answer, func(found string) string {
 		slashes, code := found[:len(found)-5], found[len(found)-2:]
 		n, _ := strconv.ParseUint(code, 16, 8)
 		if len(slashes)%2 == 1 {
 			slashes = slashes[1:] // the last one belongs to the character; in a text that spells it out it stays
 		}
-		return slashes + "^" + string(rune(n+'@'))
+		caret := "^" + string(rune(n%32+'@'))
+		return slashes + strings.ReplaceAll(caret, `\`, `\\`)
 	})
 	if force := os.Getenv("CLICOLOR_FORCE"); force != "" && force != "0" {
 		answer = "\x1b[1;38m" + answer + "\x1b[m"
@@ -176,7 +178,44 @@ func printed(answer string) string {
 	return answer
 }
 
-var control = regexp.MustCompile(`\\+u00(?:0[0-8cCeEfF]|1[0-9a-bA-Bd-fD-F])`)
+var escaped = regexp.MustCompile(`\\+u00(?:0[0-8cCeEfF]|1[0-9a-fA-F]|[89][0-9a-fA-F])`)
+
+// What gh 2.93.0 made of a text in an answer, tried on 2026-12-24: on the left what was sent,
+// on the right what came back. The stand-in does the same, and to shown the two are one text.
+func TestATextComesBackAsGhShowsIt(t *testing.T) {
+	for sent, back := range map[string]string{
+		`a \u001b[31m b`: `a \^[[31m b`,
+		`a \u001B[0m b`:  `a \^[[0m b`,
+		`a \\u001b b`:    `a \\^[ b`,
+		`a \u001c, b`:    `a \^\, b`,
+		`a \u000a b`:     `a \u000a b`,
+		"raw \x1b b":     "raw ^[ b",
+		"raw \x1c b":     `raw ^\ b`,
+		"raw \x7f b":     "raw \x7f b",
+		"raw \u009b b":   "raw ^[ b",
+		"raw \u0085 b":   "raw ^E b",
+	} {
+		// The stand-in works on the answer, where GitHub writes these characters as escapes.
+		answer, err := json.Marshal(sent)
+		if err != nil {
+			t.Fatal(err)
+		}
+		answer = []byte(strings.NewReplacer("\u009b", `\u009b`, "\u0085", `\u0085`).Replace(string(answer)))
+		var got string
+		if err := json.Unmarshal([]byte(printed(string(answer))), &got); err != nil || got != back {
+			t.Errorf("the stand-in makes %q of %q (%v), and gh made %q", got, sent, err, back)
+		}
+		if shown(sent) != shown(back) {
+			t.Errorf("%q went out and %q came back: they are shown as %q and %q", sent, back, shown(sent), shown(back))
+		}
+	}
+	// GitHub writes these two in a short form that gh leaves alone.
+	for _, text := range []string{"raw \b b", "raw \f b"} {
+		if shown(text) == shown("raw b") {
+			t.Errorf("%q is shown without its odd character: %q", text, shown(text))
+		}
+	}
+}
 
 // browse is `gh browse --no-browser`: the address of the repository gh takes this
 // directory for.
@@ -312,13 +351,23 @@ func (r repository) graphql(state string, args []string) (stdout, stderr string,
 		}
 		list := []object{}
 		for n := range r.Newer {
-			list = append(list, object{"title": "Something else", "body": "Nothing to do with it.\n", "url": fmt.Sprintf("https://%s/%s/issues/%d", r.Host, r.Name, 1000+n)})
+			list = append(list, object{
+				"title": "Something else", "body": "Nothing to do with it.\n", "createdAt": time.Now().UTC().Format(time.RFC3339),
+				"url": fmt.Sprintf("https://%s/%s/issues/%d", r.Host, r.Name, 1000+n),
+			})
 		}
 		for n := len(all); n > 0; n-- {
 			if slices.Contains(r.Closed, n) && strings.Contains(aboutItsIssues, "states: OPEN") {
 				continue
 			}
-			is := object{"title": all[n-1].title, "body": all[n-1].body, "url": fmt.Sprintf("https://%s/%s/issues/%d", r.Host, r.Name, n)}
+			made, err := os.Stat(filepath.Join(state, strconv.Itoa(n)))
+			if err != nil {
+				return "", err.Error(), 1
+			}
+			is := object{
+				"title": all[n-1].title, "body": all[n-1].body, "createdAt": made.ModTime().Add(r.Ahead).UTC().Format(time.RFC3339),
+				"url": fmt.Sprintf("https://%s/%s/issues/%d", r.Host, r.Name, n),
+			}
 			var has typed
 			if all[n-1].typed != "" {
 				if err := json.Unmarshal([]byte(all[n-1].typed), &has); err != nil {
@@ -428,7 +477,7 @@ func (r repository) make(state string, args []string) (stdout, stderr string, co
 func idea() home.Item {
 	return home.Item{
 		Kind: "idea", Title: "Show the buffer in the status line", Why: "Nobody looks at it between two briefs.\nA number would do.",
-		Owner: "ana", Date: hometest.Day,
+		Owner: "ana", Noted: time.Now().Add(-time.Minute), Date: hometest.Day,
 	}
 }
 
@@ -718,12 +767,14 @@ func TestTheIssueIsFoundAgain(t *testing.T) {
 		then func(*home.Item) // the item, when it is sent again
 		repo func(*repository)
 	}{
-		"some days later":           {then: func(it *home.Item) { it.Date = it.Date.AddDate(0, 0, 3) }},
-		"after somebody closed it":  {repo: func(r *repository) { r.Closed = []int{1} }},
-		"behind 99 newer ones":      {repo: func(r *repository) { r.Newer = 99 }},
-		"with odd characters":       {item: func(it *home.Item) { it.Why = "Größe <b> & \"max\" of 2^10, C:\\temp\\x, 100\u00a0%\ttab — ok" }},
-		"with a colour in the text": {item: func(it *home.Item) { it.Why = "It printed \x1b[31mred\x1b[0m, and a \\\x1b[0m after a slash." }},
-		"with a colour spelled out": {item: func(it *home.Item) { it.Why = `It printed \u001b[31mred\u001B[0m and \\u001b.` }},
+		"some days later":             {then: func(it *home.Item) { it.Date = it.Date.AddDate(0, 0, 3) }},
+		"noted long before":           {item: func(it *home.Item) { it.Noted = it.Noted.AddDate(0, 0, -20) }},
+		"with a clock that is behind": {repo: func(r *repository) { r.Ahead = -30 * time.Minute }},
+		"after somebody closed it":    {repo: func(r *repository) { r.Closed = []int{1} }},
+		"behind 99 newer ones":        {repo: func(r *repository) { r.Newer = 99 }},
+		"with odd characters":         {item: func(it *home.Item) { it.Why = "Größe <b> & \"max\" of 2^10, C:\\temp\\x, 100\u00a0%\ttab — ok" }},
+		"with a colour in the text":   {item: func(it *home.Item) { it.Why = "It printed \x1b[31mred\x1b[0m, and a \\\x1b[0m after a slash." }},
+		"with a colour spelled out":   {item: func(it *home.Item) { it.Why = `It printed \u001b[31mred\u001B[0m and \\u001b.` }},
 		"with an owner line in it": {item: func(it *home.Item) {
 			it.Why = "The file says:\nOwner: ben · sorted 2026-01-01 · kind: task\nThat is wrong."
 		}},
@@ -775,11 +826,15 @@ func TestAnIssueThatIsThereAndLacksSomething(t *testing.T) {
 		},
 		"sent with another owner": {
 			then: func(_ *Home, it *home.Item) { it.Owner = "ben" },
-			says: at + "this owner and kind",
+			says: at + "this owner, kind and done-when",
 		},
 		"sent as another kind": {
 			then: func(_ *Home, it *home.Item) { it.Kind = "wish" },
-			says: at + "this owner and kind",
+			says: at + "this owner, kind and done-when",
+		},
+		"sent with a way to tell that it is done": {
+			then: func(_ *Home, it *home.Item) { it.DoneWhen = "the number is there" },
+			says: at + "this owner, kind and done-when",
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -797,7 +852,7 @@ func TestAnIssueThatIsThereAndLacksSomething(t *testing.T) {
 			}
 			for range 2 {
 				p, err := w.home.Send(ctx, it)
-				if p != "" || !home.IsRefused(err) || home.AsError(err).Message != tc.says || !strings.Contains(hints(err), "sending again then takes this issue") {
+				if p != "" || !home.IsRefused(err) || home.AsError(err).Message != tc.says || !strings.Contains(hints(err), "with --placed") || !strings.Contains(hints(err), "takes this issue and makes no other") {
 					t.Errorf("sent again, it came to %q, %v\n%s\nwant it refused: %s", p, err, hints(err), tc.says)
 				}
 			}
@@ -808,21 +863,48 @@ func TestAnIssueThatIsThereAndLacksSomething(t *testing.T) {
 	}
 }
 
-// Two leftovers that say different things get an issue each.
+// Two leftovers get an issue each, however alike they are: taking one for the other would lose it.
 func TestAnotherLeftoverGetsAnIssueOfItsOwn(t *testing.T) {
-	for name, change := range map[string]func(*home.Item){
-		"another reason":              func(it *home.Item) { it.Why = "It came up again." },
-		"another title":               func(it *home.Item) { it.Title += "?" },
-		"another way to tell it done": func(it *home.Item) { it.DoneWhen = "the number is there" },
+	for name, tc := range map[string]struct {
+		first, second func(*home.Item)
+		repo          func(*repository) // in between
+	}{
+		"another reason": {second: func(it *home.Item) { it.Why = "It came up again." }},
+		"another title":  {second: func(it *home.Item) { it.Title += "?" }},
+		"another key": {
+			first:  func(it *home.Item) { it.Title = "Handle ^C in the prompt" },
+			second: func(it *home.Item) { it.Title = "Handle ^D in the prompt" },
+		},
+		"another power": {
+			first:  func(it *home.Item) { it.Why = "It fails from 2^10 entries on." },
+			second: func(it *home.Item) { it.Why = "It fails from 2^20 entries on." },
+		},
+		"another character spelled out": {
+			first:  func(it *home.Item) { it.Why = `It stops at \u001b.` },
+			second: func(it *home.Item) { it.Why = `It stops at \u0007.` },
+		},
+		"the same words, noted again later": {
+			second: func(it *home.Item) { it.Noted = time.Now().Add(2 * time.Hour) },
+		},
+		"the same words, noted again after the first was closed": {
+			second: func(it *home.Item) { it.Noted = time.Now().Add(2 * time.Hour) },
+			repo:   func(r *repository) { r.Closed = []int{1} },
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			w := newTypedWorld(t, "ok")
-			if _, err := w.home.Send(ctx, idea()); err != nil {
+			one, two := idea(), idea()
+			if tc.first != nil {
+				tc.first(&one)
+			}
+			if _, err := w.home.Send(ctx, one); err != nil {
 				t.Fatal(err)
 			}
-			it := idea()
-			change(&it)
-			if p, err := w.home.Send(ctx, it); err != nil || p != "https://github.com/example/repo/issues/2" {
+			if tc.repo != nil {
+				w.set(tc.repo)
+			}
+			tc.second(&two)
+			if p, err := w.home.Send(ctx, two); err != nil || p != "https://github.com/example/repo/issues/2" {
 				t.Errorf("the second item came to %q, %v; want an issue of its own", p, err)
 			}
 		})
@@ -838,7 +920,7 @@ func TestWhatGitHubLeavesOutIsSaid(t *testing.T) {
 	want := `the issue is there, https://github.com/example/repo/issues/1, but without the type "Idea" and a day in "Look again on" and the label "triage"`
 	for range 2 { // the second time the issue is found and nothing is made
 		p, err := w.home.Send(ctx, idea())
-		if p != "" || !home.IsRefused(err) || home.AsError(err).Message != want || !strings.Contains(hints(err), "sending again then takes this issue") {
+		if p != "" || !home.IsRefused(err) || home.AsError(err).Message != want || !strings.Contains(hints(err), "with --placed") || !strings.Contains(hints(err), "takes this issue and makes no other") {
 			t.Errorf("the send came to %q, %v\n%s\nwant it refused: %s", p, err, hints(err), want)
 		}
 	}
@@ -884,10 +966,10 @@ func TestForcedColoursDoNotMatter(t *testing.T) {
 // would look for the issue too early.
 func TestTheLastCallHasATimeOfItsOwn(t *testing.T) {
 	w := newTypedWorld(t, "ok")
-	w.home.Timeout = 4 * time.Second
-	w.set(func(r *repository) { r.Slow = 2500 * time.Millisecond })
+	w.home.Timeout = 6 * time.Second
+	w.set(func(r *repository) { r.Slow = 3500 * time.Millisecond })
 	if _, err := w.home.Send(ctx, idea()); err != nil {
-		t.Errorf("a question and an issue of 2.5 s each, with 4 s for either: %v", err)
+		t.Errorf("a question and an issue of 3.5 s each, with 6 s for either: %v", err)
 	}
 }
 

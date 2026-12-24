@@ -337,8 +337,8 @@ their own; `init` says how in its last lines, the plugin says nothing. A second 
 before the first has finished can make two issues: the home is written before the buffer
 records it, and no transaction spans the two. A `gh` that is cut off after 30 seconds may
 have made the issue; the error says to look before sending again. For an issue with a type or
-a day the next send looks by itself, among the 100 newest and by the words. Codex has no Stop
-hook, so a Codex session is told about leftovers by the brief, the skill and `AGENTS.md` alone. The
+a day the next send looks for it by itself, among the 100 newest. Codex has no Stop hook, so a
+Codex session is told about leftovers by the brief, the skill and `AGENTS.md` alone. The
 Stop hook that `init` writes for Claude Code is a shell one-liner like its other two, which
 PowerShell cannot run (see "Windows" above); the plugin's are not. That entry stays in
 the settings when a repository leaves the loop, where it does nothing. The skill names the

@@ -5,8 +5,10 @@ import (
 	"encoding/json"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/ostrenkiy/tq/internal/home"
 )
@@ -15,6 +17,9 @@ import (
 // issue again. Fields and types belong to the account that owns the repository, so a
 // person makes this one there, once.
 const DayField = "Look again on"
+
+// clocks is how far the clock of this machine and GitHub's may be apart.
+const clocks = time.Hour
 
 // whereToAdd is where a type or a field is made.
 const whereToAdd = "in the settings of the account that owns the repository, under Planning"
@@ -29,9 +34,10 @@ const whereToAdd = "in the settings of the account that owns the repository, und
 //
 // So what is missing is refused before there is an issue. It can still happen that the issue
 // is made and GitHub's answer gets lost. The item stays in the buffer then, and the next send
-// finds the issue in the second call, by its words, and makes no other. Not found is an issue
-// that somebody has reworded since, one behind a hundred newer ones, and one that GitHub was
-// still making when it was looked for.
+// finds the issue in the second call and makes no other: it has the item's title and reason,
+// and it was made after the item was noted. Not found is an issue whose title or reason
+// somebody has changed since, one behind a hundred newer ones, and one that GitHub was still
+// making when it was looked for.
 func (h *Home) createTyped(ctx context.Context, gh program, it home.Item) (home.Pointer, error) {
 	asking, cancel := context.WithTimeout(ctx, gh.timeout)
 	defer cancel()
@@ -47,10 +53,13 @@ func (h *Home) createTyped(ctx context.Context, gh program, it home.Item) (home.
 	if err != nil {
 		return "", err
 	}
-	noted, line := apart(issue.Body)
+	why, told := apart(issue.Body)
 	for _, old := range repo.Issues.Nodes {
-		if was, wasLine := apart(old.Body); was == noted && words(old.Title) == words(issue.Title) {
-			is := onGitHub{url: old.URL, kind: old.IssueType.Name, line: wasLine == line}
+		if old.CreatedAt.Before(it.Noted.Add(-clocks)) {
+			continue // made before the item was noted, so not by an earlier send of it
+		}
+		if oldWhy, oldTold := apart(old.Body); oldWhy == why && shown(old.Title) == shown(issue.Title) {
+			is := onGitHub{url: old.URL, kind: old.IssueType.Name, told: oldTold == told}
 			for _, l := range old.Labels.Nodes {
 				is.labels = append(is.labels, l.Name)
 			}
@@ -103,12 +112,12 @@ type onGitHub struct {
 	kind   string // its type
 	labels []string
 	day    bool // it has a day in DayField
-	line   bool // its last line names the owner and the kind it is to have
+	told   bool // it names the owner, the kind and the done-when it is to have
 }
 
-// take returns the address of an issue that is there, unless it lacks something it was to
+// take returns the address of an issue that is there, unless it lacks something it is to
 // have. GitHub leaves a type out without a word when the sign-in may not set one, and an
-// issue of an earlier send can have been sent with other rules. That is the one error that
+// issue of an earlier send can have been sent with other rules, or changed since. This error
 // leaves an issue behind, so it says which one, and what is wrong with it.
 func (i newIssue) take(is onGitHub) (home.Pointer, error) {
 	var lacks []string
@@ -123,14 +132,14 @@ func (i newIssue) take(is onGitHub) (home.Pointer, error) {
 			lacks = append(lacks, `the label "`+want+`"`)
 		}
 	}
-	if !is.line {
-		lacks = append(lacks, "this owner and kind")
+	if !is.told {
+		lacks = append(lacks, "this owner, kind and done-when")
 	}
 	if len(lacks) == 0 {
 		return home.Pointer(is.url), nil
 	}
 	return "", home.Refuse("the issue is there, %s, but without %s", is.url, strings.Join(lacks, " and ")).
-		Hint("a person puts that right on GitHub; sending again then takes this issue. It never makes a second one of it")
+		Hint("if it is right as it is, record its address with --placed; if not, a person puts it right on GitHub, and sending again takes this issue and makes no other")
 }
 
 // answered reads GitHub's answer to the call that made the issue. The address is read here
@@ -147,7 +156,7 @@ func (i newIssue) answered(answer string) onGitHub {
 	}
 	// What can be read of it is read. Without an address it is no answer.
 	_ = json.Unmarshal([]byte(answer), &made)
-	is := onGitHub{url: made.URL, kind: made.Type.Name, line: true}
+	is := onGitHub{url: made.URL, kind: made.Type.Name, told: true}
 	for _, l := range made.Labels {
 		is.labels = append(is.labels, l.Name)
 	}
@@ -206,6 +215,7 @@ type known struct {
 	Issues struct {
 		Nodes []struct {
 			Title, Body, URL string
+			CreatedAt        time.Time
 			IssueType        named
 			Labels           struct{ Nodes []named }
 			IssueFieldValues struct{ Nodes []struct{ Field named } }
@@ -219,7 +229,7 @@ type known struct {
 func (h *Home) ask(ctx context.Context, gh program, server, owner, name string) (known, *home.Error) {
 	args := []string{"api", "graphql", "--hostname", server, "-f", "owner=" + owner, "-f", "name=" + name}
 	takes := "$owner: String!, $name: String!"
-	of, ofIssues := "nameWithOwner viewerPermission", "title body url"
+	of, ofIssues := "nameWithOwner viewerPermission", "title body url createdAt"
 	// Only what is needed: a server that knows types and no fields can still give a type. An
 	// account has at most 25 of each.
 	if h.Type != "" {
@@ -315,27 +325,45 @@ func (h *Home) fill(it home.Item, repo known) (newIssue, *home.Error) {
 	return issue, nil
 }
 
-var (
-	sortedOn = regexp.MustCompile(` · sorted \d{4}-\d{2}-\d{2} · `)
-	altered  = regexp.MustCompile(`\\?(?:\^.|\p{Cc})|\\u00[0-9a-fA-F]{2}`)
-)
+var sortedOn = regexp.MustCompile(` · sorted \d{4}-\d{2}-\d{2} · `)
 
-// apart takes the text of an issue (body) apart, to compare it: what was noted, and the last
-// line with the owner and the kind. The day stays out of it, because it is another one when
-// the same item is sent again later.
-func apart(text string) (noted, line string) {
+// apart takes the text of an issue (body) apart, to compare it: the reason, which a leftover
+// has from the start, and what a send was told, the done-when, the owner and the kind. The
+// day stays out of it, because it is another one when the item is sent again later.
+func apart(text string) (why, told string) {
 	i := strings.LastIndex(text, "\nOwner: ")
 	if i < 0 {
-		return words(text), ""
+		return shown(text), ""
 	}
-	line, _, _ = strings.Cut(text[i+1:], "\n")
-	return words(text[:i]), words(sortedOn.ReplaceAllString(line, " · "))
+	line, _, _ := strings.Cut(text[i+1:], "\n")
+	why = text[:i]
+	if j := strings.LastIndex(why, "\n**Done when**"); j >= 0 {
+		why, told = why[:j], why[j:]
+	}
+	return shown(why), shown(told + "\n" + sortedOn.ReplaceAllString(line, " · "))
 }
 
-// words is a text without what can change on its way to GitHub and back. gh prints a control
-// character of an answer as ^[ or the like, also where the text only spells one out, as in
-// \u001b.
-func words(text string) string { return oneLine(altered.ReplaceAllString(text, " ")) }
+var (
+	control = regexp.MustCompile(`[\x00-\x08\x0c\x0e-\x1f\x{80}-\x{9f}]`)
+	spelled = regexp.MustCompile(`\\u00[0189][0-9a-fA-F]`)
+)
+
+// shown is a text on one line and as gh prints it in an answer. So that none reaches a
+// terminal, gh writes a control character as ^[ or the like, also where the text only spells
+// one out, as in \u001b. A text that went to GitHub and one that came back are the same when
+// they are shown the same.
+func shown(text string) string {
+	text = spelled.ReplaceAllStringFunc(text, func(s string) string {
+		n, _ := strconv.ParseUint(s[4:], 16, 8)
+		return `\` + caret(rune(n))
+	})
+	return oneLine(control.ReplaceAllStringFunc(text, func(s string) string {
+		r, _ := utf8.DecodeRuneInString(s)
+		return caret(r)
+	}))
+}
+
+func caret(r rune) string { return "^" + string(r&0x1f+'@') }
 
 // call runs `gh` once for an issue with a type or a day and says what a failure means. `gh
 // api` tells more than `gh issue create`: the status of GitHub's answer, as in "gh: Validation

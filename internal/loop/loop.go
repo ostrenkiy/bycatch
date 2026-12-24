@@ -423,7 +423,7 @@ func (l *Loop) item(it buffer.Item, k rules.Kind, date time.Time) home.Item {
 		why = strings.TrimSpace(why + "\nAnswer: " + it.Answer)
 	}
 	return home.Item{
-		Kind: k.Name, Title: it.Title, Why: why, Owner: it.Owner, Date: date,
+		Kind: k.Name, Title: it.Title, Why: why, Owner: it.Owner, Noted: it.NotedAt, Date: date,
 		DoneWhen: it.DoneWhen, NeedsDoneWhen: k.NeedsDoneWhen(), To: it.To,
 	}
 }

@@ -27,7 +27,7 @@ import (
 	"github.com/ostrenkiy/tq/internal/home"
 )
 
-// DefaultTimeout is how long a send waits for `gh`.
+// DefaultTimeout is how long a send waits for `gh` (Home.Timeout).
 const DefaultTimeout = 30 * time.Second
 
 // Home is the issues of the repository in Dir.
@@ -52,7 +52,8 @@ type Home struct {
 	// package's tests set it, to a stand-in: nothing outside can choose what is run.
 	bin string
 
-	// Timeout is how long a send may take; zero means DefaultTimeout.
+	// Timeout is how long gh may take to make an issue, and once more how long for the
+	// questions before it, where there are any; zero means DefaultTimeout.
 	Timeout time.Duration
 }
 

@@ -292,7 +292,7 @@ func TestSortDoesSendsAndDrops(t *testing.T) {
 	sent := x.home(rules.HomeGitHub).Sent()
 	want := home.Item{
 		Kind: "task", Title: "Fix the flaky login test", Why: "it came up while fixing the build", Owner: "ana",
-		Date: time.Date(2026, 1, 5, 0, 0, 0, 0, time.UTC), DoneWhen: "50 runs pass", NeedsDoneWhen: true,
+		Noted: testNow, Date: time.Date(2026, 1, 5, 0, 0, 0, 0, time.UTC), DoneWhen: "50 runs pass", NeedsDoneWhen: true,
 	}
 	if len(sent) != 1 || sent[0] != want {
 		t.Errorf("the tracker got %+v\nwant            %+v", sent, want)
