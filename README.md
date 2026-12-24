@@ -43,6 +43,9 @@ first sort. A home is one of these:
   conflict: `tq init --decisions files`.
 - **GitHub Issues**, which tq makes through your own `gh`: `tq init --tasks github`.
 
+**If you want to say yes first**, run `tq init --ask-first task,idea`. Your agent then prepares such items and
+asks you. You answer in the chat, for one or for all of them, and only what got your yes is filed.
+
 `tq init --home KIND=HOME` chooses for one kind. The choices are lines in `.tq.rules.toml`, where a
 person can change them. What makes a home fit is in
 [docs/DESIGN.md](docs/DESIGN.md#what-makes-a-home-fit).

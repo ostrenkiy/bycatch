@@ -88,6 +88,10 @@ Then try:
   its sandbox does not let it reach the inbox. Allow it to run outside the sandbox.
 - Whatever stays unsorted is on the list that your next session starts with.
 
+**Your agent files leftovers by itself and tells you.** To be asked first, run
+`tq init --ask-first task,idea`, or `all`. It then prepares them, lists them in its reply, and files what you
+say yes to. You can answer for several at once: "yes to 1 and 2, no to 3".
+
 After that there is nothing to remember: work as usual. To look yourself, run `tq sort` for the list
 with its reasons.
 

@@ -70,8 +70,10 @@ type State struct {
 	Unsorted []Entry `json:"unsorted"`
 
 	// Waiting are the items that wait for a person, oldest first. They are not flagged
-	// as stale: no session can settle them.
-	Waiting []Entry `json:"waiting"`
+	// as stale: no session can settle them. Proposed are those among the waiting that need no
+	// answer but a yes or a no: they are prepared, and go home as they stand (yes.go).
+	Waiting  []Entry `json:"waiting"`
+	Proposed []Entry `json:"proposed"`
 
 	// Unsent is how many notes of this machine a server did not take. They are in none of
 	// the lists.
@@ -109,12 +111,16 @@ func (l *Loop) State(ctx context.Context) (State, error) {
 }
 
 func (l *Loop) state(items []buffer.Item) State {
-	s := State{Unsorted: []Entry{}, Waiting: []Entry{}, AgeLimitSeconds: int64(l.Rules.AgeLimit / time.Second)}
+	s := State{Unsorted: []Entry{}, Waiting: []Entry{}, Proposed: []Entry{}, AgeLimitSeconds: int64(l.Rules.AgeLimit / time.Second)}
 	for _, it := range items {
 		e := l.entry(it)
 		if it.Waits {
 			e.Stale = false
-			s.Waiting = append(s.Waiting, e)
+			if it.Prepared {
+				s.Proposed = append(s.Proposed, e)
+			} else {
+				s.Waiting = append(s.Waiting, e)
+			}
 			continue
 		}
 		if e.Stale {
@@ -214,6 +220,11 @@ type Result struct {
 	// Waits says that the item stays in the buffer for a person to answer.
 	Waits bool `json:"waits,omitempty"`
 
+	// Proposed says that the item is prepared and stays until a person says yes or no, and
+	// Later that they said yes and an agent is still to put it into its home (yes.go).
+	Proposed bool `json:"proposed,omitempty"`
+	Later    bool `json:"later,omitempty"`
+
 	// Undecided says that the item stays because its kind has no home yet, and Handoff that
 	// it stays until the agent has put it into its home (homes.go).
 	Undecided *Undecided `json:"undecided,omitempty"`
@@ -278,6 +289,9 @@ func left(it buffer.Item) string {
 	case buffer.Placed:
 		return fmt.Sprintf("it was placed in %s on %s", it.Pointer, when)
 	case buffer.Dropped:
+		if it.Pointer != "" {
+			when += ", " + it.Pointer
+		}
 		return "it was dropped on " + when
 	default:
 		return "it was done on " + when
@@ -298,8 +312,11 @@ func refuse(it buffer.Item, why string) *api.Error {
 // agent has one way to pass a person's word on, which is Answer: it keeps what they said and
 // who said it, and leaves an ordinary leftover to sort.
 func (l *Loop) guard(it buffer.Item, why string) error {
-	if !it.Waits || l.Who.Kind == api.KindPerson {
+	if !it.Waits || l.person() {
 		return nil
+	}
+	if it.Prepared {
+		return refuseProposed(it)
 	}
 	return refuse(it, why).
 		Hint(`"drop it" is an answer too: with it the item is a leftover again, to sort like any other`)
@@ -379,12 +396,16 @@ func (l *Loop) SetKind(ctx context.Context, id int64, kind string) (Result, erro
 		return Result{}, l.Rules.NotAKind(kind)
 	}
 	waits := k.Home == rules.HomeBuffer
-	if !waits && !l.ownSlip(it) {
+	if !waits && (it.Prepared || !l.ownSlip(it)) {
 		if err := l.guard(it, guardKind); err != nil {
 			return Result{}, err
 		}
 	}
-	it, err = l.Buffer.Update(ctx, id, buffer.Change{Kind: &k.Name, Waits: &waits, Holder: l.ownHold()})
+	ch := buffer.Change{Kind: &k.Name, Waits: &waits, Holder: l.ownHold()}
+	if err := l.rekind(it, k, &ch); err != nil {
+		return Result{}, err
+	}
+	it, err = l.Buffer.Update(ctx, id, ch)
 	if err != nil {
 		return Result{}, changedSince(err)
 	}
@@ -399,45 +420,54 @@ type SendArgs struct {
 	To       string    // the doc, for a kind whose home has no fixed file
 	DoneWhen string    // how to tell that it is done, for work
 	Date     time.Time // zero: the day of the call
-	PartOf   string    // the larger item it belongs to, which then names it (partof.go); not remembered
+	PartOf   string    // the larger item it belongs to, which then names it (partof.go); remembered with a proposal only
+
+	// Ask prepares the item and leaves it to a person, also where the rules do not ask first.
+	Ask bool
 }
 
 // shape fills in what a send or a placing was told, checks each part and says what the
 // item is. The parts that were given are kept with the item whatever happens next. holder is
-// who has reserved the item, if the caller did.
-func (l *Loop) shape(ctx context.Context, it buffer.Item, a SendArgs, holder string) (buffer.Item, rules.Kind, error) {
+// who has reserved the item, if the caller did. ask says that a person has to say yes before
+// the item goes anywhere (yes.go); placed, that it is there already, so that this is refused.
+func (l *Loop) shape(ctx context.Context, it buffer.Item, a SendArgs, holder string, placed bool) (_ buffer.Item, _ rules.Kind, ask bool, _ error) {
 	name := strings.TrimSpace(a.Kind)
 	if name == "" {
 		name = it.Kind
 	}
 	if name == "" {
-		return it, rules.Kind{}, api.Errorf(api.CodeUsage, "%s has no kind yet, and its kind decides where it goes", it.Ref).
+		return it, rules.Kind{}, false, api.Errorf(api.CodeUsage, "%s has no kind yet, and its kind decides where it goes", it.Ref).
 			Hint("say what it is with --kind: the kinds are %s", list(l.Rules.KindNames()))
 	}
 	k, ok := l.Rules.Kind(name)
 	if !ok {
-		return it, rules.Kind{}, l.Rules.NotAKind(name)
+		return it, rules.Kind{}, false, l.Rules.NotAKind(name)
 	}
 	waits := k.Home == rules.HomeBuffer
-	if !waits {
+	if !waits && !it.Proposed() {
 		// Before anything is written: what was said is kept also when the send fails, and a
 		// kind that waits for nobody would have ended the waiting by then.
 		if err := l.guard(it, guardLeaves); err != nil {
-			return it, k, err
+			return it, k, false, err
+		}
+	}
+	if waits {
+		if err := l.guardWord(it, k); err != nil {
+			return it, k, false, err
 		}
 	}
 	owner, err := oneLine("owner", a.Owner, MaxOwner)
 	if err != nil {
-		return it, k, err
+		return it, k, false, err
 	}
 	doneWhen, err := text("done-when", a.DoneWhen, MaxDoneWhen)
 	if err != nil {
-		return it, k, err
+		return it, k, false, err
 	}
 	to := strings.TrimSpace(a.To)
 	if to != "" {
 		if why := rules.CheckTarget(to); why != "" {
-			return it, k, api.Errorf(api.CodeUsage, "--to %s: a doc is named by its path in the repository, %s", quote(to), why).
+			return it, k, false, api.Errorf(api.CodeUsage, "--to %s: a doc is named by its path in the repository, %s", quote(to), why).
 				Hint("write it as --to docs/FILE.md, --to docs/FILE.md#Heading for a section of it, or --to docs/FOLDER/ for a file of its own")
 		}
 	}
@@ -452,11 +482,16 @@ func (l *Loop) shape(ctx context.Context, it buffer.Item, a SendArgs, holder str
 	if to != "" {
 		ch.To = &to
 	}
+	ask = !waits && l.asksFirst(it, k, ch, a)
+	if ask && placed {
+		return it, k, true, refusePlaced(it, k)
+	}
+	l.keepWord(it, waits, ask, &ch)
 	it, upErr := l.Buffer.Update(ctx, it.ID, ch)
 	if upErr != nil {
-		return it, k, changedSince(upErr)
+		return it, k, ask, changedSince(upErr)
 	}
-	return it, k, nil
+	return it, k, ask, nil
 }
 
 // item is a buffer item as a home takes it.
@@ -499,6 +534,7 @@ func (l *Loop) Send(ctx context.Context, id int64, a SendArgs) (Result, error) {
 	if bad != nil {
 		return Result{}, bad
 	}
+	a.PartOf = partOf
 	it, err := l.get(ctx, id)
 	if err != nil {
 		return Result{}, err
@@ -516,9 +552,12 @@ func (l *Loop) Send(ctx context.Context, id int64, a SendArgs) (Result, error) {
 		return Result{}, changedSince(err)
 	}
 	defer release()
-	it, k, err := l.shape(ctx, it, a, holder)
+	it, k, ask, err := l.shape(ctx, it, a, holder, false)
 	if err != nil {
 		return Result{}, err
+	}
+	if partOf == "" {
+		partOf = it.PartOf
 	}
 	switch k.Home {
 	case rules.HomeBuffer:
@@ -532,6 +571,9 @@ func (l *Loop) Send(ctx context.Context, id int64, a SendArgs) (Result, error) {
 	out.PartOf = partOf
 	if parts := home.Missing(out); len(parts) > 0 {
 		return Result{}, missing(it, parts, "--send")
+	}
+	if ask {
+		return l.propose(ctx, it, k, partOf, holder)
 	}
 	if k.Home == rules.HomeAgent {
 		// From here on the item is this session's to put there, and no other's.
@@ -618,9 +660,13 @@ func (l *Loop) Placed(ctx context.Context, id int64, where string, a SendArgs) (
 		return Result{}, err
 	}
 	before := it
-	it, k, err := l.shape(ctx, it, a, l.ownHold())
+	a.PartOf = partOf
+	it, k, _, err := l.shape(ctx, it, a, l.ownHold(), true)
 	if err != nil {
 		return Result{}, err
+	}
+	if partOf == "" {
+		partOf = it.PartOf
 	}
 	if k.Home == rules.HomeBuffer {
 		return Result{}, api.Errorf(api.CodeUsage, "%s is placed nowhere: it waits in the buffer until a person answers it", home.WithArticle(k.Name)).
@@ -726,7 +772,11 @@ func (l *Loop) Answer(ctx context.Context, id int64, answer, by string) (Result,
 		by = l.Who.Actor
 	}
 	none, no := "", false
-	it, upErr := l.Buffer.Update(ctx, id, buffer.Change{Answer: &answer, Owner: &by, Kind: &none, Waits: &no, Unask: true, Holder: l.ownHold()})
+	ch := buffer.Change{Answer: &answer, Owner: &by, Kind: &none, Waits: &no, Unask: true, Holder: l.ownHold()}
+	if it.Prepared {
+		ch.Prepared = &no
+	}
+	it, upErr := l.Buffer.Update(ctx, id, ch)
 	if upErr != nil {
 		return Result{}, changedSince(upErr)
 	}
@@ -740,13 +790,16 @@ type Ask struct {
 	Sort    []Entry `json:"sort"`
 	Waiting []Entry `json:"waiting"`
 
+	// Proposed are the ones it prepared, which wait for a person's yes.
+	Proposed []Entry `json:"proposed,omitempty"`
+
 	// Undecided are the kinds without a home that Sort has items of: a session is told once
 	// to put that to the person.
 	Undecided []Undecided `json:"undecided,omitempty"`
 }
 
 // Empty reports whether there is nothing to ask.
-func (a Ask) Empty() bool { return len(a.Sort) == 0 && len(a.Waiting) == 0 }
+func (a Ask) Empty() bool { return len(a.Sort)+len(a.Waiting)+len(a.Proposed) == 0 }
 
 // Stop is the end of a turn: it returns the items the session noted and has not been
 // asked about, and marks them as asked, so that no item is asked about twice. An item whose
@@ -766,9 +819,12 @@ func (l *Loop) Stop(ctx context.Context) (Ask, error) {
 		if t, ok := l.undecidedOf(it.Kind); ok && raised[t.Words] {
 			continue
 		}
-		if it.Waits {
+		switch {
+		case it.Proposed():
+			ask.Proposed = append(ask.Proposed, l.entry(it))
+		case it.Waits:
 			ask.Waiting = append(ask.Waiting, l.entry(it))
-		} else {
+		default:
 			ask.Sort = append(ask.Sort, l.entry(it))
 		}
 	}

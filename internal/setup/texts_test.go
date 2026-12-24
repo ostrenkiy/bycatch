@@ -611,7 +611,7 @@ func TestInitRowOfTheDesign(t *testing.T) {
 	for f := range flags {
 		got = append(got, f)
 	}
-	sameList(t, "flags of init in DESIGN section 7", got, []string{"--project", "--only", "--no-allow", "--join", "--loop", "--tracker", "--home", "--tasks", "--decisions", "--remove", "--json", "--help"})
+	sameList(t, "flags of init in DESIGN section 7", got, []string{"--project", "--only", "--no-allow", "--join", "--loop", "--tracker", "--home", "--tasks", "--decisions", "--ask-first", "--remove", "--json", "--help"})
 
 	b, err := os.ReadFile(filepath.Join(moduleRoot(t), "docs", "DESIGN.md"))
 	if err != nil {
@@ -636,7 +636,7 @@ func TestInitRowOfTheDesign(t *testing.T) {
 	}
 	// Root and DataDir come from where the command runs, Rand from the tests; the others
 	// are flags (--join, --tracker and --remove are the command line's own).
-	sameList(t, "fields of Options", fields, []string{"Root", "Project", "Harnesses", "Loop", "Homes", "NoAllow", "DataDir", "Rand"})
+	sameList(t, "fields of Options", fields, []string{"Root", "Project", "Harnesses", "Loop", "Homes", "AskFirst", "NoAllow", "DataDir", "Rand"})
 }
 
 // The snippet shown for a project with inline hooks is valid TOML, means the same two

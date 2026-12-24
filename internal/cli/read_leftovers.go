@@ -26,7 +26,7 @@ import (
 // leftView says how much of the buffer a text shows.
 type leftView struct {
 	unsorted int // most unsorted items listed; negative means all
-	waiting  int // most waiting items listed; negative means all
+	waiting  int // most items listed that wait for an answer, and as many for a yes; negative means all
 	title    int // most characters of a title; 0 means the usual 80
 }
 
@@ -85,6 +85,10 @@ func leftText(s loop.State, v leftView) string {
 	if len(s.Waiting) > 0 {
 		b.WriteString("waiting for a person\n")
 		rows(s.Waiting, v.waiting)
+	}
+	if len(s.Proposed) > 0 {
+		b.WriteString("prepared, waiting for a person's yes: " + sayYes("ID", "ID") + "\n")
+		rows(s.Proposed, v.waiting)
 	}
 	for _, u := range s.Undecided {
 		b.WriteString("no home chosen yet for " + u.Words + ": " + u.Record + " records where a person wants them\n")
