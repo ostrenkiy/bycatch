@@ -62,8 +62,8 @@ where things are kept
   sleeps   it waits for something that can be looked up: a date, a release, another item. Write down
            what it waits for. If that has happened already, it stays
 {detail}
-  moves    it is of another kind and goes to the place of that kind: a task that only records what was
-           decided is a decision, one that waits for a first person who asks for it is an idea
+  moves    it is of another kind and goes to the place of that kind: a task that only records
+           what was decided is a decision, one that nobody has asked for yet is an idea
   folded   another item serves the same purpose. What only this one says moves there first
   over     the code, a change or a later decision shows it. Name which
    A new owner is not a result: it leaves the item as open as before.
