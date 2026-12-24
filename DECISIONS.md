@@ -343,6 +343,9 @@ fixable findings.
 
 ## Health check (`tq health`)
 
+What comes next for it, and how it relates to grooming, is
+[issue 22](https://github.com/ostrenkiy/tq/issues/22).
+
 Built from the owner's brief "Backlog health check and report: handoff" (2026-12-13), a
 Claude Doc: https://claude.ai/artifact/6kny2QaxVFkF6W2aUxk7mS (it opens only for accounts
 that have access; a session reads it with the Claude Docs tools). It gives the framing, the
@@ -1222,4 +1225,10 @@ trust.
   Owner: ostrenkiy
 - **2026-12-24 · The owner judges the trial of tq item by item, not by counts**
   Chosen by ostrenkiy on 2026-12-24, before the result is known. Whether the items mattered shows if tq is useful; how many were noted and sorted only shows that sessions follow the rule. On 5 January 2027 the owner says of each item that counts: "I would have missed this", "I would have known anyway" or "noise". The criteria and what counts are in docs/slice-one-plan.md, "How the trial is judged" (issue 16).
+  Owner: ostrenkiy
+- **2026-12-24 · Before something is filed, the agent looks for the same purpose, and a topic is gathered on request**
+  Decided by ostrenkiy on 2026-12-24, after slice two, the health check and grooming turned out to be one topic in many places. The agent searches the homes under two or three names; a new entry that is part of a larger one names it, and the larger one gets a line back. "Groom this topic" joins scattered places into a main one, after a person's yes. It works with any tool, because the agent uses each tool's own search. A comparison of titles found none of these overlaps. Not chosen: only a search skill, which works when somebody remembers to ask; an index of topics, one more place to keep true; and a better duplicate check. Issues 40 and 43.
+  Owner: ostrenkiy
+- **2026-12-24 · v1 checks the tasks in the tracker; the checks on documents come after v1**
+  Decided by ostrenkiy on 2026-12-24, who accepts that v1 ships later for it. On the loop `tq health` gave 100 out of 100 and `tq groom` printed nothing, because both looked at the old, empty tracker only. In v1 they stop doing that, and tq reports old, vague and repeated tasks in a home it can read, GitHub Issues first, and only when asked. The agent had advised to do only the first half in v1. Documents, instruction files, skills and memory are step 2 of issue 22.
   Owner: ostrenkiy
