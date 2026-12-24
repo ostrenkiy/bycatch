@@ -7,11 +7,11 @@ below are the agent's, unless a line says otherwise.
 
 ## Status
 
-Step 1 is built (2026-12-24), on top of the fix of
-[issue 14](https://github.com/ostrenkiy/tq/issues/14); what was chosen on the way is in
-`DECISIONS.md`, "One item, one entry". Step 2 is next. This repository keeps its local inbox until
-the trial ends, about 2027-01-05: build and test in scratch repositories, with `TQ_DATA_DIR` in a
-scratch folder.
+Steps 1 and 2 are built (2026-12-24), on top of the fix of
+[issue 14](https://github.com/ostrenkiy/tq/issues/14). What was chosen on the way is in
+`DECISIONS.md`, under "One item, one entry" and "The inbox on a server". Step 3 is next: before it,
+no command uses the inbox of a server. This repository keeps its local inbox until the trial ends,
+about 2027-01-05: build and test in scratch repositories, with `TQ_DATA_DIR` in a scratch folder.
 
 ## For every home, not for this repository
 
@@ -136,8 +136,7 @@ Beside the contract:
   never reported back.
 - **An agent has to ask for its reservation.** If it creates a ticket without one, tq cannot stop a
   second session from doing the same. The skill has to say so.
-- **Lost answers of other calls** (step 2). A repeated `Sort` finds the item sorted by itself, which
-  `loop.Send` reports as a failure today. A repeated `Ask` returns nothing, so that session is not
-  asked.
+- **A lost answer to `Ask`** is not repeated: the items are marked as asked, and that session is not
+  asked about them. The brief still lists them.
 - **A note that waits for the network has no number** (step 3): the server gives out B-1, B-2 and so
   on, so `tq add` cannot print one while it is offline.

@@ -827,7 +827,7 @@ What waits for a person (issue 15, 2026-12-24):
   Stop hook has listed it and for ten minutes at most.** Up to the list it was not told to
   put the question to anyone, and it could as well not have noted it. The issue suggested the
   list as the only limit, and the list does not always come: a session that was killed is
-  never asked, Codex has no Stop hook, and what is noted while a session goes on at the
+  never asked, and what is noted while a session goes on at the
   hook's word is listed a turn later. So who asks and the clock count too. Ten minutes is a
   guess, one constant in the code: a slip is noticed at once or not at all. `--send` with
   another kind is refused from the start: a correction is a step of its own, and nothing is
@@ -1093,7 +1093,7 @@ The skill, the plugin and `init`:
   the loop's skill says, in three short paragraphs between the same markers, so that one
   block takes the other's place. It asks for `tq prime` when no brief is in context: until
   a person has trusted the Codex hooks, nothing else prints one. It says to sort before
-  the session stops and not that the harness asks, because Codex has no Stop hook. A
+  the session stops and not that the harness asks, because in Codex that waits for the trust too. A
   repository that was on the loop already gets the block with its next `tq init`.
 - **A test holds this repository's own skill and block to the templates**, as another does
   for the plugin. After a change to a template, run `init` here from a fresh build.
@@ -1101,8 +1101,18 @@ The skill, the plugin and `init`:
   entry included. `init` finds its own entries again by their command text, and changing
   the form would mean telling old entries from new in files other tools write too. That
   is left for the step that switches this repository.
-- **Codex gets no Stop hook.** Its entries are as they were, since it ties its trust in a
-  hook to the exact text; a Codex plugin is a later slice.
+- **Codex got no Stop hook at first, and has one since 2026-12-24** (issue 18). It was left out
+  because Codex ties its trust in a hook to the exact text. But that trust is given to each hook by
+  itself, so a third one costs one review with `/hooks`. About half the people who are to try tq
+  first use Codex.
+- **Its hooks have a line of their own for Windows**, `commandWindows`. Codex runs hooks in PowerShell
+  there, where the line for `sh` does nothing and says nothing, so on Windows no hook of tq's had
+  ever worked in Codex. Only a repository on the loop gets the lines; the tracker's file stays as it
+  was. An entry that is there already is not rewritten, since that would take away its trust:
+  `tq init --remove` and `tq init` renew it.
+- **`sort` gets no rule for Codex either.** A rule that says "ask the person" was considered. Codex
+  takes the strictest rule that fits, so it would overrule a person who allowed `sort` for
+  themselves. Without it Codex asks before the command leaves the sandbox.
 - **`sort` is not pre-allowed; a person allows it in settings of their own** (owner,
   2026-12-22). `sort --send` can put an item on GitHub as an issue, which is text leaving
   the machine without a question, and v1 kept `digest` and `export` off the list for that
@@ -1211,6 +1221,19 @@ when the work has an item, with a setting. Chosen while building:
   until the trial is over.
 - **`always` is said and not checked.** A check needs the source control provider, which can wait.
 
+The inbox on a server (step 2 of `docs/shared-inbox-plan.md`, 2026-12-24), chosen while building:
+
+- **`tq serve` serves the inbox without a switch.** Whoever runs a server for the tracker already
+  shares every project of its data directory with everybody who has a token. The inbox of the same
+  directory is now among it, and the help says so.
+- **The server takes each call of the buffer contract as it is** and adds no rules. So the suite of
+  the contract is also the test of the connection, and the rules of the loop stay in one place.
+- **A field that the server does not know is refused**, as the tracker does it. Passed over, a guard
+  of a newer client, such as the holder of a reservation, would be lost without a word.
+- **What was lost is asked for again only where that is safe**: a note with a key, a reservation, a
+  sort. A lost answer to the question at the end of a turn is not repeated; the brief still lists
+  the items.
+
 ## What runs on GitHub
 
 Chosen on 2026-12-24 (issue 56). ostrenkiy asked for far less time and cost, since the tests
@@ -1238,6 +1261,54 @@ which Windows was three quarters. GitHub Free includes $12 a month for a private
 
 Standard runners cost nothing in a public repository. When this one becomes public, the
 whole suite can run for every pull request again.
+
+## Downloads
+
+For the test with friends (issue 39), while the repository is private. Decided by ostrenkiy on
+2026-12-24: the name stays for the test, and tq is to come the way people who write code expect,
+so through package managers. Most of the friends use a Mac, and about half of them Codex. The rest
+was chosen while building:
+
+- **Homebrew and Scoop come first, a file with an installer second.** The file was to be the only
+  way when the owner still meant to send it by hand. It stays for people who use neither, above
+  all on Windows, where Scoop has to be installed first and winget is not possible yet. The
+  archives are the same for all of them.
+- **One download for every Mac.** Nobody has to know which processor a Mac has. `release` joins
+  the two builds into a universal program itself, because Apple's `lipo` exists only on a Mac. The
+  price is 14 MB where one build is 7.
+- **A zip for the Mac, not a `.tar.gz`.** Safari takes the `.gz` off by itself, and the command in
+  the guide would then fail.
+- **The installer is a script beside the program.** It copies one file to `~/.local/bin`, where
+  Claude Code's own installer puts `claude`. On Windows it also adds that folder to the person's
+  PATH; on the other systems it prints the line, since that file belongs to the person.
+- **It takes the quarantine mark off the copy it installs, and says so.** tq is not signed with
+  Apple, and macOS does not start a marked program that is not. Starting the installer by name is
+  the person's word for it. Signed and notarized downloads would end the need; that takes the
+  owner's own membership in Apple's developer programme.
+- **It tries the new program before it replaces the old one**, so that a download that does not
+  start leaves a working tq in place.
+- **It does not copy the inbox.** The guide says how, because an older tq refuses an inbox that a
+  newer one has opened, and a copy made while sessions run might not be whole.
+- **For Homebrew a formula, not a cask.** ostrenkiy asked on 2026-12-24 for the way that people
+  who write code expect. Homebrew puts the mark of a download only on what a cask brings (its code
+  names quarantine under `cask/` and not where formulae are installed), and macOS does not start a
+  marked program that Apple does not know. The release tool writes the formula, with the checksums
+  of the archives it has just packed. On 2026-12-24 Homebrew 7.0.14 installed it from a tap on a
+  Mac: the program carried no mark and started. They are to be downloaded from a public repository
+  that holds only them and the entries, `ostrenkiy/homebrew-tap`, once ostrenkiy agrees to it.
+- **winget is the way tq is to reach people on Windows; Scoop serves the test with friends until
+  then.** Decided by ostrenkiy on 2026-12-24, because winget is what people on Windows expect and
+  comes with the system. It takes an entry only through Microsoft's public repository, where each
+  version is scanned and a moderator reviews it. The download has to be at the publisher's own
+  release location; the source need not be public. So a public repository with nothing but the
+  built files would do. The advice of the agent that looked it up is to wait until tq is public:
+  an entry can be found by everybody, and during a test every fix would wait for a review.
+- **The release tool writes the Scoop entry** beside the formula. Scoop takes it from any
+  repository, so one can hold both. On 2026-12-24 a temporary copy of Scoop installed tq from it
+  on Windows 11, updated it to a second version and took it out again; the hooks work through the
+  small program that Scoop puts on the PATH.
+- **The downloads are made on a developer's machine, by one command.** While there are few
+  versions, a workflow that builds them would only cost minutes on GitHub.
 
 ## Dependencies
 
@@ -1273,6 +1344,9 @@ trust.
   Owner: ostrenkiy
 - **2026-12-24 · The owner judges the trial of tq item by item, not by counts**
   Chosen by ostrenkiy on 2026-12-24, before the result is known. Whether the items mattered shows if tq is useful; how many were noted and sorted only shows that sessions follow the rule. On 5 January 2027 the owner says of each item that counts: "I would have missed this", "I would have known anyway" or "noise". The criteria and what counts are in docs/slice-one-plan.md, "How the trial is judged" (issue 16).
+  Owner: ostrenkiy
+- **2026-12-24 · No opt-in embeddings ranker for the duplicate check**
+  On 325 Backlog.md repositories read after both rankers were frozen, the embeddings one found 11 of 23 known duplicates and the lexical one 10, with 24 false alarms against 14; on 300 Beads repositories it was slightly worse ('The second batch' above). The question had waited since 15 December as Q-6 in the old tracker. ostrenkiy left the choice to Claude on 2026-12-24. Not tried: another model, or both rankers together.
   Owner: ostrenkiy
 - **2026-12-24 · Before something is filed, the agent looks for the same purpose, and a topic is gathered on request**
   Decided by ostrenkiy on 2026-12-24, after slice two, the health check and grooming turned out to be one topic in many places. The agent searches the homes under two or three names; a new entry that is part of a larger one names it, and the larger one gets a line back. "Groom this topic" joins scattered places into a main one, after a person's yes. It works with any tool, because the agent uses each tool's own search. A comparison of titles found none of these overlaps. Not chosen: only a search skill, which works when somebody remembers to ask; an index of topics, one more place to keep true; and a better duplicate check. Issues 40 and 43.

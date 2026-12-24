@@ -6,6 +6,19 @@
           {
             "type": "command",
             "command": "command -v tq >/dev/null 2>&1 && tq hook session-start --harness codex || true",
+            "commandWindows": "if (Get-Command tq -ErrorAction SilentlyContinue) { tq hook session-start --harness codex }; exit 0",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "command -v tq >/dev/null 2>&1 && tq hook stop --harness codex || true",
+            "commandWindows": "if (Get-Command tq -ErrorAction SilentlyContinue) { tq hook stop --harness codex }; exit 0",
             "timeout": 10
           }
         ]
@@ -17,6 +30,7 @@
           {
             "type": "command",
             "command": "command -v tq >/dev/null 2>&1 && tq hook session-end --harness codex || true",
+            "commandWindows": "if (Get-Command tq -ErrorAction SilentlyContinue) { tq hook session-end --harness codex }; exit 0",
             "timeout": 3
           }
         ]
