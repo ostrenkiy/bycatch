@@ -23,6 +23,11 @@ has to be there before the version is tagged.
   it off. New projects have it; for others, add `offer_after = 20` under `[groom]` to `.tq.rules.toml`, after
   tq is updated on every computer: an older one refuses a file with this line.
 
+- **A server of your own can update itself.** It copies the inbox, checks the download, tries the new version
+  on a copy, and goes back when it fails. Switch it on once with `server-update.sh --install` from the
+  download for Linux; the [guide](https://github.com/ostrenkiy/tq/blob/main/docs/shared-inbox.md#updates-by-themselves)
+  says how.
+
 ## v0.3.0 (2026-12-25)
 
 The inbox is stored as in v0.2.0. If you come from v0.1.0, copy your inbox before you update; the

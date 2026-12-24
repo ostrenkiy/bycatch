@@ -60,6 +60,9 @@ type Config struct {
 	// Inbox shares the inboxes of leftovers in DataDir too. Whoever has a token can then
 	// read and change them.
 	Inbox bool
+
+	// UpdateKey opens /update (Updates), and only that. Empty: there is no such address.
+	UpdateKey string
 }
 
 // Run serves until ctx is done, then stops accepting, lets requests in flight finish
@@ -104,7 +107,11 @@ func Run(ctx context.Context, cfg Config) error {
 	if tcp, ok := ln.Addr().(*net.TCPAddr); ok {
 		loopback = tcp.IP.IsLoopback()
 	}
-	h, err := NewHandler(d, Options{Tokens: cfg.Tokens, Keys: cfg.Keys, Loopback: loopback, Logf: cfg.Logf, AllowQuery: cfg.AllowQuery, Inbox: box})
+	var updates *Updates
+	if cfg.UpdateKey != "" {
+		updates = &Updates{Key: cfg.UpdateKey, Version: cfg.Version, DataDir: cfg.DataDir}
+	}
+	h, err := NewHandler(d, Options{Tokens: cfg.Tokens, Keys: cfg.Keys, Loopback: loopback, Logf: cfg.Logf, AllowQuery: cfg.AllowQuery, Inbox: box, Updates: updates})
 	if err != nil {
 		ln.Close()
 		return err

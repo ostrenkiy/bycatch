@@ -253,12 +253,69 @@ server cannot be reached.
 
 Delete its line in `/etc/tq/keys` and run `systemctl restart tq`. The others go on working.
 
+## Updates by themselves
+
+Without this, somebody logs in for every new version. With it, the server fetches a published version
+itself. Nobody gets access to the server for it. The program for this is in the download for Linux,
+**from the first version after v0.3.0 on**, so install that one by hand once, with the block of step 2.
+Then, in the folder where the block unpacked it:
+
+```sh
+sh "tq-$v-linux-$a/server-update.sh" --install --report-to site-300e
+```
+
+It looks for a new version every hour. Each time there is one:
+
+1. It downloads it, and stops if the checksum is not the published one.
+2. It stops the server, copies the inbox, and tries the new version on a throwaway copy, with nobody
+   connected. If that cannot read and write every project, the old version goes on.
+3. It installs the new version and watches for some seconds whether it stays up. If not, the old version
+   comes back. What came in meanwhile stays. If the old version cannot read it any more, because the
+   format changed, the copy goes back, and what was there is set aside and never deleted.
+
+The server is away for some seconds, and a note made then waits on its computer. After a failure the
+server skips that version and takes the next one. `--report-to` names the project whose inbox gets a note
+about it, for a person to look at. Without that, only the log knows.
+
+| To | Run on the server, as root |
+| --- | --- |
+| update now | `systemctl start tq-update` |
+| see what it did | `journalctl -u tq-update` |
+| try a version again that failed | `tq-update --again` |
+| switch it off | `systemctl disable --now tq-update.timer tq-update.path` |
+
+The last three copies are in `/var/lib/tq-update/copies`, and beside them what was set aside. They hold
+what the inbox holds. If your server differs from this guide, such as in the name of the service, put
+the differences into `/etc/tq/update.conf`; the names are at the top of the program.
+
+**What you trust with this:** a new version installs itself, with the rights of root. So whoever can
+publish in `ostrenkiy/homebrew-tap` can change your server, without you looking at it first.
+
+### Let a release say when
+
+If you publish tq yourself, the release can tell the server, and nothing is looked for every hour:
+
+```sh
+tq-update --install --push
+```
+
+This makes a key of its own in `/etc/tq/update-key`. `POST https://inbox.example.com/update` with
+`Authorization: Bearer KEY` then starts an update, and the answer is the version that runs, such as
+`{"version":"v0.4.0"}`. The same address with `GET` only answers. A GitHub workflow that asks until the
+new version runs is in [tell-server.yml](https://github.com/ostrenkiy/tq/blob/main/release/tell-server.yml).
+No other port has to be open. After a restart the server still looks by itself once.
+
+**If that key leaks:** whoever has it can see which version runs, and can make the server look for the
+published version now. The key cannot choose a version or an address, does not open the inbox, and is no
+way to log in. To replace it, delete the file and run the command again.
+
 ## Backup and update
 
 - **Backup:** the daily backup of the machine holds everything. For a copy of your own, stop tq, copy
   `/var/lib/tq` and start it again.
-- **Update the server first**, then the computers. An older server refuses what it does not know, and
-  says so. Make a copy before: a newer tq can change the format, and an older one cannot open that. Then
+- **Update the server first**, then the computers. An older tq on a computer goes on working with a newer
+  server, so there is no hurry. If the server updates itself, wait until it did. An older server refuses what it does not know, and
+  says so. By hand, make a copy before: a newer tq can change the format, and an older one cannot open that. Then
   run the block that installs tq again, with the new version, and `systemctl restart tq`.
 
 ## Stop using it

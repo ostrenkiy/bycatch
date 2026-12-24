@@ -1,0 +1,48 @@
+# Tells a tq inbox server that a new version is out, and waits until the server runs it.
+#
+# This file belongs into .github/workflows of the repository where tq is published
+# (ostrenkiy/homebrew-tap), because an update counts from the moment its entry is there. It needs
+# an environment named "server", open to the branch main only, with
+#   the secret    TQ_UPDATE_KEY     the content of /etc/tq/update-key on the server
+#   the variable  TQ_UPDATE_SERVER  such as https://inbox.example.com
+# The key can say "update yourself" and nothing else (docs/shared-inbox.md, "Updates by themselves").
+name: tell the server
+
+on:
+  push:
+    branches: [main]
+    paths: [Formula/tq.rb]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency: tell-server
+
+jobs:
+  tell:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: server
+    timeout-minutes: 25
+    steps:
+      - name: Ask for the update until the server runs it
+        env:
+          KEY: ${{ secrets.TQ_UPDATE_KEY }}
+          SERVER: ${{ vars.TQ_UPDATE_SERVER }}
+        run: |
+          want=v$(curl -fsSL --retry 3 "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$GITHUB_SHA/Formula/tq.rb" |
+            sed -n 's/^ *version "\([0-9.]*\)"$/\1/p')
+          [ "$want" != v ] || { echo "::error::Formula/tq.rb names no version"; exit 1; }
+          echo "published: $want"
+          # GitHub hands out an older copy of the entry for some minutes, and the server does
+          # not answer while it updates. So this asks again.
+          for _ in $(seq 20); do
+            runs=$(printf 'Authorization: Bearer %s' "$KEY" |
+              curl -sS --proto '=https' --max-time 20 -X POST -H @- "$SERVER/update" |
+              sed -n 's/.*"version":"\([^"]*\)".*/\1/p') || true
+            echo "the server runs: ${runs:-no answer}"
+            [ "$runs" != "$want" ] || exit 0
+            sleep 60
+          done
+          echo "::error::The server does not run $want. On the server, journalctl -u tq-update says why."
+          exit 1
