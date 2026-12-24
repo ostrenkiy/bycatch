@@ -74,10 +74,10 @@ func TestReviewSecForgedWorktreeTakesTheIdentityOfASiblingRepository(t *testing.
 			// What that means for the backlog: the repository is attached, and the
 			// archive is not let in.
 			data := filepath.Join(root, "data")
-			if err := Admit(data, "shop", filepath.Join(shopDir, ".tq.toml")); err != nil {
+			if err := Admit(data, "shop", filepath.Join(shopDir, ".tq.toml"), shopDir); err != nil {
 				t.Fatalf("the repository's own first command: %v", err)
 			}
-			if err := Admit(data, "shop", filepath.Join(downloadDir, ".tq.toml")); err == nil {
+			if err := Admit(data, "shop", filepath.Join(downloadDir, ".tq.toml"), downloadDir); err == nil {
 				t.Errorf("the archive is let into backlog shop without anyone attaching it")
 			}
 			// The variable is held to the same identity.

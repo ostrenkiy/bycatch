@@ -217,7 +217,7 @@ func TestDetach(t *testing.T) {
 func TestAdmit(t *testing.T) {
 	t.Run("the command that creates the backlog attaches its repository", func(t *testing.T) {
 		b := newAttachBed(t)
-		if err := Admit(b.data, attachProject, b.file); err != nil {
+		if err := Admit(b.data, attachProject, b.file, filepath.Dir(b.file)); err != nil {
 			t.Fatalf("the first command: %v", err)
 		}
 		if got := b.record(t); got != b.mineRoot+"\n" {
@@ -235,7 +235,7 @@ func TestAdmit(t *testing.T) {
 		repoWorktree(t, b.mineRoot, wt, "wt")
 		repoWrite(t, filepath.Join(wt, brand.ProjectFile()), "project = \""+attachProject+"\"\n")
 		for _, file := range []string{b.file, filepath.Join(wt, brand.ProjectFile())} {
-			if err := Admit(b.data, attachProject, file); err != nil {
+			if err := Admit(b.data, attachProject, file, filepath.Dir(file)); err != nil {
 				t.Errorf("Admit(%s): %v", file, err)
 			}
 		}
@@ -246,13 +246,13 @@ func TestAdmit(t *testing.T) {
 
 	t.Run("a second repository is refused, and its hints can be followed", func(t *testing.T) {
 		b := newAttachBed(t)
-		if err := Admit(b.data, attachProject, b.file); err != nil {
+		if err := Admit(b.data, attachProject, b.file, filepath.Dir(b.file)); err != nil {
 			t.Fatal(err)
 		}
 		b.database(t)
 		before := b.record(t)
 
-		e := wantError(t, Admit(b.data, attachProject, b.theirFile), api.CodeRefused)
+		e := wantError(t, Admit(b.data, attachProject, b.theirFile, filepath.Dir(b.theirFile)), api.CodeRefused)
 		if e.Code.ExitCode() != 5 {
 			t.Errorf("exit code %d, want 5", e.Code.ExitCode())
 		}
@@ -286,7 +286,7 @@ func TestAdmit(t *testing.T) {
 
 		// The second hint, followed: with a name of its own the repository creates its
 		// own backlog, and the first one is as it was.
-		if err := Admit(b.data, "clone-77aa", b.theirFile); err != nil {
+		if err := Admit(b.data, "clone-77aa", b.theirFile, filepath.Dir(b.theirFile)); err != nil {
 			t.Errorf("under a name of its own: %v", err)
 		}
 		if got := b.record(t); got != before {
@@ -300,15 +300,15 @@ func TestAdmit(t *testing.T) {
 		if added, err := Attach(b.data, attachProject, root); err != nil || !added {
 			t.Fatalf("attaching the clone: added %v, %v", added, err)
 		}
-		if err := Admit(b.data, attachProject, b.theirFile); err != nil {
+		if err := Admit(b.data, attachProject, b.theirFile, filepath.Dir(b.theirFile)); err != nil {
 			t.Errorf("after it was attached: %v", err)
 		}
 		// And detached again, it is refused again.
 		if removed, err := Detach(b.data, attachProject, root); err != nil || !removed {
 			t.Fatalf("detaching the clone: removed %v, %v", removed, err)
 		}
-		wantError(t, Admit(b.data, attachProject, b.theirFile), api.CodeRefused)
-		if err := Admit(b.data, attachProject, b.file); err != nil {
+		wantError(t, Admit(b.data, attachProject, b.theirFile, filepath.Dir(b.theirFile)), api.CodeRefused)
+		if err := Admit(b.data, attachProject, b.file, filepath.Dir(b.file)); err != nil {
 			t.Errorf("the first repository after the clone came and went: %v", err)
 		}
 	})
@@ -319,7 +319,7 @@ func TestAdmit(t *testing.T) {
 		init := "`" + brand.Cmd("init") + "` in " + b.mine
 		check := func(what string) {
 			t.Helper()
-			e := wantError(t, Admit(b.data, attachProject, b.file), api.CodeRefused)
+			e := wantError(t, Admit(b.data, attachProject, b.file, filepath.Dir(b.file)), api.CodeRefused)
 			if e.Code.ExitCode() != 5 {
 				t.Errorf("%s: exit code %d, want 5", what, e.Code.ExitCode())
 			}
@@ -345,11 +345,11 @@ func TestAdmit(t *testing.T) {
 		if _, err := Attach(b.data, attachProject, b.mineRoot); err != nil {
 			t.Fatal(err)
 		}
-		if err := Admit(b.data, attachProject, b.file); err != nil {
+		if err := Admit(b.data, attachProject, b.file, filepath.Dir(b.file)); err != nil {
 			t.Errorf("after it was attached: %v", err)
 		}
 		// And the clone is told that the backlog is another repository's, as ever.
-		e := wantError(t, Admit(b.data, attachProject, b.theirFile), api.CodeRefused)
+		e := wantError(t, Admit(b.data, attachProject, b.theirFile, filepath.Dir(b.theirFile)), api.CodeRefused)
 		if !strings.Contains(e.Message, "belongs to another repository") {
 			t.Errorf("the clone, once a record is there: %q", e.Message)
 		}
@@ -363,7 +363,7 @@ func TestAdmit(t *testing.T) {
 			t.Fatal(err)
 		}
 		before := b.record(t)
-		e := wantError(t, Admit(b.data, attachProject, b.theirFile), api.CodeRefused)
+		e := wantError(t, Admit(b.data, attachProject, b.theirFile, filepath.Dir(b.theirFile)), api.CodeRefused)
 		if !strings.Contains(e.Message, "belongs to another repository") {
 			t.Errorf("the message is %q", e.Message)
 		}
@@ -374,14 +374,14 @@ func TestAdmit(t *testing.T) {
 			t.Errorf("a database appeared (stat: %v)", err)
 		}
 		// The repository on the record goes on, and creates the database.
-		if err := Admit(b.data, attachProject, b.file); err != nil {
+		if err := Admit(b.data, attachProject, b.file, filepath.Dir(b.file)); err != nil {
 			t.Errorf("the repository on the record: %v", err)
 		}
 		// A record that names nobody is no record: with no database either, this is
 		// a first use.
 		for _, empty := range []string{"", "\n"} {
 			repoWrite(t, AttachedPath(b.data, attachProject), empty)
-			if err := Admit(b.data, attachProject, b.theirFile); err != nil {
+			if err := Admit(b.data, attachProject, b.theirFile, filepath.Dir(b.theirFile)); err != nil {
 				t.Errorf("a first use with the record %q: %v", empty, err)
 			}
 			if roots, err := Attached(b.data, attachProject); err != nil || len(roots) != 1 || roots[0] != filepath.Join(b.theirs, ".git") {
@@ -396,7 +396,7 @@ func TestAdmit(t *testing.T) {
 		if err := os.Mkdir(AttachedPath(b.data, attachProject), 0o700); err != nil {
 			t.Fatal(err)
 		}
-		e := wantError(t, Admit(b.data, attachProject, b.file), api.CodeInternal)
+		e := wantError(t, Admit(b.data, attachProject, b.file, filepath.Dir(b.file)), api.CodeInternal)
 		if !strings.Contains(e.Message, AttachedPath(b.data, attachProject)) || len(e.Hints) == 0 {
 			t.Errorf("the error should name the record and say what it is: %+v", e)
 		}
@@ -412,7 +412,7 @@ func TestAdmit(t *testing.T) {
 		}
 		b.database(t)
 		repoWrite(t, AttachedPath(b.data, attachProject), filepath.Dir(root)+"\n"+root+"x\n "+root+"\n")
-		wantError(t, Admit(b.data, attachProject, b.theirFile), api.CodeRefused)
+		wantError(t, Admit(b.data, attachProject, b.theirFile, filepath.Dir(b.theirFile)), api.CodeRefused)
 	})
 
 	t.Run("a directory outside git is its own repository", func(t *testing.T) {
@@ -422,14 +422,14 @@ func TestAdmit(t *testing.T) {
 		})
 		data := filepath.Join(root, "data")
 		one, two := filepath.Join(root, "one", brand.ProjectFile()), filepath.Join(root, "two", brand.ProjectFile())
-		if err := Admit(data, attachProject, one); err != nil {
+		if err := Admit(data, attachProject, one, filepath.Dir(one)); err != nil {
 			t.Fatal(err)
 		}
 		repoWrite(t, StorePath(data, attachProject), "SQLite format 3\x00")
-		if err := Admit(data, attachProject, one); err != nil {
+		if err := Admit(data, attachProject, one, filepath.Dir(one)); err != nil {
 			t.Errorf("the directory that created the backlog: %v", err)
 		}
-		wantError(t, Admit(data, attachProject, two), api.CodeRefused)
+		wantError(t, Admit(data, attachProject, two, filepath.Dir(two)), api.CodeRefused)
 	})
 }
 
@@ -547,10 +547,10 @@ func TestAdmitUnderAnotherSpellingOfThePath(t *testing.T) {
 		t.Fatal(err)
 	}
 	b.database(t)
-	if err := Admit(b.data, attachProject, b.file); err != nil {
+	if err := Admit(b.data, attachProject, b.file, filepath.Dir(b.file)); err != nil {
 		t.Errorf("attached as %s, asked as %s: %v", other, b.mineRoot, err)
 	}
-	wantError(t, Admit(b.data, attachProject, b.theirFile), api.CodeRefused)
+	wantError(t, Admit(b.data, attachProject, b.theirFile, filepath.Dir(b.theirFile)), api.CodeRefused)
 	if removed, err := Detach(b.data, attachProject, b.mineRoot); err != nil || !removed {
 		t.Errorf("detaching under the other spelling: removed %v, %v", removed, err)
 	}
@@ -574,14 +574,14 @@ func TestAdmitWhileAnotherFirstCommandCreatesTheStore(t *testing.T) {
 			t.Cleanup(func() { admitBetween = func() {} })
 			admitBetween = func() {
 				admitBetween = func() {}
-				if err := Admit(b.data, attachProject, b.file); err != nil {
+				if err := Admit(b.data, attachProject, b.file, filepath.Dir(b.file)); err != nil {
 					t.Fatalf("the other command: %v", err)
 				}
 				if err := os.WriteFile(StorePath(b.data, attachProject), nil, 0o600); err != nil {
 					t.Fatal(err)
 				}
 			}
-			err := Admit(b.data, attachProject, tt.file(b))
+			err := Admit(b.data, attachProject, tt.file(b), filepath.Dir(tt.file(b)))
 			switch {
 			case tt.refused == "" && err != nil:
 				t.Errorf("Admit = %v, want the command to go on", err)
@@ -620,7 +620,7 @@ func TestAdmitTwentyFirstCommandsAtOnce(t *testing.T) {
 			<-start
 			// What a command does: the check, then the store, which the first of them
 			// creates.
-			if errs[i] = Admit(b.data, attachProject, files[i]); errs[i] == nil {
+			if errs[i] = Admit(b.data, attachProject, files[i], filepath.Dir(files[i])); errs[i] == nil {
 				f, err := os.OpenFile(StorePath(b.data, attachProject), os.O_CREATE|os.O_WRONLY, 0o600)
 				if err == nil {
 					err = f.Close()
@@ -650,5 +650,5 @@ func TestAdmitTwentyFirstCommandsAtOnce(t *testing.T) {
 		t.Errorf("the record has a line that is not whole: %q", b.record(t))
 	}
 	// And the clone that comes after them is still refused.
-	wantError(t, Admit(b.data, attachProject, b.theirFile), api.CodeRefused)
+	wantError(t, Admit(b.data, attachProject, b.theirFile, filepath.Dir(b.theirFile)), api.CodeRefused)
 }
