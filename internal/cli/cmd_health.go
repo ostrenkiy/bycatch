@@ -198,12 +198,12 @@ func (a healthOwn) Load(ctx context.Context, dir string) (*health.Backlog, error
 		return nil, api.Errorf(api.CodeNotFound, "backlog %s has no store on this machine yet: there is nothing to lint", cfg.Project).
 			Hint("the first command that files a task creates it: %s", brand.Cmd("add", "--help"))
 	}
-	// The store exists, so admitting writes nothing: it passes or refuses.
+	// The store exists, so admitting creates nothing: it passes or refuses.
 	switch {
 	case cfg.FromEnv && cfg.Dir != "":
 		err = project.AdmitNamed(cfg.DataDir, cfg.Project, cfg.Dir)
 	case !cfg.FromEnv && cfg.File != "":
-		err = project.Admit(cfg.DataDir, cfg.Project, cfg.File)
+		err = project.Admit(cfg.DataDir, cfg.Project, cfg.File, cfg.Dir)
 	}
 	if err != nil {
 		return nil, err

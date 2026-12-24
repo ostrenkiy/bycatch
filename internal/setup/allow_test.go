@@ -773,7 +773,7 @@ func TestVariablesThatSteerAreNamed(t *testing.T) {
 		names  = "as which actor and session a command claims and closes work"
 	)
 	for variable, way := range map[string]string{
-		"PATH": runs, "SHELL": runs, "BASH_ENV": runs, "ZDOTDIR": runs, "LD_PRELOAD": runs, "LD_LIBRARY_PATH": runs, "LD_AUDIT": runs,
+		"PATH": runs, "SHELL": runs, "BASH_ENV": runs, "ZDOTDIR": runs, "SHELLOPTS": runs, "PS4": runs, "LD_PRELOAD": runs, "LD_LIBRARY_PATH": runs, "LD_AUDIT": runs,
 		"DYLD_INSERT_LIBRARIES": runs, "DYLD_LIBRARY_PATH": runs, "BASH_FUNC_tq%%": runs,
 		"HOME": keeps, "USERPROFILE": keeps, "XDG_DATA_HOME": keeps, "TQ_SERVER": keeps, "TQ_TOKEN": keeps, "TQ_DATA_DIR": keeps, "TQ_PROJECT": keeps,
 		"HTTPS_PROXY": routes, "https_proxy": routes, "HTTP_PROXY": routes, "http_proxy": routes, "NO_PROXY": routes, "no_proxy": routes,
@@ -794,7 +794,7 @@ func TestVariablesThatSteerAreNamed(t *testing.T) {
 		}
 	}
 	// Variables that are about something else are not named, however close their names.
-	for _, variable := range []string{"NODE_ENV", "CI", "ENV", "Path", "path", "LDFLAGS", "TQX_SERVER", "MY_HTTPS_PROXY", "BASH", "HOMEBREW_PREFIX", "CODEX_HOME"} {
+	for _, variable := range []string{"NODE_ENV", "CI", "ENV", "Path", "path", "LDFLAGS", "TQX_SERVER", "MY_HTTPS_PROXY", "BASH", "PS1", "HOMEBREW_PREFIX", "CODEX_HOME"} {
 		if steers(variable) != 0 {
 			t.Errorf("%s is taken to steer the command", variable)
 		}
@@ -841,6 +841,8 @@ func TestWiderGrantsSpeltAnotherWay(t *testing.T) {
 		"~/Library/Application Support", "~/Library", home, home + "/", home + "/.local/share/tq", "/", "//",
 		// Every command.
 		"Bash(tq *)", "Bash(tq:*)", "Bash(tq*)", "Bash(tq **)", "Bash( tq * )", "Bash(t*)", "Bash(*)", "Bash",
+		// Some commands, and among them one that is a person's to allow, which the pattern does not spell out.
+		"Bash(tq s*)", "Bash(tq se*)", "Bash(tq serv*)", "Bash(tq i*)", "Bash(tq d*)", "Bash(tq ex*)", "Bash(tq h*)", "Bash(tq se*:*)", "Bash(tq * --json)",
 	} {
 		if got := note(t, grant, "mine-0001"); !strings.Contains(got, "this file also grants more than `tq init` writes") || !strings.Contains(got, ": "+quoted(grant)+". That was left as it is") {
 			t.Errorf("%q is in the file and the report does not name it: %s", grant, got)
@@ -853,7 +855,7 @@ func TestWiderGrantsSpeltAnotherWay(t *testing.T) {
 		// Other places, and names that no project has.
 		"~/.local/share/tqx/other-1234", "~/.local/share/tqx", "~/.local/share/tqx/*", "~/.cache/*", "/tmp/build", "./build", "~/.local/share/tq/_cache",
 		// Rules for one command, whichever, and for other programs.
-		"Bash(tq prime *)", "Bash(tq prime:*)", "Bash(tq prime*)", "Bash(tq serve *)", "Bash(tq export:*)", "Bash(tq)", "Bash(tq prime)",
+		"Bash(tq prime *)", "Bash(tq prime:*)", "Bash(tq prime*)", "Bash(tq serve *)", "Bash(tq export:*)", "Bash(tq serve*)", "Bash(tq pr*)", "Bash(tq so*)", "Bash(tq se)", "Bash(tq)", "Bash(tq prime)",
 		"Bash(tqx *)", "Bash(tqx:*)", "Bash(npm run test:*)", "Read(tq *)", "Bash(echo tq *)",
 	} {
 		if got := note(t, grant, "mine-0001"); strings.Contains(got, "grants more") {
@@ -872,5 +874,15 @@ func TestWiderGrantsSpeltAnotherWay(t *testing.T) {
 	}
 	if got := link(t, "~/.local/share/tq/*"); !strings.Contains(got, "grants more") {
 		t.Errorf("every store, with no project known: %s", got)
+	}
+}
+
+// A directory at the path of Codex's config file is not a file without settings: the report
+// says that nothing could be looked at (issue 62).
+func TestCodexConfigThatIsADirectory(t *testing.T) {
+	dir := repo(t, map[string]string{".codex/config.toml/keep": ""})
+	a := action(t, install(t, Options{Root: dir, Harnesses: []Harness{Codex}}), ".codex/hooks.json")
+	if a.Action != ActionCreated || !strings.Contains(a.Note, ".codex/config.toml was not read (a directory stands there in place of a file), so it could not be checked for hooks") {
+		t.Errorf("reported as %+v", a)
 	}
 }

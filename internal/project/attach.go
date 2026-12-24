@@ -25,6 +25,9 @@ import (
 // no harness is set up to run by itself. The variable that names a project is held to
 // the same rule inside a git repository (AdmitNamed).
 //
+// The repository at a path can be replaced by another one, so the record also keeps a mark
+// that each attached repository holds (mark.go).
+//
 // This is a rule of the local store. A server lets in whoever holds its token, and its
 // data directory needs no records.
 
@@ -50,8 +53,20 @@ func Attached(dataDir, name string) ([]string, error) {
 	return roots, err
 }
 
-// Attach puts a repository on a project's record and reports whether that changed the
-// record. It creates the directory of the store, private to the user, when it is not
+// IsAttached reports whether a repository is attached to a project: its path is on the
+// record, and it is not known to be another repository than the one attached there.
+func IsAttached(dataDir, name, root string) (bool, error) {
+	roots, err := Attached(dataDir, name)
+	if err != nil || !onRecord(roots, root) {
+		return false, err
+	}
+	same, _, err := holdsMark(dataDir, name, root)
+	return same, err
+}
+
+// Attach puts a repository on a project's record and reports whether that changed whom
+// the record lets in: a repository that took the place of an attached one is attached
+// anew. It creates the directory of the store, private to the user, when it is not
 // there yet. Any number of processes may attach at once: each adds its line with one
 // append, and a line that is there twice says the same as once.
 func Attach(dataDir, name, root string) (added bool, err error) {
@@ -68,45 +83,84 @@ func Attach(dataDir, name, root string) (added bool, err error) {
 	if err != nil {
 		return false, err
 	}
-	if onRecord(roots, root) {
-		return false, nil
+	added = !onRecord(roots, root)
+	if added {
+		if err := appendTo(path, root, whole); err != nil {
+			return false, recordFailure("written", path, err)
+		}
 	}
-	line := root + "\n"
+	same, marked, err := holdsMark(dataDir, name, root)
+	if err != nil {
+		return added, err
+	}
+	// A repository that cannot be marked is attached by its path alone. Only where the
+	// mark of an earlier one is on record would it stay locked out.
+	if err := recordMark(dataDir, name, root); err != nil && marked && !same {
+		return false, api.Errorf(api.CodeInternal, "another repository was attached at this path before, and this one, %s, cannot be marked as the one that is there now: %v", showPath(root), reason(err)).
+			Hint("check that %s and the directory of %s can be written by the user who runs the command", showPath(markPath(root)), showPath(path))
+	}
+	return added || !same, nil
+}
+
+// appendLine adds a line to a file next to the store.
+func appendLine(path, line string) error {
+	_, whole, err := readAttached(path)
+	if err != nil {
+		return err
+	}
+	return appendTo(path, line, whole)
+}
+
+// appendTo is appendLine for a caller who knows whether the last line has its end.
+func appendTo(path, line string, whole bool) error {
+	line += "\n"
 	if !whole {
 		// The last line was left without its end, by hand: this one starts a new line.
 		line = "\n" + line
 	}
 	f, err := os.OpenFile(path, os.O_WRONLY|os.O_APPEND|os.O_CREATE, 0o600)
-	if err == nil {
-		_, err = f.WriteString(line)
-		if cerr := f.Close(); err == nil {
-			err = cerr
-		}
-	}
 	if err != nil {
-		return false, recordFailure("written", path, err)
+		return err
 	}
-	return true, nil
+	_, err = f.WriteString(line)
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	return err
 }
 
 // Detach takes a repository off a project's record and reports whether it was on it.
 // The record is rewritten whole, beside itself, and put in place by a rename; a record
 // that is not there is left that way. The store is not touched.
 func Detach(dataDir, name, root string) (removed bool, err error) {
-	path := AttachedPath(dataDir, name)
-	roots, _, err := readAttached(path)
+	removed, err = dropLines(AttachedPath(dataDir, name), func(line string) bool { return sameRoot(line, root) })
+	if removed {
+		// A mark that stays on record lets nobody in without the path.
+		_, _ = dropLines(marksPath(dataDir, name), func(line string) bool {
+			_, at, ok := strings.Cut(line, " ")
+			return ok && sameRoot(at, root)
+		})
+		unmark(dataDir, root)
+	}
+	return removed, err
+}
+
+// dropLines rewrites a file next to the store without some of its lines and reports
+// whether there were any.
+func dropLines(path string, drop func(line string) bool) (dropped bool, err error) {
+	lines, _, err := readAttached(path)
 	if err != nil {
 		return false, err
 	}
 	var kept strings.Builder
-	for _, r := range roots {
-		if sameRoot(r, root) {
-			removed = true
+	for _, line := range lines {
+		if drop(line) {
+			dropped = true
 			continue
 		}
-		kept.WriteString(r + "\n")
+		kept.WriteString(line + "\n")
 	}
-	if !removed {
+	if !dropped {
 		return false, nil
 	}
 	tmp, err := os.CreateTemp(filepath.Dir(path), attachedFile+".*")
@@ -131,7 +185,8 @@ func Detach(dataDir, name, root string) (removed bool, err error) {
 // file that named the project. A caller who named the project through the environment
 // is AdmitNamed's, and one who uses a server is not asked.
 //
-//   - The repository is on the record: go on.
+//   - The repository is on the record: go on, unless it is known to be another one that
+//     took the place of the one attached (mark.go).
 //   - Nothing is there, neither a database nor a record that names a repository: this
 //     command creates the backlog, and the backlog belongs to the repository that
 //     created it. The repository goes on the record.
@@ -141,17 +196,41 @@ func Detach(dataDir, name, root string) (removed bool, err error) {
 //     store from before backlogs kept a record, or one that was copied here, is
 //     attached by a person, once.
 //
+// from is the directory the command runs in. The project file above it can belong to
+// another repository: a submodule or a clone under vendor/ that has no project file of its
+// own finds the one of the repository around it. Such a repository is let in only when it
+// is on the record itself.
+//
 // It runs before the store is opened and opens nothing itself.
-func Admit(dataDir, name, file string) error {
+func Admit(dataDir, name, file, from string) error {
 	dir := filepath.Dir(file)
 	root, err := RepoRoot(dir)
 	if err != nil {
 		return err
 	}
+	// Asked first, so that a command that is refused has not attached the outer one.
+	if inner, nested, err := Nested(file, from); err != nil {
+		return err
+	} else if nested {
+		attached, err := IsAttached(dataDir, name, inner)
+		if err != nil {
+			return err
+		}
+		if !attached {
+			return api.Errorf(api.CodeRefused, "this repository lies inside another one, whose project file names backlog %s, and has not been attached to that backlog", name).
+				Hint("if it is part of the same work, such as a submodule, a person attaches it by running `%s` in it", brand.Cmd("init", "--join")).
+				Hint("to give it a backlog of its own instead, run `%s` in it", brand.Cmd("init"))
+		}
+	}
 	init := "`" + brand.Cmd("init") + "` in " + showPath(dir)
 	own := fmt.Sprintf("to give this repository a backlog of its own instead, change the project line in %s by hand to a new name, then run %s", showPath(file), init)
-	return admit(dataDir, name, root, func(recorded bool) error {
-		if !recorded {
+	return admit(dataDir, name, root, func(why refusal) error {
+		switch why {
+		case refusedReplaced:
+			return api.Errorf(api.CodeRefused, "the repository at this path is not the one that was attached to backlog %s on this machine", name).
+				Hint("if this is a new clone of that repository, a person attaches it by running %s", init).
+				Hint("%s", own)
+		case refusedNoRecord:
 			return api.Errorf(api.CodeRefused, "backlog %s on this machine has no record of its repositories yet, so this one is not attached to it", name).
 				Hint("if this is the backlog's repository, a person attaches it by running %s once", init).
 				Hint("%s", own)
@@ -160,6 +239,20 @@ func Admit(dataDir, name, file string) error {
 			Hint("if this is another clone of that repository, a person attaches it by running %s", init).
 			Hint("%s", own)
 	})
+}
+
+// Nested returns the identity of the repository that dir is in when that is another one
+// than the repository of the project file above it.
+func Nested(file, dir string) (inner string, nested bool, err error) {
+	inner, inside, err := RepoAbove(dir)
+	if err != nil || !inside {
+		return "", false, err
+	}
+	outer, err := RepoRoot(filepath.Dir(file))
+	if err != nil || sameRoot(inner, outer) {
+		return "", false, err
+	}
+	return inner, true, nil
 }
 
 // AdmitNamed is Admit for a caller who named the project through the environment
@@ -176,8 +269,8 @@ func AdmitNamed(dataDir, name, dir string) error {
 	if err != nil || !inside {
 		return err
 	}
-	return admit(dataDir, name, root, func(recorded bool) error {
-		if !recorded {
+	return admit(dataDir, name, root, func(why refusal) error {
+		if why == refusedNoRecord {
 			return api.Errorf(api.CodeRefused, "backlog %s on this machine, which %s names, has no record of its repositories yet, so this repository is not attached to it", name, EnvProject).
 				Hint("a person attaches the backlog's repository by running `%s` once there, with %s unset", brand.Cmd("init"), EnvProject).
 				Hint("or run the command from a directory outside any git repository: there %s is not checked", EnvProject)
@@ -192,18 +285,26 @@ func AdmitNamed(dataDir, name, dir string) error {
 // It does nothing; a test puts another command there.
 var admitBetween = func() {}
 
-// admit applies the rules to one repository. refuse makes the error; recorded says
-// whether the record names any repository at all.
-func admit(dataDir, name, root string, refuse func(recorded bool) error) error {
+// refusal is why a repository may not use a backlog.
+type refusal int
+
+const (
+	refusedOther    refusal = iota // the record names other repositories
+	refusedNoRecord                // the record names none
+	refusedReplaced                // the record names this path, for a repository that was there before
+)
+
+// admit applies the rules to one repository. refuse makes the error.
+func admit(dataDir, name, root string, refuse func(why refusal) error) error {
 	roots, _, err := readAttached(AttachedPath(dataDir, name))
 	if err != nil {
 		return err
 	}
 	if onRecord(roots, root) {
-		return nil
+		return admitMarked(dataDir, name, root, refuse)
 	}
 	if len(roots) > 0 {
-		return refuse(true)
+		return refuse(refusedOther)
 	}
 	admitBetween()
 	if _, err := os.Lstat(StorePath(dataDir, name)); errors.Is(err, fs.ErrNotExist) {
@@ -217,9 +318,28 @@ func admit(dataDir, name, root string, refuse func(recorded bool) error) error {
 		return err
 	}
 	if onRecord(roots, root) {
-		return nil
+		return admitMarked(dataDir, name, root, refuse)
 	}
-	return refuse(len(roots) > 0)
+	if len(roots) > 0 {
+		return refuse(refusedOther)
+	}
+	return refuse(refusedNoRecord)
+}
+
+// admitMarked is admit for a repository whose path is on the record.
+func admitMarked(dataDir, name, root string, refuse func(why refusal) error) error {
+	same, marked, err := holdsMark(dataDir, name, root)
+	switch {
+	case err != nil:
+		return err
+	case !same:
+		return refuse(refusedReplaced)
+	case !marked:
+		// Attached by an older version, or where no mark could be written. If this command
+		// cannot write one either, the next one tries again.
+		_ = recordMark(dataDir, name, root)
+	}
+	return nil
 }
 
 // OnRecord reports whether a repository is one of roots, the repositories of a record
@@ -293,5 +413,5 @@ func readAttached(path string) (roots []string, whole bool, err error) {
 // that cannot tell whether its repository is attached does not go on as if it were.
 func recordFailure(done, path string, err error) error {
 	return api.Errorf(api.CodeInternal, "the record of the repositories this backlog belongs to, %s, cannot be %s: %v", showPath(path), done, reason(err)).
-		Hint("look at the file: it is text, with the path of one attached repository on each line, and belongs to the user who runs the command")
+		Hint("look at the file: it is text, with one attached repository on each line, and belongs to the user who runs the command")
 }

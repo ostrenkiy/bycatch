@@ -127,7 +127,26 @@ common directory, so that all worktrees of a repository are one, or the project 
 directory outside git. The identity is read from the file system, never by running git; a
 worktree's `.git` file is followed only if the git directory it names lies directly in
 `<common>/worktrees/` of the common directory its `commondir` names (judged by real paths)
-and its `gitdir` file points back. Before the local store is opened, for every command and
+and its `gitdir` file points back.
+
+A path does not say which repository is there, so attaching also marks the repository: a
+random id in the file `tq-id` of its git common directory, which no clone brings along. The
+ids are kept in `<data dir>/<project>/attached-ids`, one `ID PATH` per line, the last line
+for a path counting. An attached path whose repository does not hold its id is `refused`
+("is not the one that was attached"), and `tq init --join` attaches the new one. A path
+without an id on record, from an older version, is let in and marked by the first command
+that can write there. Where no mark can be kept (outside git, a submodule, a git directory
+that cannot be written) the path alone decides. `tq init --remove` takes the mark out,
+unless another backlog in the data directory goes by it.
+
+The project file above a directory can belong to another repository than the directory: a
+submodule or a clone under `vendor/` without a project file of its own finds the one of the
+repository around it. Such a repository has to be on the record itself, and is `refused`
+otherwise. `tq init --join` in it attaches it and writes nothing there; `tq init --remove`
+in it detaches it. The same holds for repositories below a project file that is in no
+repository. A linked worktree is the same repository and needs nothing.
+
+Before the local store is opened, for every command and
 both hooks:
 
 - the repository is on the record: go on;
@@ -574,7 +593,8 @@ cap's included, most blocking first, older first on a tie (current, not windowed
 `NewUrgent` of those have priority 0. `Merged` / `Canceled`: merge and cancel events in the
 window not since undone. The CLI renders the text; `--push` POSTs
 `{"project","since","until","text","digest":{…}}` as JSON to the URL in `TQ_WEBHOOK_URL`,
-from the client side. The URL is read from the environment only: webhook URLs are secrets
+from the client side. In `text` the characters `&`, `<` and `>` are escaped as Slack asks;
+`digest` holds everything as stored. The URL is read from the environment only: webhook URLs are secrets
 and `.tq.toml` is committed. The push has 10 s, follows no redirect, counts any 2xx as
 delivered, and prints only the scheme and host of the URL. No URL, a URL that is not a web
 address, a 3xx or another 4xx is `usage`; a network failure, a timeout, a 5xx, 429 or 408
@@ -968,7 +988,7 @@ The table is for a repository that is not on the loop; section 11 says what diff
 | `.codex/hooks.json` | merged: the same two hooks (SessionEnd `timeout` 3), on the loop three, each with a `commandWindows`; nothing added at top level | foreign content untouched; skipped, with a printed snippet, when `.codex/config.toml` has inline `[hooks]` |
 | `.codex/rules/tq.rules` | the prefix rules for the everyday commands, then `host_executable(name="tq", paths=[])` so the rules apply only to the command called by its name | whole file owned by tq; `--no-allow` skips it |
 | `AGENTS.md` | a block of about ten lines between `<!-- tq:begin -->` and `<!-- tq:end -->`: what the backlog is, a line asking for `tq prime` when no state block is in context, a pointer to the skill | replaced in place when present, else appended; markers count only where Markdown reads them (outside code blocks, at most three spaces in); a second pair around other text, or an unclosed code block at the end, makes init skip the file; `--remove` deletes the block and the file if it is then empty |
-| `<data dir>/<project>/` | the store directory, the record of attached repositories with this repository on it, and the store | created when missing; `--remove` takes the repository off the record and leaves the store |
+| `<data dir>/<project>/` | the store directory, the record of attached repositories with this repository on it, and the store; the repository's git directory gets the mark `tq-id` | created when missing; `--remove` takes the repository off the record, and the mark out, and leaves the store |
 
 **What is pre-allowed, and what is not.** The allow entries exist so that a session can use
 the backlog without a prompt on every call, and they are as narrow as that purpose:
