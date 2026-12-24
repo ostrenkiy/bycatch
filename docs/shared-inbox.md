@@ -4,8 +4,8 @@ Without this, every computer has an inbox of its own, and what a cloud session n
 machine. With a server, all of them use one inbox: a note made anywhere is in the next brief
 everywhere. If you work on one computer, you do not need it.
 
-**Draft.** The server, the connection and the notes made offline are tested on one computer. The steps
-for Fly.io and for a cloud session have not been tried yet.
+**Draft.** Steps 1 to 3 were followed on 2026-12-24, with a server on DigitalOcean and a Windows
+computer. Step 4, the cloud session, has not been tried yet.
 
 You need:
 
@@ -14,48 +14,71 @@ You need:
 
 ## Before you start: who can read what
 
-**Whoever has a key can read and change everything on that server**, the inbox and the old tracker of
-every project. Give keys only to people you would show all of it. Use another server for others. Each
-person and each cloud environment gets a key of its own, so that you can take one back.
+**A key opens every project of the server, or only those you name.** Whoever has it can read and change
+everything there: the inbox and the old tracker. Each person and each cloud environment gets a key of
+its own. Then you can take one back, and `tq sort B-7` says whose key a note came with.
 
 The server holds the items and nothing else. It sends nothing to GitHub or any other tool, and needs
 no access to your code. What a session reads from it was written by others: tq marks it as text, and
 an agent can still be misled by what it reads.
 
-## 1. Make the keys
+## 1. A machine and a name
 
-One line for each person or environment, in a file `keys.txt` that you keep to yourself:
+A small virtual machine is enough: tq and the proxy use less than 200 MB of memory. On DigitalOcean the
+smallest one cost $4.00 a month in December 2026, and daily backups $1.20. A container service without
+a lasting disk does not fit, because the inbox is a file.
 
-```sh
-openssl rand -hex 32
-```
+- Take Ubuntu, and switch on daily backups.
+- Let in ports 80 and 443 for everybody, and 22 (SSH) only for yourself.
+- At whoever runs your domain, add a record of type `A`, such as `inbox.example.com`, with the address
+  of the machine.
 
 ## 2. Run the server
 
-### On Fly.io
-
-From a checkout of this repository, with [flyctl](https://fly.io/docs/flyctl/install/) installed and
-signed in. Choose a name that nobody has yet, here `my-tq`.
+On the machine, as root. Install Caddy, which gets the certificate for https and renews it:
 
 ```sh
-fly apps create my-tq
-fly volumes create tq_data --app my-tq --region fra --size 1
-fly secrets set --app my-tq TQ_SERVE_TOKENS="KEY-ONE,KEY-TWO"
-fly deploy --app my-tq --config deploy/fly/fly.toml --ha=false
+apt update && apt install -y caddy
 ```
 
-It runs one small machine with 1 GB of disk, https included. That was $2.34 a month in December 2026
-([prices](https://docs.fly.io/about/pricing)), and Fly.io's
-[free plan](https://docs.fly.io/about/free-plan) covered $5 of use a month.
-
-### On a machine of your own
+Put the Linux version of tq at `/usr/local/bin/tq`: the
+[download](https://github.com/ostrenkiy/homebrew-tap/releases) has it. Then make a user, a folder and
+the keys, one line for each person or environment:
 
 ```sh
-tq serve --inbox --token-file keys.txt --data /var/lib/tq
+useradd --system --shell /usr/sbin/nologin tq
+install -d -m 750 -o root -g tq /etc/tq
+for name in ana bob cloud; do echo "$name: $(openssl rand -hex 32)"; done > /etc/tq/keys
+chown root:tq /etc/tq/keys && chmod 640 /etc/tq/keys
 ```
 
-It listens on `127.0.0.1:7878` and speaks plain http. Put a reverse proxy with https in front, and
-have it send the `Host` of the address it forwards to. With [Caddy](https://caddyserver.com):
+To let a key open some projects only, write them behind it, with blanks: `bob: KEY site shop`. The name
+of a project is in its `.tq.toml`.
+
+`/etc/systemd/system/tq.service`:
+
+```ini
+[Unit]
+Description=tq shared inbox
+After=network.target
+
+[Service]
+User=tq
+Group=tq
+ExecStart=/usr/local/bin/tq serve --inbox --token-file /etc/tq/keys --data /var/lib/tq
+Restart=always
+StateDirectory=tq
+StateDirectoryMode=0700
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target
+```
+
+`/etc/caddy/Caddyfile`:
 
 ```
 inbox.example.com {
@@ -65,12 +88,11 @@ inbox.example.com {
 }
 ```
 
-Let your system start both again after a restart.
-
-### Check it
+Start both, and look from another computer:
 
 ```sh
-curl https://my-tq.fly.dev/healthz        # ok
+systemctl daemon-reload && systemctl enable --now tq && systemctl restart caddy
+curl https://inbox.example.com/healthz        # ok
 ```
 
 ## 3. Connect a computer
@@ -78,13 +100,13 @@ curl https://my-tq.fly.dev/healthz        # ok
 Set two variables for your user, not in a file of the repository:
 
 ```sh
-export TQ_SERVER=https://my-tq.fly.dev    # in ~/.zshrc or ~/.bashrc
-export TQ_TOKEN=KEY-ONE
+export TQ_SERVER=https://inbox.example.com    # in ~/.zshrc or ~/.bashrc
+export TQ_TOKEN=KEY
 ```
 
 ```powershell
-[Environment]::SetEnvironmentVariable("TQ_SERVER", "https://my-tq.fly.dev", "User")
-[Environment]::SetEnvironmentVariable("TQ_TOKEN", "KEY-ONE", "User")
+[Environment]::SetEnvironmentVariable("TQ_SERVER", "https://inbox.example.com", "User")
+[Environment]::SetEnvironmentVariable("TQ_TOKEN", "KEY", "User")
 ```
 
 Restart Claude Code or Codex, so that they see the variables. In a repository with `.tq.rules.toml`:
@@ -101,25 +123,12 @@ shows it again.
 
 In the settings of your [cloud environment](https://code.claude.com/docs/en/cloud-environments):
 
-1. **Network secret:** the host `my-tq.fly.dev`, the header `Authorization`, the prefix `Bearer` and a
+1. **Network secret:** the host `inbox.example.com`, the header `Authorization`, the prefix `Bearer` and a
    key as the value. The key stays outside the machine, and the host is reachable with it.
-2. **Environment variable:** `TQ_SERVER=https://my-tq.fly.dev`. Do not set `TQ_TOKEN`: everybody who
+2. **Environment variable:** `TQ_SERVER=https://inbox.example.com`. Do not set `TQ_TOKEN`: everybody who
    uses the environment could read it.
-3. **Setup script:** it installs tq, and tells the agent about it. Put in the version you want.
-
-```sh
-#!/bin/bash
-v=vX.Y.Z
-cd "$(mktemp -d)"
-curl -fsSL "https://github.com/ostrenkiy/homebrew-tap/releases/download/$v/tq-$v-linux-amd64.tar.gz" | tar -xz &&
-  TQ_INSTALL_DIR=/usr/local/bin sh tq-*/install.sh || true
-mkdir -p ~/.claude
-cat >> ~/.claude/CLAUDE.md <<'TEXT'
-In a repository with a file .tq.rules.toml: run `tq prime` when you start. Note what is worth keeping
-and has no home yet with `tq add "TITLE" --why "REASON"`. Before you stop, run `tq sort` and sort what
-you noted.
-TEXT
-```
+3. **Setup script:** [deploy/claude-cloud-setup.sh](../deploy/claude-cloud-setup.sh), with the version of
+   tq that you want in its first line of code. It installs tq and tells the agent about it.
 
 **Does tq remind the agent there?** A session that you start with one repository runs the hooks of
 that repository, so it gets the brief and the question at the end of a turn. A thread of a Claude
@@ -139,13 +148,12 @@ server cannot be reached.
 
 ## Take a key back
 
-Take it out of the list and start the server again: on Fly.io with `fly secrets set` and the keys that
-stay, elsewhere in `keys.txt`. The others go on working.
+Delete its line in `/etc/tq/keys` and run `systemctl restart tq`. The others go on working.
 
 ## Backup and update
 
-- **Fly.io** makes a snapshot of the disk every day and keeps it for five days.
-- **Elsewhere,** stop the server, copy the data directory, start it again.
+- **Backup:** the daily backup of the machine holds everything. For a copy of your own, stop tq, copy
+  `/var/lib/tq` and start it again.
 - **Update the server first**, then the computers. An older server refuses what it does not know, and
   says so. Make a copy before: a newer tq can change the format, and an older one cannot open that.
 
