@@ -1199,6 +1199,9 @@ waits in the buffer, and `rule`, `procedure` and `plan` are placed by the agent.
   there was a choice and means `entry`, so nothing changes in a repository until somebody adds the
   line. The skill is worded by it: after a change `init` is run again. A tq from before the key
   refuses a file that has it.
+- **`[links]`** has `changes`, which says which changes name an item ("An item and its change", below):
+  `item`, `always` or `off`. The preset says `item`, and a file without it means `off`, for the same
+  reason as with `details`. The skill and the block in `AGENTS.md` are worded by it.
 - **`[instead]`** maps words that are not kinds (problem, lesson, status, report and others) to
   what they become. `--kind` with such a word is refused with that text.
 
@@ -1404,6 +1407,35 @@ answer, the skill and the end of a turn all say to search the homes for other wo
 **What was dropped.** `tq sort --dropped` lists it with its reasons for 14 days, and the end of a turn
 asks the session to name what it dropped. With `details = "entry"` the three weights are not
 mentioned, `--under` is refused and nothing similar is looked for.
+
+### An item and its change
+
+An item goes home, and later a commit or a pull request settles it. Each names the other in one line, so
+that what happened is found from either end without the session (issue 38). Nothing is copied.
+
+After a send or a `--placed`, and when an item that went home is shown, `tq sort` prints the line. It
+goes by the form of the address, because most tools have no adapter:
+
+| The address | The change says | Beside the commit message, in |
+| --- | --- | --- |
+| `…/issues/12` of the project's own repository, made by the GitHub adapter | `Closes #12` | the description |
+| `…/OWNER/NAME/issues/12` | `Closes OWNER/NAME#12` | the description |
+| `…/GROUP/PROJECT/-/issues/12`, also `work_items` | `Closes GROUP/PROJECT#12` | the description |
+| `…/browse/JRA-12` | `JRA-12` | the title |
+| `…/ENG-12/…` | `Fixes ENG-12` | the title |
+| any other address | the address | the description |
+| work in a file of the repository | nothing: the change ends the entry in the same commit | – |
+
+In all but the last two rows the tracker shows the change on the item by itself, once somebody has connected it to
+the place of the code. tq cannot see whether it is, so it says to look, and otherwise to write the
+address of the change into the item. The agent does that with its own tools. A detail has no line, and
+neither has a decision or a rule in a file, which is committed with the work it belongs to.
+
+| `changes` | What it does |
+| --- | --- |
+| `item` | the line is printed, and the texts say: when the work has an item. A change without one is fine, and nobody is asked |
+| `always` | the same, and the texts say to make an item first where the work has none. tq does not check it |
+| `off` | nothing is printed or said |
 
 ### When an item is safe
 

@@ -177,7 +177,7 @@ func Install(opts Options) (api.InitResult, error) {
 		r.loop = loop
 		skill, block := SkillText(), AgentsBlock()
 		if loop {
-			skill, block = loopSkillFor(r.rules), LoopAgentsBlock()
+			skill, block = loopSkillFor(r.rules), loopAgentsBlockFor(r.rules)
 		}
 		if r.set[Claude] {
 			r.planOwned(claudeSkillPath(), skill, "")

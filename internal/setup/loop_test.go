@@ -458,7 +458,7 @@ func TestThisRepositoryHasTheTextsOfInit(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		skill, block = loopSkillFor(r), LoopAgentsBlock()
+		skill, block = loopSkillFor(r), loopAgentsBlockFor(r)
 	}
 	for _, p := range []string{claudeSkillPath(), codexSkillPath()} {
 		if readFile(t, root, p) != skill {
@@ -675,26 +675,36 @@ func TestAllowsSort(t *testing.T) {
 // The skill says what holds in its repository (issue 40): with details kept quietly it names the
 // way to make one, and otherwise it does not. Every wording fits the screen.
 func TestLoopSkillFollowsTheSettings(t *testing.T) {
-	quiet := &rules.Rules{Details: rules.DetailsQuiet}
-	if loopSkillFor(quiet) != LoopSkillText() {
-		t.Error("the preset's skill is not that of its settings")
+	preset := &rules.Rules{Details: rules.DetailsQuiet, Changes: rules.ChangesItem}
+	if loopSkillFor(preset) != LoopSkillText() || loopAgentsBlockFor(preset) != LoopAgentsBlock() {
+		t.Error("the preset's texts are not those of its settings")
 	}
-	if loopSkillFor(nil) != loopSkillFor(&rules.Rules{Details: rules.DetailsEntry}) {
-		t.Error("a file that leaves the setting out does not go on as it was")
+	before := &rules.Rules{Details: rules.DetailsEntry, Changes: rules.ChangesOff}
+	if loopSkillFor(nil) != loopSkillFor(before) || loopAgentsBlockFor(nil) != loopAgentsBlockFor(before) {
+		t.Error("a file that leaves the settings out does not go on as it was")
 	}
 	for _, details := range rules.Details {
-		text := loopSkillFor(&rules.Rules{Details: details})
-		if got := strings.Contains(text, "--under"); got != (details == rules.DetailsQuiet) {
-			t.Errorf("%s: the skill names --under: %v", details, got)
-		}
-		_, body, _ := strings.Cut(strings.TrimPrefix(text, "---\n"), "\n---\n\n")
-		lines := strings.Split(strings.TrimSuffix(body, "\n"), "\n")
-		if len(lines) > loopSkillLines {
-			t.Errorf("%s: %d lines", details, len(lines))
-		}
-		for _, l := range lines {
-			if utf8.RuneCountInString(l) > loopSkillColumns {
-				t.Errorf("%s: a line is too wide: %s", details, l)
+		for _, changes := range rules.Changes {
+			r := &rules.Rules{Details: details, Changes: changes}
+			text := loopSkillFor(r)
+			if got := strings.Contains(text, "--under"); got != (details == rules.DetailsQuiet) {
+				t.Errorf("%s: the skill names --under: %v", details, got)
+			}
+			if got := strings.Contains(text, "and its change name"); got != (changes != rules.ChangesOff) {
+				t.Errorf("%s, %s: the skill speaks of the change: %v", details, changes, got)
+			}
+			if n := utf8.RuneCountInString(loopAgentsBlockFor(r)); n > 1200 {
+				t.Errorf("%s: the block has %d characters", changes, n)
+			}
+			_, body, _ := strings.Cut(strings.TrimPrefix(text, "---\n"), "\n---\n\n")
+			lines := strings.Split(strings.TrimSuffix(body, "\n"), "\n")
+			if len(lines) > loopSkillLines {
+				t.Errorf("%s, %s: %d lines", details, changes, len(lines))
+			}
+			for _, l := range lines {
+				if utf8.RuneCountInString(l) > loopSkillColumns {
+					t.Errorf("%s, %s: a line is too wide: %s", details, changes, l)
+				}
 			}
 		}
 	}
@@ -709,7 +719,7 @@ func TestLoopSkillFollowsTheSettings(t *testing.T) {
 		t.Fatal(err)
 	}
 	install(t, Options{Root: dir})
-	if readFile(t, dir, claudeSkillPath()) != loopSkillFor(&rules.Rules{Details: rules.DetailsDrop}) {
+	if readFile(t, dir, claudeSkillPath()) != loopSkillFor(&rules.Rules{Details: rules.DetailsDrop, Changes: rules.ChangesItem}) {
 		t.Error("init did not follow a changed setting")
 	}
 }

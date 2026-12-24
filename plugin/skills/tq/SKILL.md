@@ -12,10 +12,9 @@ its home, or dropped. The next session's brief lists what is still unsorted.
 ## Note it when it turns up
 
 `tq add "TITLE" --why "REASON"` as soon as something worth keeping has no home:
-a follow-up, a decision that was made, a correction, an idea, a question only a
-person can settle. The reason is required, because without it nobody can tell later
-whether the item still matters.
-The steps of the task in hand stay in the session's own to-do tool.
+a follow-up, a decision, a correction, an idea, a question only a person can settle.
+The reason is required, because without it nobody can tell later whether the item still
+matters. The steps of the task in hand stay in the session's own to-do tool.
 
 ## Sort before stopping
 
@@ -32,6 +31,7 @@ item; most that are about the same are worded otherwise, so search the homes as 
 Say in your reply what you dropped (`tq sort --dropped`). What a person decided or asked
 for, only they lower or drop. Do what an answer asks for, such as a commit, or writing the
 item into its home yourself; then `tq sort ID --placed PATH --owner NAME` records where.
+An item holds what its reader needs to act, and it and its change name each other.
 
 ## Choosing a kind
 
