@@ -16,8 +16,9 @@ ask_after = 1     # the Stop hook asks once a session has noted this many new it
 # sorted. `home` says where a sorted item of the kind goes:
 #
 #   github-issues  an issue in this repository, made with `gh`
-#   markdown       an entry added to the file `path` ("file.md" or "file.md#Heading");
-#                  without a path, to the doc that is named when the item is sorted
+#   markdown       a file of its own in the folder `path` ("docs/decisions/"), or an entry
+#                  added to one file ("file.md" or "file.md#Heading"), where two branches that
+#                  both add one clash; without a path, to the doc named when the item is sorted
 #   agent          no adapter yet: the agent puts it in `place` and records where
 #   buffer         nowhere: it stays in the buffer until a person answers it
 #
@@ -46,7 +47,7 @@ look_again = "30d"  # that long after the sort, in the date field "Look again on
 [kinds.decision]
 is = "a choice that was made, with its reason"
 home = "markdown"
-path = "DECISIONS.md#Noted in sessions"
+path = "docs/decisions/"
 lifetime = "kept; replaced only by a newer decision"
 
 [kinds.rule]
