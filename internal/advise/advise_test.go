@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/ostrenkiy/tq/internal/homes"
 	"github.com/ostrenkiy/tq/internal/rules"
 )
 
@@ -19,14 +20,14 @@ func TestMatch(t *testing.T) {
 		"decision": {Poor, Fair, Good, Good},
 		"fact":     {Poor, Fair, Good, Good},
 	} {
-		for i, o := range []Offer{Tracker, Wiki, File, Folder} {
+		for i, o := range []homes.Offer{homes.Tracker, homes.Wiki, homes.File, homes.Folder} {
 			g, why, ok := Match(kind, o)
 			if !ok || g != want[i] || why == "" || strings.Contains(why, "\n") {
 				t.Errorf("%s in %s: %s (%s), want %s", kind, o.Name, g, why, want[i])
 			}
 		}
 	}
-	if _, _, ok := Match("experiment", Tracker); ok {
+	if _, _, ok := Match("experiment", homes.Tracker); ok {
 		t.Error("a kind of the repository's own is judged")
 	}
 }
@@ -86,7 +87,7 @@ func TestLook(t *testing.T) {
 			homes: []string{"docs/tasks.md", "docs/ideas.md", "docs/decisions.md", "files"}},
 	} {
 		t.Run(name, func(t *testing.T) {
-			r := Look(project(t, tc.files), Seen{Remotes: tc.remote, GitHub: tc.gh}, append([]string{"experiment"}, four...))
+			r := Look(project(t, tc.files), Seen{Remotes: tc.remote, Has: func(string) bool { return tc.gh }}, append([]string{"experiment"}, four...))
 			var homes []string
 			for i, a := range r.Advice {
 				homes = append(homes, a.Home)
@@ -111,26 +112,19 @@ func TestLook(t *testing.T) {
 		})
 	}
 	// A file is a poor home for tasks, and that is said.
-	r := Look(t.TempDir(), Seen{}, four)
+	r := Look(t.TempDir(), Seen{Has: func(string) bool { return false }}, four)
 	if a := r.Advice[0]; a.Fit != "poor" || !strings.Contains(a.Why, "nothing there marks it as over") || !strings.Contains(a.Why, "every branch has a list of its own") {
 		t.Errorf("tasks in a file: %+v", a)
 	}
-	r = Look(t.TempDir(), Seen{Remotes: []string{"https://github.com/a/b"}}, four)
+	r = Look(t.TempDir(), Seen{Remotes: []string{"https://github.com/a/b"}, Has: func(string) bool { return false }}, four)
 	if !strings.Contains(r.Advice[0].Why, "gh), which is not on PATH") {
 		t.Errorf("GitHub without gh: %+v", r.Advice[0])
 	}
 }
 
-func TestHosts(t *testing.T) {
-	got := hosts([]string{"git@github.com:a/b", "ssh://git@ssh.github.com:443/a/b", "https://u:p@GitLab.com/x", "work:a/b", "/srv/git/x", `C:\git\x`, "file:///x", "https://evil\x1b.test/", "../up"})
-	if want := []string{"github.com", "gitlab.com"}; !reflect.DeepEqual(got, want) {
-		t.Errorf("hosts %q, want %q", got, want)
-	}
-}
-
 func TestClass(t *testing.T) {
-	for place, want := range map[string]string{"Linear, team Web": Tracker.Name, "Notion": Wiki.Name, "GitHub through the connector": Tracker.Name, "our own thing": ""} {
-		if o, ok := Class(rules.Choice{Home: rules.HomeAgent, Place: place}); o.Name != want || ok != (want != "") {
+	for place, want := range map[string]string{"Linear, team Web": homes.Tracker.Name, "Notion": homes.Wiki.Name, "GitHub through the connector": homes.Tracker.Name, "our own thing": ""} {
+		if o, ok := Class(rules.HomeAgent, place); o.Name != want || ok != (want != "") {
 			t.Errorf("%q is taken for %q", place, o.Name)
 		}
 	}

@@ -13,7 +13,9 @@ import (
 	"github.com/ostrenkiy/tq/internal/advise"
 	"github.com/ostrenkiy/tq/internal/api"
 	"github.com/ostrenkiy/tq/internal/brand"
-	"github.com/ostrenkiy/tq/internal/home/github"
+	"github.com/ostrenkiy/tq/internal/home"
+	"github.com/ostrenkiy/tq/internal/home/run"
+	"github.com/ostrenkiy/tq/internal/homes"
 	"github.com/ostrenkiy/tq/internal/project"
 	"github.com/ostrenkiy/tq/internal/rules"
 )
@@ -33,7 +35,7 @@ func initChoices(c *Context) ([]rules.Choice, error) {
 		kind = strings.ToLower(strings.TrimSpace(kind))
 		if !ok || kind == "" {
 			return nil, api.Errorf(api.CodeUsage, "--home %s does not say which kind goes where", quote(v)).
-				Hint("write it as --home KIND=HOME, such as --home %s", shellQuote("task=Linear, team Web"))
+				Hint("write it as --home KIND=HOME, such as --home %s", shellQuote("task="+homes.Example))
 		}
 		if have[kind] {
 			return nil, api.Errorf(api.CodeUsage, "--home is given twice for the kind %s", quote(kind)).Hint("give one home for each kind")
@@ -121,7 +123,7 @@ func initHomes(c *Context, cfg *project.Config, choices []rules.Choice) ([]rules
 	if len(without) == 0 {
 		return choices, advise.Report{}, nil
 	}
-	report := advise.Look(c.Dir, advise.Seen{Remotes: project.GitRemotes(c.Dir), GitHub: c.app.hasGitHub()}, without)
+	report := advise.Look(c.Dir, advise.Seen{Remotes: project.GitRemotes(c.Dir), Has: c.app.has}, without)
 	open := initOpen(r, choices)
 	if len(open) > 0 && !c.JSON && cfg.Meta.Kind == api.KindPerson && c.app.interactive() {
 		said, err := initDialogue(c, r, report, open)
@@ -133,12 +135,12 @@ func initHomes(c *Context, cfg *project.Config, choices []rules.Choice) ([]rules
 	return choices, report, nil
 }
 
-// hasGitHub reports whether the GitHub command-line program is on PATH.
-func (a *App) hasGitHub() bool {
-	if a.GitHub != nil {
-		return a.GitHub()
+// has reports whether a program that a home works through is on PATH.
+func (a *App) has(program string) bool {
+	if a.Has != nil {
+		return a.Has(program)
 	}
-	return github.Installed()
+	return run.Installed(program)
 }
 
 // interactive reports whether a person can be asked: what they type arrives here, and what
@@ -267,7 +269,7 @@ func initDialogue(c *Context, r *rules.Rules, report advise.Report, open []strin
 		return out, nil
 	}
 
-	say("%s.\nType a to take the advice, or press Enter to decide later.\n", rules.HomeWords)
+	say("%s.\nType a to take the advice, or press Enter to decide later.\n", rules.HomeWords())
 	// ask puts one question about some kinds; read turns a line into their homes.
 	ask := func(kinds []string, words string, read func(string) ([]rules.Choice, *api.Error)) error {
 		for try := 0; try < initTries; try++ {
@@ -379,7 +381,7 @@ func initHomesResult(c *Context, choices []rules.Choice, report advise.Report) *
 			continue
 		}
 		h := api.InitHome{Kind: k.Name, Home: loopGoes(k)}
-		if offer, ok := advise.Class(rules.Choice{Home: k.Home, Path: k.Path, Place: k.Place}); ok {
+		if offer, ok := advise.Class(k.Home, k.Place); ok {
 			if g, why, ok := advise.Match(k.Name, offer); ok && g != advise.Good {
 				h.Note = fmt.Sprintf("%s fit: %s", g, why)
 			}
@@ -444,37 +446,30 @@ func initHomesText(h *api.InitHomes) string {
 		b.WriteString("  All of the advice: " + h.Accept + "\n")
 	}
 	b.WriteString("  Something else: " + h.Choose + ", or --tasks HOME for tasks and ideas and --decisions HOME\n" +
-		"  for decisions and facts. " + rules.HomeWords + "\n")
+		"  for decisions and facts. " + rules.HomeWords() + "\n")
 	return b.String()
 }
 
-// initGitHub says what a person has to do before items can become GitHub issues, as far as
-// that can be told without starting gh.
-func initGitHub(c *Context, choices []rules.Choice) []string {
-	var kinds []string
-	for _, choice := range choices {
-		if choice.Home == rules.HomeGitHub {
-			kinds = append(kinds, choice.Kind)
+// initReady says what a person has to do before the homes that were chosen can take items, as
+// far as that can be told without starting anything.
+func initReady(c *Context, choices []rules.Choice) []string {
+	var out []string
+	for _, h := range homes.All() {
+		if h.Adapter == nil || h.Adapter.Ready == nil {
+			continue
+		}
+		var kinds []string
+		for _, choice := range choices {
+			if choice.Home == h.Adapter.Key {
+				kinds = append(kinds, choice.Kind)
+			}
+		}
+		if len(kinds) > 0 {
+			m := home.Machine{Hosts: homes.Hosts(project.GitRemotes(c.Dir)), Has: c.app.has, RulesFile: brand.RulesFile()}
+			out = append(out, h.Adapter.Ready(m, h.Name+" was chosen for "+strings.Join(kinds, ", "))...)
 		}
 	}
-	if len(kinds) == 0 {
-		return nil
-	}
-	what := "GitHub Issues was chosen for " + strings.Join(kinds, ", ")
-	var out []string
-	switch on, host := advise.OnGitHub(project.GitRemotes(c.Dir)); {
-	case on:
-	case host == "":
-		out = append(out, what+", and no remote of this repository on GitHub was found. Add one, or a send fails and the item stays in the buffer.")
-	default:
-		out = append(out, fmt.Sprintf(
-			"%s, and the Git remote of this repository is on %s. Unless that is a GitHub server that gh is signed in to, a send fails and the item stays in the buffer: then add a remote on GitHub, or change `home` in %s.",
-			what, host, brand.RulesFile()))
-	}
-	if c.app.hasGitHub() {
-		return append(out, what+", which takes a sign-in in gh: `gh auth status` shows whether there is one, and `gh auth login` makes it.")
-	}
-	return append(out, what+", and gh is not on PATH. Install it from https://cli.github.com and sign in with `gh auth login`; until then a send fails and the item stays in the buffer.")
+	return out
 }
 
 // initRecordOnly reports whether a run only records where things go: the repository is set

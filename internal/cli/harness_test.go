@@ -63,6 +63,9 @@ type testCLI struct {
 	// GitHub is whether gh is on PATH, and Interactive whether a person can be asked.
 	GitHub, Interactive bool
 
+	// Real sends to the homes of the list and not to the fakes.
+	Real bool
+
 	// Homes are the homes a repository on the loop sends to, by the name the rules file
 	// gives the kind of home ("github-issues", "markdown"). They are always fakes: no
 	// test of this package writes a doc or starts the GitHub command-line program.
@@ -161,7 +164,7 @@ func (x *testCLI) exec(run func(*App, context.Context) int, args []string) resul
 // app builds the invocation for one command line.
 func (x *testCLI) app(args []string, stdout, stderr io.Writer) *App {
 	host := x.Host
-	return &App{
+	app := &App{
 		Args:   args,
 		Stdin:  strings.NewReader(x.Stdin),
 		Stdout: stdout,
@@ -178,9 +181,13 @@ func (x *testCLI) app(args []string, stdout, stderr io.Writer) *App {
 			return func(k rules.Kind) (home.Home, error) { return x.home(k.Home), nil }
 		},
 		Zone:        x.zone(),
-		GitHub:      func() bool { return x.GitHub },
+		Has:         func(string) bool { return x.GitHub },
 		Interactive: func() bool { return x.Interactive },
 	}
+	if x.Real {
+		app.Homes = nil
+	}
+	return app
 }
 
 // running is a command line that has been started and not yet stopped.

@@ -1090,6 +1090,16 @@ The skill, the plugin and `init`:
     item of the same subject that was listed before says that it was raised.
   - **An older tq refuses a rules file with `undecided` in it**, as it does any home it does not
     know. Everybody who works in a new repository needs this version.
+- **Every home is one entry in one list** (`internal/homes`, issue 24), so that a tool is added
+  quickly once the first users have said what they use (owner, 2026-12-24). Chosen while building:
+  - The list holds the adapters too, and core packages read it. So the GitHub adapter no longer
+    starts `gh` itself: it is handed a runner (`internal/home/run`), which only the command line
+    can make and which runs the declared program alone. The other way, a list of descriptions
+    beside a table of adapters, would have been two places to keep in step.
+  - The settings of a home are read by the names in its entry. Two messages changed with that, both
+    for a file that was refused before too: a kind that is no table is said to be none, where the
+    library's words printed Go types. Of a key spelt twice (`PLACE`, `place`) the exact one counts;
+    before it was either.
 - **The help still lists the tracker's commands.** What becomes of them waits for issue 23.
 - **`tq init --loop` writes the rules file** (since issue 17 a plain `init` in a new repository
   does too), and `init` in a repository that has the file

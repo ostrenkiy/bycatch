@@ -575,7 +575,7 @@ func (l *Loop) failed(ctx context.Context, it buffer.Item, k rules.Kind, e *home
 	if e.Cause == home.Unreachable {
 		out.Hint("send it again later; what was said about it is remembered: %s", brand.Cmd("sort", it.Ref, "--send"))
 	}
-	if k.Home == rules.HomeMarkdown && k.Path == "" && it.To == "" {
+	if a := k.Adapter(); a != nil && a.Open != nil && a.Open(k.Set) != "" && it.To == "" {
 		out.Hint("name the doc it belongs in: %s", brand.Cmd("sort", it.Ref, "--send", "--to", "FILE"))
 	}
 	if len(out.Hints) == 0 {

@@ -28,15 +28,3 @@ func (h *Home) Trace(it home.Item, p home.Pointer) (trace, next string) {
 func (h *Home) Look(_ context.Context, traces []string) []home.Standing {
 	return watch.Look(h.Root, traces)
 }
-
-// Files watches files of the repository at Root that something else than this home wrote. It
-// implements home.Files.
-type Files struct{ Root string }
-
-// Trace implements home.Files.
-func (f Files) Trace(file string) string { return watch.Trace(f.Root, file, "") }
-
-// Look implements home.Files.
-func (f Files) Look(_ context.Context, traces []string) []home.Standing {
-	return watch.Look(f.Root, traces)
-}

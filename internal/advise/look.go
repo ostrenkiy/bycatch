@@ -8,11 +8,12 @@ import (
 	"net/url"
 	"os"
 	"path"
-	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/BurntSushi/toml"
 
+	"github.com/ostrenkiy/tq/internal/homes"
 	"github.com/ostrenkiy/tq/internal/rules"
 )
 
@@ -46,76 +47,42 @@ type Report struct {
 
 // Seen is what the caller found out where this package cannot look.
 type Seen struct {
-	Remotes []string // the addresses of the Git remotes (project.GitRemotes)
-	GitHub  bool     // the GitHub command-line program is on PATH
+	Remotes []string                  // the addresses of the Git remotes (project.GitRemotes)
+	Has     func(program string) bool // whether a program is on PATH
 }
 
-// tool is a tracker or a wiki that can be recognised.
-type tool struct {
-	name  string // as people call it
-	word  string // in the name of a connector, or in the words of an answer
-	hosts []string
-	class *Offer
-	item  string // what an item becomes there
-}
-
-var tools = []tool{
-	{"Linear", "linear", []string{"linear.app"}, &Tracker, "an issue"},
-	{"Jira", "jira", nil, &Tracker, "an issue"},
-	{"Jira", "atlassian", []string{"atlassian.net", "atlassian.com"}, &Tracker, "an issue"},
-	{"GitLab", "gitlab", []string{"gitlab.com"}, &Tracker, "an issue"},
-	{"Asana", "asana", []string{"asana.com"}, &Tracker, "a task"},
-	{"Trello", "trello", []string{"trello.com"}, &Tracker, "a card"},
-	{"ClickUp", "clickup", []string{"clickup.com"}, &Tracker, "a task"},
-	{"Shortcut", "shortcut", []string{"shortcut.com"}, &Tracker, "a story"},
-	{"YouTrack", "youtrack", []string{"youtrack.cloud"}, &Tracker, "an issue"},
-	{"Azure DevOps", "azure-devops", []string{"dev.azure.com"}, &Tracker, "a work item"},
-	{"Notion", "notion", []string{"notion.com", "notion.so"}, &Wiki, "a page"},
-	{"Confluence", "confluence", nil, &Wiki, "a page"},
-}
-
-// Class returns the class of the home that was chosen, when it is known: a tool named in
-// words is known by its name.
-func Class(c rules.Choice) (Offer, bool) {
-	switch c.Home {
-	case rules.HomeGitHub:
-		return Tracker, true
-	case rules.HomeMarkdown:
-		return File, true
-	case rules.HomeAgent:
-		words := words(c.Place)
-		if strings.Contains(words, "-github-") {
-			return Tracker, true
-		}
-		for _, t := range tools {
-			if t.word != "atlassian" && strings.Contains(words, "-"+t.word+"-") {
-				return *t.class, true
-			}
-		}
+// Class returns what the home that was chosen offers, when it is known: a tool named in words
+// is known by its name.
+func Class(home, words string) (homes.Offer, bool) {
+	h, ok := homes.ByKey(home)
+	if home == rules.HomeAgent {
+		h, ok = homes.Named(words)
 	}
-	return Offer{}, false
+	return h.Offer, ok
 }
 
-// words lists the words of a text between hyphens: "-linear-team-web-".
-func words(s string) string {
-	return "-" + strings.Trim(notWord.ReplaceAllString(strings.ToLower(s), "-"), "-") + "-"
-}
-
-var notWord = regexp.MustCompile(`[^a-z0-9]+`)
-
-// candidate is a home that is there, with what it offers.
+// candidate is a home that is there. at is the folder or file that was found.
 type candidate struct {
-	choice rules.Choice // without its kind
-	offer  Offer
+	homes.Home
+	at string
+}
+
+// choice is what choosing the home comes to for a kind.
+func (c candidate) choice(kind string) rules.Choice {
+	if c.Adapter == nil {
+		return rules.Choice{Kind: kind, Home: rules.HomeAgent, Value: c.At(kind, c.at)}
+	}
+	out := rules.Choice{Kind: kind, Home: c.Adapter.Key, Value: c.at}
+	if c.at == "" && c.Adapter.Default != nil {
+		out.Value = c.Adapter.Default(kind)
+	}
+	return out
 }
 
 // Look finds what the project in dir uses, and advises a home for each of the kinds.
 func Look(dir string, seen Seen, kinds []string) Report {
 	r := Report{Found: []Found{}, Advice: []Advice{}}
-	var trackers, wikis []candidate // in the order they are preferred
-	byAgent := func(t tool) candidate {
-		return candidate{rules.Choice{Home: rules.HomeAgent, Place: t.name + ", as " + t.item}, *t.class}
-	}
+	var there []candidate // in the order they are preferred
 
 	// A connector was set up for this project by hand, so it comes before the host of the
 	// repository, which says where the code is and not where the work is tracked.
@@ -124,47 +91,40 @@ func Look(dir string, seen Seen, kinds []string) Report {
 		defer root.Close()
 		known := map[string]bool{}
 		for _, file := range connectorFiles {
-			for _, t := range file.tools(root) {
-				if known[t.name] {
+			for _, h := range file.homes(root) {
+				if known[h.Name] {
 					continue
 				}
-				known[t.name] = true
-				r.Found = append(r.Found, Found{What: "a connector for " + t.name, Where: file.path})
-				if t.class == &Wiki {
-					wikis = append(wikis, byAgent(t))
-				} else {
-					trackers = append(trackers, byAgent(t))
-				}
+				known[h.Name] = true
+				r.Found = append(r.Found, Found{What: "a connector for " + h.Name, Where: file.path})
+				there = append(there, candidate{Home: h})
 			}
 		}
 	}
 
-	github := false
-	for _, host := range hosts(seen.Remotes) {
+	var programs []Found
+	for _, host := range homes.Hosts(seen.Remotes) {
 		r.Found = append(r.Found, Found{What: "a Git remote on " + host})
-		if host == "github.com" {
-			github = true
-			trackers = append(trackers, candidate{rules.Choice{Home: rules.HomeGitHub}, Tracker})
-			continue
-		}
-		for _, t := range tools {
-			if t.name == "GitLab" && strings.Contains(words(host), "-gitlab-") || t.hasHost(host) {
-				trackers = append(trackers, byAgent(t))
+		for _, h := range homes.All() {
+			if h.On(host) {
+				there = append(there, candidate{Home: h})
+				if h.Adapter != nil && h.Adapter.Program != nil && seen.Has(h.Adapter.Program.Name) {
+					programs = append(programs, Found{What: h.Adapter.Program.Called})
+				}
 				break
 			}
 		}
 	}
-	if github && seen.GitHub {
-		r.Found = append(r.Found, Found{What: "the GitHub command-line program (gh)"})
-	}
+	r.Found = append(r.Found, programs...)
+	// Where the work can close an item comes first: what is there for that is a tracker.
+	slices.SortStableFunc(there, func(a, b candidate) int { return int(b.Offer.Ends) - int(a.Offer.Ends) })
 
 	files := map[string]candidate{}
 	if root != nil {
 		for _, kind := range []string{"task", "idea", "decision"} {
-			c, at, ok := ownFile(root, kind)
-			if ok {
+			if c, ok := ownFile(root, kind); ok {
 				files[kind] = c
-				r.Found = append(r.Found, Found{What: at})
+				r.Found = append(r.Found, Found{What: c.at})
 			}
 		}
 	}
@@ -176,69 +136,54 @@ func Look(dir string, seen Seen, kinds []string) Report {
 		var best Advice
 		bestGrade := Poor - 1
 		consider := func(c candidate) {
-			g, why, _ := Match(kind, c.offer)
+			g, why, _ := Match(kind, c.Offer)
 			if g <= bestGrade {
 				return // of two that are as good, the first
 			}
-			if c.choice.Home == rules.HomeGitHub && !seen.GitHub {
-				why += "; it takes the GitHub command-line program (gh), which is not on PATH"
+			if a := c.Adapter; a != nil && a.Program != nil && !seen.Has(a.Program.Name) {
+				why += "; it takes " + a.Program.Called + ", which is not on PATH"
 			}
-			c.choice.Kind = kind
-			best, bestGrade = Advice{Kind: kind, Home: c.choice.Answer(), Fit: g.String(), Why: why, Choice: c.choice}, g
+			choice := c.choice(kind)
+			if a := c.Adapter; a != nil && a.Open != nil && choice.Value == "" {
+				if open := a.Open(nil); open != "" {
+					why = open + ": " + why
+				}
+			}
+			best, bestGrade = Advice{Kind: kind, Home: choice.Answer(), Fit: g.String(), Why: why, Choice: choice}, g
 		}
 		// What the project has made for the kind is preferred to what tq would make.
 		if c, ok := files[kind]; ok {
 			consider(c)
 		}
-		for _, c := range append(append([]candidate{}, trackers...), wikis...) {
-			// A tool that suits the kind badly is no better than a file, which tq writes itself.
-			if g, _, _ := Match(kind, c.offer); g > Poor {
+		for _, c := range there {
+			// A tool that suits the kind badly is no better than what every project has.
+			if g, _, _ := Match(kind, c.Offer); g > Poor {
 				consider(c)
 			}
 		}
-		fallback, _ := rules.ParseChoice("", kind, "files")
-		consider(candidate{fallback, File})
-		if kind == "fact" && best.Choice.Home == rules.HomeMarkdown {
-			best.Why = "in the doc on its subject, named when it is sorted: " + best.Why
+		for _, h := range homes.All() {
+			if h.Always {
+				consider(candidate{Home: h})
+			}
 		}
 		r.Advice = append(r.Advice, best)
 	}
 	return r
 }
 
-func (t tool) hasHost(host string) bool {
-	for _, h := range t.hosts {
-		if host == h || strings.HasSuffix(host, "."+h) {
-			return true
-		}
-	}
-	return false
-}
-
-// ownFiles are the names under which projects keep items of a kind, as they are looked for.
-// A name with a slash at its end is a folder with one file for each.
-var ownFiles = map[string][]string{
-	"task":     {"docs/tasks.md", "TASKS.md", "TODO.md"},
-	"idea":     {"docs/ideas.md", "IDEAS.md"},
-	"decision": {"docs/adr/", "docs/adrs/", "docs/decisions/", "docs/architecture/decisions/", "doc/adr/", "adr/", "docs/decisions.md", "DECISIONS.md"},
-}
-
 // ownFile finds the file or the folder in which the project keeps items of a kind.
-func ownFile(root *os.Root, kind string) (candidate, string, bool) {
-	for _, name := range ownFiles[kind] {
-		clean, folder := strings.CutSuffix(name, "/")
-		// The name is taken from the directory: a file system that ignores case would
-		// answer to either spelling.
-		real, isDir := entry(root, clean)
-		switch {
-		case real == "" || isDir != folder:
-		case folder:
-			return candidate{rules.Choice{Home: rules.HomeAgent, Place: real + ", one file for each " + kind}, Folder}, real, true
-		default:
-			return candidate{rules.Choice{Home: rules.HomeMarkdown, Path: real}, File}, real, true
+func ownFile(root *os.Root, kind string) (candidate, bool) {
+	for _, h := range homes.All() {
+		for _, name := range h.Files[kind] {
+			clean, folder := strings.CutSuffix(name, "/")
+			// The name is taken from the directory: a file system that ignores case would
+			// answer to either spelling.
+			if real, isDir := entry(root, clean); real != "" && isDir == folder {
+				return candidate{Home: h, at: real}, true
+			}
 		}
 	}
-	return candidate{}, "", false
+	return candidate{}, false
 }
 
 // entry finds a name below the root whatever its case, and returns it as looked for, with
@@ -290,9 +235,9 @@ var connectorFiles = []connectorFile{
 	{path: ".codex/config.toml", keys: []string{"mcp_servers"}, toml: true},
 }
 
-// tools returns the known tools that the file has a connector for. Of a connector only its
+// homes returns the known homes that the file has a connector for. Of a connector only its
 // name and the host of its address are looked at; the rest, which can hold keys, is not kept.
-func (f connectorFile) tools(root *os.Root) []tool {
+func (f connectorFile) homes(root *os.Root) []homes.Home {
 	data, ok := read(root, f.path)
 	if !ok || f.toml && len(data) > maxTOML {
 		return nil
@@ -326,19 +271,27 @@ func (f connectorFile) tools(root *os.Root) []tool {
 			}
 		}
 	}
-	var out []tool
-	for _, t := range tools { // in the order of the table, whatever that of the file
+	var out []homes.Home
+	seen := map[string]bool{}
+	add := func(h homes.Home) {
+		if !seen[h.Name] {
+			seen[h.Name] = true
+			out = append(out, h)
+		}
+	}
+	for _, h := range homes.All() { // in the order of the list, whatever that of the file
 		for name, c := range servers {
 			host := ""
 			if u, err := url.Parse(c.URL); err == nil {
 				host = strings.ToLower(u.Hostname())
 			}
-			if strings.Contains(words(name), "-"+t.word+"-") || t.hasHost(host) {
-				out = append(out, t)
-				if t.word == "atlassian" { // one connector for both of its tools
-					out = append(out, tool{name: "Confluence", class: &Wiki, item: "a page"})
+			if h.Connects(name, host) {
+				add(h)
+				for _, other := range homes.All() { // one connector can lead to two homes
+					if other.Connects(name, host) {
+						add(other)
+					}
 				}
-				break
 			}
 		}
 	}
@@ -361,47 +314,4 @@ func read(root *os.Root, name string) ([]byte, bool) {
 	}
 	data, err := io.ReadAll(io.LimitReader(f, maxFile+1))
 	return data, err == nil && len(data) <= maxFile
-}
-
-var hostName = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$`)
-
-// hosts returns the hosts of Git addresses, each once. An address can hold a password, so
-// nothing else of it is used. A name without a dot is an alias of somebody's own ssh
-// settings and says nothing.
-func hosts(remotes []string) []string {
-	var out []string
-	seen := map[string]bool{}
-	for _, r := range remotes {
-		host := ""
-		if strings.Contains(r, "://") {
-			if u, err := url.Parse(r); err == nil && u.Scheme != "file" {
-				host = u.Hostname()
-			}
-		} else if at, _, ok := strings.Cut(r, ":"); ok && !strings.ContainsAny(at, `/\`) {
-			host = at[strings.LastIndex(at, "@")+1:] // git@host:owner/name
-		}
-		switch host = strings.ToLower(host); host {
-		case "ssh.github.com", "www.github.com":
-			host = "github.com"
-		}
-		if len(host) <= 100 && hostName.MatchString(host) && !seen[host] {
-			seen[host] = true
-			out = append(out, host)
-		}
-	}
-	return out
-}
-
-// OnGitHub says whether one of the remotes is on github.com, and names the host of the first
-// one that is known.
-func OnGitHub(remotes []string) (on bool, host string) {
-	for _, h := range hosts(remotes) {
-		if h == "github.com" {
-			return true, h
-		}
-		if host == "" {
-			host = h
-		}
-	}
-	return false, host
 }

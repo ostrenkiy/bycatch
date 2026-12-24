@@ -620,8 +620,9 @@ func TestATypedIssueHoldsToTheContract(t *testing.T) {
 		}
 	}
 	hometest.Run(t, hometest.Subject{
-		New:  start("ok"),
-		Item: idea,
+		Together: Adapter.Together,
+		New:      start("ok"),
+		Item:     idea,
 		Read: func(t *testing.T, h home.Home, p home.Pointer) string {
 			is := worlds[h].at(p)
 			return is.title + "\n" + is.body
@@ -879,7 +880,7 @@ func TestWhatTheRepositoryLacksIsRefusedFirst(t *testing.T) {
 				t.Errorf("gh was told %d times to make the issue", n)
 			}
 			// Once the repository has it, the same item becomes one issue.
-			*w.home = Home{Dir: w.home.Dir, bin: w.home.bin, Type: "Idea", LookAgain: 30}
+			*w.home = Home{Dir: w.home.Dir, Run: w.home.Run, bin: w.home.bin, Type: "Idea", LookAgain: 30}
 			w.set(func(*repository) {})
 			if _, err := w.home.Send(ctx, idea()); err != nil {
 				t.Fatal(err)

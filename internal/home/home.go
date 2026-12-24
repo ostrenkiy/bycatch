@@ -24,9 +24,8 @@
 //   - A home makes no judgement about the item beyond its shape. Which kind goes to
 //     which home is the rules file's to say, not the adapter's.
 //
-// Adapters live in packages below this one. This package and the Markdown adapter start
-// no process and reach no network; the GitHub adapter is the one package of the binary
-// that starts a process.
+// Adapters live in packages below this one. Neither this package nor an adapter starts a process
+// or opens a connection: an adapter that works through a program is handed a Runner (adapter.go).
 package home
 
 import (
