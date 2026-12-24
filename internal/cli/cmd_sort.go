@@ -270,7 +270,22 @@ func sortResultText(res loop.Result, answered, kindOnly, undone bool) string {
 		}
 		return text + "\n" + sortNext(res.Next)
 	}
-	return "+ " + it.Ref + " " + loopLeft(it) + "\n" + sortNext(res.Next)
+	return "+ " + it.Ref + " " + loopLeft(it) + "\n" + sortNext(res.Next) + sortLinkText(res.Link)
+}
+
+// sortLinkText says how the change that settles an item and the item name each other.
+func sortLinkText(l *home.Link) string {
+	switch {
+	case l == nil:
+		return ""
+	case l.Change == "":
+		return "  the change that settles it ends the entry in the same commit, so each shows the other\n"
+	}
+	text := "  the change that settles it says \"" + flat(l.Change) + "\", in its commit message and in " + l.Where + "\n"
+	if l.Itself {
+		return text + "  the item then shows the change by itself; if it does not, add the address of the change to it\n"
+	}
+	return text + "  then add the address of the change to the item, in one line\n"
 }
 
 // sortNext is the second line of an answer, where there is more to do.
@@ -334,9 +349,9 @@ func sortShow(c *Context, l *loop.Loop, id int64) error {
 	}
 	similar := l.Similar(c.Context(), it)
 	if c.JSON {
-		return c.PrintJSON(loop.Result{Item: it, Already: !it.Open(), Similar: similar})
+		return c.PrintJSON(loop.Result{Item: it, Already: !it.Open(), Similar: similar, Link: l.Link(it)})
 	}
-	c.Printf("%s", sortItemText(l, it)+sortSimilarText(similar))
+	c.Printf("%s", sortItemText(l, it)+sortLinkText(l.Link(it))+sortSimilarText(similar))
 	return nil
 }
 

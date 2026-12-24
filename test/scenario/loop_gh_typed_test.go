@@ -60,7 +60,7 @@ func TestLoopAnIdeaGetsItsTypeAndItsDay(t *testing.T) {
 	ideas("type = \"Idea\"\nlook_again = \"30d\"\n")
 	sent := a.Run("sort", id, "--send").OK()
 	issues := made()
-	if len(issues) != 1 || sent.Stdout != "+ "+id+" sent to "+issues[0].URL+"\n" {
+	if len(issues) != 1 || !strings.HasPrefix(sent.Stdout, "+ "+id+" sent to "+issues[0].URL+"\n") {
 		t.Fatalf("the issues %+v were made, and --send prints\n%s", issues, sent.Stdout)
 	}
 	var got map[string]any

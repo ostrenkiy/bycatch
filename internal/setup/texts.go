@@ -32,6 +32,7 @@ type textData struct {
 	Skill     string // the skill's name and directory
 	RulesFile string // the rules file of the loop
 	Details   string // what becomes of a small detail, by the rules file
+	Changes   string // which changes name an item, by the rules file
 	Begin     string // markers of the AGENTS.md block
 	End       string
 
@@ -52,6 +53,7 @@ func baseData() textData {
 		Skill:     brand.SkillName(),
 		RulesFile: brand.RulesFile(),
 		Details:   rules.DetailsQuiet,
+		Changes:   rules.ChangesItem,
 		Begin:     brand.MarkerBegin(),
 		End:       brand.MarkerEnd(),
 	}
@@ -93,13 +95,20 @@ func LoopSkillText() string { return render("skill-loop.md.tmpl", baseData()) }
 
 // loopSkillFor is the skill file of a repository with rules of its own. With nil, for rules
 // that cannot be read, it is that of a file that leaves every setting out.
-func loopSkillFor(r *rules.Rules) string {
+func loopSkillFor(r *rules.Rules) string { return render("skill-loop.md.tmpl", dataFor(r)) }
+
+// loopAgentsBlockFor is the block for a repository with rules of its own, as loopSkillFor.
+func loopAgentsBlockFor(r *rules.Rules) string {
+	return strings.TrimRight(render("agents-loop.md.tmpl", dataFor(r)), "\n")
+}
+
+func dataFor(r *rules.Rules) textData {
 	d := baseData()
-	d.Details = rules.DefaultDetails
+	d.Details, d.Changes = rules.DefaultDetails, rules.DefaultChanges
 	if r != nil {
-		d.Details = r.Details
+		d.Details, d.Changes = r.Details, r.Changes
 	}
-	return render("skill-loop.md.tmpl", d)
+	return d
 }
 
 // RulesFileText is the rules file init writes for a repository that goes on the loop.

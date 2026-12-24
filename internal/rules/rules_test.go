@@ -53,6 +53,9 @@ func TestPresetIsTheEightKinds(t *testing.T) {
 	if r.Details != DetailsQuiet {
 		t.Errorf("a new repository keeps details %q, want quietly", r.Details)
 	}
+	if r.Changes != ChangesItem {
+		t.Errorf("in a new repository changes name an item %q, want when the work has one", r.Changes)
+	}
 	if len(Preset()) > MaxFileBytes*5/8 {
 		t.Errorf("the preset is %d bytes; a repository needs room to add to it under the limit of %d", len(Preset()), MaxFileBytes)
 	}
@@ -357,5 +360,21 @@ func TestWhatBecomesOfDetails(t *testing.T) {
 		if _, err := Parse("[weight]\n"+bad+"\n"+kind, "rules"); err == nil {
 			t.Errorf("%s was taken", bad)
 		}
+	}
+}
+
+// Which changes name an item is one value too (issue 38), and a file without it stays silent.
+func TestWhichChangesNameAnItem(t *testing.T) {
+	const kind = "[kinds.task]\nhome = \"agent\"\n"
+	if r, err := Parse(kind, "rules"); err != nil || r.Changes != ChangesOff {
+		t.Errorf("without the setting: %+v, %v", r, err)
+	}
+	for _, want := range Changes {
+		if r, err := Parse("[links]\nchanges = \""+want+"\"\n"+kind, "rules"); err != nil || r.Changes != want {
+			t.Errorf("%s: %+v, %v", want, r, err)
+		}
+	}
+	if _, err := Parse("[links]\nchanges = \"never\"\n"+kind, "rules"); err == nil {
+		t.Error("changes = never was taken")
 	}
 }

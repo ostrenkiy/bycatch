@@ -16,6 +16,11 @@ ask_after = 1     # the Stop hook asks once a session has noted this many new it
 [weight]
 details = "quiet"
 
+# A change and its item name each other. "item": when the work has one. "always": every change
+# has an item. "off": nothing is said about it.
+[links]
+changes = "item"
+
 # The kinds of item. An item has exactly one, given when it is noted or when it is
 # sorted. `home` says where a sorted item of the kind goes:
 #

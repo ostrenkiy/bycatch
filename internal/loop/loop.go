@@ -220,6 +220,10 @@ type Result struct {
 	Detail bool   `json:"detail,omitempty"`
 	Under  string `json:"under,omitempty"`
 
+	// Link is how the item and the change that settles it name each other (links.go). It is
+	// empty but there for work in a file of the repository.
+	Link *home.Link `json:"link,omitempty"`
+
 	// Similar is what homes hold already, for an item that is looked at (similar.go).
 	Similar *Similar `json:"similar,omitempty"`
 }
@@ -537,7 +541,7 @@ func (l *Loop) Send(ctx context.Context, id int64, a SendArgs) (Result, error) {
 		return Result{}, api.Errorf(api.CodeInternal, "%s went to %s, and the buffer could not record that: %v", it.Ref, pointer, err).
 			Hint("do not send it again: record where it went with %s", brand.Cmd("sort", it.Ref, "--placed", string(pointer)))
 	}
-	return Result{Item: sorted, Next: next}, nil
+	return Result{Item: sorted, Next: next, Link: l.link(sorted)}, nil
 }
 
 // failed records a send that failed and returns the error a caller reads. The item
@@ -606,7 +610,7 @@ func (l *Loop) Placed(ctx context.Context, id int64, where string, a SendArgs) (
 	if err != nil {
 		return Result{}, changedSince(err)
 	}
-	return Result{Item: sorted}, nil
+	return Result{Item: sorted, Link: l.link(sorted)}, nil
 }
 
 // pointer checks the address that an agent records.

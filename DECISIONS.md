@@ -1208,6 +1208,23 @@ one setting chooses. What follows was chosen while building:
   are not looked for either, and the answer names GitHub as a place to search.
 - **The bound on the preset's size went from 4 to 5 KiB**, of the 8 that a rules file may have.
 
+An item and its change name each other (issue 38, 2026-12-24). The owner leaned to linking a change only
+when the work has an item, with a setting. Chosen while building:
+
+- **The key is `changes` under `[links]`**, with `item`, `always` and `off`. As with the weights, only the
+  preset switches it on, and this repository waits for the end of the trial.
+- **The form is read off the address and not off a setting.** Any tool can be a home, and its address is
+  all that tq has of an item there. A server under a name of its own is recognised too, because the
+  path is looked at and not the host. A wrong guess costs one line that a tracker does not react to.
+- **tq says that the tracker shows the change "by itself; if it does not, add the address".** Linear and Jira do
+  it only where somebody has connected them, and tq cannot see that.
+- **For Jira the key stands alone and in the title**, as its documentation shows it. It does not say whether a
+  key behind another word counts, nor that the description does. For Linear the title is one of the places.
+- **That a message to a person names an item by number and title** (owner, 2026-12-15) stands in the
+  same place of the skill and comes with the same setting, so this repository's copy stays as it is
+  until the trial is over.
+- **`always` is said and not checked.** A check needs the source control provider, which can wait.
+
 The inbox on a server (step 2 of `docs/shared-inbox-plan.md`, 2026-12-24), chosen while building:
 
 - **`tq serve` shares the inbox only with `--inbox`** (owner, 2026-12-24). It was built without a

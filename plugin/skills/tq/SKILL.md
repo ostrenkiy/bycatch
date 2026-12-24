@@ -12,16 +12,14 @@ its home, or dropped. The next session's brief lists what is still unsorted.
 ## Note it when it turns up
 
 `tq add "TITLE" --why "REASON"` as soon as something worth keeping has no home:
-a follow-up, a decision that was made, a correction, an idea, a question only a
-person can settle. The reason is required, because without it nobody can tell later
-whether the item still matters.
-The steps of the task in hand stay in the session's own to-do tool.
+a follow-up, a decision, a correction, an idea, a question only a person can settle.
+The reason is required, because without it nobody can tell later whether the item still
+matters. The steps of the task in hand stay in the session's own to-do tool.
 
 ## Sort before stopping
 
 The harness asks once, at the end of a turn. `tq sort ID` shows entries worded like an
 item; most that are about the same are worded otherwise, so search the homes as well:
-
 - `tq sort ID --done` when doing it took less than writing it up.
 - `tq sort ID --send --kind KIND --owner NAME` if somebody would act or decide differently
   because of it. The owner is the person who answers for it, usually whoever asked for it.
@@ -32,6 +30,8 @@ item; most that are about the same are worded otherwise, so search the homes as 
 Say in your reply what you dropped (`tq sort --dropped`). What a person decided or asked
 for, only they lower or drop. Do what an answer asks for, such as a commit, or writing the
 item into its home yourself; then `tq sort ID --placed PATH --owner NAME` records where.
+An item holds what its reader needs to act, and it and its change name each other. In a
+message to a person, name it by number and title: nobody knows the numbers by heart.
 
 ## Choosing a kind
 
