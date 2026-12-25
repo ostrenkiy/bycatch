@@ -9,13 +9,15 @@ import (
 
 	"github.com/ostrenkiy/bycatch/internal/api"
 	"github.com/ostrenkiy/bycatch/internal/brand"
+	"github.com/ostrenkiy/bycatch/internal/buffer"
 )
 
 func init() {
 	register(&Command{
-		Name:    "show",
-		Summary: "the full brief for one task, within a token budget",
-		Help:    showHelp,
+		Name:     "show",
+		Summary:  "one note or task in full",
+		Help:     showHelp,
+		LoopHelp: showLoopHelp,
 		Flags: func(f *pflag.FlagSet) {
 			f.Int("max-tokens", 0, "")
 			f.String("notes", "", "")
@@ -47,7 +49,21 @@ examples:
   {cmd} show Q-7
 `
 
+const showLoopHelp = `usage: {cmd} show B-n
+
+Shows one leftover in full, and which entries at its home are worded like it:
+the same as {cmd} sort B-n. It changes nothing.
+
+examples:
+  {cmd} show B-12
+`
+
 func runShow(c *Context) error {
+	if a := c.Args(); !a.More() || !api.LooksLikeID(c.pos[c.next]) {
+		if cfg, err := c.Config(); err == nil && hasRules(cfg) {
+			return showLeftover(c)
+		}
+	}
 	args := api.ShowArgs{
 		ID:        c.Args().AnyID(),
 		MaxTokens: c.Count("max-tokens"),
@@ -72,6 +88,36 @@ func runShow(c *Context) error {
 		c.Printf("%s", showLesson(c.Now(), *res.Lesson))
 	}
 	return nil
+}
+
+// showLeftover is `sort B-n` under the name that an agent tries first. A harness lets `show` run
+// without a prompt, since it only reads.
+func showLeftover(c *Context) error {
+	for _, name := range []string{"max-tokens", "notes"} {
+		if c.Has(name) {
+			return usagef("--%s is about a task in the tracker of %s, and a leftover is always shown whole", name, brand.Title)
+		}
+	}
+	a := c.Args()
+	if !a.More() {
+		return usagef("missing id").Hint("the ids of leftovers look like B-12; %s lists them", brand.Cmd("sort"))
+	}
+	word := a.take()
+	id, err := buffer.ParseRef(word)
+	if err != nil {
+		return sortNoID(word)
+	}
+	if err := c.Err(); err != nil {
+		return err
+	}
+	l, err := c.Loop()
+	if err != nil {
+		return err
+	}
+	if l == nil {
+		return loopOff(c)
+	}
+	return sortShow(c, l, id)
 }
 
 // showNotes reads --notes: a number of notes, or "all", which travels as -1 and exempts

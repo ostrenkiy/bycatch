@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -173,5 +174,44 @@ func TestShowErrors(t *testing.T) {
 	r := x.run("show", "T-999")
 	if want := "error: there is no task T-999\n  try: " + brand.Cmd("ready") + "\n"; r.Code != api.ExitNotFound || r.Stdout != "" || r.Stderr != want {
 		t.Errorf("exit %d, stdout %q, stderr %q", r.Code, r.Stdout, r.Stderr)
+	}
+}
+
+// `show B-1` is `sort B-1`: an agent tries it first, and it runs without a prompt (issue 198).
+func TestShowLeftover(t *testing.T) {
+	x := sortCLI(t)
+	sortOK(t, x, "add", "Refunds can pay twice", "--why", "refund() never looks at the order", "--kind", "task")
+	want := sortOK(t, x, "sort", "B-1")
+	for _, word := range []string{"B-1", "b1", "1"} {
+		if got := sortOK(t, x, "show", word); got != want || !strings.Contains(got, "never looks at the order") {
+			t.Errorf("show %s:\n%s\nsort B-1:\n%s", word, got, want)
+		}
+	}
+	if got := sortOK(t, x, "show", "B-1", "--json"); got != sortOK(t, x, "sort", "B-1", "--json") {
+		t.Errorf("--json differs:\n%s", got)
+	}
+	if again := sortOK(t, x, "sort", "B-1"); again != want {
+		t.Errorf("showing it changed it:\n%s", again)
+	}
+	sortFails(t, x, api.ExitUsage, "missing id", "show")
+	sortFails(t, x, api.ExitUsage, "is not the id of a leftover", "show", "refunds")
+	sortFails(t, x, api.ExitUsage, "always shown whole", "show", "B-1", "--notes", "all")
+	sortFails(t, x, api.ExitNotFound, "B-9", "show", "B-9")
+
+	// Where the tracker is used, nothing changes.
+	if r := newTestCLI(t).run("show", "B-1"); r.Code != api.ExitUsage || !strings.Contains(r.Stderr, `"B-1" is not an id`) {
+		t.Errorf("exit %d, %s", r.Code, r.Stderr)
+	}
+}
+
+// After `setup` a repository has no file of ours, and its notes are shown all the same.
+func TestShowLeftoverWithoutAFileInTheRepository(t *testing.T) {
+	x, _ := newSetupCLI(t)
+	x.Interactive, x.Host.Terminal = false, false
+	sortOK(t, x, "setup", "--tasks", "Linear, team Web")
+	readFixInitRepo(t, x)
+	sortOK(t, x, "add", "Refunds can pay twice", "--why", "refund() never looks", "--kind", "task")
+	if got := sortOK(t, x, "show", "B-1"); got != sortOK(t, x, "sort", "B-1") {
+		t.Errorf("show B-1:\n%s", got)
 	}
 }
