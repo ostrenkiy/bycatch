@@ -96,58 +96,23 @@ const (
 // Advice is what the agent that prepared an item recommends, read from the start of its reason:
 // "Keep: …" or "Leave out: …". It is empty where the reason begins in another way.
 func Advice(why string) string {
-	advice, _, _ := opening(why)
-	return advice
-}
-
-// serious is how the reason of a serious note begins. It is a word of the reason and no field, so
-// it survives on every server and in every inbox.
-const serious = "serious"
-
-// MarkSerious is a reason that says the note is serious: something is lost or damaged, open to
-// people it is not for, or wrong without anybody noticing. How well that works, and why nothing
-// wider is meant: docs/decisions/2026-12-25-twenty-notes-are-in-view-and-the-rest-sleep.md
-func MarkSerious(why string) string {
-	if Serious(why) || strings.TrimSpace(why) == "" {
-		return why
+	first, _, found := strings.Cut(why, ":")
+	if !found {
+		return ""
 	}
-	return "Serious: " + strings.TrimSpace(why)
-}
-
-// Serious reports whether a reason says that.
-func Serious(why string) bool {
-	_, is, _ := opening(why)
-	return is
-}
-
-// opening reads the words that a reason begins with: an advice and the mark, in either order.
-func opening(why string) (advice string, isSerious bool, reason string) {
-	for {
-		first, rest, found := strings.Cut(why, ":")
-		word := strings.ToLower(strings.Join(strings.Fields(first), " "))
-		switch {
-		case !found:
-			return advice, isSerious, why
-		case word == serious && !isSerious:
-			isSerious = true
-		case (word == AdviceKeep || word == AdviceDrop) && advice == "":
-			advice = word
-		default:
-			return advice, isSerious, why
-		}
-		why = strings.TrimSpace(rest)
+	switch word := strings.ToLower(strings.Join(strings.Fields(first), " ")); word {
+	case AdviceKeep, AdviceDrop:
+		return word
 	}
+	return ""
 }
 
 // withoutAdvice is the reason as it goes home. The advice is for the person who says yes or no, and
-// says nothing to somebody who reads the entry later. That it is serious does.
+// says nothing to somebody who reads the entry later.
 func withoutAdvice(why string) string {
-	advice, isSerious, reason := opening(why)
-	switch {
-	case advice == "":
+	if Advice(why) == "" {
 		return why
-	case isSerious:
-		return MarkSerious(reason)
 	}
-	return reason
+	_, reason, _ := strings.Cut(why, ":")
+	return strings.TrimSpace(reason)
 }

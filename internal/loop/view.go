@@ -29,14 +29,9 @@ func (l *Loop) InView(s State, keep ...string) State {
 			}
 		}
 	}
-	slices.SortStableFunc(others, l.sooner(s))
+	slices.SortStableFunc(others, l.sooner)
 	for _, e := range others[:min(len(others), max(0, l.Rules.InView-len(shown)))] {
 		shown[e.ID] = true
-	}
-	for _, e := range others {
-		if !shown[e.ID] && Serious(e.Why) {
-			s.SeriousAsleep++
-		}
 	}
 	// The lists of the caller are left as they are.
 	only := func(list []Entry) []Entry {
@@ -67,43 +62,17 @@ func (l *Loop) awake(e Entry) bool {
 		e.Session != "" && e.Session == l.Who.Session
 }
 
-// seriousFirst is how many serious notes stand above the newest ones. Without a limit those that
-// were solved long ago fill the list, because nobody told Bycatch.
-const seriousFirst = 10
-
-// sooner orders the lists of a state: what stays in view, then the newest serious notes, then the
-// newest others, and last what an agent advised to leave out.
-func (l *Loop) sooner(s State) func(a, b Entry) int {
-	newest := func(a, b Entry) int {
-		return cmp.Or(b.NotedAt.Compare(a.NotedAt), cmp.Compare(b.ID, a.ID))
-	}
-	var marked []Entry
-	for _, list := range [][]Entry{s.Unsorted, s.Waiting, s.Proposed} {
-		for _, e := range list {
-			if Serious(e.Why) && !l.awake(e) {
-				marked = append(marked, e)
-			}
-		}
-	}
-	slices.SortFunc(marked, newest)
-	most := seriousFirst
-	if l.Rules.InView > 0 {
-		most = min(most, (l.Rules.InView+1)/2)
-	}
-	top := map[int64]bool{}
-	for _, e := range marked[:min(len(marked), most)] {
-		top[e.ID] = true
-	}
+// sooner orders the items of a state: what stays in view, then the newest, and last what an agent
+// advised to leave out.
+func (l *Loop) sooner(a, b Entry) int {
 	rank := func(e Entry) int {
 		switch {
 		case l.awake(e):
 			return 0
-		case top[e.ID]:
-			return 1
 		case Advice(e.Why) == AdviceDrop:
-			return 3
+			return 2
 		}
-		return 2
+		return 1
 	}
-	return func(a, b Entry) int { return cmp.Or(cmp.Compare(rank(a), rank(b)), newest(a, b)) }
+	return cmp.Or(cmp.Compare(rank(a), rank(b)), b.NotedAt.Compare(a.NotedAt), cmp.Compare(b.ID, a.ID))
 }

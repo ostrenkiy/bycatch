@@ -5,8 +5,9 @@ description: Explains how this repository keeps what a session leaves behind fro
 
 # Bycatch: note a leftover, sort it before stopping
 
-A session ends and its context goes with it. Notes stay: the buffer has to drain, each is
-done, sent to its home, or dropped. The next session's brief lists what is still unsorted.
+A session ends and its context goes with it. What it found and did not finish goes into a
+buffer outside the working tree, and the buffer has to drain: each item is done, sent to
+its home, or dropped. The next session's brief lists what is still unsorted.
 
 ## Note it when it turns up
 
@@ -14,7 +15,6 @@ done, sent to its home, or dropped. The next session's brief lists what is still
 a follow-up, a decision, a correction, an idea, a question only a person can settle.
 The reason is required, because without it nobody can tell later whether the item still
 matters. The steps of the task in hand stay in the session's own to-do tool.
-Only for lost data, an opening for strangers or wrong results: `bycatch add --serious`.
 
 ## Sort before stopping
 

@@ -48,10 +48,9 @@ type overview struct {
 
 	Drafts []loop.Entry `json:"drafts"` // of the night shift: to look at, or not done and why
 
-	Unsorted int  `json:"unsorted"`                 // the drafts are not in it
-	Asleep   int  `json:"asleep,omitempty"`         // older notes, which are in none of the lists
-	Serious  int  `json:"serious_asleep,omitempty"` // of these
-	Clean    bool `json:"clean_up,omitempty"`       // so many sleep that a clean-up is worth it
+	Unsorted int  `json:"unsorted"`           // the drafts are not in it
+	Asleep   int  `json:"asleep,omitempty"`   // older notes, which are in none of the lists
+	Clean    bool `json:"clean_up,omitempty"` // so many sleep that a clean-up is worth it
 	Unsent   int  `json:"unsent,omitempty"`
 
 	Read    []string `json:"read"`               // the places, in words
@@ -96,7 +95,7 @@ func runOverview(c *Context) error {
 	state = loopInView(l, cfg, state)
 	o := overview{At: c.Now().UTC(), Proposed: state.Proposed, Questions: state.Waiting, Ready: []home.Entry{},
 		Decide: []home.Told{}, Due: []home.Told{}, Next: []home.Told{}, Active: []home.Told{}, Open: []home.Told{},
-		Drafts: []loop.Entry{}, Unsorted: len(state.Unsorted), Asleep: state.Asleep, Serious: state.SeriousAsleep, Clean: l.AsleepDue(state.Asleep), Unsent: state.Unsent, Read: []string{overviewInbox(cfg)}}
+		Drafts: []loop.Entry{}, Unsorted: len(state.Unsorted), Asleep: state.Asleep, Clean: l.AsleepDue(state.Asleep), Unsent: state.Unsent, Read: []string{overviewInbox(cfg)}}
 	for _, e := range state.Unsorted {
 		if e.Shift == buffer.NightDraft || e.Shift == buffer.NightFailed {
 			o.Drafts = append(o.Drafts, e)
@@ -339,7 +338,7 @@ func overviewText(o overview, limit int) string {
 		}
 	}
 	if o.Asleep > 0 {
-		b.WriteString(loopAsleep(loop.State{Asleep: o.Asleep, SeriousAsleep: o.Serious}) + "\n")
+		b.WriteString(loopAsleep(o.Asleep) + "\n")
 		if o.Clean {
 			b.WriteString("  tell the person that number, and that they can say \"clean up\": " + brand.Cmd("groom") + " says how, and there inbox is the part\n")
 		}

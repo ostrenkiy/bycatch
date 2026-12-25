@@ -33,16 +33,16 @@ the first 20, 24% of the first 40. With the oldest first it was 10% of the first
 
 **What this says.** The order does most of the work, and no number is clearly best. 20 hides clearly less than 10 in a small inbox
 and is still short enough to read. **What it does not solve:** in a full inbox most important notes are asleep with
-any of these numbers, and a short list looks like a tidy inbox. The owner agreed the same day to three things against that:
+any of these numbers, and a short list looks like a tidy inbox. The owner agreed the same day to three things against that.
+Two of them are in:
 
-1. **An agent marks a serious note, and it stays on top.** Serious is lost or damaged data, something open to people it is not for, or a result
-   that is wrong and nobody notices. Ten at most stand above the newest notes.
-2. **Every list says how many notes sleep,** and how many of them are serious.
-3. **With 20 asleep, the agent tells the person** that they can say "clean up": on two days, and then not for 14 days.
+1. **Every list says how many notes sleep.**
+2. **With 20 asleep, the agent tells the person** that they can say "clean up": on two days, and then not for 14 days.
    The inbox remembers when, not the computer: a cloud session is a new machine each time. It is written as a record of a closed session, because
    those are there already and a field of its own would need a new inbox format on every server.
 
-**Why the mark is narrow.** The same inboxes with 300 notes, 14 of them important, 20 in view:
+**The third was a mark for serious notes, and it failed its test.** With it an agent marked lost or damaged data, something open to people it
+is not for, or a wrong result that nobody notices, and ten such notes at most stood above the newest. Simulated with 300 notes, 14 of them important:
 
 | Important ones marked / others marked by mistake | Important ones in view | Good ones among the first five |
 | --- | --- | --- |
@@ -51,13 +51,22 @@ any of these numbers, and a short list looks like a tidy inbox. The owner agreed
 | 80% / 20% | 5.0 | 3.1 |
 | 30% / 18% | 2.5 | 2.9 |
 
-One Claude judged 90 public tasks without seeing how the maintainers rate them. "Important" in a wide sense found 9 of the 30 that they
-call high and marked 11 of the 60 others, 18%: worse than no mark. The narrow meaning marked 2 of the 60, and only 3 of the 30. So the mark is no
-measure of importance. It is for the few notes that must not be lost, and the clean-up is for the rest. Without the limit
-of ten, solved notes that are marked stay on top: at 2,000 notes only 70% of the list was still true, against 92% without a mark.
+So it helps only if hardly anything else is marked. Fixed before the test: at least 6 in 10 serious notes marked, and at most 1 in 20 others. Nine
+sessions of Claude Code (Sonnet 5.6) then worked in made-up projects with known faults, and nobody told them about the mark but Bycatch itself:
 
-The mark is a word at the start of the reason, so nothing changes for an inbox on an older server. It is no priority for tasks: those stay
-with the tracker. **Not known yet:** how many serious notes real agents mark.
+| | Serious ones marked | Others marked | Arguable ones marked, counted for neither |
+| --- | --- | --- | --- |
+| 3 reviews of 24 files | 12 of 13 | 4 of 32 | 5 of 12 |
+| 6 small jobs in one file | 3 of 6 | 0 of 5 | |
+| Together | 15 of 19 | 4 of 37 (11%) | 5 of 12 |
+
+Too many others were marked, so the mark is not in. Two things to know before somebody tries again. Three of the four mistakes were the same fault, text
+put into HTML unescaped, which the list of faults made beforehand did not call serious and which many would. Counted the other way the rest is 1 of 34. But then
+the test needs a better list, not a kinder reading of this one. And in the small jobs, which are closer to everyday work, a password in the log was
+marked only in two of four sessions. One Claude made the list and read the notes of the small jobs.
+
+A wide mark for "important" is no way out: on 90 public tasks, judged without seeing how the maintainers rate them, it found 9 of the 30 that they call high
+and marked 11 of the 60 others.
 
 **Not chosen:** deleting after 30 days, which lost almost half of the important notes. Of the 935 public tasks that were solved later,
 373 had been quiet for more than a year. Joining notes by their words, which joined 175 wrong pairs among 300 notes. The most

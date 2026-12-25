@@ -732,7 +732,7 @@ also accepted before it. Every command takes `--json` and `--help`. List command
 | `check` | `[--report]` |
 | `init` | `[--project NAME] [--only claude\|codex\|project] [--no-allow] [--join] [--loop] [--tracker] [--home KIND=HOME]… [--tasks HOME] [--decisions HOME] [--ask-first KINDS] [--remove]` |
 | `prime` | `[--limit N] [--max-tokens N] [--overview [--from -]] [--mine [--told]] [--caught [--since DURATION]]` |
-| `add` | `TITLE [--why TEXT] [--done-when TEXT]… [--priority 0-3] [--parent T] [--blocks T]… [--blocked-by T]… [--label L]… [--path P]… [--keyword K]… [--for PERSON] [--while T] [--new] [--dup-of T] [--related T]… [--kind K] [--serious] [--noticed DAY [--session ID]]` |
+| `add` | `TITLE [--why TEXT] [--done-when TEXT]… [--priority 0-3] [--parent T] [--blocks T]… [--blocked-by T]… [--label L]… [--path P]… [--keyword K]… [--for PERSON] [--while T] [--new] [--dup-of T] [--related T]… [--kind K] [--noticed DAY [--session ID]]` |
 | `sort` | `[B...] [--show \| --done \| --drop \| --send \| --under PLACE \| --placed PATH [--detail] \| --answer TEXT \| --undo] [--dropped] [--kind K] [--owner NAME] [--to DOC] [--part-of PLACE] [--done-when TEXT] [--date DAY]` |
 | `claim` | `T \| --next [--label L]… [--ttl DURATION] [--self-check] [--max-tokens N]` |
 | `show` | `ID [--max-tokens N] [--notes N\|all]`; on the loop `B...`, the same as `sort B...` |
@@ -2099,9 +2099,9 @@ is known, not what the agent wrote into it.
 
 ### `bycatch add` and `bycatch sort`
 
-`add` takes a title and `--why`, both needed, and `--kind`, `--done-when`, `--path`, `--serious`, `--noticed` and `--session`. The flags that
+`add` takes a title and `--why`, both needed, and `--kind`, `--done-when`, `--path`, `--noticed` and `--session`. The flags that
 describe a task of the tracker are a `usage` error, and no duplicate check runs. Off the loop
-`--kind`, `--serious`, `--noticed` and `--session` are refused.
+`--kind`, `--noticed` and `--session` are refused.
 
 A title that ends in a question mark and has no kind gets one hint, as text and as `hints` with
 `--json`: if only a person can settle it, `bycatch sort B-n --kind question` says so. The kind in the
@@ -2201,10 +2201,7 @@ The brief, `sort` (with `--json` as `asleep`), the overview and the panel all go
 
 - Always in view, and counted first: what a person answered or approved and is not carried out yet, what failed
   or came back, what the night shift has to do with, the clean-up that was prepared, and what the session itself noted.
-- Then the serious ones, the newest ten at most, and half of a shorter list. `add --serious` marks a note, and is only for lost or damaged data,
-  something open to people it is not for, or a result that is wrong and nobody notices. The mark is the word "Serious:" at the start of the reason, so the format of the
-  inbox and older servers know nothing of it. Serious ones that sleep are counted apart, and come up when one above them is settled.
-- Then the newest others. An item that was put to a person with the advice "Leave out" comes after all others.
+- Then the newest. An item that was put to a person with the advice "Leave out" comes after all others.
 - Nothing about an item changes when it falls asleep, and nothing is deleted. `sort --all` lists every item, `sort ID` works on each,
   `prime --caught` counts them, and the note that fits a file is looked for among all.
 - A person's `sort all --yes` is for the prepared ones in view, because they were not shown the others.

@@ -5,11 +5,14 @@ description: {{if .Computer}}Keeps what a session leaves behind from piling up, 
 
 # {{.Title}}: note a leftover, sort it before stopping
 
-{{if and (eq .Details "entry") (eq .Changes "off")}}A session ends and its context goes with it. Notes stay: the buffer has to drain, each is
-done, sent to its home, or dropped. The next session's brief lists what is still unsorted.
+{{if and (eq .Details "entry") (eq .Changes "off")}}A session ends and its context goes with it. What it found and did not finish is
+lost, or piles up in files that later sessions read as truth. So a leftover goes into
+a buffer outside the working tree, and the buffer has to drain: each item is done,
+sent to its home, or dropped. The next session's brief lists what is still unsorted.
 
-{{else}}A session ends and its context goes with it. Notes stay: the buffer has to drain, each is
-done, sent to its home, or dropped. The next session's brief lists what is still unsorted.
+{{else}}A session ends and its context goes with it. What it found and did not finish goes into a
+buffer outside the working tree, and the buffer has to drain: each item is done, sent to
+its home, or dropped. The next session's brief lists what is still unsorted.
 
 {{end}}## Note it when it turns up
 
@@ -18,12 +21,10 @@ done, sent to its home, or dropped. The next session's brief lists what is still
 person can settle. The reason is required, because without it nobody can tell later
 whether the item still matters.
 {{template "boundary" .}}.
-Only for lost data, an opening for strangers or wrong results: `{{.Name}} add --serious`.
 
 {{else}}a follow-up, a decision, a correction, an idea, a question only a person can settle.
 The reason is required, because without it nobody can tell later whether the item still
 matters. {{template "boundary" .}}.
-Only for lost data, an opening for strangers or wrong results: `{{.Name}} add --serious`.
 
 {{end}}## Sort before stopping
 

@@ -10,9 +10,7 @@ sleep: they ask for nothing, nothing is deleted, `bycatch sort --all` lists them
 answered or approved stays in view. `in_view = 40` under `[buffer]` in the rules file changes the number, and 0 shows all. `bycatch sort --json` shows
 the same notes and counts the others as `asleep`; add `--all` for every one.
 
-**What is serious stays on top.** `bycatch add --serious` is for lost data, an opening for strangers, or a result that is wrong and nobody notices. Up to
-ten such notes stand above the newest, and the list says how many more of them sleep. When 20 or more notes sleep, your agent tells you once in a while
-that you can say "clean up".
+When 20 or more notes sleep, your agent tells you once in a while that you can say "clean up".
 
 - A server of your own refuses an address that sends more than 6,000 requests or 30 wrong keys in ten minutes. A note
   that is refused waits on the computer and is sent later.

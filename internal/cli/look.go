@@ -154,9 +154,6 @@ func (k *look) list(l *loop.Loop, s loop.State) {
 	}
 	if s.Asleep > 0 {
 		k.put(styleQuiet, fmt.Sprintf("   %d asleep", s.Asleep))
-		if s.SeriousAsleep > 0 {
-			k.put("", fmt.Sprintf(", %d of them serious", s.SeriousAsleep))
-		}
 	}
 	k.put("", "\n\n")
 

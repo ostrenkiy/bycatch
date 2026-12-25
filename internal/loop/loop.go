@@ -90,9 +90,6 @@ type State struct {
 	// State itself leaves none out.
 	Asleep int `json:"asleep,omitempty"`
 
-	// SeriousAsleep is how many of those are serious.
-	SeriousAsleep int `json:"serious_asleep,omitempty"`
-
 	Stale           int   `json:"stale"`             // how many of Unsorted are past the age limit
 	AgeLimitSeconds int64 `json:"age_limit_seconds"` // the limit
 
@@ -144,7 +141,7 @@ func (l *Loop) state(items []buffer.Item) State {
 	}
 	s.Undecided = l.undecidedIn(s.Unsorted)
 	s.ByAgent = l.byAgent(s.Unsorted)
-	sooner := l.sooner(s)
+	sooner := l.sooner
 	for _, list := range [][]Entry{s.Unsorted, s.Waiting, s.Proposed} {
 		slices.SortStableFunc(list, sooner)
 	}
