@@ -14,6 +14,7 @@ built: `internal/connector`, `internal/account/app.go` and `internal/account/web
   marked as able to destroy, since a no drops a note.
 - **A yes is to what was shown.** An app gets the id of a note together with a fingerprint of its text, its home and
   its owner. If an agent changed any of it in the meantime, the answer is refused and the note has to be shown again.
+  A note that waits for a yes is shown in full; only the reasons of the others are cut.
 - **A yes with words is no yes.** "Yes, but only on phones" goes to the agent as an answer, and it prepares the note anew.
 - **What came through an app says so:** "approved by ann, with the key of the app Claude". No other key can take
   such a name. The limit: a model in the app sends the yes, so a wrong or tricked model can send one that nobody gave. That is why the

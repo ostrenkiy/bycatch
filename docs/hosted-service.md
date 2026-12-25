@@ -4,8 +4,8 @@ For whoever runs the one service that everybody shares
 ([why it is built like this](decisions/2026-12-25-one-service-for-everybody-with-a-space-for-each-person.md)). For a
 server of your own you need none of this: [One inbox for several computers](shared-inbox.md).
 
-**State on 25 December 2026:** the scripts are rehearsed on throwaway machines, also with accounts, and no machine is
-rented. How the service itself works, from inviting somebody to its limits: [service.md](service.md).
+**State on 26 December 2026:** the scripts are rehearsed on throwaway machines, with accounts and the published v0.6.0, and no
+machine is rented. How the service itself works, from inviting somebody to its limits: [service.md](service.md).
 
 ## What runs where
 
@@ -49,16 +49,22 @@ that sends them runs as another user, `bycatch-send`, and cannot read a note.
 
    It can be run again at any time, for a changed setting or a new version of these scripts. It never replaces the
    program: updates do that.
-6. Put the secrets into their files in `/etc/bycatch`, one line each, and never into a conversation:
+6. Put the secrets into their files in `/etc/bycatch`, one line each, and never into a conversation. For all but `copy-login` run
+
+   ```sh
+   ssh -t root@MACHINE bycatch-secrets
+   ```
+
+   It asks for one after the other, shows none, and starts the service. It can be run again; Enter alone leaves a secret as it is.
+   `copy-login` is a file already: `scp` it to `/etc/bycatch/`.
 
    | File | What |
    | --- | --- |
    | `service.toml` | `github_id` and `github_secret` of the sign-in ([service.md](service.md)). The addresses are there already. Until both are in, the service does not start |
    | `copy-login` | the file of this name that step 2 made: `KEYID:KEY` of the key that can only add |
-   | `watch-key` | a key for the watcher, made on the account page like one for a cloud session. It writes one note into a project named `watch`. An account that has nothing else is best, because a key opens the whole space of its account |
+   | `watch-key` | a key for the watcher, made on the account page like one for a cloud session. It writes one note into a project named `watch`. The account of whoever runs the machine will do: root there can read every note anyway |
    | `heartbeat` | the address of the heartbeat |
 
-   Then `systemctl restart bycatch`.
 7. Look: `systemctl start bycatch-copy bycatch-watch`, then
    `journalctl -u bycatch-copy -u bycatch-send -u bycatch-watch`. Then stop the
    service for ten minutes and see that the watcher writes to you.
@@ -128,6 +134,26 @@ On 25 December 2026, on three throwaway Ubuntu 24.04 machines on one computer, w
 **With accounts,** on two more machines: 20 people with 400 notes in 40 inboxes. After an approved update and after a restore on an empty
 machine every inbox held exactly the notes of its person, and the keys from before still worked. A test in `release` lets a version with
 another format fail after the switch: accounts and spaces went back together.
+
+**With v0.6.0 as it was published,** on 26 December, on two more: from a machine with the packages to a waiting service in 6
+seconds, and a restore on the second in 12 with the setup. `bycatch login`, `move` and `logout` worked over https through Caddy.
+
+## What was attacked
+
+On 26 December 2026, before any machine was reachable, with two made-up accounts over https and by reading the code:
+
+- **The notes of somebody else:** their key, their app, their ids and paths that lead out of a space opened nothing.
+- **The wrong door:** a cookie at the address for programs, a key at the pages, the token of an app where a key belongs.
+- **The browser:** every form sent from another site, false states and codes, redirects to another address.
+- **Lies about who calls:** a false `Host` or `X-Forwarded-For` changed neither the limits nor the log.
+- **Floods from one address:** 2,000 wrong keys, 400 slow connections, bodies of 5 MB. A right key worked meanwhile, and the
+  program stayed at 23 MB. A flood from many addresses has to end at the provider of the machine.
+- **From inside the machine:** the server's user cannot read the login of the storage, the key of the watcher or what waits to
+  be sent, and the sender cannot read a note.
+
+Two things were changed. Caddy's address for changing settings is off, because every program on the machine could use it. And a
+note that waits for a yes is shown to an app in full, since a yes is to the whole text; v0.6.0 still cuts a reason after 700
+characters.
 
 **Not tried:** a rented machine, real certificates for two names, Backblaze and Better Stack themselves, a full disk, ARM, a restart of
 the machine for security updates, and signing in with the real GitHub. A rented machine is slower than this one.

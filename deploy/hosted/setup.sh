@@ -106,7 +106,12 @@ UNIT
 
 # Two names, two local ports. The program sees which one a request came to, and need not trust the
 # name a caller sends. Caddy says in X-Forwarded-For who called, and passes on no such line of theirs.
+# Its own address for changing settings is off: every program here could use it, the server too.
 cat >/etc/caddy/Caddyfile.new <<CADDY
+{
+	admin off
+}
+
 $api_name {
 	${tls:+tls $tls}
 	reverse_proxy 127.0.0.1:7878 {
@@ -129,6 +134,7 @@ install -m 755 "$here/copy.sh" /usr/local/sbin/bycatch-copy
 install -m 755 "$here/send.sh" /usr/local/sbin/bycatch-send
 install -m 755 "$here/watch.sh" /usr/local/sbin/bycatch-watch
 install -m 755 "$here/approve.sh" /usr/local/sbin/bycatch-approve
+install -m 755 "$here/secrets.sh" /usr/local/sbin/bycatch-secrets
 cmp -s "$1" /etc/bycatch/service.conf || install -m 644 "$1" /etc/bycatch/service.conf
 # The sign-in. What GitHub gave is put in by hand (docs/service.md); the addresses are ours.
 if [ ! -e /etc/bycatch/service.toml ]; then
