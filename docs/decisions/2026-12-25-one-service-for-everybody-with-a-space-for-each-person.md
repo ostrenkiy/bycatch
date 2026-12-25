@@ -4,10 +4,10 @@
 
 ostrenkiy decided on 25 December 2026 that the hosted Bycatch is one service. The owner and the friends use the
 same server and the same version, each with a sign-in of their own. This replaces the plan of two servers, one for
-the owner and one for friends. Running a server of one's own stays possible, with the same program. Nothing is
-rented before the owner has seen this design.
+the owner and one for friends. Running a server of one's own stays possible, with the same program.
 
-Chosen by Claude, not yet confirmed:
+The rest was drawn up by Claude. ostrenkiy saw it the same day as a page in simple words, with its cost and its risks,
+and chose to have it built as drawn:
 
 ## Parts
 
