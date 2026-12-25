@@ -2,9 +2,9 @@ package scenario
 
 // The installer, through the built binary.
 //
-// SPEC, "Done when" 5: "`bycatch init` sets up a fresh repo for Claude Code and for Codex, is
-// safe to run twice, and `bycatch init --remove` undoes it." And 9: "The skill is under about
-// 60 lines and holds no roles, no required step sequences and no emphasis words."
+// `bycatch init` sets up a fresh repository for Claude Code and for Codex, is safe to run
+// twice, and `bycatch init --remove` undoes it. The skill is short and holds no roles, no
+// required step sequences and no emphasis words.
 // DESIGN section 9 says what exactly `init` writes; the table there is what these tests
 // hold the binary to.
 //
@@ -35,6 +35,7 @@ import (
 	"github.com/ostrenkiy/bycatch/internal/api"
 	"github.com/ostrenkiy/bycatch/internal/bintest"
 	"github.com/ostrenkiy/bycatch/internal/brand"
+	"github.com/ostrenkiy/bycatch/internal/loop"
 	"github.com/ostrenkiy/bycatch/internal/project"
 )
 
@@ -48,7 +49,7 @@ type initBed struct {
 	root string // everything below lives here
 	repo string // the repository `init` is run in
 	home string // the home directory of every process; init must leave it alone
-	data string // where the stores go; it does not exist until init makes it
+	data string // where the inboxes go; it does not exist until init makes it
 	// env is the whole environment of a process, before anything says who is calling:
 	// what a hook process has.
 	env map[string]string
@@ -67,7 +68,7 @@ func (r initRun) String() string {
 }
 
 // initNewBed makes the repository with `git init`, in a directory named name: the
-// backlog's name derives from it. The binary is on PATH under its own name, as a harness
+// inbox's name derives from it. The binary is on PATH under its own name, as a harness
 // finds it when it runs a hook.
 func initNewBed(t *testing.T, name string) *initBed {
 	t.Helper()
@@ -172,12 +173,10 @@ func (b *initBed) ok(args ...string) initRun {
 	return r
 }
 
-// init runs `init --tracker --json` with more flags and returns its typed result. The
-// table of DESIGN section 9, which these tests hold init to, is that of a repository that
-// uses the tracker; TestInitGivesANewRepositoryTheInbox is about the other one.
+// init runs `init --json` with more flags and returns its typed result.
 func (b *initBed) init(flags ...string) api.InitResult {
 	b.t.Helper()
-	r := b.ok(append([]string{"init", "--tracker", "--json"}, flags...)...)
+	r := b.ok(append([]string{"init", "--json"}, flags...)...)
 	var res api.InitResult
 	if err := convStrict(r.stdout, &res); err != nil {
 		b.t.Fatalf("%v\n%s", err, r)
@@ -258,6 +257,13 @@ func initSnapshot(t *testing.T, root string) initTree {
 
 func (b *initBed) tree() initTree { b.t.Helper(); return initSnapshot(b.t, b.repo) }
 
+// undone is what `init --remove` leaves different from the tree before init, but for the
+// rules file: that holds the repository's own choices, stays, and is deleted by hand.
+func (b *initBed) undone(before initTree) []string {
+	b.t.Helper()
+	return slices.DeleteFunc(initChanges(before, b.tree()), func(c string) bool { return c == "new: "+brand.RulesFile() })
+}
+
 // initChanges lists what differs between two trees, one line each; none means the trees
 // are the same byte for byte.
 func initChanges(before, after initTree) []string {
@@ -323,9 +329,11 @@ func initSorted(lists ...[]string) []string {
 }
 
 // initEveryday are the commands DESIGN section 9 lets run without a prompt: "Commands:
-// `prime`, `add`, `claim`, `show`, `note`, `update`, `done`, `reopen`, `cancel`, `ask`,
-// `answer`, `ready`, `groom`, `homes`, `query`."
-var initEveryday = []string{"prime", "add", "claim", "show", "note", "update", "done", "reopen", "cancel", "ask", "answer", "ready", "groom", "homes", "query", "check"}
+// `prime`, `add`, `show`, `groom`, `homes`, `check`." initSort are the forms of `sort` that send nothing.
+var (
+	initEveryday = []string{"prime", "add", "show", "groom", "homes", "check"}
+	initSort     = []string{"sort --help", "sort --show", "sort --ask", "sort --done", "sort --drop"}
+)
 
 // initHook is one command hook of a settings file.
 type initHook struct {
@@ -381,8 +389,8 @@ func initHookCommand(event, harness string) string {
 	return fmt.Sprintf("command -v %[1]s >/dev/null 2>&1 && %[1]s hook %[2]s --harness %[3]s || true", brand.Name, event, harness)
 }
 
-// checkHooks holds the two hooks of one settings file to the design: the exact
-// command text, and "Timeouts: 10 s for session start; 5 s (Claude Code) and 3 s (Codex)
+// checkHooks holds the hooks of one settings file to the design: the exact
+// command text, and "Timeouts: 10 s for session start and stop; 5 s (Claude Code) and 3 s (Codex)
 // for session end."
 func (b *initBed) checkHooks(rel, harness string, endTimeout int) {
 	b.t.Helper()
@@ -393,6 +401,7 @@ func (b *initBed) checkHooks(rel, harness string, endTimeout int) {
 		timeout int
 	}{
 		{"SessionStart", initHookCommand("session-start", harness), 10},
+		{"Stop", initHookCommand("stop", harness), 10},
 		{"SessionEnd", initHookCommand("session-end", harness), endTimeout},
 	} {
 		got := f.ours(want.event)
@@ -410,7 +419,7 @@ func (b *initBed) checkHooks(rel, harness string, endTimeout int) {
 // init
 // ---------------------------------------------------------------------------------------
 
-// TestInitSetsUpAFreshRepository: SPEC "Done when" 5, "`bycatch init` sets up a fresh repo
+// TestInitSetsUpAFreshRepository: "`bycatch init` sets up a fresh repo
 // for Claude Code and for Codex". DESIGN section 9, "What `bycatch init` writes": the table of
 // seven paths, and under it "`init` is idempotent …, writes through a temporary file and
 // rename, creates the data directory, and never writes user-level or global files."
@@ -422,16 +431,16 @@ func TestInitSetsUpAFreshRepository(t *testing.T) {
 	// DESIGN 2: "`init` writes `project = "<directory name>-<4 random hex digits>"`
 	// unless `--project NAME` is given".
 	if !regexp.MustCompile(`^webshop-[0-9a-f]{4}$`).MatchString(res.Project) {
-		t.Errorf("the backlog is named after the directory and four hex digits, got %q", res.Project)
+		t.Errorf("the project is named after the directory and four hex digits, got %q", res.Project)
 	}
 	if res.Root != b.repo {
 		t.Errorf("init reports the root %q, want %q", res.Root, b.repo)
 	}
 
-	// The seven paths of the table, and nothing else: no other file appears, none that
+	// The paths of the table, and nothing else: no other file appears, none that
 	// was there changes, and the repository's own .git gets the mark alone.
 	after := b.tree()
-	want := initSorted([]string{brand.ProjectFile()}, initClaudeSet(), initCodexSet())
+	want := initSorted([]string{brand.ProjectFile(), brand.RulesFile()}, initClaudeSet(), initCodexSet())
 	if got := initNewFiles(before, after); !slices.Equal(got, want) {
 		t.Errorf("init created\n  %q\nDESIGN section 9 lists\n  %q", got, want)
 	}
@@ -457,9 +466,9 @@ func TestInitSetsUpAFreshRepository(t *testing.T) {
 	if b.read(initSkillClaude()) != b.read(initSkillCodex()) {
 		t.Errorf("%s and %s differ; DESIGN: \"the same skill text\"", initSkillClaude(), initSkillCodex())
 	}
-	// `.claude/settings.json` | merged: `SessionStart` and `SessionEnd` command hooks;
+	// `.claude/settings.json` | merged: `SessionStart`, `Stop` and `SessionEnd` command hooks;
 	// `permissions.allow` gets the everyday-command rules; `sandbox.filesystem.allowWrite`
-	// gets this project's store directory.
+	// gets this project's directory.
 	b.checkHooks(initSettings, "claude-code", 5)
 	claude := b.settings(initSettings)
 	if len(claude.Permissions.Allow) == 0 || len(claude.Sandbox.Filesystem.AllowWrite) == 0 {
@@ -476,7 +485,7 @@ func TestInitSetsUpAFreshRepository(t *testing.T) {
 	if rules := b.read(initRules()); !strings.Contains(rules, `decision="allow"`) || !strings.Contains(rules, "prefix_rule(") {
 		t.Errorf("%s holds no prefix rule that allows:\n%s", initRules(), rules)
 	}
-	// `AGENTS.md` | a block of about ten lines between the markers: what the backlog is,
+	// `AGENTS.md` | a block of about ten lines between the markers: what the inbox is,
 	// a line asking for `bycatch prime` when no state block is in context, a pointer to the skill.
 	agents := b.read(initAgents)
 	_, rest, opened := strings.Cut(agents, brand.MarkerBegin()+"\n")
@@ -524,7 +533,7 @@ func TestInitSetsUpAFreshRepository(t *testing.T) {
 	}
 }
 
-// TestInitTwiceChangesNoByte: SPEC "Done when" 5, "is safe to run twice". DESIGN section
+// TestInitTwiceChangesNoByte: "is safe to run twice". DESIGN section
 // 9: "`init` is idempotent (a second run reports every path as unchanged and changes no
 // byte)".
 func TestInitTwiceChangesNoByte(t *testing.T) {
@@ -558,7 +567,7 @@ func TestInitTwiceChangesNoByte(t *testing.T) {
 	}
 }
 
-// TestInitRemoveUndoesIt: SPEC "Done when" 5, "`bycatch init --remove` undoes it." In a fresh
+// TestInitRemoveUndoesIt: "`bycatch init --remove` undoes it." In a fresh
 // repository that means: the tree is byte for byte what it was before init, the
 // directories init made included.
 func TestInitRemoveUndoesIt(t *testing.T) {
@@ -576,7 +585,7 @@ func TestInitRemoveUndoesIt(t *testing.T) {
 	if err := convStrict(r.stdout, &res); err != nil {
 		t.Fatalf("%v\n%s", err, r)
 	}
-	if changes := initChanges(before, b.tree()); len(changes) > 0 {
+	if changes := b.undone(before); len(changes) > 0 {
 		t.Errorf("after init and init --remove the repository is not what it was:\n  %s", strings.Join(changes, "\n  "))
 	}
 	for _, p := range initSorted([]string{brand.ProjectFile()}, initClaudeSet(), initCodexSet()) {
@@ -591,7 +600,7 @@ func TestInitRemoveUndoesIt(t *testing.T) {
 	// And the whole of it again: set up, removed, the same tree.
 	b.init()
 	b.ok("init", "--remove")
-	if changes := initChanges(before, b.tree()); len(changes) > 0 {
+	if changes := b.undone(before); len(changes) > 0 {
 		t.Errorf("a second round of init and init --remove left:\n  %s", strings.Join(changes, "\n  "))
 	}
 }
@@ -726,7 +735,7 @@ func TestInitKeepsWhatTheRepositoryHad(t *testing.T) {
 
 	// Undone.
 	b.ok("init", "--remove")
-	if changes := initChanges(before, b.tree()); len(changes) > 0 {
+	if changes := b.undone(before); len(changes) > 0 {
 		t.Errorf("after init and init --remove the repository is not what it was:\n  %s", strings.Join(changes, "\n  "))
 		for _, rel := range []string{initSettings, initCodexHooks, initAgents} {
 			if b.has(rel) && b.read(rel) != own[rel] {
@@ -743,7 +752,7 @@ func TestInitKeepsWhatTheRepositoryHad(t *testing.T) {
 // content with entries of its own comes back byte for byte, and an empty list or
 // object that stood on one of init's paths before init is not kept. A settings file
 // that held nothing else is then gone, and the .claude directory with it when that is
-// empty. SPEC "Done when" 5: "`bycatch init --remove` undoes it"; this test states how far.
+// empty. `bycatch init --remove` undoes what init did; this test states how far.
 func TestInitRemoveKeepsEmptyListsTheRepositoryHad(t *testing.T) {
 	const gone = "(the file is gone)"
 	for name, tt := range map[string]struct{ settings, after string }{
@@ -782,7 +791,7 @@ func TestInitRemoveKeepsEmptyListsTheRepositoryHad(t *testing.T) {
 			want := tt.after
 			if want == "" {
 				want = tt.settings
-				if changes := initChanges(before, b.tree()); len(changes) > 0 {
+				if changes := b.undone(before); len(changes) > 0 {
 					t.Errorf("after init and init --remove the repository is not what it was:\n  %s", strings.Join(changes, "\n  "))
 				}
 			}
@@ -812,7 +821,7 @@ func TestInitOnlyOneHarness(t *testing.T) {
 			// Alone: its files and the project file, and none of the other harness's.
 			b.init("--only", harness)
 			alone := b.tree()
-			want := initSorted([]string{brand.ProjectFile()}, sets[harness])
+			want := initSorted([]string{brand.ProjectFile(), brand.RulesFile()}, sets[harness])
 			if got := initNewFiles(before, alone); !slices.Equal(got, want) {
 				t.Errorf("init --only %s created\n  %q\nwant\n  %q", harness, got, want)
 			}
@@ -825,12 +834,12 @@ func TestInitOnlyOneHarness(t *testing.T) {
 				t.Errorf("after init --only %s a first command fails:\n%s", harness, r)
 			}
 			b.ok("init", "--remove", "--only", harness)
-			if changes := initChanges(before, b.tree()); len(changes) > 0 {
+			if changes := b.undone(before); len(changes) > 0 {
 				t.Errorf("after init --only %[1]s and init --remove --only %[1]s the repository is not what it was:\n  %s", harness, strings.Join(changes, "\n  "))
 			}
 
 			// Out of both: the other harness keeps every byte of its setup, and the
-			// backlog it works on.
+			// inbox it works with.
 			full := b.init()
 			both := b.tree()
 			b.ok("init", "--remove", "--only", harness)
@@ -845,14 +854,13 @@ func TestInitOnlyOneHarness(t *testing.T) {
 					t.Errorf("init --remove --only %s touched %s, which the %s setup uses: %q, was %q", harness, p, other[harness], left[p], both[p])
 				}
 			}
-			var state api.PrimeResult
-			r := b.ok("prime", "--json")
-			if err := convStrict(r.stdout, &state); err != nil || state.Project != full.Project {
-				t.Errorf("with %s removed, a command still reaches the backlog %q; got %q (%v)", harness, full.Project, state.Project, err)
+			b.ok("add", "Cache the price list", "--why", "It is read on every page.")
+			if _, err := os.Stat(filepath.Join(b.data, full.Project, project.InboxFile)); err != nil {
+				t.Errorf("with %s removed, a command still reaches the inbox of %s: %v", harness, full.Project, err)
 			}
 			// Then the other one too, and nothing is left.
 			b.ok("init", "--remove", "--only", other[harness])
-			if changes := initChanges(before, b.tree()); len(changes) > 0 {
+			if changes := b.undone(before); len(changes) > 0 {
 				t.Errorf("with both harnesses removed one after the other the repository is not what it was:\n  %s", strings.Join(changes, "\n  "))
 			}
 		})
@@ -861,13 +869,13 @@ func TestInitOnlyOneHarness(t *testing.T) {
 
 // TestInitOnlyProject: DESIGN section 7, "`init` | `[--project NAME] [--only
 // claude|codex|project] [--no-allow] [--remove]`", and section 9: "`--only project`
-// writes the project file alone, for people who installed the plugin and want no project
+// writes the project file and the rules file alone, for people who installed the plugin and want no project
 // hooks beside it."
 func TestInitOnlyProject(t *testing.T) {
 	b := initNewBed(t, "webshop")
 	before := b.tree()
 
-	r := b.run("init", "--tracker", "--only", "project", "--json")
+	r := b.run("init", "--only", "project", "--json")
 	if r.code != api.ExitOK {
 		t.Fatalf("init --only project is the third form DESIGN gives --only:\n%s", r)
 	}
@@ -875,14 +883,13 @@ func TestInitOnlyProject(t *testing.T) {
 	if err := convStrict(r.stdout, &res); err != nil {
 		t.Fatalf("%v\n%s", err, r)
 	}
-	if got := initNewFiles(before, b.tree()); !slices.Equal(got, []string{brand.ProjectFile()}) {
-		t.Errorf("init --only project created %q; it writes the project file alone", got)
+	if got := initNewFiles(before, b.tree()); !slices.Equal(got, []string{brand.RulesFile(), brand.ProjectFile()}) {
+		t.Errorf("init --only project created %q; it writes the rules file and the project file alone", got)
 	}
-	// That is enough for a command to find its backlog.
-	var state api.PrimeResult
-	r = b.ok("prime", "--json")
-	if err := convStrict(r.stdout, &state); err != nil || state.Project != res.Project {
-		t.Errorf("after init --only project a command reaches the backlog %q; got %q (%v)", res.Project, state.Project, err)
+	// That is enough for a command to find its inbox.
+	b.ok("add", "Cache the price list", "--why", "It is read on every page.")
+	if _, err := os.Stat(filepath.Join(b.data, res.Project, project.InboxFile)); err != nil {
+		t.Errorf("after init --only project a command reaches the inbox of %s: %v", res.Project, err)
 	}
 }
 
@@ -892,16 +899,16 @@ func TestInitOnlyProject(t *testing.T) {
 func TestInitNamesTheBacklog(t *testing.T) {
 	t.Run("with --project", func(t *testing.T) {
 		b := initNewBed(t, "webshop")
-		if res := b.init("--project", "shop-backlog"); res.Project != "shop-backlog" {
-			t.Errorf("init --project shop-backlog names the backlog %q", res.Project)
+		if res := b.init("--project", "shop-inbox"); res.Project != "shop-inbox" {
+			t.Errorf("init --project shop-inbox names the inbox %q", res.Project)
 		}
-		if file := b.read(brand.ProjectFile()); !strings.Contains(file, `project = "shop-backlog"`) {
-			t.Errorf("%s does not name shop-backlog:\n%s", brand.ProjectFile(), file)
+		if file := b.read(brand.ProjectFile()); !strings.Contains(file, `project = "shop-inbox"`) {
+			t.Errorf("%s does not name shop-inbox:\n%s", brand.ProjectFile(), file)
 		}
 		// Asking for another name later does not rewrite the file.
 		file := b.read(brand.ProjectFile())
 		if r := b.run("init", "--project", "another-name"); r.code == api.ExitOK {
-			t.Errorf("init --project another-name succeeded on a repository that names its backlog already:\n%s", r)
+			t.Errorf("init --project another-name succeeded on a repository that names its inbox already:\n%s", r)
 		}
 		if b.read(brand.ProjectFile()) != file {
 			t.Errorf("%s was rewritten:\n%s", brand.ProjectFile(), b.read(brand.ProjectFile()))
@@ -910,10 +917,10 @@ func TestInitNamesTheBacklog(t *testing.T) {
 	t.Run("with a project file already there", func(t *testing.T) {
 		// A second clone: the file came with the repository.
 		b := initNewBed(t, "webshop")
-		file := "# the team's backlog\nproject = \"webshop-7c1e\"\n"
+		file := "# the team's inbox\nproject = \"webshop-7c1e\"\n"
 		b.write(brand.ProjectFile(), file)
 		if res := b.init(); res.Project != "webshop-7c1e" {
-			t.Errorf("init names the backlog %q; the project file says webshop-7c1e", res.Project)
+			t.Errorf("init names the inbox %q; the project file says webshop-7c1e", res.Project)
 		}
 		if b.read(brand.ProjectFile()) != file {
 			t.Errorf("init rewrote %s:\n%s", brand.ProjectFile(), b.read(brand.ProjectFile()))
@@ -921,28 +928,22 @@ func TestInitNamesTheBacklog(t *testing.T) {
 	})
 	t.Run("two repositories with the same directory name", func(t *testing.T) {
 		// DESIGN 2: "so two unrelated repos with the same directory name do not share a
-		// backlog." Two sets of four hex digits coincide once in 65,536 runs; four sets
+		// inbox." Two sets of four hex digits coincide once in 65,536 runs; four sets
 		// are not all the same by chance.
 		names := map[string]bool{}
 		for range 4 {
 			names[initNewBed(t, "webshop").init("--only", "claude").Project] = true
 		}
 		if len(names) < 2 {
-			t.Errorf("four repositories named webshop all got the backlog %v", names)
+			t.Errorf("four repositories named webshop all got the inbox %v", names)
 		}
 	})
 }
 
 // TestInitPreAllowsTheEverydayCommandsOnly: DESIGN section 9, "What is pre-allowed, and
-// what is not. The allow entries exist so that a session can use the backlog without a
-// prompt on every call, and they are as narrow as that purpose:
-//
-//   - Commands: `prime`, `add`, `claim`, `show`, `note`, `update`, `done`, `reopen`,
-//     `cancel`, `ask`, `answer`, `ready`, `groom`, `homes`, `query`, `check`. Not `init` (rewrites project
-//     configuration), `serve` (opens a port), `digest` (`--push` sends data off the
-//     machine) or `export`: those are a person's actions and keep prompting.
-//   - Files: only `<data dir>/<project>`, never the data directory as a whole, so a
-//     sandboxed command in one repository cannot touch another repository's backlog."
+// what is not": the everyday commands and the forms of `sort` that send nothing, and as
+// files only `<data dir>/<project>`, never the data directory as a whole, so that a
+// sandboxed command in one repository cannot touch the inbox of another.
 //
 // The table above it gives the form: Claude Code, "`permissions.allow` with one `Bash(Bycatch
 // <command> *)` rule per everyday command"; Codex, "`.codex/rules/bycatch.rules` with one
@@ -960,7 +961,10 @@ func TestInitPreAllowsTheEverydayCommandsOnly(t *testing.T) {
 
 	// Claude Code: one rule per everyday command, and no rule for anything else of ours.
 	claude := b.settings(initSettings)
-	var want []string
+	want := []string{"Bash(" + brand.Cmd("sort") + ")", "Bash(" + brand.Cmd("sort", "--help") + ")"}
+	for _, form := range initSort[1:] {
+		want = append(want, "Bash("+brand.Cmd(form)+" *)")
+	}
 	for _, name := range initEveryday {
 		want = append(want, "Bash("+brand.Cmd(name)+" *)")
 	}
@@ -971,7 +975,7 @@ func TestInitPreAllowsTheEverydayCommandsOnly(t *testing.T) {
 		}
 	}
 	if !slices.Equal(initSorted(ours), initSorted(want)) {
-		t.Errorf("%s allows\n  %q\nwant one rule per everyday command and no other:\n  %q", initSettings, ours, want)
+		t.Errorf("%s allows\n  %q\nwant one rule per everyday command, those of sort, and no other:\n  %q", initSettings, ours, want)
 	}
 
 	// Codex: one prefix rule per everyday command; none for the bare program, which
@@ -982,18 +986,18 @@ func TestInitPreAllowsTheEverydayCommandsOnly(t *testing.T) {
 		allowed = append(allowed, strings.Join(strings.Fields(strings.NewReplacer(`"`, "", ",", " ").Replace(m[1])), " "))
 	}
 	var wantRules []string
-	for _, name := range initEveryday {
+	for _, name := range slices.Concat(initEveryday, initSort) {
 		wantRules = append(wantRules, brand.Cmd(name))
 	}
 	if !slices.Equal(initSorted(allowed), initSorted(wantRules)) {
-		t.Errorf("%s allows the prefixes\n  %q\nwant one per everyday command and no other:\n  %q", initRules(), allowed, wantRules)
+		t.Errorf("%s allows the prefixes\n  %q\nwant one per everyday command, those of sort, and no other:\n  %q", initRules(), allowed, wantRules)
 	}
 
-	// Files: the store directory of this project, on macOS and on Linux, and never a
+	// Files: the inbox directory of this project, on macOS and on Linux, and never a
 	// data directory as a whole.
 	paths := claude.Sandbox.Filesystem.AllowWrite
 	if len(paths) != 2 {
-		t.Errorf("%s lets the sandbox write %q; want this project's store directory, \"its macOS and its Linux path\"", initSettings, paths)
+		t.Errorf("%s lets the sandbox write %q; want this project's directory, \"its macOS and its Linux path\"", initSettings, paths)
 	}
 	for _, p := range paths {
 		if path.Base(p) != res.Project {
@@ -1010,7 +1014,7 @@ func TestInitNoAllow(t *testing.T) {
 	before := b.tree()
 	b.init("--no-allow")
 
-	want := initSorted([]string{brand.ProjectFile(), initSkillClaude(), initSettings, initSkillCodex(), initCodexHooks, initAgents})
+	want := initSorted([]string{brand.ProjectFile(), brand.RulesFile(), initSkillClaude(), initSettings, initSkillCodex(), initCodexHooks, initAgents})
 	if got := initNewFiles(before, b.tree()); !slices.Equal(got, want) {
 		t.Errorf("init --no-allow created\n  %q\nwant everything but %s:\n  %q", got, initRules(), want)
 	}
@@ -1023,7 +1027,7 @@ func TestInitNoAllow(t *testing.T) {
 	b.checkHooks(initCodexHooks, "codex", 3)
 
 	b.ok("init", "--remove")
-	if changes := initChanges(before, b.tree()); len(changes) > 0 {
+	if changes := b.undone(before); len(changes) > 0 {
 		t.Errorf("after init --no-allow and init --remove the repository is not what it was:\n  %s", strings.Join(changes, "\n  "))
 	}
 }
@@ -1061,7 +1065,7 @@ func TestInitAllOrNothing(t *testing.T) {
 
 	unprotect()
 	b.init()
-	if got, want := initNewFiles(before, b.tree()), initSorted([]string{brand.ProjectFile()}, initClaudeSet(), initCodexSet()); !slices.Equal(got, want) {
+	if got, want := initNewFiles(before, b.tree()), initSorted([]string{brand.ProjectFile(), brand.RulesFile()}, initClaudeSet(), initCodexSet()); !slices.Equal(got, want) {
 		t.Errorf("with the directory writable again init created\n  %q\nwant\n  %q", got, want)
 	}
 }
@@ -1085,7 +1089,7 @@ var (
 var initAbbreviations = []string{"API", "CI", "CLI", "HTTP", "ID", "JSON", "PR", "SQL", "TOML", "URL", "UTC"}
 
 // initLint says what is wrong with one line of guidance that the tool hands to agents,
-// by the three rules of SPEC "Done when" 9: no roles, no required step sequences, no
+// by three rules: no roles, no required step sequences, no
 // emphasis words. Text between ticks is a command or a name and is not read as prose.
 func initLint(line string) []string {
 	var wrong []string
@@ -1103,9 +1107,7 @@ func initLint(line string) []string {
 	return wrong
 }
 
-// TestInitSkill: SPEC "Done when" 9, "The skill is under about 60 lines and holds no
-// roles, no required step sequences and no emphasis words." SPEC "Plugin": "State goals
-// and reasons. Leave out personas, required step sequences and emphasis words." DESIGN
+// TestInitSkill: the skill holds no roles, no required step sequences and no emphasis words. DESIGN
 // section 9, "The skill": "One file, at most 60 lines, frontmatter `name` and
 // `description` only … shows `bycatch` commands on their own: no pipes, redirects, `&&` chains
 // or variable prefixes … every command and flag it names exists in the binary".
@@ -1149,7 +1151,7 @@ func TestInitSkill(t *testing.T) {
 	}
 
 	// No roles, no numbered sequences, no words in capitals; the description counts
-	// too, and so does the block in AGENTS.md, which SPEC calls "the same guidance".
+	// too, and so does the block in AGENTS.md, which is the same guidance.
 	for i, line := range lines {
 		for _, wrong := range initLint(line) {
 			t.Errorf("the skill, line %d, %s: %s", i+1, wrong, line)
@@ -1162,15 +1164,15 @@ func TestInitSkill(t *testing.T) {
 	}
 	// The three rules catch what they are for, and let ordinary prose pass.
 	for line, want := range map[string]int{
-		"You are a senior engineer who keeps the backlog tidy.":              1,
-		"Act as a careful reviewer of every task.":                           1,
-		"1. Run `bycatch prime`":                                             1,
-		"Step 2: claim a task":                                               1,
-		"You MUST claim a task before you start. NEVER skip this.":           2,
-		"IMPORTANT: always write a handoff note.":                            1,
-		"When a session ends, its context goes with it.":                     0,
-		"`bycatch claim --next` takes the top ready task; a CI run or an ID": 0,
-		"When you are done, close the task with its evidence.":               0,
+		"You are a senior engineer who keeps the inbox tidy.":           1,
+		"Act as a careful reviewer of every task.":                      1,
+		"1. Run `bycatch prime`":                                        1,
+		"Step 2: sort what you noted":                                   1,
+		"You MUST sort before you stop. NEVER skip this.":               2,
+		"IMPORTANT: always write a handoff note.":                       1,
+		"When a session ends, its context goes with it.":                0,
+		"`bycatch sort --send` takes it to its home; a CI run or an ID": 0,
+		"When you are done, close the task with its evidence.":          0,
 	} {
 		if got := initLint(line); len(got) != want {
 			t.Errorf("the lint finds %d things wrong with %q, want %d: %q", len(got), line, want, got)
@@ -1179,7 +1181,7 @@ func TestInitSkill(t *testing.T) {
 
 	// The commands it shows exist, with their flags, and stand on their own.
 	helper := bintest.NewWorld(t, bintest.Local).Actor("ana", "person", "ana-terminal")
-	commands := convCommands(t, helper)
+	commands := append(convCommands(t, helper), convUnlisted...)
 	named := map[string]bool{}
 	var lone []string // flags shown by themselves
 	for _, span := range initCodeSpan.FindAllString(skill, -1) {
@@ -1213,9 +1215,8 @@ func TestInitSkill(t *testing.T) {
 			t.Errorf("the skill names the flag %s, which none of the commands it shows knows", flag)
 		}
 	}
-	// SPEC "Plugin": it covers "what a clean backlog means (`bycatch groom` reports nothing)",
-	// and the session's start is `bycatch prime`.
-	for _, name := range []string{"prime", "groom"} {
+	// It covers noting, sorting and grooming.
+	for _, name := range []string{"add", "sort", "groom"} {
 		if !named[name] {
 			t.Errorf("the skill does not show `%s`", brand.Cmd(name))
 		}
@@ -1229,8 +1230,6 @@ func TestInitSkill(t *testing.T) {
 // TestInitThenASessionStartsAndEnds: after init, a first command in the repository works,
 // and the hook commands init wrote run and exit 0 when given the JSON a harness sends.
 //
-// SPEC "Plugin": "A session-start hook that injects `bycatch prime` output" and "A session-end
-// hook that releases that session's claims with an "ended without handoff" note."
 // DESIGN section 9: the hook reads `session_id`, `cwd` and `source` or `reason` from
 // stdin; session-start prints "plain text that never starts with `{` or `[`; under 2,000
 // characters by default; exit 0 always"; session-end "prints nothing, exits 0 always".
@@ -1243,7 +1242,7 @@ func TestInitThenASessionStartsAndEnds(t *testing.T) {
 		t.Skip("sh is not on PATH: a harness runs hook commands through a shell")
 	}
 	b := initNewBed(t, "webshop")
-	res := b.init()
+	b.init()
 
 	for _, h := range []struct {
 		harness string            // the name init gives the hook
@@ -1261,25 +1260,15 @@ func TestInitThenASessionStartsAndEnds(t *testing.T) {
 			t.Fatalf("%s: want one hook of ours for the start and one for the end of a session, got %+v and %+v", h.file, start, end)
 		}
 		t.Run(h.harness, func(t *testing.T) {
-			// A first command works, and knows who is calling.
-			var state api.PrimeResult
-			r := b.as(h.session, "prime", "--json")
-			if err := convStrict(r.stdout, &state); r.code != api.ExitOK || err != nil {
-				t.Fatalf("the first command after init fails (%v):\n%s", err, r)
-			}
-			if state.Project != res.Project || state.Actor != (api.Meta{Actor: h.harness, Kind: api.KindAgent, Session: h.id}) {
-				t.Errorf("prime answers for project %q and %+v; want %q and the %s session %s", state.Project, state.Actor, res.Project, h.harness, h.id)
-			}
-
-			// The session files a task and takes it.
-			var filed api.AddResult
-			r = b.as(h.session, "add", "Speed up the checkout page for "+h.harness, "--done-when", "p95 under 300 ms on the checkout benchmark", "--new", "--json")
-			if err := convStrict(r.stdout, &filed); r.code != api.ExitOK || err != nil || filed.Created == nil {
+			// The session notes a leftover, and is known by what its harness sets.
+			var noted loop.Entry
+			title := "Speed up the checkout page for " + h.harness
+			r := b.as(h.session, "add", title, "--why", "p95 is 900 ms on the checkout benchmark", "--json")
+			if err := convStrict(r.stdout, &noted); r.code != api.ExitOK || err != nil {
 				t.Fatalf("add fails (%v):\n%s", err, r)
 			}
-			task := filed.Created.ID
-			if r := b.as(h.session, "claim", task); r.code != api.ExitOK {
-				t.Fatalf("%s", r)
+			if noted.Actor != h.harness || noted.Session != h.id {
+				t.Errorf("the note is by %s in %s; want the %s session %s", noted.Actor, noted.Session, h.harness, h.id)
 			}
 
 			hook := func(command, stdin string) initRun {
@@ -1301,33 +1290,20 @@ func TestInitThenASessionStartsAndEnds(t *testing.T) {
 			if n := utf8.RuneCountInString(r.stdout); n >= 2000 {
 				t.Errorf("the SessionStart hook prints %d characters; it stays under 2,000", n)
 			}
-			// The header names the project, the caller and the session (text may show a
-			// session id by its first characters); the task it holds is listed.
-			for _, part := range []string{res.Project, h.harness, "session " + h.id[:4], task} {
+			for _, part := range []string{"leftovers", noted.Ref, title} {
 				if !strings.Contains(r.stdout, part) {
-					t.Errorf("the SessionStart hook prints the state of this session; %q is not in it:\n%s", part, r.stdout)
+					t.Errorf("the SessionStart hook shows what waits; %q is not in it:\n%s", part, r.stdout)
 				}
 			}
 
-			// The end of the session: nothing printed, and the claim is given back with
-			// the note that says how.
+			// The end of the session: nothing printed, and nothing is lost.
 			out := fmt.Sprintf(`{"session_id":%q,"transcript_path":"/sessions/%s.jsonl","cwd":%q,"hook_event_name":"SessionEnd","reason":"other"}`, h.id, h.id, b.repo)
 			r = hook(end[0].Command, out)
 			if r.code != 0 || r.stdout != "" || r.stderr != "" {
 				t.Errorf("the SessionEnd hook prints nothing and exits 0:\n%s", r)
 			}
-			var brief api.ShowResult
-			r = b.run("show", task, "--json")
-			if err := convStrict(r.stdout, &brief); r.code != api.ExitOK || err != nil || brief.Brief == nil {
-				t.Fatalf("show after the session ended fails (%v):\n%s", err, r)
-			}
-			if got := brief.Brief.Task; got.Status != api.StatusOpen || got.Claim != nil {
-				t.Errorf("after the SessionEnd hook %s is open and unclaimed; got status %s, claim %+v", task, got.Status, got.Claim)
-			}
-			if !slices.ContainsFunc(brief.Brief.Notes, func(n api.Note) bool {
-				return n.Kind == api.NoteHandoff && n.Auto && strings.Contains(n.Body, "ended without handoff")
-			}) {
-				t.Errorf("after the SessionEnd hook %s carries the tool's note \"ended without handoff\"; its notes: %+v", task, brief.Brief.Notes)
+			if r := b.run("sort"); r.code != api.ExitOK || !strings.Contains(r.stdout, title) {
+				t.Errorf("after the SessionEnd hook the note is still there:\n%s", r)
 			}
 
 			// "The guard keeps sessions quiet for teammates and cloud sandboxes that do
@@ -1343,8 +1319,7 @@ func TestInitThenASessionStartsAndEnds(t *testing.T) {
 }
 
 // TestInitGivesANewRepositoryTheInbox: DESIGN section 11, "The switch". A plain `init` in
-// a new repository is all it takes to note a leftover and to sort it, and a plain `init`
-// in a repository that uses the tracker leaves it there.
+// a new repository is all it takes to note a leftover and to sort it.
 func TestInitGivesANewRepositoryTheInbox(t *testing.T) {
 	b := initNewBed(t, "webshop")
 	before := b.tree()
@@ -1371,17 +1346,6 @@ func TestInitGivesANewRepositoryTheInbox(t *testing.T) {
 	}
 	if ideas := b.read(file[1]); !strings.Contains(ideas, "Cache the price list") || !strings.Contains(ideas, "Owner: ana") {
 		t.Errorf("docs/ideas/ holds:\n%s", ideas)
-	}
-
-	old := initNewBed(t, "archive")
-	old.init()
-	once := old.tree()
-	old.ok("init")
-	if changes := initChanges(once, old.tree()); len(changes) > 0 {
-		t.Errorf("a plain init changed a repository that uses the tracker:\n  %s", strings.Join(changes, "\n  "))
-	}
-	if r := old.run("sort"); r.code != api.ExitNotFound {
-		t.Errorf("sort in a repository that uses the tracker:\n%s", r)
 	}
 }
 

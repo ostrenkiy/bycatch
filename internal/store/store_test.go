@@ -32,7 +32,7 @@ func TestMain(m *testing.M) {
 
 func helperOpenAndWrite(path string) int {
 	ctx := context.Background()
-	s, err := Open(ctx, path)
+	s, err := openBacklog(ctx, path)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "open:", err)
 		return 1
@@ -57,7 +57,7 @@ const insertTask = `INSERT INTO task(title, origin_kind, origin_actor, created_a
 
 func openTemp(t *testing.T) *Store {
 	t.Helper()
-	s, err := Open(context.Background(), Path(t.TempDir(), "p"))
+	s, err := openBacklog(context.Background(), pathIn(t.TempDir(), "p"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -168,14 +168,14 @@ func TestFTS5CompiledIn(t *testing.T) {
 // A write transaction takes the write lock when it begins, before it has read or
 // written anything: that is what makes check-then-write atomic across processes.
 func TestWriteBeginsImmediate(t *testing.T) {
-	path := Path(t.TempDir(), "p")
+	path := pathIn(t.TempDir(), "p")
 	ctx := context.Background()
-	a, err := Open(ctx, path)
+	a, err := openBacklog(ctx, path)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer a.Close()
-	b, err := Open(ctx, path)
+	b, err := openBacklog(ctx, path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -216,9 +216,9 @@ func TestWriteBeginsImmediate(t *testing.T) {
 // SQLITE_BUSY reaches the caller as an unavailable error whatever its extended code
 // and message; the class comes from the low byte of the driver's code.
 func TestBusyIsClassifiedByCode(t *testing.T) {
-	path := Path(t.TempDir(), "p")
+	path := pathIn(t.TempDir(), "p")
 	ctx := context.Background()
-	s, err := Open(ctx, path)
+	s, err := openBacklog(ctx, path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -260,14 +260,14 @@ func TestBusyIsClassifiedByCode(t *testing.T) {
 // All statements of one Read see one snapshot, also when another connection commits in
 // between.
 func TestReadSeesOneSnapshot(t *testing.T) {
-	path := Path(t.TempDir(), "p")
+	path := pathIn(t.TempDir(), "p")
 	ctx := context.Background()
-	a, err := Open(ctx, path)
+	a, err := openBacklog(ctx, path)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer a.Close()
-	b, err := Open(ctx, path)
+	b, err := openBacklog(ctx, path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -333,7 +333,7 @@ func TestFirstOpenConverges(t *testing.T) {
 	}
 	ctx := context.Background()
 	for round := 0; round < rounds; round++ {
-		path := Path(t.TempDir(), "fresh")
+		path := pathIn(t.TempDir(), "fresh")
 		start := make(chan struct{})
 		stores := make([]*Store, handles)
 		errs := make([]error, handles)
@@ -343,7 +343,7 @@ func TestFirstOpenConverges(t *testing.T) {
 			go func() {
 				defer wg.Done()
 				<-start
-				s, err := Open(ctx, path)
+				s, err := openBacklog(ctx, path)
 				if err != nil {
 					errs[i] = err
 					return
@@ -397,7 +397,7 @@ func TestFirstOpenAcrossProcesses(t *testing.T) {
 	}
 	const procs = 20
 	for round := 0; round < 3; round++ {
-		path := Path(t.TempDir(), "fresh")
+		path := pathIn(t.TempDir(), "fresh")
 		var wg sync.WaitGroup
 		out := make([]string, procs)
 		errs := make([]error, procs)
@@ -417,7 +417,7 @@ func TestFirstOpenAcrossProcesses(t *testing.T) {
 				t.Fatalf("round %d, process %d: %v\n%s", round, i, err, out[i])
 			}
 		}
-		s, err := Open(context.Background(), path)
+		s, err := openBacklog(context.Background(), path)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -431,18 +431,18 @@ func TestFirstOpenAcrossProcesses(t *testing.T) {
 func TestOpenRefusesWhatItDidNotCreate(t *testing.T) {
 	ctx := context.Background()
 	t.Run("newer schema", func(t *testing.T) {
-		path := Path(t.TempDir(), "p")
-		s, err := Open(ctx, path)
+		path := pathIn(t.TempDir(), "p")
+		s, err := openBacklog(ctx, path)
 		if err != nil {
 			t.Fatal(err)
 		}
 		mustWrite(t, s, fmt.Sprintf("PRAGMA user_version = %d", SchemaVersion+1))
 		s.Close()
-		_, err = Open(ctx, path)
+		_, err = openBacklog(ctx, path)
 		wantInternalWithHint(t, err, "schema version")
 	})
 	t.Run("foreign database", func(t *testing.T) {
-		path := Path(t.TempDir(), "p")
+		path := pathIn(t.TempDir(), "p")
 		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 			t.Fatal(err)
 		}
@@ -454,7 +454,7 @@ func TestOpenRefusesWhatItDidNotCreate(t *testing.T) {
 			t.Fatal(err)
 		}
 		raw.Close()
-		_, err = Open(ctx, path)
+		_, err = openBacklog(ctx, path)
 		wantInternalWithHint(t, err, "did not create")
 		// And it was left alone.
 		raw, _ = sql.Open("sqlite", path)
@@ -470,7 +470,7 @@ func TestOpenRefusesWhatItDidNotCreate(t *testing.T) {
 			t.Fatal(err)
 		}
 		// A file stands where the data directory should be.
-		_, err := Open(ctx, Path(filepath.Join(dir, "file"), "p"))
+		_, err := openBacklog(ctx, pathIn(filepath.Join(dir, "file"), "p"))
 		wantInternalWithHint(t, err, "cannot open the store")
 	})
 }
@@ -497,9 +497,9 @@ func TestOpenCreatesDirectoryWithOddName(t *testing.T) {
 		odd = strings.ReplaceAll(odd, "?", "")
 	}
 	dir := filepath.Join(t.TempDir(), "Application Support", odd)
-	path := Path(dir, "my.project-1")
+	path := pathIn(dir, "my.project-1")
 	ctx := context.Background()
-	s, err := Open(ctx, path)
+	s, err := openBacklog(ctx, path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -509,7 +509,7 @@ func TestOpenCreatesDirectoryWithOddName(t *testing.T) {
 		t.Fatalf("the store file is not where it was asked for: %v", err)
 	}
 	if s.Path() != path {
-		t.Errorf("Path() = %q, want %q", s.Path(), path)
+		t.Errorf("pathIn() = %q, want %q", s.Path(), path)
 	}
 	entries, err := os.ReadDir(filepath.Dir(dir))
 	if err != nil || len(entries) != 1 {
@@ -532,9 +532,9 @@ func TestOpenCreatesDirectoryWithOddName(t *testing.T) {
 // each attack below worked against a connection that was merely opened read-only.
 func TestQueryConnectionCannotWrite(t *testing.T) {
 	dir := t.TempDir()
-	path := Path(dir, "p")
+	path := pathIn(dir, "p")
 	ctx := context.Background()
-	s, err := Open(ctx, path)
+	s, err := openBacklog(ctx, path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -576,11 +576,6 @@ func TestQueryConnectionCannotWrite(t *testing.T) {
 			})
 			if err == nil {
 				t.Errorf("%s: accepted", a.sql)
-			}
-			// A plain write is refused by SQLite as read-only, which callers can tell
-			// apart from a statement that is merely wrong.
-			if a.name == "update" && !IsReadOnly(err) {
-				t.Errorf("IsReadOnly(%v) = false", err)
 			}
 		})
 	}
@@ -628,9 +623,9 @@ func TestQueryConnectionCannotWrite(t *testing.T) {
 // is interrupted by its timeout.
 func TestQueryConnectionLimitOnAReplacedConnection(t *testing.T) {
 	dir := t.TempDir()
-	path := Path(dir, "p")
+	path := pathIn(dir, "p")
 	ctx := context.Background()
-	s, err := Open(ctx, path)
+	s, err := openBacklog(ctx, path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -656,7 +651,7 @@ func TestQueryConnectionLimitOnAReplacedConnection(t *testing.T) {
 }
 
 func TestOpenQueryNeedsAnExistingStore(t *testing.T) {
-	path := Path(t.TempDir(), "missing")
+	path := pathIn(t.TempDir(), "missing")
 	_, err := OpenQuery(context.Background(), path)
 	if err == nil {
 		t.Fatal("OpenQuery created or opened a missing file")
@@ -693,8 +688,8 @@ func TestBoundTimeBecomesUnixSeconds(t *testing.T) {
 // enough for PRAGMA optimize to have wanted them and closed, the file holds none.
 func TestCloseGathersNoStatistics(t *testing.T) {
 	ctx := context.Background()
-	path := Path(t.TempDir(), "p")
-	s, err := Open(ctx, path)
+	path := pathIn(t.TempDir(), "p")
+	s, err := openBacklog(ctx, path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -716,7 +711,7 @@ func TestCloseGathersNoStatistics(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	r, err := Open(ctx, path)
+	r, err := openBacklog(ctx, path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -731,8 +726,8 @@ func TestCloseGathersNoStatistics(t *testing.T) {
 // returns plans without them.
 func TestOpenDiscardsStatistics(t *testing.T) {
 	ctx := context.Background()
-	path := Path(t.TempDir(), "p")
-	s, err := Open(ctx, path)
+	path := pathIn(t.TempDir(), "p")
+	s, err := openBacklog(ctx, path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -752,7 +747,7 @@ func TestOpenDiscardsStatistics(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	r, err := Open(ctx, path)
+	r, err := openBacklog(ctx, path)
 	if err != nil {
 		t.Fatal(err)
 	}

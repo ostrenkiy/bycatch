@@ -1,6 +1,7 @@
 package setup
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/ostrenkiy/bycatch/internal/brand"
@@ -22,32 +23,24 @@ func formerCodexRulesPath() string  { return ".codex/rules/" + brand.Former + ".
 // formerly is a text of ours, a hook command or an allow rule, as the former name had it.
 func formerly(s string) string { return strings.ReplaceAll(s, brand.Name, brand.Former) }
 
-// formerEntries is what an install takes out of a settings file: the hooks of the former
-// name, and its allow rules unless the run is to leave those alone.
+// formerEntries is what an install takes out of a settings file: the hooks of the former name
+// and, unless the run is to leave those alone, its allow rules and those of the commands that are
+// gone.
 func formerEntries(allow bool) known {
 	var k known
 	for _, h := range allHarnesses {
-		for _, hook := range loopHooks(h) {
+		for _, hook := range harnessHooks(h) {
 			k.commands = append(k.commands, formerly(hook.command))
 		}
 	}
 	if allow {
-		var spell []string
-		for _, rule := range allowRules() {
-			spell = append(spell, formerly(rule))
+		rules := removedRules()
+		for _, rule := range append(allowRules(), removedRules()...) {
+			rules = append(rules, formerly(rule))
 		}
-		k.lists = []knownList{{path: allowPath, ours: isFormerAllowRule, spell: spell}}
+		k.lists = []knownList{{path: allowPath, ours: func(s string) bool { return slices.Contains(rules, s) }, spell: rules}}
 	}
 	return k
-}
-
-func isFormerAllowRule(s string) bool {
-	for _, command := range everydayCommands {
-		if s == formerly(allowRule(command)) {
-			return true
-		}
-	}
-	return false
 }
 
 // settledPath is where a file of ours is now: at its path, or at the one of the former name

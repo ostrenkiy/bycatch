@@ -68,7 +68,7 @@ func machine(t *testing.T, w *bintest.World, r *road, name, session string) *bin
 
 // "A note made in one place shows up in the brief on every computer", and it goes home once.
 func TestTwoMachinesShareAnInbox(t *testing.T) {
-	w := bintest.NewSharedWorld(t)
+	w := bintest.NewWorld(t, bintest.Served)
 	r := newRoad(t, w.Server)
 	cloud, desk := machine(t, w, r, "cloud", "sess-c"), machine(t, w, r, "desk", "sess-d")
 
@@ -115,7 +115,7 @@ func TestTwoMachinesShareAnInbox(t *testing.T) {
 // A question asked in a session on one computer and answered on another reaches that session at the
 // end of its next turn, with the answer, once.
 func TestAnAnswerOnAnotherMachineReachesTheSession(t *testing.T) {
-	w := bintest.NewSharedWorld(t)
+	w := bintest.NewWorld(t, bintest.Served)
 	r := newRoad(t, w.Server)
 	cloud, desk := machine(t, w, r, "cloud", "sess-c"), machine(t, w, r, "desk", "sess-d")
 	id := loopNote(t, cloud, "Do we keep v1 until March?", "--kind", "question")
@@ -146,7 +146,7 @@ func TestAnAnswerOnAnotherMachineReachesTheSession(t *testing.T) {
 
 // "A note made while the server is off arrives once, after the server is back."
 func TestANoteMadeOfflineArrivesOnce(t *testing.T) {
-	w := bintest.NewSharedWorld(t)
+	w := bintest.NewWorld(t, bintest.Served)
 	r := newRoad(t, w.Server)
 	a, other := machine(t, w, r, "a", "sess-a"), machine(t, w, r, "b", "sess-b")
 
@@ -177,24 +177,10 @@ func TestANoteMadeOfflineArrivesOnce(t *testing.T) {
 	}
 }
 
-// A server shares inboxes only when it was told to. The command says so, and the note does
-// not become a task of the tracker instead.
-func TestAServerThatDoesNotShareInboxes(t *testing.T) {
-	w := bintest.NewWorld(t, bintest.Served)
-	a := w.ClaudeCode("sess-a")
-	loopOn(t, a, "")
-	a.Env(project.EnvDataDir, filepath.Join(t.TempDir(), "a"))
-	a.Run("setup", "--here").OK()
-	res := a.Run("add", "Tune the cache", "--why", loopWhy)
-	if res.Code != api.ExitRefused || !strings.Contains(res.Stderr, "does not share the inbox") || !strings.Contains(res.Stderr, "--inbox") {
-		t.Errorf("exit code %d: %s%s", res.Code, res.Stdout, res.Stderr)
-	}
-}
-
 // A thread of a Claude project starts above its repositories and has a new machine each time:
 // there is no record there of what is attached, and --below says that the folder is its own.
 func TestASessionAboveItsRepositoryUsesTheSharedInbox(t *testing.T) {
-	w := bintest.NewSharedWorld(t)
+	w := bintest.NewWorld(t, bintest.Served)
 	r := newRoad(t, w.Server)
 	desk, cloud := machine(t, w, r, "desk", "sess-d"), machine(t, w, r, "cloud", "sess-c")
 	loopNote(t, desk, "Tune the cache")
@@ -273,7 +259,7 @@ func TestASessionAboveItsRepositoryUsesTheSharedInbox(t *testing.T) {
 // The offer to clean up what sleeps is remembered by the inbox: a session in the cloud is a new
 // machine each time, and it is not to hear it again and again.
 func TestTheOfferToCleanUpIsMadeOnceForAllMachines(t *testing.T) {
-	w := bintest.NewSharedWorld(t)
+	w := bintest.NewWorld(t, bintest.Served)
 	r := newRoad(t, w.Server)
 	first := machine(t, w, r, "first", "sess-a")
 	for i := range 41 {

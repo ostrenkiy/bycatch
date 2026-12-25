@@ -353,11 +353,7 @@ func overviewText(o overview, limit int) string {
 		}
 	}
 	if o.Asleep > 0 {
-		// "What comes first?" is about the whole inbox. In a trial agents that saw the notes in view alone
-		// named the worst fault in none of four answers, and with all notes read in three of three.
-		fmt.Fprintf(&b, "%d older asleep, which are not in these lists. The most serious one can be among them\n", o.Asleep)
-		b.WriteString("  asked what comes first or what matters most, read the titles of all of them before you answer: " + brand.Cmd("sort", "--all") + ". That can be long, so write it to a file outside the repository and search there\n")
-		b.WriteString("  asked only what waits, say how many sleep, and not that they need nothing\n")
+		b.WriteString(loopAsleep(o.Asleep) + "\n" + loopAmongAll(o.Asleep))
 		if o.Clean {
 			b.WriteString("  tell the person that number, and that they can say \"clean up\": " + brand.Cmd("groom") + " says how, and there inbox is the part\n")
 		}

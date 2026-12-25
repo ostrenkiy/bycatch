@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"net/http/httptest"
@@ -17,17 +16,11 @@ import (
 	"github.com/ostrenkiy/bycatch/internal/server"
 )
 
-type noTrackerHere struct{}
-
-func (noTrackerHere) Dispatch(context.Context, string, string, api.Meta, json.RawMessage) (json.RawMessage, error) {
-	return nil, api.Errorf(api.CodeRefused, "no tracker")
-}
-
 // inboxServer is a server with inboxes in dir that one named key opens.
 func inboxServer(t *testing.T, dir, name, key string) string {
 	hub := inbox.NewHub(dir)
 	t.Cleanup(func() { hub.Close() })
-	h, err := server.NewHandler(noTrackerHere{}, server.Options{Keys: []server.Key{{Name: name, Token: key}}, Inbox: hub})
+	h, err := server.NewHandler(server.Options{Keys: []server.Key{{Name: name, Token: key}}, Inbox: hub})
 	if err != nil {
 		t.Fatal(err)
 	}

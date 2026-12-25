@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"io"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -70,7 +69,6 @@ type Context struct {
 	cfg     *project.Config
 	cfgErr  error
 	cfgDone bool
-	client  client.Client
 	opened  []client.Client
 	buffers []buffer.Buffer // the buffers of leftovers the command opened (loop.go)
 }
@@ -158,16 +156,6 @@ func (c *Context) Int(name string) int {
 	return v
 }
 
-// Ints returns every value of a repeatable integer (IntSlice) flag, or nil.
-func (c *Context) Ints(name string) []int {
-	v, err := c.flags.GetIntSlice(name)
-	c.mustGet(name, err)
-	if len(v) == 0 {
-		return nil
-	}
-	return v
-}
-
 // Count returns an integer flag that may not be negative, such as --limit.
 func (c *Context) Count(name string) int {
 	v := c.Int(name)
@@ -185,25 +173,6 @@ func (c *Context) Text(name string) string {
 		return c.stdinText("--" + name)
 	}
 	return v
-}
-
-// ID returns a flag that holds an id, in canonical form ("T-41" for t41, or for 41 when
-// prefix says which kind is meant). It returns "" when the flag was not given.
-func (c *Context) ID(name string, prefix byte) string {
-	v := c.Str(name)
-	if !c.Has(name) {
-		return ""
-	}
-	return c.canonicalID(v, prefix, "--"+name)
-}
-
-// IDs is ID for a repeatable flag.
-func (c *Context) IDs(name string, prefix byte) []string {
-	var out []string
-	for _, v := range c.Strs(name) {
-		out = append(out, c.canonicalID(v, prefix, "--"+name))
-	}
-	return out
 }
 
 // Duration returns a flag that holds a duration in Go syntax or with d for days. It
@@ -229,26 +198,12 @@ func (c *Context) mustGet(name string, err error) {
 	}
 }
 
-// canonicalID parses an id and formats it the one way results print it.
-func (c *Context) canonicalID(s string, prefix byte, where string) string {
-	p, n, err := api.ParseID(s, prefix)
-	if err != nil {
-		e := api.AsError(err)
-		if where != "" {
-			e.Message = where + ": " + e.Message
-		}
-		c.Fail(e)
-		return ""
-	}
-	return string(p) + "-" + strconv.FormatInt(n, 10)
-}
-
 // ---------------------------------------------------------------------------------------
 // Positional arguments
 // ---------------------------------------------------------------------------------------
 
-// Args is a cursor over the positional arguments. Each method takes the next one; Err
-// (and so Call) fails when any are left over.
+// Args is a cursor over the positional arguments. Each method takes the next one; Err fails
+// when any are left over.
 type Args struct{ c *Context }
 
 // Args returns the cursor. Every call returns the same one.
@@ -268,51 +223,11 @@ func (a *Args) take() string {
 	return v
 }
 
-// ID takes a required id of one kind and returns it in canonical form. A bare number is
-// accepted because the kind is known.
-func (a *Args) ID(prefix byte) string {
-	if !a.More() {
-		a.c.Fail(api.Errorf(api.CodeUsage, "missing %s id", idNoun(prefix)))
-		return ""
-	}
-	return a.c.canonicalID(a.take(), prefix, "")
-}
-
-// AnyID takes a required id of any kind (T-, Q- or L-), as `show` does.
-func (a *Args) AnyID() string {
-	if !a.More() {
-		a.c.Fail(api.Errorf(api.CodeUsage, "missing id").
-			Hint("ids look like T-41 (task), Q-7 (question) or L-3 (lesson)"))
-		return ""
-	}
-	return a.c.canonicalID(a.take(), 0, "")
-}
-
-// OptID takes the id of a `[T] TEXT` command when one is there: the next argument if it
-// has the shape of an id, or if it is a bare number with more arguments after it. It
-// returns "" and takes nothing otherwise, leaving the argument to be the text.
-func (a *Args) OptID(prefix byte) string {
-	if !a.More() {
-		return ""
-	}
-	next := a.c.pos[a.c.next]
-	bare := isNumber(next) && a.c.next+1 < len(a.c.pos)
-	if !api.LooksLikeID(next) && !bare {
-		return ""
-	}
-	return a.c.canonicalID(a.take(), prefix, "")
-}
-
 // Text takes a required text argument; a lone "-" reads it from stdin. what names the
 // argument in the error, as the help spells it ("text", "title", "SQL").
 func (a *Args) Text(what string) string {
 	if !a.More() {
-		e := api.Errorf(api.CodeUsage, "missing %s", what)
-		// The usual way to get here: the only argument was read as the id.
-		if a.c.next == 1 && len(a.c.pos) == 1 && api.LooksLikeID(a.c.pos[0]) {
-			e.Hint("%s was read as the id; add the %s after it, in quotes", a.c.pos[0], what)
-		}
-		a.c.Fail(e)
+		a.c.Fail(api.Errorf(api.CodeUsage, "missing %s", what))
 		return ""
 	}
 	v := a.take()
@@ -351,29 +266,6 @@ func (a *Args) Word(what string, allowed ...string) string {
 	return ""
 }
 
-func isNumber(s string) bool {
-	if s == "" {
-		return false
-	}
-	for _, r := range s {
-		if r < '0' || r > '9' {
-			return false
-		}
-	}
-	return true
-}
-
-func idNoun(prefix byte) string {
-	switch prefix {
-	case api.PrefixQuestion:
-		return "question"
-	case api.PrefixLesson:
-		return "lesson"
-	default:
-		return "task"
-	}
-}
-
 // ---------------------------------------------------------------------------------------
 // Problems with the arguments
 // ---------------------------------------------------------------------------------------
@@ -387,8 +279,7 @@ func (c *Context) Fail(err error) {
 }
 
 // Err returns the first problem with the arguments, or an error for arguments nobody
-// took. A command that runs no operation checks it before it does anything; Call checks
-// it by itself.
+// took. A command checks it before it does anything.
 func (c *Context) Err() error {
 	if c.err != nil {
 		return c.err
@@ -466,30 +357,6 @@ func (c *Context) ConfigAt(dir string) (*project.Config, error) {
 	return project.Load(c.Env, c.Path(dir), c.app.host())
 }
 
-// Call runs one operation on the project's backlog: args is an api.*Args value, result
-// points to the matching api.*Result. It refuses to run when the arguments did not
-// parse or some were left over.
-func (c *Context) Call(op string, args, result any) error {
-	if err := c.Err(); err != nil {
-		return err
-	}
-	if c.client == nil {
-		cfg, err := c.Config()
-		if err != nil {
-			return err
-		}
-		if cfg.Derived {
-			return noTracker(cfg)
-		}
-		cl, err := c.Client(cfg)
-		if err != nil {
-			return err
-		}
-		c.client = cl
-	}
-	return c.client.Call(c.ctx, op, args, result)
-}
-
 // Client opens a client for a configuration other than the invocation's own: the
 // harness hook, which is told its directory and session on stdin. The framework closes
 // it when the command returns.
@@ -507,7 +374,7 @@ func (c *Context) closeClients() {
 	for _, cl := range c.opened {
 		cl.Close()
 	}
-	c.opened, c.client = nil, nil
+	c.opened = nil
 }
 
 // ---------------------------------------------------------------------------------------

@@ -4,11 +4,13 @@
 [docs/decisions/](docs/decisions/), one file for each, because branches that added to this file
 clashed (issue 14). `tq` is the former name of Bycatch. What stands here still holds unless a newer file says otherwise.
 
-Where tq v1 departs from `docs/SPEC.md`, where the spec left a choice open, and why each
+Much of it is about the task tracker that was in Bycatch up to v0.6 and [is gone](docs/decisions/2026-12-25-the-old-task-tracker-is-removed.md).
+
+Where tq v1 departs from its spec (`docs/SPEC.md` up to v0.6), where the spec left a choice open, and why each
 was made. `docs/DESIGN.md` describes the result in full; this file is the list of choices.
 Known limits that remain are kept in `PROBLEMS.md`.
 Where an entry from before 2026-12-22 names the README, the text it means is now in
-`docs/tracker.md`.
+`docs/health.md`, `docs/security.md` and `docs/development.md`.
 
 ## Answers to the spec's open questions
 

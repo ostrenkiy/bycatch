@@ -101,7 +101,7 @@ func TestLoopWaitsForAYes(t *testing.T) {
 
 // The mark works in an inbox on a server: prepared on one machine, said yes to on the other.
 func TestAYesFromAnotherMachine(t *testing.T) {
-	w := bintest.NewSharedWorld(t)
+	w := bintest.NewWorld(t, bintest.Served)
 	r := newRoad(t, w.Server)
 	cloud, desk := machine(t, w, r, "cloud", "sess-c"), machine(t, w, r, "desk", "sess-d")
 	askFirst(t, cloud, "decision")

@@ -82,7 +82,7 @@ func TestHTTPRefusesToSendTheTokenInClearText(t *testing.T) {
 	for _, server := range remote {
 		t.Run(server, func(t *testing.T) {
 			c, s := spied(t, server, token)
-			err := c.Call(context.Background(), api.OpReady, api.ReadyArgs{}, &api.ReadyResult{})
+			err := c.Call(context.Background(), opRead, nil, &listed{})
 			e := wantError(t, err, api.CodeUsage)
 			if e.Code.ExitCode() != api.ExitUsage {
 				t.Errorf("exit code %d, want %d", e.Code.ExitCode(), api.ExitUsage)
@@ -116,7 +116,7 @@ func TestHTTPSendsTheTokenOverHTTPSAndToLoopback(t *testing.T) {
 		"http://[::1]:7878",
 	} {
 		c, s := spied(t, server, "sesame")
-		if err := c.Call(context.Background(), api.OpExport, nil, nil); err != nil {
+		if err := c.Call(context.Background(), opRead, nil, nil); err != nil {
 			t.Errorf("%s: %v", server, err)
 			continue
 		}
@@ -129,7 +129,7 @@ func TestHTTPSendsTheTokenOverHTTPSAndToLoopback(t *testing.T) {
 		if want := strings.ToLower(server[:strings.Index(server, "://")]); sent[0].URL.Scheme != want {
 			t.Errorf("%s: the request used scheme %q", server, sent[0].URL.Scheme)
 		}
-		if !strings.HasSuffix(sent[0].URL.Path, "/v1/demo/export") {
+		if !strings.HasSuffix(sent[0].URL.Path, "/v1/demo/inbox_list") {
 			t.Errorf("%s: the request went to %s", server, sent[0].URL)
 		}
 	}
@@ -140,7 +140,7 @@ func TestHTTPSendsTheTokenOverHTTPSAndToLoopback(t *testing.T) {
 func TestHTTPWithoutATokenMayUsePlainHTTP(t *testing.T) {
 	for _, server := range []string{"http://backlog.example:7878", "http://10.0.0.5", "http://127.0.0.1:7878", "https://backlog.example"} {
 		c, s := spied(t, server, "")
-		if err := c.Call(context.Background(), api.OpExport, nil, nil); err != nil {
+		if err := c.Call(context.Background(), opRead, nil, nil); err != nil {
 			t.Errorf("%s: %v", server, err)
 			continue
 		}
@@ -190,7 +190,7 @@ func TestHTTPRefusesAnAddressThatIsNotOne(t *testing.T) {
 		for _, token := range []string{"", "sesame"} {
 			t.Run(tt.name, func(t *testing.T) {
 				c, s := spied(t, tt.server, token)
-				err := c.Call(context.Background(), api.OpReady, nil, nil)
+				err := c.Call(context.Background(), opRead, nil, nil)
 				e := wantError(t, err, api.CodeUsage)
 				if e.Retryable {
 					t.Errorf("the refusal of %s is marked as worth trying again", tt.server)
@@ -236,7 +236,7 @@ func TestHTTPRefusesATokenThatCannotBeSent(t *testing.T) {
 				seen = append(seen, r.Header.Get("Authorization"))
 				io.WriteString(w, `{"result":{}}`)
 			})
-			err := c.Call(context.Background(), api.OpExport, nil, nil)
+			err := c.Call(context.Background(), opRead, nil, nil)
 			e := wantError(t, err, api.CodeUsage)
 			all := e.Message + "\n" + strings.Join(e.Hints, "\n")
 			if e.Retryable || !strings.HasPrefix(e.Message, project.EnvToken+" has ") || !strings.Contains(e.Message, "nothing was sent") {
@@ -262,7 +262,7 @@ func TestHTTPRefusesATokenThatCannotBeSent(t *testing.T) {
 		got = r.Header.Get("Authorization")
 		io.WriteString(w, `{"result":{}}`)
 	})
-	if err := c.Call(context.Background(), api.OpExport, nil, nil); err != nil || got != "Bearer "+odd {
+	if err := c.Call(context.Background(), opRead, nil, nil); err != nil || got != "Bearer "+odd {
 		t.Errorf("a token of punctuation: %v, the server saw %q", err, got)
 	}
 }
@@ -294,7 +294,7 @@ func TestHTTPRedirectNeverReceivesTheToken(t *testing.T) {
 				w.Header().Set("Location", target+r.URL.Path)
 				w.WriteHeader(status)
 			})
-			err := c.Call(context.Background(), api.OpClaim, api.ClaimArgs{Next: true}, &api.ClaimResult{})
+			err := c.Call(context.Background(), opWrite, map[string]bool{"next": true}, &listed{})
 			e := wantError(t, err, api.CodeUsage)
 			if !strings.Contains(e.Message, "redirect") || !strings.Contains(strings.Join(e.Hints, " "), target) {
 				t.Errorf("%s, %d: error %q %q should say that the address redirects, and where to", what, status, e.Message, e.Hints)
@@ -316,7 +316,7 @@ func TestHTTPRedirectNeverReceivesTheToken(t *testing.T) {
 func TestHTTPChecksEveryCall(t *testing.T) {
 	c, s := spied(t, "http://backlog.example:7878", "sesame")
 	for range 3 {
-		wantError(t, c.Call(context.Background(), api.OpReady, nil, nil), api.CodeUsage)
+		wantError(t, c.Call(context.Background(), opRead, nil, nil), api.CodeUsage)
 	}
 	if len(s.sent()) != 0 {
 		t.Errorf("%d requests were sent", len(s.sent()))
@@ -417,7 +417,7 @@ func TestLoopbackRequestsTakeNoProxy(t *testing.T) {
 	// The listener is on 127.0.0.1; every spelling of this machine reaches it directly.
 	for _, host := range []string{"127.0.0.1", "localhost", "LOCALHOST", "LocalHost."} {
 		c := NewHTTP("http://"+host+port, "sesame", "demo", testMeta)
-		if err := c.Call(context.Background(), api.OpExport, nil, nil); err != nil {
+		if err := c.Call(context.Background(), opRead, nil, nil); err != nil {
 			t.Errorf("%s: %v", host, err)
 		}
 		c.Close()
@@ -437,12 +437,12 @@ func TestLoopbackRequestsTakeNoProxy(t *testing.T) {
 	// it can only be a request without a token.
 	c := NewHTTP("http://backlog.example:7878", "", "demo", testMeta)
 	defer c.Close()
-	if err := c.Call(context.Background(), api.OpExport, nil, nil); err != nil {
+	if err := c.Call(context.Background(), opRead, nil, nil); err != nil {
 		t.Errorf("through the proxy: %v", err)
 	}
 	mu.Lock()
 	defer mu.Unlock()
-	if len(proxied) != 1 || proxied[0] != "POST http://backlog.example:7878/v1/demo/export Authorization=" {
+	if len(proxied) != 1 || proxied[0] != "POST http://backlog.example:7878/v1/demo/inbox_list Authorization=" {
 		t.Errorf("the proxy saw %q", proxied)
 	}
 }
@@ -484,7 +484,7 @@ func TestClientAndConfigurationAgreeOnTheAddress(t *testing.T) {
 			if err != nil {
 				refused := wantError(t, err, api.CodeUsage)
 				c, s := spied(t, server, "sesame")
-				e := wantError(t, c.Call(context.Background(), api.OpExport, nil, nil), api.CodeUsage)
+				e := wantError(t, c.Call(context.Background(), opRead, nil, nil), api.CodeUsage)
 				if e.Message != refused.Message || !reflect.DeepEqual(e.Hints, refused.Hints) {
 					t.Errorf("the configuration says:\n  %s %q\nthe client says:\n  %s %q", refused.Message, refused.Hints, e.Message, e.Hints)
 				}
@@ -499,11 +499,11 @@ func TestClientAndConfigurationAgreeOnTheAddress(t *testing.T) {
 				t.Fatalf("Load returned the address %q: %v", cfg.Server, perr)
 			}
 			c, s := spied(t, cfg.Server, cfg.Token)
-			if err := c.Call(context.Background(), api.OpExport, nil, nil); err != nil {
+			if err := c.Call(context.Background(), opRead, nil, nil); err != nil {
 				t.Fatalf("the configuration takes %s=%q (as %q), and the client refuses to call it: %v", project.EnvServer, server, cfg.Server, err)
 			}
 			sent := s.sent()
-			if len(sent) != 1 || sent[0].URL.Scheme != want.Scheme || sent[0].URL.Host != want.Host || sent[0].URL.Path != want.Path+"/v1/demo/export" {
+			if len(sent) != 1 || sent[0].URL.Scheme != want.Scheme || sent[0].URL.Host != want.Host || sent[0].URL.Path != want.Path+"/v1/demo/inbox_list" {
 				t.Errorf("%d requests; the first went to %v, want %s and the path of the operation under it", len(sent), sent[0].URL, cfg.Server)
 			}
 		})
@@ -516,19 +516,19 @@ func TestHTTPCallsExactlyTheAddressItChecked(t *testing.T) {
 	for _, blank := range []string{" ", "\t", "\n", "\u00a0", "\u2003", " \t \u00a0"} {
 		for _, server := range []string{"http://127.0.0.1:7878" + blank, blank + "http://127.0.0.1:7878", blank + "http://127.0.0.1:7878/" + blank} {
 			c, s := spied(t, server, "sesame")
-			if err := c.Call(context.Background(), api.OpExport, nil, nil); err != nil {
+			if err := c.Call(context.Background(), opRead, nil, nil); err != nil {
 				t.Errorf("%q: %v", server, err)
 				continue
 			}
 			sent := s.sent()
-			if len(sent) != 1 || sent[0].URL.Host != "127.0.0.1:7878" || sent[0].URL.Scheme != "http" || sent[0].URL.Path != "/v1/demo/export" {
+			if len(sent) != 1 || sent[0].URL.Host != "127.0.0.1:7878" || sent[0].URL.Scheme != "http" || sent[0].URL.Path != "/v1/demo/inbox_list" {
 				t.Errorf("%q: sent %d requests, the first to %v", server, len(sent), sent[0].URL)
 			}
 		}
 		// The same blanks do not make another machine pass for this one.
 		for _, server := range []string{"http://backlog.example:7878" + blank, blank + "http://backlog.example", "http://127.0.0.1" + blank + ".backlog.example"} {
 			c, s := spied(t, server, "sesame")
-			wantError(t, c.Call(context.Background(), api.OpExport, nil, nil), api.CodeUsage)
+			wantError(t, c.Call(context.Background(), opRead, nil, nil), api.CodeUsage)
 			if len(s.sent()) != 0 {
 				t.Errorf("%q: a request was sent", server)
 			}
@@ -536,13 +536,15 @@ func TestHTTPCallsExactlyTheAddressItChecked(t *testing.T) {
 	}
 }
 
-// answering is a core that answers every operation, for a test that is about the way
+// answering is an inbox that answers every operation, for a test that is about the way
 // to it.
 type answering struct{}
 
 func (answering) Dispatch(context.Context, string, string, api.Meta, json.RawMessage) (json.RawMessage, error) {
 	return json.RawMessage(`{}`), nil
 }
+
+func (answering) Has(string) bool { return true }
 
 // DESIGN section 8 gives a remote server one way to be reached with a token: through
 // https (a reverse proxy) or through a tunnel to localhost. The server behind the proxy
@@ -560,7 +562,7 @@ func (answering) Dispatch(context.Context, string, string, api.Meta, json.RawMes
 // mode behind it, the Host header as the client sent it.
 func TestServerBehindAProxyThatKeepsTheHostName(t *testing.T) {
 	const token = "sesame"
-	h, err := server.NewHandler(answering{}, server.Options{Tokens: []string{token}, Loopback: true})
+	h, err := server.NewHandler(server.Options{Inbox: answering{}, Tokens: []string{token}, Loopback: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -584,7 +586,7 @@ func TestServerBehindAProxyThatKeepsTheHostName(t *testing.T) {
 			return (&net.Dialer{}).DialContext(ctx, network, upstream)
 		}
 		c.hc.Transport = tr
-		return c.Call(context.Background(), api.OpExport, nil, nil)
+		return c.Call(context.Background(), opRead, nil, nil)
 	}
 
 	// Under a loopback name the server answers: the token is the right one.

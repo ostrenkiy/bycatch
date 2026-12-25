@@ -14,9 +14,6 @@ import (
 // and flags. Every one of them has to exist in the command tree (DESIGN section 9): a
 // text that teaches a command the binary does not have costs each session a failed
 // call.
-//
-// A command that is still a placeholder has no flags yet and is skipped by what its
-// help says; the check covers it by itself once the command is written.
 func TestSetupTextsNameRealCommandsAndFlags(t *testing.T) {
 	mentions := setup.Mentions()
 	if len(mentions) == 0 {
@@ -43,9 +40,6 @@ func TestSetupTextsNameRealCommandsAndFlags(t *testing.T) {
 			t.Errorf("%s: %q names the command %q, which does not exist", m.Source, m.Line, m.Command)
 			continue
 		}
-		if strings.Contains(cmd.Help, "This command is not built yet.") {
-			continue
-		}
 		flags := flagSet(cmd)
 		for _, flag := range m.Flags {
 			if flags.Lookup(strings.TrimPrefix(flag, "--")) == nil {
@@ -60,7 +54,7 @@ func TestSetupTextsNameRealCommandsAndFlags(t *testing.T) {
 }
 
 // What the texts say about the commands of this part holds: the top-level --help lists
-// the commands, prime prints the state block, and the hook entries run as written.
+// the commands, and the hook entries run as written.
 func TestSetupTextsHoldForTheReadCommands(t *testing.T) {
 	t.Run("the top-level help lists the commands", func(t *testing.T) {
 		r := newTestCLI(t).run("--help")
@@ -90,24 +84,23 @@ func TestSetupTextsHoldForTheReadCommands(t *testing.T) {
 			x := newTestCLI(t)
 			cwd := readFixHookRepo(t, x)
 			x.Stdin = readFixHookJSON(t, map[string]any{"session_id": "abc", "cwd": cwd})
-			x.Fake.reply(api.OpSessionStart, readFixPrime())
 			r := x.run(args...)
 			if r.Code != api.ExitOK || r.Stderr != "" {
 				t.Errorf("%q: exit %d, stderr %q", m.Line, r.Code, r.Stderr)
 				continue
 			}
-			if event == hookStop || event == hookFile {
-				// These two are the loop's: in a repository that is not on it, they
-				// ask the tracker nothing and print nothing.
+			// A turn or a file of a session that noted nothing: there is nothing to say.
+			wantOp := map[string]string{hookStart: opKept, hookEnd: opEnding}[event]
+			if wantOp == "" {
 				if len(x.Fake.Calls) != 0 || r.Stdout != "" {
 					t.Errorf("%q ran %+v and printed %q", m.Line, x.Fake.Calls, r.Stdout)
 				}
 				ran++
 				continue
 			}
-			wantOp := map[string]string{hookStart: api.OpSessionStart, hookEnd: api.OpSessionEnd}[event]
-			if call := x.Fake.only(t); call.Op != wantOp || wantOp == "" {
-				t.Errorf("%q ran %s, want %s", m.Line, call.Op, wantOp)
+			if len(x.Fake.Calls) == 0 || x.Fake.Calls[0].Op != wantOp {
+				t.Errorf("%q ran %+v, want %s", m.Line, x.Fake.Calls, wantOp)
+				continue
 			}
 			// The harness named on the line is the actor of what the hook does.
 			if got := x.Opened[0].Meta; got.Actor != harness || got.Kind != api.KindAgent || got.Session != "abc" {

@@ -36,7 +36,7 @@ func CodexPluginFiles() []File {
 		{"hooks/run.sh", render("codex-plugin-run.sh.tmpl", baseData())},
 		{"hooks/run.ps1", render("codex-plugin-run.ps1.tmpl", baseData())},
 		{"hooks/no-program.txt", render("codex-plugin-no-program.txt.tmpl", baseData())},
-		{"skills/" + brand.SkillName() + "/SKILL.md", LoopSkillText()},
+		{"skills/" + brand.SkillName() + "/SKILL.md", SkillText()},
 		{"skills/setup/SKILL.md", render("skill-setup.md.tmpl", codexData())},
 	}
 	texts := []string{codexManifest("")}
@@ -87,7 +87,7 @@ func codexManifest(version string) string {
 // codexPluginHooks are the hooks of the loop, started through the plugin's own file, which knows the
 // places a program can be in. The Codex app of a Mac has no PATH of a shell.
 func codexPluginHooks() []hookEntry {
-	hooks := loopHooks(Codex)
+	hooks := harnessHooks(Codex)
 	for i := range hooks {
 		sub := hookSub(hooks[i].event)
 		hooks[i].command = `sh "$PLUGIN_ROOT/hooks/run.sh" ` + sub

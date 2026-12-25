@@ -23,7 +23,6 @@ import (
 	"github.com/ostrenkiy/bycatch/internal/api"
 	"github.com/ostrenkiy/bycatch/internal/buffer"
 	"github.com/ostrenkiy/bycatch/internal/buffer/buffertest"
-	"github.com/ostrenkiy/bycatch/internal/store"
 )
 
 // newPath is where a test keeps its buffer: in a project directory that does not exist
@@ -264,39 +263,6 @@ func TestAVersion1BufferIsUpgraded(t *testing.T) {
 	}
 	if copies, err := b.Kept(ctx); err != nil || len(copies) != 1 || copies[0].Item.Title != "Tune the cache" {
 		t.Errorf("a copy in an upgraded buffer: %+v, %v", copies, err)
-	}
-}
-
-// The store's own opener still makes the store's own file: giving the opener a schema
-// did not change what it does without one.
-func TestStoreOpenIsUnchanged(t *testing.T) {
-	ctx := context.Background()
-	path := filepath.Join(t.TempDir(), "demo", "store.db")
-	s, err := store.Open(ctx, path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var version, tasks int
-	if err := s.Peek(ctx, "PRAGMA user_version").Scan(&version); err != nil || version != store.SchemaVersion {
-		t.Errorf("the store's schema version is %d (%v), want %d", version, err, store.SchemaVersion)
-	}
-	if err := s.Peek(ctx, "SELECT count(*) FROM sqlite_master WHERE name = 'task'").Scan(&tasks); err != nil || tasks != 1 {
-		t.Errorf("the store has no task table (%d, %v)", tasks, err)
-	}
-	s.Close()
-
-	// And the buffer's file is no store: the store's opener finds no task table there
-	// because the two files are apart, each with its own schema.
-	bpath := newPath(t)
-	b := buffer.Open(bpath)
-	if _, err := b.Add(ctx, buffer.Note{Title: "x", Actor: "a", Session: "s", At: buffertest.Start}); err != nil {
-		t.Fatal(err)
-	}
-	b.Close()
-	db, _ := sql.Open("sqlite", bpath)
-	defer db.Close()
-	if err := db.QueryRow("SELECT count(*) FROM sqlite_master WHERE name = 'task'").Scan(&tasks); err != nil || tasks != 0 {
-		t.Errorf("the buffer's file holds a task table (%d, %v)", tasks, err)
 	}
 }
 

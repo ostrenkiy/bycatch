@@ -21,6 +21,7 @@ import (
 
 	"github.com/ostrenkiy/bycatch/internal/api"
 	"github.com/ostrenkiy/bycatch/internal/client"
+	"github.com/ostrenkiy/bycatch/internal/inbox"
 	"github.com/ostrenkiy/bycatch/internal/project"
 )
 
@@ -35,8 +36,13 @@ type call struct {
 	Args        string
 }
 
-// fakeCore is a Dispatcher that records calls and answers from a function. It also
-// satisfies client.Dispatcher, so the same fake can sit behind the local client.
+// opRead and opWrite are two operations of an inbox.
+const (
+	opRead  = "inbox_list"
+	opWrite = "inbox_add"
+)
+
+// fakeCore is an Inbox that records calls and answers from a function.
 type fakeCore struct {
 	mu     sync.Mutex
 	calls  []call
@@ -59,6 +65,8 @@ func (f *fakeCore) Dispatch(_ context.Context, project, op string, meta api.Meta
 	return json.RawMessage(res), nil
 }
 
+func (f *fakeCore) Has(op string) bool { return inbox.Is(op) }
+
 func (f *fakeCore) Close() error { return nil }
 
 func (f *fakeCore) count() int {
@@ -73,7 +81,10 @@ func start(t *testing.T, core *fakeCore, opts Options) *httptest.Server {
 	if opts.Tokens == nil {
 		opts.Tokens = []string{testToken}
 	}
-	h, err := NewHandler(core, opts)
+	if opts.Inbox == nil {
+		opts.Inbox = core
+	}
+	h, err := NewHandler(opts)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -168,21 +179,21 @@ func wantErr(t *testing.T, r reply, status int, code api.Code) *api.Error {
 
 func TestOperationReachesTheCore(t *testing.T) {
 	core := &fakeCore{answer: func(c call) (string, error) {
-		return `{"note_id":7,"task":"T-41","kind":"progress"}`, nil
+		return `{"items":[],"now":7}`, nil
 	}}
 	srv := start(t, core, Options{})
 
-	r := do(t, srv, request{path: "/v1/demo-3fa9/note", token: testToken, body: envelope(testMeta, `{"task":"T-41","kind":"progress","body":"bisected <it>"}`)})
+	r := do(t, srv, request{path: "/v1/demo-3fa9/inbox_add", token: testToken, body: envelope(testMeta, `{"note":{"title":"bisected <it>"}}`)})
 	if r.status != http.StatusOK {
 		t.Fatalf("status = %d, body %s", r.status, r.body)
 	}
-	if want := `{"result":{"note_id":7,"task":"T-41","kind":"progress"}}` + "\n"; r.body != want {
+	if want := `{"result":{"items":[],"now":7}}` + "\n"; r.body != want {
 		t.Errorf("body = %q, want %q", r.body, want)
 	}
 	if ct := r.header.Get("Content-Type"); ct != "application/json" {
 		t.Errorf("Content-Type = %q", ct)
 	}
-	want := call{Project: "demo-3fa9", Op: "note", Meta: testMeta, Args: `{"task":"T-41","kind":"progress","body":"bisected <it>"}`}
+	want := call{Project: "demo-3fa9", Op: "inbox_add", Meta: testMeta, Args: `{"note":{"title":"bisected <it>"}}`}
 	if len(core.calls) != 1 || core.calls[0] != want {
 		t.Errorf("the core saw %+v, want %+v", core.calls, want)
 	}
@@ -193,7 +204,7 @@ func TestMissingArgsBecomeAnEmptyObject(t *testing.T) {
 	srv := start(t, core, Options{})
 	m, _ := json.Marshal(testMeta)
 	for _, body := range []string{`{"meta":` + string(m) + `}`, envelope(testMeta, "null")} {
-		r := do(t, srv, request{path: "/v1/demo/export", token: testToken, body: body})
+		r := do(t, srv, request{path: "/v1/demo/inbox_get", token: testToken, body: body})
 		if r.status != http.StatusOK {
 			t.Fatalf("status = %d, body %s", r.status, r.body)
 		}
@@ -243,7 +254,7 @@ func TestBearerAuth(t *testing.T) {
 	for _, tt := range refused {
 		t.Run(tt.name, func(t *testing.T) {
 			rq := tt.rq
-			rq.path, rq.body = "/v1/demo/ready", body
+			rq.path, rq.body = "/v1/demo/inbox_list", body
 			r := do(t, srv, rq)
 			wantErr(t, r, http.StatusUnauthorized, api.CodeUnauthorized)
 			if got := r.header.Get("WWW-Authenticate"); got != "Bearer" {
@@ -266,7 +277,7 @@ func TestBearerAuth(t *testing.T) {
 		{auth: "  Bearer   " + testToken}, // stray spaces are not a reason to refuse
 	}
 	for _, rq := range accepted {
-		rq.path, rq.body = "/v1/demo/ready", body
+		rq.path, rq.body = "/v1/demo/inbox_list", body
 		if r := do(t, srv, rq); r.status != http.StatusOK {
 			t.Errorf("token %q%q: status = %d, body %s", rq.token, rq.auth, r.status, r.body)
 		}
@@ -275,8 +286,8 @@ func TestBearerAuth(t *testing.T) {
 	// Without a token nothing is revealed: not the method rule, not which projects or
 	// operations exist.
 	for _, rq := range []request{
-		{method: http.MethodGet, path: "/v1/demo/ready"},
-		{path: "/v1/BAD NAME/ready"},
+		{method: http.MethodGet, path: "/v1/demo/inbox_list"},
+		{path: "/v1/BAD NAME/inbox_list"},
 		{path: "/v1/demo/no-such-op"},
 	} {
 		wantErr(t, do(t, srv, rq), http.StatusUnauthorized, api.CodeUnauthorized)
@@ -290,7 +301,7 @@ func TestNewHandlerNeedsATokenItCanCompare(t *testing.T) {
 		"with a space": {"two words"},
 		"non-ASCII":    {"tökén"},
 	} {
-		if _, err := NewHandler(&fakeCore{}, Options{Tokens: tokens}); err == nil {
+		if _, err := NewHandler(Options{Inbox: &fakeCore{}, Tokens: tokens}); err == nil {
 			t.Errorf("%s: NewHandler accepted %q", name, tokens)
 		}
 	}
@@ -305,7 +316,6 @@ func TestStatusMapping(t *testing.T) {
 		{api.CodeUsage, http.StatusBadRequest},
 		{api.CodeUnauthorized, http.StatusUnauthorized},
 		{api.CodeNotFound, http.StatusNotFound},
-		{api.CodeCandidates, http.StatusConflict},
 		{api.CodeRefused, http.StatusConflict},
 		{api.CodeConflict, http.StatusConflict},
 		{api.CodeUnavailable, http.StatusServiceUnavailable},
@@ -321,7 +331,7 @@ func TestStatusMapping(t *testing.T) {
 				return "", api.Errorf(tt.code, "it went like this").Hint("do that next")
 			}}
 			srv := start(t, core, Options{})
-			r := do(t, srv, request{path: "/v1/demo/claim", token: testToken, body: envelope(testMeta, `{"next":true}`)})
+			r := do(t, srv, request{path: "/v1/demo/inbox_sort", token: testToken, body: envelope(testMeta, `{"next":true}`)})
 			e := wantErr(t, r, tt.status, tt.code)
 			if e.Message != "it went like this" || !reflect.DeepEqual(e.Hints, []string{"do that next"}) {
 				t.Errorf("error = %+v", e)
@@ -336,7 +346,7 @@ func TestStatusMapping(t *testing.T) {
 		var logged []string
 		core := &fakeCore{answer: func(call) (string, error) { return "", errors.New("disk on fire") }}
 		srv := start(t, core, Options{Logf: func(f string, a ...any) { logged = append(logged, f) }})
-		r := do(t, srv, request{path: "/v1/demo/ready", token: testToken, body: envelope(testMeta, `{}`)})
+		r := do(t, srv, request{path: "/v1/demo/inbox_list", token: testToken, body: envelope(testMeta, `{}`)})
 		if r.status != http.StatusInternalServerError || r.err == nil || r.err.Code != api.CodeInternal || r.err.Message != "disk on fire" {
 			t.Errorf("reply = %d %s", r.status, r.body)
 		}
@@ -359,19 +369,19 @@ func TestRequestsTheHandlerRefuses(t *testing.T) {
 		code   api.Code
 		wantIn string
 	}{
-		{"GET on an operation", request{method: http.MethodGet, path: "/v1/demo/ready"}, http.StatusMethodNotAllowed, api.CodeUsage, "GET"},
-		{"a project name with a path separator", request{path: "/v1/..%2F..%2Fetc/ready", body: ok}, http.StatusBadRequest, api.CodeUsage, "cannot name a project"},
-		{"a project name of dots", request{path: "/v1/.%2E/ready", body: ok}, http.StatusBadRequest, api.CodeUsage, "cannot name a project"},
-		{"a project name in upper case", request{path: "/v1/Demo/ready", body: ok}, http.StatusBadRequest, api.CodeUsage, "cannot name a project"},
-		{"a project name that is too long", request{path: "/v1/" + strings.Repeat("x", 65) + "/ready", body: ok}, http.StatusBadRequest, api.CodeUsage, "cannot name a project"},
+		{"GET on an operation", request{method: http.MethodGet, path: "/v1/demo/inbox_list"}, http.StatusMethodNotAllowed, api.CodeUsage, "GET"},
+		{"a project name with a path separator", request{path: "/v1/..%2F..%2Fetc/inbox_list", body: ok}, http.StatusBadRequest, api.CodeUsage, "cannot name a project"},
+		{"a project name of dots", request{path: "/v1/.%2E/inbox_list", body: ok}, http.StatusBadRequest, api.CodeUsage, "cannot name a project"},
+		{"a project name in upper case", request{path: "/v1/Demo/inbox_list", body: ok}, http.StatusBadRequest, api.CodeUsage, "cannot name a project"},
+		{"a project name that is too long", request{path: "/v1/" + strings.Repeat("x", 65) + "/inbox_list", body: ok}, http.StatusBadRequest, api.CodeUsage, "cannot name a project"},
 		{"an unknown operation", request{path: "/v1/demo/drop_everything", body: ok}, http.StatusBadRequest, api.CodeUsage, "no operation"},
-		{"a body that is not JSON", request{path: "/v1/demo/ready", body: "ready please"}, http.StatusBadRequest, api.CodeUsage, "not usable"},
-		{"an empty body", request{path: "/v1/demo/ready"}, http.StatusBadRequest, api.CodeUsage, "not usable"},
-		{"two documents", request{path: "/v1/demo/ready", body: ok + ok}, http.StatusBadRequest, api.CodeUsage, "after the JSON document"},
-		{"no actor", request{path: "/v1/demo/ready", body: meta(api.Meta{Kind: "agent", Session: "s"})}, http.StatusBadRequest, api.CodeUsage, "meta.actor"},
-		{"an unknown kind", request{path: "/v1/demo/ready", body: meta(api.Meta{Actor: "a", Kind: "robot", Session: "s"})}, http.StatusBadRequest, api.CodeUsage, "meta.kind"},
-		{"no session", request{path: "/v1/demo/ready", body: meta(api.Meta{Actor: "a", Kind: "agent"})}, http.StatusBadRequest, api.CodeUsage, "meta.session"},
-		{"args that are not an object", request{path: "/v1/demo/ready", body: envelope(testMeta, `[1,2]`)}, http.StatusBadRequest, api.CodeUsage, "args has to be an object"},
+		{"a body that is not JSON", request{path: "/v1/demo/inbox_list", body: "ready please"}, http.StatusBadRequest, api.CodeUsage, "not usable"},
+		{"an empty body", request{path: "/v1/demo/inbox_list"}, http.StatusBadRequest, api.CodeUsage, "not usable"},
+		{"two documents", request{path: "/v1/demo/inbox_list", body: ok + ok}, http.StatusBadRequest, api.CodeUsage, "after the JSON document"},
+		{"no actor", request{path: "/v1/demo/inbox_list", body: meta(api.Meta{Kind: "agent", Session: "s"})}, http.StatusBadRequest, api.CodeUsage, "meta.actor"},
+		{"an unknown kind", request{path: "/v1/demo/inbox_list", body: meta(api.Meta{Actor: "a", Kind: "robot", Session: "s"})}, http.StatusBadRequest, api.CodeUsage, "meta.kind"},
+		{"no session", request{path: "/v1/demo/inbox_list", body: meta(api.Meta{Actor: "a", Kind: "agent"})}, http.StatusBadRequest, api.CodeUsage, "meta.session"},
+		{"args that are not an object", request{path: "/v1/demo/inbox_list", body: envelope(testMeta, `[1,2]`)}, http.StatusBadRequest, api.CodeUsage, "args has to be an object"},
 		{"an unknown path", request{method: http.MethodGet, path: "/v2/demo"}, http.StatusNotFound, api.CodeNotFound, "/v2/demo"},
 		{"a project without an operation", request{path: "/v1/demo", body: ok}, http.StatusNotFound, api.CodeNotFound, "/v1/demo"},
 	}
@@ -408,10 +418,10 @@ func TestBodyLimit(t *testing.T) {
 	}
 	atLimit, over := fit(MaxBodyBytes), fit(MaxBodyBytes+1)
 
-	if r := do(t, srv, request{path: "/v1/demo/note", token: testToken, body: atLimit}); r.status != http.StatusOK {
+	if r := do(t, srv, request{path: "/v1/demo/inbox_add", token: testToken, body: atLimit}); r.status != http.StatusOK {
 		t.Errorf("a body of exactly 1 MiB: status = %d, body %s", r.status, r.body)
 	}
-	e := wantErr(t, do(t, srv, request{path: "/v1/demo/note", token: testToken, body: over}), http.StatusRequestEntityTooLarge, api.CodeUsage)
+	e := wantErr(t, do(t, srv, request{path: "/v1/demo/inbox_add", token: testToken, body: over}), http.StatusRequestEntityTooLarge, api.CodeUsage)
 	if !strings.Contains(e.Message, "1024 KiB") {
 		t.Errorf("message = %q", e.Message)
 	}
@@ -435,7 +445,7 @@ func TestCrossOriginRequestsAreRefused(t *testing.T) {
 	}
 	for name, headers := range refused {
 		t.Run(name, func(t *testing.T) {
-			r := do(t, srv, request{path: "/v1/demo/ready", token: testToken, headers: headers, body: body})
+			r := do(t, srv, request{path: "/v1/demo/inbox_list", token: testToken, headers: headers, body: body})
 			wantErr(t, r, http.StatusForbidden, api.CodeUnauthorized)
 		})
 	}
@@ -451,7 +461,7 @@ func TestCrossOriginRequestsAreRefused(t *testing.T) {
 	}
 	for name, headers := range allowed {
 		t.Run(name, func(t *testing.T) {
-			r := do(t, srv, request{path: "/v1/demo/ready", token: testToken, headers: headers, body: body})
+			r := do(t, srv, request{path: "/v1/demo/inbox_list", token: testToken, headers: headers, body: body})
 			if r.status != http.StatusOK {
 				t.Errorf("status = %d, body %s", r.status, r.body)
 			}
@@ -466,7 +476,7 @@ func TestLoopbackHostCheck(t *testing.T) {
 		core := &fakeCore{}
 		srv := start(t, core, Options{Loopback: true})
 		for _, host := range []string{"evil.example", "evil.example:7878", "localhost.evil.example", "127.0.0.1.evil.example", "10.0.0.5:7878", "[2001:db8::1]:80", "notlocalhost"} {
-			r := do(t, srv, request{path: "/v1/demo/ready", token: testToken, host: host, body: body})
+			r := do(t, srv, request{path: "/v1/demo/inbox_list", token: testToken, host: host, body: body})
 			e := wantErr(t, r, http.StatusForbidden, api.CodeUnauthorized)
 			if !strings.Contains(e.Message, host) {
 				t.Errorf("message %q should name the host %q", e.Message, host)
@@ -479,7 +489,7 @@ func TestLoopbackHostCheck(t *testing.T) {
 			t.Fatalf("a request with a foreign Host reached the core")
 		}
 		for _, host := range []string{"localhost", "localhost:7878", "LOCALHOST:1", "127.0.0.1", "127.0.0.1:7878", "127.9.9.9:1", "[::1]:7878", "[::1]", "app.localhost:3000", "localhost."} {
-			r := do(t, srv, request{path: "/v1/demo/ready", token: testToken, host: host, body: body})
+			r := do(t, srv, request{path: "/v1/demo/inbox_list", token: testToken, host: host, body: body})
 			if r.status != http.StatusOK {
 				t.Errorf("Host %q: status = %d, body %s", host, r.status, r.body)
 			}
@@ -498,14 +508,14 @@ func TestLoopbackHostCheck(t *testing.T) {
 		proxy := "send the Host header of the address it forwards to (" + listens + ")"
 		local := "on the machine the server runs on, reach it as http://" + listens
 
-		r := do(t, srv, request{path: "/v1/demo/ready", token: testToken, host: "backlog.example.com", body: body})
+		r := do(t, srv, request{path: "/v1/demo/inbox_list", token: testToken, host: "backlog.example.com", body: body})
 		e := wantErr(t, r, http.StatusForbidden, api.CodeUnauthorized)
 		if len(e.Hints) != 2 || e.Hints[0] != local || !strings.HasPrefix(e.Hints[1], "if a reverse proxy or a tunnel stands in front of it") || !strings.Contains(e.Hints[1], proxy) {
 			t.Errorf("hints = %q", e.Hints)
 		}
 		// A request that shows it came through a proxy gets that hint first.
 		for _, header := range []string{"X-Forwarded-For", "X-Forwarded-Host", "X-Forwarded-Proto", "X-Real-IP", "Forwarded", "Via"} {
-			r := do(t, srv, request{path: "/v1/demo/ready", token: testToken, host: "backlog.example.com", body: body, headers: map[string]string{header: "x"}})
+			r := do(t, srv, request{path: "/v1/demo/inbox_list", token: testToken, host: "backlog.example.com", body: body, headers: map[string]string{header: "x"}})
 			e := wantErr(t, r, http.StatusForbidden, api.CodeUnauthorized)
 			if len(e.Hints) != 2 || !strings.HasPrefix(e.Hints[0], "the request came through a reverse proxy or a tunnel") || !strings.Contains(e.Hints[0], proxy) || e.Hints[1] != local {
 				t.Errorf("with %s: hints = %q", header, e.Hints)
@@ -520,7 +530,7 @@ func TestLoopbackHostCheck(t *testing.T) {
 
 	t.Run("a server on another address answers to any name", func(t *testing.T) {
 		srv := start(t, &fakeCore{}, Options{Loopback: false})
-		r := do(t, srv, request{path: "/v1/demo/ready", token: testToken, host: "backlog.example", body: body})
+		r := do(t, srv, request{path: "/v1/demo/inbox_list", token: testToken, host: "backlog.example", body: body})
 		if r.status != http.StatusOK {
 			t.Errorf("status = %d, body %s", r.status, r.body)
 		}
@@ -536,7 +546,7 @@ func TestPanicBecomesAnInternalError(t *testing.T) {
 		defer mu.Unlock()
 		logged = append(logged, fmt.Sprintf(f, a...))
 	}})
-	r := do(t, srv, request{path: "/v1/demo/ready", token: testToken, body: envelope(testMeta, `{}`)})
+	r := do(t, srv, request{path: "/v1/demo/inbox_list", token: testToken, body: envelope(testMeta, `{}`)})
 	e := wantErr(t, r, http.StatusInternalServerError, api.CodeInternal)
 	if !strings.Contains(e.Message, "boom") {
 		t.Errorf("message = %q", e.Message)
@@ -548,7 +558,7 @@ func TestPanicBecomesAnInternalError(t *testing.T) {
 	}
 	// One line that says what was being served, the path in quotes because it is the
 	// caller's text, and under it the stack.
-	if first, _, _ := strings.Cut(logged[0], "\n"); first != `panic serving POST "/v1/demo/ready": boom` {
+	if first, _, _ := strings.Cut(logged[0], "\n"); first != `panic serving POST "/v1/demo/inbox_list": boom` {
 		t.Errorf("the log line = %q", first)
 	}
 	if strings.Contains(logged[0], testToken) {
@@ -563,89 +573,58 @@ func TestPanicBecomesAnInternalError(t *testing.T) {
 func TestResultThatIsNotJSON(t *testing.T) {
 	core := &fakeCore{answer: func(call) (string, error) { return `{"tasks":`, nil }}
 	srv := start(t, core, Options{})
-	r := do(t, srv, request{path: "/v1/demo/ready", token: testToken, body: envelope(testMeta, `{}`)})
+	r := do(t, srv, request{path: "/v1/demo/inbox_list", token: testToken, body: envelope(testMeta, `{}`)})
 	wantErr(t, r, http.StatusInternalServerError, api.CodeInternal)
 }
 
-// The round trip the two modes rest on: the same core behind the local client and
-// behind the HTTP client and this handler gives the same result, and the same error
-// (class, message, hints, candidates), which maps to the same exit code.
-func TestRoundTripMatchesLocalMode(t *testing.T) {
-	closed := time.Date(2026, 1, 2, 9, 0, 0, 0, time.UTC)
-	candidates := []api.Candidate{
-		{ID: "T-41", Title: "Fix flaky login test", Status: "open", State: "ready", Score: 0.82, Reasons: []string{"shared words: login, test"}, Actor: "claude-code", Session: "a3f2", FiledAt: time.Date(2026, 1, 5, 7, 0, 0, 0, time.UTC)},
-		{ID: "T-38", Title: "Stabilise <auth> tests & more", Status: "done", State: "done", Score: 0.61, Actor: "codex", FiledAt: closed.Add(-time.Hour), Outcome: "pinned the clock in auth tests", ClosedAt: &closed},
-	}
+// What an operation gave, a result or an error with its class, message and hints, arrives whole at
+// the client, which exits with the code of the class.
+func TestRoundTrip(t *testing.T) {
 	failures := map[string]*api.Error{
-		api.OpAdd:    {Code: api.CodeCandidates, Message: "likely match, nothing created yet", Hints: []string{`x add "Login test fails randomly" --dup-of T-41`, `x add "Login test fails randomly" --new`}, Candidates: candidates},
-		api.OpCancel: api.Errorf(api.CodeRefused, "T-5 was filed by a person").Hint(`x ask T-5 --approval "cancel it?"`).Hint("if a person told you to, add --for NAME"),
-		api.OpClaim:  api.Errorf(api.CodeConflict, "T-41 is held by session b7c1 (codex) until 22:10 UTC").Hint("x claim --next").Hint("x show T-41"),
-		api.OpShow:   api.Errorf(api.CodeNotFound, "no task T-999").Hint("x ready"),
-		api.OpNote:   api.Errorf(api.CodeUsage, "missing text").Hint("x note --help"),
-		api.OpReady:  api.Errorf(api.CodeUnavailable, "the store is busy").Hint("try again in a moment"),
-		api.OpGroom:  api.Errorf(api.CodeInternal, "unexpected").Hint("report it"),
+		"inbox_add":     api.Errorf(api.CodeUsage, "missing title").Hint("x add --help"),
+		"inbox_get":     api.Errorf(api.CodeNotFound, "no note B-999").Hint("x prime"),
+		"inbox_sort":    api.Errorf(api.CodeRefused, "B-5 is sorted already").Hint("x sort --undo B-5").Hint("or leave it"),
+		"inbox_reserve": api.Errorf(api.CodeConflict, "B-41 is held by <session> b7c1 & more").Hint("try again"),
+		"inbox_list":    api.Errorf(api.CodeUnavailable, "the inbox is busy").Hint("try again in a moment"),
+		"inbox_kept":    api.Errorf(api.CodeInternal, "unexpected").Hint("report it"),
 	}
 	core := &fakeCore{answer: func(c call) (string, error) {
 		if e, ok := failures[c.Op]; ok {
 			return "", e
 		}
-		// Echo what arrived, so the test can compare what each mode delivered.
+		// Echo what arrived.
 		echo, _ := json.Marshal(map[string]any{"project": c.Project, "op": c.Op, "meta": c.Meta, "args": json.RawMessage(c.Args)})
 		return string(echo), nil
 	}}
 	srv := start(t, core, Options{Loopback: true})
-
-	local := client.NewLocal(core, "demo", testMeta)
 	remote := client.NewHTTP(srv.URL, testToken, "demo", testMeta)
 	defer remote.Close()
 
-	t.Run("a result", func(t *testing.T) {
-		args := api.DoneArgs{Task: "T-41", Outcome: "passes 50 runs <in a row>", Evidence: "go test -count=50 ./auth & CI run 812"}
-		var viaLocal, viaHTTP map[string]any
-		if err := local.Call(context.Background(), api.OpDone, args, &viaLocal); err != nil {
-			t.Fatal(err)
-		}
-		if err := remote.Call(context.Background(), api.OpDone, args, &viaHTTP); err != nil {
-			t.Fatal(err)
-		}
-		if !reflect.DeepEqual(viaLocal, viaHTTP) {
-			t.Errorf("local  %v\nserved %v", viaLocal, viaHTTP)
-		}
-		want := map[string]any{
-			"project": "demo", "op": "done",
-			"meta": map[string]any{"actor": "claude-code", "kind": "agent", "session": "a3f2"},
-			"args": map[string]any{"task": "T-41", "outcome": "passes 50 runs <in a row>", "evidence": "go test -count=50 ./auth & CI run 812"},
-		}
-		if !reflect.DeepEqual(viaHTTP, want) {
-			t.Errorf("served %v\nwant   %v", viaHTTP, want)
-		}
-	})
+	args := map[string]any{"id": 41, "answer": "passes 50 runs <in a row> & CI"}
+	var got map[string]any
+	if err := remote.Call(context.Background(), "inbox_update", args, &got); err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]any{"project": "demo", "op": "inbox_update", "args": args,
+		"meta": map[string]any{"actor": "claude-code", "kind": "agent", "session": "a3f2"}}
+	if fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Errorf("served %v\nwant   %v", got, want)
+	}
 
 	for op, want := range failures {
-		t.Run("an error of class "+string(want.Code), func(t *testing.T) {
-			errLocal := local.Call(context.Background(), op, map[string]any{}, nil)
-			errHTTP := remote.Call(context.Background(), op, map[string]any{}, nil)
-			gotLocal, ok1 := errLocal.(*api.Error)
-			gotHTTP, ok2 := errHTTP.(*api.Error)
-			if !ok1 || !ok2 {
-				t.Fatalf("errors are %T and %T, want *api.Error from both", errLocal, errHTTP)
-			}
-			if !reflect.DeepEqual(*gotHTTP, *gotLocal) {
-				t.Errorf("served %+v\nlocal  %+v", *gotHTTP, *gotLocal)
-			}
-			if !reflect.DeepEqual(*gotHTTP, *want) {
-				t.Errorf("served %+v\nwant   %+v", *gotHTTP, *want)
-			}
-			if gotHTTP.Code.ExitCode() != gotLocal.Code.ExitCode() {
-				t.Errorf("exit code %d served, %d local", gotHTTP.Code.ExitCode(), gotLocal.Code.ExitCode())
-			}
-		})
+		if !inbox.Is(op) {
+			t.Errorf("%s is no operation of an inbox", op)
+		}
+		err := remote.Call(context.Background(), op, map[string]any{}, nil)
+		if e, ok := err.(*api.Error); !ok || !reflect.DeepEqual(*e, *want) || e.Code.ExitCode() != want.Code.ExitCode() {
+			t.Errorf("%s: served %+v\nwant   %+v", op, err, want)
+		}
 	}
 
 	t.Run("a wrong token", func(t *testing.T) {
 		wrong := client.NewHTTP(srv.URL, "not-the-token", "demo", testMeta)
 		defer wrong.Close()
-		err := wrong.Call(context.Background(), api.OpReady, nil, nil)
+		err := wrong.Call(context.Background(), opRead, nil, nil)
 		e, ok := err.(*api.Error)
 		if !ok || e.Code != api.CodeUnauthorized {
 			t.Fatalf("error = %#v", err)
@@ -655,19 +634,6 @@ func TestRoundTripMatchesLocalMode(t *testing.T) {
 		}
 		if e.Code.ExitCode() != api.ExitFailure {
 			t.Errorf("exit code = %d", e.Code.ExitCode())
-		}
-	})
-
-	t.Run("a request over the limit is refused the same way in both modes", func(t *testing.T) {
-		before := core.count()
-		big := api.NoteArgs{Task: "T-1", Kind: api.NoteProgress, Body: strings.Repeat("x", MaxBodyBytes)}
-		errLocal := local.Call(context.Background(), api.OpNote, big, nil)
-		errHTTP := remote.Call(context.Background(), api.OpNote, big, nil)
-		if !reflect.DeepEqual(errLocal, errHTTP) || errLocal == nil {
-			t.Errorf("local %v, served %v", errLocal, errHTTP)
-		}
-		if core.count() != before {
-			t.Errorf("the request reached the core")
 		}
 	})
 }
@@ -813,7 +779,7 @@ func TestRun(t *testing.T) {
 		ready := make(chan string, 1)
 		done := make(chan error, 1)
 		go func() {
-			done <- Run(ctx, Config{Addr: "127.0.0.1:0", Tokens: []string{testToken}, Dispatcher: core, Ready: func(url string) { ready <- url }})
+			done <- Run(ctx, Config{Addr: "127.0.0.1:0", Tokens: []string{testToken}, Inbox: core, Ready: func(url string) { ready <- url }})
 		}()
 
 		var url string
@@ -840,7 +806,7 @@ func TestRun(t *testing.T) {
 
 		c := client.NewHTTP(url, testToken, "demo", testMeta)
 		defer c.Close()
-		if err := c.Call(context.Background(), api.OpReady, api.ReadyArgs{}, nil); err != nil {
+		if err := c.Call(context.Background(), opRead, struct{}{}, nil); err != nil {
 			t.Errorf("an operation through the running server: %v", err)
 		}
 		if core.count() != 1 {
@@ -879,7 +845,7 @@ func TestRun(t *testing.T) {
 			t.Fatal(err)
 		}
 		defer ln.Close()
-		err = Run(context.Background(), Config{Addr: ln.Addr().String(), Tokens: []string{testToken}, Dispatcher: &fakeCore{}})
+		err = Run(context.Background(), Config{Addr: ln.Addr().String(), Tokens: []string{testToken}, Inbox: &fakeCore{}})
 		e, ok := err.(*api.Error)
 		if !ok || e.Code != api.CodeConflict || len(e.Hints) == 0 || !strings.Contains(e.Hints[0], "127.0.0.1:0") {
 			t.Errorf("error = %#v", err)
@@ -887,7 +853,7 @@ func TestRun(t *testing.T) {
 	})
 
 	t.Run("an address that is not one", func(t *testing.T) {
-		err := Run(context.Background(), Config{Addr: "no-port-here", Tokens: []string{testToken}, Dispatcher: &fakeCore{}})
+		err := Run(context.Background(), Config{Addr: "no-port-here", Tokens: []string{testToken}, Inbox: &fakeCore{}})
 		e, ok := err.(*api.Error)
 		if !ok || e.Code != api.CodeUsage || len(e.Hints) == 0 {
 			t.Errorf("error = %#v", err)
@@ -895,7 +861,7 @@ func TestRun(t *testing.T) {
 	})
 
 	t.Run("no token", func(t *testing.T) {
-		err := Run(context.Background(), Config{Addr: "127.0.0.1:0", Dispatcher: &fakeCore{}})
+		err := Run(context.Background(), Config{Addr: "127.0.0.1:0", Inbox: &fakeCore{}})
 		if e, ok := err.(*api.Error); !ok || len(e.Hints) == 0 {
 			t.Errorf("error = %#v", err)
 		}
@@ -927,10 +893,9 @@ func TestRun(t *testing.T) {
 		}
 	})
 
-	// DESIGN section 2: a project's store is <data dir>/<project>/<name>.db. The server
-	// learns of a project when the first request for it arrives, and makes its
-	// directory then, before the core opens the store in it.
-	t.Run("each project gets a directory of its own, on first use", func(t *testing.T) {
+	// DESIGN section 2: a project's inbox is in <data dir>/<project>. The server learns of a
+	// project when the first request for it arrives, and makes its directory with the first note.
+	t.Run("each project gets a directory of its own, with its first note", func(t *testing.T) {
 		dir := filepath.Join(t.TempDir(), "stores")
 		ctx, cancel := context.WithCancel(context.Background())
 		defer cancel()
@@ -959,9 +924,9 @@ func TestRun(t *testing.T) {
 			}
 			return names
 		}
-		post := func(path, token string) int {
+		post := func(path, token, args string) int {
 			t.Helper()
-			req, err := http.NewRequest(http.MethodPost, url+path, strings.NewReader(envelope(testMeta, `{}`)))
+			req, err := http.NewRequest(http.MethodPost, url+path, strings.NewReader(envelope(testMeta, args)))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -981,13 +946,13 @@ func TestRun(t *testing.T) {
 		// Requests that are turned away make nothing: a wrong token, a name that cannot
 		// be a project's, an operation that does not exist.
 		for path, token := range map[string]string{
-			"/v1/intruder/ready":  "not-the-token",
-			"/v1/..%2Fescape/add": testToken,
-			"/v1/Bad%20Name/add":  testToken,
-			"/v1/nosuchop/drop":   testToken,
-			"/v1/half":            testToken,
+			"/v1/intruder/inbox_list":   "not-the-token",
+			"/v1/..%2Fescape/inbox_add": testToken,
+			"/v1/Bad%20Name/inbox_add":  testToken,
+			"/v1/nosuchop/drop":         testToken,
+			"/v1/half":                  testToken,
 		} {
-			if status := post(path, token); status < 400 || status >= 500 {
+			if status := post(path, token, `{}`); status < 400 || status >= 500 {
 				t.Errorf("POST %s: status %d, want it refused", path, status)
 			}
 		}
@@ -995,15 +960,20 @@ func TestRun(t *testing.T) {
 			t.Errorf("refused requests left %q in the data directory", got)
 		}
 
-		// A request that reaches the core does. What the core then answers is its own
-		// affair: the stub fails, the directory is there all the same.
+		// Nor does reading, or a client that asks for the task tracker that is gone.
+		for _, op := range []string{opRead, "prime", "ready", "export"} {
+			post("/v1/demo/"+op, testToken, `{}`)
+		}
+		if got := entries(); len(got) != 0 {
+			t.Errorf("reading left %q in the data directory", got)
+		}
+
+		// A note does.
 		for _, name := range []string{"demo", "other-0a1b"} {
-			post("/v1/"+name+"/ready", testToken)
-			store := project.StoreDir(dir, name)
-			if want := filepath.Join(dir, name); store != want {
-				t.Fatalf("StoreDir = %q, want %q", store, want)
+			if status := post("/v1/"+name+"/"+opWrite, testToken, `{"note":{"title":"Tune the cache","why":"slow","actor":"a","session":"s","at":"2026-01-05T09:00:00Z"}}`); status != http.StatusOK {
+				t.Fatalf("a note: status %d", status)
 			}
-			info, err := os.Stat(store)
+			info, err := os.Stat(project.StoreDir(dir, name))
 			if err != nil || !info.IsDir() || (runtime.GOOS != "windows" && info.Mode().Perm() != 0o700) {
 				t.Errorf("the directory of %s: %v, %v; want a directory with mode 700", name, info, err)
 			}
@@ -1033,80 +1003,6 @@ func TestRun(t *testing.T) {
 	})
 }
 
-func TestStoreDirs(t *testing.T) {
-	t.Run("the directory is made, then the core is called", func(t *testing.T) {
-		dir := t.TempDir()
-		core := &fakeCore{answer: func(c call) (string, error) {
-			// By the time the core runs, the place for its store exists.
-			if info, err := os.Stat(filepath.Join(dir, c.Project)); err != nil || !info.IsDir() {
-				t.Errorf("the core was called before the directory of %s existed: %v", c.Project, err)
-			}
-			return `{"ok":true}`, nil
-		}}
-		d := storeDirs{core: core, dataDir: dir}
-		for range 2 { // the second call finds the directory in place
-			res, err := d.Dispatch(context.Background(), "demo", api.OpReady, testMeta, json.RawMessage(`{}`))
-			if err != nil || string(res) != `{"ok":true}` {
-				t.Fatalf("Dispatch = %s, %v", res, err)
-			}
-		}
-		if core.count() != 2 || core.calls[0].Project != "demo" || core.calls[0].Op != api.OpReady || core.calls[0].Meta != testMeta {
-			t.Errorf("calls = %+v", core.calls)
-		}
-	})
-
-	t.Run("a name that cannot be a project's makes no directory", func(t *testing.T) {
-		dir := filepath.Join(t.TempDir(), "data")
-		if err := os.Mkdir(dir, 0o700); err != nil {
-			t.Fatal(err)
-		}
-		core := &fakeCore{}
-		d := storeDirs{core: core, dataDir: dir}
-		for _, name := range []string{"..", "../escape", "a/b", "", "UPPER", ".hidden", "a b"} {
-			if _, err := d.Dispatch(context.Background(), name, api.OpReady, testMeta, nil); err != nil {
-				t.Errorf("%q: %v", name, err)
-			}
-		}
-		// The core still gets to say what is wrong with the name.
-		if core.count() != 7 {
-			t.Errorf("the core was called %d times, want 7", core.count())
-		}
-		if list, _ := os.ReadDir(dir); len(list) != 0 {
-			t.Errorf("the data directory holds %v", list)
-		}
-		if list, _ := os.ReadDir(filepath.Dir(dir)); len(list) != 1 {
-			t.Errorf("something was created beside the data directory: %v", list)
-		}
-	})
-
-	t.Run("a directory that cannot be made is the server's failure, and the log says where", func(t *testing.T) {
-		file := filepath.Join(t.TempDir(), "not-a-directory")
-		if err := os.WriteFile(file, nil, 0o600); err != nil {
-			t.Fatal(err)
-		}
-		var logged []string
-		core := &fakeCore{}
-		d := storeDirs{core: core, dataDir: file, logf: func(format string, args ...any) {
-			logged = append(logged, strings.TrimSpace(fmt.Sprintf(format, args...)))
-		}}
-		_, err := d.Dispatch(context.Background(), "demo", api.OpReady, testMeta, nil)
-		e, ok := err.(*api.Error)
-		if !ok || e.Code != api.CodeInternal || len(e.Hints) == 0 {
-			t.Fatalf("error = %#v", err)
-		}
-		// The caller is told what failed, not where the server keeps its files.
-		if strings.Contains(e.Message, file) || !strings.Contains(e.Message, "demo") {
-			t.Errorf("message = %q", e.Message)
-		}
-		if len(logged) != 1 || !strings.Contains(logged[0], filepath.Join(file, "demo")) {
-			t.Errorf("log = %q, want one line naming the directory", logged)
-		}
-		if core.count() != 0 {
-			t.Errorf("the core was called although its store has no directory")
-		}
-	})
-}
-
 func TestServerLimits(t *testing.T) {
 	srv := newHTTPServer(http.NotFoundHandler(), nil)
 	if srv.ReadHeaderTimeout <= 0 || srv.ReadTimeout <= 0 || srv.WriteTimeout <= 0 || srv.IdleTimeout <= 0 {
@@ -1123,7 +1019,7 @@ func TestServerLimits(t *testing.T) {
 // A client that sends headers and then stalls is cut off by the read timeout instead of
 // holding a connection for ever.
 func TestSlowRequestIsCutOff(t *testing.T) {
-	h, err := NewHandler(&fakeCore{}, Options{Tokens: []string{testToken}})
+	h, err := NewHandler(Options{Inbox: &fakeCore{}, Tokens: []string{testToken}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1142,7 +1038,7 @@ func TestSlowRequestIsCutOff(t *testing.T) {
 	}
 	defer conn.Close()
 	// Promise a body and never send it.
-	io.WriteString(conn, "POST /v1/demo/ready HTTP/1.1\r\nHost: 127.0.0.1\r\nAuthorization: Bearer "+testToken+"\r\nContent-Length: 100\r\n\r\n")
+	io.WriteString(conn, "POST /v1/demo/inbox_list HTTP/1.1\r\nHost: 127.0.0.1\r\nAuthorization: Bearer "+testToken+"\r\nContent-Length: 100\r\n\r\n")
 	start := time.Now()
 	conn.SetReadDeadline(start.Add(10 * time.Second))
 	reply, _ := io.ReadAll(conn)

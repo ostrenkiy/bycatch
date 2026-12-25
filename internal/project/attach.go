@@ -12,16 +12,16 @@ import (
 	"github.com/ostrenkiy/bycatch/internal/brand"
 )
 
-// A backlog remembers which repositories it belongs to.
+// An inbox remembers which repositories it belongs to.
 //
 // The project file is committed and its name is no secret, so a repository that someone
-// else wrote can carry the name of one of the user's own backlogs. Cloned and opened in
-// a session, it would have that backlog printed into the session by the start hook and
+// else wrote can carry the name of one of the user's own inboxes. Cloned and opened in
+// a session, it would have that inbox printed into the session by the start hook and
 // read and written by the session's commands, without anyone doing anything unusual.
 // The name therefore selects a store only for a repository the store knows: next to the
 // database lies a record of the repositories attached to it, and a command is let
 // through when its repository (RepoRoot) is on the record, or when it is the command
-// that creates the backlog. Attaching another clone is a person's step: `init`, which
+// that creates the inbox. Attaching another clone is a person's step: `init`, which
 // no harness is set up to run by itself. The variable that names a project is held to
 // the same rule inside a git repository (AdmitNamed).
 //
@@ -231,13 +231,13 @@ func dropLines(path string, drop func(line string) bool) (dropped bool, err erro
 //
 //   - The repository is on the record: go on, unless it is known to be another one that
 //     took the place of the one attached (mark.go).
-//   - Nothing is there, neither a backlog, an inbox nor a record that names a repository: this
-//     command creates the backlog, and the backlog belongs to the repository that
+//   - Nothing is there, neither an inbox, a file of the old task tracker nor a record that names a repository: this
+//     command creates the inbox, and the inbox belongs to the repository that
 //     created it. The repository goes on the record.
 //   - Otherwise the command is refused. A record that names other repositories says
-//     whose the backlog is, whether or not the database is there yet. A database
+//     whose the inbox is, whether or not the database is there yet. A database
 //     without a record says nothing, and nothing is taken to mean this repository: a
-//     store from before backlogs kept a record, or one that was copied here, is
+//     store from before inboxes kept a record, or one that was copied here, is
 //     attached by a person, once.
 //
 // from is the directory the command runs in. The project file above it can belong to
@@ -267,25 +267,25 @@ func admitFile(dataDir, name, file, from string, look bool) error {
 			return err
 		}
 		if !attached {
-			return api.Errorf(api.CodeRefused, "this repository lies inside another one, whose project file names backlog %s, and has not been attached to that backlog", name).
+			return api.Errorf(api.CodeRefused, "this repository lies inside another one, whose project file names inbox %s, and has not been attached to that inbox", name).
 				Hint("if it is part of the same work, such as a submodule, a person attaches it by running `%s` in it", brand.Cmd("init", "--join")).
-				Hint("to give it a backlog of its own instead, run `%s` in it", brand.Cmd("init"))
+				Hint("to give it an inbox of its own instead, run `%s` in it", brand.Cmd("init"))
 		}
 	}
 	init := "`" + brand.Cmd("init") + "` in " + showPath(dir)
-	own := fmt.Sprintf("to give this repository a backlog of its own instead, change the project line in %s by hand to a new name, then run %s", showPath(file), init)
+	own := fmt.Sprintf("to give this repository an inbox of its own instead, change the project line in %s by hand to a new name, then run %s", showPath(file), init)
 	return admit(dataDir, name, root, look, func(why refusal) error {
 		switch why {
 		case refusedReplaced:
-			return api.Errorf(api.CodeRefused, "the repository at this path is not the one that was attached to backlog %s on this machine", name).
+			return api.Errorf(api.CodeRefused, "the repository at this path is not the one that was attached to inbox %s on this machine", name).
 				Hint("if this is a new clone of that repository, a person attaches it by running %s", init).
 				Hint("%s", own)
 		case refusedNoRecord:
-			return api.Errorf(api.CodeRefused, "backlog %s on this machine has no record of its repositories yet, so this one is not attached to it", name).
-				Hint("if this is the backlog's repository, a person attaches it by running %s once", init).
+			return api.Errorf(api.CodeRefused, "inbox %s on this machine has no record of its repositories yet, so this one is not attached to it", name).
+				Hint("if this is the inbox's repository, a person attaches it by running %s once", init).
 				Hint("%s", own)
 		}
-		return api.Errorf(api.CodeRefused, "backlog %s on this machine belongs to another repository, and this one has not been attached to it", name).
+		return api.Errorf(api.CodeRefused, "inbox %s on this machine belongs to another repository, and this one has not been attached to it", name).
 			Hint("if this is another clone of that repository, a person attaches it by running %s", init).
 			Hint("%s", own)
 	})
@@ -311,9 +311,9 @@ func Nested(file, dir string) (inner string, nested bool, err error) {
 // Outside any git repository the variable is the caller's own word and nothing is
 // asked: a script, a scheduled job, a person looking in from elsewhere. Inside one it
 // is not enough. What a harness puts into the environment of a session can come from
-// the settings a repository commits, so a clone could name somebody's backlog there as
+// the settings a repository commits, so a clone could name somebody's inbox there as
 // well as in its project file. The repository the command runs in is therefore held to
-// the record of the backlog the variable names, by the same rules.
+// the record of the inbox the variable names, by the same rules.
 func AdmitNamed(dataDir, name, dir string) error {
 	return admitNamed(dataDir, name, dir, false)
 }
@@ -325,13 +325,12 @@ func admitNamed(dataDir, name, dir string, look bool) error {
 	}
 	return admit(dataDir, name, root, look, func(why refusal) error {
 		if why == refusedNoRecord {
-			return api.Errorf(api.CodeRefused, "backlog %s on this machine, which %s names, has no record of its repositories yet, so this repository is not attached to it", name, EnvProject).
-				Hint("a person attaches the backlog's repository by running `%s` once there, with %s unset", brand.Cmd("init"), EnvProject).
-				Hint("or run the command from a directory outside any git repository: there %s is not checked", EnvProject)
+			return api.Errorf(api.CodeRefused, "inbox %s on this machine, which %s names, has no record of its repositories yet, so this repository is not attached to it", name, EnvProject).
+				Hint("a person attaches the inbox's repository by running `%s` once there, with %s unset", brand.Cmd("init"), EnvProject)
 		}
-		return api.Errorf(api.CodeRefused, "%s names backlog %s, and this repository is not attached to it", EnvProject, name).
-			Hint("run the command from a directory outside any git repository: there %s is not checked", EnvProject).
-			Hint("or run it in a repository the backlog is attached to")
+		return api.Errorf(api.CodeRefused, "%s names inbox %s, and this repository is not attached to it", EnvProject, name).
+			Hint("unset %s: the project is then the one of this repository", EnvProject).
+			Hint("or run it in a repository the inbox is attached to")
 	})
 }
 
@@ -339,7 +338,7 @@ func admitNamed(dataDir, name, dir string, look bool) error {
 // It does nothing; a test puts another command there.
 var admitBetween = func() {}
 
-// refusal is why a repository may not use a backlog.
+// refusal is why a repository may not use an inbox.
 type refusal int
 
 const (
@@ -385,8 +384,7 @@ func admit(dataDir, name, root string, look bool, refuse func(why refusal) error
 	return refuse(refusedNoRecord)
 }
 
-// holdsAnything reports whether a project has a backlog or an inbox on this computer. Most have only
-// the inbox. What cannot be looked at counts as there.
+// holdsAnything reports whether a project has an inbox on this computer, or a file of the old task tracker. What cannot be looked at counts as there.
 func holdsAnything(dataDir, name string) bool {
 	for _, path := range []string{StorePath(dataDir, name), filepath.Join(StoreDir(dataDir, name), InboxFile)} {
 		if _, err := os.Lstat(path); !errors.Is(err, fs.ErrNotExist) {
@@ -482,6 +480,6 @@ func readAttached(path string) (roots []string, whole bool, err error) {
 // recordFailure is the error for a record that could not be read or written. A command
 // that cannot tell whether its repository is attached does not go on as if it were.
 func recordFailure(done, path string, err error) error {
-	return api.Errorf(api.CodeInternal, "the record of the repositories this backlog belongs to, %s, cannot be %s: %v", showPath(path), done, reason(err)).
+	return api.Errorf(api.CodeInternal, "the record of the repositories this inbox belongs to, %s, cannot be %s: %v", showPath(path), done, reason(err)).
 		Hint("look at the file: it is text, with one attached repository on each line, and belongs to the user who runs the command")
 }

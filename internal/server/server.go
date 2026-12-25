@@ -1,5 +1,4 @@
-// Package server exposes the core's operations over HTTP for cloud sandboxes and small
-// teams:
+// Package server shares the inboxes of leftovers over HTTP, for cloud sandboxes and small teams:
 //
 //	POST /v1/{project}/{op}   Authorization: Bearer <token>
 //	                          {"meta":{…},"args":{…}}  →  200 {"result":{…}}
@@ -8,8 +7,8 @@
 //	POST /update              where it is switched on: ask for an update (Updates)
 //
 // The handler is a transport and nothing more: it checks who may call, bounds what it
-// reads, and hands the same JSON the local client would hand to the core. Identity in
-// meta is self-declared, exactly as in local mode; tokens gate access to the server.
+// reads, and hands the JSON on to the inbox. Identity in meta is self-declared, as it is without
+// a server; tokens gate access to it.
 // A key can be limited to some projects and can have a name, which the inbox writes on what
 // comes with it.
 package server
@@ -36,14 +35,8 @@ import (
 	"github.com/ostrenkiy/bycatch/internal/project"
 )
 
-// Dispatcher is the one call the handler makes into the core. *core.Hub implements it;
-// tests put a fake behind it.
-type Dispatcher interface {
-	Dispatch(ctx context.Context, project, op string, meta api.Meta, args json.RawMessage) (json.RawMessage, error)
-}
-
 // MaxBodyBytes bounds a request body. The clients enforce the same limit before they
-// send, in local mode too, so the two modes accept the same requests.
+// send.
 const MaxBodyBytes = 1 << 20
 
 // Options configure the handler.
@@ -62,27 +55,21 @@ type Options struct {
 	// receives a token or a request body. nil discards.
 	Logf func(format string, args ...any)
 
-	// AllowQuery lets the query operation run. Without it query is refused: one
-	// statement written to hold many values can exhaust the server's memory, and any
-	// holder of a token could send it.
-	AllowQuery bool
-
-	// Inbox answers the operations of the inbox of leftovers, which lies beside the
-	// tracker. nil is a server that does not share it, and says so.
+	// Inbox answers the operations of the inbox of leftovers. Required without Accounts.
 	Inbox Inbox
 
 	// Updates answers /update. nil is a server that nobody can ask for an update.
 	Updates *Updates
 
 	// Accounts takes the place of the tokens, the keys and the Inbox above: every request
-	// finds the inbox of its own key there. Such a server has no tracker.
+	// finds the inbox of its own key there.
 	Accounts Accounts
 
 	// More are further addresses with a check of their own of who calls, such as the connector for
 	// chat apps.
 	More map[string]http.Handler
 
-	Clock clock.Clock // for the limits; nil is the system's
+	Clock clock.Clock // nil is the system's
 }
 
 // EndPath is where a computer gives its own key back.
@@ -98,10 +85,10 @@ type Accounts interface {
 	End(r *http.Request) error
 }
 
-// Inbox is a second Dispatcher, which says which operations are its own. *inbox.Hub
-// implements it.
+// Inbox runs operations, and says which are its own. *inbox.Hub implements it; tests put a fake in
+// its place.
 type Inbox interface {
-	Dispatcher
+	Dispatch(ctx context.Context, project, op string, meta api.Meta, args json.RawMessage) (json.RawMessage, error)
 	Has(op string) bool
 }
 
@@ -115,7 +102,7 @@ func StatusFor(code api.Code) int {
 		return http.StatusUnauthorized
 	case api.CodeNotFound:
 		return http.StatusNotFound
-	case api.CodeCandidates, api.CodeRefused, api.CodeConflict:
+	case api.CodeRefused, api.CodeConflict:
 		return http.StatusConflict
 	case api.CodeUnavailable:
 		return http.StatusServiceUnavailable
@@ -125,19 +112,17 @@ func StatusFor(code api.Code) int {
 }
 
 type handler struct {
-	d     Dispatcher
 	keys  keySet
-	ops   map[string]bool
 	logf  func(format string, args ...any)
-	query bool // the query operation runs (Options.AllowQuery)
 	inbox Inbox
+	clock clock.Clock
 
 	accounts Accounts
 	limits   *limit.Limiter // of a server with keys; nil where Accounts count for themselves
 }
 
-// NewHandler returns the HTTP handler for d, which is not used where there are Accounts.
-func NewHandler(d Dispatcher, opts Options) (http.Handler, error) {
+// NewHandler returns the HTTP handler.
+func NewHandler(opts Options) (http.Handler, error) {
 	var keys keySet
 	if opts.Accounts == nil {
 		var err error
@@ -145,12 +130,12 @@ func NewHandler(d Dispatcher, opts Options) (http.Handler, error) {
 			return nil, err
 		}
 	}
-	h := &handler{accounts: opts.Accounts, d: d, keys: keys, ops: map[string]bool{}, logf: opts.Logf, query: opts.AllowQuery, inbox: opts.Inbox}
+	h := &handler{accounts: opts.Accounts, keys: keys, logf: opts.Logf, inbox: opts.Inbox, clock: opts.Clock}
+	if h.clock == nil {
+		h.clock = clock.System()
+	}
 	if h.logf == nil {
 		h.logf = func(string, ...any) {}
-	}
-	for _, op := range api.Ops {
-		h.ops[op] = true
 	}
 	if opts.Accounts == nil {
 		h.limits = limit.New(opts.Clock)
@@ -363,27 +348,6 @@ func (h *handler) operation(w http.ResponseWriter, r *http.Request) {
 			Hint("whoever runs the server can add the project to the key"))
 		return
 	}
-	d := h.d
-	if box != nil && box.Has(op) {
-		d = box
-	} else if h.accounts != nil && h.ops[op] {
-		writeError(w, StatusFor(api.CodeRefused), api.Errorf(api.CodeRefused, "this server keeps the inbox of leftovers and has no tracker").
-			Hint("use the tracker with %s unset", brand.Env("SERVER")))
-		return
-	} else if box == nil && inbox.Is(op) {
-		writeError(w, StatusFor(api.CodeRefused), api.Errorf(api.CodeRefused, "this server does not share the inbox of leftovers").
-			Hint("whoever runs the server can turn that on: %s", brand.Cmd("serve", "--inbox")))
-		return
-	} else if !h.ops[op] {
-		writeError(w, http.StatusBadRequest, api.Errorf(api.CodeUsage, "this server has no operation %q", op).
-			Hint("the client may be newer than the server: compare %s on both", brand.Cmd("version")))
-		return
-	}
-	if op == api.OpQuery && !h.query {
-		writeError(w, StatusFor(api.CodeRefused), queryRefused())
-		return
-	}
-
 	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, MaxBodyBytes))
 	if err != nil {
 		var tooLarge *http.MaxBytesError
@@ -402,7 +366,16 @@ func (h *handler) operation(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	result, err := d.Dispatch(inbox.WithKey(r.Context(), key.Name), name, op, req.Meta, req.Args)
+	var result json.RawMessage
+	if box.Has(op) {
+		result, err = box.Dispatch(inbox.WithKey(r.Context(), key.Name), name, op, req.Meta, req.Args)
+	} else {
+		var old bool
+		if result, old, err = oldAnswer(name, op, req.Meta, h.clock.Now()); !old {
+			err = api.Errorf(api.CodeUsage, "this server has no operation %q", op).
+				Hint("the client may be newer than the server: compare %s on both", brand.Cmd("version"))
+		}
+	}
 	if err != nil {
 		e := api.AsError(err)
 		if e.Code == api.CodeInternal {
@@ -420,7 +393,7 @@ func (h *handler) operation(w http.ResponseWriter, r *http.Request) {
 			Hint("this is a bug in %s: report it with the command that caused it", brand.Title))
 		return
 	}
-	// The result is written as the core produced it, byte for byte.
+	// The result is written as the inbox produced it, byte for byte.
 	setJSONHeaders(w)
 	w.WriteHeader(http.StatusOK)
 	w.Write([]byte(`{"result":`))
@@ -475,7 +448,7 @@ func (h *handler) endKey(w http.ResponseWriter, r *http.Request) {
 	io.WriteString(w, `{"result":true}`+"\n")
 }
 
-// decodeRequest reads the envelope and checks what the core would otherwise trust:
+// decodeRequest reads the envelope and checks what the inbox would otherwise trust:
 // identity is self-declared, but it still has to be an identity.
 func decodeRequest(body []byte) (*api.Request, *api.Error) {
 	bad := func(format string, args ...any) *api.Error {
@@ -529,14 +502,4 @@ func writeError(w http.ResponseWriter, status int, e *api.Error) {
 	setJSONHeaders(w)
 	w.WriteHeader(status)
 	w.Write(buf.Bytes())
-}
-
-// queryRefused is the answer to query on a server that was not started with
-// --allow-query. SQL is checked for being read-only, not for what it costs: one
-// statement can be written to build values without end, and on a server any holder of
-// a token could send it. Where the store is, a query costs only the one who runs it.
-func queryRefused() *api.Error {
-	return api.Errorf(api.CodeRefused, "this server does not run query: one statement can be written to hold enough values to exhaust its memory").
-		Hint("on the machine that holds the store, run the query with %s unset: %s", brand.Env("SERVER"), brand.Cmd("query", `"SELECT ..."`)).
-		Hint("or restart the server with %s", brand.Cmd("serve", "--allow-query"))
 }

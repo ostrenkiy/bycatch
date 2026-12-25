@@ -2,10 +2,8 @@ package cli
 
 import (
 	"cmp"
-	"context"
 	"errors"
 	"fmt"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -19,8 +17,6 @@ import (
 	"github.com/ostrenkiy/bycatch/internal/health"
 	"github.com/ostrenkiy/bycatch/internal/health/backlogmd"
 	"github.com/ostrenkiy/bycatch/internal/health/beads"
-	"github.com/ostrenkiy/bycatch/internal/health/ownstore"
-	"github.com/ostrenkiy/bycatch/internal/project"
 )
 
 func init() {
@@ -49,13 +45,13 @@ in a sentence what ails the list, then the findings that matter most: likely
 duplicates, no criteria, vague, untouched for 30 days, stalled for 14, broken
 links, too many at the top priority. They are likely, not certain.
 Reads the tasks where {rules} says they are, else the Backlog.md
-folder, Beads export or {name} store in DIR (default: here) or above it.
+folder or Beads export in DIR (default: here) or above it.
 
   --from FILE    check a list that you bring from a tracker or any other tool,
                  or - for stdin: a line of JSON for each open item with place,
                  title, text, done_when, active, created, updated and type.
                  One of the type "idea" is not asked when it is done
-  --store NAME   backlog.md, beads or {cmd}, when a repository has several
+  --store NAME   backlog.md or beads, when a repository has both
   --as-of DATE   count ages to this day (YYYY-MM-DD) instead of today
   --limit N      show the N most important findings (default 5)
   --explain      print the score formula and the rules, and read nothing
@@ -65,9 +61,8 @@ examples:
 `
 
 // healthAdapters are the stores the check can read, in the order they are looked for.
-// dir is where the search starts.
-func healthAdapters(c *Context, dir string) []health.Adapter {
-	return []health.Adapter{backlogmd.Adapter{}, beads.Adapter{}, healthOwn{c, dir}}
+func healthAdapters() []health.Adapter {
+	return []health.Adapter{backlogmd.Adapter{}, beads.Adapter{}}
 }
 
 func runHealth(c *Context) error {
@@ -127,8 +122,8 @@ func healthError(err error) error {
 // healthFind looks for a backlog in dir and then in each directory above it, and stops
 // at the first directory that has one. Two stores in one directory are a question for
 // the caller, not a guess.
-func healthFind(c *Context, dir, want string) (health.Adapter, string, error) {
-	adapters := healthAdapters(c, dir)
+func healthFind(dir, want string) (health.Adapter, string, error) {
+	adapters := healthAdapters()
 	var names []string
 	for _, a := range adapters {
 		names = append(names, a.Name())
@@ -173,48 +168,8 @@ func healthFind(c *Context, dir, want string) (health.Adapter, string, error) {
 	if want != "" {
 		e = api.Errorf(api.CodeNotFound, "no %s backlog in %s or in a directory above it", want, quote(dir))
 	}
-	return nil, "", e.Hint("looked for a Backlog.md folder (backlog/ with tasks/ in it), for %s and for %s", beads.File, brand.ProjectFile()).
+	return nil, "", e.Hint("looked for a Backlog.md folder (backlog/ with tasks/ in it), for %s and for %s", beads.File, brand.RulesFile()).
 		Hint("run it inside the repository, or name the directory: %s", brand.Cmd("health", "DIR"))
-}
-
-// healthOwn reads this tool's own store, the one the project file in a directory names.
-// The store is opened read-only and only from a repository attached to it, as for every
-// other command; unlike every other command, nothing is created when there is none.
-//
-// from is the directory the search started in. It can be in another repository than the
-// project file that was found above it, and it is the one that has to be attached.
-type healthOwn struct {
-	c    *Context
-	from string
-}
-
-func (healthOwn) Name() string { return ownstore.Name() }
-
-func (healthOwn) Find(dir string) bool {
-	info, err := os.Lstat(project.FileIn(dir))
-	return err == nil && info.Mode().IsRegular()
-}
-
-func (a healthOwn) Load(ctx context.Context, dir string) (*health.Backlog, error) {
-	cfg, err := a.c.ConfigAt(dir)
-	if err != nil {
-		return nil, err
-	}
-	if cfg.Server != "" {
-		return nil, usagef("%s reads a store on this machine, and %s sends commands to a server", brand.Cmd("health"), project.EnvServer).
-			Hint("run it with %s unset to lint the local store", project.EnvServer)
-	}
-	path := project.StorePath(cfg.DataDir, cfg.Project)
-	if _, err := os.Lstat(path); errors.Is(err, fs.ErrNotExist) {
-		return nil, api.Errorf(api.CodeNotFound, "backlog %s has no store on this machine yet: there is nothing to lint", cfg.Project).
-			Hint("the first command that files a task creates it: %s", brand.Cmd("add", "--help"))
-	}
-	// The store exists, so admitting creates nothing: it passes or refuses.
-	cfg.Dir = a.from
-	if err := cfg.Allowed(); err != nil {
-		return nil, err
-	}
-	return ownstore.Load(ctx, path, "project "+cfg.Project, a.c.Now())
 }
 
 // healthLabel is how a kind of finding reads in text.

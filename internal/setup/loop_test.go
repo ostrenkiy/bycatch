@@ -15,7 +15,7 @@ import (
 	"github.com/ostrenkiy/bycatch/internal/rules/rulestest"
 )
 
-// The screen the skill of the loop has to fit: its body, without the frontmatter.
+// The screen the skill  has to fit: its body, without the frontmatter.
 const (
 	loopSkillLines   = 45
 	loopSkillColumns = 90
@@ -24,7 +24,7 @@ const (
 // loopSkillParts splits the skill into its frontmatter values and its body.
 func loopSkillParts(t *testing.T) (keys []string, values map[string]string, body string) {
 	t.Helper()
-	text := LoopSkillText()
+	text := SkillText()
 	rest, ok := strings.CutPrefix(text, "---\n")
 	head, body, found := strings.Cut(rest, "\n---\n")
 	if !ok || !found {
@@ -46,7 +46,7 @@ func loopSkillParts(t *testing.T) (keys []string, values map[string]string, body
 // leftover, how to choose a kind and how to sort, gives the reasons, and defines no
 // roles."
 func TestLoopSkillFitsOneScreen(t *testing.T) {
-	text := LoopSkillText()
+	text := SkillText()
 	if !strings.HasSuffix(text, "\n") || strings.HasSuffix(text, "\n\n") || strings.Contains(text, "\r") {
 		t.Error("the skill ends with exactly one newline and has plain line endings")
 	}
@@ -135,7 +135,7 @@ func TestLoopSkillCovers(t *testing.T) {
 	}
 	// The tracker's vocabulary is the other skill's.
 	if word := trackerWords.FindString(body); word != "" {
-		t.Errorf("the skill of the loop speaks of %q, which belongs to the tracker", word)
+		t.Errorf("the skill  speaks of %q, which belongs to the tracker", word)
 	}
 }
 
@@ -144,22 +144,22 @@ func TestLoopSkillCovers(t *testing.T) {
 func TestLoopSkillMentions(t *testing.T) {
 	n := brand.Name
 	want := []Mention{
-		{MentionLoopSkill, n + ` add "TITLE" --why "REASON"`, "add", []string{"--why"}},
-		{MentionLoopSkill, n + " sort --done ID", "sort", []string{"--done"}},
-		{MentionLoopSkill, n + " sort --drop ID", "sort", []string{"--drop"}},
-		{MentionLoopSkill, n + " sort ID --send --kind KIND --owner NAME", "sort", []string{"--send", "--kind", "--owner"}},
-		{MentionLoopSkill, n + " sort ID --send --done-when TEXT", "sort", []string{"--send", "--done-when"}},
-		{MentionLoopSkill, n + " sort ID --send --to DOC", "sort", []string{"--send", "--to"}},
-		{MentionLoopSkill, n + " sort ID --answer TEXT --owner NAME", "sort", []string{"--answer", "--owner"}},
-		{MentionLoopSkill, n + " sort ID --kind KIND", "sort", []string{"--kind"}},
-		{MentionLoopSkill, n + " sort ID --placed PATH --owner NAME", "sort", []string{"--placed", "--owner"}},
-		{MentionLoopSkill, n + " prime --mine", "prime", []string{"--mine"}},
-		{MentionLoopSkill, n + " prime --overview", "prime", []string{"--overview"}},
-		{MentionLoopSkill, n + " groom", "groom", nil},
-		{MentionLoopAgents, n + " add", "add", nil},
-		{MentionLoopAgents, n + " add --why", "add", []string{"--why"}},
-		{MentionLoopAgents, n + " sort", "sort", nil},
-		{MentionLoopAgents, n + " prime", "prime", nil},
+		{MentionSkill, n + ` add "TITLE" --why "REASON"`, "add", []string{"--why"}},
+		{MentionSkill, n + " sort --done ID", "sort", []string{"--done"}},
+		{MentionSkill, n + " sort --drop ID", "sort", []string{"--drop"}},
+		{MentionSkill, n + " sort ID --send --kind KIND --owner NAME", "sort", []string{"--send", "--kind", "--owner"}},
+		{MentionSkill, n + " sort ID --send --done-when TEXT", "sort", []string{"--send", "--done-when"}},
+		{MentionSkill, n + " sort ID --send --to DOC", "sort", []string{"--send", "--to"}},
+		{MentionSkill, n + " sort ID --answer TEXT --owner NAME", "sort", []string{"--answer", "--owner"}},
+		{MentionSkill, n + " sort ID --kind KIND", "sort", []string{"--kind"}},
+		{MentionSkill, n + " sort ID --placed PATH --owner NAME", "sort", []string{"--placed", "--owner"}},
+		{MentionSkill, n + " prime --mine", "prime", []string{"--mine"}},
+		{MentionSkill, n + " prime --overview", "prime", []string{"--overview"}},
+		{MentionSkill, n + " groom", "groom", nil},
+		{MentionAgents, n + " add", "add", nil},
+		{MentionAgents, n + " add --why", "add", []string{"--why"}},
+		{MentionAgents, n + " sort", "sort", nil},
+		{MentionAgents, n + " prime", "prime", nil},
 		{MentionHooks, n + " hook stop --harness claude-code", "hook", []string{"--harness"}},
 		{MentionHooks, n + " hook stop --harness codex", "hook", []string{"--harness"}},
 	}
@@ -176,24 +176,24 @@ func TestLoopSkillMentions(t *testing.T) {
 		}
 	}
 	for _, m := range got {
-		if m.Source == MentionLoopSkill && m.Command == "" && m.Line != n {
+		if m.Source == MentionSkill && m.Command == "" && m.Line != n {
 			t.Errorf("a flag of the skill stands without its command: %q", m.Line)
 		}
 	}
 }
 
-// The words of the tracker, which neither text of the loop uses: a session that reads of
-// a backlog, of claims or of a ready queue beside the skill of the loop has two
-// instructions that disagree. Grooming is a word of both: on the loop `groom` says how to
+// The words of the tracker, which neither text  uses: a session that reads of
+// a backlog, of claims or of a ready queue beside the skill  has two
+// instructions that disagree. Grooming is a word of both: `groom` says how to
 // tidy what the project keeps (issue 43).
 var trackerWords = regexp.MustCompile(`(?i)backlog|\bclaim|\bready\b|\bqueue\b|\bhand(ing)?[ -]?off\b`)
 
-// The AGENTS.md block of a repository on the loop has the shape of the tracker's and
+// The AGENTS.md block of a repository has the shape of the tracker's and
 // passes the same lint: three short paragraphs between the markers, loaded into every
 // session. It says what a leftover is, how one is noted and sorted, and where the brief
 // comes from when no hook printed it.
-func TestLoopAgentsBlockText(t *testing.T) {
-	block := LoopAgentsBlock()
+func TestAgentsBlockText(t *testing.T) {
+	block := AgentsBlock()
 	lines := strings.Split(block, "\n")
 	if lines[0] != brand.MarkerBegin() || lines[len(lines)-1] != brand.MarkerEnd() {
 		t.Errorf("the block is not delimited by the marker lines:\n%s", block)
@@ -230,11 +230,11 @@ func TestLoopAgentsBlockText(t *testing.T) {
 	}
 }
 
-// The block and the skill of the loop can load side by side, so what both say they say in
+// The block and the skill  can load side by side, so what both say they say in
 // the same words, and the block sends nobody to a command the skill does not explain.
 func TestLoopSkillAndAgentsBlockAgree(t *testing.T) {
 	_, _, skill := loopSkillParts(t)
-	block := LoopAgentsBlock()
+	block := AgentsBlock()
 	// The skill is wrapped and the block is not: both are read without the line breaks.
 	flat := func(s string) string { return strings.Join(strings.Fields(s), " ") }
 	for _, same := range []string{
@@ -245,18 +245,18 @@ func TestLoopSkillAndAgentsBlockAgree(t *testing.T) {
 	} {
 		for what, text := range map[string]string{"skill": skill, "block": block} {
 			if !strings.Contains(flat(text), same) {
-				t.Errorf("the %s of the loop does not say %q", what, same)
+				t.Errorf("the %s  does not say %q", what, same)
 			}
 		}
 	}
 	explained := map[string]bool{}
-	for _, m := range textMentions(MentionLoopSkill, LoopSkillText()) {
+	for _, m := range textMentions(MentionSkill, SkillText()) {
 		explained[m.Command] = true
 		for _, f := range m.Flags {
 			explained[m.Command+" "+f] = true
 		}
 	}
-	for _, m := range textMentions(MentionLoopAgents, block) {
+	for _, m := range textMentions(MentionAgents, block) {
 		if !explained[m.Command] {
 			t.Errorf("the block names `%s`, the skill does not", m.Line)
 		}
@@ -291,8 +291,10 @@ func loopHookCommands(t *testing.T, src string) map[string][]string {
 func TestCodexStopHookIsAddedToAnOlderSetup(t *testing.T) {
 	dir := repo(t, nil)
 	install(t, Options{Root: dir})
+	hooks := harnessHooks(Codex)
+	write(t, dir, codexHooksPath, formatJSON(entries{hooks: []hookEntry{hooks[0], hooks[3]}}.value()), 0o644)
 	old := loopHookCommands(t, readFile(t, dir, codexHooksPath))
-	install(t, Options{Root: dir, Loop: true})
+	install(t, Options{Root: dir})
 	got := loopHookCommands(t, readFile(t, dir, codexHooksPath))
 	if len(got["Stop"]) != 1 || !reflect.DeepEqual(got["SessionStart"], old["SessionStart"]) || !reflect.DeepEqual(got["SessionEnd"], old["SessionEnd"]) {
 		t.Errorf("the Codex hooks after the second run: %v; before it: %v", got, old)
@@ -312,35 +314,35 @@ func TestCodexStopHookInTheConfigFile(t *testing.T) {
 	const stop = "bycatch hook stop --harness codex"
 	run := func(config string) api.InitAction {
 		dir := repo(t, map[string]string{codexConfigPath: config})
-		return action(t, install(t, Options{Root: dir, Harnesses: []Harness{Codex}, Loop: true}), codexHooksPath)
+		return action(t, install(t, Options{Root: dir, Harnesses: []Harness{Codex}}), codexHooksPath)
 	}
 	if a := run(codexInlineHooksConfig); a.Action != ActionSkipped || strings.Count(a.Note, "bycatch hook ") != 8 || !strings.Contains(a.Note, stop) {
 		t.Errorf("none of ours is there: %+v", a)
 	}
-	if a := run(inlineHooksSnippet(harnessHooks(Codex))); a.Action != ActionSkipped || strings.Count(a.Note, "bycatch hook ") != 4 || !strings.Contains(a.Note, stop) {
+	hooks := harnessHooks(Codex)
+	if a := run(inlineHooksSnippet([]hookEntry{hooks[0], hooks[3]})); a.Action != ActionSkipped || strings.Count(a.Note, "bycatch hook ") != 4 || !strings.Contains(a.Note, stop) {
 		t.Errorf("the two older ones are there: %+v", a)
 	}
-	if a := run(inlineHooksSnippet(loopHooks(Codex))); a.Action != ActionUnchanged {
+	if a := run(inlineHooksSnippet(harnessHooks(Codex))); a.Action != ActionUnchanged {
 		t.Errorf("all four are there: %+v", a)
 	}
 }
 
-// `init --loop` puts a repository on the loop: the rules file, the skill of the loop in
-// place of the tracker's, and the stop hook beside the two there were.
-func TestInstallLoop(t *testing.T) {
+// What a repository gets: the rules file, the skill and the four hooks.
+func TestInstall(t *testing.T) {
 	dir := repo(t, nil)
-	res := install(t, Options{Root: dir, Loop: true})
+	res := install(t, Options{Root: dir})
 
 	if got := readFile(t, dir, brand.RulesFile()); got != rules.Preset() {
 		t.Errorf("the rules file is not the preset:\n%s", got)
 	}
 	a := action(t, res, brand.RulesFile())
-	if a.Action != ActionCreated || !strings.Contains(a.Note, "puts this repository on the loop") {
+	if a.Action != ActionCreated || !strings.Contains(a.Note, "gives this repository its inbox") {
 		t.Errorf("the rules file is reported as %+v", a)
 	}
 	for _, p := range []string{claudeSkillPath(), codexSkillPath()} {
-		if readFile(t, dir, p) != LoopSkillText() {
-			t.Errorf("%s is not the skill of the loop", p)
+		if readFile(t, dir, p) != SkillText() {
+			t.Errorf("%s is not the skill ", p)
 		}
 	}
 
@@ -354,20 +356,13 @@ func TestInstallLoop(t *testing.T) {
 	if tools := dig(t, decode(t, readFile(t, dir, claudeSettingsPath)), "hooks", "PostToolUse", 0, "matcher"); tools != "Read|Edit|Write|NotebookEdit|Bash|PowerShell" {
 		t.Errorf("the hook on a file runs after %v", tools)
 	}
-	// Codex gets the same four. Its trust is given to each hook by its text, so the two
-	// that a repository without the loop has are the same here, to the letter.
-	stopCodex := "command -v bycatch >/dev/null 2>&1 && bycatch hook stop --harness codex || true"
-	codex := loopHookCommands(t, readFile(t, dir, codexHooksPath))
-	plain := repo(t, nil)
-	install(t, Options{Root: plain})
-	two := loopHookCommands(t, readFile(t, plain, codexHooksPath))
-	if len(two) != 2 || two["Stop"] != nil {
-		t.Errorf("the Codex hooks without the loop: %v", two)
+	// Codex gets the same four.
+	codex, want := loopHookCommands(t, readFile(t, dir, codexHooksPath)), map[string][]string{}
+	for event, sub := range map[string]string{"SessionStart": "session-start", "PostToolUse": "file", "Stop": "stop", "SessionEnd": "session-end"} {
+		want[event] = []string{"command -v bycatch >/dev/null 2>&1 && bycatch hook " + sub + " --harness codex || true"}
 	}
-	two["Stop"] = []string{stopCodex}
-	two["PostToolUse"] = []string{strings.Replace(stopCodex, " stop ", " file ", 1)}
-	if !reflect.DeepEqual(codex, two) {
-		t.Errorf("the Codex hooks: %v, want %v", codex, two)
+	if !reflect.DeepEqual(codex, want) {
+		t.Errorf("the Codex hooks: %v, want %v", codex, want)
 	}
 	// Codex runs hooks in PowerShell on Windows, so each has a line of its own for that.
 	hooksDoc := decode(t, readFile(t, dir, codexHooksPath))
@@ -380,7 +375,7 @@ func TestInstallLoop(t *testing.T) {
 	if tools := dig(t, hooksDoc, "hooks", "PostToolUse", 0, "matcher"); tools != "apply_patch" {
 		t.Errorf("the hook on a file runs in Codex after %v", tools)
 	}
-	if s := readFile(t, dir, claudeSettingsPath) + readFile(t, plain, codexHooksPath); strings.Contains(s, "commandWindows") {
+	if s := readFile(t, dir, claudeSettingsPath); strings.Contains(s, "commandWindows") {
 		t.Error("a line for Windows stands where it does not belong")
 	}
 	if next := strings.Join(res.Next, "\n"); !strings.Contains(next, "review the four hooks with /hooks") {
@@ -405,32 +400,25 @@ func TestInstallLoop(t *testing.T) {
 	if !told {
 		t.Errorf("the person is not told that sort asks and how to allow it:\n%s", strings.Join(res.Next, "\n"))
 	}
-	// How to tell that the hooks run: by the leftovers, which every brief on the loop opens
-	// with, and not by the backlog state, which is not there while the tracker is empty.
-	if next := strings.Join(res.Next, "\n"); !strings.Contains(next, "If a new session shows no brief of leftovers, check that `bycatch` is on that PATH") || strings.Contains(next, "backlog state") {
-		t.Errorf("how to tell that the hooks run on the loop:\n%s", next)
-	}
-	if next := strings.Join(install(t, Options{Root: repo(t, nil)}).Next, "\n"); !strings.Contains(next, "If a new session shows no backlog state, check that `bycatch` is on that PATH") {
-		t.Errorf("how to tell that the hooks run without the loop:\n%s", next)
-	}
-	// A repository that is not on the loop hears nothing of it.
-	for _, step := range install(t, Options{Root: repo(t, nil)}).Next {
-		if strings.Contains(step, "sort") {
-			t.Errorf("a repository that is not on the loop is told about sort: %s", step)
-		}
+	// How to tell that the hooks run: by the leftovers, which every brief opens with.
+	if next := strings.Join(res.Next, "\n"); !strings.Contains(next, "If a new session shows no brief of leftovers, check that `bycatch` is on that PATH") {
+		t.Errorf("how to tell that the hooks run:\n%s", next)
 	}
 
-	// Safe to run again, with or without the option: nothing changes.
+	// Safe to run again: nothing changes.
 	before := tree(t, dir)
-	for _, opts := range []Options{{Root: dir, Loop: true}, {Root: dir}} {
-		res := install(t, opts)
-		for _, a := range res.Actions {
-			if a.Action != ActionUnchanged {
-				t.Errorf("a second run (%+v) reports %s as %s", opts, a.Path, a.Action)
-			}
+	for _, a := range install(t, Options{Root: dir}).Actions {
+		if a.Action != ActionUnchanged {
+			t.Errorf("a second run reports %s as %s", a.Path, a.Action)
 		}
-		sameTree(t, "after a second run", tree(t, dir), before)
 	}
+	sameTree(t, "after a second run", tree(t, dir), before)
+
+	// Taking it out leaves the rules file, which is the repository's.
+	if _, err := Remove(Options{Root: dir}); err != nil {
+		t.Fatal(err)
+	}
+	sameTree(t, "after remove", tree(t, dir), map[string]string{brand.RulesFile(): rules.Preset()})
 }
 
 func containsString(list []string, s string) bool {
@@ -442,81 +430,21 @@ func containsString(list []string, s string) bool {
 	return false
 }
 
-// The rules file is the repository's own: one that is there is never rewritten, and its
-// presence alone puts init into the loop's mode.
-func TestRulesFileIsTheSwitchForInit(t *testing.T) {
+// The rules file is the repository's own: one that is there is never rewritten, and what it says
+// decides how the skill is worded.
+func TestRulesFileOfTheRepositoryIsKept(t *testing.T) {
 	own := "[kinds.task]\nhome = \"agent\"\n"
 	dir := repo(t, map[string]string{brand.RulesFile(): own})
-	res := install(t, Options{Root: dir}) // no --loop: the file says it
-	if got := readFile(t, dir, brand.RulesFile()); got != own {
-		t.Errorf("the rules file was rewritten:\n%s", got)
+	res := install(t, Options{Root: dir})
+	if a := action(t, res, brand.RulesFile()); a.Action != ActionUnchanged || readFile(t, dir, brand.RulesFile()) != own {
+		t.Errorf("a rules file of the repository's own: %+v", a)
 	}
-	for _, a := range res.Actions {
-		if a.Path == brand.RulesFile() {
-			t.Errorf("a run without --loop reports the rules file: %+v", a)
-		}
-	}
-	if readFile(t, dir, claudeSkillPath()) != loopSkillFor(nil) {
-		t.Error("a repository with the rules file did not get the skill of the loop")
+	if readFile(t, dir, claudeSkillPath()) != skillFor(nil) {
+		t.Error("the skill does not follow the rules file")
 	}
 	if hooks := loopHookCommands(t, readFile(t, dir, claudeSettingsPath)); len(hooks["Stop"]) != 1 {
-		t.Errorf("a repository with the rules file did not get the stop hook: %v", hooks)
+		t.Errorf("the hooks: %v", hooks)
 	}
-	// With --loop the file that is there is reported and left.
-	res = install(t, Options{Root: dir, Loop: true})
-	if a := action(t, res, brand.RulesFile()); a.Action != ActionUnchanged || readFile(t, dir, brand.RulesFile()) != own {
-		t.Errorf("--loop over a rules file of the repository's own: %+v", a)
-	}
-}
-
-// The block in AGENTS.md follows the rules file like the skill and the hooks do: with the
-// file it is the loop's, without it the tracker's. The one is replaced by the other in
-// place, and the repository's own text around it stays.
-func TestAgentsBlockFollowsTheRulesFile(t *testing.T) {
-	if LoopAgentsBlock() == AgentsBlock() {
-		t.Error("the two blocks are the same text")
-	}
-	around := func(block string) string { return "# Agents\n\nUse tabs.\n\n" + block + "\n\n## More\n" }
-	for _, tt := range []struct {
-		name        string
-		rules, loop bool
-		want, other string
-	}{
-		{"no rules file", false, false, AgentsBlock(), LoopAgentsBlock()},
-		{"a rules file", true, false, LoopAgentsBlock(), AgentsBlock()},
-		{"--loop", false, true, LoopAgentsBlock(), AgentsBlock()},
-		{"--loop over a rules file", true, true, LoopAgentsBlock(), AgentsBlock()},
-	} {
-		t.Run(tt.name, func(t *testing.T) {
-			for before, after := range map[string]string{
-				"":               tt.want + "\n",
-				around(tt.other): around(tt.want),
-			} {
-				files := map[string]string{}
-				if before != "" {
-					files[agentsPath] = before
-				}
-				if tt.rules {
-					files[brand.RulesFile()] = rulestest.Chosen()
-				}
-				dir := repo(t, files)
-				install(t, Options{Root: dir, Loop: tt.loop})
-				if got := readFile(t, dir, agentsPath); got != after {
-					t.Errorf("AGENTS.md:\n%s\nwant:\n%s", got, after)
-				}
-			}
-		})
-	}
-
-	// Where init does not write the file, the text it hands over is the same choice.
-	t.Run("handed over to finish by hand", func(t *testing.T) {
-		dir := repo(t, map[string]string{brand.RulesFile(): rulestest.Chosen()})
-		link(t, dir, "../outside.md", agentsPath)
-		a := action(t, install(t, Options{Root: dir}), agentsPath)
-		if a.Action != ActionSkipped || !strings.HasSuffix(a.Note, "\n"+LoopAgentsBlock()) {
-			t.Errorf("AGENTS.md reported as %+v, want the loop's block to add by hand", a)
-		}
-	})
 }
 
 // This repository uses its own setup, and what init wrote into it is committed. A session
@@ -535,7 +463,7 @@ func TestThisRepositoryHasTheTextsOfInit(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		skill, block = loopSkillFor(r), loopAgentsBlockFor(r)
+		skill, block = skillFor(r), agentsBlockFor(r)
 	}
 	for _, p := range []string{claudeSkillPath(), codexSkillPath()} {
 		if readFile(t, root, p) != skill {
@@ -546,71 +474,6 @@ func TestThisRepositoryHasTheTextsOfInit(t *testing.T) {
 	if out, _, err := addBlock(agents, block); err != nil || out != agents {
 		t.Errorf("the block in %s is not what init writes here (%v); build the command and run `init`:\n%s", agentsPath, err, agents)
 	}
-}
-
-// A repository that used the tracker goes on the loop by one more run, and back by
-// deleting the rules file and running again; --remove takes out everything init wrote,
-// the stop hook included, and leaves the rules file, which is the repository's.
-func TestSwitchingToTheLoopAndBack(t *testing.T) {
-	dir := repo(t, nil)
-	install(t, Options{Root: dir})
-	v1 := tree(t, dir)
-	if readFile(t, dir, claudeSkillPath()) != SkillText() || len(loopHookCommands(t, readFile(t, dir, claudeSettingsPath))) != 2 {
-		t.Fatal("a plain install is not the tracker's setup")
-	}
-
-	res := install(t, Options{Root: dir, Loop: true})
-	got := actions(res)
-	for path, want := range map[string]string{
-		brand.RulesFile():  ActionCreated,
-		claudeSkillPath():  ActionUpdated,
-		codexSkillPath():   ActionUpdated,
-		claudeSettingsPath: ActionUpdated,
-		codexHooksPath:     ActionUpdated,
-		agentsPath:         ActionUpdated,
-	} {
-		if got[path] != want {
-			t.Errorf("going on the loop: %s is %s, want %s", path, got[path], want)
-		}
-	}
-	// The two hooks that were there are there once, not twice.
-	hooks := loopHookCommands(t, readFile(t, dir, claudeSettingsPath))
-	if len(hooks["SessionStart"]) != 1 || len(hooks["SessionEnd"]) != 1 || len(hooks["Stop"]) != 1 {
-		t.Errorf("the hooks after the switch: %v", hooks)
-	}
-
-	// --remove: everything init wrote goes, the rules file stays.
-	rm := remove(t, Options{Root: dir})
-	left := tree(t, dir)
-	if len(left) != 1 || left[brand.RulesFile()] != rules.Preset() {
-		t.Errorf("after --remove the repository holds %v; want the rules file alone", keysOf(left))
-	}
-	for _, a := range rm.Actions {
-		if a.Path == brand.RulesFile() {
-			t.Errorf("--remove reports the rules file: %+v", a)
-		}
-	}
-
-	// Back to the tracker: without the rules file a run writes the tracker's setup.
-	dir2 := repo(t, nil)
-	install(t, Options{Root: dir2, Loop: true})
-	if err := os.Remove(filepath.Join(dir2, brand.RulesFile())); err != nil {
-		t.Fatal(err)
-	}
-	install(t, Options{Root: dir2})
-	if readFile(t, dir2, claudeSkillPath()) != SkillText() || readFile(t, dir2, agentsPath) != AgentsBlock()+"\n" {
-		t.Error("without the rules file the skill and the block are not the tracker's again")
-	}
-	// The stop hook stays in the settings: init adds entries and takes none out on an
-	// install. Without the rules file it does nothing, and --remove takes it out.
-	if hooks := loopHookCommands(t, readFile(t, dir2, claudeSettingsPath)); len(hooks["Stop"]) != 1 {
-		t.Errorf("the hooks after going back: %v", hooks)
-	}
-	remove(t, Options{Root: dir2})
-	if left := tree(t, dir2); len(left) != 0 {
-		t.Errorf("after --remove the repository holds %v", keysOf(left))
-	}
-	_ = v1
 }
 
 func keysOf(m map[string]string) []string {
@@ -625,16 +488,13 @@ func keysOf(m map[string]string) []string {
 func TestRulesFileThroughALinkIsSkipped(t *testing.T) {
 	dir := repo(t, map[string]string{"elsewhere.toml": "x = 1\n"})
 	link(t, dir, "elsewhere.toml", brand.RulesFile())
-	res := install(t, Options{Root: dir, Loop: true})
+	res := install(t, Options{Root: dir})
 	a := action(t, res, brand.RulesFile())
-	if a.Action != ActionSkipped || !strings.Contains(a.Note, "not on the loop") {
+	if a.Action != ActionSkipped || !strings.Contains(a.Note, "has no inbox") {
 		t.Errorf("a rules file that is a link: %+v", a)
 	}
 	if readFile(t, dir, "elsewhere.toml") != "x = 1\n" {
 		t.Error("the file behind the link was written")
-	}
-	if readFile(t, dir, claudeSkillPath()) != SkillText() {
-		t.Error("the repository got the skill of the loop without being on it")
 	}
 }
 
@@ -696,25 +556,13 @@ func TestSortRuleInSharedSettingsIsNamed(t *testing.T) {
 		t.Errorf("after remove the file is not what it was:\n%s", got)
 	}
 
-	// A repository that is not on the loop is told about the rule in the file's note all
-	// the same, and gets no line about sort among its last ones.
-	off := repo(t, map[string]string{".claude/settings.json": `{"permissions": {"allow": ["Bash(bycatch sort *)"]}}` + "\n"})
-	res = install(t, Options{Root: off})
-	if a := action(t, res, claudeSettingsPath); !strings.Contains(a.Note, named) {
-		t.Errorf("without the rules file the note is missing: %+v", a)
-	}
-	for _, step := range res.Next {
-		if strings.Contains(step, "sort") {
-			t.Errorf("a repository that is not on the loop gets a step about sort: %s", step)
-		}
-	}
 	// A rule for the command as a whole covers sort too. It is named once, as the wider
 	// grant it is, and not a second time for sort; a file with no such rule gets no note.
 	whole := repo(t, map[string]string{".claude/settings.json": `{"permissions": {"allow": ["Bash(bycatch *)"]}}` + "\n"})
 	if a := action(t, install(t, Options{Root: whole}), claudeSettingsPath); strings.Contains(a.Note, named) || !strings.Contains(a.Note, "grants more than") {
 		t.Errorf("a rule for the whole command: %+v", a)
 	}
-	if a := action(t, install(t, Options{Root: repo(t, nil), Loop: true}), claudeSettingsPath); strings.Contains(a.Note, named) {
+	if a := action(t, install(t, Options{Root: repo(t, nil)}), claudeSettingsPath); strings.Contains(a.Note, named) {
 		t.Errorf("a new settings file gets the note: %+v", a)
 	}
 }
@@ -753,18 +601,18 @@ func TestAllowsSort(t *testing.T) {
 // way to make one, and otherwise it does not. Every wording fits the screen.
 func TestLoopSkillFollowsTheSettings(t *testing.T) {
 	preset := &rules.Rules{Details: rules.DetailsQuiet, Changes: rules.ChangesItem}
-	if loopSkillFor(preset) != LoopSkillText() || loopAgentsBlockFor(preset) != LoopAgentsBlock() {
+	if skillFor(preset) != SkillText() || agentsBlockFor(preset) != AgentsBlock() {
 		t.Error("the preset's texts are not those of its settings")
 	}
 	before := &rules.Rules{Details: rules.DetailsEntry, Changes: rules.ChangesOff}
-	if loopSkillFor(nil) != loopSkillFor(before) || loopAgentsBlockFor(nil) != loopAgentsBlockFor(before) {
+	if skillFor(nil) != skillFor(before) || agentsBlockFor(nil) != agentsBlockFor(before) {
 		t.Error("a file that leaves the settings out does not go on as it was")
 	}
 	for i := range len(rules.Details) * len(rules.Changes) * 2 {
 		details, changes, ask := rules.Details[i/2%len(rules.Details)], rules.Changes[i/2/len(rules.Details)], i%2 == 1
 		{
 			r := &rules.Rules{Details: details, Changes: changes, Kinds: []rules.Kind{{Name: "task", AskFirst: ask}}}
-			text := loopSkillFor(r)
+			text := skillFor(r)
 			if got := strings.Contains(text, "sort ID ID --yes --by NAME"); got != ask {
 				t.Errorf("%s, %s: the skill says how to pass a yes on: %v, want %v", details, changes, got, ask)
 			}
@@ -779,11 +627,11 @@ func TestLoopSkillFollowsTheSettings(t *testing.T) {
 			}
 			for _, behind := range []string{rules.LeftBehindRepository, rules.LeftBehindOff} {
 				r.LeftBehind = behind
-				if got := strings.Contains(loopAgentsBlockFor(r), "prime --change"); got != r.TellsReaders() {
+				if got := strings.Contains(agentsBlockFor(r), "prime --change"); got != r.TellsReaders() {
 					t.Errorf("left_behind = %s: the block speaks of the comment: %v", behind, got)
 				}
 			}
-			if n := utf8.RuneCountInString(loopAgentsBlockFor(r)); n > 1200 {
+			if n := utf8.RuneCountInString(agentsBlockFor(r)); n > 1200 {
 				t.Errorf("%s: the block has %d characters", changes, n)
 			}
 			_, body, _ := strings.Cut(strings.TrimPrefix(text, "---\n"), "\n---\n\n")
@@ -801,7 +649,7 @@ func TestLoopSkillFollowsTheSettings(t *testing.T) {
 	// Changing the setting and running init again changes the skill.
 	dir := repo(t, map[string]string{brand.RulesFile(): rulestest.Chosen()})
 	install(t, Options{Root: dir})
-	if readFile(t, dir, claudeSkillPath()) != LoopSkillText() {
+	if readFile(t, dir, claudeSkillPath()) != SkillText() {
 		t.Error("init did not write the skill for details kept quietly")
 	}
 	text := strings.Replace(rulestest.Chosen(), `details = "quiet"`, `details = "drop"`, 1)
@@ -809,7 +657,7 @@ func TestLoopSkillFollowsTheSettings(t *testing.T) {
 		t.Fatal(err)
 	}
 	install(t, Options{Root: dir})
-	if readFile(t, dir, claudeSkillPath()) != loopSkillFor(&rules.Rules{Details: rules.DetailsDrop, Changes: rules.ChangesItem}) {
+	if readFile(t, dir, claudeSkillPath()) != skillFor(&rules.Rules{Details: rules.DetailsDrop, Changes: rules.ChangesItem}) {
 		t.Error("init did not follow a changed setting")
 	}
 }
@@ -820,7 +668,6 @@ func TestLoopSkillFollowsTheSettings(t *testing.T) {
 func TestNoRuleForPowerShell(t *testing.T) {
 	for name, e := range map[string]entries{
 		"init":            claudeEntries(true, "mine-0001"),
-		"init, loop":      claudeEntries(true, "mine-0001").onLoop(Claude),
 		"setup":           computerClaudeEntries(true, false, false),
 		"setup, a plugin": computerClaudeEntries(true, true, true),
 	} {

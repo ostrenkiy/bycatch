@@ -17,7 +17,6 @@ func homesRepo(t *testing.T, remote string) *testCLI {
 	t.Helper()
 	x := newTestCLI(t)
 	repo := readFixInitRepo(t, x)
-	readFixInitCore(t, x, api.PrimeResult{})
 	if remote != "" {
 		if err := os.WriteFile(filepath.Join(repo, ".git", "config"), []byte("[remote \"origin\"]\n\turl = "+remote+"\n"), 0o644); err != nil {
 			t.Fatal(err)
@@ -105,10 +104,6 @@ func TestInitHomesErrors(t *testing.T) {
 	}
 	if after := readFixTree(t, x.Dir); after[brand.RulesFile()] != before[brand.RulesFile()] || len(after) != len(before) {
 		t.Error("a refused run changed the repository")
-	}
-	y := homesRepo(t, "")
-	if r := y.run("init", "--tracker", "--tasks", "github"); r.Code != api.ExitUsage || !strings.Contains(r.Stderr, "is to have the task tracker") || len(readFixTree(t, y.Dir)) != 0 && readFixTree(t, y.Dir)[brand.ProjectFile()] != "" {
-		t.Errorf("--tasks with the tracker: exit %d, %q", r.Code, r.Stderr)
 	}
 }
 

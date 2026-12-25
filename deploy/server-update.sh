@@ -120,8 +120,6 @@ can_use() {
 			dir=$work/data/$name
 			[ ! -f "$dir/buffer.db" ] || { ask inbox_list "$name" '{}' && ask inbox_add "$name" "$note"; } ||
 				unreadable="$unreadable $name"
-			# The tasks of the tracker; the second is their name from when Bycatch was called tq.
-			[ ! -f "$dir/bycatch.db" ] && [ ! -f "$dir/tq.db" ] || ask ready "$name" '{}' || unreadable="$unreadable $name"
 		done
 	fi
 	kill "$trial" 2>/dev/null

@@ -161,27 +161,16 @@ func unknownFlag(name string, f *pflag.FlagSet) *api.Error {
 // "description" to "why", so the common ones are listed: for a command the line to run
 // instead, for a flag the flag that is meant, offered when the command defines it.
 var commandGuesses = guesses(map[string]string{
-	"ready":                              "list ls task tasks queue",
-	"prime":                              "status",
-	"check":                              "doctor diagnose verify checkup test",
-	"claim --next":                       "next start take",
-	"add --help":                         "create new",
-	"done --help":                        "close finish complete resolve",
-	"update --help":                      "edit modify",
-	"note --help":                        "comment",
-	"cancel --help":                      "delete remove rm",
-	"query --help":                       "search find",
-	"cancel DUPLICATE --dup-of SURVIVOR": "merge dedupe",
+	"prime --overview": "status next start task tasks queue",
+	"sort":             "list ls close finish complete resolve delete remove rm search find",
+	"check":            "doctor diagnose verify checkup test",
+	"add --help":       "create new",
+	"groom":            "merge dedupe clean cleanup",
 })
 
 var flagGuesses = guesses(map[string]string{
-	"why":        "description desc body context details reason",
-	"done-when":  "criteria criterion acceptance acceptance-criteria",
-	"outcome":    "message summary result",
-	"evidence":   "proof",
-	"label":      "tag tags",
-	"blocked-by": "depends-on after",
-	"dup-of":     "duplicate-of duplicate",
+	"why":       "description desc body context details reason",
+	"done-when": "criteria criterion acceptance acceptance-criteria",
 })
 
 // guesses turns "the real name: the words guessed for it" into a lookup by guess.

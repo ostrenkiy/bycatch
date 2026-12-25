@@ -19,7 +19,7 @@ import (
 // groomAskPerson is `groom --ask FILE`: the message for the person, once the list adds up, and
 // with --show the items behind a change.
 func groomAskPerson(c *Context) error {
-	for _, other := range []string{"list", "count", "only", "applied", "yes", "limit", "check"} {
+	for _, other := range []string{"list", "count", "only", "applied", "yes"} {
 		if c.Has(other) {
 			return usagef("--%s does not go with --ask", other)
 		}

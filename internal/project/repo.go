@@ -19,7 +19,7 @@ const maxGitFileBytes = 16 << 10
 const gitName = ".git"
 
 // RepoRoot returns the identity of the repository that the project file in dir belongs
-// to. A backlog remembers the repositories it is attached to by this string (attach.go).
+// to. An inbox remembers the repositories it is attached to by this string (attach.go).
 //
 // Inside a git repository it is the real path of the repository's common directory, so
 // that every worktree of one repository is the same repository. Anywhere else, and where
@@ -68,7 +68,7 @@ func RepoRoot(dir string) (string, error) {
 func checkRoot(root string) error {
 	switch {
 	case strings.ContainsAny(root, "\n\r"):
-		return api.Errorf(api.CodeRefused, "the path of this repository, %s, has a line break in it, and a backlog keeps the repositories it belongs to one to a line", showPath(root)).
+		return api.Errorf(api.CodeRefused, "the path of this repository, %s, has a line break in it, and an inbox keeps the repositories it belongs to one to a line", showPath(root)).
 			Hint("rename the directory that has the line break in its name, or move the repository out of it")
 	case root == "" || !filepath.IsAbs(root):
 		return api.Errorf(api.CodeInternal, "%q is not the absolute path of a repository", root).

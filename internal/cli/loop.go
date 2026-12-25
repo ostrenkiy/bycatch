@@ -18,12 +18,9 @@ import (
 	"github.com/ostrenkiy/bycatch/internal/rules"
 )
 
-// The loop (see package loop) is the one part of the command line that does not go
-// through a client. A leftover is noted in a buffer on this machine and sorted from
-// there, whatever the tracker is: so the commands that take part in it (add, sort,
-// prime, hook) branch here, before any client is asked. With a server configured the
-// buffer is the one on that server (package inbox), and only what has not reached it lies
-// here.
+// A leftover is noted in a buffer on this machine and sorted from there (see package loop).
+// With a server configured the buffer is the one on that server (package inbox), and only what
+// has not reached it lies here.
 //
 // A repository is on the loop while the rules file is in its root, next to the project
 // file.
@@ -66,8 +63,7 @@ func (c *Context) LoopAt(cfg *project.Config) (*loop.Loop, error) {
 	return &loop.Loop{Rules: r, Buffer: buf, Homes: c.app.homes(r), Files: watch.Files{Root: r.Root}, Who: cfg.Meta, Now: c.Now()}, nil
 }
 
-// inboxTimeout bounds one call to the inbox on a server. The tracker's is longer, because an
-// export may take its time; here a session waits for a line of text.
+// inboxTimeout bounds one call to the inbox on a server: a session waits for a line of text.
 const inboxTimeout = 15 * time.Second
 
 // loopBuffer is the buffer that a configuration names: on a server, or in a file here.
@@ -148,18 +144,6 @@ func (c *Context) Today() time.Time {
 	return time.Date(y, m, d, 0, 0, 0, 0, time.UTC)
 }
 
-// loopOff is the error of a command that only the loop has, in a repository that is
-// not on it.
-func loopOff(c *Context) error {
-	cfg, err := c.Config()
-	if err != nil {
-		return err
-	}
-	return api.Errorf(api.CodeNotFound, "this repository is not on the loop: there is no %s in %s", brand.RulesFile(), cfg.Root).
-		Hint("`%s` writes that file, with the kinds of item and where each goes", brand.Cmd("init", "--loop")).
-		Hint("without it, %s files a task and %s shows the queue", brand.Cmd("add"), brand.Cmd("ready"))
-}
-
 // ---------------------------------------------------------------------------------------
 // Text shapes
 // ---------------------------------------------------------------------------------------
@@ -233,7 +217,18 @@ func loopHeader(s loop.State) string {
 // loopAsleep says how many items a list left out, so that a short list does not look like a tidy
 // inbox.
 func loopAsleep(n int) string {
-	return fmt.Sprintf("%d older asleep, which ask for nothing (%s)", n, brand.Cmd("sort", "--all"))
+	return fmt.Sprintf("%d older asleep, not listed here (%s)", n, brand.Cmd("sort", "--all"))
+}
+
+// loopAmongAll sends an agent that is asked what comes first to the sleeping items as well. In a trial
+// agents that saw the notes in view alone named the worst fault in none of four answers, and with all
+// notes read in three of three. It stands where they look: said in the overview alone, none of nine read it.
+func loopAmongAll(asleep int) string {
+	if asleep == 0 {
+		return ""
+	}
+	return fmt.Sprintf("Asked what comes first, what matters most or what to settle, do not choose from this list alone: the most serious one can be among the %d that sleep. ", asleep) +
+		"Go through the titles of all of them first, not only the start of the output: " + brand.Cmd("sort", "--all") + "\n"
 }
 
 // loopInView is what a list shows of the inbox. A prepared clean-up stays in view: no other one is

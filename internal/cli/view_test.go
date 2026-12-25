@@ -19,9 +19,8 @@ func TestAnOldNoteSleepsAndIsFound(t *testing.T) {
 		sortOK(t, x, "add", fmt.Sprintf("Something newer, number %d", i), "--why", "it came up")
 	}
 	x.Env[project.EnvSession] = "the-next-session"
-	header := brand.Title + " leftovers · 20 unsorted · 0 waiting for a person · 11 older asleep, which ask for nothing (" + brand.Cmd("sort", "--all") + ")\n"
+	header := brand.Title + " leftovers · 20 unsorted · 0 waiting for a person · 11 older asleep, not listed here (" + brand.Cmd("sort", "--all") + ")\n"
 	for _, args := range [][]string{{"sort"}, {"prime"}} {
-		x.Fake.reply(api.OpPrime, leftPrime())
 		if got := sortOK(t, x, args...); !strings.HasPrefix(got, header) || strings.Contains(got, "B-1 ") || !strings.Contains(got, "B-31 ") {
 			t.Errorf("%v:\n%s", args, got)
 		}
@@ -34,6 +33,13 @@ func TestAnOldNoteSleepsAndIsFound(t *testing.T) {
 	}
 	if got := sortOK(t, x, "prime", "--overview"); !strings.Contains(got, "\n11 older asleep") || !strings.Contains(got, "unsorted leftovers: 20,") {
 		t.Errorf("the overview:\n%s", got)
+	}
+	// Where the agent looks, it is sent to the sleeping ones too, and not from the list that has them.
+	for _, list := range [][]string{{"sort"}, {"prime", "--overview"}} {
+		contains(t, "the list", sortOK(t, x, list...), "do not choose from this list alone", "among the 11 that sleep", brand.Cmd("sort", "--all"))
+	}
+	if got := sortOK(t, x, "sort", "--all"); strings.Contains(got, "this list alone") {
+		t.Errorf("sort --all sends to itself:\n%s", got)
 	}
 	if got := fileHook(t, x, "s-9", "Edit", map[string]any{"file_path": filepath.Join(x.Dir, "a", "form.go")}, nil); !strings.Contains(got, "B-1") {
 		t.Errorf("a session that changes the file of a sleeping note hears nothing:\n%s", got)
@@ -60,7 +66,6 @@ func TestSleepersLeadToAnOffer(t *testing.T) {
 	}
 	x.Env[project.EnvSession] = "the-next-session"
 	start := func(session string) string {
-		x.Fake.reply(api.OpSessionStart, leftPrime())
 		x.Stdin = leftHookInput(t, x, map[string]any{"session_id": session, "source": "startup"})
 		return sortOK(t, x, "hook", "session-start", "--harness", "claude-code")
 	}

@@ -6,7 +6,6 @@ import (
 	"reflect"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/ostrenkiy/bycatch/internal/api"
 	"github.com/ostrenkiy/bycatch/internal/brand"
@@ -66,18 +65,19 @@ func TestJSONContractForEveryCommand(t *testing.T) {
 
 // The same, for a command line that fails before the command runs.
 func TestJSONContractForEarlyFailures(t *testing.T) {
+	withFetch(t)
 	tests := []struct {
 		name string
 		args []string
 		want api.Code
 	}{
 		{"an unknown command", []string{"clam", "--json"}, api.CodeUsage},
-		{"an unknown flag before --json", []string{"query", "--bogus", "x", "--json"}, api.CodeUsage},
-		{"an unknown flag after --json", []string{"query", "--json", "--bogus"}, api.CodeUsage},
-		{"a value of the wrong type", []string{"query", "x", "--limit", "many", "--json"}, api.CodeUsage},
-		{"a missing positional", []string{"query", "--json"}, api.CodeUsage},
-		{"a flag in front of the command", []string{"--bogus", "query", "--json"}, api.CodeUsage},
-		{"--json in front of the command", []string{"--json", "query"}, api.CodeUsage},
+		{"an unknown flag before --json", []string{"fetch", "--bogus", "x", "--json"}, api.CodeUsage},
+		{"an unknown flag after --json", []string{"fetch", "--json", "--bogus"}, api.CodeUsage},
+		{"a value of the wrong type", []string{"fetch", "x", "--limit", "many", "--json"}, api.CodeUsage},
+		{"a missing positional", []string{"fetch", "--json"}, api.CodeUsage},
+		{"a flag in front of the command", []string{"--bogus", "fetch", "--json"}, api.CodeUsage},
+		{"--json in front of the command", []string{"--json", "fetch"}, api.CodeUsage},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -96,7 +96,7 @@ func TestJSONContractForEarlyFailures(t *testing.T) {
 	t.Run("no project", func(t *testing.T) {
 		x := newTestCLI(t)
 		delete(x.Env, brand.Env("PROJECT"))
-		r := x.run("query", "SELECT 1", "--json")
+		r := x.run("fetch", "SELECT 1", "--json")
 		e := errorDoc(t, r.Stdout)
 		if e.Code != api.CodeNotFound || r.Code != api.ExitNotFound || len(e.Hints) != 3 {
 			t.Errorf("exit %d, error %+v", r.Code, e)
@@ -104,26 +104,18 @@ func TestJSONContractForEarlyFailures(t *testing.T) {
 	})
 }
 
-// The error of an operation arrives in the JSON document whole: class, message, hints,
-// candidates.
+// The error of an operation arrives in the JSON document whole: class, message, hints.
 func TestJSONErrorDocumentIsTheError(t *testing.T) {
-	filed := time.Date(2026, 1, 5, 12, 10, 0, 0, time.UTC)
-	want := &api.Error{
-		Code:    api.CodeCandidates,
-		Message: "likely match, nothing created yet",
-		Hints:   []string{"rerun with --dup-of T-41", "rerun with --new"},
-		Candidates: []api.Candidate{
-			{ID: "T-41", Title: "Fix <flaky> login test & co", Status: "open", State: "ready", Score: 0.8, Actor: "claude-code", Session: "a3f2", FiledAt: filed},
-		},
-	}
+	withFetch(t)
+	want := &api.Error{Code: api.CodeConflict, Message: "Fix <flaky> login test & co", Hints: []string{"look at it again", "or leave it"}}
 	x := newTestCLI(t)
-	x.Fake.fail(api.OpQuery, want)
-	r := x.run("query", "SELECT 1", "--json")
+	x.Fake.fail(opFetch, want)
+	r := x.run("fetch", "SELECT 1", "--json")
 	got := errorDoc(t, r.Stdout)
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("error document = %+v\nwant             %+v", got, want)
 	}
-	if r.Code != api.ExitCandidates || r.Stderr != "" {
+	if r.Code != api.ExitConflict || r.Stderr != "" {
 		t.Errorf("exit %d, stderr %q", r.Code, r.Stderr)
 	}
 	// Readable as it is: no < for "<".
@@ -227,9 +219,9 @@ func TestJSONModeKeepsTextOffStdout(t *testing.T) {
 	})
 }
 
-// Exit codes (DESIGN section 7): 0 ok, 1 failure, 2 usage, 3 not found, 4 candidates,
-// 5 refused, 6 conflict; 7 is `groom --check` and comes from Exit.
+// Exit codes (DESIGN section 7): 0 ok, 1 failure, 2 usage, 3 not found, 5 refused, 6 conflict; 7 is `groom --check` and comes from Exit.
 func TestExitCodes(t *testing.T) {
+	withFetch(t)
 	tests := []struct {
 		code api.Code
 		want int
@@ -239,7 +231,6 @@ func TestExitCodes(t *testing.T) {
 		{api.CodeUnavailable, 1},
 		{api.CodeUsage, 2},
 		{api.CodeNotFound, 3},
-		{api.CodeCandidates, 4},
 		{api.CodeRefused, 5},
 		{api.CodeConflict, 6},
 		{api.Code("from-a-newer-server"), 1},
@@ -248,8 +239,8 @@ func TestExitCodes(t *testing.T) {
 		t.Run(string(tt.code), func(t *testing.T) {
 			for _, json := range []bool{false, true} {
 				x := newTestCLI(t)
-				x.Fake.fail(api.OpQuery, api.Errorf(tt.code, "it went like this").Hint("do that next"))
-				args := []string{"query", "SELECT 1"}
+				x.Fake.fail(opFetch, api.Errorf(tt.code, "it went like this").Hint("do that next"))
+				args := []string{"fetch", "SELECT 1"}
 				if json {
 					args = append(args, "--json")
 				}
@@ -302,9 +293,10 @@ func TestExitCodes(t *testing.T) {
 // Every error has at least one hint (DESIGN section 7): the framework adds one where a
 // command or the core brought none, and a usage error ends with the command's help.
 func TestEveryErrorGetsAHint(t *testing.T) {
-	cmd := registry["query"]
-	help := brand.Cmd("query", "--help")
-	for _, code := range []api.Code{api.CodeInternal, api.CodeUsage, api.CodeNotFound, api.CodeCandidates, api.CodeRefused, api.CodeConflict, api.CodeUnauthorized, api.CodeUnavailable} {
+	withFetch(t)
+	cmd := registry["fetch"]
+	help := brand.Cmd("fetch", "--help")
+	for _, code := range []api.Code{api.CodeInternal, api.CodeUsage, api.CodeNotFound, api.CodeRefused, api.CodeConflict, api.CodeUnauthorized, api.CodeUnavailable} {
 		bare := api.Errorf(code, "bare")
 		for _, helpful := range []bool{true, false} {
 			got := complete(bare, cmd, helpful)
@@ -344,9 +336,10 @@ func TestEveryErrorGetsAHint(t *testing.T) {
 // A problem with the environment or the project file is not about how the command was
 // typed: its hints stop at what fixes it.
 func TestConfigurationErrorsDoNotPointAtTheCommandHelp(t *testing.T) {
+	withFetch(t)
 	x := newTestCLI(t)
 	x.Env[brand.Env("ACTOR_KIND")] = "robot"
-	r := x.run("query", "SELECT 1")
+	r := x.run("fetch", "SELECT 1")
 	want := "error: " + brand.Env("ACTOR_KIND") + ` is "robot"` + "\n  try: set it to person or agent, or unset it to let the tool work it out\n"
 	if r.Code != api.ExitUsage || r.Stderr != want {
 		t.Errorf("exit %d, stderr:\n%s\nwant:\n%s", r.Code, r.Stderr, want)
@@ -354,63 +347,6 @@ func TestConfigurationErrorsDoNotPointAtTheCommandHelp(t *testing.T) {
 	if len(x.Fake.Calls) != 0 {
 		t.Errorf("the operation ran")
 	}
-}
-
-// The text shape of the `add` answer when it created nothing (exit 4, on stderr).
-func TestCandidatesShape(t *testing.T) {
-	now := testNow
-	closed := now.Add(-3 * 24 * time.Hour)
-	e := &api.Error{
-		Code:    api.CodeCandidates,
-		Message: "likely match, nothing created yet",
-		Hints:   []string{"rerun with --dup-of T-41"},
-		Candidates: []api.Candidate{
-			{ID: "T-41", Title: "Fix flaky login test", Status: "open", State: "ready", Actor: "claude-code", Session: "a3f2", FiledAt: now.Add(-2 * time.Hour)},
-			{ID: "T-38", Title: "Stabilise auth tests", Status: "done", State: "done", Actor: "codex", FiledAt: now.Add(-10 * 24 * time.Hour), Outcome: "pinned the clock in auth tests", ClosedAt: &closed},
-			{ID: "T-30", Title: "Login flakes", Status: "canceled", State: "canceled", Actor: "ana", FiledAt: now.Add(-20 * 24 * time.Hour), Reason: "not reproducible", ClosedAt: &closed},
-		},
-	}
-	x := newTestCLI(t)
-	x.Fake.fail(api.OpQuery, e)
-	r := x.run("query", "SELECT 1")
-	want := `? likely match, nothing created yet
-  T-41 open "Fix flaky login test"
-       filed 2h ago by claude-code, session a3f2
-  T-38 done 3d ago "Stabilise auth tests" — outcome: pinned the clock in auth tests
-       if it is back: ` + brand.Cmd("reopen", "T-38", "--because", `"..."`) + `
-  T-30 canceled 3d ago "Login flakes" — reason: not reproducible
-  choose: rerun with --dup-of T-41 | --related T-41 | --new
-`
-	if r.Stderr != want {
-		t.Errorf("stderr:\n%s\nwant:\n%s", r.Stderr, want)
-	}
-	if r.Code != api.ExitCandidates || r.Stdout != "" {
-		t.Errorf("exit %d, stdout %q", r.Code, r.Stdout)
-	}
-
-	t.Run("the choices name the first match a report can be folded into", func(t *testing.T) {
-		var b strings.Builder
-		only := *e
-		only.Candidates = e.Candidates[2:] // the canceled one alone
-		writeCandidates(&b, &only, now)
-		if !strings.HasSuffix(b.String(), "  choose: rerun with --new\n") {
-			t.Errorf("got:\n%s", b.String())
-		}
-		b.Reset()
-		only.Candidates = []api.Candidate{e.Candidates[2], e.Candidates[1]}
-		writeCandidates(&b, &only, now)
-		if !strings.HasSuffix(b.String(), "  choose: rerun with --dup-of T-38 | --related T-38 | --new\n") {
-			t.Errorf("got:\n%s", b.String())
-		}
-	})
-
-	t.Run("a candidates error without candidates prints like any error", func(t *testing.T) {
-		var b strings.Builder
-		writeError(&b, &api.Error{Code: api.CodeCandidates, Message: "odd", Hints: []string{"h"}}, now)
-		if b.String() != "error: odd\n  try: h\n" {
-			t.Errorf("got %q", b.String())
-		}
-	})
 }
 
 // A command that must never fail a harness session exits 0 whatever happens, with at

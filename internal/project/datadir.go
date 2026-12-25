@@ -16,7 +16,7 @@ import (
 // The environment can name it, by an absolute path; otherwise it is the platform's user
 // data directory. A relative path in the environment is refused. It would be another
 // directory, and with it another store, for every directory a command runs in: a
-// command one directory further down finds an empty backlog, makes its own store there
+// command one directory further down finds an empty inbox, makes its own store there
 // and says nothing. So cwd is not consulted; the parameter stays for the callers that
 // pass it.
 func DataDir(env Env, cwd string) (string, error) {

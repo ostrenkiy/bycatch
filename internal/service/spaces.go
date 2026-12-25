@@ -21,7 +21,6 @@ import (
 	"github.com/ostrenkiy/bycatch/internal/buffer"
 	"github.com/ostrenkiy/bycatch/internal/inbox"
 	"github.com/ostrenkiy/bycatch/internal/project"
-	"github.com/ostrenkiy/bycatch/internal/server"
 )
 
 // Limits is the most that one space can have, so that nobody fills the disk of everybody.
@@ -195,7 +194,9 @@ func (b *spaceInbox) inbox(name string) buffer.Buffer { return inbox.New(line{b.
 
 // line leads to inboxes in this process (inbox.Caller).
 type line struct {
-	hub  server.Dispatcher
+	hub interface {
+		Dispatch(ctx context.Context, project, op string, meta api.Meta, args json.RawMessage) (json.RawMessage, error)
+	}
 	name string
 }
 

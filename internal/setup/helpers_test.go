@@ -14,6 +14,7 @@ import (
 	"testing"
 
 	"github.com/ostrenkiy/bycatch/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/brand"
 )
 
 // repo makes a temporary repository holding the given files (path → content). The
@@ -221,6 +222,16 @@ func remove(t *testing.T, opts Options) api.InitResult {
 	res, err := Remove(opts)
 	if err != nil {
 		t.Fatalf("Remove: %v", err)
+	}
+	// The rules file stays, since it holds a repository's own choices (TestInstall). Where
+	// it is as init wrote it, it is taken away here, so that a test can compare with before.
+	_, err = os.Stat(filepath.Join(opts.Root, brand.ProjectFile()))
+	if p := filepath.Join(opts.Root, brand.RulesFile()); os.IsNotExist(err) || len(opts.Harnesses) == 0 {
+		if b, err := os.ReadFile(p); err == nil && string(b) == RulesFileText() {
+			if err := os.Remove(p); err != nil {
+				t.Fatal(err)
+			}
+		}
 	}
 	return res
 }

@@ -10,8 +10,8 @@ are few sessions, judged by one Claude. The owner chose to build both.
 
 The details were chosen by Claude and can be changed later:
 
-- **The overview says that the most serious note can be among those that sleep.** Asked what comes first, the agent reads the titles of all
-  before it answers. With 2,000 notes that took about 35 seconds and 400,000 tokens more. Asked only what waits, it says how many sleep.
+- **`sort` and the overview say that the most serious note can be among those that sleep.** Asked what comes first, the agent goes through the
+  titles of all before it answers. With 2,000 notes that took about 35 seconds and 400,000 tokens more.
 - **`add` lists up to eight older notes about the same file,** the ones with words in common first. A file that every change touches, such as a
   changelog, counts only with words in common. A repository on a server uses the list that the hook on a file keeps, so it can be 15 minutes old.
 - **`sort NEW --same OLDER` joins two, and no detail is lost.** The older one gets the title, the reason and the done-when of the new one under
@@ -21,3 +21,16 @@ The details were chosen by Claude and can be changed later:
   A note can get more text while it waits for a yes, and then the person sees it with that text.
 - **No new format of the inbox.** A server has to be as new as the program for a join. An older one refuses it, and both notes stay.
 - **No rule of its own for "check the code before you repeat a note".** All seven finished answers of the test had done that unasked.
+
+**First test, 15 sessions with a made-up shop, limits fixed before it (issue 289).**
+
+| | Limit | Result |
+| --- | --- | --- |
+| Asked which three first: name the fault that shows other customers' records | at least 5 of 6 | 0 of 6 |
+| The same: name the passwords in the log | at least 5 of 6 | 3 of 6 |
+| A known problem is in the inbox twice afterwards | at most 1 of 6 | 0 of 6 |
+| Joined although about different matters, or a detail lost | 0 | 0 of 2 joins |
+| Asked what waits, 2,000 notes: says how many sleep, and not that they need nothing | 3 of 3 | 3 of 3 |
+
+The instruction stood in the overview alone then, and no session opened the overview: they ran `sort`. So it stands there too now, and that part is
+tested again. Five of the six sessions in a file with known problems noted nothing at all, so what joining does was seen twice only.

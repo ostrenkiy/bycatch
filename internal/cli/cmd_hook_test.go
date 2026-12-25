@@ -12,18 +12,20 @@ import (
 	"strings"
 	"testing"
 	"time"
-	"unicode/utf8"
 
 	"github.com/ostrenkiy/bycatch/internal/api"
 	"github.com/ostrenkiy/bycatch/internal/brand"
+	"github.com/ostrenkiy/bycatch/internal/buffer"
+	"github.com/ostrenkiy/bycatch/internal/inbox"
 	"github.com/ostrenkiy/bycatch/internal/project"
+	"github.com/ostrenkiy/bycatch/internal/rules"
 )
 
 // readFixHookProject is the project of the repository a hook test's session works in.
 const readFixHookProject = "hooked-1a2b"
 
 // readFixHookRepo makes a repository with a project file beside the test's working
-// directory and takes the project out of the environment, so that the project can only
+// directory, with its inbox on a server that the fake stands in for, and takes the project out of the environment, so that the project can only
 // come from the cwd a hook is told on stdin. It returns a directory inside that
 // repository.
 func readFixHookRepo(t *testing.T, x *testCLI) string {
@@ -34,12 +36,25 @@ func readFixHookRepo(t *testing.T, x *testCLI) string {
 	if err := os.MkdirAll(inside, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	content := fmt.Sprintf("project = %q\n", readFixHookProject)
-	if err := os.WriteFile(filepath.Join(repo, brand.ProjectFile()), []byte(content), 0o644); err != nil {
-		t.Fatal(err)
+	for name, content := range map[string]string{
+		brand.ProjectFile(): fmt.Sprintf("project = %q\n", readFixHookProject),
+		brand.RulesFile():   rules.Preset(),
+	} {
+		if err := os.WriteFile(filepath.Join(repo, name), []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
 	}
+	x.Env[project.EnvServer] = "http://127.0.0.1:7878"
+	x.Fake.reply(opEnding, inbox.Reply{End: &buffer.End{}})
 	return inside
 }
+
+// The operations with which the hooks ask a server for its inbox.
+const (
+	opKept   = "inbox_kept"
+	opList   = "inbox_list"
+	opEnding = "inbox_end_session"
+)
 
 // readFixHookJSON is a hook's input as a harness sends it: the fields the hook uses
 // among others it does not.
@@ -60,36 +75,27 @@ func readFixHookJSON(t *testing.T, fields map[string]any) string {
 	return string(b)
 }
 
-// DESIGN section 9: session-start reads the hook JSON on stdin, resolves the project
-// from its cwd, runs session_start as the harness and the session it names, and prints
-// the prime text.
+// DESIGN section 9: session-start reads the hook JSON on stdin, resolves the project from its cwd,
+// asks for the leftovers as the harness and the session it names, and prints the brief.
 func TestHookSessionStart(t *testing.T) {
 	x := newTestCLI(t)
 	cwd := readFixHookRepo(t, x)
 	x.Env[project.EnvActorKind] = api.KindPerson // a hook is an agent's, whoever the environment says is calling
 	x.Stdin = readFixHookJSON(t, map[string]any{"session_id": readFixSession, "cwd": cwd, "source": "resume"})
-	x.Fake.reply(api.OpSessionStart, readFixPrime())
 
 	r := x.run("hook", "session-start", "--harness", "claude-code")
 	if r.Code != api.ExitOK || r.Stderr != "" {
 		t.Fatalf("exit %d, stderr %q", r.Code, r.Stderr)
 	}
-	if want := expand(readFixPrimeText); r.Stdout != want {
-		t.Errorf("stdout:\n%s\nwant:\n%s", r.Stdout, want)
+	if want := brand.Title + " leftovers · 0 unsorted · 0 waiting for a person\n"; !strings.HasPrefix(r.Stdout, want) {
+		t.Errorf("stdout:\n%s\nwant it to begin with:\n%s", r.Stdout, want)
 	}
-
-	call := x.Fake.only(t)
-	var args api.SessionStartArgs
-	call.decodeArgs(t, &args)
-	if want := (api.SessionStartArgs{Source: "resume", MaxTokens: hookTokens}); call.Op != api.OpSessionStart || args != want {
-		t.Errorf("call = %s %+v, want %s %+v", call.Op, args, api.OpSessionStart, want)
+	if len(x.Fake.Calls) != 2 || x.Fake.Calls[0].Op != opKept || x.Fake.Calls[1].Op != opList {
+		t.Errorf("calls = %+v", x.Fake.Calls)
 	}
 
 	// The project is the one cwd belongs to, not the process's own directory; the actor
 	// is the harness and the session the one on stdin, not what the environment says.
-	if len(x.Opened) != 1 {
-		t.Fatalf("%d clients were opened, want 1", len(x.Opened))
-	}
 	cfg := x.Opened[0]
 	if cfg.Project != readFixHookProject || cfg.Root != filepath.Dir(filepath.Dir(cwd)) {
 		t.Errorf("project %q at %q", cfg.Project, cfg.Root)
@@ -97,23 +103,19 @@ func TestHookSessionStart(t *testing.T) {
 	if want := (api.Meta{Actor: "claude-code", Kind: api.KindAgent, Session: readFixSession}); cfg.Meta != want {
 		t.Errorf("identity = %+v, want %+v (the environment says %s, %s)", cfg.Meta, want, testActor, testSession)
 	}
-	if x.Fake.Closed != 1 {
-		t.Errorf("the client was closed %d times, want once", x.Fake.Closed)
-	}
 }
 
-// session-end runs session_end with the harness's reason and prints nothing.
+// session-end writes down how the session ended, with the harness's reason, and prints nothing.
 func TestHookSessionEnd(t *testing.T) {
 	x := newTestCLI(t)
 	cwd := readFixHookRepo(t, x)
 	x.Stdin = readFixHookJSON(t, map[string]any{"session_id": "019b6c0e-codex-thread", "cwd": cwd, "reason": "prompt_input_exit", "hook_event_name": "SessionEnd"})
-	x.Fake.reply(api.OpSessionEnd, api.SessionEndResult{Released: []api.ReleasedClaim{{Task: "T-41", Handoff: false}, {Task: "T-47", Handoff: true}}})
 
 	r := x.run("hook", "session-end", "--harness", "codex")
 	if r.Code != api.ExitOK || r.Stdout != "" || r.Stderr != "" {
 		t.Errorf("exit %d, stdout %q, stderr %q; want exit 0 and nothing printed", r.Code, r.Stdout, r.Stderr)
 	}
-	if call := x.Fake.only(t); call.Op != api.OpSessionEnd || call.Args != `{"reason":"prompt_input_exit"}` {
+	if call := x.Fake.only(t); call.Op != opEnding || !strings.Contains(call.Args, `"prompt_input_exit"`) {
 		t.Errorf("call = %+v", call)
 	}
 	if want := (api.Meta{Actor: "codex", Kind: api.KindAgent, Session: "019b6c0e-codex-thread"}); x.Opened[0].Meta != want || x.Opened[0].Project != readFixHookProject {
@@ -121,17 +123,13 @@ func TestHookSessionEnd(t *testing.T) {
 	}
 }
 
-// What stdin leaves out has a sensible stand-in: no cwd means the process's own
-// directory, no source or reason means none is sent.
+// What stdin leaves out has a sensible stand-in: no cwd means the process's own directory.
 func TestHookInputDefaults(t *testing.T) {
 	x := newTestCLI(t)
 	x.Dir = readFixHookRepo(t, x)
 	x.Stdin = `{"session_id":"abc"}`
 	if r := x.run("hook", "session-end", "--harness", "claude-code"); r.Code != api.ExitOK || r.Stdout != "" || r.Stderr != "" {
 		t.Fatalf("exit %d, stdout %q, stderr %q", r.Code, r.Stdout, r.Stderr)
-	}
-	if call := x.Fake.only(t); call.Op != api.OpSessionEnd || call.Args != `{}` {
-		t.Errorf("call = %+v", call)
 	}
 	if x.Opened[0].Project != readFixHookProject || x.Opened[0].Meta.Session != "abc" {
 		t.Errorf("ran as %+v on %q", x.Opened[0].Meta, x.Opened[0].Project)
@@ -140,9 +138,10 @@ func TestHookInputDefaults(t *testing.T) {
 	// The project in the environment, when there is one, is the project: the hook
 	// resolves it the way every command does.
 	y := newTestCLI(t)
-	y.Stdin = "\xef\xbb\xbf \n" + `{"session_id":"abc","cwd":"` + filepath.ToSlash(y.Dir) + `","source":"startup"}` + "\n"
-	y.Fake.reply(api.OpSessionStart, readFixPrime())
-	if r := y.run("hook", "session-start", "--harness", "codex"); r.Code != api.ExitOK || r.Stderr != "" || !strings.HasPrefix(r.Stdout, brand.Title+" backlog state") {
+	cwd := readFixHookRepo(t, y)
+	y.Env[project.EnvProject] = testProject
+	y.Stdin = "\xef\xbb\xbf \n" + `{"session_id":"abc","cwd":"` + filepath.ToSlash(cwd) + `","source":"startup"}` + "\n"
+	if r := y.run("hook", "session-start", "--harness", "codex"); r.Code != api.ExitOK || r.Stderr != "" || !strings.HasPrefix(r.Stdout, brand.Title+" leftovers") {
 		t.Fatalf("exit %d, stdout %q, stderr %q", r.Code, r.Stdout, r.Stderr)
 	}
 	if y.Opened[0].Project != testProject {
@@ -151,12 +150,12 @@ func TestHookInputDefaults(t *testing.T) {
 }
 
 // Both hooks exit 0 whatever happens (DESIGN section 9): a harness session must never
-// fail because of its backlog. They print nothing when no project file resolves; on a
+// fail because of its inbox. They print nothing when no project file resolves; on a
 // failure they print at most one factual line, which for session-start is on stdout,
 // where the session can see why it has no state.
 func TestHookNeverFails(t *testing.T) {
 	busy := api.Errorf(api.CodeUnavailable, "the store is busy:\nanother process holds it").Hint("try again in a moment")
-	unavailable := brand.Title + " backlog state unavailable: "
+	unavailable := brand.Title + " leftovers unavailable: "
 	said := brand.Name + " hook: "
 
 	type setup struct {
@@ -225,14 +224,14 @@ func TestHookNeverFails(t *testing.T) {
 		{
 			name: "the store fails at session start: one line on stdout says why", args: []string{"session-start", "--harness", "claude-code"},
 			stdin:      valid,
-			prepare:    func(s setup) { s.x.Fake.fail(api.OpSessionStart, busy) },
+			prepare:    func(s setup) { s.x.Fake.fail(opList, busy) },
 			wantStdout: unavailable + "the store is busy: another process holds it\n",
-			wantCalls:  1,
+			wantCalls:  2,
 		},
 		{
 			name: "the store fails at session end: one line on stderr", args: []string{"session-end", "--harness", "claude-code"},
 			stdin:      valid,
-			prepare:    func(s setup) { s.x.Fake.fail(api.OpSessionEnd, busy) },
+			prepare:    func(s setup) { s.x.Fake.fail(opEnding, busy) },
 			wantStderr: said + "the store is busy: another process holds it\n",
 			wantCalls:  1,
 		},
@@ -240,22 +239,22 @@ func TestHookNeverFails(t *testing.T) {
 			name: "the server refuses the token", args: []string{"session-start", "--harness", "codex"},
 			stdin: valid,
 			prepare: func(s setup) {
-				s.x.Fake.fail(api.OpSessionStart, api.Errorf(api.CodeUnauthorized, "the server at http://127.0.0.1:7878 refused the request (401 Unauthorized)").Hint("set the token"))
+				s.x.Fake.fail(opList, api.Errorf(api.CodeUnauthorized, "the server at http://127.0.0.1:7878 refused the request (401 Unauthorized)").Hint("set the token"))
 			},
 			wantStdout: unavailable + "the server at http://127.0.0.1:7878 refused the request (401 Unauthorized)\n",
-			wantCalls:  1,
+			wantCalls:  2,
 		},
 		{
-			name: "an error that is not the core's own", args: []string{"session-start", "--harness", "codex"},
+			name: "an error of another kind", args: []string{"session-start", "--harness", "codex"},
 			stdin: valid,
 			prepare: func(s setup) {
 				s.x.Fake.Answer = func(string, json.RawMessage) (any, error) { return nil, errors.New("disk on fire") }
 			},
 			wantStdout: unavailable + "disk on fire\n",
-			wantCalls:  1,
+			wantCalls:  2,
 		},
 		{
-			name: "the core panics", args: []string{"session-end", "--harness", "codex"},
+			name: "the inbox panics", args: []string{"session-end", "--harness", "codex"},
 			stdin: valid,
 			prepare: func(s setup) {
 				s.x.Fake.Answer = func(string, json.RawMessage) (any, error) { panic("index out of range") }
@@ -291,7 +290,7 @@ func TestHookNeverFails(t *testing.T) {
 			wantStdout: unavailable + "the session_id of the hook input is empty\n",
 		},
 		{
-			name: "no session id at session end: no claims are released under a made-up one", args: []string{"session-end", "--harness", "codex"},
+			name: "no session id at session end: nothing is written under a made-up one", args: []string{"session-end", "--harness", "codex"},
 			stdin:      func(s setup) string { return readFixHookJSON(s.x.t, map[string]any{"session_id": "  ", "cwd": s.cwd}) },
 			wantStderr: said + "the session_id of the hook input is empty\n",
 		},
@@ -337,7 +336,6 @@ func TestHookNeverFails(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			x := newTestCLI(t)
 			s := setup{x: x, cwd: readFixHookRepo(t, x), plain: x.Dir}
-			x.Fake.reply(api.OpSessionStart, readFixPrime())
 			if tt.prepare != nil {
 				tt.prepare(s)
 			}
@@ -376,7 +374,6 @@ func TestHookExitsZeroWhenStdoutIsClosed(t *testing.T) {
 	x := newTestCLI(t)
 	cwd := readFixHookRepo(t, x)
 	x.Stdin = readFixHookJSON(t, map[string]any{"session_id": "abc", "cwd": cwd})
-	x.Fake.reply(api.OpSessionStart, readFixPrime())
 
 	var stderr lockedBuffer
 	closed := writerFunc(func([]byte) (int, error) { return 0, errors.New("write: broken pipe") })
@@ -384,238 +381,8 @@ func TestHookExitsZeroWhenStdoutIsClosed(t *testing.T) {
 	if code != api.ExitOK {
 		t.Errorf("exit %d with a closed stdout, want 0; stderr %q", code, stderr.String())
 	}
-	if len(x.Fake.Calls) != 1 {
-		t.Errorf("the operation ran %d times, want once", len(x.Fake.Calls))
-	}
-}
-
-// readFixBigPrime is a briefing far larger than the session-start hook may print:
-// claims with long notes, a full queue, questions and lessons, all at their longest.
-func readFixBigPrime(claims, released int) api.PrimeResult {
-	long := strings.Repeat("the importer drops rows whose key has a trailing space ", 8)
-	res := readFixPrime()
-	res.Claims, res.Released, res.Ready, res.Questions, res.Lessons = nil, nil, nil, nil, nil
-	for i := range claims {
-		task := readFixTask(fmt.Sprintf("T-%d", 100+i), long, 1, 2*readFixDay)
-		task.Claim = &api.Claim{Session: readFixSession, ExpiresAt: testNow.Add(7 * time.Hour)}
-		res.Claims = append(res.Claims, api.PrimeClaim{
-			Task:     task,
-			LastNote: &api.Note{Kind: api.NoteProgress, Session: "b7c1", Body: long, CreatedAt: readFixAgo(time.Hour)},
-		})
-	}
-	for i := range released {
-		res.Released = append(res.Released, readFixTask(fmt.Sprintf("T-%d", 300+i), long, 2, 3*readFixDay))
-	}
-	for i := range 5 {
-		res.Ready = append(res.Ready, readFixTask(fmt.Sprintf("T-%d", 500+i), long, 2, readFixDay))
-	}
-	for i := range 3 {
-		res.Questions = append(res.Questions, api.Question{ID: fmt.Sprintf("Q-%d", 7+i), Task: "T-500", Text: long, Blocks: 2, AskedAt: readFixAgo(readFixDay)})
-		res.Lessons = append(res.Lessons, api.Lesson{ID: fmt.Sprintf("L-%d", 3+i), Kind: api.LessonGotcha, Body: long})
-	}
-	res.ReadyTotal, res.QuestionsOpen = 40, 9
-	return res
-}
-
-// The rules for what session-start prints (DESIGN section 9): plain text that never
-// starts with { or [, and under 2,000 characters, whatever the backlog holds.
-func TestHookOutputLimits(t *testing.T) {
-	run := func(t *testing.T, res api.PrimeResult) string {
-		t.Helper()
-		x := newTestCLI(t)
-		cwd := readFixHookRepo(t, x)
-		x.Stdin = readFixHookJSON(t, map[string]any{"session_id": readFixSession, "cwd": cwd, "source": "startup"})
-		x.Fake.reply(api.OpSessionStart, res)
-		r := x.run("hook", "session-start", "--harness", "claude-code")
-		if r.Code != api.ExitOK || r.Stderr != "" {
-			t.Fatalf("exit %d, stderr %q", r.Code, r.Stderr)
-		}
-		if n := utf8.RuneCountInString(r.Stdout); n >= 2000 {
-			t.Errorf("the text is %d characters, the limit is under 2000:\n%s", n, r.Stdout)
-		}
-		if strings.HasPrefix(r.Stdout, "{") || strings.HasPrefix(r.Stdout, "[") || !strings.HasPrefix(r.Stdout, brand.Title+" backlog state · ") {
-			t.Errorf("the text has to open with its header line, never with { or [:\n%s", r.Stdout)
-		}
-		if !strings.HasSuffix(r.Stdout, primeAuthorship+"\n"+primeCommands()+"\n") && strings.Count(r.Stdout, "\n") > 2 {
-			t.Errorf("the text lost its closing lines:\n%s", r.Stdout)
-		}
-		return r.Stdout
-	}
-	shortened := "further rows and text (" + brand.Cmd("prime") + " prints more)\n"
-
-	t.Run("a usual state is printed whole", func(t *testing.T) {
-		if got, want := run(t, readFixPrime()), expand(readFixPrimeText); got != want {
-			t.Errorf("text:\n%s\nwant:\n%s", got, want)
-		}
-	})
-
-	t.Run("lessons go first", func(t *testing.T) {
-		res := readFixPrime()
-		for i := range 3 {
-			res.Lessons = append(res.Lessons, api.Lesson{ID: fmt.Sprintf("L-%d", 10+i), Kind: api.LessonHowTo, Body: strings.Repeat("a long lesson ", 22)})
-		}
-		got := run(t, res)
-		for _, want := range []string{
-			"lessons matching the claims: 4, showing 0\n",
-			"ready: 14, showing 3\n", `"Document the export flag"`, // the queue is untouched
-			"open questions: 2\n", "  Q-12 problem",
-			"      handoff b7c1 2h ago: Reproduced with -count=50; suspect shared clock in auth_test.go.\n",
-			"left out to fit: " + shortened,
-		} {
-			if !strings.Contains(got, want) {
-				t.Errorf("the text lacks %q:\n%s", want, got)
-			}
-		}
-		if strings.Contains(got, "a long lesson") {
-			t.Errorf("a lesson is still listed:\n%s", got)
-		}
-	})
-
-	t.Run("then the queue beyond three, questions beyond one, and the length of notes and titles", func(t *testing.T) {
-		res := readFixBigPrime(2, 1)
-		res.Omitted = &api.Omitted{Lessons: 4}
-		got := run(t, res)
-		for _, want := range []string{
-			"claims of this session: 2\n", "  T-100  p1  ", "  T-101  p1  ", "      progress b7c1 1h ago: the importer drops",
-			"released by this session, still unclaimed: 1\n", "  T-300  p2  ",
-			"ready: 40, showing ", "open questions: 9, showing ",
-			"lessons matching the claims: 3, showing 0\n",
-			"left out to fit: 4 lessons, " + shortened,
-		} {
-			if !strings.Contains(got, want) {
-				t.Errorf("the text lacks %q:\n%s", want, got)
-			}
-		}
-		// Notes are down to 120 characters and titles to 60 by the time this state fits.
-		if strings.Contains(got, strings.Repeat("the importer drops rows whose key has a trailing space ", 3)) {
-			t.Errorf("a long text was printed whole:\n%s", got)
-		}
-	})
-
-	t.Run("every held and released task is named until ids alone are too many", func(t *testing.T) {
-		got := run(t, readFixBigPrime(8, 6))
-		for i := range 8 {
-			if !strings.Contains(got, fmt.Sprintf("T-%d", 100+i)) {
-				t.Errorf("claim T-%d is not named:\n%s", 100+i, got)
-			}
-		}
-		for i := range 6 {
-			if !strings.Contains(got, fmt.Sprintf("T-%d", 300+i)) {
-				t.Errorf("released task T-%d is not named:\n%s", 300+i, got)
-			}
-		}
-		if !strings.Contains(got, "claims of this session: 8\n") || !strings.Contains(got, "released by this session, still unclaimed: 6\n") {
-			t.Errorf("the counts are wrong:\n%s", got)
-		}
-	})
-
-	t.Run("a session that holds dozens of tasks gets their ids, then a count", func(t *testing.T) {
-		res := readFixBigPrime(60, 45)
-		for i := range 60 {
-			res.Reclaimed = append(res.Reclaimed, fmt.Sprintf("T-%d", 100+i))
-		}
-		got := run(t, res)
-		ids := func(from int) string {
-			var out []string
-			for i := range 20 {
-				out = append(out, fmt.Sprintf("T-%d", from+i))
-			}
-			return strings.Join(out, ", ")
-		}
-		for _, want := range []string{
-			"claims of this session: 60 · taken back on resume: " + ids(100) + " +40 more\n",
-			"  " + ids(100) + " +40 more\n",
-			"released by this session, still unclaimed: 45\n  " + ids(300) + " +25 more\n",
-			"ready: 40, showing 0\n", "open questions: 9, showing 0\n",
-			"left out to fit: " + shortened,
-		} {
-			if !strings.Contains(got, want) {
-				t.Errorf("the text lacks %q:\n%s", want, got)
-			}
-		}
-	})
-
-	t.Run("characters are counted, not bytes", func(t *testing.T) {
-		res := readFixPrime()
-		for i := range res.Ready {
-			res.Ready[i].Title = strings.Repeat("é", 80)
-		}
-		res.Claims[0].Task.Title = strings.Repeat("ü", 80)
-		res.Released[0].Title = strings.Repeat("ß", 80)
-		res.Claims[0].LastNote.Body = strings.Repeat("ö", 200)
-		got := run(t, res)
-		if len(got) <= 2000 || strings.Contains(got, "left out to fit") {
-			t.Errorf("a text of %d characters in %d bytes should be printed whole:\n%s", utf8.RuneCountInString(got), len(got), got)
-		}
-	})
-
-	t.Run("ids no store issues still cannot break the limit", func(t *testing.T) {
-		res := readFixBigPrime(30, 30)
-		for i := range res.Claims {
-			res.Claims[i].Task.ID = "T-" + strings.Repeat("9", 60)
-		}
-		got := run(t, res)
-		want := primeHeader(res) + "\nthe state does not fit 2000 characters (" + brand.Cmd("prime") + " prints it)\n"
-		if got != want {
-			t.Errorf("text:\n%s\nwant:\n%s", got, want)
-		}
-	})
-}
-
-// The views the hook tries only ever shrink, and all but the first say that something
-// was left out and where the whole block is.
-func TestHookViewsShrink(t *testing.T) {
-	views := hookViews()
-	res := readFixBigPrime(4, 3)
-	size := -1
-	for i, v := range views {
-		text := primeText(res, v)
-		if n := utf8.RuneCountInString(text); size >= 0 && n > size+len("left out to fit: further rows and text ("+brand.Cmd("prime")+" prints more)\n") {
-			t.Errorf("view %d is %d characters, larger than the view before it (%d)", i, n, size)
-		} else {
-			size = n
-		}
-		if v.more != brand.Cmd("prime") || v.reduced != (i > 0) {
-			t.Errorf("view %d: more %q, reduced %v", i, v.more, v.reduced)
-		}
-		if said := strings.Contains(text, "left out to fit"); said != (i > 0) {
-			t.Errorf("view %d: the text says that something was left out: %v, want %v", i, said, i > 0)
-		}
-	}
-	if first, last := primeText(res, views[0]), primeText(res, views[len(views)-1]); utf8.RuneCountInString(last) >= utf8.RuneCountInString(first) {
-		t.Errorf("the last view (%d characters) is not smaller than the first (%d)", utf8.RuneCountInString(last), utf8.RuneCountInString(first))
-	}
-}
-
-// Identical state gives identical bytes (DESIGN section 9), also through the hook and
-// also when the text had to be shortened.
-func TestHookTextIsByteStable(t *testing.T) {
-	for name, res := range map[string]api.PrimeResult{"whole": readFixPrime(), "shortened": readFixBigPrime(3, 2)} {
-		run := func(now time.Time, harnessDir string) string {
-			x := newTestCLI(t)
-			x.Now = now
-			cwd := readFixHookRepo(t, x)
-			x.Dir = filepath.Join(x.Dir, harnessDir)
-			x.Stdin = readFixHookJSON(t, map[string]any{"session_id": readFixSession, "cwd": cwd, "source": "startup"})
-			x.Fake.reply(api.OpSessionStart, res)
-			r := x.run("hook", "session-start", "--harness", "claude-code")
-			if r.Code != api.ExitOK || r.Stderr != "" {
-				t.Fatalf("%s: exit %d, stderr %q", name, r.Code, r.Stderr)
-			}
-			return r.Stdout
-		}
-		first := run(testNow, "")
-		if again := run(testNow, ""); again != first {
-			t.Errorf("%s: the same state printed differently:\n%s\n---\n%s", name, first, again)
-		}
-		// Another clock in the hook process and another directory under it: neither is
-		// state, neither shows. No absolute path of the machine is in the text.
-		if moved := run(testNow.Add(5*time.Hour), "elsewhere"); moved != first {
-			t.Errorf("%s: the text depends on the hook process's clock or directory:\n%s", name, moved)
-		}
-		if strings.Contains(first, string(filepath.Separator)+"elsewhere") || strings.Contains(first, os.TempDir()) {
-			t.Errorf("%s: the text holds a path of this machine:\n%s", name, first)
-		}
+	if len(x.Fake.Calls) != 2 {
+		t.Errorf("%d operations ran, want 2", len(x.Fake.Calls))
 	}
 }
 
@@ -719,7 +486,7 @@ func TestHookBudget(t *testing.T) {
 
 // A hook that runs out of time says so in the same single line: on stdout for
 // session-start, on stderr for session-end.
-func TestHookSaysWhenTheBacklogDidNotAnswer(t *testing.T) {
+func TestHookSaysWhenTheInboxDidNotAnswer(t *testing.T) {
 	old := hookBudget
 	hookBudget = func(string, string) time.Duration { return 120 * time.Millisecond }
 	defer func() { hookBudget = old }()
@@ -727,8 +494,8 @@ func TestHookSaysWhenTheBacklogDidNotAnswer(t *testing.T) {
 	for _, tt := range []struct {
 		event, wantStdout, wantStderr string
 	}{
-		{hookStart, brand.Title + " backlog state unavailable: the backlog did not answer within 120ms\n", ""},
-		{hookEnd, "", brand.Name + " hook: the backlog did not answer within 120ms\n"},
+		{hookStart, brand.Title + " leftovers unavailable: the inbox did not answer within 120ms\n", ""},
+		{hookEnd, "", brand.Name + " hook: the inbox did not answer within 120ms\n"},
 	} {
 		x := newTestCLI(t)
 		cwd := readFixHookRepo(t, x)
@@ -820,7 +587,7 @@ func TestHookSurvivesClosedStreams(t *testing.T) {
 				t.Fatal(err)
 			}
 			// A project file that does not parse: both hooks then have a line to say,
-			// session-start on stdout and session-end on stderr, whatever the core does.
+			// session-start on stdout and session-end on stderr, whatever the inbox does.
 			if err := os.WriteFile(filepath.Join(repo, brand.ProjectFile()), []byte("project = \n"), 0o644); err != nil {
 				t.Fatal(err)
 			}
@@ -859,32 +626,29 @@ func TestHookSurvivesClosedStreams(t *testing.T) {
 	}
 }
 
-// hook takes --json like every other command: one document, the typed result of the
-// operation (the prime result session-start's text is rendered from, the session-end
-// result), or {"error":{…}} on a failure; the exit code is 0 whatever happens.
+// hook takes --json like every other command: one document, or {"error":{…}} on a failure; the exit
+// code is 0 whatever happens.
 func TestHookJSON(t *testing.T) {
 	hookIn := func(x *testCLI, cwd string) string {
 		return readFixHookJSON(t, map[string]any{"session_id": "abc", "cwd": cwd})
 	}
-	t.Run("session-start prints the prime result", func(t *testing.T) {
+	t.Run("session-start prints what the inbox holds", func(t *testing.T) {
 		x := newTestCLI(t)
 		cwd := readFixHookRepo(t, x)
-		x.Fake.reply(api.OpSessionStart, readFixPrime())
 		x.Stdin = hookIn(x, cwd)
 		r := x.run("hook", "session-start", "--harness", "codex", "--json")
-		var got api.PrimeResult
+		var got startResult
 		oneJSON(t, r.Stdout, &got)
 		if r.Code != api.ExitOK || r.Stderr != "" {
 			t.Errorf("exit %d, stderr %q", r.Code, r.Stderr)
 		}
-		if len(got.Claims) != 1 || got.Claims[0].Task.ID != "T-41" || got.Queue.Ready != 14 {
-			t.Errorf("the document is not the prime result: %s", r.Stdout)
+		if got.Leftovers == nil || got.End != nil {
+			t.Errorf("the document does not hold the leftovers: %s", r.Stdout)
 		}
 	})
 	t.Run("session-end prints its result", func(t *testing.T) {
 		x := newTestCLI(t)
 		cwd := readFixHookRepo(t, x)
-		x.Fake.reply(api.OpSessionEnd, api.SessionEndResult{})
 		x.Stdin = hookIn(x, cwd)
 		r := x.run("hook", "session-end", "--harness", "codex", "--json")
 		var doc map[string]json.RawMessage
@@ -892,14 +656,14 @@ func TestHookJSON(t *testing.T) {
 		if r.Code != api.ExitOK || doc["error"] != nil || r.Stderr != "" {
 			t.Errorf("exit %d, stdout %s, stderr %q", r.Code, r.Stdout, r.Stderr)
 		}
-		if c := x.Fake.only(t); c.Op != api.OpSessionEnd {
+		if c := x.Fake.only(t); c.Op != opEnding {
 			t.Errorf("ran %s", c.Op)
 		}
 	})
 	t.Run("a failure is the error document, exit 0", func(t *testing.T) {
 		x := newTestCLI(t)
 		cwd := readFixHookRepo(t, x)
-		x.Fake.fail(api.OpSessionStart, api.Errorf(api.CodeUnavailable, "the store is busy").Hint("try again"))
+		x.Fake.fail(opList, api.Errorf(api.CodeUnavailable, "the store is busy").Hint("try again"))
 		x.Stdin = hookIn(x, cwd)
 		r := x.run("hook", "session-start", "--harness", "codex", "--json")
 		if r.Code != api.ExitOK {

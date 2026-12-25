@@ -19,10 +19,10 @@ You need Go 1.27 and Git. There is no CGO.
 ```sh
 make build      # bin/bycatch
 make unit       # unit tests
-make test       # everything except the benchmark; takes several minutes
+make test       # everything; takes several minutes
 ```
 
-On Windows there is no `make`; [Development](docs/tracker.md#development) has the commands and says how the
+On Windows there is no `make`; [Development](docs/development.md) has the commands and says how the
 tests are laid out.
 
 **Keep a build you try away from your real inbox:** set `BYCATCH_DATA_DIR` to a scratch folder and
