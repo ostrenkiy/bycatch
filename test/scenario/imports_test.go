@@ -73,6 +73,8 @@ const importsDriver = "modernc.org/sqlite"
 // model server for vectors when the duplicate benchmark compares rankers.
 var importsNetworkFiles = []string{
 	"corpus/embed/embed.go",           // research only: the binary links nothing under corpus/
+	"deploy/hosted/storage/main.go",   // no part of the binary: whoever runs the hosted service sets up its storage with it
+	"deploy/hosted/storage/try.go",    // the same
 	"internal/account/web/apps.go",    // sign-in for a server with accounts: lets chat apps in
 	"internal/account/web/github.go",  // sign-in for a server with accounts: asks GitHub who it is
 	"internal/account/web/pages.go",   // the same, its pages
@@ -95,7 +97,7 @@ var importsNetworkFiles = []string{
 // no part of the binary; and the runner, the one package of the binary that starts a
 // process: the program that a home declares in the list of homes. `release` packs the
 // downloads: it starts the go tool and is no part of the binary either.
-var importsProcessDirs = []string{"corpus/run", "internal/home/run", "internal/bintest", "release"}
+var importsProcessDirs = []string{"corpus/run", "deploy/hosted/storage", "internal/home/run", "internal/bintest", "release"}
 
 // importsProcessShipped is the one of them that is part of the binary.
 const importsProcessShipped = "internal/home/run"

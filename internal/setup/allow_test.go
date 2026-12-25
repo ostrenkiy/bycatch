@@ -19,7 +19,7 @@ import (
 // narrow as using the backlog needs: one rule per everyday command for each harness, and
 // write access to this one project's store. These tests pin the strings.
 
-// Claude Code: permissions.allow gets exactly the fourteen rules, sandbox.filesystem.
+// Claude Code: permissions.allow gets exactly the fifteen rules, sandbox.filesystem.
 // allowWrite exactly the two directories of this project's store, and --remove takes out
 // exactly those. Rules and paths that are someone else's stay through both, also the ones
 // that look like init's: the rule for the whole command and the data directory as a
@@ -62,7 +62,7 @@ func TestClaudeAllowEntriesWrittenAndRemoved(t *testing.T) {
 	sameTree(t, "after remove", tree(t, dir), before)
 }
 
-// Removal recognises exactly the fourteen rule strings as ours, wherever in the allow
+// Removal recognises exactly the fifteen rule strings as ours, wherever in the allow
 // list they stand and however they got there.
 func TestRemoveTakesExactlyOurRules(t *testing.T) {
 	var all []string

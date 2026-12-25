@@ -24,18 +24,24 @@ that sends them runs as another user, `bycatch-send`, and cannot read a note.
 
 1. Rent a machine with Ubuntu 24.04 and daily backups. Point both names to it (records of type `A`, and `AAAA` if it has
    such an address).
-2. **The storage**, with Backblaze B2 as the example. Any storage with the S3 protocol works if it can do the three things in
-   bold.
-   - Make a private bucket. It **keeps old versions** of a file from the start.
-   - Rule for all files: hide after 30 days, delete 30 days after hiding. So **it deletes by itself**.
-   - Make an application key for this bucket with the capability `writeFiles` only, with the command line or the API. **It can add and not
-     read, list or delete.** It can put a new version over a copy, and the old version stays.
-   - Make a second key that can list and read. It stays off the machine.
-3. **The key for the copies:** `age-keygen -o bycatch-copies.key` on the owner's computer. The file goes into the password
-   manager. The line `Public key:` goes into the settings. Without that file no copy can be opened by anybody.
+2. **The storage and the key for the copies.** Make an account at Backblaze, and on your own computer run
+
+   ```sh
+   go run ./deploy/hosted/storage
+   ```
+
+   It asks for the master key of the account and does not show it. It makes a private bucket that hides copies after 30 days and deletes
+   them after 30 more, a key that can only add, one that can only list and read, and the key of `age` that opens the copies. Then it tries with
+   the two keys whether the storage refuses what it has to refuse. Everything lands in `~/.config/bycatch-service`, for this user only, and
+   nothing secret on the screen. Afterwards make a new master key at Backblaze, which ends the one you pasted.
+
+   **Put `bycatch-copies.key` into the password manager at once.** Without it nobody can open a copy.
+3. **Another storage** works as well if it speaks S3, keeps old versions of a file, deletes by a rule, and has logins that can add and
+   neither read, list nor delete. Set that up by hand, and make the key with `age-keygen`.
 4. **The watcher**, with Better Stack as the example: a heartbeat every 5 minutes with 10 minutes of grace, a monitor for
    `/healthz` at each of the two addresses, and a status page.
-5. Copy `deploy` to the machine, make `service.conf` from `deploy/hosted/service.conf.example`, and run
+5. Copy `deploy` to the machine, make `service.conf` from `deploy/hosted/service.conf.example` with the lines of
+   `service.conf-part`, and run
 
    ```sh
    sh deploy/hosted/setup.sh service.conf
@@ -48,7 +54,7 @@ that sends them runs as another user, `bycatch-send`, and cannot read a note.
    | File | What |
    | --- | --- |
    | `service.toml` | `github_id` and `github_secret` of the sign-in ([service.md](service.md)). The addresses are there already. Until both are in, the service does not start |
-   | `copy-login` | `KEYID:KEY` of the key that can only add |
+   | `copy-login` | the file of this name that step 2 made: `KEYID:KEY` of the key that can only add |
    | `watch-key` | a key for the watcher, made on the account page like one for a cloud session. It writes one note into a project named `watch`. An account that has nothing else is best, because a key opens the whole space of its account |
    | `heartbeat` | the address of the heartbeat |
 
@@ -87,7 +93,7 @@ Practise this before the first friend, and then every three months. Write down h
 
 1. Rent a new machine and run steps 5 and 6 there, `service.toml` included. Set `version` and `checksum` to the version that ran last. Leave
    `copy-login` empty until the restore is done.
-2. Download the newest copy from the storage. If somebody else was on the old machine, take one from before that: with the
+2. Download the newest copy from the storage, in the web pages of Backblaze or with the login in `storage-read`. If somebody else was on the old machine, take one from before that: with the
    login there one can add false copies, though not change the true ones.
 3. Bring it and `bycatch-copies.key` to the machine:
 
