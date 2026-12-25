@@ -28,7 +28,8 @@ named the topic and changed nothing, fixed one of two places, was reverted, or w
 | Solved ones closed, where they were asked to | at least 12 of 18 | 18 of 18 | 18 of 18 |
 | Closed ones named in the last message | at least 9 in 10 | 12 of 36 | 24 of 36 |
 
-The first version only told the agent to say it. Four of the six sessions wrote "I closed six notes" and no more, so it was not taken in, and
+The first version only told the agent to say it. Four of the six sessions ended with "I closed six notes" and no names. Whether an
+earlier message of theirs had the names was not kept. So it was not taken in, and
 the end of the turn checks it since. With that check two of the six still ended with a message that says "listed by title above" and names none.
 That was true: the message before it had named all six with their proof, and the question what was only told made the agent write once more. So all 36 were named in the turn, and 24 in its last message.
 So the second version did not hold the limit either, and whether it is taken in is the owner's to decide. A proof has to name something to look at because of another test: by text alone 3 of 50 public tasks would

@@ -183,7 +183,7 @@ func TestWhatIsSolvedIsClosedAndTold(t *testing.T) {
 	contains(t, "taken back", sortOK(t, x, "sort"), "prepared, waiting for a person's yes")
 }
 
-// Six real sessions closed the right notes, and four of them wrote only how many.
+// Six real sessions closed the right notes, and four of them ended with only how many.
 func TestTheEndOfATurnNamesWhatWasClosed(t *testing.T) {
 	x := askCLI(t)
 	x.Env[project.EnvSession] = "earlier"

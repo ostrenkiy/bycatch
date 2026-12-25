@@ -13,7 +13,7 @@ import (
 )
 
 // An agent may close what waits for a person's yes, if it is solved, and the person has to hear of
-// it. Told so by the command, four of six sessions wrote only how many notes they had closed. So the
+// it. Told so by the command, four of six sessions ended with how many notes they had closed and no names. So the
 // end of the turn compares its last message with what was closed, and names what is missing: the
 // person sees that line too.
 
