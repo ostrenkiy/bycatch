@@ -139,7 +139,6 @@ func TestPictureIsANewFileWithoutText(t *testing.T) {
 		{"goes with --picture", []string{"--caption", "x"}},
 		{"longer than 60", []string{"--picture", file, "--caption", strings.Repeat("x", 61)}},
 		{"has no", []string{"--picture", file, "--caption", "今週"}},
-		{"is about the tracker", []string{"--push"}},
 	} {
 		if r := x.run(append([]string{"digest"}, c.args...)...); r.Code == 0 || !strings.Contains(r.Stderr, c.says) {
 			t.Errorf("digest %q: exit %d, %s", c.args, r.Code, r.Stderr)

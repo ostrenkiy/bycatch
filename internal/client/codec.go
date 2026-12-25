@@ -8,12 +8,11 @@ import (
 	"github.com/ostrenkiy/bycatch/internal/brand"
 )
 
-// MaxRequestBytes is the largest request either client sends: the server's limit on a
-// request body. The local client enforces it too, so a note that is accepted locally is
-// never one that a server would turn away.
+// MaxRequestBytes is the largest request a client sends: the server's limit on a request
+// body.
 const MaxRequestBytes = 1 << 20
 
-// encodeRequest builds the envelope both transports carry. nil args are sent as an
+// encodeRequest builds the envelope of a request. nil args are sent as an
 // empty object.
 func encodeRequest(op string, meta api.Meta, args any) ([]byte, *api.Error) {
 	rawArgs := json.RawMessage("{}")
@@ -56,7 +55,7 @@ func marshal(v any) ([]byte, error) {
 }
 
 // decodeResult fills result from an operation's JSON. Numbers that land in untyped
-// fields (the rows of a query) keep their exact text instead of passing through float64.
+// fields keep their exact text instead of passing through float64.
 func decodeResult(op string, raw json.RawMessage, result any) *api.Error {
 	if result == nil || len(bytes.TrimSpace(raw)) == 0 {
 		return nil

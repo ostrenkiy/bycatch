@@ -61,7 +61,7 @@ func caught(c *Context) (*loop.Loop, loop.Caught, error) {
 }
 
 func runCaught(c *Context) error {
-	for _, other := range []string{"overview", "from", "limit", "max-tokens"} {
+	for _, other := range []string{"overview", "from", "limit"} {
 		if c.Has(other) {
 			return usagef("--%s does not go with --caught, which takes --since", other)
 		}
@@ -73,13 +73,7 @@ func runCaught(c *Context) error {
 	return printCaught(c, l, n)
 }
 
-// runCaughtDigest is digest in a repository on the loop.
-func runCaughtDigest(c *Context) error {
-	for _, other := range []string{"limit", "push"} {
-		if c.Has(other) {
-			return usagef("--%s is about the tracker of %s, and this repository keeps its tasks elsewhere", other, brand.Title)
-		}
-	}
+func runDigest(c *Context) error {
 	if !c.Has("picture") {
 		if c.Has("caption") {
 			return usagef("--caption is a line for the picture: it goes with --picture FILE")

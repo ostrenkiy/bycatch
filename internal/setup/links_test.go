@@ -22,7 +22,7 @@ import (
 // The files a full install writes into an empty repository, the ones among them that are
 // init's as a whole, and the ones it shares with other writers.
 var (
-	initFiles   = []string{".bycatch.toml", ".claude/skills/bycatch/SKILL.md", ".claude/settings.json", ".agents/skills/bycatch/SKILL.md", ".codex/hooks.json", ".codex/rules/bycatch.rules", "AGENTS.md"}
+	initFiles   = []string{".bycatch.toml", ".bycatch.rules.toml", ".claude/skills/bycatch/SKILL.md", ".claude/settings.json", ".agents/skills/bycatch/SKILL.md", ".codex/hooks.json", ".codex/rules/bycatch.rules", "AGENTS.md"}
 	ownedFiles  = []string{".bycatch.toml", ".claude/skills/bycatch/SKILL.md", ".agents/skills/bycatch/SKILL.md", ".codex/rules/bycatch.rules"}
 	sharedFiles = []string{"AGENTS.md", ".claude/settings.json", ".codex/hooks.json"}
 )
@@ -321,13 +321,7 @@ func TestOwnedPathsAreNotWrittenThroughALink(t *testing.T) {
 				if a.Action != ActionSkipped || !strings.HasPrefix(a.Note, "the path is a symbolic link, and this file is never written through one") {
 					t.Errorf("%s reported as %+v, want skipped because the path is a link", p, a)
 				}
-				again := "run `bycatch init` again"
-				if p == ".bycatch.toml" {
-					// The way out may be to remove the link, and without its project file
-					// the repository would count as new.
-					again = "run `bycatch init --tracker` again"
-				}
-				if !strings.HasSuffix(a.Note, again) {
+				if !strings.HasSuffix(a.Note, "run `bycatch init` again") {
 					t.Errorf("the note does not say what to do: %q", a.Note)
 				}
 				// Everything else is written; the path and what the link leads to are not.
@@ -892,7 +886,7 @@ func TestRemoveDoesNotGoThroughLinksEither(t *testing.T) {
 			name: "the Codex directory linked to one that holds a whole setup",
 			setup: func(t *testing.T, top, dir string) {
 				write(t, dir, "config/codex/hooks.json", codexHooksNew, 0o644)
-				write(t, dir, "config/codex/rules/bycatch.rules", rulesText(false), 0o644)
+				write(t, dir, "config/codex/rules/bycatch.rules", rulesText(), 0o644)
 				link(t, dir, "config/codex", ".codex")
 			},
 			skipped: []string{".codex/hooks.json", ".codex/rules/bycatch.rules"},
@@ -917,7 +911,7 @@ func TestRemoveDoesNotGoThroughLinksEither(t *testing.T) {
 		{
 			name: "a rule file that is a link to a rule file",
 			setup: func(t *testing.T, top, dir string) {
-				write(t, dir, "config/bycatch.rules", rulesText(false), 0o644)
+				write(t, dir, "config/bycatch.rules", rulesText(), 0o644)
 				link(t, dir, "../../config/bycatch.rules", ".codex/rules/bycatch.rules")
 			},
 			skipped: []string{".codex/rules/bycatch.rules"},
@@ -972,7 +966,7 @@ func TestProjectFileThatIsALink(t *testing.T) {
 		t.Errorf("the run names project %q, read through the link", res.Project)
 	}
 	a := action(t, res, ".bycatch.toml")
-	for _, want := range []string{"the path is a symbolic link", "nor read through one", "knows no project", "the sandbox paths, the store directory", "run `bycatch init --tracker` again"} {
+	for _, want := range []string{"the path is a symbolic link", "nor read through one", "knows no project", "the sandbox paths, the store directory", "run `bycatch init` again"} {
 		if a.Action != ActionSkipped || !strings.Contains(a.Note, want) {
 			t.Errorf(".bycatch.toml reported as %+v, want skipped with a note that says %q", a, want)
 		}
@@ -1738,7 +1732,7 @@ func TestAFailedRunKeepsHardLinkedNamesTogether(t *testing.T) {
 		linkFile = func(*os.Root, string, string) error { return errors.New("not here") }
 		calls := 0
 		renameFile = func(root *os.Root, from, to string) error {
-			if calls++; calls == 6 {
+			if calls++; calls == 7 {
 				return &os.LinkError{Op: "rename", Old: from, New: to, Err: errors.New("disk fell over")}
 			}
 			return realRename(root, from, to)
@@ -1759,7 +1753,7 @@ func TestAFailedRunKeepsHardLinkedNamesTogether(t *testing.T) {
 	})
 
 	t.Run("the project file with a second name", func(t *testing.T) {
-		dir := repo(t, map[string]string{".bycatch.toml": "project = \"p\"\n", ".codex/rules/bycatch.rules": rulesText(false)})
+		dir := repo(t, map[string]string{".bycatch.toml": "project = \"p\"\n", ".codex/rules/bycatch.rules": rulesText()})
 		hardLink(t, dir, ".bycatch.toml", "kept.toml")
 		hardLink(t, dir, ".codex/rules/bycatch.rules", "kept.rules")
 		res := remove(t, Options{Root: dir})
@@ -1772,7 +1766,7 @@ func TestAFailedRunKeepsHardLinkedNamesTogether(t *testing.T) {
 			t.Errorf("the other name holds %q", got)
 		}
 		// With a harness left that uses it, both things are said.
-		dir = repo(t, map[string]string{".bycatch.toml": "project = \"p\"\n", ".codex/rules/bycatch.rules": rulesText(false)})
+		dir = repo(t, map[string]string{".bycatch.toml": "project = \"p\"\n", ".codex/rules/bycatch.rules": rulesText()})
 		hardLink(t, dir, ".bycatch.toml", "kept.toml")
 		a := action(t, remove(t, Options{Root: dir, Harnesses: []Harness{ProjectOnly}}), ".bycatch.toml")
 		if a.Action != ActionRemoved || !strings.Contains(a.Note, "hard link") || !strings.Contains(a.Note, "the Codex setup is still in this repository") {

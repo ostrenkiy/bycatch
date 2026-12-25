@@ -6,7 +6,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ostrenkiy/bycatch/internal/api"
 	"github.com/ostrenkiy/bycatch/internal/brand"
 	"github.com/ostrenkiy/bycatch/internal/project"
 )
@@ -20,7 +19,6 @@ func TestAnOldNoteSleepsAndIsFound(t *testing.T) {
 	x.Env[project.EnvSession] = "the-next-session"
 	header := brand.Title + " leftovers · 20 unsorted · 0 waiting for a person · 11 older asleep, which ask for nothing (" + brand.Cmd("sort", "--all") + ")\n"
 	for _, args := range [][]string{{"sort"}, {"prime"}} {
-		x.Fake.reply(api.OpPrime, leftPrime())
 		if got := sortOK(t, x, args...); !strings.HasPrefix(got, header) || strings.Contains(got, "B-1 ") || !strings.Contains(got, "B-31 ") {
 			t.Errorf("%v:\n%s", args, got)
 		}
@@ -59,7 +57,6 @@ func TestSleepersLeadToAnOffer(t *testing.T) {
 	}
 	x.Env[project.EnvSession] = "the-next-session"
 	start := func(session string) string {
-		x.Fake.reply(api.OpSessionStart, leftPrime())
 		x.Stdin = leftHookInput(t, x, map[string]any{"session_id": session, "source": "startup"})
 		return sortOK(t, x, "hook", "session-start", "--harness", "claude-code")
 	}

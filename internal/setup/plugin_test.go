@@ -142,9 +142,9 @@ func TestPluginFiles(t *testing.T) {
 		t.Error("a hook of the plugin is a shell command line")
 	}
 
-	// The plugin carries the skill of the loop.
-	if files["plugin/skills/bycatch/SKILL.md"] != LoopSkillText() || LoopSkillText() == SkillText() {
-		t.Error("the plugin's skill is not the skill of the loop")
+	// The plugin carries the same skill.
+	if files["plugin/skills/bycatch/SKILL.md"] != SkillText() {
+		t.Error("the plugin's skill is not the one that init writes")
 	}
 	for path, content := range files {
 		if !strings.HasSuffix(content, "\n") || strings.Contains(content, "\r") {

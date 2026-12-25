@@ -42,7 +42,7 @@ type limited struct {
 func newLimited(t *testing.T) *limited {
 	t.Helper()
 	l := &limited{core: &fakeCore{}, clock: &setClock{t: time.Unix(1e9, 0)}}
-	h, err := NewHandler(l.core, Options{Tokens: []string{testToken}, Loopback: true, Clock: l.clock,
+	h, err := NewHandler(Options{Inbox: l.core, Tokens: []string{testToken}, Loopback: true, Clock: l.clock,
 		Updates: &Updates{Key: strings.Repeat("u", 40), Version: "v1.0.0", DataDir: t.TempDir()},
 		Logf:    func(f string, a ...any) { l.log = append(l.log, fmt.Sprintf(f, a...)) }})
 	if err != nil {
@@ -68,7 +68,7 @@ func (l *limited) ask(from, method, path, key string) *httptest.ResponseRecorder
 	return w
 }
 
-const op = "/v1/shop/" + api.OpReady
+const op = "/v1/shop/" + opRead
 
 func TestAnAddressThatTriesKeysIsRefused(t *testing.T) {
 	l := newLimited(t)
@@ -120,7 +120,7 @@ func TestAnAddressThatFloodsIsRefused(t *testing.T) {
 		}
 	}
 	if l.core.count() != before {
-		t.Error("a refused request reached the core")
+		t.Error("a refused request reached the inbox")
 	}
 	if w := l.ask("2001:db8:1:3::1", "POST", op, testToken); w.Code != http.StatusOK {
 		t.Errorf("another connection: %d", w.Code)

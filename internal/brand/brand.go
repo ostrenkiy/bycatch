@@ -41,10 +41,6 @@ func RulesFile() string { return "." + Name + ".rules.toml" }
 // DataDirName is the directory name under the user data directory, e.g. "Bycatch".
 func DataDirName() string { return Name }
 
-// SystemActor is the actor recorded on events the tool raises by itself
-// (claim expiry, retry-cap problems).
-func SystemActor() string { return Name }
-
 // Cmd renders a command line for hints, suggestions and help text, so that no other
 // package spells the name: Cmd("reopen", "T-41") is "bycatch reopen T-41".
 func Cmd(args ...string) string {

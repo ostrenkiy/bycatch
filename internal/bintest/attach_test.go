@@ -10,11 +10,31 @@ import (
 
 	"github.com/ostrenkiy/bycatch/internal/api"
 	"github.com/ostrenkiy/bycatch/internal/brand"
+	"github.com/ostrenkiy/bycatch/internal/loop"
 	"github.com/ostrenkiy/bycatch/internal/project"
 )
 
-// A local store is used only from a repository it is attached to. These tests hold the
+// A local inbox is used only from a repository it is attached to. These tests hold the
 // harness to what its package comment says about that, with the built binary.
+
+// noteOne is a leftover for the commands of these tests.
+func noteOne() []string {
+	return []string{"add", "The login test fails now and then", "--why", "seen twice"}
+}
+
+// keeping puts the actor in a repository that keeps leftovers.
+func keeping(a *Actor) *Actor {
+	a.WriteRules("")
+	return a
+}
+
+// kept is how many leftovers the actor sees.
+func kept(t *testing.T, a *Actor) int {
+	t.Helper()
+	var s loop.State
+	a.JSON(&s, "sort").OK()
+	return len(s.Unsorted)
+}
 
 func attachRecord(t *testing.T, w *World) []string {
 	t.Helper()
@@ -47,36 +67,18 @@ func attachRoots(t *testing.T, actors ...*Actor) []string {
 	return roots
 }
 
-// attachOutsider returns a caller that is in no repository and names the world's backlog
-// through the environment: a script, or a person looking in from elsewhere. Its
-// directory is a plain one of another world, without a `.git` above it.
-func attachOutsider(t *testing.T, w *World) *Actor {
-	t.Helper()
-	out := NewWorld(t, Local).Actor("outsider", api.KindPerson, "s-out")
-	if _, inside, err := project.RepoAbove(out.Dir); err != nil || inside {
-		t.Skipf("the temp directory is inside a git repository (%v): this test needs a place outside any", err)
-	}
-	if err := os.Remove(filepath.Join(out.Dir, brand.ProjectFile())); err != nil {
-		t.Fatal(err)
-	}
-	out.Env(project.EnvDataDir, w.DataDir)
-	out.Env(project.EnvClockFile, w.ClockFile)
-	out.Env(project.EnvProject, w.Project)
-	return out
-}
-
 // Every actor is attached when it is made: its directory is on the record of the
-// world's store before any command has run, and the database is still the first
+// world's inbox before any command has run, and the database is still the first
 // command's to create.
 func TestActorsAreAttached(t *testing.T) {
 	w := NewWorld(t, Local)
 	if _, err := os.Stat(w.DataDir); !os.IsNotExist(err) {
 		t.Fatalf("a new world has a data directory before it has an actor (stat: %v)", err)
 	}
-	a := w.Actor("ana", api.KindPerson, "s-a")
-	b := w.ClaudeCode("s-b")
-	c := w.Codex("s-c")
-	for what, path := range map[string]string{"the data directory": w.DataDir, "the directory of the store": w.StoreDir()} {
+	a := keeping(w.Actor("ana", api.KindPerson, "s-a"))
+	b := keeping(w.ClaudeCode("s-b"))
+	c := keeping(w.Codex("s-c"))
+	for what, path := range map[string]string{"the data directory": w.DataDir, "the directory of the inbox": w.StoreDir()} {
 		info, err := os.Stat(path)
 		if err != nil || !info.IsDir() || (hasPermissionBits && info.Mode().Perm() != 0o700) {
 			t.Fatalf("%s: %v, want a directory of mode 700", what, err)
@@ -94,19 +96,17 @@ func TestActorsAreAttached(t *testing.T) {
 	}
 	entries, err := os.ReadDir(w.StoreDir())
 	if err != nil || len(entries) != 2 || entries[1].Name() != "let-in" {
-		t.Fatalf("the directory of the store holds %v (%v), want the record and whom a person let in", entries, err)
+		t.Fatalf("the directory of the inbox holds %v (%v), want the record and whom a person let in", entries, err)
 	}
 
-	// Each of them can use the store, the one whose command creates it and the others.
-	b.Run("add", "Fix flaky login test", "--done-when", "passes 50 runs").OK()
+	// Each of them can use the inbox, the one whose command creates it and the others.
+	b.Run(noteOne()...).OK()
 	if _, err := os.Stat(w.StorePath()); err != nil {
 		t.Fatalf("the first command did not create the database: %v", err)
 	}
 	for _, actor := range []*Actor{a, b, c} {
-		var res api.ReadyResult
-		actor.JSON(&res, "ready").OK()
-		if res.Total != 1 {
-			t.Errorf("ready as the actor in %s: %d tasks, want 1", actor.Dir, res.Total)
+		if n := kept(t, actor); n != 1 {
+			t.Errorf("sort as the actor in %s: %d leftovers, want 1", actor.Dir, n)
 		}
 	}
 	if got := attachRecord(t, w); fmt.Sprint(got) != fmt.Sprint(want) {
@@ -115,98 +115,50 @@ func TestActorsAreAttached(t *testing.T) {
 
 	// In served mode nothing is recorded, by the harness or by the server.
 	s := NewWorld(t, Served)
-	s.Actor("ana", api.KindPerson, "s-a").Run("add", "Fix flaky login test").OK()
+	keeping(s.Actor("ana", api.KindPerson, "s-a")).Run(noteOne()...).OK()
 	if _, err := os.Stat(s.AttachedPath()); !os.IsNotExist(err) {
 		t.Errorf("a served world has a record of attached repositories (stat: %v)", err)
 	}
 }
 
-// A store that was written without a record, as internal/seed writes one for the
-// benchmark, can be used by the world's actors: by those made after it was written, and
-// by those made before.
-func TestActorsCanUseAStoreWithoutARecord(t *testing.T) {
-	// seeded makes the world's store the way a seeding does: by naming the project,
-	// from no repository at all, which records nothing.
-	seeded := func(w *World) {
-		t.Helper()
-		attachOutsider(t, w).Run("add", "Seeded task", "--done-when", "it is there").OK()
-		if _, err := os.Stat(w.StorePath()); err != nil {
-			t.Fatalf("the seeding left no store: %v", err)
-		}
-	}
-	sees := func(a *Actor) {
-		t.Helper()
-		var res api.ReadyResult
-		a.JSON(&res, "ready").OK()
-		if res.Total != 1 || res.Tasks[0].Title != "Seeded task" {
-			t.Errorf("the actor in %s sees %+v, want the seeded task", a.Dir, res.Tasks)
-		}
-	}
-
-	t.Run("actors made after the store was written", func(t *testing.T) {
-		w := NewWorld(t, Local)
-		seeded(w)
-		if _, err := os.Stat(w.AttachedPath()); !os.IsNotExist(err) {
-			t.Fatalf("the seeding wrote a record (stat: %v): this test needs a store without one", err)
-		}
-		sees(w.Actor("ana", api.KindPerson, "s-a"))
-		sees(w.ClaudeCode("s-b"))
-	})
-	t.Run("actors made before the store was written", func(t *testing.T) {
-		w := NewWorld(t, Local)
-		a := w.Actor("ana", api.KindPerson, "s-a")
-		seeded(w)
-		sees(a)
-		if got := attachRecord(t, w); fmt.Sprint(got) != fmt.Sprint(attachRoots(t, a)) {
-			t.Errorf("the record holds %q, want the one actor made with Actor", got)
-		}
-	})
-}
-
 // A Stranger is the one actor the harness does not attach: a repository of its own that
-// carries the backlog's name.
+// carries the inbox's name.
 func TestStranger(t *testing.T) {
 	t.Run("local: refused until a person joins it there", func(t *testing.T) {
 		w := NewWorld(t, Local)
-		a := w.Actor("ana", api.KindPerson, "s-a")
-		a.Run("add", "Fix flaky login test", "--done-when", "passes 50 runs").OK()
+		a := keeping(w.Actor("ana", api.KindPerson, "s-a"))
+		a.Run(noteOne()...).OK()
 
-		s := w.Stranger("mallory", api.KindAgent, "s-m")
+		s := keeping(w.Stranger("mallory", api.KindAgent, "s-m"))
 		if info, err := os.Stat(filepath.Join(s.Dir, ".git")); err != nil || !info.IsDir() {
 			t.Fatalf("the stranger's directory is not a repository of its own: %v", err)
 		}
 		if got := attachRecord(t, w); fmt.Sprint(got) != fmt.Sprint(attachRoots(t, a)) {
 			t.Fatalf("the record holds %q, want the one actor made with Actor", got)
 		}
-		r := s.Run("ready").Exit(api.ExitRefused)
-		if r.Stdout != "" || !strings.HasPrefix(r.Stderr, "error: backlog "+w.Project+" on this machine belongs to another repository, and this one has not been attached to it\n") {
+		r := s.Run("sort").Exit(api.ExitRefused)
+		if r.Stdout != "" || !strings.HasPrefix(r.Stderr, "error: inbox "+w.Project+" on this machine belongs to another repository, and this one has not been attached to it\n") {
 			t.Errorf("stdout %q, stderr:\n%s", r.Stdout, r.Stderr)
 		}
-		e := s.JSON(nil, "ready").Exit(api.ExitRefused).Err()
+		e := s.JSON(nil, "sort").Exit(api.ExitRefused).Err()
 		if e == nil || e.Code != api.CodeRefused || len(e.Hints) != 2 || !strings.Contains(e.Hints[0], "`"+brand.Cmd("init")+"` in "+s.Dir) {
 			t.Fatalf("--json: %+v", e)
 		}
 
-		// The variable that names the backlog is not enough inside a repository: a
+		// The variable that names the inbox is not enough inside a repository: a
 		// repository's committed harness settings can set it.
 		s.Env(project.EnvProject, w.Project)
-		named := s.JSON(nil, "ready").Exit(api.ExitRefused).Err()
-		if named == nil || named.Code != api.CodeRefused || named.Message != project.EnvProject+" names backlog "+w.Project+", and this repository is not attached to it" || len(named.Hints) != 2 {
+		named := s.JSON(nil, "sort").Exit(api.ExitRefused).Err()
+		if named == nil || named.Code != api.CodeRefused || named.Message != project.EnvProject+" names inbox "+w.Project+", and this repository is not attached to it" || len(named.Hints) != 2 {
 			t.Errorf("with %s set, in the stranger's repository: %+v", project.EnvProject, named)
 		}
 		s.Env(project.EnvProject, "")
-		// Outside any repository it is the caller's own word: no check.
-		var res api.ReadyResult
-		attachOutsider(t, w).JSON(&res, "ready").OK()
-		if res.Total != 1 {
-			t.Errorf("with %s set, outside any repository: %d tasks, want 1", project.EnvProject, res.Total)
-		}
 		if got := attachRecord(t, w); fmt.Sprint(got) != fmt.Sprint(attachRoots(t, a)) {
 			t.Errorf("the record after those: %q", got)
 		}
 
 		// The first hint, as written: init, in the stranger's directory. It says whose
-		// the backlog is and attaches nothing until it is told to join.
+		// the inbox is and attaches nothing until it is told to join.
 		asked := s.Run("init", "--only", "project").Exit(api.ExitRefused)
 		if !strings.Contains(asked.Stderr, attachRoots(t, a)[0]) || !strings.Contains(asked.Stderr, "`"+brand.Cmd("init", "--join")+"`") {
 			t.Errorf("init in the stranger's directory:\n%s", asked.Stderr)
@@ -215,47 +167,46 @@ func TestStranger(t *testing.T) {
 			t.Errorf("the record after init without --join: %q", got)
 		}
 		s.Run("init", "--only", "project", "--join").OK()
-		s.JSON(&res, "ready").OK()
-		if res.Total != 1 {
-			t.Errorf("after init: %d tasks, want 1", res.Total)
+		if n := kept(t, s); n != 1 {
+			t.Errorf("after init: %d leftovers, want 1", n)
 		}
 		if got := attachRecord(t, w); len(got) != 2 || got[1] != filepath.Join(s.Dir, ".git") {
 			t.Errorf("the record after init holds %q", got)
 		}
 	})
 
-	t.Run("local: where no store exists, the first command creates the backlog", func(t *testing.T) {
+	t.Run("local: where no inbox exists, the first command creates the inbox", func(t *testing.T) {
 		w := NewWorld(t, Local)
-		s := w.Stranger("ana", api.KindPerson, "s-a")
+		s := keeping(w.Stranger("ana", api.KindPerson, "s-a"))
 		if _, err := os.Stat(w.DataDir); !os.IsNotExist(err) {
 			t.Fatalf("making a stranger created the data directory (stat: %v)", err)
 		}
-		s.Run("add", "Fix flaky login test").OK()
+		s.Run(noteOne()...).OK()
 		if got := attachRecord(t, w); len(got) != 1 || got[0] != filepath.Join(s.Dir, ".git") {
 			t.Errorf("the record holds %q, want the stranger's git directory", got)
 		}
-		s.Run("ready").OK()
+		s.Run("sort").OK()
 		// A second stranger comes too late.
-		w.Stranger("mallory", api.KindAgent, "s-m").Run("ready").Exit(api.ExitRefused)
+		keeping(w.Stranger("mallory", api.KindAgent, "s-m")).Run("sort").Exit(api.ExitRefused)
 	})
 
 	t.Run("served: refused", func(t *testing.T) {
 		w := NewWorld(t, Served)
-		w.Actor("ana", api.KindPerson, "s-a").Run("add", "Fix flaky login test", "--done-when", "passes 50 runs").OK()
-		w.Stranger("mallory", api.KindAgent, "s-m").Run("ready").Exit(api.ExitRefused)
+		keeping(w.Actor("ana", api.KindPerson, "s-a")).Run(noteOne()...).OK()
+		keeping(w.Stranger("mallory", api.KindAgent, "s-m")).Run("sort").Exit(api.ExitRefused)
 	})
 }
 
 // A record that names other repositories counts before the database exists: a stranger
-// does not get to be the command that creates the backlog. And a database whose record
+// does not get to be the command that creates the inbox. And a database whose record
 // is gone is said to have none, not to be somebody else's.
 func TestTheRecordCountsWithoutADatabase(t *testing.T) {
 	w := NewWorld(t, Local)
-	a := w.Actor("ana", api.KindPerson, "s-a")
-	s := w.Stranger("mallory", api.KindAgent, "s-m")
+	a := keeping(w.Actor("ana", api.KindPerson, "s-a"))
+	s := keeping(w.Stranger("mallory", api.KindAgent, "s-m"))
 	before := attachRecord(t, w)
 
-	e := s.JSON(nil, "add", "Planted before the backlog existed").Exit(api.ExitRefused).Err()
+	e := s.JSON(nil, "sort").Exit(api.ExitRefused).Err()
 	if e == nil || !strings.Contains(e.Message, "belongs to another repository") {
 		t.Errorf("a stranger, with a record and no database: %+v", e)
 	}
@@ -265,15 +216,15 @@ func TestTheRecordCountsWithoutADatabase(t *testing.T) {
 	if got := attachRecord(t, w); fmt.Sprint(got) != fmt.Sprint(before) {
 		t.Errorf("the refused command changed the record: %q", got)
 	}
-	a.Run("add", "Fix flaky login test", "--done-when", "passes 50 runs").OK()
-	s.Run("ready").Exit(api.ExitRefused)
+	a.Run(noteOne()...).OK()
+	s.Run("sort").Exit(api.ExitRefused)
 
-	// The record goes missing: the store is as one made before backlogs kept a record.
+	// The record goes missing: the inbox is as one made before inboxes kept a record.
 	if err := os.Remove(w.AttachedPath()); err != nil {
 		t.Fatal(err)
 	}
 	for _, actor := range []*Actor{a, s} {
-		e := actor.JSON(nil, "ready").Exit(api.ExitRefused).Err()
+		e := actor.JSON(nil, "sort").Exit(api.ExitRefused).Err()
 		if e == nil || e.Code != api.CodeRefused || !strings.Contains(e.Message, "has no record of its repositories yet") || strings.Contains(e.Message, "another repository") ||
 			len(e.Hints) != 2 || !strings.Contains(e.Hints[0], "`"+brand.Cmd("init")+"` in "+actor.Dir+" once") {
 			t.Errorf("a database without a record, in %s: %+v", actor.Dir, e)
@@ -281,16 +232,16 @@ func TestTheRecordCountsWithoutADatabase(t *testing.T) {
 	}
 	// A person runs init once in its repository.
 	a.Run("init", "--only", "project").OK()
-	a.Run("ready").OK()
-	s.Run("ready").Exit(api.ExitRefused)
+	a.Run("sort").OK()
+	s.Run("sort").Exit(api.ExitRefused)
 }
 
-// Twenty processes run the first command of a backlog at once, from one repository:
+// Twenty processes run the first command of an inbox at once, from one repository:
 // all of them succeed.
 func TestTwentyFirstCommandsFromOneRepository(t *testing.T) {
 	const n = 20
 	w := NewWorld(t, Local)
-	s := w.Stranger("ana", api.KindPerson, "s-a")
+	s := keeping(w.Stranger("ana", api.KindPerson, "s-a"))
 	if _, err := os.Stat(w.DataDir); !os.IsNotExist(err) {
 		t.Fatalf("the world has a data directory before its first command (stat: %v)", err)
 	}
@@ -303,7 +254,7 @@ func TestTwentyFirstCommandsFromOneRepository(t *testing.T) {
 		go func() {
 			defer wg.Done()
 			<-start
-			results[i] = s.Run("add", fmt.Sprintf("First command number %d", i), "--new")
+			results[i] = s.Run("add", fmt.Sprintf("First command number %d", i), "--why", "the first of many")
 		}()
 	}
 	close(start)
@@ -313,10 +264,8 @@ func TestTwentyFirstCommandsFromOneRepository(t *testing.T) {
 			t.Errorf("command %d: exit %d\n%s", i, r.Code, r.Stderr)
 		}
 	}
-	var res api.QueryResult
-	s.JSON(&res, "query", "SELECT count(*) FROM tasks").OK()
-	if len(res.Rows) != 1 || fmt.Sprint(res.Rows[0][0]) != fmt.Sprint(n) {
-		t.Errorf("the backlog holds %v tasks, want %d", res.Rows, n)
+	if got := kept(t, s); got != n {
+		t.Errorf("the inbox holds %d leftovers, want %d", got, n)
 	}
 	// However many of them wrote it, the record names the one repository, in whole lines.
 	for _, line := range attachRecord(t, w) {
@@ -324,5 +273,5 @@ func TestTwentyFirstCommandsFromOneRepository(t *testing.T) {
 			t.Errorf("the record holds %q, want only %s", line, filepath.Join(s.Dir, ".git"))
 		}
 	}
-	w.Stranger("mallory", api.KindAgent, "s-m").Run("ready").Exit(api.ExitRefused)
+	keeping(w.Stranger("mallory", api.KindAgent, "s-m")).Run("sort").Exit(api.ExitRefused)
 }

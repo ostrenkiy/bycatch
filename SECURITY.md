@@ -18,6 +18,6 @@ holes, for example:
 - a key or a webhook address that shows up in output, in a log or in a file
 - a request to a server that gets by without a valid key, or reaches a project the key is not for
 
-What Bycatch knowingly does not protect against is in the [security notes](docs/tracker.md#security-notes) and
+What Bycatch knowingly does not protect against is in the [security notes](docs/security.md) and
 in [PROBLEMS.md](PROBLEMS.md). An agent that was told to go around Bycatch can read the inbox file directly,
 for example.

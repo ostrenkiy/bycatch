@@ -180,7 +180,7 @@ func TestRepoRootOfAMalformedGit(t *testing.T) {
 			repoWrite(t, filepath.Join(b.victim, "worktrees", "x", "commondir"), "../../HEAD\n")
 		}},
 		// The claims. A `.git` file is one line that an archive can carry, and each of
-		// these points it at the repository a backlog belongs to.
+		// these points it at the repository an inbox belongs to.
 		{"a claim on another repository's git directory", func(t *testing.T, b bed) { repoWrite(t, b.git, "gitdir: "+b.victim+"\n") }},
 		{"a claim on another repository's worktree: the way back names that worktree", func(t *testing.T, b bed) {
 			repoWrite(t, b.git, "gitdir: "+filepath.Join(b.victim, "worktrees", "real")+"\n")

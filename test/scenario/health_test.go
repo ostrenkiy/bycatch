@@ -1,9 +1,8 @@
 package scenario
 
 // `health`: a linter for backlogs that coding agents write to. The brief it was built
-// from says: it "runs in a repo that has a Backlog.md backlog and in one that has a
-// store of this tool, with no setup step, and changes no file. A test asserts the
-// working tree is untouched"; the output is "a score from 0 to 100, the five most
+// from says: it runs in a repository that has a Backlog.md backlog "with no setup step, and
+// changes no file. A test asserts the working tree is untouched"; the output is "a score from 0 to 100, the five most
 // important findings with ids, a reason and a suggested fix, and --json with
 // everything. The same input gives the same output."
 
@@ -16,11 +15,9 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/ostrenkiy/bycatch/internal/api"
 	"github.com/ostrenkiy/bycatch/internal/bintest"
-	"github.com/ostrenkiy/bycatch/internal/brand"
 	"github.com/ostrenkiy/bycatch/internal/health"
 )
 
@@ -186,136 +183,36 @@ func TestHealthReadsABacklogMDFolderAndChangesNothing(t *testing.T) {
 	})
 }
 
-// The tool's own store. The check reads the store file and writes nothing: not the
-// working tree, not the store, and not even the release of a claim that has run out,
-// which every other command begins with.
-func TestHealthReadsItsOwnStoreAndChangesNothing(t *testing.T) {
-	w := bintest.NewWorld(t, bintest.Local)
-	a := w.Actor("claude-code", "agent", "sess-a")
-	b := w.Actor("codex", "agent", "sess-b")
-
-	why := "the nightly export writes an empty file when the source table has no new rows since the last run"
-	a.Run("add", "Fix the flaky login test on CI", "--why", why, "--done-when", "passes 50 runs in a row").OK()
-	a.Run("add", "Fix the flaky login test on CI", "--why", why, "--done-when", "passes 50 runs in a row", "--new").OK()
-	a.Run("add", "Clean up").OK()
-	a.Run("add", "Rotate the signing key for webhooks", "--why", why, "--done-when", "the old key is refused").OK()
-	b.Run("claim", "T-4").OK()
-	w.Advance(40 * 24 * time.Hour) // the claim has run out, and nobody has run a command since
-
-	tree := healthSnapshot(t, a.Dir)
-	stored, err := os.ReadFile(w.StorePath())
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	var rep health.Report
-	a.JSON(&rep, "health").OK()
-	if rep.Store != brand.Name || rep.Items != 4 || rep.Open != 4 {
-		t.Fatalf("report head: %+v", rep)
-	}
-	found := map[string][]string{}
-	for _, f := range rep.Findings {
-		found[f.Kind] = append(found[f.Kind], strings.Join(f.IDs, "~"))
-	}
-	for kind, ids := range map[string][]string{
-		health.KindDuplicates: {"T-1~T-2"},
-		health.KindNoCriteria: {"T-3"},
-		health.KindVague:      {"T-3"},
-		// The claim on T-4 ran out, so it is open again, and old like the rest.
-		health.KindUntouched: {"T-1", "T-2", "T-3", "T-4"},
-	} {
-		if !slices.Equal(found[kind], ids) {
-			t.Errorf("%s: got %v, want %v", kind, found[kind], ids)
+// A repository that has only the inbox: there is no backlog to lint, and the check creates
+// nothing to say so.
+func TestHealthWithoutABacklogCreatesNothing(t *testing.T) {
+	bintest.EachMode(t, func(t *testing.T, w *bintest.World) {
+		a := w.Actor("claude-code", "agent", "sess-a")
+		loopOn(t, a, "")
+		tree, data := healthSnapshot(t, a.Dir), healthSnapshot(t, w.DataDir)
+		r := a.Run("health", "--store", "backlog.md", "--json")
+		r.Exit(api.ExitNotFound)
+		if e := r.Err(); e == nil || e.Code != api.CodeNotFound || len(e.Hints) == 0 {
+			t.Fatalf("want a not_found error with a hint, got %s", r.Stdout)
 		}
-	}
-	if len(found[health.KindStalled]) != 0 {
-		t.Errorf("a claim that ran out counts as work in progress: %v", found[health.KindStalled])
-	}
-	text := a.Run("health").OK()
-	if !strings.Contains(text.Stdout, brand.Cmd("cancel", "T-2", "--dup-of", "T-1")) {
-		t.Errorf("the fix of a likely duplicate is not the command that makes it:\n%s", text.Stdout)
-	}
-
-	healthUntouched(t, "the working tree", tree, healthSnapshot(t, a.Dir))
-	after, err := os.ReadFile(w.StorePath())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if string(after) != string(stored) {
-		t.Error("the store file changed")
-	}
-	// A write would be in the write-ahead log, beside the file.
-	if info, err := os.Stat(w.StorePath() + "-wal"); err == nil && info.Size() != 0 {
-		t.Errorf("the store's write-ahead log holds %d bytes: something was written", info.Size())
-	}
-	// The next ordinary command is the one that releases the claim: it was still held.
-	var exp api.ExportResult
-	a.JSON(&exp, "export").OK()
-	expired := 0
-	for _, ev := range exp.Events {
-		if ev.Op == "expire" {
-			expired++
-		}
-	}
-	if expired != 1 {
-		t.Errorf("%d expire events after the first ordinary command, want 1", expired)
-	}
+		healthUntouched(t, "the working tree", tree, healthSnapshot(t, a.Dir))
+		healthUntouched(t, "the data directory", data, healthSnapshot(t, w.DataDir))
+	})
 }
 
-// A project file and no store yet: there is nothing to lint, and the check does not
-// create the store that any other command would.
-func TestHealthCreatesNoStore(t *testing.T) {
-	w := bintest.NewWorld(t, bintest.Local)
-	a := w.Actor("claude-code", "agent", "sess-a")
-	before := healthSnapshot(t, w.DataDir)
-	r := a.Run("health", "--json")
-	r.Exit(api.ExitNotFound)
-	if e := r.Err(); e == nil || e.Code != api.CodeNotFound || len(e.Hints) == 0 {
-		t.Fatalf("want a not_found error with a hint, got %s", r.Stdout)
-	}
-	healthUntouched(t, "the data directory", before, healthSnapshot(t, w.DataDir))
-	if _, err := os.Stat(w.StorePath()); err == nil {
-		t.Error("the check created the store")
-	}
-}
-
-// With a server set, the store is somewhere else: the check says so and reads nothing.
-func TestHealthDoesNotGoToAServer(t *testing.T) {
-	w := bintest.NewWorld(t, bintest.Served)
-	a := w.Actor("claude-code", "agent", "sess-a")
-	a.Run("add", "Rotate the signing key", "--done-when", "the old key is refused").OK()
-	r := a.Run("health", "--json")
-	r.Exit(api.ExitUsage)
-	if e := r.Err(); e == nil || e.Code != api.CodeUsage || len(e.Hints) == 0 {
-		t.Fatalf("want a usage error with a hint, got %s", r.Stdout)
-	}
-}
-
-// Two backlogs in one directory are the caller's to choose between; none is an error
-// that says what was looked for.
+// What cannot be read is an error that says what was looked for.
 func TestHealthWhichBacklog(t *testing.T) {
 	w := bintest.NewWorld(t, bintest.Local)
 	a := w.Actor("claude-code", "agent", "sess-a")
-	a.Run("add", "Rotate the signing key", "--done-when", "the old key is refused").OK()
 	healthRepo(t, a.Dir)
-
-	r := a.Run("health", "--json")
-	r.Exit(api.ExitUsage)
-	if e := r.Err(); e == nil || !strings.Contains(e.Message, "backlog.md") || !strings.Contains(e.Message, brand.Name) {
-		t.Fatalf("want an error that names both stores, got %s", r.Stdout)
-	}
 	var rep health.Report
-	a.JSON(&rep, "health", "--store", "backlog.md").OK()
+	a.JSON(&rep, "health").OK()
 	if rep.Store != "backlog.md" {
-		t.Errorf("--store backlog.md read %q", rep.Store)
-	}
-	a.JSON(&rep, "health", "--store", brand.Name).OK()
-	if rep.Store != brand.Name || rep.Items != 1 {
-		t.Errorf("--store %s read %+v", brand.Name, rep)
+		t.Errorf("health read %q", rep.Store)
 	}
 
 	empty := t.TempDir()
-	r = a.Run("health", empty, "--json")
+	r := a.Run("health", empty, "--json")
 	r.Exit(api.ExitNotFound)
 	a.Run("health", "--store", "jira").Exit(api.ExitUsage)
 	a.Run("health", "--as-of", "yesterday").Exit(api.ExitUsage)

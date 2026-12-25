@@ -29,7 +29,7 @@ func groomSchedule(c *Context) error {
 			ways = append(ways, "--"+way)
 		}
 	}
-	for _, other := range []string{"list", "count", "applied", "limit", "check"} {
+	for _, other := range []string{"list", "count", "applied"} {
 		if c.Has(other) {
 			return usagef("--%s does not go with a grooming on a schedule", other)
 		}

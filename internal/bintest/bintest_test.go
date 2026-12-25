@@ -15,6 +15,7 @@ import (
 
 	"github.com/ostrenkiy/bycatch/internal/api"
 	"github.com/ostrenkiy/bycatch/internal/brand"
+	"github.com/ostrenkiy/bycatch/internal/loop"
 	"github.com/ostrenkiy/bycatch/internal/project"
 )
 
@@ -27,7 +28,7 @@ func TestVersionInBothModes(t *testing.T) {
 		a := w.Actor("claude-code", "agent", "sess-a")
 
 		r := a.Run("version").OK()
-		if !strings.HasPrefix(r.Stdout, brand.Name+" ") || !strings.Contains(r.Stdout, "(schema ") || r.Stderr != "" {
+		if !strings.HasPrefix(r.Stdout, brand.Name+" ") || !strings.Contains(r.Stdout, "(inbox format ") || r.Stderr != "" {
 			t.Errorf("version: stdout %q, stderr %q", r.Stdout, r.Stderr)
 		}
 		if r.Elapsed <= 0 {
@@ -70,7 +71,7 @@ func TestWorldLayout(t *testing.T) {
 			}
 			data, _ := os.ReadFile(filepath.Join(actor.Dir, brand.ProjectFile()))
 			contents = append(contents, string(data))
-			// The file names the backlog and nothing else. Where the backlog lives, the
+			// The file names the inbox and nothing else. Where the inbox lives, the
 			// server above all, is in the actor's environment (DESIGN section 2).
 			if want := fmt.Sprintf("project = %q\n", w.Project); string(data) != want {
 				t.Errorf("project file of %s is %q, want %q", actor.Dir, data, want)
@@ -89,13 +90,15 @@ func TestWorldLayout(t *testing.T) {
 		// The project is found through that file: the variable is left unset. Whatever
 		// the core answers, a command run in an actor's directory does not fail for want
 		// of a project; without the file it does.
-		if r := a.Run("export"); r.Code == api.ExitNotFound {
+		a.WriteRules("")
+		if r := a.Run("sort"); r.Code == api.ExitNotFound {
 			t.Errorf("a command in an actor's directory found no project:\n%s", r.Stderr)
 		}
 		if err := os.Remove(filepath.Join(b.Dir, brand.ProjectFile())); err != nil {
 			t.Fatal(err)
 		}
-		r := b.Run("export").Exit(api.ExitNotFound)
+		b.WriteRules("")
+		r := b.Run("sort").Exit(api.ExitNotFound)
 		if !strings.Contains(r.Stderr, project.EnvProject+" (not set)") || !strings.Contains(r.Stderr, b.Dir) {
 			t.Errorf("without the project file the error should say where it looked:\n%s", r.Stderr)
 		}
@@ -113,7 +116,7 @@ func TestWorldLayout(t *testing.T) {
 	})
 }
 
-// DESIGN section 2: the store of a project is <data dir>/<project>/<name>.db, a
+// DESIGN section 2: the inbox of a project is <data dir>/<project>/<name>.db, a
 // directory of its own per project. Whoever hands the core its data directory makes
 // that directory, private to the user: the command's own process in local mode, the
 // server in served mode.
@@ -122,26 +125,27 @@ func TestStoreLayout(t *testing.T) {
 		if want := filepath.Join(w.DataDir, w.Project); w.StoreDir() != want {
 			t.Errorf("StoreDir = %q, want %q", w.StoreDir(), want)
 		}
-		if want := filepath.Join(w.DataDir, w.Project, brand.Name+".db"); w.StorePath() != want {
+		if want := filepath.Join(w.DataDir, w.Project, project.InboxFile); w.StorePath() != want {
 			t.Errorf("StorePath = %q, want %q", w.StorePath(), want)
 		}
 
 		// An actor the harness has not attached, so that in local mode nothing of the
-		// store is there before a command: its first command creates the backlog.
+		// store is there before a command: its first command creates the inbox.
 		a := w.Stranger("ana", "person", "s-1")
-		// A command that never reaches the core leaves no trace of a store.
+		// A command that never reaches the core leaves no trace of an inbox.
 		a.Run("version").OK()
-		a.Run("query", "--help").OK()
+		a.Run("sort", "--help").OK()
 		if _, err := os.Stat(w.StoreDir()); !os.IsNotExist(err) {
-			t.Fatalf("the directory of the store exists before any operation ran (stat: %v)", err)
+			t.Fatalf("the directory of the inbox exists before any operation ran (stat: %v)", err)
 		}
 
 		// One that does finds the directory in place, whatever the core then answers.
 		if w.Mode == Served {
 			a = w.Actor("ben", "person", "s-2") // a stranger's command does not reach the server
 		}
-		a.Run("export")
-		for what, path := range map[string]string{"the data directory": w.DataDir, "the directory of the store": w.StoreDir()} {
+		a.WriteRules("")
+		a.Run("add", "The login test fails now and then", "--why", "seen twice").OK()
+		for what, path := range map[string]string{"the data directory": w.DataDir, "the directory of the inbox": w.StoreDir()} {
 			info, err := os.Stat(path)
 			if err != nil || !info.IsDir() {
 				t.Fatalf("%s %s was not created: %v", what, path, err)
@@ -150,13 +154,13 @@ func TestStoreLayout(t *testing.T) {
 				t.Errorf("%s has mode %o, want 700", what, perm)
 			}
 		}
-		// The data directory holds one directory per project and no store beside them.
+		// The data directory holds one directory per project and no inbox beside them.
 		entries, err := os.ReadDir(w.DataDir)
 		if err != nil || len(entries) != 1 || entries[0].Name() != w.Project || !entries[0].IsDir() {
 			t.Errorf("the data directory holds %v (%v), want the directory %s alone", entries, err, w.Project)
 		}
-		// Whatever the store directory holds, it is the store: the file StorePath names
-		// and what SQLite keeps beside it. A local store has one file more, the record
+		// Whatever the inbox directory holds, it is the inbox: the file StorePath names
+		// and what SQLite keeps beside it. A local inbox has one file more, the record
 		// of the repositories it is attached to; a server's has none.
 		inside, err := os.ReadDir(w.StoreDir())
 		if err != nil {
@@ -172,11 +176,11 @@ func TestStoreLayout(t *testing.T) {
 				continue // whom a person's word put on the record
 			}
 			if !strings.HasPrefix(e.Name(), filepath.Base(w.StorePath())) {
-				t.Errorf("the directory of the store holds %s, which is not the store", e.Name())
+				t.Errorf("the directory of the inbox holds %s, which is not the inbox", e.Name())
 			}
 		}
 		if record != (w.Mode == Local) {
-			t.Errorf("a record of attached repositories in the %s store's directory: %v", w.Mode, record)
+			t.Errorf("a record of attached repositories in the %s inbox directory: %v", w.Mode, record)
 		}
 		if w.Mode == Local {
 			if info, err := os.Stat(w.AttachedPath()); err != nil {
@@ -186,15 +190,14 @@ func TestStoreLayout(t *testing.T) {
 			}
 		}
 		if w.Mode == Served {
-			if _, err := os.Stat(project.StorePath(w.clientData, w.Project)); !os.IsNotExist(err) {
-				t.Errorf("the client made a store of its own although a server is used (stat: %v)", err)
+			if _, err := os.Stat(filepath.Join(project.StoreDir(w.clientData, w.Project), project.InboxFile)); !os.IsNotExist(err) {
+				t.Errorf("the client made an inbox of its own although a server is used (stat: %v)", err)
 			}
 		}
 	})
 }
 
-// The same command gives the same exit code in both modes. While the core is a stub
-// that is the same failure; with the real core it is the same success.
+// The same command gives the same exit code in both modes.
 func TestModesAgree(t *testing.T) {
 	type outcome struct {
 		code  int
@@ -203,8 +206,9 @@ func TestModesAgree(t *testing.T) {
 	got := map[Mode]outcome{}
 	EachMode(t, func(t *testing.T, w *World) {
 		a := w.Actor("ana", "person", "s-1")
-		var res api.ExportResult
-		r := a.JSON(&res, "export")
+		a.WriteRules("")
+		var noted loop.Entry
+		r := a.JSON(&noted, "add", "The login test fails now and then", "--why", "seen twice")
 		o := outcome{code: r.Code}
 		if e := r.Err(); e != nil {
 			o.class = e.Code
@@ -213,19 +217,16 @@ func TestModesAgree(t *testing.T) {
 			}
 		} else {
 			r.OK()
-			// With a working core the dump is stamped by the world's clock, in the CLI
-			// process and in the server process alike.
-			if !res.ExportedAt.Equal(w.Now()) {
-				t.Errorf("exported_at = %v, want the world's clock %v", res.ExportedAt, w.Now())
-			}
-			if res.Project != w.Project {
-				t.Errorf("exported project %q, want %q", res.Project, w.Project)
+			// The entry is stamped by the world's clock, whoever writes the inbox: the
+			// command's own process, or the server.
+			if !noted.NotedAt.Equal(w.Now()) {
+				t.Errorf("noted at %v, want the world's clock %v", noted.NotedAt, w.Now())
 			}
 		}
 		got[w.Mode] = o
 	})
 	if got[Local] != got[Served] {
-		t.Errorf("export: local %+v, served %+v", got[Local], got[Served])
+		t.Errorf("add: local %+v, served %+v", got[Local], got[Served])
 	}
 }
 
@@ -243,7 +244,7 @@ func TestServedWorld(t *testing.T) {
 	}
 
 	post := func(token string) int {
-		req, _ := http.NewRequest(http.MethodPost, w.Server+"/v1/"+w.Project+"/export",
+		req, _ := http.NewRequest(http.MethodPost, w.Server+"/v1/"+w.Project+"/inbox_list",
 			strings.NewReader(`{"meta":{"actor":"ana","kind":"person","session":"s"},"args":{}}`))
 		if token != "" {
 			req.Header.Set("Authorization", "Bearer "+token)
@@ -267,10 +268,11 @@ func TestServedWorld(t *testing.T) {
 	}
 
 	// An actor's command reaches that server: with a wrong token it is refused there,
-	// which a process using a local store would never be.
+	// which a process using a local inbox would never be.
 	a := w.Actor("ana", "person", "s-1")
+	a.WriteRules("")
 	a.Env(project.EnvToken, "not-the-token")
-	r := a.JSON(nil, "export").Exit(api.ExitFailure)
+	r := a.JSON(nil, "sort").Exit(api.ExitFailure)
 	if e := r.Err(); e == nil || e.Code != api.CodeUnauthorized {
 		t.Errorf("with a wrong token: %+v\n%s", e, r.Stdout)
 	}
@@ -323,9 +325,10 @@ func TestEnvAndStdin(t *testing.T) {
 
 	EachMode(t, func(t *testing.T, w *World) {
 		a := w.Actor("ana", "person", "s-1")
+		a.WriteRules("")
 
 		// Neither the bad project name nor the dead server above is seen.
-		r := a.JSON(nil, "export")
+		r := a.JSON(nil, "sort")
 		if e := r.Err(); e != nil && (e.Code == api.CodeUsage || e.Code == api.CodeUnavailable) {
 			t.Fatalf("the test's own environment leaked into the process: %+v", e)
 		}
@@ -333,27 +336,28 @@ func TestEnvAndStdin(t *testing.T) {
 
 		// Env adds a variable for this actor only; an empty value takes it away again.
 		a.Env(project.EnvProject, "Not A Valid Name")
-		bad := a.JSON(nil, "export").Exit(api.ExitUsage)
+		bad := a.JSON(nil, "sort").Exit(api.ExitUsage)
 		if e := bad.Err(); e == nil || !strings.Contains(e.Message, project.EnvProject) {
 			t.Errorf("with a bad project variable: %s", bad.Stdout)
 		}
 		other := w.Actor("bo", "person", "s-2")
-		if got := other.JSON(nil, "export").Code; got != baseline {
+		other.WriteRules("")
+		if got := other.JSON(nil, "sort").Code; got != baseline {
 			t.Errorf("another actor is affected by Env: exit %d, want %d", got, baseline)
 		}
 		a.Env(project.EnvProject, "")
-		if got := a.JSON(nil, "export").Code; got != baseline {
+		if got := a.JSON(nil, "sort").Code; got != baseline {
 			t.Errorf("after unsetting: exit %d, want %d", got, baseline)
 		}
 
-		// RunStdin connects stdin: "-" reads the statement from it, and nothing on
-		// stdin is a usage error that the statement on stdin is not.
-		empty := a.RunStdin("", "query", "-").Exit(api.ExitUsage)
+		// RunStdin connects stdin: "-" reads the title from it, and nothing on
+		// stdin is a usage error that the title on stdin is not.
+		empty := a.RunStdin("", "add", "-", "--why", "seen twice").Exit(api.ExitUsage)
 		if !strings.Contains(empty.Stderr, "stdin is empty") {
-			t.Errorf("query - with nothing on stdin: %s", empty.Stderr)
+			t.Errorf("add - with nothing on stdin: %s", empty.Stderr)
 		}
-		if got := a.RunStdin("SELECT 1\n", "query", "-"); got.Code == api.ExitUsage {
-			t.Errorf("query - with a statement on stdin failed as usage:\n%s", got.Stderr)
+		if got := a.RunStdin("The login test fails now and then\n", "add", "-", "--why", "seen twice"); got.Code == api.ExitUsage {
+			t.Errorf("add - with a title on stdin failed as usage:\n%s", got.Stderr)
 		}
 	})
 }
@@ -361,19 +365,20 @@ func TestEnvAndStdin(t *testing.T) {
 func TestResultHelpers(t *testing.T) {
 	w := NewWorld(t, Local)
 	a := w.Actor("ana", "person", "s-1")
+	a.WriteRules("")
 
 	// A failed --json run still prints one document, and Err reads it.
-	r := a.JSON(nil, "query").Exit(api.ExitUsage)
+	r := a.JSON(nil, "add").Exit(api.ExitUsage)
 	e := r.Err()
-	if e == nil || e.Code != api.CodeUsage || !strings.Contains(e.Message, "missing SQL") || len(e.Hints) == 0 {
+	if e == nil || e.Code != api.CodeUsage || !strings.Contains(e.Message, "missing title") || len(e.Hints) == 0 {
 		t.Errorf("Err = %+v", e)
 	}
 	if r.Stderr != "" {
 		t.Errorf("stderr of a failed --json run = %q", r.Stderr)
 	}
 	// Without --json the error is text on stderr, and Err has nothing to read.
-	r = a.Run("query").Exit(api.ExitUsage)
-	if r.Err() != nil || !strings.HasPrefix(r.Stderr, "error: missing SQL\n  try: ") || r.Stdout != "" {
+	r = a.Run("add").Exit(api.ExitUsage)
+	if r.Err() != nil || !strings.HasPrefix(r.Stderr, "error: missing title\n  try: ") || r.Stdout != "" {
 		t.Errorf("text mode: stdout %q, stderr %q", r.Stdout, r.Stderr)
 	}
 	if err := r.Decode(&struct{}{}); err == nil {
@@ -382,7 +387,7 @@ func TestResultHelpers(t *testing.T) {
 	if got := a.Run("version").OK().Err(); got != nil {
 		t.Errorf("Err on a success = %+v", got)
 	}
-	if got := r.cmdline(); got != brand.Cmd("query") {
+	if got := r.cmdline(); got != brand.Cmd("add") {
 		t.Errorf("cmdline = %q", got)
 	}
 	long := Result{args: []string{"note", "T-1", "it's - a list", ""}}
@@ -542,32 +547,5 @@ func TestModeString(t *testing.T) {
 	}
 	if got := safeName(""); got != "actor" {
 		t.Errorf("safeName of nothing = %q", got)
-	}
-}
-
-// A server started without --allow-query refuses query, as refused (exit 5), with
-// hints that say where query runs; every other operation it still serves. Local mode
-// runs query as before.
-func TestServerWithoutAllowQuery(t *testing.T) {
-	w := newWorld(t, Served, false)
-	a := w.Actor("ana", "person", "s-1")
-	a.Run("add", "Write the release notes", "--done-when", "the notes are in the repo").OK()
-	a.Run("ready").OK()
-	a.Run("export").OK()
-
-	r := a.JSON(nil, "query", "SELECT ref FROM tasks").Exit(api.ExitRefused)
-	e := r.Err()
-	if e == nil || e.Code != api.CodeRefused || !strings.Contains(e.Message, "this server does not run query") {
-		t.Fatalf("query on a server without --allow-query: %+v\n%s", e, r.Stdout)
-	}
-	joined := strings.Join(e.Hints, "\n")
-	if !strings.Contains(joined, project.EnvServer+" unset") || !strings.Contains(joined, brand.Cmd("serve", "--allow-query")) {
-		t.Errorf("the hints do not say where query runs: %q", e.Hints)
-	}
-
-	// Local mode is unchanged, and so is a server started with the flag.
-	for _, mode := range []Mode{Local, Served} {
-		w := NewWorld(t, mode)
-		w.Actor("ana", "person", "s-1").Run("query", "SELECT ref FROM tasks").OK()
 	}
 }

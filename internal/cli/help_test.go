@@ -15,8 +15,7 @@ import (
 
 // designCommands is the command list of DESIGN section 7.
 var designCommands = []string{
-	"setup", "check", "init", "prime", "add", "sort", "claim", "show", "note", "update", "done", "reopen", "cancel",
-	"ask", "answer", "ready", "groom", "homes", "night", "lookback", "health", "digest", "query", "export", "serve", "login", "logout", "move", "hook", "version",
+	"setup", "check", "init", "prime", "add", "sort", "show", "groom", "homes", "night", "lookback", "health", "digest", "serve", "login", "logout", "move", "hook", "version", "export",
 }
 
 // fitsOneScreen is the help-size rule: 24 lines of 80 columns.
@@ -87,7 +86,7 @@ func TestRootHelp(t *testing.T) {
 		t.Errorf("the root help should open with the name: %q", lines[0])
 	}
 	if len(x.Fake.Calls) != 0 || len(x.Opened) != 0 {
-		t.Errorf("help touched the backlog")
+		t.Errorf("help touched the inbox")
 	}
 }
 
@@ -131,7 +130,7 @@ func TestCommandHelpFitsOneScreen(t *testing.T) {
 				}
 			}
 			if len(x.Fake.Calls) != 0 || len(x.Opened) != 0 {
-				t.Errorf("help touched the backlog")
+				t.Errorf("help touched the inbox")
 			}
 		})
 	}
@@ -198,18 +197,18 @@ func TestHelpAsJSONIsOneDocument(t *testing.T) {
 		Command string `json:"command"`
 		Help    string `json:"help"`
 	}
-	r := x.run("query", "--help", "--json")
+	r := x.run("groom", "--help", "--json")
 	if r.Code != api.ExitOK || r.Stderr != "" {
 		t.Fatalf("exit %d, stderr %q", r.Code, r.Stderr)
 	}
 	oneJSON(t, r.Stdout, &doc)
-	if doc.Command != "query" || doc.Help != commandHelp(registry["query"]) {
+	if doc.Command != "groom" || doc.Help != commandHelp(registry["groom"]) {
 		t.Errorf("doc = %+v", doc)
 	}
 
-	r = x.run("--json", "help", "query")
+	r = x.run("--json", "help", "groom")
 	oneJSON(t, r.Stdout, &doc)
-	if r.Code != api.ExitOK || doc.Command != "query" {
+	if r.Code != api.ExitOK || doc.Command != "groom" {
 		t.Errorf("--json help query: exit %d, doc %+v", r.Code, doc)
 	}
 
@@ -219,55 +218,6 @@ func TestHelpAsJSONIsOneDocument(t *testing.T) {
 		oneJSON(t, r.Stdout, &doc)
 		if r.Code != api.ExitOK || doc.Command != "" || doc.Help != rootHelp() {
 			t.Errorf("%v: exit %d, doc %+v", args, r.Code, doc)
-		}
-	}
-}
-
-// `add` and `prime` do something else on the loop than in the tracker, and their help
-// follows the project. An agent that read the tracker's flags first tried them on the loop
-// and was refused (2026-12-24).
-func TestHelpFollowsTheProject(t *testing.T) {
-	for name, words := range map[string][2]string{
-		"add":   {"Files a task", "Notes a leftover in the inbox"},
-		"prime": {"the top of the ready queue", "the leftovers in the inbox"},
-	} {
-		cmd := registry[name]
-		fitsOneScreen(t, "the loop's help of "+name, helpText(cmd.LoopHelp))
-
-		tracker := newTestCLI(t).run(name, "--help").Stdout
-		if tracker != commandHelp(cmd) || !strings.Contains(tracker, words[0]) {
-			t.Errorf("%s in a project on the tracker:\n%s", name, tracker)
-		}
-		x := newTestCLI(t)
-		x.onLoop()
-		here := x.run(name, "--help").Stdout
-		if here != helpText(cmd.LoopHelp) || !strings.Contains(here, words[1]) {
-			t.Errorf("%s on the loop:\n%s", name, here)
-		}
-		if again := x.run("help", name).Stdout; again != here {
-			t.Errorf("`help %s` differs from --help", name)
-		}
-		if len(x.Fake.Calls) != 0 {
-			t.Errorf("%s: help touched the backlog", name)
-		}
-		// A new project gets the loop, so that is what someone without one reads.
-		none := newTestCLI(t)
-		none.Env = map[string]string{}
-		if got := none.run(name, "--help").Stdout; got != here {
-			t.Errorf("%s without a project:\n%s", name, got)
-		}
-	}
-
-	// No flag that `add` refuses on the loop is named in its help there, and every other is.
-	help := helpText(registry["add"].LoopHelp)
-	for _, flag := range addTrackerFlags {
-		if strings.Contains(help, "--"+flag) {
-			t.Errorf("the help of add on the loop names --%s, which is refused there", flag)
-		}
-	}
-	for _, flag := range []string{"--why", "--kind", "--done-when"} {
-		if !strings.Contains(help, flag) {
-			t.Errorf("the help of add on the loop does not name %s", flag)
 		}
 	}
 }

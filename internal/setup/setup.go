@@ -9,7 +9,7 @@
 // nothing is written through a symbolic link that init cannot vouch for, because the
 // repository may be someone else's (links.go).
 //
-// What init lets a harness do unasked is as narrow as using the backlog needs: the
+// What init lets a harness do unasked is as narrow as using the inbox needs: the
 // everyday commands, and write access to this one project's store (merge.go).
 //
 // The repository's files are read as what they are, files that anyone may have written.
@@ -93,7 +93,7 @@ type Options struct {
 	// those paths are the user-level files of a harness, is refused.
 	Root string
 
-	// Project names the backlog in a new project file. Empty derives a name from the
+	// Project names the inbox in a new project file. Empty derives a name from the
 	// directory. An existing project file is never rewritten, so asking for a different
 	// name than it holds is an error.
 	Project string
@@ -101,14 +101,6 @@ type Options struct {
 	// Harnesses limits the run to some harnesses. Empty means all of them. ProjectOnly
 	// as the only value means none: the project file and the store directory alone.
 	Harnesses []Harness
-
-	// Loop puts the repository on the loop: Install writes the rules file, with the kinds
-	// of item and where each goes, unless there is one already. A repository that has the
-	// file is on the loop with or without the option, and gets the skill, the hooks and
-	// the AGENTS.md block of the loop in place of the tracker's. Remove leaves the rules
-	// file alone: it is the repository's own configuration. That a new repository gets the
-	// loop unless told otherwise is decided by the command line, which sets this option.
-	Loop bool
 
 	// Homes are the homes that were chosen for kinds of item. They are written into a new
 	// rules file, and into one that is there where it says that a kind is undecided. A home
@@ -181,31 +173,27 @@ func Install(opts Options) (api.InitResult, error) {
 	var project string
 	r.plan(func() {
 		project = r.planProjectFile()
-		loop := r.planRulesFile()
-		r.loop = loop
-		skill, block := SkillText(), AgentsBlock()
-		if loop {
-			skill, block = loopSkillFor(r.rules), loopAgentsBlockFor(r.rules)
-		}
+		r.planRulesFile()
+		skill := skillFor(r.rules)
 		if r.set[Claude] {
 			r.planOwned(claudeSkillPath(), skill, "")
 			r.planRemoveFormer(formerClaudeSkillPath())
-			r.planClaudeSettings(project, loop)
+			r.planClaudeSettings(project)
 		}
 		if r.set[Codex] {
 			r.planOwned(codexSkillPath(), skill, "")
 			r.planRemoveFormer(formerCodexSkillPath())
-			r.planCodexHooks(loop)
+			r.planCodexHooks()
 			if opts.NoAllow {
 				r.planRulesLeft(project)
 			} else {
 				// This file widens what Codex runs without asking, so the report says so.
-				r.planOwned(codexRulesPath(), rulesText(loop), fmt.Sprintf(
+				r.planOwned(codexRulesPath(), rulesText(), fmt.Sprintf(
 					"lets Codex run the everyday `%s` commands, and only those, outside its sandbox without asking; `%s` sets up without it",
 					brand.Name, brand.Cmd("init", "--no-allow")))
 				r.planRemoveFormer(formerCodexRulesPath())
 			}
-			r.planAgents(block)
+			r.planAgents(agentsBlockFor(r.rules))
 		}
 		r.planStoreDir(project)
 	})
@@ -272,7 +260,6 @@ type run struct {
 	actions     []api.InitAction
 	changes     []change
 	held        map[string]string // files reached through a followed link, and the path that led there
-	loop        bool              // the repository is on the loop after this run
 	rules       *rules.Rules      // its rules then; nil when they cannot be read
 	sortAllowed bool              // the Claude Code settings of the repository let `sort` run without a prompt
 	allowLeft   bool              // --no-allow met allow entries of an earlier run in the Claude Code settings
@@ -320,7 +307,7 @@ func start(opts Options, removing bool) (*run, error) {
 		e := api.Errorf(api.CodeUsage, "%s is not a repository to set up: %s; nothing was changed", shown(dir), why).
 			Hint("run `%s` in the root of the repository", r.command())
 		if !removing {
-			e.Hint("for hooks and a skill that are yours in every repository, install the plugin, and name the backlog of each repository with `%s`",
+			e.Hint("for hooks and a skill that are yours in every repository, install the plugin, and name the inbox of each repository with `%s`",
 				brand.Cmd("init", "--only", string(ProjectOnly)))
 		}
 		return nil, e
@@ -344,7 +331,7 @@ func start(opts Options, removing bool) (*run, error) {
 //
 // The home directory is the plain case. Both harnesses keep their user-level settings,
 // hooks, rules and skills under it at the very paths init writes under a repository
-// root, and a project file there would name the backlog for every directory below it
+// root, and a project file there would name the inbox for every directory below it
 // that has none of its own. The same goes for a directory that holds the place a harness
 // was told to keep its user-level configuration in, for that place itself, where an
 // AGENTS.md is the user's instructions for every session, and for the top of the file
@@ -355,7 +342,7 @@ func start(opts Options, removing bool) (*run, error) {
 func userLevel(dir string) string {
 	at := physical(dir)
 	if filepath.Dir(at) == at {
-		return "it is the top of the file system, and a project file there would name the backlog for every directory on this machine"
+		return "it is the top of the file system, and a project file there would name the inbox for every directory on this machine"
 	}
 	root, err := os.Stat(dir)
 	if err != nil {
@@ -376,7 +363,7 @@ func userLevel(dir string) string {
 		home = ""
 	}
 	if home != "" && is(root, at, home) {
-		return fmt.Sprintf("it is your home directory, where %s, %s and the skills are the user-level files that %s and %s read in every session on this machine, and where %s would name the backlog for every directory without a project file of its own",
+		return fmt.Sprintf("it is your home directory, where %s, %s and the skills are the user-level files that %s and %s read in every session on this machine, and where %s would name the inbox for every directory without a project file of its own",
 			claudeSettingsPath, codexHooksPath, Claude.title(), Codex.title(), brand.ProjectFile())
 	}
 	// Where each harness keeps its user-level files: in the directory its variable names,
@@ -719,29 +706,20 @@ func (r *run) planOwned(p, content, note string) {
 	}
 }
 
-// planRulesFile reports whether the repository is on the loop after this run, and with
-// Options.Loop plans the rules file that puts it there. The file is the repository's to
-// change, so one that exists is never rewritten. Its presence is the switch, for init as for
-// every command; what it says decides only how the skill is worded (run.rules).
-func (r *run) planRulesFile() (loop bool) {
+// planRulesFile plans the rules file, which gives the repository its inbox. The file is the
+// repository's to change, so in one that exists only the choices of this run are filled in. What it
+// says decides how the skill is worded (run.rules).
+func (r *run) planRulesFile() {
 	p := r.settledPath(brand.RulesFile(), brand.FormerRulesFile())
 	former := p != brand.RulesFile()
-	if !former && !r.opts.Loop && len(r.opts.Homes) == 0 && r.opts.AskFirst == nil {
-		if r.err != nil || !r.there(p) {
-			return false
-		}
-		// One that cannot be read is reported by every other command.
-		r.rules, _ = rules.Load(r.dir)
-		return true
-	}
 	f := r.open(p, owned)
 	switch {
 	case r.err != nil:
-		return false
+		return
 	case f.bar != nil:
-		r.report(p, ActionSkipped, fmt.Sprintf("%s, so it was not written, and the repository is not on the loop. To have it written, %s and run `%s` again",
-			f.bar, f.bar.fix(), brand.Cmd("init", "--loop")))
-		return false
+		r.report(p, ActionSkipped, fmt.Sprintf("%s, so it was not written, and the repository has no inbox. To have it written, %s and run `%s` again",
+			f.bar, f.bar.fix(), brand.Cmd("init")))
+		return
 	case f.exists && former:
 		filled, err := rules.Fill(string(f.data), p, r.opts.Homes)
 		if err != nil && len(r.opts.Homes) == 0 {
@@ -753,7 +731,7 @@ func (r *run) planRulesFile() (loop bool) {
 		}
 		if err != nil {
 			r.fail(err)
-			return true
+			return
 		}
 		kept := ""
 		if len(filled.Chosen) > 0 {
@@ -761,26 +739,25 @@ func (r *run) planRulesFile() (loop bool) {
 		}
 		r.moveFormer(f, brand.RulesFile(), filled.Text, kept)
 		r.rules, _ = rules.Parse(renamedComments(filled.Text), brand.RulesFile())
-		return true
+		return
 	case f.exists:
 		text := r.planHomes(f)
 		r.rules, _ = rules.Parse(text, p)
-		return true
+		return
 	}
 	filled, err := rules.Fill(RulesFileText(), p, r.opts.Homes)
 	if err != nil {
 		r.fail(err)
-		return false
+		return
 	}
 	if filled.Text, err = r.askFirst(filled.Text, p); err != nil {
 		r.fail(err)
-		return false
+		return
 	}
 	r.rules, _ = rules.Parse(filled.Text, p)
 	r.write(f, []byte(filled.Text), fmt.Sprintf(
-		"puts this repository on the loop: `%s` notes a leftover and `%s` sends it home. It names the kinds of item and where each goes; change it to fit",
+		"gives this repository its inbox: `%s` notes a leftover and `%s` sends it home. It names the kinds of item and where each goes; change it to fit",
 		brand.Cmd("add"), brand.Cmd("sort")))
-	return true
 }
 
 // planHomes records the chosen homes in a rules file that is there. It is read only when
@@ -852,8 +829,8 @@ func RecordHomes(opts Options) (api.InitResult, error) {
 
 // planClaudeSettings plans the hooks and the allow entries in .claude/settings.json. The
 // sandbox paths name the project's store, so they are left out when the project is not
-// known. loop adds the stop hook of the loop.
-func (r *run) planClaudeSettings(project string, loop bool) {
+// known.
+func (r *run) planClaudeSettings(project string) {
 	f := r.open(claudeSettingsPath, shared)
 	if r.err != nil {
 		return
@@ -883,9 +860,6 @@ func (r *run) planClaudeSettings(project string, loop bool) {
 		note = joinNotes(note, envNote("this file also", "its `env` block", claudeEnv(f.data)))
 	}
 	e := claudeEntries(allow, project)
-	if loop {
-		e = e.onLoop(Claude)
-	}
 	r.planEntries(f, e, note)
 }
 
@@ -916,7 +890,7 @@ func (r *run) planRulesLeft(project string) {
 		return
 	}
 	// Git can check the file out with the line ends of Windows.
-	if text := strings.ReplaceAll(string(f.data), "\r\n", "\n"); text != rulesText(false) && text != rulesText(true) {
+	if text := strings.ReplaceAll(string(f.data), "\r\n", "\n"); text != rulesText() {
 		r.report(codexRulesPath(), ActionUnchanged, fmt.Sprintf(
 			"it is not the file that this version of `%s` writes, so it can let Codex run other commands than the everyday ones outside its sandbox without asking: look at it yourself before the project is trusted. %s", brand.Cmd("init"), stays))
 		return
@@ -929,7 +903,7 @@ func (r *run) planRulesLeft(project string) {
 // withoutAllow says how a repository that has allow entries is set up without them:
 // taken down and set up again, for the harnesses of this run. The second command names
 // the project, because the first removes the project file when no harness is left, and a
-// run without the name would start a new backlog.
+// run without the name would start a new inbox.
 func (r *run) withoutAllow(project, what string) string {
 	var only []string
 	if len(r.set) == 1 {
@@ -941,26 +915,8 @@ func (r *run) withoutAllow(project, what string) string {
 	if project != "" {
 		again = append(again, "--project", project)
 	}
-	again = append(again, r.keepsTracker()...)
 	return fmt.Sprintf("To set up without %s, run `%s` and then `%s`",
 		what, brand.Cmd(append([]string{"init", "--remove"}, only...)...), brand.Cmd(again...))
-}
-
-// keepsTracker is what a command that sets this repository up again needs beyond the
-// rest. Without its project file a repository counts as new, and the command line gives a
-// new one the loop; so where no rules file says that this one is on the loop, the command
-// has to ask for the tracker.
-func (r *run) keepsTracker() []string {
-	if r.loop || r.there(brand.RulesFile()) || r.there(brand.FormerRulesFile()) {
-		return nil
-	}
-	return []string{"--tracker"}
-}
-
-// again is the command that sets this repository up as what it is, also after its
-// project file was deleted.
-func (r *run) again() string {
-	return brand.Cmd(append([]string{"init"}, r.keepsTracker()...)...)
 }
 
 // enablesPlugin reports whether a Claude Code settings file switches our plugin on for
@@ -1089,11 +1045,8 @@ func (r *run) planEntries(f file, e entries, note string) {
 // planCodexHooks plans the Codex hooks. They go into hooks.json unless the project
 // already keeps hooks in its config file: Codex loads both and warns about it, so the
 // second form is not created next to the first.
-func (r *run) planCodexHooks(loop bool) {
+func (r *run) planCodexHooks() {
 	e := codexEntries()
-	if loop {
-		e = e.onLoop(Codex)
-	}
 	f := r.open(r.at(codexHooksPath), shared)
 	// The config file is only read. A link there is followed on the same terms as one at
 	// a file init writes; one that fails them is not looked behind.
@@ -1176,7 +1129,7 @@ func joinNotes(a, b string) string {
 // first, so text beyond this offset in AGENTS.md is the first to be cut.
 const codexDocBudget = 32 * 1024
 
-// planAgents plans the block in AGENTS.md: block is the tracker's or the loop's.
+// planAgents plans the block in AGENTS.md.
 func (r *run) planAgents(block string) {
 	f := r.open(r.at(agentsPath), shared)
 	if r.err != nil {
@@ -1420,7 +1373,7 @@ func (r *run) planRemoveAgents() {
 
 // planRemoveProjectFile fills in the project file's action, which Remove put first in the
 // list. With harnesses named, the file goes only when no harness is left set up: taking
-// the Claude Code files out of a repository whose Codex sessions still use the backlog
+// the Claude Code files out of a repository whose Codex sessions still use the inbox
 // must not disconnect them, while removing the one harness that was set up should leave
 // nothing behind. A run limited to the project file removes it, as it was asked to, and
 // says which setup now finds no project.
@@ -1561,7 +1514,7 @@ func (r *run) makeStoreDir() (undo func(), err error) {
 		}
 		top = parent
 	}
-	// Only the user's own backlog lives here.
+	// Only the user's own inbox lives here.
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return undo, r.storeDirFailure(r.store, err)
 	}
@@ -1689,15 +1642,11 @@ func (r *run) changed() bool { return len(r.changes) > 0 }
 func (r *run) nextAfterInstall() []string {
 	var next []string
 	if r.changed() {
-		next = append(next, "Commit the files above, so that every clone and worktree of this repository uses the same backlog.")
+		next = append(next, "Commit the files above, so that every clone and worktree of this repository uses the same inbox.")
 	}
 	if r.projectOnly {
-		what := "Only the project file was"
-		if r.loop {
-			what = "Only the project file and the rules file were"
-		}
 		next = append(next, fmt.Sprintf(
-			what+" set up. The hooks and the skill come from the plugin, which each person installs for themselves; `%s` without --only writes them into the repository instead.",
+			"Only the project file and the rules file were set up. The hooks and the skill come from the plugin, which each person installs for themselves; `%s` without --only writes them into the repository instead.",
 			brand.Cmd("init")))
 	}
 	if r.set[Claude] {
@@ -1711,23 +1660,19 @@ func (r *run) nextAfterInstall() []string {
 		next = append(next, "Claude Code: start it in this directory and accept the prompt to trust the folder. "+what)
 	}
 	if r.set[Codex] {
-		count := "two"
-		if r.loop {
-			count = "four"
-		}
 		next = append(next, fmt.Sprintf(
-			"Codex: trust the project, then review the %s hooks with /hooks. Until then they do not run, and the block in %s asks a session to run `%s` itself.",
-			count, agentsPath, brand.Cmd("prime")))
+			"Codex: trust the project, then review the four hooks with /hooks. Until then they do not run, and the block in %s asks a session to run `%s` itself.",
+			agentsPath, brand.Cmd("prime")))
 	}
 	switch {
-	case r.loop && r.sortAllowed:
+	case r.sortAllowed:
 		// The repository's own settings allow it already, for everybody: saying that it
 		// asks would be false. The file's note names the rule; this says what to do.
 		next = append(next, fmt.Sprintf(
 			"`%s` runs without a prompt for everyone who opens this repository: %s allows it, though init writes no such rule. Sending an item home can put it where others read it, such as on GitHub, so the rule belongs in settings of your own: move it there.",
 			brand.Cmd("sort"), claudeSettingsPath))
-	case r.loop:
-		// The one command of the loop that init does not pre-allow, and why; the way to
+	default:
+		// The one command that init does not pre-allow, and why; the way to
 		// allow it is the person's own settings, never the repository's.
 		step := fmt.Sprintf("`%s` asks before it runs: sending an item home can put it where others read it, such as on GitHub, so init does not allow it for everyone who opens this repository. What sends nothing runs without a prompt.",
 			brand.Cmd("sort", "ID", "--send"))
@@ -1737,23 +1682,15 @@ func (r *run) nextAfterInstall() []string {
 		}
 		next = append(next, step)
 	}
-	if r.loop {
-		next = append(next, fmt.Sprintf(
-			"What the project keeps can be tidied up from time to time: tell your agent \"groom this project every week\". It then prepares a proposal and changes nothing without your yes. Nothing is scheduled until you say so; `%s` says more.",
-			brand.Cmd("groom", "--help")))
-	}
-	// What every session shows where the hooks run. On the loop the backlog state is not
-	// there while the tracker is empty; the leftovers are, with nothing in the buffer too.
-	shows := "backlog state"
-	if r.loop {
-		shows = "brief of leftovers"
-	}
+	next = append(next, fmt.Sprintf(
+		"What the project keeps can be tidied up from time to time: tell your agent \"groom this project every week\". It then prepares a proposal and changes nothing without your yes. Nothing is scheduled until you say so; `%s` says more.",
+		brand.Cmd("groom", "--help")))
 	if r.projectOnly {
 		return next // the plugin's hooks start the program that came with it
 	}
 	next = append(next, fmt.Sprintf(
-		"Hooks run with the PATH of the harness, not of this terminal. If a new session shows no %s, check that `%s` is on that PATH and restart the harness.",
-		shows, brand.Name))
+		"Hooks run with the PATH of the harness, not of this terminal. If a new session shows no brief of leftovers, check that `%s` is on that PATH and restart the harness.",
+		brand.Name))
 	return next
 }
 
@@ -1764,8 +1701,8 @@ func (r *run) nextAfterRemove(project string, projectFileGone bool) []string {
 	}
 	if projectFileGone && project != "" {
 		next = append(next, fmt.Sprintf(
-			"The backlog itself was not deleted: the store of project %q is still in the data directory, and `%s` attaches a repository to it again.",
-			project, brand.Cmd(append([]string{"init", "--project", project}, r.keepsTracker()...)...)))
+			"The inbox itself was not deleted: that of project %q is still in the data directory, and `%s` attaches a repository to it again.",
+			project, brand.Cmd("init", "--project", project)))
 		// A new repository gets the rules file unasked, so its person may not know it.
 		if p := r.settledPath(brand.RulesFile(), brand.FormerRulesFile()); r.there(p) {
 			next = append(next, fmt.Sprintf(

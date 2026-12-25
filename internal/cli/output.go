@@ -8,7 +8,6 @@ import (
 	"io"
 	"strings"
 	"sync"
-	"time"
 
 	"github.com/ostrenkiy/bycatch/internal/api"
 	"github.com/ostrenkiy/bycatch/internal/brand"
@@ -255,8 +254,6 @@ func complete(e *api.Error, cmd *Command, helpful bool) *api.Error {
 //	  try: <hint>
 //	  try: <hint>
 //
-// A candidates error has its own shape, because its body is the list of likely matches.
-//
 // The shape is the tool's own, and the hints are where a reader looks for what to run
 // next. The message and the hints are not the tool's own text: they hold paths and
 // names, and whatever a core or a server put into them. Text inside them therefore
@@ -267,11 +264,7 @@ func complete(e *api.Error, cmd *Command, helpful bool) *api.Error {
 //	error: cannot reach the server at http://127.0.0.1:7878:
 //	       connection refused
 //	  try: check that a server is running at http://127.0.0.1:7878
-func writeError(w io.Writer, e *api.Error, now time.Time) {
-	if e.Code == api.CodeCandidates && len(e.Candidates) > 0 {
-		writeCandidates(w, e, now)
-		return
-	}
+func writeError(w io.Writer, e *api.Error) {
 	fmt.Fprintf(w, "error: %s\n", setUnder(e.Message, "       ")) // as wide as "error: "
 	writeHints(w, e.Hints)
 }
@@ -301,7 +294,7 @@ func writeHints(w io.Writer, hints []string) {
 }
 
 // shapeLine returns s for a place where the output has one line of a fixed shape for it:
-// a hint, the headline of a list of matches. A newline or a tab inside it, the two
+// such as a hint. A newline or a tab inside it, the two
 // characters the writer prints as they are, would start a line or a column that the
 // shape does not have: such a text is printed through flat. Text that holds neither is
 // returned untouched, and whatever else is in it is the writer's to make visible.
@@ -310,68 +303,4 @@ func shapeLine(s string) string {
 		return s
 	}
 	return flat(s)
-}
-
-// writeCandidates prints the answer of `add` when it created nothing:
-//
-//	? likely match, nothing created yet
-//	  T-41 open "Fix flaky login test"
-//	       filed 2h ago by claude-code, session a3f2
-//	  T-38 done 3d ago "Stabilise auth tests" — outcome: pinned the clock in auth tests
-//	       if it is back: bycatch reopen T-38 --because "..."
-//	  choose: rerun with --dup-of T-41 | --related T-41 | --new
-//
-// The last line stands in for the hints: it names the three ways on, with the id of the
-// best match that a report can still be folded into.
-//
-// Each match keeps to its lines whatever its text holds: the title is printed through
-// title, and the outcome, the reason, the actor and the session through flat. The
-// headline is one line as well: further lines of it would read as matches.
-func writeCandidates(w io.Writer, e *api.Error, now time.Time) {
-	const under = "       " // the second line of a match sits under its status
-	fmt.Fprintf(w, "? %s\n", shapeLine(e.Message))
-	target := ""
-	for _, c := range e.Candidates {
-		switch c.Status {
-		case api.StatusDone:
-			fmt.Fprintf(w, "  %s done%s %s", c.ID, closedAgo(c, now), title(c.Title))
-			if c.Outcome != "" {
-				fmt.Fprintf(w, " — outcome: %s", flat(c.Outcome))
-			}
-			fmt.Fprintf(w, "\n%sif it is back: %s\n", under, brand.Cmd("reopen", c.ID, "--because", `"..."`))
-		case api.StatusCanceled:
-			fmt.Fprintf(w, "  %s canceled%s %s", c.ID, closedAgo(c, now), title(c.Title))
-			if c.Reason != "" {
-				fmt.Fprintf(w, " — reason: %s", flat(c.Reason))
-			}
-			fmt.Fprintln(w)
-		default:
-			fmt.Fprintf(w, "  %s %s %s\n", c.ID, c.Status, title(c.Title))
-			filed := "filed " + ago(now, c.FiledAt)
-			if actor := flat(c.Actor); actor != "" {
-				filed += " by " + actor
-			}
-			if session := shortSession(c.Session); session != "" {
-				filed += ", session " + session
-			}
-			fmt.Fprintf(w, "%s%s\n", under, filed)
-		}
-		// A report cannot be folded into a canceled task, so the first match that is
-		// live or done is the one the choices name.
-		if target == "" && c.Status != api.StatusCanceled {
-			target = c.ID
-		}
-	}
-	choices := []string{"--new"}
-	if target != "" {
-		choices = []string{"--dup-of " + target, "--related " + target, "--new"}
-	}
-	fmt.Fprintf(w, "  choose: rerun with %s\n", strings.Join(choices, " | "))
-}
-
-func closedAgo(c api.Candidate, now time.Time) string {
-	if c.ClosedAt == nil {
-		return ""
-	}
-	return " " + ago(now, *c.ClosedAt)
 }

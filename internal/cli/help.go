@@ -83,25 +83,9 @@ func helpText(help string) string {
 	return text + "also: --json (prints one JSON document instead of text), --help\n"
 }
 
-// helpHere is the help of a command where it is asked for: the loop's, unless this is a
-// project that uses the tracker. Where there is no project yet the loop is what a new one
-// gets. Only the configuration is read and whether the rules file is there: help opens no
-// store, and it never fails.
-func helpHere(c *Context) string {
-	if c.Cmd.LoopHelp == "" {
-		return commandHelp(c.Cmd)
-	}
-	if cfg, err := c.Config(); err == nil && !hasRules(cfg) {
-		return commandHelp(c.Cmd)
-	}
-	return helpText(c.Cmd.LoopHelp)
-}
-
-// rootHelp lists the commands with their one-line summaries, on one screen. The screen is
-// full: two lines of its own and one for each of the 22 commands that are listed. The usage
-// line therefore says in its second half what a closing line said before `sort` came. A
-// further command is Unlisted, as version is, which everybody tries as --version, hook, which
-// nobody types, and lookback, which the texts that ask for it name.
+// rootHelp lists the commands with their one-line summaries, on one screen. Unlisted are version,
+// which everybody tries as --version, hook, which nobody types, lookback, which the texts that ask
+// for it name, and export, which the few who need it are told of.
 func rootHelp() string {
 	var b strings.Builder
 	b.WriteString(brand.Title + ": " + brand.Tagline + "\n")

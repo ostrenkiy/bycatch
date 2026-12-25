@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"math"
 	"net"
 	"net/http"
 	"net/netip"
@@ -29,14 +28,13 @@ const DefaultTimeout = 60 * time.Second
 // proxy's error page need not be.
 const maxErrorBody = 1 << 20
 
-// maxReplyBody is how much of a reply with a result is read, for every operation but
-// export, whose result is the whole backlog. The largest of the others is a query
-// result, which the core holds to a few mebibytes. Without a bound, whatever answers at
+// maxReplyBody is how much of a reply with a result is read. The largest is the list of a whole
+// inbox. Without a bound, whatever answers at
 // the configured address could make a command hold all it sends until the timeout.
 const maxReplyBody = 64 << 20
 
 // HTTP runs operations on a server: POST {server}/v1/{project}/{op} with a bearer token
-// and the same JSON envelope the local client hands to the core.
+// and a JSON envelope.
 //
 // The token goes to that server and nowhere else. It is not sent over plain http:// to
 // another machine (Call refuses before it connects; see project.CheckServer), and a
@@ -182,9 +180,6 @@ func (h *HTTP) Call(ctx context.Context, op string, args, result any) error {
 	if resp.StatusCode == http.StatusOK {
 		var env api.Response
 		body := &io.LimitedReader{R: resp.Body, N: maxReplyBody}
-		if op == api.OpExport {
-			body.N = math.MaxInt64
-		}
 		dec := json.NewDecoder(body)
 		if err := dec.Decode(&env); err != nil {
 			var typ *json.UnmarshalTypeError
@@ -202,8 +197,8 @@ func (h *HTTP) Call(ctx context.Context, op string, args, result any) error {
 		// with nothing else. A reply that holds neither is some other service's JSON:
 		// a mock, a development server that answers every request, the default route
 		// of a gateway. Taken for a result it would be an empty one, and the command
-		// would report an empty backlog, or a note written, from an address that
-		// keeps no backlog at all.
+		// would report an empty inbox, or a note written, from an address that
+		// keeps none.
 		switch {
 		case env.Error != nil && isError(env.Error):
 			return h.fromServer(env.Error, resp.StatusCode)
@@ -247,7 +242,7 @@ func (h *HTTP) unusable(err error) error {
 }
 
 // fromServer returns the server's own error, which carries its class, hints and
-// candidates, so the command line prints and exits exactly as it would in local mode.
+// candidates, so the command line prints and exits as it does without a server.
 // Only a refused token gets a line added: the server cannot know how this client is
 // configured.
 //

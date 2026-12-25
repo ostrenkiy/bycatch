@@ -19,7 +19,6 @@ func TestServeAccountsRefusesWhatDoesNotBelong(t *testing.T) {
 		args []string
 		says string
 	}{
-		{[]string{"--accounts", file, "--inbox"}, "takes no --inbox"},
 		{[]string{"--accounts", file, "--token-file", "x"}, "takes no --token-file"},
 		{[]string{"--accounts", file}, "github_secret is missing"},
 		{[]string{"--accounts", file + "x"}, "cannot be used"},

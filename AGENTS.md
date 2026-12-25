@@ -13,15 +13,16 @@ When the work has an item, the change and the item name each other. A change wit
 ## Trying a build of Bycatch
 
 A build that you try must not write into a real inbox. Set `BYCATCH_DATA_DIR` to a scratch folder and
-`BYCATCH_SERVER` to nothing, or point `BYCATCH_SERVER` at a `bycatch serve --inbox` of your own: with
+`BYCATCH_SERVER` to nothing, or point `BYCATCH_SERVER` at a `bycatch serve` of your own: with
 `BYCATCH_SERVER` set, the folder alone keeps nothing apart. The values can also stand under `env` in the
 settings of Claude Code, so look there before a trial that starts a real session. The test suite does all
 this by itself. Never print `BYCATCH_TOKEN`.
 
 A build that changes the format of the inbox goes on a server first and then on the computers that use it;
 say so in the pull request. A server that updates itself (`deploy/server-update.sh`) tries a new version
-with the requests `inbox_add` and `inbox_list` as an older Bycatch sends them, so those have to keep
-working, or no server takes the update.
+with the requests `inbox_add` and `inbox_list` as an older Bycatch sends them, and the script of up to v0.6 also
+with `ready` where it finds a file of the old task tracker. So those have to keep working, or no server takes the
+update.
 
 ## Decisions and build notes
 

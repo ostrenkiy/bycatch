@@ -21,13 +21,13 @@ import (
 // rejects a hooks file that has any top-level key it does not know, so a marker key was
 // never an option.
 //
-// The allow entries exist so that a session can use the backlog without a prompt on
+// The allow entries exist so that a session can use the inbox without a prompt on
 // every call, and they are as narrow as that purpose (DESIGN section 9, "What is
 // pre-allowed, and what is not"): the everyday commands, each by name, and write access
 // to this one project's store.
 
 // Hook timeouts, in seconds. A session waits for its start hook, so that one is short,
-// and for the stop hook of the loop, which runs at the end of every turn.
+// and for the stop hook, which runs at the end of every turn.
 // The hook on a file runs after every one that a session reads or changes, and gives up after 2 s
 // by itself.
 // The end hooks get what each harness allows: Claude Code gives all end hooks 1.5 s
@@ -119,13 +119,6 @@ type knownList struct {
 	spell []string // what the raw text of a file holds when it names such a string
 }
 
-func harnessHooks(h Harness) []hookEntry {
-	return []hookEntry{
-		{event: eventStart, command: hookCommand(hookStart, h), timeout: startTimeout},
-		{event: eventEnd, command: hookCommand(hookEnd, h), timeout: h.endTimeout()},
-	}
-}
-
 // fileTools are the tools after which a session can hear of the note that fits a file. Codex reads
 // files and runs tests with one and the same tool, and starts PowerShell for each hook on Windows, so
 // there the hook waits for a patch.
@@ -136,17 +129,15 @@ func (h Harness) fileTools() string {
 	return "Read|Edit|Write|NotebookEdit|Bash|PowerShell"
 }
 
-// loopHooks is harnessHooks for a repository on the loop: the same two, and between
-// them the hook on a file and the stop hook. For Codex each also has its line for Windows. An entry that an
-// earlier run wrote is found by its command and stays as it is: Codex ties its trust in a
-// hook to the whole of it.
-func loopHooks(h Harness) []hookEntry {
-	hooks := harnessHooks(h)
-	hooks = []hookEntry{
-		hooks[0],
+// harnessHooks are the four hooks of a repository. For Codex each also has its line for
+// Windows. An entry that an earlier run wrote is found by its command and stays as it is:
+// Codex ties its trust in a hook to the whole of it.
+func harnessHooks(h Harness) []hookEntry {
+	hooks := []hookEntry{
+		{event: eventStart, command: hookCommand(hookStart, h), timeout: startTimeout},
 		{event: eventFile, matcher: h.fileTools(), command: hookCommand(hookFile, h), timeout: fileTimeout},
 		{event: eventStop, command: hookCommand(hookStop, h), timeout: stopTimeout},
-		hooks[1],
+		{event: eventEnd, command: hookCommand(hookEnd, h), timeout: h.endTimeout()},
 	}
 	if h == Codex {
 		for i, sub := range []string{hookStart, hookFile, hookStop, hookEnd} {
@@ -174,21 +165,22 @@ func pluginHooks(program string) []hookEntry {
 	}
 }
 
-// everydayCommands are the commands a session uses routinely, in the order DESIGN
-// section 9 lists them. Only these run without a prompt. The others stay a person's
-// decision: init rewrites project configuration, serve opens a port, digest and export
-// can send the backlog off the machine; hook is run by the harness, not by a session, and
-// version changes nothing.
+// everydayCommands are the commands a session uses routinely. Only these run without a
+// prompt. The others stay a person's decision: init and setup rewrite configuration, serve
+// opens a port, digest prints everything a project keeps; hook is run by the harness, not by a
+// session, and version changes nothing.
 //
-// sort is not among them either, although a session on the loop uses it at the end of
-// every turn: `sort --send` can put an item on GitHub as an issue, which is text leaving
-// the machine, and what leaves the machine unasked is for the person to say. A person
-// who wants sessions to sort without a prompt allows it in settings of their own, and
-// init tells them how (nextAfterInstall); it writes no such rule for everybody who
-// opens the repository.
-var everydayCommands = []string{
-	"prime", "add", "claim", "show", "note", "update", "done",
-	"reopen", "cancel", "ask", "answer", "ready", "groom", "homes", "query", "check",
+// sort is among them only in the forms that send nothing (sortWays): `sort --send` can put an
+// item on GitHub as an issue, which is text leaving the machine, and what leaves the machine
+// unasked is for the person to say. A person who wants sessions to sort without a prompt allows
+// it in settings of their own, and init tells them how (nextAfterInstall); it writes no such
+// rule for everybody who opens the repository.
+var everydayCommands = []string{"prime", "add", "show", "groom", "homes", "check"}
+
+// removedCommands are the commands of the task tracker that this program had until December 2026.
+// Versions up to v0.6 allowed them too, and an install takes those rules out: what they name is gone.
+var removedCommands = []string{
+	"claim", "note", "update", "done", "reopen", "cancel", "ask", "answer", "ready", "query",
 }
 
 // allowRule lets Claude Code run one command without asking each time. The space before
@@ -204,13 +196,13 @@ func allowRules() []string {
 	return rules
 }
 
-func isAllowRule(s string) bool {
-	for _, command := range everydayCommands {
-		if s == allowRule(command) {
-			return true
-		}
+// removedRules is the rule of each removed command.
+func removedRules() []string {
+	rules := make([]string, len(removedCommands))
+	for i, command := range removedCommands {
+		rules[i] = allowRule(command)
 	}
-	return false
+	return rules
 }
 
 // dataDirParents are the directories that hold the data directory by default, under the
@@ -240,7 +232,7 @@ func allStoreRoots() []string {
 
 // storeDirs are the directories of one project's store under the default data
 // directories. The sandbox is given these and never a data directory as a whole, so a
-// sandboxed command in one repository cannot touch another repository's backlog.
+// sandboxed command in one repository cannot touch another repository's inbox.
 func storeDirs(project string) []string {
 	dirs := storeRoots()
 	for i := range dirs {
@@ -274,28 +266,13 @@ func claudeEntries(allow bool, project string) entries {
 	if !allow {
 		return e
 	}
-	for _, rule := range allowRules() {
+	for _, rule := range append(sortRules(), allowRules()...) {
 		e.lists = append(e.lists, listEntry{allowPath, rule})
 	}
 	if project != "" {
 		for _, dir := range storeDirs(project) {
 			e.lists = append(e.lists, listEntry{allowWritePath, dir})
 		}
-	}
-	return e
-}
-
-// onLoop is the entries of a repository on the loop: the same, with its own two hooks
-// among them, and in Claude Code with the forms of sort that send nothing. Without those the end of
-// a turn brought up a prompt.
-func (e entries) onLoop(h Harness) entries {
-	e.hooks = loopHooks(h)
-	if h == Claude && len(e.lists) > 0 {
-		lists := make([]listEntry, 0, len(e.lists)+len(sortRules()))
-		for _, rule := range sortRules() {
-			lists = append(lists, listEntry{allowPath, rule})
-		}
-		e.lists = append(lists, e.lists...)
 	}
 	return e
 }
@@ -312,9 +289,9 @@ func codexEntries() entries { return entries{hooks: harnessHooks(Codex)} }
 // not compared.
 func everything() known {
 	var commands, stores []string
+	rules := slices.Concat(allowRules(), sortRules(), formerEntries(true).lists[0].spell)
 	for _, h := range allHarnesses {
-		// The hooks of the loop are the others and two more, so this is all of them.
-		for _, hook := range loopHooks(h) {
+		for _, hook := range harnessHooks(h) {
 			commands = append(commands, hook.command, formerly(hook.command))
 		}
 	}
@@ -322,8 +299,7 @@ func everything() known {
 		stores = append(stores, root+"/")
 	}
 	return known{commands: commands, lists: []knownList{
-		{path: allowPath, ours: func(s string) bool { return isAllowRule(s) || isFormerAllowRule(s) || slices.Contains(sortRules(), s) },
-			spell: slices.Concat(allowRules(), sortRules(), formerEntries(true).lists[0].spell)},
+		{path: allowPath, ours: func(s string) bool { return slices.Contains(rules, s) }, spell: rules},
 		{path: allowWritePath, ours: isStoreDir, spell: stores},
 	}}
 }
@@ -941,7 +917,7 @@ type sway int
 
 const (
 	swayRuns   sway = iota + 1 // which program runs under its name, and what runs before or inside that
-	swayKeeps                  // where the backlog is kept and which server gets it
+	swayKeeps                  // where the inbox is kept and which server gets it
 	swayRoutes                 // how a request travels to that server, and whom it takes for it
 	swayNames                  // as whom a command acts
 )
@@ -967,7 +943,7 @@ var swayWords = map[sway]string{
 // the loader puts into every program. (ENV is not among them: only a shell that a
 // person types into reads it, and it is a name that projects use for other things.)
 //
-// Where the backlog is: the variables the program reads itself, and the three that the
+// Where the inbox is: the variables the program reads itself, and the three that the
 // default data directory is derived from (USERPROFILE is the home directory on Windows).
 //
 // How a request travels: the proxies and the certificates the program's HTTP client
@@ -1028,7 +1004,6 @@ func claudeEnv(settings []byte) []string {
 // codexConfig is what init needs to know about a project's .codex/config.toml.
 type codexConfig struct {
 	inline  bool            // it defines hooks of its own
-	hasOurs bool            // the two hooks that every repository gets are among them
 	anyOurs bool            // at least one of our hooks, for any harness, is among them
 	has     map[string]bool // the commands of its hooks
 	plugin  bool            // our plugin for Codex is installed and on
@@ -1067,10 +1042,6 @@ func readCodexConfig(data []byte) codexConfig {
 				}
 			}
 		}
-	}
-	cfg.hasOurs = true
-	for _, h := range harnessHooks(Codex) {
-		cfg.hasOurs = cfg.hasOurs && commands[h.command]
 	}
 	cfg.has = commands
 	for _, command := range everything().commands {

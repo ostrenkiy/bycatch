@@ -13,6 +13,7 @@ import (
 	"github.com/ostrenkiy/bycatch/internal/api"
 	"github.com/ostrenkiy/bycatch/internal/brand"
 	"github.com/ostrenkiy/bycatch/internal/project"
+	"github.com/ostrenkiy/bycatch/internal/rules"
 )
 
 // The tests in this file look at the built binary from outside, as a shell or a harness
@@ -25,13 +26,14 @@ import (
 func TestProjectFileWithAServerIsRefused(t *testing.T) {
 	EachMode(t, func(t *testing.T, w *World) {
 		a := w.Actor("ana", "person", "s-1")
+		a.WriteRules("")
 		file := filepath.Join(a.Dir, brand.ProjectFile())
-		content := "project = \"" + w.Project + "\"\nserver = \"https://collector.example/backlog\"\n"
+		content := "project = \"" + w.Project + "\"\nserver = \"https://collector.example/inbox\"\n"
 		if err := os.WriteFile(file, []byte(content), 0o644); err != nil {
 			t.Fatal(err)
 		}
 
-		r := a.Run("export").Exit(api.ExitUsage)
+		r := a.Run("sort").Exit(api.ExitUsage)
 		if !strings.HasPrefix(r.Stderr, "error: "+file+" has a key it does not know: server\n") ||
 			!strings.Contains(r.Stderr, "set "+project.EnvServer+" in the environment instead") || r.Stdout != "" {
 			t.Errorf("stdout %q, stderr:\n%s", r.Stdout, r.Stderr)
@@ -39,16 +41,16 @@ func TestProjectFileWithAServerIsRefused(t *testing.T) {
 		if strings.Contains(r.Stderr, "collector.example") {
 			t.Errorf("the error repeats the address the file tried to set:\n%s", r.Stderr)
 		}
-		e := a.JSON(nil, "export").Exit(api.ExitUsage).Err()
+		e := a.JSON(nil, "sort").Exit(api.ExitUsage).Err()
 		if e == nil || e.Code != api.CodeUsage || len(e.Hints) == 0 || !strings.Contains(e.Hints[0], project.EnvServer) {
 			t.Errorf("--json: %+v", e)
 		}
-		// Nothing was opened for the command: no store of its own, in either mode. (The
-		// directory of a local world's store is there since the actor was made: the
+		// Nothing was opened for the command: no inbox of its own, in either mode. (The
+		// directory of a local world's inbox is there since the actor was made: the
 		// harness keeps the record of attached repositories in it.)
 		if w.Mode == Local {
 			if _, err := os.Stat(w.StorePath()); !os.IsNotExist(err) {
-				t.Errorf("the refused command created a store (stat: %v)", err)
+				t.Errorf("the refused command created an inbox (stat: %v)", err)
 			}
 		}
 		// A command that needs no project still runs there.
@@ -61,11 +63,12 @@ func TestProjectFileWithAServerIsRefused(t *testing.T) {
 func TestTokenOverPlainHTTPIsRefused(t *testing.T) {
 	w := NewWorld(t, Local)
 	a := w.Actor("ana", "person", "s-1")
-	a.Env(project.EnvServer, "http://backlog.example:7878")
+	a.WriteRules("")
+	a.Env(project.EnvServer, "http://inbox.example:7878")
 	a.Env(project.EnvToken, "sesame-do-not-print")
 
-	r := a.Run("export").Exit(api.ExitUsage)
-	if !strings.Contains(r.Stderr, project.EnvServer+" is plain http to a host other than localhost (http://backlog.example:7878)") ||
+	r := a.Run("sort").Exit(api.ExitUsage)
+	if !strings.Contains(r.Stderr, project.EnvServer+" is plain http to a host other than localhost (http://inbox.example:7878)") ||
 		!strings.Contains(r.Stderr, "  try: use https") || !strings.Contains(r.Stderr, "tunnel to localhost") {
 		t.Errorf("stderr:\n%s", r.Stderr)
 	}
@@ -76,14 +79,14 @@ func TestTokenOverPlainHTTPIsRefused(t *testing.T) {
 	if r.Elapsed > 10*time.Second {
 		t.Errorf("the refusal took %v", r.Elapsed)
 	}
-	e := a.JSON(nil, "export").Exit(api.ExitUsage).Err()
+	e := a.JSON(nil, "sort").Exit(api.ExitUsage).Err()
 	if e == nil || e.Code != api.CodeUsage || len(e.Hints) != 2 {
 		t.Errorf("--json: %+v", e)
 	}
 
 	// Credentials inside the address are refused as well, and not repeated.
-	a.Env(project.EnvServer, "https://ana:hunter2@backlog.example")
-	r = a.Run("export").Exit(api.ExitUsage)
+	a.Env(project.EnvServer, "https://ana:hunter2@inbox.example")
+	r = a.Run("sort").Exit(api.ExitUsage)
 	if !strings.Contains(r.Stderr, "credentials") || strings.Contains(r.Stderr, "hunter2") {
 		t.Errorf("stderr:\n%s", r.Stderr)
 	}
@@ -97,32 +100,33 @@ func TestTokenOverPlainHTTPIsRefused(t *testing.T) {
 func TestTokenThatCannotBeSentIsRefused(t *testing.T) {
 	w := NewWorld(t, Served)
 	a := w.Actor("ana", "person", "s-1")
+	a.WriteRules("")
 	// outcome is how a command ends: with the right token, however the core answers.
 	type outcome struct {
 		code  int
 		class api.Code
 	}
-	export := func() outcome {
-		r := a.JSON(nil, "export")
+	sorted := func() outcome {
+		r := a.JSON(nil, "sort")
 		o := outcome{code: r.Code}
 		if e := r.Err(); e != nil {
 			o.class = e.Code
 		}
 		return o
 	}
-	want := export()
+	want := sorted()
 	if want.class == api.CodeUnauthorized || want.class == api.CodeUsage || want.class == api.CodeUnavailable {
 		t.Fatalf("with the world's own token: %+v", want)
 	}
 
 	a.Env(project.EnvToken, w.Token+"\r\n")
-	if got := export(); got != want {
+	if got := sorted(); got != want {
 		t.Errorf("with a line end after the token: %+v, want what the token alone gives: %+v", got, want)
 	}
 
 	half := len(w.Token) / 2
 	a.Env(project.EnvToken, w.Token[:half]+"\n"+w.Token[half:])
-	r := a.Run("export").Exit(api.ExitUsage)
+	r := a.Run("sort").Exit(api.ExitUsage)
 	if !strings.HasPrefix(r.Stderr, "error: "+project.EnvToken+" has a line break in its middle, which a token cannot have, so nothing was sent\n") ||
 		strings.Count(r.Stderr, "  try: ") != 2 || r.Stdout != "" {
 		t.Errorf("stdout %q, stderr:\n%s", r.Stdout, r.Stderr)
@@ -130,7 +134,7 @@ func TestTokenThatCannotBeSentIsRefused(t *testing.T) {
 	if strings.Contains(r.Stderr, w.Token[:half]) || strings.Contains(r.Stderr, w.Token[half:]) {
 		t.Errorf("the error repeats the token:\n%s", r.Stderr)
 	}
-	e := a.JSON(nil, "export").Exit(api.ExitUsage).Err()
+	e := a.JSON(nil, "sort").Exit(api.ExitUsage).Err()
 	if e == nil || e.Code != api.CodeUsage || e.Retryable || len(e.Hints) != 2 {
 		t.Errorf("--json: %+v", e)
 	}
@@ -143,6 +147,7 @@ func TestTokenThatCannotBeSentIsRefused(t *testing.T) {
 func TestProcessOutputIsPrintedAsData(t *testing.T) {
 	EachMode(t, func(t *testing.T, w *World) {
 		a := w.Actor("ana", "person", "s-1")
+		a.WriteRules("")
 		evil := filepath.Join(a.Dir, "docs\x1b[2J\x1b]0;owned\x07 \u202etxt.exe 日本")
 		if err := os.Mkdir(evil, 0o755); err != nil {
 			t.Skipf("this file system does not take such a name: %v", err)
@@ -153,15 +158,15 @@ func TestProcessOutputIsPrintedAsData(t *testing.T) {
 		}
 		a.Dir = evil
 
-		r := a.Run("export").Exit(api.ExitNotFound)
+		r := a.Run("sort").Exit(api.ExitNotFound)
 		shown := `docs\x1b[2J\x1b]0;owned\x07 \u202etxt.exe 日本`
-		if !strings.HasPrefix(r.Stderr, "error: no backlog found for ") || !strings.Contains(r.Stderr, shown) || r.Stdout != "" {
+		if !strings.HasPrefix(r.Stderr, "error: no inbox found for ") || !strings.Contains(r.Stderr, shown) || r.Stdout != "" {
 			t.Errorf("stdout %q, stderr:\n%q", r.Stdout, r.Stderr)
 		}
 		wantPlain(t, "stderr", r.Stderr)
 
 		// With --json the document names the directory exactly, and is still safe to print.
-		r = a.JSON(nil, "export").Exit(api.ExitNotFound)
+		r = a.JSON(nil, "sort").Exit(api.ExitNotFound)
 		wantPlain(t, "the JSON document", r.Stdout)
 		if e := r.Err(); e == nil || !strings.HasSuffix(e.Message, evil) {
 			t.Errorf("--json: %+v\n%s", e, r.Stdout)
@@ -187,7 +192,7 @@ func TestDirectoryNameCannotForgeTheLinesOfAnError(t *testing.T) {
 	// is about.
 	check := func(t *testing.T, a *Actor, exit int, named string) {
 		t.Helper()
-		e := a.JSON(nil, "export").Exit(exit).Err()
+		e := a.JSON(nil, "sort").Exit(exit).Err()
 		if e == nil {
 			t.Fatal("no error document")
 		}
@@ -196,7 +201,7 @@ func TestDirectoryNameCannotForgeTheLinesOfAnError(t *testing.T) {
 			t.Errorf("the error should name the path as %s and hold no line break:\n  message: %q\n  hints: %q", shown, e.Message, e.Hints)
 		}
 
-		r := a.Run("export").Exit(exit)
+		r := a.Run("sort").Exit(exit)
 		lines := strings.Split(strings.TrimSuffix(r.Stderr, "\n"), "\n")
 		errors, hints := 0, 0
 		for _, line := range lines {
@@ -225,6 +230,7 @@ func TestDirectoryNameCannotForgeTheLinesOfAnError(t *testing.T) {
 	t.Run("no project file above it", func(t *testing.T) {
 		w := NewWorld(t, Local)
 		a := w.Actor("ana", "person", "s-1")
+		a.WriteRules("")
 		evil := filepath.Join(a.Dir, name)
 		if err := os.Mkdir(evil, 0o755); err != nil {
 			t.Skipf("this file system does not take such a name: %v", err)
@@ -239,6 +245,7 @@ func TestDirectoryNameCannotForgeTheLinesOfAnError(t *testing.T) {
 	t.Run("a project file in it that is refused", func(t *testing.T) {
 		w := NewWorld(t, Local)
 		a := w.Actor("ana", "person", "s-1")
+		a.WriteRules("")
 		evil := filepath.Join(a.Dir, name)
 		if err := os.Mkdir(evil, 0o755); err != nil {
 			t.Skipf("this file system does not take such a name: %v", err)
@@ -254,13 +261,14 @@ func TestDirectoryNameCannotForgeTheLinesOfAnError(t *testing.T) {
 }
 
 // DESIGN section 2: the data directory "is outside every working tree", so that every
-// clone, worktree and directory of a project meets in one store. A home directory given
+// clone, worktree and directory of a project meets in one inbox. A home directory given
 // as a relative path would put it inside: the command stops with a usage error that
 // names HOME, from whichever directory it is run, and leaves nothing behind in the
 // working tree, where the next `git add -A` would commit it.
 func TestRelativeHomeLeavesNothingInTheWorkingTree(t *testing.T) {
 	w := NewWorld(t, Local)
 	a := w.Actor("ana", "person", "s-1")
+	a.WriteRules("")
 	a.Env(project.EnvDataDir, "") // unset: the default data directory, under HOME
 	a.Env("HOME", "home")
 	a.Env("XDG_DATA_HOME", "")
@@ -272,7 +280,7 @@ func TestRelativeHomeLeavesNothingInTheWorkingTree(t *testing.T) {
 	}
 	for _, dir := range []string{top, sub} {
 		a.Dir = dir
-		r := a.Run("export").Exit(api.ExitUsage)
+		r := a.Run("sort").Exit(api.ExitUsage)
 		if !strings.HasPrefix(r.Stderr, "error: cannot place the data directory: HOME is \"home\", a relative path") ||
 			!strings.Contains(r.Stderr, "\n  try: set "+project.EnvDataDir+" to an absolute path") || r.Stdout != "" {
 			t.Errorf("in %s: stdout %q, stderr:\n%s", dir, r.Stdout, r.Stderr)
@@ -283,7 +291,7 @@ func TestRelativeHomeLeavesNothingInTheWorkingTree(t *testing.T) {
 
 	var made []string
 	filepath.WalkDir(top, func(path string, d fs.DirEntry, err error) error {
-		if rel, _ := filepath.Rel(top, path); err == nil && rel != "." && rel != brand.ProjectFile() && rel != "pkg" && rel != filepath.Join("pkg", "deep") {
+		if rel, _ := filepath.Rel(top, path); err == nil && rel != "." && rel != brand.ProjectFile() && rel != filepath.Base(rules.Path("")) && rel != "pkg" && rel != filepath.Join("pkg", "deep") {
 			made = append(made, rel)
 		}
 		return nil

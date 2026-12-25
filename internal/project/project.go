@@ -1,6 +1,6 @@
-// Package project answers the questions every command starts with: which backlog is
+// Package project answers the questions every command starts with: which inbox is
 // this, where is its store or its server, who is calling, and whether the repository
-// the command runs in is one the backlog belongs to (attach.go).
+// the command runs in is one the inbox belongs to (attach.go).
 //
 // Nothing here reads the process environment or the working directory by itself: both
 // arrive as parameters, so the same code serves a command run in a shell, a harness hook
@@ -10,7 +10,6 @@ package project
 import (
 	"path/filepath"
 	"strings"
-	"time"
 
 	"github.com/ostrenkiy/bycatch/internal/api"
 	"github.com/ostrenkiy/bycatch/internal/brand"
@@ -20,12 +19,10 @@ import (
 // The environment variables the tool reads. They are listed in one place so that the
 // command line, the server and the test harness cannot disagree on a spelling.
 var (
-	EnvProject     = brand.Env("PROJECT")         // names the backlog, instead of the project file
+	EnvProject     = brand.Env("PROJECT")         // names the inbox, instead of the project file
 	EnvDataDir     = brand.Env("DATA_DIR")        // where local stores live: an absolute path
 	EnvServer      = brand.Env("SERVER")          // base URL of a server to use instead of the local store; comes before the connection of `login`
 	EnvToken       = brand.Env("TOKEN")           // bearer token sent to that server
-	EnvClaimTTL    = brand.Env("CLAIM_TTL")       // how long a claim lasts without a write
-	EnvWebhookURL  = brand.Env("WEBHOOK_URL")     // where the digest is pushed
 	EnvActor       = brand.Env("ACTOR")           // identity: actor name
 	EnvActorKind   = brand.Env("ACTOR_KIND")      // identity: person or agent
 	EnvSession     = brand.Env("SESSION")         // identity: session id
@@ -34,10 +31,6 @@ var (
 
 	EnvServeUpdateKey = brand.Env("SERVE_UPDATE_KEY_FILE") // file with the key that asks the server to update itself
 )
-
-// DefaultClaimTTL is how long a claim lasts when nothing configures it. DECISIONS.md
-// gives the reason for eight hours.
-const DefaultClaimTTL = 8 * time.Hour
 
 // Env is the environment as a lookup table. A variable set to the empty string counts
 // as unset: exporting an empty value is how shells and harness wrappers switch a
@@ -82,19 +75,17 @@ func Clock(env Env) clock.Clock {
 
 // Config is everything a command needs to know before it calls an operation.
 type Config struct {
-	Project    string        // the backlog's name
-	Root       string        // where the project was found: the project file's directory, else the working directory
-	File       string        // path of the project file; empty when only the environment named the project
-	DataDir    string        // where local stores live; may be empty when a server is used
-	Server     string        // base URL of a server, from the environment or the connection of this computer; empty means the local store
-	Token      string        // bearer token for Server, from the same place as Server
-	People     string        // where a person connected this computer to Server (login.go); empty when the environment named it
-	ClaimTTL   time.Duration // how long a claim lasts without a write
-	WebhookURL string        // where the digest is pushed; from the environment only
-	Meta       api.Meta      // who is calling
+	Project string   // the inbox's name
+	Root    string   // where the project was found: the project file's directory, else the working directory
+	File    string   // path of the project file; empty when only the environment named the project
+	DataDir string   // where local stores live; may be empty when a server is used
+	Server  string   // base URL of a server, from the environment or the connection of this computer; empty means the local store
+	Token   string   // bearer token for Server, from the same place as Server
+	People  string   // where a person connected this computer to Server (login.go); empty when the environment named it
+	Meta    api.Meta // who is calling
 
 	// FromEnv says that the environment named the project (EnvProject), not the project
-	// file. A project that a file named is used only from a repository the backlog is
+	// file. A project that a file named is used only from a repository the inbox is
 	// attached to (Admit); one that the environment named is held to the same inside a
 	// git repository, and is the caller's own choice outside any (AdmitNamed).
 	FromEnv bool
@@ -136,8 +127,7 @@ func Load(env Env, cwd string, host Host) (*Config, error) {
 		Dir:     filepath.Clean(cwd),
 		// Blank space around the token is not the token: a line end that came along
 		// from a file goes here, as it does around every other value.
-		Token:      strings.TrimSpace(env.Get(EnvToken)),
-		WebhookURL: env.Get(EnvWebhookURL),
+		Token: strings.TrimSpace(env.Get(EnvToken)),
 	}
 	if own != nil {
 		cfg.Derived, cfg.Copy = true, own.copyOf
@@ -145,7 +135,7 @@ func Load(env Env, cwd string, host Host) (*Config, error) {
 
 	// Where requests and the token go is decided by the environment, or else by the
 	// connection a person made for this computer (login.go). The project file is committed and may come from a repository the user does
-	// not control, so it names the backlog and never a server (ReadFile refuses the key).
+	// not control, so it names the inbox and never a server (ReadFile refuses the key).
 	if server := env.Get(EnvServer); server != "" {
 		if cfg.Server, err = CleanServerURL(server, EnvServer); err != nil {
 			return nil, err
@@ -167,17 +157,6 @@ func Load(env Env, cwd string, host Host) (*Config, error) {
 		return nil, err
 	}
 
-	cfg.ClaimTTL = DefaultClaimTTL
-	ttl, source := env.Get(EnvClaimTTL), EnvClaimTTL
-	if ttl == "" {
-		ttl, source = loc.ClaimTTL, "claim_ttl in "+showPath(loc.File)
-	}
-	if ttl != "" {
-		if cfg.ClaimTTL, err = ParseTTL(ttl, source); err != nil {
-			return nil, err
-		}
-	}
-
 	// The fallback session id is tied to the working tree, which is where the project
 	// file is. When the environment alone names the project there is no tree to speak
 	// of, and tying the id to whatever directory a command runs in would make one
@@ -190,22 +169,4 @@ func Load(env Env, cwd string, host Host) (*Config, error) {
 		return nil, err
 	}
 	return cfg, nil
-}
-
-// ParseTTL reads a claim lifetime. source says where the text came from (a flag, a
-// variable, the project file) so the error can name it.
-func ParseTTL(s, source string) (time.Duration, error) {
-	d, err := ParseDuration(s)
-	if err != nil {
-		e := api.AsError(err)
-		e.Message = source + ": " + e.Message
-		return 0, e
-	}
-	// The TTL travels as whole seconds and zero means "not given", so anything shorter
-	// than a second would silently turn into the default.
-	if d < time.Second {
-		return 0, api.Errorf(api.CodeUsage, "%s: a claim has to last at least one second, got %q", source, s).
-			Hint("use a duration such as 30m, 8h or 3d")
-	}
-	return d.Truncate(time.Second), nil
 }

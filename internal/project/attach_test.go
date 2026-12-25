@@ -14,7 +14,7 @@ import (
 )
 
 // attachBed is a data directory and two repositories, each with a project file that
-// names the same backlog: the user's own, and somebody else's that carries the name.
+// names the same inbox: the user's own, and somebody else's that carries the name.
 type attachBed struct {
 	data            string // the data directory; not there until something creates it
 	mine, theirs    string // the two repositories
@@ -215,7 +215,7 @@ func TestDetach(t *testing.T) {
 
 // Rule 3, the check before the store is opened.
 func TestAdmit(t *testing.T) {
-	t.Run("the command that creates the backlog attaches its repository", func(t *testing.T) {
+	t.Run("the command that creates the inbox attaches its repository", func(t *testing.T) {
 		b := newAttachBed(t)
 		if err := Admit(b.data, attachProject, b.file, filepath.Dir(b.file)); err != nil {
 			t.Fatalf("the first command: %v", err)
@@ -256,27 +256,27 @@ func TestAdmit(t *testing.T) {
 		if e.Code.ExitCode() != 5 {
 			t.Errorf("exit code %d, want 5", e.Code.ExitCode())
 		}
-		for _, part := range []string{"backlog " + attachProject + " on this machine belongs to another repository", "this one has not been attached to it"} {
+		for _, part := range []string{"inbox " + attachProject + " on this machine belongs to another repository", "this one has not been attached to it"} {
 			if !strings.Contains(e.Message, part) {
 				t.Errorf("the message %q does not say %q", e.Message, part)
 			}
 		}
-		// Nothing of the backlog's own repository is given away, and nothing was written.
+		// Nothing of the inbox's own repository is given away, and nothing was written.
 		if strings.Contains(e.Message+strings.Join(e.Hints, " "), b.mine) {
-			t.Errorf("the refusal names the repository the backlog belongs to: %+v", e)
+			t.Errorf("the refusal names the repository the inbox belongs to: %+v", e)
 		}
 		if got := b.record(t); got != before {
 			t.Errorf("a refused command changed the record: %q", got)
 		}
 		if len(e.Hints) != 2 {
-			t.Fatalf("hints = %q, want two: attach this clone, or give it a backlog of its own", e.Hints)
+			t.Fatalf("hints = %q, want two: attach this clone, or give it an inbox of its own", e.Hints)
 		}
 		init := "`" + brand.Cmd("init") + "` in " + b.theirs
 		if !strings.Contains(e.Hints[0], "a person attaches it by running "+init) {
 			t.Errorf("the first hint %q does not say that a person runs %s", e.Hints[0], init)
 		}
-		if !strings.Contains(e.Hints[1], "a backlog of its own") || !strings.Contains(e.Hints[1], "change the project line in "+b.theirFile) || !strings.HasSuffix(e.Hints[1], "then run "+init) {
-			t.Errorf("the second hint %q does not say how this repository gets a backlog of its own", e.Hints[1])
+		if !strings.Contains(e.Hints[1], "an inbox of its own") || !strings.Contains(e.Hints[1], "change the project line in "+b.theirFile) || !strings.HasSuffix(e.Hints[1], "then run "+init) {
+			t.Errorf("the second hint %q does not say how this repository gets an inbox of its own", e.Hints[1])
 		}
 		for _, hint := range e.Hints {
 			if strings.Contains(hint, "\n") {
@@ -285,12 +285,12 @@ func TestAdmit(t *testing.T) {
 		}
 
 		// The second hint, followed: with a name of its own the repository creates its
-		// own backlog, and the first one is as it was.
+		// own inbox, and the first one is as it was.
 		if err := Admit(b.data, "clone-77aa", b.theirFile, filepath.Dir(b.theirFile)); err != nil {
 			t.Errorf("under a name of its own: %v", err)
 		}
 		if got := b.record(t); got != before {
-			t.Errorf("the first backlog's record changed: %q", got)
+			t.Errorf("the first inbox's record changed: %q", got)
 		}
 		// The first hint, followed: what init does is Attach.
 		root, err := RepoRoot(b.theirs)
@@ -323,12 +323,12 @@ func TestAdmit(t *testing.T) {
 			if e.Code.ExitCode() != 5 {
 				t.Errorf("%s: exit code %d, want 5", what, e.Code.ExitCode())
 			}
-			// Nothing says that it is somebody else's: a store from before backlogs
+			// Nothing says that it is somebody else's: a store from before inboxes
 			// kept a record, or one that was copied here, is most likely the caller's.
-			if !strings.Contains(e.Message, "backlog "+attachProject+" on this machine has no record of its repositories yet") || strings.Contains(e.Message, "another repository") {
+			if !strings.Contains(e.Message, "inbox "+attachProject+" on this machine has no record of its repositories yet") || strings.Contains(e.Message, "another repository") {
 				t.Errorf("%s: the message is %q", what, e.Message)
 			}
-			if len(e.Hints) != 2 || !strings.Contains(e.Hints[0], "a person attaches it by running "+init+" once") || !strings.Contains(e.Hints[1], "a backlog of its own") {
+			if len(e.Hints) != 2 || !strings.Contains(e.Hints[0], "a person attaches it by running "+init+" once") || !strings.Contains(e.Hints[1], "an inbox of its own") {
 				t.Errorf("%s: the hints are %q", what, e.Hints)
 			}
 		}
@@ -348,7 +348,7 @@ func TestAdmit(t *testing.T) {
 		if err := Admit(b.data, attachProject, b.file, filepath.Dir(b.file)); err != nil {
 			t.Errorf("after it was attached: %v", err)
 		}
-		// And the clone is told that the backlog is another repository's, as ever.
+		// And the clone is told that the inbox is another repository's, as ever.
 		e := wantError(t, Admit(b.data, attachProject, b.theirFile, filepath.Dir(b.theirFile)), api.CodeRefused)
 		if !strings.Contains(e.Message, "belongs to another repository") {
 			t.Errorf("the clone, once a record is there: %q", e.Message)
@@ -358,7 +358,7 @@ func TestAdmit(t *testing.T) {
 	t.Run("a record that names other repositories counts without a database", func(t *testing.T) {
 		b := newAttachBed(t)
 		// The record is there and the database is not: init was interrupted, or the
-		// database was deleted to start over. The backlog is still its repository's.
+		// database was deleted to start over. The inbox is still its repository's.
 		if _, err := Attach(b.data, attachProject, b.mineRoot); err != nil {
 			t.Fatal(err)
 		}
@@ -427,7 +427,7 @@ func TestAdmit(t *testing.T) {
 		}
 		repoWrite(t, StorePath(data, attachProject), "SQLite format 3\x00")
 		if err := Admit(data, attachProject, one, filepath.Dir(one)); err != nil {
-			t.Errorf("the directory that created the backlog: %v", err)
+			t.Errorf("the directory that created the inbox: %v", err)
 		}
 		wantError(t, Admit(data, attachProject, two, filepath.Dir(two)), api.CodeRefused)
 	})
@@ -477,20 +477,20 @@ func TestAdmitNamed(t *testing.T) {
 	}
 	for _, dir := range []string{b.theirs, sub} {
 		e := wantError(t, AdmitNamed(b.data, attachProject, dir), api.CodeRefused)
-		if e.Code.ExitCode() != 5 || e.Message != EnvProject+" names backlog "+attachProject+", and this repository is not attached to it" {
+		if e.Code.ExitCode() != 5 || e.Message != EnvProject+" names inbox "+attachProject+", and this repository is not attached to it" {
 			t.Errorf("in %s: exit %d, %q", dir, e.Code.ExitCode(), e.Message)
 		}
-		if len(e.Hints) != 2 || !strings.Contains(e.Hints[0], "from a directory outside any git repository") || !strings.Contains(e.Hints[1], "in a repository the backlog is attached to") {
+		if len(e.Hints) != 2 || !strings.Contains(e.Hints[0], "unset "+EnvProject) || !strings.Contains(e.Hints[1], "in a repository the inbox is attached to") {
 			t.Errorf("in %s: the hints are %q", dir, e.Hints)
 		}
 		if strings.Contains(e.Message+strings.Join(e.Hints, " "), b.mine) {
-			t.Errorf("the refusal names the repository the backlog belongs to: %+v", e)
+			t.Errorf("the refusal names the repository the inbox belongs to: %+v", e)
 		}
 	}
 	if got := b.record(t); got != b.mineRoot+"\n" {
 		t.Errorf("the refused commands changed the record: %q", got)
 	}
-	// Without the database as well: the record says whose the backlog is.
+	// Without the database as well: the record says whose the inbox is.
 	if err := os.Remove(StorePath(b.data, attachProject)); err != nil {
 		t.Fatal(err)
 	}
@@ -559,7 +559,7 @@ func TestAdmitUnderAnotherSpellingOfThePath(t *testing.T) {
 // The narrow case of the test below, every time: another first command writes the record and
 // creates the store after this one has read the record and before it looks for the store. A
 // command of the same repository goes on, and one of another repository is told whose the
-// backlog is.
+// inbox is.
 func TestAdmitWhileAnotherFirstCommandCreatesTheStore(t *testing.T) {
 	for _, tt := range []struct {
 		name    string
@@ -593,7 +593,7 @@ func TestAdmitWhileAnotherFirstCommandCreatesTheStore(t *testing.T) {
 }
 
 // Twenty first commands at once, from the worktrees of one repository: every one of
-// them is the command that creates the backlog, or finds its repository on the record.
+// them is the command that creates the inbox, or finds its repository on the record.
 func TestAdmitTwentyFirstCommandsAtOnce(t *testing.T) {
 	b := newAttachBed(t)
 	const n = 20

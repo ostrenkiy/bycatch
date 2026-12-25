@@ -9,7 +9,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ostrenkiy/bycatch/internal/api"
 	"github.com/ostrenkiy/bycatch/internal/buffer"
 	"github.com/ostrenkiy/bycatch/internal/buffer/buffertest"
 	"github.com/ostrenkiy/bycatch/internal/inbox"
@@ -68,7 +67,7 @@ func TestTheUpdateKeyAsksForAnUpdateAndOpensNothingElse(t *testing.T) {
 	if strings.Contains(string(text), "6.6.6") || strings.Contains(string(text), "example") {
 		t.Errorf("what the caller sent got through: %q", text)
 	}
-	if code, _ := callUpdate(t, "POST", srv.URL+"/v1/demo/"+api.OpReady, updateToken); code != http.StatusUnauthorized {
+	if code, _ := callUpdate(t, "POST", srv.URL+"/v1/demo/"+opRead, updateToken); code != http.StatusUnauthorized {
 		t.Errorf("the update key opens a project: %d, want 401", code)
 	}
 }

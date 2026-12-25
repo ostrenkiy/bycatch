@@ -19,7 +19,6 @@ import (
 
 	"github.com/ostrenkiy/bycatch/internal/api"
 	"github.com/ostrenkiy/bycatch/internal/brand"
-	"github.com/ostrenkiy/bycatch/internal/client"
 	"github.com/ostrenkiy/bycatch/internal/project"
 )
 
@@ -42,6 +41,7 @@ func TestMainEntryPoint(t *testing.T) {
 }
 
 func TestRouting(t *testing.T) {
+	withFetch(t)
 	tests := []struct {
 		name     string
 		args     []string
@@ -49,10 +49,10 @@ func TestRouting(t *testing.T) {
 		wantErr  string // on stderr
 		wantHint string
 	}{
-		{"an unknown command names the nearest", []string{"clam"}, api.ExitUsage, `unknown command "clam"`, "the nearest command is " + brand.Cmd("claim")},
+		{"an unknown command names the nearest", []string{"grom"}, api.ExitUsage, `unknown command "grom"`, "the nearest command is " + brand.Cmd("groom")},
 		{"an abbreviation", []string{"ver"}, api.ExitUsage, `unknown command "ver"`, brand.Cmd("version")},
 		{"an unknown command offers the root help", []string{"frobnicate"}, api.ExitUsage, `unknown command "frobnicate"`, "  try: " + brand.Cmd("--help")},
-		{"a flag before the command", []string{"--limit", "5", "query", "x"}, api.ExitUsage, "the command comes first", brand.Cmd("query")},
+		{"a flag before the command", []string{"--limit", "5", "fetch", "x"}, api.ExitUsage, "the command comes first", brand.Cmd("fetch")},
 		{"a flag and no command", []string{"--verbose"}, api.ExitUsage, "unknown flag --verbose before a command", brand.Cmd("--help")},
 		{"an empty command", []string{""}, api.ExitUsage, `unknown command ""`, ""},
 	}
@@ -74,9 +74,9 @@ func TestRouting(t *testing.T) {
 
 	t.Run("--json may come before the command", func(t *testing.T) {
 		x := newTestCLI(t)
-		x.Fake.reply(api.OpQuery, api.QueryResult{Columns: []string{"n"}, Rows: [][]any{{1}}})
-		r := x.run("--json", "query", "SELECT 1")
-		var res api.QueryResult
+		x.Fake.reply(opFetch, fetched{Columns: []string{"n"}, Rows: [][]any{{1}}})
+		r := x.run("--json", "fetch", "SELECT 1")
+		var res fetched
 		oneJSON(t, r.Stdout, &res)
 		if r.Code != api.ExitOK || len(res.Rows) != 1 {
 			t.Errorf("exit %d, stdout %q", r.Code, r.Stdout)
@@ -87,10 +87,9 @@ func TestRouting(t *testing.T) {
 // A command acts as the project and the identity the environment and the working
 // directory give it, and its client is closed when it returns.
 func TestCommandsUseTheResolvedConfiguration(t *testing.T) {
+	withFetch(t)
 	x := newTestCLI(t)
 	delete(x.Env, project.EnvProject)
-	x.Env[project.EnvClaimTTL] = "90m"
-	x.Env[project.EnvWebhookURL] = "http://127.0.0.1:9/hook"
 	sub := filepath.Join(x.Dir, "repo", "pkg", "deep")
 	if err := os.MkdirAll(sub, 0o755); err != nil {
 		t.Fatal(err)
@@ -101,8 +100,8 @@ func TestCommandsUseTheResolvedConfiguration(t *testing.T) {
 	}
 	x.Dir = sub
 
-	x.Fake.reply(api.OpQuery, api.QueryResult{Columns: []string{"n"}})
-	if r := x.run("query", "SELECT 1"); r.Code != api.ExitOK {
+	x.Fake.reply(opFetch, fetched{Columns: []string{"n"}})
+	if r := x.run("fetch", "SELECT 1"); r.Code != api.ExitOK {
 		t.Fatalf("exit %d, stderr %q", r.Code, r.Stderr)
 	}
 	if len(x.Opened) != 1 {
@@ -115,9 +114,6 @@ func TestCommandsUseTheResolvedConfiguration(t *testing.T) {
 	if want := (api.Meta{Actor: testActor, Kind: api.KindAgent, Session: testSession}); cfg.Meta != want {
 		t.Errorf("identity = %+v, want %+v", cfg.Meta, want)
 	}
-	if cfg.ClaimTTL.String() != "1h30m0s" || cfg.WebhookURL != "http://127.0.0.1:9/hook" || cfg.Server != "" {
-		t.Errorf("ttl %v, webhook %q, server %q", cfg.ClaimTTL, cfg.WebhookURL, cfg.Server)
-	}
 	if x.Fake.Closed != 1 {
 		t.Errorf("the client was closed %d times, want once", x.Fake.Closed)
 	}
@@ -126,6 +122,7 @@ func TestCommandsUseTheResolvedConfiguration(t *testing.T) {
 // A command can act for another directory and identity than its own: the harness hook
 // is told both on stdin.
 func TestClientForAnotherConfiguration(t *testing.T) {
+	withFetch(t)
 	x := newTestCLI(t)
 	other := &project.Config{Project: "elsewhere", Meta: api.Meta{Actor: "codex", Kind: api.KindAgent, Session: "from-stdin"}}
 	hookLike := &Command{Name: "hooklike", Help: "usage: {cmd} hooklike", Run: func(c *Context) error {
@@ -133,7 +130,7 @@ func TestClientForAnotherConfiguration(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		return cl.Call(c.Context(), api.OpSessionEnd, api.SessionEndArgs{Reason: "other"}, &api.SessionEndResult{})
+		return cl.Call(c.Context(), opFetch, map[string]string{"reason": "other"}, nil)
 	}}
 	if r := x.runCmd(hookLike); r.Code != api.ExitOK {
 		t.Fatalf("exit %d, stderr %q", r.Code, r.Stderr)
@@ -141,7 +138,7 @@ func TestClientForAnotherConfiguration(t *testing.T) {
 	if len(x.Opened) != 1 || x.Opened[0] != other {
 		t.Errorf("clients opened with %+v", x.Opened)
 	}
-	if call := x.Fake.only(t); call.Op != api.OpSessionEnd || call.Args != `{"reason":"other"}` {
+	if call := x.Fake.only(t); call.Op != opFetch || call.Args != `{"reason":"other"}` {
 		t.Errorf("call = %+v", call)
 	}
 	if x.Fake.Closed != 1 {
@@ -183,34 +180,10 @@ func TestConfigAt(t *testing.T) {
 	}
 }
 
-// Without an injected client the configuration picks the transport: the local store,
-// or the server it names.
-func TestDefaultClientFollowsTheConfiguration(t *testing.T) {
-	meta := api.Meta{Actor: "ana", Kind: api.KindPerson, Session: "s"}
-	app := &App{Env: project.Env{}}
-
-	local, err := app.newClient(&project.Config{Project: "demo", Meta: meta, DataDir: t.TempDir()})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer local.Close()
-	if _, ok := local.(*client.Local); !ok {
-		t.Errorf("no server configured: client is %T, want *client.Local", local)
-	}
-
-	remote, err := app.newClient(&project.Config{Project: "demo", Meta: meta, Server: "http://127.0.0.1:1", Token: "t"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer remote.Close()
-	if _, ok := remote.(*client.HTTP); !ok {
-		t.Errorf("a server configured: client is %T, want *client.HTTP", remote)
-	}
-}
-
 // The whole path to a server, in one process: environment, configuration, HTTP client,
 // bearer token, envelope, result, text.
 func TestCommandThroughAServer(t *testing.T) {
+	withFetch(t)
 	var got struct {
 		path, auth string
 		body       api.Request
@@ -238,18 +211,18 @@ func TestCommandThroughAServer(t *testing.T) {
 		return result{Code: code, Stdout: stdout.String(), Stderr: stderr.String()}
 	}
 
-	r := run("query", "SELECT 7 AS n")
+	r := run("fetch", "SELECT 7 AS n")
 	if r.Code != api.ExitOK || r.Stdout != "n\n7\n" || r.Stderr != "" {
 		t.Errorf("exit %d, stdout %q, stderr %q", r.Code, r.Stdout, r.Stderr)
 	}
-	if got.path != "/v1/"+testProject+"/query" || got.auth != "Bearer sesame" {
+	if got.path != "/v1/"+testProject+"/fetch" || got.auth != "Bearer sesame" {
 		t.Errorf("request: %s, Authorization %q", got.path, got.auth)
 	}
-	if want := (api.Meta{Actor: testActor, Kind: api.KindAgent, Session: testSession}); got.body.Meta != want || string(got.body.Args) != `{"sql":"SELECT 7 AS n"}` {
+	if want := (api.Meta{Actor: testActor, Kind: api.KindAgent, Session: testSession}); got.body.Meta != want || string(got.body.Args) != `{"limit":0,"text":"SELECT 7 AS n"}` {
 		t.Errorf("envelope: %+v %s", got.body.Meta, got.body.Args)
 	}
 
-	r = run("query", "boom")
+	r = run("fetch", "boom")
 	if r.Code != api.ExitConflict || r.Stdout != "" || r.Stderr != "error: not now\n  try: later\n" {
 		t.Errorf("an error from the server: exit %d, stdout %q, stderr %q", r.Code, r.Stdout, r.Stderr)
 	}
@@ -294,13 +267,14 @@ func TestPanicIsReportedAsAnError(t *testing.T) {
 // A test clock that is named but cannot be read is a hard error, never a fall back to
 // the wall clock, and it says which file.
 func TestBrokenTestClockIsAHardError(t *testing.T) {
+	withFetch(t)
 	dir := t.TempDir()
 	garbage := filepath.Join(dir, "garbage")
 	if err := os.WriteFile(garbage, []byte("half past nine\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	for name, path := range map[string]string{"missing": filepath.Join(dir, "missing"), "garbage": garbage} {
-		for _, args := range [][]string{{"version"}, {"query", "SELECT 1"}, {"query", "SELECT 1", "--json"}} {
+		for _, args := range [][]string{{"version"}, {"fetch", "SELECT 1"}, {"fetch", "SELECT 1", "--json"}} {
 			var stdout, stderr bytes.Buffer
 			app := &App{
 				Args: args, Stdout: &stdout, Stderr: &stderr, Dir: dir,
@@ -365,9 +339,8 @@ func TestWorkingDirectoryDefault(t *testing.T) {
 	}
 }
 
-// Dependency rules of DESIGN section 1 for this package: the command line never imports
-// the core or the store (the local client owns that), and only the digest push touches
-// the network.
+// Dependency rules of DESIGN section 1 for this package: the command line never opens a database
+// file itself, and does not touch the network.
 func TestImportRules(t *testing.T) {
 	files, err := filepath.Glob("*.go")
 	if err != nil {
@@ -389,10 +362,10 @@ func TestImportRules(t *testing.T) {
 		for _, imp := range f.Imports {
 			path, _ := strconv.Unquote(imp.Path.Value)
 			switch {
-			case path == module+"/internal/core" || path == module+"/internal/store":
-				t.Errorf("%s imports %s: the command line reaches the core only through a client", name, path)
-			case (path == "net" || path == "net/http") && name != "cmd_digest.go":
-				t.Errorf("%s imports %s: only the digest push (cmd_digest.go) touches the network from here", name, path)
+			case path == module+"/internal/store":
+				t.Errorf("%s imports %s: the packages of the inbox and of the old tracker open the files", name, path)
+			case path == "net" || path == "net/http":
+				t.Errorf("%s imports %s: only the packages it calls touch the network", name, path)
 			}
 		}
 	}

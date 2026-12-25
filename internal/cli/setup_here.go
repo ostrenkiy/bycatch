@@ -60,8 +60,8 @@ func setupHere(c *Context, choices []rules.Choice) error {
 			return api.Errorf(api.CodeConflict, "this project has rules of its own, which everybody who works in it shares: %s", flat(rules.Path(dir))).
 				Hint("%s with the same choices changes them there", brand.Cmd("init"))
 		}
-		return api.Errorf(api.CodeConflict, "this project uses the task tracker of %s, where nothing is sent anywhere", brand.Title).
-			Hint("%s gives it the inbox instead", brand.Cmd("init", "--loop"))
+		return api.Errorf(api.CodeConflict, "this project has a project file and no inbox yet").
+			Hint("%s gives it one", brand.Cmd("init"))
 	}
 	// What waits is kept under the name that was refused.
 	waits, err := heldDir(cfg)

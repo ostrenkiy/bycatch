@@ -128,9 +128,8 @@ Change nothing before the person says yes, and then only what got a yes. No answ
 - Look for places that name what you closed or moved, and correct them.
 10. Run it again with --applied, until it says "Done". Send the person that line, where a change
    for review is, and what is still open. Without it nobody knows whether something got lost.
-To "take back 2": undo each item of 2, also what it added elsewhere, and run the same command
-without the 2, with the list that {name} kept: it says how everything stood. A later session
-finds its place at the end of this text.
+To "take back 2", also in a later session: {cmd} groom --last shows how everything stood and what
+to run once 2 is undone.
 To have one prepared from time to time: {cmd} groom --every 7d, any other period, or off.
 `
 

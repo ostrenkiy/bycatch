@@ -54,7 +54,7 @@ func TestTheOneNoteThatFits(t *testing.T) {
 	})
 
 	t.Run("over a server that goes away", func(t *testing.T) {
-		w := bintest.NewSharedWorld(t)
+		w := bintest.NewWorld(t, bintest.Served)
 		r := newRoad(t, w.Server)
 		cloud, desk := machine(t, w, r, "cloud", "sess-c"), machine(t, w, r, "desk", "sess-d")
 		files(cloud)

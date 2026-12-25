@@ -57,8 +57,7 @@ jobs:
       # The timing tests hold medians that were set on a developer's laptop. A shared
       # runner is several times slower and uneven, so the limits are widened here; a
       # query that got an order of magnitude slower still fails.
-      BYCATCH_TEST_TIMING_FACTOR: "5"
-      # -short leaves out the timing tests and the long random and concurrent ones.
+      # -short leaves out the long random and concurrent tests.
       SHORT: ${{ contains(fromJSON('["pull_request", "push"]'), github.event_name) }}
     steps:
       # Actions are named by commit, so that a tag moved later cannot change what runs.
@@ -95,7 +94,7 @@ jobs:
         run: test -z "$(gofmt -l .)" || (gofmt -l . && echo 'run gofmt -w on the files above' && exit 1)
       # Go ends a package's tests after ten minutes unless told otherwise. The ranker's
       # tests take two and a half on a developer's machine, and a runner is slower.
-      # Every package outside test/, which holds the scenarios and the benchmark.
+      # Every package outside test/, which holds the scenarios.
       - name: Unit tests
         shell: bash
         run: go test $(go list ./... | grep -v /test/) -count=1 -short=${{ env.SHORT }} -timeout 20m

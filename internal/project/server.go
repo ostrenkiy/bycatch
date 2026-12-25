@@ -14,7 +14,7 @@ import (
 )
 
 // The server address decides where every request goes, and with the request the bearer
-// token and the content of the backlog. It comes from the environment or from the
+// token and the content of the inbox. It comes from the environment or from the
 // connection a person made for this computer, and from nowhere else (see Load). This file holds what the address and the token themselves have to
 // satisfy. Load applies it when it resolves the configuration, and the HTTP client
 // applies it again to the address it is about to call and the token it is about to

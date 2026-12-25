@@ -115,7 +115,7 @@ func TestAdmitWhereNoMarkCanBeWritten(t *testing.T) {
 	}
 }
 
-// One repository has one mark, for all its worktrees and every backlog; one that was left
+// One repository has one mark, for all its worktrees and every inbox; one that was left
 // half written is replaced. A directory outside git gets none.
 func TestMarks(t *testing.T) {
 	b := newAttachBed(t)
@@ -128,7 +128,7 @@ func TestMarks(t *testing.T) {
 		t.Fatal("an empty mark was not replaced")
 	}
 	if _, err := Attach(b.data, "other-0001", b.mineRoot); err != nil || readMark(b.mineRoot) != mark {
-		t.Errorf("a second backlog changed the mark: %v", err)
+		t.Errorf("a second inbox changed the mark: %v", err)
 	}
 	wt := filepath.Join(filepath.Dir(b.mine), "myshop-wt")
 	repoWorktree(t, b.mineRoot, wt, "wt")
@@ -147,7 +147,7 @@ func TestMarks(t *testing.T) {
 	}
 
 	// Detaching forgets the mark on record and leaves the one in the repository while
-	// another backlog goes by it.
+	// another inbox goes by it.
 	if removed, err := Detach(b.data, attachProject, b.mineRoot); err != nil || !removed {
 		t.Fatalf("Detach: %v, %v", removed, err)
 	}
@@ -155,13 +155,13 @@ func TestMarks(t *testing.T) {
 		t.Errorf("the marks after detaching: %q", got)
 	}
 	if on, err := IsAttached(b.data, "other-0001", b.mineRoot); err != nil || !on {
-		t.Errorf("the other backlog lost the repository: %v, %v", on, err)
+		t.Errorf("the other inbox lost the repository: %v, %v", on, err)
 	}
 	if _, err := Detach(b.data, "other-0001", b.mineRoot); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Lstat(markPath(b.mineRoot)); !os.IsNotExist(err) {
-		t.Errorf("no backlog goes by the mark any more, and it is still there (%v)", err)
+		t.Errorf("no inbox goes by the mark any more, and it is still there (%v)", err)
 	}
 }
 

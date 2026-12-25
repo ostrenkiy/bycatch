@@ -383,8 +383,7 @@ func ValidOutcome(s string) bool {
 	return false
 }
 
-// idPrefix is the letter of an item's id. Tasks, questions and lessons of the tracker
-// have T, Q and L.
+// idPrefix is the letter of an item's id. T, Q and L were those of the old task tracker.
 const idPrefix = 'B'
 
 // Ref formats an id the one way it is printed: B-12.
