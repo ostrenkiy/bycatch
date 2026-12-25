@@ -12,6 +12,12 @@ its notes from here: the section has to be there before the version is tagged.
   `.bycatch.rules.toml`, after Bycatch is updated on every computer; `origin = "facts"` leaves the lines out.
 - **This version changes how the inbox is stored.** Copy it before you update, and update a server of your own first:
   the [guide](https://github.com/ostrenkiy/homebrew-tap/blob/main/GETTING-STARTED.md#update) says how. Older versions go on working with a newer server.
+- **Tasks in Notion are no longer called a poor fit.** `bycatch init` now treats a Notion database with a status like
+  a tracker, for tasks and ideas. Name it in words: `bycatch init --tasks "Notion, the Tasks database"`.
+- If your agent records an entry only by its number, such as `BYC-3`, Bycatch asks for the web address. Before, it
+  said that there was no such file.
+- Where your agent makes the entries itself, it now reads beforehand that recording one needs an owner, and for
+  tasks how to tell that it is done. That saves it a second attempt.
 
 ## v0.5.0 (2026-12-25)
 

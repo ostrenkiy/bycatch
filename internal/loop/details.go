@@ -215,7 +215,7 @@ func (l *Loop) PlacedDetail(ctx context.Context, id int64, where string) (Result
 	if err := l.approvedDetail(it); err != nil {
 		return Result{}, err
 	}
-	if err := l.placedFile(where); err != nil {
+	if err := l.placedFile(it, where); err != nil {
 		return Result{}, err
 	}
 	sorted, err := l.Buffer.Sort(ctx, id, buffer.Sorting{Outcome: buffer.Placed, Pointer: where, At: l.Now, Keep: l.keepUntil(), Trace: l.tracePlaced(where), Holder: l.ownHold()})
