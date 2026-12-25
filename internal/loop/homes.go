@@ -33,6 +33,11 @@ type Handoff struct {
 	// work that somebody has promised.
 	Mark string `json:"mark,omitempty"`
 
+	// Decided is the day that the entry of a decision has to say, and Names the earlier days that
+	// its own words name. Where there are any, the agent finds out which day it was.
+	Decided string   `json:"decided,omitempty"`
+	Names   []string `json:"names_days,omitempty"`
+
 	// Add is the item as one line, for an entry about the same work that is there already. It is
 	// empty for what goes into a file of the repository, such as a rule.
 	Add string `json:"add,omitempty"`
@@ -100,7 +105,7 @@ func (l *Loop) stays(it buffer.Item, k rules.Kind) Result {
 }
 
 // handoff is the answer to sending an item that the agent puts into its home itself.
-func (l *Loop) handoff(it buffer.Item, k rules.Kind, partOf string, date time.Time) Result {
+func (l *Loop) handoff(it buffer.Item, k rules.Kind, partOf string, a SendArgs) Result {
 	place := rules.Shown(k.Place)
 	if place == "" {
 		place = "the place where " + home.WithArticle(k.Name) + " belongs"
@@ -119,10 +124,13 @@ func (l *Loop) handoff(it buffer.Item, k rules.Kind, partOf string, date time.Ti
 	}
 	h := &Handoff{Place: place, PartOf: partOf, Noticed: Noticed(it), Record: brand.Cmd(record...)}
 	if rules.TopicOf(k.Name).Flag != "" {
-		h.Add = l.addition(it, date)
+		h.Add = l.addition(it, a.Date)
 		if k.Name == "idea" {
 			h.Mark = k.Name
 		}
+	}
+	if k.Name == "decision" {
+		h.Decided, h.Names = l.dayOf(a.Date).Format(time.DateOnly), l.otherDays(it, k, a)
 	}
 	return Result{Item: it, Handoff: h}
 }

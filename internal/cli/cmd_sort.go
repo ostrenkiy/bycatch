@@ -63,7 +63,7 @@ Alone it lists them; B B, or --show B B, shows those in full. How one leaves:
   --dropped        lists what was dropped and can still be taken back
   --kind K         what the item is. Alone it only sets the kind
   --owner NAME     who answers for the item      --done-when T  how work is done
-  --to DOC         the file a fact goes to       --date DAY     default: today
+  --to DOC         the file a fact goes to       --date DAY     if not of today
   --part-of X      the larger item it belongs to; each then names the other
 
 A question waits for a person. Only their word takes it out. Its session can
@@ -139,7 +139,7 @@ func runSort(c *Context) error {
 		}
 		return nil
 	}
-	send := loop.SendArgs{Kind: c.Str("kind"), Owner: c.Str("owner"), To: c.Str("to"), DoneWhen: c.Text("done-when"), Date: date, PartOf: c.Str("part-of"), Ask: c.Bool("ask")}
+	send := loop.SendArgs{Kind: c.Str("kind"), Owner: c.Str("owner"), To: c.Str("to"), DoneWhen: c.Text("done-when"), Date: date, Dated: c.Has("date"), PartOf: c.Str("part-of"), Ask: c.Bool("ask")}
 	answer := c.Text("answer")
 	if err := c.Err(); err != nil {
 		return err
@@ -448,6 +448,13 @@ func sortHandoffText(it buffer.Item, h loop.Handoff) string {
 		b.WriteString("Unless the place says otherwise:\n")
 		if h.Mark != "" {
 			b.WriteString("  - Mark it as " + home.WithArticle(h.Mark) + ": with the type or the label for that if the place has one already. If it has none, begin the title with \"" + strings.ToUpper(h.Mark[:1]) + h.Mark[1:] + ": \".\n")
+		}
+		if h.Decided != "" {
+			day := "  - The day it was decided stands in the text, on a line of its own: \"Decided: " + h.Decided + "\"."
+			if len(h.Names) > 0 {
+				day += " That is today, and the reason names " + strings.Join(h.Names, ", ") + ": write the day it was really decided."
+			}
+			b.WriteString(day + "\n")
 		}
 		b.WriteString("  - The owner stands in the text, on a line of its own: \"Owner: " + flat(it.Owner) + "\". Assign nobody, because that can notify people.\n")
 		b.WriteString("If an entry for the same work is there already, make no second one. Add this line to it, at the end of its text, under the heading Details, and not as a comment:\n")

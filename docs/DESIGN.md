@@ -2164,7 +2164,10 @@ itself. A Bycatch from before the key refuses a file that has it. In the buffer 
 
 ### Dates and failures
 
-The date is the day of the sort in the machine's time zone unless `--date` says otherwise. What
+The date is the day of the sort in the machine's time zone unless `--date` says otherwise. A decision
+whose own words name an earlier day is not sent without `--date`: the error (`usage`, exit 2) names that day and
+today, and the caller says which it is (issue 258). Where the agent makes the entry, `--send` prints the day with
+the rest and refuses nothing. Days are read as `2026-12-22`, `22.12.2026` and with English month names. What
 a send was told is kept with the item, so a send that failed is repeated with `--send` alone. A
 send that fails leaves the item in the buffer: a missing part is `usage` (exit 2), a refusal by
 the home `conflict` (6), a home out of reach `unavailable` (1). The last two are recorded and

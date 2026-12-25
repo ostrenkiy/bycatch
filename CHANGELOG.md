@@ -35,6 +35,8 @@ have Bycatch already, update it and run `bycatch setup`.
   keeps that one comment up to date and writes none when there is nothing. Only entries that every reader of the code
   can open are named, never what is still in your inbox. It is off until a project adds the line; run `bycatch init`
   after that, and update Bycatch on every computer first.
+- **A decision keeps the day it was made.** When a note names an earlier day, such as "decided on 22 December", your
+  agent is asked which day goes into the decision, in place of today's going in silently.
 - A server of your own can wait for your yes before it installs a new version: `bycatch-update --install --approve`,
   and then `bycatch-update --to VERSION SHA256` for exactly the download that you looked at.
 - **The night shift does small things while you sleep.** Tell your agent "do 3 and 5 tonight", and in the morning one
