@@ -1,6 +1,6 @@
 ---
 name: bycatch
-description: Explains how this repository keeps what a session leaves behind from piling up. A leftover (a follow-up, a decision, a correction, an idea, a question for a person) is noted with the bycatch command and sorted before the session stops. Use when something worth keeping turns up that has no home yet, when asked at the end of a turn to sort leftovers, when the session brief lists unsorted items, or when deciding what kind of item something is, even if nobody has mentioned leftovers. Also use when asked to groom, tidy or clean up a backlog, a document, a topic or everything a project keeps, or when a person asks what waits for them or what to do next. Not for the step list of the task in hand, which stays in the session's own to-do tool.
+description: Explains how this repository keeps what a session leaves behind from piling up. A leftover (a follow-up, a decision, a correction, an idea, a question for a person) is noted with the bycatch command and sorted before the session stops. Use when something worth keeping turns up that has no home yet, when asked at the end of a turn to sort leftovers, when the session brief lists unsorted items, or when deciding what kind of item something is, even if nobody has mentioned leftovers. Also use when asked to groom, tidy or clean up a backlog, a document, a topic or everything a project keeps, or when a person asks what waits for them or what to do next. When asked whether Bycatch works, run `bycatch check` and answer with its first line. Not for the step list of the task in hand, which stays in the session's own to-do tool.
 ---
 
 # Bycatch: note a leftover, sort it before stopping
@@ -33,11 +33,6 @@ asked for, only they lower or drop. Do what an answer asks for. `bycatch sort ID
 says what to put in an entry you make, `bycatch sort ID --placed PATH --owner NAME` where.
 An item holds what its reader needs to act, and it and its change name each other. In a
 message to a person, name it by number and title: nobody knows the numbers by heart.
-
-## Whether it works
-
-Asked that, or where a command fails for a reason you do not see: `bycatch check`. Answer
-with its first line and what to do next. What it can't tell, look up yourself if you can.
 
 ## Choosing a kind
 

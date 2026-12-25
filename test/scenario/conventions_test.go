@@ -897,6 +897,7 @@ type convRow struct {
 // of its own, because a server does not end by itself and a hook never fails.
 var convElsewhere = map[string]string{
 	"setup": "TestSetupOnACleanComputer",
+	"check": "TestCheckOnACleanComputer", // it looks at the computer, which the table does not set up
 	"serve": "TestConvServeSaysWhereItListens",
 	"hook":  "TestConvHookNeverFailsAndTakesJSON",
 	// The buffer it sorts is on the caller's machine and never behind a server, so its
