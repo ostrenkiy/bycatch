@@ -3,6 +3,9 @@
 #
 #   sh server-update.sh --install [--report-to PROJECT]   switch it on: looks every hour
 #   sh server-update.sh --install --push                  the same, but a release says when
+#   sh server-update.sh --install --approve               a new version waits for somebody's yes;
+#                                                         it stays so until --install --no-approve
+#   bycatch-update --to VERSION SHA256                    that yes, for exactly this download
 #   systemctl start bycatch-update                        look for a new version now
 #   bycatch-update --again                                try a version again that failed
 #   systemctl disable --now bycatch-update.timer bycatch-update.path   switch it off
@@ -26,6 +29,7 @@ copies=3                          # so many are kept
 patience=30                       # seconds that the service has for its first answer
 settle=10                         # seconds that a new version has to stay up
 report_to=                        # a project whose inbox gets a note when an update fails
+approve=                          # yes: whoever can publish cannot reach this server with that alone
 self=/usr/local/sbin/bycatch-update
 units=/etc/systemd/system
 key_file=/etc/bycatch/update-key  # what a release needs to say that there is a new version
@@ -270,7 +274,7 @@ let_a_release_push() {
 }
 
 install_it() {
-	push=
+	push=''
 	while [ $# -gt 0 ]; do
 		case $1 in
 		--report-to) [ $# -gt 1 ] || fail "--report-to needs the name of a project"
@@ -278,10 +282,13 @@ install_it() {
 			report_to=$2
 			shift ;;
 		--push) push=yes ;;
+		--approve) approve=yes ;;
+		--no-approve) approve='' ;;
 		*) fail "unknown: $1" ;;
 		esac
 		shift
 	done
+	[ -z "$push" ] || [ -z "$approve" ] || fail "a new version waits for a yes here, and --push would install it. To give that up, add --no-approve before --push"
 	[ "$(id -u)" = 0 ] || fail "run it as root"
 	for need in curl setpriv flock awk systemctl; do
 		command -v "$need" >/dev/null || fail "$need is not on this machine"
@@ -289,10 +296,13 @@ install_it() {
 	[ -x "$program" ] || fail "there is no $program"
 	systemctl cat "$service" >/dev/null 2>&1 || fail "there is no service $service. Set the server up first"
 	[ "$(readlink -f "$0")" = "$self" ] || { cp "$0" "$self.new" && chmod 755 "$self.new" && mv "$self.new" "$self"; } || exit 1
-	if [ -n "$report_to" ]; then
-		mkdir -p "$(dirname "$conf")"
-		{ grep -v '^report_to=' "$conf" 2>/dev/null; echo "report_to=$report_to"; } >"$conf.new" && mv "$conf.new" "$conf"
-	fi
+	mkdir -p "$(dirname "$conf")"
+	{
+		grep -v -e '^report_to=' -e '^approve=' "$conf" 2>/dev/null
+		echo "report_to=$report_to"
+		echo "approve=$approve"
+	} >"$conf.new" && mv "$conf.new" "$conf" || fail "$conf cannot be written"
+	quiet=$push$approve # nothing is looked for every hour
 	cat >"$units/bycatch-update.service" <<-UNIT
 		[Unit]
 		Description=Update the bycatch inbox server
@@ -312,8 +322,8 @@ install_it() {
 
 		[Timer]
 		OnBootSec=2min
-		${push:+#}OnCalendar=hourly
-		${push:+#}RandomizedDelaySec=15min
+		${quiet:+#}OnCalendar=hourly
+		${quiet:+#}RandomizedDelaySec=15min
 
 		[Install]
 		WantedBy=timers.target
@@ -338,16 +348,25 @@ install_it() {
 		systemctl disable --now bycatch-update.path 2>/dev/null
 		rm -f "$dropin"
 		systemctl daemon-reload
-		say "on. It looks for a new version every hour"
+		if [ -n "$approve" ]; then
+			say "on. Nothing is installed before somebody says so: bycatch-update --to VERSION SHA256"
+		else
+			say "on. It looks for a new version every hour"
+		fi
 	fi
 	say "journalctl -u bycatch-update shows what it did"
 	[ -n "$report_to" ] || say "a failed update shows only there. To get a note in an inbox: bycatch-update --install --report-to PROJECT"
 	exit 0
 }
 
+approved=
 case ${1-} in
 --install) shift; install_it "$@" ;;
 --again) rm -f "$state/skip" "$state/reported" ;;
+--to)
+	[ $# = 3 ] && echo "$2" | grep -Eqx 'v[0-9]+\.[0-9]+\.[0-9]+' && echo "$3" | grep -Eqx '[0-9a-f]{64}' ||
+		fail "it is: bycatch-update --to VERSION SHA256, such as --to v1.2.3 and the checksum of the download for this machine"
+	approved="$2 $3" ;;
 '') ;;
 *) fail "unknown: $1. The top of this file says how it is used" ;;
 esac
@@ -389,6 +408,8 @@ set -- $(awk -v name="-linux-$arch.tar.gz\"" '
 	fail "$published does not name a version, a download and a checksum"
 new=v$1 from=$2 sum=$3
 
+[ -z "$approved" ] || [ "$approved" = "$new $sum" ] ||
+	fail "$approved is not the published one, which is $new $sum. Nothing was changed"
 [ "$new" != "$have" ] || { say "$have is the newest"; exit 0; }
 if ! echo "$have" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+'; then
 	report "The Bycatch server cannot update itself" "It runs \"$have\", which is no published version, so nothing says whether $new is newer. Install a published one by hand once."
@@ -396,6 +417,10 @@ if ! echo "$have" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+'; then
 fi
 [ "$(printf '%s\n' "$new" "$have" | sort -V | tail -n 1)" = "$new" ] || { say "$have is newer than the published $new"; exit 0; }
 [ "$(cat "$state/skip" 2>/dev/null)" != "$new" ] || { say "$new failed here before. Try it again with: bycatch-update --again"; exit 0; }
+[ -z "$approve" ] || [ -n "$approved" ] || {
+	say "$new is published and waits. To install it: bycatch-update --to $new $sum"
+	exit 0
+}
 systemctl is-active --quiet "$service" || fail "$service does not run, so an update could not be judged. Start it first"
 
 curl -fsSL --proto "$protocols" --retry 3 --max-time 600 -o "$work/bycatch.tar.gz" "$from" ||

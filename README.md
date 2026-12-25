@@ -9,6 +9,10 @@ sort them, and sends each one to where your project already keeps such things.**
 It works with Claude Code and Codex, on macOS, Linux and Windows. It is an early version:
 the way it stores its inbox can still change. The [changelog](CHANGELOG.md) says when it does.
 
+This page and `docs/` can be ahead of the version you install: what is only here so far stands under "Unreleased" in the
+changelog. The [guide beside the downloads](https://github.com/ostrenkiy/homebrew-tap/blob/main/GETTING-STARTED.md)
+always fits the newest version.
+
 ```sh
 brew install ostrenkiy/tap/bycatch     # Windows: see Install below
 cd your-project && bycatch init        # asks where each kind of thing should go
@@ -129,6 +133,7 @@ it when `bycatch init` runs again; `bycatch init --loop` gives it the inbox.
   uninstall and development.
 - [docs/shared-inbox.md](docs/shared-inbox.md): one inbox for several computers and Claude's cloud
   sessions, on a server of your own.
+- [docs/hosted-service.md](docs/hosted-service.md): the machine of the one hosted service, for whoever runs it.
 - [docs/DESIGN.md](docs/DESIGN.md): how Bycatch is built; section 11 is the inbox and how it drains, called
   "the loop" there.
 - [docs/SPEC.md](docs/SPEC.md) and [docs/slice-one-plan.md](docs/slice-one-plan.md): what the
