@@ -438,7 +438,7 @@ func setupNext(c *Context, place setup.Computer, res setupResult, choices []rule
 		next = append(next, "Restart "+strings.Join(res.Agents, " and ")+".")
 	}
 	if place.Codex != "" {
-		next = append(next, "In Codex, type /hooks and trust the three of "+brand.Title+". Codex runs none before.")
+		next = append(next, "In Codex, type /hooks and trust those of "+brand.Title+". It runs none before.")
 		if res.Plugin && place.Claude != "" && strings.HasPrefix(dir, place.Claude) {
 			next = append(next, "Codex does not see the program of the Claude Code plugin: install "+brand.Name+" for it as well.")
 		}
@@ -450,7 +450,7 @@ func setupNext(c *Context, place setup.Computer, res setupResult, choices []rule
 		}
 	}
 	if slices.Contains(res.Undecided, rules.Topics[0].Kinds[0]) && !setupPerson(c) {
-		next = append(next, "Ask the person where tasks and ideas should go, then run "+brand.Cmd("setup", "--tasks", "HOME")+". They can leave it open: it is asked when the first one comes up.")
+		next = append(next, "Ask the person where tasks and ideas go, then: "+brand.Cmd("setup", "--tasks", "HOME")+". Or leave it open until the first one comes up.")
 	}
 	return next
 }

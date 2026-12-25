@@ -1058,7 +1058,11 @@ func (r *run) planEntries(f file, e entries, note string) {
 		src = emptyJSON
 	}
 	out, added := src, false
-	src, renamed, _, err := removeEntries(src, formerEntries(!r.opts.NoAllow))
+	old := formerEntries(!r.opts.NoAllow)
+	if r.computer {
+		old.commands = append(old.commands, otherCommands(e)...)
+	}
+	src, renamed, _, err := removeEntries(src, old)
 	if err == nil {
 		out, added, err = addEntries(src, e)
 	}

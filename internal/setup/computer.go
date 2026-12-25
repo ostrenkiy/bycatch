@@ -329,6 +329,18 @@ func everythingOnComputer() known {
 	return k
 }
 
+// otherCommands are the hook commands of ours that e does not have: those from before the plugin
+// brought its own, and those with the other choice of --below.
+func otherCommands(e entries) []string {
+	var out []string
+	for _, command := range everythingOnComputer().commands {
+		if !slices.ContainsFunc(e.hooks, func(h hookEntry) bool { return h.command == command }) {
+			out = append(out, command)
+		}
+	}
+	return out
+}
+
 // belowCommand is a hook command that also looks into the repositories below.
 func belowCommand(command string) string {
 	name := "--harness " + Claude.hookName()
