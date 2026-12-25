@@ -38,7 +38,8 @@ func runMove(t *testing.T, fresh func(*testing.T) buffer.Buffer, add func(*testi
 		it, err := b.Update(ctx, 1, buffer.Change{Kind: str("question"), Owner: str("ana"), DoneWhen: str("it is settled"), To: str("docs/v1.md"), PartOf: str("#7"),
 			Answer: str("yes"), Failure: str("no answer"), FailedAt: Start})
 		must(t, it, err)
-		it, err = b.Update(ctx, 2, buffer.Change{Waits: &yes, Prepared: &yes, Approved: str("ana")})
+		it, err = b.Update(ctx, 2, buffer.Change{Waits: &yes, Prepared: &yes, Approved: str("ana"),
+			Night: &buffer.Night{State: buffer.NightDraft, By: "ana", At: Start, Note: "night/b-2"}})
 		must(t, it, err)
 		for id, s := range map[int64]buffer.Sorting{
 			3: {Outcome: buffer.Dropped, At: Start},
@@ -152,9 +153,10 @@ func runMove(t *testing.T, fresh func(*testing.T) buffer.Buffer, add func(*testi
 	t.Run("something that is not whole is refused, and nothing goes in", func(t *testing.T) {
 		good := buffer.Whole{Item: buffer.Item{Ref: "B-1", Key: "good", Title: "x", NotedAt: Start}}
 		for what, bad := range map[string]buffer.Whole{
-			"no key":               {Item: buffer.Item{Ref: "B-2", Title: "x", NotedAt: Start}},
-			"an unknown outcome":   {Item: buffer.Item{Ref: "B-2", Key: "k", NotedAt: Start, Outcome: "lost", SortedAt: Start}},
-			"sorted, but not when": {Item: buffer.Item{Ref: "B-2", Key: "k", NotedAt: Start, Outcome: buffer.Done}},
+			"a state of the night that is none": {Item: buffer.Item{Ref: "B-2", Key: "k", Title: "x", NotedAt: Start, Night: buffer.Night{State: "merged"}}},
+			"no key":                            {Item: buffer.Item{Ref: "B-2", Title: "x", NotedAt: Start}},
+			"an unknown outcome":                {Item: buffer.Item{Ref: "B-2", Key: "k", NotedAt: Start, Outcome: "lost", SortedAt: Start}},
+			"sorted, but not when":              {Item: buffer.Item{Ref: "B-2", Key: "k", NotedAt: Start, Outcome: buffer.Done}},
 			"a copy of an open item": {Item: buffer.Item{Ref: "B-2", Key: "k", Title: "x", NotedAt: Start},
 				Copy: &buffer.Kept{Until: until, Item: buffer.Item{Ref: "B-2", NotedAt: Start, Outcome: buffer.Done, SortedAt: Start}}},
 		} {
@@ -178,7 +180,7 @@ func (m *Memory) Put(_ context.Context, whole []buffer.Whole) (added int, err er
 	defer m.mu.Unlock()
 	for _, w := range whole {
 		it, k := w.Item, w.Copy
-		if it.Key == "" || !it.Open() && !buffer.ValidOutcome(it.Outcome) || it.Open() != it.SortedAt.IsZero() ||
+		if it.Key == "" || !buffer.ValidNight(it.Night.State) || !it.Open() && !buffer.ValidOutcome(it.Outcome) || it.Open() != it.SortedAt.IsZero() ||
 			k != nil && (k.Item.SortedAt.IsZero() || (k.Back == "") == it.Open()) {
 			return 0, buffer.ErrWhole
 		}

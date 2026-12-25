@@ -33,6 +33,9 @@ have Bycatch already, update it and run `bycatch setup`.
   after that, and update Bycatch on every computer first.
 - A server of your own can wait for your yes before it installs a new version: `bycatch-update --install --approve`,
   and then `bycatch-update --to VERSION SHA256` for exactly the download that you looked at.
+- **The night shift does small things while you sleep.** Tell your agent "do 3 and 5 tonight", and in the morning one
+  message says which drafts wait for you and what did not work. It is off until you switch it on
+  (`bycatch night --on`), takes only what you let it have, at most three items a night, and is told never to merge.
 - **You settle your notes in the chat, in your own words.** Your agent now brings up at most three at a time, numbered,
   each with what it would do and why. Answer "yes to 1 and 3, drop 2", or anything else, and it does that. When
   something waits for you, a session offers once a day to go through it.
