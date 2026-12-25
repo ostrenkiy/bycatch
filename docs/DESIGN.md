@@ -1816,8 +1816,9 @@ in the rules file and prints what to set in the app. Nothing is scheduled before
 - **The proposal is a question in the inbox.** `--prepared FILE` takes it only when the list adds up,
   keeps the list beside the store, and notes the question, which the brief of the next session names. The
   person answers as with any question, and the session that hears the answer applies it.
-- **The text of the proposal is written from the changes in the list,** the same message as in the chat; a line
-  `{"proposal": "…"}` is still taken in their place. `init` lets sessions run `groom`
+- **The text of the proposal is written from the changes in the list,** the same message as in the chat. Up to
+  v0.5 it was a line `{"proposal": "…"}`: such a line is passed over, so that a list that still waits can be carried
+  out. `init` lets sessions run `groom`
   without a prompt, and an inbox can be on a server, so a flag that takes any file would carry any file off the
   machine. A file with one line that is none of those of a list is refused, and the refusal does not repeat it.
 - **Files get no change to review beforehand,** as was planned at first. The person says yes and no to groups,
