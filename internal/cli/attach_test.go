@@ -459,6 +459,12 @@ func TestAttachHooksFromARepositoryThatIsNotAttached(t *testing.T) {
 	if want := brand.Title + " leftovers unavailable: " + said + ": " + how + "\n"; start.Code != api.ExitOK || start.Stdout != want || start.Stderr != "" {
 		t.Errorf("session-start: exit %d\n--- stdout\n%s--- want\n%s--- stderr\n%s", start.Code, start.Stdout, want, start.Stderr)
 	}
+	// On Windows too: which shell to use is no help before the yes.
+	b.x.System = "windows"
+	if r := b.hook(hookStart, b.theirs); r.Stdout != start.Stdout {
+		t.Errorf("session-start on Windows:\n%s", r.Stdout)
+	}
+	b.x.System = ""
 	// From a directory inside the clone it is the same line: the directory to run init
 	// in is the project file's.
 	sub := filepath.Join(b.theirs, "pkg")

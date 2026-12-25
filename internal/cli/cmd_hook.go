@@ -269,7 +269,7 @@ func runHook(c *Context) error {
 		left.held = heldNotes(cfg)
 	}
 	text := left.text() + c.loopCopied()
-	if left.on && text != "" {
+	if left.on && text != "" && !refused(left.err) { // refused, there is nothing to run before a person's yes
 		text += shellHint(cmp.Or(c.app.System, runtime.GOOS), harness)
 	}
 	text += oldStart(ctx, cfg)
