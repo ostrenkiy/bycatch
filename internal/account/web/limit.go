@@ -27,6 +27,7 @@ var (
 	limitWrongKey  = rule{"wrong key", 30, 10 * time.Minute}
 	limitWrongCode = rule{"wrong code", 30, 10 * time.Minute}
 	limitNewKey    = rule{"new key", 30, time.Hour}
+	limitRequests  = rule{"request", 6000, 10 * time.Minute} // of all programs of a space together
 	limitExport    = rule{"export", 10, time.Hour}
 )
 

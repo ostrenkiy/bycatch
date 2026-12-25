@@ -47,7 +47,7 @@ func TestLoopWaitsForAYes(t *testing.T) {
 			decisions := filepath.Join(next.Dir, "docs", "decisions.md")
 
 			ids := []string{loopNote(t, a, "First"), loopNote(t, a, "Second"), loopNote(t, a, "Third")}
-			if ask := loopStop(t, a, "sess-a", false); !strings.Contains(ask, "--send only prepares the item then") {
+			if ask := loopStop(t, a, "sess-a", false); !strings.Contains(ask, "in place of ID --send, which only prepares the item") {
 				t.Errorf("the end of the turn does not say to ask:\n%s", ask)
 			}
 			for _, id := range ids {

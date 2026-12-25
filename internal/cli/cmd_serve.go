@@ -9,6 +9,7 @@ import (
 	"github.com/ostrenkiy/bycatch/internal/brand"
 	"github.com/ostrenkiy/bycatch/internal/project"
 	"github.com/ostrenkiy/bycatch/internal/server"
+	"github.com/ostrenkiy/bycatch/internal/service"
 )
 
 func init() {
@@ -22,13 +23,16 @@ func init() {
 			f.String("data", "", "")
 			f.Bool("allow-query", false, "")
 			f.Bool("inbox", false, "")
+			f.String("accounts", "", "")
+			f.String("invite", "", "")
+			f.Bool("try", false, "")
 		},
 		Run: runServe,
 	})
 }
 
 const serveHelp = `usage: {cmd} serve [--addr HOST:PORT] [--token-file FILE] [--data DIR]
-       [--inbox] [--allow-query]
+       [--inbox] [--allow-query] | --accounts FILE | --invite NAME | --try
 
 Serves the tracker of every project over HTTP until interrupted.
 Clients set {env:SERVER} and {env:TOKEN}; {file} names none.
@@ -38,18 +42,18 @@ Clients set {env:SERVER} and {env:TOKEN}; {file} names none.
   --data DIR         the data directory (default: the same as local mode)
   --inbox            share the inbox of leftovers of every project as well
   --allow-query      also run query, which can exhaust the server's memory
+  --accounts FILE    a service for several people who sign in, with the settings
+                     in FILE; --invite NAME lets somebody in, and --try tests a
+                     new version on a COPY of DIR (docs/service.md)
 
 A key is TOKEN, or NAME: TOKEN [PROJECT ...] to say whose it is and which
 projects it opens (default: all). Keys also come from {env:SERVE_TOKENS},
 comma separated. With none, one is generated and printed once on stderr.
 
-When ready it prints "listening on http://HOST:PORT" (with --json one line,
-{"listening":"http://HOST:PORT"}). GET /healthz answers ok without a token.
-
-No TLS, and a client sends its token over plain http only to a loopback
-address: use https (a reverse proxy) or a tunnel to localhost. On loopback
-the server answers only to the Host header of that address, so a proxy has
-to send that one, not the name it was called by.
+When ready it prints "listening on http://HOST:PORT" (--json: {"listening":
+"http://HOST:PORT"}). GET /healthz answers ok without a token. No TLS: put it
+behind a reverse proxy or a tunnel, and have that send the Host header of the
+address it listens on, not the name it was called by.
 `
 
 func runServe(c *Context) error {
@@ -67,6 +71,15 @@ func runServe(c *Context) error {
 			return api.AsError(err).Hint("or name the directory for this server alone: %s", brand.Cmd("serve", "--data", "DIR"))
 		}
 		dataDir = dir
+	}
+
+	switch {
+	case c.Bool("try"):
+		return serveTry(c, dataDir)
+	case c.Str("invite") != "":
+		return serveInvite(c, dataDir, c.Str("invite"))
+	case c.Str("accounts") != "":
+		return serveAccounts(c, dataDir)
 	}
 
 	tokenFile := c.Str("token-file")
@@ -126,4 +139,71 @@ func runServe(c *Context) error {
 		return api.AsError(err)
 	}
 	return ready
+}
+
+// serveAccounts is serve for several people (package service).
+func serveAccounts(c *Context, dataDir string) error {
+	for _, other := range []struct {
+		name string
+		set  bool
+	}{{"--inbox", c.Bool("inbox")}, {"--allow-query", c.Bool("allow-query")}, {"--token-file", c.Str("token-file") != ""},
+		{project.EnvServeTokens, c.Env.Get(project.EnvServeTokens) != ""}, {project.EnvServeUpdateKey, c.Env.Get(project.EnvServeUpdateKey) != ""}} {
+		if other.set {
+			return api.Errorf(api.CodeUsage, "a server with accounts takes no %s", other.name).
+				Hint("each person gets their keys on the account page, and there is no tracker")
+		}
+	}
+	cfg, err := service.Load(c.Path(c.Str("accounts")))
+	if err != nil {
+		return err
+	}
+	var ready error
+	cfg.DataDir, cfg.ProgramsAddr, cfg.Clock = dataDir, c.Str("addr"), c.app.clock()
+	cfg.Ready = func(programs, people string) {
+		if c.JSON {
+			ready = c.PrintJSON(struct {
+				Listening string `json:"listening"`
+				People    string `json:"people"`
+			}{programs, people})
+		} else {
+			c.Printf("listening on %s\nand for people on %s\n", programs, people)
+		}
+		c.Flush()
+	}
+	cfg.Log = func(format string, args ...any) {
+		fmt.Fprintf(c.Stderr, "serve: "+format+"\n", args...)
+	}
+	if err := service.Run(c.Context(), cfg); err != nil {
+		return api.AsError(err)
+	}
+	return ready
+}
+
+func serveInvite(c *Context, dataDir, name string) error {
+	if err := service.Invite(c.Context(), dataDir, name); err != nil {
+		return api.AsError(err)
+	}
+	if c.JSON {
+		return c.PrintJSON(struct {
+			Invited string `json:"invited"`
+		}{name})
+	}
+	c.Printf("%s can sign in within 30 days\n", name)
+	return nil
+}
+
+func serveTry(c *Context, dataDir string) error {
+	if c.Str("data") == "" {
+		return api.Errorf(api.CodeUsage, "--try writes into the directory, so it takes no default").
+			Hint("copy the data directory first, then: %s", brand.Cmd("serve", "--try", "--data", "COPY"))
+	}
+	t, err := service.Try(c.Context(), dataDir)
+	if err != nil {
+		return api.AsError(err)
+	}
+	if c.JSON {
+		return c.PrintJSON(t)
+	}
+	c.Printf("everything opens: %d accounts, %d spaces, %d projects, %d notes\n", t.Accounts, t.Spaces, t.Projects, t.Notes)
+	return nil
 }

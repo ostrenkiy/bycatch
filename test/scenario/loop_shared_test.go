@@ -128,7 +128,11 @@ func TestAnAnswerOnAnotherMachineReachesTheSession(t *testing.T) {
 	if ask := loopStop(t, desk, "sess-d", false); ask != "" {
 		t.Errorf("the session it was answered in is asked:\n%s", ask)
 	}
-	ask := loopStop(t, cloud, "sess-c", false)
+	line := loopStopLine(t, cloud, "sess-c", false)
+	if !strings.Contains(line, `"Do we keep v1 until March?" has an answer.`) {
+		t.Errorf("the line that the person sees too: %q", line)
+	}
+	ask := cloud.Run("prime", "--mine").OK().Stdout
 	for _, says := range []string{id, "ana answered: \"Until April, then delete it\"", "go by it"} {
 		if !strings.Contains(ask, says) {
 			t.Errorf("the next turn does not say %q:\n%s", says, ask)
@@ -238,8 +242,8 @@ func TestASessionAboveItsRepositoryUsesTheSharedInbox(t *testing.T) {
 		t.Errorf("a session that noted nothing is asked:\n%s", ask)
 	}
 	cloud.Dir = clone
-	id := loopNote(t, cloud, "Rename the helper")
-	if ask := hook("stop"); !strings.Contains(ask, "In shop, below") || !strings.Contains(ask, id) {
+	loopNote(t, cloud, "Rename the helper")
+	if ask := hook("stop"); !strings.Contains(ask, "` in shop and") || !strings.Contains(ask, "Rename the helper") {
 		t.Errorf("the end of the turn above the repository: %q", ask)
 	}
 	if ask := hook("stop"); ask != "" {

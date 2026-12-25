@@ -28,11 +28,11 @@ matters. {{template "boundary" .}}.
 
 {{end}}## Sort before stopping
 
-{{if eq .Details "entry"}}The harness asks once, at the end of a turn, about what this session noted. Take the
-cheapest outcome that is honest:
+{{if eq .Details "entry"}}The harness asks once, at the end of a turn, about what this session noted
+(`{{.Name}} prime --mine`). Take the cheapest outcome that is honest:
 
-- `{{.Name}} sort ID --done` when doing it took less than writing it up.
-- `{{.Name}} sort ID --drop` when no later reader would miss it, as with status notes.
+- `{{.Name}} sort --done ID` when doing it took less than writing it up.
+- `{{.Name}} sort --drop ID` when no later reader would miss it, as with status notes.
 - `{{.Name}} sort ID --send --kind KIND --owner NAME` when it is worth keeping. The owner
   is the person who answers for it, usually whoever asked for the work. If the answer says
   what makes it safe there, do that with the work: until then it can get lost.
@@ -45,18 +45,18 @@ An item holds what its reader needs to act, and it and its change name each othe
 message to a person, name it by number and title: nobody knows the numbers by heart.
 {{- end}}
 
-{{else}}The harness asks once, at the end of a turn, what to do with its notes (`{{.Name}} sort`):
-- `{{.Name}} sort ID --done` when doing it took less than writing it up.
+{{else}}The harness asks once, at the end of a turn, to sort the notes (`{{.Name}} prime --mine`):
+- `{{.Name}} sort --done ID` when doing it took less than writing it up.
 - `{{.Name}} sort ID --send --kind KIND --owner NAME` if somebody would act or decide
   differently because of it. The owner is the person who answers for it. First search the
-  project's tools for what it is for, under two or three names: `{{.Name}} sort ID` finds
+  project's tools for what it is for, under 2 or 3 names: `{{.Name}} sort --show ID` finds
   similar words only. Add to what fits, or tie: `{{.Name}} sort ID --send --part-of PLACE`.
 {{- if eq .Details "quiet"}}
 - `{{.Name}} sort ID --under PLACE` if it could only help somebody who works on exactly
   this, and in doubt. It becomes one line under the larger item: an address or a document.
-- `{{.Name}} sort ID --drop` if its reader meets it elsewhere, or it was only a status.
+- `{{.Name}} sort --drop ID` if its reader meets it elsewhere, or it was only a status.
 {{- else}}
-- `{{.Name}} sort ID --drop` for a smaller detail, what is said elsewhere, or a status.
+- `{{.Name}} sort --drop ID` for a smaller detail, what is said elsewhere, or a status.
 {{- end}}
 
 Say in your reply what you dropped (`{{.Name}} sort --dropped`). What a person decided or
@@ -77,8 +77,8 @@ The kind decides the home, by {{if .Computer}}the project's rules or the user's 
 - fact: what the code does not say. In files, `{{.Name}} sort ID --send --to DOC` names it.
 {{if .Ask}}- question: only a person can settle it. It waits in the buffer; put it to them. Only
   their word takes it out: `{{.Name}} sort ID --answer TEXT --owner NAME`.
-- With `ask_first`, a send only prepares the item. Put it to the person by number and
-  title, and pass their word on: `{{.Name}} sort ID ID --yes --by NAME`, or `--no`.
+- With `ask_first`, a send only prepares the item, and the person says yes or no:
+  `{{.Name}} sort ID ID --yes --by NAME`, or `--no`.
 {{else if eq .Details "entry"}}- question: only a person can settle it. It waits in the buffer; put it to them. Only
   their word takes it out, "drop it" included: `{{.Name}} sort ID --answer TEXT
   --owner NAME` makes it a leftover again. The session that noted it can correct its kind
@@ -91,4 +91,4 @@ The kind decides the home, by {{if .Computer}}the project's rules or the user's 
 
 {{if eq .Details "entry"}}A problem, a lesson or a report is not a kind: `{{.Name}}` says what it becomes.
 `{{.Name}} sort` lists the buffer with reasons, and `{{.Name}} prime` prints the brief.{{else}}A problem, a lesson or a report is not a kind: `{{.Name}}` says what it becomes.
-`{{.Name}} groom` says how to groom, `{{.Name}} prime --overview` what comes now.{{end}}
+`{{.Name}} groom` says how to groom, `{{.Name}} prime --overview` what waits and how to ask.{{end}}

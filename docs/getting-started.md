@@ -85,15 +85,24 @@ Then try:
 > Look through this project for one thing worth fixing later. Note it with Bycatch, and do not fix it.
 
 - The agent runs `bycatch add` with a title and a reason.
-- When its turn ends, it is asked once to sort what it noted.
+- When its turn ends, it is asked once to sort what it noted. In Claude Code you see that as one line.
 - It does the item, sends it to the place you chose, or drops it. You are asked before `bycatch sort` runs,
   because that can put text where others read it. Codex may first say that the command was refused:
   its sandbox does not let it reach the inbox. Allow it to run outside the sandbox.
 - Whatever stays unsorted is on the list that your next session starts with.
 
 **Your agent files leftovers by itself and tells you.** To be asked first, run `bycatch init --ask-first
-task,idea`, or `all`. It then prepares them, lists them in its reply, and files what you say yes to. You can
-answer for several at once: "yes to 1 and 2, no to 3".
+task,idea`, or `all`. It then prepares them, lists them in its reply, and files what you say yes to.
+
+**You settle everything in the chat.** What waits for you comes up at the end of a reply, three at most, each with
+what the agent would do and why:
+
+> **◈ 2 wait for you**
+> 1. **Offer a dark theme?** Two users asked this week. I'd put it on the list, it is a day's work. (B-4)
+> 2. **Two buttons say the same.** I'd drop it: the form goes away next week. (B-7)
+
+Answer as you like: "yes", "yes to 1, drop 2", "1 later, and tell me more about 2". Ask "what waits for me?" to go
+through the rest. Once a day a session offers that by itself.
 
 After that there is nothing to remember: work as usual. To look yourself, run `bycatch sort` for the list
 with its reasons.
@@ -195,6 +204,31 @@ Until then the plugin does nothing in that repository.
 - **To take it out:** `claude plugin uninstall bycatch@bycatch`. Your notes stay.
 
 If a repository has the hooks of `bycatch init` as well, each hook runs twice. Use one of the two there.
+
+### The net beside the chat
+
+With the plugin, Claude Code shows what your sessions caught, in the terminal, the desktop app and VS Code. Above
+the prompt stands one line, such as `◆ 2 in the net · 1 waits for you`. **Go through them** beside it
+asks Claude to bring up what waits, a few at a time, here in the chat.
+
+If you would rather look and press, type `/net`: a panel beside the chat shows the net and your notes. It never opens by
+itself. One note is open, with its reason and its buttons; press another to open that one.
+
+| Button | What it does |
+| --- | --- |
+| **Yes**, **No** | answers what Claude prepared, as `bycatch sort ID --yes` or `--no` does |
+| **Send home** | sends the note to its home. Where only Claude can write, as in Linear, Claude gets a message to do it |
+| **Do now** | asks Claude to do it now |
+| **Drop** | takes it out. **Undo** brings it back |
+
+A question has a field for your answer. Nothing is sent or dropped until you press, and Claude hears with your next
+message what you settled.
+
+When the net is empty, the line is gone. **Hide the
+net** at the bottom of the panel, or `/net off`, hides both in all your projects, and `/net` brings them back.
+
+**In Codex, and wherever Claude Code cannot draw,** there is no panel. You get the same through the chat: the agent
+puts to you what needs your word, by number and title, and does what you answer. Ask "what waits for me?" to see it all.
 
 ## Without Homebrew or Scoop
 

@@ -314,6 +314,10 @@ func convDesignTable(t *testing.T) []convDesignRow {
 	return rows
 }
 
+// convUnlisted are the commands that the root help leaves out, because its one screen is full. They
+// are held to the table like the others.
+var convUnlisted = []string{"lookback", "login", "logout", "move"}
+
 // TestConvCommandsAreTheDesignTable compares what the binary offers with what the design
 // promises. DESIGN section 7: "Syntax: `bycatch <command> [arguments] [flags]`, flags
 // anywhere. Every command takes `--json` and `--help`", followed by the table of commands
@@ -329,8 +333,8 @@ func TestConvCommandsAreTheDesignTable(t *testing.T) {
 		promised = append(promised, row.command)
 	}
 	for _, name := range promised {
-		if !slices.Contains(listed, name) {
-			t.Errorf("DESIGN section 7 has a command %q that the root help does not list", name)
+		if slices.Contains(listed, name) == slices.Contains(convUnlisted, name) {
+			t.Errorf("DESIGN section 7 has a command %q: listed in the root help: %v, meant to be left out: %v", name, slices.Contains(listed, name), slices.Contains(convUnlisted, name))
 		}
 	}
 	for _, name := range listed {
@@ -341,7 +345,7 @@ func TestConvCommandsAreTheDesignTable(t *testing.T) {
 
 	// Each command's --help knows the flags its row gives it.
 	for _, row := range design {
-		if !slices.Contains(listed, row.command) {
+		if !slices.Contains(listed, row.command) && !slices.Contains(convUnlisted, row.command) {
 			continue
 		}
 		help := convHelp(t, a, row.command)

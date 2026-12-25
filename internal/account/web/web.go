@@ -37,6 +37,7 @@ import (
 
 	"github.com/ostrenkiy/bycatch/internal/account"
 	"github.com/ostrenkiy/bycatch/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/brand"
 	"github.com/ostrenkiy/bycatch/internal/clock"
 )
 
@@ -144,6 +145,10 @@ func New(o Options) (*Site, error) {
 	s := &Site{Options: o, origin: u.Scheme + "://" + u.Host, secure: u.Scheme == "https", limits: newLimiter(o.Clock)}
 
 	mux := http.NewServeMux()
+	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		_, _ = io.WriteString(w, "ok\n")
+	})
 	mux.HandleFunc("GET /{$}", s.home)
 	mux.HandleFunc("GET /style.css", asset("text/css; charset=utf-8", styleCSS))
 	mux.HandleFunc("GET /icon.svg", asset("image/svg+xml", iconSVG))
@@ -152,6 +157,11 @@ func New(o Options) (*Site, error) {
 	mux.HandleFunc("GET /connect", s.connect)
 	mux.HandleFunc("POST /connect", s.person(s.connectAnswer))
 	mux.HandleFunc("POST /connect/key", s.connectKey)
+	mux.HandleFunc("GET /connect/key", func(w http.ResponseWriter, r *http.Request) {
+		// By this a program sees that people sign in here, before it sends anybody.
+		w.Header().Set("Allow", http.MethodPost)
+		writeJSON(w, http.StatusMethodNotAllowed, api.Response{Error: api.Errorf(api.CodeUsage, `send {"code":"…","verifier":"…"} with POST`)})
+	})
 	mux.HandleFunc("POST /keys", s.person(s.makeKey))
 	mux.HandleFunc("POST /keys/{id}/remove", s.person(s.removeKey))
 	mux.HandleFunc("POST /export", s.person(s.export))
@@ -238,6 +248,9 @@ func (s *Site) Key(r *http.Request) (account.Key, error) {
 	}
 	k, err := s.Accounts.Key(r.Context(), token)
 	if err == nil {
+		if !s.allowAccount(r, limitRequests, k.Space) {
+			return account.Key{}, api.Errorf(api.CodeUnavailable, "your programs asked this server too often").Hint("wait ten minutes")
+		}
 		return k, nil
 	}
 	if e := api.AsError(err); e.Code != api.CodeUnauthorized {
@@ -248,6 +261,20 @@ func (s *Site) Key(r *http.Request) (account.Key, error) {
 	}
 	s.log(r, Event{What: RefusedKey})
 	return account.Key{}, err
+}
+
+// EndKey takes back the key that a request carries, for a computer that disconnects itself. Who
+// has a key may always end it.
+func (s *Site) EndKey(r *http.Request) error {
+	k, err := s.Key(r)
+	if err != nil {
+		return err
+	}
+	if err := s.Accounts.RemoveKey(r.Context(), k.Account, k.ID); err != nil {
+		return err
+	}
+	s.log(r, Event{What: DidRemoveKey, Account: k.Account, Key: k.ID})
+	return nil
 }
 
 // Person returns the account of the person who is signed in in the browser that sends a request.
@@ -363,7 +390,7 @@ func (s *Site) accountPage(w http.ResponseWriter, r *http.Request, status int, a
 		s.fail(w, r, acc.ID, err)
 		return
 	}
-	d := accountData{Account: acc, Usage: usage, Wrong: wrong}
+	d := accountData{Account: acc, Usage: usage, Wrong: wrong, Login: brand.Cmd("login", strings.TrimPrefix(s.origin, "https://"))}
 	now := s.Clock.Now()
 	for _, k := range keys {
 		d.Keys = append(d.Keys, keyRow{Key: k, Since: day(k.Created), Last: ago(now, k.Used)})
@@ -564,7 +591,7 @@ func (s *Site) connectKey(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.log(r, Event{What: DidConnect, Account: k.Account, Key: k.ID})
-	result, _ := json.Marshal(map[string]string{"key": key, "name": k.Name})
+	result, _ := json.Marshal(map[string]string{"key": key, "name": k.Name, "server": s.API})
 	writeJSON(w, http.StatusOK, api.Response{Result: result})
 }
 
@@ -641,6 +668,8 @@ func (s *Site) export(w http.ResponseWriter, r *http.Request, acc account.Accoun
 		s.fail(w, r, acc.ID, err)
 		return
 	}
+	// A slow line may take longer than a page may.
+	_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(15 * time.Minute))
 	w.Header().Set("Content-Type", "application/zip")
 	w.Header().Set("Content-Disposition", `attachment; filename="`+exportName+`"`)
 	z := zip.NewWriter(w)

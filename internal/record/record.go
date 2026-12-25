@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/ostrenkiy/bycatch/internal/project"
@@ -109,12 +110,56 @@ var added = regexp.MustCompile(`(?s)<system-reminder>.*?</system-reminder>|<arti
 // typed reports whether a message can be a person's: what a harness writes in their name opens with
 // a tag or in one of these ways.
 func typed(text string) bool {
-	for _, start := range []string{"<", "[Request interrupted", "Caveat: ", "This session is being continued from", "# AGENTS.md instructions", "Stop hook feedback"} {
+	return !strings.HasPrefix(text, "<") && !written(text)
+}
+
+// written reports whether a message opens as only a harness does.
+func written(text string) bool {
+	for _, start := range []string{"[Request interrupted", "Caveat: ", "This session is being continued from", "# AGENTS.md instructions", "Stop hook feedback"} {
 		if strings.HasPrefix(text, start) {
-			return false
+			return true
 		}
 	}
-	return true
+	return false
+}
+
+// entry is a line of a record, of either harness.
+type entry struct {
+	Type string    `json:"type"`
+	At   time.Time `json:"timestamp"`
+
+	// Claude Code
+	Meta      bool   `json:"isMeta"`
+	Sidechain bool   `json:"isSidechain"`
+	Compact   bool   `json:"isCompactSummary"`
+	Session   string `json:"sessionId"`
+	Dir       string `json:"cwd"`
+	Branch    string `json:"gitBranch"`
+	Message   struct {
+		Model   string          `json:"model"`
+		Content json.RawMessage `json:"content"`
+	} `json:"message"`
+	// What the person typed while the agent was working.
+	Attachment struct {
+		Type   string          `json:"type"`
+		Mode   string          `json:"commandMode"`
+		Prompt json.RawMessage `json:"prompt"`
+	} `json:"attachment"`
+
+	// Codex, which writes a message once for its screen and once as the model sees it
+	Payload struct {
+		Type    string          `json:"type"`
+		Message string          `json:"message"`
+		Role    string          `json:"role"`
+		Content json.RawMessage `json:"content"`
+		// Of the lines that say which session this is and where it works.
+		ID  string `json:"id"`
+		Dir string `json:"cwd"`
+		Git struct {
+			Branch string `json:"branch"`
+		} `json:"git"`
+		Source json.RawMessage `json:"source"`
+	} `json:"payload"`
 }
 
 // message reads one line of a record: whether it is the person's or the agent's, and its text, which
@@ -123,26 +168,7 @@ func message(line []byte) (person bool, text string) {
 	if !bytes.Contains(line, []byte(`"user"`)) && !bytes.Contains(line, []byte(`"assistant"`)) && !bytes.Contains(line, []byte(`_message"`)) {
 		return false, "" // most of a record, and the largest lines
 	}
-	var l struct {
-		Type string `json:"type"`
-
-		// Claude Code
-		Meta      bool `json:"isMeta"`
-		Sidechain bool `json:"isSidechain"`
-		Compact   bool `json:"isCompactSummary"`
-		Message   struct {
-			Model   string          `json:"model"`
-			Content json.RawMessage `json:"content"`
-		} `json:"message"`
-
-		// Codex, which writes a message once for its screen and once as the model sees it
-		Payload struct {
-			Type    string          `json:"type"`
-			Message string          `json:"message"`
-			Role    string          `json:"role"`
-			Content json.RawMessage `json:"content"`
-		} `json:"payload"`
-	}
+	var l entry
 	if json.Unmarshal(line, &l) != nil {
 		return false, ""
 	}
