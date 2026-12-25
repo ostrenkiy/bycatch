@@ -116,6 +116,16 @@ const (
 // Origins lists them.
 var Origins = []string{OriginLines, OriginFacts, OriginOff}
 
+// Which entries the comment on a change names, as `left_behind` of [links] says it.
+const (
+	LeftBehindOff        = "off"        // there is no such comment
+	LeftBehindRepository = "repository" // those in the files and the tracker of the repository
+	LeftBehindAll        = "all"        // those in any tool on the web too: who reads the changes reads it as well
+)
+
+// LeftBehinds lists them.
+var LeftBehinds = []string{LeftBehindOff, LeftBehindRepository, LeftBehindAll}
+
 // Defaults for a file that leaves a setting out. A file from before `details`, `changes`
 // and `origin` goes on as it was: the preset, which a new repository starts from, says "quiet",
 // "item" and "lines".
@@ -124,6 +134,7 @@ const (
 	DefaultAskAfter = 1
 	DefaultDetails  = DetailsEntry
 	DefaultChanges  = ChangesOff
+	DefaultLeft     = LeftBehindOff
 	DefaultOrigin   = OriginOff
 )
 
@@ -197,6 +208,11 @@ func (k Kind) NeedsDoneWhen() bool {
 	return false
 }
 
+// TellsReaders reports whether a comment on a change says what it left behind.
+func (r *Rules) TellsReaders() bool {
+	return r.LeftBehind == LeftBehindRepository || r.LeftBehind == LeftBehindAll
+}
+
 // Rules is a rules file, read and checked.
 type Rules struct {
 	File     string        // the path of the file
@@ -210,6 +226,8 @@ type Rules struct {
 	Details  string        // what becomes of a small detail: one of Details
 	Changes  string        // which changes name an item: one of Changes
 
+	LeftBehind string // which entries the comment on a change names: one of LeftBehinds
+
 	// OfferAfter is after how many items that went home a grooming is offered; 0 for never, as
 	// in a file that does not say it.
 	OfferAfter int
@@ -217,6 +235,12 @@ type Rules struct {
 	// Every is how long after a grooming the next one is prepared by a scheduled run; 0 for
 	// never. The schedule itself belongs to the agent app of one person (every.go).
 	Every time.Duration
+
+	// NightItems is how many items a night shift works on at most in one night, and NightTime how
+	// long; 0 for never. The schedule belongs to the agent app here too (night.go).
+	NightItems int
+	NightTime  time.Duration
+
 	Kinds []Kind // in the order of the file
 
 	instead map[string]string
@@ -250,12 +274,17 @@ type file struct {
 		Details string `toml:"details"`
 	} `toml:"weight"`
 	Links struct {
-		Changes string `toml:"changes"`
+		Changes    string `toml:"changes"`
+		LeftBehind string `toml:"left_behind"`
 	} `toml:"links"`
 	Groom struct {
 		OfferAfter int    `toml:"offer_after"`
 		Every      string `toml:"every"`
 	} `toml:"groom"`
+	Night struct {
+		Items   int  `toml:"items"`
+		Minutes *int `toml:"minutes"`
+	} `toml:"night"`
 	// Which keys a kind can have is said by the list of homes, so they are read one by one.
 	Kinds   map[string]map[string]toml.Primitive `toml:"kinds"`
 	Instead map[string]string                    `toml:"instead"`
@@ -333,6 +362,8 @@ func LoadPersonal(dir, root string) (*Rules, error) {
 		return nil, err
 	}
 	r.Root, r.Personal = root, true
+	// Others read the changes, so the project says it in its own file, and nobody for them.
+	r.LeftBehind = LeftBehindOff
 	return r, nil
 }
 
@@ -382,10 +413,10 @@ func Parse(text, name string) (*Rules, error) {
 			keys = append(keys[:5], fmt.Sprintf("%d more", n-5))
 		}
 		return nil, bad(shown, "has %s it does not know: %s", plural(n, "a key", "keys"), strings.Join(keys, ", ")).
-			Hint("a kind takes is, home, %s, needs, ask_first and lifetime; [buffer] takes age_limit, ask_after, ask_told, origin and show_fitting; [weight] takes details; [links] takes changes; [groom] takes offer_after and every", strings.Join(settingKeys, ", "))
+			Hint("a kind takes is, home, %s, needs, ask_first and lifetime; [buffer] takes age_limit, ask_after, ask_told, origin and show_fitting; [weight] takes details; [links] takes changes and left_behind; [groom] takes offer_after and every; [night] takes items and minutes", strings.Join(settingKeys, ", "))
 	}
 
-	r := &Rules{File: name, AgeLimit: DefaultAgeLimit, AskAfter: DefaultAskAfter, AskTold: f.Buffer.AskTold, ShowFit: f.Buffer.ShowFit, Origin: DefaultOrigin, Details: DefaultDetails, Changes: DefaultChanges, instead: map[string]string{}}
+	r := &Rules{File: name, AgeLimit: DefaultAgeLimit, AskAfter: DefaultAskAfter, AskTold: f.Buffer.AskTold, ShowFit: f.Buffer.ShowFit, Origin: DefaultOrigin, Details: DefaultDetails, Changes: DefaultChanges, LeftBehind: DefaultLeft, instead: map[string]string{}}
 	if s := strings.TrimSpace(f.Buffer.AgeLimit); s != "" {
 		d, err := project.ParseDuration(s)
 		if err != nil || d < time.Minute {
@@ -410,6 +441,7 @@ func Parse(text, name string) (*Rules, error) {
 		{"buffer", "origin", f.Buffer.Origin, OriginLines, Origins, &r.Origin},
 		{"weight", "details", f.Weight.Details, DetailsQuiet, Details, &r.Details},
 		{"links", "changes", f.Links.Changes, ChangesItem, Changes, &r.Changes},
+		{"links", "left_behind", f.Links.LeftBehind, LeftBehindRepository, LeftBehinds, &r.LeftBehind},
 	} {
 		if !md.IsDefined(one.table, one.key) {
 			continue
@@ -433,6 +465,14 @@ func Parse(text, name string) (*Rules, error) {
 		}
 		r.Every = every
 	}
+	minutes := DefaultNightMinutes
+	if f.Night.Minutes != nil {
+		minutes = *f.Night.Minutes
+	}
+	if why := CheckNight(f.Night.Items, minutes); why != "" {
+		return nil, bad(shown, "says under [night] that %s", why).Hint("write it as items = %d and minutes = %d; items = 0 is off", MostNightItems, DefaultNightMinutes)
+	}
+	r.NightItems, r.NightTime = f.Night.Items, time.Duration(minutes)*time.Minute
 
 	// The kinds in the order of the file, which is the order they are listed in.
 	var names []string

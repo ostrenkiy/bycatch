@@ -1,9 +1,16 @@
 # How Bycatch looks
 
-![A net sways in dark water. Small things sink into it and turn orange where they are caught](header.webp)
+![A net in dark water catches ten small things, and they turn orange. Three stay and join a list, the others fall through as empty outlines. The list gets long, and the net hangs heavy. After the words “Yes to all but 3” most of the list drops out, what matters goes home, and the net springs back](header.webp)
 
 **The net moves.** That is the picture people remember, so it comes first wherever there is room for it. Things
 sink, the net catches them and gives under them, and it springs back when they go home.
+
+**The net sorts what it caught.** What matters turns from orange to kelp and stays or goes home. What nobody would miss
+falls through as an empty outline.
+
+**The net gets clean, too.** What is on the list already is kelp, because orange only marks what was caught just now. A
+long list makes the net hang heavy. What an agent proposes to clear out opens up. Nothing drops before a person said
+yes: then it falls as an empty outline, and the net rises.
 
 ![Four meshes: empty, caught in orange, waiting for you, and gone home](states.png)
 

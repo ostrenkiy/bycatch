@@ -66,9 +66,8 @@ Alone it lists them; B B, or --show B B, shows those in full. How one leaves:
   --to DOC         the file a fact goes to       --date DAY     default: today
   --part-of X      the larger item it belongs to; each then names the other
 
-A question waits for a person. Only their word takes it out. The session that
-noted it can correct its kind until the end of a turn lists it, for ten minutes
-at most.
+A question waits for a person. Only their word takes it out. Its session can
+fix the kind until a turn lists it, 10 minutes at most.
 `
 
 // sortWays are the flags that say how an item leaves the buffer; one of them at most.
@@ -283,7 +282,7 @@ func runSort(c *Context) error {
 		return api.Errorf(api.CodeConflict, "%s is not recorded yet, because this session had not read what its entry has to say", res.Item.Ref).
 			Hint("compare the entry with the text above and correct it, then record it again: %s", res.Handoff.Record)
 	}
-	c.printResult(l, res, sortResultText(res, c.Has("answer"), c.Has("kind") && len(ways) == 0, c.Bool("undo")))
+	c.printResult(l, res, sortResultText(res, c.Has("answer"), c.Has("kind") && len(ways) == 0, c.Bool("undo"))+sortChangeText(c, l, res))
 	return nil
 }
 

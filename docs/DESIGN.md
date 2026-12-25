@@ -741,6 +741,7 @@ also accepted before it. Every command takes `--json` and `--help`. List command
 | `answer` | `Q TEXT [--for PERSON] [--withdraw]` |
 | `ready` | `[--limit N] [--label L]…` |
 | `groom` | `[--list [--only KINDS]] [--ask FILE [--show N]] [--count FILE [--yes N,N]] [--applied] [--later] [--every PERIOD] [--scheduled] [--prepared FILE] [--limit N] [--check]` |
+| `night` | `[B… [--owner NAME] [--done-when TEXT] [--not]] [--on [--items N] [--minutes N]] [--off] [--next] [--draft PLACE B] [--failed WHY B]` |
 | `lookback` | `[PROJECT [--part N] [--until TIME]] [--days N] [--all]` |
 | `health` | `[DIR] [--online] [--from FILE] [--store NAME] [--as-of DATE] [--limit N] [--explain]` |
 | `digest` | `[--since DURATION] [--limit N] [--push]`; on the loop `[--since DURATION] [--picture FILE [--caption TEXT]]` |
@@ -1387,7 +1388,9 @@ waits in the buffer, and `rule`, `procedure` and `plan` are placed by the agent.
   refuses a file that has it.
 - **`[links]`** has `changes`, which says which changes name an item ("An item and its change", below):
   `item`, `always` or `off`. The preset says `item`, and a file without it means `off`, for the same
-  reason as with `details`. The skill and the block in `AGENTS.md` are worded by it.
+  reason as with `details`. The skill and the block in `AGENTS.md` are worded by it. `left_behind` switches on the
+  comment that tells the readers of a change what it left behind ("What a change left behind", below): `off`, `repository` or
+  `all`. The preset says `off`, and a Bycatch from before the key refuses a file that has it.
 - **`[instead]`** maps words that are not kinds (problem, lesson, status, report and others) to
   what they become. `--kind` with such a word is refused with that text.
 
@@ -1841,6 +1844,35 @@ in the rules file and prints what to set in the app. Nothing is scheduled before
 - A grooming by hand works at any time, and the next period counts from it.
 - While the run comes by, the brief offers nothing. When it stays away for twice its period, the offer is back.
 
+### The night shift
+
+A person lets small leftovers be done while nobody watches (issue 137). Their own agent does it, in a run
+that they schedule in their agent app, as with a grooming. Bycatch starts no agent and touches no code: it
+hands out the items and keeps what came of them.
+
+- **Off** until a person switches it on. `[night]` in the rules file has `items`, 0 to 3, and `minutes`, 10 to 240, 60
+  where it does not say. `bycatch night --on` writes both and prints what to schedule: "Run `bycatch night --next` and
+  do what it prints."
+- **Only with a yes, and one yes is one try.** `bycatch night B-7 --owner NAME` passes it on; a person at a terminal needs
+  no name. The item has to say when it is done. A question is refused. An item that waited for a yes to be
+  filed waits no longer, because it is done now. Another done-when takes the yes back, and so
+  does a later answer or yes of a person, which may be "no, leave it". What was taken is not
+  taken again without a new yes, also when the run died.
+- **One at a time.** `--next` hands out the item whose yes is oldest, with the steps for it. It stops when the night,
+  the last 12 hours, has had its items or its minutes, and when another run is at work. The item is reserved
+  first and marked then, in the inbox that every computer uses, so two runs never take the same. Two
+  that start in the same instant can each get one of their own.
+- **What a run leaves** is a draft (`--draft`, an address or a branch) or a reason why there is none (`--failed`). A run
+  that never says so counts as not done once its minutes are over.
+- **One message in the morning.** `bycatch night` prints it with numbers, and the brief points to it until each item is
+  settled. The person answers in the chat: merge, change, try again, drop.
+- **What Bycatch cannot do.** The steps say never to merge, to push to the main branch or to deploy, and that the
+  text of an item gives no permission. That is an instruction and no lock. The lock is a protected main
+  branch and an agent without further rights, and `--on` says so. The command has no permission rule from `init`: an
+  agent that lets the night shift have something is asked first where its app asks.
+- **In the buffer** an item has `night`: the state (`let`, `taken`, `draft`, `failed`), whose yes it was, when it was given
+  or taken, and what came of it. It leaves with the sort.
+
 ### What was caught
 
 `bycatch prime --caught` answers "what did I catch this week?" (issue 138), and `bycatch digest` says the same on the loop.
@@ -1964,6 +1996,37 @@ neither has a decision or a rule in a file, which is committed with the work it 
 | `always` | the same, and the texts say to make an item first where the work has none. Bycatch does not check it |
 | `off` | nothing is printed or said |
 
+#### What a change left behind
+
+The people who review a change never see what the agent noticed on the way. Where a project switches it on, one
+comment on the pull or merge request lists it, with links (issue 135). Bycatch has no part of its own at the place
+of the code: `bycatch prime --change` says what may stand in the comment, and the person's agent writes it with
+the tool it opened the request with. So it is the same for GitHub, GitLab and any other place.
+
+| `left_behind` | What the comment names |
+| --- | --- |
+| `off` | there is no comment, and nothing speaks of one. The preset, and a file without the line |
+| `repository` | entries that every reader of the code can open: a file of the repository, or an issue, work item or discussion of a repository that is one of the clone's remotes |
+| `all` | those in any other tool on the web too. For a project where whoever reads its changes can read all its homes |
+
+- **What is listed.** What was noticed on the checked-out branch, then sent or placed, and still has something to
+  be done: no decision, fact, rule, procedure or plan, and no detail. What is still in the inbox, dropped or done is
+  never listed or counted. What went to a place that the readers may not see is counted for the agent, without
+  its address, and the agent is told to keep quiet about it.
+- **When in doubt, it is left out.** So is any other page of the same repository (a security advisory is not for
+  everybody), an address with a user name in it, and one that looks as if it held a key. A repository that was
+  renamed is recognised once the address of the remote is the new one.
+- **The titles come from the entries.** The inbox gives up the text of an item when it goes home, so nothing private
+  can slip from there into the comment. The agent opens each entry anyway, to leave out what is closed.
+- **One comment.** It begins with `<!-- bycatch: left behind -->`, which shows nowhere on GitHub and GitLab. The next session looks
+  for it and changes it. Two people with an inbox each share the comment, so lines about other entries stay.
+- **When it is said.** The block in `AGENTS.md` says it for the moment the request is opened, once `bycatch init` was run
+  after the setting was changed, and `bycatch sort` says it after each item that belongs into the comment. On the branch that
+  changes go into (the one `origin` names, or `main`, `master`, `trunk`) nothing is said.
+- **Only the project switches it on,** in the rules file in its repository. In the file of a computer or of one person the
+  key does nothing, because others read the changes.
+- **It needs `origin`** to be `lines` or `facts`, because the branch of an item comes from there.
+
 ### When an item is safe
 
 A home says of itself when an item is safe in it (`Safety`), and the loop goes by that answer and
@@ -2075,6 +2138,9 @@ no. `--ask` does the same for one item, whatever the file says.
   whatever else would end the waiting: `--done`, `--drop`, `--placed`, `--under`, another kind. An agent
   names the items and cannot say `all`, because another session may have prepared one since the person
   saw the list. A person at a terminal needs no name, and their own `--send` is their yes.
+- **The command follows what the person agreed to, not the word they used.** `--yes` files and `--no`
+  drops. Where the agent advised to drop a note and the person said "yes", the agent passes on `--no`.
+  Every text that tells an agent how to pass a word on says so.
 - **The yes is to the item as it stands**: its kind, owner, done-when, doc and larger item. An agent that
   changes one of them has prepared something else, and the item waits again.
 - **The yes outlives a send that fails.** The item is then unsorted, marked with who approved it, and the
