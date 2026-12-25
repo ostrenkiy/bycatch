@@ -254,6 +254,11 @@ func loopLeft(it buffer.Item) string {
 			return "dropped, " + readPlain(it.Pointer)
 		}
 		return it.Outcome
+	case buffer.Done:
+		if proof := loop.Proof(it); proof != "" {
+			return "done, solved: " + readPlain(proof)
+		}
+		return it.Outcome
 	default:
 		return it.Outcome
 	}

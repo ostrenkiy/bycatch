@@ -12,6 +12,10 @@ the same notes and counts the others as `asleep`; add `--all` for every one.
 
 When 20 or more notes sleep, your agent tells you once in a while that you can say "clean up".
 
+**You are no longer asked about what is solved already.** An agent may close a note that waits for your yes, if it names what solved it: a commit, a file or
+an address. It names each one to you, "what waits for me?" lists what was closed this way in the last seven days, and `bycatch sort ID --undo` brings one back.
+Questions still need your answer.
+
 - **Bycatch is a plugin for Codex too.** `codex plugin marketplace add ostrenkiy/homebrew-tap`, then `codex plugin add
   bycatch@bycatch`. It has the skill and the hooks, and your agent offers to fetch the program if it is not there. Codex
   asks you to trust the hooks first, and says what each one does. The [guide](https://github.com/ostrenkiy/homebrew-tap/blob/main/GETTING-STARTED.md#the-plugin-for-codex) has the steps.
