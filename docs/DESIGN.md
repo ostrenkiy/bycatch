@@ -141,8 +141,9 @@ common directory, so that all worktrees of a repository are one, or the project 
 directory outside git. The identity is read from the file system, never by running git; a
 worktree's `.git` file is followed only if the git directory it names lies directly in
 `<common>/worktrees/` of the common directory its `commondir` names (judged by real paths)
-and its `gitdir` file points back. A repository that its own first command put there is also in `first-use`
-beside it: that counts for a store on this computer, and not for an inbox on a server, which takes a person's word.
+and its `gitdir` file points back. A repository that a person put there is also in `let-in`
+beside it. A first command puts its own there without a word: that counts for a store on this computer, and not for an
+inbox on a server. Versions up to v0.5.1 kept no difference, so what they let in is asked about once.
 
 A path does not say which repository is there, so attaching also marks the repository: a
 random id in the file `bycatch-id` of its git common directory, which no clone brings along. The
@@ -198,6 +199,8 @@ every session, so it says who the person is and not which repository may use the
   `origin` in its git configuration, and every address of that remote has to be on the list. Addresses are
   compared as host and path, whichever way the repository was cloned; one that could be read in two ways
   matches nothing. `HOST/OWNER/*` stands for everything below that owner, and a whole host cannot be listed.
+  The address comes from `.git/config`, which an archive can bring along made up, so the list is for a machine
+  whose repositories its owner chose, and not for a person's own computer.
   `ADDRESS=PROJECT` ties it to one project, since the name in the project file can be changed by whoever proposes a change to
   the repository; without it a listed repository may use any project that the key opens.
   The list says nothing about a local store.
@@ -1331,9 +1334,13 @@ section 9, all files or none are changed, a linked file stays a link, and `--rem
   so the name stays when the repository moves or changes its address; a new repository at an old path does not get
   it. Then the address of `origin` makes the name, so that copies on several computers meet on a server. Then the path, with
   a random text of this computer in it. A folder without Git has no inbox and the hooks are silent there.
-- **A second repository with the same address is asked about** as long as the first is there: an archive brings `.git/config`
+- **A second repository with the same address is asked about,** also when the first is gone or was taken out, and also at its very path (its mark tells), since the notes are still there: an archive brings `.git/config`
   along, and so an address that is not its own. `setup --here` lets it in, `--here --apart` gives it another inbox. What this cannot see is a computer
-  that never had a repository of the address, with a server that knows it; with a server, section 2 asks anyway.
+  that never had a repository of the address, with a server that knows it. So with a server, or an account, section 2 holds for these
+  repositories too: each takes a person's yes, and its first note is none (`KeepInbox`). Before that nothing is read from the server.
+- **A repository that was taken out stays out** (`setup --here --remove`): `.taken-out` in the data directory keeps the word until
+  `setup --here` or `init`, because its next note would bring it in again. It goes by path and by mark, so it holds after a move,
+  and with a project file too.
 - **Rules of one's own go no further than one's own repositories.** Tasks and ideas are asked about before they leave the
   computer unless the person says otherwise, and an issue is made only where the person has write access.
 - **A hook acts once.** The user's settings, a repository's and a plugin can each hold the hooks, and a harness

@@ -19,6 +19,10 @@ GitHub, nothing in your files has to change, but Claude Code or Codex may ask be
 
 - Repositories that were set up with `bycatch init` keep their files and their choices. Nothing in them has to change.
 - `bycatch setup --remove` takes everything out again, and the program too if the installer put it there. Notes stay.
+- If your inbox is on a server or in an account, each repository still needs your yes once on each computer. Your agent
+  asks. Until then its notes wait on the computer, and it shows nothing from the server. After this update that goes for
+  repositories you already use as well, once.
+- `bycatch setup --here --remove` takes one repository off its inbox, and it stays off until you say otherwise.
 - **Ask your agent "Is Bycatch working?"** The new `bycatch check` looks at the program, Claude Code and Codex, the
   inbox or your server, and each place your items go to. The first line is the answer, every problem has one next
   step, and it says what it can't see. `bycatch check --report` prints a text for a bug report with nothing private in it.
@@ -42,6 +46,8 @@ GitHub, nothing in your files has to change, but Claude Code or Codex may ask be
   after that, and update Bycatch on every computer first.
 - A server of your own can wait for your yes before it installs a new version: `bycatch-update --install --approve`,
   and then `bycatch-update --to VERSION SHA256` for exactly the download that you looked at.
+- A server that updates itself notes every update that fails in the project of `--report-to`; before, only the first note
+  arrived. For that, install the new `server-update.sh` once: a server does not renew it by itself.
 - **The night shift does small things while you sleep.** Tell your agent "do 3 and 5 tonight", and in the morning one
   message says which drafts wait for you and what did not work. It is off until you switch it on
   (`bycatch night --on`), takes only what you let it have, at most three items a night, and is told never to merge.

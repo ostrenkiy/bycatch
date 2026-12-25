@@ -11,7 +11,11 @@ ostrenkiy chose on 2026-12-25 to have one line with one question, and to set up 
   leaves tasks open too, so nobody has to know the answer on the first day.
 - **Tasks and ideas wait for a yes before they leave the computer.** The choice is made once for every repository, also for
   those of other people, so a mistake would be seen by others.
-- **Each yes of issue 143 stays.** With a server a repository is still let in once on each computer.
+- **Each yes of issue 143 stays.** With a server or an account a repository is still let in once on each computer, whether
+  it has files of ours or not. An address proves nothing about whose a repository is, and one question less is not worth a note
+  that leaks. Without a server nothing is asked. A lighter way, to ask only where the server has the inbox already, was
+  put off. Versions up to v0.5.1 did not keep whether a person had said yes, so after the update each repository is asked
+  about once more: one question more is better than taking an unasked yes for one.
 - **The install line lies in the public tap** until bycatch.ai has a page. It carries the checksums of its version, so a changed
   download is not installed. It needs no administrator.
 - **The program goes with `--remove` only if the line installed it.** Homebrew and Scoop take out what is theirs.
