@@ -5,6 +5,11 @@ has to be there before the version is tagged.
 
 ## Unreleased
 
+- **An idea that your agent only mentions no longer gets lost.** Once in a session, and again after four hours,
+  tq asks the agent what it told you and did not note. Such ideas then wait for your yes or no, with the agent's
+  advice, "keep" or "leave out". New projects have it. For others, add `ask_told = true` under `[buffer]` in
+  `.tq.rules.toml`, after tq is updated on every computer: an older one refuses a file with this line.
+
 ## v0.4.0 (2026-12-25)
 
 **Copy your inbox before you update.** This version changes how the inbox is stored, and an older tq cannot

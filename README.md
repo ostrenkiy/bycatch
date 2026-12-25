@@ -19,6 +19,9 @@ reaches the network only where a kind goes to GitHub, and then through your own 
    reason; tq adds the date. A small detail gets no entry of its own: it becomes one line under
    the larger item it belongs to. What was dropped can be brought back for 14 days.
    When a change settles an item later, tq says how the two name each other, such as `Closes #12`.
+   Once in a session, and again when it goes on for hours, the hook also asks what the agent only
+   told you: ideas in a reply or on a page. They then wait in tq for your yes or no, with the
+   agent's advice.
 3. **Brief.** The next session starts with a list of what is still unsorted, and how old it is.
 
 Every item has a kind, and every kind has a **home** that a person chose:
