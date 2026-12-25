@@ -731,7 +731,8 @@ covered. In serve mode there is no such check; the token is the gate.
 that `BYCATCH_SERVER` points at such a server. A task that goes to GitHub or to another tracker is put there by your
 agent, with its own tools and your permission.
 
-**One program is started, and only by you.** Signing in to a server opens your browser. Nothing else in Bycatch starts a
+**Two commands start a program.** Signing in to a server opens your browser, and `bycatch check` asks the installed Bycatch for its
+version. Nothing else in Bycatch starts a
 process, and a test checks it. The rules file is committed and may come from a repository you do not control: it is
 read strictly, and a path in it cannot leave the repository.
 

@@ -114,9 +114,9 @@ Say "clean up our task list". Your agent reads it and sends one message: how man
 at most seven numbered changes with the reason and what gets lost. Answer as you like: "yes to all but 3", "show 2",
 "yes, but keep the one about French". Nothing changes before your yes, and "take back 1" undoes a change later.
 
-Bycatch offers this by itself after 20 new entries. If your list is long from the start, a session offers it right away. For a
-list in GitHub, Linear or another tool your agent counts the open tasks itself, once, and speaks up from 20. "Clean up this project every week" has the message prepared for
-you; `bycatch groom --help` says how.
+Bycatch offers this by itself after 20 new entries. If your list is long from the start, a session offers it right away. For
+a list in GitHub, Linear or another tool your agent counts the open tasks itself, once, and speaks up from 20. "Clean up this
+project every week" has the message prepared for you; `bycatch groom --help` says how.
 
 ## If Bycatch made your GitHub issues until now
 
@@ -197,6 +197,12 @@ A server for several computers goes on working with both; how to move it is
    called `tq` there if you used Bycatch under that name.
 
 ## When something is off
+
+Ask your agent: "Is Bycatch working?" It runs `bycatch check`, and so can you, in the project in question. The
+first line is the answer. Below it stand the program, Claude Code and Codex, the inbox and each place your
+items go to, with one next step wherever something is wrong. It changes nothing. It also names what only you or your
+agent can see, such as GitHub or Linear, or whether you trusted the hooks in Codex. `bycatch check --report` prints
+a short text for a bug report, without names, paths, addresses or notes.
 
 - **`bycatch` is not found.** Open a new terminal. If that does not help, look at what the installation said
   in its last lines.
