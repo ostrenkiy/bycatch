@@ -5,6 +5,14 @@ its notes from here: the section has to be there before the version is tagged.
 
 ## Unreleased
 
+- **A note remembers where it came from.** `bycatch sort B-7` shows the branch, the files, and a few lines of the chat
+  and the code from the moment it was noted, also when the conversation is long gone. The task or decision it
+  becomes says the branch and the files in one line. What looks like a password or a key is left out. With a server of
+  your own, the lines go there too. New projects have it. For others, add `origin = "lines"` under `[buffer]` in
+  `.bycatch.rules.toml`, after Bycatch is updated on every computer; `origin = "facts"` leaves the lines out.
+- **This version changes how the inbox is stored.** Copy it before you update, and update a server of your own first:
+  the [guide](https://github.com/ostrenkiy/homebrew-tap/blob/main/GETTING-STARTED.md#update) says how. Older versions go on working with a newer server.
+
 ## v0.5.0 (2026-12-25)
 
 **tq is now called Bycatch**, and what you type is `bycatch`. Your notes and choices stay. It is a new program
@@ -21,13 +29,6 @@ The inbox is stored as in v0.4.0. A server of your own goes on working with both
 
 What else is new:
 
-- **A note remembers where it came from.** `bycatch sort B-7` shows the branch, the files, and a few lines of the chat
-  and the code from the moment it was noted, also when the conversation is long gone. The task or decision it
-  becomes says the branch and the files in one line. What looks like a password or a key is left out. With a server of
-  your own, the lines go there too. New projects have it. For others, add `origin = "lines"` under `[buffer]` in
-  `.bycatch.rules.toml`, after Bycatch is updated on every computer; `origin = "facts"` leaves the lines out.
-- **This version changes how the inbox is stored.** Copy it before you update, and update a server of your own first:
-  the [guide](docs/getting-started.md#update) says how. Older versions go on working with a newer server.
 - **An idea that your agent only mentions no longer gets lost.** Once in a session, and again after four hours,
   Bycatch asks the agent what it told you and did not note. Such ideas then wait for your yes or no, with the
   agent's advice, "keep" or "leave out". New projects have it. For others, add `ask_told = true` under `[buffer]` in
