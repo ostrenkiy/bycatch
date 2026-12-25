@@ -92,20 +92,20 @@ func TestANightHasItsLimits(t *testing.T) {
 	}
 	_, err := w.agent().Let(ctx, a.ID, "ana", "")
 	fails(t, err, api.CodeConflict, "is working on")
-	_, err = w.agent().NightSaid(ctx, b.ID, buffer.NightDraft, "night/b-2")
+	_, err = w.agent().NightSaid(ctx, b.ID, buffer.NightDraft, "night/b-2", "")
 	fails(t, err, api.CodeConflict, "no night shift has taken")
-	_, err = w.agent().NightSaid(ctx, a.ID, buffer.NightDraft, "I did it")
+	_, err = w.agent().NightSaid(ctx, a.ID, buffer.NightDraft, "I did it", "")
 	fails(t, err, api.CodeUsage, "no place where a draft can be")
 
 	w.now = testNow.Add(20 * time.Minute)
-	res, err := w.agent().NightSaid(ctx, a.ID, buffer.NightDraft, "https://example.com/1")
+	res, err := w.agent().NightSaid(ctx, a.ID, buffer.NightDraft, "https://example.com/1", "")
 	if err != nil || res.Item.Night != (buffer.Night{State: buffer.NightDraft, By: "ana", At: testNow, Note: "https://example.com/1"}) {
 		t.Errorf("%+v, %v", res.Item.Night, err)
 	}
 	if turn = w.next("n1"); turn.Item == nil || turn.Item.ID != b.ID || turn.No != 2 || !turn.Until.Equal(testNow.Add(time.Hour)) {
 		t.Fatalf("the second: %+v", turn)
 	}
-	if _, err = w.agent().NightSaid(ctx, b.ID, buffer.NightFailed, "the tests need a key"); err != nil {
+	if _, err = w.agent().NightSaid(ctx, b.ID, buffer.NightFailed, "the tests need a key", ""); err != nil {
 		t.Fatal(err)
 	}
 	if turn = w.next("n1"); turn.Item != nil || !turn.Began || !strings.Contains(turn.Stop, "2 items, and that is the limit") {

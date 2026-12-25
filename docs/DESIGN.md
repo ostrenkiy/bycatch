@@ -741,7 +741,7 @@ also accepted before it. Every command takes `--json` and `--help`. List command
 | `answer` | `Q TEXT [--for PERSON] [--withdraw]` |
 | `ready` | `[--limit N] [--label L]…` |
 | `groom` | `[--list [--only KINDS]] [--ask FILE [--show N]] [--count FILE [--yes N,N]] [--applied] [--later] [--every PERIOD] [--scheduled] [--prepared FILE] [--limit N] [--check]` |
-| `night` | `[B… [--owner NAME] [--done-when TEXT] [--not]] [--on [--items N] [--minutes N]] [--off] [--next] [--draft PLACE B] [--failed WHY B]` |
+| `night` | `[B… [--owner NAME] [--done-when TEXT] [--not]] [--on [--items N] [--minutes N]] [--off] [--next] [--draft PLACE B [--says TEXT]] [--failed WHY B]` |
 | `lookback` | `[PROJECT [--part N] [--until TIME]] [--days N] [--all]` |
 | `health` | `[DIR] [--online] [--from FILE] [--store NAME] [--as-of DATE] [--limit N] [--explain]` |
 | `digest` | `[--since DURATION] [--limit N] [--push]`; on the loop `[--since DURATION] [--picture FILE [--caption TEXT]]` |
@@ -1862,10 +1862,14 @@ hands out the items and keeps what came of them.
   the last 12 hours, has had its items or its minutes, and when another run is at work. The item is reserved
   first and marked then, in the inbox that every computer uses, so two runs never take the same. Two
   that start in the same instant can each get one of their own.
-- **What a run leaves** is a draft (`--draft`, an address or a branch) or a reason why there is none (`--failed`). A run
+- **No promise.** Bycatch cannot see whether a run is scheduled. So it says so to an agent that passes a yes on, and tells
+  it to promise nothing for tonight.
+- **What a run leaves** is a draft (`--draft`, an address or a branch, and with `--says` what it does and how that was
+  checked, both in `night_note`) or a reason why there is none (`--failed`). A run
   that never says so counts as not done once its minutes are over.
 - **One message in the morning.** `bycatch night` prints it with numbers, and the brief points to it until each item is
-  settled. The person answers in the chat: merge, change, try again, drop.
+  settled. The person answers in the chat: merge, change, try again, drop. What they
+  decide for another try goes into the done-when, because the next run knows nothing else of it.
 - **What Bycatch cannot do.** The steps say never to merge, to push to the main branch or to deploy, and that the
   text of an item gives no permission. That is an instruction and no lock. The lock is a protected main
   branch and an agent without further rights, and `--on` says so. The command has no permission rule from `init`: an
