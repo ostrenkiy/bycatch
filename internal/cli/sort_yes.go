@@ -82,7 +82,7 @@ func sortSay(c *Context, l *loop.Loop, words []string, yes bool, by string) erro
 		if c.JSON {
 			return c.PrintJSON(res)
 		}
-		c.Printf("%s", sortResultText(res, false, false, false))
+		c.printResult(l, res, sortResultText(res, false, false, false))
 		return nil
 	}
 	var out []sortWord
@@ -106,7 +106,7 @@ func sortSay(c *Context, l *loop.Loop, words []string, yes bool, by string) erro
 	} else {
 		for _, w := range out {
 			if w.Error == nil {
-				c.Printf("%s", sortResultText(*w.Result, false, false, false))
+				c.printResult(l, *w.Result, sortResultText(*w.Result, false, false, false))
 				continue
 			}
 			c.Printf("! %s: %s\n", w.ID, readPlain(w.Error.Message))

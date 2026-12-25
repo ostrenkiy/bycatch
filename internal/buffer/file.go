@@ -57,15 +57,17 @@ var SchemaVersion = layout.Version()
 
 // layout makes the store package open the buffer's file with the settings of the
 // project's store: write-ahead logging, the busy timeout, an immediate lock for a write.
-var layout = store.File{Schema: schema, Upgrades: upgrades, Noun: "buffer", Fresh: "to start with an empty buffer"}
+var layout = store.File{Schema: schema, Upgrades: upgrades, Noun: "buffer", Fresh: "to start with an empty buffer",
+	Copies: 3, Durable: true}
 
 // file is the buffer in a SQLite file. It opens the file when a call first needs it,
 // and only Add creates it.
 type file struct {
 	path string
 
-	mu sync.Mutex
-	st *store.Store
+	mu     sync.Mutex
+	st     *store.Store
+	copied string // where the copy from before an upgrade is, until Copied was asked
 }
 
 // Open returns the buffer kept in the file at path. Nothing is read or written yet: the
@@ -88,8 +90,18 @@ func (b *file) db(ctx context.Context, create bool) (*store.Store, error) {
 	if err != nil {
 		return nil, err
 	}
-	b.st = st
+	b.st, b.copied = st, st.Copied()
 	return st, nil
+}
+
+// Copied returns, once, where the copy lies that was made of the file before this program changed
+// its format, and "" where none was made.
+func (b *file) Copied() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	at := b.copied
+	b.copied = ""
+	return at
 }
 
 const columns = `id, title, why, kind, waits, owner, done_when, target, answer, actor, session,

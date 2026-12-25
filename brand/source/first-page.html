@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Bycatch first page</title>
+<meta name="claude:search" content="A draft first page for Bycatch, an inbox for what coding agents leave behind. A living fishing net across the whole first screen bends under the orange things it catches; people pull it with the pointer, click to drop something in, sort four example notes, and copy the install line. A product landing page.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;600;800&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+:root{color-scheme:light dark;--sea:#0b3b3c;--deep:#062627;--foam:#eaf3ef;--weed:#2f6f6c;--kelp:#7fb5a8;--mist:#a9cbc4;--buoy:#ff6b35;--warm:#ff9166;
+--bg:light-dark(#eaf3ef,#0e4546);--ink:light-dark(#0b3b3c,#eaf3ef);--soft:light-dark(#3d6664,#a9cbc4);--line:light-dark(#b9d3cb,#2f6f6c)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--deep);color:var(--foam);font:18px/1.5 'Schibsted Grotesk',system-ui,sans-serif;overflow-x:clip}
+section,footer{padding-inline:max(5vw,20px,calc(50vw - 620px))}
+section{padding-block:clamp(64px,9vw,128px)}
+h1{font-size:clamp(44px,5.75vw,84px);line-height:.98;letter-spacing:-.04em;font-weight:800;margin:0 0 24px;text-wrap:balance}
+h2{font-size:clamp(34px,4.6vw,62px);line-height:1.02;letter-spacing:-.032em;font-weight:800;margin:0 0 20px;text-wrap:balance}
+p{margin:0 0 16px;max-width:56ch}a{color:inherit;text-underline-offset:4px}
+.mono,code,pre{font-family:'JetBrains Mono',ui-monospace,monospace}
+button{font:600 17px/1.2 'Schibsted Grotesk',system-ui,sans-serif;min-height:48px;padding:0 20px;border-radius:8px;border:2px solid currentColor;background:none;color:inherit;cursor:pointer}
+button.full{background:var(--foam);color:var(--sea);border-color:var(--foam)}button:hover{background:var(--mist);color:var(--deep);border-color:var(--mist)}
+:focus-visible{outline:3px solid var(--kelp);outline-offset:3px;box-shadow:0 0 0 3px var(--deep)}
+#hero{position:relative;background:linear-gradient(#10504f,#0b3b3c 46%,#062627);min-height:max(720px,min(100svh,1000px));display:flex;flex-direction:column;padding-block:0;overflow:hidden}
+#hero canvas{position:absolute;inset:0;width:100%;height:100%;max-width:none;touch-action:pan-y}
+nav{position:relative;padding:26px 0;width:100%;display:flex;gap:28px;align-items:center;margin:0;font-size:16px;pointer-events:none}nav a{pointer-events:auto;text-decoration:none;min-height:44px;display:flex;align-items:center}nav a:hover{text-decoration:underline}
+.logo{display:flex;gap:12px;align-items:center;font-weight:800;font-size:27px;letter-spacing:-.035em;margin:0 auto 0 0;background:var(--deep);border-radius:8px;padding:0 16px 3px 10px;min-height:50px!important}.logo svg{width:36px;height:36px}nav{gap:4px}nav a:not(.logo){background:var(--deep);padding:0 16px;border-radius:8px}
+.say{position:relative;margin-top:auto;padding:0 0 clamp(28px,4vh,52px);pointer-events:none}.under{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px 64px;align-items:end}.under p{margin:0}.under .cmd{margin:0 0 10px;background:#ffffff14}.say p{font-size:clamp(18px,1.6vw,22px);max-width:33em}.say .cmd{pointer-events:auto}
+.cmd{display:flex;align-items:center;gap:8px;background:var(--deep);border-radius:10px;padding:8px 8px 8px 20px;margin:14px 0 14px;width:fit-content;max-width:100%;color:var(--foam)}.cmd code{font-size:16px;overflow-wrap:anywhere;flex:1}.cmd button{min-height:44px;font-size:15px;padding:0 14px;border-width:0;background:#ffffff14}.cmd button:hover{background:var(--mist)}
+.small{font-size:16px!important;color:var(--mist)}
+#try{background:var(--bg);color:var(--ink)}#try p{color:var(--soft)}
+.desk{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:0;margin-top:44px;border-radius:14px;overflow:hidden;background:var(--deep);color:var(--foam)}
+.pit{position:relative;background:var(--sea);min-height:380px}.pit canvas{position:absolute;inset:0;width:100%;height:100%;cursor:pointer}
+.side{padding:clamp(22px,3vw,38px);display:flex;flex-direction:column;min-height:430px}.side h3{font-size:28px;line-height:1.15;letter-spacing:-.02em;margin:0 0 8px}#try .side p{color:var(--mist);margin:0 0 20px;font-size:17px}
+.pick{display:flex;gap:8px;margin-bottom:26px;flex-wrap:wrap}.pick button{border:0;padding:0 14px;min-height:44px;background:#ffffff12;font-size:15px;display:flex;gap:9px;align-items:center}.pick button[aria-pressed=true]{background:var(--foam);color:var(--deep)}.pick button:disabled{opacity:1;background:none;color:var(--kelp);cursor:default}
+.dia{width:11px;height:11px;transform:rotate(45deg);background:var(--buoy);flex:none;display:inline-block}.home{background:var(--kelp)}.open{background:none;box-shadow:inset 0 0 0 2px var(--kelp)}
+.acts{display:flex;flex-wrap:wrap;gap:10px}
+.log{grid-column:1/-1;margin:0;padding:22px clamp(18px,3vw,38px) 26px;font-size:15px;line-height:1.65;border-top:1px solid #ffffff1f;min-height:150px;white-space:pre-wrap;overflow-wrap:anywhere}.log i{font-style:normal;color:var(--mist)}.log b{font-weight:400;color:var(--warm)}.log u{text-decoration:none;color:var(--kelp)}
+#homes{background:var(--sea)}.rows{margin-top:48px;border-top:2px solid #ffffff24}.row{display:grid;grid-template-columns:minmax(0,1fr) minmax(60px,1.1fr) minmax(0,1.25fr);align-items:center;gap:24px;padding:22px 0;border-bottom:2px solid #ffffff24;font-size:clamp(23px,2.9vw,38px);line-height:1.12;letter-spacing:-.02em;font-weight:800}.row small{display:block;font-size:16px;line-height:1.4;letter-spacing:0;font-weight:400;color:var(--mist);margin-top:6px}
+.cord{height:4px;background:var(--foam);position:relative;border-radius:2px}.cord::after{content:'';position:absolute;width:24px;height:24px;background:var(--c,var(--kelp));transform:rotate(45deg);top:-10px;left:var(--at,82%)}.row:hover .cord::after{left:var(--to,92%)}.cord::after{transition:left .5s cubic-bezier(.3,1.4,.5,1)}
+#next{background:var(--bg);color:var(--ink)}#next p{color:var(--soft)}.two{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,8fr);gap:clamp(32px,5vw,80px);align-items:center}
+.term{background:var(--deep);color:var(--foam);border-radius:14px;padding:clamp(20px,3vw,40px);margin:0;font-size:clamp(13px,1.2vw,16px);line-height:1.85;overflow-x:auto;white-space:pre}.term i{font-style:normal;color:var(--mist)}.term b{font-weight:400;color:var(--buoy)}
+#keep{background:var(--weed)}.three{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(28px,4vw,64px)}.three h2{font-size:clamp(28px,2.9vw,40px);line-height:1.08}
+#get{position:relative;background:linear-gradient(var(--deep),#0b3b3c);overflow:hidden;padding-bottom:clamp(300px,34vw,460px)}#get canvas{position:absolute;left:0;bottom:0;width:100%;max-width:none;height:clamp(260px,32vw,430px)}
+#get .two{align-items:start;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}#get h3{font-size:18px;margin:0 0 2px;font-weight:600}#get .cmd{background:#ffffff10;width:100%;margin:6px 0 24px}
+footer{padding-block:28px;background:var(--deep);font-size:15px;color:var(--mist)}footer div{display:flex;gap:8px 32px;flex-wrap:wrap}
+@media(max-width:900px){.desk,.two,#get .two,.three{grid-template-columns:minmax(0,1fr)}.pit{min-height:300px}.side{min-height:0}}
+@media(max-width:900px){#hero{min-height:max(780px,min(100svh,960px))}.under{grid-template-columns:minmax(0,1fr)}}@media(max-width:700px){nav a:not(.logo):not(:last-child){display:none}.row{grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:14px}.row .cord{display:none}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.cord::after{transition:none}}
+</style></head><body>
+
+<section id="hero"><canvas id="sea" role="img" aria-label="A net in deep water. Small things sink into it, turn orange where they are caught, and the cords bend under them."></canvas>
+<nav><a class="logo" href="#hero"><svg viewBox="0 0 64 64" aria-hidden="true"><path d="M32 16 48 32 32 48 16 32Z" fill="#ff6b35"/><path d="M0 48 48 0M16 64 64 16M16 0 64 48M0 16 48 64" stroke="#eaf3ef" stroke-width="6"/></svg>bycatch</a><a href="#try">Try it</a><a href="#homes">Where things go</a><a href="#get">Install</a></nav>
+<div class="say"><h1>Your agent noticed more than it fixed</h1><div class="under"><p>Bycatch keeps what your coding agent noticed while it was busy with something else, and gets each thing to where your project already keeps such things.</p>
+<div><div class="cmd"><code>brew install ostrenkiy/tap/bycatch</code><button data-copy>Copy</button></div><p class="small">For Claude Code and Codex. Free, on macOS, Linux and Windows.</p></div></div><p class="small" style="margin:18px 0 0">Pull the net with your pointer, or click to drop something in.</p></div></section>
+
+<section id="try"><h2>The login is fixed. Four other things came up.</h2><p>Your agent notes them while it works, and sorts them before it stops. Here you can do its part: pick one in the net and decide.</p>
+<div class="desk"><div class="pit"><canvas id="pit" aria-hidden="true"></canvas></div><div class="side"><div class="pick" id="pick"></div><div id="one" aria-live="polite"></div></div><pre class="log mono" id="log" tabindex="0" aria-label="What Bycatch prints"></pre></div></section>
+
+<section id="homes"><h2>It replaces none of your tools</h2><p>Bycatch is only the net in front of them, and it has to be emptied. You choose once where each kind of thing goes. Until then, it waits.</p>
+<div class="rows" id="rows"></div><p class="small" style="margin-top:28px">Bycatch writes files and GitHub Issues itself. For another tool, your agent uses its own connection, and Bycatch records where the thing went.</p></section>
+
+<section id="next"><div class="two"><div><h2>Look into the net whenever you like</h2><p>You don’t have to. The next session starts with what is still in it, and your agent goes on from there. Only a question waits for you.</p></div>
+<pre class="term" tabindex="0" aria-label="What bycatch sort shows you"><i>$</i> bycatch sort
+<b>◆</b> <strong>3 in the net</strong>   <b>◈</b> <strong>1 waits for you</strong>
+
+  <b>◈</b> <i>B-4</i>  <strong>May the export hold e-mail addresses?</strong>
+         <i>question · 1d · The new export would show them</i>
+  <b>◆</b> <i>B-1</i>  <strong>Retry the payment webhook</strong>
+         <i>task · 1d · A failed payment is never tried again</i>
+  <b>◆</b> <i>B-3</i>  <strong>Let people export their data</strong>
+         <i>idea · 1d · Came up while reading the settings</i>
+
+<i>Answer</i>       bycatch sort B-4 --answer TEXT
+<i>Your agent is asked to sort the rest before it stops.</i></pre></div></section>
+
+<section id="keep"><div class="three"><div><h2>Your notes stay with you</h2><p>The inbox is a file on your computer. There is no account, and there are no usage statistics.</p></div><div><h2>It calls no model</h2><p>Your own agent does the thinking. Bycatch holds what it found, and asks once before the session ends.</p></div><div><h2>Free stays free</h2><p>The program is free, and so is a server you run yourself to share one net between your computers.</p></div></div></section>
+
+<section id="get"><div class="two"><div><h2>Put a net under your next session</h2><p>Install it once. Then run it in a project, and it asks where things should go.</p><p class="small">An early version: how it stores its inbox can still change.</p></div>
+<div><h3>macOS and Linux</h3><div class="cmd"><code>brew install ostrenkiy/tap/bycatch</code><button data-copy>Copy</button></div><h3>Windows</h3><div class="cmd"><code>scoop bucket add bycatch https://github.com/ostrenkiy/homebrew-tap; scoop install bycatch/bycatch</code><button data-copy>Copy</button></div><h3>Then, in your project</h3><div class="cmd"><code>bycatch init</code><button data-copy>Copy</button></div></div></div><canvas id="empty" aria-hidden="true"></canvas></section>
+<footer><div><span>Bycatch, open source under Apache-2.0</span><span>The project and notes on this page are made up.</span></div></footer>
+
+<script src="net.js"></script><script>{
+const $=i=>document.getElementById(i),calm=matchMedia('(prefers-reduced-motion: reduce)'),el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x)e.textContent=x;return e};
+document.querySelectorAll('[data-copy]').forEach(b=>b.onclick=async()=>{try{await navigator.clipboard.writeText(b.previousElementSibling.textContent);b.textContent='Copied'}catch{b.textContent='Select it'}setTimeout(()=>b.textContent='Copy',1600)});
+// One stage for each canvas: sizes itself, runs only while it is on the screen.
+const stages=[];const stage=(cv,build,paint,tick)=>{const g=cv.getContext('2d');let net,W,H,seen=false,last=0,raf=0;
+  const size=()=>{const r=cv.getBoundingClientRect(),k=Math.min(devicePixelRatio||1,2);if(!r.width||(W===r.width&&H===r.height))return;W=r.width;H=r.height;cv.width=W*k;cv.height=H*k;g.setTransform(k,0,0,k,0,0);net=build(W,H);for(let i=0;i<260;i++)net.step(1/120);show()};
+  const show=()=>{g.clearRect(0,0,W,H);paint(g,net,W,H)};
+  const loop=n=>{raf=0;if(!seen||calm.matches){show();return}const dt=Math.min(.04,(n-last)/1000||.016);last=n;tick&&tick(net,dt,W,H);const s=Math.ceil(dt/.0085);for(let i=0;i<s;i++)net.step(dt/s);show();raf=requestAnimationFrame(loop)};
+  const wake=()=>{if(!raf&&net)raf=requestAnimationFrame(loop)};
+  const sizeWatch=new ResizeObserver(()=>{size();wake()});sizeWatch.observe(cv);
+  const seenWatch=new IntersectionObserver(e=>{seen=e[0].isIntersecting;wake()});seenWatch.observe(cv);calm.addEventListener('change',wake);
+  const me={get net(){return net},get seen(){return seen},wake,settle(){if(calm.matches){for(let i=0;i<400;i++)net.step(1/120);show()}}};stages.push(me);return me};
+const tag=(g,n,o,a)=>{if(a<=0)return;const [x,y]=n.middle(o.at);g.save();g.globalAlpha=a;g.font="600 15px 'JetBrains Mono',monospace";const w=g.measureText(o.text).width+26,X=Math.max(10,Math.min(n.w-w-10,x-w/2)),Y=y+n.d*1.22;g.fillStyle='#062627';g.beginPath();g.roundRect(X,Y,w,36,7);g.fill();g.fillStyle='#eaf3ef';g.fillText(o.text,X+13,Y+23);g.restore()};
+
+const notes=['a failed payment is never tried again','prices are in cents, and why','a test that fails once a week','an idea: let people export','the installer hides a full disk','may the export hold e-mails?','a comment that is no longer true'];
+let turn=0,wait=1.2,mouse=null;const text=document.querySelector('.say');
+const spots=(W,H)=>(W>900?[[.3,.32],[.55,.2],[.8,.38],[.43,.62],[.67,.64],[.13,.58],[.92,.66]]:[[.28,.36],[.7,.32],[.48,.62],[.84,.62]]).map(([a,b])=>[a*W,b*text.offsetTop]);
+const hero=stage($('sea'),(W,H)=>{const n=new Net(W,H,W>900?Math.max(52,Math.min(84,W/18)):46,{swell:1.1});n.back=new Net(W,H,n.d*.62,{cord:.09,swell:1.6});for(let i=0;i<90;i++)n.back.step(1/60);
+  n.spots=spots(W,H).map(p=>n.mesh(...p));(W>900?[0,2,3]:[0,3]).forEach((k,i)=>n.hold(n.spots[k],{text:notes[i],age:i?9:2}));turn=3;return n},
+(g,n,W,H)=>{n.back.draw(g,{color:'#2f6f6c',shade:0,cords:.5});n.draw(g);
+  g.globalCompositeOperation='destination-out';const top=text.offsetTop,m=g.createLinearGradient(0,top-150,0,top+10);m.addColorStop(0,'transparent');m.addColorStop(.5,'rgba(0,0,0,.5)');m.addColorStop(1,'#000');g.fillStyle=m;g.fillRect(0,0,W,H);g.globalCompositeOperation='source-over';
+  let over=null;if(mouse)for(const o of n.catches){const[x,y]=n.middle(o.at);if(Math.hypot(x-mouse.x,y-mouse.y)<n.d*1.05)over=o}
+  const newest=[...n.catches].sort((a,b)=>a.age-b.age)[0];
+  if(over)tag(g,n,over,1);else if(newest&&newest.age<4.6)tag(g,n,newest,Math.min(1,(newest.age-.25)*4,(4.6-newest.age)*3))},
+(n,dt,W,H)=>{n.back.step(dt);wait-=dt;if(wait<0){wait=3.6;
+  const free=n.spots.filter(s=>![...n.catches,...n.loose].some(o=>o.at===s));
+  if(n.catches.length>=n.spots.length-1){const old=[...n.catches].sort((a,b)=>b.age-a.age)[0];n.release(old,[W*1.08,-60]);wait=1.5}
+  else if(free.length){const s=free[turn%free.length],[x,y]=n.middle(s);n.drop(s,{text:notes[turn++%notes.length]},[x-H*.12,-40],210)}}});
+const sea=$('sea'),spot=e=>{const r=sea.getBoundingClientRect();return{x:e.clientX-r.left,y:e.clientY-r.top}};let was=null;
+$('hero').addEventListener('pointermove',e=>{const p=spot(e),n=hero.net;if(!n)return;const q=was||p;n.pull={x:p.x,y:p.y,vx:Math.max(-60,Math.min(60,p.x-q.x))*18,vy:Math.max(-60,Math.min(60,p.y-q.y))*18};was=mouse=p;hero.stop&&clearTimeout(hero.stop);hero.stop=setTimeout(()=>{n.pull=null},60);if(calm.matches)hero.wake()});
+$('hero').addEventListener('pointerleave',()=>{was=mouse=null;if(hero.net)hero.net.pull=null});
+$('hero').addEventListener('pointerdown',e=>{if(e.target.closest('a,button')||calm.matches)return;const p=spot(e),n=hero.net;if(!n||p.y>text.offsetTop-40)return;const at=n.mesh(p.x,p.y),same=o=>o.at&&o.at[0]===at[0]&&o.at[1]===at[1],there=n.catches.find(same);if(there)n.release(there,[W0()*1.08,-60]);else if(!n.loose.some(same)){const[x,y]=n.middle(at);n.drop(at,{text:notes[turn++%notes.length]},[x-40,y-n.d*4],520);wait=2.4}});
+const W0=()=>hero.net.w;
+// The page pulls the nets along as it moves.
+let y0=scrollY;addEventListener('scroll',()=>{const d=Math.max(-50,Math.min(50,scrollY-y0));y0=scrollY;if(!calm.matches)for(const s of stages){const n=s.net;if(n&&s.seen)for(let i=0;i<n.vy.length;i++)n.vy[i]-=d*1.1}},{passive:true});
+
+// The four things to sort. What is printed is what Bycatch prints.
+const things=()=>[
+{id:'B-1',kind:'task',a:'a',t:'Retry the payment webhook',w:'A failed payment is never tried again.',at:[.27,.3],do:{'Do it now':['--done','◆ B-1 done','done'],'Send it home':['--send --owner ana --done-when "It is tried three times"','◆ B-1 sent to docs/tasks/2026-12-25-retry-the-payment-webhook.md','home'],'Drop it':['--drop','◇ B-1 dropped','drop']}},
+{id:'B-2',kind:'decision',a:'a',t:'Prices are stored in cents',w:'Rounding lost a cent in two reports.',at:[.7,.24],do:{'Send it home':['--send --owner ana','◆ B-2 sent to docs/decisions/2026-12-25-prices-are-stored-in-cents.md','home'],'Drop it':['--drop','◇ B-2 dropped','drop']}},
+{id:'B-3',kind:'idea',a:'an',t:'Let people export their data',w:'Came up while reading the settings.',at:[.4,.68],do:{'Send it home':['--send --owner ana','◆ B-3 sent to docs/ideas/2026-12-25-let-people-export-their-data.md','home'],'Drop it':['--drop','◇ B-3 dropped','drop']}},
+{id:'B-4',kind:'question',a:'a',t:'May the export hold e-mail addresses?',w:'The new export would show them. Only you can settle this one.',at:[.8,.66],do:{'Answer “No, never”':['--answer "No, never" --owner ana','◆ B-4 answered: it is a leftover again, to be sorted as what it has become','home',['$ bycatch sort B-4 --kind decision --send --owner ana','◆ B-4 sent to docs/decisions/2026-12-25-may-the-export-hold-e-mail-addresses.md']]}}];
+let T=things(),cur=0;const log=$('log');
+const line=(c,o)=>{if(c){const i=el('i','',c+'\n');log.append(i)}const r=el(o.includes('dropped')?'i':'u','',o+'\n');if(/in the net|answered/.test(o))r.innerHTML=o.replace(/[◆◈]/g,'<b>$&</b>')+'\n';log.append(r);log.scrollTop=log.scrollHeight};
+const pit=stage($('pit'),(W,H)=>{const n=new Net(W,H,Math.max(38,Math.min(58,W/10)),{swell:.9,cord:.12});T.forEach(o=>{o.at2=n.mesh(o.at[0]*W,o.at[1]*H);if(!o.gone)o.c=n.hold(o.at2,{o,asks:o.kind==='question'?1:0})});return n},
+(g,n)=>{n.draw(g);const o=T[cur];if(o&&!o.gone){const ps=n.corners(o.at2),[mx,my]=n.middle(o.at2);g.strokeStyle='#ff9166';g.lineWidth=n.d*.2;g.lineJoin='round';g.beginPath();ps.forEach(([c,r],i)=>{const x=mx+(n.px(c,r)-mx),y=my+(n.py(c,r)-my);i?g.lineTo(x,y):g.moveTo(x,y)});g.closePath();g.stroke()}});
+const render=()=>{$('pick').replaceChildren(...T.map((o,i)=>{const b=el('button','','');b.append(el('span','dia'+(o.gone==='home'?' home':o.gone?' open':'')),o.id);b.disabled=!!o.gone;b.setAttribute('aria-pressed',i===cur&&!o.gone);b.setAttribute('aria-label',o.id+', '+o.t);b.onclick=()=>{cur=i;render()};return b}));
+  const box=$('one'),o=T[cur];box.replaceChildren();
+  if(!o||o.gone){box.append(el('h3','','Net is empty.'),el('p','','Nothing got lost, and nothing is left lying around.'));const b=el('button','full','Fill it again');b.onclick=()=>{T=things();cur=0;const n=pit.net;n.catches=[];n.loose=[];T.forEach(o=>{o.at2=n.mesh(o.at[0]*n.w,o.at[1]*n.h);if(calm.matches)o.c=n.hold(o.at2,{asks:o.kind==='question'?1:0});else{const[x,y]=n.middle(o.at2);o.c=n.drop(o.at2,{asks:o.kind==='question'?1:0},[x-60,-30],520)}});log.replaceChildren();line('$ bycatch sort','◆ 4 in the net   ◈ 1 waits for you');render();pit.settle()};box.append(b);return}
+  const act=el('div','acts');Object.entries(o.do).forEach(([n,[c,out,way,more]],i)=>{const b=el('button',i?'':'full',n);b.onclick=()=>{const k=pit.net,[x,y]=k.middle(o.at2);if(o.c.state==='caught')k.release(o.c,way==='drop'?[x+20,k.h+120]:[x+k.w*.5,-90],way==='drop'?0:1);else k.loose=k.loose.filter(z=>z!==o.c);o.gone=way;line('$ bycatch sort '+o.id+' '+c,out);more&&line(...more);
+    const nx=T.findIndex(z=>!z.gone);if(nx>=0)cur=nx;else line('$ bycatch sort','◇ Net is empty.');render();pit.settle();const f=document.querySelector('#one button');f&&f.focus({preventScroll:true})};act.append(b)});
+  box.append(el('p','',o.id+', '+o.a+' '+o.kind),el('h3','',o.t),el('p','',o.w),act);pit.wake()};
+$('pit').onclick=e=>{const r=e.target.getBoundingClientRect(),n=pit.net;let best=-1,d=n.d*1.5;T.forEach((o,i)=>{if(o.gone)return;const[x,y]=n.middle(o.at2),l=Math.hypot(x-e.clientX+r.left,y-e.clientY+r.top);if(l<d){d=l;best=i}});if(best>=0){cur=best;render()}};
+line('$ bycatch sort','◆ 4 in the net   ◈ 1 waits for you');render();
+
+$('rows').innerHTML=[['A task','work someone should do','Your tracker','such as GitHub Issues, where the work closes it',''],['An idea','nobody has promised it','Your tracker or wiki','next to the other ideas',''],['A decision','what was chosen, and why','docs/decisions/','a file beside the code it explains',''],['A question','only a person can settle it','You','it stays in the net until you answer','--c:var(--buoy);--at:44%;--to:52%']].map(([a,b,c,d,s])=>`<div class="row"><div>${a}<small>${b}</small></div><div class="cord" style="${s}"></div><div>${c}<small>${d}</small></div></div>`).join('');
+stage($('empty'),(W,H)=>new Net(W,H,Math.max(40,Math.min(76,W/21)),{swell:2.2}),(g,n,W,H)=>{n.draw(g);g.globalCompositeOperation='destination-out';const m=g.createLinearGradient(0,0,0,H*.7);m.addColorStop(0,'#000');m.addColorStop(1,'transparent');g.fillStyle=m;g.fillRect(0,0,W,H);g.globalCompositeOperation='source-over'});
+}</script></body></html>
