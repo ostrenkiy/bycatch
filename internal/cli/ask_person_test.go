@@ -133,3 +133,32 @@ func TestResumingSpendsNoOffer(t *testing.T) {
 		}
 	}
 }
+
+func TestReworded(t *testing.T) {
+	reply := "an order of exactly 50 euros pays shipping. the customer's name goes into the confirmation email unescaped. stock is never checked."
+	for title, want := range map[string]bool{
+		"escape the customer name in the confirmation email": true,
+		"ship orders of exactly 50 euros free":               true,
+		"check stock at checkout":                            true,
+		"keep order numbers across restarts":                 false,
+		"stock":                                              false,
+		"a b c":                                              false,
+	} {
+		if reworded(reply, title) != want {
+			t.Errorf("%q: %v", title, !want)
+		}
+	}
+}
+
+// Without the mark too: a session that noted something for the person has looked back.
+func TestStopAsksNotWhatWasToldAfterANoteForThePerson(t *testing.T) {
+	x := sortCLI(t)
+	sortOK(t, x, "add", "Escape the customer name in the confirmation email", "--why", "x", "--kind", "question")
+	said := map[string]any{"last_assistant_message": strings.Repeat("What it does. ", 30) + "- **Email:** the customer's name goes in unescaped. Yes or no?"}
+	if q := toldStop(t, x, said); q != "" {
+		t.Errorf("asked although the person has it: %q", q)
+	}
+	if q := toldStop(t, x, toldLong); q != "" {
+		t.Errorf("asked in the next turn: %q", q)
+	}
+}

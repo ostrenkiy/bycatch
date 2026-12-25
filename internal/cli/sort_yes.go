@@ -140,6 +140,7 @@ func sayYes(refs ...string) string {
 // sortProposedText is the answer to a send that waits for a person's yes.
 func sortProposedText(it buffer.Item) string {
 	return "+ " + it.Ref + " is prepared and waits for a person's yes; nothing was sent\n" +
-		"  put it to them at the end of your reply, with what you would do and why\n" +
+		"  put it to them once, at the end of your reply, with all others in one list under a line **" + waitMark + " N wait for you**:\n" +
+		"  numbered, by title, why it matters and what a \"yes\" does; no owner, no kind\n" +
 		"  pass their word on: " + sayYes(it.Ref) + ". Several ids can stand in one command\n"
 }

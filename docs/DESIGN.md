@@ -1762,9 +1762,9 @@ makes an agent put notes to a person prints the same few lines about how (`askPe
 of the reply; then the person's words are carried out, and one line says what became of each. `sort`,
 `prime --mine` and `prime --overview` print them, to an agent and not to a person.
 
-A reply with the ◈ of that form, from a session that noted something for the person, ends the matter: the hook
-asks neither about those notes nor about what was only told. The same holds for a reply that the hook's own
-question brought.
+A session that noted something for the person is not asked what it only told: it has looked back. Nor is it asked
+about notes that its reply names, which the hook knows by the ◈ above the list, the id, or the words of the title.
+The same holds for a reply that the hook's own question brought.
 
 Once in 20 hours, on each computer, the brief of a session that starts, not of one that is resumed, also makes a session offer the person to go through what waits.
 Not where `CLAUDE_CODE_REMOTE` is set: every cloud session is a new machine, on which nothing remembers the

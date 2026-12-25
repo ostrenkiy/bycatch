@@ -3,6 +3,7 @@ package cli
 import (
 	"fmt"
 	"strings"
+	"unicode"
 
 	"github.com/ostrenkiy/bycatch/internal/brand"
 	"github.com/ostrenkiy/bycatch/internal/loop"
@@ -47,17 +48,37 @@ func hookStopLine(ask loop.Ask, told bool, below string) string {
 	return brand.Title + ": " + text + " Before you stop, run `" + brand.Cmd(args...) + "`" + where + " and do what it says."
 }
 
-// notSaid leaves out the items that a reply names already, by id or by title: the person has them.
+// notSaid leaves out the items that a reply names already, by id, by title, or in other words that
+// share at least half of the title's: the person has them.
 func notSaid(entries []loop.Entry, reply string) []loop.Entry {
 	plain := func(s string) string { return strings.ToLower(strings.Join(strings.Fields(s), " ")) }
 	reply = plain(reply)
 	out := []loop.Entry{}
 	for _, e := range entries {
-		if !strings.Contains(reply, plain(e.Title)) && !hasWord(reply, plain(e.Ref)) {
+		if !strings.Contains(reply, plain(e.Title)) && !hasWord(reply, plain(e.Ref)) && !reworded(reply, plain(e.Title)) {
 			out = append(out, e)
 		}
 	}
 	return out
+}
+
+// reworded reports whether text holds at least half of the longer words of a title, and two at
+// least. Only the start of a word counts, so that "order" is found in "orders" and "escape" in "unescaped".
+func reworded(text, title string) bool {
+	const long, start = 4, 5
+	words := map[string]bool{}
+	for _, w := range strings.FieldsFunc(title, func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) }) {
+		if r := []rune(w); len(r) >= long {
+			words[string(r[:min(len(r), start)])] = true
+		}
+	}
+	found := 0
+	for w := range words {
+		if strings.Contains(text, w) {
+			found++
+		}
+	}
+	return found >= 2 && 2*found >= len(words)
 }
 
 // hasWord reports whether text holds word with no letter or digit beside it: b-1 is not in b-12.

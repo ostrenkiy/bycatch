@@ -97,12 +97,7 @@ func hookToldDue(c *Context, cfg *project.Config, r *rules.Rules, session string
 	if !ok || again && c.Now().Sub(last) < toldAgain {
 		return false
 	}
-	var record int64
-	if in.Transcript != "" {
-		if info, err := os.Stat(in.Transcript); err == nil && info.Mode().IsRegular() {
-			record = info.Size()
-		}
-	}
+	record := toldRecordSize(in)
 	if record < before {
 		before = 0 // another file than the last time
 	}
@@ -111,6 +106,25 @@ func hookToldDue(c *Context, cfg *project.Config, r *rules.Rules, session string
 		return false
 	}
 	return asked.Add(session, record, c.Now())
+}
+
+// hookToldSettled notes that a session looked back by itself, as if it had been asked now.
+func hookToldSettled(c *Context, cfg *project.Config, r *rules.Rules, session string, in hookInput) {
+	if r.AskTold && cfg.DataDir != "" {
+		loopAsked(cfg).Add(session, toldRecordSize(in), c.Now())
+	}
+}
+
+// toldRecordSize is how large the record of the session is, or 0 where there is none.
+func toldRecordSize(in hookInput) int64 {
+	if in.Transcript == "" {
+		return 0
+	}
+	info, err := os.Stat(in.Transcript)
+	if err != nil || !info.Mode().IsRegular() {
+		return 0
+	}
+	return info.Size()
 }
 
 // toldText is how an agent looks back. `prime --mine --told` prints it, and the end of a turn names

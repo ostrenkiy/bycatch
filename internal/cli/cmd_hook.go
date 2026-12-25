@@ -385,8 +385,7 @@ func hookStopRun(ctx context.Context, c *Context, cfg, below *project.Config, ha
 // once. Once in a session it also asks what the session told the person and did not note
 // (hook_told.go), and again after some hours. It asks about no item twice, and never when the session is already going on at
 // a stop hook's word. A question or a prepared item that the reply names already is not asked about:
-// the person has it. A reply that puts notes of the session to the person, in the form of askPerson,
-// settles both questions. below names a project that lies below the session's directory, which is not
+// the person has it. A session that noted something for the person is not asked what it only told. below names a project that lies below the session's directory, which is not
 // asked what was told: a session above several would get that question once for each.
 func hookAsk(ctx context.Context, c *Context, cfg *project.Config, harness string, in hookInput, below string) (hookStopResult, error) {
 	var res hookStopResult
@@ -425,10 +424,15 @@ func hookAsk(ctx context.Context, c *Context, cfg *project.Config, harness strin
 		if err != nil {
 			return res, err
 		}
+		// A session that noted something for the person has looked back already. Asked again it would
+		// send the same list twice, so this counts as the question about what was only told.
+		if below == "" && len(found.Waiting)+len(found.Proposed) > 0 {
+			hookToldSettled(c, cfg, l.Rules, session, in)
+		}
 		if in.StopHookActive {
 			return res, nil
 		}
-		if put = put && len(found.Waiting)+len(found.Proposed) > 0; put {
+		if put {
 			found.Waiting, found.Proposed = nil, nil
 		}
 		found.Waiting, found.Proposed = notSaid(found.Waiting, in.LastMessage), notSaid(found.Proposed, in.LastMessage)
@@ -439,9 +443,7 @@ func hookAsk(ctx context.Context, c *Context, cfg *project.Config, harness strin
 	if in.StopHookActive {
 		return res, nil
 	}
-	// A session that put its own notes to the person in this reply has looked back already. Asked
-	// again it would send the same list twice, so this counts as the question.
-	if below == "" && hookToldDue(c, cfg, l.Rules, session, in) && !(put && !empty) {
+	if below == "" && hookToldDue(c, cfg, l.Rules, session, in) {
 		res.Asked, res.Told = true, true
 	}
 	if res.Asked {

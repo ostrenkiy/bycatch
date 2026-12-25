@@ -20,10 +20,11 @@ Chosen by Claude while building it (issues 163, 166 and 172), not yet confirmed:
 - **Claude Code gets the line as `additionalContext`,** which it shows as a word from the hook. `"decision": "block"` was shown as "Stop
   hook reported a problem". Before 2.1.163 Claude Code does not know the field: such a session is not asked, and its
   notes show in the next brief.
-- **What a reply says already is not asked about.** The hook looks for the id or the title in the last message.
-- **A reply that puts the session's notes to the person also answers the question about what was only told**
-  (2026-12-25-a-session-is-asked-once-what-it-only-told.md). The hook knows such a reply by the ◈ above the list. The price: what
-  that reply told and did not note is not asked about.
+- **What a reply says already is not asked about.** The hook looks for the ◈ above a list, the id, the title,
+  or half of the title's longer words in the last message.
+- **A session that noted something for the person is not asked what it only told**
+  (2026-12-25-a-session-is-asked-once-what-it-only-told.md): it has looked back by itself. The price: what it told
+  and did not note is not asked about.
 - **A "yes" says what it does:** on the list, done now, or dropped. Without that, agents took a yes to a task in both ways.
 - **Only a session that starts makes the offer.** One that is resumed would spend it unseen.
 - **An offer once in 20 hours** to go through what waits, on each computer, and none in cloud sessions, where nothing
@@ -37,6 +38,8 @@ Real sessions in a small made-up shop on Windows, 6 with Claude Code and 5 with 
 
 - In all 5 sessions where the person answered, such as "yes to 1 and 3, drop 2", the answer went to the right notes.
 - At the end of the first turn all 11 sessions were asked again, and only 3 noted something new. The person read the same list
-  twice, once with other numbers. That is why a reply with the list now settles the question.
+  twice, once with other numbers. A second trial with 5 sessions of Claude Code, where only the ◈ was looked for, still had
+  it twice when the agent left the ◈ out. That is why a session that noted something for the person is not asked.
 - "Don't change anything" was respected: nothing noted, nothing changed.
+- A session that noted nothing still gets the question, and its last message is then one sentence after the full answer.
 - The smallest Codex model noted nothing and put nothing to the person.
