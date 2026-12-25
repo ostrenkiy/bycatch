@@ -22,6 +22,7 @@ import (
 	"github.com/ostrenkiy/bycatch/internal/buffer"
 	"github.com/ostrenkiy/bycatch/internal/buffer/buffertest"
 	"github.com/ostrenkiy/bycatch/internal/client"
+	"github.com/ostrenkiy/bycatch/internal/clock"
 	"github.com/ostrenkiy/bycatch/internal/inbox"
 )
 
@@ -46,11 +47,17 @@ type running struct {
 
 func start(t *testing.T, dir string, limits Limits) *running {
 	t.Helper()
+	return startAt(t, dir, limits, nil)
+}
+
+// startAt starts it with a clock that the test can turn; nil is that of the system.
+func startAt(t *testing.T, dir string, limits Limits, now clock.Clock) *running {
+	t.Helper()
 	r := &running{t: t, dir: dir}
 	ctx, cancel := context.WithCancel(context.Background())
 	ready, ended := make(chan struct{}), make(chan error, 1)
 	go func() {
-		ended <- Run(ctx, Config{DataDir: dir, ProgramsAddr: "127.0.0.1:0", PeopleAddr: "127.0.0.1:0", Limits: limits,
+		ended <- Run(ctx, Config{DataDir: dir, ProgramsAddr: "127.0.0.1:0", PeopleAddr: "127.0.0.1:0", Limits: limits, Clock: now,
 			ProgramsURL: "https://api.example", PeopleURL: "https://app.example", GitHub: web.GitHub{ClientID: "id", ClientSecret: "s"},
 			Ready: func(a, b string) { r.programs, r.people = a, b; close(ready) },
 			Log: func(f string, a ...any) {
@@ -68,7 +75,7 @@ func start(t *testing.T, dir string, limits Limits) *running {
 	var err error
 	r.stop = func() error { once.Do(func() { cancel(); err = <-ended }); return err }
 	t.Cleanup(func() { r.stop() })
-	if r.accounts, err = account.Open(t.Context(), dir, nil); err != nil {
+	if r.accounts, err = account.Open(t.Context(), dir, now); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { r.accounts.Close() })

@@ -6,8 +6,10 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"net/url"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/ostrenkiy/bycatch/internal/account"
 	"github.com/ostrenkiy/bycatch/internal/api"
@@ -16,6 +18,11 @@ import (
 
 // app lets Claude into an account. The pages for that are tested in package web.
 func (r *running) app(acc account.Account) (account.Key, string) {
+	k, t := r.letIn(acc)
+	return k, t.Access
+}
+
+func (r *running) letIn(acc account.Account) (account.Key, account.Tokens) {
 	r.t.Helper()
 	app := account.App{Client: "https://claude.ai/oauth/x", Redirect: "https://claude.ai/back"}
 	verifier := strings.Repeat("v", 43)
@@ -28,7 +35,7 @@ func (r *running) app(acc account.Account) (account.Key, string) {
 	if err != nil {
 		r.t.Fatal(err)
 	}
-	return k, tokens.Access
+	return k, tokens
 }
 
 // use calls a tool of the connector and returns the status and what the app reads.
@@ -174,5 +181,43 @@ func TestTheNameOfAnApp(t *testing.T) {
 		if got := keyName(k); got != want {
 			t.Errorf("%+v: %q", k, got)
 		}
+	}
+}
+
+// Whoever copied a refresh token and uses it later ends the app, for themselves as well.
+func TestACopiedRefreshTokenDisconnectsTheApp(t *testing.T) {
+	now := &movable{t: time.Now()}
+	r := startAt(t, t.TempDir(), DefaultLimits, now)
+	ann, _, _ := r.person("ann")
+	_, first := r.letIn(ann)
+	refresh := func(token string) (int, map[string]any) {
+		resp, err := http.PostForm(r.people+"/app/token", url.Values{"grant_type": {"refresh_token"}, "refresh_token": {token}, "client_id": {"https://claude.ai/oauth/x"}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		var out map[string]any
+		if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
+			t.Fatal(err)
+		}
+		return resp.StatusCode, out
+	}
+	status, second := refresh(first.Refresh)
+	if status != 200 {
+		t.Fatal(status, second)
+	}
+	access := second["access_token"].(string)
+	if status, s := r.use(access, "show_net", nil); status != 200 {
+		t.Fatal(status, s)
+	}
+	now.add(3 * time.Minute)
+	if status, out := refresh(first.Refresh); status != 400 || out["error"] != "invalid_grant" {
+		t.Errorf("the copy: %d %v", status, out)
+	}
+	if status, _ := r.use(access, "show_net", nil); status != 401 {
+		t.Errorf("the app goes on: %d", status)
+	}
+	if status, out := refresh(second["refresh_token"].(string)); status != 400 {
+		t.Errorf("the app comes back: %d %v", status, out)
 	}
 }
