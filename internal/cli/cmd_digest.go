@@ -17,7 +17,6 @@ import (
 	"github.com/ostrenkiy/bycatch/internal/api"
 	"github.com/ostrenkiy/bycatch/internal/brand"
 	"github.com/ostrenkiy/bycatch/internal/project"
-	"github.com/ostrenkiy/bycatch/internal/rules"
 )
 
 func init() {
@@ -55,7 +54,7 @@ The webhook URL is read from the environment only: it is a secret, and
 {file} is committed. "text" is what this command prints, with &, < and >
 escaped as Slack asks, so that no title can mention people or disguise a
 link; "digest" is the --json result. For a daily digest, run it from cron.
---picture and --caption are for a repository with {rules}.
+--picture and --caption are for a repository with an inbox, not the tracker.
 
 examples:
   {cmd} digest --since 3d
@@ -84,7 +83,7 @@ examples:
 `
 
 func runDigest(c *Context) error {
-	if cfg, err := c.Config(); err == nil && rules.Exists(cfg.Root) {
+	if cfg, err := c.Config(); err == nil && hasRules(cfg) {
 		return runCaughtDigest(c)
 	}
 	if c.Has("picture") || c.Has("caption") {
