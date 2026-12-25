@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -292,7 +293,7 @@ func runHook(c *Context) error {
 	if event == hookStart {
 		text = left.text() + c.loopCopied() + text
 		if left.on && text != "" {
-			text += shellHint(runtime.GOOS, harness)
+			text += shellHint(cmp.Or(c.app.System, runtime.GOOS), harness)
 		}
 		if below != nil && text != "" {
 			text = belowWhere(below) + text

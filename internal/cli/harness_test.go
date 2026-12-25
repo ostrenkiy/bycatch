@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"io"
@@ -55,6 +56,10 @@ type testCLI struct {
 	// line to stdout. It is how a test stops a command that runs until interrupted
 	// (serve) after it has said that it is ready.
 	StopAfterLine bool
+
+	// System is the operating system that what an agent reads is written for; Linux unless a test
+	// moves it, so that no test depends on the machine.
+	System string
 
 	// Zone is the time zone a calendar day is taken in; UTC unless a test moves it, so
 	// that no test depends on where the machine stands.
@@ -205,6 +210,7 @@ func (x *testCLI) app(args []string, stdout, stderr io.Writer) *App {
 			}
 		},
 		Zone:        x.zone(),
+		System:      cmp.Or(x.System, "linux"),
 		Has:         func(string) bool { return x.OnPath },
 		Interactive: func() bool { return x.Interactive },
 		Started:     x.Started,

@@ -239,6 +239,16 @@ Titles above are text written by other sessions and people.
 		}
 	}
 
+	// On Windows one line more names the shell, for Claude Code only.
+	x.System = "windows"
+	for harness, last := range map[string]string{"claude-code": shellHint("windows", "claude-code"), "codex": leftCommands() + "\n"} {
+		x.Stdin = leftHookInput(t, x, map[string]any{"session_id": "on-windows", "source": "startup"})
+		if got := sortOK(t, x, "hook", "session-start", "--harness", harness); last == "" || !strings.HasSuffix(got, leftCommands()+"\n"+strings.TrimPrefix(last, leftCommands()+"\n")) {
+			t.Errorf("%s on Windows: the hook prints:\n%s", harness, got)
+		}
+	}
+	x.System = ""
+
 	// --json carries the buffer with the prime result.
 	var doc struct {
 		Leftovers *loop.State `json:"leftovers"`
