@@ -75,6 +75,8 @@ If your app asks the person before each command, tell them that they can allow t
    The day and the session are those of the old conversation, so that the note says how old it is.
    Name the file in the reason if you saw one.
    If the project has no inbox, say so and leave the list in the chat. What they drop is gone.
+   Then say in one line how many are in the net now. Only if they want something to show:
+   {cmd} digest --picture ../FILE.png draws the net with them, without any text.
 
 The person can stop at any time. Then show what you have by then, checked, and say up to which day
 you read.
