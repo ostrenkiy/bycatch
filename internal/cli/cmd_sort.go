@@ -472,6 +472,13 @@ func sortShow(c *Context, l *loop.Loop, ids []int64) error {
 		}
 		items = append(items, it)
 	}
+	if cfg, err := c.Config(); err == nil {
+		for _, it := range items {
+			if it.Open() && it.Ref == loopTally(cfg).Read().Proposal {
+				cleanupPrinted(c, it.Why, false) // the message of a clean-up that a scheduled run prepared
+			}
+		}
+	}
 	similar := l.SimilarToEach(c.Context(), items)
 	if c.JSON {
 		out := []loop.Result{}

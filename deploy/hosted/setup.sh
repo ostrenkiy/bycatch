@@ -21,7 +21,6 @@ fail() {
 here=$(cd "$(dirname "$0")" && pwd)
 
 api_name='' app_name='' version='' checksum='' download='' tls='' firewall=yes
-serve='serve --inbox --addr 127.0.0.1:7878 --token-file /etc/bycatch/keys --data /var/lib/bycatch'
 # shellcheck disable=SC1090
 . "$(readlink -f "$1")"
 for need in "$api_name" "$app_name" "$version" "$checksum"; do
@@ -80,7 +79,7 @@ StartLimitIntervalSec=0
 [Service]
 User=bycatch
 Group=bycatch
-ExecStart=/usr/local/bin/bycatch $serve
+ExecStart=/usr/local/bin/bycatch serve --accounts /etc/bycatch/service.toml --addr 127.0.0.1:7878 --data /var/lib/bycatch
 Restart=always
 RestartSec=2
 StateDirectory=bycatch
@@ -131,7 +130,11 @@ install -m 755 "$here/send.sh" /usr/local/sbin/bycatch-send
 install -m 755 "$here/watch.sh" /usr/local/sbin/bycatch-watch
 install -m 755 "$here/approve.sh" /usr/local/sbin/bycatch-approve
 cmp -s "$1" /etc/bycatch/service.conf || install -m 644 "$1" /etc/bycatch/service.conf
-[ ! -e /etc/bycatch/keys ] || { chown root:bycatch /etc/bycatch/keys && chmod 640 /etc/bycatch/keys; }
+# The sign-in. What GitHub gave is put in by hand (docs/service.md); the addresses are ours.
+if [ ! -e /etc/bycatch/service.toml ]; then
+	(umask 077 && printf 'people = "https://%s"\nprograms = "https://%s"\ngithub_id = ""\ngithub_secret = ""\n' "$app_name" "$api_name" >/etc/bycatch/service.toml)
+fi
+chown root:bycatch /etc/bycatch/service.toml && chmod 640 /etc/bycatch/service.toml
 # Secrets are put there by hand. An empty one switches its part off, and the watcher says so.
 for secret in copy-login watch-key heartbeat; do
 	[ -e "/etc/bycatch/$secret" ] || install -m 600 /dev/null "/etc/bycatch/$secret"
@@ -266,9 +269,19 @@ fi
 
 systemctl daemon-reload
 systemctl enable --quiet bycatch caddy bycatch-copy.timer bycatch-copy.path bycatch-watch.timer
-systemctl restart bycatch caddy bycatch-copy.timer bycatch-copy.path bycatch-watch.timer
-sleep 2
-systemctl is-active --quiet bycatch || fail "the service does not run: journalctl -u bycatch"
+systemctl restart caddy bycatch-copy.timer bycatch-copy.path bycatch-watch.timer
+if grep -Eq '^github_(id|secret) = ""' /etc/bycatch/service.toml; then
+	say "the service waits for github_id and github_secret in /etc/bycatch/service.toml. Then: systemctl restart bycatch"
+	systemctl stop bycatch
+else
+	systemctl restart bycatch
+	for _ in 1 2 3 4 5 6 7 8 9 10; do
+		curl -fsS --max-time 2 -o /dev/null http://127.0.0.1:7879/healthz 2>/dev/null && break
+		sleep 1
+	done
+	curl -fsS --max-time 2 -o /dev/null http://127.0.0.1:7878/healthz && curl -fsS --max-time 2 -o /dev/null http://127.0.0.1:7879/healthz ||
+		fail "the service does not answer: journalctl -u bycatch"
+fi
 
 # Publishing a version must not be enough to reach everybody's agents.
 sh "$here/../server-update.sh" --install --approve >/dev/null || fail "updates could not be set up"

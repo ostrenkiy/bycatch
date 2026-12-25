@@ -5,6 +5,8 @@ its notes from here: the section has to be there before the version is tagged.
 
 ## Unreleased
 
+- A server of your own refuses an address that sends more than 6,000 requests or 30 wrong keys in ten minutes. A note
+  that is refused waits on the computer and is sent later.
 **One line sets up a whole computer.** It installs Bycatch, asks where tasks should go, and from then on every Git
 repository on the computer has an inbox. No file is added to any repository. The
 [guide](https://github.com/ostrenkiy/homebrew-tap/blob/main/GETTING-STARTED.md#1-set-up-your-computer) has the line for macOS and Linux and the one for Windows. If you
@@ -12,9 +14,14 @@ have Bycatch already, update it and run `bycatch setup`.
 
 - Repositories that were set up with `bycatch init` keep their files and their choices. Nothing in them has to change.
 - `bycatch setup --remove` takes everything out again, and the program too if the installer put it there. Notes stay.
+- **Ask your agent "Is Bycatch working?"** The new `bycatch check` looks at the program, Claude Code and Codex, the
+  inbox or your server, and each place your items go to. The first line is the answer, every problem has one next
+  step, and it says what it can't see. `bycatch check --report` prints a text for a bug report with nothing private in it.
 - `bycatch setup --here --tasks HOME` gives one project another home, kept on your computer.
 - With this setup, tasks and ideas wait for your yes before they leave the computer. `--ask-first none` ends that.
 - Hooks no longer run twice where the plugin, a repository and your own settings all have them.
+- For Claude's cloud: name each repository with its project in the line `trust=` of the setup script, such as
+  `github.com/you/site=site-300e`. A changed project file then opens no other project.
 - `/bycatch:setup` of the Claude Code plugin sets up the computer too, and asks one question.
 - `bycatch sort --show B-1 B-2 B-3` shows several notes in full at once. Agents wrote a loop for this, which Claude Code refuses.
 - **Entries that your agent makes in a tool look alike.** Bycatch now tells it how to mark an idea, where the owner
@@ -64,10 +71,17 @@ have Bycatch already, update it and run `bycatch setup`.
   Bycatch checks that the copy is whole and says where it is; the
   [guide](https://github.com/ostrenkiy/homebrew-tap/blob/main/GETTING-STARTED.md#update) says how to go back. Update a server of your own first. Older versions go
   on working with a newer server.
+- **An old note comes up when its file does.** When your agent changes a file that an older note is about, it gets that
+  note with its reason. If it belongs to the work, the agent tells you in one sentence and asks. You see nothing
+  otherwise, it happens at most once in a session, and nothing is done without your yes. New projects have it. For
+  others, run `bycatch init` or `bycatch setup` again, and add `show_fitting = true` under `[buffer]` in the rules file after
+  Bycatch is updated on every computer. **Codex asks you to trust one more hook:** type `/hooks` there after the update.
 - **A note that Bycatch confirmed is on the disk,** also when the power fails a moment later.
 - An inbox server that you update by hand no longer keeps its test copy running afterwards. If you did that with
   v0.4.0, moving the server to the new name could stop half way; the
   [guide](https://github.com/ostrenkiy/bycatch/blob/main/docs/shared-inbox.md#a-server-that-still-runs-tq) now ends that process first and says how to go back.
+- **An answer finds the session that asked.** With one inbox on a server, answer a question on any computer. The
+  session that asked it hears your answer at the end of its next turn. Before, only the next session did.
 
 ## v0.5.1 (2026-12-25)
 
