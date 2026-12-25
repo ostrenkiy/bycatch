@@ -15,6 +15,7 @@ import (
 
 	"github.com/ostrenkiy/bycatch/internal/api"
 	"github.com/ostrenkiy/bycatch/internal/brand"
+	"github.com/ostrenkiy/bycatch/internal/client"
 	"github.com/ostrenkiy/bycatch/internal/homes"
 	"github.com/ostrenkiy/bycatch/internal/project"
 	"github.com/ostrenkiy/bycatch/internal/rules"
@@ -178,6 +179,7 @@ type setupResult struct {
 	Undecided []string       `json:"undecided,omitempty"`
 	Next      []string       `json:"next,omitempty"`
 	Program   string         `json:"program,omitempty"` // with --remove: what became of the program
+	Account   string         `json:"account,omitempty"` // with --remove: what became of the connection to an account
 }
 
 func setupComputer(c *Context, choices []rules.Choice) error {
@@ -549,6 +551,16 @@ func setupRemove(c *Context) error {
 	if res.ComputerResult, err = setup.RemoveComputer(place); err != nil {
 		return err
 	}
+	// The key of an account goes too: without the program nobody would think of it again.
+	if l, _ := project.ReadLogin(place.DataDir); l != nil {
+		if err := project.RemoveLogin(place.DataDir); err != nil {
+			return err
+		}
+		res.Account = "This computer is disconnected from " + flat(l.People) + ". The notes there stay."
+		if client.Disconnect(c.Context(), l) != nil {
+			res.Account = "The key of your account is removed from this computer. The server could not be asked to take it back:\nremove " + flat(l.Name) + " at " + flat(l.People) + "."
+		}
+	}
 	if err := project.UnsetComputer(place.DataDir); err != nil {
 		return setupDataFailure(place.DataDir, err)
 	}
@@ -574,6 +586,9 @@ func setupRemove(c *Context) error {
 		c.Printf("\nLeft as it is: %s\n%s", flat(a.Path), readIndent(a.Note, "  "))
 	}
 	c.Printf("\n")
+	if res.Account != "" {
+		c.Printf("%s\n", res.Account)
+	}
 	if res.Program != "" {
 		c.Printf("%s\n", res.Program)
 	}
@@ -612,7 +627,20 @@ func setupRemoveProgram(place setup.Computer) string {
 		if err := os.Rename(exe, aside); err != nil { // the folder for temporary files is on another drive
 			return "The program stays, because Windows cannot delete one that is running: del \"" + flat(exe) + "\""
 		}
-		return "The program is taken off: " + setupShort(place, exe)
+		said := "The program is taken off: " + setupShort(place, exe)
+		// The installer put its folder on PATH. An empty one serves nobody there; one with other
+		// programs in it stays.
+		dir := filepath.Dir(exe)
+		os.Remove(filepath.Join(dir, brand.Name+"-old.exe")) // what an update could not delete
+		if left, err := os.ReadDir(dir); err == nil && len(left) == 0 {
+			switch gone, err := leaveUserPath(dir, filepath.Join(place.Home, ".local", "bin")); {
+			case err != nil:
+				said += "\nIts folder is still in your PATH, which could not be changed: " + flat(dir)
+			case gone:
+				said += "\nIts folder was empty then, and is taken out of your PATH."
+			}
+		}
+		return said
 	}
 	if err := os.Remove(exe); err != nil {
 		return fmt.Sprintf("The program could not be deleted (%v): %s", errors.Unwrap(err), flat(exe))

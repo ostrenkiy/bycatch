@@ -285,6 +285,7 @@ func Run(t *testing.T, place func(t *testing.T) func() buffer.Buffer) {
 	})
 
 	runKept(t, fresh, add)
+	runMove(t, fresh, add)
 	runOrigin(t, fresh)
 	runNight(t, fresh)
 	runRepeats(t, place)

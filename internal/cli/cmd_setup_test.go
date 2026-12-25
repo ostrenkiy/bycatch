@@ -103,7 +103,8 @@ func TestSetupAsksOneQuestion(t *testing.T) {
 				t.Errorf("%d lines:\n%s", n, r.Stdout)
 			}
 			for _, line := range strings.Split(strings.ReplaceAll(r.Stdout+r.Stderr, x.Env[project.EnvDataDir], "~/data"), "\n") {
-				if len(line) > 86 {
+				// A path that is long by itself stays in one piece, on a line of its own.
+				if len(line) > 86 && len(strings.Fields(line)) > 1 {
 					t.Errorf("%d columns: %s", len(line), line)
 				}
 			}

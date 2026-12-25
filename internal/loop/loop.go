@@ -283,6 +283,9 @@ func gone(it buffer.Item, want string) (Result, error) {
 		return Result{Item: it, Already: true}, nil
 	}
 	e := api.Errorf(api.CodeConflict, "%s left the buffer before: %s", it.Ref, left(it))
+	if want == buffer.Done && (it.Outcome == buffer.Sent || it.Outcome == buffer.Placed) {
+		return Result{}, e.Hint("it lives in its home now: mark it as done there, %s. Nothing is left to do here", it.Pointer)
+	}
 	if undoable(it) {
 		e.Hint("%s brings it back", brand.Cmd("sort", it.Ref, "--undo"))
 	}
@@ -866,6 +869,27 @@ func (l *Loop) Stop(ctx context.Context) (Ask, error) {
 			ask.Sort = append(ask.Sort, l.entry(it))
 		}
 	}
+	ask.Undecided = l.undecidedIn(ask.Sort)
+	return ask, nil
+}
+
+// Mine is what the caller's session noted and what is still there, whether or not it was asked
+// about it. It marks nothing.
+func (l *Loop) Mine(ctx context.Context) (Ask, error) {
+	s, err := l.State(ctx)
+	if err != nil {
+		return Ask{}, err
+	}
+	own := func(entries []Entry) []Entry {
+		mine := []Entry{}
+		for _, e := range entries {
+			if e.Session == l.Who.Session {
+				mine = append(mine, e)
+			}
+		}
+		return mine
+	}
+	ask := Ask{Sort: own(s.Unsorted), Waiting: own(s.Waiting), Proposed: own(s.Proposed)}
 	ask.Undecided = l.undecidedIn(ask.Sort)
 	return ask, nil
 }

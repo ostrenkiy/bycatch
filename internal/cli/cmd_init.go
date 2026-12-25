@@ -236,7 +236,9 @@ func initInstall(c *Context, opts setup.Options, choices []rules.Choice, join, t
 	}
 
 	if rules.Exists(c.Dir) {
-		if pre.Server != "" {
+		if now := initWas(c); now != nil && now.People != "" {
+			res.Next = append(res.Next, fmt.Sprintf("The inbox of this repository is in your account at %s.", now.People))
+		} else if pre.Server != "" {
 			res.Next = append(res.Next, fmt.Sprintf(
 				"The inbox of this repository is on the server that %s names. Whoever runs that server has to share it: `%s`.",
 				project.EnvServer, brand.Cmd("serve", "--inbox")))
@@ -666,14 +668,11 @@ func initStore(c *Context, res api.InitResult) (*api.InitAction, error) {
 	if err == nil {
 		err = cl.Call(c.Context(), api.OpPrime, api.PrimeArgs{}, &state)
 	}
+	if refused(err) && cfg.Server != "" && rules.Exists(cfg.Root) {
+		return initInbox(c, cfg) // a server for several people has no tracker
+	}
 	if err != nil {
-		// A copy: the error belongs to whoever returned it.
-		e := *api.AsError(err)
-		e.Hints = append(append([]string(nil), e.Hints...), fmt.Sprintf(
-			"the files are in place: once this is fixed, `%s` again checks the store and changes nothing else", brand.Cmd("init")))
-		act.Action = setup.ActionSkipped
-		act.Note = what + " could not be opened: " + readPlain(e.Message)
-		return act, &e
+		return initUnopened(act, what, err)
 	}
 
 	q := state.Queue
@@ -697,6 +696,36 @@ func initStore(c *Context, res api.InitResult) (*api.InitAction, error) {
 		act.Action = setup.ActionCreated
 	}
 	return act, nil
+}
+
+// initInbox is initStore for a server that has the inbox alone.
+func initInbox(c *Context, cfg *project.Config) (*api.InitAction, error) {
+	act := &api.InitAction{Path: cfg.Server, Action: setup.ActionUnchanged}
+	what := fmt.Sprintf("inbox %s on this server", cfg.Project)
+	b, err := c.loopBuffer(cfg)
+	if err != nil {
+		return initUnopened(act, what, err)
+	}
+	defer b.Close()
+	items, err := b.List(c.Context())
+	if err != nil {
+		return initUnopened(act, what, err)
+	}
+	act.Note = what + " is empty"
+	if len(items) > 0 {
+		act.Note = what + " holds " + plural(len(items), "note", "notes")
+	}
+	return act, nil
+}
+
+func initUnopened(act *api.InitAction, what string, err error) (*api.InitAction, error) {
+	// A copy: the error belongs to whoever returned it.
+	e := *api.AsError(err)
+	e.Hints = append(append([]string(nil), e.Hints...), fmt.Sprintf(
+		"the files are in place: once this is fixed, `%s` again checks the store and changes nothing else", brand.Cmd("init")))
+	act.Action = setup.ActionSkipped
+	act.Note = what + " could not be opened: " + readPlain(e.Message)
+	return act, &e
 }
 
 // initPrint prints the result: each path with what was done to it, then what is left
