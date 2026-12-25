@@ -10,6 +10,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/ostrenkiy/bycatch/internal/brand"
+	"github.com/ostrenkiy/bycatch/internal/homes"
 	"github.com/ostrenkiy/bycatch/internal/rules"
 )
 
@@ -32,6 +33,7 @@ type textData struct {
 	Tagline   string
 	Skill     string // the skill's name and directory
 	RulesFile string // the rules file of the loop
+	Example   string // an answer that names a tool in words
 	Details   string // what becomes of a small detail, by the rules file
 	Changes   string // which changes name an item, by the rules file
 	Computer  bool   // for every repository on a computer, and not for one
@@ -52,6 +54,7 @@ type textData struct {
 func baseData() textData {
 	return textData{
 		Name:      brand.Name,
+		Example:   homes.Example,
 		Title:     brand.Title,
 		Tagline:   brand.Tagline,
 		Skill:     brand.SkillName(),

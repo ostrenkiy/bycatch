@@ -853,7 +853,7 @@ func (r *run) planClaudeSettings(project string, loop bool) {
 	allow := !r.opts.NoAllow
 	note := ""
 	if f.exists && enablesPlugin(f.data) {
-		note = "this file also enables the " + brand.Name + " plugin, which brings the same hooks: with both in place each hook runs twice, so keep one of the two"
+		note = "this file also enables the " + brand.Name + " plugin, which brings the same hooks. Both can stay: of two hooks for one moment only the first acts"
 	}
 	if allow && project == "" {
 		note = joinNotes(note, "the sandbox paths were left out: they name the project, and "+brand.ProjectFile()+" was skipped")
@@ -1742,6 +1742,9 @@ func (r *run) nextAfterInstall() []string {
 	shows := "backlog state"
 	if r.loop {
 		shows = "brief of leftovers"
+	}
+	if r.projectOnly {
+		return next // the plugin's hooks start the program that came with it
 	}
 	next = append(next, fmt.Sprintf(
 		"Hooks run with the PATH of the harness, not of this terminal. If a new session shows no %s, check that `%s` is on that PATH and restart the harness.",

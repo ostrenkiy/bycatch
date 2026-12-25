@@ -593,13 +593,17 @@ func TestEverydayCommands(t *testing.T) {
 			asks++
 			continue
 		}
-		// The plugin's setup skill is there to run init, and allows it for that turn itself.
-		if mention.Source == MentionSetupSkill && mention.Command == "init" && strings.Contains(SetupSkillText(), "\nallowed-tools: Bash(bycatch init *)\n") {
+		// The plugin's setup skill is there to run setup, and allows it for that turn itself. What it
+		// only tells of is init and the other uses of setup.
+		if mention.Source == MentionSetupSkill && (mention.Command == "init" || mention.Command == "setup") {
 			continue
 		}
 		if mention.Source != MentionHooks && mention.Command != "" && !everyday[mention.Command] {
 			t.Errorf("%s names `%s`, which is not pre-allowed", mention.Source, mention.Line)
 		}
+	}
+	if want := "\nallowed-tools: Bash(bycatch setup), Bash(bycatch setup --tasks *), Bash(bycatch setup --decisions *)\n"; !strings.Contains(SetupSkillText(), want) {
+		t.Errorf("the plugin's setup skill does not allow what it runs: %s", want)
 	}
 	if asks == 0 {
 		t.Error("the skill of the loop does not name sort; the exception above has nothing to except")

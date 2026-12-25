@@ -5,6 +5,18 @@ its notes from here: the section has to be there before the version is tagged.
 
 ## Unreleased
 
+**One line sets up a whole computer.** It installs Bycatch, asks where tasks should go, and from then on every Git
+repository on the computer has an inbox. No file is added to any repository. The
+[guide](docs/getting-started.md#1-set-up-your-computer) has the line for macOS and Linux and the one for Windows. If you
+have Bycatch already, update it and run `bycatch setup`.
+
+- Repositories that were set up with `bycatch init` keep their files and their choices. Nothing in them has to change.
+- `bycatch setup --remove` takes everything out again, and the program too if the installer put it there. Notes stay.
+- `bycatch setup --here --tasks HOME` gives one project another home, kept on your computer.
+- With this setup, tasks and ideas wait for your yes before they leave the computer. `--ask-first none` ends that.
+- Hooks no longer run twice where the plugin, a repository and your own settings all have them.
+- `/bycatch:setup` of the Claude Code plugin sets up the computer too, and asks one question.
+
 **If you use one inbox on a server, each repository needs your yes once on each computer.** Run
 `bycatch setup --here` in it, or let your agent do it after you agreed. Until then a session says so in one line,
 and new notes wait on the computer and go in with your yes. If you use Claude's cloud, name your repositories in the

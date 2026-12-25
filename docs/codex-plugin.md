@@ -44,7 +44,7 @@ Codex takes to go on, and it prints nothing the second time.
   rules stay a file that `bycatch init` writes or a person adds. The store lies outside the
   repository, where the default sandbox does not let a command write; a rule lets it run outside
   the sandbox.
-- Not have both. With the plugin and `init`'s files in one repository every hook would run twice.
+- Not have both. With the plugin and `init`'s files in one repository every hook would start twice, and only the first acts.
 
 ## To find out first
 
