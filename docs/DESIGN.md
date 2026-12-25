@@ -464,7 +464,7 @@ docs through v2.1.341; Codex source at rust-v0.175.0), each cross-checked by a s
 | where the repo is, in hooks | stdin JSON `cwd` (the process directory can be the main checkout) | stdin JSON `cwd` |
 | session start hook | `SessionStart`; `source` = startup, resume, clear, compact, fork; plain stdout is injected, capped at 10,000 characters | same event and sources; plain stdout injected as a bare developer message, about 2,500 tokens |
 | session end hook | `SessionEnd`; `reason` = clear, resume, logout, prompt_input_exit, other; 1.5 s shared budget unless a settings-file `timeout` raises it | `SessionEnd`; `reason` = other; 1 s default, 3 s maximum; runs some time after the session goes idle |
-| project hooks file | `.claude/settings.json` (`hooks` key), read only from the directory the session starts in | `.codex/hooks.json`; needs a trusted project and each hook reviewed in `/hooks` |
+| project hooks file | `.claude/settings.json` (`hooks` key), read only from the directory the session starts in | `.codex/hooks.json`; needs a trusted project and each hook trusted by a person: in the app under Settings, Hooks; in a terminal when it starts, or in `/hooks` |
 | project skill | `.claude/skills/bycatch/SKILL.md` | `.agents/skills/bycatch/SKILL.md` (loads without trust) |
 | instructions file | reads `AGENTS.md` only when the repo has no `CLAUDE.md` | `AGENTS.md` |
 | letting `bycatch` run without a prompt | `permissions.allow` with one `Bash(bycatch <command> *)` rule per everyday command; with the Bash sandbox on, `sandbox.filesystem.allowWrite` for this project's directory | the default sandbox cannot write outside the workspace or reach localhost: `.codex/rules/bycatch.rules` with one `prefix_rule` per everyday command, `decision="allow"` |
@@ -587,7 +587,7 @@ with `--remove` is a `usage` error. With `BYCATCH_SERVER` set there is no local 
 repository is attached all the same, as in section 2, and notes that waited for that go in. After writing, init says
 how many notes the inbox already holds, and prints under `left for a person:` what a
 person still has to do: commit; trust the folder in Claude Code; in Codex trust the
-project and review the hooks in `/hooks`. When run inside a harness sandbox that
+project and its hooks, with the way in the app and the one in a terminal. When run inside a harness sandbox that
 protects `.claude/`, `.codex/` or `.agents/`, it says so instead of failing halfway.
 
 The skill, the Codex skill and the AGENTS.md block are generated from one embedded source.
@@ -1627,7 +1627,9 @@ All three start with the JSON on stdin as in section 9 and exit 0 always.
   their kinds go by the rules file. An item that a person answered meanwhile is named as answered, and the
   command prints the answer with who gave it. That command only reads, so it is one of those that run without
   asking the person. In Claude Code the line goes out as `hookSpecificOutput.additionalContext`, which is
-  shown as a word from the hook (from 2.1.163 on; an older one shows nothing and does not go on). Codex
+  shown as a word from the hook (from 2.1.163 on; an older one shows nothing and does not go on). When a turn
+  ends without a reply, as in a thread of a Claude project where a tool call can end it, Claude Code loses that
+  field, so the line goes out as a `block` there, and the session reads it at the start of its next turn. Codex
   knows only `{"decision":"block","reason":…}`. Where a kind has no home yet, `--mine` says what to ask the
   person, and the hook asks once in a session for each such subject: a later item of that kind is
   then not asked about, and the brief lists it. A question and a prepared item are named once too, to be

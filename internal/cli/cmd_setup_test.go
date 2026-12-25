@@ -70,6 +70,23 @@ func newSetupCLI(t *testing.T) (x *testCLI, home string) {
 	return x, home
 }
 
+// The install line ends here on a computer without an agent, and the program is on no PATH then.
+func TestSetupWithoutAnAgentNamesACommandThatWorks(t *testing.T) {
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	x, home := newSetupCLI(t)
+	for _, dir := range []string{".claude", ".codex"} {
+		if err := os.Remove(filepath.Join(home, dir)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if r := x.run("setup"); r.Code != api.ExitNotFound || !strings.Contains(r.Stderr, exe) {
+		t.Errorf("exit %d, want the path of the program:\n%s%s", r.Code, r.Stdout, r.Stderr)
+	}
+}
+
 // The question, the answers people type, and where things then go. What comes back fits on one
 // screen of 24 lines and 80 columns.
 func TestSetupAsksOneQuestion(t *testing.T) {

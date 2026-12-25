@@ -162,9 +162,10 @@ func setupAgents(c *Context, place *setup.Computer) error {
 		place.Codex = ""
 	}
 	if place.Claude+place.Codex == "" {
+		run := setupCommand(c)
 		return api.Errorf(api.CodeNotFound, "neither Claude Code nor Codex was found on this computer, so there is nothing to set up yet").
-			Hint("install one of them, then run `%s`", brand.Cmd("setup")).
-			Hint("if one is there under another name: `%s`", brand.Cmd("setup", "--only", string(setup.Claude)))
+			Hint("install one of them, then run `%s setup`", run).
+			Hint("if one is there under another name: `%s setup --only %s`", run, setup.Claude)
 	}
 	return nil
 }
@@ -449,6 +450,20 @@ func setupProgram(c *Context) (dir string, onPath bool) {
 	return filepath.Dir(exe), c.app.has(brand.Name)
 }
 
+// setupCommand is how a person types this program in the terminal they have open. The install line
+// ends here when there is no agent yet, and then no shell finds the program by its name.
+func setupCommand(c *Context) string {
+	dir, onPath := setupProgram(c)
+	exe, err := os.Executable()
+	if onPath || dir == "" || err != nil {
+		return brand.Name
+	}
+	if runtime.GOOS == "windows" {
+		return "& '" + strings.ReplaceAll(exe, "'", "''") + "'" // PowerShell, as the install line
+	}
+	return shellQuote(exe)
+}
+
 func setupNext(c *Context, place setup.Computer, res setupResult, choices []rules.Choice, onPath bool, dir string) []string {
 	var next []string
 	switch {
@@ -461,9 +476,9 @@ func setupNext(c *Context, place setup.Computer, res setupResult, choices []rule
 	}
 	if place.Codex != "" {
 		if res.CodexPlugin {
-			next = append(next, "If Codex asks about the hooks of "+brand.Title+", trust them. It runs none before.")
+			next = append(next, "If Codex has not run the hooks of "+brand.Title+" yet, trust them. "+setup.CodexTrust)
 		} else {
-			next = append(next, "In Codex, type /hooks and trust those of "+brand.Title+". It runs none before.")
+			next = append(next, "Codex runs the hooks of "+brand.Title+" only once you trust them. "+setup.CodexTrust)
 		}
 		if res.Plugin && place.Claude != "" && strings.HasPrefix(dir, place.Claude) {
 			next = append(next, "Codex does not see the program of the Claude Code plugin: install "+brand.Name+" for it as well.")

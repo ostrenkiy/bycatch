@@ -43,7 +43,11 @@ One question: where should tasks and ideas go once they are sorted?
 ```
 
 None of your settings is changed before you answer. At the end it lists every file it wrote and what is left to do: restart Claude
-Code and Codex, and in Codex type `/hooks` and trust those of Bycatch, because Codex does not run them before that.
+Code and Codex, and trust the hooks of Bycatch in Codex, because it runs none before that:
+
+- **In the Codex app:** open Settings, then Hooks, and choose "Trust all". A button "Review hooks" at the message field leads there too.
+- **In a terminal:** start `codex`. It says "Hooks need review": choose "Trust all and continue". Later, `/hooks` opens the list.
+  In the app `/hooks` does nothing: it goes to the agent as a message.
 
 **From then on every Git repository on this computer has an inbox of its own,** and none of them gets a file. A second
 project needs nothing. What you noted in one project is not shown in another.
@@ -78,8 +82,8 @@ You can skip this.
 
 **Claude Code.** Start it in the repository and accept the question whether you trust the folder.
 
-**Codex.** Start it in the repository, trust the project, and trust the entries of Bycatch under `/hooks`, if you
-have not yet.
+**Codex.** Start it in the repository, trust the project, and trust the hooks of Bycatch, if you
+have not yet: in the app under Settings, Hooks; in a terminal it asks by itself.
 
 Then try:
 
@@ -183,7 +187,7 @@ What you do, once:
 2. In each repository run `bycatch init`. It gives `.tq.toml` and `.tq.rules.toml` their new names with your
    choices in them, and replaces the skill, the hooks and the other entries of tq. Look at the change and
    commit it. Until then the hooks of that repository still call `tq` and do nothing once it is gone.
-3. In Codex, type `/hooks` and trust the entries again, because they are new.
+3. In Codex, [trust the hooks](#1-set-up-your-computer) again, because they are new.
 4. Change what you wrote yourself: a permission such as `Bash(tq sort *)`, a scheduled task, or a line
    about `tq` in your own `CLAUDE.md`.
 
@@ -217,7 +221,7 @@ answers "unknown command", and an update helps.
   you chose and delete the others, then open a new terminal. The line of step 1 puts it into `~/.local/bin`, on Windows `.local\bin`
   in your user folder.
 - **A new session shows no list.** Restart Claude Code or Codex after installing Bycatch, and check that you
-  trusted the folder, and in Codex the entries under `/hooks`. With an empty inbox the list is a single line.
+  trusted the folder, and in Codex the [hooks](#1-set-up-your-computer). With an empty inbox the list is a single line.
 - **Windows blocks the program.** Smart App Control blocks programs that are not signed. Do not turn
   it off for Bycatch; tell us instead.
 
@@ -278,7 +282,7 @@ codex plugin add bycatch@bycatch
 ```
 
 1. **Trust its hooks.** Codex leaves that step to you. In a terminal it asks "Hooks need review" at the next start: choose
-   "Trust all and continue", or look at them first, each says what it does. In the app, trust them where it lists the hooks. Nothing of Bycatch runs before that.
+   "Trust all and continue", or look at them first, each says what it does. In the app: Settings, Hooks, "Trust all". Nothing of Bycatch runs before that.
 2. **Say yes to the setup.** The plugin is small and does not hold the program. If Bycatch is not on this computer, your
    agent says so in the next session and offers to fetch it. It asks you one question, where tasks and ideas should go. If the program is there and was never
    set up, the agent offers that too, once a week at most.
@@ -361,7 +365,7 @@ tar xzf bycatch-VERSION-linux-amd64.tar.gz && sh bycatch-VERSION-linux-amd64/ins
   offer to allow it. If they want no command to run without a prompt, use `bycatch setup --no-allow`.
 - **Do not run `bycatch init`** unless they want files for a team in the repository.
 - **Leave to the person** what only they can do: restart Claude Code or Codex, trust the folder, and in
-  Codex trust the hooks of Bycatch under `/hooks`. Until then a session shows no list.
+  Codex trust the hooks of Bycatch: in the app under Settings, Hooks, "Trust all"; in a terminal Codex asks when it starts. Until then a session shows no list.
 
 ## Tell us
 

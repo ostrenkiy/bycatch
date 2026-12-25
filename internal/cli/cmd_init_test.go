@@ -114,11 +114,11 @@ func TestInitTwiceThenRemove(t *testing.T) {
 		t.Errorf("first run:\n%s\nwant:\n%s", got, want)
 	}
 	// What a person still has to do: trust the folder in Claude Code; in Codex trust
-	// the project and review the hooks in /hooks.
+	// the project and its hooks.
 	steps := strings.Join(next, "\n")
 	if len(next) < 3 || !strings.HasPrefix(next[0], "Commit the files above") ||
 		!regexp.MustCompile(`(?m)^Claude Code: .*trust the folder`).MatchString(steps) ||
-		!regexp.MustCompile(`(?m)^Codex: trust the project, .*review the four hooks with /hooks`).MatchString(steps) {
+		!regexp.MustCompile(`(?m)^Codex: trust the project, .*its four hooks.*Codex app: Settings, Hooks.*terminal: start codex`).MatchString(steps) {
 		t.Errorf("the steps left for a person:\n%s", steps)
 	}
 
