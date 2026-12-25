@@ -8,11 +8,12 @@ connects their computers without copying a key. If only you use the server, or a
 
 ## What it needs
 
-- **Two names that lead to the machine,** one for people and one for programs, such as `app.example` and `api.example`. A
+- **Two names that lead to the machine,** one for people and one for programs and apps, such as `app.example` and `api.example`. A
   browser's sign-in counts only at the first, a key only at the second.
 - **A reverse proxy with https** in front, for example Caddy. The program listens on `127.0.0.1:7878` for programs and on
   `127.0.0.1:7879` for people. The proxy sends the Host header of the address it forwards to, and sets
   `X-Forwarded-For` itself, because attempts are counted for each address.
+- **A way out to `claude.ai` and `chatgpt.com`,** where the server reads what those apps say about themselves.
 - **An OAuth app on GitHub** (Settings, Developer settings, OAuth Apps). Its callback address is
   `https://app.example/signin/github/callback`.
 - **A file with the settings** that only the service can read:
@@ -48,6 +49,25 @@ The browser opens and asks for a yes. From then on every repository with an inbo
 `bycatch login` alone says where a computer is connected, and `bycatch logout` disconnects it. A session in a cloud has no
 browser: make a key on the account page and set `BYCATCH_SERVER` and `BYCATCH_TOKEN` there.
 
+## Connecting the Claude app or ChatGPT
+
+An app gets three things: show what is in the net, note something, and pass on an answer. Add a connector of your own
+there, with this address and no client id or secret:
+
+```text
+https://api.example/mcp
+```
+
+The app opens a page of this server, where you sign in and say yes. In Claude, connectors are added at
+[claude.ai/customize/connectors](https://claude.ai/customize/connectors) and then work on the phone too. ChatGPT takes them on the web, with developer mode on, and its plan has to allow that.
+
+**Tried so far:** Claude Code as a client, and a test that signs in as the Claude app does. Neither the Claude app nor ChatGPT itself was tried, with any
+plan, because they need an address that they can reach.
+
+A yes or a no is saved here. An agent files the note when it next works on that project on a computer. The note says
+that the answer came with "the key of the app Claude". Other apps, and programs on a computer that want to sign in this way, are turned
+away ([why](decisions/2026-12-25-an-app-gets-three-things-and-a-yes-to-what-was-shown.md)).
+
 ## Moving notes
 
 `bycatch move` counts the notes of this computer, and after a person's yes `bycatch move --yes` takes them to the account, with their
@@ -65,7 +85,7 @@ Nothing is deleted at the place they came from, so a computer that logs out find
 
 | In the data directory | What it is |
 | --- | --- |
-| `accounts.db` | accounts, spaces, invitations and the fingerprints of keys |
+| `accounts.db` | accounts, spaces, invitations and the fingerprints of keys and of the tokens of apps |
 | `SPACE/PROJECT/buffer.db` | the inbox of one project; `SPACE` is a random id |
 | `.copy-asked` | made when a key was taken back, somebody signed out everywhere, or an account was deleted: make a copy now, then remove the file |
 
@@ -74,7 +94,7 @@ Everything to copy ends in `.db`. Copy it with SQLite (`VACUUM INTO`), never as 
 ## Limits
 
 A space can have 200 projects, 2,000 unsorted notes in each, and 200 MB. At a limit new notes are refused with the
-reason, and reading and sorting go on. Programs of one space can send 6,000 requests in ten minutes.
+reason, and reading and sorting go on. Programs and apps of one space can send 6,000 requests in ten minutes.
 
 ## Before an update
 
