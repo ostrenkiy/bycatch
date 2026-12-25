@@ -79,7 +79,7 @@ func (l *Loop) Let(ctx context.Context, id int64, by, doneWhen string) (Result, 
 			Hint("wait until it is over, at %s at the latest", l.nightEnds(it).Format("15:04 MST"))
 	case doneWhen == "" && it.DoneWhen == "":
 		return Result{}, api.Errorf(api.CodeUsage, "%s does not say when it is done, and at night nobody is there to ask", it.Ref).
-			Hint("say it in a way that can be checked: --done-when \"the test runs 50 times\"")
+			Hint("ask the person and don't make one up; then --done-when \"the test runs 50 times\"")
 	}
 	if err := readable(it); err != nil {
 		return Result{}, err
@@ -224,8 +224,9 @@ func (l *Loop) nightTake(ctx context.Context, id int64) (it buffer.Item, ok bool
 	return res.Item, err == nil, err
 }
 
-// NightSaid records what came of an item that a run took: a draft and where it is, or none and why.
-func (l *Loop) NightSaid(ctx context.Context, id int64, state, note string) (Result, error) {
+// NightSaid records what came of an item that a run took: a draft, where it is and what it says of
+// it, or none and why.
+func (l *Loop) NightSaid(ctx context.Context, id int64, state, note, says string) (Result, error) {
 	note, bad := oneLine("what came of it", note, maxNightNote)
 	if bad != nil {
 		return Result{}, bad.Hint("one sentence is enough: a person reads it in the morning")
@@ -237,6 +238,11 @@ func (l *Loop) NightSaid(ctx context.Context, id int64, state, note string) (Res
 		return Result{}, api.Errorf(api.CodeUsage, "%s is no place where a draft can be", quote(note)).
 			Hint("give the address of the draft, or the name of its branch")
 	}
+	says, bad = oneLine("what is said of the draft", says, maxNightNote)
+	if bad != nil {
+		return Result{}, bad.Hint("one sentence is enough: what it does, and how it was checked")
+	}
+	note = strings.TrimSpace(note + " " + says)
 	it, err := l.get(ctx, id)
 	if err != nil {
 		return Result{}, err
@@ -253,6 +259,12 @@ func (l *Loop) NightSaid(ctx context.Context, id int64, state, note string) (Res
 			Hint("%s takes the next item and says which it is", brand.Cmd("night", "--next"))
 	}
 	return l.nightChange(ctx, id, buffer.Change{Night: &said, Holder: l.ownHold()})
+}
+
+// NightDraft is where the draft of an item is, and what the run said of it. A place has no space.
+func NightDraft(it buffer.Item) (place, says string) {
+	place, says, _ = strings.Cut(it.Night.Note, " ")
+	return place, says
 }
 
 // Nights is how all items of the night shift stand, each group oldest first.

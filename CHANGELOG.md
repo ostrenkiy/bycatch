@@ -17,6 +17,14 @@ GitHub, nothing in your files has to change, but Claude Code or Codex may ask be
 --online` is gone: ask your agent for the check, and it brings the open issues. The
 [guide](https://github.com/ostrenkiy/homebrew-tap/blob/main/GETTING-STARTED.md#if-bycatch-made-your-github-issues-until-now) says what else is different.
 
+**A long backlog is offered a clean-up on the first day, in any tool.** Until now that worked for lists in files only. If your
+tasks are in GitHub, Linear or another tool, your agent counts the open ones once, and with 20 or more it offers to clean
+up. Say no, and it does not ask again before 20 new entries. Not in Claude's cloud sessions.
+
+- **"What did I catch this week?" also says what was cleaned up,** such as 40 items before and 23 after. It knows the clean-ups
+  that were carried out from the same computer.
+- **`bycatch health` starts with a sentence** such as "Of 61 open items, 24 were not touched for 30 days", and the score comes
+  last. A good clean-up can lower the score, because it counts shares. `--json` is as before.
 - Repositories that were set up with `bycatch init` keep their files and their choices. Nothing in them has to change.
 - `bycatch setup --remove` takes everything out again, and the program too if the installer put it there. Notes stay.
 - If your inbox is on a server or in an account, each repository still needs your yes once on each computer. Your agent
@@ -103,6 +111,13 @@ GitHub, nothing in your files has to change, but Claude Code or Codex may ask be
 - An inbox server that you update by hand no longer keeps its test copy running afterwards. If you did that with
   v0.4.0, moving the server to the new name could stop half way; the
   [guide](https://github.com/ostrenkiy/bycatch/blob/main/docs/shared-inbox.md#a-server-that-still-runs-tq) now ends that process first and says how to go back.
+- **Fewer prompts after `bycatch init`.** Sorting a note, dropping it or preparing it for your yes no longer asks for
+  permission in Claude Code and Codex, as after `bycatch setup`. Sending one home still asks. Run `bycatch init` again to get this.
+- Fewer questions on Windows: Claude Code prefers PowerShell there, where each `bycatch` command asks. The start of a session now
+  tells the agent to use Bash if it is there.
+- **The last message has the answer in it.** When the end of a turn made the agent sort a note, its last message was often
+  one short sentence, and the answer stood one message further up. Now it begins with the answer, in short. After "Is
+  Bycatch working?" there is no question at all.
 - **An answer finds the session that asked.** With one inbox on a server, answer a question on any computer. The
   session that asked it hears your answer at the end of its next turn. Before, only the next session did.
 

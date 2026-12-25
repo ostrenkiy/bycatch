@@ -892,7 +892,7 @@ func TestRemoveDoesNotGoThroughLinksEither(t *testing.T) {
 			name: "the Codex directory linked to one that holds a whole setup",
 			setup: func(t *testing.T, top, dir string) {
 				write(t, dir, "config/codex/hooks.json", codexHooksNew, 0o644)
-				write(t, dir, "config/codex/rules/bycatch.rules", rulesText(), 0o644)
+				write(t, dir, "config/codex/rules/bycatch.rules", rulesText(false), 0o644)
 				link(t, dir, "config/codex", ".codex")
 			},
 			skipped: []string{".codex/hooks.json", ".codex/rules/bycatch.rules"},
@@ -917,7 +917,7 @@ func TestRemoveDoesNotGoThroughLinksEither(t *testing.T) {
 		{
 			name: "a rule file that is a link to a rule file",
 			setup: func(t *testing.T, top, dir string) {
-				write(t, dir, "config/bycatch.rules", rulesText(), 0o644)
+				write(t, dir, "config/bycatch.rules", rulesText(false), 0o644)
 				link(t, dir, "../../config/bycatch.rules", ".codex/rules/bycatch.rules")
 			},
 			skipped: []string{".codex/rules/bycatch.rules"},
@@ -1759,7 +1759,7 @@ func TestAFailedRunKeepsHardLinkedNamesTogether(t *testing.T) {
 	})
 
 	t.Run("the project file with a second name", func(t *testing.T) {
-		dir := repo(t, map[string]string{".bycatch.toml": "project = \"p\"\n", ".codex/rules/bycatch.rules": rulesText()})
+		dir := repo(t, map[string]string{".bycatch.toml": "project = \"p\"\n", ".codex/rules/bycatch.rules": rulesText(false)})
 		hardLink(t, dir, ".bycatch.toml", "kept.toml")
 		hardLink(t, dir, ".codex/rules/bycatch.rules", "kept.rules")
 		res := remove(t, Options{Root: dir})
@@ -1772,7 +1772,7 @@ func TestAFailedRunKeepsHardLinkedNamesTogether(t *testing.T) {
 			t.Errorf("the other name holds %q", got)
 		}
 		// With a harness left that uses it, both things are said.
-		dir = repo(t, map[string]string{".bycatch.toml": "project = \"p\"\n", ".codex/rules/bycatch.rules": rulesText()})
+		dir = repo(t, map[string]string{".bycatch.toml": "project = \"p\"\n", ".codex/rules/bycatch.rules": rulesText(false)})
 		hardLink(t, dir, ".bycatch.toml", "kept.toml")
 		a := action(t, remove(t, Options{Root: dir, Harnesses: []Harness{ProjectOnly}}), ".bycatch.toml")
 		if a.Action != ActionRemoved || !strings.Contains(a.Note, "hard link") || !strings.Contains(a.Note, "the Codex setup is still in this repository") {

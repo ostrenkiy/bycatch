@@ -116,8 +116,9 @@ Say "clean up our task list". Your agent reads it and sends one message: how man
 at most seven numbered changes with the reason and what gets lost. Answer as you like: "yes to all but 3", "show 2",
 "yes, but keep the one about French". Nothing changes before your yes, and "take back 1" undoes a change later.
 
-Bycatch offers this by itself after 20 new entries. "Clean up this project every week" has the message prepared for
-you; `bycatch groom --help` says how.
+Bycatch offers this by itself after 20 new entries. If your list is long from the start, a session offers it right away. For
+a list in GitHub, Linear or another tool your agent counts the open tasks itself, once, and speaks up from 20. "Clean up this
+project every week" has the message prepared for you; `bycatch groom --help` says how.
 
 ## If Bycatch made your GitHub issues until now
 
@@ -203,7 +204,8 @@ Ask your agent: "Is Bycatch working?" It runs `bycatch check`, and so can you, i
 first line is the answer. Below it stand the program, Claude Code and Codex, the inbox and each place your
 items go to, with one next step wherever something is wrong. It changes nothing. It also names what only you or your
 agent can see, such as GitHub or Linear, or whether you trusted the hooks in Codex. `bycatch check --report` prints
-a short text for a bug report, without names, paths, addresses or notes.
+a short text for a bug report, without names, paths, addresses or notes. The command came after v0.5.1: an older version
+answers "unknown command", and an update helps.
 
 - **`bycatch` is not found.** Open a new terminal. If that does not help, look at what the installation said
   in its last lines.
@@ -311,8 +313,8 @@ tar xzf bycatch-VERSION-linux-amd64.tar.gz && sh bycatch-VERSION-linux-amd64/ins
   not there, leave it open: items wait in the inbox until somebody chooses. If they told you already,
   pass it on, such as `bycatch init --tasks files --decisions files`.
 - **`bycatch init` lets the everyday commands of Bycatch run without a prompt**, in this project only, and
-  says so. `bycatch sort` is not among them, on purpose: it can put text where others read it. Do not offer
-  to allow it; the person can ask for that. If they want no command to run without a prompt, use `bycatch
+  says so. Sending an item home with `bycatch sort` is not among them, on purpose: it can put text where
+  others read it. Do not offer to allow it; the person can ask for that. If they want no command to run without a prompt, use `bycatch
   init --no-allow`.
 - **Leave to the person** what only they can do: restart Claude Code or Codex, trust the folder, and in
   Codex trust the hooks of Bycatch under `/hooks`. Until then a session shows no list. Commit the files if

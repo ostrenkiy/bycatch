@@ -325,8 +325,8 @@ var excludedPath = []string{"sandbox", "excludedCommands"}
 
 func excludedCommand() string { return brand.Name + " *" }
 
-// sortWays are the forms of `sort` that send nothing anywhere, by the flag they begin with. In
-// settings of one's own they need no prompt. A send does: it can put a text where others read it.
+// sortWays are the forms of `sort` that send nothing anywhere, by the flag they begin with. They
+// need no prompt. A send does: it can put a text where others read it.
 // The flag comes first because a rule for how a command ends could be met by the text of a send,
 // or by a comment behind it; and one that begins with such a flag is refused when it also sends.
 var sortWays = []string{"--show", "--ask", "--done", "--drop"}
@@ -367,12 +367,6 @@ func everythingOnComputer() known {
 	k := everything()
 	for _, hook := range loopHooks(Claude) {
 		k.commands = append(k.commands, belowCommand(hook.command))
-	}
-	for i := range k.lists {
-		if repo := k.lists[i].ours; slices.Equal(k.lists[i].path, allowPath) {
-			k.lists[i].ours = func(s string) bool { return repo(s) || slices.Contains(sortRules(), s) }
-			k.lists[i].spell = append(k.lists[i].spell, sortRules()...)
-		}
 	}
 	k.lists = append(k.lists, knownList{path: excludedPath, ours: func(s string) bool { return s == excludedCommand() }, spell: []string{excludedCommand()}})
 	return k

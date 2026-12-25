@@ -598,6 +598,7 @@ func sortItemText(l *loop.Loop, it buffer.Item) string {
 	line("owner", flat(it.Owner))
 	line("to", flat(it.To))
 	line("part of", flat(it.PartOf))
+	line("night", nightState(l, it))
 	line("noticed", sortNoticed(it))
 	line("before", sortFormer(it))
 	if it.Approved != "" {
