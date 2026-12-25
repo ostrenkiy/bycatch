@@ -135,6 +135,9 @@ func body(it home.Item) string {
 		// After the line with the owner, so that a repeated send still finds the issue (apart).
 		b.WriteString("\nPart of " + oneLine(it.PartOf) + "\n")
 	}
+	if it.Noticed != "" {
+		b.WriteString("\n" + oneLine(it.Noticed) + "\n")
+	}
 	return b.String()
 }
 

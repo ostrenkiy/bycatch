@@ -42,6 +42,16 @@ makes, or a cloud session does not see them.
 everything there: the inbox and the old tracker. Each person and each cloud environment gets a key of
 its own. Then you can take one back, and `bycatch sort B-7` says whose key a note came with.
 
+**What a note takes along.** Its title and reason, who noted it, the branch, and the files it is about. In a new
+project also a few lines from around it: the last thing you asked, the last thing the agent said, and five
+lines of code. What looks like a password or a key is left out, which cannot catch everything. To keep the
+lines on your computer, write `origin = "facts"` under `[buffer]` in `.bycatch.rules.toml`; `origin = "off"`
+sends neither.
+
+**A repository gets in once you say so, on each computer.** Which project it belongs to is in a file that
+everybody can read, so Bycatch asks before it uses the inbox of that name. How is said below, for a
+[computer](#say-yes-to-your-repositories) and for the [cloud](#4-connect-claudes-cloud-sessions).
+
 The server holds the items and nothing else. It sends nothing to GitHub or any other tool, and needs
 no access to your code. What a session reads from it was written by others: Bycatch marks it as text, and
 an agent can still be misled by what it reads.
@@ -186,7 +196,20 @@ echo "$BYCATCH_SERVER"                         # in PowerShell: echo $env:BYCATC
 bycatch add "Hello" --why "a test"             # then look at it from another computer
 ```
 
-**From then on every repository on that computer uses the server.** What lies in the inbox of the
+### Say yes to your repositories
+
+Run this once in each repository that is to use the inbox, on each computer:
+
+```sh
+bycatch setup --here
+```
+
+Your agent can run it after you said yes; it is not set up to do it unasked. Worktrees come along, and another
+clone is asked about again. `bycatch init` in a repository says yes to it too. Until then the session starts with one line
+that says what to do, and `bycatch add` keeps its notes on the computer: they go in with your yes.
+`bycatch setup --here --remove` takes it back.
+
+**From then on the repository uses the server.** What lies in the inbox of the
 computer stays there and is not moved by itself: with the variables unset, `bycatch sort` shows it again.
 Sort it before you switch. The items of **one** computer can also go to the server as they are, with
 their numbers, dates and history, as long as the project has nothing on the server yet:
@@ -218,8 +241,13 @@ A second computer cannot do that, because both have a B-1.
 ## 4. Connect Claude's cloud sessions
 
 Make a [cloud environment](https://code.claude.com/docs/en/cloud-environments) of its own for this, and
-use it only for sessions whose repositories you chose yourself: Bycatch trusts every repository there. Your
-other cloud sessions stay as they are.
+use it only for sessions with repositories of your own. Your other cloud sessions stay as they are.
+
+A cloud machine is new for each session, so nobody can say yes on it. The setup script says it for you: it
+names your repositories by the address they are cloned from, and any other repository gets nothing. Two
+things it cannot prevent: a folder that was copied and not cloned can claim an address, and code that runs in a
+session can use the key without Bycatch. So give the cloud a key that opens only the projects you need there,
+`cloud: KEY site-300e` in `/etc/bycatch/keys` (step 2), and open the code of strangers without the key.
 
 1. At [claude.ai/code](https://claude.ai/code), start a new session, open the environment selector under
    the message box and choose **New environment**:
@@ -228,7 +256,8 @@ other cloud sessions stay as they are.
      everybody who uses the environment could read it.
    - **Setup script:** the content of
      [claude-cloud-setup.sh](https://github.com/ostrenkiy/bycatch/blob/main/deploy/claude-cloud-setup.sh).
-     It installs Bycatch, sets up its reminders and tells the agent about it. There is no key in it.
+     It installs Bycatch, sets up its reminders and tells the agent about it. There is no key in it. **Write
+     your repositories into the line `trust=` at its top**, such as `github.com/you/site`.
 2. Save it and open it again. Under **Network secrets**, choose **Add secret**, of the type **Bearer**.
    **Allowed websites** is `inbox.example.com`, the header `Authorization`, the prefix `Bearer`, and the
    value is the key of the line `cloud` in `/etc/bycatch/keys`. The key stays outside the machine, and the host
@@ -247,6 +276,9 @@ another environment and take the key back.
 **Sending items home from there.** An entry in a file is safe once the session has committed and pushed
 it. GitHub Issues work for the repositories of the session. For another tool the agent needs a
 connector.
+
+**Codex cloud and CI** need the same line in the script that prepares the machine:
+`bycatch setup --trust github.com/you/site`. That has not been tried there yet.
 
 ## When the server is away
 
@@ -333,13 +365,19 @@ and stay in the folder where it unpacked it. Then:
 
 ```sh
 systemctl disable --now tq-update.timer tq-update.path 2>/dev/null
-systemctl disable --now tq && cp -a /var/lib/tq /root/inbox-before-bycatch &&
+systemctl disable --now tq; pkill -u tq; sleep 1   # an update started by hand may have left one
+cp -a /var/lib/tq /root/inbox-before-bycatch &&
   usermod --login bycatch tq && groupmod --new-name bycatch tq &&
   mv /var/lib/tq /var/lib/bycatch && mv /etc/tq /etc/bycatch &&
   sed 's/\btq\b/bycatch/g' /etc/systemd/system/tq.service > /etc/systemd/system/bycatch.service &&
   systemctl daemon-reload && systemctl enable --now bycatch
 sleep 2; curl http://127.0.0.1:7878/healthz   # ok
 ```
+
+If a line fails, the ones after it do not run, and the server stays switched off. Nothing is lost. As long as
+`/var/lib/tq` is there, `systemctl enable --now tq` brings the old server back; if the user is renamed
+already, run `usermod --login tq bycatch; groupmod --new-name tq bycatch` before it. Then look at what the
+failed line said, delete `/root/inbox-before-bycatch`, and start the block again.
 
 If the server updated itself, switch that on again, with `--push` if a release tells it. It keeps its key and
 the project for its reports:

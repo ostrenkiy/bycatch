@@ -15,7 +15,7 @@ import (
 
 // designCommands is the command list of DESIGN section 7.
 var designCommands = []string{
-	"init", "prime", "add", "sort", "claim", "show", "note", "update", "done", "reopen", "cancel",
+	"init", "setup", "prime", "add", "sort", "claim", "show", "note", "update", "done", "reopen", "cancel",
 	"ask", "answer", "ready", "groom", "health", "digest", "query", "export", "serve", "hook", "version",
 }
 
@@ -76,7 +76,10 @@ func TestRootHelp(t *testing.T) {
 				found = true
 			}
 		}
-		if !found {
+		if found == cmd.Unlisted {
+			t.Errorf("listed: %v, unlisted by its registration: %v, %q", found, cmd.Unlisted, cmd.Name)
+		}
+		if !found && !cmd.Unlisted {
 			t.Errorf("the root help has no line for %q with its summary %q", cmd.Name, summary)
 		}
 	}

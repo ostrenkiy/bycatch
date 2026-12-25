@@ -90,7 +90,7 @@ func programs(t *testing.T) (today, next string) {
 			builds.err = fmt.Errorf("%s has no %q", file, list)
 			return
 		}
-		changed := string(source[:end]) + "\n\t\"CREATE TABLE from_the_future (x);\"," + string(source[end:])
+		changed := string(source[:end]) + "\n\t\"CREATE TABLE from_the_future (x); UPDATE format SET readable_from = 1000;\"," + string(source[end:])
 		changedFile, overlay := filepath.Join(builds.dir, "file.go"), filepath.Join(builds.dir, "overlay.json")
 		names, _ := json.Marshal(map[string]any{"Replace": map[string]string{file: changedFile}})
 		if err := os.WriteFile(changedFile, []byte(changed), 0o600); err != nil {
@@ -233,7 +233,24 @@ func (m *machine) update(ok bool, args ...string) string {
 	if (err == nil) != ok {
 		m.t.Fatalf("the update ended with %v, want success: %v\n%s", err, ok, out)
 	}
+	if left := m.trials(); len(left) != 0 {
+		m.t.Errorf("servers on trial still run after the update: %q", left)
+	}
 	return string(out)
+}
+
+// trials are the programs that run on a copy the script made. Nothing ends them for a person
+// who starts the script by hand; in a unit, systemd does.
+func (m *machine) trials() []string {
+	var found []string
+	files, _ := filepath.Glob("/proc/[0-9]*/cmdline")
+	for _, f := range files {
+		line, _ := os.ReadFile(f)
+		if bytes.Contains(line, []byte(filepath.Join(m.dir, "state", "work."))) {
+			found = append(found, strings.ReplaceAll(string(line), "\x00", " "))
+		}
+	}
+	return found
 }
 
 func (m *machine) inbox() buffer.Buffer {
