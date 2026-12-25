@@ -78,7 +78,7 @@ The kind decides the home, by {{if .Computer}}the project's rules or the user's 
 {{if .Ask}}- question: only a person can settle it. It waits in the buffer; put it to them. Only
   their word takes it out: `{{.Name}} sort ID --answer TEXT --owner NAME`.
 - With `ask_first`, a send only prepares the item, and the person says yes or no:
-  `{{.Name}} sort ID ID --yes --by NAME`, or `--no`.
+  `{{.Name}} sort ID ID --yes --by NAME` files, `--no` drops, also when they agreed to drop.
 {{else if eq .Details "entry"}}- question: only a person can settle it. It waits in the buffer; put it to them. Only
   their word takes it out, "drop it" included: `{{.Name}} sort ID --answer TEXT
   --owner NAME` makes it a leftover again. The session that noted it can correct its kind

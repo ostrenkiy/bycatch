@@ -19,6 +19,8 @@ have Bycatch already, update it and run `bycatch setup`.
   step, and it says what it can't see. `bycatch check --report` prints a text for a bug report with nothing private in it.
 - `bycatch setup --here --tasks HOME` gives one project another home, kept on your computer.
 - With this setup, tasks and ideas wait for your yes before they leave the computer. `--ask-first none` ends that.
+- When your agent advises to drop a note and you say "yes", the note is dropped. Its instructions could be read so that
+  it filed the note instead.
 - Hooks no longer run twice where the plugin, a repository and your own settings all have them.
 - For Claude's cloud: name each repository with its project in the line `trust=` of the setup script, such as
   `github.com/you/site=site-300e`. A changed project file then opens no other project.
