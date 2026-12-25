@@ -1504,6 +1504,7 @@ shows that item. One flag says how the item leaves:
 | Flag | What it does |
 | --- | --- |
 | `--done`, `--drop` | takes the item out |
+| `--done --proof TEXT` | the same, with what shows that it is solved: TEXT names a commit, a file of the repository or a web address. For an agent this is also the way to close what waits for a yes ("A person's yes", below) |
 | `--send` | sends it to the home of its kind; takes `--kind`, `--owner`, `--done-when`, `--to`, `--part-of`, `--date` |
 | `--under PLACE` | makes it a detail of a larger item; takes `--date` |
 | `--placed ADDRESS --detail` | records where the agent wrote the line of a detail |
@@ -1545,6 +1546,10 @@ no. `--ask` does the same for one item, whatever the file says.
   whatever else would end the waiting: `--done`, `--drop`, `--placed`, `--under`, another kind. An agent
   names the items and cannot say `all`, because another session may have prepared one since the person
   saw the list. A person at a terminal needs no name, and their own `--send` is their yes.
+- **What is solved already needs no yes.** An agent may close a prepared item with `--done --proof`. The proof has to name something that looks
+  like a commit, a file that is there, or a web address; Bycatch does not judge whether it proves anything. The answer has the
+  agent name it to the person by its title, the `stop` hook names what the last message left out (twice at most, also while the session goes on at its word), the overview lists what was closed this way for seven days, and `--undo` brings it back for 14, waiting as before.
+  A question cannot be closed like this, and neither can a clean-up that was prepared (`internal/loop/solved.go`).
 - **The command follows what the person agreed to, not the word they used.** `--yes` files and `--no`
   drops. Where the agent advised to drop a note and the person said "yes", the agent passes on `--no`.
   Every text that tells an agent how to pass a word on says so.

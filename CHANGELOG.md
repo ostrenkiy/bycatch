@@ -17,6 +17,10 @@ the same notes and counts the others as `asleep`; add `--all` for every one.
 
 When 20 or more notes sleep, your agent tells you once in a while that you can say "clean up".
 
+**You are no longer asked about what is solved already.** An agent may close a note that waits for your yes, if it names what solved it: a commit, a file or
+an address. It names each one to you, "what waits for me?" lists what was closed this way in the last seven days, and `bycatch sort ID --undo` brings one back.
+Questions still need your answer.
+
 - A server always shares its inboxes. `--inbox` and `--allow-query` are no longer needed, and do no harm.
 - Allow rules for the old commands are taken out of a repository the next time `bycatch init` runs there.
 - "Take back 1" from a clean-up now works in a new chat too: `bycatch groom --last` shows the last clean-up and how to

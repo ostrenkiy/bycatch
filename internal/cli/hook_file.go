@@ -140,7 +140,7 @@ func hookFileText(it buffer.Item, fit loop.Fit, old string) string {
 	settled := " If your work settles it anyway, say that instead, and close it with " + brand.Cmd("sort", "--done", it.Ref) + "."
 	switch {
 	case it.Prepared:
-		state, settled = "It is prepared and waits for a person's yes.\n", ""
+		state, settled = "It is prepared and waits for a person's yes.\n", " If your work settles it anyway, say that instead, and close it with "+brand.Cmd("sort", "--done", it.Ref, "--proof", `"fixed in COMMIT"`)+"."
 	case it.Waits:
 		state, settled = "It is a question that waits for a person.\n", ""
 	}
