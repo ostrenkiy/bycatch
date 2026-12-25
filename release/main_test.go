@@ -225,6 +225,13 @@ func TestThePluginBringsEveryProgram(t *testing.T) {
 	if got.Name != "bycatch" || got.Source.Source != "archive" || got.Source.URL != "https://example.com/dl/"+name || got.Source.SHA256 != fmt.Sprintf("%x", sha256.Sum256(raw)) {
 		t.Errorf("the marketplace does not name the archive:\n%s", data)
 	}
+
+	// What Codex finds in the repository of the downloads, next to all this.
+	for _, want := range []string{".agents/plugins/marketplace.json", "codex/bycatch/.codex-plugin/plugin.json", "codex/bycatch/hooks/hooks.json", "codex/bycatch/skills/setup/SKILL.md"} {
+		if data, _ := os.ReadFile(filepath.Join(out, "for-codex", filepath.FromSlash(want))); len(data) == 0 {
+			t.Errorf("for-codex/%s is missing or empty", want)
+		}
+	}
 }
 
 func TestAUniversalProgramTakesOnlyMacBuilds(t *testing.T) {

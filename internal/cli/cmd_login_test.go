@@ -101,7 +101,6 @@ func TestInitInAnAccount(t *testing.T) {
 	const at = "https://app.example"
 	x := newTestCLI(t)
 	delete(x.Env, project.EnvProject)
-	x.Fake.fail(api.OpPrime, api.Errorf(api.CodeRefused, "no tracker"))
 	x.Fake.reply("inbox_list", map[string]any{})
 	if err := project.WriteLogin(x.Env[project.EnvDataDir], project.Login{Server: "https://api.example", People: at, Key: "k", Name: "laptop"}); err != nil {
 		t.Fatal(err)

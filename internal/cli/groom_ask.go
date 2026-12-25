@@ -19,7 +19,7 @@ import (
 // groomAskPerson is `groom --ask FILE`: the message for the person, once the list adds up, and
 // with --show the items behind a change.
 func groomAskPerson(c *Context) error {
-	for _, other := range []string{"list", "count", "only", "applied", "yes", "limit", "check"} {
+	for _, other := range []string{"list", "count", "only", "applied", "yes"} {
 		if c.Has(other) {
 			return usagef("--%s does not go with --ask", other)
 		}
@@ -171,6 +171,7 @@ func groomAnswered(c *Context, l *loop.Loop, list groomList) error {
 	kept := ""
 	if cfg, err := c.Config(); err == nil {
 		loopTally(cfg).Groomed(c.Now())
+		_ = l.CleanUp(c.Context(), loop.CleanUpDone) // only an offer hangs on it
 		// Without a yes there is nothing to keep, except where that takes an earlier clean-up back.
 		if name != "-" && (len(yes) > 0 || strings.HasSuffix(name, groomKeptEnd)) {
 			if kept, err = groomKeep(c, cfg, list, append([]int{}, yes...)); err != nil {

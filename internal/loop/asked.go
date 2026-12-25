@@ -52,6 +52,23 @@ func (a Asked) Last(session string) (at time.Time, record int64, ok bool) {
 	return at, record, lines.Err() == nil
 }
 
+// All returns what stands in the lines of a session, in their order.
+func (a Asked) All(session string) []int64 {
+	text, err := os.ReadFile(a.File)
+	if a.File == "" || err != nil {
+		return nil
+	}
+	var out []int64
+	for _, line := range strings.Split(string(text), "\n") {
+		_, more, _ := strings.Cut(line, " ")
+		number, who, _ := strings.Cut(more, " ")
+		if n, err := strconv.ParseInt(number, 10, 64); err == nil && who == session {
+			out = append(out, n)
+		}
+	}
+	return out
+}
+
 // Add notes that a session is asked now, and reports whether it could: without that the session
 // would be asked again and again, so it is not asked at all.
 func (a Asked) Add(session string, record int64, now time.Time) bool {

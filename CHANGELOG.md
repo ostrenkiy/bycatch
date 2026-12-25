@@ -3,6 +3,40 @@
 What changed for people who use Bycatch, newest first. Up to v0.4.0 it was called `tq`. A release takes
 its notes from here: the section has to be there before the version is tagged.
 
+## Unreleased
+
+**The old task tracker is gone.** Before Bycatch was an inbox, it was a task tracker of its own, with commands such as
+`claim`, `ready` and `done`. If your repository has the file `.bycatch.rules.toml`, you have the inbox already, and nothing changes.
+If you still have tasks in the tracker, none is lost: your agent says once how many are left, and `bycatch export` writes all of them out, so
+that it can put what still matters where your tasks live now. `bycatch init` then gives the repository the inbox.
+
+**A full inbox stays readable.** The brief, `bycatch sort` and the overview show the 20 notes that were noted last, the newest first. Older ones
+sleep: they ask for nothing, nothing is deleted, `bycatch sort --all` lists them, and one that fits the file your agent works on is still brought up. What you
+answered or approved stays in view. `in_view = 40` under `[buffer]` in the rules file changes the number, and 0 shows all. `bycatch sort --json` shows
+the same notes and counts the others as `asleep`; add `--all` for every one.
+
+When 20 or more notes sleep, your agent tells you once in a while that you can say "clean up".
+
+**You are no longer asked about what is solved already.** An agent may close a note that waits for your yes, if it names what solved it: a commit, a file or
+an address. It names each one to you, "what waits for me?" lists what was closed this way in the last seven days, and `bycatch sort ID --undo` brings one back.
+Questions still need your answer.
+
+**"What comes first?" looks at every note,** also at the sleeping ones, so that the most serious one is not missed.
+
+**The same thing is not noted twice as often.** `bycatch add` shows your agent the older notes about the same file. If one is the same matter,
+`bycatch sort NEW --same OLDER` joins the two, and the older one keeps every detail.
+
+- A server always shares its inboxes. `--inbox` and `--allow-query` are no longer needed, and do no harm.
+- Allow rules for the old commands are taken out of a repository the next time `bycatch init` runs there.
+- "Take back 1" from a clean-up now works in a new chat too: `bycatch groom --last` shows the last clean-up and how to
+  undo each change of it, and the inbox points there for two weeks.
+- A note you asked for is not called "done" only because it was written down. Agents that work without the Bycatch skill did that.
+- When Bycatch does not know a repository, its messages say "inbox" where they said "backlog".
+- **Bycatch is a plugin for Codex too.** `codex plugin marketplace add ostrenkiy/homebrew-tap`, then `codex plugin add
+  bycatch@bycatch`. It has the skill and the hooks, and your agent offers to fetch the program if it is not there. Codex
+  asks you to trust the hooks first, and says what each one does. The [guide](https://github.com/ostrenkiy/homebrew-tap/blob/main/GETTING-STARTED.md#the-plugin-for-codex) has the steps.
+- When an agent ends its reply with a question about an older note, nothing comes after it that would hide the question.
+
 ## v0.6.0 (2026-12-25)
 
 **Please update. It is recommended for safety, above all if you use an inbox on a server.**

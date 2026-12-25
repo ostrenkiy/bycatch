@@ -69,8 +69,7 @@ type belowLeft struct {
 }
 
 // hookSeveral is a hook of a session that has several projects below its directory. It does
-// the loop's part in each. The tracker's part is left out: a claim belongs to work in one
-// repository, and expires by itself.
+// its part in each.
 func hookSeveral(ctx context.Context, c *Context, below []*project.Config, event, harness string, in hookInput) error {
 	all := []belowLeft{}
 	var rows, reasons []string

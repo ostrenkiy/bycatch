@@ -158,7 +158,7 @@ func TestHooksAboveNameOnlySoManyRepositories(t *testing.T) {
 // A hook that looks down meets repositories nobody opened: it lets none in, makes nothing,
 // and is silent about those that are not attached.
 func TestHooksAboveLetNoRepositoryIn(t *testing.T) {
-	t.Run("a new one gets no backlog", func(t *testing.T) {
+	t.Run("a new one gets no inbox", func(t *testing.T) {
 		b := newBelowBed(t)
 		b.repo(t, "fresh", "fresh-1a2b")
 		b.silent(t, "a repository never used", b.top)

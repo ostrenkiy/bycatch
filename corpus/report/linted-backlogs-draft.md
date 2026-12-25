@@ -124,7 +124,7 @@ more than half of the backlogs have none.
 | Broken links | 0% | 0% to 0% | 100% | 32 |
 | Priority pile-up | 0% | 0% to 0% | 27% | 6 |
 
-The linter's score (0 to 100, documented in `docs/tracker.md`) had a median of 85 for Backlog.md
+The linter's score (0 to 100, documented in `docs/health.md`) had a median of 85 for Backlog.md
 (quartiles 76 to 97) and 63 for Beads (55 to 73). Most of the gap is the criteria
 finding: in a Backlog.md task the section for acceptance criteria is usually filled in,
 and in a Beads issue the field for them is usually empty.

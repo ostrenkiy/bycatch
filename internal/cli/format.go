@@ -7,14 +7,10 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
-
-	"github.com/ostrenkiy/bycatch/internal/api"
 )
 
 // The helpers in this file give every command the same text shapes (DESIGN section 7):
-// a task line is `ID  pN  "title"` followed by facts, a priority raised by inheritance
-// reads p3→p0, titles are cut to 80 characters in lists, and times are relative to the
-// clock seam. Wording is each command's own; these shapes are not.
+// titles are cut to 80 characters in lists, and times are relative to the clock seam. Wording is each command's own; these shapes are not.
 //
 // The shapes also keep stored text in its place. A field that is one line by definition
 // (a title, an outcome, a name, a label, a path, a keyword, an actor, a session) is
@@ -130,7 +126,7 @@ func cutToFit(s string, n int, width func(string) int) string {
 	return start(k - 1)
 }
 
-// title renders a task title for a list: on one line, cut to 80 characters, in quotes.
+// title renders a title for a list: on one line, cut to 80 characters, in quotes.
 // A line break in it becomes a space; a tab, and anything else that is not printable,
 // reads as its escape.
 //
@@ -161,14 +157,6 @@ func titleLen(s string) int {
 	return n
 }
 
-// prio renders a priority. One that inheritance raised shows both ends: p3→p0.
-func prio(own, effective int) string {
-	if effective < own {
-		return fmt.Sprintf("p%d→p%d", own, effective)
-	}
-	return fmt.Sprintf("p%d", own)
-}
-
 // facts joins what is known about a task into the tail of its line, skipping blanks:
 // "unblocks T-60 · 3d".
 func facts(parts ...string) string {
@@ -179,53 +167,6 @@ func facts(parts ...string) string {
 		}
 	}
 	return strings.Join(kept, " · ")
-}
-
-// taskLine renders one task on one line: `T-52  p3→p0  "Bump parser dependency"` and
-// then the facts, when there are any, after three spaces.
-func taskLine(t api.TaskSummary, fact ...string) string {
-	line := t.ID + "  " + prio(t.Priority, t.EffectivePriority) + "  " + title(t.Title)
-	if tail := facts(fact...); tail != "" {
-		line += "   " + tail
-	}
-	return line
-}
-
-// taskCells is taskLine for a table: the id, the priority and the title as separate
-// cells, so that a list of tasks lines up.
-func taskCells(t api.TaskSummary, fact ...string) []string {
-	return []string{t.ID, prio(t.Priority, t.EffectivePriority), title(t.Title), facts(fact...)}
-}
-
-// questionLine renders one question on one line: `Q-7 "Keep v1 API?"  blocks 4`. A
-// problem or an approval says so before the text: `Q-12 problem "T-52 bounced 3 times"`.
-func questionLine(q api.Question, fact ...string) string {
-	line := q.ID
-	if q.Kind != "" && q.Kind != api.QuestionKindQuestion {
-		line += " " + q.Kind
-	}
-	line += " " + title(q.Text)
-	if tail := facts(fact...); tail != "" {
-		line += "  " + tail
-	}
-	return line
-}
-
-// lessonLine renders one lesson on one line: `L-3 gotcha: tests share a clock`.
-func lessonLine(l api.Lesson) string {
-	return l.ID + " " + l.Kind + ": " + flat(l.Body)
-}
-
-// noteLine renders one note with who wrote it and when, relative to now:
-// `progress a3f2 5h ago: bisected to commit 4e1f`. Further lines of the body follow as
-// they are; indent them with field. The author, a session or an actor, stays on the
-// first line whatever it holds.
-func noteLine(now time.Time, n api.Note) string {
-	who := shortSession(n.Session)
-	if who == "" {
-		who = flat(n.Actor)
-	}
-	return n.Kind + " " + who + " " + ago(now, n.CreatedAt) + ": " + strings.TrimSpace(n.Body)
 }
 
 // shortSession renders a session id for a line of text. Harness session ids are 36
@@ -420,47 +361,6 @@ func span(d time.Duration) string {
 	}
 	return out
 }
-
-// until renders a moment ahead of now as "in 7h52m"; one that has passed reads as ago
-// does.
-func until(now, t time.Time) string {
-	if !t.After(now) {
-		return ago(now, t)
-	}
-	left := t.Sub(now)
-	if left < time.Minute {
-		return "in <1m"
-	}
-	return "in " + span(left.Truncate(time.Minute))
-}
-
-// clockTime renders a moment as a time of day in UTC, "22:10 UTC", with the date in
-// front when it is not today's.
-func clockTime(now, t time.Time) string {
-	now, t = now.UTC(), t.UTC()
-	switch {
-	case t.Year() == now.Year() && t.YearDay() == now.YearDay():
-		return t.Format("15:04 UTC")
-	case t.Year() == now.Year():
-		return t.Format("Jan 2 15:04 UTC")
-	default:
-		return t.Format("2006-01-02 15:04 UTC")
-	}
-}
-
-// Age, Ago, Until and ClockTime are the helpers above against this invocation's clock.
-
-// Age renders how long ago t was: "3d".
-func (c *Context) Age(t time.Time) string { return age(c.Now(), t) }
-
-// Ago renders how long ago t was as a phrase: "2h ago".
-func (c *Context) Ago(t time.Time) string { return ago(c.Now(), t) }
-
-// Until renders a moment ahead: "in 7h52m".
-func (c *Context) Until(t time.Time) string { return until(c.Now(), t) }
-
-// ClockTime renders a moment as a time of day: "22:10 UTC".
-func (c *Context) ClockTime(t time.Time) string { return clockTime(c.Now(), t) }
 
 // shellQuote makes s safe to paste into a shell as one argument, for commands shown in
 // suggestions. Plain words stay bare; anything else goes in single quotes.

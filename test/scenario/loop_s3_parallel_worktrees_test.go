@@ -81,7 +81,7 @@ func TestLoopS3ParallelWorktrees(t *testing.T) {
 		}
 	}
 	// One buffer and one store, in the one directory of the project.
-	stores := concStores(t, w)
+	stores := databases(t, w)
 	slices.Sort(stores)
 	want := []string{filepath.Join(w.StoreDir(), buffer.FileName)}
 	if len(stores) != 1 || stores[0] != want[0] {

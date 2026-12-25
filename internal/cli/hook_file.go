@@ -54,8 +54,7 @@ func hookFileRun(ctx context.Context, c *Context, harness string, in hookInput) 
 	if cfg == nil || cfg.DataDir == "" {
 		return
 	}
-	shown := loop.Shown{Dir: filepath.Join(cfg.DataDir, ".shown")}
-	who := harness + " " + session
+	shown, who := hookFileShown(cfg, harness, session)
 	if shown.Had(who) {
 		return
 	}
@@ -116,6 +115,22 @@ func hookFileRun(ctx context.Context, c *Context, harness string, in hookInput) 
 	}
 }
 
+// hookFileShown is where it is kept which session was shown which note, and the name of a session there.
+func hookFileShown(cfg *project.Config, harness, session string) (shown loop.Shown, who string) {
+	return loop.Shown{Dir: filepath.Join(cfg.DataDir, ".shown")}, harness + " " + session
+}
+
+// hookFileAsks reports whether a reply names the note that this hook has shown the session. It then
+// ends with the question about that note, as it was asked to.
+func hookFileAsks(cfg *project.Config, harness, session, reply string) bool {
+	if cfg.DataDir == "" {
+		return false
+	}
+	shown, who := hookFileShown(cfg, harness, session)
+	ref, of := shown.Note(who)
+	return ref != "" && of == cfg.Project && hasWord(strings.ToLower(reply), strings.ToLower(ref))
+}
+
 // hookFileText is what the session reads: the note, whose words these are, and what may come of it.
 func hookFileText(it buffer.Item, fit loop.Fit, old string) string {
 	did, state := "opened", ""
@@ -125,7 +140,7 @@ func hookFileText(it buffer.Item, fit loop.Fit, old string) string {
 	settled := " If your work settles it anyway, say that instead, and close it with " + brand.Cmd("sort", "--done", it.Ref) + "."
 	switch {
 	case it.Prepared:
-		state, settled = "It is prepared and waits for a person's yes.\n", ""
+		state, settled = "It is prepared and waits for a person's yes.\n", " If your work settles it anyway, say that instead, and close it with "+brand.Cmd("sort", "--done", it.Ref, "--proof", `"fixed in COMMIT"`)+"."
 	case it.Waits:
 		state, settled = "It is a question that waits for a person.\n", ""
 	}
@@ -262,10 +277,7 @@ func hookFileItems(ctx context.Context, c *Context, cfg *project.Config, b buffe
 	about := func(items []buffer.Item) []buffer.Item {
 		out := items[:0]
 		for _, it := range items {
-			if it.Origin.Files == "" && !it.Locked() {
-				named, _ := origin.Read(origin.Moment{Root: cfg.Root, Dir: cfg.Root, Text: it.Title + "\n" + it.Why})
-				it.Origin.Files = named.Files
-			}
+			it = fileItem(cfg, it)
 			if it.Origin.Files != "" && !it.Locked() {
 				out = append(out, it)
 			}
@@ -308,6 +320,15 @@ func hookFileItems(ctx context.Context, c *Context, cfg *project.Config, b buffe
 		}
 	}
 	return items
+}
+
+// fileItem is a note with the files it is about: those that its text names, where none were kept.
+func fileItem(cfg *project.Config, it buffer.Item) buffer.Item {
+	if it.Origin.Files == "" && !it.Locked() {
+		named, _ := origin.Read(origin.Moment{Root: cfg.Root, Dir: cfg.Root, Text: it.Title + "\n" + it.Why})
+		it.Origin.Files = named.Files
+	}
+	return it
 }
 
 // saveFileList writes the list, whole or not at all, for its owner alone.

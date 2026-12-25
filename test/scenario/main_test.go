@@ -1,14 +1,10 @@
-// Package scenario holds the acceptance tests of docs/SPEC.md: the seven scenarios, the
-// concurrency proof and the command-line conventions. Every test drives the built binary
-// through internal/bintest; a scenario is written once and run in local mode and through
-// the server (bintest.EachMode).
+// Package scenario tests the built binary from outside, through internal/bintest: the
+// scenarios of the inbox, init from end to end, attached repositories and the conventions of
+// the command line.
 //
-// One file per scenario (s1_handoff_test.go … s7_two_harnesses_test.go). Helpers that
-// serve one file carry that file's prefix (s1…, s2…), so files do not collide.
-//
-// The loop (docs/slice-one-plan.md) has nine scenarios of its own, one file each as well
-// (loop_s1_normal_session_test.go … loop_s9_no_adapter_test.go), in local mode alone: a
-// server has no buffer. What they share is in loop_test.go.
+// The inbox (docs/slice-one-plan.md) has nine scenarios, one file each
+// (loop_s1_normal_session_test.go … loop_s9_no_adapter_test.go). What they share is in
+// loop_test.go. Helpers that serve one file carry that file's prefix, so files do not collide.
 package scenario
 
 import (

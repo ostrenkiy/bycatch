@@ -5,6 +5,7 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -12,6 +13,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/spf13/pflag"
 
 	"github.com/ostrenkiy/bycatch/internal/api"
 	"github.com/ostrenkiy/bycatch/internal/client"
@@ -25,19 +28,69 @@ import (
 )
 
 // This file is the harness every command's tests use. A test builds a testCLI, tells
-// the fake client what the core would answer, runs a command line and looks at the exit
+// the fake client what a server would answer, runs a command line and looks at the exit
 // code, the two streams and the operations the command called:
 //
+//	withFetch(t)
 //	x := newTestCLI(t)
-//	x.Fake.reply(api.OpQuery, api.QueryResult{Columns: []string{"n"}, Rows: [][]any{{1}}})
-//	r := x.run("query", "SELECT 1", "--limit", "5")
+//	x.Fake.reply(opFetch, fetched{Columns: []string{"n"}, Rows: [][]any{{1}}})
+//	r := x.run("fetch", "SELECT 1", "--limit", "5")
 //	// r.Code, r.Stdout, r.Stderr; x.Fake.Calls[0].Op, x.Fake.Calls[0].Args (JSON)
+
+// fetch is a command for the tests of what all commands share: it asks a server for rows and prints
+// them. No real command is as plain. A test that wants it calls withFetch.
+const opFetch = "fetch"
+
+type fetched struct {
+	Columns []string `json:"columns"`
+	Rows    [][]any  `json:"rows"`
+}
+
+func withFetch(t *testing.T) {
+	registry["fetch"] = &Command{
+		Name: "fetch", Summary: "rows from a server", Help: "usage: {cmd} fetch TEXT [--limit N]\n",
+		Flags: func(f *pflag.FlagSet) { f.Int("limit", 0, "") },
+		Run: func(c *Context) error {
+			args := map[string]any{"text": c.Args().Text("text"), "limit": c.Count("limit")}
+			if err := c.Err(); err != nil {
+				return err
+			}
+			cfg, err := c.Config()
+			if err != nil {
+				return err
+			}
+			cl, err := c.Client(cfg)
+			if err != nil {
+				return err
+			}
+			var res fetched
+			if err := cl.Call(c.Context(), opFetch, args, &res); err != nil {
+				return err
+			}
+			if c.JSON {
+				return c.PrintJSON(res)
+			}
+			var t table
+			t.add(res.Columns...)
+			for _, row := range res.Rows {
+				cells := make([]string, len(row))
+				for i, v := range row {
+					cells[i] = fmt.Sprint(v)
+				}
+				t.add(cells...)
+			}
+			c.Printf("%s", t.String())
+			return nil
+		},
+	}
+	t.Cleanup(func() { delete(registry, "fetch") })
+}
 
 // testNow is the time of every test invocation unless a test moves it.
 var testNow = time.Date(2026, 1, 5, 14, 10, 0, 0, time.UTC)
 
 // testCLI is the world one command line runs in: a faked environment and working
-// directory, a fixed clock, and a fake client in place of the core.
+// directory, a fixed clock, and a fake client in place of a server.
 type testCLI struct {
 	t *testing.T
 
@@ -311,10 +364,10 @@ func (b *lockedBuffer) String() string {
 // fakeCall is one operation a command asked for.
 type fakeCall struct {
 	Op   string
-	Args string // the arguments as JSON, exactly as the core would receive them
+	Args string // the arguments as JSON, exactly as the server would receive them
 }
 
-// fakeClient stands in for the core. Like the real clients it carries arguments and
+// fakeClient stands in for a server. Like the real client it carries arguments and
 // results as JSON, so a command sees what it would see in production: a typed result
 // decoded from JSON, or an *api.Error.
 type fakeClient struct {
@@ -329,8 +382,7 @@ type fakeClient struct {
 	errors  map[string]error
 }
 
-// reply makes op answer with result (any value that marshals to the operation's
-// api.*Result).
+// reply makes op answer with result (any value that marshals to JSON).
 func (f *fakeClient) reply(op string, result any) {
 	if f.replies == nil {
 		f.replies = map[string]any{}
@@ -397,7 +449,7 @@ func (f *fakeClient) only(t *testing.T) fakeCall {
 	return f.Calls[0]
 }
 
-// decodeArgs reads a call's arguments into v, an api.*Args value.
+// decodeArgs reads a call's arguments into v.
 func (c fakeCall) decodeArgs(t *testing.T, v any) {
 	t.Helper()
 	dec := json.NewDecoder(strings.NewReader(c.Args))

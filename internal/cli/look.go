@@ -133,7 +133,8 @@ const (
 // lookList is the inbox for a person: what waits for them first.
 func (k *look) list(l *loop.Loop, s loop.State) {
 	waits := append(append([]loop.Entry(nil), s.Proposed...), s.Waiting...)
-	all := len(waits) + len(s.Unsorted)
+	listed := len(waits) + len(s.Unsorted)
+	all := listed + s.Asleep
 	if all == 0 {
 		k.mark(markEmpty)
 		k.put(styleBold, "Net is empty.")
@@ -151,9 +152,12 @@ func (k *look) list(l *loop.Loop, s loop.State) {
 	if s.Stale > 0 {
 		k.put(styleQuiet, fmt.Sprintf("   %d older than %s", s.Stale, span(s.AgeLimit())))
 	}
+	if s.Asleep > 0 {
+		k.put(styleQuiet, fmt.Sprintf("   %d asleep", s.Asleep))
+	}
 	k.put("", "\n\n")
 
-	full := all <= lookFull
+	full := listed <= lookFull
 	left := lookMost
 	group := func(m mark, entries []loop.Entry) {
 		for _, e := range readFirst(entries, left) {
@@ -163,7 +167,7 @@ func (k *look) list(l *loop.Loop, s loop.State) {
 	}
 	group(markWaits, waits)
 	group(markCaught, s.Unsorted)
-	if more := all - lookMost; more > 0 {
+	if more := listed - lookMost; more > 0 {
 		k.put(styleQuiet, fmt.Sprintf("  and %d more: %s | cat\n", more, brand.Cmd("sort")))
 	}
 

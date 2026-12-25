@@ -1,6 +1,7 @@
 # Context health, slice one: build plan
 
-> `tq` is the former name of Bycatch. This document keeps it.
+> `tq` is the former name of Bycatch. This document keeps it. The tracker, "v1" here, is gone since
+> ([why](decisions/2026-12-25-the-old-task-tracker-is-removed.md)), and `docs/tracker.md` and `docs/SPEC.md` with it.
 
 Written on 2026-12-21 at the first stop point of the
 build handoff, and brought in line on

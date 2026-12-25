@@ -421,7 +421,7 @@ func TestTOMLBounds(t *testing.T) {
 		wide.WriteString("\n[mcp_servers.s" + strings.Repeat("x", i%7) + string(rune('a'+i%26)) + string(rune('a'+i/26)) + "]\ncommand = \"run\"\nargs = [\"--flag\", \"{value}\", \"https://example.com/a.b.c\"]\n")
 	}
 	wide.WriteString("\n" + inlineHooksSnippet(harnessHooks(Codex)))
-	if cfg := readCodexConfig([]byte(wide.String())); cfg.err != nil || !cfg.inline || !cfg.hasOurs {
+	if cfg := readCodexConfig([]byte(wide.String())); cfg.err != nil || !cfg.inline {
 		t.Errorf("a configuration with 500 tables: %+v", cfg)
 	}
 }

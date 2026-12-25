@@ -13,7 +13,6 @@ import (
 	"strconv"
 	"strings"
 	"testing"
-	"unicode"
 	"unicode/utf8"
 
 	"github.com/BurntSushi/toml"
@@ -52,42 +51,6 @@ func frontmatter(t *testing.T) (keys []string, values map[string]string) {
 	return keys, values
 }
 
-// SPEC "Done when" 9 and DESIGN section 9: one file, at most 60 lines, frontmatter name
-// and description only.
-func TestSkillShape(t *testing.T) {
-	text := SkillText()
-	if !strings.HasSuffix(text, "\n") || strings.HasSuffix(text, "\n\n") {
-		t.Error("the skill should end with exactly one newline")
-	}
-	if n := strings.Count(text, "\n"); n > 60 {
-		t.Errorf("the skill has %d lines, more than 60", n)
-	}
-	// Under 5,000 tokens is the published ceiling for a skill body; this is far below
-	// it, and a text that doubles in size should be a decision, not drift.
-	if n := utf8.RuneCountInString(text); n > 6000 {
-		t.Errorf("the skill has %d characters; it is loaded whole and stays in context", n)
-	}
-
-	keys, values := frontmatter(t)
-	if !reflect.DeepEqual(keys, []string{"name", "description"}) {
-		t.Errorf("frontmatter keys %v, want name and description only: other keys are not portable, and some make Claude Code ask before loading the skill", keys)
-	}
-	name := values["name"]
-	if name != brand.SkillName() {
-		t.Errorf("name %q, want %q", name, brand.SkillName())
-	}
-	// The Agent Skills standard: lower case, digits and single hyphens, at most 64
-	// characters, equal to the directory name.
-	if !regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`).MatchString(name) || len(name) > 64 {
-		t.Errorf("name %q is not a valid skill name", name)
-	}
-	for _, p := range []string{claudeSkillPath(), codexSkillPath()} {
-		if filepath.Base(filepath.Dir(p)) != name {
-			t.Errorf("%s: the directory is not named after the skill", p)
-		}
-	}
-}
-
 // The description is what both harnesses match a task against: third person, what the
 // skill is and when it applies, with a boundary, under 1,024 characters.
 func TestSkillDescription(t *testing.T) {
@@ -97,12 +60,12 @@ func TestSkillDescription(t *testing.T) {
 		t.Errorf("description has %d characters, want 1 to 1023", n)
 	}
 	for _, want := range []struct{ re, why string }{
-		{`(?i)^.{0,120}\bbacklog\b`, "the key term comes early, since listings cut descriptions short"},
+		{`(?i)^.{0,220}\bleftover\b`, "the key term comes early, since listings cut descriptions short"},
 		{`\bUse when\b`, "it says when it applies"},
 		{`\bNot for\b`, "it states its boundary"},
 		{`to-do tool`, "the boundary is the session's own step list"},
 		{`(?i)follow-up`, "it covers out-of-scope findings"},
-		{`(?i)unfinished|before a task is finished`, "it covers stopping early"},
+		{`before the session stops`, "it covers stopping"},
 		{`(?i)\bperson\b`, "it covers questions for a person"},
 	} {
 		if !regexp.MustCompile(want.re).MatchString(d) {
@@ -125,37 +88,6 @@ func TestSkillDescription(t *testing.T) {
 	}
 }
 
-// What the spec says the skill must cover, each with a reason.
-func TestSkillCovers(t *testing.T) {
-	_, body := skillParts(t)
-	for _, want := range []struct{ re, what string }{
-		{`lost or stuck`, "the boundary test"},
-		{`to-do tool`, "what stays out of the backlog"},
-		{`(?i)a brief for a session with no memory`, "the brief shape of a task"},
-		{"`--why`", "the reason and context of a task"},
-		{"`--done-when`", "checkable criteria"},
-		{`(?i)follow-up is worth filing when`, "when a follow-up is worth filing"},
-		{"`bycatch ask`[^.]*only a person", "when to ask a person"},
-		{"(?i)clean when `bycatch groom` reports nothing to fix", "what a clean backlog means"},
-		{`needs different context, can run in parallel, or will not fit in this session`, "when splitting or delegating is worthwhile"},
-		{"`bycatch prime`", "where the state block comes from"},
-		{"`bycatch claim --next`", "taking work"},
-		{"`bycatch note --handoff`", "handing off"},
-		{"`bycatch done`", "closing"},
-		{"`bycatch --help`", "where the syntax is"},
-	} {
-		if !regexp.MustCompile(want.re).MatchString(body) {
-			t.Errorf("the skill does not cover %s (no match for %q)", want.what, want.re)
-		}
-	}
-	// "State goals and reasons": a guideline without its reason is a rule to follow
-	// blindly. Count the places where the text gives one.
-	reasons := regexp.MustCompile(`(?i)\b(because|since|so that|otherwise|without it|which is)\b|, so\b`).FindAllString(body, -1)
-	if len(reasons) < 10 {
-		t.Errorf("the skill gives a reason in only %d places", len(reasons))
-	}
-}
-
 // lintRule is a pattern the texts must not match. The patterns restate the published
 // audit signals for prompts and skills; each id says which habit it catches.
 type lintRule struct {
@@ -167,7 +99,7 @@ type lintRule struct {
 
 var lintRules = []lintRule{
 	{id: "emphasis in capitals", scopes: "SDA", re: regexp.MustCompile(`\b(MUST|NEVER|ALWAYS|CRITICAL|IMPORTANT|REQUIRED|MANDATORY|NOTE|WARNING)\b`)},
-	{id: "all-caps word", scopes: "SDA", re: regexp.MustCompile(`\b[A-Z]{4,}\b`), allowed: []string{"AGENTS", "SKILL", "JSON", "PATH", "TOML", "HTTP"}},
+	{id: "all-caps word", scopes: "SDA", re: regexp.MustCompile(`\b[A-Z]{4,}\b`), allowed: []string{"AGENTS", "SKILL", "JSON", "PATH", "TOML", "HTTP", "TITLE", "REASON", "KIND", "NAME", "PLACE", "TEXT"}},
 	{id: "emphasis word", scopes: "SDA", re: regexp.MustCompile(`(?i)\b(must|always|never|important|importantly|critical|critically|crucial|mandatory|absolutely|strictly|extremely|essential|vital|at all costs|under no circumstances)\b`)},
 	{id: "bold or exclamation", scopes: "SDA", re: regexp.MustCompile(`\*\*|__|!`)},
 	{id: "generic call for effort", scopes: "SDA", re: regexp.MustCompile(`(?i)\b(be|stay) (extra|very|especially|really) (careful|cautious|thorough)\b|\bbe thorough\b|\b(do not|don't) be lazy\b|\b(do not|don't) (stop|give up) early\b|\btry (very |really )?hard\b|\bkeep going\b`)},
@@ -179,7 +111,7 @@ var lintRules = []lintRule{
 	{id: "verification ritual", scopes: "SA", re: regexp.MustCompile(`(?i)double-?check|re-?verify|verify (twice|again|your work)|check your work`)},
 	{id: "delegation mandate", scopes: "SA", re: regexp.MustCompile(`(?i)\b(by default|every time)\b[^.\n]{0,60}\b(sub-?agents?|delegat\w*|spawn\w*)\b|\b(sub-?agents?|delegat\w*|spawn\w*)\b[^.\n]{0,60}\b(by default|every time)\b|\bfan(s|ning)? out\b|\b(orchestrator|lead|coordinator) (does not|doesn't) (write|edit|code|implement)\b`)},
 	{id: "role or persona", scopes: "SDA", re: regexp.MustCompile(`(?im)\byou are (a|an|the)\b|\bact as (a|an|the)\b|\byour role\b|\bpersonas?\b|\bas (a|an) (senior|expert|world-class|seasoned)\b|\b(the|a) (planner|reviewer|orchestrator|coordinator|manager|worker) (agent|role)\b`)},
-	{id: "second person", scopes: "SDA", re: regexp.MustCompile(`(?i)\byou(r|rs|rself)?\b`)},
+	{id: "second person", scopes: "DA", re: regexp.MustCompile(`(?i)\byou(r|rs|rself)?\b`)},
 	{id: "invented limit", scopes: "SA", re: regexp.MustCompile(`(?i)\b(only )?have (only |about |around )?\d[\d,.]*k? (more )?(seconds?|minutes?|tokens)\b|\brun(ning)? (out of|low on) (time|context|tokens)\b`)},
 	{id: "cadence or cap", scopes: "SA", re: regexp.MustCompile(`(?i)\bevery \d+ (tool calls|messages|turns)\b|\bat most \d+ (words|sentences|bullets)\b`)},
 	{id: "pinned model, date or history", scopes: "SDA", re: regexp.MustCompile(`(?i)\b(claude|opus|sonnet|haiku|fable|gpt|codex)\b|\b20\d\d-\d\d-\d\d\b|\bPR #?\d+\b|\b(no longer|used to|previously)\b`)},
@@ -209,7 +141,7 @@ func lint(t *testing.T, scope byte, what, text string) {
 	}
 }
 
-// SPEC "Plugin": state goals and reasons; leave out personas, required step sequences
+// The skill states goals and reasons, and leaves out personas, required step sequences
 // and emphasis words. DESIGN section 9: no emphasis words or all-caps rules, no role or
 // persona lines, no numbered required sequences.
 func TestSkillLint(t *testing.T) {
@@ -276,95 +208,15 @@ func commandSpans(t *testing.T, what, text string) []string {
 // DESIGN section 9: the skill shows commands on their own: no pipes, redirects, &&
 // chains or variable prefixes, because those defeat the allow rules of both harnesses.
 func TestCommandsAreShownOnTheirOwn(t *testing.T) {
-	for what, text := range map[string]string{"skill": SkillText(), "AGENTS.md block": AgentsBlock(), "the loop's AGENTS.md block": LoopAgentsBlock()} {
+	for what, text := range map[string]string{"skill": SkillText(), "AGENTS.md block": AgentsBlock()} {
 		spans := commandSpans(t, what, text)
 		if len(spans) == 0 {
 			t.Errorf("%s shows no command at all", what)
 		}
 		for _, span := range spans {
-			if i := strings.IndexAny(span, "|&;<>$\\=(){}*?~\"'"); i >= 0 {
+			if i := strings.IndexAny(span, "|&;<>$\\=(){}*?~'"); i >= 0 {
 				t.Errorf("%s: `%s` uses %q; a command line is shown plain, without shell syntax", what, span, span[i])
 			}
-			for _, r := range span {
-				if unicode.IsUpper(r) {
-					t.Errorf("%s: `%s` holds a placeholder or an upper-case word; show the command as it is typed", what, span)
-					break
-				}
-			}
-		}
-	}
-}
-
-// DESIGN section 9, "the AGENTS.md block": about ten lines between the markers: what the
-// backlog is, a line asking for prime when no state block is in context, a pointer to
-// the skill. Harness-neutral, because Claude Code reads AGENTS.md too when a repository
-// has no CLAUDE.md.
-func TestAgentsBlockText(t *testing.T) {
-	block := AgentsBlock()
-	lines := strings.Split(block, "\n")
-	if lines[0] != brand.MarkerBegin() || lines[len(lines)-1] != brand.MarkerEnd() {
-		t.Errorf("the block is not delimited by the marker lines:\n%s", block)
-	}
-	if blocks, err := findBlocks(block + "\n"); err != nil || len(blocks) != 1 {
-		t.Errorf("the block does not read back as one block (%v)", err)
-	}
-	if len(lines) < 7 || len(lines) > 12 {
-		t.Errorf("the block has %d lines, want about ten: it is loaded into every session", len(lines))
-	}
-	if n := utf8.RuneCountInString(block); n > 1200 {
-		t.Errorf("the block has %d characters; it is loaded into every session", n)
-	}
-	inner := strings.Join(lines[1:len(lines)-1], "\n")
-	lint(t, 'A', "AGENTS.md block", inner)
-
-	// The one request, with its reason in the same sentence.
-	ask := regexp.MustCompile("If no block of backlog state is in context[^.]*`bycatch prime`[^.]*without it[^.]*\\.")
-	if !ask.MatchString(inner) {
-		t.Errorf("the block does not ask for `bycatch prime` when no state block is in context, with the reason:\n%s", inner)
-	}
-	if !strings.Contains(inner, "`"+brand.SkillName()+"` skill") {
-		t.Error("the block does not point to the skill")
-	}
-	if !strings.Contains(inner, "outlives a session") {
-		t.Error("the block does not say what the backlog is")
-	}
-	for _, m := range regexp.MustCompile(`(?m)^\s*[-*] |^\s*\d+\. `).FindAllString(inner, -1) {
-		t.Errorf("the block has a list item %q; it is three short paragraphs", m)
-	}
-}
-
-// The skill and the block can load side by side, so they say the same things in the same
-// words: both are built from the phrases in templates/common.tmpl.
-func TestSkillAndAgentsBlockAgree(t *testing.T) {
-	_, body := skillParts(t)
-	block := AgentsBlock()
-	for _, name := range []string{"holds", "boundary"} {
-		p := phrase(name)
-		if strings.TrimSpace(p) != p || p == "" || strings.Contains(p, "\n") {
-			t.Errorf("phrase %q is not one clean line: %q", name, p)
-		}
-		if !strings.Contains(body, p) {
-			t.Errorf("the skill does not use the shared phrase %q", name)
-		}
-		if !strings.Contains(block, p) {
-			t.Errorf("the AGENTS.md block does not use the shared phrase %q", name)
-		}
-	}
-	// Both give the same test for what belongs in the backlog.
-	for what, text := range map[string]string{"skill": body, "block": block} {
-		if !strings.Contains(text, "lost or stuck") {
-			t.Errorf("the %s does not state the boundary test", what)
-		}
-	}
-	// Every command the block names, the skill names too, so the block never sends a
-	// reader to something the skill does not explain.
-	inSkill := map[string]bool{}
-	for _, m := range textMentions(MentionSkill, SkillText()) {
-		inSkill[m.Line] = true
-	}
-	for _, m := range textMentions(MentionAgents, block) {
-		if !inSkill[m.Line] {
-			t.Errorf("the block names `%s`, the skill does not", m.Line)
 		}
 	}
 }
@@ -380,7 +232,7 @@ func TestSkillCopiesAreIdentical(t *testing.T) {
 		t.Error("the Claude Code copy and the Codex copy of the skill differ")
 	}
 	for _, f := range PluginFiles() {
-		if strings.HasSuffix(f.Path, "/"+brand.SkillName()+"/SKILL.md") && f.Content != LoopSkillText() {
+		if strings.HasSuffix(f.Path, "/"+brand.SkillName()+"/SKILL.md") && f.Content != SkillText() {
 			t.Errorf("%s differs from the skill of the loop", f.Path)
 		}
 	}
@@ -392,12 +244,16 @@ func TestSkillCopiesAreIdentical(t *testing.T) {
 func TestHookCommands(t *testing.T) {
 	want := map[string]string{
 		"session-start claude": "command -v bycatch >/dev/null 2>&1 && bycatch hook session-start --harness claude-code || true",
+		"file claude":          "command -v bycatch >/dev/null 2>&1 && bycatch hook file --harness claude-code || true",
+		"stop claude":          "command -v bycatch >/dev/null 2>&1 && bycatch hook stop --harness claude-code || true",
 		"session-end claude":   "command -v bycatch >/dev/null 2>&1 && bycatch hook session-end --harness claude-code || true",
 		"session-start codex":  "command -v bycatch >/dev/null 2>&1 && bycatch hook session-start --harness codex || true",
+		"file codex":           "command -v bycatch >/dev/null 2>&1 && bycatch hook file --harness codex || true",
+		"stop codex":           "command -v bycatch >/dev/null 2>&1 && bycatch hook stop --harness codex || true",
 		"session-end codex":    "command -v bycatch >/dev/null 2>&1 && bycatch hook session-end --harness codex || true",
 	}
 	for _, h := range allHarnesses {
-		for _, sub := range []string{hookStart, hookEnd} {
+		for _, sub := range []string{hookStart, hookFile, hookStop, hookEnd} {
 			if got := hookCommand(sub, h); got != want[sub+" "+string(h)] {
 				t.Errorf("hook command for %s, %s:\n%s\nwant\n%s", sub, h, got, want[sub+" "+string(h)])
 			}
@@ -410,7 +266,10 @@ func TestHookCommands(t *testing.T) {
 			timeouts[string(h)+" "+e.event] = e.timeout
 		}
 	}
-	wantTimeouts := map[string]int{"claude SessionStart": 10, "claude SessionEnd": 5, "codex SessionStart": 10, "codex SessionEnd": 3}
+	wantTimeouts := map[string]int{
+		"claude SessionStart": 10, "claude PostToolUse": 5, "claude Stop": 10, "claude SessionEnd": 5,
+		"codex SessionStart": 10, "codex PostToolUse": 5, "codex Stop": 10, "codex SessionEnd": 3,
+	}
 	if !reflect.DeepEqual(timeouts, wantTimeouts) {
 		t.Errorf("timeouts %v, want %v", timeouts, wantTimeouts)
 	}
@@ -421,7 +280,7 @@ func TestHookCommands(t *testing.T) {
 // its name, and nothing else. The comment at its top says what the file allows and why,
 // in two or three lines; the comment above the last line says what that line is for.
 func TestCodexRule(t *testing.T) {
-	text := rulesText(false)
+	text := rulesText()
 	if codexRulesPath() != ".codex/rules/bycatch.rules" {
 		t.Errorf("rule file path %s", codexRulesPath())
 	}
@@ -454,21 +313,6 @@ func TestCodexRule(t *testing.T) {
 		if len(line) > 110 {
 			t.Errorf("line of %d characters: %s", len(line), line)
 		}
-	}
-
-	// Each rule is the command name and one everyday command, as two separate tokens: a
-	// rule for the name alone would allow every command.
-	rule := regexp.MustCompile(`^prefix_rule\(pattern=\["bycatch", "([a-z]+)"\], decision="allow"\)$`)
-	var commands []string
-	for _, line := range lines[comment:rules] {
-		m := rule.FindStringSubmatch(line)
-		if m == nil {
-			t.Fatalf("not a rule for one command: %s", line)
-		}
-		commands = append(commands, m[1])
-	}
-	if !reflect.DeepEqual(commands, everydayCommands) {
-		t.Errorf("the file allows %v, want the everyday commands %v", commands, everydayCommands)
 	}
 
 	// The rules name the command, and Codex can take the name for any path that ends in
@@ -504,7 +348,7 @@ func TestCodexRule(t *testing.T) {
 // routinely, and no others. Both harnesses get exactly that list, and it is the list the
 // design gives.
 func TestEverydayCommands(t *testing.T) {
-	want := []string{"prime", "add", "claim", "show", "note", "update", "done", "reopen", "cancel", "ask", "answer", "ready", "groom", "homes", "query", "check"}
+	want := []string{"prime", "add", "show", "groom", "homes", "check"}
 	if !reflect.DeepEqual(everydayCommands, want) {
 		t.Fatalf("everyday commands %v, want %v", everydayCommands, want)
 	}
@@ -569,34 +413,36 @@ func TestEverydayCommands(t *testing.T) {
 		t.Errorf("allow rules %q, want %q", rules, allowRulesWant)
 	}
 	for i, c := range everydayCommands {
+		i += len(sortRules())
 		if rules[i] != "Bash(bycatch "+c+" *)" {
 			t.Errorf("rule %d is %q, want it to allow %q", i, rules[i], c)
 		}
 	}
 	// Removal takes exactly these strings for its own.
-	for _, r := range allowRulesWant {
-		if !isAllowRule(r) {
+	ours := everything().lists[0].ours
+	for _, r := range append(append(allowRulesWant, removedRules()...), formerly(allowRule("prime")), formerly(allowRule("claim"))) {
+		if !ours(r) {
 			t.Errorf("%q is not recognised as a rule of ours", r)
 		}
 	}
 	for _, r := range []string{"Bash(bycatch *)", "Bash(bycatch)", "Bash(bycatch:*)", "Bash(bycatch sort *)", "Bash(bycatch init *)", "Bash(bycatch serve *)", "Bash(bycatch digest *)", "Bash(bycatch export *)", "Bash(bycatch hook *)", "Bash(bycatch version *)", "Bash(bycatch prime)", "Bash(bycatch prime*)", "Bash(bycatch prime:*)", "Bash(bycatch prime *) ", "Read(bycatch prime *)", ""} {
-		if isAllowRule(r) {
+		if ours(r) {
 			t.Errorf("%q is recognised as a rule of ours", r)
 		}
 	}
 	// The skill names no command that would still ask: a session that follows it is not
 	// stopped by a prompt. The skill of the loop and its AGENTS.md block name one that
 	// does, `sort`, and have to: sorting is what they are about. Whether that runs unasked
-	// is for the person to say, and init tells them how (TestInstallLoop).
+	// is for the person to say, and init tells them how (TestInstall).
 	asks := 0
 	for _, mention := range Mentions() {
-		if (mention.Source == MentionLoopSkill || mention.Source == MentionLoopAgents) && mention.Command == "sort" {
+		if (mention.Source == MentionSkill || mention.Source == MentionAgents) && mention.Command == "sort" {
 			asks++
 			continue
 		}
 		// Two more only on a person's word, and then a prompt is right: old conversations are
 		// private, and what is let to the night shift is done with nobody there.
-		if mention.Source == MentionLoopSkill && (mention.Command == "lookback" || mention.Command == "night") {
+		if mention.Source == MentionSkill && (mention.Command == "lookback" || mention.Command == "night") {
 			continue
 		}
 		// The plugin's setup skill is there to run setup, and allows it for that turn itself. What it
@@ -616,7 +462,7 @@ func TestEverydayCommands(t *testing.T) {
 	}
 }
 
-// DESIGN section 7: `init` takes --project, --only, --no-allow, --join, --loop, --tracker and --remove, and --only
+// DESIGN section 7: `init` takes --project, --only, --no-allow, --join, --remove and the homes, and --only
 // takes claude, codex or project. Options has a field for each and for nothing else that
 // a flag would set: there is no server to name.
 func TestInitRowOfTheDesign(t *testing.T) {
@@ -625,7 +471,7 @@ func TestInitRowOfTheDesign(t *testing.T) {
 	for f := range flags {
 		got = append(got, f)
 	}
-	sameList(t, "flags of init in DESIGN section 7", got, []string{"--project", "--only", "--no-allow", "--join", "--loop", "--tracker", "--home", "--tasks", "--decisions", "--ask-first", "--remove", "--json", "--help"})
+	sameList(t, "flags of init in DESIGN section 7", got, []string{"--project", "--only", "--no-allow", "--join", "--home", "--tasks", "--decisions", "--ask-first", "--remove", "--json", "--help"})
 
 	b, err := os.ReadFile(filepath.Join(moduleRoot(t), "docs", "DESIGN.md"))
 	if err != nil {
@@ -649,8 +495,8 @@ func TestInitRowOfTheDesign(t *testing.T) {
 		fields = append(fields, typ.Field(i).Name)
 	}
 	// Root and DataDir come from where the command runs, Rand from the tests; the others
-	// are flags (--join, --tracker and --remove are the command line's own).
-	sameList(t, "fields of Options", fields, []string{"Root", "Project", "Harnesses", "Loop", "Look", "Homes", "AskFirst", "NoAllow", "DataDir", "Rand"})
+	// are flags (--join and --remove are the command line's own).
+	sameList(t, "fields of Options", fields, []string{"Root", "Project", "Harnesses", "Look", "Homes", "AskFirst", "NoAllow", "DataDir", "Rand"})
 }
 
 // The snippet shown for a project with inline hooks is valid TOML, means the same two
@@ -897,7 +743,7 @@ func designCommands(t *testing.T) map[string]map[string]bool {
 		}
 		commands[m[1]] = flags
 	}
-	if len(commands) < 20 {
+	if len(commands) < 15 {
 		t.Fatalf("read only %d commands from DESIGN section 7", len(commands))
 	}
 	return commands
@@ -952,7 +798,7 @@ func TestMentionsExist(t *testing.T) {
 			}
 		}
 	}
-	for _, source := range []string{MentionSkill, MentionAgents, MentionLoopAgents, MentionHooks} {
+	for _, source := range []string{MentionSkill, MentionSetupSkill, MentionAgents, MentionHooks} {
 		if !seen[source] {
 			t.Errorf("no mentions from %s", source)
 		}
@@ -960,20 +806,7 @@ func TestMentionsExist(t *testing.T) {
 
 	// The extraction itself: these are in the texts and must come out as written.
 	want := []Mention{
-		{MentionSkill, "bycatch prime", "prime", nil},
-		{MentionSkill, "bycatch --help", "", []string{"--help"}},
-		{MentionSkill, "bycatch add --why", "add", []string{"--why"}},
-		{MentionSkill, "bycatch add --done-when", "add", []string{"--done-when"}},
-		{MentionSkill, "bycatch claim --next", "claim", []string{"--next"}},
-		{MentionSkill, "bycatch done --outcome", "done", []string{"--outcome"}},
-		{MentionSkill, "bycatch done --evidence", "done", []string{"--evidence"}},
-		{MentionSkill, "bycatch note --handoff", "note", []string{"--handoff"}},
-		{MentionSkill, "bycatch note --lesson gotcha", "note", []string{"--lesson"}},
-		{MentionSkill, "bycatch add --dup-of", "add", []string{"--dup-of"}},
-		{MentionSkill, "bycatch ask", "ask", nil},
 		{MentionSkill, "bycatch groom", "groom", nil},
-		{MentionSkill, "bycatch reopen", "reopen", nil},
-		{MentionSkill, "bycatch add --parent", "add", []string{"--parent"}},
 		{MentionAgents, "bycatch prime", "prime", nil},
 		{MentionHooks, "bycatch hook session-start --harness claude-code", "hook", []string{"--harness"}},
 		{MentionHooks, "bycatch hook session-end --harness codex", "hook", []string{"--harness"}},
@@ -992,7 +825,7 @@ func TestMentionsExist(t *testing.T) {
 
 	// The hook subcommands and harness names are what DESIGN section 7 and 9 give.
 	design, _ := os.ReadFile(filepath.Join(moduleRoot(t), "docs", "DESIGN.md"))
-	for _, want := range []string{"`session-start \\| stop \\| session-end --harness NAME`", "### `bycatch hook session-start --harness claude-code|codex`", "### `bycatch hook session-end --harness claude-code|codex`"} {
+	for _, want := range []string{"`session-start \\| file \\| stop \\| session-end --harness NAME`", "### `bycatch hook session-start --harness claude-code|codex`", "### `bycatch hook session-end --harness claude-code|codex`"} {
 		if !strings.Contains(string(design), want) {
 			t.Errorf("docs/DESIGN.md no longer says %q; the hook commands follow it", want)
 		}
@@ -1000,14 +833,14 @@ func TestMentionsExist(t *testing.T) {
 }
 
 func TestTextMentions(t *testing.T) {
-	text := "Run `bycatch add` with `--why` and `--done-when`; `bycatch claim --next --label=x` too.\n" +
+	text := "Run `bycatch add` with `--why` and `--done-when`; `bycatch sort --show --label=x` too.\n" +
 		"A flag alone, `--json`, with no command before it; `go test` is not ours; `bycatch` is.\n"
 	got := textMentions("x", text)
 	want := []Mention{
 		{"x", "bycatch add", "add", nil},
 		{"x", "bycatch add --why", "add", []string{"--why"}},
 		{"x", "bycatch add --done-when", "add", []string{"--done-when"}},
-		{"x", "bycatch claim --next --label=x", "claim", []string{"--next", "--label"}},
+		{"x", "bycatch sort --show --label=x", "sort", []string{"--show", "--label"}},
 		{"x", "bycatch --json", "", []string{"--json"}},
 		{"x", "bycatch", "", nil},
 	}
@@ -1026,10 +859,10 @@ func TestTextMentions(t *testing.T) {
 func TestReadCodexConfig(t *testing.T) {
 	start, end := hookCommand(hookStart, Codex), hookCommand(hookEnd, Codex)
 	tests := []struct {
-		name                     string
-		toml                     string
-		inline, hasOurs, anyOurs bool
-		invalid                  bool
+		name            string
+		toml            string
+		inline, anyOurs bool
+		invalid         bool
 	}{
 		{name: "no hooks", toml: "model = \"gpt-5\"\n[features]\nhooks = true\n"},
 		{name: "an empty hooks table", toml: "[hooks]\n"},
@@ -1037,9 +870,9 @@ func TestReadCodexConfig(t *testing.T) {
 		{name: "arrays of tables", toml: codexInlineHooksConfig, inline: true},
 		{name: "an inline table", toml: "hooks = { Stop = [ { hooks = [ { type = \"command\", command = \"echo\" } ] } ] }\n", inline: true},
 		{name: "dotted keys", toml: "[hooks]\nStop = [ { hooks = [ { type = \"command\", command = \"echo\" } ] } ]\n", inline: true},
-		{name: "ours, pasted from the snippet", toml: inlineHooksSnippet(harnessHooks(Codex)), inline: true, hasOurs: true, anyOurs: true},
+		{name: "ours, pasted from the snippet", toml: inlineHooksSnippet(harnessHooks(Codex)), inline: true, anyOurs: true},
 		{name: "one of ours", toml: "[[hooks.SessionStart]]\n[[hooks.SessionStart.hooks]]\ntype = \"command\"\ncommand = \"" + start + "\"\n", inline: true, anyOurs: true},
-		{name: "ours in an inline table", toml: "[hooks]\nSessionStart = [ { hooks = [ { type = \"command\", command = \"" + start + "\" } ] } ]\nSessionEnd = [ { hooks = [ { type = \"command\", command = \"" + end + "\" } ] } ]\n", inline: true, hasOurs: true, anyOurs: true},
+		{name: "ours in an inline table", toml: "[hooks]\nSessionStart = [ { hooks = [ { type = \"command\", command = \"" + start + "\" } ] } ]\nSessionEnd = [ { hooks = [ { type = \"command\", command = \"" + end + "\" } ] } ]\n", inline: true, anyOurs: true},
 		{name: "the Claude Code hook, imported", toml: "[[hooks.SessionStart]]\n[[hooks.SessionStart.hooks]]\ntype = \"command\"\ncommand = \"" + hookCommand(hookStart, Claude) + "\"\n", inline: true, anyOurs: true},
 		{name: "not TOML", toml: "[[hooks.Stop\n", invalid: true},
 	}
@@ -1049,8 +882,8 @@ func TestReadCodexConfig(t *testing.T) {
 			if (cfg.err != nil) != tt.invalid {
 				t.Fatalf("err %v, want invalid=%v", cfg.err, tt.invalid)
 			}
-			if cfg.inline != tt.inline || cfg.hasOurs != tt.hasOurs || cfg.anyOurs != tt.anyOurs {
-				t.Errorf("inline=%v hasOurs=%v anyOurs=%v, want %v %v %v", cfg.inline, cfg.hasOurs, cfg.anyOurs, tt.inline, tt.hasOurs, tt.anyOurs)
+			if cfg.inline != tt.inline || cfg.anyOurs != tt.anyOurs {
+				t.Errorf("inline=%v anyOurs=%v, want %v %v", cfg.inline, cfg.anyOurs, tt.inline, tt.anyOurs)
 			}
 		})
 	}

@@ -1,22 +1,18 @@
 package scenario
 
-// What the core can reach, read off the import graph.
+// What each part of the program can reach, read off the import graph.
 //
-// SPEC, "Done when" 8: "The core makes no network calls and no model calls. Only `serve`
-// and `digest --push` touch the network." SPEC, "Design stance": "Deterministic, no model
-// calls. … That keeps it cheap, testable and free of API keys." DESIGN section 1:
-// "`api`, `store`, `rank`, `core` do not import `net/http` or `net`. Only `server`,
-// `client` (HTTP) and the digest push in `cli` touch the network."
+// Bycatch makes no model calls and no network calls of its own: only a server, and whoever
+// uses one, touch the network. That keeps it cheap, testable and free of API keys.
 //
 // A program calls the network through package net and calls a model through an HTTP
 // client or a child process. So the proof is about three packages of the standard
 // library: net, net/http and os/exec. The go tool says who imports what.
 //
-// The loop (docs/slice-one-plan.md) keeps both rules and changes one sentence. The
-// handoff's "Done when" 7: "Bycatch makes no model calls." One package of the binary imports
+// One package of the binary imports
 // os/exec, to open the person's browser for a sign-in. A tool on the network is filled by the agent
-// (issue 208), so the buffer, the rules, the loop, the home contract and every adapter are held to
-// what the core is held to.
+// (issue 208), so the inbox, the rules, the loop, the home contract and every adapter are held to
+// the same.
 
 import (
 	"bytes"
@@ -37,14 +33,15 @@ import (
 	"github.com/ostrenkiy/bycatch/internal/homes"
 )
 
-// importsCore are the packages that hold the backlog's logic and everything it rests on:
-// the operations, the store, the ranker, the seeding of test stores, the installer, the
-// project configuration and the contract. None of them may reach the network or start a
-// process.
+// importsCore are the packages that hold the logic and everything it rests on: the files,
+// the ranker, the installer, the project configuration and the contract. None of them may
+// reach the network or start a process.
 var importsCore = []string{
-	"internal/core", "internal/store", "internal/rank", "internal/seed", "internal/setup", "internal/project", "internal/api",
+	"internal/store", "internal/rank", "internal/setup", "internal/project", "internal/api",
 	// The health check: "The check itself makes no model calls and no network calls."
-	"internal/health", "internal/health/backlogmd", "internal/health/beads", "internal/health/ownstore",
+	"internal/health", "internal/health/backlogmd", "internal/health/beads",
+	// What the old task tracker left on a computer: read, never sent anywhere.
+	"internal/oldtracker",
 	// The loop: the buffer of leftovers, the rules file, the operations, the contract
 	// for homes and the home that is a Markdown file. None of them starts a process.
 	"internal/buffer", "internal/inbox", "internal/rules", "internal/loop", "internal/home", "internal/home/markdown", "internal/home/watch",
@@ -61,11 +58,11 @@ var importsCore = []string{
 }
 
 // importsDriver is the SQLite driver. DESIGN section 1: "Third-party modules:
-// `modernc.org/sqlite` (driver)". SPEC, "Storage": "Use a pure-Go SQLite driver".
+// `modernc.org/sqlite` (driver)".
 const importsDriver = "modernc.org/sqlite"
 
 // importsNetworkFiles are the only files of this module, tests aside, that import net or
-// net/http: the server, the sign-in for one with accounts, the HTTP client, and the digest command for its push; and, no
+// net/http: the server, the sign-in for one with accounts, and the HTTP client; and, no
 // part of the binary, the embeddings ranker of the corpus tools, which asks a local
 // model server for vectors when the duplicate benchmark compares rankers.
 var importsNetworkFiles = []string{
@@ -76,7 +73,6 @@ var importsNetworkFiles = []string{
 	"internal/account/web/github.go",  // sign-in for a server with accounts: asks GitHub who it is
 	"internal/account/web/pages.go",   // the same, its pages
 	"internal/account/web/web.go",     // the same
-	"internal/cli/cmd_digest.go",      // `digest --push` posts to the webhook
 	"internal/client/connect.go",      // `login` and `logout`
 	"internal/client/http.go",         // the client side of `serve`
 	"internal/connector/connector.go", // what a chat app may do on a server with accounts
@@ -196,8 +192,7 @@ func (g importsGraph) own(pkg string) bool {
 	return pkg == g.module || strings.HasPrefix(pkg, g.module+"/")
 }
 
-// TestImportsCoreReachesNoNetworkAndNoProcess: SPEC "Done when" 8, "The core makes no
-// network calls and no model calls."
+// TestImportsCoreReachesNoNetworkAndNoProcess: no network calls and no model calls.
 //
 // For each package of the core, on each platform the binary is built for:
 //
@@ -205,7 +200,7 @@ func (g importsGraph) own(pkg string) bool {
 //     client is linked in at all;
 //   - no package of this module among what it depends on imports net, net/http or os/exec;
 //   - whatever else imports net or os/exec belongs to the SQLite driver. The pure-Go
-//     driver that SPEC and DESIGN prescribe carries a translated C library, which
+//     driver that DESIGN prescribes carries a translated C library, which
 //     imports os/exec, and a UUID package, which imports net. The store's code calls
 //     neither. Outside the driver, and in a core package that does not use the store,
 //     there is none.
@@ -259,16 +254,15 @@ func TestImportsCoreReachesNoNetworkAndNoProcess(t *testing.T) {
 	}
 }
 
-// TestImportsOnlyServeAndDigestPushTouchTheNetwork: SPEC "Done when" 8, "Only `serve` and
-// `digest --push` touch the network."
+// TestImportsOnlyServersAndTheirClientTouchTheNetwork: nothing else does.
 //
 // Every Go file of the module that is not a test is read, whatever platform it is for,
-// and the files that import net or anything under it are named: the server, the HTTP
-// client and the digest command, and no other. (net/url and net/netip only parse
+// and the files that import net or anything under it are named: the server and the
+// HTTP client, and no other. (net/url and net/netip only parse
 // addresses; they open nothing.) The same for os/exec: of what ships, only the
 // runner of the homes' programs imports it, and only the command line reaches that, so
 // nothing else can start a process and nothing calls out to a model through one.
-func TestImportsOnlyServeAndDigestPushTouchTheNetwork(t *testing.T) {
+func TestImportsOnlyServersAndTheirClientTouchTheNetwork(t *testing.T) {
 	_, root := importsModule(t)
 	dirs := strings.Split(strings.TrimSpace(importsGo(t, root, nil, "list", "-f", "{{.Dir}}", "./...")), "\n")
 	if len(dirs) < 10 {
@@ -322,7 +316,7 @@ func TestImportsOnlyServeAndDigestPushTouchTheNetwork(t *testing.T) {
 
 	for _, file := range network {
 		if !slices.Contains(importsNetworkFiles, file) {
-			t.Errorf("%s imports the network. Only the server, the HTTP client and the digest push may: %q", file, importsNetworkFiles)
+			t.Errorf("%s imports the network. Only the server and the HTTP client may: %q", file, importsNetworkFiles)
 		}
 	}
 	for _, file := range importsNetworkFiles {

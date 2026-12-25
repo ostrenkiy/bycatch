@@ -9,10 +9,10 @@ package scenario
 // keeps the conventions of the command line, and a question waits for a person.
 
 import (
+	"bytes"
 	"encoding/json"
 	"os"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -23,9 +23,8 @@ import (
 	"github.com/ostrenkiy/bycatch/internal/brand"
 	"github.com/ostrenkiy/bycatch/internal/buffer"
 	"github.com/ostrenkiy/bycatch/internal/loop"
+	"github.com/ostrenkiy/bycatch/internal/oldtracker/oldtrackertest"
 	"github.com/ostrenkiy/bycatch/internal/project"
-	"github.com/ostrenkiy/bycatch/internal/rules"
-	"github.com/ostrenkiy/bycatch/internal/rules/rulestest"
 )
 
 // loopOn puts an actor's directory on the loop: it writes the rules file there, as a
@@ -33,9 +32,7 @@ import (
 // preset.
 func loopOn(t *testing.T, a *bintest.Actor, more string) {
 	t.Helper()
-	if err := os.WriteFile(rules.Path(a.Dir), []byte(rulestest.ByAgent()+more), 0o644); err != nil {
-		t.Fatal(err)
-	}
+	a.WriteRules(more)
 }
 
 // loopWhy is the reason of every leftover that loopNote notes.
@@ -59,7 +56,7 @@ func loopNote(t *testing.T, a *bintest.Actor, title string, more ...string) stri
 func loopState(t *testing.T, a *bintest.Actor) loop.State {
 	t.Helper()
 	var s loop.State
-	a.JSON(&s, "sort").OK()
+	a.JSON(&s, "sort", "--all").OK()
 	return s
 }
 
@@ -165,8 +162,7 @@ func loopEnd(t *testing.T, w *bintest.World, a *bintest.Actor, session, reason s
 // TestLoopSortFollowsTheConventions is the row of `sort` in the table of
 // TestConvEveryCommandHasJSON: a run that succeeds prints exactly one JSON document, the
 // typed result; a run that fails prints the error in both forms, with hints that name
-// real commands and flags. The buffer is local, so the row is local; through a server
-// the command says that there is no buffer, which is a failure like any other.
+// real commands and flags.
 func TestLoopSortFollowsTheConventions(t *testing.T) {
 	w := bintest.NewWorld(t, bintest.Local)
 	a := w.Actor("claude-code", "agent", "sess-a")
@@ -219,30 +215,18 @@ func TestLoopSortFollowsTheConventions(t *testing.T) {
 		t.Errorf("after the failed sorts the buffer holds %+v", s.Unsorted)
 	}
 
-	// Where the repository is not on the loop, and where a server does not share the inbox,
-	// `sort` says so and how to get there.
+	// Where the repository has no inbox, `sort` says so and how to get one.
 	off := w.Actor("codex", "agent", "sess-b")
 	e := convFails(t, convBy(off, "sort"), api.CodeNotFound)
-	if !strings.Contains(e.Message, "not on the loop") {
+	if !strings.Contains(e.Message, "has no inbox") {
 		t.Errorf("sort without the rules file: %s", e.Message)
 	}
 	convCheckHints(t, convBy(off, "sort"), e)
-
-	served := bintest.NewWorld(t, bintest.Served)
-	sa := served.Actor("claude-code", "agent", "sess-a")
-	loopOn(t, sa, "")
-	e = convFails(t, convBy(sa, "sort"), api.CodeRefused)
-	if !strings.Contains(e.Message, "does not share the inbox") {
-		t.Errorf("sort with a server: %s", e.Message)
-	}
-	convCheckHints(t, convBy(sa, "sort"), e)
-	// Nothing falls back to the tracker there.
-	convFails(t, convBy(sa, "add", "Fix the flaky login test", "--why", "it fails"), api.CodeRefused)
 }
 
 // A question is what no session can sort. It waits in the buffer for a person, across
 // sessions, and leaves as what the answer made of it. On the way: which files the loop
-// makes, and that the tracker beside it is not touched.
+// makes.
 func TestLoopAQuestionWaitsForAPerson(t *testing.T) {
 	w := bintest.NewWorld(t, bintest.Local)
 	a := w.ClaudeCode("sess-a")
@@ -261,15 +245,8 @@ func TestLoopAQuestionWaitsForAPerson(t *testing.T) {
 
 	question := loopNote(t, a, "Keep the v1 API, or may it break?", "--kind", "question")
 	if _, err := os.Stat(bufferFile); err != nil {
-		t.Fatalf("the buffer is not beside the store: %v", err)
+		t.Fatalf("the buffer is not in the project's directory: %v", err)
 	}
-	// The tracker's store got no task from it.
-	var queue api.ReadyResult
-	a.JSON(&queue, "ready").OK()
-	if queue.Queue.Ready+queue.Queue.NoCriteria != 0 {
-		t.Errorf("a note on the loop filed a task: %+v", queue.Queue)
-	}
-
 	// The stop hook does not ask the session to sort it, but to put it to the person.
 	asked := loopStop(t, a, "sess-a", false)
 	if !strings.HasPrefix(asked, "This session noted 1 question for a person.\n") || !strings.Contains(asked, "\nPut it to the person in your reply") || !strings.Contains(asked, question+" ") {
@@ -293,9 +270,6 @@ func TestLoopAQuestionWaitsForAPerson(t *testing.T) {
 	if lines[0] != brand.Title+" leftovers · 0 unsorted · 1 waiting for a person" || lines[1] != "waiting for a person" ||
 		!strings.HasPrefix(lines[2], "  "+question+"  4d  question  ") || strings.Contains(brief, "past the limit") {
 		t.Errorf("the next session's brief:\n%s", brief)
-	}
-	if strings.Contains(brief, "backlog") {
-		t.Errorf("the brief shows a tracker that holds nothing:\n%s", brief)
 	}
 
 	// A person answers; the item is a leftover again, and past the limit by its age.
@@ -383,42 +357,44 @@ func TestLoopAQuestionLeavesOnlyWithAPersonsWord(t *testing.T) {
 	}
 }
 
-// TestLoopBriefAndTheTracker: what a session on the loop reads of the tracker. A task filed
-// before the repository went on the loop is still work, so the brief shows the tracker while
-// there is one, and never says that `add` files a task. When the last is closed, the tracker
-// leaves the brief. Without the rules file the brief is the tracker's alone.
-func TestLoopBriefAndTheTracker(t *testing.T) {
+// What the old task tracker still holds is said once at the start of a session, until a
+// person has it written out. The file is only read, byte for byte what it was, and a
+// repository that has no inbox yet hears of it as well.
+func TestLoopSaysWhatTheOldTrackerHolds(t *testing.T) {
 	w := bintest.NewWorld(t, bintest.Local)
 	a := w.ClaudeCode("sess-a")
-	var filed api.AddResult
-	a.JSON(&filed, "add", "Fix the flaky login test", "--done-when", "50 runs pass").OK()
-	files := brand.Cmd("add") + " files a task"
-	if brief := loopStart(t, a, "sess-a", "startup"); !strings.HasPrefix(brief, brand.Title+" backlog state") || !strings.Contains(brief, files) || strings.Contains(brief, "leftover") {
-		t.Errorf("the brief without the loop:\n%s", brief)
+	file := oldtrackertest.Put(t, w.DataDir, w.Project)
+	before, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
 	}
-
+	const holds = "3 open tasks, 1 open question and 1 lesson are still in it, and nothing was deleted. "
+	starts := func() string { return loopStart(t, a, "sess-a", "startup") }
+	if out := starts(); !strings.Contains(out, "Tell the person once: ") || !strings.Contains(out, holds) || !strings.Contains(out, brand.Cmd("init")+" gives the project an inbox") {
+		t.Errorf("a repository without an inbox hears:\n%s", out)
+	}
 	loopOn(t, a, "")
-	briefs := func() map[string]string {
-		return map[string]string{"the session-start hook": loopStart(t, a, "sess-a", "clear"), "prime": a.Run("prime").OK().Stdout}
+	if out := starts(); strings.Count(out, holds) != 1 || strings.Contains(out, "gives the project an inbox") {
+		t.Errorf("a repository with an inbox hears:\n%s", out)
 	}
-	for what, brief := range briefs() {
-		if !strings.HasPrefix(brief, brand.Title+" leftovers · ") || !strings.Contains(brief, brand.Title+" backlog state") || !strings.Contains(brief, filed.Created.ID+" ") {
-			t.Errorf("%s with a task left in the tracker:\n%s", what, brief)
-		}
-		if strings.Contains(brief, files) {
-			t.Errorf("%s says that add files a task, which on the loop it does not:\n%s", what, brief)
-		}
+	e := convFails(t, convBy(a, "claim", "--next"), api.CodeUsage)
+	if !strings.Contains(e.Message, "is gone") || !strings.Contains(strings.Join(e.Hints, "\n"), holds) {
+		t.Errorf("a command of the old tracker: %+v", e)
 	}
 
-	a.Run("cancel", filed.Created.ID, "--because", "it was the network").OK()
-	a.Run("groom", "--later").OK() // or it asks to count what stands in the tracker of the tasks
-	for what, brief := range briefs() {
-		// On Windows the hook has a last line of its own, which names the shell to use.
-		if rest, _, found := strings.Cut(brief, "Run "+brand.Name+" with the Bash tool"); found && runtime.GOOS == "windows" {
-			brief = rest
+	text := a.Run("export").OK().Stdout
+	for _, part := range []string{"## Open tasks (3)", "## Questions (2)", "## Lessons (1)", "## Closed tasks (1)"} {
+		if !strings.Contains(text, part) {
+			t.Errorf("export does not write out %q:\n%s", part, text)
 		}
-		if !strings.HasPrefix(brief, brand.Title+" leftovers · ") || strings.Contains(brief, "backlog") || strings.Count(brief, "\n") != 2 {
-			t.Errorf("%s with nothing in the tracker:\n%s", what, brief)
-		}
+	}
+	if out := starts(); strings.Contains(out, "old task tracker") {
+		t.Errorf("after the export a session still hears of it:\n%s", out)
+	}
+	if after, err := os.ReadFile(file); err != nil || !bytes.Equal(before, after) {
+		t.Errorf("the old file changed (%v)", err)
+	}
+	if again := a.Run("export").OK().Stdout; again != text {
+		t.Errorf("a second export differs:\n%s", again)
 	}
 }

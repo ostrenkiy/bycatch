@@ -17,8 +17,6 @@ import (
 // results of a grooming account for all of it.
 func groomCount(c *Context) error {
 	switch {
-	case c.Has("limit") || c.Bool("check"):
-		return usagef("--limit and --check are about the tracker, and do not go with --list and --count")
 	case c.Bool("list") && c.Has("count"):
 		return usagef("--list and --count are 2 steps: list first, then count")
 	case c.Has("only") && !c.Bool("list"):
@@ -82,6 +80,7 @@ func groomCount(c *Context) error {
 	if c.Bool("applied") && len(counted.Problems) == 0 && len(list.results) > 0 {
 		if cfg, err := c.Config(); err == nil {
 			loopTally(cfg).Groomed(c.Now())
+			_ = l.CleanUp(c.Context(), loop.CleanUpDone) // only an offer hangs on it
 		}
 	}
 	if c.JSON {
@@ -268,7 +267,7 @@ func groomCountText(n loop.Counted, applied bool) string {
 
 // groomLater passes a person's "not now" on: the count starts anew without a grooming.
 func groomLater(c *Context) error {
-	for _, other := range []string{"list", "count", "applied", "limit", "check", "scheduled", "prepared", "every", "ask", "show", "yes"} {
+	for _, other := range []string{"list", "count", "applied", "scheduled", "prepared", "every", "ask", "show", "yes"} {
 		if c.Has(other) {
 			return usagef("--later goes alone: it only puts the offer off")
 		}
@@ -285,9 +284,12 @@ func groomLater(c *Context) error {
 		return err
 	}
 	loopTally(cfg).Later(c.Now())
+	if err := l.CleanUp(c.Context(), loop.CleanUpLater); err != nil {
+		return err
+	}
 	again := "the brief does not offer it in this project"
 	if n := l.Rules.OfferAfter; n > 0 {
-		again = "the brief offers it again after " + plural(n, "new item", "new items")
+		again = "the brief offers it again after " + plural(n, "new item", "new items") + ", or in 14 days when as many notes sleep"
 	}
 	if c.JSON {
 		return c.PrintJSON(map[string]int{"offer_after": l.Rules.OfferAfter})

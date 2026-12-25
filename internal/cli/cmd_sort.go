@@ -24,17 +24,20 @@ func init() {
 			f.Bool("show", false, "")
 			f.Bool("done", false, "")
 			f.Bool("drop", false, "")
+			f.String("proof", "", "")
 			f.Bool("send", false, "")
 			f.Bool("ask", false, "")
 			f.Bool("yes", false, "")
 			f.Bool("no", false, "")
 			f.String("by", "", "")
 			f.String("under", "", "")
+			f.String("same", "", "")
 			f.String("placed", "", "")
 			f.Bool("detail", false, "")
 			f.String("answer", "", "")
 			f.Bool("undo", false, "")
 			f.Bool("dropped", false, "")
+			f.Bool("all", false, "")
 			f.String("kind", "", "")
 			f.String("owner", "", "")
 			f.String("to", "", "")
@@ -50,17 +53,18 @@ const sortHelp = `usage: {cmd} sort [B...] [--done|--drop|--send|--under X|--pla
        {cmd} sort B... --yes|--no [--by NAME]
 Empties the buffer of leftovers where the repository has {rules}.
 Alone it lists them; B B, or --show B B, shows those in full. How one leaves:
-  --done, --drop   it was done on the spot; it is not worth keeping
+  --done, --drop   its work is finished, not only noted; it is not worth it
+  --proof TEXT     with --done: what shows it, a commit, a file or an address
   --send           send it to the home of its kind, or say what to put there.
                    Needs --owner; work needs --done-when as well
   --ask            prepare it as --send does, and let a person say yes first
   --yes, --no      their word on what was prepared; an agent adds --by NAME
-  --under X        a small detail: one line under X, the larger item it is about
-                   (an address, 12, FILE, FILE#Heading or FILE:LINE)
+  --under X        a detail: a line under X (an address, 12, FILE, FILE#Heading)
+  --same B         an older item is the same: that one gets all this one says
   --placed PATH    you put it there yourself: records where (--detail: a line)
   --answer TEXT    a person's answer to a question; an agent adds --owner NAME
   --undo           takes back a --done, --drop, --no or --placed, for 14 days
-  --dropped        lists what was dropped and can still be taken back
+  --dropped, --all lists what was dropped, for --undo; the sleeping ones too
   --kind K         what the item is. Alone it only sets the kind
   --owner NAME     who answers for the item      --done-when T  how work is done
   --to DOC         the file a fact goes to       --date DAY     if not of today
@@ -72,7 +76,7 @@ fix the kind until a turn lists it, 10 minutes at most.
 
 // sortWays are the flags that say how an item leaves the buffer; one of them at most.
 // The first, --show, only looks.
-var sortWays = []string{"show", "done", "drop", "send", "ask", "yes", "no", "under", "placed", "answer", "undo"}
+var sortWays = []string{"show", "done", "drop", "send", "ask", "yes", "no", "under", "same", "placed", "answer", "undo"}
 
 func runSort(c *Context) error {
 	a := c.Args()
@@ -126,7 +130,7 @@ func runSort(c *Context) error {
 
 	// Which of the other flags a way of leaving takes.
 	stray := func(allowed ...string) error {
-		for _, name := range []string{"kind", "owner", "to", "part-of", "done-when", "date", "by"} {
+		for _, name := range []string{"kind", "owner", "to", "part-of", "done-when", "date", "by", "proof"} {
 			if c.Has(name) && !strings.Contains(" "+strings.Join(allowed, " ")+" ", " "+name+" ") {
 				what := "a list of the buffer"
 				if len(ways) == 1 {
@@ -195,6 +199,9 @@ func runSort(c *Context) error {
 		if err != nil {
 			return err
 		}
+		if !c.Bool("all") {
+			state = loopInView(l, c.cfg, state)
+		}
 		if c.JSON {
 			return c.PrintJSON(sortListing{state, sortGoesTo(l, state)})
 		}
@@ -203,7 +210,7 @@ func runSort(c *Context) error {
 			c.show(k)
 			return nil
 		}
-		c.Printf("%s", sortListText(l, state))
+		c.Printf("%s%s", sortListText(l, state), groomLastLine(c))
 		return nil
 	}
 
@@ -215,10 +222,20 @@ func runSort(c *Context) error {
 		}
 		return sortShow(c, l, ids)
 	case c.Bool("done"):
-		if err := stray(); err != nil {
+		if err := stray("proof"); err != nil {
 			return err
 		}
-		res, err = l.Done(ctx, id)
+		if !c.Has("proof") {
+			res, err = l.Done(ctx, id)
+			break
+		}
+		if ref := buffer.Ref(id); ref == loopTally(c.cfg).Read().Proposal && l.Who.Kind != api.KindPerson {
+			return api.Errorf(api.CodeRefused, "%s is a clean-up that was prepared, and no work that something can solve", ref).
+				Hint("ask the person; %s", brand.Cmd("sort", ref))
+		}
+		if res, err = l.Solved(ctx, id, c.Str("proof")); err == nil && !res.Already && res.Item.Prepared && l.Who.Kind != api.KindPerson {
+			closedNoted(c, id)
+		}
 	case c.Bool("drop"):
 		if err := stray(); err != nil {
 			return err
@@ -235,6 +252,21 @@ func runSort(c *Context) error {
 			return err
 		}
 		res, err = l.Under(ctx, id, c.Str("under"), date)
+	case c.Has("same"):
+		if err := stray(); err != nil {
+			return err
+		}
+		older, bad := buffer.ParseRef(c.Str("same"))
+		if bad != nil {
+			return sortNoID(c.Str("same"))
+		}
+		for _, ref := range []string{buffer.Ref(id), buffer.Ref(older)} {
+			if ref == loopTally(c.cfg).Read().Proposal {
+				return api.Errorf(api.CodeRefused, "%s is a clean-up that was prepared, and the same as nothing", ref).
+					Hint("ask the person; %s", brand.Cmd("sort", ref))
+			}
+		}
+		res, err = l.Same(ctx, id, older)
 	case c.Bool("detail"):
 		if err := stray(); err != nil {
 			return err
@@ -282,7 +314,7 @@ func runSort(c *Context) error {
 		return api.Errorf(api.CodeConflict, "%s is not recorded yet, because this session had not read what its entry has to say", res.Item.Ref).
 			Hint("compare the entry with the text above and correct it, then record it again: %s", res.Handoff.Record)
 	}
-	c.printResult(l, res, sortResultText(res, c.Has("answer"), c.Has("kind") && len(ways) == 0, c.Bool("undo"))+sortChangeText(c, l, res))
+	c.printResult(l, res, sortResultText(res, c.Has("answer"), c.Has("kind") && len(ways) == 0, c.Bool("undo"))+sortDoneText(l, res)+sortChangeText(c, l, res))
 	return nil
 }
 
@@ -308,6 +340,8 @@ func sortResultText(res loop.Result, answered, kindOnly, undone bool) string {
 		return it.Ref + " is in the buffer already\n"
 	case undone:
 		return "+ " + it.Ref + " is in the buffer again: " + title(it.Title) + "\n" + sortNext(res.Next)
+	case res.Joined != nil:
+		return "+ " + it.Ref + " is joined with " + res.Joined.Ref + ": " + title(res.Joined.Title) + "\n  " + res.Joined.Ref + " has all that " + it.Ref + " said, and counts as noted today. If you tell the person of it, say that it was noted before\n"
 	case res.Already:
 		return it.Ref + " had left the buffer already: " + loopLeft(it) + "\n"
 	case res.Proposed:
@@ -334,6 +368,15 @@ func sortResultText(res loop.Result, answered, kindOnly, undone bool) string {
 		return text + "\n" + sortNext(res.Next)
 	}
 	return "+ " + it.Ref + " " + loopLeft(it) + "\n" + sortNext(res.Next) + sortCheckText(res.Check) + sortBackText(res.Back) + sortLinkText(res.Link)
+}
+
+// sortDoneText is for an agent that took "done" for "written down". Without the skill two of five notes
+// that a person had asked for were marked so at once, and nobody saw them again (issue 277).
+func sortDoneText(l *loop.Loop, res loop.Result) string {
+	if res.Item.Outcome != buffer.Done || res.Already || loop.Proof(res.Item) != "" || l.Who.Kind == api.KindPerson {
+		return ""
+	}
+	return "  if its work is not finished, only noted, take that back: " + brand.Cmd("sort", res.Item.Ref, "--undo") + "\n"
 }
 
 // sortCheckText names what an entry has to say that the agent heard only after making it.
@@ -666,7 +709,7 @@ func sortProposal(r *rules.Rules, it buffer.Item) string {
 // its reason, then the ones that wait for a person, then how an item leaves.
 func sortListText(l *loop.Loop, s loop.State) string {
 	var b strings.Builder
-	b.WriteString(loopHeader(s) + "\n" + loopUnsent(s))
+	b.WriteString(loopHeader(s) + "\n" + loopAmongAll(s.Asleep) + loopUnsent(s))
 	if len(s.Unsorted)+len(s.Waiting)+len(s.Proposed) == 0 {
 		b.WriteString("the buffer is empty\n")
 		return b.String()
@@ -724,7 +767,7 @@ func sortListText(l *loop.Loop, s loop.State) string {
 		b.WriteString("  before you make it or add to one that is there: " + brand.Cmd("sort", "ID", "--send", "--owner", "NAME") + ", for work with --done-when TEXT, prints all that it has to contain. --placed records nothing for an item that skipped this\n")
 	}
 	b.WriteString(brand.Cmd("sort", "--show", "ID", "ID") + " shows as many as you name in full\n")
-	ways := []string{brand.Cmd("sort", "--done", "ID") + " records it as done", "--drop drops it", "--send --owner NAME sends it home"}
+	ways := []string{brand.Cmd("sort", "--done", "ID") + " records it as done: its work is finished, not only noted", "--drop drops it", "--send --owner NAME sends it home"}
 	if l.Rules.Details == rules.DetailsQuiet {
 		ways = append(ways, "--under PLACE makes it a line under a larger item")
 	}

@@ -1,7 +1,7 @@
 // Package inbox carries the buffer contract (package buffer) over a connection: Hub answers
 // its calls from the files of a server, and New returns a buffer that makes them. Each call
-// of the contract is one operation with an envelope like the tracker's (package api), so a
-// key, a project and every limit of the transport are checked as they are there.
+// of the contract is one operation in an envelope (package api), and
+// the server checks the key, the project and every limit of the transport before it gets here.
 //
 // The server only keeps the items. It sends none home and knows no rules: what a kind means,
 // and who may settle a question, is decided by the loop on the caller's side.

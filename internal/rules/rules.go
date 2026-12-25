@@ -1,6 +1,6 @@
 // Package rules reads the rules file: the committed file in the repository root that
 // says what the repository does with what sessions leave behind. Its presence switches
-// the repository to the loop; a repository without it uses the tracker as before.
+// the inbox on; a repository without it has none.
 //
 // The file holds the kinds of item, each with its home and its lifetime, the settings
 // of the homes, the buffer's age limit and when a session is asked to sort. None
@@ -138,6 +138,7 @@ var LeftBehinds = []string{LeftBehindOff, LeftBehindRepository, LeftBehindAll}
 // "item" and "lines".
 const (
 	DefaultAgeLimit = 3 * 24 * time.Hour
+	DefaultInView   = 20
 	DefaultAskAfter = 1
 	DefaultDetails  = DetailsEntry
 	DefaultChanges  = ChangesOff
@@ -240,6 +241,7 @@ type Rules struct {
 	Root     string        // the repository root, usually the file's directory
 	Personal bool          // the file is a person's own, for all their projects or for one, and lies in no repository
 	AgeLimit time.Duration // an unsorted item older than this is flagged
+	InView   int           // how many items the lists show, the newest first; 0 for all
 	AskAfter int           // a session is asked once it has this many items it was not asked about
 	AskTold  bool          // a session is asked once what it told the person and did not note
 	ShowFit  bool          // a session is shown the one note that fits the file it works on
@@ -286,6 +288,7 @@ var kindName = regexp.MustCompile(`^[a-z][a-z0-9-]{0,31}$`)
 type file struct {
 	Buffer struct {
 		AgeLimit string `toml:"age_limit"`
+		InView   *int   `toml:"in_view"`
 		AskAfter *int   `toml:"ask_after"`
 		AskTold  bool   `toml:"ask_told"`
 		Origin   string `toml:"origin"`
@@ -436,10 +439,10 @@ func Parse(text, name string) (*Rules, error) {
 			keys = append(keys[:5], fmt.Sprintf("%d more", n-5))
 		}
 		return nil, bad(shown, "has %s it does not know: %s", plural(n, "a key", "keys"), strings.Join(keys, ", ")).
-			Hint("a kind takes is, home, %s, needs, ask_first and lifetime; [buffer] takes age_limit, ask_after, ask_told, origin and show_fitting; [weight] takes details; [links] takes changes and left_behind; [groom] takes offer_after and every; [night] takes items and minutes", strings.Join(takes, ", "))
+			Hint("a kind takes is, home, %s, needs, ask_first and lifetime; [buffer] takes age_limit, in_view, ask_after, ask_told, origin and show_fitting; [weight] takes details; [links] takes changes and left_behind; [groom] takes offer_after and every; [night] takes items and minutes", strings.Join(takes, ", "))
 	}
 
-	r := &Rules{File: name, AgeLimit: DefaultAgeLimit, AskAfter: DefaultAskAfter, AskTold: f.Buffer.AskTold, ShowFit: f.Buffer.ShowFit, Origin: DefaultOrigin, Details: DefaultDetails, Changes: DefaultChanges, LeftBehind: DefaultLeft, instead: map[string]string{}}
+	r := &Rules{File: name, AgeLimit: DefaultAgeLimit, InView: DefaultInView, AskAfter: DefaultAskAfter, AskTold: f.Buffer.AskTold, ShowFit: f.Buffer.ShowFit, Origin: DefaultOrigin, Details: DefaultDetails, Changes: DefaultChanges, LeftBehind: DefaultLeft, instead: map[string]string{}}
 	if s := strings.TrimSpace(f.Buffer.AgeLimit); s != "" {
 		d, err := project.ParseDuration(s)
 		if err != nil || d < time.Minute {
@@ -447,6 +450,13 @@ func Parse(text, name string) (*Rules, error) {
 				Hint("write it as age_limit = \"3d\"; h and m work too")
 		}
 		r.AgeLimit = d
+	}
+	if f.Buffer.InView != nil {
+		if *f.Buffer.InView < 0 || *f.Buffer.InView > 1000 {
+			return nil, bad(shown, "in_view is %d: it is how many items the lists show, up to 1000, or 0 for all", *f.Buffer.InView).
+				Hint("write it as in_view = %d", DefaultInView)
+		}
+		r.InView = *f.Buffer.InView
 	}
 	if f.Buffer.AskAfter != nil {
 		if *f.Buffer.AskAfter < 1 || *f.Buffer.AskAfter > 1000 {
@@ -693,8 +703,7 @@ func readSmall(p string) ([]byte, error) {
 	return data, nil
 }
 
-// bad is the error of a rules file that cannot be used. While the file is there the
-// repository is on the loop, so nothing falls back to the tracker: the file is fixed.
+// bad is the error of a rules file that cannot be used.
 func bad(shown, format string, args ...any) *api.Error {
 	return api.Errorf(api.CodeUsage, "%s %s", shown, fmt.Sprintf(format, args...))
 }

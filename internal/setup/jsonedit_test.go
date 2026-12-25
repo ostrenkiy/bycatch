@@ -192,7 +192,14 @@ func addTo(doc map[string]any, e entries) {
 	}
 	for _, h := range e.hooks {
 		m, key := list([]string{"hooks", h.event})
-		group := map[string]any{"hooks": []any{map[string]any{"type": "command", "command": h.command, "timeout": float64(h.timeout)}}}
+		handler := map[string]any{"type": "command", "command": h.command, "timeout": float64(h.timeout)}
+		if h.windows != "" {
+			handler["commandWindows"] = h.windows
+		}
+		group := map[string]any{"hooks": []any{handler}}
+		if h.matcher != "" {
+			group["matcher"] = h.matcher
+		}
 		items, _ := m[key].([]any)
 		m[key] = append(items, group)
 	}
@@ -243,8 +250,8 @@ func TestAddEntries(t *testing.T) {
 		},
 		{
 			name: "one rule missing, and the rule for the whole command does not stand in for it",
-			src:  `{"hooks": {"SessionStart": [` + group(start) + `], "SessionEnd": [` + group(end) + `]}, "permissions": {"allow": ["Bash(bycatch *)", ` + strings.Replace(rules, `, "Bash(bycatch note *)"`, "", 1) + `]}, "sandbox": {"filesystem": {"allowWrite": [` + dirs + `]}}}`,
-			want: `{"hooks": {"SessionStart": [` + group(start) + `], "SessionEnd": [` + group(end) + `]}, "permissions": {"allow": ["Bash(bycatch *)", ` + strings.Replace(rules, `, "Bash(bycatch note *)"`, "", 1) + `, "Bash(bycatch note *)"]}, "sandbox": {"filesystem": {"allowWrite": [` + dirs + `]}}}`,
+			src:  `{"hooks": {"SessionStart": [` + group(start) + `], "SessionEnd": [` + group(end) + `]}, "permissions": {"allow": ["Bash(bycatch *)", ` + strings.Replace(rules, `, "Bash(bycatch groom *)"`, "", 1) + `]}, "sandbox": {"filesystem": {"allowWrite": [` + dirs + `]}}}`,
+			want: `{"hooks": {"SessionStart": [` + group(start) + `], "SessionEnd": [` + group(end) + `]}, "permissions": {"allow": ["Bash(bycatch *)", ` + strings.Replace(rules, `, "Bash(bycatch groom *)"`, "", 1) + `, "Bash(bycatch groom *)"]}, "sandbox": {"filesystem": {"allowWrite": [` + dirs + `]}}}`,
 		},
 		{
 			name: "the store of another project and the data directory as a whole do not stand in for this project's",
@@ -264,7 +271,11 @@ func TestAddEntries(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			out, added, err := addEntries([]byte(tt.src), claudeEntries(true, "repo-3fa9"))
+			e := claudeEntries(true, "repo-3fa9")
+			if tt.want != claudeSettingsNew {
+				e.hooks = []hookEntry{e.hooks[0], e.hooks[3]} // two are enough to see where one goes
+			}
+			out, added, err := addEntries([]byte(tt.src), e)
 			if err != nil {
 				t.Fatal(err)
 			}

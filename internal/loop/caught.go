@@ -84,6 +84,9 @@ func (l *Loop) Caught(ctx context.Context, since time.Time, place func(pointer s
 		}
 		for _, it := range items {
 			f.After = it.ID
+			if Joined(it) {
+				continue // the older one counts, as noted again
+			}
 			switch {
 			case !it.NotedAt.Before(since):
 				n.Noted++

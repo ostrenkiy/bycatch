@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"syscall"
 
 	"github.com/ostrenkiy/bycatch/internal/api"
 	"github.com/ostrenkiy/bycatch/internal/brand"
@@ -35,7 +36,8 @@ func LoginCommand(people string) string { return brand.Cmd("login", people) }
 func ReadLogin(dataDir string) (*Login, error) {
 	path := LoginPath(dataDir)
 	info, err := os.Lstat(path)
-	if errors.Is(err, fs.ErrNotExist) || err == nil && !OwnDataDir(dataDir) {
+	// A data directory that is a file holds no connection: what is said then is about that file.
+	if errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENOTDIR) || err == nil && !OwnDataDir(dataDir) {
 		return nil, nil
 	}
 	bad := func(why string) (*Login, error) {
@@ -130,10 +132,9 @@ func RemoveLogin(dataDir string) error {
 
 // login is the connection that holds for a project. The environment comes before it, and a
 // variable that is set to nothing switches it off. It is for the inbox alone: a project without
-// a rules file has the tracker, which stays on this computer; one that this computer was set up
-// for as a whole has the inbox (derive.go).
+// a rules file has none, unless this computer was set up as a whole (derive.go).
 func (cfg *Config) login(env Env) error {
-	if _, set := env[EnvServer]; set || cfg.DataDir == "" || !cfg.Derived && !hasInbox(cfg.Root) {
+	if _, set := env[EnvServer]; set || cfg.DataDir == "" || !cfg.Derived && !hasInbox(cfg.Root) && !ComputerIsSetUp(cfg.DataDir) {
 		return nil
 	}
 	l, err := ReadLogin(cfg.DataDir)

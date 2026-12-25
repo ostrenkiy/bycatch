@@ -39,7 +39,7 @@ makes, or a cloud session does not see them.
 ## Before you start: who can read what
 
 **A key opens every project of the server, or only those you name.** Whoever has it can read and change
-everything there: the inbox and the old tracker. Each person and each cloud environment gets a key of
+everything there. Each person and each cloud environment gets a key of
 its own. Then you can take one back, and `bycatch sort B-7` says whose key a note came with.
 
 **What a note takes along.** Its title and reason, who noted it, the branch, and the files it is about. In a new

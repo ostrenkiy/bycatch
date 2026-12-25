@@ -460,7 +460,11 @@ func setupNext(c *Context, place setup.Computer, res setupResult, choices []rule
 		next = append(next, "Restart "+strings.Join(res.Agents, " and ")+".")
 	}
 	if place.Codex != "" {
-		next = append(next, "In Codex, type /hooks and trust those of "+brand.Title+". It runs none before.")
+		if res.CodexPlugin {
+			next = append(next, "If Codex asks about the hooks of "+brand.Title+", trust them. It runs none before.")
+		} else {
+			next = append(next, "In Codex, type /hooks and trust those of "+brand.Title+". It runs none before.")
+		}
 		if res.Plugin && place.Claude != "" && strings.HasPrefix(dir, place.Claude) {
 			next = append(next, "Codex does not see the program of the Claude Code plugin: install "+brand.Name+" for it as well.")
 		}

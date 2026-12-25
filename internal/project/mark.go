@@ -137,7 +137,7 @@ func holdsMark(dataDir, name, root string) (same, marked bool, err error) {
 	return readMark(root) == mark, true, nil
 }
 
-// unmark takes the mark out of a repository, unless a backlog in the data directory still
+// unmark takes the mark out of a repository, unless an inbox in the data directory still
 // goes by it or that cannot be told.
 func unmark(dataDir, root string) {
 	mark := readMark(root)

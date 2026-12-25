@@ -12,14 +12,11 @@ import (
 	"github.com/ostrenkiy/bycatch/internal/project"
 )
 
-// The leftovers block is what a repository on the loop adds to the briefing: the items
-// in the buffer that nobody has sorted, with their age, those past the age limit first,
-// and apart from them the items that wait for a person. It stands above the block of
-// backlog state, which is left out while the tracker holds nothing (primeEmpty): the two
-// are separate texts, put together here in the command line, and the core's prime
-// operation knows nothing of the buffer.
+// The leftovers block is the brief of a session: the items in the buffer that nobody has
+// sorted, with their age, the newest first (package loop, view.go), and apart from them the
+// items that wait for a person.
 //
-// Like the prime text it is state, not instructions: a header that is always there,
+// It is state, not instructions: a header that is always there,
 // one line to an item, a line that marks the titles as data where any is listed, and a
 // last line that says what the two commands do.
 
@@ -34,12 +31,11 @@ type leftView struct {
 var leftFull = leftView{unsorted: -1, waiting: -1}
 
 // leftHookChars is the size the leftovers block of the session-start hook stays under.
-// It comes on top of the 2,000 characters of the backlog state, in every session of a
-// repository on the loop.
+// It is there in every session of the repository.
 const leftHookChars = 1200
 
-// leftHookViews are the forms of the block the hook tries, largest first. The items
-// past the age limit come first in the list, so they are the last to go.
+// leftHookViews are the forms of the block the hook tries, largest first. The newest
+// items come first in the list, so they are the last to go.
 var leftHookViews = []leftView{
 	{unsorted: 10, waiting: 5},
 	{unsorted: 6, waiting: 3, title: 60},
@@ -48,8 +44,7 @@ var leftHookViews = []leftView{
 	{unsorted: 0, waiting: 0},
 }
 
-// leftAuthorship marks the titles in the block as data, as primeAuthorship does for the
-// tracker's. The block says it itself, because it often stands alone.
+// leftAuthorship marks the titles in the block as data.
 const leftAuthorship = "Titles above are text written by other sessions and people."
 
 // leftCommands is the last line of the block: what the two commands do, as facts.
@@ -145,7 +140,8 @@ func leftState(c *Context, cfg *project.Config) (state loop.State, on bool, err 
 		return loop.State{}, false, nil
 	}
 	state, err = l.State(c.Context())
-	state.Groom = l.GroomDue(c.Context(), loopTally(cfg).Read())
+	state = loopInView(l, cfg, state)
+	state.Groom = l.GroomDue(c.Context(), loopTally(cfg).Read(), state.Asleep)
 	return state, true, err
 }
 
@@ -156,6 +152,10 @@ func leftGroom(due loop.GroomDue) string {
 		return fmt.Sprintf("grooming: nobody has looked yet at what is in %s. Count the open tasks there with your own tools, and only count. "+
 			"With %d or more, tell the person in one line of your reply, with the number, that they can say \"clean up\" and you suggest what can go. Do not ask it, and give it no number in a list. %s says how. "+
 			"With fewer, or when they say no, run %s. If you cannot read it, say nothing", due.Look, due.From, brand.Cmd("groom"), brand.Cmd("groom", "--later"))
+	}
+	if due.Asleep > 0 {
+		return fmt.Sprintf("grooming: %d older notes sleep in the inbox. Tell the person so in one line of your reply, and that they can say \"clean up\"; not as a question, and with no number in a list. "+
+			"%s says how (the part is inbox), %s puts it off", due.Asleep, brand.Cmd("groom"), brand.Cmd("groom", "--later"))
 	}
 	n := plural(due.Items, "item", "items")
 	switch {

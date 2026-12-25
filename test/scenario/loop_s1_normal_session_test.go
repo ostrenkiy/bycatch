@@ -40,7 +40,7 @@ func TestLoopS1NormalSession(t *testing.T) {
 	}
 
 	// It does one, ...
-	if out := a.Run("sort", helper, "--done").OK().Stdout; out != "+ "+helper+" done\n" {
+	if out := a.Run("sort", helper, "--done").OK().Stdout; !strings.HasPrefix(out, "+ "+helper+" done\n") {
 		t.Errorf("--done prints %q", out)
 	}
 

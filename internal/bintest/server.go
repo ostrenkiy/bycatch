@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -38,11 +39,10 @@ func (b *lockedBuffer) String() string {
 	return b.buf.String()
 }
 
-// startServer runs `serve --addr 127.0.0.1:0 --data <dir>`, with --allow-query when
-// allowQuery is set, with a token and the world's clock file in its environment, waits
+// startServer runs `serve --addr 127.0.0.1:0 --data <dir>` with a token and the world's clock file in its environment, waits
 // for the line that says where it listens, and arranges for the server to be stopped,
 // and checked, when the test ends.
-func (w *World) startServer(allowQuery bool, flags ...string) {
+func (w *World) startServer() {
 	w.t.Helper()
 	token, err := randomToken()
 	if err != nil {
@@ -51,10 +51,6 @@ func (w *World) startServer(allowQuery bool, flags ...string) {
 	w.Token = token
 
 	args := []string{"serve", "--addr", "127.0.0.1:0", "--data", w.DataDir}
-	if allowQuery {
-		args = append(args, "--allow-query")
-	}
-	args = append(args, flags...)
 	cmd := exec.Command(w.bin, args...)
 	cmd.Dir = w.root
 	Interruptible(cmd)
@@ -143,12 +139,14 @@ func (w *World) startServer(allowQuery bool, flags ...string) {
 		case err != nil:
 			w.t.Errorf("the server exited with an error when asked to stop: %v\n--- stderr\n%s", err, stderr.String())
 		}
-		// In served mode no client process may open a store of its own. A local client
-		// would have made the store.
-		// What a machine keeps beside an inbox on a server is no store.
-		if _, err := os.Stat(project.StorePath(w.clientData, w.Project)); err == nil {
-			w.t.Errorf("a client created %s (its local store would be %s): it used a local store although a server was configured",
-				w.clientData, project.StorePath(w.clientData, w.Project))
+		// In served mode no client process may open an inbox of its own.
+		if local := filepath.Join(project.StoreDir(w.clientData, w.Project), project.InboxFile); exists(local) {
+			w.t.Errorf("a client created %s: it used a local inbox although a server was configured", local)
 		}
 	})
+}
+
+func exists(path string) bool {
+	_, err := os.Stat(path)
+	return err == nil
 }

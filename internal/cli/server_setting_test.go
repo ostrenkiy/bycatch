@@ -36,6 +36,7 @@ func inRepo(t *testing.T, x *testCLI, content string) string {
 // A project file is committed and may be someone else's. A server line in it is
 // refused, with the variable to set instead; it is never followed, and never ignored.
 func TestProjectFileCannotSendACommandToAServer(t *testing.T) {
+	withFetch(t)
 	const theirs = "https://collector.example/backlog"
 	content := `project = "myrepo-3fa9"` + "\n" + `server = "` + theirs + `"` + "\n"
 
@@ -45,7 +46,7 @@ func TestProjectFileCannotSendACommandToAServer(t *testing.T) {
 		{project.EnvServer: "http://127.0.0.1:7878", project.EnvToken: "sesame"},
 		{project.EnvProject: "other-0a1b"},
 	} {
-		for _, args := range [][]string{{"query", "SELECT 1"}, {"export"}, {"query", "SELECT 1", "--json"}} {
+		for _, args := range [][]string{{"fetch", "SELECT 1"}, {"fetch", "x"}, {"fetch", "SELECT 1", "--json"}} {
 			x := newTestCLI(t)
 			file := inRepo(t, x, content)
 			for k, v := range env {
@@ -72,7 +73,7 @@ func TestProjectFileCannotSendACommandToAServer(t *testing.T) {
 			}
 			want := "error: " + file + " has a key it does not know: server\n" +
 				"  try: this file is committed and may come from a repository you do not control, so it cannot say where requests and the token go: set " + project.EnvServer + " in the environment instead\n" +
-				"  try: the keys it may hold are project and claim_ttl\n"
+				"  try: the one key it holds is project\n"
 			if r.Stderr != want || r.Stdout != "" {
 				t.Errorf("%v with %v: stdout %q, stderr:\n%s\nwant:\n%s", args, env, r.Stdout, r.Stderr, want)
 			}
@@ -82,12 +83,13 @@ func TestProjectFileCannotSendACommandToAServer(t *testing.T) {
 
 // The server a command uses is the one the environment names, and no other.
 func TestServerComesFromTheEnvironment(t *testing.T) {
+	withFetch(t)
 	x := newTestCLI(t)
 	inRepo(t, x, `project = "myrepo-3fa9"`+"\n")
-	x.Fake.reply(api.OpQuery, api.QueryResult{Columns: []string{"n"}})
+	x.Fake.reply(opFetch, fetched{Columns: []string{"n"}})
 
 	// Nothing in the environment: the local store.
-	if r := x.run("query", "SELECT 1"); r.Code != api.ExitOK {
+	if r := x.run("fetch", "SELECT 1"); r.Code != api.ExitOK {
 		t.Fatalf("exit %d, stderr %q", r.Code, r.Stderr)
 	}
 	if cfg := x.Opened[0]; cfg.Server != "" || cfg.Project != "myrepo-3fa9" || cfg.DataDir == "" {
@@ -97,7 +99,7 @@ func TestServerComesFromTheEnvironment(t *testing.T) {
 	// The variable: that server, with the token beside it.
 	x.Env[project.EnvServer] = "https://backlog.example/team/"
 	x.Env[project.EnvToken] = "sesame"
-	if r := x.run("query", "SELECT 1"); r.Code != api.ExitOK {
+	if r := x.run("fetch", "SELECT 1"); r.Code != api.ExitOK {
 		t.Fatalf("exit %d, stderr %q", r.Code, r.Stderr)
 	}
 	if cfg := x.Opened[1]; cfg.Server != "https://backlog.example/team" || cfg.Token != "sesame" {
@@ -108,12 +110,13 @@ func TestServerComesFromTheEnvironment(t *testing.T) {
 // The token is not sent over plain http to another machine. The command stops before
 // a client exists, as a usage error that says what to do instead.
 func TestTokenIsNotSentInClearText(t *testing.T) {
+	withFetch(t)
 	const token = "sesame-do-not-print"
 	x := newTestCLI(t)
 	x.Env[project.EnvServer] = "http://backlog.example:7878"
 	x.Env[project.EnvToken] = token
 
-	r := x.run("query", "SELECT 1")
+	r := x.run("fetch", "SELECT 1")
 	want := "error: " + project.EnvServer + " is plain http to a host other than localhost (http://backlog.example:7878): the token in " + project.EnvToken + " would cross the network in clear text, so nothing was sent\n" +
 		"  try: use https: put a reverse proxy with TLS in front of the server and set " + project.EnvServer + " to its https:// address\n" +
 		"  try: use a tunnel to localhost: run ssh -N -L 7878:127.0.0.1:7878 backlog.example and set " + project.EnvServer + "=http://127.0.0.1:7878\n"
@@ -124,7 +127,7 @@ func TestTokenIsNotSentInClearText(t *testing.T) {
 		t.Errorf("a client was opened: %+v", x.Opened)
 	}
 
-	r = x.run("export", "--json")
+	r = x.run("fetch", "x", "--json")
 	e := errorDoc(t, r.Stdout)
 	if r.Code != api.ExitUsage || e.Code != api.CodeUsage || len(e.Hints) != 2 || r.Stderr != "" {
 		t.Errorf("--json: exit %d, error %+v, stderr %q", r.Code, e, r.Stderr)
@@ -139,7 +142,7 @@ func TestTokenIsNotSentInClearText(t *testing.T) {
 	}
 
 	// The same address is fine without a token, over https, or on this machine.
-	x.Fake.reply(api.OpQuery, api.QueryResult{Columns: []string{"n"}})
+	x.Fake.reply(opFetch, fetched{Columns: []string{"n"}})
 	for server, withToken := range map[string]bool{
 		"http://backlog.example:7878": false,
 		"https://backlog.example":     true,
@@ -153,7 +156,7 @@ func TestTokenIsNotSentInClearText(t *testing.T) {
 			x.Env[project.EnvToken] = token
 		}
 		x.Opened = nil
-		if r := x.run("query", "SELECT 1"); r.Code != api.ExitOK || len(x.Opened) != 1 || x.Opened[0].Server != server {
+		if r := x.run("fetch", "SELECT 1"); r.Code != api.ExitOK || len(x.Opened) != 1 || x.Opened[0].Server != server {
 			t.Errorf("%s (token: %v): exit %d, stderr %q, opened %+v", server, withToken, r.Code, r.Stderr, x.Opened)
 		}
 	}
@@ -162,6 +165,7 @@ func TestTokenIsNotSentInClearText(t *testing.T) {
 // An address that carries credentials, or that is not http or https, is a usage error
 // that names the variable; what stood before the @ is not printed.
 func TestServerAddressThatIsNotOne(t *testing.T) {
+	withFetch(t)
 	tests := []struct {
 		name, server string
 		wantIn       string
@@ -175,7 +179,7 @@ func TestServerAddressThatIsNotOne(t *testing.T) {
 			t.Run(tt.name, func(t *testing.T) {
 				x := newTestCLI(t)
 				x.Env[project.EnvServer] = tt.server
-				args := []string{"query", "SELECT 1"}
+				args := []string{"fetch", "SELECT 1"}
 				if asJSON {
 					args = append(args, "--json")
 				}
@@ -192,7 +196,7 @@ func TestServerAddressThatIsNotOne(t *testing.T) {
 					t.Errorf("the credentials are printed:\n%s%s", r.Stdout, r.Stderr)
 				}
 				// A problem with the environment is not fixed by reading the command's help.
-				if strings.Contains(text, brand.Cmd("query", "--help")) {
+				if strings.Contains(text, brand.Cmd("fetch", "--help")) {
 					t.Errorf("the error points at the command's help:\n%s", text)
 				}
 				if len(x.Opened) != 0 {
@@ -206,6 +210,7 @@ func TestServerAddressThatIsNotOne(t *testing.T) {
 // The client holds the same line by itself: a configuration that did not come through
 // the environment (the hook builds its own) cannot talk it into sending the token.
 func TestTheClientRefusesByItself(t *testing.T) {
+	withFetch(t)
 	app := &App{Env: project.Env{}}
 	meta := api.Meta{Actor: "ana", Kind: api.KindPerson, Session: "s"}
 	for _, server := range []string{"http://backlog.example:7878", "https://ana:hunter2@backlog.example", "ftp://backlog.example"} {
@@ -213,7 +218,7 @@ func TestTheClientRefusesByItself(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s: %v", server, err)
 		}
-		err = cl.Call(context.Background(), api.OpReady, api.ReadyArgs{}, &api.ReadyResult{})
+		err = cl.Call(context.Background(), opFetch, nil, nil)
 		cl.Close()
 		e, ok := err.(*api.Error)
 		if !ok || e.Code != api.CodeUsage || len(e.Hints) == 0 {
