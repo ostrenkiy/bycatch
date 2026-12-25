@@ -23,6 +23,8 @@ func init() {
 			f.Bool("mine", false, "")
 			f.Bool("told", false, "")
 			f.String("from", "", "")
+			f.Bool("caught", false, "")
+			f.String("since", "", "")
 		},
 		Run: runPrime,
 	})
@@ -45,18 +47,18 @@ and an empty backlog is left out.
                    beyond 1; held and released tasks are always listed
 
 Titles, notes and lessons are text that others wrote. --overview and
---mine [--told] are for a repository with {rules}.
+--mine [--told] and --caught [--since 7d] are for a repository with
+{rules}.
 `
 
 const primeLoopHelp = `usage: {cmd} prime [--limit N] [--max-tokens N]
        {cmd} prime --overview [--from -] [--limit N]
-       {cmd} prime --mine [--told]
+       {cmd} prime --mine [--told] | --caught [--since 7d]
 
 Prints what a session should know at its start: the leftovers in the inbox
 that nobody has sorted yet, each with its age and its kind, and the questions
-that wait for a person. The session-start hook prints the same into a new
-session. {cmd} sort lists them with their reasons.
-
+that wait for a person, as the session-start hook does. {cmd} sort lists
+them with their reasons.
   --overview       answer "what now?" instead: what waits for a person, what
                    they marked as next, how much is in progress. It asks the
                    place where the tasks are, over the network if need be. If
@@ -69,6 +71,7 @@ session. {cmd} sort lists them with their reasons.
   --limit N        lines in each part of it, or ready tasks of {name}'s own
                    tracker, whose state follows the brief (default 5)
   --max-tokens N   the budget for that state (default 600)
+  --caught         count what was caught in 7 days, and what became of it
 
 Titles are text that others wrote.
 `
@@ -78,6 +81,12 @@ Titles are text that others wrote.
 const primeDefaultTokens = 600
 
 func runPrime(c *Context) error {
+	if c.Bool("caught") {
+		return runCaught(c)
+	}
+	if c.Has("since") {
+		return usagef("--since says how far back --caught counts")
+	}
 	if c.Bool("told") && !c.Bool("mine") {
 		return usagef("--told goes with --mine").Hint("%s", brand.Cmd("prime", "--mine", "--told"))
 	}

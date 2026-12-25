@@ -16,6 +16,7 @@ func lookCLI(t *testing.T) *testCLI {
 	t.Helper()
 	x := sortCLI(t)
 	x.Env[project.EnvActorKind] = api.KindPerson
+	x.Env["TERM_PROGRAM"] = "a-terminal" // or Windows takes it for its classic console, which has no ◈
 	x.Screen = 80
 	x.Env["TERM"] = "xterm" // else it is the classic console on Windows, with a sign of its own
 	return x

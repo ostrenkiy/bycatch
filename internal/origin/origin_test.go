@@ -96,6 +96,54 @@ func TestTheBranchAndTheFiles(t *testing.T) {
 	})
 }
 
+// A name from a text is never followed to where it leads. On Windows that alone could reach another
+// computer.
+func TestANameIsNotFollowed(t *testing.T) {
+	top := repository(t)
+	link := filepath.Join(t.TempDir(), "link")
+	if err := os.Symlink(top, link); err != nil {
+		link = top // Windows without the right to make one
+	}
+	var asked []string
+	follow = func(p string) (string, error) {
+		asked = append(asked, p)
+		return filepath.EvalSymlinks(p)
+	}
+	t.Cleanup(func() { follow = filepath.EvalSymlinks })
+
+	for _, name := range []string{
+		`\\server\share\x.go`, `//server/share/x.go`, `\\?\UNC\server\share\x.go`, `\\.\pipe\x`, `\??\UNC\server\share\x.go`,
+		`//?/UNC/server/share/x.go`, `\/server/share/x.go`, `Z:\x.go`, `Z:x.go`, `..\..\x.go`, `/net/server/x.go`,
+	} {
+		for _, m := range []Moment{{Named: []string{name + ":1"}}, {Text: "see " + name + ":1 please"}} {
+			m.Root, m.Dir, m.Lines = link, filepath.Join(link, "a"), true
+			if o, _ := Read(m); o.Files != "" || o.Lines != "" {
+				t.Errorf("%s was found: %+v", name, o)
+			}
+		}
+	}
+	for _, p := range asked {
+		if p != link && p != filepath.Join(link, "a") {
+			t.Errorf("%s was followed", p)
+		}
+	}
+
+	// Every spelling of a file that does lie in the repository is still found.
+	real, err := filepath.EvalSymlinks(top)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, dir := range []string{top, link, real} {
+		for _, root := range []string{top, link, real} {
+			for _, name := range []string{filepath.Join(dir, "a", "form.go"), filepath.Join(real, "a", "form.go"), "a/form.go", "form.go"} {
+				if o, unknown := Read(Moment{Root: root, Dir: filepath.Join(dir, "a"), Named: []string{name}}); o.Files != "a/form.go" {
+					t.Errorf("root %s, in %s: %s gives %q, unknown %v", root, dir, name, o.Files, unknown)
+				}
+			}
+		}
+	}
+}
+
 func TestWithoutARepository(t *testing.T) {
 	if o, _ := Read(Moment{Root: filepath.Join(t.TempDir(), "gone"), Text: "x", Lines: true}); o.Files != "" || o.Lines != "" {
 		t.Errorf("%+v", o)

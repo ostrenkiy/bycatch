@@ -193,9 +193,14 @@ func commonDirOf(path string, info fs.FileInfo) string {
 	return common
 }
 
-// from resolves a path read from a git file: as it is when absolute, else against base.
+// from resolves a path read from a git file: as it is when absolute, else against base. A file that
+// came with somebody's folder does not get to name another computer: on Windows a look at such a
+// path would reach it. Only a repository that lies there itself may. It returns "" for that.
 func from(base, path string) string {
 	if filepath.IsAbs(path) {
+		if volume := filepath.VolumeName(filepath.Clean(path)); len(volume) > 2 && !strings.EqualFold(volume, filepath.VolumeName(filepath.Clean(base))) {
+			return ""
+		}
 		return filepath.Clean(path)
 	}
 	return filepath.Join(base, path)
