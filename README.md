@@ -81,8 +81,6 @@ that uses the task tracker keeps it when `tq init` runs again; `tq init --loop` 
 - [docs/codex-plugin.md](docs/codex-plugin.md): what a Codex plugin would need.
 - [docs/decisions/](docs/decisions/) and, up to 24 December 2026, [DECISIONS.md](DECISIONS.md): choices and their reasons. [PROBLEMS.md](PROBLEMS.md): what is not
   verified, and known limits.
-- [docs/knowledge.md](docs/knowledge.md): where the boards, Claude docs and studies around tq are,
-  what each one answers, and which are out of date.
 
 tq is free, and so is a server you run yourself, for teams too. A server that we run for you may
 cost money one day; there is none today.

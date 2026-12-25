@@ -1,12 +1,11 @@
 # tq v1 build spec
 
 > Snapshot of the owner's spec, taken 2026-12-10 from
-> <https://claude.ai/artifact/6M3eFnJLuUMzVfKi39Vqdd> (revision 15). The artifact is the
-> source of truth; this copy exists so the repo, its tests and `DECISIONS.md` can refer to it.
+> revision 15 of a private document. This copy exists so the repo, its tests and `DECISIONS.md` can refer to it.
 
 > **Note, 2026-12-22.** This is the spec of the tracker (v1), and it is not updated for what came
 > after. The loop, slice one, is specified by the
-> [build handoff](https://claude.ai/artifact/KXHyiGF8gTXtD6RGm1Crdy) and by
+> build handoff and by
 > [slice-one-plan.md](slice-one-plan.md). It changed these lines of "Done when" on purpose:
 >
 > - **2, the scenarios.** In a repository on the loop `add` notes a leftover in a buffer on this
