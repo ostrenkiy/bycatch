@@ -28,7 +28,7 @@ import (
 
 // newPath is where a test keeps its buffer: in a project directory that does not exist
 // yet, as on a machine where nothing was ever noted.
-func newPath(t *testing.T) string {
+func newPath(t testing.TB) string {
 	t.Helper()
 	return buffer.Path(filepath.Join(t.TempDir(), "data", "demo"))
 }
