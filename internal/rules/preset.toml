@@ -1,9 +1,9 @@
 # {name}: what this repository does with what agent sessions leave behind.
 #
-# With this file, the repository is on the loop. `{cmd} add` notes a leftover
-# in a buffer outside the working tree, the Stop hook asks a session once to sort what
-# it noted, and `{cmd} sort` does each item, sends it to the home of its kind, or drops
-# it. Without the file, `{cmd} add` files a task in the tracker of {name} itself.
+# With this file, `{cmd} add` notes a leftover in a buffer outside the working tree, the
+# Stop hook asks a session once to sort what it noted, and `{cmd} sort` does each item,
+# sends it home, or drops it. Without the file, `{cmd} add` files a task in the tracker
+# of {name} itself.
 #
 # Every value is yours to change. Commit it, so all worktrees agree.
 
@@ -25,6 +25,7 @@ details = "quiet"
 # has an item. "off": nothing is said about it.
 [links]
 changes = "item"
+left_behind = "off"  # "repository": one comment on a change says what it left
 
 # What a project keeps grows, so the brief offers a grooming, once a day, after this many items
 # went home from a computer. 0 for never. `{cmd} groom` says how it goes, at any time.

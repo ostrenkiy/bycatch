@@ -265,14 +265,13 @@ func (p Cleanup) Message() string {
 		about = " (only " + flat(strings.Join(p.Only, ", ")) + ")"
 	}
 	fmt.Fprintf(&b, "**Clean-up%s: %s**\n\n", about, p.Size())
-	lost, names := false, p.names()
+	names := p.names()
 	for _, c := range p.Changes {
 		fmt.Fprintf(&b, "%d. **%s** (%s): %s", c.No, flat(c.Title), count(len(p.of(c.No))), sentence(c.Why))
 		if len(names[c.No]) > 0 {
 			b.WriteString(" Closes: " + sentence(strings.Join(names[c.No], "; ")))
 		}
 		if !losesNothing(c.Lost) {
-			lost = true
 			b.WriteString(" Lost: " + sentence(c.Lost))
 		}
 		b.WriteString("\n")
@@ -281,12 +280,8 @@ func (p Cleanup) Message() string {
 	if p.Note != "" {
 		b.WriteString(sentence(p.Note) + "\n\n")
 	}
-	if lost {
-		b.WriteString("Nothing else should get lost.")
-	} else {
-		b.WriteString("Nothing should get lost.")
-	}
-	b.WriteString(" To take a change back: " + sentence(p.Undo) + "\n\n")
+	// No word that nothing gets lost: it would rest on the agent's word alone, and once it was untrue.
+	b.WriteString("To take a change back: " + sentence(p.Undo) + "\n\n")
 	last := len(p.Changes)
 	switch {
 	case last == 1:
