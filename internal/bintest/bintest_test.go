@@ -168,6 +168,9 @@ func TestStoreLayout(t *testing.T) {
 				record = true
 				continue
 			}
+			if e.Name() == "first-use" && w.Mode == Local {
+				continue // who came first, and by no person's word
+			}
 			if !strings.HasPrefix(e.Name(), filepath.Base(w.StorePath())) {
 				t.Errorf("the directory of the store holds %s, which is not the store", e.Name())
 			}

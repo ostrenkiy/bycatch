@@ -229,7 +229,7 @@ func TestASessionAboveItsRepositoryUsesTheSharedInbox(t *testing.T) {
 	if s := loopState(t, desk); len(s.Unsorted) != 2 {
 		t.Errorf("the inbox: %+v", s.Unsorted)
 	}
-	if r := cloud.Run("setup", "--here").OK(); !strings.Contains(r.Stdout, "1 note that waited is in the inbox now") {
+	if r := cloud.Run("setup", "--here").OK(); !strings.Contains(r.Stdout, "1 note that waited is in it now") {
 		t.Errorf("setup --here:\n%s", r.Stdout)
 	}
 	if s := loopState(t, desk); len(s.Unsorted) != 3 {

@@ -99,13 +99,32 @@ type Config struct {
 	// git repository, and is the caller's own choice outside any (AdmitNamed).
 	FromEnv bool
 
+	// Derived says that neither names the project: the computer is set up as a whole, and
+	// the repository has the inbox that is its own (derive.go). Root is then the top of the
+	// working tree. Copy is the path of another repository on this computer that has the
+	// inbox, where this one is a second copy of it that nobody has let in.
+	Derived bool
+	Copy    string
+
 	// Dir is the working directory the configuration was resolved for.
 	Dir string
 }
 
 // Load resolves the whole configuration for a command run in cwd.
 func Load(env Env, cwd string, host Host) (*Config, error) {
+	// A sandbox that talks to a server may have no home directory at all, so a data
+	// directory that cannot be worked out only matters in local mode.
+	dataDir, dataErr := DataDir(env, cwd)
 	loc, err := Find(env, cwd)
+	var own *derived
+	if dataErr == nil && ComputerIsSetUp(dataDir) {
+		if own, err = findDerived(dataDir, filepath.Clean(cwd), loc, err); err != nil {
+			return nil, err
+		}
+	}
+	if own != nil {
+		loc, err = &Location{Project: own.name, Root: own.top}, nil
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -119,6 +138,9 @@ func Load(env Env, cwd string, host Host) (*Config, error) {
 		// from a file goes here, as it does around every other value.
 		Token:      strings.TrimSpace(env.Get(EnvToken)),
 		WebhookURL: env.Get(EnvWebhookURL),
+	}
+	if own != nil {
+		cfg.Derived, cfg.Copy = true, own.copyOf
 	}
 
 	// Where requests and the token go is decided by the environment, or else by the
@@ -137,15 +159,10 @@ func Load(env Env, cwd string, host Host) (*Config, error) {
 		}
 	}
 
-	// A sandbox that talks to a server may have no home directory at all, so a data
-	// directory that cannot be worked out only matters in local mode.
-	cfg.DataDir, err = DataDir(env, cwd)
-	if err != nil {
-		if cfg.Server == "" {
-			return nil, err
-		}
-		cfg.DataDir = ""
+	if dataErr != nil && cfg.Server == "" {
+		return nil, dataErr
 	}
+	cfg.DataDir = dataDir
 	if err := cfg.login(env); err != nil {
 		return nil, err
 	}
@@ -166,7 +183,7 @@ func Load(env Env, cwd string, host Host) (*Config, error) {
 	// of, and tying the id to whatever directory a command runs in would make one
 	// person several sessions: the project's name stands in.
 	anchor := cfg.Root
-	if cfg.File == "" {
+	if cfg.File == "" && !cfg.Derived {
 		anchor = "project:" + cfg.Project
 	}
 	if cfg.Meta, err = Identity(env, anchor, host); err != nil {

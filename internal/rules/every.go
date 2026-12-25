@@ -114,6 +114,6 @@ func SetEvery(root, value string) (*Rules, *api.Error) {
 	if err != nil {
 		return nil, api.Errorf(api.CodeConflict, "%s cannot be written: %v", showPath(path), err)
 	}
-	after.Root = r.Root
+	after.Root, after.Personal = r.Root, r.Personal
 	return after, nil
 }

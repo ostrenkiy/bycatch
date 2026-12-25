@@ -60,7 +60,7 @@ func TestStopAsksOnceWhatWasOnlyTold(t *testing.T) {
 	// What it names works without a buffer too, and lets a session leave the notes out that was
 	// told to write nothing (issue 166).
 	contains(t, "prime --mine --told", sortOK(t, x, "prime", "--mine", "--told"), "Look back at what you told the person",
-		brand.Cmd("sort", "ID", "--ask"), "If they told you to change nothing", "How to put notes to a person")
+		brand.Cmd("sort", "--ask", "ID"), "If they told you to change nothing", "How to put notes to a person")
 	if _, err := os.Stat(sortBufferFile(x)); !os.IsNotExist(err) {
 		t.Error("the question made the buffer's file")
 	}

@@ -326,6 +326,45 @@ func TestTheScoopEntryFitsTheArchiveForWindows(t *testing.T) {
 	}
 }
 
+// The one-line install names the archive of each system with its checksum, and nothing in it is
+// left open.
+func TestTheOneLineInstallNamesTheArchivesAndTheirChecksums(t *testing.T) {
+	out := t.TempDir()
+	if err := release("..", "v9.8.7", out, "https://example.com/dl", fakeBuild); err != nil {
+		t.Fatal(err)
+	}
+	sums, err := os.ReadFile(filepath.Join(out, "checksums.txt"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	scripts := map[string]string{}
+	for _, name := range []string{"install.sh", "install.ps1"} {
+		data, err := os.ReadFile(filepath.Join(out, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for i, c := range data {
+			if c > 126 {
+				t.Fatalf("%s has a character that is not ASCII at %d", name, i)
+			}
+		}
+		scripts[name] = string(data)
+	}
+	for _, line := range strings.Split(strings.TrimSpace(string(sums)), "\n") {
+		sum, name, _ := strings.Cut(line, "  ")
+		if name == pluginArchive("v9.8.7") {
+			continue
+		}
+		script, want := "install.sh", "url=https://example.com/dl/"+name+" sum="+sum+" ;;"
+		if strings.Contains(name, "windows") {
+			script, want = "install.ps1", "$url = 'https://example.com/dl/"+name+"'\n    $sum = '"+sum+"'\n"
+		}
+		if !strings.Contains(scripts[script], want) {
+			t.Errorf("%s lacks %q", script, want)
+		}
+	}
+}
+
 func TestAnAddressThatCouldLeaveItsQuotesIsRefused(t *testing.T) {
 	for _, from := range []string{"example.com/dl", "https://example.com/\"; system(\"x\")", "https://example.com/#{1}", "https://example.com/a b"} {
 		if err := release("..", "v1.0.0", t.TempDir(), from, fakeBuild); err == nil {

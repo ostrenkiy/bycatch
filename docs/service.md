@@ -25,6 +25,8 @@ github_secret = "the client secret"
 # people_addr = "127.0.0.1:7879"
 ```
 
+The machine around it, with copies, a watcher and updates, is in [hosted-service.md](hosted-service.md).
+
 ## Running it
 
 ```sh

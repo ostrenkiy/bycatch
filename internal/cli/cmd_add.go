@@ -249,7 +249,14 @@ func addLeftover(c *Context, l *loop.Loop) error {
 	if errors.As(err, &held) {
 		return addHeld(c, args, held)
 	}
-	if errors.As(err, &waits) {
+	if err == nil || errors.As(err, &waits) {
+		// The first note is what gives a repository without files of ours its inbox for good.
+		// Where that cannot be recorded the note is in all the same, and the next one tries again.
+		if cfg, e := c.Config(); e == nil && cfg.Derived {
+			_, _ = cfg.LetIn()
+		}
+	}
+	if waits != nil {
 		return addWaits(c, args, waits)
 	}
 	if err != nil {
