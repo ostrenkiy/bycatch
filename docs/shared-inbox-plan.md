@@ -1,7 +1,7 @@
 # Shared inbox: build plan
 
-Written on 2026-12-24 against commit `1e9b5fb`, from the
-[build brief](https://claude.ai/artifact/EWBDJEBqKhC9vyNmConExv). The owner decided that v1 gets an
+Written on 2026-12-24 against commit `1e9b5fb`, from a
+private build brief. The owner decided that v1 gets an
 inbox on a server that people run themselves (`DECISIONS.md`, "Noted in sessions"). The choices
 below are the agent's, unless a line says otherwise.
 
@@ -14,7 +14,7 @@ Step 5: a first server runs on DigitalOcean since that day, a Windows computer a
 a Claude project shared it, and the [guide](shared-inbox.md) is written from that. Not tried yet:
 Codex in the cloud, and sending an item home from a cloud session. Keys for some projects
 were added to v1. Since 2026-12-25 this repository
-uses the server on the owner's Windows computer and MacBook and in cloud threads
+uses the server on two computers and in cloud threads
 ([why and how](decisions/2026-12-25-tqs-own-inbox-moves-to-the-server.md)): build and test in scratch
 repositories, with `TQ_DATA_DIR` in a scratch folder and `TQ_SERVER` empty.
 

@@ -394,7 +394,7 @@ the name in the registry and reads every time zone there. The TOML library asks 
 zone when it is loaded, so every command pays, `tq version` too: on the workflow's runner a
 start took 44 ms with that zone and 16 ms with another. By Go's source the same search runs
 where Windows gives the zone's name in a language other than English; that was not measured.
-The build machine, on Georgian time, does not have it (0.6 ms). To close: a TOML library that
+The build machine, set to another zone, does not have it (0.6 ms). To close: a TOML library that
 asks for the zone when it needs it, or the name added to Go's table.
 
 ### The three weights

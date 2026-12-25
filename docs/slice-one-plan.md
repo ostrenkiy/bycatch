@@ -1,9 +1,9 @@
 # Context health, slice one: build plan
 
 Written on 2026-12-21 at the first stop point of the
-[build handoff](https://claude.ai/artifact/KXHyiGF8gTXtD6RGm1Crdy), and brought in line on
+build handoff, and brought in line on
 2026-12-22 with the owner's answers and with the handoff as it stood that day (items have
-kinds). The [master doc](https://claude.ai/artifact/SVx6spjjXPRQTfToJ21fBb) defines the kinds.
+kinds). The master doc, which is private like the handoff, defines the kinds.
 
 ## Status
 
@@ -37,8 +37,8 @@ kinds). The [master doc](https://claude.ai/artifact/SVx6spjjXPRQTfToJ21fBb) defi
 - **Slice two is [issue 22](https://github.com/ostrenkiy/tq/issues/22)**: the checks that find what
   is old, too long, unowned or repeated. It has no other brief. The issue also lists the others of
   the same topic: the weight of an item (40), links (38) and grooming (43).
-- **The trial is this repository**, not ai-agent-platform (owner, 2026-12-22). A baseline
-  was recorded in ai-agent-platform on 2026-12-21 (`docs/context-health/` there) and stays
+- **The trial is this repository**, not another project of the owner's (owner, 2026-12-22). A baseline
+  was recorded in that project on 2026-12-21 and stays there
   as a record; this repository has a short one of its own.
 
 ## How the trial is judged
@@ -82,7 +82,7 @@ nothing here shows what `tq` failed to catch.
   whether somebody asked for the item, and what became of it. `tq` does not keep the title for
   good once an item is sorted, and for a dropped one nothing else has it.
 - `buffer.db` is copied before any update of `tq` that changes its format (issue 14).
-- A MacBook has a buffer of its own, which is counted separately. Cloud threads are left out,
+- A second computer has a buffer of its own, which is counted separately. Cloud threads are left out,
   because `tq` does not run in them.
 
 ## In short
@@ -268,11 +268,10 @@ questions apart and never flags them; the eight kinds stay for the trial.
    **Answered on 2026-12-22:** no. `tq` is the inbox, and everything in it must leave. This
    repository sends its tasks to GitHub Issues like any other. Tasks already in the v1 store
    stay there and keep working with the v1 commands.
-3. **Which homes does the trial project use?** Its deferred work lives in `docs/DEFERRALS.md`
-   (1,147 rows, guarded by a test) and its decisions in `docs/adr/`, one file each. GitHub
-   Issues holds three automated issues. Sending tasks to Issues and decisions to a new
+3. **Which homes does the trial project use?** Its deferred work lives in one long file and its
+   decisions in a folder, one file each. Sending tasks to Issues and decisions to a new
    decisions file, as the handoff describes, adds two places beside the two the project has.
-   **Answered on 2026-12-22:** the question falls away. A trial in ai-agent-platform would
+   **Answered on 2026-12-22:** the question falls away. A trial in the other project would
    mean two weeks of work there only to try the loop, so the trial is this repository, where
    the work is.
 
@@ -328,7 +327,7 @@ was corrected afterwards.
 - **The token baseline was read by the owner**, with `/context all` in a new session of the
   desktop app; the standalone `claude` on the build machine is logged out. The third number of
   the handoff, decisions repeated per week, was skipped at the owner's word.
-- **The trial project.** The handoff and the master doc still name ai-agent-platform for the
+- **The trial project.** The handoff and the master doc still name another project for the
   baseline, the hand-run scenarios and the two weeks of use. The owner moved all three to
   this repository on 2026-12-22, in the build session. The two docs were not changed.
 - **`tq` as a home for tasks.** The master doc lists it among the jobs `tq` keeps. Slice one
