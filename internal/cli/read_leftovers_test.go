@@ -536,3 +536,19 @@ func TestHookSessionEndRecordsWhatTheSessionLeft(t *testing.T) {
 		t.Error("a session end made the buffer's file")
 	}
 }
+
+// The next step at the start of a session names a command and a path, which on Windows can be long.
+func TestALongPathCutsNoCommand(t *testing.T) {
+	const command = "`setup --trust github.com/ann/shop=shop-1234`"
+	step := func(path int) string {
+		return hookStep("a person lets it in: `setup --here` in " + strings.Repeat("p", path) + " (in a cloud: " + command + ")")
+	}
+	if got := step(260); !strings.HasSuffix(got, command+")") {
+		t.Errorf("a path of 260 characters: %s", got)
+	}
+	for path := 400; path < 700; path++ {
+		if got := step(path); strings.Count(got, "`")%2 != 0 || strings.Contains(got, "--trust") && !strings.Contains(got, command) {
+			t.Fatalf("a path of %d characters cuts a command: %s", path, got)
+		}
+	}
+}
