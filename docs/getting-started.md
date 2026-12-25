@@ -60,7 +60,7 @@ each kind of item could go. You choose. Some examples:
 | Tasks in Linear, notes in the repository | `bycatch init --tasks "Linear, team Web" --decisions files` |
 | Hosted on GitLab, issues there | `bycatch init --tasks "GitLab issues" --decisions files` |
 | Hosted on GitHub, issues there | `bycatch init --tasks github --decisions files` |
-| Notes and tasks in Notion | `bycatch init --tasks "Notion, page Backlog" --decisions "Notion, page Decisions"` |
+| Notes and tasks in Notion | `bycatch init --tasks "Notion, the Tasks database" --decisions "Notion, page Decisions"` |
 | No tracker, a project of your own | `bycatch init --tasks files --decisions files` |
 
 For GitHub Issues Bycatch uses [`gh`](https://cli.github.com), signed in as you. Files it writes itself.

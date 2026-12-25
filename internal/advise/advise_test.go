@@ -14,13 +14,13 @@ import (
 
 // The table of DESIGN section 11, "What makes a home fit".
 func TestMatch(t *testing.T) {
-	for kind, want := range map[string][4]Grade{ // tracker, wiki, file, folder
-		"task":     {Good, Poor, Poor, Poor},
-		"idea":     {Good, Good, Poor, Poor},
-		"decision": {Poor, Fair, Good, Good},
-		"fact":     {Poor, Fair, Good, Good},
+	for kind, want := range map[string][5]Grade{ // tracker, wiki, file, folder, database in a wiki
+		"task":     {Good, Poor, Poor, Poor, Good},
+		"idea":     {Good, Good, Poor, Poor, Good},
+		"decision": {Poor, Fair, Good, Good, Fair},
+		"fact":     {Poor, Fair, Good, Good, Fair},
 	} {
-		for i, o := range []homes.Offer{homes.Tracker, homes.Wiki, homes.File, homes.Folder} {
+		for i, o := range []homes.Offer{homes.Tracker, homes.Wiki, homes.File, homes.Folder, homes.Database} {
 			g, why, ok := Match(kind, o)
 			if !ok || g != want[i] || why == "" || strings.Contains(why, "\n") {
 				t.Errorf("%s in %s: %s (%s), want %s", kind, o.Name, g, why, want[i])
@@ -74,8 +74,10 @@ func TestLook(t *testing.T) {
 			homes: []string{"docs/tasks/", "docs/ideas/", "docs/decisions/", "files"}},
 		"a connector comes before the remote": {files: map[string]string{".mcp.json": linear}, remote: []string{"https://github.com/ana/shop"}, gh: true, found: "a connector for Linear",
 			homes: []string{"Linear, as an issue", "Linear, as an issue", "docs/decisions/", "files"}},
-		"a wiki takes ideas, and no tasks": {files: map[string]string{".codex/config.toml": "[mcp_servers.notion]\ncommand = \"x\"\nenv = { KEY = \"" + secret + "\" }\n"}, found: "a connector for Notion",
-			homes: []string{"docs/tasks/", "Notion, as a page", "docs/decisions/", "files"}},
+		"a wiki with databases takes tasks and ideas": {files: map[string]string{".codex/config.toml": "[mcp_servers.notion]\ncommand = \"x\"\nenv = { KEY = \"" + secret + "\" }\n"}, found: "a connector for Notion",
+			homes: []string{"Notion database, as an entry with a status", "Notion database, as an entry with a status", "docs/decisions/", "files"}},
+		"a tracker that is there comes before a database that may be": {files: map[string]string{".mcp.json": `{"mcpServers":{"notion":{}}}`}, remote: []string{"https://github.com/ana/shop"}, gh: true, found: "a connector for Notion",
+			homes: []string{"github", "github", "docs/decisions/", "files"}},
 		"one connector for Jira and Confluence": {files: map[string]string{".vscode/mcp.json": `{"servers":{"atlassian":{}}}`}, found: "a connector for Confluence",
 			homes: []string{"Jira, as an issue", "Jira, as an issue", "docs/decisions/", "files"}},
 		"files of the project's own": {files: map[string]string{"Decisions.md": "# D\n", "docs/adr/": "", "TODO.md": ""}, found: "docs/adr",
@@ -111,6 +113,10 @@ func TestLook(t *testing.T) {
 			}
 		})
 	}
+	// One connector is told once, whatever parts the tool has.
+	if r := Look(project(t, map[string]string{".mcp.json": `{"mcpServers":{"notion":{}}}`}), Seen{Has: func(string) bool { return false }}, four); len(r.Found) != 1 {
+		t.Errorf("found %+v", r.Found)
+	}
 	// A file is a poor home for tasks, and that is said.
 	r := Look(t.TempDir(), Seen{Has: func(string) bool { return false }}, four)
 	if a := r.Advice[0]; a.Fit != "poor" || !strings.Contains(a.Why, "nothing there marks it as over") || !strings.Contains(a.Why, "every branch has a list of its own") {
@@ -123,7 +129,7 @@ func TestLook(t *testing.T) {
 }
 
 func TestClass(t *testing.T) {
-	for place, want := range map[string]string{"Linear, team Web": homes.Tracker.Name, "Notion": homes.Wiki.Name, "GitHub through the connector": homes.Tracker.Name, "our own thing": ""} {
+	for place, want := range map[string]string{"Linear, team Web": homes.Tracker.Name, "Notion": homes.Wiki.Name, "Notion, page Backlog": homes.Wiki.Name, "Notion, the Tasks database": homes.Database.Name, "the database of the shop": "", "GitHub through the connector": homes.Tracker.Name, "our own thing": ""} {
 		if o, ok := Class(rules.HomeAgent, place); o.Name != want || ok != (want != "") {
 			t.Errorf("%q is taken for %q", place, o.Name)
 		}

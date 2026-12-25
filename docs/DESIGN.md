@@ -1244,7 +1244,7 @@ waits in the buffer, and `rule`, `procedure` and `plan` are placed by the agent.
 | --- | --- |
 | `github-issues` | makes an issue |
 | `markdown` | makes a file for the entry in the folder `path` (`docs/decisions/`), or adds the entry to the file `path`; without a `path`, to the doc or folder named with `--to` |
-| `agent` | prints where the item goes (`place`, in words) and all that belongs in it, what to do when a call fails or its answer is lost, and the `--placed` command that records the address. The item stays in the buffer until then. A list of the buffer and a look at one item name this command first, because an agent that makes the entry before it has asked leaves things out (issue 82) |
+| `agent` | prints where the item goes (`place`, in words) and all that belongs in it, what to do when a call fails or its answer is lost, and the `--placed` command that records the address. The item stays in the buffer until then. A list of the buffer and a look at one item name this command first, because an agent that makes the entry before it has asked leaves things out (issue 82). The `--placed` command shows the owner and the done-when once more, because it is taken as the pattern for the next item (issue 149) |
 | `buffer` | keeps it in the buffer until a person answers |
 | `undecided` | keeps it in the buffer, which is no failed send, and prints what to ask the person and the command that records the answer |
 
@@ -1281,7 +1281,8 @@ printed on one line and cut at 200 characters.
 ### What makes a home fit
 
 A home is judged by what it offers, and whatever its name: Linear, Jira and GitHub Issues are
-trackers, Notion and Confluence are wikis. The first three questions decide whether a kind fits,
+trackers, Notion and Confluence are wikis, and a database with a status in Notion is as good as a
+tracker for what the work closes. The first three questions decide whether a kind fits,
 the fourth depends on the people, and the last three say how to treat the home.
 
 1. **How does an item end there?** By the work that settles it, by hand, or never.
@@ -1298,6 +1299,7 @@ the fourth depends on the people, and the last three say how to treat the home.
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | A tracker | by the work | lists, mentions, search | one | whoever has access to it | on arrival | state, owner, labels, dates | yes |
 | A wiki | by hand | mentions, search | one | whoever has access to it | on arrival | owner, last change | yes |
+| A database in a wiki, with a status | by the work; without the status field, never | lists, mentions, search | one | whoever has access to it | on arrival | state, owner, last change | yes |
 | One file in the repository | never | lying beside the code | one in each branch | whoever has the repository | once on the main branch, which Bycatch can check | the day and owner in the entry | no: both add at the same spot |
 | A folder, one file for each | never | lying beside the code | one in each branch | whoever has the repository | once on the main branch, which Bycatch can check | the day and owner in the file | yes |
 | The instruction file | never | loading in every session | one in each branch | whoever has the repository | once on the main branch, which Bycatch can check | its size | no |
@@ -1316,9 +1318,11 @@ the fourth depends on the people, and the last three say how to treat the home.
 | plan | with its change | whoever makes that change | with that change |
 
 A home that meets all three needs is a good fit, one that misses one is fair, and the rest is poor.
-So tasks fit a tracker and neither a file nor a wiki; ideas fit a tracker or a wiki; decisions and
+So tasks fit a tracker or a database with a status, and neither a file nor the pages of a wiki; ideas fit
+a tracker or a wiki; decisions and
 facts fit files, are fair in a wiki, and do badly in a tracker, where a closed issue looks over.
-The rows that `init` advises on are in `internal/homes`: a tracker, a wiki, a file and a folder. What
+The rows that `init` advises on are in `internal/homes`: a tracker, a wiki,
+a database in a wiki, a file and a folder. What
 tasks, ideas, decisions and facts need is in `internal/advise`. Another question is another field of
 `Offer`. When an
 item is safe is the `Safety` of `internal/home`, which each adapter answers for itself.
@@ -1334,7 +1338,9 @@ records the address. An entry is worth it when `init` is to recognise the tool a
 
 1. **Describe it**, in one entry of `list.go`: the name, the class (`Tracker` or `Wiki`, or an `Offer`
    with answers of its own to the questions above), what an item becomes there, and how a project
-   shows it: the words of a connector's name and the hosts. Link the tool's documentation for the
+   shows it: the words of a connector's name and the hosts. A part of a tool that
+   offers something else, such as a database in Notion, is an entry of its own before the tool, with the
+   words that tell it apart (`With`). Link the tool's documentation for the
    answers in the pull request, because no test can try them.
 2. **Write an adapter only if that is not enough**: people's agents have no connector for the tool,
    often get the item wrong, or Bycatch has to read the tool later. It is a package under `internal/home`
@@ -1373,7 +1379,8 @@ agent to an adapter only when a person says so.
   tools Bycatch knows, and what is printed is Bycatch's own name for the tool.
 - **It advises one home for each kind that has none**: the best fit among what was found. Of two
   that fit as well, what the project made for the kind comes first, then a connector, then the
-  host of the repository. Where nothing suits, it is a folder with one file for each entry, and the advice says what that lacks.
+  host of the repository. A database in a wiki comes after every tracker, because a connector does not
+  say whether there is one. Where nothing suits, it is a folder with one file for each entry, and the advice says what that lacks.
 - **It asks a person at a terminal**, and Enter means later. Everywhere else, `--json` included, it
   waits for nothing and prints the findings, the advice and the command that records them. An
   agent adds the tools that only it knows of and asks the person first.
@@ -1809,7 +1816,7 @@ shows that item. One flag says how the item leaves:
 | `--send` | sends it to the home of its kind; takes `--kind`, `--owner`, `--done-when`, `--to`, `--part-of`, `--date` |
 | `--under PLACE` | makes it a detail of a larger item; takes `--date` |
 | `--placed ADDRESS --detail` | records where the agent wrote the line of a detail |
-| `--placed PATH` | records where the agent put it, whatever its kind but a question; takes `--kind`, `--owner`, `--done-when`, `--part-of`, `--date`; the owner is needed, and a done-when where the kind needs one; a path that looks like a file of the repository has to exist. For a kind of `agent` and an address of the web, an owner or a done-when that is first said here is named again: the entry was made without it |
+| `--placed PATH` | records where the agent put it, whatever its kind but a question; takes `--kind`, `--owner`, `--done-when`, `--part-of`, `--date`; the owner is needed, and a done-when where the kind needs one; a path that looks like a file of the repository has to exist, and the bare number of an entry (`BYC-3`, `#12`) is refused with the request for its web address. For a kind of `agent` and an address of the web, an owner or a done-when that is first said here is named again: the entry was made without it |
 | `--answer TEXT` | a person's answer to a question; an agent adds `--owner NAME`. The item is a leftover again, with the answer on it and no kind, and is asked about once more |
 | `--ask` | prepares it like `--send` and leaves it to a person ("A person's yes", below); takes the same flags |
 | `--yes`, `--no` | a person's word on one or several prepared items; an agent adds `--by NAME` |
