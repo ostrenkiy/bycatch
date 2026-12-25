@@ -23,7 +23,8 @@ internal/core     the operations and the eight rules; Hub.Dispatch(ctx, project,
 internal/client   Client interface; Local (in-process core) and HTTP implementations
 internal/server   `bycatch serve`: bearer auth, routing to Hub.Dispatch
 internal/account  who may use a server with several people: accounts, invitations, keys, one SQLite file;
-                  web below it is the sign-in and the account page. No command serves it yet (issue 132)
+                  web below it is the sign-in and the account page
+internal/service  `bycatch serve --accounts`: a space of inboxes for each account, its limits, the trial of an update
 internal/project  .bycatch.toml discovery, configuration and environment, data directory, identity,
                   the record of attached repositories
 internal/setup    `bycatch init` / `--remove`: embedded skills, hooks and AGENTS.md templates
@@ -62,18 +63,18 @@ Dependency rules (tests enforce each):
   `health`, `account`, `buffer`, `rules`, `loop`, `advise`, `homes`, `home`, `home/markdown` and
   `home/github` imports `net`, `net/http` or `os/exec`, and `net/http` is in none of their
   import closures. The SQLite driver links `net` and `os/exec` into `store` (and so into what
-  uses it) through its C runtime; that is the driver's own code. Only `server`, `account/web`, `client` (HTTP)
+  uses it) through its C runtime; that is the driver's own code. Only `server`, `service`, `account/web`, `client` (HTTP)
   and the digest push in `cli` touch the network. One package of the binary starts a process,
   `home/run`, and only `cli` imports it. It hands an adapter a runner for the one program that
   its entry in the list declares (`gh`). Outside the binary `bintest` and the corpus runner
   start processes.
 - `core` imports `api`, `store`, `rank`, `clock`, `brand`. `cli` imports `api`, `client`,
-  `project`, `setup`, `server` (for `serve`), `clock`, `brand`, and for the loop and the health
+  `project`, `setup`, `server` and `service` (for `serve`), `clock`, `brand`, and for the loop and the health
   check `loop`, `buffer`, `rules`, `homes`, `advise`, `home` with `run` and `watch`, and `health`; it never imports `core`
   or `store`: the local client owns those, and gives `version` the schema version.
 - Third-party modules: `modernc.org/sqlite` (driver), `github.com/spf13/pflag` (flags after
   positional arguments), `github.com/BurntSushi/toml` (`.bycatch.toml`, read by `project` under a
-  4 KiB cap, and `.bycatch.rules.toml`, read by `rules` under one of 8 KiB), and `golang.org/x/sys`
+  4 KiB cap, and `.bycatch.rules.toml`, read by `rules` under one of 8 KiB, and the settings of `service`), and `golang.org/x/sys`
   (terminal detection). `setup` reads TOML with a linear reader of its own and uses the
   library only in its tests, because the library's cost grows faster than the input on hostile
   files. Nothing else without a line in `DECISIONS.md`.
@@ -939,6 +940,11 @@ an error is reported as not coming from a Bycatch server. An unreachable server 
   is there or not. A token alone has no name and opens everything. The same token twice is an error
   where one of the two has a name. In the variable either all keys have a name or none: a comma in
   place of a blank between two projects would otherwise make a key of the second.
+- **`bycatch serve --accounts FILE` is a server for several people** ([service.md](service.md)). It takes no
+  tokens of its own: `server.Accounts` finds the key of a request in `accounts.db` and hands back the inboxes
+  of its space, `DATA/SPACE/PROJECT/buffer.db`, so a request has no way to name another space. The tracker's
+  operations are `refused`. The pages for people are at a second address, which takes the cookie of a browser and no
+  key; the first takes keys and no cookie. A space that nobody used for five minutes is closed.
 - Identity in `meta` is self-declared, as in local mode. In the inbox the server writes the name of the key
   on each note and on each answer (`by`, `answer_by`), whatever the sender says, and `bycatch sort ID` shows
   it. The tracker's events carry only what the sender says. The server keeps no record of attached

@@ -75,6 +75,7 @@ var importsNetworkFiles = []string{
 	"internal/account/web/web.go",    // the same
 	"internal/cli/cmd_digest.go",     // `digest --push` posts to the webhook
 	"internal/client/http.go",        // the client side of `serve`
+	"internal/service/service.go",    // `serve --accounts`, which leads a key to its space
 	"internal/server/run.go",         // `serve`
 	"internal/server/server.go",      // `serve`
 	"internal/server/update.go",      // `serve`, the address by which a release asks for an update
