@@ -266,7 +266,7 @@ puts to you what needs your word, by number and title, and does what you answer.
 
 ## The plugin for Codex
 
-From the release after v0.5.1 on. In a terminal:
+From the release after v0.6.0 on. In a terminal:
 
 ```sh
 codex plugin marketplace add ostrenkiy/homebrew-tap
