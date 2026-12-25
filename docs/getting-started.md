@@ -87,8 +87,8 @@ Then try:
 
 - The agent runs `bycatch add` with a title and a reason.
 - When its turn ends, it is asked once to sort what it noted. In Claude Code you see that as one line.
-- It does the item, sends it to the place you chose, or drops it. You are asked before `bycatch sort` runs,
-  because that can put text where others read it. Codex may first say that the command was refused:
+- It does the item, sends it to the place you chose, or drops it. You are asked before it sends
+  one somewhere, because that can put text where others read it. Codex may first say that the command was refused:
   its sandbox does not let it reach the inbox. Allow it to run outside the sandbox.
 - Whatever stays unsorted is on the list that your next session starts with.
 
@@ -209,8 +209,9 @@ answers "unknown command", and an update helps.
 - **`bycatch` is not found.** Open a new terminal. If that does not help, look at what the installation said
   in its last lines.
 - **`bycatch version` shows an old version.** Another Bycatch stands in front of the new one. `which -a
-  bycatch`, or `where.exe bycatch` on Windows, lists them all. Delete the one that did not come from
-  Homebrew or Scoop, often `~/.local/bin/bycatch`, and open a new terminal.
+  bycatch`, or `where.exe bycatch` on Windows, lists them all. Keep the one from the way
+  you chose and delete the others, then open a new terminal. The line of step 1 puts it into `~/.local/bin`, on Windows `.local\bin`
+  in your user folder.
 - **A new session shows no list.** Restart Claude Code or Codex after installing Bycatch, and check that you
   trusted the folder, and in Codex the entries under `/hooks`. With an empty inbox the list is a single line.
 - **Windows blocks the program.** Smart App Control blocks programs that are not signed. Do not turn
