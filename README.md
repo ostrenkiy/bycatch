@@ -146,7 +146,7 @@ person can change them. What makes a home fit is in
    The program is there for Claude; for your own terminal and for Codex, install it as above.
 2. **Once per repository.** At its top run `bycatch init`, choose where things go, and commit. Then start
    Claude Code there and accept the prompt to trust the folder.
-3. **If you want no prompt for each sort**, add `"Bash(bycatch sort *)"` to `permissions.allow` in
+3. **If you want no prompt when a note is sent home**, add `"Bash(bycatch sort *)"` to `permissions.allow` in
    `.claude/settings.local.json`. `init` leaves that to you, because a sort can put
    an item where others read it, such as on GitHub.
 
