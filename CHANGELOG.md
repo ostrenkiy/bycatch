@@ -3,7 +3,7 @@
 What changed for people who use Bycatch, newest first. Up to v0.4.0 it was called `tq`. A release takes
 its notes from here: the section has to be there before the version is tagged.
 
-## v0.5.1 (2026-12-25)
+## Unreleased
 
 - **What did you mention last month and never do?** `bycatch lookback` lists the projects that you talked about with
   Claude Code or Codex on this computer, and about how many tokens it takes to read each. Choose one, and your agent
