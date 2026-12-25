@@ -94,7 +94,7 @@ func (l *Loop) otherDays(it buffer.Item, k rules.Kind, a SendArgs) []string {
 		return nil
 	}
 	var out []string
-	for _, day := range daysNamed(it.Title+"\n"+it.Why+"\n"+it.Answer, l.dayOf(a.Date)) {
+	for _, day := range daysNamed(it.Title+"\n"+withoutAdvice(it.Why)+"\n"+it.Answer, l.dayOf(a.Date)) {
 		if len(out) == 3 {
 			break
 		}

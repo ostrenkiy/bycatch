@@ -140,6 +140,7 @@ func (l *Loop) handoff(it buffer.Item, k rules.Kind, partOf string, a SendArgs) 
 			h.Mark = k.Name
 		}
 	}
+	it.Why = withoutAdvice(it.Why) // the agent copies it word for word
 	if k.Name == "decision" {
 		h.Decided, h.Names = l.dayOf(a.Date).Format(time.DateOnly), l.otherDays(it, k, a)
 	}

@@ -735,7 +735,7 @@ also accepted before it. Every command takes `--json` and `--help`. List command
 | `add` | `TITLE [--why TEXT] [--done-when TEXT]… [--priority 0-3] [--parent T] [--blocks T]… [--blocked-by T]… [--label L]… [--path P]… [--keyword K]… [--for PERSON] [--while T] [--new] [--dup-of T] [--related T]… [--kind K] [--noticed DAY [--session ID]]` |
 | `sort` | `[B...] [--show \| --done \| --drop \| --send \| --under PLACE \| --placed PATH [--detail] \| --answer TEXT \| --undo] [--dropped] [--kind K] [--owner NAME] [--to DOC] [--part-of PLACE] [--done-when TEXT] [--date DAY]` |
 | `claim` | `T \| --next [--label L]… [--ttl DURATION] [--self-check] [--max-tokens N]` |
-| `show` | `ID [--max-tokens N] [--notes N\|all]` |
+| `show` | `ID [--max-tokens N] [--notes N\|all]`; on the loop `B...`, the same as `sort B...` |
 | `note` | `[T] TEXT [--progress \| --handoff \| --decision \| --problem \| --lesson decision\|gotcha\|howto] [--keyword K]… [--label L]… [--path P]… [--supersedes L]` |
 | `update` | `T [--title TEXT] [--why TEXT] [--priority N] [--parent T\|none] [--done-when TEXT]… [--drop-done-when N]… [--blocks T]… [--blocked-by T]… [--related T]… [--label L]… [--path P]… [--keyword K]… [--no-blocks T]… [--no-blocked-by T]… [--no-related T]… [--no-label L]… [--no-path P]… [--no-keyword K]… [--release [--for PERSON]]` |
 | `done` | `T --outcome TEXT --evidence TEXT [--self-check]` |
@@ -2138,6 +2138,8 @@ no. `--ask` does the same for one item, whatever the file says.
 - **The command follows what the person agreed to, not the word they used.** `--yes` files and `--no`
   drops. Where the agent advised to drop a note and the person said "yes", the agent passes on `--no`.
   Every text that tells an agent how to pass a word on says so.
+- **Nothing is asked below the list.** In a trial a session asked there whether to start on something,
+  and took the one "yes" for both. Another question is a number in the list.
 - **The yes is to the item as it stands**: its kind, owner, done-when, doc and larger item. An agent that
   changes one of them has prepared something else, and the item waits again.
 - **The yes outlives a send that fails.** The item is then unsorted, marked with who approved it, and the
@@ -2224,7 +2226,8 @@ once in a session, whether or not it noted something: look back at what you told
 what nobody has carried out, and prepare it with `sort --ask ID`, which leaves it to the person.
 The reason begins with the agent's advice, "Keep: " or "Leave out: ". `prime`, the overview and
 `sort` show it beside the item as `advice: keep`, read from the reason, so the buffer has no field
-for it.
+for it. The entry that goes home, or the line under a larger item, leaves the advice out: it was for
+the person who decided.
 
 - **When.** At the first end of a turn whose last message has 200 characters or more, or where the
   record of the session has 600,000 bytes. The second is for a session that talks to the person

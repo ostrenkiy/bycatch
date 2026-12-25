@@ -516,7 +516,7 @@ func (l *Loop) item(it buffer.Item, k rules.Kind, date time.Time) home.Item {
 	if date.IsZero() {
 		date = l.Now
 	}
-	why := it.Why
+	why := withoutAdvice(it.Why)
 	if it.Answer != "" {
 		// An answered question carries its answer home with it.
 		why = strings.TrimSpace(why + "\nAnswer: " + it.Answer)
