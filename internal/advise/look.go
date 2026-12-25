@@ -49,6 +49,8 @@ type Report struct {
 type Seen struct {
 	Remotes []string                  // the addresses of the Git remotes (project.GitRemotes)
 	Has     func(program string) bool // whether a program is on PATH
+	Tools   []string                  // what an agent reaches with connectors of its own account, by name
+	Tried   bool                      // advise only homes that real notes have reached
 }
 
 // Class returns what the home that was chosen offers, when it is known: a tool named in words
@@ -105,6 +107,14 @@ func Look(dir string, seen Seen, kinds []string) Report {
 	}
 
 	var programs []Found
+	for _, tool := range seen.Tools {
+		r.Found = append(r.Found, Found{What: tool, Where: "your agent's own connectors"})
+		for _, h := range homes.All() {
+			if h.Connects(tool, "") {
+				there = append(there, candidate{Home: h})
+			}
+		}
+	}
 	for _, host := range homes.Hosts(seen.Remotes) {
 		r.Found = append(r.Found, Found{What: "a Git remote on " + host})
 		for _, h := range homes.All() {
@@ -129,6 +139,15 @@ func Look(dir string, seen Seen, kinds []string) Report {
 		}
 		return int(b.Offer.Ends) - int(a.Offer.Ends)
 	})
+
+	if seen.Tried {
+		there = slices.DeleteFunc(there, func(c candidate) bool {
+			if !c.Tried && !slices.Contains(r.Untried, c.Name) {
+				r.Untried = append(r.Untried, c.Name)
+			}
+			return !c.Tried
+		})
+	}
 
 	files := map[string]candidate{}
 	if root != nil {

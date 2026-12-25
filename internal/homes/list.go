@@ -39,6 +39,10 @@ type Home struct {
 	Files map[string][]string
 	Place string
 
+	// Tried says that real notes reached it in a test of ours, and were read back there. The advice of
+	// `homes` offers no other.
+	Tried bool
+
 	// Always says that every project has it: it is advised where nothing better is found.
 	Always bool
 
@@ -52,18 +56,18 @@ const Example = "Linear, team Web"
 
 // list is the list, in the order in which two homes that suit equally well are preferred.
 var list = []Home{
-	{Name: "GitHub Issues", Offer: Tracker, Words: []string{"github"}, Hosts: []string{github.Host}, Adapter: github.Adapter},
-	{Name: "a folder in the repository", Offer: Folder, Place: "{path}, one file for each {kind}",
+	{Name: "GitHub Issues", Offer: Tracker, Words: []string{"github"}, Hosts: []string{github.Host}, Tried: true, Adapter: github.Adapter},
+	{Name: "a folder in the repository", Offer: Folder, Tried: true, Place: "{path}, one file for each {kind}",
 		Files: map[string][]string{"decision": {"docs/adr/", "docs/adrs/", "docs/decisions/", "docs/architecture/decisions/", "doc/adr/", "adr/"}}},
-	{Name: "files in the repository", Offer: Folder, Always: true, Adapter: markdown.Adapter,
+	{Name: "files in the repository", Offer: Folder, Tried: true, Always: true, Adapter: markdown.Adapter,
 		Files: map[string][]string{
 			"task":     {"docs/tasks.md", "TASKS.md", "TODO.md"},
 			"idea":     {"docs/ideas.md", "IDEAS.md"},
 			"decision": {"docs/decisions.md", "DECISIONS.md"},
 		}},
 
-	tool("Linear", Tracker, "an issue", "linear", "linear.app"),
-	{Name: "Jira", Offer: Tracker, Item: "an issue", Words: []string{"jira"}, Connectors: []string{"jira", "atlassian"}, Hosts: []string{"atlassian.net", "atlassian.com"}},
+	tried(tool("Linear", Tracker, "an issue", "linear", "linear.app")),
+	{Name: "Jira", Offer: Tracker, Item: "an issue", Tried: true, Words: []string{"jira"}, Connectors: []string{"jira", "atlassian"}, Hosts: []string{"atlassian.net", "atlassian.com"}},
 	{Name: "GitLab", Offer: Tracker, Item: "an issue", Words: []string{"gitlab"}, Connectors: []string{"gitlab"}, Hosts: []string{"gitlab.com"}, HostWord: "gitlab"},
 	tool("Asana", Tracker, "a task", "asana", "asana.com"),
 	tool("Trello", Tracker, "a card", "trello", "trello.com"),
@@ -71,15 +75,20 @@ var list = []Home{
 	tool("Shortcut", Tracker, "a story", "shortcut", "shortcut.com"),
 	tool("YouTrack", Tracker, "an issue", "youtrack", "youtrack.cloud"),
 	tool("Azure DevOps", Tracker, "a work item", "azure-devops", "dev.azure.com"),
-	{Name: "Notion database", Offer: Database, Item: "an entry with a status", Words: []string{"notion"}, With: []string{"database", "databases", "db", "board"},
+	{Name: "Notion database", Offer: Database, Item: "an entry with a status", Tried: true, Words: []string{"notion"}, With: []string{"database", "databases", "db", "board"},
 		Connectors: []string{"notion"}, Hosts: []string{"notion.com", "notion.so"}},
-	tool("Notion", Wiki, "a page", "notion", "notion.com", "notion.so"),
+	tried(tool("Notion", Wiki, "a page", "notion", "notion.com", "notion.so")),
 	{Name: "Confluence", Offer: Wiki, Item: "a page", Words: []string{"confluence"}, Connectors: []string{"confluence", "atlassian"}, Hosts: []string{"atlassian.net", "atlassian.com"}},
 }
 
 // tool is a tool that the agent reaches, with one word for it.
 func tool(name string, offer Offer, item, word string, hosts ...string) Home {
 	return Home{Name: name, Offer: offer, Item: item, Words: []string{word}, Connectors: []string{word}, Hosts: hosts}
+}
+
+func tried(h Home) Home {
+	h.Tried = true
+	return h
 }
 
 // All returns the list.
