@@ -51,7 +51,7 @@ func Match(kind string, o homes.Offer) (g Grade, why string, ok bool) {
 	}
 	var lacks []string
 	switch {
-	case n.Ends == homes.EndsNever && o.Ends == homes.EndsByWork:
+	case n.Ends == homes.EndsNever && o.Ends == homes.EndsByWork && !o.Field:
 		lacks = append(lacks, "once closed it looks over, although it still holds")
 	case n.Ends > o.Ends && o.Ends == homes.EndsByHand:
 		lacks = append(lacks, "the work cannot close it there")
