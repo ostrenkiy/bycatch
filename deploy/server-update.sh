@@ -178,6 +178,48 @@ put_back() {
 		fail "$1 cannot be put back from $copy: the disk may be full"
 }
 
+# still_valid: which keys and accounts there are now, for put_back_accounts. $valid is empty when that
+# cannot be read.
+still_valid() {
+	valid=
+	[ -f "$data/accounts.db" ] && [ ! -L "$data/accounts.db" ] || return 0
+	as_user sqlite3 "file:$data/accounts.db?mode=rw" 'SELECT id FROM keys' >"$work/keys" 2>/dev/null &&
+		as_user sqlite3 "file:$data/accounts.db?mode=rw" 'SELECT id FROM accounts WHERE closing_at IS NULL' >"$work/people" 2>/dev/null &&
+		! cat "$work/keys" "$work/people" | grep -qvEx '[0-9A-Za-z_-]+' && valid=yes
+	return 0
+}
+
+# put_back_accounts: accounts.db of the copy, with what it had not written into itself yet. A key that was
+# taken back meanwhile and an account that was deleted stay so, and every browser signs in again.
+put_back_accounts() {
+	set -- ./accounts.db
+	[ ! -f "$copy/data/accounts.db-wal" ] || set -- "$@" ./accounts.db-wal
+	for file; do
+		[ -f "$copy/data/$file" ] && [ ! -L "$copy/data/$file" ] || fail "$copy/data/$file is no file"
+	done
+	as_user rm -rf "$data/.back" && as_user mkdir "$data/.back" &&
+		tar -C "$copy/data" -cf - "$@" | as_user tar -C "$data/.back" -xpf - &&
+		cmp "$copy/data/accounts.db" "$data/.back/accounts.db" >&2 ||
+		fail "the accounts cannot be put back. They are in $copy"
+	{
+		echo 'BEGIN; DELETE FROM browsers; DELETE FROM codes;'
+		if [ -n "$valid" ]; then
+			echo "DELETE FROM keys WHERE id NOT IN ($(sed "s/.*/'&'/" "$work/keys" | paste -sd, -));"
+			# The server ends a deletion that was begun when it starts, and the notes go as well.
+			echo "UPDATE accounts SET closing_at = unixepoch() WHERE closing_at IS NULL AND id NOT IN ($(sed "s/.*/'&'/" "$work/people" | paste -sd, -));"
+		fi
+		echo 'COMMIT;'
+	} >"$work/sql"
+	as_user sqlite3 -bail "$data/.back/accounts.db" <"$work/sql" >&2 || valid=
+	[ -n "$valid" ] || say "Look at once: it could not be read which keys were taken back since the update began. They may work again" >&2
+	# Whatever the change above left beside it goes along, and the file itself comes last.
+	for file in accounts.db-wal accounts.db; do
+		[ ! -f "$data/.back/$file" ] || as_user mv "$data/.back/$file" "$data/$file" || fail "the accounts cannot be put back. They are in $copy"
+	done
+	as_user rm -rf "$data/.back"
+	as_user touch "$data/.copy-asked" # the copies outside have to know it too
+}
+
 # go_back WHY: the old program again, and from the copy only those projects it cannot read any
 # more. What stood in their place is set aside, because notes may have come in since the copy.
 go_back() {
@@ -192,12 +234,11 @@ go_back() {
 	if [ -f "$copy/data/accounts.db" ] && { [ -n "$unreadable" ] || [ ! -f "$data/accounts.db" ]; }; then
 		aside=$copy-$(date -u +%H%M%S).set-aside
 		mkdir -p "$aside" && cp -a "$data/." "$aside/" || fail "the data cannot be set aside: the disk may be full"
+		still_valid
 		as_user rm -f "$data/accounts.db" "$data/accounts.db-wal" "$data/accounts.db-shm" &&
 			as_user find "$data" -mindepth 1 -delete || fail "the data cannot be taken out"
 		for name in $(projects "$copy/data"); do put_back "$name"; done
-		cp -a "$copy/data/accounts.db" "$work/accounts.db" && chown "$user" "$work/accounts.db" &&
-			as_user cp -p "$work/accounts.db" "$data/.accounts.new" && as_user mv "$data/.accounts.new" "$data/accounts.db" ||
-			fail "the accounts cannot be put back. They are in $copy"
+		put_back_accounts
 		unreadable=
 	fi
 	for name in $(projects "$data"); do

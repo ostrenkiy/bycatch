@@ -137,7 +137,7 @@ type machine struct {
 func newMachine(t *testing.T) *machine {
 	t.Helper()
 	t.Parallel()
-	for _, need := range []string{"curl", "setpriv", "flock", "setsid"} {
+	for _, need := range []string{"curl", "setpriv", "flock", "setsid", "sqlite3"} {
 		if _, err := exec.LookPath(need); err != nil {
 			t.Skipf("%s is not on this computer", need)
 		}
@@ -522,6 +522,7 @@ func TestAServerWithAccountsIsTriedAndGoesBackAsAWhole(t *testing.T) {
 		return key
 	}
 	key := sign("ana")
+	taken, carl := sign("dora"), sign("carl")
 	m.systemctl("start")
 	m.inbox().Close() // waits until it answers
 	titles := func() string {
@@ -560,12 +561,38 @@ func TestAServerWithAccountsIsTriedAndGoesBackAsAWhole(t *testing.T) {
 	m.inbox().Close()
 	note("In between")
 	sign("bob")
+	func() { // dora takes a key back, and carl deletes his account
+		a := must(account.Open(ctx, m.data, nil))
+		defer a.Close()
+		k := must(a.Key(ctx, taken))
+		if err := a.RemoveKey(ctx, k.Account, k.ID); err != nil {
+			t.Fatal(err)
+		}
+		if err := a.Delete(ctx, must(a.Key(ctx, carl)).Account, func(context.Context, string) error { return nil }); err != nil {
+			t.Fatal(err)
+		}
+	}()
 	m.write("stop", "")
 	says(t, <-done, "took back the update to v1.2.0")
 	m.runs("v1.0.0")
 	m.inbox().Close()
 	if got := titles(); got != "One" {
 		t.Errorf("ana's inbox holds %q, want One", got)
+	}
+	func() {
+		a := must(account.Open(ctx, m.data, nil))
+		defer a.Close()
+		for who, k := range map[string]string{"dora's key, which was taken back,": taken, "carl's key, whose account was deleted,": carl} {
+			if _, err := a.Key(ctx, k); err == nil {
+				t.Errorf("%s works again", who)
+			}
+		}
+		if ids := must(a.Try(ctx)); len(ids) != 2 { // ana and dora
+			t.Errorf("%d accounts are there, want 2", len(ids))
+		}
+	}()
+	if _, err := os.Stat(filepath.Join(m.data, ".copy-asked")); err != nil {
+		t.Errorf("no copy was asked for: %v", err)
 	}
 	if got := m.glob("copies/*.set-aside/accounts.db"); len(got) != 1 {
 		t.Errorf("the accounts of the newer version were not set aside: %q", got)
