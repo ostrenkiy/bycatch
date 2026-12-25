@@ -5,6 +5,8 @@ its notes from here: the section has to be there before the version is tagged.
 
 ## Unreleased
 
+- **`bycatch health` no longer calls a short, clear task vague.** "Order mails end up in spam" says what is wrong, also without a
+  text beside it; "Fix the thing with the footer" does not. Scores change with it, so the rules have a new name, `health-4`.
 - A list that PowerShell on Windows wrote with `>` is read by `bycatch groom` and `bycatch health --from`. Before, they refused its
   form.
 - `bycatch health` reads what stands behind the owner of a task in a file, such as "Owner: ana. The link is dead." Before, it
