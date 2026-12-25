@@ -120,6 +120,9 @@ type hookInput struct {
 	// stop hook asked it to: the hook then never asks again.
 	StopHookActive bool `json:"stop_hook_active"`
 
+	// TurnID names the turn that ends. Codex sends it.
+	TurnID string `json:"turn_id"`
+
 	// LastMessage is the reply a turn ended with, and Transcript the path of the session's record,
 	// both on a stop. Codex may leave either out.
 	LastMessage string `json:"last_assistant_message"`
@@ -173,6 +176,8 @@ func runHook(c *Context) error {
 		switch {
 		case len(found) == 1:
 			below, cfg, err = found[0], found[0], nil
+		case len(found) > 1 && !c.JSON && !hookFirst(found[0], event, harness, in):
+			return nil
 		case len(found) > 1:
 			return hookSeveral(ctx, c, found, event, harness, in)
 		case !c.JSON:
@@ -181,6 +186,12 @@ func runHook(c *Context) error {
 			// document, so it gets the error, which says no project was found.
 			return nil
 		}
+	}
+
+	// Once for each event, however many of our hooks a session has. With --json somebody asks for
+	// one document, and gets it.
+	if err == nil && !c.JSON && (hookFormerActs(c, cfg, harness) || !hookFirst(cfg, event, harness, in)) {
+		return nil
 	}
 
 	if event == hookStop {
@@ -193,8 +204,15 @@ func runHook(c *Context) error {
 
 	var res any
 	detached := false
-	if err == nil {
+	switch {
+	case err != nil:
+	case !cfg.Derived:
 		res, detached, err = hookRun(ctx, c, cfg, event, harness, in)
+	case event == hookStart: // no files of ours, so no tracker either
+		start := primeNothing(c)
+		res = &start
+	default:
+		res = &api.SessionEndResult{}
 	}
 	if err != nil && errors.Is(ctx.Err(), context.DeadlineExceeded) {
 		err = api.Errorf(api.CodeUnavailable, "the backlog did not answer within %s", budget).
@@ -221,13 +239,20 @@ func runHook(c *Context) error {
 		return c.PrintJSON(left.with(res))
 	}
 	text := ""
+	if left.on && refused(left.err) {
+		// Nobody has let the repository in, which holds for tracker and inbox: one line says it.
+		detached, left.held = true, heldNotes(cfg)
+		if refused(err) {
+			err = nil
+		}
+	}
 	if err != nil && event == hookStart {
 		// What a session-start hook prints is all the session learns about its backlog.
 		// A missing block would read as "no backlog"; one line says the state exists
 		// and could not be read.
 		text, err = hookUnavailable(err, detached), nil
 	}
-	if start, ok := res.(*api.PrimeResult); ok && err == nil && !(left.on && primeEmpty(*start)) {
+	if start, ok := res.(*api.PrimeResult); ok && start != nil && err == nil && !(left.on && primeEmpty(*start)) {
 		text = hookPrimeText(*start, left.on)
 	}
 	if event == hookStart {
@@ -248,6 +273,7 @@ type hookLeft struct {
 	on    bool        // the repository is on the loop
 	state *loop.State // session-start: what the buffer holds
 	end   *buffer.End // session-end: the record that was written, if any
+	held  int         // how many notes wait until somebody lets the repository in
 	err   error
 }
 
@@ -304,7 +330,7 @@ func (l hookLeft) text() string {
 	case !l.on:
 		return ""
 	case l.err != nil:
-		return leftUnavailable(l.err)
+		return leftUnavailable(l.err, l.held)
 	case l.state != nil:
 		return leftHookText(*l.state)
 	}
@@ -391,8 +417,9 @@ func hookAsk(ctx context.Context, c *Context, cfg *project.Config, harness strin
 	own := *cfg
 	own.Meta = api.Meta{Actor: harness, Kind: api.KindAgent, Session: session}
 	l, err := c.LoopAt(&own)
-	if err != nil && empty {
-		// It would be said after every turn, where nothing was noted and nothing is lost.
+	if err != nil && (empty || refused(err)) {
+		// It would be said after every turn. Where nothing was noted nothing is lost, and that
+		// nobody has let the repository in is said at the start of the session.
 		return res, nil
 	}
 	if err != nil || l == nil {

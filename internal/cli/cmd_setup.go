@@ -1,0 +1,583 @@
+package cli
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
+
+	"github.com/spf13/pflag"
+
+	"github.com/ostrenkiy/bycatch/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/brand"
+	"github.com/ostrenkiy/bycatch/internal/project"
+	"github.com/ostrenkiy/bycatch/internal/rules"
+	"github.com/ostrenkiy/bycatch/internal/setup"
+)
+
+func init() {
+	register(&Command{
+		Name:    "setup",
+		Summary: "set this computer up, for every repository, without a file in any",
+		Help:    setupHelp,
+		Flags: func(f *pflag.FlagSet) {
+			f.StringArray("home", nil, "")
+			f.String("tasks", "", "")
+			f.String("decisions", "", "")
+			f.String("ask-first", "", "")
+			f.String("only", "", "")
+			f.Bool("no-allow", false, "")
+			f.Bool("here", false, "")
+			f.Bool("apart", false, "")
+			f.Bool("trust-all", false, "")
+			f.Bool("remove", false, "")
+			f.Bool("keep-program", false, "")
+		},
+		Run: runSetup,
+	})
+}
+
+const setupHelp = `usage: {cmd} setup [--tasks HOME] [--decisions HOME] [--home KIND=HOME]...
+       [--ask-first KINDS] [--only claude|codex] [--no-allow] [--trust-all]
+       {cmd} setup --here [--apart] [the same choices]
+       {cmd} setup --remove [--here] [--keep-program]
+
+Sets this computer up once: every Git repository then has an inbox of its own,
+and no file is written into any. Hooks, permissions and the skill go into your
+own settings of Claude Code and Codex. A repository with a {file} of its
+own keeps what it uses. At a terminal it asks where tasks go; run it again to
+change the answer.
+
+  --tasks HOME      where tasks and ideas go; --decisions: decisions and facts
+  --home KIND=HOME  {homes}
+  --ask-first KINDS you say yes before these are filed: task,idea; all; none
+  --only WHAT       claude or codex alone; --no-allow: no permission entries
+  --here            the repository you are in: let it use its inbox when {name}
+                    asks for that, or give this project homes of its own
+  --apart           with --here: a second copy gets an inbox of its own
+  --trust-all       every repository on this machine is yours: for cloud and CI
+  --remove          take it all out, the program too if the installer put it
+                    there (--keep-program leaves it). Your notes stay
+`
+
+func runSetup(c *Context) error {
+	if err := c.Err(); err != nil {
+		return err
+	}
+	choices, err := initChoices(c)
+	if err != nil {
+		return err
+	}
+	if err := c.Err(); err != nil {
+		return err
+	}
+	here, remove := c.Bool("here"), c.Bool("remove")
+	not := func(why string, names ...string) error {
+		for _, name := range names {
+			if c.Has(name) {
+				return usagef("--%s means nothing %s", name, why).Hint("leave it out; %s says what goes together", brand.Cmd("setup", "--help"))
+			}
+		}
+		return nil
+	}
+	switch {
+	case remove:
+		err = not("with --remove", "home", "tasks", "decisions", "ask-first", "only", "no-allow", "apart", "trust-all")
+		if err == nil && here {
+			err = not("with --here", "keep-program")
+		}
+	case here:
+		err = not("with --here", "only", "no-allow", "trust-all", "keep-program")
+	default:
+		err = not("without --here", "apart")
+		if err == nil {
+			err = not("without --remove", "keep-program")
+		}
+	}
+	switch {
+	case err != nil:
+		return err
+	case here && remove:
+		return setupLeave(c)
+	case here:
+		return setupHere(c, choices)
+	case remove:
+		return setupRemove(c)
+	}
+	return setupComputer(c, choices)
+}
+
+// setupPlaces finds the data directory and where the two harnesses keep the user's own files.
+func setupPlaces(c *Context) (setup.Computer, error) {
+	home := project.HomeDir(c.Env)
+	if home == "" || !filepath.IsAbs(home) {
+		return setup.Computer{}, api.Errorf(api.CodeUsage, "your home directory is not known here, and your settings of Claude Code and Codex are in it").
+			Hint("run `%s` in a terminal of your own", brand.Cmd("setup"))
+	}
+	dataDir, err := project.DataDir(c.Env, c.Dir)
+	if err != nil {
+		return setup.Computer{}, err
+	}
+	if !project.OwnDataDir(dataDir) {
+		return setup.Computer{}, api.Errorf(api.CodeUsage, "the data directory %s lies inside a Git repository, where a repository could bring an answer of its own along", flat(dataDir)).
+			Hint("unset %s, or set it to a directory outside every repository", project.EnvDataDir)
+	}
+	place := setup.Computer{Home: home, DataDir: dataDir, Claude: filepath.Join(home, ".claude"), Codex: filepath.Join(home, ".codex")}
+	if dir := c.Env.Get("CLAUDE_CONFIG_DIR"); filepath.IsAbs(dir) {
+		place.Claude = filepath.Clean(dir)
+	}
+	if dir := c.Env.Get("CODEX_HOME"); filepath.IsAbs(dir) {
+		place.Codex = filepath.Clean(dir)
+	}
+	return place, nil
+}
+
+// setupAgents leaves out the harnesses that are not on this computer, or not asked for.
+func setupAgents(c *Context, place *setup.Computer) error {
+	only := strings.TrimSpace(c.Str("only"))
+	if c.Has("only") {
+		if h, err := setup.ParseHarness(only); err != nil || h == setup.ProjectOnly {
+			return usagef("--only takes %s or %s, not %s", setup.Claude, setup.Codex, quote(only))
+		}
+	}
+	found := func(h setup.Harness, dir string) bool {
+		if only != "" {
+			return only == string(h)
+		}
+		info, err := os.Stat(dir)
+		return c.app.has(string(h)) || err == nil && info.IsDir()
+	}
+	if !found(setup.Claude, place.Claude) {
+		place.Claude = ""
+	}
+	if !found(setup.Codex, place.Codex) {
+		place.Codex = ""
+	}
+	if place.Claude+place.Codex == "" {
+		return api.Errorf(api.CodeNotFound, "neither Claude Code nor Codex was found on this computer, so there is nothing to set up yet").
+			Hint("install one of them, then run `%s`", brand.Cmd("setup")).
+			Hint("if one is there under another name: `%s`", brand.Cmd("setup", "--only", string(setup.Claude)))
+	}
+	return nil
+}
+
+// setupResult is what `setup --json` prints.
+type setupResult struct {
+	Agents  []string `json:"agents,omitempty"`
+	DataDir string   `json:"data_dir"`
+	setup.ComputerResult
+	Homes     []api.InitHome `json:"homes,omitempty"`
+	Undecided []string       `json:"undecided,omitempty"`
+	Next      []string       `json:"next,omitempty"`
+	Program   string         `json:"program,omitempty"` // with --remove: what became of the program
+}
+
+func setupComputer(c *Context, choices []rules.Choice) error {
+	place, err := setupPlaces(c)
+	if err != nil {
+		return err
+	}
+	if err := setupAgents(c, &place); err != nil {
+		return err
+	}
+	r, err := setupRules(place.DataDir)
+	if err != nil {
+		return err
+	}
+	if place.AskFirst, err = setupAskFirst(c, r, choices); err != nil {
+		return err
+	}
+	if err := setupKinds(r, choices); err != nil {
+		return err
+	}
+	if len(choices) == 0 && !c.Has("ask-first") && !c.JSON && setupPerson(c) {
+		if choices, err = setupQuestion(c, place, r); err != nil {
+			return err
+		}
+		if place.AskFirst, err = setupAskFirst(c, r, choices); err != nil {
+			return err
+		}
+	}
+	place.Homes, place.NoAllow, place.Below = choices, c.Bool("no-allow"), c.Bool("trust-all") || project.AnyRepository(place.DataDir)
+	dir, onPath := setupProgram(c)
+	if !onPath && dir != "" && runtime.GOOS != "windows" && initSameDir(filepath.Dir(dir), filepath.Join(place.Home, ".local")) {
+		place.PathDir = dir
+		place.Profile = setup.ShellProfile(place.Home, c.Env.Get("SHELL"), c.Env.Get("ZDOTDIR"))
+	}
+
+	res := setupResult{DataDir: place.DataDir}
+	if res.ComputerResult, err = setup.InstallComputer(place); err != nil {
+		return err
+	}
+	if err := project.MarkComputer(place.DataDir); err != nil {
+		return setupDataFailure(place.DataDir, err)
+	}
+	if c.Bool("trust-all") {
+		if err := project.SetAnyRepository(place.DataDir); err != nil {
+			return setupDataFailure(place.DataDir, err)
+		}
+	}
+	if r, err = setupRules(place.DataDir); err != nil {
+		return err
+	}
+	res.Homes, res.Undecided = setupHomes(r)
+	if place.Claude != "" {
+		res.Agents = append(res.Agents, "Claude Code")
+	}
+	if place.Codex != "" {
+		res.Agents = append(res.Agents, "Codex")
+	}
+	res.Next = setupNext(c, place, res, choices, onPath, dir)
+	if c.JSON {
+		return c.PrintJSON(res)
+	}
+	c.Printf("%s", setupText(place, res))
+	return nil
+}
+
+func setupDataFailure(dir string, err error) error {
+	return api.Errorf(api.CodeConflict, "cannot write into the data directory %s: %v", flat(dir), err).
+		Hint("make it writable, or set %s to another directory, then run `%s` again", project.EnvDataDir, brand.Cmd("setup"))
+}
+
+// setupPerson reports whether a person can be asked something here.
+func setupPerson(c *Context) bool {
+	me, err := project.Identity(c.Env, "setup", c.app.host())
+	return err == nil && me.Kind == api.KindPerson && c.app.interactive()
+}
+
+// setupRules is the rules file of the computer, or what it is about to get.
+func setupRules(dataDir string) (*rules.Rules, error) {
+	if rules.Exists(dataDir) {
+		return rules.LoadPersonal(dataDir, "")
+	}
+	r, err := rules.Parse(setup.ComputerPreset(), brand.RulesFile())
+	if err == nil {
+		r.Personal = true
+	}
+	return r, err
+}
+
+// setupKinds refuses a choice for a kind that the rules do not have.
+func setupKinds(r *rules.Rules, choices []rules.Choice) error {
+	for _, choice := range choices {
+		if _, ok := r.Kind(choice.Kind); !ok {
+			return r.NotAKind(choice.Kind)
+		}
+	}
+	return nil
+}
+
+// setupAskFirst says which kinds a person is asked about first. Where nobody said, tasks and
+// ideas that leave the computer are: one answer here counts for every repository, so an agent
+// that filed by itself could put a text where the person did not think of.
+func setupAskFirst(c *Context, r *rules.Rules, choices []rules.Choice) ([]string, error) {
+	if c.Has("ask-first") {
+		kinds, bad := r.ParseAskFirst(c.Str("ask-first"))
+		if bad != nil {
+			return nil, bad
+		}
+		if kinds == nil {
+			kinds = []string{}
+		}
+		return kinds, nil
+	}
+	asks := r.AsksFirst()
+	if len(asks) > 0 {
+		return nil, nil
+	}
+	for _, choice := range choices {
+		k, _ := r.Kind(choice.Kind)
+		leaves := choice.Home != "" && choice.Home != rules.HomeBuffer && !inRepository(choice.Home)
+		if leaves && rules.TopicOf(choice.Kind).Flag == rules.Topics[0].Flag && k.Name != "" {
+			asks = append(asks, k.Name)
+		}
+	}
+	if len(asks) == 0 {
+		return nil, nil
+	}
+	return asks, nil
+}
+
+// inRepository reports whether a home is files in the repository itself.
+func inRepository(home string) bool {
+	k := rules.Kind{Home: home}
+	a := k.Adapter()
+	return a != nil && a.Program == nil
+}
+
+// setupQuestion is the one question of the setup. What it is about to do stands above it, so that
+// a person knows before anything is written.
+func setupQuestion(c *Context, place setup.Computer, r *rules.Rules) ([]rules.Choice, error) {
+	say := func(format string, args ...any) { fmt.Fprintf(c.Stderr, format, args...) }
+	var into []string
+	if place.Claude != "" {
+		into = append(into, "Claude Code ("+setupShort(place, place.Claude)+")")
+	}
+	if place.Codex != "" {
+		into = append(into, "Codex ("+setupShort(place, place.Codex)+")")
+	}
+	keep := "ask me in each project, when the first one comes up"
+	if homes, _ := setupHomes(r); len(homes) > 0 {
+		keep = "leave it as it is now: " + cut(homes[0].Home, 50)
+	}
+	say("%s will add its hooks, permissions and skill to %s.\n"+
+		"No file in your projects is changed, and one command takes it all out again.\n\n"+
+		"One question: where should tasks and ideas go once they are sorted?\n"+
+		"  1  %s (press Enter)\n"+
+		"  2  GitHub Issues of each project\n"+
+		"  3  Markdown files in each project\n"+
+		"  or type the tool you use, such as \"Linear, team Web\"\n", brand.Title, strings.Join(into, " and "), keep)
+	in := newInitLines(c.Context(), c.Stdin)
+	for try := 0; try < initTries; try++ {
+		say("> ")
+		line, err := in.next()
+		if err == errNoAnswer {
+			say("\n")
+			return nil, nil
+		} else if err != nil {
+			return nil, err
+		}
+		tasks := rules.Topics[0]
+		switch answer := strings.ToLower(strings.TrimRight(line, ".) ")); answer {
+		case "", "1", "l", "later":
+			return nil, nil
+		case "2":
+			line = "github issues"
+		case "3":
+			var out []rules.Choice
+			for _, t := range rules.Topics {
+				choices, bad := t.Choices("files")
+				if bad != nil {
+					return nil, bad
+				}
+				out = append(out, choices...)
+			}
+			return out, nil
+		case "y", "yes", "n", "no", "q", "quit", "?", "help":
+			say("Type 1, 2 or 3, or the name of a tool. Enter decides later.\n")
+			continue
+		}
+		choices, bad := tasks.Choices(line)
+		if bad == nil {
+			return choices, nil
+		}
+		say("%s\n", bad.Message)
+		for _, hint := range bad.Hints {
+			say("  %s\n", hint)
+		}
+	}
+	return nil, nil
+}
+
+// setupHomes says where things go, one line for the kinds that go to one place, and which of the
+// usual kinds have no home yet.
+func setupHomes(r *rules.Rules) (homes []api.InitHome, undecided []string) {
+	at := map[string]int{}
+	for _, t := range rules.Topics {
+		for _, name := range t.Kinds {
+			k, ok := r.Kind(name)
+			switch {
+			case !ok:
+				continue
+			case k.Home == rules.HomeUndecided:
+				undecided = append(undecided, k.Name)
+				continue
+			}
+			goes := facts(strings.Replace(loopGoes(k), "in this repository", "in the project's repository", 1), loopFirst(k))
+			if i, seen := at[goes]; seen {
+				homes[i].Kind += ", " + k.Name
+				continue
+			}
+			at[goes] = len(homes)
+			homes = append(homes, api.InitHome{Kind: k.Name, Home: goes})
+		}
+	}
+	return homes, undecided
+}
+
+// setupProgram is the folder of the program that runs, and whether a shell finds a program of its
+// name.
+func setupProgram(c *Context) (dir string, onPath bool) {
+	exe, err := os.Executable()
+	if err != nil {
+		return "", true
+	}
+	return filepath.Dir(exe), c.app.has(brand.Name)
+}
+
+func setupNext(c *Context, place setup.Computer, res setupResult, choices []rules.Choice, onPath bool, dir string) []string {
+	var next []string
+	switch {
+	case place.Profile != "":
+		next = append(next, "Open a new terminal, so that it finds "+brand.Name+", and restart "+strings.Join(res.Agents, " and ")+".")
+	case !onPath:
+		next = append(next, fmt.Sprintf("The hooks look for %s on PATH, and %s is not on it. Add it, then restart %s.", brand.Name, flat(dir), strings.Join(res.Agents, " and ")))
+	default:
+		next = append(next, "Restart "+strings.Join(res.Agents, " and ")+".")
+	}
+	if place.Codex != "" {
+		next = append(next, "Codex runs a new hook only after you looked at it: type /hooks there and trust the three.")
+		if res.Plugin && place.Claude != "" && strings.HasPrefix(dir, place.Claude) {
+			next = append(next, "Codex does not see the program of the Claude Code plugin: install "+brand.Name+" for it as well.")
+		}
+	}
+	for _, choice := range choices {
+		if k := (rules.Kind{Home: choice.Home}); k.Adapter() != nil && k.Adapter().Program != nil && !c.app.has(k.Adapter().Program.Name) {
+			next = append(next, k.Adapter().Program.Called+" is needed to file there, and was not found. Until it is there, items stay in the inbox.")
+			break
+		}
+	}
+	if len(res.Undecided) > 0 && !setupPerson(c) {
+		next = append(next, "Ask the person where tasks and ideas should go, then run "+brand.Cmd("setup", "--tasks", "HOME")+". They can leave it open: it is asked when the first one comes up.")
+	}
+	return next
+}
+
+// setupShort spells a path from the home directory.
+func setupShort(place setup.Computer, p string) string {
+	if rel, err := filepath.Rel(place.Home, p); err == nil && filepath.IsLocal(rel) && rel != "." {
+		return "~/" + filepath.ToSlash(rel)
+	}
+	return flat(p)
+}
+
+// setupText is the result on one screen: what holds now, what was changed, what is left to do and
+// how to go back.
+func setupText(place setup.Computer, res setupResult) string {
+	var b strings.Builder
+	switch {
+	case res.Changed():
+		b.WriteString("\nThis computer is set up. Every Git repository on it has an inbox now.\n\n")
+	default:
+		b.WriteString("\nThis computer is set up already, and nothing had to change.\n\n")
+	}
+	var t table
+	for _, h := range res.Homes {
+		t.add(h.Kind, h.Home)
+	}
+	if len(res.Undecided) > 0 {
+		t.add(strings.Join(res.Undecided, ", "), "you are asked when the first one comes up")
+	}
+	b.WriteString("Where things go\n" + loopIndent(t.String(), "  "))
+	var files []string
+	for _, a := range res.Actions {
+		if a.Action != ActionSame && a.Action != setup.ActionSkipped {
+			files = append(files, flat(a.Path))
+		}
+	}
+	if len(files) > 0 {
+		b.WriteString("\nFiles written\n" + loopIndent(setupList(files, 74), "  "))
+	}
+	for _, a := range res.Skipped() {
+		b.WriteString("\nNot written: " + flat(a.Path) + "\n" + readIndent(a.Note, "  "))
+	}
+	b.WriteString("\nNext\n")
+	for i, step := range res.Next {
+		b.WriteString(fmt.Sprintf("  %d. %s\n", i+1, step))
+	}
+	b.WriteString(fmt.Sprintf("  %d. Work as usual. The first catch shows at the end of a turn.\n", len(res.Next)+1))
+	b.WriteString("\nTake it all out again: " + brand.Cmd("setup", "--remove") + "\n")
+	return b.String()
+}
+
+// ActionSame is short for an action that changed nothing.
+const ActionSame = setup.ActionUnchanged
+
+// setupList puts words in lines of a width.
+func setupList(words []string, width int) string {
+	var b strings.Builder
+	line := ""
+	for i, w := range words {
+		if i < len(words)-1 {
+			w += ","
+		}
+		if line != "" && len(line)+1+len(w) > width {
+			b.WriteString(line + "\n")
+			line = ""
+		}
+		line = strings.TrimSpace(line + " " + w)
+	}
+	return b.String() + line + "\n"
+}
+
+// setupRemove takes everything out: the entries in the user's own files, the answers, and the
+// program where the installer put it. The notes stay, and the text says where.
+func setupRemove(c *Context) error {
+	place, err := setupPlaces(c)
+	if err != nil {
+		return err
+	}
+	for _, shell := range []string{c.Env.Get("SHELL"), "zsh", "bash", "fish", "sh"} {
+		if p := setup.ShellProfile(place.Home, shell, c.Env.Get("ZDOTDIR")); place.Profile == "" && setup.HasProfile(p) {
+			place.Profile = p
+		}
+	}
+	res := setupResult{DataDir: place.DataDir}
+	if res.ComputerResult, err = setup.RemoveComputer(place); err != nil {
+		return err
+	}
+	if err := project.UnsetComputer(place.DataDir); err != nil {
+		return setupDataFailure(place.DataDir, err)
+	}
+	if !c.Bool("keep-program") {
+		res.Program = setupRemoveProgram(place)
+	}
+	if c.JSON {
+		return c.PrintJSON(res)
+	}
+	if res.Changed() {
+		c.Printf("%s is taken out of your settings.\n", brand.Title)
+		var files []string
+		for _, a := range res.Actions {
+			if a.Action != setup.ActionUnchanged && a.Action != setup.ActionSkipped {
+				files = append(files, flat(a.Path))
+			}
+		}
+		c.Printf("\nFiles changed or removed\n%s", loopIndent(setupList(files, 74), "  "))
+	} else {
+		c.Printf("This computer is not set up as a whole, so nothing had to be taken out.\n")
+	}
+	for _, a := range res.Skipped() {
+		c.Printf("\nLeft as it is: %s\n%s", flat(a.Path), readIndent(a.Note, "  "))
+	}
+	c.Printf("\n")
+	if res.Program != "" {
+		c.Printf("%s\n", res.Program)
+	}
+	if info, err := os.Stat(place.DataDir); err == nil && info.IsDir() {
+		c.Printf("Your notes stay in %s. Delete that folder if you want them gone too.\n", setupShort(place, place.DataDir))
+	}
+	c.Printf("Repositories that have a %s of their own were not touched: `%s` in one takes it out there.\n", brand.ProjectFile(), brand.Cmd("init", "--remove"))
+	return nil
+}
+
+// setupRemoveProgram deletes the program where the installer puts it, and otherwise says how it
+// is taken off.
+func setupRemoveProgram(place setup.Computer) string {
+	exe, err := os.Executable()
+	if err != nil {
+		return ""
+	}
+	real := exe
+	if to, err := filepath.EvalSymlinks(exe); err == nil {
+		real = to
+	}
+	slashed := filepath.ToSlash(real)
+	switch {
+	case strings.Contains(slashed, "/Cellar/"):
+		return "The program stays: `brew uninstall " + brand.Name + "` takes it off."
+	case strings.Contains(strings.ToLower(slashed), "/scoop/"):
+		return "The program stays: `scoop uninstall " + brand.Name + "` takes it off."
+	case real != exe || !initSameDir(filepath.Dir(exe), filepath.Join(place.Home, ".local", "bin")):
+		return "The program stays where it is: " + flat(exe)
+	case runtime.GOOS == "windows": // which does not let a program that runs be deleted
+		return "The program stays, because Windows cannot delete one that is running: del \"" + flat(exe) + "\""
+	}
+	if err := os.Remove(exe); err != nil {
+		return fmt.Sprintf("The program could not be deleted (%v): %s", errors.Unwrap(err), flat(exe))
+	}
+	return "The program is deleted: " + setupShort(place, exe)
+}

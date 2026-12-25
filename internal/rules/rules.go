@@ -188,7 +188,8 @@ func (k Kind) NeedsDoneWhen() bool {
 // Rules is a rules file, read and checked.
 type Rules struct {
 	File     string        // the path of the file
-	Root     string        // the repository root: the file's directory
+	Root     string        // the repository root, usually the file's directory
+	Personal bool          // the file is a person's own, for all their projects or for one, and lies in no repository
 	AgeLimit time.Duration // an unsorted item older than this is flagged
 	AskAfter int           // a session is asked once it has this many items it was not asked about
 	AskTold  bool          // a session is asked once what it told the person and did not note
@@ -305,6 +306,17 @@ func Load(root string) (*Rules, error) {
 		return nil, err
 	}
 	r.Root = root
+	return r, nil
+}
+
+// LoadPersonal reads the rules file in a directory of a person's own, for work in the
+// repository at root.
+func LoadPersonal(dir, root string) (*Rules, error) {
+	r, err := Load(dir)
+	if err != nil {
+		return nil, err
+	}
+	r.Root, r.Personal = root, true
 	return r, nil
 }
 

@@ -7,7 +7,6 @@ import (
 
 	"github.com/ostrenkiy/bycatch/internal/brand"
 	"github.com/ostrenkiy/bycatch/internal/homes"
-	"github.com/ostrenkiy/bycatch/internal/rules"
 )
 
 // The size every help text has to fit: one screen.
@@ -89,15 +88,16 @@ func helpHere(c *Context) string {
 	if c.Cmd.LoopHelp == "" {
 		return commandHelp(c.Cmd)
 	}
-	if cfg, err := c.Config(); err == nil && !rules.Exists(cfg.Root) {
+	if cfg, err := c.Config(); err == nil && !hasRules(cfg) {
 		return commandHelp(c.Cmd)
 	}
 	return helpText(c.Cmd.LoopHelp)
 }
 
-// rootHelp lists every command with its one-line summary, on one screen. The screen is
-// full: two lines of its own and one for each of the 22 commands. The usage line
-// therefore says in its second half what a closing line said before `sort` came.
+// rootHelp lists the commands with their one-line summaries, on one screen. The screen is
+// full: two lines of its own and one for each of the 22 commands that are listed. The usage
+// line therefore says in its second half what a closing line said before `sort` came. A
+// further command is Unlisted, as version is, which everybody tries as --version.
 func rootHelp() string {
 	var b strings.Builder
 	b.WriteString(brand.Title + ": " + brand.Tagline + "\n")
@@ -107,6 +107,9 @@ func rootHelp() string {
 		width = max(width, utf8.RuneCountInString(cmd.Name))
 	}
 	for _, cmd := range commands() {
+		if cmd.Unlisted {
+			continue
+		}
 		b.WriteString("  " + padRight(cmd.Name, width) + "  " + expand(cmd.Summary) + "\n")
 	}
 	return b.String()

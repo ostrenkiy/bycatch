@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"errors"
 	"fmt"
 	"maps"
 	"os"
@@ -12,6 +13,7 @@ import (
 	"github.com/ostrenkiy/bycatch/internal/advise"
 	"github.com/ostrenkiy/bycatch/internal/api"
 	"github.com/ostrenkiy/bycatch/internal/brand"
+	"github.com/ostrenkiy/bycatch/internal/inbox"
 	"github.com/ostrenkiy/bycatch/internal/project"
 	"github.com/ostrenkiy/bycatch/internal/rules"
 	"github.com/ostrenkiy/bycatch/internal/setup"
@@ -147,6 +149,10 @@ func initInstall(c *Context, opts setup.Options, choices []rules.Choice, join, t
 				brand.Cmd("sort"), brand.RulesFile(), brand.Cmd("init", "--tracker"))
 	}
 	fresh := initNew(c.Dir)
+	was := initWas(c)
+	if fresh && opts.Project == "" && was != nil && was.Derived && was.Copy == "" && initSameDir(was.Root, c.Dir) {
+		opts.Project = was.Project // its notes are there already
+	}
 	if fresh && !tracker {
 		opts.Loop = true
 	}
@@ -201,6 +207,11 @@ func initInstall(c *Context, opts setup.Options, choices []rules.Choice, join, t
 		// A backlog this repository was not let into is not opened: that would be
 		// refused a second time, for the same reason.
 		store, storeErr = initStore(c, res)
+		if n, err := initRelease(c, was); err != nil {
+			storeErr = errors.Join(storeErr, err)
+		} else if n > 0 {
+			res.Next = append(res.Next, plural(n, "note that waited is", "notes that waited are")+" in the inbox now.")
+		}
 	}
 	if store != nil {
 		res.Actions = append(res.Actions, *store)
@@ -243,6 +254,37 @@ func initInstall(c *Context, opts setup.Options, choices []rules.Choice, join, t
 	return storeErr
 }
 
+// initWas is the project of this directory before init changes it, or nil.
+func initWas(c *Context) *project.Config {
+	env := maps.Clone(c.Env)
+	delete(env, project.EnvProject)
+	cfg, err := project.Load(env, c.Dir, c.app.host())
+	if err != nil {
+		return nil
+	}
+	return cfg
+}
+
+// initRelease puts the notes into the inbox that waited for somebody to let the repository in.
+func initRelease(c *Context, was *project.Config) (int, error) {
+	if was == nil || heldNotes(was) == 0 {
+		return 0, nil
+	}
+	waits, err := heldDir(was)
+	if err != nil {
+		return 0, err
+	}
+	now := initWas(c)
+	if now == nil {
+		return 0, nil
+	}
+	l, err := c.LoopAt(now)
+	if err != nil || l == nil {
+		return 0, err
+	}
+	return inbox.Release(c.Context(), waits, l.Buffer)
+}
+
 // initRemove takes the setup out and says where the work is that it leaves behind.
 func initRemove(c *Context, opts setup.Options) error {
 	if _, err := initPlace(c, true); err != nil {
@@ -267,7 +309,7 @@ func initRemove(c *Context, opts setup.Options) error {
 	}
 	var detachErr error
 	if res.Project != "" {
-		if server == "" && dataDir != "" && initFileGone(res) {
+		if dataDir != "" && initFileGone(res) {
 			var detach *api.InitAction
 			if detach, detachErr = initDetach(res, dataDir); detach != nil {
 				res.Actions = append(res.Actions, *detach)
@@ -304,6 +346,16 @@ func initOuter(c *Context) (cfg *project.Config, res api.InitResult, err error) 
 	if err != nil {
 		return nil, res, nil // no project above, or one that init reports in its own way
 	}
+	if cfg.Derived {
+		// On a computer that is set up, a repository inside another one has an inbox of its
+		// own until it joins. The project file above is what this is about.
+		loc, err := project.Find(env, c.Dir)
+		if err != nil {
+			return nil, res, nil
+		}
+		cfg.Derived, cfg.Copy = false, ""
+		cfg.Project, cfg.Root, cfg.File = loc.Project, loc.Root, loc.File
+	}
 	if _, nested, err := project.Nested(cfg.File, cfg.Dir); err != nil || !nested {
 		return nil, res, err
 	}
@@ -330,10 +382,6 @@ func initJoinOuter(c *Context) (done bool, err error) {
 	if cfg == nil || err != nil {
 		return false, err
 	}
-	if cfg.Server != "" {
-		return true, api.Errorf(api.CodeUsage, "backlog %s is on a server here, which lets in whoever has its token: there is nothing to attach", cfg.Project).
-			Hint("commands work in this repository as they are; to set it up by itself, leave --join out")
-	}
 	outer, err := project.RepoRoot(filepath.Dir(cfg.File))
 	if err != nil {
 		return true, err
@@ -358,7 +406,7 @@ func initJoinOuter(c *Context) (done bool, err error) {
 // initLeaveOuter undoes initJoinOuter.
 func initLeaveOuter(c *Context) (done bool, err error) {
 	cfg, res, err := initOuter(c)
-	if cfg == nil || cfg.Server != "" || err != nil {
+	if cfg == nil || cfg.DataDir == "" || err != nil {
 		return false, err
 	}
 	detach, detachErr := initDetach(res, cfg.DataDir)
@@ -384,13 +432,14 @@ func initLeaveOuter(c *Context) (done bool, err error) {
 // first, and the refusal of the everyday commands does not say where the other
 // repositories are. This is where a person sees them before deciding.
 //
-// A server keeps no such record: whoever holds its token is let in.
+// With a server the record is the same, and stays on this machine: whoever holds the server's
+// token is let in there, so this is the one place that asks.
 func initAttach(c *Context, res api.InitResult, join bool) (*api.InitAction, error) {
 	if res.Project == "" {
 		return nil, nil // the project file was skipped: no backlog is known
 	}
 	cfg, err := initConfig(c, res.Root, res.Project)
-	if err != nil || cfg.Server != "" {
+	if err != nil || cfg.DataDir == "" {
 		// A configuration that does not resolve is initStore's to report.
 		return nil, nil
 	}

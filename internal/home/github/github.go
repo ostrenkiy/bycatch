@@ -33,6 +33,9 @@ type Home struct {
 	// GitHub it belongs to.
 	Dir string
 
+	// OwnOnly refuses a repository that the person may not change (home.Place.OwnOnly).
+	OwnOnly bool
+
 	// Label is put on every new issue when it is set, for issues that wait for triage.
 	// The label has to exist in the repository.
 	Label string

@@ -60,6 +60,7 @@ func machine(t *testing.T, w *bintest.World, r *road, name, session string) *bin
 	a.Env(project.EnvDataDir, filepath.Join(t.TempDir(), name))
 	a.Env(project.EnvServer, "http://"+r.addr)
 	loopOn(t, a, "")
+	a.Run("setup", "--here").OK()
 	return a
 }
 
@@ -149,6 +150,7 @@ func TestAServerThatDoesNotShareInboxes(t *testing.T) {
 	a := w.ClaudeCode("sess-a")
 	loopOn(t, a, "")
 	a.Env(project.EnvDataDir, filepath.Join(t.TempDir(), "a"))
+	a.Run("setup", "--here").OK()
 	res := a.Run("add", "Tune the cache", "--why", loopWhy)
 	if res.Code != api.ExitRefused || !strings.Contains(res.Stderr, "does not share the inbox") || !strings.Contains(res.Stderr, "--inbox") {
 		t.Errorf("exit code %d: %s%s", res.Code, res.Stdout, res.Stderr)
@@ -175,6 +177,8 @@ func TestASessionAboveItsRepositoryUsesTheSharedInbox(t *testing.T) {
 	if err := os.Mkdir(filepath.Join(clone, ".git"), 0o755); err != nil {
 		t.Fatal(err)
 	}
+	// Nobody is there to say yes to the clone. The script that makes the machine says it for all.
+	cloud.Run("setup", "--trust-all", "--only", "claude").OK()
 	hook := func(event string) string {
 		t.Helper()
 		in := `{"session_id":"sess-c","source":"startup","cwd":` + strconv.Quote(above) + `}`

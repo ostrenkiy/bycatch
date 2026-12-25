@@ -270,6 +270,8 @@ type run struct {
 	sortAllowed bool              // the Claude Code settings of the repository let `sort` run without a prompt
 	allowLeft   bool              // --no-allow met allow entries of an earlier run in the Claude Code settings
 	store       string            // the store directory to create, when it is not there yet
+	computer    bool              // the run is for the user's own files and not for a repository (computer.go)
+	moved       map[string]string // where the paths of the harnesses are then
 	err         error             // the first failure while planning; later steps do nothing
 }
 
@@ -442,8 +444,31 @@ func panicSite() string {
 	}
 }
 
+// at is where a path of a harness is in this run: the path itself in a repository, and for a
+// whole computer the same file among the user's own.
+func (r *run) at(p string) string {
+	if to := r.moved[p]; to != "" {
+		return to
+	}
+	return p
+}
+
+// known is all that a run like this one may have put into a settings file.
+func (r *run) known() known {
+	if r.computer {
+		return everythingOnComputer()
+	}
+	return everything()
+}
+
 // command is the command line that started this run, for hints.
 func (r *run) command() string {
+	if r.computer {
+		if r.removing {
+			return brand.Cmd("setup", "--remove")
+		}
+		return brand.Cmd("setup")
+	}
 	if r.removing {
 		return brand.Cmd("init", "--remove")
 	}
@@ -1056,10 +1081,10 @@ func (r *run) planCodexHooks(loop bool) {
 	if loop {
 		e = e.onLoop(Codex)
 	}
-	f := r.open(codexHooksPath, shared)
+	f := r.open(r.at(codexHooksPath), shared)
 	// The config file is only read. A link there is followed on the same terms as one at
 	// a file init writes; one that fails them is not looked behind.
-	config := r.consult(codexConfigPath, shared)
+	config := r.consult(r.at(codexConfigPath), shared)
 	if r.err != nil {
 		return
 	}
@@ -1074,18 +1099,18 @@ func (r *run) planCodexHooks(loop bool) {
 		// The directory is a link, and init writes nothing behind it: no hooks and no
 		// rule file that a setting there could steer.
 	case config.bar != nil:
-		unread = codexConfigPath + " is a symbolic link that was not followed"
+		unread = r.at(codexConfigPath) + " is a symbolic link that was not followed"
 	case config.other != "":
-		unread = fmt.Sprintf("%s was not read (%s stands there in place of a file)", codexConfigPath, config.other)
+		unread = fmt.Sprintf("%s was not read (%s stands there in place of a file)", r.at(codexConfigPath), config.other)
 	case config.large:
-		unread = fmt.Sprintf("%s was not read (it is larger than %d MiB)", codexConfigPath, maxFileSize>>20)
+		unread = fmt.Sprintf("%s was not read (it is larger than %d MiB)", r.at(codexConfigPath), maxFileSize>>20)
 	case config.exists:
 		cfg = readCodexConfig(config.data)
 		switch {
 		case unreadTOML(cfg.err):
-			unread = fmt.Sprintf("%s was not read (%v)", codexConfigPath, cfg.err)
+			unread = fmt.Sprintf("%s was not read (%v)", r.at(codexConfigPath), cfg.err)
 		case cfg.err != nil:
-			unread = fmt.Sprintf("%s could not be read as TOML (%v)", codexConfigPath, cfg.err)
+			unread = fmt.Sprintf("%s could not be read as TOML (%v)", r.at(codexConfigPath), cfg.err)
 		}
 	}
 	// What the config file sets in the environment of a session concerns the hooks
@@ -1093,8 +1118,11 @@ func (r *run) planCodexHooks(loop bool) {
 	// init could not look, it says that, and what it would have looked for: Codex may
 	// read the file all the same, and the rule file and the hooks are then written
 	// beside settings that nobody has named.
-	note := envNote(codexConfigPath, "`shell_environment_policy.set`", cfg.env)
-	if unread != "" {
+	note := ""
+	if !r.computer { // what a person sets in a configuration of their own is no news to them
+		note = envNote(codexConfigPath, "`shell_environment_policy.set`", cfg.env)
+	}
+	if unread != "" && !r.computer {
 		note = fmt.Sprintf("%s, so it could not be checked for hooks of its own, nor for what it sets in the environment of the sessions in this repository (`shell_environment_policy`). "+
 			"The hooks and every `%s` command of a session follow such a setting, so look at the file yourself before the project is trusted. "+
 			"If Codex cannot read it either, it does not start in a trusted project until the file is fixed; if it defines hooks, Codex warns that the project has them in two places",
@@ -1103,17 +1131,17 @@ func (r *run) planCodexHooks(loop bool) {
 	switch {
 	case cfg.inline && f.exists && holdsAll(f.data, e):
 		// Both forms are there already and ours is in place; nothing to add to either.
-		r.report(codexHooksPath, ActionUnchanged, note)
+		r.report(r.at(codexHooksPath), ActionUnchanged, note)
 	case cfg.inline && cfg.hasOurs && (cfg.hasStop || !loop):
-		r.report(codexHooksPath, ActionUnchanged, joinNotes("the hooks are defined in "+codexConfigPath, note))
+		r.report(r.at(codexHooksPath), ActionUnchanged, joinNotes("the hooks are defined in "+r.at(codexConfigPath), note))
 	case cfg.inline:
 		missing := e.hooks
 		if cfg.hasOurs {
 			missing = e.hooks[1:2] // the stop hook
 		}
-		r.report(codexHooksPath, ActionSkipped, joinNotes(note, fmt.Sprintf(
+		r.report(r.at(codexHooksPath), ActionSkipped, joinNotes(note, fmt.Sprintf(
 			"%s already defines hooks, and Codex warns when a project has them in both places. Add this to %s instead:\n%s",
-			codexConfigPath, codexConfigPath, strings.TrimSuffix(inlineHooksSnippet(missing), "\n"))))
+			r.at(codexConfigPath), r.at(codexConfigPath), strings.TrimSuffix(inlineHooksSnippet(missing), "\n"))))
 	default:
 		// (A link that keeps init from the hooks file is said by planEntries.)
 		r.planEntries(f, e, note)
@@ -1140,26 +1168,26 @@ const codexDocBudget = 32 * 1024
 
 // planAgents plans the block in AGENTS.md: block is the tracker's or the loop's.
 func (r *run) planAgents(block string) {
-	f := r.open(agentsPath, shared)
+	f := r.open(r.at(agentsPath), shared)
 	if r.err != nil {
 		return
 	}
 	if f.bar != nil {
-		r.report(agentsPath, ActionSkipped, f.bar.String()+byHand+block)
+		r.report(r.at(agentsPath), ActionSkipped, f.bar.String()+byHand+block)
 		return
 	}
 	out, dropped, err := addBlock(string(f.data), block)
 	var fence *openFence
 	switch {
 	case errors.As(err, &fence):
-		r.report(agentsPath, ActionSkipped, fmt.Sprintf("%s, so it was left as it is. Close the code block, then run `%s` again", err, r.command()))
+		r.report(r.at(agentsPath), ActionSkipped, fmt.Sprintf("%s, so it was left as it is. Close the code block, then run `%s` again", err, r.command()))
 		return
 	case err != nil:
 		fix := "Fix or delete those lines"
 		if errors.Is(err, errBlocks) {
 			fix = "Keep the markers around one block only: delete the other block, take the marker lines away from text of your own, or put an example of them into a fenced code block"
 		}
-		r.report(agentsPath, ActionSkipped, fmt.Sprintf("%s (%s and %s), so it was left as it is. %s, then run `%s` again",
+		r.report(r.at(agentsPath), ActionSkipped, fmt.Sprintf("%s (%s and %s), so it was left as it is. %s, then run `%s` again",
 			err, brand.MarkerBegin(), brand.MarkerEnd(), fix, r.command()))
 		return
 	}
@@ -1167,13 +1195,13 @@ func (r *run) planAgents(block string) {
 	// Two ways the block can be in the file and still not reach a Codex session.
 	note := ""
 	if r.overridden(f, !unchanged) {
-		note = "Codex reads " + agentsOverridePath + " instead of " + agentsPath + " in this directory, and init does not write there: the block reaches a Codex session only when it is put into that file by hand"
+		note = "Codex reads " + r.at(agentsOverridePath) + " instead of " + r.at(agentsPath) + " in this directory, and init does not write there: the block reaches a Codex session only when it is put into that file by hand"
 	}
 	if blocks, _ := findBlocks(out); len(blocks) > 0 && blocks[0].end > codexDocBudget {
-		note = joinNotes(note, "the block sits beyond the first 32 KiB of "+agentsPath+", where Codex stops reading project instructions; move it, markers included, towards the top")
+		note = joinNotes(note, "the block sits beyond the first 32 KiB of "+r.at(agentsPath)+", where Codex stops reading project instructions; move it, markers included, towards the top")
 	}
 	if unchanged {
-		r.report(agentsPath, ActionUnchanged, note)
+		r.report(r.at(agentsPath), ActionUnchanged, note)
 		return
 	}
 	if dropped > 0 {
@@ -1189,10 +1217,10 @@ func (r *run) planAgents(block string) {
 // says that this run rewrites the file with the block: two names of a hard-linked file
 // are two files after that, and the one Codex reads is then the one without the block.
 func (r *run) overridden(f file, writing bool) bool {
-	if !r.there(agentsOverridePath) {
+	if !r.there(r.at(agentsOverridePath)) {
 		return false
 	}
-	real, err := r.resolve(agentsOverridePath)
+	real, err := r.resolve(r.at(agentsOverridePath))
 	if err != nil {
 		return true
 	}
@@ -1294,12 +1322,12 @@ func (r *run) planRemoveSettings(p string) {
 	}
 	// What stays in the Claude Code file and still reaches further than init's entries.
 	left := func(settings []byte) string {
-		if p != claudeSettingsPath {
+		if p != claudeSettingsPath { // in settings of one's own a wider rule is one's own choice
 			return ""
 		}
 		return joinNotes(widerNote(settings, ""), sortNote(settings))
 	}
-	k := everything()
+	k := r.known()
 	out, removed, emptied, err := removeEntries(f.data, k)
 	var found *leftError
 	switch {
@@ -1320,9 +1348,9 @@ func (r *run) planRemoveSettings(p string) {
 // config file. That file is not edited: there is no way to change TOML in place without
 // reflowing it, and a config file Codex cannot parse stops it from starting.
 func (r *run) planRemoveInlineHooks() {
-	f := r.consult(codexConfigPath, shared)
+	f := r.consult(r.at(codexConfigPath), shared)
 	if f.large {
-		r.report(codexConfigPath, ActionSkipped, unread()+", and this file is not edited. If it defines hooks that run `"+brand.Cmd("hook")+"`, take those tables out by hand")
+		r.report(r.at(codexConfigPath), ActionSkipped, unread()+", and this file is not edited. If it defines hooks that run `"+brand.Cmd("hook")+"`, take those tables out by hand")
 		return
 	}
 	if r.err != nil || !f.exists {
@@ -1331,34 +1359,34 @@ func (r *run) planRemoveInlineHooks() {
 	cfg := readCodexConfig(f.data)
 	switch {
 	case cfg.anyOurs:
-		r.report(codexConfigPath, ActionSkipped, "it defines the hooks itself, and this file is not edited. Take the hook tables that run `"+brand.Cmd("hook")+"` out by hand")
+		r.report(r.at(codexConfigPath), ActionSkipped, "it defines the hooks itself, and this file is not edited. Take the hook tables that run `"+brand.Cmd("hook")+"` out by hand")
 	case cfg.err != nil && namesEntries(f.data, known{commands: everything().commands}):
 		// Not readable, so nothing says whether the hooks count; but they are spelt there.
-		r.report(codexConfigPath, ActionSkipped, "it could not be read as TOML and names the hooks, and this file is not edited. Take the hook tables that run `"+brand.Cmd("hook")+"` out by hand")
+		r.report(r.at(codexConfigPath), ActionSkipped, "it could not be read as TOML and names the hooks, and this file is not edited. Take the hook tables that run `"+brand.Cmd("hook")+"` out by hand")
 	}
 }
 
 // planRemoveAgents plans taking the block out of AGENTS.md. A file that held nothing
 // else is deleted, unless the path is a link to a file of someone's.
 func (r *run) planRemoveAgents() {
-	f := r.consult(agentsPath, shared)
+	f := r.consult(r.at(agentsPath), shared)
 	if r.err != nil {
 		return
 	}
 	if f.large {
-		r.report(agentsPath, ActionSkipped, unread()+", so it was left as it is. If it holds the block, take it out by hand")
+		r.report(r.at(agentsPath), ActionSkipped, unread()+", so it was left as it is. If it holds the block, take it out by hand")
 		return
 	}
 	if f.other != "" {
-		r.report(agentsPath, ActionUnchanged, notAFile(f.other))
+		r.report(r.at(agentsPath), ActionUnchanged, notAFile(f.other))
 		return
 	}
 	if f.bar != nil {
-		r.report(agentsPath, ActionSkipped, f.bar.String()+notThrough)
+		r.report(r.at(agentsPath), ActionSkipped, f.bar.String()+notThrough)
 		return
 	}
 	if !f.exists {
-		r.report(agentsPath, ActionUnchanged, "")
+		r.report(r.at(agentsPath), ActionUnchanged, "")
 		return
 	}
 	out, err := removeBlocks(string(f.data))
@@ -1366,13 +1394,13 @@ func (r *run) planRemoveAgents() {
 	switch {
 	case errors.As(err, &fence):
 		// An example of the markers, or init's block below a fence that was left open.
-		r.report(agentsPath, ActionSkipped, fmt.Sprintf("%s, so it was left as it is. If what stands between them is the block and not an example of yours, take it out by hand",
+		r.report(r.at(agentsPath), ActionSkipped, fmt.Sprintf("%s, so it was left as it is. If what stands between them is the block and not an example of yours, take it out by hand",
 			err))
 	case err != nil:
-		r.report(agentsPath, ActionSkipped, fmt.Sprintf("%s (%s and %s), so it was left as it is. Take the block out by hand",
+		r.report(r.at(agentsPath), ActionSkipped, fmt.Sprintf("%s (%s and %s), so it was left as it is. Take the block out by hand",
 			err, brand.MarkerBegin(), brand.MarkerEnd()))
 	case out == string(f.data):
-		r.report(agentsPath, ActionUnchanged, "")
+		r.report(r.at(agentsPath), ActionUnchanged, "")
 	case blank(out) && !f.linked:
 		r.delete(f, "")
 	default:
@@ -1577,8 +1605,8 @@ func physical(p string) string {
 
 // guarded reports whether a path is one that the harness sandboxes write-protect.
 func guarded(p string) bool {
-	for _, dir := range []string{".claude", ".codex", ".agents"} {
-		if p == dir || strings.HasPrefix(p, dir+"/") {
+	for _, part := range strings.Split(p, "/") {
+		if part == ".claude" || part == ".codex" || part == ".agents" {
 			return true
 		}
 	}

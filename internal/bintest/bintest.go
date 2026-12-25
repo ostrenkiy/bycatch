@@ -122,7 +122,7 @@ type World struct {
 	actors int
 
 	// clientData is the data directory of an actor's process in Served mode, where it
-	// would put a local store. Nothing should ever appear there.
+	// would put a local store. Only the record of attached repositories is there.
 	clientData string
 }
 
@@ -299,7 +299,7 @@ func (w *World) Codex(session string) *Actor {
 // (exit 5) once the store exists or the world has an attached actor, until `init` is
 // run in its directory, and naming the project through the environment does not get it
 // past that; in a world with neither, its first command creates the backlog and
-// attaches it by doing so. In Served mode it works like any other actor.
+// attaches it by doing so. In Served mode its commands are refused in every case.
 func (w *World) Stranger(name, kind, session string) *Actor {
 	w.t.Helper()
 	return w.makeActor(name, map[string]string{
@@ -310,8 +310,7 @@ func (w *World) Stranger(name, kind, session string) *Actor {
 }
 
 // newActor makes the directory and the environment of an actor; identity is the part of
-// the environment that says who it is. In Local mode the actor is attached to the
-// world's store.
+// the environment that says who it is. The actor is attached to the world's store.
 func (w *World) newActor(name string, identity map[string]string) *Actor {
 	w.t.Helper()
 	return w.makeActor(name, identity, true)
@@ -341,12 +340,16 @@ func (w *World) makeActor(name string, identity map[string]string, attach bool) 
 		if err := os.Mkdir(filepath.Join(dir, ".git"), 0o755); err != nil {
 			w.t.Fatalf("the stranger's git directory: %v", err)
 		}
-	case w.Mode == Local:
+	default:
 		// The identity is worked out the way the binary does it, so the two agree
 		// wherever the tests run.
+		data := w.DataDir
+		if w.Mode == Served {
+			data = w.clientData // the record is kept on the actor's side
+		}
 		root, err := project.RepoRoot(dir)
 		if err == nil {
-			_, err = project.Attach(w.DataDir, w.Project, root)
+			_, err = project.Attach(data, w.Project, root)
 		}
 		if err != nil {
 			w.t.Fatalf("attaching the actor's directory to the store: %v", err)
@@ -426,6 +429,11 @@ func (a *Actor) run(stdin string, args []string) Result {
 
 	ctx, cancel := context.WithTimeout(context.Background(), runTimeout)
 	defer cancel()
+	if len(args) > 0 && args[0] == "hook" {
+		// A second hook with the same input is a second event here, and not a copy of the
+		// first that is to stay silent.
+		os.RemoveAll(filepath.Join(a.data(), hookClaims))
+	}
 	cmd := exec.CommandContext(ctx, a.w.bin, args...)
 	cmd.Dir = a.Dir
 	cmd.Env = env
@@ -454,6 +462,15 @@ func (a *Actor) run(stdin string, args []string) Result {
 		a.w.t.Errorf("%s: %v\n%s", r.cmdline(), err, r.dump())
 	}
 	return r
+}
+
+// hookClaims is the directory in the data directory where hooks of one event agree on who acts.
+const hookClaims = ".hooks"
+
+func (a *Actor) data() string {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.env[project.EnvDataDir]
 }
 
 func safeName(s string) string {

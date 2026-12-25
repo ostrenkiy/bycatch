@@ -478,6 +478,9 @@ func (c *Context) Call(op string, args, result any) error {
 		if err != nil {
 			return err
 		}
+		if cfg.Derived {
+			return noTracker(cfg)
+		}
 		cl, err := c.Client(cfg)
 		if err != nil {
 			return err

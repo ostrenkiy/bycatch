@@ -20,7 +20,7 @@ const belowShown = 8
 // that started above its repositories. One that cannot be read, or that may not be used, is
 // left out without a word: nobody chose to work in it.
 func hookBelow(c *Context, dir string) []*project.Config {
-	dirs, err := project.Below(c.Path(dir))
+	dirs, err := project.Below(c.Path(dir), computerIsSetUp(c))
 	if err != nil {
 		return nil
 	}
@@ -35,6 +35,12 @@ func hookBelow(c *Context, dir string) []*project.Config {
 		}
 	}
 	return found
+}
+
+// computerIsSetUp reports whether repositories without files of ours have an inbox here.
+func computerIsSetUp(c *Context) bool {
+	dir, err := project.DataDir(c.Env, c.Dir)
+	return err == nil && project.ComputerIsSetUp(dir)
 }
 
 // belowName is how a repository below the session's directory is called in a text: by the

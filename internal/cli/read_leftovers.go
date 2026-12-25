@@ -118,8 +118,19 @@ func leftHookText(s loop.State) string {
 // leftUnavailable is the one line that stands in for the block when the buffer could
 // not be read: the repository is on the loop, and saying nothing would read as "no
 // leftovers".
-func leftUnavailable(err error) string {
-	return fmt.Sprintf("%s leftovers unavailable: %s\n", brand.Title, cut(readPlain(api.AsError(err).Message), hookReasonChars))
+//
+// Where nobody has let the repository in, the line says how a person does, and how many notes
+// wait for it. An agent hands that on; it is not set up to do it by itself.
+func leftUnavailable(err error, held int) string {
+	e := api.AsError(err)
+	line := fmt.Sprintf("%s leftovers unavailable: %s", brand.Title, cut(readPlain(e.Message), hookReasonChars))
+	if refused(err) && len(e.Hints) > 0 {
+		line += ": " + cut(readPlain(e.Hints[0]), hookReasonChars)
+		if held > 0 {
+			line += fmt.Sprintf(". Until then %s on this machine", plural(held, "note waits", "notes wait"))
+		}
+	}
+	return line + "\n"
 }
 
 // leftState reads the buffer of a repository on the loop. on is false, and nothing was

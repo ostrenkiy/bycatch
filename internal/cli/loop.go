@@ -43,19 +43,23 @@ func (c *Context) Loop() (*loop.Loop, error) {
 // LoopAt is Loop for a configuration of the caller's own making: the harness hook, which
 // is told its directory and its session on stdin.
 //
-// The buffer is a local file of the project like the store, and the same rule lets a
-// repository use it (admit). On a server the token is what lets a command in, as it is for
-// the tracker. Nothing is opened yet: the buffer opens its file when a
-// call first needs it, and only a note creates it.
+// The same rule lets a repository use the inbox as the store, here and on a server
+// (project.Allowed). Where nobody has let it in, a note still finds a place to wait. Nothing is
+// opened yet: the buffer opens its file when a call first needs it, and only a note creates it.
 func (c *Context) LoopAt(cfg *project.Config) (*loop.Loop, error) {
-	if cfg == nil || cfg.Server == "" && cfg.DataDir == "" || !rules.Exists(cfg.Root) {
+	if cfg == nil || cfg.Server == "" && cfg.DataDir == "" {
 		return nil, nil
 	}
-	r, err := rules.Load(cfg.Root)
-	if err != nil {
+	r, err := rulesFor(cfg)
+	if err != nil || r == nil {
 		return nil, err
 	}
 	buf, err := c.loopBuffer(cfg)
+	if refused(err) && c.Cmd.Name == "add" {
+		if dir, dirErr := heldDir(cfg); dirErr == nil && dir != "" {
+			buf, err = inbox.Held(dir, err), nil
+		}
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -70,7 +74,7 @@ const inboxTimeout = 15 * time.Second
 // loopBuffer is the buffer that a configuration names: on a server, or in a file here.
 func (c *Context) loopBuffer(cfg *project.Config) (buffer.Buffer, error) {
 	if cfg.Server == "" {
-		if err := admit(cfg); err != nil {
+		if err := cfg.Allowed(); err != nil {
 			return nil, api.AsError(err)
 		}
 		return buffer.Open(loopBufferPath(cfg)), nil
@@ -123,7 +127,7 @@ func (a *App) homes(r *rules.Rules) loop.Homes {
 	}
 	return func(k rules.Kind) (home.Home, error) {
 		if adapter := k.Adapter(); adapter != nil {
-			at := home.Place{Root: r.Root, Set: k.Set}
+			at := home.Place{Root: r.Root, Set: k.Set, OwnOnly: r.Personal}
 			if adapter.Program != nil {
 				at.Run = run.For(adapter.Program.Name)
 			}
@@ -276,7 +280,7 @@ func loopAsk(u loop.Undecided) string {
 	return "Ask the person: " + u.Question + "\n" +
 		"Record the answer: " + u.Record + "\n" +
 		"  " + rules.HomeWords() + "\n" +
-		"  " + brand.Cmd("init") + " says what the project uses already, with advice\n"
+		"  " + u.Look + " says what the project uses already, with advice\n"
 }
 
 // loopKinds is the table of kinds: the name, then what it is and where it goes.
