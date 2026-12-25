@@ -200,7 +200,7 @@ func Install(opts Options) (api.InitResult, error) {
 				r.planRulesLeft(project)
 			} else {
 				// This file widens what Codex runs without asking, so the report says so.
-				r.planOwned(codexRulesPath(), rulesText(), fmt.Sprintf(
+				r.planOwned(codexRulesPath(), rulesText(loop), fmt.Sprintf(
 					"lets Codex run the everyday `%s` commands, and only those, outside its sandbox without asking; `%s` sets up without it",
 					brand.Name, brand.Cmd("init", "--no-allow")))
 				r.planRemoveFormer(formerCodexRulesPath())
@@ -916,7 +916,7 @@ func (r *run) planRulesLeft(project string) {
 		return
 	}
 	// Git can check the file out with the line ends of Windows.
-	if strings.ReplaceAll(string(f.data), "\r\n", "\n") != rulesText() {
+	if text := strings.ReplaceAll(string(f.data), "\r\n", "\n"); text != rulesText(false) && text != rulesText(true) {
 		r.report(codexRulesPath(), ActionUnchanged, fmt.Sprintf(
 			"it is not the file that this version of `%s` writes, so it can let Codex run other commands than the everyday ones outside its sandbox without asking: look at it yourself before the project is trusted. %s", brand.Cmd("init"), stays))
 		return
@@ -1004,7 +1004,7 @@ func widerNote(settings []byte, project string) string {
 }
 
 // sortNote says when a Claude Code settings file of the repository lets `sort` run
-// without a prompt. init writes no such rule: `sort --send` can put an item on GitHub,
+// without a prompt, beyond the forms that send nothing. init writes no such rule: `sort --send` can put an item on GitHub,
 // and what leaves the machine unasked is for each person to allow in settings of their
 // own. A rule in the repository's file allows it for everyone who opens the repository.
 // Like a wider grant it is a person's entry, so it is named and left where it is.
@@ -1729,8 +1729,8 @@ func (r *run) nextAfterInstall() []string {
 	case r.loop:
 		// The one command of the loop that init does not pre-allow, and why; the way to
 		// allow it is the person's own settings, never the repository's.
-		step := fmt.Sprintf("`%s` asks before it runs: sending an item home can put it where others read it, such as on GitHub, so init does not allow it for everyone who opens this repository.",
-			brand.Cmd("sort"))
+		step := fmt.Sprintf("`%s` asks before it runs: sending an item home can put it where others read it, such as on GitHub, so init does not allow it for everyone who opens this repository. What sends nothing runs without a prompt.",
+			brand.Cmd("sort", "ID", "--send"))
 		if r.set[Claude] {
 			step += fmt.Sprintf(" To let your own Claude Code sessions sort without a prompt, add %q to permissions.allow in settings of your own (.claude/settings.local.json here, or your user settings).",
 				allowRule("sort"))

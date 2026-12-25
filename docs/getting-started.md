@@ -294,8 +294,8 @@ tar xzf bycatch-VERSION-linux-amd64.tar.gz && sh bycatch-VERSION-linux-amd64/ins
   not there, leave it open: items wait in the inbox until somebody chooses. If they told you already,
   pass it on, such as `bycatch init --tasks files --decisions files`.
 - **`bycatch init` lets the everyday commands of Bycatch run without a prompt**, in this project only, and
-  says so. `bycatch sort` is not among them, on purpose: it can put text where others read it. Do not offer
-  to allow it; the person can ask for that. If they want no command to run without a prompt, use `bycatch
+  says so. Sending an item home with `bycatch sort` is not among them, on purpose: it can put text where
+  others read it. Do not offer to allow it; the person can ask for that. If they want no command to run without a prompt, use `bycatch
   init --no-allow`.
 - **Leave to the person** what only they can do: restart Claude Code or Codex, trust the folder, and in
   Codex trust the hooks of Bycatch under `/hooks`. Until then a session shows no list. Commit the files if

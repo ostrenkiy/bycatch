@@ -386,18 +386,19 @@ func TestInstallLoop(t *testing.T) {
 	if next := strings.Join(res.Next, "\n"); !strings.Contains(next, "review the four hooks with /hooks") {
 		t.Errorf("the person is not told of the four hooks:\n%s", next)
 	}
-	// `sort` is not pre-allowed, in the settings file or in the Codex rules: sending an
-	// item can put text on GitHub, and init allows nothing that leaves the machine. The
-	// person is told so, and how to allow it for themselves.
-	if allow := strs(t, decode(t, readFile(t, dir, claudeSettingsPath)), "permissions", "allow"); containsString(allow, "Bash(bycatch sort *)") || !containsString(allow, "Bash(bycatch add *)") {
+	// Of `sort` only the forms that send nothing are pre-allowed, in the settings file and in the
+	// Codex rules: sending an item can put text on GitHub, and init allows nothing that leaves the
+	// machine. The person is told so, and how to allow it for themselves.
+	if allow := strs(t, decode(t, readFile(t, dir, claudeSettingsPath)), "permissions", "allow"); containsString(allow, "Bash(bycatch sort *)") || !containsString(allow, "Bash(bycatch add *)") ||
+		!containsString(allow, "Bash(bycatch sort)") || !containsString(allow, "Bash(bycatch sort --ask *)") {
 		t.Errorf("the allow rules: %v", allow)
 	}
-	if strings.Contains(readFile(t, dir, codexRulesPath()), `"sort"`) {
-		t.Error("the Codex rule file allows sort")
+	if s := readFile(t, dir, codexRulesPath()); strings.Contains(s, `"sort"]`) || strings.Contains(s, "--send") || !strings.Contains(s, `"sort", "--ask"]`) {
+		t.Errorf("the Codex rule file:\n%s", s)
 	}
 	told := false
 	for _, step := range res.Next {
-		if strings.HasPrefix(step, "`bycatch sort` asks before it runs") {
+		if strings.HasPrefix(step, "`bycatch sort ID --send` asks before it runs") {
 			told = strings.Contains(step, `"Bash(bycatch sort *)"`) && strings.Contains(step, "settings of your own") && !strings.Contains(step, "\n")
 		}
 	}
@@ -643,7 +644,7 @@ func TestRulesFileThroughALinkIsSkipped(t *testing.T) {
 // its report, on install and on remove, and does not say that `sort` asks.
 func TestSortRuleInSharedSettingsIsNamed(t *testing.T) {
 	const named = "this file also lets `bycatch sort` run without a prompt for everyone who opens the repository"
-	settings := `{"permissions": {"allow": ["Bash(bycatch sort *)", "Bash(bycatch sort:*)", "Bash(bycatch s*)", "Bash(bycatch sort B-3 --done)", "Bash(bycatch sort)", "Bash(bycatchx sort *)", "Bash(bycatch serve *)", "Bash(npm run test:*)"]}}` + "\n"
+	settings := `{"permissions": {"allow": ["Bash(bycatch sort *)", "Bash(bycatch sort:*)", "Bash(bycatch s*)", "Bash(bycatch sort B-3 --done)", "Bash(bycatchx sort *)", "Bash(bycatch serve *)", "Bash(npm run test:*)"]}}` + "\n"
 	dir := repo(t, map[string]string{".claude/settings.json": settings, brand.RulesFile(): rulestest.Chosen()})
 	res := install(t, Options{Root: dir})
 	a := action(t, res, claudeSettingsPath)
@@ -657,7 +658,7 @@ func TestSortRuleInSharedSettingsIsNamed(t *testing.T) {
 	}
 	// One command line that a person read, another program's rule and the rule of another
 	// command are not meant.
-	for _, not := range []string{"B-3", `"Bash(bycatch sort)"`, "bycatchx", "bycatch serve", "npm"} {
+	for _, not := range []string{"B-3", `"Bash(bycatch sort)"`, "--ask", "bycatchx", "bycatch serve", "npm"} {
 		if strings.Contains(a.Note, not) {
 			t.Errorf("the note names %s: %s", not, a.Note)
 		}

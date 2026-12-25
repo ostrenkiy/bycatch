@@ -7,6 +7,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 
@@ -278,9 +279,17 @@ func claudeEntries(allow bool, project string) entries {
 }
 
 // onLoop is the entries of a repository on the loop: the same, with its own two hooks
-// among them.
+// among them, and in Claude Code with the forms of sort that send nothing. Without those the end of
+// a turn brought up a prompt.
 func (e entries) onLoop(h Harness) entries {
 	e.hooks = loopHooks(h)
+	if h == Claude && len(e.lists) > 0 {
+		lists := make([]listEntry, 0, len(e.lists)+len(sortRules()))
+		for _, rule := range sortRules() {
+			lists = append(lists, listEntry{allowPath, rule})
+		}
+		e.lists = append(lists, e.lists...)
+	}
 	return e
 }
 
@@ -306,7 +315,8 @@ func everything() known {
 		stores = append(stores, root+"/")
 	}
 	return known{commands: commands, lists: []knownList{
-		{path: allowPath, ours: func(s string) bool { return isAllowRule(s) || isFormerAllowRule(s) }, spell: append(allowRules(), formerEntries(true).lists[0].spell...)},
+		{path: allowPath, ours: func(s string) bool { return isAllowRule(s) || isFormerAllowRule(s) || slices.Contains(sortRules(), s) },
+			spell: slices.Concat(allowRules(), sortRules(), formerEntries(true).lists[0].spell)},
 		{path: allowWritePath, ours: isStoreDir, spell: stores},
 	}}
 }
@@ -421,7 +431,7 @@ func bashPattern(rule string) (pattern string, ok bool) {
 // covers it too, and is wholeCommand's to name. A rule without a star is one command
 // line that a person read before they allowed it, and is not meant.
 //
-// init writes no rule for `sort`, because `sort --send` can put an item on GitHub: what
+// init writes no rule for `sort` as a whole, because `sort --send` can put an item on GitHub: what
 // leaves the machine unasked is for each person to allow in settings of their own. A
 // rule in the repository's shared settings allows it for everyone who opens the
 // repository, so init names it (sortNote), as it names the grants that are wider than
@@ -446,7 +456,7 @@ func allowsSort(rule string) bool {
 }
 
 // sortGrants lists the allow rules of a Claude Code settings file that let `sort` run
-// without a prompt (allowsSort).
+// without a prompt (allowsSort), other than the rules of init itself.
 func sortGrants(settings []byte) []string {
 	d, err := openJSON(settings)
 	if err != nil {
@@ -459,7 +469,7 @@ func sortGrants(settings []byte) []string {
 			continue
 		}
 		for _, item := range list.kids {
-			if item.kind == jsonString && allowsSort(item.text) {
+			if item.kind == jsonString && allowsSort(item.text) && !slices.Contains(sortRules(), item.text) {
 				grants = append(grants, item.text)
 			}
 		}

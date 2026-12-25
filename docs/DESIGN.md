@@ -1084,8 +1084,10 @@ the backlog without a prompt on every call, and they are as narrow as that purpo
 - Commands: `prime`, `add`, `claim`, `show`, `note`, `update`, `done`, `reopen`, `cancel`,
   `ask`, `answer`, `ready`, `groom`, `query`, `check`. Not `init` (rewrites project configuration),
   `serve` (opens a port), `digest` (`--push` sends data off the machine), `export` or
-  `sort` (`--send` can put an item on GitHub): those are a person's actions and keep
-  prompting, unless a person allows one in settings of their own.
+  `sort` as a whole: those are a person's actions and keep prompting, unless a person allows one in settings of their own.
+- Of `sort`, on the loop only: the forms that send nothing: the bare list, `--help`, and what begins with `--show`,
+  `--ask`, `--done` or `--drop`, each of which is refused beside `--send`. Without them the question at the end of a turn
+  brought up a prompt. `--send` keeps prompting: it can put an item where others read it.
 - Files: only `<data dir>/<project>`, never the data directory as a whole, so a sandboxed
   command in one repository cannot touch another repository's backlog. The entries name
   the two default data directories; a store moved by `BYCATCH_DATA_DIR` gets a note saying so.
