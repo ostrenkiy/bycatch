@@ -7,10 +7,10 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/ostrenkiy/tq/internal/api"
-	"github.com/ostrenkiy/tq/internal/brand"
-	"github.com/ostrenkiy/tq/internal/loop"
-	"github.com/ostrenkiy/tq/internal/project"
+	"github.com/ostrenkiy/bycatch/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/brand"
+	"github.com/ostrenkiy/bycatch/internal/loop"
+	"github.com/ostrenkiy/bycatch/internal/project"
 )
 
 // belowShown is how many repositories below the session's directory a session-start names.
@@ -82,7 +82,7 @@ func hookSeveral(ctx context.Context, c *Context, below []*project.Config, event
 			left := hookLeftovers(ctx, c, cfg, event, harness, in)
 			on, one.State, err = left.on, left.state, left.err
 			if left.state != nil {
-				rows = append(rows, belowName(cfg)+"  "+strings.TrimPrefix(loopHeader(*left.state), brand.Name+" leftovers · "))
+				rows = append(rows, belowName(cfg)+"  "+strings.TrimPrefix(loopHeader(*left.state), brand.Title+" leftovers · "))
 			}
 		}
 		if err != nil {
@@ -114,7 +114,7 @@ func hookSeveral(ctx context.Context, c *Context, below []*project.Config, event
 		if n := len(rows) - belowShown; n > 0 {
 			rows, more = rows[:belowShown], fmt.Sprintf("  +%d more\n", n)
 		}
-		hookPrint(c, "Repositories below this directory that use "+brand.Name+", with their leftovers:\n"+
+		hookPrint(c, "Repositories below this directory that use "+brand.Title+", with their leftovers:\n"+
 			"  "+strings.Join(rows, "\n  ")+"\n"+more+
 			facts(brand.Name+" commands run in one of them", brand.Cmd("prime")+" there lists its leftovers")+"\n")
 	}

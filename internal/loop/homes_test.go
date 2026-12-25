@@ -5,13 +5,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ostrenkiy/tq/internal/api"
-	"github.com/ostrenkiy/tq/internal/brand"
-	"github.com/ostrenkiy/tq/internal/buffer"
-	"github.com/ostrenkiy/tq/internal/home"
-	"github.com/ostrenkiy/tq/internal/home/github"
-	"github.com/ostrenkiy/tq/internal/home/markdown"
-	"github.com/ostrenkiy/tq/internal/rules"
+	"github.com/ostrenkiy/bycatch/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/brand"
+	"github.com/ostrenkiy/bycatch/internal/buffer"
+	"github.com/ostrenkiy/bycatch/internal/home"
+	"github.com/ostrenkiy/bycatch/internal/home/github"
+	"github.com/ostrenkiy/bycatch/internal/home/markdown"
+	"github.com/ostrenkiy/bycatch/internal/rules"
 )
 
 func (w *world) use(text string) {
@@ -138,7 +138,7 @@ func TestStopRaisesAMissingHomeOnce(t *testing.T) {
 }
 
 // Where the two ways of not losing an item meet (keep.go). What the agent puts into a home
-// itself is kept for 14 days, since tq knows only the address: it never comes back by itself,
+// itself is kept for 14 days, since Bycatch knows only the address: it never comes back by itself,
 // and a person or a session can take it back, whole.
 func TestAnItemInAHomeOfTheAgentsKeepsItsCopy(t *testing.T) {
 	n := newNet(t)

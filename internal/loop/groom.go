@@ -7,10 +7,10 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/ostrenkiy/tq/internal/api"
-	"github.com/ostrenkiy/tq/internal/brand"
-	"github.com/ostrenkiy/tq/internal/home"
-	"github.com/ostrenkiy/tq/internal/rules"
+	"github.com/ostrenkiy/bycatch/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/brand"
+	"github.com/ostrenkiy/bycatch/internal/home"
+	"github.com/ostrenkiy/bycatch/internal/rules"
 )
 
 // Grooming is judgment, and the person's own agent does it. That every item is accounted for is
@@ -41,7 +41,7 @@ type Groomed struct {
 	Why    string `json:"why"` // needed for all but stays
 }
 
-// Held is what the homes hold, as far as tq can read them.
+// Held is what the homes hold, as far as Bycatch can read them.
 type Held struct {
 	Items  []Groomed `json:"items"`
 	Unseen []string  `json:"unseen"` // places that were not read, or not to the end
@@ -185,9 +185,9 @@ func (l *Loop) Held(ctx context.Context, only ...string) (Held, error) {
 
 // Counted is how the results hold up against what the homes hold.
 type Counted struct {
-	Held     int            `json:"held"`     // items that tq read
+	Held     int            `json:"held"`     // items that Bycatch read
 	Results  map[string]int `json:"results"`  // items by result
-	Own      int            `json:"own"`      // items from places that tq did not read: only the agent counted them
+	Own      int            `json:"own"`      // items from places that Bycatch did not read: only the agent counted them
 	Problems []string       `json:"problems"` // empty when the numbers add up
 	Unseen   []string       `json:"unseen"`
 	Only     []string       `json:"only,omitempty"`

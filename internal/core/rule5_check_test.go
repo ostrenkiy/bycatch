@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ostrenkiy/tq/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/api"
 )
 
 // Rule 5: a parent's completion check is refused for a session that did any of its

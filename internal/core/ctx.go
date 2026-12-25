@@ -7,8 +7,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ostrenkiy/tq/internal/api"
-	"github.com/ostrenkiy/tq/internal/store"
+	"github.com/ostrenkiy/bycatch/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/store"
 )
 
 // opCtx is what one operation works with: who is calling, what time it is, and the

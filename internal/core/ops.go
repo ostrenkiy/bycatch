@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"io"
 
-	"github.com/ostrenkiy/tq/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/api"
 )
 
 // ops is the table of operations: one line per operation, naming its kind and the

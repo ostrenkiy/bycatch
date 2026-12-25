@@ -6,9 +6,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ostrenkiy/tq/internal/api"
-	"github.com/ostrenkiy/tq/internal/brand"
-	"github.com/ostrenkiy/tq/internal/buffer"
+	"github.com/ostrenkiy/bycatch/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/brand"
+	"github.com/ostrenkiy/bycatch/internal/buffer"
 )
 
 // Caller is a line to one project on a server. *client.HTTP is one.
@@ -31,7 +31,7 @@ func (r *remote) call(ctx context.Context, op string, args any) (Reply, error) {
 		if e := api.AsError(err); e.Code == api.CodeUsage && strings.Contains(e.Message, "has no operation") {
 			// Every server says this of what it does not know.
 			return Reply{}, api.Errorf(api.CodeConflict, "the server is too old for the inbox of leftovers, and nothing was done").
-				Hint("whoever runs the server has to update %s there", brand.Name)
+				Hint("whoever runs the server has to update %s there", brand.Title)
 		}
 		return Reply{}, err
 	}

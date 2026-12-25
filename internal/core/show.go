@@ -1,7 +1,7 @@
 package core
 
 import (
-	"github.com/ostrenkiy/tq/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/api"
 )
 
 // showNames tells Dispatch which task show names, so that a holder's claim is renewed

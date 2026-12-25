@@ -1,9 +1,9 @@
-# tq — build and verification targets. Everything here runs offline once modules are cached.
+# Bycatch — build and verification targets. Everything here runs offline once modules are cached.
 
-BIN      := bin/tq
-PKG      := ./cmd/tq
+BIN      := bin/bycatch
+PKG      := ./cmd/bycatch
 VERSION  ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
-LDFLAGS  := -s -w -X github.com/ostrenkiy/tq/internal/cli.Version=$(VERSION)
+LDFLAGS  := -s -w -X github.com/ostrenkiy/bycatch/internal/cli.Version=$(VERSION)
 GOFLAGS  := -trimpath
 export CGO_ENABLED := 0
 
@@ -35,8 +35,8 @@ test: vet fmt unit scenario  ## everything except the benchmark
 cross:            ## one static binary per target, no CGO
 	@for t in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64; do \
 	  os=$${t%/*}; arch=$${t#*/}; ext=; [ "$$os" = windows ] && ext=.exe; \
-	  GOOS=$$os GOARCH=$$arch go build $(GOFLAGS) -ldflags '$(LDFLAGS)' -o dist/tq-$$os-$$arch$$ext $(PKG) \
-	    && echo "built dist/tq-$$os-$$arch$$ext" || exit 1; \
+	  GOOS=$$os GOARCH=$$arch go build $(GOFLAGS) -ldflags '$(LDFLAGS)' -o dist/bycatch-$$os-$$arch$$ext $(PKG) \
+	    && echo "built dist/bycatch-$$os-$$arch$$ext" || exit 1; \
 	done
 
 plugin:           ## regenerate the installable Claude Code plugin tree from the embedded templates

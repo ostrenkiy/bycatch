@@ -1,6 +1,6 @@
 package homes
 
-import "github.com/ostrenkiy/tq/internal/home"
+import "github.com/ostrenkiy/bycatch/internal/home"
 
 // What a home offers, by the questions of DESIGN section 11, "What makes a home fit".
 
@@ -32,7 +32,7 @@ type Offer struct {
 	Reaches  Reader
 	Branches bool        // every branch has a copy of its own, which changes and is reviewed with the code
 	OpenTo   string      // who can read it
-	Safe     home.Safety // by its nature; of what the agent puts there itself, tq knows only the address
+	Safe     home.Safety // by its nature; of what the agent puts there itself, Bycatch knows only the address
 	Together bool        // two branches or people can add at the same moment without a conflict
 	Asks     string      // what a program can ask it later
 }

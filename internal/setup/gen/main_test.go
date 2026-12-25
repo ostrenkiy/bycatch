@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ostrenkiy/tq/internal/setup"
+	"github.com/ostrenkiy/bycatch/internal/setup"
 )
 
 // The generator writes what setup.PluginFiles returns, says what it did, changes nothing

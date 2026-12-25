@@ -9,9 +9,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ostrenkiy/tq/internal/api"
-	"github.com/ostrenkiy/tq/internal/brand"
-	"github.com/ostrenkiy/tq/internal/project"
+	"github.com/ostrenkiy/bycatch/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/brand"
+	"github.com/ostrenkiy/bycatch/internal/project"
 )
 
 // From the security review of the merged product.
@@ -71,7 +71,7 @@ func TestReviewSecInitNamesTheOwnersBeforeItJoins(t *testing.T) {
 
 // The candidates error of add names the outcome of a done match and the reason of a
 // canceled one inside its hints: `T-2 is done ("OUTCOME"); if the problem is back:
-// tq reopen ...`. The outcome and the reason were written by another session. Like the
+// bycatch reopen ...`. The outcome and the reason were written by another session. Like the
 // titles in the same hints they stand in quotes, with their own quotes escaped, so an
 // outcome cannot close the parenthesis and go on in the voice of the tool, with a
 // command of its own, in a hint an agent is meant to follow.

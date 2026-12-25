@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ostrenkiy/tq/internal/api"
-	"github.com/ostrenkiy/tq/internal/store"
+	"github.com/ostrenkiy/bycatch/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/store"
 )
 
 // The ranker that finds duplicates and lessons reads the two full-text tables and the

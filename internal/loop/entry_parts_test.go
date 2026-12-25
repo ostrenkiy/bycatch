@@ -4,7 +4,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/ostrenkiy/tq/internal/rules"
+	"github.com/ostrenkiy/bycatch/internal/rules"
 )
 
 // Issue 82: Codex made entries through a connector before it had asked what goes into one, and

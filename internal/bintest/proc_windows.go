@@ -1,6 +1,6 @@
 //go:build windows
 
-package tqtest
+package bintest
 
 import (
 	"errors"

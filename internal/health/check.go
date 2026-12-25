@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ostrenkiy/tq/internal/rank"
+	"github.com/ostrenkiy/bycatch/internal/rank"
 )
 
 // The kinds of finding, in the order they are listed.

@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/ostrenkiy/tq/internal/brand"
+	"github.com/ostrenkiy/bycatch/internal/brand"
 )
 
 // AGENTS.md belongs to the repository's people. init keeps one block in it, between two
@@ -115,6 +115,9 @@ func fenceOf(text string) (char byte, run int, opens, shuts bool) {
 	return char, run, char == '~' || !strings.Contains(rest, "`"), rest == ""
 }
 
+// The markers of the former name count as well, so that its block is found and gives way to
+// the one of today.
+
 // findBlocks returns every block in s, in order.
 func findBlocks(s string) ([]span, error) {
 	blocks, _, err := scanBlocks(s)
@@ -149,7 +152,7 @@ func scanBlocks(s string) (blocks []span, fence int, err error) {
 			// The rest of the file is code. A marker line in it is one that would be a
 			// marker anywhere else.
 			for _, rest := range lines[i+1:] {
-				if !rest.deep && (rest.text == begin || rest.text == end) {
+				if !rest.deep && (rest.text == begin || rest.text == end || rest.text == brand.FormerMarkerBegin() || rest.text == brand.FormerMarkerEnd()) {
 					return nil, i + 1, &openFence{line: i + 1, markers: true}
 				}
 			}
@@ -163,12 +166,12 @@ func scanBlocks(s string) (blocks []span, fence int, err error) {
 			continue
 		}
 		switch l.text {
-		case begin:
+		case begin, brand.FormerMarkerBegin():
 			if open >= 0 {
 				return nil, 0, errMarkers
 			}
 			open = l.start
-		case end:
+		case end, brand.FormerMarkerEnd():
 			if open < 0 {
 				return nil, 0, errMarkers
 			}

@@ -18,10 +18,10 @@ import (
 
 	_ "modernc.org/sqlite"
 
-	"github.com/ostrenkiy/tq/internal/api"
-	"github.com/ostrenkiy/tq/internal/buffer"
-	"github.com/ostrenkiy/tq/internal/buffer/buffertest"
-	"github.com/ostrenkiy/tq/internal/store"
+	"github.com/ostrenkiy/bycatch/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/buffer"
+	"github.com/ostrenkiy/bycatch/internal/buffer/buffertest"
+	"github.com/ostrenkiy/bycatch/internal/store"
 )
 
 // newPath is where a test keeps its buffer: in a project directory that does not exist

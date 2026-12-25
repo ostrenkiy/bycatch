@@ -3,7 +3,7 @@ package core
 import (
 	"sort"
 
-	"github.com/ostrenkiy/tq/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/api"
 )
 
 // This file loads rows in the shapes api.go defines. Every operation, also the ones

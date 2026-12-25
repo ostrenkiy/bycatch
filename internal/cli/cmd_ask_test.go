@@ -3,7 +3,7 @@ package cli
 import (
 	"testing"
 
-	"github.com/ostrenkiy/tq/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/api"
 )
 
 // askQuestion is the question an ask answers with.

@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ostrenkiy/tq/internal/api"
-	"github.com/ostrenkiy/tq/internal/rank"
+	"github.com/ostrenkiy/bycatch/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/rank"
 )
 
 // What the core gives the ranker and what it does with the answer, beyond the cases of
@@ -134,7 +134,7 @@ func TestRule8WhenTheRankerFails(t *testing.T) {
 		!contains(e.Message, "fts5: syntax error") || !isOneLine(e.Message) {
 		t.Errorf("error %s %q", e.Code, e.Message)
 	}
-	if len(e.Hints) != 3 || !contains(e.Hints[0], "tq query") || !contains(e.Hints[1], "--new") || !contains(e.Hints[2], "report this message") {
+	if len(e.Hints) != 3 || !contains(e.Hints[0], "bycatch query") || !contains(e.Hints[1], "--new") || !contains(e.Hints[2], "report this message") {
 		t.Errorf("hints %q", e.Hints)
 	}
 	if after := w.snapshot(); after != before {

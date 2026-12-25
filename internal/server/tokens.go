@@ -14,8 +14,8 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/ostrenkiy/tq/internal/api"
-	"github.com/ostrenkiy/tq/internal/project"
+	"github.com/ostrenkiy/bycatch/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/project"
 )
 
 // Key is a bearer token that a server accepts, and what it stands for.

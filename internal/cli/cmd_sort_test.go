@@ -7,17 +7,17 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ostrenkiy/tq/internal/api"
-	"github.com/ostrenkiy/tq/internal/brand"
-	"github.com/ostrenkiy/tq/internal/buffer"
-	"github.com/ostrenkiy/tq/internal/home"
-	"github.com/ostrenkiy/tq/internal/home/github"
-	"github.com/ostrenkiy/tq/internal/home/markdown"
-	"github.com/ostrenkiy/tq/internal/loop"
-	"github.com/ostrenkiy/tq/internal/project"
-	"github.com/ostrenkiy/tq/internal/rules"
-	"github.com/ostrenkiy/tq/internal/rules/rulestest"
-	"github.com/ostrenkiy/tq/internal/setup"
+	"github.com/ostrenkiy/bycatch/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/brand"
+	"github.com/ostrenkiy/bycatch/internal/buffer"
+	"github.com/ostrenkiy/bycatch/internal/home"
+	"github.com/ostrenkiy/bycatch/internal/home/github"
+	"github.com/ostrenkiy/bycatch/internal/home/markdown"
+	"github.com/ostrenkiy/bycatch/internal/loop"
+	"github.com/ostrenkiy/bycatch/internal/project"
+	"github.com/ostrenkiy/bycatch/internal/rules"
+	"github.com/ostrenkiy/bycatch/internal/rules/rulestest"
+	"github.com/ostrenkiy/bycatch/internal/setup"
 )
 
 // sortCLI is a repository on the loop.
@@ -214,7 +214,7 @@ func TestABrokenRulesFileStopsAdd(t *testing.T) {
 
 func TestSortListsTheBuffer(t *testing.T) {
 	x := sortCLI(t)
-	if out := sortOK(t, x, "sort"); out != brand.Name+" leftovers · 0 unsorted · 0 waiting for a person\nthe buffer is empty\n" {
+	if out := sortOK(t, x, "sort"); out != brand.Title+" leftovers · 0 unsorted · 0 waiting for a person\nthe buffer is empty\n" {
 		t.Errorf("an empty buffer:\n%s", out)
 	}
 	if _, err := os.Stat(sortBufferFile(x)); !os.IsNotExist(err) {
@@ -226,7 +226,7 @@ func TestSortListsTheBuffer(t *testing.T) {
 	x.Now = testNow.Add(4 * 24 * time.Hour)
 	sortOK(t, x, "add", "Run the linter before a commit", "--why", "CI caught three\nformat slips this week", "--kind", "rule")
 
-	want := brand.Name + ` leftovers · 2 unsorted, 1 past the limit of 3d · 1 waiting for a person
+	want := brand.Title + ` leftovers · 2 unsorted, 1 past the limit of 3d · 1 waiting for a person
 unsorted
   B-1  4d  no kind yet  "Fix the flaky login test"  past the limit of 3d
       why: it fails about one run in ten
@@ -368,7 +368,7 @@ func TestSortSendToAHomeOutOfReach(t *testing.T) {
 	}
 }
 
-// Scenario 9: a kind with no adapter. "tq writes nothing itself. The agent adds the rule
+// Scenario 9: a kind with no adapter. "Bycatch writes nothing itself. The agent adds the rule
 // to the instruction file and records the path, and the item leaves the buffer with
 // that pointer."
 func TestSortPlaced(t *testing.T) {
@@ -455,7 +455,7 @@ func sortEndTurn(t *testing.T, x *testCLI) string {
 	return out
 }
 
-// Issue 15: "tq sort B-1 --drop and --done work on a question that nobody has answered",
+// Issue 15: "bycatch sort B-1 --drop and --done work on a question that nobody has answered",
 // "--send --kind decision --owner NAME files the open question as a decision", "and --kind idea
 // ends the waiting, after which --drop works". An agent gets exit 5 for each, and is told how
 // to pass a person's word on. To a person each does what it says.
@@ -663,7 +663,7 @@ func TestInitLoopPutsARepositoryOnTheLoop(t *testing.T) {
 	sortFails(t, x, api.ExitUsage, "--loop means nothing with --remove", "init", "--remove", "--loop")
 }
 
-// A detail under a larger item that tq has no way to reach: the agent writes the line and
+// A detail under a larger item that Bycatch has no way to reach: the agent writes the line and
 // records where. What was dropped is listed, and comes back (issue 40).
 func TestSortDetailsAndDropped(t *testing.T) {
 	x := sortCLI(t)

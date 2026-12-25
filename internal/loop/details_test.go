@@ -6,11 +6,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ostrenkiy/tq/internal/api"
-	"github.com/ostrenkiy/tq/internal/buffer"
-	"github.com/ostrenkiy/tq/internal/home"
-	"github.com/ostrenkiy/tq/internal/home/hometest"
-	"github.com/ostrenkiy/tq/internal/rules"
+	"github.com/ostrenkiy/bycatch/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/buffer"
+	"github.com/ostrenkiy/bycatch/internal/home"
+	"github.com/ostrenkiy/bycatch/internal/home/hometest"
+	"github.com/ostrenkiy/bycatch/internal/rules"
 )
 
 // quietHome is a home with a place for details, which holds whatever starts with "item".

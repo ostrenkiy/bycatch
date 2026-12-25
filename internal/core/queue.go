@@ -3,7 +3,7 @@ package core
 import (
 	"sort"
 
-	"github.com/ostrenkiy/tq/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/api"
 )
 
 // The ready queue and what it costs. The views are the definition of derived state, but

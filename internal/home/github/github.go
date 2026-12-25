@@ -21,7 +21,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ostrenkiy/tq/internal/home"
+	"github.com/ostrenkiy/bycatch/internal/home"
 )
 
 // DefaultTimeout is how long a send waits for `gh` (Home.Timeout).

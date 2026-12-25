@@ -10,11 +10,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ostrenkiy/tq/internal/api"
-	"github.com/ostrenkiy/tq/internal/brand"
-	"github.com/ostrenkiy/tq/internal/project"
-	"github.com/ostrenkiy/tq/internal/rules"
-	"github.com/ostrenkiy/tq/internal/rules/rulestest"
+	"github.com/ostrenkiy/bycatch/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/brand"
+	"github.com/ostrenkiy/bycatch/internal/project"
+	"github.com/ostrenkiy/bycatch/internal/rules"
+	"github.com/ostrenkiy/bycatch/internal/rules/rulestest"
 )
 
 // A cloud thread starts in the folder that its repositories were cloned into, so the
@@ -111,7 +111,7 @@ func TestHooksAboveSeveralRepositories(t *testing.T) {
 	}
 	b.note(t, site, "Keep the old page")
 
-	want := "Repositories below this directory that use " + brand.Name + ", with their leftovers:\n" +
+	want := "Repositories below this directory that use " + brand.Title + ", with their leftovers:\n" +
 		"  shop  2 unsorted · 0 waiting for a person\n" +
 		"  site  1 unsorted · 0 waiting for a person\n" +
 		brand.Name + " commands run in one of them · " + brand.Cmd("prime") + " there lists its leftovers\n"

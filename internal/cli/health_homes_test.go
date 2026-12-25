@@ -7,11 +7,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ostrenkiy/tq/internal/api"
-	"github.com/ostrenkiy/tq/internal/brand"
-	"github.com/ostrenkiy/tq/internal/health"
-	"github.com/ostrenkiy/tq/internal/home"
-	"github.com/ostrenkiy/tq/internal/rules"
+	"github.com/ostrenkiy/bycatch/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/brand"
+	"github.com/ostrenkiy/bycatch/internal/health"
+	"github.com/ostrenkiy/bycatch/internal/home"
+	"github.com/ostrenkiy/bycatch/internal/rules"
 )
 
 // healthOnLoop is a repository on the loop, with its project file and the rules file as given.
@@ -44,7 +44,7 @@ func healthWrite(t *testing.T, x *testCLI, name, text string) {
 var billTold = home.Told{Entry: home.Entry{Title: "Pay the bill", Pointer: "https://example.com/issues/1"},
 	Text: "The bill of the last quarter is due on Monday, says Bo.\n\n**Done when**\n\nthe bill is paid", Updated: time.Date(2026, 1, 2, 0, 0, 0, 0, time.UTC)}
 
-// Issue 22: "On the loop `tq health` no longer reports on an empty tracker as if all were well",
+// Issue 22: "On the loop `bycatch health` no longer reports on an empty tracker as if all were well",
 // and "Without being asked it makes no network call, and a test holds that."
 func TestHealthAsksATrackerOnlyWhenAsked(t *testing.T) {
 	x := healthOnLoop(t)
@@ -91,7 +91,7 @@ func TestHealthReadsTheFileOfTheTasks(t *testing.T) {
 	}
 }
 
-// "Where the tasks are in a home tq cannot read, it says so and gives no score."
+// "Where the tasks are in a home Bycatch cannot read, it says so and gives no score."
 func TestHealthGivesNoScoreForWhatItCannotRead(t *testing.T) {
 	for says, home := range map[string]rules.Choice{
 		"--from": {Kind: "task", Home: rules.HomeAgent, Value: "Linear, team Web"},

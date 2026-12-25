@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ostrenkiy/tq/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/api"
 )
 
 // within fails the test when f takes longer than a read of an ordinary file ever would:
@@ -35,7 +35,7 @@ func within(t *testing.T, f func()) {
 // followed. A removal has nothing to take out of such a thing, so it says what stands
 // there and goes on.
 func TestThingsThatAreNotFiles(t *testing.T) {
-	for _, p := range []string{".tq.toml", "AGENTS.md", ".claude/settings.json", ".codex/rules/tq.rules"} {
+	for _, p := range []string{".bycatch.toml", "AGENTS.md", ".claude/settings.json", ".codex/rules/bycatch.rules"} {
 		t.Run("at "+p, func(t *testing.T) {
 			dir := repo(t, map[string]string{"README.md": "hello\n"})
 			write(t, dir, filepath.Dir(p)+"/keep", "", 0o644)

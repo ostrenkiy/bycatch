@@ -12,7 +12,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ostrenkiy/tq/internal/store"
+	"github.com/ostrenkiy/bycatch/internal/store"
 )
 
 // addAlias folds a report into a stored task the way core does: an alias tag with the

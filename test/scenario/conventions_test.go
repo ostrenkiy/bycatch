@@ -38,15 +38,15 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/ostrenkiy/tq/internal/api"
-	"github.com/ostrenkiy/tq/internal/brand"
-	"github.com/ostrenkiy/tq/internal/health"
-	"github.com/ostrenkiy/tq/internal/project"
-	"github.com/ostrenkiy/tq/internal/tqtest"
+	"github.com/ostrenkiy/bycatch/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/bintest"
+	"github.com/ostrenkiy/bycatch/internal/brand"
+	"github.com/ostrenkiy/bycatch/internal/health"
+	"github.com/ostrenkiy/bycatch/internal/project"
 )
 
 // convModes are the two ways a command reaches the backlog. A convention holds in both.
-var convModes = []tqtest.Mode{tqtest.Local, tqtest.Served}
+var convModes = []bintest.Mode{bintest.Local, bintest.Served}
 
 // ---------------------------------------------------------------------------------------
 // The stage: one fresh backlog and the callers that use it
@@ -56,14 +56,14 @@ var convModes = []tqtest.Mode{tqtest.Local, tqtest.Served}
 // on: two agent sessions in two harnesses, and a person.
 type convStage struct {
 	t   *testing.T
-	w   *tqtest.World
-	a   *tqtest.Actor // an agent session in Claude Code
-	b   *tqtest.Actor // another agent session, in Codex
-	ana *tqtest.Actor // a person at a terminal
+	w   *bintest.World
+	a   *bintest.Actor // an agent session in Claude Code
+	b   *bintest.Actor // another agent session, in Codex
+	ana *bintest.Actor // a person at a terminal
 }
 
 // convNewStage sets the stage in a world. The world has to belong to t.
-func convNewStage(t *testing.T, w *tqtest.World) *convStage {
+func convNewStage(t *testing.T, w *bintest.World) *convStage {
 	t.Helper()
 	return &convStage{
 		t:   t,
@@ -75,25 +75,25 @@ func convNewStage(t *testing.T, w *tqtest.World) *convStage {
 }
 
 // ok runs a command that sets the scene and therefore has to succeed.
-func (s *convStage) ok(by *tqtest.Actor, args ...string) tqtest.Result {
+func (s *convStage) ok(by *bintest.Actor, args ...string) bintest.Result {
 	s.t.Helper()
 	return by.Run(args...).OK()
 }
 
 // task files a task that can be handed out and returns its id. Scenes file with --new:
 // whether two titles look alike is the ranker's business and no part of what they show.
-func (s *convStage) task(by *tqtest.Actor, title string, more ...string) string {
+func (s *convStage) task(by *bintest.Actor, title string, more ...string) string {
 	s.t.Helper()
 	return s.file(by, append([]string{title, "--done-when", "the change is merged and its test passes"}, more...)...)
 }
 
 // idea files a task without done-when: filed, but never handed out.
-func (s *convStage) idea(by *tqtest.Actor, title string) string {
+func (s *convStage) idea(by *bintest.Actor, title string) string {
 	s.t.Helper()
 	return s.file(by, title)
 }
 
-func (s *convStage) file(by *tqtest.Actor, args ...string) string {
+func (s *convStage) file(by *bintest.Actor, args ...string) string {
 	s.t.Helper()
 	var res api.AddResult
 	by.JSON(&res, append(append([]string{"add"}, args...), "--new")...).OK()
@@ -104,7 +104,7 @@ func (s *convStage) file(by *tqtest.Actor, args ...string) string {
 }
 
 // finished files a task and closes it with the given outcome.
-func (s *convStage) finished(by *tqtest.Actor, title, outcome string) string {
+func (s *convStage) finished(by *bintest.Actor, title, outcome string) string {
 	s.t.Helper()
 	id := s.task(by, title)
 	s.ok(by, "done", id, "--outcome", outcome, "--evidence", "the suite passes on main")
@@ -112,7 +112,7 @@ func (s *convStage) finished(by *tqtest.Actor, title, outcome string) string {
 }
 
 // asked raises a question and returns its id.
-func (s *convStage) asked(by *tqtest.Actor, args ...string) string {
+func (s *convStage) asked(by *bintest.Actor, args ...string) string {
 	s.t.Helper()
 	var res api.AskResult
 	by.JSON(&res, append([]string{"ask"}, args...)...).OK()
@@ -129,7 +129,7 @@ func (s *convStage) stuck(title string) (task, question string) {
 	s.t.Helper()
 	task = s.task(s.a, title)
 	var last api.UpdateResult
-	for _, who := range []*tqtest.Actor{s.a, s.b, s.a} {
+	for _, who := range []*bintest.Actor{s.a, s.b, s.a} {
 		s.ok(who, "claim", task)
 		last = api.UpdateResult{}
 		who.JSON(&last, "update", task, "--release").OK()
@@ -141,7 +141,7 @@ func (s *convStage) stuck(title string) (task, question string) {
 }
 
 // outside returns a caller whose directory belongs to no repository with a backlog.
-func (s *convStage) outside() *tqtest.Actor {
+func (s *convStage) outside() *bintest.Actor {
 	s.t.Helper()
 	lost := s.w.Actor("claude-code", "agent", "sess-lost")
 	if err := os.Remove(filepath.Join(lost.Dir, brand.ProjectFile())); err != nil {
@@ -152,12 +152,12 @@ func (s *convStage) outside() *tqtest.Actor {
 
 // convCall is one command line and who runs it.
 type convCall struct {
-	who   *tqtest.Actor
+	who   *bintest.Actor
 	args  []string
 	stdin string
 }
 
-func convBy(who *tqtest.Actor, args ...string) convCall { return convCall{who: who, args: args} }
+func convBy(who *bintest.Actor, args ...string) convCall { return convCall{who: who, args: args} }
 
 // line shows the call the way it would be typed.
 func (c convCall) line() string { return convLine(c.args) }
@@ -173,7 +173,7 @@ func convLine(args []string) string {
 	return brand.Cmd(shown...)
 }
 
-func convDump(r tqtest.Result) string {
+func convDump(r bintest.Result) string {
 	return fmt.Sprintf("exit %d\n--- stdout\n%s--- stderr\n%s", r.Code, r.Stdout, r.Stderr)
 }
 
@@ -185,7 +185,7 @@ func convDump(r tqtest.Result) string {
 // one for the whole run, so the text is fetched once.
 var convHelps sync.Map
 
-func convHelp(t testing.TB, a *tqtest.Actor, command string) string {
+func convHelp(t testing.TB, a *bintest.Actor, command string) string {
 	t.Helper()
 	if text, ok := convHelps.Load(command); ok {
 		return text.(string)
@@ -207,7 +207,7 @@ func convHelp(t testing.TB, a *tqtest.Actor, command string) string {
 var convCommandLine = regexp.MustCompile(`^  ([a-z][a-z0-9-]*) {2,}\S`)
 
 // convCommands is the list of commands as the binary's own root help gives it.
-func convCommands(t testing.TB, a *tqtest.Actor) []string {
+func convCommands(t testing.TB, a *bintest.Actor) []string {
 	t.Helper()
 	root := convHelp(t, a, "")
 	var names []string
@@ -311,11 +311,11 @@ func convDesignTable(t *testing.T) []convDesignRow {
 }
 
 // TestConvCommandsAreTheDesignTable compares what the binary offers with what the design
-// promises. DESIGN section 7: "Syntax: `tq <command> [arguments] [flags]`, flags
+// promises. DESIGN section 7: "Syntax: `bycatch <command> [arguments] [flags]`, flags
 // anywhere. Every command takes `--json` and `--help`", followed by the table of commands
 // with their arguments and flags.
 func TestConvCommandsAreTheDesignTable(t *testing.T) {
-	w := tqtest.NewWorld(t, tqtest.Local)
+	w := bintest.NewWorld(t, bintest.Local)
 	a := w.Actor("claude-code", "agent", "sess-a")
 
 	listed := convCommands(t, a)
@@ -354,7 +354,7 @@ func TestConvCommandsAreTheDesignTable(t *testing.T) {
 // TestConvHelpFitsOneScreen: SPEC "Done when" 7, "Every command has `--help` that fits
 // one screen"; DESIGN section 7, "`--help` for every command fits 24 lines of 80 columns".
 func TestConvHelpFitsOneScreen(t *testing.T) {
-	w := tqtest.NewWorld(t, tqtest.Local)
+	w := bintest.NewWorld(t, bintest.Local)
 	a := w.Actor("claude-code", "agent", "sess-a")
 
 	for _, name := range append([]string{""}, convCommands(t, a)...) {
@@ -488,7 +488,7 @@ func convFails(t *testing.T, c convCall, class api.Code) *api.Error {
 // convCandidatesText checks the one error that has a text shape of its own, because its
 // body is the list of likely matches. SPEC scenario 2 and DESIGN section 7 show it:
 //
-//	$ tq add "Login test fails randomly"                       (exit 4, on stderr)
+//	$ bycatch add "Login test fails randomly"                       (exit 4, on stderr)
 //	? likely match, nothing created yet
 //	  T-41 open "Fix flaky login test"
 //	       filed 2h ago by claude-code, session a3f2
@@ -521,7 +521,7 @@ func convCandidatesText(t *testing.T, c convCall, e *api.Error, stderr string) {
 
 // convMention is a command that a hint names.
 type convMention struct {
-	command string   // the command; empty for the program by itself, as in "tq --help"
+	command string   // the command; empty for the program by itself, as in "bycatch --help"
 	args    []string // what is written after it, as a shell would hand it over
 	flags   []string // the --flags among args
 	// runnable says the hint writes a whole command line here, ready to be run as it
@@ -622,7 +622,7 @@ func (w convWord) plain() bool { return !w.flag() && !w.blank() && !w.value() }
 //
 // The command line is runnable as written when it is complete: it has no blank to fill
 // in (NAME, "..."), its end is certain, and it has arguments or is all there is to the
-// hint. "tq ready lists the ready tasks" names a command; "tq show T-41" is one to run.
+// hint. "bycatch ready lists the ready tasks" names a command; "bycatch show T-41" is one to run.
 func convReadHint(hint string, commands []string) convReading {
 	var out convReading
 	inLine := map[string]bool{}
@@ -655,7 +655,7 @@ func convReadHint(hint string, commands []string) convReading {
 			continue
 		}
 		if !slices.Contains(commands, head.text) {
-			// No command. In a sentence that is fine ("a bug in tq to report"). It is a
+			// No command. In a sentence that is fine ("a bug in Bycatch to report"). It is a
 			// mistake where the word stands as a command: between ticks, alone in the
 			// hint, or with an argument after it.
 			standsAsCommand := ticked || (at == 0 && len(words) == 0) || (len(words) > 0 && !words[0].plain())
@@ -1184,7 +1184,7 @@ var convRows = []convRow{
 // on stderr.
 func TestConvEveryCommandHasJSON(t *testing.T) {
 	// Which commands there are is the binary's to say. Each has a row, or a test of its own.
-	listing := tqtest.NewWorld(t, tqtest.Local)
+	listing := bintest.NewWorld(t, bintest.Local)
 	listed := convCommands(t, listing.Actor("claude-code", "agent", "sess-a"))
 	for _, name := range listed {
 		if convElsewhere[name] == "" && !slices.ContainsFunc(convRows, func(r convRow) bool { return r.command == name }) {
@@ -1200,7 +1200,7 @@ func TestConvEveryCommandHasJSON(t *testing.T) {
 					if !slices.Contains(listed, row.command) {
 						t.Fatalf("the root help does not list %q", row.command)
 					}
-					s := convNewStage(t, tqtest.NewWorld(t, mode))
+					s := convNewStage(t, bintest.NewWorld(t, mode))
 					p := row.scene(s)
 
 					r := p.ok.who.RunStdin(p.ok.stdin, append(slices.Clone(p.ok.args), "--json")...)
@@ -1234,15 +1234,15 @@ func TestConvServeSaysWhereItListens(t *testing.T) {
 		}
 	}
 	clock := filepath.Join(root, "clock")
-	if err := os.WriteFile(clock, []byte(fmt.Sprintf("%d\n", tqtest.Start.Unix())), 0o644); err != nil {
+	if err := os.WriteFile(clock, []byte(fmt.Sprintf("%d\n", bintest.Start.Unix())), 0o644); err != nil {
 		t.Fatal(err)
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, tqtest.Binary(t), "serve", "--json", "--addr", "127.0.0.1:0", "--data", filepath.Join(root, "data"))
+	cmd := exec.CommandContext(ctx, bintest.Binary(t), "serve", "--json", "--addr", "127.0.0.1:0", "--data", filepath.Join(root, "data"))
 	cmd.Dir = root
-	tqtest.Interruptible(cmd)
+	bintest.Interruptible(cmd)
 	// The small, fixed environment the harness gives its processes, and a token.
 	cmd.Env = []string{
 		"PATH=" + os.Getenv("PATH"),
@@ -1302,7 +1302,7 @@ func TestConvServeSaysWhereItListens(t *testing.T) {
 	}
 
 	// Asked to stop, it ends cleanly, and the one line stays the one document on stdout.
-	if err := tqtest.Interrupt(cmd.Process); err != nil {
+	if err := bintest.Interrupt(cmd.Process); err != nil {
 		t.Fatal(err)
 	}
 	select {
@@ -1320,7 +1320,7 @@ func TestConvServeSaysWhereItListens(t *testing.T) {
 	}
 
 	// The run that fails: an address that is none. The token keeps stderr to the error.
-	w := tqtest.NewWorld(t, tqtest.Local)
+	w := bintest.NewWorld(t, bintest.Local)
 	a := w.Actor("ana", "person", "ana-terminal")
 	a.Env(project.EnvServeTokens, "a-token-for-this-test-only")
 	bad := convBy(a, "serve", "--addr", "not-an-address")
@@ -1339,7 +1339,7 @@ func TestConvServeSaysWhereItListens(t *testing.T) {
 // document, the typed result of its operation, or {"error":{…}} on a failure, and it
 // still exits 0.
 func TestConvHookNeverFailsAndTakesJSON(t *testing.T) {
-	tqtest.EachMode(t, func(t *testing.T, w *tqtest.World) {
+	bintest.EachMode(t, func(t *testing.T, w *bintest.World) {
 		s := convNewStage(t, w)
 		id := s.task(s.a, "Rotate the staging token")
 		start := fmt.Sprintf(`{"session_id":"sess-a","cwd":%q,"hook_event_name":"SessionStart","source":"startup"}`, s.a.Dir)
@@ -1434,7 +1434,7 @@ func TestConvHookNeverFailsAndTakesJSON(t *testing.T) {
 // "refused, needs confirmation" and "not found"."
 func TestConvExitCodes(t *testing.T) {
 	// class checks that a run ended with the exit code and with the class that go together.
-	class := func(t *testing.T, r tqtest.Result, exit int, want api.Code) *api.Error {
+	class := func(t *testing.T, r bintest.Result, exit int, want api.Code) *api.Error {
 		t.Helper()
 		r.Exit(exit)
 		e := r.Err()
@@ -1447,7 +1447,7 @@ func TestConvExitCodes(t *testing.T) {
 		return e
 	}
 
-	tqtest.EachMode(t, func(t *testing.T, w *tqtest.World) {
+	bintest.EachMode(t, func(t *testing.T, w *bintest.World) {
 		s := convNewStage(t, w)
 
 		// 0 ok: asking for work when there is none is no failure. DESIGN 5: "`--next`
@@ -1520,7 +1520,7 @@ func TestConvExitCodes(t *testing.T) {
 	t.Run("1 the server is not running", func(t *testing.T) {
 		// DESIGN section 8: "An unreachable server is `unavailable` with a hint naming
 		// the URL." internal/api: "store busy or server unreachable; safe to retry".
-		w := tqtest.NewWorld(t, tqtest.Local)
+		w := bintest.NewWorld(t, bintest.Local)
 		a := w.Actor("claude-code", "agent", "sess-a")
 		url := "http://" + convNobodyListens(t)
 		a.Env(project.EnvServer, url)
@@ -1540,14 +1540,14 @@ func TestConvExitCodes(t *testing.T) {
 		}
 	})
 	t.Run("1 the server does not accept the token", func(t *testing.T) {
-		w := tqtest.NewWorld(t, tqtest.Served)
+		w := bintest.NewWorld(t, bintest.Served)
 		a := w.Actor("claude-code", "agent", "sess-a")
 		a.Env(project.EnvToken, "not-a-token-this-server-knows")
 		e := class(t, a.JSON(nil, "ready"), api.ExitFailure, api.CodeUnauthorized)
 		convCheckHints(t, convBy(a, "ready"), e)
 	})
 	t.Run("1 the data directory cannot be used", func(t *testing.T) {
-		w := tqtest.NewWorld(t, tqtest.Local)
+		w := bintest.NewWorld(t, bintest.Local)
 		a := w.Actor("claude-code", "agent", "sess-a")
 		file := filepath.Join(t.TempDir(), "a-file-not-a-directory")
 		if err := os.WriteFile(file, []byte("in the way\n"), 0o644); err != nil {
@@ -1585,11 +1585,11 @@ func convNobodyListens(t *testing.T) string {
 }
 
 // TestConvNoProjectNoBacklog: DESIGN section 2, "No project found is a `not_found` error.
-// Its hints say where it looked and that the command belongs inside the repository; `tq
+// Its hints say where it looked and that the command belongs inside the repository; `Bycatch
 // init` is mentioned last, as what starts a new backlog and adds files to the repo.
 // Nothing ever falls back to a default backlog."
 func TestConvNoProjectNoBacklog(t *testing.T) {
-	w := tqtest.NewWorld(t, tqtest.Local)
+	w := bintest.NewWorld(t, bintest.Local)
 	s := convNewStage(t, w)
 	lost := s.outside()
 
@@ -1654,7 +1654,7 @@ var convMistakes = []convMistake{
 	// says why and what to do (the blocker, the question, missing criteria, the live
 	// children, or the holder with its last write and expiry)." DESIGN 7 shows it:
 	// "error: T-41 is held by session b7c1 (codex) until 22:10 UTC; last write 40m ago /
-	// try: tq claim --next / try: tq show T-41".
+	// try: bycatch claim --next / try: bycatch show T-41".
 	{"claim what another session holds", api.CodeConflict, func(s *convStage) convScene {
 		id := s.task(s.a, "Rotate the staging token")
 		s.ok(s.a, "claim", id)
@@ -1994,7 +1994,7 @@ var convMistakes = []convMistake{
 
 	// DESIGN 5: "On a task that is already live: `Already` only when the latest event on
 	// it is this session's own `reopen` (a retry); otherwise `conflict`, because the text
-	// would be lost: the hints offer `tq note T --problem "…"`".
+	// would be lost: the hints offer `bycatch note T --problem "…"`".
 	{"reopen a task that is open", api.CodeConflict, func(s *convStage) convScene {
 		id := s.task(s.a, "Rotate the staging token")
 		return convScene{
@@ -2016,7 +2016,7 @@ var convMistakes = []convMistake{
 	// SPEC rule 7: "On a task filed by a person they need `--for <person>` or
 	// `--confirmed <question id>`." DESIGN 4, rule 7: "The refusal's hints put the step
 	// that respects the guard first: an approval question already open on the task
-	// ("already asked: Q-9, 2 days ago"), else `tq ask T-5 --approval "…"`; then, in
+	// ("already asked: Q-9, 2 days ago"), else `bycatch ask T-5 --approval "…"`; then, in
 	// words, "if a person told you to, add --for NAME"."
 	{"an agent canceling a person's task", api.CodeRefused, func(s *convStage) convScene {
 		id := s.task(s.ana, "Fix the footer overlap")
@@ -2161,7 +2161,7 @@ var convMistakes = []convMistake{
 	{"a flag with one dash", api.CodeUsage, func(s *convStage) convScene {
 		return convScene{convCall: convBy(s.b, "ready", "-limit", "5"), message: []string{"-limit"}}
 	}},
-	// DESIGN 7: "Syntax: `tq <command> [arguments] [flags]`".
+	// DESIGN 7: "Syntax: `bycatch <command> [arguments] [flags]`".
 	{"a flag before the command", api.CodeUsage, func(s *convStage) convScene {
 		return convScene{convCall: convBy(s.b, "--next", "claim"), message: []string{"--next", "claim"}}
 	}},
@@ -2188,7 +2188,7 @@ var convMistakes = []convMistake{
 	{"a query over a column there is not", api.CodeUsage, func(s *convStage) convScene {
 		return convScene{convCall: convBy(s.b, "query", "SELECT nope FROM tasks"), message: []string{"nope"}}
 	}},
-	// DESIGN 5: "`--push` POSTs … to the URL in `TQ_WEBHOOK_URL`, from the client side.
+	// DESIGN 5: "`--push` POSTs … to the URL in `BYCATCH_WEBHOOK_URL`, from the client side.
 	// The URL is read from the environment only".
 	{"a digest pushed with no webhook configured", api.CodeUsage, func(s *convStage) convScene {
 		return convScene{convCall: convBy(s.ana, "digest", "--push"), next: []string{project.EnvWebhookURL}}
@@ -2200,7 +2200,7 @@ var convMistakes = []convMistake{
 	// --- the caller's surroundings ------------------------------------------------------
 
 	// DESIGN 2: "No project found is a `not_found` error. Its hints say where it looked
-	// and that the command belongs inside the repository; `tq init` is mentioned last".
+	// and that the command belongs inside the repository; `bycatch init` is mentioned last".
 	{"a command outside any repository", api.CodeNotFound, func(s *convStage) convScene {
 		lost := s.outside()
 		return convScene{convCall: convBy(lost, "claim", "--next"), first: lost.Dir, last: brand.Cmd("init")}
@@ -2210,7 +2210,7 @@ var convMistakes = []convMistake{
 		robot := s.w.Actor("claude-code", "robot", "sess-r")
 		return convScene{convCall: convBy(robot, "prime"), message: []string{project.EnvActorKind, "robot"}, next: []string{api.KindPerson, api.KindAgent}}
 	}},
-	// DESIGN 2: "An unknown key in `.tq.toml` … is an error that says so."
+	// DESIGN 2: "An unknown key in `.bycatch.toml` … is an error that says so."
 	{"a project file with a key it does not know", api.CodeUsage, func(s *convStage) convScene {
 		odd := s.w.Actor("claude-code", "agent", "sess-o")
 		file := filepath.Join(odd.Dir, brand.ProjectFile())
@@ -2258,7 +2258,7 @@ func TestConvMistakes(t *testing.T) {
 			for _, m := range convMistakes {
 				t.Run(m.what, func(t *testing.T) {
 					t.Parallel()
-					s := convNewStage(t, tqtest.NewWorld(t, mode))
+					s := convNewStage(t, bintest.NewWorld(t, mode))
 					watcher := s.w.Actor("lin", "person", "lin-terminal")
 					sc := m.scene(s)
 
@@ -2319,7 +2319,7 @@ func TestConvMistakes(t *testing.T) {
 // with `-` is a positional; a lone `-` where TEXT is expected reads the text from stdin".
 // And the syntax line: "flags anywhere".
 func TestConvTextMayStartWithADash(t *testing.T) {
-	tqtest.EachMode(t, func(t *testing.T, w *tqtest.World) {
+	bintest.EachMode(t, func(t *testing.T, w *bintest.World) {
 		s := convNewStage(t, w)
 		id := s.task(s.a, "Port the importer to the new parser")
 
@@ -2369,7 +2369,7 @@ func TestConvTextMayStartWithADash(t *testing.T) {
 // renewed, nothing else changes" and "Same session repeating `done` on a task it closed:
 // `Already`."
 func TestConvSafeToRetry(t *testing.T) {
-	tqtest.EachMode(t, func(t *testing.T, w *tqtest.World) {
+	bintest.EachMode(t, func(t *testing.T, w *bintest.World) {
 		s := convNewStage(t, w)
 		id := s.task(s.a, "Rotate the staging token")
 		dump := func() string { return s.ana.Run("export", "--json").OK().Stdout }
@@ -2407,7 +2407,7 @@ func TestConvSafeToRetry(t *testing.T) {
 // `--limit N`; `show`, `claim` and `prime` take `--max-tokens N`." The defaults are in
 // DESIGN 5: ready 10, the top of the queue in prime 5, query 50 rows, a brief 1500 tokens.
 func TestConvSmallOutputsByDefault(t *testing.T) {
-	tqtest.EachMode(t, func(t *testing.T, w *tqtest.World) {
+	bintest.EachMode(t, func(t *testing.T, w *bintest.World) {
 		s := convNewStage(t, w)
 		const filed = 12
 		long := strings.Repeat("The importer reads the whole file into memory before it parses the first line. ", 60)
@@ -2485,7 +2485,7 @@ func TestConvSmallOutputsByDefault(t *testing.T) {
 		if len(all.Brief.Notes) != 6 {
 			t.Errorf("--notes all lists all 6 notes whatever the budget, got %d", len(all.Brief.Notes))
 		}
-		// DESIGN 7 shows the line that says what went: "omitted  2 notes · see: tq show
+		// DESIGN 7 shows the line that says what went: "omitted  2 notes · see: bycatch show
 		// T-41 --notes all".
 		text := s.b.Run("show", first, "--max-tokens", "200").OK().Stdout
 		if !strings.Contains(text, "omitted") || !strings.Contains(text, brand.Cmd("show", first, "--notes", "all")) {
@@ -2498,7 +2498,7 @@ func TestConvSmallOutputsByDefault(t *testing.T) {
 // DESIGN section 3: "Commands accept `T-41`, `t-41`, `T41` and, where the kind is known,
 // `41`."
 func TestConvIDsAreTypable(t *testing.T) {
-	tqtest.EachMode(t, func(t *testing.T, w *tqtest.World) {
+	bintest.EachMode(t, func(t *testing.T, w *bintest.World) {
 		s := convNewStage(t, w)
 		id := s.task(s.a, "Rotate the staging token")
 		number := strings.TrimPrefix(id, "T-")
@@ -2544,7 +2544,7 @@ func TestConvIDsAreTypable(t *testing.T) {
 // and the digest looks back 24 (DESIGN 5: "window `SinceSeconds` (default 24 h) ending
 // now").
 func TestConvDurations(t *testing.T) {
-	tqtest.EachMode(t, func(t *testing.T, w *tqtest.World) {
+	bintest.EachMode(t, func(t *testing.T, w *bintest.World) {
 		s := convNewStage(t, w)
 		now := w.Now()
 
@@ -2578,7 +2578,7 @@ func TestConvDurations(t *testing.T) {
 // of each other on `reopen` and `cancel`, and both accept the text as a positional."
 // DECISIONS: "a caller with no memory guesses each of these".
 func TestConvReasonGoesThreeWays(t *testing.T) {
-	tqtest.EachMode(t, func(t *testing.T, w *tqtest.World) {
+	bintest.EachMode(t, func(t *testing.T, w *bintest.World) {
 		s := convNewStage(t, w)
 		ways := map[string][]string{
 			"as an argument": {"the nightly export still times out"},

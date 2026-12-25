@@ -5,10 +5,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ostrenkiy/tq/internal/api"
-	"github.com/ostrenkiy/tq/internal/brand"
-	"github.com/ostrenkiy/tq/internal/buffer"
-	"github.com/ostrenkiy/tq/internal/tqtest"
+	"github.com/ostrenkiy/bycatch/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/bintest"
+	"github.com/ostrenkiy/bycatch/internal/brand"
+	"github.com/ostrenkiy/bycatch/internal/buffer"
 )
 
 // Scenario 4 of the loop, "Home unreachable":
@@ -16,7 +16,7 @@ import (
 //	GitHub cannot be reached. The send fails with a clear message, the item stays in
 //	the buffer marked as failed to send, and nothing is lost.
 func TestLoopS4HomeUnreachable(t *testing.T) {
-	w := tqtest.NewWorld(t, tqtest.Local)
+	w := bintest.NewWorld(t, bintest.Local)
 	a := w.ClaudeCode("sess-a")
 	b := w.ClaudeCode("sess-b")
 	loopOn(t, a, "")

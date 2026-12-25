@@ -1,8 +1,8 @@
 package core
 
 import (
-	"github.com/ostrenkiy/tq/internal/api"
-	"github.com/ostrenkiy/tq/internal/brand"
+	"github.com/ostrenkiy/bycatch/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/brand"
 )
 
 // Every failure an operation reports is one of these four classes, plus the hints that

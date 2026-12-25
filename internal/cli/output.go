@@ -10,8 +10,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/ostrenkiy/tq/internal/api"
-	"github.com/ostrenkiy/tq/internal/brand"
+	"github.com/ostrenkiy/bycatch/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/brand"
 )
 
 // output owns the two output streams of one invocation. Every writer the framework
@@ -148,14 +148,14 @@ func (o *output) printJSON(v any) error {
 	b, err := encodeJSON(v, "")
 	if err != nil {
 		return api.Errorf(api.CodeInternal, "cannot encode the result: %v", err).
-			Hint("this is a bug in %s: report it with the command that caused it", brand.Name)
+			Hint("this is a bug in %s: report it with the command that caused it", brand.Title)
 	}
 	b = escapeJSON(b)
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	if o.printed {
 		return api.Errorf(api.CodeInternal, "a second JSON document was about to be printed").
-			Hint("this is a bug in %s: report it with the command that caused it", brand.Name)
+			Hint("this is a bug in %s: report it with the command that caused it", brand.Title)
 	}
 	o.printed = true
 	o.w.Write(b)
@@ -231,7 +231,7 @@ func complete(e *api.Error, cmd *Command, helpful bool) *api.Error {
 	case api.CodeUnauthorized:
 		add("check the token the server expects")
 	case api.CodeInternal:
-		add(fmt.Sprintf("this looks like a bug in %s: report it with the command that caused it", brand.Name))
+		add(fmt.Sprintf("this looks like a bug in %s: report it with the command that caused it", brand.Title))
 	default:
 		add(help)
 	}
@@ -307,7 +307,7 @@ func shapeLine(s string) string {
 //	  T-41 open "Fix flaky login test"
 //	       filed 2h ago by claude-code, session a3f2
 //	  T-38 done 3d ago "Stabilise auth tests" — outcome: pinned the clock in auth tests
-//	       if it is back: tq reopen T-38 --because "..."
+//	       if it is back: bycatch reopen T-38 --because "..."
 //	  choose: rerun with --dup-of T-41 | --related T-41 | --new
 //
 // The last line stands in for the hints: it names the three ways on, with the id of the

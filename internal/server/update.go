@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ostrenkiy/tq/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/api"
 )
 
 // UpdateAskedFile is the file in the data directory whose change asks for an update. The server

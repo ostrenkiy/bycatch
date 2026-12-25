@@ -1,4 +1,4 @@
-// Command release makes the downloads of tq: one archive for each system, with the
+// Command release makes the downloads of bycatch: one archive for each system, with the
 // program, its installer, the guide and the licences, and a file of checksums.
 //
 //	go run ./release -version v0.1.0 -out dist/release
@@ -7,7 +7,7 @@
 //	                                             entry, for the address where the archives
 //	                                             will be
 //
-// It is a program of its own and no part of tq: it starts the go tool, which nothing that
+// It is a program of its own and no part of bycatch: it starts the go tool, which nothing that
 // ships may do. It is written in Go and not in a shell so that a release packed on
 // Windows, which has no executable bit, still holds a program that starts on a Mac.
 package main
@@ -33,7 +33,7 @@ import (
 	"text/template"
 	"time"
 
-	"github.com/ostrenkiy/tq/internal/brand"
+	"github.com/ostrenkiy/bycatch/internal/brand"
 )
 
 // system is one download. Its name is what a person sees, so it says macos and not darwin.

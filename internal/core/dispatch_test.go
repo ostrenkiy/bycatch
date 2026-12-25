@@ -14,8 +14,8 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/ostrenkiy/tq/internal/api"
-	"github.com/ostrenkiy/tq/internal/store"
+	"github.com/ostrenkiy/bycatch/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/store"
 )
 
 // Dispatch: validate the project name and the caller, decode the arguments strictly,
@@ -272,7 +272,7 @@ func TestDispatchUnplannedFailures(t *testing.T) {
 		h := NewHub(Options{})
 		defer h.Close()
 		_, err := dispatch(t, h, testProject, api.OpReady, agentMeta, `{}`)
-		if err == nil || err.Code != api.CodeInternal || !hasHint(err, "TQ_DATA_DIR") {
+		if err == nil || err.Code != api.CodeInternal || !hasHint(err, "BYCATCH_DATA_DIR") {
 			t.Fatalf("got %v, want an error that names the variable to set", err)
 		}
 	})
@@ -479,12 +479,12 @@ func TestCoreAndStoreImports(t *testing.T) {
 	allowed := map[string]map[string]bool{
 		".": set("bytes", "context", "database/sql", "encoding/json", "errors", "fmt", "io", "path/filepath",
 			"runtime", "sort", "strconv", "strings", "sync", "time", "unicode/utf8",
-			"github.com/ostrenkiy/tq/internal/api", "github.com/ostrenkiy/tq/internal/brand",
-			"github.com/ostrenkiy/tq/internal/clock", "github.com/ostrenkiy/tq/internal/rank",
-			"github.com/ostrenkiy/tq/internal/store"),
+			"github.com/ostrenkiy/bycatch/internal/api", "github.com/ostrenkiy/bycatch/internal/brand",
+			"github.com/ostrenkiy/bycatch/internal/clock", "github.com/ostrenkiy/bycatch/internal/rank",
+			"github.com/ostrenkiy/bycatch/internal/store"),
 		"../store": set("context", "database/sql", "embed", "errors", "fmt", "net/url", "os", "path/filepath", "strings",
 			"sync/atomic", "time", "modernc.org/sqlite", "modernc.org/sqlite/lib",
-			"github.com/ostrenkiy/tq/internal/api", "github.com/ostrenkiy/tq/internal/brand"),
+			"github.com/ostrenkiy/bycatch/internal/api", "github.com/ostrenkiy/bycatch/internal/brand"),
 	}
 	for dir, ok := range allowed {
 		entries, err := os.ReadDir(dir)
@@ -542,8 +542,8 @@ func TestEveryErrorLeavesWithAHint(t *testing.T) {
 		retryable bool
 	}{
 		{"an error from below the core", api.OpAdd, errors.New("disk I/O error"), api.CodeInternal, "report this message", false},
-		{"a usage error without a hint", api.OpAdd, api.Errorf(api.CodeUsage, "bad"), api.CodeUsage, "tq add --help", false},
-		{"a usage error of a hook operation", api.OpSessionEnd, api.Errorf(api.CodeUsage, "bad"), api.CodeUsage, "tq hook session-end --help", false},
+		{"a usage error without a hint", api.OpAdd, api.Errorf(api.CodeUsage, "bad"), api.CodeUsage, "bycatch add --help", false},
+		{"a usage error of a hook operation", api.OpSessionEnd, api.Errorf(api.CodeUsage, "bad"), api.CodeUsage, "bycatch hook session-end --help", false},
 		{"a busy store", api.OpClaim, api.Errorf(api.CodeUnavailable, "busy"), api.CodeUnavailable, "run the command again", true},
 		{"a conflict without a hint", api.OpDone, api.Errorf(api.CodeConflict, "held"), api.CodeConflict, "nothing was changed", false},
 		{"an error that has its own hint", api.OpDone, api.Errorf(api.CodeConflict, "held").Hint("do this"), api.CodeConflict, "do this", false},

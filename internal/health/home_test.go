@@ -5,24 +5,24 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ostrenkiy/tq/internal/home"
+	"github.com/ostrenkiy/bycatch/internal/home"
 )
 
-// Issue 22, step 1: "An issue that tq wrote does not count as one without criteria."
-func TestFromHomeReadsWhatTqWrites(t *testing.T) {
+// Issue 22, step 1: "An issue that Bycatch wrote does not count as one without criteria."
+func TestFromHomeReadsWhatItWrites(t *testing.T) {
 	for name, tt := range map[string]struct {
 		text, done string
 		criteria   int
 	}{
-		"a tracker, as tq writes it":    {text: "The bill is due on Monday.\n\n**Done when**\n\nthe bill is paid", criteria: 1},
-		"a file, as tq writes it":       {text: "The bill is due on Monday.\nDone when: the bill is paid", criteria: 1},
-		"in the middle of a line":       {text: "The bill is due. Done when: the bill is paid", criteria: 1},
-		"bold, with a colon":            {text: "Due.\n**Done when:** the bill is paid", criteria: 1},
-		"a heading, as people write it": {text: "Due.\n\n## Done when\n\n- [ ] paid\n- [ ] filed", criteria: 2},
-		"apart, as an agent brings it":  {text: "Due.", done: "the bill is paid", criteria: 1},
-		"in an example":                 {text: "```\nDone when: x\n```"},
-		"only spoken of":                {text: "Nobody knows when this is done when the bill comes"},
-		"what follows is no criterion":  {text: "Due.\nDone when: paid\nAsk Bo first", criteria: 1},
+		"a tracker, as bycatch writes it": {text: "The bill is due on Monday.\n\n**Done when**\n\nthe bill is paid", criteria: 1},
+		"a file, as bycatch writes it":    {text: "The bill is due on Monday.\nDone when: the bill is paid", criteria: 1},
+		"in the middle of a line":         {text: "The bill is due. Done when: the bill is paid", criteria: 1},
+		"bold, with a colon":              {text: "Due.\n**Done when:** the bill is paid", criteria: 1},
+		"a heading, as people write it":   {text: "Due.\n\n## Done when\n\n- [ ] paid\n- [ ] filed", criteria: 2},
+		"apart, as an agent brings it":    {text: "Due.", done: "the bill is paid", criteria: 1},
+		"in an example":                   {text: "```\nDone when: x\n```"},
+		"only spoken of":                  {text: "Nobody knows when this is done when the bill comes"},
+		"what follows is no criterion":    {text: "Due.\nDone when: paid\nAsk Bo first", criteria: 1},
 	} {
 		b := FromHome("h", "p", []home.Told{{Entry: home.Entry{Title: "Pay the bill", Pointer: "x:1"}, Text: tt.text, DoneWhen: tt.done}}, nil)
 		if got := b.Items[0].Criteria; len(got) != tt.criteria {

@@ -1,4 +1,4 @@
-// Package homes is the one list of the homes that tq knows. Every other package learns of a
+// Package homes is the one list of the homes that Bycatch knows. Every other package learns of a
 // home from here: the rules file which keys it can have, init how to recognise and advise it,
 // sort how to send to it, and the import test what it may start. How to add one is in DESIGN
 // section 11, "How to add a home".
@@ -14,9 +14,9 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/ostrenkiy/tq/internal/home"
-	"github.com/ostrenkiy/tq/internal/home/github"
-	"github.com/ostrenkiy/tq/internal/home/markdown"
+	"github.com/ostrenkiy/bycatch/internal/home"
+	"github.com/ostrenkiy/bycatch/internal/home/github"
+	"github.com/ostrenkiy/bycatch/internal/home/markdown"
 )
 
 // Home is one entry: a tool or a place where items go.
@@ -41,7 +41,7 @@ type Home struct {
 	// Always says that every project has it: it is advised where nothing better is found.
 	Always bool
 
-	// Adapter is set when tq sends there by itself. Every other home is reached by the agent,
+	// Adapter is set when Bycatch sends there by itself. Every other home is reached by the agent,
 	// with its own tools.
 	Adapter *home.Adapter
 }
@@ -101,7 +101,7 @@ func Adapters() []*home.Adapter {
 	return out
 }
 
-// ByKey returns the home that the rules file calls key, when tq sends there by itself.
+// ByKey returns the home that the rules file calls key, when Bycatch sends there by itself.
 func ByKey(key string) (Home, bool) {
 	for _, h := range list {
 		if h.Adapter != nil && h.Adapter.Key == key {

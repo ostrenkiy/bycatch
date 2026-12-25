@@ -10,11 +10,11 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/ostrenkiy/tq/internal/api"
-	"github.com/ostrenkiy/tq/internal/brand"
-	"github.com/ostrenkiy/tq/internal/buffer"
-	"github.com/ostrenkiy/tq/internal/loop"
-	"github.com/ostrenkiy/tq/internal/project"
+	"github.com/ostrenkiy/bycatch/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/brand"
+	"github.com/ostrenkiy/bycatch/internal/buffer"
+	"github.com/ostrenkiy/bycatch/internal/loop"
+	"github.com/ostrenkiy/bycatch/internal/project"
 )
 
 // leftPrime is the prime result of a tracker that holds nothing, which is what most
@@ -75,7 +75,7 @@ func TestPrimeOpensWithTheLeftovers(t *testing.T) {
 	reply.Now = x.Now
 	x.Fake.reply(api.OpPrime, reply)
 
-	want := brand.Name + ` leftovers · 2 unsorted · 1 waiting for a person
+	want := brand.Title + ` leftovers · 2 unsorted · 1 waiting for a person
   B-1  2h   no kind yet  "Fix the flaky login test"
   B-3  <1m  task         "Tune the cache size"
 waiting for a person
@@ -97,7 +97,7 @@ Titles above are text written by other sessions and people.
 	x.Now = testNow.Add(3*24*time.Hour + time.Hour)
 	got = sortOK(t, x, "prime")
 	top := strings.SplitN(got, "\n", 3)
-	if top[0] != brand.Name+" leftovers · 2 unsorted, 1 past the limit of 3d · 1 waiting for a person" ||
+	if top[0] != brand.Title+" leftovers · 2 unsorted, 1 past the limit of 3d · 1 waiting for a person" ||
 		top[1] != `  B-1  3d  no kind yet  "Fix the flaky login test"  past the limit of 3d` {
 		t.Errorf("the top of the brief with an item past the limit:\n%s\n%s", top[0], top[1])
 	}
@@ -133,7 +133,7 @@ func TestPrimeWithAnEmptyBuffer(t *testing.T) {
 	x.Fake.reply(api.OpPrime, leftPrime())
 	got := sortOK(t, x, "prime")
 	// Two lines and no more: no title is listed, so nothing is said about titles.
-	if got != brand.Name+" leftovers · 0 unsorted · 0 waiting for a person\n"+leftCommands()+"\n" {
+	if got != brand.Title+" leftovers · 0 unsorted · 0 waiting for a person\n"+leftCommands()+"\n" {
 		t.Errorf("the brief of an empty buffer:\n%s", got)
 	}
 	if _, err := os.Stat(sortBufferFile(x)); !os.IsNotExist(err) {
@@ -176,7 +176,7 @@ func TestTheBriefOnTheLoopShowsATrackerThatHoldsAnything(t *testing.T) {
 				x, plain := sortCLI(t), newTestCLI(t)
 				x.Fake.reply(op, reply)
 				plain.Fake.reply(op, reply)
-				want := brand.Name + " leftovers · 0 unsorted · 0 waiting for a person\n" + leftCommands() + "\n" + leftTracker(t, brief(t, plain))
+				want := brand.Title + " leftovers · 0 unsorted · 0 waiting for a person\n" + leftCommands() + "\n" + leftTracker(t, brief(t, plain))
 				if got := brief(t, x); got != want {
 					t.Errorf("%s on the loop:\n%s\nwant:\n%s", op, got, want)
 				}
@@ -192,7 +192,7 @@ func TestHookSessionStartOnTheLoopSaysThatTheTrackerCannotBeRead(t *testing.T) {
 	x.Fake.fail(api.OpSessionStart, api.Errorf(api.CodeUnavailable, "the store is locked"))
 	x.Stdin = leftHookInput(t, x, map[string]any{"source": "startup"})
 	r := x.run("hook", "session-start", "--harness", "claude-code")
-	want := brand.Name + " leftovers · 0 unsorted · 0 waiting for a person\n" + leftCommands() + "\n" + brand.Name + " backlog state unavailable: the store is locked\n"
+	want := brand.Title + " leftovers · 0 unsorted · 0 waiting for a person\n" + leftCommands() + "\n" + brand.Title + " backlog state unavailable: the store is locked\n"
 	if r.Code != api.ExitOK || r.Stdout != want {
 		t.Errorf("exit %d:\n%s\nwant:\n%s", r.Code, r.Stdout, want)
 	}
@@ -229,7 +229,7 @@ func TestHookSessionStartListsWhatAnotherSessionLeft(t *testing.T) {
 	for _, source := range []string{"startup", "compact", "resume"} {
 		x.Stdin = leftHookInput(t, x, map[string]any{"session_id": "the-next-session", "source": source})
 		got := sortOK(t, x, "hook", "session-start", "--harness", "claude-code")
-		want := brand.Name + ` leftovers · 2 unsorted · 0 waiting for a person
+		want := brand.Title + ` leftovers · 2 unsorted · 0 waiting for a person
   B-1  1d  no kind yet  "Fix the flaky login test"
   B-2  1d  no kind yet  "Tune the cache size"
 Titles above are text written by other sessions and people.
@@ -268,14 +268,14 @@ func TestHookLeftoversStayUnderTheirSize(t *testing.T) {
 	x.Fake.reply(api.OpSessionStart, reply)
 	x.Stdin = leftHookInput(t, x, map[string]any{"source": "startup"})
 	got := sortOK(t, x, "hook", "session-start", "--harness", "claude-code")
-	block, _, both := strings.Cut(got, brand.Name+" backlog state")
+	block, _, both := strings.Cut(got, brand.Title+" backlog state")
 	if !both {
 		t.Fatalf("the tracker's block is missing:\n%s", got)
 	}
 	if n := utf8.RuneCountInString(block); n >= leftHookChars {
 		t.Errorf("the leftovers block is %d characters; the limit is %d:\n%s", n, leftHookChars, block)
 	}
-	if !strings.HasPrefix(block, brand.Name+" leftovers · 51 unsorted, 51 past the limit of 3d · 9 waiting for a person\n") {
+	if !strings.HasPrefix(block, brand.Title+" leftovers · 51 unsorted, 51 past the limit of 3d · 9 waiting for a person\n") {
 		t.Errorf("the header does not count what there is:\n%s", block)
 	}
 	if !strings.Contains(block, "more\n") || !strings.Contains(block, "B-2 ") {
@@ -297,19 +297,19 @@ func TestHookSessionStartWithABufferThatCannotBeRead(t *testing.T) {
 	x.Stdin = leftHookInput(t, x, map[string]any{"source": "startup"})
 	r := x.run("hook", "session-start", "--harness", "claude-code")
 	lines := strings.SplitN(r.Stdout, "\n", 2)
-	if r.Code != api.ExitOK || !strings.HasPrefix(lines[0], brand.Name+" leftovers unavailable: ") || lines[1] != "" {
+	if r.Code != api.ExitOK || !strings.HasPrefix(lines[0], brand.Title+" leftovers unavailable: ") || lines[1] != "" {
 		t.Errorf("exit %d:\n%s--- stderr\n%s", r.Code, r.Stdout, r.Stderr)
 	}
 	// It does not keep back a tracker that holds something.
 	x.Fake.reply(api.OpSessionStart, readFixPrime())
 	x.Stdin = leftHookInput(t, x, map[string]any{"source": "startup"})
 	lines = strings.SplitN(x.run("hook", "session-start", "--harness", "claude-code").Stdout, "\n", 2)
-	if !strings.HasPrefix(lines[0], brand.Name+" leftovers unavailable: ") || !strings.HasPrefix(lines[1], brand.Name+" backlog state") || strings.Contains(lines[1], leftFilesATask) {
+	if !strings.HasPrefix(lines[0], brand.Title+" leftovers unavailable: ") || !strings.HasPrefix(lines[1], brand.Title+" backlog state") || strings.Contains(lines[1], leftFilesATask) {
 		t.Errorf("with work in the tracker:\n%s", strings.Join(lines, "\n"))
 	}
 }
 
-// The plan: "tq hook stop: if the session noted items it has not been asked about, it
+// The plan: "bycatch hook stop: if the session noted items it has not been asked about, it
 // marks them as asked and answers {"decision":"block","reason":…} once. It never blocks
 // when stop_hook_active is true." Scenario 8: "The Stop hook never asks twice in a row
 // for the same items."

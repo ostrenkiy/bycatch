@@ -1,4 +1,4 @@
-package tqtest
+package bintest
 
 import (
 	"fmt"
@@ -13,9 +13,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ostrenkiy/tq/internal/api"
-	"github.com/ostrenkiy/tq/internal/brand"
-	"github.com/ostrenkiy/tq/internal/project"
+	"github.com/ostrenkiy/bycatch/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/brand"
+	"github.com/ostrenkiy/bycatch/internal/project"
 )
 
 func TestMain(m *testing.M) { Main(m) }

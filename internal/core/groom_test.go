@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ostrenkiy/tq/internal/api"
-	"github.com/ostrenkiy/tq/internal/store"
+	"github.com/ostrenkiy/bycatch/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/store"
 )
 
 // groom (DESIGN section 5): findings, those an agent can fix first, which make up
@@ -128,15 +128,15 @@ func TestGroomReportsEachKind(t *testing.T) {
 	}{
 		{api.FindingDuplicates, []string{m.first, m.second},
 			m.second + ` "Login test fails randomly" was filed as new work although it looks like ` + m.first + ` "Fix flaky login test"`,
-			[]string{"tq cancel " + m.second + " --dup-of " + m.first, "tq update " + m.second + " --related " + m.first}, ""},
+			[]string{"bycatch cancel " + m.second + " --dup-of " + m.first, "bycatch update " + m.second + " --related " + m.first}, ""},
 		{api.FindingNoCriteria, []string{m.bareByPerson}, "no done-when, so it is never handed out; filed by maria",
-			[]string{`tq update ` + m.bareByPerson + ` --done-when "..."`}, ""},
+			[]string{`bycatch update ` + m.bareByPerson + ` --done-when "..."`}, ""},
 		{api.FindingNoCriteria, []string{m.bare}, "no done-when, so it is never handed out",
-			[]string{`tq update ` + m.bare + ` --done-when "..."`}, ""},
+			[]string{`bycatch update ` + m.bare + ` --done-when "..."`}, ""},
 		{api.FindingOrphaned, []string{m.orphan}, "parent " + m.goal + " canceled: superseded by the new exporter",
-			[]string{"tq update " + m.orphan + " --parent none", `tq cancel ` + m.orphan + ` --reason "..."`}, ""},
-		{api.FindingStuck, []string{m.stuck}, "released 3 times", []string{"tq show " + m.stuckQuestion}, m.stuckQuestion},
-		{api.FindingOldQuestion, []string{m.oldQuestion}, "3 days, blocks 2", []string{"tq show " + m.oldQuestion}, m.oldQuestion},
+			[]string{"bycatch update " + m.orphan + " --parent none", `bycatch cancel ` + m.orphan + ` --reason "..."`}, ""},
+		{api.FindingStuck, []string{m.stuck}, "released 3 times", []string{"bycatch show " + m.stuckQuestion}, m.stuckQuestion},
+		{api.FindingOldQuestion, []string{m.oldQuestion}, "3 days, blocks 2", []string{"bycatch show " + m.oldQuestion}, m.oldQuestion},
 	}
 	if len(res.Findings) != len(want) {
 		t.Fatalf("findings %v, want %d of them", kinds(res), len(want))
@@ -162,7 +162,7 @@ func TestGroomReportsEachKind(t *testing.T) {
 			t.Errorf("%s %v has no suggestion", f.Kind, f.IDs)
 		}
 		for _, s := range f.Suggest {
-			if !strings.HasPrefix(s, "tq ") || strings.ContainsAny(s, "|·\n") {
+			if !strings.HasPrefix(s, "bycatch ") || strings.ContainsAny(s, "|·\n") {
 				t.Errorf("suggestion %q is not one command", s)
 			}
 		}
@@ -193,7 +193,7 @@ func (a *actor) attempt(command string) *api.Error {
 	t := a.w.t
 	t.Helper()
 	f := splitCommand(command)
-	if len(f) < 3 || f[0] != "tq" {
+	if len(f) < 3 || f[0] != "bycatch" {
 		t.Fatalf("not a command: %q", command)
 	}
 	flags := map[string]string{}
@@ -364,13 +364,13 @@ func TestGroomSuggestionsRespectTheGuard(t *testing.T) {
 	w.ranker.strong("Login test fails randomly", first)
 	hers := maria.file("Login test fails randomly", asNew())
 	f := finding(t, a.groom(), api.FindingDuplicates, hers)
-	if want := "tq cancel " + hers + " --dup-of " + first; f.Suggest[0] != want {
+	if want := "bycatch cancel " + hers + " --dup-of " + first; f.Suggest[0] != want {
 		t.Fatalf("first suggestion %q, want %q", f.Suggest[0], want)
 	}
 
 	// The agent runs the first suggestion as printed, and is refused.
 	e := fails(a, api.OpCancel, api.CancelArgs{Task: hers, DupOf: first}, api.CodeRefused)
-	if hintIndex(e, "tq ask "+hers+" --approval") != 0 || !hasHint(e, "--for NAME") {
+	if hintIndex(e, "bycatch ask "+hers+" --approval") != 0 || !hasHint(e, "--for NAME") {
 		t.Errorf("hints %q, want asking for approval first", e.Hints)
 	}
 	if !hasFinding(a.groom(), api.FindingDuplicates, hers) {
@@ -378,7 +378,7 @@ func TestGroomSuggestionsRespectTheGuard(t *testing.T) {
 	}
 	// With a person's word it goes through, and can be undone.
 	res := ok[api.CancelResult](a, api.OpCancel, api.CancelArgs{Task: hers, DupOf: first, For: "maria"})
-	if res.MergedInto != first || res.Undo != "tq reopen "+hers || hasFinding(a.groom(), api.FindingDuplicates, hers) {
+	if res.MergedInto != first || res.Undo != "bycatch reopen "+hers || hasFinding(a.groom(), api.FindingDuplicates, hers) {
 		t.Errorf("merge with a person's word: %+v", res)
 	}
 	a.reopen(hers, "")
@@ -524,7 +524,7 @@ func TestGroomConditions(t *testing.T) {
 				t.Errorf("%s: reason %q", id, f.Reason)
 			}
 			// The survivor of a merge is the first place to put the child.
-			if !equal(f.Suggest, []string{"tq update " + id + " --parent " + survivor, "tq update " + id + " --parent none", `tq cancel ` + id + ` --reason "..."`}) {
+			if !equal(f.Suggest, []string{"bycatch update " + id + " --parent " + survivor, "bycatch update " + id + " --parent none", `bycatch cancel ` + id + ` --reason "..."`}) {
 				t.Errorf("%s: suggestions %q", id, f.Suggest)
 			}
 		}
@@ -566,7 +566,7 @@ func TestGroomConditions(t *testing.T) {
 			t.Errorf("reason %q", f.Reason)
 		}
 		q := w.one(`SELECT 'Q-' || id FROM question WHERE source = 'retry_cap'`)
-		if f.WaitingOn != q || !equal(f.Suggest, []string{"tq show " + q}) {
+		if f.WaitingOn != q || !equal(f.Suggest, []string{"bycatch show " + q}) {
 			t.Errorf("finding %+v, want it to wait on %s", f, q)
 		}
 		// The retry cap's own problem is not also an old question, however old.

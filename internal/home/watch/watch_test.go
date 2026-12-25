@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ostrenkiy/tq/internal/home"
+	"github.com/ostrenkiy/bycatch/internal/home"
 )
 
 func git(t *testing.T, dir string, args ...string) {

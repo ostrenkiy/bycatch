@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/ostrenkiy/tq/internal/api"
-	"github.com/ostrenkiy/tq/internal/brand"
+	"github.com/ostrenkiy/bycatch/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/brand"
 )
 
 // The commands that change the backlog (add, claim, note, update, done, reopen, cancel,
@@ -192,5 +192,5 @@ func writeNow(t api.TaskSummary) string {
 // scripts branch on, and it has to mean the same in both forms.
 func writeEmptyResult(op string) *api.Error {
 	return api.Errorf(api.CodeInternal, "%s answered without saying what it did", op).
-		Hint("with a server, compare %s on both machines; otherwise this is a bug in %s to report", brand.Cmd("version"), brand.Name)
+		Hint("with a server, compare %s on both machines; otherwise this is a bug in %s to report", brand.Cmd("version"), brand.Title)
 }

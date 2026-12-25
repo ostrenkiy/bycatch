@@ -13,7 +13,7 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/ostrenkiy/tq/internal/setup"
+	"github.com/ostrenkiy/bycatch/internal/setup"
 )
 
 func main() {

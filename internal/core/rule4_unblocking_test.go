@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ostrenkiy/tq/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/api"
 )
 
 // Rule 4: closing a blocker frees its dependents; closing the last child makes the

@@ -7,22 +7,22 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ostrenkiy/tq/internal/api"
-	"github.com/ostrenkiy/tq/internal/brand"
-	"github.com/ostrenkiy/tq/internal/loop"
-	"github.com/ostrenkiy/tq/internal/project"
-	"github.com/ostrenkiy/tq/internal/rules"
+	"github.com/ostrenkiy/bycatch/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/brand"
+	"github.com/ostrenkiy/bycatch/internal/loop"
+	"github.com/ostrenkiy/bycatch/internal/project"
+	"github.com/ostrenkiy/bycatch/internal/rules"
 )
 
 // groomTask is what a scheduled run is told. It is short, so that a better procedure comes with
-// an update of tq and nobody has to touch the schedule.
+// an update of Bycatch and nobody has to touch the schedule.
 func groomTask() string {
 	return "Run `" + brand.Cmd("groom", "--scheduled") + "` and do what it prints."
 }
 
 // groomSchedule is grooming that is prepared while nobody watches: `--every` sets the period,
 // `--scheduled` is what the run asks, and `--prepared` is how it leaves its proposal. The run is
-// one of the person's own agent. tq starts none, and it changes nothing but the inbox.
+// one of the person's own agent. Bycatch starts none, and it changes nothing but the inbox.
 func groomSchedule(c *Context) error {
 	var ways []string
 	for _, way := range []string{"scheduled", "prepared", "every"} {
@@ -70,7 +70,7 @@ func groomEvery(c *Context, l *loop.Loop) error {
 	if r.Every == 0 {
 		c.Printf("+ every = %q in %s: commit it with your next change\n"+
 			"Take the scheduled run out of the agent app too; %s cannot do that. If one still comes, it stops at once.\n"+
-			"Grooming by hand works as before: %s\n", rules.Off, brand.RulesFile(), brand.Name, brand.Cmd("groom"))
+			"Grooming by hand works as before: %s\n", rules.Off, filepath.Base(rules.Path(l.Rules.Root)), brand.Title, brand.Cmd("groom"))
 		return nil
 	}
 	days := int(r.Every / (24 * time.Hour))
@@ -80,7 +80,7 @@ func groomEvery(c *Context, l *loop.Loop) error {
 		"  its task   %s\n"+
 		"One person for a project is enough: the run uses that person's subscription. It changes nothing and\n"+
 		"leaves a proposal in the inbox. Ask the person before you make or change a schedule.\n",
-		strings.ToLower(strings.TrimSpace(c.Str("every"))), brand.RulesFile(), brand.Name, plural(days, "day", "days"), groomTask())
+		strings.ToLower(strings.TrimSpace(c.Str("every"))), filepath.Base(rules.Path(l.Rules.Root)), brand.Title, plural(days, "day", "days"), groomTask())
 	return nil
 }
 

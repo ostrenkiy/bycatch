@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ostrenkiy/tq/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/api"
 )
 
 // Rules 1 to 4 (what is ready, claims, order, unblocking): cases a review of the engine
@@ -100,7 +100,7 @@ func TestRule2ExpiryBoundaryAndOneExpireEvent(t *testing.T) {
 	}
 	wg.Wait()
 	if got := w.rows(`SELECT actor || '|' || session || '|' || summary FROM event WHERE op = 'expire'`); len(got) != 1 ||
-		got[0] != "tq|sa|claim by sa expired after 1m without a write" {
+		got[0] != "bycatch|sa|claim by sa expired after 1m without a write" {
 		t.Errorf("expire events %q", got)
 	}
 	if res := b.claim(task); !res.Claimed {

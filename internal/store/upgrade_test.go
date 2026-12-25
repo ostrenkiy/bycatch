@@ -8,7 +8,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/ostrenkiy/tq/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/api"
 )
 
 // lists is a file that has had three versions.

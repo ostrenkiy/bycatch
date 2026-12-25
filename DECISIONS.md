@@ -2,7 +2,7 @@
 
 **Nothing is added here since 2026-12-24.** Newer decisions and build notes are in
 [docs/decisions/](docs/decisions/), one file for each, because branches that added to this file
-clashed (issue 14). What stands here still holds unless a newer file says otherwise.
+clashed (issue 14). `tq` is the former name of Bycatch. What stands here still holds unless a newer file says otherwise.
 
 Where tq v1 departs from `docs/SPEC.md`, where the spec left a choice open, and why each
 was made. `docs/DESIGN.md` describes the result in full; this file is the list of choices.

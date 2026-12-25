@@ -107,10 +107,10 @@ func TestEachArchiveHoldsWhatAPersonNeeds(t *testing.T) {
 			t.Errorf("checksums.txt does not name %s", name)
 		}
 		files := unpack(t, filepath.Join(out, name))
-		top := "tq-v9.8.7-" + s.name() + "/"
-		program, installer, other := "tq", "install.sh", "install.ps1"
+		top := "bycatch-v9.8.7-" + s.name() + "/"
+		program, installer, other := "bycatch", "install.sh", "install.ps1"
 		if s.goos == "windows" {
-			program, installer, other = "tq.exe", "install.ps1", "install.sh"
+			program, installer, other = "bycatch.exe", "install.ps1", "install.sh"
 		}
 		for _, want := range []string{program, installer, "system.txt", "GETTING-STARTED.md", "LICENSE", "THIRD_PARTY.md"} {
 			f, ok := files[top+want]
@@ -206,7 +206,7 @@ func TestTheFormulaNamesTheArchivesAndTheirChecksums(t *testing.T) {
 	if err := release("..", "v9.8.7", out, "https://example.com/dl/v9.8.7/", fakeBuild); err != nil {
 		t.Fatal(err)
 	}
-	data, err := os.ReadFile(filepath.Join(out, "tq.rb"))
+	data, err := os.ReadFile(filepath.Join(out, "bycatch.rb"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -229,7 +229,7 @@ func TestTheFormulaNamesTheArchivesAndTheirChecksums(t *testing.T) {
 			t.Errorf("the formula lacks %s with its checksum:\n%s", name, formula)
 		}
 	}
-	for _, want := range []string{"class Tq < Formula\n", "version \"9.8.7\"\n", "homepage \"https://github.com/ostrenkiy/homebrew-tap\"\n", "bin.install \"tq\"\n"} {
+	for _, want := range []string{"class Bycatch < Formula\n", "version \"9.8.7\"\n", "homepage \"https://github.com/ostrenkiy/homebrew-tap\"\n", "bin.install \"bycatch\"\n"} {
 		if !strings.Contains(formula, want) {
 			t.Errorf("the formula lacks %q:\n%s", want, formula)
 		}
@@ -242,7 +242,7 @@ func TestTheScoopEntryFitsTheArchiveForWindows(t *testing.T) {
 	if err := release("..", "v9.8.7", out, "https://example.com/dl", fakeBuild); err != nil {
 		t.Fatal(err)
 	}
-	data, err := os.ReadFile(filepath.Join(out, "tq.json"))
+	data, err := os.ReadFile(filepath.Join(out, "bycatch.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -257,12 +257,12 @@ func TestTheScoopEntryFitsTheArchiveForWindows(t *testing.T) {
 		t.Fatalf("%v\n%s", err, data)
 	}
 	got := entry.Architecture["64bit"]
-	archive := filepath.Join(out, "tq-v9.8.7-windows-amd64.zip")
+	archive := filepath.Join(out, "bycatch-v9.8.7-windows-amd64.zip")
 	raw, err := os.ReadFile(archive)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if entry.Version != "9.8.7" || got.URL != "https://example.com/dl/tq-v9.8.7-windows-amd64.zip" || got.Hash != fmt.Sprintf("%x", sha256.Sum256(raw)) {
+	if entry.Version != "9.8.7" || got.URL != "https://example.com/dl/bycatch-v9.8.7-windows-amd64.zip" || got.Hash != fmt.Sprintf("%x", sha256.Sum256(raw)) {
 		t.Errorf("the entry does not name the archive: %s", data)
 	}
 	if _, ok := unpack(t, archive)[got.Dir+"/"+entry.Bin]; !ok {

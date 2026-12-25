@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ostrenkiy/tq/internal/api"
-	"github.com/ostrenkiy/tq/internal/store"
+	"github.com/ostrenkiy/bycatch/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/store"
 )
 
 // query (DESIGN section 5): exactly one statement whose first keyword is SELECT, WITH or
@@ -312,7 +312,7 @@ func TestQueryRejectionsChangeNothing(t *testing.T) {
 
 	// The usage errors say what to do next.
 	e := fails(a, api.OpQuery, api.QueryArgs{SQL: `PRAGMA journal_mode`}, api.CodeUsage)
-	if !hasHint(e, `tq query "SELECT`) {
+	if !hasHint(e, `bycatch query "SELECT`) {
 		t.Errorf("hints for a statement that is not a SELECT: %q", e.Hints)
 	}
 	e = fails(a, api.OpQuery, api.QueryArgs{SQL: `SELECT * FROM nosuch`}, api.CodeUsage)
@@ -320,7 +320,7 @@ func TestQueryRejectionsChangeNothing(t *testing.T) {
 		t.Errorf("hints for a missing table: %q", e.Hints)
 	}
 	e = fails(a, api.OpQuery, api.QueryArgs{SQL: `WITH x AS (SELECT 1) DELETE FROM task`}, api.CodeUsage)
-	if !hasHint(e, "tq update --help") {
+	if !hasHint(e, "bycatch update --help") {
 		t.Errorf("hints for a write: %q", e.Hints)
 	}
 }
@@ -421,7 +421,7 @@ func TestQuerySeesTheStoreAfterTheSweep(t *testing.T) {
 	if got := cells(w.agent("s2").query(`SELECT state, claim_session FROM tasks`)); !equal(got, []string{`"ready"|null`}) {
 		t.Errorf("after the claim ran out: %v", got)
 	}
-	if got := cells(a.query(`SELECT op, actor FROM events WHERE task = 1 ORDER BY id`)); !equal(got, []string{`"add"|"claude-code"`, `"claim"|"claude-code"`, `"expire"|"tq"`}) {
+	if got := cells(a.query(`SELECT op, actor FROM events WHERE task = 1 ORDER BY id`)); !equal(got, []string{`"add"|"claude-code"`, `"claim"|"claude-code"`, `"expire"|"bycatch"`}) {
 		t.Errorf("events: %v", got)
 	}
 	// query changes nothing itself: no event, no renewal.

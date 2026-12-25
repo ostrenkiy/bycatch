@@ -13,10 +13,10 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/ostrenkiy/tq/internal/api"
-	"github.com/ostrenkiy/tq/internal/project"
-	"github.com/ostrenkiy/tq/internal/seed"
-	"github.com/ostrenkiy/tq/internal/tqtest"
+	"github.com/ostrenkiy/bycatch/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/bintest"
+	"github.com/ostrenkiy/bycatch/internal/project"
+	"github.com/ostrenkiy/bycatch/internal/seed"
 )
 
 const (
@@ -79,10 +79,10 @@ func TestLatency(t *testing.T) {
 	// The binary under test. This is also its first run, which is not timed: a system may
 	// charge the first start of a new executable once (macOS checks it).
 	var bin api.VersionResult
-	tqtest.NewWorld(t, tqtest.Local).Actor("probe", api.KindAgent, "probe").JSON(&bin, "version").OK()
+	bintest.NewWorld(t, bintest.Local).Actor("probe", api.KindAgent, "probe").JSON(&bin, "version").OK()
 	built := "built by this run with that toolchain, CGO off"
-	if path := os.Getenv(tqtest.EnvBinary); path != "" {
-		built = "prebuilt, named by " + tqtest.EnvBinary
+	if path := os.Getenv(bintest.EnvBinary); path != "" {
+		built = "prebuilt, named by " + bintest.EnvBinary
 	}
 	t.Logf("machine: %s\nbinary:  %s %s, schema %d (%s)\nload average as the run began: %s",
 		machine, bin.Name, bin.Version, bin.Schema, built, latencyLoad())
@@ -91,7 +91,7 @@ func TestLatency(t *testing.T) {
 		{name: "half live", what: "half of them live", liveShare: 0.5},
 		{name: "all live", what: "every one of them live", liveShare: 1},
 	}
-	modes := []tqtest.Mode{tqtest.Local, tqtest.Served}
+	modes := []bintest.Mode{bintest.Local, bintest.Served}
 
 	tables := map[string]*latencyTable{}
 	var columns []string
@@ -194,7 +194,7 @@ var latencyPlaces = []struct{ name, label, path string }{
 // table. It fails the test when a held median is at the limit or over it.
 //
 // One round is the life of one new session, as scenario 1 of the spec has it ("Session B
-// runs `tq prime`, then `tq claim --next`"): the session starts (its harness runs the
+// runs `bycatch prime`, then `bycatch claim --next`"): the session starts (its harness runs the
 // session-start hook), asks for `prime` and `ready`, takes the top task with
 // `claim --next`, reads its brief again with `show`, files a follow-up with `add` and
 // closes its task with `done`. Then a session that the seed left holding claims gets
@@ -217,8 +217,8 @@ var latencyPlaces = []struct{ name, label, path string }{
 // claims, which is a write, as it is outside a test. Nothing expires in those few
 // minutes, and the test checks that: a command that swept expired claims would not be
 // the command timed.
-func latencySeeded(t *testing.T, store latencyStore, mode tqtest.Mode, machine string) *latencyTable {
-	w := tqtest.NewWorld(t, mode)
+func latencySeeded(t *testing.T, store latencyStore, mode bintest.Mode, machine string) *latencyTable {
+	w := bintest.NewWorld(t, mode)
 	start := w.Now()
 
 	// seed.Fill writes the store where the binary, or the server, looks for it: both are
@@ -401,7 +401,7 @@ func latencySeeded(t *testing.T, store latencyStore, mode tqtest.Mode, machine s
 	}
 
 	where := "local mode: every process opens the store itself"
-	if mode == tqtest.Served {
+	if mode == bintest.Served {
 		where = "served mode: every process is a client of one server process, which holds the store open"
 	}
 	load := latencyLoad()
@@ -447,7 +447,7 @@ func latencyFresh(t *testing.T, machine string) {
 		againServed = tb.row("served: prime again (the store is there, and empty)")
 	)
 	// The backlog the first command made is an empty one, by the typed result of ready.
-	empty := func(a *tqtest.Actor) {
+	empty := func(a *bintest.Actor) {
 		t.Helper()
 		var res api.ReadyResult
 		a.JSON(&res, "ready").OK()
@@ -458,7 +458,7 @@ func latencyFresh(t *testing.T, machine string) {
 
 	// Local mode: a world of its own for every sample, so that no store exists.
 	for i := 0; i < latencyRuns; i++ {
-		w := tqtest.NewWorld(t, tqtest.Local)
+		w := bintest.NewWorld(t, bintest.Local)
 		s := w.ClaudeCode(fmt.Sprintf("bench-%02d", i))
 		versionRow.add(s.Run("version").OK())
 		// The harness has made the directory of the store, for its record of the
@@ -477,7 +477,7 @@ func latencyFresh(t *testing.T, machine string) {
 
 	// Served mode: one server, and for every sample a project it has never heard of. The
 	// server's own first request is made before, and not timed.
-	w := tqtest.NewWorld(t, tqtest.Served)
+	w := bintest.NewWorld(t, bintest.Served)
 	w.ClaudeCode("bench-warm-up").Run("prime").OK()
 	for i := 0; i < latencyRuns; i++ {
 		s := w.ClaudeCode(fmt.Sprintf("bench-%02d", i))
@@ -512,7 +512,7 @@ type latencyRow struct {
 
 // add records the wall time of one process, start to exit, as the harness measured it,
 // and hands the result on to the checks.
-func (r *latencyRow) add(res tqtest.Result) tqtest.Result {
+func (r *latencyRow) add(res bintest.Result) bintest.Result {
 	r.samples = append(r.samples, res.Elapsed)
 	return res
 }
@@ -610,7 +610,7 @@ type latencyCounts struct {
 }
 
 // latencyCount asks the binary, with one `query --json`, what the store holds.
-func latencyCount(t *testing.T, a *tqtest.Actor, start time.Time) latencyCounts {
+func latencyCount(t *testing.T, a *bintest.Actor, start time.Time) latencyCounts {
 	t.Helper()
 	var res api.QueryResult
 	a.JSON(&res, "query", `SELECT
@@ -650,7 +650,7 @@ func latencyInt(t *testing.T, cell any) int {
 // fragment. A run that did something other than the work being timed must not count as
 // a sample. The fragments are those of the transcripts in DESIGN section 7 and of the
 // header line that section 9 gives the prime text.
-func latencySays(t *testing.T, r tqtest.Result, command string, fragments ...string) {
+func latencySays(t *testing.T, r bintest.Result, command string, fragments ...string) {
 	t.Helper()
 	first, _, _ := strings.Cut(r.Stdout, "\n")
 	for _, f := range fragments {
@@ -675,7 +675,7 @@ func latencyHookInput(t *testing.T, session, cwd, source string) string {
 // DESIGN section 9 gives the hook: "under 2,000 characters by default". A hook that
 // could not read the backlog exits 0 as well and prints one line that says so; that run
 // would not have done the work being timed.
-func latencyHookSays(t *testing.T, r tqtest.Result, backlog, session string) {
+func latencyHookSays(t *testing.T, r bintest.Result, backlog, session string) {
 	t.Helper()
 	latencySays(t, r, "hook session-start", backlog, session)
 	if n := utf8.RuneCountInString(r.Stdout); n >= latencyHookChars {

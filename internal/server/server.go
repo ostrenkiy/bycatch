@@ -26,10 +26,10 @@ import (
 	"runtime/debug"
 	"strings"
 
-	"github.com/ostrenkiy/tq/internal/api"
-	"github.com/ostrenkiy/tq/internal/brand"
-	"github.com/ostrenkiy/tq/internal/inbox"
-	"github.com/ostrenkiy/tq/internal/project"
+	"github.com/ostrenkiy/bycatch/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/brand"
+	"github.com/ostrenkiy/bycatch/internal/inbox"
+	"github.com/ostrenkiy/bycatch/internal/project"
 )
 
 // Dispatcher is the one call the handler makes into the core. *core.Hub implements it;
@@ -161,7 +161,7 @@ func (h *handler) recovering(next http.Handler) http.Handler {
 			// it cannot start a line of the log.
 			h.logf("panic serving %s %q: %v\n%s", r.Method, r.URL.Path, v, debug.Stack())
 			writeError(w, http.StatusInternalServerError, api.Errorf(api.CodeInternal, "the server failed while handling the request: %v", v).
-				Hint("this is a bug in %s: report it with the command that caused it", brand.Name))
+				Hint("this is a bug in %s: report it with the command that caused it", brand.Title))
 		}()
 		next.ServeHTTP(w, r)
 	})
@@ -327,7 +327,7 @@ func (h *handler) operation(w http.ResponseWriter, r *http.Request) {
 	if !json.Valid(result) {
 		h.logf("%s/%s returned a result that is not JSON", name, op)
 		writeError(w, http.StatusInternalServerError, api.Errorf(api.CodeInternal, "operation %s returned a result that is not JSON", op).
-			Hint("this is a bug in %s: report it with the command that caused it", brand.Name))
+			Hint("this is a bug in %s: report it with the command that caused it", brand.Title))
 		return
 	}
 	// The result is written as the core produced it, byte for byte.

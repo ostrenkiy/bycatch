@@ -7,11 +7,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ostrenkiy/tq/internal/brand"
-	"github.com/ostrenkiy/tq/internal/home"
-	"github.com/ostrenkiy/tq/internal/loop"
-	"github.com/ostrenkiy/tq/internal/project"
-	"github.com/ostrenkiy/tq/internal/rules"
+	"github.com/ostrenkiy/bycatch/internal/brand"
+	"github.com/ostrenkiy/bycatch/internal/home"
+	"github.com/ostrenkiy/bycatch/internal/loop"
+	"github.com/ostrenkiy/bycatch/internal/project"
+	"github.com/ostrenkiy/bycatch/internal/rules"
 )
 
 // The overview is the brief for whoever hands out the work (issue 35): `prime --overview`. The brief
@@ -138,7 +138,7 @@ func (o *overview) homes(c *Context, l *loop.Loop) []home.Told {
 
 // home reads one place, or says why it cannot.
 func (o *overview) home(c *Context, l *loop.Loop, k rules.Kind) ([]home.Told, string) {
-	bring := brand.Name + " cannot read it; " + brand.Cmd("prime", "--overview", "--from", "-") + " takes its open tasks as a list"
+	bring := brand.Title + " cannot read it; " + brand.Cmd("prime", "--overview", "--from", "-") + " takes its open tasks as a list"
 	switch {
 	case k.Home == rules.HomeUndecided:
 		return nil, "no place was chosen yet, so they stay in the inbox"
@@ -209,7 +209,7 @@ func (o *overview) sort(told []home.Told, today time.Time) {
 // how to pass a word on, and what to say.
 func overviewText(o overview, limit int) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "%s overview · %s UTC · from %s\n", brand.Name, o.At.Format("2006-01-02 15:04"), strings.Join(o.Read, " and "))
+	fmt.Fprintf(&b, "%s overview · %s UTC · from %s\n", brand.Title, o.At.Format("2006-01-02 15:04"), strings.Join(o.Read, " and "))
 	for _, n := range o.NotRead {
 		b.WriteString("not read: " + n + "\n")
 	}
@@ -317,7 +317,7 @@ func overviewText(o overview, limit int) string {
 	}
 	// What a person was asked or has said in a conversation is not here (the first try in a project).
 	fmt.Fprintf(&b, "%s knows the inbox and the tasks only. Add what you know waits for the person elsewhere, such as a question in another thread, and note it with %s, so that the next overview has it. Leave out what they have settled already.\n",
-		brand.Name, brand.Cmd("add", "TITLE", "--why", "TEXT", "--kind", "question"))
+		brand.Title, brand.Cmd("add", "TITLE", "--why", "TEXT", "--kind", "question"))
 	b.WriteString("For the person: a few lines, first what waits for them, numbered so that one reply can settle several; then next, then how many are in progress; last when and where this was read, and what was not. Name a task in progress only if it stands still or they ask.\n")
 	if suggest {
 		b.WriteString("Nothing is marked as next: suggest one of the open tasks. First open it, with its comments: the reason above may be out of date, or the work done. Say what goes wrong if it is never done, and call it your suggestion. Do not note it: the task is kept already. The person says yes, no, or names another.\n")

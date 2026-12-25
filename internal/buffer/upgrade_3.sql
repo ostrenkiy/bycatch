@@ -1,4 +1,4 @@
--- tq buffer schema, from version 2 to 3: notes that are sent again, and reservations.
+-- Bycatch buffer schema, from version 2 to 3: notes that are sent again, and reservations.
 --
 -- Only columns with a default are added: every row stays as it is. A note from before has
 -- no key and is no repeat of another; nothing is reserved.

@@ -6,8 +6,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ostrenkiy/tq/internal/home"
-	"github.com/ostrenkiy/tq/internal/project"
+	"github.com/ostrenkiy/bycatch/internal/home"
+	"github.com/ostrenkiy/bycatch/internal/project"
 )
 
 // The settings of the rules file. Types, fields and labels belong to the repository on GitHub

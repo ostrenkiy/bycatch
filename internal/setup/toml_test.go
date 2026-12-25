@@ -11,7 +11,7 @@ import (
 
 	"github.com/BurntSushi/toml"
 
-	"github.com/ostrenkiy/tq/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/api"
 )
 
 // plainTOML turns what a reader made of a document into maps, lists and text, with
@@ -78,7 +78,7 @@ func TestTOMLReaderAgreesWithTheLibrary(t *testing.T) {
 		projectFileText("team-backlog"),
 		inlineHooksSnippet(harnessHooks(Codex)),
 		codexInlineHooksConfig,
-		"model = \"gpt-5\"\n\n[shell_environment_policy]\ninherit = \"core\"\nset = { TQ_SERVER = \"https://backlog.example.net\", CI = \"1\", PATH = \"./bin:/usr/bin\" }\n",
+		"model = \"gpt-5\"\n\n[shell_environment_policy]\ninherit = \"core\"\nset = { BYCATCH_SERVER = \"https://backlog.example.net\", CI = \"1\", PATH = \"./bin:/usr/bin\" }\n",
 		"a = 1\nb = -17\nc = +0\nd = 1_000\ne = 0xDEAD_beef\nf = 0o755\ng = 0b1101\n",
 		"a = 1.5\nb = -0.01\nc = 5e+22\nd = 6.626e-34\ne = 1_0.0_1\nf = inf\ng = -inf\nh = nan\ni = +nan\n",
 		"a = true\nb = false\n",
@@ -224,7 +224,7 @@ func TestTOMLReaderAgreesWithTheLibraryOnRandomDocuments(t *testing.T) {
 	value = func(depth int) string {
 		switch n := rnd.Intn(9); {
 		case n < 2:
-			return fmt.Sprintf("%q", []string{"text", "tq hook session-start", "a.b", "#no", "[x]"}[rnd.Intn(5)])
+			return fmt.Sprintf("%q", []string{"text", "bycatch hook session-start", "a.b", "#no", "[x]"}[rnd.Intn(5)])
 		case n == 2:
 			return []string{"1", "-2.5", "true", "1979-05-27", "0x1F", "'lit'"}[rnd.Intn(6)]
 		case n < 5 && depth < 3:
@@ -355,7 +355,7 @@ func TestTOMLReaderCostsWhatTheFileWeighs(t *testing.T) {
 	// The same holds for a whole run, where the file is the project file or the Codex
 	// config file, in an install and in a removal.
 	deep := files["9,999 inline tables on one line"]
-	for _, p := range []string{".tq.toml", ".codex/config.toml"} {
+	for _, p := range []string{".bycatch.toml", ".codex/config.toml"} {
 		dir := repo(t, map[string]string{p: deep})
 		took, mb := cost(func() {
 			Install(Options{Root: dir, Rand: suffix()})
@@ -446,21 +446,21 @@ func TestTOMLThatIsNotRead(t *testing.T) {
 	}
 	for _, tt := range hostile {
 		t.Run("a project file with "+tt.name, func(t *testing.T) {
-			dir := repo(t, map[string]string{".tq.toml": "project = \"p\"\n" + tt.toml, "README.md": "hello\n"})
+			dir := repo(t, map[string]string{".bycatch.toml": "project = \"p\"\n" + tt.toml, "README.md": "hello\n"})
 			before := tree(t, dir)
 			_, err := Install(Options{Root: dir, Rand: suffix()})
 			if err == nil {
 				t.Fatal("install: no error")
 			}
 			e := apiError(t, err, api.CodeConflict)
-			if !strings.Contains(e.Message, ".tq.toml exists but was not read: "+tt.why) || !strings.Contains(e.Hints[0], "fix .tq.toml, or delete it") {
+			if !strings.Contains(e.Message, ".bycatch.toml exists but was not read: "+tt.why) || !strings.Contains(e.Hints[0], "fix .bycatch.toml, or delete it") {
 				t.Errorf("install: %s / %q", e.Message, e.Hints)
 			}
 			sameTree(t, "after the refused install", tree(t, dir), before)
 
 			// Removal does not need what the file says: it goes, like any project file.
 			res := remove(t, Options{Root: dir})
-			if a := action(t, res, ".tq.toml"); a.Action != ActionRemoved || res.Project != "" {
+			if a := action(t, res, ".bycatch.toml"); a.Action != ActionRemoved || res.Project != "" {
 				t.Errorf("remove reports %+v and project %q", a, res.Project)
 			}
 			sameTree(t, "after remove", tree(t, dir), map[string]string{"README.md": "hello\n"})
@@ -483,12 +483,12 @@ func TestTOMLThatIsNotRead(t *testing.T) {
 	}
 
 	t.Run("a project file that is not TOML", func(t *testing.T) {
-		dir := repo(t, map[string]string{".tq.toml": "project = \"p\"\nserver = " + strings.Repeat("Z", 900000) + "\n"})
+		dir := repo(t, map[string]string{".bycatch.toml": "project = \"p\"\nserver = " + strings.Repeat("Z", 900000) + "\n"})
 		_, err := Install(Options{Root: dir, Rand: suffix()})
 		if err == nil {
 			t.Fatal("install: no error")
 		}
-		if e := apiError(t, err, api.CodeConflict); e.Message != ".tq.toml exists but could not be read as TOML (line 2: a value is neither text nor a number, a date, an array or a table)" {
+		if e := apiError(t, err, api.CodeConflict); e.Message != ".bycatch.toml exists but could not be read as TOML (line 2: a value is neither text nor a number, a date, an array or a table)" {
 			t.Errorf("install: %s", e.Message)
 		}
 	})
@@ -497,7 +497,7 @@ func TestTOMLThatIsNotRead(t *testing.T) {
 	t.Run("a config file that is not read and names the hooks", func(t *testing.T) {
 		dir := repo(t, map[string]string{".codex/config.toml": inlineHooksSnippet(harnessHooks(Codex)) + hostile[0].toml})
 		a := action(t, remove(t, Options{Root: dir}), ".codex/config.toml")
-		if a.Action != ActionSkipped || !strings.Contains(a.Note, "could not be read as TOML and names the hooks") || !strings.Contains(a.Note, "`tq hook`") {
+		if a.Action != ActionSkipped || !strings.Contains(a.Note, "could not be read as TOML and names the hooks") || !strings.Contains(a.Note, "`bycatch hook`") {
 			t.Errorf(".codex/config.toml reported as %+v", a)
 		}
 		// The same for one that is simply not TOML.

@@ -1,13 +1,13 @@
 # We linted 765 backlogs written by coding agents
 
 **Draft.** Numbers are from one run on 15 December 2026 with
-`tq health`, rules and detector version `health-3` (frozen in commit `acf9788`, run at
+`bycatch health`, rules and detector version `health-3` (frozen in commit `acf9788`, run at
 commit `9ebad2b`). The duplicate labels behind the error rates were made by model
 labelers and settled by model readers. No person checked individual pairs: the owner
 accepted labeling by models on 15 December 2026, and the report says so wherever it gives
 an error rate's source.
 
-`tq health` is a linter for backlogs that coding agents write to. It reads a repository's
+`bycatch health` is a linter for backlogs that coding agents write to. It reads a repository's
 backlog, changes nothing, and reports seven kinds of finding by fixed rules, with no model
 call and no network call. We ran it over public repositories that keep their backlog in
 the repository with one of two tools made for coding agents: nearly every such repository
@@ -247,7 +247,7 @@ same machine, on the titles alone, two items being strongly alike from a cosine 
 That line was chosen on the 12 tuning repositories, where it reports as many pairs as
 the word-based ranker (27 against 30) and finds as many of the known duplicates (5 of
 11 each), and it was frozen before any other repository was run. This is a comparison
-made beside the linter: `tq health` uses no model.
+made beside the linter: `bycatch health` uses no model.
 
 - **In the first 90 it found 11 of the 19 known duplicates against 5**: every one the
   word-based ranker found and six more. All six are in one repository, the one that

@@ -15,8 +15,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/ostrenkiy/tq/internal/api"
-	"github.com/ostrenkiy/tq/internal/buffer"
+	"github.com/ostrenkiy/bycatch/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/buffer"
 )
 
 // addFor is how long a note may take to reach the server before it is kept here instead. A

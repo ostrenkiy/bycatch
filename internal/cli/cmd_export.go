@@ -1,8 +1,8 @@
 package cli
 
 import (
-	"github.com/ostrenkiy/tq/internal/api"
-	"github.com/ostrenkiy/tq/internal/brand"
+	"github.com/ostrenkiy/bycatch/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/brand"
 )
 
 func init() {
@@ -39,7 +39,7 @@ func runExport(c *Context) error {
 	b, err := encodeJSON(res, "  ")
 	if err != nil {
 		return api.Errorf(api.CodeInternal, "cannot encode the dump: %v", err).
-			Hint("this is a bug in %s: report it with the command that caused it", brand.Name)
+			Hint("this is a bug in %s: report it with the command that caused it", brand.Title)
 	}
 	// Escaped as a JSON document is, before it meets the writer for text: that one
 	// would write a control character as \x7f, which no JSON parser reads back.

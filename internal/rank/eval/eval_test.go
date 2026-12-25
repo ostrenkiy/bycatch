@@ -7,8 +7,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/ostrenkiy/tq/internal/rank"
-	"github.com/ostrenkiy/tq/internal/rank/eval"
+	"github.com/ostrenkiy/bycatch/internal/rank"
+	"github.com/ostrenkiy/bycatch/internal/rank/eval"
 )
 
 // TestDuplicateEval prints recall and false-positive rate of the default ranker on each

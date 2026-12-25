@@ -6,21 +6,21 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ostrenkiy/tq/internal/api"
-	"github.com/ostrenkiy/tq/internal/brand"
+	"github.com/ostrenkiy/bycatch/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/brand"
 )
 
 func TestCleanServerURL(t *testing.T) {
 	good := map[string]string{
-		"http://127.0.0.1:7878":           "http://127.0.0.1:7878",
-		"http://127.0.0.1:7878/":          "http://127.0.0.1:7878",
-		"  https://backlog.example  ":     "https://backlog.example",
-		"https://backlog.example/team/":   "https://backlog.example/team",
-		"https://backlog.example/a/b///":  "https://backlog.example/a/b",
-		"HTTPS://Backlog.Example":         "https://Backlog.Example",
-		"http://[::1]:7878":               "http://[::1]:7878",
-		"http://backlog.example":          "http://backlog.example", // the form is fine; the token rule is CheckServer's
-		"https://backlog.example:8443/tq": "https://backlog.example:8443/tq",
+		"http://127.0.0.1:7878":                "http://127.0.0.1:7878",
+		"http://127.0.0.1:7878/":               "http://127.0.0.1:7878",
+		"  https://backlog.example  ":          "https://backlog.example",
+		"https://backlog.example/team/":        "https://backlog.example/team",
+		"https://backlog.example/a/b///":       "https://backlog.example/a/b",
+		"HTTPS://Backlog.Example":              "https://Backlog.Example",
+		"http://[::1]:7878":                    "http://[::1]:7878",
+		"http://backlog.example":               "http://backlog.example", // the form is fine; the token rule is CheckServer's
+		"https://backlog.example:8443/bycatch": "https://backlog.example:8443/bycatch",
 	}
 	for in, want := range good {
 		got, err := CleanServerURL(in, EnvServer)

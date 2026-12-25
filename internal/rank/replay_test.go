@@ -8,8 +8,8 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/ostrenkiy/tq/internal/rank"
-	"github.com/ostrenkiy/tq/internal/rank/eval"
+	"github.com/ostrenkiy/bycatch/internal/rank"
+	"github.com/ostrenkiy/bycatch/internal/rank/eval"
 )
 
 // backlog is a list of titles as a session files them, every one work of its own, and

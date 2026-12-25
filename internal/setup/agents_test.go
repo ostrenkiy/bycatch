@@ -12,8 +12,8 @@ import (
 )
 
 const (
-	begin = "<!-- tq:begin -->"
-	end   = "<!-- tq:end -->"
+	begin = "<!-- bycatch:begin -->"
+	end   = "<!-- bycatch:end -->"
 )
 
 // The byte-order mark some editors put at the start of a file, spelt as its three bytes.
@@ -117,7 +117,7 @@ func TestAgentsBlockUnpairedMarkers(t *testing.T) {
 		before := tree(t, dir)
 		res := install(t, Options{Root: dir, Harnesses: []Harness{Codex}})
 		a := action(t, res, "AGENTS.md")
-		if a.Action != ActionSkipped || !strings.Contains(a.Note, begin) || !strings.Contains(a.Note, "`tq init`") {
+		if a.Action != ActionSkipped || !strings.Contains(a.Note, begin) || !strings.Contains(a.Note, "`bycatch init`") {
 			t.Errorf("install reports %+v, want skipped with the markers and what to do", a)
 		}
 		if got := readFile(t, dir, "AGENTS.md"); got != file {
@@ -129,7 +129,7 @@ func TestAgentsBlockUnpairedMarkers(t *testing.T) {
 		}
 		// The rest of the setup goes, the project file included; only the file whose
 		// markers cannot be read is left as it was.
-		if got := actions(res)[".tq.toml"]; got != ActionRemoved {
+		if got := actions(res)[".bycatch.toml"]; got != ActionRemoved {
 			t.Errorf("project file reported as %q, want removed", got)
 		}
 		sameTree(t, "after remove", tree(t, dir), before)
@@ -285,7 +285,7 @@ func TestSecondPairOfMarkers(t *testing.T) {
 		dir := repo(t, map[string]string{"AGENTS.md": before})
 		res := install(t, Options{Root: dir, Harnesses: []Harness{Codex}})
 		a := action(t, res, "AGENTS.md")
-		for _, want := range []string{"more than one pair of marker lines", "the texts differ", begin, end, "Keep the markers around one block only", "fenced code block", "`tq init` again"} {
+		for _, want := range []string{"more than one pair of marker lines", "the texts differ", begin, end, "Keep the markers around one block only", "fenced code block", "`bycatch init` again"} {
 			if a.Action != ActionSkipped || !strings.Contains(a.Note, want) {
 				t.Errorf("install reports %+v, want skipped with a note that says %q", a, want)
 			}
@@ -653,7 +653,7 @@ func TestCodeBlockThatIsNeverClosed(t *testing.T) {
 			res := install(t, Options{Root: dir, Harnesses: codex})
 			a := action(t, res, "AGENTS.md")
 			where := fmt.Sprintf("a code block that is never closed (its fence is on line %d)", tt.line)
-			if a.Action != ActionSkipped || !strings.Contains(a.Note, where) || !strings.Contains(a.Note, "Close the code block, then run `tq init` again") {
+			if a.Action != ActionSkipped || !strings.Contains(a.Note, where) || !strings.Contains(a.Note, "Close the code block, then run `bycatch init` again") {
 				t.Errorf("install reports %+v, want skipped with the fence and what to do", a)
 			}
 			if again := action(t, install(t, Options{Root: dir, Harnesses: codex}), "AGENTS.md"); again != a {
@@ -675,7 +675,7 @@ func TestCodeBlockThatIsNeverClosed(t *testing.T) {
 				t.Errorf("remove changed the file: %q", got)
 			}
 			// The rest of the setup went, the project file included.
-			if got := actions(res)[".tq.toml"]; got != ActionRemoved {
+			if got := actions(res)[".bycatch.toml"]; got != ActionRemoved {
 				t.Errorf("project file reported as %q, want removed", got)
 			}
 		})

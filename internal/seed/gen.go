@@ -6,8 +6,8 @@ import (
 	"sort"
 	"strconv"
 
-	"github.com/ostrenkiy/tq/internal/api"
-	"github.com/ostrenkiy/tq/internal/brand"
+	"github.com/ostrenkiy/bycatch/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/brand"
 )
 
 // A seeded store is generated in memory first and written in one transaction

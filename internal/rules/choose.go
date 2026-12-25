@@ -8,10 +8,10 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/ostrenkiy/tq/internal/api"
-	"github.com/ostrenkiy/tq/internal/brand"
-	"github.com/ostrenkiy/tq/internal/home"
-	"github.com/ostrenkiy/tq/internal/homes"
+	"github.com/ostrenkiy/bycatch/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/brand"
+	"github.com/ostrenkiy/bycatch/internal/home"
+	"github.com/ostrenkiy/bycatch/internal/homes"
 )
 
 // Where things go is a person's to say, and the preset says it for nobody: the kinds that
@@ -80,7 +80,7 @@ type Choice struct {
 // of such words is shown (Shown).
 const maxPlace = 200
 
-// ParseChoice reads the answer for one kind as a person gives it: the name of a home that tq
+// ParseChoice reads the answer for one kind as a person gives it: the name of a home that Bycatch
 // sends to itself, an answer that such a home takes, such as a file, "later", or a tool in
 // words. flag is how the caller names the answer.
 func ParseChoice(flag, kind, answer string) (Choice, *api.Error) {

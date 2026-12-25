@@ -1,4 +1,4 @@
--- tq buffer schema, from version 4 to 5: items that wait for the yes of a person.
+-- Bycatch buffer schema, from version 4 to 5: items that wait for the yes of a person.
 --
 -- Only columns with a default are added: every row stays as it is. Nothing from before was
 -- said yes to.

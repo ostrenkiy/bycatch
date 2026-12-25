@@ -6,17 +6,17 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ostrenkiy/tq/internal/api"
-	"github.com/ostrenkiy/tq/internal/brand"
-	"github.com/ostrenkiy/tq/internal/buffer"
-	"github.com/ostrenkiy/tq/internal/client"
-	"github.com/ostrenkiy/tq/internal/home"
-	"github.com/ostrenkiy/tq/internal/home/run"
-	"github.com/ostrenkiy/tq/internal/home/watch"
-	"github.com/ostrenkiy/tq/internal/inbox"
-	"github.com/ostrenkiy/tq/internal/loop"
-	"github.com/ostrenkiy/tq/internal/project"
-	"github.com/ostrenkiy/tq/internal/rules"
+	"github.com/ostrenkiy/bycatch/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/brand"
+	"github.com/ostrenkiy/bycatch/internal/buffer"
+	"github.com/ostrenkiy/bycatch/internal/client"
+	"github.com/ostrenkiy/bycatch/internal/home"
+	"github.com/ostrenkiy/bycatch/internal/home/run"
+	"github.com/ostrenkiy/bycatch/internal/home/watch"
+	"github.com/ostrenkiy/bycatch/internal/inbox"
+	"github.com/ostrenkiy/bycatch/internal/loop"
+	"github.com/ostrenkiy/bycatch/internal/project"
+	"github.com/ostrenkiy/bycatch/internal/rules"
 )
 
 // The loop (see package loop) is the one part of the command line that does not go
@@ -130,7 +130,7 @@ func (a *App) homes(r *rules.Rules) loop.Homes {
 			return adapter.New(at), nil
 		}
 		return nil, api.Errorf(api.CodeInternal, "the home %s has no adapter", k.Home).
-			Hint("this is a bug in %s: report it with the command that caused it", brand.Name)
+			Hint("this is a bug in %s: report it with the command that caused it", brand.Title)
 	}
 }
 
@@ -175,7 +175,7 @@ func loopKind(it buffer.Item) string {
 	return loopKindName(it.Kind)
 }
 
-// loopKindName is a kind as an item says it. That is a word of the rules file when tq wrote
+// loopKindName is a kind as an item says it. That is a word of the rules file when Bycatch wrote
 // it; in a shared inbox others write too, so it cannot run on.
 func loopKindName(kind string) string { return cut(readPlain(kind), 30) }
 
@@ -220,7 +220,7 @@ func loopHeader(s loop.State) string {
 	if s.Stale > 0 {
 		unsorted += fmt.Sprintf(", %d past the limit of %s", s.Stale, span(s.AgeLimit()))
 	}
-	return facts(brand.Name+" leftovers", unsorted, fmt.Sprintf("%d waiting for a person", len(s.Waiting)+len(s.Proposed)))
+	return facts(brand.Title+" leftovers", unsorted, fmt.Sprintf("%d waiting for a person", len(s.Waiting)+len(s.Proposed)))
 }
 
 // loopLeft says how a sorted item left the buffer: "sent to https://…".

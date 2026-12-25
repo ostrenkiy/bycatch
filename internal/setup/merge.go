@@ -10,7 +10,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/ostrenkiy/tq/internal/brand"
+	"github.com/ostrenkiy/bycatch/internal/brand"
 )
 
 // What init puts into the settings files it shares with other writers, and how it finds
@@ -193,6 +193,16 @@ func storeRoots() []string {
 	return roots
 }
 
+// allStoreRoots is storeRoots and the same directories under the product's former name, where
+// stores can still lie.
+func allStoreRoots() []string {
+	roots := storeRoots()
+	for _, parts := range dataDirParents {
+		roots = append(roots, "~/"+strings.Join(parts, "/")+"/"+brand.Former)
+	}
+	return roots
+}
+
 // storeDirs are the directories of one project's store under the default data
 // directories. The sandbox is given these and never a data directory as a whole, so a
 // sandboxed command in one repository cannot touch another repository's backlog.
@@ -208,7 +218,7 @@ func storeDirs(project string) []string {
 // data directory: what init writes into the sandbox list, for whichever project. A
 // project name is one path segment by its form, so nothing deeper or shallower matches.
 func isStoreDir(s string) bool {
-	for _, root := range storeRoots() {
+	for _, root := range allStoreRoots() {
 		if name, ok := strings.CutPrefix(s, root+"/"); ok && projectName.MatchString(name) {
 			return true
 		}
@@ -262,14 +272,14 @@ func everything() known {
 	for _, h := range allHarnesses {
 		// The hooks of the loop are the others and one more, so this is all of them.
 		for _, hook := range loopHooks(h) {
-			commands = append(commands, hook.command)
+			commands = append(commands, hook.command, formerly(hook.command))
 		}
 	}
-	for _, root := range storeRoots() {
+	for _, root := range allStoreRoots() {
 		stores = append(stores, root+"/")
 	}
 	return known{commands: commands, lists: []knownList{
-		{path: allowPath, ours: isAllowRule, spell: allowRules()},
+		{path: allowPath, ours: func(s string) bool { return isAllowRule(s) || isFormerAllowRule(s) }, spell: append(allowRules(), formerEntries(true).lists[0].spell...)},
 		{path: allowWritePath, ours: isStoreDir, spell: stores},
 	}}
 }
@@ -318,8 +328,8 @@ func widerGrants(settings []byte, project string) []string {
 }
 
 // wholeCommand reports whether an allow rule lets the command run with whatever follows
-// its name, and so every subcommand: `Bash(tq *)`, the same in the older spelling
-// `Bash(tq:*)`, without the space, and the rules that cover every command there is. A
+// its name, and so every subcommand: `Bash(bycatch *)`, the same in the older spelling
+// `Bash(bycatch:*)`, without the space, and the rules that cover every command there is. A
 // rule for one subcommand is not meant, whichever it is: a person wrote it for that one.
 func wholeCommand(rule string) bool {
 	if rule == "Bash" {
@@ -344,7 +354,7 @@ func wholeCommand(rule string) bool {
 var personCommands = []string{"init", "serve", "digest", "export", "hook"}
 
 // coversPersonCommand reports whether an allow rule lets one of the personCommands run
-// without spelling it out: `Bash(tq se*)`, or `Bash(tq * --json)`. Like allowsSort it
+// without spelling it out: `Bash(bycatch se*)`, or `Bash(bycatch * --json)`. Like allowsSort it
 // judges a pattern by what stands before its first star.
 func coversPersonCommand(rule string) bool {
 	pattern, ok := bashPattern(rule)
@@ -379,8 +389,8 @@ func bashPattern(rule string) (pattern string, ok bool) {
 }
 
 // allowsSort reports whether an allow rule lets `sort` run with arguments nobody has
-// seen: `Bash(tq sort *)`, the same in its other spellings, and a pattern that covers
-// it among other commands, such as `Bash(tq s*)`. A rule for the command as a whole
+// seen: `Bash(bycatch sort *)`, the same in its other spellings, and a pattern that covers
+// it among other commands, such as `Bash(bycatch s*)`. A rule for the command as a whole
 // covers it too, and is wholeCommand's to name. A rule without a star is one command
 // line that a person read before they allowed it, and is not meant.
 //
@@ -444,7 +454,7 @@ func beyondStore(dir, project string) bool {
 	if i := strings.IndexAny(p, "*?[{"); i >= 0 {
 		fixed, pattern = p[:i], true
 	}
-	for _, root := range storeRoots() {
+	for _, root := range allStoreRoots() {
 		rest, inside := strings.CutPrefix(fixed, root+"/")
 		if !inside {
 			above := fixed == root || strings.HasPrefix(root, fixed+"/")
@@ -859,7 +869,8 @@ func holdsEntries(src []byte, k known) bool {
 // are looked for by the part of the command that survives a writer who escapes the shell
 // operators around it.
 func namesEntries(src []byte, k known) bool {
-	if len(k.commands) > 0 && bytes.Contains(src, []byte(brand.Cmd("hook", "session-"))) {
+	hook := brand.Cmd("hook", "session-")
+	if len(k.commands) > 0 && (bytes.Contains(src, []byte(hook)) || bytes.Contains(src, []byte(formerly(hook)))) {
 		return true
 	}
 	for _, l := range k.lists {
@@ -921,6 +932,9 @@ var swayWords = map[sway]string{
 // As whom: the variables the program takes the actor and the session from (DESIGN
 // section 2), which decide whose claims a command renews, releases and closes.
 func steers(variable string) sway {
+	if suffix, ok := strings.CutPrefix(variable, brand.FormerEnvPrefix()); ok {
+		variable = brand.Env(suffix) // it counts as the one that replaced it
+	}
 	switch variable {
 	case "PATH", "SHELL", "BASH_ENV", "ZDOTDIR", "SHELLOPTS", "PS4":
 		return swayRuns

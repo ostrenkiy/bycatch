@@ -11,10 +11,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ostrenkiy/tq/internal/api"
-	"github.com/ostrenkiy/tq/internal/brand"
-	"github.com/ostrenkiy/tq/internal/clock"
-	"github.com/ostrenkiy/tq/internal/store"
+	"github.com/ostrenkiy/bycatch/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/brand"
+	"github.com/ostrenkiy/bycatch/internal/clock"
+	"github.com/ostrenkiy/bycatch/internal/store"
 )
 
 // SPEC, done when 6: on a store of 10,000 tasks, prime, ready and claim --next each

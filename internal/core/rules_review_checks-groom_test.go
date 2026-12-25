@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ostrenkiy/tq/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/api"
 )
 
 // SPEC rule 5: "A parent's completion check is refused for a session that did any of
@@ -68,10 +68,10 @@ func TestRule5ACheckerWhoThenDidAChildNoLongerChecksIndependently(t *testing.T) 
 	}
 }
 
-// SPEC scenario 3: "`tq groom` lists each finding with ids, a reason and a suggested
-// command. A session fixes them with ordinary commands, and `tq groom` then reports
-// nothing". DESIGN section 5, groom table, orphaned: "`tq update T --parent none` ·
-// `tq cancel T --reason "…"`"; the engine adds `tq update T --parent S` when the
+// SPEC scenario 3: "`bycatch groom` lists each finding with ids, a reason and a suggested
+// command. A session fixes them with ordinary commands, and `bycatch groom` then reports
+// nothing". DESIGN section 5, groom table, orphaned: "`bycatch update T --parent none` ·
+// `bycatch cancel T --reason "…"`"; the engine adds `bycatch update T --parent S` when the
 // parent was merged into a live S.
 //
 // When a goal is merged into its own child (nothing forbids it: S must be "live or done,

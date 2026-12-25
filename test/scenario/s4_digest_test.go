@@ -2,13 +2,13 @@ package scenario
 
 // Scenario 4 of docs/SPEC.md, "Digest and questions":
 //
-//	A session parks a task on a question with `tq ask`, and the task leaves the ready
-//	queue. `tq digest` shows what needs the person first, then finished work with
+//	A session parks a task on a question with `bycatch ask`, and the task leaves the ready
+//	queue. `bycatch digest` shows what needs the person first, then finished work with
 //	one-line outcomes, stuck tasks, new tasks filed by agents and what was groomed.
-//	`tq answer` returns the task to the queue. `tq digest --push` posts the same text to
+//	`bycatch answer` returns the task to the queue. `bycatch digest --push` posts the same text to
 //	a configured webhook.
 //
-//	$ tq digest
+//	$ bycatch digest
 //	NEEDS YOU 2  Q-7 "Keep v1 API?"  blocks 4
 //	DONE 6       T-38 CSV export works
 //	STUCK 1      T-52 released 3 times
@@ -36,18 +36,18 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ostrenkiy/tq/internal/api"
-	"github.com/ostrenkiy/tq/internal/brand"
-	"github.com/ostrenkiy/tq/internal/project"
-	"github.com/ostrenkiy/tq/internal/tqtest"
+	"github.com/ostrenkiy/bycatch/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/bintest"
+	"github.com/ostrenkiy/bycatch/internal/brand"
+	"github.com/ostrenkiy/bycatch/internal/project"
 )
 
 func TestS4DigestAndQuestions(t *testing.T) {
 	// What each mode printed, to hold the two against each other at the end.
 	type printed struct{ text, typed string }
-	seen := map[tqtest.Mode]printed{}
+	seen := map[bintest.Mode]printed{}
 
-	tqtest.EachMode(t, func(t *testing.T, w *tqtest.World) {
+	bintest.EachMode(t, func(t *testing.T, w *bintest.World) {
 		ana := w.Actor("ana", api.KindPerson, "ana-term")
 		a := w.Actor("claude-code", api.KindAgent, "sess-a")
 		b := w.Actor("codex", api.KindAgent, "sess-b")
@@ -127,7 +127,7 @@ func TestS4DigestAndQuestions(t *testing.T) {
 		}
 
 		// ---------------------------------------------------------------------------
-		// "A session parks a task on a question with tq ask, and the task leaves the
+		// "A session parks a task on a question with bycatch ask, and the task leaves the
 		// ready queue."
 		// ---------------------------------------------------------------------------
 		// The task is the most urgent one in the backlog: while it is ready it is the
@@ -251,7 +251,7 @@ func TestS4DigestAndQuestions(t *testing.T) {
 		s4Run[api.DoneResult](t, a, "done", csv, "--outcome", "CSV export works", "--evidence", "exported the March report: 1,204 rows, opens in a spreadsheet")
 
 		// ---------------------------------------------------------------------------
-		// "tq digest shows what needs the person first, then finished work with
+		// "bycatch digest shows what needs the person first, then finished work with
 		// one-line outcomes, stuck tasks, new tasks filed by agents and what was
 		// groomed."
 		// ---------------------------------------------------------------------------
@@ -340,7 +340,7 @@ func TestS4DigestAndQuestions(t *testing.T) {
 		//
 		//	NEEDS YOU 2  Q-7 "Keep v1 API?"  blocks 4
 		//	             Q-12 problem "T-52 bounced 3 times"  blocks 1
-		//	             answer with: tq answer Q-7 "..."
+		//	             answer with: bycatch answer Q-7 "..."
 		//	YOURS 1      T-90 "fix the footer overlap" has no done-when, 3 days
 		_, more := s4Section(t, text, "NEEDS YOU 2")
 		if !s4AnyLine(more, qStuck+` problem "`+bump+" bounced 3 times", "blocks 1") {
@@ -401,10 +401,10 @@ func TestS4DigestAndQuestions(t *testing.T) {
 		}
 
 		// ---------------------------------------------------------------------------
-		// "tq digest --push posts the same text to a configured webhook."
+		// "bycatch digest --push posts the same text to a configured webhook."
 		// The address comes from the environment (DESIGN 5: "POSTs
 		// {"project","since","until","text","digest":{…}} as JSON to the URL in
-		// TQ_WEBHOOK_URL, from the client side").
+		// BYCATCH_WEBHOOK_URL, from the client side").
 		// ---------------------------------------------------------------------------
 		hook := s4NewHook(t, nil)
 		ana.Env(project.EnvWebhookURL, hook.URL)
@@ -472,7 +472,7 @@ func TestS4DigestAndQuestions(t *testing.T) {
 		}
 
 		// ---------------------------------------------------------------------------
-		// "tq answer returns the task to the queue."
+		// "bycatch answer returns the task to the queue."
 		// ---------------------------------------------------------------------------
 		answered := s4Run[api.AnswerResult](t, ana, "answer", qKeep, "Keep v1 until March, then delete it")
 		if q := answered.Question; q.ID != qKeep || q.Status != api.QuestionAnswered || q.Open || q.Answer != "Keep v1 until March, then delete it" || q.AnsweredBy != "ana" {
@@ -504,11 +504,11 @@ func TestS4DigestAndQuestions(t *testing.T) {
 		}
 	})
 
-	// SPEC, "Done when" 2: every scenario passes "in local mode and again through tq
+	// SPEC, "Done when" 2: every scenario passes "in local mode and again through Bycatch
 	// serve". The same day gives the same digest either way (DESIGN 1: "cli renders
 	// text or --json from the typed result, identically in both modes").
-	local, okLocal := seen[tqtest.Local]
-	served, okServed := seen[tqtest.Served]
+	local, okLocal := seen[bintest.Local]
+	served, okServed := seen[bintest.Served]
 	if okLocal && okServed {
 		if local.text != served.text {
 			t.Errorf("the digest text differs between the modes:\n--- local\n%s--- served\n%s", local.text, served.text)
@@ -525,7 +525,7 @@ func TestS4DigestAndQuestions(t *testing.T) {
 // person; an agent passing a person's answer on; an agent retiring a question that no
 // longer matters. Each of them returns the task to the queue.
 func TestS4QuestionKindsAndWhoSettlesThem(t *testing.T) {
-	tqtest.EachMode(t, func(t *testing.T, w *tqtest.World) {
+	bintest.EachMode(t, func(t *testing.T, w *bintest.World) {
 		ana := w.Actor("ana", api.KindPerson, "ana-term")
 		a := w.Actor("claude-code", api.KindAgent, "sess-a")
 		b := w.Actor("codex", api.KindAgent, "sess-b")
@@ -681,7 +681,7 @@ func TestS4QuestionKindsAndWhoSettlesThem(t *testing.T) {
 // unnoticed." Filed by a person includes what an agent filed for one (DESIGN 3: "Filed
 // by a person means origin_kind = 'person' or origin_for is set").
 func TestS4YoursIsWhatAPersonFiledWithoutDoneWhen(t *testing.T) {
-	tqtest.EachMode(t, func(t *testing.T, w *tqtest.World) {
+	bintest.EachMode(t, func(t *testing.T, w *bintest.World) {
 		ana := w.Actor("ana", api.KindPerson, "ana-term")
 		a := w.Actor("claude-code", api.KindAgent, "sess-a")
 
@@ -728,13 +728,13 @@ func TestS4YoursIsWhatAPersonFiledWithoutDoneWhen(t *testing.T) {
 }
 
 // --push with nowhere to post. DESIGN 5 says only where the address comes from ("the URL
-// in TQ_WEBHOOK_URL ... read from the environment only"), so what is asserted here is
+// in BYCATCH_WEBHOOK_URL ... read from the environment only"), so what is asserted here is
 // what the general rules give: nothing is sent, the command fails as a usage error
 // (exit 2: the caller asked for something the setup cannot do, and repeating it will
 // not help), and the error says what to do next (SPEC, Commands: "Errors say what to do
 // next") by naming the variable.
 func TestS4DigestPushWithoutAWebhook(t *testing.T) {
-	tqtest.EachMode(t, func(t *testing.T, w *tqtest.World) {
+	bintest.EachMode(t, func(t *testing.T, w *bintest.World) {
 		ana := w.Actor("ana", api.KindPerson, "ana-term")
 		a := w.Actor("claude-code", api.KindAgent, "sess-a")
 		s4SmallDay(t, a)
@@ -758,8 +758,8 @@ func TestS4DigestPushWithoutAWebhook(t *testing.T) {
 		}
 
 		// The committed project file is not a place for the address (DESIGN 5: "The URL
-		// is read from the environment only: webhook URLs are secrets and .tq.toml is
-		// committed"; DESIGN 2: "An unknown key in .tq.toml ... is an error that says
+		// is read from the environment only: webhook URLs are secrets and .bycatch.toml is
+		// committed"; DESIGN 2: "An unknown key in .bycatch.toml ... is an error that says
 		// so"). A checkout whose project file names a webhook gets told so, and the
 		// digest goes nowhere.
 		hook := s4NewHook(t, nil)
@@ -793,7 +793,7 @@ func TestS4DigestPushWithoutAWebhook(t *testing.T) {
 func TestS4DigestPushToAWebhookThatAnswersAnother2xx(t *testing.T) {
 	for _, status := range []int{http.StatusAccepted, http.StatusNoContent} {
 		t.Run(http.StatusText(status), func(t *testing.T) {
-			tqtest.EachMode(t, func(t *testing.T, w *tqtest.World) {
+			bintest.EachMode(t, func(t *testing.T, w *bintest.World) {
 				ana := w.Actor("ana", api.KindPerson, "ana-term")
 				a := w.Actor("claude-code", api.KindAgent, "sess-a")
 				s4SmallDay(t, a)
@@ -873,7 +873,7 @@ func TestS4DigestPushToAFailingWebhook(t *testing.T) {
 		},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			tqtest.EachMode(t, func(t *testing.T, w *tqtest.World) {
+			bintest.EachMode(t, func(t *testing.T, w *bintest.World) {
 				ana := w.Actor("ana", api.KindPerson, "ana-term")
 				a := w.Actor("claude-code", api.KindAgent, "sess-a")
 				s4SmallDay(t, a)
@@ -935,7 +935,7 @@ func TestS4DigestPushToAFailingWebhook(t *testing.T) {
 // ---------------------------------------------------------------------------------------
 
 // s4Run runs a command with --json, expects it to succeed and returns its typed result.
-func s4Run[T any](t *testing.T, a *tqtest.Actor, args ...string) T {
+func s4Run[T any](t *testing.T, a *bintest.Actor, args ...string) T {
 	t.Helper()
 	var v T
 	a.JSON(&v, args...).OK()
@@ -943,7 +943,7 @@ func s4Run[T any](t *testing.T, a *tqtest.Actor, args ...string) T {
 }
 
 // s4Add files a task and returns its id.
-func s4Add(t *testing.T, a *tqtest.Actor, title string, flags ...string) string {
+func s4Add(t *testing.T, a *bintest.Actor, title string, flags ...string) string {
 	t.Helper()
 	res := s4Run[api.AddResult](t, a, append([]string{"add", title}, flags...)...)
 	if res.Created == nil || res.Created.ID == "" {
@@ -953,7 +953,7 @@ func s4Add(t *testing.T, a *tqtest.Actor, title string, flags ...string) string 
 }
 
 // s4Close takes a task by name and finishes it.
-func s4Close(t *testing.T, a *tqtest.Actor, task, outcome, evidence string) {
+func s4Close(t *testing.T, a *bintest.Actor, task, outcome, evidence string) {
 	t.Helper()
 	s4Run[api.ClaimResult](t, a, "claim", task)
 	if res := s4Run[api.DoneResult](t, a, "done", task, "--outcome", outcome, "--evidence", evidence); res.Task.Status != api.StatusDone {
@@ -962,13 +962,13 @@ func s4Close(t *testing.T, a *tqtest.Actor, task, outcome, evidence string) {
 }
 
 // s4Ready returns the ready queue, all of it.
-func s4Ready(t *testing.T, a *tqtest.Actor) api.ReadyResult {
+func s4Ready(t *testing.T, a *bintest.Actor) api.ReadyResult {
 	t.Helper()
 	return s4Run[api.ReadyResult](t, a, "ready", "--limit", "100")
 }
 
 // s4Task returns one task as show sees it.
-func s4Task(t *testing.T, a *tqtest.Actor, task string) api.TaskDetail {
+func s4Task(t *testing.T, a *bintest.Actor, task string) api.TaskDetail {
 	t.Helper()
 	res := s4Run[api.ShowResult](t, a, "show", task)
 	if res.Brief == nil {
@@ -979,7 +979,7 @@ func s4Task(t *testing.T, a *tqtest.Actor, task string) api.TaskDetail {
 
 // s4Fails checks a --json run that has to fail: the error class, the exit code that
 // goes with it, and that the error says what to do next. It returns the error.
-func s4Fails(t *testing.T, r tqtest.Result, want api.Code) *api.Error {
+func s4Fails(t *testing.T, r bintest.Result, want api.Code) *api.Error {
 	t.Helper()
 	e := r.Err()
 	if e == nil {
@@ -1020,7 +1020,7 @@ func s4SameSet(a, b []string) bool {
 
 // s4SmallDay puts a little into a backlog, so that a digest of it has something to
 // say: one task filed by an agent and finished.
-func s4SmallDay(t *testing.T, a *tqtest.Actor) {
+func s4SmallDay(t *testing.T, a *bintest.Actor) {
 	t.Helper()
 	task := s4Add(t, a, "Export reports as CSV", "--done-when", "a report downloads as CSV from the reports page")
 	s4Close(t, a, task, "CSV export works", "exported the March report: 1,204 rows")
@@ -1209,10 +1209,10 @@ func s4Decode(t *testing.T, post s4Post) s4Payload {
 
 // s4Private checks what a push must keep to itself. The address of the webhook is a
 // secret (DESIGN 5: "webhook URLs are secrets"), so the command does not print its
-// secret parts, whether the push worked or not. And the webhook is not the tq server:
+// secret parts, whether the push worked or not. And the webhook is not the Bycatch server:
 // the bearer token never goes there (DESIGN 8: "The client sends the token only to the
-// server named by TQ_SERVER").
-func s4Private(t *testing.T, w *tqtest.World, hook *s4Hook, post s4Post, r tqtest.Result) {
+// server named by BYCATCH_SERVER").
+func s4Private(t *testing.T, w *bintest.World, hook *s4Hook, post s4Post, r bintest.Result) {
 	t.Helper()
 	for _, secret := range []string{hook.Path, hook.Query} {
 		if strings.Contains(r.Stdout, secret) || strings.Contains(r.Stderr, secret) {

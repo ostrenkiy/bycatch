@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ostrenkiy/tq/internal/health"
+	"github.com/ostrenkiy/bycatch/internal/health"
 )
 
 // repo writes text as .beads/issues.jsonl of a new directory. Every record in these

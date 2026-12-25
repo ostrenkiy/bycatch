@@ -1,7 +1,7 @@
 body:
   - type: markdown
     attributes:
-      value: "This is the place for problems and for questions. Everybody can read this. Leave out keys, private names and addresses. For a security hole, use the [Security tab](https://github.com/ostrenkiy/tq/security) instead."
+      value: "This is the place for problems and for questions. Everybody can read this. Leave out keys, private names and addresses. For a security hole, use the [Security tab](https://github.com/ostrenkiy/bycatch/security) instead."
   - type: textarea
     id: what
     attributes:
@@ -17,7 +17,7 @@ body:
     id: version
     attributes:
       label: Version
-      description: What `tq version` prints
+      description: What `bycatch version` prints
   - type: dropdown
     id: system
     attributes:

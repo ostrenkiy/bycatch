@@ -9,8 +9,8 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/ostrenkiy/tq/internal/rank"
-	"github.com/ostrenkiy/tq/internal/store"
+	"github.com/ostrenkiy/bycatch/internal/rank"
+	"github.com/ostrenkiy/bycatch/internal/store"
 )
 
 // Candidate is a pair of live items the ranker finds alike. Strong means "likely the

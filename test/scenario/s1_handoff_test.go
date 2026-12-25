@@ -10,16 +10,16 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ostrenkiy/tq/internal/api"
-	"github.com/ostrenkiy/tq/internal/brand"
-	"github.com/ostrenkiy/tq/internal/tqtest"
+	"github.com/ostrenkiy/bycatch/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/bintest"
+	"github.com/ostrenkiy/bycatch/internal/brand"
 )
 
 // Scenario 1 of docs/SPEC.md, "Handoff across sessions":
 //
-//	Session A claims a task, writes a handoff note and ends. Session B runs tq prime,
-//	then tq claim --next, and gets the task with A's note, the goal it belongs to and
-//	matching lessons in one tq show. If A dies without a note, the claim expires, the
+//	Session A claims a task, writes a handoff note and ends. Session B runs bycatch prime,
+//	then bycatch claim --next, and gets the task with A's note, the goal it belongs to and
+//	matching lessons in one bycatch show. If A dies without a note, the claim expires, the
 //	task returns to the queue and the log says why.
 //
 // The sessions are harness sessions: their commands carry only what Claude Code and
@@ -64,7 +64,7 @@ const (
 )
 
 func TestS1HandoffAcrossSessions(t *testing.T) {
-	tqtest.EachMode(t, func(t *testing.T, w *tqtest.World) {
+	bintest.EachMode(t, func(t *testing.T, w *bintest.World) {
 		bl := s1Seed(t, w)
 		a := s1ClaudeCode(w, s1SessionA)
 		b := s1Codex(w, s1SessionB)
@@ -73,7 +73,7 @@ func TestS1HandoffAcrossSessions(t *testing.T) {
 		a.start(t, "startup")
 		claim := a.Run("claim", "--next").OK().Stdout
 		// In the shape of DESIGN section 7: `claimed T-41, yours until 22:10 UTC (8h)`,
-		// then the "same body as: tq show T-41".
+		// then the "same body as: bycatch show T-41".
 		first, body, _ := strings.Cut(claim, "\n")
 		if !strings.HasPrefix(first, "claimed "+bl.task+", yours until ") || !strings.HasSuffix(first, " UTC (8h)") {
 			t.Errorf("claim --next should start with \"claimed %s, yours until HH:MM UTC (8h)\":\n%s", bl.task, claim)
@@ -108,7 +108,7 @@ func TestS1HandoffAcrossSessions(t *testing.T) {
 			t.Fatalf("after the handoff the ready queue is %v, want %v", got, []string{bl.task, bl.docs})
 		}
 
-		// "Session B runs tq prime, ..." Two hours later, another harness, another worktree.
+		// "Session B runs bycatch prime, ..." Two hours later, another harness, another worktree.
 		w.Advance(2 * time.Hour)
 		before := s1Prime(t, b)
 		if len(before.Claims) != 0 || before.ReadyTotal != 2 || len(before.Ready) != 2 || before.Ready[0].ID != bl.task {
@@ -119,7 +119,7 @@ func TestS1HandoffAcrossSessions(t *testing.T) {
 			t.Errorf("the text of prime should list %s as ready for session B:\n%s", bl.task, text)
 		}
 
-		// "... then tq claim --next, and gets the task with A's note, the goal it belongs
+		// "... then bycatch claim --next, and gets the task with A's note, the goal it belongs
 		// to and matching lessons ..."
 		var got api.ClaimResult
 		b.JSON(&got, "claim", "--next").OK()
@@ -128,7 +128,7 @@ func TestS1HandoffAcrossSessions(t *testing.T) {
 		}
 		s1CheckHandedOff(t, "the brief of claim --next", got.Brief, bl, a, b, handedAt)
 
-		// "... in one tq show."
+		// "... in one bycatch show."
 		shown := s1Show(t, b.Actor, bl.task)
 		s1CheckHandedOff(t, "show", shown, bl, a, b, handedAt)
 		if c, s := s1JSON(t, got.Brief), s1JSON(t, shown); c != s {
@@ -235,7 +235,7 @@ func TestS1HandoffAcrossSessions(t *testing.T) {
 // "If A dies without a note, the claim expires, the task returns to the queue and the
 // log says why."
 func TestS1ClaimOfADeadSessionExpires(t *testing.T) {
-	tqtest.EachMode(t, func(t *testing.T, w *tqtest.World) {
+	bintest.EachMode(t, func(t *testing.T, w *bintest.World) {
 		bl := s1Seed(t, w)
 		a := s1Codex(w, s1SessionA)
 		b := s1ClaudeCode(w, s1SessionB)
@@ -278,7 +278,7 @@ func TestS1ClaimOfADeadSessionExpires(t *testing.T) {
 		}
 
 		// "... and the log says why." First where a session looks: the history in show.
-		// DESIGN section 4, rule 2: "event expire attributed to actor tq with the old
+		// DESIGN section 4, rule 2: "event expire attributed to actor Bycatch with the old
 		// holder's session, summary "claim by <session> expired after <ttl> without a
 		// write"".
 		if len(back.History) == 0 {
@@ -355,7 +355,7 @@ func TestS1ClaimOfADeadSessionExpires(t *testing.T) {
 // claim_expires = now + claim_ttl on it. [...] The session-start hook renews every
 // claim of its session. Renewals are not logged."
 func TestS1LiveSessionKeepsItsClaim(t *testing.T) {
-	tqtest.EachMode(t, func(t *testing.T, w *tqtest.World) {
+	bintest.EachMode(t, func(t *testing.T, w *bintest.World) {
 		bl := s1Seed(t, w)
 		a := s1ClaudeCode(w, s1SessionA)
 		b := s1Codex(w, s1SessionB)
@@ -431,7 +431,7 @@ func TestS1LiveSessionKeepsItsClaim(t *testing.T) {
 // "Plugin": "A session-end hook that releases that session's claims with an "ended
 // without handoff" note."
 func TestS1SessionEndWithoutHandoff(t *testing.T) {
-	tqtest.EachMode(t, func(t *testing.T, w *tqtest.World) {
+	bintest.EachMode(t, func(t *testing.T, w *bintest.World) {
 		bl := s1Seed(t, w)
 		a := s1Codex(w, s1SessionA)
 		b := s1ClaudeCode(w, s1SessionB)
@@ -530,7 +530,7 @@ func TestS1SessionEndWithoutHandoff(t *testing.T) {
 // "each task whose latest event is this session's own release with reason session_end").
 // Only what its session end released comes back to it.
 func TestS1HandedOffTaskIsNotTakenBack(t *testing.T) {
-	tqtest.EachMode(t, func(t *testing.T, w *tqtest.World) {
+	bintest.EachMode(t, func(t *testing.T, w *bintest.World) {
 		bl := s1Seed(t, w)
 		a := s1ClaudeCode(w, s1SessionA)
 
@@ -610,7 +610,7 @@ func TestS1HandedOffTaskIsNotTakenBack(t *testing.T) {
 // takes it back and then stops without a word has left it unfinished again; the next
 // session must not take the old note for the last word.
 func TestS1HandoffCoversOnlyTheClaimItEnded(t *testing.T) {
-	tqtest.EachMode(t, func(t *testing.T, w *tqtest.World) {
+	bintest.EachMode(t, func(t *testing.T, w *bintest.World) {
 		const progress = "the clock reset helps; two flakes left in 200 runs"
 		bl := s1Seed(t, w)
 		a := s1Codex(w, s1SessionA)
@@ -672,7 +672,7 @@ func TestS1HandoffCoversOnlyTheClaimItEnded(t *testing.T) {
 // takes back only what nobody took in the meantime (rule 2: "each task whose latest
 // event is this session's own release with reason session_end and which is ready now").
 func TestS1ResumedSessionTakesItsTasksBack(t *testing.T) {
-	tqtest.EachMode(t, func(t *testing.T, w *tqtest.World) {
+	bintest.EachMode(t, func(t *testing.T, w *bintest.World) {
 		const progress = "README section drafted; the example is still missing"
 		bl := s1Seed(t, w)
 		a := s1ClaudeCode(w, s1SessionA)
@@ -777,14 +777,14 @@ func TestS1ResumedSessionTakesItsTasksBack(t *testing.T) {
 // lesson matches the task and the other matches the second task, so "matching lessons"
 // has something to leave out.
 type s1Backlog struct {
-	ana   *tqtest.Actor // the person who filed the tasks; reads as ana renew nobody's claim
-	filer string        // the session ana filed from
+	ana   *bintest.Actor // the person who filed the tasks; reads as ana renew nobody's claim
+	filer string         // the session ana filed from
 
 	goal, task, docs string // task ids: the goal, the task under it, the task beside them
 	lesson, other    string // lesson ids: the one that matches task, the one that matches docs
 }
 
-func s1Seed(t *testing.T, w *tqtest.World) s1Backlog {
+func s1Seed(t *testing.T, w *bintest.World) s1Backlog {
 	t.Helper()
 	bl := s1Backlog{filer: "s1-ana"}
 	bl.ana = w.Actor("ana", "person", bl.filer)
@@ -833,7 +833,7 @@ func s1Seed(t *testing.T, w *tqtest.World) s1Backlog {
 
 // s1Session is one harness session at work in a worktree of its own.
 type s1Session struct {
-	*tqtest.Actor
+	*bintest.Actor
 	harness string // what its hooks pass as --harness, and the actor the log records
 	id      string // the harness's own session id
 	// cwd is the directory the harness reports to its hooks: where the session is
@@ -849,13 +849,13 @@ type s1Session struct {
 
 // s1ClaudeCode is a Claude Code session. DESIGN section 9: its id reaches shell commands
 // as CLAUDE_CODE_SESSION_ID and hooks as "stdin JSON session_id (and the env var)".
-func s1ClaudeCode(w *tqtest.World, id string) *s1Session {
+func s1ClaudeCode(w *bintest.World, id string) *s1Session {
 	return &s1Session{Actor: w.ClaudeCode(id), harness: "claude-code", id: id}
 }
 
 // s1Codex is a Codex session. DESIGN section 9: its id reaches shell commands as
 // CODEX_SESSION_ID and hooks as "stdin JSON session_id only".
-func s1Codex(w *tqtest.World, id string) *s1Session {
+func s1Codex(w *bintest.World, id string) *s1Session {
 	return &s1Session{Actor: w.Codex(id), harness: "codex", id: id, hookLacks: "CODEX_SESSION_ID"}
 }
 
@@ -865,7 +865,7 @@ func s1Codex(w *tqtest.World, id string) *s1Session {
 // "the project from cwd", and section 2 has it take "the actor from --harness and the
 // session from the session_id on stdin, because hook processes do not reliably carry
 // the variables" that commands get.
-func (s *s1Session) hook(t *testing.T, event, name, field, value string) tqtest.Result {
+func (s *s1Session) hook(t *testing.T, event, name, field, value string) bintest.Result {
 	t.Helper()
 	cwd := s.cwd
 	if cwd == "" {
@@ -985,7 +985,7 @@ func s1Next(t *testing.T, s *s1Session) api.ClaimResult {
 }
 
 // s1Show returns the brief of a task as the given actor sees it.
-func s1Show(t *testing.T, a *tqtest.Actor, task string) *api.Brief {
+func s1Show(t *testing.T, a *bintest.Actor, task string) *api.Brief {
 	t.Helper()
 	var res api.ShowResult
 	a.JSON(&res, "show", task).OK()
@@ -1008,7 +1008,7 @@ func s1Prime(t *testing.T, s *s1Session) api.PrimeResult {
 }
 
 // s1ReadyIDs returns the ids of the ready queue, in hand-out order.
-func s1ReadyIDs(t *testing.T, a *tqtest.Actor) []string {
+func s1ReadyIDs(t *testing.T, a *bintest.Actor) []string {
 	t.Helper()
 	var res api.ReadyResult
 	a.JSON(&res, "ready").OK()
@@ -1072,7 +1072,7 @@ type s1Event struct {
 }
 
 // s1Log reads the log of one task through `query`, oldest entry first.
-func s1Log(t *testing.T, a *tqtest.Actor, task string) []s1Event {
+func s1Log(t *testing.T, a *bintest.Actor, task string) []s1Event {
 	t.Helper()
 	_, n, err := api.ParseID(task, api.PrefixTask)
 	if err != nil {

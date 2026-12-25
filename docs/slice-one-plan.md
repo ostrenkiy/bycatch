@@ -1,5 +1,7 @@
 # Context health, slice one: build plan
 
+> `tq` is the former name of Bycatch. This document keeps it.
+
 Written on 2026-12-21 at the first stop point of the
 build handoff, and brought in line on
 2026-12-22 with the owner's answers and with the handoff as it stood that day (items have

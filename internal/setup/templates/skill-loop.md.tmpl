@@ -3,7 +3,7 @@ name: {{.Skill}}
 description: Explains how this repository keeps what a session leaves behind from piling up. A leftover (a follow-up, a decision, a correction, an idea, a question for a person) is noted with the {{.Name}} command and sorted before the session stops. Use when something worth keeping turns up that has no home yet, when asked at the end of a turn to sort leftovers, when the session brief lists unsorted items, or when deciding what kind of item something is, even if nobody has mentioned leftovers.{{if ne .Details "entry"}} Also use when asked to groom, tidy or clean up a backlog, a document, a topic or everything a project keeps, or when a person asks what waits for them or what to do next.{{end}} Not for the step list of the task in hand, which stays in the session's own to-do tool.
 ---
 
-# {{.Name}}: note a leftover, sort it before stopping
+# {{.Title}}: note a leftover, sort it before stopping
 
 {{if and (eq .Details "entry") (eq .Changes "off")}}A session ends and its context goes with it. What it found and did not finish is
 lost, or piles up in files that later sessions read as truth. So a leftover goes into
@@ -33,8 +33,8 @@ cheapest outcome that is honest:
 
 - `{{.Name}} sort ID --done` when doing it took less than writing it up.
 - `{{.Name}} sort ID --drop` when no later reader would miss it, as with status notes.
-- `{{.Name}} sort ID --send --kind KIND --owner NAME` when it is worth keeping. The owner is
-  the person who answers for it, usually whoever asked for the work. If the answer says
+- `{{.Name}} sort ID --send --kind KIND --owner NAME` when it is worth keeping. The owner
+  is the person who answers for it, usually whoever asked for the work. If the answer says
   what makes it safe there, do that with the work: until then it can get lost.
 
 A send writes the item into its home, or says what to put there with your own tools;
@@ -45,23 +45,23 @@ An item holds what its reader needs to act, and it and its change name each othe
 message to a person, name it by number and title: nobody knows the numbers by heart.
 {{- end}}
 
-{{else}}The harness asks once, at the end of a turn, about what this session noted:
+{{else}}The harness asks once, at the end of a turn, what to do with its notes (`{{.Name}} sort`):
 - `{{.Name}} sort ID --done` when doing it took less than writing it up.
-- `{{.Name}} sort ID --send --kind KIND --owner NAME` if somebody would act or decide differently
-  because of it. The owner is the person who answers for it. First search the project's
-  tools for what it is for, under two or three names: `{{.Name}} sort ID` finds similar words
-  only. Add to one with that purpose, or tie them: `{{.Name}} sort ID --send --part-of PLACE`.
+- `{{.Name}} sort ID --send --kind KIND --owner NAME` if somebody would act or decide
+  differently because of it. The owner is the person who answers for it. First search the
+  project's tools for what it is for, under two or three names: `{{.Name}} sort ID` finds
+  similar words only. Add to what fits, or tie: `{{.Name}} sort ID --send --part-of PLACE`.
 {{- if eq .Details "quiet"}}
-- `{{.Name}} sort ID --under PLACE` if it could only help somebody who works on exactly this, and
-  in doubt. It becomes one line under the larger item: an address, or a document.
-- `{{.Name}} sort ID --drop` if its reader meets it elsewhere already, or it was only a status.
+- `{{.Name}} sort ID --under PLACE` if it could only help somebody who works on exactly
+  this, and in doubt. It becomes one line under the larger item: an address or a document.
+- `{{.Name}} sort ID --drop` if its reader meets it elsewhere, or it was only a status.
 {{- else}}
-- `{{.Name}} sort ID --drop` for a smaller detail, what is said elsewhere already, or a status.
+- `{{.Name}} sort ID --drop` for a smaller detail, what is said elsewhere, or a status.
 {{- end}}
 
-Say in your reply what you dropped (`{{.Name}} sort --dropped`). What a person decided or asked
-for, only they lower or drop. Do what an answer asks for. `{{.Name}} sort ID --send` says first
-what to put in an entry you make; `{{.Name}} sort ID --placed PATH --owner NAME` records where.
+Say in your reply what you dropped (`{{.Name}} sort --dropped`). What a person decided or
+asked for, only they lower or drop. Do what an answer asks for. `{{.Name}} sort ID --send`
+says what to put in an entry you make, `{{.Name}} sort ID --placed PATH --owner NAME` where.
 {{- if ne .Changes "off"}}
 An item holds what its reader needs to act, and it and its change name each other. In a
 message to a person, name it by number and title: nobody knows the numbers by heart.
@@ -74,20 +74,21 @@ The kind decides the home, by `{{.RulesFile}}`, so choose by what the item is fo
 {{end}}
 - task: work someone should do, with `{{.Name}} sort ID --send --done-when TEXT`.
 - decision: a choice that was made, with its reason. idea: nobody committed to it yet.
-- fact: what the code does not say. In files, `{{.Name}} sort ID --send --to DOC` names the doc.
+- fact: what the code does not say. In files, `{{.Name}} sort ID --send --to DOC` names it.
 {{if .Ask}}- question: only a person can settle it. It waits in the buffer; put it to them. Only
   their word takes it out: `{{.Name}} sort ID --answer TEXT --owner NAME`.
 - With `ask_first`, a send only prepares the item. Put it to the person by number and
   title, and pass their word on: `{{.Name}} sort ID ID --yes --by NAME`, or `--no`.
 {{else if eq .Details "entry"}}- question: only a person can settle it. It waits in the buffer; put it to them. Only
-  their word takes it out, "drop it" included: `{{.Name}} sort ID --answer TEXT --owner NAME`
-  makes it a leftover again. The session that noted it can correct its kind until the
-  end of a turn lists it, for ten minutes at most: `{{.Name}} sort ID --kind KIND`.
+  their word takes it out, "drop it" included: `{{.Name}} sort ID --answer TEXT
+  --owner NAME` makes it a leftover again. The session that noted it can correct its kind
+  until a turn's end lists it, for ten minutes at most: `{{.Name}} sort ID --kind KIND`.
 {{else}}- question: only a person can settle it. It waits in the buffer; put it to them. Only
   their word takes it out: `{{.Name}} sort ID --answer TEXT --owner NAME`. The session that
   noted it can correct its kind until the end of a turn lists it, for ten minutes at
   most: `{{.Name}} sort ID --kind KIND`.
 {{end}}- rule: for every session. procedure: a recurring job. plan: the shape of one change.
 
-A problem, a lesson or a report is not a kind: `{{.Name}}` says what it becomes.
-{{if eq .Details "entry"}}`{{.Name}} sort` lists the buffer with reasons, and `{{.Name}} prime` prints the brief.{{else}}`{{.Name}} sort` lists the buffer, `{{.Name}} groom` says how to groom, `{{.Name}} prime --overview` what now.{{end}}
+{{if eq .Details "entry"}}A problem, a lesson or a report is not a kind: `{{.Name}}` says what it becomes.
+`{{.Name}} sort` lists the buffer with reasons, and `{{.Name}} prime` prints the brief.{{else}}A problem, a lesson or a report is not a kind: `{{.Name}}` says what it becomes.
+`{{.Name}} groom` says how to groom, `{{.Name}} prime --overview` what comes now.{{end}}

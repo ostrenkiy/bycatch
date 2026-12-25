@@ -5,10 +5,10 @@ import (
 
 	"github.com/spf13/pflag"
 
-	"github.com/ostrenkiy/tq/internal/api"
-	"github.com/ostrenkiy/tq/internal/brand"
-	"github.com/ostrenkiy/tq/internal/project"
-	"github.com/ostrenkiy/tq/internal/server"
+	"github.com/ostrenkiy/bycatch/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/brand"
+	"github.com/ostrenkiy/bycatch/internal/project"
+	"github.com/ostrenkiy/bycatch/internal/server"
 )
 
 func init() {
@@ -31,7 +31,7 @@ const serveHelp = `usage: {cmd} serve [--addr HOST:PORT] [--token-file FILE] [--
        [--inbox] [--allow-query]
 
 Serves the tracker of every project over HTTP until interrupted.
-Clients set {env:SERVER} and {env:TOKEN}; {file} cannot name a server.
+Clients set {env:SERVER} and {env:TOKEN}; {file} names none.
 
   --addr HOST:PORT   where to listen (default 127.0.0.1:7878; port 0 picks one)
   --token-file FILE  the accepted keys, one per line (# starts a comment)

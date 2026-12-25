@@ -7,10 +7,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ostrenkiy/tq/internal/api"
-	"github.com/ostrenkiy/tq/internal/brand"
-	"github.com/ostrenkiy/tq/internal/project"
-	"github.com/ostrenkiy/tq/internal/tqtest"
+	"github.com/ostrenkiy/bycatch/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/bintest"
+	"github.com/ostrenkiy/bycatch/internal/brand"
+	"github.com/ostrenkiy/bycatch/internal/project"
 )
 
 // A backlog belongs to the repositories it was attached to.
@@ -33,7 +33,7 @@ const (
 
 // attachOwner fills the world's backlog from the repository it belongs to and returns
 // that repository's actor.
-func attachOwner(t *testing.T, w *tqtest.World) *tqtest.Actor {
+func attachOwner(t *testing.T, w *bintest.World) *bintest.Actor {
 	t.Helper()
 	owner := w.ClaudeCode("0a7f33d2-owner-session")
 	owner.Run("add", attachSecret, "--done-when", "the new key is live and the old one revoked").OK()
@@ -44,7 +44,7 @@ func attachOwner(t *testing.T, w *tqtest.World) *tqtest.Actor {
 
 // attachHook runs a hook the way a harness does for a session that works in cwd: the
 // event's JSON on stdin, the harness named by the flag.
-func attachHook(t *testing.T, a *tqtest.Actor, event, cwd string) tqtest.Result {
+func attachHook(t *testing.T, a *bintest.Actor, event, cwd string) bintest.Result {
 	t.Helper()
 	input, err := json.Marshal(map[string]string{
 		"session_id": attachSession, "cwd": cwd, "source": "startup", "reason": "other",
@@ -58,7 +58,7 @@ func attachHook(t *testing.T, a *tqtest.Actor, event, cwd string) tqtest.Result 
 
 // attachShowsNothing fails when output holds anything of the owner's backlog or says
 // where its repository is.
-func attachShowsNothing(t *testing.T, what string, r tqtest.Result, owner *tqtest.Actor) {
+func attachShowsNothing(t *testing.T, what string, r bintest.Result, owner *bintest.Actor) {
 	t.Helper()
 	attachShowsNothingOfTheBacklog(t, what, r)
 	if strings.Contains(r.Stdout+r.Stderr, owner.Dir) {
@@ -68,7 +68,7 @@ func attachShowsNothing(t *testing.T, what string, r tqtest.Result, owner *tqtes
 
 // attachShowsNothingOfTheBacklog fails when output holds anything of what the owner's
 // backlog holds.
-func attachShowsNothingOfTheBacklog(t *testing.T, what string, r tqtest.Result) {
+func attachShowsNothingOfTheBacklog(t *testing.T, what string, r bintest.Result) {
 	t.Helper()
 	for name, part := range map[string]string{
 		"a task's title": attachSecret, "another task's title": attachPlain, "a note": attachNote,
@@ -81,7 +81,7 @@ func attachShowsNothingOfTheBacklog(t *testing.T, what string, r tqtest.Result) 
 }
 
 func TestAttachACloneThatCarriesTheNameOfABacklog(t *testing.T) {
-	w := tqtest.NewWorld(t, tqtest.Local)
+	w := bintest.NewWorld(t, bintest.Local)
 	owner := attachOwner(t, w)
 	before := owner.Run("export").OK().Stdout
 
@@ -107,7 +107,7 @@ func TestAttachACloneThatCarriesTheNameOfABacklog(t *testing.T) {
 	}
 	for _, cwd := range []string{clone.Dir, sub} {
 		r := attachHook(t, clone, "session-start", cwd).OK()
-		if strings.Count(r.Stdout, "\n") != 1 || !strings.HasPrefix(r.Stdout, brand.Name+" backlog state unavailable: "+refusal+": ") ||
+		if strings.Count(r.Stdout, "\n") != 1 || !strings.HasPrefix(r.Stdout, brand.Title+" backlog state unavailable: "+refusal+": ") ||
 			!strings.HasSuffix(r.Stdout, how+"\n") || r.Stderr != "" {
 			t.Errorf("session-start in %s:\n--- stdout\n%s--- stderr\n%s", cwd, r.Stdout, r.Stderr)
 		}
@@ -146,7 +146,7 @@ func TestAttachACloneThatCarriesTheNameOfABacklog(t *testing.T) {
 	named := project.EnvProject + " names backlog " + w.Project + ", and this repository is not attached to it"
 	for _, cwd := range []string{clone.Dir, sub} {
 		r := attachHook(t, clone, "session-start", cwd).OK()
-		if strings.Count(r.Stdout, "\n") != 1 || !strings.HasPrefix(r.Stdout, brand.Name+" backlog state unavailable: "+named+": ") || r.Stderr != "" {
+		if strings.Count(r.Stdout, "\n") != 1 || !strings.HasPrefix(r.Stdout, brand.Title+" backlog state unavailable: "+named+": ") || r.Stderr != "" {
 			t.Errorf("session-start in %s with %s set:\n--- stdout\n%s--- stderr\n%s", cwd, project.EnvProject, r.Stdout, r.Stderr)
 		}
 		attachShowsNothing(t, "the session-start hook with the variable set", r, owner)
@@ -260,7 +260,7 @@ func TestAttachACloneThatCarriesTheNameOfABacklog(t *testing.T) {
 // The same second directory with a server: no check. Whoever holds the token is let in,
 // and the server's data directory has no record of repositories.
 func TestAttachIsNotAskedOfAServer(t *testing.T) {
-	w := tqtest.NewWorld(t, tqtest.Served)
+	w := bintest.NewWorld(t, bintest.Served)
 	owner := attachOwner(t, w)
 	clone := w.Stranger("mallory", api.KindAgent, attachSession)
 

@@ -61,8 +61,8 @@ func TestParseJSONAgreesWithTheStandardLibrary(t *testing.T) {
 func TestParseJSONDecodesStrings(t *testing.T) {
 	for _, src := range []string{
 		`"plain"`, `"caf\u00e9"`, `"a\nb\tc"`, `"q\"q\\q\/q"`, `"\ud83d\ude00 ok"`, `"\ud83d"`, `"\ud83dx"`, `"\ude00"`,
-		`"command -v tq >/dev/null 2>&1 && tq hook session-start --harness codex || true"`,
-		`"command -v tq \u003e/dev/null 2\u003e\u00261 \u0026\u0026 tq hook"`,
+		`"command -v bycatch >/dev/null 2>&1 && bycatch hook session-start --harness codex || true"`,
+		`"command -v bycatch \u003e/dev/null 2\u003e\u00261 \u0026\u0026 bycatch hook"`,
 	} {
 		var want string
 		if err := json.Unmarshal([]byte(src), &want); err != nil {
@@ -101,11 +101,11 @@ func TestParseJSONSaysWhere(t *testing.T) {
 // quoteJSON escapes only what JSON requires, and what it writes reads back as the same
 // string. The hook commands depend on the first half: their shell operators stay legible.
 func TestQuoteJSON(t *testing.T) {
-	cmd := "command -v tq >/dev/null 2>&1 && tq hook session-start --harness codex || true"
+	cmd := "command -v bycatch >/dev/null 2>&1 && bycatch hook session-start --harness codex || true"
 	if got := quoteJSON(cmd); got != `"`+cmd+`"` {
 		t.Errorf("quoteJSON escaped something in %s", got)
 	}
-	for _, s := range []string{cmd, "", "a\"b\\c", "tab\there\nnew\rline", "\x00\x1f", "é 😀 <&>", "~/Library/Application Support/tq/repo-3fa9", "Bash(tq prime *)"} {
+	for _, s := range []string{cmd, "", "a\"b\\c", "tab\there\nnew\rline", "\x00\x1f", "é 😀 <&>", "~/Library/Application Support/bycatch/repo-3fa9", "Bash(bycatch prime *)"} {
 		var back string
 		if err := json.Unmarshal([]byte(quoteJSON(s)), &back); err != nil || back != s {
 			t.Errorf("quoteJSON(%q) = %s reads back as %q (%v)", s, quoteJSON(s), back, err)
@@ -224,7 +224,7 @@ func TestAddEntries(t *testing.T) {
 	}
 	// The allow rules and the store directories of the project, as one-line lists.
 	rules := `"` + strings.Join(allowRulesWant, `", "`) + `"`
-	const dirs = `"~/Library/Application Support/tq/repo-3fa9", "~/.local/share/tq/repo-3fa9"`
+	const dirs = `"~/Library/Application Support/bycatch/repo-3fa9", "~/.local/share/bycatch/repo-3fa9"`
 	lists := `"permissions": {"allow": [` + rules + `]}, "sandbox": {"filesystem": {"allowWrite": [` + dirs + `]}}`
 	tests := []struct {
 		name string
@@ -234,7 +234,7 @@ func TestAddEntries(t *testing.T) {
 		{
 			name: "all there already, under other keys and with other fields",
 			src: `{"hooks": {"SessionEnd": [` + group(end) + `], "SessionStart": [{"matcher": "startup", "hooks": [{"type": "command", "command": "echo"}, {"type": "command", "command": ` + quoteJSON(start) + `, "timeout": 60}]}]},` +
-				` "permissions": {"allow": ["Bash(ls)", ` + rules + `]}, "sandbox": {"filesystem": {"allowWrite": ["~/.local/share/tq/repo-3fa9", "/tmp", "~/Library/Application Support/tq/repo-3fa9"]}}}`,
+				` "permissions": {"allow": ["Bash(ls)", ` + rules + `]}, "sandbox": {"filesystem": {"allowWrite": ["~/.local/share/bycatch/repo-3fa9", "/tmp", "~/Library/Application Support/bycatch/repo-3fa9"]}}}`,
 		},
 		{
 			name: "one hook missing",
@@ -243,13 +243,13 @@ func TestAddEntries(t *testing.T) {
 		},
 		{
 			name: "one rule missing, and the rule for the whole command does not stand in for it",
-			src:  `{"hooks": {"SessionStart": [` + group(start) + `], "SessionEnd": [` + group(end) + `]}, "permissions": {"allow": ["Bash(tq *)", ` + strings.Replace(rules, `, "Bash(tq note *)"`, "", 1) + `]}, "sandbox": {"filesystem": {"allowWrite": [` + dirs + `]}}}`,
-			want: `{"hooks": {"SessionStart": [` + group(start) + `], "SessionEnd": [` + group(end) + `]}, "permissions": {"allow": ["Bash(tq *)", ` + strings.Replace(rules, `, "Bash(tq note *)"`, "", 1) + `, "Bash(tq note *)"]}, "sandbox": {"filesystem": {"allowWrite": [` + dirs + `]}}}`,
+			src:  `{"hooks": {"SessionStart": [` + group(start) + `], "SessionEnd": [` + group(end) + `]}, "permissions": {"allow": ["Bash(bycatch *)", ` + strings.Replace(rules, `, "Bash(bycatch note *)"`, "", 1) + `]}, "sandbox": {"filesystem": {"allowWrite": [` + dirs + `]}}}`,
+			want: `{"hooks": {"SessionStart": [` + group(start) + `], "SessionEnd": [` + group(end) + `]}, "permissions": {"allow": ["Bash(bycatch *)", ` + strings.Replace(rules, `, "Bash(bycatch note *)"`, "", 1) + `, "Bash(bycatch note *)"]}, "sandbox": {"filesystem": {"allowWrite": [` + dirs + `]}}}`,
 		},
 		{
 			name: "the store of another project and the data directory as a whole do not stand in for this project's",
-			src:  `{"hooks": {"SessionStart": [` + group(start) + `], "SessionEnd": [` + group(end) + `]}, "permissions": {"allow": [` + rules + `]}, "sandbox": {"filesystem": {"allowWrite": ["~/.local/share/tq/other-1a2b", "~/.local/share/tq", "~/Library/Application Support/tq/repo-3fa9"]}}}`,
-			want: `{"hooks": {"SessionStart": [` + group(start) + `], "SessionEnd": [` + group(end) + `]}, "permissions": {"allow": [` + rules + `]}, "sandbox": {"filesystem": {"allowWrite": ["~/.local/share/tq/other-1a2b", "~/.local/share/tq", "~/Library/Application Support/tq/repo-3fa9", "~/.local/share/tq/repo-3fa9"]}}}`,
+			src:  `{"hooks": {"SessionStart": [` + group(start) + `], "SessionEnd": [` + group(end) + `]}, "permissions": {"allow": [` + rules + `]}, "sandbox": {"filesystem": {"allowWrite": ["~/.local/share/bycatch/other-1a2b", "~/.local/share/bycatch", "~/Library/Application Support/bycatch/repo-3fa9"]}}}`,
+			want: `{"hooks": {"SessionStart": [` + group(start) + `], "SessionEnd": [` + group(end) + `]}, "permissions": {"allow": [` + rules + `]}, "sandbox": {"filesystem": {"allowWrite": ["~/.local/share/bycatch/other-1a2b", "~/.local/share/bycatch", "~/Library/Application Support/bycatch/repo-3fa9", "~/.local/share/bycatch/repo-3fa9"]}}}`,
 		},
 		{
 			name: "empty containers on the way are filled",
@@ -353,33 +353,33 @@ func TestRemoveEntries(t *testing.T) {
 		},
 		{
 			name: "list entries, wherever they stand",
-			src:  `{"permissions": {"allow": ["Bash(tq query *)", "Bash(ls)", "Bash(tq prime *)", "Bash(tq add *)"], "deny": []}, "sandbox": {"filesystem": {"allowWrite": ["~/.local/share/tq/repo-3fa9", "/tmp", "~/Library/Application Support/tq/repo-3fa9"]}}}`,
+			src:  `{"permissions": {"allow": ["Bash(bycatch query *)", "Bash(ls)", "Bash(bycatch prime *)", "Bash(bycatch add *)"], "deny": []}, "sandbox": {"filesystem": {"allowWrite": ["~/.local/share/bycatch/repo-3fa9", "/tmp", "~/Library/Application Support/bycatch/repo-3fa9"]}}}`,
 			want: `{"permissions": {"allow": ["Bash(ls)"], "deny": []}, "sandbox": {"filesystem": {"allowWrite": ["/tmp"]}}}`,
 		},
 		{
 			name: "every rule of ours, and no other",
-			src:  `{"permissions": {"allow": ["Bash(tq *)", "` + strings.Join(allowRulesWant, `", "`) + `", "Bash(tq serve *)", "Bash(tq init *)", "Bash(tq digest *)", "Bash(tq export *)", "Bash(tq hook *)", "Bash(tq version *)", "Bash(tq prime)", "Bash(tq prime:*)", "bash(tq prime *)", "Bash(tq  prime *)"]}}`,
-			want: `{"permissions": {"allow": ["Bash(tq *)", "Bash(tq serve *)", "Bash(tq init *)", "Bash(tq digest *)", "Bash(tq export *)", "Bash(tq hook *)", "Bash(tq version *)", "Bash(tq prime)", "Bash(tq prime:*)", "bash(tq prime *)", "Bash(tq  prime *)"]}}`,
+			src:  `{"permissions": {"allow": ["Bash(bycatch *)", "` + strings.Join(allowRulesWant, `", "`) + `", "Bash(bycatch serve *)", "Bash(bycatch init *)", "Bash(bycatch digest *)", "Bash(bycatch export *)", "Bash(bycatch hook *)", "Bash(bycatch version *)", "Bash(bycatch prime)", "Bash(bycatch prime:*)", "bash(bycatch prime *)", "Bash(bycatch  prime *)"]}}`,
+			want: `{"permissions": {"allow": ["Bash(bycatch *)", "Bash(bycatch serve *)", "Bash(bycatch init *)", "Bash(bycatch digest *)", "Bash(bycatch export *)", "Bash(bycatch hook *)", "Bash(bycatch version *)", "Bash(bycatch prime)", "Bash(bycatch prime:*)", "bash(bycatch prime *)", "Bash(bycatch  prime *)"]}}`,
 		},
 		{
 			name: "a rule of ours in a list that is not the allow list stays",
-			src:  `{"permissions": {"deny": ["Bash(tq query *)"], "ask": ["Bash(tq cancel *)"], "allow": ["Bash(tq query *)", "Bash(ls)"]}}`,
-			want: `{"permissions": {"deny": ["Bash(tq query *)"], "ask": ["Bash(tq cancel *)"], "allow": ["Bash(ls)"]}}`,
+			src:  `{"permissions": {"deny": ["Bash(bycatch query *)"], "ask": ["Bash(bycatch cancel *)"], "allow": ["Bash(bycatch query *)", "Bash(ls)"]}}`,
+			want: `{"permissions": {"deny": ["Bash(bycatch query *)"], "ask": ["Bash(bycatch cancel *)"], "allow": ["Bash(ls)"]}}`,
 		},
 		{
 			name: "the store of any project under a default data directory, and nothing wider or deeper",
-			src: `{"sandbox": {"filesystem": {"allowWrite": ["~/Library/Application Support/tq/repo-3fa9", "~/.local/share/tq/other-1a2b", "~/.local/share/tq/x", "~/.local/share/tq/a.b_c-d", ` +
-				`"~/.local/share/tq", "~/.local/share/tq/", "~/Library/Application Support/tq", "~/.local/share/tq/repo-3fa9/", "~/.local/share/tq/repo-3fa9/tq.db", "~/.local/share/tq/Repo", "~/.local/share/tq/.hidden", "~/.local/share/tq/..", ` +
-				`"~/.local/share/tqx/repo-3fa9", "~/.local/share/repo-3fa9", "/home/dev/.local/share/tq/repo-3fa9", "$HOME/.local/share/tq/repo-3fa9", "~/.config/tq/repo-3fa9", "~/.local/share/tq/` + strings.Repeat("a", 65) + `"], ` +
-				`"denyRead": ["~/.local/share/tq/repo-3fa9"]}}}`,
+			src: `{"sandbox": {"filesystem": {"allowWrite": ["~/Library/Application Support/bycatch/repo-3fa9", "~/.local/share/bycatch/other-1a2b", "~/.local/share/bycatch/x", "~/.local/share/bycatch/a.b_c-d", ` +
+				`"~/.local/share/bycatch", "~/.local/share/bycatch/", "~/Library/Application Support/bycatch", "~/.local/share/bycatch/repo-3fa9/", "~/.local/share/bycatch/repo-3fa9/bycatch.db", "~/.local/share/bycatch/Repo", "~/.local/share/bycatch/.hidden", "~/.local/share/bycatch/..", ` +
+				`"~/.local/share/bycatchx/repo-3fa9", "~/.local/share/repo-3fa9", "/home/dev/.local/share/bycatch/repo-3fa9", "$HOME/.local/share/bycatch/repo-3fa9", "~/.config/bycatch/repo-3fa9", "~/.local/share/bycatch/` + strings.Repeat("a", 65) + `"], ` +
+				`"denyRead": ["~/.local/share/bycatch/repo-3fa9"]}}}`,
 			want: `{"sandbox": {"filesystem": {"allowWrite": [` +
-				`"~/.local/share/tq", "~/.local/share/tq/", "~/Library/Application Support/tq", "~/.local/share/tq/repo-3fa9/", "~/.local/share/tq/repo-3fa9/tq.db", "~/.local/share/tq/Repo", "~/.local/share/tq/.hidden", "~/.local/share/tq/..", ` +
-				`"~/.local/share/tqx/repo-3fa9", "~/.local/share/repo-3fa9", "/home/dev/.local/share/tq/repo-3fa9", "$HOME/.local/share/tq/repo-3fa9", "~/.config/tq/repo-3fa9", "~/.local/share/tq/` + strings.Repeat("a", 65) + `"], ` +
-				`"denyRead": ["~/.local/share/tq/repo-3fa9"]}}}`,
+				`"~/.local/share/bycatch", "~/.local/share/bycatch/", "~/Library/Application Support/bycatch", "~/.local/share/bycatch/repo-3fa9/", "~/.local/share/bycatch/repo-3fa9/bycatch.db", "~/.local/share/bycatch/Repo", "~/.local/share/bycatch/.hidden", "~/.local/share/bycatch/..", ` +
+				`"~/.local/share/bycatchx/repo-3fa9", "~/.local/share/repo-3fa9", "/home/dev/.local/share/bycatch/repo-3fa9", "$HOME/.local/share/bycatch/repo-3fa9", "~/.config/bycatch/repo-3fa9", "~/.local/share/bycatch/` + strings.Repeat("a", 65) + `"], ` +
+				`"denyRead": ["~/.local/share/bycatch/repo-3fa9"]}}}`,
 		},
 		{
 			name: "containers left empty go too",
-			src:  `{"model": "opus", "permissions": {"allow": ["Bash(tq prime *)", "Bash(tq claim *)"]}, "sandbox": {"filesystem": {"allowWrite": ["~/.local/share/tq/repo-3fa9"]}, "enabled": true}}`,
+			src:  `{"model": "opus", "permissions": {"allow": ["Bash(bycatch prime *)", "Bash(bycatch claim *)"]}, "sandbox": {"filesystem": {"allowWrite": ["~/.local/share/bycatch/repo-3fa9"]}, "enabled": true}}`,
 			want: `{"model": "opus", "sandbox": {"enabled": true}}`,
 		},
 		{
@@ -389,8 +389,8 @@ func TestRemoveEntries(t *testing.T) {
 		},
 		{
 			name: "nothing of ours",
-			src:  `{"hooks": {"SessionStart": [{"hooks": [` + handler("command -v tq && tq prime") + `]}]}, "permissions": {"allow": ["Bash(tq:*)", "Bash(tq *)"]}, "sandbox": {"filesystem": {"allowWrite": ["~/.local/share/tq"]}}, "empty": {}}`,
-			want: `{"hooks": {"SessionStart": [{"hooks": [` + handler("command -v tq && tq prime") + `]}]}, "permissions": {"allow": ["Bash(tq:*)", "Bash(tq *)"]}, "sandbox": {"filesystem": {"allowWrite": ["~/.local/share/tq"]}}, "empty": {}}`,
+			src:  `{"hooks": {"SessionStart": [{"hooks": [` + handler("command -v bycatch && bycatch prime") + `]}]}, "permissions": {"allow": ["Bash(bycatch:*)", "Bash(bycatch *)"]}, "sandbox": {"filesystem": {"allowWrite": ["~/.local/share/bycatch"]}}, "empty": {}}`,
+			want: `{"hooks": {"SessionStart": [{"hooks": [` + handler("command -v bycatch && bycatch prime") + `]}]}, "permissions": {"allow": ["Bash(bycatch:*)", "Bash(bycatch *)"]}, "sandbox": {"filesystem": {"allowWrite": ["~/.local/share/bycatch"]}}, "empty": {}}`,
 		},
 	}
 	for _, tt := range tests {
@@ -725,7 +725,7 @@ func TestRemoveCannotTellAnEmptyContainerFromAMissingOne(t *testing.T) {
 // kept --remove busy for eight seconds, and one with tens of thousands for an hour.)
 func TestRemoveCleansAFileThatHoldsTheEntriesManyTimes(t *testing.T) {
 	settings := func(copies int) string {
-		return `{"permissions": {"allow": [` + strings.Repeat(`"Bash(tq prime *)", `, copies) + `"Bash(ls)"]}}` + "\n"
+		return `{"permissions": {"allow": [` + strings.Repeat(`"Bash(bycatch prime *)", `, copies) + `"Bash(ls)"]}}` + "\n"
 	}
 	const cleaned = `{"permissions": {"allow": ["Bash(ls)"]}}` + "\n"
 	for _, copies := range []int{1, 2000, 45000} {
@@ -756,7 +756,7 @@ func TestRemoveCleansAFileThatHoldsTheEntriesManyTimes(t *testing.T) {
 		if a := action(t, res, p); a.Action != ActionUpdated {
 			t.Errorf("%s reported as %+v, want updated", p, a)
 		}
-		if got := readFile(t, dir, p); strings.Contains(got, "tq hook") || !strings.HasPrefix(got, `{"x": [0,0,`) || !strings.HasSuffix(got, `0,0]}`) {
+		if got := readFile(t, dir, p); strings.Contains(got, "bycatch hook") || !strings.HasPrefix(got, `{"x": [0,0,`) || !strings.HasSuffix(got, `0,0]}`) {
 			t.Errorf("%s is %d bytes and ends with %q", p, len(got), got[max(0, len(got)-40):])
 		}
 	}
@@ -834,10 +834,10 @@ func TestRemoveAtOnceIsRemoveOneByOne(t *testing.T) {
 		`{"hooks": {"A": [{"hooks": [` + h(start) + `], "hooks": []}]}}`,
 		`{"hooks": {"A": [{"hooks": [{"command": "` + start + `", "command": "x"}]}]}}`,
 		`{"hooks": {"A": [{"hooks": [` + h(start) + `]}]}, "hooks": {}}`,
-		`{"permissions": {"allow": ["Bash(tq prime *)", "x", "Bash(tq add *)", "Bash(tq claim *)", "y", "Bash(tq show *)"]}}`,
-		`{"permissions": {"allow": ["x", "Bash(tq prime *)", "Bash(tq add *)"], "deny": []}, "sandbox": {"filesystem": {"allowWrite": ["~/.local/share/tq/a-1"]}}}`,
-		`{"sandbox": {"filesystem": {"allowWrite": ["~/.local/share/tq/a-1"]}, "filesystem": {"allowWrite": ["~/.local/share/tq/a-1"]}}}`,
-		`{"permissions": {"allow": ["Bash(tq prime *)"]}, "hooks": {"SessionStart": [{"hooks": [` + h(start) + `]}]}}`,
+		`{"permissions": {"allow": ["Bash(bycatch prime *)", "x", "Bash(bycatch add *)", "Bash(bycatch claim *)", "y", "Bash(bycatch show *)"]}}`,
+		`{"permissions": {"allow": ["x", "Bash(bycatch prime *)", "Bash(bycatch add *)"], "deny": []}, "sandbox": {"filesystem": {"allowWrite": ["~/.local/share/bycatch/a-1"]}}}`,
+		`{"sandbox": {"filesystem": {"allowWrite": ["~/.local/share/bycatch/a-1"]}, "filesystem": {"allowWrite": ["~/.local/share/bycatch/a-1"]}}}`,
+		`{"permissions": {"allow": ["Bash(bycatch prime *)"]}, "hooks": {"SessionStart": [{"hooks": [` + h(start) + `]}]}}`,
 		"{\n  \"hooks\": {\n    \"SessionEnd\": [\n      {\n        \"hooks\": [\n          " + h(end) + "\n        ]\n      },\n      {\"hooks\": [" + h("x") + "]}\n    ]\n  }\n}\n",
 	} {
 		same(t, src)
@@ -862,7 +862,7 @@ func TestRemoveAtOnceIsRemoveOneByOne(t *testing.T) {
 		}
 		// A second copy of what is there, as a merge of two branches leaves it.
 		if rnd.Intn(3) == 0 {
-			twice := strings.Replace(string(src), `"Bash(tq show *)"`, `"Bash(tq show *)", "Bash(tq show *)", "Bash(ls)", "Bash(tq done *)"`, 1)
+			twice := strings.Replace(string(src), `"Bash(bycatch show *)"`, `"Bash(bycatch show *)", "Bash(bycatch show *)", "Bash(ls)", "Bash(bycatch done *)"`, 1)
 			if json.Valid([]byte(twice)) {
 				src = []byte(twice)
 			}

@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ostrenkiy/tq/internal/api"
-	"github.com/ostrenkiy/tq/internal/rules"
+	"github.com/ostrenkiy/bycatch/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/rules"
 )
 
 const offerLine = "grooming: "
@@ -33,7 +33,7 @@ func offerSetting(t *testing.T, x *testCLI, n int) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	healthWrite(t, x, ".tq.rules.toml", strings.Replace(string(b), "offer_after = 20", fmt.Sprintf("offer_after = %d", n), 1))
+	healthWrite(t, x, ".bycatch.rules.toml", strings.Replace(string(b), "offer_after = 20", fmt.Sprintf("offer_after = %d", n), 1))
 }
 
 // Issue 43, step 2: the brief offers a grooming when enough went home, once a day, whatever the
@@ -104,7 +104,7 @@ func TestNoOfferWithoutTheSetting(t *testing.T) {
 	}
 	text, rest, _ := strings.Cut(string(b), "[groom]\n")
 	_, rest, _ = strings.Cut(rest, "every = \"off\"\n")
-	healthWrite(t, x, ".tq.rules.toml", text+rest)
+	healthWrite(t, x, ".bycatch.rules.toml", text+rest)
 	healthWrite(t, x, "docs/tasks.md", strings.Repeat("- **2026-09-02 · A**\n", 40))
 	if l := offers(t, x, "s-10"); l != "" {
 		t.Errorf("offered: %s", l)

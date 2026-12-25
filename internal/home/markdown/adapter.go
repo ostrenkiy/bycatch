@@ -3,7 +3,7 @@ package markdown
 import (
 	"strings"
 
-	"github.com/ostrenkiy/tq/internal/home"
+	"github.com/ostrenkiy/bycatch/internal/home"
 )
 
 // setPath is the setting of the rules file: a folder, or a file with an optional #Heading.

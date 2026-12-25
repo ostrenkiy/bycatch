@@ -6,11 +6,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ostrenkiy/tq/internal/api"
-	"github.com/ostrenkiy/tq/internal/home"
-	"github.com/ostrenkiy/tq/internal/home/hometest"
-	"github.com/ostrenkiy/tq/internal/homes"
-	"github.com/ostrenkiy/tq/internal/rules"
+	"github.com/ostrenkiy/bycatch/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/home"
+	"github.com/ostrenkiy/bycatch/internal/home/hometest"
+	"github.com/ostrenkiy/bycatch/internal/homes"
+	"github.com/ostrenkiy/bycatch/internal/rules"
 )
 
 // Issue 24: a home is added with one entry, and nothing else is touched. The tool here is made

@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ostrenkiy/tq/internal/home"
-	"github.com/ostrenkiy/tq/internal/home/markdown"
+	"github.com/ostrenkiy/bycatch/internal/home"
+	"github.com/ostrenkiy/bycatch/internal/home/markdown"
 )
 
 // The quiet place of an issue is a section at the end of its description. A comment would be

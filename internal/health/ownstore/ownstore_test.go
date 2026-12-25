@@ -1,4 +1,4 @@
-package tqstore
+package ownstore
 
 import (
 	"context"
@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ostrenkiy/tq/internal/health"
-	"github.com/ostrenkiy/tq/internal/store"
+	"github.com/ostrenkiy/bycatch/internal/health"
+	"github.com/ostrenkiy/bycatch/internal/store"
 )
 
 func TestLoadReadsTasksAsItemsAndWritesNothing(t *testing.T) {

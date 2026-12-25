@@ -5,10 +5,10 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/ostrenkiy/tq/internal/api"
-	"github.com/ostrenkiy/tq/internal/buffer"
-	"github.com/ostrenkiy/tq/internal/loop"
-	"github.com/ostrenkiy/tq/internal/tqtest"
+	"github.com/ostrenkiy/bycatch/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/bintest"
+	"github.com/ostrenkiy/bycatch/internal/buffer"
+	"github.com/ostrenkiy/bycatch/internal/loop"
 )
 
 // Scenario 5 of the loop, "Markdown home":
@@ -16,7 +16,7 @@ import (
 //	A decision is appended to the decisions file with its owner, reason and date. A
 //	fact sent without a target doc is refused.
 func TestLoopS5MarkdownHome(t *testing.T) {
-	w := tqtest.NewWorld(t, tqtest.Local)
+	w := bintest.NewWorld(t, bintest.Local)
 	a := w.ClaudeCode("sess-a")
 	loopOn(t, a, "")
 	first := loopNote(t, a, "Keep the v1 importer until March", "--kind", "decision")

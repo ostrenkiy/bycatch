@@ -9,10 +9,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ostrenkiy/tq/internal/api"
-	"github.com/ostrenkiy/tq/internal/brand"
-	"github.com/ostrenkiy/tq/internal/project"
-	"github.com/ostrenkiy/tq/internal/setup"
+	"github.com/ostrenkiy/bycatch/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/brand"
+	"github.com/ostrenkiy/bycatch/internal/project"
+	"github.com/ostrenkiy/bycatch/internal/setup"
 )
 
 // A backlog remembers which repositories it belongs to (project.Admit). These tests run
@@ -177,7 +177,7 @@ func TestAttachCheck(t *testing.T) {
 	}
 	// The hooks follow the same rule, and still never fail.
 	start := b.hook(hookStart, b.theirs)
-	if want := brand.Name + " backlog state unavailable: " + project.EnvProject + " names backlog " + testProject + ", and this repository is not attached to it: " +
+	if want := brand.Title + " backlog state unavailable: " + project.EnvProject + " names backlog " + testProject + ", and this repository is not attached to it: " +
 		"run the command from a directory outside any git repository: there " + project.EnvProject + " is not checked\n"; start.Code != api.ExitOK || start.Stdout != want || start.Stderr != "" {
 		t.Errorf("session-start in the clone with %s set: exit %d\n--- stdout\n%s--- want\n%s--- stderr\n%s", project.EnvProject, start.Code, start.Stdout, want, start.Stderr)
 	}
@@ -231,7 +231,7 @@ func TestAttachCheck(t *testing.T) {
 		t.Errorf("a database without a record: exit %d\n--- stdout\n%s--- stderr\n%s--- want stderr\n%s", r.Code, r.Stdout, r.Stderr, noRecord)
 	}
 	if r := b.hook(hookStart, b.mine); r.Code != api.ExitOK || r.Stderr != "" ||
-		r.Stdout != brand.Name+" backlog state unavailable: backlog "+testProject+" on this machine has no record of its repositories yet, so this one is not attached to it: "+
+		r.Stdout != brand.Title+" backlog state unavailable: backlog "+testProject+" on this machine has no record of its repositories yet, so this one is not attached to it: "+
 			"if this is the backlog's repository, a person attaches it by running `"+brand.Cmd("init")+"` in "+b.mine+" once\n" {
 		t.Errorf("session-start on a database without a record: exit %d\n%s%s", r.Code, r.Stdout, r.Stderr)
 	}
@@ -478,7 +478,7 @@ func TestAttachHooksFromARepositoryThatIsNotAttached(t *testing.T) {
 	how := "if this is another clone of that repository, a person attaches it by running `" + brand.Cmd("init") + "` in " + b.theirs
 
 	start := b.hook(hookStart, b.theirs)
-	if want := brand.Name + " backlog state unavailable: " + said + ": " + how + "\n"; start.Code != api.ExitOK || start.Stdout != want || start.Stderr != "" {
+	if want := brand.Title + " backlog state unavailable: " + said + ": " + how + "\n"; start.Code != api.ExitOK || start.Stdout != want || start.Stderr != "" {
 		t.Errorf("session-start: exit %d\n--- stdout\n%s--- want\n%s--- stderr\n%s", start.Code, start.Stdout, want, start.Stderr)
 	}
 	// From a directory inside the clone it is the same line: the directory to run init

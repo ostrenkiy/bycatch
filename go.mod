@@ -1,4 +1,4 @@
-module github.com/ostrenkiy/tq
+module github.com/ostrenkiy/bycatch
 
 go 1.27.0
 

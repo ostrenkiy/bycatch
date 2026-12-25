@@ -30,10 +30,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ostrenkiy/tq/corpus/embed"
-	"github.com/ostrenkiy/tq/internal/health"
-	"github.com/ostrenkiy/tq/internal/health/backlogmd"
-	"github.com/ostrenkiy/tq/internal/health/beads"
+	"github.com/ostrenkiy/bycatch/corpus/embed"
+	"github.com/ostrenkiy/bycatch/internal/health"
+	"github.com/ostrenkiy/bycatch/internal/health/backlogmd"
+	"github.com/ostrenkiy/bycatch/internal/health/beads"
 )
 
 // repo is one line of the list.

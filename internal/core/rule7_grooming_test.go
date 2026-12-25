@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ostrenkiy/tq/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/api"
 )
 
 // Rule 7: cancel and merge can be undone and are logged. On a task filed by a person
@@ -22,7 +22,7 @@ func TestRule7Cancel(t *testing.T) {
 	w.person("maria").answer(answered, "The standard one.")
 
 	// A reason or --dup-of is required. The task to merge into is a blank in the hint.
-	if e := fails(a, api.OpCancel, api.CancelArgs{Task: task}, api.CodeUsage); !hasHint(e, "tq cancel "+task+" --dup-of T") || hasHint(e, "T-41") {
+	if e := fails(a, api.OpCancel, api.CancelArgs{Task: task}, api.CodeUsage); !hasHint(e, "bycatch cancel "+task+" --dup-of T") || hasHint(e, "T-41") {
 		t.Errorf("cancel without a reason: hints %q", e.Hints)
 	}
 
@@ -36,7 +36,7 @@ func TestRule7Cancel(t *testing.T) {
 	if !equal(res.Questions, []string{q}) {
 		t.Errorf("questions gone quiet %v, want the unanswered %s only", res.Questions, q)
 	}
-	if res.Undo != "tq reopen "+task {
+	if res.Undo != "bycatch reopen "+task {
 		t.Errorf("undo command %q", res.Undo)
 	}
 	got := w.one(`SELECT status, closed_at, closed_by, claim_session IS NULL, dup_of IS NULL FROM task WHERE id = ?`, num(task))

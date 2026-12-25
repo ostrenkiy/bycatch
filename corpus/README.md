@@ -13,7 +13,7 @@ aggregate of its run, numbers only.
 
 ## Runs
 
-`go run ./corpus/run` runs the health check (`tq health`) over a list of public
+`go run ./corpus/run` runs the health check (`bycatch health`) over a list of public
 repositories. It is how the numbers of the report are produced.
 
 ```
@@ -84,7 +84,7 @@ duplicates that recall is counted over, for every detector.
 (Ollama's `/api/embed`; `-embed-model`, `-embed-strong` and `-embed-body` choose the model,
 the cosine line and how much of the description is embedded) and keeps the vectors under
 `corpus/local/embed-cache`. The check in the binary cannot use it: nothing under `corpus/`
-is linked into `tq`, and a test holds that. Give such a run a directory of its own; the
+is linked into `bycatch`, and a test holds that. Give such a run a directory of its own; the
 directories named above hold the runs the report is written from.
 
 ```

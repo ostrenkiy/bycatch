@@ -13,8 +13,8 @@ import (
 
 	"github.com/BurntSushi/toml"
 
-	"github.com/ostrenkiy/tq/internal/api"
-	"github.com/ostrenkiy/tq/internal/brand"
+	"github.com/ostrenkiy/bycatch/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/brand"
 )
 
 // NamePattern is the shape of a project name. It is also a directory name (the store's)
@@ -260,6 +260,11 @@ func Find(env Env, cwd string) (*Location, error) {
 	return loc, nil
 }
 
+// FileIn returns where the project file of a directory is, whether or not it has one.
+func FileIn(dir string) string {
+	return brand.Settled(filepath.Join(dir, brand.ProjectFile()), filepath.Join(dir, brand.FormerProjectFile()))
+}
+
 // nearestFile walks up from dir and returns the first project file it meets, or "".
 // Whatever bears the file's name and is not a directory is that file: a pipe or a
 // device there is ReadFile's to refuse, not something to walk past. Neither is a link
@@ -269,7 +274,7 @@ func Find(env Env, cwd string) (*Location, error) {
 // as well.
 func nearestFile(dir string) (string, error) {
 	for {
-		path := filepath.Join(dir, brand.ProjectFile())
+		path := FileIn(dir)
 		info, err := os.Stat(path)
 		switch {
 		case err == nil && !info.IsDir():

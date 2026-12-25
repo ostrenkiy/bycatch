@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ostrenkiy/tq/internal/homes"
-	"github.com/ostrenkiy/tq/internal/rules"
+	"github.com/ostrenkiy/bycatch/internal/homes"
+	"github.com/ostrenkiy/bycatch/internal/rules"
 )
 
 // The table of DESIGN section 11, "What makes a home fit".

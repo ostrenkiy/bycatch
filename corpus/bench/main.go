@@ -36,9 +36,9 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/ostrenkiy/tq/internal/health"
-	"github.com/ostrenkiy/tq/internal/health/backlogmd"
-	"github.com/ostrenkiy/tq/internal/health/beads"
+	"github.com/ostrenkiy/bycatch/internal/health"
+	"github.com/ostrenkiy/bycatch/internal/health/backlogmd"
+	"github.com/ostrenkiy/bycatch/internal/health/beads"
 )
 
 // The quotas of the sample and how many pairs one repository may give to a stratum.

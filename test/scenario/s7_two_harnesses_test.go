@@ -9,8 +9,8 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/ostrenkiy/tq/internal/api"
-	"github.com/ostrenkiy/tq/internal/tqtest"
+	"github.com/ostrenkiy/bycatch/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/bintest"
 )
 
 // Scenario 7 of docs/SPEC.md, "Two harnesses, one backlog":
@@ -35,7 +35,7 @@ const (
 )
 
 func TestS7FiledFromClaudeCodeClaimedAndClosedFromCodex(t *testing.T) {
-	tqtest.EachMode(t, func(t *testing.T, w *tqtest.World) {
+	bintest.EachMode(t, func(t *testing.T, w *bintest.World) {
 		s7FiledByOneClosedByTheOther(t, w, s7ClaudeCode(w, s7ClaudeSession), s7Codex(w, s7CodexSession))
 	})
 }
@@ -43,12 +43,12 @@ func TestS7FiledFromClaudeCodeClaimedAndClosedFromCodex(t *testing.T) {
 // The spec names one direction. The backlog has no reason to care which harness files
 // and which one does the work, so the same holds the other way round.
 func TestS7FiledFromCodexClaimedAndClosedFromClaudeCode(t *testing.T) {
-	tqtest.EachMode(t, func(t *testing.T, w *tqtest.World) {
+	bintest.EachMode(t, func(t *testing.T, w *bintest.World) {
 		s7FiledByOneClosedByTheOther(t, w, s7Codex(w, s7CodexSession), s7ClaudeCode(w, s7ClaudeSession))
 	})
 }
 
-func s7FiledByOneClosedByTheOther(t *testing.T, w *tqtest.World, filer, worker *s7Setup) {
+func s7FiledByOneClosedByTheOther(t *testing.T, w *bintest.World, filer, worker *s7Setup) {
 	const (
 		title    = "Export CSV with a header row"
 		outcome  = "CSV export starts with a header row"
@@ -61,7 +61,7 @@ func s7FiledByOneClosedByTheOther(t *testing.T, w *tqtest.World, filer, worker *
 	// The worker runs its commands, and its harness reports to the hooks, from a
 	// directory deep inside its worktree rather than from the root that holds the
 	// project file. DESIGN section 2: "walk up from the working directory to the nearest
-	// .tq.toml".
+	// .bycatch.toml".
 	worker.Dir = filepath.Join(worker.worktree, "internal", "export")
 	if err := os.MkdirAll(worker.Dir, 0o755); err != nil {
 		t.Fatal(err)
@@ -124,7 +124,7 @@ func s7FiledByOneClosedByTheOther(t *testing.T, w *tqtest.World, filer, worker *
 	// In the shape of DESIGN section 7:
 	//
 	//	error: T-41 is held by session b7c1 (codex) until 22:10 UTC; last write 40m ago
-	//	  try: tq claim --next
+	//	  try: bycatch claim --next
 	message, hints, _ := strings.Cut(refusal.Stderr, "\n")
 	if !strings.HasPrefix(message, "error: ") || !strings.Contains(message, task) || !strings.Contains(message, s7Short(worker.session)) || !strings.Contains(message, "("+worker.harness+")") {
 		t.Errorf("the refusal should name the task, the holding session and its harness:\n%s", refusal.Stderr)
@@ -208,7 +208,7 @@ func s7FiledByOneClosedByTheOther(t *testing.T, w *tqtest.World, filer, worker *
 
 // s7Setup is one harness with one session at work in a worktree of its own.
 type s7Setup struct {
-	*tqtest.Actor
+	*bintest.Actor
 	worktree string // the root of its worktree, which holds the project file
 	harness  string // what its hooks pass as --harness, and the actor the log is to record
 	session  string // the harness's own session id
@@ -221,14 +221,14 @@ type s7Setup struct {
 
 // s7ClaudeCode is a Claude Code session. DESIGN section 9: the session id reaches shell
 // commands as CLAUDE_CODE_SESSION_ID and hooks as "stdin JSON session_id (and the env var)".
-func s7ClaudeCode(w *tqtest.World, session string) *s7Setup {
+func s7ClaudeCode(w *bintest.World, session string) *s7Setup {
 	a := w.ClaudeCode(session)
 	return &s7Setup{Actor: a, worktree: a.Dir, harness: "claude-code", session: session, quits: "prompt_input_exit"}
 }
 
 // s7Codex is a Codex session. DESIGN section 9: the session id reaches shell commands
 // as CODEX_SESSION_ID and hooks as "stdin JSON session_id only".
-func s7Codex(w *tqtest.World, session string) *s7Setup {
+func s7Codex(w *bintest.World, session string) *s7Setup {
 	a := w.Codex(session)
 	return &s7Setup{Actor: a, worktree: a.Dir, harness: "codex", session: session, hookLacks: "CODEX_SESSION_ID", quits: "other"}
 }
@@ -237,7 +237,7 @@ func s7Codex(w *tqtest.World, session string) *s7Setup {
 // stdin. The JSON holds more than the tool reads, as the real one does. DESIGN section
 // 2: the hook "takes the actor from --harness and the session from the session_id on
 // stdin, because hook processes do not reliably carry the variables" that commands get.
-func (s *s7Setup) hook(t *testing.T, event, name, field, value string) tqtest.Result {
+func (s *s7Setup) hook(t *testing.T, event, name, field, value string) bintest.Result {
 	t.Helper()
 	input, err := json.Marshal(map[string]string{
 		"session_id":      s.session,
@@ -278,7 +278,7 @@ func (s *s7Setup) sessionEnd(t *testing.T) {
 
 // s7CheckState holds the text a session-start hook printed to what DESIGN section 9
 // says of it, and to the session it was printed for.
-func s7CheckState(t *testing.T, w *tqtest.World, s *s7Setup, text string) {
+func s7CheckState(t *testing.T, w *bintest.World, s *s7Setup, text string) {
 	t.Helper()
 	// "One header line that says what the block is (project, time in UTC, actor, kind,
 	// session)." Whose state it is: the project's, as this harness's session sees it.
@@ -301,7 +301,7 @@ func s7CheckState(t *testing.T, w *tqtest.World, s *s7Setup, text string) {
 			t.Errorf("the session-start text of %s holds %s:\n%s", s.harness, what, text)
 		}
 	}
-	// SPEC, "Plugin": "A session-start hook that injects tq prime output."
+	// SPEC, "Plugin": "A session-start hook that injects bycatch prime output."
 	if prime := s.Run("prime").OK().Stdout; prime != text {
 		t.Errorf("the session-start hook of %s should print what prime prints for that session.\n--- hook\n%s--- prime\n%s", s.harness, text, prime)
 	}

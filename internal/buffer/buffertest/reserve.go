@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ostrenkiy/tq/internal/buffer"
+	"github.com/ostrenkiy/bycatch/internal/buffer"
 )
 
 // runRepeats is the part of the suite about a note that arrives more than once.

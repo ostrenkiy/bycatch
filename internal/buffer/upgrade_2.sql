@@ -1,4 +1,4 @@
--- tq buffer schema, from version 1 to 2: copies of sorted items.
+-- Bycatch buffer schema, from version 1 to 2: copies of sorted items.
 --
 -- Sorting empties the text of an item. Where its home does not have the text for certain
 -- yet, or the sort may have been a mistake, a copy of it stays here for a while. The rows

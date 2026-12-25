@@ -9,8 +9,8 @@ import (
 
 	"github.com/spf13/pflag"
 
-	"github.com/ostrenkiy/tq/internal/api"
-	"github.com/ostrenkiy/tq/internal/brand"
+	"github.com/ostrenkiy/bycatch/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/brand"
 )
 
 // designCommands is the command list of DESIGN section 7.
@@ -80,7 +80,7 @@ func TestRootHelp(t *testing.T) {
 			t.Errorf("the root help has no line for %q with its summary %q", cmd.Name, summary)
 		}
 	}
-	if !strings.HasPrefix(help, brand.Name+": ") {
+	if !strings.HasPrefix(help, brand.Title+": ") {
 		t.Errorf("the root help should open with the name: %q", lines[0])
 	}
 	if len(x.Fake.Calls) != 0 || len(x.Opened) != 0 {

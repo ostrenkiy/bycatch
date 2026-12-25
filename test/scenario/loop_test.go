@@ -17,20 +17,20 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ostrenkiy/tq/internal/api"
-	"github.com/ostrenkiy/tq/internal/brand"
-	"github.com/ostrenkiy/tq/internal/buffer"
-	"github.com/ostrenkiy/tq/internal/loop"
-	"github.com/ostrenkiy/tq/internal/project"
-	"github.com/ostrenkiy/tq/internal/rules"
-	"github.com/ostrenkiy/tq/internal/rules/rulestest"
-	"github.com/ostrenkiy/tq/internal/tqtest"
+	"github.com/ostrenkiy/bycatch/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/bintest"
+	"github.com/ostrenkiy/bycatch/internal/brand"
+	"github.com/ostrenkiy/bycatch/internal/buffer"
+	"github.com/ostrenkiy/bycatch/internal/loop"
+	"github.com/ostrenkiy/bycatch/internal/project"
+	"github.com/ostrenkiy/bycatch/internal/rules"
+	"github.com/ostrenkiy/bycatch/internal/rules/rulestest"
 )
 
 // loopOn puts an actor's directory on the loop: it writes the rules file there, as a
 // checkout of a repository that has committed it holds it. more is appended to the
 // preset.
-func loopOn(t *testing.T, a *tqtest.Actor, more string) {
+func loopOn(t *testing.T, a *bintest.Actor, more string) {
 	t.Helper()
 	if err := os.WriteFile(rules.Path(a.Dir), []byte(rulestest.Chosen()+more), 0o644); err != nil {
 		t.Fatal(err)
@@ -41,7 +41,7 @@ func loopOn(t *testing.T, a *tqtest.Actor, more string) {
 const loopWhy = "it came up while fixing the login test"
 
 // loopNote notes a leftover and returns its id.
-func loopNote(t *testing.T, a *tqtest.Actor, title string, more ...string) string {
+func loopNote(t *testing.T, a *bintest.Actor, title string, more ...string) string {
 	t.Helper()
 	var e loop.Entry
 	a.JSON(&e, append([]string{"add", title, "--why", loopWhy}, more...)...).OK()
@@ -52,7 +52,7 @@ func loopNote(t *testing.T, a *tqtest.Actor, title string, more ...string) strin
 }
 
 // loopState reads the buffer as `sort --json` prints it.
-func loopState(t *testing.T, a *tqtest.Actor) loop.State {
+func loopState(t *testing.T, a *bintest.Actor) loop.State {
 	t.Helper()
 	var s loop.State
 	a.JSON(&s, "sort").OK()
@@ -61,12 +61,12 @@ func loopState(t *testing.T, a *tqtest.Actor) loop.State {
 
 // loopDay is the date of an item that is sent home now: the day where the session runs.
 // The binary and the test are on the same machine.
-func loopDay(w *tqtest.World) string { return w.Now().In(time.Local).Format(time.DateOnly) }
+func loopDay(w *bintest.World) string { return w.Now().In(time.Local).Format(time.DateOnly) }
 
 // loopHook runs `hook EVENT` as Claude Code does, in the actor's directory with the
 // event's JSON on stdin, and returns what it printed. The JSON holds more than the
 // binary reads, as the real one does; fields is what belongs to the event.
-func loopHook(t *testing.T, a *tqtest.Actor, event, session string, fields map[string]any) string {
+func loopHook(t *testing.T, a *bintest.Actor, event, session string, fields map[string]any) string {
 	t.Helper()
 	input := map[string]any{"session_id": session, "transcript_path": "/home/dev/.claude/projects/repo/" + session + ".jsonl", "cwd": a.Dir}
 	for k, v := range fields {
@@ -85,7 +85,7 @@ func loopHook(t *testing.T, a *tqtest.Actor, event, session string, fields map[s
 
 // loopStart is the session-start hook; source is startup, resume, clear or compact. It
 // returns the brief, which the harness puts into the session's context.
-func loopStart(t *testing.T, a *tqtest.Actor, session, source string) string {
+func loopStart(t *testing.T, a *bintest.Actor, session, source string) string {
 	t.Helper()
 	return loopHook(t, a, "session-start", session, map[string]any{"hook_event_name": "SessionStart", "source": source})
 }
@@ -98,7 +98,7 @@ func loopStopFields(active bool) map[string]any {
 
 // loopStop is the stop hook at the end of a turn. It returns what the session is asked,
 // or "" when the session may stop.
-func loopStop(t *testing.T, a *tqtest.Actor, session string, active bool) string {
+func loopStop(t *testing.T, a *bintest.Actor, session string, active bool) string {
 	t.Helper()
 	return loopAsked(t, loopHook(t, a, "stop", session, loopStopFields(active)))
 }
@@ -119,7 +119,7 @@ func loopAsked(t *testing.T, out string) string {
 
 // loopEnd is the session-end hook, which prints nothing. It returns the buffer's record
 // of the session.
-func loopEnd(t *testing.T, w *tqtest.World, a *tqtest.Actor, session, reason string) buffer.End {
+func loopEnd(t *testing.T, w *bintest.World, a *bintest.Actor, session, reason string) buffer.End {
 	t.Helper()
 	if out := loopHook(t, a, "session-end", session, map[string]any{"hook_event_name": "SessionEnd", "reason": reason}); out != "" {
 		t.Errorf("the session-end hook prints %q", out)
@@ -139,7 +139,7 @@ func loopEnd(t *testing.T, w *tqtest.World, a *tqtest.Actor, session, reason str
 // real commands and flags. The buffer is local, so the row is local; through a server
 // the command says that there is no buffer, which is a failure like any other.
 func TestLoopSortFollowsTheConventions(t *testing.T) {
-	w := tqtest.NewWorld(t, tqtest.Local)
+	w := bintest.NewWorld(t, bintest.Local)
 	a := w.Actor("claude-code", "agent", "sess-a")
 	loopOn(t, a, "")
 	id := loopNote(t, a, "Fix the flaky login test")
@@ -199,7 +199,7 @@ func TestLoopSortFollowsTheConventions(t *testing.T) {
 	}
 	convCheckHints(t, convBy(off, "sort"), e)
 
-	served := tqtest.NewWorld(t, tqtest.Served)
+	served := bintest.NewWorld(t, bintest.Served)
 	sa := served.Actor("claude-code", "agent", "sess-a")
 	loopOn(t, sa, "")
 	e = convFails(t, convBy(sa, "sort"), api.CodeRefused)
@@ -215,7 +215,7 @@ func TestLoopSortFollowsTheConventions(t *testing.T) {
 // sessions, and leaves as what the answer made of it. On the way: which files the loop
 // makes, and that the tracker beside it is not touched.
 func TestLoopAQuestionWaitsForAPerson(t *testing.T) {
-	w := tqtest.NewWorld(t, tqtest.Local)
+	w := bintest.NewWorld(t, bintest.Local)
 	a := w.ClaudeCode("sess-a")
 	loopOn(t, a, "")
 
@@ -261,7 +261,7 @@ func TestLoopAQuestionWaitsForAPerson(t *testing.T) {
 	loopOn(t, b, "")
 	brief := loopStart(t, b, "sess-b", "startup")
 	lines := strings.Split(brief, "\n")
-	if lines[0] != brand.Name+" leftovers · 0 unsorted · 1 waiting for a person" || lines[1] != "waiting for a person" ||
+	if lines[0] != brand.Title+" leftovers · 0 unsorted · 1 waiting for a person" || lines[1] != "waiting for a person" ||
 		!strings.HasPrefix(lines[2], "  "+question+"  4d  question  ") || strings.Contains(brief, "past the limit") {
 		t.Errorf("the next session's brief:\n%s", brief)
 	}
@@ -274,7 +274,7 @@ func TestLoopAQuestionWaitsForAPerson(t *testing.T) {
 	loopOn(t, ana, "")
 	ana.Run("sort", question, "--answer", "Keep v1 until March").OK()
 	prime := b.Run("prime").OK().Stdout
-	if !strings.HasPrefix(prime, brand.Name+" leftovers · 1 unsorted, 1 past the limit of 3d · 0 waiting for a person\n  "+question+"  4d  no kind yet  ") {
+	if !strings.HasPrefix(prime, brand.Title+" leftovers · 1 unsorted, 1 past the limit of 3d · 0 waiting for a person\n  "+question+"  4d  no kind yet  ") {
 		t.Errorf("the brief after the answer:\n%s", prime)
 	}
 	b.Run("sort", question, "--send", "--kind", "decision").OK()
@@ -290,10 +290,10 @@ func TestLoopAQuestionWaitsForAPerson(t *testing.T) {
 // one that noted the question or a later one. The harness's own session ids and its stop hook
 // decide here who may still correct a slip.
 func TestLoopAQuestionLeavesOnlyWithAPersonsWord(t *testing.T) {
-	w := tqtest.NewWorld(t, tqtest.Local)
+	w := bintest.NewWorld(t, bintest.Local)
 	a := w.ClaudeCode("sess-a")
 	loopOn(t, a, "")
-	refused := func(who *tqtest.Actor, args ...string) {
+	refused := func(who *bintest.Actor, args ...string) {
 		t.Helper()
 		call := convBy(who, append([]string{"sort"}, args...)...)
 		e := convFails(t, call, api.CodeRefused)
@@ -359,12 +359,12 @@ func TestLoopAQuestionLeavesOnlyWithAPersonsWord(t *testing.T) {
 // there is one, and never says that `add` files a task. When the last is closed, the tracker
 // leaves the brief. Without the rules file the brief is the tracker's alone.
 func TestLoopBriefAndTheTracker(t *testing.T) {
-	w := tqtest.NewWorld(t, tqtest.Local)
+	w := bintest.NewWorld(t, bintest.Local)
 	a := w.ClaudeCode("sess-a")
 	var filed api.AddResult
 	a.JSON(&filed, "add", "Fix the flaky login test", "--done-when", "50 runs pass").OK()
 	files := brand.Cmd("add") + " files a task"
-	if brief := loopStart(t, a, "sess-a", "startup"); !strings.HasPrefix(brief, brand.Name+" backlog state") || !strings.Contains(brief, files) || strings.Contains(brief, "leftover") {
+	if brief := loopStart(t, a, "sess-a", "startup"); !strings.HasPrefix(brief, brand.Title+" backlog state") || !strings.Contains(brief, files) || strings.Contains(brief, "leftover") {
 		t.Errorf("the brief without the loop:\n%s", brief)
 	}
 
@@ -373,7 +373,7 @@ func TestLoopBriefAndTheTracker(t *testing.T) {
 		return map[string]string{"the session-start hook": loopStart(t, a, "sess-a", "clear"), "prime": a.Run("prime").OK().Stdout}
 	}
 	for what, brief := range briefs() {
-		if !strings.HasPrefix(brief, brand.Name+" leftovers · ") || !strings.Contains(brief, brand.Name+" backlog state") || !strings.Contains(brief, filed.Created.ID+" ") {
+		if !strings.HasPrefix(brief, brand.Title+" leftovers · ") || !strings.Contains(brief, brand.Title+" backlog state") || !strings.Contains(brief, filed.Created.ID+" ") {
 			t.Errorf("%s with a task left in the tracker:\n%s", what, brief)
 		}
 		if strings.Contains(brief, files) {
@@ -383,7 +383,7 @@ func TestLoopBriefAndTheTracker(t *testing.T) {
 
 	a.Run("cancel", filed.Created.ID, "--because", "it was the network").OK()
 	for what, brief := range briefs() {
-		if !strings.HasPrefix(brief, brand.Name+" leftovers · ") || strings.Contains(brief, "backlog") || strings.Count(brief, "\n") != 2 {
+		if !strings.HasPrefix(brief, brand.Title+" leftovers · ") || strings.Contains(brief, "backlog") || strings.Count(brief, "\n") != 2 {
 			t.Errorf("%s with nothing in the tracker:\n%s", what, brief)
 		}
 	}

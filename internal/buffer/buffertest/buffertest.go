@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ostrenkiy/tq/internal/buffer"
+	"github.com/ostrenkiy/bycatch/internal/buffer"
 )
 
 // Start is the time of the suite's first write.

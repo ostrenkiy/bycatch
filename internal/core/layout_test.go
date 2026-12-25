@@ -8,16 +8,16 @@ import (
 	"runtime"
 	"testing"
 
-	"github.com/ostrenkiy/tq/internal/api"
-	"github.com/ostrenkiy/tq/internal/store"
+	"github.com/ostrenkiy/bycatch/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/store"
 )
 
 // DESIGN section 2: each project's store lives in a directory of its own under the data
-// directory, <data dir>/<project>/tq.db, so that a harness sandbox can be given write
+// directory, <data dir>/<project>/bycatch.db, so that a harness sandbox can be given write
 // access to one project's store and nothing else. The Hub builds that path with
 // store.Path and from nothing else.
 func TestEachProjectHasADirectoryOfItsOwn(t *testing.T) {
-	data := filepath.Join(t.TempDir(), "share", "tq")
+	data := filepath.Join(t.TempDir(), "share", "bycatch")
 	h := NewHub(Options{DataDir: data, Clock: &testClock{now: testEpoch}, Ranker: &fakeRanker{}})
 	defer h.Close()
 	for _, project := range []string{"one", "two"} {
@@ -29,11 +29,11 @@ func TestEachProjectHasADirectoryOfItsOwn(t *testing.T) {
 			t.Fatal(err.Message)
 		}
 	}
-	want := []string{"one/tq.db", "one/tq.db-shm", "one/tq.db-wal", "two/tq.db", "two/tq.db-shm", "two/tq.db-wal"}
+	want := []string{"one/bycatch.db", "one/bycatch.db-shm", "one/bycatch.db-wal", "two/bycatch.db", "two/bycatch.db-shm", "two/bycatch.db-wal"}
 	if got := dataDir(t, data); !equal(got, want) {
 		t.Errorf("the data directory holds %v, want %v", got, want)
 	}
-	if store.Path(data, "one") != filepath.Join(data, "one", "tq.db") {
+	if store.Path(data, "one") != filepath.Join(data, "one", "bycatch.db") {
 		t.Errorf("store.Path is %q", store.Path(data, "one"))
 	}
 	// Created on first use, for their owner alone.

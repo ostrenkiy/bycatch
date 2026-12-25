@@ -7,8 +7,8 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/ostrenkiy/tq/internal/api"
-	"github.com/ostrenkiy/tq/internal/tqtest"
+	"github.com/ostrenkiy/bycatch/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/bintest"
 )
 
 // Two sessions of two worktrees, and more, send the same item at the same moment. Its home
@@ -21,10 +21,10 @@ func TestOneItemSentFromManyWorktreesGoesHomeOnce(t *testing.T) {
 		var (
 			wg      sync.WaitGroup
 			mu      sync.Mutex
-			results []tqtest.Result
+			results []bintest.Result
 		)
 		for range each {
-			for _, who := range []*tqtest.Actor{a, b} {
+			for _, who := range []*bintest.Actor{a, b} {
 				wg.Add(1)
 				go func() {
 					defer wg.Done()
@@ -49,7 +49,7 @@ func TestOneItemSentFromManyWorktreesGoesHomeOnce(t *testing.T) {
 }
 
 // entriesOf counts the entries with a title in the decisions of several checkouts.
-func entriesOf(t *testing.T, title string, checkouts ...*tqtest.Actor) (n int) {
+func entriesOf(t *testing.T, title string, checkouts ...*bintest.Actor) (n int) {
 	t.Helper()
 	for _, who := range checkouts {
 		text, err := os.ReadFile(filepath.Join(who.Dir, "docs", "decisions.md"))

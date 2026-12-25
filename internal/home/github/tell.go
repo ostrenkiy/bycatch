@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ostrenkiy/tq/internal/home"
+	"github.com/ostrenkiy/bycatch/internal/home"
 )
 
 // How many open issues are read for a check, a page at a time, and how long that may take.

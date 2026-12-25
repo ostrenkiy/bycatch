@@ -12,13 +12,13 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/ostrenkiy/tq/internal/api"
-	"github.com/ostrenkiy/tq/internal/brand"
-	"github.com/ostrenkiy/tq/internal/client"
-	"github.com/ostrenkiy/tq/internal/clock"
-	"github.com/ostrenkiy/tq/internal/loop"
-	"github.com/ostrenkiy/tq/internal/project"
-	"github.com/ostrenkiy/tq/internal/rules"
+	"github.com/ostrenkiy/bycatch/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/brand"
+	"github.com/ostrenkiy/bycatch/internal/client"
+	"github.com/ostrenkiy/bycatch/internal/clock"
+	"github.com/ostrenkiy/bycatch/internal/loop"
+	"github.com/ostrenkiy/bycatch/internal/project"
+	"github.com/ostrenkiy/bycatch/internal/rules"
 )
 
 // Version is the binary's version. The linker sets it (see the Makefile); a binary
@@ -201,8 +201,8 @@ func (a *App) Run(ctx context.Context) (code int) {
 		// A panic is a bug, but the caller still gets an error it can read and a
 		// non-zero exit instead of a stack trace in its context.
 		if v := recover(); v != nil {
-			e := api.Errorf(api.CodeInternal, "%s failed unexpectedly: %v", brand.Name, v).
-				Hint("this is a bug in %s: report it with the command that caused it", brand.Name)
+			e := api.Errorf(api.CodeInternal, "%s failed unexpectedly: %v", brand.Title, v).
+				Hint("this is a bug in %s: report it with the command that caused it", brand.Title)
 			if a.Env.Get(brand.Env("DEBUG")) != "" {
 				fmt.Fprintf(stderr, "%s\n", debug.Stack())
 			}
@@ -419,7 +419,7 @@ func sandboxed(e *api.Error, cmd *Command) *api.Error {
 	}
 	out := *e
 	out.Hints = []string{fmt.Sprintf("Codex ran this inside its sandbox, which keeps %s from the inbox: ask for approval to run `%s` outside the sandbox, as a command of its own and not joined with others",
-		brand.Name, brand.Cmd(name, "..."))}
+		brand.Title, brand.Cmd(name, "..."))}
 	return &out
 }
 

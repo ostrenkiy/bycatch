@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ostrenkiy/tq/internal/home"
+	"github.com/ostrenkiy/bycatch/internal/home"
 )
 
 // Tell implements home.Teller: the entries of the file with the lines under each, or the files of

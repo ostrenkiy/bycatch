@@ -8,16 +8,16 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ostrenkiy/tq/internal/api"
-	"github.com/ostrenkiy/tq/internal/brand"
-	"github.com/ostrenkiy/tq/internal/buffer"
-	"github.com/ostrenkiy/tq/internal/buffer/buffertest"
-	"github.com/ostrenkiy/tq/internal/home"
-	"github.com/ostrenkiy/tq/internal/home/github"
-	"github.com/ostrenkiy/tq/internal/home/hometest"
-	"github.com/ostrenkiy/tq/internal/home/markdown"
-	"github.com/ostrenkiy/tq/internal/rules"
-	"github.com/ostrenkiy/tq/internal/rules/rulestest"
+	"github.com/ostrenkiy/bycatch/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/brand"
+	"github.com/ostrenkiy/bycatch/internal/buffer"
+	"github.com/ostrenkiy/bycatch/internal/buffer/buffertest"
+	"github.com/ostrenkiy/bycatch/internal/home"
+	"github.com/ostrenkiy/bycatch/internal/home/github"
+	"github.com/ostrenkiy/bycatch/internal/home/hometest"
+	"github.com/ostrenkiy/bycatch/internal/home/markdown"
+	"github.com/ostrenkiy/bycatch/internal/rules"
+	"github.com/ostrenkiy/bycatch/internal/rules/rulestest"
 )
 
 var testNow = time.Date(2026, 12, 22, 14, 10, 0, 0, time.UTC)
@@ -387,7 +387,7 @@ func TestSendOfAKindThatHasNoAdapter(t *testing.T) {
 	}
 }
 
-// Scenario 9: "The agent sorts a rule. tq writes nothing itself. The agent adds the rule
+// Scenario 9: "The agent sorts a rule. Bycatch writes nothing itself. The agent adds the rule
 // to the instruction file and records the path, and the item leaves the buffer with
 // that pointer."
 func TestPlaced(t *testing.T) {

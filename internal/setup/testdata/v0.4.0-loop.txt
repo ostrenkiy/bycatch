@@ -1,0 +1,378 @@
+-- .agents/skills/tq/SKILL.md --
+---
+name: tq
+description: Explains how this repository keeps what a session leaves behind from piling up. A leftover (a follow-up, a decision, a correction, an idea, a question for a person) is noted with the tq command and sorted before the session stops. Use when something worth keeping turns up that has no home yet, when asked at the end of a turn to sort leftovers, when the session brief lists unsorted items, or when deciding what kind of item something is, even if nobody has mentioned leftovers. Also use when asked to groom, tidy or clean up a backlog, a document, a topic or everything a project keeps, or when a person asks what waits for them or what to do next. Not for the step list of the task in hand, which stays in the session's own to-do tool.
+---
+
+# tq: note a leftover, sort it before stopping
+
+A session ends and its context goes with it. What it found and did not finish goes into a
+buffer outside the working tree, and the buffer has to drain: each item is done, sent to
+its home, or dropped. The next session's brief lists what is still unsorted.
+
+## Note it when it turns up
+
+`tq add "TITLE" --why "REASON"` as soon as something worth keeping has no home:
+a follow-up, a decision, a correction, an idea, a question only a person can settle.
+The reason is required, because without it nobody can tell later whether the item still
+matters. The steps of the task in hand stay in the session's own to-do tool.
+
+## Sort before stopping
+
+The harness asks once, at the end of a turn, about what this session noted:
+- `tq sort ID --done` when doing it took less than writing it up.
+- `tq sort ID --send --kind KIND --owner NAME` if somebody would act or decide differently
+  because of it. The owner is the person who answers for it. First search the project's
+  tools for what it is for, under two or three names: `tq sort ID` finds similar words
+  only. Add to one with that purpose, or tie them: `tq sort ID --send --part-of PLACE`.
+- `tq sort ID --under PLACE` if it could only help somebody who works on exactly this, and
+  in doubt. It becomes one line under the larger item: an address, or a document.
+- `tq sort ID --drop` if its reader meets it elsewhere already, or it was only a status.
+
+Say in your reply what you dropped (`tq sort --dropped`). What a person decided or asked
+for, only they lower or drop. Do what an answer asks for. `tq sort ID --send` says first
+what to put in an entry you make; `tq sort ID --placed PATH --owner NAME` records where.
+An item holds what its reader needs to act, and it and its change name each other. In a
+message to a person, name it by number and title: nobody knows the numbers by heart.
+
+## Choosing a kind
+
+The kind decides the home, by `.tq.rules.toml`, so choose by what the item is for:
+- task: work someone should do, with `tq sort ID --send --done-when TEXT`.
+- decision: a choice that was made, with its reason. idea: nobody committed to it yet.
+- fact: what the code does not say. In files, `tq sort ID --send --to DOC` names the doc.
+- question: only a person can settle it. It waits in the buffer; put it to them. Only
+  their word takes it out: `tq sort ID --answer TEXT --owner NAME`.
+- With `ask_first`, a send only prepares the item. Put it to the person by number and
+  title, and pass their word on: `tq sort ID ID --yes --by NAME`, or `--no`.
+- rule: for every session. procedure: a recurring job. plan: the shape of one change.
+
+A problem, a lesson or a report is not a kind: `tq` says what it becomes.
+`tq sort` lists the buffer, `tq groom` says how to groom, `tq prime --overview` what now.
+-- .claude/settings.json --
+{
+  "permissions": {
+    "allow": [
+      "Bash(make *)",
+      "Bash(tq sort *)",
+      "Bash(tq prime *)",
+      "Bash(tq add *)",
+      "Bash(tq claim *)",
+      "Bash(tq show *)",
+      "Bash(tq note *)",
+      "Bash(tq update *)",
+      "Bash(tq done *)",
+      "Bash(tq reopen *)",
+      "Bash(tq cancel *)",
+      "Bash(tq ask *)",
+      "Bash(tq answer *)",
+      "Bash(tq ready *)",
+      "Bash(tq groom *)",
+      "Bash(tq query *)"
+    ]
+  },
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "command -v tq >/dev/null 2>&1 && tq hook session-start --harness claude-code || true",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "command -v tq >/dev/null 2>&1 && tq hook stop --harness claude-code || true",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "SessionEnd": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "command -v tq >/dev/null 2>&1 && tq hook session-end --harness claude-code || true",
+            "timeout": 5
+          }
+        ]
+      }
+    ]
+  },
+  "sandbox": {
+    "filesystem": {
+      "allowWrite": [
+        "~/Library/Application Support/tq/repo-3fa9",
+        "~/.local/share/tq/repo-3fa9"
+      ]
+    }
+  }
+}
+-- .claude/skills/tq/SKILL.md --
+---
+name: tq
+description: Explains how this repository keeps what a session leaves behind from piling up. A leftover (a follow-up, a decision, a correction, an idea, a question for a person) is noted with the tq command and sorted before the session stops. Use when something worth keeping turns up that has no home yet, when asked at the end of a turn to sort leftovers, when the session brief lists unsorted items, or when deciding what kind of item something is, even if nobody has mentioned leftovers. Also use when asked to groom, tidy or clean up a backlog, a document, a topic or everything a project keeps, or when a person asks what waits for them or what to do next. Not for the step list of the task in hand, which stays in the session's own to-do tool.
+---
+
+# tq: note a leftover, sort it before stopping
+
+A session ends and its context goes with it. What it found and did not finish goes into a
+buffer outside the working tree, and the buffer has to drain: each item is done, sent to
+its home, or dropped. The next session's brief lists what is still unsorted.
+
+## Note it when it turns up
+
+`tq add "TITLE" --why "REASON"` as soon as something worth keeping has no home:
+a follow-up, a decision, a correction, an idea, a question only a person can settle.
+The reason is required, because without it nobody can tell later whether the item still
+matters. The steps of the task in hand stay in the session's own to-do tool.
+
+## Sort before stopping
+
+The harness asks once, at the end of a turn, about what this session noted:
+- `tq sort ID --done` when doing it took less than writing it up.
+- `tq sort ID --send --kind KIND --owner NAME` if somebody would act or decide differently
+  because of it. The owner is the person who answers for it. First search the project's
+  tools for what it is for, under two or three names: `tq sort ID` finds similar words
+  only. Add to one with that purpose, or tie them: `tq sort ID --send --part-of PLACE`.
+- `tq sort ID --under PLACE` if it could only help somebody who works on exactly this, and
+  in doubt. It becomes one line under the larger item: an address, or a document.
+- `tq sort ID --drop` if its reader meets it elsewhere already, or it was only a status.
+
+Say in your reply what you dropped (`tq sort --dropped`). What a person decided or asked
+for, only they lower or drop. Do what an answer asks for. `tq sort ID --send` says first
+what to put in an entry you make; `tq sort ID --placed PATH --owner NAME` records where.
+An item holds what its reader needs to act, and it and its change name each other. In a
+message to a person, name it by number and title: nobody knows the numbers by heart.
+
+## Choosing a kind
+
+The kind decides the home, by `.tq.rules.toml`, so choose by what the item is for:
+- task: work someone should do, with `tq sort ID --send --done-when TEXT`.
+- decision: a choice that was made, with its reason. idea: nobody committed to it yet.
+- fact: what the code does not say. In files, `tq sort ID --send --to DOC` names the doc.
+- question: only a person can settle it. It waits in the buffer; put it to them. Only
+  their word takes it out: `tq sort ID --answer TEXT --owner NAME`.
+- With `ask_first`, a send only prepares the item. Put it to the person by number and
+  title, and pass their word on: `tq sort ID ID --yes --by NAME`, or `--no`.
+- rule: for every session. procedure: a recurring job. plan: the shape of one change.
+
+A problem, a lesson or a report is not a kind: `tq` says what it becomes.
+`tq sort` lists the buffer, `tq groom` says how to groom, `tq prime --overview` what now.
+-- .codex/hooks.json --
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "command -v tq >/dev/null 2>&1 && tq hook session-start --harness codex || true",
+            "commandWindows": "if (Get-Command tq -ErrorAction SilentlyContinue) { tq hook session-start --harness codex }; exit 0",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "command -v tq >/dev/null 2>&1 && tq hook stop --harness codex || true",
+            "commandWindows": "if (Get-Command tq -ErrorAction SilentlyContinue) { tq hook stop --harness codex }; exit 0",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "SessionEnd": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "command -v tq >/dev/null 2>&1 && tq hook session-end --harness codex || true",
+            "commandWindows": "if (Get-Command tq -ErrorAction SilentlyContinue) { tq hook session-end --harness codex }; exit 0",
+            "timeout": 3
+          }
+        ]
+      }
+    ]
+  }
+}
+-- .codex/rules/tq.rules --
+# Lets Codex run the everyday tq commands, one rule each, without a prompt and outside its sandbox,
+# which can neither write the store in the user data directory nor reach a server on localhost.
+# Every other tq command still asks. `tq init --no-allow` leaves this file out.
+prefix_rule(pattern=["tq", "prime"], decision="allow")
+prefix_rule(pattern=["tq", "add"], decision="allow")
+prefix_rule(pattern=["tq", "claim"], decision="allow")
+prefix_rule(pattern=["tq", "show"], decision="allow")
+prefix_rule(pattern=["tq", "note"], decision="allow")
+prefix_rule(pattern=["tq", "update"], decision="allow")
+prefix_rule(pattern=["tq", "done"], decision="allow")
+prefix_rule(pattern=["tq", "reopen"], decision="allow")
+prefix_rule(pattern=["tq", "cancel"], decision="allow")
+prefix_rule(pattern=["tq", "ask"], decision="allow")
+prefix_rule(pattern=["tq", "answer"], decision="allow")
+prefix_rule(pattern=["tq", "ready"], decision="allow")
+prefix_rule(pattern=["tq", "groom"], decision="allow")
+prefix_rule(pattern=["tq", "query"], decision="allow")
+# The rules are for the command called by its name. The line below keeps Codex from applying them as
+# well to any file named tq that is called by a path, such as one a session wrote into the workspace.
+host_executable(name="tq", paths=[])
+-- .tq.rules.toml --
+# tq: what this repository does with what agent sessions leave behind.
+#
+# While this file is here, the repository is on the loop. `tq add` notes a leftover
+# in a buffer outside the working tree, the Stop hook asks a session once to sort what
+# it noted, and `tq sort` does each item, sends it to the home of its kind, or drops
+# it. Without the file, `tq add` files a task in the tracker of tq itself.
+#
+# Every value below is yours to change. Commit the file, so that all worktrees agree.
+
+[buffer]
+age_limit = "3d"  # an item left unsorted for longer is flagged at the top of the brief
+ask_after = 1     # the Stop hook asks once a session has noted this many new items
+
+# A small detail is worth a line and no entry of its own: "quiet" puts it under the larger
+# item, "drop" drops it, "entry" files it all the same. Run `tq init` after a change.
+[weight]
+details = "quiet"
+
+# A change and its item name each other. "item": when the work has one. "always": every change
+# has an item. "off": nothing is said about it.
+[links]
+changes = "item"
+
+# What a project keeps grows, so the brief offers a grooming, once a day, after this many items
+# went home from a computer. 0 for never. `tq groom` says how it goes, at any time.
+[groom]
+offer_after = 20
+# How often a scheduled run of a person's own agent prepares one, such as "7d", or "off". It only
+# leaves a proposal in the inbox. `tq groom --every 7d` changes this line and says what else to do.
+every = "off"
+
+# The kinds of item. An item has exactly one, given when it is noted or when it is
+# sorted. `home` says where a sorted item of the kind goes:
+#
+#   github-issues  an issue in this repository, made with `gh`
+#   markdown       a file of its own in the folder `path` ("docs/decisions/"), or an entry
+#                  added to one file ("file.md" or "file.md#Heading"), where two branches that
+#                  both add one clash; without a path, to the doc named when the item is sorted
+#   agent          any other tool or place, named in `place`: the agent puts it there
+#   buffer         nowhere: it stays in the buffer until a person answers it
+#   undecided      it stays in the buffer until somebody chooses: `tq init` advises
+#
+# `ask_first = true` lets a person say yes before an item of the kind goes home: a session prepares
+# it, and it waits. Without the line a session files it. `tq init --ask-first task,idea` sets it.
+# `needs` lists what an item of the kind has to say beyond its owner, reason and date.
+# `lifetime` is kept for later checks.
+
+[kinds.task]
+is = "work someone should do"
+home = "markdown"
+path = "docs/tasks/"
+needs = ["done-when"]
+lifetime = "until done or dropped"
+# Any kind that goes to GitHub can have these too, once GitHub has what they name:
+# label = "triage"
+# type = "Bug"
+# look_again = "14d"  # 14 days after the sort, in the date field "Look again on"
+
+[kinds.question]
+is = "something only a person can settle"
+home = "buffer"
+lifetime = "until answered"
+
+[kinds.idea]
+ask_first = true
+is = "something that might be worth doing, with nobody committed to it"
+home = "markdown"
+path = "docs/ideas/"
+lifetime = "expires unless someone takes it on"
+
+[kinds.decision]
+is = "a choice that was made, with its reason"
+home = "markdown"
+path = "docs/decisions/"
+lifetime = "kept; replaced only by a newer decision"
+
+[kinds.rule]
+is = "a short instruction that applies in every session"
+home = "agent"
+place = "the instruction file"
+lifetime = "until removed"
+
+[kinds.procedure]
+is = "steps for a recurring job"
+home = "agent"
+place = "a skill or a how-to page"
+lifetime = "until the job changes"
+
+[kinds.fact]
+is = "how something is or works, when the code does not already say it"
+home = "markdown"
+lifetime = "validated again from time to time"
+
+[kinds.plan]
+is = "the intended shape of one change"
+home = "agent"
+place = "a plan file or the task itself"
+lifetime = "expires when the change ships"
+
+# What is not a kind. An item called one of these is refused, and the refusal says what
+# it becomes instead.
+[instead]
+bug = "a task"
+chore = "a task"
+debt = "a task"
+deferral = "a task"
+follow-up = "a task"
+spike = "a task"
+problem = "a task, a question, or a decision to accept it"
+risk = "a task, a question, or a decision to accept it"
+blocker = "a task, a question, or a decision to accept it"
+assumption = "a question"
+lesson = "a rule, a fact, or a task to add a test"
+gotcha = "a rule, a fact, or a task to add a test"
+term = "a fact"
+pointer = "a fact"
+constraint = "a rule"
+convention = "a rule"
+preference = "a rule"
+status = "nothing to keep: the brief says where things stand, so drop it or do what it reminds of"
+progress = "nothing to keep: the brief says where things stand, so drop it or do what it reminds of"
+handoff = "nothing to keep: the brief says where things stand, so drop it or do what it reminds of"
+summary = "nothing to keep: it was written to be read once, so attach it to its task or drop it"
+report = "nothing to keep: it was written to be read once, so attach it to its task or drop it"
+notes = "raw material: distil it into a decision, a fact or a task, or drop it"
+research = "raw material: distil it into a decision, a fact or a task, or drop it"
+-- .tq.toml --
+# tq: an inbox for what coding agent sessions leave behind.
+# This file names the backlog. Commit it: every clone and worktree then resolves to the same one.
+project = "repo-3fa9"
+# claim_ttl = "8h"   # optional: how long a claim lasts without a command from its holder
+-- AGENTS.md --
+# Rules
+
+Run make.
+
+<!-- tq:begin -->
+## Leftovers (tq)
+
+A session ends and its context goes with it, so this repository keeps a buffer for leftovers behind the `tq` command: what is worth keeping and has no home yet, such as a follow-up, a decision, a correction, an idea, or a question for a person. The steps of the task in hand stay in the session's own to-do tool.
+
+A leftover is noted with `tq add` when it turns up, and `--why` takes the reason, because without it nobody can tell later whether the item still matters. Before the session stops, it sorts what it noted: `tq sort` lists the items, and each is done, sent to its home, or dropped, so that they do not pile up.
+
+If no brief of unsorted leftovers is in context yet, run `tq prime`: it prints one, and without it a session cannot see what earlier sessions left. The `tq` skill explains how to choose a kind and how to sort.
+
+When the work has an item, the change and the item name each other. A change without one is fine. Commit message and pull or merge request name it in the form its tool knows (`Closes #12`, `Fixes ENG-12`), or by address. If the item does not show the change by itself, add the address of the change there.
+<!-- tq:end -->

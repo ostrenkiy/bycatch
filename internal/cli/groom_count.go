@@ -6,9 +6,9 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/ostrenkiy/tq/internal/api"
-	"github.com/ostrenkiy/tq/internal/brand"
-	"github.com/ostrenkiy/tq/internal/loop"
+	"github.com/ostrenkiy/bycatch/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/brand"
+	"github.com/ostrenkiy/bycatch/internal/loop"
 )
 
 // groomCount is `groom --list` and `groom --count`: what the homes hold, and whether the
@@ -174,7 +174,7 @@ func groomCountText(n loop.Counted, applied bool) string {
 	if len(parts) > 0 {
 		b.WriteString(" (" + strings.Join(parts, ", ") + ")")
 	}
-	fmt.Fprintf(&b, ", %s read by %s", plural(n.Held, "item", "items"), brand.Name)
+	fmt.Fprintf(&b, ", %s read by %s", plural(n.Held, "item", "items"), brand.Title)
 	if len(n.Only) > 0 {
 		// On the same line, because this line is what a person gets to see.
 		fmt.Fprintf(&b, ". Only %s; nothing is said about %s", readPlain(strings.Join(n.Only, ", ")), readPlain(strings.Join(n.LeftOut, "; ")))
@@ -187,7 +187,7 @@ func groomCountText(n loop.Counted, applied bool) string {
 		fmt.Fprintf(&b, "  and %d more\n", more)
 	}
 	if n.Own > 0 {
-		fmt.Fprintf(&b, "%s from places that %s did not read: only you counted these\n", plural(n.Own, "item", "items"), brand.Name)
+		fmt.Fprintf(&b, "%s from places that %s did not read: only you counted these\n", plural(n.Own, "item", "items"), brand.Title)
 	}
 	for _, place := range n.Unseen {
 		b.WriteString("not read: " + readPlain(place) + "\n")

@@ -17,12 +17,12 @@ import (
 
 	"github.com/spf13/pflag"
 
-	"github.com/ostrenkiy/tq/internal/api"
-	"github.com/ostrenkiy/tq/internal/brand"
-	"github.com/ostrenkiy/tq/internal/buffer"
-	"github.com/ostrenkiy/tq/internal/loop"
-	"github.com/ostrenkiy/tq/internal/project"
-	"github.com/ostrenkiy/tq/internal/rules"
+	"github.com/ostrenkiy/bycatch/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/brand"
+	"github.com/ostrenkiy/bycatch/internal/buffer"
+	"github.com/ostrenkiy/bycatch/internal/loop"
+	"github.com/ostrenkiy/bycatch/internal/project"
+	"github.com/ostrenkiy/bycatch/internal/rules"
 )
 
 func init() {
@@ -49,7 +49,7 @@ the environment of the hook process says.
   session-start    renews the session's claims; when source is resume, takes
                    back the tasks its own session end gave up; prints the
                    block {cmd} prime prints, kept under 2,000 characters
-  stop             where the repository has {rules}: asks the session
+  stop             where there is a {rules}: asks the session
                    once, as {"decision":"block",...}, to sort what it noted
   session-end      gives back every claim of the session; a task without a
                    handoff note gets one that says so; prints nothing
@@ -739,7 +739,7 @@ func hookUnavailable(err error, detached bool) string {
 	if detached && len(e.Hints) > 0 {
 		reason += ": " + cut(readPlain(e.Hints[0]), hookReasonChars)
 	}
-	return fmt.Sprintf("%s backlog state unavailable: %s\n", brand.Name, reason)
+	return fmt.Sprintf("%s backlog state unavailable: %s\n", brand.Title, reason)
 }
 
 // hookPrint writes what the hook has to say straight to stdout, past the buffer every

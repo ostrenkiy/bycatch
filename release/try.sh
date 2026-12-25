@@ -1,7 +1,7 @@
 #!/bin/sh
 # Plays a person who got a download and has nothing else: unpacks it, installs it, updates it
 # and follows docs/getting-started.md in projects of several kinds. It works in a directory of
-# its own and touches neither your tq nor your PATH.
+# its own and touches neither your Bycatch nor your PATH.
 #
 #   sh release/try.sh DIRECTORY-WITH-ARCHIVES VERSION
 set -eu
@@ -18,7 +18,7 @@ esac
 
 export HOME="$work/home"
 mkdir -p "$HOME"
-unset TQ_DATA_DIR TQ_PROJECT TQ_SERVER XDG_DATA_HOME 2>/dev/null || true
+unset BYCATCH_DATA_DIR BYCATCH_PROJECT BYCATCH_SERVER TQ_DATA_DIR TQ_PROJECT TQ_SERVER XDG_DATA_HOME 2>/dev/null || true
 export GIT_CONFIG_NOSYSTEM=1
 bin="$HOME/.local/bin"
 
@@ -35,34 +35,34 @@ run() { "$@" >"$work/out" 2>&1 </dev/null || fail "exit $? from: $*"; }
 cd "$work"
 if [ "$name" = windows-amd64 ]; then
 	export USERPROFILE="$(cygpath -w "$HOME")"
-	unzip -q "$downloads/tq-$version-$name.zip"
+	unzip -q "$downloads/bycatch-$version-$name.zip"
 	install() {
 		run powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$(cygpath -w "$1/install.ps1")" -Dir "$(cygpath -w "$bin")" -NoPath
 	}
 else
 	case "$name" in
-	macos) ditto -x -k "$downloads/tq-$version-$name.zip" . ;; # what a double click does
-	*) tar xzf "$downloads/tq-$version-$name.tar.gz" ;;
+	macos) ditto -x -k "$downloads/bycatch-$version-$name.zip" . ;; # what a double click does
+	*) tar xzf "$downloads/bycatch-$version-$name.tar.gz" ;;
 	esac
 	install() { run sh "$1/install.sh"; }
 fi
-top="tq-$version-$name"
+top="bycatch-$version-$name"
 
 # What a browser, a mail program or a chat does to a download on a Mac: every file in it
 # carries a mark, and macOS checks a marked program before it lets it start.
 if [ "$name" = macos ]; then
-	file "$top/tq" | sed 's/^/    /'
+	file "$top/bycatch" | sed 's/^/    /'
 	xattr -r -w com.apple.quarantine "0083;$(printf %x "$(date +%s)");Safari;" "$top"
-	echo "    macOS on the marked program: $(spctl -a -vv -t execute "$top/tq" 2>&1 | tr '\n' ' ')"
+	echo "    macOS on the marked program: $(spctl -a -vv -t execute "$top/bycatch" 2>&1 | tr '\n' ' ')"
 fi
 
 install "$top"
-has "tq $version is installed in"
-has "Next: in a repository of yours, run: tq init"
+has "bycatch $version is installed in"
+has "Next: in a repository of yours, run: bycatch init"
 install "$top"
 has "was already installed"
 if [ "$name" = macos ]; then
-	! xattr -p com.apple.quarantine "$bin/tq" >/dev/null 2>&1 || fail "the installed program still carries the mark"
+	! xattr -p com.apple.quarantine "$bin/bycatch" >/dev/null 2>&1 || fail "the installed program still carries the mark"
 fi
 if [ "$name" != windows-amd64 ]; then
 	! sh "$top/install.sh" another/install.sh >"$work/out" 2>&1 || fail "two downloads at once were taken"
@@ -70,8 +70,8 @@ if [ "$name" != windows-amd64 ]; then
 fi
 [ -z "$(find "$bin" -name '*new*' -o -name '*old*')" ] || fail "the installer left files behind"
 export PATH="$bin:$PATH"
-run tq version
-has "tq $version "
+run bycatch version
+has "bycatch $version "
 echo "ok  installed, and installed again"
 
 # project NAME [REMOTE]: a new repository.
@@ -81,49 +81,49 @@ project() {
 	git init -q .
 	[ -z "${2:-}" ] || git remote add origin "$2"
 }
-note() { run tq add "Fix the login test" --why "Fails 1 in 10." --kind task; }
+note() { run bycatch add "Fix the login test" --why "Fails 1 in 10." --kind task; }
 
 project own
-run tq init --tasks files --decisions files
+run bycatch init --tasks files --decisions files
 note
-run tq prime
+run bycatch prime
 has "1 unsorted"
-run tq sort B-1 --send --owner ana --done-when "50 runs pass"
+run bycatch sort B-1 --send --owner ana --done-when "50 runs pass"
 has "docs/tasks/"
 run cat docs/tasks/*.md
 has "Fix the login test"
-run tq prime
+run bycatch prime
 has "0 unsorted"
 echo "ok  a project of one's own, in files"
 
 project linear
-run tq init --tasks "Linear, team Web" --decisions files
+run bycatch init --tasks "Linear, team Web" --decisions files
 note
-run tq sort B-1 --send --owner ana --done-when "50 runs pass"
+run bycatch sort B-1 --send --owner ana --done-when "50 runs pass"
 has "Linear, team Web"
-run tq sort B-1 --placed https://linear.example/WEB-1 --owner ana
-run tq prime
+run bycatch sort B-1 --placed https://linear.example/WEB-1 --owner ana
+run bycatch prime
 has "0 unsorted"
 echo "ok  tasks in Linear, through the agent"
 
 project gitlab https://gitlab.example.com/ana/site.git
-run tq init
+run bycatch init
 note
-run tq sort B-1 --send --owner ana --done-when "50 runs pass"
+run bycatch sort B-1 --send --owner ana --done-when "50 runs pass"
 has "nobody has chosen yet"
-run tq prime
+run bycatch prime
 has "1 unsorted"
 echo "ok  nothing chosen yet: the item waits"
 
 cd "$work/own"
-hook() { printf '{"session_id":"s-1","cwd":"%s","hook_event_name":"%s","source":"startup"}' "$(pwd -W 2>/dev/null || pwd)" "$2" | tq hook "$1" --harness claude-code >"$work/out" 2>&1 || fail "hook $1"; }
-TQ_SESSION=s-1 run tq add "Use UTC everywhere" --why "Two clocks disagreed." --kind decision
+hook() { printf '{"session_id":"s-1","cwd":"%s","hook_event_name":"%s","source":"startup"}' "$(pwd -W 2>/dev/null || pwd)" "$2" | bycatch hook "$1" --harness claude-code >"$work/out" 2>&1 || fail "hook $1"; }
+BYCATCH_SESSION=s-1 run bycatch add "Use UTC everywhere" --why "Two clocks disagreed." --kind decision
 hook session-start SessionStart
 has "Use UTC everywhere"
 echo "ok  the next session starts with the list"
 
-run tq init --remove
-rm .tq.rules.toml
+run bycatch init --remove
+rm .bycatch.rules.toml
 git status --porcelain >"$work/out"
-[ "$(cat "$work/out")" = "?? docs/" ] || fail "tq init --remove left more than the entries in docs/"
+[ "$(cat "$work/out")" = "?? docs/" ] || fail "bycatch init --remove left more than the entries in docs/"
 echo "ok  taken out again"

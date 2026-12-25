@@ -7,13 +7,13 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ostrenkiy/tq/internal/api"
-	"github.com/ostrenkiy/tq/internal/brand"
-	"github.com/ostrenkiy/tq/internal/project"
+	"github.com/ostrenkiy/bycatch/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/brand"
+	"github.com/ostrenkiy/bycatch/internal/project"
 )
 
 // How often a grooming is prepared stands in the rules file, so that it holds for the project and
-// a person can read it. The schedule is in the agent app of one person, which tq cannot change.
+// a person can read it. The schedule is in the agent app of one person, which Bycatch cannot change.
 
 // Off is the value of `every` for never.
 const Off = "off"

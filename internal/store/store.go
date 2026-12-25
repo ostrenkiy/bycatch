@@ -14,8 +14,8 @@ import (
 	"modernc.org/sqlite"
 	sqlite3 "modernc.org/sqlite/lib"
 
-	"github.com/ostrenkiy/tq/internal/api"
-	"github.com/ostrenkiy/tq/internal/brand"
+	"github.com/ostrenkiy/bycatch/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/brand"
 )
 
 // BusyTimeout is how long a connection waits for a lock held by another process before
@@ -36,7 +36,8 @@ func Path(dataDir, project string) string {
 	if !ValidProject(project) {
 		panic(fmt.Sprintf("store.Path: %q is not a project name; check it with store.ValidProject first", project))
 	}
-	return filepath.Join(dataDir, project, brand.Name+".db")
+	dir := filepath.Join(dataDir, project)
+	return brand.Settled(filepath.Join(dir, brand.Name+".db"), filepath.Join(dir, brand.Former+".db"))
 }
 
 // ValidProject reports whether name can name a project: lower-case letters, digits,
@@ -296,7 +297,7 @@ func dsn(abs string, readOnly bool) string {
 // path separator is sep.
 //
 // The path of such a URI begins with a slash and is written with slashes. A Unix name
-// is one already. A Windows name is not: C:\dir\tq.db has to become /C:/dir/tq.db, or
+// is one already. A Windows name is not: C:\dir\bycatch.db has to become /C:/dir/bycatch.db, or
 // the URI reads file://C:..., the drive letter stands where the host belongs, and SQLite
 // refuses the address. SQLite takes the slash before a drive letter off again. A share,
 // \\host\share\dir, keeps both of its slashes and makes file:////host/share/dir.

@@ -13,8 +13,8 @@ import (
 
 	"github.com/BurntSushi/toml"
 
-	"github.com/ostrenkiy/tq/internal/homes"
-	"github.com/ostrenkiy/tq/internal/rules"
+	"github.com/ostrenkiy/bycatch/internal/homes"
+	"github.com/ostrenkiy/bycatch/internal/rules"
 )
 
 // What a project uses already, as far as its files say. Looking starts no program and asks
@@ -151,7 +151,7 @@ func Look(dir string, seen Seen, kinds []string) Report {
 			}
 			best, bestGrade = Advice{Kind: kind, Home: choice.Answer(), Fit: g.String(), Why: why, Choice: choice}, g
 		}
-		// What the project has made for the kind is preferred to what tq would make.
+		// What the project has made for the kind is preferred to what Bycatch would make.
 		if c, ok := files[kind]; ok {
 			consider(c)
 		}

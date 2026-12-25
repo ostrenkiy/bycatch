@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ostrenkiy/tq/internal/api"
-	"github.com/ostrenkiy/tq/internal/store"
+	"github.com/ostrenkiy/bycatch/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/store"
 )
 
 // query is bounded in size as well as in time (DESIGN section 5). The statement is not
@@ -163,7 +163,7 @@ func TestQueryBoundsSayWhatToDo(t *testing.T) {
 		sql   string
 		hints []string
 	}{
-		{`SELECT zeroblob(1000000000)`, []string{"fewer or shorter", "tq show"}},
+		{`SELECT zeroblob(1000000000)`, []string{"fewer or shorter", "bycatch show"}},
 		{`SELECT ` + strings.TrimSuffix(strings.Repeat(megabyte+`, `, 5), ", "), []string{"select fewer or shorter columns", "substr("}},
 		{numbers("") + `SELECT json_group_array(x) FROM n`, []string{"group_concat(json_quote(x))"}},
 		{numbers("") + `SELECT jsonb_group_object(x, x) FROM n`, []string{"group_concat(json_quote(k)"}},
@@ -349,7 +349,7 @@ func TestQueryStoredValueOverTheLimit(t *testing.T) {
 		`SELECT substr(body, 1, 10) FROM notes WHERE id = 2`,
 	} {
 		e := fails(a, api.OpQuery, api.QueryArgs{SQL: sql}, api.CodeUsage)
-		if !contains(e.Message, "too big") || !hasHint(e, "tq show") {
+		if !contains(e.Message, "too big") || !hasHint(e, "bycatch show") {
 			t.Errorf("%s\n  error %q, hints %q", sql, e.Message, e.Hints)
 		}
 	}

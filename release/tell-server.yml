@@ -1,10 +1,10 @@
-# Tells a tq inbox server that a new version is out, and waits until the server runs it.
+# Tells a Bycatch inbox server that a new version is out, and waits until the server runs it.
 #
-# This file belongs into .github/workflows of the repository where tq is published
+# This file belongs into .github/workflows of the repository where Bycatch is published
 # (ostrenkiy/homebrew-tap), because an update counts from the moment its entry is there. It needs
 # an environment named "server", open to the branch main only, with
-#   the secret  TQ_UPDATE_KEY     the content of /etc/tq/update-key on the server
-#   the secret  TQ_UPDATE_SERVER  such as https://inbox.example.com
+#   the secret  BYCATCH_UPDATE_KEY     the content of /etc/bycatch/update-key on the server
+#   the secret  BYCATCH_UPDATE_SERVER  such as https://inbox.example.com
 # The address is a secret too: in a public repository everybody can read the log of a run, and
 # GitHub prints what a step gets as a variable there.
 # The key can say "update yourself" and nothing else (docs/shared-inbox.md, "Updates by themselves").
@@ -13,7 +13,7 @@ name: tell the server
 on:
   push:
     branches: [main]
-    paths: [Formula/tq.rb]
+    paths: [Formula/bycatch.rb]
   workflow_dispatch:
 
 permissions: {}
@@ -29,12 +29,12 @@ jobs:
     steps:
       - name: Ask for the update until the server runs it
         env:
-          KEY: ${{ secrets.TQ_UPDATE_KEY }}
-          SERVER: ${{ secrets.TQ_UPDATE_SERVER }}
+          KEY: ${{ secrets.BYCATCH_UPDATE_KEY }}
+          SERVER: ${{ secrets.BYCATCH_UPDATE_SERVER }}
         run: |
-          want=v$(curl -fsSL --retry 3 "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$GITHUB_SHA/Formula/tq.rb" |
+          want=v$(curl -fsSL --retry 3 "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$GITHUB_SHA/Formula/bycatch.rb" |
             sed -n 's/^ *version "\([0-9.]*\)"$/\1/p')
-          [ "$want" != v ] || { echo "::error::Formula/tq.rb names no version"; exit 1; }
+          [ "$want" != v ] || { echo "::error::Formula/bycatch.rb names no version"; exit 1; }
           echo "published: $want"
           # GitHub hands out an older copy of the entry for some minutes, and the server does
           # not answer while it updates. So this asks again. What curl says about a failure stays out
@@ -47,5 +47,5 @@ jobs:
             [ "$runs" != "$want" ] || exit 0
             sleep 60
           done
-          echo "::error::The server does not run $want. On the server, journalctl -u tq-update says why."
+          echo "::error::The server does not run $want. On the server, journalctl -u bycatch-update says why."
           exit 1

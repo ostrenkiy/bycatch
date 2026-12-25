@@ -11,11 +11,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ostrenkiy/tq/internal/api"
-	"github.com/ostrenkiy/tq/internal/clock"
-	"github.com/ostrenkiy/tq/internal/core"
-	"github.com/ostrenkiy/tq/internal/seed"
-	"github.com/ostrenkiy/tq/internal/store"
+	"github.com/ostrenkiy/bycatch/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/clock"
+	"github.com/ostrenkiy/bycatch/internal/core"
+	"github.com/ostrenkiy/bycatch/internal/seed"
+	"github.com/ostrenkiy/bycatch/internal/store"
 )
 
 const project = "demo"
@@ -139,8 +139,8 @@ func TestFillWritesARealisticBacklog(t *testing.T) {
 
 	// The store is where every other part of the program looks for it: in the project's
 	// own directory under the data directory.
-	if _, err := os.Stat(filepath.Join(dir, project, "tq.db")); err != nil {
-		t.Errorf("the seeded store is not at <data dir>/<project>/tq.db: %v", err)
+	if _, err := os.Stat(filepath.Join(dir, project, "bycatch.db")); err != nil {
+		t.Errorf("the seeded store is not at <data dir>/<project>/bycatch.db: %v", err)
 	}
 	if entries, err := os.ReadDir(dir); err != nil || len(entries) != 1 || !entries[0].IsDir() {
 		t.Errorf("the data directory holds %v (%v), want the project's directory alone", entries, err)

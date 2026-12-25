@@ -35,9 +35,9 @@ import (
 	"strings"
 	"syscall"
 
-	"github.com/ostrenkiy/tq/internal/api"
-	"github.com/ostrenkiy/tq/internal/brand"
-	"github.com/ostrenkiy/tq/internal/rules"
+	"github.com/ostrenkiy/bycatch/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/brand"
+	"github.com/ostrenkiy/bycatch/internal/rules"
 )
 
 // Harness is an agent harness init can set a repository up for.
@@ -185,10 +185,12 @@ func Install(opts Options) (api.InitResult, error) {
 		}
 		if r.set[Claude] {
 			r.planOwned(claudeSkillPath(), skill, "")
+			r.planRemoveFormer(formerClaudeSkillPath())
 			r.planClaudeSettings(project, loop)
 		}
 		if r.set[Codex] {
 			r.planOwned(codexSkillPath(), skill, "")
+			r.planRemoveFormer(formerCodexSkillPath())
 			r.planCodexHooks(loop)
 			if opts.NoAllow {
 				r.planRulesLeft(project)
@@ -197,6 +199,7 @@ func Install(opts Options) (api.InitResult, error) {
 				r.planOwned(codexRulesPath(), rulesText(), fmt.Sprintf(
 					"lets Codex run the everyday `%s` commands, and only those, outside its sandbox without asking; `%s` sets up without it",
 					brand.Name, brand.Cmd("init", "--no-allow")))
+				r.planRemoveFormer(formerCodexRulesPath())
 			}
 			r.planAgents(block)
 		}
@@ -227,16 +230,19 @@ func Remove(opts Options) (api.InitResult, error) {
 		gone    bool
 	)
 	r.plan(func() {
-		r.actions = append(r.actions, api.InitAction{Path: brand.ProjectFile()})
+		r.actions = append(r.actions, api.InitAction{Path: r.settledPath(brand.ProjectFile(), brand.FormerProjectFile())})
 		if r.set[Claude] {
 			r.planRemoveOwned(claudeSkillPath())
+			r.planRemoveFormer(formerClaudeSkillPath())
 			r.planRemoveSettings(claudeSettingsPath)
 		}
 		if r.set[Codex] {
 			r.planRemoveOwned(codexSkillPath())
+			r.planRemoveFormer(formerCodexSkillPath())
 			r.planRemoveSettings(codexHooksPath)
 			r.planRemoveInlineHooks()
 			r.planRemoveOwned(codexRulesPath())
+			r.planRemoveFormer(formerCodexRulesPath())
 			r.planRemoveAgents()
 		}
 		project, gone = r.planRemoveProjectFile()
@@ -412,7 +418,7 @@ func (r *run) plan(steps func()) {
 		}
 		r.err = api.Errorf(api.CodeInternal, "`%s` stopped at something in this repository that it was not written for (%s, at %s); nothing was changed",
 			r.command(), plain(fmt.Sprint(p)), panicSite()).
-			Hint("this is a mistake in %s, not in the repository: please report it, together with the files the command reads there", brand.Name)
+			Hint("this is a mistake in %s, not in the repository: please report it, together with the files the command reads there", brand.Title)
 	}()
 	steps()
 }
@@ -684,8 +690,9 @@ func (r *run) planOwned(p, content, note string) {
 // change, so one that exists is never rewritten. Its presence is the switch, for init as for
 // every command; what it says decides only how the skill is worded (run.rules).
 func (r *run) planRulesFile() (loop bool) {
-	p := brand.RulesFile()
-	if !r.opts.Loop && len(r.opts.Homes) == 0 && r.opts.AskFirst == nil {
+	p := r.settledPath(brand.RulesFile(), brand.FormerRulesFile())
+	former := p != brand.RulesFile()
+	if !former && !r.opts.Loop && len(r.opts.Homes) == 0 && r.opts.AskFirst == nil {
 		if r.err != nil || !r.there(p) {
 			return false
 		}
@@ -701,6 +708,26 @@ func (r *run) planRulesFile() (loop bool) {
 		r.report(p, ActionSkipped, fmt.Sprintf("%s, so it was not written, and the repository is not on the loop. To have it written, %s and run `%s` again",
 			f.bar, f.bar.fix(), brand.Cmd("init", "--loop")))
 		return false
+	case f.exists && former:
+		filled, err := rules.Fill(string(f.data), p, r.opts.Homes)
+		if err != nil && len(r.opts.Homes) == 0 {
+			// Not readable, which every other command says. The name is put right all the same.
+			filled.Text, err = string(f.data), nil
+		}
+		if err == nil {
+			filled.Text, err = r.askFirst(filled.Text, p)
+		}
+		if err != nil {
+			r.fail(err)
+			return true
+		}
+		kept := ""
+		if len(filled.Chosen) > 0 {
+			kept = homesKept(filled.Chosen)
+		}
+		r.moveFormer(f, brand.RulesFile(), filled.Text, kept)
+		r.rules, _ = rules.Parse(renamedComments(filled.Text), brand.RulesFile())
+		return true
 	case f.exists:
 		text := r.planHomes(f)
 		r.rules, _ = rules.Parse(text, p)
@@ -740,7 +767,7 @@ func (r *run) planHomes(f file) string {
 	}
 	kept := ""
 	if len(filled.Chosen) > 0 {
-		kept = fmt.Sprintf("a home was chosen before for %s, and init never replaces one", strings.Join(filled.Chosen, ", "))
+		kept = homesKept(filled.Chosen)
 	}
 	switch {
 	case filled.Text != string(f.data):
@@ -752,6 +779,10 @@ func (r *run) planHomes(f file) string {
 		r.report(f.path, ActionUnchanged, "")
 	}
 	return filled.Text
+}
+
+func homesKept(chosen []string) string {
+	return fmt.Sprintf("a home was chosen before for %s, and init never replaces one", strings.Join(chosen, ", "))
 }
 
 // askFirst records the kinds that a person wants to be asked about.
@@ -886,7 +917,7 @@ func (r *run) withoutAllow(project, what string) string {
 // new one the loop; so where no rules file says that this one is on the loop, the command
 // has to ask for the tracker.
 func (r *run) keepsTracker() []string {
-	if r.loop || r.there(brand.RulesFile()) {
+	if r.loop || r.there(brand.RulesFile()) || r.there(brand.FormerRulesFile()) {
 		return nil
 	}
 	return []string{"--tracker"}
@@ -1000,13 +1031,17 @@ func (r *run) planEntries(f file, e entries, note string) {
 	if !f.exists {
 		src = emptyJSON
 	}
-	out, added, err := addEntries(src, e)
+	out, added := src, false
+	src, renamed, _, err := removeEntries(src, formerEntries(!r.opts.NoAllow))
+	if err == nil {
+		out, added, err = addEntries(src, e)
+	}
 	switch {
 	case err != nil:
 		// The remark comes first, so that the note ends with the text to add.
 		r.report(f.path, ActionSkipped, joinNotes(note, fmt.Sprintf("%s, so it was left as it is. To finish by hand, merge this into it:\n%s",
 			describe(err), snippet)))
-	case f.exists && !added:
+	case f.exists && !added && !renamed:
 		r.report(f.path, ActionUnchanged, note)
 	default:
 		r.write(f, out, note)
@@ -1189,7 +1224,7 @@ func (r *run) planStoreDir(project string) {
 	// directories. A person who keeps the data directory elsewhere is told that the
 	// entries do not reach it; nothing about one person's paths goes into the repository.
 	note := ""
-	if r.set[Claude] && !r.opts.NoAllow && !defaultDataDir(base) {
+	if r.set[Claude] && !r.opts.NoAllow && !defaultDataDir(base, brand.DataDirName()) && !r.coversFormer(base, project) {
 		note = fmt.Sprintf("the sandbox entries in %s name the default data directories and do not cover a store that was moved here: "+
 			"with the Claude Code sandbox on, a command can write this directory only once it is in %s of your own settings",
 			claudeSettingsPath, strings.Join(allowWritePath, "."))
@@ -1352,7 +1387,7 @@ func (r *run) planRemoveAgents() {
 // nothing behind. A run limited to the project file removes it, as it was asked to, and
 // says which setup now finds no project.
 func (r *run) planRemoveProjectFile() (project string, gone bool) {
-	f := r.consult(brand.ProjectFile(), owned)
+	f := r.consult(r.actions[0].Path, owned)
 	if r.err != nil {
 		return "", false
 	}
@@ -1428,10 +1463,10 @@ func (r *run) installed(h Harness) (found bool, unsure []string) {
 		return f.exists && holdsEntries(f.data, everything())
 	}
 	if h == Claude {
-		found = r.there(claudeSkillPath()) || holds(claudeSettingsPath)
+		found = r.there(claudeSkillPath()) || r.there(formerClaudeSkillPath()) || holds(claudeSettingsPath)
 		return found, unsure
 	}
-	if r.there(codexSkillPath()) || r.there(codexRulesPath()) || holds(codexHooksPath) {
+	if r.there(codexSkillPath()) || r.there(codexRulesPath()) || r.there(formerCodexSkillPath()) || r.there(formerCodexRulesPath()) || holds(codexHooksPath) {
 		return true, unsure
 	}
 	f, err := r.peek(agentsPath, shared)
@@ -1502,15 +1537,16 @@ func (r *run) makeStoreDir() (undo func(), err error) {
 }
 
 // defaultDataDir reports whether dir is where the data directory is by default for this
-// user, on macOS or on Linux: the two places the sandbox entries name.
-func defaultDataDir(dir string) bool {
+// user, on macOS or on Linux, under the name given: today's name makes the two places the
+// sandbox entries name.
+func defaultDataDir(dir, name string) bool {
 	home, err := os.UserHomeDir()
 	if err != nil || home == "" {
 		return false
 	}
 	at := physical(dir)
 	for _, parts := range dataDirParents {
-		if physical(filepath.Join(home, filepath.Join(parts...), brand.DataDirName())) == at {
+		if physical(filepath.Join(home, filepath.Join(parts...), name)) == at {
 			return true
 		}
 	}
@@ -1690,9 +1726,9 @@ func (r *run) nextAfterRemove(project string, projectFileGone bool) []string {
 			"The backlog itself was not deleted: the store of project %q is still in the data directory, and `%s` attaches a repository to it again.",
 			project, brand.Cmd(append([]string{"init", "--project", project}, r.keepsTracker()...)...)))
 		// A new repository gets the rules file unasked, so its person may not know it.
-		if r.there(brand.RulesFile()) {
+		if p := r.settledPath(brand.RulesFile(), brand.FormerRulesFile()); r.there(p) {
 			next = append(next, fmt.Sprintf(
-				"%s stays, since it holds this repository's own choices. Delete it by hand if nothing is to use it any more.", brand.RulesFile()))
+				"%s stays, since it holds this repository's own choices. Delete it by hand if nothing is to use it any more.", p))
 		}
 	}
 	return next

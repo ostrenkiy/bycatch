@@ -10,8 +10,8 @@ import (
 	"testing"
 	"unicode"
 
-	"github.com/ostrenkiy/tq/internal/rank"
-	"github.com/ostrenkiy/tq/internal/rank/eval"
+	"github.com/ostrenkiy/bycatch/internal/rank"
+	"github.com/ostrenkiy/bycatch/internal/rank/eval"
 )
 
 // decisions says for each pair of a fixture whether its report was stopped: a paraphrase

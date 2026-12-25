@@ -1,6 +1,6 @@
 //go:build !unix && !windows
 
-package tqtest
+package bintest
 
 import (
 	"os"

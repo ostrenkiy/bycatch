@@ -6,15 +6,15 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/ostrenkiy/tq/internal/project"
-	"github.com/ostrenkiy/tq/internal/tqtest"
+	"github.com/ostrenkiy/bycatch/internal/bintest"
+	"github.com/ostrenkiy/bycatch/internal/project"
 )
 
 // Scenario 8 of the loop, "No loop":
 //
 //	The Stop hook never asks twice in a row for the same items.
 func TestLoopS8NoLoop(t *testing.T) {
-	w := tqtest.NewWorld(t, tqtest.Local)
+	w := bintest.NewWorld(t, bintest.Local)
 	a := w.ClaudeCode("sess-a")
 	loopOn(t, a, "")
 	asks := func(when, asked, about string, not ...string) {
@@ -61,7 +61,7 @@ func TestLoopS8NoLoop(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	results := make([]tqtest.Result, 8)
+	results := make([]bintest.Result, 8)
 	var wg sync.WaitGroup
 	for i := range results {
 		wg.Go(func() {

@@ -1,17 +1,17 @@
-// Package tqstore reads this tool's own store for the health check. It opens the store
+// Package ownstore reads this tool's own store for the health check. It opens the store
 // file read-only, the way the query command does, so that nothing is swept, renewed or
 // created: every other command begins by releasing expired claims, and a linter that
 // did would change what it is looking at.
-package tqstore
+package ownstore
 
 import (
 	"context"
 	"time"
 
-	"github.com/ostrenkiy/tq/internal/api"
-	"github.com/ostrenkiy/tq/internal/brand"
-	"github.com/ostrenkiy/tq/internal/health"
-	"github.com/ostrenkiy/tq/internal/store"
+	"github.com/ostrenkiy/bycatch/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/brand"
+	"github.com/ostrenkiy/bycatch/internal/health"
+	"github.com/ostrenkiy/bycatch/internal/store"
 )
 
 // Name is the word the store is chosen by.

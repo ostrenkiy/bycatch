@@ -186,7 +186,7 @@ type Reader interface {
 }
 
 // Told is an entry with what is written about it, for checks of what a home holds. It is also the
-// line of the list that an agent brings from a home that tq cannot read.
+// line of the list that an agent brings from a home that Bycatch cannot read.
 type Told struct {
 	Entry
 	Text     string    `json:"text,omitempty"`      // without the title, and as Markdown where the home has it so

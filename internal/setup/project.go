@@ -8,8 +8,8 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/ostrenkiy/tq/internal/api"
-	"github.com/ostrenkiy/tq/internal/brand"
+	"github.com/ostrenkiy/bycatch/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/brand"
 )
 
 // The project file names the backlog. It is committed, so every clone, worktree and
@@ -58,7 +58,7 @@ func checkProjectOptions(opts Options) error {
 // neither read nor written through a link; the run goes on without a project and leaves
 // out what is named after one.
 func (r *run) planProjectFile() string {
-	p := brand.ProjectFile()
+	p := r.settledPath(brand.ProjectFile(), brand.FormerProjectFile())
 	f := r.open(p, owned)
 	if r.err != nil {
 		return ""
@@ -109,7 +109,11 @@ func (r *run) planProjectFile() string {
 			note = fmt.Sprintf("it has a `server` key, which is no longer read: the server comes from the environment (%s, with the token in %s), never from this file. Take the line out by hand; this file is not rewritten",
 				brand.Env("SERVER"), brand.Env("TOKEN"))
 		}
-		r.report(p, ActionUnchanged, note)
+		if p == brand.ProjectFile() {
+			r.report(p, ActionUnchanged, note)
+		} else {
+			r.moveFormer(f, brand.ProjectFile(), string(f.data), note)
+		}
 		return pf.Project
 	}
 	return ""

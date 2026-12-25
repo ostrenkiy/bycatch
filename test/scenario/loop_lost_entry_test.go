@@ -8,13 +8,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ostrenkiy/tq/internal/api"
-	"github.com/ostrenkiy/tq/internal/brand"
-	"github.com/ostrenkiy/tq/internal/buffer"
-	"github.com/ostrenkiy/tq/internal/loop"
-	"github.com/ostrenkiy/tq/internal/rules"
-	"github.com/ostrenkiy/tq/internal/rules/rulestest"
-	"github.com/ostrenkiy/tq/internal/tqtest"
+	"github.com/ostrenkiy/bycatch/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/bintest"
+	"github.com/ostrenkiy/bycatch/internal/brand"
+	"github.com/ostrenkiy/bycatch/internal/buffer"
+	"github.com/ostrenkiy/bycatch/internal/loop"
+	"github.com/ostrenkiy/bycatch/internal/rules"
+	"github.com/ostrenkiy/bycatch/internal/rules/rulestest"
 )
 
 // lostGit runs git in a directory, with nobody's settings.
@@ -31,12 +31,12 @@ func lostGit(t *testing.T, dir string, args ...string) {
 
 // lostWorld is a repository on the loop in which every kind that can goes to a file, with a
 // linked worktree. a works in the main working tree, b in the linked one.
-func lostWorld(t *testing.T) (a, b *tqtest.Actor, w *tqtest.World) {
+func lostWorld(t *testing.T) (a, b *bintest.Actor, w *bintest.World) {
 	t.Helper()
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("git is not on PATH")
 	}
-	w = tqtest.NewWorld(t, tqtest.Local)
+	w = bintest.NewWorld(t, bintest.Local)
 	a, b = w.ClaudeCode("sess-a"), w.ClaudeCode("sess-b")
 	text := strings.Replace(rulestest.Chosen(), "home = \"github-issues\"\n", "home = \"markdown\"\npath = \"docs/tasks.md\"\n", 1)
 	if err := os.WriteFile(rules.Path(a.Dir), []byte(text), 0o644); err != nil {
@@ -128,7 +128,7 @@ func TestAnEntryThatIsMergedStaysSorted(t *testing.T) {
 	lostGit(t, b.Dir, "add", "-A")
 	lostGit(t, b.Dir, "commit", "-qm", "work")
 	lostGit(t, a.Dir, "worktree", "remove", b.Dir)
-	// On its branch, not merged yet: tq waits.
+	// On its branch, not merged yet: Bycatch waits.
 	if s := loopState(t, a); len(s.Unsorted) != 0 || copies() != 1 {
 		t.Errorf("before the merge the brief lists %+v; %d copies", s.Unsorted, copies())
 	}
@@ -176,7 +176,7 @@ func TestAPlacedItemComesBackWithItsWorktreeGone(t *testing.T) {
 
 // Issue 14: "A dropped item can be brought back for some days."
 func TestAWrongDropIsUndone(t *testing.T) {
-	w := tqtest.NewWorld(t, tqtest.Local)
+	w := bintest.NewWorld(t, bintest.Local)
 	a := w.ClaudeCode("sess-a")
 	loopOn(t, a, "")
 	id := loopNote(t, a, "Tell Ben about the outage")
@@ -196,7 +196,7 @@ func TestAWrongDropIsUndone(t *testing.T) {
 	if e := convFails(t, r, api.CodeNotFound); !strings.Contains(e.Message, "the text of "+id+" is gone") {
 		t.Errorf("after 14 days: %s", e.Message)
 	}
-	if out := a.Run("sort").OK().Stdout; !strings.HasPrefix(out, brand.Name+" leftovers · 0 unsorted") {
+	if out := a.Run("sort").OK().Stdout; !strings.HasPrefix(out, brand.Title+" leftovers · 0 unsorted") {
 		t.Errorf("the buffer:\n%s", out)
 	}
 }

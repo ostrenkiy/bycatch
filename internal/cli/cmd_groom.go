@@ -7,9 +7,9 @@ import (
 
 	"github.com/spf13/pflag"
 
-	"github.com/ostrenkiy/tq/internal/api"
-	"github.com/ostrenkiy/tq/internal/brand"
-	"github.com/ostrenkiy/tq/internal/rules"
+	"github.com/ostrenkiy/bycatch/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/brand"
+	"github.com/ostrenkiy/bycatch/internal/rules"
 )
 
 func init() {
@@ -33,12 +33,12 @@ func init() {
 	})
 }
 
-const groomHelp = `usage: {cmd} groom [--list [--only KINDS] | --count FILE [--applied] | --later]
+const groomHelp = `usage: {cmd} groom [--list [--only KINDS]|--count FILE [--applied]|--later]
        {cmd} groom [--every PERIOD | --scheduled | --prepared FILE]
 Where the repository has {rules}: how to groom the places where it
-keeps tasks and notes, for the agent that does it. {cmd} changes none of them.
+keeps tasks and notes, for the agent that does it. {name} changes none of them.
   --list         what they and the inbox hold, a line of JSON for each item.
-                 Asks a tracker that {cmd} can read. --only task,idea: a part
+                 Asks a tracker that {name} can read. --only task,idea: a part
   --count FILE   whether every item has one result; FILE is that list with
                  "result", "to" and "why" filled in, or - for stdin
   --applied      after the change: what stays is there, and the rest is gone
@@ -48,7 +48,7 @@ keeps tasks and notes, for the agent that does it. {cmd} changes none of them.
   --scheduled    what such a run does now, if there is anything to do
   --prepared FILE  leaves its proposal in the inbox, for a person to answer
 usage: {cmd} groom [--limit N] [--check]
-For the tracker of {cmd}: what an agent can fix, with the commands that do,
+For the tracker of {name}: what an agent can fix, with the commands that do,
 then what waits on a person. A clean tracker lists nothing.
   --limit N      list at most N findings (default 20)
   --check        exit 7 when there is something to fix, as --count does
@@ -117,7 +117,7 @@ func groomOnTheLoop(c *Context, r *rules.Rules, res api.GroomResult, check bool)
 			}
 			return Exit(api.ExitFindings)
 		}
-		return api.Errorf(api.CodeConflict, "--check knows the tracker of %s only, and this repository keeps its tasks and notes elsewhere", brand.Name).
+		return api.Errorf(api.CodeConflict, "--check knows the tracker of %s only, and this repository keeps its tasks and notes elsewhere", brand.Title).
 			Hint("%s says where they are and how to groom them", brand.Cmd("groom"))
 	}
 	guide := groomGuide(r)
@@ -180,13 +180,13 @@ func groomNames(line, id string) bool {
 // groomText renders the findings:
 //
 //	duplicates?   T-41 ~ T-87
-//	              tq cancel T-87 --dup-of T-41
-//	              tq update T-87 --related T-41
+//	              bycatch cancel T-87 --dup-of T-41
+//	              bycatch update T-87 --related T-41
 //	orphaned      T-66   parent T-60 canceled
-//	              tq update T-66 --parent none
+//	              bycatch update T-66 --parent none
 //	waiting on a person
-//	stuck         T-52   released 3 times · tq show Q-12
-//	old question  Q-7    3 days, blocks 4 · tq show Q-7
+//	stuck         T-52   released 3 times · bycatch show Q-12
+//	old question  Q-7    3 days, blocks 4 · bycatch show Q-7
 //
 // A fixable finding has its commands under it, one per line, ready to copy. A finding
 // that waits on a person has nothing to run but the command that shows the question,

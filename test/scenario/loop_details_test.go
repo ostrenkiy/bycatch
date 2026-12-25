@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ostrenkiy/tq/internal/loop"
-	"github.com/ostrenkiy/tq/internal/tqtest"
+	"github.com/ostrenkiy/bycatch/internal/bintest"
+	"github.com/ostrenkiy/bycatch/internal/loop"
 )
 
 // Issue 40: "One session's leftovers end as an own entry, a detail under an existing item, and
@@ -15,7 +15,7 @@ import (
 // item and by the home's own search, with a file as home and with a tracker as home. A dropped
 // item can be listed and brought back."
 func TestLoopEachLeftoverHasItsWeight(t *testing.T) {
-	w := tqtest.NewWorld(t, tqtest.Local)
+	w := bintest.NewWorld(t, bintest.Local)
 	a := w.ClaudeCode("sess-a")
 	gh := loopGhFor(t, a)
 	loopOn(t, a, "")
@@ -86,7 +86,7 @@ func TestLoopEachLeftoverHasItsWeight(t *testing.T) {
 // Issue 40: "An item that serves the same purpose as an existing entry under another name is added
 // there, and one that is part of a larger entry ends with a line in both." The agent finds them.
 func TestLoopOnePurposeOnePlace(t *testing.T) {
-	w := tqtest.NewWorld(t, tqtest.Local)
+	w := bintest.NewWorld(t, bintest.Local)
 	a := w.ClaudeCode("sess-a")
 	gh := loopGhFor(t, a)
 	loopOn(t, a, "")

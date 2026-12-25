@@ -9,10 +9,10 @@ import (
 	"testing"
 	"unicode/utf8"
 
-	"github.com/ostrenkiy/tq/internal/api"
-	"github.com/ostrenkiy/tq/internal/brand"
-	"github.com/ostrenkiy/tq/internal/rules"
-	"github.com/ostrenkiy/tq/internal/rules/rulestest"
+	"github.com/ostrenkiy/bycatch/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/brand"
+	"github.com/ostrenkiy/bycatch/internal/rules"
+	"github.com/ostrenkiy/bycatch/internal/rules/rulestest"
 )
 
 // The screen the skill of the loop has to fit: its body, without the frontmatter.
@@ -217,10 +217,10 @@ func TestLoopAgentsBlockText(t *testing.T) {
 	}
 	for what, re := range map[string]string{
 		"what a leftover is":                    `worth keeping[^.]*no home yet`,
-		"how one is noted, and when":            "`tq add` when it turns up",
+		"how one is noted, and when":            "`bycatch add` when it turns up",
 		"that a reason is needed, and why":      "`--why`[^.]*because",
-		"when to sort":                          "(?i)before the session stops[^.]*`tq sort`",
-		"where the brief comes from, and why":   "If no brief [^.]*`tq prime`[^.]*without it[^.]*\\.",
+		"when to sort":                          "(?i)before the session stops[^.]*`bycatch sort`",
+		"where the brief comes from, and why":   "If no brief [^.]*`bycatch prime`[^.]*without it[^.]*\\.",
 		"where the rest is said":                "`" + brand.SkillName() + "` skill",
 		"what does not belong among the others": regexp.QuoteMeta(phrase("boundary")),
 	} {
@@ -269,7 +269,7 @@ func TestLoopSkillAndAgentsBlockAgree(t *testing.T) {
 }
 
 // loopStopCommand is the stop hook as init writes it into the Claude Code settings.
-const loopStopCommand = "command -v tq >/dev/null 2>&1 && tq hook stop --harness claude-code || true"
+const loopStopCommand = "command -v bycatch >/dev/null 2>&1 && bycatch hook stop --harness claude-code || true"
 
 // loopHookCommands reads the hook commands of a settings file, by event.
 func loopHookCommands(t *testing.T, src string) map[string][]string {
@@ -309,15 +309,15 @@ func TestCodexStopHookIsAddedToAnOlderSetup(t *testing.T) {
 // Where a project keeps its Codex hooks in config.toml, init writes no second file and
 // hands over what is missing there, and only that.
 func TestCodexStopHookInTheConfigFile(t *testing.T) {
-	const stop = "tq hook stop --harness codex"
+	const stop = "bycatch hook stop --harness codex"
 	run := func(config string) api.InitAction {
 		dir := repo(t, map[string]string{codexConfigPath: config})
 		return action(t, install(t, Options{Root: dir, Harnesses: []Harness{Codex}, Loop: true}), codexHooksPath)
 	}
-	if a := run(codexInlineHooksConfig); a.Action != ActionSkipped || strings.Count(a.Note, "tq hook ") != 6 || !strings.Contains(a.Note, stop) {
+	if a := run(codexInlineHooksConfig); a.Action != ActionSkipped || strings.Count(a.Note, "bycatch hook ") != 6 || !strings.Contains(a.Note, stop) {
 		t.Errorf("none of ours is there: %+v", a)
 	}
-	if a := run(inlineHooksSnippet(harnessHooks(Codex))); a.Action != ActionSkipped || strings.Count(a.Note, "tq hook ") != 2 || !strings.Contains(a.Note, stop) {
+	if a := run(inlineHooksSnippet(harnessHooks(Codex))); a.Action != ActionSkipped || strings.Count(a.Note, "bycatch hook ") != 2 || !strings.Contains(a.Note, stop) {
 		t.Errorf("the two older ones are there: %+v", a)
 	}
 	if a := run(inlineHooksSnippet(loopHooks(Codex))); a.Action != ActionUnchanged {
@@ -353,7 +353,7 @@ func TestInstallLoop(t *testing.T) {
 	}
 	// Codex gets the same three. Its trust is given to each hook by its text, so the two
 	// that a repository without the loop has are the same here, to the letter.
-	stopCodex := "command -v tq >/dev/null 2>&1 && tq hook stop --harness codex || true"
+	stopCodex := "command -v bycatch >/dev/null 2>&1 && bycatch hook stop --harness codex || true"
 	codex := loopHookCommands(t, readFile(t, dir, codexHooksPath))
 	plain := repo(t, nil)
 	install(t, Options{Root: plain})
@@ -368,7 +368,7 @@ func TestInstallLoop(t *testing.T) {
 	// Codex runs hooks in PowerShell on Windows, so each has a line of its own for that.
 	hooksDoc := decode(t, readFile(t, dir, codexHooksPath))
 	for event, sub := range map[string]string{"SessionStart": "session-start", "Stop": "stop", "SessionEnd": "session-end"} {
-		want := "if (Get-Command tq -ErrorAction SilentlyContinue) { tq hook " + sub + " --harness codex }; exit 0"
+		want := "if (Get-Command bycatch -ErrorAction SilentlyContinue) { bycatch hook " + sub + " --harness codex }; exit 0"
 		if got := dig(t, hooksDoc, "hooks", event, 0, "hooks", 0, "commandWindows"); got != want {
 			t.Errorf("%s on Windows: %v, want %q", event, got, want)
 		}
@@ -382,7 +382,7 @@ func TestInstallLoop(t *testing.T) {
 	// `sort` is not pre-allowed, in the settings file or in the Codex rules: sending an
 	// item can put text on GitHub, and init allows nothing that leaves the machine. The
 	// person is told so, and how to allow it for themselves.
-	if allow := strs(t, decode(t, readFile(t, dir, claudeSettingsPath)), "permissions", "allow"); containsString(allow, "Bash(tq sort *)") || !containsString(allow, "Bash(tq add *)") {
+	if allow := strs(t, decode(t, readFile(t, dir, claudeSettingsPath)), "permissions", "allow"); containsString(allow, "Bash(bycatch sort *)") || !containsString(allow, "Bash(bycatch add *)") {
 		t.Errorf("the allow rules: %v", allow)
 	}
 	if strings.Contains(readFile(t, dir, codexRulesPath()), `"sort"`) {
@@ -390,8 +390,8 @@ func TestInstallLoop(t *testing.T) {
 	}
 	told := false
 	for _, step := range res.Next {
-		if strings.HasPrefix(step, "`tq sort` asks before it runs") {
-			told = strings.Contains(step, `"Bash(tq sort *)"`) && strings.Contains(step, "settings of your own") && !strings.Contains(step, "\n")
+		if strings.HasPrefix(step, "`bycatch sort` asks before it runs") {
+			told = strings.Contains(step, `"Bash(bycatch sort *)"`) && strings.Contains(step, "settings of your own") && !strings.Contains(step, "\n")
 		}
 	}
 	if !told {
@@ -399,10 +399,10 @@ func TestInstallLoop(t *testing.T) {
 	}
 	// How to tell that the hooks run: by the leftovers, which every brief on the loop opens
 	// with, and not by the backlog state, which is not there while the tracker is empty.
-	if next := strings.Join(res.Next, "\n"); !strings.Contains(next, "If a new session shows no brief of leftovers, check that `tq` is on that PATH") || strings.Contains(next, "backlog state") {
+	if next := strings.Join(res.Next, "\n"); !strings.Contains(next, "If a new session shows no brief of leftovers, check that `bycatch` is on that PATH") || strings.Contains(next, "backlog state") {
 		t.Errorf("how to tell that the hooks run on the loop:\n%s", next)
 	}
-	if next := strings.Join(install(t, Options{Root: repo(t, nil)}).Next, "\n"); !strings.Contains(next, "If a new session shows no backlog state, check that `tq` is on that PATH") {
+	if next := strings.Join(install(t, Options{Root: repo(t, nil)}).Next, "\n"); !strings.Contains(next, "If a new session shows no backlog state, check that `bycatch` is on that PATH") {
 		t.Errorf("how to tell that the hooks run without the loop:\n%s", next)
 	}
 	// A repository that is not on the loop hears nothing of it.
@@ -516,6 +516,11 @@ func TestAgentsBlockFollowsTheRulesFile(t *testing.T) {
 // command and run `init` at the top of the repository.
 func TestThisRepositoryHasTheTextsOfInit(t *testing.T) {
 	root := moduleRoot(t)
+	if _, err := os.Stat(filepath.Join(root, brand.FormerProjectFile())); err == nil {
+		// Its sessions need the files of the former name until the first release under the new
+		// one is installed. Then `init` runs here, and this check counts again.
+		t.Skip("this repository is still set up under the former name")
+	}
 	skill, block := SkillText(), AgentsBlock()
 	if _, err := os.Stat(filepath.Join(root, brand.RulesFile())); err == nil {
 		r, err := rules.Load(root)
@@ -630,29 +635,29 @@ func TestRulesFileThroughALinkIsSkipped(t *testing.T) {
 // on GitHub. Such a rule is a person's entry, so init leaves it where it is, names it in
 // its report, on install and on remove, and does not say that `sort` asks.
 func TestSortRuleInSharedSettingsIsNamed(t *testing.T) {
-	const named = "this file also lets `tq sort` run without a prompt for everyone who opens the repository"
-	settings := `{"permissions": {"allow": ["Bash(tq sort *)", "Bash(tq sort:*)", "Bash(tq s*)", "Bash(tq sort B-3 --done)", "Bash(tq sort)", "Bash(tqx sort *)", "Bash(tq serve *)", "Bash(npm run test:*)"]}}` + "\n"
+	const named = "this file also lets `bycatch sort` run without a prompt for everyone who opens the repository"
+	settings := `{"permissions": {"allow": ["Bash(bycatch sort *)", "Bash(bycatch sort:*)", "Bash(bycatch s*)", "Bash(bycatch sort B-3 --done)", "Bash(bycatch sort)", "Bash(bycatchx sort *)", "Bash(bycatch serve *)", "Bash(npm run test:*)"]}}` + "\n"
 	dir := repo(t, map[string]string{".claude/settings.json": settings, brand.RulesFile(): rulestest.Chosen()})
 	res := install(t, Options{Root: dir})
 	a := action(t, res, claudeSettingsPath)
 	if a.Action != ActionUpdated || !strings.Contains(a.Note, named) || !strings.Contains(a.Note, "move it to settings of your own") {
 		t.Fatalf("settings.json reported as %+v, want a note that names the rules for sort", a)
 	}
-	for _, want := range []string{`"Bash(tq sort *)"`, `"Bash(tq sort:*)"`, `"Bash(tq s*)"`} {
+	for _, want := range []string{`"Bash(bycatch sort *)"`, `"Bash(bycatch sort:*)"`, `"Bash(bycatch s*)"`} {
 		if !strings.Contains(a.Note, want) {
 			t.Errorf("the note does not name %s: %s", want, a.Note)
 		}
 	}
 	// One command line that a person read, another program's rule and the rule of another
 	// command are not meant.
-	for _, not := range []string{"B-3", `"Bash(tq sort)"`, "tqx", "tq serve", "npm"} {
+	for _, not := range []string{"B-3", `"Bash(bycatch sort)"`, "bycatchx", "bycatch serve", "npm"} {
 		if strings.Contains(a.Note, not) {
 			t.Errorf("the note names %s: %s", not, a.Note)
 		}
 	}
 	// Nothing was taken out: the rules are a person's.
 	allow := strs(t, decode(t, readFile(t, dir, claudeSettingsPath)), "permissions", "allow")
-	for _, rule := range []string{"Bash(tq sort *)", "Bash(tq sort:*)", "Bash(tq s*)", "Bash(tq sort B-3 --done)"} {
+	for _, rule := range []string{"Bash(bycatch sort *)", "Bash(bycatch sort:*)", "Bash(bycatch s*)", "Bash(bycatch sort B-3 --done)"} {
 		if !containsString(allow, rule) {
 			t.Errorf("init took out %q", rule)
 		}
@@ -663,7 +668,7 @@ func TestSortRuleInSharedSettingsIsNamed(t *testing.T) {
 		if strings.Contains(step, "asks before it runs") {
 			t.Errorf("init says that sort asks, in a repository whose settings allow it: %s", step)
 		}
-		if strings.HasPrefix(step, "`tq sort` runs without a prompt for everyone who opens this repository") && strings.Contains(step, claudeSettingsPath) {
+		if strings.HasPrefix(step, "`bycatch sort` runs without a prompt for everyone who opens this repository") && strings.Contains(step, claudeSettingsPath) {
 			said = true
 		}
 	}
@@ -676,7 +681,7 @@ func TestSortRuleInSharedSettingsIsNamed(t *testing.T) {
 		t.Errorf("a second install reports %+v", again)
 	}
 	gone := action(t, remove(t, Options{Root: dir}), claudeSettingsPath)
-	if gone.Action != ActionUpdated || !strings.Contains(gone.Note, named) || !strings.Contains(gone.Note, `"Bash(tq sort *)"`) {
+	if gone.Action != ActionUpdated || !strings.Contains(gone.Note, named) || !strings.Contains(gone.Note, `"Bash(bycatch sort *)"`) {
 		t.Errorf("remove reports %+v, want the same kind of note", gone)
 	}
 	if got := readFile(t, dir, claudeSettingsPath); got != settings {
@@ -685,7 +690,7 @@ func TestSortRuleInSharedSettingsIsNamed(t *testing.T) {
 
 	// A repository that is not on the loop is told about the rule in the file's note all
 	// the same, and gets no line about sort among its last ones.
-	off := repo(t, map[string]string{".claude/settings.json": `{"permissions": {"allow": ["Bash(tq sort *)"]}}` + "\n"})
+	off := repo(t, map[string]string{".claude/settings.json": `{"permissions": {"allow": ["Bash(bycatch sort *)"]}}` + "\n"})
 	res = install(t, Options{Root: off})
 	if a := action(t, res, claudeSettingsPath); !strings.Contains(a.Note, named) {
 		t.Errorf("without the rules file the note is missing: %+v", a)
@@ -697,7 +702,7 @@ func TestSortRuleInSharedSettingsIsNamed(t *testing.T) {
 	}
 	// A rule for the command as a whole covers sort too. It is named once, as the wider
 	// grant it is, and not a second time for sort; a file with no such rule gets no note.
-	whole := repo(t, map[string]string{".claude/settings.json": `{"permissions": {"allow": ["Bash(tq *)"]}}` + "\n"})
+	whole := repo(t, map[string]string{".claude/settings.json": `{"permissions": {"allow": ["Bash(bycatch *)"]}}` + "\n"})
 	if a := action(t, install(t, Options{Root: whole}), claudeSettingsPath); strings.Contains(a.Note, named) || !strings.Contains(a.Note, "grants more than") {
 		t.Errorf("a rule for the whole command: %+v", a)
 	}
@@ -708,27 +713,27 @@ func TestSortRuleInSharedSettingsIsNamed(t *testing.T) {
 
 func TestAllowsSort(t *testing.T) {
 	for rule, want := range map[string]bool{
-		"Bash(tq sort *)":          true,
-		"Bash(tq sort:*)":          true,
-		"Bash(tq sort*)":           true,
-		"Bash(tq s*)":              true,
-		"Bash(tq so*)":             true,
-		"Bash(tq sort B-3 *)":      true,
-		"Bash(tq sort * --send *)": true,
-		"Bash( tq sort * )":        true,
-		"Bash(tq sort)":            false, // the bare list: one command line, read before it was allowed
-		"Bash(tq sort B-3 --done)": false,
-		"Bash(tq *)":               false, // the command as a whole: a wider grant, named as one
-		"Bash(tq:*)":               false,
-		"Bash":                     false,
-		"Bash(tq show *)":          false,
-		"Bash(tq serve *)":         false,
-		"Bash(tq sorted *)":        false,
-		"Bash(tqx sort *)":         false,
-		"Bash(sort *)":             false,
-		"Read(tq sort *)":          false,
-		"Bash(tq sort *":           false,
-		"":                         false,
+		"Bash(bycatch sort *)":          true,
+		"Bash(bycatch sort:*)":          true,
+		"Bash(bycatch sort*)":           true,
+		"Bash(bycatch s*)":              true,
+		"Bash(bycatch so*)":             true,
+		"Bash(bycatch sort B-3 *)":      true,
+		"Bash(bycatch sort * --send *)": true,
+		"Bash( bycatch sort * )":        true,
+		"Bash(bycatch sort)":            false, // the bare list: one command line, read before it was allowed
+		"Bash(bycatch sort B-3 --done)": false,
+		"Bash(bycatch *)":               false, // the command as a whole: a wider grant, named as one
+		"Bash(bycatch:*)":               false,
+		"Bash":                          false,
+		"Bash(bycatch show *)":          false,
+		"Bash(bycatch serve *)":         false,
+		"Bash(bycatch sorted *)":        false,
+		"Bash(bycatchx sort *)":         false,
+		"Bash(sort *)":                  false,
+		"Read(bycatch sort *)":          false,
+		"Bash(bycatch sort *":           false,
+		"":                              false,
 	} {
 		if got := allowsSort(rule); got != want {
 			t.Errorf("allowsSort(%q) = %v, want %v", rule, got, want)

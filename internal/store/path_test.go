@@ -12,18 +12,18 @@ import (
 )
 
 // DESIGN section 2: one SQLite file per project, in a directory of its own:
-// <data dir>/<project>/tq.db. Path is the one definition of it.
+// <data dir>/<project>/bycatch.db. Path is the one definition of it.
 func TestPath(t *testing.T) {
-	data := filepath.Join(t.TempDir(), "Application Support", "tq")
+	data := filepath.Join(t.TempDir(), "Application Support", "bycatch")
 	for project, want := range map[string]string{
-		"myrepo-3fa9":           filepath.Join(data, "myrepo-3fa9", "tq.db"),
-		"a":                     filepath.Join(data, "a", "tq.db"),
-		"my.repo_2":             filepath.Join(data, "my.repo_2", "tq.db"),
-		"tq":                    filepath.Join(data, "tq", "tq.db"),
-		"x.db":                  filepath.Join(data, "x.db", "tq.db"),
-		strings.Repeat("x", 64): filepath.Join(data, strings.Repeat("x", 64), "tq.db"),
-		"0":                     filepath.Join(data, "0", "tq.db"),
-		"a..b":                  filepath.Join(data, "a..b", "tq.db"),
+		"myrepo-3fa9":           filepath.Join(data, "myrepo-3fa9", "bycatch.db"),
+		"a":                     filepath.Join(data, "a", "bycatch.db"),
+		"my.repo_2":             filepath.Join(data, "my.repo_2", "bycatch.db"),
+		"bycatch":               filepath.Join(data, "bycatch", "bycatch.db"),
+		"x.db":                  filepath.Join(data, "x.db", "bycatch.db"),
+		strings.Repeat("x", 64): filepath.Join(data, strings.Repeat("x", 64), "bycatch.db"),
+		"0":                     filepath.Join(data, "0", "bycatch.db"),
+		"a..b":                  filepath.Join(data, "a..b", "bycatch.db"),
 	} {
 		got := Path(data, project)
 		if got != want {
@@ -68,7 +68,7 @@ func TestPathRefusesWhatIsNotAProjectName(t *testing.T) {
 func TestValidProjectIsThePatternOfTheDesign(t *testing.T) {
 	pattern := regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,63}$`)
 	names := []string{"", "a", "0", "z9", "myrepo-3fa9", "my.repo_2", "a.", "a-", "a_", ".a", "-a", "_a", "A", "aA", "a b", "a/b", "a\\b",
-		"../escape", "..", ".", "a..b", "x\n", "\nx", "x\r", "x\x00", "x\x00y", "naïve", "ñ", "日本", "a\u2028", "tq", "tq.db", "con", "a:b", "a*b", "a?b", "~", "%2e%2e"}
+		"../escape", "..", ".", "a..b", "x\n", "\nx", "x\r", "x\x00", "x\x00y", "naïve", "ñ", "日本", "a\u2028", "bycatch", "bycatch.db", "con", "a:b", "a*b", "a?b", "~", "%2e%2e"}
 	for n := 60; n <= 66; n++ {
 		names = append(names, strings.Repeat("x", n), strings.Repeat("9", n), "a"+strings.Repeat(".", n-1))
 	}
@@ -137,7 +137,7 @@ func TestOpenCreatesBothDirectoriesForTheirOwner(t *testing.T) {
 	for _, e := range entries {
 		names = append(names, e.Name())
 	}
-	if got := strings.Join(names, " "); got != "tq.db tq.db-shm tq.db-wal" {
+	if got := strings.Join(names, " "); got != "bycatch.db bycatch.db-shm bycatch.db-wal" {
 		t.Errorf("the project's directory holds %q", got)
 	}
 	if entries, err := os.ReadDir(data); err != nil || len(entries) != 1 {
@@ -253,10 +253,10 @@ func TestURIPath(t *testing.T) {
 		sep  byte
 		want string
 	}{
-		{"a Unix path is taken as it is", "/home/u/.local/share/tq/proj/tq.db", '/', "/home/u/.local/share/tq/proj/tq.db"},
-		{"a backslash in a Unix name is part of the name", `/data/odd\name/tq.db`, '/', `/data/odd\name/tq.db`},
-		{"a drive path gets a leading slash and forward slashes", `C:\Users\u\.local\share\tq\proj\tq.db`, '\\', "/C:/Users/u/.local/share/tq/proj/tq.db"},
-		{"a share keeps both of its slashes", `\\host\share\tq\proj\tq.db`, '\\', "//host/share/tq/proj/tq.db"},
+		{"a Unix path is taken as it is", "/home/u/.local/share/bycatch/proj/bycatch.db", '/', "/home/u/.local/share/bycatch/proj/bycatch.db"},
+		{"a backslash in a Unix name is part of the name", `/data/odd\name/bycatch.db`, '/', `/data/odd\name/bycatch.db`},
+		{"a drive path gets a leading slash and forward slashes", `C:\Users\u\.local\share\bycatch\proj\bycatch.db`, '\\', "/C:/Users/u/.local/share/bycatch/proj/bycatch.db"},
+		{"a share keeps both of its slashes", `\\host\share\bycatch\proj\bycatch.db`, '\\', "//host/share/bycatch/proj/bycatch.db"},
 	} {
 		if got := uriPath(c.abs, c.sep); got != c.want {
 			t.Errorf("%s: uriPath(%q) = %q, want %q", c.name, c.abs, got, c.want)
@@ -267,7 +267,7 @@ func TestURIPath(t *testing.T) {
 // The whole address, for a path of this platform: no host, and the path comes back as
 // one a file can be opened at.
 func TestDSNHasNoAuthority(t *testing.T) {
-	abs := filepath.Join(t.TempDir(), "with space", "tq.db")
+	abs := filepath.Join(t.TempDir(), "with space", "bycatch.db")
 	for _, readOnly := range []bool{false, true} {
 		u, err := url.Parse(dsn(abs, readOnly))
 		if err != nil {

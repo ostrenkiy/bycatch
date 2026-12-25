@@ -1,4 +1,4 @@
-// Package tqtest is the harness for tests that drive the built binary: the acceptance
+// Package bintest is the harness for tests that drive the built binary: the acceptance
 // scenarios, the concurrency test and the benchmark.
 //
 // A World is one backlog with a clock the test controls. Actors are identities with
@@ -7,7 +7,7 @@
 // in Served mode a server process owns the store and the actors talk to it. A scenario
 // is written once and run in both:
 //
-//	tqtest.EachMode(t, func(t *testing.T, w *tqtest.World) {
+//	bintest.EachMode(t, func(t *testing.T, w *bintest.World) {
 //		a := w.Actor("claude-code", "agent", "sess-a")
 //		b := w.Actor("codex", "agent", "sess-b")
 //		a.Run("add", "Fix flaky login test", "--done-when", "passes 50 runs").OK()
@@ -38,8 +38,8 @@
 // The binary is built once per test process. A package that uses the harness should
 // hand its TestMain to Main, which removes the build afterwards:
 //
-//	func TestMain(m *testing.M) { tqtest.Main(m) }
-package tqtest
+//	func TestMain(m *testing.M) { bintest.Main(m) }
+package bintest
 
 import (
 	"bytes"
@@ -60,9 +60,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ostrenkiy/tq/internal/api"
-	"github.com/ostrenkiy/tq/internal/brand"
-	"github.com/ostrenkiy/tq/internal/project"
+	"github.com/ostrenkiy/bycatch/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/brand"
+	"github.com/ostrenkiy/bycatch/internal/project"
 )
 
 // Mode says how actors reach the store.

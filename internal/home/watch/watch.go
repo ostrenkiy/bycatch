@@ -28,8 +28,8 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/ostrenkiy/tq/internal/home"
-	"github.com/ostrenkiy/tq/internal/project"
+	"github.com/ostrenkiy/bycatch/internal/home"
+	"github.com/ostrenkiy/bycatch/internal/project"
 )
 
 // maxFileBytes is the largest file that is looked into: twice what the Markdown home adds

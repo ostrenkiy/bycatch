@@ -20,10 +20,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ostrenkiy/tq/internal/api"
-	"github.com/ostrenkiy/tq/internal/buffer"
-	"github.com/ostrenkiy/tq/internal/client"
-	"github.com/ostrenkiy/tq/internal/inbox"
+	"github.com/ostrenkiy/bycatch/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/buffer"
+	"github.com/ostrenkiy/bycatch/internal/client"
+	"github.com/ostrenkiy/bycatch/internal/inbox"
 )
 
 // These run deploy/server-update.sh as it ships, against real servers, with archives and a
@@ -69,7 +69,7 @@ func TestMain(m *testing.M) {
 func programs(t *testing.T) (today, next string) {
 	t.Helper()
 	builds.once.Do(func() {
-		if builds.dir, builds.err = os.MkdirTemp("", "tq-update-test-"); builds.err != nil {
+		if builds.dir, builds.err = os.MkdirTemp("", "bycatch-update-test-"); builds.err != nil {
 			return
 		}
 		builds.today, builds.next = filepath.Join(builds.dir, "today"), filepath.Join(builds.dir, "next")
@@ -103,7 +103,7 @@ func programs(t *testing.T) (today, next string) {
 		}
 		for out, flags := range map[string][]string{builds.today: nil, builds.next: {"-overlay", overlay}} {
 			args := append([]string{"build", "-o", out}, flags...)
-			cmd := exec.Command("go", append(args, "./cmd/tq")...)
+			cmd := exec.Command("go", append(args, "./cmd/bycatch")...)
 			cmd.Dir = ".."
 			cmd.Env = append(os.Environ(), "CGO_ENABLED=0", "GOPROXY=off")
 			if text, err := cmd.CombinedOutput(); err != nil {
@@ -120,7 +120,7 @@ func programs(t *testing.T) (today, next string) {
 
 // named is a program that says it is a version, and otherwise does what body says.
 func named(version, body string) string {
-	return "#!/bin/sh\nif [ \"$1\" = version ]; then echo \"tq " + version + " (schema 1)\"; exit; fi\n" + body + "\n"
+	return "#!/bin/sh\nif [ \"$1\" = version ]; then echo \"bycatch " + version + " (schema 1)\"; exit; fi\n" + body + "\n"
 }
 
 // real is a version that is program in all else.
@@ -143,7 +143,7 @@ func newMachine(t *testing.T) *machine {
 	}
 	today, _ := programs(t)
 	dir := t.TempDir()
-	m := &machine{t: t, dir: dir, data: filepath.Join(dir, "data"), program: filepath.Join(dir, "bin", "tq")}
+	m := &machine{t: t, dir: dir, data: filepath.Join(dir, "data"), program: filepath.Join(dir, "bin", "bycatch")}
 	// The script and the program on trial run as the same user here.
 	me, err := user.Current()
 	if err != nil {
@@ -160,16 +160,16 @@ func newMachine(t *testing.T) *machine {
 	if err != nil {
 		t.Fatal(err)
 	}
-	m.script = filepath.Join(dir, "bin", "tq-update")
-	m.write("bin/tq-update", string(script))
+	m.script = filepath.Join(dir, "bin", "bycatch-update")
+	m.write("bin/bycatch-update", string(script))
 	m.write("bin/systemctl", fakeSystemctl)
 	m.write("bin/keys", "laptop: "+updateKey+"\n")
 	m.write("bin/serve.conf", "program="+m.program+"\naddr="+addr+"\ndata="+m.data+"\n")
-	m.write("bin/tq", real("v1.0.0", today))
+	m.write("bin/bycatch", real("v1.0.0", today))
 	m.write("update.conf", strings.Join([]string{
 		"user=" + me.Username, "program=" + m.program, "data=" + m.data, "url=" + m.url,
 		"state=" + filepath.Join(dir, "state"), "settle=1", "patience=5", "report_to=site",
-		"self=" + m.script, "protocols='=file'", "published=file://" + filepath.Join(dir, "tq.rb"), "",
+		"self=" + m.script, "protocols='=file'", "published=file://" + filepath.Join(dir, "bycatch.rb"), "",
 	}, "\n"))
 	if err := os.Mkdir(m.data, 0o700); err != nil {
 		t.Fatal(err)
@@ -194,13 +194,13 @@ func (m *machine) write(name, text string) {
 func (m *machine) command(name string, args ...string) *exec.Cmd {
 	cmd := exec.Command(name, args...)
 	cmd.Env = append(os.Environ(), "PATH="+filepath.Join(m.dir, "bin")+":"+os.Getenv("PATH"),
-		"TQ_UPDATE_CONF="+filepath.Join(m.dir, "update.conf"))
+		"BYCATCH_UPDATE_CONF="+filepath.Join(m.dir, "update.conf"))
 	return cmd
 }
 
 func (m *machine) systemctl(verb string) {
 	m.t.Helper()
-	if out, err := m.command(filepath.Join(m.dir, "bin", "systemctl"), verb, "tq").CombinedOutput(); err != nil {
+	if out, err := m.command(filepath.Join(m.dir, "bin", "systemctl"), verb, "bycatch").CombinedOutput(); err != nil {
 		m.t.Fatalf("systemctl %s: %v\n%s", verb, err, out)
 	}
 }
@@ -219,11 +219,11 @@ func (m *machine) publish(version, program string) {
 	if err := release("..", version, out, "file://"+out, build); err != nil {
 		m.t.Fatal(err)
 	}
-	formula, err := os.ReadFile(filepath.Join(out, "tq.rb"))
+	formula, err := os.ReadFile(filepath.Join(out, "bycatch.rb"))
 	if err != nil {
 		m.t.Fatal(err)
 	}
-	m.write("tq.rb", string(formula))
+	m.write("bycatch.rb", string(formula))
 }
 
 // update runs the script and returns what it said.
@@ -277,7 +277,7 @@ func (m *machine) holds(want ...string) {
 func (m *machine) runs(want string) {
 	m.t.Helper()
 	out, err := exec.Command(m.program, "version").Output()
-	if err != nil || !strings.HasPrefix(string(out), "tq "+want+" ") {
+	if err != nil || !strings.HasPrefix(string(out), "bycatch "+want+" ") {
 		m.t.Errorf("the program is %q (%v), want %s", out, err, want)
 	}
 }
@@ -331,12 +331,12 @@ func TestAVersionThatFailsOnTheCopyChangesNothing(t *testing.T) {
 	m.publish("v1.1.0", named("v1.1.0", "echo it is broken >&2; exit 1"))
 	says(t, m.update(false), "it is broken")
 	m.runs("v1.0.0")
-	const note = "The tq server did not take the update to v1.1.0"
+	const note = "The Bycatch server did not take the update to v1.1.0"
 	m.holds("Before the update", note)
 	// It is not tried every hour, and not reported every hour.
 	says(t, m.update(true), "failed here before")
 	m.holds("Before the update", note)
-	m.update(false, "--again") // tq itself refuses the same note twice
+	m.update(false, "--again") // Bycatch itself refuses the same note twice
 
 	m.publish("v1.1.1", real("v1.1.1", next))
 	m.update(true)
@@ -392,7 +392,7 @@ func TestANoteBetweenTheUpdateAndGoingBackStays(t *testing.T) {
 	m.publish("v1.1.0", m.failsLater("v1.1.0", today))
 	out := m.updateAndAdd("In between")
 	m.runs("v1.0.0")
-	m.holds("Before the update", "In between", "The tq server took back the update to v1.1.0")
+	m.holds("Before the update", "In between", "The Bycatch server took back the update to v1.1.0")
 	if strings.Contains(out, "set-aside") {
 		t.Errorf("something was set aside although v1.0.0 can read it:\n%s", out)
 	}
@@ -405,7 +405,7 @@ func TestANoteInAFormatTheOldVersionCannotReadIsSetAsideAndReported(t *testing.T
 	out := m.updateAndAdd("In between")
 	says(t, out, "Look for notes that came in after the copy")
 	m.runs("v1.0.0")
-	m.holds("Before the update", "The tq server took back the update to v1.1.0")
+	m.holds("Before the update", "The Bycatch server took back the update to v1.1.0")
 	var kept []byte
 	for _, f := range m.glob("copies/*.set-aside/site/buffer.db*") {
 		kept = append(kept, must(os.ReadFile(f))...)
@@ -430,7 +430,7 @@ func TestGoingBackFollowsNoLinkOutOfTheInbox(t *testing.T) {
 	m.publish("v1.1.0", m.failsLater("v1.1.0", next))
 	m.updateAndAdd("In between")
 	m.runs("v1.0.0")
-	m.holds("Before the update", "The tq server took back the update to v1.1.0")
+	m.holds("Before the update", "The Bycatch server took back the update to v1.1.0")
 	files, err := os.ReadDir(outside)
 	if err != nil || len(files) != 1 || string(must(os.ReadFile(filepath.Join(outside, "keep")))) != "as it was" {
 		t.Errorf("the folder outside was changed: %v, %v", files, err)
@@ -470,13 +470,13 @@ func TestAnotherDownloadThanThePublishedOneIsRefused(t *testing.T) {
 	m := newMachine(t)
 	_, next := programs(t)
 	m.publish("v1.1.0", real("v1.1.0", next))
-	archive := filepath.Join(m.dir, "dl", "v1.1.0", "tq-v1.1.0-linux-"+runtime.GOARCH+".tar.gz")
+	archive := filepath.Join(m.dir, "dl", "v1.1.0", "bycatch-v1.1.0-linux-"+runtime.GOARCH+".tar.gz")
 	if err := os.WriteFile(archive, append(must(os.ReadFile(archive)), 'x'), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	says(t, m.update(false), "does not have the published checksum")
 	m.runs("v1.0.0")
-	m.holds("Before the update", "The tq server refused the download of v1.1.0")
+	m.holds("Before the update", "The Bycatch server refused the download of v1.1.0")
 }
 
 // cutOff kills the update in a phase, as a machine that goes down does, and starts the server.
@@ -530,6 +530,6 @@ func TestAnUpdateThatWasCutOffIsLookedAfter(t *testing.T) {
 		out := m.update(true)
 		says(t, out, "took back the update to v1.1.0")
 		m.runs("v1.0.0")
-		m.holds("Before the update", "The tq server took back the update to v1.1.0")
+		m.holds("Before the update", "The Bycatch server took back the update to v1.1.0")
 	})
 }

@@ -6,9 +6,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ostrenkiy/tq/internal/api"
-	"github.com/ostrenkiy/tq/internal/brand"
-	"github.com/ostrenkiy/tq/internal/tqtest"
+	"github.com/ostrenkiy/bycatch/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/bintest"
+	"github.com/ostrenkiy/bycatch/internal/brand"
 )
 
 // Scenario 2 of docs/SPEC.md, near-duplicate follow-up:
@@ -18,12 +18,12 @@ import (
 //	becomes a note on the first task. A match against a recently closed task shows its
 //	outcome, so the agent can reopen it as a regression."
 //
-//	$ tq add "Login test fails randomly"
+//	$ bycatch add "Login test fails randomly"
 //	? likely match, nothing created yet
 //	  T-41 open "Fix flaky login test"
 //	       filed 2h ago, session a3
 //	  choose: --dup-of | --related | --new
-//	$ tq add "Login test fails randomly" --dup-of T-41
+//	$ bycatch add "Login test fails randomly" --dup-of T-41
 //	+ note added to T-41
 //
 // Every test below starts where the transcript starts: one session has filed the first
@@ -38,7 +38,7 @@ const (
 // The stop itself. SPEC: "The second add creates nothing and lists the likely match."
 // SPEC, conventions: "Distinct exit codes for 'nothing created, candidates found' …".
 func TestS2SecondReportCreatesNothingAndListsTheLikelyMatch(t *testing.T) {
-	tqtest.EachMode(t, func(t *testing.T, w *tqtest.World) {
+	bintest.EachMode(t, func(t *testing.T, w *bintest.World) {
 		a3, b7 := s2Sessions(w)
 		first := s2File(t, a3, s2First, "--done-when", "passes 50 consecutive runs")
 		w.Advance(2 * time.Hour)
@@ -79,8 +79,8 @@ func TestS2SecondReportCreatesNothingAndListsTheLikelyMatch(t *testing.T) {
 		if c.ID != first || c.Title != s2First || c.Status != api.StatusOpen || c.State != api.StateReady {
 			t.Errorf("the candidate is %s %s/%s %q, want %s open/ready %q", c.ID, c.Status, c.State, c.Title, first, s2First)
 		}
-		if c.Actor != "claude-code" || c.Session != "a3" || !c.FiledAt.Equal(tqtest.Start) {
-			t.Errorf("the candidate was filed by %s, session %s, at %v; want claude-code, a3, %v", c.Actor, c.Session, c.FiledAt, tqtest.Start)
+		if c.Actor != "claude-code" || c.Session != "a3" || !c.FiledAt.Equal(bintest.Start) {
+			t.Errorf("the candidate was filed by %s, session %s, at %v; want claude-code, a3, %v", c.Actor, c.Session, c.FiledAt, bintest.Start)
 		}
 		if c.Score <= 0 || c.Score > 1 {
 			t.Errorf("the candidate's score is %v, want it in (0,1]", c.Score)
@@ -128,7 +128,7 @@ func TestS2SecondReportCreatesNothingAndListsTheLikelyMatch(t *testing.T) {
 func TestS2SameWordsAreStoppedToo(t *testing.T) {
 	for _, title := range []string{s2First, "Refactor auth", "Add dark mode"} {
 		t.Run(title, func(t *testing.T) {
-			tqtest.EachMode(t, func(t *testing.T, w *tqtest.World) {
+			bintest.EachMode(t, func(t *testing.T, w *bintest.World) {
 				a3, b7 := s2Sessions(w)
 				first := s2File(t, a3, title, "--done-when", "as the title says")
 				w.Advance(2 * time.Hour)
@@ -149,10 +149,10 @@ func TestS2SameWordsAreStoppedToo(t *testing.T) {
 // The rerun the stop asks for. SPEC: "With --dup-of, the second report becomes a note on
 // the first task."
 //
-//	$ tq add "Login test fails randomly" --dup-of T-41
+//	$ bycatch add "Login test fails randomly" --dup-of T-41
 //	+ note added to T-41
 func TestS2DupOfMakesTheSecondReportANoteOnTheFirstTask(t *testing.T) {
-	tqtest.EachMode(t, func(t *testing.T, w *tqtest.World) {
+	bintest.EachMode(t, func(t *testing.T, w *bintest.World) {
 		a3, b7 := s2Sessions(w)
 		first := s2File(t, a3, s2First, "--done-when", "passes 50 consecutive runs")
 		w.Advance(2 * time.Hour)
@@ -245,9 +245,9 @@ func TestS2DupOfMakesTheSecondReportANoteOnTheFirstTask(t *testing.T) {
 // folded into the task, the next session to use those words is shown the task.
 func TestS2FoldedReportIsFoundByItsOwnWords(t *testing.T) {
 	const words = "Auth suite times out on CI"
-	tqtest.EachMode(t, func(t *testing.T, w *tqtest.World) {
+	bintest.EachMode(t, func(t *testing.T, w *bintest.World) {
 		// Without the fold, a report in those words is filed without a stop.
-		control := tqtest.NewWorld(t, w.Mode)
+		control := bintest.NewWorld(t, w.Mode)
 		a3, b7 := s2Sessions(control)
 		s2File(t, a3, s2First, "--done-when", "passes 50 consecutive runs")
 		s2File(t, b7, words)
@@ -278,7 +278,7 @@ func TestS2FoldedReportIsFoundByItsOwnWords(t *testing.T) {
 // merge is undone (SPEC, scenario 3: "every merge can be undone"), the copy is work of
 // its own again and a match again.
 func TestS2MergedAwayTaskIsNotACandidate(t *testing.T) {
-	tqtest.EachMode(t, func(t *testing.T, w *tqtest.World) {
+	bintest.EachMode(t, func(t *testing.T, w *bintest.World) {
 		a3, b7 := s2Sessions(w)
 		// A backlog that holds other work too, as a real one does (see
 		// TestS2StopListsAtMostThreeCandidates on why that matters to the check).
@@ -335,7 +335,7 @@ func TestS2MergedAwayTaskIsNotACandidate(t *testing.T) {
 // The second choice of the stop. DESIGN rule 8: "--related S: created and linked related
 // to S."
 func TestS2RelatedFilesTheSecondReportLinkedToTheFirst(t *testing.T) {
-	tqtest.EachMode(t, func(t *testing.T, w *tqtest.World) {
+	bintest.EachMode(t, func(t *testing.T, w *bintest.World) {
 		a3, b7 := s2Sessions(w)
 		first := s2File(t, a3, s2First, "--done-when", "passes 50 consecutive runs")
 		w.Advance(2 * time.Hour)
@@ -372,7 +372,7 @@ func TestS2RelatedFilesTheSecondReportLinkedToTheFirst(t *testing.T) {
 // is created". DECISIONS, Duplicates: "an agent linking a follow-up to its current task
 // would then skip a duplicate it was never shown."
 func TestS2RelatedAnswersOnlyForTheTaskItNames(t *testing.T) {
-	tqtest.EachMode(t, func(t *testing.T, w *tqtest.World) {
+	bintest.EachMode(t, func(t *testing.T, w *bintest.World) {
 		a3, b7 := s2Sessions(w)
 		// A backlog that holds other work too, as a real one does.
 		s2File(t, a3, "Add CSV export to the billing page", "--done-when", "the billing page downloads a CSV")
@@ -411,7 +411,7 @@ func TestS2RelatedAnswersOnlyForTheTaskItNames(t *testing.T) {
 // weighs a word by how few tasks mention it: in a backlog that holds nothing but these
 // tasks their shared words would weigh too little to count as a match.)
 func TestS2StopListsAtMostThreeCandidates(t *testing.T) {
-	tqtest.EachMode(t, func(t *testing.T, w *tqtest.World) {
+	bintest.EachMode(t, func(t *testing.T, w *bintest.World) {
 		a3, b7 := s2Sessions(w)
 		for _, other := range []string{
 			"Add CSV export to the billing page", "Bump parser dependency", "Document the export flag",
@@ -453,21 +453,21 @@ func TestS2StopListsAtMostThreeCandidates(t *testing.T) {
 func TestS2NewFilesItAnywayAndGroomReportsThePair(t *testing.T) {
 	ways := []struct {
 		name   string
-		settle func(a *tqtest.Actor, first, second string)
+		settle func(a *bintest.Actor, first, second string)
 	}{
-		{"until merged", func(a *tqtest.Actor, first, second string) {
+		{"until merged", func(a *bintest.Actor, first, second string) {
 			a.Run("cancel", second, "--dup-of", first).OK()
 		}},
-		{"until linked related", func(a *tqtest.Actor, first, second string) {
+		{"until linked related", func(a *bintest.Actor, first, second string) {
 			a.Run("update", second, "--related", first).OK()
 		}},
-		{"until one closes", func(a *tqtest.Actor, first, second string) {
+		{"until one closes", func(a *bintest.Actor, first, second string) {
 			a.Run("done", first, "--outcome", "pinned the clock in auth tests", "--evidence", "50 green runs locally; CI run 812").OK()
 		}},
 	}
 	for _, way := range ways {
 		t.Run(way.name, func(t *testing.T) {
-			tqtest.EachMode(t, func(t *testing.T, w *tqtest.World) {
+			bintest.EachMode(t, func(t *testing.T, w *bintest.World) {
 				a3, b7 := s2Sessions(w)
 				first := s2File(t, a3, s2First, "--done-when", "passes 50 consecutive runs")
 				w.Advance(2 * time.Hour)
@@ -489,8 +489,8 @@ func TestS2NewFilesItAnywayAndGroomReportsThePair(t *testing.T) {
 				}
 
 				// Grooming reports the pair, earlier task first, with the two commands
-				// that settle it (DESIGN section 5, groom: `tq cancel B --dup-of A` ·
-				// `tq update B --related A`).
+				// that settle it (DESIGN section 5, groom: `bycatch cancel B --dup-of A` ·
+				// `bycatch update B --related A`).
 				g := s2Groom(t, a3)
 				var pair *api.Finding
 				for i, f := range g.Findings {
@@ -531,12 +531,12 @@ func TestS2NewFilesItAnywayAndGroomReportsThePair(t *testing.T) {
 
 // SPEC: "A match against a recently closed task shows its outcome, so the agent can
 // reopen it as a regression." DESIGN rule 8: the stop lists "a done one with its outcome
-// and `tq reopen S --because "…"`"; and for --dup-of, "if S is done the hints include
+// and `bycatch reopen S --because "…"`"; and for --dup-of, "if S is done the hints include
 // the reopen command."
 func TestS2MatchAgainstARecentlyClosedTaskShowsItsOutcome(t *testing.T) {
 	const outcome, evidence = "pinned the clock in auth tests", "50 green runs locally; CI run 812"
 	const regression = "fails again on CI since the clock change, about 1 run in 10"
-	tqtest.EachMode(t, func(t *testing.T, w *tqtest.World) {
+	bintest.EachMode(t, func(t *testing.T, w *bintest.World) {
 		a3, b7 := s2Sessions(w)
 		first := s2File(t, a3, s2First, "--done-when", "passes 50 consecutive runs")
 		a3.Run("claim", first).OK()
@@ -550,7 +550,7 @@ func TestS2MatchAgainstARecentlyClosedTaskShowsItsOutcome(t *testing.T) {
 
 		// As text, in the shape DESIGN section 7 fixes:
 		//	  T-38 done 3d ago "Stabilise auth tests" — outcome: pinned the clock in auth tests
-		//	       if it is back: tq reopen T-38 --because "..."
+		//	       if it is back: bycatch reopen T-38 --because "..."
 		r := b7.Run("add", s2Second).Exit(api.ExitCandidates)
 		lines := strings.Split(strings.TrimRight(r.Stderr, "\n"), "\n")
 		at := s2Line(lines, first+" done 3d ago", `"`+s2First+`"`, outcome)
@@ -639,7 +639,7 @@ func TestS2MatchAgainstARecentlyClosedTaskShowsItsOutcome(t *testing.T) {
 // reason", and --dup-of takes a task that is "live or done".
 func TestS2MatchAgainstACanceledTaskShowsWhyItWasCanceled(t *testing.T) {
 	const reason = "the login suite moves to the new e2e runner"
-	tqtest.EachMode(t, func(t *testing.T, w *tqtest.World) {
+	bintest.EachMode(t, func(t *testing.T, w *bintest.World) {
 		a3, b7 := s2Sessions(w)
 		first := s2File(t, a3, s2First, "--done-when", "passes 50 consecutive runs")
 		a3.Run("cancel", first, "--reason", reason).OK()
@@ -685,7 +685,7 @@ func TestS2MatchAgainstACanceledTaskShowsWhyItWasCanceled(t *testing.T) {
 // the hint words it, files the report or folds it in, and does not stop again.
 func TestS2TheStopsRerunHintsGoThrough(t *testing.T) {
 	const reason = "the login suite moves to the new e2e runner"
-	tqtest.EachMode(t, func(t *testing.T, w *tqtest.World) {
+	bintest.EachMode(t, func(t *testing.T, w *bintest.World) {
 		a3, b7 := s2Sessions(w)
 		s2File(t, a3, "Add CSV export to the billing page", "--done-when", "the billing page downloads a CSV")
 		s2File(t, a3, "Bump parser dependency", "--done-when", "go.mod names parser v2 and the build passes")
@@ -730,7 +730,7 @@ func TestS2TheStopsRerunHintsGoThrough(t *testing.T) {
 // DESIGN rule 8: candidates are "live tasks and tasks closed in the last 30 days". A task
 // closed longer ago than that is history, and a new report of the same thing is new work.
 func TestS2TaskClosedLongAgoNoLongerStopsTheAdd(t *testing.T) {
-	tqtest.EachMode(t, func(t *testing.T, w *tqtest.World) {
+	bintest.EachMode(t, func(t *testing.T, w *bintest.World) {
 		a3, b7 := s2Sessions(w)
 		first := s2File(t, a3, s2First, "--done-when", "passes 50 consecutive runs")
 		a3.Run("done", first, "--outcome", "pinned the clock in auth tests", "--evidence", "50 green runs locally; CI run 812").OK()
@@ -761,7 +761,7 @@ func TestS2TaskClosedLongAgoNoLongerStopsTheAdd(t *testing.T) {
 // The window is for closed tasks only (DESIGN rule 8: "among live tasks and tasks closed
 // in the last 30 days"): work that is still open stops the add however old it is.
 func TestS2OpenTaskStopsTheAddHoweverOldItIs(t *testing.T) {
-	tqtest.EachMode(t, func(t *testing.T, w *tqtest.World) {
+	bintest.EachMode(t, func(t *testing.T, w *bintest.World) {
 		a3, b7 := s2Sessions(w)
 		first := s2File(t, a3, s2First, "--done-when", "passes 50 consecutive runs")
 		w.Advance(60 * 24 * time.Hour)
@@ -780,10 +780,10 @@ func TestS2OpenTaskStopsTheAddHoweverOldItIs(t *testing.T) {
 // The other side of rule 8: the check must not get in the way of new work. A report
 // about something else is filed at once, also when it shares a word with a task.
 //
-//	$ tq add "Export CSV" --done-when "tq export | head works"
+//	$ bycatch add "Export CSV" --done-when "bycatch export | head works"
 //	+ T-92 created, ready
 func TestS2DifferentWorkIsFiledWithoutAStop(t *testing.T) {
-	tqtest.EachMode(t, func(t *testing.T, w *tqtest.World) {
+	bintest.EachMode(t, func(t *testing.T, w *bintest.World) {
 		a3, b7 := s2Sessions(w)
 		s2File(t, a3, s2First, "--done-when", "passes 50 consecutive runs")
 		w.Advance(2 * time.Hour)
@@ -816,7 +816,7 @@ func TestS2DifferentWorkIsFiledWithoutAStop(t *testing.T) {
 func TestS2TasksTheReportNamesAreNotCandidates(t *testing.T) {
 	for _, flag := range []string{"--parent", "--blocks", "--blocked-by"} {
 		t.Run(flag, func(t *testing.T) {
-			tqtest.EachMode(t, func(t *testing.T, w *tqtest.World) {
+			bintest.EachMode(t, func(t *testing.T, w *bintest.World) {
 				a3, b7 := s2Sessions(w)
 				first := s2File(t, a3, s2First, "--done-when", "passes 50 consecutive runs")
 				other := s2File(t, a3, "Add CSV export to the billing page", "--done-when", "the billing page downloads a CSV")
@@ -838,7 +838,7 @@ func TestS2TasksTheReportNamesAreNotCandidates(t *testing.T) {
 		})
 	}
 	t.Run("ancestor of the parent", func(t *testing.T) {
-		tqtest.EachMode(t, func(t *testing.T, w *tqtest.World) {
+		bintest.EachMode(t, func(t *testing.T, w *bintest.World) {
 			a3, b7 := s2Sessions(w)
 			first := s2File(t, a3, s2First, "--done-when", "passes 50 consecutive runs")
 			part := s2File(t, a3, "Make the auth suite deterministic", "--parent", first, "--done-when", "no test reads the wall clock")
@@ -856,12 +856,12 @@ func TestS2TasksTheReportNamesAreNotCandidates(t *testing.T) {
 
 // s2Sessions are the two sessions of the scenario. The first is named as the
 // transcript names it ("session a3").
-func s2Sessions(w *tqtest.World) (a3, b7 *tqtest.Actor) {
+func s2Sessions(w *bintest.World) (a3, b7 *bintest.Actor) {
 	return w.Actor("claude-code", "agent", "a3"), w.Actor("codex", "agent", "b7")
 }
 
 // s2File files a task and returns its id. The add has to create it.
-func s2File(t *testing.T, a *tqtest.Actor, title string, flags ...string) string {
+func s2File(t *testing.T, a *bintest.Actor, title string, flags ...string) string {
 	t.Helper()
 	var res api.AddResult
 	r := a.JSON(&res, append([]string{"add", title}, flags...)...).OK()
@@ -873,7 +873,7 @@ func s2File(t *testing.T, a *tqtest.Actor, title string, flags ...string) string
 
 // s2Stop runs an add that rule 8 has to stop: exit code 4 and, with --json, an error of
 // class candidates on stdout. It returns that error, which carries the likely matches.
-func s2Stop(t *testing.T, a *tqtest.Actor, title string, flags ...string) *api.Error {
+func s2Stop(t *testing.T, a *bintest.Actor, title string, flags ...string) *api.Error {
 	t.Helper()
 	r := a.JSON(nil, append([]string{"add", title}, flags...)...).Exit(api.ExitCandidates)
 	e := r.Err()
@@ -887,7 +887,7 @@ func s2Stop(t *testing.T, a *tqtest.Actor, title string, flags ...string) *api.E
 }
 
 // s2Backlog reads the whole store through `export`: the tasks, in id order, and the log.
-func s2Backlog(t *testing.T, a *tqtest.Actor) api.ExportResult {
+func s2Backlog(t *testing.T, a *bintest.Actor) api.ExportResult {
 	t.Helper()
 	var res api.ExportResult
 	a.JSON(&res, "export").OK()
@@ -915,7 +915,7 @@ func s2Unchanged(t *testing.T, what string, before, after api.ExportResult) {
 }
 
 // s2Brief returns what `show` says about a task.
-func s2Brief(t *testing.T, a *tqtest.Actor, id string) api.Brief {
+func s2Brief(t *testing.T, a *bintest.Actor, id string) api.Brief {
 	t.Helper()
 	var res api.ShowResult
 	r := a.JSON(&res, "show", id).OK()
@@ -926,7 +926,7 @@ func s2Brief(t *testing.T, a *tqtest.Actor, id string) api.Brief {
 }
 
 // s2Groom returns the grooming findings.
-func s2Groom(t *testing.T, a *tqtest.Actor) api.GroomResult {
+func s2Groom(t *testing.T, a *bintest.Actor) api.GroomResult {
 	t.Helper()
 	var res api.GroomResult
 	a.JSON(&res, "groom").OK()

@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ostrenkiy/tq/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/api"
 )
 
 // prime (DESIGN section 5) and what the prime text must carry (section 9): the claims of

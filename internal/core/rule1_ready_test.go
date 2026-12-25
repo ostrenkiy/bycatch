@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ostrenkiy/tq/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/api"
 )
 
 // Rule 1: a task is ready when it is open, has criteria, has no open blocker, no open

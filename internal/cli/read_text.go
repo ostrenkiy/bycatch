@@ -6,7 +6,7 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/ostrenkiy/tq/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/api"
 )
 
 // The helpers in this file are shared by the commands that only read (prime, ready,

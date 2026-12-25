@@ -3,7 +3,7 @@ package core
 import (
 	"fmt"
 
-	"github.com/ostrenkiy/tq/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/api"
 )
 
 // Rule 2: claims. A claim is taken in one immediate transaction, renewed by any

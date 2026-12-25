@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ostrenkiy/tq/internal/buffer"
+	"github.com/ostrenkiy/bycatch/internal/buffer"
 )
 
 // runKept is the part of the suite about the copies of sorted items.

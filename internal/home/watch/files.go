@@ -3,7 +3,7 @@ package watch
 import (
 	"context"
 
-	"github.com/ostrenkiy/tq/internal/home"
+	"github.com/ostrenkiy/bycatch/internal/home"
 )
 
 // Files watches files of the repository at Root that no home wrote. It

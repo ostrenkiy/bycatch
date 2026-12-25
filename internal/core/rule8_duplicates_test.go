@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ostrenkiy/tq/internal/api"
-	"github.com/ostrenkiy/tq/internal/rank"
+	"github.com/ostrenkiy/bycatch/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/rank"
 )
 
 // Rule 8: add creates nothing when strong candidates exist, unless --new, --dup-of or
@@ -66,7 +66,7 @@ func TestRule8Stop(t *testing.T) {
 	if len(e.Hints) != 5 {
 		t.Fatalf("hints: %q", e.Hints)
 	}
-	for i, want := range []string{"--dup-of " + open, "tq reopen " + finished + " --because",
+	for i, want := range []string{"--dup-of " + open, "bycatch reopen " + finished + " --because",
 		dropped + ` was canceled ("too big; fixing the one test instead")`, "--related " + open, "--new"} {
 		if !contains(e.Hints[i], want) {
 			t.Errorf("hint %d is %q, want it to offer %q", i, e.Hints[i], want)
@@ -136,12 +136,12 @@ func TestRule8DupOf(t *testing.T) {
 	}
 	// ...and NotApplied lists it with the update command that would apply it.
 	want := []string{
-		"done-when not copied: tq update " + target + " --done-when 'passes 50 runs' --done-when 'root cause noted'",
-		"priority 0 not copied: tq update " + target + " --priority 0",
-		"parent not copied: tq update " + target + " --parent " + goal,
-		"blocked-by not copied: tq update " + target + " --blocked-by " + blocker,
-		"labels not copied: tq update " + target + " --label ci",
-		"paths not copied: tq update " + target + " --path internal/auth",
+		"done-when not copied: bycatch update " + target + " --done-when 'passes 50 runs' --done-when 'root cause noted'",
+		"priority 0 not copied: bycatch update " + target + " --priority 0",
+		"parent not copied: bycatch update " + target + " --parent " + goal,
+		"blocked-by not copied: bycatch update " + target + " --blocked-by " + blocker,
+		"labels not copied: bycatch update " + target + " --label ci",
+		"paths not copied: bycatch update " + target + " --path internal/auth",
 	}
 	if !equal(res.NotApplied, want) {
 		t.Errorf("not applied:\n got %q\nwant %q", res.NotApplied, want)
@@ -167,7 +167,7 @@ func TestRule8DupOf(t *testing.T) {
 		finished := first.file("Stabilise auth tests")
 		first.done(finished)
 		res := second.add(api.AddArgs{Title: "Auth tests flake again", DupOf: finished})
-		if res.Noted == nil || len(res.Hints) != 1 || !contains(res.Hints[0], "tq reopen "+finished+" --because") {
+		if res.Noted == nil || len(res.Hints) != 1 || !contains(res.Hints[0], "bycatch reopen "+finished+" --because") {
 			t.Errorf("result %+v", res)
 		}
 	})
@@ -175,7 +175,7 @@ func TestRule8DupOf(t *testing.T) {
 		dropped := first.file("Rewrite the login suite")
 		first.cancel(dropped, "too big")
 		e := fails(second, api.OpAdd, api.AddArgs{Title: "Login suite needs a rewrite", DupOf: dropped}, api.CodeConflict)
-		if !contains(e.Message, "too big") || !hasHint(e, "tq reopen "+dropped) {
+		if !contains(e.Message, "too big") || !hasHint(e, "bycatch reopen "+dropped) {
 			t.Errorf("message %q, hints %q", e.Message, e.Hints)
 		}
 	})
