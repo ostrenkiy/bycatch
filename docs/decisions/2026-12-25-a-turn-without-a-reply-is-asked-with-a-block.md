@@ -19,10 +19,13 @@ Real turns in one cloud thread, Claude Code 2.1.358, with the answer of the hook
 
 | The turn ended | The hook answered with | The question |
 | --- | --- | --- |
-| without a reply, 2 turns | `additionalContext` (v0.6.0) | never arrived |
-| without a reply, 1 turn | `block`, put in by hand | came at the start of the next turn |
-| without a reply, 1 turn | `block`, from this change | came at the start of the next turn |
+| without a message, 2 turns | `additionalContext` (v0.6.0) | never arrived |
+| without a message, 1 turn | `block`, put in by hand | came at the start of the next turn |
+| without a message, 1 turn | `block`, from this change | came at the start of the next turn |
 | with a message to the person, 1 turn | `additionalContext` (v0.6.0) | came at once |
+| with a message to the person, 1 turn | `block`, from this change | came at once |
+
+A message to the person is a tool call there too, so the hook sees no reply in either case.
 
 The first of the two lost ones was a real note and was not logged; its time of asking stood in the inbox.
 
