@@ -38,7 +38,7 @@ func lostWorld(t *testing.T) (a, b *bintest.Actor, w *bintest.World) {
 	}
 	w = bintest.NewWorld(t, bintest.Local)
 	a, b = w.ClaudeCode("sess-a"), w.ClaudeCode("sess-b")
-	text := strings.Replace(rulestest.Chosen(), "home = \"github-issues\"\n", "home = \"markdown\"\npath = \"docs/tasks.md\"\n", 1)
+	text := strings.Replace(rulestest.ByAgent(), "home = \"agent\"\nplace = \"GitHub Issues of this repository\"\n", "home = \"markdown\"\npath = \"docs/tasks.md\"\n", 1)
 	if err := os.WriteFile(rules.Path(a.Dir), []byte(text), 0o644); err != nil {
 		t.Fatal(err)
 	}
