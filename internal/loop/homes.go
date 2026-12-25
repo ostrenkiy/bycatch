@@ -133,6 +133,7 @@ func (l *Loop) handoff(it buffer.Item, k rules.Kind, partOf string, a SendArgs) 
 	if partOf != "" {
 		record = append(record, "--part-of", shellQuote(partOf))
 	}
+	it.Why = withoutAdvice(it.Why) // the agent copies it word for word
 	h := &Handoff{Place: place, With: rules.Shown(k.With), How: k.How, Check: l.Rules.Personal && homes.Each(k.Place), PartOf: partOf, Noticed: Noticed(it), Record: brand.Cmd(record...)}
 	if rules.TopicOf(k.Name).Flag != "" {
 		h.Add = l.addition(it, a.Date)
@@ -140,7 +141,6 @@ func (l *Loop) handoff(it buffer.Item, k rules.Kind, partOf string, a SendArgs) 
 			h.Mark = k.Name
 		}
 	}
-	it.Why = withoutAdvice(it.Why) // the agent copies it word for word
 	if k.Name == "decision" {
 		h.Decided, h.Names = l.dayOf(a.Date).Format(time.DateOnly), l.otherDays(it, k, a)
 	}

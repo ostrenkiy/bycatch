@@ -138,7 +138,8 @@ func toldText() string {
 		"Look only at what you said already and search for nothing new. How you worked, what you did not test and what is missing on this machine do not count. A question whose answer the task in hand needs is no leftover: their next message answers it. An offer to do more is one. What they said no to, or something close to it, is settled. That there is nothing is a normal answer.\n" +
 		"Note what is not noted yet, one item for what one change would settle: " + brand.Cmd("add", "TITLE", "--why", "REASON") + ", then " +
 		brand.Cmd("sort", "--ask", "ID", "--kind", "KIND", "--owner", "NAME") + " (task: also --done-when TEXT). That files nothing: the item waits until the person says yes or no.\n" +
-		"If they told you to change nothing or to write nothing down, note nothing. Say in one line of your reply what you would note, so that they can ask for it.\n" +
+		"A limit on the work, such as \"only this\", \"nothing else\" or \"mention it, but don't fix it\", is about the project and not about notes: what you noticed beyond it is what to note. " +
+		"Only if they told you to change nothing at all, or to write nothing down, note nothing. Say in one line of your reply what you would note, so that they can ask for it.\n" +
 		"Begin REASON with your honest advice. \"Keep: \" if you would spend the time on it in their place. \"Leave out: \" if you said it for completeness, if it is a matter of taste, if nobody has the problem yet, " +
 		"or if another item makes it needless. If everything says keep, the advice is worth nothing.\n"
 }

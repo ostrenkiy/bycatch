@@ -61,7 +61,7 @@ func TestStopAsksOnceWhatWasOnlyTold(t *testing.T) {
 	// What it names works without a buffer too, and lets a session leave the notes out that was
 	// told to write nothing (issue 166).
 	contains(t, "prime --mine --told", sortOK(t, x, "prime", "--mine", "--told"), "Look back at what you told the person",
-		brand.Cmd("sort", "--ask", "ID"), "If they told you to change nothing", "How to put notes to a person")
+		brand.Cmd("sort", "--ask", "ID"), "told you to change nothing at all", "is about the project and not about notes", "How to put notes to a person")
 	if _, err := os.Stat(sortBufferFile(x)); !os.IsNotExist(err) {
 		t.Error("the question made the buffer's file")
 	}
@@ -259,6 +259,17 @@ func TestAdviceStandsBesideWhatWaits(t *testing.T) {
 	sortOK(t, x, "add", "Run the tests before a push", "--why", "Keep: a broken main stops everybody", "--kind", "rule")
 	out := sortOK(t, x, "sort", "B-4", "--send", "--owner", "Dana")
 	if !strings.Contains(out, "a broken main stops everybody") || strings.Contains(out, "Keep:") {
+		t.Errorf("for the agent to put there:\n%s", out)
+	}
+}
+
+// Where the agent makes the entry it gets a line to add to one that is there already. The advice is
+// for the person here too.
+func TestLineForAnExistingEntryHasNoAdvice(t *testing.T) {
+	x := healthOnLoop(t, rules.Choice{Kind: "task", Home: "agent", Value: "Linear, team Web"})
+	sortOK(t, x, "add", "Fix the refund", "--why", "Keep: it pays twice", "--kind", "task")
+	out := sortOK(t, x, "sort", "B-1", "--send", "--owner", "Dana", "--done-when", "it pays once")
+	if !strings.Contains(out, "it pays twice Done when: it pays once.") || strings.Contains(out, "Keep:") {
 		t.Errorf("for the agent to put there:\n%s", out)
 	}
 }

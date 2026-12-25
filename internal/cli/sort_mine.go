@@ -168,7 +168,7 @@ func groomSayAgain(c *Context) string {
 func lastMessage() string {
 	return "Then write the message that ends this turn. Many people read only that one, on a phone or in a notification, so it has to stand without the ones before it:\n" +
 		"- It begins with what they asked for, not with the notes: the answer itself, with its numbers, names and links and with what they have to decide. \"It is ready\" and \"as I said above\" are no answers. " +
-		"If you sent the answer already, only what it comes to, in at most five lines, and never the same text again.\n" +
+		"If you sent the answer already, only what it comes to, in at most five lines, and never the same text again. If it ends with a question to them, say before it what they need in order to answer, such as the main figures of a table.\n" +
 		"- Then what became of the notes, in a sentence, and what waits for them. With nothing to say there, say nothing.\n" +
 		"- No word about this command, about sorting or about looking back.\n"
 }

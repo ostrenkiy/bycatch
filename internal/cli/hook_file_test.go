@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/ostrenkiy/bycatch/internal/api"
 	"github.com/ostrenkiy/bycatch/internal/rules"
@@ -211,5 +212,14 @@ func TestShellHint(t *testing.T) {
 		if got := shellHint(c[0], c[1]); got != "" {
 			t.Errorf("%v: %q", c, got)
 		}
+	}
+}
+
+// A session that takes an old note for one of a minute ago does not look whether it is still true.
+func TestTheNoteOnAFileSaysHowOldItIs(t *testing.T) {
+	x := fileCLI(t)
+	x.Now = x.Now.Add(20*24*time.Hour + time.Hour)
+	if got := fileHook(t, x, "s-1", "Edit", map[string]any{"file_path": filepath.Join(x.Dir, "a", "form.go")}, nil); !strings.Contains(got, "B-1, task noted 20d ago") {
+		t.Errorf("a note of 20 days ago:\n%s", got)
 	}
 }
