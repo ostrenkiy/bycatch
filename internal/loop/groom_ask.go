@@ -25,7 +25,7 @@ const (
 	askLost    = 60
 	askNote    = 220
 	askUndo    = 90
-	askNames   = 20 // titles of items that go
+	askNames   = 20 // titles of items that close
 	askName    = 30 // of each
 )
 
@@ -128,7 +128,8 @@ func (p Cleanup) Problems(asked bool) []string {
 // ProofCode is the `proof` of a change whose items are all done, as the code or a merged change shows.
 const ProofCode = "code"
 
-// names picks the titles that stand under each change: what goes for another reason than the code.
+// names picks the titles that stand under each change: what closes for another reason than the code.
+// What moves or is joined with another item is still there, so its number is enough on a phone.
 // An agent closed "Translate the app into French" with the tasks of an app that was given up, saw no
 // doubt in it, and did not say so, in four tries of six. So it is not left to the agent. Where there
 // are more than fit, every change gets as many as the others.
@@ -136,7 +137,7 @@ func (p Cleanup) names() map[int][]string {
 	all, out := map[int][]string{}, map[int][]string{}
 	for _, c := range p.Changes {
 		for _, g := range p.of(c.No) {
-			if g.goes() && !(c.Proof == ProofCode && g.Result == GroomOver) {
+			if g.Result == GroomOver && c.Proof != ProofCode {
 				all[c.No] = append(all[c.No], plainMark.Replace(short(flat(g.Title), askName)))
 			}
 		}
@@ -268,7 +269,7 @@ func (p Cleanup) Message() string {
 	for _, c := range p.Changes {
 		fmt.Fprintf(&b, "%d. **%s** (%s): %s", c.No, flat(c.Title), count(len(p.of(c.No))), sentence(c.Why))
 		if len(names[c.No]) > 0 {
-			b.WriteString(" Off the list: " + sentence(strings.Join(names[c.No], "; ")))
+			b.WriteString(" Closes: " + sentence(strings.Join(names[c.No], "; ")))
 		}
 		if !losesNothing(c.Lost) {
 			lost = true

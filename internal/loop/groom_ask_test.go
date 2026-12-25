@@ -31,8 +31,8 @@ func asked() Cleanup {
 func TestMessage(t *testing.T) {
 	want := `**Clean-up (only task): 5 before, 2 after, 1 moved to another list**
 
-1. **Close what is done** (2 items): The code shows it. Off the list: Cart limit; Login \[twice\].
-2. **Put two right** (2 items): One is vague, one is a decision. Off the list: Pick a queue. Lost: the old wording.
+1. **Close what is done** (2 items): The code shows it. Closes: Cart limit.
+2. **Put two right** (2 items): One is vague, one is a decision. Lost: the old wording.
 
 Urgent and staying: Refund.
 
@@ -47,10 +47,9 @@ Answer in your own words, such as "yes to 1" or "show 2", which lists its items.
 	if got := p.Message(); got != want {
 		t.Errorf("got:\n%s\nwant:\n%s", got, want)
 	}
-	// The code shows that one is done. That two are the same is still the agent's word.
 	p.Changes[0].Proof = ProofCode
-	if got := p.Message(); !strings.Contains(got, "The code shows it. Off the list: Login \\[twice\\].\n") {
-		t.Errorf("with a proof:\n%s", got)
+	if got := p.Message(); strings.Contains(got, "Closes") {
+		t.Errorf("the code shows it:\n%s", got)
 	}
 	if got := (Cleanup{Items: p.Items[4:]}).Message(); !strings.Contains(got, "nothing to decide") {
 		t.Errorf("nothing to change: %s", got)
@@ -177,12 +176,12 @@ func TestNothingGoesWithoutAWord(t *testing.T) {
 		p.Items = append(p.Items, Groomed{Title: fmt.Sprint("App ", i), Result: GroomOver, Change: 1})
 	}
 	p.Items = append(p.Items, Groomed{Title: "Search: umlauts", Result: GroomFolded, Change: 2})
-	if got := p.Message(); !strings.Contains(got, "; App 18; and 21 more.") || !strings.Contains(got, "Off the list: Search: umlauts.") {
+	if got := p.Message(); !strings.Contains(got, "; App 19; and 20 more.") || strings.Contains(got, "Search: umlauts") {
 		t.Errorf("a long group:\n%s", got)
 	}
 	p.Items = []Groomed{{Title: "App: dark mode", Result: GroomOver, Change: 1}, {Title: "Translate the app into French", Result: GroomOver, Change: 1},
 		{Title: "Vague", Result: GroomChanges, Change: 2}}
-	if got := p.Message(); !strings.Contains(got, "Off the list: App: dark mode; Translate the app into French.\n") || strings.Contains(got, "Vague") {
+	if got := p.Message(); !strings.Contains(got, "Closes: App: dark mode; Translate the app into French.\n") || strings.Contains(got, "Vague") {
 		t.Errorf("the app tasks:\n%s", got)
 	}
 }

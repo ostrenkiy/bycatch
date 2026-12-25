@@ -1737,7 +1737,8 @@ short and its numbers are right.
 - `--ask FILE` counts first and then prints the message: how many before and after, the changes with their size,
   reason and loss, how to take one back, how to answer. Exit 7 and no message while something is missing.
   `--show 3` lists the items behind a change, `--show all` everything.
-- The message names the items that go, cut to 30 characters, up to 20 of them. Only a change with
+- The message names the items that are over, cut to 30 characters, up to 20 of them. What moves or is joined
+  with another item is counted, and `--show` lists it. A change with
   `"proof":"code"`, whose items the code shows to be done, has their number alone. An agent does not see its own
   doubtful cases: in four tries of six it closed one without a word, although the guide asked for them.
 - A list whose `note` asks about an item that goes is held back: a "yes to all" would answer the question.

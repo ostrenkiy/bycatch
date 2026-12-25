@@ -103,7 +103,7 @@ where things are kept
    "title" has 50 characters at most, "why" 130, "lost" 60, "undo" 90, "note" 220. "lost" is what
    nobody can find afterwards. "undo" says how it goes at the places above. "note" is for what is
    urgent, what you did not check and what only the person can say. With none of it, leave it out.
-   The message names what goes. Only where you saw in the code, or in a merged change, that every
+   The message names what is over. Only where you saw in the code, or in a merged change, that every
    item of a change is done, add "proof":"code" to its line: then their number is enough.
 `
 
