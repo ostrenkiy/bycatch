@@ -285,6 +285,8 @@ func excludedCommand() string { return brand.Name + " *" }
 func sortRules() []string {
 	return []string{
 		"Bash(" + brand.Cmd("sort") + ")",
+		"Bash(" + brand.Cmd("sort") + " * --show)",
+		"Bash(" + brand.Cmd("sort") + " * --ask)",
 		"Bash(" + brand.Cmd("sort") + " * --done)",
 		"Bash(" + brand.Cmd("sort") + " * --drop)",
 	}

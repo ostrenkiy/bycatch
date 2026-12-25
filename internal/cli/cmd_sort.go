@@ -19,6 +19,7 @@ func init() {
 		Summary: "empty the buffer of leftovers: do, send home or drop each",
 		Help:    sortHelp,
 		Flags: func(f *pflag.FlagSet) {
+			f.Bool("show", false, "")
 			f.Bool("done", false, "")
 			f.Bool("drop", false, "")
 			f.Bool("send", false, "")
@@ -46,7 +47,7 @@ func init() {
 const sortHelp = `usage: {cmd} sort [B] [--done|--drop|--send|--under X|--placed PATH|...]
        {cmd} sort B... --yes|--no [--by NAME]
 Empties the buffer of leftovers where the repository has {rules}.
-Alone it lists them; B alone shows one, with similar entries. How one leaves:
+Alone it lists them; B alone, or with --show, shows one and what is like it.
   --done, --drop   it was done on the spot; it is not worth keeping
   --send           send it to the home of its kind, or say what to put there.
                    Needs --owner; work needs --done-when as well
@@ -69,7 +70,7 @@ at most.
 `
 
 // sortWays are the flags that say how an item leaves the buffer; one of them at most.
-var sortWays = []string{"done", "drop", "send", "ask", "yes", "no", "under", "placed", "answer", "undo"}
+var sortWays = []string{"show", "done", "drop", "send", "ask", "yes", "no", "under", "placed", "answer", "undo"}
 
 func runSort(c *Context) error {
 	a := c.Args()
@@ -183,6 +184,11 @@ func runSort(c *Context) error {
 		if c.JSON {
 			return c.PrintJSON(state)
 		}
+		if k := c.look(l.Who); k != nil {
+			k.list(l, state)
+			c.show(k)
+			return nil
+		}
 		c.Printf("%s", sortListText(l, state))
 		return nil
 	}
@@ -235,7 +241,7 @@ func runSort(c *Context) error {
 			return err
 		}
 		res, err = l.SetKind(ctx, id, c.Str("kind"))
-	default:
+	default: // with --show or without: Claude Code can allow what ends in a flag, and not an id alone
 		if err := stray(); err != nil {
 			return err
 		}
@@ -250,7 +256,7 @@ func runSort(c *Context) error {
 	if c.JSON {
 		return c.PrintJSON(res)
 	}
-	c.Printf("%s", sortResultText(res, c.Has("answer"), c.Has("kind") && len(ways) == 0, c.Bool("undo")))
+	c.printResult(l, res, sortResultText(res, c.Has("answer"), c.Has("kind") && len(ways) == 0, c.Bool("undo")))
 	return nil
 }
 

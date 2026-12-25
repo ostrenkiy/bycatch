@@ -710,7 +710,7 @@ also accepted before it. Every command takes `--json` and `--help`. List command
 | `init` | `[--project NAME] [--only claude\|codex\|project] [--no-allow] [--join] [--loop] [--tracker] [--home KIND=HOME]… [--tasks HOME] [--decisions HOME] [--ask-first KINDS] [--remove]` |
 | `prime` | `[--limit N] [--max-tokens N] [--overview [--from -]]` |
 | `add` | `TITLE [--why TEXT] [--done-when TEXT]… [--priority 0-3] [--parent T] [--blocks T]… [--blocked-by T]… [--label L]… [--path P]… [--keyword K]… [--for PERSON] [--while T] [--new] [--dup-of T] [--related T]… [--kind K]` |
-| `sort` | `[B] [--done \| --drop \| --send \| --under PLACE \| --placed PATH [--detail] \| --answer TEXT \| --undo] [--dropped] [--kind K] [--owner NAME] [--to DOC] [--part-of PLACE] [--done-when TEXT] [--date DAY]` |
+| `sort` | `[B] [--show \| --done \| --drop \| --send \| --under PLACE \| --placed PATH [--detail] \| --answer TEXT \| --undo] [--dropped] [--kind K] [--owner NAME] [--to DOC] [--part-of PLACE] [--done-when TEXT] [--date DAY]` |
 | `claim` | `T \| --next [--label L]… [--ttl DURATION] [--self-check] [--max-tokens N]` |
 | `show` | `ID [--max-tokens N] [--notes N\|all]` |
 | `note` | `[T] TEXT [--progress \| --handoff \| --decision \| --problem \| --lesson decision\|gotcha\|howto] [--keyword K]… [--label L]… [--path P]… [--supersedes L]` |
@@ -1291,7 +1291,7 @@ section 9, all files or none are changed, a linked file stays a link, and `--rem
   starts them side by side. The first to make a file named after the event in `<data dir>/.hooks` acts
   (`internal/cli/hook_once.go`). It holds for ten seconds, and between programs of different versions that know of it. An end of a turn that carries neither
   the id of the turn nor its last message is never held back. With the plugin in the user's settings, `setup` leaves hooks and skill to it.
-- **`sort` runs without a prompt only for `--done`, `--drop` and the list,** which send nothing. The sandbox of Claude Code is told to
+- **`sort` runs without a prompt only for the list, `--show`, `--ask`, `--done` and `--drop`,** which send nothing. The sandbox of Claude Code is told to
   leave the command alone, and not to open the data directory, where the record of repositories lies.
 - **One question.** At a terminal, and with no home on the command line, `setup` says what it will add and asks where tasks and
   ideas go. An agent, a script and `--json` are asked nothing; the text tells an agent what to ask. The result fits 24 lines.

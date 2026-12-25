@@ -16,6 +16,8 @@ have Bycatch already, update it and run `bycatch setup`.
 - With this setup, tasks and ideas wait for your yes before they leave the computer. `--ask-first none` ends that.
 - Hooks no longer run twice where the plugin, a repository and your own settings all have them.
 - `/bycatch:setup` of the Claude Code plugin sets up the computer too, and asks one question.
+- **The terminal shows you the net.** `bycatch sort` lists what waits for you first, then what was caught, in colour
+  and on one screen. Agents, scripts and `--json` get the same plain text as before. `NO_COLOR=1` turns the colours off.
 - **A note remembers where it came from.** `bycatch sort B-7` shows the branch, the files, and a few lines of the chat
   and the code from the moment it was noted, also when the conversation is long gone. The task or decision it
   becomes says the branch and the files in one line. What looks like a password or a key is left out. With a server of

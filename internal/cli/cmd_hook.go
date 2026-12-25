@@ -512,7 +512,7 @@ func hookStopReason(r *rules.Rules, ask loop.Ask) string {
 			b.WriteString("\n")
 			say("Somebody would act or decide differently because of it, so it gets an entry of its own", "--send", "--kind", "KIND", "--owner", "NAME")
 			b.WriteString(hookNeeds(r) + ".\n")
-			b.WriteString("  Before that, search the project's tools for what it is for, under two or three names; " + brand.Cmd("sort", ref) + " shows only entries worded like it. " +
+			b.WriteString("  Before that, search the project's tools for what it is for, under two or three names; " + brand.Cmd("sort", ref, "--show") + " shows only entries worded like it. " +
 				"If one is for that already, add to it. If it is part of a larger one, say so with --part-of PLACE.\n")
 			if r.Details == rules.DetailsQuiet {
 				say("A smaller detail, and whatever you are in doubt about", "--under", "PLACE")
@@ -569,7 +569,7 @@ func hookAsksFirst(r *rules.Rules, ask loop.Ask) string {
 	if len(kinds) == 0 || !concerned {
 		return ""
 	}
-	return "A person is asked first here (" + cut(strings.Join(kinds, ", "), 200) + "): --send only prepares the item then. " +
+	return "A person is asked first here (" + cut(strings.Join(kinds, ", "), 200) + "): for these, end the command with --ask in place of --send, which only prepares the item. " +
 		"Put what you prepared to them in your reply, by number and title, with where it goes, and pass their word on: " + sayYes("ID", "ID") + ".\n"
 }
 
