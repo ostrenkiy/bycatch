@@ -75,7 +75,7 @@ func TestGroomCountUsage(t *testing.T) {
 	}
 	for says, args := range map[string][]string{
 		"list first":        {"groom", "--list", "--count", "f"},
-		"goes with --count": {"groom", "--applied"},
+		"go with --count":   {"groom", "--applied"},
 		"about the tracker": {"groom", "--list", "--check"},
 		"line 1 is no item": {"groom", "--count", "bad.jsonl"},
 	} {

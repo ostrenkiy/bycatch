@@ -2,14 +2,16 @@ package setup
 
 import (
 	"crypto/sha256"
+	_ "embed"
 	"encoding/hex"
 	"strings"
 
 	"github.com/ostrenkiy/bycatch/internal/brand"
 )
 
-// The Claude Code plugin: the skills of the loop and the three hooks, for people who would
-// rather install them once for themselves than have init write them into each repository.
+// The Claude Code plugin: the skills of the loop, the three hooks and the panel beside the
+// chat, for people who would rather install them once for themselves than have init write
+// them into each repository.
 // Every rule is in the program the hooks start. There are two of it:
 //
 //   - PluginFiles is the light one, committed under plugin/. It starts the program that
@@ -87,13 +89,28 @@ var (
 
 const manifestFile = ".claude-plugin/plugin.json"
 
+// panel is the net beside the chat, a module that Claude Code loads and draws. It holds no
+// rules: it shows what the program lists and runs the program's commands. Its tests are
+// beside it and run with release/try-panel.sh.
+//
+//go:embed panel/register.js
+var panel string
+
+// livingNet draws the panel's moving picture; register.js imports it.
+//
+//go:embed panel/living-net.js
+var livingNet string
+
 // pluginParts is what both plugins hold beside their manifest.
 func pluginParts(hooksDescription, program string) []File {
 	return []File{
 		{"hooks/hooks.json", formatJSON(jsonFields{
 			{"description", hooksDescription},
 			{"hooks", entries{hooks: pluginHooks(program)}.events()},
+			{"modules", []any{"./register.js"}},
 		})},
+		{"hooks/register.js", panel},
+		{"hooks/living-net.js", livingNet},
 		{"skills/" + brand.SkillName() + "/SKILL.md", LoopSkillText()},
 		{"skills/setup/SKILL.md", SetupSkillText()},
 	}
