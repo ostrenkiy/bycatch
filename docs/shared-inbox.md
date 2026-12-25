@@ -42,6 +42,12 @@ makes, or a cloud session does not see them.
 everything there: the inbox and the old tracker. Each person and each cloud environment gets a key of
 its own. Then you can take one back, and `bycatch sort B-7` says whose key a note came with.
 
+**What a note takes along.** Its title and reason, who noted it, the branch, and the files it is about. In a new
+project also a few lines from around it: the last thing you asked, the last thing the agent said, and five
+lines of code. What looks like a password or a key is left out, which cannot catch everything. To keep the
+lines on your computer, write `origin = "facts"` under `[buffer]` in `.bycatch.rules.toml`; `origin = "off"`
+sends neither.
+
 **A repository gets in once you say so, on each computer.** Which project it belongs to is in a file that
 everybody can read, so Bycatch asks before it uses the inbox of that name. How is said below, for a
 [computer](#say-yes-to-your-repositories) and for the [cloud](#4-connect-claudes-cloud-sessions).

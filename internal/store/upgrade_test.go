@@ -139,3 +139,26 @@ func TestAFileOfANewerVersionIsLeftAlone(t *testing.T) {
 		t.Errorf("a newer file: %s", all)
 	}
 }
+
+// A file says itself which older programs may go on using it.
+func TestAFileOfANewerVersionCanBeOpenToOlderPrograms(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "list.db")
+	s := openList(t, path, lists(3))
+	mustWrite(t, s, `CREATE TABLE format (readable_from INTEGER NOT NULL)`)
+	mustWrite(t, s, `INSERT INTO format VALUES (2)`)
+	s.Close()
+	s = openList(t, path, lists(2))
+	mustWrite(t, s, `INSERT INTO entry (id, text) VALUES (8, 'by the older one')`)
+	if got := readInt(t, s, `PRAGMA user_version`); got != 3 {
+		t.Errorf("the older program made it version %d", got)
+	}
+	s.Close()
+	if _, err := OpenFile(context.Background(), path, lists(1)); err == nil {
+		t.Error("a program that is older than the file allows opened it")
+	}
+	s = openList(t, path, lists(3))
+	defer s.Close()
+	if got := readInt(t, s, `SELECT count(*) FROM entry WHERE day = 'none'`); got != 1 {
+		t.Errorf("%d entries, want the one", got)
+	}
+}
