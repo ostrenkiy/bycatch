@@ -420,7 +420,7 @@ From `bycatch --help`. Every command takes `--help` and `--json`.
 | `query` | read-only SQL over the documented views |
 | `export` | a full JSON dump of the backlog |
 | `serve` | the same operations over HTTP, for sandboxes and small teams |
-| `hook` | harness hooks: session-start, stop, session-end (JSON on stdin) |
+| `hook` | harness hooks: session-start, file, stop, session-end (JSON input) |
 | `version` | print the version of this binary and of the store schema |
 
 Exit codes: 0 ok, 1 failure, 2 usage, 3 not found, 4 likely duplicates found and nothing
