@@ -78,7 +78,8 @@ back if it fails, as on a server of your own. If the published download is anoth
 The trial opens, reads and writes the accounts and every space on the copy (`bycatch serve --try`). If the new version fails later,
 accounts and spaces go back together to the copy from before the update, unless the old version can still read everything. What was
 there is set aside beside the copy. A key that was taken back in those seconds and an account that was deleted stay so, and everybody
-signs in again in the browser. If that could not be carried over, the log says "Look at once".
+signs in again in the browser. If that cannot be read any more, every key is taken back, no account is touched, and the log says "Look at
+once". A power cut in the middle is made good by the next run, two minutes after the machine is back.
 
 ## When the machine is gone
 

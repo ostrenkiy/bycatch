@@ -602,6 +602,79 @@ func TestAServerWithAccountsIsTriedAndGoesBackAsAWhole(t *testing.T) {
 		t.Errorf("spaces %q, and a folder that is none %q", spaces, stray)
 	}
 
+	// The power fails while the accounts are out, and the service starts with an empty folder. And: nobody can
+	// read what there was. Neither may cost anybody the account or the notes.
+	copied := m.glob("copies/*/data/accounts.db")
+	if len(copied) != 1 {
+		t.Fatalf("copies: %q", copied)
+	}
+	from := filepath.Dir(filepath.Dir(copied[0]))
+	for _, c := range []struct {
+		name, now string
+		works     bool // ana's key
+	}{
+		{"cut off after it was written down", "", true},
+		{"nothing could be read", "\n", false},
+		{"a list that ends in the middle", "key 1\nperson 2\n", false},
+		{"an empty server's list", "whole\n", false},
+	} {
+		if c.now == "" {
+			a := must(account.Open(ctx, m.data, nil))
+			k := must(a.Key(ctx, key))
+			a.Close()
+			c.now = "key " + k.ID + "\nperson " + k.Account + "\nwhole\n"
+		}
+		m.systemctl("stop")
+		if err := os.RemoveAll(m.data); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Mkdir(m.data, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		m.write(must(filepath.Rel(m.dir, filepath.Join(from, "now"))), c.now)
+		m.write("state/phase", "switching "+from+"\n")
+		m.systemctl("start")
+		m.inbox().Close() // it has made an empty accounts.db by now
+		out := m.update(true)
+		m.inbox().Close()
+		a := must(account.Open(ctx, m.data, nil))
+		_, err := a.Key(ctx, key)
+		n := len(must(a.Try(ctx)))
+		a.Close()
+		if (err == nil) != c.works {
+			t.Errorf("%s: ana's key: %v, want it to work: %v\n%s", c.name, err, c.works, out)
+		}
+		if want := map[bool]int{true: 1, false: 3}[c.works]; n != want {
+			t.Errorf("%s: %d accounts, want %d\n%s", c.name, n, want, out)
+		}
+		notes, _ := filepath.Glob(filepath.Join(m.data, "*", "site", "buffer.db"))
+		if len(notes) != 1 {
+			t.Errorf("%s: ana's notes: %q", c.name, notes)
+		}
+		if !c.works {
+			says(t, out, "Look at once")
+		}
+		if _, err := os.Stat(filepath.Join(from, "now")); err == nil {
+			t.Errorf("%s: the list was left, so the next run would do it again", c.name)
+		}
+	}
+	key = func() string { // ana connects again
+		a := must(account.Open(ctx, m.data, nil))
+		defer a.Close()
+		acc, _, err := a.SignIn(ctx, account.Identity{Service: "github", Subject: "ana", Name: "ana"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, k, err := a.AddKey(ctx, acc.ID, account.KindCloud, "laptop")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return k
+	}()
+	if got := titles(); got != "One" {
+		t.Errorf("after all of it ana's inbox holds %q, want One", got)
+	}
+
 	// And one that is good comes in.
 	m.publish("v1.3.0", real("v1.3.0", next))
 	m.update(true)
