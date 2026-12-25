@@ -44,6 +44,7 @@ type textData struct {
 	Project string // project file
 
 	Commands []string // Codex rule file: the commands it allows
+	SortWays []string // forms of sort that need no prompt; only in files of one\'s own
 
 	Event   string // hook command: the hook subcommand and the harness it reports
 	Harness string

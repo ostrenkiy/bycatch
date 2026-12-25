@@ -1300,7 +1300,7 @@ section 9, all files or none are changed, a linked file stays a link, and `--rem
   starts them side by side. The first to make a file named after the event in `<data dir>/.hooks` acts
   (`internal/cli/hook_once.go`). It holds for ten seconds, and between programs of different versions that know of it. An end of a turn that carries neither
   the id of the turn nor its last message is never held back. With the plugin in the user's settings, `setup` leaves hooks and skill to it.
-- **`sort` runs without a prompt only for the list, `--show`, `--ask`, `--done` and `--drop`,** which send nothing. The sandbox of Claude Code is told to
+- **`sort` runs without a prompt only alone and when it begins with `--show`, `--ask`, `--done` or `--drop`,** which send nothing and are refused together with a send. The rules go by how a command begins, never by how it ends. The sandbox of Claude Code is told to
   leave the command alone, and not to open the data directory, where the record of repositories lies.
 - **One question.** At a terminal, and with no home on the command line, `setup` says what it will add and asks where tasks and
   ideas go. An agent, a script and `--json` are asked nothing; the text tells an agent what to ask. The result fits 24 lines.
@@ -2058,7 +2058,7 @@ nothing and the other two serve the tracker. `docs/codex-plugin.md` says what a 
 An idea that stands only in a reply or on a page is lost when the person does not answer, and the
 buffer knows nothing of it (issue 109). So the `stop` hook puts one more question to the agent,
 once in a session, whether or not it noted something: look back at what you told the person, note
-what nobody has carried out, and prepare it with `sort ID --ask`, which leaves it to the person.
+what nobody has carried out, and prepare it with `sort --ask ID`, which leaves it to the person.
 The reason begins with the agent's advice, "Keep: " or "Leave out: ". `prime`, the overview and
 `sort` show it beside the item as `advice: keep`, read from the reason, so the buffer has no field
 for it.

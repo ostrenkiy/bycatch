@@ -123,7 +123,7 @@ func hookToldReason(again bool) string {
 		"An idea, a recommendation or a problem that nobody has carried out is lost if they do not answer, also when writing it down was the whole job.\n" +
 		"Look only at what you said already and search for nothing new. How you worked, what you did not test and what is missing on this machine do not count. That there is nothing is a normal answer.\n" +
 		"Note what is not noted yet, one item for what one change would settle: " + brand.Cmd("add", "TITLE", "--why", "REASON") + ", then " +
-		brand.Cmd("sort", "ID", "--ask", "--kind", "KIND", "--owner", "NAME") + " (task: also --done-when TEXT). That files nothing and changes nothing in the project, so it needs nobody's yes, also where you were told to change nothing; the item waits until the person says yes or no.\n" +
+		brand.Cmd("sort", "--ask", "ID", "--kind", "KIND", "--owner", "NAME") + " (task: also --done-when TEXT). That files nothing and changes nothing in the project, so it needs nobody's yes, also where you were told to change nothing; the item waits until the person says yes or no.\n" +
 		"Begin REASON with your honest advice. \"Keep: \" if you would spend the time on it in their place. \"Leave out: \" if you said it for completeness, if it is a matter of taste, if nobody has the problem yet, " +
 		"or if another item makes it needless. If everything says keep, the advice is worth nothing.\n" +
 		"End with a reply that stands on its own: in a sentence or two what you did, then what you prepared, by number, title and advice. If there was nothing to note, only the first."

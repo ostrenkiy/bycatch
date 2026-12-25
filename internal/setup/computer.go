@@ -280,16 +280,18 @@ var excludedPath = []string{"sandbox", "excludedCommands"}
 
 func excludedCommand() string { return brand.Name + " *" }
 
-// sortRules are the forms of `sort` that send nothing anywhere. In settings of one's own they
-// need no prompt. A send does: it can put a text where others read it.
+// sortWays are the forms of `sort` that send nothing anywhere, by the flag they begin with. In
+// settings of one's own they need no prompt. A send does: it can put a text where others read it.
+// The flag comes first because a rule for how a command ends could be met by the text of a send,
+// or by a comment behind it; and one that begins with such a flag is refused when it also sends.
+var sortWays = []string{"--show", "--ask", "--done", "--drop"}
+
 func sortRules() []string {
-	return []string{
-		"Bash(" + brand.Cmd("sort") + ")",
-		"Bash(" + brand.Cmd("sort") + " * --show)",
-		"Bash(" + brand.Cmd("sort") + " * --ask)",
-		"Bash(" + brand.Cmd("sort") + " * --done)",
-		"Bash(" + brand.Cmd("sort") + " * --drop)",
+	out := []string{"Bash(" + brand.Cmd("sort") + ")"}
+	for _, way := range sortWays {
+		out = append(out, "Bash("+brand.Cmd("sort", way)+" *)")
 	}
+	return out
 }
 
 // computerClaudeEntries is what the user's own settings of Claude Code get. The sandbox would
@@ -363,7 +365,7 @@ func computerAgentsBlock(r *rules.Rules) string {
 
 func computerCodexRules() string {
 	d := computerData(nil)
-	d.Commands = everydayCommands
+	d.Commands, d.SortWays = everydayCommands, sortWays
 	return render("codex.rules.tmpl", d)
 }
 
