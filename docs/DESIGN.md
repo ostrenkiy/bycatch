@@ -870,7 +870,7 @@ an error is reported as not coming from a tq server. An unreachable server is
 - `TQ_SERVE_UPDATE_KEY_FILE` names a file with a key for `/update` alone. `POST` changes the
   file `update-asked` in the data directory, at most every 20 seconds, and `GET` changes nothing;
   both answer `{"version":"v1.2.3"}`. The server installs nothing: `deploy/server-update.sh` lets
-  systemd watch the file. Without the variable the address does not exist.
+  systemd watch the file. No project on a server can have the name of the file. Without the variable the address does not exist.
 - Default bind `127.0.0.1:7878`; `--addr 127.0.0.1:0` picks a free port. The server prints
   one line `listening on http://HOST:PORT` to stdout when ready. An address in use is a
   `conflict`; SIGINT or SIGTERM stops it cleanly with exit 0. No TLS: put it behind a

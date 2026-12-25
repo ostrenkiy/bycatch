@@ -37,11 +37,12 @@ jobs:
           [ "$want" != v ] || { echo "::error::Formula/tq.rb names no version"; exit 1; }
           echo "published: $want"
           # GitHub hands out an older copy of the entry for some minutes, and the server does
-          # not answer while it updates. So this asks again.
+          # not answer while it updates. So this asks again. What curl says about a failure stays out
+          # of the log: it names the server without https://, and GitHub hides only the whole secret.
           for _ in $(seq 20); do
             runs=$(printf 'Authorization: Bearer %s' "$KEY" |
-              curl -sS --proto '=https' --max-time 20 -X POST -H @- "$SERVER/update" |
-              sed -n 's/.*"version":"\([^"]*\)".*/\1/p') || true
+              curl -s --proto '=https' --max-time 20 -X POST -H @- "$SERVER/update" 2>/dev/null |
+              sed -n 's/.*"version":"\([0-9A-Za-z.+-]*\)".*/\1/p') || true
             echo "the server runs: ${runs:-no answer}"
             [ "$runs" != "$want" ] || exit 0
             sleep 60

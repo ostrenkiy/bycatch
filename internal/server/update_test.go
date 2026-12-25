@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -9,6 +10,9 @@ import (
 	"time"
 
 	"github.com/ostrenkiy/tq/internal/api"
+	"github.com/ostrenkiy/tq/internal/buffer"
+	"github.com/ostrenkiy/tq/internal/buffer/buffertest"
+	"github.com/ostrenkiy/tq/internal/inbox"
 )
 
 const updateToken = "the-key-of-a-release"
@@ -66,6 +70,23 @@ func TestTheUpdateKeyAsksForAnUpdateAndOpensNothingElse(t *testing.T) {
 	}
 	if code, _ := callUpdate(t, "POST", srv.URL+"/v1/demo/"+api.OpReady, updateToken); code != http.StatusUnauthorized {
 		t.Errorf("the update key opens a project: %d, want 401", code)
+	}
+}
+
+// A project of that name would have its folder where the server writes the file, and no release
+// could ask for an update any more.
+func TestNoProjectTakesThePlaceOfTheUpdateFile(t *testing.T) {
+	dir := t.TempDir()
+	hub := inbox.NewHub(dir)
+	defer hub.Close()
+	srv := start(t, &fakeCore{}, Options{Loopback: true, Inbox: hub, Updates: &Updates{Key: updateToken, Version: "v1.2.3", DataDir: dir}})
+	b := remote(srv, testToken, UpdateAskedFile)
+	defer b.Close()
+	if _, err := b.Add(context.Background(), buffer.Note{Title: "In the way", Actor: "a", Session: "s", At: buffertest.Start}); err == nil {
+		t.Error("a project with the name of the file was taken")
+	}
+	if code, body := callUpdate(t, "POST", srv.URL+"/update", updateToken); code != http.StatusAccepted {
+		t.Errorf("POST: %d %s", code, body)
 	}
 }
 

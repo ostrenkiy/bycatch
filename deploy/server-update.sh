@@ -55,6 +55,12 @@ as_user() {
 
 version_of() { as_user "$1" version 2>/dev/null | awk 'NR == 1 { print $2 }'; }
 
+# projects DIR: the projects in a data directory, one in each line. Whatever else the server may
+# have put there, such as a link to another place, is none.
+projects() {
+	find "$1" -mindepth 1 -maxdepth 1 -type d -printf '%f\n' | grep -Ex '[a-z0-9][a-z0-9._-]{0,63}' | sort
+}
+
 # phase WORD: what is going on, for the next run if this one is cut off.
 phase() {
 	if [ -z "$1" ]; then
@@ -97,8 +103,8 @@ can_use() {
 		note="{\"note\":{\"title\":\"A try\",\"at\":\"$(date -u +%Y-%m-%dT%H:%M:%SZ)\"}}"
 		# A project of its own as well, for a server that has none yet.
 		ask inbox_add tq-update-trial "$note" || unreadable='*'
-		for dir in "$work/data"/*/; do
-			name=$(basename "$dir")
+		for name in $(projects "$work/data"); do
+			dir=$work/data/$name
 			[ ! -f "$dir/buffer.db" ] || { ask inbox_list "$name" '{}' && ask inbox_add "$name" "$note"; } ||
 				unreadable="$unreadable $name"
 			[ ! -f "$dir/tq.db" ] || ask ready "$name" '{}' || unreadable="$unreadable $name"
@@ -145,6 +151,17 @@ report() {
 	fi
 }
 
+# put_back PROJECT: from the copy into the inbox. The folder of the inbox belongs to $user, who
+# could have put a link into it. So everything that changes it runs with the rights of $user,
+# and root only reads there.
+put_back() {
+	as_user rm -rf "$data/.back" && as_user mkdir "$data/.back" &&
+		tar -C "$copy/data" -cf - "./$1" | as_user tar -C "$data/.back" -xpf - &&
+		diff -rq --no-dereference "$copy/data/$1" "$data/.back/$1" >&2 &&
+		as_user rm -rf "${data:?}/$1" && as_user mv -T "$data/.back/$1" "$data/$1" && as_user rmdir "$data/.back" ||
+		fail "$1 cannot be put back from $copy: the disk may be full"
+}
+
 # go_back WHY: the old program again, and from the copy only those projects it cannot read any
 # more. What stood in their place is set aside, because notes may have come in since the copy.
 go_back() {
@@ -154,31 +171,29 @@ go_back() {
 	systemctl stop "$service" 9>&- || fail "$service does not stop. Nothing was put back; the copy is in $copy"
 	put_program "$copy/tq" || fail "the old program cannot be put back. It is $copy/tq"
 	can_use "$program"
-	for dir in "$data"/*/; do
-		name=$(basename "$dir")
+	for name in $(projects "$data"); do
 		case " $unreadable " in
 		*' * '* | *" $name "*) ;;
 		*) continue ;;
 		esac
-		aside="$copy.set-aside"
-		mkdir -p "$aside"
+		# Of this run alone: one that was cut off may have set something aside already.
+		aside=${aside:-$copy-$(date -u +%H%M%S).set-aside}
+		mkdir -p "$aside" && cp -a "$data/$name" "$aside/$name" ||
+			fail "$name cannot be set aside: the disk may be full"
 		if [ -d "$copy/data/$name" ]; then
-			rm -rf "$data/.back"
-			cp -a "$copy/data/$name" "$data/.back" || fail "$name cannot be put back from $copy: the disk may be full"
-			mv "$dir" "$aside/$name" && mv "$data/.back" "$data/$name" || fail "$name cannot be put back from $copy"
+			put_back "$name"
 		else
-			mv "$dir" "$aside/$name" || fail "$name cannot be set aside"
+			as_user rm -rf "${data:?}/$name" || fail "$name cannot be taken out"
 		fi
 	done
-	# One that an earlier run had moved away before it was cut off.
-	for dir in "$copy/data"/*/; do
-		name=$(basename "$dir")
-		[ -d "$data/$name" ] || [ ! -d "$dir" ] || cp -a "$dir" "$data/$name" || fail "$name cannot be put back from $copy"
+	# One that an earlier run had taken out before it was cut off.
+	for name in $(projects "$copy/data"); do
+		[ -d "$data/$name" ] || put_back "$name"
 	done
 	[ -z "$failed" ] || echo "$failed" >"$state/skip"
 	systemctl start "$service" 9>&-
 	why="$1 The server runs $old again and skips $failed; the next version is tried by itself."
-	[ -z "$aside" ] || why="$why Look for notes that came in after the copy: $old could not read what $failed had written, so the copy from before the update was put back. What was there is on the server in $aside."
+	[ -z "$aside" ] || why="$why Look for notes that came in after the copy: $old could not read what $failed had written, so the copy from before the update was put back. What was there is on the server in $copy-*.set-aside."
 	if stays_up; then
 		phase ''
 		report "The tq server took back the update to $failed" "$why"

@@ -415,6 +415,57 @@ func TestANoteInAFormatTheOldVersionCannotReadIsSetAsideAndReported(t *testing.T
 	}
 }
 
+// The folder of the inbox belongs to the user of the server, and this script is root. What a
+// server that somebody took over left there must not lead it to another place.
+func TestGoingBackFollowsNoLinkOutOfTheInbox(t *testing.T) {
+	m := newMachine(t)
+	_, next := programs(t)
+	outside := filepath.Join(m.dir, "outside")
+	m.write("outside/keep", "as it was")
+	for _, name := range []string{".back", "linked"} {
+		if err := os.Symlink(outside, filepath.Join(m.data, name)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	m.publish("v1.1.0", m.failsLater("v1.1.0", next))
+	m.updateAndAdd("In between")
+	m.runs("v1.0.0")
+	m.holds("Before the update", "The tq server took back the update to v1.1.0")
+	files, err := os.ReadDir(outside)
+	if err != nil || len(files) != 1 || string(must(os.ReadFile(filepath.Join(outside, "keep")))) != "as it was" {
+		t.Errorf("the folder outside was changed: %v, %v", files, err)
+	}
+}
+
+// The log of the workflow is public, and GitHub hides a secret only where it stands as a whole.
+func TestTheWorkflowNeverPrintsWhereTheServerIs(t *testing.T) {
+	text := string(must(os.ReadFile("tell-server.yml")))
+	_, step, found := strings.Cut(text, "        run: |\n")
+	if !found {
+		t.Fatal("tell-server.yml has no step to run")
+	}
+	dir := t.TempDir()
+	m := &machine{t: t, dir: dir}
+	curl, err := exec.LookPath("curl")
+	if err != nil {
+		t.Skip("curl is not on this computer")
+	}
+	// The real curl, but for the public entry, which needs the network.
+	m.write("bin/curl", "#!/bin/sh\ncase \"$*\" in *raw.githubusercontent.com*) echo '  version \"1.2.3\"'; exit;; esac\nexec "+curl+" \"$@\"\n")
+	m.write("bin/sleep", "#!/bin/sh\n")
+	const host = "inbox-of-nobody.invalid"
+	cmd := exec.Command("bash", "-e", "-c", step)
+	cmd.Env = append(os.Environ(), "PATH="+filepath.Join(dir, "bin")+":"+os.Getenv("PATH"),
+		"HTTPS_PROXY=", "https_proxy=", "KEY=a-key", "SERVER=https://"+host, "GITHUB_REPOSITORY=a/b", "GITHUB_SHA=c")
+	out, err := cmd.CombinedOutput()
+	if err == nil || !strings.Contains(string(out), "no answer") {
+		t.Fatalf("want a server that does not answer: %v\n%s", err, out)
+	}
+	if strings.Contains(string(out), host) {
+		t.Errorf("the log names the server:\n%s", out)
+	}
+}
+
 func TestAnotherDownloadThanThePublishedOneIsRefused(t *testing.T) {
 	m := newMachine(t)
 	_, next := programs(t)
