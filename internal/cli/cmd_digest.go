@@ -17,17 +17,21 @@ import (
 	"github.com/ostrenkiy/bycatch/internal/api"
 	"github.com/ostrenkiy/bycatch/internal/brand"
 	"github.com/ostrenkiy/bycatch/internal/project"
+	"github.com/ostrenkiy/bycatch/internal/rules"
 )
 
 func init() {
 	register(&Command{
-		Name:    "digest",
-		Summary: "what needs a person, then what was done; --push posts it",
-		Help:    digestHelp,
+		Name:     "digest",
+		Summary:  "what needs a person, then what was done; --push posts it",
+		Help:     digestHelp,
+		LoopHelp: digestLoopHelp,
 		Flags: func(f *pflag.FlagSet) {
 			f.String("since", "", "")
 			f.Int("limit", 0, "")
 			f.Bool("push", false, "")
+			f.String("picture", "", "")
+			f.String("caption", "", "")
 		},
 		Run: runDigest,
 	})
@@ -51,13 +55,41 @@ The webhook URL is read from the environment only: it is a secret, and
 {file} is committed. "text" is what this command prints, with &, < and >
 escaped as Slack asks, so that no title can mention people or disguise a
 link; "digest" is the --json result. For a daily digest, run it from cron.
+--picture and --caption are for a repository with {rules}.
 
 examples:
   {cmd} digest --since 3d
   {cmd} digest --push
 `
 
+const digestLoopHelp = `usage: {cmd} digest [--since DURATION] [--picture FILE.png [--caption TEXT]]
+
+What was caught lately, and what became of it: sent home, done on the spot,
+dropped, or still in the net. The numbers are counts from the inbox of this
+project. What an entry came to at its home is not known here.
+
+  --since DURATION   how far back, from now (default 7d): 36h, 3d, 30d
+  --picture FILE     draw a picture to share, 2400 by 1260 pixels: the net with
+                     a mesh filled for each catch, and the numbers. No text of
+                     a note is in it, and no name of the project. It is made
+                     on this computer and sent nowhere. A file that is there
+                     already is left alone
+  --caption TEXT     a line of your own in the picture, up to 60 characters
+
+{cmd} prime --caught counts the same and never writes a file.
+
+examples:
+  {cmd} digest
+  {cmd} digest --since 30d --picture ~/december.png --caption "December"
+`
+
 func runDigest(c *Context) error {
+	if cfg, err := c.Config(); err == nil && rules.Exists(cfg.Root) {
+		return runCaughtDigest(c)
+	}
+	if c.Has("picture") || c.Has("caption") {
+		return loopOff(c)
+	}
 	args := api.DigestArgs{Limit: c.Count("limit")}
 	if c.Has("since") {
 		window := c.Duration("since")
