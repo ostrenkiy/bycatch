@@ -1317,7 +1317,7 @@ section 9, all files or none are changed, a linked file stays a link, and `--rem
   so the name stays when the repository moves or changes its address; a new repository at an old path does not get
   it. Then the address of `origin` makes the name, so that copies on several computers meet on a server. Then the path, with
   a random text of this computer in it. A folder without Git has no inbox and the hooks are silent there.
-- **A second repository with the same address is asked about** as long as the first is there: an archive brings `.git/config`
+- **A second repository with the same address is asked about,** also when the first is gone, since the notes are still there: an archive brings `.git/config`
   along, and so an address that is not its own. `setup --here` lets it in, `--here --apart` gives it another inbox. What this cannot see is a computer
   that never had a repository of the address, with a server that knows it. So with a server, or an account, section 2 holds for these
   repositories too: each takes a person's yes, and its first note is none (`KeepInbox`). Before that nothing is read from the server.

@@ -150,6 +150,12 @@ func TestASecondCopyIsAskedAbout(t *testing.T) {
 	if e := api.AsError(err); e == nil || e.Code != api.CodeRefused || !strings.Contains(strings.Join(e.Hints, "\n"), "--apart") {
 		t.Fatalf("the second copy: %v", err)
 	}
+	// The notes outlive the first one, so its place is not free when it is gone.
+	b.move("one", "elsewhere")
+	if err := os.RemoveAll(filepath.Join(b.root, "elsewhere")); err != nil {
+		t.Fatal(err)
+	}
+	b.refused("the second copy, with the first gone", b.load("two"), LetInCommand())
 	apart, err := NameApart(b.data, two.Root)
 	if err != nil || apart == name {
 		t.Errorf("apart: %s, %v", apart, err)

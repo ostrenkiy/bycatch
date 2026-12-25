@@ -30,8 +30,8 @@ import (
 // The address lies in .git/config. A clone does not bring that file along, but an archive or
 // a shared folder can, with somebody else's address in it. So a name made from the address is
 // not proof. Without a server the first repository on this computer that has it goes in, by the
-// word the person gave for the whole computer: its inbox is empty then. While that one is there,
-// another one is asked about (Copy). With a server the inbox of that name can hold notes from
+// word the person gave for the whole computer: its inbox is empty then. After that another one is
+// asked about, also when the first is gone (Copy). With a server the inbox of that name can hold notes from
 // other computers, so there each repository takes a person's word (allowOnServer).
 
 // derived is the inbox of a repository that says nothing about it itself.
@@ -71,7 +71,7 @@ func findDerived(dataDir, dir string, loc *Location, found error) (*derived, err
 	if address := repoAddress(dir); address != "" {
 		d.name = slug(path.Base(address)) + "-" + digest(address)
 		if !trusted(dataDir, dir, d.name) {
-			d.copyOf, err = livingOther(dataDir, d.name, root)
+			d.copyOf, err = otherOn(dataDir, d.name, root)
 		}
 		return d, err
 	}
@@ -106,22 +106,15 @@ func nameOnRecord(dataDir, root string) string {
 	return ""
 }
 
-// livingOther returns the path of another repository that is attached to a project and still
-// there, or "".
-func livingOther(dataDir, name, root string) (string, error) {
+// otherOn returns the path of another repository that is attached to a project, or "". It counts
+// when it is gone as well: a new clone in its place cannot be told from a made-up address, and the
+// notes are still there.
+func otherOn(dataDir, name, root string) (string, error) {
 	roots, err := Attached(dataDir, name)
-	if err != nil || onRecord(roots, root) {
+	if err != nil || len(roots) == 0 || onRecord(roots, root) {
 		return "", err
 	}
-	for _, r := range roots {
-		if _, err := os.Lstat(r); errors.Is(err, fs.ErrNotExist) {
-			continue
-		}
-		if in, err := IsAttached(dataDir, name, r); err != nil || in {
-			return r, err
-		}
-	}
-	return "", nil
+	return roots[len(roots)-1], nil
 }
 
 // maxSamePath is how many repositories, one after the other, can have had an inbox by one path.
@@ -173,7 +166,7 @@ func (cfg *Config) allowDerived() error {
 }
 
 func (cfg *Config) refuseCopy() error {
-	return api.Errorf(api.CodeRefused, "this repository has the address of the one in %s, which has the inbox %s, and nobody has said that they belong together", showPath(Place(cfg.Copy)), cfg.Project).
+	return api.Errorf(api.CodeRefused, "this repository has the address of another one, in %s, which has the inbox %s, and nobody has said that they belong together", showPath(Place(cfg.Copy)), cfg.Project).
 		Hint("if this is another copy of it, a person lets it in, once: `%s` in %s", LetInCommand(), showPath(cfg.Root)).
 		Hint("`%s --apart` there gives it an inbox of its own instead", LetInCommand())
 }
