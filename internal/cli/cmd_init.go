@@ -44,8 +44,8 @@ const initHelp = `usage: {cmd} init [--home KIND=HOME]... [--tasks HOME] [--deci
        [--loop | --tracker] [--ask-first KINDS] [--remove]
 
 Sets this repository up: {file}, the skill, a block in AGENTS.md, allow
-rules, and the hooks. Claude Code gets three: session start, stop (asks
-a session to sort its leftovers) and session end; Codex gets the same. A new one
+rules, and four hooks, the same for both: session start, a file (shows the old
+note that fits), stop (asks to sort leftovers) and session end. A new repository
 gets the inbox ({rules}); one already set up keeps what it uses.
 Looks at what the project uses and advises where each kind of item goes. The
 person chooses, at a terminal or with these; run again to record a choice:
