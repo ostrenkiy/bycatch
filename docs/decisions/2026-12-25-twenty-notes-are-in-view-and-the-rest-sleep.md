@@ -39,6 +39,8 @@ any of these numbers, and a short list looks like a tidy inbox. The owner agreed
    that is wrong and nobody notices. Ten at most stand above the newest notes.
 2. **Every list says how many notes sleep,** and how many of them are serious.
 3. **With 20 asleep, the agent tells the person** that they can say "clean up": on two days, and then not for 14 days.
+   The inbox remembers when, not the computer: a cloud session is a new machine each time. It is written as a record of a closed session, because
+   those are there already and a field of its own would need a new inbox format on every server.
 
 **Why the mark is narrow.** The same inboxes with 300 notes, 14 of them important, 20 in view:
 

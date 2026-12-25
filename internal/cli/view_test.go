@@ -53,7 +53,7 @@ func TestAPersonSeesHowManySleep(t *testing.T) {
 
 func TestASeriousNoteStaysOnTopAndSleepersLeadToAnOffer(t *testing.T) {
 	x := fileCLI(t)
-	x.Env["CLAUDE_CODE_REMOTE"] = ""
+	x.Env[envCloud] = "true"
 	sortOK(t, x, "add", "The export loses the last row", "--why", "each file over 1 MB", "--serious")
 	for i := range 45 {
 		sortOK(t, x, "add", fmt.Sprintf("Something newer, number %d", i), "--why", "it came up")

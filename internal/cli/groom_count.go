@@ -82,6 +82,7 @@ func groomCount(c *Context) error {
 	if c.Bool("applied") && len(counted.Problems) == 0 && len(list.results) > 0 {
 		if cfg, err := c.Config(); err == nil {
 			loopTally(cfg).Groomed(c.Now())
+			_ = l.CleanUp(c.Context(), loop.CleanUpDone) // only an offer hangs on it
 		}
 	}
 	if c.JSON {
@@ -285,6 +286,9 @@ func groomLater(c *Context) error {
 		return err
 	}
 	loopTally(cfg).Later(c.Now())
+	if err := l.CleanUp(c.Context(), loop.CleanUpLater); err != nil {
+		return err
+	}
 	again := "the brief does not offer it in this project"
 	if n := l.Rules.OfferAfter; n > 0 {
 		again = "the brief offers it again after " + plural(n, "new item", "new items") + ", or in 14 days when as many notes sleep"

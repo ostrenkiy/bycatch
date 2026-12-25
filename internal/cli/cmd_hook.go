@@ -372,13 +372,16 @@ func hookLeftovers(ctx context.Context, c *Context, cfg *project.Config, event, 
 			if t := tally.Read(); t.Offered.UTC().Format(time.DateOnly) != c.Now().UTC().Format(time.DateOnly) {
 				state.Groom = l.GroomDue(ctx, t, state.Asleep)
 				// Nothing on a cloud machine remembers that a session has looked, so each would do it anew.
-				if state.Groom != nil && (state.Groom.Look != "" || state.Groom.Asleep > 0) && c.Env.Get(envCloud) != "" {
+				if state.Groom != nil && state.Groom.Look != "" && c.Env.Get(envCloud) != "" {
 					state.Groom = nil
 				}
 				switch {
 				case state.Groom == nil:
 				case state.Groom.Asleep > 0:
-					tally.AsleepOffered(c.Now())
+					// The inbox remembers it, for every machine. Where it cannot, nothing is offered.
+					if l.CleanUp(ctx, loop.CleanUpOffered) != nil {
+						state.Groom = nil
+					}
 				default:
 					tally.Offered(c.Now())
 				}

@@ -29,7 +29,6 @@ const (
 	tallyOffered = "offered" // a session was told to offer it
 	tallyRan     = "ran"     // a scheduled run asked whether there is something to do
 
-	tallyAsleep   = "asleep"   // follows the time of an offer that was about sleeping notes
 	tallyPrepared = "prepared" // a proposal waits in the inbox; its item follows the time
 )
 
@@ -39,11 +38,6 @@ type Tallied struct {
 	Since   time.Time // zero where neither has happened
 	Offered time.Time
 	Offers  int // on how many days it was offered since
-
-	// Asleep is the first of the offers to clean up the notes that sleep, in the round that is on,
-	// and AsleepOffers on how many days it was made in that round.
-	Asleep       time.Time
-	AsleepOffers int
 
 	Ran      time.Time
 	Prepared time.Time // the last proposal, and the item that asks a person about it
@@ -56,9 +50,6 @@ func (t Tally) Home(now time.Time)    { t.add(tallyHome, now, false) }
 func (t Tally) Groomed(now time.Time) { t.add(tallyGroomed, now, true) }
 func (t Tally) Later(now time.Time)   { t.add(tallyLater, now, false) } // a proposal still waits
 func (t Tally) Offered(now time.Time) { t.add(tallyOffered, now, false) }
-
-// AsleepOffered is Offered, for the notes that sleep.
-func (t Tally) AsleepOffered(now time.Time) { t.line(tallyOffered, now, " "+tallyAsleep, false) }
 
 // Ran notes that a scheduled run asked, and Prepared the item of a proposal.
 func (t Tally) Ran(now time.Time) { t.add(tallyRan, now, false) }
@@ -111,14 +102,7 @@ func (t Tally) Read() (out Tallied) {
 			out.Items, out.Since, out.Offered, out.Offers = 0, at, time.Time{}, 0
 		case tallyOffered:
 			out.Offered = at
-			switch {
-			case more != tallyAsleep:
-				out.Offers++
-			case at.Sub(out.Asleep) >= asleepRest:
-				out.Asleep, out.AsleepOffers = at, 1
-			default:
-				out.AsleepOffers++
-			}
+			out.Offers++
 		case tallyRan:
 			out.Ran = at
 		case tallyPrepared:
@@ -126,25 +110,6 @@ func (t Tally) Read() (out Tallied) {
 		}
 	}
 	return out
-}
-
-// Notes that sleep ask for nothing, so a full inbox looks tidy. The offer to clean it up is what
-// brings it up again: on asleepDays days at most, and then not for asleepRest. A clean-up and a
-// person's "later" start the rest too.
-const (
-	asleepDays = 2
-	asleepRest = 14 * 24 * time.Hour
-)
-
-// AsleepDue reports whether that many sleeping notes are worth a clean-up at all. The number is the
-// one of the rules file for items that went home.
-func (l *Loop) AsleepDue(asleep int) bool {
-	return l.Rules.OfferAfter > 0 && asleep >= l.Rules.OfferAfter
-}
-
-func (l *Loop) asleepDue(t Tallied, asleep int) bool {
-	return l.AsleepDue(asleep) && l.Now.Sub(t.Since) >= asleepRest &&
-		(l.Now.Sub(t.Asleep) >= asleepRest || t.AsleepOffers < asleepDays)
 }
 
 // GroomDue is why a grooming is worth offering.
@@ -175,7 +140,7 @@ func (l *Loop) GroomDue(ctx context.Context, t Tallied, asleep int) *GroomDue {
 	if l.Rules.Every > 0 && l.Now.Sub(t.Ran) < 2*l.Rules.Every {
 		return nil
 	}
-	if l.asleepDue(t, asleep) {
+	if l.asleepDue(ctx, t, asleep) {
 		return &GroomDue{Asleep: asleep}
 	}
 	due := l.groomDue(ctx, t, l.Rules.OfferAfter)

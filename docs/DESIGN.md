@@ -2209,8 +2209,9 @@ The brief, `sort` (with `--json` as `asleep`), the overview and the panel all go
   `prime --caught` counts them, and the note that fits a file is looked for among all.
 - A person's `sort all --yes` is for the prepared ones in view, because they were not shown the others.
 - A short list looks like a tidy inbox. So with as many asleep as `offer_after` under `[groom]` says (20), the brief has the agent tell the person that number and that they can
-  say "clean up": on two days, and then not for 14 days, nor for 14 days after a clean-up or a "later" (`Tally`, beside the store). A cloud machine
-  remembers nothing between sessions, so there only the overview says it, which it does whenever a person asks what waits. A scheduled run prepares a clean-up for the same number.
+  say "clean up": on two days, and then not for 14 days, nor for 14 days after a clean-up or a "later". The inbox remembers this, among
+  the records of closed sessions (`internal/loop/asleep.go`), so it holds for every computer and for the cloud, where each session is a new machine. The overview says it whenever a person
+  asks what waits. A scheduled run prepares a clean-up for the same number.
 
 The chat app connection lists the newest first too, up to 40 of each sort. Why 20: `docs/decisions/2026-12-25-twenty-notes-are-in-view-and-the-rest-sleep.md`.
 
