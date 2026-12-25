@@ -23,6 +23,11 @@ have Bycatch already, update it and run `bycatch setup`.
 - For Claude's cloud: name each repository with its project in the line `trust=` of the setup script, such as
   `github.com/you/site=site-300e`. A changed project file then opens no other project.
 - `/bycatch:setup` of the Claude Code plugin sets up the computer too, and asks one question.
+- **Reviewers can see what a change left behind.** With `left_behind = "repository"` under `[links]` in `.bycatch.rules.toml`, your
+  agent writes one short comment on its pull or merge request: what it noticed on the way and did not do, with links. It
+  keeps that one comment up to date and writes none when there is nothing. Only entries that every reader of the code
+  can open are named, never what is still in your inbox. It is off until a project adds the line; run `bycatch init`
+  after that, and update Bycatch on every computer first.
 - A server of your own can wait for your yes before it installs a new version: `bycatch-update --install --approve`,
   and then `bycatch-update --to VERSION SHA256` for exactly the download that you looked at.
 - **You settle your notes in the chat, in your own words.** Your agent now brings up at most three at a time, numbered,
