@@ -89,12 +89,11 @@ connectors named in its settings), advises a home for each kind with the reason,
 is chosen silently: until somebody chooses, such items wait in the inbox, and the agent asks at the
 first sort. A home is one of these:
 
-- **Any tool your agent can reach**, such as Linear, Jira, GitLab, Notion or Confluence:
-  `bycatch init --tasks "Linear, team Web"`. The agent creates the item with its own connector, and Bycatch
+- **Any tool your agent can reach**, such as GitHub Issues, Linear, Jira, GitLab, Notion or Confluence:
+  `bycatch init --tasks github`, or `--tasks "Linear, team Web"`. The agent creates the item with its own connector or command, and Bycatch
   records the address. Bycatch holds no password and calls no such tool itself.
 - **Files in the repository**, which Bycatch writes, one for each entry, so that branches merge without a
   conflict: `bycatch init --decisions files`.
-- **GitHub Issues**, which Bycatch makes through your own `gh`: `bycatch init --tasks github`.
 
 **If you want to say yes first**, run `bycatch init --ask-first task,idea`. Your agent then prepares such
 items and asks you. You answer in the chat, for one or for all of them, and only what got your yes is filed.
@@ -109,8 +108,7 @@ person can change them. What makes a home fit is in
    with an installer: [getting started](docs/getting-started.md) has the steps, and what to expect in
    the first session. From a checkout, with Go 1.27: `make build`, then copy `bin/bycatch` to a directory on
    the PATH that Claude Code or Codex starts with. On Windows, where there is no `make`, run
-   `go build -o bycatch.exe ./cmd/bycatch`; the hooks need Git Bash there. `gh`, signed in, is needed only if a
-   kind is to go to GitHub Issues.
+   `go build -o bycatch.exe ./cmd/bycatch`; the hooks need Git Bash there.
    **Only Claude Code, and no installing?** `claude plugin install bycatch --marketplace ostrenkiy/homebrew-tap`
    brings everything, the program included. Then run `/bycatch:setup` in each repository instead of step 2.
    The program is there for Claude; for your own terminal and for Codex, install it as above.

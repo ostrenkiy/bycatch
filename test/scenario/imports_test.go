@@ -13,11 +13,10 @@ package scenario
 // library: net, net/http and os/exec. The go tool says who imports what.
 //
 // The loop (docs/slice-one-plan.md) keeps both rules and changes one sentence. The
-// handoff's "Done when" 7: "Bycatch makes no model calls." The plan: "`gh` and not the API.
-// No credentials in `bycatch` … This reverses a v1 rule, 'nothing that ships starts a
-// process', for one package." So one package of the binary may import os/exec, the
-// runner of the programs that homes work through (`gh`); the buffer, the rules, the loop, the
-// home contract and the Markdown adapter are held to what the core is held to.
+// handoff's "Done when" 7: "Bycatch makes no model calls." One package of the binary imports
+// os/exec, to open the person's browser for a sign-in. A tool on the network is filled by the agent
+// (issue 208), so the buffer, the rules, the loop, the home contract and every adapter are held to
+// what the core is held to.
 
 import (
 	"bytes"
@@ -47,14 +46,12 @@ var importsCore = []string{
 	// The health check: "The check itself makes no model calls and no network calls."
 	"internal/health", "internal/health/backlogmd", "internal/health/beads", "internal/health/ownstore",
 	// The loop: the buffer of leftovers, the rules file, the operations, the contract
-	// for homes and the home that is a Markdown file. None of them starts a process;
-	// the one home that does is not among them.
+	// for homes and the home that is a Markdown file. None of them starts a process.
 	"internal/buffer", "internal/inbox", "internal/rules", "internal/loop", "internal/home", "internal/home/markdown", "internal/home/watch",
 	// What a project uses is read from its files, and nobody is asked.
 	"internal/advise",
-	// The list of homes with its adapters. One that works through a program is handed the
-	// means to run it, and has none of its own.
-	"internal/homes", "internal/home/github",
+	// The list of homes with its adapters.
+	"internal/homes",
 	// The look back reads the records of sessions on this computer, and what it reads is private.
 	"internal/record", "internal/secret", "internal/lookback",
 	// The accounts of a server for several people. The pages on top of them serve http.
@@ -89,8 +86,8 @@ var importsNetworkFiles = []string{
 // importsProcessDirs are the only directories of this module with files, tests aside,
 // that import os/exec: the test harness, which builds the binary and runs it; the
 // corpus runner, a program of its own that clones public repositories with git and is
-// no part of the binary; and the runner, the one package of the binary that starts a
-// process: the program that a home declares in the list of homes. `release` packs the
+// no part of the binary; and the one package of the binary that starts a process, which opens
+// the person's browser. `release` packs the
 // downloads: it starts the go tool and is no part of the binary either.
 var importsProcessDirs = []string{"corpus/run", "internal/home/run", "internal/bintest", "release"}
 
@@ -330,7 +327,7 @@ func TestImportsOnlyServeAndDigestPushTouchTheNetwork(t *testing.T) {
 	}
 	for _, dir := range process {
 		if !slices.Contains(importsProcessDirs, dir) {
-			t.Errorf("%s imports os/exec. Of what ships, only the runner of the homes' programs starts a process: %q", dir, importsProcessDirs)
+			t.Errorf("%s imports os/exec. Of what ships, only what opens the browser starts a process: %q", dir, importsProcessDirs)
 		}
 	}
 	for _, dir := range importsProcessDirs {
@@ -350,10 +347,11 @@ func TestImportsOnlyServeAndDigestPushTouchTheNetwork(t *testing.T) {
 			t.Errorf("%s imports %s; only the command line may", fields[0], shipped)
 		}
 	}
-	// And the harness, which also starts processes, is no part of the binary.
+	// And the harness, which also starts processes, is no part of the binary, nor is the home that
+	// only tests have.
 	for _, dep := range strings.Fields(importsGo(t, root, nil, "list", "-deps", "./cmd/"+filepath.Base(module))) {
-		if dep == module+"/internal/bintest" {
-			t.Errorf("the binary depends on %s; the test harness does not ship", dep)
+		if dep == module+"/internal/bintest" || dep == module+"/internal/rules/rulestest" {
+			t.Errorf("the binary depends on %s, which is for tests", dep)
 		}
 	}
 
@@ -366,8 +364,7 @@ func TestImportsOnlyServeAndDigestPushTouchTheNetwork(t *testing.T) {
 	}
 }
 
-// TestImportsFollowTheListOfHomes: an adapter that does not say so in the list opens no
-// connection of its own, and none starts a process: the one it declares is run for it.
+// TestImportsFollowTheListOfHomes: no adapter opens a connection or starts a process.
 func TestImportsFollowTheListOfHomes(t *testing.T) {
 	g := importsRead(t, "linux", "amd64")
 	for _, a := range homes.Adapters() {
@@ -380,8 +377,8 @@ func TestImportsFollowTheListOfHomes(t *testing.T) {
 		if deps["os/exec"] {
 			t.Errorf("the home %s can start a process: %s", a.Key, g.path(pkg, "os/exec"))
 		}
-		if deps["net"] && !a.Network {
-			t.Errorf("the home %s reaches the network, and its entry does not say so: %s", a.Key, g.path(pkg, "net"))
+		if deps["net"] {
+			t.Errorf("the home %s can reach the network: %s", a.Key, g.path(pkg, "net"))
 		}
 	}
 }

@@ -413,11 +413,20 @@ func sortHandoffText(it buffer.Item, h loop.Handoff) string {
 		return b.String()
 	}
 	b.WriteString(it.Ref + " goes to: " + flat(h.Place) + "\n")
+	if h.Check {
+		b.WriteString("Only if the person may change this repository. If they may not, or you can't tell, make nothing there\nand ask them; " + brand.Cmd("setup", "--here", "--tasks", "HOME") + " gives this project a place of its own.\n")
+	}
 	b.WriteString("Put it there with your own tools, with all of this in the entry itself, the reason word for word:\n")
-	for _, f := range [][2]string{{"title", flat(it.Title)}, {"why", it.Why}, {"answer", it.Answer}, {"done when", it.DoneWhen}, {"owner", flat(it.Owner)}, {"part of", flat(h.PartOf)}, {"noticed", strings.TrimPrefix(flat(h.Noticed), "Noticed ")}} {
+	for _, f := range [][2]string{{"title", flat(it.Title)}, {"why", it.Why}, {"answer", it.Answer}, {"done when", it.DoneWhen}, {"owner", flat(it.Owner)}, {"with", flat(h.With)}, {"part of", flat(h.PartOf)}, {"noticed", strings.TrimPrefix(flat(h.Noticed), "Noticed ")}} {
 		if f[1] != "" {
 			b.WriteString("  " + field(width, f[0], f[1]) + "\n")
 		}
+	}
+	if h.How != "" {
+		b.WriteString(h.How + "\n") // written in package homes, with nothing from the file in it
+	}
+	if h.With != "" {
+		b.WriteString("Read the entry back. If something under \"with\" is not there, tell the person which and what the tool answered, and don't guess why.\n")
 	}
 	b.WriteString("If a call fails or its answer is lost, look for the title there before you try again, and once more after a minute: the entry may have been made, and a list can lag behind.\n")
 	b.WriteString("Then record its address or path: " + h.Record + "\n")

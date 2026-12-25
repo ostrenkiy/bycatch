@@ -66,9 +66,9 @@ each kind of item could go. You choose. Some examples:
 | Notes and tasks in Notion | `bycatch init --tasks "Notion, the Tasks database" --decisions "Notion, page Decisions"` |
 | No tracker, a project of your own | `bycatch init --tasks files --decisions files` |
 
-For GitHub Issues Bycatch uses [`gh`](https://cli.github.com), signed in as you. Files it writes itself.
-For any other tool it tells the agent what to put there, and the agent uses the connection it has to
-that tool. If the agent has none, choose files for now. You can also leave the choice open: the
+Files Bycatch writes itself. For any other tool, GitHub included, it tells the agent what to put there, and the agent uses the
+connection it has to that tool: a connector, or a command such as [`gh`](https://cli.github.com), signed in as you.
+If the agent has none, choose files for now. You can also leave the choice open: the
 agent asks you when it sorts the first item.
 
 Commit the files. For people on your team who do not have Bycatch, the hooks do nothing.
@@ -106,6 +106,22 @@ through the rest. Once a day a session offers that by itself.
 
 After that there is nothing to remember: work as usual. To look yourself, run `bycatch sort` for the list
 with its reasons.
+
+## If Bycatch made your GitHub issues until now
+
+Up to v0.5.1 Bycatch made them itself, through `gh`. After the update your agent makes them, as it does in Linear or Jira. You
+need not change anything: your `.bycatch.rules.toml` stays as it is, also for people who update later. What is different:
+
+- **Claude Code or Codex may ask you before it writes to GitHub**, because it is now the agent that does. It needs a GitHub connector, or
+  `gh` signed in.
+- **"What waits for me?" and `bycatch health` no longer read GitHub themselves.** Ask your agent: it brings the
+  open issues, and Bycatch says how. `bycatch health --online` is gone.
+- **Types, labels and the day to look again still apply.** Bycatch tells the agent to set them.
+- **Details under an issue** are added by the agent too. Bycatch no longer looks for issues that are worded alike, so the agent
+  searches before it files.
+- **It costs a little more, and depends on the model.** In our test the larger Claude models got all 30 of 30 issues right. A small one, Haiku,
+  got 19 to 22, and Bycatch itself 30. Use a larger model to sort, or read what a small one filed.
+- **`bycatch sort --send` in a script of your own** no longer makes an issue. It prints what belongs in it.
 
 ## What leaves your computer
 

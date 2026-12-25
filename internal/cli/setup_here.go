@@ -110,7 +110,7 @@ func setupHere(c *Context, choices []rules.Choice) error {
 			return err
 		}
 		res.Rules = l.Rules.File
-		res.Homes, res.Undecided = setupHomes(l.Rules)
+		res.Homes, res.Undecided = setupHomes(l.Rules, "this repository")
 	}
 	if c.JSON {
 		return c.PrintJSON(res)
@@ -195,7 +195,7 @@ func setupHereText(c *Context, cfg *project.Config, personal bool, res setupHere
 	}
 	b.WriteString(loopIndent(t.String(), "  "))
 	if len(res.Undecided) > 0 {
-		report := advise.Look(cfg.Root, advise.Seen{Remotes: project.GitRemotes(cfg.Root), Has: c.app.has}, res.Undecided)
+		report := advise.Look(cfg.Root, project.GitRemotes(cfg.Root), res.Undecided)
 		b.WriteString("\n" + initReportText(report))
 	}
 	switch {

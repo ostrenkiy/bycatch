@@ -17,7 +17,6 @@ import (
 func TestLoopEachLeftoverHasItsWeight(t *testing.T) {
 	w := bintest.NewWorld(t, bintest.Local)
 	a := w.ClaudeCode("sess-a")
-	gh := loopGhFor(t, a)
 	loopOn(t, a, "")
 	read := func(name string) string {
 		t.Helper()
@@ -26,9 +25,6 @@ func TestLoopEachLeftoverHasItsWeight(t *testing.T) {
 			t.Fatal(err)
 		}
 		return string(data)
-	}
-	if err := os.WriteFile(filepath.Join(gh.state, loopGhBody), []byte("It should not be needed.\n"), 0o644); err != nil {
-		t.Fatal(err)
 	}
 
 	entry := loopNote(t, a, "End a session after 30 minutes", "--kind", "decision")
@@ -50,24 +46,20 @@ func TestLoopEachLeftoverHasItsWeight(t *testing.T) {
 	if want := `+ ` + inFile + ` is a detail in docs/decisions.details.md:5, under "End a session after 30 minutes"`; !strings.Contains(r.Stdout, want) {
 		t.Errorf("a detail in a file says\n%s\nwant\n%s", r.Stdout, want)
 	}
-	// The larger item in the tracker is found by looking, and named by its address.
-	look := a.Run("sort", inTracker).OK().Stdout
-	if !strings.Contains(look, "https://github.com/example/repo/issues/900") {
-		t.Errorf("the look at an item shows no similar entry:\n%s", look)
+	// In a tracker the agent adds the line itself, and records where.
+	line := func(title string) string { return "- " + loopDay(w) + " · " + title + ". " + loopWhy + "\n" }
+	if out := a.Run("sort", inTracker, "--under", loopIssue).OK().Stdout; !strings.Contains(out, inTracker+" is a detail of: "+loopIssue+"\n") || !strings.Contains(out, line("The login error after a day says token")) {
+		t.Errorf("a detail for a tracker says\n%s", out)
 	}
-	a.Run("sort", inTracker, "--under", "https://github.com/example/repo/issues/900").OK()
+	a.Run("sort", inTracker, "--placed", loopIssue, "--detail").OK()
 	a.Run("sort", status, "--drop").OK()
 
 	// Whoever opens the larger item finds the detail, or the way to it.
 	if doc := read(filepath.Join(a.Dir, "docs", "decisions.md")); !strings.Contains(doc, "  Details: [decisions.details.md](decisions.details.md)\n") {
 		t.Errorf("the decision does not lead to its details:\n%s", doc)
 	}
-	line := func(title string) string { return "- " + loopDay(w) + " · " + title + ". " + loopWhy + "\n" }
 	if got := read(filepath.Join(a.Dir, "docs", "decisions.details.md")); !strings.Contains(got, "## End a session after 30 minutes\n\n"+line("The audit counts from the last click")) {
 		t.Errorf("the file of details:\n%s", got)
-	}
-	if got, want := read(filepath.Join(gh.state, loopGhBody)), "It should not be needed.\n\n## Details\n\n"+line("The login error after a day says token"); got != want {
-		t.Errorf("the description of the issue:\n%s\nwant:\n%s", got, want)
 	}
 
 	// The next brief lists none of the four, and what was dropped comes back when asked for.
@@ -88,12 +80,7 @@ func TestLoopEachLeftoverHasItsWeight(t *testing.T) {
 func TestLoopOnePurposeOnePlace(t *testing.T) {
 	w := bintest.NewWorld(t, bintest.Local)
 	a := w.ClaudeCode("sess-a")
-	gh := loopGhFor(t, a)
 	loopOn(t, a, "")
-	body := filepath.Join(gh.state, loopGhBody)
-	if err := os.WriteFile(body, []byte("It should not be needed.\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
 	same := loopNote(t, a, "Keep people signed in")
 	part := loopNote(t, a, "Refresh the token in the background", "--kind", "task")
 	inFile := loopNote(t, a, "Tokens live in the cookie", "--kind", "decision")
@@ -104,37 +91,26 @@ func TestLoopOnePurposeOnePlace(t *testing.T) {
 		}
 	}
 
-	a.Run("sort", same, "--under", "900").OK()
-	out := a.Run("sort", part, "--send", "--owner", "ana", "--done-when", "it lasts a week", "--part-of", "900").OK().Stdout
-	if !strings.Contains(out, "#900 names it now, in https://github.com/example/repo/issues/900#details") {
-		t.Errorf("the send of a part says\n%s", out)
+	if out := a.Run("sort", same, "--under", "12").OK().Stdout; !strings.Contains(out, same+" is a detail of: ") || !strings.Contains(out, "Keep people signed in. "+loopWhy) {
+		t.Errorf("a detail of an issue says\n%s", out)
 	}
-	got, err := os.ReadFile(body)
-	if err != nil {
-		t.Fatal(err)
+	a.Run("sort", same, "--placed", loopIssue, "--detail").OK()
+	out := a.Run("sort", part, "--send", "--owner", "ana", "--done-when", "it lasts a week", "--part-of", loopIssue).OK().Stdout
+	if !strings.Contains(out, loopIssue) || !strings.Contains(out, "part of") {
+		t.Errorf("the send of a part does not name the larger issue:\n%s", out)
 	}
-	day := loopDay(w)
-	// The stand-in numbers an issue by the call that made it.
-	var made string
-	for _, c := range gh.calls() {
-		if c.URL != "" {
-			made = c.URL
-			if text := c.Stdin; !strings.Contains(text, `\n\nPart of #900\n`) {
-				t.Errorf("the new issue does not name the larger one:\n%s", text)
-			}
-		}
-	}
-	if want := "It should not be needed.\n\n## Details\n\n- " + day + " · Keep people signed in. " + loopWhy + "\n- " + day + " · Part: Refresh the token in the background (" + made + ")\n"; string(got) != want {
-		t.Errorf("the larger issue:\n%s\nwant:\n%s", got, want)
+	out = a.Run("sort", part, "--placed", "https://github.com/example/repo/issues/13", "--part-of", loopIssue).OK().Stdout
+	if want := "Part: Refresh the token in the background (https://github.com/example/repo/issues/13)"; !strings.Contains(out, want) {
+		t.Errorf("the agent is not told the line for the larger issue, %q:\n%s", want, out)
 	}
 
 	// Between two homes: a decision in a file that is part of an issue.
-	a.Run("sort", inFile, "--send", "--owner", "ana", "--part-of", "https://github.com/example/repo/issues/900").OK()
+	out = a.Run("sort", inFile, "--send", "--owner", "ana", "--part-of", loopIssue).OK().Stdout
 	doc, err := os.ReadFile(filepath.Join(a.Dir, "docs", "decisions.md"))
-	if err != nil || !strings.Contains(string(doc), "  Part of https://github.com/example/repo/issues/900\n") {
+	if err != nil || !strings.Contains(string(doc), "  Part of "+loopIssue+"\n") {
 		t.Errorf("the decision (%v):\n%s", err, doc)
 	}
-	if got, _ = os.ReadFile(body); !strings.Contains(string(got), "Part: Tokens live in the cookie (docs/decisions.md:3)\n") {
-		t.Errorf("the larger issue:\n%s", got)
+	if !strings.Contains(out, "Part: Tokens live in the cookie (docs/decisions.md:3)") {
+		t.Errorf("the agent is not told the line for the larger issue:\n%s", out)
 	}
 }

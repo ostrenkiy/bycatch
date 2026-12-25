@@ -13,7 +13,6 @@ import (
 	"github.com/ostrenkiy/bycatch/internal/advise"
 	"github.com/ostrenkiy/bycatch/internal/api"
 	"github.com/ostrenkiy/bycatch/internal/brand"
-	"github.com/ostrenkiy/bycatch/internal/home"
 	"github.com/ostrenkiy/bycatch/internal/home/run"
 	"github.com/ostrenkiy/bycatch/internal/homes"
 	"github.com/ostrenkiy/bycatch/internal/project"
@@ -124,7 +123,7 @@ func initHomes(c *Context, cfg *project.Config, choices []rules.Choice) (_ []rul
 	if len(without) == 0 {
 		return choices, nil, advise.Report{}, nil
 	}
-	report := advise.Look(c.Dir, advise.Seen{Remotes: project.GitRemotes(c.Dir), Has: c.app.has}, without)
+	report := advise.Look(c.Dir, project.GitRemotes(c.Dir), without)
 	open := initOpen(r, choices)
 	if len(open) > 0 && !c.JSON && cfg.Meta.Kind == api.KindPerson && c.app.interactive() {
 		in := newInitLines(c.Context(), c.Stdin)
@@ -206,7 +205,7 @@ func initAskHint(c *Context, opts setup.Options) []string {
 		brand.Cmd("init", "--ask-first", strings.Join(rules.Topics[0].Kinds, ",")))}
 }
 
-// has reports whether a program that a home works through is on PATH.
+// has reports whether a program is on PATH.
 func (a *App) has(program string) bool {
 	if a.Has != nil {
 		return a.Has(program)
@@ -518,28 +517,6 @@ func initHomesText(h *api.InitHomes) string {
 	b.WriteString("  Something else: " + h.Choose + ", or --tasks HOME for tasks and ideas and --decisions HOME\n" +
 		"  for decisions and facts. " + rules.HomeWords() + "\n")
 	return b.String()
-}
-
-// initReady says what a person has to do before the homes that were chosen can take items, as
-// far as that can be told without starting anything.
-func initReady(c *Context, choices []rules.Choice) []string {
-	var out []string
-	for _, h := range homes.All() {
-		if h.Adapter == nil || h.Adapter.Ready == nil {
-			continue
-		}
-		var kinds []string
-		for _, choice := range choices {
-			if choice.Home == h.Adapter.Key {
-				kinds = append(kinds, choice.Kind)
-			}
-		}
-		if len(kinds) > 0 {
-			m := home.Machine{Hosts: homes.Hosts(project.GitRemotes(c.Dir)), Has: c.app.has, RulesFile: brand.RulesFile()}
-			out = append(out, h.Adapter.Ready(m, h.Name+" was chosen for "+strings.Join(kinds, ", "))...)
-		}
-	}
-	return out
 }
 
 // initRecordOnly reports whether a run only records where things go: the repository is set

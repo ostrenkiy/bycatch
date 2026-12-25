@@ -143,7 +143,11 @@ func TestEveryFlagAppearsInHelp(t *testing.T) {
 		t.Run(cmd.Name, func(t *testing.T) {
 			help := commandHelp(cmd)
 			var names []string
-			flagSet(cmd).VisitAll(func(f *pflag.Flag) { names = append(names, f.Name) })
+			flagSet(cmd).VisitAll(func(f *pflag.Flag) {
+				if !f.Hidden { // one that is gone and says so
+					names = append(names, f.Name)
+				}
+			})
 			sort.Strings(names)
 			for _, name := range names {
 				// --dup must not be satisfied by --dup-of, nor --label by --no-label.
