@@ -54,7 +54,7 @@ is = "work someone should do"
 home = "undecided"
 needs = ["done-when"]
 lifetime = "until done or dropped"
-{samples}
+
 [kinds.question]
 is = "something only a person can settle"
 home = "buffer"

@@ -178,7 +178,7 @@ func initInstall(c *Context, opts setup.Options, choices []rules.Choice, join, t
 			return err
 		}
 		res.Homes = initHomesResult(c, choices, report)
-		res.Next = append(append(res.Next, initReady(c, choices)...), initAskHint(c, opts)...)
+		res.Next = append(res.Next, initAskHint(c, opts)...)
 		return initPrint(c, res)
 	}
 	if pre.Server == "" {
@@ -244,7 +244,7 @@ func initInstall(c *Context, opts setup.Options, choices []rules.Choice, join, t
 				project.EnvServer, brand.Cmd("serve", "--inbox")))
 		}
 		res.Homes = initHomesResult(c, choices, report)
-		res.Next = append(append(res.Next, initReady(c, choices)...), initAskHint(c, opts)...)
+		res.Next = append(res.Next, initAskHint(c, opts)...)
 	}
 
 	if err := initPrint(c, res); err != nil {

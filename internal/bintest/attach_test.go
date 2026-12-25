@@ -93,8 +93,8 @@ func TestActorsAreAttached(t *testing.T) {
 		t.Fatalf("the harness created the database (stat: %v)", err)
 	}
 	entries, err := os.ReadDir(w.StoreDir())
-	if err != nil || len(entries) != 1 {
-		t.Fatalf("the directory of the store holds %v (%v), want the record alone", entries, err)
+	if err != nil || len(entries) != 2 || entries[1].Name() != "let-in" {
+		t.Fatalf("the directory of the store holds %v (%v), want the record and whom a person let in", entries, err)
 	}
 
 	// Each of them can use the store, the one whose command creates it and the others.

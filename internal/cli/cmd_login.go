@@ -132,7 +132,7 @@ func runLogin(c *Context) error {
 		return c.PrintJSON(res)
 	}
 	c.Printf("This computer is connected to %s as %q.\n", flat(l.People), flat(l.Name))
-	c.Printf("Repositories with an inbox use the one of your account from now on.\n")
+	c.Printf("Each repository is asked about once on this computer before it uses your account. Your agent asks you, or run `%s` in it.\n", project.LetInCommand())
 	if hasLocalNotes(dataDir) {
 		c.Printf("Notes that were on this computer before are still here. `%s` counts them, and sends them to your account when you say so.\n", brand.Cmd("move"))
 	}

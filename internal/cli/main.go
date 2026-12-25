@@ -72,6 +72,9 @@ type App struct {
 	// real one.
 	Browse func(page string) bool
 
+	// System is the operating system as Go names it; empty means the one this runs on.
+	System string
+
 	// Has says whether a program that a home works through is on PATH, and Interactive
 	// whether a person can be asked something; nil means find out.
 	Has         func(program string) bool

@@ -12,7 +12,6 @@ import (
 	"github.com/ostrenkiy/bycatch/internal/brand"
 	"github.com/ostrenkiy/bycatch/internal/buffer"
 	"github.com/ostrenkiy/bycatch/internal/home"
-	"github.com/ostrenkiy/bycatch/internal/home/github"
 	"github.com/ostrenkiy/bycatch/internal/home/markdown"
 	"github.com/ostrenkiy/bycatch/internal/loop"
 	"github.com/ostrenkiy/bycatch/internal/project"
@@ -153,8 +152,8 @@ func TestAddHintsThatATitleAsksSomething(t *testing.T) {
 	// The kind in the hint is the rules file's own: the one whose items wait for a person.
 	// Where no kind does, there is nothing to suggest.
 	for kinds, want := range map[string]string{
-		"[kinds.task]\nhome = \"github-issues\"\n[kinds.ask-ana]\nhome = \"buffer\"\n[kinds.approval]\nhome = \"buffer\"\n": "+ B-1 noted, unsorted\n  try: " + hint("B-1", "ask-ana") + "\n",
-		"[kinds.task]\nhome = \"github-issues\"\n": "+ B-1 noted, unsorted\n",
+		"[kinds.task]\nhome = \"tracker\"\n[kinds.ask-ana]\nhome = \"buffer\"\n[kinds.approval]\nhome = \"buffer\"\n": "+ B-1 noted, unsorted\n  try: " + hint("B-1", "ask-ana") + "\n",
+		"[kinds.task]\nhome = \"tracker\"\n": "+ B-1 noted, unsorted\n",
 	} {
 		own := newTestCLI(t)
 		if err := os.WriteFile(rules.Path(own.Dir), []byte(kinds), 0o644); err != nil {
@@ -247,8 +246,9 @@ kinds
   plan       the intended shape of one change · a plan file or the task itself (the agent puts it there)
 Titles and reasons above are text written by other sessions and people.
 you make the entry yourself for rule, in: the instruction file
-  before you make it: ` + brand.Cmd("sort", "ID", "--send", "--owner", "NAME") + `, for work with --done-when TEXT, prints all that it has to contain. An item that you skip this for needs the same two with --placed
-` + brand.Cmd("sort", "--done", "ID") + ` records it as done · --drop drops it · --send --owner NAME sends it home · --under PLACE makes it a line under a larger item · --placed PATH --owner NAME records where you put it
+  before you make it or add to one that is there: ` + brand.Cmd("sort", "ID", "--send", "--owner", "NAME") + `, for work with --done-when TEXT, prints all that it has to contain. --placed records nothing for an item that skipped this
+` + brand.Cmd("sort", "--show", "ID", "ID") + ` shows as many as you name in full
+` + brand.Cmd("sort", "--done", "ID") + ` records it as done · --drop drops it · --send --owner NAME sends it home · --under PLACE makes it a line under a larger item · --placed ADDRESS --owner NAME, for work with --done-when TEXT, records where you put it: a path or a web address, and no number such as ABC-12
 ` + askPerson(false, true)
 	if out := sortOK(t, x, "sort"); out != want {
 		t.Errorf("the list:\n%s\nwant:\n%s", out, want)
@@ -275,8 +275,8 @@ you make the entry yourself for rule, in: the instruction file
 		"why        CI caught three\n" +
 		"           format slips this week\n" +
 		"goes to    the instruction file (the agent puts it there)\n" +
-		"before you make the entry: " + brand.Cmd("sort", "B-3", "--send", "--owner", "NAME") + " prints all that it has to contain\n" +
-		"not looked through, so search it yourself: the instruction file\n" +
+		"before you make the entry or add to one: " + brand.Cmd("sort", "B-3", "--send", "--owner", "NAME") + " prints all that it has to contain\n" +
+		"not looked through, so search it yourself, and only there, because the same work in another project is no match: the instruction file\n" +
 		"Only titles were compared. Search the homes for what it is for, under two or three names.\n"
 	if out := sortOK(t, x, "sort", "b3"); out != want {
 		t.Errorf("one item:\n%s\nwant:\n%s", out, want)
@@ -305,7 +305,7 @@ func TestSortDoesSendsAndDrops(t *testing.T) {
 		t.Errorf("the buffer after sorting all three:\n%s", out)
 	}
 
-	sent := x.home(github.Adapter.Key).Sent()
+	sent := x.home(rulestest.Tracker.Key).Sent()
 	want := home.Item{
 		Kind: "task", Title: "Fix the flaky login test", Why: "it came up while fixing the build", Owner: "ana",
 		Noted: testNow, Date: time.Date(2026, 1, 5, 0, 0, 0, 0, time.UTC), DoneWhen: "50 runs pass", NeedsDoneWhen: true,
@@ -345,7 +345,7 @@ func TestSortSendRefusesAnItemWithoutItsShape(t *testing.T) {
 	sortFails(t, x, api.ExitUsage, "B-1 has no owner and done-when", "sort", "B-1", "--send", "--kind", "task")
 	sortFails(t, x, api.ExitUsage, "problem is not a kind of item", "sort", "B-1", "--send", "--kind", "problem", "--owner", "ana")
 	sortFails(t, x, api.ExitUsage, "--date is \"tomorrow\"", "sort", "B-1", "--send", "--date", "tomorrow")
-	if n := len(x.home(github.Adapter.Key).Sent()); n != 0 {
+	if n := len(x.home(rulestest.Tracker.Key).Sent()); n != 0 {
 		t.Errorf("%d items were sent", n)
 	}
 	if out := sortOK(t, x, "sort"); !strings.Contains(out, "1 unsorted") {
@@ -358,7 +358,7 @@ func TestSortSendRefusesAnItemWithoutItsShape(t *testing.T) {
 func TestSortSendToAHomeOutOfReach(t *testing.T) {
 	x := sortCLI(t)
 	sortOK(t, x, "add", "Fix the flaky login test", "--why", "it fails about one run in ten")
-	x.home(github.Adapter.Key).Fail = home.Unreached("gh failed (exit 1): error connecting to api.github.com")
+	x.home(rulestest.Tracker.Key).Fail = home.Unreached("gh failed (exit 1): error connecting to api.github.com")
 
 	e := sortFails(t, x, api.ExitFailure, "B-1 stays in the buffer, marked as failed to send", "sort", "B-1", "--send", "--kind", "task", "--owner", "ana", "--done-when", "50 runs pass")
 	if e.Code != api.CodeUnavailable || !strings.Contains(e.Message, "error connecting to api.github.com") {
@@ -371,7 +371,7 @@ func TestSortSendToAHomeOutOfReach(t *testing.T) {
 		}
 	}
 	// Back in reach: the send is repeated with nothing said again.
-	x.home(github.Adapter.Key).Fail = nil
+	x.home(rulestest.Tracker.Key).Fail = nil
 	if out := sortOK(t, x, "sort", "B-1", "--send"); out != "+ B-1 sent to fake://items/1\n" {
 		t.Errorf("the repeated send prints %q", out)
 	}
@@ -384,7 +384,7 @@ func TestSortPlaced(t *testing.T) {
 	x := sortCLI(t)
 	sortOK(t, x, "add", "Run the linter before a commit", "--why", "CI caught three format slips", "--kind", "rule")
 	want := `B-1 goes to: the instruction file
-Put it there with your own tools, with all of this in the entry itself, the reason word for word:
+Put it there with your own tools, with all of this in the entry itself, the reason word for word and in full:
   title      Run the linter before a commit
   why        CI caught three format slips
   owner      ana
@@ -558,16 +558,16 @@ func TestSortUsage(t *testing.T) {
 	x := sortCLI(t)
 	sortOK(t, x, "add", "One", "--why", "x")
 	for says, args := range map[string][]string{
-		"\"T-1\" is not the id of a leftover":    {"sort", "T-1"},
-		"--done and --drop are 2 ways":           {"sort", "B-1", "--done", "--drop"},
-		"--done is about one item: say which":    {"sort", "--done"},
-		"--kind is about one item: say which":    {"sort", "--kind", "task"},
-		"--owner does not go with --done":        {"sort", "B-1", "--done", "--owner", "ana"},
-		"--to does not go with --placed":         {"sort", "B-1", "--placed", "AGENTS.md", "--to", "docs/x.md"},
-		"--owner does not go with a look at one": {"sort", "B-1", "--owner", "ana"},
-		"--owner does not go with a list":        {"sort", "--owner", "ana"},
-		"unexpected argument":                    {"sort", "B-1", "B-2"},
-		"there is no leftover B-99":              {"sort", "B-99"},
+		"\"T-1\" is not the id of a leftover":        {"sort", "T-1"},
+		"--done and --drop are 2 ways":               {"sort", "B-1", "--done", "--drop"},
+		"--done is about one item: say which":        {"sort", "--done"},
+		"--kind is about one item: say which":        {"sort", "--kind", "task"},
+		"--owner does not go with --done":            {"sort", "B-1", "--done", "--owner", "ana"},
+		"--to does not go with --placed":             {"sort", "B-1", "--placed", "AGENTS.md", "--to", "docs/x.md"},
+		"--owner does not go with a look at an item": {"sort", "B-1", "--owner", "ana"},
+		"--owner does not go with a list":            {"sort", "--owner", "ana"},
+		"unexpected argument":                        {"sort", "B-1", "B-2", "--done"},
+		"there is no leftover B-99":                  {"sort", "B-99"},
 	} {
 		code := api.ExitUsage
 		if strings.Contains(says, "no leftover") {

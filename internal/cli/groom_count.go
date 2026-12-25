@@ -125,6 +125,7 @@ type groomList struct {
 	only       []string
 	changes    []loop.Change
 	undo, note string
+	yes        string // in a list that was kept: the changes that got a yes
 }
 
 // cleanup is the list as a person is asked about it.
@@ -204,6 +205,7 @@ func (g *groomList) take(line string) bool {
 		g.undo, g.note = l.Undo, l.Note
 		return ok
 	case l.Yes != "":
+		g.yes = l.Yes
 		return true
 	case item.Place == "":
 		c := loop.Change{No: item.Change, Title: item.Title, Why: item.Why, Lost: l.Lost, Proof: l.Proof}

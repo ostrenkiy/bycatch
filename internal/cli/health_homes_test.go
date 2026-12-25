@@ -44,27 +44,17 @@ func healthWrite(t *testing.T, x *testCLI, name, text string) {
 var billTold = home.Told{Entry: home.Entry{Title: "Pay the bill", Pointer: "https://example.com/issues/1"},
 	Text: "The bill of the last quarter is due on Monday, says Bo.\n\n**Done when**\n\nthe bill is paid", Updated: time.Date(2026, 1, 2, 0, 0, 0, 0, time.UTC)}
 
-// Issue 22: "On the loop `bycatch health` no longer reports on an empty tracker as if all were well",
-// and "Without being asked it makes no network call, and a test holds that."
-func TestHealthAsksATrackerOnlyWhenAsked(t *testing.T) {
-	x := healthOnLoop(t)
-	x.home("github-issues").Told = []home.Told{billTold}
-	e := sortFails(t, x, api.ExitConflict, "--online", "health")
-	if !strings.Contains(e.Message, "no score") {
-		t.Errorf("without --online: %s", e.Message)
+// Issue 22: "On the loop `bycatch health` no longer reports on an empty tracker as if all were well". A
+// tracker is the agent's to read (issue 208), and what an older version did there is said to be gone.
+func TestHealthReadsNoTracker(t *testing.T) {
+	x := healthOnLoop(t, rules.Choice{Kind: "task", Home: rules.HomeAgent, Value: "GitHub Issues of this repository"})
+	e := sortFails(t, x, api.ExitConflict, "--from", "health")
+	if !strings.Contains(e.Message, "no score") || !strings.Contains(e.Message, "GitHub Issues of this repository") {
+		t.Errorf("the message: %s", e.Message)
 	}
-
-	var rep health.Report
-	oneJSON(t, sortOK(t, x, "health", "--online", "--as-of", "2026-12-24", "--json"), &rep)
-	if rep.Open != 1 || len(rep.Findings) != 1 || rep.Findings[0].Kind != health.KindUntouched {
-		t.Errorf("the tracker is read as %+v", rep)
+	if e := sortFails(t, x, api.ExitUsage, "--from", "health", "--online"); !strings.Contains(e.Message, "--online is gone") {
+		t.Errorf("a schedule of an older version is told: %s", e.Message)
 	}
-}
-
-// The network is reached through the program of a home, and a home is made only once it was asked for.
-func TestHealthMakesNoHomeUnasked(t *testing.T) {
-	x := healthOnLoop(t)
-	sortFails(t, x, api.ExitConflict, "--online", "health")
 	if len(x.Homes) != 0 {
 		t.Errorf("a home was made: %v", x.Homes)
 	}
@@ -97,7 +87,7 @@ func TestHealthGivesNoScoreForWhatItCannotRead(t *testing.T) {
 		"--from": {Kind: "task", Home: rules.HomeAgent, Value: "Linear, team Web"},
 	} {
 		x := healthOnLoop(t, home)
-		if e := sortFails(t, x, api.ExitConflict, says, "health", "--online"); !strings.Contains(e.Message, "Linear, team Web") {
+		if e := sortFails(t, x, api.ExitConflict, says, "health"); !strings.Contains(e.Message, "Linear, team Web") {
 			t.Errorf("the message does not say where the tasks are: %s", e.Message)
 		}
 	}
@@ -112,6 +102,8 @@ func TestHealthOfAListThatIsBrought(t *testing.T) {
 	x := newTestCLI(t)
 	healthWrite(t, x, "l.jsonl", "# from Linear\n"+
 		`{"place":"WEB-1","title":"Pay the bill","text":"The bill of the last quarter is due on Monday, says Bo","done_when":"it is paid","active":true,"updated":"2026-11-01T00:00:00Z"}`+"\n"+
+		`{"place":"WEB-9","title":"Change","merge":true}`+"\n"+
+		`{"place":"WEB-3","title":"Offer a dark theme in the settings of the shop","text":"Two users asked for it this week, and the colours are in one file","type":"Idea","updated":"2026-12-20"}`+"\n"+
 		`{"place":"WEB-2","title":"Improve performance","kind":"idea","result":"","to":"","why":""}`+"\n")
 	var rep health.Report
 	oneJSON(t, sortOK(t, x, "health", "--from", "l.jsonl", "--as-of", "2026-12-24", "--json"), &rep)
@@ -132,7 +124,7 @@ func TestHealthOfAListThatIsBrought(t *testing.T) {
 	}
 	sortFails2("line 2 has the place of an earlier line", "health", "--from", "twice.jsonl")
 	sortFails2("no place or no title", "health", "--from", "bare.jsonl")
-	sortFails2("does not go with", "health", "--from", "l.jsonl", "--online")
+	sortFails2("does not go with", "health", "--from", "l.jsonl", "--store", "beads")
 }
 
 // Every entry in a file of its own, which is what a new project gets (issue 14).

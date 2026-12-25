@@ -141,10 +141,14 @@ func LoopAgentsBlock() string {
 }
 
 // rulesText is the Codex rule file: one rule per everyday command, which lets that
-// command run without a prompt and outside the sandbox, and nothing for any other.
-func rulesText() string {
+// command run without a prompt and outside the sandbox, and nothing for any other. On the loop
+// the forms of sort that send nothing are among them (sortWays).
+func rulesText(loop bool) string {
 	d := baseData()
 	d.Commands = everydayCommands
+	if loop {
+		d.SortWays = append([]string{"--help"}, sortWays...)
+	}
 	return render("codex.rules.tmpl", d)
 }
 

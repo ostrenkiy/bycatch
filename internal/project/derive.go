@@ -29,10 +29,10 @@ import (
 //
 // The address lies in .git/config. A clone does not bring that file along, but an archive or
 // a shared folder can, with somebody else's address in it. So a name made from the address is
-// not proof: the first repository on this computer that has it goes in, by the word the
-// person gave for the whole computer, and while that one is there, another one is asked about
-// (Copy). What stays open is a computer that has never had a repository of that address, with
-// a server that knows it.
+// not proof. Without a server the first repository on this computer that has it goes in, by the
+// word the person gave for the whole computer: its inbox is empty then. After that another one is
+// asked about, also when the first is gone (Copy). With a server the inbox of that name can hold notes from
+// other computers, so there each repository takes a person's word (allowOnServer).
 
 // derived is the inbox of a repository that says nothing about it itself.
 type derived struct {
@@ -71,7 +71,7 @@ func findDerived(dataDir, dir string, loc *Location, found error) (*derived, err
 	if address := repoAddress(dir); address != "" {
 		d.name = slug(path.Base(address)) + "-" + digest(address)
 		if !trusted(dataDir, dir, d.name) {
-			d.copyOf, err = livingOther(dataDir, d.name, root)
+			d.copyOf, err = otherOn(dataDir, d.name, root)
 		}
 		return d, err
 	}
@@ -106,19 +106,27 @@ func nameOnRecord(dataDir, root string) string {
 	return ""
 }
 
-// livingOther returns the path of another repository that is attached to a project and still
-// there, or "".
-func livingOther(dataDir, name, root string) (string, error) {
-	roots, err := Attached(dataDir, name)
-	if err != nil || onRecord(roots, root) {
+// otherOn returns the path of another repository that has the inbox of a project, or "". It counts
+// when it is gone or was taken out as well: a new clone in its place cannot be told from a made-up
+// address, and the notes are still there. The path can be this repository's own, where the other
+// one was at it before.
+func otherOn(dataDir, name, root string) (string, error) {
+	if in, err := IsAttached(dataDir, name, root); err != nil || in {
 		return "", err
 	}
-	for _, r := range roots {
-		if _, err := os.Lstat(r); errors.Is(err, fs.ErrNotExist) {
-			continue
-		}
-		if in, err := IsAttached(dataDir, name, r); err != nil || in {
-			return r, err
+	roots, err := Attached(dataDir, name)
+	switch {
+	case err != nil:
+		return "", err
+	case onRecord(roots, root):
+		return root, nil
+	case len(roots) > 0:
+		return roots[len(roots)-1], nil
+	}
+	all := keptNames(dataDir)
+	for i := len(all) - 1; i >= 0; i-- {
+		if all[i].name == name {
+			return all[i].root, nil
 		}
 	}
 	return "", nil
@@ -156,12 +164,30 @@ func NameApart(dataDir, dir string) (name string, err error) {
 	return nameByPath(dataDir, root, filepath.Dir(at))
 }
 
-func (cfg *Config) allowDerived() error {
-	if cfg.Copy == "" {
-		return nil
+func (cfg *Config) allowDerived(look bool) error {
+	root, err := cfg.Repository()
+	if err == nil {
+		err = refuseTakenOut(cfg.DataDir, root)
 	}
-	return api.Errorf(api.CodeRefused, "this repository has the address of the one in %s, which has the inbox %s, and nobody has said that they belong together", showPath(Place(cfg.Copy)), cfg.Project).
-		Hint("if this is another copy of it, a person lets it in, once: `%s` in %s", LetInCommand(), showPath(cfg.Root)).
+	switch {
+	case err != nil:
+		return err
+	case cfg.Copy != "":
+		return cfg.refuseCopy(root)
+	case cfg.Server != "":
+		return cfg.allowOnServer(cfg.Root, root, look)
+	}
+	return nil
+}
+
+func (cfg *Config) refuseCopy(root string) error {
+	if sameRoot(cfg.Copy, root) {
+		return api.Errorf(api.CodeRefused, "another repository was at this place before, with the same address and the inbox %s, and nobody has said that this one belongs to it", cfg.Project).
+			Hint("if it is a new copy of that one, a person lets it in, once: `%s` in %s. An agent asks them now, and runs it after their yes", LetInCommand(), showPath(cfg.Root)).
+			Hint("`%s --apart` there gives it an inbox of its own instead", LetInCommand())
+	}
+	return api.Errorf(api.CodeRefused, "this repository has the address of another one, in %s, which has the inbox %s, and nobody has said that they belong together", showPath(Place(cfg.Copy)), cfg.Project).
+		Hint("if this is another copy of it, a person lets it in, once: `%s` in %s. An agent asks them now, and runs it after their yes", LetInCommand(), showPath(cfg.Root)).
 		Hint("`%s --apart` there gives it an inbox of its own instead", LetInCommand())
 }
 
