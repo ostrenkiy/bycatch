@@ -27,14 +27,14 @@ func TestAnAgentClosesWhatIsSolvedWithAProof(t *testing.T) {
 		return e.ID
 	}
 	id := prepared()
-	for _, proof := range []string{"", "it works now", "fixed in 1234567", "see missing.go", "I looked at #12"} {
+	for _, proof := range []string{"", "it works now", "fixed in 123456", "it was effaced", "see missing.go", "I looked at #12"} {
 		_, err := w.agent().Solved(ctx, id, proof)
 		fails(t, err, api.CodeUsage, "names nothing that somebody can look at", "--proof")
 	}
 	_, err := w.agent().Done(ctx, id)
 	fails(t, err, api.CodeRefused, "waits for a person's yes", "--proof")
 
-	for _, proof := range []string{"fixed in 3e9716e.", "the check in export.go:12", "https://example.com/pull/3"} {
+	for _, proof := range []string{"fixed in 3e9716e.", "fixed in 8487924", "the check in export.go:12", "https://example.com/pull/3"} {
 		r, err := w.agent().Solved(ctx, id, proof)
 		if err != nil || r.Item.Outcome != buffer.Done || Proof(r.Item) != proof || r.Next == "" {
 			t.Errorf("%s: %+v, %v", proof, r, err)

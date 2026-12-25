@@ -28,7 +28,7 @@ const solved = "solved: "
 // maxProof is how long a proof can be.
 const maxProof = 300
 
-// aCommit looks like the id of a commit. A plain number is none.
+// aCommit looks like the id of a commit. Some short ones are digits only: in a trial one of 36 was.
 var aCommit = regexp.MustCompile(`^[0-9a-f]{7,40}$`)
 
 // Solved closes an item that is solved already. proof names a commit, a file of the repository or a
@@ -77,7 +77,7 @@ func (l *Loop) canBeLookedAt(proof string) bool {
 		if strings.HasPrefix(word, "https://") || strings.HasPrefix(word, "http://") {
 			return true
 		}
-		if aCommit.MatchString(word) && strings.ContainsAny(word, "0123456789") && (len(word) == 40 || strings.ContainsAny(word, "abcdef")) {
+		if aCommit.MatchString(word) && strings.ContainsAny(word, "0123456789") {
 			return true
 		}
 		file, ok := l.repositoryFile(word)
