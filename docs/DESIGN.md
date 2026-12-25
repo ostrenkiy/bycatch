@@ -2138,6 +2138,9 @@ no. `--ask` does the same for one item, whatever the file says.
   whatever else would end the waiting: `--done`, `--drop`, `--placed`, `--under`, another kind. An agent
   names the items and cannot say `all`, because another session may have prepared one since the person
   saw the list. A person at a terminal needs no name, and their own `--send` is their yes.
+- **The command follows what the person agreed to, not the word they used.** `--yes` files and `--no`
+  drops. Where the agent advised to drop a note and the person said "yes", the agent passes on `--no`.
+  Every text that tells an agent how to pass a word on says so.
 - **The yes is to the item as it stands**: its kind, owner, done-when, doc and larger item. An agent that
   changes one of them has prepared something else, and the item waits again.
 - **The yes outlives a send that fails.** The item is then unsorted, marked with who approved it, and the

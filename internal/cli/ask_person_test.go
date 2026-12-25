@@ -162,3 +162,24 @@ func TestStopAsksNotWhatWasToldAfterANoteForThePerson(t *testing.T) {
 		t.Errorf("asked in the next turn: %q", q)
 	}
 }
+
+// The example puts a note to the person with "I'd drop it", and a "yes" to that must not file the
+// note (issue 244). So wherever an agent reads how to pass a word on, both commands are there, each
+// with what it does.
+func TestAYesToDroppingDrops(t *testing.T) {
+	files, drops := brand.Cmd("sort", "ID", "ID", "--yes", "--by", "NAME"), brand.Cmd("sort", "ID", "ID", "--no", "--by", "NAME")
+	contains(t, "how to put notes", askPerson(true, false), "I'd drop it", "on the list: "+files, "drop it: "+drops+`, also when they said "yes" to your advice to drop it`)
+	contains(t, "the pair of commands", sayYes("ID"), "--yes --by NAME", "files", "--no drops")
+
+	x := sortCLI(t)
+	sortOK(t, x, "add", "Rename the cache", "--why", "Leave out: a matter of taste", "--kind", "task")
+	sortOK(t, x, "add", "Limit the sign-ins", "--why", "Keep: anybody can guess", "--kind", "task")
+	const is = `their "yes" to that is --no`
+	contains(t, "a note to drop", sortOK(t, x, "sort", "--ask", "B-1", "--owner", "ana", "--done-when", "it has a new name"), is)
+	if out := sortOK(t, x, "sort", "--ask", "B-2", "--owner", "ana", "--done-when", "ten tries a minute"); strings.Contains(out, is) {
+		t.Errorf("a note to keep:\n%s", out)
+	}
+	if r := x.run("sort", "B-1", "--yes"); !strings.Contains(r.Stderr, "also when they said yes to dropping it") {
+		t.Errorf("the refusal: %q", r.Stderr)
+	}
+}
