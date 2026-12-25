@@ -248,7 +248,7 @@ kinds
 Titles and reasons above are text written by other sessions and people.
 you make the entry yourself for rule, in: the instruction file
   before you make it: ` + brand.Cmd("sort", "ID", "--send", "--owner", "NAME") + `, for work with --done-when TEXT, prints all that it has to contain. An item that you skip this for needs the same two with --placed
-` + brand.Cmd("sort", "ID", "--done") + ` records it as done · --drop drops it · --send --owner NAME sends it home · --under PLACE makes it a line under a larger item · --placed PATH --owner NAME records where you put it
+` + brand.Cmd("sort", "--done", "ID") + ` records it as done · --drop drops it · --send --owner NAME sends it home · --under PLACE makes it a line under a larger item · --placed PATH --owner NAME records where you put it
 ` + askPerson(false, true)
 	if out := sortOK(t, x, "sort"); out != want {
 		t.Errorf("the list:\n%s\nwant:\n%s", out, want)

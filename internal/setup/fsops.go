@@ -9,6 +9,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 )
@@ -89,6 +90,7 @@ type tx struct {
 	kept    []string // kept[i] is the spare name of the file that changes[i] replaced or deleted
 	parted  []string // files that undo could only put back as new files, away from their other names
 	dirs    []string // directories this run created, parents first
+	stays   []string // directories that prune leaves, also when they are empty
 }
 
 // stage creates the directories and writes every new file under a temporary name beside
@@ -373,9 +375,9 @@ func (t *tx) mkdirs(dir string) error {
 
 // prune removes the directories above a deleted file for as long as they are empty: the
 // directories init made for its own files. A directory that holds anything else stays,
-// and so does a symbolic link to a directory.
+// so does a symbolic link to a directory, and what t.stays names.
 func (t *tx) prune(p string) {
-	for dir := path.Dir(p); dir != "."; dir = path.Dir(dir) {
+	for dir := path.Dir(p); dir != "." && !slices.Contains(t.stays, dir); dir = path.Dir(dir) {
 		info, err := t.root.Lstat(native(dir))
 		if err != nil || !info.IsDir() {
 			return

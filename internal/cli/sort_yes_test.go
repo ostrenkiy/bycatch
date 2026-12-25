@@ -45,7 +45,7 @@ func TestSortYesAndNo(t *testing.T) {
 	for _, title := range []string{"One", "Two", "Three", "Four"} {
 		sortOK(t, x, "add", title, "--why", "because")
 	}
-	contains(t, "the end of the turn", sortEndTurn(t, x), "A person is asked first here (task): --send only prepares", brand.Cmd("sort", "ID", "ID", "--yes", "--by", "NAME"))
+	contains(t, "the end of the turn", sortEndTurn(t, x), "A person is asked first here (task): for these, write "+brand.Cmd("sort", "--ask", "ID")+" in place", brand.Cmd("sort", "ID", "ID", "--yes", "--by", "NAME"))
 	for _, id := range []string{"B-1", "B-2", "B-3"} {
 		contains(t, "the send", sortOK(t, x, "sort", id, "--send", "--kind", "task", "--owner", "ana", "--done-when", "it runs"),
 			id+" is prepared and waits for a person's yes; nothing was sent", "--yes --by NAME")
@@ -150,4 +150,20 @@ func TestInitAsksWhetherToAskFirst(t *testing.T) {
 			t.Errorf("%q: exit %d, asks first about %v, want %q\n%s", typed, r.Code, got.AsksFirst(), want, r.Stderr)
 		}
 	}
+}
+
+// A harness is told to allow `sort --show`, --ask, --done and --drop by how the command begins, so
+// nothing that begins like that may send an item.
+func TestSortThatNeedsNoPromptSendsNothing(t *testing.T) {
+	x := askCLI(t)
+	sortOK(t, x, "add", "One", "--why", "because")
+	contains(t, "the item", sortOK(t, x, "sort", "--show", "B-1"), "One", "because")
+	for _, way := range []string{"--show", "--ask", "--done", "--drop"} {
+		for _, send := range [][]string{{"--send"}, {"--under", "docs/a.md"}, {"--placed", "docs/a.md"}, {"--yes"}, {"--answer", "yes"}} {
+			sortFails(t, x, api.ExitUsage, "2 ways for an item to leave", append([]string{"sort", way, "B-1"}, send...)...)
+			sortFails(t, x, api.ExitUsage, "2 ways for an item to leave", append([]string{"sort", way, "B-1", way + "=false"}, send...)...)
+		}
+	}
+	sortFails(t, x, api.ExitUsage, "--kind does not go with --show", "sort", "--show", "B-1", "--kind", "task")
+	contains(t, "the item", sortOK(t, x, "sort", "B-1"), "unsorted")
 }

@@ -556,7 +556,7 @@ func TestEverydayCommands(t *testing.T) {
 	// sort, the loop's own command: `sort --send` can put an item on GitHub, and what
 	// leaves the machine unasked is the person's call too (the owner, 2026-12-22).
 	// And where the notes of a computer go is for a person to say: login, logout and move.
-	sameList(t, "commands without an allow rule", others, []string{"init", "setup", "lookback", "login", "logout", "move", "serve", "digest", "export", "hook", "version", "health", "sort"})
+	sameList(t, "commands without an allow rule", others, []string{"setup", "init", "lookback", "login", "logout", "move", "serve", "digest", "export", "hook", "version", "health", "sort"})
 
 	// Claude Code: Bash(<name> <command> *), one per command, in that order.
 	var rules []string
@@ -594,13 +594,17 @@ func TestEverydayCommands(t *testing.T) {
 			asks++
 			continue
 		}
-		// The plugin's setup skill is there to run init, and allows it for that turn itself.
-		if mention.Source == MentionSetupSkill && mention.Command == "init" && strings.Contains(SetupSkillText(), "\nallowed-tools: Bash(bycatch init *)\n") {
+		// The plugin's setup skill is there to run setup, and allows it for that turn itself. What it
+		// only tells of is init and the other uses of setup.
+		if mention.Source == MentionSetupSkill && (mention.Command == "init" || mention.Command == "setup") {
 			continue
 		}
 		if mention.Source != MentionHooks && mention.Command != "" && !everyday[mention.Command] {
 			t.Errorf("%s names `%s`, which is not pre-allowed", mention.Source, mention.Line)
 		}
+	}
+	if want := "\nallowed-tools: Bash(bycatch setup), Bash(bycatch setup --tasks *), Bash(bycatch setup --decisions *)\n"; !strings.Contains(SetupSkillText(), want) {
+		t.Errorf("the plugin's setup skill does not allow what it runs: %s", want)
 	}
 	if asks == 0 {
 		t.Error("the skill of the loop does not name sort; the exception above has nothing to except")

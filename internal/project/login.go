@@ -130,9 +130,10 @@ func RemoveLogin(dataDir string) error {
 
 // login is the connection that holds for a project. The environment comes before it, and a
 // variable that is set to nothing switches it off. It is for the inbox alone: a project without
-// a rules file has the tracker, which stays on this computer.
+// a rules file has the tracker, which stays on this computer; one that this computer was set up
+// for as a whole has the inbox (derive.go).
 func (cfg *Config) login(env Env) error {
-	if _, set := env[EnvServer]; set || cfg.DataDir == "" || !hasInbox(cfg.Root) {
+	if _, set := env[EnvServer]; set || cfg.DataDir == "" || !cfg.Derived && !hasInbox(cfg.Root) {
 		return nil
 	}
 	l, err := ReadLogin(cfg.DataDir)

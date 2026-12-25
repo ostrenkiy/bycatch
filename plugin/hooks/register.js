@@ -217,7 +217,7 @@ function goThrough($) {
     .catch(() => $.ui.toast('Claude did not get it. Ask in the chat: what waits for me?'))
 }
 
-const doNow = ($, it) => ask($, it, 'Do ' + it.id + ' now. `bycatch sort ' + it.id + '` shows it. When it is done: `bycatch sort ' + it.id + ' --done`.', 'Pressed "Do now" for this note in the Bycatch panel')
+const doNow = ($, it) => ask($, it, 'Do ' + it.id + ' now. `bycatch sort --show ' + it.id + '` shows it. When it is done: `bycatch sort --done ' + it.id + '`.', 'Pressed "Do now" for this note in the Bycatch panel')
 
 // ---- drawing ----
 

@@ -219,11 +219,11 @@ func convCommands(t testing.TB, a *bintest.Actor) []string {
 	if len(names) == 0 {
 		t.Fatalf("the root help lists no command:\n%s", root)
 	}
-	// The one that is left off the full screen: the texts that ask for it name it.
-	if slices.Contains(names, "setup") {
-		t.Errorf("the root help lists setup")
+	// The one that is left off the full screen, because everybody tries it as a flag.
+	if slices.Contains(names, "version") {
+		t.Errorf("the root help lists version")
 	}
-	return append(names, "setup")
+	return append(names, "version")
 }
 
 // convHelpNames reports whether a help text names a flag, as a whole word.
@@ -896,7 +896,7 @@ type convRow struct {
 // convElsewhere are the commands whose runs are not in the table below: each has a test
 // of its own, because a server does not end by itself and a hook never fails.
 var convElsewhere = map[string]string{
-	"setup": "TestAttachIsAskedWithAServerToo",
+	"setup": "TestSetupOnACleanComputer",
 	"serve": "TestConvServeSaysWhereItListens",
 	"hook":  "TestConvHookNeverFailsAndTakesJSON",
 	// The buffer it sorts is on the caller's machine and never behind a server, so its
