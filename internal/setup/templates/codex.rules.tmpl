@@ -1,8 +1,11 @@
 # Lets Codex run the everyday {{.Name}} commands, one rule each, without a prompt and outside its sandbox,
 # which can neither write the store in the user data directory nor reach a server on localhost.
-# Every other {{.Name}} command still asks. `{{.Name}} init --no-allow` leaves this file out.
+# Every other {{.Name}} command still asks. `{{.Name}} {{if .Computer}}setup{{else}}init{{end}} --no-allow` leaves this file out.
 {{range .Commands -}}
 prefix_rule(pattern=["{{$.Name}}", "{{.}}"], decision="allow")
+{{end -}}
+{{range .SortWays -}}
+prefix_rule(pattern=["{{$.Name}}", "sort", "{{.}}"], decision="allow")
 {{end -}}
 # The rules are for the command called by its name. The line below keeps Codex from applying them as
 # well to any file named {{.Name}} that is called by a path, such as one a session wrote into the workspace.

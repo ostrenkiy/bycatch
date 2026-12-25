@@ -63,7 +63,7 @@ where things are kept
 1. Take what was asked for: a document, a topic, or everything. Read all of it, with your own tools.
    An earlier proposal can still wait for an answer: {cmd} sort lists it. Then show its message
    as it is, pass the answer on with {cmd} sort ID --answer TEXT --owner NAME, go on with step 7
-   and the list it names, and end with {cmd} sort ID --done. Where
+   and the list it names, and end with {cmd} sort --done ID. Where
    {name} can read the tasks, {cmd} health names old, vague and repeated ones: places to look
    first, and no verdicts.
 2. Then look for what changed around the project: a plan put off, a user gone, a part replaced. One
