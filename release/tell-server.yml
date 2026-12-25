@@ -3,8 +3,10 @@
 # This file belongs into .github/workflows of the repository where tq is published
 # (ostrenkiy/homebrew-tap), because an update counts from the moment its entry is there. It needs
 # an environment named "server", open to the branch main only, with
-#   the secret    TQ_UPDATE_KEY     the content of /etc/tq/update-key on the server
-#   the variable  TQ_UPDATE_SERVER  such as https://inbox.example.com
+#   the secret  TQ_UPDATE_KEY     the content of /etc/tq/update-key on the server
+#   the secret  TQ_UPDATE_SERVER  such as https://inbox.example.com
+# The address is a secret too: in a public repository everybody can read the log of a run, and
+# GitHub prints what a step gets as a variable there.
 # The key can say "update yourself" and nothing else (docs/shared-inbox.md, "Updates by themselves").
 name: tell the server
 
@@ -28,7 +30,7 @@ jobs:
       - name: Ask for the update until the server runs it
         env:
           KEY: ${{ secrets.TQ_UPDATE_KEY }}
-          SERVER: ${{ vars.TQ_UPDATE_SERVER }}
+          SERVER: ${{ secrets.TQ_UPDATE_SERVER }}
         run: |
           want=v$(curl -fsSL --retry 3 "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$GITHUB_SHA/Formula/tq.rb" |
             sed -n 's/^ *version "\([0-9.]*\)"$/\1/p')
