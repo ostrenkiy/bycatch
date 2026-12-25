@@ -33,7 +33,6 @@ The code is in [look.go](../internal/cli/look.go).
 | Link preview, 1200 × 630 | `link-preview.png` |
 | Top of a README | `header.webp`, a loop of 9 seconds |
 
-Everything is drawn by one file, [source/net.js](source/net.js): `first-page.html` is a draft of the website (open it
-in a browser), `film.js` films `film.html` and `header.html`, and `pictures.js` makes the still pictures, posters
-included. Each says at its top how to run it. The typefaces, Schibsted Grotesk and JetBrains Mono, come from
-Google Fonts.
+Everything is drawn by one file, [site/net.js](../site/net.js), which the [website](../site/README.md) uses too:
+`source/film.js` films `film.html` and `header.html`, and `source/pictures.js` makes the still pictures, posters included. Each
+says at its top how to run it. The typefaces are Schibsted Grotesk and JetBrains Mono.

@@ -1,4 +1,4 @@
-<!DOCTYPE html><meta charset=utf-8><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;800&family=JetBrains+Mono:wght@500&display=swap"><style>body{margin:0;background:#000}</style><canvas id=c width=1920 height=1080></canvas><script src="net.js"></script><script>
+<!DOCTYPE html><meta charset=utf-8><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;800&family=JetBrains+Mono:wght@500&display=swap"><style>body{margin:0;background:#000}</style><canvas id=c width=1920 height=1080></canvas><script src="../../site/net.js"></script><script>
 const W=1920,H=1080,g=c.getContext('2d',{alpha:false}),I=Net.ink,D=78,END=22.5;
 const cl=(x,a=0,b=1)=>Math.max(a,Math.min(b,x)),io=x=>{x=cl(x);return x*x*x*(x*(x*6-15)+10)},out=x=>1-Math.pow(1-cl(x),4),span=(t,a,b,f=.45)=>Math.min(io((t-a)/f),io((b-t)/f));
 const net=new Net(W+400,H+300,D,{offX:-200,offY:1500,swell:1}),back=new Net(W,H,50,{cord:.09,swell:1.5,offY:1400});
