@@ -42,6 +42,10 @@ makes, or a cloud session does not see them.
 everything there: the inbox and the old tracker. Each person and each cloud environment gets a key of
 its own. Then you can take one back, and `bycatch sort B-7` says whose key a note came with.
 
+**A repository gets in once you say so, on each computer.** Which project it belongs to is in a file that
+everybody can read, so Bycatch asks before it uses the inbox of that name. How is said below, for a
+[computer](#say-yes-to-your-repositories) and for the [cloud](#4-connect-claudes-cloud-sessions).
+
 The server holds the items and nothing else. It sends nothing to GitHub or any other tool, and needs
 no access to your code. What a session reads from it was written by others: Bycatch marks it as text, and
 an agent can still be misled by what it reads.
@@ -181,7 +185,20 @@ echo "$BYCATCH_SERVER"                         # in PowerShell: echo $env:BYCATC
 bycatch add "Hello" --why "a test"             # then look at it from another computer
 ```
 
-**From then on every repository on that computer uses the server.** What lies in the inbox of the
+### Say yes to your repositories
+
+Run this once in each repository that is to use the inbox, on each computer:
+
+```sh
+bycatch setup --here
+```
+
+Your agent can run it after you said yes; it is not set up to do it unasked. Worktrees come along, and another
+clone is asked about again. `bycatch init` in a repository says yes to it too. Until then the session starts with one line
+that says what to do, and `bycatch add` keeps its notes on the computer: they go in with your yes.
+`bycatch setup --here --remove` takes it back.
+
+**From then on the repository uses the server.** What lies in the inbox of the
 computer stays there and is not moved by itself: with the variables unset, `bycatch sort` shows it again.
 Sort it before you switch. The items of **one** computer can also go to the server as they are, with
 their numbers, dates and history, as long as the project has nothing on the server yet:
@@ -213,8 +230,16 @@ A second computer cannot do that, because both have a B-1.
 ## 4. Connect Claude's cloud sessions
 
 Make a [cloud environment](https://code.claude.com/docs/en/cloud-environments) of its own for this, and
-use it only for sessions whose repositories you chose yourself: Bycatch trusts every repository there. Your
-other cloud sessions stay as they are.
+use it only for sessions with repositories of your own. Your other cloud sessions stay as they are.
+
+A cloud machine is new for each session, so nobody can say yes on it. The setup script says it for you: it
+names your repositories by the address they are cloned from, and any other repository gets nothing. Two
+things it cannot prevent: a folder that was copied and not cloned can claim an address, and code that runs in a
+session can use the key without Bycatch. So:
+
+- Give the cloud a key that opens only the projects you need there: `cloud: KEY site-300e` in
+  `/etc/bycatch/keys` (step 2).
+- Look at a stranger's repository or pull request in an environment without the key.
 
 1. At [claude.ai/code](https://claude.ai/code), start a new session, open the environment selector under
    the message box and choose **New environment**:
@@ -223,7 +248,8 @@ other cloud sessions stay as they are.
      everybody who uses the environment could read it.
    - **Setup script:** the content of
      [claude-cloud-setup.sh](https://github.com/ostrenkiy/bycatch/blob/main/deploy/claude-cloud-setup.sh).
-     It installs Bycatch, sets up its reminders and tells the agent about it. There is no key in it.
+     It installs Bycatch, sets up its reminders and tells the agent about it. There is no key in it. **Write
+     your repositories into the line `trust=` at its top**, such as `github.com/you/site`.
 2. Save it and open it again. Under **Network secrets**, choose **Add secret**, of the type **Bearer**.
    **Allowed websites** is `inbox.example.com`, the header `Authorization`, the prefix `Bearer`, and the
    value is the key of the line `cloud` in `/etc/bycatch/keys`. The key stays outside the machine, and the host
@@ -242,6 +268,9 @@ another environment and take the key back.
 **Sending items home from there.** An entry in a file is safe once the session has committed and pushed
 it. GitHub Issues work for the repositories of the session. For another tool the agent needs a
 connector.
+
+**Codex cloud and CI** need the same line in the script that prepares the machine:
+`bycatch setup --trust github.com/you/site`. That has not been tried there yet.
 
 ## When the server is away
 

@@ -5,6 +5,13 @@ its notes from here: the section has to be there before the version is tagged.
 
 ## Unreleased
 
+**If you use one inbox on a server, each repository needs your yes once on each computer.** Run
+`bycatch setup --here` in it, or let your agent do it after you agreed. Until then a session says so in one line,
+and new notes wait on the computer and go in with your yes. If you use Claude's cloud, name your repositories in the
+new line `trust=` of the [setup script](deploy/claude-cloud-setup.sh), or cloud sessions get no inbox. The
+[guide](docs/shared-inbox.md#say-yes-to-your-repositories) has the steps. The server needs no change, and nothing
+changes for an inbox on one computer.
+
 ## v0.5.0 (2026-12-25)
 
 **tq is now called Bycatch**, and what you type is `bycatch`. Your notes and choices stay. It is a new program
