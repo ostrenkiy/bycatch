@@ -218,3 +218,50 @@ func TestAnUpdateAsksOnceAndLosesNothing(t *testing.T) {
 	setupSays(t, r, old, project.LetInCommand())
 	setupSays(t, r, waits)
 }
+
+// An inbox whose last repository was taken out keeps its notes, and another repository that says the
+// same project name does not get them by itself.
+func TestAnInboxThatNobodyHasIsNotFreeToTake(t *testing.T) {
+	const secret = "The customer list is on the old disk"
+	w := bintest.NewWorld(t, bintest.Local)
+	first, second := w.ClaudeCode("sess-1"), w.ClaudeCode("sess-2")
+	home := t.TempDir()
+	for name, a := range map[string]*bintest.Actor{"one": first, "two": second} {
+		a.Env("HOME", home)
+		a.Env(project.EnvDataDir, filepath.Join(home, "data"))
+		setupRepository(t, a, name, "")
+	}
+	// Both come with their files, as clones do. `init` would make a backlog beside the inbox.
+	made := w.ClaudeCode("sess-3")
+	made.Env("HOME", home)
+	made.Env(project.EnvDataDir, filepath.Join(t.TempDir(), "data"))
+	setupRepository(t, made, "made", "")
+	made.Run("init", "--only", "claude", "--tasks", "files").OK()
+	for _, file := range []string{brand.ProjectFile(), brand.RulesFile()} {
+		text, err := os.ReadFile(filepath.Join(made.Dir, file))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, a := range []*bintest.Actor{first, second} {
+			if err := os.WriteFile(filepath.Join(a.Dir, file), text, 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	first.Run("add", secret, "--why", "Seen today.").OK()
+	setupSays(t, first.Run("sort").OK(), secret)
+	first.Run("setup", "--here", "--remove").OK()
+
+	for _, line := range []string{"sort", "sort B-1", "sort --json", "prime", "add Another --why Because", "sort"} {
+		r := second.Run(strings.Fields(line)...)
+		if out := r.Stdout + r.Stderr; strings.Contains(out, secret) || !strings.Contains(out, "bycatch init") && !strings.Contains(out, project.LetInCommand()) {
+			t.Errorf("%s in another repository: want a refusal with the way in:\n%s", line, out)
+		}
+	}
+	start := attachHook(t, second, "session-start", second.Dir).OK()
+	if strings.Contains(start.Stdout, secret) {
+		t.Errorf("the start of a session shows it:\n%s", start.Stdout)
+	}
+	first.Run("setup", "--here").OK()
+	setupSays(t, first.Run("sort").OK(), secret)
+}

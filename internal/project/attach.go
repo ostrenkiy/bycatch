@@ -10,6 +10,7 @@ import (
 
 	"github.com/ostrenkiy/bycatch/internal/api"
 	"github.com/ostrenkiy/bycatch/internal/brand"
+	"github.com/ostrenkiy/bycatch/internal/buffer"
 )
 
 // A backlog remembers which repositories it belongs to.
@@ -231,7 +232,7 @@ func dropLines(path string, drop func(line string) bool) (dropped bool, err erro
 //
 //   - The repository is on the record: go on, unless it is known to be another one that
 //     took the place of the one attached (mark.go).
-//   - Nothing is there, neither a database nor a record that names a repository: this
+//   - Nothing is there, neither a backlog, an inbox nor a record that names a repository: this
 //     command creates the backlog, and the backlog belongs to the repository that
 //     created it. The repository goes on the record.
 //   - Otherwise the command is refused. A record that names other repositories says
@@ -364,15 +365,15 @@ func admit(dataDir, name, root string, look bool, refuse func(why refusal) error
 		return refuse(refusedOther)
 	}
 	admitBetween()
-	if _, err := os.Lstat(StorePath(dataDir, name)); errors.Is(err, fs.ErrNotExist) {
+	if !holdsAnything(dataDir, name) {
 		if look {
 			return nil
 		}
 		return attachFirst(dataDir, name, root)
 	}
-	// The store is there and the record named nobody. Another first command may have made
+	// Something is there and the record named nobody. Another first command may have made
 	// both since the record was read: it writes the record before the store, so a record
-	// that goes with this store is there by now.
+	// that goes with it is there by now.
 	if roots, _, err = readAttached(AttachedPath(dataDir, name)); err != nil {
 		return err
 	}
@@ -383,6 +384,17 @@ func admit(dataDir, name, root string, look bool, refuse func(why refusal) error
 		return refuse(refusedOther)
 	}
 	return refuse(refusedNoRecord)
+}
+
+// holdsAnything reports whether a project has a backlog or an inbox on this computer. Most have only
+// the inbox. What cannot be looked at counts as there.
+func holdsAnything(dataDir, name string) bool {
+	for _, path := range []string{StorePath(dataDir, name), buffer.Path(StoreDir(dataDir, name))} {
+		if _, err := os.Lstat(path); !errors.Is(err, fs.ErrNotExist) {
+			return true
+		}
+	}
+	return false
 }
 
 // admitMarked is admit for a repository whose path is on the record.
