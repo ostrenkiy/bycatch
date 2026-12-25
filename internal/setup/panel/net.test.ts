@@ -198,6 +198,18 @@ test('all of an item can be read before a press', async ($, on) => {
   expect(await ui.find({ type: 'Text', text: 'B-1 · ' + long })).toBeDefined()
 })
 
+test('an app that joins after the start gets the line above the prompt', async ($, on) => {
+  let redraws = 0
+  on('ui.invalidate', () => ((redraws += 1), { value: undefined }))
+  on('session.attach', (_: any, e: any) => ({ clientId: e.clientId }))
+  const w = world(on, full())
+  await start($, w)
+  const before = redraws
+  await $.session.attach({ surface: 'desktop', clientId: 'desktop:default' })
+  await w.clock.advance(50)
+  expect(redraws).toBeGreaterThan(before)
+})
+
 test('without a screen /net says the count in plain words', async ($, on) => {
   const w = world(on, full())
   w.surfaces = []

@@ -215,8 +215,8 @@ beside the chat, and `/net` opens it at any time.
 A question has a field for your answer. Nothing is sent or dropped until you press, and Claude hears with your next
 message what you settled.
 
-When the net is empty, the line is gone. Close the panel, and it stays closed until you type `/net`. **Switch the net
-off** at the bottom of the panel, or `/net off`, hides both in all your projects.
+When the net is empty, the line is gone. Close the panel, and it stays closed until you type `/net`. **Hide the
+net** at the bottom of the panel, or `/net off`, hides both in all your projects, and `/net` brings them back.
 
 **In Codex, and wherever Claude Code cannot draw,** there is no panel. You get the same through the chat: the agent
 puts to you what needs your word, by number and title, and does what you answer. Ask "what waits for me?" to see it all.

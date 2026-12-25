@@ -287,7 +287,7 @@ function drawItem($, ui, it, group) {
 function drawPane($, ui, surface) {
   const { Box, Text, Button, Svg } = ui
   const line = (text, more) => Text({ dimColor: true, ...more, children: [text] })
-  const close = Button({ key: 'off', label: 'Switch the net off', plain: true, dimColor: true, onPress: () => turn($, true) })
+  const close = Button({ key: 'off', label: 'Hide the net; /net brings it back', plain: true, dimColor: true, onPress: () => turn($, true) })
   if (!state) return Box({ flexDirection: 'column', children: [line(trouble ? 'Nothing to show: ' + lower(trouble) + '.' : 'Looking into the net…')] })
   const mine = list('unsorted').filter((it) => it.session === session)
   const older = list('unsorted').filter((it) => it.session !== session)
@@ -325,7 +325,7 @@ async function turn($, off) {
   if (off) {
     isOpen = false
     await $.ui.close({ id: PANE }).catch(() => {})
-    $.ui.toast('The net is off. /net brings it back. Bycatch itself goes on.')
+    $.ui.toast('The net is hidden in all projects. Type /net to bring it back. Bycatch goes on noting.')
   }
   redraw($)
   await $.store.set('off', off)
@@ -342,6 +342,14 @@ export function register(on) {
       await $.command.register({ name: 'net', description: 'Show what Bycatch caught, beside the chat', argumentHint: '[off]', immediate: true })
     } catch {}
     return next(e)
+  })
+
+  // The desktop app joins a moment after the session starts, and asks for the line above the
+  // prompt only when something says that it changed. Without this the line stayed away until then.
+  on('session.attach', async ($, e, next) => {
+    const joined = await next(e)
+    later($)
+    return joined
   })
 
   on('command.run', { command: 'net' }, async ($, e) => {
