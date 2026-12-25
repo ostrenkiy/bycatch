@@ -139,3 +139,54 @@ func TestSetupOnACleanComputer(t *testing.T) {
 	a.Run("setup", "--tasks", "files").OK()
 	setupSays(t, attachHook(t, a, "session-start", a.Dir).OK(), "Use UTC")
 }
+
+// An archive or a shared folder can bring a .git/config along, with the address of somebody's own
+// repository in it. On a second computer that shares a server it has read nothing, not even at the
+// start of a session, until a person said yes; and after they took that back it reads nothing again.
+func TestAMadeUpAddressReadsNothingFromTheServer(t *testing.T) {
+	const address, secret = "https://github.com/ann/shop.git", "The customer list is on the old disk"
+	w := bintest.NewSharedWorld(t)
+	computer := func(name, session string) *bintest.Actor {
+		a := w.ClaudeCode(session)
+		home := filepath.Join(t.TempDir(), name)
+		if err := os.MkdirAll(filepath.Join(home, ".claude"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		a.Env("HOME", home)
+		a.Env(project.EnvDataDir, filepath.Join(home, "data"))
+		setupRepository(t, a, name, address)
+		setupSays(t, a.Run("setup", "--tasks", "Linear, team Web").OK(), "needs your yes once")
+		return a
+	}
+	first := computer("shop", "sess-1")
+	setupSays(t, first.Run("setup", "--here").OK(), "uses the inbox")
+	first.Run("add", secret, "--why", "Seen today.").OK()
+
+	made := computer("unpacked", "sess-2")
+	nothing := func(when string) {
+		t.Helper()
+		start := attachHook(t, made, "session-start", made.Dir).OK()
+		if !strings.Contains(start.Stdout, project.LetInCommand()) {
+			t.Errorf("%s: the start of a session does not say what a person can do:\n%s", when, start.Stdout)
+		}
+		runs := []bintest.Result{start, attachHook(t, made, "stop", made.Dir), attachHook(t, made, "session-end", made.Dir)}
+		for _, line := range []string{"sort", "sort --json", "sort --show B-1", "sort --mine", "sort --done B-1", "sort --drop B-1", "prime", "prime --overview", "prime --caught", "prime --mine", "groom", "health", "lookback"} {
+			runs = append(runs, made.Run(strings.Fields(line)...))
+		}
+		// Its own note waits, and is no yes.
+		runs = append(runs, made.Run("add", "A note of its own", "--why", "It comes first.").OK(), made.Run("sort"))
+		for _, r := range runs {
+			if strings.Contains(r.Stdout+r.Stderr, secret) {
+				t.Errorf("%s: a repository that nobody let in reads the inbox:\n%s%s", when, r.Stdout, r.Stderr)
+			}
+		}
+		setupSays(t, first.Run("sort").OK(), secret, "A note of its own")
+	}
+	nothing("before the yes")
+	setupSays(t, made.Run("setup", "--here").OK(), "1 note that waited is in it now")
+	setupSays(t, attachHook(t, made, "session-start", made.Dir).OK(), secret)
+
+	first.Run("sort", "--done", "B-2").OK()
+	made.Run("setup", "--here", "--remove").OK()
+	nothing("after the yes was taken back")
+}

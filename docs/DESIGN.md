@@ -1319,7 +1319,10 @@ section 9, all files or none are changed, a linked file stays a link, and `--rem
   a random text of this computer in it. A folder without Git has no inbox and the hooks are silent there.
 - **A second repository with the same address is asked about** as long as the first is there: an archive brings `.git/config`
   along, and so an address that is not its own. `setup --here` lets it in, `--here --apart` gives it another inbox. What this cannot see is a computer
-  that never had a repository of the address, with a server that knows it; with a server, section 2 asks anyway.
+  that never had a repository of the address, with a server that knows it. So with a server, or an account, section 2 holds for these
+  repositories too: each takes a person's yes, and its first note is none (`KeepInbox`). Before that nothing is read from the server.
+- **A repository that was taken out stays out** (`setup --here --remove`): `.taken-out` in the data directory keeps the word until
+  `setup --here`, because its next note would bring it in again.
 - **Rules of one's own go no further than one's own repositories.** Tasks and ideas are asked about before they leave the
   computer unless the person says otherwise, and an issue is made only where the person has write access.
 - **A hook acts once.** The user's settings, a repository's and a plugin can each hold the hooks, and a harness

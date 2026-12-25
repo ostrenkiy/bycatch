@@ -19,7 +19,8 @@ import (
 //
 //   - the rules file: with it, the computer is set up;
 //   - computerIDFile: a random text that tells this computer from others;
-//   - repositoriesFile: which inbox a repository without files of ours has.
+//   - repositoriesFile: which inbox a repository without files of ours has;
+//   - takenOutFile: which of those a person took off their inbox.
 //
 // Neither the rules nor the names are believed when the data directory lies inside a repository: a repository can
 // set variables for a session through the settings it commits, and could so bring a data
@@ -27,6 +28,7 @@ import (
 const (
 	computerIDFile   = ".computer-id"
 	repositoriesFile = ".repositories"
+	takenOutFile     = ".taken-out"
 )
 
 // ComputerRules returns where the rules file of a computer is, whether or not it is there.
@@ -96,6 +98,49 @@ func keepName(dataDir, name, root string) error {
 		return recordFailure("written", path, err)
 	}
 	return nil
+}
+
+// TakeOut takes the repository of a configuration off its inbox, at the word of a person, and
+// reports whether it was in. One without files of ours would come in again with its next note, so
+// the word is kept until LetIn.
+func (cfg *Config) TakeOut() (was bool, err error) {
+	root, err := cfg.Repository()
+	if err != nil || root == "" {
+		return false, err
+	}
+	if cfg.Derived && !takenOut(cfg.DataDir, root) {
+		path := filepath.Join(cfg.DataDir, takenOutFile)
+		if err := appendLine(path, root); err != nil {
+			return false, recordFailure("written", path, err)
+		}
+		was = cfg.Server == "" && cfg.Copy == "" // it needed no record to be in
+	}
+	gone, err := Detach(cfg.DataDir, cfg.Project, root)
+	return was || gone, err
+}
+
+func takenOut(dataDir, root string) bool {
+	roots, _, err := readAttached(filepath.Join(dataDir, takenOutFile))
+	return err != nil || onRecord(roots, root) // what cannot be read may say so
+}
+
+// KeepInbox makes the inbox that a repository without files of ours was found to have its own for
+// good. The first note does that, which is no person's word (firstUseFile).
+func (cfg *Config) KeepInbox() error {
+	root, err := cfg.Repository()
+	if err != nil || root == "" || !cfg.Derived {
+		return err
+	}
+	in, err := IsAttached(cfg.DataDir, cfg.Project, root)
+	if err != nil {
+		return err
+	}
+	if !in {
+		if err := attachFirst(cfg.DataDir, cfg.Project, root); err != nil {
+			return err
+		}
+	}
+	return keepName(cfg.DataDir, cfg.Project, root)
 }
 
 // kept is one line of the record of names.

@@ -46,7 +46,8 @@ names and no text.
 bycatch login app.example
 ```
 
-The browser opens and asks for a yes. From then on every repository with an inbox uses the one of the account.
+The browser opens and asks for a yes. From then on a repository uses the inbox of the account once a person
+said yes to it on that computer: the agent asks, or `bycatch setup --here` in it says so.
 `bycatch login` alone says where a computer is connected, and `bycatch logout` disconnects it. A session in a cloud has no
 browser: make a key on the account page and set `BYCATCH_SERVER` and `BYCATCH_TOKEN` there.
 

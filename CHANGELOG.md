@@ -12,6 +12,9 @@ have Bycatch already, update it and run `bycatch setup`.
 
 - Repositories that were set up with `bycatch init` keep their files and their choices. Nothing in them has to change.
 - `bycatch setup --remove` takes everything out again, and the program too if the installer put it there. Notes stay.
+- If your inbox is on a server or in an account, each repository still needs your yes once on each computer. Your agent
+  asks. Until then its notes wait on the computer, and it shows nothing from the server.
+- `bycatch setup --here --remove` takes one repository off its inbox, and it stays off until you say otherwise.
 - `bycatch setup --here --tasks HOME` gives one project another home, kept on your computer.
 - With this setup, tasks and ideas wait for your yes before they leave the computer. `--ask-first none` ends that.
 - Hooks no longer run twice where the plugin, a repository and your own settings all have them.

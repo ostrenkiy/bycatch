@@ -182,3 +182,82 @@ func TestTheInboxStaysWithTheRepository(t *testing.T) {
 		t.Error("a new repository at the old place has the inbox of the one before")
 	}
 }
+
+func (b derivedBed) served(dir string) *Config {
+	b.t.Helper()
+	cfg, err := Load(Env{EnvDataDir: b.data, "HOME": filepath.Join(b.root, "home"), EnvServer: "http://127.0.0.1:7878", EnvToken: strings.Repeat("k", 32)},
+		filepath.Join(b.root, filepath.FromSlash(dir)), Host{Name: "h", User: "u"})
+	if err != nil {
+		b.t.Fatalf("%s: %v", dir, err)
+	}
+	return cfg
+}
+
+func (b derivedBed) refused(what string, cfg *Config, hint string) {
+	b.t.Helper()
+	if e := api.AsError(cfg.Allowed()); e == nil || e.Code != api.CodeRefused || !strings.Contains(strings.Join(e.Hints, "\n"), hint) {
+		b.t.Errorf("%s: %v, want a refusal that says %q", what, e, hint)
+	}
+}
+
+// With a server the inbox of a name can hold what other computers noted, and an address can be made
+// up. So a repository without files of ours takes a person's word there, and nothing else is one.
+func TestWithAServerARepositoryWithoutFilesTakesAWord(t *testing.T) {
+	b := newDerivedBed(t, map[string]string{
+		"site/.git/HEAD": headFile, "site/.git/config": origin("https://github.com/ann/site.git"), "bare/.git/HEAD": headFile,
+	})
+	for _, dir := range []string{"site", "bare"} {
+		b.refused(dir, b.served(dir), LetInCommand())
+		// It was used here without a server: its first note is no word for one.
+		if cfg := b.load(dir); cfg.Allowed() != nil || cfg.KeepInbox() != nil {
+			t.Fatalf("%s is not in without a server", dir)
+		}
+		b.refused(dir+" after its first note", b.served(dir), LetInCommand())
+		if added, err := b.served(dir).LetIn(); err != nil || !added {
+			t.Errorf("%s: let in: %v, %v", dir, added, err)
+		}
+		if err := b.served(dir).Allowed(); err != nil {
+			t.Errorf("%s after the word: %v", dir, err)
+		}
+		if err := b.served(dir).KeepInbox(); err != nil {
+			t.Error(err)
+		}
+		if err := b.served(dir).Allowed(); err != nil {
+			t.Errorf("%s: a note took the word back: %v", dir, err)
+		}
+	}
+	// The address of a trusted one says enough, with its project or without.
+	b = newDerivedBed(t, map[string]string{"site/.git/HEAD": headFile, "site/.git/config": origin("https://github.com/ann/site.git")})
+	if _, err := Trust(b.data, []string{"github.com/ann/site=" + b.load("site").Project}); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.served("site").Allowed(); err != nil {
+		t.Errorf("trusted by its address: %v", err)
+	}
+}
+
+// What a person took off its inbox stays off until they say otherwise.
+func TestATakenOutRepositoryStaysOut(t *testing.T) {
+	for name, load := range map[string]func(derivedBed) *Config{
+		"without a server": func(b derivedBed) *Config { return b.load("site") },
+		"with a server":    func(b derivedBed) *Config { return b.served("site") },
+	} {
+		for _, used := range []bool{true, false} {
+			b := newDerivedBed(t, map[string]string{"site/.git/HEAD": headFile, "site/.git/config": origin("https://github.com/ann/site.git")})
+			if used {
+				b.use("site")
+			}
+			if was, err := load(b).TakeOut(); err != nil || was != (used || name == "without a server") {
+				t.Errorf("%s, used %v: it was in: %v, %v", name, used, was, err)
+			}
+			b.refused(name, load(b), LetInCommand())
+			if was, err := load(b).TakeOut(); err != nil || was {
+				t.Errorf("%s: taken out twice: %v, %v", name, was, err)
+			}
+			b.use("site")
+			if err := load(b).Allowed(); err != nil {
+				t.Errorf("%s, let in again: %v", name, err)
+			}
+		}
+	}
+}

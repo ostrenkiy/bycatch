@@ -348,5 +348,8 @@ func (cfg *Config) LetIn() (added bool, err error) {
 	if err != nil || !cfg.Derived {
 		return added, err
 	}
+	if _, err := dropLines(filepath.Join(cfg.DataDir, takenOutFile), func(line string) bool { return sameRoot(line, root) }); err != nil {
+		return added, err
+	}
 	return added, keepName(cfg.DataDir, cfg.Project, root)
 }

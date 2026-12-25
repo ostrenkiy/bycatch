@@ -29,10 +29,10 @@ import (
 //
 // The address lies in .git/config. A clone does not bring that file along, but an archive or
 // a shared folder can, with somebody else's address in it. So a name made from the address is
-// not proof: the first repository on this computer that has it goes in, by the word the
-// person gave for the whole computer, and while that one is there, another one is asked about
-// (Copy). What stays open is a computer that has never had a repository of that address, with
-// a server that knows it.
+// not proof. Without a server the first repository on this computer that has it goes in, by the
+// word the person gave for the whole computer: its inbox is empty then. While that one is there,
+// another one is asked about (Copy). With a server the inbox of that name can hold notes from
+// other computers, so there each repository takes a person's word (allowOnServer).
 
 // derived is the inbox of a repository that says nothing about it itself.
 type derived struct {
@@ -157,9 +157,22 @@ func NameApart(dataDir, dir string) (name string, err error) {
 }
 
 func (cfg *Config) allowDerived() error {
-	if cfg.Copy == "" {
-		return nil
+	root, err := cfg.Repository()
+	switch {
+	case err != nil:
+		return err
+	case takenOut(cfg.DataDir, root):
+		return api.Errorf(api.CodeRefused, "this repository was taken off its inbox on this computer").
+			Hint("a person lets it in again: `%s` in %s", LetInCommand(), showPath(cfg.Root))
+	case cfg.Copy != "":
+		return cfg.refuseCopy()
+	case cfg.Server != "":
+		return cfg.allowOnServer(cfg.Root, root)
 	}
+	return nil
+}
+
+func (cfg *Config) refuseCopy() error {
 	return api.Errorf(api.CodeRefused, "this repository has the address of the one in %s, which has the inbox %s, and nobody has said that they belong together", showPath(Place(cfg.Copy)), cfg.Project).
 		Hint("if this is another copy of it, a person lets it in, once: `%s` in %s", LetInCommand(), showPath(cfg.Root)).
 		Hint("`%s --apart` there gives it an inbox of its own instead", LetInCommand())
