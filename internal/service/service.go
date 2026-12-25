@@ -4,7 +4,7 @@
 //
 //	DATA/accounts.db                 who may do what
 //	DATA/SPACE/PROJECT/buffer.db     the inbox of one project of one space
-//	DATA/copy-asked                  a wish for a copy at once, for whatever makes the copies
+//	DATA/.copy-asked                 a wish for a copy at once, for whatever makes the copies
 //
 // It listens twice: one address for programs, which takes keys only, and one for people, which
 // takes the cookie of their browser. It has the inbox and not the old tracker.
@@ -38,7 +38,7 @@ const DefaultPeopleAddr = "127.0.0.1:7879"
 
 // CopyAskedFile is made in the data directory when a key was taken back or an account deleted, so
 // that going back to an older copy does not bring them back. Whoever makes the copies removes it.
-const CopyAskedFile = "copy-asked"
+const CopyAskedFile = ".copy-asked"
 
 // Config is what Run needs.
 type Config struct {
@@ -155,6 +155,8 @@ func (g *gate) Open(r *http.Request) (server.Key, server.Inbox, func(), error) {
 	}
 	return server.Key{Name: k.Name}, box, done, nil
 }
+
+func (g *gate) End(r *http.Request) error { return g.site.EndKey(r) }
 
 func askCopy(dir string) error {
 	return os.WriteFile(filepath.Join(dir, CopyAskedFile), nil, 0o600)
