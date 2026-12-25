@@ -309,5 +309,7 @@ tar xzf bycatch-VERSION-linux-amd64.tar.gz && sh bycatch-VERSION-linux-amd64/ins
 ## Tell us
 
 We want to know what confused you, what you had to look up, and whether the list at the start of a
-session was worth having. Write to the person who gave you Bycatch. For a problem, add what `bycatch version`
-prints, your system, and the command with its output. Take out anything private first.
+session was worth having. Start a
+[discussion](https://github.com/ostrenkiy/bycatch/discussions/new/choose), or write to the person who gave you
+Bycatch. For a problem, add what `bycatch version` prints, your system, and the command with its output.
+Discussions are public, so take out anything private first.
