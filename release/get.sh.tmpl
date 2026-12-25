@@ -1,0 +1,68 @@
+#!/bin/sh
+# Installs {{.Title}} {{.Version}} on macOS and Linux and sets this computer up:
+#
+#   curl -fsSL {{.At}}/install.sh | sh
+#
+# It downloads one archive, checks it against the checksum below, copies the program to
+# ~/.local/bin and runs `{{.Name}} setup`, which says what it will change and asks one question.
+# Options after "sh -s --" go to `{{.Name}} setup`. To take everything out: {{.Name}} setup --remove
+# Written by `go run ./release` in the repository of {{.Title}}. Do not edit it here.
+set -eu
+
+fail() {
+	echo "{{.Title}} was not installed: $1" >&2
+	exit 1
+}
+
+# Everything is in a function, so that half a download does nothing.
+main() {
+	case "$(uname -s)-$(uname -m)" in
+	Darwin-*) url={{.Mac.URL}} sum={{.Mac.Sum}} ;;
+	Linux-x86_64 | Linux-amd64) url={{.Intel.URL}} sum={{.Intel.Sum}} ;;
+	Linux-aarch64 | Linux-arm64) url={{.Arm.URL}} sum={{.Arm.Sum}} ;;
+	Linux-*) fail "there is no download for a Linux computer of the type $(uname -m) yet." ;;
+	*) fail "this line is for macOS and Linux. The one for Windows is at {{.Homepage}}" ;;
+	esac
+
+	# A copy that a package manager looks after stays with it.
+	program=$(command -v {{.Name}} 2>/dev/null || true)
+	if [ -n "$program" ] && command -v brew >/dev/null 2>&1 && brew list --formula {{.Name}} >/dev/null 2>&1; then
+		echo "{{.Title}} is here already, from Homebrew. \`brew upgrade {{.Name}}\` updates it."
+		"$program" setup --help >/dev/null 2>&1 || {
+			echo "It is too old for this: update it, then run \`{{.Name}} setup\`." >&2
+			exit 1
+		}
+	else
+		get
+	fi
+
+	# The script itself comes through standard input, so a person is asked at the terminal.
+	if [ -t 1 ] && (: </dev/tty) 2>/dev/null; then
+		"$program" setup "$@" </dev/tty
+	else
+		"$program" setup "$@" </dev/null
+	fi
+}
+
+get() {
+	command -v curl >/dev/null 2>&1 || fail "it needs curl, which was not found."
+	work=$(mktemp -d) || fail "no temporary folder could be made."
+	trap 'rm -rf "$work"' EXIT
+	curl -fsSL --retry 2 -o "$work/${url##*/}" "$url" ||
+		fail "the download did not work. Look at your connection and run the line again: $url"
+	if command -v sha256sum >/dev/null 2>&1; then
+		have=$(sha256sum "$work/${url##*/}")
+	else
+		have=$(shasum -a 256 "$work/${url##*/}")
+	fi
+	[ "${have%% *}" = "$sum" ] ||
+		fail "the download is not the file that was published, so it was thrown away. Run the line again; if it stays so, tell us."
+	case "$url" in
+	*.zip) folder=$(basename "$url" .zip) && ditto -x -k "$work/${url##*/}" "$work" ;;
+	*) folder=$(basename "$url" .tar.gz) && tar -xzf "$work/${url##*/}" -C "$work" ;;
+	esac || fail "the download could not be unpacked."
+	BYCATCH_INSTALL_PART=1 sh "$work/$folder/install.sh" || exit 1
+	program=${BYCATCH_INSTALL_DIR:-$HOME/.local/bin}/{{.Name}}
+}
+
+main "$@"

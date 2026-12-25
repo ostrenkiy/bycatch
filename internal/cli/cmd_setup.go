@@ -598,8 +598,12 @@ func setupRemoveProgram(place setup.Computer) string {
 		return "The program stays: `scoop uninstall " + brand.Name + "` takes it off."
 	case real != exe || !initSameDir(filepath.Dir(exe), filepath.Join(place.Home, ".local", "bin")):
 		return "The program stays where it is: " + flat(exe)
-	case runtime.GOOS == "windows": // which does not let a program that runs be deleted
-		return "The program stays, because Windows cannot delete one that is running: del \"" + flat(exe) + "\""
+	case runtime.GOOS == "windows": // which lets a program that runs be renamed, but not deleted
+		aside := filepath.Join(os.TempDir(), fmt.Sprintf("%s-removed-%d.exe", brand.Name, os.Getpid()))
+		if err := os.Rename(exe, aside); err != nil { // the folder for temporary files is on another drive
+			return "The program stays, because Windows cannot delete one that is running: del \"" + flat(exe) + "\""
+		}
+		return "The program is taken off: " + setupShort(place, exe)
 	}
 	if err := os.Remove(exe); err != nil {
 		return fmt.Sprintf("The program could not be deleted (%v): %s", errors.Unwrap(err), flat(exe))

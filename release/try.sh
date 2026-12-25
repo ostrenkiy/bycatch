@@ -58,7 +58,7 @@ fi
 
 install "$top"
 has "bycatch $version is installed in"
-has "Next: in a repository of yours, run: bycatch init"
+has "Next, once for this computer: bycatch setup"
 install "$top"
 has "was already installed"
 if [ "$name" = macos ]; then
@@ -73,6 +73,37 @@ export PATH="$bin:$PATH"
 run bycatch version
 has "bycatch $version "
 echo "ok  installed, and installed again"
+
+# The one line of the guide, with these archives: it downloads, checks, installs and sets up.
+if [ -f "$downloads/install.sh" ]; then
+	(
+		export HOME="$work/one line"
+		unset BYCATCH_INSTALL_DIR XDG_CONFIG_HOME CLAUDE_CONFIG_DIR CODEX_HOME 2>/dev/null || true
+		mkdir -p "$HOME/.claude" "$HOME/.codex"
+		printf '{"model": "opus"}\n' >"$HOME/.claude/settings.json"
+		cp "$HOME/.claude/settings.json" "$work/settings-before"
+		PATH=$(printf %s "$PATH" | sed "s|^[^:]*:||") # without the program of the steps above
+		if [ "$name" = windows-amd64 ]; then
+			export USERPROFILE="$(cygpath -w "$HOME")"
+			get() { run powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "Get-Content -Raw '$(cygpath -w "$downloads/install.ps1")' | iex"; }
+		else
+			get() { sh -s -- --tasks files <"$downloads/install.sh" >"$work/out" 2>&1 || fail "the one-line install"; }
+		fi
+		get
+		has "This computer is set up."
+		[ "$(sed -n '/^This computer/,$p' "$work/out" | wc -l)" -le 24 ] || fail "the result is longer than a screen"
+		grep -q "hook session-start" "$HOME/.claude/settings.json" || fail "Claude Code has no hook"
+		get
+		has "nothing had to change"
+		program=$(ls "$HOME"/.local/bin/bycatch*)
+		run "$program" setup --remove
+		has "The program is"
+		[ ! -e "$program" ] || fail "the program is still there"
+		cmp "$HOME/.claude/settings.json" "$work/settings-before" || fail "the settings are not what they were"
+		[ -z "$(find "$HOME" -type f ! -path "$HOME/.claude/settings.json" ! -path "*/PowerShell/*" ! -path "*/Microsoft/*")" ] || fail "something was left: $(find "$HOME" -type f)"
+		echo "ok  the one line: installed, set up, and all of it taken out"
+	)
+fi
 
 # project NAME [REMOTE]: a new repository.
 project() {
