@@ -109,7 +109,7 @@ func InstallComputer(c Computer) (ComputerResult, error) {
 			r.planProfile(at(c.Profile), c.PathDir)
 		}
 	}, &res)
-	if err == nil && len(bare) > 0 {
+	if err == nil && len(bare) > 0 && !c.Look {
 		// It matters only to RemoveComputer, and to nobody who did not have such a file.
 		_ = os.WriteFile(c.barePath(), []byte(strings.Join(bare, "\n")+"\n"), 0o600)
 	}

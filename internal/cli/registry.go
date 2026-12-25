@@ -51,7 +51,7 @@ type Command struct {
 // notes what it sorts.
 var commandOrder = []string{
 	"setup", "check", "init", "prime", "add", "sort", "claim", "show", "note", "update", "done", "reopen", "cancel",
-	"ask", "answer", "ready", "groom", "lookback", "health", "digest", "query", "export", "serve", "hook", "version",
+	"ask", "answer", "ready", "groom", "lookback", "health", "digest", "query", "export", "serve", "login", "logout", "move", "hook", "version",
 }
 
 var registry = map[string]*Command{}

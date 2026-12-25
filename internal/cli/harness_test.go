@@ -75,6 +75,9 @@ type testCLI struct {
 	// RealClient reaches the server that the environment names.
 	RealClient bool
 
+	// Browse is the person's browser. Without one a page cannot be opened.
+	Browse func(page string) bool
+
 	// Real sends to the homes of the list and not to the fakes.
 	Real bool
 
@@ -179,7 +182,12 @@ func (x *testCLI) exec(run func(*App, context.Context) int, args []string) resul
 // app builds the invocation for one command line.
 func (x *testCLI) app(args []string, stdout, stderr io.Writer) *App {
 	host := x.Host
+	browse := x.Browse
+	if browse == nil {
+		browse = func(string) bool { return false }
+	}
 	app := &App{
+		Browse: browse,
 		Args:   args,
 		Stdin:  strings.NewReader(x.Stdin),
 		Stdout: stdout,

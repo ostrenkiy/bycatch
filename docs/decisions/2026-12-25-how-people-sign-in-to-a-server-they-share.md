@@ -51,5 +51,27 @@ how it is built: `internal/account`, `internal/account/web` and `internal/servic
 - **A deletion waits for requests that began before it,** and one that a restart cut off is ended at the next start,
   before anybody gets in.
 
-Left: `bycatch login`, moving whole notes between servers, and a review of the finished service. An app that signs
+**The computer** (third part)
+
+- **The key and its server are kept together, in a file of the data directory** that only the user can read, and not in the
+  key store of the system. That store asks for a password or is missing in many sessions that agents run in, and any program
+  of the same user could read it there as well.
+- **The variables come before the connection.** They are how a cloud session and a server with keys are set up, and
+  what is set for one shell should win over what holds for the computer.
+- **A computer has one connection.** Another login takes its place and has the old key taken back.
+- **The notes that a computer had before stay where they are, and `login` says so.** Sending them is a step of its own.
+- **`login` is not among the commands that run without a question.** Where notes go is for a person to say.
+
+**Moving notes**
+
+- **One operation takes whole items** (`buffer.Put`), on a computer and on a server alike, so all directions work the same. The
+  lasting id of an item says that it is there already. Then it stays as it is there: that place is in use, and the old one is not.
+- **An item keeps its number where that is free,** because commits and issues speak of B-12. Else it gets a new one and says which it had.
+- **A server marks the names that came along** ("cloud via laptop"), so that nobody can bring an answer in the name of somebody else's key.
+- **Without `--yes` it only counts.** A person sees the numbers in the chat and says yes there. Nothing is deleted at the old place.
+- **Left behind are** the records of closed sessions, reservations, and what a computer keeps to look for an item at its home. That
+  last one means something on its own computer only.
+- **The key in `BYCATCH_TOKEN` goes to the server in `BYCATCH_SERVER` and to no address that is typed.**
+
+Left: a review of the finished service. An app that signs
 in, such as Claude, gets a kind of key of its own (issue 134).

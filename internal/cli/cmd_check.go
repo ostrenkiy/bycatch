@@ -606,6 +606,9 @@ func checkServer(c *Context, cfg *project.Config) checked {
 		return r
 	}
 	r := checked{What: what, Part: part, State: checkOK, Says: "the server answers and takes your key"}
+	if cfg.People != "" {
+		r.Says = "in your account, which answers and knows this computer"
+	}
 	if waits > 0 {
 		r.Says += ". " + notes + ", and the next command sends them"
 		if waits == 1 {

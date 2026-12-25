@@ -292,6 +292,42 @@ func TestCheckTheServer(t *testing.T) {
 	}
 }
 
+// A computer that is connected to an account: it works, its key was taken back on the account page,
+// and the connection cannot be read, which must not look like an inbox on this computer.
+func TestCheckTheAccount(t *testing.T) {
+	known := true
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !known {
+			w.WriteHeader(http.StatusUnauthorized)
+			json.NewEncoder(w).Encode(map[string]any{"error": map[string]any{"code": "unauthorized", "message": "the key is not known"}})
+			return
+		}
+		w.Write([]byte(`{"result":{}}`))
+	}))
+	defer server.Close()
+	x, _ := checkCLI(t)
+	x.RealClient = true
+	delete(x.Env, project.EnvServer)
+	data := x.Env[project.EnvDataDir]
+	if err := project.WriteLogin(data, project.Login{Server: server.URL, People: server.URL, Key: checkToken, Name: "laptop"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := x.check(t).part(t, "Inbox"); got.State != checkOK || !strings.Contains(got.Says, "your account") {
+		t.Errorf("connected: %+v", got)
+	}
+	known = false
+	if got := x.check(t).part(t, "Inbox"); got.State != checkProblem || !strings.Contains(got.Next, "bycatch login") {
+		t.Errorf("the key was taken back: %+v", got)
+	}
+	if err := os.WriteFile(project.LoginPath(data), []byte("{"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	res := x.check(t)
+	if got := res.part(t, "Inbox"); res.Works || got.State != checkProblem || !strings.Contains(got.Next, "bycatch login") {
+		t.Errorf("a damaged connection: %+v", got)
+	}
+}
+
 // probed is a home that says beforehand whether it is ready.
 type probed struct {
 	*hometest.Fake

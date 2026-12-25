@@ -55,6 +55,7 @@ type (
 		Keys    []keyRow
 		Usage   Usage
 		Wrong   string
+		Login   string // what to type on a computer
 	}
 	keyRow struct {
 		account.Key

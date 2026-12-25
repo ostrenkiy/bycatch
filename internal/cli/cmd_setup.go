@@ -15,6 +15,7 @@ import (
 
 	"github.com/ostrenkiy/bycatch/internal/api"
 	"github.com/ostrenkiy/bycatch/internal/brand"
+	"github.com/ostrenkiy/bycatch/internal/client"
 	"github.com/ostrenkiy/bycatch/internal/homes"
 	"github.com/ostrenkiy/bycatch/internal/project"
 	"github.com/ostrenkiy/bycatch/internal/rules"
@@ -183,6 +184,7 @@ type setupResult struct {
 	Undecided []string       `json:"undecided,omitempty"`
 	Next      []string       `json:"next,omitempty"`
 	Program   string         `json:"program,omitempty"` // with --remove: what became of the program
+	Account   string         `json:"account,omitempty"` // with --remove: what became of the connection to an account
 }
 
 func setupComputer(c *Context, choices []rules.Choice) error {
@@ -554,6 +556,16 @@ func setupRemove(c *Context) error {
 	if res.ComputerResult, err = setup.RemoveComputer(place); err != nil {
 		return err
 	}
+	// The key of an account goes too: without the program nobody would think of it again.
+	if l, _ := project.ReadLogin(place.DataDir); l != nil {
+		if err := project.RemoveLogin(place.DataDir); err != nil {
+			return err
+		}
+		res.Account = "This computer is disconnected from " + flat(l.People) + ". The notes there stay."
+		if client.Disconnect(c.Context(), l) != nil {
+			res.Account = "The key of your account is removed from this computer. The server could not be asked to take it back:\nremove " + flat(l.Name) + " at " + flat(l.People) + "."
+		}
+	}
 	if err := project.UnsetComputer(place.DataDir); err != nil {
 		return setupDataFailure(place.DataDir, err)
 	}
@@ -579,6 +591,9 @@ func setupRemove(c *Context) error {
 		c.Printf("\nLeft as it is: %s\n%s", flat(a.Path), readIndent(a.Note, "  "))
 	}
 	c.Printf("\n")
+	if res.Account != "" {
+		c.Printf("%s\n", res.Account)
+	}
 	if res.Program != "" {
 		c.Printf("%s\n", res.Program)
 	}
