@@ -35,6 +35,10 @@ up. Say no, and it does not ask again before 20 new entries. Not in Claude's clo
   inbox or your server, and each place your items go to. The first line is the answer, every problem has one next
   step, and it says what it can't see. `bycatch check --report` prints a text for a bug report with nothing private in it.
 - `bycatch setup --here --tasks HOME` gives one project another home, kept on your computer.
+- **Choose the homes in the chat, and see that each one works.** Ask your agent where your notes should go. It says in one
+  message which tools it found and what it would put where. Answer in your own words, such as "yes, but ideas to Notion".
+  Then it sends one test note to each home, reads it back, deletes it, and tells you which site it reached. Without an
+  agent, `bycatch homes` and `bycatch homes --test` do the same for files.
 - With this setup, tasks and ideas wait for your yes before they leave the computer. `--ask-first none` ends that.
 - When your agent advises to drop a note and you say "yes", the note is dropped. Its instructions could be read so that
   it filed the note instead.

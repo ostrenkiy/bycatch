@@ -68,7 +68,7 @@ type Undecided struct {
 }
 
 func (l *Loop) undecided(t rules.Topic) Undecided {
-	return Undecided{Kinds: t.Kinds, Words: t.Words, Question: t.Question(), Record: l.Rules.Record(t), Look: brand.Cmd(l.Rules.Command()...)}
+	return Undecided{Kinds: t.Kinds, Words: t.Words, Question: t.Question(), Record: l.Rules.Record(t), Look: brand.Cmd("homes")}
 }
 
 // undecidedOf returns the topic of a kind that has no home yet.

@@ -88,7 +88,7 @@ func TestLook(t *testing.T) {
 			homes: []string{"docs/tasks/", "docs/ideas/", "docs/decisions/", "files"}},
 	} {
 		t.Run(name, func(t *testing.T) {
-			r := Look(project(t, tc.files), tc.remote, append([]string{"experiment"}, four...))
+			r := Look(project(t, tc.files), Seen{Remotes: tc.remote}, append([]string{"experiment"}, four...))
 			var homes []string
 			for i, a := range r.Advice {
 				homes = append(homes, a.Home)
@@ -113,11 +113,21 @@ func TestLook(t *testing.T) {
 		})
 	}
 	// One connector is told once, whatever parts the tool has.
-	if r := Look(project(t, map[string]string{".mcp.json": `{"mcpServers":{"notion":{}}}`}), nil, four); len(r.Found) != 1 {
+	if r := Look(project(t, map[string]string{".mcp.json": `{"mcpServers":{"notion":{}}}`}), Seen{}, four); len(r.Found) != 1 {
 		t.Errorf("found %+v", r.Found)
 	}
+	// What an agent reaches with its own account counts like a connector of the project. Of those only
+	// the homes that a real note has reached are advised, and the others are named.
+	seen := Seen{Tools: []string{"Linear"}, Remotes: []string{"https://gitlab.example.test/ana/shop.git"}, Tried: true}
+	if r := Look(t.TempDir(), seen, four); r.Advice[0].Home != "Linear, as an issue" || !reflect.DeepEqual(r.Untried, []string{"GitLab"}) || len(r.Found) != 2 {
+		t.Errorf("with a connector of the agent: %+v", r)
+	}
+	seen.Tools = nil
+	if r := Look(t.TempDir(), seen, four); r.Advice[0].Home != "docs/tasks/" {
+		t.Errorf("a home that nobody has tried is advised: %+v", r.Advice[0])
+	}
 	// A file is a poor home for tasks, and that is said.
-	r := Look(t.TempDir(), nil, four)
+	r := Look(t.TempDir(), Seen{}, four)
 	if a := r.Advice[0]; a.Fit != "poor" || !strings.Contains(a.Why, "nothing there marks it as over") || !strings.Contains(a.Why, "every branch has a list of its own") {
 		t.Errorf("tasks in a file: %+v", a)
 	}

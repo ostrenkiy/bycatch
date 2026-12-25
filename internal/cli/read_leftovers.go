@@ -126,7 +126,7 @@ func leftUnavailable(err error, held int) string {
 	e := api.AsError(err)
 	line := fmt.Sprintf("%s leftovers unavailable: %s", brand.Title, cut(readPlain(e.Message), hookReasonChars))
 	if refused(err) && len(e.Hints) > 0 {
-		line += ": " + cut(readPlain(e.Hints[0]), hookReasonChars)
+		line += ": " + hookStep(e.Hints[0])
 		if held > 0 {
 			line += fmt.Sprintf(". Until then %s on this machine", plural(held, "note waits", "notes wait"))
 		}
