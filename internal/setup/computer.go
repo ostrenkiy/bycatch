@@ -398,7 +398,7 @@ func belowCommand(command string) string {
 
 func computerData(r *rules.Rules) textData {
 	d := dataFor(r)
-	d.Computer = true
+	d.Computer, d.Behind = true, false // only a project says it for its changes
 	return d
 }
 
