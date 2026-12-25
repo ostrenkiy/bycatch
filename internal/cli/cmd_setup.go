@@ -460,7 +460,9 @@ func setupNext(c *Context, place setup.Computer, res setupResult, choices []rule
 		next = append(next, "Restart "+strings.Join(res.Agents, " and ")+".")
 	}
 	if place.Codex != "" {
-		if res.CodexPlugin {
+		if askCodexTrust(c, place.Home, checkTimeout) == codexTrusted {
+			// nothing to do: the hooks are the same as before
+		} else if res.CodexPlugin {
 			next = append(next, "If Codex has not run the hooks of "+brand.Title+" yet, trust them. "+setup.CodexTrust)
 		} else {
 			next = append(next, "Codex runs the hooks of "+brand.Title+" only once you trust them. "+setup.CodexTrust)

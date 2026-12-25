@@ -32,7 +32,8 @@ internal/buffer   the loop: the buffer contract and its SQLite file (section 11)
 internal/inbox    the buffer contract over a connection: a server's side and a client's (section 8)
 internal/rules    the loop: reads the rules file, holds the preset of kinds
 internal/home     the loop: the contract for homes; markdown below it is the adapter, and run
-                  starts the browser for a sign-in and another copy of Bycatch for its version
+                  starts the browser for a sign-in, another copy of Bycatch for its version, and Codex to
+                  ask which hooks are trusted
 internal/loop     the loop: what happens to a leftover, behind the command line
 internal/homes    the loop: the one list of homes, with what each offers and its adapter
 internal/advise   the loop: what a kind needs, what a project uses, and the advice of `init`
@@ -56,7 +57,8 @@ Dependency rules (tests enforce each):
   uses it) through its C runtime; that is the driver's own code. Only `server`, `service`, `account/web`, `connector`, `limit` and
   `client` touch the network. One package of the binary starts a process,
   `home/run`, and only `cli` imports it: it opens the browser when a person signs in to a
-  server, and `check` asks another installed copy of Bycatch for its version. No adapter gets a
+  server, `check` asks another installed copy of Bycatch for its version, and `check`, `setup` and `prime` ask Codex
+  which hooks a person trusted ([decision](decisions/2026-12-25-codex-is-asked-whether-it-trusts-the-hooks.md)). No adapter gets a
   program or the network. Outside the binary `bintest` and the corpus runner
   start processes.
 - `cli` never imports `store`: `buffer` and `account` own their files, and give `version` the format.

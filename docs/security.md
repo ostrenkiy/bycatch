@@ -52,8 +52,10 @@ repository, and [the guide](shared-inbox.md) says what a key opens.
 Only `bycatch serve`, `bycatch login`, and a command that `BYCATCH_SERVER` or a sign-in points at a server. A task that goes to
 GitHub or to another tracker is put there by your agent, with its own tools and your permission.
 
-Two commands start a program: signing in to a server opens your browser, and `bycatch check` asks the installed
-Bycatch for its version. Nothing else in Bycatch starts a process, and a test checks it.
+A few commands start a program. Signing in to a server opens your browser. `bycatch check` asks the installed
+Bycatch for its version. `bycatch check`, `bycatch setup` and, once a day in Codex, `bycatch prime` ask Codex whether you trusted
+the hooks. That starts no session, and Bycatch never gives that trust itself. Codex reaches OpenAI and
+GitHub then, as it does whenever it starts; Bycatch passes it nothing but its own name and the folder. Nothing else in Bycatch starts a process, and a test checks it.
 
 The rules file is committed and may come from a repository you do not control: it is read strictly, and a path in it
 cannot leave the repository. **The server address and the token come from the environment** (`BYCATCH_SERVER`,
