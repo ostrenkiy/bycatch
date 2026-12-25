@@ -21,6 +21,10 @@ The inbox is stored as in v0.4.0. A server of your own goes on working with both
 
 What else is new:
 
+- **Claude Code gets Bycatch with one line, the program included:**
+  `claude plugin install bycatch --marketplace ostrenkiy/homebrew-tap`. Then type `/bycatch:setup` in a repository.
+  It needs neither Homebrew nor Scoop, and on Windows its hooks need no Git Bash. The
+  [guide](docs/getting-started.md#the-plugin-for-claude-code) says what it does not do.
 - **An idea that your agent only mentions no longer gets lost.** Once in a session, and again after four hours,
   Bycatch asks the agent what it told you and did not note. Such ideas then wait for your yes or no, with the
   agent's advice, "keep" or "leave out". New projects have it. For others, add `ask_told = true` under `[buffer]` in

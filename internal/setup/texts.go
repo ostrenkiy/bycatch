@@ -96,6 +96,9 @@ func SkillText() string { return render("skill.md.tmpl", baseData()) }
 // where another setting holds, the commands say so.
 func LoopSkillText() string { return render("skill-loop.md.tmpl", baseData()) }
 
+// SetupSkillText is the plugin's second skill, which a person runs once in a repository.
+func SetupSkillText() string { return render("skill-setup.md.tmpl", baseData()) }
+
 // loopSkillFor is the skill file of a repository with rules of its own. With nil, for rules
 // that cannot be read, it is that of a file that leaves every setting out.
 func loopSkillFor(r *rules.Rules) string { return render("skill-loop.md.tmpl", dataFor(r)) }
@@ -206,6 +209,7 @@ type Mention struct {
 const (
 	MentionSkill      = "skill"
 	MentionLoopSkill  = "loop skill"
+	MentionSetupSkill = "setup skill"
 	MentionAgents     = "agents"
 	MentionLoopAgents = "loop agents"
 	MentionHooks      = "hooks"
@@ -217,6 +221,7 @@ func Mentions() []Mention {
 	var out []Mention
 	out = append(out, textMentions(MentionSkill, SkillText())...)
 	out = append(out, textMentions(MentionLoopSkill, LoopSkillText())...)
+	out = append(out, textMentions(MentionSetupSkill, SetupSkillText())...)
 	out = append(out, textMentions(MentionAgents, AgentsBlock())...)
 	out = append(out, textMentions(MentionLoopAgents, LoopAgentsBlock())...)
 	for _, h := range allHarnesses {

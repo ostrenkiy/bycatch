@@ -3,9 +3,11 @@ package setup
 import (
 	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
 	"regexp"
+	"runtime"
 	"sort"
 	"strings"
 	"testing"
@@ -62,6 +64,7 @@ func TestPluginFiles(t *testing.T) {
 		"plugin/.claude-plugin/plugin.json",
 		"plugin/hooks/hooks.json",
 		"plugin/skills/bycatch/SKILL.md",
+		"plugin/skills/setup/SKILL.md",
 	}
 	if !reflect.DeepEqual(paths, wantPaths) {
 		t.Fatalf("plugin files %v, want %v", paths, wantPaths)
@@ -169,6 +172,81 @@ func TestPluginVersionFollowsContent(t *testing.T) {
 	for _, changed := range [][]string{{"manifest2", "hooks", "skill"}, {"manifest", "hooks2", "skill"}, {"manifest", "hooks", "skill2"}, {"manifesth", "ooks", "skill"}} {
 		if pluginVersion(changed...) == base {
 			t.Errorf("content %v has the version of the original", changed)
+		}
+	}
+}
+
+// Claude Code keeps an installed plugin until its version changes. A release that changes
+// only the program has the same texts, so the version has to be the one of the release.
+func TestReleasePluginHasTheVersionOfTheRelease(t *testing.T) {
+	files := map[string]string{}
+	for _, f := range ReleasePlugin("v1.2.3") {
+		files[f.Path] = f.Content
+	}
+	if v := decode(t, files[".claude-plugin/plugin.json"])["version"]; v != "1.2.3" {
+		t.Errorf("version %v, want 1.2.3", v)
+	}
+	// Its hooks start its own program: one named without a path would be looked up on the
+	// PATH, where a person who has only the plugin has none.
+	hooks := files["hooks/hooks.json"]
+	if n := strings.Count(hooks, `"command": "${CLAUDE_PLUGIN_ROOT}/bin/bycatch"`); n != 3 {
+		t.Errorf("%d hooks start the program of the plugin, want 3:\n%s", n, hooks)
+	}
+	// Both plugins teach the same.
+	for _, f := range PluginFiles() {
+		if path, ok := strings.CutPrefix(f.Path, PluginDir+"/skills/"); ok && files["skills/"+path] != f.Content {
+			t.Errorf("skills/%s differs between the two plugins", path)
+		}
+	}
+}
+
+// The script starts the program that fits, passes on every argument as it is, also from a
+// folder with a space, and says what happened where it has none.
+func TestPluginStartPicksTheProgram(t *testing.T) {
+	sh, err := exec.LookPath("sh")
+	if err != nil || runtime.GOOS == "windows" {
+		t.Skip("needs a POSIX system")
+	}
+	root := filepath.Join(t.TempDir(), "a folder")
+	for _, dir := range []string{"bin", "lib", "fake"} {
+		if err := os.MkdirAll(filepath.Join(root, dir), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write := func(path, text string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(root, path), []byte(text), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, f := range ReleasePlugin("v1.2.3") {
+		if f.Path == PluginStart {
+			write(f.Path, f.Content)
+		}
+	}
+	for _, name := range []string{"lib/bycatch-macos", "lib/bycatch-linux-amd64", "lib/bycatch-linux-arm64", "bin/bycatch.exe"} {
+		write(name, "#!/bin/sh\necho \"${0##*/}\"\nprintf '<%s>' \"$@\"\n")
+	}
+	for system, want := range map[string]string{
+		"Darwin arm64":           "bycatch-macos",
+		"Darwin x86_64":          "bycatch-macos",
+		"Linux x86_64":           "bycatch-linux-amd64",
+		"Linux aarch64":          "bycatch-linux-arm64",
+		"MINGW64_NT-10.0 x86_64": "bycatch.exe",
+		"Linux riscv64":          "",
+	} {
+		write("fake/uname", "#!/bin/sh\necho '"+system+"'\n")
+		cmd := exec.Command(sh, filepath.Join(root, "bin", "bycatch"), "add", "two words", "")
+		cmd.Env = append(os.Environ(), "PATH="+filepath.Join(root, "fake")+string(os.PathListSeparator)+os.Getenv("PATH"))
+		out, err := cmd.CombinedOutput()
+		if want == "" {
+			if err == nil || !strings.Contains(string(out), "no program for "+system) {
+				t.Errorf("%s: %v, %s", system, err, out)
+			}
+			continue
+		}
+		if err != nil || string(out) != want+"\n<add><two words><>" {
+			t.Errorf("%s: %v, %s", system, err, out)
 		}
 	}
 }
