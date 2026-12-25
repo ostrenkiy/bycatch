@@ -850,7 +850,7 @@ func TestLoopRulesHoldInBothShells(t *testing.T) {
 }
 
 // A person who forbids something in Bash has the PowerShell tool switched off by Claude Code on
-// Windows. A deny rule for PowerShell in a settings file switches it on again, an allow rule does not
+// Windows. A deny rule for PowerShell in a settings file switches it on again
 // (tried with 2.1.358). So nothing that Bycatch writes may be a rule of another kind.
 func TestOnlyAllowRulesAreWritten(t *testing.T) {
 	for name, e := range map[string]entries{

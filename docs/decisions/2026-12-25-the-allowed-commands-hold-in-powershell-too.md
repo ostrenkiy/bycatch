@@ -12,8 +12,7 @@ refused `bycatch` twice in a trial. `bycatch init` and `bycatch setup` now write
 - **Never a deny or an ask rule.** Who forbids something in Bash, such as `git push`, gets the PowerShell tool
   switched off by Claude Code, so that it is not done there instead. The documentation says that a PowerShell rule
   switches it on again. Tried on Windows with 2.1.358, by the list of tools a session starts with: a PowerShell
-  *deny* rule does, our *allow* rule does not, neither in the same file nor in the shared one beside a local deny.
-  A test keeps Bycatch from writing anything but allow rules.
+  *deny* rule does. A test keeps Bycatch from writing anything but allow rules.
 
 Not tried: a deny in the user's or in managed settings, ask rules, and other versions of Claude Code. If an allow
 rule ever switches the tool on, these rules have to go, and a hook that allows only our commands would replace them.
