@@ -5,6 +5,9 @@ its notes from here: the section has to be there before the version is tagged.
 
 ## Unreleased
 
+- **The night shift does small things while you sleep.** Tell your agent "do 3 and 5 tonight", and in the morning one
+  message says which drafts wait for you and what did not work. It is off until you switch it on
+  (`bycatch night --on`), takes only what you let it have, at most three items a night, and is told never to merge.
 **One line sets up a whole computer.** It installs Bycatch, asks where tasks should go, and from then on every Git
 repository on the computer has an inbox. No file is added to any repository. The
 [guide](https://github.com/ostrenkiy/homebrew-tap/blob/main/GETTING-STARTED.md#1-set-up-your-computer) has the line for macOS and Linux and the one for Windows. If you

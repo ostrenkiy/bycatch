@@ -33,6 +33,10 @@ offer_after = 20
 # leaves a proposal in the inbox. `{cmd} groom --every 7d` sets it.
 every = "off"
 
+# How many items the night shift works on while nobody watches, 0 to 3. `{cmd} night --help`.
+[night]
+items = 0
+
 # The kinds of item. An item has exactly one, given when it is noted or when it is
 # sorted. `home` says where a sorted item of the kind goes:
 #

@@ -79,7 +79,7 @@ var operations = map[string]func(args json.RawMessage) (operation, error){
 		return first(line("kind", or(ch.Kind), maxKind), line("owner", or(ch.Owner), maxName), line("to", or(ch.To), maxPlace),
 			line("part_of", or(ch.PartOf), maxPlace), line("approved", or(ch.Approved), maxName),
 			text("done_when", or(ch.DoneWhen)), text("answer", or(ch.Answer)), text("failure", or(ch.Failure)),
-			ifSet("failed_at", ch.FailedAt))
+			ifSet("failed_at", ch.FailedAt), night(ch.Night))
 	}),
 	opReserve: on(func(ctx context.Context, b buffer.Buffer, a *reserveArgs) (Reply, error) {
 		return one(b.Reserve(ctx, a.ID, a.Holder, time.Duration(a.ForMS)*time.Millisecond))
@@ -178,6 +178,17 @@ func origin(o buffer.Origin) error {
 	}
 	return first(line("branch", o.Branch, maxPlace), line("commit", o.Commit, maxName), line("session", o.Session, maxName),
 		ifSet("origin.at", o.At), text("lines", o.Lines))
+}
+
+// night checks what is said about the night shift.
+func night(n *buffer.Night) error {
+	if n == nil {
+		return nil
+	}
+	if !buffer.ValidNight(n.State) {
+		return api.Errorf(api.CodeUsage, "%v", buffer.ErrNight).Hint("the caller may be newer than the server")
+	}
+	return first(line("night.by", n.By, maxName), text("night.note", n.Note), ifSet("night.at", n.At))
 }
 
 func within(name, s string, max int) error {

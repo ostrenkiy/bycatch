@@ -137,6 +137,9 @@ type Item struct {
 	// Origin is where it was noticed.
 	Origin Origin `json:"origin,omitzero"`
 
+	// Night is how it stands with the night shift.
+	Night Night `json:"night,omitzero"`
+
 	// Key is the item's id beyond this buffer, and Former the number it had in another one that it
 	// came from.
 	Key    string `json:"key,omitempty"`
@@ -185,7 +188,8 @@ type Note struct {
 // it is, with two exceptions, which also hold for a client of a server that is too old to know
 // of them. A change that says whether the item waits, and not whether it is prepared, leaves it
 // not prepared. And a yes is to the item as it was: a change that gives another kind, owner,
-// done-when, doc or larger item, and does not say yes itself, takes the yes back.
+// done-when, doc or larger item, and does not say yes itself, takes the yes back. The yes for the
+// night shift goes with another done-when, as long as no run has taken the item.
 type Change struct {
 	Kind     *string `json:"kind,omitempty"`
 	Waits    *bool   `json:"waits,omitempty"`
@@ -200,6 +204,9 @@ type Change struct {
 	// Failure records a send that failed, at FailedAt.
 	Failure  *string   `json:"failure,omitempty"`
 	FailedAt time.Time `json:"failed_at,omitzero"`
+
+	// Night replaces all that is said about the night shift; an empty one ends it.
+	Night *Night `json:"night,omitempty"`
 
 	// Unask forgets that the item's session was asked about it, so that it is asked
 	// about again. An answer does that: the item is news once more.

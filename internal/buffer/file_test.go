@@ -245,7 +245,7 @@ func TestAVersion1BufferIsUpgraded(t *testing.T) {
 		t.Errorf("the keys after the upgrade: %q", found)
 	}
 	if got := strings.ReplaceAll(keys.ReplaceAllString(now, ""), "held_by= held_until=<nil> noted_by= answer_by= prepared=0 approved= part_of= "+
-		"branch= commit_id= files= seen_session= seen_at=<nil> lines= sealed= answered_at=<nil> former= ", ""); got != items {
+		"branch= commit_id= files= seen_session= seen_at=<nil> lines= sealed= answered_at=<nil> former= night_state= night_by= night_at=<nil> night_note= ", ""); got != items {
 		t.Errorf("the items after the upgrade:\n%s\nwant\n%s", got, items)
 	}
 	if got := dump(db, "session_end"); got != ends {

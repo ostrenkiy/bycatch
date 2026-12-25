@@ -61,6 +61,10 @@ type Entry struct {
 
 	// From is where it comes from in at most sixty characters, for a list; empty when not known.
 	From string `json:"from,omitempty"`
+
+	// Shift is how it stands with the night shift now: Item.Night.State, where one that a run took
+	// and left counts as failed. Empty for a yes while the night shift is off.
+	Shift string `json:"-"`
 }
 
 // Age is how long the item has been in the buffer.
@@ -143,7 +147,7 @@ func (l *Loop) entry(it buffer.Item) Entry {
 	if age < 0 {
 		age = 0
 	}
-	return Entry{Item: it, AgeSeconds: int64(age / time.Second), Stale: it.Open() && !it.Waits && age > l.Rules.AgeLimit, From: From(it, l.Now)}
+	return Entry{Item: it, AgeSeconds: int64(age / time.Second), Stale: it.Open() && !it.Waits && age > l.Rules.AgeLimit, From: From(it, l.Now), Shift: l.shift(it)}
 }
 
 // NoteArgs is a leftover as it is noted.
@@ -849,6 +853,9 @@ func (l *Loop) Stop(ctx context.Context) (Ask, error) {
 	for _, it := range items {
 		if t, ok := l.undecidedOf(it.Kind); ok && raised[t.Words] {
 			continue
+		}
+		if l.byNight(it) {
+			continue // a person said what becomes of it
 		}
 		switch {
 		case it.Proposed():
