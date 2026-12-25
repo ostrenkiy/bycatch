@@ -19,7 +19,9 @@ and each licence read from the licence file of that version in the module cache
 | github.com/ncruces/go-strftime | v1.1.0 | MIT | `LICENSE` |
 | github.com/remyoudompheng/bigfft | v0.0.0-20230129092748-24d4a6f8daec | BSD-3-Clause | `LICENSE` |
 | github.com/spf13/pflag | v1.1.0 | BSD-3-Clause | `LICENSE` |
+| golang.org/x/image | v0.47.0 | BSD-3-Clause, with Google's patent grant | `LICENSE`, `PATENTS` |
 | golang.org/x/sys | v0.49.0 | BSD-3-Clause, with Google's patent grant | `LICENSE`, `PATENTS` |
+| golang.org/x/text | v0.43.0 | BSD-3-Clause, with Google's patent grant | `LICENSE`, `PATENTS` |
 | modernc.org/libc | v1.80.1 | BSD-3-Clause | `LICENSE`, `LICENSE-3RD-PARTY.md` |
 | modernc.org/mathutil | v1.7.1 | BSD-3-Clause | `LICENSE` |
 | modernc.org/memory | v1.12.1 | BSD-3-Clause | `LICENSE`, `LICENSE-GO`, `LICENSE-MMAP-GO`, `LICENSE-LOGO` |
@@ -45,6 +47,10 @@ All of these licences are permissive (MIT, BSD-3-Clause, public domain); none is
 copyleft, and none needs flagging. The module graph (`go list -m all`) also contains
 `github.com/hashicorp/golang-lru/v2`, which is MPL-2.0, as a requirement of
 `modernc.org/libc`; no package of it is compiled into the binary or into Bycatch's tests.
+
+Two typefaces are in the binary for the picture of `bycatch digest --picture`, cut down to the letters it
+needs: Schibsted Grotesk and JetBrains Mono, both under the SIL Open Font License 1.1. Their
+licences are beside them in `internal/picture/fonts`.
 
 Redistributing the binary means carrying the copyright notices and licence texts of the
 MIT and BSD modules above, which are in the module cache at the paths listed.

@@ -72,8 +72,7 @@ func PutAll(ctx context.Context, all []Whole, to Buffer) (added int, err error) 
 	// The highest number goes first: an item that needs a new one then gets one above all of
 	// these, and takes none that another is about to bring along.
 	last := len(all) - 1
-	_, added, err = to.Put(ctx, append([]Whole{all[last]}, all[:last]...))
-	return added, err
+	return to.Put(ctx, append([]Whole{all[last]}, all[:last]...))
 }
 
 // check says whether a buffer can take the item.
@@ -91,43 +90,42 @@ func (w Whole) check() error {
 }
 
 // Put implements Buffer.
-func (b *file) Put(ctx context.Context, whole []Whole) (items []Item, added int, err error) {
+func (b *file) Put(ctx context.Context, whole []Whole) (added int, err error) {
 	for _, w := range whole {
 		if err := w.check(); err != nil {
-			return nil, 0, err
+			return 0, err
 		}
 	}
 	if len(whole) == 0 {
-		return nil, 0, nil
+		return 0, nil
 	}
 	st, err := b.db(ctx, true)
 	if err != nil {
-		return nil, 0, err
+		return 0, err
 	}
 	err = st.Write(ctx, func(tx store.Tx) error {
-		items, added = nil, 0
+		added = 0
 		for _, w := range whole {
-			it, err := scan(tx.QueryRowContext(ctx, `SELECT `+columns+` FROM item WHERE note_key = ?`, w.Item.Key))
+			_, err := scan(tx.QueryRowContext(ctx, `SELECT `+columns+` FROM item WHERE note_key = ?`, w.Item.Key))
 			if errors.Is(err, ErrNotFound) {
 				added++
-				it, err = put(ctx, tx, w)
+				err = put(ctx, tx, w)
 			}
 			if err != nil {
 				return err
 			}
-			items = append(items, it)
 		}
 		return nil
 	})
 	if err != nil {
-		return nil, 0, err
+		return 0, err
 	}
-	return items, added, nil
+	return added, nil
 }
 
 // put writes an item that is not there. It keeps its number where no other item has that: then
 // what was written about B-12 elsewhere stays true.
-func put(ctx context.Context, tx store.Tx, w Whole) (Item, error) {
+func put(ctx context.Context, tx store.Tx, w Whole) error {
 	it := w.Item
 	var id any
 	former := it.Former
@@ -135,7 +133,7 @@ func put(ctx context.Context, tx store.Tx, w Whole) (Item, error) {
 	if err == nil && was <= maxKeptID {
 		var taken int
 		if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM item WHERE id = ?`, was).Scan(&taken); err != nil {
-			return Item{}, err
+			return err
 		}
 		if taken == 0 {
 			id = was
@@ -152,11 +150,11 @@ func put(ctx context.Context, tx store.Tx, w Whole) (Item, error) {
 		it.Prepared, it.Approved, it.Answer, it.AnswerBy, unix(it.AnsweredAt), it.Actor, it.Session, it.NotedAt.Unix(), it.By, unix(it.AskedAt), it.Failure, unix(it.FailedAt),
 		it.Outcome, it.Pointer, unix(it.SortedAt), it.Origin.Branch, it.Origin.Commit, it.Origin.Files, it.Origin.Session, unix(it.Origin.At), it.Origin.Lines, it.Sealed)
 	if err != nil {
-		return Item{}, err
+		return err
 	}
 	now, err := res.LastInsertId()
 	if err != nil {
-		return Item{}, err
+		return err
 	}
 	if k := w.Copy; k != nil {
 		c := k.Item
@@ -164,8 +162,8 @@ func put(ctx context.Context, tx store.Tx, w Whole) (Item, error) {
 				outcome, pointer, sorted_at, trace, until, missed_at, back) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', ?, ?, ?)`,
 			now, c.Title, c.Why, c.DoneWhen, c.To, c.Answer, c.Origin.Lines, c.Sealed,
 			c.Outcome, c.Pointer, c.SortedAt.Unix(), k.Until.Unix(), unix(k.Missed), k.Back); err != nil {
-			return Item{}, err
+			return err
 		}
 	}
-	return one(ctx, tx, now)
+	return nil
 }
