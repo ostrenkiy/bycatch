@@ -6,6 +6,10 @@
 v=v0.5.0
 sum=f66460b36814d7d3175003e77e261116a85c108dd905b36977c99a22c8965a4e
 
+# Your repositories that may use the inbox, separated by blanks: github.com/you/site, or github.com/you/*
+# for all of yours. What is cloned from anywhere else gets nothing from it.
+trust=""
+
 # Joined with &&, so that nothing is installed that is not the download the checksum is for.
 # (Bash takes no notice of "set -e" in front of "||".)
 cd "$(mktemp -d)" &&
@@ -15,10 +19,15 @@ cd "$(mktemp -d)" &&
   BYCATCH_INSTALL_DIR=/usr/local/bin sh "bycatch-$v-linux-amd64/install.sh" ||
   echo "bycatch was not installed"
 
+set -f # so that the * of an address stays one
+[ -n "$trust" ] || echo "no repository is named in trust, so none may use the inbox"
+for address in $trust; do bycatch setup --trust "$address"; done
+set +f
+
 mkdir -p ~/.claude
 
 # Threads of a Claude project do not run the hooks of a repository, but they run these. They start
-# above their repositories, which --below is for: it trusts every repository in that folder.
+# above their repositories, which --below is for: it looks at those in that folder.
 # A session that starts in a repository with hooks of its own gets the brief from those.
 [ -e ~/.claude/settings.json ] || cat > ~/.claude/settings.json <<'JSON'
 {

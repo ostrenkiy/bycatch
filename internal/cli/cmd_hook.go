@@ -168,7 +168,10 @@ func runHook(c *Context) error {
 	if e := api.AsError(err); e != nil && e.Code == api.CodeNotFound {
 		var found []*project.Config
 		if c.Bool("below") {
-			found = hookBelow(c, dir)
+			var asked []string
+			if found, asked = hookBelow(c, dir); event == hookStart && !c.JSON {
+				hookPrint(c, strings.Join(asked[:min(len(asked), belowAsked)], ""))
+			}
 		}
 		switch {
 		case len(found) == 1:
@@ -221,13 +224,20 @@ func runHook(c *Context) error {
 		return c.PrintJSON(left.with(res))
 	}
 	text := ""
+	if left.on && refused(left.err) {
+		// Nobody has let the repository in, which holds for tracker and inbox: one line says it.
+		detached, left.held = true, heldNotes(cfg)
+		if refused(err) {
+			err = nil
+		}
+	}
 	if err != nil && event == hookStart {
 		// What a session-start hook prints is all the session learns about its backlog.
 		// A missing block would read as "no backlog"; one line says the state exists
 		// and could not be read.
 		text, err = hookUnavailable(err, detached), nil
 	}
-	if start, ok := res.(*api.PrimeResult); ok && err == nil && !(left.on && primeEmpty(*start)) {
+	if start, ok := res.(*api.PrimeResult); ok && start != nil && err == nil && !(left.on && primeEmpty(*start)) {
 		text = hookPrimeText(*start, left.on)
 	}
 	if event == hookStart {
@@ -248,6 +258,7 @@ type hookLeft struct {
 	on    bool        // the repository is on the loop
 	state *loop.State // session-start: what the buffer holds
 	end   *buffer.End // session-end: the record that was written, if any
+	held  int         // how many notes wait until somebody lets the repository in
 	err   error
 }
 
@@ -304,7 +315,7 @@ func (l hookLeft) text() string {
 	case !l.on:
 		return ""
 	case l.err != nil:
-		return leftUnavailable(l.err)
+		return leftUnavailable(l.err, l.held)
 	case l.state != nil:
 		return leftHookText(*l.state)
 	}
@@ -391,8 +402,9 @@ func hookAsk(ctx context.Context, c *Context, cfg *project.Config, harness strin
 	own := *cfg
 	own.Meta = api.Meta{Actor: harness, Kind: api.KindAgent, Session: session}
 	l, err := c.LoopAt(&own)
-	if err != nil && empty {
-		// It would be said after every turn, where nothing was noted and nothing is lost.
+	if err != nil && (empty || refused(err)) {
+		// It would be said after every turn. Where nothing was noted nothing is lost, and that
+		// nobody has let the repository in is said at the start of the session.
 		return res, nil
 	}
 	if err != nil || l == nil {

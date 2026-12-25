@@ -230,10 +230,9 @@ func (s *shared) Add(ctx context.Context, n buffer.Note) (buffer.Item, error) {
 		}
 		return buffer.Item{}, err
 	}
-	data, jsonErr := json.Marshal(n)
-	kept := errors.Join(marked, jsonErr)
+	kept := marked
 	if kept == nil {
-		kept = s.write(fmt.Sprintf("waiting/%019d-%s.json", time.Now().UnixNano(), short(n.Key)), data)
+		kept = s.keep(n)
 	}
 	if kept != nil {
 		e := *api.AsError(err)
