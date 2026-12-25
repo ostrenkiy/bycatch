@@ -41,9 +41,6 @@ var upgrade5 string
 //go:embed upgrade_6.sql
 var upgrade6 string
 
-//go:embed upgrade_7.sql
-var upgrade7 string
-
 // upgrades are the steps from version 1 of the schema on (store.File). A new version is a
 // file upgrade_N.sql and one more line here.
 var upgrades = []string{
@@ -51,8 +48,7 @@ var upgrades = []string{
 	upgrade3, // 3: a key for each note, and reservations
 	upgrade4, // 4: whose key a note and an answer came with
 	upgrade5, // 5: a person's yes, and the larger item
-	upgrade6, // 6: where a note came from, a key for every item, and which programs can use the file
-	upgrade7, // 7: the night shift
+	upgrade6, // 6: where a note came from, a key for every item, the night shift, and which programs can use the file
 }
 
 // SchemaVersion is the version of the buffer's own schema. The project's store counts

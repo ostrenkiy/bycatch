@@ -184,7 +184,7 @@ func whole(w buffer.Whole) error {
 			text("answer", it.Answer), line("actor", it.Actor, maxName), line("session", it.Session, maxName), moment("noted_at", it.NotedAt),
 			ifSet("asked_at", it.AskedAt), text("failure", it.Failure), ifSet("failed_at", it.FailedAt), line("pointer", it.Pointer, maxPlace),
 			ifSet("sorted_at", it.SortedAt), line("by", it.By, maxName), line("answer_by", it.AnswerBy, maxName), ifSet("answered_at", it.AnsweredAt),
-			origin(it.Origin), line("key", it.Key, maxName), line("former", it.Former, maxName), line("id", it.Ref, maxName),
+			origin(it.Origin), night(&it.Night), line("key", it.Key, maxName), line("former", it.Former, maxName), line("id", it.Ref, maxName),
 			within("sealed", it.Sealed, maxSealed))
 	}
 	if err := check(w.Item); err != nil || w.Copy == nil {

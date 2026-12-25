@@ -1845,7 +1845,7 @@ hands out the items and keeps what came of them.
   branch and an agent without further rights, and `--on` says so. The command has no permission rule from `init`: an
   agent that lets the night shift have something is asked first where its app asks.
 - **In the buffer** an item has `night`: the state (`let`, `taken`, `draft`, `failed`), whose yes it was, when it was given
-  or taken, and what came of it. It leaves with the sort. This is version 7 of the schema.
+  or taken, and what came of it. It leaves with the sort.
 
 ### Notes in the chat
 
