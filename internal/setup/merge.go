@@ -352,7 +352,7 @@ func wholeCommand(rule string) bool {
 // personCommands are the commands besides `sort` that init leaves out of the allow rules
 // because of what they do (everydayCommands says what that is). `sort` has a remark of its
 // own (allowsSort).
-var personCommands = []string{"init", "serve", "digest", "export", "hook"}
+var personCommands = []string{"init", "setup", "serve", "digest", "export", "hook"}
 
 // coversPersonCommand reports whether an allow rule lets one of the personCommands run
 // without spelling it out: `Bash(bycatch se*)`, or `Bash(bycatch * --json)`. Like allowsSort it

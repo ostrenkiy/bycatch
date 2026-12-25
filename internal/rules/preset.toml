@@ -11,6 +11,9 @@
 age_limit = "3d"  # an item left unsorted for longer is flagged at the top of the brief
 ask_after = 1     # the Stop hook asks once a session has noted this many new items
 ask_told = true   # and once what it only told you
+# An item keeps where it was noticed: the branch, the files and, with "lines", the last words of
+# the chat and a piece of the code, in the inbox alone. "facts": without those. "off": nothing.
+origin = "lines"
 
 # A small detail is worth a line and no entry of its own: "quiet" puts it under the larger
 # item, "drop" drops it, "entry" files it all the same. Run `{cmd} init` after a change.

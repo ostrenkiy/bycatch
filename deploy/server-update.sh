@@ -44,13 +44,15 @@ fail() {
 	exit 1
 }
 
-# as_user [NAME=VALUE...] COMMAND...: without root's rights and without its environment.
+# as_user [NAME=VALUE...] COMMAND...: without root's rights and without its environment. With
+# $instead set the command takes the place of the shell, so that in the background $! is the
+# command, and ending it does not leave it to run on without the shell.
 as_user() {
 	set -- env -i PATH="$PATH" HOME=/nonexistent "$@"
 	if [ "$(id -u)" = 0 ]; then
 		set -- setpriv --reuid "$user" --regid "$(id -g "$user")" --init-groups --no-new-privs -- "$@"
 	fi
-	"$@"
+	${instead:+exec} "$@"
 }
 
 version_of() { as_user "$1" version 2>/dev/null | awk 'NR == 1 { print $2 }'; }
@@ -89,7 +91,7 @@ can_use() {
 	echo "Authorization: Bearer $secret" >"$work/header"
 	echo "$secret" >"$work/key" && chown "$user" "$work/key"
 	: >"$work/trial.out"
-	as_user "$1" serve --inbox --addr 127.0.0.1:0 --token-file "$work/key" --data "$work/data" \
+	instead=yes as_user "$1" serve --inbox --addr 127.0.0.1:0 --token-file "$work/key" --data "$work/data" \
 		>"$work/trial.out" 2>"$work/trial.err" 9>&- &
 	trial=$!
 	trial_url=

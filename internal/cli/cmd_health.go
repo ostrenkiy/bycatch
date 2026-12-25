@@ -204,13 +204,8 @@ func (a healthOwn) Load(ctx context.Context, dir string) (*health.Backlog, error
 			Hint("the first command that files a task creates it: %s", brand.Cmd("add", "--help"))
 	}
 	// The store exists, so admitting creates nothing: it passes or refuses.
-	switch {
-	case cfg.FromEnv:
-		err = project.AdmitNamed(cfg.DataDir, cfg.Project, a.from)
-	case !cfg.FromEnv && cfg.File != "":
-		err = project.Admit(cfg.DataDir, cfg.Project, cfg.File, a.from)
-	}
-	if err != nil {
+	cfg.Dir = a.from
+	if err := cfg.Allowed(); err != nil {
 		return nil, err
 	}
 	return ownstore.Load(ctx, path, "project "+cfg.Project, a.c.Now())

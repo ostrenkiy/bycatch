@@ -137,6 +137,9 @@ func TestStoreLayout(t *testing.T) {
 		}
 
 		// One that does finds the directory in place, whatever the core then answers.
+		if w.Mode == Served {
+			a = w.Actor("ben", "person", "s-2") // a stranger's command does not reach the server
+		}
 		a.Run("export")
 		for what, path := range map[string]string{"the data directory": w.DataDir, "the directory of the store": w.StoreDir()} {
 			info, err := os.Stat(path)
@@ -180,8 +183,8 @@ func TestStoreLayout(t *testing.T) {
 			}
 		}
 		if w.Mode == Served {
-			if _, err := os.Stat(w.clientData); !os.IsNotExist(err) {
-				t.Errorf("the client made a data directory of its own although a server is used (stat: %v)", err)
+			if _, err := os.Stat(project.StorePath(w.clientData, w.Project)); !os.IsNotExist(err) {
+				t.Errorf("the client made a store of its own although a server is used (stat: %v)", err)
 			}
 		}
 	})

@@ -13,7 +13,7 @@ import (
 // What Bycatch writes it can read back, in one file and in a folder: the reason, when it is done, and
 // the day. The line with the owner is no part of what is written about the item.
 func TestTellReadsBackWhatWasSent(t *testing.T) {
-	it := home.Item{Kind: "task", Title: "Pay the bill", Why: "It is due on Monday.\nBo asked.", DoneWhen: "it is paid", NeedsDoneWhen: true, Owner: "ana",
+	it := home.Item{Kind: "task", Title: "Pay the bill", Why: "It is due on Monday.\nBo asked.", DoneWhen: "it is paid", NeedsDoneWhen: true, Owner: "ana", Noticed: "Noticed 2026-12-21 on branch `fix/login` (1a2b3c4), in `a/form.go:4`",
 		Date: time.Date(2026, 9, 2, 0, 0, 0, 0, time.UTC)}
 	for _, place := range []string{"docs/tasks.md", "docs/tasks/"} {
 		h := &Home{Root: t.TempDir(), Path: place}
