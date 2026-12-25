@@ -273,6 +273,10 @@ func runHook(c *Context) error {
 		text += shellHint(cmp.Or(c.app.System, runtime.GOOS), harness)
 	}
 	text += oldStart(ctx, cfg)
+	// One offer at a time: the next session makes this one.
+	if left.on && left.err == nil && !left.offer && left.state != nil && left.state.Groom == nil && offerFits(in.Source) {
+		text += newerLine(ctx, c, cfg)
+	}
 	if below != nil && text != "" {
 		text = belowWhere(below) + text
 	}

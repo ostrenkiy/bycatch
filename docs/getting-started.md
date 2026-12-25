@@ -149,7 +149,10 @@ As with everything an agent reads, the items it works with are part of its conve
 
 ## Update
 
-Run the line of [step 1](#1-set-up-your-computer) again. With Homebrew it is `brew upgrade bycatch`, with Scoop
+A session tells you when there is a new version, and your agent updates it after your yes. `bycatch version --latest` looks now and
+names the command, and `bycatch version --notice off` ends these messages on this computer ([what is asked](security.md#what-touches-the-network)).
+
+By hand: run the line of [step 1](#1-set-up-your-computer) again. With Homebrew it is `brew upgrade bycatch`, with Scoop
 `scoop update` and then `scoop update bycatch`. Your inbox and your choices stay. The release notes say what is new. Update Bycatch on every computer where you work on the same
 repository.
 

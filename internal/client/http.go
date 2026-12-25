@@ -50,6 +50,7 @@ type HTTP struct {
 	project string
 	meta    api.Meta
 	hc      *http.Client
+	version string // what the server said it runs
 }
 
 // NewHTTP returns a client for one project on the server at the given base URL.
@@ -176,6 +177,7 @@ func (h *HTTP) Call(ctx context.Context, op string, args, result any) error {
 		return h.unreachable(ctx, err)
 	}
 	defer resp.Body.Close()
+	h.heard(resp)
 
 	if resp.StatusCode == http.StatusOK {
 		var env api.Response

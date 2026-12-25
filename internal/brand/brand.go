@@ -86,3 +86,6 @@ func Settled(path, former string) string {
 	}
 	return path
 }
+
+// VersionHeader is how a server says which version it runs, to a caller whose key it knows.
+const VersionHeader = Title + "-Version"

@@ -334,6 +334,9 @@ func checkProgram(c *Context, place setup.Computer) checked {
 	default:
 		r.Says = Version + ", the one that the hooks start"
 	}
+	if s := readNewer(place.DataDir); r.State == checkOK && newerThan(s.Newest, Version) {
+		r.Says += ". " + s.Newest + " is out: " + brand.Cmd("version", "--latest") + " says how to update"
+	}
 	return r
 }
 

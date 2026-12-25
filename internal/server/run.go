@@ -91,7 +91,7 @@ func Run(ctx context.Context, cfg Config) error {
 	if cfg.UpdateKey != "" {
 		updates = &Updates{Key: cfg.UpdateKey, Version: cfg.Version, DataDir: cfg.DataDir}
 	}
-	h, err := NewHandler(Options{Tokens: cfg.Tokens, Keys: cfg.Keys, Loopback: loopback, Logf: cfg.Logf, Inbox: box, Updates: updates, Clock: cfg.Clock})
+	h, err := NewHandler(Options{Tokens: cfg.Tokens, Keys: cfg.Keys, Loopback: loopback, Logf: cfg.Logf, Inbox: box, Updates: updates, Version: cfg.Version, Clock: cfg.Clock})
 	if err != nil {
 		ln.Close()
 		return err
@@ -105,7 +105,7 @@ func Run(ctx context.Context, cfg Config) error {
 
 // RunAccounts serves the programs' address and the people's address of a service with accounts
 // until ctx is done. more are further addresses for programs (Options.More). ready gets both base URLs when they accept connections.
-func RunAccounts(ctx context.Context, programsAddr, peopleAddr string, accounts Accounts, more map[string]http.Handler, people http.Handler, logf func(string, ...any), ready func(programs, people string)) error {
+func RunAccounts(ctx context.Context, programsAddr, peopleAddr string, accounts Accounts, more map[string]http.Handler, people http.Handler, version string, logf func(string, ...any), ready func(programs, people string)) error {
 	programs, loopback, err := listen(programsAddr)
 	if err != nil {
 		return err
@@ -115,7 +115,7 @@ func RunAccounts(ctx context.Context, programsAddr, peopleAddr string, accounts 
 		programs.Close()
 		return err
 	}
-	h, err := NewHandler(Options{Accounts: accounts, More: more, Loopback: loopback, Logf: logf})
+	h, err := NewHandler(Options{Accounts: accounts, More: more, Loopback: loopback, Version: version, Logf: logf})
 	if err != nil {
 		programs.Close()
 		pages.Close()

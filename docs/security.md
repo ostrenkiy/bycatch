@@ -49,8 +49,14 @@ repository, and [the guide](shared-inbox.md) says what a key opens.
 
 ## What touches the network
 
-Only `bycatch serve`, `bycatch login`, and a command that `BYCATCH_SERVER` or a sign-in points at a server. A task that goes to
+Only `bycatch serve`, `bycatch login`, a command that `BYCATCH_SERVER` or a sign-in points at a server, and the look for a new version. A task that goes to
 GitHub or to another tracker is put there by your agent, with its own tools and your permission.
+
+**The look for a new version.** Without a server, the first session of a day reads the install script of the last release at
+`raw.githubusercontent.com`, once a day at most. The request says `bycatch` and nothing of your computer, your version, your notes or your projects.
+GitHub sees your network address, as with any page. `bycatch version --notice off` ends it. With a server nothing is asked: the server
+says its own version with each answer. In a cloud session, in CI, and in a build that is no release, nothing is asked or said.
+Bycatch never updates itself: your agent offers it, and runs the update after your yes.
 
 A few commands start a program. Signing in to a server opens your browser. `bycatch check` asks the installed
 Bycatch for its version. `bycatch check`, `bycatch setup` and, once a day in Codex, `bycatch prime` ask Codex whether you trusted
