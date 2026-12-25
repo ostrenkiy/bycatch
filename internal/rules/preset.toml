@@ -1,9 +1,9 @@
 # {name}: what this repository does with what agent sessions leave behind.
 #
-# With this file, the repository is on the loop. `{cmd} add` notes a leftover
-# in a buffer outside the working tree, the Stop hook asks a session once to sort what
-# it noted, and `{cmd} sort` does each item, sends it to the home of its kind, or drops
-# it. Without the file, `{cmd} add` files a task in the tracker of {name} itself.
+# With this file, `{cmd} add` notes a leftover in a buffer outside the working tree, the
+# Stop hook asks a session once to sort what it noted, and `{cmd} sort` does each item,
+# sends it home, or drops it. Without the file, `{cmd} add` files a task in the tracker
+# of {name} itself.
 #
 # Every value is yours to change. Commit it, so all worktrees agree.
 
@@ -25,18 +25,17 @@ details = "quiet"
 # has an item. "off": nothing is said about it.
 [links]
 changes = "item"
+left_behind = "off"  # "repository": one comment on a change says what it left
 
 # What a project keeps grows, so the brief offers a grooming, once a day, after this many items
 # went home from a computer. 0 for never. `{cmd} groom` says how it goes, at any time.
 [groom]
 offer_after = 20
-# How often a scheduled run prepares one, such as "7d", or "off". It only
-# leaves a proposal. `{cmd} groom --every 7d` sets it.
+# How often a scheduled run prepares a proposal, or "off". `{cmd} groom --every 7d` sets it.
 every = "off"
 
-# For `{cmd} night`, at most 3.
 [night]
-items = 0
+items = 0  # at most 3: `{cmd} night`
 
 # The kinds of item. An item has exactly one, given when it is noted or when it is
 # sorted. `home` says where a sorted item of the kind goes:

@@ -261,7 +261,7 @@ func runSort(c *Context) error {
 	if c.JSON {
 		return c.PrintJSON(res)
 	}
-	c.printResult(l, res, sortResultText(res, c.Has("answer"), c.Has("kind") && len(ways) == 0, c.Bool("undo")))
+	c.printResult(l, res, sortResultText(res, c.Has("answer"), c.Has("kind") && len(ways) == 0, c.Bool("undo"))+sortChangeText(c, l, res))
 	return nil
 }
 

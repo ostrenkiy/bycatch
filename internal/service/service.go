@@ -7,7 +7,8 @@
 //	DATA/.copy-asked                 a wish for a copy at once, for whatever makes the copies
 //
 // It listens twice: one address for programs, which takes keys only, and one for people, which
-// takes the cookie of their browser. It has the inbox and not the old tracker.
+// takes the cookie of their browser. Chat apps come to the first one too, to an address of their own
+// with tokens of their own (package connector). It has the inbox and not the old tracker.
 package service
 
 import (
@@ -48,8 +49,10 @@ type Config struct {
 	ProgramsURL  string // the public addresses
 	PeopleURL    string
 	GitHub       web.GitHub
-	Limits       Limits      // zero means DefaultLimits
-	Clock        clock.Clock // nil means the system clock
+	AppClient    *http.Client // reads the documents of apps (web.Options); nil is the usual one
+	Version      string       // of this program
+	Limits       Limits       // zero means DefaultLimits
+	Clock        clock.Clock  // nil means the system clock
 
 	Ready func(programs, people string)
 
@@ -76,10 +79,10 @@ func Run(ctx context.Context, cfg Config) error {
 	all := newSpaces(cfg.DataDir, cfg.Limits, cfg.Clock.Now)
 	defer all.close()
 
-	site, err := web.New(web.Options{Accounts: accounts, Notes: all, GitHub: cfg.GitHub, URL: cfg.PeopleURL, API: cfg.ProgramsURL, Clock: cfg.Clock,
+	site, err := web.New(web.Options{Accounts: accounts, Notes: all, GitHub: cfg.GitHub, URL: cfg.PeopleURL, API: cfg.ProgramsURL, Clock: cfg.Clock, AppClient: cfg.AppClient,
 		Log: func(e web.Event) {
 			switch e.What {
-			case web.DidRemoveKey, web.DidDelete, web.DidSignOutAll:
+			case web.DidRemoveKey, web.DidEndCopied, web.DidDelete, web.DidSignOutAll:
 				if err := askCopy(cfg.DataDir); err != nil {
 					cfg.Log("a copy could not be asked for: %v", plain(err))
 				}
@@ -124,7 +127,7 @@ func Run(ctx context.Context, cfg Config) error {
 	}()
 
 	return server.RunAccounts(ctx, or(cfg.ProgramsAddr, server.DefaultAddr), or(cfg.PeopleAddr, DefaultPeopleAddr),
-		&gate{site, all}, site, cfg.Log, func(programs, people string) {
+		&gate{site, all}, apps(cfg, site, all), site, cfg.Log, func(programs, people string) {
 			if cfg.Ready != nil {
 				cfg.Ready(programs, people)
 			}
@@ -153,7 +156,20 @@ func (g *gate) Open(r *http.Request) (server.Key, server.Inbox, func(), error) {
 	if err != nil {
 		return server.Key{}, nil, nil, err
 	}
-	return server.Key{Name: k.Name}, box, done, nil
+	return server.Key{Name: keyName(k)}, box, done, nil
+}
+
+// keyName is what a note says about the key it came with. The names of apps are ours, and those of
+// computers are typed by people, so none of these can pass for an app.
+func keyName(k account.Key) string {
+	const app = "the app "
+	if k.Kind == account.KindApp {
+		return app + k.Name
+	}
+	if strings.HasPrefix(strings.ToLower(k.Name), app) {
+		return "a key called " + k.Name
+	}
+	return k.Name
 }
 
 func (g *gate) End(r *http.Request) error { return g.site.EndKey(r) }
