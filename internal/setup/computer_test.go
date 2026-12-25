@@ -140,7 +140,7 @@ func TestAComputerWithLinkedSettings(t *testing.T) {
 	installAll(t, c)
 	if got := homeTree(t, c.Home); !strings.HasPrefix(got[".claude/settings.json"], "-> ") {
 		t.Error("the link was replaced by a file")
-	} else if !strings.Contains(got[filepath.Join("dotfiles", "settings.json")], "hook session-start") {
+	} else if !strings.Contains(got["dotfiles/settings.json"], "hook session-start") {
 		t.Error("the hooks are not in the file that the link leads to")
 	}
 	if _, err := RemoveComputer(c); err != nil {
@@ -234,13 +234,13 @@ func TestComputerLeavesEmptySettings(t *testing.T) {
 			t.Fatal(err)
 		}
 		after := homeTree(t, c.Home)
-		settings := filepath.Join(".claude", "settings.json")
+		settings := ".claude/settings.json"
 		if strings.TrimSpace(after[settings]) != "{}" {
 			t.Errorf("settings.json is %q", after[settings])
 		}
 		after[settings] = bare
 		for name := range after { // the folder of the notes stays
-			if strings.HasPrefix(name, "data"+string(filepath.Separator)) {
+			if strings.HasPrefix(name, "data/") {
 				delete(after, name)
 			}
 		}

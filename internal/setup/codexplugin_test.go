@@ -4,6 +4,7 @@ import (
 	"io/fs"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -165,7 +166,7 @@ func TestAComputerWithTheCodexPlugin(t *testing.T) {
 	if res := installAll(t, c); res.CodexPlugin {
 		t.Error("a plugin that is off counts")
 	}
-	hooks, skill := filepath.Join(".codex", "hooks.json"), filepath.Join(".agents", "skills", brand.SkillName(), "SKILL.md")
+	hooks, skill := ".codex/hooks.json", path.Join(".agents", "skills", brand.SkillName(), "SKILL.md")
 	if got := homeTree(t, c.Home); got[hooks] == "" || got[skill] == "" {
 		t.Error("Codex has no hooks or no skill")
 	}
@@ -179,7 +180,7 @@ func TestAComputerWithTheCodexPlugin(t *testing.T) {
 	if got[hooks] != "" || got[skill] != "" {
 		t.Errorf("both are there: %q %q", got[hooks], got[skill])
 	}
-	if got[filepath.Join(".codex", "rules", brand.Name+".rules")] == "" || got[filepath.Join(".codex", "AGENTS.md")] == "" {
+	if got[path.Join(".codex", "rules", brand.Name+".rules")] == "" || got[path.Join(".codex", "AGENTS.md")] == "" {
 		t.Error("the permissions or the instructions are gone; the plugin brings neither")
 	}
 }
