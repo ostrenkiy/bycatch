@@ -302,7 +302,7 @@ also accepted before it. Every command takes `--json` and `--help`. `bycatch`, `
 | `add` | `TITLE --why TEXT [--kind K] [--done-when TEXT]… [--path P]… [--noticed DAY [--session ID]]` |
 | `sort` | `[B...] [--show \| --done \| --drop \| --send \| --under PLACE \| --placed PATH [--detail] \| --answer TEXT \| --undo] [--dropped] [--kind K] [--owner NAME] [--to DOC] [--part-of PLACE] [--done-when TEXT] [--date DAY]` |
 | `show` | `B...`, the same as `sort B...` |
-| `groom` | `[--list [--only KINDS]] [--ask FILE [--show N]] [--count FILE [--yes N,N]] [--applied] [--later] [--every PERIOD] [--scheduled] [--prepared FILE]` |
+| `groom` | `[--list [--only KINDS]] [--ask FILE [--show N]] [--count FILE [--yes N,N]] [--applied] [--later] [--last] [--every PERIOD] [--scheduled] [--prepared FILE]` |
 | `homes` | `[--with TOOL]… \| --test [KIND]… \| --seen ADDRESS --read TITLE --site NAME [--left WORDS]` |
 | `night` | `[B… [--owner NAME] [--done-when TEXT] [--not]] [--on [--items N] [--minutes N]] [--off] [--next] [--draft PLACE B [--says TEXT]] [--failed WHY B]` |
 | `lookback` | `[PROJECT [--part N] [--until TIME]] [--days N] [--all]` |
@@ -1197,7 +1197,9 @@ short and its numbers are right.
 - `--count FILE --yes 1,2,4` turns the answer into the items that may change now; the others count as staying.
   With `--applied` it finds what was changed without a yes too. A list with changes is not taken without `--yes`.
 - **Taking back.** An item that is put right says in `was` what stood there. After the change Bycatch keeps the
-  list and the answer beside the inbox, and the guide of a later session names the last one. A change that was
+  list and the answer beside the inbox. `groom --last` shows the last one in any later session: what got a yes, each
+  item as it was, and the command that checks the undoing of each change. `sort` names it for 14 days, because a
+  session that is told "take back 1" looks into the inbox first and used to say that there is nothing (issue 276). A change that was
   taken back is checked with the same command, without its number. Bycatch undoes nothing itself: the agent does,
   because it alone reaches every home.
 - Of a place that Bycatch cannot read it knows only what the list says. It says so, and asks the agent to look.

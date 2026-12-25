@@ -50,7 +50,7 @@ const sortHelp = `usage: {cmd} sort [B...] [--done|--drop|--send|--under X|--pla
        {cmd} sort B... --yes|--no [--by NAME]
 Empties the buffer of leftovers where the repository has {rules}.
 Alone it lists them; B B, or --show B B, shows those in full. How one leaves:
-  --done, --drop   it was done on the spot; it is not worth keeping
+  --done, --drop   its work is finished, not only noted; it is not worth it
   --send           send it to the home of its kind, or say what to put there.
                    Needs --owner; work needs --done-when as well
   --ask            prepare it as --send does, and let a person say yes first
@@ -203,7 +203,7 @@ func runSort(c *Context) error {
 			c.show(k)
 			return nil
 		}
-		c.Printf("%s", sortListText(l, state))
+		c.Printf("%s%s", sortListText(l, state), groomLastLine(c))
 		return nil
 	}
 
@@ -282,7 +282,7 @@ func runSort(c *Context) error {
 		return api.Errorf(api.CodeConflict, "%s is not recorded yet, because this session had not read what its entry has to say", res.Item.Ref).
 			Hint("compare the entry with the text above and correct it, then record it again: %s", res.Handoff.Record)
 	}
-	c.printResult(l, res, sortResultText(res, c.Has("answer"), c.Has("kind") && len(ways) == 0, c.Bool("undo"))+sortChangeText(c, l, res))
+	c.printResult(l, res, sortResultText(res, c.Has("answer"), c.Has("kind") && len(ways) == 0, c.Bool("undo"))+sortDoneText(l, res)+sortChangeText(c, l, res))
 	return nil
 }
 
@@ -334,6 +334,15 @@ func sortResultText(res loop.Result, answered, kindOnly, undone bool) string {
 		return text + "\n" + sortNext(res.Next)
 	}
 	return "+ " + it.Ref + " " + loopLeft(it) + "\n" + sortNext(res.Next) + sortCheckText(res.Check) + sortBackText(res.Back) + sortLinkText(res.Link)
+}
+
+// sortDoneText is for an agent that took "done" for "written down". Without the skill two of five notes
+// that a person had asked for were marked so at once, and nobody saw them again (issue 277).
+func sortDoneText(l *loop.Loop, res loop.Result) string {
+	if res.Item.Outcome != buffer.Done || res.Already || l.Who.Kind == api.KindPerson {
+		return ""
+	}
+	return "  if its work is not finished, only noted, take that back: " + brand.Cmd("sort", res.Item.Ref, "--undo") + "\n"
 }
 
 // sortCheckText names what an entry has to say that the agent heard only after making it.
@@ -724,7 +733,7 @@ func sortListText(l *loop.Loop, s loop.State) string {
 		b.WriteString("  before you make it or add to one that is there: " + brand.Cmd("sort", "ID", "--send", "--owner", "NAME") + ", for work with --done-when TEXT, prints all that it has to contain. --placed records nothing for an item that skipped this\n")
 	}
 	b.WriteString(brand.Cmd("sort", "--show", "ID", "ID") + " shows as many as you name in full\n")
-	ways := []string{brand.Cmd("sort", "--done", "ID") + " records it as done", "--drop drops it", "--send --owner NAME sends it home"}
+	ways := []string{brand.Cmd("sort", "--done", "ID") + " records it as done: its work is finished, not only noted", "--drop drops it", "--send --owner NAME sends it home"}
 	if l.Rules.Details == rules.DetailsQuiet {
 		ways = append(ways, "--under PLACE makes it a line under a larger item")
 	}

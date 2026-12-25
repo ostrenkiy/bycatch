@@ -12,6 +12,9 @@ that it can put what still matters where your tasks live now. `bycatch init` the
 
 - A server always shares its inboxes. `--inbox` and `--allow-query` are no longer needed, and do no harm.
 - Allow rules for the old commands are taken out of a repository the next time `bycatch init` runs there.
+- "Take back 1" from a clean-up now works in a new chat too: `bycatch groom --last` shows the last clean-up and how to
+  undo each change of it, and the inbox points there for two weeks.
+- A note you asked for is not called "done" only because it was written down. Agents that work without the Bycatch skill did that.
 - When Bycatch does not know a repository, its messages say "inbox" where they said "backlog".
 
 - A server of your own refuses an address that sends more than 6,000 requests or 30 wrong keys in ten minutes. A note

@@ -29,7 +29,7 @@ func TestGroomOnTheLoopSaysHow(t *testing.T) {
 		"one message and nothing else":    "nothing before or after it",
 		"what a free answer means":        "is a yes to every other number",
 		"that a doubt is no yes":          "is no yes to it",
-		"how to take one back":            "undo each item of 2",
+		"how to take one back":            "--last shows how everything stood",
 		"few decisions":                   "at most seven changes",
 		"a new owner is no result":        "A new owner is not a result",
 		"that a decision keeps its words": "keeps its words and its reason",

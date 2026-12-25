@@ -217,16 +217,16 @@ func mineText(r *rules.Rules, ask loop.Ask) string {
 		if r.Details == rules.DetailsEntry {
 			b.WriteString("Sort each before you stop: do it, send it home, or drop it.\n")
 			items(ask.Sort)
-			free("Done on the spot", "--done")
+			free("Its work is finished, and not only noted", "--done")
 			b.WriteString("\n")
 			say("Worth keeping", "--send", "--kind", "KIND", "--owner", "NAME")
 			b.WriteString(mineNeeds(r) + "\n")
 			free("Not worth keeping", "--drop")
-			b.WriteString("\n")
+			b.WriteString("\nWhat a person asked you to note is not done by noting it.\n")
 		} else {
 			b.WriteString("Sort each before you stop, by its weight.\n")
 			items(ask.Sort)
-			free("Done on the spot", "--done")
+			free("Its work is finished, and not only noted", "--done")
 			b.WriteString("\n")
 			say("Somebody would act or decide differently because of it, so it gets an entry of its own", "--send", "--kind", "KIND", "--owner", "NAME")
 			b.WriteString(mineNeeds(r) + ".\n")
@@ -240,7 +240,7 @@ func mineText(r *rules.Rules, ask loop.Ask) string {
 				free("A smaller detail, or said already, or only a status", "--drop")
 			}
 			b.WriteString(". Name in your reply what you dropped.\n")
-			b.WriteString("What a person decided or asked for is not yours alone to lower or drop: ask them.\n")
+			b.WriteString("What a person asked you to note is not done by noting it. What they decided or asked for is not yours alone to lower or drop: ask them.\n")
 		}
 		b.WriteString(mineHomes(r, ask))
 		b.WriteString(mineAsksFirst(r, ask))

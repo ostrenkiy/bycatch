@@ -9,6 +9,7 @@ import (
 	"unicode/utf16"
 
 	"github.com/ostrenkiy/bycatch/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/brand"
 	"github.com/ostrenkiy/bycatch/internal/rules"
 )
 
@@ -77,8 +78,8 @@ func TestCleanUpInTheChat(t *testing.T) {
 	if err != nil || !strings.Contains(string(text), `{"yes":"1,2"}`) || !strings.Contains(string(text), `"was":"B"`) {
 		t.Fatalf("the kept list %q: %v\n%s", kept, err, text)
 	}
-	if out := sortOK(t, x, "groom"); !strings.Contains(out, kept) {
-		t.Errorf("the guide does not name %s", kept)
+	if out := sortOK(t, x, "groom"); !strings.Contains(out, "can still be taken back: "+brand.Cmd("groom", "--last")) {
+		t.Errorf("the guide does not say how to take it back:\n%s", out)
 	}
 	if r := x.run("groom", "--count", kept, "--applied", "--yes", "1"); r.Code != api.ExitFindings {
 		t.Errorf("2 is not taken back yet: exit %d\n%s", r.Code, r.Stdout)
@@ -99,6 +100,61 @@ func TestCleanUpInTheChat(t *testing.T) {
 	if out := sortOK(t, x, "prime", "--caught"); strings.Contains(out, "cleaned up from") {
 		t.Errorf("taken back, and still told:\n%s", out)
 	}
+}
+
+// Issue 276: a session that was not there looks into the inbox, and that leads it the whole way.
+func TestTakeBackInANewSession(t *testing.T) {
+	x := askedShop(t)
+	last := func() string { return sortOK(t, x, "groom", "--last") }
+	if out := last(); !strings.HasPrefix(out, "No clean-up of this project was carried out") {
+		t.Errorf("before any clean-up:\n%s", out)
+	}
+	if out := sortOK(t, x, "sort"); strings.Contains(out, "--last") {
+		t.Errorf("the inbox speaks of a clean-up that never was:\n%s", out)
+	}
+	healthWrite(t, x, "docs/tasks.md", "- **2026-09-03 · B2**\n- **2026-09-04 · C**\n- **2026-09-05 · D**\n")
+	sortOK(t, x, "groom", "--count", "g.jsonl", "--applied", "--yes", "1,2")
+
+	// The inbox is empty, and that alone must not be the answer.
+	inbox := sortOK(t, x, "sort")
+	if !strings.Contains(inbox, "the buffer is empty\n") || !strings.Contains(inbox, "to \"take back\" one of its changes: "+brand.Cmd("groom", "--last")) {
+		t.Errorf("the inbox after a clean-up:\n%s", inbox)
+	}
+	out := last()
+	for _, want := range []string{"4 before, 3 after", "1. Close what is built\n", `docs/tasks.md:1 "A"`, "2. Say B clearly\n", `was: "B"`, "Git has the old lines."} {
+		if !strings.Contains(out, want) {
+			t.Errorf("--last lacks %q:\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, "Drop the old app") {
+		t.Errorf("3 got no yes, so nothing of it can be taken back:\n%s", out)
+	}
+
+	// It undoes 1 and runs the line that --last gives for it.
+	next := func(no string) {
+		t.Helper()
+		_, line, ok := strings.Cut(last(), "\n  "+no+": "+brand.Name+" ")
+		if !ok {
+			t.Fatalf("no line for %s:\n%s", no, last())
+		}
+		line, _, _ = strings.Cut(line, "\n")
+		x.Now = x.Now.Add(time.Minute)
+		sortOK(t, x, strings.Fields(line)...)
+	}
+	healthWrite(t, x, "docs/tasks.md", "- **2026-09-02 · A**\n- **2026-09-03 · B2**\n- **2026-09-04 · C**\n- **2026-09-05 · D**\n")
+	next("1")
+	if out := last(); strings.Contains(out, "Close what is built") || !strings.Contains(out, "Say B clearly") {
+		t.Errorf("1 was taken back, 2 was not:\n%s", out)
+	}
+	healthWrite(t, x, "docs/tasks.md", "- **2026-09-02 · A**\n- **2026-09-03 · B**\n- **2026-09-04 · C**\n- **2026-09-05 · D**\n")
+	next("2")
+	if out := last(); !strings.Contains(out, "was taken back already") {
+		t.Errorf("all taken back:\n%s", out)
+	}
+	if out := sortOK(t, x, "sort"); strings.Contains(out, "--last") {
+		t.Errorf("nothing is left to take back, and the inbox offers it:\n%s", out)
+	}
+	sortFails(t, x, api.ExitUsage, "does not go with --last", "groom", "--last", "--list")
 }
 
 // PowerShell on Windows writes UTF-16 with >, which is how the guide has the list written.

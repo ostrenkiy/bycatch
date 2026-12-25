@@ -1,11 +1,15 @@
 package cli
 
-import "github.com/spf13/pflag"
+import (
+	"github.com/spf13/pflag"
+
+	"github.com/ostrenkiy/bycatch/internal/brand"
+)
 
 func init() {
 	register(&Command{
 		Name:    "groom",
-		Summary: "clean up the places where a project keeps tasks and notes",
+		Summary: "clean up where a project keeps tasks and notes, or take that back",
 		Help:    groomHelp,
 		Flags: func(f *pflag.FlagSet) {
 			f.Bool("list", false, "")
@@ -16,6 +20,7 @@ func init() {
 			f.String("show", "", "")
 			f.String("yes", "", "")
 			f.Bool("later", false, "")
+			f.Bool("last", false, "")
 			f.Bool("scheduled", false, "")
 			f.String("prepared", "", "")
 			f.String("every", "", "")
@@ -25,7 +30,7 @@ func init() {
 }
 
 const groomHelp = `usage: {cmd} groom [--list [--only KINDS] | --ask FILE [--show N] |
-                      --count FILE [--yes N,N [--applied]] | --later]
+                      --count FILE [--yes N,N [--applied]] | --later | --last]
        {cmd} groom [--every PERIOD | --scheduled | --prepared FILE]
 How to groom the places where a project keeps tasks and notes, for the agent
 that does it. {name} changes none of them.
@@ -37,12 +42,16 @@ that does it. {name} changes none of them.
   --yes 1,2      with --count: what the person's yes lets change; also all, none
   --applied      after the change: what stays is there, and the rest is gone
   --later        a person said "not now": offer it again after as many items
+  --last         the last clean-up, and how to "take back 1" of it
   --every 7d     have one prepared by a scheduled run, or off
   --scheduled    what such a run does now, if there is anything to do
   --prepared FILE  leaves its message in the inbox, for a person to answer
 `
 
 func runGroom(c *Context) error {
+	if c.Bool("last") {
+		return groomLast(c)
+	}
 	if c.Bool("later") {
 		return groomLater(c)
 	}
@@ -64,7 +73,7 @@ func runGroom(c *Context) error {
 	}
 	guide := groomGuide(l.Rules)
 	if kept := groomKept(c); kept != "" {
-		guide += "The last clean-up from this computer can still be taken back: " + kept + "\n"
+		guide += "The last clean-up from this computer can still be taken back: " + brand.Cmd("groom", "--last") + "\n"
 	}
 	if c.JSON {
 		return c.PrintJSON(struct {
