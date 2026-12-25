@@ -59,6 +59,8 @@ var importsCore = []string{
 	"internal/record", "internal/secret", "internal/lookback",
 	// The accounts of a server for several people. The pages on top of them serve http.
 	"internal/account",
+	// The picture of a week: made on the computer, and sent nowhere.
+	"internal/picture",
 }
 
 // importsDriver is the SQLite driver. DESIGN section 1: "Third-party modules:
