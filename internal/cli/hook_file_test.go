@@ -202,3 +202,14 @@ func TestAnOlderNoteAndAQuestion(t *testing.T) {
 		t.Errorf("text of others is not shown as such: %q", got)
 	}
 }
+
+func TestShellHint(t *testing.T) {
+	if got := shellHint("windows", "claude-code"); !strings.Contains(got, "Bash tool") || strings.Count(got, "\n") != 1 || !strings.HasSuffix(got, "\n") {
+		t.Errorf("on Windows: %q", got)
+	}
+	for _, c := range [][2]string{{"linux", "claude-code"}, {"darwin", "claude-code"}, {"windows", "codex"}} {
+		if got := shellHint(c[0], c[1]); got != "" {
+			t.Errorf("%v: %q", c, got)
+		}
+	}
+}

@@ -1,7 +1,7 @@
 ---
 name: setup
 description: Sets Bycatch up on this computer, so that what sessions leave behind is kept and sorted in every repository. Use when a person runs /bycatch:setup, or asks to set up, switch on or start using Bycatch where its plugin is installed.
-allowed-tools: Bash(bycatch setup), Bash(bycatch setup --tasks *), Bash(bycatch setup --decisions *), PowerShell(bycatch setup), PowerShell(bycatch setup --tasks *), PowerShell(bycatch setup --decisions *)
+allowed-tools: Bash(bycatch setup), Bash(bycatch setup --tasks *), Bash(bycatch setup --decisions *)
 ---
 
 # Set Bycatch up on this computer

@@ -608,7 +608,7 @@ func TestEverydayCommands(t *testing.T) {
 			t.Errorf("%s names `%s`, which is not pre-allowed", mention.Source, mention.Line)
 		}
 	}
-	if want := "\nallowed-tools: Bash(bycatch setup), Bash(bycatch setup --tasks *), Bash(bycatch setup --decisions *), PowerShell(bycatch setup), PowerShell(bycatch setup --tasks *), PowerShell(bycatch setup --decisions *)\n"; !strings.Contains(SetupSkillText(), want) {
+	if want := "\nallowed-tools: Bash(bycatch setup), Bash(bycatch setup --tasks *), Bash(bycatch setup --decisions *)\n"; !strings.Contains(SetupSkillText(), want) {
 		t.Errorf("the plugin's setup skill does not allow what it runs: %s", want)
 	}
 	if asks == 0 {

@@ -87,8 +87,8 @@ have Bycatch already, update it and run `bycatch setup`.
   [guide](https://github.com/ostrenkiy/bycatch/blob/main/docs/shared-inbox.md#a-server-that-still-runs-tq) now ends that process first and says how to go back.
 - **Fewer prompts after `bycatch init`.** Sorting a note, dropping it or preparing it for your yes no longer asks for
   permission in Claude Code and Codex, as after `bycatch setup`. Sending one home still asks. Run `bycatch init` again to get this.
-- On Windows the same `bycatch` commands run without a prompt in PowerShell, which Claude Code prefers there. Until now only
-  Bash was allowed. Run `bycatch init` or `bycatch setup` again to get this.
+- Fewer questions on Windows: Claude Code prefers PowerShell there, where each `bycatch` command asks. The start of a session now
+  tells the agent to use Bash if it is there.
 - **The last message has the answer in it.** When the end of a turn made the agent sort a note, its last message was often
   one short sentence, and the answer stood one message further up. Now it begins with the answer, in short. After "Is
   Bycatch working?" there is no question at all.

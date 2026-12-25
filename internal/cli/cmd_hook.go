@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"runtime"
 	"strings"
 	"syscall"
 	"time"
@@ -290,6 +291,9 @@ func runHook(c *Context) error {
 	}
 	if event == hookStart {
 		text = left.text() + c.loopCopied() + text
+		if left.on && text != "" {
+			text += shellHint(runtime.GOOS, harness)
+		}
 		if below != nil && text != "" {
 			text = belowWhere(below) + text
 		}
@@ -299,6 +303,17 @@ func runHook(c *Context) error {
 		err = left.err
 	}
 	return err
+}
+
+// shellHint tells a session of Claude Code on Windows which of its two shells to use. Claude prefers
+// PowerShell there, and what runs without a prompt is allowed for Bash. A rule for PowerShell is no way
+// out: it switches that tool on again for somebody who forbade a command in Bash
+// (docs/decisions/2026-12-25-no-rules-for-powershell.md).
+func shellHint(system, harness string) string {
+	if system != "windows" || harness != "claude-code" {
+		return ""
+	}
+	return "Run " + brand.Name + " with the Bash tool if you have one: only there it runs without a permission prompt.\n"
 }
 
 // hookLeft is what the loop added to a session-start or a session-end.
