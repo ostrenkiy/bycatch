@@ -12,6 +12,13 @@ new line `trust=` of the [setup script](deploy/claude-cloud-setup.sh), or cloud 
 [guide](docs/shared-inbox.md#say-yes-to-your-repositories) has the steps. The server needs no change, and nothing
 changes for an inbox on one computer.
 
+- **Tasks in Notion are no longer called a poor fit.** `bycatch init` now treats a Notion database with a status like
+  a tracker, for tasks and ideas. Name it in words: `bycatch init --tasks "Notion, the Tasks database"`.
+- If your agent records an entry only by its number, such as `BYC-3`, Bycatch asks for the web address. Before, it
+  said that there was no such file.
+- Where your agent makes the entries itself, it now reads beforehand that recording one needs an owner, and for
+  tasks how to tell that it is done. That saves it a second attempt.
+
 ## v0.5.0 (2026-12-25)
 
 **tq is now called Bycatch**, and what you type is `bycatch`. Your notes and choices stay. It is a new program

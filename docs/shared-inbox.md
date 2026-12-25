@@ -50,6 +50,11 @@ The server holds the items and nothing else. It sends nothing to GitHub or any o
 no access to your code. What a session reads from it was written by others: Bycatch marks it as text, and
 an agent can still be misled by what it reads.
 
+**Open the code of strangers without the key.** That is a repository you don't know, or the branch of a pull
+request from somebody you don't know. Its files can talk to your agent, and an agent that has the key can read
+your notes and write into them. So use another cloud environment for it, one without `BYCATCH_SERVER` and without
+the key, or a user of its own on a computer. Where you can, give that session no right to push either.
+
 ## 1. A machine and a name
 
 A small virtual machine is enough: Bycatch and the proxy use less than 200 MB of memory. On DigitalOcean
@@ -235,11 +240,8 @@ use it only for sessions with repositories of your own. Your other cloud session
 A cloud machine is new for each session, so nobody can say yes on it. The setup script says it for you: it
 names your repositories by the address they are cloned from, and any other repository gets nothing. Two
 things it cannot prevent: a folder that was copied and not cloned can claim an address, and code that runs in a
-session can use the key without Bycatch. So:
-
-- Give the cloud a key that opens only the projects you need there: `cloud: KEY site-300e` in
-  `/etc/bycatch/keys` (step 2).
-- Look at a stranger's repository or pull request in an environment without the key.
+session can use the key without Bycatch. So give the cloud a key that opens only the projects you need there,
+`cloud: KEY site-300e` in `/etc/bycatch/keys` (step 2), and open the code of strangers without the key.
 
 1. At [claude.ai/code](https://claude.ai/code), start a new session, open the environment selector under
    the message box and choose **New environment**:
