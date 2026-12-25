@@ -53,7 +53,7 @@ func TestBriefOffersAGrooming(t *testing.T) {
 	}
 	send("Two")
 	l := offers(t, x, "s-11")
-	for _, want := range []string{"2 items went home from this computer", "Offer it to the person", "groom says how", "groom --later puts it off"} {
+	for _, want := range []string{"2 items went home from this computer", "not as a question", "groom says how", "groom --later puts it off"} {
 		if !strings.Contains(l, want) {
 			t.Errorf("the offer does not say %q: %q", want, l)
 		}
