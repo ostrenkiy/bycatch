@@ -5,9 +5,6 @@ its notes from here: the section has to be there before the version is tagged.
 
 ## Unreleased
 
-- **The night shift does small things while you sleep.** Tell your agent "do 3 and 5 tonight", and in the morning one
-  message says which drafts wait for you and what did not work. It is off until you switch it on
-  (`bycatch night --on`), takes only what you let it have, at most three items a night, and is told never to merge.
 **One line sets up a whole computer.** It installs Bycatch, asks where tasks should go, and from then on every Git
 repository on the computer has an inbox. No file is added to any repository. The
 [guide](https://github.com/ostrenkiy/homebrew-tap/blob/main/GETTING-STARTED.md#1-set-up-your-computer) has the line for macOS and Linux and the one for Windows. If you
@@ -21,6 +18,9 @@ have Bycatch already, update it and run `bycatch setup`.
 - `/bycatch:setup` of the Claude Code plugin sets up the computer too, and asks one question.
 - A server of your own can wait for your yes before it installs a new version: `bycatch-update --install --approve`,
   and then `bycatch-update --to VERSION SHA256` for exactly the download that you looked at.
+- **The night shift does small things while you sleep.** Tell your agent "do 3 and 5 tonight", and in the morning one
+  message says which drafts wait for you and what did not work. It is off until you switch it on
+  (`bycatch night --on`), takes only what you let it have, at most three items a night, and is told never to merge.
 - **You settle your notes in the chat, in your own words.** Your agent now brings up at most three at a time, numbered,
   each with what it would do and why. Answer "yes to 1 and 3, drop 2", or anything else, and it does that. When
   something waits for you, a session offers once a day to go through it.
