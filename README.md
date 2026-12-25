@@ -9,6 +9,10 @@ sort them, and sends each one to where your project already keeps such things.**
 It works with Claude Code and Codex, on macOS, Linux and Windows. It is an early version:
 the way it stores its inbox can still change. The [changelog](CHANGELOG.md) says when it does.
 
+This page and `docs/` can be ahead of the version you install: what is only here so far stands under "Unreleased" in the
+changelog. The [guide beside the downloads](https://github.com/ostrenkiy/homebrew-tap/blob/main/GETTING-STARTED.md)
+always fits the newest version.
+
 ```sh
 brew install ostrenkiy/tap/bycatch     # Windows: see Install below
 cd your-project && bycatch init        # asks where each kind of thing should go
