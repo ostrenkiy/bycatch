@@ -70,7 +70,9 @@ func IsAttached(dataDir, name, root string) (bool, error) {
 // others, so there it takes a person's word (allowOnServer), which Attach is.
 const firstUseFile = "first-use"
 
-func firstUsePath(dataDir, name string) string { return filepath.Join(StoreDir(dataDir, name), firstUseFile) }
+func firstUsePath(dataDir, name string) string {
+	return filepath.Join(StoreDir(dataDir, name), firstUseFile)
+}
 
 // Attach puts a repository on a project's record, at the word of a person, and reports whether
 // that changed whom the record lists.
