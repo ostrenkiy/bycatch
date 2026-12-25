@@ -165,6 +165,21 @@ test('switched off it draws nothing until /net brings it back', async ($, on) =>
   expect(w.opened).toHaveLength(1)
 })
 
+test('an item says where it came from, and a locked one only its title', async ($, on) => {
+  const w = world(on, {
+    unsorted: [item('B-1', 'Fix the export', { from: 'fix/login, 25 Dec', origin: { files: ['a/form.go:42', 'b.go'], lines: 'secret talk' } }), { id: 'B-2', title: 'Locked one', sealed: true }],
+    proposed: [],
+    waiting: [],
+  })
+  await start($, w)
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  expect(await ui.find({ type: 'Text', text: 'from fix/login, 25 Dec · a/form.go:42' })).toBeDefined()
+  expect(JSON.stringify(await ui.drawn())).not.toMatch(/secret talk/)
+  expect(await ui.find({ type: 'Text', text: 'Locked one' })).toBeDefined()
+  expect(await ui.find({ key: 'drop-B-1' })).toBeDefined()
+  expect(await ui.find({ key: 'drop-B-2' })).toBeUndefined()
+})
+
 test('without a screen /net says the count in plain words', async ($, on) => {
   const w = world(on, full())
   w.surfaces = []

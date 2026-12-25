@@ -255,8 +255,15 @@ function drawItem($, ui, it, group) {
   const isBusy = busy === it.id
   const rows = [
     Text({ children: [Text({ color: CAUGHT, children: [group === 'unsorted' ? '◆ ' : '◈ '] }), Text({ bold: true, children: [it.title] })] }),
-    Text({ dimColor: true, children: [it.id + ' · ' + cut(it.why, 160)] }),
   ]
+  // An item that this computer cannot open shows its title, and has no buttons.
+  if (it.sealed) return Box({ key: 'item-' + it.id, flexDirection: 'column', marginBottom: 1, children: [...rows, Text({ dimColor: true, children: [it.id + ' · locked on this computer'] })] })
+  // Where it came from, once the program says so. The lines of the chat stay out: others may be looking.
+  const from = [it.from, it.origin && it.origin.files && it.origin.files[0]].filter(Boolean).join(' · ')
+  rows.push(
+    Text({ dimColor: true, children: [it.id + (it.why ? ' · ' + cut(it.why, 160) : '')] }),
+    ...(from ? [Text({ dimColor: true, children: ['from ' + from] })] : []),
+  )
   if (it.answer) rows.push(Text({ children: ['Answer: ' + it.answer] }))
   if (group === 'proposed' && place) rows.push(Text({ dimColor: true, children: ['goes to ' + place] }))
   if (isBusy) rows.push(Text({ dimColor: true, children: ['…'] }))
