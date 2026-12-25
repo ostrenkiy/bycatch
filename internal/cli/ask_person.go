@@ -23,7 +23,8 @@ const waitMark = "◈"
 const askPersonMost = 3
 
 // askPerson is how an agent puts notes to a person. yes and answer say which commands pass the
-// person's word on: for what was prepared, and for a question.
+// person's word on: for what was prepared, and for a question. A command follows what the person
+// agreed to and not the word they used: "yes" to a note that the agent would drop is a no to filing it.
 func askPerson(yes, answer bool) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, `How to put notes to a person, in the chat, as a colleague would:
@@ -40,7 +41,8 @@ func askPerson(yes, answer bool) string {
 `, buffer.Ref(4), buffer.Ref(7), askPersonMost, waitMark)
 	var pass []string
 	if yes {
-		pass = append(pass, sayYes("ID", "ID"))
+		pass = append(pass, "on the list: "+brand.Cmd("sort", "ID", "ID", "--yes", "--by", "NAME"),
+			"drop it: "+brand.Cmd("sort", "ID", "ID", "--no", "--by", "NAME")+`, also when they said "yes" to your advice to drop it`)
 	}
 	if answer {
 		pass = append(pass, brand.Cmd("sort", "ID", "--answer", "TEXT", "--owner", "NAME"))
@@ -49,7 +51,7 @@ func askPerson(yes, answer bool) string {
 		pass = append(pass, "they want it done now: "+brand.Cmd("sort", "ID", "--answer", "TEXT", "--owner", "NAME")+", do it, then "+brand.Cmd("sort", "--done", "ID"))
 	}
 	if len(pass) > 0 {
-		b.WriteString("- Pass their word on: " + strings.Join(pass, " · ") + "\n")
+		b.WriteString("- Pass on what they agreed to: " + strings.Join(pass, " · ") + "\n")
 	}
 	return b.String()
 }

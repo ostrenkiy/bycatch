@@ -31,9 +31,11 @@ left_behind = "off"  # "repository": one comment on a change says what it left
 # went home from a computer. 0 for never. `{cmd} groom` says how it goes, at any time.
 [groom]
 offer_after = 20
-# How often a scheduled run prepares one, such as "7d", or "off". It only
-# leaves a proposal in the inbox. `{cmd} groom --every 7d` sets it.
+# How often a scheduled run prepares a proposal, or "off". `{cmd} groom --every 7d` sets it.
 every = "off"
+
+[night]
+items = 0  # at most 3: `{cmd} night`
 
 # The kinds of item. An item has exactly one, given when it is noted or when it is
 # sorted. `home` says where a sorted item of the kind goes:

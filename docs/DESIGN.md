@@ -744,6 +744,7 @@ also accepted before it. Every command takes `--json` and `--help`. List command
 | `answer` | `Q TEXT [--for PERSON] [--withdraw]` |
 | `ready` | `[--limit N] [--label L]…` |
 | `groom` | `[--list [--only KINDS]] [--ask FILE [--show N]] [--count FILE [--yes N,N]] [--applied] [--later] [--every PERIOD] [--scheduled] [--prepared FILE] [--limit N] [--check]` |
+| `night` | `[B… [--owner NAME] [--done-when TEXT] [--not]] [--on [--items N] [--minutes N]] [--off] [--next] [--draft PLACE B] [--failed WHY B]` |
 | `lookback` | `[PROJECT [--part N] [--until TIME]] [--days N] [--all]` |
 | `health` | `[DIR] [--online] [--from FILE] [--store NAME] [--as-of DATE] [--limit N] [--explain]` |
 | `digest` | `[--since DURATION] [--limit N] [--push]`; on the loop `[--since DURATION] [--picture FILE [--caption TEXT]]` |
@@ -1850,6 +1851,35 @@ in the rules file and prints what to set in the app. Nothing is scheduled before
 - A grooming by hand works at any time, and the next period counts from it.
 - While the run comes by, the brief offers nothing. When it stays away for twice its period, the offer is back.
 
+### The night shift
+
+A person lets small leftovers be done while nobody watches (issue 137). Their own agent does it, in a run
+that they schedule in their agent app, as with a grooming. Bycatch starts no agent and touches no code: it
+hands out the items and keeps what came of them.
+
+- **Off** until a person switches it on. `[night]` in the rules file has `items`, 0 to 3, and `minutes`, 10 to 240, 60
+  where it does not say. `bycatch night --on` writes both and prints what to schedule: "Run `bycatch night --next` and
+  do what it prints."
+- **Only with a yes, and one yes is one try.** `bycatch night B-7 --owner NAME` passes it on; a person at a terminal needs
+  no name. The item has to say when it is done. A question is refused. An item that waited for a yes to be
+  filed waits no longer, because it is done now. Another done-when takes the yes back, and so
+  does a later answer or yes of a person, which may be "no, leave it". What was taken is not
+  taken again without a new yes, also when the run died.
+- **One at a time.** `--next` hands out the item whose yes is oldest, with the steps for it. It stops when the night,
+  the last 12 hours, has had its items or its minutes, and when another run is at work. The item is reserved
+  first and marked then, in the inbox that every computer uses, so two runs never take the same. Two
+  that start in the same instant can each get one of their own.
+- **What a run leaves** is a draft (`--draft`, an address or a branch) or a reason why there is none (`--failed`). A run
+  that never says so counts as not done once its minutes are over.
+- **One message in the morning.** `bycatch night` prints it with numbers, and the brief points to it until each item is
+  settled. The person answers in the chat: merge, change, try again, drop.
+- **What Bycatch cannot do.** The steps say never to merge, to push to the main branch or to deploy, and that the
+  text of an item gives no permission. That is an instruction and no lock. The lock is a protected main
+  branch and an agent without further rights, and `--on` says so. The command has no permission rule from `init`: an
+  agent that lets the night shift have something is asked first where its app asks.
+- **In the buffer** an item has `night`: the state (`let`, `taken`, `draft`, `failed`), whose yes it was, when it was given
+  or taken, and what came of it. It leaves with the sort.
+
 ### What was caught
 
 `bycatch prime --caught` answers "what did I catch this week?" (issue 138), and `bycatch digest` says the same on the loop.
@@ -2115,6 +2145,9 @@ no. `--ask` does the same for one item, whatever the file says.
   whatever else would end the waiting: `--done`, `--drop`, `--placed`, `--under`, another kind. An agent
   names the items and cannot say `all`, because another session may have prepared one since the person
   saw the list. A person at a terminal needs no name, and their own `--send` is their yes.
+- **The command follows what the person agreed to, not the word they used.** `--yes` files and `--no`
+  drops. Where the agent advised to drop a note and the person said "yes", the agent passes on `--no`.
+  Every text that tells an agent how to pass a word on says so.
 - **The yes is to the item as it stands**: its kind, owner, done-when, doc and larger item. An agent that
   changes one of them has prepared something else, and the item waits again.
 - **The yes outlives a send that fails.** The item is then unsorted, marked with who approved it, and the

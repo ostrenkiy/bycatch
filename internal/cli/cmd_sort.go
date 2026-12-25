@@ -65,9 +65,8 @@ Alone it lists them; B alone, or with --show, shows one and what is like it.
   --to DOC         the file a fact goes to       --date DAY     default: today
   --part-of X      the larger item it belongs to; each then names the other
 
-A question waits for a person. Only their word takes it out. The session that
-noted it can correct its kind until the end of a turn lists it, for ten minutes
-at most.
+A question waits for a person. Only their word takes it out. Its session can
+fix the kind until a turn lists it, 10 minutes at most.
 `
 
 // sortWays are the flags that say how an item leaves the buffer; one of them at most.
