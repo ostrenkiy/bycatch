@@ -5,6 +5,9 @@ its notes from here: the section has to be there before the version is tagged.
 
 ## Unreleased
 
+- **Cleaning up is one short message in the chat.** Ask your agent to clean up the backlog: you get how many items there
+  are before and after, and at most seven numbered changes with the reason and what gets lost. Answer in your own
+  words, such as "yes to all but 3" or "show 3". Only what got a yes happens, and "take back 2" undoes a change later.
 - **The terminal shows you the net.** `bycatch sort` lists what waits for you first, then what was caught, in colour
   and on one screen. Agents, scripts and `--json` get the same plain text as before. `NO_COLOR=1` turns the colours off.
 - **Ask your agent "what did I catch this week?"** and it says in three lines what was caught, what became of it, and what is
