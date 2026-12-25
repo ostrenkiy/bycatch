@@ -47,6 +47,10 @@ Answer in your own words, such as "yes to 1" or "show 2", which lists its items.
 	if got := p.Message(); got != want {
 		t.Errorf("got:\n%s\nwant:\n%s", got, want)
 	}
+	p.Items[0].Doubt, p.Items[4].Doubt = "its text names no file.", "it stays, so nobody is told"
+	if got := p.Message(); !strings.Contains(got, "\n\nLess sure: \"Cart limit\" in 1 (its text names no file).\n\nUrgent") || strings.Contains(got, "nobody") {
+		t.Errorf("a doubt:\n%s", got)
+	}
 	if got := (Cleanup{Items: p.Items[4:]}).Message(); !strings.Contains(got, "nothing to decide") {
 		t.Errorf("nothing to change: %s", got)
 	}
@@ -58,7 +62,10 @@ func TestTheLongestMessageFitsAPhone(t *testing.T) {
 	p := Cleanup{Undo: strings.Repeat("u", askUndo), Note: strings.Repeat("n", askNote)}
 	for i := 1; i <= AskChanges; i++ {
 		p.Changes = append(p.Changes, Change{No: i, Title: strings.Repeat("t", askTitle), Why: strings.Repeat("w", askWhy), Lost: strings.Repeat("l", askLost)})
-		p.Items = append(p.Items, Groomed{Place: fmt.Sprint("https://example.com/", i), Title: "x", Result: GroomOver, Why: "y", Change: i})
+		p.Items = append(p.Items, Groomed{Place: fmt.Sprint("https://example.com/", i), Title: strings.Repeat("x", 99), Result: GroomOver, Why: "y", Change: i})
+		if i <= askDoubts {
+			p.Items[i-1].Doubt = strings.Repeat("d", askDoubt)
+		}
 	}
 	if got := p.Problems(false); len(got) > 0 {
 		t.Fatalf("problems: %q", got)
@@ -85,6 +92,18 @@ func TestCleanupProblems(t *testing.T) {
 		"an item of a change that is not there": {func(p *Cleanup) { p.Items[0].Change = 3 }, `"Cart limit": over`},
 		"a change without an item":              {func(p *Cleanup) { p.Items[2].Result, p.Items[3].Result = GroomStays, GroomStays }, "change 2: no item"},
 		"a correction without the old text":     {func(p *Cleanup) { p.Items[2].Was = "" }, "`was`"},
+		"a question about an item that goes": {func(p *Cleanup) {
+			p.Note = "Refund is urgent. Was the cart meant for the app?"
+			p.Items[0].Title = "Cart in French"
+			p.Note += " Is FRENCH needed?"
+		}, `"Cart in French": the note asks`},
+		"a question that names its number": {func(p *Cleanup) { p.Note = "Is #7 still true?" }, "the note asks"},
+		"a long doubt":                     {func(p *Cleanup) { p.Items[0].Doubt = strings.Repeat("d", askDoubt+1) }, "`doubt` has 41"},
+		"too many doubts": {func(p *Cleanup) {
+			for i := range p.Items {
+				p.Items[i].Doubt = "d"
+			}
+		}, "4 items have a `doubt`"},
 		"too many changes": {func(p *Cleanup) {
 			for i := 3; i <= 8; i++ {
 				p.Changes = append(p.Changes, Change{No: i, Title: "t", Why: "w", Lost: "nothing"})
@@ -97,6 +116,14 @@ func TestCleanupProblems(t *testing.T) {
 		tt.change(&p)
 		if got := p.Problems(false); len(got) != 1 || !strings.Contains(got[0], tt.want) {
 			t.Errorf("%s: %q, want %q", name, got, tt.want)
+		}
+	}
+	// No question, one about what stays, and one with a word that several titles have.
+	for _, note := range []string{"The cart limit is built.", "Is the refund urgent?", "Built: the cart limit. Is that all?"} {
+		p := asked()
+		p.Note = note
+		if got := p.Problems(false); len(got) > 0 {
+			t.Errorf("%q: %q", note, got)
 		}
 	}
 	p := asked()

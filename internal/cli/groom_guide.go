@@ -80,8 +80,8 @@ where things are kept
            what was decided is a decision, one that nobody has asked for yet is an idea
   folded   another item serves the same purpose. What only this one says moves there first
   over     the code, a change or a later decision shows it. Name which
-   An item that nobody can understand stays, and the message asks what it means. So does every item
-   that the note asks about, also where a group seems to cover it: "yes to all" would lose it.
+   An item that nobody can understand stays, and the message asks what it means. Never ask about
+   one that goes: "yes to all" would lose it.
    A new owner is not a result: it leaves the item as open as before.
    For a topic that stands in several places, search under two or three names and propose one main
    place, usually the one that others point to. The rest moves there and leaves a line behind.
@@ -95,8 +95,11 @@ where things are kept
    it through only then.
 6. Join all that does not stay into at most seven changes, the most useful first: items that go for
    one reason. What a person decided or asked for is no part of a group: it gets a number of its
-   own. Every item says in "change" which number it belongs to. At the end of FILE stands a line for
-   each, in plain words, in the person's language, and short, because it is read on a phone:
+   own. Every item says in "change" which number it belongs to. Where its own text does not say that
+   it belongs there, such as a task in a group for the app that names no app, say so in "doubt", in
+   40 characters at most. The message names two such items at most; any other of them stays.
+   At the end of FILE stands a line for each change, in plain words, in the person's language, and
+   short, because it is read on a phone:
   {"change":1,"title":"Close what is built","why":"The code has it, such as #12.","lost":"nothing"}
   {"undo":"closed tasks can be opened again.","note":"Urgent and staying: refunds run twice (#31)."}
    "title" has 50 characters at most, "why" 130, "lost" 60, "undo" 90, "note" 220. "lost" is what

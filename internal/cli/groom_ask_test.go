@@ -150,3 +150,19 @@ func TestPreparedLeavesTheMessage(t *testing.T) {
 		}
 	}
 }
+
+// Windows PowerShell 5.1 made "Gr├╝ner Tee" of "Grüner Tee" with > FILE.
+func TestListKeepsLettersOnWindows(t *testing.T) {
+	line := []byte(`{"place":"docs/tasks.md:1","title":"Grüner Tee 茶 🍵","result":"stays"}`)
+	got := groomListLine(line, "windows")
+	if got != `{"place":"docs/tasks.md:1","title":"Gr\u00fcner Tee \u8336 \ud83c\udf75","result":"stays"}` {
+		t.Errorf("on Windows: %s", got)
+	}
+	var a, b groomList
+	if !a.take(got) || !b.take(string(line)) || a.results[0] != b.results[0] {
+		t.Errorf("it reads as %+v, want %+v", a.results, b.results)
+	}
+	if got := groomListLine(line, "linux"); got != string(line) {
+		t.Errorf("elsewhere: %s", got)
+	}
+}

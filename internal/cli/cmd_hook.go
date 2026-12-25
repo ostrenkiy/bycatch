@@ -355,6 +355,8 @@ type hookStopResult struct {
 	Reason string   `json:"reason,omitempty"` // what the session is told
 	Ask    loop.Ask `json:"ask"`
 	Told   bool     `json:"told,omitempty"` // asked what it told the person and did not note
+	// Cleanup says that it is asked to send the message of a clean-up, which its reply lacks.
+	Cleanup bool `json:"cleanup,omitempty"`
 }
 
 // hookStopRun is the stop hook: the end of a turn. below is the project when it lies below
@@ -385,7 +387,7 @@ func hookStopRun(ctx context.Context, c *Context, cfg, below *project.Config, ha
 // once. Once in a session it also asks what the session told the person and did not note
 // (hook_told.go), and again after some hours. It asks about no item twice, and never when the session is already going on at
 // a stop hook's word. A question or a prepared item that the reply names already is not asked about:
-// the person has it. A turn that put a clean-up to the person ends without a question (hook_cleanup.go).
+// the person has it. A turn that put a clean-up to the person ends without a question, and one that lost it is asked for it (hook_cleanup.go).
 // A session that noted something for the person is not asked what it only told. below names a
 // project that lies below the session's directory, which is not
 // asked what was told: a session above several would get that question once for each.
@@ -395,6 +397,12 @@ func hookAsk(ctx context.Context, c *Context, cfg *project.Config, harness strin
 	// An agent that goes on because it was asked can put notes to the person on the way. They are
 	// taken as asked then, so that the next end of a turn does not bring them up again.
 	put := strings.Contains(in.LastMessage, waitMark)
+	if in.StopHookActive {
+		// A message that was asked for a second time is not asked for a third time.
+		if session, err := hookSession(in.SessionID); err == nil {
+			cleanupEnd(c, cfg, session, in)
+		}
+	}
 	if in.StopHookActive && !put || cfg.Server == "" && cfg.DataDir == "" {
 		return res, nil
 	}
@@ -410,7 +418,7 @@ func hookAsk(ctx context.Context, c *Context, cfg *project.Config, harness strin
 	if err != nil {
 		return res, err
 	}
-	cleanup := cleanupEndsTurn(c, cfg, session)
+	shown, lost := cleanupEnd(c, cfg, session, in)
 	own := *cfg
 	own.Meta = api.Meta{Actor: harness, Kind: api.KindAgent, Session: session}
 	l, err := c.LoopAt(&own)
@@ -422,11 +430,14 @@ func hookAsk(ctx context.Context, c *Context, cfg *project.Config, harness strin
 	if err != nil || l == nil {
 		return res, err
 	}
-	if cleanup {
+	if shown || lost {
 		// Everything the session found is in that message. What it noted besides is asked about at the
 		// end of the next turn.
 		if below == "" {
 			hookToldSettled(c, cfg, l.Rules, session, in)
+		}
+		if lost {
+			res.Asked, res.Cleanup, res.Reason = true, true, cleanupLost(below)
 		}
 		return res, nil
 	}

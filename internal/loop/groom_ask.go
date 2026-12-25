@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/ostrenkiy/bycatch/internal/api"
@@ -24,6 +25,9 @@ const (
 	askLost    = 60
 	askNote    = 220
 	askUndo    = 90
+	askDoubt   = 40
+	askDoubts  = 2
+	askNames   = 30 // of the title of such an item
 )
 
 // nothingLost is what `lost` says of a change that loses nothing.
@@ -98,6 +102,14 @@ func (p Cleanup) Problems(asked bool) []string {
 		fits("`undo`", p.Undo, askUndo, `how a change is taken back, in a line {"undo":"..."}`)
 	}
 	fits("`note`", p.Note, askNote, "")
+	if n := len(p.doubts()); n > askDoubts {
+		say("%d items have a `doubt`, and a person is told of %d at most: let the least sure ones stay", n, askDoubts)
+	}
+	if !asked {
+		for _, g := range p.openQuestions() {
+			say("%s %q: the note asks about it, and a yes would let it go before anybody answers: let it stay, or do not ask", g.Place, flat(g.Title))
+		}
+	}
 	for _, g := range p.Items {
 		if g.Result == GroomStays || !slices.Contains(GroomResults, g.Result) {
 			continue // a result that is none is found by the count
@@ -106,8 +118,70 @@ func (p Cleanup) Problems(asked bool) []string {
 		if !slices.ContainsFunc(p.Changes, func(c Change) bool { return c.No == g.Change }) {
 			say("%s%s, and `change` is not the number of a change", item, g.Result)
 		}
+		fits(item+"`doubt`", g.Doubt, askDoubt, "")
 		if g.Result == GroomChanges && strings.TrimSpace(g.Was) == "" {
 			say("%s%s, and `was` does not say what stood there, so nobody could take it back", item, g.Result)
+		}
+	}
+	return out
+}
+
+// doubts lists the items that may not belong to their change.
+func (p Cleanup) doubts() []Groomed {
+	var out []Groomed
+	for _, c := range p.Changes {
+		for _, g := range p.of(c.No) {
+			if strings.TrimSpace(g.Doubt) != "" {
+				out = append(out, g)
+			}
+		}
+	}
+	return out
+}
+
+// askedWord is how long a word is that tells one title from the others.
+const askedWord = 5
+
+func titleWords(s string) []string {
+	return strings.FieldsFunc(strings.ToLower(s), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) && r != '#' })
+}
+
+// openQuestions lists the items that go although the note asks about them. In a try on a Mac one
+// message asked what a task means and closed it. A question names an item by its number, or by a
+// word that stands in no other title.
+func (p Cleanup) openQuestions() []Groomed {
+	asked := map[string]bool{}
+	from := 0
+	for i, r := range p.Note {
+		switch r {
+		case '?', '？', '؟':
+			for _, w := range titleWords(p.Note[from:i]) {
+				asked[w] = true
+			}
+			from = i
+		case '.', '!', ';', '。', '\n':
+			from = i
+		}
+	}
+	if len(asked) == 0 {
+		return nil
+	}
+	titles := map[string]int{}
+	for _, g := range p.Items {
+		words := titleWords(g.Title)
+		slices.Sort(words)
+		for _, w := range slices.Compact(words) {
+			titles[w]++
+		}
+	}
+	var out []Groomed
+	for _, g := range p.Items {
+		place := strings.TrimSpace(g.Place)
+		number := place[strings.LastIndexAny(place, "/#")+1:]
+		if g.goes() && (asked["#"+number] || slices.ContainsFunc(titleWords(g.Title), func(w string) bool {
+			return asked[w] && titles[w] == 1 && utf8.RuneCountInString(w) >= askedWord
+		})) {
+			out = append(out, g)
 		}
 	}
 	return out
@@ -181,6 +255,13 @@ func (p Cleanup) Message() string {
 		b.WriteString("\n")
 	}
 	b.WriteString("\n")
+	if doubts := p.doubts(); len(doubts) > 0 {
+		words := make([]string, len(doubts))
+		for i, g := range doubts {
+			words[i] = fmt.Sprintf("\"%s\" in %d (%s)", plainMark.Replace(short(flat(g.Title), askNames)), g.Change, strings.TrimRight(flat(g.Doubt), "."))
+		}
+		b.WriteString("Less sure: " + strings.Join(words, "; ") + ".\n\n")
+	}
 	if p.Note != "" {
 		b.WriteString(sentence(p.Note) + "\n\n")
 	}
@@ -201,6 +282,14 @@ func (p Cleanup) Message() string {
 	}
 	b.WriteString(" Without a yes nothing changes.\n")
 	return b.String()
+}
+
+// short cuts a title that somebody wrote at length.
+func short(s string, most int) string {
+	if r := []rune(s); len(r) > most {
+		return strings.TrimSpace(string(r[:most-1])) + "…"
+	}
+	return s
 }
 
 func losesNothing(lost string) bool {

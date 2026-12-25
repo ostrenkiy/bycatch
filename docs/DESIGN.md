@@ -1737,6 +1737,8 @@ short and its numbers are right.
 - `--ask FILE` counts first and then prints the message: how many before and after, the changes with their size,
   reason and loss, how to take one back, how to answer. Exit 7 and no message while something is missing.
   `--show 3` lists the items behind a change, `--show all` everything.
+- An item that goes although its own text does not say why has a `doubt`, and the message names two of them
+  at most. A list whose `note` asks about an item that goes is held back: a "yes to all" would answer the question.
 - `--count FILE --yes 1,2,4` turns the answer into the items that may change now; the others count as staying.
   With `--applied` it finds what was changed without a yes too. A list with changes is not taken without `--yes`.
 - **Taking back.** An item that is put right says in `was` what stood there. After the change Bycatch keeps the
@@ -1799,6 +1801,8 @@ A turn that put a clean-up to the person ends without any question: the person a
 to be the last one. `groom --ask`, its `--show`, and `sort ID` of a prepared clean-up leave a mark for it in `shown.log`
 beside the store, which the end of the turn takes away. It counts as the look back at what was only told. What the
 session noted besides is asked about a turn later. The item of a prepared clean-up is never asked about.
+The mark says how many list lines the message has. After `--ask`, a last message with fewer of them, and none that
+went out through a tool, does not have the proposal in it: the agent is asked for it once.
 
 Once in 20 hours, on each computer, the brief of a session that starts, not of one that is resumed, also makes a session offer the person to go through what waits.
 Not where `CLAUDE_CODE_REMOTE` is set: every cloud session is a new machine, on which nothing remembers the

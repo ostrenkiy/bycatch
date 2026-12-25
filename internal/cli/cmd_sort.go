@@ -426,7 +426,7 @@ func sortShow(c *Context, l *loop.Loop, id int64) error {
 		return err
 	}
 	if cfg, err := c.Config(); err == nil && it.Open() && it.Ref == loopTally(cfg).Read().Proposal {
-		cleanupToPerson(c) // the message of a clean-up that a scheduled run prepared
+		cleanupPrinted(c, it.Why, false) // the message of a clean-up that a scheduled run prepared
 	}
 	similar := l.Similar(c.Context(), it)
 	if c.JSON {
