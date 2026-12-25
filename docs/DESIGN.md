@@ -22,6 +22,8 @@ internal/rank/eval  the duplicate eval: fixtures, the pair protocol and the repl
 internal/core     the operations and the eight rules; Hub.Dispatch(ctx, project, op, meta, args)
 internal/client   Client interface; Local (in-process core) and HTTP implementations
 internal/server   `bycatch serve`: bearer auth, routing to Hub.Dispatch
+internal/account  who may use a server with several people: accounts, invitations, keys, one SQLite file;
+                  web below it is the sign-in and the account page. No command serves it yet (issue 132)
 internal/project  .bycatch.toml discovery, configuration and environment, data directory, identity,
                   the record of attached repositories
 internal/setup    `bycatch init` / `--remove`: embedded skills, hooks and AGENTS.md templates
@@ -57,10 +59,10 @@ or the wall clock directly.
 Dependency rules (tests enforce each):
 
 - No package of this module among `api`, `store`, `rank`, `core`, `seed`, `setup`, `project`,
-  `health`, `buffer`, `rules`, `loop`, `advise`, `homes`, `home`, `home/markdown` and
+  `health`, `account`, `buffer`, `rules`, `loop`, `advise`, `homes`, `home`, `home/markdown` and
   `home/github` imports `net`, `net/http` or `os/exec`, and `net/http` is in none of their
   import closures. The SQLite driver links `net` and `os/exec` into `store` (and so into what
-  uses it) through its C runtime; that is the driver's own code. Only `server`, `client` (HTTP)
+  uses it) through its C runtime; that is the driver's own code. Only `server`, `account/web`, `client` (HTTP)
   and the digest push in `cli` touch the network. One package of the binary starts a process,
   `home/run`, and only `cli` imports it. It hands an adapter a runner for the one program that
   its entry in the list declares (`gh`). Outside the binary `bintest` and the corpus runner
