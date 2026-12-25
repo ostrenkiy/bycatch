@@ -11,7 +11,7 @@ import (
 const maxGitConfigBytes = 256 << 10
 
 var (
-	remoteSection = regexp.MustCompile(`(?i)^\[\s*remote\s+"[^"]*"\s*\]`)
+	remoteSection = regexp.MustCompile(`(?i)^\[\s*remote\s+"([^"]*)"\s*\]`)
 	remoteURL     = regexp.MustCompile(`(?i)^url\s*=\s*(.*)$`)
 )
 
@@ -20,6 +20,17 @@ var (
 // read and git is not run, so what other files add to it is not seen. An address can hold a
 // password: it is for looking at and never for printing.
 func GitRemotes(dir string) []string {
+	var out []string
+	for _, r := range gitRemotes(dir) {
+		out = append(out, r.url)
+	}
+	return out
+}
+
+// remote is one address of a remote, and the remote's name.
+type remote struct{ name, url string }
+
+func gitRemotes(dir string) []remote {
 	common := gitCommonDir(filepath.Clean(dir))
 	if common == "" {
 		return nil
@@ -37,17 +48,20 @@ func GitRemotes(dir string) []string {
 	if err != nil || over {
 		return nil
 	}
-	var out []string
-	inside := false
+	var out []remote
+	name, inside := "", false
 	for _, line := range strings.Split(string(data), "\n") {
 		line = strings.TrimSpace(line)
 		if strings.HasPrefix(line, "[") {
-			inside = remoteSection.MatchString(line)
+			m := remoteSection.FindStringSubmatch(line)
+			if inside = m != nil; inside {
+				name = m[1]
+			}
 			continue
 		}
 		if m := remoteURL.FindStringSubmatch(line); inside && m != nil {
 			if u := strings.Trim(strings.TrimSpace(m[1]), `"`); u != "" {
-				out = append(out, u)
+				out = append(out, remote{name, u})
 			}
 		}
 	}

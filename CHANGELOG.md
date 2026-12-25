@@ -5,12 +5,22 @@ its notes from here: the section has to be there before the version is tagged.
 
 ## Unreleased
 
+**If you use one inbox on a server, each repository needs your yes once on each computer.** Run
+`bycatch setup --here` in it, or let your agent do it after you agreed. Until then a session says so in one line,
+and new notes wait on the computer and go in with your yes. If you use Claude's cloud, name your repositories in the
+new line `trust=` of the [setup script](deploy/claude-cloud-setup.sh), or cloud sessions get no inbox. The
+[guide](docs/shared-inbox.md#say-yes-to-your-repositories) has the steps. The server needs no change, and nothing
+changes for an inbox on one computer.
+
 - **Tasks in Notion are no longer called a poor fit.** `bycatch init` now treats a Notion database with a status like
   a tracker, for tasks and ideas. Name it in words: `bycatch init --tasks "Notion, the Tasks database"`.
 - If your agent records an entry only by its number, such as `BYC-3`, Bycatch asks for the web address. Before, it
   said that there was no such file.
 - Where your agent makes the entries itself, it now reads beforehand that recording one needs an owner, and for
   tasks how to tell that it is done. That saves it a second attempt.
+- An inbox server that you update by hand no longer keeps its test copy running afterwards. If you did that with
+  v0.4.0, moving the server to the new name could stop half way; the
+  [guide](docs/shared-inbox.md#a-server-that-still-runs-tq) now ends that process first and says how to go back.
 
 ## v0.5.0 (2026-12-25)
 
