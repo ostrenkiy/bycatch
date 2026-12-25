@@ -132,13 +132,21 @@ var operations = map[string]func(args json.RawMessage) (operation, error){
 		for i := range a.Items {
 			a.Items[i] = brought(a.Items[i], keyName(ctx))
 		}
-		items, added, err := b.Put(ctx, a.Items)
+		added, err := b.Put(ctx, a.Items)
 		if errors.Is(err, buffer.ErrWhole) {
 			return Reply{}, api.Errorf(api.CodeUsage, "%v", err)
 		}
-		return Reply{Items: items, Added: added}, err
+		return Reply{Added: added}, err
 	}, func(a *putArgs) error {
+		if len(a.Items) > maxPut {
+			return api.Errorf(api.CodeUsage, "one request brings at most %d notes", maxPut).Hint("send the others in further requests")
+		}
+		seen := map[string]bool{}
 		for _, w := range a.Items {
+			if seen[w.Item.Key] {
+				return api.Errorf(api.CodeUsage, "a note is in the request twice")
+			}
+			seen[w.Item.Key] = true
 			if err := whole(w); err != nil {
 				e := *api.AsError(err)
 				e.Message = "a note that is moved (" + strings.Join(strings.Fields(cut(w.Item.Ref, 20)), " ") + "): " + e.Message
@@ -150,14 +158,15 @@ var operations = map[string]func(args json.RawMessage) (operation, error){
 }
 
 // brought says by whose key an item came here. The names it had elsewhere are what the sender
-// says, and they stay, marked as such: nobody can write an answer in the name of another key.
+// says, and they stay, marked as such, whether the key has a name or not.
 func brought(w buffer.Whole, key string) buffer.Whole {
+	own := key
 	if key == "" {
-		return w
+		key = "a key without a name"
 	}
 	via := func(name string) string {
-		if name == "" || name == key {
-			return key
+		if name == "" || name == own {
+			return own
 		}
 		return cut(name, maxName-len(key)-len(" via ")) + " via " + key
 	}
@@ -223,6 +232,7 @@ const (
 	maxPlace = 1000 // a path or an address
 
 	maxFiles  = 20
+	maxPut    = 200   // notes in one request
 	maxSealed = 32000 // everything about a note, locked and written in letters
 )
 

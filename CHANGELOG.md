@@ -19,6 +19,8 @@ have Bycatch already, update it and run `bycatch setup`.
 - With this setup, tasks and ideas wait for your yes before they leave the computer. `--ask-first none` ends that.
 - Hooks no longer run twice where the plugin, a repository and your own settings all have them.
 - `/bycatch:setup` of the Claude Code plugin sets up the computer too, and asks one question.
+- A server of your own can wait for your yes before it installs a new version: `bycatch-update --install --approve`,
+  and then `bycatch-update --to VERSION SHA256` for exactly the download that you looked at.
 - **You settle your notes in the chat, in your own words.** Your agent now brings up at most three at a time, numbered,
   each with what it would do and why. Answer "yes to 1 and 3, drop 2", or anything else, and it does that. When
   something waits for you, a session offers once a day to go through it.
@@ -47,6 +49,10 @@ have Bycatch already, update it and run `bycatch setup`.
   words, such as "yes to all but 3" or "show 3". Only what got a yes happens, and "take back 2" undoes a change later.
 - **The terminal shows you the net.** `bycatch sort` lists what waits for you first, then what was caught, in colour
   and on one screen. Agents, scripts and `--json` get the same plain text as before. `NO_COLOR=1` turns the colours off.
+- **Ask your agent "what did I catch this week?"** and it says in three lines what was caught, what became of it, and what is
+  still in the net, counted from the inbox. If you want something to show, it draws a picture of the net with a mesh
+  filled for each catch: numbers only, no text of a note, and nothing is sent anywhere. You can do it yourself with
+  `bycatch digest`, and with `--picture week.png`.
 - **A note remembers where it came from.** `bycatch sort B-7` shows the branch, the files, and a few lines of the chat
   and the code from the moment it was noted, also when the conversation is long gone. The task or decision it
   becomes says the branch and the files in one line. What looks like a password or a key is left out. With a server of

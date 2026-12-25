@@ -326,10 +326,10 @@ type Buffer interface {
 	// Ends returns the records of closed sessions, oldest first.
 	Ends(ctx context.Context) ([]End, error)
 
-	// Put takes whole items that come from another buffer (All), all of them or none. It returns
-	// each as it is here now, and how many are new. One that is here already, by its key, stays as
+	// Put takes whole items that come from another buffer (All), all of them or none, and returns
+	// how many are new. One that is here already, by its key, stays as
 	// it is. An item keeps its number, or gets a new one where that is taken (Item.Former).
-	Put(ctx context.Context, items []Whole) (now []Item, added int, err error)
+	Put(ctx context.Context, items []Whole) (added int, err error)
 
 	// Close releases the buffer. The items stay.
 	Close() error
