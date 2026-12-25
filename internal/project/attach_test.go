@@ -208,8 +208,8 @@ func TestDetach(t *testing.T) {
 	for _, e := range entries {
 		names = append(names, e.Name())
 	}
-	if !reflect.DeepEqual(names, []string{"attached", StoreFile()}) {
-		t.Errorf("the directory of the store holds %v, want the record and the database alone", names)
+	if !reflect.DeepEqual(names, []string{"attached", StoreFile(), letInFile}) {
+		t.Errorf("the directory of the store holds %v, want the record, whom a person let in, and the database alone", names)
 	}
 }
 

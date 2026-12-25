@@ -16,8 +16,8 @@ import (
 )
 
 // The overview is the brief for whoever hands out the work (issue 35): `prime --overview`. The brief
-// at the start of a session is offline and short, and stays so; this one is asked for, and asks a
-// tracker. It is an option of prime and not a command, because it is a brief, it only reads, and the
+// at the start of a session is short, and stays so; this one is asked for, and takes the open tasks of
+// a tracker from the agent. It is an option of prime and not a command, because it is a brief, it only reads, and the
 // root help has to fit a screen.
 
 const (
@@ -147,7 +147,10 @@ func (o *overview) homes(c *Context, l *loop.Loop) []home.Told {
 
 // home reads one place, or says why it cannot.
 func (o *overview) home(c *Context, l *loop.Loop, k rules.Kind) ([]home.Told, string) {
-	bring := brand.Title + " cannot read it; " + brand.Cmd("prime", "--overview", "--from", "-") + " takes its open tasks as a list"
+	bring := "yours to read. Bring its open tasks, and the changes that are ready for a merge, as a list: " + brand.Cmd("prime", "--overview", "--from", "-") + "; " + brand.Cmd("prime", "--help") + " shows its form"
+	if marks := overviewMarks(l.Rules, k); marks != "" {
+		bring += ". There " + flat(rules.Shown(marks))
+	}
 	switch {
 	case k.Home == rules.HomeUndecided:
 		return nil, "no place was chosen yet, so they stay in the inbox"
@@ -162,19 +165,29 @@ func (o *overview) home(c *Context, l *loop.Loop, k rules.Kind) ([]home.Told, st
 	if !ok {
 		return nil, bring
 	}
-	var items []home.Told
-	var ready []home.Entry
-	if d, ok := h.(home.Desk); ok {
-		items, ready, _, err = d.Desk(c.Context())
-	} else {
-		items, _, err = t.Tell(c.Context())
-	}
+	items, _, err := t.Tell(c.Context())
 	if err != nil {
 		e := home.AsError(err)
 		return nil, flat(strings.Join(append([]string{e.Message}, e.Hints...), "; "))
 	}
-	o.Ready = append(o.Ready, ready...)
 	return items, ""
+}
+
+// overviewMarks says how the entries in the place of k show what a list has a field for. Kinds that
+// share the place are asked too: ideas beside the tasks can have a day to look at them again.
+func overviewMarks(r *rules.Rules, k rules.Kind) string {
+	var marks []string
+	for _, other := range r.Kinds {
+		if other.Home != k.Home || other.Spot() != k.Spot() {
+			continue
+		}
+		for _, m := range strings.Split(other.Marks, ", ") {
+			if m != "" && !slices.Contains(marks, m) {
+				marks = append(marks, m)
+			}
+		}
+	}
+	return strings.Join(marks, ", ")
 }
 
 // overviewPlace names the place of a kind in a few words.
@@ -195,6 +208,8 @@ func (o *overview) sort(told []home.Told, today time.Time) {
 	for _, t := range told {
 		t.Text = cut(readPlain(oneLine(t.Text)), overviewWhy)
 		switch {
+		case t.Merge:
+			o.Ready = append(o.Ready, t.Entry)
 		case t.Waits:
 			o.Decide = append(o.Decide, t)
 		case t.Active:

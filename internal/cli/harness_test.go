@@ -60,17 +60,15 @@ type testCLI struct {
 	// that no test depends on where the machine stands.
 	Zone *time.Location
 
-	// GitHub is whether gh is on PATH, and Interactive whether a person can be asked.
-	GitHub, Interactive bool
+	// OnPath is whether a program that is looked for is there, and Interactive whether a person
+	// can be asked.
+	OnPath, Interactive bool
 
 	// Started is the program on PATH; without it the one that runs is there.
 	Started func(context.Context) (path, version string, err error)
 
 	// Screen is the width of the terminal that stdout is; 0 is none.
 	Screen int
-
-	// Probe is what every home answers when it is asked whether it is ready; without it none is.
-	Probe func() (place string, err error)
 
 	// RealClient reaches the server that the environment names.
 	RealClient bool
@@ -82,8 +80,8 @@ type testCLI struct {
 	Real bool
 
 	// Homes are the homes a repository on the loop sends to, by the name the rules file
-	// gives the kind of home ("github-issues", "markdown"). They are always fakes: no
-	// test of this package writes a doc or starts the GitHub command-line program.
+	// gives the kind of home ("tracker", "markdown"). They are always fakes: no
+	// test of this package writes a doc or sends anything.
 	Homes map[string]*hometest.Fake
 }
 
@@ -203,14 +201,11 @@ func (x *testCLI) app(args []string, stdout, stderr io.Writer) *App {
 		},
 		Homes: func(*rules.Rules) loop.Homes {
 			return func(k rules.Kind) (home.Home, error) {
-				if x.Probe != nil {
-					return probed{x.home(k.Home), x.Probe}, nil
-				}
 				return x.home(k.Home), nil
 			}
 		},
 		Zone:        x.zone(),
-		Has:         func(string) bool { return x.GitHub },
+		Has:         func(string) bool { return x.OnPath },
 		Interactive: func() bool { return x.Interactive },
 		Started:     x.Started,
 	}

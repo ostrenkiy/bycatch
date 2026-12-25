@@ -60,15 +60,15 @@ Prints what a session should know at its start: the leftovers in the inbox
 that nobody has sorted yet, each with its age and its kind, and the questions
 that wait for a person, as the session-start hook does. {cmd} sort lists
 them with their reasons.
-  --overview       answer "what now?" instead: what waits for a person, what is
-                   marked as next, how much is in progress. It can ask the place
-                   of the tasks over the network, and lists them if none is
+  --overview       answer "what now?" instead, from the inbox and from tasks in
+                   files: what waits for a person, what is next or in progress
   --mine           what your own session noted, and how to sort it. --told adds
                    how to look back at what you only told the person
   --change         what to tell the reviewers of this branch that it left behind
-  --from -         take the open tasks of any other tool from stdin: a line of
-                   JSON for each with place, title and text, and where they
-                   hold "next", "active" or "waits": true, and updated
+  --from -         take the open tasks of a tracker or any other tool from
+                   stdin: a line of JSON for each with place, title, text and
+                   updated, and where it holds "next", "active" or "waits":
+                   true, a day in look_on, or "merge": true for a pull request
   --limit N        lines in each part of it, or ready tasks of {name}'s own
                    tracker, whose state follows the brief (default 5)
   --max-tokens N   the budget for that state (default 600)

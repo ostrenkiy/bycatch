@@ -16,7 +16,8 @@ Issue 140. Decided by Aleksandr: there is a check-up command. Chosen by Claude w
 - **It changes nothing.** The inbox is opened for reading, so an older one is not updated. Notes that wait for a server
   are counted and not sent. It does make an empty file beside the inbox and deletes it, because only trying tells
   whether a sandbox or Windows allows writing.
-- **For GitHub it asks everything that a send asks before it makes an issue**, by the same code.
+- **For GitHub it says what it says for Linear: only the agent sees it.** The first version asked GitHub itself; that went with
+  Bycatch's own integration ([decision](2026-12-25-the-agent-files-on-github-like-everywhere-else.md)).
 - **An agent may run it without a prompt.** It sends nothing, and in Codex it has to run outside the sandbox to see
   the truth.
 - **It exits with 7 when there is a problem**, as `groom --check` does.
