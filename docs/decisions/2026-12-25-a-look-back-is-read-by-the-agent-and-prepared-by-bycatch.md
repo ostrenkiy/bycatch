@@ -26,6 +26,8 @@ Chosen by Claude while building it, not yet confirmed:
   a word where it stands alone in a later message. No rule by form can close that, so the guide forbids to show one.
 - **A worktree counts for its repository,** also when it is deleted, as long as it lay inside. One that lay beside its
   repository and is gone shows up as a project of its own.
+- **A kept finding is noted with its old day and conversation,** by `add --noticed DAY --session ID`, and without the
+  branch of now, which is not where it was noticed. In a project that keeps no such facts, both go under the reason.
 - **Up to 100,000 tokens one session reads alone.** For more, the guide advises helpers. The number is a guess.
 
 Read from the source of Codex and not seen in a real record: that a subagent's session names its parent as its source.
