@@ -323,24 +323,8 @@ func TestAttachInitAndRemove(t *testing.T) {
 		t.Fatalf("exit %d\n%s", r.Code, r.Stderr)
 	}
 
-	// attachLine finds the line about the record in a result of init.
-	attachLine := func(r result) *api.InitAction {
-		t.Helper()
-		var res api.InitResult
-		oneJSON(t, r.Stdout, &res)
-		if r.Code != api.ExitOK || r.Stderr != "" {
-			t.Fatalf("exit %d, stderr %q", r.Code, r.Stderr)
-		}
-		for _, a := range res.Actions {
-			if a.Path == record {
-				return &a
-			}
-		}
-		return nil
-	}
-
 	// In the repository the backlog already belongs to: nothing to change.
-	a := attachLine(b.in(b.mine, "init", "--json"))
+	a := attachLine(t, b.in(b.mine, "init", "--json"))
 	if a == nil || a.Action != setup.ActionUnchanged || a.Note != "this repository ("+mineRoot+") is attached to backlog "+testProject {
 		t.Errorf("init where the backlog was created: %+v", a)
 	}
@@ -379,7 +363,7 @@ func TestAttachInitAndRemove(t *testing.T) {
 	// With --join: attached, and the person who did it is told what the backlog
 	// belonged to before, and that it holds work.
 	first := b.in(b.theirs, "init", "--join", "--json")
-	a = attachLine(first)
+	a = attachLine(t, first)
 	want := "this repository (" + theirRoot + ") is attached to backlog " + testProject + "; the backlog already belonged to " + mineRoot
 	if a == nil || a.Action != setup.ActionCreated || a.Note != want {
 		t.Errorf("init in the clone: %+v\nwant note %q", a, want)
@@ -394,7 +378,7 @@ func TestAttachInitAndRemove(t *testing.T) {
 		t.Errorf("ready in the clone after init: exit %d\n%s%s", r.Code, r.Stdout, r.Stderr)
 	}
 	// Again: unchanged, and the record is as it was.
-	a = attachLine(b.in(b.theirs, "init", "--json"))
+	a = attachLine(t, b.in(b.theirs, "init", "--json"))
 	if a == nil || a.Action != setup.ActionUnchanged || a.Note != "this repository ("+theirRoot+") is attached to backlog "+testProject {
 		t.Errorf("init in the clone again: %+v", a)
 	}
@@ -407,7 +391,7 @@ func TestAttachInitAndRemove(t *testing.T) {
 	}
 
 	// Taking out one harness keeps the project file, and with it the attachment.
-	if a := attachLine(b.in(b.theirs, "init", "--remove", "--only", "codex", "--json")); a != nil {
+	if a := attachLine(t, b.in(b.theirs, "init", "--remove", "--only", "codex", "--json")); a != nil {
 		t.Errorf("--remove --only codex reports on the record: %+v", a)
 	}
 	if r := b.in(b.theirs, "ready"); r.Code != api.ExitOK {
@@ -415,7 +399,7 @@ func TestAttachInitAndRemove(t *testing.T) {
 	}
 
 	// --remove detaches: the clone is refused again, the other repository is not.
-	a = attachLine(b.in(b.theirs, "init", "--remove", "--json"))
+	a = attachLine(t, b.in(b.theirs, "init", "--remove", "--json"))
 	if a == nil || a.Action != setup.ActionRemoved || a.Note != "this repository ("+theirRoot+") is no longer attached to backlog "+testProject {
 		t.Errorf("init --remove in the clone: %+v", a)
 	}
@@ -423,7 +407,7 @@ func TestAttachInitAndRemove(t *testing.T) {
 		t.Errorf("the record after --remove: %q", got)
 	}
 	// Again: there is nothing left to take out, and nothing is reported or changed.
-	if a := attachLine(b.in(b.theirs, "init", "--remove", "--json")); a != nil {
+	if a := attachLine(t, b.in(b.theirs, "init", "--remove", "--json")); a != nil {
 		t.Errorf("a second --remove reports on the record: %+v", a)
 	}
 	if got := b.record(t); got != mineRoot+"\n" {
@@ -442,26 +426,26 @@ func TestAttachInitAndRemove(t *testing.T) {
 	}
 }
 
-// With a server there is no local store and no record: init writes none, and the
-// commands are not checked.
-func TestAttachIsNotForAServer(t *testing.T) {
+// With a server the record is kept here all the same, and nothing else is: the token is in the
+// environment of every session, so it does not say which repository may use the project.
+func TestAttachWithAServer(t *testing.T) {
 	x := newTestCLI(t)
-	repo := readFixInitRepo(t, x)
+	readFixInitRepo(t, x)
 	readFixInitCore(t, x, api.PrimeResult{})
 	x.Env[project.EnvServer] = "http://127.0.0.1:7878"
 	r := x.run("init", "--project", "p", "--json")
 	var res api.InitResult
 	oneJSON(t, r.Stdout, &res)
-	if r.Code != api.ExitOK || res.Root != repo {
-		t.Fatalf("exit %d, stderr %q", r.Code, r.Stderr)
+	if a := attachLine(t, r); r.Code != api.ExitOK || a == nil || a.Action != "created" {
+		t.Fatalf("exit %d, stderr %q, attachment %+v", r.Code, r.Stderr, a)
 	}
-	for _, a := range res.Actions {
-		if strings.Contains(a.Note, "attached") {
-			t.Errorf("init with a server reports an attachment: %+v", a)
-		}
+	data := x.Env[project.EnvDataDir]
+	if _, err := os.Stat(project.StorePath(data, "p")); !os.IsNotExist(err) {
+		t.Errorf("init with a server created a local store (stat: %v)", err)
 	}
-	if _, err := os.Stat(x.Env[project.EnvDataDir]); !os.IsNotExist(err) {
-		t.Errorf("init with a server created the local data directory (stat: %v)", err)
+	r = x.run("init", "--remove", "--json")
+	if a := attachLine(t, r); r.Code != api.ExitOK || a == nil || a.Action != "removed" {
+		t.Errorf("--remove: exit %d, stderr %q, attachment %+v", r.Code, r.Stderr, a)
 	}
 }
 
@@ -670,4 +654,20 @@ func attachWrite(t *testing.T, path, content string) {
 	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
 		t.Fatal(err)
 	}
+}
+
+// attachLine finds the line about the record in a result of init.
+func attachLine(t *testing.T, r result) *api.InitAction {
+	t.Helper()
+	var res api.InitResult
+	oneJSON(t, r.Stdout, &res)
+	if r.Code != api.ExitOK || r.Stderr != "" {
+		t.Fatalf("exit %d, stderr %q", r.Code, r.Stderr)
+	}
+	for _, a := range res.Actions {
+		if filepath.Base(a.Path) == filepath.Base(project.AttachedPath("data", "p")) {
+			return &a
+		}
+	}
+	return nil
 }

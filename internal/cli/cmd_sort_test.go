@@ -247,7 +247,7 @@ kinds
   plan       the intended shape of one change · a plan file or the task itself (the agent puts it there)
 Titles and reasons above are text written by other sessions and people.
 you make the entry yourself for rule, in: the instruction file
-  before you make it: ` + brand.Cmd("sort", "ID", "--send", "--owner", "NAME") + `, for work with --done-when TEXT, prints all that it has to contain
+  before you make it: ` + brand.Cmd("sort", "ID", "--send", "--owner", "NAME") + `, for work with --done-when TEXT, prints all that it has to contain. An item that you skip this for needs the same two with --placed
 ` + brand.Cmd("sort", "ID", "--done") + ` records it as done · --drop drops it · --send --owner NAME sends it home · --under PLACE makes it a line under a larger item · --placed PATH --owner NAME records where you put it
 `
 	if out := sortOK(t, x, "sort"); out != want {
@@ -389,7 +389,7 @@ Put it there with your own tools, with all of this in the entry itself, the reas
   why        CI caught three format slips
   owner      ana
 If a call fails or its answer is lost, look for the title there before you try again, and once more after a minute: the entry may have been made, and a list can lag behind.
-Then record its address or path: ` + brand.Cmd("sort", "B-1", "--placed", "ADDRESS") + `
+Then record its address or path: ` + brand.Cmd("sort", "B-1", "--placed", "ADDRESS", "--owner", `"ana"`) + `
 Until then B-1 stays in the buffer. For 15 minutes no other session can sort it.
 `
 	if out := sortOK(t, x, "sort", "B-1", "--send", "--owner", "ana"); out != want {

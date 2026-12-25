@@ -233,7 +233,24 @@ func (m *machine) update(ok bool, args ...string) string {
 	if (err == nil) != ok {
 		m.t.Fatalf("the update ended with %v, want success: %v\n%s", err, ok, out)
 	}
+	if left := m.trials(); len(left) != 0 {
+		m.t.Errorf("servers on trial still run after the update: %q", left)
+	}
 	return string(out)
+}
+
+// trials are the programs that run on a copy the script made. Nothing ends them for a person
+// who starts the script by hand; in a unit, systemd does.
+func (m *machine) trials() []string {
+	var found []string
+	files, _ := filepath.Glob("/proc/[0-9]*/cmdline")
+	for _, f := range files {
+		line, _ := os.ReadFile(f)
+		if bytes.Contains(line, []byte(filepath.Join(m.dir, "state", "work."))) {
+			found = append(found, strings.ReplaceAll(string(line), "\x00", " "))
+		}
+	}
+	return found
 }
 
 func (m *machine) inbox() buffer.Buffer {
