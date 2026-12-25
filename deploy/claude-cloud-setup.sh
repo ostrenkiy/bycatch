@@ -4,7 +4,7 @@
 # The version of Bycatch and the checksum of its download for Linux (amd64), both from
 # https://github.com/ostrenkiy/homebrew-tap/releases
 v=v0.5.0
-sum=the-checksum-is-set-when-v0.5.0-is-published
+sum=f66460b36814d7d3175003e77e261116a85c108dd905b36977c99a22c8965a4e
 
 # Joined with &&, so that nothing is installed that is not the download the checksum is for.
 # (Bash takes no notice of "set -e" in front of "||".)

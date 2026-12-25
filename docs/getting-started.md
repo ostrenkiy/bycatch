@@ -149,7 +149,7 @@ What you do, once:
 
 Everybody who works on a repository needs Bycatch once its files have the new names: tq does not find them.
 A server for several computers goes on working with both; how to move it is
-[in its guide](shared-inbox.md#a-server-that-still-runs-tq).
+[in its guide](https://github.com/ostrenkiy/bycatch/blob/main/docs/shared-inbox.md#a-server-that-still-runs-tq).
 
 ## Take it out
 
