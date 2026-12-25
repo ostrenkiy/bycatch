@@ -1,9 +1,9 @@
 # {name}: what this repository does with what agent sessions leave behind.
 #
-# With this file, `{cmd} add` notes a leftover
-# in a buffer outside the working tree, the Stop hook asks a session once to sort what
-# it noted, and `{cmd} sort` does each item, sends it to the home of its kind, or drops
-# it. Without the file, `{cmd} add` files a task in the tracker of {name} itself.
+# With this file, `{cmd} add` notes a leftover in a buffer outside the working tree, the
+# Stop hook asks a session once to sort what it noted, and `{cmd} sort` does each item,
+# sends it home, or drops it. Without the file, `{cmd} add` files a task in the tracker
+# of {name} itself.
 #
 # Every value is yours to change. Commit it, so all worktrees agree.
 
