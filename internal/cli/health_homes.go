@@ -14,6 +14,7 @@ import (
 	"github.com/ostrenkiy/bycatch/internal/health"
 	"github.com/ostrenkiy/bycatch/internal/health/ownstore"
 	"github.com/ostrenkiy/bycatch/internal/home"
+	"github.com/ostrenkiy/bycatch/internal/project"
 	"github.com/ostrenkiy/bycatch/internal/rules"
 )
 
@@ -38,11 +39,15 @@ func healthLoad(c *Context, dir, store string) (*healthRead, error) {
 	}
 	adapter, at, err := healthFind(c, dir, store)
 	if err != nil {
+		// A repository without files of ours can have rules all the same.
+		if cfg, e := c.ConfigAt(dir); e == nil && cfg.Derived && store == "" {
+			return healthHomes(c, cfg)
+		}
 		return nil, err
 	}
 	// The tracker of a repository on the loop is not where its tasks are. An empty one scored 100.
 	if adapter.Name() == ownstore.Name() && store == "" && rules.Exists(at) {
-		return healthHomes(c, at)
+		return healthHomes(c, &project.Config{Root: at})
 	}
 	if c.Bool("online") {
 		return nil, usagef("--online asks the places named in %s, and the backlog in %s is a store on this machine", brand.RulesFile(), quote(at))
@@ -57,8 +62,8 @@ func healthLoad(c *Context, dir, store string) (*healthRead, error) {
 // healthHomes reads the kinds that say when they are done: the tasks. What is kept for good, such
 // as a decision, is not untouched work. A place that cannot be read gets no score, because a
 // score of the rest would read as one of all.
-func healthHomes(c *Context, root string) (*healthRead, error) {
-	r, err := rules.Load(root)
+func healthHomes(c *Context, cfg *project.Config) (*healthRead, error) {
+	r, err := rulesFor(cfg)
 	if err != nil {
 		return nil, err
 	}

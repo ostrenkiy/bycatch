@@ -1,6 +1,6 @@
 ---
 name: {{.Skill}}
-description: Explains how this repository keeps what a session leaves behind from piling up. A leftover (a follow-up, a decision, a correction, an idea, a question for a person) is noted with the {{.Name}} command and sorted before the session stops. Use when something worth keeping turns up that has no home yet, when asked at the end of a turn to sort leftovers, when the session brief lists unsorted items, or when deciding what kind of item something is, even if nobody has mentioned leftovers.{{if ne .Details "entry"}} Also use when asked to groom, tidy or clean up a backlog, a document, a topic or everything a project keeps, or when a person asks what waits for them or what to do next.{{end}} Not for the step list of the task in hand, which stays in the session's own to-do tool.
+description: {{if .Computer}}Keeps what a session leaves behind from piling up, in any Git repository on this computer.{{else}}Explains how this repository keeps what a session leaves behind from piling up.{{end}} A leftover (a follow-up, a decision, a correction, an idea, a question for a person) is noted with the {{.Name}} command and sorted before the session stops. Use when something worth keeping turns up that has no home yet, when asked at the end of a turn to sort leftovers, when the session brief lists unsorted items, or when deciding what kind of item something is, even if nobody has mentioned leftovers.{{if ne .Details "entry"}} Also use when asked to groom, tidy or clean up a backlog, a document, a topic or everything a project keeps, or when a person asks what waits for them or what to do next.{{end}} Not for the step list of the task in hand, which stays in the session's own to-do tool.
 ---
 
 # {{.Title}}: note a leftover, sort it before stopping
@@ -29,10 +29,10 @@ matters. {{template "boundary" .}}.
 {{end}}## Sort before stopping
 
 {{if eq .Details "entry"}}The harness asks once, at the end of a turn, about what this session noted
-(`{{.Name}} prime --mine`; in full: `{{.Name}} sort ID ID`). Take the cheapest honest outcome:
+(`{{.Name}} prime --mine`; in full: `{{.Name}} sort --show ID ID`). Cheapest honest outcome:
 
-- `{{.Name}} sort ID --done` when doing it took less than writing it up.
-- `{{.Name}} sort ID --drop` when no later reader would miss it, as with status notes.
+- `{{.Name}} sort --done ID` when doing it took less than writing it up.
+- `{{.Name}} sort --drop ID` when no later reader would miss it, as with status notes.
 - `{{.Name}} sort ID --send --kind KIND --owner NAME` when it is worth keeping. The owner
   is the person who answers for it, usually whoever asked for the work. If the answer says
   what makes it safe there, do that with the work: until then it can get lost.
@@ -45,18 +45,18 @@ An item holds what its reader needs to act, and it and its change name each othe
 message to a person, name it by number and title: nobody knows the numbers by heart.
 {{- end}}
 
-{{else}}The harness asks for this once (`{{.Name}} prime --mine`; in full: `{{.Name}} sort ID ID`):
-- `{{.Name}} sort ID --done` when doing it took less than writing it up.
+{{else}}The harness asks once (`{{.Name}} prime --mine`; in full: `{{.Name}} sort --show ID ID`):
+- `{{.Name}} sort --done ID` when doing it took less than writing it up.
 - `{{.Name}} sort ID --send --kind KIND --owner NAME` if somebody would act or decide
   differently because of it. The owner is the person who answers for it. First search the
-  project's tools for what it is for, under two or three names: `{{.Name}} sort ID` finds
+  project's tools for what it is for, under 2 or 3 names: `{{.Name}} sort --show ID` finds
   similar words only. Add to what fits, or tie: `{{.Name}} sort ID --send --part-of PLACE`.
 {{- if eq .Details "quiet"}}
 - `{{.Name}} sort ID --under PLACE` if it could only help somebody who works on exactly
   this, and in doubt. It becomes one line under the larger item: an address or a document.
-- `{{.Name}} sort ID --drop` if its reader meets it elsewhere, or it was only a status.
+- `{{.Name}} sort --drop ID` if its reader meets it elsewhere, or it was only a status.
 {{- else}}
-- `{{.Name}} sort ID --drop` for a smaller detail, what is said elsewhere, or a status.
+- `{{.Name}} sort --drop ID` for a smaller detail, what is said elsewhere, or a status.
 {{- end}}
 
 Say in your reply what you dropped (`{{.Name}} sort --dropped`). What a person decided or
@@ -69,7 +69,7 @@ message to a person, name it by number and title: nobody knows the numbers by he
 
 {{end}}## Choosing a kind
 
-The kind decides the home, by `{{.RulesFile}}`, so choose by what the item is for:
+The kind decides the home, by {{if .Computer}}the project's rules or the user's own{{else}}`{{.RulesFile}}`{{end}}, so choose by what the item is for:
 {{- if eq .Details "entry"}}
 {{end}}
 - task: work someone should do, with `{{.Name}} sort ID --send --done-when TEXT`.

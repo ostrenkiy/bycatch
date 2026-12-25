@@ -148,6 +148,9 @@ func initInstall(c *Context, opts setup.Options, choices []rules.Choice, join, t
 	}
 	fresh := initNew(c.Dir)
 	was := initWas(c)
+	if fresh && opts.Project == "" && was != nil && was.Derived && was.Copy == "" && initSameDir(was.Root, c.Dir) {
+		opts.Project = was.Project // its notes are there already
+	}
 	if fresh && !tracker {
 		opts.Loop = true
 	}
@@ -269,11 +272,15 @@ func initRelease(c *Context, was *project.Config) (int, error) {
 	if was == nil || heldNotes(was) == 0 {
 		return 0, nil
 	}
+	waits, err := heldDir(was)
+	if err != nil {
+		return 0, err
+	}
 	now := initWas(c)
 	if now == nil {
 		return 0, nil
 	}
-	return setupRelease(c, now)
+	return setupRelease(c, waits, now)
 }
 
 // initRemove takes the setup out and says where the work is that it leaves behind.
@@ -336,6 +343,16 @@ func initOuter(c *Context) (cfg *project.Config, res api.InitResult, err error) 
 	cfg, err = project.Load(env, c.Dir, c.app.host())
 	if err != nil {
 		return nil, res, nil // no project above, or one that init reports in its own way
+	}
+	if cfg.Derived {
+		// On a computer that is set up, a repository inside another one has an inbox of its
+		// own until it joins. The project file above is what this is about.
+		loc, err := project.Find(env, c.Dir)
+		if err != nil {
+			return nil, res, nil
+		}
+		cfg.Derived, cfg.Copy = false, ""
+		cfg.Project, cfg.Root, cfg.File = loc.Project, loc.Root, loc.File
 	}
 	if _, nested, err := project.Nested(cfg.File, cfg.Dir); err != nil || !nested {
 		return nil, res, err

@@ -96,7 +96,13 @@ func runPrime(c *Context) error {
 	args := api.PrimeArgs{Limit: c.Count("limit"), MaxTokens: c.Count("max-tokens")}
 
 	var res api.PrimeResult
-	if err := c.Call(api.OpPrime, args, &res); err != nil {
+	if err := c.Err(); err != nil {
+		return err
+	}
+	// A repository without files of ours has an inbox and no tracker.
+	if cfg, err := c.Config(); err == nil && cfg.Derived {
+		res = primeNothing(c)
+	} else if err := c.Call(api.OpPrime, args, &res); err != nil {
 		return err
 	}
 	// In a repository on the loop the briefing opens with what is in the buffer of
@@ -136,6 +142,9 @@ func runPrime(c *Context) error {
 	c.Printf("%s", primeText(res, view))
 	return nil
 }
+
+// primeNothing is what a tracker without any task says.
+func primeNothing(c *Context) api.PrimeResult { return api.PrimeResult{Now: c.Now()} }
 
 // primeWithLeftovers is the briefing of a repository on the loop as --json prints it:
 // the prime result as it always was, and the buffer under one more key.

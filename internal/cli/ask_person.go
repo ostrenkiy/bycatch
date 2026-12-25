@@ -46,7 +46,7 @@ func askPerson(yes, answer bool) string {
 		pass = append(pass, brand.Cmd("sort", "ID", "--answer", "TEXT", "--owner", "NAME"))
 	}
 	if yes {
-		pass = append(pass, "they want it done now: "+brand.Cmd("sort", "ID", "--answer", "TEXT", "--owner", "NAME")+", do it, then "+brand.Cmd("sort", "ID", "--done"))
+		pass = append(pass, "they want it done now: "+brand.Cmd("sort", "ID", "--answer", "TEXT", "--owner", "NAME")+", do it, then "+brand.Cmd("sort", "--done", "ID"))
 	}
 	if len(pass) > 0 {
 		b.WriteString("- Pass their word on: " + strings.Join(pass, " · ") + "\n")

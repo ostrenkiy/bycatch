@@ -62,11 +62,20 @@ func HomeWords() string {
 }
 
 // Record is the command that records an answer to the topic.
-func (t Topic) Record() string {
+func (r *Rules) Record(t Topic) string {
 	if t.Flag == "" {
-		return brand.Cmd("init", "--home", t.Kinds[0]+"=HOME")
+		return brand.Cmd(append(r.Command(), "--home", t.Kinds[0]+"=HOME")...)
 	}
-	return brand.Cmd("init", "--"+t.Flag, "HOME")
+	return brand.Cmd(append(r.Command(), "--"+t.Flag, "HOME")...)
+}
+
+// Command is what changes these rules: init in a repository that has the file, and setup for
+// rules that are a person's own.
+func (r *Rules) Command() []string {
+	if r.Personal {
+		return []string{"setup", "--here"}
+	}
+	return []string{"init"}
 }
 
 // Choice is the home that was chosen for one kind. An empty Home puts the choice off.
@@ -325,4 +334,57 @@ func Shown(s string) string {
 		return string(r[:maxPlace-1]) + "…"
 	}
 	return s
+}
+
+// Choose records choices in the text of a person's own rules file. Unlike Fill it replaces a home
+// that was chosen before: the file is that person's alone, and a new answer to the same question
+// is their word. A kind that a choice puts off keeps what it has.
+func Choose(text, name string, choices []Choice) (string, error) {
+	before, err := Parse(text, name)
+	if err != nil {
+		return "", err
+	}
+	open := text
+	for _, c := range choices {
+		k, ok := before.Kind(c.Kind)
+		if c.Home == "" || !ok || k.Home == HomeUndecided || k.choice() == c {
+			continue
+		}
+		open = unsetHome(open, k.Name)
+		// Taken back in a way that did not work, the file no longer reads as before.
+		after, err := Parse(open, name)
+		if err == nil && len(after.Kinds) == len(before.Kinds) {
+			if now, ok := after.Kind(k.Name); ok && now.Home == HomeUndecided && now.Place == "" && now.Set == nil {
+				continue
+			}
+		}
+		return "", api.Errorf(api.CodeConflict, "%s is written in a way that the choice could not be recorded in; nothing was changed", showPath(name)).
+			Hint("change `home` under [kinds.%s] in it by hand", k.Name)
+	}
+	filled, err := Fill(open, name, choices)
+	return filled.Text, err
+}
+
+// unsetHome puts the home of a kind back to undecided, and takes out what belongs to the home it
+// had.
+func unsetHome(text, kind string) string {
+	keys, _ := settings()
+	header := kindHeader(kind)
+	var out []string
+	inside := false
+	for _, line := range strings.Split(text, "\n") {
+		bare := strings.TrimSuffix(line, "\r")
+		if tableLine.MatchString(bare) {
+			inside = header.MatchString(bare)
+		} else if key, _, ok := strings.Cut(bare, "="); inside && ok {
+			switch key = strings.TrimSpace(key); {
+			case key == "home":
+				line = "home = " + tomlString(HomeUndecided) + line[len(bare):]
+			case contains(keys, key):
+				continue
+			}
+		}
+		out = append(out, line)
+	}
+	return strings.Join(out, "\n")
 }

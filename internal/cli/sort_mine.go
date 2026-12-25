@@ -162,31 +162,33 @@ func mineText(r *rules.Rules, ask loop.Ask) string {
 		say := func(when string, args ...string) {
 			b.WriteString(when + ": " + brand.Cmd(append([]string{"sort", ref}, args...)...))
 		}
+		// What sends nothing is allowed by how the command begins (setup.sortRules).
+		free := func(when, way string) { b.WriteString(when + ": " + brand.Cmd("sort", way, ref)) }
 		b.WriteString(fmt.Sprintf("This session noted %s that %s not sorted yet. ", plural(n, "leftover", "leftovers"), one(n, "is", "are")))
 		if r.Details == rules.DetailsEntry {
 			b.WriteString("Sort each before you stop: do it, send it home, or drop it.\n")
 			items(ask.Sort)
-			say("Done on the spot", "--done")
+			free("Done on the spot", "--done")
 			b.WriteString("\n")
 			say("Worth keeping", "--send", "--kind", "KIND", "--owner", "NAME")
 			b.WriteString(mineNeeds(r) + "\n")
-			say("Not worth keeping", "--drop")
+			free("Not worth keeping", "--drop")
 			b.WriteString("\n")
 		} else {
 			b.WriteString("Sort each before you stop, by its weight.\n")
 			items(ask.Sort)
-			say("Done on the spot", "--done")
+			free("Done on the spot", "--done")
 			b.WriteString("\n")
 			say("Somebody would act or decide differently because of it, so it gets an entry of its own", "--send", "--kind", "KIND", "--owner", "NAME")
 			b.WriteString(mineNeeds(r) + ".\n")
-			b.WriteString("  Before that, search the project's tools for what it is for, under two or three names; " + brand.Cmd("sort", ref) + " shows only entries worded like it. " +
+			b.WriteString("  Before that, search the project's tools for what it is for, under two or three names; " + brand.Cmd("sort", "--show", ref) + " shows only entries worded like it. " +
 				"If one is for that already, add to it. If it is part of a larger one, say so with --part-of PLACE.\n")
 			if r.Details == rules.DetailsQuiet {
 				say("A smaller detail, and whatever you are in doubt about", "--under", "PLACE")
 				b.WriteString(" puts one line under the larger item it belongs to (an address, or a document)\n")
-				say("Said already where its reader will meet it, or only a status", "--drop")
+				free("Said already where its reader will meet it, or only a status", "--drop")
 			} else {
-				say("A smaller detail, or said already, or only a status", "--drop")
+				free("A smaller detail, or said already, or only a status", "--drop")
 			}
 			b.WriteString(". Name in your reply what you dropped.\n")
 			b.WriteString("What a person decided or asked for is not yours alone to lower or drop: ask them.\n")
@@ -238,7 +240,7 @@ func mineAsksFirst(r *rules.Rules, ask loop.Ask) string {
 	if len(kinds) == 0 || !concerned {
 		return ""
 	}
-	return "A person is asked first here (" + cut(strings.Join(kinds, ", "), 200) + "): --send only prepares the item then. " +
+	return "A person is asked first here (" + cut(strings.Join(kinds, ", "), 200) + "): for these, write " + brand.Cmd("sort", "--ask", "ID") + " in place of ID --send, which only prepares the item. " +
 		"Put what you prepared to them in your reply.\n"
 }
 

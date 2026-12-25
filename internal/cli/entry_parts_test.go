@@ -108,12 +108,15 @@ func TestSortShowsSeveralInFull(t *testing.T) {
 	long := strings.Repeat("It fails in Safari. ", 30) + "The end."
 	sortOK(t, x, "add", "Fix the login", "--why", long, "--kind", "task")
 	sortOK(t, x, "add", "Tune the cache", "--why", "It is slow.")
-	if list := sortOK(t, x, "sort"); strings.Contains(list, "The end.") || !strings.Contains(list, brand.Cmd("sort", "ID", "ID")+" shows as many as you name in full\n") {
+	if list := sortOK(t, x, "sort"); strings.Contains(list, "The end.") || !strings.Contains(list, brand.Cmd("sort", "--show", "ID", "ID")+" shows as many as you name in full\n") {
 		t.Errorf("the list:\n%s", list)
 	}
 	out := sortOK(t, x, "sort", "B-1", "b2")
 	if !strings.Contains(out, "The end.") || !strings.Contains(out, "\n\nB-2 · unsorted") || strings.Count(out, "Only titles were compared.") > 1 {
 		t.Errorf("both:\n%s", out)
+	}
+	if shown := sortOK(t, x, "sort", "--show", "B-1", "B-2"); shown != out {
+		t.Errorf("--show with two:\n%s\nwithout it:\n%s", shown, out)
 	}
 	var both struct{ Items []loop.Result }
 	r := x.run("sort", "B-1", "B-2", "--json")

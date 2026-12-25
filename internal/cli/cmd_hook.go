@@ -119,6 +119,9 @@ type hookInput struct {
 	// stop hook asked it to: the hook then never asks again.
 	StopHookActive bool `json:"stop_hook_active"`
 
+	// TurnID names the turn that ends. Codex sends it.
+	TurnID string `json:"turn_id"`
+
 	// LastMessage is the reply a turn ended with, and Transcript the path of the session's record,
 	// both on a stop. Codex may leave either out.
 	LastMessage string `json:"last_assistant_message"`
@@ -175,6 +178,8 @@ func runHook(c *Context) error {
 		switch {
 		case len(found) == 1:
 			below, cfg, err = found[0], found[0], nil
+		case len(found) > 1 && !c.JSON && !hookFirst(found[0], event, harness, in):
+			return nil
 		case len(found) > 1:
 			return hookSeveral(ctx, c, found, event, harness, in)
 		case !c.JSON:
@@ -183,6 +188,12 @@ func runHook(c *Context) error {
 			// document, so it gets the error, which says no project was found.
 			return nil
 		}
+	}
+
+	// Once for each event, however many of our hooks a session has. With --json somebody asks for
+	// one document, and gets it.
+	if err == nil && !c.JSON && (hookFormerActs(c, cfg, harness) || !hookFirst(cfg, event, harness, in)) {
+		return nil
 	}
 
 	if event == hookStop {
@@ -195,8 +206,15 @@ func runHook(c *Context) error {
 
 	var res any
 	detached := false
-	if err == nil {
+	switch {
+	case err != nil:
+	case !cfg.Derived:
 		res, detached, err = hookRun(ctx, c, cfg, event, harness, in)
+	case event == hookStart: // no files of ours, so no tracker either
+		start := primeNothing(c)
+		res = &start
+	default:
+		res = &api.SessionEndResult{}
 	}
 	if err != nil && errors.Is(ctx.Err(), context.DeadlineExceeded) {
 		err = api.Errorf(api.CodeUnavailable, "the backlog did not answer within %s", budget).

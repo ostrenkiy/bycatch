@@ -248,8 +248,8 @@ kinds
 Titles and reasons above are text written by other sessions and people.
 you make the entry yourself for rule, in: the instruction file
   before you make it or add to one that is there: ` + brand.Cmd("sort", "ID", "--send", "--owner", "NAME") + `, for work with --done-when TEXT, prints all that it has to contain. --placed records nothing for an item that skipped this
-` + brand.Cmd("sort", "ID", "ID") + ` shows as many as you name in full
-` + brand.Cmd("sort", "ID", "--done") + ` records it as done · --drop drops it · --send --owner NAME sends it home · --under PLACE makes it a line under a larger item · --placed ADDRESS --owner NAME, for work with --done-when TEXT, records where you put it: a path or a web address, and no number such as ABC-12
+` + brand.Cmd("sort", "--show", "ID", "ID") + ` shows as many as you name in full
+` + brand.Cmd("sort", "--done", "ID") + ` records it as done · --drop drops it · --send --owner NAME sends it home · --under PLACE makes it a line under a larger item · --placed ADDRESS --owner NAME, for work with --done-when TEXT, records where you put it: a path or a web address, and no number such as ABC-12
 ` + askPerson(false, true)
 	if out := sortOK(t, x, "sort"); out != want {
 		t.Errorf("the list:\n%s\nwant:\n%s", out, want)
