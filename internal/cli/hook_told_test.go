@@ -9,8 +9,8 @@ import (
 
 	"github.com/ostrenkiy/bycatch/internal/api"
 	"github.com/ostrenkiy/bycatch/internal/brand"
-	"github.com/ostrenkiy/bycatch/internal/home/github"
 	"github.com/ostrenkiy/bycatch/internal/rules"
+	"github.com/ostrenkiy/bycatch/internal/rules/rulestest"
 )
 
 // Issue 109: two ideas stood only in a reply. The person did not answer, and the stop hook said
@@ -252,7 +252,13 @@ func TestAdviceStandsBesideWhatWaits(t *testing.T) {
 	}
 	// It is for the person who decides, so the entry begins with the reason itself.
 	sortOK(t, x, "sort", "B-1", "--yes", "--by", "Dana")
-	if sent := x.home(github.Adapter.Key).Sent(); len(sent) != 1 || !strings.HasPrefix(sent[0].Why, "two buyers can get the last one") {
+	if sent := x.home(rulestest.Tracker.Key).Sent(); len(sent) != 1 || !strings.HasPrefix(sent[0].Why, "two buyers can get the last one") {
 		t.Errorf("sent home: %+v", sent)
+	}
+	// So does the text that an agent copies into a home it reaches with its own tools.
+	sortOK(t, x, "add", "Run the tests before a push", "--why", "Keep: a broken main stops everybody", "--kind", "rule")
+	out := sortOK(t, x, "sort", "B-4", "--send", "--owner", "Dana")
+	if !strings.Contains(out, "a broken main stops everybody") || strings.Contains(out, "Keep:") {
+		t.Errorf("for the agent to put there:\n%s", out)
 	}
 }
