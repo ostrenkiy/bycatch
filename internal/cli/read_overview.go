@@ -139,8 +139,8 @@ func (o *overview) homes(c *Context, l *loop.Loop) []home.Told {
 // home reads one place, or says why it cannot.
 func (o *overview) home(c *Context, l *loop.Loop, k rules.Kind) ([]home.Told, string) {
 	bring := "yours to read. Bring its open tasks, and the changes that are ready for a merge, as a list: " + brand.Cmd("prime", "--overview", "--from", "-") + "; " + brand.Cmd("prime", "--help") + " shows its form"
-	if k.Marks != "" {
-		bring += ". There " + flat(rules.Shown(k.Marks))
+	if marks := overviewMarks(l.Rules, k); marks != "" {
+		bring += ". There " + flat(rules.Shown(marks))
 	}
 	switch {
 	case k.Home == rules.HomeUndecided:
@@ -162,6 +162,23 @@ func (o *overview) home(c *Context, l *loop.Loop, k rules.Kind) ([]home.Told, st
 		return nil, flat(strings.Join(append([]string{e.Message}, e.Hints...), "; "))
 	}
 	return items, ""
+}
+
+// overviewMarks says how the entries in the place of k show what a list has a field for. Kinds that
+// share the place are asked too: ideas beside the tasks can have a day to look at them again.
+func overviewMarks(r *rules.Rules, k rules.Kind) string {
+	var marks []string
+	for _, other := range r.Kinds {
+		if other.Home != k.Home || other.Spot() != k.Spot() {
+			continue
+		}
+		for _, m := range strings.Split(other.Marks, ", ") {
+			if m != "" && !slices.Contains(marks, m) {
+				marks = append(marks, m)
+			}
+		}
+	}
+	return strings.Join(marks, ", ")
 }
 
 // overviewPlace names the place of a kind in a few words.

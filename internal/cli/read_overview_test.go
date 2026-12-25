@@ -121,9 +121,9 @@ func TestOverviewTakesAList(t *testing.T) {
 // the agent learns what to bring, with the marks that the file names.
 func TestOverviewOfAProjectThatUsedGitHub(t *testing.T) {
 	x := healthOnLoop(t)
-	healthWrite(t, x, brand.RulesFile(), "[kinds.task]\nhome = \"github-issues\"\nneeds = [\"done-when\"]\ntype = \"Task\"\nwaits_label = \"needs-decision\"\n[kinds.question]\nhome = \"buffer\"\n")
+	healthWrite(t, x, brand.RulesFile(), "[kinds.task]\nhome = \"github-issues\"\nneeds = [\"done-when\"]\ntype = \"Task\"\nwaits_label = \"needs-decision\"\n[kinds.idea]\nhome = \"github-issues\"\nlook_again = \"30d\"\n[kinds.question]\nhome = \"buffer\"\n")
 	overviewSays(t, sortOK(t, x, "prime", "--overview"), "not read: GitHub Issues of this repository: yours to read",
-		"changes that are ready for a merge", `There "waits": true for the label "needs-decision"`)
+		"changes that are ready for a merge", `There "waits": true for the label "needs-decision", "look_on" from the date field "Look again on"`)
 	if len(x.Homes) != 0 {
 		t.Errorf("a home was made: %v", x.Homes)
 	}
