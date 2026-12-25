@@ -69,21 +69,12 @@ Dependency rules (tests enforce each):
   its entry in the list declares (`gh`). Outside the binary `bintest` and the corpus runner
   start processes.
 - `core` imports `api`, `store`, `rank`, `clock`, `brand`. `cli` imports `api`, `client`,
-<<<<<<< HEAD
-  `project`, `setup`, `server` (for `serve`), `clock`, `brand`, and for the loop and the health
+  `project`, `setup`, `server` and `service` (for `serve`), `clock`, `brand`, and for the loop and the health
   check `loop`, `buffer`, `rules`, `homes`, `advise`, `home` with `run` and `watch`, `picture`, and `health`; it never imports `core`
   or `store`: the local client owns those, and gives `version` the schema version.
 - Third-party modules: `modernc.org/sqlite` (driver), `github.com/spf13/pflag` (flags after
   positional arguments), `golang.org/x/image` (shapes and letters of `picture`), `github.com/BurntSushi/toml` (`.bycatch.toml`, read by `project` under a
-  4 KiB cap, and `.bycatch.rules.toml`, read by `rules` under one of 8 KiB), and `golang.org/x/sys`
-=======
-  `project`, `setup`, `server` and `service` (for `serve`), `clock`, `brand`, and for the loop and the health
-  check `loop`, `buffer`, `rules`, `homes`, `advise`, `home` with `run` and `watch`, and `health`; it never imports `core`
-  or `store`: the local client owns those, and gives `version` the schema version.
-- Third-party modules: `modernc.org/sqlite` (driver), `github.com/spf13/pflag` (flags after
-  positional arguments), `github.com/BurntSushi/toml` (`.bycatch.toml`, read by `project` under a
   4 KiB cap, and `.bycatch.rules.toml`, read by `rules` under one of 8 KiB, and the settings of `service`), and `golang.org/x/sys`
->>>>>>> origin/main
   (terminal detection). `setup` reads TOML with a linear reader of its own and uses the
   library only in its tests, because the library's cost grows faster than the input on hostile
   files. Nothing else without a line in `DECISIONS.md`.
