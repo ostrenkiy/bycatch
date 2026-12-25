@@ -1091,7 +1091,12 @@ The same source also produces an installable Claude Code plugin tree under `plug
 loop's skill and hooks (section 11). It is listed by a marketplace file at the repo root
 (`.claude-plugin/marketplace.json`, source `./plugin`), for people who prefer a user-level
 install; a test keeps the committed tree identical to the generated one (`make plugin`
-regenerates it), and the plugin's version is a hash of its content. Installing both the
+regenerates it), and the plugin's version is a hash of its content. The release tool packs
+a second one from the same texts (`ReleasePlugin`), which brings the program: `bin/bycatch`, a
+script that picks `lib/bycatch-SYSTEM`, and `bin/bycatch.exe`, which Windows starts without a
+shell. Its hooks name `${CLAUDE_PLUGIN_ROOT}/bin/bycatch`, and its version is the one of the
+release, so that a release that changes only the program reaches people. Both carry the skill
+`setup`, which a person runs once in a repository. Installing both the
 plugin and the project hooks would run every hook twice; `docs/tracker.md` says to pick one,
 and init notes it when the settings file enables the plugin.
 
@@ -1945,7 +1950,7 @@ tracker's result, which is whole also when the tracker is empty.
 The loop's skill says when to note a leftover, how to choose a kind and how to sort. Its body
 fits one screen, 45 lines of 90 columns, and a test holds it to that.
 
-The Claude Code plugin carries that skill and all three hooks. Its hooks name the program
+The Claude Code plugin carries that skill and all three hooks. The light one's hooks name the program
 and its arguments (`"command": "bycatch"`, `"args": […]`) and need no shell; those that `init` writes
 are shell one-liners (section 9). In a repository without a rules file the plugin's `stop` does
 nothing and the other two serve the tracker. `docs/codex-plugin.md` says what a Codex plugin needs.

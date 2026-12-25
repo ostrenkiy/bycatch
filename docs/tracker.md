@@ -347,9 +347,11 @@ Use one of these two routes, not both: with both installed every hook runs twice
   project's store directory; `.claude/skills/bycatch/SKILL.md` is the skill. Everyone who opens
   the repository gets them with no install step. `bycatch init --only claude` writes only these
   (and `.bycatch.toml`).
-- **The plugin** in `plugin/`, listed by `.claude-plugin/marketplace.json` at the root of
-  this repository. Each person installs it once, and each repository then needs only the
-  project file:
+- **The plugin.** Each person installs it once, and each repository then needs only the
+  project file. There are two of it, with the same skills and hooks:
+  [the one of a release](getting-started.md#the-plugin-for-claude-code) brings the program for every
+  system, and the light one in `plugin/`, listed by `.claude-plugin/marketplace.json` at the
+  root of this repository, starts the `bycatch` that is on the PATH:
 
   ```
   claude plugin marketplace add /path/to/this/checkout
@@ -922,7 +924,7 @@ session-start hook.
 | `make eval` | the duplicate-check eval |
 | `make bench` | the 10,000-task latency benchmark |
 | `make cross` | static binaries for linux/amd64, linux/arm64, darwin/amd64, darwin/arm64 and windows/amd64 in `dist/` |
-| `go run ./release -version v0.1.0` | the downloads, with checksums, in `dist/release/`; `release/try.sh` installs one in a home of its own and follows the guide. With `-from URL` also the Scoop entry and the Homebrew formula, which `release/try-brew.sh` tries on a Mac or Linux |
+| `go run ./release -version v0.1.0` | the downloads, with checksums, in `dist/release/`; `release/try.sh` installs one in a home of its own and follows the guide. With `-from URL` also the marketplace file for Claude Code (it goes to `.claude-plugin/` of the repository named in the guide), the Scoop entry and the Homebrew formula, which `release/try-brew.sh` tries on a Mac or Linux. `release/try-plugin.sh` tries the Claude Code plugin |
 | `make plugin` | regenerate `plugin/` from the templates `bycatch init` uses |
 | `make check` | `test`, `cross`, `eval` and `bench`: the full final check |
 

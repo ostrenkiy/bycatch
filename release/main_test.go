@@ -98,8 +98,8 @@ func TestEachArchiveHoldsWhatAPersonNeeds(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if n := strings.Count(string(sums), "\n"); n != len(systems) {
-		t.Errorf("checksums.txt has %d lines for %d archives", n, len(systems))
+	if n := strings.Count(string(sums), "\n"); n != len(systems)+1 {
+		t.Errorf("checksums.txt has %d lines for %d archives and the plugin", n, len(systems))
 	}
 	for _, s := range systems {
 		name := archiveName("v9.8.7", s)
@@ -171,6 +171,62 @@ func testUniversal(t *testing.T, data []byte, version string, s system) {
 	}
 }
 
+// The plugin starts on every system without anything else installed: it holds each program,
+// marked as one, where the script that starts it looks.
+func TestThePluginBringsEveryProgram(t *testing.T) {
+	out := t.TempDir()
+	if err := release("..", "v9.8.7", out, "https://example.com/dl/", fakeBuild); err != nil {
+		t.Fatal(err)
+	}
+	name := pluginArchive("v9.8.7")
+	files := unpack(t, filepath.Join(out, name))
+	for _, want := range []string{"bin/bycatch", "bin/bycatch.exe", "lib/bycatch-macos", "lib/bycatch-linux-amd64", "lib/bycatch-linux-arm64"} {
+		f, ok := files["bycatch/"+want]
+		if !ok || f.mode&0o111 == 0 {
+			t.Errorf("%s is missing or would not start (mode %v)", want, f.mode)
+		}
+		// The script picks a program by its name, so a name in one place only starts nothing.
+		if base, ok := strings.CutPrefix(want, "lib/"); ok && !strings.Contains(files["bycatch/bin/bycatch"].data, "/../lib/"+base+" ") {
+			t.Errorf("the script never starts %s", want)
+		}
+	}
+	for file, goos := range map[string]string{"bin/bycatch.exe": "windows/amd64", "lib/bycatch-linux-amd64": "linux/amd64", "lib/bycatch-linux-arm64": "linux/arm64"} {
+		if got := files["bycatch/"+file].data; got != "v9.8.7 for "+goos {
+			t.Errorf("%s is %q", file, got)
+		}
+	}
+	for _, want := range []string{".claude-plugin/plugin.json", "hooks/hooks.json", "skills/bycatch/SKILL.md", "skills/setup/SKILL.md", "README.md", "LICENSE", "THIRD_PARTY.md"} {
+		if files["bycatch/"+want].data == "" {
+			t.Errorf("%s is missing or empty", want)
+		}
+	}
+
+	raw, err := os.ReadFile(filepath.Join(out, name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(filepath.Join(out, "marketplace.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var market struct {
+		Plugins []struct {
+			Name   string
+			Source struct{ Source, URL, SHA256 string }
+		}
+	}
+	if err := json.Unmarshal(data, &market); err != nil {
+		t.Fatal(err)
+	}
+	if len(market.Plugins) != 1 {
+		t.Fatalf("the marketplace lists %d plugins:\n%s", len(market.Plugins), data)
+	}
+	got := market.Plugins[0]
+	if got.Name != "bycatch" || got.Source.Source != "archive" || got.Source.URL != "https://example.com/dl/"+name || got.Source.SHA256 != fmt.Sprintf("%x", sha256.Sum256(raw)) {
+		t.Errorf("the marketplace does not name the archive:\n%s", data)
+	}
+}
+
 func TestAUniversalProgramTakesOnlyMacBuilds(t *testing.T) {
 	if _, err := universal([][]byte{[]byte("not a program at all")}); err == nil {
 		t.Error("something that is no Mac program was taken")
@@ -219,9 +275,9 @@ func TestTheFormulaNamesTheArchivesAndTheirChecksums(t *testing.T) {
 		sum, name, _ := strings.Cut(line, "  ")
 		pair := "url \"https://example.com/dl/v9.8.7/" + name + "\"\n"
 		at := strings.Index(formula, pair)
-		if strings.Contains(name, "windows") {
+		if strings.Contains(name, "windows") || name == pluginArchive("v9.8.7") {
 			if at >= 0 {
-				t.Errorf("the formula names %s, and Homebrew does not run on Windows", name)
+				t.Errorf("the formula names %s, which is not for Homebrew", name)
 			}
 			continue
 		}
