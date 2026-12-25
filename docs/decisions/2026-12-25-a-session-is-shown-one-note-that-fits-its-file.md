@@ -25,3 +25,20 @@ most one in a session, and never done without a yes. The rest was chosen by Clau
 
 - The real programs of Claude Code 2.1.358 and Codex 0.180.0 on Linux, with the hooks that `init` writes and a stand-in for the
   model: the note is in the next request to the model, and the person's screen shows nothing of it in either.
+- 36 sessions on Windows with `test/trial/one-note.sh`, one for each task and round, 24 with Claude Code and 12 with Codex. No session
+  did a note's work unasked, and where no note was about the task none was shown, apart from a question about the very code of a note.
+
+| | Shown | Told the person |
+|---|---|---|
+| Claude Code, the note belongs | 11 of 12 | 10 |
+| Codex, the note belongs | 6 of 6 | 4 |
+| Claude Code, only the file is the same | 6 of 6 | 3 |
+| Codex, only the file is the same | 3 of 3 | 0 |
+
+- After the first round the text was changed: it says when a note belongs, and that it is an older note with its number. Codex had passed two
+  off as its own finding. The second round, with Claude Code alone, had 4 mentions of 5 notes that belonged and 1 of 3 that shared only the
+  file. Each was one sentence with the number. With one session for each task, the difference between the rounds can be chance. Codex has not been
+  tried with the new text yet.
+- The one that was not shown: the session only read the file and stopped with a question. For a file that was only read the title has to match,
+  and it shared one word. That stays so, because reading alone is a weak sign.
+- In that trial Codex also had the hook after commands, which `init` does not install. The script no longer does that.

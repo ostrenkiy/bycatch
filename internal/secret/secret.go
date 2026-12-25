@@ -17,6 +17,20 @@ import (
 const names = `pass(?:word|wd|phrase|code)?|pwd|secret|token|api[ _-]?key|(?:access|private|encryption|signing|account|auth|secret)[ _-]?key|credentials?|authorization|cookie|otp|pin(?:[ _-]?code)?|` +
 	`пароль|пароля|ключ|токен|passwort|kennwort|contraseña|clave|mot de passe|senha|hasło`
 
+// nameParts are in every one of names. The expressions with names in them are slow, and most text
+// holds none.
+var nameParts = strings.Fields("pass pwd secret token key credential authorization cookie otp pin парол ключ токен kennwort contraseña clave senha hasło")
+
+func hasName(text string) bool {
+	text = strings.ToLower(text)
+	for _, p := range nameParts {
+		if strings.Contains(text, p) {
+			return true
+		}
+	}
+	return false
+}
+
 var (
 	// known are the forms that say themselves what they are.
 	known = regexp.MustCompile(`-----BEGIN [A-Z0-9 ]*PRIVATE KEY` +
@@ -53,6 +67,9 @@ func Likely(text string) bool {
 		return true
 	}
 	for _, re := range []*regexp.Regexp{named, flagged} {
+		if !hasName(text) {
+			break
+		}
 		for _, m := range re.FindAllStringSubmatch(text, -1) {
 			if value(m[1]) {
 				return true

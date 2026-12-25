@@ -17,6 +17,7 @@ func lookCLI(t *testing.T) *testCLI {
 	x := sortCLI(t)
 	x.Env[project.EnvActorKind] = api.KindPerson
 	x.Screen = 80
+	x.Env["TERM"] = "xterm" // else it is the classic console on Windows, with a sign of its own
 	return x
 }
 
@@ -71,7 +72,7 @@ func TestLookIsForAPersonAtATerminal(t *testing.T) {
 	sortOK(t, x, "add", "One", "--why", "w")
 	x.Screen = 0
 	plain := sortOK(t, x, "sort")
-	if !strings.Contains(plain, "sort ID --done records it as done") {
+	if !strings.Contains(plain, "sort --done ID records it as done") {
 		t.Fatalf("not the plain list:\n%s", plain)
 	}
 	x.Screen = 80

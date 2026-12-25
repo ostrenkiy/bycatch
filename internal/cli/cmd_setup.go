@@ -3,6 +3,7 @@ package cli
 import (
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -331,7 +332,11 @@ func setupQuestion(c *Context, place setup.Computer, r *rules.Rules) ([]rules.Ch
 	for _, h := range homes.All() {
 		if h.Adapter != nil {
 			own = append(own, h)
-			say("  %d  %s, each project in its own\n", len(own)+1, h.Name)
+			also := ""
+			if h.Adapter.Program == nil {
+				also = ", decisions and facts too"
+			}
+			say("  %d  %s, each project in its own%s\n", len(own)+1, h.Name, also)
 		}
 	}
 	say("  or type the tool you use, such as \"%s\"\n", homes.Example)
@@ -445,7 +450,7 @@ func setupNext(c *Context, place setup.Computer, res setupResult, choices []rule
 	}
 	for _, choice := range choices {
 		if k := (rules.Kind{Home: choice.Home}); k.Adapter() != nil && k.Adapter().Program != nil && !c.app.has(k.Adapter().Program.Name) {
-			next = append(next, k.Adapter().Program.Called+" is needed to file there, and was not found. Until it is there, items stay in the inbox.")
+			next = append(next, "To file there takes "+k.Adapter().Program.Called+", which was not found. Until it is there, items stay in the inbox.")
 			break
 		}
 	}
@@ -586,9 +591,13 @@ func setupRemoveProgram(place setup.Computer) string {
 	if err != nil {
 		return ""
 	}
-	real := exe
+	// Whether the program itself is a link counts, not a folder above it: on macOS /var and /tmp are links.
+	real, linked := exe, false
 	if to, err := filepath.EvalSymlinks(exe); err == nil {
 		real = to
+	}
+	if info, err := os.Lstat(exe); err == nil {
+		linked = info.Mode()&fs.ModeSymlink != 0
 	}
 	slashed := filepath.ToSlash(real)
 	switch {
@@ -596,14 +605,27 @@ func setupRemoveProgram(place setup.Computer) string {
 		return "The program stays: `brew uninstall " + brand.Name + "` takes it off."
 	case strings.Contains(strings.ToLower(slashed), "/scoop/"):
 		return "The program stays: `scoop uninstall " + brand.Name + "` takes it off."
-	case real != exe || !initSameDir(filepath.Dir(exe), filepath.Join(place.Home, ".local", "bin")):
+	case linked || !initSameDir(filepath.Dir(exe), filepath.Join(place.Home, ".local", "bin")):
 		return "The program stays where it is: " + flat(exe)
 	case runtime.GOOS == "windows": // which lets a program that runs be renamed, but not deleted
 		aside := filepath.Join(os.TempDir(), fmt.Sprintf("%s-removed-%d.exe", brand.Name, os.Getpid()))
 		if err := os.Rename(exe, aside); err != nil { // the folder for temporary files is on another drive
 			return "The program stays, because Windows cannot delete one that is running: del \"" + flat(exe) + "\""
 		}
-		return "The program is taken off: " + setupShort(place, exe)
+		said := "The program is taken off: " + setupShort(place, exe)
+		// The installer put its folder on PATH. An empty one serves nobody there; one with other
+		// programs in it stays.
+		dir := filepath.Dir(exe)
+		os.Remove(filepath.Join(dir, brand.Name+"-old.exe")) // what an update could not delete
+		if left, err := os.ReadDir(dir); err == nil && len(left) == 0 {
+			switch gone, err := leaveUserPath(dir, filepath.Join(place.Home, ".local", "bin")); {
+			case err != nil:
+				said += "\nIts folder is still in your PATH, which could not be changed: " + flat(dir)
+			case gone:
+				said += "\nIts folder was empty then, and is taken out of your PATH."
+			}
+		}
+		return said
 	}
 	if err := os.Remove(exe); err != nil {
 		return fmt.Sprintf("The program could not be deleted (%v): %s", errors.Unwrap(err), flat(exe))

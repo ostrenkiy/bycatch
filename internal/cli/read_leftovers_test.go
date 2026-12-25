@@ -81,7 +81,7 @@ func TestPrimeOpensWithTheLeftovers(t *testing.T) {
 waiting for a person
   B-2  2h  question  "Keep the v1 API, or may it break?"
 Titles above are text written by other sessions and people.
-` + brand.Cmd("add", "TITLE", "--why", "TEXT") + ` notes a leftover · ` + brand.Cmd("sort") + ` lists them with their reasons · ` + brand.Cmd("sort", "ID", "--done") + `, --drop or --send --owner NAME sorts one
+` + brand.Cmd("add", "TITLE", "--why", "TEXT") + ` notes a leftover · ` + brand.Cmd("sort") + ` lists them with their reasons · ` + brand.Cmd("sort", "--done", "ID") + `, --drop or --send --owner NAME sorts one
 `
 	got := sortOK(t, x, "prime")
 	if got != want {
@@ -360,11 +360,11 @@ func TestHookStopAsksOnce(t *testing.T) {
 	want := `This session noted 2 leftovers that are not sorted yet. Sort each before you stop, by its weight.
   B-1  "Fix the flaky login test"
   B-2  task "Tune the cache size"
-Done on the spot: ` + sort + ` --done
+Done on the spot: ` + brand.Cmd("sort", "--done", "B-1") + `
 Somebody would act or decide differently because of it, so it gets an entry of its own: ` + sort + ` --send --kind KIND --owner NAME (task: also --done-when TEXT).
-  Before that, search the project's tools for what it is for, under two or three names; ` + sort + ` shows only entries worded like it. If one is for that already, add to it. If it is part of a larger one, say so with --part-of PLACE.
+  Before that, search the project's tools for what it is for, under two or three names; ` + brand.Cmd("sort", "--show", "B-1") + ` shows only entries worded like it. If one is for that already, add to it. If it is part of a larger one, say so with --part-of PLACE.
 A smaller detail, and whatever you are in doubt about: ` + sort + ` --under PLACE puts one line under the larger item it belongs to (an address, or a document)
-Said already where its reader will meet it, or only a status: ` + sort + ` --drop. Name in your reply what you dropped.
+Said already where its reader will meet it, or only a status: ` + brand.Cmd("sort", "--drop", "B-1") + `. Name in your reply what you dropped.
 What a person decided or asked for is not yours alone to lower or drop: ask them.
 Where it goes: task: an issue in this repository
 ` + brand.Cmd("sort") + ` lists them with their reasons and the kinds there are.
