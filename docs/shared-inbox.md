@@ -274,8 +274,8 @@ To use a newer Bycatch, change the version and the checksum at the top of the sc
 another environment and take the key back.
 
 **Sending items home from there.** An entry in a file is safe once the session has committed and pushed
-it. GitHub Issues work for the repositories of the session. For another tool the agent needs a
-connector.
+it. For everything else the agent uses what the session has: its access to GitHub for the repositories of the session,
+and a connector for another tool.
 
 **Codex cloud and CI** need the same line in the script that prepares the machine:
 `bycatch setup --trust github.com/you/site`. That has not been tried there yet.
