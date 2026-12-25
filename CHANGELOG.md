@@ -5,6 +5,10 @@ its notes from here: the section has to be there before the version is tagged.
 
 ## Unreleased
 
+- A list that PowerShell on Windows wrote with `>` is read by `bycatch groom` and `bycatch health --from`. Before, they refused its
+  form.
+- `bycatch health` reads what stands behind the owner of a task in a file, such as "Owner: ana. The link is dead." Before, it
+  called such a task a title and nothing else.
 - **What did you mention last month and never do?** `bycatch lookback` lists the projects that you talked about with
   Claude Code or Codex on this computer, and about how many tokens it takes to read each. Choose one, and your agent
   reads those conversations and shows you at most ten things that were left lying. You keep or drop each one.
