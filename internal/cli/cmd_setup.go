@@ -151,8 +151,7 @@ func setupAgents(c *Context, place *setup.Computer) error {
 		if only != "" {
 			return only == string(h)
 		}
-		info, err := os.Stat(dir)
-		return c.app.has(string(h)) || err == nil && info.IsDir()
+		return setupFound(c, h, dir)
 	}
 	if !found(setup.Claude, place.Claude) {
 		place.Claude = ""
@@ -166,6 +165,12 @@ func setupAgents(c *Context, place *setup.Computer) error {
 			Hint("if one is there under another name: `%s`", brand.Cmd("setup", "--only", string(setup.Claude)))
 	}
 	return nil
+}
+
+// setupFound reports whether a harness is on this computer: its program, or its own directory.
+func setupFound(c *Context, h setup.Harness, dir string) bool {
+	info, err := os.Stat(dir)
+	return c.app.has(string(h)) || err == nil && info.IsDir()
 }
 
 // setupResult is what `setup --json` prints.

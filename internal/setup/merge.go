@@ -153,7 +153,7 @@ func pluginHooks(program string) []hookEntry {
 // init tells them how (nextAfterInstall); it writes no such rule for everybody who
 // opens the repository.
 var everydayCommands = []string{
-	"prime", "add", "claim", "show", "note", "update", "done",
+	"check", "prime", "add", "claim", "show", "note", "update", "done",
 	"reopen", "cancel", "ask", "answer", "ready", "groom", "query",
 }
 

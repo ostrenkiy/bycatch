@@ -36,6 +36,20 @@ const (
 	envCodexNoNetwork = "CODEX_SANDBOX_NETWORK_DISABLED"
 )
 
+// SessionOf is the harness whose session runs this command, by the name its hooks go by, and
+// the id of the session. Both are empty outside a session.
+func SessionOf(env Env) (harness, id string) {
+	if env.Get(envClaudeChild) == "1" || env.Get(envClaudeLegacy) == "1" {
+		return ActorClaudeCode, env.Get(envClaudeSession)
+	}
+	for _, name := range []string{envCodexSession, envCodexThread} {
+		if id = env.Get(name); id != "" {
+			return ActorCodex, id
+		}
+	}
+	return "", ""
+}
+
 // InCodexSandbox reports whether Codex runs this command inside its sandbox. There the
 // store cannot be written, and on Windows not even the path of the project can be read.
 func InCodexSandbox(env Env) bool {

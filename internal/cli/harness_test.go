@@ -63,6 +63,9 @@ type testCLI struct {
 	// GitHub is whether gh is on PATH, and Interactive whether a person can be asked.
 	GitHub, Interactive bool
 
+	// Started is the program on PATH; without it the one that runs is there.
+	Started func(context.Context) (path, version string, err error)
+
 	// Real sends to the homes of the list and not to the fakes.
 	Real bool
 
@@ -186,6 +189,7 @@ func (x *testCLI) app(args []string, stdout, stderr io.Writer) *App {
 		Zone:        x.zone(),
 		Has:         func(string) bool { return x.GitHub },
 		Interactive: func() bool { return x.Interactive },
+		Started:     x.Started,
 	}
 	if x.Real {
 		app.Homes = nil

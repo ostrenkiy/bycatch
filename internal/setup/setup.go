@@ -130,6 +130,9 @@ type Options struct {
 	// leaves it and everything in it alone. Empty skips the step.
 	DataDir string
 
+	// Look only says what a run would do, and does nothing (Computer.Look).
+	Look bool
+
 	// Rand supplies the random part of a derived project name. Nil means crypto/rand.
 	Rand io.Reader
 }
@@ -205,6 +208,9 @@ func Install(opts Options) (api.InitResult, error) {
 		}
 		r.planStoreDir(project)
 	})
+	if opts.Look {
+		return api.InitResult{Project: project, Root: r.dir, Actions: r.actions}, r.err
+	}
 	if err := r.apply(); err != nil {
 		return api.InitResult{}, err
 	}

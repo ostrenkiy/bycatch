@@ -44,6 +44,10 @@ type Computer struct {
 	// program is to be added to PATH, and PathDir that folder. Empty where there is no need.
 	Profile string
 	PathDir string
+
+	// Look only says what a run would do, and does nothing: whoever checks a setup sees what is
+	// missing or older than this program.
+	Look bool
 }
 
 // ComputerRules is the path of the rules file of a computer that is set up.
@@ -176,7 +180,9 @@ func (c Computer) each(removing bool, steps func(r *run, at func(...string) stri
 			r.rules, _ = rules.Parse(string(text), brand.RulesFile())
 		}
 		r.plan(func() { steps(r, at) })
-		err = r.apply()
+		if err = r.err; !c.Look {
+			err = r.apply()
+		}
 		root.Close()
 		if err != nil {
 			e := *api.AsError(err)

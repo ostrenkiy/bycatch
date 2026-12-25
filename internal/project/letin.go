@@ -193,16 +193,21 @@ func trusted(dataDir, dir string) bool {
 // token that opens it is in the environment of the session. So the name is used only where a
 // person has let this repository in on this computer. Unlike with a local store, a name that
 // this computer never saw lets nobody in by itself, because the server may know it.
-func (cfg *Config) Allowed() error {
+func (cfg *Config) Allowed() error { return cfg.allowed(false) }
+
+// WouldAllow is Allowed for whoever only looks: it says the same and writes nothing.
+func (cfg *Config) WouldAllow() error { return cfg.allowed(true) }
+
+func (cfg *Config) allowed(look bool) error {
 	switch {
 	case cfg.Derived:
 		return cfg.allowDerived()
 	case cfg.Server != "":
-		return cfg.allowServer()
+		return cfg.allowServer(look)
 	case cfg.FromEnv && cfg.Dir != "":
-		return AdmitNamed(cfg.DataDir, cfg.Project, cfg.Dir)
+		return admitNamed(cfg.DataDir, cfg.Project, cfg.Dir, look)
 	case !cfg.FromEnv && cfg.File != "":
-		return Admit(cfg.DataDir, cfg.Project, cfg.File, cfg.Dir)
+		return admitFile(cfg.DataDir, cfg.Project, cfg.File, cfg.Dir, look)
 	}
 	return nil
 }
@@ -211,7 +216,7 @@ func (cfg *Config) Allowed() error {
 // run it without asking.
 func LetInCommand() string { return brand.Cmd("setup", "--here") }
 
-func (cfg *Config) allowServer() error {
+func (cfg *Config) allowServer(look bool) error {
 	switch {
 	case cfg.FromEnv:
 		// Outside any repository the variable is the caller's own word, as in AdmitNamed.
@@ -222,7 +227,7 @@ func (cfg *Config) allowServer() error {
 		if err != nil || !inside {
 			return err
 		}
-		return cfg.allowOnServer(cfg.Dir, root)
+		return cfg.allowOnServer(cfg.Dir, root, look)
 	case cfg.File != "":
 		// The repository of the project file first: it says the name, and by which rules things
 		// leave the inbox. Then the one the command runs in, where that is another one.
@@ -235,16 +240,16 @@ func (cfg *Config) allowServer() error {
 		if err != nil {
 			return err
 		}
-		if err := cfg.allowOnServer(dir, root); err != nil || !nested {
+		if err := cfg.allowOnServer(dir, root, look); err != nil || !nested {
 			return err
 		}
-		return cfg.allowOnServer(cfg.Dir, inner)
+		return cfg.allowOnServer(cfg.Dir, inner, look)
 	}
 	return nil
 }
 
 // allowOnServer asks about one repository: dir is a directory in it, and root its identity.
-func (cfg *Config) allowOnServer(dir, root string) error {
+func (cfg *Config) allowOnServer(dir, root string, look bool) error {
 	if trusted(cfg.DataDir, dir) {
 		return nil
 	}
@@ -272,7 +277,7 @@ func (cfg *Config) allowOnServer(dir, root string) error {
 	if !onRecord(roots, root) {
 		return refuse(refusedOther)
 	}
-	return admitMarked(cfg.DataDir, cfg.Project, root, refuse)
+	return admitMarked(cfg.DataDir, cfg.Project, root, look, refuse)
 }
 
 // Repository is the identity of the repository that a configuration speaks for, as the record
