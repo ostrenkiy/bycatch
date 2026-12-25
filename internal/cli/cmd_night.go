@@ -155,18 +155,23 @@ func nightOn(c *Context, l *loop.Loop, items, minutes int) error {
 		return c.PrintJSON(map[string]any{"items": r.NightItems, "minutes": int(r.NightTime.Minutes()), "task": nightTask()})
 	}
 	if items == 0 {
-		c.Printf("+ the night shift is off: items = 0 in %s%s\n"+
-			"Take the scheduled run out of the agent app too; %s cannot do that. If one still comes, it stops at once.\n",
+		c.Printf("+ the night shift is off\n"+
+			"  items = 0 in %s%s\n"+
+			"Take the scheduled run out of the agent app too; %s cannot do that.\n"+
+			"If one still comes, it stops at once.\n",
 			rulesFileName(l.Rules), groomCommit(l.Rules), brand.Title)
 		return nil
 	}
-	c.Printf("+ the night shift is on: at most %s and %d minutes a night, in %s%s\n"+
-		"Now the schedule itself, in the agent app of one person; %s cannot set it. If there is one already, change it.\n"+
+	c.Printf("+ the night shift is on: at most %s and %d minutes a night\n"+
+		"  kept in %s%s\n"+
+		"Now the schedule itself, in the agent app of one person; %s cannot set it.\n"+
+		"If there is one already, change it.\n"+
 		"  how often  every night, in this repository, once\n"+
 		"  its task   %s\n"+
-		"Run it once while somebody watches: an app that asks before a command waits for an answer all night.\n"+
-		"%s tells the run to leave drafts and never to merge, and cannot stop it from more. Protect the main\n"+
-		"branch, and give the run no more rights than a draft needs. It uses the subscription of that person.\n"+
+		"Run it once while somebody watches: an app that asks before a command waits for\n"+
+		"an answer all night. It uses the subscription of that person.\n"+
+		"%s tells the run to leave drafts and never to merge, and cannot stop it\n"+
+		"from more. Protect the main branch, and give the run only the rights for a draft.\n"+
 		"It takes only what a person let it have: %s\n",
 		plural(items, "item", "items"), minutes, rulesFileName(l.Rules), groomCommit(l.Rules), brand.Title, nightTask(), brand.Title, brand.Cmd("night", "B-7"))
 	return nil

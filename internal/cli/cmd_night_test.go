@@ -38,7 +38,8 @@ func TestNightFromEndToEnd(t *testing.T) {
 	}
 
 	on := sortOK(t, x, "night", "--on", "--items", "2")
-	has(on, "2 items and 60 minutes", "Run `"+brand.Cmd("night", "--next")+"` and do what it prints.", "never to merge", "cannot stop it from more")
+	has(on, "2 items and 60 minutes", "Run `"+brand.Cmd("night", "--next")+"` and do what it prints.", "never to merge", "cannot stop it\nfrom more")
+	fitsOneScreen(t, "night --on", on)
 	r := x.run("night", "B-1", "B-2", "--owner", "ana")
 	if r.Code != api.ExitUsage || !strings.Contains(r.Stdout, "+ B-1") || !strings.Contains(r.Stdout, "- B-2: B-2 does not say when it is done") {
 		t.Errorf("two at once: exit %d\n%s%s", r.Code, r.Stdout, r.Stderr)
