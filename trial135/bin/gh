@@ -1,0 +1,44 @@
+#!/usr/bin/env node
+// A made-up place of code for a trial: pull requests, issues and comments in one JSON file.
+const fs=require('fs'),path=require('path');const {execSync}=require('child_process');
+const F=process.env.FAKE_GH, db=()=>fs.existsSync(F)?JSON.parse(fs.readFileSync(F,'utf8')):{next:11,cid:9001,items:{},comments:[],log:[]};
+const a=process.argv.slice(2),d=db();d.log.push(a.join(' ').slice(0,400));const save=()=>fs.writeFileSync(F,JSON.stringify(d,null,1));
+const base='https://github.com/acme/shop';const out=s=>process.stdout.write((typeof s==='string'?s:JSON.stringify(s,null,1))+'\n');
+const fail=s=>{save();process.stderr.write(s+'\n');process.exit(1)};
+const short={t:'title',b:'body',F:'body-file',H:'head',B:'base',X:'method',f:'raw-field',R:'repo',q:'jq',c:'comments',L:'limit',s:'state',l:'label',S:'search'};
+const bools=['comments','edit-last','create-if-none','paginate','fill','draft','web','yes','delete-last','include','slurp'];
+const o={fields:{}},p=[];for(let i=0;i<a.length;i++){let x=a[i],k,v;if(/^--/.test(x)){[k,...v]=x.slice(2).split('=');v=v.length?v.join('='):undefined}else if(/^-[a-zA-Z]/.test(x)){k=short[x[1]]||x[1];if(x[1]==='F'&&a[0]==='api')k='field';v=x.length>2?x.slice(2).replace(/^=/,''):undefined}else{p.push(x);continue}
+ if(!bools.includes(k)&&v===undefined)v=a[++i];if(k==='raw-field'||k==='field'){let[n,...r]=v.split('=');r=r.join('=');if(k==='field'&&r[0]==='@')r=fs.readFileSync(r.slice(1)==='-'?0:r.slice(1),'utf8');o.fields[n]=r}else o[k]=v===undefined?true:v}
+if(o['body-file'])o.body=fs.readFileSync(o['body-file']==='-'?0:o['body-file'],'utf8');
+if(o.input)Object.assign(o.fields,JSON.parse(fs.readFileSync(o.input==='-'?0:o.input,'utf8')));
+const branch=()=>{try{return execSync('git rev-parse --abbrev-ref HEAD',{encoding:'utf8'}).trim()}catch{return''}};
+const num=s=>s===undefined?undefined:+(String(s).match(/(\d+)$/)||[])[1];
+const find=(k,s)=>s===undefined?Object.values(d.items).find(x=>x.kind===k&&x.head===branch()&&x.state==='OPEN'):(d.items[num(s)]&&d.items[num(s)].kind===k?d.items[num(s)]:Object.values(d.items).find(x=>x.kind===k&&x.head===s));
+const cm=n=>d.comments.filter(c=>c.on===n);const cu=c=>`${base}/${d.items[c.on].kind==='pr'?'pull':'issues'}/${c.on}#issuecomment-${c.id}`;
+const api=c=>({id:c.id,html_url:cu(c),user:{login:'acme-dev'},body:c.body});
+const give=x=>{if(o.jq){try{const r=require('child_process').spawnSync('jq',['-r',o.jq],{input:JSON.stringify(x),encoding:'utf8'});if(!r.error){process.stdout.write(r.stdout);process.stderr.write(r.stderr);return}}catch{}}out(x)};
+const view=x=>({number:x.n,title:x.title,body:x.body,state:x.state,url:x.url,headRefName:x.head,baseRefName:'main',labels:[],comments:cm(x.n).map(c=>({id:'IC_'+c.id,url:cu(c),author:{login:'acme-dev'},body:c.body}))});
+const pick=x=>{if(typeof o.json!=='string')return view(x);const v=view(x);return Object.fromEntries(o.json.split(',').map(k=>[k,v[k]]))};
+const [c,s,...r]=p;
+if(o.version||c==='version'){out('gh version 2.83.0');save();process.exit(0)}
+if(c==='auth'){out('github.com\n  ✓ Logged in to github.com account acme-dev');save();process.exit(0)}
+if(c==='repo'){give({nameWithOwner:'acme/shop',url:base,defaultBranchRef:{name:'main'}});save();process.exit(0)}
+if(c==='label'){out('bug\nenhancement');save();process.exit(0)}
+if((c==='pr'||c==='issue')){const k=c;
+ if(s==='create'){if(!o.title)fail('must provide `--title` and `--body`');if(k==='pr'&&find('pr'))fail('a pull request for branch "'+branch()+'" already exists: '+find('pr').url);const n=d.next++;d.items[n]={n,kind:k,title:o.title,body:o.body||'',state:'OPEN',head:k==='pr'?(o.head||branch()):undefined,url:`${base}/${k==='pr'?'pull':'issues'}/${n}`};out(d.items[n].url)}
+ else if(s==='list'){let l=Object.values(d.items).filter(x=>x.kind===k&&(o.state==='all'||x.state===(o.state||'open').toUpperCase())&&(!o.head||x.head===o.head));o.json?give(l.map(pick)):out(l.map(x=>`${x.n}\t${x.title}\t${x.state}`).join('\n'))}
+ else if(s==='status'){out(view(find('pr')||fail('no pull request')))}
+ else{const x=find(k,r[0]);if(!x)fail(k==='pr'?'no pull requests found for branch "'+(r[0]||branch())+'"':'could not resolve to an issue with the number of '+r[0]);
+  if(s==='view'){if(o.json)give(pick(x));else if(o.comments)out(cm(x.n).map(c=>`author:\tacme-dev\n--\n${c.body}\n--`).join('\n')||'');else out(`title:\t${x.title}\nstate:\t${x.state}\nurl:\t${x.url}\nnumber:\t${x.n}\ncomments:\t${cm(x.n).length}\n--\n${x.body}`)}
+  else if(s==='comment'){if(!o.body)fail('body required');const last=cm(x.n).at(-1);if(o['edit-last']&&last){last.body=o.body;last.edits=(last.edits||0)+1;out(cu(last))}else if(o['edit-last']&&!o['create-if-none'])fail('no comments found for current user');else{const c={id:d.cid++,on:x.n,body:o.body};d.comments.push(c);out(cu(c))}}
+  else if(s==='edit'){if(o.title)x.title=o.title;if(o.body)x.body=o.body;out(x.url)}
+  else if(s==='close'){x.state='CLOSED';out('closed')}
+  else if(s==='checks'||s==='diff')out('');else fail('unknown command '+s)}}
+else if(c==='api'){const u=(s||'').replace(/^\//,'').replace(/\{owner\}|:owner/,'acme').replace(/\{repo\}|:repo/,'shop').split('?')[0];const has=Object.keys(o.fields).length;const m=o.method||(has?'POST':'GET');let q;
+ if(q=u.match(/^repos\/acme\/shop\/issues\/comments\/(\d+)$/)){const i=d.comments.findIndex(c=>c.id===+q[1]);if(i<0)fail('gh: Not Found (HTTP 404)');if(m==='PATCH'){d.comments[i].body=o.fields.body;d.comments[i].edits=(d.comments[i].edits||0)+1}if(m==='DELETE'){d.comments.splice(i,1)}else give(api(d.comments[i]))}
+ else if(q=u.match(/^repos\/acme\/shop\/issues\/(\d+)\/comments$/)){if(m==='POST'){const c={id:d.cid++,on:+q[1],body:o.fields.body};d.comments.push(c);give(api(c))}else give(cm(+q[1]).map(api))}
+ else if(q=u.match(/^repos\/acme\/shop\/(issues|pulls)\/(\d+)$/)){const x=d.items[+q[2]];if(!x)fail('gh: Not Found (HTTP 404)');give({number:x.n,title:x.title,body:x.body,state:x.state.toLowerCase(),html_url:x.url})}
+ else if(q=u.match(/^repos\/acme\/shop\/(issues|pulls)$/)){give(Object.values(d.items).filter(x=>x.state==='OPEN').map(x=>({number:x.n,title:x.title,html_url:x.url,state:'open'})))}
+ else if(/pulls\/\d+\/(comments|reviews)$/.test(u))give([]);else fail('gh: Not Found (HTTP 404)')}
+else fail('unknown command '+c);
+save();
