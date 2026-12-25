@@ -147,7 +147,7 @@ func (b *spaceInbox) Has(op string) bool { return inbox.Is(op) }
 
 func (b *spaceInbox) Dispatch(ctx context.Context, name, op string, meta api.Meta, args json.RawMessage) (json.RawMessage, error) {
 	if inbox.Grows(op) {
-		if err := b.room(ctx, name, op); err != nil {
+		if err := b.room(ctx, name, op, args); err != nil {
 			return nil, err
 		}
 	}
@@ -155,8 +155,8 @@ func (b *spaceInbox) Dispatch(ctx context.Context, name, op string, meta api.Met
 }
 
 // room refuses what would go over a limit. Reading and sorting always work, so that a person can
-// make room. Two requests at once can go over by one, which does no harm.
-func (b *spaceInbox) room(ctx context.Context, name, op string) error {
+// make room. Two requests at once can go over by what one of them brings, which does no harm.
+func (b *spaceInbox) room(ctx context.Context, name, op string, args json.RawMessage) error {
 	size, err := b.size()
 	if err != nil {
 		return err
@@ -178,15 +178,14 @@ func (b *spaceInbox) room(ctx context.Context, name, op string) error {
 			return api.Errorf(api.CodeRefused, "your space has %d projects, and that is the most it can have", len(have)).
 				Hint("the note is not saved: use the name of a project that is there")
 		}
-		return nil
 	}
-	items, err := b.inbox(name).List(ctx)
+	items, err := b.inbox(name).List(ctx) // none, where the project is new
 	if err != nil {
 		return err
 	}
-	if len(items) >= lim.Open {
-		return api.Errorf(api.CodeRefused, "%s has %d unsorted notes, and that is the most it can have", name, len(items)).
-			Hint("the note is not saved: sort some of them first")
+	if n := inbox.Brings(op, args, items); len(items)+n > lim.Open && n > 0 {
+		return api.Errorf(api.CodeRefused, "%s has %d unsorted notes, and the most it can have is %d", name, len(items), lim.Open).
+			Hint("nothing was saved: sort some of them first")
 	}
 	return nil
 }
