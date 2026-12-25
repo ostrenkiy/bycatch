@@ -76,6 +76,7 @@ func (r ComputerResult) Skipped() []api.InitAction {
 // InstallComputer sets a computer up. It is safe to run again.
 func InstallComputer(c Computer) (ComputerResult, error) {
 	var res ComputerResult
+	bare := c.bareSettings()
 	err := c.each(false, func(r *run, at func(...string) string) {
 		if r.owns(c.DataDir) {
 			r.store = c.DataDir
@@ -104,13 +105,48 @@ func InstallComputer(c Computer) (ComputerResult, error) {
 			r.planProfile(at(c.Profile), c.PathDir)
 		}
 	}, &res)
+	if err == nil && len(bare) > 0 {
+		// It matters only to RemoveComputer, and to nobody who did not have such a file.
+		_ = os.WriteFile(c.barePath(), []byte(strings.Join(bare, "\n")+"\n"), 0o600)
+	}
 	return res, err
+}
+
+// settings are the files that both setups share with their owner.
+func (c Computer) settings() (out []string) {
+	if c.Claude != "" {
+		out = append(out, filepath.Join(c.Claude, "settings.json"))
+	}
+	if c.Codex != "" {
+		out = append(out, filepath.Join(c.Codex, "hooks.json"))
+	}
+	return out
+}
+
+// barePath is the list of settings files that were there before the setup and held nothing but
+// the empty object: without it they would look like files that the setup made, and be deleted.
+func (c Computer) barePath() string { return filepath.Join(c.DataDir, ".bare-settings") }
+
+func (c Computer) bareSettings() (out []string) {
+	for _, p := range c.settings() {
+		if data, err := os.ReadFile(p); err == nil && strings.Join(strings.Fields(string(data)), "") == "{}" {
+			out = append(out, p)
+		}
+	}
+	return out
 }
 
 // RemoveComputer takes out what InstallComputer puts in, for both harnesses. The notes stay.
 func RemoveComputer(c Computer) (ComputerResult, error) {
 	var res ComputerResult
+	text, _ := os.ReadFile(c.barePath())
+	bare := strings.Split(string(text), "\n")
 	err := c.each(true, func(r *run, at func(...string) string) {
+		for _, p := range c.settings() {
+			if slices.Contains(bare, p) && r.owns(p) {
+				r.bare = append(r.bare, at(p))
+			}
+		}
 		if r.owns(c.Claude) {
 			r.planRemoveOwned(at(c.Claude, "skills", brand.SkillName(), "SKILL.md"))
 			r.planRemoveSettings(at(c.Claude, "settings.json"))
@@ -129,6 +165,9 @@ func RemoveComputer(c Computer) (ComputerResult, error) {
 			r.planRemoveOwned(at(c.DataDir, brand.RulesFile()))
 		}
 	}, &res)
+	if err == nil {
+		os.Remove(c.barePath())
+	}
 	return res, err
 }
 
@@ -287,7 +326,7 @@ func excludedCommand() string { return brand.Name + " *" }
 var sortWays = []string{"--show", "--ask", "--done", "--drop"}
 
 func sortRules() []string {
-	out := []string{"Bash(" + brand.Cmd("sort") + ")"}
+	out := []string{"Bash(" + brand.Cmd("sort") + ")", "Bash(" + brand.Cmd("sort", "--help") + ")"}
 	for _, way := range sortWays {
 		out = append(out, "Bash("+brand.Cmd("sort", way)+" *)")
 	}
@@ -365,7 +404,7 @@ func computerAgentsBlock(r *rules.Rules) string {
 
 func computerCodexRules() string {
 	d := computerData(nil)
-	d.Commands, d.SortWays = everydayCommands, sortWays
+	d.Commands, d.SortWays = everydayCommands, append([]string{"--help"}, sortWays...)
 	return render("codex.rules.tmpl", d)
 }
 

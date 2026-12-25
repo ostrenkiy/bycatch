@@ -217,3 +217,31 @@ func TestAComputerGetsAnotherHome(t *testing.T) {
 		t.Errorf("tasks go to %q (%s), decisions to %q", task.Spot(), task.Home, decision.Home)
 	}
 }
+
+// Settings with nothing in them were there before, and are there after: only a file that the setup
+// made goes with it.
+func TestComputerLeavesEmptySettings(t *testing.T) {
+	for _, bare := range []string{"{}", "{}\n"} {
+		c := newComputer(t, map[string]string{".claude/settings.json": bare})
+		before := homeTree(t, c.Home)
+		for range 2 {
+			if _, err := InstallComputer(c); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if _, err := RemoveComputer(c); err != nil {
+			t.Fatal(err)
+		}
+		after := homeTree(t, c.Home)
+		if strings.TrimSpace(after[".claude/settings.json"]) != "{}" {
+			t.Errorf("settings.json is %q", after[".claude/settings.json"])
+		}
+		after[".claude/settings.json"] = bare
+		for name := range after { // the folder of the notes stays
+			if strings.HasPrefix(name, "data/") {
+				delete(after, name)
+			}
+		}
+		sameHome(t, "after the removal", after, before)
+	}
+}

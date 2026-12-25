@@ -266,6 +266,9 @@ func TestLimitsOfASpace(t *testing.T) {
 	if _, err := b.Add(ctx, note("x")); err != nil {
 		t.Errorf("after making room: %v", err)
 	}
+	if _, _, err := b.Put(ctx, []buffer.Whole{{Item: buffer.Item{Ref: "B-9", Key: "k", Title: "x", Actor: "a", Session: "s", NotedAt: time.Unix(1.8e9, 0)}}}); classOf(err) != api.CodeRefused {
+		t.Errorf("a note that is moved: %v", err)
+	}
 	r.inbox(key, "two").Add(ctx, note("x"))
 	if _, err := r.inbox(key, "three").Add(ctx, note("x")); classOf(err) != api.CodeRefused {
 		t.Errorf("one project too many: %v", err)

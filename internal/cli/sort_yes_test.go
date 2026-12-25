@@ -90,7 +90,7 @@ func TestStopNamesWhatWasPrepared(t *testing.T) {
 	x := askCLI(t)
 	sortOK(t, x, "add", "One", "--why", "because", "--kind", "task", "--done-when", "it runs")
 	sortOK(t, x, "sort", "B-1", "--send", "--owner", "ana")
-	contains(t, "the end of the turn", sortEndTurn(t, x), "This session prepared 1 item for a person's yes", "B-1  task", "sort B-1 --yes --by NAME")
+	contains(t, "the end of the turn", sortEndTurn(t, x), "This session prepared 1 item for a person's yes", "B-1  task", "sort ID ID --yes --by NAME", "How to put notes to a person")
 }
 
 // The block of a session's start stays small, however many items wait.
