@@ -12,6 +12,14 @@ new line `trust=` of the [setup script](deploy/claude-cloud-setup.sh), or cloud 
 [guide](docs/shared-inbox.md#say-yes-to-your-repositories) has the steps. The server needs no change, and nothing
 changes for an inbox on one computer.
 
+- **You settle your notes in the chat, in your own words.** Your agent now brings up at most three at a time, numbered,
+  each with what it would do and why. Answer "yes to 1 and 3, drop 2", or anything else, and it does that. When
+  something waits for you, a session offers once a day to go through it.
+- **The end of a turn no longer looks like an error in Claude Code.** Where the terminal showed "Stop hook reported a
+  problem" and some twenty lines, you now see one line, such as `Bycatch: "Fix the login test" has no home yet`. It
+  needs Claude Code 2.1.163 or later. Run `bycatch init` once in each repository to give the skill the same words.
+- An agent that you told to change nothing no longer notes anything by itself. It tells you what it would note.
+- A question that the reply has put to you already is not brought up a second time.
 - **Tasks in Notion are no longer called a poor fit.** `bycatch init` now treats a Notion database with a status like
   a tracker, for tasks and ideas. Name it in words: `bycatch init --tasks "Notion, the Tasks database"`.
 - If your agent records an entry only by its number, such as `BYC-3`, Bycatch asks for the web address. Before, it

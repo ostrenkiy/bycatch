@@ -849,6 +849,27 @@ func (l *Loop) Stop(ctx context.Context) (Ask, error) {
 	return ask, nil
 }
 
+// Mine is what the caller's session noted and what is still there, whether or not it was asked
+// about it. It marks nothing.
+func (l *Loop) Mine(ctx context.Context) (Ask, error) {
+	s, err := l.State(ctx)
+	if err != nil {
+		return Ask{}, err
+	}
+	own := func(entries []Entry) []Entry {
+		mine := []Entry{}
+		for _, e := range entries {
+			if e.Session == l.Who.Session {
+				mine = append(mine, e)
+			}
+		}
+		return mine
+	}
+	ask := Ask{Sort: own(s.Unsorted), Waiting: own(s.Waiting), Proposed: own(s.Proposed)}
+	ask.Undecided = l.undecidedIn(ask.Sort)
+	return ask, nil
+}
+
 // SessionEnd records that the caller's session closed, with what it left in the buffer.
 func (l *Loop) SessionEnd(ctx context.Context, reason string) (buffer.End, error) {
 	return l.Buffer.EndSession(ctx, buffer.End{Session: l.Who.Session, Actor: l.Who.Actor, Reason: flat(reason), At: l.Now})

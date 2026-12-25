@@ -59,7 +59,7 @@ func TestOverviewShowsWhatWaitsFirst(t *testing.T) {
 		}
 		at = i
 	}
-	for _, title := range []string{"Due next week", "Untouched", "Not sorted", "suggest"} {
+	for _, title := range []string{"Due next week", "Untouched", "Not sorted", "call it your suggestion"} {
 		if strings.Contains(out, title) {
 			t.Errorf("the overview names %q:\n%s", title, out)
 		}
