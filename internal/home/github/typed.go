@@ -41,22 +41,9 @@ const whereToAdd = "in the settings of the account that owns the repository, und
 // somebody has changed since, one behind a hundred newer ones, and one that GitHub was still
 // making when it was looked for.
 func (h *Home) create(ctx context.Context, gh program, it home.Item) (home.Pointer, error) {
-	asking, cancel := context.WithTimeout(ctx, gh.timeout)
-	defer cancel()
-	server, owner, name, err := where(asking, gh)
+	server, repo, err := h.learn(ctx, gh)
 	if err != nil {
 		return "", err
-	}
-	repo, err := h.ask(asking, gh, server, owner, name)
-	if err != nil && noGraphQL(err) {
-		repo, err = h.askREST(asking, gh, server, owner, name)
-	}
-	if err != nil {
-		return "", err
-	}
-	if h.OwnOnly && !mayChange(repo.ViewerPermission) {
-		return "", home.Refuse("%s is not a repository you can change, and nobody chose it for this project, so no issue was made there", oneLine(repo.NameWithOwner)).
-			Hint("the item stays in the inbox. To keep this project's items somewhere else: `%s`", brand.Cmd("setup", "--here", "--tasks", "HOME"))
 	}
 	issue, err := h.fill(it, repo)
 	if err != nil {
@@ -99,6 +86,45 @@ func (h *Home) create(ctx context.Context, gh program, it home.Item) (home.Point
 		err.Hint("GitHub may have made the issue all the same: the next send looks for it before it makes one")
 	}
 	return "", err
+}
+
+// learn finds out which repository the directory belongs to, on which server, and what GitHub says
+// about it. It makes nothing.
+func (h *Home) learn(ctx context.Context, gh program) (server string, repo known, err *home.Error) {
+	ctx, cancel := context.WithTimeout(ctx, gh.timeout)
+	defer cancel()
+	server, owner, name, err := where(ctx, gh)
+	if err != nil {
+		return "", known{}, err
+	}
+	repo, err = h.ask(ctx, gh, server, owner, name)
+	if err != nil && noGraphQL(err) {
+		repo, err = h.askREST(ctx, gh, server, owner, name)
+	}
+	if err != nil {
+		return "", known{}, err
+	}
+	if h.OwnOnly && !mayChange(repo.ViewerPermission) {
+		return "", known{}, home.Refuse("%s is not a repository you can change, and nobody chose it for this project, so no issue was made there", oneLine(repo.NameWithOwner)).
+			Hint("the item stays in the inbox. To keep this project's items somewhere else: `%s`", brand.Cmd("setup", "--here", "--tasks", "HOME"))
+	}
+	return server, repo, nil
+}
+
+// Probe implements home.Prober: everything that Send does before it makes the issue.
+func (h *Home) Probe(ctx context.Context) (string, error) {
+	gh, err := h.program()
+	if err != nil {
+		return "", err
+	}
+	_, repo, lacks := h.learn(ctx, gh)
+	if lacks == nil {
+		_, lacks = h.fill(home.Item{Date: time.Now()}, repo)
+	}
+	if lacks != nil {
+		return "", lacks
+	}
+	return oneLine(repo.NameWithOwner), nil
 }
 
 // mayChange reports whether a permission on GitHub is one of somebody who works on the

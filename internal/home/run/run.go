@@ -28,6 +28,9 @@ func Installed(program string) bool {
 	return err == nil
 }
 
+// Where is the path of the program that a shell would start by this name.
+func Where(program string) (string, error) { return exec.LookPath(program) }
+
 type runner struct{ only string }
 
 func (r runner) Has(program string) bool { return program == r.only && Installed(program) }
