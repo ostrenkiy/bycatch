@@ -96,9 +96,9 @@ func TestSetupTextsHoldForTheReadCommands(t *testing.T) {
 				t.Errorf("%q: exit %d, stderr %q", m.Line, r.Code, r.Stderr)
 				continue
 			}
-			if event == hookStop {
-				// The stop hook is the loop's: in a repository that is not on it, it
-				// asks the tracker nothing and prints nothing.
+			if event == hookStop || event == hookFile {
+				// These two are the loop's: in a repository that is not on it, they
+				// ask the tracker nothing and print nothing.
 				if len(x.Fake.Calls) != 0 || r.Stdout != "" {
 					t.Errorf("%q ran %+v and printed %q", m.Line, x.Fake.Calls, r.Stdout)
 				}
@@ -118,8 +118,8 @@ func TestSetupTextsHoldForTheReadCommands(t *testing.T) {
 			}
 			ran++
 		}
-		if ran != 6 {
-			t.Errorf("%d hook lines ran, want 6: three hooks for each of two harnesses", ran)
+		if ran != 8 {
+			t.Errorf("%d hook lines ran, want 8: four hooks for each of two harnesses", ran)
 		}
 	})
 
