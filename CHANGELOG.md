@@ -5,17 +5,19 @@ its notes from here: the section has to be there before the version is tagged.
 
 ## Unreleased
 
+## v0.5.0 (2026-12-25)
+
 **tq is now called Bycatch**, and what you type is `bycatch`. Your notes and choices stay. It is a new program
 beside the old one, so `brew upgrade` does not bring it. The
-[guide](docs/getting-started.md#if-you-had-tq) has the steps; in short:
+[guide](https://github.com/ostrenkiy/homebrew-tap/blob/main/GETTING-STARTED.md#if-you-had-tq) has the steps; in short:
 
 1. Install Bycatch on each computer and uninstall tq.
 2. Run `bycatch init` in each repository and commit what it changes. Everybody who works on that repository
    needs Bycatch from then on.
 3. In Codex, trust the hooks again under `/hooks`.
 
-A server of your own goes on working with both. It gets new versions again after
-[one move by hand](docs/shared-inbox.md#a-server-that-still-runs-tq). Variables that begin with `TQ_` still count.
+The inbox is stored as in v0.4.0. A server of your own goes on working with both. It gets new versions again after
+[one move by hand](https://github.com/ostrenkiy/bycatch/blob/main/docs/shared-inbox.md#a-server-that-still-runs-tq). Variables that begin with `TQ_` still count.
 
 What else is new:
 

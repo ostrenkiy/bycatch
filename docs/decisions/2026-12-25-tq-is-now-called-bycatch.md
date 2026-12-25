@@ -22,3 +22,11 @@ How the rename was made, chosen by the agent that made it:
   kept under it.
 - **This repository's own set-up is brought over in a second step**, after the first Bycatch is installed where
   its sessions run. Until then they use the published tq, which does not find the new files.
+- **Homebrew gets a second formula beside the old one, and no `formula_renames.json`.** Later `tq.rb` is deleted
+  without one. With a renames file, tried on 2026-12-25 with Homebrew 7.0.22:
+  - Homebrew moves tq to Bycatch by itself only for people who trust the whole tap. `brew install NAME/TAP/tq` leaves
+    trust in that one formula. Then `brew update` and `brew upgrade` say nothing, and the person stays on tq v0.4.0.
+  - The steps of the guide leave nothing installed. `brew install …/bycatch` only warns that tq is not migrated, and
+    `brew uninstall tq` then removes tq. After a move that Homebrew made, the same command removes Bycatch.
+
+  That the steps go on working when `tq.rb` is deleted without a renames file still has to be tried before it is done.
