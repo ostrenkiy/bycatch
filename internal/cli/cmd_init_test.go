@@ -942,7 +942,7 @@ func TestInitHelpNamesTheHooks(t *testing.T) {
 	help := strings.Join(strings.Fields(expand(initHelp)), " ")
 	for _, want := range []string{
 		"Claude Code gets three: session start, stop (asks a session to sort its leftovers) and session end",
-		"Codex gets start and end",
+		"Codex gets the same",
 		"--tracker", "--home KIND=HOME", "--tasks HOME", "--decisions",
 	} {
 		if !strings.Contains(help, want) {

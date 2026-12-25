@@ -45,7 +45,7 @@ const initHelp = `usage: {cmd} init [--home KIND=HOME]... [--tasks HOME] [--deci
 
 Sets this repository up: {file}, the skill, a block in AGENTS.md, allow rules
 and the hooks. Claude Code gets three: session start, stop (asks a session to
-sort its leftovers) and session end; Codex gets start and end. A new one gets
+sort its leftovers) and session end; Codex gets the same. A new one gets
 the inbox ({rules}); one that is set up stays with what it uses.
 Looks at what the project uses and advises where each kind of item goes. The
 person chooses, at a terminal or with these; run again to record a choice:
