@@ -103,31 +103,29 @@ with its reasons.
 Bycatch has no account, no server of its own and no usage statistics, and it makes no calls to a model.
 The inbox is a file on your computer. An item leaves it only when it is sorted into a place you
 chose, such as a GitHub issue. Only if you set up a server of your
-own does the inbox lie there instead. As with everything an agent reads, the items it works with are
+own does the inbox lie there instead, together with what a note keeps of the
+[moment it was noted](shared-inbox.md#before-you-start-who-can-read-what). As with everything an agent reads, the items it works with are
 part of its conversation with Claude or Codex.
 
 ## Update
 
-1. Close Claude Code and Codex, then copy your inboxes to a safe place. A newer Bycatch can change how
-   the inbox is stored, as v0.2.0 and v0.4.0 do, and an older one cannot open it after that. Update Bycatch on
-   every computer where you work on the same repository.
+Run `brew upgrade bycatch`, or on Windows `scoop update` and then `scoop update bycatch`. Your inbox and your
+choices stay. The release notes say what is new. Update Bycatch on every computer where you work on the same
+repository.
 
-   ```sh
-   # macOS
-   cp -R ~/Library/Application\ Support/bycatch ~/bycatch-backup-$(date +%Y-%m-%d-%H%M)
-   # Linux
-   cp -R ~/.local/share/bycatch ~/bycatch-backup-$(date +%Y-%m-%d-%H%M)
-   ```
+A new version can change how the inbox is stored, and an older one cannot open it after that. You need not copy
+anything: before Bycatch changes an inbox it copies it, checks that the copy is whole, and says in one line where
+it is. If it cannot make the copy, it says so and leaves the inbox as it was. The copies lie in the folder
+`copies` beside the inbox, readable for you alone. The newest three stay, also with the text of items that you
+have sorted or dropped since; delete them when you no longer want them.
 
-   ```powershell
-   Copy-Item -Recurse "$env:USERPROFILE\.local\share\bycatch" "$env:USERPROFILE\bycatch-backup-$(Get-Date -Format yyyy-MM-dd-HHmm)"
-   ```
+To go back to the older version:
 
-2. Run `brew upgrade bycatch`, or on Windows `scoop update` and then `scoop update bycatch`. Your inbox and your
-   choices stay. The release notes say what is new.
-
-To go back, install the older version from its [file](#without-homebrew-or-scoop) and put the copy in
-the place of the folder it came from. What was noted since then is lost.
+1. Close Claude Code and Codex, and install the older version from its [file](#without-homebrew-or-scoop).
+2. In the folder of the project, the one above `copies`, move `buffer.db`, `buffer.db-wal` and `buffer.db-shm` to
+   another place. The last two are not always there.
+3. Copy the file from `copies` to where `buffer.db` was, and name it `buffer.db`. What was noted since the update is only
+   in the file that you moved away.
 
 ## If you had tq
 
@@ -140,8 +138,7 @@ Bycatch was called `tq` up to v0.4.0. It finds what tq left, so nothing is lost 
 
 What you do, once:
 
-1. On each computer, copy your inboxes as under [Update](#update), with `tq` in place of `bycatch` in the
-   first path. [Install Bycatch](#1-install-bycatch), then run `brew uninstall tq` or `scoop uninstall tq`.
+1. On each computer [install Bycatch](#1-install-bycatch), then run `brew uninstall tq` or `scoop uninstall tq`.
    If you used the installer, delete `~/.local/bin/tq`, on Windows `.local\bin\tq.exe` in your user folder.
 2. In each repository run `bycatch init`. It gives `.tq.toml` and `.tq.rules.toml` their new names with your
    choices in them, and replaces the skill, the hooks and the other entries of tq. Look at the change and
@@ -199,6 +196,31 @@ Until then the plugin does nothing in that repository.
 
 If a repository has the hooks of `bycatch init` as well, each hook runs twice. Use one of the two there.
 
+### The net beside the chat
+
+With the plugin, Claude Code shows what your sessions caught, in the terminal, the desktop app and VS Code. Above
+the prompt stands one line, such as `◆ 2 in the net · 1 waits for you`. **Go through them** beside it
+asks Claude to bring up what waits, a few at a time, here in the chat.
+
+If you would rather look and press, type `/net`: a panel beside the chat shows the net and your notes. It never opens by
+itself. One note is open, with its reason and its buttons; press another to open that one.
+
+| Button | What it does |
+| --- | --- |
+| **Yes**, **No** | answers what Claude prepared, as `bycatch sort ID --yes` or `--no` does |
+| **Send home** | sends the note to its home. Where only Claude can write, as in Linear, Claude gets a message to do it |
+| **Do now** | asks Claude to do it now |
+| **Drop** | takes it out. **Undo** brings it back |
+
+A question has a field for your answer. Nothing is sent or dropped until you press, and Claude hears with your next
+message what you settled.
+
+When the net is empty, the line is gone. **Hide the
+net** at the bottom of the panel, or `/net off`, hides both in all your projects, and `/net` brings them back.
+
+**In Codex, and wherever Claude Code cannot draw,** there is no panel. You get the same through the chat: the agent
+puts to you what needs your word, by number and title, and does what you answer. Ask "what waits for me?" to see it all.
+
 ## Without Homebrew or Scoop
 
 Take the file for your computer from the [releases](https://github.com/ostrenkiy/homebrew-tap/releases),
@@ -240,7 +262,7 @@ tar xzf bycatch-VERSION-linux-amd64.tar.gz && sh bycatch-VERSION-linux-amd64/ins
   and say which commands are left.
 - **Install Bycatch once.** If `bycatch version` answers already, compare it with the newest version among the
   [releases](https://github.com/ostrenkiy/homebrew-tap/releases). If it is older, or no version number,
-  tell the person and offer to [update](#update) it, the copy of the inboxes first.
+  tell the person and offer to [update](#update) it.
 - **Without Homebrew or Scoop** do not install one unasked: use the [file](#without-homebrew-or-scoop).
 - **Where things go is the person's choice.** Run `bycatch init`, show them its advice and ask. If they are
   not there, leave it open: items wait in the inbox until somebody chooses. If they told you already,

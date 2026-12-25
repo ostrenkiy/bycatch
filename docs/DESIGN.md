@@ -22,6 +22,8 @@ internal/rank/eval  the duplicate eval: fixtures, the pair protocol and the repl
 internal/core     the operations and the eight rules; Hub.Dispatch(ctx, project, op, meta, args)
 internal/client   Client interface; Local (in-process core) and HTTP implementations
 internal/server   `bycatch serve`: bearer auth, routing to Hub.Dispatch
+internal/account  who may use a server with several people: accounts, invitations, keys, one SQLite file;
+                  web below it is the sign-in and the account page. No command serves it yet (issue 132)
 internal/project  .bycatch.toml discovery, configuration and environment, data directory, identity,
                   the record of attached repositories
 internal/setup    `bycatch init` / `--remove`: embedded skills, hooks and AGENTS.md templates
@@ -57,10 +59,10 @@ or the wall clock directly.
 Dependency rules (tests enforce each):
 
 - No package of this module among `api`, `store`, `rank`, `core`, `seed`, `setup`, `project`,
-  `health`, `buffer`, `rules`, `loop`, `advise`, `homes`, `home`, `home/markdown` and
+  `health`, `account`, `buffer`, `rules`, `loop`, `advise`, `homes`, `home`, `home/markdown` and
   `home/github` imports `net`, `net/http` or `os/exec`, and `net/http` is in none of their
   import closures. The SQLite driver links `net` and `os/exec` into `store` (and so into what
-  uses it) through its C runtime; that is the driver's own code. Only `server`, `client` (HTTP)
+  uses it) through its C runtime; that is the driver's own code. Only `server`, `account/web`, `client` (HTTP)
   and the digest push in `cli` touch the network. One package of the binary starts a process,
   `home/run`, and only `cli` imports it. It hands an adapter a runner for the one program that
   its entry in the list declares (`gh`). Outside the binary `bintest` and the corpus runner
@@ -204,7 +206,7 @@ needed there.
 
 **Connection.**
 
-- `busy_timeout` 10 s, `foreign_keys` on, `synchronous` NORMAL, one connection per process,
+- `busy_timeout` 10 s, `foreign_keys` on, `synchronous` NORMAL (FULL for the buffer, below), one connection per process,
   write transactions begin IMMEDIATE (`_txlock=immediate`). The connection string is a
   `file:` URI, so a data directory with spaces or unusual characters works.
 - `Open` first reads the schema version and the table list in one read snapshot and refuses
@@ -214,6 +216,14 @@ needed there.
   not cover that pragma), and fail if the mode still is not `wal`.
 - Schema creation and migration run inside one immediate transaction keyed on
   `PRAGMA user_version`, so twenty processes opening a fresh store at once converge.
+- **The buffer outlasts a power failure.** In WAL mode NORMAL can lose the last answers when the power goes, so
+  `buffer.db` has `synchronous` FULL and, for macOS, `fullfsync`: `add` answers when the note is on the disk. A
+  note that waits for the server is synced before it gets its name.
+- **A buffer is copied before a step changes its format.** `VACUUM INTO` writes the copy while the transaction of the
+  migration holds the write lock, so the copy has exactly what the steps start from. It is opened again, has to pass
+  `integrity_check` and to have the same version and the same number of rows in each table, and is synced. It lies in
+  `<data dir>/<project>/copies/buffer-format-<version>-<UTC time>.db`; the newest three stay. No copy, no migration. A
+  person hears of it once: on stderr after a command, or at the start of a session. It is there on a server too.
 - No planner statistics, ever: no `PRAGMA optimize`, no `ANALYZE`, and `Open` drops
   `sqlite_stat1` to `sqlite_stat4` when a file has them, then reconnects. Statistics taken
   from a one-task store gave stale plans that made `add` take seconds. Every hot statement
@@ -711,7 +721,8 @@ also accepted before it. Every command takes `--json` and `--help`. List command
 | `ask` | `[T] TEXT [--problem \| --approval] [--general]` |
 | `answer` | `Q TEXT [--for PERSON] [--withdraw]` |
 | `ready` | `[--limit N] [--label L]…` |
-| `groom` | `[--list [--only KINDS]] [--count FILE] [--applied] [--later] [--every PERIOD] [--scheduled] [--prepared FILE] [--limit N] [--check]` |
+| `groom` | `[--list [--only KINDS]] [--ask FILE [--show N]] [--count FILE [--yes N,N]] [--applied] [--later] [--every PERIOD] [--scheduled] [--prepared FILE] [--limit N] [--check]` |
+| `lookback` | `[PROJECT [--part N] [--until TIME]] [--days N] [--all]` |
 | `health` | `[DIR] [--online] [--from FILE] [--store NAME] [--as-of DATE] [--limit N] [--explain]` |
 | `digest` | `[--since DURATION] [--limit N] [--push]` |
 | `query` | `SQL [--limit N]` |
@@ -1122,6 +1133,15 @@ release, so that a release that changes only the program reaches people. Both ca
 plugin and the project hooks would run every hook twice; `docs/tracker.md` says to pick one,
 and init notes it when the settings file enables the plugin.
 
+Both also carry `hooks/register.js`, the net beside the chat, which Claude Code loads as a module and draws
+in the terminal, the desktop app and VS Code. The line above the prompt leads into the chat; the panel opens
+only with `/net`. `hooks/living-net.js` computes its moving picture, one SVG with the movement written in, under
+the 131,072 characters that a panel takes. It reads `bycatch sort --json` when a session starts, after each
+command of Claude that names `bycatch`, and after each turn. Its buttons run `bycatch sort ID` with the flag
+of the same name, as a person (`BYCATCH_ACTOR_KIND`). A handoff, or a send that lacks a field, goes to Claude as a
+message that names the item by number only. The source is `internal/setup/panel/`, with its tests, which
+`release/try-panel.sh` runs with Claude Code's test kit.
+
 ### The skill
 
 The tracker's skill is one file, at most 60 lines, frontmatter `name` and `description` only
@@ -1289,7 +1309,9 @@ waits in the buffer, and `rule`, `procedure` and `plan` are placed by the agent.
   `ask_after` (1), the number of new items after which a session is asked. `ask_told = true` lets
   the hook also ask, once in a session and again every four hours, what it told the person and did not note ("What was only
   told", below). The preset says so, a file without the line does not, and a Bycatch from before the
-  key refuses a file that has it.
+  key refuses a file that has it. `origin` says what an item keeps of where it was noticed ("Where an item
+  came from", below): `lines`, `facts` or `off`. The preset says `lines`, a file without it means `off`, and
+  an older Bycatch refuses the key too.
 - **`[weight]`** has `details`, which says what becomes of a small detail ("The three weights",
   below): `quiet`, `drop` or `entry`. The preset says `quiet`. A file without it was written before
   there was a choice and means `entry`, so nothing changes in a repository until somebody adds the
@@ -1431,12 +1453,20 @@ attached repositories. Only `add` creates it; every other call finds a missing b
 Version 1 of the schema is `schema.sql`, and each later version is a step of its own,
 `upgrade_N.sql`. The first command of a newer Bycatch that opens an older buffer takes it through the
 steps it lacks, all in one transaction, and a new buffer goes through the same steps. An older Bycatch
-refuses a newer buffer and says that nothing is wrong with the file. `bycatch.db` has no steps and stays
+refuses a newer buffer and says that nothing is wrong with the file. Since version 6 a buffer can say otherwise:
+its table `format` has the oldest version that may go on using it (`readable_from`). A step that only
+adds what an older program can pass over leaves the number as it is; one that an older program could do
+harm to raises it, for instance a new text that a sort has to erase. `bycatch.db` has no steps and stays
 at version 1.
 
 - **An item** has an id `B-n`, a title of one line, a reason, who noted it and when, and,
   once somebody said so, its kind, owner, done-when and doc. The title holds at most 200
   characters, the reason 4,000.
+- **An item has a key**, random and for life. Its number is only good in one buffer; `former` is the number it
+  had in another one.
+- **An item has room for a locked text** (`sealed`), for issue 125. Nothing locks a note yet. The title of a locked item
+  gives nothing away, and whatever else could stands inside the locked text. A Bycatch that cannot open it
+  refuses to send, place or answer it, and lets it be done or dropped.
 - **An item is sorted once**: `done`, `sent`, `placed` or `dropped`. Sorting takes its text away
   and keeps the kind, the owner, the outcome, the pointer and the times. The same outcome again
   changes nothing; another one is a `conflict`.
@@ -1454,6 +1484,31 @@ at version 1.
   items were still in the buffer. No command prints these records yet.
 
 `bycatch export` does not include the buffer.
+
+### Where an item came from
+
+With `origin` in the rules file, `add` keeps with the item what it can find out by itself (`internal/origin`). It reads
+files, starts no process, and never fails for it: what cannot be read is left out.
+
+- **The facts**: the branch, the commit, and up to 10 files, each with or without a line. The files are those
+  named with `--path`, and up to 5 that the title or the reason names and that are there. They are paths
+  in the repository, so they say nothing about the computer. The facts outlive the sort.
+- **The lines**, with `origin = "lines"`: what the person asked last and what the agent said last, each cut to 160
+  characters, and five lines of code around the first file that has a line. The two messages are read
+  (`internal/record`) from the end of the record that Claude Code or Codex keeps of the session on this machine; where there is
+  none, as in a thread of a Claude project, they are missing. A sort takes the lines away like the
+  reason; the copy that can bring an item back has them for up to 14 days.
+- **No password or key.** `internal/secret` goes by the look: known forms of keys, a word such as "password" with a
+  value behind it, and long runs of mixed letters and digits. A message with such a text is left out whole,
+  and so is the code when one stands within eight lines. Files that are there for secrets, such as `.env`, are
+  never read. This errs on the side of leaving out, and is no proof that nothing slips through.
+- **Who sees it.** `bycatch sort B-7` shows the facts in one line and the lines below. The home gets the one
+  line, "Noticed 2026-12-25 on branch `fix/login` (1a2b3c4), in `a/form.go:4`", and never the lines around it: it can
+  have other readers. In JSON an item has `origin` and, in a list, `from`: at most 60 characters such as
+  "fix/login, 25 Dec". Both are left out where nothing is known.
+- **On a server** the facts and the lines go there with the note, and whoever has a key for the project can read
+  them. A server from before version 6 refuses what it does not know, so the client sends the note
+  again without them. A server passes over a fact that is newer than itself.
 
 ### An inbox on a server
 
@@ -1608,9 +1663,8 @@ long list taught:
   folded into another, or is over. A new owner is not one: items that had only been given a new owner were mostly still open.
 - **The person decides about groups,** seven at most. What a person decided or asked for is no part of a
   group. Nothing changes before a yes.
-- **The proposal and the last message end with the line that the count printed.** Codex left the count out
-  while the steps only told it to count, and asked a question before it had read what answered it. With the
-  line as part of the answer it counted.
+- **The message to the person comes out of the count.** Codex left the count out while the steps only told
+  it to count. Now there is no message without it.
 - **Evidence.** Some items that looked like repeats were none once the code was open. What was not checked
   is said.
 
@@ -1644,6 +1698,24 @@ else gone. Exit 7 when it does not add up.
 - Listing asks a tracker over the network, and happens only on request. `init` lets sessions run `groom`
   without a prompt; it sends nothing of an item out and says that the titles are other people's text.
 
+**The person gets one message** (issue 136). It fits two screens of a phone and is answered in the chat, in
+free words. The agent finds the changes and words the reasons; Bycatch writes the message, so that it stays
+short and its numbers are right.
+
+- The list has a line for each of at most seven changes, `{"change":1,"title","why","lost"}`, and each item
+  that does not stay names its change. A last line has `undo` and `note`. Each text has a limit
+  (`internal/loop/groom_ask.go`), and a test counts the lines of the longest message.
+- `--ask FILE` counts first and then prints the message: how many before and after, the changes with their size,
+  reason and loss, how to take one back, how to answer. Exit 7 and no message while something is missing.
+  `--show 3` lists the items behind a change, `--show all` everything.
+- `--count FILE --yes 1,2,4` turns the answer into the items that may change now; the others count as staying.
+  With `--applied` it finds what was changed without a yes too. A list with changes is not taken without `--yes`.
+- **Taking back.** An item that is put right says in `was` what stood there. After the change Bycatch keeps the
+  list and the answer beside the store, and the guide of a later session names the last one. A change that was
+  taken back is checked with the same command, without its number. Bycatch undoes nothing itself: the agent does,
+  because it alone reaches every home.
+- Of a place that Bycatch cannot read it knows only what the list says. It says so, and asks the agent to look.
+
 **The brief offers it.** What a project keeps grows without anybody noticing. With `offer_after = 20` under
 `[groom]` the brief says in one line that a grooming is worth it, and asks the session to pass that on.
 
@@ -1673,9 +1745,10 @@ in the rules file and prints what to set in the app. Nothing is scheduled before
 - **The proposal is a question in the inbox.** `--prepared FILE` takes it only when the list adds up,
   keeps the list beside the store, and notes the question, which the brief of the next session names. The
   person answers as with any question, and the session that hears the answer applies it.
-- **The text of the proposal is a line of the list,** `{"proposal": "…"}`. `init` lets sessions run `groom`
+- **The text of the proposal is written from the changes in the list,** the same message as in the chat; a line
+  `{"proposal": "…"}` is still taken in their place. `init` lets sessions run `groom`
   without a prompt, and an inbox can be on a server, so a flag that takes any file would carry any file off the
-  machine. A file with one line that is no item and no proposal is refused, and the refusal does not repeat it.
+  machine. A file with one line that is none of those of a list is refused, and the refusal does not repeat it.
 - **Files get no change to review beforehand,** as was planned at first. The person says yes and no to groups,
   and a finished change would have to be taken apart after the first no.
 - A grooming by hand works at any time, and the next period counts from it.
@@ -1974,6 +2047,27 @@ for it.
   above several would get it once for each.
 - **It ends on a reply that stands on its own,** because a program that reads only the last message
   of `codex exec` or `claude -p` would otherwise get an empty one.
+
+#### Looking back
+
+A new inbox is empty, and what was lost before stands in the records that the harnesses keep of their
+sessions. `lookback` prepares them for the person's own agent (issue 128). It needs no project of
+Bycatch, opens no inbox and writes nothing.
+
+- **Three steps.** Without an argument it lists the projects with their size, so that the person can
+  choose. With a project it prints the guide for the agent. With `--part N` it prints text to read.
+- **`internal/record`** knows where the records are and what in them the two sides said. Subagents,
+  output of tools, summaries and what a harness writes in the person's name are left out.
+- **`internal/lookback`** sorts by repository, takes out repeats, hides secrets (`internal/secret`),
+  shortens long code and pasted text with a line that says so, and cuts the rest into parts of at
+  most 24,000 characters and 34,000 bytes, so that no harness cuts a part once more.
+- **The same parts each time.** Nothing is stored between two calls. The commands that it prints carry
+  `--until`, and the newest conversation comes first, so what is said meanwhile moves nothing.
+- **The estimate** counts four letters of English for a token, two of another alphabet, and one
+  character of Chinese, Japanese or Korean.
+- **Not in the list of commands** that `--help` prints, which is full: `Unlisted` in the registry.
+  And not allowed without a question by `init`, because the conversations of every project on the
+  computer are behind it.
 
 ### Tests
 

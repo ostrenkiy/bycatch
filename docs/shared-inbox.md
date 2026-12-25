@@ -42,6 +42,12 @@ makes, or a cloud session does not see them.
 everything there: the inbox and the old tracker. Each person and each cloud environment gets a key of
 its own. Then you can take one back, and `bycatch sort B-7` says whose key a note came with.
 
+**What a note takes along.** Its title and reason, who noted it, the branch, and the files it is about. In a new
+project also a few lines from around it: the last thing you asked, the last thing the agent said, and five
+lines of code. What looks like a password or a key is left out, which cannot catch everything. To keep the
+lines on your computer, write `origin = "facts"` under `[buffer]` in `.bycatch.rules.toml`; `origin = "off"`
+sends neither.
+
 **A repository gets in once you say so, on each computer.** Which project it belongs to is in a file that
 everybody can read, so Bycatch asks before it uses the inbox of that name. How is said below, for a
 [computer](#say-yes-to-your-repositories) and for the [cloud](#4-connect-claudes-cloud-sessions).
@@ -346,8 +352,8 @@ way to log in. To replace it, delete the file and run the command again.
   `/var/lib/bycatch` and start it again.
 - **Update the server first**, then the computers. An older Bycatch on a computer goes on working with a
   newer server, so there is no hurry. If the server updates itself, wait until it did. An older server
-  refuses what it does not know, and says so. By hand, make a copy before: a newer Bycatch can change the
-  format, and an older one cannot open that. Then run the block that installs Bycatch again, with the new
+  refuses what it does not know, and says so. A newer Bycatch can change the format, and an older one cannot
+  open that. It copies each inbox to `copies` beside it first. A copy of everything, as above, is still wise. Then run the block that installs Bycatch again, with the new
   version, and `systemctl restart bycatch`.
 
 ## A server that still runs tq
@@ -359,13 +365,19 @@ and stay in the folder where it unpacked it. Then:
 
 ```sh
 systemctl disable --now tq-update.timer tq-update.path 2>/dev/null
-systemctl disable --now tq && cp -a /var/lib/tq /root/inbox-before-bycatch &&
+systemctl disable --now tq; pkill -u tq; sleep 1   # an update started by hand may have left one
+cp -a /var/lib/tq /root/inbox-before-bycatch &&
   usermod --login bycatch tq && groupmod --new-name bycatch tq &&
   mv /var/lib/tq /var/lib/bycatch && mv /etc/tq /etc/bycatch &&
   sed 's/\btq\b/bycatch/g' /etc/systemd/system/tq.service > /etc/systemd/system/bycatch.service &&
   systemctl daemon-reload && systemctl enable --now bycatch
 sleep 2; curl http://127.0.0.1:7878/healthz   # ok
 ```
+
+If a line fails, the ones after it do not run, and the server stays switched off. Nothing is lost. As long as
+`/var/lib/tq` is there, `systemctl enable --now tq` brings the old server back; if the user is renamed
+already, run `usermod --login tq bycatch; groupmod --new-name tq bycatch` before it. Then look at what the
+failed line said, delete `/root/inbox-before-bycatch`, and start the block again.
 
 If the server updated itself, switch that on again, with `--push` if a release tells it. It keeps its key and
 the project for its reports:

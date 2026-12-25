@@ -7,7 +7,7 @@
 // project's store (Open). The contract, which buffertest.Run holds an implementation to:
 //
 //   - Only Add creates the buffer. Every other call finds a buffer that does not exist
-//     yet empty and leaves it that way: List, Ask and Ends return nothing, Get, Update
+//     yet empty and leaves it that way: List, Find, Ask and Ends return nothing, Get, Update
 //     and Sort say that the item is not there, there are no copies, and EndSession
 //     records nothing.
 //
@@ -24,6 +24,11 @@
 //     id, outlives it either way. The buffer erases no copy by itself: when one is no
 //     longer needed is decided above it. A copy has an id of its own, new with every sort,
 //     so that whoever decided about an earlier one changes nothing.
+//
+//   - Every item has a key, which no other item has in any buffer: the number of an item is its
+//     own in one buffer only. A note without one gets one.
+//
+//   - Where a note came from (Item.Origin) outlives the sort, but for the lines from around it.
 //
 //   - An item is sorted once. Sorting or changing it again changes nothing and returns
 //     a *SortedError with the item as it was sorted, so a caller can tell a repeat from
@@ -125,7 +130,26 @@ type Item struct {
 	// an inbox on this machine, and for a key without a name.
 	By       string `json:"by,omitempty"`
 	AnswerBy string `json:"answer_by,omitempty"`
+
+	// AnsweredAt is when the answer or the yes arrived, by the buffer's own clock.
+	AnsweredAt time.Time `json:"answered_at,omitzero"`
+
+	// Origin is where it was noticed.
+	Origin Origin `json:"origin,omitzero"`
+
+	// Key is the item's id beyond this buffer, and Former the number it had in another one that it
+	// came from.
+	Key    string `json:"key,omitempty"`
+	Former string `json:"former,omitempty"`
+
+	// Sealed is the text of a note that was locked before it got here, which only the computers
+	// that have the lock can read. Title is then one that gives nothing away, such as "Locked
+	// note", and nothing else that can be read about the item is outside Sealed.
+	Sealed string `json:"sealed,omitempty"`
 }
+
+// Locked reports whether the text of the item is locked.
+func (it Item) Locked() bool { return it.Sealed != "" }
 
 // Proposed reports whether the item waits for a person's yes.
 func (it Item) Proposed() bool { return it.Waits && it.Prepared }
@@ -151,6 +175,10 @@ type Note struct {
 	// By is the name of the key it came with (Item.By). A server fills it in, whatever a
 	// client sent.
 	By string `json:"by,omitempty"`
+
+	Origin Origin `json:"origin,omitzero"`
+	Former string `json:"former,omitempty"` // Item.Former
+	Sealed string `json:"sealed,omitempty"` // Item.Sealed
 }
 
 // Change says what to change about an item that is in the buffer. A nil field stays as
@@ -242,6 +270,10 @@ type Buffer interface {
 	// List returns the items in the buffer, oldest first.
 	List(ctx context.Context) ([]Item, error)
 
+	// Find returns items in the buffer and sorted ones, oldest first. With no more than a limit to
+	// go by it returns ErrFilter.
+	Find(ctx context.Context, f Filter) ([]Item, error)
+
 	// Get returns one item, in the buffer or sorted. ErrNotFound when there is none.
 	Get(ctx context.Context, id int64) (Item, error)
 
@@ -292,6 +324,9 @@ type Buffer interface {
 
 // ErrNotFound is the error for an id that no item has.
 var ErrNotFound = errors.New("no such item in the buffer")
+
+// ErrFilter is the error of a Find that says neither a branch nor a time.
+var ErrFilter = errors.New("say which items to find: those of a branch, or those since a time")
 
 // ErrNotKept is the error for a copy that is not there, or that was restored already.
 var ErrNotKept = errors.New("no such copy in the buffer")

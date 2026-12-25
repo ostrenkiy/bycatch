@@ -18,10 +18,11 @@ func (b *file) Kept(ctx context.Context) (copies []Kept, err error) {
 		return nil, err
 	}
 	err = st.Read(ctx, func(q store.Queryer) error {
-		rows, err := q.QueryContext(ctx, `SELECT kept.id, kept.item, kept.title, kept.why, kept.done_when, kept.target, kept.answer,
+		rows, err := q.QueryContext(ctx, `SELECT kept.id, kept.item, kept.title, kept.why, kept.done_when, kept.target, kept.answer, kept.lines, kept.sealed,
 				kept.outcome, kept.pointer, kept.sorted_at, kept.trace, kept.until, kept.missed_at, kept.back,
 				item.kind, item.waits, item.owner, item.actor, item.session, item.noted_at, item.asked_at,
-				item.noted_by, item.answer_by, item.prepared, item.approved, item.part_of
+				item.noted_by, item.answer_by, item.prepared, item.approved, item.part_of,
+				item.branch, item.commit_id, item.files, item.seen_session, item.seen_at, item.answered_at, item.note_key, item.former
 			FROM kept JOIN item ON item.id = kept.item ORDER BY kept.item`)
 		if err != nil {
 			return err
@@ -32,16 +33,19 @@ func (b *file) Kept(ctx context.Context) (copies []Kept, err error) {
 				k                    Kept
 				sorted, until, noted int64
 				missed, asked        sql.NullInt64
+				seen, answered       sql.NullInt64
 			)
 			it := &k.Item
-			if err := rows.Scan(&k.ID, &it.ID, &it.Title, &it.Why, &it.DoneWhen, &it.To, &it.Answer,
+			if err := rows.Scan(&k.ID, &it.ID, &it.Title, &it.Why, &it.DoneWhen, &it.To, &it.Answer, &it.Origin.Lines, &it.Sealed,
 				&it.Outcome, &it.Pointer, &sorted, &k.Trace, &until, &missed, &k.Back,
 				&it.Kind, &it.Waits, &it.Owner, &it.Actor, &it.Session, &noted, &asked,
-				&it.By, &it.AnswerBy, &it.Prepared, &it.Approved, &it.PartOf); err != nil {
+				&it.By, &it.AnswerBy, &it.Prepared, &it.Approved, &it.PartOf,
+				&it.Origin.Branch, &it.Origin.Commit, &it.Origin.Files, &it.Origin.Session, &seen, &answered, &it.Key, &it.Former); err != nil {
 				return err
 			}
 			it.Ref = Ref(it.ID)
 			it.SortedAt, it.NotedAt, it.AskedAt = time.Unix(sorted, 0).UTC(), time.Unix(noted, 0).UTC(), moment(asked)
+			it.Origin.At, it.AnsweredAt = moment(seen), moment(answered)
 			k.Until, k.Missed = time.Unix(until, 0).UTC(), moment(missed)
 			copies = append(copies, k)
 		}
@@ -95,8 +99,8 @@ func (b *file) Restore(ctx context.Context, copy int64, back string) (it Item, e
 			return err
 		}
 		if _, err := tx.ExecContext(ctx, `UPDATE item SET
-				(title, why, done_when, target, answer) =
-					(SELECT title, why, done_when, target, answer FROM kept WHERE kept.id = ?),
+				(title, why, done_when, target, answer, lines, sealed) =
+					(SELECT title, why, done_when, target, answer, lines, sealed FROM kept WHERE kept.id = ?),
 				outcome = '', pointer = '', sorted_at = NULL, failed_at = NULL
 			WHERE id = ?`, copy, id); err != nil {
 			return err
@@ -105,7 +109,7 @@ func (b *file) Restore(ctx context.Context, copy int64, back string) (it Item, e
 			_, err = tx.ExecContext(ctx, `DELETE FROM kept WHERE id = ?`, copy)
 		} else {
 			_, err = tx.ExecContext(ctx, `UPDATE kept SET
-					title = '', why = '', done_when = '', target = '', answer = '', back = ?
+					title = '', why = '', done_when = '', target = '', answer = '', lines = '', sealed = '', back = ?
 				WHERE id = ?`, back, copy)
 		}
 		if err != nil {

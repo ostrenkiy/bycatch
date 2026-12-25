@@ -78,6 +78,8 @@ type Store struct {
 	db   *sql.DB
 	path string
 	file File
+
+	copied string // Copied
 }
 
 // File says which of this program's database files a Store is: the schema of its first
@@ -93,6 +95,18 @@ type File struct {
 	// new version is one more step at the end; a step that was released never changes. A
 	// new file takes every step too, so that it cannot differ from one that was upgraded.
 	Upgrades []string
+
+	// A file can say which older programs may go on using it: the table `format` with the number of
+	// the oldest version that reads and writes it well (`readable_from`), made and kept up to date
+	// by the steps. A file without the table is for its own version and later ones.
+
+	// Copies is how many copies of the file are kept, each from before an upgrade (copy.go). With 0
+	// none is made.
+	Copies int
+
+	// Durable makes a commit wait until it is on the disk, so that a power failure loses nothing
+	// that was confirmed. Without it the last commits can be gone after one, and the file is whole.
+	Durable bool
 
 	// Noun is what messages call the file ("store"), and Fresh what moving a file that
 	// cannot be used out of the way gives ("to start a new backlog").
@@ -156,19 +170,21 @@ func OpenFile(ctx context.Context, path string, f File) (*Store, error) {
 		return nil, f.wrapOpen(ctx, abs, err)
 	}
 	if dropped {
+		copied := s.copied
 		// This connection read the statistics with the schema, before it dropped
 		// them, and would go on planning with them. A new connection has none.
 		s.db.Close()
 		if s, err = connect(abs, f); err != nil {
 			return nil, f.openError(abs, err)
 		}
+		s.copied = copied
 	}
 	return s, nil
 }
 
 // connect opens the one connection of a Store without reading the file.
 func connect(abs string, f File) (*Store, error) {
-	db, err := sql.Open("sqlite", dsn(abs, false))
+	db, err := sql.Open("sqlite", dsn(abs, f))
 	if err != nil {
 		return nil, err
 	}
@@ -239,6 +255,8 @@ func (s *Store) refuseForeign(ctx context.Context, q Queryer) error {
 	switch {
 	case v >= 1 && v <= f.Version():
 		return nil
+	case v > f.Version() && opensTo(ctx, q, f.Version()):
+		return nil // the later steps only added what this program need not know
 	case v > f.Version():
 		return api.Errorf(api.CodeInternal,
 			"the %s has schema version %d and this program knows version %d", f.Noun, v, f.Version()).
@@ -258,6 +276,13 @@ func (s *Store) refuseForeign(ctx context.Context, q Queryer) error {
 	return nil
 }
 
+// opensTo reports whether a file says that programs of this version may use it.
+func opensTo(ctx context.Context, q Queryer, version int) bool {
+	var from int
+	err := q.QueryRowContext(ctx, `SELECT readable_from FROM format`).Scan(&from)
+	return err == nil && from >= 1 && from <= version
+}
+
 // Path is the absolute path of the store file.
 func (s *Store) Path() string { return s.path }
 
@@ -267,24 +292,38 @@ func (s *Store) Path() string { return s.path }
 //
 // A misspelt key or pragma name is ignored without an error by the driver and by SQLite
 // alike; the store's tests read every setting back.
-func dsn(abs string, readOnly bool) string {
+func dsn(abs string, f File) string {
 	q := url.Values{}
+	q.Add("_pragma", "foreign_keys(1)")
+	if f.Durable {
+		q.Add("_pragma", "synchronous(FULL)")
+		// On a Mac an ordinary flush leaves the data in the drive's own memory. Elsewhere this
+		// changes nothing.
+		q.Add("_pragma", "fullfsync(1)")
+	} else {
+		q.Add("_pragma", "synchronous(NORMAL)")
+	}
+	// Every transaction that is not opened read-only begins with BEGIN IMMEDIATE:
+	// a transaction that reads first and writes later fails under contention
+	// without ever consulting the busy timeout.
+	q.Set("_txlock", "immediate")
+	return uriOf(abs, q)
+}
+
+// readOnlyDSN is dsn for a connection that writes nothing.
+func readOnlyDSN(abs string) string {
+	q := url.Values{}
+	q.Set("mode", "ro")
+	// What a statement sorts or materialises beyond its cache goes to a temporary
+	// file, never to memory without bound. This is SQLite's default as the driver
+	// builds it; the query connection does not rely on that.
+	q.Add("_pragma", "temp_store(1)")
+	return uriOf(abs, q)
+}
+
+func uriOf(abs string, q url.Values) string {
 	// The driver applies busy_timeout before the other pragmas whatever the order here.
 	q.Add("_pragma", fmt.Sprintf("busy_timeout(%d)", BusyTimeout.Milliseconds()))
-	if readOnly {
-		q.Set("mode", "ro")
-		// What a statement sorts or materialises beyond its cache goes to a temporary
-		// file, never to memory without bound. This is SQLite's default as the driver
-		// builds it; the query connection does not rely on that.
-		q.Add("_pragma", "temp_store(1)")
-	} else {
-		q.Add("_pragma", "foreign_keys(1)")
-		q.Add("_pragma", "synchronous(NORMAL)")
-		// Every transaction that is not opened read-only begins with BEGIN IMMEDIATE:
-		// a transaction that reads first and writes later fails under contention
-		// without ever consulting the busy timeout.
-		q.Set("_txlock", "immediate")
-	}
 	// Times are bound as unix seconds by the callers, never as time.Time. Should one
 	// slip through, this stores it as the same unix seconds instead of the driver's
 	// default text, which includes the process-local monotonic clock reading.
@@ -362,17 +401,18 @@ func (s *Store) ensureWAL(caller context.Context) error {
 // exactly one does the work; the others wait on the write lock and then see it. All steps
 // and the new number are one transaction: a file is upgraded whole or stays as it was.
 func (s *Store) migrate(ctx context.Context) error {
-	if v, err := userVersion(ctx, s.db); err == nil && v == s.file.Version() {
+	if v, err := userVersion(ctx, s.db); err == nil && v >= s.file.Version() {
 		return nil
 	}
-	return s.Write(ctx, func(tx Tx) error {
+	copied := ""
+	err := s.Write(ctx, func(tx Tx) error {
 		// Checked again under the write lock: another process may have created the
 		// schema, or a foreign one, since Open looked.
 		if err := s.refuseForeign(ctx, tx); err != nil {
 			return err
 		}
 		v, err := userVersion(ctx, tx)
-		if err != nil || v == s.file.Version() {
+		if err != nil || v >= s.file.Version() {
 			return err
 		}
 		if v == 0 {
@@ -380,6 +420,10 @@ func (s *Store) migrate(ctx context.Context) error {
 				return fmt.Errorf("create schema: %w", err)
 			}
 			v = 1
+		} else if s.file.Copies > 0 {
+			if copied, err = s.copyBefore(ctx, tx, v); err != nil {
+				return err
+			}
 		}
 		for ; v < s.file.Version(); v++ {
 			if _, err := tx.ExecContext(ctx, s.file.Upgrades[v-1]); err != nil {
@@ -389,6 +433,17 @@ func (s *Store) migrate(ctx context.Context) error {
 		_, err = tx.ExecContext(ctx, fmt.Sprintf("PRAGMA user_version = %d", s.file.Version()))
 		return err
 	})
+	if err != nil {
+		if copied != "" {
+			os.Remove(copied) // the file is as it was, and the next try makes a new one
+		}
+		return err
+	}
+	if copied != "" {
+		s.copied = copied
+		s.dropOldCopies()
+	}
+	return nil
 }
 
 // Write runs fn inside one immediate transaction and commits when fn returns nil. Every
@@ -580,7 +635,7 @@ func OpenQuery(ctx context.Context, path string) (*QueryDB, error) {
 	if err != nil {
 		return nil, backlog.openError(path, err)
 	}
-	db, err := sql.Open("sqlite", dsn(abs, true))
+	db, err := sql.Open("sqlite", readOnlyDSN(abs))
 	if err != nil {
 		return nil, backlog.openError(abs, err)
 	}

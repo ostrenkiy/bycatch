@@ -8,10 +8,14 @@ import (
 
 	"github.com/ostrenkiy/bycatch/internal/api"
 	"github.com/ostrenkiy/bycatch/internal/brand"
+	"github.com/ostrenkiy/bycatch/internal/buffer"
 	"github.com/ostrenkiy/bycatch/internal/home"
 	"github.com/ostrenkiy/bycatch/internal/inbox"
 	"github.com/ostrenkiy/bycatch/internal/loop"
+	"github.com/ostrenkiy/bycatch/internal/origin"
 	"github.com/ostrenkiy/bycatch/internal/project"
+	"github.com/ostrenkiy/bycatch/internal/record"
+	"github.com/ostrenkiy/bycatch/internal/rules"
 )
 
 func init() {
@@ -66,7 +70,7 @@ TITLE and every TEXT may be - to read it from stdin.
 example: {cmd} add "Fix flaky login test" --done-when "50 runs pass"
 `
 
-const addLoopHelp = `usage: {cmd} add TITLE --why TEXT [--kind K] [--done-when TEXT]...
+const addLoopHelp = `usage: {cmd} add TITLE --why TEXT [--kind K] [--path FILE:LINE]...
 
 Notes a leftover in the inbox: something worth keeping that has no home yet,
 such as a follow-up, a decision, a correction, an idea or a question.
@@ -75,6 +79,8 @@ such as a follow-up, a decision, a correction, an idea or a question.
   --kind K           what it is, such as task, decision, idea, fact, question;
                      {rules} has the list. It can wait until sorting
   --done-when TEXT   for work: how to tell that it is done (repeatable)
+  --path FILE:LINE   a file it is about, with or without a line (repeatable). A
+                     file that TITLE or --why names is found without this
 
 Nothing else is needed now. {cmd} sort sends the item home, and says then
 what is still missing. TITLE and every TEXT may be - to read it from stdin.
@@ -181,7 +187,7 @@ func addState(t api.TaskSummary) string {
 // addTrackerFlags are the flags of add that describe a task of the tracker. A leftover
 // has none of that yet: what it needs beyond its title and reason is said when it is
 // sorted.
-var addTrackerFlags = []string{"priority", "parent", "blocks", "blocked-by", "label", "path", "keyword", "for", "while", "new", "dup-of", "related"}
+var addTrackerFlags = []string{"priority", "parent", "blocks", "blocked-by", "label", "keyword", "for", "while", "new", "dup-of", "related"}
 
 // addLeftover is add in a repository on the loop: it notes a leftover in the buffer.
 func addLeftover(c *Context, l *loop.Loop) error {
@@ -196,6 +202,7 @@ func addLeftover(c *Context, l *loop.Loop) error {
 		c.Fail(usagef("unexpected argument %s: add takes one argument, the title", quote(a.take())).
 			Hint("a title with spaces goes in quotes; the reason goes in --why"))
 	}
+	named := writeWords(c, "path")
 	for _, name := range addTrackerFlags {
 		if c.Has(name) {
 			c.Fail(usagef("--%s describes a task of the tracker, and this repository is on the loop (%s): add notes a leftover here", name, brand.RulesFile()).
@@ -206,6 +213,8 @@ func addLeftover(c *Context, l *loop.Loop) error {
 	if err := c.Err(); err != nil {
 		return err
 	}
+	var hints []string
+	args.Origin, hints = addOrigin(c, l, args, named)
 	e, err := l.Note(c.Context(), args)
 	var waits *inbox.WaitingError
 	var held *inbox.HeldError
@@ -218,19 +227,44 @@ func addLeftover(c *Context, l *loop.Loop) error {
 	if err != nil {
 		return err
 	}
+	e.Hints = append(e.Hints, hints...)
 	if c.JSON {
 		return c.PrintJSON(e)
 	}
+	text := "+ " + e.Ref + " noted, unsorted\n"
 	switch {
 	case e.Waits:
-		c.Printf("+ %s noted as %s: it waits for a person\n", e.Ref, flat(home.WithArticle(e.Kind)))
+		text = "+ " + e.Ref + " noted as " + flat(home.WithArticle(e.Kind)) + ": it waits for a person\n"
 	case e.Kind != "":
-		c.Printf("+ %s noted as %s, unsorted\n", e.Ref, flat(home.WithArticle(e.Kind)))
-	default:
-		c.Printf("+ %s noted, unsorted\n", e.Ref)
+		text = "+ " + e.Ref + " noted as " + flat(home.WithArticle(e.Kind)) + ", unsorted\n"
 	}
+	c.printResult(l, loop.Result{Item: e.Item, Waits: e.Waits}, text)
 	c.Hints(e.Hints)
 	return nil
+}
+
+// addOrigin finds out where the leftover is being noticed, as far as the rules want that kept.
+// Nothing that goes wrong with it keeps the note from being taken: at most a hint says so.
+func addOrigin(c *Context, l *loop.Loop, args loop.NoteArgs, named []string) (buffer.Origin, []string) {
+	if l.Rules.Origin == rules.OriginOff {
+		if len(named) > 0 {
+			return buffer.Origin{}, []string{`write origin = "facts" under [buffer] in ` + brand.RulesFile() + " to have files kept: until then --path is left out, and so it was here"}
+		}
+		return buffer.Origin{}, nil
+	}
+	m := origin.Moment{Root: l.Rules.Root, Dir: c.Dir, Named: named, Text: args.Title + "\n" + args.Why}
+	if l.Rules.Origin == rules.OriginLines {
+		m.Lines, m.Record = true, record.Find(c.Env, l.Who.Session)
+	}
+	o, unknown := origin.Read(m)
+	var hints []string
+	if len(unknown) > 0 {
+		for i, name := range unknown {
+			unknown[i] = quote(name)
+		}
+		hints = append(hints, "name a file by its path in the repository: there is no "+cut(strings.Join(unknown, ", "), 200)+" here, and the item is noted without it")
+	}
+	return o, hints
 }
 
 // addWaits reports a note that could not reach the server and is kept on this machine. The

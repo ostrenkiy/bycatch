@@ -71,6 +71,16 @@ func IsTerminal(stream any) bool {
 	return isTerminal(f.Fd())
 }
 
+// Screen returns how many columns the terminal has that stream is, and makes sure that it
+// shows colours. It is 0 for anything that is no terminal, or one that cannot.
+func Screen(stream any) int {
+	f, ok := stream.(interface{ Fd() uintptr })
+	if !ok || !isTerminal(f.Fd()) {
+		return 0
+	}
+	return screen(f.Fd())
+}
+
 // Identity works out who is calling: the first match wins for each field separately.
 //
 //	step                         actor         kind                       session

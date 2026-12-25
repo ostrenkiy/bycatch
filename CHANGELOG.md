@@ -5,6 +5,35 @@ its notes from here: the section has to be there before the version is tagged.
 
 ## v0.5.1 (2026-12-25)
 
+- **What did you mention last month and never do?** `bycatch lookback` lists the projects that you talked about with
+  Claude Code or Codex on this computer, and about how many tokens it takes to read each. Choose one, and your agent
+  reads those conversations and shows you at most ten things that were left lying. You keep or drop each one.
+  Bycatch sends nothing, and leaves out what looks like a password or key.
+- **The net beside the chat.** With the plugin, Claude Code shows one line above the prompt, such as `◆ 2 in the net · 1
+  waits for you`, and "Go through them" brings those up in the chat. Who would rather look and press types `/net`: a
+  panel shows the net and your notes, each with its buttons. `/net off` hides both. In Codex there is no panel; the same
+  questions come in the chat, as before.
+- **Cleaning up is one short message in the chat.** Ask your agent to clean up the backlog: you get how many items there
+  are before and after, and at most seven numbered changes with the reason and what gets lost. Answer in your own
+  words, such as "yes to all but 3" or "show 3". Only what got a yes happens, and "take back 2" undoes a change later.
+- **The terminal shows you the net.** `bycatch sort` lists what waits for you first, then what was caught, in colour
+  and on one screen. Agents, scripts and `--json` get the same plain text as before. `NO_COLOR=1` turns the colours off.
+- **A note remembers where it came from.** `bycatch sort B-7` shows the branch, the files, and a few lines of the chat
+  and the code from the moment it was noted, also when the conversation is long gone. The task or decision it
+  becomes says the branch and the files in one line. What looks like a password or a key is left out. With a server of
+  your own, the lines go there too. New projects have it. For others, add `origin = "lines"` under `[buffer]` in
+  `.bycatch.rules.toml`, after Bycatch is updated on every computer; `origin = "facts"` leaves the lines out.
+- **This version changes how the inbox is stored, and copies it by itself before.** You no longer copy anything by hand.
+  Bycatch checks that the copy is whole and says where it is; the
+  [guide](https://github.com/ostrenkiy/homebrew-tap/blob/main/GETTING-STARTED.md#update) says how to go back. Update a server of your own first. Older versions go
+  on working with a newer server.
+- **A note that Bycatch confirmed is on the disk,** also when the power fails a moment later.
+- An inbox server that you update by hand no longer keeps its test copy running afterwards. If you did that with
+  v0.4.0, moving the server to the new name could stop half way; the
+  [guide](https://github.com/ostrenkiy/bycatch/blob/main/docs/shared-inbox.md#a-server-that-still-runs-tq) now ends that process first and says how to go back.
+
+## v0.5.1 (2026-12-25)
+
 **If you use one inbox on a server, each repository needs your yes once on each computer.** Run
 `bycatch setup --here` in it, or let your agent do it after you agreed. Until then a session says so in one line,
 and new notes wait on the computer and go in with your yes. If you use Claude's cloud, name your repositories in the
