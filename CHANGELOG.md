@@ -5,6 +5,10 @@ its notes from here: the section has to be there before the version is tagged.
 
 ## Unreleased
 
+- **The net beside the chat.** With the plugin, Claude Code shows one line above the prompt, such as `◆ 2 in the net · 1
+  waits for you`, and "Go through them" brings those up in the chat. Who would rather look and press types `/net`: a
+  panel shows the net and your notes, each with its buttons. `/net off` hides both. In Codex there is no panel; the same
+  questions come in the chat, as before.
 - **Cleaning up is one short message in the chat.** Ask your agent to clean up the backlog: you get how many items there
   are before and after, and at most seven numbered changes with the reason and what gets lost. Answer in your own
   words, such as "yes to all but 3" or "show 3". Only what got a yes happens, and "take back 2" undoes a change later.

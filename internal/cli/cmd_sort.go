@@ -181,7 +181,7 @@ func runSort(c *Context) error {
 			return err
 		}
 		if c.JSON {
-			return c.PrintJSON(state)
+			return c.PrintJSON(sortListing{state, sortGoesTo(l, state)})
 		}
 		if k := c.look(l.Who); k != nil {
 			k.list(l, state)
@@ -618,4 +618,24 @@ func sortListText(l *loop.Loop, s loop.State) string {
 	}
 	b.WriteString(facts(append(ways, "--placed PATH --owner NAME records where you put it")...) + "\n")
 	return b.String()
+}
+
+// sortListing is the buffer with the home of each kind it has items of, in the words of the
+// text output. Whoever shows an item with a button to send it, as the panel of the Claude Code
+// plugin does, can say where it would go before anybody presses.
+type sortListing struct {
+	loop.State
+	GoesTo map[string]string `json:"goes_to,omitempty"`
+}
+
+func sortGoesTo(l *loop.Loop, s loop.State) map[string]string {
+	out := map[string]string{}
+	for _, list := range [][]loop.Entry{s.Unsorted, s.Waiting, s.Proposed} {
+		for _, it := range list {
+			if k, ok := l.Rules.Kind(it.Kind); ok {
+				out[it.Kind] = loopGoes(k)
+			}
+		}
+	}
+	return out
 }
