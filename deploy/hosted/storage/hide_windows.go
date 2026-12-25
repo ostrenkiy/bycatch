@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"os"
 	"unsafe"
 
@@ -28,7 +29,16 @@ func createForMe(path string) (*os.File, error) {
 	if err != nil {
 		return nil, &os.PathError{Op: "create", Path: path, Err: err}
 	}
-	return os.NewFile(uintptr(h), path), nil
+	f := os.NewFile(uintptr(h), path)
+	// A drive such as a USB stick may keep no such lists, and says nothing about it.
+	var flags uint32
+	if err = windows.GetVolumeInformationByHandle(h, nil, 0, nil, nil, &flags, nil, 0); err == nil && flags&windows.FILE_PERSISTENT_ACLS == 0 {
+		err = errors.New("this drive cannot keep a file from others. Choose a folder on another one with -out")
+	}
+	if err != nil {
+		return nil, errors.Join(err, f.Close(), os.Remove(path))
+	}
+	return f, nil
 }
 
 // hide keeps a console from showing what is typed, until show is called. Where the input is no console
