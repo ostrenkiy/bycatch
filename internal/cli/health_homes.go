@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"unicode/utf16"
+	"unicode/utf8"
 
 	"github.com/ostrenkiy/bycatch/internal/api"
 	"github.com/ostrenkiy/bycatch/internal/brand"
@@ -178,7 +179,21 @@ func listText(c *Context, name, what, hint string) (string, error) {
 	if err != nil {
 		return "", usagef("%s cannot be read: %v", quote(name), err)
 	}
-	return strings.TrimPrefix(utf8Text(b), "\ufeff"), nil
+	text := strings.TrimPrefix(utf8Text(b), "\ufeff")
+	if !utf8.ValidString(text) {
+		// Set-Content of Windows PowerShell 5.1 writes the old code page of Windows, and a person
+		// would read "Gr\ufffdner".
+		at := 1
+		for _, line := range strings.Split(text, "\n") {
+			if !utf8.ValidString(line) {
+				break
+			}
+			at++
+		}
+		return "", usagef("%s is not UTF-8 text: line %d has letters in another encoding", quote(name), at).
+			Hint("write the file again as UTF-8; in PowerShell with -Encoding utf8, such as Set-Content -Encoding utf8 FILE")
+	}
+	return text, nil
 }
 
 // utf8Text reads UTF-16 too, by the mark at its start: that is what > writes in the PowerShell
