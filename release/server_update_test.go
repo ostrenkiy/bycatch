@@ -342,6 +342,57 @@ func TestAServerUpdatesItself(t *testing.T) {
 	m.holds("Before the update", "After the update")
 }
 
+// Where many people depend on a server, whoever can publish must not reach it with that alone.
+func TestAPublishedVersionWaitsForAnApproval(t *testing.T) {
+	m := newMachine(t)
+	_, next := programs(t)
+	conf := must(os.ReadFile(filepath.Join(m.dir, "update.conf")))
+	m.write("update.conf", string(conf)+"approve=yes\n")
+	m.publish("v1.1.0", real("v1.1.0", next))
+	sum := m.checksum()
+
+	out := m.update(true)
+	says(t, out, "v1.1.0 is published and waits")
+	says(t, out, "--to v1.1.0 "+sum)
+	m.runs("v1.0.0")
+	if got := m.glob("copies/*"); len(got) != 0 {
+		t.Errorf("something was done before the approval: %q", got)
+	}
+
+	// Neither another version nor another download goes in with it.
+	says(t, m.update(false, "--to", "v1.2.0", sum), "not the published one")
+	says(t, m.update(false, "--to", "v1.1.0", strings.Repeat("0", 64)), "not the published one")
+	for _, bad := range [][]string{{"--to"}, {"--to", "v1.1.0"}, {"--to", "1.1.0", sum}, {"--to", "v1.1.0", "$(id)"}, {"--to", "v1.1.0", sum, "more"}} {
+		m.update(false, bad...)
+	}
+	m.runs("v1.0.0")
+
+	m.update(true, "--to", "v1.1.0", sum)
+	m.runs("v1.1.0")
+	m.holds("Before the update")
+
+	// It was for that one. The next one waits again, also when its download is changed later.
+	m.publish("v1.2.0", real("v1.2.0", next))
+	says(t, m.update(true), "v1.2.0 is published and waits")
+	seen := m.checksum()
+	m.publish("v1.2.0", real("v1.2.0", next)+"# changed after somebody looked at it\n")
+	says(t, m.update(false, "--to", "v1.2.0", seen), "not the published one")
+	m.runs("v1.1.0")
+}
+
+// checksum is the published one of the download for this machine.
+func (m *machine) checksum() string {
+	m.t.Helper()
+	formula := string(must(os.ReadFile(filepath.Join(m.dir, "bycatch.rb"))))
+	_, rest, ok := strings.Cut(formula, "-linux-"+runtime.GOARCH+".tar.gz\"")
+	_, rest, ok2 := strings.Cut(rest, "sha256 \"")
+	sum, _, ok3 := strings.Cut(rest, "\"")
+	if !ok || !ok2 || !ok3 {
+		m.t.Fatalf("no checksum in the formula:\n%s", formula)
+	}
+	return sum
+}
+
 func TestAVersionThatFailsOnTheCopyChangesNothing(t *testing.T) {
 	m := newMachine(t)
 	_, next := programs(t)

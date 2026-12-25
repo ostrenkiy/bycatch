@@ -24,6 +24,11 @@ A person who looks sees this, with the marks in colour. An agent, a script and a
 
 The code is in [look.go](../internal/cli/look.go).
 
+## A week to share
+
+`bycatch digest --picture week.png` draws the net with a mesh filled for each catch. The code is in
+[internal/picture](../internal/picture), which moves the net as `net.js` does and lets it hang still.
+
 ## Files to use
 
 | For | File |
