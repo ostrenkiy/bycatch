@@ -8,7 +8,6 @@ import (
 	"github.com/ostrenkiy/bycatch/internal/advise"
 	"github.com/ostrenkiy/bycatch/internal/api"
 	"github.com/ostrenkiy/bycatch/internal/brand"
-	"github.com/ostrenkiy/bycatch/internal/inbox"
 	"github.com/ostrenkiy/bycatch/internal/project"
 	"github.com/ostrenkiy/bycatch/internal/rules"
 	"github.com/ostrenkiy/bycatch/internal/setup"
@@ -46,8 +45,7 @@ func setupHereConfig(c *Context) (*project.Config, error) {
 		return nil, err
 	}
 	if cfg.DataDir == "" || !project.OwnDataDir(cfg.DataDir) {
-		return nil, api.Errorf(api.CodeUsage, "there is no data directory outside every repository, so nothing can be recorded").
-			Hint("set %s to an absolute path outside every repository", project.EnvDataDir)
+		return nil, setupNoPlace(cfg.DataDir)
 	}
 	return cfg, nil
 }
@@ -108,11 +106,8 @@ func setupHere(c *Context, choices []rules.Choice) error {
 		return err
 	}
 	if l != nil {
-		if waits != "" && inbox.HeldNotes(waits) > 0 {
-			if res.Released, err = inbox.Release(c.Context(), waits, l.Buffer); err != nil {
-				return api.Errorf(api.CodeUnavailable, "the repository is let in, but its notes that waited could not go in yet: %s", readPlain(api.AsError(err).Message)).
-					Hint("run `%s` again later; they stay until then", project.LetInCommand())
-			}
+		if res.Released, err = setupRelease(c, waits, cfg); err != nil {
+			return err
 		}
 		res.Rules = l.Rules.File
 		res.Homes, res.Undecided = setupHomes(l.Rules)

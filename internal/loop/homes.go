@@ -93,10 +93,24 @@ func (l *Loop) handoff(it buffer.Item, k rules.Kind, partOf string) Result {
 		place = "the place where " + home.WithArticle(k.Name) + " belongs"
 	}
 	record := []string{"sort", it.Ref, "--placed", "ADDRESS"}
+	// The item has both already. They are repeated because this command is taken as the pattern
+	// for the next item, which may have neither.
+	if sameInEveryShell(it.Owner) {
+		record = append(record, "--owner", shellQuote(it.Owner))
+	}
+	if k.NeedsDoneWhen() && sameInEveryShell(it.DoneWhen) {
+		record = append(record, "--done-when", shellQuote(it.DoneWhen))
+	}
 	if partOf != "" {
 		record = append(record, "--part-of", shellQuote(partOf))
 	}
 	return Result{Item: it, Handoff: &Handoff{Place: place, PartOf: partOf, Record: brand.Cmd(record...)}}
+}
+
+// sameInEveryShell reports whether a text between double quotes arrives as it is, in PowerShell
+// too. One that does not would replace what was said about the item with something else.
+func sameInEveryShell(s string) bool {
+	return s != "" && !strings.ContainsAny(s, "\"\\`$\r\n“”„")
 }
 
 // Reach is a place that the agent reaches with its own tools, and the kinds that go there.

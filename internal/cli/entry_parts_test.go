@@ -22,7 +22,7 @@ func TestTheAgentHearsFirstWhatAnEntryContains(t *testing.T) {
 	list := sortOK(t, x, "sort")
 	for _, want := range []string{
 		"you make the entry yourself for task, in: Plankton, board Web, with the label night\n",
-		"  before you make it: " + brand.Cmd("sort", "ID", "--send", "--owner", "NAME") + ", for work with --done-when TEXT, prints all that it has to contain\n",
+		"  before you make it: " + brand.Cmd("sort", "ID", "--send", "--owner", "NAME") + ", for work with --done-when TEXT, prints all that it has to contain. An item that you skip this for needs the same two with --placed\n",
 	} {
 		if !strings.Contains(list, want) {
 			t.Errorf("the list lacks %q:\n%s", want, list)

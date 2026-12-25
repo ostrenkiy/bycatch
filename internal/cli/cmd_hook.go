@@ -171,7 +171,10 @@ func runHook(c *Context) error {
 	if e := api.AsError(err); e != nil && e.Code == api.CodeNotFound {
 		var found []*project.Config
 		if c.Bool("below") {
-			found = hookBelow(c, dir)
+			var asked []string
+			if found, asked = hookBelow(c, dir); event == hookStart && !c.JSON {
+				hookPrint(c, strings.Join(asked[:min(len(asked), belowAsked)], ""))
+			}
 		}
 		switch {
 		case len(found) == 1:

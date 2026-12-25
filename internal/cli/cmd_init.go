@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"errors"
 	"fmt"
 	"maps"
 	"os"
@@ -13,7 +12,6 @@ import (
 	"github.com/ostrenkiy/bycatch/internal/advise"
 	"github.com/ostrenkiy/bycatch/internal/api"
 	"github.com/ostrenkiy/bycatch/internal/brand"
-	"github.com/ostrenkiy/bycatch/internal/inbox"
 	"github.com/ostrenkiy/bycatch/internal/project"
 	"github.com/ostrenkiy/bycatch/internal/rules"
 	"github.com/ostrenkiy/bycatch/internal/setup"
@@ -208,7 +206,9 @@ func initInstall(c *Context, opts setup.Options, choices []rules.Choice, join, t
 		// refused a second time, for the same reason.
 		store, storeErr = initStore(c, res)
 		if n, err := initRelease(c, was); err != nil {
-			storeErr = errors.Join(storeErr, err)
+			if storeErr == nil {
+				storeErr = err
+			}
 		} else if n > 0 {
 			res.Next = append(res.Next, plural(n, "note that waited is", "notes that waited are")+" in the inbox now.")
 		}
@@ -278,11 +278,7 @@ func initRelease(c *Context, was *project.Config) (int, error) {
 	if now == nil {
 		return 0, nil
 	}
-	l, err := c.LoopAt(now)
-	if err != nil || l == nil {
-		return 0, err
-	}
-	return inbox.Release(c.Context(), waits, l.Buffer)
+	return setupRelease(c, waits, now)
 }
 
 // initRemove takes the setup out and says where the work is that it leaves behind.

@@ -6,8 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"net/netip"
-	"net/url"
 	"os"
 	"path"
 	"path/filepath"
@@ -58,7 +56,7 @@ func findDerived(dataDir, dir string, loc *Location, found error) (*derived, err
 		// The project file can belong to the repository around this one. That one's inbox is
 		// this one's only where a person said so.
 		_, nested, err := Nested(loc.File, dir)
-		if err != nil || !nested || AnyRepository(dataDir) {
+		if err != nil || !nested {
 			return nil, found
 		}
 		if in, err := IsAttached(dataDir, loc.Project, root); err != nil || in {
@@ -72,7 +70,7 @@ func findDerived(dataDir, dir string, loc *Location, found error) (*derived, err
 	}
 	if address := repoAddress(dir); address != "" {
 		d.name = slug(path.Base(address)) + "-" + digest(address)
-		if !AnyRepository(dataDir) {
+		if !trusted(dataDir, dir) {
 			d.copyOf, err = livingOther(dataDir, d.name, root)
 		}
 		return d, err
@@ -207,7 +205,7 @@ func slug(s string) string {
 func repoAddress(dir string) string {
 	first := ""
 	for _, r := range gitRemotes(dir) {
-		address := cleanAddress(r.url)
+		address := CleanAddress(r.url)
 		if address == "" {
 			continue
 		}
@@ -219,57 +217,4 @@ func repoAddress(dir string) string {
 		}
 	}
 	return first
-}
-
-// aliasHosts are the hosts that some services answer SSH on beside their own.
-var aliasHosts = map[string]string{
-	"ssh.github.com":       "github.com",
-	"altssh.gitlab.com":    "gitlab.com",
-	"altssh.bitbucket.org": "bitbucket.org",
-}
-
-// anyCaseHosts take a path in any case for the same repository.
-var anyCaseHosts = map[string]bool{"github.com": true, "gitlab.com": true, "bitbucket.org": true}
-
-// cleanAddress returns host and path of a remote's address: without the way in (ssh, https),
-// user, password, port, and the .git at its end. An address on this machine is none.
-func cleanAddress(raw string) string {
-	raw = strings.TrimSpace(raw)
-	host, at := "", ""
-	if strings.Contains(raw, "://") {
-		u, err := url.Parse(raw)
-		if err != nil {
-			return ""
-		}
-		switch strings.ToLower(u.Scheme) {
-		case "http", "https", "ssh", "git", "git+ssh", "ssh+git", "git+https":
-		default:
-			return ""
-		}
-		host, at = u.Hostname(), u.Path
-	} else {
-		// user@host:path. A colon after a slash is part of a path, and one letter before it is
-		// a drive.
-		before, after, ok := strings.Cut(raw, ":")
-		if !ok || strings.ContainsAny(before, `/\`) || len(before) < 2 {
-			return ""
-		}
-		host, at = before[strings.LastIndex(before, "@")+1:], after
-	}
-	host = strings.TrimSuffix(strings.ToLower(host), ".")
-	if to := aliasHosts[host]; to != "" {
-		host = to
-	}
-	if ip, err := netip.ParseAddr(host); host == "" || host == "localhost" || err == nil && (ip.IsLoopback() || ip.IsUnspecified()) {
-		return ""
-	}
-	at = strings.Trim(path.Clean("/"+at), "/")
-	at = strings.TrimSuffix(at, ".git")
-	if anyCaseHosts[host] {
-		at = strings.ToLower(at)
-	}
-	if at = strings.Trim(at, "/"); at == "" {
-		return ""
-	}
-	return host + "/" + at
 }

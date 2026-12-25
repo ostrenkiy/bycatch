@@ -6,12 +6,14 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 
 	"github.com/spf13/pflag"
 
 	"github.com/ostrenkiy/bycatch/internal/api"
 	"github.com/ostrenkiy/bycatch/internal/brand"
+	"github.com/ostrenkiy/bycatch/internal/homes"
 	"github.com/ostrenkiy/bycatch/internal/project"
 	"github.com/ostrenkiy/bycatch/internal/rules"
 	"github.com/ostrenkiy/bycatch/internal/setup"
@@ -31,7 +33,7 @@ func init() {
 			f.Bool("no-allow", false, "")
 			f.Bool("here", false, "")
 			f.Bool("apart", false, "")
-			f.Bool("trust-all", false, "")
+			f.StringArray("trust", nil, "")
 			f.Bool("remove", false, "")
 			f.Bool("keep-program", false, "")
 		},
@@ -40,26 +42,25 @@ func init() {
 }
 
 const setupHelp = `usage: {cmd} setup [--tasks HOME] [--decisions HOME] [--home KIND=HOME]...
-       [--ask-first KINDS] [--only claude|codex] [--no-allow] [--trust-all]
+       [--ask-first KINDS] [--only claude|codex] [--no-allow]
        {cmd} setup --here [--apart] [the same choices]
-       {cmd} setup --remove [--here] [--keep-program]
+       {cmd} setup --trust ADDRESS...    each of these also with --remove
 
-Sets this computer up once: every Git repository then has an inbox of its own,
-and no file is written into any. Hooks, permissions and the skill go into your
-own settings of Claude Code and Codex. A repository with a {file} of its
-own keeps what it uses. At a terminal it asks where tasks go; run it again to
-change the answer.
+Sets this computer up once: every Git repository then has an inbox, and no file
+is written into any. Hooks, permissions and the skill go into your own settings
+of Claude Code and Codex. A repository with a {file} keeps what it uses.
+At a terminal it asks where tasks go; run it again to change that.
 
   --tasks HOME      where tasks and ideas go; --decisions: decisions and facts
   --home KIND=HOME  {homes}
   --ask-first KINDS you say yes before these are filed: task,idea; all; none
   --only WHAT       claude or codex alone; --no-allow: no permission entries
-  --here            the repository you are in: let it use its inbox when {name}
-                    asks for that, or give this project homes of its own
-  --apart           with --here: a second copy gets an inbox of its own
-  --trust-all       every repository on this machine is yours: for cloud and CI
-  --remove          take it all out, the program too if the installer put it
-                    there (--keep-program leaves it). Your notes stay
+  --here            the repository you are in: let it use its inbox, or give it
+                    homes of its own; --apart: a second copy gets its own inbox
+  --trust ADDRESS   for a new machine in a cloud: what is cloned from there may
+                    use its inbox. HOST/ann/site, or HOST/ann/* for one owner
+  --remove          take it out, the program too if the installer put it there
+                    (--keep-program leaves it). Your notes stay
 `
 
 func runSetup(c *Context) error {
@@ -73,7 +74,7 @@ func runSetup(c *Context) error {
 	if err := c.Err(); err != nil {
 		return err
 	}
-	here, remove := c.Bool("here"), c.Bool("remove")
+	here, remove, trust := c.Bool("here"), c.Bool("remove"), c.Has("trust")
 	not := func(why string, names ...string) error {
 		for _, name := range names {
 			if c.Has(name) {
@@ -83,13 +84,15 @@ func runSetup(c *Context) error {
 		return nil
 	}
 	switch {
+	case trust:
+		err = not("with --trust", "here", "home", "tasks", "decisions", "ask-first", "only", "no-allow", "apart", "keep-program")
 	case remove:
-		err = not("with --remove", "home", "tasks", "decisions", "ask-first", "only", "no-allow", "apart", "trust-all")
+		err = not("with --remove", "home", "tasks", "decisions", "ask-first", "only", "no-allow", "apart")
 		if err == nil && here {
 			err = not("with --here", "keep-program")
 		}
 	case here:
-		err = not("with --here", "only", "no-allow", "trust-all", "keep-program")
+		err = not("with --here", "only", "no-allow", "keep-program")
 	default:
 		err = not("without --here", "apart")
 		if err == nil {
@@ -99,6 +102,8 @@ func runSetup(c *Context) error {
 	switch {
 	case err != nil:
 		return err
+	case trust:
+		return setupTrust(c, remove)
 	case here && remove:
 		return setupLeave(c)
 	case here:
@@ -121,8 +126,7 @@ func setupPlaces(c *Context) (setup.Computer, error) {
 		return setup.Computer{}, err
 	}
 	if !project.OwnDataDir(dataDir) {
-		return setup.Computer{}, api.Errorf(api.CodeUsage, "the data directory %s lies inside a Git repository, where a repository could bring an answer of its own along", flat(dataDir)).
-			Hint("unset %s, or set it to a directory outside every repository", project.EnvDataDir)
+		return setup.Computer{}, setupNoPlace(dataDir)
 	}
 	place := setup.Computer{Home: home, DataDir: dataDir, Claude: filepath.Join(home, ".claude"), Codex: filepath.Join(home, ".codex")}
 	if dir := c.Env.Get("CLAUDE_CONFIG_DIR"); filepath.IsAbs(dir) {
@@ -200,7 +204,7 @@ func setupComputer(c *Context, choices []rules.Choice) error {
 			return err
 		}
 	}
-	place.Homes, place.NoAllow, place.Below = choices, c.Bool("no-allow"), c.Bool("trust-all") || project.AnyRepository(place.DataDir)
+	place.Homes, place.NoAllow, place.Below = choices, c.Bool("no-allow"), len(project.Trusted(place.DataDir)) > 0
 	dir, onPath := setupProgram(c)
 	if !onPath && dir != "" && runtime.GOOS != "windows" && initSameDir(filepath.Dir(dir), filepath.Join(place.Home, ".local")) {
 		place.PathDir = dir
@@ -213,11 +217,6 @@ func setupComputer(c *Context, choices []rules.Choice) error {
 	}
 	if err := project.MarkComputer(place.DataDir); err != nil {
 		return setupDataFailure(place.DataDir, err)
-	}
-	if c.Bool("trust-all") {
-		if err := project.SetAnyRepository(place.DataDir); err != nil {
-			return setupDataFailure(place.DataDir, err)
-		}
 	}
 	if r, err = setupRules(place.DataDir); err != nil {
 		return err
@@ -326,10 +325,15 @@ func setupQuestion(c *Context, place setup.Computer, r *rules.Rules) ([]rules.Ch
 	say("%s will add its hooks, permissions and skill to %s.\n"+
 		"No file in your projects is changed, and one command takes it all out again.\n\n"+
 		"One question: where should tasks and ideas go once they are sorted?\n"+
-		"  1  %s (press Enter)\n"+
-		"  2  GitHub Issues of each project\n"+
-		"  3  Markdown files in each project\n"+
-		"  or type the tool you use, such as \"Linear, team Web\"\n", brand.Title, strings.Join(into, " and "), keep)
+		"  1  %s (press Enter)\n", brand.Title, strings.Join(into, " and "), keep)
+	var own []homes.Home // those that need no words about which one it is
+	for _, h := range homes.All() {
+		if h.Adapter != nil {
+			own = append(own, h)
+			say("  %d  %s, each project in its own\n", len(own)+1, h.Name)
+		}
+	}
+	say("  or type the tool you use, such as \"%s\"\n", homes.Example)
 	in := newInitLines(c.Context(), c.Stdin)
 	for try := 0; try < initTries; try++ {
 		say("> ")
@@ -341,24 +345,20 @@ func setupQuestion(c *Context, place setup.Computer, r *rules.Rules) ([]rules.Ch
 			return nil, err
 		}
 		tasks := rules.Topics[0]
-		switch answer := strings.ToLower(strings.TrimRight(line, ".) ")); answer {
+		answer := strings.ToLower(strings.TrimRight(line, ".) "))
+		switch answer {
 		case "", "1", "l", "later":
 			return nil, nil
-		case "2":
-			line = "github issues"
-		case "3":
-			var out []rules.Choice
-			for _, t := range rules.Topics {
-				choices, bad := t.Choices("files")
-				if bad != nil {
-					return nil, bad
-				}
-				out = append(out, choices...)
-			}
-			return out, nil
 		case "y", "yes", "n", "no", "q", "quit", "?", "help":
-			say("Type 1, 2 or 3, or the name of a tool. Enter decides later.\n")
+			say("Type a number, or the name of a tool. Enter decides later.\n")
 			continue
+		}
+		if n, err := strconv.Atoi(answer); err == nil {
+			if n < 1 || n > len(own)+1 {
+				say("Type a number from 1 to %d, or the name of a tool.\n", len(own)+1)
+				continue
+			}
+			return setupOwn(own[n-2])
 		}
 		choices, bad := tasks.Choices(line)
 		if bad == nil {
@@ -370,6 +370,24 @@ func setupQuestion(c *Context, place setup.Computer, r *rules.Rules) ([]rules.Ch
 		}
 	}
 	return nil, nil
+}
+
+// setupOwn is the choice of a home that every project has one of. Files take decisions as well: whoever
+// keeps tasks there keeps those there too.
+func setupOwn(h homes.Home) ([]rules.Choice, error) {
+	topics := rules.Topics[:1]
+	if h.Adapter.Program == nil {
+		topics = rules.Topics
+	}
+	var out []rules.Choice
+	for _, t := range topics {
+		choices, bad := t.Choices(h.Adapter.Answers[0])
+		if bad != nil {
+			return nil, bad
+		}
+		out = append(out, choices...)
+	}
+	return out, nil
 }
 
 // setupHomes says where things go, one line for the kinds that go to one place, and which of the

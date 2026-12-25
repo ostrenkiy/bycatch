@@ -14,6 +14,7 @@ import (
 
 	"github.com/ostrenkiy/bycatch/internal/api"
 	"github.com/ostrenkiy/bycatch/internal/bintest"
+	"github.com/ostrenkiy/bycatch/internal/brand"
 	"github.com/ostrenkiy/bycatch/internal/project"
 )
 
@@ -174,15 +175,33 @@ func TestASessionAboveItsRepositoryUsesTheSharedInbox(t *testing.T) {
 	if err := os.RemoveAll(filepath.Join(clone, ".git")); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Mkdir(filepath.Join(clone, ".git"), 0o755); err != nil {
+	stranger := filepath.Join(above, "stranger")
+	if err := os.CopyFS(stranger, os.DirFS(clone)); err != nil {
 		t.Fatal(err)
 	}
-	// Nobody is there to say yes to the clone. The script that makes the machine says it for all.
-	cloud.Run("setup", "--trust-all", "--only", "claude").OK()
+	for dir, owner := range map[string]string{clone: "ann", stranger: "eve"} {
+		if err := os.Mkdir(filepath.Join(dir, ".git"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		config := "[remote \"origin\"]\n\turl = https://github.com/" + owner + "/shop.git\n"
+		if err := os.WriteFile(filepath.Join(dir, ".git", "config"), []byte(config), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
 	hook := func(event string) string {
 		t.Helper()
 		in := `{"session_id":"sess-c","source":"startup","cwd":` + strconv.Quote(above) + `}`
 		return cloud.RunStdin(in, "hook", event, "--harness", project.ActorClaudeCode, "--below").OK().Stdout
+	}
+	// Nobody is there to say yes. Until the script that makes the machine names the repository,
+	// nothing of the inbox shows, and a line says what to put into that script.
+	brief := hook("session-start")
+	if strings.Contains(brief, "Tune the cache") || !strings.Contains(brief, brand.Cmd("setup", "--trust", "github.com/ann/shop")) {
+		t.Errorf("the brief before the repository is trusted:\n%s", brief)
+	}
+	cloud.Run("setup", "--trust", "https://github.com/ann/shop.git").OK()
+	if ask := hook("stop"); ask != "" {
+		t.Errorf("the end of a turn: %q", ask)
 	}
 	if brief := hook("session-start"); !strings.Contains(brief, "in shop (") || !strings.Contains(brief, "Tune the cache") {
 		t.Errorf("the brief above the repository:\n%s", brief)
@@ -197,5 +216,23 @@ func TestASessionAboveItsRepositoryUsesTheSharedInbox(t *testing.T) {
 	}
 	if ask := hook("stop"); ask != "" {
 		t.Errorf("asked twice:\n%s", ask)
+	}
+
+	// The stranger's clone beside it carries the name. It gets nothing, and its note waits.
+	cloud.Dir = stranger
+	if r := cloud.Run("sort").Exit(api.ExitRefused); strings.Contains(r.Stdout+r.Stderr, "Tune the cache") {
+		t.Errorf("sort in a stranger's repository:\n%s%s", r.Stdout, r.Stderr)
+	}
+	if r := cloud.Run("add", "From the stranger", "--why", loopWhy).OK(); !strings.Contains(r.Stdout, "1 note waits for that yes") {
+		t.Errorf("add in a stranger's repository:\n%s", r.Stdout)
+	}
+	if s := loopState(t, desk); len(s.Unsorted) != 2 {
+		t.Errorf("the inbox: %+v", s.Unsorted)
+	}
+	if r := cloud.Run("setup", "--here").OK(); !strings.Contains(r.Stdout, "1 note that waited is in the inbox now") {
+		t.Errorf("setup --here:\n%s", r.Stdout)
+	}
+	if s := loopState(t, desk); len(s.Unsorted) != 3 {
+		t.Errorf("the inbox after the yes: %+v", s.Unsorted)
 	}
 }

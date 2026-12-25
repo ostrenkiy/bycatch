@@ -1,6 +1,8 @@
 package loop
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -231,5 +233,62 @@ func TestAnUndecidedItemIsNeitherSentNorLost(t *testing.T) {
 	n.rules = undecided
 	if r, err := n.loop().Send(ctx, e.ID, SendArgs{}); err != nil || r.Undecided == nil || !r.Item.Open() {
 		t.Errorf("sent where there is no home any more: %+v, %v", r, err)
+	}
+}
+
+// The last step that a send prints is taken as the pattern for the next item, so it shows all
+// that an item needs which was never sent.
+func TestTheRecordShowsWhatPlacedNeeds(t *testing.T) {
+	w := newWorld(t)
+	w.choose(rules.Choice{Kind: "task", Home: rules.HomeAgent, Value: "Plankton"})
+	for doneWhen, shown := range map[string]string{
+		"Ana's 50 runs pass": ` --done-when "Ana's 50 runs pass"`,
+		"it costs under $5":  "",
+		`it says "done"`:     "",
+		"one\ntwo":           "",
+	} {
+		it := w.note(w.agent(), "Fix the login", "task")
+		r, err := w.agent().Send(ctx, it.ID, SendArgs{Owner: "ana", DoneWhen: doneWhen})
+		if err != nil || r.Handoff == nil {
+			t.Fatalf("%q: %+v, %v", doneWhen, r, err)
+		}
+		if want := brand.Cmd("sort", it.Ref, "--placed", "ADDRESS") + ` --owner "ana"` + shown; r.Handoff.Record != want {
+			t.Errorf("the record is %s, want %s", r.Handoff.Record, want)
+		}
+		if got, err := w.agent().Show(ctx, it.ID); err != nil || got.DoneWhen != doneWhen {
+			t.Errorf("kept %q, want %q", got.DoneWhen, doneWhen)
+		}
+		// It works as printed, also where the done-when is left out.
+		args := SendArgs{Owner: "ana"}
+		if shown != "" {
+			args.DoneWhen = doneWhen
+		}
+		if r, err := w.agent().Placed(ctx, it.ID, "https://plankton.test/1", args); err != nil || len(r.Check) != 0 {
+			t.Errorf("%q placed: %+v, %v", doneWhen, r, err)
+		}
+	}
+}
+
+// Some tools answer with nothing but a number. That is no file, and nobody could open it.
+func TestPlacedAsksForTheAddress(t *testing.T) {
+	w := newWorld(t)
+	w.choose(rules.Choice{Kind: "task", Home: rules.HomeAgent, Value: "Plankton"})
+	it := w.note(w.agent(), "Fix the login", "task")
+	args := SendArgs{Owner: "ana", DoneWhen: "50 runs pass"}
+	for _, where := range []string{"BYC-3", "byc-3", "12", "#12", "acme/shop#12"} {
+		_, err := w.agent().Placed(ctx, it.ID, where, args)
+		fails(t, err, api.CodeUsage, where+" is the number of an entry and not its address, so "+it.Ref+" stays in the buffer", "give the web address of the entry")
+		_, err = w.agent().PlacedDetail(ctx, it.ID, where)
+		fails(t, err, api.CodeUsage, where+" is the number of an entry")
+	}
+	_, err := w.agent().Placed(ctx, it.ID, "docs/ADR-3", args)
+	fails(t, err, api.CodeNotFound, "there is no file docs/ADR-3 in the repository")
+
+	// A file can have such a name.
+	if err := os.WriteFile(filepath.Join(w.rules.Root, "ADR-3"), []byte("x\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if r, err := w.agent().Placed(ctx, it.ID, "ADR-3", args); err != nil || r.Item.Pointer != "ADR-3" {
+		t.Errorf("a file: %+v, %v", r, err)
 	}
 }

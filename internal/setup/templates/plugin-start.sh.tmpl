@@ -1,0 +1,16 @@
+#!/bin/sh
+# Starts the {{.Title}} that fits this computer. On Windows, {{.Name}}.exe beside this file is
+# started directly, except from Git Bash, which takes this one.
+here=$(cd "$(dirname "$0")" && pwd) || exit 1
+system=$(uname -sm)
+case "$system" in
+Darwin\ *) program=$here/../lib/{{.Name}}-macos ;;
+Linux\ x86_64 | Linux\ amd64) program=$here/../lib/{{.Name}}-linux-amd64 ;;
+Linux\ aarch64 | Linux\ arm64) program=$here/../lib/{{.Name}}-linux-arm64 ;;
+MINGW* | MSYS* | CYGWIN*) program=$here/{{.Name}}.exe ;;
+*)
+	echo "{{.Name}}: the plugin has no program for $system. Its notes are untouched. It runs on macOS, and on Linux and Windows with an Intel, AMD or ARM processor of 64 bits." >&2
+	exit 1
+	;;
+esac
+exec "$program" "$@"

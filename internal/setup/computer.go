@@ -37,7 +37,7 @@ type Computer struct {
 	NoAllow  bool           // as in Options
 
 	// Below lets the hooks use the repositories directly in the directory a session starts in,
-	// for a machine on which every repository is the user's own.
+	// for a machine in a cloud, where a session starts above them.
 	Below bool
 
 	// Profile is the file that the user's shell reads at its start, where the folder of the

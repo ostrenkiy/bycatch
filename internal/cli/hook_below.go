@@ -16,25 +16,32 @@ import (
 // belowShown is how many repositories below the session's directory a session-start names.
 const belowShown = 8
 
+// belowAsked is how many repositories below are named that wait for a person's yes.
+const belowAsked = 3
+
 // hookBelow returns the projects directly below a directory that is in none, for a session
 // that started above its repositories. One that cannot be read, or that may not be used, is
-// left out without a word: nobody chose to work in it.
-func hookBelow(c *Context, dir string) []*project.Config {
+// left out: nobody chose to work in it. asked holds a line for each that is on the inbox of a
+// server and waits for a person's yes. Without it a new machine in a cloud would just be silent.
+func hookBelow(c *Context, dir string) (found []*project.Config, asked []string) {
 	dirs, err := project.Below(c.Path(dir), computerIsSetUp(c))
 	if err != nil {
-		return nil
+		return nil, nil
 	}
-	var found []*project.Config
 	for _, at := range dirs {
 		cfg, err := c.ConfigAt(at)
 		if err != nil || cfg.Root != at {
 			continue
 		}
-		if may, err := project.MayUseBelow(cfg); err == nil && may {
+		may, err := project.MayUseBelow(cfg)
+		switch {
+		case err == nil && may:
 			found = append(found, cfg)
+		case refused(err) && hasRules(cfg):
+			asked = append(asked, "In "+belowName(cfg)+", below this directory: "+leftUnavailable(err, heldNotes(cfg)))
 		}
 	}
-	return found
+	return found, asked
 }
 
 // computerIsSetUp reports whether repositories without files of ours have an inbox here.
