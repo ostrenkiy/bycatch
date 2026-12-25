@@ -31,9 +31,10 @@ nav{position:relative;padding:26px 0;width:100%;display:flex;gap:28px;align-item
 .cmd{display:flex;align-items:center;gap:8px;background:var(--deep);border-radius:10px;padding:8px 8px 8px 20px;margin:14px 0 14px;width:fit-content;max-width:100%;color:var(--foam)}.cmd code{font-size:16px;overflow-wrap:anywhere;flex:1}.cmd button{min-height:44px;font-size:15px;padding:0 14px;border-width:0;background:#ffffff14}.cmd button:hover{background:var(--mist)}
 .small{font-size:16px!important;color:var(--mist)}
 #chat{background:var(--bg);color:var(--ink)}#chat>p{color:var(--soft)}
-.desk{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);margin-top:44px;border-radius:14px;overflow:hidden;background:light-dark(#fff,#062627)}
+.desk{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);margin-top:44px;border-radius:14px;overflow:clip;background:light-dark(#fff,#062627)}
 .pit{position:relative;background:var(--sea);min-height:300px}.pit canvas{position:absolute;inset:0;width:100%;height:100%}
 .talk{padding:clamp(20px,3vw,40px);display:flex;flex-direction:column;gap:18px;font-size:17px;min-height:640px}.talk p{margin:0 0 10px}.talk ul{margin:0 0 12px;padding-left:1.2em}.talk li{margin:0 0 8px}.talk code{font-size:.9em;overflow-wrap:anywhere}
+table{border-collapse:collapse;margin:0 0 14px;width:100%;font-size:16px;line-height:1.4}th{text-align:left;color:var(--soft);font-weight:400;font-size:15px}th,td{padding:8px 12px 8px 0;border-bottom:1px solid var(--line);vertical-align:top}td:first-child{white-space:nowrap}
 .me{align-self:flex-end;background:light-dark(#e3ece8,#12504f);border-radius:16px 16px 4px 16px;padding:10px 18px;max-width:85%}.me p,.it>:last-child{margin:0}.it b.m{color:light-dark(#d9480f,var(--buoy))}.it b.k{color:light-dark(var(--weed),var(--kelp))}
 .reply{display:flex;flex-wrap:wrap;gap:10px;margin-top:auto;padding-top:6px;align-items:center}.reply span{flex-basis:100%;font-size:16px;color:var(--soft)}
 #chat button.full{background:light-dark(#0b3b3c,#eaf3ef);color:light-dark(#eaf3ef,#0b3b3c);border-color:transparent}
@@ -44,8 +45,8 @@ nav{position:relative;padding:26px 0;width:100%;display:flex;gap:28px;align-item
 #get{position:relative;background:linear-gradient(var(--deep),#0b3b3c);overflow:hidden;padding-bottom:clamp(300px,34vw,460px)}#get canvas{position:absolute;left:0;bottom:0;width:100%;max-width:none;height:clamp(260px,32vw,430px)}
 #get .two{align-items:start;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}#get h3{font-size:18px;margin:0 0 2px;font-weight:600}#get .cmd{background:#ffffff10;width:100%;margin:6px 0 24px}
 footer{padding-block:28px;background:var(--deep);font-size:15px;color:var(--mist)}footer div{display:flex;gap:8px 32px;flex-wrap:wrap}
-@media(max-width:900px){.desk,.two,#get .two,.three,.steps{grid-template-columns:minmax(0,1fr)}.pit{min-height:260px;order:-1}.talk{min-height:0}}
-@media(max-width:900px){#hero{min-height:max(780px,min(100svh,960px))}.under{grid-template-columns:minmax(0,1fr)}}@media(max-width:700px){nav a:not(.logo):not(:last-child){display:none}.row{grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:14px}.row .cord{display:none}}
+@media(max-width:900px){.desk,.two,#get .two,.three,.steps{grid-template-columns:minmax(0,1fr)}.pit{min-height:210px;order:-1;position:sticky;top:0;z-index:1}.talk{min-height:0}}
+@media(max-width:900px){#hero{min-height:max(780px,min(100svh,960px))}.under{grid-template-columns:minmax(0,1fr)}}@media(max-width:700px){.talk thead{display:none}.talk tr{display:block;padding:10px 0;border-bottom:1px solid var(--line)}.talk td{display:inline;border:0;padding:0}.talk td:nth-child(2){font-weight:600;margin-left:.4em}.talk td:last-child{display:block}nav a:not(.logo):not(:last-child){display:none}.row{grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:14px}.row .cord{display:none}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.cord::after{transition:none}}
 </style></head><body>
 
@@ -54,8 +55,15 @@ footer{padding-block:28px;background:var(--deep);font-size:15px;color:var(--mist
 <div class="say"><h1>Your agent noticed more than it fixed</h1><div class="under"><p>Bycatch keeps what your coding agent noticed while it was busy with something else, and gets each thing to where your project already keeps such things.</p>
 <div><div class="cmd"><code>brew install ostrenkiy/tap/bycatch</code><button data-copy>Copy</button></div><p class="small">For Claude Code and Codex. Free, on macOS, Linux and Windows.</p></div></div><p class="small" style="margin:18px 0 0">Pull the net with your pointer, or click to drop something in.</p></div></section>
 
-<section id="chat"><h2>You answer in the chat, in your own words</h2><p>Your agent fixes what you asked for. What else it noticed is in the net, and it tells you only what needs you. Try it: answer.</p>
-<div class="desk"><div class="talk" id="talk" aria-live="polite"><div class="me"><p>Login crashes when somebody types a name that does not exist. Fix it.</p></div><div class="it"><p>Fixed: an unknown name now gets the same answer as a wrong password. The test for it passes.</p><p><b class="m">◈</b> <b>3 wait for you</b></p><ul><li><b>B-2 Try a failed payment again.</b> Today it is lost without a word. I’d keep it. A yes puts it into your tracker.</li><li><b>B-3 Leave e-mail addresses out of the export.</b> Nobody asked for them there. I’d keep it.</li><li><b>B-4 Write the prices in euros.</b> A matter of taste. I’d leave it out.</li></ul><p>Say “as you say”, or “B-2 yes”.</p></div></div><div class="pit"><canvas id="pit" aria-hidden="true"></canvas></div></div><p class="small" style="margin-top:16px;color:var(--soft)">An example. The answers are written by hand, and the project is made up.</p></section>
+<section id="chat"><h2>You answer in the chat, in your own words</h2><p>Your agent fixes what you asked for. What else it noticed is in the net, and it asks you about it once. Send the answer and watch the net.</p>
+<div class="desk"><div class="talk" id="talk" aria-live="polite"><div class="me"><p>Login crashes when somebody types a name that does not exist. Fix it.</p></div><div class="it">
+<p>I fixed the login crash: an unknown name now returns <code>False</code> instead of raising an error. I checked that, a correct password and a wrong one; the change in <code>login.py</code> isn’t committed.</p>
+<p>I prepared three tasks, each to go in its own file in <code>docs/tasks/</code> with you (Ana) as owner. None is filed yet.</p>
+<table><thead><tr><th>Item</th><th>Title</th><th>My advice</th></tr></thead><tbody>
+<tr><td><b>B-1</b></td><td>pay() marks an order done when the card is declined</td><td><b>Keep.</b> Unpaid orders look paid.</td></tr>
+<tr><td><b>B-2</b></td><td>export_users() includes plaintext passwords</td><td><b>Keep.</b> Anyone who gets the export gets every login.</td></tr>
+<tr><td><b>B-3</b></td><td>Passwords are stored unhashed</td><td><b>Keep if these accounts are or will be real</b>; leave it out if this is throwaway sample data. B-2 only removes passwords from the export.</td></tr></tbody></table>
+<p>Which should I file? You can answer yes or no for each, or ask me to fix any of them now.</p></div></div><div class="pit"><canvas id="pit" aria-hidden="true"></canvas></div></div><p class="small" style="margin-top:16px;color:var(--soft)">Word for word from a session of Claude Code on 25 December 2026. The shop is made up for it.</p></section>
 
 <section id="homes"><h2>It replaces none of your tools</h2><p>Bycatch is only the net in front of them, and it has to be emptied. You choose once where each kind of thing goes. Until then, it waits.</p>
 <div class="rows">
@@ -112,14 +120,13 @@ const W0=()=>hero.net.w;
 let y0=scrollY;addEventListener('scroll',()=>{const d=Math.max(-50,Math.min(50,scrollY-y0));y0=scrollY;if(!calm.matches)for(const s of stages){const n=s.net;if(n&&s.seen)for(let i=0;i<n.vy.length;i++)n.vy[i]-=d*1.1}},{passive:true});
 
 // The conversation. Every note is a catch in the net beside it.
-const talk=$('talk'),scene={done:['B-1'],
-  net:[{id:'B-1',at:[.3,.2]},{id:'B-2',at:[.34,.3],asks:1},{id:'B-3',at:[.68,.42],asks:1},{id:'B-4',at:[.36,.62],asks:1}],
-  answers:[{say:'as you say',do:{'B-2':'home','B-3':'home','B-4':'drop'},then:'<p><b class="k">◆</b> B-2 and B-3 are in your tracker, as ENG-41 and ENG-42.<br>◇ B-4 is dropped. For 14 days you can have it back.</p>'},{say:'2 yes, drop the others',do:{'B-2':'home','B-3':'drop','B-4':'drop'},then:'<p><b class="k">◆</b> B-2 is in your tracker, as ENG-41.<br>◇ B-3 and B-4 are dropped. For 14 days you can have them back.</p>'}]};
+const talk=$('talk'),scene={done:[],net:[{id:'B-1',at:[.28,.24],asks:1},{id:'B-2',at:[.72,.4],asks:1},{id:'B-3',at:[.36,.62],asks:1}],
+  answers:[{say:'B-1 and B-2 yes, B-3 no',do:{'B-1':'home','B-2':'home','B-3':'drop'},then:`<p>I filed B-1 and B-2 and dropped B-3 because you said no. Nothing is left waiting.</p><ul><li><b>B-1:</b> <code>docs/tasks/2026-12-25-pay-marks-an-order-done-when-the-card-is-declined.md</code></li><li><b>B-2:</b> <code>docs/tasks/2026-12-25-export-users-includes-plaintext-passwords.md</code></li></ul><p>Neither problem is fixed yet. The two task files and the login fix in <code>login.py</code> are still uncommitted, so the tasks exist only in this working tree. I can commit them together if you like.</p>`}]};
 const start=[...talk.children];let gone;
 const add=(cls,html)=>{const d=el('div',cls);d.innerHTML=html;talk.append(d);return d};
 const pit=stage($('pit'),(W,H)=>{const n=new Net(W,H,Math.max(34,Math.min(54,W/8)),{swell:1,cord:.12});for(const o of scene.net){o.c=null;if(!gone||!gone.has(o.id))o.c=n.hold(n.mesh(o.at[0]*W,o.at[1]*H),{asks:o.asks?1:0})}return n},(g,n)=>n.draw(g));
 const leave=(id,way)=>{const o=scene.net.find(z=>z.id===id),n=pit.net;gone.add(id);if(!o.c||!n)return;if(calm.matches){n.catches=n.catches.filter(z=>z!==o.c);return}const[x]=n.middle(o.c.at);o.c.asks=0;n.release(o.c,way==='drop'?[x+20,n.h+120]:[n.w+90,-90],way==='drop'?0:1)};
-const ask=()=>{const r=add('reply','<span>Your answer</span>');scene.answers.forEach((a,i)=>{const b=el('button',i?'':'full',a.say);b.onclick=()=>{r.remove();add('me','<p></p>').firstChild.textContent=a.say;setTimeout(()=>{for(const[id,way]of Object.entries(a.do))leave(id,way);pit.settle();add('it',a.then);const m=add('reply',''),c=el('button','','Start again');c.onclick=begin;m.append(c)},calm.matches?0:650)};r.append(b)})};
+const ask=()=>{const r=add('reply','<span>Ana’s answer</span>');scene.answers.forEach((a,i)=>{const b=el('button',i?'':'full','“'+a.say+'”');b.onclick=()=>{r.remove();add('me','<p></p>').firstChild.textContent=a.say;setTimeout(()=>{for(const[id,way]of Object.entries(a.do))leave(id,way);pit.settle();add('it',a.then);const m=add('reply',''),c=el('button','','Start again');c.onclick=begin;m.append(c)},calm.matches?0:650)};r.append(b)})};
 const begin=()=>{talk.replaceChildren();gone=new Set(scene.done);if(pit.net){pit.net.catches=[];pit.net.loose=[];for(const o of scene.net)if(!gone.has(o.id))o.c=pit.net.hold(pit.net.mesh(o.at[0]*pit.net.w,o.at[1]*pit.net.h),{asks:o.asks?1:0});pit.settle()}talk.append(...start);ask()};
 begin();
 
