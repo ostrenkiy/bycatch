@@ -27,7 +27,8 @@ const trustedFile = ".trusted-repositories"
 
 const (
 	maxTrustedBytes = 64 << 10
-	trustedAll      = "/*" // at the end of a line: everything below that owner
+	trustedAll      = "/*" // at the end of an address: everything below that owner
+	trustedFor      = "="  // between an address and the one project it may use
 )
 
 // OwnDataDir reports whether the data directory can be the person's own: it lies in no
@@ -92,8 +93,19 @@ func Trusted(dataDir string) []string {
 // TrustAddress is the one spelling of an address on the list, or empty where it is none. It takes
 // what git clone takes, the short "github.com/acme/web", and "github.com/acme/*" for everything of
 // one owner. A whole host is nobody's own.
+//
+// "=PROJECT" behind it ties it to one project. The project file is a part of the repository, so whoever
+// can propose a change to it can write another name there, and the branch of a pull request has the
+// address of the repository it is for.
 func TrustAddress(raw string) string {
 	raw = strings.TrimSpace(raw)
+	if at := strings.LastIndex(raw, trustedFor); at >= 0 {
+		address, name := TrustAddress(raw[:at]), raw[at+1:]
+		if address == "" || strings.Contains(address, trustedFor) || !nameRE.MatchString(name) {
+			return ""
+		}
+		return address + trustedFor + name
+	}
 	owner, all := strings.CutSuffix(raw, trustedAll)
 	if !strings.Contains(owner, ":") {
 		owner = "https://" + owner
@@ -114,9 +126,15 @@ func TrustAddress(raw string) string {
 }
 
 // Trust puts addresses on the list, and Untrust takes them off. Both say whether that changed it.
+// An address that is tied to a project takes the place of the same one without a tie.
 func Trust(dataDir string, addresses []string) (changed bool, err error) {
 	list := Trusted(dataDir)
 	for _, a := range addresses {
+		if bare, _, tied := strings.Cut(a, trustedFor); tied {
+			if i := slices.Index(list, bare); i >= 0 {
+				list, changed = slices.Delete(list, i, i+1), true
+			}
+		}
 		if !slices.Contains(list, a) {
 			list, changed = append(list, a), true
 		}
@@ -164,9 +182,9 @@ func writeTrusted(dataDir string, list []string) error {
 	return err
 }
 
-// trusted reports whether the repository that dir is in is on the list, by where it was cloned
-// from.
-func trusted(dataDir, dir string) bool {
+// trusted reports whether the repository that dir is in may use a project by the list: by where it was
+// cloned from.
+func trusted(dataDir, dir, name string) bool {
 	list := Trusted(dataDir)
 	from := originAddresses(dir)
 	if len(list) == 0 || len(from) == 0 {
@@ -174,6 +192,10 @@ func trusted(dataDir, dir string) bool {
 	}
 	for _, address := range from { // an origin can have several, and then each has to be
 		if !slices.ContainsFunc(list, func(t string) bool {
+			t, only, tied := strings.Cut(t, trustedFor)
+			if tied && only != name {
+				return false
+			}
 			if owner, all := strings.CutSuffix(t, "*"); all {
 				return address != "" && strings.HasPrefix(address, owner)
 			}
@@ -193,16 +215,21 @@ func trusted(dataDir, dir string) bool {
 // token that opens it is in the environment of the session. So the name is used only where a
 // person has let this repository in on this computer. Unlike with a local store, a name that
 // this computer never saw lets nobody in by itself, because the server may know it.
-func (cfg *Config) Allowed() error {
+func (cfg *Config) Allowed() error { return cfg.allowed(false) }
+
+// WouldAllow is Allowed for whoever only looks: it says the same and writes nothing.
+func (cfg *Config) WouldAllow() error { return cfg.allowed(true) }
+
+func (cfg *Config) allowed(look bool) error {
 	switch {
 	case cfg.Derived:
-		return cfg.allowDerived()
+		return cfg.allowDerived(look)
 	case cfg.Server != "":
-		return cfg.allowServer()
+		return cfg.allowServer(look)
 	case cfg.FromEnv && cfg.Dir != "":
-		return AdmitNamed(cfg.DataDir, cfg.Project, cfg.Dir)
+		return admitNamed(cfg.DataDir, cfg.Project, cfg.Dir, look)
 	case !cfg.FromEnv && cfg.File != "":
-		return Admit(cfg.DataDir, cfg.Project, cfg.File, cfg.Dir)
+		return admitFile(cfg.DataDir, cfg.Project, cfg.File, cfg.Dir, look)
 	}
 	return nil
 }
@@ -211,7 +238,7 @@ func (cfg *Config) Allowed() error {
 // run it without asking.
 func LetInCommand() string { return brand.Cmd("setup", "--here") }
 
-func (cfg *Config) allowServer() error {
+func (cfg *Config) allowServer(look bool) error {
 	switch {
 	case cfg.FromEnv:
 		// Outside any repository the variable is the caller's own word, as in AdmitNamed.
@@ -222,7 +249,7 @@ func (cfg *Config) allowServer() error {
 		if err != nil || !inside {
 			return err
 		}
-		return cfg.allowOnServer(cfg.Dir, root)
+		return cfg.allowOnServer(cfg.Dir, root, look)
 	case cfg.File != "":
 		// The repository of the project file first: it says the name, and by which rules things
 		// leave the inbox. Then the one the command runs in, where that is another one.
@@ -235,17 +262,20 @@ func (cfg *Config) allowServer() error {
 		if err != nil {
 			return err
 		}
-		if err := cfg.allowOnServer(dir, root); err != nil || !nested {
+		if err := cfg.allowOnServer(dir, root, look); err != nil || !nested {
 			return err
 		}
-		return cfg.allowOnServer(cfg.Dir, inner)
+		return cfg.allowOnServer(cfg.Dir, inner, look)
 	}
 	return nil
 }
 
 // allowOnServer asks about one repository: dir is a directory in it, and root its identity.
-func (cfg *Config) allowOnServer(dir, root string) error {
-	if trusted(cfg.DataDir, dir) {
+func (cfg *Config) allowOnServer(dir, root string, look bool) error {
+	if err := refuseTakenOut(cfg.DataDir, root); err != nil {
+		return err
+	}
+	if trusted(cfg.DataDir, dir, cfg.Project) {
 		return nil
 	}
 	if !OwnDataDir(cfg.DataDir) {
@@ -257,9 +287,9 @@ func (cfg *Config) allowOnServer(dir, root string) error {
 			Hint("set %s to an absolute path outside every repository, then a person runs `%s` in %s", EnvDataDir, LetInCommand(), showPath(dir))
 	}
 	refuse := func(refusal) error {
-		how := fmt.Sprintf("if it is yours, a person lets it in, once: `%s` in %s", LetInCommand(), showPath(dir))
+		how := fmt.Sprintf("if it is yours, a person lets it in, once: `%s` in %s. An agent asks them now, and runs it after their yes", LetInCommand(), showPath(dir))
 		if from := originAddresses(dir); len(from) == 1 && plainAddress(from[0]) {
-			how += fmt.Sprintf(" (for machines in a cloud, their setup script: `%s`)", brand.Cmd("setup", "--trust", from[0]))
+			how += fmt.Sprintf(" (for machines in a cloud, their setup script: `%s`)", brand.Cmd("setup", "--trust", from[0]+trustedFor+cfg.Project))
 		}
 		return api.Errorf(api.CodeRefused, "nobody has let this repository use the project %s on this computer yet", cfg.Project).
 			Hint("%s", how).
@@ -272,7 +302,12 @@ func (cfg *Config) allowOnServer(dir, root string) error {
 	if !onRecord(roots, root) {
 		return refuse(refusedOther)
 	}
-	return admitMarked(cfg.DataDir, cfg.Project, root, refuse)
+	if in, err := letIn(cfg.DataDir, cfg.Project, root); err != nil {
+		return err
+	} else if !in {
+		return refuse(refusedOther)
+	}
+	return admitMarked(cfg.DataDir, cfg.Project, root, look, refuse)
 }
 
 // Repository is the identity of the repository that a configuration speaks for, as the record
@@ -312,7 +347,13 @@ func (cfg *Config) LetIn() (added bool, err error) {
 			}
 		}
 	}
-	if added, err = Attach(cfg.DataDir, cfg.Project, root); err != nil || !cfg.Derived {
+	was, err := letIn(cfg.DataDir, cfg.Project, root)
+	if err != nil {
+		return false, err
+	}
+	added, err = Attach(cfg.DataDir, cfg.Project, root)
+	added = added || !was
+	if err != nil || !cfg.Derived {
 		return added, err
 	}
 	return added, keepName(cfg.DataDir, cfg.Project, root)

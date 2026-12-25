@@ -1,11 +1,26 @@
+![Bycatch. A net in dark water catches ten small things, and they turn orange. Three stay and join a list, the others fall through as empty outlines. The list gets long, and the net hangs heavy. After the words “Yes to all but 3” most of the list drops out, what matters goes home, and the net springs back](brand/header.webp)
+
 # Bycatch
 
-Your coding agent notices things it doesn't finish: a flaky test, a decision made along the way, an
-idea, a question for you. Then the session ends, and they are gone. **Bycatch catches them, makes the agent
-sort them, and sends each one to where your project already keeps such things.**
+**Your coding agent notices a lot. Bycatch keeps what matters, and your backlog clean.**
+
+While it works, your agent notices things it doesn't finish: a flaky test, a decision made along the way, an idea, a
+question for you. Some of it is worth keeping, and is gone when the session ends. The rest lands on a list, sometimes
+twice, until nobody reads the list.
+
+Bycatch catches these things, and has the agent sort them before anything is filed: is it on the list already, would
+anybody miss it? What matters goes to where your project keeps such things. A small detail becomes one line under a
+larger task. The rest is dropped, and can come back for 14 days.
+
+It helps with the list you already have, too: the agent goes through it and says what can go. Nothing there goes
+without your yes.
 
 It works with Claude Code and Codex, on macOS, Linux and Windows. It is an early version:
 the way it stores its inbox can still change. The [changelog](CHANGELOG.md) says when it does.
+
+This page and `docs/` can be ahead of the version you install: what is only here so far stands under "Unreleased" in the
+changelog. The [guide beside the downloads](https://github.com/ostrenkiy/homebrew-tap/blob/main/GETTING-STARTED.md)
+always fits the newest version.
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/ostrenkiy/homebrew-tap/main/install.sh | sh
@@ -35,6 +50,21 @@ $ bycatch sort B-2 --send --owner ana
 + B-2 sent to docs/decisions/2026-12-25-prices-are-stored-in-cents.md
 ```
 
+You can look into the net at any time, in colour:
+
+```
+$ bycatch sort
+◆ 2 in the net   ◈ 1 waits for you
+
+  ◈ B-4  May the export hold e-mail addresses?
+         question · 1d · The new export would show them
+  ◆ B-1  Retry the payment webhook
+         task · 1d · A failed payment is never tried again
+
+Answer       bycatch sort B-4 --answer TEXT
+Your agent is asked to sort the rest before it stops.
+```
+
 Whatever is still unsorted, the next session sees at its start:
 
 ```
@@ -45,8 +75,30 @@ Bycatch leftovers · 1 unsorted · 0 waiting for a person
 Once in a session, and again when it goes on for hours, the agent is also asked what it only told you, such
 as an idea in a reply or on a page. That then waits in Bycatch for your yes or no, with the agent's advice.
 
-You type none of this yourself. You see the results where you look anyway: in your tracker, in your
+You do not have to type any of this. You see the results where you look anyway: in your tracker, in your
 documents, or as a question in the chat.
+
+## Cleaning up
+
+A list grows with every note, and the old ones stay. Ask your agent, in your own words:
+
+> Clean up our task list.
+
+It reads the list, the code and your decisions, and sends you one message that fits on a phone. This is
+one for a made-up shop, shortened:
+
+> **Clean-up (only task): 40 before, 23 after, 2 moved to another list**
+> 1. **Close what the app and PayPal needed** (9 items): The shop dropped both in November.
+> 2. **Close what is built already** (3 items): The code does it, such as the CSV file.
+> 3. **Join tasks that are there twice** (3 items): Double refunds, umlauts in search, big pictures.
+> 4. **Move two ideas to the ideas list** (2 items): Nobody asked for them yet.
+
+You answer "yes to all but 3", or "show 1" to see what is in it. Only what got your yes happens, and "take back 2"
+undoes a change later. It works with any place your agent can read. Bycatch offers it by itself after 20 new entries,
+or has one prepared every week if you ask for that.
+
+`bycatch health` checks a task list for what usually goes wrong: old, vague, there twice, or with no word on when it is
+done.
 
 ## What it does not do
 
@@ -55,6 +107,7 @@ documents, or as a question in the chat.
 - **It has no account and no usage statistics, and it calls no model.** The inbox is a file on your
   computer. An item leaves it when it is sorted into a place you chose, and nothing else does, unless you
   set up [a server of your own](docs/shared-inbox.md) for several computers.
+- **It deletes nothing behind your back.** A clean-up is a proposal, and it waits for you.
 - **It keeps no trash.** An item needs a reason to be noted, and an owner to go home. A small detail
   becomes one line under a larger item. What was dropped can be brought back for 14 days.
 
@@ -75,12 +128,11 @@ agent asks at the first sort. `bycatch init` asks it for one repository and writ
 shares; it also looks at what the project uses already (its Git remote, its files of decisions, the connectors
 named in its settings) and advises a home for each kind. Nothing is chosen silently. A home is one of these:
 
-- **Any tool your agent can reach**, such as Linear, Jira, GitLab, Notion or Confluence:
-  `--tasks "Linear, team Web"`. The agent creates the item with its own connector, and Bycatch
-  records the address. Bycatch holds no password and calls no such tool itself.
+- **Any tool your agent can reach**, such as GitHub Issues, Linear, Jira, GitLab, Notion or Confluence:
+  `--tasks github`, or `--tasks "Linear, team Web"`. The agent creates the item with its own connector or command, and
+  Bycatch records the address. Bycatch holds no password and calls no such tool itself.
 - **Files in the repository**, which Bycatch writes, one for each entry, so that branches merge without a
   conflict: `--decisions files`.
-- **GitHub Issues**, which Bycatch makes through your own `gh`: `--tasks github`.
 
 **You say yes before tasks and ideas leave the computer**, unless you choose otherwise with `--ask-first none`. Your
 agent prepares such items and asks you. You answer in the chat, for one or for all of them, and only what got your yes
@@ -100,7 +152,9 @@ expect in the first session. Other ways to the same result:
 - **From a checkout,** with Go 1.27: `make build`, then copy `bin/bycatch` to a directory on the PATH that Claude Code
   or Codex starts with. On Windows, where there is no `make`, run `go build -o bycatch.exe ./cmd/bycatch`.
 
-On Windows the hooks need Git Bash. `gh`, signed in, is needed only if a kind is to go to GitHub Issues.
+On Windows the hooks need Git Bash.
+
+**With an inbox on a server or in an account,** each repository needs your yes once on each computer. Your agent asks.
 
 **For a team,** run `bycatch init` at the top of a repository, choose where things go, and commit. Those files count
 there for everybody who has Bycatch, before the settings of each computer. Together with the setup of a
@@ -123,6 +177,7 @@ it the inbox.
   uninstall and development.
 - [docs/shared-inbox.md](docs/shared-inbox.md): one inbox for several computers and Claude's cloud
   sessions, on a server of your own.
+- [docs/hosted-service.md](docs/hosted-service.md): the machine of the one hosted service, for whoever runs it.
 - [docs/DESIGN.md](docs/DESIGN.md): how Bycatch is built; section 11 is the inbox and how it drains, called
   "the loop" there.
 - [docs/SPEC.md](docs/SPEC.md) and [docs/slice-one-plan.md](docs/slice-one-plan.md): what the

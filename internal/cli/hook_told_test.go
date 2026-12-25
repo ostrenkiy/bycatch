@@ -40,7 +40,7 @@ func toldStop(t *testing.T, x *testCLI, more map[string]any) string {
 
 var toldLong = map[string]any{"last_assistant_message": strings.Repeat("Two ideas exist only on the page. ", 10)}
 
-const toldStart = "One question, once in a session."
+const toldStart = brand.Title + ": was something only mentioned here, and noted nowhere?"
 
 func TestStopAsksOnceWhatWasOnlyTold(t *testing.T) {
 	x := sortCLI(t)
@@ -54,9 +54,13 @@ func TestStopAsksOnceWhatWasOnlyTold(t *testing.T) {
 
 	// The buffer does not exist yet: nobody noted anything, which is the case that matters.
 	q := toldStop(t, x, toldLong)
-	if !strings.HasPrefix(q, toldStart) || !strings.Contains(q, brand.Cmd("sort", "ID", "--ask")) {
+	if !strings.HasPrefix(q, toldStart) || !strings.Contains(q, "`"+brand.Cmd("prime", "--mine", "--told")+"`") {
 		t.Fatalf("the question:\n%s", q)
 	}
+	// What it names works without a buffer too, and lets a session leave the notes out that was
+	// told to write nothing (issue 166).
+	contains(t, "prime --mine --told", sortOK(t, x, "prime", "--mine", "--told"), "Look back at what you told the person",
+		brand.Cmd("sort", "--ask", "ID"), "If they told you to change nothing", "How to put notes to a person")
 	if _, err := os.Stat(sortBufferFile(x)); !os.IsNotExist(err) {
 		t.Error("the question made the buffer's file")
 	}
@@ -74,9 +78,10 @@ func TestStopAsksBothQuestionsAtOnce(t *testing.T) {
 	x := sortCLI(t)
 	sortOK(t, x, "add", "Fix the flaky login test", "--why", "it fails about one run in ten")
 	q := toldStop(t, x, toldLong)
-	if !strings.HasPrefix(q, "This session noted 1 leftover") || !strings.Contains(q, "\n\n"+toldStart) {
+	if q != brand.Title+": \"Fix the flaky login test\" has no home yet. Before you stop, run `"+brand.Cmd("prime", "--mine", "--told")+"` and do what it says." {
 		t.Errorf("the questions:\n%s", q)
 	}
+	contains(t, "what it names", sortOK(t, x, "prime", "--mine", "--told"), "This session noted 1 leftover", "\n\nLook back at what you told")
 	if q := toldStop(t, x, toldLong); q != "" {
 		t.Errorf("asked again:\n%s", q)
 	}
@@ -169,7 +174,6 @@ func TestStopAsksAgainAfterSomeHours(t *testing.T) {
 		}
 	}
 	short := map[string]any{"last_assistant_message": "Done.", "transcript_path": record}
-	const again = "The question from some hours ago once more"
 
 	size(toldRecord)
 	if q := toldStop(t, x, short); !strings.HasPrefix(q, toldStart) {
@@ -186,7 +190,7 @@ func TestStopAsksAgainAfterSomeHours(t *testing.T) {
 		t.Errorf("asked again although nothing came since:\n%s", q)
 	}
 	size(2 * toldRecord)
-	if q := toldStop(t, x, short); !strings.HasPrefix(q, again) || !strings.Contains(q, brand.Cmd("sort", "ID", "--ask")) {
+	if q := toldStop(t, x, short); !strings.HasPrefix(q, toldStart) {
 		t.Errorf("not asked again after more work: %q", q)
 	}
 	// The hours count from the last question.
@@ -195,7 +199,7 @@ func TestStopAsksAgainAfterSomeHours(t *testing.T) {
 		t.Errorf("asked a third time too early:\n%s", q)
 	}
 	x.Now = x.Now.Add(toldAgain)
-	if q := toldStop(t, x, toldLong); !strings.HasPrefix(q, again) {
+	if q := toldStop(t, x, toldLong); !strings.HasPrefix(q, toldStart) {
 		t.Errorf("not asked again after a longer reply: %q", q)
 	}
 }

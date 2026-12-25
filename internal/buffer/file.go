@@ -12,13 +12,14 @@ import (
 	"sync"
 	"time"
 
+	"github.com/ostrenkiy/bycatch/internal/project"
 	"github.com/ostrenkiy/bycatch/internal/store"
 )
 
 // FileName is the name of the buffer's file. It lies in the directory of the project's
 // store, <data dir>/<project>, which every worktree of a repository shares and which
 // lies outside all of them.
-const FileName = "buffer.db"
+const FileName = project.InboxFile
 
 // Path returns the buffer's file for a project whose store directory is dir.
 func Path(dir string) string { return filepath.Join(dir, FileName) }
@@ -48,7 +49,7 @@ var upgrades = []string{
 	upgrade3, // 3: a key for each note, and reservations
 	upgrade4, // 4: whose key a note and an answer came with
 	upgrade5, // 5: a person's yes, and the larger item
-	upgrade6, // 6: where a note came from, a key for every item, and which programs can use the file
+	upgrade6, // 6: where a note came from, a key for every item, the night shift, and which programs can use the file
 }
 
 // SchemaVersion is the version of the buffer's own schema. The project's store counts
@@ -57,20 +58,29 @@ var SchemaVersion = layout.Version()
 
 // layout makes the store package open the buffer's file with the settings of the
 // project's store: write-ahead logging, the busy timeout, an immediate lock for a write.
-var layout = store.File{Schema: schema, Upgrades: upgrades, Noun: "buffer", Fresh: "to start with an empty buffer"}
+var layout = store.File{Schema: schema, Upgrades: upgrades, Noun: "buffer", Fresh: "to start with an empty buffer",
+	Copies: 3, Durable: true}
 
 // file is the buffer in a SQLite file. It opens the file when a call first needs it,
 // and only Add creates it.
 type file struct {
 	path string
 
-	mu sync.Mutex
-	st *store.Store
+	mu     sync.Mutex
+	st     *store.Store
+	copied string // where the copy from before an upgrade is, until Copied was asked
 }
 
 // Open returns the buffer kept in the file at path. Nothing is read or written yet: the
 // file is opened by the first call that needs it and created by the first Add.
 func Open(path string) Buffer { return &file{path: path} }
+
+// Inspect says whether the buffer at path can be used, and changes nothing: not even its format,
+// which older says is an earlier one. there is false before the first note.
+func Inspect(ctx context.Context, path string) (there, older bool, err error) {
+	v, err := store.Inspect(ctx, path, layout)
+	return v > 0, v > 0 && v < SchemaVersion, err
+}
 
 // db returns the open file, or nil when there is none yet and create is false.
 func (b *file) db(ctx context.Context, create bool) (*store.Store, error) {
@@ -88,13 +98,24 @@ func (b *file) db(ctx context.Context, create bool) (*store.Store, error) {
 	if err != nil {
 		return nil, err
 	}
-	b.st = st
+	b.st, b.copied = st, st.Copied()
 	return st, nil
+}
+
+// Copied returns, once, where the copy lies that was made of the file before this program changed
+// its format, and "" where none was made.
+func (b *file) Copied() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	at := b.copied
+	b.copied = ""
+	return at
 }
 
 const columns = `id, title, why, kind, waits, owner, done_when, target, answer, actor, session,
 	noted_at, asked_at, failure, failed_at, outcome, pointer, sorted_at, noted_by, answer_by, prepared, approved, part_of,
 	branch, commit_id, files, seen_session, seen_at, lines, sealed, answered_at, note_key, former,
+	night_state, night_by, night_at, night_note,
 	(SELECT until FROM kept WHERE kept.item = item.id AND kept.back = ''),
 	coalesce((SELECT back FROM kept WHERE kept.item = item.id), '')`
 
@@ -106,10 +127,12 @@ func scan(row scanner) (Item, error) {
 		noted                  int64
 		asked, failed, sortedT sql.NullInt64
 		until, seen, answered  sql.NullInt64
+		night                  sql.NullInt64
 	)
 	err := row.Scan(&it.ID, &it.Title, &it.Why, &it.Kind, &it.Waits, &it.Owner, &it.DoneWhen, &it.To, &it.Answer,
 		&it.Actor, &it.Session, &noted, &asked, &it.Failure, &failed, &it.Outcome, &it.Pointer, &sortedT, &it.By, &it.AnswerBy, &it.Prepared, &it.Approved, &it.PartOf,
 		&it.Origin.Branch, &it.Origin.Commit, &it.Origin.Files, &it.Origin.Session, &seen, &it.Origin.Lines, &it.Sealed, &answered, &it.Key, &it.Former,
+		&it.Night.State, &it.Night.By, &night, &it.Night.Note,
 		&until, &it.Back)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Item{}, ErrNotFound
@@ -120,7 +143,7 @@ func scan(row scanner) (Item, error) {
 	it.Ref = Ref(it.ID)
 	it.NotedAt = time.Unix(noted, 0).UTC()
 	it.AskedAt, it.FailedAt, it.SortedAt = moment(asked), moment(failed), moment(sortedT)
-	it.KeptUntil, it.Origin.At, it.AnsweredAt = moment(until), moment(seen), moment(answered)
+	it.KeptUntil, it.Origin.At, it.AnsweredAt, it.Night.At = moment(until), moment(seen), moment(answered), moment(night)
 	return it, nil
 }
 
@@ -274,6 +297,9 @@ func (b *file) Update(ctx context.Context, id int64, ch Change) (it Item, err er
 		}
 		return *s
 	}
+	if ch.Night != nil && !ValidNight(ch.Night.State) {
+		return Item{}, ErrNight
+	}
 	var waits, prepared, failedAt any
 	if ch.Prepared != nil {
 		prepared = *ch.Prepared
@@ -285,8 +311,15 @@ func (b *file) Update(ctx context.Context, id int64, ch Change) (it Item, err er
 		failedAt = unix(ch.FailedAt)
 	}
 	err = st.Write(ctx, func(tx store.Tx) error {
-		if _, err := inBuffer(ctx, tx, id, ch.Holder); err != nil {
+		was, err := inBuffer(ctx, tx, id, ch.Holder)
+		if err != nil {
 			return err
+		}
+		night := was.Night
+		if ch.Night != nil {
+			night = *ch.Night
+		} else if night.State == NightLet && (ch.Says() || ch.DoneWhen != nil && *ch.DoneWhen != was.DoneWhen) {
+			night = Night{}
 		}
 		if _, err := tx.ExecContext(ctx, `UPDATE item SET
 				kind = coalesce(?, kind), waits = coalesce(?, waits), owner = coalesce(?, owner),
@@ -298,11 +331,13 @@ func (b *file) Update(ctx context.Context, id int64, ch Change) (it Item, err er
 				prepared = coalesce(?, CASE WHEN ? IS NULL THEN prepared ELSE 0 END),
 				approved = coalesce(?, CASE WHEN kind = coalesce(?, kind) AND owner = coalesce(?, owner) AND done_when = coalesce(?, done_when)
 					AND target = coalesce(?, target) AND part_of = coalesce(?, part_of) THEN approved ELSE '' END),
-				part_of = coalesce(?, part_of)
+				part_of = coalesce(?, part_of),
+				night_state = ?, night_by = ?, night_at = ?, night_note = ?
 			WHERE id = ?`,
 			text(ch.Kind), waits, text(ch.Owner), text(ch.DoneWhen), text(ch.To), text(ch.Answer),
 			text(ch.Failure), failedAt, ch.Unask, ch.Says(), ch.AnswerBy, ch.Says(), time.Now().Unix(), prepared, waits,
-			text(ch.Approved), text(ch.Kind), text(ch.Owner), text(ch.DoneWhen), text(ch.To), text(ch.PartOf), text(ch.PartOf), id); err != nil {
+			text(ch.Approved), text(ch.Kind), text(ch.Owner), text(ch.DoneWhen), text(ch.To), text(ch.PartOf), text(ch.PartOf),
+			night.State, night.By, unix(night.At), night.Note, id); err != nil {
 			return err
 		}
 		it, err = one(ctx, tx, id)
@@ -346,6 +381,7 @@ func (b *file) Sort(ctx context.Context, id int64, s Sorting) (it Item, err erro
 		}
 		if _, err := tx.ExecContext(ctx, `UPDATE item SET
 				title = '', why = '', done_when = '', target = '', answer = '', lines = '', sealed = '', failure = '',
+				night_state = '', night_by = '', night_at = NULL, night_note = '',
 				outcome = ?, pointer = ?, sorted_at = ?, held_by = '', held_until = NULL
 			WHERE id = ?`, s.Outcome, s.Pointer, s.At.Unix(), id); err != nil {
 			return err

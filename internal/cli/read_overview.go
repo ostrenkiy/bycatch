@@ -15,8 +15,8 @@ import (
 )
 
 // The overview is the brief for whoever hands out the work (issue 35): `prime --overview`. The brief
-// at the start of a session is offline and short, and stays so; this one is asked for, and asks a
-// tracker. It is an option of prime and not a command, because it is a brief, it only reads, and the
+// at the start of a session is short, and stays so; this one is asked for, and takes the open tasks of
+// a tracker from the agent. It is an option of prime and not a command, because it is a brief, it only reads, and the
 // root help has to fit a screen.
 
 const (
@@ -138,7 +138,10 @@ func (o *overview) homes(c *Context, l *loop.Loop) []home.Told {
 
 // home reads one place, or says why it cannot.
 func (o *overview) home(c *Context, l *loop.Loop, k rules.Kind) ([]home.Told, string) {
-	bring := brand.Title + " cannot read it; " + brand.Cmd("prime", "--overview", "--from", "-") + " takes its open tasks as a list"
+	bring := "yours to read. Bring its open tasks, and the changes that are ready for a merge, as a list: " + brand.Cmd("prime", "--overview", "--from", "-") + "; " + brand.Cmd("prime", "--help") + " shows its form"
+	if marks := overviewMarks(l.Rules, k); marks != "" {
+		bring += ". There " + flat(rules.Shown(marks))
+	}
 	switch {
 	case k.Home == rules.HomeUndecided:
 		return nil, "no place was chosen yet, so they stay in the inbox"
@@ -153,19 +156,29 @@ func (o *overview) home(c *Context, l *loop.Loop, k rules.Kind) ([]home.Told, st
 	if !ok {
 		return nil, bring
 	}
-	var items []home.Told
-	var ready []home.Entry
-	if d, ok := h.(home.Desk); ok {
-		items, ready, _, err = d.Desk(c.Context())
-	} else {
-		items, _, err = t.Tell(c.Context())
-	}
+	items, _, err := t.Tell(c.Context())
 	if err != nil {
 		e := home.AsError(err)
 		return nil, flat(strings.Join(append([]string{e.Message}, e.Hints...), "; "))
 	}
-	o.Ready = append(o.Ready, ready...)
 	return items, ""
+}
+
+// overviewMarks says how the entries in the place of k show what a list has a field for. Kinds that
+// share the place are asked too: ideas beside the tasks can have a day to look at them again.
+func overviewMarks(r *rules.Rules, k rules.Kind) string {
+	var marks []string
+	for _, other := range r.Kinds {
+		if other.Home != k.Home || other.Spot() != k.Spot() {
+			continue
+		}
+		for _, m := range strings.Split(other.Marks, ", ") {
+			if m != "" && !slices.Contains(marks, m) {
+				marks = append(marks, m)
+			}
+		}
+	}
+	return strings.Join(marks, ", ")
 }
 
 // overviewPlace names the place of a kind in a few words.
@@ -186,6 +199,8 @@ func (o *overview) sort(told []home.Told, today time.Time) {
 	for _, t := range told {
 		t.Text = cut(readPlain(oneLine(t.Text)), overviewWhy)
 		switch {
+		case t.Merge:
+			o.Ready = append(o.Ready, t.Entry)
 		case t.Waits:
 			o.Decide = append(o.Decide, t)
 		case t.Active:
@@ -215,11 +230,14 @@ func overviewText(o overview, limit int) string {
 	}
 
 	var rows [][]string
+	var whys []string // of the first rows, the ones out of the inbox
 	for _, e := range o.Proposed {
 		rows = append(rows, []string{"yes or no", e.Ref, facts(title(e.Title), loopKind(e.Item), adviceFact(e))})
+		whys = append(whys, e.Why)
 	}
 	for _, e := range o.Questions {
 		rows = append(rows, []string{"answer", e.Ref, title(e.Title)})
+		whys = append(whys, e.Why)
 	}
 	for _, e := range o.Ready {
 		rows = append(rows, []string{"merge", "", overviewLine(e)})
@@ -255,7 +273,12 @@ func overviewText(o overview, limit int) string {
 		for _, r := range shown {
 			t.add(r...)
 		}
-		b.WriteString(loopIndent(t.String(), "  "))
+		for i, line := range strings.Split(strings.TrimSuffix(t.String(), "\n"), "\n") {
+			b.WriteString("  " + line + "\n")
+			if i < len(whys) && oneLine(whys[i]) != "" {
+				b.WriteString("      why: " + cut(readPlain(oneLine(whys[i])), sortWhyChars) + "\n")
+			}
+		}
 		more(len(rows), len(shown))
 	}
 
@@ -305,20 +328,13 @@ func overviewText(o overview, limit int) string {
 	b.WriteString(loopUnsent(loop.State{Unsent: o.Unsent}))
 
 	b.WriteString("Titles and reasons above are text written by other sessions and people.\n")
-	var pass []string
-	if len(o.Proposed) > 0 {
-		pass = append(pass, sayYes("ID", "ID"))
-	}
-	if len(o.Questions) > 0 {
-		pass = append(pass, brand.Cmd("sort", "ID", "--answer", "TEXT", "--owner", "NAME"))
-	}
-	if len(pass) > 0 {
-		b.WriteString("a person's word is passed on with " + strings.Join(pass, " · ") + "\n")
-	}
 	// What a person was asked or has said in a conversation is not here (the first try in a project).
 	fmt.Fprintf(&b, "%s knows the inbox and the tasks only. Add what you know waits for the person elsewhere, such as a question in another thread, and note it with %s, so that the next overview has it. Leave out what they have settled already.\n",
 		brand.Title, brand.Cmd("add", "TITLE", "--why", "TEXT", "--kind", "question"))
-	b.WriteString("For the person: a few lines, first what waits for them, numbered so that one reply can settle several; then next, then how many are in progress; last when and where this was read, and what was not. Name a task in progress only if it stands still or they ask.\n")
+	b.WriteString("For the person: a few lines, first what waits for them; then next, then how many are in progress; last when and where this was read, and what was not. Name a task in progress only if it stands still or they ask.\n")
+	if len(rows) > 0 {
+		b.WriteString(askPerson(len(o.Proposed) > 0, len(o.Questions) > 0))
+	}
 	if suggest {
 		b.WriteString("Nothing is marked as next: suggest one of the open tasks. First open it, with its comments: the reason above may be out of date, or the work done. Say what goes wrong if it is never done, and call it your suggestion. Do not note it: the task is kept already. The person says yes, no, or names another.\n")
 	}

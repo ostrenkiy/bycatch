@@ -20,6 +20,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ostrenkiy/bycatch/internal/account"
 	"github.com/ostrenkiy/bycatch/internal/api"
 	"github.com/ostrenkiy/bycatch/internal/buffer"
 	"github.com/ostrenkiy/bycatch/internal/client"
@@ -40,7 +41,7 @@ case $1 in
 start)
 	alive && exit 0
 	. "$here/serve.conf"
-	setsid "$program" serve --inbox --addr "$addr" --token-file "$here/keys" --data "$data" >>"$here/serve.log" 2>&1 </dev/null &
+	setsid "$program" serve ${serve:---inbox --addr "$addr" --token-file "$here/keys"} --data "$data" >>"$here/serve.log" 2>&1 </dev/null &
 	echo $! >"$here/pid" ;;
 stop)
 	alive || exit 0
@@ -136,7 +137,7 @@ type machine struct {
 func newMachine(t *testing.T) *machine {
 	t.Helper()
 	t.Parallel()
-	for _, need := range []string{"curl", "setpriv", "flock", "setsid"} {
+	for _, need := range []string{"curl", "setpriv", "flock", "setsid", "sqlite3"} {
 		if _, err := exec.LookPath(need); err != nil {
 			t.Skipf("%s is not on this computer", need)
 		}
@@ -186,7 +187,13 @@ func (m *machine) write(name, text string) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		m.t.Fatal(err)
 	}
-	if err := os.WriteFile(path, []byte(text), 0o755); err != nil {
+	// Another test that starts a program right now would hand it this open file, and Linux
+	// starts no file that somebody can still write: "text file busy". So nobody starts one
+	// meanwhile (https://go.dev/issue/22315).
+	syscall.ForkLock.RLock()
+	err := os.WriteFile(path, []byte(text), 0o755)
+	syscall.ForkLock.RUnlock()
+	if err != nil {
 		m.t.Fatal(err)
 	}
 }
@@ -342,6 +349,57 @@ func TestAServerUpdatesItself(t *testing.T) {
 	m.holds("Before the update", "After the update")
 }
 
+// Where many people depend on a server, whoever can publish must not reach it with that alone.
+func TestAPublishedVersionWaitsForAnApproval(t *testing.T) {
+	m := newMachine(t)
+	_, next := programs(t)
+	conf := must(os.ReadFile(filepath.Join(m.dir, "update.conf")))
+	m.write("update.conf", string(conf)+"approve=yes\n")
+	m.publish("v1.1.0", real("v1.1.0", next))
+	sum := m.checksum()
+
+	out := m.update(true)
+	says(t, out, "v1.1.0 is published and waits")
+	says(t, out, "--to v1.1.0 "+sum)
+	m.runs("v1.0.0")
+	if got := m.glob("copies/*"); len(got) != 0 {
+		t.Errorf("something was done before the approval: %q", got)
+	}
+
+	// Neither another version nor another download goes in with it.
+	says(t, m.update(false, "--to", "v1.2.0", sum), "not the published one")
+	says(t, m.update(false, "--to", "v1.1.0", strings.Repeat("0", 64)), "not the published one")
+	for _, bad := range [][]string{{"--to"}, {"--to", "v1.1.0"}, {"--to", "1.1.0", sum}, {"--to", "v1.1.0", "$(id)"}, {"--to", "v1.1.0", sum, "more"}} {
+		m.update(false, bad...)
+	}
+	m.runs("v1.0.0")
+
+	m.update(true, "--to", "v1.1.0", sum)
+	m.runs("v1.1.0")
+	m.holds("Before the update")
+
+	// It was for that one. The next one waits again, also when its download is changed later.
+	m.publish("v1.2.0", real("v1.2.0", next))
+	says(t, m.update(true), "v1.2.0 is published and waits")
+	seen := m.checksum()
+	m.publish("v1.2.0", real("v1.2.0", next)+"# changed after somebody looked at it\n")
+	says(t, m.update(false, "--to", "v1.2.0", seen), "not the published one")
+	m.runs("v1.1.0")
+}
+
+// checksum is the published one of the download for this machine.
+func (m *machine) checksum() string {
+	m.t.Helper()
+	formula := string(must(os.ReadFile(filepath.Join(m.dir, "bycatch.rb"))))
+	_, rest, ok := strings.Cut(formula, "-linux-"+runtime.GOARCH+".tar.gz\"")
+	_, rest, ok2 := strings.Cut(rest, "sha256 \"")
+	sum, _, ok3 := strings.Cut(rest, "\"")
+	if !ok || !ok2 || !ok3 {
+		m.t.Fatalf("no checksum in the formula:\n%s", formula)
+	}
+	return sum
+}
+
 func TestAVersionThatFailsOnTheCopyChangesNothing(t *testing.T) {
 	m := newMachine(t)
 	_, next := programs(t)
@@ -353,17 +411,23 @@ func TestAVersionThatFailsOnTheCopyChangesNothing(t *testing.T) {
 	// It is not tried every hour, and not reported every hour.
 	says(t, m.update(true), "failed here before")
 	m.holds("Before the update", note)
-	m.update(false, "--again") // Bycatch itself refuses the same note twice
+	m.update(false, "--again") // whoever says that sees it, so there is no second note
+	m.holds("Before the update", note)
 
 	m.publish("v1.1.1", real("v1.1.1", next))
 	m.update(true)
 	m.runs("v1.1.1")
 	m.holds("Before the update", note)
+
+	// A later failure is reported as well.
+	m.publish("v1.1.2", named("v1.1.2", "echo it is broken >&2; exit 1"))
+	m.update(false)
+	m.holds("Before the update", note, "The Bycatch server did not take the update to v1.1.2")
 }
 
 // failsLater is a version that passes on the copy and stops as the service once the file is there.
 func (m *machine) failsLater(version, program string) string {
-	return named(version, `case "$*" in *"--addr 127.0.0.1:0 "*) exec `+program+` "$@" ;; esac
+	return named(version, `case "$*" in *"--addr 127.0.0.1:0 "*|*" --try "*) exec `+program+` "$@" ;; esac
 `+program+` "$@" &
 trap 'kill $!; exit' TERM
 while [ ! -f `+filepath.Join(m.dir, "stop")+` ]; do sleep 0.05; done
@@ -434,6 +498,218 @@ func TestANoteInAFormatTheOldVersionCannotReadIsSetAsideAndReported(t *testing.T
 
 // The folder of the inbox belongs to the user of the server, and this script is root. What a
 // server that somebody took over left there must not lead it to another place.
+// A server where people sign in has no key that opens everything, and its accounts and spaces go
+// back together.
+func TestAServerWithAccountsIsTriedAndGoesBackAsAWhole(t *testing.T) {
+	m := newMachine(t)
+	_, next := programs(t)
+	m.systemctl("stop")
+	if err := os.RemoveAll(m.data); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(m.data, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	m.write("service.toml", "people = \"https://app.example\"\nprograms = \"https://api.example\"\ngithub_id = \"i\"\ngithub_secret = \"s\"\npeople_addr = \"127.0.0.1:0\"\n")
+	conf := string(must(os.ReadFile(filepath.Join(m.dir, "bin", "serve.conf"))))
+	m.write("bin/serve.conf", conf+"serve=\"--addr $addr --accounts "+filepath.Join(m.dir, "service.toml")+"\"\n")
+
+	// ana has an account, and a key for a computer.
+	ctx := context.Background()
+	sign := func(name string) string {
+		t.Helper()
+		a := must(account.Open(ctx, m.data, nil))
+		defer a.Close()
+		if err := a.Invite(ctx, "github", name); err != nil {
+			t.Fatal(err)
+		}
+		acc, _, err := a.SignIn(ctx, account.Identity{Service: "github", Subject: name, Name: name})
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, key, err := a.AddKey(ctx, acc.ID, account.KindCloud, "laptop")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return key
+	}
+	key := sign("ana")
+	taken, carl := sign("dora"), sign("carl")
+	m.systemctl("start")
+	m.inbox().Close() // waits until it answers
+	titles := func() string {
+		t.Helper()
+		b := inbox.New(client.NewHTTP(m.url, key, "site", api.Meta{Actor: "ana", Kind: api.KindPerson, Session: "s"}))
+		defer b.Close()
+		var all []string
+		for _, it := range must(b.List(ctx)) {
+			all = append(all, it.Title)
+		}
+		return strings.Join(all, "|")
+	}
+	note := func(title string) {
+		t.Helper()
+		b := inbox.New(client.NewHTTP(m.url, key, "site", api.Meta{Actor: "ana", Kind: api.KindPerson, Session: "s"}))
+		defer b.Close()
+		must(b.Add(ctx, buffer.Note{Title: title, Why: "a reason", Actor: "ana", Session: "s", At: time.Now()}))
+	}
+	note("One")
+
+	// One that cannot open the accounts changes nothing.
+	m.publish("v1.1.0", named("v1.1.0", "echo it cannot >&2; exit 1"))
+	says(t, m.update(false), "it cannot")
+	m.runs("v1.0.0")
+
+	// One that changes the format and dies later: everything goes back together, somebody who
+	// signed in meanwhile is set aside, and what stands in the folder is only what was there.
+	m.publish("v1.2.0", m.failsLater("v1.2.0", next))
+	m.write("update.conf", string(must(os.ReadFile(filepath.Join(m.dir, "update.conf"))))+"settle=4\n")
+	done := make(chan string)
+	go func() {
+		out, _ := m.command("sh", m.script).CombinedOutput()
+		done <- string(out)
+	}()
+	m.waitForPhase("switching")
+	m.inbox().Close()
+	note("In between")
+	sign("bob")
+	func() { // dora takes a key back, and carl deletes his account
+		a := must(account.Open(ctx, m.data, nil))
+		defer a.Close()
+		k := must(a.Key(ctx, taken))
+		if err := a.RemoveKey(ctx, k.Account, k.ID); err != nil {
+			t.Fatal(err)
+		}
+		if err := a.Delete(ctx, must(a.Key(ctx, carl)).Account, func(context.Context, string) error { return nil }); err != nil {
+			t.Fatal(err)
+		}
+	}()
+	m.write("stop", "")
+	says(t, <-done, "took back the update to v1.2.0")
+	m.runs("v1.0.0")
+	m.inbox().Close()
+	if got := titles(); got != "One" {
+		t.Errorf("ana's inbox holds %q, want One", got)
+	}
+	func() {
+		a := must(account.Open(ctx, m.data, nil))
+		defer a.Close()
+		for who, k := range map[string]string{"dora's key, which was taken back,": taken, "carl's key, whose account was deleted,": carl} {
+			if _, err := a.Key(ctx, k); err == nil {
+				t.Errorf("%s works again", who)
+			}
+		}
+		if ids := must(a.Try(ctx)); len(ids) != 2 { // ana and dora
+			t.Errorf("%d accounts are there, want 2", len(ids))
+		}
+	}()
+	if _, err := os.Stat(filepath.Join(m.data, ".copy-asked")); err != nil {
+		t.Errorf("no copy was asked for: %v", err)
+	}
+	if got := m.glob("copies/*.set-aside/accounts.db"); len(got) != 1 {
+		t.Errorf("the accounts of the newer version were not set aside: %q", got)
+	}
+	spaces, _ := filepath.Glob(filepath.Join(m.data, "*", "site", "buffer.db"))
+	if stray, _ := filepath.Glob(filepath.Join(m.data, "site")); len(spaces) != 1 || len(stray) != 0 {
+		t.Errorf("spaces %q, and a folder that is none %q", spaces, stray)
+	}
+
+	// The power fails while the accounts are out, and the service starts with an empty folder. And: nobody can
+	// read what there was. Neither may cost anybody the account or the notes.
+	copied := m.glob("copies/*/data/accounts.db")
+	if len(copied) != 1 {
+		t.Fatalf("copies: %q", copied)
+	}
+	from := filepath.Dir(filepath.Dir(copied[0]))
+	for _, c := range []struct {
+		name, now string
+		works     bool // ana's key
+		people    int
+	}{
+		{"cut off after it was written down", "", true, 1},
+		{"the accounts are there, and the key was taken back after the list", "", false, 1},
+		{"nothing could be read", "\n", false, 3},
+		{"a list that ends in the middle", "key 1\nperson 2\n", false, 3},
+		{"an empty server's list", "whole\n", false, 3},
+	} {
+		there := c.people == 1 && !c.works
+		if c.now == "" {
+			a := must(account.Open(ctx, m.data, nil))
+			k := must(a.Key(ctx, key))
+			a.Close()
+			c.now = "key " + k.ID + "\nperson " + k.Account + "\nwhole\n"
+			if there {
+				a := must(account.Open(ctx, m.data, nil))
+				err := a.RemoveKey(ctx, k.Account, k.ID)
+				a.Close()
+				if err != nil {
+					t.Fatal(err)
+				}
+			}
+		}
+		m.systemctl("stop")
+		if !there {
+			if err := os.RemoveAll(m.data); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Mkdir(m.data, 0o700); err != nil {
+				t.Fatal(err)
+			}
+		}
+		m.write(must(filepath.Rel(m.dir, filepath.Join(from, "now"))), c.now)
+		m.write("state/phase", "switching "+from+"\n")
+		m.systemctl("start")
+		m.inbox().Close() // it has made an empty accounts.db by now
+		out := m.update(true)
+		m.inbox().Close()
+		a := must(account.Open(ctx, m.data, nil))
+		_, err := a.Key(ctx, key)
+		n := len(must(a.Try(ctx)))
+		a.Close()
+		if (err == nil) != c.works {
+			t.Errorf("%s: ana's key: %v, want it to work: %v\n%s", c.name, err, c.works, out)
+		}
+		if n != c.people {
+			t.Errorf("%s: %d accounts, want %d\n%s", c.name, n, c.people, out)
+		}
+		notes, _ := filepath.Glob(filepath.Join(m.data, "*", "site", "buffer.db"))
+		if len(notes) != 1 {
+			t.Errorf("%s: ana's notes: %q", c.name, notes)
+		}
+		if c.people == 3 {
+			says(t, out, "Look at once")
+		}
+		if _, err := os.Stat(filepath.Join(from, "now")); err == nil {
+			t.Errorf("%s: the list was left, so the next run would do it again", c.name)
+		}
+	}
+	key = func() string { // ana connects again
+		a := must(account.Open(ctx, m.data, nil))
+		defer a.Close()
+		acc, _, err := a.SignIn(ctx, account.Identity{Service: "github", Subject: "ana", Name: "ana"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, k, err := a.AddKey(ctx, acc.ID, account.KindCloud, "laptop")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return k
+	}()
+	if got := titles(); got != "One" {
+		t.Errorf("after all of it ana's inbox holds %q, want One", got)
+	}
+
+	// And one that is good comes in.
+	m.publish("v1.3.0", real("v1.3.0", next))
+	m.update(true)
+	m.runs("v1.3.0")
+	m.inbox().Close()
+	if got := titles(); got != "One" {
+		t.Errorf("after the update ana's inbox holds %q, want One", got)
+	}
+}
+
 func TestGoingBackFollowsNoLinkOutOfTheInbox(t *testing.T) {
 	m := newMachine(t)
 	_, next := programs(t)

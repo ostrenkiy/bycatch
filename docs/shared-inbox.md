@@ -56,6 +56,10 @@ The server holds the items and nothing else. It sends nothing to GitHub or any o
 no access to your code. What a session reads from it was written by others: Bycatch marks it as text, and
 an agent can still be misled by what it reads.
 
+**One address cannot keep it busy.** After 6,000 requests or 30 wrong keys in ten minutes the server refuses more from that address for the
+rest of the ten minutes. A right key goes on working when somebody else tries wrong ones from the same address. This needs a proxy that says who
+calls in `X-Forwarded-For`, as Caddy does. A flood from many addresses has to be stopped at the provider of the machine.
+
 **Open the code of strangers without the key.** That is a repository you don't know, or the branch of a pull
 request from somebody you don't know. Its files can talk to your agent, and an agent that has the key can read
 your notes and write into them. So use another cloud environment for it, one without `BYCATCH_SERVER` and without
@@ -206,8 +210,11 @@ bycatch setup --here
 
 Your agent can run it after you said yes; it is not set up to do it unasked. Worktrees come along, and another
 clone is asked about again. `bycatch init` in a repository says yes to it too. Until then the session starts with one line
-that says what to do, and `bycatch add` keeps its notes on the computer: they go in with your yes.
-`bycatch setup --here --remove` takes it back.
+that says what to do and has your agent ask you, and `bycatch add` keeps its notes on the computer: they go in with your yes.
+`bycatch setup --here --remove` takes it back, and the repository stays out until you say yes again.
+
+After an update from v0.5.1 or older each repository is asked about once more, because those versions did not
+write down whether a person had said yes. Nothing is lost in between.
 
 **From then on the repository uses the server.** What lies in the inbox of the
 computer stays there and is not moved by itself: with the variables unset, `bycatch sort` shows it again.
@@ -244,7 +251,9 @@ Make a [cloud environment](https://code.claude.com/docs/en/cloud-environments) o
 use it only for sessions with repositories of your own. Your other cloud sessions stay as they are.
 
 A cloud machine is new for each session, so nobody can say yes on it. The setup script says it for you: it
-names your repositories by the address they are cloned from, and any other repository gets nothing. Two
+names your repositories by the address they are cloned from, each with its project, and any other repository
+gets nothing. The project belongs to it, because somebody who proposes a change to your repository can write the
+name of another project there. Two
 things it cannot prevent: a folder that was copied and not cloned can claim an address, and code that runs in a
 session can use the key without Bycatch. So give the cloud a key that opens only the projects you need there,
 `cloud: KEY site-300e` in `/etc/bycatch/keys` (step 2), and open the code of strangers without the key.
@@ -257,7 +266,8 @@ session can use the key without Bycatch. So give the cloud a key that opens only
    - **Setup script:** the content of
      [claude-cloud-setup.sh](https://github.com/ostrenkiy/bycatch/blob/main/deploy/claude-cloud-setup.sh).
      It installs Bycatch, sets up its reminders and tells the agent about it. There is no key in it. **Write
-     your repositories into the line `trust=` at its top**, such as `github.com/you/site`.
+     your repositories into the line `trust=` at its top**, such as
+     `github.com/you/site=site-300e`, with the project from its `.bycatch.toml`. In v0.5.1 leave out `=site-300e`.
 2. Save it and open it again. Under **Network secrets**, choose **Add secret**, of the type **Bearer**.
    **Allowed websites** is `inbox.example.com`, the header `Authorization`, the prefix `Bearer`, and the
    value is the key of the line `cloud` in `/etc/bycatch/keys`. The key stays outside the machine, and the host
@@ -267,18 +277,23 @@ session can use the key without Bycatch. So give the cloud a key that opens only
    counts for new sessions and threads.
 
 A new session then opens with what lies in the inbox, and at the end of a turn the agent is asked once
-about what it noted. This works in the threads of a project too, although they
+about what it noted. A question can be answered on any computer: the session that asked hears the answer at
+the end of its next turn. This works in the threads of a project too, although they
 [do not run the hooks of a repository](https://code.claude.com/docs/en/claude-projects).
 
 To use a newer Bycatch, change the version and the checksum at the top of the script. To undo all this, choose
 another environment and take the key back.
 
 **Sending items home from there.** An entry in a file is safe once the session has committed and pushed
-it. GitHub Issues work for the repositories of the session. For another tool the agent needs a
-connector.
+it. For everything else the agent uses what the session has: its access to GitHub for the repositories of the session,
+and a connector for another tool.
 
 **Codex cloud and CI** need the same line in the script that prepares the machine:
-`bycatch setup --trust github.com/you/site`. That has not been tried there yet.
+`bycatch setup --trust github.com/you/site=site-300e`. That has not been tried there yet.
+
+**Not on your own computer.** `--trust` goes by the address that a repository says it has, and a folder that somebody
+sends you can say any address. On a cloud machine only the repositories you chose are there. On your own computer say
+yes to each one with `bycatch setup --here`.
 
 ## When the server is away
 
@@ -318,6 +333,7 @@ about it, for a person to look at. Without that, only the log knows.
 | update now | `systemctl start bycatch-update` |
 | see what it did | `journalctl -u bycatch-update` |
 | try a version again that failed | `bycatch-update --again` |
+| install nothing before you say so | `bycatch-update --install --approve`. It then names the version that waits and the command for your yes |
 | switch it off | `systemctl disable --now bycatch-update.timer bycatch-update.path` |
 
 The last three copies are in `/var/lib/bycatch-update/copies`, and beside them what was set aside. They hold
@@ -352,8 +368,8 @@ way to log in. To replace it, delete the file and run the command again.
   `/var/lib/bycatch` and start it again.
 - **Update the server first**, then the computers. An older Bycatch on a computer goes on working with a
   newer server, so there is no hurry. If the server updates itself, wait until it did. An older server
-  refuses what it does not know, and says so. By hand, make a copy before: a newer Bycatch can change the
-  format, and an older one cannot open that. Then run the block that installs Bycatch again, with the new
+  refuses what it does not know, and says so. A newer Bycatch can change the format, and an older one cannot
+  open that. It copies each inbox to `copies` beside it first. A copy of everything, as above, is still wise. Then run the block that installs Bycatch again, with the new
   version, and `systemctl restart bycatch`.
 
 ## A server that still runs tq

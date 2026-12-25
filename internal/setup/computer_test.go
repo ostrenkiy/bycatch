@@ -42,6 +42,7 @@ func homeTree(t *testing.T, dir string) map[string]string {
 			return err
 		}
 		rel, _ := filepath.Rel(dir, p)
+		rel = filepath.ToSlash(rel)
 		switch {
 		case d.IsDir():
 			out[rel+"/"] = ""
@@ -122,7 +123,7 @@ func TestAComputerIsAsItWasAfterRemove(t *testing.T) {
 			}
 			got := homeTree(t, c.Home)
 			delete(got, "data/")
-			delete(got, filepath.Join("data", brand.Name)+"/")
+			delete(got, "data/"+brand.Name+"/")
 			sameHome(t, "after --remove", got, before)
 		})
 	}
@@ -137,9 +138,9 @@ func TestAComputerWithLinkedSettings(t *testing.T) {
 	}
 	before := homeTree(t, c.Home)
 	installAll(t, c)
-	if got := homeTree(t, c.Home); !strings.HasPrefix(got[filepath.Join(".claude", "settings.json")], "-> ") {
+	if got := homeTree(t, c.Home); !strings.HasPrefix(got[".claude/settings.json"], "-> ") {
 		t.Error("the link was replaced by a file")
-	} else if !strings.Contains(got[filepath.Join("dotfiles", "settings.json")], "hook session-start") {
+	} else if !strings.Contains(got["dotfiles/settings.json"], "hook session-start") {
 		t.Error("the hooks are not in the file that the link leads to")
 	}
 	if _, err := RemoveComputer(c); err != nil {
@@ -147,7 +148,7 @@ func TestAComputerWithLinkedSettings(t *testing.T) {
 	}
 	got := homeTree(t, c.Home)
 	delete(got, "data/")
-	delete(got, filepath.Join("data", brand.Name)+"/")
+	delete(got, "data/"+brand.Name+"/")
 	sameHome(t, "after --remove", got, before)
 }
 
@@ -169,13 +170,13 @@ func TestAComputerWithThePlugin(t *testing.T) {
 		t.Error("the plugin was not seen")
 	}
 	got := homeTree(t, c.Home)
-	if text := got[filepath.Join(".claude", "settings.json")]; strings.Contains(text, " hook ") || !strings.Contains(text, "Bash("+brand.Name+" add *)") {
+	if text := got[".claude/settings.json"]; strings.Contains(text, " hook ") || !strings.Contains(text, "Bash("+brand.Name+" add *)") {
 		t.Errorf("the settings beside the plugin:\n%s", text)
 	}
-	if _, ok := got[filepath.Join(".claude", "skills", brand.SkillName(), "SKILL.md")]; ok {
+	if _, ok := got[".claude/skills/"+brand.SkillName()+"/SKILL.md"]; ok {
 		t.Error("the skill is there beside the one of the plugin")
 	}
-	if !strings.Contains(got[filepath.Join(".codex", "hooks.json")], " hook ") {
+	if !strings.Contains(got[".codex/hooks.json"], " hook ") {
 		t.Error("Codex has no hooks")
 	}
 }
@@ -185,12 +186,12 @@ func TestAComputerThatLooksBelow(t *testing.T) {
 	c := newComputer(t, nil)
 	for _, c.Below = range []bool{false, true, false} {
 		installAll(t, c)
-		text := homeTree(t, c.Home)[filepath.Join(".claude", "settings.json")]
+		text := homeTree(t, c.Home)[".claude/settings.json"]
 		want := 0
 		if c.Below {
-			want = 3
+			want = 4
 		}
-		if n, below := strings.Count(text, " hook "), strings.Count(text, " --below"); n != 3 || below != want {
+		if n, below := strings.Count(text, " hook "), strings.Count(text, " --below"); n != 4 || below != want {
 			t.Errorf("--below %v: %d hooks, %d of them with it:\n%s", c.Below, n, below, text)
 		}
 	}
@@ -215,5 +216,33 @@ func TestAComputerGetsAnotherHome(t *testing.T) {
 	decision, _ := r.Kind("decision")
 	if task.Spot() != "Linear, team Web" || decision.Home != rules.HomeUndecided {
 		t.Errorf("tasks go to %q (%s), decisions to %q", task.Spot(), task.Home, decision.Home)
+	}
+}
+
+// Settings with nothing in them were there before, and are there after: only a file that the setup
+// made goes with it.
+func TestComputerLeavesEmptySettings(t *testing.T) {
+	for _, bare := range []string{"{}", "{}\n"} {
+		c := newComputer(t, map[string]string{".claude/settings.json": bare})
+		before := homeTree(t, c.Home)
+		for range 2 {
+			if _, err := InstallComputer(c); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if _, err := RemoveComputer(c); err != nil {
+			t.Fatal(err)
+		}
+		after := homeTree(t, c.Home)
+		if strings.TrimSpace(after[".claude/settings.json"]) != "{}" {
+			t.Errorf("settings.json is %q", after[".claude/settings.json"])
+		}
+		after[".claude/settings.json"] = bare
+		for name := range after { // the folder of the notes stays
+			if strings.HasPrefix(name, "data/") {
+				delete(after, name)
+			}
+		}
+		sameHome(t, "after the removal", after, before)
 	}
 }

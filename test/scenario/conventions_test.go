@@ -219,11 +219,15 @@ func convCommands(t testing.TB, a *bintest.Actor) []string {
 	if len(names) == 0 {
 		t.Fatalf("the root help lists no command:\n%s", root)
 	}
-	// The one that is left off the full screen, because everybody tries it as a flag.
-	if slices.Contains(names, "version") {
-		t.Errorf("the root help lists version")
+	// Two are left off the full screen: everybody tries version as a flag, and hook is written
+	// into settings and typed by nobody.
+	unlisted := []string{"hook", "version"}
+	for _, name := range unlisted {
+		if slices.Contains(names, name) {
+			t.Errorf("the root help lists %s", name)
+		}
 	}
-	return append(names, "version")
+	return append(names, unlisted...)
 }
 
 // convHelpNames reports whether a help text names a flag, as a whole word.
@@ -314,6 +318,10 @@ func convDesignTable(t *testing.T) []convDesignRow {
 	return rows
 }
 
+// convUnlisted are the commands that the root help leaves out, because its one screen is full. They
+// are held to the table like the others.
+var convUnlisted = []string{"lookback", "night", "login", "logout", "move"}
+
 // TestConvCommandsAreTheDesignTable compares what the binary offers with what the design
 // promises. DESIGN section 7: "Syntax: `bycatch <command> [arguments] [flags]`, flags
 // anywhere. Every command takes `--json` and `--help`", followed by the table of commands
@@ -329,8 +337,8 @@ func TestConvCommandsAreTheDesignTable(t *testing.T) {
 		promised = append(promised, row.command)
 	}
 	for _, name := range promised {
-		if !slices.Contains(listed, name) {
-			t.Errorf("DESIGN section 7 has a command %q that the root help does not list", name)
+		if slices.Contains(listed, name) == slices.Contains(convUnlisted, name) {
+			t.Errorf("DESIGN section 7 has a command %q: listed in the root help: %v, meant to be left out: %v", name, slices.Contains(listed, name), slices.Contains(convUnlisted, name))
 		}
 	}
 	for _, name := range listed {
@@ -341,7 +349,7 @@ func TestConvCommandsAreTheDesignTable(t *testing.T) {
 
 	// Each command's --help knows the flags its row gives it.
 	for _, row := range design {
-		if !slices.Contains(listed, row.command) {
+		if !slices.Contains(listed, row.command) && !slices.Contains(convUnlisted, row.command) {
 			continue
 		}
 		help := convHelp(t, a, row.command)
@@ -893,6 +901,7 @@ type convRow struct {
 // of its own, because a server does not end by itself and a hook never fails.
 var convElsewhere = map[string]string{
 	"setup": "TestSetupOnACleanComputer",
+	"check": "TestCheckOnACleanComputer", // it looks at the computer, which the table does not set up
 	"serve": "TestConvServeSaysWhereItListens",
 	"hook":  "TestConvHookNeverFailsAndTakesJSON",
 	// The buffer it sorts is on the caller's machine and never behind a server, so its

@@ -11,7 +11,6 @@ import (
 	"github.com/ostrenkiy/bycatch/internal/buffer"
 	"github.com/ostrenkiy/bycatch/internal/client"
 	"github.com/ostrenkiy/bycatch/internal/home"
-	"github.com/ostrenkiy/bycatch/internal/home/run"
 	"github.com/ostrenkiy/bycatch/internal/home/watch"
 	"github.com/ostrenkiy/bycatch/internal/inbox"
 	"github.com/ostrenkiy/bycatch/internal/loop"
@@ -114,6 +113,7 @@ func loopAsked(cfg *project.Config) loop.Asked {
 
 // closeBuffers releases every buffer the command opened.
 func (c *Context) closeBuffers() {
+	fmt.Fprint(c.Stderr, c.loopCopied())
 	for _, b := range c.buffers {
 		b.Close()
 	}
@@ -127,11 +127,7 @@ func (a *App) homes(r *rules.Rules) loop.Homes {
 	}
 	return func(k rules.Kind) (home.Home, error) {
 		if adapter := k.Adapter(); adapter != nil {
-			at := home.Place{Root: r.Root, Set: k.Set, OwnOnly: r.Personal}
-			if adapter.Program != nil {
-				at.Run = run.For(adapter.Program.Name)
-			}
-			return adapter.New(at), nil
+			return adapter.New(home.Place{Root: r.Root, Set: k.Set}), nil
 		}
 		return nil, api.Errorf(api.CodeInternal, "the home %s has no adapter", k.Home).
 			Hint("this is a bug in %s: report it with the command that caused it", brand.Title)
@@ -211,6 +207,9 @@ func loopFacts(e loop.Entry, limit time.Duration) []string {
 	}
 	if e.Back != "" {
 		out = append(out, "came back")
+	}
+	if n := nightFact(e); n != "" {
+		out = append(out, n)
 	}
 	if a := adviceFact(e); a != "" {
 		out = append(out, a)
@@ -299,6 +298,20 @@ func loopIndent(block, prefix string) string {
 	}
 	lines := strings.Split(strings.TrimRight(block, "\n"), "\n")
 	return prefix + strings.Join(lines, "\n"+prefix) + "\n"
+}
+
+// loopCopied says, once, where the inbox lies as it was before this command changed how it is
+// stored. It goes to stderr when the command ends, but for a hook, of which only the text is read.
+func (c *Context) loopCopied() string {
+	text := ""
+	for _, b := range c.buffers {
+		if b, ok := b.(interface{ Copied() string }); ok {
+			if at := b.Copied(); at != "" {
+				text += "this version of " + brand.Title + " stores the inbox in a new way; a copy from before is in " + readPlain(at) + "\n"
+			}
+		}
+	}
+	return text
 }
 
 // loopUnsent says that notes of this machine are not in the list, or nothing. A server that

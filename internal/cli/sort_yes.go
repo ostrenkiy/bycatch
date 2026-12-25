@@ -82,7 +82,7 @@ func sortSay(c *Context, l *loop.Loop, words []string, yes bool, by string) erro
 		if c.JSON {
 			return c.PrintJSON(res)
 		}
-		c.Printf("%s", sortResultText(res, false, false, false))
+		c.printResult(l, res, sortResultText(res, false, false, false))
 		return nil
 	}
 	var out []sortWord
@@ -106,7 +106,7 @@ func sortSay(c *Context, l *loop.Loop, words []string, yes bool, by string) erro
 	} else {
 		for _, w := range out {
 			if w.Error == nil {
-				c.Printf("%s", sortResultText(*w.Result, false, false, false))
+				c.printResult(l, *w.Result, sortResultText(*w.Result, false, false, false))
 				continue
 			}
 			c.Printf("! %s: %s\n", w.ID, readPlain(w.Error.Message))
@@ -132,14 +132,20 @@ func sortTally(c *Context, l *loop.Loop, res loop.Result) {
 }
 
 // sayYes is the pair of commands that pass a person's word on. refs are the items, or a
-// stand-in for them.
+// stand-in for them. It names what each does, because a person who is told "I'd drop it" says yes to
+// that, and --yes would file the item.
 func sayYes(refs ...string) string {
-	return brand.Cmd(append(append([]string{"sort"}, refs...), "--yes", "--by", "NAME")...) + ", or --no"
+	return brand.Cmd(append(append([]string{"sort"}, refs...), "--yes", "--by", "NAME")...) + " files, the same with --no drops"
 }
 
 // sortProposedText is the answer to a send that waits for a person's yes.
 func sortProposedText(it buffer.Item) string {
+	advice := ""
+	if loop.Advice(it.Why) == loop.AdviceDrop {
+		advice = "  you advise to drop it, so their \"yes\" to that is --no\n"
+	}
 	return "+ " + it.Ref + " is prepared and waits for a person's yes; nothing was sent\n" +
-		"  put it to them in your reply, by number and title, with where it goes\n" +
-		"  pass their word on: " + sayYes(it.Ref) + ". Several ids can stand in one command\n"
+		"  put it to them once, at the end of your reply, with all others in one list under a line **" + waitMark + " N wait for you**:\n" +
+		"  numbered, by title, why it matters and what a \"yes\" does; no owner, no kind\n" +
+		"  pass their word on: " + sayYes(it.Ref) + ". Several ids can stand in one command\n" + advice
 }

@@ -15,8 +15,8 @@ import (
 
 // designCommands is the command list of DESIGN section 7.
 var designCommands = []string{
-	"setup", "init", "prime", "add", "sort", "claim", "show", "note", "update", "done", "reopen", "cancel",
-	"ask", "answer", "ready", "groom", "health", "digest", "query", "export", "serve", "hook", "version",
+	"setup", "check", "init", "prime", "add", "sort", "claim", "show", "note", "update", "done", "reopen", "cancel",
+	"ask", "answer", "ready", "groom", "night", "lookback", "health", "digest", "query", "export", "serve", "login", "logout", "move", "hook", "version",
 }
 
 // fitsOneScreen is the help-size rule: 24 lines of 80 columns.
@@ -143,7 +143,11 @@ func TestEveryFlagAppearsInHelp(t *testing.T) {
 		t.Run(cmd.Name, func(t *testing.T) {
 			help := commandHelp(cmd)
 			var names []string
-			flagSet(cmd).VisitAll(func(f *pflag.Flag) { names = append(names, f.Name) })
+			flagSet(cmd).VisitAll(func(f *pflag.Flag) {
+				if !f.Hidden { // one that is gone and says so
+					names = append(names, f.Name)
+				}
+			})
 			sort.Strings(names)
 			for _, name := range names {
 				// --dup must not be satisfied by --dup-of, nor --label by --no-label.

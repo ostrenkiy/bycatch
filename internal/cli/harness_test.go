@@ -60,15 +60,28 @@ type testCLI struct {
 	// that no test depends on where the machine stands.
 	Zone *time.Location
 
-	// GitHub is whether gh is on PATH, and Interactive whether a person can be asked.
-	GitHub, Interactive bool
+	// OnPath is whether a program that is looked for is there, and Interactive whether a person
+	// can be asked.
+	OnPath, Interactive bool
+
+	// Started is the program on PATH; without it the one that runs is there.
+	Started func(context.Context) (path, version string, err error)
+
+	// Screen is the width of the terminal that stdout is; 0 is none.
+	Screen int
+
+	// RealClient reaches the server that the environment names.
+	RealClient bool
+
+	// Browse is the person's browser. Without one a page cannot be opened.
+	Browse func(page string) bool
 
 	// Real sends to the homes of the list and not to the fakes.
 	Real bool
 
 	// Homes are the homes a repository on the loop sends to, by the name the rules file
-	// gives the kind of home ("github-issues", "markdown"). They are always fakes: no
-	// test of this package writes a doc or starts the GitHub command-line program.
+	// gives the kind of home ("tracker", "markdown"). They are always fakes: no
+	// test of this package writes a doc or sends anything.
 	Homes map[string]*hometest.Fake
 }
 
@@ -167,7 +180,12 @@ func (x *testCLI) exec(run func(*App, context.Context) int, args []string) resul
 // app builds the invocation for one command line.
 func (x *testCLI) app(args []string, stdout, stderr io.Writer) *App {
 	host := x.Host
+	browse := x.Browse
+	if browse == nil {
+		browse = func(string) bool { return false }
+	}
 	app := &App{
+		Browse: browse,
 		Args:   args,
 		Stdin:  strings.NewReader(x.Stdin),
 		Stdout: stdout,
@@ -176,16 +194,23 @@ func (x *testCLI) app(args []string, stdout, stderr io.Writer) *App {
 		Dir:    x.Dir,
 		Clock:  clock.Fixed(x.Now),
 		Host:   &host,
+		Screen: func() int { return x.Screen },
 		Client: func(cfg *project.Config) (client.Client, error) {
 			x.Opened = append(x.Opened, cfg)
 			return x.Fake, nil
 		},
 		Homes: func(*rules.Rules) loop.Homes {
-			return func(k rules.Kind) (home.Home, error) { return x.home(k.Home), nil }
+			return func(k rules.Kind) (home.Home, error) {
+				return x.home(k.Home), nil
+			}
 		},
 		Zone:        x.zone(),
-		Has:         func(string) bool { return x.GitHub },
+		Has:         func(string) bool { return x.OnPath },
 		Interactive: func() bool { return x.Interactive },
+		Started:     x.Started,
+	}
+	if x.RealClient {
+		app.Client = nil
 	}
 	if x.Real {
 		app.Homes = nil

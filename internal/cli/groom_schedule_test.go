@@ -14,13 +14,15 @@ const nothingToDo = "nothing to do: "
 
 // scheduledShop is a project with two tasks in a file, an offer after two items, and a grooming
 // every week.
+const scheduledChange = `{"change":1,"title":"Close A","why":"It is built.","lost":"nothing"}` + "\n" + `{"undo":"Git has the old lines."}` + "\n"
+
 func scheduledShop(t *testing.T) *testCLI {
 	t.Helper()
 	x := healthOnLoop(t, rules.Choice{Kind: "task", Home: "markdown", Value: "docs/tasks.md"})
 	x.Real = true
 	offerSetting(t, x, 2)
 	healthWrite(t, x, "docs/tasks.md", "- **2026-09-02 · A**\n- **2026-09-03 · B**\n")
-	healthWrite(t, x, "g.jsonl", `{"place":"docs/tasks.md:1","title":"A","result":"over","why":"built"}`+"\n"+`{"place":"docs/tasks.md:2","title":"B","result":"stays"}`+"\n"+`{"proposal":"1. Close A: it is built.\n\n2. Keep B."}`+"\n")
+	healthWrite(t, x, "g.jsonl", `{"place":"docs/tasks.md:1","title":"A","result":"over","why":"built","change":1}`+"\n"+`{"place":"docs/tasks.md:2","title":"B","result":"stays"}`+"\n"+scheduledChange)
 	return x
 }
 
@@ -58,16 +60,18 @@ func TestScheduledGroomingFromEndToEnd(t *testing.T) {
 	}
 
 	// A list that forgot something is not put to a person.
-	healthWrite(t, x, "half.jsonl", `{"place":"docs/tasks.md:2","title":"B","result":"stays"}`+"\n"+`{"proposal":"1. Keep B."}`)
+	healthWrite(t, x, "half.jsonl", `{"place":"docs/tasks.md:2","title":"B","result":"stays"}`+"\n"+scheduledChange)
 	if r := x.run("groom", "--prepared", "half.jsonl"); r.Code != api.ExitFindings || !strings.Contains(r.Stdout, "missing from the results") {
 		t.Errorf("a list that forgot an item: exit %d\n%s", r.Code, r.Stdout)
 	}
 	if out := sortOK(t, x, "groom", "--prepared", "g.jsonl"); !strings.Contains(out, "B-1 waits for a person") {
 		t.Errorf("--prepared prints %q", out)
 	}
-	if out := sortOK(t, x, "sort", "B-1"); !strings.Contains(out, "1. Close A") || !strings.Contains(out, "it adds up: 2 results") || !strings.Contains(out, ".jsonl") {
+	if out := sortOK(t, x, "sort", "B-1"); !strings.Contains(out, "1. **Close A**") || !strings.Contains(out, "it adds up: 2 results") || !strings.Contains(out, ".jsonl") {
 		t.Errorf("the question:\n%s", out)
 	}
+	_, kept, _ := strings.Cut(sortOK(t, x, "sort", "B-1"), "The whole list: ")
+	kept, _, _ = strings.Cut(kept, "\n")
 	if after, _ := os.ReadFile(x.Dir + "/docs/tasks.md"); string(after) != string(before) {
 		t.Errorf("the run changed the tasks:\n%s", after)
 	}
@@ -79,7 +83,7 @@ func TestScheduledGroomingFromEndToEnd(t *testing.T) {
 	skips("answered, and not applied", "not settled yet")
 
 	healthWrite(t, x, "docs/tasks.md", "- **2026-09-03 · B**\n")
-	sortOK(t, x, "groom", "--count", "g.jsonl", "--applied")
+	sortOK(t, x, "groom", "--count", kept, "--applied", "--yes", "1")
 	sortOK(t, x, "sort", "B-1", "--done")
 	skips("right after a grooming", "the next is due on")
 
@@ -170,10 +174,14 @@ func TestPreparedTakesNoOtherFile(t *testing.T) {
 	} {
 		healthWrite(t, x, "f", text)
 		r := x.run("groom", "--prepared", "f")
-		if r.Code != api.ExitUsage || strings.Contains(r.Stdout+r.Stderr, "secret-words") {
+		if r.Code != api.ExitUsage && r.Code != api.ExitFindings || strings.Contains(r.Stdout+r.Stderr, "secret-words") {
 			t.Errorf("%s: exit %d\n%s%s", name, r.Code, r.Stdout, r.Stderr)
 		}
 	}
+	// A list that a scheduled run of v0.5 left can still be carried out.
+	healthWrite(t, x, "f", list+`{"proposal":"1. Close A."}`)
+	healthWrite(t, x, "docs/tasks.md", "- **2026-09-03 · B**\n")
+	sortOK(t, x, "groom", "--count", "f", "--applied")
 	if out := sortOK(t, x, "sort"); !strings.Contains(out, "0 waiting for a person") {
 		t.Errorf("something got into the inbox:\n%s", out)
 	}

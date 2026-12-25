@@ -121,6 +121,19 @@ func TestPragmasReadBack(t *testing.T) {
 	}
 }
 
+// A file whose commits have to outlast a power failure says so to SQLite, also for a Mac.
+func TestADurableFile(t *testing.T) {
+	f := lists(1)
+	f.Durable = true
+	s := openList(t, filepath.Join(t.TempDir(), "list.db"), f)
+	defer s.Close()
+	for pragma, want := range map[string]int{"synchronous": 2, "fullfsync": 1} {
+		if got := readInt(t, s, "PRAGMA "+pragma); got != want {
+			t.Errorf("PRAGMA %s = %d, want %d", pragma, got, want)
+		}
+	}
+}
+
 // The settings also hold on a connection the pool opens later, because they live in the
 // connection string and not in statements run once after Open.
 func TestPragmasOnAReplacedConnection(t *testing.T) {

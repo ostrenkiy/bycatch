@@ -36,6 +36,7 @@ type textData struct {
 	Example   string // an answer that names a tool in words
 	Details   string // what becomes of a small detail, by the rules file
 	Changes   string // which changes name an item, by the rules file
+	Behind    bool   // a comment on a change names what it left behind
 	Computer  bool   // for every repository on a computer, and not for one
 	Ask       bool   // a person is asked before items of some kind go home
 	Begin     string // markers of the AGENTS.md block
@@ -44,6 +45,7 @@ type textData struct {
 	Project string // project file
 
 	Commands []string // Codex rule file: the commands it allows
+	SortWays []string // forms of sort that need no prompt; only in files of one\'s own
 
 	Event   string // hook command: the hook subcommand and the harness it reports
 	Harness string
@@ -117,6 +119,7 @@ func dataFor(r *rules.Rules) textData {
 	d.Details, d.Changes = rules.DefaultDetails, rules.DefaultChanges
 	if r != nil {
 		d.Details, d.Changes, d.Ask = r.Details, r.Changes, len(r.AsksFirst()) > 0
+		d.Behind = r.TellsReaders()
 	}
 	return d
 }
@@ -153,14 +156,16 @@ func projectFileText(project string) string {
 }
 
 // Hook subcommands, as `hook` takes them, and the events they are registered under.
-// The stop hook belongs to the loop: it asks a session once, at the end of a turn, to
-// sort what it noted.
+// Two belong to the loop: the stop hook asks a session once, at the end of a turn, to sort
+// what it noted, and the hook on a file hands it the one old note that fits its work.
 const (
 	hookStart = "session-start"
+	hookFile  = "file"
 	hookStop  = "stop"
 	hookEnd   = "session-end"
 
 	eventStart = "SessionStart"
+	eventFile  = "PostToolUse"
 	eventStop  = "Stop"
 	eventEnd   = "SessionEnd"
 )
@@ -177,8 +182,8 @@ func hookCommand(sub string, h Harness) string {
 
 // hookData is one hook as the TOML template takes it.
 type hookData struct {
-	Event, Command, Windows string
-	Timeout                 int
+	Event, Matcher, Command, Windows string
+	Timeout                          int
 }
 
 // windowsHookCommand is hookCommand for PowerShell, in words that Windows PowerShell 5.1
@@ -194,7 +199,7 @@ func windowsHookCommand(sub string, h Harness) string {
 func inlineHooksSnippet(hooks []hookEntry) string {
 	d := baseData()
 	for _, h := range hooks {
-		d.Hooks = append(d.Hooks, hookData{Event: h.event, Command: h.command, Windows: h.windows, Timeout: h.timeout})
+		d.Hooks = append(d.Hooks, hookData{Event: h.event, Matcher: h.matcher, Command: h.command, Windows: h.windows, Timeout: h.timeout})
 	}
 	return render("codex-inline-hooks.toml.tmpl", d)
 }
@@ -229,7 +234,7 @@ func Mentions() []Mention {
 	out = append(out, textMentions(MentionAgents, AgentsBlock())...)
 	out = append(out, textMentions(MentionLoopAgents, LoopAgentsBlock())...)
 	for _, h := range allHarnesses {
-		for _, sub := range []string{hookStart, hookStop, hookEnd} {
+		for _, sub := range []string{hookStart, hookFile, hookStop, hookEnd} {
 			out = append(out, Mention{
 				Source:  MentionHooks,
 				Line:    brand.Cmd("hook", sub, "--harness", h.hookName()),

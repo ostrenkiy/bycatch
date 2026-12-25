@@ -4,6 +4,9 @@
 {{range .Commands -}}
 prefix_rule(pattern=["{{$.Name}}", "{{.}}"], decision="allow")
 {{end -}}
+{{range .SortWays -}}
+prefix_rule(pattern=["{{$.Name}}", "sort", "{{.}}"], decision="allow")
+{{end -}}
 # The rules are for the command called by its name. The line below keeps Codex from applying them as
 # well to any file named {{.Name}} that is called by a path, such as one a session wrote into the workspace.
 host_executable(name="{{.Name}}", paths=[])

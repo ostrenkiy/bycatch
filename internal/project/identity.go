@@ -36,6 +36,20 @@ const (
 	envCodexNoNetwork = "CODEX_SANDBOX_NETWORK_DISABLED"
 )
 
+// SessionOf is the harness whose session runs this command, by the name its hooks go by, and
+// the id of the session. Both are empty outside a session.
+func SessionOf(env Env) (harness, id string) {
+	if env.Get(envClaudeChild) == "1" || env.Get(envClaudeLegacy) == "1" {
+		return ActorClaudeCode, env.Get(envClaudeSession)
+	}
+	for _, name := range []string{envCodexSession, envCodexThread} {
+		if id = env.Get(name); id != "" {
+			return ActorCodex, id
+		}
+	}
+	return "", ""
+}
+
 // InCodexSandbox reports whether Codex runs this command inside its sandbox. There the
 // store cannot be written, and on Windows not even the path of the project can be read.
 func InCodexSandbox(env Env) bool {
@@ -69,6 +83,16 @@ func IsTerminal(stream any) bool {
 		return false
 	}
 	return isTerminal(f.Fd())
+}
+
+// Screen returns how many columns the terminal has that stream is, and makes sure that it
+// shows colours. It is 0 for anything that is no terminal, or one that cannot.
+func Screen(stream any) int {
+	f, ok := stream.(interface{ Fd() uintptr })
+	if !ok || !isTerminal(f.Fd()) {
+		return 0
+	}
+	return screen(f.Fd())
 }
 
 // Identity works out who is calling: the first match wins for each field separately.

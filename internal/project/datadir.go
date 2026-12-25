@@ -35,6 +35,9 @@ func StoreDir(dataDir, name string) string {
 // project.
 func StoreFile() string { return brand.Name + ".db" }
 
+// InboxFile is the name of the inbox (package buffer) in the directory of a project's store.
+const InboxFile = "buffer.db"
+
 // StorePath returns the SQLite file of one project: <data dir>/<project>/<name>.db,
 // where <name> is the product's. The core opens and creates the file; the directory
 // around it is made by whoever hands the core its data directory (the local client, the

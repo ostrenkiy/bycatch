@@ -44,6 +44,10 @@ type Computer struct {
 	// program is to be added to PATH, and PathDir that folder. Empty where there is no need.
 	Profile string
 	PathDir string
+
+	// Look only says what a run would do, and does nothing: whoever checks a setup sees what is
+	// missing or older than this program.
+	Look bool
 }
 
 // ComputerRules is the path of the rules file of a computer that is set up.
@@ -76,6 +80,7 @@ func (r ComputerResult) Skipped() []api.InitAction {
 // InstallComputer sets a computer up. It is safe to run again.
 func InstallComputer(c Computer) (ComputerResult, error) {
 	var res ComputerResult
+	bare := c.bareSettings()
 	err := c.each(false, func(r *run, at func(...string) string) {
 		if r.owns(c.DataDir) {
 			r.store = c.DataDir
@@ -104,13 +109,48 @@ func InstallComputer(c Computer) (ComputerResult, error) {
 			r.planProfile(at(c.Profile), c.PathDir)
 		}
 	}, &res)
+	if err == nil && len(bare) > 0 && !c.Look {
+		// It matters only to RemoveComputer, and to nobody who did not have such a file.
+		_ = os.WriteFile(c.barePath(), []byte(strings.Join(bare, "\n")+"\n"), 0o600)
+	}
 	return res, err
+}
+
+// settings are the files that both setups share with their owner.
+func (c Computer) settings() (out []string) {
+	if c.Claude != "" {
+		out = append(out, filepath.Join(c.Claude, "settings.json"))
+	}
+	if c.Codex != "" {
+		out = append(out, filepath.Join(c.Codex, "hooks.json"))
+	}
+	return out
+}
+
+// barePath is the list of settings files that were there before the setup and held nothing but
+// the empty object: without it they would look like files that the setup made, and be deleted.
+func (c Computer) barePath() string { return filepath.Join(c.DataDir, ".bare-settings") }
+
+func (c Computer) bareSettings() (out []string) {
+	for _, p := range c.settings() {
+		if data, err := os.ReadFile(p); err == nil && strings.Join(strings.Fields(string(data)), "") == "{}" {
+			out = append(out, p)
+		}
+	}
+	return out
 }
 
 // RemoveComputer takes out what InstallComputer puts in, for both harnesses. The notes stay.
 func RemoveComputer(c Computer) (ComputerResult, error) {
 	var res ComputerResult
+	text, _ := os.ReadFile(c.barePath())
+	bare := strings.Split(string(text), "\n")
 	err := c.each(true, func(r *run, at func(...string) string) {
+		for _, p := range c.settings() {
+			if slices.Contains(bare, p) && r.owns(p) {
+				r.bare = append(r.bare, at(p))
+			}
+		}
 		if r.owns(c.Claude) {
 			r.planRemoveOwned(at(c.Claude, "skills", brand.SkillName(), "SKILL.md"))
 			r.planRemoveSettings(at(c.Claude, "settings.json"))
@@ -129,6 +169,9 @@ func RemoveComputer(c Computer) (ComputerResult, error) {
 			r.planRemoveOwned(at(c.DataDir, brand.RulesFile()))
 		}
 	}, &res)
+	if err == nil {
+		os.Remove(c.barePath())
+	}
 	return res, err
 }
 
@@ -176,7 +219,9 @@ func (c Computer) each(removing bool, steps func(r *run, at func(...string) stri
 			r.rules, _ = rules.Parse(string(text), brand.RulesFile())
 		}
 		r.plan(func() { steps(r, at) })
-		err = r.apply()
+		if err = r.err; !c.Look {
+			err = r.apply()
+		}
 		root.Close()
 		if err != nil {
 			e := *api.AsError(err)
@@ -280,14 +325,18 @@ var excludedPath = []string{"sandbox", "excludedCommands"}
 
 func excludedCommand() string { return brand.Name + " *" }
 
-// sortRules are the forms of `sort` that send nothing anywhere. In settings of one's own they
-// need no prompt. A send does: it can put a text where others read it.
+// sortWays are the forms of `sort` that send nothing anywhere, by the flag they begin with. In
+// settings of one's own they need no prompt. A send does: it can put a text where others read it.
+// The flag comes first because a rule for how a command ends could be met by the text of a send,
+// or by a comment behind it; and one that begins with such a flag is refused when it also sends.
+var sortWays = []string{"--show", "--ask", "--done", "--drop"}
+
 func sortRules() []string {
-	return []string{
-		"Bash(" + brand.Cmd("sort") + ")",
-		"Bash(" + brand.Cmd("sort") + " * --done)",
-		"Bash(" + brand.Cmd("sort") + " * --drop)",
+	out := []string{"Bash(" + brand.Cmd("sort") + ")", "Bash(" + brand.Cmd("sort", "--help") + ")"}
+	for _, way := range sortWays {
+		out = append(out, "Bash("+brand.Cmd("sort", way)+" *)")
 	}
+	return out
 }
 
 // computerClaudeEntries is what the user's own settings of Claude Code get. The sandbox would
@@ -349,7 +398,7 @@ func belowCommand(command string) string {
 
 func computerData(r *rules.Rules) textData {
 	d := dataFor(r)
-	d.Computer = true
+	d.Computer, d.Behind = true, false // only a project says it for its changes
 	return d
 }
 
@@ -361,7 +410,7 @@ func computerAgentsBlock(r *rules.Rules) string {
 
 func computerCodexRules() string {
 	d := computerData(nil)
-	d.Commands = everydayCommands
+	d.Commands, d.SortWays = everydayCommands, append([]string{"--help"}, sortWays...)
 	return render("codex.rules.tmpl", d)
 }
 

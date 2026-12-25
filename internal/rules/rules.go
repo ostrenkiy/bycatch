@@ -22,6 +22,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -58,7 +59,8 @@ func Homes() []string {
 }
 
 // settings lists the keys that belong to one home, each with that home. A home with fewer
-// comes first, so that a kind is explained from the simple to the special.
+// comes first, so that a kind is explained from the simple to the special, and those of a home that
+// Bycatch once sent to itself come last.
 func settings() (keys []string, of map[string]string) {
 	of = map[string]string{}
 	adapters := homes.Adapters()
@@ -77,6 +79,11 @@ func settings() (keys []string, of map[string]string) {
 	}
 	if len(adapters) < 2 {
 		add(keyPlace, HomeAgent)
+	}
+	for _, h := range homes.Formers() {
+		for _, key := range h.Former.Settings {
+			add(key, h.Former.Key)
+		}
 	}
 	return keys, of
 }
@@ -116,6 +123,16 @@ const (
 // Origins lists them.
 var Origins = []string{OriginLines, OriginFacts, OriginOff}
 
+// Which entries the comment on a change names, as `left_behind` of [links] says it.
+const (
+	LeftBehindOff        = "off"        // there is no such comment
+	LeftBehindRepository = "repository" // those in the files and the tracker of the repository
+	LeftBehindAll        = "all"        // those in any tool on the web too: who reads the changes reads it as well
+)
+
+// LeftBehinds lists them.
+var LeftBehinds = []string{LeftBehindOff, LeftBehindRepository, LeftBehindAll}
+
 // Defaults for a file that leaves a setting out. A file from before `details`, `changes`
 // and `origin` goes on as it was: the preset, which a new repository starts from, says "quiet",
 // "item" and "lines".
@@ -124,6 +141,7 @@ const (
 	DefaultAskAfter = 1
 	DefaultDetails  = DetailsEntry
 	DefaultChanges  = ChangesOff
+	DefaultLeft     = LeftBehindOff
 	DefaultOrigin   = OriginOff
 )
 
@@ -139,7 +157,7 @@ var preset string
 // Preset is the rules file a repository starts from: the eight kinds with their lifetimes,
 // and with a home where that does not depend on the tools a project uses.
 func Preset() string {
-	var docs, samples strings.Builder
+	var docs strings.Builder
 	for _, a := range homes.Adapters() {
 		for i, line := range strings.Split(a.Doc, "\n") {
 			key := ""
@@ -148,22 +166,36 @@ func Preset() string {
 			}
 			fmt.Fprintf(&docs, "#   %-13s  %s\n", key, line)
 		}
-		if a.Sample != "" {
-			samples.WriteString("# " + strings.ReplaceAll(a.Sample, "\n", "\n# ") + "\n")
+	}
+	return strings.NewReplacer("{cmd}", brand.Name, "{name}", brand.Title, "{homes}", docs.String()).Replace(preset)
+}
+
+// formerHome returns the home that Bycatch once sent to itself and that key names.
+func formerHome(key string) (homes.Home, bool) {
+	for _, h := range homes.Formers() {
+		if h.Former.Key == key {
+			return h, true
 		}
 	}
-	return strings.NewReplacer("{cmd}", brand.Name, "{name}", brand.Title, "{homes}", docs.String(), "{samples}", samples.String()).Replace(preset)
+	return homes.Home{}, false
 }
 
 // Kind is one kind of item.
 type Kind struct {
-	Name     string        `json:"name"`
-	Is       string        `json:"is,omitempty"`       // what it is, in a few words
-	Home     string        `json:"home"`               // one of Homes
-	Place    string        `json:"place,omitempty"`    // agent: where such an item usually goes, in words
-	Set      home.Settings `json:"set,omitempty"`      // the settings of the home; nil when there are none
-	Needs    []string      `json:"needs,omitempty"`    // what an item of the kind has to say
-	Lifetime string        `json:"lifetime,omitempty"` // kept for later checks
+	Name  string        `json:"name"`
+	Is    string        `json:"is,omitempty"`    // what it is, in a few words
+	Home  string        `json:"home"`            // one of Homes
+	Place string        `json:"place,omitempty"` // agent: where such an item usually goes, in words
+	Set   home.Settings `json:"set,omitempty"`   // the settings of the home; nil when there are none
+
+	// Of a home that Bycatch once sent to itself (homes.Former): what an entry is to have there,
+	// how to set it, and what the marks of the entries mean.
+	With  string `json:"with,omitempty"`
+	How   string `json:"how,omitempty"`
+	Marks string `json:"marks,omitempty"`
+
+	Needs    []string `json:"needs,omitempty"`    // what an item of the kind has to say
+	Lifetime string   `json:"lifetime,omitempty"` // kept for later checks
 
 	// AskFirst says that a person says yes to an item of the kind before it goes home.
 	AskFirst bool `json:"ask_first,omitempty"`
@@ -197,6 +229,11 @@ func (k Kind) NeedsDoneWhen() bool {
 	return false
 }
 
+// TellsReaders reports whether a comment on a change says what it left behind.
+func (r *Rules) TellsReaders() bool {
+	return r.LeftBehind == LeftBehindRepository || r.LeftBehind == LeftBehindAll
+}
+
 // Rules is a rules file, read and checked.
 type Rules struct {
 	File     string        // the path of the file
@@ -205,9 +242,12 @@ type Rules struct {
 	AgeLimit time.Duration // an unsorted item older than this is flagged
 	AskAfter int           // a session is asked once it has this many items it was not asked about
 	AskTold  bool          // a session is asked once what it told the person and did not note
+	ShowFit  bool          // a session is shown the one note that fits the file it works on
 	Origin   string        // what is noted about where a leftover came from: one of Origins
 	Details  string        // what becomes of a small detail: one of Details
 	Changes  string        // which changes name an item: one of Changes
+
+	LeftBehind string // which entries the comment on a change names: one of LeftBehinds
 
 	// OfferAfter is after how many items that went home a grooming is offered; 0 for never, as
 	// in a file that does not say it.
@@ -216,6 +256,12 @@ type Rules struct {
 	// Every is how long after a grooming the next one is prepared by a scheduled run; 0 for
 	// never. The schedule itself belongs to the agent app of one person (every.go).
 	Every time.Duration
+
+	// NightItems is how many items a night shift works on at most in one night, and NightTime how
+	// long; 0 for never. The schedule belongs to the agent app here too (night.go).
+	NightItems int
+	NightTime  time.Duration
+
 	Kinds []Kind // in the order of the file
 
 	instead map[string]string
@@ -243,17 +289,23 @@ type file struct {
 		AskAfter *int   `toml:"ask_after"`
 		AskTold  bool   `toml:"ask_told"`
 		Origin   string `toml:"origin"`
+		ShowFit  bool   `toml:"show_fitting"`
 	} `toml:"buffer"`
 	Weight struct {
 		Details string `toml:"details"`
 	} `toml:"weight"`
 	Links struct {
-		Changes string `toml:"changes"`
+		Changes    string `toml:"changes"`
+		LeftBehind string `toml:"left_behind"`
 	} `toml:"links"`
 	Groom struct {
 		OfferAfter int    `toml:"offer_after"`
 		Every      string `toml:"every"`
 	} `toml:"groom"`
+	Night struct {
+		Items   int  `toml:"items"`
+		Minutes *int `toml:"minutes"`
+	} `toml:"night"`
 	// Which keys a kind can have is said by the list of homes, so they are read one by one.
 	Kinds   map[string]map[string]toml.Primitive `toml:"kinds"`
 	Instead map[string]string                    `toml:"instead"`
@@ -331,6 +383,8 @@ func LoadPersonal(dir, root string) (*Rules, error) {
 		return nil, err
 	}
 	r.Root, r.Personal = root, true
+	// Others read the changes, so the project says it in its own file, and nobody for them.
+	r.LeftBehind = LeftBehindOff
 	return r, nil
 }
 
@@ -375,15 +429,17 @@ func Parse(text, name string) (*Rules, error) {
 			}
 		}
 		sort.Strings(keys)
+		// What only a home of older files has is read and not advised.
+		takes := slices.DeleteFunc(slices.Clone(settingKeys), func(key string) bool { _, former := formerHome(homeOf[key]); return former })
 		n := len(keys)
 		if n > 5 {
 			keys = append(keys[:5], fmt.Sprintf("%d more", n-5))
 		}
 		return nil, bad(shown, "has %s it does not know: %s", plural(n, "a key", "keys"), strings.Join(keys, ", ")).
-			Hint("a kind takes is, home, %s, needs, ask_first and lifetime; [buffer] takes age_limit, ask_after, ask_told and origin; [weight] takes details; [links] takes changes; [groom] takes offer_after and every", strings.Join(settingKeys, ", "))
+			Hint("a kind takes is, home, %s, needs, ask_first and lifetime; [buffer] takes age_limit, ask_after, ask_told, origin and show_fitting; [weight] takes details; [links] takes changes and left_behind; [groom] takes offer_after and every; [night] takes items and minutes", strings.Join(takes, ", "))
 	}
 
-	r := &Rules{File: name, AgeLimit: DefaultAgeLimit, AskAfter: DefaultAskAfter, AskTold: f.Buffer.AskTold, Origin: DefaultOrigin, Details: DefaultDetails, Changes: DefaultChanges, instead: map[string]string{}}
+	r := &Rules{File: name, AgeLimit: DefaultAgeLimit, AskAfter: DefaultAskAfter, AskTold: f.Buffer.AskTold, ShowFit: f.Buffer.ShowFit, Origin: DefaultOrigin, Details: DefaultDetails, Changes: DefaultChanges, LeftBehind: DefaultLeft, instead: map[string]string{}}
 	if s := strings.TrimSpace(f.Buffer.AgeLimit); s != "" {
 		d, err := project.ParseDuration(s)
 		if err != nil || d < time.Minute {
@@ -408,6 +464,7 @@ func Parse(text, name string) (*Rules, error) {
 		{"buffer", "origin", f.Buffer.Origin, OriginLines, Origins, &r.Origin},
 		{"weight", "details", f.Weight.Details, DetailsQuiet, Details, &r.Details},
 		{"links", "changes", f.Links.Changes, ChangesItem, Changes, &r.Changes},
+		{"links", "left_behind", f.Links.LeftBehind, LeftBehindRepository, LeftBehinds, &r.LeftBehind},
 	} {
 		if !md.IsDefined(one.table, one.key) {
 			continue
@@ -431,6 +488,14 @@ func Parse(text, name string) (*Rules, error) {
 		}
 		r.Every = every
 	}
+	minutes := DefaultNightMinutes
+	if f.Night.Minutes != nil {
+		minutes = *f.Night.Minutes
+	}
+	if why := CheckNight(f.Night.Items, minutes); why != "" {
+		return nil, bad(shown, "says under [night] that %s", why).Hint("write it as items = %d and minutes = %d; items = 0 is off", MostNightItems, DefaultNightMinutes)
+	}
+	r.NightItems, r.NightTime = f.Night.Items, time.Duration(minutes)*time.Minute
 
 	// The kinds in the order of the file, which is the order they are listed in.
 	var names []string
@@ -449,6 +514,18 @@ func Parse(text, name string) (*Rules, error) {
 			Place: oneLine(k.text[keyPlace]), Lifetime: oneLine(k.text["lifetime"]), AskFirst: k.ask,
 		}
 		where := "the kind " + name
+		homeName := kind.Home
+		former, wasOurs := formerHome(kind.Home)
+		if wasOurs {
+			set := home.Settings{}
+			for _, key := range former.Former.Settings {
+				if v := oneLine(k.text[key]); v != "" {
+					set[key] = Shown(v)
+				}
+			}
+			kind.Home, kind.Place = HomeAgent, former.Place
+			kind.With, kind.How, kind.Marks = former.Former.With(set), former.Former.How(set), former.Former.Marks(set)
+		}
 		switch {
 		case kind.Home == "":
 			return nil, bad(shown, "gives %s no home", where).Hint("a home is one of %s", strings.Join(Homes(), ", "))
@@ -460,7 +537,7 @@ func Parse(text, name string) (*Rules, error) {
 			return nil, bad(shown, "says ask_first of %s, which waits for a person anyway", where).Hint("take that line out")
 		}
 		for _, key := range settingKeys {
-			if strings.TrimSpace(k.text[key]) != "" && homeOf[key] != kind.Home {
+			if strings.TrimSpace(k.text[key]) != "" && homeOf[key] != homeName {
 				return nil, bad(shown, "gives %s %s, which only the home %s takes", where, home.WithArticle(key), homeOf[key])
 			}
 		}

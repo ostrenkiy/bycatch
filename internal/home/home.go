@@ -25,7 +25,7 @@
 //     which home is the rules file's to say, not the adapter's.
 //
 // Adapters live in packages below this one. Neither this package nor an adapter starts a process
-// or opens a connection: an adapter that works through a program is handed a Runner (adapter.go).
+// or opens a connection: a tool on the network is filled by the agent, with its own tools.
 package home
 
 import (
@@ -198,6 +198,7 @@ type Told struct {
 	Active   bool      `json:"active,omitempty"`    // somebody is at it
 	Next     bool      `json:"next,omitempty"`      // a person marked it as what comes next, where the home has such a mark
 	Waits    bool      `json:"waits,omitempty"`     // part of it is for a person to decide, where the home has such a mark
+	Merge    bool      `json:"merge,omitempty"`     // no item but a change, such as a pull request, that is ready for a person's yes
 	LookOn   time.Time `json:"look_on,omitzero"`    // the day somebody looks at it again
 	Created  time.Time `json:"created,omitzero"`
 	Updated  time.Time `json:"updated,omitzero"` // zero where the home does not know
@@ -212,20 +213,16 @@ type Teller interface {
 	Tell(ctx context.Context) (items []Told, notes []string, err error)
 }
 
-// Desk is a home where changes wait for a person as well, beside the open items.
-type Desk interface {
-	Teller
-
-	// Desk returns what Tell does, and the changes that are ready for a person's yes: those that
-	// their author still works on are left out.
-	Desk(ctx context.Context) (items []Told, ready []Entry, notes []string, err error)
-}
-
 // noticedLine is a line that a home wrote from Item.Noticed.
 var noticedLine = regexp.MustCompile(`^Noticed \d{4}-\d{2}-\d{2} (?:on branch|at commit|in) `)
 
+// ownerThen is a line with an owner and more behind the name. The full stop of an initial, as in
+// "Owner: J. Smith", ends no name.
+var ownerThen = regexp.MustCompile(`^Owner: [^·]*?[^.·\s]{2}\.\s+(\S.*)$`)
+
 // Tail reads the last lines that a home writes under an item, such as
 // "Owner: ana · sorted 2026-12-24 · kind: task", and returns the text without them and the kind.
+// A person may go on after the name: "Owner: ana. It is due on Monday." What follows is text.
 func Tail(text string) (rest, kind string) {
 	lines := strings.Split(strings.ReplaceAll(text, "\r\n", "\n"), "\n")
 	var keep []string
@@ -240,6 +237,8 @@ func Tail(text string) (rest, kind string) {
 		}
 		if _, k, ok := strings.Cut(t, " · kind: "); ok {
 			kind, _, _ = strings.Cut(k, " ")
+		} else if m := ownerThen.FindStringSubmatch(t); m != nil {
+			keep = append(keep, m[1])
 		}
 	}
 	return strings.TrimSpace(strings.Join(keep, "\n")), kind

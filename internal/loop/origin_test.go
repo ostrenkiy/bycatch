@@ -7,7 +7,7 @@ import (
 
 	"github.com/ostrenkiy/bycatch/internal/api"
 	"github.com/ostrenkiy/bycatch/internal/buffer"
-	"github.com/ostrenkiy/bycatch/internal/home/github"
+	"github.com/ostrenkiy/bycatch/internal/rules/rulestest"
 )
 
 const formTip = "1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d"
@@ -21,6 +21,7 @@ func TestNoticedAndFrom(t *testing.T) {
 		noticed, from string
 	}{
 		{"nothing is known", buffer.Origin{}, "", ""},
+		{"only an earlier day", buffer.Origin{At: time.Date(2026, 12, 3, 12, 0, 0, 0, time.UTC), Session: "s"}, "Noticed 2026-12-03", ""},
 		{"only lines", buffer.Origin{Lines: "asked: x"}, "", ""},
 		{"all", buffer.Origin{Branch: "fix/login", Commit: formTip, Files: "a/form.go:4", Lines: "asked: x"},
 			"Noticed 2026-12-21 on branch `fix/login` (1a2b3c4), in `a/form.go:4`", "fix/login, 21 Dec"},
@@ -63,7 +64,7 @@ func TestWhereItWasNoticedGoesHome(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if sent := w.homes[github.Adapter.Key].Sent(); len(sent) != 1 || sent[0].Noticed != want || strings.Contains(sent[0].Why, "confidence") {
+	if sent := w.homes[rulestest.Tracker.Key].Sent(); len(sent) != 1 || sent[0].Noticed != want || strings.Contains(sent[0].Why, "confidence") {
 		t.Errorf("its home got %+v", sent)
 	}
 	if o := r.Item.Origin; o.Branch != "fix/login" || o.Files != "a/form.go:4" || o.Lines != "" {

@@ -28,7 +28,8 @@ func init() {
 		Help:    healthHelp,
 		Flags: func(f *pflag.FlagSet) {
 			f.String("store", "", "")
-			f.Bool("online", false, "")
+			f.Bool("online", false, "") // up to v0.5.1; a schedule may still name it
+			f.MarkHidden("online")
 			f.String("from", "", "")
 			f.String("as-of", "", "")
 			f.Int("limit", 0, "")
@@ -38,8 +39,8 @@ func init() {
 	})
 }
 
-const healthHelp = `usage: {cmd} health [DIR] [--online] [--from FILE] [--store NAME]
-                [--as-of DATE] [--limit N] [--explain]
+const healthHelp = `usage: {cmd} health [DIR] [--from FILE] [--store NAME] [--as-of DATE]
+                [--limit N] [--explain]
 
 A linter for backlogs that coding agents write to. Changes nothing, and prints a
 score from 0 to 100 with the findings that matter most: likely duplicates, no
@@ -48,18 +49,17 @@ at the top priority. They are likely, not certain.
 Reads the tasks where {rules} says they are, else the Backlog.md
 folder, Beads export or {name} store in DIR (default: here) or above it.
 
-  --online       ask a tracker that {name} can read. Without it nothing goes
-                 over the network, and a tracker gets no score
-  --from FILE    check a list that you bring from any other tool, or - for
-                 stdin: a line of JSON for each open item with place, title,
-                 text, done_when, active, created and updated
+  --from FILE    check a list that you bring from a tracker or any other tool,
+                 or - for stdin: a line of JSON for each open item with place,
+                 title, text, done_when, active, created, updated and type.
+                 One of the type "idea" is not asked when it is done
   --store NAME   backlog.md, beads or {cmd}, when a repository has several
   --as-of DATE   count ages to this day (YYYY-MM-DD) instead of today
   --limit N      show the N most important findings (default 5)
   --explain      print the score formula and the rules, and read nothing
 
 examples:
-  {cmd} health --online
+  {cmd} health --from open-issues.jsonl
 `
 
 // healthAdapters are the stores the check can read, in the order they are looked for.
@@ -84,6 +84,10 @@ func runHealth(c *Context) error {
 		return err
 	}
 
+	if c.Bool("online") {
+		return usagef("--online is gone: %s no longer reads a tracker itself", brand.Title).
+			Hint("%s checks a list that you bring with your own tools; %s shows its form", brand.Cmd("health", "--from", "FILE"), brand.Cmd("health", "--help"))
+	}
 	if c.Bool("explain") {
 		if c.JSON {
 			return c.PrintJSON(health.Formula())

@@ -23,12 +23,16 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/netip"
 	"runtime/debug"
+	"strconv"
 	"strings"
 
 	"github.com/ostrenkiy/bycatch/internal/api"
 	"github.com/ostrenkiy/bycatch/internal/brand"
+	"github.com/ostrenkiy/bycatch/internal/clock"
 	"github.com/ostrenkiy/bycatch/internal/inbox"
+	"github.com/ostrenkiy/bycatch/internal/limit"
 	"github.com/ostrenkiy/bycatch/internal/project"
 )
 
@@ -69,6 +73,29 @@ type Options struct {
 
 	// Updates answers /update. nil is a server that nobody can ask for an update.
 	Updates *Updates
+
+	// Accounts takes the place of the tokens, the keys and the Inbox above: every request
+	// finds the inbox of its own key there. Such a server has no tracker.
+	Accounts Accounts
+
+	// More are further addresses with a check of their own of who calls, such as the connector for
+	// chat apps.
+	More map[string]http.Handler
+
+	Clock clock.Clock // for the limits; nil is the system's
+}
+
+// EndPath is where a computer gives its own key back.
+const EndPath = "/v1/end-key"
+
+// Accounts finds what a request may use on a server for several people.
+type Accounts interface {
+	// Open checks the key of a request and returns it with the inboxes it opens. done is
+	// called when the request is over.
+	Open(r *http.Request) (key Key, box Inbox, done func(), err error)
+
+	// End takes back the key that a request carries (EndPath).
+	End(r *http.Request) error
 }
 
 // Inbox is a second Dispatcher, which says which operations are its own. *inbox.Hub
@@ -104,27 +131,42 @@ type handler struct {
 	logf  func(format string, args ...any)
 	query bool // the query operation runs (Options.AllowQuery)
 	inbox Inbox
+
+	accounts Accounts
+	limits   *limit.Limiter // of a server with keys; nil where Accounts count for themselves
 }
 
-// NewHandler returns the HTTP handler for d.
+// NewHandler returns the HTTP handler for d, which is not used where there are Accounts.
 func NewHandler(d Dispatcher, opts Options) (http.Handler, error) {
-	keys, err := newKeySet(opts.Tokens, opts.Keys)
-	if err != nil {
-		return nil, err
+	var keys keySet
+	if opts.Accounts == nil {
+		var err error
+		if keys, err = newKeySet(opts.Tokens, opts.Keys); err != nil {
+			return nil, err
+		}
 	}
-	h := &handler{d: d, keys: keys, ops: map[string]bool{}, logf: opts.Logf, query: opts.AllowQuery, inbox: opts.Inbox}
+	h := &handler{accounts: opts.Accounts, d: d, keys: keys, ops: map[string]bool{}, logf: opts.Logf, query: opts.AllowQuery, inbox: opts.Inbox}
 	if h.logf == nil {
 		h.logf = func(string, ...any) {}
 	}
 	for _, op := range api.Ops {
 		h.ops[op] = true
 	}
+	if opts.Accounts == nil {
+		h.limits = limit.New(opts.Clock)
+	}
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("/healthz", h.healthz)
 	mux.HandleFunc("/v1/{project}/{op}", h.operation)
+	if opts.Accounts != nil {
+		mux.HandleFunc("POST "+EndPath, h.endKey)
+	}
+	for at, more := range opts.More {
+		mux.Handle(at, more)
+	}
 	if opts.Updates != nil {
-		mux.HandleFunc("/update", opts.Updates.handler(h.logf))
+		mux.HandleFunc("/update", opts.Updates.handler(h.logf, h.refuseKey))
 	}
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, api.Errorf(api.CodeNotFound, "nothing is served at %s", r.URL.Path).
@@ -142,7 +184,47 @@ func NewHandler(d Dispatcher, opts Options) (http.Handler, error) {
 	if opts.Loopback {
 		next = loopbackOnly(next)
 	}
-	return h.recovering(next), nil
+	return h.recovering(h.limited(next)), nil
+}
+
+// address is where a request comes from, as the limits count it. ok is false where that says
+// nothing: a program on this machine, or a proxy that does not say who calls. There one caller would
+// use up what everybody has.
+func (h *handler) address(r *http.Request) (ip netip.Addr, ok bool) {
+	ip = limit.Caller(r)
+	return ip, h.limits != nil && ip.IsValid() && !ip.IsLoopback()
+}
+
+// limited refuses an address that asks without end, before anything is read for it. Accounts count
+// for each account instead, because the cloud sessions of many people share addresses.
+func (h *handler) limited(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if ip, ok := h.address(r); ok && !h.limits.Hit(limit.Requests, limit.Network(ip)) {
+			h.tooMany(w, ip, limit.Requests, "too many requests came from this address")
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+// refuseKey answers a request without a key that opens something. Wrong ones are counted after
+// the look at the key, so somebody who shares the address and has the right one works on.
+func (h *handler) refuseKey(w http.ResponseWriter, r *http.Request, e *api.Error) {
+	if ip, ok := h.address(r); ok && !h.limits.Hit(limit.WrongKey, limit.Network(ip)) {
+		h.tooMany(w, ip, limit.WrongKey, "too many wrong keys came from this address")
+		return
+	}
+	w.Header().Set("WWW-Authenticate", "Bearer")
+	writeError(w, http.StatusUnauthorized, e)
+}
+
+func (h *handler) tooMany(w http.ResponseWriter, ip netip.Addr, r limit.Rule, what string) {
+	// Once in each window, or the log would be flooded in place of the server.
+	if h.limits.Hit(limit.Rule{Name: "said " + r.Name, Max: 1, Per: r.Per}, limit.Network(ip)) {
+		h.logf("%s, %s: refused for up to %s", what, limit.Rough(ip), r.Per)
+	}
+	w.Header().Set("Retry-After", strconv.Itoa(int(r.Per.Seconds())))
+	writeError(w, http.StatusTooManyRequests, api.Errorf(api.CodeUnavailable, "%s", what).Hint("wait ten minutes"))
 }
 
 // recovering turns a panic below it into a 500 with the usual error body, so one bad
@@ -244,12 +326,16 @@ func (h *handler) healthz(w http.ResponseWriter, r *http.Request) {
 func (h *handler) operation(w http.ResponseWriter, r *http.Request) {
 	// The token comes first: without one a caller learns nothing, not even which
 	// projects or operations exist.
-	key, e := h.authorize(r)
+	key, box, done, e := h.authorize(r)
 	if e != nil {
-		w.Header().Set("WWW-Authenticate", "Bearer")
-		writeError(w, http.StatusUnauthorized, e)
+		if e.Code != api.CodeUnauthorized {
+			writeError(w, StatusFor(e.Code), e)
+			return
+		}
+		h.refuseKey(w, r, e)
 		return
 	}
+	defer done()
 	if r.Method != http.MethodPost {
 		w.Header().Set("Allow", "POST")
 		writeError(w, http.StatusMethodNotAllowed, api.Errorf(api.CodeUsage, "%s is not allowed here", r.Method).
@@ -278,9 +364,13 @@ func (h *handler) operation(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	d := h.d
-	if h.inbox != nil && h.inbox.Has(op) {
-		d = h.inbox
-	} else if h.inbox == nil && inbox.Is(op) {
+	if box != nil && box.Has(op) {
+		d = box
+	} else if h.accounts != nil && h.ops[op] {
+		writeError(w, StatusFor(api.CodeRefused), api.Errorf(api.CodeRefused, "this server keeps the inbox of leftovers and has no tracker").
+			Hint("use the tracker with %s unset", brand.Env("SERVER")))
+		return
+	} else if box == nil && inbox.Is(op) {
 		writeError(w, StatusFor(api.CodeRefused), api.Errorf(api.CodeRefused, "this server does not share the inbox of leftovers").
 			Hint("whoever runs the server can turn that on: %s", brand.Cmd("serve", "--inbox")))
 		return
@@ -338,20 +428,51 @@ func (h *handler) operation(w http.ResponseWriter, r *http.Request) {
 	w.Write([]byte("}\n"))
 }
 
-// authorize checks the bearer token and returns the key it is.
-func (h *handler) authorize(r *http.Request) (*Key, *api.Error) {
+// authorize checks the bearer token and returns the key it is, and the inbox it opens.
+func (h *handler) authorize(r *http.Request) (*Key, Inbox, func(), *api.Error) {
+	if h.accounts != nil {
+		key, box, done, err := h.accounts.Open(r)
+		if err != nil {
+			return nil, nil, nil, h.keyError(err)
+		}
+		return &key, box, done, nil
+	}
 	scheme, token, ok := strings.Cut(strings.TrimSpace(r.Header.Get("Authorization")), " ")
 	token = strings.TrimSpace(token)
 	if !ok || !strings.EqualFold(scheme, "Bearer") || token == "" {
-		return nil, api.Errorf(api.CodeUnauthorized, "the request carries no bearer token").
+		return nil, nil, nil, api.Errorf(api.CodeUnauthorized, "the request carries no bearer token").
 			Hint("send the header Authorization: Bearer TOKEN, with a token this server was started with")
 	}
 	key := h.keys.match(token)
 	if key == nil {
-		return nil, api.Errorf(api.CodeUnauthorized, "the bearer token is not one this server accepts").
+		return nil, nil, nil, api.Errorf(api.CodeUnauthorized, "the bearer token is not one this server accepts").
 			Hint("use a token this server was started with (%s, or its token file)", project.EnvServeTokens)
 	}
-	return key, nil
+	return key, h.inbox, func() {}, nil
+}
+
+// keyError is what a caller is told about an error of Accounts.
+func (h *handler) keyError(err error) *api.Error {
+	e := api.AsError(err)
+	if e.Code == api.CodeInternal {
+		h.logf("a key could not be checked: %s", e.Message)
+		e = api.Errorf(api.CodeInternal, "the server could not check the key").Hint("run the command again; if it fails again, tell whoever runs the server")
+	}
+	return e
+}
+
+func (h *handler) endKey(w http.ResponseWriter, r *http.Request) {
+	if err := h.accounts.End(r); err != nil {
+		e := h.keyError(err)
+		status := StatusFor(e.Code)
+		if e.Code == api.CodeUnauthorized {
+			status = http.StatusUnauthorized
+		}
+		writeError(w, status, e)
+		return
+	}
+	setJSONHeaders(w)
+	io.WriteString(w, `{"result":true}`+"\n")
 }
 
 // decodeRequest reads the envelope and checks what the core would otherwise trust:

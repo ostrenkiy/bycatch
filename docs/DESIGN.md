@@ -22,14 +22,19 @@ internal/rank/eval  the duplicate eval: fixtures, the pair protocol and the repl
 internal/core     the operations and the eight rules; Hub.Dispatch(ctx, project, op, meta, args)
 internal/client   Client interface; Local (in-process core) and HTTP implementations
 internal/server   `bycatch serve`: bearer auth, routing to Hub.Dispatch
+internal/limit    how often an address or an account may ask, for both servers; nothing is kept on the disk
+internal/account  who may use a server with several people: accounts, invitations, keys, one SQLite file;
+                  web below it is the sign-in, the account page, and OAuth for chat apps
+internal/connector  the three tools of a chat app over MCP, at /mcp of that server (section 8)
+internal/service  `bycatch serve --accounts`: a space of inboxes for each account, its limits, the trial of an update
 internal/project  .bycatch.toml discovery, configuration and environment, data directory, identity,
                   the record of attached repositories
 internal/setup    `bycatch init` / `--remove`: embedded skills, hooks and AGENTS.md templates
 internal/buffer   the loop: the buffer contract and its SQLite file (section 11)
 internal/inbox    the buffer contract over a connection: a server's side and a client's (section 8)
 internal/rules    the loop: reads the rules file, holds the preset of kinds
-internal/home     the loop: the contract for homes; markdown and github below it are the adapters,
-                  and run starts the programs that adapters work through
+internal/home     the loop: the contract for homes; markdown below it is the adapter, and run
+                  starts the browser for a sign-in and another copy of Bycatch for its version
 internal/loop     the loop: what happens to a leftover, behind the command line
 internal/homes    the loop: the one list of homes, with what each offers and its adapter
 internal/advise   the loop: what a kind needs, what a project uses, and the advice of `init`
@@ -57,21 +62,22 @@ or the wall clock directly.
 Dependency rules (tests enforce each):
 
 - No package of this module among `api`, `store`, `rank`, `core`, `seed`, `setup`, `project`,
-  `health`, `buffer`, `rules`, `loop`, `advise`, `homes`, `home`, `home/markdown` and
-  `home/github` imports `net`, `net/http` or `os/exec`, and `net/http` is in none of their
+  `health`, `account`, `buffer`, `rules`, `loop`, `picture`, `advise`, `homes`, `home` and
+  `home/markdown` imports `net`, `net/http` or `os/exec`, and `net/http` is in none of their
   import closures. The SQLite driver links `net` and `os/exec` into `store` (and so into what
-  uses it) through its C runtime; that is the driver's own code. Only `server`, `client` (HTTP)
+  uses it) through its C runtime; that is the driver's own code. Only `server`, `service`, `account/web`, `connector`, `limit`, `client` (HTTP)
   and the digest push in `cli` touch the network. One package of the binary starts a process,
-  `home/run`, and only `cli` imports it. It hands an adapter a runner for the one program that
-  its entry in the list declares (`gh`). Outside the binary `bintest` and the corpus runner
+  `home/run`, and only `cli` imports it: it opens the browser when a person signs in to a
+  server, and `check` asks another installed copy of Bycatch for its version. No adapter gets a
+  program or the network. Outside the binary `bintest` and the corpus runner
   start processes.
 - `core` imports `api`, `store`, `rank`, `clock`, `brand`. `cli` imports `api`, `client`,
-  `project`, `setup`, `server` (for `serve`), `clock`, `brand`, and for the loop and the health
-  check `loop`, `buffer`, `rules`, `homes`, `advise`, `home` with `run` and `watch`, and `health`; it never imports `core`
+  `project`, `setup`, `server` and `service` (for `serve`), `clock`, `brand`, and for the loop and the health
+  check `loop`, `buffer`, `rules`, `homes`, `advise`, `home` with `run` and `watch`, `picture`, and `health`; it never imports `core`
   or `store`: the local client owns those, and gives `version` the schema version.
 - Third-party modules: `modernc.org/sqlite` (driver), `github.com/spf13/pflag` (flags after
-  positional arguments), `github.com/BurntSushi/toml` (`.bycatch.toml`, read by `project` under a
-  4 KiB cap, and `.bycatch.rules.toml`, read by `rules` under one of 8 KiB), and `golang.org/x/sys`
+  positional arguments), `golang.org/x/image` (shapes and letters of `picture`), `github.com/BurntSushi/toml` (`.bycatch.toml`, read by `project` under a
+  4 KiB cap, and `.bycatch.rules.toml`, read by `rules` under one of 8 KiB, and the settings of `service`), and `golang.org/x/sys`
   (terminal detection). `setup` reads TOML with a linear reader of its own and uses the
   library only in its tests, because the library's cost grows faster than the input on hostile
   files. Nothing else without a line in `DECISIONS.md`.
@@ -135,7 +141,9 @@ common directory, so that all worktrees of a repository are one, or the project 
 directory outside git. The identity is read from the file system, never by running git; a
 worktree's `.git` file is followed only if the git directory it names lies directly in
 `<common>/worktrees/` of the common directory its `commondir` names (judged by real paths)
-and its `gitdir` file points back.
+and its `gitdir` file points back. A repository that a person put there is also in `let-in`
+beside it. A first command puts its own there without a word: that counts for a store on this computer, and not for an
+inbox on a server. Versions up to v0.5.1 kept no difference, so what they let in is asked about once.
 
 A path does not say which repository is there, so attaching also marks the repository: a
 random id in the file `bycatch-id` of its git common directory, which no clone brings along. The
@@ -191,6 +199,10 @@ every session, so it says who the person is and not which repository may use the
   `origin` in its git configuration, and every address of that remote has to be on the list. Addresses are
   compared as host and path, whichever way the repository was cloned; one that could be read in two ways
   matches nothing. `HOST/OWNER/*` stands for everything below that owner, and a whole host cannot be listed.
+  The address comes from `.git/config`, which an archive can bring along made up, so the list is for a machine
+  whose repositories its owner chose, and not for a person's own computer.
+  `ADDRESS=PROJECT` ties it to one project, since the name in the project file can be changed by whoever proposes a change to
+  the repository; without it a listed repository may use any project that the key opens.
   The list says nothing about a local store.
 - Neither the record nor the list is believed while the data directory lies inside a git repository, a home
   directory kept in git excepted. Which directory that is, the system says and not `HOME`.
@@ -204,7 +216,7 @@ needed there.
 
 **Connection.**
 
-- `busy_timeout` 10 s, `foreign_keys` on, `synchronous` NORMAL, one connection per process,
+- `busy_timeout` 10 s, `foreign_keys` on, `synchronous` NORMAL (FULL for the buffer, below), one connection per process,
   write transactions begin IMMEDIATE (`_txlock=immediate`). The connection string is a
   `file:` URI, so a data directory with spaces or unusual characters works.
 - `Open` first reads the schema version and the table list in one read snapshot and refuses
@@ -214,6 +226,14 @@ needed there.
   not cover that pragma), and fail if the mode still is not `wal`.
 - Schema creation and migration run inside one immediate transaction keyed on
   `PRAGMA user_version`, so twenty processes opening a fresh store at once converge.
+- **The buffer outlasts a power failure.** In WAL mode NORMAL can lose the last answers when the power goes, so
+  `buffer.db` has `synchronous` FULL and, for macOS, `fullfsync`: `add` answers when the note is on the disk. A
+  note that waits for the server is synced before it gets its name.
+- **A buffer is copied before a step changes its format.** `VACUUM INTO` writes the copy while the transaction of the
+  migration holds the write lock, so the copy has exactly what the steps start from. It is opened again, has to pass
+  `integrity_check` and to have the same version and the same number of rows in each table, and is synced. It lies in
+  `<data dir>/<project>/copies/buffer-format-<version>-<UTC time>.db`; the newest three stay. No copy, no migration. A
+  person hears of it once: on stderr after a command, or at the start of a session. It is there on a server too.
 - No planner statistics, ever: no `PRAGMA optimize`, no `ANALYZE`, and `Open` drops
   `sqlite_stat1` to `sqlite_stat4` when a file has them, then reconnects. Statistics taken
   from a one-task store gave stale plans that made `add` take seconds. Every hot statement
@@ -236,9 +256,21 @@ result is `unavailable` and nothing is written.
 
 **Server.** When `BYCATCH_SERVER` is set in the environment, the CLI uses the HTTP client with
 the bearer token from `BYCATCH_TOKEN` (blank space around it is dropped). Otherwise it uses the
-local client. Both come from the environment only: the project file is committed and may
-come from a repository the user does not control, so it can name the backlog but never
-where requests and credentials go. The claim TTL is resolved by the client (`--ttl`,
+local client, unless this computer is connected to an account. Never does the project file say
+it: it is committed and may come from a repository the user does not control, so it can name the backlog but
+never where requests and credentials go.
+
+`bycatch login ADDRESS` connects a computer to an account on a server for several people: the program listens
+on 127.0.0.1, the person says yes in the browser, and the key arrives without being shown
+(`internal/client/connect.go`). The connection is `<data dir>/.login.json`, which only the user can read: the
+server, the key and the address of the account are one thing there, so no setting can send the key elsewhere.
+It holds where `BYCATCH_SERVER` is not set at all (set to nothing, it switches the connection off), and only
+for a repository with a rules file: the tracker stays on the computer. Like the list of trusted repositories
+it is not believed in a data directory inside a repository. A connection that cannot be read is an error,
+never the local inbox. `bycatch logout` has the server take the key back, and so does a new `login` with the
+key before it.
+
+The claim TTL is resolved by the client (`--ttl`,
 `BYCATCH_CLAIM_TTL`, `claim_ttl`, else 8 h; at least one second, whole seconds) and sent with
 the claim.
 
@@ -697,10 +729,11 @@ also accepted before it. Every command takes `--json` and `--help`. List command
 | Command | Arguments and flags |
 | --- | --- |
 | `setup` | `[--home KIND=HOME]… [--tasks HOME] [--decisions HOME] [--ask-first KINDS] [--only claude\|codex] [--no-allow] [--here [--apart]] [--trust ADDRESS]… [--remove [--keep-program]]` |
+| `check` | `[--report]` |
 | `init` | `[--project NAME] [--only claude\|codex\|project] [--no-allow] [--join] [--loop] [--tracker] [--home KIND=HOME]… [--tasks HOME] [--decisions HOME] [--ask-first KINDS] [--remove]` |
-| `prime` | `[--limit N] [--max-tokens N] [--overview [--from -]]` |
-| `add` | `TITLE [--why TEXT] [--done-when TEXT]… [--priority 0-3] [--parent T] [--blocks T]… [--blocked-by T]… [--label L]… [--path P]… [--keyword K]… [--for PERSON] [--while T] [--new] [--dup-of T] [--related T]… [--kind K]` |
-| `sort` | `[B] [--done \| --drop \| --send \| --under PLACE \| --placed PATH [--detail] \| --answer TEXT \| --undo] [--dropped] [--kind K] [--owner NAME] [--to DOC] [--part-of PLACE] [--done-when TEXT] [--date DAY]` |
+| `prime` | `[--limit N] [--max-tokens N] [--overview [--from -]] [--mine [--told]] [--caught [--since DURATION]]` |
+| `add` | `TITLE [--why TEXT] [--done-when TEXT]… [--priority 0-3] [--parent T] [--blocks T]… [--blocked-by T]… [--label L]… [--path P]… [--keyword K]… [--for PERSON] [--while T] [--new] [--dup-of T] [--related T]… [--kind K] [--noticed DAY [--session ID]]` |
+| `sort` | `[B...] [--show \| --done \| --drop \| --send \| --under PLACE \| --placed PATH [--detail] \| --answer TEXT \| --undo] [--dropped] [--kind K] [--owner NAME] [--to DOC] [--part-of PLACE] [--done-when TEXT] [--date DAY]` |
 | `claim` | `T \| --next [--label L]… [--ttl DURATION] [--self-check] [--max-tokens N]` |
 | `show` | `ID [--max-tokens N] [--notes N\|all]` |
 | `note` | `[T] TEXT [--progress \| --handoff \| --decision \| --problem \| --lesson decision\|gotcha\|howto] [--keyword K]… [--label L]… [--path P]… [--supersedes L]` |
@@ -711,18 +744,23 @@ also accepted before it. Every command takes `--json` and `--help`. List command
 | `ask` | `[T] TEXT [--problem \| --approval] [--general]` |
 | `answer` | `Q TEXT [--for PERSON] [--withdraw]` |
 | `ready` | `[--limit N] [--label L]…` |
-| `groom` | `[--list [--only KINDS]] [--count FILE] [--applied] [--later] [--every PERIOD] [--scheduled] [--prepared FILE] [--limit N] [--check]` |
-| `health` | `[DIR] [--online] [--from FILE] [--store NAME] [--as-of DATE] [--limit N] [--explain]` |
-| `digest` | `[--since DURATION] [--limit N] [--push]` |
+| `groom` | `[--list [--only KINDS]] [--ask FILE [--show N]] [--count FILE [--yes N,N]] [--applied] [--later] [--every PERIOD] [--scheduled] [--prepared FILE] [--limit N] [--check]` |
+| `night` | `[B… [--owner NAME] [--done-when TEXT] [--not]] [--on [--items N] [--minutes N]] [--off] [--next] [--draft PLACE B] [--failed WHY B]` |
+| `lookback` | `[PROJECT [--part N] [--until TIME]] [--days N] [--all]` |
+| `health` | `[DIR] [--from FILE] [--store NAME] [--as-of DATE] [--limit N] [--explain]` |
+| `digest` | `[--since DURATION] [--limit N] [--push]`; on the loop `[--since DURATION] [--picture FILE [--caption TEXT]]` |
 | `query` | `SQL [--limit N]` |
 | `export` | (no arguments) |
 | `serve` | `[--addr HOST:PORT] [--token-file FILE] [--data DIR] [--allow-query]` |
+| `login` | `[ADDRESS] [--name NAME] [--no-browser]` |
+| `logout` | (no arguments) |
+| `move` | `[PROJECT]… [--from PLACE] [--to PLACE] [--yes]` |
 | `hook` | `session-start \| stop \| session-end --harness NAME` (hook JSON on stdin) |
 | `version` | |
 
 `sort`, `add --kind`, `init --loop` and `hook stop` belong to the loop (section 11). Where the
 repository is on it, `add` notes a leftover and files no task. Without the rules file every
-command does what sections 2 to 10 say. `health` is described in `docs/tracker.md`, "Backlog
+command does what sections 2 to 10 say. `check` says whether the setup, the inbox and the homes work. `health` is described in `docs/tracker.md`, "Backlog
 health check".
 
 Durations accept Go syntax plus `d` for days (`36h`, `3d`). `--because` and `--reason` are
@@ -913,11 +951,11 @@ an error is reported as not coming from a Bycatch server. An unreachable server 
   reverse proxy in front of a loopback server must therefore send the `Host` of the address
   it forwards to; the refusal's hints say so.
 - **The inbox of leftovers** (section 11) is shared only by `bycatch serve --inbox`, from the same data
-  directory: one operation for each call of the buffer contract, `inbox_add` to `inbox_ends`
+  directory: one operation for each call of the buffer contract, `inbox_add` to `inbox_put`
   (`internal/inbox`). Without the flag they are `refused`. An error of the contract, such as "sorted before", is
   a 200 with a `problem` and the item, so nothing of it is lost on the way. An argument that the
   server does not know is refused, because an old server must not pass over a newer guard. Texts
-  and times are bounded, and a reservation to an hour. Only `inbox_add` makes a directory. The
+  and times are bounded, and a reservation to an hour. Only `inbox_add` and `inbox_put` make a directory. The
   client asks once more when the answer to a note, a reservation or a sort was lost. The server
   sends no item home, and does not check who may settle a question: that is the loop's, on the
   caller's side.
@@ -929,11 +967,22 @@ an error is reported as not coming from a Bycatch server. An unreachable server 
   is there or not. A token alone has no name and opens everything. The same token twice is an error
   where one of the two has a name. In the variable either all keys have a name or none: a comma in
   place of a blank between two projects would otherwise make a key of the second.
+- **`bycatch serve --accounts FILE` is a server for several people** ([service.md](service.md)). It takes no
+  tokens of its own: `server.Accounts` finds the key of a request in `accounts.db` and hands back the inboxes
+  of its space, `DATA/SPACE/PROJECT/buffer.db`, so a request has no way to name another space. The tracker's
+  operations are `refused`. The pages for people are at a second address, which takes the cookie of a browser and no
+  key; the first takes keys and no cookie. A space that nobody used for five minutes is closed.
+- **A chat app reaches the same inboxes at `/mcp`** of the first address, with a token that opens nothing else.
+  `connector` speaks MCP, in JSON and without state, and has three tools: `show_net`, `note_idea` and `answer_note`. It goes
+  through the buffer contract, so limits and names of keys hold ("the app Claude"). A note's id there holds a fingerprint of
+  what was shown, and an answer to an older text is a `conflict`. The app signs in at the second address
+  ([why so](decisions/2026-12-25-an-app-gets-three-things-and-a-yes-to-what-was-shown.md)).
 - Identity in `meta` is self-declared, as in local mode. In the inbox the server writes the name of the key
   on each note and on each answer (`by`, `answer_by`), whatever the sender says, and `bycatch sort ID` shows
   it. The tracker's events carry only what the sender says. The server keeps no record of attached
   repositories: the machine that sends does (section 2).
-- The client sends the token only to the server named by `BYCATCH_SERVER`, and refuses to send
+- The client sends the token only to the server named by `BYCATCH_SERVER`, and the key of a `login` only to the server it
+  came from, and refuses to send
   it over plain `http://` unless the host is a loopback address (`localhost` in any case,
   `127.0.0.0/8`, `::1`, decided without a lookup): a remote server is reached through
   `https://` (a reverse proxy) or through a tunnel to localhost. The refusal is a `usage`
@@ -1029,7 +1078,7 @@ The table is for a repository that is not on the loop; section 11 says what diff
 | `.claude/skills/bycatch/SKILL.md` | the skill | whole file owned by Bycatch |
 | `.claude/settings.json` | merged: `SessionStart` and `SessionEnd` command hooks; `permissions.allow` gets the everyday-command rules; `sandbox.filesystem.allowWrite` gets this project's store directory (its macOS and its Linux path) | other keys untouched; our entries recognised by their text; `--no-allow` skips the last two |
 | `.agents/skills/bycatch/SKILL.md` | the same skill text | whole file owned by Bycatch |
-| `.codex/hooks.json` | merged: the same two hooks (SessionEnd `timeout` 3), on the loop three, each with a `commandWindows`; nothing added at top level | foreign content untouched; skipped, with a printed snippet, when `.codex/config.toml` has inline `[hooks]` |
+| `.codex/hooks.json` | merged: the same two hooks (SessionEnd `timeout` 3), on the loop four, each with a `commandWindows`; nothing added at top level | foreign content untouched; skipped, with a printed snippet, when `.codex/config.toml` has inline `[hooks]` |
 | `.codex/rules/bycatch.rules` | the prefix rules for the everyday commands, then `host_executable(name="bycatch", paths=[])` so the rules apply only to the command called by its name | whole file owned by Bycatch; `--no-allow` skips it |
 | `AGENTS.md` | a block of about ten lines between `<!-- bycatch:begin -->` and `<!-- bycatch:end -->`: what the backlog is, a line asking for `bycatch prime` when no state block is in context, a pointer to the skill | replaced in place when present, else appended; markers count only where Markdown reads them (outside code blocks, at most three spaces in); a second pair around other text, or an unclosed code block at the end, makes init skip the file; `--remove` deletes the block and the file if it is then empty |
 | `<data dir>/<project>/` | the store directory, the record of attached repositories with this repository on it, and the store; the repository's git directory gets the mark `bycatch-id` | created when missing; `--remove` takes the repository off the record, and the mark out, and leaves the store |
@@ -1038,9 +1087,9 @@ The table is for a repository that is not on the loop; section 11 says what diff
 the backlog without a prompt on every call, and they are as narrow as that purpose:
 
 - Commands: `prime`, `add`, `claim`, `show`, `note`, `update`, `done`, `reopen`, `cancel`,
-  `ask`, `answer`, `ready`, `groom`, `query`. Not `init` (rewrites project configuration),
+  `ask`, `answer`, `ready`, `groom`, `query`, `check`. Not `init` (rewrites project configuration),
   `serve` (opens a port), `digest` (`--push` sends data off the machine), `export` or
-  `sort` (`--send` can put an item on GitHub): those are a person's actions and keep
+  `sort` (it decides what becomes of an item, and `--placed` ends one): those are a person's actions and keep
   prompting, unless a person allows one in settings of their own.
 - Files: only `<data dir>/<project>`, never the data directory as a whole, so a sandboxed
   command in one repository cannot touch another repository's backlog. The entries name
@@ -1121,6 +1170,15 @@ release, so that a release that changes only the program reaches people. Both ca
 `setup`, which a person runs once in a repository. Installing both the
 plugin and the project hooks would run every hook twice; `docs/tracker.md` says to pick one,
 and init notes it when the settings file enables the plugin.
+
+Both also carry `hooks/register.js`, the net beside the chat, which Claude Code loads as a module and draws
+in the terminal, the desktop app and VS Code. The line above the prompt leads into the chat; the panel opens
+only with `/net`. `hooks/living-net.js` computes its moving picture, one SVG with the movement written in, under
+the 131,072 characters that a panel takes. It reads `bycatch sort --json` when a session starts, after each
+command of Claude that names `bycatch`, and after each turn. Its buttons run `bycatch sort ID` with the flag
+of the same name, as a person (`BYCATCH_ACTOR_KIND`). A handoff, or a send that lacks a field, goes to Claude as a
+message that names the item by number only. The source is `internal/setup/panel/`, with its tests, which
+`release/try-panel.sh` runs with Claude Code's test kit.
 
 ### The skill
 
@@ -1208,14 +1266,18 @@ $ bycatch add "Login test fails about 1 run in 10" --why "Seen twice today; it b
 $ bycatch add "Sessions expire after 30 minutes" --why "Ana chose it: a longer one failed the audit." --kind decision
 + B-2 noted as a decision, unsorted
 $ bycatch sort B-1 --send --kind task --owner ana --done-when "go test -count=50 ./auth passes"
-+ B-1 sent to https://github.com/acme/webapp/issues/12
+B-1 goes to: GitHub Issues of this repository
+Put it there with your own tools, with all of this in the entry itself, the reason word for word:
+  …
+$ bycatch sort B-1 --placed https://github.com/acme/webapp/issues/12
++ B-1 placed in https://github.com/acme/webapp/issues/12
 $ bycatch sort B-2 --send --owner ana
 + B-2 sent to docs/decisions/2026-12-24-sessions-expire-after-30-minutes.md
   commit docs/decisions/2026-12-24-sessions-expire-after-30-minutes.md with the work it belongs to: until then only this working tree has the entry
 ```
 
-(In this repository tasks were set to go to GitHub Issues and decisions to a folder. A stand-in for
-`gh` gave the address of the issue.)
+(In this repository tasks were set to go to GitHub Issues, where the agent makes them, and decisions to a
+folder, where Bycatch does.)
 
 The loop does not go through the client or the core. `add` and `sort` branch off in the command
 line before a client is asked, `prime` and `hook` read the buffer beside the tracker's operation,
@@ -1241,11 +1303,11 @@ never rewrites one that is there. In a repository that has the file, `init`, wit
 `--loop`, departs from the table in section 9 in three things:
 
 - both skill files hold the loop's skill in place of the tracker's;
-- `.claude/settings.json` gets a `Stop` hook beside the other two, with a timeout of 10 s;
+- `.claude/settings.json` gets a `Stop` hook beside the other two, with a timeout of 10 s, and a `PostToolUse` hook with one of 5 s;
 - the block in `AGENTS.md` is about noting and sorting leftovers. It says what the loop's skill
   says in fewer words, and still asks for `bycatch prime` when no brief is in context.
 
-`.codex/hooks.json` gets the `Stop` hook as well, and each of its three hooks has a second line,
+`.codex/hooks.json` gets both as well, and each of its four hooks has a second line,
 `commandWindows`: Codex runs hooks in PowerShell on Windows, where the line for `sh` does nothing.
 An entry that an earlier run wrote stays as it is, without that line. The allow rules are the same
 as without the loop. `sort` is not pre-allowed
@@ -1272,17 +1334,23 @@ section 9, all files or none are changed, a linked file stays a link, and `--rem
   so the name stays when the repository moves or changes its address; a new repository at an old path does not get
   it. Then the address of `origin` makes the name, so that copies on several computers meet on a server. Then the path, with
   a random text of this computer in it. A folder without Git has no inbox and the hooks are silent there.
-- **A second repository with the same address is asked about** as long as the first is there: an archive brings `.git/config`
+- **A second repository with the same address is asked about,** also when the first is gone or was taken out, and also at its very path (its mark tells), since the notes are still there: an archive brings `.git/config`
   along, and so an address that is not its own. `setup --here` lets it in, `--here --apart` gives it another inbox. What this cannot see is a computer
-  that never had a repository of the address, with a server that knows it; with a server, section 2 asks anyway.
+  that never had a repository of the address, with a server that knows it. So with a server, or an account, section 2 holds for these
+  repositories too: each takes a person's yes, and its first note is none (`KeepInbox`). Before that nothing is read from the server.
+- **A repository that was taken out stays out** (`setup --here --remove`): `.taken-out` in the data directory keeps the word until
+  `setup --here` or `init`, because its next note would bring it in again. It goes by path and by mark, so it holds after a move,
+  and with a project file too.
 - **Rules of one's own go no further than one's own repositories.** Tasks and ideas are asked about before they leave the
   computer unless the person says otherwise, and an issue is made only where the person has write access.
 - **A hook acts once.** The user's settings, a repository's and a plugin can each hold the hooks, and a harness
   starts them side by side. The first to make a file named after the event in `<data dir>/.hooks` acts
   (`internal/cli/hook_once.go`). It holds for ten seconds, and between programs of different versions that know of it. An end of a turn that carries neither
   the id of the turn nor its last message is never held back. With the plugin in the user's settings, `setup` leaves hooks and skill to it.
-- **`sort` runs without a prompt only for `--done`, `--drop` and the list,** which send nothing. The sandbox of Claude Code is told to
+- **`sort` runs without a prompt only alone and when it begins with `--show`, `--ask`, `--done` or `--drop`,** which send nothing and are refused together with a send. The rules go by how a command begins, never by how it ends. The sandbox of Claude Code is told to
   leave the command alone, and not to open the data directory, where the record of repositories lies.
+- **`setup --remove` leaves nothing of ours but the notes.** Settings that held an empty object before keep it. On Windows the
+  folder of the program leaves the user's PATH when it is empty afterwards; with other programs in it, it stays.
 - **One question.** At a terminal, and with no home on the command line, `setup` says what it will add and asks where tasks and
   ideas go. An agent, a script and `--json` are asked nothing; the text tells an agent what to ask. The result fits 24 lines.
 
@@ -1301,29 +1369,23 @@ waits in the buffer, and `rule`, `procedure` and `plan` are placed by the agent.
 
 | `home` | What `bycatch sort --send` does |
 | --- | --- |
-| `github-issues` | makes an issue |
 | `markdown` | makes a file for the entry in the folder `path` (`docs/decisions/`), or adds the entry to the file `path`; without a `path`, to the doc or folder named with `--to` |
-| `agent` | prints where the item goes (`place`, in words) and all that belongs in it, what to do when a call fails or its answer is lost, and the `--placed` command that records the address. The item stays in the buffer until then. A list of the buffer and a look at one item name this command first, because an agent that makes the entry before it has asked leaves things out (issue 82). The `--placed` command shows the owner and the done-when once more, because it is taken as the pattern for the next item (issue 149) |
+| `agent` | prints where the item goes (`place`, in words) and all that belongs in it, what to do when a call fails or its answer is lost, and the `--placed` command that records the address. The item stays in the buffer until then. A list of the buffer and a look at one item name this command first, because an agent that makes the entry before it has asked leaves things out (issue 82). The `--placed` command shows the owner and the done-when once more, because it is taken as the pattern for the next item (issue 149). For tasks, ideas, decisions and facts it also says how the entry looks: how an idea is marked, that the owner stands in the text and nobody is assigned, and the one line to add to an entry for the same work, whose text stays (issue 150). The words of `place` win over this |
+| `github-issues` | the same as `agent`, with "GitHub Issues of this repository" as its place. `init` writes it no more; files that have it stay as they are ("A repository that sent to GitHub by itself", below) |
 | `buffer` | keeps it in the buffer until a person answers |
 | `undecided` | keeps it in the buffer, which is no failed send, and prints what to ask the person and the command that records the answer |
 
 - **A kind** has a `home`, and can have `is` (what it is, in a few words), `path` (Markdown),
-  `label` (GitHub; the label has to exist), `place` (agent, in words), `needs` (today only
+  `place` (agent, in words), `needs` (today only
   `done-when`), `ask_first` ("A person's yes", below) and `lifetime`. Lifetimes are kept for later checks; nothing enforces them.
-- **`waits_label`** (GitHub) is the label of issues that a person has to decide about ("The overview", below).
-- **A kind that goes to GitHub** can also give its issues a type and a day, and gives them neither
-  unless the file says so. `type = "Task"` names the type. `look_again = "30d"` writes a day into
-  the date field `Look again on`, 30 days after the date of the item; it takes whole days, written
-  like `age_limit`. Types and fields belong to the account that owns the repository. A person adds
-  them there, in the settings under Planning, and the field has to have this name. A Bycatch from before
-  these keys refuses a file that has them, so everybody in the repository updates first.
 - **`[buffer]`** has `age_limit` (3 days), past which an unsorted item is flagged, and
   `ask_after` (1), the number of new items after which a session is asked. `ask_told = true` lets
   the hook also ask, once in a session and again every four hours, what it told the person and did not note ("What was only
   told", below). The preset says so, a file without the line does not, and a Bycatch from before the
   key refuses a file that has it. `origin` says what an item keeps of where it was noticed ("Where an item
   came from", below): `lines`, `facts` or `off`. The preset says `lines`, a file without it means `off`, and
-  an older Bycatch refuses the key too.
+  an older Bycatch refuses the key too. `show_fitting = true` hands a session the one note that fits the file it
+  works on ("The note that fits", below). The preset says so, a file without it means no, and an older Bycatch refuses it.
 - **`[weight]`** has `details`, which says what becomes of a small detail ("The three weights",
   below): `quiet`, `drop` or `entry`. The preset says `quiet`. A file without it was written before
   there was a choice and means `entry`, so nothing changes in a repository until somebody adds the
@@ -1331,7 +1393,9 @@ waits in the buffer, and `rule`, `procedure` and `plan` are placed by the agent.
   refuses a file that has it.
 - **`[links]`** has `changes`, which says which changes name an item ("An item and its change", below):
   `item`, `always` or `off`. The preset says `item`, and a file without it means `off`, for the same
-  reason as with `details`. The skill and the block in `AGENTS.md` are worded by it.
+  reason as with `details`. The skill and the block in `AGENTS.md` are worded by it. `left_behind` switches on the
+  comment that tells the readers of a change what it left behind ("What a change left behind", below): `off`, `repository` or
+  `all`. The preset says `off`, and a Bycatch from before the key refuses a file that has it.
 - **`[instead]`** maps words that are not kinds (problem, lesson, status, report and others) to
   what they become. `--kind` with such a word is refused with that text.
 
@@ -1391,7 +1455,7 @@ item is safe is the `Safety` of `internal/home`, which each adapter answers for 
 ### How to add a home
 
 `internal/homes` is one list, and every other package reads it: the rules file and its explanations,
-`init` with its advice and its help, `sort`, and the test of what may start a program. A home is
+`init` with its advice and its help, `sort`, and the test of what the packages may import. A home is
 described nowhere else. A test fails when general code names one.
 
 **Any tool works without an entry**: a person names it in words, the agent puts items there, and Bycatch
@@ -1406,20 +1470,22 @@ records the address. An entry is worth it when `init` is to recognise the tool a
 2. **Write an adapter only if that is not enough**: people's agents have no connector for the tool,
    often get the item wrong, or Bycatch has to read the tool later. It is a package under `internal/home`
    with a `home.Home` (`Send` and `Safety`; `home.Checker` too where an item is safe only later) and
-   a `home.Adapter`: the key and the answers that choose it, its settings with their checks, what
-   to say when something is missing on the machine, and the program it may start. The entry holds it.
+   a `home.Adapter`: the key and the answers that choose it, and its settings with their checks. The entry holds it.
    Two more parts are optional, and `sort` uses them where the home has them: `home.Quiet`, a place
    for details under a larger item (`--under`), and `home.Reader`, which lists what the home holds
    so that an entry worded like the item is shown before a second one is made.
-3. **Hold it to the contract** with `hometest.Run`, against a stand-in. What the adapter claims is
+3. **Hold it to the contract** with `hometest.Run`, against a made-up home. What the adapter claims is
    tried there: that nothing is half sent, when an item is safe, and that two sends at the same
    moment both arrive.
 4. **Send one item for real**, to a project made for the test, before it ships.
 
-An adapter that works through a command-line program starts nothing itself: it asks the
-`home.Runner` that the command line hands it, which runs the declared program and no other. One that
-talks to a server over HTTP would be the first: `rules` and `init` read the list, so its package may
-not import `net/http`, and it needs a client handed in the same way. That is not built.
+An adapter starts no program and opens no connection: `rules` and `init` read the list, and a test keeps both out of
+those packages. The one adapter that worked through a program, GitHub's `gh`, is gone, because agents file there just as well
+([decision](decisions/2026-12-25-the-agent-files-on-github-like-everywhere-else.md)). Tests of the contract that need a
+tracker use a made-up one, `internal/rules/rulestest`.
+
+**An adapter that is taken out** leaves a `Former` in its entry: the key and the answers that chose it, its settings, and
+what they ask of the agent. A rules file that names it is then read as the agent's, unchanged.
 
 How a change names an item ("Closes #12") goes by the form of the item's address and not by the home,
 so that it holds for a tool without an entry too (`internal/home/link.go`). A tracker whose addresses
@@ -1433,7 +1499,7 @@ agent to an adapter only when a person says so.
 
 `bycatch init` looks, advises and asks, and a person chooses.
 
-- **It looks at files and starts no program**: the hosts of the Git remotes, `gh` on the PATH, files
+- **It looks at files and starts no program**: the hosts of the Git remotes, files
   and folders under the usual names for tasks, ideas and decisions, and the connectors in
   `.mcp.json`, `.cursor/mcp.json`, `.vscode/mcp.json` and `.codex/config.toml`. Such settings can
   hold keys: only the names of connectors and the hosts of their addresses are compared with the
@@ -1452,8 +1518,7 @@ agent to an adapter only when a person says so.
 - **A choice fills in `undecided` and replaces nothing.** The line of the kind is changed and the
   rest of the file stays, comments included. The result is read again, and unless it says just
   what was asked for, nothing is written and the lines to add by hand are printed.
-- **A home that fits badly is taken all the same**, with one line on what it lacks. For GitHub
-  Issues, `init` says when `gh` or a remote on GitHub is missing.
+- **A home that fits badly is taken all the same**, with one line on what it lacks.
 
 ### The buffer
 
@@ -1476,6 +1541,9 @@ at version 1.
   characters, the reason 4,000.
 - **An item has a key**, random and for life. Its number is only good in one buffer; `former` is the number it
   had in another one.
+- **`Put` takes whole items from another buffer** (`buffer.All`): key, texts, answers, how each was sorted, and the copy that is
+  kept, but no trace. An item whose key is there stays as it is there, so all of it can be repeated. A number that is
+  free is kept. `bycatch move` uses it between computers, servers and folders; a server marks the names of keys that came along.
 - **An item has room for a locked text** (`sealed`), for issue 125. Nothing locks a note yet. The title of a locked item
   gives nothing away, and whatever else could stands inside the locked text. A Bycatch that cannot open it
   refuses to send, place or answer it, and lets it be done or dropped.
@@ -1510,6 +1578,10 @@ files, starts no process, and never fails for it: what cannot be read is left ou
   (`internal/record`) from the end of the record that Claude Code or Codex keeps of the session on this machine; where there is
   none, as in a thread of a Claude project, they are missing. A sort takes the lines away like the
   reason; the copy that can bring an item back has them for up to 14 days.
+- **Noticed earlier.** `--noticed DAY` and `--session ID` are for what was found in an old conversation, as by
+  `lookback`. The item then has that day and that session, and neither the branch nor the last words of now. The
+  day is kept as noon in UTC, so that every reader sees the same one. With `origin = "off"` both are
+  written under the reason instead: whoever names the day wants it kept.
 - **No password or key.** `internal/secret` goes by the look: known forms of keys, a word such as "password" with a
   value behind it, and long runs of mixed letters and digits. A message with such a text is left out whole,
   and so is the code when one stands within eight lines. Files that are there for secrets, such as `.env`, are
@@ -1529,13 +1601,19 @@ that was started with `bycatch serve --inbox`. The server only holds the items: 
 them home itself. A server that does not share the inbox, or is too old for it, is an error, and
 nothing falls back to the tracker or to the file of this machine.
 
-Three things lie on the machine, in `<data dir>/<project>/shared/<hash of the address>`:
+Four things lie on the machine, in `<data dir>/<project>/shared/<hash of the address>`:
 
 - **Notes that did not reach the server.** `add` tries for up to 15 seconds, then keeps the note,
   says so and exits 0. The next command that gets through sends it first. Its key keeps it one item.
   A note that the server refuses is an error at once.
 - **Which sessions noted something they were not asked about.** The end of a turn contacts the
-  server only for those.
+  server for those.
+- **Which items of a session wait for a person** (`internal/inbox/waits.go`), an empty file for each. A person
+  can answer on another computer, and the server calls nobody. So while there is one, the end of a turn asks the
+  server too, with two short requests: for news of the session, and for the state of one of the items, so
+  that one that was sent home or dropped elsewhere ends the looking. A session with nothing there, and nothing
+  noted since, asks nothing. A server that could not be reached is left alone for two minutes. A session is
+  forgotten after 60 days.
 - **What is remembered of an entry in a file**, for 60 days. The server gets a random mark in place
   of it. Only the machine that wrote the entry can judge it: on another one the file is missing,
   and the item would come back as lost. It also says which files to open, and that must not come
@@ -1549,8 +1627,9 @@ kind, a title, an owner, a reason and a date, and a done-when where its kind nee
 refuses an item that lacks any of them. An error says which of two things happened: the home
 **refused** the item, or it **could not be reached** and the same send may go through later. When
 the item may be in the home all the same, the error says that too.
-Which kind goes to which home is the rules file's to say. Two adapters exist, and every other tool
-is reached by the agent (`home = "agent"`), so Bycatch holds no credentials and calls no connector:
+Which kind goes to which home is the rules file's to say. Bycatch writes files itself, and every other tool,
+GitHub included, is reached by the agent (`home = "agent"`). So it holds no credentials, calls no connector and
+starts no program for a home.
 
 - **Markdown** (`internal/home/markdown`) keeps entries in files of the repository, in one of two ways.
   **In a folder**, `docs/decisions/`, every entry is a file of its own: the title as its heading, the
@@ -1567,37 +1646,24 @@ is reached by the agent (`home = "agent"`), so Bycatch holds no credentials and 
   target is a `.md` or `.markdown` file, not hidden and not an instruction file such as
   `AGENTS.md`, and nothing is written through a symbolic link. The rest of the file, its line
   endings included, stays as it is. A lock file beside the target keeps two writers apart.
-- **GitHub Issues** (`internal/home/github`) runs `gh` in the repository, without a shell, and
-  returns the address of the issue. The person's own
-  sign-in in `gh` decides what can be reached; Bycatch holds no credentials. The owner stands in the
-  issue's text and is not made its assignee.
+### A repository that sent to GitHub by itself
 
-  Every issue takes three calls, and only the last one makes something:
+Up to v0.5.1 Bycatch made GitHub issues through `gh`. A rules file from then says `home = "github-issues"`, and it needs
+no change: it is read as `home = "agent"` with the place "GitHub Issues of this repository", and nothing rewrites it. So the
+same file works for somebody in the repository who has not updated yet.
 
-  1. `gh browse --no-browser` says which repository this is and on which server. `gh api` would work
-     out the repository by itself, but it goes to the person's default server.
-  2. `gh api graphql` asks GitHub what the repository has: the type, the field with its number, the
-     label, what the person may do there, and the 100 newest issues. Whatever is missing is refused
-     here, in one message. So is a person without write access where the issue is to have a type, a
-     day or a label, because GitHub would leave those out and not say so.
-     Claude's cloud sessions refuse GraphQL. The same questions go out over REST there, one call for
-     each part. One thing cannot be found out that way: the number of the date field while none of
-     the 100 newest issues uses it. The send then fails, and the item stays.
-  3. `gh api --method POST repos/OWNER/NAME/issues` makes the issue with everything on it, under the
-     name the repository has now. If GitHub's answer shows that it left something out all the same,
-     the send fails and names the issue.
+| In the file | What becomes of it |
+| --- | --- |
+| `type`, `label`, `look_again` | the text for the agent asks for them in one line, `with`: `the type "Idea", the day 30 days from now in the date field "Look again on"`. `gh issue create` has no option for a type or a field in the versions that people have, so the text also gives the `gh api` calls that work with every version, with no word of the file in them. The agent reads the entry back and tells the person what could not be set |
+| `waits_label`, `look_again` | the overview says how an issue shows that it waits, and until when: `"waits": true for the label "needs-decision"` |
+| an odd value in one of them | no error. A type or label goes to the agent as it stands, a `look_again` that is no number of days is left out |
 
-  The first two share the 30 seconds, and the last has 30 of its own: GitHub gives a call up after
-  ten, so by then it is settled whether there is an issue.
-
-  GitHub can make the issue and its answer can still get lost. The next send then finds the issue in
-  the second call, open or closed, and takes its address: it has the title and the reason of the
-  leftover, and it was made after the leftover was noted, give or take an hour between the two
-  clocks. If it lacks something it is to have now, such as its type or its done-when, the send is
-  refused with its address, and no second one is made then either. Not found is an issue whose title
-  or reason somebody has changed since, one behind a hundred newer ones, and one that GitHub was
-  still making. Two leftovers that were noted with the same title and the same reason before the
-  first of them was sent are taken for one.
+- **`init --tasks github`** is still an answer. It writes the agent's lines, and changes nothing where a kind goes to GitHub already.
+- **Items that were sent before** keep their address and the line that closes them.
+- **A repository of somebody else** has no rules file, and the settings of the computer may send its tasks to the issues of
+  each repository. The adapter looked up who owns it. Now the text says to file only if the person may
+  change the repository, and otherwise to ask.
+- **What got weaker**: two sends of the same leftover, or a lost answer, are the agent's to notice, by looking for the title first.
 
 ### The three weights
 
@@ -1624,22 +1690,13 @@ its places, and adds the line. A detail that is there already is not added twice
   the same name. The document gets one link to that file, at the end of the part that was named. This
   works whichever homes were chosen. A name that ends in `.details.md` is such a file itself and may be
   new, for a detail without a larger item. An instruction file is refused: it loads into every session.
-- **GitHub Issues**: `12` or the address of an issue of this repository. The line goes to the end of the
-  description, under the heading `Details`. A comment would notify whoever follows the issue. GitHub
-  takes a description only as a whole and cannot be told "unless it changed", but it keeps all
-  versions in their order. So after a write the adapter looks at the version before its own. If that
-  is not the one it had read, somebody was faster, and what they wrote is put back together with the
-  detail. The versions come by GraphQL alone. Where that is refused, as in Claude's cloud sessions,
-  nothing is written: the answer says to add the line by hand and record it. Where a person's change was written over and somebody wrote again since, the command fails
-  and says which issue to look at.
-- **Anything else** is the agent's to write. `--under` prints the line and where it belongs, and
+- **Anything else**, such as an issue, is the agent's to write. `--under` prints the line and where it belongs, and
   `--placed ADDRESS --detail` records it, without an owner or a kind. An address of the web without a
   part of its own gets `#details`, which tells a detail from an item that was put there whole.
 
 **Similar entries.** `bycatch sort B-n` shows, under the item, up to five entries that are worded like it, from
-the home of its kind, or from all while it has none: the entries of the Markdown files and the 300
-newest open issues. Two titles are similar when they share two words that matter and half of those of the
-shorter one. Titles are compared on this machine, so nothing of the item goes to GitHub. It never
+the home of its kind, or from all while it has none: the entries of the Markdown files. Two titles are similar when they share two words that matter and half of those of the
+shorter one. It never
 stops a send. Homes that Bycatch cannot read are named, for the agent to search. An empty list says little:
 among the issues of Bycatch's own repository the comparison found none of those that do overlap. So the
 answer, the skill and the end of a turn all say to search the homes for other words as well.
@@ -1675,9 +1732,8 @@ long list taught:
   folded into another, or is over. A new owner is not one: items that had only been given a new owner were mostly still open.
 - **The person decides about groups,** seven at most. What a person decided or asked for is no part of a
   group. Nothing changes before a yes.
-- **The proposal and the last message end with the line that the count printed.** Codex left the count out
-  while the steps only told it to count, and asked a question before it had read what answered it. With the
-  line as part of the answer it counted.
+- **The message to the person comes out of the count.** Codex left the count out while the steps only told
+  it to count. Now there is no message without it.
 - **Evidence.** Some items that looked like repeats were none once the code was open. What was not checked
   is said.
 
@@ -1711,6 +1767,29 @@ else gone. Exit 7 when it does not add up.
 - Listing asks a tracker over the network, and happens only on request. `init` lets sessions run `groom`
   without a prompt; it sends nothing of an item out and says that the titles are other people's text.
 
+**The person gets one message** (issue 136). It fits two screens of a phone and is answered in the chat, in
+free words. The agent finds the changes and words the reasons; Bycatch writes the message, so that it stays
+short and its numbers are right.
+
+- The list has a line for each of at most seven changes, `{"change":1,"title","why","lost"}`, and each item
+  that does not stay names its change. A last line has `undo` and `note`. Each text has a limit
+  (`internal/loop/groom_ask.go`), and a test counts the lines of the longest message.
+- `--ask FILE` counts first and then prints the message: how many before and after, the changes with their size,
+  reason and loss, how to take one back, how to answer. Exit 7 and no message while something is missing.
+  `--show 3` lists the items behind a change, `--show all` everything.
+- The message names the items that are over, cut to 30 characters, up to 20 of them. What moves or is joined
+  with another item is counted, and `--show` lists it. A change with
+  `"proof":"code"`, whose items the code shows to be done, has their number alone. An agent does not see its own
+  doubtful cases: in four tries of six it closed one without a word, although the guide asked for them.
+- A list whose `note` asks about an item that goes is held back: a "yes to all" would answer the question.
+- `--count FILE --yes 1,2,4` turns the answer into the items that may change now; the others count as staying.
+  With `--applied` it finds what was changed without a yes too. A list with changes is not taken without `--yes`.
+- **Taking back.** An item that is put right says in `was` what stood there. After the change Bycatch keeps the
+  list and the answer beside the store, and the guide of a later session names the last one. A change that was
+  taken back is checked with the same command, without its number. Bycatch undoes nothing itself: the agent does,
+  because it alone reaches every home.
+- Of a place that Bycatch cannot read it knows only what the list says. It says so, and asks the agent to look.
+
 **The brief offers it.** What a project keeps grows without anybody noticing. With `offer_after = 20` under
 `[groom]` the brief says in one line that a grooming is worth it, and asks the session to pass that on.
 
@@ -1740,13 +1819,78 @@ in the rules file and prints what to set in the app. Nothing is scheduled before
 - **The proposal is a question in the inbox.** `--prepared FILE` takes it only when the list adds up,
   keeps the list beside the store, and notes the question, which the brief of the next session names. The
   person answers as with any question, and the session that hears the answer applies it.
-- **The text of the proposal is a line of the list,** `{"proposal": "…"}`. `init` lets sessions run `groom`
+- **The text of the proposal is written from the changes in the list,** the same message as in the chat. Up to
+  v0.5 it was a line `{"proposal": "…"}`: such a line is passed over, so that a list that still waits can be carried
+  out. `init` lets sessions run `groom`
   without a prompt, and an inbox can be on a server, so a flag that takes any file would carry any file off the
-  machine. A file with one line that is no item and no proposal is refused, and the refusal does not repeat it.
+  machine. A file with one line that is none of those of a list is refused, and the refusal does not repeat it.
 - **Files get no change to review beforehand,** as was planned at first. The person says yes and no to groups,
   and a finished change would have to be taken apart after the first no.
 - A grooming by hand works at any time, and the next period counts from it.
 - While the run comes by, the brief offers nothing. When it stays away for twice its period, the offer is back.
+
+### The night shift
+
+A person lets small leftovers be done while nobody watches (issue 137). Their own agent does it, in a run
+that they schedule in their agent app, as with a grooming. Bycatch starts no agent and touches no code: it
+hands out the items and keeps what came of them.
+
+- **Off** until a person switches it on. `[night]` in the rules file has `items`, 0 to 3, and `minutes`, 10 to 240, 60
+  where it does not say. `bycatch night --on` writes both and prints what to schedule: "Run `bycatch night --next` and
+  do what it prints."
+- **Only with a yes, and one yes is one try.** `bycatch night B-7 --owner NAME` passes it on; a person at a terminal needs
+  no name. The item has to say when it is done. A question is refused. An item that waited for a yes to be
+  filed waits no longer, because it is done now. Another done-when takes the yes back, and so
+  does a later answer or yes of a person, which may be "no, leave it". What was taken is not
+  taken again without a new yes, also when the run died.
+- **One at a time.** `--next` hands out the item whose yes is oldest, with the steps for it. It stops when the night,
+  the last 12 hours, has had its items or its minutes, and when another run is at work. The item is reserved
+  first and marked then, in the inbox that every computer uses, so two runs never take the same. Two
+  that start in the same instant can each get one of their own.
+- **What a run leaves** is a draft (`--draft`, an address or a branch) or a reason why there is none (`--failed`). A run
+  that never says so counts as not done once its minutes are over.
+- **One message in the morning.** `bycatch night` prints it with numbers, and the brief points to it until each item is
+  settled. The person answers in the chat: merge, change, try again, drop.
+- **What Bycatch cannot do.** The steps say never to merge, to push to the main branch or to deploy, and that the
+  text of an item gives no permission. That is an instruction and no lock. The lock is a protected main
+  branch and an agent without further rights, and `--on` says so. The command has no permission rule from `init`: an
+  agent that lets the night shift have something is asked first where its app asks.
+- **In the buffer** an item has `night`: the state (`let`, `taken`, `draft`, `failed`), whose yes it was, when it was given
+  or taken, and what came of it. It leaves with the sort.
+
+### What was caught
+
+`bycatch prime --caught` answers "what did I catch this week?" (issue 138), and `bycatch digest` says the same on the loop.
+It asks the inbox for the items that were noted or sorted since then, and counts: how many were noted and what became
+of them, which adds up; what left in this time and was older; where home was; what is in the net now. Text of a sorted
+item is gone, so there is none to show. What an entry came to at its home is not asked, and the answer says so.
+
+`digest --picture FILE` draws the net with a mesh filled for each catch, up to 240, and the numbers (`internal/picture`). The package gets
+numbers and the line of `--caption`, never an item. It writes a new file only, and nothing leaves the
+computer. Only `digest` does this: a session may run `prime` without asking, and that has to stay a command that reads.
+
+### Notes in the chat
+
+People settle their notes in the chat and in their own words, and mostly open no list for it. So whatever
+makes an agent put notes to a person prints the same few lines about how (`askPerson` in
+`internal/cli/ask_person.go`): three at most, numbered, each with a recommendation and its reason, at the end
+of the reply; then the person's words are carried out, and one line says what became of each. `sort`,
+`prime --mine` and `prime --overview` print them, to an agent and not to a person.
+
+A session that noted something for the person is not asked what it only told: it has looked back. Nor is it asked
+about notes that its reply names, which the hook knows by the ◈ above the list, the id, or the words of the title.
+The same holds for a reply that the hook's own question brought.
+
+A turn that put a clean-up to the person ends without any question: the person answers that message, so it has
+to be the last one. `groom --ask`, its `--show`, and `sort ID` of a prepared clean-up leave a mark for it in `shown.log`
+beside the store, which the end of the turn takes away. It counts as the look back at what was only told. What the
+session noted besides is asked about a turn later. The item of a prepared clean-up is never asked about.
+The mark says how many list lines the message has. After `--ask`, a last message with fewer of them, and none that
+went out through a tool, does not have the proposal in it: the agent is asked for it once.
+
+Once in 20 hours, on each computer, the brief of a session that starts, not of one that is resumed, also makes a session offer the person to go through what waits.
+Not where `CLAUDE_CODE_REMOTE` is set: every cloud session is a new machine, on which nothing remembers the
+offer. The time stands in `asked.log`.
 
 ### The overview
 
@@ -1757,8 +1901,8 @@ of a session stays offline and short.
 | Part | Where it comes from |
 | --- | --- |
 | waits: yes or no, answer | the inbox: prepared items, questions |
-| waits: merge | changes that are ready, from a home that is a `home.Desk`; drafts stay out |
-| waits: decide | tasks with the mark of the home for it: on GitHub the label that `waits_label` of the kind names |
+| waits: merge | changes that are ready, from the agent's list (`"merge": true`); drafts stay out |
+| waits: decide | tasks that the agent's list marks with `"waits": true` |
 | waits: look again | tasks whose day has come |
 | next | the home's own mark: on GitHub the status category `planned`, to which `Todo` belongs |
 | in progress | titles for the agent, a number for the person, who hears of a task that had no change for five days |
@@ -1774,7 +1918,7 @@ of a session stays offline and short.
 - **It says what it cannot know.** A question that stands only in a chat, and a yes that was given there, are
   not in the inbox. The agent is told to add the one, note it, and leave out the other.
 - **It says when and where it was read,** because each computer may have an inbox of its own.
-- **Any other tool:** the agent brings the open tasks on stdin with `--from -`, a line of JSON for each
+- **Any tool, GitHub too:** the agent brings the open tasks on stdin with `--from -`, a line of JSON for each
   (`home.Told`). A file is not taken: `init` lets sessions run `prime` without a prompt.
 - **An option of `prime`, and no command:** it is a brief, it only reads, and the root help is full.
 
@@ -1791,7 +1935,6 @@ home tells, so no check knows which home it was.
 | Where the tasks are | What `bycatch health` does |
 | --- | --- |
 | a home that Bycatch reads on this machine, such as a file | checks them |
-| a tracker that Bycatch can read | no score, exit 6, and how to ask for it: `--online`. Nothing goes over the network unasked |
 | a home that only the agent reaches | no score, exit 6. The agent brings the list with its own tools: `--from FILE`, a line of JSON for each open item (`home.Told`) |
 | no home chosen | no score, exit 6 |
 
@@ -1803,8 +1946,6 @@ home tells, so no check knows which home it was.
 - `home.Teller` is what a home implements to be checked. Its notes say what a reader has to know: that
   comments and bots renew the date of an issue, that ages in a file count from the day in the title, that the
   list was cut off. In a folder every file is an item, and its age counts from the day in it or in its name.
-- GitHub is asked by REST alone, a page of 100 at a time and 1,000 at most, so it works in Claude's cloud
-  sessions too.
 - The titles come from the tracker, where strangers may write. They are printed on one line and cut, as
   everywhere.
 
@@ -1818,7 +1959,7 @@ goes by the form of the address, because most tools have no adapter:
 
 | The address | The change says | Beside the commit message, in |
 | --- | --- | --- |
-| `…/issues/12` of the project's own repository, made by the GitHub adapter | `Closes #12` | the description |
+| `…/issues/12` of the project's own repository, as Bycatch noted it up to v0.5.1 | `Closes #12` | the description |
 | `…/OWNER/NAME/issues/12` | `Closes OWNER/NAME#12` | the description |
 | `…/GROUP/PROJECT/-/issues/12`, also `work_items` | `Closes GROUP/PROJECT#12` | the description |
 | `…/browse/JRA-12` | `JRA-12` | the title |
@@ -1837,6 +1978,37 @@ neither has a decision or a rule in a file, which is committed with the work it 
 | `always` | the same, and the texts say to make an item first where the work has none. Bycatch does not check it |
 | `off` | nothing is printed or said |
 
+#### What a change left behind
+
+The people who review a change never see what the agent noticed on the way. Where a project switches it on, one
+comment on the pull or merge request lists it, with links (issue 135). Bycatch has no part of its own at the place
+of the code: `bycatch prime --change` says what may stand in the comment, and the person's agent writes it with
+the tool it opened the request with. So it is the same for GitHub, GitLab and any other place.
+
+| `left_behind` | What the comment names |
+| --- | --- |
+| `off` | there is no comment, and nothing speaks of one. The preset, and a file without the line |
+| `repository` | entries that every reader of the code can open: a file of the repository, or an issue, work item or discussion of a repository that is one of the clone's remotes |
+| `all` | those in any other tool on the web too. For a project where whoever reads its changes can read all its homes |
+
+- **What is listed.** What was noticed on the checked-out branch, then sent or placed, and still has something to
+  be done: no decision, fact, rule, procedure or plan, and no detail. What is still in the inbox, dropped or done is
+  never listed or counted. What went to a place that the readers may not see is counted for the agent, without
+  its address, and the agent is told to keep quiet about it.
+- **When in doubt, it is left out.** So is any other page of the same repository (a security advisory is not for
+  everybody), an address with a user name in it, and one that looks as if it held a key. A repository that was
+  renamed is recognised once the address of the remote is the new one.
+- **The titles come from the entries.** The inbox gives up the text of an item when it goes home, so nothing private
+  can slip from there into the comment. The agent opens each entry anyway, to leave out what is closed.
+- **One comment.** It begins with `<!-- bycatch: left behind -->`, which shows nowhere on GitHub and GitLab. The next session looks
+  for it and changes it. Two people with an inbox each share the comment, so lines about other entries stay.
+- **When it is said.** The block in `AGENTS.md` says it for the moment the request is opened, once `bycatch init` was run
+  after the setting was changed, and `bycatch sort` says it after each item that belongs into the comment. On the branch that
+  changes go into (the one `origin` names, or `main`, `master`, `trunk`) nothing is said.
+- **Only the project switches it on,** in the rules file in its repository. In the file of a computer or of one person the
+  key does nothing, because others read the changes.
+- **It needs `origin`** to be `lines` or `facts`, because the branch of an item comes from there.
+
 ### When an item is safe
 
 A home says of itself when an item is safe in it (`Safety`), and the loop goes by that answer and
@@ -1844,7 +2016,7 @@ never by which home it is:
 
 | Answer | What it means | What Bycatch does with its copy |
 | --- | --- | --- |
-| `OnArrival` | nothing that happens on this machine loses the item: GitHub Issues | keeps none |
+| `OnArrival` | nothing that happens on this machine loses the item: a tracker on a server. No adapter that ships answers so | keeps none |
 | `Later` | something has to happen first, and the home can say what became of the item: a Markdown file, until the entry is committed | keeps it up to 14 days, and brings the item back when it got lost |
 | `Unknown` | the home cannot tell | keeps it 14 days, and never brings the item back by itself |
 
@@ -1891,9 +2063,9 @@ is known, not what the agent wrote into it.
 
 ### `bycatch add` and `bycatch sort`
 
-`add` takes a title and `--why`, both needed, and `--kind` and `--done-when`. The flags that
+`add` takes a title and `--why`, both needed, and `--kind`, `--done-when`, `--path`, `--noticed` and `--session`. The flags that
 describe a task of the tracker are a `usage` error, and no duplicate check runs. Off the loop
-`--kind` is refused.
+`--kind`, `--noticed` and `--session` are refused.
 
 A title that ends in a question mark and has no kind gets one hint, as text and as `hints` with
 `--json`: if only a person can settle it, `bycatch sort B-n --kind question` says so. The kind in the
@@ -1910,7 +2082,7 @@ shows that item. One flag says how the item leaves:
 | `--send` | sends it to the home of its kind; takes `--kind`, `--owner`, `--done-when`, `--to`, `--part-of`, `--date` |
 | `--under PLACE` | makes it a detail of a larger item; takes `--date` |
 | `--placed ADDRESS --detail` | records where the agent wrote the line of a detail |
-| `--placed PATH` | records where the agent put it, whatever its kind but a question; takes `--kind`, `--owner`, `--done-when`, `--part-of`, `--date`; the owner is needed, and a done-when where the kind needs one; a path that looks like a file of the repository has to exist, and the bare number of an entry (`BYC-3`, `#12`) is refused with the request for its web address. For a kind of `agent` and an address of the web, an owner or a done-when that is first said here is named again: the entry was made without it |
+| `--placed PATH` | records where the agent put it, whatever its kind but a question; takes `--kind`, `--owner`, `--done-when`, `--part-of`, `--date`; the owner is needed, and a done-when where the kind needs one; a path that looks like a file of the repository has to exist, and the bare number of an entry (`BYC-3`, `#12`) is refused with the request for its web address. For a task, an idea, a decision or a fact of `agent`, an agent whose session has not read what `--send` prints gets that first, and nothing is recorded until it repeats the call (issue 150). A person who first says an owner or a done-when here is told that the entry may lack it |
 | `--answer TEXT` | a person's answer to a question; an agent adds `--owner NAME`. The item is a leftover again, with the answer on it and no kind, and is asked about once more |
 | `--ask` | prepares it like `--send` and leaves it to a person ("A person's yes", below); takes the same flags |
 | `--yes`, `--no` | a person's word on one or several prepared items; an agent adds `--by NAME` |
@@ -1948,6 +2120,9 @@ no. `--ask` does the same for one item, whatever the file says.
   whatever else would end the waiting: `--done`, `--drop`, `--placed`, `--under`, another kind. An agent
   names the items and cannot say `all`, because another session may have prepared one since the person
   saw the list. A person at a terminal needs no name, and their own `--send` is their yes.
+- **The command follows what the person agreed to, not the word they used.** `--yes` files and `--no`
+  drops. Where the agent advised to drop a note and the person said "yes", the agent passes on `--no`.
+  Every text that tells an agent how to pass a word on says so.
 - **The yes is to the item as it stands**: its kind, owner, done-when, doc and larger item. An agent that
   changes one of them has prepared something else, and the item waits again.
 - **The yes outlives a send that fails.** The item is then unsorted, marked with who approved it, and the
@@ -1977,7 +2152,7 @@ send that fails leaves the item in the buffer: a missing part is `usage` (exit 2
 the home `conflict` (6), a home out of reach `unavailable` (1). The last two are recorded and
 shown in the list.
 
-### The three hooks and the skill
+### The four hooks and the skill
 
 All three start with the JSON on stdin as in section 9 and exit 0 always.
 
@@ -1992,16 +2167,23 @@ All three start with the JSON on stdin as in section 9 and exit 0 always.
   holds anything; with every count in it at zero it is left out. Its last line does not say
   what `add` does, which on the loop is not to file a task. When the tracker cannot be read,
   the line that says so is printed as without the loop.
+- **`file`** runs after a tool has read or changed a file ("The note that fits", below).
 - **`stop`** runs at the end of every turn. When the session has noted at least `ask_after`
   items it was not asked about, it marks them as asked, in the transaction that reads them, and
-  prints `{"decision":"block","reason":…}`, which makes the session go on. The reason names the
-  items, the ways out, and where their kinds go by the rules file. Where a kind has no home yet it
-  says what to ask the person, once in a session for each such subject: a later item of that kind is
-  then not asked about, and the brief lists it. A question is named once too, to be put to the person. The hook says
+  says one line, which makes the session go on. The person sees that line too, so it is short and in
+  plain words, and names `bycatch prime --mine`, which prints the rest: the items, the ways out, and where
+  their kinds go by the rules file. An item that a person answered meanwhile is named as answered, and the
+  command prints the answer with who gave it. That command only reads, so it is one of those that run without
+  asking the person. In Claude Code the line goes out as `hookSpecificOutput.additionalContext`, which is
+  shown as a word from the hook (from 2.1.163 on; an older one shows nothing and does not go on). Codex
+  knows only `{"decision":"block","reason":…}`. Where a kind has no home yet, `--mine` says what to ask the
+  person, and the hook asks once in a session for each such subject: a later item of that kind is
+  then not asked about, and the brief lists it. A question and a prepared item are named once too, to be
+  put to the person, unless the last message has their id or title: then the person has them. The hook says
   nothing when `stop_hook_active` is true, when there is no buffer, and off the loop. It gives
   itself 4 s.
   With `ask_told` it also asks what was only told, once in a session and again after four hours, in
-  the same answer.
+  the same line. `prime --mine --told` then says how to look back.
 - **`session-end`** writes the record of the session where a buffer exists, beside releasing
   the claims. It asks nothing: a closing session can no longer act.
 
@@ -2011,17 +2193,17 @@ tracker's result, which is whole also when the tracker is empty.
 The loop's skill says when to note a leftover, how to choose a kind and how to sort. Its body
 fits one screen, 45 lines of 90 columns, and a test holds it to that.
 
-The Claude Code plugin carries that skill and all three hooks. The light one's hooks name the program
+The Claude Code plugin carries that skill and all four hooks. The light one's hooks name the program
 and its arguments (`"command": "bycatch"`, `"args": […]`) and need no shell; those that `init` writes
 are shell one-liners (section 9). In a repository without a rules file the plugin's `stop` does
-nothing and the other two serve the tracker. `docs/codex-plugin.md` says what a Codex plugin needs.
+nothing, nor does `file`, and the other two serve the tracker. `docs/codex-plugin.md` says what a Codex plugin needs.
 
 #### What was only told
 
 An idea that stands only in a reply or on a page is lost when the person does not answer, and the
 buffer knows nothing of it (issue 109). So the `stop` hook puts one more question to the agent,
 once in a session, whether or not it noted something: look back at what you told the person, note
-what nobody has carried out, and prepare it with `sort ID --ask`, which leaves it to the person.
+what nobody has carried out, and prepare it with `sort --ask ID`, which leaves it to the person.
 The reason begins with the agent's advice, "Keep: " or "Leave out: ". `prime`, the overview and
 `sort` show it beside the item as `advice: keep`, read from the reason, so the buffer has no field
 for it.
@@ -2042,11 +2224,64 @@ for it.
 - **It ends on a reply that stands on its own,** because a program that reads only the last message
   of `codex exec` or `claude -p` would otherwise get an empty one.
 
+### The note that fits
+
+A list of everything that was left behind is easy to read past. So a session also gets the one note
+that is about the file in its hands (issue 104). `bycatch hook file` is the harness's `PostToolUse` hook, in
+Claude Code after `Read`, `Edit`, `Write`, `NotebookEdit` and `Bash`, in Codex after `apply_patch`. It
+prints `{"hookSpecificOutput":{"hookEventName":"PostToolUse","additionalContext":…}}`. Both harnesses put that
+text beside the result of the tool, where the agent reads it and the person does not.
+
+- **Which note fits** is said by `loop.Fitting`, from the files and the title alone. A file that the session changed is
+  enough where the note names at most two files, no other note is about that file, and the file is none that
+  every change touches, such as a changelog. In every other case half of the title's words, and at least two, have to be in
+  what the person asked last or in the name of the branch too: for a file that was only read, a folder, a larger
+  matter, several notes on one file. In doubt nothing is said.
+- **Never shown:** what the session noted itself, a locked note, one that the person has just named by its number, and one that was
+  shown to any session on this computer in the last seven days.
+- **Once in a session.** `<data dir>/.shown/` has a file for each session that was shown one. Of several hooks at the same moment, one
+  can create it. It holds the time, the number of the note and the project, and is deleted after 60 days.
+- **A helper that the session started gets none,** because it cannot tell the person. The session still can get it.
+- **What the agent reads** is the file, the number, title and reason of the note, that others wrote them, and what may come of it: one
+  sentence to the person with the question whether to do it, and nothing without a yes. Where it does not
+  belong, not a word.
+- **A project of its own.** The project is the one the file lies in, so it also works in a session above its repositories and in a second
+  working tree. A repository that nobody has let in is passed over.
+- **With a server** the list of notes, without their reasons, is kept beside the notes that wait
+  (`files.json`) and fetched again after 15 minutes, also when the server did not answer. The note itself is asked for before it is shown.
+- **It says nothing about what goes wrong,** because it would say so after every file. It gives itself 2 s. On Linux it takes 10 ms where
+  there is nothing to look for, and 41 ms with 200 notes and a session record of 8 MB. On Windows Claude Code waits about 95 ms, with the shell that starts it, and
+  Codex about 480 ms, of which PowerShell takes 390.
+
+`test/trial/one-note.sh` plays ten notes and twelve tasks with real agents.
+
+#### Looking back
+
+A new inbox is empty, and what was lost before stands in the records that the harnesses keep of their
+sessions. `lookback` prepares them for the person's own agent (issue 128). It needs no project of
+Bycatch, opens no inbox and writes nothing.
+
+- **Three steps.** Without an argument it lists the projects with their size, so that the person can
+  choose. With a project it prints the guide for the agent. With `--part N` it prints text to read.
+- **`internal/record`** knows where the records are and what in them the two sides said. Subagents,
+  output of tools, summaries and what a harness writes in the person's name are left out.
+- **`internal/lookback`** sorts by repository, takes out repeats, hides secrets (`internal/secret`),
+  shortens long code and pasted text with a line that says so, and cuts the rest into parts of at
+  most 24,000 characters and 34,000 bytes, so that no harness cuts a part once more.
+- **The same parts each time.** Nothing is stored between two calls. The commands that it prints carry
+  `--until`, and the newest conversation comes first, so what is said meanwhile moves nothing.
+- **The estimate** counts four letters of English for a token, two of another alphabet, and one
+  character of Chinese, Japanese or Korean.
+- **What the person keeps** is noted with `add --noticed DAY --session ID`, so that the item says how old it
+  is and where it was said.
+- **Not in the list of commands** that `--help` prints, which is full: `Unlisted` in the registry.
+  And not allowed without a question by `init`, because the conversations of every project on the
+  computer are behind it.
+
 ### Tests
 
 `buffertest.Run` and `hometest.Run` are the test suites of the two contracts; a new buffer or a
 new adapter is done when it passes. The nine scenarios of the handoff run the built binary, one
-file each (`test/scenario/loop_s1_…` to `loop_s9_…`), with a stand-in for `gh` first on the PATH
-of every process. The import test holds the buffer, the rules, the loop, the home contract and
+file each (`test/scenario/loop_s1_…` to `loop_s9_…`). The import test holds the buffer, the rules, the loop, the home contract and
 the Markdown adapter to what the core is held to, and lets one package of the binary start a
-process, the GitHub adapter.
+process, `home/run`.

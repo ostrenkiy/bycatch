@@ -3,6 +3,7 @@ package cli
 import (
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -14,6 +15,7 @@ import (
 
 	"github.com/ostrenkiy/bycatch/internal/api"
 	"github.com/ostrenkiy/bycatch/internal/brand"
+	"github.com/ostrenkiy/bycatch/internal/client"
 	"github.com/ostrenkiy/bycatch/internal/homes"
 	"github.com/ostrenkiy/bycatch/internal/project"
 	"github.com/ostrenkiy/bycatch/internal/rules"
@@ -59,7 +61,7 @@ At a terminal it asks where tasks go; run it again to change that.
   --here            the repository you are in: let it use its inbox, or give it
                     homes of its own; --apart: a second copy gets its own inbox
   --trust ADDRESS   for a new machine in a cloud: what is cloned from there may
-                    use its inbox. HOST/ann/site, or HOST/ann/* for one owner
+                    use its inbox. HOST/ann/site=PROJECT, or HOST/ann/* for all
   --remove          take it out, the program too if the installer put it there
                     (--keep-program leaves it). Your notes stay
 `
@@ -151,8 +153,7 @@ func setupAgents(c *Context, place *setup.Computer) error {
 		if only != "" {
 			return only == string(h)
 		}
-		info, err := os.Stat(dir)
-		return c.app.has(string(h)) || err == nil && info.IsDir()
+		return setupFound(c, h, dir)
 	}
 	if !found(setup.Claude, place.Claude) {
 		place.Claude = ""
@@ -168,6 +169,12 @@ func setupAgents(c *Context, place *setup.Computer) error {
 	return nil
 }
 
+// setupFound reports whether a harness is on this computer: its program, or its own directory.
+func setupFound(c *Context, h setup.Harness, dir string) bool {
+	info, err := os.Stat(dir)
+	return c.app.has(string(h)) || err == nil && info.IsDir()
+}
+
 // setupResult is what `setup --json` prints.
 type setupResult struct {
 	Agents  []string `json:"agents,omitempty"`
@@ -177,6 +184,7 @@ type setupResult struct {
 	Undecided []string       `json:"undecided,omitempty"`
 	Next      []string       `json:"next,omitempty"`
 	Program   string         `json:"program,omitempty"` // with --remove: what became of the program
+	Account   string         `json:"account,omitempty"` // with --remove: what became of the connection to an account
 }
 
 func setupComputer(c *Context, choices []rules.Choice) error {
@@ -222,7 +230,7 @@ func setupComputer(c *Context, choices []rules.Choice) error {
 	if r, err = setupRules(place.DataDir); err != nil {
 		return err
 	}
-	res.Homes, res.Undecided = setupHomes(r)
+	res.Homes, res.Undecided = setupHomes(r, "each repository")
 	if place.Claude != "" {
 		res.Agents = append(res.Agents, "Claude Code")
 	}
@@ -303,9 +311,7 @@ func setupAskFirst(c *Context, r *rules.Rules, choices []rules.Choice) ([]string
 
 // inRepository reports whether a home is files in the repository itself.
 func inRepository(home string) bool {
-	k := rules.Kind{Home: home}
-	a := k.Adapter()
-	return a != nil && a.Program == nil
+	return rules.Kind{Home: home}.Adapter() != nil
 }
 
 // setupQuestion is the one question of the setup. What it is about to do stands above it, so that
@@ -320,7 +326,7 @@ func setupQuestion(c *Context, place setup.Computer, r *rules.Rules) ([]rules.Ch
 		into = append(into, "Codex ("+setupShort(place, place.Codex)+")")
 	}
 	keep := "ask me in each project, when the first one comes up"
-	if homes, _ := setupHomes(r); len(homes) > 0 {
+	if homes, _ := setupHomes(r, "each repository"); len(homes) > 0 {
 		keep = "leave it as it is now: " + cut(homes[0].Home, 50)
 	}
 	say("%s\n"+
@@ -329,9 +335,13 @@ func setupQuestion(c *Context, place setup.Computer, r *rules.Rules) ([]rules.Ch
 		"  1  %s (press Enter)\n", setupWrap(strings.Fields(brand.Title+" will add its hooks, permissions and skill to "+strings.Join(into, " and ")+"."), 78), keep)
 	var own []homes.Home // those that need no words about which one it is
 	for _, h := range homes.All() {
-		if h.Adapter != nil {
+		if h.Adapter != nil || h.Former != nil {
 			own = append(own, h)
-			say("  %d  %s, each project in its own\n", len(own)+1, h.Name)
+			also := ""
+			if h.Adapter != nil {
+				also = ", decisions and facts too"
+			}
+			say("  %d  %s, each project in its own%s\n", len(own)+1, h.Name, also)
 		}
 	}
 	say("  or type the tool you use, such as \"%s\"\n", homes.Example)
@@ -376,13 +386,15 @@ func setupQuestion(c *Context, place setup.Computer, r *rules.Rules) ([]rules.Ch
 // setupOwn is the choice of a home that every project has one of. Files take decisions as well: whoever
 // keeps tasks there keeps those there too.
 func setupOwn(h homes.Home) ([]rules.Choice, error) {
-	topics := rules.Topics[:1]
-	if h.Adapter.Program == nil {
-		topics = rules.Topics
+	topics, answer := rules.Topics, ""
+	if h.Adapter != nil {
+		answer = h.Adapter.Answers[0]
+	} else {
+		topics, answer = rules.Topics[:1], h.Former.Answers[0]
 	}
 	var out []rules.Choice
 	for _, t := range topics {
-		choices, bad := t.Choices(h.Adapter.Answers[0])
+		choices, bad := t.Choices(answer)
 		if bad != nil {
 			return nil, bad
 		}
@@ -391,9 +403,19 @@ func setupOwn(h homes.Home) ([]rules.Choice, error) {
 	return out, nil
 }
 
+// setupGoes is where a kind goes, for rules that hold in many repositories. The agent is not named:
+// the line above says that it asks.
+func setupGoes(k rules.Kind, repository string) string {
+	goes := k.Place
+	if k.Home != rules.HomeAgent || goes == "" {
+		goes = loopGoes(k)
+	}
+	return strings.Replace(flat(rules.Shown(goes)), "this repository", repository, 1)
+}
+
 // setupHomes says where things go, one line for the kinds that go to one place, and which of the
-// usual kinds have no home yet.
-func setupHomes(r *rules.Rules) (homes []api.InitHome, undecided []string) {
+// usual kinds have no home yet. repository is what stands for the one that a place is of.
+func setupHomes(r *rules.Rules, repository string) (homes []api.InitHome, undecided []string) {
 	at := map[string]int{}
 	for _, t := range rules.Topics {
 		for _, name := range t.Kinds {
@@ -405,7 +427,7 @@ func setupHomes(r *rules.Rules) (homes []api.InitHome, undecided []string) {
 				undecided = append(undecided, k.Name)
 				continue
 			}
-			goes := facts(strings.Replace(loopGoes(k), "in this repository", "in the project's repository", 1), loopFirst(k))
+			goes := facts(setupGoes(k, repository), loopFirst(k))
 			if i, seen := at[goes]; seen {
 				homes[i].Kind += ", " + k.Name
 				continue
@@ -443,16 +465,25 @@ func setupNext(c *Context, place setup.Computer, res setupResult, choices []rule
 			next = append(next, "Codex does not see the program of the Claude Code plugin: install "+brand.Name+" for it as well.")
 		}
 	}
-	for _, choice := range choices {
-		if k := (rules.Kind{Home: choice.Home}); k.Adapter() != nil && k.Adapter().Program != nil && !c.app.has(k.Adapter().Program.Name) {
-			next = append(next, k.Adapter().Program.Called+" is needed to file there, and was not found. Until it is there, items stay in the inbox.")
-			break
-		}
+	if setupHasServer(c, place.DataDir) {
+		next = append(next, "Each repository needs your yes once before it uses your inbox on the server: your agent asks, or run "+project.LetInCommand()+" in it.")
 	}
 	if slices.Contains(res.Undecided, rules.Topics[0].Kinds[0]) && !setupPerson(c) {
 		next = append(next, "Ask the person where tasks and ideas go, then: "+brand.Cmd("setup", "--tasks", "HOME")+". Or leave it open until the first one comes up.")
 	}
+	if res.Changed() {
+		next = append(next, "If you like, tell your agent: look back at my old sessions with "+brand.Title+".")
+	}
 	return next
+}
+
+// setupHasServer reports whether repositories here have their inbox on a server.
+func setupHasServer(c *Context, dataDir string) bool {
+	if server, set := c.Env[project.EnvServer]; set {
+		return server != ""
+	}
+	l, err := project.ReadLogin(dataDir)
+	return err != nil || l != nil
 }
 
 // setupShort spells a path from the home directory.
@@ -498,7 +529,7 @@ func setupText(place setup.Computer, res setupResult) string {
 		b.WriteString(fmt.Sprintf("  %d. %s\n", i+1, strings.ReplaceAll(setupWrap(strings.Fields(step), 74), "\n", "\n     ")))
 	}
 	b.WriteString(fmt.Sprintf("  %d. Work as usual. The first catch shows at the end of a turn.\n", len(res.Next)+1))
-	b.WriteString("\nTake it all out again: " + brand.Cmd("setup", "--remove") + "\n")
+	b.WriteString("\nSee whether it works: " + brand.Cmd("check") + "\nTake it all out again: " + brand.Cmd("setup", "--remove") + "\n")
 	return b.String()
 }
 
@@ -544,6 +575,16 @@ func setupRemove(c *Context) error {
 	if res.ComputerResult, err = setup.RemoveComputer(place); err != nil {
 		return err
 	}
+	// The key of an account goes too: without the program nobody would think of it again.
+	if l, _ := project.ReadLogin(place.DataDir); l != nil {
+		if err := project.RemoveLogin(place.DataDir); err != nil {
+			return err
+		}
+		res.Account = "This computer is disconnected from " + flat(l.People) + ". The notes there stay."
+		if client.Disconnect(c.Context(), l) != nil {
+			res.Account = "The key of your account is removed from this computer. The server could not be asked to take it back:\nremove " + flat(l.Name) + " at " + flat(l.People) + "."
+		}
+	}
 	if err := project.UnsetComputer(place.DataDir); err != nil {
 		return setupDataFailure(place.DataDir, err)
 	}
@@ -569,6 +610,9 @@ func setupRemove(c *Context) error {
 		c.Printf("\nLeft as it is: %s\n%s", flat(a.Path), readIndent(a.Note, "  "))
 	}
 	c.Printf("\n")
+	if res.Account != "" {
+		c.Printf("%s\n", res.Account)
+	}
 	if res.Program != "" {
 		c.Printf("%s\n", res.Program)
 	}
@@ -586,9 +630,13 @@ func setupRemoveProgram(place setup.Computer) string {
 	if err != nil {
 		return ""
 	}
-	real := exe
+	// Whether the program itself is a link counts, not a folder above it: on macOS /var and /tmp are links.
+	real, linked := exe, false
 	if to, err := filepath.EvalSymlinks(exe); err == nil {
 		real = to
+	}
+	if info, err := os.Lstat(exe); err == nil {
+		linked = info.Mode()&fs.ModeSymlink != 0
 	}
 	slashed := filepath.ToSlash(real)
 	switch {
@@ -596,14 +644,27 @@ func setupRemoveProgram(place setup.Computer) string {
 		return "The program stays: `brew uninstall " + brand.Name + "` takes it off."
 	case strings.Contains(strings.ToLower(slashed), "/scoop/"):
 		return "The program stays: `scoop uninstall " + brand.Name + "` takes it off."
-	case real != exe || !initSameDir(filepath.Dir(exe), filepath.Join(place.Home, ".local", "bin")):
+	case linked || !initSameDir(filepath.Dir(exe), filepath.Join(place.Home, ".local", "bin")):
 		return "The program stays where it is: " + flat(exe)
 	case runtime.GOOS == "windows": // which lets a program that runs be renamed, but not deleted
 		aside := filepath.Join(os.TempDir(), fmt.Sprintf("%s-removed-%d.exe", brand.Name, os.Getpid()))
 		if err := os.Rename(exe, aside); err != nil { // the folder for temporary files is on another drive
 			return "The program stays, because Windows cannot delete one that is running: del \"" + flat(exe) + "\""
 		}
-		return "The program is taken off: " + setupShort(place, exe)
+		said := "The program is taken off: " + setupShort(place, exe)
+		// The installer put its folder on PATH. An empty one serves nobody there; one with other
+		// programs in it stays.
+		dir := filepath.Dir(exe)
+		os.Remove(filepath.Join(dir, brand.Name+"-old.exe")) // what an update could not delete
+		if left, err := os.ReadDir(dir); err == nil && len(left) == 0 {
+			switch gone, err := leaveUserPath(dir, filepath.Join(place.Home, ".local", "bin")); {
+			case err != nil:
+				said += "\nIts folder is still in your PATH, which could not be changed: " + flat(dir)
+			case gone:
+				said += "\nIts folder was empty then, and is taken out of your PATH."
+			}
+		}
+		return said
 	}
 	if err := os.Remove(exe); err != nil {
 		return fmt.Sprintf("The program could not be deleted (%v): %s", errors.Unwrap(err), flat(exe))

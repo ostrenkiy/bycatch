@@ -39,20 +39,23 @@ const (
 // of a Claude project: mcp__SERVER__post_message.
 var toldTool = regexp.MustCompile(`(?i)^mcp__.*(send|post|reply|message|comment)`)
 
-// toldThroughTool reports whether the record of a session holds, after its first bytes, a reply of
-// some length that went out through such a tool. The format is Claude Code's, one JSON document to a line. A record in
+// toldLongEnough reports whether a reply is long enough to name something.
+func toldLongEnough(text string) bool { return utf8.RuneCountInString(text) >= toldReply }
+
+// toldThroughTool reports whether the record of a session holds, after its first bytes, a reply that
+// went out through such a tool and is what is looked for. The format is Claude Code's, one JSON document to a line. A record in
 // another format has none, and nothing of what is read is kept.
-func toldThroughTool(file string, after int64) bool {
+func toldThroughTool(file string, after int64, is func(string) bool) bool {
 	f, err := os.Open(file)
 	if err != nil {
 		return false
 	}
 	defer f.Close()
-	if _, err := f.Seek(after, io.SeekStart); err != nil {
+	if _, err := f.Seek(max(after, 0), io.SeekStart); err != nil {
 		return false
 	}
 	lines := bufio.NewScanner(f)
-	lines.Buffer(nil, toldRecord)
+	lines.Buffer(nil, cleanupTail+1)
 	for lines.Scan() {
 		var line struct {
 			Type    string `json:"type"`
@@ -76,7 +79,7 @@ func toldThroughTool(file string, after int64) bool {
 				continue
 			}
 			for _, v := range p.Input {
-				if text, ok := v.(string); ok && utf8.RuneCountInString(text) >= toldReply {
+				if text, ok := v.(string); ok && is(text) {
 					return true
 				}
 			}
@@ -85,48 +88,61 @@ func toldThroughTool(file string, after int64) bool {
 	return false
 }
 
-// hookToldDue reports whether a session is to be asked now, and whether it is asked again, and
-// notes that it is asked.
-func hookToldDue(c *Context, cfg *project.Config, r *rules.Rules, session string, in hookInput) (due, again bool) {
+// hookToldDue reports whether a session is to be asked now, for the
+// first time or again, and notes that it is asked.
+func hookToldDue(c *Context, cfg *project.Config, r *rules.Rules, session string, in hookInput) bool {
 	if !r.AskTold || cfg.DataDir == "" {
-		return false, false
+		return false
 	}
 	asked := loopAsked(cfg)
 	last, before, ok := asked.Last(session)
-	again = !last.IsZero()
+	again := !last.IsZero()
 	if !ok || again && c.Now().Sub(last) < toldAgain {
-		return false, false
+		return false
 	}
-	var record int64
-	if in.Transcript != "" {
-		if info, err := os.Stat(in.Transcript); err == nil && info.Mode().IsRegular() {
-			record = info.Size()
-		}
-	}
+	record := toldRecordSize(in)
 	if record < before {
 		before = 0 // another file than the last time
 	}
 	if utf8.RuneCountInString(in.LastMessage) < toldReply && record-before < toldRecord &&
-		(record == before || !toldThroughTool(in.Transcript, before)) {
-		return false, false
+		(record == before || !toldThroughTool(in.Transcript, before, toldLongEnough)) {
+		return false
 	}
-	return asked.Add(session, record, c.Now()), again
+	return asked.Add(session, record, c.Now())
 }
 
-// hookToldReason is the question, the first time or again.
-func hookToldReason(again bool) string {
-	first := "One question, once in a session. Look back at what you told the person, in your messages and on pages you wrote for them. "
-	if again {
-		first = "The question from some hours ago once more, because this session goes on. Look back at what you told the person since then, in your messages and on pages you wrote for them. "
+// hookToldSettled notes that a session looked back by itself, as if it had been asked now.
+func hookToldSettled(c *Context, cfg *project.Config, r *rules.Rules, session string, in hookInput) {
+	if r.AskTold && cfg.DataDir != "" {
+		loopAsked(cfg).Add(session, toldRecordSize(in), c.Now())
 	}
-	return first +
+}
+
+// toldRecordSize is how large the record of the session is, or 0 where there is none.
+func toldRecordSize(in hookInput) int64 {
+	if in.Transcript == "" {
+		return 0
+	}
+	info, err := os.Stat(in.Transcript)
+	if err != nil || !info.Mode().IsRegular() {
+		return 0
+	}
+	return info.Size()
+}
+
+// toldText is how an agent looks back. `prime --mine --told` prints it, and the end of a turn names
+// that command.
+func toldText() string {
+	return "Look back at what you told the person here since you were last asked this, in your messages and on pages you wrote for them. " +
 		"An idea, a recommendation or a problem that nobody has carried out is lost if they do not answer, also when writing it down was the whole job.\n" +
-		"Look only at what you said already and search for nothing new. How you worked, what you did not test and what is missing on this machine do not count. That there is nothing is a normal answer.\n" +
+		"Look only at what you said already and search for nothing new. How you worked, what you did not test and what is missing on this machine do not count. What they said no to, or something close to it, is settled. That there is nothing is a normal answer.\n" +
 		"Note what is not noted yet, one item for what one change would settle: " + brand.Cmd("add", "TITLE", "--why", "REASON") + ", then " +
-		brand.Cmd("sort", "ID", "--ask", "--kind", "KIND", "--owner", "NAME") + " (task: also --done-when TEXT). That files nothing and changes nothing in the project, so it needs nobody's yes, also where you were told to change nothing; the item waits until the person says yes or no.\n" +
+		brand.Cmd("sort", "--ask", "ID", "--kind", "KIND", "--owner", "NAME") + " (task: also --done-when TEXT). That files nothing: the item waits until the person says yes or no.\n" +
+		"If they told you to change nothing or to write nothing down, note nothing. Say in one line of your reply what you would note, so that they can ask for it.\n" +
 		"Begin REASON with your honest advice. \"Keep: \" if you would spend the time on it in their place. \"Leave out: \" if you said it for completeness, if it is a matter of taste, if nobody has the problem yet, " +
 		"or if another item makes it needless. If everything says keep, the advice is worth nothing.\n" +
-		"End with a reply that stands on its own: in a sentence or two what you did, then what you prepared, by number, title and advice. If there was nothing to note, only the first."
+		"Your next reply is the last thing the person reads. If you noted something, one sentence with the outcome, then only what you prepared, as below. " +
+		"If not, only the outcome or the answer they asked for, in a sentence or two. Do not mention this look back, or that there was nothing to note.\n"
 }
 
 // adviceFact is an agent's advice on a prepared item, as lists show it.

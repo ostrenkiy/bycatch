@@ -32,6 +32,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"syscall"
 
@@ -130,6 +131,9 @@ type Options struct {
 	// leaves it and everything in it alone. Empty skips the step.
 	DataDir string
 
+	// Look only says what a run would do, and does nothing (Computer.Look).
+	Look bool
+
 	// Rand supplies the random part of a derived project name. Nil means crypto/rand.
 	Rand io.Reader
 }
@@ -205,6 +209,9 @@ func Install(opts Options) (api.InitResult, error) {
 		}
 		r.planStoreDir(project)
 	})
+	if opts.Look {
+		return api.InitResult{Project: project, Root: r.dir, Actions: r.actions}, r.err
+	}
 	if err := r.apply(); err != nil {
 		return api.InitResult{}, err
 	}
@@ -272,6 +279,7 @@ type run struct {
 	store       string            // the store directory to create, when it is not there yet
 	computer    bool              // the run is for the user's own files and not for a repository (computer.go)
 	moved       map[string]string // where the paths of the harnesses are then
+	bare        []string          // settings files that were there with nothing in them, and stay when we go
 	stays       []string          // directories that were there before the setup, and stay when they are empty
 	err         error             // the first failure while planning; later steps do nothing
 }
@@ -1133,17 +1141,14 @@ func (r *run) planCodexHooks(loop bool) {
 			"If Codex cannot read it either, it does not start in a trusted project until the file is fixed; if it defines hooks, Codex warns that the project has them in two places",
 			unread, brand.Name)
 	}
+	missing := slices.DeleteFunc(slices.Clone(e.hooks), func(h hookEntry) bool { return cfg.has[h.command] })
 	switch {
 	case cfg.inline && f.exists && holdsAll(f.data, e):
 		// Both forms are there already and ours is in place; nothing to add to either.
 		r.report(r.at(codexHooksPath), ActionUnchanged, note)
-	case cfg.inline && cfg.hasOurs && (cfg.hasStop || !loop):
+	case cfg.inline && len(missing) == 0:
 		r.report(r.at(codexHooksPath), ActionUnchanged, joinNotes("the hooks are defined in "+r.at(codexConfigPath), note))
 	case cfg.inline:
-		missing := e.hooks
-		if cfg.hasOurs {
-			missing = e.hooks[1:2] // the stop hook
-		}
 		r.report(r.at(codexHooksPath), ActionSkipped, joinNotes(note, fmt.Sprintf(
 			"%s already defines hooks, and Codex warns when a project has them in both places. Add this to %s instead:\n%s",
 			r.at(codexConfigPath), r.at(codexConfigPath), strings.TrimSuffix(inlineHooksSnippet(missing), "\n"))))
@@ -1342,7 +1347,7 @@ func (r *run) planRemoveSettings(p string) {
 		r.report(p, ActionSkipped, describe(err)+", so it was left as it is. It still names the hooks or the allow entries: take them out by hand")
 	case err != nil || !removed:
 		r.report(p, ActionUnchanged, left(f.data))
-	case emptied && !f.linked:
+	case emptied && !f.linked && !slices.Contains(r.bare, p):
 		r.delete(f, "")
 	default:
 		r.write(f, out, left(out))
@@ -1708,7 +1713,7 @@ func (r *run) nextAfterInstall() []string {
 	if r.set[Codex] {
 		count := "two"
 		if r.loop {
-			count = "three"
+			count = "four"
 		}
 		next = append(next, fmt.Sprintf(
 			"Codex: trust the project, then review the %s hooks with /hooks. Until then they do not run, and the block in %s asks a session to run `%s` itself.",

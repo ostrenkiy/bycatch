@@ -3,7 +3,8 @@
 A coding agent notices things it does not finish: a flaky test, a decision made along the way, an
 idea, a question for you. The session ends, and they are gone. Bycatch is an inbox for them. The agent
 notes each one, is asked at the end of its turn to sort what it noted, and the next session starts
-with a list of what is still open. Sorted items go to the tools your project already uses.
+with a list of what is still open. Sorted items go to the tools your project already uses. When a list there
+has grown too long, the agent helps you [clean it up](#clean-up-a-list).
 
 You need Git, and [Claude Code](https://code.claude.com/docs/en/setup) or
 [Codex](https://learn.chatgpt.com/docs/codex/cli). On Windows you also need
@@ -37,7 +38,7 @@ administrator is needed. Then it says what it will change and asks one question:
 One question: where should tasks and ideas go once they are sorted?
   1  ask me in each project, when the first one comes up (press Enter)
   2  GitHub Issues, each project in its own
-  3  files in the repository, each project in its own
+  3  files in the repository, each project in its own, decisions and facts too
   or type the tool you use, such as "Linear, team Web"
 ```
 
@@ -53,8 +54,10 @@ project needs nothing. What you noted in one project is not shown in another.
 - **With Homebrew or Scoop:** see [below](#with-homebrew-or-scoop). The rest is the same.
 
 Your tool can be any that your agent reaches: Linear, Jira, GitLab, Notion, Confluence. Bycatch tells the agent what to
-put there, and the agent uses the connection it has. For GitHub Issues Bycatch uses [`gh`](https://cli.github.com),
-signed in as you, and only in repositories that you may change.
+put there, and the agent uses the connection it has. For GitHub Issues that can be a connector or
+[`gh`](https://cli.github.com), signed in as you. If the agent has no connection to a tool, choose files for now.
+In our tests with Linear, Notion and Jira Claude Opus 5.6 and Sonnet 5.6 sorted every note right; the small Haiku 5.5
+made duplicates and shortened texts, so use a larger model for sorting.
 
 ## 2. When one repository is different
 
@@ -66,6 +69,8 @@ You can skip this.
 - **A second copy of a repository** with the same address is asked about once, because an archive from somebody else can
   carry your address. `bycatch setup --here` lets it use the same inbox, and with `--apart` it gets one of its own. A
   worktree needs neither.
+- **With an inbox on a server or in an account** each repository needs your yes once on each computer. Your agent asks, and
+  the notes wait until then. After an update from v0.5.1 or older it asks once for the repositories you use already.
 
 ## 3. Your first session
 
@@ -79,7 +84,7 @@ Then try:
 > Look through this project for one thing worth fixing later. Note it with Bycatch, and do not fix it.
 
 - The agent runs `bycatch add` with a title and a reason.
-- When its turn ends, it is asked once to sort what it noted.
+- When its turn ends, it is asked once to sort what it noted. In Claude Code you see that as one line.
 - It does the item, sends it to the place you chose, or drops it. You are asked before `bycatch sort` runs,
   because that can put text where others read it. Codex may first say that the command was refused:
   its sandbox does not let it reach the inbox. Allow it to run outside the sandbox.
@@ -88,8 +93,43 @@ Then try:
 **Before a task or an idea leaves the computer, your agent asks you.** It prepares them, lists them in its reply, and
 files what you say yes to. You can answer for several at once: "yes to 1 and 2, no to 3".
 
+**You settle everything in the chat.** What waits for you comes up at the end of a reply, three at most, each with
+what the agent would do and why:
+
+> **◈ 2 wait for you**
+> 1. **Offer a dark theme?** Two users asked this week. I'd put it on the list, it is a day's work. (B-4)
+> 2. **Two buttons say the same.** I'd drop it: the form goes away next week. (B-7)
+
+Answer as you like: "yes", "yes to 1, drop 2", "1 later, and tell me more about 2". Ask "what waits for me?" to go
+through the rest. Once a day a session offers that by itself.
+
 After that there is nothing to remember: work as usual. To look yourself, run `bycatch sort` for the list
 with its reasons.
+
+## Clean up a list
+
+Say "clean up our task list". Your agent reads it and sends one message: how many items there are before and after, and
+at most seven numbered changes with the reason and what gets lost. Answer as you like: "yes to all but 3", "show 2",
+"yes, but keep the one about French". Nothing changes before your yes, and "take back 1" undoes a change later.
+
+Bycatch offers this by itself after 20 new entries. "Clean up this project every week" has the message prepared for
+you; `bycatch groom --help` says how.
+
+## If Bycatch made your GitHub issues until now
+
+Up to v0.5.1 Bycatch made them itself, through `gh`. After the update your agent makes them, as it does in Linear or Jira. You
+need not change anything: your `.bycatch.rules.toml` stays as it is, also for people who update later. What is different:
+
+- **Claude Code or Codex may ask you before it writes to GitHub**, because it is now the agent that does. It needs a GitHub connector, or
+  `gh` signed in.
+- **"What waits for me?" and `bycatch health` no longer read GitHub themselves.** Ask your agent: it brings the
+  open issues, and Bycatch says how. `bycatch health --online` is gone.
+- **Types, labels and the day to look again still apply.** Bycatch tells the agent to set them.
+- **Details under an issue** are added by the agent too. Bycatch no longer looks for issues that are worded alike, so the agent
+  searches before it files.
+- **It costs a little more, and depends on the model.** In our test the larger Claude models got all 30 of 30 issues right. A small one, Haiku,
+  got 19 to 22, and Bycatch itself 30. Use a larger model to sort, or read what a small one filed.
+- **`bycatch sort --send` in a script of your own** no longer makes an issue. It prints what belongs in it.
 
 ## What leaves your computer
 
@@ -102,26 +142,23 @@ part of its conversation with Claude or Codex.
 
 ## Update
 
-1. Close Claude Code and Codex, then copy your inboxes to a safe place. A newer Bycatch can change how
-   the inbox is stored, as v0.2.0 and v0.4.0 do, and an older one cannot open it after that. Update Bycatch on
-   every computer where you work on the same repository.
+Run the line of [step 1](#1-set-up-your-computer) again. With Homebrew it is `brew upgrade bycatch`, with Scoop
+`scoop update` and then `scoop update bycatch`. Your inbox and your choices stay. The release notes say what is new. Update Bycatch on every computer where you work on the same
+repository.
 
-   ```sh
-   # macOS
-   cp -R ~/Library/Application\ Support/bycatch ~/bycatch-backup-$(date +%Y-%m-%d-%H%M)
-   # Linux
-   cp -R ~/.local/share/bycatch ~/bycatch-backup-$(date +%Y-%m-%d-%H%M)
-   ```
+A new version can change how the inbox is stored, and an older one cannot open it after that. You need not copy
+anything: before Bycatch changes an inbox it copies it, checks that the copy is whole, and says in one line where
+it is. If it cannot make the copy, it says so and leaves the inbox as it was. The copies lie in the folder
+`copies` beside the inbox, readable for you alone. The newest three stay, also with the text of items that you
+have sorted or dropped since; delete them when you no longer want them.
 
-   ```powershell
-   Copy-Item -Recurse "$env:USERPROFILE\.local\share\bycatch" "$env:USERPROFILE\bycatch-backup-$(Get-Date -Format yyyy-MM-dd-HHmm)"
-   ```
+To go back to the older version:
 
-2. Run the line from [step 1](#1-set-up-your-computer) again. With Homebrew it is `brew upgrade bycatch`, with Scoop
-   `scoop update` and then `scoop update bycatch`. Your inbox and your choices stay. The release notes say what is new.
-
-To go back, install the older version from its [file](#from-a-file) and put the copy in
-the place of the folder it came from. What was noted since then is lost.
+1. Close Claude Code and Codex, and install the older version from its [file](#from-a-file).
+2. In the folder of the project, the one above `copies`, move `buffer.db`, `buffer.db-wal` and `buffer.db-shm` to
+   another place. The last two are not always there.
+3. Copy the file from `copies` to where `buffer.db` was, and name it `buffer.db`. What was noted since the update is only
+   in the file that you moved away.
 
 ## If you had tq
 
@@ -134,8 +171,7 @@ Bycatch was called `tq` up to v0.4.0. It finds what tq left, so nothing is lost 
 
 What you do, once:
 
-1. On each computer, copy your inboxes as under [Update](#update), with `tq` in place of `bycatch` in the
-   first path. [Set up your computer](#1-set-up-your-computer), then run `brew uninstall tq` or `scoop uninstall tq`.
+1. On each computer [set up Bycatch](#1-set-up-your-computer), then run `brew uninstall tq` or `scoop uninstall tq`.
    If you used the installer, delete `~/.local/bin/tq`, on Windows `.local\bin\tq.exe` in your user folder.
 2. In each repository run `bycatch init`. It gives `.tq.toml` and `.tq.rules.toml` their new names with your
    choices in them, and replaces the skill, the hooks and the other entries of tq. Look at the change and
@@ -159,6 +195,12 @@ A server for several computers goes on working with both; how to move it is
    called `tq` there if you used Bycatch under that name.
 
 ## When something is off
+
+Ask your agent: "Is Bycatch working?" It runs `bycatch check`, and so can you, in the project in question. The
+first line is the answer. Below it stand the program, Claude Code and Codex, the inbox and each place your
+items go to, with one next step wherever something is wrong. It changes nothing. It also names what only you or your
+agent can see, such as GitHub or Linear, or whether you trusted the hooks in Codex. `bycatch check --report` prints
+a short text for a bug report, without names, paths, addresses or notes.
 
 - **`bycatch` is not found.** Open a new terminal. If that does not help, look at what the installation said
   in its last lines.
@@ -191,6 +233,31 @@ things should go and sets up the computer, as in [step 1](#1-set-up-your-compute
 
 If a repository or your own settings have the hooks of Bycatch as well, nothing happens twice: the first hook of
 a moment acts, and the others stay silent.
+
+### The net beside the chat
+
+With the plugin, Claude Code shows what your sessions caught, in the terminal, the desktop app and VS Code. Above
+the prompt stands one line, such as `◆ 2 in the net · 1 waits for you`. **Go through them** beside it
+asks Claude to bring up what waits, a few at a time, here in the chat.
+
+If you would rather look and press, type `/net`: a panel beside the chat shows the net and your notes. It never opens by
+itself. One note is open, with its reason and its buttons; press another to open that one.
+
+| Button | What it does |
+| --- | --- |
+| **Yes**, **No** | answers what Claude prepared, as `bycatch sort ID --yes` or `--no` does |
+| **Send home** | sends the note to its home. Where only Claude can write, as in Linear, Claude gets a message to do it |
+| **Do now** | asks Claude to do it now |
+| **Drop** | takes it out. **Undo** brings it back |
+
+A question has a field for your answer. Nothing is sent or dropped until you press, and Claude hears with your next
+message what you settled.
+
+When the net is empty, the line is gone. **Hide the
+net** at the bottom of the panel, or `/net off`, hides both in all your projects, and `/net` brings them back.
+
+**In Codex, and wherever Claude Code cannot draw,** there is no panel. You get the same through the chat: the agent
+puts to you what needs your word, by number and title, and does what you answer. Ask "what waits for me?" to see it all.
 
 ## With Homebrew or Scoop
 
@@ -252,7 +319,7 @@ tar xzf bycatch-VERSION-linux-amd64.tar.gz && sh bycatch-VERSION-linux-amd64/ins
   and say which commands are left.
 - **Install Bycatch once.** If `bycatch version` answers already, compare it with the newest version among the
   [releases](https://github.com/ostrenkiy/homebrew-tap/releases). If it is older, or no version number,
-  tell the person and offer to [update](#update) it, the copy of the inboxes first.
+  tell the person and offer to [update](#update) it.
 - **Install with the line of step 1.** It asks nothing where no person is at the terminal, and ends with what to ask.
   If the person uses Homebrew or Scoop, use that instead, then run `bycatch setup`.
 - **Where things go is the person's choice.** Ask them that one question, then run `bycatch setup --tasks HOME`. If they
@@ -267,5 +334,7 @@ tar xzf bycatch-VERSION-linux-amd64.tar.gz && sh bycatch-VERSION-linux-amd64/ins
 ## Tell us
 
 We want to know what confused you, what you had to look up, and whether the list at the start of a
-session was worth having. Write to the person who gave you Bycatch. For a problem, add what `bycatch version`
-prints, your system, and the command with its output. Take out anything private first.
+session was worth having. Start a
+[discussion](https://github.com/ostrenkiy/bycatch/discussions/new/choose), or write to the person who gave you
+Bycatch. For a problem, add what `bycatch version` prints, your system, and the command with its output.
+Discussions are public, so take out anything private first.

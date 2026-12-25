@@ -10,12 +10,18 @@ been run with the loop.
 
 `bycatch init` writes files into the repository for Codex, with or without the loop: hooks in
 `.codex/hooks.json`, allow rules in `.codex/rules/bycatch.rules`, the skill in `.agents/skills/bycatch/`
-and a block in `AGENTS.md`. Without the loop there are two hooks. On it there are three, as in Claude
-Code: a session gets the brief, and is asked once at the end of a turn to sort what it noted.
+and a block in `AGENTS.md`. Without the loop there are two hooks. On it there are four, as in Claude
+Code: a session gets the brief and the one old note that fits a file it changes, and is asked once at the
+end of a turn to sort what it noted.
 
 All the logic is in `bycatch`, and it serves Codex already. Fed by hand with the fields Codex
 documents, `bycatch hook stop --harness codex` answers `{"decision":"block","reason":…}`, which is what
-Codex takes to go on, and it prints nothing the second time.
+Codex takes to go on, and it prints nothing the second time. The reason is one line, the same as in Claude Code; the
+rest comes from `bycatch prime --mine`.
+
+The net beside the chat, the panel of the Claude Code plugin, has no counterpart. What OpenAI says about
+plugins names skills, apps and MCP servers, and no place to draw in; whether the Codex app shows pages that an MCP
+server brings was not tried. What the panel shows comes in the chat there, through the brief and the skill.
 
 ## What to add
 
@@ -23,11 +29,12 @@ Codex takes to go on, and it prints nothing the second time.
    description. `.codex-plugin/plugin.json` is the older place and still read.
 2. **The skill**, in `skills/bycatch/SKILL.md`. It is the text of the Claude Code plugin, which names
    no harness.
-3. **Three hooks**, in `hooks/hooks.json`:
+3. **Four hooks**, in `hooks/hooks.json`:
 
    | Event | Command | Timeout |
    | --- | --- | --- |
    | `SessionStart` | `bycatch hook session-start --harness codex` | 10 s |
+   | `PostToolUse`, matcher `apply_patch` | `bycatch hook file --harness codex` | 5 s |
    | `Stop` | `bycatch hook stop --harness codex` | 10 s |
    | `SessionEnd` | `bycatch hook session-end --harness codex` | 3 s, the most Codex gives it |
 
@@ -51,10 +58,10 @@ Codex takes to go on, and it prints nothing the second time.
 - **Whether hooks in a plugin run outside the desktop app.** The page on plugins says they are
   supported for plugins installed by hand in Codex desktop; the page on hooks rules them out only
   for cloud orchestration. A plugin with hooks cannot be in the public directory.
-- **How `bycatch sort --send` reaches GitHub.** `init` writes no allow rule for `sort`. Whether Codex
+- **How `bycatch sort` runs.** `init` writes no allow rule for it. Whether Codex
   then asks the person, has its automatic review decide, or lets the command fail depends on the
   approval setting, and the pages do not spell it out. Nor do they say whether a command that is
-  let out of the sandbox has the network, which `gh` needs.
+  let out of the sandbox has the network, which the agent's `gh` needs.
 - **Whether a hook's command runs through a shell on macOS and Linux.** On Windows it does: PowerShell,
   seen on 2026-12-24, where `commandWindows` takes the place of `command`.
 - **A limit on being asked again.** Claude Code stops after eight times in a row. The page on hooks

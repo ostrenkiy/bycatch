@@ -168,6 +168,9 @@ func TestStoreLayout(t *testing.T) {
 				record = true
 				continue
 			}
+			if e.Name() == "let-in" && w.Mode == Local {
+				continue // whom a person's word put on the record
+			}
 			if !strings.HasPrefix(e.Name(), filepath.Base(w.StorePath())) {
 				t.Errorf("the directory of the store holds %s, which is not the store", e.Name())
 			}

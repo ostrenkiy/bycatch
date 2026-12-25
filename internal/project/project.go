@@ -22,7 +22,7 @@ import (
 var (
 	EnvProject     = brand.Env("PROJECT")         // names the backlog, instead of the project file
 	EnvDataDir     = brand.Env("DATA_DIR")        // where local stores live: an absolute path
-	EnvServer      = brand.Env("SERVER")          // base URL of a server to use instead of the local store; the only place a server is named
+	EnvServer      = brand.Env("SERVER")          // base URL of a server to use instead of the local store; comes before the connection of `login`
 	EnvToken       = brand.Env("TOKEN")           // bearer token sent to that server
 	EnvClaimTTL    = brand.Env("CLAIM_TTL")       // how long a claim lasts without a write
 	EnvWebhookURL  = brand.Env("WEBHOOK_URL")     // where the digest is pushed
@@ -86,8 +86,9 @@ type Config struct {
 	Root       string        // where the project was found: the project file's directory, else the working directory
 	File       string        // path of the project file; empty when only the environment named the project
 	DataDir    string        // where local stores live; may be empty when a server is used
-	Server     string        // base URL of a server, from the environment only; empty means the local store
-	Token      string        // bearer token for Server; from the environment only
+	Server     string        // base URL of a server, from the environment or the connection of this computer; empty means the local store
+	Token      string        // bearer token for Server, from the same place as Server
+	People     string        // where a person connected this computer to Server (login.go); empty when the environment named it
 	ClaimTTL   time.Duration // how long a claim lasts without a write
 	WebhookURL string        // where the digest is pushed; from the environment only
 	Meta       api.Meta      // who is calling
@@ -142,8 +143,8 @@ func Load(env Env, cwd string, host Host) (*Config, error) {
 		cfg.Derived, cfg.Copy = true, own.copyOf
 	}
 
-	// Where requests and the token go is decided by the environment and by nothing
-	// else. The project file is committed and may come from a repository the user does
+	// Where requests and the token go is decided by the environment, or else by the
+	// connection a person made for this computer (login.go). The project file is committed and may come from a repository the user does
 	// not control, so it names the backlog and never a server (ReadFile refuses the key).
 	if server := env.Get(EnvServer); server != "" {
 		if cfg.Server, err = CleanServerURL(server, EnvServer); err != nil {
@@ -162,6 +163,9 @@ func Load(env Env, cwd string, host Host) (*Config, error) {
 		return nil, dataErr
 	}
 	cfg.DataDir = dataDir
+	if err := cfg.login(env); err != nil {
+		return nil, err
+	}
 
 	cfg.ClaimTTL = DefaultClaimTTL
 	ttl, source := env.Get(EnvClaimTTL), EnvClaimTTL

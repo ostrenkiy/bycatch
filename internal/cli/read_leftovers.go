@@ -57,7 +57,7 @@ func leftCommands() string {
 	return facts(
 		brand.Cmd("add", "TITLE", "--why", "TEXT")+" notes a leftover",
 		brand.Cmd("sort")+" lists them with their reasons",
-		brand.Cmd("sort", "ID", "--done")+", --drop or --send --owner NAME sorts one",
+		brand.Cmd("sort", "--done", "ID")+", --drop or --send --owner NAME sorts one",
 	)
 }
 
@@ -93,6 +93,7 @@ func leftText(s loop.State, v leftView) string {
 	for _, u := range s.Undecided {
 		b.WriteString("no home chosen yet for " + u.Words + ": " + u.Record + " records where a person wants them\n")
 	}
+	b.WriteString(nightLeft(s))
 	if s.Groom != nil {
 		b.WriteString(leftGroom(*s.Groom) + "\n")
 	}

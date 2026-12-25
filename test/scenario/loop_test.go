@@ -32,13 +32,16 @@ import (
 // preset.
 func loopOn(t *testing.T, a *bintest.Actor, more string) {
 	t.Helper()
-	if err := os.WriteFile(rules.Path(a.Dir), []byte(rulestest.Chosen()+more), 0o644); err != nil {
+	if err := os.WriteFile(rules.Path(a.Dir), []byte(rulestest.ByAgent()+more), 0o644); err != nil {
 		t.Fatal(err)
 	}
 }
 
 // loopWhy is the reason of every leftover that loopNote notes.
 const loopWhy = "it came up while fixing the login test"
+
+// loopIssue is an issue that an agent made, as far as Bycatch is told.
+const loopIssue = "https://github.com/example/repo/issues/12"
 
 // loopNote notes a leftover and returns its id.
 func loopNote(t *testing.T, a *bintest.Actor, title string, more ...string) string {
@@ -96,25 +99,50 @@ func loopStopFields(active bool) map[string]any {
 	return map[string]any{"hook_event_name": "Stop", "permission_mode": "default", "stop_hook_active": active}
 }
 
-// loopStop is the stop hook at the end of a turn. It returns what the session is asked,
-// or "" when the session may stop.
+// loopStop is the stop hook at the end of a turn, and the command that its line names. It returns
+// what that prints, or "" when the session may stop.
 func loopStop(t *testing.T, a *bintest.Actor, session string, active bool) string {
+	t.Helper()
+	line := loopStopLine(t, a, session, active)
+	if line == "" {
+		return ""
+	}
+	if strings.Contains(line, "\n") || len(line) > 240 || !strings.Contains(line, "`"+brand.Cmd("prime", "--mine")+"`") {
+		t.Fatalf("the end of the turn is not one short line that names the command: %s", line)
+	}
+	return a.Run("prime", "--mine").OK().Stdout
+}
+
+// loopStopLine is the line alone, which names the item it is about by its title.
+func loopStopLine(t *testing.T, a *bintest.Actor, session string, active bool) string {
 	t.Helper()
 	return loopAsked(t, loopHook(t, a, "stop", session, loopStopFields(active)))
 }
 
 // loopAsked reads what a stop hook printed: nothing, or the one document with which a
-// harness is told to go on and why.
+// harness is told to go on: Claude Code's own for a word from a hook, and Codex's.
 func loopAsked(t *testing.T, out string) string {
 	t.Helper()
 	if out == "" {
 		return ""
 	}
-	var answer map[string]string
-	if err := json.Unmarshal([]byte(out), &answer); err != nil || len(answer) != 2 || answer["decision"] != "block" || answer["reason"] == "" {
-		t.Fatalf("a stop hook answers with a decision to block and a reason, or with nothing (%v):\n%s", err, out)
+	var answer struct {
+		Decision string
+		Reason   string
+		Output   struct {
+			Event string `json:"hookEventName"`
+			Text  string `json:"additionalContext"`
+		} `json:"hookSpecificOutput"`
 	}
-	return answer["reason"]
+	err := json.Unmarshal([]byte(out), &answer)
+	switch {
+	case err == nil && answer.Decision == "block" && answer.Reason != "" && answer.Output.Text == "":
+		return answer.Reason
+	case err == nil && answer.Decision == "" && answer.Output.Event == "Stop" && answer.Output.Text != "":
+		return answer.Output.Text
+	}
+	t.Fatalf("a stop hook says to go on and why, or nothing (%v):\n%s", err, out)
+	return ""
 }
 
 // loopEnd is the session-end hook, which prints nothing. It returns the buffer's record
@@ -243,7 +271,7 @@ func TestLoopAQuestionWaitsForAPerson(t *testing.T) {
 
 	// The stop hook does not ask the session to sort it, but to put it to the person.
 	asked := loopStop(t, a, "sess-a", false)
-	if !strings.HasPrefix(asked, "This session noted 1 question for a person. Put it to them in your reply") || !strings.Contains(asked, question+" ") {
+	if !strings.HasPrefix(asked, "This session noted 1 question for a person.\n") || !strings.Contains(asked, "\nPut it to the person in your reply") || !strings.Contains(asked, question+" ") {
 		t.Errorf("the end of the turn, with a question noted:\n%s", asked)
 	}
 	// It is not unsorted, and the session leaves it behind.

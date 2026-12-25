@@ -24,12 +24,14 @@ import (
 const addFor = 15 * time.Second
 
 // shared is the inbox on a server as one machine uses it. It is the buffer of New, and keeps
-// three things in a directory of this machine:
+// four things in a directory of this machine:
 //
 //   - waiting/: notes that did not reach the server. The next call that gets through sends
 //     them first. A note has a key, so one that arrived without an answer stays one item.
 //   - noted/: which sessions have noted something they were not asked about yet. The end of a
-//     turn asks the server only then.
+//     turn asks the server then.
+//   - waits/: which items of a session wait for a person. The end of a turn asks the server then
+//     too, because the answer can come from another computer (waits.go).
 //   - traces/: what is remembered of a file in a working tree (Sorting.Trace). The server
 //     gets a mark in place of it. On another machine the file is missing, and the item would
 //     come back as lost although it is not. And a trace says which files to open: that must
@@ -95,7 +97,8 @@ func (s *shared) write(name string, data []byte) error {
 		return err
 	}
 	_, err = tmp.Write(data)
-	err = errors.Join(err, tmp.Close())
+	// A note that waits here was confirmed, so it has to outlast a power failure.
+	err = errors.Join(err, tmp.Sync(), tmp.Close())
 	if err == nil {
 		err = os.Rename(tmp.Name(), path)
 	}
@@ -264,15 +267,35 @@ func (s *shared) Get(ctx context.Context, id int64) (buffer.Item, error) {
 
 func (s *shared) Update(ctx context.Context, id int64, ch buffer.Change) (buffer.Item, error) {
 	it, err := run(s, ctx, func() (buffer.Item, error) { return s.Buffer.Update(ctx, id, ch) })
-	if err == nil && ch.Unask {
-		s.mark(it.Session)
+	if err == nil {
+		if ch.Unask {
+			s.mark(it.Session)
+		}
+		s.follow(it)
 	}
 	return it, err
 }
 
 func (s *shared) Sort(ctx context.Context, id int64, so buffer.Sorting) (buffer.Item, error) {
 	so.Trace = s.lay(id, so.Trace)
-	return run(s, ctx, func() (buffer.Item, error) { return s.Buffer.Sort(ctx, id, so) })
+	it, err := run(s, ctx, func() (buffer.Item, error) { return s.Buffer.Sort(ctx, id, so) })
+	if err == nil {
+		s.follow(it)
+	}
+	return it, err
+}
+
+// Restore implements buffer.Buffer. An item that comes back can wait for a person again.
+func (s *shared) Restore(ctx context.Context, copy int64, back string) (buffer.Item, error) {
+	it, err := s.Buffer.Restore(ctx, copy, back)
+	if err == nil {
+		s.follow(it)
+	}
+	return it, err
+}
+
+func (s *shared) Put(ctx context.Context, items []buffer.Whole) (added int, err error) {
+	return run(s, ctx, func() (int, error) { return s.Buffer.Put(ctx, items) })
 }
 
 func (s *shared) Kept(ctx context.Context) ([]buffer.Kept, error) {
@@ -284,14 +307,21 @@ func (s *shared) Kept(ctx context.Context) ([]buffer.Kept, error) {
 }
 
 // Ask implements buffer.Buffer. It asks the server only when the session has noted something
-// on this machine since it was asked last: this runs at the end of every turn.
+// on this machine since it was asked last, or has something that waits for a person: this runs at
+// the end of every turn.
 func (s *shared) Ask(ctx context.Context, session string, min int, at time.Time) ([]buffer.Item, error) {
 	if !s.unmark(session) && s.dir != "" { // without a place for marks nobody knows
+		if id, due := s.followed(session); due {
+			return s.look(ctx, session, id, min, at)
+		}
 		return nil, nil
 	}
 	items, err := run(s, ctx, func() ([]buffer.Item, error) { return s.Buffer.Ask(ctx, session, min, at) })
 	if err != nil || (len(items) == 0 && min > 1) {
 		s.mark(session)
+	}
+	for _, it := range items {
+		s.follow(it)
 	}
 	return items, err
 }

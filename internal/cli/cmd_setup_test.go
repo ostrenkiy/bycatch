@@ -81,14 +81,14 @@ func TestSetupAsksOneQuestion(t *testing.T) {
 		{"Enter", "\n", undecided, ""},
 		{"the first", "1\n", undecided, ""},
 		{"no answer", "", undecided, ""},
-		{"the issues of each project", "2\n", "task, idea      an issue in the project's repository", undecided},
+		{"the issues of each project", "2\n", "task, idea      GitHub Issues of each repository", undecided},
 		{"files", "3\n", "a file of its own in docs/tasks/", undecided},
 		{"a tool", "Linear, team Web\n", "Linear, team Web", undecided},
-		{"a slip first", "yes\n9\n2.\n", "task, idea      an issue in the project's repository", undecided},
+		{"a slip first", "yes\n9\n2.\n", "task, idea      GitHub Issues of each repository", undecided},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			x, home := newSetupCLI(t)
-			x.Stdin, x.GitHub = tt.typed, true
+			x.Stdin, x.OnPath = tt.typed, true
 			r := x.run("setup")
 			if r.Code != 0 {
 				t.Fatalf("exit %d\n%s", r.Code, r.Stderr)
@@ -103,7 +103,8 @@ func TestSetupAsksOneQuestion(t *testing.T) {
 				t.Errorf("%d lines:\n%s", n, r.Stdout)
 			}
 			for _, line := range strings.Split(strings.ReplaceAll(r.Stdout+r.Stderr, x.Env[project.EnvDataDir], "~/data"), "\n") {
-				if len(line) > 86 {
+				// A path that is long by itself stays in one piece, on a line of its own.
+				if len(line) > 86 && len(strings.Fields(line)) > 1 {
 					t.Errorf("%d columns: %s", len(line), line)
 				}
 			}
