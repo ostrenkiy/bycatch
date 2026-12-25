@@ -177,9 +177,10 @@ type Kind struct {
 	Place string        `json:"place,omitempty"` // agent: where such an item usually goes, in words
 	Set   home.Settings `json:"set,omitempty"`   // the settings of the home; nil when there are none
 
-	// Of a home that Bycatch once sent to itself (homes.Former): what an entry is to have there, and
-	// what the marks of the entries mean.
+	// Of a home that Bycatch once sent to itself (homes.Former): what an entry is to have there,
+	// how to set it, and what the marks of the entries mean.
 	With  string `json:"with,omitempty"`
+	How   string `json:"how,omitempty"`
 	Marks string `json:"marks,omitempty"`
 
 	Needs    []string `json:"needs,omitempty"`    // what an item of the kind has to say
@@ -481,7 +482,7 @@ func Parse(text, name string) (*Rules, error) {
 				}
 			}
 			kind.Home, kind.Place = HomeAgent, former.Place
-			kind.With, kind.Marks = former.Former.With(set), former.Former.Marks(set)
+			kind.With, kind.How, kind.Marks = former.Former.With(set), former.Former.How(set), former.Former.Marks(set)
 		}
 		switch {
 		case kind.Home == "":

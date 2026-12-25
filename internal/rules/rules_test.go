@@ -191,7 +191,12 @@ home = "github-issues"
 		"plan": {},
 	} {
 		want.Name, want.Home, want.Place = kind, HomeAgent, ownIssues
-		if k, _ := r.Kind(kind); !reflect.DeepEqual(k, want) {
+		k, _ := r.Kind(kind)
+		if (k.How == "") != (k.With == "") {
+			t.Errorf("%s: a type or a day, and how to set it, come together: %+v", kind, k)
+		}
+		k.How = ""
+		if !reflect.DeepEqual(k, want) {
 			t.Errorf("%s is read as %+v, want %+v", kind, k, want)
 		}
 	}

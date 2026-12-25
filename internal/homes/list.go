@@ -60,9 +60,12 @@ type Former struct {
 
 	// Settings are the keys that a kind with this home could have. What the values asked for is
 	// told to the agent: With says what an entry is to have there, and Marks what the marks of the
-	// entries mean to whoever reads them back. Either is empty where nothing was set.
+	// entries mean to whoever reads them back. How is a way to set what the usual command of the tool
+	// has no option for; it names no value from the file, which can be a stranger's, inside a
+	// command. Each is empty where nothing was set.
 	Settings []string
 	With     func(set home.Settings) string
+	How      func(set home.Settings) string
 	Marks    func(set home.Settings) string
 }
 
@@ -115,10 +118,26 @@ var githubBefore = &Former{
 		if v := set["label"]; v != "" {
 			out = append(out, `the label "`+v+`"`)
 		}
-		if d, err := project.ParseDuration(set["look_again"]); err == nil && d >= 24*time.Hour {
-			out = append(out, fmt.Sprintf(`the day %d days from now in the date field "Look again on"`, int(d/(24*time.Hour))))
+		if days := lookAgain(set); days > 0 {
+			out = append(out, fmt.Sprintf(`the day %d days from now in the date field "Look again on"`, days))
 		}
 		return strings.Join(out, ", ")
+	},
+	// `gh issue create` knows no types and no fields in the versions that people have. These calls
+	// were tried with gh 2.89 on 2026-12-25; the braces are filled in by gh.
+	How: func(set home.Settings) string {
+		const at = `gh api -X PATCH "repos/{owner}/{repo}/issues/NUMBER" `
+		var out []string
+		if set["type"] != "" {
+			out = append(out, `the type: `+at+`-f "type=TYPE"`)
+		}
+		if lookAgain(set) > 0 {
+			out = append(out, `the day: `+at+`-F "issue_field_values[][field_id]=ID" -f "issue_field_values[][value]=YYYY-MM-DD", where ID is the issue_field_id of that field in: gh api "repos/{owner}/{repo}/issues?state=all&per_page=100" --jq ".[].issue_field_values[]?"`)
+		}
+		if len(out) == 0 {
+			return ""
+		}
+		return "With gh, make the issue first, then set\n  " + strings.Join(out, "\n  ")
 	},
 	Marks: func(set home.Settings) string {
 		var out []string
@@ -130,6 +149,15 @@ var githubBefore = &Former{
 		}
 		return strings.Join(out, ", ")
 	},
+}
+
+// lookAgain is the number of days after which somebody looks at an entry again, or 0.
+func lookAgain(set home.Settings) int {
+	d, err := project.ParseDuration(set["look_again"])
+	if err != nil {
+		return 0
+	}
+	return int(d / (24 * time.Hour))
 }
 
 // All returns the list.

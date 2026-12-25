@@ -37,7 +37,7 @@ func TestEveryEntryIsWhole(t *testing.T) {
 			}
 			if f := h.Former; f != nil {
 				// A former home is read into the words that every entry of a place has.
-				if keys[f.Key] || len(f.Answers) == 0 || f.With == nil || f.Marks == nil || !Each(h.Place) || strings.Contains(h.Place, "{") {
+				if keys[f.Key] || len(f.Answers) == 0 || f.With == nil || f.How == nil || f.Marks == nil || !Each(h.Place) || strings.Contains(h.Place, "{") {
 					t.Errorf("%s: the key %q is taken, or a part is missing", h.Name, f.Key)
 				}
 				for _, key := range append([]string{f.Key}, f.Answers...) {
@@ -215,6 +215,15 @@ func TestAFormerHomeInWords(t *testing.T) {
 	}
 	if got, want := f.Marks(set), `"waits": true for the label "needs-decision", "look_on" from the date field "Look again on"`; got != want {
 		t.Errorf("marks %q, want %q", got, want)
+	}
+	how := f.How(home.Settings{"type": `Idea"; true`, "look_again": "30d"})
+	if !strings.Contains(how, `-f "type=TYPE"`) || !strings.Contains(how, "issue_field_values[][value]=YYYY-MM-DD") || strings.Contains(how, "true") {
+		t.Errorf("how to set them, without a word of the file in a command: %q", how)
+	}
+	for _, none := range []home.Settings{nil, {"label": "triage"}, {"look_again": "soon"}} {
+		if got := f.How(none); got != "" {
+			t.Errorf("%v is set with %q", none, got)
+		}
 	}
 	for _, none := range []home.Settings{nil, {"look_again": "soon"}} {
 		if got := f.With(none); got != "" {

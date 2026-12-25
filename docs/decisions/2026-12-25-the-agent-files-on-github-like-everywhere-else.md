@@ -24,3 +24,5 @@ How it is done was chosen by Claude while building it, not yet confirmed:
   rewrites the file, so people who update at different times can share it.
 - **`--online` answers that it is gone** and names what to do, and does not fail as an unknown flag.
 - **In a repository of somebody else the agent asks before it files.** The integration looked up who owns it; the text now says so.
+- **Where a rules file names a type or a day, the agent also gets the calls that set them.** In a trial on Windows with three Claude Code
+  sessions every note arrived once, but no issue had its type: `gh` 2.93 has no option for it, and one agent gave a wrong reason.

@@ -1626,7 +1626,7 @@ same file works for somebody in the repository who has not updated yet.
 
 | In the file | What becomes of it |
 | --- | --- |
-| `type`, `label`, `look_again` | the text for the agent asks for them in one line, `with`: `the type "Idea", the day 30 days from now in the date field "Look again on"`. Whether they exist, GitHub says to the agent |
+| `type`, `label`, `look_again` | the text for the agent asks for them in one line, `with`: `the type "Idea", the day 30 days from now in the date field "Look again on"`. `gh issue create` has no option for a type or a field in the versions that people have, so the text also gives the `gh api` calls that work with every version, with no word of the file in them. The agent reads the entry back and tells the person what could not be set |
 | `waits_label`, `look_again` | the overview says how an issue shows that it waits, and until when: `"waits": true for the label "needs-decision"` |
 | an odd value in one of them | no error. A type or label goes to the agent as it stands, a `look_again` that is no number of days is left out |
 
