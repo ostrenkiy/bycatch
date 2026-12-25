@@ -7,7 +7,7 @@ import (
 
 	"github.com/ostrenkiy/bycatch/internal/api"
 	"github.com/ostrenkiy/bycatch/internal/buffer"
-	"github.com/ostrenkiy/bycatch/internal/home/github"
+	"github.com/ostrenkiy/bycatch/internal/rules/rulestest"
 )
 
 const formTip = "1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d"
@@ -64,7 +64,7 @@ func TestWhereItWasNoticedGoesHome(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if sent := w.homes[github.Adapter.Key].Sent(); len(sent) != 1 || sent[0].Noticed != want || strings.Contains(sent[0].Why, "confidence") {
+	if sent := w.homes[rulestest.Tracker.Key].Sent(); len(sent) != 1 || sent[0].Noticed != want || strings.Contains(sent[0].Why, "confidence") {
 		t.Errorf("its home got %+v", sent)
 	}
 	if o := r.Item.Origin; o.Branch != "fix/login" || o.Files != "a/form.go:4" || o.Lines != "" {

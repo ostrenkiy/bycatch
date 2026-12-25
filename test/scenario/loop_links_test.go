@@ -22,7 +22,7 @@ func TestLoopItemAndChangeNameEachOther(t *testing.T) {
 		at   string   // where the agent puts the item, for a tool without an adapter
 		says []string // what the answer says
 	}{
-		"GitHub Issues":         {"github", "", []string{`says "Closes #3", in its commit message`, "description", backByItself}},
+		"GitHub Issues":         {"github", loopIssue, []string{`says "Closes example/repo#12", in its commit message`, "description", backByItself}},
 		"a tracker, no adapter": {"Linear, team Web", "https://linear.app/acme/issue/ENG-12/login", []string{`says "Fixes ENG-12"`, "title", backByItself}},
 		"a tool nobody foresaw": {"the wall in room 4", "https://wall.example.com/cards/77", []string{`says "https://wall.example.com/cards/77"`, backByHand}},
 		"a file":                {"docs/tasks.md", "", []string{"ends the entry in the same commit"}},
@@ -30,7 +30,6 @@ func TestLoopItemAndChangeNameEachOther(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			w := bintest.NewWorld(t, bintest.Local)
 			a := w.ClaudeCode("sess-a")
-			loopGhFor(t, a)
 			choice, bad := rules.ParseChoice("--tasks", "task", c.home)
 			if bad != nil {
 				t.Fatal(bad)
@@ -67,7 +66,7 @@ func TestLoopSettingForLinks(t *testing.T) {
 	} {
 		w := bintest.NewWorld(t, bintest.Local)
 		a := w.ClaudeCode("sess-a")
-		text := strings.Replace(rulestest.Chosen(), `changes = "item"`, setting, 1)
+		text := strings.Replace(rulestest.ByAgent(), `changes = "item"`, setting, 1)
 		if err := os.WriteFile(rules.Path(a.Dir), []byte(text), 0o644); err != nil {
 			t.Fatal(err)
 		}

@@ -35,6 +35,24 @@ func TestEveryEntryIsWhole(t *testing.T) {
 			if h.Always {
 				t.Errorf("%s: only what bycatch does itself is there in every project", h.Name)
 			}
+			if f := h.Former; f != nil {
+				// A former home is read into the words that every entry of a place has.
+				if keys[f.Key] || len(f.Answers) == 0 || f.With == nil || f.Marks == nil || !Each(h.Place) || strings.Contains(h.Place, "{") {
+					t.Errorf("%s: the key %q is taken, or a part is missing", h.Name, f.Key)
+				}
+				for _, key := range append([]string{f.Key}, f.Answers...) {
+					if keys[key] {
+						t.Errorf("%s: the answer %q belongs to another home", h.Name, key)
+					}
+					keys[key] = true
+				}
+				for _, key := range f.Settings {
+					if taken[key] != "" {
+						t.Errorf("%s: the setting %s belongs to %s already", h.Name, key, taken[key])
+					}
+					taken[key] = h.Name
+				}
+			}
 			continue
 		}
 		if !regexp.MustCompile(`^[a-z][a-z-]*$`).MatchString(a.Key) || keys[a.Key] || len(a.Answers) == 0 || a.Goes == nil || a.Doc == "" {
@@ -62,9 +80,6 @@ func TestEveryEntryIsWhole(t *testing.T) {
 		}
 		if a.Together != h.Offer.Together {
 			t.Errorf("%s: whether two can add at once is said in two ways", h.Name)
-		}
-		if a.Program != nil && (a.Program.Name == "" || a.Program.Called == "") {
-			t.Errorf("%s: the program it may start has no name", h.Name)
 		}
 	}
 }
@@ -99,9 +114,9 @@ func TestNoHomeIsNamedOutsideTheList(t *testing.T) {
 			// A key can be an ordinary word, such as the name of a format: it counts where it
 			// is used as one.
 			keys = append(keys, h.Adapter.Key)
-			if h.Adapter.Program != nil {
-				names = append(names, h.Adapter.Program.Name)
-			}
+		}
+		if h.Former != nil {
+			names = append(names, h.Former.Key)
 		}
 	}
 	used := map[string]bool{}
@@ -168,7 +183,7 @@ func TestNoHomeIsNamedOutsideTheList(t *testing.T) {
 						check(rel, text)
 					}
 				}
-				if sel, ok := n.(*ast.SelectorExpr); ok && sel.Sel.Name == "Extend" {
+				if sel, ok := n.(*ast.SelectorExpr); ok && sel.Sel.Name == "Extend" && rel != "internal/rules/rulestest/rulestest.go" {
 					if pkg, ok := sel.X.(*ast.Ident); ok && pkg.Name == "homes" {
 						t.Errorf("%s adds a home while it runs; Extend is for tests", rel)
 					}
@@ -188,5 +203,25 @@ func TestNoHomeIsNamedOutsideTheList(t *testing.T) {
 		if !used[place] {
 			t.Errorf("%s no longer names a tool (%s): take it out of the exceptions", place, why)
 		}
+	}
+}
+
+// What a rules file up to v0.5.1 could set is told in words, and nothing where nothing was set.
+func TestAFormerHomeInWords(t *testing.T) {
+	f := Formers()[0].Former
+	set := home.Settings{"type": "Idea", "label": "triage", "look_again": "30d", "waits_label": "needs-decision"}
+	if got, want := f.With(set), `the type "Idea", the label "triage", the day 30 days from now in the date field "Look again on"`; got != want {
+		t.Errorf("with %q, want %q", got, want)
+	}
+	if got, want := f.Marks(set), `"waits": true for the label "needs-decision", "look_on" from the date field "Look again on"`; got != want {
+		t.Errorf("marks %q, want %q", got, want)
+	}
+	for _, none := range []home.Settings{nil, {"look_again": "soon"}} {
+		if got := f.With(none); got != "" {
+			t.Errorf("%v says %q", none, got)
+		}
+	}
+	if Each("GitHub Issues of acme/backlog") {
+		t.Error("one place for all is taken for one that every repository has")
 	}
 }

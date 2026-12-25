@@ -6,14 +6,17 @@ import (
 	"testing"
 
 	"github.com/ostrenkiy/bycatch/internal/api"
-	"github.com/ostrenkiy/bycatch/internal/home/github"
 	"github.com/ostrenkiy/bycatch/internal/home/markdown"
 )
 
+// ownIssues is what the answer "github" is recorded as.
+const ownIssues = "GitHub Issues of this repository"
+
 func TestParseChoice(t *testing.T) {
 	for answer, want := range map[string]Choice{
-		"github":                         {Home: github.Adapter.Key},
-		"GitHub Issues":                  {Home: github.Adapter.Key},
+		"github":                         {Home: HomeAgent, Value: ownIssues},
+		"github-issues":                  {Home: HomeAgent, Value: ownIssues},
+		"GitHub Issues":                  {Home: HomeAgent, Value: ownIssues},
 		"later":                          {},
 		"files":                          {Home: markdown.Adapter.Key, Value: "docs/tasks/"},
 		"docs/work/":                     {Home: markdown.Adapter.Key, Value: "docs/work/"},
@@ -72,7 +75,7 @@ func TestTopicChoices(t *testing.T) {
 
 func TestFill(t *testing.T) {
 	odd := `Jira "core" \ web`
-	all := []Choice{{Kind: "task", Home: HomeAgent, Value: odd}, {Kind: "idea"}, {Kind: "decision", Home: markdown.Adapter.Key, Value: "docs/decisions.md"}, {Kind: "unknown", Home: github.Adapter.Key}}
+	all := []Choice{{Kind: "task", Home: HomeAgent, Value: odd}, {Kind: "idea"}, {Kind: "decision", Home: markdown.Adapter.Key, Value: "docs/decisions.md"}, {Kind: "unknown", Home: HomeAgent, Value: ownIssues}}
 	for name, text := range map[string]string{"as it is": Preset(), "with CRLF": strings.ReplaceAll(Preset(), "\n", "\r\n")} {
 		got, err := Fill(text, "the file", all)
 		if err != nil || !reflect.DeepEqual(got.Kinds, []string{"task", "decision"}) || got.Chosen != nil {
@@ -97,7 +100,7 @@ func TestFill(t *testing.T) {
 		}
 
 		// What was chosen stays, whatever is said later.
-		again, err := Fill(got.Text, "the file", []Choice{{Kind: "task", Home: github.Adapter.Key}, {Kind: "decision", Home: markdown.Adapter.Key, Value: "docs/decisions.md"}, {Kind: "fact", Home: markdown.Adapter.Key}})
+		again, err := Fill(got.Text, "the file", []Choice{{Kind: "task", Home: HomeAgent, Value: ownIssues}, {Kind: "decision", Home: markdown.Adapter.Key, Value: "docs/decisions.md"}, {Kind: "fact", Home: markdown.Adapter.Key}})
 		if err != nil || !reflect.DeepEqual(again.Chosen, []string{"task"}) || !reflect.DeepEqual(again.Kinds, []string{"fact"}) || !strings.Contains(again.Text, `Jira \"core\"`) {
 			t.Errorf("%s: a second choice: %+v, %v", name, again.Chosen, err)
 		}
@@ -111,7 +114,7 @@ func TestFill(t *testing.T) {
 	}
 	// A line in a text of several lines that looks like the one to change is not taken for it.
 	decoy := "[kinds.task]\nis = \"\"\"\nhome = \"undecided\"\n\"\"\"\nhome = \"undecided\"\n"
-	if got, err := Fill(decoy, "the file", []Choice{{Kind: "task", Home: github.Adapter.Key}}); err == nil {
+	if got, err := Fill(decoy, "the file", []Choice{{Kind: "task", Home: HomeAgent, Value: ownIssues}}); err == nil {
 		t.Errorf("a decoy was changed:\n%s", got.Text)
 	}
 }
@@ -134,7 +137,7 @@ func TestUndecided(t *testing.T) {
 		!strings.Contains(got[2], "experiment: ") || !strings.Contains(got[2], "init --home experiment=HOME") {
 		t.Errorf("undecided: %q", got)
 	}
-	half, _ := Fill(Preset(), "the file", []Choice{{Kind: "task", Home: github.Adapter.Key}, {Kind: "decision", Home: github.Adapter.Key}, {Kind: "fact", Home: github.Adapter.Key}})
+	half, _ := Fill(Preset(), "the file", []Choice{{Kind: "task", Home: HomeAgent, Value: ownIssues}, {Kind: "decision", Home: HomeAgent, Value: ownIssues}, {Kind: "fact", Home: HomeAgent, Value: ownIssues}})
 	if got := words(half.Text); len(got) != 1 || !strings.HasPrefix(got[0], "ideas: ") {
 		t.Errorf("with ideas alone undecided: %q", got)
 	}
@@ -146,8 +149,8 @@ func TestUndecided(t *testing.T) {
 // Only what says where items go is a part of the choice. A label is none: a repository that
 // labels its issues has the home it is asked for already.
 func TestASettingThatIsNoPlace(t *testing.T) {
-	text := "[kinds.task]\nhome = \"" + github.Adapter.Key + "\"\nlabel = \"triage\"\n[kinds.idea]\nhome = \"" + markdown.Adapter.Key + "\"\npath = \"docs/ideas.md\"\n[kinds.plan]\nhome = \"agent\"\nplace = \"Jira\"\n"
-	got, err := Fill(text, "the file", []Choice{{Kind: "task", Home: github.Adapter.Key}, {Kind: "idea", Home: markdown.Adapter.Key, Value: "docs/other.md"}})
+	text := "[kinds.task]\nhome = \"github-issues\"\nlabel = \"triage\"\n[kinds.idea]\nhome = \"" + markdown.Adapter.Key + "\"\npath = \"docs/ideas.md\"\n[kinds.plan]\nhome = \"agent\"\nplace = \"Jira\"\n"
+	got, err := Fill(text, "the file", []Choice{{Kind: "task", Home: HomeAgent, Value: ownIssues}, {Kind: "idea", Home: markdown.Adapter.Key, Value: "docs/other.md"}})
 	if err != nil || got.Text != text || !reflect.DeepEqual(got.Chosen, []string{"idea"}) {
 		t.Errorf("%+v, %v; want only the other file to be another home", got.Chosen, err)
 	}
@@ -155,7 +158,7 @@ func TestASettingThatIsNoPlace(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for kind, want := range map[string]string{"task": "", "idea": "docs/ideas.md", "plan": "Jira"} {
+	for kind, want := range map[string]string{"task": ownIssues, "idea": "docs/ideas.md", "plan": "Jira"} {
 		if k, _ := r.Kind(kind); k.Spot() != want {
 			t.Errorf("the spot of %s is %q, want %q", kind, k.Spot(), want)
 		}

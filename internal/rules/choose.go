@@ -52,6 +52,9 @@ func (t Topic) Question() string {
 func HomeWords() string {
 	out := `HOME is a tool in words, such as "` + homes.Example + `", or `
 	var examples []string
+	for _, h := range homes.Formers() {
+		out += h.Former.Answers[0] + ", "
+	}
 	for _, a := range homes.Adapters() {
 		out += a.Answers[0] + ", "
 		if a.Example != "" {
@@ -90,7 +93,7 @@ type Choice struct {
 const maxPlace = 200
 
 // ParseChoice reads the answer for one kind as a person gives it: the name of a home that Bycatch
-// sends to itself, an answer that such a home takes, such as a file, "later", or a tool in
+// sends to itself, or once did, an answer that such a home takes, such as a file, "later", or a tool in
 // words. flag is how the caller names the answer.
 func ParseChoice(flag, kind, answer string) (Choice, *api.Error) {
 	c := Choice{Kind: kind}
@@ -108,6 +111,12 @@ func ParseChoice(flag, kind, answer string) (Choice, *api.Error) {
 			if a.Default != nil {
 				c.Value = a.Default(kind)
 			}
+			return c, nil
+		}
+	}
+	for _, h := range homes.Formers() {
+		if low == h.Former.Key || contains(h.Former.Answers, low) {
+			c.Home, c.Value = HomeAgent, h.Place
 			return c, nil
 		}
 	}
@@ -163,6 +172,11 @@ func (c Choice) Answer() string {
 	}
 	if h, ok := homes.ByKey(c.Home); ok && c.Value == "" {
 		return h.Adapter.Answers[0]
+	}
+	for _, h := range homes.Formers() {
+		if c.Home == HomeAgent && c.Value == h.Place {
+			return h.Former.Answers[0]
+		}
 	}
 	return c.Value
 }

@@ -50,12 +50,12 @@ func TestInitHomesByFlag(t *testing.T) {
 	}{
 		"nothing said":     {nil, homesNone},
 		"later":            {[]string{"--tasks", "later", "--decisions", "later"}, homesNone},
-		"tasks to GitHub":  {[]string{"--tasks", "github"}, "github-issues | github-issues | undecided | undecided"},
+		"tasks to GitHub":  {[]string{"--tasks", "github"}, "agent GitHub Issues of this repository | agent GitHub Issues of this repository | undecided | undecided"},
 		"tasks to a tool":  {[]string{"--tasks", "Linear, team Web"}, "agent Linear, team Web | agent Linear, team Web | undecided | undecided"},
 		"all in files":     {[]string{"--tasks", "files", "--decisions", "files"}, "markdown docs/tasks/ | markdown docs/ideas/ | markdown docs/decisions/ | markdown"},
 		"in a folder":      {[]string{"--tasks", "notes/work/", "--decisions", "adr/"}, "markdown notes/work/ | markdown notes/ideas/ | markdown adr/ | markdown"},
 		"by kind":          {[]string{"--home", "task=Jira", "--home", "decision=DECISIONS.md"}, "agent Jira | undecided | markdown DECISIONS.md | undecided"},
-		"a kind of a pair": {[]string{"--tasks", "github", "--home", "idea=Notion"}, "github-issues | agent Notion | undecided | undecided"},
+		"a kind of a pair": {[]string{"--tasks", "github", "--home", "idea=Notion"}, "agent GitHub Issues of this repository | agent Notion | undecided | undecided"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			// At once, and in a repository that is set up already.
@@ -114,7 +114,7 @@ func TestInitHomesErrors(t *testing.T) {
 
 // The dialogue at a terminal. Enter, silence and nonsense all mean later.
 func TestInitHomesDialogue(t *testing.T) {
-	const advised = "github-issues | github-issues | markdown docs/decisions/ | markdown"
+	const advised = "agent GitHub Issues of this repository | agent GitHub Issues of this repository | markdown docs/decisions/ | markdown"
 	for name, tc := range map[string]struct{ typed, want string }{
 		"accept all":        {"a\n", advised},
 		"Enter":             {"\n", homesNone},
@@ -123,14 +123,14 @@ func TestInitHomesDialogue(t *testing.T) {
 		"nonsense":          {"x\ny\nz\na\n", homesNone},
 		"by group":          {"g\nLinear, team Web\na\n", "agent Linear, team Web | agent Linear, team Web | markdown docs/decisions/ | markdown"},
 		"a mistake, then":   {"g\ndocs/adr\nfiles\n\n", "markdown docs/tasks/ | markdown docs/ideas/ | undecided | undecided"},
-		"by kind":           {"k\na\nNotion\n\nfiles\n", "github-issues | agent Notion | undecided | markdown"},
-		"the input ends":    {"k\ngithub\n", "github-issues | undecided | undecided | undecided"},
-		"no newline at end": {"g\ngithub", "github-issues | github-issues | undecided | undecided"},
+		"by kind":           {"k\na\nNotion\n\nfiles\n", "agent GitHub Issues of this repository | agent Notion | undecided | markdown"},
+		"the input ends":    {"k\ngithub\n", "agent GitHub Issues of this repository | undecided | undecided | undecided"},
+		"no newline at end": {"g\ngithub", "agent GitHub Issues of this repository | agent GitHub Issues of this repository | undecided | undecided"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			x := homesRepo(t, "https://github.com/ana/shop.git")
 			x.Env[project.EnvActorKind] = api.KindPerson
-			x.Interactive, x.GitHub, x.Stdin = true, true, tc.typed
+			x.Interactive, x.OnPath, x.Stdin = true, true, tc.typed
 			r := x.run("init")
 			if r.Code != api.ExitOK || homesOf(t, x) != tc.want {
 				t.Errorf("exit %d, homes %s, want %s\n%s", r.Code, homesOf(t, x), tc.want, r.Stderr)
@@ -182,29 +182,8 @@ func TestInitHomesLeavesAChosenFile(t *testing.T) {
 	}
 }
 
-// GitHub Issues chosen: what is missing is said at once and not at the first task. And a
-// home that fits badly is chosen all the same, with one line on what it lacks.
-func TestInitHomesOnGitHub(t *testing.T) {
-	for name, tc := range map[string]struct {
-		remote string
-		gh     bool
-		says   string
-		not    string
-	}{
-		"all there":          {"https://github.com/a/b", true, "gh auth status", "not on PATH"},
-		"no gh":              {"git@github.com:a/b", false, "gh is not on PATH. Install it from https://cli.github.com", "is on github.com"},
-		"on GitLab":          {"git@gitlab.com:a/b", true, "the Git remote of this repository is on gitlab.com", "not on PATH"},
-		"on GitLab, no gh":   {"git@gitlab.com:a/b", false, "gh is not on PATH", "gh auth status"},
-		"no remote":          {"", true, "no remote of this repository on GitHub was found", "not on PATH"},
-		"an alias says none": {"work:a/b", true, "no remote of this repository on GitHub was found", "not on PATH"},
-	} {
-		x := homesRepo(t, tc.remote)
-		x.GitHub = tc.gh
-		r := x.run("init", "--tasks", "github")
-		if r.Code != api.ExitOK || !strings.Contains(r.Stdout, tc.says) || strings.Contains(r.Stdout, tc.not) {
-			t.Errorf("%s: exit %d; want %q and not %q:\n%s", name, r.Code, tc.says, tc.not, r.Stdout)
-		}
-	}
+// A home that fits badly is chosen all the same, with one line on what it lacks.
+func TestInitHomesThatFitBadly(t *testing.T) {
 	x := homesRepo(t, "")
 	r := x.run("init", "--home", "decision=github", "--home", "task=files")
 	if r.Code != api.ExitOK || !strings.Contains(r.Stdout, "poor fit: once closed it looks over") || !strings.Contains(r.Stdout, "poor fit: nothing there marks it as over") {
@@ -233,5 +212,38 @@ func TestUndecidedInTheLists(t *testing.T) {
 	}
 	if out := sortOK(t, x, "sort"); strings.Contains(out, "send failed") {
 		t.Errorf("a missing home is no failed send:\n%s", out)
+	}
+}
+
+// A repository that sent to GitHub itself up to v0.5.1 (issue 208) is set up once more with the same
+// answer. That is no other choice, and the file stays byte for byte, so that an older version reads it too.
+func TestInitAgainWhereGitHubWasChosen(t *testing.T) {
+	x := homesRepo(t, "https://github.com/a/b")
+	x.run("init", "--project", testProject)
+	path := rules.Path(x.Dir)
+	text, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := strings.Replace(string(text), "home = \"undecided\"", "home = \"github-issues\"\nlabel = \"triage\"", 2)
+	if err := os.WriteFile(path, []byte(old), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	r := x.run("init", "--tasks", "github")
+	if r.Code != api.ExitOK || strings.Contains(r.Stdout, "chosen before") || strings.Contains(r.Stdout, "gh ") {
+		t.Errorf("exit %d\n%s%s", r.Code, r.Stdout, r.Stderr)
+	}
+	if now, _ := os.ReadFile(path); string(now) != old {
+		t.Errorf("the rules file was changed:\n%s", now)
+	}
+	sortOK(t, x, "add", "Fix the login", "--why", "It fails.", "--kind", "task")
+	out := sortOK(t, x, "sort", "B-1", "--send", "--owner", "ana", "--done-when", "50 runs pass")
+	for _, want := range []string{"B-1 goes to: GitHub Issues of this repository\n", "with       the label \"triage\"\n"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("the send does not say %q:\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, "may change this repository") {
+		t.Errorf("a home that the repository itself chose is doubted:\n%s", out)
 	}
 }

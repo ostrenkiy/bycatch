@@ -22,6 +22,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -58,7 +59,8 @@ func Homes() []string {
 }
 
 // settings lists the keys that belong to one home, each with that home. A home with fewer
-// comes first, so that a kind is explained from the simple to the special.
+// comes first, so that a kind is explained from the simple to the special, and those of a home that
+// Bycatch once sent to itself come last.
 func settings() (keys []string, of map[string]string) {
 	of = map[string]string{}
 	adapters := homes.Adapters()
@@ -77,6 +79,11 @@ func settings() (keys []string, of map[string]string) {
 	}
 	if len(adapters) < 2 {
 		add(keyPlace, HomeAgent)
+	}
+	for _, h := range homes.Formers() {
+		for _, key := range h.Former.Settings {
+			add(key, h.Former.Key)
+		}
 	}
 	return keys, of
 }
@@ -139,7 +146,7 @@ var preset string
 // Preset is the rules file a repository starts from: the eight kinds with their lifetimes,
 // and with a home where that does not depend on the tools a project uses.
 func Preset() string {
-	var docs, samples strings.Builder
+	var docs strings.Builder
 	for _, a := range homes.Adapters() {
 		for i, line := range strings.Split(a.Doc, "\n") {
 			key := ""
@@ -148,22 +155,35 @@ func Preset() string {
 			}
 			fmt.Fprintf(&docs, "#   %-13s  %s\n", key, line)
 		}
-		if a.Sample != "" {
-			samples.WriteString("# " + strings.ReplaceAll(a.Sample, "\n", "\n# ") + "\n")
+	}
+	return strings.NewReplacer("{cmd}", brand.Name, "{name}", brand.Title, "{homes}", docs.String()).Replace(preset)
+}
+
+// formerHome returns the home that Bycatch once sent to itself and that key names.
+func formerHome(key string) (homes.Home, bool) {
+	for _, h := range homes.Formers() {
+		if h.Former.Key == key {
+			return h, true
 		}
 	}
-	return strings.NewReplacer("{cmd}", brand.Name, "{name}", brand.Title, "{homes}", docs.String(), "{samples}", samples.String()).Replace(preset)
+	return homes.Home{}, false
 }
 
 // Kind is one kind of item.
 type Kind struct {
-	Name     string        `json:"name"`
-	Is       string        `json:"is,omitempty"`       // what it is, in a few words
-	Home     string        `json:"home"`               // one of Homes
-	Place    string        `json:"place,omitempty"`    // agent: where such an item usually goes, in words
-	Set      home.Settings `json:"set,omitempty"`      // the settings of the home; nil when there are none
-	Needs    []string      `json:"needs,omitempty"`    // what an item of the kind has to say
-	Lifetime string        `json:"lifetime,omitempty"` // kept for later checks
+	Name  string        `json:"name"`
+	Is    string        `json:"is,omitempty"`    // what it is, in a few words
+	Home  string        `json:"home"`            // one of Homes
+	Place string        `json:"place,omitempty"` // agent: where such an item usually goes, in words
+	Set   home.Settings `json:"set,omitempty"`   // the settings of the home; nil when there are none
+
+	// Of a home that Bycatch once sent to itself (homes.Former): what an entry is to have there, and
+	// what the marks of the entries mean.
+	With  string `json:"with,omitempty"`
+	Marks string `json:"marks,omitempty"`
+
+	Needs    []string `json:"needs,omitempty"`    // what an item of the kind has to say
+	Lifetime string   `json:"lifetime,omitempty"` // kept for later checks
 
 	// AskFirst says that a person says yes to an item of the kind before it goes home.
 	AskFirst bool `json:"ask_first,omitempty"`
@@ -375,12 +395,14 @@ func Parse(text, name string) (*Rules, error) {
 			}
 		}
 		sort.Strings(keys)
+		// What only a home of older files has is read and not advised.
+		takes := slices.DeleteFunc(slices.Clone(settingKeys), func(key string) bool { _, former := formerHome(homeOf[key]); return former })
 		n := len(keys)
 		if n > 5 {
 			keys = append(keys[:5], fmt.Sprintf("%d more", n-5))
 		}
 		return nil, bad(shown, "has %s it does not know: %s", plural(n, "a key", "keys"), strings.Join(keys, ", ")).
-			Hint("a kind takes is, home, %s, needs, ask_first and lifetime; [buffer] takes age_limit, ask_after, ask_told and origin; [weight] takes details; [links] takes changes; [groom] takes offer_after and every", strings.Join(settingKeys, ", "))
+			Hint("a kind takes is, home, %s, needs, ask_first and lifetime; [buffer] takes age_limit, ask_after, ask_told and origin; [weight] takes details; [links] takes changes; [groom] takes offer_after and every", strings.Join(takes, ", "))
 	}
 
 	r := &Rules{File: name, AgeLimit: DefaultAgeLimit, AskAfter: DefaultAskAfter, AskTold: f.Buffer.AskTold, Origin: DefaultOrigin, Details: DefaultDetails, Changes: DefaultChanges, instead: map[string]string{}}
@@ -449,6 +471,18 @@ func Parse(text, name string) (*Rules, error) {
 			Place: oneLine(k.text[keyPlace]), Lifetime: oneLine(k.text["lifetime"]), AskFirst: k.ask,
 		}
 		where := "the kind " + name
+		homeName := kind.Home
+		former, wasOurs := formerHome(kind.Home)
+		if wasOurs {
+			set := home.Settings{}
+			for _, key := range former.Former.Settings {
+				if v := oneLine(k.text[key]); v != "" {
+					set[key] = Shown(v)
+				}
+			}
+			kind.Home, kind.Place = HomeAgent, former.Place
+			kind.With, kind.Marks = former.Former.With(set), former.Former.Marks(set)
+		}
 		switch {
 		case kind.Home == "":
 			return nil, bad(shown, "gives %s no home", where).Hint("a home is one of %s", strings.Join(Homes(), ", "))
@@ -460,7 +494,7 @@ func Parse(text, name string) (*Rules, error) {
 			return nil, bad(shown, "says ask_first of %s, which waits for a person anyway", where).Hint("take that line out")
 		}
 		for _, key := range settingKeys {
-			if strings.TrimSpace(k.text[key]) != "" && homeOf[key] != kind.Home {
+			if strings.TrimSpace(k.text[key]) != "" && homeOf[key] != homeName {
 				return nil, bad(shown, "gives %s %s, which only the home %s takes", where, home.WithArticle(key), homeOf[key])
 			}
 		}

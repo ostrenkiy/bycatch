@@ -139,3 +139,29 @@ func TestSetupOnACleanComputer(t *testing.T) {
 	a.Run("setup", "--tasks", "files").OK()
 	setupSays(t, attachHook(t, a, "session-start", a.Dir).OK(), "Use UTC")
 }
+
+// Tasks to GitHub Issues for the whole computer: each repository has issues of its own, somebody
+// else's included. The agent, which makes them, is told to look first whether the person may.
+func TestSetupWithTheIssuesOfEachRepository(t *testing.T) {
+	w := bintest.NewWorld(t, bintest.Local)
+	a := w.ClaudeCode(attachSession)
+	a.Env(project.EnvDataDir, filepath.Join(filepath.Dir(w.DataDir), "clean"))
+	home := filepath.Join(filepath.Dir(w.ClockFile), "clean-home")
+	a.Env("HOME", home)
+	if err := os.MkdirAll(filepath.Join(home, ".claude"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	const look = "Only if the person may change this repository."
+	setupRepository(t, a, "site", "https://github.com/somebody/site.git")
+	setupSays(t, a.Run("setup", "--tasks", "github").OK(), "GitHub Issues of each repository")
+	a.Run("add", "Fix the login test", "--why", "Fails 1 in 10.", "--kind", "task").OK()
+	setupSays(t, a.Run("sort", "B-1", "--send", "--owner", "ann", "--done-when", "it passes").OK(), "B-1", look)
+	setupSays(t, a.Run("sort", "B-1", "--yes", "--by", "ann").OK(), "goes to: GitHub Issues of this repository\n"+look)
+	setupUntouched(t, a)
+
+	// A repository whose own rules say so has chosen it.
+	setupRepository(t, a, "team", "https://github.com/ann/team.git")
+	a.Run("init", "--tasks", "github").OK()
+	a.Run("add", "Fix the login test", "--why", "Fails 1 in 10.", "--kind", "task").OK()
+	setupSays(t, a.Run("sort", "B-1", "--send", "--owner", "ann", "--done-when", "it passes").OK(), "goes to: GitHub Issues of this repository\n", look)
+}

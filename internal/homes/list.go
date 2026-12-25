@@ -3,20 +3,21 @@
 // sort how to send to it, and the import test what it may start. How to add one is in DESIGN
 // section 11, "How to add a home".
 //
-// The list holds the adapters themselves, and still nothing that reads it can start a process
-// or reach the network: an adapter that works through a program is handed the means to run it
-// (home.Runner), which only the command line has.
+// The list holds the adapters themselves, and nothing that reads it can start a process or reach
+// the network: an adapter writes on this machine, and every tool beyond it is the agent's to reach.
 package homes
 
 import (
+	"fmt"
 	"net/url"
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/ostrenkiy/bycatch/internal/home"
-	"github.com/ostrenkiy/bycatch/internal/home/github"
 	"github.com/ostrenkiy/bycatch/internal/home/markdown"
+	"github.com/ostrenkiy/bycatch/internal/project"
 )
 
 // Home is one entry: a tool or a place where items go.
@@ -45,6 +46,24 @@ type Home struct {
 	// Adapter is set when Bycatch sends there by itself. Every other home is reached by the agent,
 	// with its own tools.
 	Adapter *home.Adapter
+
+	// Former is set where Bycatch once sent there by itself and the agent does now.
+	Former *Former
+}
+
+// Former is what a home that Bycatch once sent to by itself was called in rules files and in answers.
+// Both go on working: such a kind goes to the agent, with Home.Place as its place. The files stay
+// as they are, because an older version on another computer may read them too.
+type Former struct {
+	Key     string   // the value of `home`
+	Answers []string // the words by which a person chose it, and still can; the first is the one that is shown
+
+	// Settings are the keys that a kind with this home could have. What the values asked for is
+	// told to the agent: With says what an entry is to have there, and Marks what the marks of the
+	// entries mean to whoever reads them back. Either is empty where nothing was set.
+	Settings []string
+	With     func(set home.Settings) string
+	Marks    func(set home.Settings) string
 }
 
 // Example is an answer that names a tool in words, for help texts and messages.
@@ -52,7 +71,8 @@ const Example = "Linear, team Web"
 
 // list is the list, in the order in which two homes that suit equally well are preferred.
 var list = []Home{
-	{Name: "GitHub Issues", Offer: Tracker, Words: []string{"github"}, Hosts: []string{github.Host}, Adapter: github.Adapter},
+	{Name: "GitHub Issues", Offer: Tracker, Words: []string{"github"}, Connectors: []string{"github"}, Hosts: []string{"github.com"},
+		Place: "GitHub Issues of this repository", Former: githubBefore},
 	{Name: "a folder in the repository", Offer: Folder, Place: "{path}, one file for each {kind}",
 		Files: map[string][]string{"decision": {"docs/adr/", "docs/adrs/", "docs/decisions/", "docs/architecture/decisions/", "doc/adr/", "adr/"}}},
 	{Name: "files in the repository", Offer: Folder, Always: true, Adapter: markdown.Adapter,
@@ -80,6 +100,36 @@ var list = []Home{
 // tool is a tool that the agent reaches, with one word for it.
 func tool(name string, offer Offer, item, word string, hosts ...string) Home {
 	return Home{Name: name, Offer: offer, Item: item, Words: []string{word}, Connectors: []string{word}, Hosts: hosts}
+}
+
+// githubBefore is how rules files up to v0.5.1 name GitHub.
+var githubBefore = &Former{
+	Key:      "github-issues",
+	Answers:  []string{"github", "github issues"},
+	Settings: []string{"label", "type", "look_again", "waits_label"},
+	With: func(set home.Settings) string {
+		var out []string
+		if v := set["type"]; v != "" {
+			out = append(out, `the type "`+v+`"`)
+		}
+		if v := set["label"]; v != "" {
+			out = append(out, `the label "`+v+`"`)
+		}
+		if d, err := project.ParseDuration(set["look_again"]); err == nil && d >= 24*time.Hour {
+			out = append(out, fmt.Sprintf(`the day %d days from now in the date field "Look again on"`, int(d/(24*time.Hour))))
+		}
+		return strings.Join(out, ", ")
+	},
+	Marks: func(set home.Settings) string {
+		var out []string
+		if v := set["waits_label"]; v != "" {
+			out = append(out, `"waits": true for the label "`+v+`"`)
+		}
+		if set["look_again"] != "" {
+			out = append(out, `"look_on" from the date field "Look again on"`)
+		}
+		return strings.Join(out, ", ")
+	},
 }
 
 // All returns the list.
@@ -112,6 +162,23 @@ func ByKey(key string) (Home, bool) {
 		}
 	}
 	return Home{}, false
+}
+
+// Formers returns the homes that Bycatch once sent to by itself.
+func Formers() []Home {
+	var out []Home
+	for _, h := range list {
+		if h.Former != nil {
+			out = append(out, h)
+		}
+	}
+	return out
+}
+
+// Each reports whether a place in words is one that every repository has of its own, and not one
+// that is the same wherever the words are read.
+func Each(place string) bool {
+	return slices.ContainsFunc(list, func(h Home) bool { return h.Former != nil && strings.EqualFold(place, h.Place) })
 }
 
 // Named returns the first home that a text in words names, whatever else it says. A part of a
@@ -188,7 +255,7 @@ func Hosts(remotes []string) []string {
 			if !ok {
 				bare = strings.TrimPrefix(host, "ssh.")
 			}
-			if slices.ContainsFunc(list, func(h Home) bool { return h.Adapter != nil && slices.Contains(h.Hosts, bare) }) {
+			if slices.ContainsFunc(list, func(h Home) bool { return slices.Contains(h.Hosts, bare) }) {
 				host = bare
 			}
 		}
