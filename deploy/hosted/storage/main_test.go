@@ -33,6 +33,7 @@ type b2 struct {
 	generous  string // a capability that every key gets as well
 	forgetful bool   // keeps no versions
 	refuse    string // a call that fails
+	instead   string // a capability that a key gets in place of its first
 }
 
 type file struct {
@@ -87,6 +88,9 @@ func (b *b2) api(w http.ResponseWriter, r *http.Request) {
 		k := appKey{ID: fmt.Sprintf("id%d", len(b.keys)), Key: fmt.Sprintf("secret/%d+x", len(b.keys)), Buckets: []string{"b1"}}
 		for _, c := range args["capabilities"].([]any) {
 			k.Capabilities = append(k.Capabilities, c.(string))
+		}
+		if slices.Reverse(k.Capabilities); b.instead != "" { // in no order that anybody promised
+			k.Capabilities[0] = b.instead
 		}
 		b.keys[k.ID] = k
 		json.NewEncoder(w).Encode(k)
@@ -195,7 +199,7 @@ func TestItMakesABucketAndTwoLimitedKeys(t *testing.T) {
 	if can := strings.Join(b.keys["id0"].Capabilities, " "); can != "writeFiles" {
 		t.Errorf("the key for the machine can %s", can)
 	}
-	if can := strings.Join(b.keys["id1"].Capabilities, " "); can != "listBuckets listFiles readFiles" {
+	if can := strings.Join(b.keys["id1"].Capabilities, " "); can != "readFiles listFiles listBuckets" {
 		t.Errorf("the key for reading can %s", can)
 	}
 	secret := read(t, out, fileCopies)
@@ -243,6 +247,7 @@ func TestAStorageThatIsNotAsItHasToBeIsNotUsed(t *testing.T) {
 		{"every key can change the bucket", "not kept from this: switch the versions off", func(b *b2) { b.generous = "writeBuckets" }},
 		{"no versions", "the first version of a copy was changed", func(b *b2) { b.forgetful = true }},
 		{"no key works", "cannot add a copy", func(b *b2) { b.slow = 1000 }},
+		{"another capability than asked for", "it can deleteFiles, and was to writeFiles", func(b *b2) { b.instead = "deleteFiles" }},
 		{"no bucket", "the bucket copies-for-a-test was not made", func(b *b2) { b.refuse = "b2_create_bucket" }},
 		{"no key", "the key bycatch-add was not made", func(b *b2) { b.refuse = "b2_create_key" }},
 	} {

@@ -26,6 +26,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 )
@@ -258,7 +259,7 @@ func (s setup) createKey(ctx context.Context, a account, bucket, name string, ca
 	case err != nil:
 	case k.ID == "" || k.Key == "":
 		err = errors.New("the answer holds no key")
-	case strings.Join(k.Capabilities, " ") != strings.Join(can, " ") && len(k.Capabilities) != len(can):
+	case !slices.Equal(slices.Sorted(slices.Values(k.Capabilities)), slices.Sorted(slices.Values(can))):
 		err = fmt.Errorf("it can %s, and was to %s", strings.Join(k.Capabilities, ", "), strings.Join(can, ", "))
 	case len(k.Buckets) != 1 || k.Buckets[0] != bucket:
 		err = errors.New("it is not limited to the new bucket")
