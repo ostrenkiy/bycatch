@@ -41,6 +41,8 @@ home = "github-issues"
 needs = ["done-when"]
 lifetime = "until done or dropped"
 type = "Task"
+ask_first = true
+waits_label = "needs-decision"
 
 [kinds.question]
 is = "something only a person can settle"
@@ -52,6 +54,7 @@ is = "something that might be worth doing, with nobody committed to it"
 home = "github-issues"
 lifetime = "expires unless someone takes it on"
 type = "Idea"
+ask_first = true
 look_again = "30d"  # that long after the sort, in the date field "Look again on"
 
 [kinds.decision]
