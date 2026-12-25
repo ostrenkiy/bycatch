@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -71,6 +72,9 @@ type App struct {
 	// Browse opens a page in the person's browser and reports whether it could; nil means the
 	// real one.
 	Browse func(page string) bool
+
+	// CodexHooks is what Codex says about the hooks it knows in a directory; nil means ask it.
+	CodexHooks func(ctx context.Context, dir string) (json.RawMessage, error)
 
 	// System is the operating system as Go names it; empty means the one this runs on.
 	System string

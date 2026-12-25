@@ -286,7 +286,8 @@ const claudeSettingsForeignGrants = `{
 `
 
 // A new .codex/hooks.json: the same four hooks, the session-end timeout Codex allows, and
-// no top-level key besides "hooks".
+// no top-level key besides "hooks". Codex ties a person's trust to these lines, so whoever changes one,
+// the timeout included, makes everybody trust the hooks once more: do it only when it is worth that.
 const codexHooksNew = `{
   "hooks": {
     "SessionStart": [

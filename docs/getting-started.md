@@ -210,7 +210,7 @@ A server for several computers goes on working with both; how to move it is
 Ask your agent: "Is Bycatch working?" It runs `bycatch check`, and so can you, in the project in question. The
 first line is the answer. Below it stand the program, Claude Code and Codex, the inbox and each place your
 items go to, with one next step wherever something is wrong. It changes nothing. It also names what only you or your
-agent can see, such as GitHub or Linear, or whether you trusted the hooks in Codex. `bycatch check --report` prints
+agent can see, such as GitHub or Linear. For Codex it says whether you trusted the hooks, where it finds Codex on the computer. `bycatch check --report` prints
 a short text for a bug report, without names, paths, addresses or notes. The command came after v0.5.1: an older version
 answers "unknown command", and an update helps.
 

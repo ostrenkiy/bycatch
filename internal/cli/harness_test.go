@@ -5,6 +5,7 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -134,6 +135,9 @@ type testCLI struct {
 	// Browse is the person's browser. Without one a page cannot be opened.
 	Browse func(page string) bool
 
+	// CodexHooks is what Codex answers about its hooks. Without one there is no Codex to ask.
+	CodexHooks func(ctx context.Context, dir string) (json.RawMessage, error)
+
 	// Real sends to the homes of the list and not to the fakes.
 	Real bool
 
@@ -242,8 +246,12 @@ func (x *testCLI) app(args []string, stdout, stderr io.Writer) *App {
 	if browse == nil {
 		browse = func(string) bool { return false }
 	}
+	codex := x.CodexHooks
+	if codex == nil {
+		codex = func(context.Context, string) (json.RawMessage, error) { return nil, errors.New("no codex") }
+	}
 	app := &App{
-		Browse: browse,
+		Browse: browse, CodexHooks: codex,
 		Args:   args,
 		Stdin:  strings.NewReader(x.Stdin),
 		Stdout: stdout,

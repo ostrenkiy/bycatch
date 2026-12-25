@@ -99,7 +99,7 @@ func runPrime(c *Context) error {
 	if c.JSON {
 		return c.PrintJSON(startResult{Leftovers: &state})
 	}
-	c.Printf("%s%s", leftText(state, leftFull), groomLastLine(c))
+	c.Printf("%s%s%s", leftText(state, leftFull), groomLastLine(c), codexTrustLine(c, cfg))
 	return nil
 }
 

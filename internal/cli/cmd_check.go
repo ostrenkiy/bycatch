@@ -47,9 +47,10 @@ every home that you chose. The first line is the answer. Then each part:
   can't tell  only you or your agent can see it, and the line says how
   open        nothing is wrong, something is left to choose
 
-It changes no setting and no note, sends nothing to a home, and never prints a
-key. Run it in the project in question. An agent sees more than a terminal
-does, so ask yours whether it works.
+It asks Codex whether you trusted the hooks. It changes no setting and no
+note, sends nothing to a home, and never prints a key. Run it in the project in
+question. An agent sees more than a terminal does, so ask yours whether it
+works.
 
   --report    a short text for a bug report instead: versions and what was
               found, without names, paths, addresses or notes
@@ -450,6 +451,21 @@ func checkHarness(c *Context, cfg *project.Config, place setup.Computer, wide bo
 		r.State, r.Code = checkOK, "ran"
 		r.Says = "set up, and its hooks ran when this session started"
 	case h.Harness == setup.Codex:
+		switch askCodexTrust(c, c.Dir, checkTimeout) {
+		case codexTrusted:
+			r.State, r.Code, r.Says = checkOK, "trusted", "set up, and you trusted its hooks"
+			return r, there
+		case codexUntrusted:
+			r.State, r.Code = checkProblem, "hooks not trusted"
+			r.Says = "set up, but it runs no hook before you trust it, so nothing reminds you"
+			r.Next = "trust the hooks of " + brand.Title + ". " + setup.CodexTrust
+			return r, there
+		case codexHooksOff:
+			r.State, r.Code = checkProblem, "hooks off"
+			r.Says = "a hook of " + brand.Title + " is switched off in Codex, so not everything works"
+			r.Next = "switch it on again: in the Codex app under Settings, Hooks; in a terminal type /hooks in Codex"
+			return r, there
+		}
 		r.State, r.Code = checkUnseen, "hooks need trust"
 		r.Says = "set up. Only you can see whether you trusted its hooks, and it runs none before"
 		r.Next = "trust the hooks of " + brand.Title + ". " + setup.CodexTrust

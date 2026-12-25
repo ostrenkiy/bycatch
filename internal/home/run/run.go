@@ -1,14 +1,20 @@
 // Package run is the one package of the binary that starts a process, and only the command line
-// imports it. It starts the person's browser (Browse), and another copy of this program to ask for its
-// version (Version). Nothing that ships calls a
+// imports it. It starts the person's browser (Browse), another copy of this program to ask for its
+// version (Version), and Codex to ask which hooks a person trusts (CodexHooks). Nothing that ships calls a
 // model or a tool that items go to.
 package run
 
 import (
+	"bufio"
 	"context"
+	"encoding/json"
+	"errors"
+	"os"
 	"os/exec"
 	"runtime"
 	"time"
+
+	"github.com/ostrenkiy/bycatch/internal/brand"
 )
 
 // Installed reports whether a program is on PATH. It is looked for and not started.
@@ -26,6 +32,90 @@ func Version(ctx context.Context, path string) ([]byte, error) {
 	cmd := exec.CommandContext(ctx, path, "version", "--json")
 	cmd.WaitDelay = 2 * time.Second
 	return cmd.Output()
+}
+
+// CodexHooks asks Codex for the hooks it knows in dir and whether a person trusted them, and returns
+// its answer to hooks/list. It is the interface that Codex documents for other programs. No session
+// starts, and nothing is trusted by asking.
+func CodexHooks(ctx context.Context, dir string) (json.RawMessage, error) {
+	path, err := codexProgram()
+	if err != nil {
+		return nil, err
+	}
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, path, "app-server")
+	cmd.WaitDelay = time.Second
+	in, err := cmd.StdinPipe()
+	if err != nil {
+		return nil, err
+	}
+	out, err := cmd.StdoutPipe()
+	if err != nil {
+		return nil, err
+	}
+	if err := cmd.Start(); err != nil {
+		return nil, err
+	}
+	defer func() {
+		in.Close() // it ends by itself then, and what a wrapper script started ends with it
+		stop := time.AfterFunc(time.Second, cancel)
+		defer stop.Stop()
+		cmd.Wait()
+	}()
+	const asked = 2
+	ask := json.NewEncoder(in)
+	for _, message := range []map[string]any{
+		{"id": 1, "method": "initialize", "params": map[string]any{"clientInfo": map[string]string{"name": brand.Name, "version": "0"}}},
+		{"method": "initialized"},
+		{"id": asked, "method": "hooks/list", "params": map[string]any{"cwds": []string{dir}}},
+	} {
+		if err := ask.Encode(message); err != nil {
+			return nil, err
+		}
+	}
+	lines := bufio.NewScanner(out)
+	lines.Buffer(nil, 4<<20)
+	for lines.Scan() {
+		var answer struct {
+			ID     any             `json:"id"`
+			Result json.RawMessage `json:"result"`
+		}
+		if json.Unmarshal(lines.Bytes(), &answer) != nil || answer.ID != float64(asked) {
+			continue // the first answer, or news that nobody asked for
+		}
+		if answer.Result == nil {
+			return nil, errors.New("codex does not list its hooks")
+		}
+		return answer.Result, nil
+	}
+	return nil, errors.Join(errors.New("codex ended without an answer"), lines.Err(), ctx.Err())
+}
+
+// lookInApp is codexInApp, but for tests: they must not start the Codex of whoever runs them.
+var lookInApp = codexInApp
+
+// codexProgram is Codex on PATH, or else the one that its app brings and puts on no PATH. Both read the
+// same settings.
+func codexProgram() (string, error) {
+	path, err := exec.LookPath("codex")
+	if err == nil {
+		return path, nil
+	}
+	if path := firstFile(lookInApp()); path != "" {
+		return path, nil
+	}
+	return "", err
+}
+
+// firstFile is the first of these paths where a file is, or nothing.
+func firstFile(paths []string) string {
+	for _, path := range paths {
+		if info, err := os.Stat(path); err == nil && info.Mode().IsRegular() {
+			return path
+		}
+	}
+	return ""
 }
 
 // Browse opens a page in the person's browser, with what the system has for that. It reports

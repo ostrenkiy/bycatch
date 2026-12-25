@@ -47,6 +47,8 @@ Questions still need your answer.
 - **Bycatch is a plugin for Codex too.** `codex plugin marketplace add ostrenkiy/homebrew-tap`, then `codex plugin add
   bycatch@bycatch`. It has the skill and the hooks, and your agent offers to fetch the program if it is not there. Codex
   asks you to trust the hooks first, and says what each one does. The [guide](https://github.com/ostrenkiy/homebrew-tap/blob/main/GETTING-STARTED.md#the-plugin-for-codex) has the steps.
+- **`bycatch check` sees whether Codex trusts the hooks.** It asks Codex itself, and `bycatch setup` leaves the step out where nothing is
+  left to do. If no hook runs because you have not trusted them yet, your agent in Codex tells you, once a day at most.
 - In a thread of a Claude project, the question about unsorted notes no longer gets lost when your agent ends a turn without
   writing to you. It reads the question at the start of its next turn.
 - Bycatch and the guide now say how to trust its hooks in the Codex app. They named only `/hooks`, which works in a terminal alone.
