@@ -63,7 +63,7 @@ func TestPluginFiles(t *testing.T) {
 		".claude-plugin/marketplace.json",
 		"plugin/.claude-plugin/plugin.json",
 		"plugin/hooks/hooks.json",
-		"plugin/hooks/register.js",
+		"plugin/hooks/living-net.js", "plugin/hooks/register.js",
 		"plugin/skills/bycatch/SKILL.md",
 		"plugin/skills/setup/SKILL.md",
 	}
