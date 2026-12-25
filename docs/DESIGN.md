@@ -722,6 +722,7 @@ also accepted before it. Every command takes `--json` and `--help`. List command
 | `answer` | `Q TEXT [--for PERSON] [--withdraw]` |
 | `ready` | `[--limit N] [--label L]…` |
 | `groom` | `[--list [--only KINDS]] [--ask FILE [--show N]] [--count FILE [--yes N,N]] [--applied] [--later] [--every PERIOD] [--scheduled] [--prepared FILE] [--limit N] [--check]` |
+| `lookback` | `[PROJECT [--part N] [--until TIME]] [--days N] [--all]` |
 | `health` | `[DIR] [--online] [--from FILE] [--store NAME] [--as-of DATE] [--limit N] [--explain]` |
 | `digest` | `[--since DURATION] [--limit N] [--push]` |
 | `query` | `SQL [--limit N]` |
@@ -2067,6 +2068,27 @@ for it.
   above several would get it once for each.
 - **It ends on a reply that stands on its own,** because a program that reads only the last message
   of `codex exec` or `claude -p` would otherwise get an empty one.
+
+#### Looking back
+
+A new inbox is empty, and what was lost before stands in the records that the harnesses keep of their
+sessions. `lookback` prepares them for the person's own agent (issue 128). It needs no project of
+Bycatch, opens no inbox and writes nothing.
+
+- **Three steps.** Without an argument it lists the projects with their size, so that the person can
+  choose. With a project it prints the guide for the agent. With `--part N` it prints text to read.
+- **`internal/record`** knows where the records are and what in them the two sides said. Subagents,
+  output of tools, summaries and what a harness writes in the person's name are left out.
+- **`internal/lookback`** sorts by repository, takes out repeats, hides secrets (`internal/secret`),
+  shortens long code and pasted text with a line that says so, and cuts the rest into parts of at
+  most 24,000 characters and 34,000 bytes, so that no harness cuts a part once more.
+- **The same parts each time.** Nothing is stored between two calls. The commands that it prints carry
+  `--until`, and the newest conversation comes first, so what is said meanwhile moves nothing.
+- **The estimate** counts four letters of English for a token, two of another alphabet, and one
+  character of Chinese, Japanese or Korean.
+- **Not in the list of commands** that `--help` prints, which is full: `Unlisted` in the registry.
+  And not allowed without a question by `init`, because the conversations of every project on the
+  computer are behind it.
 
 ### Tests
 
