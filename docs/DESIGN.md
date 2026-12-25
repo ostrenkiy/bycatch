@@ -195,6 +195,8 @@ every session, so it says who the person is and not which repository may use the
   `origin` in its git configuration, and every address of that remote has to be on the list. Addresses are
   compared as host and path, whichever way the repository was cloned; one that could be read in two ways
   matches nothing. `HOST/OWNER/*` stands for everything below that owner, and a whole host cannot be listed.
+  `ADDRESS=PROJECT` ties it to one project, since the name in the project file can be changed by whoever proposes a change to
+  the repository; without it a listed repository may use any project that the key opens.
   The list says nothing about a local store.
 - Neither the record nor the list is believed while the data directory lies inside a git repository, a home
   directory kept in git excepted. Which directory that is, the system says and not `HOME`.
