@@ -365,13 +365,19 @@ and stay in the folder where it unpacked it. Then:
 
 ```sh
 systemctl disable --now tq-update.timer tq-update.path 2>/dev/null
-systemctl disable --now tq && cp -a /var/lib/tq /root/inbox-before-bycatch &&
+systemctl disable --now tq; pkill -u tq; sleep 1   # an update started by hand may have left one
+cp -a /var/lib/tq /root/inbox-before-bycatch &&
   usermod --login bycatch tq && groupmod --new-name bycatch tq &&
   mv /var/lib/tq /var/lib/bycatch && mv /etc/tq /etc/bycatch &&
   sed 's/\btq\b/bycatch/g' /etc/systemd/system/tq.service > /etc/systemd/system/bycatch.service &&
   systemctl daemon-reload && systemctl enable --now bycatch
 sleep 2; curl http://127.0.0.1:7878/healthz   # ok
 ```
+
+If a line fails, the ones after it do not run, and the server stays switched off. Nothing is lost. As long as
+`/var/lib/tq` is there, `systemctl enable --now tq` brings the old server back; if the user is renamed
+already, run `usermod --login tq bycatch; groupmod --new-name tq bycatch` before it. Then look at what the
+failed line said, delete `/root/inbox-before-bycatch`, and start the block again.
 
 If the server updated itself, switch that on again, with `--push` if a release tells it. It keeps its key and
 the project for its reports:
