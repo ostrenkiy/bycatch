@@ -19,7 +19,7 @@ const (
 	asleepDays = 2
 	asleepRest = 14 * 24 * time.Hour
 
-	cleanUpRecord = "bycatch clean-up" // a session id has no space in it
+	cleanUpRecord = "the clean-up" // a session id has no space in it
 )
 
 // What such a record says.
