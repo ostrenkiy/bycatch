@@ -56,6 +56,10 @@ The server holds the items and nothing else. It sends nothing to GitHub or any o
 no access to your code. What a session reads from it was written by others: Bycatch marks it as text, and
 an agent can still be misled by what it reads.
 
+**One address cannot keep it busy.** After 6,000 requests or 30 wrong keys in ten minutes the server refuses more from that address for the
+rest of the ten minutes. A right key goes on working when somebody else tries wrong ones from the same address. This needs a proxy that says who
+calls in `X-Forwarded-For`, as Caddy does. A flood from many addresses has to be stopped at the provider of the machine.
+
 **Open the code of strangers without the key.** That is a repository you don't know, or the branch of a pull
 request from somebody you don't know. Its files can talk to your agent, and an agent that has the key can read
 your notes and write into them. So use another cloud environment for it, one without `BYCATCH_SERVER` and without
@@ -244,7 +248,9 @@ Make a [cloud environment](https://code.claude.com/docs/en/cloud-environments) o
 use it only for sessions with repositories of your own. Your other cloud sessions stay as they are.
 
 A cloud machine is new for each session, so nobody can say yes on it. The setup script says it for you: it
-names your repositories by the address they are cloned from, and any other repository gets nothing. Two
+names your repositories by the address they are cloned from, each with its project, and any other repository
+gets nothing. The project belongs to it, because somebody who proposes a change to your repository can write the
+name of another project there. Two
 things it cannot prevent: a folder that was copied and not cloned can claim an address, and code that runs in a
 session can use the key without Bycatch. So give the cloud a key that opens only the projects you need there,
 `cloud: KEY site-300e` in `/etc/bycatch/keys` (step 2), and open the code of strangers without the key.
@@ -257,7 +263,8 @@ session can use the key without Bycatch. So give the cloud a key that opens only
    - **Setup script:** the content of
      [claude-cloud-setup.sh](https://github.com/ostrenkiy/bycatch/blob/main/deploy/claude-cloud-setup.sh).
      It installs Bycatch, sets up its reminders and tells the agent about it. There is no key in it. **Write
-     your repositories into the line `trust=` at its top**, such as `github.com/you/site`.
+     your repositories into the line `trust=` at its top**, such as
+     `github.com/you/site=site-300e`, with the project from its `.bycatch.toml`. In v0.5.1 leave out `=site-300e`.
 2. Save it and open it again. Under **Network secrets**, choose **Add secret**, of the type **Bearer**.
    **Allowed websites** is `inbox.example.com`, the header `Authorization`, the prefix `Bearer`, and the
    value is the key of the line `cloud` in `/etc/bycatch/keys`. The key stays outside the machine, and the host
@@ -278,7 +285,7 @@ it. GitHub Issues work for the repositories of the session. For another tool the
 connector.
 
 **Codex cloud and CI** need the same line in the script that prepares the machine:
-`bycatch setup --trust github.com/you/site`. That has not been tried there yet.
+`bycatch setup --trust github.com/you/site=site-300e`. That has not been tried there yet.
 
 ## When the server is away
 

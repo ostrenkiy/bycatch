@@ -31,7 +31,7 @@ func asked() Cleanup {
 func TestMessage(t *testing.T) {
 	want := `**Clean-up (only task): 5 before, 2 after, 1 moved to another list**
 
-1. **Close what is done** (2 items): The code shows it.
+1. **Close what is done** (2 items): The code shows it. Closes: Cart limit.
 2. **Put two right** (2 items): One is vague, one is a decision. Lost: the old wording.
 
 Urgent and staying: Refund.
@@ -47,18 +47,25 @@ Answer in your own words, such as "yes to 1" or "show 2", which lists its items.
 	if got := p.Message(); got != want {
 		t.Errorf("got:\n%s\nwant:\n%s", got, want)
 	}
+	p.Changes[0].Proof = ProofCode
+	if got := p.Message(); strings.Contains(got, "Closes") {
+		t.Errorf("the code shows it:\n%s", got)
+	}
 	if got := (Cleanup{Items: p.Items[4:]}).Message(); !strings.Contains(got, "nothing to decide") {
 		t.Errorf("nothing to change: %s", got)
 	}
 }
 
-// With every text as long as it may be, the message still fits two screens of a phone: about 32
+// With every text as long as it may be, the message still fits two and a half screens of a phone: about 32
 // lines of 45 characters each.
 func TestTheLongestMessageFitsAPhone(t *testing.T) {
 	p := Cleanup{Undo: strings.Repeat("u", askUndo), Note: strings.Repeat("n", askNote)}
 	for i := 1; i <= AskChanges; i++ {
 		p.Changes = append(p.Changes, Change{No: i, Title: strings.Repeat("t", askTitle), Why: strings.Repeat("w", askWhy), Lost: strings.Repeat("l", askLost)})
-		p.Items = append(p.Items, Groomed{Place: fmt.Sprint("https://example.com/", i), Title: "x", Result: GroomOver, Why: "y", Change: i})
+		p.Items = append(p.Items, Groomed{Place: fmt.Sprint("https://example.com/", i), Title: strings.Repeat("x", 99), Result: GroomOver, Why: "y", Change: i})
+		for range 9 {
+			p.Items = append(p.Items, p.Items[len(p.Items)-1])
+		}
 	}
 	if got := p.Problems(false); len(got) > 0 {
 		t.Fatalf("problems: %q", got)
@@ -67,7 +74,7 @@ func TestTheLongestMessageFitsAPhone(t *testing.T) {
 	for _, l := range strings.Split(strings.TrimSpace(p.Message()), "\n") {
 		lines += 1 + utf8.RuneCountInString(l)/45
 	}
-	if lines > 64 {
+	if lines > 80 {
 		t.Errorf("the message has %d lines on a phone", lines)
 	}
 }
@@ -85,6 +92,13 @@ func TestCleanupProblems(t *testing.T) {
 		"an item of a change that is not there": {func(p *Cleanup) { p.Items[0].Change = 3 }, `"Cart limit": over`},
 		"a change without an item":              {func(p *Cleanup) { p.Items[2].Result, p.Items[3].Result = GroomStays, GroomStays }, "change 2: no item"},
 		"a correction without the old text":     {func(p *Cleanup) { p.Items[2].Was = "" }, "`was`"},
+		"a question about an item that goes": {func(p *Cleanup) {
+			p.Note = "Refund is urgent. Was the cart meant for the app?"
+			p.Items[0].Title = "Cart in French"
+			p.Note += " Is FRENCH needed?"
+		}, `"Cart in French": the note asks`},
+		"a question that names its number": {func(p *Cleanup) { p.Note = "Is #7 still true?" }, "the note asks"},
+		"a proof that is none":             {func(p *Cleanup) { p.Changes[0].Proof = "a decision" }, "`proof` is"},
 		"too many changes": {func(p *Cleanup) {
 			for i := 3; i <= 8; i++ {
 				p.Changes = append(p.Changes, Change{No: i, Title: "t", Why: "w", Lost: "nothing"})
@@ -97,6 +111,14 @@ func TestCleanupProblems(t *testing.T) {
 		tt.change(&p)
 		if got := p.Problems(false); len(got) != 1 || !strings.Contains(got[0], tt.want) {
 			t.Errorf("%s: %q, want %q", name, got, tt.want)
+		}
+	}
+	// No question, one about what stays, and one with a word that several titles have.
+	for _, note := range []string{"The cart limit is built.", "Is the refund urgent?", "Built: the cart limit. Is that all?"} {
+		p := asked()
+		p.Note = note
+		if got := p.Problems(false); len(got) > 0 {
+			t.Errorf("%q: %q", note, got)
 		}
 	}
 	p := asked()
@@ -144,5 +166,22 @@ func TestShow(t *testing.T) {
 	}
 	if _, err := p.Show(3); err == nil {
 		t.Error("there is no change 3")
+	}
+}
+
+// In four tries of six on a Mac this task went with the app, and nobody was told.
+func TestNothingGoesWithoutAWord(t *testing.T) {
+	p := Cleanup{Changes: []Change{{No: 1, Title: "Close the app tasks", Why: "The app is given up", Lost: "nothing"}, {No: 2, Title: "Join repeats", Why: "Same purpose", Lost: "nothing"}}}
+	for i := range 40 {
+		p.Items = append(p.Items, Groomed{Title: fmt.Sprint("App ", i), Result: GroomOver, Change: 1})
+	}
+	p.Items = append(p.Items, Groomed{Title: "Search: umlauts", Result: GroomFolded, Change: 2})
+	if got := p.Message(); !strings.Contains(got, "; App 19; and 20 more.") || strings.Contains(got, "Search: umlauts") {
+		t.Errorf("a long group:\n%s", got)
+	}
+	p.Items = []Groomed{{Title: "App: dark mode", Result: GroomOver, Change: 1}, {Title: "Translate the app into French", Result: GroomOver, Change: 1},
+		{Title: "Vague", Result: GroomChanges, Change: 2}}
+	if got := p.Message(); !strings.Contains(got, "Closes: App: dark mode; Translate the app into French.\n") || strings.Contains(got, "Vague") {
+		t.Errorf("the app tasks:\n%s", got)
 	}
 }
