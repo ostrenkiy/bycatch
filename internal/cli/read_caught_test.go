@@ -109,6 +109,7 @@ func TestPictureIsANewFileWithoutText(t *testing.T) {
 		args []string
 	}{
 		{"was left alone", []string{"--picture", file}},
+		{"there is no folder", []string{"--picture", filepath.Join(file+"-none", "week.png")}},
 		{"ends in .png", []string{"--picture", "notes.md"}},
 		{"goes with --picture", []string{"--caption", "x"}},
 		{"longer than 60", []string{"--picture", file, "--caption", strings.Repeat("x", 61)}},

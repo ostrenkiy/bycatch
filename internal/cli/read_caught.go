@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"os"
 	"path"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"time"
@@ -125,6 +126,9 @@ func runCaughtDigest(c *Context) error {
 	if errors.Is(err, fs.ErrExist) {
 		return api.Errorf(api.CodeConflict, "there is a file %s already, and it was left alone", name).Hint("give the picture another name")
 	}
+	if errors.Is(err, fs.ErrNotExist) {
+		return api.Errorf(api.CodeNotFound, "there is no folder %s for the picture", filepath.Dir(c.Path(name))).Hint("name a folder that is there; none is made")
+	}
 	if err != nil {
 		return err
 	}
@@ -224,7 +228,7 @@ func caughtText(n loop.Caught) string {
 These are counts from this project's inbox, nothing is estimated. Whether an entry was finished at its home is not known here.
 Tell the person in 3 short lines and no more: what was caught, what became of it, what is still in the net. Say so plainly when it was little.
 Of what is still there give the number, and name only a question that waits for them. List the rest when they ask.
-Only if they want a picture to share: %s draws one with the numbers and no text of a note. Put it outside the repository, and say the whole path.
+Only if they want a picture to share: %s draws one with the numbers and no text of a note. Put it beside the repository and not into it (../week.png), and say the whole path.
 `, brand.Cmd("digest", "--picture", "FILE.png"))
 	return b.String()
 }
