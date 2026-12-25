@@ -1778,6 +1778,8 @@ short and its numbers are right.
   the agent to count the open tasks with its own tools, and to offer the clean-up from `offer_after` on. This is asked on
   three days at most, for the home of the tasks only, and `--later` or a clean-up ends it. Not where
   `CLAUDE_CODE_REMOTE` is set: nothing on a cloud machine remembers that a session has looked.
+- `prime --mine` tells a session to repeat an open offer in its last message. In a trial with real sessions three of four
+  offered it, then looked back at their notes, and wrote a last message without it.
 - The count is `groom.log` beside the store: a line for each event, without a title or an address. It only
   grows, so sessions side by side lose nothing, and a grooming starts it anew: `--count FILE --applied` when it
   adds up. `--later` does the same when a person says "not now".

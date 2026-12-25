@@ -127,8 +127,24 @@ func primeMine(c *Context, told bool) error {
 	if told || len(ask.Waiting)+len(ask.Proposed)+len(ask.Undecided) > 0 || mineAsksFirst(l.Rules, ask) != "" {
 		parts = append(parts, askPerson(told || len(ask.Proposed) > 0 || mineAsksFirst(l.Rules, ask) != "", len(ask.Waiting) > 0))
 	}
+	parts = append(parts, groomSayAgain(c)...)
 	c.Printf("%s", strings.Join(parts, "\n"))
 	return nil
+}
+
+// groomSayAgain is for a session that was told to offer a clean-up when it started. A session that
+// looks back writes a last message after the one with the offer, and people read the last one:
+// three of four sessions left the offer out of it (issue 228).
+func groomSayAgain(c *Context) []string {
+	cfg, err := c.Config()
+	if err != nil {
+		return nil
+	}
+	at := loopTally(cfg).Read().Offered
+	if at.IsZero() || c.Now().Sub(at) > toldAgain {
+		return nil
+	}
+	return []string{"If you offered the person a clean-up in this session and they have not answered, your last message has that line too, with its number, after the notes.\n"}
 }
 
 // mineItems is how many items of each kind `prime --mine` lists.
