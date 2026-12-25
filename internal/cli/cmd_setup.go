@@ -461,9 +461,9 @@ func setupNext(c *Context, place setup.Computer, res setupResult, choices []rule
 	}
 	if place.Codex != "" {
 		if res.CodexPlugin {
-			next = append(next, "If Codex asks about the hooks of "+brand.Title+", trust them. It runs none before.")
+			next = append(next, "If Codex has not run the hooks of "+brand.Title+" yet, trust them. "+setup.CodexTrust)
 		} else {
-			next = append(next, "In Codex, type /hooks and trust those of "+brand.Title+". It runs none before.")
+			next = append(next, "Codex runs the hooks of "+brand.Title+" only once you trust them. "+setup.CodexTrust)
 		}
 		if res.Plugin && place.Claude != "" && strings.HasPrefix(dir, place.Claude) {
 			next = append(next, "Codex does not see the program of the Claude Code plugin: install "+brand.Name+" for it as well.")
