@@ -12,6 +12,10 @@ the same notes and counts the others as `asleep`; add `--all` for every one.
 
 When 20 or more notes sleep, your agent tells you once in a while that you can say "clean up".
 
+**You are no longer asked about what is solved already.** An agent may close a note that waits for your yes, if it names what solved it: a commit, a file or
+an address. It names each one to you, "what waits for me?" lists what was closed this way in the last seven days, and `bycatch sort ID --undo` brings one back.
+Questions still need your answer.
+
 ## v0.6.0 (2026-12-25)
 
 **Please update. It is recommended for safety, above all if you use an inbox on a server.**

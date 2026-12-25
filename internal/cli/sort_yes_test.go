@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"encoding/json"
 	"os"
 	"strings"
 	"testing"
@@ -166,4 +167,57 @@ func TestSortThatNeedsNoPromptSendsNothing(t *testing.T) {
 	}
 	sortFails(t, x, api.ExitUsage, "--kind does not go with --show", "sort", "--show", "B-1", "--kind", "task")
 	contains(t, "the item", sortOK(t, x, "sort", "B-1"), "unsorted")
+}
+
+func TestWhatIsSolvedIsClosedAndTold(t *testing.T) {
+	x := askCLI(t)
+	sortOK(t, x, "add", "Fix the export", "--why", "it loses a row", "--kind", "task", "--done-when", "it runs")
+	sortOK(t, x, "sort", "B-1", "--send", "--owner", "ana")
+	contains(t, "the way there", sortOK(t, x, "sort"), "One that is solved already is no question any more", "sort --done ID --proof")
+	contains(t, "closed", sortOK(t, x, "sort", "--done", "B-1", "--proof", "fixed in 3e9716e"),
+		"+ B-1 done, solved: fixed in 3e9716e\n", `Closed as solved: "Fix the export" (fixed in 3e9716e)`, "sort B-1 --undo")
+	contains(t, "the overview", sortOK(t, x, "prime", "--overview"), "closed by agents as solved, without a person's yes: 1 in the last 7d", `B-1  "Fix the export" · fixed in 3e9716e`)
+	contains(t, "in full", sortOK(t, x, "sort", "B-1"), "done, solved: fixed in 3e9716e")
+	sortFails(t, x, api.ExitUsage, "--proof does not go with --drop", "sort", "B-1", "--drop", "--proof", "3e9716e")
+	sortOK(t, x, "sort", "B-1", "--undo")
+	contains(t, "taken back", sortOK(t, x, "sort"), "prepared, waiting for a person's yes")
+}
+
+// Six real sessions closed the right notes, and four of them wrote only how many.
+func TestTheEndOfATurnNamesWhatWasClosed(t *testing.T) {
+	x := askCLI(t)
+	x.Env[project.EnvSession] = "earlier"
+	for _, title := range []string{"Fix the export", "Mail is retried forever", "Stock can go below zero"} {
+		sortOK(t, x, "add", title, "--why", "it is wrong", "--kind", "task", "--done-when", "it runs")
+	}
+	for _, id := range []string{"B-1", "B-2", "B-3"} {
+		sortOK(t, x, "sort", id, "--send", "--owner", "ana")
+	}
+	var in map[string]any
+	if err := json.Unmarshal([]byte(leftHookInput(t, x, nil)), &in); err != nil {
+		t.Fatal(err)
+	}
+	x.Env[project.EnvSession] = in["session_id"].(string)
+	says := func(text string, active bool) string {
+		return toldStop(t, x, map[string]any{"last_assistant_message": text, "stop_hook_active": active})
+	}
+	sortOK(t, x, "sort", "--done", "B-1", "--proof", "fixed in 3e9716e")
+	sortOK(t, x, "sort", "--done", "B-2", "--proof", "fixed in 4f9716e")
+
+	q := says("I closed two notes, one of them: Mail is retried forever.", false)
+	contains(t, "the line", q, "closed as solved without the person's yes", `"Fix the export" (fixed in 3e9716e)`)
+	if strings.Contains(q, "Mail") {
+		t.Errorf("one that the reply names is brought up:\n%s", q)
+	}
+	contains(t, "still not named", says("I closed two notes.", true), "Fix the export", "Mail is retried")
+	if q := says("I closed two notes.", true); q != "" {
+		t.Errorf("a third time:\n%s", q)
+	}
+
+	// Closed while the session goes on at the hook's word, it is looked at as well.
+	sortOK(t, x, "sort", "--done", "B-3", "--proof", "fixed in 5f9716e")
+	contains(t, "closed on the way", says("One more is closed.", true), "Stock can go below zero")
+	if q := says("Closed as solved: \"Stock can go below zero\" (5f9716e).", true); q != "" {
+		t.Errorf("it is named now:\n%s", q)
+	}
 }

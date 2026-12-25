@@ -450,6 +450,8 @@ type hookStopResult struct {
 	Told   bool     `json:"told,omitempty"` // asked what it told the person and did not note
 	// Cleanup says that it is asked to send the message of a clean-up, which its reply lacks.
 	Cleanup bool `json:"cleanup,omitempty"`
+	// Closed is what it closed as solved without a person's yes, and did not tell them.
+	Closed []buffer.Item `json:"closed,omitempty"`
 }
 
 // hookStopRun is the stop hook: the end of a turn. below is the project when it lies below
@@ -480,7 +482,8 @@ func hookStopRun(ctx context.Context, c *Context, cfg, below *project.Config, ha
 // once. Once in a session it also asks what the session told the person and did not note
 // (hook_told.go), and again after some hours. It asks about no item twice, and never when the session is already going on at
 // a stop hook's word. A question or a prepared item that the reply names already is not asked about:
-// the person has it. A turn that put a clean-up to the person ends without a question, and one that lost it is asked for it (hook_cleanup.go).
+// the person has it. What the session closed as solved without a yes, and its reply does not name, comes first (hook_closed.go),
+// also where the session is going on already. A turn that put a clean-up to the person ends without a question, and one that lost it is asked for it (hook_cleanup.go).
 // A session that noted something for the person is not asked what it only told. below names a
 // project that lies below the session's directory, which is not
 // asked what was told: a session above several would get that question once for each.
@@ -496,7 +499,12 @@ func hookAsk(ctx context.Context, c *Context, cfg *project.Config, harness strin
 			cleanupEnd(c, cfg, session, in)
 		}
 	}
-	if in.StopHookActive && !put || cfg.Server == "" && cfg.DataDir == "" {
+	closed := false
+	if session, err := hookSession(in.SessionID); err == nil {
+		ids, _ := closedMarks(cfg, session)
+		closed = len(ids) > 0
+	}
+	if in.StopHookActive && !put && !closed || cfg.Server == "" && cfg.DataDir == "" {
 		return res, nil
 	}
 	// Nothing was ever noted here: there is no buffer, and nothing to look into. With a
@@ -522,6 +530,14 @@ func hookAsk(ctx context.Context, c *Context, cfg *project.Config, harness strin
 	}
 	if err != nil || l == nil {
 		return res, err
+	}
+	if closed && !shown && !lost {
+		if res.Closed = closedUntold(ctx, c, cfg, l, session, in); len(res.Closed) > 0 {
+			res.Asked, res.Reason = true, closedLine(res.Closed)
+		}
+	}
+	if in.StopHookActive && !put {
+		return res, nil
 	}
 	if shown || lost {
 		// Everything the session found is in that message. What it noted besides is asked about at the
@@ -562,8 +578,9 @@ func hookAsk(ctx context.Context, c *Context, cfg *project.Config, harness strin
 	if below == "" && hookToldDue(c, cfg, l.Rules, session, in) {
 		res.Asked, res.Told = true, true
 	}
-	if res.Asked {
-		res.Reason = hookStopLine(res.Ask, res.Told, below)
+	if res.Told || !res.Ask.Empty() {
+		res.Asked = true
+		res.Reason = strings.TrimSpace(res.Reason + " " + hookStopLine(res.Ask, res.Told, below))
 	}
 	return res, nil
 }
