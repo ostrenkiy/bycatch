@@ -1,6 +1,6 @@
 ---
 name: bycatch
-description: Explains how this repository keeps what a session leaves behind from piling up. A leftover (a follow-up, a decision, a correction, an idea, a question for a person) is noted with the bycatch command and sorted before the session stops. Use when something worth keeping turns up that has no home yet, when asked at the end of a turn to sort leftovers, when the session brief lists unsorted items, or when deciding what kind of item something is, even if nobody has mentioned leftovers. Also use when asked to groom, tidy or clean up a backlog, a document, a topic or everything a project keeps, or when a person asks what waits, what to do next, what was caught this week, for a look back at old sessions, to do notes tonight, or to choose or test where notes go. When asked whether Bycatch works, run `bycatch check` and answer with its first line. Not for the step list of the task in hand, which stays in the session's own to-do tool.
+description: Explains how this repository keeps what a session leaves behind from piling up. A leftover (a follow-up, a decision, a correction, an idea, a question for a person) is noted with the bycatch command and sorted before the session stops. Use when something worth keeping turns up that has no home yet, when asked at the end of a turn to sort leftovers, when the session brief lists unsorted items, or when deciding what kind of item something is, even if nobody has mentioned leftovers. Also use when asked to groom, tidy or clean up a backlog, a document, a topic or everything a project keeps, to take a clean-up back, or when a person asks what waits, what to do next, what was caught this week, for a look back at old sessions, to do notes tonight, or to choose or test where notes go. When asked whether Bycatch works, run `bycatch check` and answer with its first line. Not for the step list of the task in hand, which stays in the session's own to-do tool.
 ---
 
 # Bycatch: note a leftover, sort it before stopping
@@ -19,7 +19,7 @@ matters. The steps of the task in hand stay in the session's own to-do tool.
 ## Sort before stopping
 
 The harness asks once (`bycatch prime --mine`; in full: `bycatch sort --show ID ID`):
-- `bycatch sort --done ID` when doing it took less than writing it up.
+- `bycatch sort --done ID` when its work is finished. Noting it is not doing it.
 - `bycatch sort ID --send --kind KIND --owner NAME` if somebody would act or decide
   differently because of it. The owner is the person who answers for it. First search the
   project's tools for what it is for, under 2 or 3 names: `bycatch sort --show ID` finds
@@ -45,6 +45,6 @@ The kind decides the home, by `.bycatch.rules.toml`, so choose by what the item 
 - `ask_first`: on their word `bycatch sort ID ID --yes --by NAME` files, `--no` drops.
 - rule: for every session. procedure: a recurring job. plan: the shape of one change.
 
-A problem, a lesson or a report is not a kind: `bycatch` says what it becomes.
-`bycatch groom`: grooming. `bycatch prime --overview`: what waits; `--caught`: the week.
-Homes: `bycatch homes`. Only if asked: `bycatch lookback` at old work, `bycatch night`.
+A problem or lesson is not a kind: `bycatch` says what it becomes. Homes: `bycatch homes`.
+`bycatch groom`: grooming; "take back 1": `--last`. Only if asked: `bycatch night`,
+`bycatch lookback`. `bycatch prime --overview`: what waits; `--caught`: the week.
