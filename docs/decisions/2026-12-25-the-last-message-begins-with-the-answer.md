@@ -16,3 +16,14 @@ Chosen by Claude while building it, not yet confirmed:
   to a later turn. The hook sees that in the record of the session, in Claude Code only: the record of Codex has another format.
 - **An answer that arrives in a turn about something else changes no file by itself.** The agent says that it has it, records it, and asks before
   it goes on with that work. On Windows one had changed code in a turn that asked for a sum.
+
+## What the tries showed
+
+On a Mac, 5 made-up jobs in English, German and Russian, one real session of Claude Code (Sonnet 5.6) for each with the text from before and one with the
+new one. All 10 got the question. Read by hand, the last message held the answer in 1 of 5 before and in 5 of 5 after. That
+is a direction and no rate. As many notes waited for the person as before, 12 in each.
+
+- One began with the notes and gave the answer second, and an answer that was short already came nearly twice. The two sentences about that
+  were made clearer afterwards, and that wording has not been tried.
+- "Is Bycatch working?" got one to three sentences in 5 sessions, once each, and nothing was noted.
+- Not tried: Codex, a last message after finished work, and sessions of many turns.

@@ -151,8 +151,8 @@ func primeMine(c *Context, told bool) error {
 // (issue 239). Sending the whole answer again was tried: people read the same list twice.
 func lastMessage() string {
 	return "Then write the message that ends this turn. Many people read only that one, on a phone or in a notification, so it has to stand without the ones before it:\n" +
-		"- First what they asked for: the answer itself, with its numbers, names and links and with what they have to decide. \"It is ready\" and \"as I said above\" are no answers. " +
-		"If you sent the answer already, at most five lines, and never the whole again.\n" +
+		"- It begins with what they asked for, not with the notes: the answer itself, with its numbers, names and links and with what they have to decide. \"It is ready\" and \"as I said above\" are no answers. " +
+		"If you sent the answer already, only what it comes to, in at most five lines, and never the same text again.\n" +
 		"- Then what became of the notes, in a sentence, and what waits for them. With nothing to say there, say nothing.\n" +
 		"- No word about this command, about sorting or about looking back.\n"
 }
