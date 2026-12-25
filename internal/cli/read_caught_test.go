@@ -89,6 +89,31 @@ Picture     bycatch digest --picture FILE.png
 	}
 }
 
+// After `setup` a repository has an inbox and no file of ours. The digest counts there too, and
+// leaves the repository as it was.
+func TestDigestWithoutAFileInTheRepository(t *testing.T) {
+	x, _ := newSetupCLI(t)
+	x.Interactive, x.Host.Terminal = false, false
+	sortOK(t, x, "setup", "--tasks", "Linear, team Web")
+	repo := readFixInitRepo(t, x)
+	x.Dir = repo
+	sortOK(t, x, "add", "Secret one", "--why", "x", "--kind", "task")
+	out := sortOK(t, x, "digest")
+	if !strings.Contains(out, "caught: 1 (task 1)") || out != sortOK(t, x, "prime", "--caught") {
+		t.Errorf("digest prints\n%s", out)
+	}
+	file := filepath.Join(t.TempDir(), "week.png")
+	if out := sortOK(t, x, "digest", "--picture", file); !strings.Contains(out, "1 leftover caught in the last 7 days") {
+		t.Errorf("%s", out)
+	}
+	if _, err := os.Stat(file); err != nil {
+		t.Error(err)
+	}
+	if entries, err := os.ReadDir(repo); err != nil || len(entries) != 1 || entries[0].Name() != ".git" {
+		t.Errorf("the repository holds %v, %v", entries, err)
+	}
+}
+
 func TestPictureIsANewFileWithoutText(t *testing.T) {
 	x := sortCLI(t)
 	caughtCLI(t, x)
