@@ -3,7 +3,6 @@ package cli
 import (
 	"context"
 	"fmt"
-	"io"
 	"os"
 	"strings"
 
@@ -169,24 +168,9 @@ func runExport(c *Context) error {
 	if err != nil {
 		return err
 	}
-	if toNowhere(c.out.clean.w) {
-		return nil // nobody has seen it, so the next session still speaks of it
-	}
 	// Where this cannot be remembered the next session says it once more.
 	_ = oldtracker.MarkExported(cfg.DataDir, cfg.Project, c.Now())
 	return nil
-}
-
-// toNowhere reports whether what is written to w is thrown away. A program that is started with its
-// output closed gets the null device there as well.
-func toNowhere(w io.Writer) bool {
-	f, ok := w.(*os.File)
-	if !ok {
-		return false
-	}
-	out, err := f.Stat()
-	null, nullErr := os.Stat(os.DevNull)
-	return err == nil && nullErr == nil && os.SameFile(out, null)
 }
 
 // exportText is a tracker as Markdown.

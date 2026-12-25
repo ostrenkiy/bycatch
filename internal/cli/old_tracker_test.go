@@ -56,19 +56,3 @@ func TestAnOldTrackerRepositoryWithoutAnInbox(t *testing.T) {
 		t.Errorf("ready: exit %d\n%s", r.Code, r.Stderr)
 	}
 }
-
-func TestToNowhere(t *testing.T) {
-	null, err := os.OpenFile(os.DevNull, os.O_WRONLY, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer null.Close()
-	file, err := os.Create(filepath.Join(t.TempDir(), "tasks.md"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer file.Close()
-	if !toNowhere(null) || toNowhere(file) || toNowhere(&strings.Builder{}) {
-		t.Errorf("null %v, file %v", toNowhere(null), toNowhere(file))
-	}
-}
