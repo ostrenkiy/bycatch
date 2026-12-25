@@ -10,6 +10,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/ostrenkiy/bycatch/internal/brand"
+	"github.com/ostrenkiy/bycatch/internal/homes"
 	"github.com/ostrenkiy/bycatch/internal/rules"
 )
 
@@ -32,8 +33,10 @@ type textData struct {
 	Tagline   string
 	Skill     string // the skill's name and directory
 	RulesFile string // the rules file of the loop
+	Example   string // an answer that names a tool in words
 	Details   string // what becomes of a small detail, by the rules file
 	Changes   string // which changes name an item, by the rules file
+	Computer  bool   // for every repository on a computer, and not for one
 	Ask       bool   // a person is asked before items of some kind go home
 	Begin     string // markers of the AGENTS.md block
 	End       string
@@ -41,6 +44,7 @@ type textData struct {
 	Project string // project file
 
 	Commands []string // Codex rule file: the commands it allows
+	SortWays []string // forms of sort that need no prompt; only in files of one\'s own
 
 	Event   string // hook command: the hook subcommand and the harness it reports
 	Harness string
@@ -51,6 +55,7 @@ type textData struct {
 func baseData() textData {
 	return textData{
 		Name:      brand.Name,
+		Example:   homes.Example,
 		Title:     brand.Title,
 		Tagline:   brand.Tagline,
 		Skill:     brand.SkillName(),

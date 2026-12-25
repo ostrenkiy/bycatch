@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
 	"strings"
 	"testing"
 
@@ -108,6 +109,22 @@ func TestInitInAnAccount(t *testing.T) {
 	r := x.run("init", "--loop", "--no-allow")
 	if r.Code != 0 || !strings.Contains(r.Stdout, "is in your account at "+at) || !strings.Contains(r.Stdout, "on this server is empty") || strings.Contains(r.Stdout, "--inbox") {
 		t.Errorf("%+v", r)
+	}
+}
+
+// Taking everything out takes the key out as well.
+func TestSetupRemoveDisconnects(t *testing.T) {
+	p := newPeople(t)
+	x, _ := newSetupCLI(t)
+	x.Browse = yes(t)
+	if r := x.run("login", p.URL); r.Code != 0 {
+		t.Fatalf("%+v", r)
+	}
+	if r := x.run("setup", "--remove", "--keep-program"); r.Code != 0 || !strings.Contains(r.Stdout, "This computer is disconnected from "+p.URL) {
+		t.Errorf("%+v", r)
+	}
+	if _, err := os.Stat(project.LoginPath(x.Env[project.EnvDataDir])); !os.IsNotExist(err) {
+		t.Errorf("the key is still there: %v", err)
 	}
 }
 

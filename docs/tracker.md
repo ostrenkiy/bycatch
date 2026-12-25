@@ -340,7 +340,8 @@ expire, 8 hours after the last command that named the task.
 
 ### Claude Code
 
-Use one of these two routes, not both: with both installed every hook runs twice.
+Use one of these two routes. With both installed nothing happens twice: the first hook of a moment acts, and the
+other stays silent.
 
 - **Project files** (what `bycatch init` writes). `.claude/settings.json` gets the hooks,
   `permissions.allow` rules for the everyday commands, and a sandbox write grant for this

@@ -124,7 +124,7 @@ func TestUndecided(t *testing.T) {
 		}
 		var out []string
 		for _, topic := range r.Undecided() {
-			out = append(out, topic.Words+": "+topic.Record())
+			out = append(out, topic.Words+": "+r.Record(topic))
 		}
 		return out
 	}

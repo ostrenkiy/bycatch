@@ -85,7 +85,7 @@ func (l *Loop) guardWord(it buffer.Item, k rules.Kind) error {
 	}
 	return api.Errorf(api.CodeRefused, "%s said yes to %s as %s", it.Approved, it.Ref, home.WithArticle(it.Kind)).
 		Hint("send it as that: %s", brand.Cmd("sort", it.Ref, "--send")).
-		Hint("or prepare it as something else, and ask again: %s", brand.Cmd("sort", it.Ref, "--ask", "--kind", "KIND"))
+		Hint("or prepare it as something else, and ask again: %s", brand.Cmd("sort", "--ask", it.Ref, "--kind", "KIND"))
 }
 
 // approvedDetail is the error of an agent that would make a detail of an item that a person said
@@ -122,13 +122,13 @@ func refuseProposed(it buffer.Item) *api.Error {
 	return api.Errorf(api.CodeRefused, "%s waits for a person's yes, and only their word takes it out of the buffer", it.Ref).
 		Hint("ask the person; then pass their answer on with the name of who gave it: %s", brand.Cmd("sort", it.Ref, "--yes", "--by", "NAME")).
 		Hint("--no in place of --yes drops it, and --answer TEXT --owner NAME passes on any other answer").
-		Hint("to change what you ask about: %s", brand.Cmd("sort", it.Ref, "--ask", "--kind", "KIND"))
+		Hint("to change what you ask about: %s", brand.Cmd("sort", "--ask", it.Ref, "--kind", "KIND"))
 }
 
 // refusePlaced is the error of an agent that made the entry before anybody was asked.
 func refusePlaced(it buffer.Item, k rules.Kind) *api.Error {
 	return api.Errorf(api.CodeRefused, "in this project a person says yes before %s goes anywhere, and nobody said it of %s", home.WithArticle(k.Name), it.Ref).
-		Hint("prepare it and ask them: %s", brand.Cmd("sort", it.Ref, "--ask", "--owner", "NAME")).
+		Hint("prepare it and ask them: %s", brand.Cmd("sort", "--ask", it.Ref, "--owner", "NAME")).
 		Hint("if the entry is there already, tell them so when you ask, and record it after their yes")
 }
 

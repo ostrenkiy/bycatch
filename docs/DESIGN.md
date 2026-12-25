@@ -138,7 +138,8 @@ common directory, so that all worktrees of a repository are one, or the project 
 directory outside git. The identity is read from the file system, never by running git; a
 worktree's `.git` file is followed only if the git directory it names lies directly in
 `<common>/worktrees/` of the common directory its `commondir` names (judged by real paths)
-and its `gitdir` file points back.
+and its `gitdir` file points back. A repository that its own first command put there is also in `first-use`
+beside it: that counts for a store on this computer, and not for an inbox on a server, which takes a person's word.
 
 A path does not say which repository is there, so attaching also marks the repository: a
 random id in the file `bycatch-id` of its git common directory, which no clone brings along. The
@@ -719,11 +720,11 @@ also accepted before it. Every command takes `--json` and `--help`. List command
 
 | Command | Arguments and flags |
 | --- | --- |
+| `setup` | `[--home KIND=HOME]… [--tasks HOME] [--decisions HOME] [--ask-first KINDS] [--only claude\|codex] [--no-allow] [--here [--apart]] [--trust ADDRESS]… [--remove [--keep-program]]` |
 | `init` | `[--project NAME] [--only claude\|codex\|project] [--no-allow] [--join] [--loop] [--tracker] [--home KIND=HOME]… [--tasks HOME] [--decisions HOME] [--ask-first KINDS] [--remove]` |
-| `setup` | `--here \| --trust ADDRESS… [--remove]` |
 | `prime` | `[--limit N] [--max-tokens N] [--overview [--from -]] [--mine [--told]] [--caught [--since DURATION]]` |
 | `add` | `TITLE [--why TEXT] [--done-when TEXT]… [--priority 0-3] [--parent T] [--blocks T]… [--blocked-by T]… [--label L]… [--path P]… [--keyword K]… [--for PERSON] [--while T] [--new] [--dup-of T] [--related T]… [--kind K] [--noticed DAY [--session ID]]` |
-| `sort` | `[B] [--done \| --drop \| --send \| --under PLACE \| --placed PATH [--detail] \| --answer TEXT \| --undo] [--dropped] [--kind K] [--owner NAME] [--to DOC] [--part-of PLACE] [--done-when TEXT] [--date DAY]` |
+| `sort` | `[B] [--show \| --done \| --drop \| --send \| --under PLACE \| --placed PATH [--detail] \| --answer TEXT \| --undo] [--dropped] [--kind K] [--owner NAME] [--to DOC] [--part-of PLACE] [--done-when TEXT] [--date DAY]` |
 | `claim` | `T \| --next [--label L]… [--ttl DURATION] [--self-check] [--max-tokens N]` |
 | `show` | `ID [--max-tokens N] [--notes N\|all]` |
 | `note` | `[T] TEXT [--progress \| --handoff \| --decision \| --problem \| --lesson decision\|gotcha\|howto] [--keyword K]… [--label L]… [--path P]… [--supersedes L]` |
@@ -1299,6 +1300,40 @@ To leave the loop, the rules file is deleted and `bycatch init` run again, which
 tracker's skill and its block in `AGENTS.md` back. The `Stop` entry stays in the settings and
 does nothing there. Items that were still unsorted stay in the buffer, and no command shows them
 until the rules file is back. `bycatch init --remove` leaves the rules file and says so.
+
+### A whole computer
+
+`bycatch setup` (`internal/cli/cmd_setup.go`, `internal/setup/computer.go`) puts what `init` writes into a repository into
+the user's own files: `settings.json` and a skill of Claude Code, `hooks.json`, the rules and the block in `AGENTS.md` of
+Codex, and one skill for Codex under `~/.agents`. A harness is recognised by its folder. Entries are merged and recognised as in
+section 9, all files or none are changed, a linked file stays a link, and `--remove` leaves every other byte as it was.
+
+- **The computer is on the loop while the data directory holds a rules file.** It is the preset with the homes the person
+  chose. A repository with a project file keeps what it says: `.bycatch.rules.toml` beside it counts, and a project file alone
+  means the tracker. A data directory inside a repository is not believed, because a repository can set variables for a session.
+- **A repository without our files gets its inbox by itself** (`internal/project/derive.go`). The record of names comes first,
+  so the name stays when the repository moves or changes its address; a new repository at an old path does not get
+  it. Then the address of `origin` makes the name, so that copies on several computers meet on a server. Then the path, with
+  a random text of this computer in it. A folder without Git has no inbox and the hooks are silent there.
+- **A second repository with the same address is asked about** as long as the first is there: an archive brings `.git/config`
+  along, and so an address that is not its own. `setup --here` lets it in, `--here --apart` gives it another inbox. What this cannot see is a computer
+  that never had a repository of the address, with a server that knows it; with a server, section 2 asks anyway.
+- **Rules of one's own go no further than one's own repositories.** Tasks and ideas are asked about before they leave the
+  computer unless the person says otherwise, and an issue is made only where the person has write access.
+- **A hook acts once.** The user's settings, a repository's and a plugin can each hold the hooks, and a harness
+  starts them side by side. The first to make a file named after the event in `<data dir>/.hooks` acts
+  (`internal/cli/hook_once.go`). It holds for ten seconds, and between programs of different versions that know of it. An end of a turn that carries neither
+  the id of the turn nor its last message is never held back. With the plugin in the user's settings, `setup` leaves hooks and skill to it.
+- **`sort` runs without a prompt only alone and when it begins with `--show`, `--ask`, `--done` or `--drop`,** which send nothing and are refused together with a send. The rules go by how a command begins, never by how it ends. The sandbox of Claude Code is told to
+  leave the command alone, and not to open the data directory, where the record of repositories lies.
+- **`setup --remove` leaves nothing of ours but the notes.** Settings that held an empty object before keep it. On Windows the
+  folder of the program leaves the user's PATH when it is empty afterwards; with other programs in it, it stays.
+- **One question.** At a terminal, and with no home on the command line, `setup` says what it will add and asks where tasks and
+  ideas go. An agent, a script and `--json` are asked nothing; the text tells an agent what to ask. The result fits 24 lines.
+
+The one-line install (`release/get.sh.tmpl`, `release/get.ps1.tmpl`) is written with each release, with the archives and their
+checksums in it. It runs the installer of the archive and then `setup`, with the terminal as input. A program that Homebrew or Scoop
+looks after stays with them.
 
 ### The rules file and the kinds
 
@@ -2088,7 +2123,7 @@ nothing and the other two serve the tracker. `docs/codex-plugin.md` says what a 
 An idea that stands only in a reply or on a page is lost when the person does not answer, and the
 buffer knows nothing of it (issue 109). So the `stop` hook puts one more question to the agent,
 once in a session, whether or not it noted something: look back at what you told the person, note
-what nobody has carried out, and prepare it with `sort ID --ask`, which leaves it to the person.
+what nobody has carried out, and prepare it with `sort --ask ID`, which leaves it to the person.
 The reason begins with the agent's advice, "Keep: " or "Leave out: ". `prime`, the overview and
 `sort` show it beside the item as `advice: keep`, read from the reason, so the buffer has no field
 for it.
