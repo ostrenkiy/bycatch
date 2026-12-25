@@ -1,6 +1,6 @@
 # How Bycatch looks
 
-![A net in dark water catches ten small things, and they turn orange. Three stay and join a list, the others fall through as empty outlines. The list gets long, and the net hangs heavy. After the words “Yes to all but 3” most of the list drops out, and the net springs back](header.webp)
+![A net in dark water catches ten small things, and they turn orange. Three stay and join a list, the others fall through as empty outlines. The list gets long, and the net hangs heavy. After the words “Yes to all but 3” most of the list drops out, what matters goes home, and the net springs back](header.webp)
 
 **The net moves.** That is the picture people remember, so it comes first wherever there is room for it. Things
 sink, the net catches them and gives under them, and it springs back when they go home.
@@ -43,7 +43,7 @@ The code is in [look.go](../internal/cli/look.go).
 | Dark or light ground, one colour | `mark-for-dark.svg`, `mark-for-light.svg`, `mark-one-colour.svg` |
 | Tab icon, avatar | `icon.svg`, `avatar.png` |
 | Link preview, 1200 × 630 | `link-preview.png` |
-| Top of a README | `header.webp`, a loop of 15 seconds |
+| Top of a README | `header.webp`, a loop of 9 seconds |
 
 Everything is drawn by one file, [site/net.js](../site/net.js), which the [website](../site/README.md) uses too:
 `source/film.js` films `film.html` and `header.html`, and `source/pictures.js` makes the still pictures, posters included. Each
