@@ -6,6 +6,7 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/ostrenkiy/bycatch/internal/api"
 	"github.com/ostrenkiy/bycatch/internal/buffer"
 	"github.com/ostrenkiy/bycatch/internal/rules"
 )
@@ -96,6 +97,12 @@ func TestPlacedTellsFirstWhatWasNotRead(t *testing.T) {
 	if r, err := w.agent().Placed(ctx, it.ID, at, full); err != nil || r.Unread || r.Item.Outcome != buffer.Placed {
 		t.Errorf("read: %+v, %v", r, err)
 	}
+
+	// An address that somebody cut is no address, and a wrong one can be put right.
+	_, err := w.agent().Placed(ctx, w.note(w.agent(), "Cut", "task").ID, at+"23...", full)
+	fails(t, err, api.CodeUsage, "is cut short")
+	_, err = w.agent().Placed(ctx, it.ID, at+"2", full)
+	fails(t, err, api.CodeConflict, "left the buffer before", "--undo")
 
 	// A file of the repository has entries of its own form.
 	it = w.note(w.agent(), "Write it down", "task")

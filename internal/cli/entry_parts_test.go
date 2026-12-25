@@ -50,9 +50,9 @@ func TestTheAgentHearsFirstWhatAnEntryContains(t *testing.T) {
 	}
 
 	sortOK(t, x, "add", "Tune the cache", "--why", "It is slow.", "--kind", "task")
-	out = sortOK(t, x, "sort", "B-2", "--placed", "https://plankton.test/2", "--owner", "ana", "--done-when", "p95 under 200 ms")
-	if !strings.HasPrefix(out, "B-2 is not recorded yet") || !strings.Contains(out, "  done when  p95 under 200 ms\n") {
-		t.Errorf("placed without the send:\n%s", out)
+	r := x.run("sort", "B-2", "--placed", "https://plankton.test/2", "--owner", "ana", "--done-when", "p95 under 200 ms")
+	if r.Code == api.ExitOK || !strings.Contains(r.Stderr, "B-2 is not recorded yet") || !strings.Contains(r.Stdout, "  done when  p95 under 200 ms\n") {
+		t.Errorf("placed without the send: exit %d\n%s%s", r.Code, r.Stdout, r.Stderr)
 	}
 	if out := sortOK(t, x, "sort", "B-2", "--placed", "https://plankton.test/2"); !strings.HasPrefix(out, "+ B-2 placed in https://plankton.test/2\n") {
 		t.Errorf("placed after that:\n%s", out)

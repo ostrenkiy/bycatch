@@ -7,6 +7,7 @@ import (
 
 	"github.com/spf13/pflag"
 
+	"github.com/ostrenkiy/bycatch/internal/api"
 	"github.com/ostrenkiy/bycatch/internal/brand"
 	"github.com/ostrenkiy/bycatch/internal/buffer"
 	"github.com/ostrenkiy/bycatch/internal/home"
@@ -268,6 +269,13 @@ func runSort(c *Context) error {
 	if c.JSON {
 		return c.PrintJSON(res)
 	}
+	if res.Unread {
+		// The words first and the refusal last, so that whoever reads only the end or the exit
+		// code does not take the item for recorded.
+		c.Printf("%s", sortHandoffText(res.Item, *res.Handoff))
+		return api.Errorf(api.CodeConflict, "%s is not recorded yet, because this session had not read what its entry has to say", res.Item.Ref).
+			Hint("compare the entry with the text above and correct it, then record it again: %s", res.Handoff.Record)
+	}
 	c.printResult(l, res, sortResultText(res, c.Has("answer"), c.Has("kind") && len(ways) == 0, c.Bool("undo")))
 	return nil
 }
@@ -305,9 +313,6 @@ func sortResultText(res loop.Result, answered, kindOnly, undone bool) string {
 	case res.Undecided != nil:
 		return it.Ref + " stays in the buffer: nobody has chosen yet where " + res.Undecided.Words + " go\n" +
 			loopAsk(*res.Undecided) + "Then send it: " + res.Undecided.Then + "\n"
-	case res.Unread:
-		return it.Ref + " is not recorded yet, because this session has not read what its entry has to say. Compare the entry with this, correct it, and record it again.\n" +
-			sortHandoffText(it, *res.Handoff)
 	case res.Handoff != nil:
 		return sortHandoffText(it, *res.Handoff)
 	case answered:

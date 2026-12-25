@@ -27,4 +27,11 @@ that this session was not handed by `--send`. It prints the same words, and the 
 
 - What counts is the hold that `--send` puts on the item for 15 minutes, so the inbox keeps nothing new. Whoever takes
   longer is shown the words once more.
+- The call ends with an error and says so in its last line. In a later run Haiku read only the end of the output and took
+  the item for recorded.
 - A person is not held up, and neither is an entry in a file of the repository.
+
+**27 more runs**, three for each of three models on Linear, Notion and Jira: Opus 5.6 and Sonnet 5.6 did every point right in 18 of 18.
+Haiku 5.5 had no clean run in 9: it made second entries in 5 and shortened reasons in 7, also where it had read the
+words. So the words are not tuned further for it, and the guide says to sort with a larger model. Codex was not tried with
+these words.

@@ -719,6 +719,9 @@ func pointer(where string) (string, error) {
 		return "", api.Errorf(api.CodeUsage, "--placed is empty: it says where the item went")
 	case strings.ContainsAny(where, "\r\n\t") || !utf8.ValidString(where):
 		return "", api.Errorf(api.CodeUsage, "--placed says where the item went in one line: a path or an address")
+	case strings.HasSuffix(where, "...") || strings.HasSuffix(where, "…"):
+		return "", api.Errorf(api.CodeUsage, "%s is cut short, so nobody could open it, and nothing was recorded", quote(where)).
+			Hint("give the whole address, as the tool shows it")
 	case utf8.RuneCountInString(where) > MaxPointer:
 		return "", api.Errorf(api.CodeUsage, "--placed is longer than %d characters: it is a path or an address, not the item", MaxPointer)
 	}
@@ -730,6 +733,7 @@ func pointer(where string) (string, error) {
 func gonePlaced(it buffer.Item, where string) (Result, error) {
 	if it.Outcome == buffer.Placed && it.Pointer != where {
 		return Result{}, api.Errorf(api.CodeConflict, "%s left the buffer before: %s", it.Ref, left(it)).
+			Hint("if that address is wrong, take it back and record the right one: %s", brand.Cmd("sort", it.Ref, "--undo")).
 			Hint("%s lists what is still in the buffer", brand.Cmd("sort"))
 	}
 	return gone(it, buffer.Placed)
