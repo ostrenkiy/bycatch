@@ -16,6 +16,7 @@ import (
 	"github.com/ostrenkiy/bycatch/internal/account"
 	"github.com/ostrenkiy/bycatch/internal/api"
 	"github.com/ostrenkiy/bycatch/internal/brand"
+	"github.com/ostrenkiy/bycatch/internal/limit"
 )
 
 // An app such as Claude or ChatGPT is let in with OAuth 2.1, as the authorization part of the Model
@@ -328,7 +329,7 @@ func (s *Site) appToken(w http.ResponseWriter, r *http.Request) {
 		e := api.AsError(err)
 		switch e.Code {
 		case api.CodeUnauthorized, api.CodeRefused, api.CodeConflict:
-			if s.limits.hit(limitWrongCode, network(caller(r))) { // the line, not the answer
+			if s.limits.Hit(limitWrongCode, limit.Network(limit.Caller(r))) { // the line, not the answer
 				s.log(r, Event{What: RefusedCode})
 			}
 			no(http.StatusBadRequest, "invalid_grant", e.Message)

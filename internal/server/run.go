@@ -107,7 +107,7 @@ func Run(ctx context.Context, cfg Config) error {
 	if cfg.UpdateKey != "" {
 		updates = &Updates{Key: cfg.UpdateKey, Version: cfg.Version, DataDir: cfg.DataDir}
 	}
-	h, err := NewHandler(d, Options{Tokens: cfg.Tokens, Keys: cfg.Keys, Loopback: loopback, Logf: cfg.Logf, AllowQuery: cfg.AllowQuery, Inbox: box, Updates: updates})
+	h, err := NewHandler(d, Options{Tokens: cfg.Tokens, Keys: cfg.Keys, Loopback: loopback, Logf: cfg.Logf, AllowQuery: cfg.AllowQuery, Inbox: box, Updates: updates, Clock: cfg.Clock})
 	if err != nil {
 		ln.Close()
 		return err

@@ -40,6 +40,7 @@ import (
 	"github.com/ostrenkiy/bycatch/internal/api"
 	"github.com/ostrenkiy/bycatch/internal/brand"
 	"github.com/ostrenkiy/bycatch/internal/clock"
+	"github.com/ostrenkiy/bycatch/internal/limit"
 )
 
 // Notes is what the account page has to do with the inboxes in a space.
@@ -121,7 +122,7 @@ type Site struct {
 	Options
 	origin  string
 	secure  bool
-	limits  *limiter
+	limits  *limit.Limiter
 	docs    appDocs
 	handler http.Handler
 }
@@ -149,7 +150,7 @@ func New(o Options) (*Site, error) {
 	if o.Log == nil {
 		o.Log = func(Event) {}
 	}
-	s := &Site{Options: o, origin: u.Scheme + "://" + u.Host, secure: u.Scheme == "https", limits: newLimiter(o.Clock), docs: appDocs{seen: map[string]appDoc{}}}
+	s := &Site{Options: o, origin: u.Scheme + "://" + u.Host, secure: u.Scheme == "https", limits: limit.New(o.Clock), docs: appDocs{seen: map[string]appDoc{}}}
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
@@ -224,13 +225,13 @@ func loopback(host string) bool {
 }
 
 func (s *Site) log(r *http.Request, e Event) {
-	e.Time, e.From = s.Clock.Now(), rough(caller(r))
+	e.Time, e.From = s.Clock.Now(), limit.Rough(limit.Caller(r))
 	s.Log(e)
 }
 
 // allow counts one attempt from the address of a request.
-func (s *Site) allow(r *http.Request, l rule) bool {
-	if s.limits.hit(l, network(caller(r))) {
+func (s *Site) allow(r *http.Request, l limit.Rule) bool {
+	if s.limits.Hit(l, limit.Network(limit.Caller(r))) {
 		return true
 	}
 	s.log(r, Event{What: RefusedLimit})
@@ -238,8 +239,8 @@ func (s *Site) allow(r *http.Request, l rule) bool {
 }
 
 // allowAccount counts one for an account.
-func (s *Site) allowAccount(r *http.Request, l rule, acc string) bool {
-	if s.limits.hit(l, acc) {
+func (s *Site) allowAccount(r *http.Request, l limit.Rule, acc string) bool {
+	if s.limits.Hit(l, acc) {
 		return true
 	}
 	s.log(r, Event{What: RefusedLimit, Account: acc})
@@ -340,10 +341,10 @@ func (s *Site) person(next func(http.ResponseWriter, *http.Request, account.Acco
 	}
 }
 
-func (s *Site) tooMany(w http.ResponseWriter, l rule) {
-	w.Header().Set("Retry-After", strconv.Itoa(int(l.per/time.Second)))
+func (s *Site) tooMany(w http.ResponseWriter, l limit.Rule) {
+	w.Header().Set("Retry-After", strconv.Itoa(int(l.Per/time.Second)))
 	wait := "Wait ten minutes and try again."
-	if l.per >= time.Hour {
+	if l.Per >= time.Hour {
 		wait = "Wait an hour and try again."
 	}
 	s.say(w, http.StatusTooManyRequests, "Too many attempts", wait)
@@ -588,7 +589,7 @@ func (s *Site) connectAnswer(w http.ResponseWriter, r *http.Request, acc account
 // connectKey answers a program and not a browser, so it speaks JSON, in the envelope of the
 // server's other operations.
 func (s *Site) connectKey(w http.ResponseWriter, r *http.Request) {
-	if s.limits.full(limitWrongCode, network(caller(r))) {
+	if s.limits.Full(limitWrongCode, limit.Network(limit.Caller(r))) {
 		s.log(r, Event{What: RefusedLimit})
 		writeJSON(w, http.StatusTooManyRequests, api.Response{Error: api.Errorf(api.CodeUnavailable, "too many wrong codes came from this address").Hint("wait ten minutes")})
 		return
@@ -605,7 +606,7 @@ func (s *Site) connectKey(w http.ResponseWriter, r *http.Request) {
 		switch e.Code {
 		case api.CodeUnauthorized:
 			status = http.StatusUnauthorized
-			s.limits.hit(limitWrongCode, network(caller(r)))
+			s.limits.Hit(limitWrongCode, limit.Network(limit.Caller(r)))
 			s.log(r, Event{What: RefusedCode})
 		case api.CodeUnavailable:
 			status = http.StatusServiceUnavailable
