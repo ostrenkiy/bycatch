@@ -392,3 +392,24 @@ func TestWhichChangesNameAnItem(t *testing.T) {
 		t.Error("changes = never was taken")
 	}
 }
+
+// The comment on a change is read by others, so nothing but a plain yes switches it on (issue 135).
+func TestTheCommentOnAChangeIsOffUntilSwitchedOn(t *testing.T) {
+	const kind = "[kinds.task]\nhome = \"agent\"\n"
+	for text, want := range map[string]string{
+		kind:     LeftBehindOff,
+		Preset(): LeftBehindOff,
+		"[links]\nleft_behind = \"off\"\n" + kind:        LeftBehindOff,
+		"[links]\nleft_behind = \"repository\"\n" + kind: LeftBehindRepository,
+		"[links]\nleft_behind = \"all\"\n" + kind:        LeftBehindAll,
+	} {
+		if r, err := Parse(text, "rules"); err != nil || r.LeftBehind != want || r.TellsReaders() != (want != LeftBehindOff) {
+			t.Errorf("%q: %+v, %v", text[:min(len(text), 40)], r, err)
+		}
+	}
+	for _, bad := range []string{`"on"`, `""`, "true"} {
+		if _, err := Parse("[links]\nleft_behind = "+bad+"\n"+kind, "rules"); err == nil {
+			t.Errorf("left_behind = %s was taken", bad)
+		}
+	}
+}

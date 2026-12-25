@@ -5,6 +5,11 @@ its notes from here: the section has to be there before the version is tagged.
 
 ## Unreleased
 
+- **Reviewers can see what a change left behind.** With `left_behind = "repository"` under `[links]` in `.bycatch.rules.toml`, your
+  agent writes one short comment on its pull or merge request: what it noticed on the way and did not do, with links. It
+  keeps that one comment up to date and writes none when there is nothing. Only entries that every reader of the code
+  can open are named, never what is still in your inbox. It is off until a project adds the line; run `bycatch init`
+  after that, and update Bycatch on every computer first.
 - **You settle your notes in the chat, in your own words.** Your agent now brings up at most three at a time, numbered,
   each with what it would do and why. Answer "yes to 1 and 3, drop 2", or anything else, and it does that. When
   something waits for you, a session offers once a day to go through it.

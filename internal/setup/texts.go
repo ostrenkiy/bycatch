@@ -34,6 +34,7 @@ type textData struct {
 	RulesFile string // the rules file of the loop
 	Details   string // what becomes of a small detail, by the rules file
 	Changes   string // which changes name an item, by the rules file
+	Behind    bool   // a comment on a change names what it left behind
 	Ask       bool   // a person is asked before items of some kind go home
 	Begin     string // markers of the AGENTS.md block
 	End       string
@@ -113,6 +114,7 @@ func dataFor(r *rules.Rules) textData {
 	d.Details, d.Changes = rules.DefaultDetails, rules.DefaultChanges
 	if r != nil {
 		d.Details, d.Changes, d.Ask = r.Details, r.Changes, len(r.AsksFirst()) > 0
+		d.Behind = r.TellsReaders()
 	}
 	return d
 }

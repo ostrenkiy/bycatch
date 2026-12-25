@@ -1341,7 +1341,9 @@ waits in the buffer, and `rule`, `procedure` and `plan` are placed by the agent.
   refuses a file that has it.
 - **`[links]`** has `changes`, which says which changes name an item ("An item and its change", below):
   `item`, `always` or `off`. The preset says `item`, and a file without it means `off`, for the same
-  reason as with `details`. The skill and the block in `AGENTS.md` are worded by it.
+  reason as with `details`. The skill and the block in `AGENTS.md` are worded by it. `left_behind` switches on the
+  comment that tells the readers of a change what it left behind ("What a change left behind", below): `off`, `repository` or
+  `all`. The preset says `off`, and a Bycatch from before the key refuses a file that has it.
 - **`[instead]`** maps words that are not kinds (problem, lesson, status, report and others) to
   what they become. `--kind` with such a word is refused with that text.
 
@@ -1887,6 +1889,35 @@ neither has a decision or a rule in a file, which is committed with the work it 
 | `item` | the line is printed, and the texts say: when the work has an item. A change without one is fine, and nobody is asked |
 | `always` | the same, and the texts say to make an item first where the work has none. Bycatch does not check it |
 | `off` | nothing is printed or said |
+
+#### What a change left behind
+
+The people who review a change never see what the agent noticed on the way. Where a project switches it on, one
+comment on the pull or merge request lists it, with links (issue 135). Bycatch has no part of its own at the place
+of the code: `bycatch prime --change` says what may stand in the comment, and the person's agent writes it with
+the tool it opened the request with. So it is the same for GitHub, GitLab and any other place.
+
+| `left_behind` | What the comment names |
+| --- | --- |
+| `off` | there is no comment, and nothing speaks of one. The preset, and a file without the line |
+| `repository` | entries that every reader of the code can open: a file of the repository, or an issue, work item or discussion of a repository that is one of the clone's remotes |
+| `all` | those in any other tool on the web too. For a project where whoever reads its changes can read all its homes |
+
+- **What is listed.** What was noticed on the checked-out branch, then sent or placed, and still has something to
+  be done: no decision, fact, rule, procedure or plan, and no detail. What is still in the inbox, dropped or done is
+  never listed or counted. What went to a place that the readers may not see is counted for the agent, without
+  its address, and the agent is told to keep quiet about it.
+- **When in doubt, it is left out.** So is any other page of the same repository (a security advisory is not for
+  everybody), an address with a user name in it, and one that looks as if it held a key. A repository that was
+  renamed is recognised once the address of the remote is the new one.
+- **The titles come from the entries.** The inbox gives up the text of an item when it goes home, so nothing private
+  can slip from there into the comment. The agent opens each entry anyway, to leave out what is closed.
+- **One comment.** It begins with `<!-- bycatch: left behind -->`, which shows nowhere on GitHub and GitLab. The next session looks
+  for it and changes it. Two people with an inbox each share the comment, so lines about other entries stay.
+- **When it is said.** The block in `AGENTS.md` says it for the moment the request is opened, once `bycatch init` was run
+  after the setting was changed, and `bycatch sort` says it after each item that belongs into the comment. On the branch that
+  changes go into (the one `origin` names, or `main`, `master`, `trunk`) nothing is said.
+- **It needs `origin`** to be `lines` or `facts`, because the branch of an item comes from there.
 
 ### When an item is safe
 

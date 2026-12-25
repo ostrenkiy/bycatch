@@ -10,4 +10,8 @@ If no brief of unsorted leftovers is in context yet, run `{{.Name}} prime`: it p
 
 {{if eq .Changes "always"}}Every change has an item; where the work has none, make one first.{{else}}When the work has an item, the change and the item name each other. A change without one is fine.{{end}} Commit message and pull or merge request name it in the form its tool knows (`Closes #12`, `Fixes ENG-12`), or by address. If the item does not show the change by itself, add the address of the change there.
 {{- end}}
+{{- if .Behind}}
+
+One comment on a change says what was noticed on the way and not done. Once a pull or merge request is open, and again after a note was sorted, run `{{.Name}} prime --change` and do what it says.
+{{- end}}
 {{.End}}

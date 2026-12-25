@@ -24,6 +24,8 @@ details = "quiet"
 # has an item. "off": nothing is said about it.
 [links]
 changes = "item"
+# "repository": your agent tells in one comment on a change what it left behind here.
+left_behind = "off"
 
 # What a project keeps grows, so the brief offers a grooming, once a day, after this many items
 # went home from a computer. 0 for never. `{cmd} groom` says how it goes, at any time.

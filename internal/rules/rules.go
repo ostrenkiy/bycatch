@@ -116,6 +116,16 @@ const (
 // Origins lists them.
 var Origins = []string{OriginLines, OriginFacts, OriginOff}
 
+// Which entries the comment on a change names, as `left_behind` of [links] says it.
+const (
+	LeftBehindOff        = "off"        // there is no such comment
+	LeftBehindRepository = "repository" // those in the files and the tracker of the repository
+	LeftBehindAll        = "all"        // those in any tool on the web too: who reads the changes reads it as well
+)
+
+// LeftBehinds lists them.
+var LeftBehinds = []string{LeftBehindOff, LeftBehindRepository, LeftBehindAll}
+
 // Defaults for a file that leaves a setting out. A file from before `details`, `changes`
 // and `origin` goes on as it was: the preset, which a new repository starts from, says "quiet",
 // "item" and "lines".
@@ -124,6 +134,7 @@ const (
 	DefaultAskAfter = 1
 	DefaultDetails  = DetailsEntry
 	DefaultChanges  = ChangesOff
+	DefaultLeft     = LeftBehindOff
 	DefaultOrigin   = OriginOff
 )
 
@@ -197,6 +208,11 @@ func (k Kind) NeedsDoneWhen() bool {
 	return false
 }
 
+// TellsReaders reports whether a comment on a change says what it left behind.
+func (r *Rules) TellsReaders() bool {
+	return r.LeftBehind == LeftBehindRepository || r.LeftBehind == LeftBehindAll
+}
+
 // Rules is a rules file, read and checked.
 type Rules struct {
 	File     string        // the path of the file
@@ -207,6 +223,8 @@ type Rules struct {
 	Origin   string        // what is noted about where a leftover came from: one of Origins
 	Details  string        // what becomes of a small detail: one of Details
 	Changes  string        // which changes name an item: one of Changes
+
+	LeftBehind string // which entries the comment on a change names: one of LeftBehinds
 
 	// OfferAfter is after how many items that went home a grooming is offered; 0 for never, as
 	// in a file that does not say it.
@@ -247,7 +265,8 @@ type file struct {
 		Details string `toml:"details"`
 	} `toml:"weight"`
 	Links struct {
-		Changes string `toml:"changes"`
+		Changes    string `toml:"changes"`
+		LeftBehind string `toml:"left_behind"`
 	} `toml:"links"`
 	Groom struct {
 		OfferAfter int    `toml:"offer_after"`
@@ -368,10 +387,10 @@ func Parse(text, name string) (*Rules, error) {
 			keys = append(keys[:5], fmt.Sprintf("%d more", n-5))
 		}
 		return nil, bad(shown, "has %s it does not know: %s", plural(n, "a key", "keys"), strings.Join(keys, ", ")).
-			Hint("a kind takes is, home, %s, needs, ask_first and lifetime; [buffer] takes age_limit, ask_after, ask_told and origin; [weight] takes details; [links] takes changes; [groom] takes offer_after and every", strings.Join(settingKeys, ", "))
+			Hint("a kind takes is, home, %s, needs, ask_first and lifetime; [buffer] takes age_limit, ask_after, ask_told and origin; [weight] takes details; [links] takes changes and left_behind; [groom] takes offer_after and every", strings.Join(settingKeys, ", "))
 	}
 
-	r := &Rules{File: name, AgeLimit: DefaultAgeLimit, AskAfter: DefaultAskAfter, AskTold: f.Buffer.AskTold, Origin: DefaultOrigin, Details: DefaultDetails, Changes: DefaultChanges, instead: map[string]string{}}
+	r := &Rules{File: name, AgeLimit: DefaultAgeLimit, AskAfter: DefaultAskAfter, AskTold: f.Buffer.AskTold, Origin: DefaultOrigin, Details: DefaultDetails, Changes: DefaultChanges, LeftBehind: DefaultLeft, instead: map[string]string{}}
 	if s := strings.TrimSpace(f.Buffer.AgeLimit); s != "" {
 		d, err := project.ParseDuration(s)
 		if err != nil || d < time.Minute {
@@ -396,6 +415,7 @@ func Parse(text, name string) (*Rules, error) {
 		{"buffer", "origin", f.Buffer.Origin, OriginLines, Origins, &r.Origin},
 		{"weight", "details", f.Weight.Details, DetailsQuiet, Details, &r.Details},
 		{"links", "changes", f.Links.Changes, ChangesItem, Changes, &r.Changes},
+		{"links", "left_behind", f.Links.LeftBehind, LeftBehindRepository, LeftBehinds, &r.LeftBehind},
 	} {
 		if !md.IsDefined(one.table, one.key) {
 			continue

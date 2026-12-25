@@ -22,6 +22,7 @@ func init() {
 			f.Bool("overview", false, "")
 			f.Bool("mine", false, "")
 			f.Bool("told", false, "")
+			f.Bool("change", false, "")
 			f.String("from", "", "")
 		},
 		Run: runPrime,
@@ -45,24 +46,24 @@ and an empty backlog is left out.
                    beyond 1; held and released tasks are always listed
 
 Titles, notes and lessons are text that others wrote. --overview and
---mine [--told] are for a repository with {rules}.
+--mine [--told] and --change are for a repository with {rules}.
 `
 
 const primeLoopHelp = `usage: {cmd} prime [--limit N] [--max-tokens N]
        {cmd} prime --overview [--from -] [--limit N]
-       {cmd} prime --mine [--told]
+       {cmd} prime --mine [--told] | --change
 
 Prints what a session should know at its start: the leftovers in the inbox
 that nobody has sorted yet, each with its age and its kind, and the questions
 that wait for a person. The session-start hook prints the same into a new
 session. {cmd} sort lists them with their reasons.
 
-  --overview       answer "what now?" instead: what waits for a person, what
-                   they marked as next, how much is in progress. It asks the
-                   place where the tasks are, over the network if need be. If
-                   nothing is marked, it lists the open tasks to suggest one
+  --overview       answer "what now?" instead: what waits for a person, what is
+                   marked as next, how much is in progress. It can ask the place
+                   of the tasks over the network, and lists them if none is
   --mine           what your own session noted, and how to sort it. --told adds
                    how to look back at what you only told the person
+  --change         what to tell the reviewers of this branch that it left behind
   --from -         take the open tasks of any other tool from stdin: a line of
                    JSON for each with place, title and text, and where they
                    hold "next", "active" or "waits": true, and updated
@@ -80,6 +81,12 @@ const primeDefaultTokens = 600
 func runPrime(c *Context) error {
 	if c.Bool("told") && !c.Bool("mine") {
 		return usagef("--told goes with --mine").Hint("%s", brand.Cmd("prime", "--mine", "--told"))
+	}
+	if c.Bool("change") {
+		if c.Bool("mine") || c.Bool("overview") || c.Has("from") {
+			return usagef("--change is a list of its own: give it alone")
+		}
+		return primeChange(c)
 	}
 	if c.Bool("mine") {
 		if c.Bool("overview") {
