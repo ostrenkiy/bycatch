@@ -8,8 +8,7 @@
 //
 // The loop (docs/slice-one-plan.md) has nine scenarios of its own, one file each as well
 // (loop_s1_normal_session_test.go … loop_s9_no_adapter_test.go), in local mode alone: a
-// server has no buffer. What they share is in loop_test.go, and the stand-in for `gh`
-// that every process of this package finds on PATH is in loop_gh_test.go.
+// server has no buffer. What they share is in loop_test.go.
 package scenario
 
 import (
@@ -20,8 +19,7 @@ import (
 )
 
 func TestMain(m *testing.M) {
-	os.Exit(loopGhMain(func() int {
-		defer bintest.Cleanup()
-		return m.Run()
-	}))
+	code := m.Run()
+	bintest.Cleanup()
+	os.Exit(code)
 }

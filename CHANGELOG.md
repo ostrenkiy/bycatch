@@ -12,6 +12,11 @@ repository on the computer has an inbox. No file is added to any repository. The
 [guide](https://github.com/ostrenkiy/homebrew-tap/blob/main/GETTING-STARTED.md#1-set-up-your-computer) has the line for macOS and Linux and the one for Windows. If you
 have Bycatch already, update it and run `bycatch setup`.
 
+**Your agent now makes GitHub issues, as it does in Linear and Jira.** Bycatch no longer calls GitHub itself. If your tasks go to
+GitHub, nothing in your files has to change, but Claude Code or Codex may ask before it writes there, and `bycatch health
+--online` is gone: ask your agent for the check, and it brings the open issues. The
+[guide](https://github.com/ostrenkiy/homebrew-tap/blob/main/GETTING-STARTED.md#if-bycatch-made-your-github-issues-until-now) says what else is different.
+
 - Repositories that were set up with `bycatch init` keep their files and their choices. Nothing in them has to change.
 - `bycatch setup --remove` takes everything out again, and the program too if the installer put it there. Notes stay.
 - If your inbox is on a server or in an account, each repository still needs your yes once on each computer. Your agent

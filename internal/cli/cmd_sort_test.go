@@ -12,7 +12,6 @@ import (
 	"github.com/ostrenkiy/bycatch/internal/brand"
 	"github.com/ostrenkiy/bycatch/internal/buffer"
 	"github.com/ostrenkiy/bycatch/internal/home"
-	"github.com/ostrenkiy/bycatch/internal/home/github"
 	"github.com/ostrenkiy/bycatch/internal/home/markdown"
 	"github.com/ostrenkiy/bycatch/internal/loop"
 	"github.com/ostrenkiy/bycatch/internal/project"
@@ -153,8 +152,8 @@ func TestAddHintsThatATitleAsksSomething(t *testing.T) {
 	// The kind in the hint is the rules file's own: the one whose items wait for a person.
 	// Where no kind does, there is nothing to suggest.
 	for kinds, want := range map[string]string{
-		"[kinds.task]\nhome = \"github-issues\"\n[kinds.ask-ana]\nhome = \"buffer\"\n[kinds.approval]\nhome = \"buffer\"\n": "+ B-1 noted, unsorted\n  try: " + hint("B-1", "ask-ana") + "\n",
-		"[kinds.task]\nhome = \"github-issues\"\n": "+ B-1 noted, unsorted\n",
+		"[kinds.task]\nhome = \"tracker\"\n[kinds.ask-ana]\nhome = \"buffer\"\n[kinds.approval]\nhome = \"buffer\"\n": "+ B-1 noted, unsorted\n  try: " + hint("B-1", "ask-ana") + "\n",
+		"[kinds.task]\nhome = \"tracker\"\n": "+ B-1 noted, unsorted\n",
 	} {
 		own := newTestCLI(t)
 		if err := os.WriteFile(rules.Path(own.Dir), []byte(kinds), 0o644); err != nil {
@@ -306,7 +305,7 @@ func TestSortDoesSendsAndDrops(t *testing.T) {
 		t.Errorf("the buffer after sorting all three:\n%s", out)
 	}
 
-	sent := x.home(github.Adapter.Key).Sent()
+	sent := x.home(rulestest.Tracker.Key).Sent()
 	want := home.Item{
 		Kind: "task", Title: "Fix the flaky login test", Why: "it came up while fixing the build", Owner: "ana",
 		Noted: testNow, Date: time.Date(2026, 1, 5, 0, 0, 0, 0, time.UTC), DoneWhen: "50 runs pass", NeedsDoneWhen: true,
@@ -346,7 +345,7 @@ func TestSortSendRefusesAnItemWithoutItsShape(t *testing.T) {
 	sortFails(t, x, api.ExitUsage, "B-1 has no owner and done-when", "sort", "B-1", "--send", "--kind", "task")
 	sortFails(t, x, api.ExitUsage, "problem is not a kind of item", "sort", "B-1", "--send", "--kind", "problem", "--owner", "ana")
 	sortFails(t, x, api.ExitUsage, "--date is \"tomorrow\"", "sort", "B-1", "--send", "--date", "tomorrow")
-	if n := len(x.home(github.Adapter.Key).Sent()); n != 0 {
+	if n := len(x.home(rulestest.Tracker.Key).Sent()); n != 0 {
 		t.Errorf("%d items were sent", n)
 	}
 	if out := sortOK(t, x, "sort"); !strings.Contains(out, "1 unsorted") {
@@ -359,7 +358,7 @@ func TestSortSendRefusesAnItemWithoutItsShape(t *testing.T) {
 func TestSortSendToAHomeOutOfReach(t *testing.T) {
 	x := sortCLI(t)
 	sortOK(t, x, "add", "Fix the flaky login test", "--why", "it fails about one run in ten")
-	x.home(github.Adapter.Key).Fail = home.Unreached("gh failed (exit 1): error connecting to api.github.com")
+	x.home(rulestest.Tracker.Key).Fail = home.Unreached("gh failed (exit 1): error connecting to api.github.com")
 
 	e := sortFails(t, x, api.ExitFailure, "B-1 stays in the buffer, marked as failed to send", "sort", "B-1", "--send", "--kind", "task", "--owner", "ana", "--done-when", "50 runs pass")
 	if e.Code != api.CodeUnavailable || !strings.Contains(e.Message, "error connecting to api.github.com") {
@@ -372,7 +371,7 @@ func TestSortSendToAHomeOutOfReach(t *testing.T) {
 		}
 	}
 	// Back in reach: the send is repeated with nothing said again.
-	x.home(github.Adapter.Key).Fail = nil
+	x.home(rulestest.Tracker.Key).Fail = nil
 	if out := sortOK(t, x, "sort", "B-1", "--send"); out != "+ B-1 sent to fake://items/1\n" {
 		t.Errorf("the repeated send prints %q", out)
 	}

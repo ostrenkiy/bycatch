@@ -9,6 +9,7 @@ import (
 	"github.com/ostrenkiy/bycatch/internal/brand"
 	"github.com/ostrenkiy/bycatch/internal/buffer"
 	"github.com/ostrenkiy/bycatch/internal/home"
+	"github.com/ostrenkiy/bycatch/internal/homes"
 	"github.com/ostrenkiy/bycatch/internal/rules"
 )
 
@@ -22,6 +23,16 @@ import (
 type Handoff struct {
 	Place  string `json:"place"`  // the tool, in the words of the rules file
 	Record string `json:"record"` // the command that records where the item went
+
+	// With is what else the entry is to have there, by the rules file: a type, a label.
+	With string `json:"with,omitempty"`
+
+	// How is a way to set that.
+	How string `json:"how,omitempty"`
+
+	// Check says that the rules are a person's own for every repository, and that the place is one
+	// that every repository has: a clone of somebody else's project is not to get their notes.
+	Check bool `json:"check,omitempty"`
 
 	// PartOf is the larger item that the entry is to name.
 	PartOf string `json:"part_of,omitempty"`
@@ -122,10 +133,10 @@ func (l *Loop) handoff(it buffer.Item, k rules.Kind, partOf string, a SendArgs) 
 	if partOf != "" {
 		record = append(record, "--part-of", shellQuote(partOf))
 	}
-	h := &Handoff{Place: place, PartOf: partOf, Noticed: Noticed(it), Record: brand.Cmd(record...)}
+	h := &Handoff{Place: place, With: rules.Shown(k.With), How: k.How, Check: l.Rules.Personal && homes.Each(k.Place), PartOf: partOf, Noticed: Noticed(it), Record: brand.Cmd(record...)}
 	if rules.TopicOf(k.Name).Flag != "" {
 		h.Add = l.addition(it, a.Date)
-		if k.Name == "idea" {
+		if k.Name == "idea" && !strings.Contains(strings.ToLower(h.With), k.Name) { // it can be in With: a type of that name
 			h.Mark = k.Name
 		}
 	}

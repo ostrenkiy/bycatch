@@ -11,7 +11,6 @@ import (
 	"github.com/ostrenkiy/bycatch/internal/buffer"
 	"github.com/ostrenkiy/bycatch/internal/client"
 	"github.com/ostrenkiy/bycatch/internal/home"
-	"github.com/ostrenkiy/bycatch/internal/home/run"
 	"github.com/ostrenkiy/bycatch/internal/home/watch"
 	"github.com/ostrenkiy/bycatch/internal/inbox"
 	"github.com/ostrenkiy/bycatch/internal/loop"
@@ -128,11 +127,7 @@ func (a *App) homes(r *rules.Rules) loop.Homes {
 	}
 	return func(k rules.Kind) (home.Home, error) {
 		if adapter := k.Adapter(); adapter != nil {
-			at := home.Place{Root: r.Root, Set: k.Set, OwnOnly: r.Personal}
-			if adapter.Program != nil {
-				at.Run = run.For(adapter.Program.Name)
-			}
-			return adapter.New(at), nil
+			return adapter.New(home.Place{Root: r.Root, Set: k.Set}), nil
 		}
 		return nil, api.Errorf(api.CodeInternal, "the home %s has no adapter", k.Home).
 			Hint("this is a bug in %s: report it with the command that caused it", brand.Title)

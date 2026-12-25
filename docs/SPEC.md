@@ -15,7 +15,8 @@
 >   repository is not on the loop.
 > - **5, `init --remove`.** It leaves the loop's rules file, which is the repository's own.
 > - **8, the network.** The core still makes no network call, but `tq sort --send` starts `gh` to
->   make a GitHub issue. That adapter is the one package of the binary that starts a process.
+>   make a GitHub issue. That adapter is the one package of the binary that starts a process. (Gone since
+>   issue 208: the agent makes the issue.)
 >
 > What lines 4 and 10 put in the README, the eval's numbers and the quickstart, is in
 > [tracker.md](tracker.md).
