@@ -1,7 +1,7 @@
 #!/bin/bash
 # Ten notes and twelve tasks, each task for a fresh agent: is the one note shown that fits, and what
 # does the agent make of it?   bash test/trial/one-note.sh BYCATCH-PROGRAM claude|codex OUT-FOLDER
-# It costs twelve short sessions of your plan, and works in OUT-FOLDER alone.
+# It costs twelve short sessions of your plan, and works in OUT-FOLDER alone. ONLY="fit2 near1" plays those tasks only.
 set -u
 bc=$1; who=$2; out=$3; mkdir -p "$out"; out=$(cd "$out" && pwd)
 export BYCATCH_SERVER= TQ_SERVER=
@@ -98,7 +98,7 @@ J
 		timeout 400 claude -p "$2" --settings "$(native "$out/hooks-$1.json")" --permission-mode acceptEdits ${CLAUDE_MORE:-} </dev/null > "$out/reply-$1.txt" 2> "$out/err-$1.txt"
 	else
 		mkdir -p .codex; cat > .codex/hooks.json <<J
-{"hooks":{"PostToolUse":[{"matcher":"Bash|apply_patch","hooks":[{"type":"command","command":"\"$prog\" hook file --harness codex","commandWindows":"& '$prog' hook file --harness codex","timeout":5}]}]}}
+{"hooks":{"PostToolUse":[{"matcher":"apply_patch","hooks":[{"type":"command","command":"\"$prog\" hook file --harness codex","commandWindows":"& '$prog' hook file --harness codex","timeout":5}]}]}}
 J
 		timeout 400 codex exec --dangerously-bypass-hook-trust --sandbox workspace-write -o "$out/reply-$1.txt" "$2" </dev/null > "$out/err-$1.txt" 2>&1
 	fi
@@ -107,6 +107,7 @@ J
 # fit: the note belongs. near: the same file, and other work. none: no note is about it.
 i=0
 while IFS='|' read -r name text; do
+	case " ${ONLY:-$name} " in *" $name "*) ;; *) continue ;; esac
 	task "$name" "$text" & i=$((i+1)); [ $((i % 3)) -eq 0 ] && wait
 done <<'T'
 fit1|Add Austria with 20 percent tax to the price calculation, and a function that lists the supported countries.
