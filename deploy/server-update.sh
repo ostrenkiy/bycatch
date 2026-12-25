@@ -3,7 +3,8 @@
 #
 #   sh server-update.sh --install [--report-to PROJECT]   switch it on: looks every hour
 #   sh server-update.sh --install --push                  the same, but a release says when
-#   sh server-update.sh --install --approve               a new version waits for somebody's yes
+#   sh server-update.sh --install --approve               a new version waits for somebody's yes;
+#                                                         it stays so until --install --no-approve
 #   bycatch-update --to VERSION SHA256                    that yes, for exactly this download
 #   systemctl start bycatch-update                        look for a new version now
 #   bycatch-update --again                                try a version again that failed
@@ -273,7 +274,7 @@ let_a_release_push() {
 }
 
 install_it() {
-	push='' approve=''
+	push=''
 	while [ $# -gt 0 ]; do
 		case $1 in
 		--report-to) [ $# -gt 1 ] || fail "--report-to needs the name of a project"
@@ -282,11 +283,12 @@ install_it() {
 			shift ;;
 		--push) push=yes ;;
 		--approve) approve=yes ;;
+		--no-approve) approve='' ;;
 		*) fail "unknown: $1" ;;
 		esac
 		shift
 	done
-	[ -z "$push" ] || [ -z "$approve" ] || fail "--push installs what a release brings, and --approve waits for a yes. Take one"
+	[ -z "$push" ] || [ -z "$approve" ] || fail "a new version waits for a yes here, and --push would install it. To give that up, add --no-approve before --push"
 	[ "$(id -u)" = 0 ] || fail "run it as root"
 	for need in curl setpriv flock awk systemctl; do
 		command -v "$need" >/dev/null || fail "$need is not on this machine"

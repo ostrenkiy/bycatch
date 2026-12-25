@@ -16,6 +16,9 @@ built it, and the owner has not confirmed them one by one.
   if the owner loses the key file, no copy can be opened by anybody.
 - **The login on the machine can only add.** Deleting is left to a rule of the storage. A normal backup login would let an intruder
   delete the copies together with the data.
+- **One user makes the copies and another sends them.** The first has to read the notes, as the server does, and the second has to know the
+  login. So whoever takes over the server gets no login, and a copy that could not be sent waits.
+- **A restore takes no copy on trust.** The lock is a public key, so it does not say who made a copy.
 - **The machine checks itself through its public address and gives a sign of life to a watcher.** When the sign does not come, the watcher
   reports. That covers a dead machine, a dead network and a mistake in the check. The other way round, an outside check that saves and reads
   a note, would need a program at yet another company. The watcher looks at the two addresses from outside as well.

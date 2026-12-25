@@ -18,7 +18,8 @@ people has nothing behind it.
 | The owner's computer or password manager, and nowhere else | The key that opens the copies, a login that reads the storage, the key that approves updates |
 
 On the machine: settings and secrets in `/etc/bycatch`, data in `/var/lib/bycatch`, the last three copies from before an
-update in `/var/lib/bycatch-update/copies`.
+update in `/var/lib/bycatch-update/copies`. The server and the part that makes the copies cannot read the login of the storage. The part
+that sends them runs as another user, `bycatch-send`, and cannot read a note.
 
 ## Set it up
 
@@ -51,7 +52,8 @@ update in `/var/lib/bycatch-update/copies`.
    | `watch-key` | the key of the test account, for a project named `watch` |
    | `heartbeat` | the address of the heartbeat |
 
-7. Look: `systemctl start bycatch-copy bycatch-watch`, then `journalctl -u bycatch-copy -u bycatch-watch`. Then stop the
+7. Look: `systemctl start bycatch-copy bycatch-watch`, then
+   `journalctl -u bycatch-copy -u bycatch-send -u bycatch-watch`. Then stop the
    service for ten minutes and see that the watcher writes to you.
 
 ## Install a new version
@@ -89,7 +91,7 @@ Practise this before the first friend, and then every three months. Write down h
    sh deploy/hosted/restore.sh COPY.age bycatch-copies.key && rm bycatch-copies.key
    ```
 
-   It checks everything first and changes nothing if the copy is damaged, the key is wrong or the program is too old. What was there
+   It takes no copy on trust, because the lock says only who can open one and not who made it. It checks everything first and changes nothing if the copy is damaged, the key is wrong or the program is too old. What was there
    is set aside.
 4. Point both names to the new machine. They keep their addresses, so nothing changes for anybody.
 
@@ -107,6 +109,8 @@ On 25 December 2026, on three throwaway Ubuntu 24.04 machines on one computer, w
   left the old version there.
 - **The watcher** reported a stopped service, stopped pages, a stopped proxy, a copy that was too old, an inbox that could not be opened and
   a certificate that ends soon.
+- **The storage was away** while three copies were made. They waited and went out when it was back.
+- **Forged copies**, with a link in them, a path that leads out or a file too many, were refused by the restore.
 - **An update:** a published version alone changed nothing. A yes with another checksum was refused, and so was everything that is no
   version. With the right one it went from v0.5.0 to a made-up later version in 20 seconds.
 - **A restore** on another empty machine: 38 seconds with the setup, and every inbox had the same content as before.

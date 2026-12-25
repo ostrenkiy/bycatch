@@ -52,8 +52,11 @@ printf 'APT::Periodic::Update-Package-Lists "1";\nAPT::Periodic::Unattended-Upgr
 printf 'Unattended-Upgrade::Origins-Pattern { "site=dl.cloudsmith.io"; };\nUnattended-Upgrade::Automatic-Reboot "true";\nUnattended-Upgrade::Automatic-Reboot-Time "03:40";\n' >/etc/apt/apt.conf.d/52bycatch-reboot
 
 id bycatch >/dev/null 2>&1 || useradd --system --shell /usr/sbin/nologin --home-dir /nonexistent bycatch
+id bycatch-send >/dev/null 2>&1 || useradd --system --shell /usr/sbin/nologin --home-dir /nonexistent bycatch-send
 install -d -m 750 -o root -g bycatch /etc/bycatch
 install -d -m 700 -o bycatch -g bycatch /var/lib/bycatch /var/lib/bycatch-copy
+# What waits to be sent: the server's user puts it there, and the sender takes it away.
+install -d -m 2770 -o bycatch-send -g bycatch-send /var/lib/bycatch-send
 
 # Only the first time. Later versions come through bycatch-update, which tries them on a copy.
 if [ ! -x /usr/local/bin/bycatch ]; then
@@ -124,6 +127,7 @@ mv /etc/caddy/Caddyfile.new /etc/caddy/Caddyfile
 
 say "copies and the watcher"
 install -m 755 "$here/copy.sh" /usr/local/sbin/bycatch-copy
+install -m 755 "$here/send.sh" /usr/local/sbin/bycatch-send
 install -m 755 "$here/watch.sh" /usr/local/sbin/bycatch-watch
 install -m 755 "$here/approve.sh" /usr/local/sbin/bycatch-approve
 cmp -s "$1" /etc/bycatch/service.conf || install -m 644 "$1" /etc/bycatch/service.conf
@@ -136,9 +140,8 @@ done
 
 cat >/etc/systemd/system/bycatch-copy.service <<'UNIT'
 [Unit]
-Description=Copy every inbox and the accounts to another company
-Wants=network-online.target
-After=network-online.target
+Description=Make a locked copy of every inbox and the accounts
+OnSuccess=bycatch-send.service
 # Asked for many times in a row it has to work each time.
 StartLimitIntervalSec=0
 
@@ -147,8 +150,8 @@ Type=oneshot
 User=bycatch
 Group=bycatch
 ExecStart=/usr/local/sbin/bycatch-copy
-# Read by systemd as root, and shown to this one unit only.
-LoadCredential=copy-login:/etc/bycatch/copy-login
+SupplementaryGroups=bycatch-send
+PrivateNetwork=yes
 StateDirectory=bycatch bycatch-copy
 StateDirectoryMode=0700
 UMask=0077
@@ -158,7 +161,33 @@ NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes
 PrivateTmp=yes
-ReadWritePaths=/run/bycatch-copy
+ReadWritePaths=/var/lib/bycatch-send
+UNIT
+cat >/etc/systemd/system/bycatch-send.service <<'UNIT'
+[Unit]
+Description=Bring the copies of Bycatch to another company
+Wants=network-online.target
+After=network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+Type=oneshot
+# Not the user of the server: whoever takes over the server must not get the login.
+User=bycatch-send
+Group=bycatch-send
+ExecStart=/usr/local/sbin/bycatch-send
+# Read by systemd as root, and shown to this one unit only.
+LoadCredential=copy-login:/etc/bycatch/copy-login
+LoadCredential=service.conf:/etc/bycatch/service.conf
+TimeoutStartSec=14min
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/bycatch-send /run/bycatch-copy
+InaccessiblePaths=/var/lib/bycatch
+ProtectHome=yes
+PrivateTmp=yes
+CapabilityBoundingSet=
 UNIT
 cat >/etc/systemd/system/bycatch-copy.timer <<'UNIT'
 [Unit]
@@ -179,7 +208,7 @@ cat >/etc/systemd/system/bycatch-copy.path <<'UNIT'
 Description=Copy Bycatch when the server asks for it
 
 [Path]
-PathExists=/var/lib/bycatch/copy-asked
+PathExists=/var/lib/bycatch/.copy-asked
 
 [Install]
 WantedBy=paths.target
@@ -212,7 +241,7 @@ AccuracySec=10s
 WantedBy=timers.target
 UNIT
 # When the last good copy was made, for the watcher, which may not look into the data.
-printf 'd /run/bycatch-copy 0755 bycatch bycatch -\n' >/etc/tmpfiles.d/bycatch.conf
+printf 'd /run/bycatch-copy 0755 bycatch-send bycatch-send -\n' >/etc/tmpfiles.d/bycatch.conf
 systemd-tmpfiles --create /etc/tmpfiles.d/bycatch.conf
 
 if [ "$firewall" = yes ]; then
@@ -223,6 +252,10 @@ if [ "$firewall" = yes ]; then
 fi
 if [ -d /etc/ssh/sshd_config.d ]; then
 	printf 'PasswordAuthentication no\nKbdInteractiveAuthentication no\n' >/etc/ssh/sshd_config.d/10-bycatch.conf
+	mkdir -p /run/sshd
+	sshd -t || fail "the settings of SSH are not valid. Look before you close this connection"
+	systemctl try-reload-or-restart ssh
+	sshd -T | grep -qx 'passwordauthentication no' || fail "SSH still takes passwords: something else in /etc/ssh says so"
 fi
 mkdir -p /etc/systemd/journald.conf.d
 printf '[Journal]\nSystemMaxUse=500M\nMaxRetentionSec=30day\n' >/etc/systemd/journald.conf.d/bycatch.conf
