@@ -1,11 +1,12 @@
 // Command release makes the downloads of bycatch: one archive for each system, with the
-// program, its installer, the guide and the licences, and a file of checksums.
+// program, its installer, the guide and the licences, the Claude Code plugin with all the
+// programs in it, and a file of checksums.
 //
 //	go run ./release -version v0.1.0 -out dist/release
 //	go run ./release -version v0.1.0 -notes      the changelog's section, on stdout
-//	go run ./release -version v0.1.0 -from URL   also the Homebrew formula and the Scoop
-//	                                             entry, for the address where the archives
-//	                                             will be
+//	go run ./release -version v0.1.0 -from URL   also the Homebrew formula, the Scoop entry
+//	                                             and the marketplace file for Claude Code,
+//	                                             for the address where the archives will be
 //
 // It is a program of its own and no part of bycatch: it starts the go tool, which nothing that
 // ships may do. It is written in Go and not in a shell so that a release packed on
@@ -26,6 +27,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -34,6 +36,7 @@ import (
 	"time"
 
 	"github.com/ostrenkiy/bycatch/internal/brand"
+	"github.com/ostrenkiy/bycatch/internal/setup"
 )
 
 // system is one download. Its name is what a person sees, so it says macos and not darwin.
@@ -157,6 +160,7 @@ func release(root, version, out, from string, build builder) error {
 	defer os.RemoveAll(work)
 
 	sums := make([]string, len(systems))
+	programs := make([][]byte, len(systems))
 	errs := make([]error, len(systems))
 	slots := make(chan struct{}, 2)
 	var wg sync.WaitGroup
@@ -166,14 +170,23 @@ func release(root, version, out, from string, build builder) error {
 			defer wg.Done()
 			slots <- struct{}{}
 			defer func() { <-slots }()
-			sums[i], errs[i] = one(root, version, out, work, s, build)
+			programs[i], sums[i], errs[i] = one(root, version, out, work, s, build)
 		}()
 	}
 	wg.Wait()
 	if err := errors.Join(errs...); err != nil {
 		return err
 	}
+	pluginSum, err := packPlugin(root, version, out, programs)
+	if err != nil {
+		return err
+	}
 	if from != "" {
+		sum, name, _ := strings.Cut(strings.TrimSpace(pluginSum), "  ")
+		market := setup.ReleaseMarketplace(strings.TrimRight(from, "/")+"/"+name, sum)
+		if err := os.WriteFile(filepath.Join(out, path.Base(setup.MarketplaceFile)), []byte(market), 0o644); err != nil {
+			return err
+		}
 		text, err := formula(version, strings.TrimRight(from, "/"), sums)
 		if err != nil {
 			return err
@@ -189,7 +202,7 @@ func release(root, version, out, from string, build builder) error {
 			return err
 		}
 	}
-	return os.WriteFile(filepath.Join(out, "checksums.txt"), []byte(strings.Join(sums, "")), 0o644)
+	return os.WriteFile(filepath.Join(out, "checksums.txt"), []byte(strings.Join(sums, "")+pluginSum), 0o644)
 }
 
 // addressShape keeps an address inside the quotes of the formula, which is Ruby.
@@ -275,30 +288,78 @@ func formula(version, from string, sums []string) (string, error) {
 	return b.String(), err
 }
 
-// one makes the archive of one system and returns its line of the checksums.
-func one(root, version, out, work string, s system, build builder) (string, error) {
+// pluginArchive is the download that Claude Code installs by itself.
+func pluginArchive(version string) string {
+	return brand.Name + "-" + version + "-claude-code-plugin.zip"
+}
+
+// packPlugin makes the Claude Code plugin with the programs of all systems in it, and returns
+// its line of the checksums. programs are in the order of systems.
+func packPlugin(root, version, out string, programs [][]byte) (string, error) {
+	var files []file
+	for _, f := range setup.ReleasePlugin(version) {
+		mode := os.FileMode(0o644)
+		if f.Path == setup.PluginStart {
+			mode = 0o755
+		}
+		files = append(files, file{f.Path, mode, []byte(f.Content)})
+	}
+	for _, name := range []string{"LICENSE", "THIRD_PARTY.md"} {
+		data, err := os.ReadFile(filepath.Join(root, name))
+		if err != nil {
+			return "", err
+		}
+		files = append(files, file{name, 0o644, data})
+	}
+	for i, s := range systems {
+		name := setup.PluginLib + s.name()
+		if s.goos == "windows" {
+			name = setup.PluginStart + ".exe"
+		}
+		files = append(files, file{name, 0o755, programs[i]})
+	}
+	name := pluginArchive(version)
+	data, err := packZip(brand.Name+"/", files)
+	if err != nil {
+		return "", fmt.Errorf("packing %s: %w", name, err)
+	}
+	return write(out, name, data)
+}
+
+// write puts an archive into out and returns its line of the checksums.
+func write(out, name string, data []byte) (string, error) {
+	if err := os.WriteFile(filepath.Join(out, name), data, 0o644); err != nil {
+		return "", err
+	}
+	fmt.Fprintf(os.Stderr, "%s  %.1f MB\n", name, float64(len(data))/1e6)
+	return fmt.Sprintf("%x  %s\n", sha256.Sum256(data), name), nil
+}
+
+// one makes the archive of one system and returns the program and the archive's line of the
+// checksums.
+func one(root, version, out, work string, s system, build builder) ([]byte, string, error) {
 	var program []byte
 	var builds [][]byte
 	for _, arch := range s.goarch {
 		bin := filepath.Join(work, s.goos+"-"+arch)
 		if err := build(root, version, s.goos, arch, bin); err != nil {
-			return "", err
+			return nil, "", err
 		}
 		data, err := os.ReadFile(bin)
 		if err != nil {
-			return "", err
+			return nil, "", err
 		}
 		builds = append(builds, data)
 	}
 	if program = builds[0]; len(builds) > 1 {
 		var err error
 		if program, err = universal(builds); err != nil {
-			return "", err
+			return nil, "", err
 		}
 	}
 	files, err := contents(root, program, s)
 	if err != nil {
-		return "", err
+		return nil, "", err
 	}
 	name := archiveName(version, s)
 	top := folder(version, s) + "/"
@@ -308,13 +369,10 @@ func one(root, version, out, work string, s system, build builder) (string, erro
 	}
 	data, err := pack(top, files)
 	if err != nil {
-		return "", fmt.Errorf("packing %s: %w", name, err)
+		return nil, "", fmt.Errorf("packing %s: %w", name, err)
 	}
-	if err := os.WriteFile(filepath.Join(out, name), data, 0o644); err != nil {
-		return "", err
-	}
-	fmt.Fprintf(os.Stderr, "%s  %.1f MB\n", name, float64(len(data))/1e6)
-	return fmt.Sprintf("%x  %s\n", sha256.Sum256(data), name), nil
+	sum, err := write(out, name, data)
+	return program, sum, err
 }
 
 type file struct {
