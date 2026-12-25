@@ -222,8 +222,9 @@ func caughtText(n loop.Caught) string {
 	}
 	fmt.Fprintf(&b, `
 These are counts from this project's inbox, nothing is estimated. Whether an entry was finished at its home is not known here.
-Tell the person in 3 short lines: what was caught, what became of it, what is still in the net. Say so plainly when it was little.
-Only if they want a picture to share: %s draws one with the numbers and no text of a note.
+Tell the person in 3 short lines and no more: what was caught, what became of it, what is still in the net. Say so plainly when it was little.
+Of what is still there give the number, and name only a question that waits for them. List the rest when they ask.
+Only if they want a picture to share: %s draws one with the numbers and no text of a note. Put it outside the repository, and say the whole path.
 `, brand.Cmd("digest", "--picture", "FILE.png"))
 	return b.String()
 }
