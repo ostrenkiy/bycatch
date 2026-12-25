@@ -220,7 +220,7 @@ func (h *homesRun) show() error {
 		}
 	}
 	if len(asked) > 0 {
-		report := advise.Look(h.cfg.Root, advise.Seen{Remotes: project.GitRemotes(h.cfg.Root), Has: c.app.has, Tools: c.Strs("with"), Tried: true}, asked)
+		report := advise.Look(h.cfg.Root, advise.Seen{Remotes: project.GitRemotes(h.cfg.Root), Tools: c.Strs("with"), Tried: true}, asked)
 		res.Found, res.Advice, res.Untried = report.Found, report.Advice, report.Untried
 		accept := h.rules.Command()
 		for _, a := range res.Advice {

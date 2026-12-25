@@ -32,7 +32,7 @@ type Found struct {
 // Advice is the home advised for one kind.
 type Advice struct {
 	Kind string `json:"kind"`
-	Home string `json:"home"` // as an answer to init: "github", "docs/decisions.md", "Linear, as an issue"
+	Home string `json:"home"` // as an answer to init: "docs/decisions.md", "Linear, as an issue"
 	Fit  string `json:"fit"`  // good, fair or poor
 	Why  string `json:"why"`  // in one line
 
@@ -50,10 +50,9 @@ type Report struct {
 
 // Seen is what the caller found out where this package cannot look.
 type Seen struct {
-	Remotes []string                  // the addresses of the Git remotes (project.GitRemotes)
-	Has     func(program string) bool // whether a program is on PATH
-	Tools   []string                  // what an agent reaches with connectors of its own account, by name
-	Tried   bool                      // advise only homes that real notes have reached
+	Remotes []string // the addresses of the Git remotes (project.GitRemotes)
+	Tools   []string // what an agent reaches with connectors of its own account, by name
+	Tried   bool     // advise only homes that real notes have reached
 }
 
 // Class returns what the home that was chosen offers, when it is known: a tool named in words
@@ -109,7 +108,6 @@ func Look(dir string, seen Seen, kinds []string) Report {
 		}
 	}
 
-	var programs []Found
 	for _, tool := range seen.Tools {
 		r.Found = append(r.Found, Found{What: tool, Where: "your agent's own connectors"})
 		for _, h := range homes.All() {
@@ -123,14 +121,10 @@ func Look(dir string, seen Seen, kinds []string) Report {
 		for _, h := range homes.All() {
 			if h.On(host) {
 				there = append(there, candidate{Home: h})
-				if h.Adapter != nil && h.Adapter.Program != nil && seen.Has(h.Adapter.Program.Name) {
-					programs = append(programs, Found{What: h.Adapter.Program.Called})
-				}
 				break
 			}
 		}
 	}
-	r.Found = append(r.Found, programs...)
 	// Where the work can close an item comes first: what is there for that is a tracker. Whether
 	// a wiki has a database with a status is not known, so a tracker goes before it.
 	slices.SortStableFunc(there, func(a, b candidate) int {
@@ -172,9 +166,6 @@ func Look(dir string, seen Seen, kinds []string) Report {
 			g, why, _ := Match(kind, c.Offer)
 			if g <= bestGrade {
 				return // of two that are as good, the first
-			}
-			if a := c.Adapter; a != nil && a.Program != nil && !seen.Has(a.Program.Name) {
-				why += "; it takes " + a.Program.Called + ", which is not on PATH"
 			}
 			choice := c.choice(kind)
 			if a := c.Adapter; a != nil && a.Open != nil && choice.Value == "" {

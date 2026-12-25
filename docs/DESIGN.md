@@ -31,8 +31,8 @@ internal/setup    `bycatch init` / `--remove`: embedded skills, hooks and AGENTS
 internal/buffer   the loop: the buffer contract and its SQLite file (section 11)
 internal/inbox    the buffer contract over a connection: a server's side and a client's (section 8)
 internal/rules    the loop: reads the rules file, holds the preset of kinds
-internal/home     the loop: the contract for homes; markdown and github below it are the adapters,
-                  and run starts the programs that adapters work through
+internal/home     the loop: the contract for homes; markdown below it is the adapter, and run
+                  opens the browser for a sign-in
 internal/loop     the loop: what happens to a leftover, behind the command line
 internal/homes    the loop: the one list of homes, with what each offers and its adapter
 internal/advise   the loop: what a kind needs, what a project uses, and the advice of `init`
@@ -60,13 +60,13 @@ or the wall clock directly.
 Dependency rules (tests enforce each):
 
 - No package of this module among `api`, `store`, `rank`, `core`, `seed`, `setup`, `project`,
-  `health`, `account`, `buffer`, `rules`, `loop`, `picture`, `advise`, `homes`, `home`, `home/markdown` and
-  `home/github` imports `net`, `net/http` or `os/exec`, and `net/http` is in none of their
+  `health`, `account`, `buffer`, `rules`, `loop`, `picture`, `advise`, `homes`, `home` and
+  `home/markdown` imports `net`, `net/http` or `os/exec`, and `net/http` is in none of their
   import closures. The SQLite driver links `net` and `os/exec` into `store` (and so into what
   uses it) through its C runtime; that is the driver's own code. Only `server`, `service`, `account/web`, `client` (HTTP)
   and the digest push in `cli` touch the network. One package of the binary starts a process,
-  `home/run`, and only `cli` imports it. It hands an adapter a runner for the one program that
-  its entry in the list declares (`gh`). Outside the binary `bintest` and the corpus runner
+  `home/run`, and only `cli` imports it: it opens the browser when a person signs in to a server. No adapter gets a
+  program or the network. Outside the binary `bintest` and the corpus runner
   start processes.
 - `core` imports `api`, `store`, `rank`, `clock`, `brand`. `cli` imports `api`, `client`,
   `project`, `setup`, `server` and `service` (for `serve`), `clock`, `brand`, and for the loop and the health
@@ -738,7 +738,7 @@ also accepted before it. Every command takes `--json` and `--help`. List command
 | `groom` | `[--list [--only KINDS]] [--ask FILE [--show N]] [--count FILE [--yes N,N]] [--applied] [--later] [--every PERIOD] [--scheduled] [--prepared FILE] [--limit N] [--check]` |
 | `homes` | `[--with TOOL]… \| --test [KIND]… \| --seen ADDRESS --read TITLE --site NAME [--left WORDS]` |
 | `lookback` | `[PROJECT [--part N] [--until TIME]] [--days N] [--all]` |
-| `health` | `[DIR] [--online] [--from FILE] [--store NAME] [--as-of DATE] [--limit N] [--explain]` |
+| `health` | `[DIR] [--from FILE] [--store NAME] [--as-of DATE] [--limit N] [--explain]` |
 | `digest` | `[--since DURATION] [--limit N] [--push]`; on the loop `[--since DURATION] [--picture FILE [--caption TEXT]]` |
 | `query` | `SQL [--limit N]` |
 | `export` | (no arguments) |
@@ -1075,7 +1075,7 @@ the backlog without a prompt on every call, and they are as narrow as that purpo
 - Commands: `prime`, `add`, `claim`, `show`, `note`, `update`, `done`, `reopen`, `cancel`,
   `ask`, `answer`, `ready`, `groom`, `homes`, `query`. Not `init` (rewrites project configuration),
   `serve` (opens a port), `digest` (`--push` sends data off the machine), `export` or
-  `sort` (`--send` can put an item on GitHub): those are a person's actions and keep
+  `sort` (it decides what becomes of an item, and `--placed` ends one): those are a person's actions and keep
   prompting, unless a person allows one in settings of their own.
 - Files: only `<data dir>/<project>`, never the data directory as a whole, so a sandboxed
   command in one repository cannot touch another repository's backlog. The entries name
@@ -1252,14 +1252,18 @@ $ bycatch add "Login test fails about 1 run in 10" --why "Seen twice today; it b
 $ bycatch add "Sessions expire after 30 minutes" --why "Ana chose it: a longer one failed the audit." --kind decision
 + B-2 noted as a decision, unsorted
 $ bycatch sort B-1 --send --kind task --owner ana --done-when "go test -count=50 ./auth passes"
-+ B-1 sent to https://github.com/acme/webapp/issues/12
+B-1 goes to: GitHub Issues of this repository
+Put it there with your own tools, with all of this in the entry itself, the reason word for word:
+  …
+$ bycatch sort B-1 --placed https://github.com/acme/webapp/issues/12
++ B-1 placed in https://github.com/acme/webapp/issues/12
 $ bycatch sort B-2 --send --owner ana
 + B-2 sent to docs/decisions/2026-12-24-sessions-expire-after-30-minutes.md
   commit docs/decisions/2026-12-24-sessions-expire-after-30-minutes.md with the work it belongs to: until then only this working tree has the entry
 ```
 
-(In this repository tasks were set to go to GitHub Issues and decisions to a folder. A stand-in for
-`gh` gave the address of the issue.)
+(In this repository tasks were set to go to GitHub Issues, where the agent makes them, and decisions to a
+folder, where Bycatch does.)
 
 The loop does not go through the client or the core. `add` and `sort` branch off in the command
 line before a client is asked, `prime` and `hook` read the buffer beside the tracker's operation,
@@ -1347,22 +1351,15 @@ waits in the buffer, and `rule`, `procedure` and `plan` are placed by the agent.
 
 | `home` | What `bycatch sort --send` does |
 | --- | --- |
-| `github-issues` | makes an issue |
 | `markdown` | makes a file for the entry in the folder `path` (`docs/decisions/`), or adds the entry to the file `path`; without a `path`, to the doc or folder named with `--to` |
 | `agent` | prints where the item goes (`place`, in words) and all that belongs in it, what to do when a call fails or its answer is lost, and the `--placed` command that records the address. The item stays in the buffer until then. A list of the buffer and a look at one item name this command first, because an agent that makes the entry before it has asked leaves things out (issue 82). The `--placed` command shows the owner and the done-when once more, because it is taken as the pattern for the next item (issue 149) |
+| `github-issues` | the same as `agent`, with "GitHub Issues of this repository" as its place. `init` writes it no more; files that have it stay as they are ("A repository that sent to GitHub by itself", below) |
 | `buffer` | keeps it in the buffer until a person answers |
 | `undecided` | keeps it in the buffer, which is no failed send, and prints what to ask the person and the command that records the answer |
 
 - **A kind** has a `home`, and can have `is` (what it is, in a few words), `path` (Markdown),
-  `label` (GitHub; the label has to exist), `place` (agent, in words), `needs` (today only
+  `place` (agent, in words), `needs` (today only
   `done-when`), `ask_first` ("A person's yes", below) and `lifetime`. Lifetimes are kept for later checks; nothing enforces them.
-- **`waits_label`** (GitHub) is the label of issues that a person has to decide about ("The overview", below).
-- **A kind that goes to GitHub** can also give its issues a type and a day, and gives them neither
-  unless the file says so. `type = "Task"` names the type. `look_again = "30d"` writes a day into
-  the date field `Look again on`, 30 days after the date of the item; it takes whole days, written
-  like `age_limit`. Types and fields belong to the account that owns the repository. A person adds
-  them there, in the settings under Planning, and the field has to have this name. A Bycatch from before
-  these keys refuses a file that has them, so everybody in the repository updates first.
 - **`[buffer]`** has `age_limit` (3 days), past which an unsorted item is flagged, and
   `ask_after` (1), the number of new items after which a session is asked. `ask_told = true` lets
   the hook also ask, once in a session and again every four hours, what it told the person and did not note ("What was only
@@ -1437,7 +1434,7 @@ item is safe is the `Safety` of `internal/home`, which each adapter answers for 
 ### How to add a home
 
 `internal/homes` is one list, and every other package reads it: the rules file and its explanations,
-`init` with its advice and its help, `sort`, and the test of what may start a program. A home is
+`init` with its advice and its help, `sort`, and the test of what the packages may import. A home is
 described nowhere else. A test fails when general code names one.
 
 **Any tool works without an entry**: a person names it in words, the agent puts items there, and Bycatch
@@ -1452,21 +1449,23 @@ records the address. An entry is worth it when `init` is to recognise the tool a
 2. **Write an adapter only if that is not enough**: people's agents have no connector for the tool,
    often get the item wrong, or Bycatch has to read the tool later. It is a package under `internal/home`
    with a `home.Home` (`Send` and `Safety`; `home.Checker` too where an item is safe only later) and
-   a `home.Adapter`: the key and the answers that choose it, its settings with their checks, what
-   to say when something is missing on the machine, and the program it may start. The entry holds it.
+   a `home.Adapter`: the key and the answers that choose it, and its settings with their checks. The entry holds it.
    Two more parts are optional, and `sort` uses them where the home has them: `home.Quiet`, a place
    for details under a larger item (`--under`), and `home.Reader`, which lists what the home holds
    so that an entry worded like the item is shown before a second one is made.
-3. **Hold it to the contract** with `hometest.Run`, against a stand-in. What the adapter claims is
+3. **Hold it to the contract** with `hometest.Run`, against a made-up home. What the adapter claims is
    tried there: that nothing is half sent, when an item is safe, and that two sends at the same
    moment both arrive.
 4. **Send one item for real**, to a project made for the test, before it ships. Then set `Tried` in its
    entry: `bycatch homes` suggests no other. Give the adapter a `home.Tester`, which `homes --test` uses.
 
-An adapter that works through a command-line program starts nothing itself: it asks the
-`home.Runner` that the command line hands it, which runs the declared program and no other. One that
-talks to a server over HTTP would be the first: `rules` and `init` read the list, so its package may
-not import `net/http`, and it needs a client handed in the same way. That is not built.
+An adapter starts no program and opens no connection: `rules` and `init` read the list, and a test keeps both out of
+those packages. The one adapter that worked through a program, GitHub's `gh`, is gone, because agents file there just as well
+([decision](decisions/2026-12-25-the-agent-files-on-github-like-everywhere-else.md)). Tests of the contract that need a
+tracker use a made-up one, `internal/rules/rulestest`.
+
+**An adapter that is taken out** leaves a `Former` in its entry: the key and the answers that chose it, its settings, and
+what they ask of the agent. A rules file that names it is then read as the agent's, unchanged.
 
 How a change names an item ("Closes #12") goes by the form of the item's address and not by the home,
 so that it holds for a tool without an entry too (`internal/home/link.go`). A tracker whose addresses
@@ -1480,7 +1479,7 @@ agent to an adapter only when a person says so.
 
 `bycatch init` looks, advises and asks, and a person chooses.
 
-- **It looks at files and starts no program**: the hosts of the Git remotes, `gh` on the PATH, files
+- **It looks at files and starts no program**: the hosts of the Git remotes, files
   and folders under the usual names for tasks, ideas and decisions, and the connectors in
   `.mcp.json`, `.cursor/mcp.json`, `.vscode/mcp.json` and `.codex/config.toml`. Such settings can
   hold keys: only the names of connectors and the hosts of their addresses are compared with the
@@ -1499,8 +1498,7 @@ agent to an adapter only when a person says so.
 - **A choice fills in `undecided` and replaces nothing.** The line of the kind is changed and the
   rest of the file stays, comments included. The result is read again, and unless it says just
   what was asked for, nothing is written and the lines to add by hand are printed.
-- **A home that fits badly is taken all the same**, with one line on what it lacks. For GitHub
-  Issues, `init` says when `gh` or a remote on GitHub is missing.
+- **A home that fits badly is taken all the same**, with one line on what it lacks.
 
 ### Testing the homes
 
@@ -1621,8 +1619,9 @@ kind, a title, an owner, a reason and a date, and a done-when where its kind nee
 refuses an item that lacks any of them. An error says which of two things happened: the home
 **refused** the item, or it **could not be reached** and the same send may go through later. When
 the item may be in the home all the same, the error says that too.
-Which kind goes to which home is the rules file's to say. Two adapters exist, and every other tool
-is reached by the agent (`home = "agent"`), so Bycatch holds no credentials and calls no connector:
+Which kind goes to which home is the rules file's to say. Bycatch writes files itself, and every other tool,
+GitHub included, is reached by the agent (`home = "agent"`). So it holds no credentials, calls no connector and
+starts no program for a home.
 
 - **Markdown** (`internal/home/markdown`) keeps entries in files of the repository, in one of two ways.
   **In a folder**, `docs/decisions/`, every entry is a file of its own: the title as its heading, the
@@ -1639,37 +1638,24 @@ is reached by the agent (`home = "agent"`), so Bycatch holds no credentials and 
   target is a `.md` or `.markdown` file, not hidden and not an instruction file such as
   `AGENTS.md`, and nothing is written through a symbolic link. The rest of the file, its line
   endings included, stays as it is. A lock file beside the target keeps two writers apart.
-- **GitHub Issues** (`internal/home/github`) runs `gh` in the repository, without a shell, and
-  returns the address of the issue. The person's own
-  sign-in in `gh` decides what can be reached; Bycatch holds no credentials. The owner stands in the
-  issue's text and is not made its assignee.
+### A repository that sent to GitHub by itself
 
-  Every issue takes three calls, and only the last one makes something:
+Up to v0.5.1 Bycatch made GitHub issues through `gh`. A rules file from then says `home = "github-issues"`, and it needs
+no change: it is read as `home = "agent"` with the place "GitHub Issues of this repository", and nothing rewrites it. So the
+same file works for somebody in the repository who has not updated yet.
 
-  1. `gh browse --no-browser` says which repository this is and on which server. `gh api` would work
-     out the repository by itself, but it goes to the person's default server.
-  2. `gh api graphql` asks GitHub what the repository has: the type, the field with its number, the
-     label, what the person may do there, and the 100 newest issues. Whatever is missing is refused
-     here, in one message. So is a person without write access where the issue is to have a type, a
-     day or a label, because GitHub would leave those out and not say so.
-     Claude's cloud sessions refuse GraphQL. The same questions go out over REST there, one call for
-     each part. One thing cannot be found out that way: the number of the date field while none of
-     the 100 newest issues uses it. The send then fails, and the item stays.
-  3. `gh api --method POST repos/OWNER/NAME/issues` makes the issue with everything on it, under the
-     name the repository has now. If GitHub's answer shows that it left something out all the same,
-     the send fails and names the issue.
+| In the file | What becomes of it |
+| --- | --- |
+| `type`, `label`, `look_again` | the text for the agent asks for them in one line, `with`: `the type "Idea", the day 30 days from now in the date field "Look again on"`. `gh issue create` has no option for a type or a field in the versions that people have, so the text also gives the `gh api` calls that work with every version, with no word of the file in them. The agent reads the entry back and tells the person what could not be set |
+| `waits_label`, `look_again` | the overview says how an issue shows that it waits, and until when: `"waits": true for the label "needs-decision"` |
+| an odd value in one of them | no error. A type or label goes to the agent as it stands, a `look_again` that is no number of days is left out |
 
-  The first two share the 30 seconds, and the last has 30 of its own: GitHub gives a call up after
-  ten, so by then it is settled whether there is an issue.
-
-  GitHub can make the issue and its answer can still get lost. The next send then finds the issue in
-  the second call, open or closed, and takes its address: it has the title and the reason of the
-  leftover, and it was made after the leftover was noted, give or take an hour between the two
-  clocks. If it lacks something it is to have now, such as its type or its done-when, the send is
-  refused with its address, and no second one is made then either. Not found is an issue whose title
-  or reason somebody has changed since, one behind a hundred newer ones, and one that GitHub was
-  still making. Two leftovers that were noted with the same title and the same reason before the
-  first of them was sent are taken for one.
+- **`init --tasks github`** is still an answer. It writes the agent's lines, and changes nothing where a kind goes to GitHub already.
+- **Items that were sent before** keep their address and the line that closes them.
+- **A repository of somebody else** has no rules file, and the settings of the computer may send its tasks to the issues of
+  each repository. The adapter looked up who owns it. Now the text says to file only if the person may
+  change the repository, and otherwise to ask.
+- **What got weaker**: two sends of the same leftover, or a lost answer, are the agent's to notice, by looking for the title first.
 
 ### The three weights
 
@@ -1696,22 +1682,13 @@ its places, and adds the line. A detail that is there already is not added twice
   the same name. The document gets one link to that file, at the end of the part that was named. This
   works whichever homes were chosen. A name that ends in `.details.md` is such a file itself and may be
   new, for a detail without a larger item. An instruction file is refused: it loads into every session.
-- **GitHub Issues**: `12` or the address of an issue of this repository. The line goes to the end of the
-  description, under the heading `Details`. A comment would notify whoever follows the issue. GitHub
-  takes a description only as a whole and cannot be told "unless it changed", but it keeps all
-  versions in their order. So after a write the adapter looks at the version before its own. If that
-  is not the one it had read, somebody was faster, and what they wrote is put back together with the
-  detail. The versions come by GraphQL alone. Where that is refused, as in Claude's cloud sessions,
-  nothing is written: the answer says to add the line by hand and record it. Where a person's change was written over and somebody wrote again since, the command fails
-  and says which issue to look at.
-- **Anything else** is the agent's to write. `--under` prints the line and where it belongs, and
+- **Anything else**, such as an issue, is the agent's to write. `--under` prints the line and where it belongs, and
   `--placed ADDRESS --detail` records it, without an owner or a kind. An address of the web without a
   part of its own gets `#details`, which tells a detail from an item that was put there whole.
 
 **Similar entries.** `bycatch sort B-n` shows, under the item, up to five entries that are worded like it, from
-the home of its kind, or from all while it has none: the entries of the Markdown files and the 300
-newest open issues. Two titles are similar when they share two words that matter and half of those of the
-shorter one. Titles are compared on this machine, so nothing of the item goes to GitHub. It never
+the home of its kind, or from all while it has none: the entries of the Markdown files. Two titles are similar when they share two words that matter and half of those of the
+shorter one. It never
 stops a send. Homes that Bycatch cannot read are named, for the agent to search. An empty list says little:
 among the issues of Bycatch's own repository the comparison found none of those that do overlap. So the
 answer, the skill and the end of a turn all say to search the homes for other words as well.
@@ -1874,8 +1851,8 @@ of a session stays offline and short.
 | Part | Where it comes from |
 | --- | --- |
 | waits: yes or no, answer | the inbox: prepared items, questions |
-| waits: merge | changes that are ready, from a home that is a `home.Desk`; drafts stay out |
-| waits: decide | tasks with the mark of the home for it: on GitHub the label that `waits_label` of the kind names |
+| waits: merge | changes that are ready, from the agent's list (`"merge": true`); drafts stay out |
+| waits: decide | tasks that the agent's list marks with `"waits": true` |
 | waits: look again | tasks whose day has come |
 | next | the home's own mark: on GitHub the status category `planned`, to which `Todo` belongs |
 | in progress | titles for the agent, a number for the person, who hears of a task that had no change for five days |
@@ -1891,7 +1868,7 @@ of a session stays offline and short.
 - **It says what it cannot know.** A question that stands only in a chat, and a yes that was given there, are
   not in the inbox. The agent is told to add the one, note it, and leave out the other.
 - **It says when and where it was read,** because each computer may have an inbox of its own.
-- **Any other tool:** the agent brings the open tasks on stdin with `--from -`, a line of JSON for each
+- **Any tool, GitHub too:** the agent brings the open tasks on stdin with `--from -`, a line of JSON for each
   (`home.Told`). A file is not taken: `init` lets sessions run `prime` without a prompt.
 - **An option of `prime`, and no command:** it is a brief, it only reads, and the root help is full.
 
@@ -1908,7 +1885,6 @@ home tells, so no check knows which home it was.
 | Where the tasks are | What `bycatch health` does |
 | --- | --- |
 | a home that Bycatch reads on this machine, such as a file | checks them |
-| a tracker that Bycatch can read | no score, exit 6, and how to ask for it: `--online`. Nothing goes over the network unasked |
 | a home that only the agent reaches | no score, exit 6. The agent brings the list with its own tools: `--from FILE`, a line of JSON for each open item (`home.Told`) |
 | no home chosen | no score, exit 6 |
 
@@ -1920,8 +1896,6 @@ home tells, so no check knows which home it was.
 - `home.Teller` is what a home implements to be checked. Its notes say what a reader has to know: that
   comments and bots renew the date of an issue, that ages in a file count from the day in the title, that the
   list was cut off. In a folder every file is an item, and its age counts from the day in it or in its name.
-- GitHub is asked by REST alone, a page of 100 at a time and 1,000 at most, so it works in Claude's cloud
-  sessions too.
 - The titles come from the tracker, where strangers may write. They are printed on one line and cut, as
   everywhere.
 
@@ -1935,7 +1909,7 @@ goes by the form of the address, because most tools have no adapter:
 
 | The address | The change says | Beside the commit message, in |
 | --- | --- | --- |
-| `…/issues/12` of the project's own repository, made by the GitHub adapter | `Closes #12` | the description |
+| `…/issues/12` of the project's own repository, as Bycatch noted it up to v0.5.1 | `Closes #12` | the description |
 | `…/OWNER/NAME/issues/12` | `Closes OWNER/NAME#12` | the description |
 | `…/GROUP/PROJECT/-/issues/12`, also `work_items` | `Closes GROUP/PROJECT#12` | the description |
 | `…/browse/JRA-12` | `JRA-12` | the title |
@@ -1961,7 +1935,7 @@ never by which home it is:
 
 | Answer | What it means | What Bycatch does with its copy |
 | --- | --- | --- |
-| `OnArrival` | nothing that happens on this machine loses the item: GitHub Issues | keeps none |
+| `OnArrival` | nothing that happens on this machine loses the item: a tracker on a server. No adapter that ships answers so | keeps none |
 | `Later` | something has to happen first, and the home can say what became of the item: a Markdown file, until the entry is committed | keeps it up to 14 days, and brings the item back when it got lost |
 | `Unknown` | the home cannot tell | keeps it 14 days, and never brings the item back by itself |
 
@@ -2191,7 +2165,6 @@ Bycatch, opens no inbox and writes nothing.
 
 `buffertest.Run` and `hometest.Run` are the test suites of the two contracts; a new buffer or a
 new adapter is done when it passes. The nine scenarios of the handoff run the built binary, one
-file each (`test/scenario/loop_s1_…` to `loop_s9_…`), with a stand-in for `gh` first on the PATH
-of every process. The import test holds the buffer, the rules, the loop, the home contract and
+file each (`test/scenario/loop_s1_…` to `loop_s9_…`). The import test holds the buffer, the rules, the loop, the home contract and
 the Markdown adapter to what the core is held to, and lets one package of the binary start a
-process, the GitHub adapter.
+process, `home/run`, for the browser.

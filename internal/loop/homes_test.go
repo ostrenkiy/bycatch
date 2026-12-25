@@ -11,9 +11,9 @@ import (
 	"github.com/ostrenkiy/bycatch/internal/brand"
 	"github.com/ostrenkiy/bycatch/internal/buffer"
 	"github.com/ostrenkiy/bycatch/internal/home"
-	"github.com/ostrenkiy/bycatch/internal/home/github"
 	"github.com/ostrenkiy/bycatch/internal/home/markdown"
 	"github.com/ostrenkiy/bycatch/internal/rules"
+	"github.com/ostrenkiy/bycatch/internal/rules/rulestest"
 )
 
 func (w *world) use(text string) {
@@ -61,7 +61,7 @@ func TestSendWhereNoHomeIsChosen(t *testing.T) {
 	// Chosen, it goes; and what was said before is remembered.
 	it = w.note(w.agent(), "Tune the cache", "task")
 	w.agent().Send(ctx, it.ID, SendArgs{Owner: "ana", DoneWhen: "p95 under 200 ms"})
-	w.choose(rules.Choice{Kind: "task", Home: github.Adapter.Key})
+	w.choose(rules.Choice{Kind: "task", Home: rulestest.Tracker.Key})
 	if r, err := w.agent().Send(ctx, it.ID, SendArgs{}); err != nil || r.Item.Outcome != buffer.Sent {
 		t.Errorf("sent after the choice: %+v, %v", r, err)
 	}
@@ -133,7 +133,7 @@ func TestStopRaisesAMissingHomeOnce(t *testing.T) {
 	w.note(b, "six", "task")
 	check(b, "B-6 ", "tasks and ideas; ")
 	// Once there is a home, a new item is asked about like any other.
-	w.choose(rules.Choice{Kind: "task", Home: github.Adapter.Key})
+	w.choose(rules.Choice{Kind: "task", Home: rulestest.Tracker.Key})
 	a = w.agent()
 	w.note(a, "seven", "task")
 	check(a, "B-7 ", "")

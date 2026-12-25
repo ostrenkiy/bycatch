@@ -7,6 +7,7 @@ import (
 	"os"
 	"slices"
 	"strings"
+	"time"
 	"unicode/utf16"
 
 	"github.com/ostrenkiy/bycatch/internal/api"
@@ -28,14 +29,17 @@ type healthRead struct {
 // repository on the loop where its rules file says they are, or a store.
 func healthLoad(c *Context, dir, store string) (*healthRead, error) {
 	if c.Has("from") {
-		if c.Bool("online") || store != "" {
-			return nil, usagef("--from brings the list itself, and does not go with --online or --store")
+		if store != "" {
+			return nil, usagef("--from brings the list itself, and does not go with --store")
 		}
 		told, err := healthBrought(c, c.Str("from"))
 		if err != nil {
 			return nil, err
 		}
-		return &healthRead{Backlog: *health.FromHome("a list", c.Str("from"), told, func(t home.Told) bool { return t.Kind == "idea" })}, nil
+		// A change that is ready to merge is no item of the backlog: the list is the one that the
+		// overview takes too.
+		told = slices.DeleteFunc(told, func(t home.Told) bool { return t.Merge })
+		return &healthRead{Backlog: *health.FromHome("a list", c.Str("from"), told, healthNoEnd)}, nil
 	}
 	adapter, at, err := healthFind(c, dir, store)
 	if err != nil {
@@ -49,14 +53,17 @@ func healthLoad(c *Context, dir, store string) (*healthRead, error) {
 	if adapter.Name() == ownstore.Name() && store == "" && rules.Exists(at) {
 		return healthHomes(c, &project.Config{Root: at})
 	}
-	if c.Bool("online") {
-		return nil, usagef("--online asks the places named in %s, and the backlog in %s is a store on this machine", brand.RulesFile(), quote(at))
-	}
 	b, err := adapter.Load(c.Context(), at)
 	if err != nil {
 		return nil, healthError(err)
 	}
 	return &healthRead{Backlog: *b}, nil
+}
+
+// healthNoEnd reports whether an item of a list is one that is not asked when it is done: an idea,
+// by its kind or by what the tool calls it.
+func healthNoEnd(t home.Told) bool {
+	return strings.EqualFold(t.Kind, "idea") || strings.EqualFold(t.Type, "idea")
 }
 
 // healthHomes reads the kinds that say when they are done: the tasks. What is kept for good, such
@@ -69,7 +76,7 @@ func healthHomes(c *Context, cfg *project.Config) (*healthRead, error) {
 	}
 	noEnd := func(t home.Told) bool {
 		for _, k := range r.Kinds {
-			if !k.NeedsDoneWhen() && (t.Kind == k.Name || t.Type != "" && strings.EqualFold(t.Type, k.Set["type"])) {
+			if !k.NeedsDoneWhen() && t.Kind == k.Name {
 				return true
 			}
 		}
@@ -92,10 +99,6 @@ func healthHomes(c *Context, cfg *project.Config) (*healthRead, error) {
 				return nil, e.Hint("%s says how to choose a place", brand.Cmd("init"))
 			}
 			return nil, e.Hint("%s", bring)
-		}
-		if (a.Program != nil || a.Network) && !c.Bool("online") {
-			return nil, api.Errorf(api.CodeConflict, "no score yet: a %s goes to a tracker (%s), which is read only when asked to", k.Name, goes).
-				Hint("%s asks it, over the network", brand.Cmd("health", "--online"))
 		}
 		h, err := c.app.homes(r)(k)
 		if err != nil {
@@ -141,10 +144,13 @@ func healthBrought(c *Context, name string) ([]home.Told, error) {
 		}
 		var t struct {
 			home.Told
-			Place home.Pointer `json:"place"`
+			Place   home.Pointer `json:"place"`
+			LookOn  listTime     `json:"look_on"`
+			Created listTime     `json:"created"`
+			Updated listTime     `json:"updated"`
 		}
 		if err := json.Unmarshal([]byte(line), &t); err != nil {
-			return nil, usagef("line %d is no item: %v", i+1, err).Hint("dates are written as 2026-12-24T00:00:00Z; the form is in %s", brand.Cmd("health", "--help"))
+			return nil, usagef("line %d is no item: %v", i+1, err).Hint("a date is written as 2026-12-24 or 2026-12-24T09:30:00Z; the form is in %s", brand.Cmd("health", "--help"))
 		}
 		if t.Place != "" {
 			t.Pointer = t.Place
@@ -156,9 +162,22 @@ func healthBrought(c *Context, name string) ([]home.Told, error) {
 			return nil, usagef("line %d has the place of an earlier line, %s", i+1, quote(string(t.Pointer)))
 		}
 		seen[t.Pointer] = true
+		t.Told.LookOn, t.Told.Created, t.Told.Updated = t.LookOn.Time, t.Created.Time, t.Updated.Time
 		out = append(out, t.Told)
 	}
 	return out, nil
+}
+
+// listTime is a time in a list that an agent brings. Trackers write a day alone where a person set
+// only that.
+type listTime struct{ time.Time }
+
+func (t *listTime) UnmarshalJSON(b []byte) error {
+	if day, err := time.Parse(`"`+time.DateOnly+`"`, string(b)); err == nil {
+		t.Time = day
+		return nil
+	}
+	return t.Time.UnmarshalJSON(b)
 }
 
 // listText reads a file that an agent wrote, or stdin.

@@ -16,11 +16,12 @@ import (
 //	The agent notes three leftovers. Asked once at the end of the turn, it does one,
 //	sends one to GitHub Issues with an owner and reason, and drops one. The buffer is
 //	empty and the next brief shows nothing unsorted.
+//
+// The issue is the agent's to make (issue 208). Bycatch hands it what the issue has to say.
 func TestLoopS1NormalSession(t *testing.T) {
 	w := bintest.NewWorld(t, bintest.Local)
 	a := w.ClaudeCode("sess-a")
 	loopOn(t, a, "")
-	gh := loopGhFor(t, a)
 	loopStart(t, a, "sess-a", "startup")
 
 	helper := loopNote(t, a, "Rename the login helper")
@@ -49,18 +50,15 @@ func TestLoopS1NormalSession(t *testing.T) {
 	if err := os.MkdirAll(a.Dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	sent := gh.send(a, "sort", flaky, "--send", "--kind", "task", "--owner", "ana", "--done-when", "50 runs pass").OK()
+	sent := a.Run("sort", flaky, "--send", "--kind", "task", "--owner", "ana", "--done-when", "50 runs pass").OK()
 	a.Dir = root
-	const issue = "https://github.com/example/repo/issues/3" // the stand-in numbers its calls
-	if first, rest, _ := strings.Cut(sent.Stdout, "\n"); first != "+ "+flaky+" sent to "+issue || !strings.Contains(rest, `says "Closes #3"`) {
-		t.Errorf("--send prints %q", sent.Stdout)
+	for _, want := range []string{flaky + " goes to: GitHub Issues of this repository\n", "Fix the flaky login test\n", loopWhy + "\n", "50 runs pass\n", "ana\n"} {
+		if !strings.Contains(sent.Stdout, want) {
+			t.Errorf("the send does not hand over %q:\n%s", want, sent.Stdout)
+		}
 	}
-	// The issue has the owner, the reason and the day. gh ran in the root of the
-	// repository, which is how it knows whose issue it is.
-	body := loopWhy + "\n\n**Done when**\n\n50 runs pass\n\nOwner: ana · sorted " + loopDay(w) + " · kind: task\n"
-	calls, texts := gh.made()
-	if len(calls) != 1 || texts[0] != [2]string{"Fix the flaky login test", body} || calls[0].URL != issue || !loopSameFile(calls[0].Dir, root) {
-		t.Errorf("the issues %+v were made with %q\nwant one, from %s, with the body\n%q", calls, texts, root, body)
+	if placed := a.Run("sort", flaky, "--placed", loopIssue).OK().Stdout; !strings.HasPrefix(placed, "+ "+flaky+" placed in "+loopIssue+"\n") || !strings.Contains(placed, `says "Closes example/repo#12"`) {
+		t.Errorf("--placed prints %q", placed)
 	}
 
 	// ... and drops one.

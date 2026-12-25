@@ -109,7 +109,7 @@ func setupHere(c *Context, choices []rules.Choice) error {
 			return err
 		}
 		res.Rules = l.Rules.File
-		res.Homes, res.Undecided = setupHomes(l.Rules)
+		res.Homes, res.Undecided = setupHomes(l.Rules, "this repository")
 	}
 	if c.JSON {
 		return c.PrintJSON(res)

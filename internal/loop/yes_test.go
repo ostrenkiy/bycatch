@@ -49,7 +49,7 @@ func TestATaskWaitsForAYes(t *testing.T) {
 		t.Errorf("sent again: %+v, %v", r, err)
 	}
 	s, _ := w.agent().State(ctx)
-	if len(s.Unsorted) != 0 || len(s.Waiting) != 0 || len(s.Proposed) != 2 || w.sentTo("github-issues") != 0 {
+	if len(s.Unsorted) != 0 || len(s.Waiting) != 0 || len(s.Proposed) != 2 || w.sentTo("tracker") != 0 {
 		t.Fatalf("the buffer: %+v", s)
 	}
 
@@ -80,7 +80,7 @@ func TestATaskWaitsForAYes(t *testing.T) {
 	if err != nil || r.Item.Outcome != buffer.Sent || r.Item.Approved != "ana" {
 		t.Fatalf("approved: %+v, %v", r, err)
 	}
-	got := w.homes["github-issues"].Sent()[0]
+	got := w.homes["tracker"].Sent()[0]
 	if got.Title != a.Title || got.Owner != "ana" || got.DoneWhen != "50 runs pass" || got.PartOf != "#12" || strings.Contains(got.Why, "Answer") {
 		t.Errorf("it was not sent as it was prepared: %+v", got)
 	}
@@ -137,10 +137,10 @@ func TestAYesIsToTheItemAsItStands(t *testing.T) {
 		}
 		ids = append(ids, e.ID)
 	}
-	gh := w.homes["github-issues"]
+	gh := w.homes["tracker"]
 	if gh == nil {
-		w.agent().Homes(rules.Kind{Home: "github-issues"})
-		gh = w.homes["github-issues"]
+		w.agent().Homes(rules.Kind{Home: "tracker"})
+		gh = w.homes["tracker"]
 	}
 	gh.Fail = home.Unreached("no network")
 	for _, id := range ids {

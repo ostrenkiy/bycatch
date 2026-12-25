@@ -56,10 +56,10 @@ server brings was not tried. What the panel shows comes in the chat there, throu
 - **Whether hooks in a plugin run outside the desktop app.** The page on plugins says they are
   supported for plugins installed by hand in Codex desktop; the page on hooks rules them out only
   for cloud orchestration. A plugin with hooks cannot be in the public directory.
-- **How `bycatch sort --send` reaches GitHub.** `init` writes no allow rule for `sort`. Whether Codex
+- **How `bycatch sort` runs.** `init` writes no allow rule for it. Whether Codex
   then asks the person, has its automatic review decide, or lets the command fail depends on the
   approval setting, and the pages do not spell it out. Nor do they say whether a command that is
-  let out of the sandbox has the network, which `gh` needs.
+  let out of the sandbox has the network, which the agent's `gh` needs.
 - **Whether a hook's command runs through a shell on macOS and Linux.** On Windows it does: PowerShell,
   seen on 2026-12-24, where `commandWindows` takes the place of `command`.
 - **A limit on being asked again.** Claude Code stops after eight times in a row. The page on hooks
