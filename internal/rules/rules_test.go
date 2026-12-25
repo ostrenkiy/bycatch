@@ -413,3 +413,20 @@ func TestTheCommentOnAChangeIsOffUntilSwitchedOn(t *testing.T) {
 		}
 	}
 }
+
+// Others read the changes of a project, so a file of a person's own does not switch the comment on.
+func TestNoPersonSwitchesTheCommentOnForAProject(t *testing.T) {
+	own, root := t.TempDir(), t.TempDir()
+	text := strings.Replace(Preset(), `left_behind = "off"`, `left_behind = "all"`, 1)
+	for _, dir := range []string{own, root} {
+		if err := os.WriteFile(Path(dir), []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if r, err := LoadPersonal(own, root); err != nil || r.TellsReaders() {
+		t.Errorf("by a file of a person's own: %+v, %v", r, err)
+	}
+	if r, err := Load(root); err != nil || !r.TellsReaders() {
+		t.Errorf("by the file of the project: %+v, %v", r, err)
+	}
+}

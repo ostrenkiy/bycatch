@@ -1963,6 +1963,8 @@ the tool it opened the request with. So it is the same for GitHub, GitLab and an
 - **When it is said.** The block in `AGENTS.md` says it for the moment the request is opened, once `bycatch init` was run
   after the setting was changed, and `bycatch sort` says it after each item that belongs into the comment. On the branch that
   changes go into (the one `origin` names, or `main`, `master`, `trunk`) nothing is said.
+- **Only the project switches it on,** in the rules file in its repository. In the file of a computer or of one person the
+  key does nothing, because others read the changes.
 - **It needs `origin`** to be `lines` or `facts`, because the branch of an item comes from there.
 
 ### When an item is safe

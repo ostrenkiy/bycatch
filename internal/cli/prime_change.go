@@ -34,7 +34,7 @@ func primeChange(c *Context) error {
 		if c.JSON {
 			return c.PrintJSON(loop.LeftBehind{Items: []loop.LeftItem{}})
 		}
-		c.Printf("this project does not say on its changes what they left behind, so write nothing there; %s switches it on, with left_behind under [links]\n", brand.RulesFile())
+		c.Printf("this project does not say on its changes what they left behind, so write nothing there; %s in the repository switches it on, with left_behind under [links], and no file of a person's own does\n", brand.RulesFile())
 		return nil
 	}
 	left, err := l.LeftBehind(c.Context(), changeBranch(l), codeAddresses(l))

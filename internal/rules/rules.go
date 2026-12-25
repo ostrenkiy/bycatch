@@ -350,6 +350,8 @@ func LoadPersonal(dir, root string) (*Rules, error) {
 		return nil, err
 	}
 	r.Root, r.Personal = root, true
+	// Others read the changes, so the project says it in its own file, and nobody for them.
+	r.LeftBehind = LeftBehindOff
 	return r, nil
 }
 
