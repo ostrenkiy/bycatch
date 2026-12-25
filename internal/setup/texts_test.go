@@ -555,7 +555,8 @@ func TestEverydayCommands(t *testing.T) {
 	// read outside its repository is the person's call, not the installer's. Nor is
 	// sort, the loop's own command: `sort --send` can put an item on GitHub, and what
 	// leaves the machine unasked is the person's call too (the owner, 2026-12-22).
-	sameList(t, "commands without an allow rule", others, []string{"init", "setup", "lookback", "serve", "digest", "export", "hook", "version", "health", "sort"})
+	// And where the notes of a computer go is for a person to say: login, logout and move.
+	sameList(t, "commands without an allow rule", others, []string{"init", "setup", "lookback", "login", "logout", "move", "serve", "digest", "export", "hook", "version", "health", "sort"})
 
 	// Claude Code: Bash(<name> <command> *), one per command, in that order.
 	var rules []string

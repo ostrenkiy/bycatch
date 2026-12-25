@@ -85,7 +85,7 @@ func Read(m Moment) (o buffer.Origin, unknown []string) {
 	}
 	most := min(len(files)+maxMentioned, maxNamed)
 	for _, name := range mention.FindAllString(m.Text, 200) {
-		if strings.ContainsAny(name, "./\\") {
+		if strings.ContainsAny(name, "./\\") && strings.Trim(name, "./\\") != "" {
 			add(strings.TrimRight(name, "."), most)
 		}
 	}
@@ -137,24 +137,36 @@ func at(file string, line int) string {
 
 // find looks for a file or a folder of the repository, first from the working directory and then
 // from the root, and returns its path from the root.
+//
+// A name can come out of any text, and on Windows some names lead to another computer as soon as
+// anybody looks at them. So whether a name lies in the repository is worked out from its letters
+// alone, and only what does is looked at, through root, which follows no link out of it.
 func (m Moment) find(root *os.Root, name string) (file string, line int, ok bool) {
 	name, line = apart(strings.TrimSpace(name))
 	if name == "" {
 		return "", 0, false
 	}
+	top := real(m.Root)
 	var tries []string
 	if filepath.IsAbs(name) {
-		tries = append(tries, name)
+		// It may be spelled like the real path of the repository, or like either directory, which
+		// a link can lead to (/tmp and /private/tmp on a Mac).
+		tries = append(tries, filepath.Clean(name))
+		for _, dir := range []string{m.Dir, m.Root} {
+			if rel, err := filepath.Rel(dir, name); err == nil {
+				tries = append(tries, filepath.Join(real(dir), rel))
+			}
+		}
 	} else {
 		if filepath.Separator != '\\' {
 			name = strings.ReplaceAll(name, `\`, "/")
 		}
-		tries = append(tries, filepath.Join(m.Dir, name), filepath.Join(m.Root, name))
+		tries = append(tries, filepath.Join(real(m.Dir), name), filepath.Join(top, name))
 	}
 	for _, try := range tries {
-		rel, err := filepath.Rel(real(m.Root), real(filepath.Clean(try)))
+		rel, err := filepath.Rel(top, try)
 		if err != nil {
-			continue
+			continue // on another volume
 		}
 		rel = filepath.ToSlash(rel)
 		if home.CheckPath(rel) != "" || rel == "." {
@@ -172,13 +184,15 @@ func (m Moment) find(root *os.Root, name string) (file string, line int, ok bool
 	return "", 0, false
 }
 
-// real follows the links on the way to a directory or to the folder of a file, so that two
-// spellings of one place compare (/tmp and /private/tmp on a Mac). The last part is left as it is.
-func real(p string) string {
-	if dir, err := filepath.EvalSymlinks(filepath.Dir(p)); err == nil {
-		return filepath.Join(dir, filepath.Base(p))
+// follow resolves the links on the way to a directory. A variable for tests.
+var follow = filepath.EvalSymlinks
+
+// real is the real path of a directory of the session. It is never asked about a name from a text.
+func real(dir string) string {
+	if p, err := follow(dir); err == nil {
+		return p
 	}
-	return p
+	return dir
 }
 
 // excerpt returns the named line of a file with those around it, numbered, or nothing where it

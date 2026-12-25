@@ -4,8 +4,7 @@
 connects their computers without copying a key. If only you use the server, or a team shares every note, the simpler
 [server with keys](shared-inbox.md) is enough.
 
-**Not ready for use yet.** The command that connects a computer (`bycatch login`) comes next, and nobody has
-reviewed the finished service for security. Until then this page is for whoever builds it.
+**Not ready for use yet.** Nobody has reviewed the finished service for security. Until then this page is for whoever builds it.
 
 ## What it needs
 
@@ -39,13 +38,36 @@ for one person. `GET /healthz` answers `ok` at both addresses.
 The log has one line for each sign-in, key, export and refusal, with ids and the rough part of the address. It holds no
 names and no text.
 
+## Connecting a computer
+
+```sh
+bycatch login app.example
+```
+
+The browser opens and asks for a yes. From then on every repository with an inbox uses the one of the account.
+`bycatch login` alone says where a computer is connected, and `bycatch logout` disconnects it. A session in a cloud has no
+browser: make a key on the account page and set `BYCATCH_SERVER` and `BYCATCH_TOKEN` there.
+
+## Moving notes
+
+`bycatch move` counts the notes of this computer, and after a person's yes `bycatch move --yes` takes them to the account, with their
+numbers, answers and where they went. The other ways:
+
+```sh
+bycatch move --from server --yes                  # from the server in BYCATCH_SERVER, while that is still set
+bycatch move --from ~/Downloads/export --to here  # back: an unpacked download, into this computer
+```
+
+A server does not say which projects it has, so this takes those that the computer knows. Name others: `bycatch move PROJECT --from server`.
+Nothing is deleted at the place they came from, so a computer that logs out finds its old notes again. A repeat brings only what is new, and leaves what changed since then as it is in the account.
+
 ## What lies where
 
 | In the data directory | What it is |
 | --- | --- |
 | `accounts.db` | accounts, spaces, invitations and the fingerprints of keys |
 | `SPACE/PROJECT/buffer.db` | the inbox of one project; `SPACE` is a random id |
-| `copy-asked` | made when a key was taken back, somebody signed out everywhere, or an account was deleted: make a copy now, then remove the file |
+| `.copy-asked` | made when a key was taken back, somebody signed out everywhere, or an account was deleted: make a copy now, then remove the file |
 
 Everything to copy ends in `.db`. Copy it with SQLite (`VACUUM INTO`), never as files, and `accounts.db` last.
 
