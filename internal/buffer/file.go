@@ -74,6 +74,13 @@ type file struct {
 // file is opened by the first call that needs it and created by the first Add.
 func Open(path string) Buffer { return &file{path: path} }
 
+// Inspect says whether the buffer at path can be used, and changes nothing: not even its format,
+// which older says is an earlier one. there is false before the first note.
+func Inspect(ctx context.Context, path string) (there, older bool, err error) {
+	v, err := store.Inspect(ctx, path, layout)
+	return v > 0, v > 0 && v < SchemaVersion, err
+}
+
 // db returns the open file, or nil when there is none yet and create is false.
 func (b *file) db(ctx context.Context, create bool) (*store.Store, error) {
 	b.mu.Lock()

@@ -504,7 +504,7 @@ func TestCodexRule(t *testing.T) {
 // routinely, and no others. Both harnesses get exactly that list, and it is the list the
 // design gives.
 func TestEverydayCommands(t *testing.T) {
-	want := []string{"prime", "add", "claim", "show", "note", "update", "done", "reopen", "cancel", "ask", "answer", "ready", "groom", "query"}
+	want := []string{"prime", "add", "claim", "show", "note", "update", "done", "reopen", "cancel", "ask", "answer", "ready", "groom", "query", "check"}
 	if !reflect.DeepEqual(everydayCommands, want) {
 		t.Fatalf("everyday commands %v, want %v", everydayCommands, want)
 	}
@@ -645,7 +645,7 @@ func TestInitRowOfTheDesign(t *testing.T) {
 	}
 	// Root and DataDir come from where the command runs, Rand from the tests; the others
 	// are flags (--join, --tracker and --remove are the command line's own).
-	sameList(t, "fields of Options", fields, []string{"Root", "Project", "Harnesses", "Loop", "Homes", "AskFirst", "NoAllow", "DataDir", "Rand"})
+	sameList(t, "fields of Options", fields, []string{"Root", "Project", "Harnesses", "Loop", "Look", "Homes", "AskFirst", "NoAllow", "DataDir", "Rand"})
 }
 
 // The snippet shown for a project with inline hooks is valid TOML, means the same two
