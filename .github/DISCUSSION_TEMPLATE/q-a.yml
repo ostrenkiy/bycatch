@@ -1,13 +1,11 @@
-name: Something went wrong
-description: tq did something it should not, or did not do what you expected
 body:
   - type: markdown
     attributes:
-      value: "Everybody can read this. Leave out keys, private names and addresses. For a security hole, use the [Security tab](https://github.com/ostrenkiy/tq/security) instead."
+      value: "This is the place for problems and for questions. Everybody can read this. Leave out keys, private names and addresses. For a security hole, use the [Security tab](https://github.com/ostrenkiy/tq/security) instead."
   - type: textarea
     id: what
     attributes:
-      label: What happened, and what did you expect?
+      label: What happened and what did you expect, or what do you want to know?
       description: The command and its output help most.
     validations:
       required: true
@@ -20,19 +18,13 @@ body:
     attributes:
       label: Version
       description: What `tq version` prints
-    validations:
-      required: true
   - type: dropdown
     id: system
     attributes:
       label: System
       options: [macOS, Linux, Windows, A cloud session]
-    validations:
-      required: true
   - type: dropdown
     id: agent
     attributes:
       label: Coding agent
       options: [Claude Code, Codex, Another one, None]
-    validations:
-      required: true

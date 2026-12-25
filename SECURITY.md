@@ -1,6 +1,6 @@
 # Security
 
-**Please report a security hole in private**, not in an issue: on GitHub, open the
+**Please report a security hole in private**, not in a discussion: on GitHub, open the
 [Security tab](https://github.com/ostrenkiy/tq/security) of this repository and choose "Report a
 vulnerability". Say which version (`tq version`), which system, and how to repeat it.
 
