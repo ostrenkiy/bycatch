@@ -1,3 +1,5 @@
+![Bycatch: a net sways in dark water and catches what sinks into it](brand/header.webp)
+
 # Bycatch
 
 Your coding agent notices things it doesn't finish: a flaky test, a decision made along the way, an
@@ -28,6 +30,21 @@ $ bycatch sort B-2 --send --owner ana
 + B-2 sent to docs/decisions/2026-12-25-prices-are-stored-in-cents.md
 ```
 
+You can look into the net at any time, in colour:
+
+```
+$ bycatch sort
+◆ 2 in the net   ◈ 1 waits for you
+
+  ◈ B-4  May the export hold e-mail addresses?
+         question · 1d · The new export would show them
+  ◆ B-1  Retry the payment webhook
+         task · 1d · A failed payment is never tried again
+
+Answer       bycatch sort B-4 --answer TEXT
+Your agent is asked to sort the rest before it stops.
+```
+
 Whatever is still unsorted, the next session sees at its start:
 
 ```
@@ -38,7 +55,7 @@ Bycatch leftovers · 1 unsorted · 0 waiting for a person
 Once in a session, and again when it goes on for hours, the agent is also asked what it only told you, such
 as an idea in a reply or on a page. That then waits in Bycatch for your yes or no, with the agent's advice.
 
-You type none of this yourself. You see the results where you look anyway: in your tracker, in your
+You do not have to type any of this. You see the results where you look anyway: in your tracker, in your
 documents, or as a question in the chat.
 
 ## What it does not do

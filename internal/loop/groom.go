@@ -37,8 +37,10 @@ type Groomed struct {
 	Place  string `json:"place"`
 	Title  string `json:"title"`
 	Result string `json:"result"`
-	To     string `json:"to"`  // where it goes, or what it becomes: needed for changes, detail, moves and folded
-	Why    string `json:"why"` // needed for all but stays
+	To     string `json:"to"`     // where it goes, or what it becomes: needed for changes, detail, moves and folded
+	Why    string `json:"why"`    // needed for all but stays
+	Was    string `json:"was"`    // what stood where something is put right, to take it back
+	Change int    `json:"change"` // the numbered change it belongs to (groom_ask.go)
 }
 
 // Held is what the homes hold, as far as Bycatch can read them.

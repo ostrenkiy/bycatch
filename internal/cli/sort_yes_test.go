@@ -45,7 +45,7 @@ func TestSortYesAndNo(t *testing.T) {
 	for _, title := range []string{"One", "Two", "Three", "Four"} {
 		sortOK(t, x, "add", title, "--why", "because")
 	}
-	contains(t, "the end of the turn", sortEndTurn(t, x), "A person is asked first here (task): --send only prepares", brand.Cmd("sort", "ID", "ID", "--yes", "--by", "NAME"))
+	contains(t, "the end of the turn", sortEndTurn(t, x), "A person is asked first here (task): for these, end the command with --ask", brand.Cmd("sort", "ID", "ID", "--yes", "--by", "NAME"))
 	for _, id := range []string{"B-1", "B-2", "B-3"} {
 		contains(t, "the send", sortOK(t, x, "sort", id, "--send", "--kind", "task", "--owner", "ana", "--done-when", "it runs"),
 			id+" is prepared and waits for a person's yes; nothing was sent", "--yes --by NAME")
