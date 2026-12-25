@@ -2,16 +2,19 @@ package loop
 
 import (
 	"bufio"
+	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 )
 
-// Asked remembers, for one project on this machine, which sessions were asked what they told the
+// Asked remembers, for one project on this machine, when a session was asked what it told the
 // person and did not note. It is a file beside the store and not a part of the buffer: the hook
 // and the session are on this machine, and the buffer can be one that many machines share. A line
-// is a time and a session id, so nothing a session said is in it.
+// is a time, how large the record of the session was, and a session id, so nothing a session said
+// is in it.
 type Asked struct{ File string }
 
 const (
@@ -21,29 +24,37 @@ const (
 	askedLarge = 64 << 10
 )
 
-// Has reports whether a session was asked. A list that cannot be read has everybody: a question
-// that comes at the end of every turn is worse than none.
-func (a Asked) Has(session string) bool {
+// Last returns when a session was asked last and how large its record was then: a zero time where
+// it never was. ok is false when the list cannot be read. Nobody is asked then: a question that
+// comes at the end of every turn is worse than none.
+func (a Asked) Last(session string) (at time.Time, record int64, ok bool) {
 	if a.File == "" {
-		return true
+		return at, 0, false
 	}
 	f, err := os.Open(a.File)
 	if err != nil {
-		return !os.IsNotExist(err)
+		return at, 0, os.IsNotExist(err)
 	}
 	defer f.Close()
 	lines := bufio.NewScanner(f)
 	for lines.Scan() {
-		if _, who, _ := strings.Cut(lines.Text(), " "); who == session {
-			return true
+		when, more, _ := strings.Cut(lines.Text(), " ")
+		size, who, _ := strings.Cut(more, " ")
+		if who != session {
+			continue
+		}
+		t, err1 := time.Parse(time.RFC3339, when)
+		n, err2 := strconv.ParseInt(size, 10, 64)
+		if err1 == nil && err2 == nil {
+			at, record = t, n
 		}
 	}
-	return lines.Err() != nil
+	return at, record, lines.Err() == nil
 }
 
 // Add notes that a session is asked now, and reports whether it could: without that the session
 // would be asked again and again, so it is not asked at all.
-func (a Asked) Add(session string, now time.Time) bool {
+func (a Asked) Add(session string, record int64, now time.Time) bool {
 	if a.File == "" || os.MkdirAll(filepath.Dir(a.File), 0o700) != nil {
 		return false
 	}
@@ -52,7 +63,7 @@ func (a Asked) Add(session string, now time.Time) bool {
 	if err != nil {
 		return false
 	}
-	_, err = f.WriteString(now.UTC().Format(time.RFC3339) + " " + session + "\n")
+	_, err = fmt.Fprintf(f, "%s %d %s\n", now.UTC().Format(time.RFC3339), record, session)
 	return f.Close() == nil && err == nil
 }
 

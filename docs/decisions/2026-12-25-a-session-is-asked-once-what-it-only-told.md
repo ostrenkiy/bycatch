@@ -6,6 +6,7 @@ ostrenkiy decided on 2026-12-25 (issue 109), after an idea that stood only in a 
 
 - **The hook asks the agent once in a session, whether or not it noted something,** and what it notes waits for
   the person with the agent's advice. This is part of v1.
+- **In a session that goes on it asks again after four hours** (decided the same day, after the first build).
 - **A question window** comes right after v1.
 - **There is no limit on the number of ideas,** neither for noting nor for asking. Quality has to come from the
   question.
@@ -24,6 +25,7 @@ Chosen by Claude while building it, not yet confirmed:
   project: there the last message is short. A smaller record is looked through for such a reply. The hook reads
   it on the machine and keeps nothing of it. In Codex, whose record has another format, a short session of that
   kind is not asked.
+- **The second time only counts what came since the first,** so a short "thanks" after a break brings no question.
 - **What was asked is remembered in a file on the machine,** not in the inbox, whose format stays as it is.
 - **The advice is the start of the reason,** "Keep: " or "Leave out: ", and no field of its own.
 
@@ -50,5 +52,11 @@ wording. A model counted the loose ends that the person was told of, and how man
   December that lost the two ideas would have been asked at its first end of a turn: its record was given to
   the new hook.
 
-Not tried with this build: long sessions, and a real thread of a Claude project. A session is asked once, so an idea
-that comes up hours later is not covered. On the old records one of three known losses was of that kind.
+- **Asked again:** sessions of two turns, with the note of the first question moved back by five hours. The second
+  question came in all 6 of Claude Code and all 4 of Codex, and 21 of 26 and 6 of 7 loose ends of the second turn
+  reached the inbox. Moved back by one hour, no question came in 2 sessions, and 1 of 9 did. On the old records it
+  would have been 6 questions more than the 29 first ones.
+
+Not tried with this build: real sessions that run for hours, and a real thread of a Claude project. An idea that comes
+up within the four hours after a question is not covered. On the old records one of three known losses was of
+that kind.

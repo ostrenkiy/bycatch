@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/ostrenkiy/tq/internal/api"
 	"github.com/ostrenkiy/tq/internal/brand"
@@ -154,6 +155,77 @@ func TestStopAsksWhatWasToldOnlyWhereTheRulesSaySo(t *testing.T) {
 	}
 	if q := toldStop(t, x, toldLong); q != "" {
 		t.Errorf("a rules file from before the setting asks:\n%s", q)
+	}
+}
+
+// A session that goes on for hours is asked again, about what came since.
+func TestStopAsksAgainAfterSomeHours(t *testing.T) {
+	x := sortCLI(t)
+	record := filepath.Join(t.TempDir(), "session.jsonl")
+	size := func(n int) {
+		t.Helper()
+		if err := os.WriteFile(record, make([]byte, n), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	short := map[string]any{"last_assistant_message": "Done.", "transcript_path": record}
+	const again = "The question from some hours ago once more"
+
+	size(toldRecord)
+	if q := toldStop(t, x, short); !strings.HasPrefix(q, toldStart) {
+		t.Fatalf("the first question: %q", q)
+	}
+	x.Now = testNow.Add(toldAgain - time.Minute)
+	if q := toldStop(t, x, toldLong); q != "" {
+		t.Errorf("asked again too early:\n%s", q)
+	}
+	// Late enough, but a short line and little work since the question: the old work does not count.
+	x.Now = testNow.Add(toldAgain)
+	size(toldRecord + 1000)
+	if q := toldStop(t, x, short); q != "" {
+		t.Errorf("asked again although nothing came since:\n%s", q)
+	}
+	size(2 * toldRecord)
+	if q := toldStop(t, x, short); !strings.HasPrefix(q, again) || !strings.Contains(q, brand.Cmd("sort", "ID", "--ask")) {
+		t.Errorf("not asked again after more work: %q", q)
+	}
+	// The hours count from the last question.
+	x.Now = x.Now.Add(time.Hour)
+	if q := toldStop(t, x, toldLong); q != "" {
+		t.Errorf("asked a third time too early:\n%s", q)
+	}
+	x.Now = x.Now.Add(toldAgain)
+	if q := toldStop(t, x, toldLong); !strings.HasPrefix(q, again) {
+		t.Errorf("not asked again after a longer reply: %q", q)
+	}
+}
+
+// Again, only a reply through a tool that came after the question counts.
+func TestStopAsksAgainAfterANewReplyThroughATool(t *testing.T) {
+	x := sortCLI(t)
+	record := filepath.Join(t.TempDir(), "session.jsonl")
+	in := map[string]any{"last_assistant_message": "I posted it.", "transcript_path": record}
+	line := readFixHookJSON(t, map[string]any{"type": "assistant", "message": map[string]any{"content": []any{
+		map[string]any{"type": "tool_use", "name": "mcp__chat__post_message", "input": map[string]any{"text": strings.Repeat("An idea. ", 40)}},
+	}}}) + "\n"
+	write := func(text string) {
+		t.Helper()
+		if err := os.WriteFile(record, []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(line)
+	if q := toldStop(t, x, in); q == "" {
+		t.Fatal("the first question did not come")
+	}
+	x.Now = testNow.Add(toldAgain)
+	write(line + `{"type":"user"}` + "\n")
+	if q := toldStop(t, x, in); q != "" {
+		t.Errorf("asked again about the old reply:\n%s", q)
+	}
+	write(line + line)
+	if q := toldStop(t, x, in); q == "" {
+		t.Error("not asked again after a new reply")
 	}
 }
 

@@ -3,8 +3,10 @@ package cli
 import (
 	"bufio"
 	"encoding/json"
+	"io"
 	"os"
 	"regexp"
+	"time"
 	"unicode/utf8"
 
 	"github.com/ostrenkiy/tq/internal/brand"
@@ -17,7 +19,8 @@ import (
 // about items in the buffer, so an idea that stands only in a reply or on a page is lost when the
 // person does not answer (issue 109). Whether something of that kind is there only the agent can
 // tell: looking for phrases such as "haven't filed" was tried and found nothing in new sessions.
-// So the hook asks once in a session, and the wording keeps the answer honest and short.
+// So the hook asks once in a session, and again when one goes on for hours, and the wording keeps
+// the answer honest and short.
 
 const (
 	// toldReply is how long a last message is, in characters, that may name something.
@@ -27,21 +30,27 @@ const (
 	// real work more than 0.8 MB. A smaller record is looked through for a reply that went out
 	// through a tool.
 	toldRecord = 600_000
+	// toldAgain is after how long a session that goes on is asked again (ostrenkiy, 2026-12-25). Only
+	// what came since the last question counts then.
+	toldAgain = 4 * time.Hour
 )
 
 // toldTool matches the tools of other programs that carry a message to a person, as in a thread
 // of a Claude project: mcp__SERVER__post_message.
 var toldTool = regexp.MustCompile(`(?i)^mcp__.*(send|post|reply|message|comment)`)
 
-// toldThroughTool reports whether the record of a session holds a reply of some length that went
-// out through such a tool. The format is Claude Code's, one JSON document to a line. A record in
+// toldThroughTool reports whether the record of a session holds, after its first bytes, a reply of
+// some length that went out through such a tool. The format is Claude Code's, one JSON document to a line. A record in
 // another format has none, and nothing of what is read is kept.
-func toldThroughTool(file string) bool {
+func toldThroughTool(file string, after int64) bool {
 	f, err := os.Open(file)
 	if err != nil {
 		return false
 	}
 	defer f.Close()
+	if _, err := f.Seek(after, io.SeekStart); err != nil {
+		return false
+	}
 	lines := bufio.NewScanner(f)
 	lines.Buffer(nil, toldRecord)
 	for lines.Scan() {
@@ -76,24 +85,41 @@ func toldThroughTool(file string) bool {
 	return false
 }
 
-// hookToldDue reports whether a session is to be asked now, and notes that it is.
-func hookToldDue(c *Context, cfg *project.Config, r *rules.Rules, session string, in hookInput) bool {
+// hookToldDue reports whether a session is to be asked now, and whether it is asked again, and
+// notes that it is asked.
+func hookToldDue(c *Context, cfg *project.Config, r *rules.Rules, session string, in hookInput) (due, again bool) {
 	if !r.AskTold || cfg.DataDir == "" {
-		return false
-	}
-	if utf8.RuneCountInString(in.LastMessage) < toldReply {
-		info, err := os.Stat(in.Transcript)
-		if in.Transcript == "" || err != nil || !info.Mode().IsRegular() || info.Size() < toldRecord && !toldThroughTool(in.Transcript) {
-			return false
-		}
+		return false, false
 	}
 	asked := loopAsked(cfg)
-	return !asked.Has(session) && asked.Add(session, c.Now())
+	last, before, ok := asked.Last(session)
+	again = !last.IsZero()
+	if !ok || again && c.Now().Sub(last) < toldAgain {
+		return false, false
+	}
+	var record int64
+	if in.Transcript != "" {
+		if info, err := os.Stat(in.Transcript); err == nil && info.Mode().IsRegular() {
+			record = info.Size()
+		}
+	}
+	if record < before {
+		before = 0 // another file than the last time
+	}
+	if utf8.RuneCountInString(in.LastMessage) < toldReply && record-before < toldRecord &&
+		(record == before || !toldThroughTool(in.Transcript, before)) {
+		return false, false
+	}
+	return asked.Add(session, record, c.Now()), again
 }
 
-// hookToldReason is the question.
-func hookToldReason() string {
-	return "One question, once in a session. Look back at what you told the person, in your messages and on pages you wrote for them. " +
+// hookToldReason is the question, the first time or again.
+func hookToldReason(again bool) string {
+	first := "One question, once in a session. Look back at what you told the person, in your messages and on pages you wrote for them. "
+	if again {
+		first = "The question from some hours ago once more, because this session goes on. Look back at what you told the person since then, in your messages and on pages you wrote for them. "
+	}
+	return first +
 		"An idea, a recommendation or a problem that nobody has carried out is lost if they do not answer, also when writing it down was the whole job.\n" +
 		"Look only at what you said already and search for nothing new. How you worked, what you did not test and what is missing on this machine do not count. That there is nothing is a normal answer.\n" +
 		"Note what is not noted yet, one item for what one change would settle: " + brand.Cmd("add", "TITLE", "--why", "REASON") + ", then " +

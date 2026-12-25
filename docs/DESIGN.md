@@ -1253,7 +1253,7 @@ waits in the buffer, and `rule`, `procedure` and `plan` are placed by the agent.
   these keys refuses a file that has them, so everybody in the repository updates first.
 - **`[buffer]`** has `age_limit` (3 days), past which an unsorted item is flagged, and
   `ask_after` (1), the number of new items after which a session is asked. `ask_told = true` lets
-  the hook also ask, once in a session, what it told the person and did not note ("What was only
+  the hook also ask, once in a session and again every four hours, what it told the person and did not note ("What was only
   told", below). The preset says so, a file without the line does not, and a tq from before the
   key refuses a file that has it.
 - **`[weight]`** has `details`, which says what becomes of a small detail ("The three weights",
@@ -1886,7 +1886,8 @@ All three start with the JSON on stdin as in section 9 and exit 0 always.
   then not asked about, and the brief lists it. A question is named once too, to be put to the person. The hook says
   nothing when `stop_hook_active` is true, when there is no buffer, and off the loop. It gives
   itself 4 s.
-  With `ask_told` it also asks once in a session what was only told, in the same answer.
+  With `ask_told` it also asks what was only told, once in a session and again after four hours, in
+  the same answer.
 - **`session-end`** writes the record of the session where a buffer exists, beside releasing
   the claims. It asks nothing: a closing session can no longer act.
 
@@ -1917,8 +1918,10 @@ for it.
   record is looked through for a text of 200 characters that went out through such a tool
   (`mcp__…` with send, post, reply, message or comment in its name). That is Claude Code's format;
   a record in another one holds none, so there a short session of that kind is not asked.
-- **Once.** `asked.log` beside the store has a line with the time and the id of each session that
-  was asked, for 60 days. It is on this machine also where the buffer is on a server. When it
+- **Again after four hours,** counted from the last question, in a session that goes on. Only what
+  came since then counts: the last message, or as much more in the record, or a new reply in it.
+- **`asked.log`** beside the store has a line for each question, with the time, the size of the
+  record and the id of the session, for 60 days. It is on this machine also where the buffer is on a server. When it
   cannot be written nobody is asked, because the question would come after every turn.
 - **Only in the session's own project,** and not in repositories below its directory: a session
   above several would get it once for each.

@@ -367,7 +367,7 @@ func hookStopRun(ctx context.Context, c *Context, cfg, below *project.Config, ha
 // hookAsk works out what a session is to be asked at the end of a turn. Where it noted
 // leftovers it has not been asked about, it marks them as asked and gives the reason to go on,
 // once. Once in a session it also asks what the session told the person and did not note
-// (hook_told.go). It asks about nothing twice, and never when the session is already going on at
+// (hook_told.go), and again after some hours. It asks about no item twice, and never when the session is already going on at
 // a stop hook's word. told is false for a project that lies below the session's directory: a
 // session above several would get the question once for each.
 func hookAsk(ctx context.Context, c *Context, cfg *project.Config, harness string, in hookInput, told bool) (hookStopResult, error) {
@@ -407,11 +407,13 @@ func hookAsk(ctx context.Context, c *Context, cfg *project.Config, harness strin
 			res.Asked, res.Ask, res.Reason = true, found, hookStopReason(l.Rules, found)
 		}
 	}
-	if told && hookToldDue(c, cfg, l.Rules, session, in) {
-		if res.Asked {
-			res.Reason += "\n\n"
+	if told {
+		if due, again := hookToldDue(c, cfg, l.Rules, session, in); due {
+			if res.Asked {
+				res.Reason += "\n\n"
+			}
+			res.Asked, res.Told, res.Reason = true, true, res.Reason+hookToldReason(again)
 		}
-		res.Asked, res.Told, res.Reason = true, true, res.Reason+hookToldReason()
 	}
 	return res, nil
 }

@@ -11,40 +11,49 @@ import (
 func TestAskedRemembersASession(t *testing.T) {
 	now := time.Date(2026, 12, 25, 9, 0, 0, 0, time.UTC)
 	a := Asked{File: filepath.Join(t.TempDir(), "store", "asked.log")}
-	if a.Has("one") {
-		t.Error("nobody was asked yet")
+	check := func(session string, want time.Time, size int64) {
+		t.Helper()
+		if at, n, ok := a.Last(session); !ok || !at.Equal(want) || n != size {
+			t.Errorf("Last(%q) = %v, %d, %v; want %v, %d", session, at, n, ok, want, size)
+		}
 	}
-	if !a.Add("one", now) || !a.Has("one") {
-		t.Error("the session is not remembered")
+	check("one", time.Time{}, 0)
+	if !a.Add("one", 700, now) || !a.Add("two", 5, now.Add(time.Hour)) {
+		t.Fatal("a session is not noted")
 	}
-	if a.Has("on") || a.Has("one more") || a.Has("") {
-		t.Error("another session counts as asked")
+	check("one", now, 700)
+	for _, other := range []string{"on", "one more", "", "700 one"} {
+		check(other, time.Time{}, 0)
 	}
+	// The last time counts.
+	a.Add("one", 900, now.Add(5*time.Hour))
+	check("one", now.Add(5*time.Hour), 900)
 
-	// Without a place to remember it, nobody is asked.
-	if none := (Asked{}); !none.Has("one") || none.Add("one", now) {
-		t.Error("without a file a session would be asked at every turn")
-	}
-	// Nor where the file cannot be written or read.
-	if bad := (Asked{File: t.TempDir()}); bad.Add("one", now) || !bad.Has("one") {
-		t.Error("with a file that cannot be used a session would be asked at every turn")
+	// Without a place to remember it, or with one that cannot be used, nobody is asked.
+	for _, bad := range []Asked{{}, {File: t.TempDir()}} {
+		if _, _, ok := bad.Last("one"); ok || bad.Add("one", 1, now) {
+			t.Errorf("with %q a session would be asked at every turn", bad.File)
+		}
 	}
 }
 
 func TestAskedForgetsOldSessions(t *testing.T) {
 	now := time.Date(2026, 12, 25, 9, 0, 0, 0, time.UTC)
 	a := Asked{File: filepath.Join(t.TempDir(), "asked.log")}
-	old := now.Add(-askedKeep-time.Hour).Format(time.RFC3339) + " " + strings.Repeat("o", 40) + "\n"
-	young := now.Add(-time.Hour).Format(time.RFC3339) + " young\n"
+	name := strings.Repeat("o", 40)
+	old := now.Add(-askedKeep-time.Hour).Format(time.RFC3339) + " 1 " + name + "\n"
+	young := now.Add(-time.Hour).Format(time.RFC3339) + " 1 young\n"
 	if err := os.WriteFile(a.File, []byte(strings.Repeat(old, askedLarge/len(old)+1)+young), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	a.Add("new", now)
-	if a.Has(strings.Repeat("o", 40)) || !a.Has("young") || !a.Has("new") {
-		t.Error("old sessions stay, or young ones go")
+	a.Add("new", 1, now)
+	for session, kept := range map[string]bool{name: false, "young": true, "new": true} {
+		if at, _, ok := a.Last(session); !ok || at.IsZero() == kept {
+			t.Errorf("%s: kept %v, want %v", session, !at.IsZero(), kept)
+		}
 	}
 	if info, err := os.Stat(a.File); err != nil || info.Size() > 200 {
-		t.Errorf("the file was not made smaller: %v %v", info.Size(), err)
+		t.Errorf("the file was not made smaller: %v", err)
 	}
 }
 
