@@ -343,3 +343,15 @@ func TestCleanName(t *testing.T) {
 		}
 	}
 }
+
+// A sign-in or a key taken back that was confirmed has to outlast a power failure.
+func TestAConfirmedWriteIsOnTheDisk(t *testing.T) {
+	a, _, _ := open(t)
+	var level int
+	if err := a.db.Peek(t.Context(), `PRAGMA synchronous`).Scan(&level); err != nil || level != 2 {
+		t.Errorf("synchronous is %d, want 2 (FULL): %v", level, err)
+	}
+	if file.Copies < 1 {
+		t.Error("no copy is made before the format changes")
+	}
+}
