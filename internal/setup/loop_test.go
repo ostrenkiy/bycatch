@@ -352,7 +352,7 @@ func TestInstallLoop(t *testing.T) {
 	if stop := dig(t, decode(t, readFile(t, dir, claudeSettingsPath)), "hooks", "Stop", 0, "hooks", 0, "timeout"); stop != float64(10) {
 		t.Errorf("the stop hook's timeout is %v", stop)
 	}
-	if tools := dig(t, decode(t, readFile(t, dir, claudeSettingsPath)), "hooks", "PostToolUse", 0, "matcher"); tools != "Read|Edit|Write|NotebookEdit|Bash" {
+	if tools := dig(t, decode(t, readFile(t, dir, claudeSettingsPath)), "hooks", "PostToolUse", 0, "matcher"); tools != "Read|Edit|Write|NotebookEdit|Bash|PowerShell" {
 		t.Errorf("the hook on a file runs after %v", tools)
 	}
 	// Codex gets the same four. Its trust is given to each hook by its text, so the two

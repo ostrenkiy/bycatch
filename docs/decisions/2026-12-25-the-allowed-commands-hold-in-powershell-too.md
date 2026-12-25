@@ -14,5 +14,7 @@ refused `bycatch` twice in a trial. `bycatch init` and `bycatch setup` now write
   switches it on again. Tried on Windows with 2.1.358, by the list of tools a session starts with: a PowerShell
   *deny* rule does. A test keeps Bycatch from writing anything but allow rules.
 
+The hook that shows the note that fits a file runs after a PowerShell command as well, for the same reason.
+
 Not tried: a deny in the user's or in managed settings, ask rules, and other versions of Claude Code. If an allow
 rule ever switches the tool on, these rules have to go, and a hook that allows only our commands would replace them.

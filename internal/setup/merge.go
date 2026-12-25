@@ -126,7 +126,7 @@ func (h Harness) fileTools() string {
 	if h == Codex {
 		return "apply_patch"
 	}
-	return "Read|Edit|Write|NotebookEdit|Bash"
+	return "Read|Edit|Write|NotebookEdit|Bash|PowerShell"
 }
 
 // loopHooks is harnessHooks for a repository on the loop: the same two, and between
