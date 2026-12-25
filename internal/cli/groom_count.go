@@ -23,8 +23,8 @@ func groomCount(c *Context) error {
 		return usagef("--only goes with --list: the list says what it is about, and --count reads it there")
 	case c.Has("only") && len(groomOnly(c)) == 0:
 		return usagef("--only names kinds, such as task, or task,idea")
-	case c.Bool("applied") && !c.Has("count"):
-		return usagef("--applied goes with --count FILE")
+	case (c.Bool("applied") || c.Has("yes")) && !c.Has("count"):
+		return usagef("--applied and --yes go with --count FILE")
 	}
 	l, err := c.Loop()
 	if err != nil {
@@ -69,6 +69,9 @@ func groomCount(c *Context) error {
 	if err != nil {
 		return err
 	}
+	if c.Has("yes") || c.Bool("applied") && len(list.changes) > 0 {
+		return groomAnswered(c, l, list)
+	}
 	held, err := l.Held(c.Context(), list.only...)
 	if err != nil {
 		return err
@@ -93,11 +96,19 @@ func groomCount(c *Context) error {
 }
 
 // groomList is what a file of results says: the items, the kinds it is about when it is not about
-// all of them, and the text for the person where a proposal is prepared.
+// all of them, the changes that a person is asked about, and the text for the person where a
+// proposal is prepared.
 type groomList struct {
-	results  []loop.Groomed
-	only     []string
-	proposal string
+	results    []loop.Groomed
+	only       []string
+	proposal   string
+	changes    []loop.Change
+	undo, note string
+}
+
+// cleanup is the list as a person is asked about it.
+func (g groomList) cleanup() loop.Cleanup {
+	return loop.Cleanup{Only: g.only, Items: g.results, Changes: g.changes, Undo: g.undo, Note: g.note}
 }
 
 // groomOnly is what --only names: kinds, with commas between them.
@@ -112,7 +123,9 @@ func groomOnly(c *Context) []string {
 }
 
 // groomRead reads the file of results: a line of JSON for each item. Lines that start with # are
-// notes, as --list writes them. A line with nothing but `proposal` is the text for the person.
+// notes, as --list writes them. Other lines are one for each change, with its number, one with
+// `undo` and `note`, and one with what --applied kept of the answer. A line with nothing but
+// `proposal` is a text for the person in place of the changes.
 //
 // Every line has to be one of these, and no error repeats what a line says. A session can run this
 // without asking, so a file that is something else, such as a key, must not end up in the inbox.
@@ -126,28 +139,63 @@ func groomRead(c *Context, name string) (out groomList, err error) {
 		if line == "" || line[0] == '#' {
 			continue
 		}
-		var g struct {
-			loop.Groomed
-			Proposal string   `json:"proposal"`
-			Only     []string `json:"only"`
+		if !out.take(line) {
+			return groomList{}, usagef("line %d is no item: each line is JSON with place, title, result, to and why", i+1).
+				Hint(`a change is {"change":1,"title":"...","why":"...","lost":"..."}; the last line is {"undo":"...","note":"..."}`)
 		}
-		err := json.Unmarshal([]byte(line), &g)
-		if err == nil && g.Groomed == (loop.Groomed{}) {
-			switch {
-			case g.Proposal != "" && g.Only == nil && out.proposal == "":
-				out.proposal = g.Proposal
-				continue
-			case len(g.Only) > 0 && g.Proposal == "" && out.only == nil:
-				out.only = g.Only
-				continue
-			}
-		}
-		if err != nil || g.Proposal != "" || g.Only != nil || g.Place == "" || g.Title == "" {
-			return groomList{}, usagef("line %d is no item: each line is JSON with place, title, result, to and why", i+1)
-		}
-		out.results = append(out.results, g.Groomed)
+	}
+	if c.Has("prepared") && out.proposal == "" && len(out.results) > 0 {
+		return out, out.propose()
 	}
 	return out, nil
+}
+
+// take reads one line, and reports whether it is one of those that a list has.
+func (g *groomList) take(line string) bool {
+	var l struct {
+		loop.Groomed
+		Proposal string   `json:"proposal"`
+		Only     []string `json:"only"`
+		Lost     string   `json:"lost"`
+		Undo     string   `json:"undo"`
+		Note     string   `json:"note"`
+		Yes      string   `json:"yes"`
+	}
+	if json.Unmarshal([]byte(line), &l) != nil {
+		return false
+	}
+	item := l.Groomed
+	var others int
+	for _, has := range []bool{l.Proposal != "", l.Only != nil, l.Undo != "" || l.Note != "", l.Yes != "", l.Lost != "" || item != (loop.Groomed{})} {
+		if has {
+			others++
+		}
+	}
+	switch {
+	case others != 1:
+		return false
+	case l.Proposal != "":
+		ok := g.proposal == ""
+		g.proposal = l.Proposal
+		return ok
+	case l.Only != nil:
+		ok := g.only == nil && len(l.Only) > 0
+		g.only = l.Only
+		return ok
+	case l.Undo != "" || l.Note != "":
+		ok := g.undo == "" && g.note == ""
+		g.undo, g.note = l.Undo, l.Note
+		return ok
+	case l.Yes != "":
+		return true
+	case item.Place == "":
+		c := loop.Change{No: item.Change, Title: item.Title, Why: item.Why, Lost: l.Lost}
+		g.changes = append(g.changes, c)
+		return c.No != 0 && item == loop.Groomed{Title: c.Title, Why: c.Why, Change: c.No}
+	default:
+		g.results = append(g.results, item)
+		return item.Title != "" && l.Lost == ""
+	}
 }
 
 // groomProblemsMost is how many problems are printed. --json has them all.
@@ -187,7 +235,11 @@ func groomCountText(n loop.Counted, applied bool) string {
 		fmt.Fprintf(&b, "  and %d more\n", more)
 	}
 	if n.Own > 0 {
-		fmt.Fprintf(&b, "%s from places that %s did not read: only you counted these\n", plural(n.Own, "item", "items"), brand.Title)
+		but := "only you counted these"
+		if applied {
+			but = "look there yourself whether they are as they should be, before you say that it is done"
+		}
+		fmt.Fprintf(&b, "%s from places that %s did not read: %s\n", plural(n.Own, "item", "items"), brand.Title, but)
 	}
 	for _, place := range n.Unseen {
 		b.WriteString("not read: " + readPlain(place) + "\n")
@@ -197,7 +249,7 @@ func groomCountText(n loop.Counted, applied bool) string {
 
 // groomLater passes a person's "not now" on: the count starts anew without a grooming.
 func groomLater(c *Context) error {
-	for _, other := range []string{"list", "count", "applied", "limit", "check", "scheduled", "prepared", "every"} {
+	for _, other := range []string{"list", "count", "applied", "limit", "check", "scheduled", "prepared", "every", "ask", "show", "yes"} {
 		if c.Has(other) {
 			return usagef("--later goes alone: it only puts the offer off")
 		}

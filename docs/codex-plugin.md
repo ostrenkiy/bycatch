@@ -18,6 +18,10 @@ All the logic is in `bycatch`, and it serves Codex already. Fed by hand with the
 documents, `bycatch hook stop --harness codex` answers `{"decision":"block","reason":…}`, which is what
 Codex takes to go on, and it prints nothing the second time.
 
+The net beside the chat, the panel of the Claude Code plugin, has no counterpart. What OpenAI says about
+plugins names skills, apps and MCP servers, and no place to draw in; whether the Codex app shows pages that an MCP
+server brings was not tried. What the panel shows comes in the chat there, through the brief and the skill.
+
 ## What to add
 
 1. **A manifest.** `plugin.json` at the root of the plugin, with a name, a version and a
