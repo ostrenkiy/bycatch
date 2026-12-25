@@ -562,7 +562,7 @@ func hookAsk(ctx context.Context, c *Context, cfg *project.Config, harness strin
 	if in.StopHookActive {
 		return res, nil
 	}
-	if below == "" && hookToldDue(c, cfg, l.Rules, session, in) {
+	if below == "" && hookToldDue(c, cfg, l.Rules, harness, session, in, !res.Asked) {
 		res.Asked, res.Told = true, true
 	}
 	if res.Asked {

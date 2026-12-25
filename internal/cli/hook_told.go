@@ -89,8 +89,12 @@ func toldThroughTool(file string, after int64, is func(string) bool) bool {
 }
 
 // hookToldDue reports whether a session is to be asked now, for the
-// first time or again, and notes that it is asked.
-func hookToldDue(c *Context, cfg *project.Config, r *rules.Rules, session string, in hookInput) bool {
+// first time or again, and notes that it is asked. alone says that it would be the only question.
+//
+// A reply that asks about an older note is the last word of its turn then: another message would push
+// that question out of sight. The look back waits for the end of the next turn, and comes there however
+// short that reply is, since what was told stands in the one before.
+func hookToldDue(c *Context, cfg *project.Config, r *rules.Rules, harness, session string, in hookInput, alone bool) bool {
 	if !r.AskTold || cfg.DataDir == "" {
 		return false
 	}
@@ -104,8 +108,13 @@ func hookToldDue(c *Context, cfg *project.Config, r *rules.Rules, session string
 	if record < before {
 		before = 0 // another file than the last time
 	}
-	if utf8.RuneCountInString(in.LastMessage) < toldReply && record-before < toldRecord &&
+	shown, who := hookFileShown(cfg, harness, session)
+	waits := !again && shown.Waits(who)
+	if !waits && utf8.RuneCountInString(in.LastMessage) < toldReply && record-before < toldRecord &&
 		(record == before || !toldThroughTool(in.Transcript, before, toldLongEnough)) {
+		return false
+	}
+	if alone && !again && hookFileAsks(cfg, harness, session, in.LastMessage) && shown.PutOff(who) {
 		return false
 	}
 	return !onlyReadHere(in.Transcript) && asked.Add(session, record, c.Now())
