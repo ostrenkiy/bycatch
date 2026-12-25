@@ -262,7 +262,7 @@ func convDesignTable(t *testing.T) []convDesignRow {
 
 // convUnlisted are the commands that the root help leaves out, because its one screen is full. They
 // are held to the table like the others.
-var convUnlisted = []string{"lookback", "night", "login", "logout", "move"}
+var convUnlisted = []string{"homes", "lookback", "night", "login", "logout", "move"}
 
 // TestConvCommandsAreTheDesignTable compares what the binary offers with what the design
 // promises. DESIGN section 7: "Syntax: `bycatch <command> [arguments] [flags]`, flags
@@ -859,6 +859,20 @@ var convRows = []convRow{
 				return nil
 			},
 			fail: convBy(s.a, "add", "--why", "it fails about one run in ten"), class: api.CodeUsage,
+		}
+	}},
+	{"show", func(s *convStage) convPair {
+		id := loopNote(s.t, s.a, "Rotate the staging token")
+		var res map[string]map[string]any
+		return convPair{
+			ok: convBy(s.b, "show", id), into: &res,
+			seen: func() error {
+				if res["item"]["id"] != id || res["item"]["title"] != "Rotate the staging token" {
+					return fmt.Errorf("want the note %s, got %+v", id, res)
+				}
+				return nil
+			},
+			fail: convBy(s.b, "show", "B-9999"), class: api.CodeNotFound,
 		}
 	}},
 	{"groom", func(s *convStage) convPair {

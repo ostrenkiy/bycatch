@@ -45,8 +45,8 @@ type Command struct {
 // session's own loop, the views, the escape hatches. `sort` stands behind `add`, which
 // notes what it sorts.
 var commandOrder = []string{
-	"setup", "check", "init", "prime", "add", "sort",
-	"groom", "night", "lookback", "health", "digest", "serve", "login", "logout", "move", "hook", "version", "export",
+	"setup", "check", "init", "prime", "add", "sort", "show",
+	"groom", "homes", "night", "lookback", "health", "digest", "serve", "login", "logout", "move", "hook", "version", "export",
 }
 
 var registry = map[string]*Command{}

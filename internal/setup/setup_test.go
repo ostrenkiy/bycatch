@@ -115,7 +115,7 @@ const claudeSettingsAfter = `{
     ]
   },
   "permissions": {
-    "allow": ["Bash(npm run test:*)", "Read(~/.zshrc)", "Bash(bycatch sort)", "Bash(bycatch sort --help)", "Bash(bycatch sort --show *)", "Bash(bycatch sort --ask *)", "Bash(bycatch sort --done *)", "Bash(bycatch sort --drop *)", "Bash(bycatch prime *)", "Bash(bycatch add *)", "Bash(bycatch groom *)", "Bash(bycatch check *)"],
+    "allow": ["Bash(npm run test:*)", "Read(~/.zshrc)", "Bash(bycatch sort)", "Bash(bycatch sort --help)", "Bash(bycatch sort --show *)", "Bash(bycatch sort --ask *)", "Bash(bycatch sort --done *)", "Bash(bycatch sort --drop *)", "Bash(bycatch prime *)", "Bash(bycatch add *)", "Bash(bycatch show *)", "Bash(bycatch groom *)", "Bash(bycatch homes *)", "Bash(bycatch check *)"],
     "deny": ["Bash(curl *)"]
   },
   "env": { "FOO": "bar" },
@@ -191,7 +191,9 @@ const claudeSettingsNew = `{
       "Bash(bycatch sort --drop *)",
       "Bash(bycatch prime *)",
       "Bash(bycatch add *)",
+      "Bash(bycatch show *)",
       "Bash(bycatch groom *)",
+      "Bash(bycatch homes *)",
       "Bash(bycatch check *)"
     ]
   },
@@ -218,7 +220,9 @@ var allowRulesWant = []string{
 	"Bash(bycatch sort --drop *)",
 	"Bash(bycatch prime *)",
 	"Bash(bycatch add *)",
+	"Bash(bycatch show *)",
 	"Bash(bycatch groom *)",
+	"Bash(bycatch homes *)",
 	"Bash(bycatch check *)",
 }
 
@@ -231,7 +235,9 @@ const codexGuardWant = `host_executable(name="bycatch", paths=[])
 // nothing, and no other.
 const codexRulesWant = `prefix_rule(pattern=["bycatch", "prime"], decision="allow")
 prefix_rule(pattern=["bycatch", "add"], decision="allow")
+prefix_rule(pattern=["bycatch", "show"], decision="allow")
 prefix_rule(pattern=["bycatch", "groom"], decision="allow")
+prefix_rule(pattern=["bycatch", "homes"], decision="allow")
 prefix_rule(pattern=["bycatch", "check"], decision="allow")
 prefix_rule(pattern=["bycatch", "sort", "--help"], decision="allow")
 prefix_rule(pattern=["bycatch", "sort", "--show"], decision="allow")

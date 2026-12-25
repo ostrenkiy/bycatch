@@ -168,12 +168,12 @@ func pluginHooks(program string) []hookEntry {
 // unasked is for the person to say. A person who wants sessions to sort without a prompt allows
 // it in settings of their own, and init tells them how (nextAfterInstall); it writes no such
 // rule for everybody who opens the repository.
-var everydayCommands = []string{"prime", "add", "groom", "check"}
+var everydayCommands = []string{"prime", "add", "show", "groom", "homes", "check"}
 
 // removedCommands are the commands of the task tracker that this program had until December 2026.
 // Versions up to v0.6 allowed them too, and an install takes those rules out: what they name is gone.
 var removedCommands = []string{
-	"claim", "show", "note", "update", "done", "reopen", "cancel", "ask", "answer", "ready", "query",
+	"claim", "note", "update", "done", "reopen", "cancel", "ask", "answer", "ready", "query",
 }
 
 // allowRule lets Claude Code run one command without asking each time. The space before

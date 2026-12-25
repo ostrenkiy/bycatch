@@ -121,7 +121,7 @@ func leftUnavailable(err error, held int) string {
 	e := api.AsError(err)
 	line := fmt.Sprintf("%s leftovers unavailable: %s", brand.Title, cut(readPlain(e.Message), hookReasonChars))
 	if refused(err) && len(e.Hints) > 0 {
-		line += ": " + cut(readPlain(e.Hints[0]), hookReasonChars)
+		line += ": " + hookStep(e.Hints[0])
 		if held > 0 {
 			line += fmt.Sprintf(". Until then %s on this machine", plural(held, "note waits", "notes wait"))
 		}
@@ -149,7 +149,7 @@ func leftState(c *Context, cfg *project.Config) (state loop.State, on bool, err 
 func leftGroom(due loop.GroomDue) string {
 	if due.Look != "" {
 		return fmt.Sprintf("grooming: nobody has looked yet at what is in %s. Count the open tasks there with your own tools, and only count. "+
-			"With %d or more, offer the person to clean up, in one line of your reply with the number; %s says how. "+
+			"With %d or more, tell the person in one line of your reply, with the number, that they can say \"clean up\" and you suggest what can go. Do not ask it, and give it no number in a list. %s says how. "+
 			"With fewer, or when they say no, run %s. If you cannot read it, say nothing", due.Look, due.From, brand.Cmd("groom"), brand.Cmd("groom", "--later"))
 	}
 	n := plural(due.Items, "item", "items")
@@ -161,9 +161,6 @@ func leftGroom(due loop.GroomDue) string {
 	default:
 		n += " went home from this computer since " + due.Since.Format(time.DateOnly)
 	}
-	return "grooming: " + n + ". Offer it to the person in one line of your reply; " +
+	return "grooming: " + n + ". Tell the person in one line of your reply that they can say \"clean up\" and you suggest what can go; not as a question, and with no number in a list. " +
 		brand.Cmd("groom") + " says how, " + brand.Cmd("groom", "--later") + " puts it off"
 }
-
-// hookReasonChars bounds the reason on the one line a failed session-start prints.
-const hookReasonChars = 300

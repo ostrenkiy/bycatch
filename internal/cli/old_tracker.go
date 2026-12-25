@@ -21,7 +21,7 @@ import (
 var oldCommands = map[string]string{
 	"claim":  oldTake,
 	"ready":  oldTake,
-	"show":   brand.Cmd("sort", "ID") + " shows a note of the inbox. A task is read where the project keeps its tasks",
+	"show":   brand.Cmd("show", "B-12") + " shows a note of the inbox. A task is read where the project keeps its tasks",
 	"update": oldChange,
 	"done":   oldChange,
 	"reopen": oldChange,
@@ -39,8 +39,8 @@ var (
 
 // oldCommand answers a command that went with the tracker. It says what to do instead first, for an
 // agent that has to go on, and then what this project still has in the old file.
-func (a *App) oldCommand(ctx context.Context, name string) *api.Error {
-	e := api.Errorf(api.CodeUsage, "%s belonged to the old task tracker, which is gone", brand.Cmd(name)).Hint("%s", oldCommands[name])
+func (a *App) oldCommand(ctx context.Context, name string, args ...string) *api.Error {
+	e := api.Errorf(api.CodeUsage, "%s belonged to the old task tracker, which is gone", brand.Cmd(append([]string{name}, args...)...)).Hint("%s", oldCommands[name])
 	dir := a.Dir
 	if dir == "" {
 		dir, _ = os.Getwd()

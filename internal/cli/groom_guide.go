@@ -116,7 +116,8 @@ Change nothing before the person says yes, and then only what got a yes. No answ
 8. The person answers in their own words. "Yes to all but 3" is a yes to every other number.
    "Later", a doubt or a question about a number is no yes to it. "Yes, but keep the login one": set
    that item to stays in FILE. Another wish for an item goes into FILE too. If you cannot tell what
-   a number got, ask about that number alone, and go on with the others.
+   a number got, ask about that number alone, and go on with the others. "Clean up" while the
+   message waits is no yes to anything: say in a line that it waits for their numbers.
 9. {cmd} groom --count FILE --yes 1,2,4 says what may change now. Change that and nothing else.
 - Before you change an item, look at it again. If it changed since you read it, leave it and say so.
 - Edit in small steps and do not rewrite a document. Files you leave changed for the

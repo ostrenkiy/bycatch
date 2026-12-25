@@ -185,7 +185,7 @@ func TestASessionAboveItsRepositoryUsesTheSharedInbox(t *testing.T) {
 	loopNote(t, desk, "Tune the cache")
 
 	// The cloud's clone, in a folder with nothing around it.
-	above := t.TempDir()
+	above := filepath.Join(t.TempDir(), strings.Repeat("a-long-name-", 8)) // the next step is shown whole all the same
 	clone := filepath.Join(above, "shop")
 	if err := os.CopyFS(clone, os.DirFS(cloud.Dir)); err != nil {
 		t.Fatal(err)

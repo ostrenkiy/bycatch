@@ -189,6 +189,22 @@ type Reader interface {
 	Entries(ctx context.Context) ([]Entry, error)
 }
 
+// Tester is a home that can show that it works, with a note of its own that it takes out again. A
+// home that Bycatch reaches by itself should be one.
+type Tester interface {
+	// Test puts a note with this title into the home, reads it back from there and takes it out.
+	// The error, when there is one, is an *Error. With a note that was made and could not be taken
+	// out, Tested says so and there is no error, if it was read back.
+	Test(ctx context.Context, title string) (Tested, error)
+}
+
+// Tested is what became of a test note.
+type Tested struct {
+	Site string  // what was reached, by its own name: the repository on GitHub, a folder
+	At   Pointer // where the note was
+	Left string  // what is left of it, in words; empty when it is gone
+}
+
 // Told is an entry with what is written about it, for checks of what a home holds. It is also the
 // line of the list that an agent brings from a home that Bycatch cannot read.
 type Told struct {

@@ -270,11 +270,11 @@ func (a *App) route(ctx context.Context) (name string, rest []string, e *api.Err
 	case "--version":
 		first = "version"
 	}
-	if oldCommands[first] != "" {
-		return "", nil, a.oldCommand(ctx, first)
-	}
 	if registry[first] != nil {
 		return first, rest, nil
+	}
+	if oldCommands[first] != "" {
+		return "", nil, a.oldCommand(ctx, first)
 	}
 	if strings.HasPrefix(first, "-") {
 		// A flag in front of the command: say what comes first rather than guess.

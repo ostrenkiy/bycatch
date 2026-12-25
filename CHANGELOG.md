@@ -6,8 +6,8 @@ its notes from here: the section has to be there before the version is tagged.
 ## Unreleased
 
 **The old task tracker is gone.** Before Bycatch was an inbox, it was a task tracker of its own, with commands such as
-`claim`, `ready` and `done`. If your repository has the file `.bycatch.rules.toml`, you never used it, and nothing changes.
-If you did, no task is lost: your agent says once how many are left, and `bycatch export` writes all of them out, so
+`claim`, `ready` and `done`. If your repository has the file `.bycatch.rules.toml`, you have the inbox already, and nothing changes.
+If you still have tasks in the tracker, none is lost: your agent says once how many are left, and `bycatch export` writes all of them out, so
 that it can put what still matters where your tasks live now. `bycatch init` then gives the repository the inbox.
 
 - A server always shares its inboxes. `--inbox` and `--allow-query` are no longer needed, and do no harm.
@@ -44,6 +44,10 @@ up. Say no, and it does not ask again before 20 new entries. Not in Claude's clo
   inbox or your server, and each place your items go to. The first line is the answer, every problem has one next
   step, and it says what it can't see. `bycatch check --report` prints a text for a bug report with nothing private in it.
 - `bycatch setup --here --tasks HOME` gives one project another home, kept on your computer.
+- **Choose the homes in the chat, and see that each one works.** Ask your agent where your notes should go. It says in one
+  message which tools it found and what it would put where. Answer in your own words, such as "yes, but ideas to Notion".
+  Then it sends one test note to each home, reads it back, deletes it, and tells you which site it reached. Without an
+  agent, `bycatch homes` and `bycatch homes --test` do the same for files.
 - With this setup, tasks and ideas wait for your yes before they leave the computer. `--ask-first none` ends that.
 - When your agent advises to drop a note and you say "yes", the note is dropped. Its instructions could be read so that
   it filed the note instead.
@@ -62,6 +66,8 @@ up. Say no, and it does not ask again before 20 new entries. Not in Claude's clo
   keeps that one comment up to date and writes none when there is nothing. Only entries that every reader of the code
   can open are named, never what is still in your inbox. It is off until a project adds the line; run `bycatch init`
   after that, and update Bycatch on every computer first.
+- **A decision keeps the day it was made.** When a note names an earlier day, such as "decided on 22 December", your
+  agent is asked which day goes into the decision, in place of today's going in silently.
 - A server of your own can wait for your yes before it installs a new version: `bycatch-update --install --approve`,
   and then `bycatch-update --to VERSION SHA256` for exactly the download that you looked at.
 - A server that updates itself notes every update that fails in the project of `--report-to`; before, only the first note
@@ -75,7 +81,8 @@ up. Say no, and it does not ask again before 20 new entries. Not in Claude's clo
 - **The end of a turn no longer looks like an error in Claude Code.** Where the terminal showed "Stop hook reported a
   problem" and some twenty lines, you now see one line, such as `Bycatch: "Fix the login test" has no home yet`. It
   needs Claude Code 2.1.163 or later. Run `bycatch init` once in each repository to give the skill the same words.
-- An agent that you told to change nothing no longer notes anything by itself. It tells you what it would note.
+- An agent that you told to change nothing no longer notes anything by itself. It tells you what it would note. A limit on
+  the work, such as "nothing else" or "don't fix it", keeps no note back.
 - A question that the reply has put to you already is not brought up a second time.
 - **`bycatch health` no longer calls a short, clear task vague.** "Order mails end up in spam" says what is wrong, also without a
   text beside it; "Fix the thing with the footer" does not. Scores change with it, so the rules have a new name, `health-4`.
@@ -126,6 +133,7 @@ up. Say no, and it does not ask again before 20 new entries. Not in Claude's clo
 - **The last message has the answer in it.** When the end of a turn made the agent sort a note, its last message was often
   one short sentence, and the answer stood one message further up. Now it begins with the answer, in short. After "Is
   Bycatch working?" there is no question at all.
+- `bycatch show B-1 B-2` shows notes in full, as `bycatch sort` does. An agent can use it without asking you.
 - **An answer finds the session that asked.** With one inbox on a server, answer a question on any computer. The
   session that asked it hears your answer at the end of its next turn. Before, only the next session did.
 

@@ -5,7 +5,6 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/ostrenkiy/bycatch/internal/advise"
 	"github.com/ostrenkiy/bycatch/internal/api"
 	"github.com/ostrenkiy/bycatch/internal/brand"
 	"github.com/ostrenkiy/bycatch/internal/project"
@@ -195,8 +194,10 @@ func setupHereText(c *Context, cfg *project.Config, personal bool, res setupHere
 	}
 	b.WriteString(loopIndent(t.String(), "  "))
 	if len(res.Undecided) > 0 {
-		report := advise.Look(cfg.Root, project.GitRemotes(cfg.Root), res.Undecided)
-		b.WriteString("\n" + initReportText(report))
+		b.WriteString("\n" + brand.Cmd("homes") + " says what would suit them, with reasons.\n")
+	}
+	if len(res.Homes) > 0 {
+		b.WriteString("\n" + brand.Cmd("homes", "--test") + " tries each with a test note.\n")
 	}
 	switch {
 	case !personal:

@@ -348,7 +348,7 @@ func TestCodexRule(t *testing.T) {
 // routinely, and no others. Both harnesses get exactly that list, and it is the list the
 // design gives.
 func TestEverydayCommands(t *testing.T) {
-	want := []string{"prime", "add", "groom", "check"}
+	want := []string{"prime", "add", "show", "groom", "homes", "check"}
 	if !reflect.DeepEqual(everydayCommands, want) {
 		t.Fatalf("everyday commands %v, want %v", everydayCommands, want)
 	}
@@ -454,7 +454,7 @@ func TestEverydayCommands(t *testing.T) {
 			t.Errorf("%s names `%s`, which is not pre-allowed", mention.Source, mention.Line)
 		}
 	}
-	if want := "\nallowed-tools: Bash(bycatch setup), Bash(bycatch setup --tasks *), Bash(bycatch setup --decisions *)\n"; !strings.Contains(SetupSkillText(), want) {
+	if want := "\nallowed-tools: Bash(bycatch setup), Bash(bycatch setup --tasks *), Bash(bycatch setup --decisions *), Bash(bycatch homes *)\n"; !strings.Contains(SetupSkillText(), want) {
 		t.Errorf("the plugin's setup skill does not allow what it runs: %s", want)
 	}
 	if asks == 0 {

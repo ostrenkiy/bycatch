@@ -104,7 +104,7 @@ func hookFileRun(ctx context.Context, c *Context, harness string, in hookInput) 
 		if !shown.Claim(who, cfg.Project, it.Ref, c.Now()) {
 			return
 		}
-		text := hookFileText(it, fit, age(it.NotedAt, c.Now()))
+		text := hookFileText(it, fit, age(c.Now(), it.NotedAt))
 		if below {
 			text = belowWhere(cfg) + text
 		}

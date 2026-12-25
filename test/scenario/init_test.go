@@ -329,9 +329,9 @@ func initSorted(lists ...[]string) []string {
 }
 
 // initEveryday are the commands DESIGN section 9 lets run without a prompt: "Commands:
-// `prime`, `add`, `groom`, `check`." initSort are the forms of `sort` that send nothing.
+// `prime`, `add`, `show`, `groom`, `homes`, `check`." initSort are the forms of `sort` that send nothing.
 var (
-	initEveryday = []string{"prime", "add", "groom", "check"}
+	initEveryday = []string{"prime", "add", "show", "groom", "homes", "check"}
 	initSort     = []string{"sort --help", "sort --show", "sort --ask", "sort --done", "sort --drop"}
 )
 
@@ -954,7 +954,7 @@ func TestInitPreAllowsTheEverydayCommandsOnly(t *testing.T) {
 	helper := bintest.NewWorld(t, bintest.Local).Actor("ana", "person", "ana-terminal")
 	commands := convCommands(t, helper)
 	for _, name := range initEveryday {
-		if !slices.Contains(commands, name) {
+		if !slices.Contains(convUnlisted, name) && !slices.Contains(commands, name) {
 			t.Fatalf("DESIGN section 9 pre-allows %q, and the root help lists no such command", name)
 		}
 	}

@@ -7,7 +7,7 @@ report a hole, see [SECURITY.md](../SECURITY.md).
 
 Without allow entries every `bycatch` call in Claude Code asks for permission, and under Codex it fails, because the
 default Codex sandbox can neither write the inbox in the user data directory nor reach a server on localhost. So
-`init` allows the everyday commands one by one, for both: `prime`, `add`, `groom`, `check`, and of `sort` the forms that
+`init` allows the everyday commands one by one, for both: `prime`, `add`, `show`, `groom`, `homes`, `check`, and of `sort` the forms that
 send nothing (the list, `--show`, `--ask`, `--done`, `--drop`). `sort --send` keeps asking, because it can put a note
 where others read it. So do `init`, `serve`, `digest`, `export` and the rest.
 
@@ -93,8 +93,8 @@ its text where the sort may turn out wrong.
 
 Up to v0.6 Bycatch had a task tracker of its own ([why it is gone](decisions/2026-12-25-the-old-task-tracker-is-removed.md)).
 Its file, `bycatch.db` or `tq.db` in the same directory, stays where it is. While something open is left in it, the
-brief of a session says so. `bycatch export` in the repository writes all of it out as one JSON document: tasks with
-their criteria, links and notes, questions, lessons and the event log. Your agent can then put what still matters
+brief of a session says so. `bycatch export` in the repository writes all of it out as Markdown, or as JSON with `--json`: open
+tasks first, then questions, lessons and closed tasks. Your agent can then put what still matters
 where your tasks live now. After an export nothing more is said.
 
 ## Take it out
