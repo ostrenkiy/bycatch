@@ -160,7 +160,9 @@ func TestAskIsHeldBack(t *testing.T) {
 func TestPreparedLeavesTheMessage(t *testing.T) {
 	x := askedShop(t)
 	healthWrite(t, x, "bad.jsonl", askedList+strings.Replace(askedChanges, `"lost":"the idea of C"`, `"lost":""`, 1))
-	sortFails(t, x, api.ExitUsage, "not ready", "groom", "--prepared", "bad.jsonl")
+	if r := x.run("groom", "--prepared", "bad.jsonl"); r.Code != api.ExitFindings || !strings.Contains(r.Stdout, "`lost` is missing") {
+		t.Errorf("a change without its loss: exit %d\n%s", r.Code, r.Stdout)
+	}
 	healthWrite(t, x, "same.jsonl", strings.ReplaceAll(strings.ReplaceAll(askedList, `"over"`, `"stays"`), `"changes"`, `"stays"`))
 	sortFails(t, x, api.ExitUsage, "nothing to ask", "groom", "--prepared", "same.jsonl")
 

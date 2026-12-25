@@ -1,6 +1,8 @@
 package cli
 
 import (
+	"strings"
+
 	"github.com/ostrenkiy/bycatch/internal/api"
 	"github.com/ostrenkiy/bycatch/internal/brand"
 	"github.com/ostrenkiy/bycatch/internal/project"
@@ -14,7 +16,8 @@ func setupTrust(c *Context, remove bool) error {
 		if address == "" {
 			return usagef("%s is not an address that repositories are cloned from", quote(raw)).
 				Hint("give it as git.example.org/ann/site, or as `git clone` takes it").
-				Hint("git.example.org/ann/* stands for all of one owner; a whole host cannot be trusted")
+				Hint("git.example.org/ann/* stands for all of one owner; a whole host cannot be trusted").
+				Hint("=PROJECT behind it allows that project only, by its name in %s", brand.ProjectFile())
 		}
 		addresses = append(addresses, address)
 	}
@@ -46,9 +49,19 @@ func setupTrust(c *Context, remove bool) error {
 		c.Printf("No address is trusted on this computer: each repository is asked about.\n")
 		return nil
 	}
-	c.Printf("Repositories cloned from here may use the project they name, without being asked about:\n")
-	for _, address := range list {
-		c.Printf("  %s\n", address)
+	c.Printf("Repositories cloned from here may use their project, without being asked about:\n")
+	var t table
+	open := false
+	for _, entry := range list {
+		address, name, tied := strings.Cut(entry, "=")
+		if !tied {
+			name, open = "any project they name", true
+		}
+		t.add(address, name)
+	}
+	c.Printf("%s", loopIndent(t.String(), "  "))
+	if open {
+		c.Printf("Safer is one project each, since a pull request can change the name: ADDRESS=PROJECT\n")
 	}
 	c.Printf("Take one back: %s\n", brand.Cmd("setup", "--trust", "ADDRESS", "--remove"))
 	return nil

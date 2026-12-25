@@ -23,12 +23,16 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/netip"
 	"runtime/debug"
+	"strconv"
 	"strings"
 
 	"github.com/ostrenkiy/bycatch/internal/api"
 	"github.com/ostrenkiy/bycatch/internal/brand"
+	"github.com/ostrenkiy/bycatch/internal/clock"
 	"github.com/ostrenkiy/bycatch/internal/inbox"
+	"github.com/ostrenkiy/bycatch/internal/limit"
 	"github.com/ostrenkiy/bycatch/internal/project"
 )
 
@@ -73,6 +77,8 @@ type Options struct {
 	// Accounts takes the place of the tokens, the keys and the Inbox above: every request
 	// finds the inbox of its own key there. Such a server has no tracker.
 	Accounts Accounts
+
+	Clock clock.Clock // for the limits; nil is the system's
 }
 
 // EndPath is where a computer gives its own key back.
@@ -123,6 +129,7 @@ type handler struct {
 	inbox Inbox
 
 	accounts Accounts
+	limits   *limit.Limiter // of a server with keys; nil where Accounts count for themselves
 }
 
 // NewHandler returns the HTTP handler for d, which is not used where there are Accounts.
@@ -141,6 +148,9 @@ func NewHandler(d Dispatcher, opts Options) (http.Handler, error) {
 	for _, op := range api.Ops {
 		h.ops[op] = true
 	}
+	if opts.Accounts == nil {
+		h.limits = limit.New(opts.Clock)
+	}
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("/healthz", h.healthz)
@@ -149,7 +159,7 @@ func NewHandler(d Dispatcher, opts Options) (http.Handler, error) {
 		mux.HandleFunc("POST "+EndPath, h.endKey)
 	}
 	if opts.Updates != nil {
-		mux.HandleFunc("/update", opts.Updates.handler(h.logf))
+		mux.HandleFunc("/update", opts.Updates.handler(h.logf, h.refuseKey))
 	}
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, api.Errorf(api.CodeNotFound, "nothing is served at %s", r.URL.Path).
@@ -167,7 +177,47 @@ func NewHandler(d Dispatcher, opts Options) (http.Handler, error) {
 	if opts.Loopback {
 		next = loopbackOnly(next)
 	}
-	return h.recovering(next), nil
+	return h.recovering(h.limited(next)), nil
+}
+
+// address is where a request comes from, as the limits count it. ok is false where that says
+// nothing: a program on this machine, or a proxy that does not say who calls. There one caller would
+// use up what everybody has.
+func (h *handler) address(r *http.Request) (ip netip.Addr, ok bool) {
+	ip = limit.Caller(r)
+	return ip, h.limits != nil && ip.IsValid() && !ip.IsLoopback()
+}
+
+// limited refuses an address that asks without end, before anything is read for it. Accounts count
+// for each account instead, because the cloud sessions of many people share addresses.
+func (h *handler) limited(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if ip, ok := h.address(r); ok && !h.limits.Hit(limit.Requests, limit.Network(ip)) {
+			h.tooMany(w, ip, limit.Requests, "too many requests came from this address")
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+// refuseKey answers a request without a key that opens something. Wrong ones are counted after
+// the look at the key, so somebody who shares the address and has the right one works on.
+func (h *handler) refuseKey(w http.ResponseWriter, r *http.Request, e *api.Error) {
+	if ip, ok := h.address(r); ok && !h.limits.Hit(limit.WrongKey, limit.Network(ip)) {
+		h.tooMany(w, ip, limit.WrongKey, "too many wrong keys came from this address")
+		return
+	}
+	w.Header().Set("WWW-Authenticate", "Bearer")
+	writeError(w, http.StatusUnauthorized, e)
+}
+
+func (h *handler) tooMany(w http.ResponseWriter, ip netip.Addr, r limit.Rule, what string) {
+	// Once in each window, or the log would be flooded in place of the server.
+	if h.limits.Hit(limit.Rule{Name: "said " + r.Name, Max: 1, Per: r.Per}, limit.Network(ip)) {
+		h.logf("%s, %s: refused for up to %s", what, limit.Rough(ip), r.Per)
+	}
+	w.Header().Set("Retry-After", strconv.Itoa(int(r.Per.Seconds())))
+	writeError(w, http.StatusTooManyRequests, api.Errorf(api.CodeUnavailable, "%s", what).Hint("wait ten minutes"))
 }
 
 // recovering turns a panic below it into a 500 with the usual error body, so one bad
@@ -275,8 +325,7 @@ func (h *handler) operation(w http.ResponseWriter, r *http.Request) {
 			writeError(w, StatusFor(e.Code), e)
 			return
 		}
-		w.Header().Set("WWW-Authenticate", "Bearer")
-		writeError(w, http.StatusUnauthorized, e)
+		h.refuseKey(w, r, e)
 		return
 	}
 	defer done()
