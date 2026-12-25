@@ -443,7 +443,7 @@ follows is about the stores on this machine.
 ```
 $ bycatch health
 backlog health 35 / 100
-backlog.md · backlog · 8 items, 6 open · as of 2026-12-14 · health-3
+backlog.md · backlog · 8 items, 6 open · as of 2026-12-14 · health-4
 
                     findings   open items   points lost
 likely duplicates          1      2   33%    25.0 of 25
@@ -485,7 +485,7 @@ With more than one store in one repository, `--store backlog.md`, `--store beads
 | --- | --- |
 | likely duplicates | two open items the duplicate ranker finds strongly alike, each of them to no third item. Tasks cut from one template are alike in families, not in pairs, and are left out as a series; the only two open items that carry one title are a pair whatever else they are alike to. A pair the backlog itself links (parent and child, an item and its dependency) is not a finding either. |
 | no criteria | an open item with no completion criteria. An item with an open child is not asked for its own: it is done when its children are. |
-| vague | body and criteria together have fewer than 8 words |
+| vague | title, body and criteria together have fewer than 4 different words that say something: English words such as "the", "thing" and "stuff" are not counted, and in scripts without spaces two characters count as a word |
 | untouched | open, and unchanged for 30 days or more by the store's own dates |
 | stalled | in progress, and unchanged for 14 days or more |
 | broken links | a parent that is missing, canceled, or done while the item is still open; a dependency that is missing or canceled. A dependency that is done is a dependency met. |
@@ -529,7 +529,7 @@ Rates, not counts: a large backlog does not score worse for being large. Every p
 is one kind's share of the open items, shown on its line of the output. A kind that could
 not be checked, because the store records no dates, is left out of both sums and the
 output says so. A backlog with nothing open scores 100. The weights are a judgement of
-what each mess costs the next session that picks up work; they are named `health-3` and
+what each mess costs the next session that picks up work; they are named `health-4` and
 any change to a rule, a threshold or a weight changes that name.
 
 `--json` prints everything: every finding with its ids, reason and fix, each kind's rate

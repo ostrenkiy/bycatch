@@ -210,8 +210,8 @@ func TestASessionAboveItsRepositoryUsesTheSharedInbox(t *testing.T) {
 		t.Errorf("a session that noted nothing is asked:\n%s", ask)
 	}
 	cloud.Dir = clone
-	id := loopNote(t, cloud, "Rename the helper")
-	if ask := hook("stop"); !strings.Contains(ask, "In shop, below") || !strings.Contains(ask, id) {
+	loopNote(t, cloud, "Rename the helper")
+	if ask := hook("stop"); !strings.Contains(ask, "` in shop and") || !strings.Contains(ask, "Rename the helper") {
 		t.Errorf("the end of the turn above the repository: %q", ask)
 	}
 	if ask := hook("stop"); ask != "" {

@@ -153,7 +153,7 @@ func TestLoopSkillMentions(t *testing.T) {
 		{MentionLoopSkill, n + " sort ID --answer TEXT --owner NAME", "sort", []string{"--answer", "--owner"}},
 		{MentionLoopSkill, n + " sort ID --kind KIND", "sort", []string{"--kind"}},
 		{MentionLoopSkill, n + " sort ID --placed PATH --owner NAME", "sort", []string{"--placed", "--owner"}},
-		{MentionLoopSkill, n + " sort", "sort", nil},
+		{MentionLoopSkill, n + " prime --mine", "prime", []string{"--mine"}},
 		{MentionLoopSkill, n + " prime --overview", "prime", []string{"--overview"}},
 		{MentionLoopSkill, n + " groom", "groom", nil},
 		{MentionLoopAgents, n + " add", "add", nil},

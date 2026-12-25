@@ -6,6 +6,7 @@ import (
 
 	"github.com/spf13/pflag"
 
+	"github.com/ostrenkiy/bycatch/internal/api"
 	"github.com/ostrenkiy/bycatch/internal/brand"
 	"github.com/ostrenkiy/bycatch/internal/buffer"
 	"github.com/ostrenkiy/bycatch/internal/home"
@@ -594,7 +595,6 @@ func sortListText(l *loop.Loop, s loop.State) string {
 	if len(s.Proposed) > 0 {
 		b.WriteString("prepared, waiting for a person's yes\n")
 		group(s.Proposed)
-		b.WriteString("  ask the person, by number and title, and pass their word on: " + sayYes("ID", "ID") + "\n")
 	}
 
 	unkinded := false
@@ -623,6 +623,9 @@ func sortListText(l *loop.Loop, s loop.State) string {
 		ways = append(ways, "--under PLACE makes it a line under a larger item")
 	}
 	b.WriteString(facts(append(ways, "--placed PATH --owner NAME records where you put it")...) + "\n")
+	if len(s.Waiting)+len(s.Proposed) > 0 && l.Who.Kind != api.KindPerson {
+		b.WriteString(askPerson(len(s.Proposed) > 0, len(s.Waiting) > 0))
+	}
 	return b.String()
 }
 
