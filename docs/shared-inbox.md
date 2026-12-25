@@ -321,6 +321,7 @@ about it, for a person to look at. Without that, only the log knows.
 | update now | `systemctl start bycatch-update` |
 | see what it did | `journalctl -u bycatch-update` |
 | try a version again that failed | `bycatch-update --again` |
+| install nothing before you say so | `bycatch-update --install --approve`. It then names the version that waits and the command for your yes |
 | switch it off | `systemctl disable --now bycatch-update.timer bycatch-update.path` |
 
 The last three copies are in `/var/lib/bycatch-update/copies`, and beside them what was set aside. They hold
