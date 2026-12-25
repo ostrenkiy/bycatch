@@ -17,6 +17,9 @@ All the logic is in `bycatch`, and it serves Codex already. Fed by hand with the
 documents, `bycatch hook stop --harness codex` answers `{"decision":"block","reason":…}`, which is what
 Codex takes to go on, and it prints nothing the second time.
 
+The net beside the chat, the panel of the Claude Code plugin, has no counterpart: Codex has nothing that a
+plugin could draw in. What it shows comes in the chat there, through the brief and the skill.
+
 ## What to add
 
 1. **A manifest.** `plugin.json` at the root of the plugin, with a name, a version and a

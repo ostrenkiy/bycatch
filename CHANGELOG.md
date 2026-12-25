@@ -23,6 +23,10 @@ What else is new:
   `claude plugin install bycatch --marketplace ostrenkiy/homebrew-tap`. Then type `/bycatch:setup` in a repository.
   It needs neither Homebrew nor Scoop, and on Windows no Git Bash. The
   [guide](docs/getting-started.md#the-plugin-for-claude-code) says what it does not do.
+- **The net beside the chat.** With the plugin, Claude Code shows what your sessions caught and what waits for you, each
+  with its buttons: Yes, No, Send, Do now, Drop, and a field for your answer. `/net` opens it, `/net off` hides it. Codex
+  cannot show a panel; there the same questions come in the chat, as before.
+  [More](docs/getting-started.md#the-net-beside-the-chat)
 - **An idea that your agent only mentions no longer gets lost.** Once in a session, and again after four hours,
   Bycatch asks the agent what it told you and did not note. Such ideas then wait for your yes or no, with the
   agent's advice, "keep" or "leave out". New projects have it. For others, add `ask_told = true` under `[buffer]` in

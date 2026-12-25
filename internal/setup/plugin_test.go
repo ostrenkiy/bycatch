@@ -63,6 +63,7 @@ func TestPluginFiles(t *testing.T) {
 		".claude-plugin/marketplace.json",
 		"plugin/.claude-plugin/plugin.json",
 		"plugin/hooks/hooks.json",
+		"plugin/hooks/register.js",
 		"plugin/skills/bycatch/SKILL.md",
 		"plugin/skills/setup/SKILL.md",
 	}
@@ -106,7 +107,7 @@ func TestPluginFiles(t *testing.T) {
 	// binary directly … so nothing depends on bash being present". (Installing the
 	// plugin and the project hooks runs each hook twice, so a repository has one.)
 	hooks := decode(t, files["plugin/hooks/hooks.json"])
-	if keys := topKeys(t, files["plugin/hooks/hooks.json"]); !reflect.DeepEqual(keys, []string{"description", "hooks"}) {
+	if keys := topKeys(t, files["plugin/hooks/hooks.json"]); !reflect.DeepEqual(keys, []string{"description", "hooks", "modules"}) {
 		t.Errorf("hooks.json has top-level keys %v; a plugin hooks file needs the hooks wrapper", keys)
 	}
 	events, _ := hooks["hooks"].(map[string]any)
