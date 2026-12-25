@@ -173,6 +173,7 @@ func serveAccounts(c *Context, dataDir string) error {
 	cfg.Log = func(format string, args ...any) {
 		fmt.Fprintf(c.Stderr, "serve: "+format+"\n", args...)
 	}
+	cfg.Version = Version
 	if err := service.Run(c.Context(), cfg); err != nil {
 		return api.AsError(err)
 	}

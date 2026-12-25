@@ -24,7 +24,8 @@ internal/client   Client interface; Local (in-process core) and HTTP implementat
 internal/server   `bycatch serve`: bearer auth, routing to Hub.Dispatch
 internal/limit    how often an address or an account may ask, for both servers; nothing is kept on the disk
 internal/account  who may use a server with several people: accounts, invitations, keys, one SQLite file;
-                  web below it is the sign-in and the account page
+                  web below it is the sign-in, the account page, and OAuth for chat apps
+internal/connector  the three tools of a chat app over MCP, at /mcp of that server (section 8)
 internal/service  `bycatch serve --accounts`: a space of inboxes for each account, its limits, the trial of an update
 internal/project  .bycatch.toml discovery, configuration and environment, data directory, identity,
                   the record of attached repositories
@@ -64,7 +65,7 @@ Dependency rules (tests enforce each):
   `health`, `account`, `buffer`, `rules`, `loop`, `picture`, `advise`, `homes`, `home` and
   `home/markdown` imports `net`, `net/http` or `os/exec`, and `net/http` is in none of their
   import closures. The SQLite driver links `net` and `os/exec` into `store` (and so into what
-  uses it) through its C runtime; that is the driver's own code. Only `server`, `service`, `account/web`, `limit`, `client` (HTTP)
+  uses it) through its C runtime; that is the driver's own code. Only `server`, `service`, `account/web`, `connector`, `limit`, `client` (HTTP)
   and the digest push in `cli` touch the network. One package of the binary starts a process,
   `home/run`, and only `cli` imports it: it opens the browser when a person signs in to a
   server, and `check` asks another installed copy of Bycatch for its version. No adapter gets a
@@ -729,7 +730,7 @@ also accepted before it. Every command takes `--json` and `--help`. List command
 | `init` | `[--project NAME] [--only claude\|codex\|project] [--no-allow] [--join] [--loop] [--tracker] [--home KIND=HOME]… [--tasks HOME] [--decisions HOME] [--ask-first KINDS] [--remove]` |
 | `prime` | `[--limit N] [--max-tokens N] [--overview [--from -]] [--mine [--told]] [--caught [--since DURATION]]` |
 | `add` | `TITLE [--why TEXT] [--done-when TEXT]… [--priority 0-3] [--parent T] [--blocks T]… [--blocked-by T]… [--label L]… [--path P]… [--keyword K]… [--for PERSON] [--while T] [--new] [--dup-of T] [--related T]… [--kind K] [--noticed DAY [--session ID]]` |
-| `sort` | `[B] [--show \| --done \| --drop \| --send \| --under PLACE \| --placed PATH [--detail] \| --answer TEXT \| --undo] [--dropped] [--kind K] [--owner NAME] [--to DOC] [--part-of PLACE] [--done-when TEXT] [--date DAY]` |
+| `sort` | `[B...] [--show \| --done \| --drop \| --send \| --under PLACE \| --placed PATH [--detail] \| --answer TEXT \| --undo] [--dropped] [--kind K] [--owner NAME] [--to DOC] [--part-of PLACE] [--done-when TEXT] [--date DAY]` |
 | `claim` | `T \| --next [--label L]… [--ttl DURATION] [--self-check] [--max-tokens N]` |
 | `show` | `ID [--max-tokens N] [--notes N\|all]` |
 | `note` | `[T] TEXT [--progress \| --handoff \| --decision \| --problem \| --lesson decision\|gotcha\|howto] [--keyword K]… [--label L]… [--path P]… [--supersedes L]` |
@@ -967,6 +968,11 @@ an error is reported as not coming from a Bycatch server. An unreachable server 
   of its space, `DATA/SPACE/PROJECT/buffer.db`, so a request has no way to name another space. The tracker's
   operations are `refused`. The pages for people are at a second address, which takes the cookie of a browser and no
   key; the first takes keys and no cookie. A space that nobody used for five minutes is closed.
+- **A chat app reaches the same inboxes at `/mcp`** of the first address, with a token that opens nothing else.
+  `connector` speaks MCP, in JSON and without state, and has three tools: `show_net`, `note_idea` and `answer_note`. It goes
+  through the buffer contract, so limits and names of keys hold ("the app Claude"). A note's id there holds a fingerprint of
+  what was shown, and an answer to an older text is a `conflict`. The app signs in at the second address
+  ([why so](decisions/2026-12-25-an-app-gets-three-things-and-a-yes-to-what-was-shown.md)).
 - Identity in `meta` is self-declared, as in local mode. In the inbox the server writes the name of the key
   on each note and on each answer (`by`, `answer_by`), whatever the sender says, and `bycatch sort ID` shows
   it. The tracker's events carry only what the sender says. The server keeps no record of attached
@@ -1356,7 +1362,7 @@ waits in the buffer, and `rule`, `procedure` and `plan` are placed by the agent.
 | `home` | What `bycatch sort --send` does |
 | --- | --- |
 | `markdown` | makes a file for the entry in the folder `path` (`docs/decisions/`), or adds the entry to the file `path`; without a `path`, to the doc or folder named with `--to` |
-| `agent` | prints where the item goes (`place`, in words) and all that belongs in it, what to do when a call fails or its answer is lost, and the `--placed` command that records the address. The item stays in the buffer until then. A list of the buffer and a look at one item name this command first, because an agent that makes the entry before it has asked leaves things out (issue 82). The `--placed` command shows the owner and the done-when once more, because it is taken as the pattern for the next item (issue 149) |
+| `agent` | prints where the item goes (`place`, in words) and all that belongs in it, what to do when a call fails or its answer is lost, and the `--placed` command that records the address. The item stays in the buffer until then. A list of the buffer and a look at one item name this command first, because an agent that makes the entry before it has asked leaves things out (issue 82). The `--placed` command shows the owner and the done-when once more, because it is taken as the pattern for the next item (issue 149). For tasks, ideas, decisions and facts it also says how the entry looks: how an idea is marked, that the owner stands in the text and nobody is assigned, and the one line to add to an entry for the same work, whose text stays (issue 150). The words of `place` win over this |
 | `github-issues` | the same as `agent`, with "GitHub Issues of this repository" as its place. `init` writes it no more; files that have it stay as they are ("A repository that sent to GitHub by itself", below) |
 | `buffer` | keeps it in the buffer until a person answers |
 | `undecided` | keeps it in the buffer, which is no failed send, and prints what to ask the person and the command that records the answer |
@@ -2006,7 +2012,7 @@ shows that item. One flag says how the item leaves:
 | `--send` | sends it to the home of its kind; takes `--kind`, `--owner`, `--done-when`, `--to`, `--part-of`, `--date` |
 | `--under PLACE` | makes it a detail of a larger item; takes `--date` |
 | `--placed ADDRESS --detail` | records where the agent wrote the line of a detail |
-| `--placed PATH` | records where the agent put it, whatever its kind but a question; takes `--kind`, `--owner`, `--done-when`, `--part-of`, `--date`; the owner is needed, and a done-when where the kind needs one; a path that looks like a file of the repository has to exist, and the bare number of an entry (`BYC-3`, `#12`) is refused with the request for its web address. For a kind of `agent` and an address of the web, an owner or a done-when that is first said here is named again: the entry was made without it |
+| `--placed PATH` | records where the agent put it, whatever its kind but a question; takes `--kind`, `--owner`, `--done-when`, `--part-of`, `--date`; the owner is needed, and a done-when where the kind needs one; a path that looks like a file of the repository has to exist, and the bare number of an entry (`BYC-3`, `#12`) is refused with the request for its web address. For a task, an idea, a decision or a fact of `agent`, an agent whose session has not read what `--send` prints gets that first, and nothing is recorded until it repeats the call (issue 150). A person who first says an owner or a done-when here is told that the entry may lack it |
 | `--answer TEXT` | a person's answer to a question; an agent adds `--owner NAME`. The item is a leftover again, with the answer on it and no kind, and is asked about once more |
 | `--ask` | prepares it like `--send` and leaves it to a person ("A person's yes", below); takes the same flags |
 | `--yes`, `--no` | a person's word on one or several prepared items; an agent adds `--by NAME` |

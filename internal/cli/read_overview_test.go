@@ -135,6 +135,10 @@ func TestSortSaysHowToSetATypeOnGitHub(t *testing.T) {
 	x := healthOnLoop(t)
 	healthWrite(t, x, brand.RulesFile(), "[kinds.idea]\nhome = \"github-issues\"\ntype = \"Idea\"\n[kinds.question]\nhome = \"buffer\"\n")
 	sortOK(t, x, "add", "A dark theme", "--why", "Two users asked.", "--kind", "idea")
-	overviewSays(t, sortOK(t, x, "sort", "B-1", "--send", "--owner", "ana"), "with       the type \"Idea\"\n",
+	out := sortOK(t, x, "sort", "B-1", "--send", "--owner", "ana")
+	overviewSays(t, out, "with       the type \"Idea\"\n",
 		"With gh, make the issue first, then set\n  the type: gh api -X PATCH", "tell the person which and what the tool answered")
+	if strings.Contains(out, "Mark it as") {
+		t.Errorf("the type marks the idea already:\n%s", out)
+	}
 }

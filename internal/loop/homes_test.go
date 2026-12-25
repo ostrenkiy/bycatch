@@ -275,6 +275,9 @@ func TestPlacedAsksForTheAddress(t *testing.T) {
 	w.choose(rules.Choice{Kind: "task", Home: rules.HomeAgent, Value: "Plankton"})
 	it := w.note(w.agent(), "Fix the login", "task")
 	args := SendArgs{Owner: "ana", DoneWhen: "50 runs pass"}
+	if _, err := w.agent().Send(ctx, it.ID, args); err != nil {
+		t.Fatal(err)
+	}
 	for _, where := range []string{"BYC-3", "byc-3", "12", "#12", "acme/shop#12"} {
 		_, err := w.agent().Placed(ctx, it.ID, where, args)
 		fails(t, err, api.CodeUsage, where+" is the number of an entry and not its address, so "+it.Ref+" stays in the buffer", "give the web address of the entry")

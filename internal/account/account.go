@@ -66,7 +66,7 @@ const (
 const (
 	KindComputer = "computer"
 	KindCloud    = "cloud"
-	KindApp      = "app" // nothing makes one yet: issue 134
+	KindApp      = "app" // app.go
 )
 
 // Accounts is the open database. It is safe for concurrent use.
@@ -244,12 +244,14 @@ func (a *Accounts) SignIn(ctx context.Context, who Identity) (acc Account, brows
 
 // sweep removes what has run out.
 func sweep(ctx context.Context, tx store.Tx, now int64) error {
-	for _, table := range []string{"invitations", "browsers", "codes"} {
+	for _, table := range []string{"invitations", "browsers", "codes", "tokens"} {
 		if _, err := tx.ExecContext(ctx, `DELETE FROM `+table+` WHERE expires_at <= ?`, now); err != nil {
 			return err
 		}
 	}
-	return nil
+	// An app that did not come back for so long has to ask the person again.
+	_, err := tx.ExecContext(ctx, `DELETE FROM keys WHERE kind = ? AND NOT EXISTS (SELECT 1 FROM tokens t WHERE t.key = keys.id)`, KindApp)
+	return err
 }
 
 func readAccount(ctx context.Context, q store.Queryer, id string) (Account, error) {
@@ -277,6 +279,16 @@ func (a *Accounts) Browser(ctx context.Context, browser string) (Account, error)
 		acc, err = readAccount(ctx, q, id)
 		return err
 	})
+	return acc, err
+}
+
+// Account returns an account by its id.
+func (a *Accounts) Account(ctx context.Context, id string) (Account, error) {
+	var acc Account
+	err := a.db.Read(ctx, func(q store.Queryer) (err error) { acc, err = readAccount(ctx, q, id); return err })
+	if errors.Is(err, sql.ErrNoRows) {
+		return Account{}, api.Errorf(api.CodeUnauthorized, "this account is deleted")
+	}
 	return acc, err
 }
 
@@ -331,7 +343,7 @@ func (a *Accounts) AddKey(ctx context.Context, account, kind, name string) (Key,
 	var k Key
 	var key string
 	err := a.db.Write(ctx, func(tx store.Tx) (err error) {
-		k, key, err = a.addKey(ctx, tx, account, kind, name)
+		k, key, err = a.addKey(ctx, tx, account, kind, name, "")
 		return err
 	})
 	if err != nil {
@@ -340,7 +352,9 @@ func (a *Accounts) AddKey(ctx context.Context, account, kind, name string) (Key,
 	return k, key, nil
 }
 
-func (a *Accounts) addKey(ctx context.Context, tx store.Tx, account, kind, name string) (Key, string, error) {
+// addKey makes a key. That of an app, which client names, opens nothing by itself: app.go gives it
+// tokens.
+func (a *Accounts) addKey(ctx context.Context, tx store.Tx, account, kind, name, client string) (Key, string, error) {
 	if name = CleanName(name); name == "" {
 		return Key{}, "", api.Errorf(api.CodeUsage, "the key needs a name, so that you can tell it from the others")
 	}
@@ -361,25 +375,34 @@ func (a *Accounts) addKey(ctx context.Context, tx store.Tx, account, kind, name 
 	}
 	now := a.now()
 	k := Key{ID: newID(), Account: account, Space: space, Kind: kind, Name: name, Created: time.Unix(now, 0).UTC()}
-	key := KeyPrefix + secret()
-	_, err = tx.ExecContext(ctx, `INSERT INTO keys (id, sum, account, space, kind, name, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-		k.ID, sum(key), account, space, kind, name, now)
+	var key string
+	var opens []byte
+	if kind != KindApp {
+		key = KeyPrefix + secret()
+		opens = sum(key)
+	}
+	_, err = tx.ExecContext(ctx, `INSERT INTO keys (id, sum, account, space, kind, client, name, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+		k.ID, opens, account, space, kind, client, name, now)
 	return k, key, err
 }
 
 // Key returns what a key opens. It is looked up each time, so a key that was taken back stops
 // with the next request.
 func (a *Accounts) Key(ctx context.Context, key string) (Key, error) {
+	return a.key(ctx, api.Errorf(api.CodeUnauthorized, "this key does not open anything here").
+		Hint("it may have been taken back: connect this computer again"), `k.sum = ?`, sum(key))
+}
+
+func (a *Accounts) key(ctx context.Context, none *api.Error, where string, args ...any) (Key, error) {
 	var k Key
 	var used sql.NullInt64
 	err := a.db.Read(ctx, func(q store.Queryer) error {
 		var created int64
 		err := q.QueryRowContext(ctx, `SELECT k.id, k.account, k.space, k.kind, k.name, k.created_at, k.used_at
-			FROM keys k JOIN accounts a ON a.id = k.account WHERE k.sum = ? AND a.closing_at IS NULL`, sum(key)).
+			FROM keys k JOIN accounts a ON a.id = k.account WHERE a.closing_at IS NULL AND `+where, args...).
 			Scan(&k.ID, &k.Account, &k.Space, &k.Kind, &k.Name, &created, &used)
 		if errors.Is(err, sql.ErrNoRows) {
-			return api.Errorf(api.CodeUnauthorized, "this key does not open anything here").
-				Hint("it may have been taken back: connect this computer again")
+			return none
 		}
 		k.Created = time.Unix(created, 0).UTC()
 		return err
@@ -445,8 +468,12 @@ func ValidChallenge(s string) bool { return challengeForm.MatchString(s) }
 // AddCode records a person's yes to one computer and returns the code that fetches the key. The
 // browser hands it to the program that asked, and the challenge makes it useless for any other.
 func (a *Accounts) AddCode(ctx context.Context, account, name, challenge string) (string, error) {
+	return a.addCode(ctx, account, name, challenge, App{})
+}
+
+func (a *Accounts) addCode(ctx context.Context, account, name, challenge string, app App) (string, error) {
 	if name = CleanName(name); name == "" || !ValidChallenge(challenge) {
-		return "", api.Errorf(api.CodeUsage, "the request to connect a computer is not complete").Hint("start again on that computer")
+		return "", api.Errorf(api.CodeUsage, "the request to connect is not complete").Hint("start again where you began")
 	}
 	code := secret()
 	now := a.now()
@@ -458,8 +485,8 @@ func (a *Accounts) AddCode(ctx context.Context, account, name, challenge string)
 			(SELECT sum FROM codes WHERE account = ? ORDER BY rowid DESC LIMIT -1 OFFSET ?)`, account, maxCodes-1); err != nil {
 			return err
 		}
-		_, err := tx.ExecContext(ctx, `INSERT INTO codes (sum, account, name, challenge, expires_at) VALUES (?, ?, ?, ?, ?)`,
-			sum(code), account, name, challenge, now+int64(CodeLasts/time.Second))
+		_, err := tx.ExecContext(ctx, `INSERT INTO codes (sum, account, name, challenge, client, redirect, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+			sum(code), account, name, challenge, app.Client, app.Redirect, now+int64(CodeLasts/time.Second))
 		return err
 	})
 	if err != nil {
@@ -471,14 +498,28 @@ func (a *Accounts) AddCode(ctx context.Context, account, name, challenge string)
 // UseCode turns a code into the key of the computer. A code works once, and a wrong verifier
 // uses it up too.
 func (a *Accounts) UseCode(ctx context.Context, code, verifier string) (Key, string, error) {
-	refused := api.Errorf(api.CodeUnauthorized, "this code does not work, or not any more").Hint("start again on that computer")
 	var k Key
 	var key string
+	err := a.useCode(ctx, code, verifier, App{}, func(tx store.Tx, account, name string) (err error) {
+		k, key, err = a.addKey(ctx, tx, account, KindComputer, name, "")
+		return err
+	})
+	if err != nil {
+		return Key{}, "", err
+	}
+	return k, key, nil
+}
+
+// useCode uses a code up, and goes on with then only if everything about it is right. app is who
+// it was made for, so that a computer cannot use the code of an app and no app that of another.
+func (a *Accounts) useCode(ctx context.Context, code, verifier string, app App, then func(tx store.Tx, account, name string) error) error {
+	refused := api.Errorf(api.CodeUnauthorized, "this code does not work, or not any more").Hint("start again where you began")
 	var no error
 	err := a.db.Write(ctx, func(tx store.Tx) error {
 		var account, name, challenge string
-		err := tx.QueryRowContext(ctx, `DELETE FROM codes WHERE sum = ? AND expires_at > ? RETURNING account, name, challenge`, sum(code), a.now()).
-			Scan(&account, &name, &challenge)
+		var made App
+		err := tx.QueryRowContext(ctx, `DELETE FROM codes WHERE sum = ? AND expires_at > ? RETURNING account, name, challenge, client, redirect`, sum(code), a.now()).
+			Scan(&account, &name, &challenge, &made.Client, &made.Redirect)
 		if errors.Is(err, sql.ErrNoRows) {
 			no = refused
 			return nil
@@ -486,20 +527,16 @@ func (a *Accounts) UseCode(ctx context.Context, code, verifier string) (Key, str
 			return err
 		}
 		got := base64.RawURLEncoding.EncodeToString(sum(verifier))
-		if !verifierForm.MatchString(verifier) || subtle.ConstantTimeCompare([]byte(got), []byte(challenge)) != 1 {
+		if made != app || !verifierForm.MatchString(verifier) || subtle.ConstantTimeCompare([]byte(got), []byte(challenge)) != 1 {
 			no = refused // and the code stays gone: this transaction is kept
 			return nil
 		}
-		k, key, err = a.addKey(ctx, tx, account, KindComputer, name)
-		return err
+		return then(tx, account, name)
 	})
 	if err == nil {
 		err = no
 	}
-	if err != nil {
-		return Key{}, "", err
-	}
-	return k, key, nil
+	return err
 }
 
 // Delete deletes an account and its space. First all its keys stop, then wipe deletes the inboxes

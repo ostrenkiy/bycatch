@@ -28,6 +28,11 @@ GitHub, nothing in your files has to change, but Claude Code or Codex may ask be
 - For Claude's cloud: name each repository with its project in the line `trust=` of the setup script, such as
   `github.com/you/site=site-300e`. A changed project file then opens no other project.
 - `/bycatch:setup` of the Claude Code plugin sets up the computer too, and asks one question.
+- `bycatch sort --show B-1 B-2 B-3` shows several notes in full at once. Agents wrote a loop for this, which Claude Code refuses.
+- **Entries that your agent makes in a tool look alike.** Bycatch now tells it how to mark an idea, where the owner
+  goes, and how to add to an entry that is there already without replacing its text. What you say about the place
+  in `.bycatch.rules.toml` still comes first. An agent that made an entry without reading this is told once, before
+  the address is recorded.
 - A server of your own can wait for your yes before it installs a new version: `bycatch-update --install --approve`,
   and then `bycatch-update --to VERSION SHA256` for exactly the download that you looked at.
 - **You settle your notes in the chat, in your own words.** Your agent now brings up at most three at a time, numbered,

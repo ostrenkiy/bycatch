@@ -18,7 +18,7 @@ matters. The steps of the task in hand stay in the session's own to-do tool.
 
 ## Sort before stopping
 
-The harness asks once, at the end of a turn, to sort the notes (`bycatch prime --mine`):
+The harness asks once (`bycatch prime --mine`; in full: `bycatch sort --show ID ID`):
 - `bycatch sort --done ID` when doing it took less than writing it up.
 - `bycatch sort ID --send --kind KIND --owner NAME` if somebody would act or decide
   differently because of it. The owner is the person who answers for it. First search the
@@ -30,7 +30,7 @@ The harness asks once, at the end of a turn, to sort the notes (`bycatch prime -
 
 Say in your reply what you dropped (`bycatch sort --dropped`). What a person decided or
 asked for, only they lower or drop. Do what an answer asks for. `bycatch sort ID --send`
-says what to put in an entry you make, `bycatch sort ID --placed PATH --owner NAME` where.
+says how to make or add to an entry, `bycatch sort ID --placed PATH --owner NAME` where.
 An item holds what its reader needs to act, and it and its change name each other. In a
 message to a person, name it by number and title: nobody knows the numbers by heart.
 

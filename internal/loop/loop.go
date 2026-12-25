@@ -248,6 +248,10 @@ type Result struct {
 	// empty but there for work in a file of the repository.
 	Link *home.Link `json:"link,omitempty"`
 
+	// Unread says that nothing was recorded yet: the agent came with an address before it had
+	// read what the entry has to say, which Handoff now tells it.
+	Unread bool `json:"unread,omitempty"`
+
 	// Check is what the entry has to say and the agent was not told before it made it: the
 	// owner and the done-when, where they were first given with the address.
 	Check []string `json:"check,omitempty"`
@@ -592,7 +596,7 @@ func (l *Loop) Send(ctx context.Context, id int64, a SendArgs) (Result, error) {
 		if _, err := l.Buffer.Reserve(ctx, id, l.ownHold(), handoffFor); err != nil {
 			return Result{}, changedSince(err)
 		}
-		return l.handoff(it, k, partOf), nil
+		return l.handoff(it, k, partOf, a.Date), nil
 	}
 	if l.Homes == nil {
 		return Result{}, api.Errorf(api.CodeInternal, "no home is set up for the kind %s", k.Name).
@@ -689,6 +693,17 @@ func (l *Loop) Placed(ctx context.Context, id int64, where string, a SendArgs) (
 	if parts := home.Missing(l.item(it, k, a.Date)); len(parts) > 0 {
 		return Result{}, missing(it, parts, "--placed PATH")
 	}
+	if l.toRead(k, where) {
+		unread, err := l.unread(ctx, id)
+		if err != nil {
+			return Result{}, err
+		}
+		if unread {
+			res := l.handoff(it, k, partOf, a.Date)
+			res.Unread = true
+			return res, nil
+		}
+	}
 	if err := l.placedFile(it, where); err != nil {
 		return Result{}, err
 	}
@@ -707,6 +722,9 @@ func pointer(where string) (string, error) {
 		return "", api.Errorf(api.CodeUsage, "--placed is empty: it says where the item went")
 	case strings.ContainsAny(where, "\r\n\t") || !utf8.ValidString(where):
 		return "", api.Errorf(api.CodeUsage, "--placed says where the item went in one line: a path or an address")
+	case strings.HasSuffix(where, "...") || strings.HasSuffix(where, "…"):
+		return "", api.Errorf(api.CodeUsage, "%s is cut short, so nobody could open it, and nothing was recorded", quote(where)).
+			Hint("give the whole address, as the tool shows it")
 	case utf8.RuneCountInString(where) > MaxPointer:
 		return "", api.Errorf(api.CodeUsage, "--placed is longer than %d characters: it is a path or an address, not the item", MaxPointer)
 	}
@@ -718,6 +736,7 @@ func pointer(where string) (string, error) {
 func gonePlaced(it buffer.Item, where string) (Result, error) {
 	if it.Outcome == buffer.Placed && it.Pointer != where {
 		return Result{}, api.Errorf(api.CodeConflict, "%s left the buffer before: %s", it.Ref, left(it)).
+			Hint("if that address is wrong, take it back and record the right one: %s", brand.Cmd("sort", it.Ref, "--undo")).
 			Hint("%s lists what is still in the buffer", brand.Cmd("sort"))
 	}
 	return gone(it, buffer.Placed)
