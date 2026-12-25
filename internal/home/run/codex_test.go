@@ -39,6 +39,9 @@ func playCodex(play string) {
 }
 
 func TestCodexHooks(t *testing.T) {
+	defer func(look func() []string) { lookInApp = look }(lookInApp)
+	lookInApp = func() []string { return nil }
+	t.Setenv("CODEX_HOME", t.TempDir())
 	dir := t.TempDir()
 	name := "codex"
 	if runtime.GOOS == "windows" {

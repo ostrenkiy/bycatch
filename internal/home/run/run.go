@@ -92,6 +92,9 @@ func CodexHooks(ctx context.Context, dir string) (json.RawMessage, error) {
 	return nil, errors.Join(errors.New("codex ended without an answer"), lines.Err(), ctx.Err())
 }
 
+// lookInApp is codexInApp, but for tests: they must not start the Codex of whoever runs them.
+var lookInApp = codexInApp
+
 // codexProgram is Codex on PATH, or else the one that its app brings and puts on no PATH. Both read the
 // same settings.
 func codexProgram() (string, error) {
@@ -99,7 +102,7 @@ func codexProgram() (string, error) {
 	if err == nil {
 		return path, nil
 	}
-	if path := firstFile(codexInApp()); path != "" {
+	if path := firstFile(lookInApp()); path != "" {
 		return path, nil
 	}
 	return "", err
