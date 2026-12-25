@@ -17,7 +17,7 @@ import (
 // because an agent that wrote the message as it liked made it long, and one that counts by itself
 // gets it wrong now and then.
 
-// What a message holds at most. All of it at the limit is about two screens of a phone.
+// What a message holds at most. All of it at the limit is two and a half screens of a phone.
 const (
 	AskChanges = 7
 	askTitle   = 50
@@ -25,9 +25,8 @@ const (
 	askLost    = 60
 	askNote    = 220
 	askUndo    = 90
-	askDoubt   = 40
-	askDoubts  = 2
-	askNames   = 30 // of the title of such an item
+	askNames   = 20 // titles of items that go
+	askName    = 30 // of each
 )
 
 // nothingLost is what `lost` says of a change that loses nothing.
@@ -38,7 +37,8 @@ type Change struct {
 	No    int    `json:"change"`
 	Title string `json:"title"`
 	Why   string `json:"why"`
-	Lost  string `json:"lost"` // what is nowhere afterwards, or "nothing"
+	Lost  string `json:"lost"`            // what is nowhere afterwards, or "nothing"
+	Proof string `json:"proof,omitempty"` // ProofCode, or nothing: then the message names what goes
 }
 
 // Cleanup is a clean-up as a person is asked about it.
@@ -94,6 +94,9 @@ func (p Cleanup) Problems(asked bool) []string {
 		fits(name+"title`", c.Title, askTitle, "what happens")
 		fits(name+"why`", c.Why, askWhy, "the reason, with an example")
 		fits(name+"lost`", c.Lost, askLost, `what is nowhere afterwards, or "`+nothingLost+`"`)
+		if c.Proof != "" && c.Proof != ProofCode {
+			say("change %d: `proof` is %q or left out", c.No, ProofCode)
+		}
 		if !asked && len(p.of(c.No)) == 0 {
 			say("change %d: no item has its number", c.No)
 		}
@@ -102,9 +105,6 @@ func (p Cleanup) Problems(asked bool) []string {
 		fits("`undo`", p.Undo, askUndo, `how a change is taken back, in a line {"undo":"..."}`)
 	}
 	fits("`note`", p.Note, askNote, "")
-	if n := len(p.doubts()); n > askDoubts {
-		say("%d items have a `doubt`, and a person is told of %d at most: let the least sure ones stay", n, askDoubts)
-	}
 	if !asked {
 		for _, g := range p.openQuestions() {
 			say("%s %q: the note asks about it, and a yes would let it go before anybody answers: let it stay, or do not ask", g.Place, flat(g.Title))
@@ -118,7 +118,6 @@ func (p Cleanup) Problems(asked bool) []string {
 		if !slices.ContainsFunc(p.Changes, func(c Change) bool { return c.No == g.Change }) {
 			say("%s%s, and `change` is not the number of a change", item, g.Result)
 		}
-		fits(item+"`doubt`", g.Doubt, askDoubt, "")
 		if g.Result == GroomChanges && strings.TrimSpace(g.Was) == "" {
 			say("%s%s, and `was` does not say what stood there, so nobody could take it back", item, g.Result)
 		}
@@ -126,14 +125,34 @@ func (p Cleanup) Problems(asked bool) []string {
 	return out
 }
 
-// doubts lists the items that may not belong to their change.
-func (p Cleanup) doubts() []Groomed {
-	var out []Groomed
+// ProofCode is the `proof` of a change whose items are all done, as the code or a merged change shows.
+const ProofCode = "code"
+
+// names picks the titles that stand under each change: what goes for another reason than the code.
+// An agent closed "Translate the app into French" with the tasks of an app that was given up, saw no
+// doubt in it, and did not say so, in four tries of six. So it is not left to the agent. Where there
+// are more than fit, every change gets as many as the others.
+func (p Cleanup) names() map[int][]string {
+	all, out := map[int][]string{}, map[int][]string{}
 	for _, c := range p.Changes {
 		for _, g := range p.of(c.No) {
-			if strings.TrimSpace(g.Doubt) != "" {
-				out = append(out, g)
+			if g.goes() && !(c.Proof == ProofCode && g.Result == GroomOver) {
+				all[c.No] = append(all[c.No], plainMark.Replace(short(flat(g.Title), askName)))
 			}
+		}
+	}
+	for left, more := askNames, true; more; {
+		more = false
+		for _, c := range p.Changes {
+			if n := len(out[c.No]); left > 0 && n < len(all[c.No]) {
+				out[c.No] = append(out[c.No], all[c.No][n])
+				left, more = left-1, true
+			}
+		}
+	}
+	for no := range all {
+		if more := len(all[no]) - len(out[no]); more > 0 {
+			out[no] = append(out[no], fmt.Sprintf("and %d more", more))
 		}
 	}
 	return out
@@ -245,9 +264,12 @@ func (p Cleanup) Message() string {
 		about = " (only " + flat(strings.Join(p.Only, ", ")) + ")"
 	}
 	fmt.Fprintf(&b, "**Clean-up%s: %s**\n\n", about, p.Size())
-	lost := false
+	lost, names := false, p.names()
 	for _, c := range p.Changes {
 		fmt.Fprintf(&b, "%d. **%s** (%s): %s", c.No, flat(c.Title), count(len(p.of(c.No))), sentence(c.Why))
+		if len(names[c.No]) > 0 {
+			b.WriteString(" Off the list: " + sentence(strings.Join(names[c.No], "; ")))
+		}
 		if !losesNothing(c.Lost) {
 			lost = true
 			b.WriteString(" Lost: " + sentence(c.Lost))
@@ -255,13 +277,6 @@ func (p Cleanup) Message() string {
 		b.WriteString("\n")
 	}
 	b.WriteString("\n")
-	if doubts := p.doubts(); len(doubts) > 0 {
-		words := make([]string, len(doubts))
-		for i, g := range doubts {
-			words[i] = fmt.Sprintf("\"%s\" in %d (%s)", plainMark.Replace(short(flat(g.Title), askNames)), g.Change, strings.TrimRight(flat(g.Doubt), "."))
-		}
-		b.WriteString("Less sure: " + strings.Join(words, "; ") + ".\n\n")
-	}
 	if p.Note != "" {
 		b.WriteString(sentence(p.Note) + "\n\n")
 	}

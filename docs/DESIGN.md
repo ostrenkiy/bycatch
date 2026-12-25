@@ -1737,8 +1737,10 @@ short and its numbers are right.
 - `--ask FILE` counts first and then prints the message: how many before and after, the changes with their size,
   reason and loss, how to take one back, how to answer. Exit 7 and no message while something is missing.
   `--show 3` lists the items behind a change, `--show all` everything.
-- An item that goes although its own text does not say why has a `doubt`, and the message names two of them
-  at most. A list whose `note` asks about an item that goes is held back: a "yes to all" would answer the question.
+- The message names the items that go, cut to 30 characters, up to 20 of them. Only a change with
+  `"proof":"code"`, whose items the code shows to be done, has their number alone. An agent does not see its own
+  doubtful cases: in four tries of six it closed one without a word, although the guide asked for them.
+- A list whose `note` asks about an item that goes is held back: a "yes to all" would answer the question.
 - `--count FILE --yes 1,2,4` turns the answer into the items that may change now; the others count as staying.
   With `--applied` it finds what was changed without a yes too. A list with changes is not taken without `--yes`.
 - **Taking back.** An item that is put right says in `was` what stood there. After the change Bycatch keeps the

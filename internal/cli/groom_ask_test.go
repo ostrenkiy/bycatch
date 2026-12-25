@@ -17,7 +17,7 @@ const askedList = `{"place":"docs/tasks.md:1","title":"A","result":"over","why":
 {"place":"docs/tasks.md:4","title":"D","result":"stays"}
 `
 
-const askedChanges = `{"change":1,"title":"Close what is built","why":"The code has it.","lost":"nothing"}
+const askedChanges = `{"change":1,"title":"Close what is built","why":"The code has it.","lost":"nothing","proof":"code"}
 {"change":2,"title":"Say B clearly","why":"Nobody understood it.","lost":"nothing"}
 {"change":3,"title":"Drop the old app","why":"It is switched off.","lost":"the idea of C"}
 {"undo":"Git has the old lines.","note":"Urgent: D."}
@@ -37,7 +37,7 @@ func askedShop(t *testing.T) *testCLI {
 func TestCleanUpInTheChat(t *testing.T) {
 	x := askedShop(t)
 	msg := sortOK(t, x, "groom", "--ask", "g.jsonl")
-	for _, want := range []string{"**Clean-up: 4 before, 2 after**\n", "1. **Close what is built** (1 item): The code has it.\n", "Lost: the idea of C.", "Nothing else should get lost.", `"yes to all but 3"`} {
+	for _, want := range []string{"**Clean-up: 4 before, 2 after**\n", "1. **Close what is built** (1 item): The code has it.\n", "It is switched off. Off the list: C.", "Lost: the idea of C.", "Nothing else should get lost.", `"yes to all but 3"`} {
 		if !strings.Contains(msg, want) {
 			t.Errorf("the message lacks %q:\n%s", want, msg)
 		}
@@ -105,6 +105,14 @@ func TestAskReadsUTF16(t *testing.T) {
 			t.Errorf("%s:\n%s", name, got)
 		}
 	}
+}
+
+// Set-Content of Windows PowerShell 5.1 writes the old code page.
+func TestAskRefusesAnotherEncoding(t *testing.T) {
+	x := askedShop(t)
+	healthWrite(t, x, "old.jsonl", askedList+strings.Replace(askedChanges, "The code has it.", "Gr\xfcner Tee ist da.", 1))
+	sortFails(t, x, api.ExitUsage, "line 5 has letters in another encoding", "groom", "--ask", "old.jsonl")
+	sortFails(t, x, api.ExitUsage, "-Encoding utf8", "groom", "--prepared", "old.jsonl")
 }
 
 func TestAskIsHeldBack(t *testing.T) {

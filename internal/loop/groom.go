@@ -41,7 +41,6 @@ type Groomed struct {
 	Why    string `json:"why"`    // needed for all but stays
 	Was    string `json:"was"`    // what stood where something is put right, to take it back
 	Change int    `json:"change"` // the numbered change it belongs to (groom_ask.go)
-	Doubt  string `json:"doubt"`  // why it may not belong there, which the person is told
 }
 
 // Held is what the homes hold, as far as Bycatch can read them.

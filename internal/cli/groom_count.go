@@ -180,6 +180,7 @@ func (g *groomList) take(line string) bool {
 		Proposal string   `json:"proposal"`
 		Only     []string `json:"only"`
 		Lost     string   `json:"lost"`
+		Proof    string   `json:"proof"`
 		Undo     string   `json:"undo"`
 		Note     string   `json:"note"`
 		Yes      string   `json:"yes"`
@@ -189,7 +190,7 @@ func (g *groomList) take(line string) bool {
 	}
 	item := l.Groomed
 	var others int
-	for _, has := range []bool{l.Proposal != "", l.Only != nil, l.Undo != "" || l.Note != "", l.Yes != "", l.Lost != "" || item != (loop.Groomed{})} {
+	for _, has := range []bool{l.Proposal != "", l.Only != nil, l.Undo != "" || l.Note != "", l.Yes != "", l.Lost != "" || l.Proof != "" || item != (loop.Groomed{})} {
 		if has {
 			others++
 		}
@@ -212,12 +213,12 @@ func (g *groomList) take(line string) bool {
 	case l.Yes != "":
 		return true
 	case item.Place == "":
-		c := loop.Change{No: item.Change, Title: item.Title, Why: item.Why, Lost: l.Lost}
+		c := loop.Change{No: item.Change, Title: item.Title, Why: item.Why, Lost: l.Lost, Proof: l.Proof}
 		g.changes = append(g.changes, c)
 		return c.No != 0 && item == loop.Groomed{Title: c.Title, Why: c.Why, Change: c.No}
 	default:
 		g.results = append(g.results, item)
-		return item.Title != "" && l.Lost == ""
+		return item.Title != "" && l.Lost == "" && l.Proof == ""
 	}
 }
 
