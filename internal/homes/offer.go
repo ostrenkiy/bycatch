@@ -30,6 +30,7 @@ type Offer struct {
 	Name     string // the class, in words
 	Ends     Ending
 	Reaches  Reader
+	Field    bool        // the state is a field that people add, so an item that has to stay can do without it
 	Branches bool        // every branch has a copy of its own, which changes and is reviewed with the code
 	OpenTo   string      // who can read it
 	Safe     home.Safety // by its nature; of what the agent puts there itself, Bycatch knows only the address
@@ -43,6 +44,8 @@ var (
 		OpenTo: "whoever has access to the tracker", Safe: home.OnArrival, Together: true, Asks: "state, owner, labels, dates"}
 	Wiki = Offer{Name: "a wiki", Ends: EndsByHand, Reaches: ReachPeople | ReachSearch,
 		OpenTo: "whoever has access to the wiki", Safe: home.OnArrival, Together: true, Asks: "owner, last change"}
+	Database = Offer{Name: "a database in a wiki, with a status", Ends: EndsByWork, Reaches: ReachLists | ReachPeople | ReachSearch, Field: true,
+		OpenTo: "whoever has access to the wiki", Safe: home.OnArrival, Together: true, Asks: "state, owner, last change"}
 	File = Offer{Name: "one file in the repository", Ends: EndsNever, Reaches: ReachCode, Branches: true,
 		OpenTo: "whoever has the repository", Safe: home.Later, Asks: "the day and the owner in the entry"}
 	Folder = Offer{Name: "a folder with one file for each", Ends: EndsNever, Reaches: ReachCode, Branches: true,

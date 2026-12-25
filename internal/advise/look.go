@@ -96,7 +96,9 @@ func Look(dir string, seen Seen, kinds []string) Report {
 					continue
 				}
 				known[h.Name] = true
-				r.Found = append(r.Found, Found{What: "a connector for " + h.Name, Where: file.path})
+				if h.With == nil { // a connector leads to a tool, and does not say which parts it has
+					r.Found = append(r.Found, Found{What: "a connector for " + h.Name, Where: file.path})
+				}
 				there = append(there, candidate{Home: h})
 			}
 		}
@@ -116,8 +118,17 @@ func Look(dir string, seen Seen, kinds []string) Report {
 		}
 	}
 	r.Found = append(r.Found, programs...)
-	// Where the work can close an item comes first: what is there for that is a tracker.
-	slices.SortStableFunc(there, func(a, b candidate) int { return int(b.Offer.Ends) - int(a.Offer.Ends) })
+	// Where the work can close an item comes first: what is there for that is a tracker. Whether
+	// a wiki has a database with a status is not known, so a tracker goes before it.
+	slices.SortStableFunc(there, func(a, b candidate) int {
+		if a.Offer.Ends == b.Offer.Ends && a.Offer.Field != b.Offer.Field {
+			if a.Offer.Field {
+				return 1
+			}
+			return -1
+		}
+		return int(b.Offer.Ends) - int(a.Offer.Ends)
+	})
 
 	files := map[string]candidate{}
 	if root != nil {

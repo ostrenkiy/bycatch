@@ -380,7 +380,7 @@ func TestSkillCopiesAreIdentical(t *testing.T) {
 		t.Error("the Claude Code copy and the Codex copy of the skill differ")
 	}
 	for _, f := range PluginFiles() {
-		if strings.HasSuffix(f.Path, "SKILL.md") && f.Content != LoopSkillText() {
+		if strings.HasSuffix(f.Path, "/"+brand.SkillName()+"/SKILL.md") && f.Content != LoopSkillText() {
 			t.Errorf("%s differs from the skill of the loop", f.Path)
 		}
 	}
@@ -591,6 +591,10 @@ func TestEverydayCommands(t *testing.T) {
 	for _, mention := range Mentions() {
 		if (mention.Source == MentionLoopSkill || mention.Source == MentionLoopAgents) && mention.Command == "sort" {
 			asks++
+			continue
+		}
+		// The plugin's setup skill is there to run init, and allows it for that turn itself.
+		if mention.Source == MentionSetupSkill && mention.Command == "init" && strings.Contains(SetupSkillText(), "\nallowed-tools: Bash(bycatch init *)\n") {
 			continue
 		}
 		if mention.Source != MentionHooks && mention.Command != "" && !everyday[mention.Command] {

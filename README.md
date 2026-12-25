@@ -107,6 +107,9 @@ person can change them. What makes a home fit is in
    the PATH that Claude Code or Codex starts with. On Windows, where there is no `make`, run
    `go build -o bycatch.exe ./cmd/bycatch`; the hooks need Git Bash there. `gh`, signed in, is needed only if a
    kind is to go to GitHub Issues.
+   **Only Claude Code, and no installing?** `claude plugin install bycatch --marketplace ostrenkiy/homebrew-tap`
+   brings everything, the program included. Then run `/bycatch:setup` in each repository instead of step 2.
+   The program is there for Claude; for your own terminal and for Codex, install it as above.
 2. **Once per repository.** At its top run `bycatch init`, choose where things go, and commit. Then start
    Claude Code there and accept the prompt to trust the folder.
 3. **If you want no prompt for each sort**, add `"Bash(bycatch sort *)"` to `permissions.allow` in

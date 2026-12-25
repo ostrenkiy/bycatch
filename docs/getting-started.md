@@ -31,6 +31,9 @@ scoop bucket add bycatch https://github.com/ostrenkiy/homebrew-tap
 scoop install bycatch/bycatch
 ```
 
+**Only Claude Code, and nothing in your own terminal?** Then [the plugin](#the-plugin-for-claude-code) is
+one line and brings the program with it.
+
 If you use neither, there is [another way](#without-homebrew-or-scoop) at the end. If you had Bycatch before,
 installed in another way, delete that one first: it can hide the new one.
 
@@ -60,7 +63,7 @@ each kind of item could go. You choose. Some examples:
 | Tasks in Linear, notes in the repository | `bycatch init --tasks "Linear, team Web" --decisions files` |
 | Hosted on GitLab, issues there | `bycatch init --tasks "GitLab issues" --decisions files` |
 | Hosted on GitHub, issues there | `bycatch init --tasks github --decisions files` |
-| Notes and tasks in Notion | `bycatch init --tasks "Notion, page Backlog" --decisions "Notion, page Decisions"` |
+| Notes and tasks in Notion | `bycatch init --tasks "Notion, the Tasks database" --decisions "Notion, page Decisions"` |
 | No tracker, a project of your own | `bycatch init --tasks files --decisions files` |
 
 For GitHub Issues Bycatch uses [`gh`](https://cli.github.com), signed in as you. Files it writes itself.
@@ -171,6 +174,30 @@ A server for several computers goes on working with both; how to move it is
   trusted the folder, and in Codex the entries under `/hooks`. With an empty inbox the list is a single line.
 - **Windows blocks the program.** Smart App Control blocks programs that are not signed. Do not turn
   it off for Bycatch; tell us instead.
+
+## The plugin for Claude Code
+
+One line, on macOS, Linux and Windows. Nothing else has to be installed, and Windows needs no Git Bash for
+the hooks:
+
+```sh
+claude plugin install bycatch --marketplace ostrenkiy/homebrew-tap
+```
+
+Start Claude Code in a repository of yours, or type `/reload-plugins` if it is running. Then type
+`/bycatch:setup`: Claude looks at what the project uses, asks you once where things should go, and records it.
+Until then the plugin does nothing in that repository.
+
+- **The program is there for Claude, not in your own terminal.** For that, and for Codex, install Bycatch as in
+  [step 1](#1-install-bycatch). Both can be there; keep them at the same version.
+- **Claude Code asks before each `bycatch` command,** because a plugin cannot bring permissions. To stop that for
+  noting, add `"Bash(bycatch add *)"` to `permissions.allow` in `~/.claude/settings.json`.
+- **A new version** comes with `claude plugin marketplace update bycatch`, then
+  `claude plugin update bycatch@bycatch`. To get it by itself, type `/plugin`, open **Marketplaces**, choose
+  `bycatch` and turn auto-update on.
+- **To take it out:** `claude plugin uninstall bycatch@bycatch`. Your notes stay.
+
+If a repository has the hooks of `bycatch init` as well, each hook runs twice. Use one of the two there.
 
 ## Without Homebrew or Scoop
 

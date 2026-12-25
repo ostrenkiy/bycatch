@@ -379,7 +379,7 @@ func TestSendOfAKindThatHasNoAdapter(t *testing.T) {
 	_, err = l.Send(ctx, rule.ID, SendArgs{Kind: "rule"})
 	fails(t, err, api.CodeUsage, "B-2 has no owner")
 	r, err = l.Send(ctx, rule.ID, SendArgs{Owner: "ana"})
-	if err != nil || r.Handoff == nil || r.Handoff.Place != "the instruction file" || r.Handoff.Record != brand.Cmd("sort", "B-2", "--placed", "ADDRESS") || !r.Item.Open() || r.Item.Failure != "" {
+	if err != nil || r.Handoff == nil || r.Handoff.Place != "the instruction file" || r.Handoff.Record != brand.Cmd("sort", "B-2", "--placed", "ADDRESS", "--owner", `"ana"`) || !r.Item.Open() || r.Item.Failure != "" {
 		t.Errorf("a rule, sent: %+v, %v", r, err)
 	}
 	if len(w.homes) != 0 {
