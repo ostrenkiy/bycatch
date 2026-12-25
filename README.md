@@ -1,4 +1,4 @@
-![Bycatch: a net sways in dark water and catches what sinks into it](brand/header.webp)
+![Bycatch. A net in dark water catches three small things, and they turn orange. They join a list that gets long, and the net hangs heavy. After the words “Yes to all but 3” most of the list drops out, and the net springs back](brand/header.webp)
 
 # Bycatch
 
