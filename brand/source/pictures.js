@@ -1,6 +1,6 @@
 // Still pictures, drawn with the same net: node pictures.js OUT writes a PNG of each.
 // Needs Playwright with Chromium, and the network for the two fonts.
-const Net=require('./net.js'),fs=require('fs'),path=require('path');const I=Net.ink;
+const Net=require('../../site/net.js'),fs=require('fs'),path=require('path');const I=Net.ink;
 // Draws a settled net as SVG, with the same shapes as the moving one.
 class G{constructor(){this.o=[];this.p='';this.globalAlpha=1;this.st=[];this.tx=0;this.ty=0}
  beginPath(){this.p=''}n(v){return Math.round(v*10)/10}moveTo(x,y){this.p+=`M${this.n(x+this.tx)} ${this.n(y+this.ty)}`}lineTo(x,y){this.p+=`L${this.n(x+this.tx)} ${this.n(y+this.ty)}`}bezierCurveTo(...a){this.p+='C'+a.map((v,i)=>this.n(v+(i%2?this.ty:this.tx))).join(' ')}closePath(){this.p+='Z'}
