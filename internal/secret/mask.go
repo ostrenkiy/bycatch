@@ -15,26 +15,74 @@ type place struct {
 	re    *regexp.Regexp
 	group int
 	is    func(string) bool // nil: always
-	named bool              // only where one of names is
+	where func(string) bool // only in a text that this is true of, because the expression is slow
 }
 
 var places = []place{
-	{regexp.MustCompile(`(?s)-----BEGIN [A-Z ]*PRIVATE KEY(?: BLOCK)?-----.*?(?:-----END [A-Z ]*PRIVATE KEY(?: BLOCK)?-----|$)`), 0, nil, false},
-	{regexp.MustCompile(`(?i)https://(?:hooks\.slack\.com/(?:services|workflows)|(?:\w+\.)?discord(?:app)?\.com/api/webhooks)/(\S+)`), 1, nil, false},
-	{regexp.MustCompile(`(?i)\b[a-z][a-z0-9+.-]*://([^\s/@"'<>]+)@`), 1, nil, false},
+	{regexp.MustCompile(`(?s)-----BEGIN [A-Z ]*PRIVATE KEY(?: BLOCK)?-----.*?(?:-----END [A-Z ]*PRIVATE KEY(?: BLOCK)?-----|$)`), 0, nil, nil},
+	{regexp.MustCompile(`(?i)https://(?:hooks\.slack\.com/(?:services|workflows)|(?:\w+\.)?discord(?:app)?\.com/api/webhooks)/(\S+)`), 1, nil, nil},
+	{regexp.MustCompile(`(?i)\b[a-z][a-z0-9+.-]*://([^\s/@"'<>]+)@`), 1, nil, nil},
 	// Keys that say by their first letters what they are.
-	{regexp.MustCompile(`\b(?:sk[-_]|rk_|pk_live_|gh[pousr]_|github_pat_|glpat-|xox[a-z]-|xapp-|npm_|pypi-|AKIA|ASIA|AIza|ya29\.|hf_|lin_api_|lin_oauth_|ntn_|secret_|dop_v1_|SG\.|shpat_|whsec_|figd_|ATATT|eyJ)[A-Za-z0-9_\-./+=]{10,}`), 0, hasDigit, false},
-	{regexp.MustCompile(`\b[0-9]{8,10}:[A-Za-z0-9_-]{35}\b`), 0, nil, false},
-	{regexp.MustCompile(`(?i)\b(?:bearer|basic)\s+([a-z0-9._~+/=-]{12,})`), 1, nil, false},
+	{regexp.MustCompile(`\b(?:sk[-_]|rk_|pk_live_|gh[pousr]_|github_pat_|glpat-|xox[a-z]-|xapp-|npm_|pypi-|AKIA|ASIA|AIza|ya29\.|hf_|lin_api_|lin_oauth_|ntn_|secret_|dop_v1_|SG\.|shpat_|whsec_|figd_|ATATT|eyJ)[A-Za-z0-9_\-./+=]{10,}`), 0, hasDigit, nil},
+	{regexp.MustCompile(`\b[0-9]{8,10}:[A-Za-z0-9_-]{35}\b`), 0, nil, nil},
+	{regexp.MustCompile(`(?i)\b(?:bearer|basic)\s+([a-z0-9._~+/=-]{12,})`), 1, nil, nil},
 	// Words that are a secret together: only the line's end says where they stop.
-	{regexp.MustCompile(`(?i)\b(?:passphrase|seed phrase|recovery (?:phrase|key|codes?)|mnemonic)["']?\s*(?::|=|\bis\b)\s*([^\n]+)`), 1, nil, false},
+	{regexp.MustCompile(`(?i)\b(?:passphrase|seed phrase|recovery (?:phrase|key|codes?)|mnemonic)["']?\s*(?::|=|\bis\b)\s*([^\n]+)`), 1, nil, nil},
 	// Behind a name for one: a quoted text with everything in it, or one word.
-	{regexp.MustCompile(`(?i)(?:` + names + `)[\w-]*["'` + "`" + `]*\s*(?::=|=>|=|:|\bis\b|\bwas\b|\blautet\b|\bist\b|это|\bes\b|\best\b)\s*("[^"\n]+"|'[^'\n]+'|` + "`[^`\\n]+`" + `)`), 1, nil, true},
-	{named, 1, value, true},
-	{flagged, 1, value, true},
-	{regexp.MustCompile(`\b[0-9a-fA-F]{32,}\b`), 0, nil, false},
-	{regexp.MustCompile(`[A-Za-z0-9_+/=-]{20,}`), 0, mixed, false},
-	{run, 0, random, false},
+	{regexp.MustCompile(`(?i)(?:` + names + `)[\w-]*["'` + "`" + `]*\s*(?::=|=>|=|:|\bis\b|\bwas\b|\blautet\b|\bist\b|это|\bes\b|\best\b)\s*("[^"\n]+"|'[^'\n]+'|` + "`[^`\\n]+`" + `)`), 1, nil, hasName},
+	{named, 1, value, hasName},
+	// The same in a sentence: "the password for the staging shop is X", "change the password to X",
+	// "X is the password", "use X as the password", "the password X does not work".
+	{regexp.MustCompile(`(?i)(?:` + spoken + `)(?:[ \t]+[\p{L}\p{N}'’_-]+){0,6}?[ \t]*(?::|=|[ \t](?:is|was|lautet|ist|это|es|est))[ \t]+(?:now[ \t]+|still[ \t]+|jetzt[ \t]+)?(\S+)`), 1, told, isSpoken},
+	{regexp.MustCompile(`(?i)\b(?:chang|set|reset|geändert|ändere)[^.\n]{0,40}?(?:` + spoken + `)(?:[ \t]+[\p{L}\p{N}'’_-]+){0,6}?[ \t]+(?:to|auf)[ \t]+(\S+)`), 1, told, isSpoken},
+	{regexp.MustCompile(`(?i)(\S+)[ \t]+(?:is|was|as|ist|als)[ \t]+(?:(?:the|our|my|your|a|das|mein|unser)[ \t]+)?(?:[\p{L}\p{N}_-]+[ \t]+)?(?:` + spoken + `)`), 1, told, isSpoken},
+	{regexp.MustCompile(`(?i)(?:` + spoken + `)[ \t]+(\S+)`), 1, looksChosen, isSpoken},
+	{flagged, 1, value, hasName},
+	{regexp.MustCompile(`\b[0-9a-fA-F]{32,}\b`), 0, nil, nil},
+	{regexp.MustCompile(`[A-Za-z0-9_+/=-]{20,}`), 0, mixed, nil},
+	{run, 0, random, nil},
+}
+
+// spoken are the names that people give a password in a sentence, where a program would not.
+const spoken = `password|passwd|passphrase|passcode|passwort|kennwort|пароль|contraseña|mot de passe|senha|` +
+	`(?:magic|secret|code|pass)[ -]?word|(?:door|entry|access|alarm|safe)[ -]code|zauberwort|codewort|losungswort|кодовое слово`
+
+// spokenParts are in every one of spoken.
+var spokenParts = []string{
+	"passw", "passphrase", "passcode", "pass word", "pass-word", "kennwort", "парол", "contraseña", "mot de passe", "senha",
+	"magic word", "magic-word", "magicword", "secret word", "secret-word", "secretword", "code word", "code-word", "codeword", "codewort",
+	"door code", "door-code", "entry code", "entry-code", "access code", "access-code", "alarm code", "alarm-code", "safe code", "safe-code",
+	"zauberwort", "losungswort", "кодовое слово",
+}
+
+// isSpoken reports whether one of them can be in the text.
+func isSpoken(text string) bool {
+	text = strings.ToLower(text)
+	for _, p := range spokenParts {
+		if strings.Contains(text, p) {
+			return true
+		}
+	}
+	return false
+}
+
+// told is value for a sentence, in which more words can follow that are no secret.
+func told(s string) bool {
+	return value(s) && !following[strings.ToLower(strings.Trim(s, "\"'`.,;:!?()[]{}*"))]
+}
+
+// following are words that stand behind "the password for X is", or before "is the password".
+var following = map[string]bool{}
+
+func init() {
+	for _, w := range strings.Fields(`it that this which what who one be been being have has do does did get log login use used using reset change update
+		known unknown correct right okay ok good bad safe secure weak strong short long old new same different visible hidden public private
+		plain clear mandatory optional ready done empty generated saved stored written typed entered checked sent shared given taken
+		where why how when because before after they you we he she people somebody someone everybody nobody our my your their his her its
+		add show hide enter type store save send check test keep see make let work works about into by via per more less very too out up down off on
+		ist war das der die ein eine nicht noch schon`) {
+		following[w] = true
+	}
 }
 
 // Mask is for a reader who needs the rest of the text: it puts Hidden in the place of every secret
@@ -47,9 +95,8 @@ func Mask(text string) (masked string, found []string) {
 	if alone := strings.TrimSpace(text); typedAlone(alone) {
 		return Hidden, []string{alone}
 	}
-	name := hasName(text)
 	for _, p := range places {
-		if p.named && !name {
+		if p.where != nil && !p.where(text) {
 			continue
 		}
 		text = p.hide(text, func(s string) { found = append(found, s) })

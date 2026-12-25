@@ -21,8 +21,9 @@ Chosen by Claude while building it, not yet confirmed:
   before reading that somebody wanted it.
 - **The session that asks is left out.** Its words are in front of the agent already.
 - **Hiding goes by the look of a text** and rather takes too much, such as a checksum. A secret that was recognised once
-  is hidden in the whole project. A password that looks like an ordinary word, in a sentence that does not call it one,
-  gets through, so the guide forbids to show one.
+  is hidden in the whole project. A sentence such as "the password for the staging shop is X" or "the magic word is X" hides X,
+  also where X is an ordinary word. **An ordinary word that nothing around it gives away gets through,** and so does such
+  a word where it stands alone in a later message. No rule by form can close that, so the guide forbids to show one.
 - **A worktree counts for its repository,** also when it is deleted, as long as it lay inside. One that lay beside its
   repository and is gone shows up as a project of its own.
 - **Up to 100,000 tokens one session reads alone.** For more, the guide advises helpers. The number is a guess.
