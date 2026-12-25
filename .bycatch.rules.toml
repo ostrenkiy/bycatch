@@ -1,9 +1,9 @@
-# tq: what this repository does with what agent sessions leave behind.
+# Bycatch: what this repository does with what agent sessions leave behind.
 #
-# While this file is here, the repository is on the loop. `tq add` notes a leftover
+# While this file is here, the repository is on the loop. `bycatch add` notes a leftover
 # in a buffer outside the working tree, the Stop hook asks a session once to sort what
-# it noted, and `tq sort` does each item, sends it to the home of its kind, or drops
-# it. Without the file, `tq add` files a task in the tracker of tq itself.
+# it noted, and `bycatch sort` does each item, sends it to the home of its kind, or drops
+# it. Without the file, `bycatch add` files a task in the tracker of Bycatch itself.
 #
 # Every value below is a default to change. Commit the file, so that every worktree and
 # every session agrees.
@@ -13,7 +13,7 @@ age_limit = "3d"  # an item left unsorted for longer is flagged at the top of th
 ask_after = 1     # the Stop hook asks once a session has noted this many new items
 
 # A small detail is worth a line and no entry of its own: "quiet" puts it under the larger
-# item, "drop" drops it, "entry" files it all the same. Run `tq init` after a change.
+# item, "drop" drops it, "entry" files it all the same. Run `bycatch init` after a change.
 [weight]
 details = "quiet"
 

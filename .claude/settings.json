@@ -1,11 +1,32 @@
 {
+  "sandbox": {
+    "filesystem": {
+      "allowWrite": [
+        "~/Library/Application Support/tq/tq-d477",
+        "~/.local/share/tq/tq-d477",
+        "~/Library/Application Support/bycatch/tq-d477",
+        "~/.local/share/bycatch/tq-d477"
+      ]
+    }
+  },
   "hooks": {
     "SessionStart": [
       {
         "hooks": [
           {
             "type": "command",
-            "command": "command -v tq >/dev/null 2>&1 && tq hook session-start --harness claude-code || true",
+            "command": "command -v bycatch >/dev/null 2>&1 && bycatch hook session-start --harness claude-code || true",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "command -v bycatch >/dev/null 2>&1 && bycatch hook stop --harness claude-code || true",
             "timeout": 10
           }
         ]
@@ -16,19 +37,20 @@
         "hooks": [
           {
             "type": "command",
-            "command": "command -v tq >/dev/null 2>&1 && tq hook session-end --harness claude-code || true",
+            "command": "command -v bycatch >/dev/null 2>&1 && bycatch hook session-end --harness claude-code || true",
             "timeout": 5
           }
         ]
       }
     ],
-    "Stop": [
+    "PostToolUse": [
       {
+        "matcher": "Read|Edit|Write|NotebookEdit|Bash|PowerShell",
         "hooks": [
           {
             "type": "command",
-            "command": "command -v tq >/dev/null 2>&1 && tq hook stop --harness claude-code || true",
-            "timeout": 10
+            "command": "command -v bycatch >/dev/null 2>&1 && bycatch hook file --harness claude-code || true",
+            "timeout": 5
           }
         ]
       }
@@ -36,28 +58,18 @@
   },
   "permissions": {
     "allow": [
-      "Bash(tq prime *)",
-      "Bash(tq add *)",
-      "Bash(tq claim *)",
-      "Bash(tq show *)",
-      "Bash(tq note *)",
-      "Bash(tq update *)",
-      "Bash(tq done *)",
-      "Bash(tq reopen *)",
-      "Bash(tq cancel *)",
-      "Bash(tq ask *)",
-      "Bash(tq answer *)",
-      "Bash(tq ready *)",
-      "Bash(tq groom *)",
-      "Bash(tq query *)"
+      "Bash(bycatch prime *)",
+      "Bash(bycatch add *)",
+      "Bash(bycatch show *)",
+      "Bash(bycatch groom *)",
+      "Bash(bycatch sort)",
+      "Bash(bycatch sort --help)",
+      "Bash(bycatch sort --show *)",
+      "Bash(bycatch sort --ask *)",
+      "Bash(bycatch sort --done *)",
+      "Bash(bycatch sort --drop *)",
+      "Bash(bycatch homes *)",
+      "Bash(bycatch check *)"
     ]
-  },
-  "sandbox": {
-    "filesystem": {
-      "allowWrite": [
-        "~/Library/Application Support/tq/tq-d477",
-        "~/.local/share/tq/tq-d477"
-      ]
-    }
   }
 }
