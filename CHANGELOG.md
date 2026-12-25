@@ -5,6 +5,8 @@ its notes from here: the section has to be there before the version is tagged.
 
 ## Unreleased
 
+- A list that PowerShell on Windows wrote with `>` is read by `bycatch groom` and `bycatch health --from`. Before, they refused its
+  form.
 - `bycatch health` reads what stands behind the owner of a task in a file, such as "Owner: ana. The link is dead." Before, it
   called such a task a title and nothing else.
 - **Cleaning up is one short message in the chat.** Ask your agent to clean up the backlog: you get how many items there
