@@ -2138,6 +2138,8 @@ no. `--ask` does the same for one item, whatever the file says.
 - **The command follows what the person agreed to, not the word they used.** `--yes` files and `--no`
   drops. Where the agent advised to drop a note and the person said "yes", the agent passes on `--no`.
   Every text that tells an agent how to pass a word on says so.
+- **Nothing is asked below the list.** In a trial a session asked there whether to start on something,
+  and took the one "yes" for both. Another question is a number in the list.
 - **The yes is to the item as it stands**: its kind, owner, done-when, doc and larger item. An agent that
   changes one of them has prepared something else, and the item waits again.
 - **The yes outlives a send that fails.** The item is then unsorted, marked with who approved it, and the
@@ -2221,7 +2223,8 @@ once in a session, whether or not it noted something: look back at what you told
 what nobody has carried out, and prepare it with `sort --ask ID`, which leaves it to the person.
 The reason begins with the agent's advice, "Keep: " or "Leave out: ". `prime`, the overview and
 `sort` show it beside the item as `advice: keep`, read from the reason, so the buffer has no field
-for it.
+for it. The entry that goes home, or the line under a larger item, leaves the advice out: it was for
+the person who decided.
 
 - **When.** At the first end of a turn whose last message has 200 characters or more, or where the
   record of the session has 600,000 bytes. The second is for a session that talks to the person

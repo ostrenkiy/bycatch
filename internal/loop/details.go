@@ -48,7 +48,7 @@ func (l *Loop) detail(it buffer.Item, date time.Time) (home.Detail, error) {
 	if date.IsZero() {
 		date = l.Now
 	}
-	why := it.Why
+	why := withoutAdvice(it.Why)
 	if it.Answer != "" {
 		why += " Answer: " + it.Answer
 	}

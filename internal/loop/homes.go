@@ -135,6 +135,7 @@ func (l *Loop) handoff(it buffer.Item, k rules.Kind, partOf string, date time.Ti
 			h.Mark = k.Name
 		}
 	}
+	it.Why = withoutAdvice(it.Why) // the agent copies it word for word
 	return Result{Item: it, Handoff: h}
 }
 
