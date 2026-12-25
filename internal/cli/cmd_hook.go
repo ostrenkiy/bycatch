@@ -231,7 +231,7 @@ func runHook(c *Context) error {
 		text = hookPrimeText(*start, left.on)
 	}
 	if event == hookStart {
-		text = left.text() + text
+		text = left.text() + c.loopCopied() + text
 		if below != nil && text != "" {
 			text = belowWhere(below) + text
 		}

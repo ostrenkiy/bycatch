@@ -110,6 +110,7 @@ func loopAsked(cfg *project.Config) loop.Asked {
 
 // closeBuffers releases every buffer the command opened.
 func (c *Context) closeBuffers() {
+	fmt.Fprint(c.Stderr, c.loopCopied())
 	for _, b := range c.buffers {
 		b.Close()
 	}
@@ -295,6 +296,20 @@ func loopIndent(block, prefix string) string {
 	}
 	lines := strings.Split(strings.TrimRight(block, "\n"), "\n")
 	return prefix + strings.Join(lines, "\n"+prefix) + "\n"
+}
+
+// loopCopied says, once, where the inbox lies as it was before this command changed how it is
+// stored. It goes to stderr when the command ends, but for a hook, of which only the text is read.
+func (c *Context) loopCopied() string {
+	text := ""
+	for _, b := range c.buffers {
+		if b, ok := b.(interface{ Copied() string }); ok {
+			if at := b.Copied(); at != "" {
+				text += "this version of " + brand.Title + " stores the inbox in a new way; a copy from before is in " + readPlain(at) + "\n"
+			}
+		}
+	}
+	return text
 }
 
 // loopUnsent says that notes of this machine are not in the list, or nothing. A server that
