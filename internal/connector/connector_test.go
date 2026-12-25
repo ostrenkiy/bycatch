@@ -36,7 +36,9 @@ type app struct {
 func newApp(t *testing.T, projects ...string) *app {
 	a := &app{t: t, notes: boxes{}}
 	for _, p := range projects {
-		a.notes[p] = buffer.Open(filepath.Join(t.TempDir(), "inbox.db"))
+		b := buffer.Open(filepath.Join(t.TempDir(), "inbox.db"))
+		t.Cleanup(func() { b.Close() }) // before the folder goes: Windows removes no open file
+		a.notes[p] = b
 	}
 	a.h = New(Options{Metadata: "https://api.example/m", Scope: "notes", Version: "9.9", Now: func() time.Time { return now },
 		Open: func(*http.Request) (Visit, func(), error) {
