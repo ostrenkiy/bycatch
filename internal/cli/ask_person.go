@@ -36,7 +36,7 @@ func askPerson(yes, answer bool) string {
 - For each at most two short sentences in plain words: why it matters, and what a "yes" does: put it on the list, do it now, or drop it. A "yes" to the list is not a yes to building it. One change is one number.
 - No kinds, owners or commands, no word about hooks or checks. A title always, never an id alone.
 - After the work itself, at the end of your reply. Not in the middle of a task, and once: not again in a session where they passed over it.
-- The list ends the reply. Ask nothing below it, such as whether to start on something now: one "yes" would answer both. Another question is a number in the list.
+- The list ends the reply. Ask nothing below it, such as whether to start on something now: one "yes" would answer both. Another question is a number in the list. Only the offer to clean up a backlog is none: it is a line above the list that asks nothing, such as: say "clean up" and I suggest what can go.
 - They answer in their own words, such as "yes to 1 and 3, drop 2". Their numbers are the ones of your list. Take them at their word, ask back only where two readings lead to different things, and leave alone what they do not mention.
 - Then do it all, and say in a line what became of each, with its address.
 `, buffer.Ref(4), buffer.Ref(7), askPersonMost, waitMark)

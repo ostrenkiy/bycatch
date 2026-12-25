@@ -1806,7 +1806,8 @@ short and its numbers are right.
   three days at most, for the home of the tasks only, and `--later` or a clean-up ends it. Not where
   `CLAUDE_CODE_REMOTE` is set: nothing on a cloud machine remembers that a session has looked.
 - `prime --mine` tells a session to repeat an open offer in its last message. It is a statement above the notes, so that
-  a "yes" to the notes is not taken for a yes to the clean-up. In a trial with real sessions three of four
+  a "yes" to the notes is not taken for a yes to the clean-up. The brief and the text on how to put notes to a person say the same: in a
+  second trial three of four sessions had made it a number in the list. "Clean up", said while a proposal waits, is no yes to it. In a trial with real sessions three of four
   offered it, then looked back at their notes, and wrote a last message without it.
 - The count is `groom.log` beside the store: a line for each event, without a title or an address. It only
   grows, so sessions side by side lose nothing, and a grooming starts it anew: `--count FILE --applied` when it
