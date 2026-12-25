@@ -78,6 +78,10 @@ type Options struct {
 	// finds the inbox of its own key there. Such a server has no tracker.
 	Accounts Accounts
 
+	// More are further addresses with a check of their own of who calls, such as the connector for
+	// chat apps.
+	More map[string]http.Handler
+
 	Clock clock.Clock // for the limits; nil is the system's
 }
 
@@ -157,6 +161,9 @@ func NewHandler(d Dispatcher, opts Options) (http.Handler, error) {
 	mux.HandleFunc("/v1/{project}/{op}", h.operation)
 	if opts.Accounts != nil {
 		mux.HandleFunc("POST "+EndPath, h.endKey)
+	}
+	for at, more := range opts.More {
+		mux.Handle(at, more)
 	}
 	if opts.Updates != nil {
 		mux.HandleFunc("/update", opts.Updates.handler(h.logf, h.refuseKey))

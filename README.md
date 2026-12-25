@@ -2,14 +2,18 @@
 
 # Bycatch
 
-**Catches what your coding agent notices. Helps keep your backlog clean.**
+**Your coding agent notices a lot. Bycatch keeps what matters, and your backlog clean.**
 
-Your coding agent notices things it doesn't finish: a flaky test, a decision made along the way, an idea, a question
-for you. Then the session ends, and they are gone. What does get written down piles up, until nobody reads the list.
+While it works, your agent notices things it doesn't finish: a flaky test, a decision made along the way, an idea, a
+question for you. Some of it is worth keeping, and is gone when the session ends. The rest lands on a list, sometimes
+twice, until nobody reads the list.
 
-Bycatch catches the first and helps you clear out the second. The agent sorts what it caught and sends each thing to
-where your project already keeps such things. Later it goes through what is there and says what can go. Nothing you
-already have goes without your yes.
+Bycatch catches these things, and has the agent sort them before anything is filed: is it on the list already, would
+anybody miss it? What matters goes to where your project keeps such things. A small detail becomes one line under a
+larger task. The rest is dropped, and can come back for 14 days.
+
+It helps with the list you already have, too: the agent goes through it and says what can go. Nothing there goes
+without your yes.
 
 It works with Claude Code and Codex, on macOS, Linux and Windows. It is an early version:
 the way it stores its inbox can still change. The [changelog](CHANGELOG.md) says when it does.

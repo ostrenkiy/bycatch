@@ -73,5 +73,5 @@ how it is built: `internal/account`, `internal/account/web` and `internal/servic
   last one means something on its own computer only.
 - **The key in `BYCATCH_TOKEN` goes to the server in `BYCATCH_SERVER` and to no address that is typed.**
 
-Left: a review of the finished service. An app that signs
-in, such as Claude, gets a kind of key of its own (issue 134).
+Left: a review of the finished service. How an app signs in is told
+[separately](2026-12-25-an-app-gets-three-things-and-a-yes-to-what-was-shown.md).
