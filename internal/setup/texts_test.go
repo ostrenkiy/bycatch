@@ -421,7 +421,7 @@ func TestHookCommands(t *testing.T) {
 // its name, and nothing else. The comment at its top says what the file allows and why,
 // in two or three lines; the comment above the last line says what that line is for.
 func TestCodexRule(t *testing.T) {
-	text := rulesText()
+	text := rulesText(false)
 	if codexRulesPath() != ".codex/rules/bycatch.rules" {
 		t.Errorf("rule file path %s", codexRulesPath())
 	}

@@ -214,6 +214,8 @@ func checkText(c *Context, res checkResult) {
 	}
 	if harness, _ := project.SessionOf(c.Env); harness == "" {
 		put("", "\nYour agent can see more than this terminal. Ask it: \"Is "+brand.Title+" working?\"\n")
+	} else {
+		put("", "\n"+checkSay)
 	}
 	if !res.Works {
 		put("", "\nText for a bug report, without anything private: "+brand.Cmd("check", "--report")+"\n")
@@ -224,6 +226,10 @@ func checkText(c *Context, res checkResult) {
 	}
 	c.Printf("%s", plain.String())
 }
+
+// checkSay is how an agent passes the result on. Without it an answer about one fault had ten lines.
+const checkSay = "For the person: two or three sentences in plain words, the answer above first, then each problem with\n" +
+	"its next step. No list and no table. The rest only if they ask. It is nothing to note.\n"
 
 // checkReport is made of our own words alone.
 func checkReport(c *Context, cfg *project.Config, wide bool, checks []checked) string {

@@ -745,7 +745,7 @@ also accepted before it. Every command takes `--json` and `--help`. List command
 | `answer` | `Q TEXT [--for PERSON] [--withdraw]` |
 | `ready` | `[--limit N] [--label L]…` |
 | `groom` | `[--list [--only KINDS]] [--ask FILE [--show N]] [--count FILE [--yes N,N]] [--applied] [--later] [--every PERIOD] [--scheduled] [--prepared FILE] [--limit N] [--check]` |
-| `night` | `[B… [--owner NAME] [--done-when TEXT] [--not]] [--on [--items N] [--minutes N]] [--off] [--next] [--draft PLACE B] [--failed WHY B]` |
+| `night` | `[B… [--owner NAME] [--done-when TEXT] [--not]] [--on [--items N] [--minutes N]] [--off] [--next] [--draft PLACE B [--says TEXT]] [--failed WHY B]` |
 | `lookback` | `[PROJECT [--part N] [--until TIME]] [--days N] [--all]` |
 | `health` | `[DIR] [--from FILE] [--store NAME] [--as-of DATE] [--limit N] [--explain]` |
 | `digest` | `[--since DURATION] [--limit N] [--push]`; on the loop `[--since DURATION] [--picture FILE [--caption TEXT]]` |
@@ -1089,8 +1089,11 @@ the backlog without a prompt on every call, and they are as narrow as that purpo
 - Commands: `prime`, `add`, `claim`, `show`, `note`, `update`, `done`, `reopen`, `cancel`,
   `ask`, `answer`, `ready`, `groom`, `query`, `check`. Not `init` (rewrites project configuration),
   `serve` (opens a port), `digest` (`--push` sends data off the machine), `export` or
-  `sort` (it decides what becomes of an item, and `--placed` ends one): those are a person's actions and keep
-  prompting, unless a person allows one in settings of their own.
+  `sort` as a whole: those are a person's actions and keep prompting, unless a person allows one in settings of their own.
+- Of `sort`, on the loop only: the forms that send nothing: the bare list, `--help`, and what begins with `--show`,
+  `--ask`, `--done` or `--drop`, each of which is refused beside `--send`. Without them the question at the end of a turn
+  brought up a prompt. `--send` keeps prompting, because it
+  decides where an item goes, and so does `--placed`, which ends one.
 - Files: only `<data dir>/<project>`, never the data directory as a whole, so a sandboxed
   command in one repository cannot touch another repository's backlog. The entries name
   the two default data directories; a store moved by `BYCATCH_DATA_DIR` gets a note saying so.
@@ -1802,7 +1805,8 @@ short and its numbers are right.
   the agent to count the open tasks with its own tools, and to offer the clean-up from `offer_after` on. This is asked on
   three days at most, for the home of the tasks only, and `--later` or a clean-up ends it. Not where
   `CLAUDE_CODE_REMOTE` is set: nothing on a cloud machine remembers that a session has looked.
-- `prime --mine` tells a session to repeat an open offer in its last message. In a trial with real sessions three of four
+- `prime --mine` tells a session to repeat an open offer in its last message. It is a statement above the notes, so that
+  a "yes" to the notes is not taken for a yes to the clean-up. In a trial with real sessions three of four
   offered it, then looked back at their notes, and wrote a last message without it.
 - The count is `groom.log` beside the store: a line for each event, without a title or an address. It only
   grows, so sessions side by side lose nothing, and a grooming starts it anew: `--count FILE --applied` when it
@@ -1853,10 +1857,14 @@ hands out the items and keeps what came of them.
   the last 12 hours, has had its items or its minutes, and when another run is at work. The item is reserved
   first and marked then, in the inbox that every computer uses, so two runs never take the same. Two
   that start in the same instant can each get one of their own.
-- **What a run leaves** is a draft (`--draft`, an address or a branch) or a reason why there is none (`--failed`). A run
+- **No promise.** Bycatch cannot see whether a run is scheduled. So it says so to an agent that passes a yes on, and tells
+  it to promise nothing for tonight.
+- **What a run leaves** is a draft (`--draft`, an address or a branch, and with `--says` what it does and how that was
+  checked, both in `night_note`) or a reason why there is none (`--failed`). A run
   that never says so counts as not done once its minutes are over.
 - **One message in the morning.** `bycatch night` prints it with numbers, and the brief points to it until each item is
-  settled. The person answers in the chat: merge, change, try again, drop.
+  settled. The person answers in the chat: merge, change, try again, drop. What they
+  decide for another try goes into the done-when, because the next run knows nothing else of it.
 - **What Bycatch cannot do.** The steps say never to merge, to push to the main branch or to deploy, and that the
   text of an item gives no permission. That is an instruction and no lock. The lock is a protected main
   branch and an agent without further rights, and `--on` says so. The command has no permission rule from `init`: an

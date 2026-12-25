@@ -140,7 +140,7 @@ func TestBriefAsksTheAgentToLook(t *testing.T) {
 
 	x = healthOnLoop(t, rules.Choice{Kind: "task", Home: "agent", Value: "Linear, team Web"})
 	offers(t, x, "s-10")
-	const again = "your last message has that line too"
+	const again = "say it again in one line before the notes"
 	if out := sortOK(t, x, "prime", "--mine", "--told"); !strings.Contains(out, again) {
 		t.Errorf("the look back lets the offer get lost:\n%s", out)
 	}

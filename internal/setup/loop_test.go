@@ -351,7 +351,7 @@ func TestInstallLoop(t *testing.T) {
 	if stop := dig(t, decode(t, readFile(t, dir, claudeSettingsPath)), "hooks", "Stop", 0, "hooks", 0, "timeout"); stop != float64(10) {
 		t.Errorf("the stop hook's timeout is %v", stop)
 	}
-	if tools := dig(t, decode(t, readFile(t, dir, claudeSettingsPath)), "hooks", "PostToolUse", 0, "matcher"); tools != "Read|Edit|Write|NotebookEdit|Bash" {
+	if tools := dig(t, decode(t, readFile(t, dir, claudeSettingsPath)), "hooks", "PostToolUse", 0, "matcher"); tools != "Read|Edit|Write|NotebookEdit|Bash|PowerShell" {
 		t.Errorf("the hook on a file runs after %v", tools)
 	}
 	// Codex gets the same four. Its trust is given to each hook by its text, so the two
@@ -386,18 +386,19 @@ func TestInstallLoop(t *testing.T) {
 	if next := strings.Join(res.Next, "\n"); !strings.Contains(next, "review the four hooks with /hooks") {
 		t.Errorf("the person is not told of the four hooks:\n%s", next)
 	}
-	// `sort` is not pre-allowed, in the settings file or in the Codex rules: sending an
-	// item can put text on GitHub, and init allows nothing that leaves the machine. The
-	// person is told so, and how to allow it for themselves.
-	if allow := strs(t, decode(t, readFile(t, dir, claudeSettingsPath)), "permissions", "allow"); containsString(allow, "Bash(bycatch sort *)") || !containsString(allow, "Bash(bycatch add *)") {
+	// Of `sort` only the forms that send nothing are pre-allowed, in the settings file and in the
+	// Codex rules: sending an item can put text on GitHub, and init allows nothing that leaves the
+	// machine. The person is told so, and how to allow it for themselves.
+	if allow := strs(t, decode(t, readFile(t, dir, claudeSettingsPath)), "permissions", "allow"); containsString(allow, "Bash(bycatch sort *)") || !containsString(allow, "Bash(bycatch add *)") ||
+		!containsString(allow, "Bash(bycatch sort)") || !containsString(allow, "Bash(bycatch sort --ask *)") {
 		t.Errorf("the allow rules: %v", allow)
 	}
-	if strings.Contains(readFile(t, dir, codexRulesPath()), `"sort"`) {
-		t.Error("the Codex rule file allows sort")
+	if s := readFile(t, dir, codexRulesPath()); strings.Contains(s, `"sort"]`) || strings.Contains(s, "--send") || !strings.Contains(s, `"sort", "--ask"]`) {
+		t.Errorf("the Codex rule file:\n%s", s)
 	}
 	told := false
 	for _, step := range res.Next {
-		if strings.HasPrefix(step, "`bycatch sort` asks before it runs") {
+		if strings.HasPrefix(step, "`bycatch sort ID --send` asks before it runs") {
 			told = strings.Contains(step, `"Bash(bycatch sort *)"`) && strings.Contains(step, "settings of your own") && !strings.Contains(step, "\n")
 		}
 	}
@@ -643,7 +644,7 @@ func TestRulesFileThroughALinkIsSkipped(t *testing.T) {
 // its report, on install and on remove, and does not say that `sort` asks.
 func TestSortRuleInSharedSettingsIsNamed(t *testing.T) {
 	const named = "this file also lets `bycatch sort` run without a prompt for everyone who opens the repository"
-	settings := `{"permissions": {"allow": ["Bash(bycatch sort *)", "Bash(bycatch sort:*)", "Bash(bycatch s*)", "Bash(bycatch sort B-3 --done)", "Bash(bycatch sort)", "Bash(bycatchx sort *)", "Bash(bycatch serve *)", "Bash(npm run test:*)"]}}` + "\n"
+	settings := `{"permissions": {"allow": ["Bash(bycatch sort *)", "Bash(bycatch sort:*)", "Bash(bycatch s*)", "Bash(bycatch sort B-3 --done)", "Bash(bycatchx sort *)", "Bash(bycatch serve *)", "Bash(npm run test:*)"]}}` + "\n"
 	dir := repo(t, map[string]string{".claude/settings.json": settings, brand.RulesFile(): rulestest.Chosen()})
 	res := install(t, Options{Root: dir})
 	a := action(t, res, claudeSettingsPath)
@@ -657,7 +658,7 @@ func TestSortRuleInSharedSettingsIsNamed(t *testing.T) {
 	}
 	// One command line that a person read, another program's rule and the rule of another
 	// command are not meant.
-	for _, not := range []string{"B-3", `"Bash(bycatch sort)"`, "bycatchx", "bycatch serve", "npm"} {
+	for _, not := range []string{"B-3", `"Bash(bycatch sort)"`, "--ask", "bycatchx", "bycatch serve", "npm"} {
 		if strings.Contains(a.Note, not) {
 			t.Errorf("the note names %s: %s", not, a.Note)
 		}
@@ -810,5 +811,26 @@ func TestLoopSkillFollowsTheSettings(t *testing.T) {
 	install(t, Options{Root: dir})
 	if readFile(t, dir, claudeSkillPath()) != loopSkillFor(&rules.Rules{Details: rules.DetailsDrop, Changes: rules.ChangesItem}) {
 		t.Error("init did not follow a changed setting")
+	}
+}
+
+// A person who forbids something in Bash has the PowerShell tool switched off by Claude Code on
+// Windows. Any rule for PowerShell switches it on again, an allow rule too, and what was forbidden
+// runs there (docs/decisions/2026-12-25-no-rules-for-powershell.md).
+func TestNoRuleForPowerShell(t *testing.T) {
+	for name, e := range map[string]entries{
+		"init":            claudeEntries(true, "mine-0001"),
+		"init, loop":      claudeEntries(true, "mine-0001").onLoop(Claude),
+		"setup":           computerClaudeEntries(true, false, false),
+		"setup, a plugin": computerClaudeEntries(true, true, true),
+	} {
+		for _, l := range e.lists {
+			if strings.Contains(l.value, "PowerShell") || l.path[0] == "permissions" && l.path[1] != "allow" {
+				t.Errorf("%s writes %s into %v", name, l.value, l.path)
+			}
+		}
+	}
+	if strings.Contains(SetupSkillText(), "PowerShell(") {
+		t.Error("the plugin's setup skill has a rule for PowerShell")
 	}
 }

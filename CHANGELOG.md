@@ -109,6 +109,13 @@ up. Say no, and it does not ask again before 20 new entries. Not in Claude's clo
 - An inbox server that you update by hand no longer keeps its test copy running afterwards. If you did that with
   v0.4.0, moving the server to the new name could stop half way; the
   [guide](https://github.com/ostrenkiy/bycatch/blob/main/docs/shared-inbox.md#a-server-that-still-runs-tq) now ends that process first and says how to go back.
+- **Fewer prompts after `bycatch init`.** Sorting a note, dropping it or preparing it for your yes no longer asks for
+  permission in Claude Code and Codex, as after `bycatch setup`. Sending one home still asks. Run `bycatch init` again to get this.
+- Fewer questions on Windows: Claude Code prefers PowerShell there, where each `bycatch` command asks. The start of a session now
+  tells the agent to use Bash if it is there.
+- **The last message has the answer in it.** When the end of a turn made the agent sort a note, its last message was often
+  one short sentence, and the answer stood one message further up. Now it begins with the answer, in short. After "Is
+  Bycatch working?" there is no question at all.
 - **An answer finds the session that asked.** With one inbox on a server, answer a question on any computer. The
   session that asked it hears your answer at the end of its next turn. Before, only the next session did.
 
