@@ -271,6 +271,21 @@ func TestCheckARepositoryWithItsOwnFiles(t *testing.T) {
 	}
 }
 
+// letIn is a person's word for the repository, after a look that the server is not asked before it.
+func (x *testCLI) letIn(t *testing.T) {
+	t.Helper()
+	if got := x.check(t).part(t, "Inbox"); got.State != checkProblem || got.Code != string(api.CodeRefused) || !strings.Contains(got.Next, project.LetInCommand()) {
+		t.Errorf("before a person's word: %+v", got)
+	}
+	cfg, err := project.Load(x.Env, x.Dir, project.Host{Name: "h", User: "u"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := cfg.LetIn(); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // A server that refuses the key, one that is gone, and one with a repository that nobody let in.
 func TestCheckTheServer(t *testing.T) {
 	answer := http.StatusUnauthorized
@@ -281,6 +296,7 @@ func TestCheckTheServer(t *testing.T) {
 	x, _ := checkCLI(t)
 	x.RealClient = true
 	x.Env[project.EnvServer], x.Env[project.EnvToken] = server.URL, checkToken
+	x.letIn(t)
 	if got := x.check(t).part(t, "Inbox"); got.State != checkProblem || got.Code != string(api.CodeUnauthorized) {
 		t.Errorf("a wrong key: %+v", got)
 	}
@@ -314,6 +330,7 @@ func TestCheckTheAccount(t *testing.T) {
 	if err := project.WriteLogin(data, project.Login{Server: server.URL, People: server.URL, Key: checkToken, Name: "laptop"}); err != nil {
 		t.Fatal(err)
 	}
+	x.letIn(t)
 	if got := x.check(t).part(t, "Inbox"); got.State != checkOK || !strings.Contains(got.Says, "your account") {
 		t.Errorf("connected: %+v", got)
 	}

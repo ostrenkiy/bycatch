@@ -219,7 +219,7 @@ func setupLeave(c *Context) error {
 	if err != nil {
 		return err
 	}
-	gone, err := project.Detach(cfg.DataDir, cfg.Project, root)
+	gone, err := cfg.TakeOut()
 	if err != nil {
 		return err
 	}

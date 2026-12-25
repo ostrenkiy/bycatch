@@ -165,3 +165,129 @@ func TestSetupWithTheIssuesOfEachRepository(t *testing.T) {
 	a.Run("add", "Fix the login test", "--why", "Fails 1 in 10.", "--kind", "task").OK()
 	setupSays(t, a.Run("sort", "B-1", "--send", "--owner", "ann", "--done-when", "it passes").OK(), "goes to: GitHub Issues of this repository\n", look)
 }
+
+// An archive or a shared folder can bring a .git/config along, with the address of somebody's own
+// repository in it. On a second computer that shares a server it has read nothing, not even at the
+// start of a session, until a person said yes; and after they took that back it reads nothing again.
+func TestAMadeUpAddressReadsNothingFromTheServer(t *testing.T) {
+	const address, secret = "https://github.com/ann/shop.git", "The customer list is on the old disk"
+	w := bintest.NewSharedWorld(t)
+	computer := func(name, session string) *bintest.Actor {
+		a := w.ClaudeCode(session)
+		home := filepath.Join(t.TempDir(), name)
+		if err := os.MkdirAll(filepath.Join(home, ".claude"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		a.Env("HOME", home)
+		a.Env(project.EnvDataDir, filepath.Join(home, "data"))
+		setupRepository(t, a, name, address)
+		setupSays(t, a.Run("setup", "--tasks", "Linear, team Web").OK(), "needs your yes once")
+		return a
+	}
+	first := computer("shop", "sess-1")
+	setupSays(t, first.Run("setup", "--here").OK(), "uses the inbox")
+	first.Run("add", secret, "--why", "Seen today.").OK()
+
+	made := computer("unpacked", "sess-2")
+	nothing := func(when string) {
+		t.Helper()
+		start := attachHook(t, made, "session-start", made.Dir).OK()
+		if !strings.Contains(start.Stdout, project.LetInCommand()) {
+			t.Errorf("%s: the start of a session does not say what a person can do:\n%s", when, start.Stdout)
+		}
+		runs := []bintest.Result{start, attachHook(t, made, "stop", made.Dir), attachHook(t, made, "session-end", made.Dir)}
+		for _, line := range []string{"sort", "sort --json", "sort --show B-1", "sort --mine", "sort --done B-1", "sort --drop B-1", "prime", "prime --overview", "prime --caught", "prime --mine", "groom", "health", "lookback"} {
+			runs = append(runs, made.Run(strings.Fields(line)...))
+		}
+		// Its own note waits, and is no yes.
+		runs = append(runs, made.Run("add", "A note of its own", "--why", "It comes first.").OK(), made.Run("sort"))
+		for _, r := range runs {
+			if strings.Contains(r.Stdout+r.Stderr, secret) {
+				t.Errorf("%s: a repository that nobody let in reads the inbox:\n%s%s", when, r.Stdout, r.Stderr)
+			}
+		}
+		setupSays(t, first.Run("sort").OK(), secret, "A note of its own")
+	}
+	nothing("before the yes")
+	setupSays(t, made.Run("setup", "--here").OK(), "1 note that waited is in it now")
+	setupSays(t, attachHook(t, made, "session-start", made.Dir).OK(), secret)
+
+	first.Run("sort", "--done", "B-2").OK()
+	made.Run("setup", "--here", "--remove").OK()
+	nothing("after the yes was taken back")
+}
+
+// What a version before the file let-in had let in by itself is asked about once, with a server. Until
+// then its notes wait, and none is lost.
+func TestAnUpdateAsksOnceAndLosesNothing(t *testing.T) {
+	const old, waits = "Noted before the update", "Noted after the update"
+	w := bintest.NewSharedWorld(t)
+	a := w.ClaudeCode("sess-1")
+	home := t.TempDir()
+	a.Env("HOME", home)
+	a.Env(project.EnvDataDir, filepath.Join(home, "data"))
+	setupRepository(t, a, "shop", "")
+	a.Run("init", "--only", "claude", "--tasks", "files").OK()
+	a.Run("add", old, "--why", "Seen.").OK()
+	word, err := filepath.Glob(filepath.Join(home, "data", "*", "let-in"))
+	if err != nil || len(word) != 1 {
+		t.Fatalf("whom a person let in: %v, %v", word, err)
+	}
+	if err := os.Remove(word[0]); err != nil {
+		t.Fatal(err)
+	}
+	setupSays(t, attachHook(t, a, "session-start", a.Dir).OK(), "An agent asks them now", old)
+	setupSays(t, a.Run("add", waits, "--why", "Seen too.").OK(), "An agent asks them now")
+	setupSays(t, attachHook(t, a, "session-start", a.Dir).OK(), "1 note", old)
+	setupSays(t, a.Run("setup", "--here").OK(), "1 note that waited is in it now")
+	r := attachHook(t, a, "session-start", a.Dir).OK()
+	setupSays(t, r, old, project.LetInCommand())
+	setupSays(t, r, waits)
+}
+
+// An inbox whose last repository was taken out keeps its notes, and another repository that says the
+// same project name does not get them by itself.
+func TestAnInboxThatNobodyHasIsNotFreeToTake(t *testing.T) {
+	const secret = "The customer list is on the old disk"
+	w := bintest.NewWorld(t, bintest.Local)
+	first, second := w.ClaudeCode("sess-1"), w.ClaudeCode("sess-2")
+	home := t.TempDir()
+	for name, a := range map[string]*bintest.Actor{"one": first, "two": second} {
+		a.Env("HOME", home)
+		a.Env(project.EnvDataDir, filepath.Join(home, "data"))
+		setupRepository(t, a, name, "")
+	}
+	// Both come with their files, as clones do. `init` would make a backlog beside the inbox.
+	made := w.ClaudeCode("sess-3")
+	made.Env("HOME", home)
+	made.Env(project.EnvDataDir, filepath.Join(t.TempDir(), "data"))
+	setupRepository(t, made, "made", "")
+	made.Run("init", "--only", "claude", "--tasks", "files").OK()
+	for _, file := range []string{brand.ProjectFile(), brand.RulesFile()} {
+		text, err := os.ReadFile(filepath.Join(made.Dir, file))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, a := range []*bintest.Actor{first, second} {
+			if err := os.WriteFile(filepath.Join(a.Dir, file), text, 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	first.Run("add", secret, "--why", "Seen today.").OK()
+	setupSays(t, first.Run("sort").OK(), secret)
+	first.Run("setup", "--here", "--remove").OK()
+
+	for _, line := range []string{"sort", "sort B-1", "sort --json", "prime", "add Another --why Because", "sort"} {
+		r := second.Run(strings.Fields(line)...)
+		if out := r.Stdout + r.Stderr; strings.Contains(out, secret) || !strings.Contains(out, "bycatch init") && !strings.Contains(out, project.LetInCommand()) {
+			t.Errorf("%s in another repository: want a refusal with the way in:\n%s", line, out)
+		}
+	}
+	start := attachHook(t, second, "session-start", second.Dir).OK()
+	if strings.Contains(start.Stdout, secret) {
+		t.Errorf("the start of a session shows it:\n%s", start.Stdout)
+	}
+	first.Run("setup", "--here").OK()
+	setupSays(t, first.Run("sort").OK(), secret)
+}
