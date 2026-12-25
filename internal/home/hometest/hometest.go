@@ -110,6 +110,9 @@ func Run(t *testing.T, s Subject) {
 				t.Errorf("what the home holds lacks the line %q of the reason:\n%s", line, held)
 			}
 		}
+		if it.Noticed != "" && strings.Count(held, it.Noticed) != 1 {
+			t.Errorf("what the home holds does not say once where it was noticed, %q:\n%s", it.Noticed, held)
+		}
 		if it.DoneWhen != "" && !strings.Contains(held, it.DoneWhen) {
 			t.Errorf("what the home holds lacks the done-when %q:\n%s", it.DoneWhen, held)
 		}

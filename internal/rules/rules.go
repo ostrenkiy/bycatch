@@ -106,13 +106,25 @@ const (
 // Changes lists them.
 var Changes = []string{ChangesItem, ChangesAlways, ChangesOff}
 
-// Defaults for a file that leaves a setting out. A file from before `details` and `changes`
-// goes on as it was: the preset, which a new repository starts from, says "quiet" and "item".
+// What is noted about where a leftover came from, as `origin` of [buffer] says it.
+const (
+	OriginLines = "lines" // the branch, the commit, the files, and a few lines from around it
+	OriginFacts = "facts" // without the lines
+	OriginOff   = "off"   // nothing
+)
+
+// Origins lists them.
+var Origins = []string{OriginLines, OriginFacts, OriginOff}
+
+// Defaults for a file that leaves a setting out. A file from before `details`, `changes`
+// and `origin` goes on as it was: the preset, which a new repository starts from, says "quiet",
+// "item" and "lines".
 const (
 	DefaultAgeLimit = 3 * 24 * time.Hour
 	DefaultAskAfter = 1
 	DefaultDetails  = DetailsEntry
 	DefaultChanges  = ChangesOff
+	DefaultOrigin   = OriginOff
 )
 
 // MaxFileBytes is the largest rules file that is read. The preset is about 4 KiB. The
@@ -192,6 +204,7 @@ type Rules struct {
 	AgeLimit time.Duration // an unsorted item older than this is flagged
 	AskAfter int           // a session is asked once it has this many items it was not asked about
 	AskTold  bool          // a session is asked once what it told the person and did not note
+	Origin   string        // what is noted about where a leftover came from: one of Origins
 	Details  string        // what becomes of a small detail: one of Details
 	Changes  string        // which changes name an item: one of Changes
 
@@ -228,6 +241,7 @@ type file struct {
 		AgeLimit string `toml:"age_limit"`
 		AskAfter *int   `toml:"ask_after"`
 		AskTold  bool   `toml:"ask_told"`
+		Origin   string `toml:"origin"`
 	} `toml:"buffer"`
 	Weight struct {
 		Details string `toml:"details"`
@@ -354,10 +368,10 @@ func Parse(text, name string) (*Rules, error) {
 			keys = append(keys[:5], fmt.Sprintf("%d more", n-5))
 		}
 		return nil, bad(shown, "has %s it does not know: %s", plural(n, "a key", "keys"), strings.Join(keys, ", ")).
-			Hint("a kind takes is, home, %s, needs, ask_first and lifetime; [buffer] takes age_limit, ask_after and ask_told; [weight] takes details; [links] takes changes; [groom] takes offer_after and every", strings.Join(settingKeys, ", "))
+			Hint("a kind takes is, home, %s, needs, ask_first and lifetime; [buffer] takes age_limit, ask_after, ask_told and origin; [weight] takes details; [links] takes changes; [groom] takes offer_after and every", strings.Join(settingKeys, ", "))
 	}
 
-	r := &Rules{File: name, AgeLimit: DefaultAgeLimit, AskAfter: DefaultAskAfter, AskTold: f.Buffer.AskTold, Details: DefaultDetails, Changes: DefaultChanges, instead: map[string]string{}}
+	r := &Rules{File: name, AgeLimit: DefaultAgeLimit, AskAfter: DefaultAskAfter, AskTold: f.Buffer.AskTold, Origin: DefaultOrigin, Details: DefaultDetails, Changes: DefaultChanges, instead: map[string]string{}}
 	if s := strings.TrimSpace(f.Buffer.AgeLimit); s != "" {
 		d, err := project.ParseDuration(s)
 		if err != nil || d < time.Minute {
@@ -379,6 +393,7 @@ func Parse(text, name string) (*Rules, error) {
 		known                   []string
 		to                      *string
 	}{
+		{"buffer", "origin", f.Buffer.Origin, OriginLines, Origins, &r.Origin},
 		{"weight", "details", f.Weight.Details, DetailsQuiet, Details, &r.Details},
 		{"links", "changes", f.Links.Changes, ChangesItem, Changes, &r.Changes},
 	} {

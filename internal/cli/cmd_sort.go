@@ -402,7 +402,7 @@ func sortHandoffText(it buffer.Item, h loop.Handoff) string {
 	}
 	b.WriteString(it.Ref + " goes to: " + flat(h.Place) + "\n")
 	b.WriteString("Put it there with your own tools, with all of this in the entry itself, the reason word for word:\n")
-	for _, f := range [][2]string{{"title", flat(it.Title)}, {"why", it.Why}, {"answer", it.Answer}, {"done when", it.DoneWhen}, {"owner", flat(it.Owner)}, {"part of", flat(h.PartOf)}} {
+	for _, f := range [][2]string{{"title", flat(it.Title)}, {"why", it.Why}, {"answer", it.Answer}, {"done when", it.DoneWhen}, {"owner", flat(it.Owner)}, {"part of", flat(h.PartOf)}, {"noticed", strings.TrimPrefix(flat(h.Noticed), "Noticed ")}} {
 		if f[1] != "" {
 			b.WriteString("  " + field(width, f[0], f[1]) + "\n")
 		}
@@ -470,6 +470,7 @@ func sortItemText(l *loop.Loop, it buffer.Item) string {
 		if !it.KeptUntil.IsZero() {
 			line("text kept", "until "+it.KeptUntil.Format(time.DateOnly)+" at the latest")
 		}
+		line("noticed", sortNoticed(it))
 		return b.String()
 	}
 	state := "unsorted"
@@ -490,6 +491,7 @@ func sortItemText(l *loop.Loop, it buffer.Item) string {
 	line("owner", flat(it.Owner))
 	line("to", flat(it.To))
 	line("part of", flat(it.PartOf))
+	line("noticed", sortNoticed(it))
 	if it.Approved != "" {
 		yes := "by " + readPlain(it.Approved)
 		if it.AnswerBy != "" && it.Answer == "" {
@@ -507,7 +509,22 @@ func sortItemText(l *loop.Loop, it buffer.Item) string {
 	if it.Failure != "" {
 		line("send failed", readPlain(it.Failure)+" ("+ago(l.Now, it.FailedAt)+")")
 	}
+	line("around it", it.Origin.Lines)
 	return b.String()
+}
+
+// sortNoticed is where an item was noticed: the work and the files, and the day and the session
+// where those are not the ones of the note.
+func sortNoticed(it buffer.Item) string {
+	o := it.Origin
+	where := loop.Where(o, flat)
+	if o.Session != "" {
+		where = facts(where, "session "+shortSession(o.Session))
+	}
+	if !o.At.IsZero() {
+		where = strings.TrimSpace(o.At.UTC().Format(time.DateOnly) + " " + where)
+	}
+	return where
 }
 
 // sortWhyChars is how much of an item's reason a list shows under its line.

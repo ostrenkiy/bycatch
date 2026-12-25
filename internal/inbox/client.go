@@ -102,7 +102,24 @@ func (r *remote) Add(ctx context.Context, n buffer.Note) (buffer.Item, error) {
 		return item(opAdd, p, err)
 	}
 	p, _, err := r.again(ctx, opAdd, addArgs{n})
+	if n.Origin != (buffer.Origin{}) && n.Sealed == "" && n.Former == "" && tooNew(err) {
+		// A server from before version 6 refuses the field. The note matters more than where it
+		// came from.
+		n.Origin = buffer.Origin{}
+		p, _, err = r.again(ctx, opAdd, addArgs{n})
+	}
 	return item(opAdd, p, err)
+}
+
+// tooNew reports whether a server refused a call because of a field that it does not know.
+func tooNew(err error) bool {
+	var e *api.Error
+	return errors.As(err, &e) && e.Code == api.CodeUsage && strings.Contains(e.Message, "unknown field")
+}
+
+func (r *remote) Find(ctx context.Context, f buffer.Filter) ([]buffer.Item, error) {
+	p, err := r.call(ctx, opFind, findArgs{f})
+	return p.Items, err
 }
 
 func (r *remote) List(ctx context.Context) ([]buffer.Item, error) {

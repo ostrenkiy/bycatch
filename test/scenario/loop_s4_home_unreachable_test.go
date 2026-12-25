@@ -55,7 +55,7 @@ func TestLoopS4HomeUnreachable(t *testing.T) {
 	got.Failure, got.FailedAt = "", time.Time{}
 	if (got != buffer.Item{
 		ID: got.ID, Ref: id, Title: "Fix the flaky login test", Why: loopWhy, Kind: "task", Owner: "ana", DoneWhen: "50 runs pass",
-		Actor: "claude-code", Session: "sess-a", NotedAt: got.NotedAt,
+		Actor: "claude-code", Session: "sess-a", NotedAt: got.NotedAt, Key: got.Key,
 	}) || !got.NotedAt.Equal(w.Now()) {
 		t.Errorf("the item after the failed sends: %+v", got)
 	}

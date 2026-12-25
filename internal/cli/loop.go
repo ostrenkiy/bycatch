@@ -43,10 +43,9 @@ func (c *Context) Loop() (*loop.Loop, error) {
 // LoopAt is Loop for a configuration of the caller's own making: the harness hook, which
 // is told its directory and its session on stdin.
 //
-// The buffer is a local file of the project like the store, and the same rule lets a
-// repository use it (admit). On a server the token is what lets a command in, as it is for
-// the tracker. Nothing is opened yet: the buffer opens its file when a
-// call first needs it, and only a note creates it.
+// The same rule lets a repository use the inbox as the store, here and on a server
+// (project.Allowed). Where nobody has let it in, a note still finds a place to wait. Nothing is
+// opened yet: the buffer opens its file when a call first needs it, and only a note creates it.
 func (c *Context) LoopAt(cfg *project.Config) (*loop.Loop, error) {
 	if cfg == nil || cfg.Server == "" && cfg.DataDir == "" || !rules.Exists(cfg.Root) {
 		return nil, nil
@@ -56,6 +55,11 @@ func (c *Context) LoopAt(cfg *project.Config) (*loop.Loop, error) {
 		return nil, err
 	}
 	buf, err := c.loopBuffer(cfg)
+	if refused(err) && c.Cmd.Name == "add" {
+		if dir, dirErr := heldDir(cfg); dirErr == nil && dir != "" {
+			buf, err = inbox.Held(dir, err), nil
+		}
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -70,7 +74,7 @@ const inboxTimeout = 15 * time.Second
 // loopBuffer is the buffer that a configuration names: on a server, or in a file here.
 func (c *Context) loopBuffer(cfg *project.Config) (buffer.Buffer, error) {
 	if cfg.Server == "" {
-		if err := admit(cfg); err != nil {
+		if err := cfg.Allowed(); err != nil {
 			return nil, api.AsError(err)
 		}
 		return buffer.Open(loopBufferPath(cfg)), nil

@@ -50,12 +50,18 @@ var operations = map[string]func(args json.RawMessage) (operation, error){
 		n := a.Note
 		return first(line("title", n.Title, loop.MaxTitle), text("why", n.Why), line("kind", n.Kind, maxKind), text("done_when", n.DoneWhen),
 			line("key", n.Key, maxName), line("actor", n.Actor, maxName), line("session", n.Session, maxName),
-			moment("at", n.At))
+			moment("at", n.At), origin(n.Origin), line("former", n.Former, maxName), within("sealed", n.Sealed, maxSealed))
 	}),
 	opList: on(func(ctx context.Context, b buffer.Buffer, _ *noArgs) (Reply, error) {
 		items, err := b.List(ctx)
 		return Reply{Items: items}, err
 	}, nil),
+	opFind: on(func(ctx context.Context, b buffer.Buffer, a *findArgs) (Reply, error) {
+		items, err := b.Find(ctx, a.Filter)
+		return Reply{Items: items}, err
+	}, func(a *findArgs) error {
+		return first(line("branch", a.Filter.Branch, maxPlace), ifSet("since", a.Filter.Since))
+	}),
 	opGet: on(func(ctx context.Context, b buffer.Buffer, a *idArgs) (Reply, error) {
 		return one(b.Get(ctx, a.ID))
 	}, nil),
@@ -152,11 +158,31 @@ const (
 	maxName  = 200
 	maxKind  = 60   // a kind is a word of the rules file
 	maxPlace = 1000 // a path or an address
+
+	maxFiles  = 20
+	maxSealed = 32000 // everything about a note, locked and written in letters
 )
 
-func text(name, s string) error {
-	if utf8.RuneCountInString(s) > maxText {
-		return api.Errorf(api.CodeUsage, "%s is longer than %d characters", name, maxText).Hint("shorten it: a document belongs in a file")
+func text(name, s string) error { return within(name, s, maxText) }
+
+// origin checks where a note came from.
+func origin(o buffer.Origin) error {
+	files := o.Files.List()
+	if len(files) > maxFiles {
+		return api.Errorf(api.CodeUsage, "origin has more than %d files", maxFiles).Hint("name those that the note is about")
+	}
+	for _, f := range files {
+		if err := line("files", f, maxPlace); err != nil {
+			return err
+		}
+	}
+	return first(line("branch", o.Branch, maxPlace), line("commit", o.Commit, maxName), line("session", o.Session, maxName),
+		ifSet("origin.at", o.At), text("lines", o.Lines))
+}
+
+func within(name, s string, max int) error {
+	if utf8.RuneCountInString(s) > max {
+		return api.Errorf(api.CodeUsage, "%s is longer than %d characters", name, max).Hint("shorten it: a document belongs in a file")
 	}
 	return nil
 }

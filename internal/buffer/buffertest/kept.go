@@ -273,10 +273,12 @@ func (m *Memory) Restore(_ context.Context, copy int64, back string) (buffer.Ite
 	k := &m.kept[i]
 	it := &m.items[k.Item.ID-1]
 	it.Title, it.Why, it.DoneWhen, it.To, it.Answer = k.Item.Title, k.Item.Why, k.Item.DoneWhen, k.Item.To, k.Item.Answer
+	it.Origin.Lines, it.Sealed = k.Item.Origin.Lines, k.Item.Sealed
 	it.Outcome, it.Pointer, it.SortedAt, it.FailedAt = "", "", time.Time{}, time.Time{}
 	it.KeptUntil, it.Back = time.Time{}, back
 	k.Back = back
 	k.Item.Title, k.Item.Why, k.Item.DoneWhen, k.Item.To, k.Item.Answer = "", "", "", "", ""
+	k.Item.Origin.Lines, k.Item.Sealed = "", ""
 	restored := *it
 	if back == "" {
 		m.kept = slices.Delete(m.kept, i, i+1)

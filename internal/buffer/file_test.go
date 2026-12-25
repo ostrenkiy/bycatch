@@ -10,6 +10,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -111,8 +113,8 @@ func TestFileSettings(t *testing.T) {
 		rows.Scan(&name)
 		tables = append(tables, name)
 	}
-	if got := strings.Join(tables, " "); got != "item kept session_end" {
-		t.Errorf("tables %q, want the buffer's three and none of the store's", got)
+	if got := strings.Join(tables, " "); got != "format item kept session_end" {
+		t.Errorf("tables %q, want the buffer's four and none of the store's", got)
 	}
 }
 
@@ -157,7 +159,7 @@ func TestFileThatIsNotABuffer(t *testing.T) {
 	}
 	nb.Close()
 	db, _ = sql.Open("sqlite", newer)
-	if _, err := db.Exec(fmt.Sprintf("PRAGMA user_version = %d", buffer.SchemaVersion+1)); err != nil {
+	if _, err := db.Exec(fmt.Sprintf("PRAGMA user_version = %d", buffer.SchemaVersion+1) + `; UPDATE format SET readable_from = 99`); err != nil {
 		t.Fatal(err)
 	}
 	db.Close()
@@ -235,8 +237,15 @@ func TestAVersion1BufferIsUpgraded(t *testing.T) {
 	b.Close()
 
 	db, _ = sql.Open("sqlite", path)
-	// Later versions added columns, each empty in a row from before.
-	if got := strings.ReplaceAll(dump(db, "item"), "note_key= held_by= held_until=<nil> noted_by= answer_by= prepared=0 approved= part_of= ", ""); got != items {
+	// Later versions added columns, each empty in a row from before, but for the key, which every
+	// row has now, each its own.
+	now := dump(db, "item")
+	keys := regexp.MustCompile(`note_key=[0-9a-f]{32} `)
+	if found := keys.FindAllString(now, -1); len(slices.Compact(slices.Sorted(slices.Values(found)))) != 4 {
+		t.Errorf("the keys after the upgrade: %q", found)
+	}
+	if got := strings.ReplaceAll(keys.ReplaceAllString(now, ""), "held_by= held_until=<nil> noted_by= answer_by= prepared=0 approved= part_of= "+
+		"branch= commit_id= files= seen_session= seen_at=<nil> lines= sealed= answered_at=<nil> former= ", ""); got != items {
 		t.Errorf("the items after the upgrade:\n%s\nwant\n%s", got, items)
 	}
 	if got := dump(db, "session_end"); got != ends {
@@ -470,5 +479,38 @@ func TestAVersion2BufferIsUpgraded(t *testing.T) {
 	}
 	if _, err := b.Reserve(ctx, 5, "a", time.Minute); err != nil {
 		t.Errorf("reserve in an upgraded buffer: %v", err)
+	}
+}
+
+// A later version that only adds something leaves the file open to this one. This program reads
+// and writes it, and does not take it back to its own version.
+func TestALaterBufferThatOnlyAddedIsUsed(t *testing.T) {
+	ctx := context.Background()
+	path := newPath(t)
+	b := buffer.Open(path)
+	note := buffer.Note{Title: "x", Actor: "a", Session: "s", At: buffertest.Start}
+	if _, err := b.Add(ctx, note); err != nil {
+		t.Fatal(err)
+	}
+	b.Close()
+	db, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if _, err := db.Exec(fmt.Sprintf("ALTER TABLE item ADD COLUMN night TEXT NOT NULL DEFAULT 'no'; PRAGMA user_version = %d", buffer.SchemaVersion+1)); err != nil {
+		t.Fatal(err)
+	}
+	b = buffer.Open(path)
+	defer b.Close()
+	if it, err := b.Add(ctx, note); err != nil || it.Ref != "B-2" {
+		t.Errorf("add: %+v, %v", it, err)
+	}
+	if _, err := b.Sort(ctx, 1, buffer.Sorting{Outcome: buffer.Dropped, At: buffertest.Start, Keep: buffertest.Start.Add(time.Hour)}); err != nil {
+		t.Errorf("sort: %v", err)
+	}
+	var version int
+	if err := db.QueryRow("PRAGMA user_version").Scan(&version); err != nil || version != buffer.SchemaVersion+1 {
+		t.Errorf("the version is %d (%v), want it left at %d", version, err, buffer.SchemaVersion+1)
 	}
 }
