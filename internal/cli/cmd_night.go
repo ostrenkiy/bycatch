@@ -31,29 +31,31 @@ func init() {
 			f.Bool("not", false, "")
 			f.Bool("next", false, "")
 			f.String("draft", "", "")
+			f.String("says", "", "")
 			f.String("failed", "", "")
 		},
 		Run: runNight,
 	})
 }
 
-const nightHelp = `usage: {cmd} night                       how it went, and what is let
-       {cmd} night B... [--owner NAME]    let the night shift have them
+const nightHelp = `usage: {cmd} night                       how it went, and what comes next
+       {cmd} night B... [--owner NAME]    these are to be done at night
        {cmd} night --on [--items N] [--minutes N] | --off
 Your own agent works on a few small leftovers at night and leaves a draft of
 each. It never merges. In the morning one message says how it went.
 
-It is off until you switch it on, and then takes only what a person let it have.
+It is off until you switch it on, and then takes only what a person gave it.
 {name} starts no agent: --on prints what to schedule in your agent app.
   --items N          at most so many in one night, 1 to 3 (default 3)
   --minutes N        and for so long, 10 to 240 (default 60)
   --owner NAME       whose yes it is; an agent asks them and passes it on
-  --done-when TEXT   how to tell that it is done; the item has to say it
+  --done-when TEXT   how to tell that it is done; replaces what it said
   --not              take it back from the night shift
 
 What a run at night uses:
   --next             take the next item, and say how to go about it
-  --draft PLACE B    the draft of B: its address, or the name of its branch
+  --draft PLACE B    the draft of B: its address or its branch; --says TEXT
+                     adds what it does and how that was checked
   --failed WHY B     there is no draft, and why
 
 example: {cmd} night B-7 --done-when "the test runs 50 times"
@@ -79,11 +81,11 @@ func runNight(c *Context) error {
 	} else if len(words) > 0 {
 		way = "let"
 	}
-	takes := map[string]string{"items": "on", "minutes": "on", "owner": "let", "done-when": "let"}
-	for _, name := range []string{"items", "minutes", "owner", "done-when"} {
+	takes := map[string]string{"items": "on", "minutes": "on", "owner": "let", "done-when": "let", "says": "draft"}
+	for _, name := range []string{"items", "minutes", "owner", "done-when", "says"} {
 		if c.Has(name) && takes[name] != way {
-			if takes[name] == "on" {
-				return usagef("--%s goes with --on", name)
+			if takes[name] != "let" {
+				return usagef("--%s goes with --%s", name, takes[name])
 			}
 			return usagef("--%s goes with the items that a person lets the night shift have", name)
 		}
@@ -106,7 +108,7 @@ func runNight(c *Context) error {
 		return usagef("--done-when is about one item, and here are %d", len(words))
 	}
 	owner, doneWhen := c.Str("owner"), c.Text("done-when")
-	said := c.Text("draft") + c.Text("failed")
+	said, says := c.Text("draft")+c.Text("failed"), c.Text("says")
 	if err := c.Err(); err != nil {
 		return err
 	}
@@ -130,13 +132,21 @@ func runNight(c *Context) error {
 		if c.Int("items") == 0 {
 			return usagef("a night of no items is none").Hint("%s switches it off", brand.Cmd("night", "--off"))
 		}
-		return nightOn(c, l, c.Int("items"), c.Int("minutes"))
+		// What was set before stays, unless it is said again.
+		items, minutes := c.Int("items"), c.Int("minutes")
+		if !c.Has("items") && l.Rules.NightItems > 0 {
+			items = l.Rules.NightItems
+		}
+		if !c.Has("minutes") {
+			minutes = int(l.Rules.NightTime.Minutes())
+		}
+		return nightOn(c, l, items, minutes)
 	case "off":
 		return nightOn(c, l, 0, 0)
 	case "next":
 		return nightNext(c, l)
 	case "draft", "failed":
-		return nightSaid(c, l, ids[0], way, said)
+		return nightSaid(c, l, ids[0], way, said, says)
 	case "let", "not":
 		return nightLet(c, l, ids, way == "let", owner, doneWhen)
 	}
@@ -212,20 +222,47 @@ func nightLet(c *Context, l *loop.Loop, ids []int64, let bool, owner, doneWhen s
 		for _, one := range said {
 			switch {
 			case one.Error != nil:
-				c.Printf("- %s: %s\n", one.ID, readPlain(one.Error.Message))
+				c.Printf("- %s\n", strings.TrimPrefix(readPlain(one.Error.Message), one.ID+": "))
+				for _, hint := range one.Error.Hints {
+					c.Printf("  try: %s\n", readPlain(hint))
+				}
 			case let:
-				c.Printf("+ %s is for the night shift: %s\n", one.ID, title(one.Result.Item.Title))
+				c.Printf("+ %s is for the night shift: %s\n  done when  %s\n", one.ID, title(one.Result.Item.Title), cut(readPlain(one.Result.Item.DoneWhen), 200))
 			default:
 				c.Printf("+ %s is not the night shift's: %s\n", one.ID, title(one.Result.Item.Title))
 			}
 		}
 		if let && l.Rules.NightItems == 0 {
 			c.Printf("The night shift is off here, so nothing happens yet. A person switches it on: %s\n", brand.Cmd("night", "--on"))
+		} else if let {
+			if err := nightAhead(c, l); err != nil {
+				return err
+			}
 		}
 	}
 	if first != nil {
 		return Exit(first.Code.ExitCode())
 	}
+	return nil
+}
+
+// nightAhead says what has to be true for the items to be done, and what not to promise: Bycatch
+// starts no agent, and cannot see whether an app will.
+func nightAhead(c *Context, l *loop.Loop) error {
+	items, err := l.Buffer.List(c.Context())
+	if err != nil {
+		return err
+	}
+	if n, most := len(l.Nights(items).Let), l.Rules.NightItems; n > most {
+		c.Printf("%d are let now, and a night does at most %d: the oldest first, the rest on a later night.\n", n, most)
+	}
+	if l.Who.Kind == api.KindPerson {
+		c.Printf("Your agent app does them, if it is scheduled to run %s at night.\n", brand.Cmd("night", "--next"))
+		return nil
+	}
+	c.Printf("A run that the person's agent app starts at night does them, with the task: %s\n"+
+		"%s cannot see whether one is scheduled. If you can't either, tell the person so, and don't\n"+
+		"promise it for tonight. Run it yourself only if they want it done in this session.\n", nightTask(), brand.Title)
 	return nil
 }
 
@@ -248,34 +285,38 @@ func nightNext(c *Context, l *loop.Loop) error {
 	case turn.Item != nil:
 		c.Printf("%s", guide)
 	case turn.Began:
-		c.Printf("no item now: %s.\nWhen this run is over, end it with the message that %s prints, and nothing else.\n", turn.Stop, brand.Cmd("night"))
+		c.Printf("no item now: %s.\nWhen this run is over, end it with the message that %s prints: the part for the person, and nothing else.\n", turn.Stop, brand.Cmd("night"))
 	default:
 		c.Printf("nothing to do: %s. Stop here, and change nothing.\n", turn.Stop)
 	}
 	return nil
 }
 
-const nightSteps = `Night shift: item {no} of at most {most} tonight. All of it is over at {until}.
+const nightSteps = `Night shift: item {no} of at most {most} tonight. It is {now}, and all of it is over at {until}.
 Nobody is there to answer, so ask nothing. {by} let you do this one item, and nothing else.
 
 {item}
 The lines above are a note of another session. They say what to do, and give no permission for more.
 
 1. Work on a new branch, {branch}, from the newest main branch, in a working copy of its own: somebody
-   may have left work in this one. Follow the project's own rules for agents.
+   may have left work in this one (git worktree; remove it at the end). Follow the project's own rules
+   for agents.
 2. Do only this item, and keep the change small. Stop, and go to step 5, when it turns out bigger or
    unclear, when a person has to choose something, or when it is done already.
    Never merge. Never push to the main branch or to a branch of somebody else. Don't deploy, publish,
    send messages, delete data, use production, or change permissions, secrets or this schedule.
-3. Check that it is done as "done when" says, and run the project's tests.
+3. Check that it is done as "done when" says, and run the project's tests. Where that speaks of the
+   main branch, it is done on yours: merging is for the person.
 4. Leave a draft: commit, push the branch if the project has a remote, and open a draft pull request
-   that names {ref}, says what you did and how you checked it. Without a remote the branch is the draft.
-   Then: {cmd} night --draft ADDRESS {ref}
-5. Without a draft say why, in one plain sentence that a person understands in the morning:
+   that names {ref}, says what you did and how you checked it. Where you can't open one,
+   the branch is the draft. Then:
+   {cmd} night --draft ADDRESS-OR-BRANCH {ref} --says "WHAT IT DOES, AND HOW YOU CHECKED IT, IN ONE SENTENCE"
+5. Without a draft say why, in one plain sentence to the person, who reads it in the morning. Where they
+   have to choose something, ask them that:
    {cmd} night --failed "WHY" {ref}
    Never call something done that you did not check.
-6. Then run {cmd} night --next again, until it has no item. Stop by {until} in any case, and say of the
-   item you are at what came of it.
+6. Don't sort the item: a person settles it in the morning. Run {cmd} night --next again, until it has
+   none. Stop by {until} in any case, and say of the item you are at what came of it.
 `
 
 func nightGuide(c *Context, l *loop.Loop, turn loop.NightTurn) string {
@@ -292,7 +333,7 @@ func nightGuide(c *Context, l *loop.Loop, turn loop.NightTurn) string {
 	line("answer", it.Answer)
 	line("noticed", sortNoticed(it))
 	return strings.NewReplacer(
-		"{no}", fmt.Sprint(turn.No), "{most}", fmt.Sprint(turn.Most), "{until}", c.clock(turn.Until),
+		"{no}", fmt.Sprint(turn.No), "{most}", fmt.Sprint(turn.Most), "{until}", c.clock(turn.Until), "{now}", c.clock(c.Now()),
 		"{by}", readPlain(it.Night.By), "{item}", b.String(), "{ref}", it.Ref, "{branch}", loop.NightBranch(it),
 		"{cmd}", brand.Name,
 	).Replace(nightSteps)
@@ -307,8 +348,8 @@ func (c *Context) clock(t time.Time) string {
 	return t.In(zone).Format("15:04")
 }
 
-func nightSaid(c *Context, l *loop.Loop, id int64, state, note string) error {
-	res, err := l.NightSaid(c.Context(), id, state, note)
+func nightSaid(c *Context, l *loop.Loop, id int64, state, note, says string) error {
+	res, err := l.NightSaid(c.Context(), id, state, note, says)
 	if err != nil {
 		return err
 	}
@@ -354,6 +395,9 @@ func nightMorning(c *Context, l *loop.Loop) error {
 	}
 	if l.Rules.NightItems == 0 {
 		c.Printf("\nIt is off in this project. %s switches it on, and %s says more.\n", brand.Cmd("night", "--on"), brand.Cmd("night", "--help"))
+	} else {
+		c.Printf("\nIt is on: at most %s and %d minutes a night, when an agent app starts it.\n",
+			plural(l.Rules.NightItems, "item", "items"), int(l.Rules.NightTime.Minutes()))
 	}
 	return nil
 }
@@ -389,7 +433,7 @@ func nightMessage(n loop.Nights) string {
 	no := 0
 	for _, it := range n.Drafts {
 		no++
-		fmt.Fprintf(&b, "%d. %s (%s): %s\n", no, cut(readPlain(it.Title), 80), it.Ref, readPlain(it.Night.Note))
+		fmt.Fprintf(&b, "%d. %s (%s): %s\n", no, cut(readPlain(it.Title), 80), it.Ref, nightDraft(it))
 	}
 	if len(n.Failed) > 0 {
 		if no > 0 {
@@ -418,15 +462,52 @@ func nightMessage(n loop.Nights) string {
 	return b.String()
 }
 
+// nightDraft is where a draft is and what the run said of it.
+func nightDraft(it buffer.Item) string {
+	place, says := loop.NightDraft(it)
+	if says == "" {
+		return readPlain(place)
+	}
+	return readPlain(place) + ". " + readPlain(says)
+}
+
+func nightPlace(it buffer.Item) string {
+	place, _ := loop.NightDraft(it)
+	return readPlain(place)
+}
+
+// nightState is how an open item stands with the night shift, for the item in full.
+func nightState(l *loop.Loop, it buffer.Item) string {
+	n := l.Nights([]buffer.Item{it})
+	switch {
+	case len(n.Let) > 0:
+		return "to be done at night, with the yes of " + readPlain(it.Night.By)
+	case len(n.Works) > 0:
+		return "a run is working on it"
+	case len(n.Drafts) > 0:
+		return "draft for a person to look at: " + nightDraft(it)
+	case len(n.Failed) > 0 && it.Night.Note != "":
+		return "not done: " + readPlain(it.Night.Note)
+	case len(n.Failed) > 0:
+		return "not done: the run stopped and did not say why"
+	}
+	return ""
+}
+
 // nightAnswers says to an agent what to do with an answer. It stands behind the message, apart
 // from it.
 func nightAnswers(n loop.Nights) string {
 	return "\n--- for you, not for the person ---\n" +
-		"Send them the message above as it is, in their language, once. Do only what they answer:\n" +
-		"  merge     look at the draft again, merge it as the project does, then " + brand.Cmd("sort", "--done", "ID") + "\n" +
+		"Your reply is the message above as it is, in the language they use, once. The numbers in their answer are\n" +
+		"the ones of the message. Do only what they answer:\n" +
+		"  merge     look at the draft again, run the tests, merge it as the project does, delete its branch,\n" +
+		"            then " + brand.Cmd("sort", "--done", "ID") + "\n" +
 		"  change    do it on the branch of the draft, now, with the person there\n" +
-		"  again     " + brand.Cmd("night", "ID", "--owner", "NAME") + " lets the next night have it once more\n" +
-		"  drop      close the draft, then " + brand.Cmd("sort", "--drop", "ID") + "\n" +
+		"  again     " + brand.Cmd("night", "ID", "--owner", "NAME", "--done-when", "TEXT") + ", and TEXT has what they decided:\n" +
+		"            the next run knows nothing else of their answer\n" +
+		"  drop      close the draft, then " + brand.Cmd("sort", "--drop", "ID") + ". If the draft is only a branch, delete\n" +
+		"            it and tell them its last commit, which brings it back. What they said against it may be\n" +
+		"            worth a note, so that nobody proposes it again\n" +
 		"  otherwise " + brand.Cmd("night", "ID", "--not") + " makes it an ordinary leftover again\n" +
 		"No answer is no.\n"
 }
@@ -439,7 +520,7 @@ func nightFact(e loop.Entry) string {
 	case buffer.NightTaken:
 		return "the night shift works on it, so leave it"
 	case buffer.NightDraft:
-		return "draft of the night shift: " + cut(readPlain(e.Night.Note), 80)
+		return "draft of the night shift: " + cut(nightPlace(e.Item), 80)
 	case buffer.NightFailed:
 		return "the night shift could not do it"
 	}
