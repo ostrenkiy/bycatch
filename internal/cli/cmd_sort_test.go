@@ -545,7 +545,7 @@ func TestHelpAndSkillSayTheSameOfAQuestion(t *testing.T) {
 			"nly their word takes it out",
 			"--answer",
 			"--owner NAME",
-			"The session that noted it can correct its kind until the end of a turn lists it, for ten minutes at most",
+			"Its session can fix the kind until a turn lists it, 10 minutes at most",
 		} {
 			if !strings.Contains(flat(text), same) {
 				t.Errorf("%s does not say %q:\n%s", what, same, text)

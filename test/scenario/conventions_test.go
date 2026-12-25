@@ -320,7 +320,7 @@ func convDesignTable(t *testing.T) []convDesignRow {
 
 // convUnlisted are the commands that the root help leaves out, because its one screen is full. They
 // are held to the table like the others.
-var convUnlisted = []string{"lookback", "login", "logout", "move"}
+var convUnlisted = []string{"lookback", "night", "login", "logout", "move"}
 
 // TestConvCommandsAreTheDesignTable compares what the binary offers with what the design
 // promises. DESIGN section 7: "Syntax: `bycatch <command> [arguments] [flags]`, flags

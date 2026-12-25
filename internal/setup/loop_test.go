@@ -776,6 +776,12 @@ func TestLoopSkillFollowsTheSettings(t *testing.T) {
 			if got := strings.Contains(text, "name it by number and title: nobody knows"); got != (changes != rules.ChangesOff) {
 				t.Errorf("%s, %s: the skill says how to name an item to a person: %v", details, changes, got)
 			}
+			for _, behind := range []string{rules.LeftBehindRepository, rules.LeftBehindOff} {
+				r.LeftBehind = behind
+				if got := strings.Contains(loopAgentsBlockFor(r), "prime --change"); got != r.TellsReaders() {
+					t.Errorf("left_behind = %s: the block speaks of the comment: %v", behind, got)
+				}
+			}
 			if n := utf8.RuneCountInString(loopAgentsBlockFor(r)); n > 1200 {
 				t.Errorf("%s: the block has %d characters", changes, n)
 			}

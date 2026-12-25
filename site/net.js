@@ -36,6 +36,7 @@ class Net {
     const o = { at, x: s[0], y: s[1], speed, wob: Math.random() * 6, grow: 0, state: 'loose', weight: 1, ...data };
     this.loose.push(o); return o;
   }
+  // With listed: 1 it is on the person's list already: kelp, since orange is only for what was caught just now.
   hold(at, data = {}) { const o = { at, grow: 1, state: 'caught', weight: 1, age: 0, tone: 0, ...data }; this.catches.push(o); return o; }
   // A catch leaves for its home; the net springs back.
   release(o, to, tone = 1) {
@@ -97,18 +98,23 @@ class Net {
   static mix(a, b, f) { const p = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)), A = p(a), B = p(b); return 'rgb(' + A.map((v, i) => Math.round(v + (B[i] - v) * f)).join() + ')'; }
   body(g, o) {
     const N = Net.ink;
+    // What was dropped falls as an empty outline.
+    if (o.state === 'home' && o.goal === 0) {
+      const s = this.d * .62; g.save(); g.globalAlpha = Math.min(1, (1 - o.go) * 4); g.strokeStyle = N.foam; g.lineWidth = Math.max(2, this.d * .06);
+      g.beginPath(); g.moveTo(o.x, o.y - s); g.lineTo(o.x + s, o.y); g.lineTo(o.x, o.y + s); g.lineTo(o.x - s, o.y); g.closePath(); g.stroke(); g.restore(); return;
+    }
     let pts;
     if (o.state === 'caught') {
       const [mx, my] = this.middle(o.at), e = 1 - Math.pow(1 - o.grow, 3), s = .42 + .58 * e;
       pts = this.corners(o.at).map(([c, r]) => [mx + (this.px(c, r) - mx) * s, my + (this.py(c, r) - my) * s]);
     } else { const s = o.state === 'home' ? this.d * (1 - .5 * Math.min(1, o.go * 1.6)) : this.d * .42; pts = [[0, -s], [s, 0], [0, s], [-s, 0]].map(([a, b]) => [o.x + a, o.y + b]); }
-    const col = o.state === 'home' ? Net.mix(N.buoy, o.goal ? N.kelp : N.weed, o.tone || 0) : o.state === 'caught' ? Net.mix(N.kelp, N.buoy, Math.min(1, o.grow * 1.8)) : N.kelp;
+    const col = o.state === 'home' ? Net.mix(N.buoy, N.kelp, Math.max(o.tone || 0, o.listed || 0)) : o.state === 'caught' ? Net.mix(N.kelp, N.buoy, Math.min(1, o.grow * 1.8) * (1 - (o.listed || 0))) : N.kelp;
     g.globalAlpha = (o.alpha ?? 1) * (o.state === 'home' && !o.stay ? Math.min(1, (1 - o.go) * 4) : 1);
     g.fillStyle = col; g.beginPath(); pts.forEach((p, i) => i ? g.lineTo(...p) : g.moveTo(...p)); g.closePath(); g.fill();
     g.fillStyle = 'rgba(6,38,39,.17)'; g.beginPath(); g.moveTo(...pts[1]); g.lineTo(...pts[2]); g.lineTo(...pts[3]); g.closePath(); g.fill();
     // A question that waits for a person: the same shape, still open in the middle.
-    if (o.asks && o.state === 'caught') for (const [k, f] of [[.6, N.deep], [.32, N.buoy]]) {
-      const mx = pts.reduce((a, p) => a + p[0] / 4, 0), my = pts.reduce((a, p) => a + p[1] / 4, 0), s = k * (k > .5 ? o.asks : 1);
+    if (o.asks && o.state === 'caught') for (const [k, f] of [[.6, N.deep], [.32, col]]) {
+      const mx = pts.reduce((a, p) => a + p[0] / 4, 0), my = pts.reduce((a, p) => a + p[1] / 4, 0), s = k * o.asks;
       g.fillStyle = f; g.beginPath(); pts.forEach((p, i) => { const x = mx + (p[0] - mx) * s, y = my + (p[1] - my) * s; i ? g.lineTo(x, y) : g.moveTo(x, y); }); g.closePath(); g.fill();
     }
     g.globalAlpha = 1;
