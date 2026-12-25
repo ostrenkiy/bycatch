@@ -294,6 +294,11 @@ func (cfg *Config) allowOnServer(dir, root string) error {
 	if !onRecord(roots, root) {
 		return refuse(refusedOther)
 	}
+	if first, err := firstUse(cfg.DataDir, cfg.Project, root); err != nil {
+		return err
+	} else if first {
+		return refuse(refusedOther)
+	}
 	return admitMarked(cfg.DataDir, cfg.Project, root, refuse)
 }
 
@@ -334,7 +339,13 @@ func (cfg *Config) LetIn() (added bool, err error) {
 			}
 		}
 	}
-	if added, err = Attach(cfg.DataDir, cfg.Project, root); err != nil || !cfg.Derived {
+	first, err := firstUse(cfg.DataDir, cfg.Project, root)
+	if err != nil {
+		return false, err
+	}
+	added, err = Attach(cfg.DataDir, cfg.Project, root)
+	added = added || first
+	if err != nil || !cfg.Derived {
 		return added, err
 	}
 	return added, keepName(cfg.DataDir, cfg.Project, root)

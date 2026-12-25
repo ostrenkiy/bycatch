@@ -6,6 +6,7 @@ import (
 
 	"github.com/spf13/pflag"
 
+	"github.com/ostrenkiy/bycatch/internal/api"
 	"github.com/ostrenkiy/bycatch/internal/brand"
 	"github.com/ostrenkiy/bycatch/internal/buffer"
 	"github.com/ostrenkiy/bycatch/internal/home"
@@ -19,6 +20,7 @@ func init() {
 		Summary: "empty the buffer of leftovers: do, send home or drop each",
 		Help:    sortHelp,
 		Flags: func(f *pflag.FlagSet) {
+			f.Bool("show", false, "")
 			f.Bool("done", false, "")
 			f.Bool("drop", false, "")
 			f.Bool("send", false, "")
@@ -46,7 +48,7 @@ func init() {
 const sortHelp = `usage: {cmd} sort [B] [--done|--drop|--send|--under X|--placed PATH|...]
        {cmd} sort B... --yes|--no [--by NAME]
 Empties the buffer of leftovers where the repository has {rules}.
-Alone it lists them; B alone shows one, with similar entries. How one leaves:
+Alone it lists them; B alone, or with --show, shows one and what is like it.
   --done, --drop   it was done on the spot; it is not worth keeping
   --send           send it to the home of its kind, or say what to put there.
                    Needs --owner; work needs --done-when as well
@@ -69,7 +71,7 @@ at most.
 `
 
 // sortWays are the flags that say how an item leaves the buffer; one of them at most.
-var sortWays = []string{"done", "drop", "send", "ask", "yes", "no", "under", "placed", "answer", "undo"}
+var sortWays = []string{"show", "done", "drop", "send", "ask", "yes", "no", "under", "placed", "answer", "undo"}
 
 func runSort(c *Context) error {
 	a := c.Args()
@@ -181,7 +183,12 @@ func runSort(c *Context) error {
 			return err
 		}
 		if c.JSON {
-			return c.PrintJSON(state)
+			return c.PrintJSON(sortListing{state, sortGoesTo(l, state)})
+		}
+		if k := c.look(l.Who); k != nil {
+			k.list(l, state)
+			c.show(k)
+			return nil
 		}
 		c.Printf("%s", sortListText(l, state))
 		return nil
@@ -189,6 +196,11 @@ func runSort(c *Context) error {
 
 	var res loop.Result
 	switch {
+	case c.Bool("show"): // the same as the id alone, in a form that a harness can allow by how it begins
+		if err := stray(); err != nil {
+			return err
+		}
+		return sortShow(c, l, id)
 	case c.Bool("done"):
 		if err := stray(); err != nil {
 			return err
@@ -250,7 +262,7 @@ func runSort(c *Context) error {
 	if c.JSON {
 		return c.PrintJSON(res)
 	}
-	c.Printf("%s", sortResultText(res, c.Has("answer"), c.Has("kind") && len(ways) == 0, c.Bool("undo")))
+	c.printResult(l, res, sortResultText(res, c.Has("answer"), c.Has("kind") && len(ways) == 0, c.Bool("undo")))
 	return nil
 }
 
@@ -471,6 +483,7 @@ func sortItemText(l *loop.Loop, it buffer.Item) string {
 			line("text kept", "until "+it.KeptUntil.Format(time.DateOnly)+" at the latest")
 		}
 		line("noticed", sortNoticed(it))
+		line("before", sortFormer(it))
 		return b.String()
 	}
 	state := "unsorted"
@@ -492,6 +505,7 @@ func sortItemText(l *loop.Loop, it buffer.Item) string {
 	line("to", flat(it.To))
 	line("part of", flat(it.PartOf))
 	line("noticed", sortNoticed(it))
+	line("before", sortFormer(it))
 	if it.Approved != "" {
 		yes := "by " + readPlain(it.Approved)
 		if it.AnswerBy != "" && it.Answer == "" {
@@ -511,6 +525,14 @@ func sortItemText(l *loop.Loop, it buffer.Item) string {
 	}
 	line("around it", it.Origin.Lines)
 	return b.String()
+}
+
+// sortFormer is the number that commits and issues may still call an item by.
+func sortFormer(it buffer.Item) string {
+	if it.Former == "" {
+		return ""
+	}
+	return "it was " + readPlain(it.Former) + " in the inbox it was moved from"
 }
 
 // sortNoticed is where an item was noticed: the work and the files, and the day and the session
@@ -583,7 +605,6 @@ func sortListText(l *loop.Loop, s loop.State) string {
 	if len(s.Proposed) > 0 {
 		b.WriteString("prepared, waiting for a person's yes\n")
 		group(s.Proposed)
-		b.WriteString("  ask the person, by number and title, and pass their word on: " + sayYes("ID", "ID") + "\n")
 	}
 
 	unkinded := false
@@ -607,10 +628,33 @@ func sortListText(l *loop.Loop, s loop.State) string {
 	if len(s.ByAgent) > 0 {
 		b.WriteString("  before you make it: " + brand.Cmd("sort", "ID", "--send", "--owner", "NAME") + ", for work with --done-when TEXT, prints all that it has to contain. An item that you skip this for needs the same two with --placed\n")
 	}
-	ways := []string{brand.Cmd("sort", "ID", "--done") + " records it as done", "--drop drops it", "--send --owner NAME sends it home"}
+	ways := []string{brand.Cmd("sort", "--done", "ID") + " records it as done", "--drop drops it", "--send --owner NAME sends it home"}
 	if l.Rules.Details == rules.DetailsQuiet {
 		ways = append(ways, "--under PLACE makes it a line under a larger item")
 	}
 	b.WriteString(facts(append(ways, "--placed PATH --owner NAME records where you put it")...) + "\n")
+	if len(s.Waiting)+len(s.Proposed) > 0 && l.Who.Kind != api.KindPerson {
+		b.WriteString(askPerson(len(s.Proposed) > 0, len(s.Waiting) > 0))
+	}
 	return b.String()
+}
+
+// sortListing is the buffer with the home of each kind it has items of, in the words of the
+// text output. Whoever shows an item with a button to send it, as the panel of the Claude Code
+// plugin does, can say where it would go before anybody presses.
+type sortListing struct {
+	loop.State
+	GoesTo map[string]string `json:"goes_to,omitempty"`
+}
+
+func sortGoesTo(l *loop.Loop, s loop.State) map[string]string {
+	out := map[string]string{}
+	for _, list := range [][]loop.Entry{s.Unsorted, s.Waiting, s.Proposed} {
+		for _, it := range list {
+			if k, ok := l.Rules.Kind(it.Kind); ok {
+				out[it.Kind] = loopGoes(k)
+			}
+		}
+	}
+	return out
 }

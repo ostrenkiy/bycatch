@@ -95,7 +95,8 @@ func (s *shared) write(name string, data []byte) error {
 		return err
 	}
 	_, err = tmp.Write(data)
-	err = errors.Join(err, tmp.Close())
+	// A note that waits here was confirmed, so it has to outlast a power failure.
+	err = errors.Join(err, tmp.Sync(), tmp.Close())
 	if err == nil {
 		err = os.Rename(tmp.Name(), path)
 	}
@@ -273,6 +274,14 @@ func (s *shared) Update(ctx context.Context, id int64, ch buffer.Change) (buffer
 func (s *shared) Sort(ctx context.Context, id int64, so buffer.Sorting) (buffer.Item, error) {
 	so.Trace = s.lay(id, so.Trace)
 	return run(s, ctx, func() (buffer.Item, error) { return s.Buffer.Sort(ctx, id, so) })
+}
+
+func (s *shared) Put(ctx context.Context, items []buffer.Whole) (now []buffer.Item, added int, err error) {
+	now, err = run(s, ctx, func() (now []buffer.Item, err error) {
+		now, added, err = s.Buffer.Put(ctx, items)
+		return now, err
+	})
+	return now, added, err
 }
 
 func (s *shared) Kept(ctx context.Context) ([]buffer.Kept, error) {

@@ -16,7 +16,7 @@ import (
 // designCommands is the command list of DESIGN section 7.
 var designCommands = []string{
 	"setup", "init", "prime", "add", "sort", "claim", "show", "note", "update", "done", "reopen", "cancel",
-	"ask", "answer", "ready", "groom", "health", "digest", "query", "export", "serve", "hook", "version",
+	"ask", "answer", "ready", "groom", "lookback", "health", "digest", "query", "export", "serve", "login", "logout", "move", "hook", "version",
 }
 
 // fitsOneScreen is the help-size rule: 24 lines of 80 columns.

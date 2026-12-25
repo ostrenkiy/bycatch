@@ -177,6 +177,23 @@ func TestAllowedWithAServer(t *testing.T) {
 	b.allowed("mine", nil, false)
 }
 
+// The first command of a repository makes a project here its own. That is no person's word, and
+// does not count once there is a server.
+func TestFirstUseIsNoWordForAServer(t *testing.T) {
+	b := newLetInBed(t)
+	if err := Admit(b.data, attachProject, b.path("mine/"+brand.ProjectFile()), b.path("mine")); err != nil {
+		t.Fatal(err)
+	}
+	if on, err := Attached(b.data, attachProject); err != nil || len(on) != 1 {
+		t.Fatalf("the record: %v, %v", on, err)
+	}
+	b.allowed("mine", nil, false)
+	if added, err := b.load("mine", nil).LetIn(); err != nil || !added {
+		t.Fatalf("LetIn: %v, %v", added, err)
+	}
+	b.allowed("mine", nil, true)
+}
+
 func TestTrustedByWhereItWasClonedFrom(t *testing.T) {
 	b := newLetInBed(t)
 	b.trust("github.com/ann/site")

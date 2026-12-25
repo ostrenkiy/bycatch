@@ -68,10 +68,18 @@ type App struct {
 	// means the real ones (those of the list, package homes).
 	Homes func(r *rules.Rules) loop.Homes
 
+	// Browse opens a page in the person's browser and reports whether it could; nil means the
+	// real one.
+	Browse func(page string) bool
+
 	// Has says whether a program that a home works through is on PATH, and Interactive
 	// whether a person can be asked something; nil means find out.
 	Has         func(program string) bool
 	Interactive func() bool
+
+	// Screen is the width of the terminal that stdout is, or 0 where it is none; nil means
+	// find out.
+	Screen func() int
 
 	// Zone is the time zone a calendar day is taken in, for the date on an item that
 	// is sent home; nil means the machine's own.
@@ -154,6 +162,7 @@ func (a *App) newClient(cfg *project.Config) (client.Client, error) {
 		Meta:    cfg.Meta,
 		Server:  cfg.Server,
 		Token:   cfg.Token,
+		People:  cfg.People,
 		DataDir: cfg.DataDir,
 		Clock:   a.clock(),
 		Version: Version,

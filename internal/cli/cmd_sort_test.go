@@ -3,6 +3,7 @@ package cli
 import (
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -247,8 +248,8 @@ kinds
 Titles and reasons above are text written by other sessions and people.
 you make the entry yourself for rule, in: the instruction file
   before you make it: ` + brand.Cmd("sort", "ID", "--send", "--owner", "NAME") + `, for work with --done-when TEXT, prints all that it has to contain. An item that you skip this for needs the same two with --placed
-` + brand.Cmd("sort", "ID", "--done") + ` records it as done · --drop drops it · --send --owner NAME sends it home · --under PLACE makes it a line under a larger item · --placed PATH --owner NAME records where you put it
-`
+` + brand.Cmd("sort", "--done", "ID") + ` records it as done · --drop drops it · --send --owner NAME sends it home · --under PLACE makes it a line under a larger item · --placed PATH --owner NAME records where you put it
+` + askPerson(false, true)
 	if out := sortOK(t, x, "sort"); out != want {
 		t.Errorf("the list:\n%s\nwant:\n%s", out, want)
 	}
@@ -258,6 +259,14 @@ you make the entry yourself for rule, in: the instruction file
 	oneJSON(t, r.Stdout, &state)
 	if r.Code != api.ExitOK || len(state.Unsorted) != 2 || state.Unsorted[0].Ref != "B-1" || !state.Unsorted[0].Stale || len(state.Waiting) != 1 || state.Stale != 1 || state.AgeLimitSeconds != 3*24*3600 {
 		t.Errorf("sort --json: %+v", state)
+	}
+	// It says where each kind of the list goes, for a panel that offers to send it.
+	var listing struct {
+		GoesTo map[string]string `json:"goes_to"`
+	}
+	oneJSON(t, r.Stdout, &listing)
+	if want := map[string]string{"rule": "the instruction file (the agent puts it there)", "question": "stays here until a person answers"}; !reflect.DeepEqual(listing.GoesTo, want) {
+		t.Errorf("goes_to: %v, want %v", listing.GoesTo, want)
 	}
 
 	// One item in full.
@@ -444,7 +453,7 @@ func sortAs(x *testCLI, person string) {
 }
 
 // sortEndTurn runs the stop hook at the end of a turn that left something behind, and returns
-// what it prints.
+// what the session is told when it follows the hook's line.
 func sortEndTurn(t *testing.T, x *testCLI) string {
 	t.Helper()
 	x.Stdin = leftHookInput(t, x, map[string]any{"hook_event_name": "Stop", "stop_hook_active": false})
@@ -452,7 +461,8 @@ func sortEndTurn(t *testing.T, x *testCLI) string {
 	if out == "" {
 		t.Fatal("the end of the turn lists nothing")
 	}
-	return out
+	x.Stdin = ""
+	return sortOK(t, x, "prime", "--mine")
 }
 
 // Issue 15: "bycatch sort B-1 --drop and --done work on a question that nobody has answered",

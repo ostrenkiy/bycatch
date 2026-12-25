@@ -355,8 +355,8 @@ way to log in. To replace it, delete the file and run the command again.
   `/var/lib/bycatch` and start it again.
 - **Update the server first**, then the computers. An older Bycatch on a computer goes on working with a
   newer server, so there is no hurry. If the server updates itself, wait until it did. An older server
-  refuses what it does not know, and says so. By hand, make a copy before: a newer Bycatch can change the
-  format, and an older one cannot open that. Then run the block that installs Bycatch again, with the new
+  refuses what it does not know, and says so. A newer Bycatch can change the format, and an older one cannot
+  open that. It copies each inbox to `copies` beside it first. A copy of everything, as above, is still wise. Then run the block that installs Bycatch again, with the new
   version, and `systemctl restart bycatch`.
 
 ## A server that still runs tq

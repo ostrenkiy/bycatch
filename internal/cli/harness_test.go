@@ -63,6 +63,12 @@ type testCLI struct {
 	// GitHub is whether gh is on PATH, and Interactive whether a person can be asked.
 	GitHub, Interactive bool
 
+	// Screen is the width of the terminal that stdout is; 0 is none.
+	Screen int
+
+	// Browse is the person's browser. Without one a page cannot be opened.
+	Browse func(page string) bool
+
 	// Real sends to the homes of the list and not to the fakes.
 	Real bool
 
@@ -167,7 +173,12 @@ func (x *testCLI) exec(run func(*App, context.Context) int, args []string) resul
 // app builds the invocation for one command line.
 func (x *testCLI) app(args []string, stdout, stderr io.Writer) *App {
 	host := x.Host
+	browse := x.Browse
+	if browse == nil {
+		browse = func(string) bool { return false }
+	}
 	app := &App{
+		Browse: browse,
 		Args:   args,
 		Stdin:  strings.NewReader(x.Stdin),
 		Stdout: stdout,
@@ -176,6 +187,7 @@ func (x *testCLI) app(args []string, stdout, stderr io.Writer) *App {
 		Dir:    x.Dir,
 		Clock:  clock.Fixed(x.Now),
 		Host:   &host,
+		Screen: func() int { return x.Screen },
 		Client: func(cfg *project.Config) (client.Client, error) {
 			x.Opened = append(x.Opened, cfg)
 			return x.Fake, nil

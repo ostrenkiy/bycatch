@@ -99,13 +99,9 @@ func Run(ctx context.Context, cfg Config) error {
 		d = storeDirs{core: hub, dataDir: cfg.DataDir, logf: cfg.Logf}
 	}
 
-	ln, err := net.Listen("tcp", addr)
+	ln, loopback, err := listen(addr)
 	if err != nil {
-		return listenError(addr, err)
-	}
-	loopback := false
-	if tcp, ok := ln.Addr().(*net.TCPAddr); ok {
-		loopback = tcp.IP.IsLoopback()
+		return err
 	}
 	var updates *Updates
 	if cfg.UpdateKey != "" {
@@ -116,29 +112,82 @@ func Run(ctx context.Context, cfg Config) error {
 		ln.Close()
 		return err
 	}
-	srv := newHTTPServer(h, cfg.Logf)
+	return serve(ctx, []net.Listener{ln}, []http.Handler{h}, cfg.Logf, func(urls []string) {
+		if cfg.Ready != nil {
+			cfg.Ready(urls[0])
+		}
+	})
+}
 
-	served := make(chan error, 1)
-	go func() { served <- srv.Serve(ln) }()
-	if cfg.Ready != nil {
-		cfg.Ready("http://" + ln.Addr().String())
+// RunAccounts serves the programs' address and the people's address of a service with accounts
+// until ctx is done. ready gets both base URLs when they accept connections.
+func RunAccounts(ctx context.Context, programsAddr, peopleAddr string, accounts Accounts, people http.Handler, logf func(string, ...any), ready func(programs, people string)) error {
+	programs, loopback, err := listen(programsAddr)
+	if err != nil {
+		return err
 	}
+	pages, _, err := listen(peopleAddr)
+	if err != nil {
+		programs.Close()
+		return err
+	}
+	h, err := NewHandler(nil, Options{Accounts: accounts, Loopback: loopback, Logf: logf})
+	if err != nil {
+		programs.Close()
+		pages.Close()
+		return err
+	}
+	return serve(ctx, []net.Listener{programs, pages}, []http.Handler{h, people}, logf, func(urls []string) { ready(urls[0], urls[1]) })
+}
 
+// listen binds an address and says whether only this machine can reach it.
+func listen(addr string) (ln net.Listener, loopback bool, err error) {
+	ln, err = net.Listen("tcp", addr)
+	if err != nil {
+		return nil, false, listenError(addr, err)
+	}
+	if tcp, ok := ln.Addr().(*net.TCPAddr); ok {
+		loopback = tcp.IP.IsLoopback()
+	}
+	return ln, loopback, nil
+}
+
+// serve answers on each listener with the handler of the same place until ctx is done or one of
+// them fails, and ends them all together.
+func serve(ctx context.Context, lns []net.Listener, handlers []http.Handler, logf func(string, ...any), ready func(urls []string)) error {
+	served := make(chan error, len(lns))
+	var srvs []*http.Server
+	var urls []string
+	for i, ln := range lns {
+		srv := newHTTPServer(handlers[i], logf)
+		srvs = append(srvs, srv)
+		urls = append(urls, "http://"+ln.Addr().String())
+		go func() { served <- srv.Serve(ln) }()
+	}
+	ready(urls)
+
+	var failed error
+	running := len(srvs)
 	select {
 	case err := <-served:
-		return api.Errorf(api.CodeInternal, "the server stopped: %v", err).
+		running--
+		failed = api.Errorf(api.CodeInternal, "the server stopped: %v", err).
 			Hint("start it again: %s", brand.Cmd("serve"))
 	case <-ctx.Done():
 	}
 	grace, cancel := context.WithTimeout(context.Background(), shutdownGrace)
 	defer cancel()
-	if err := srv.Shutdown(grace); err != nil {
-		// Requests still running after the grace period are cut off; the stores are
-		// closed right after, and an operation is one transaction, so nothing is left half done.
-		srv.Close()
+	for _, srv := range srvs {
+		if err := srv.Shutdown(grace); err != nil {
+			// Requests still running after the grace period are cut off; the stores are
+			// closed right after, and an operation is one transaction, so nothing is left half done.
+			srv.Close()
+		}
 	}
-	<-served
-	return nil
+	for range running {
+		<-served
+	}
+	return failed
 }
 
 // storeDirs stands between the handler and the core. A project's store is a file in a

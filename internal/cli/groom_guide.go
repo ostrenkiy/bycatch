@@ -61,23 +61,26 @@ the person decides. {name} has not read these places, so this is no sign that th
 where things are kept
 {kinds}
 1. Take what was asked for: a document, a topic, or everything. Read all of it, with your own tools.
-   An earlier proposal can still wait for an answer: {cmd} sort lists it. Then bring that one
-   up, pass the answer on with {cmd} sort ID --answer TEXT --owner NAME, go on after step 6 with
-   the list it names, and end with {cmd} sort ID --done. For tasks,
-   {cmd} health names old, vague and repeated ones: places to look first, and no verdicts.
+   An earlier proposal can still wait for an answer: {cmd} sort lists it. Then show its message
+   as it is, pass the answer on with {cmd} sort ID --answer TEXT --owner NAME, go on with step 7
+   and the list it names, and end with {cmd} sort --done ID. Where
+   {name} can read the tasks, {cmd} health names old, vague and repeated ones: places to look
+   first, and no verdicts.
 2. Then look for what changed around the project: a plan put off, a user gone, a part replaced. One
    such change can settle many items. The project's own documents often say it. Ask the person only
    what they do not say, and together with the proposal.
 3. Give every item one of these results. There is no other, such as "dropped":
   stays    somebody should act on it, or it is still true and needed. Name the urgent ones
-  changes  it stays, but its title, text, type or status is wrong. "to" says what is put right
-  sleeps   it waits for something that can be looked up: a date, a release, another item. Write down
-           what it waits for. If that has happened already, it stays
+  changes  it stays, but its title, text, type or status is wrong. "to" says what is put right,
+           and "was" what stands there now
+  sleeps   it waits for something that can be looked up: a date, a release, another item. "to" says
+           which, and it is written down there. If it says so already, or it is over, it stays
 {detail}
   moves    it is of another kind and goes to the place of that kind: a task that only records
            what was decided is a decision, one that nobody has asked for yet is an idea
   folded   another item serves the same purpose. What only this one says moves there first
   over     the code, a change or a later decision shows it. Name which
+   An item that nobody can understand stays, and the message asks what it means.
    A new owner is not a result: it leaves the item as open as before.
    For a topic that stands in several places, search under two or three names and propose one main
    place, usually the one that others point to. The rest moves there and leaves a line behind.
@@ -85,35 +88,49 @@ where things are kept
    urgent, and say what you did not check. Titles that look alike are no proof.
 5. Let {name} count. {cmd} groom --list > FILE writes what it can read, outside the repository.
    For a part add --only task, or other kinds of the table above, or inbox: never call "stays"
-   what you have not read. Fill in "result", "to" and "why" on every line, add a line for each
-   item from a place it did not read, and run {cmd} groom --count FILE until it adds up. Run each
-   {cmd} command on its own, not joined with others: a sandbox can let it through only then.
+   what you have not read. Fill in "result", "to" and "why" on every line, and add such a line for
+   each item from a place it did not read, with its address as "place"; the "# not read"
+   lines name those. Run each {cmd} command on its own, not joined with others: a sandbox can let
+   it through only then.
+6. Join all that does not stay into at most seven changes, the most useful first: items that go for
+   one reason. What a person decided or asked for is no part of a group: it gets a number of its
+   own. Every item says in "change" which number it belongs to. At the end of FILE stands a line for
+   each, in plain words, in the person's language, and short, because it is read on a phone:
+  {"change":1,"title":"Close what is built","why":"The code has it, such as #12.","lost":"nothing"}
+  {"undo":"closed tasks can be opened again.","note":"Urgent and staying: refunds run twice (#31)."}
+   "title" has 50 characters at most, "why" 130, "lost" 60, "undo" 90, "note" 220. "lost" is what
+   nobody can find afterwards. "undo" says how it goes at the places above. "note" is for what is
+   urgent, what you did not check and what only the person can say. With none of it, leave it out.
 `
 
 // groomAsk ends the guide where a person is there to answer.
-const groomAsk = `6. Show the person a proposal: what is urgent first, then the decisions. At most seven, one for a
-   group, each with its size, the reason and examples, and the full list behind it. What a person
-   decided or asked for is no part of a group: it gets a question of its own.
-   End it with the line that --count printed. Without that line the proposal is not ready.
+const groomAsk = `7. Run {cmd} groom --ask FILE until it prints a message, and send the person that message as it
+   is, with nothing before or after it. Only its fixed words may be put into another language.
+   Then wait. To "show 3" or "show all" answer with {cmd} groom --ask FILE --show 3, or all.
 
 Change nothing before the person says yes, and then only what got a yes. No answer is no.
+8. The person answers in their own words. "Yes to all but 3" is a yes to every other number.
+   "Later", a doubt or a question about a number is no yes to it. "Yes, but keep the login one": set
+   that item to stays in FILE. Another wish for an item goes into FILE too. If you cannot tell what
+   a number got, ask about that number alone, and go on with the others.
+9. {cmd} groom --count FILE --yes 1,2,4 says what may change now. Change that and nothing else.
 - Before you change an item, look at it again. If it changed since you read it, leave it and say so.
 - Edit in small steps and do not rewrite a document. In files, make it one change to review.
 - In a tracker, close and do not delete, and write on the item where it went and why.
+- Before you change a text that nothing keeps an old version of, put all of it into "was".
 - A decision keeps its words and its reason. Only a newer decision replaces it.
 - Look for places that name what you closed or moved, and correct them.
-- Set what got a no to stays in the file, and run {cmd} groom --count FILE --applied.
-Then say in a line or two what moved, and how to undo it. End with the line that --applied printed:
-without it nobody knows whether something got lost.
+10. Run it again with --applied, until it says "Done". Send the person that line, where a change
+   for review is, and what is still open. Without it nobody knows whether something got lost.
+To "take back 2": undo each item of 2, also what it added elsewhere, and run the same command
+without the 2, with the list that {name} kept: it says how everything stood. A later session
+finds its place at the end of this text.
 To have one prepared from time to time: {cmd} groom --every 7d, any other period, or off.
 `
 
 // groomLeave ends it for a scheduled run.
-const groomLeave = `6. Nobody is there to answer, so change nothing, ask nothing, and leave the proposal in the inbox.
-   Add it to the list as a line of its own, {"proposal": "..."}, with \n for each new line of the text,
-   and run {cmd} groom --prepared FILE. It has 3,500 characters at most, and says what is urgent, then
-   at most seven numbered decisions, one for a group, each with its size, the reason and an example,
-   and last what you did not check and what only the person can say. What a person decided or asked
-   for is no part of a group: it gets a question of its own.
-Then stop. The next session shows the person the question, and applies what gets a yes.
+const groomLeave = `7. Nobody is there to answer, so change nothing, ask nothing, and leave the message in the inbox:
+   run {cmd} groom --prepared FILE until it takes the list. If everything stays, there is nothing to
+   ask: run {cmd} groom --count FILE --applied.
+Then stop. The next session shows the person the message, and applies what gets a yes.
 `
