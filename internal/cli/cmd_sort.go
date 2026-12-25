@@ -476,6 +476,7 @@ func sortItemText(l *loop.Loop, it buffer.Item) string {
 			line("text kept", "until "+it.KeptUntil.Format(time.DateOnly)+" at the latest")
 		}
 		line("noticed", sortNoticed(it))
+		line("before", sortFormer(it))
 		return b.String()
 	}
 	state := "unsorted"
@@ -497,6 +498,7 @@ func sortItemText(l *loop.Loop, it buffer.Item) string {
 	line("to", flat(it.To))
 	line("part of", flat(it.PartOf))
 	line("noticed", sortNoticed(it))
+	line("before", sortFormer(it))
 	if it.Approved != "" {
 		yes := "by " + readPlain(it.Approved)
 		if it.AnswerBy != "" && it.Answer == "" {
@@ -516,6 +518,14 @@ func sortItemText(l *loop.Loop, it buffer.Item) string {
 	}
 	line("around it", it.Origin.Lines)
 	return b.String()
+}
+
+// sortFormer is the number that commits and issues may still call an item by.
+func sortFormer(it buffer.Item) string {
+	if it.Former == "" {
+		return ""
+	}
+	return "it was " + readPlain(it.Former) + " in the inbox it was moved from"
 }
 
 // sortNoticed is where an item was noticed: the work and the files, and the day and the session

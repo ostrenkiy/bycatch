@@ -247,9 +247,21 @@ result is `unavailable` and nothing is written.
 
 **Server.** When `BYCATCH_SERVER` is set in the environment, the CLI uses the HTTP client with
 the bearer token from `BYCATCH_TOKEN` (blank space around it is dropped). Otherwise it uses the
-local client. Both come from the environment only: the project file is committed and may
-come from a repository the user does not control, so it can name the backlog but never
-where requests and credentials go. The claim TTL is resolved by the client (`--ttl`,
+local client, unless this computer is connected to an account. Never does the project file say
+it: it is committed and may come from a repository the user does not control, so it can name the backlog but
+never where requests and credentials go.
+
+`bycatch login ADDRESS` connects a computer to an account on a server for several people: the program listens
+on 127.0.0.1, the person says yes in the browser, and the key arrives without being shown
+(`internal/client/connect.go`). The connection is `<data dir>/.login.json`, which only the user can read: the
+server, the key and the address of the account are one thing there, so no setting can send the key elsewhere.
+It holds where `BYCATCH_SERVER` is not set at all (set to nothing, it switches the connection off), and only
+for a repository with a rules file: the tracker stays on the computer. Like the list of trusted repositories
+it is not believed in a data directory inside a repository. A connection that cannot be read is an error,
+never the local inbox. `bycatch logout` has the server take the key back, and so does a new `login` with the
+key before it.
+
+The claim TTL is resolved by the client (`--ttl`,
 `BYCATCH_CLAIM_TTL`, `claim_ttl`, else 8 h; at least one second, whole seconds) and sent with
 the claim.
 
@@ -729,6 +741,9 @@ also accepted before it. Every command takes `--json` and `--help`. List command
 | `query` | `SQL [--limit N]` |
 | `export` | (no arguments) |
 | `serve` | `[--addr HOST:PORT] [--token-file FILE] [--data DIR] [--allow-query]` |
+| `login` | `[ADDRESS] [--name NAME] [--no-browser]` |
+| `logout` | (no arguments) |
+| `move` | `[PROJECT]… [--from PLACE] [--to PLACE] [--yes]` |
 | `hook` | `session-start \| stop \| session-end --harness NAME` (hook JSON on stdin) |
 | `version` | |
 
@@ -925,11 +940,11 @@ an error is reported as not coming from a Bycatch server. An unreachable server 
   reverse proxy in front of a loopback server must therefore send the `Host` of the address
   it forwards to; the refusal's hints say so.
 - **The inbox of leftovers** (section 11) is shared only by `bycatch serve --inbox`, from the same data
-  directory: one operation for each call of the buffer contract, `inbox_add` to `inbox_ends`
+  directory: one operation for each call of the buffer contract, `inbox_add` to `inbox_put`
   (`internal/inbox`). Without the flag they are `refused`. An error of the contract, such as "sorted before", is
   a 200 with a `problem` and the item, so nothing of it is lost on the way. An argument that the
   server does not know is refused, because an old server must not pass over a newer guard. Texts
-  and times are bounded, and a reservation to an hour. Only `inbox_add` makes a directory. The
+  and times are bounded, and a reservation to an hour. Only `inbox_add` and `inbox_put` make a directory. The
   client asks once more when the answer to a note, a reservation or a sort was lost. The server
   sends no item home, and does not check who may settle a question: that is the loop's, on the
   caller's side.
@@ -950,7 +965,8 @@ an error is reported as not coming from a Bycatch server. An unreachable server 
   on each note and on each answer (`by`, `answer_by`), whatever the sender says, and `bycatch sort ID` shows
   it. The tracker's events carry only what the sender says. The server keeps no record of attached
   repositories: the machine that sends does (section 2).
-- The client sends the token only to the server named by `BYCATCH_SERVER`, and refuses to send
+- The client sends the token only to the server named by `BYCATCH_SERVER`, and the key of a `login` only to the server it
+  came from, and refuses to send
   it over plain `http://` unless the host is a loopback address (`localhost` in any case,
   `127.0.0.0/8`, `::1`, decided without a lookup): a remote server is reached through
   `https://` (a reverse proxy) or through a tunnel to localhost. The refusal is a `usage`
@@ -1470,6 +1486,9 @@ at version 1.
   characters, the reason 4,000.
 - **An item has a key**, random and for life. Its number is only good in one buffer; `former` is the number it
   had in another one.
+- **`Put` takes whole items from another buffer** (`buffer.All`): key, texts, answers, how each was sorted, and the copy that is
+  kept, but no trace. An item whose key is there stays as it is there, so all of it can be repeated. A number that is
+  free is kept. `bycatch move` uses it between computers, servers and folders; a server marks the names of keys that came along.
 - **An item has room for a locked text** (`sealed`), for issue 125. Nothing locks a note yet. The title of a locked item
   gives nothing away, and whatever else could stands inside the locked text. A Bycatch that cannot open it
   refuses to send, place or answer it, and lets it be done or dropped.

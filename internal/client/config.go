@@ -19,6 +19,7 @@ type Config struct {
 
 	Server string // base URL of a server; empty means the local store
 	Token  string // bearer token for Server
+	People string // project.Config.People: where this computer was connected to Server
 
 	DataDir string      // local mode: the data directory; the store is project.StorePath(DataDir, Project)
 	Clock   clock.Clock // local mode: nil means the system clock
@@ -34,7 +35,9 @@ func New(cfg Config) (Client, error) {
 			Hint("use 1 to 64 of a-z, 0-9, dot, dash and underscore, starting with a letter or digit")
 	}
 	if cfg.Server != "" {
-		return NewHTTP(cfg.Server, cfg.Token, cfg.Project, cfg.Meta), nil
+		h := NewHTTP(cfg.Server, cfg.Token, cfg.Project, cfg.Meta)
+		h.people = cfg.People
+		return h, nil
 	}
 	if cfg.DataDir == "" {
 		return nil, api.Errorf(api.CodeUsage, "no data directory and no server to use").

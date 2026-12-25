@@ -33,12 +33,13 @@ const (
 	opAsk        = "inbox_ask"
 	opEndSession = "inbox_end_session"
 	opEnds       = "inbox_ends"
+	opPut        = "inbox_put"
 )
 
 // Adds reports whether an operation makes a new item, and Grows whether it leaves anything new at
 // all behind. A server that shares its disk among people checks their limits before these.
-func Adds(op string) bool  { return op == opAdd }
-func Grows(op string) bool { return op == opAdd || op == opEndSession }
+func Adds(op string) bool  { return op == opAdd || op == opPut }
+func Grows(op string) bool { return Adds(op) || op == opEndSession }
 
 // What each operation takes. The server refuses a field it does not know: an older server
 // that passed over a newer guard would do what the caller wanted to rule out. The facts about
@@ -87,6 +88,9 @@ type (
 		Min     int       `json:"min"`
 		At      time.Time `json:"at"`
 	}
+	putArgs struct {
+		Items []buffer.Whole `json:"items"`
+	}
 	endArgs struct {
 		End buffer.End `json:"end"`
 	}
@@ -97,6 +101,7 @@ type Reply struct {
 	Item  *buffer.Item  `json:"item,omitempty"`
 	Items []buffer.Item `json:"items,omitempty"`
 	Kept  []buffer.Kept `json:"kept,omitempty"`
+	Added int           `json:"added,omitempty"` // of Items, how many are new
 	End   *buffer.End   `json:"end,omitempty"`
 	Ends  []buffer.End  `json:"ends,omitempty"`
 
