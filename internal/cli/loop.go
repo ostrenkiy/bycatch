@@ -193,6 +193,9 @@ func loopCells(e loop.Entry, more ...string) []string {
 // limit, and that a send of it failed.
 func loopFacts(e loop.Entry, limit time.Duration) []string {
 	var out []string
+	if loop.Serious(e.Why) {
+		out = append(out, "serious")
+	}
 	if e.Stale {
 		out = append(out, "past the limit of "+span(limit))
 	}
@@ -225,14 +228,19 @@ func loopHeader(s loop.State) string {
 	}
 	parts := []string{brand.Title + " leftovers", unsorted, fmt.Sprintf("%d waiting for a person", len(s.Waiting)+len(s.Proposed))}
 	if s.Asleep > 0 {
-		parts = append(parts, loopAsleep(s.Asleep))
+		parts = append(parts, loopAsleep(s))
 	}
 	return facts(parts...)
 }
 
-// loopAsleep says how many items a list left out, and that nobody has to do anything about them.
-func loopAsleep(n int) string {
-	return fmt.Sprintf("%d older asleep, which ask for nothing (%s)", n, brand.Cmd("sort", "--all"))
+// loopAsleep says how many items a list left out. That some of them are serious is said too, so
+// that a short list does not look like a tidy inbox.
+func loopAsleep(s loop.State) string {
+	what := "which ask for nothing"
+	if s.SeriousAsleep > 0 {
+		what = fmt.Sprintf("%d of them serious", s.SeriousAsleep)
+	}
+	return fmt.Sprintf("%d older asleep, %s (%s)", s.Asleep, what, brand.Cmd("sort", "--all"))
 }
 
 // loopInView is what a list shows of the inbox. A prepared clean-up stays in view: no other one is

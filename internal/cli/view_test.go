@@ -50,3 +50,31 @@ func TestAPersonSeesHowManySleep(t *testing.T) {
 		t.Errorf("a person sees:\n%s", got)
 	}
 }
+
+func TestASeriousNoteStaysOnTopAndSleepersLeadToAnOffer(t *testing.T) {
+	x := fileCLI(t)
+	x.Env["CLAUDE_CODE_REMOTE"] = ""
+	sortOK(t, x, "add", "The export loses the last row", "--why", "each file over 1 MB", "--serious")
+	for i := range 45 {
+		sortOK(t, x, "add", fmt.Sprintf("Something newer, number %d", i), "--why", "it came up")
+	}
+	x.Env[project.EnvSession] = "the-next-session"
+	got := sortOK(t, x, "sort")
+	if first := strings.Split(got, "\n")[2]; !strings.Contains(first, "B-2 ") || !strings.HasSuffix(first, "serious") {
+		t.Errorf("the serious note is not on top:\n%s", got)
+	}
+	start := func(session string) string {
+		x.Fake.reply(api.OpSessionStart, leftPrime())
+		x.Stdin = leftHookInput(t, x, map[string]any{"session_id": session, "source": "startup"})
+		return sortOK(t, x, "hook", "session-start", "--harness", "claude-code")
+	}
+	if got := start("s-2"); !strings.Contains(got, "27 older notes sleep in the inbox") || !strings.Contains(got, "B-2 ") {
+		t.Errorf("no offer to clean up:\n%s", got)
+	}
+	if got := start("s-3"); strings.Contains(got, "notes sleep in the inbox") {
+		t.Errorf("a second session of the same day offers it again:\n%s", got)
+	}
+	if got := sortOK(t, x, "prime", "--overview"); !strings.Contains(got, `they can say "clean up"`) {
+		t.Errorf("the overview, which a person asked for, says nothing of it:\n%s", got)
+	}
+}

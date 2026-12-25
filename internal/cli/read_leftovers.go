@@ -146,7 +146,7 @@ func leftState(c *Context, cfg *project.Config) (state loop.State, on bool, err 
 	}
 	state, err = l.State(c.Context())
 	state = loopInView(l, cfg, state)
-	state.Groom = l.GroomDue(c.Context(), loopTally(cfg).Read())
+	state.Groom = l.GroomDue(c.Context(), loopTally(cfg).Read(), state.Asleep)
 	return state, true, err
 }
 
@@ -157,6 +157,10 @@ func leftGroom(due loop.GroomDue) string {
 		return fmt.Sprintf("grooming: nobody has looked yet at what is in %s. Count the open tasks there with your own tools, and only count. "+
 			"With %d or more, tell the person in one line of your reply, with the number, that they can say \"clean up\" and you suggest what can go. Do not ask it, and give it no number in a list. %s says how. "+
 			"With fewer, or when they say no, run %s. If you cannot read it, say nothing", due.Look, due.From, brand.Cmd("groom"), brand.Cmd("groom", "--later"))
+	}
+	if due.Asleep > 0 {
+		return fmt.Sprintf("grooming: %d older notes sleep in the inbox. Tell the person so in one line of your reply, and that they can say \"clean up\"; not as a question, and with no number in a list. "+
+			"%s says how (the part is inbox), %s puts it off", due.Asleep, brand.Cmd("groom"), brand.Cmd("groom", "--later"))
 	}
 	n := plural(due.Items, "item", "items")
 	switch {

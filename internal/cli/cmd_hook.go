@@ -370,17 +370,22 @@ func hookLeftovers(ctx context.Context, c *Context, cfg *project.Config, event, 
 		// Once a day: every session starts with this block, and one line is not to become a nag.
 		if tally := loopTally(cfg); l.Rules.OfferAfter > 0 {
 			if t := tally.Read(); t.Offered.UTC().Format(time.DateOnly) != c.Now().UTC().Format(time.DateOnly) {
-				state.Groom = l.GroomDue(ctx, t)
+				state.Groom = l.GroomDue(ctx, t, state.Asleep)
 				// Nothing on a cloud machine remembers that a session has looked, so each would do it anew.
-				if state.Groom != nil && state.Groom.Look != "" && c.Env.Get(envCloud) != "" {
+				if state.Groom != nil && (state.Groom.Look != "" || state.Groom.Asleep > 0) && c.Env.Get(envCloud) != "" {
 					state.Groom = nil
 				}
-				if state.Groom != nil {
+				switch {
+				case state.Groom == nil:
+				case state.Groom.Asleep > 0:
+					tally.AsleepOffered(c.Now())
+				default:
 					tally.Offered(c.Now())
 				}
 			}
 		}
-		left.offer = offerFits(in.Source) && offerDue(c, cfg, state)
+		// One offer at a time: the next session makes the other.
+		left.offer = !(state.Groom != nil && state.Groom.Asleep > 0) && offerFits(in.Source) && offerDue(c, cfg, state)
 		left.state = &state
 		return left
 	}

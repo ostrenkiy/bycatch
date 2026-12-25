@@ -33,7 +33,29 @@ the first 20, 24% of the first 40. With the oldest first it was 10% of the first
 
 **What this says.** The order does most of the work, and no number is clearly best. 20 hides clearly less than 10 in a small inbox
 and is still short enough to read. **What it does not solve:** in a full inbox most important notes are asleep with
-any of these numbers. They come back when an agent works on their file, or when somebody lists all. A clean-up is still needed.
+any of these numbers, and a short list looks like a tidy inbox. The owner agreed the same day to three things against that:
+
+1. **An agent marks a serious note, and it stays on top.** Serious is lost or damaged data, something open to people it is not for, or a result
+   that is wrong and nobody notices. Ten at most stand above the newest notes.
+2. **Every list says how many notes sleep,** and how many of them are serious.
+3. **With 20 asleep, the agent tells the person** that they can say "clean up": on two days, and then not for 14 days.
+
+**Why the mark is narrow.** The same inboxes with 300 notes, 14 of them important, 20 in view:
+
+| Important ones marked / others marked by mistake | Important ones in view | Good ones among the first five |
+| --- | --- | --- |
+| no mark | 3.2 | 3.9 |
+| 80% / 3%, ten at most on top | 6.1 | 3.9 |
+| 80% / 20% | 5.0 | 3.1 |
+| 30% / 18% | 2.5 | 2.9 |
+
+One Claude judged 90 public tasks without seeing how the maintainers rate them. "Important" in a wide sense found 9 of the 30 that they
+call high and marked 11 of the 60 others, 18%: worse than no mark. The narrow meaning marked 2 of the 60, and only 3 of the 30. So the mark is no
+measure of importance. It is for the few notes that must not be lost, and the clean-up is for the rest. Without the limit
+of ten, solved notes that are marked stay on top: at 2,000 notes only 70% of the list was still true, against 92% without a mark.
+
+The mark is a word at the start of the reason, so nothing changes for an inbox on an older server. It is no priority for tasks: those stay
+with the tracker. **Not known yet:** how many serious notes real agents mark.
 
 **Not chosen:** deleting after 30 days, which lost almost half of the important notes. Of the 935 public tasks that were solved later,
 373 had been quiet for more than a year. Joining notes by their words, which joined 175 wrong pairs among 300 notes. The most

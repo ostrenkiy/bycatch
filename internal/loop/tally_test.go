@@ -2,6 +2,7 @@ package loop
 
 import (
 	"path/filepath"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -33,4 +34,46 @@ func TestTally(t *testing.T) {
 		}
 	}
 	Tally{}.Home(day) // no place on this machine: nothing happens
+}
+
+// The offer to clean up what sleeps comes on two days and then rests: it is not to become a nag.
+func TestTheOfferForSleepingNotesRests(t *testing.T) {
+	w := newWorld(t)
+	w.rules.OfferAfter = 20
+	c := Tally{File: filepath.Join(t.TempDir(), "groom.log")}
+	due := func(day, asleep int) bool {
+		w.now = testNow.Add(time.Duration(day) * 24 * time.Hour)
+		l := w.agent()
+		l.Homes = nil
+		d := l.GroomDue(ctx, c.Read(), asleep)
+		if d != nil && d.Asleep != asleep {
+			t.Errorf("day %d: %+v", day, d)
+		}
+		return d != nil
+	}
+	if due(0, 19) {
+		t.Error("19 notes are not worth an offer")
+	}
+	var days []int
+	for day := range 40 {
+		if due(day, 280) {
+			days = append(days, day)
+			c.AsleepOffered(w.now)
+		}
+	}
+	if want := []int{0, 1, 14, 15, 28, 29}; !slices.Equal(days, want) {
+		t.Errorf("offered on the days %v, want %v", days, want)
+	}
+	c.Later(w.now) // on day 39
+	if due(52, 280) || !due(53, 280) {
+		t.Error("a person's later holds for 14 days")
+	}
+	c.Groomed(w.now) // on day 53
+	if due(66, 280) || !due(67, 280) {
+		t.Error("a clean-up holds for 14 days")
+	}
+	w.rules.OfferAfter = 0
+	if due(100, 280) {
+		t.Error("offer_after = 0 offers nothing")
+	}
 }

@@ -41,6 +41,7 @@ func init() {
 			f.String("dup-of", "", "")
 			f.StringArray("related", nil, "")
 			f.String("kind", "", "")
+			f.Bool("serious", false, "")
 			f.String("noticed", "", "")
 			f.String("session", "", "")
 		},
@@ -68,8 +69,8 @@ A likely duplicate is listed instead of created (exit 4). Then rerun with:
   --new              file it anyway
 
 Where the repository has {rules}, add notes a leftover instead and
-{cmd} sort sends it home. Flags: --why --path --kind --noticed --session
-TITLE and every TEXT may be - to read it from stdin.
+{cmd} sort sends it home. Flags: --why --path --kind --serious
+--noticed --session. TITLE and every TEXT may be - to read it from stdin.
 example: {cmd} add "Fix flaky login test" --done-when "50 runs pass"
 `
 
@@ -77,13 +78,14 @@ const addLoopHelp = `usage: {cmd} add TITLE --why TEXT [--kind K] [--path FILE:L
 
 Notes a leftover in the inbox: something worth keeping that has no home yet,
 such as a follow-up, a decision, a correction, an idea or a question.
-  --why TEXT         the reason. It is required: without it nobody can tell
-                     later whether the item still matters
+  --why TEXT         the reason, required: it says later if this still matters
   --kind K           what it is, such as task, decision, idea, fact, question;
                      {rules} has the list. It can wait until sorting
   --done-when TEXT   for work: how to tell that it is done (repeatable)
   --path FILE:LINE   a file it is about, with or without a line (repeatable). A
                      file that TITLE or --why names is found without this
+  --serious          only for lost data, an opening for strangers, or a result
+                     that is wrong and nobody notices. It stays on top
   --noticed DAY      for what an old conversation mentioned: its day, such as
                      2026-12-03. --session ID says which conversation
 
@@ -94,8 +96,7 @@ examples:
   {cmd} add "Fix flaky login test" --why "It failed 3 of 20 runs today"
   {cmd} add "Keep times in UTC" --why "Two clocks disagreed" --kind decision
 
-In a project that uses the task tracker, add files a task and takes more flags;
-there this help describes them.
+With the task tracker, add files a task, and this help describes that.
 `
 
 func runAdd(c *Context) error {
@@ -112,6 +113,11 @@ func runAdd(c *Context) error {
 	if c.Has("kind") {
 		c.Fail(usagef("--kind says what a leftover is, and this repository is not on the loop: it has no %s", brand.RulesFile()).
 			Hint("leave --kind out to file a task; `%s` switches the repository to the loop", brand.Cmd("init", "--loop")))
+	}
+
+	if c.Has("serious") {
+		c.Fail(usagef("--serious marks a leftover, and this repository is not on the loop: it has no %s", brand.RulesFile()).
+			Hint("--priority 0 files an urgent task"))
 	}
 
 	for _, name := range []string{"noticed", "session"} {
@@ -242,6 +248,9 @@ func addLeftover(c *Context, l *loop.Loop) error {
 		}
 	default:
 		args.Origin.At, args.Origin.Session = at, session
+	}
+	if c.Bool("serious") {
+		args.Why = loop.MarkSerious(args.Why)
 	}
 	e, err := l.Note(c.Context(), args)
 	var waits *inbox.WaitingError

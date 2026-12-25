@@ -141,7 +141,13 @@ func toldText() string {
 		"A limit on the work, such as \"only this\", \"nothing else\" or \"mention it, but don't fix it\", is about the project and not about notes: what you noticed beyond it is what to note. " +
 		"Only if they told you to change nothing at all, or to write nothing down, note nothing. Say in one line of your reply what you would note, so that they can ask for it.\n" +
 		"Begin REASON with your honest advice. \"Keep: \" if you would spend the time on it in their place. \"Leave out: \" if you said it for completeness, if it is a matter of taste, if nobody has the problem yet, " +
-		"or if another item makes it needless. If everything says keep, the advice is worth nothing.\n"
+		"or if another item makes it needless. If everything says keep, the advice is worth nothing. " + seriousWhen() + "\n"
+}
+
+// seriousWhen says when a note gets the mark. It is narrow on purpose: what is only important
+// pushes the serious ones down.
+func seriousWhen() string {
+	return "Add --serious only if data is lost or damaged, something is open to people it is not for, or a result is wrong and nobody notices."
 }
 
 // adviceFact is an agent's advice on a prepared item, as lists show it.
