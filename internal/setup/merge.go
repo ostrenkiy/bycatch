@@ -119,8 +119,8 @@ func harnessHooks(h Harness) []hookEntry {
 }
 
 // fileTools are the tools after which a session can hear of the note that fits a file. Codex reads
-// files and runs tests with one and the same tool, shows the person a line for each hook, and starts
-// PowerShell for it on Windows, so there the hook waits for a patch.
+// files and runs tests with one and the same tool, and starts PowerShell for each hook on Windows, so
+// there the hook waits for a patch.
 func (h Harness) fileTools() string {
 	if h == Codex {
 		return "apply_patch"

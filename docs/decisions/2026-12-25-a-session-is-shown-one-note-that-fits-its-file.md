@@ -14,8 +14,14 @@ most one in a session, and never done without a yes. The rest was chosen by Clau
   a note, and all 16 belonged. Words of the changed lines were tried as a sign and brought the wrong ones back. The rule was
   chosen on the same data, so another project can do worse.
 - **A note rests for seven days after it was shown,** so that a person who said nothing is not asked by every session of the week.
-- **In Codex only after a patch.** It uses one tool for every command and shows the person a line for each hook.
+- **In Codex only after a patch.** It uses one tool for every command, starts PowerShell for each hook on Windows, and `codex exec` prints
+  two lines for each.
 - **`show_fitting` under `[buffer]`** switches it, on in the preset and off without the key. It stays off in this repository until its
   trial is judged, about 5 January 2027.
 - **Only notes that are still in the inbox.** One that went home keeps its branch and files there, but not its title, and Bycatch does not
   know whether the work is done since.
+
+## What was tried
+
+- The real programs of Claude Code 2.1.358 and Codex 0.180.0 on Linux, with the hooks that `init` writes and a stand-in for the
+  model: the note is in the next request to the model, and the person's screen shows nothing of it in either.
