@@ -1,0 +1,19 @@
+name: An idea
+description: Something tq could do, or do better
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What gets in your way today?
+      description: The situation matters more than the solution.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would help?
+  - type: input
+    id: tools
+    attributes:
+      label: Where does your project keep tasks and decisions?
+      description: Such as Linear, GitHub Issues, Notion, or files
