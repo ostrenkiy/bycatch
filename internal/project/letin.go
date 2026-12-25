@@ -27,7 +27,8 @@ const trustedFile = ".trusted-repositories"
 
 const (
 	maxTrustedBytes = 64 << 10
-	trustedAll      = "/*" // at the end of a line: everything below that owner
+	trustedAll      = "/*" // at the end of an address: everything below that owner
+	trustedFor      = "="  // between an address and the one project it may use
 )
 
 // OwnDataDir reports whether the data directory can be the person's own: it lies in no
@@ -92,8 +93,19 @@ func Trusted(dataDir string) []string {
 // TrustAddress is the one spelling of an address on the list, or empty where it is none. It takes
 // what git clone takes, the short "github.com/acme/web", and "github.com/acme/*" for everything of
 // one owner. A whole host is nobody's own.
+//
+// "=PROJECT" behind it ties it to one project. The project file is a part of the repository, so whoever
+// can propose a change to it can write another name there, and the branch of a pull request has the
+// address of the repository it is for.
 func TrustAddress(raw string) string {
 	raw = strings.TrimSpace(raw)
+	if at := strings.LastIndex(raw, trustedFor); at >= 0 {
+		address, name := TrustAddress(raw[:at]), raw[at+1:]
+		if address == "" || strings.Contains(address, trustedFor) || !nameRE.MatchString(name) {
+			return ""
+		}
+		return address + trustedFor + name
+	}
 	owner, all := strings.CutSuffix(raw, trustedAll)
 	if !strings.Contains(owner, ":") {
 		owner = "https://" + owner
@@ -114,9 +126,15 @@ func TrustAddress(raw string) string {
 }
 
 // Trust puts addresses on the list, and Untrust takes them off. Both say whether that changed it.
+// An address that is tied to a project takes the place of the same one without a tie.
 func Trust(dataDir string, addresses []string) (changed bool, err error) {
 	list := Trusted(dataDir)
 	for _, a := range addresses {
+		if bare, _, tied := strings.Cut(a, trustedFor); tied {
+			if i := slices.Index(list, bare); i >= 0 {
+				list, changed = slices.Delete(list, i, i+1), true
+			}
+		}
 		if !slices.Contains(list, a) {
 			list, changed = append(list, a), true
 		}
@@ -164,9 +182,9 @@ func writeTrusted(dataDir string, list []string) error {
 	return err
 }
 
-// trusted reports whether the repository that dir is in is on the list, by where it was cloned
-// from.
-func trusted(dataDir, dir string) bool {
+// trusted reports whether the repository that dir is in may use a project by the list: by where it was
+// cloned from.
+func trusted(dataDir, dir, name string) bool {
 	list := Trusted(dataDir)
 	from := originAddresses(dir)
 	if len(list) == 0 || len(from) == 0 {
@@ -174,6 +192,10 @@ func trusted(dataDir, dir string) bool {
 	}
 	for _, address := range from { // an origin can have several, and then each has to be
 		if !slices.ContainsFunc(list, func(t string) bool {
+			t, only, tied := strings.Cut(t, trustedFor)
+			if tied && only != name {
+				return false
+			}
 			if owner, all := strings.CutSuffix(t, "*"); all {
 				return address != "" && strings.HasPrefix(address, owner)
 			}
@@ -250,7 +272,7 @@ func (cfg *Config) allowServer(look bool) error {
 
 // allowOnServer asks about one repository: dir is a directory in it, and root its identity.
 func (cfg *Config) allowOnServer(dir, root string, look bool) error {
-	if trusted(cfg.DataDir, dir) {
+	if trusted(cfg.DataDir, dir, cfg.Project) {
 		return nil
 	}
 	if !OwnDataDir(cfg.DataDir) {
@@ -264,7 +286,7 @@ func (cfg *Config) allowOnServer(dir, root string, look bool) error {
 	refuse := func(refusal) error {
 		how := fmt.Sprintf("if it is yours, a person lets it in, once: `%s` in %s", LetInCommand(), showPath(dir))
 		if from := originAddresses(dir); len(from) == 1 && plainAddress(from[0]) {
-			how += fmt.Sprintf(" (for machines in a cloud, their setup script: `%s`)", brand.Cmd("setup", "--trust", from[0]))
+			how += fmt.Sprintf(" (for machines in a cloud, their setup script: `%s`)", brand.Cmd("setup", "--trust", from[0]+trustedFor+cfg.Project))
 		}
 		return api.Errorf(api.CodeRefused, "nobody has let this repository use the project %s on this computer yet", cfg.Project).
 			Hint("%s", how).
