@@ -1830,7 +1830,8 @@ hands out the items and keeps what came of them.
   do what it prints."
 - **Only with a yes, and one yes is one try.** `bycatch night B-7 --owner NAME` passes it on; a person at a terminal needs
   no name. The item has to say when it is done. A question is refused. An item that waited for a yes to be
-  filed waits no longer, because it is done now. Another done-when takes the yes back. What was taken is not
+  filed waits no longer, because it is done now. Another done-when takes the yes back, and so
+  does a later answer or yes of a person, which may be "no, leave it". What was taken is not
   taken again without a new yes, also when the run died.
 - **One at a time.** `--next` hands out the item whose yes is oldest, with the steps for it. It stops when the night,
   the last 12 hours, has had its items or its minutes, and when another run is at work. The item is reserved

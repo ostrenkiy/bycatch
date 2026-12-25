@@ -61,6 +61,11 @@ func runNight(t *testing.T, fresh func(t *testing.T) buffer.Buffer) {
 		if it, err := b.Update(ctx, it.ID, buffer.Change{DoneWhen: &other}); err != nil || it.Night != (buffer.Night{}) {
 			t.Errorf("another done-when: %+v, %v", it.Night, err)
 		}
+		// Whoever answers later may have said "no, leave it".
+		it, no := noted(t, b), "no, leave it"
+		if it, err := b.Update(ctx, it.ID, buffer.Change{Answer: &no}); err != nil || it.Night != (buffer.Night{}) {
+			t.Errorf("an answer: %+v, %v", it.Night, err)
+		}
 	})
 
 	t.Run("a state that is none is refused", func(t *testing.T) {

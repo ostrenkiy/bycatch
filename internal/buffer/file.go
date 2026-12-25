@@ -310,7 +310,7 @@ func (b *file) Update(ctx context.Context, id int64, ch Change) (it Item, err er
 		night := was.Night
 		if ch.Night != nil {
 			night = *ch.Night
-		} else if night.State == NightLet && ch.DoneWhen != nil && *ch.DoneWhen != was.DoneWhen {
+		} else if night.State == NightLet && (ch.Says() || ch.DoneWhen != nil && *ch.DoneWhen != was.DoneWhen) {
 			night = Night{}
 		}
 		if _, err := tx.ExecContext(ctx, `UPDATE item SET

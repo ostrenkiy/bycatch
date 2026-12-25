@@ -205,7 +205,8 @@ type Change struct {
 	Failure  *string   `json:"failure,omitempty"`
 	FailedAt time.Time `json:"failed_at,omitzero"`
 
-	// Night replaces all that is said about the night shift; an empty one ends it.
+	// Night replaces all that is said about the night shift; an empty one ends it. Without it, another
+	// done-when or a person's word takes back what was let and not begun.
 	Night *Night `json:"night,omitempty"`
 
 	// Unask forgets that the item's session was asked about it, so that it is asked

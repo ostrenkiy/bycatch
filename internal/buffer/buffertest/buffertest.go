@@ -624,7 +624,7 @@ func (m *Memory) Update(_ context.Context, id int64, ch buffer.Change) (buffer.I
 	if ch.Night != nil {
 		it.Night = *ch.Night
 		it.Night.At = second(it.Night.At)
-	} else if it.Night.State == buffer.NightLet && it.DoneWhen != was.DoneWhen {
+	} else if it.Night.State == buffer.NightLet && (ch.Says() || it.DoneWhen != was.DoneWhen) {
 		it.Night = buffer.Night{}
 	}
 	if ch.Says() {
