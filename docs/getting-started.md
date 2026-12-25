@@ -149,6 +149,10 @@ Run the line of [step 1](#1-set-up-your-computer) again. With Homebrew it is `br
 `scoop update` and then `scoop update bycatch`. Your inbox and your choices stay. The release notes say what is new. Update Bycatch on every computer where you work on the same
 repository.
 
+Then, in each repository that you set up with `bycatch init`, run `bycatch init` once more, commit what it changes,
+and restart Claude Code. Until then `bycatch check` says that files are from another version. A computer that you
+set up with `bycatch setup` needs nothing more.
+
 A new version can change how the inbox is stored, and an older one cannot open it after that. You need not copy
 anything: before Bycatch changes an inbox it copies it, checks that the copy is whole, and says in one line where
 it is. If it cannot make the copy, it says so and leaves the inbox as it was. The copies lie in the folder

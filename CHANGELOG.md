@@ -18,7 +18,10 @@ Before you update:
    repository with its project in the line `trust=` of the setup script, such as
    `github.com/you/site=site-300e`.
 4. **Codex asks you to trust its hooks again,** because there is a new one: type `/hooks` there.
-5. **New settings in the rules file come last,** once Bycatch is updated on every computer: an older version
+5. **In each repository that you set up with `bycatch init`, run it once more and commit what it changes.** Do it
+   when Bycatch is updated on every computer that works there, then restart Claude Code. Your choices stay.
+   Until then `bycatch check` says that files are from another version.
+6. **New settings in the rules file come last,** once Bycatch is updated on every computer: an older version
    refuses a file that has them.
 
 **New**
