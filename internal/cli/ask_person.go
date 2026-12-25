@@ -51,9 +51,6 @@ func askPerson(yes, answer bool) string {
 	if yes {
 		pass = append(pass, "they want it done now: "+brand.Cmd("sort", "ID", "--answer", "TEXT", "--owner", "NAME")+", do it, then "+brand.Cmd("sort", "--done", "ID"))
 	}
-	if yes {
-		b.WriteString("- One that is solved already is no question any more. Close it with what shows that, and say so in a line: " + brand.Cmd("sort", "--done", "ID", "--proof", `"fixed in COMMIT"`) + ". A file or a web address will do too.\n")
-	}
 	if len(pass) > 0 {
 		b.WriteString("- Pass on what they agreed to: " + strings.Join(pass, " · ") + "\n")
 	}

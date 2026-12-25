@@ -24,7 +24,6 @@ func init() {
 			f.Bool("show", false, "")
 			f.Bool("done", false, "")
 			f.Bool("drop", false, "")
-			f.String("proof", "", "")
 			f.Bool("send", false, "")
 			f.Bool("ask", false, "")
 			f.Bool("yes", false, "")
@@ -53,7 +52,6 @@ const sortHelp = `usage: {cmd} sort [B...] [--done|--drop|--send|--under X|--pla
 Empties the buffer of leftovers where the repository has {rules}.
 Alone it lists them; B B, or --show B B, shows those in full. How one leaves:
   --done, --drop   it was done on the spot; it is not worth keeping
-  --proof TEXT     with --done: what shows it, a commit, a file or an address
   --send           send it to the home of its kind, or say what to put there.
                    Needs --owner; work needs --done-when as well
   --ask            prepare it as --send does, and let a person say yes first
@@ -63,7 +61,8 @@ Alone it lists them; B B, or --show B B, shows those in full. How one leaves:
   --placed PATH    you put it there yourself: records where (--detail: a line)
   --answer TEXT    a person's answer to a question; an agent adds --owner NAME
   --undo           takes back a --done, --drop, --no or --placed, for 14 days
-  --dropped, --all lists what was dropped, for --undo; the sleeping ones too
+  --dropped        lists what was dropped and can still be taken back
+  --all            lists the sleeping ones too, not only the newest
   --kind K         what the item is. Alone it only sets the kind
   --owner NAME     who answers for the item      --done-when T  how work is done
   --to DOC         the file a fact goes to       --date DAY     if not of today
@@ -129,7 +128,7 @@ func runSort(c *Context) error {
 
 	// Which of the other flags a way of leaving takes.
 	stray := func(allowed ...string) error {
-		for _, name := range []string{"kind", "owner", "to", "part-of", "done-when", "date", "by", "proof"} {
+		for _, name := range []string{"kind", "owner", "to", "part-of", "done-when", "date", "by"} {
 			if c.Has(name) && !strings.Contains(" "+strings.Join(allowed, " ")+" ", " "+name+" ") {
 				what := "a list of the buffer"
 				if len(ways) == 1 {
@@ -221,18 +220,10 @@ func runSort(c *Context) error {
 		}
 		return sortShow(c, l, ids)
 	case c.Bool("done"):
-		if err := stray("proof"); err != nil {
+		if err := stray(); err != nil {
 			return err
 		}
-		if !c.Has("proof") {
-			res, err = l.Done(ctx, id)
-			break
-		}
-		if ref := buffer.Ref(id); ref == loopTally(c.cfg).Read().Proposal && l.Who.Kind != api.KindPerson {
-			return api.Errorf(api.CodeRefused, "%s is a clean-up that was prepared, and no work that something can solve", ref).
-				Hint("ask the person; %s", brand.Cmd("sort", ref))
-		}
-		res, err = l.Solved(ctx, id, c.Str("proof"))
+		res, err = l.Done(ctx, id)
 	case c.Bool("drop"):
 		if err := stray(); err != nil {
 			return err

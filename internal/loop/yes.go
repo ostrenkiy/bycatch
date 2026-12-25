@@ -122,7 +122,6 @@ func refuseProposed(it buffer.Item) *api.Error {
 	return api.Errorf(api.CodeRefused, "%s waits for a person's yes, and only their word takes it out of the buffer", it.Ref).
 		Hint("ask the person; then pass their answer on with the name of who gave it: %s", brand.Cmd("sort", it.Ref, "--yes", "--by", "NAME")).
 		Hint("--yes files it; --no drops it, also when they said yes to dropping it; --answer TEXT --owner NAME passes on any other answer").
-		Hint("if it is solved already, close it with what shows that, and tell the person: %s", brand.Cmd("sort", "--done", it.Ref, "--proof", `"fixed in COMMIT"`)).
 		Hint("to change what you ask about: %s", brand.Cmd("sort", "--ask", it.Ref, "--kind", "KIND"))
 }
 

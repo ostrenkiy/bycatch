@@ -24,7 +24,7 @@ works: [DESIGN.md, "A person's yes"](../DESIGN.md#a-persons-yes).
 - **Small details are not asked about.** They are one line under an item that exists. To ask there too,
   `Under` in `internal/loop/details.go` has to look at the setting; an item without a kind would need a rule.
 - **A finished task that still waits needs the person's word to leave**, by `--no`. It then reads as dropped
-  and not as done. Changed the same day: [an agent may close what is solved](2026-12-25-an-agent-may-close-what-is-solved.md).
+  and not as done.
 - **New columns in the inbox** (version 5): that an item is prepared, who approved it, and the larger item it
   belongs to. The first two could not be read from what was there: a question whose kind changes in the rules
   file must stay a question.

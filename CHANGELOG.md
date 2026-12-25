@@ -12,10 +12,6 @@ the same notes and counts the others as `asleep`; add `--all` for every one.
 
 When 20 or more notes sleep, your agent tells you once in a while that you can say "clean up".
 
-**You are no longer asked about what is solved already.** An agent may close a note that waits for your yes, if it names what solved it: a commit, a file or
-an address. It tells you so, "what waits for me?" lists what was closed this way in the last seven days, and `bycatch sort ID --undo` brings one back.
-Questions still need your answer.
-
 - A server of your own refuses an address that sends more than 6,000 requests or 30 wrong keys in ten minutes. A note
   that is refused waits on the computer and is sent later.
 **One line sets up a whole computer.** It installs Bycatch, asks where tasks should go, and from then on every Git

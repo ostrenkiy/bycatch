@@ -167,17 +167,3 @@ func TestSortThatNeedsNoPromptSendsNothing(t *testing.T) {
 	sortFails(t, x, api.ExitUsage, "--kind does not go with --show", "sort", "--show", "B-1", "--kind", "task")
 	contains(t, "the item", sortOK(t, x, "sort", "B-1"), "unsorted")
 }
-
-func TestWhatIsSolvedIsClosedAndTold(t *testing.T) {
-	x := askCLI(t)
-	sortOK(t, x, "add", "Fix the export", "--why", "it loses a row", "--kind", "task", "--done-when", "it runs")
-	sortOK(t, x, "sort", "B-1", "--send", "--owner", "ana")
-	contains(t, "the way there", sortOK(t, x, "sort"), "One that is solved already is no question any more", "sort --done ID --proof")
-	contains(t, "closed", sortOK(t, x, "sort", "--done", "B-1", "--proof", "fixed in 3e9716e"),
-		"+ B-1 done, solved: fixed in 3e9716e\n", `say in your reply that you closed "Fix the export"`, "sort B-1 --undo")
-	contains(t, "the overview", sortOK(t, x, "prime", "--overview"), "closed by agents as solved, without a person's yes: 1 in the last 7d", `B-1  "Fix the export" · fixed in 3e9716e`)
-	contains(t, "in full", sortOK(t, x, "sort", "B-1"), "done, solved: fixed in 3e9716e")
-	sortFails(t, x, api.ExitUsage, "--proof does not go with --drop", "sort", "B-1", "--drop", "--proof", "3e9716e")
-	sortOK(t, x, "sort", "B-1", "--undo")
-	contains(t, "taken back", sortOK(t, x, "sort"), "prepared, waiting for a person's yes")
-}
