@@ -17,6 +17,14 @@ GitHub, nothing in your files has to change, but Claude Code or Codex may ask be
 --online` is gone: ask your agent for the check, and it brings the open issues. The
 [guide](https://github.com/ostrenkiy/homebrew-tap/blob/main/GETTING-STARTED.md#if-bycatch-made-your-github-issues-until-now) says what else is different.
 
+**A long backlog is offered a clean-up on the first day, in any tool.** Until now that worked for lists in files only. If your
+tasks are in GitHub, Linear or another tool, your agent counts the open ones once, and with 20 or more it offers to clean
+up. Say no, and it does not ask again before 20 new entries. Not in Claude's cloud sessions.
+
+- **"What did I catch this week?" also says what was cleaned up,** such as 40 items before and 23 after. It knows the clean-ups
+  that were carried out from the same computer.
+- **`bycatch health` starts with a sentence** such as "Of 61 open items, 24 were not touched for 30 days", and the score comes
+  last. A good clean-up can lower the score, because it counts shares. `--json` is as before.
 - Repositories that were set up with `bycatch init` keep their files and their choices. Nothing in them has to change.
 - `bycatch setup --remove` takes everything out again, and the program too if the installer put it there. Notes stay.
 - If your inbox is on a server or in an account, each repository still needs your yes once on each computer. Your agent
@@ -34,6 +42,7 @@ GitHub, nothing in your files has to change, but Claude Code or Codex may ask be
 - With this setup, tasks and ideas wait for your yes before they leave the computer. `--ask-first none` ends that.
 - When your agent advises to drop a note and you say "yes", the note is dropped. Its instructions could be read so that
   it filed the note instead.
+- Tasks and ideas you said yes to no longer begin with your agent's advice, such as "Keep: ".
 - Hooks no longer run twice where the plugin, a repository and your own settings all have them.
 - For Claude's cloud: name each repository with its project in the line `trust=` of the setup script, such as
   `github.com/you/site=site-300e`. A changed project file then opens no other project.
@@ -48,6 +57,8 @@ GitHub, nothing in your files has to change, but Claude Code or Codex may ask be
   keeps that one comment up to date and writes none when there is nothing. Only entries that every reader of the code
   can open are named, never what is still in your inbox. It is off until a project adds the line; run `bycatch init`
   after that, and update Bycatch on every computer first.
+- **A decision keeps the day it was made.** When a note names an earlier day, such as "decided on 22 December", your
+  agent is asked which day goes into the decision, in place of today's going in silently.
 - A server of your own can wait for your yes before it installs a new version: `bycatch-update --install --approve`,
   and then `bycatch-update --to VERSION SHA256` for exactly the download that you looked at.
 - A server that updates itself notes every update that fails in the project of `--report-to`; before, only the first note
@@ -112,6 +123,7 @@ GitHub, nothing in your files has to change, but Claude Code or Codex may ask be
 - **The last message has the answer in it.** When the end of a turn made the agent sort a note, its last message was often
   one short sentence, and the answer stood one message further up. Now it begins with the answer, in short. After "Is
   Bycatch working?" there is no question at all.
+- `bycatch show B-1 B-2` shows notes in full, as `bycatch sort` does. An agent can use it without asking you.
 - **An answer finds the session that asked.** With one inbox on a server, answer a question on any computer. The
   session that asked it hears your answer at the end of its next turn. Before, only the next session did.
 

@@ -436,6 +436,7 @@ type SendArgs struct {
 	To       string    // the doc, for a kind whose home has no fixed file
 	DoneWhen string    // how to tell that it is done, for work
 	Date     time.Time // zero: the day of the call
+	Dated    bool      // the caller said the day, so nobody has to ask for it (days.go)
 	PartOf   string    // the larger item it belongs to, which then names it (partof.go); remembered with a proposal only
 
 	// Ask prepares the item and leaves it to a person, also where the rules do not ask first.
@@ -515,7 +516,7 @@ func (l *Loop) item(it buffer.Item, k rules.Kind, date time.Time) home.Item {
 	if date.IsZero() {
 		date = l.Now
 	}
-	why := it.Why
+	why := withoutAdvice(it.Why)
 	if it.Answer != "" {
 		// An answered question carries its answer home with it.
 		why = strings.TrimSpace(why + "\nAnswer: " + it.Answer)
@@ -600,7 +601,10 @@ func (l *Loop) Send(ctx context.Context, id int64, a SendArgs) (Result, error) {
 		if _, err := l.Buffer.Reserve(ctx, id, l.ownHold(), handoffFor); err != nil {
 			return Result{}, changedSince(err)
 		}
-		return l.handoff(it, k, partOf, a.Date), nil
+		return l.handoff(it, k, partOf, a), nil
+	}
+	if days := l.otherDays(it, k, a); len(days) > 0 {
+		return Result{}, l.whichDay(it, days, a)
 	}
 	if l.Homes == nil {
 		return Result{}, api.Errorf(api.CodeInternal, "no home is set up for the kind %s", k.Name).
@@ -703,7 +707,7 @@ func (l *Loop) Placed(ctx context.Context, id int64, where string, a SendArgs) (
 			return Result{}, err
 		}
 		if unread {
-			res := l.handoff(it, k, partOf, a.Date)
+			res := l.handoff(it, k, partOf, a)
 			res.Unread = true
 			return res, nil
 		}
