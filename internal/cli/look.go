@@ -170,7 +170,12 @@ func (k *look) list(l *loop.Loop, s loop.State) {
 	k.put("", "\n")
 	k.put(styleQuiet, loopUnsent(s))
 	for _, u := range s.Undecided {
-		k.put("", "No home chosen yet for "+u.Words+". Choose: "+u.Record+"\n")
+		// On two lines in a narrow window: a command that is cut or broken cannot be copied.
+		gap := " "
+		if len("No home chosen yet for . Choose: ")+len(u.Words)+len(u.Record) > k.width {
+			gap = "\n"
+		}
+		k.put("", "No home chosen yet for "+u.Words+"."+gap+"Choose: "+u.Record+"\n")
 	}
 	if len(s.Proposed) > 0 {
 		k.put(styleQuiet, "Yes or no    ")
