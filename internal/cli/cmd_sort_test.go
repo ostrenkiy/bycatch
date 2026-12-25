@@ -228,10 +228,10 @@ func TestSortListsTheBuffer(t *testing.T) {
 
 	want := brand.Title + ` leftovers · 2 unsorted, 1 past the limit of 3d · 1 waiting for a person
 unsorted
-  B-1  4d  no kind yet  "Fix the flaky login test"  past the limit of 3d
-      why: it fails about one run in ten
   B-3  <1m  rule  "Run the linter before a commit"
       why: CI caught three format slips this week
+  B-1  4d  no kind yet  "Fix the flaky login test"  past the limit of 3d
+      why: it fails about one run in ten
 waiting for a person
   B-2  4d  question  "Keep the v1 API, or may it break?"
       why: two customers use it
@@ -257,7 +257,7 @@ you make the entry yourself for rule, in: the instruction file
 	var state loop.State
 	r := x.run("sort", "--json")
 	oneJSON(t, r.Stdout, &state)
-	if r.Code != api.ExitOK || len(state.Unsorted) != 2 || state.Unsorted[0].Ref != "B-1" || !state.Unsorted[0].Stale || len(state.Waiting) != 1 || state.Stale != 1 || state.AgeLimitSeconds != 3*24*3600 {
+	if r.Code != api.ExitOK || len(state.Unsorted) != 2 || state.Unsorted[1].Ref != "B-1" || !state.Unsorted[1].Stale || len(state.Waiting) != 1 || state.Stale != 1 || state.AgeLimitSeconds != 3*24*3600 {
 		t.Errorf("sort --json: %+v", state)
 	}
 	// It says where each kind of the list goes, for a panel that offers to send it.

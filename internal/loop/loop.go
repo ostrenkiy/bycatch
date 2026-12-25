@@ -10,6 +10,7 @@
 package loop
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -17,7 +18,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"sort"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -72,11 +73,10 @@ func (e Entry) Age() time.Duration { return time.Duration(e.AgeSeconds) * time.S
 
 // State is what the buffer holds.
 type State struct {
-	// Unsorted are the items a session can sort: those past the age limit first, each
-	// group oldest first.
+	// Unsorted are the items a session can sort, in the order of InView (view.go).
 	Unsorted []Entry `json:"unsorted"`
 
-	// Waiting are the items that wait for a person, oldest first. They are not flagged
+	// Waiting are the items that wait for a person, in the same order. They are not flagged
 	// as stale: no session can settle them. Proposed are those among the waiting that need no
 	// answer but a yes or a no: they are prepared, and go home as they stand (yes.go).
 	Waiting  []Entry `json:"waiting"`
@@ -85,6 +85,10 @@ type State struct {
 	// Unsent is how many notes of this machine a server did not take. They are in none of
 	// the lists.
 	Unsent int `json:"unsent,omitempty"`
+
+	// Asleep is how many items were left out of the lists, because newer ones are in view.
+	// State itself leaves none out.
+	Asleep int `json:"asleep,omitempty"`
 
 	Stale           int   `json:"stale"`             // how many of Unsorted are past the age limit
 	AgeLimitSeconds int64 `json:"age_limit_seconds"` // the limit
@@ -135,10 +139,11 @@ func (l *Loop) state(items []buffer.Item) State {
 		}
 		s.Unsorted = append(s.Unsorted, e)
 	}
-	// Stable: within the stale and within the rest, the order of the ids stays.
 	s.Undecided = l.undecidedIn(s.Unsorted)
 	s.ByAgent = l.byAgent(s.Unsorted)
-	sort.SliceStable(s.Unsorted, func(i, j int) bool { return s.Unsorted[i].Stale && !s.Unsorted[j].Stale })
+	for _, list := range [][]Entry{s.Unsorted, s.Waiting, s.Proposed} {
+		slices.SortStableFunc(list, l.sooner)
+	}
 	return s
 }
 
@@ -910,6 +915,8 @@ func (l *Loop) Mine(ctx context.Context) (Ask, error) {
 				mine = append(mine, e)
 			}
 		}
+		// In the order they were noted, as the end of a turn lists them.
+		slices.SortFunc(mine, func(a, b Entry) int { return cmp.Compare(a.ID, b.ID) })
 		return mine
 	}
 	ask := Ask{Sort: own(s.Unsorted), Waiting: own(s.Waiting), Proposed: own(s.Proposed)}

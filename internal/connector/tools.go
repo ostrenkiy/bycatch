@@ -166,13 +166,10 @@ func (c call) show(a struct {
 		}
 	}
 	out.Counts = counts{Waiting: len(waiting), Others: len(others)}
-	// What waits longest comes first of what waits for the person, and the newest of the rest.
-	list := func(all []found, newest bool) (list []shown) {
+	// The newest come first, as in every list of the inbox (package loop, view.go).
+	list := func(all []found) (list []shown) {
 		slices.SortStableFunc(all, func(a, b found) int {
-			if newest {
-				a, b = b, a
-			}
-			return a.it.NotedAt.Compare(b.it.NotedAt)
+			return b.it.NotedAt.Compare(a.it.NotedAt)
 		})
 		if len(all) > maxShown {
 			out.Counts.LeftOut += len(all) - maxShown
@@ -183,11 +180,11 @@ func (c call) show(a struct {
 		}
 		return list
 	}
-	if w := list(waiting, false); w != nil {
+	if w := list(waiting); w != nil {
 		out.Waiting = w
 	}
 	if a.Everything {
-		out.Others = list(others, true)
+		out.Others = list(others)
 	}
 	var buf bytes.Buffer
 	enc := json.NewEncoder(&buf)

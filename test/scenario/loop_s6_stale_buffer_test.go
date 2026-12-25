@@ -11,7 +11,7 @@ import (
 
 // Scenario 6 of the loop, "Stale buffer":
 //
-//	An item left unsorted past the age limit is flagged at the top of the brief.
+//	An item left unsorted past the age limit is flagged in the brief.
 //
 // The limit is the preset's, three days.
 func TestLoopS6StaleBuffer(t *testing.T) {
@@ -29,12 +29,12 @@ func TestLoopS6StaleBuffer(t *testing.T) {
 		t.Errorf("the brief at the age limit:\n%s", brief)
 	}
 
-	// Past it, the header counts it and the first line is the item, flagged; the item
-	// that is not past the limit is not. The hook and the command say the same.
+	// Past it, the header counts it and its line is flagged; the newer item stands
+	// above it and is not. The hook and the command say the same.
 	w.Advance(time.Hour)
 	want := brand.Title + " leftovers · 2 unsorted, 1 past the limit of 3d · 0 waiting for a person\n" +
-		"  " + flaky + "  3d  no kind yet  \"Fix the flaky login test\"  past the limit of 3d\n" +
-		"  " + cache + "  1h  no kind yet  \"Tune the cache size\"\n"
+		"  " + cache + "  1h  no kind yet  \"Tune the cache size\"\n" +
+		"  " + flaky + "  3d  no kind yet  \"Fix the flaky login test\"  past the limit of 3d\n"
 	for what, brief := range map[string]string{
 		"the session-start hook": loopStart(t, b, "sess-c", "startup"),
 		"prime":                  b.Run("prime").OK().Stdout,

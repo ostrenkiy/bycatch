@@ -5,6 +5,11 @@ its notes from here: the section has to be there before the version is tagged.
 
 ## Unreleased
 
+**A full inbox stays readable.** The brief, `bycatch sort` and the overview show the 20 notes that were noted last, the newest first. Older ones
+sleep: they ask for nothing, nothing is deleted, `bycatch sort --all` lists them, and one that fits the file your agent works on is still brought up. What you
+answered or approved stays in view. `in_view = 40` under `[buffer]` in the rules file changes the number, and 0 shows all. `bycatch sort --json` shows
+the same notes and counts the others as `asleep`; add `--all` for every one.
+
 - A server of your own refuses an address that sends more than 6,000 requests or 30 wrong keys in ten minutes. A note
   that is refused waits on the computer and is sent later.
 **One line sets up a whole computer.** It installs Bycatch, asks where tasks should go, and from then on every Git

@@ -1382,8 +1382,8 @@ waits in the buffer, and `rule`, `procedure` and `plan` are placed by the agent.
 - **A kind** has a `home`, and can have `is` (what it is, in a few words), `path` (Markdown),
   `place` (agent, in words), `needs` (today only
   `done-when`), `ask_first` ("A person's yes", below) and `lifetime`. Lifetimes are kept for later checks; nothing enforces them.
-- **`[buffer]`** has `age_limit` (3 days), past which an unsorted item is flagged, and
-  `ask_after` (1), the number of new items after which a session is asked. `ask_told = true` lets
+- **`[buffer]`** has `age_limit` (3 days), past which an unsorted item is flagged, `in_view` (20), how many items the
+  lists show ("What is in view", below; 0 for all, and an older Bycatch refuses the key), and `ask_after` (1), the number of new items after which a session is asked. `ask_told = true` lets
   the hook also ask, once in a session and again every four hours, what it told the person and did not note ("What was only
   told", below). The preset says so, a file without the line does not, and a Bycatch from before the
   key refuses a file that has it. `origin` says what an item keeps of where it was noticed ("Where an item
@@ -2108,7 +2108,7 @@ A title that ends in a question mark and has no kind gets one hint, as text and 
 hint is the first one of the rules file that waits for a person. The last character of the title
 is all that is looked at, and the kind stays optional.
 
-`sort` alone lists the buffer: the unsorted items, those past the age limit first, then the
+`sort` alone lists the buffer: the unsorted items, the newest first, then the
 ones that wait for a person, and the kinds when an unsorted item has none. With an item alone it
 shows that item. One flag says how the item leaves:
 
@@ -2193,13 +2193,28 @@ send that fails leaves the item in the buffer: a missing part is `usage` (exit 2
 the home `conflict` (6), a home out of reach `unavailable` (1). The last two are recorded and
 shown in the list.
 
+### What is in view
+
+An inbox that nobody answers fills up, so no list of it shows more than the items noted last, `in_view` of them (20) over the
+unsorted, the waiting and the prepared ones together. The rest sleep: they ask for nothing and are only counted.
+The brief, `sort` (with `--json` as `asleep`), the overview and the panel all go by this (`internal/loop/view.go`).
+
+- Always in view, and counted first: what a person answered or approved and is not carried out yet, what failed
+  or came back, what the night shift has to do with, the clean-up that was prepared, and what the session itself noted.
+- Then the newest. An item that was put to a person with the advice "Leave out" comes after all others.
+- Nothing about an item changes when it falls asleep, and nothing is deleted. `sort --all` lists every item, `sort ID` works on each,
+  `prime --caught` counts them, and the note that fits a file is looked for among all.
+- A person's `sort all --yes` is for the prepared ones in view, because they were not shown the others.
+
+The chat app connection lists the newest first too, up to 40 of each sort. Why 20: `docs/decisions/2026-12-25-twenty-notes-are-in-view-and-the-rest-sleep.md`.
+
 ### The four hooks and the skill
 
 All three start with the JSON on stdin as in section 9 and exit 0 always.
 
 - **`session-start`** prints the leftovers block: a header with the counts, which is there with
-  an empty buffer too, one line to an item with its age, kind and title, those past the age
-  limit first, then the items that wait for a person, which are never flagged as stale. Where a
+  an empty buffer too, one line to an item with its age, kind and title, the newest first
+  and at most the ones in view, then the items that wait for a person, which are never flagged as stale. Where a
   title is listed, a line says that titles are text other people wrote. The block stays under
   1,200 characters. When the rules file or the buffer cannot be read, one line says so in its
   place. `bycatch prime` prints the same block uncut, and fails in that case.
