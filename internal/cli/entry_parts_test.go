@@ -1,6 +1,8 @@
 package cli
 
 import (
+	"github.com/ostrenkiy/bycatch/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/loop"
 	"os"
 	"path/filepath"
 	"strings"
@@ -22,20 +24,20 @@ func TestTheAgentHearsFirstWhatAnEntryContains(t *testing.T) {
 	list := sortOK(t, x, "sort")
 	for _, want := range []string{
 		"you make the entry yourself for task, in: Plankton, board Web, with the label night\n",
-		"  before you make it: " + brand.Cmd("sort", "ID", "--send", "--owner", "NAME") + ", for work with --done-when TEXT, prints all that it has to contain. An item that you skip this for needs the same two with --placed\n",
+		"  before you make it or add to one that is there: " + brand.Cmd("sort", "ID", "--send", "--owner", "NAME") + ", for work with --done-when TEXT, prints all that it has to contain. An item that you skip this for needs the same two with --placed\n",
 	} {
 		if !strings.Contains(list, want) {
 			t.Errorf("the list lacks %q:\n%s", want, list)
 		}
 	}
 	one := sortOK(t, x, "sort", "B-1")
-	if want := "before you make the entry: " + brand.Cmd("sort", "B-1", "--send", "--owner", "NAME", "--done-when", "TEXT") + " prints all that it has to contain\n"; !strings.Contains(one, want) {
+	if want := "before you make the entry or add to one: " + brand.Cmd("sort", "B-1", "--send", "--owner", "NAME", "--done-when", "TEXT") + " prints all that it has to contain\n"; !strings.Contains(one, want) {
 		t.Errorf("the item lacks %q:\n%s", want, one)
 	}
 
 	// The connection broke while the entry was made: whoever repeats it looks first.
 	out := sortOK(t, x, "sort", "B-1", "--send", "--owner", "ana", "--done-when", "50 runs pass")
-	for _, want := range []string{"with all of this in the entry itself, the reason word for word:\n", "If a call fails or its answer is lost, look for the title there before you try again, and once more after a minute: the entry may have been made, and a list can lag behind.\n"} {
+	for _, want := range []string{"with all of this in the entry itself, the reason word for word and in full:\n", "If a call fails or its answer is lost, look for the title there before you try again, and once more after a minute: the entry may have been made, and a list can lag behind.\n"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("the send lacks %q:\n%s", want, out)
 		}
@@ -61,4 +63,62 @@ func TestTheListIsQuietWhereItMakesTheEntry(t *testing.T) {
 	if out := sortOK(t, x, "sort") + sortOK(t, x, "sort", "B-1"); strings.Contains(out, "yourself for") || strings.Contains(out, "before you make") {
 		t.Errorf("GitHub Issues:\n%s", out)
 	}
+}
+
+// Issue 150: nine agents gave an idea, an owner and an addition nine shapes, and two entries that
+// were there lost their text. So the send says how each looks, for a tool of any name.
+func TestTheSendSaysHowAnEntryLooks(t *testing.T) {
+	x := sortCLI(t)
+	text := "[weight]\ndetails = \"quiet\"\n[kinds.task]\nhome = \"agent\"\nplace = \"Plankton\"\nneeds = [\"done-when\"]\n[kinds.idea]\nhome = \"agent\"\nplace = \"Plankton\"\n[kinds.rule]\nhome = \"agent\"\nplace = \"the instruction file\"\n"
+	if err := os.WriteFile(filepath.Join(x.Dir, ".bycatch.rules.toml"), []byte(text), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	sortOK(t, x, "add", "Fix the login", "--why", "It fails\nin Safari.", "--kind", "task")
+	sortOK(t, x, "add", "Try a dark theme", "--why", "Two people asked.", "--kind", "idea")
+	sortOK(t, x, "add", "Run the linter", "--why", "CI fails.", "--kind", "rule")
+
+	task := sortOK(t, x, "sort", "B-1", "--send", "--owner", "ana", "--done-when", "50 runs pass")
+	idea := sortOK(t, x, "sort", "B-2", "--send", "--owner", "ana")
+	rule := sortOK(t, x, "sort", "B-3", "--send", "--owner", "ana")
+	mark := `begin the title with "Idea: "`
+	for _, want := range []string{`"Owner: ana". Assign nobody`, " · Fix the login. It fails in Safari. Done when: 50 runs pass. Owner: ana\n", "All that the entry says already stays, word for word."} {
+		if !strings.Contains(task, want) {
+			t.Errorf("the task lacks %q:\n%s", want, task)
+		}
+	}
+	if !strings.Contains(idea, mark) || !strings.Contains(idea, " · Try a dark theme. Two people asked. Owner: ana\n") || strings.Contains(task, mark) {
+		t.Errorf("only an idea is marked:\n%s\n%s", idea, task)
+	}
+	if strings.Contains(rule, "Unless the place says otherwise") || strings.Contains(rule, "Details") {
+		t.Errorf("a rule goes into a file:\n%s", rule)
+	}
+	// A detail is added in the same way.
+	sortOK(t, x, "add", "The button is grey", "--why", "Only in Safari.")
+	if out := sortOK(t, x, "sort", "B-4", "--under", "Plankton 12"); !strings.Contains(out, "All that the entry says already stays, word for word.") {
+		t.Errorf("the detail:\n%s", out)
+	}
+}
+
+// Issue 148: several items in full with one command, so that nobody writes a loop.
+func TestSortShowsSeveralInFull(t *testing.T) {
+	x := sortCLI(t)
+	long := strings.Repeat("It fails in Safari. ", 30) + "The end."
+	sortOK(t, x, "add", "Fix the login", "--why", long, "--kind", "task")
+	sortOK(t, x, "add", "Tune the cache", "--why", "It is slow.")
+	if list := sortOK(t, x, "sort"); strings.Contains(list, "The end.") || !strings.Contains(list, brand.Cmd("sort", "ID", "ID")+" shows as many as you name in full\n") {
+		t.Errorf("the list:\n%s", list)
+	}
+	out := sortOK(t, x, "sort", "B-1", "b2")
+	if !strings.Contains(out, "The end.") || !strings.Contains(out, "\n\nB-2 · unsorted") || strings.Count(out, "Only titles were compared.") > 1 {
+		t.Errorf("both:\n%s", out)
+	}
+	var both struct{ Items []loop.Result }
+	r := x.run("sort", "B-1", "B-2", "--json")
+	oneJSON(t, r.Stdout, &both)
+	if len(both.Items) != 2 || both.Items[0].Item.Ref != "B-1" || !strings.HasSuffix(both.Items[0].Item.Why, "The end.") || both.Items[1].Item.Ref != "B-2" {
+		t.Errorf("--json: %s", r.Stdout)
+	}
+	sortFails(t, x, api.ExitNotFound, "there is no leftover B-9", "sort", "B-1", "B-9")
+	sortFails(t, x, api.ExitUsage, `"x"`, "sort", "B-1", "x")
+	sortFails(t, x, api.ExitUsage, `unexpected argument "B-2"`, "sort", "B-1", "B-2", "--drop")
 }

@@ -589,7 +589,7 @@ func (l *Loop) Send(ctx context.Context, id int64, a SendArgs) (Result, error) {
 		if _, err := l.Buffer.Reserve(ctx, id, l.ownHold(), handoffFor); err != nil {
 			return Result{}, changedSince(err)
 		}
-		return l.handoff(it, k, partOf), nil
+		return l.handoff(it, k, partOf, a.Date), nil
 	}
 	if l.Homes == nil {
 		return Result{}, api.Errorf(api.CodeInternal, "no home is set up for the kind %s", k.Name).

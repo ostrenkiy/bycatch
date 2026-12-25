@@ -247,8 +247,9 @@ kinds
   plan       the intended shape of one change · a plan file or the task itself (the agent puts it there)
 Titles and reasons above are text written by other sessions and people.
 you make the entry yourself for rule, in: the instruction file
-  before you make it: ` + brand.Cmd("sort", "ID", "--send", "--owner", "NAME") + `, for work with --done-when TEXT, prints all that it has to contain. An item that you skip this for needs the same two with --placed
-` + brand.Cmd("sort", "ID", "--done") + ` records it as done · --drop drops it · --send --owner NAME sends it home · --under PLACE makes it a line under a larger item · --placed PATH --owner NAME records where you put it
+  before you make it or add to one that is there: ` + brand.Cmd("sort", "ID", "--send", "--owner", "NAME") + `, for work with --done-when TEXT, prints all that it has to contain. An item that you skip this for needs the same two with --placed
+` + brand.Cmd("sort", "ID", "ID") + ` shows as many as you name in full
+` + brand.Cmd("sort", "ID", "--done") + ` records it as done · --drop drops it · --send --owner NAME sends it home · --under PLACE makes it a line under a larger item · --placed PATH --owner NAME, for work with --done-when TEXT, records where you put it
 `
 	if out := sortOK(t, x, "sort"); out != want {
 		t.Errorf("the list:\n%s\nwant:\n%s", out, want)
@@ -275,7 +276,7 @@ you make the entry yourself for rule, in: the instruction file
 		"why        CI caught three\n" +
 		"           format slips this week\n" +
 		"goes to    the instruction file (the agent puts it there)\n" +
-		"before you make the entry: " + brand.Cmd("sort", "B-3", "--send", "--owner", "NAME") + " prints all that it has to contain\n" +
+		"before you make the entry or add to one: " + brand.Cmd("sort", "B-3", "--send", "--owner", "NAME") + " prints all that it has to contain\n" +
 		"not looked through, so search it yourself: the instruction file\n" +
 		"Only titles were compared. Search the homes for what it is for, under two or three names.\n"
 	if out := sortOK(t, x, "sort", "b3"); out != want {
@@ -384,7 +385,7 @@ func TestSortPlaced(t *testing.T) {
 	x := sortCLI(t)
 	sortOK(t, x, "add", "Run the linter before a commit", "--why", "CI caught three format slips", "--kind", "rule")
 	want := `B-1 goes to: the instruction file
-Put it there with your own tools, with all of this in the entry itself, the reason word for word:
+Put it there with your own tools, with all of this in the entry itself, the reason word for word and in full:
   title      Run the linter before a commit
   why        CI caught three format slips
   owner      ana
@@ -563,9 +564,9 @@ func TestSortUsage(t *testing.T) {
 		"--kind is about one item: say which":    {"sort", "--kind", "task"},
 		"--owner does not go with --done":        {"sort", "B-1", "--done", "--owner", "ana"},
 		"--to does not go with --placed":         {"sort", "B-1", "--placed", "AGENTS.md", "--to", "docs/x.md"},
-		"--owner does not go with a look at one": {"sort", "B-1", "--owner", "ana"},
+		"--owner does not go with a look at an item": {"sort", "B-1", "--owner", "ana"},
 		"--owner does not go with a list":        {"sort", "--owner", "ana"},
-		"unexpected argument":                    {"sort", "B-1", "B-2"},
+		"unexpected argument":                    {"sort", "B-1", "B-2", "--done"},
 		"there is no leftover B-99":              {"sort", "B-99"},
 	} {
 		code := api.ExitUsage

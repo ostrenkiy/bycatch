@@ -5,6 +5,10 @@ its notes from here: the section has to be there before the version is tagged.
 
 ## Unreleased
 
+- `bycatch sort B-1 B-2 B-3` shows several notes in full at once. Agents wrote a loop for this, which Claude Code refuses.
+- **Entries that your agent makes in a tool look alike.** Bycatch now tells it how to mark an idea, where the owner
+  goes, and how to add to an entry that is there already without replacing its text. What you say about the place
+  in `.bycatch.rules.toml` still comes first.
 - **The net beside the chat.** With the plugin, Claude Code shows one line above the prompt, such as `◆ 2 in the net · 1
   waits for you`, and "Go through them" brings those up in the chat. Who would rather look and press types `/net`: a
   panel shows the net and your notes, each with its buttons. `/net off` hides both. In Codex there is no panel; the same
