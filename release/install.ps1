@@ -108,5 +108,8 @@ if ($git) {
 if (-not $bash -and -not (Test-Path "$env:ProgramFiles\Git\bin\bash.exe")) {
     Write-Host 'bycatch needs Git for Windows, which was not found: https://git-scm.com/downloads/win' -ForegroundColor Yellow
 }
-Write-Host ''
-Write-Host 'Next: in a repository of yours, run: bycatch init'
+# The one-line install (get.ps1.tmpl) goes on with that itself.
+if (-not $env:BYCATCH_INSTALL_PART) {
+    Write-Host ''
+    Write-Host 'Next, once for this computer: bycatch setup'
+}

@@ -7,7 +7,6 @@ import (
 
 	"github.com/ostrenkiy/bycatch/internal/brand"
 	"github.com/ostrenkiy/bycatch/internal/homes"
-	"github.com/ostrenkiy/bycatch/internal/rules"
 )
 
 // The size every help text has to fit: one screen.
@@ -47,6 +46,9 @@ func helpHomes() string {
 	const indent = 20
 	text := `HOME is a tool in words ("` + homes.Example + `"), `
 	var forms []string
+	for _, h := range homes.Formers() {
+		text += h.Former.Answers[0] + ", "
+	}
 	for _, a := range homes.Adapters() {
 		text += a.Answers[0] + ", "
 		if a.Form != "" {
@@ -89,7 +91,7 @@ func helpHere(c *Context) string {
 	if c.Cmd.LoopHelp == "" {
 		return commandHelp(c.Cmd)
 	}
-	if cfg, err := c.Config(); err == nil && !rules.Exists(cfg.Root) {
+	if cfg, err := c.Config(); err == nil && !hasRules(cfg) {
 		return commandHelp(c.Cmd)
 	}
 	return helpText(c.Cmd.LoopHelp)
@@ -98,7 +100,8 @@ func helpHere(c *Context) string {
 // rootHelp lists the commands with their one-line summaries, on one screen. The screen is
 // full: two lines of its own and one for each of the 22 commands that are listed. The usage
 // line therefore says in its second half what a closing line said before `sort` came. A
-// further command is Unlisted, as setup and lookback are, which the texts that ask for it name.
+// further command is Unlisted, as version is, which everybody tries as --version, hook, which
+// nobody types, and lookback, which the texts that ask for it name.
 func rootHelp() string {
 	var b strings.Builder
 	b.WriteString(brand.Title + ": " + brand.Tagline + "\n")

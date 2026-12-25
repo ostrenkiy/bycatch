@@ -11,8 +11,8 @@ import (
 	"github.com/ostrenkiy/bycatch/internal/project"
 )
 
-func TestSetupNeedsToKnowWhich(t *testing.T) {
-	for _, args := range [][]string{{"setup"}, {"setup", "--remove"}, {"setup", "--here", "--trust", "git.example.org/ann/site"}, {"setup", "--trust", "git.example.org"}, {"setup", "--trust", "*"}, {"setup", "here"}} {
+func TestSetupRefusesWhatDoesNotGoTogether(t *testing.T) {
+	for _, args := range [][]string{{"setup", "--apart"}, {"setup", "--keep-program"}, {"setup", "--remove", "--tasks", "files"}, {"setup", "--here", "--only", "codex"}, {"setup", "--here", "--trust", "git.example.org/ann/site"}, {"setup", "--trust", "git.example.org"}, {"setup", "--trust", "*"}, {"setup", "here"}} {
 		if r := newTestCLI(t).run(args...); r.Code != api.ExitUsage || !strings.Contains(r.Stderr, "try: ") {
 			t.Errorf("%v: exit %d, %q", args, r.Code, r.Stderr)
 		}
@@ -52,5 +52,95 @@ func TestSetupInADataDirectoryOfTheRepository(t *testing.T) {
 	}
 	if r := x.run("setup", "--here"); r.Code != api.ExitUsage {
 		t.Errorf("--here: exit %d\n%s%s", r.Code, r.Stdout, r.Stderr)
+	}
+}
+
+// newSetupCLI is a person at the terminal of a computer with both harnesses and nothing of ours.
+func newSetupCLI(t *testing.T) (x *testCLI, home string) {
+	t.Helper()
+	x = newTestCLI(t)
+	home = x.Env["HOME"]
+	x.Env = project.Env{"HOME": home, project.EnvDataDir: x.Env[project.EnvDataDir]}
+	x.Interactive, x.Host.Terminal = true, true
+	for _, dir := range []string{".claude", ".codex"} {
+		if err := os.MkdirAll(filepath.Join(home, dir), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return x, home
+}
+
+// The question, the answers people type, and where things then go. What comes back fits on one
+// screen of 24 lines and 80 columns.
+func TestSetupAsksOneQuestion(t *testing.T) {
+	const undecided = "task, idea, decision, fact"
+	for _, tt := range []struct {
+		name, typed string
+		want, not   string
+	}{
+		{"Enter", "\n", undecided, ""},
+		{"the first", "1\n", undecided, ""},
+		{"no answer", "", undecided, ""},
+		{"the issues of each project", "2\n", "task, idea      GitHub Issues of each repository", undecided},
+		{"files", "3\n", "a file of its own in docs/tasks/", undecided},
+		{"a tool", "Linear, team Web\n", "Linear, team Web", undecided},
+		{"a slip first", "yes\n9\n2.\n", "task, idea      GitHub Issues of each repository", undecided},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			x, home := newSetupCLI(t)
+			x.Stdin, x.OnPath = tt.typed, true
+			r := x.run("setup")
+			if r.Code != 0 {
+				t.Fatalf("exit %d\n%s", r.Code, r.Stderr)
+			}
+			if n := strings.Count(r.Stderr, "One question: "); n != 1 {
+				t.Errorf("%d questions:\n%s", n, r.Stderr)
+			}
+			if !strings.Contains(r.Stdout, tt.want) || tt.not != "" && strings.Contains(r.Stdout, tt.not) {
+				t.Errorf("want %q and not %q:\n%s", tt.want, tt.not, r.Stdout)
+			}
+			if n := strings.Count(strings.TrimSpace(r.Stdout), "\n") + 1; n > 24 {
+				t.Errorf("%d lines:\n%s", n, r.Stdout)
+			}
+			for _, line := range strings.Split(strings.ReplaceAll(r.Stdout+r.Stderr, x.Env[project.EnvDataDir], "~/data"), "\n") {
+				// A path that is long by itself stays in one piece, on a line of its own.
+				if len(line) > 86 && len(strings.Fields(line)) > 1 {
+					t.Errorf("%d columns: %s", len(line), line)
+				}
+			}
+			if _, err := os.Stat(filepath.Join(home, ".claude", "settings.json")); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+}
+
+// An agent runs it as well. It is asked nothing, waits for nothing, and is told what to ask.
+func TestSetupByAnAgent(t *testing.T) {
+	x, _ := newSetupCLI(t)
+	x.Interactive, x.Host.Terminal = false, false
+	r := x.run("setup")
+	if r.Code != 0 || r.Stderr != "" || !strings.Contains(r.Stdout, "Ask the person where tasks and ideas go") {
+		t.Errorf("exit %d\n%s%s", r.Code, r.Stdout, r.Stderr)
+	}
+	if r := x.run("setup", "--tasks", "Linear, team Web"); r.Code != 0 || strings.Contains(r.Stdout, "Ask the person") || !strings.Contains(r.Stdout, "after a person's yes") {
+		t.Errorf("with an answer: exit %d\n%s%s", r.Code, r.Stdout, r.Stderr)
+	}
+	r = x.run("setup", "--remove", "--keep-program")
+	if r.Code != 0 || !strings.Contains(r.Stdout, "is taken out of your settings") {
+		t.Errorf("--remove: exit %d\n%s%s", r.Code, r.Stdout, r.Stderr)
+	}
+	if _, err := os.Stat(x.Env[project.EnvDataDir]); !os.IsNotExist(err) {
+		t.Errorf("the empty data directory is still there: %v", err)
+	}
+	if r := x.run("setup", "--remove", "--keep-program"); r.Code != 0 || !strings.Contains(r.Stdout, "nothing had to be taken out") {
+		t.Errorf("--remove again: exit %d\n%s%s", r.Code, r.Stdout, r.Stderr)
+	}
+}
+
+func TestSetupWithoutAnAgent(t *testing.T) {
+	x := newTestCLI(t)
+	if r := x.run("setup"); r.Code == 0 || !strings.Contains(r.Stderr, "  try: ") {
+		t.Errorf("exit %d\n%s%s", r.Code, r.Stdout, r.Stderr)
 	}
 }

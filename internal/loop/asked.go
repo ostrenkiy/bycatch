@@ -106,3 +106,13 @@ func Advice(why string) string {
 	}
 	return ""
 }
+
+// withoutAdvice is the reason as it goes home. The advice is for the person who says yes or no, and
+// says nothing to somebody who reads the entry later.
+func withoutAdvice(why string) string {
+	if Advice(why) == "" {
+		return why
+	}
+	_, reason, _ := strings.Cut(why, ":")
+	return strings.TrimSpace(reason)
+}

@@ -1,5 +1,5 @@
 {
-  "description": "Prints the brief when a session starts, asks the session once at the end of a turn to sort the leftovers it noted, and records the session's end. Each hook starts the bycatch command directly, so it has to be on PATH.",
+  "description": "Prints the brief when a session starts, hands the session the one old note that fits the file it works on, asks the session once at the end of a turn to sort the leftovers it noted, and records the session's end. Each hook starts the bycatch command directly, so it has to be on PATH.",
   "hooks": {
     "SessionStart": [
       {
@@ -14,6 +14,24 @@
               "claude-code"
             ],
             "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Read|Edit|Write|NotebookEdit|Bash|PowerShell",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bycatch",
+            "args": [
+              "hook",
+              "file",
+              "--harness",
+              "claude-code"
+            ],
+            "timeout": 5
           }
         ]
       }

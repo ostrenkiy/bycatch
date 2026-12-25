@@ -44,8 +44,8 @@ const initHelp = `usage: {cmd} init [--home KIND=HOME]... [--tasks HOME] [--deci
        [--loop | --tracker] [--ask-first KINDS] [--remove]
 
 Sets this repository up: {file}, the skill, a block in AGENTS.md, allow
-rules, and the hooks. Claude Code gets three: session start, stop (asks
-a session to sort its leftovers) and session end; Codex gets the same. A new one
+rules, and four hooks, the same for both: session start, a file (shows the old
+note that fits), stop (asks to sort leftovers) and session end. A new repository
 gets the inbox ({rules}); one already set up keeps what it uses.
 Looks at what the project uses and advises where each kind of item goes. The
 person chooses, at a terminal or with these; run again to record a choice:
@@ -148,6 +148,9 @@ func initInstall(c *Context, opts setup.Options, choices []rules.Choice, join, t
 	}
 	fresh := initNew(c.Dir)
 	was := initWas(c)
+	if fresh && opts.Project == "" && was != nil && was.Derived && was.Copy == "" && initSameDir(was.Root, c.Dir) {
+		opts.Project = was.Project // its notes are there already
+	}
 	if fresh && !tracker {
 		opts.Loop = true
 	}
@@ -175,7 +178,7 @@ func initInstall(c *Context, opts setup.Options, choices []rules.Choice, join, t
 			return err
 		}
 		res.Homes = initHomesResult(c, choices, report)
-		res.Next = append(append(res.Next, initReady(c, choices)...), initAskHint(c, opts)...)
+		res.Next = append(res.Next, initAskHint(c, opts)...)
 		return initPrint(c, res)
 	}
 	if pre.Server == "" {
@@ -233,13 +236,15 @@ func initInstall(c *Context, opts setup.Options, choices []rules.Choice, join, t
 	}
 
 	if rules.Exists(c.Dir) {
-		if pre.Server != "" {
+		if now := initWas(c); now != nil && now.People != "" {
+			res.Next = append(res.Next, fmt.Sprintf("The inbox of this repository is in your account at %s.", now.People))
+		} else if pre.Server != "" {
 			res.Next = append(res.Next, fmt.Sprintf(
 				"The inbox of this repository is on the server that %s names. Whoever runs that server has to share it: `%s`.",
 				project.EnvServer, brand.Cmd("serve", "--inbox")))
 		}
 		res.Homes = initHomesResult(c, choices, report)
-		res.Next = append(append(res.Next, initReady(c, choices)...), initAskHint(c, opts)...)
+		res.Next = append(res.Next, initAskHint(c, opts)...)
 	}
 
 	if err := initPrint(c, res); err != nil {
@@ -267,11 +272,15 @@ func initRelease(c *Context, was *project.Config) (int, error) {
 	if was == nil || heldNotes(was) == 0 {
 		return 0, nil
 	}
+	waits, err := heldDir(was)
+	if err != nil {
+		return 0, err
+	}
 	now := initWas(c)
 	if now == nil {
 		return 0, nil
 	}
-	return setupRelease(c, now)
+	return setupRelease(c, waits, now)
 }
 
 // initRemove takes the setup out and says where the work is that it leaves behind.
@@ -334,6 +343,16 @@ func initOuter(c *Context) (cfg *project.Config, res api.InitResult, err error) 
 	cfg, err = project.Load(env, c.Dir, c.app.host())
 	if err != nil {
 		return nil, res, nil // no project above, or one that init reports in its own way
+	}
+	if cfg.Derived {
+		// On a computer that is set up, a repository inside another one has an inbox of its
+		// own until it joins. The project file above is what this is about.
+		loc, err := project.Find(env, c.Dir)
+		if err != nil {
+			return nil, res, nil
+		}
+		cfg.Derived, cfg.Copy = false, ""
+		cfg.Project, cfg.Root, cfg.File = loc.Project, loc.Root, loc.File
 	}
 	if _, nested, err := project.Nested(cfg.File, cfg.Dir); err != nil || !nested {
 		return nil, res, err
@@ -649,14 +668,11 @@ func initStore(c *Context, res api.InitResult) (*api.InitAction, error) {
 	if err == nil {
 		err = cl.Call(c.Context(), api.OpPrime, api.PrimeArgs{}, &state)
 	}
+	if refused(err) && cfg.Server != "" && rules.Exists(cfg.Root) {
+		return initInbox(c, cfg) // a server for several people has no tracker
+	}
 	if err != nil {
-		// A copy: the error belongs to whoever returned it.
-		e := *api.AsError(err)
-		e.Hints = append(append([]string(nil), e.Hints...), fmt.Sprintf(
-			"the files are in place: once this is fixed, `%s` again checks the store and changes nothing else", brand.Cmd("init")))
-		act.Action = setup.ActionSkipped
-		act.Note = what + " could not be opened: " + readPlain(e.Message)
-		return act, &e
+		return initUnopened(act, what, err)
 	}
 
 	q := state.Queue
@@ -680,6 +696,36 @@ func initStore(c *Context, res api.InitResult) (*api.InitAction, error) {
 		act.Action = setup.ActionCreated
 	}
 	return act, nil
+}
+
+// initInbox is initStore for a server that has the inbox alone.
+func initInbox(c *Context, cfg *project.Config) (*api.InitAction, error) {
+	act := &api.InitAction{Path: cfg.Server, Action: setup.ActionUnchanged}
+	what := fmt.Sprintf("inbox %s on this server", cfg.Project)
+	b, err := c.loopBuffer(cfg)
+	if err != nil {
+		return initUnopened(act, what, err)
+	}
+	defer b.Close()
+	items, err := b.List(c.Context())
+	if err != nil {
+		return initUnopened(act, what, err)
+	}
+	act.Note = what + " is empty"
+	if len(items) > 0 {
+		act.Note = what + " holds " + plural(len(items), "note", "notes")
+	}
+	return act, nil
+}
+
+func initUnopened(act *api.InitAction, what string, err error) (*api.InitAction, error) {
+	// A copy: the error belongs to whoever returned it.
+	e := *api.AsError(err)
+	e.Hints = append(append([]string(nil), e.Hints...), fmt.Sprintf(
+		"the files are in place: once this is fixed, `%s` again checks the store and changes nothing else", brand.Cmd("init")))
+	act.Action = setup.ActionSkipped
+	act.Note = what + " could not be opened: " + readPlain(e.Message)
+	return act, &e
 }
 
 // initPrint prints the result: each path with what was done to it, then what is left

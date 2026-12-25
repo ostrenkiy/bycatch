@@ -429,6 +429,11 @@ func (a *Actor) run(stdin string, args []string) Result {
 
 	ctx, cancel := context.WithTimeout(context.Background(), runTimeout)
 	defer cancel()
+	if len(args) > 0 && args[0] == "hook" {
+		// A second hook with the same input is a second event here, and not a copy of the
+		// first that is to stay silent.
+		os.RemoveAll(filepath.Join(a.data(), hookClaims))
+	}
 	cmd := exec.CommandContext(ctx, a.w.bin, args...)
 	cmd.Dir = a.Dir
 	cmd.Env = env
@@ -457,6 +462,15 @@ func (a *Actor) run(stdin string, args []string) Result {
 		a.w.t.Errorf("%s: %v\n%s", r.cmdline(), err, r.dump())
 	}
 	return r
+}
+
+// hookClaims is the directory in the data directory where hooks of one event agree on who acts.
+const hookClaims = ".hooks"
+
+func (a *Actor) data() string {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.env[project.EnvDataDir]
 }
 
 func safeName(s string) string {

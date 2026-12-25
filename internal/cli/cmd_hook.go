@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -9,6 +10,7 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"runtime"
 	"strings"
 	"syscall"
 	"time"
@@ -22,14 +24,14 @@ import (
 	"github.com/ostrenkiy/bycatch/internal/buffer"
 	"github.com/ostrenkiy/bycatch/internal/loop"
 	"github.com/ostrenkiy/bycatch/internal/project"
-	"github.com/ostrenkiy/bycatch/internal/rules"
 )
 
 func init() {
 	register(&Command{
-		Name:    "hook",
-		Summary: "harness hooks: session-start, stop, session-end (JSON on stdin)",
-		Help:    hookHelp,
+		Name:     "hook",
+		Unlisted: true,
+		Summary:  "harness hooks: session-start, file, stop, session-end (JSON input)",
+		Help:     hookHelp,
 		Flags: func(f *pflag.FlagSet) {
 			f.String("harness", "", "")
 			f.Bool("below", false, "")
@@ -39,27 +41,26 @@ func init() {
 	})
 }
 
-const hookHelp = `usage: {cmd} hook session-start | stop | session-end --harness NAME [--below]
+const hookHelp = `usage: {cmd} hook session-start | file | stop | session-end
+         --harness NAME [--below]
 
-The entry point for harness hooks; {cmd} init installs them. The hook's JSON
-is read from stdin: session_id, cwd, and source, stop_hook_active or reason.
-The project is the one cwd belongs to and the session is session_id, whatever
-the environment of the hook process says.
+The entry point for harness hooks; {cmd} init installs them. Their JSON is
+on stdin. The project is the one its cwd belongs to, the session its session_id.
 
-  session-start    renews the session's claims; when source is resume, takes
-                   back the tasks its own session end gave up; prints the
-                   block {cmd} prime prints, kept under 2,000 characters
+  session-start    renews the session's claims; prints the block {cmd} prime
+                   prints, kept under 2,000 characters
+  file             after a tool read or changed a file: gives a session the one
+                   note that fits it, once, where the rules say show_fitting
   stop             where there is a {rules}: asks the session
                    once, as {"decision":"block",...}, to sort what it noted
-  session-end      gives back every claim of the session; a task without a
-                   handoff note gets one that says so; prints nothing
+  session-end      gives back every claim of the session; prints nothing
   --harness NAME   who runs the hook, and acts in it: claude-code or codex
   --below          where cwd is above its repositories, use those directly in it
 
 A hook never fails its session: the exit code is always 0. Without a project
-file it prints nothing. When the backlog cannot be reached, or the repository
-is not attached to it, session-start prints one line saying so. With --json
-it prints the operation's result, or {"error":{...}}, and still exits 0.
+file it prints nothing. When the backlog cannot be reached, session-start says
+so in one line. With --json it prints the result, or {"error":{...}}.
+
 example: echo '{"session_id":"abc","cwd":"/repo","source":"startup"}' |
            {cmd} hook session-start --harness codex
 `
@@ -67,6 +68,7 @@ example: echo '{"session_id":"abc","cwd":"/repo","source":"startup"}' |
 // The hooks, as the command line names them.
 const (
 	hookStart = "session-start"
+	hookFile  = "file"
 	hookStop  = "stop"
 	hookEnd   = "session-end"
 )
@@ -89,6 +91,20 @@ const hookMaxInput = 1 << 20
 // hookReasonChars bounds the reason on the one line a failed session-start prints.
 const hookReasonChars = 300
 
+// hookStepChars bounds the next step on that line. It holds a command and the path of a repository,
+// and a half of either is of no use.
+const hookStepChars = 600
+
+// hookStep is the next step of an error, for that line. What is too long loses a whole command at its
+// end, never a part of one.
+func hookStep(hint string) string {
+	text := cut(readPlain(hint), hookStepChars)
+	if strings.Count(text, "`")%2 == 1 {
+		text = strings.TrimRight(text[:strings.LastIndex(text, "`")], " ") + "…"
+	}
+	return text
+}
+
 // hookBudget is how long a hook may take. The harness kills a hook at its own timeout
 // (DESIGN section 9: 10 s for session start; for session end 5 s in Claude Code and
 // 3 s in Codex) and then shows a failed hook; stopping a little earlier leaves time to
@@ -97,6 +113,9 @@ var hookBudget = func(event, harness string) time.Duration {
 	switch {
 	case event == hookStart:
 		return 8 * time.Second
+	case event == hookFile:
+		// It runs after every look at a file.
+		return 2 * time.Second
 	case event == hookStop:
 		// It runs at the end of every turn, and a session waits for it.
 		return 4 * time.Second
@@ -120,10 +139,34 @@ type hookInput struct {
 	// stop hook asked it to: the hook then never asks again.
 	StopHookActive bool `json:"stop_hook_active"`
 
+	// TurnID names the turn that ends. Codex sends it.
+	TurnID string `json:"turn_id"`
+
 	// LastMessage is the reply a turn ended with, and Transcript the path of the session's record,
 	// both on a stop. Codex may leave either out.
 	LastMessage string `json:"last_assistant_message"`
 	Transcript  string `json:"transcript_path"`
+
+	// What a tool did, after it was used. AgentID is set in a helper that the session started.
+	Tool      string    `json:"tool_name"`
+	ToolInput hookTools `json:"tool_input"`
+	AgentID   string    `json:"agent_id"`
+}
+
+// hookTools is what the tools that read and change files are given. Every tool has a form of its
+// own, so one that does not fit is as good as empty.
+type hookTools struct{ File, Notebook, Command string }
+
+func (t *hookTools) UnmarshalJSON(data []byte) error {
+	var in struct {
+		File     string `json:"file_path"`
+		Notebook string `json:"notebook_path"`
+		Command  string `json:"command"`
+	}
+	if json.Unmarshal(data, &in) == nil {
+		*t = hookTools(in)
+	}
+	return nil
 }
 
 func runHook(c *Context) error {
@@ -131,7 +174,7 @@ func runHook(c *Context) error {
 	// by a signal for it: with SIGPIPE ignored, the write fails and nothing else does.
 	signal.Ignore(syscall.SIGPIPE)
 
-	event := c.Args().Word("event", hookStart, hookStop, hookEnd)
+	event := c.Args().Word("event", hookStart, hookFile, hookStop, hookEnd)
 	harness := c.Str("harness")
 	if err := c.Err(); err != nil {
 		return err
@@ -153,6 +196,12 @@ func runHook(c *Context) error {
 	defer cancel()
 
 	in, err := hookReadInput(ctx, c.Stdin, budget)
+	if event == hookFile {
+		if err == nil {
+			hookFileRun(ctx, c, harness, in)
+		}
+		return nil // whatever went wrong would be said after every file
+	}
 	if err != nil {
 		return err
 	}
@@ -176,6 +225,8 @@ func runHook(c *Context) error {
 		switch {
 		case len(found) == 1:
 			below, cfg, err = found[0], found[0], nil
+		case len(found) > 1 && !c.JSON && !hookFirst(found[0], event, harness, in):
+			return nil
 		case len(found) > 1:
 			return hookSeveral(ctx, c, found, event, harness, in)
 		case !c.JSON:
@@ -184,6 +235,12 @@ func runHook(c *Context) error {
 			// document, so it gets the error, which says no project was found.
 			return nil
 		}
+	}
+
+	// Once for each event, however many of our hooks a session has. With --json somebody asks for
+	// one document, and gets it.
+	if err == nil && !c.JSON && (hookFormerActs(c, cfg, harness) || !hookFirst(cfg, event, harness, in)) {
+		return nil
 	}
 
 	if event == hookStop {
@@ -196,8 +253,15 @@ func runHook(c *Context) error {
 
 	var res any
 	detached := false
-	if err == nil {
+	switch {
+	case err != nil:
+	case !cfg.Derived:
 		res, detached, err = hookRun(ctx, c, cfg, event, harness, in)
+	case event == hookStart: // no files of ours, so no tracker either
+		start := primeNothing(c)
+		res = &start
+	default:
+		res = &api.SessionEndResult{}
 	}
 	if err != nil && errors.Is(ctx.Err(), context.DeadlineExceeded) {
 		err = api.Errorf(api.CodeUnavailable, "the backlog did not answer within %s", budget).
@@ -242,6 +306,9 @@ func runHook(c *Context) error {
 	}
 	if event == hookStart {
 		text = left.text() + c.loopCopied() + text
+		if left.on && text != "" {
+			text += shellHint(cmp.Or(c.app.System, runtime.GOOS), harness)
+		}
 		if below != nil && text != "" {
 			text = belowWhere(below) + text
 		}
@@ -253,10 +320,22 @@ func runHook(c *Context) error {
 	return err
 }
 
+// shellHint tells a session of Claude Code on Windows which of its two shells to use. Claude prefers
+// PowerShell there, and what runs without a prompt is allowed for Bash. A rule for PowerShell is no way
+// out: it switches that tool on again for somebody who forbade a command in Bash
+// (docs/decisions/2026-12-25-no-rules-for-powershell.md).
+func shellHint(system, harness string) string {
+	if system != "windows" || harness != "claude-code" {
+		return ""
+	}
+	return "Run " + brand.Name + " with the Bash tool if you have one: only there it runs without a permission prompt.\n"
+}
+
 // hookLeft is what the loop added to a session-start or a session-end.
 type hookLeft struct {
 	on    bool        // the repository is on the loop
 	state *loop.State // session-start: what the buffer holds
+	offer bool        // session-start: the session offers the person to go through what waits
 	end   *buffer.End // session-end: the record that was written, if any
 	held  int         // how many notes wait until somebody lets the repository in
 	err   error
@@ -290,11 +369,17 @@ func hookLeftovers(ctx context.Context, c *Context, cfg *project.Config, event, 
 		// Once a day: every session starts with this block, and one line is not to become a nag.
 		if tally := loopTally(cfg); l.Rules.OfferAfter > 0 {
 			if t := tally.Read(); t.Offered.UTC().Format(time.DateOnly) != c.Now().UTC().Format(time.DateOnly) {
-				if state.Groom = l.GroomDue(ctx, t); state.Groom != nil {
+				state.Groom = l.GroomDue(ctx, t)
+				// Nothing on a cloud machine remembers that a session has looked, so each would do it anew.
+				if state.Groom != nil && state.Groom.Look != "" && c.Env.Get(envCloud) != "" {
+					state.Groom = nil
+				}
+				if state.Groom != nil {
 					tally.Offered(c.Now())
 				}
 			}
 		}
+		left.offer = offerFits(in.Source) && offerDue(c, cfg, state)
 		left.state = &state
 		return left
 	}
@@ -317,6 +402,9 @@ func (l hookLeft) text() string {
 	case l.err != nil:
 		return leftUnavailable(l.err, l.held)
 	case l.state != nil:
+		if l.offer {
+			return leftHookText(*l.state) + waitsLine(*l.state)
+		}
 		return leftHookText(*l.state)
 	}
 	return ""
@@ -351,20 +439,23 @@ type hookStopResult struct {
 	Reason string   `json:"reason,omitempty"` // what the session is told
 	Ask    loop.Ask `json:"ask"`
 	Told   bool     `json:"told,omitempty"` // asked what it told the person and did not note
+	// Cleanup says that it is asked to send the message of a clean-up, which its reply lacks.
+	Cleanup bool `json:"cleanup,omitempty"`
 }
 
 // hookStopRun is the stop hook: the end of a turn. below is the project when it lies below
 // the session's directory, and nil otherwise.
 func hookStopRun(ctx context.Context, c *Context, cfg, below *project.Config, harness string, in hookInput) error {
-	res, err := hookAsk(ctx, c, cfg, harness, in, below == nil)
+	where := ""
+	if below != nil {
+		where = belowName(below)
+	}
+	res, err := hookAsk(ctx, c, cfg, harness, in, where)
 	if err != nil && errors.Is(ctx.Err(), context.DeadlineExceeded) {
 		err = api.Errorf(api.CodeUnavailable, "the buffer of leftovers did not answer in time").Hint("%s", brand.Cmd("sort"))
 	}
 	if err != nil {
 		return err
-	}
-	if res.Asked && below != nil {
-		res.Reason = belowWhereStop(below) + res.Reason
 	}
 	if c.JSON {
 		return c.PrintJSON(res)
@@ -372,19 +463,31 @@ func hookStopRun(ctx context.Context, c *Context, cfg, below *project.Config, ha
 	if !res.Asked {
 		return nil
 	}
-	return hookBlock(c, res.Reason)
+	return hookGoOn(c, harness, res.Reason)
 }
 
 // hookAsk works out what a session is to be asked at the end of a turn. Where it noted
 // leftovers it has not been asked about, it marks them as asked and gives the reason to go on,
 // once. Once in a session it also asks what the session told the person and did not note
 // (hook_told.go), and again after some hours. It asks about no item twice, and never when the session is already going on at
-// a stop hook's word. told is false for a project that lies below the session's directory: a
-// session above several would get the question once for each.
-func hookAsk(ctx context.Context, c *Context, cfg *project.Config, harness string, in hookInput, told bool) (hookStopResult, error) {
+// a stop hook's word. A question or a prepared item that the reply names already is not asked about:
+// the person has it. A turn that put a clean-up to the person ends without a question, and one that lost it is asked for it (hook_cleanup.go).
+// A session that noted something for the person is not asked what it only told. below names a
+// project that lies below the session's directory, which is not
+// asked what was told: a session above several would get that question once for each.
+func hookAsk(ctx context.Context, c *Context, cfg *project.Config, harness string, in hookInput, below string) (hookStopResult, error) {
 	var res hookStopResult
 	res.Ask = loop.Ask{Sort: []loop.Entry{}, Waiting: []loop.Entry{}}
-	if in.StopHookActive || cfg.Server == "" && cfg.DataDir == "" {
+	// An agent that goes on because it was asked can put notes to the person on the way. They are
+	// taken as asked then, so that the next end of a turn does not bring them up again.
+	put := strings.Contains(in.LastMessage, waitMark)
+	if in.StopHookActive {
+		// A message that was asked for a second time is not asked for a third time.
+		if session, err := hookSession(in.SessionID); err == nil {
+			cleanupEnd(c, cfg, session, in)
+		}
+	}
+	if in.StopHookActive && !put || cfg.Server == "" && cfg.DataDir == "" {
 		return res, nil
 	}
 	// Nothing was ever noted here: there is no buffer, and nothing to look into. With a
@@ -399,6 +502,7 @@ func hookAsk(ctx context.Context, c *Context, cfg *project.Config, harness strin
 	if err != nil {
 		return res, err
 	}
+	shown, lost := cleanupEnd(c, cfg, session, in)
 	own := *cfg
 	own.Meta = api.Meta{Actor: harness, Kind: api.KindAgent, Session: session}
 	l, err := c.LoopAt(&own)
@@ -410,177 +514,74 @@ func hookAsk(ctx context.Context, c *Context, cfg *project.Config, harness strin
 	if err != nil || l == nil {
 		return res, err
 	}
+	if shown || lost {
+		// Everything the session found is in that message. What it noted besides is asked about at the
+		// end of the next turn.
+		if below == "" {
+			hookToldSettled(c, cfg, l.Rules, session, in)
+		}
+		if lost {
+			res.Asked, res.Cleanup, res.Reason = true, true, cleanupLost(below)
+		}
+		return res, nil
+	}
 	if !empty {
 		found, err := l.Stop(ctx)
 		if err != nil {
 			return res, err
 		}
+		// A session that noted something for the person has looked back already. Asked again it would
+		// send the same list twice, so this counts as the question about what was only told.
+		if below == "" && len(found.Waiting)+len(found.Proposed) > 0 {
+			hookToldSettled(c, cfg, l.Rules, session, in)
+		}
+		found.Waiting = notProposal(found.Waiting, loopTally(cfg).Read().Proposal)
+		if in.StopHookActive {
+			return res, nil
+		}
+		if put {
+			found.Waiting, found.Proposed = nil, nil
+		}
+		found.Waiting, found.Proposed = notSaid(found.Waiting, in.LastMessage), notSaid(found.Proposed, in.LastMessage)
 		if !found.Empty() {
-			res.Asked, res.Ask, res.Reason = true, found, hookStopReason(l.Rules, found)
+			res.Asked, res.Ask = true, found
 		}
 	}
-	if told {
-		if due, again := hookToldDue(c, cfg, l.Rules, session, in); due {
-			if res.Asked {
-				res.Reason += "\n\n"
-			}
-			res.Asked, res.Told, res.Reason = true, true, res.Reason+hookToldReason(again)
-		}
+	if in.StopHookActive {
+		return res, nil
+	}
+	if below == "" && hookToldDue(c, cfg, l.Rules, session, in) {
+		res.Asked, res.Told = true, true
+	}
+	if res.Asked {
+		res.Reason = hookStopLine(res.Ask, res.Told, below)
 	}
 	return res, nil
 }
 
-// hookBlock prints what a harness reads from a stop hook: one JSON document that says to go
-// on, and why.
-func hookBlock(c *Context, reason string) error {
-	doc, err := encodeJSON(struct {
+// hookGoOn prints what a harness reads from a stop hook that has something to say: one JSON
+// document that makes the session go on. Claude Code has a field for this that it shows as a word
+// from the hook. With "decision": "block", the only way in Codex, it would show an error.
+func hookGoOn(c *Context, harness, text string) error {
+	var answer any = struct {
 		Decision string `json:"decision"`
 		Reason   string `json:"reason"`
-	}{"block", reason}, "")
+	}{"block", text}
+	if harness == project.ActorClaudeCode {
+		type says struct {
+			Event   string `json:"hookEventName"`
+			Context string `json:"additionalContext"`
+		}
+		answer = struct {
+			Output says `json:"hookSpecificOutput"`
+		}{says{"Stop", text}}
+	}
+	doc, err := encodeJSON(answer, "")
 	if err != nil {
 		return err
 	}
 	hookPrint(c, string(doc))
 	return nil
-}
-
-// hookStopItems is how many items of each kind the stop hook's question lists.
-const hookStopItems = 8
-
-// hookStopReason is what a session is told at the end of a turn in which it left
-// something behind: which items, where their kinds go by the rules file, and the ways each
-// can leave. It is asked once, so the
-// text ends by saying what happens to what stays.
-func hookStopReason(r *rules.Rules, ask loop.Ask) string {
-	var b strings.Builder
-	items := func(entries []loop.Entry) {
-		for _, e := range readFirst(entries, hookStopItems) {
-			kind := ""
-			if e.Kind != "" {
-				kind = loopKindName(e.Kind) + " "
-			}
-			b.WriteString("  " + e.Ref + "  " + kind + title(e.Title) + "\n")
-		}
-		if more := len(entries) - hookStopItems; more > 0 {
-			b.WriteString(fmt.Sprintf("  +%d more\n", more))
-		}
-	}
-	// one picks the word for one item or the word for several.
-	one := func(n int, single, several string) string {
-		if n == 1 {
-			return single
-		}
-		return several
-	}
-	if n := len(ask.Sort); n > 0 {
-		ref := ask.Sort[0].Ref
-		say := func(when string, args ...string) {
-			b.WriteString(when + ": " + brand.Cmd(append([]string{"sort", ref}, args...)...))
-		}
-		b.WriteString(fmt.Sprintf("This session noted %s that %s not sorted yet. ", plural(n, "leftover", "leftovers"), one(n, "is", "are")))
-		if r.Details == rules.DetailsEntry {
-			b.WriteString("Sort each before you stop: do it, send it home, or drop it.\n")
-			items(ask.Sort)
-			say("Done on the spot", "--done")
-			b.WriteString("\n")
-			say("Worth keeping", "--send", "--kind", "KIND", "--owner", "NAME")
-			b.WriteString(hookNeeds(r) + "\n")
-			say("Not worth keeping", "--drop")
-			b.WriteString("\n")
-		} else {
-			b.WriteString("Sort each before you stop, by its weight.\n")
-			items(ask.Sort)
-			say("Done on the spot", "--done")
-			b.WriteString("\n")
-			say("Somebody would act or decide differently because of it, so it gets an entry of its own", "--send", "--kind", "KIND", "--owner", "NAME")
-			b.WriteString(hookNeeds(r) + ".\n")
-			b.WriteString("  Before that, search the project's tools for what it is for, under two or three names; " + brand.Cmd("sort", ref) + " shows only entries worded like it. " +
-				"If one is for that already, add to it. If it is part of a larger one, say so with --part-of PLACE.\n")
-			if r.Details == rules.DetailsQuiet {
-				say("A smaller detail, and whatever you are in doubt about", "--under", "PLACE")
-				b.WriteString(" puts one line under the larger item it belongs to (an address, or a document)\n")
-				say("Said already where its reader will meet it, or only a status", "--drop")
-			} else {
-				say("A smaller detail, or said already, or only a status", "--drop")
-			}
-			b.WriteString(". Name in your reply what you dropped.\n")
-			b.WriteString("What a person decided or asked for is not yours alone to lower or drop: ask them.\n")
-		}
-		b.WriteString(hookHomes(r, ask))
-		b.WriteString(hookAsksFirst(r, ask))
-		b.WriteString(brand.Cmd("sort") + " lists them with their reasons and the kinds there are.\n")
-	}
-	if n := len(ask.Waiting); n > 0 {
-		b.WriteString(fmt.Sprintf("This session noted %s for a person. Put %s to them in your reply; %s in the buffer until a person answers.\n",
-			plural(n, "question", "questions"), one(n, "it", "them"), one(n, "it stays", "they stay")))
-		items(ask.Waiting)
-	}
-	if n := len(ask.Proposed); n > 0 {
-		b.WriteString(fmt.Sprintf("This session prepared %s for a person's yes. Unless your reply did it already, put %s to them by number and title, with where %s.\n",
-			plural(n, "item", "items"), one(n, "it", "them"), one(n, "it goes", "each goes")))
-		items(ask.Proposed)
-		b.WriteString("Pass their word on: " + sayYes(ask.Proposed[0].Ref) + ". Several ids can stand in one command.\n")
-	}
-	b.WriteString("You are asked about these items once. What is still unsorted shows in the next session's brief.")
-	return b.String()
-}
-
-// hookNeeds names the kinds that a send has to say more about.
-func hookNeeds(r *rules.Rules) string {
-	var kinds []string
-	for _, k := range r.Kinds {
-		if k.NeedsDoneWhen() {
-			kinds = append(kinds, k.Name)
-		}
-	}
-	if len(kinds) == 0 {
-		return ""
-	}
-	return " (" + strings.Join(kinds, ", ") + ": also --done-when TEXT)"
-}
-
-// hookAsksFirst says for which kinds a send only prepares the item, where one of the listed items
-// is of such a kind or can still become one.
-func hookAsksFirst(r *rules.Rules, ask loop.Ask) string {
-	kinds := r.AsksFirst()
-	concerned := false
-	for _, e := range ask.Sort {
-		k, ok := r.Kind(e.Kind)
-		concerned = concerned || e.Approved == "" && (!ok || k.AskFirst)
-	}
-	if len(kinds) == 0 || !concerned {
-		return ""
-	}
-	return "A person is asked first here (" + cut(strings.Join(kinds, ", "), 200) + "): --send only prepares the item then. " +
-		"Put what you prepared to them in your reply, by number and title, with where it goes, and pass their word on: " + sayYes("ID", "ID") + ".\n"
-}
-
-// hookStopKinds is how many kinds the question names the home of.
-const hookStopKinds = 4
-
-// hookHomes says where the kinds of the listed items go, and what to put to the person where
-// that is not chosen yet.
-func hookHomes(r *rules.Rules, ask loop.Ask) string {
-	var b strings.Builder
-	var goes []string
-	seen := map[string]bool{}
-	for _, e := range ask.Sort {
-		k, ok := r.Kind(e.Kind)
-		if !ok || seen[k.Name] || k.Home == rules.HomeUndecided {
-			continue
-		}
-		seen[k.Name] = true
-		if len(goes) < hookStopKinds {
-			goes = append(goes, k.Name+": "+loopGoes(k))
-		}
-	}
-	if len(goes) > 0 {
-		b.WriteString("Where it goes: " + strings.Join(goes, "; ") + "\n")
-	}
-	for _, u := range ask.Undecided {
-		b.WriteString("Nobody has chosen yet where " + u.Words + " go; until then they stay in the buffer.\n" + loopAsk(u))
-	}
-	return b.String()
 }
 
 // hookRun runs the hook's operation as the session the harness named and returns its
@@ -749,7 +750,7 @@ func hookUnavailable(err error, detached bool) string {
 	e := api.AsError(err)
 	reason := cut(readPlain(e.Message), hookReasonChars)
 	if detached && len(e.Hints) > 0 {
-		reason += ": " + cut(readPlain(e.Hints[0]), hookReasonChars)
+		reason += ": " + hookStep(e.Hints[0])
 	}
 	return fmt.Sprintf("%s backlog state unavailable: %s\n", brand.Title, reason)
 }

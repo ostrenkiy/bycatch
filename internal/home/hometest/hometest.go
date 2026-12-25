@@ -373,8 +373,9 @@ type Fake struct {
 	// Told is what Tell answers.
 	Told []home.Told
 
-	// Ready is what Desk answers beside it.
-	Ready []home.Entry
+	// Untested, when set, is what Test fails with. Tried are the titles of the test notes.
+	Untested error
+	Tried    []string
 
 	mu   sync.Mutex
 	sent []home.Item
@@ -382,11 +383,6 @@ type Fake struct {
 
 // Tell implements home.Teller.
 func (f *Fake) Tell(context.Context) ([]home.Told, []string, error) { return f.Told, nil, f.Fail }
-
-// Desk implements home.Desk.
-func (f *Fake) Desk(context.Context) ([]home.Told, []home.Entry, []string, error) {
-	return f.Told, f.Ready, nil, f.Fail
-}
 
 // Safety implements home.Home.
 func (f *Fake) Safety() home.Safety {
@@ -468,4 +464,12 @@ func (f *Fake) At(p home.Pointer) (home.Item, bool) {
 // Text is an item as one text, for a Subject's Read.
 func Text(it home.Item) string {
 	return strings.Join([]string{it.Kind, it.Title, it.Why, it.Owner, it.Day(), it.DoneWhen, it.To}, "\n")
+}
+
+// Test implements home.Tester. With Untested set the test fails with it.
+func (f *Fake) Test(_ context.Context, title string) (home.Tested, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.Tried = append(f.Tried, title)
+	return home.Tested{Site: "a home for tests", At: "test/1"}, f.Untested
 }

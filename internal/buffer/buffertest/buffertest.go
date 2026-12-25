@@ -285,7 +285,9 @@ func Run(t *testing.T, place func(t *testing.T) func() buffer.Buffer) {
 	})
 
 	runKept(t, fresh, add)
+	runMove(t, fresh, add)
 	runOrigin(t, fresh)
+	runNight(t, fresh)
 	runRepeats(t, place)
 	runReserved(t, place, add)
 
@@ -596,6 +598,9 @@ func (m *Memory) Get(_ context.Context, id int64) (buffer.Item, error) {
 func (m *Memory) Update(_ context.Context, id int64, ch buffer.Change) (buffer.Item, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if ch.Night != nil && !buffer.ValidNight(ch.Night.State) {
+		return buffer.Item{}, buffer.ErrNight
+	}
 	it, err := m.open(id, ch.Holder)
 	if err != nil {
 		return buffer.Item{}, err
@@ -616,6 +621,12 @@ func (m *Memory) Update(_ context.Context, id int64, ch buffer.Change) (buffer.I
 		it.Approved = ""
 	}
 	set(&it.Approved, ch.Approved)
+	if ch.Night != nil {
+		it.Night = *ch.Night
+		it.Night.At = second(it.Night.At)
+	} else if it.Night.State == buffer.NightLet && (ch.Says() || it.DoneWhen != was.DoneWhen) {
+		it.Night = buffer.Night{}
+	}
 	if ch.Says() {
 		it.AnswerBy, it.AnsweredAt = ch.AnswerBy, second(time.Now())
 	}
@@ -656,7 +667,7 @@ func (m *Memory) Sort(_ context.Context, id int64, s buffer.Sorting) (buffer.Ite
 	if !s.Keep.IsZero() {
 		m.last++
 		k := buffer.Kept{ID: m.last, Item: *it, Trace: s.Trace, Until: second(s.Keep)}
-		k.Item.Failure, k.Item.FailedAt, k.Item.Back = "", time.Time{}, ""
+		k.Item.Failure, k.Item.FailedAt, k.Item.Back, k.Item.Night = "", time.Time{}, "", buffer.Night{}
 		k.Item.Outcome, k.Item.Pointer, k.Item.SortedAt = s.Outcome, s.Pointer, second(s.At)
 		m.kept = append(m.kept, k)
 	}

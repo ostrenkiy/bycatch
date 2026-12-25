@@ -92,8 +92,8 @@ func TestLoopSkillCovers(t *testing.T) {
 		"how it is noted":                "`" + n + ` add "TITLE" --why "REASON"` + "`",
 		"why a reason is needed":         "because without it nobody can tell later",
 		"when to sort":                   "## Sort before stopping",
-		"done":                           "`" + n + " sort ID --done`",
-		"drop":                           "`" + n + " sort ID --drop`",
+		"done":                           "`" + n + " sort --done ID`",
+		"drop":                           "`" + n + " sort --drop ID`",
 		"send":                           "`" + n + " sort ID --send --kind KIND --owner NAME`",
 		"who the owner is":               "The owner is the person who answers for it",
 		"how to choose a kind":           "## Choosing a kind",
@@ -145,15 +145,15 @@ func TestLoopSkillMentions(t *testing.T) {
 	n := brand.Name
 	want := []Mention{
 		{MentionLoopSkill, n + ` add "TITLE" --why "REASON"`, "add", []string{"--why"}},
-		{MentionLoopSkill, n + " sort ID --done", "sort", []string{"--done"}},
-		{MentionLoopSkill, n + " sort ID --drop", "sort", []string{"--drop"}},
+		{MentionLoopSkill, n + " sort --done ID", "sort", []string{"--done"}},
+		{MentionLoopSkill, n + " sort --drop ID", "sort", []string{"--drop"}},
 		{MentionLoopSkill, n + " sort ID --send --kind KIND --owner NAME", "sort", []string{"--send", "--kind", "--owner"}},
 		{MentionLoopSkill, n + " sort ID --send --done-when TEXT", "sort", []string{"--send", "--done-when"}},
 		{MentionLoopSkill, n + " sort ID --send --to DOC", "sort", []string{"--send", "--to"}},
 		{MentionLoopSkill, n + " sort ID --answer TEXT --owner NAME", "sort", []string{"--answer", "--owner"}},
 		{MentionLoopSkill, n + " sort ID --kind KIND", "sort", []string{"--kind"}},
 		{MentionLoopSkill, n + " sort ID --placed PATH --owner NAME", "sort", []string{"--placed", "--owner"}},
-		{MentionLoopSkill, n + " sort", "sort", nil},
+		{MentionLoopSkill, n + " prime --mine", "prime", []string{"--mine"}},
 		{MentionLoopSkill, n + " prime --overview", "prime", []string{"--overview"}},
 		{MentionLoopSkill, n + " groom", "groom", nil},
 		{MentionLoopAgents, n + " add", "add", nil},
@@ -314,14 +314,14 @@ func TestCodexStopHookInTheConfigFile(t *testing.T) {
 		dir := repo(t, map[string]string{codexConfigPath: config})
 		return action(t, install(t, Options{Root: dir, Harnesses: []Harness{Codex}, Loop: true}), codexHooksPath)
 	}
-	if a := run(codexInlineHooksConfig); a.Action != ActionSkipped || strings.Count(a.Note, "bycatch hook ") != 6 || !strings.Contains(a.Note, stop) {
+	if a := run(codexInlineHooksConfig); a.Action != ActionSkipped || strings.Count(a.Note, "bycatch hook ") != 8 || !strings.Contains(a.Note, stop) {
 		t.Errorf("none of ours is there: %+v", a)
 	}
-	if a := run(inlineHooksSnippet(harnessHooks(Codex))); a.Action != ActionSkipped || strings.Count(a.Note, "bycatch hook ") != 2 || !strings.Contains(a.Note, stop) {
+	if a := run(inlineHooksSnippet(harnessHooks(Codex))); a.Action != ActionSkipped || strings.Count(a.Note, "bycatch hook ") != 4 || !strings.Contains(a.Note, stop) {
 		t.Errorf("the two older ones are there: %+v", a)
 	}
 	if a := run(inlineHooksSnippet(loopHooks(Codex))); a.Action != ActionUnchanged {
-		t.Errorf("all three are there: %+v", a)
+		t.Errorf("all four are there: %+v", a)
 	}
 }
 
@@ -345,13 +345,16 @@ func TestInstallLoop(t *testing.T) {
 	}
 
 	hooks := loopHookCommands(t, readFile(t, dir, claudeSettingsPath))
-	if len(hooks) != 3 || !reflect.DeepEqual(hooks["Stop"], []string{loopStopCommand}) || len(hooks["SessionStart"]) != 1 || len(hooks["SessionEnd"]) != 1 {
+	if len(hooks) != 4 || !reflect.DeepEqual(hooks["Stop"], []string{loopStopCommand}) || len(hooks["SessionStart"]) != 1 || len(hooks["SessionEnd"]) != 1 {
 		t.Errorf("the Claude Code hooks: %v", hooks)
 	}
 	if stop := dig(t, decode(t, readFile(t, dir, claudeSettingsPath)), "hooks", "Stop", 0, "hooks", 0, "timeout"); stop != float64(10) {
 		t.Errorf("the stop hook's timeout is %v", stop)
 	}
-	// Codex gets the same three. Its trust is given to each hook by its text, so the two
+	if tools := dig(t, decode(t, readFile(t, dir, claudeSettingsPath)), "hooks", "PostToolUse", 0, "matcher"); tools != "Read|Edit|Write|NotebookEdit|Bash|PowerShell" {
+		t.Errorf("the hook on a file runs after %v", tools)
+	}
+	// Codex gets the same four. Its trust is given to each hook by its text, so the two
 	// that a repository without the loop has are the same here, to the letter.
 	stopCodex := "command -v bycatch >/dev/null 2>&1 && bycatch hook stop --harness codex || true"
 	codex := loopHookCommands(t, readFile(t, dir, codexHooksPath))
@@ -362,35 +365,40 @@ func TestInstallLoop(t *testing.T) {
 		t.Errorf("the Codex hooks without the loop: %v", two)
 	}
 	two["Stop"] = []string{stopCodex}
+	two["PostToolUse"] = []string{strings.Replace(stopCodex, " stop ", " file ", 1)}
 	if !reflect.DeepEqual(codex, two) {
 		t.Errorf("the Codex hooks: %v, want %v", codex, two)
 	}
 	// Codex runs hooks in PowerShell on Windows, so each has a line of its own for that.
 	hooksDoc := decode(t, readFile(t, dir, codexHooksPath))
-	for event, sub := range map[string]string{"SessionStart": "session-start", "Stop": "stop", "SessionEnd": "session-end"} {
+	for event, sub := range map[string]string{"SessionStart": "session-start", "PostToolUse": "file", "Stop": "stop", "SessionEnd": "session-end"} {
 		want := "if (Get-Command bycatch -ErrorAction SilentlyContinue) { bycatch hook " + sub + " --harness codex }; exit 0"
 		if got := dig(t, hooksDoc, "hooks", event, 0, "hooks", 0, "commandWindows"); got != want {
 			t.Errorf("%s on Windows: %v, want %q", event, got, want)
 		}
 	}
+	if tools := dig(t, hooksDoc, "hooks", "PostToolUse", 0, "matcher"); tools != "apply_patch" {
+		t.Errorf("the hook on a file runs in Codex after %v", tools)
+	}
 	if s := readFile(t, dir, claudeSettingsPath) + readFile(t, plain, codexHooksPath); strings.Contains(s, "commandWindows") {
 		t.Error("a line for Windows stands where it does not belong")
 	}
-	if next := strings.Join(res.Next, "\n"); !strings.Contains(next, "review the three hooks with /hooks") {
-		t.Errorf("the person is not told of the three hooks:\n%s", next)
+	if next := strings.Join(res.Next, "\n"); !strings.Contains(next, "review the four hooks with /hooks") {
+		t.Errorf("the person is not told of the four hooks:\n%s", next)
 	}
-	// `sort` is not pre-allowed, in the settings file or in the Codex rules: sending an
-	// item can put text on GitHub, and init allows nothing that leaves the machine. The
-	// person is told so, and how to allow it for themselves.
-	if allow := strs(t, decode(t, readFile(t, dir, claudeSettingsPath)), "permissions", "allow"); containsString(allow, "Bash(bycatch sort *)") || !containsString(allow, "Bash(bycatch add *)") {
+	// Of `sort` only the forms that send nothing are pre-allowed, in the settings file and in the
+	// Codex rules: sending an item can put text on GitHub, and init allows nothing that leaves the
+	// machine. The person is told so, and how to allow it for themselves.
+	if allow := strs(t, decode(t, readFile(t, dir, claudeSettingsPath)), "permissions", "allow"); containsString(allow, "Bash(bycatch sort *)") || !containsString(allow, "Bash(bycatch add *)") ||
+		!containsString(allow, "Bash(bycatch sort)") || !containsString(allow, "Bash(bycatch sort --ask *)") {
 		t.Errorf("the allow rules: %v", allow)
 	}
-	if strings.Contains(readFile(t, dir, codexRulesPath()), `"sort"`) {
-		t.Error("the Codex rule file allows sort")
+	if s := readFile(t, dir, codexRulesPath()); strings.Contains(s, `"sort"]`) || strings.Contains(s, "--send") || !strings.Contains(s, `"sort", "--ask"]`) {
+		t.Errorf("the Codex rule file:\n%s", s)
 	}
 	told := false
 	for _, step := range res.Next {
-		if strings.HasPrefix(step, "`bycatch sort` asks before it runs") {
+		if strings.HasPrefix(step, "`bycatch sort ID --send` asks before it runs") {
 			told = strings.Contains(step, `"Bash(bycatch sort *)"`) && strings.Contains(step, "settings of your own") && !strings.Contains(step, "\n")
 		}
 	}
@@ -636,7 +644,7 @@ func TestRulesFileThroughALinkIsSkipped(t *testing.T) {
 // its report, on install and on remove, and does not say that `sort` asks.
 func TestSortRuleInSharedSettingsIsNamed(t *testing.T) {
 	const named = "this file also lets `bycatch sort` run without a prompt for everyone who opens the repository"
-	settings := `{"permissions": {"allow": ["Bash(bycatch sort *)", "Bash(bycatch sort:*)", "Bash(bycatch s*)", "Bash(bycatch sort B-3 --done)", "Bash(bycatch sort)", "Bash(bycatchx sort *)", "Bash(bycatch serve *)", "Bash(npm run test:*)"]}}` + "\n"
+	settings := `{"permissions": {"allow": ["Bash(bycatch sort *)", "Bash(bycatch sort:*)", "Bash(bycatch s*)", "Bash(bycatch sort B-3 --done)", "Bash(bycatchx sort *)", "Bash(bycatch serve *)", "Bash(npm run test:*)"]}}` + "\n"
 	dir := repo(t, map[string]string{".claude/settings.json": settings, brand.RulesFile(): rulestest.Chosen()})
 	res := install(t, Options{Root: dir})
 	a := action(t, res, claudeSettingsPath)
@@ -650,7 +658,7 @@ func TestSortRuleInSharedSettingsIsNamed(t *testing.T) {
 	}
 	// One command line that a person read, another program's rule and the rule of another
 	// command are not meant.
-	for _, not := range []string{"B-3", `"Bash(bycatch sort)"`, "bycatchx", "bycatch serve", "npm"} {
+	for _, not := range []string{"B-3", `"Bash(bycatch sort)"`, "--ask", "bycatchx", "bycatch serve", "npm"} {
 		if strings.Contains(a.Note, not) {
 			t.Errorf("the note names %s: %s", not, a.Note)
 		}
@@ -769,6 +777,12 @@ func TestLoopSkillFollowsTheSettings(t *testing.T) {
 			if got := strings.Contains(text, "name it by number and title: nobody knows"); got != (changes != rules.ChangesOff) {
 				t.Errorf("%s, %s: the skill says how to name an item to a person: %v", details, changes, got)
 			}
+			for _, behind := range []string{rules.LeftBehindRepository, rules.LeftBehindOff} {
+				r.LeftBehind = behind
+				if got := strings.Contains(loopAgentsBlockFor(r), "prime --change"); got != r.TellsReaders() {
+					t.Errorf("left_behind = %s: the block speaks of the comment: %v", behind, got)
+				}
+			}
 			if n := utf8.RuneCountInString(loopAgentsBlockFor(r)); n > 1200 {
 				t.Errorf("%s: the block has %d characters", changes, n)
 			}
@@ -797,5 +811,26 @@ func TestLoopSkillFollowsTheSettings(t *testing.T) {
 	install(t, Options{Root: dir})
 	if readFile(t, dir, claudeSkillPath()) != loopSkillFor(&rules.Rules{Details: rules.DetailsDrop, Changes: rules.ChangesItem}) {
 		t.Error("init did not follow a changed setting")
+	}
+}
+
+// A person who forbids something in Bash has the PowerShell tool switched off by Claude Code on
+// Windows. Any rule for PowerShell switches it on again, an allow rule too, and what was forbidden
+// runs there (docs/decisions/2026-12-25-no-rules-for-powershell.md).
+func TestNoRuleForPowerShell(t *testing.T) {
+	for name, e := range map[string]entries{
+		"init":            claudeEntries(true, "mine-0001"),
+		"init, loop":      claudeEntries(true, "mine-0001").onLoop(Claude),
+		"setup":           computerClaudeEntries(true, false, false),
+		"setup, a plugin": computerClaudeEntries(true, true, true),
+	} {
+		for _, l := range e.lists {
+			if strings.Contains(l.value, "PowerShell") || l.path[0] == "permissions" && l.path[1] != "allow" {
+				t.Errorf("%s writes %s into %v", name, l.value, l.path)
+			}
+		}
+	}
+	if strings.Contains(SetupSkillText(), "PowerShell(") {
+		t.Error("the plugin's setup skill has a rule for PowerShell")
 	}
 }

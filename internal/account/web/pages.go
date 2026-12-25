@@ -48,6 +48,7 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{
 type (
 	signInData struct {
 		Computer string // that waits to be connected, or empty
+		App      string // or an app that does
 		Query    string // of its request, encoded
 	}
 	accountData struct {
@@ -55,6 +56,9 @@ type (
 		Keys    []keyRow
 		Usage   Usage
 		Wrong   string
+		Login   string // what to type on a computer
+
+		Connector string // the address for an app
 	}
 	keyRow struct {
 		account.Key
@@ -63,6 +67,15 @@ type (
 	connectData struct {
 		Account account.Account
 		connectRequest
+	}
+	appData struct {
+		Account account.Account
+		appRequest
+	}
+	appBackData struct {
+		Name string
+		To   string
+		Yes  bool
 	}
 	keyData struct {
 		Account           account.Account

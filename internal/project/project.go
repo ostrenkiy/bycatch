@@ -22,7 +22,7 @@ import (
 var (
 	EnvProject     = brand.Env("PROJECT")         // names the backlog, instead of the project file
 	EnvDataDir     = brand.Env("DATA_DIR")        // where local stores live: an absolute path
-	EnvServer      = brand.Env("SERVER")          // base URL of a server to use instead of the local store; the only place a server is named
+	EnvServer      = brand.Env("SERVER")          // base URL of a server to use instead of the local store; comes before the connection of `login`
 	EnvToken       = brand.Env("TOKEN")           // bearer token sent to that server
 	EnvClaimTTL    = brand.Env("CLAIM_TTL")       // how long a claim lasts without a write
 	EnvWebhookURL  = brand.Env("WEBHOOK_URL")     // where the digest is pushed
@@ -86,8 +86,9 @@ type Config struct {
 	Root       string        // where the project was found: the project file's directory, else the working directory
 	File       string        // path of the project file; empty when only the environment named the project
 	DataDir    string        // where local stores live; may be empty when a server is used
-	Server     string        // base URL of a server, from the environment only; empty means the local store
-	Token      string        // bearer token for Server; from the environment only
+	Server     string        // base URL of a server, from the environment or the connection of this computer; empty means the local store
+	Token      string        // bearer token for Server, from the same place as Server
+	People     string        // where a person connected this computer to Server (login.go); empty when the environment named it
 	ClaimTTL   time.Duration // how long a claim lasts without a write
 	WebhookURL string        // where the digest is pushed; from the environment only
 	Meta       api.Meta      // who is calling
@@ -98,13 +99,32 @@ type Config struct {
 	// git repository, and is the caller's own choice outside any (AdmitNamed).
 	FromEnv bool
 
+	// Derived says that neither names the project: the computer is set up as a whole, and
+	// the repository has the inbox that is its own (derive.go). Root is then the top of the
+	// working tree. Copy is the path of another repository on this computer that has the
+	// inbox, where this one is a second copy of it that nobody has let in.
+	Derived bool
+	Copy    string
+
 	// Dir is the working directory the configuration was resolved for.
 	Dir string
 }
 
 // Load resolves the whole configuration for a command run in cwd.
 func Load(env Env, cwd string, host Host) (*Config, error) {
+	// A sandbox that talks to a server may have no home directory at all, so a data
+	// directory that cannot be worked out only matters in local mode.
+	dataDir, dataErr := DataDir(env, cwd)
 	loc, err := Find(env, cwd)
+	var own *derived
+	if dataErr == nil && ComputerIsSetUp(dataDir) {
+		if own, err = findDerived(dataDir, filepath.Clean(cwd), loc, err); err != nil {
+			return nil, err
+		}
+	}
+	if own != nil {
+		loc, err = &Location{Project: own.name, Root: own.top}, nil
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -119,9 +139,12 @@ func Load(env Env, cwd string, host Host) (*Config, error) {
 		Token:      strings.TrimSpace(env.Get(EnvToken)),
 		WebhookURL: env.Get(EnvWebhookURL),
 	}
+	if own != nil {
+		cfg.Derived, cfg.Copy = true, own.copyOf
+	}
 
-	// Where requests and the token go is decided by the environment and by nothing
-	// else. The project file is committed and may come from a repository the user does
+	// Where requests and the token go is decided by the environment, or else by the
+	// connection a person made for this computer (login.go). The project file is committed and may come from a repository the user does
 	// not control, so it names the backlog and never a server (ReadFile refuses the key).
 	if server := env.Get(EnvServer); server != "" {
 		if cfg.Server, err = CleanServerURL(server, EnvServer); err != nil {
@@ -136,14 +159,12 @@ func Load(env Env, cwd string, host Host) (*Config, error) {
 		}
 	}
 
-	// A sandbox that talks to a server may have no home directory at all, so a data
-	// directory that cannot be worked out only matters in local mode.
-	cfg.DataDir, err = DataDir(env, cwd)
-	if err != nil {
-		if cfg.Server == "" {
-			return nil, err
-		}
-		cfg.DataDir = ""
+	if dataErr != nil && cfg.Server == "" {
+		return nil, dataErr
+	}
+	cfg.DataDir = dataDir
+	if err := cfg.login(env); err != nil {
+		return nil, err
 	}
 
 	cfg.ClaimTTL = DefaultClaimTTL
@@ -162,7 +183,7 @@ func Load(env Env, cwd string, host Host) (*Config, error) {
 	// of, and tying the id to whatever directory a command runs in would make one
 	// person several sessions: the project's name stands in.
 	anchor := cfg.Root
-	if cfg.File == "" {
+	if cfg.File == "" && !cfg.Derived {
 		anchor = "project:" + cfg.Project
 	}
 	if cfg.Meta, err = Identity(env, anchor, host); err != nil {

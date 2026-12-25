@@ -54,14 +54,13 @@ func LoadUpdateKey(file string) (string, error) {
 	return key, nil
 }
 
-func (u *Updates) handler(logf func(string, ...any)) http.HandlerFunc {
+func (u *Updates) handler(logf func(string, ...any), refuse func(http.ResponseWriter, *http.Request, *api.Error)) http.HandlerFunc {
 	want := sha256.Sum256([]byte(u.Key))
 	return func(w http.ResponseWriter, r *http.Request) {
 		scheme, got, _ := strings.Cut(strings.TrimSpace(r.Header.Get("Authorization")), " ")
 		sum := sha256.Sum256([]byte(strings.TrimSpace(got)))
 		if !strings.EqualFold(scheme, "Bearer") || subtle.ConstantTimeCompare(sum[:], want[:]) != 1 {
-			w.Header().Set("WWW-Authenticate", "Bearer")
-			writeError(w, http.StatusUnauthorized, api.Errorf(api.CodeUnauthorized, "this needs the update key of the server").
+			refuse(w, r, api.Errorf(api.CodeUnauthorized, "this needs the update key of the server").
 				Hint("send the header Authorization: Bearer KEY; a key of the inbox does not open it"))
 			return
 		}

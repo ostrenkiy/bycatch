@@ -310,6 +310,7 @@ func TestNoSecretIsStored(t *testing.T) {
 	_, key, _ := a.AddKey(ctx, acc.ID, KindComputer, "laptop-of-anna")
 	_, ch := pair()
 	code, _ := a.AddCode(ctx, acc.ID, "x", ch)
+	_, tokens := letIn(t, a, acc.ID)
 	a.Close()
 	files, _ := filepath.Glob(filepath.Join(dir, "*"))
 	var all []byte
@@ -323,7 +324,7 @@ func TestNoSecretIsStored(t *testing.T) {
 	if !strings.Contains(string(all), "laptop-of-anna") {
 		t.Fatal("the test does not read the database")
 	}
-	for what, s := range map[string]string{"key": key, "browser": browser, "code": code} {
+	for what, s := range map[string]string{"key": key, "browser": browser, "code": code, "access token": tokens.Access, "refresh token": tokens.Refresh} {
 		if strings.Contains(string(all), strings.TrimPrefix(s, KeyPrefix)) {
 			t.Errorf("the database holds the %s itself", what)
 		}
@@ -341,5 +342,17 @@ func TestCleanName(t *testing.T) {
 		if got := CleanName(in); got != want {
 			t.Errorf("%q: got %q, want %q", in, got, want)
 		}
+	}
+}
+
+// A sign-in or a key taken back that was confirmed has to outlast a power failure.
+func TestAConfirmedWriteIsOnTheDisk(t *testing.T) {
+	a, _, _ := open(t)
+	var level int
+	if err := a.db.Peek(t.Context(), `PRAGMA synchronous`).Scan(&level); err != nil || level != 2 {
+		t.Errorf("synchronous is %d, want 2 (FULL): %v", level, err)
+	}
+	if file.Copies < 1 {
+		t.Error("no copy is made before the format changes")
 	}
 }

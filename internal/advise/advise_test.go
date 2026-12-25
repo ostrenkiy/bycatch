@@ -61,22 +61,21 @@ func TestLook(t *testing.T) {
 	for name, tc := range map[string]struct {
 		files  map[string]string
 		remote []string
-		gh     bool
 		found  string
 		homes  []string // for task, idea, decision and fact
 	}{
 		"nothing at all": {homes: []string{"docs/tasks/", "docs/ideas/", "docs/decisions/", "files"}},
-		"a remote on GitHub": {remote: []string{"git@github.com:ana/shop.git"}, gh: true, found: "a Git remote on github.com",
+		"a remote on GitHub": {remote: []string{"git@github.com:ana/shop.git"}, found: "a Git remote on github.com",
 			homes: []string{"github", "github", "docs/decisions/", "files"}},
-		"a remote on GitLab": {remote: []string{"https://ana:" + secret + "@gitlab.example.test/shop.git"}, gh: true, found: "a Git remote on gitlab.example.test",
+		"a remote on GitLab": {remote: []string{"https://ana:" + secret + "@gitlab.example.test/shop.git"}, found: "a Git remote on gitlab.example.test",
 			homes: []string{"GitLab, as an issue", "GitLab, as an issue", "docs/decisions/", "files"}},
 		"a remote on a host that says nothing": {remote: []string{"https://git.example.test/shop"}, found: "a Git remote on git.example.test",
 			homes: []string{"docs/tasks/", "docs/ideas/", "docs/decisions/", "files"}},
-		"a connector comes before the remote": {files: map[string]string{".mcp.json": linear}, remote: []string{"https://github.com/ana/shop"}, gh: true, found: "a connector for Linear",
+		"a connector comes before the remote": {files: map[string]string{".mcp.json": linear}, remote: []string{"https://github.com/ana/shop"}, found: "a connector for Linear",
 			homes: []string{"Linear, as an issue", "Linear, as an issue", "docs/decisions/", "files"}},
 		"a wiki with databases takes tasks and ideas": {files: map[string]string{".codex/config.toml": "[mcp_servers.notion]\ncommand = \"x\"\nenv = { KEY = \"" + secret + "\" }\n"}, found: "a connector for Notion",
 			homes: []string{"Notion database, as an entry with a status", "Notion database, as an entry with a status", "docs/decisions/", "files"}},
-		"a tracker that is there comes before a database that may be": {files: map[string]string{".mcp.json": `{"mcpServers":{"notion":{}}}`}, remote: []string{"https://github.com/ana/shop"}, gh: true, found: "a connector for Notion",
+		"a tracker that is there comes before a database that may be": {files: map[string]string{".mcp.json": `{"mcpServers":{"notion":{}}}`}, remote: []string{"https://github.com/ana/shop"}, found: "a connector for Notion",
 			homes: []string{"github", "github", "docs/decisions/", "files"}},
 		"one connector for Jira and Confluence": {files: map[string]string{".vscode/mcp.json": `{"servers":{"atlassian":{}}}`}, found: "a connector for Confluence",
 			homes: []string{"Jira, as an issue", "Jira, as an issue", "docs/decisions/", "files"}},
@@ -89,7 +88,7 @@ func TestLook(t *testing.T) {
 			homes: []string{"docs/tasks/", "docs/ideas/", "docs/decisions/", "files"}},
 	} {
 		t.Run(name, func(t *testing.T) {
-			r := Look(project(t, tc.files), Seen{Remotes: tc.remote, Has: func(string) bool { return tc.gh }}, append([]string{"experiment"}, four...))
+			r := Look(project(t, tc.files), Seen{Remotes: tc.remote}, append([]string{"experiment"}, four...))
 			var homes []string
 			for i, a := range r.Advice {
 				homes = append(homes, a.Home)
@@ -114,17 +113,23 @@ func TestLook(t *testing.T) {
 		})
 	}
 	// One connector is told once, whatever parts the tool has.
-	if r := Look(project(t, map[string]string{".mcp.json": `{"mcpServers":{"notion":{}}}`}), Seen{Has: func(string) bool { return false }}, four); len(r.Found) != 1 {
+	if r := Look(project(t, map[string]string{".mcp.json": `{"mcpServers":{"notion":{}}}`}), Seen{}, four); len(r.Found) != 1 {
 		t.Errorf("found %+v", r.Found)
 	}
+	// What an agent reaches with its own account counts like a connector of the project. Of those only
+	// the homes that a real note has reached are advised, and the others are named.
+	seen := Seen{Tools: []string{"Linear"}, Remotes: []string{"https://gitlab.example.test/ana/shop.git"}, Tried: true}
+	if r := Look(t.TempDir(), seen, four); r.Advice[0].Home != "Linear, as an issue" || !reflect.DeepEqual(r.Untried, []string{"GitLab"}) || len(r.Found) != 2 {
+		t.Errorf("with a connector of the agent: %+v", r)
+	}
+	seen.Tools = nil
+	if r := Look(t.TempDir(), seen, four); r.Advice[0].Home != "docs/tasks/" {
+		t.Errorf("a home that nobody has tried is advised: %+v", r.Advice[0])
+	}
 	// A file is a poor home for tasks, and that is said.
-	r := Look(t.TempDir(), Seen{Has: func(string) bool { return false }}, four)
+	r := Look(t.TempDir(), Seen{}, four)
 	if a := r.Advice[0]; a.Fit != "poor" || !strings.Contains(a.Why, "nothing there marks it as over") || !strings.Contains(a.Why, "every branch has a list of its own") {
 		t.Errorf("tasks in a file: %+v", a)
-	}
-	r = Look(t.TempDir(), Seen{Remotes: []string{"https://github.com/a/b"}, Has: func(string) bool { return false }}, four)
-	if !strings.Contains(r.Advice[0].Why, "gh), which is not on PATH") {
-		t.Errorf("GitHub without gh: %+v", r.Advice[0])
 	}
 }
 

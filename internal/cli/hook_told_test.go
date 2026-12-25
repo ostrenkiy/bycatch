@@ -10,6 +10,7 @@ import (
 	"github.com/ostrenkiy/bycatch/internal/api"
 	"github.com/ostrenkiy/bycatch/internal/brand"
 	"github.com/ostrenkiy/bycatch/internal/rules"
+	"github.com/ostrenkiy/bycatch/internal/rules/rulestest"
 )
 
 // Issue 109: two ideas stood only in a reply. The person did not answer, and the stop hook said
@@ -40,7 +41,7 @@ func toldStop(t *testing.T, x *testCLI, more map[string]any) string {
 
 var toldLong = map[string]any{"last_assistant_message": strings.Repeat("Two ideas exist only on the page. ", 10)}
 
-const toldStart = "One question, once in a session."
+const toldStart = brand.Title + ": was something only mentioned here, and noted nowhere?"
 
 func TestStopAsksOnceWhatWasOnlyTold(t *testing.T) {
 	x := sortCLI(t)
@@ -54,9 +55,13 @@ func TestStopAsksOnceWhatWasOnlyTold(t *testing.T) {
 
 	// The buffer does not exist yet: nobody noted anything, which is the case that matters.
 	q := toldStop(t, x, toldLong)
-	if !strings.HasPrefix(q, toldStart) || !strings.Contains(q, brand.Cmd("sort", "ID", "--ask")) {
+	if !strings.HasPrefix(q, toldStart) || !strings.Contains(q, "`"+brand.Cmd("prime", "--mine", "--told")+"`") {
 		t.Fatalf("the question:\n%s", q)
 	}
+	// What it names works without a buffer too, and lets a session leave the notes out that was
+	// told to write nothing (issue 166).
+	contains(t, "prime --mine --told", sortOK(t, x, "prime", "--mine", "--told"), "Look back at what you told the person",
+		brand.Cmd("sort", "--ask", "ID"), "told you to change nothing at all", "is about the project and not about notes", "How to put notes to a person")
 	if _, err := os.Stat(sortBufferFile(x)); !os.IsNotExist(err) {
 		t.Error("the question made the buffer's file")
 	}
@@ -74,9 +79,10 @@ func TestStopAsksBothQuestionsAtOnce(t *testing.T) {
 	x := sortCLI(t)
 	sortOK(t, x, "add", "Fix the flaky login test", "--why", "it fails about one run in ten")
 	q := toldStop(t, x, toldLong)
-	if !strings.HasPrefix(q, "This session noted 1 leftover") || !strings.Contains(q, "\n\n"+toldStart) {
+	if q != brand.Title+": \"Fix the flaky login test\" has no home yet. Before you stop, run `"+brand.Cmd("prime", "--mine", "--told")+"` and do what it says." {
 		t.Errorf("the questions:\n%s", q)
 	}
+	contains(t, "what it names", sortOK(t, x, "prime", "--mine", "--told"), "This session noted 1 leftover", "\n\nLook back at what you told")
 	if q := toldStop(t, x, toldLong); q != "" {
 		t.Errorf("asked again:\n%s", q)
 	}
@@ -169,7 +175,6 @@ func TestStopAsksAgainAfterSomeHours(t *testing.T) {
 		}
 	}
 	short := map[string]any{"last_assistant_message": "Done.", "transcript_path": record}
-	const again = "The question from some hours ago once more"
 
 	size(toldRecord)
 	if q := toldStop(t, x, short); !strings.HasPrefix(q, toldStart) {
@@ -186,7 +191,7 @@ func TestStopAsksAgainAfterSomeHours(t *testing.T) {
 		t.Errorf("asked again although nothing came since:\n%s", q)
 	}
 	size(2 * toldRecord)
-	if q := toldStop(t, x, short); !strings.HasPrefix(q, again) || !strings.Contains(q, brand.Cmd("sort", "ID", "--ask")) {
+	if q := toldStop(t, x, short); !strings.HasPrefix(q, toldStart) {
 		t.Errorf("not asked again after more work: %q", q)
 	}
 	// The hours count from the last question.
@@ -195,7 +200,7 @@ func TestStopAsksAgainAfterSomeHours(t *testing.T) {
 		t.Errorf("asked a third time too early:\n%s", q)
 	}
 	x.Now = x.Now.Add(toldAgain)
-	if q := toldStop(t, x, toldLong); !strings.HasPrefix(q, again) {
+	if q := toldStop(t, x, toldLong); !strings.HasPrefix(q, toldStart) {
 		t.Errorf("not asked again after a longer reply: %q", q)
 	}
 }
@@ -244,5 +249,27 @@ func TestAdviceStandsBesideWhatWaits(t *testing.T) {
 		if strings.Count(text, "advice: keep") != 1 || strings.Count(text, "advice: leave out") != 1 {
 			t.Errorf("%s:\n%s", name, text)
 		}
+	}
+	// It is for the person who decides, so the entry begins with the reason itself.
+	sortOK(t, x, "sort", "B-1", "--yes", "--by", "Dana")
+	if sent := x.home(rulestest.Tracker.Key).Sent(); len(sent) != 1 || !strings.HasPrefix(sent[0].Why, "two buyers can get the last one") {
+		t.Errorf("sent home: %+v", sent)
+	}
+	// So does the text that an agent copies into a home it reaches with its own tools.
+	sortOK(t, x, "add", "Run the tests before a push", "--why", "Keep: a broken main stops everybody", "--kind", "rule")
+	out := sortOK(t, x, "sort", "B-4", "--send", "--owner", "Dana")
+	if !strings.Contains(out, "a broken main stops everybody") || strings.Contains(out, "Keep:") {
+		t.Errorf("for the agent to put there:\n%s", out)
+	}
+}
+
+// Where the agent makes the entry it gets a line to add to one that is there already. The advice is
+// for the person here too.
+func TestLineForAnExistingEntryHasNoAdvice(t *testing.T) {
+	x := healthOnLoop(t, rules.Choice{Kind: "task", Home: "agent", Value: "Linear, team Web"})
+	sortOK(t, x, "add", "Fix the refund", "--why", "Keep: it pays twice", "--kind", "task")
+	out := sortOK(t, x, "sort", "B-1", "--send", "--owner", "Dana", "--done-when", "it pays once")
+	if !strings.Contains(out, "it pays twice Done when: it pays once.") || strings.Contains(out, "Keep:") {
+		t.Errorf("for the agent to put there:\n%s", out)
 	}
 }

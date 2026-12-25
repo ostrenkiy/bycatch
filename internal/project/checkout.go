@@ -87,7 +87,9 @@ func Checkouts(common string) []string {
 		}
 		gitDir := filepath.Join(common, "worktrees", e.Name())
 		if back, ok := readGitLine(filepath.Join(gitDir, "gitdir")); ok && back != "" {
-			tops = append(tops, filepath.Dir(from(gitDir, back)))
+			if at := from(gitDir, back); at != "" {
+				tops = append(tops, filepath.Dir(at))
+			}
 		}
 	}
 	return tops
@@ -234,6 +236,17 @@ func (c Checkout) branchedOff(since time.Time) bool {
 		return nil
 	})
 	return found
+}
+
+// IsMain reports whether a branch, by its short name, is the one that changes go into. It is the one that
+// origin names; where that is not known, one with a usual name.
+func IsMain(dir, branch string) bool {
+	if line, ok := readGitLine(filepath.Join(gitCommonDir(filepath.Clean(dir)), "refs", "remotes", "origin", "HEAD")); ok {
+		if name, ok := strings.CutPrefix(line, "ref: refs/remotes/origin/"); ok {
+			return branch == name
+		}
+	}
+	return branch == "main" || branch == "master" || branch == "trunk"
 }
 
 // refTip is the commit a branch stands on, or "" when it is not there or cannot be read: in

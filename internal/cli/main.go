@@ -68,10 +68,21 @@ type App struct {
 	// means the real ones (those of the list, package homes).
 	Homes func(r *rules.Rules) loop.Homes
 
+	// Browse opens a page in the person's browser and reports whether it could; nil means the
+	// real one.
+	Browse func(page string) bool
+
+	// System is the operating system as Go names it; empty means the one this runs on.
+	System string
+
 	// Has says whether a program that a home works through is on PATH, and Interactive
 	// whether a person can be asked something; nil means find out.
 	Has         func(program string) bool
 	Interactive func() bool
+
+	// Started is the program that a shell finds under our name, and what it says its version is;
+	// nil means look and ask it.
+	Started func(ctx context.Context) (path, version string, err error)
 
 	// Screen is the width of the terminal that stdout is, or 0 where it is none; nil means
 	// find out.
@@ -149,21 +160,28 @@ func (a *App) host() project.Host {
 	return *a.Host
 }
 
-func (a *App) newClient(cfg *project.Config) (client.Client, error) {
+// line makes the client and asks nobody whether the repository may use it. That is for the
+// check alone, which has looked itself (project.WouldAllow); everybody else uses newClient.
+func (a *App) line(cfg *project.Config) (client.Client, error) {
 	if a.Client != nil {
 		return a.Client(cfg)
 	}
-	cl, err := client.New(client.Config{
+	return client.New(client.Config{
 		Project: cfg.Project,
 		Meta:    cfg.Meta,
 		Server:  cfg.Server,
 		Token:   cfg.Token,
+		People:  cfg.People,
 		DataDir: cfg.DataDir,
 		Clock:   a.clock(),
 		Version: Version,
 	})
-	if err != nil {
-		return nil, err
+}
+
+func (a *App) newClient(cfg *project.Config) (client.Client, error) {
+	cl, err := a.line(cfg)
+	if err != nil || a.Client != nil {
+		return cl, err
 	}
 	// A project is used only from a repository that belongs to it, or by the command that
 	// creates a local one. A client is opened right before its first operation, so this is

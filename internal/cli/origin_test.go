@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/ostrenkiy/bycatch/internal/api"
 	"github.com/ostrenkiy/bycatch/internal/brand"
@@ -97,5 +98,46 @@ func TestAddPathOnTheLoop(t *testing.T) {
 	x = originCLI(t, "")
 	if out := sortOK(t, x, "add", "One", "--why", "x", "--path", "a/form.go:4"); !strings.HasPrefix(out, "+ B-1 noted, unsorted\n") || !strings.Contains(out, `origin = "facts"`) {
 		t.Errorf("%s", out)
+	}
+}
+
+// What was noticed in an old conversation keeps that day and that conversation, and nothing of now.
+func TestAddNoticedEarlier(t *testing.T) {
+	const old = "3f0c2a11-81c0-7800-8aa1-bbab2a035a53"
+	args := []string{"add", "The export drops the last row", "--why", "Seen in a/form.go:4", "--kind", "task", "--noticed", "2026-06-03", "--session", old}
+
+	x := originCLI(t, `origin = "lines"`)
+	x.Now = time.Date(2026, 6, 20, 9, 0, 0, 0, time.UTC)
+	sortOK(t, x, args...)
+	out := sortOK(t, x, "sort", "B-1")
+	if !strings.Contains(out, "noticed    2026-06-03 in a/form.go:4 · session "+old[:8]) {
+		t.Errorf("the day and the session are not shown:\n%s", out)
+	}
+	for _, now := range []string{"fix/login", "1a2b3c4", "asked:"} {
+		if strings.Contains(out, now) {
+			t.Errorf("%q is of now:\n%s", now, out)
+		}
+	}
+	if !strings.Contains(out, "func Form() {") {
+		t.Errorf("the code of the file is missing:\n%s", out)
+	}
+	if out = sortOK(t, x, "sort", "B-1", "--json"); !strings.Contains(out, old) || !strings.Contains(out, "2026-06-03T12:00:00Z") {
+		t.Errorf("%s", out)
+	}
+
+	// Where the project keeps no such facts, they stand under the reason.
+	x = originCLI(t, `origin = "off"`)
+	x.Now = time.Date(2026, 6, 20, 9, 0, 0, 0, time.UTC)
+	sortOK(t, x, args...)
+	if out = sortOK(t, x, "sort", "B-1"); !strings.Contains(out, "Noticed 2026-06-03 in session "+old) || strings.Contains(out, "\nnoticed ") {
+		t.Errorf("%s", out)
+	}
+	for _, c := range [][]string{
+		{"--noticed is a day such as 2026-06-20", "--noticed", "3 Jun"},
+		{"--noticed is a day in the past", "--noticed", "2026-06-22"},
+		{"--session goes with --noticed", "--session", old},
+		{"--session is one id", "--noticed", "2026-06-03", "--session", "a\nb"},
+	} {
+		sortFails(t, x, api.ExitUsage, c[0], append([]string{"add", "One", "--why", "x"}, c[1:]...)...)
 	}
 }

@@ -1,18 +1,38 @@
-![Bycatch: a net sways in dark water and catches what sinks into it](brand/header.webp)
+![Bycatch. A net in dark water catches ten small things, and they turn orange. Three stay and join a list, the others fall through as empty outlines. The list gets long, and the net hangs heavy. After the words “Yes to all but 3” most of the list drops out, what matters goes home, and the net springs back](brand/header.webp)
 
 # Bycatch
 
-Your coding agent notices things it doesn't finish: a flaky test, a decision made along the way, an
-idea, a question for you. Then the session ends, and they are gone. **Bycatch catches them, makes the agent
-sort them, and sends each one to where your project already keeps such things.**
+**Your coding agent notices a lot. Bycatch keeps what matters, and your backlog clean.**
+
+While it works, your agent notices things it doesn't finish: a flaky test, a decision made along the way, an idea, a
+question for you. Some of it is worth keeping, and is gone when the session ends. The rest lands on a list, sometimes
+twice, until nobody reads the list.
+
+Bycatch catches these things, and has the agent sort them before anything is filed: is it on the list already, would
+anybody miss it? What matters goes to where your project keeps such things. A small detail becomes one line under a
+larger task. The rest is dropped, and can come back for 14 days.
+
+It helps with the list you already have, too: the agent goes through it and says what can go. Nothing there goes
+without your yes.
 
 It works with Claude Code and Codex, on macOS, Linux and Windows. It is an early version:
 the way it stores its inbox can still change. The [changelog](CHANGELOG.md) says when it does.
 
+This page and `docs/` can be ahead of the version you install: what is only here so far stands under "Unreleased" in the
+changelog. The [guide beside the downloads](https://github.com/ostrenkiy/homebrew-tap/blob/main/GETTING-STARTED.md)
+always fits the newest version.
+
 ```sh
-brew install ostrenkiy/tap/bycatch     # Windows: see Install below
-cd your-project && bycatch init        # asks where each kind of thing should go
+curl -fsSL https://raw.githubusercontent.com/ostrenkiy/homebrew-tap/main/install.sh | sh
 ```
+
+```powershell
+irm https://raw.githubusercontent.com/ostrenkiy/homebrew-tap/main/install.ps1 | iex
+```
+
+The first line is for macOS and Linux, the second for Windows. It installs one program, says what it will change,
+and asks one question: where tasks should go. Then every Git repository on the computer has an inbox, with no file
+added to any. `bycatch setup --remove` takes everything out again.
 
 ## What it looks like
 
@@ -58,6 +78,28 @@ as an idea in a reply or on a page. That then waits in Bycatch for your yes or n
 You do not have to type any of this. You see the results where you look anyway: in your tracker, in your
 documents, or as a question in the chat.
 
+## Cleaning up
+
+A list grows with every note, and the old ones stay. Ask your agent, in your own words:
+
+> Clean up our task list.
+
+It reads the list, the code and your decisions, and sends you one message that fits on a phone. This is
+one for a made-up shop, shortened:
+
+> **Clean-up (only task): 40 before, 23 after, 2 moved to another list**
+> 1. **Close what the app and PayPal needed** (9 items): The shop dropped both in November.
+> 2. **Close what is built already** (3 items): The code does it, such as the CSV file.
+> 3. **Join tasks that are there twice** (3 items): Double refunds, umlauts in search, big pictures.
+> 4. **Move two ideas to the ideas list** (2 items): Nobody asked for them yet.
+
+You answer "yes to all but 3", or "show 1" to see what is in it. Only what got your yes happens, and "take back 2"
+undoes a change later. It works with any place your agent can read. Bycatch offers it by itself after 20 new entries,
+or has one prepared every week if you ask for that.
+
+`bycatch health` checks a task list for what usually goes wrong: old, vague, there twice, or with no word on when it is
+done.
+
 ## What it does not do
 
 - **It replaces none of your tools.** GitHub Issues, Linear, Jira, Notion or plain files stay the place
@@ -65,6 +107,7 @@ documents, or as a question in the chat.
 - **It has no account and no usage statistics, and it calls no model.** The inbox is a file on your
   computer. An item leaves it when it is sorted into a place you chose, and nothing else does, unless you
   set up [a server of your own](docs/shared-inbox.md) for several computers.
+- **It deletes nothing behind your back.** A clean-up is a proposal, and it waits for you.
 - **It keeps no trash.** An item needs a reason to be noted, and an owner to go home. A small detail
   becomes one line under a larger item. What was dropped can be brought back for 14 days.
 
@@ -80,45 +123,50 @@ Every item has a kind, and every kind has a **home** that a person chose:
 | question | only a person can settle it | it stays in the inbox until they answer |
 | rule, procedure, plan | for every session; for a recurring job; for one change | the instruction file, a skill, the change |
 
-`bycatch init` looks at what the project uses already (its Git remote, its files of decisions, the
-connectors named in its settings), advises a home for each kind with the reason, and asks. Nothing
-is chosen silently: until somebody chooses, such items wait in the inbox, and the agent asks at the
-first sort. A home is one of these:
+`bycatch setup` asks this once for the computer. You can leave it open: then such items wait in the inbox, and the
+agent asks at the first sort. `bycatch init` asks it for one repository and writes the answer into files that a team
+shares; it also looks at what the project uses already (its Git remote, its files of decisions, the connectors
+named in its settings) and advises a home for each kind. Nothing is chosen silently. A home is one of these:
 
-- **Any tool your agent can reach**, such as Linear, Jira, GitLab, Notion or Confluence:
-  `bycatch init --tasks "Linear, team Web"`. The agent creates the item with its own connector, and Bycatch
-  records the address. Bycatch holds no password and calls no such tool itself.
+- **Any tool your agent can reach**, such as GitHub Issues, Linear, Jira, GitLab, Notion or Confluence:
+  `--tasks github`, or `--tasks "Linear, team Web"`. The agent creates the item with its own connector or command, and
+  Bycatch records the address. Bycatch holds no password and calls no such tool itself.
 - **Files in the repository**, which Bycatch writes, one for each entry, so that branches merge without a
-  conflict: `bycatch init --decisions files`.
-- **GitHub Issues**, which Bycatch makes through your own `gh`: `bycatch init --tasks github`.
+  conflict: `--decisions files`.
 
-**If you want to say yes first**, run `bycatch init --ask-first task,idea`. Your agent then prepares such
-items and asks you. You answer in the chat, for one or for all of them, and only what got your yes is filed.
+**You say yes before tasks and ideas leave the computer**, unless you choose otherwise with `--ask-first none`. Your
+agent prepares such items and asks you. You answer in the chat, for one or for all of them, and only what got your yes
+is filed. In a repository with files of its own, `bycatch init --ask-first task,idea` switches this on.
 
-`bycatch init --home KIND=HOME` chooses for one kind. The choices are lines in `.bycatch.rules.toml`, where a
-person can change them. What makes a home fit is in
+`--home KIND=HOME` chooses for one kind. What makes a home fit is in
 [docs/DESIGN.md](docs/DESIGN.md#what-makes-a-home-fit).
 
 ## Install
 
-1. **Once per machine.** `brew install ostrenkiy/tap/bycatch` on macOS and Linux, Scoop on Windows, or a file
-   with an installer: [getting started](docs/getting-started.md) has the steps, and what to expect in
-   the first session. From a checkout, with Go 1.27: `make build`, then copy `bin/bycatch` to a directory on
-   the PATH that Claude Code or Codex starts with. On Windows, where there is no `make`, run
-   `go build -o bycatch.exe ./cmd/bycatch`; the hooks need Git Bash there. `gh`, signed in, is needed only if a
-   kind is to go to GitHub Issues.
-   **Only Claude Code, and no installing?** `claude plugin install bycatch --marketplace ostrenkiy/homebrew-tap`
-   brings everything, the program included. Then run `/bycatch:setup` in each repository instead of step 2.
-   The program is there for Claude; for your own terminal and for Codex, install it as above.
-2. **Once per repository.** At its top run `bycatch init`, choose where things go, and commit. Then start
-   Claude Code there and accept the prompt to trust the folder.
-3. **If you want no prompt for each sort**, add `"Bash(bycatch sort *)"` to `permissions.allow` in
-   `.claude/settings.local.json`. `init` leaves that to you, because a sort can put
-   an item where others read it, such as on GitHub.
+The line at the top does all of it. [Getting started](docs/getting-started.md) has the steps in detail and what to
+expect in the first session. Other ways to the same result:
 
-To take Bycatch out of a repository, sort what is in the inbox, since nothing shows it afterwards; then run
-`bycatch init --remove` and delete `.bycatch.rules.toml`. A repository that uses the old task tracker keeps
-it when `bycatch init` runs again; `bycatch init --loop` gives it the inbox.
+- **Homebrew or Scoop:** `brew install ostrenkiy/tap/bycatch`, or Scoop on Windows, then `bycatch setup`.
+- **Only Claude Code:** `claude plugin install bycatch --marketplace ostrenkiy/homebrew-tap` brings everything, the
+  program included. Then type `/bycatch:setup`.
+- **From a checkout,** with Go 1.27: `make build`, then copy `bin/bycatch` to a directory on the PATH that Claude Code
+  or Codex starts with. On Windows, where there is no `make`, run `go build -o bycatch.exe ./cmd/bycatch`.
+
+On Windows the hooks need Git Bash.
+
+**With an inbox on a server or in an account,** each repository needs your yes once on each computer. Your agent asks.
+
+**For a team,** run `bycatch init` at the top of a repository, choose where things go, and commit. Those files count
+there for everybody who has Bycatch, before the settings of each computer. Together with the setup of a
+computer nothing happens twice.
+
+**If you want no prompt when a note is sent home**, add `"Bash(bycatch sort *)"` to `permissions.allow` in your own settings. The
+setup leaves that to you, because a sort can put an item where others read it, such as on GitHub.
+
+`bycatch setup --remove` takes Bycatch out of your settings, and the program too if the line above installed it. Your
+notes stay. In a repository with files of its own, sort what is in the inbox first; then run `bycatch init --remove`
+and delete `.bycatch.rules.toml`. A repository that uses the old task tracker keeps it; `bycatch init --loop` gives
+it the inbox.
 
 ## More
 
@@ -129,6 +177,7 @@ it when `bycatch init` runs again; `bycatch init --loop` gives it the inbox.
   uninstall and development.
 - [docs/shared-inbox.md](docs/shared-inbox.md): one inbox for several computers and Claude's cloud
   sessions, on a server of your own.
+- [docs/hosted-service.md](docs/hosted-service.md): the machine of the one hosted service, for whoever runs it.
 - [docs/DESIGN.md](docs/DESIGN.md): how Bycatch is built; section 11 is the inbox and how it drains, called
   "the loop" there.
 - [docs/SPEC.md](docs/SPEC.md) and [docs/slice-one-plan.md](docs/slice-one-plan.md): what the

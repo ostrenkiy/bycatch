@@ -324,8 +324,8 @@ func initSorted(lists ...[]string) []string {
 
 // initEveryday are the commands DESIGN section 9 lets run without a prompt: "Commands:
 // `prime`, `add`, `claim`, `show`, `note`, `update`, `done`, `reopen`, `cancel`, `ask`,
-// `answer`, `ready`, `groom`, `query`."
-var initEveryday = []string{"prime", "add", "claim", "show", "note", "update", "done", "reopen", "cancel", "ask", "answer", "ready", "groom", "query"}
+// `answer`, `ready`, `groom`, `homes`, `query`."
+var initEveryday = []string{"prime", "add", "claim", "show", "note", "update", "done", "reopen", "cancel", "ask", "answer", "ready", "groom", "homes", "query", "check"}
 
 // initHook is one command hook of a settings file.
 type initHook struct {
@@ -938,7 +938,7 @@ func TestInitNamesTheBacklog(t *testing.T) {
 // prompt on every call, and they are as narrow as that purpose:
 //
 //   - Commands: `prime`, `add`, `claim`, `show`, `note`, `update`, `done`, `reopen`,
-//     `cancel`, `ask`, `answer`, `ready`, `groom`, `query`. Not `init` (rewrites project
+//     `cancel`, `ask`, `answer`, `ready`, `groom`, `homes`, `query`, `check`. Not `init` (rewrites project
 //     configuration), `serve` (opens a port), `digest` (`--push` sends data off the
 //     machine) or `export`: those are a person's actions and keep prompting.
 //   - Files: only `<data dir>/<project>`, never the data directory as a whole, so a
@@ -953,7 +953,7 @@ func TestInitPreAllowsTheEverydayCommandsOnly(t *testing.T) {
 	helper := bintest.NewWorld(t, bintest.Local).Actor("ana", "person", "ana-terminal")
 	commands := convCommands(t, helper)
 	for _, name := range initEveryday {
-		if !slices.Contains(commands, name) {
+		if !slices.Contains(convUnlisted, name) && !slices.Contains(commands, name) {
 			t.Fatalf("DESIGN section 9 pre-allows %q, and the root help lists no such command", name)
 		}
 	}

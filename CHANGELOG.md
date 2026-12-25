@@ -3,34 +3,105 @@
 What changed for people who use Bycatch, newest first. Up to v0.4.0 it was called `tq`. A release takes
 its notes from here: the section has to be there before the version is tagged.
 
-## Unreleased
+## v0.6.0 (2026-12-25)
 
-- **What did you mention last month and never do?** `bycatch lookback` lists the projects that you talked about with
-  Claude Code or Codex on this computer, and about how many tokens it takes to read each. Choose one, and your agent
-  reads those conversations and shows you at most ten things that were left lying. You keep or drop each one.
-  Bycatch sends nothing, and leaves out what looks like a password or key.
-- **The net beside the chat.** With the plugin, Claude Code shows one line above the prompt, such as `◆ 2 in the net · 1
-  waits for you`, and "Go through them" brings those up in the chat. Who would rather look and press types `/net`: a
-  panel shows the net and your notes, each with its buttons. `/net off` hides both. In Codex there is no panel; the same
-  questions come in the chat, as before.
-- **Cleaning up is one short message in the chat.** Ask your agent to clean up the backlog: you get how many items there
-  are before and after, and at most seven numbered changes with the reason and what gets lost. Answer in your own
-  words, such as "yes to all but 3" or "show 3". Only what got a yes happens, and "take back 2" undoes a change later.
-- **The terminal shows you the net.** `bycatch sort` lists what waits for you first, then what was caught, in colour
-  and on one screen. Agents, scripts and `--json` get the same plain text as before. `NO_COLOR=1` turns the colours off.
-- **A note remembers where it came from.** `bycatch sort B-7` shows the branch, the files, and a few lines of the chat
-  and the code from the moment it was noted, also when the conversation is long gone. The task or decision it
-  becomes says the branch and the files in one line. What looks like a password or a key is left out. With a server of
-  your own, the lines go there too. New projects have it. For others, add `origin = "lines"` under `[buffer]` in
-  `.bycatch.rules.toml`, after Bycatch is updated on every computer; `origin = "facts"` leaves the lines out.
-- **This version changes how the inbox is stored, and copies it by itself before.** You no longer copy anything by hand.
-  Bycatch checks that the copy is whole and says where it is; the
-  [guide](https://github.com/ostrenkiy/homebrew-tap/blob/main/GETTING-STARTED.md#update) says how to go back. Update a server of your own first. Older versions go
-  on working with a newer server.
-- **A note that Bycatch confirmed is on the disk,** also when the power fails a moment later.
-- An inbox server that you update by hand no longer keeps its test copy running afterwards. If you did that with
-  v0.4.0, moving the server to the new name could stop half way; the
-  [guide](https://github.com/ostrenkiy/bycatch/blob/main/docs/shared-inbox.md#a-server-that-still-runs-tq) now ends that process first and says how to go back.
+**Please update. It is recommended for safety, above all if you use an inbox on a server.**
+
+Before you update:
+
+1. **Your inbox is copied by itself.** This version stores it in a new way, and v0.5.1 cannot open it
+   afterwards. Bycatch checks the copy and says where it is; the
+   [guide](https://github.com/ostrenkiy/homebrew-tap/blob/main/GETTING-STARTED.md#update) says how to go back.
+2. **A server of your own first, then the computers.** Older versions go on working with a newer server.
+3. **With a server, each repository asks for your yes once more on each computer.** Your agent asks. Until you
+   answer, new notes wait on the computer, and nothing from the server is shown. For Claude's cloud, name each
+   repository with its project in the line `trust=` of the setup script, such as
+   `github.com/you/site=site-300e`.
+4. **Codex asks you to trust its hooks again,** because there is a new one: type `/hooks` there.
+5. **In each repository that you set up with `bycatch init`, run it once more and commit what it changes.** Do it
+   when Bycatch is updated on every computer that works there, then restart Claude Code. Your choices stay.
+   Until then `bycatch check` says that files are from another version.
+6. **New settings in the rules file come last,** once Bycatch is updated on every computer: an older version
+   refuses a file that has them.
+
+**New**
+
+- **One line sets up a whole computer.** From then on every Git repository on it has an inbox, and no file is
+  added to any of them. The
+  [guide](https://github.com/ostrenkiy/homebrew-tap/blob/main/GETTING-STARTED.md#1-set-up-your-computer) has
+  the line. If you have Bycatch already, update it and run `bycatch setup`. Repositories that you set up with
+  `bycatch init` keep their files and choices.
+- **You settle your notes in the chat, in your own words.** Your agent brings up at most three at a time,
+  numbered, each with what it would do and why. Answer "yes to 1 and 3, drop 2", or anything else.
+- **Cleaning up a backlog is one short message.** You get how many items there are before and after, and at
+  most seven numbered changes with the reason. Only what got a yes happens, and "take back 2" in the same
+  conversation undoes it. With 20 or more open tasks your agent offers it on the first day, in any tool.
+- **Choose in the chat where your notes go, and see that each place works.** Ask your agent. It says which
+  tools it found and what it would put where. After your yes it sends one test note to each, reads it back and
+  deletes it. Without an agent, `bycatch homes --test` does it for files.
+- **An old note comes up when its file does.** When your agent changes a file that an older note is about, it
+  gets that note, at most once in a session, and asks you before it does anything. Projects you have already:
+  add `show_fitting = true` under `[buffer]` in the rules file.
+- **A note remembers where it came from:** the branch, the files, and a few lines of the chat and the code.
+  What looks like a password or a key is left out. With a server of your own, the lines go there too. Projects
+  you have already: `origin = "lines"`, or `"facts"` without the lines.
+- **What did you mention last month and never do?** `bycatch lookback` finds up to ten such things in your old
+  conversations with Claude Code or Codex. You choose the project, and it says beforehand about how many
+  tokens that takes.
+- **The night shift does small things while you sleep.** Tell your agent "do 3 and 5 tonight", and in the
+  morning drafts wait for you. It is off until you run `bycatch night --on`, takes at most three items a
+  night, and is told never to merge.
+- **Ask "Is Bycatch working?"** `bycatch check` looks at the program, Claude Code, Codex, your inbox and the
+  places your items go to. Each problem comes with one next step.
+- **Ask "What did I catch this week?"** Three lines, counted from your inbox. `bycatch digest --picture
+  week.png` draws it, with numbers only.
+- **The net beside the chat.** With the plugin, Claude Code shows one line above the prompt, such as `◆ 2 in
+  the net · 1 waits for you`. `/net` opens a panel, and `/net off` hides both.
+- **An answer finds the session that asked,** also when you give it on another computer, with an inbox on a
+  server.
+
+**Changed**
+
+- **Your agent now makes GitHub issues, as it does in Linear and Jira.** Bycatch no longer calls GitHub
+  itself. Nothing in your files has to change, but Claude Code or Codex may ask before it writes there.
+  `bycatch health --online` is gone: ask your agent for the check. The
+  [guide](https://github.com/ostrenkiy/homebrew-tap/blob/main/GETTING-STARTED.md#if-bycatch-made-your-github-issues-until-now)
+  says what else is different.
+- With `bycatch setup`, tasks and ideas wait for your yes before they leave the computer. `--ask-first none`
+  ends that.
+- An agent that you told to change nothing no longer notes anything by itself. It tells you what it would
+  note. "Nothing else" or "don't fix it" keeps no note back.
+- A decision keeps the day it was made. When a note names an earlier day, your agent asks which one counts.
+- The end of a turn no longer looks like an error in Claude Code (2.1.163 or later), and the last message
+  begins with the answer.
+- Sorting, dropping or preparing a note no longer asks for permission after `bycatch init`. Run it again to
+  get this. Sending one home still asks.
+- Fewer questions on Windows: the agent is told to use Bash if it is there, because in PowerShell each
+  `bycatch` command asks.
+- `bycatch sort` lists what waits for you first, in colour. Agents and `--json` get plain text as before.
+- `bycatch health` starts with a sentence, and a short, clear task is no longer called vague. Scores change
+  with it.
+- Your reviewers can see what a change left behind: `left_behind = "repository"` under `[links]`. It is off
+  until you add it.
+- `bycatch show B-1 B-2` shows notes in full, and an agent can use it without asking you.
+
+**Fixed**
+
+- When your agent advised to drop a note and you said yes, the note could be filed instead. Now it is dropped.
+- A note that Bycatch confirmed is on the disk, also when the power fails a moment later.
+- Tasks you said yes to no longer begin with your agent's advice, such as "Keep: ".
+- Hooks no longer run twice where the plugin, a repository and your own settings all have them.
+- A list that PowerShell wrote with `>` can be read by `bycatch groom` and `bycatch health --from`.
+
+**If you run a server**
+
+- Install the new `server-update.sh` once by hand before this update: a server does not renew it by itself. It
+  notes every update that fails.
+- It can wait for your yes before a new version: `bycatch-update --install --approve`, then `bycatch-update
+  --to VERSION SHA256`.
+- An address that sends more than 6,000 requests or 30 wrong keys in ten minutes is refused for a while. Notes
+  wait and are sent later.
+- A server that you update by hand no longer keeps its test copy running.
 
 ## v0.5.1 (2026-12-25)
 

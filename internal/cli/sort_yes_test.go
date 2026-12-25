@@ -7,10 +7,10 @@ import (
 
 	"github.com/ostrenkiy/bycatch/internal/api"
 	"github.com/ostrenkiy/bycatch/internal/brand"
-	"github.com/ostrenkiy/bycatch/internal/home/github"
 	"github.com/ostrenkiy/bycatch/internal/loop"
 	"github.com/ostrenkiy/bycatch/internal/project"
 	"github.com/ostrenkiy/bycatch/internal/rules"
+	"github.com/ostrenkiy/bycatch/internal/rules/rulestest"
 )
 
 // askCLI is a repository on the loop that asks a person first about tasks.
@@ -45,7 +45,7 @@ func TestSortYesAndNo(t *testing.T) {
 	for _, title := range []string{"One", "Two", "Three", "Four"} {
 		sortOK(t, x, "add", title, "--why", "because")
 	}
-	contains(t, "the end of the turn", sortEndTurn(t, x), "A person is asked first here (task): --send only prepares", brand.Cmd("sort", "ID", "ID", "--yes", "--by", "NAME"))
+	contains(t, "the end of the turn", sortEndTurn(t, x), "A person is asked first here (task): for these, write "+brand.Cmd("sort", "--ask", "ID")+" in place", brand.Cmd("sort", "ID", "ID", "--yes", "--by", "NAME"))
 	for _, id := range []string{"B-1", "B-2", "B-3"} {
 		contains(t, "the send", sortOK(t, x, "sort", id, "--send", "--kind", "task", "--owner", "ana", "--done-when", "it runs"),
 			id+" is prepared and waits for a person's yes; nothing was sent", "--yes --by NAME")
@@ -65,8 +65,8 @@ func TestSortYesAndNo(t *testing.T) {
 	// One that does not go keeps no other from going, and the command says so.
 	r := x.run("sort", "B-1", "B-4", "B-2", "B-1", "--yes", "--by", "ana")
 	contains(t, "a yes to several", r.Stdout, "+ B-1 sent to", "! B-4: B-4 does not wait for a yes", "+ B-2 sent to")
-	if r.Code != api.ExitUsage || len(x.home(github.Adapter.Key).Sent()) != 2 {
-		t.Errorf("exit %d, %d sent", r.Code, len(x.home(github.Adapter.Key).Sent()))
+	if r.Code != api.ExitUsage || len(x.home(rulestest.Tracker.Key).Sent()) != 2 {
+		t.Errorf("exit %d, %d sent", r.Code, len(x.home(rulestest.Tracker.Key).Sent()))
 	}
 	if out := sortOK(t, x, "sort", "B-3", "--no", "--by", "ana"); out != "+ B-3 dropped, ana said no\n" {
 		t.Errorf("a no prints %q", out)
@@ -90,7 +90,7 @@ func TestStopNamesWhatWasPrepared(t *testing.T) {
 	x := askCLI(t)
 	sortOK(t, x, "add", "One", "--why", "because", "--kind", "task", "--done-when", "it runs")
 	sortOK(t, x, "sort", "B-1", "--send", "--owner", "ana")
-	contains(t, "the end of the turn", sortEndTurn(t, x), "This session prepared 1 item for a person's yes", "B-1  task", "sort B-1 --yes --by NAME")
+	contains(t, "the end of the turn", sortEndTurn(t, x), "This session prepared 1 item for a person's yes", "B-1  task", "sort ID ID --yes --by NAME", "How to put notes to a person")
 }
 
 // The block of a session's start stays small, however many items wait.
@@ -143,11 +143,27 @@ func TestInitAsksWhetherToAskFirst(t *testing.T) {
 	} {
 		x := homesRepo(t, "https://github.com/ana/shop.git")
 		x.Env[project.EnvActorKind] = api.KindPerson
-		x.Interactive, x.GitHub, x.Stdin = true, true, typed
+		x.Interactive, x.OnPath, x.Stdin = true, true, typed
 		r := x.run("init")
 		got, err := rules.Load(x.Dir)
 		if r.Code != api.ExitOK || err != nil || strings.Join(got.AsksFirst(), ",") != want {
 			t.Errorf("%q: exit %d, asks first about %v, want %q\n%s", typed, r.Code, got.AsksFirst(), want, r.Stderr)
 		}
 	}
+}
+
+// A harness is told to allow `sort --show`, --ask, --done and --drop by how the command begins, so
+// nothing that begins like that may send an item.
+func TestSortThatNeedsNoPromptSendsNothing(t *testing.T) {
+	x := askCLI(t)
+	sortOK(t, x, "add", "One", "--why", "because")
+	contains(t, "the item", sortOK(t, x, "sort", "--show", "B-1"), "One", "because")
+	for _, way := range []string{"--show", "--ask", "--done", "--drop"} {
+		for _, send := range [][]string{{"--send"}, {"--under", "docs/a.md"}, {"--placed", "docs/a.md"}, {"--yes"}, {"--answer", "yes"}} {
+			sortFails(t, x, api.ExitUsage, "2 ways for an item to leave", append([]string{"sort", way, "B-1"}, send...)...)
+			sortFails(t, x, api.ExitUsage, "2 ways for an item to leave", append([]string{"sort", way, "B-1", way + "=false"}, send...)...)
+		}
+	}
+	sortFails(t, x, api.ExitUsage, "--kind does not go with --show", "sort", "--show", "B-1", "--kind", "task")
+	contains(t, "the item", sortOK(t, x, "sort", "B-1"), "unsorted")
 }

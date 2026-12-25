@@ -35,7 +35,7 @@ func (l *Loop) detailsKept(ref string) error {
 		return nil
 	case rules.DetailsDrop:
 		return api.Errorf(api.CodeConflict, "this repository keeps no details: %s says details = %q", brand.RulesFile(), rules.DetailsDrop).
-			Hint("drop it: %s", brand.Cmd("sort", ref, "--drop")).
+			Hint("drop it: %s", brand.Cmd("sort", "--drop", ref)).
 			Hint("or give it an entry of its own, if somebody would act or decide differently because of it: %s", brand.Cmd("sort", ref, "--send"))
 	}
 	return api.Errorf(api.CodeConflict, "in this repository every leftover that is kept gets an entry of its own").
@@ -48,7 +48,7 @@ func (l *Loop) detail(it buffer.Item, date time.Time) (home.Detail, error) {
 	if date.IsZero() {
 		date = l.Now
 	}
-	why := it.Why
+	why := withoutAdvice(it.Why)
 	if it.Answer != "" {
 		why += " Answer: " + it.Answer
 	}

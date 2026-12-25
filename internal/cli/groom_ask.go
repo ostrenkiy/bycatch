@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/ostrenkiy/bycatch/internal/api"
 	"github.com/ostrenkiy/bycatch/internal/brand"
@@ -53,6 +54,7 @@ func groomAskPerson(c *Context) error {
 		if err != nil {
 			return err
 		}
+		cleanupPrinted(c, text, false)
 		if c.JSON {
 			return c.PrintJSON(map[string]string{"message": text})
 		}
@@ -60,18 +62,33 @@ func groomAskPerson(c *Context) error {
 		return nil
 	}
 
-	held, err := l.Held(c.Context(), list.only...)
+	counted, err := groomReady(c, l, list)
 	if err != nil {
 		return err
 	}
-	counted := loop.CountGroomed(held, list.results, false)
-	unready := plan.Problems(false)
+	cleanupPrinted(c, plan.Message(), true)
+	if c.JSON {
+		return c.PrintJSON(map[string]any{"message": plan.Message(), "counted": counted})
+	}
+	c.Printf("%s", plan.Message())
+	return nil
+}
+
+// groomReady holds a list against what the homes hold and against what a message has room for. It
+// prints what is missing, and returns an error then, because nobody is asked about such a list.
+func groomReady(c *Context, l *loop.Loop, list groomList) (counted loop.Counted, err error) {
+	held, err := l.Held(c.Context(), list.only...)
+	if err != nil {
+		return counted, err
+	}
+	counted = loop.CountGroomed(held, list.results, false)
+	unready := list.cleanup().Problems(false)
 	if len(counted.Problems)+len(unready) > 0 {
 		if c.JSON {
 			if err := c.PrintJSON(map[string]any{"counted": counted, "problems": unready}); err != nil {
-				return err
+				return counted, err
 			}
-			return Exit(api.ExitFindings)
+			return counted, Exit(api.ExitFindings)
 		}
 		if len(counted.Problems) > 0 {
 			c.Printf("%s", groomCountText(counted, false))
@@ -79,13 +96,9 @@ func groomAskPerson(c *Context) error {
 		if len(unready) > 0 {
 			c.Printf("not ready for a person:\n%s", groomProblems(unready))
 		}
-		return Exit(api.ExitFindings)
+		return counted, Exit(api.ExitFindings)
 	}
-	if c.JSON {
-		return c.PrintJSON(map[string]any{"message": plan.Message(), "counted": counted})
-	}
-	c.Printf("%s", plan.Message())
-	return nil
+	return counted, nil
 }
 
 func groomProblems(problems []string) string {
@@ -106,23 +119,6 @@ func unready(problems []string) error {
 		err = err.Hint("%s", readPlain(p))
 	}
 	return err
-}
-
-// propose writes the text of a prepared clean-up from its changes.
-func (g *groomList) propose() error {
-	plan := g.cleanup()
-	if problems := plan.Problems(false); len(problems) > 0 {
-		return unready(problems)
-	}
-	if len(g.changes) == 0 {
-		if slices.ContainsFunc(g.results, func(i loop.Groomed) bool { return i.Result != loop.GroomStays }) {
-			return nil // the count says what is wrong with it
-		}
-		return usagef("everything stays, so there is nothing to ask a person").
-			Hint("%s closes the grooming", brand.Cmd("groom", "--count", "FILE", "--applied"))
-	}
-	g.proposal = plan.Message()
-	return nil
 }
 
 // groomAnswered is `groom --count FILE --yes 1,2`: what the answer of a person lets happen, and
@@ -152,6 +148,7 @@ func groomAnswered(c *Context, l *loop.Loop, list groomList) error {
 		}
 	}
 	plan = plan.Answered(yes)
+	cleanupAnswered(c)
 	held, err := l.Held(c.Context(), list.only...)
 	if err != nil {
 		return err
@@ -174,8 +171,9 @@ func groomAnswered(c *Context, l *loop.Loop, list groomList) error {
 	kept := ""
 	if cfg, err := c.Config(); err == nil {
 		loopTally(cfg).Groomed(c.Now())
-		if len(yes) > 0 && name != "-" {
-			if kept, err = groomKeep(c, cfg, list, yes); err != nil {
+		// Without a yes there is nothing to keep, except where that takes an earlier clean-up back.
+		if name != "-" && (len(yes) > 0 || strings.HasSuffix(name, groomKeptEnd)) {
+			if kept, err = groomKeep(c, cfg, list, append([]int{}, yes...)); err != nil {
 				return err
 			}
 		}
@@ -255,12 +253,15 @@ func groomDues(c *Context, plan loop.Cleanup, dues []loop.Due, yes, no []int) er
 // for an answer lies beside it without that end.
 const groomKeptEnd = "-done.jsonl"
 
+// groomKeptTime is the time in front of it, in UTC.
+const groomKeptTime = "2006-01-02-150405"
+
 func groomDir(cfg *project.Config) string {
 	return filepath.Join(project.StoreDir(cfg.DataDir, cfg.Project), "groom")
 }
 
-// groomKeep keeps the list with the answer beside the store, so that a later session can still
-// take a change back.
+// groomKeep keeps a list beside the store: one that waits for an answer, with yes nil, so that a
+// later session can carry it out, and one that was carried out, so that it can take a change back.
 func groomKeep(c *Context, cfg *project.Config, list groomList, yes []int) (string, error) {
 	if cfg.DataDir == "" {
 		return "", nil
@@ -285,13 +286,21 @@ func groomKeep(c *Context, cfg *project.Config, list groomList, yes []int) (stri
 			err = add(ch)
 		}
 	}
-	if err == nil {
+	if err == nil && list.undo+list.note != "" {
 		err = add(map[string]string{"undo": list.undo, "note": list.note})
 	}
-	if err == nil {
-		err = add(map[string]string{"yes": strings.ReplaceAll(numbers(yes), " ", "")})
+	end := ".jsonl"
+	if yes != nil {
+		end = groomKeptEnd
+		word := "none"
+		if len(yes) > 0 {
+			word = strings.ReplaceAll(numbers(yes), " ", "")
+		}
+		if err == nil {
+			err = add(map[string]string{"yes": word})
+		}
 	}
-	to := filepath.Join(groomDir(cfg), c.Now().UTC().Format("2006-01-02-150405")+groomKeptEnd)
+	to := filepath.Join(groomDir(cfg), c.Now().UTC().Format(groomKeptTime)+end)
 	if err == nil {
 		err = os.MkdirAll(filepath.Dir(to), 0o700)
 	}
@@ -302,6 +311,47 @@ func groomKeep(c *Context, cfg *project.Config, list groomList, yes []int) (stri
 		return "", api.Errorf(api.CodeUnavailable, "the clean-up is fine, but its list cannot be kept: %v", err)
 	}
 	return to, nil
+}
+
+// groomCleaned are the clean-ups carried out from this computer since then, read from the lists that
+// were kept. Taking a change back keeps the same list anew, and then the later one counts.
+func groomCleaned(c *Context, since time.Time) []loop.Cleaned {
+	cfg, err := c.Config()
+	if err != nil || cfg.DataDir == "" {
+		return nil
+	}
+	found, _ := filepath.Glob(filepath.Join(groomDir(cfg), "*"+groomKeptEnd))
+	slices.Sort(found)
+	var out []loop.Cleaned
+	var keys []string
+	for _, file := range found {
+		at, err := time.Parse(groomKeptTime, strings.TrimSuffix(filepath.Base(file), groomKeptEnd))
+		if err != nil || at.Before(since) {
+			continue
+		}
+		list, err := groomRead(c, file)
+		if err != nil {
+			continue
+		}
+		plan := list.cleanup()
+		yes, err := plan.Yes(list.yes)
+		if err != nil {
+			continue
+		}
+		one := loop.Cleaned{At: at, Only: list.only}
+		one.Before, one.After, one.Moved = plan.Answered(yes).Sizes()
+		var key strings.Builder
+		for _, g := range list.results {
+			fmt.Fprintf(&key, "%q %q\n", g.Place, g.Title)
+		}
+		if i := slices.Index(keys, key.String()); i >= 0 {
+			out, keys = slices.Delete(out, i, i+1), slices.Delete(keys, i, i+1)
+		}
+		if len(yes) > 0 {
+			out, keys = append(out, one), append(keys, key.String())
+		}
+	}
+	return out
 }
 
 // groomKept is the list of the last clean-up that was carried out from this computer, or "".

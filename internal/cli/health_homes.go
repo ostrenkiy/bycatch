@@ -1,16 +1,22 @@
 package cli
 
 import (
+	"bytes"
+	"encoding/binary"
 	"encoding/json"
 	"os"
 	"slices"
 	"strings"
+	"time"
+	"unicode/utf16"
+	"unicode/utf8"
 
 	"github.com/ostrenkiy/bycatch/internal/api"
 	"github.com/ostrenkiy/bycatch/internal/brand"
 	"github.com/ostrenkiy/bycatch/internal/health"
 	"github.com/ostrenkiy/bycatch/internal/health/ownstore"
 	"github.com/ostrenkiy/bycatch/internal/home"
+	"github.com/ostrenkiy/bycatch/internal/project"
 	"github.com/ostrenkiy/bycatch/internal/rules"
 )
 
@@ -24,25 +30,29 @@ type healthRead struct {
 // repository on the loop where its rules file says they are, or a store.
 func healthLoad(c *Context, dir, store string) (*healthRead, error) {
 	if c.Has("from") {
-		if c.Bool("online") || store != "" {
-			return nil, usagef("--from brings the list itself, and does not go with --online or --store")
+		if store != "" {
+			return nil, usagef("--from brings the list itself, and does not go with --store")
 		}
 		told, err := healthBrought(c, c.Str("from"))
 		if err != nil {
 			return nil, err
 		}
-		return &healthRead{Backlog: *health.FromHome("a list", c.Str("from"), told, func(t home.Told) bool { return t.Kind == "idea" })}, nil
+		// A change that is ready to merge is no item of the backlog: the list is the one that the
+		// overview takes too.
+		told = slices.DeleteFunc(told, func(t home.Told) bool { return t.Merge })
+		return &healthRead{Backlog: *health.FromHome("a list", c.Str("from"), told, healthNoEnd)}, nil
 	}
 	adapter, at, err := healthFind(c, dir, store)
 	if err != nil {
+		// A repository without files of ours can have rules all the same.
+		if cfg, e := c.ConfigAt(dir); e == nil && cfg.Derived && store == "" {
+			return healthHomes(c, cfg)
+		}
 		return nil, err
 	}
 	// The tracker of a repository on the loop is not where its tasks are. An empty one scored 100.
 	if adapter.Name() == ownstore.Name() && store == "" && rules.Exists(at) {
-		return healthHomes(c, at)
-	}
-	if c.Bool("online") {
-		return nil, usagef("--online asks the places named in %s, and the backlog in %s is a store on this machine", brand.RulesFile(), quote(at))
+		return healthHomes(c, &project.Config{Root: at})
 	}
 	b, err := adapter.Load(c.Context(), at)
 	if err != nil {
@@ -51,17 +61,23 @@ func healthLoad(c *Context, dir, store string) (*healthRead, error) {
 	return &healthRead{Backlog: *b}, nil
 }
 
+// healthNoEnd reports whether an item of a list is one that is not asked when it is done: an idea,
+// by its kind or by what the tool calls it.
+func healthNoEnd(t home.Told) bool {
+	return strings.EqualFold(t.Kind, "idea") || strings.EqualFold(t.Type, "idea")
+}
+
 // healthHomes reads the kinds that say when they are done: the tasks. What is kept for good, such
 // as a decision, is not untouched work. A place that cannot be read gets no score, because a
 // score of the rest would read as one of all.
-func healthHomes(c *Context, root string) (*healthRead, error) {
-	r, err := rules.Load(root)
+func healthHomes(c *Context, cfg *project.Config) (*healthRead, error) {
+	r, err := rulesFor(cfg)
 	if err != nil {
 		return nil, err
 	}
 	noEnd := func(t home.Told) bool {
 		for _, k := range r.Kinds {
-			if !k.NeedsDoneWhen() && (t.Kind == k.Name || t.Type != "" && strings.EqualFold(t.Type, k.Set["type"])) {
+			if !k.NeedsDoneWhen() && t.Kind == k.Name {
 				return true
 			}
 		}
@@ -84,10 +100,6 @@ func healthHomes(c *Context, root string) (*healthRead, error) {
 				return nil, e.Hint("%s says how to choose a place", brand.Cmd("init"))
 			}
 			return nil, e.Hint("%s", bring)
-		}
-		if (a.Program != nil || a.Network) && !c.Bool("online") {
-			return nil, api.Errorf(api.CodeConflict, "no score yet: a %s goes to a tracker (%s), which is read only when asked to", k.Name, goes).
-				Hint("%s asks it, over the network", brand.Cmd("health", "--online"))
 		}
 		h, err := c.app.homes(r)(k)
 		if err != nil {
@@ -133,10 +145,13 @@ func healthBrought(c *Context, name string) ([]home.Told, error) {
 		}
 		var t struct {
 			home.Told
-			Place home.Pointer `json:"place"`
+			Place   home.Pointer `json:"place"`
+			LookOn  listTime     `json:"look_on"`
+			Created listTime     `json:"created"`
+			Updated listTime     `json:"updated"`
 		}
 		if err := json.Unmarshal([]byte(line), &t); err != nil {
-			return nil, usagef("line %d is no item: %v", i+1, err).Hint("dates are written as 2026-12-24T00:00:00Z; the form is in %s", brand.Cmd("health", "--help"))
+			return nil, usagef("line %d is no item: %v", i+1, err).Hint("a date is written as 2026-12-24 or 2026-12-24T09:30:00Z; the form is in %s", brand.Cmd("health", "--help"))
 		}
 		if t.Place != "" {
 			t.Pointer = t.Place
@@ -148,9 +163,22 @@ func healthBrought(c *Context, name string) ([]home.Told, error) {
 			return nil, usagef("line %d has the place of an earlier line, %s", i+1, quote(string(t.Pointer)))
 		}
 		seen[t.Pointer] = true
+		t.Told.LookOn, t.Told.Created, t.Told.Updated = t.LookOn.Time, t.Created.Time, t.Updated.Time
 		out = append(out, t.Told)
 	}
 	return out, nil
+}
+
+// listTime is a time in a list that an agent brings. Trackers write a day alone where a person set
+// only that.
+type listTime struct{ time.Time }
+
+func (t *listTime) UnmarshalJSON(b []byte) error {
+	if day, err := time.Parse(`"`+time.DateOnly+`"`, string(b)); err == nil {
+		t.Time = day
+		return nil
+	}
+	return t.Time.UnmarshalJSON(b)
 }
 
 // listText reads a file that an agent wrote, or stdin.
@@ -170,7 +198,40 @@ func listText(c *Context, name, what, hint string) (string, error) {
 	if err != nil {
 		return "", usagef("%s cannot be read: %v", quote(name), err)
 	}
-	return strings.TrimPrefix(string(b), "\ufeff"), nil
+	text := strings.TrimPrefix(utf8Text(b), "\ufeff")
+	if !utf8.ValidString(text) {
+		// Set-Content of Windows PowerShell 5.1 writes the old code page of Windows, and a person
+		// would read "Gr\ufffdner".
+		at := 1
+		for _, line := range strings.Split(text, "\n") {
+			if !utf8.ValidString(line) {
+				break
+			}
+			at++
+		}
+		return "", usagef("%s is not UTF-8 text: line %d has letters in another encoding", quote(name), at).
+			Hint("write the file again as UTF-8; in PowerShell with -Encoding utf8, such as Set-Content -Encoding utf8 FILE")
+	}
+	return text, nil
+}
+
+// utf8Text reads UTF-16 too, by the mark at its start: that is what > writes in the PowerShell
+// that comes with Windows.
+func utf8Text(b []byte) string {
+	var order binary.ByteOrder
+	switch {
+	case bytes.HasPrefix(b, []byte{0xff, 0xfe}):
+		order = binary.LittleEndian
+	case bytes.HasPrefix(b, []byte{0xfe, 0xff}):
+		order = binary.BigEndian
+	default:
+		return string(b)
+	}
+	units := make([]uint16, len(b)/2)
+	for i := range units {
+		units[i] = order.Uint16(b[2*i:])
+	}
+	return string(utf16.Decode(units))
 }
 
 // listFileMost is the largest list that is read: about 40,000 items.

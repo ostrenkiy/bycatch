@@ -11,7 +11,6 @@ import (
 	"github.com/ostrenkiy/bycatch/internal/brand"
 	"github.com/ostrenkiy/bycatch/internal/loop"
 	"github.com/ostrenkiy/bycatch/internal/project"
-	"github.com/ostrenkiy/bycatch/internal/rules"
 )
 
 // belowShown is how many repositories below the session's directory a session-start names.
@@ -25,7 +24,7 @@ const belowAsked = 3
 // left out: nobody chose to work in it. asked holds a line for each that is on the inbox of a
 // server and waits for a person's yes. Without it a new machine in a cloud would just be silent.
 func hookBelow(c *Context, dir string) (found []*project.Config, asked []string) {
-	dirs, err := project.Below(c.Path(dir))
+	dirs, err := project.Below(c.Path(dir), computerIsSetUp(c))
 	if err != nil {
 		return nil, nil
 	}
@@ -38,11 +37,17 @@ func hookBelow(c *Context, dir string) (found []*project.Config, asked []string)
 		switch {
 		case err == nil && may:
 			found = append(found, cfg)
-		case refused(err) && rules.Exists(cfg.Root):
+		case refused(err) && hasRules(cfg):
 			asked = append(asked, "In "+belowName(cfg)+", below this directory: "+leftUnavailable(err, heldNotes(cfg)))
 		}
 	}
 	return found, asked
+}
+
+// computerIsSetUp reports whether repositories without files of ours have an inbox here.
+func computerIsSetUp(c *Context) bool {
+	dir, err := project.DataDir(c.Env, c.Dir)
+	return err == nil && project.ComputerIsSetUp(dir)
 }
 
 // belowName is how a repository below the session's directory is called in a text: by the
@@ -53,11 +58,6 @@ func belowName(cfg *project.Config) string { return cut(readPlain(filepath.Base(
 // where the session is, so it says where they do.
 func belowWhere(cfg *project.Config) string {
 	return fmt.Sprintf("Below this directory, in %s (%s commands run there):\n", belowName(cfg), brand.Name)
-}
-
-// belowWhereStop is belowWhere for the question at the end of a turn.
-func belowWhereStop(cfg *project.Config) string {
-	return fmt.Sprintf("In %s, below this directory (%s commands run there):\n", belowName(cfg), brand.Name)
 }
 
 // belowLeft is what a hook has on one of several repositories, for --json.
@@ -80,10 +80,10 @@ func hookSeveral(ctx context.Context, c *Context, below []*project.Config, event
 		var err error
 		if event == hookStop {
 			var res hookStopResult
-			if res, err = hookAsk(ctx, c, cfg, harness, in, false); err == nil {
+			if res, err = hookAsk(ctx, c, cfg, harness, in, belowName(cfg)); err == nil {
 				one.Stop = &res
 				if res.Asked {
-					reasons = append(reasons, belowWhereStop(cfg)+res.Reason)
+					reasons = append(reasons, res.Reason)
 				}
 			}
 		} else {
@@ -114,7 +114,7 @@ func hookSeveral(ctx context.Context, c *Context, below []*project.Config, event
 			Below []belowLeft `json:"below"`
 		}{all})
 	case event == hookStop && len(reasons) > 0:
-		if err := hookBlock(c, strings.Join(reasons, "\n\n")); err != nil {
+		if err := hookGoOn(c, harness, strings.Join(reasons, "\n")); err != nil {
 			return err
 		}
 	case event == hookStart && len(rows) > 0:

@@ -3,6 +3,7 @@ package cli
 import (
 	"errors"
 	"strings"
+	"time"
 
 	"github.com/spf13/pflag"
 
@@ -40,6 +41,8 @@ func init() {
 			f.String("dup-of", "", "")
 			f.StringArray("related", nil, "")
 			f.String("kind", "", "")
+			f.String("noticed", "", "")
+			f.String("session", "", "")
 		},
 		Run: runAdd,
 	})
@@ -64,8 +67,8 @@ A likely duplicate is listed instead of created (exit 4). Then rerun with:
   --related T        file it, linked to T (repeatable)
   --new              file it anyway
 
-Where the repository has {rules}, add notes a leftover instead:
-TITLE and --why are needed, --kind K names its kind, {cmd} sort sends it home.
+Where the repository has {rules}, add notes a leftover instead and
+{cmd} sort sends it home. Flags: --why --path --kind --noticed --session
 TITLE and every TEXT may be - to read it from stdin.
 example: {cmd} add "Fix flaky login test" --done-when "50 runs pass"
 `
@@ -81,6 +84,8 @@ such as a follow-up, a decision, a correction, an idea or a question.
   --done-when TEXT   for work: how to tell that it is done (repeatable)
   --path FILE:LINE   a file it is about, with or without a line (repeatable). A
                      file that TITLE or --why names is found without this
+  --noticed DAY      for what an old conversation mentioned: its day, such as
+                     2026-12-03. --session ID says which conversation
 
 Nothing else is needed now. {cmd} sort sends the item home, and says then
 what is still missing. TITLE and every TEXT may be - to read it from stdin.
@@ -107,6 +112,14 @@ func runAdd(c *Context) error {
 	if c.Has("kind") {
 		c.Fail(usagef("--kind says what a leftover is, and this repository is not on the loop: it has no %s", brand.RulesFile()).
 			Hint("leave --kind out to file a task; `%s` switches the repository to the loop", brand.Cmd("init", "--loop")))
+	}
+
+	for _, name := range []string{"noticed", "session"} {
+		if c.Has(name) {
+			c.Fail(usagef("--%s says where a leftover was noticed, and this repository is not on the loop: it has no %s", name, brand.RulesFile()).
+				Hint("write it in --why"))
+			break
+		}
 	}
 
 	a := c.Args()
@@ -210,18 +223,40 @@ func addLeftover(c *Context, l *loop.Loop) error {
 			break
 		}
 	}
+	at, session := addNoticed(c)
 	if err := c.Err(); err != nil {
 		return err
 	}
 	var hints []string
-	args.Origin, hints = addOrigin(c, l, args, named)
+	args.Origin, hints = addOrigin(c, l, args, named, !at.IsZero())
+	switch {
+	case at.IsZero():
+	case l.Rules.Origin == rules.OriginOff:
+		// The project keeps no such facts, and whoever names the day wants it kept.
+		args.Why = strings.TrimSpace(args.Why)
+		if args.Why != "" {
+			args.Why += "\nNoticed " + at.Format(time.DateOnly)
+			if session != "" {
+				args.Why += " in session " + session
+			}
+		}
+	default:
+		args.Origin.At, args.Origin.Session = at, session
+	}
 	e, err := l.Note(c.Context(), args)
 	var waits *inbox.WaitingError
 	var held *inbox.HeldError
 	if errors.As(err, &held) {
 		return addHeld(c, args, held)
 	}
-	if errors.As(err, &waits) {
+	if err == nil || errors.As(err, &waits) {
+		// The first note is what gives a repository without files of ours its inbox for good.
+		// Where that cannot be recorded the note is in all the same, and the next one tries again.
+		if cfg, e := c.Config(); e == nil && cfg.Derived {
+			_ = cfg.KeepInbox()
+		}
+	}
+	if waits != nil {
 		return addWaits(c, args, waits)
 	}
 	if err != nil {
@@ -243,9 +278,35 @@ func addLeftover(c *Context, l *loop.Loop) error {
 	return nil
 }
 
-// addOrigin finds out where the leftover is being noticed, as far as the rules want that kept.
+// addNoticed is the day and the conversation of a leftover that was noticed earlier than now. The
+// day is kept as its noon in UTC, so that it is the same day for every reader.
+func addNoticed(c *Context) (at time.Time, session string) {
+	day := strings.TrimSpace(c.Str("noticed"))
+	session = strings.TrimSpace(c.Str("session"))
+	if !c.Has("noticed") {
+		if c.Has("session") {
+			c.Fail(usagef("--session goes with --noticed: the conversation of a leftover that was noticed on an earlier day").
+				Hint("leave it out for what comes up now"))
+		}
+		return at, ""
+	}
+	at, err := time.Parse(time.DateOnly, day)
+	switch {
+	case err != nil:
+		c.Fail(usagef("--noticed is a day such as %s, got %s", c.Now().Format(time.DateOnly), quote(day)))
+	case at.After(c.Now().Add(24 * time.Hour)):
+		c.Fail(usagef("--noticed is a day in the past, got %s", day))
+	case strings.ContainsAny(session, "\r\n"):
+		c.Fail(usagef("--session is one id, on one line"))
+	}
+	return at.Add(12 * time.Hour), session
+}
+
+// addOrigin finds out where the leftover is being noticed, as far as the rules want that kept. Of
+// one that was noticed earlier it finds only the files: the branch and the words of now are not
+// where it comes from.
 // Nothing that goes wrong with it keeps the note from being taken: at most a hint says so.
-func addOrigin(c *Context, l *loop.Loop, args loop.NoteArgs, named []string) (buffer.Origin, []string) {
+func addOrigin(c *Context, l *loop.Loop, args loop.NoteArgs, named []string, earlier bool) (buffer.Origin, []string) {
 	if l.Rules.Origin == rules.OriginOff {
 		if len(named) > 0 {
 			return buffer.Origin{}, []string{`write origin = "facts" under [buffer] in ` + brand.RulesFile() + " to have files kept: until then --path is left out, and so it was here"}
@@ -254,9 +315,15 @@ func addOrigin(c *Context, l *loop.Loop, args loop.NoteArgs, named []string) (bu
 	}
 	m := origin.Moment{Root: l.Rules.Root, Dir: c.Dir, Named: named, Text: args.Title + "\n" + args.Why}
 	if l.Rules.Origin == rules.OriginLines {
-		m.Lines, m.Record = true, record.Find(c.Env, l.Who.Session)
+		m.Lines = true
+		if !earlier {
+			m.Record = record.Find(c.Env, l.Who.Session)
+		}
 	}
 	o, unknown := origin.Read(m)
+	if earlier {
+		o.Branch, o.Commit = "", ""
+	}
 	var hints []string
 	if len(unknown) > 0 {
 		for i, name := range unknown {

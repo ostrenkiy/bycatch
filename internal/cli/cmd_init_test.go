@@ -941,12 +941,29 @@ func TestInitRemoveSaysHowToComeBack(t *testing.T) {
 func TestInitHelpNamesTheHooks(t *testing.T) {
 	help := strings.Join(strings.Fields(expand(initHelp)), " ")
 	for _, want := range []string{
-		"Claude Code gets three: session start, stop (asks a session to sort its leftovers) and session end",
-		"Codex gets the same",
+		"four hooks, the same for both: session start, a file (shows the old note that fits), stop (asks to sort leftovers) and session end",
 		"--tracker", "--home KIND=HOME", "--tasks HOME", "--decisions",
 	} {
 		if !strings.Contains(help, want) {
 			t.Errorf("the help does not say %q:\n%s", want, expand(initHelp))
+		}
+	}
+	// The number is the one that a new repository gets.
+	x := newTestCLI(t)
+	x.Dir = t.TempDir()
+	if err := os.Mkdir(filepath.Join(x.Dir, ".git"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if r := x.run("init", "--tasks", "files"); r.Code != api.ExitOK {
+		t.Fatalf("init: exit %d\n%s", r.Code, r.Stderr)
+	}
+	for _, name := range []string{".claude/settings.json", ".codex/hooks.json"} {
+		text, err := os.ReadFile(filepath.Join(x.Dir, filepath.FromSlash(name)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if n := strings.Count(string(text), `"command": `); n != 4 {
+			t.Errorf("%s has %d hooks, and the help says four", name, n)
 		}
 	}
 }

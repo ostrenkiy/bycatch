@@ -6,6 +6,7 @@
 //	GET  /connect                   a program on a computer asks to be connected
 //	POST /connect                   the person's yes or no; a code goes back to that program
 //	POST /connect/key               the program trades the code for the key of the computer
+//	     /app, /app/token           an app such as Claude is let in (apps.go)
 //	POST /keys, /keys/{id}/remove   make a key for cloud sessions, take a key back
 //	POST /export, /delete           everything the account has
 //	POST /signout, /signout/all     this browser, or every one
@@ -37,7 +38,9 @@ import (
 
 	"github.com/ostrenkiy/bycatch/internal/account"
 	"github.com/ostrenkiy/bycatch/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/brand"
 	"github.com/ostrenkiy/bycatch/internal/clock"
+	"github.com/ostrenkiy/bycatch/internal/limit"
 )
 
 // Notes is what the account page has to do with the inboxes in a space.
@@ -76,6 +79,8 @@ const (
 	DidSignOut      = "signed out"
 	DidSignOutAll   = "signed out everywhere"
 	DidConnect      = "computer connected"
+	DidConnectApp   = "app connected"
+	DidEndCopied    = "app disconnected: its token was used twice"
 	DidMakeKey      = "key made"
 	DidRemoveKey    = "key taken back"
 	DidExport       = "exported"
@@ -107,6 +112,9 @@ type Options struct {
 	Log func(Event)
 
 	Clock clock.Clock // nil is the system's
+
+	// AppClient reads the documents of apps. nil is the usual client; tests put a made-up maker there.
+	AppClient *http.Client
 }
 
 // Site serves the pages. Its other methods say who sends a request.
@@ -114,7 +122,8 @@ type Site struct {
 	Options
 	origin  string
 	secure  bool
-	limits  *limiter
+	limits  *limit.Limiter
+	docs    appDocs
 	handler http.Handler
 }
 
@@ -141,9 +150,13 @@ func New(o Options) (*Site, error) {
 	if o.Log == nil {
 		o.Log = func(Event) {}
 	}
-	s := &Site{Options: o, origin: u.Scheme + "://" + u.Host, secure: u.Scheme == "https", limits: newLimiter(o.Clock)}
+	s := &Site{Options: o, origin: u.Scheme + "://" + u.Host, secure: u.Scheme == "https", limits: limit.New(o.Clock), docs: appDocs{seen: map[string]appDoc{}}}
 
 	mux := http.NewServeMux()
+	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		_, _ = io.WriteString(w, "ok\n")
+	})
 	mux.HandleFunc("GET /{$}", s.home)
 	mux.HandleFunc("GET /style.css", asset("text/css; charset=utf-8", styleCSS))
 	mux.HandleFunc("GET /icon.svg", asset("image/svg+xml", iconSVG))
@@ -152,6 +165,15 @@ func New(o Options) (*Site, error) {
 	mux.HandleFunc("GET /connect", s.connect)
 	mux.HandleFunc("POST /connect", s.person(s.connectAnswer))
 	mux.HandleFunc("POST /connect/key", s.connectKey)
+	mux.HandleFunc("GET /connect/key", func(w http.ResponseWriter, r *http.Request) {
+		// By this a program sees that people sign in here, before it sends anybody.
+		w.Header().Set("Allow", http.MethodPost)
+		writeJSON(w, http.StatusMethodNotAllowed, api.Response{Error: api.Errorf(api.CodeUsage, `send {"code":"…","verifier":"…"} with POST`)})
+	})
+	mux.HandleFunc("GET /.well-known/oauth-authorization-server", s.appServer)
+	mux.HandleFunc("GET /app", s.app)
+	mux.HandleFunc("POST /app", s.person(s.appAnswer))
+	mux.HandleFunc("POST /app/token", s.appToken)
 	mux.HandleFunc("POST /keys", s.person(s.makeKey))
 	mux.HandleFunc("POST /keys/{id}/remove", s.person(s.removeKey))
 	mux.HandleFunc("POST /export", s.person(s.export))
@@ -203,13 +225,13 @@ func loopback(host string) bool {
 }
 
 func (s *Site) log(r *http.Request, e Event) {
-	e.Time, e.From = s.Clock.Now(), rough(caller(r))
+	e.Time, e.From = s.Clock.Now(), limit.Rough(limit.Caller(r))
 	s.Log(e)
 }
 
 // allow counts one attempt from the address of a request.
-func (s *Site) allow(r *http.Request, l rule) bool {
-	if s.limits.hit(l, network(caller(r))) {
+func (s *Site) allow(r *http.Request, l limit.Rule) bool {
+	if s.limits.Hit(l, limit.Network(limit.Caller(r))) {
 		return true
 	}
 	s.log(r, Event{What: RefusedLimit})
@@ -217,8 +239,8 @@ func (s *Site) allow(r *http.Request, l rule) bool {
 }
 
 // allowAccount counts one for an account.
-func (s *Site) allowAccount(r *http.Request, l rule, acc string) bool {
-	if s.limits.hit(l, acc) {
+func (s *Site) allowAccount(r *http.Request, l limit.Rule, acc string) bool {
+	if s.limits.Hit(l, acc) {
 		return true
 	}
 	s.log(r, Event{What: RefusedLimit, Account: acc})
@@ -231,13 +253,15 @@ func (s *Site) allowAccount(r *http.Request, l rule, acc string) bool {
 // A key that works is never held up by the wrong ones that come from the same address, because
 // cloud sessions of many people share addresses.
 func (s *Site) Key(r *http.Request) (account.Key, error) {
-	scheme, token, _ := strings.Cut(strings.TrimSpace(r.Header.Get("Authorization")), " ")
-	token = strings.TrimSpace(token)
-	if !strings.EqualFold(scheme, "Bearer") || token == "" {
+	token := bearer(r)
+	if token == "" {
 		return account.Key{}, api.Errorf(api.CodeUnauthorized, "the request carries no key")
 	}
 	k, err := s.Accounts.Key(r.Context(), token)
 	if err == nil {
+		if !s.allowAccount(r, limitRequests, k.Space) {
+			return account.Key{}, api.Errorf(api.CodeUnavailable, "your programs asked this server too often").Hint("wait ten minutes")
+		}
 		return k, nil
 	}
 	if e := api.AsError(err); e.Code != api.CodeUnauthorized {
@@ -248,6 +272,28 @@ func (s *Site) Key(r *http.Request) (account.Key, error) {
 	}
 	s.log(r, Event{What: RefusedKey})
 	return account.Key{}, err
+}
+
+func bearer(r *http.Request) string {
+	scheme, token, _ := strings.Cut(strings.TrimSpace(r.Header.Get("Authorization")), " ")
+	if !strings.EqualFold(scheme, "Bearer") {
+		return ""
+	}
+	return strings.TrimSpace(token)
+}
+
+// EndKey takes back the key that a request carries, for a computer that disconnects itself. Who
+// has a key may always end it.
+func (s *Site) EndKey(r *http.Request) error {
+	k, err := s.Key(r)
+	if err != nil {
+		return err
+	}
+	if err := s.Accounts.RemoveKey(r.Context(), k.Account, k.ID); err != nil {
+		return err
+	}
+	s.log(r, Event{What: DidRemoveKey, Account: k.Account, Key: k.ID})
+	return nil
 }
 
 // Person returns the account of the person who is signed in in the browser that sends a request.
@@ -295,10 +341,10 @@ func (s *Site) person(next func(http.ResponseWriter, *http.Request, account.Acco
 	}
 }
 
-func (s *Site) tooMany(w http.ResponseWriter, l rule) {
-	w.Header().Set("Retry-After", strconv.Itoa(int(l.per/time.Second)))
+func (s *Site) tooMany(w http.ResponseWriter, l limit.Rule) {
+	w.Header().Set("Retry-After", strconv.Itoa(int(l.Per/time.Second)))
 	wait := "Wait ten minutes and try again."
-	if l.per >= time.Hour {
+	if l.Per >= time.Hour {
 		wait = "Wait an hour and try again."
 	}
 	s.say(w, http.StatusTooManyRequests, "Too many attempts", wait)
@@ -363,7 +409,7 @@ func (s *Site) accountPage(w http.ResponseWriter, r *http.Request, status int, a
 		s.fail(w, r, acc.ID, err)
 		return
 	}
-	d := accountData{Account: acc, Usage: usage, Wrong: wrong}
+	d := accountData{Account: acc, Usage: usage, Wrong: wrong, Login: brand.Cmd("login", strings.TrimPrefix(s.origin, "https://")), Connector: s.Connector()}
 	now := s.Clock.Now()
 	for _, k := range keys {
 		d.Keys = append(d.Keys, keyRow{Key: k, Since: day(k.Created), Last: ago(now, k.Used)})
@@ -375,7 +421,19 @@ func (s *Site) accountPage(w http.ResponseWriter, r *http.Request, status int, a
 type flow struct {
 	State    string
 	Verifier string
-	Connect  string // the query of the /connect page to go on to, or empty
+	Then     string // the query of what was asked before, a computer or an app (onward), or empty
+}
+
+// onward is the page that somebody who signed in goes on to. The query is read anew each time, so
+// it leads to one of these pages and nowhere else.
+func onward(v url.Values) (path, query string) {
+	if c, ok := readConnect(v); ok {
+		return "/connect", c.query()
+	}
+	if a, ok := readApp(v); ok {
+		return "/app", a.query()
+	}
+	return "/", ""
 }
 
 func random() string {
@@ -397,9 +455,7 @@ func (s *Site) signIn(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	f := flow{State: random(), Verifier: random()}
-	if c, ok := readConnect(r.URL.Query()); ok {
-		f.Connect = c.query()
-	}
+	_, f.Then = onward(r.URL.Query())
 	data, _ := json.Marshal(f)
 	s.setCookie(w, "signin", base64.RawURLEncoding.EncodeToString(data), 10*time.Minute)
 	http.Redirect(w, r, s.GitHub.start(f.State, challenge(f.Verifier), s.back()), http.StatusSeeOther)
@@ -448,11 +504,10 @@ func (s *Site) callback(w http.ResponseWriter, r *http.Request) {
 	}
 	s.log(r, Event{What: DidSignIn, Account: acc.ID})
 	s.setCookie(w, "browser", browser, account.BrowserLasts)
-	to := "/"
-	if v, err := url.ParseQuery(f.Connect); err == nil {
-		if c, ok := readConnect(v); ok {
-			to = "/connect?" + c.query()
-		}
+	then, _ := url.ParseQuery(f.Then) // what cannot be read leads to the account
+	to, query := onward(then)
+	if query != "" {
+		to += "?" + query
 	}
 	http.Redirect(w, r, to, http.StatusSeeOther)
 }
@@ -534,7 +589,7 @@ func (s *Site) connectAnswer(w http.ResponseWriter, r *http.Request, acc account
 // connectKey answers a program and not a browser, so it speaks JSON, in the envelope of the
 // server's other operations.
 func (s *Site) connectKey(w http.ResponseWriter, r *http.Request) {
-	if s.limits.full(limitWrongCode, network(caller(r))) {
+	if s.limits.Full(limitWrongCode, limit.Network(limit.Caller(r))) {
 		s.log(r, Event{What: RefusedLimit})
 		writeJSON(w, http.StatusTooManyRequests, api.Response{Error: api.Errorf(api.CodeUnavailable, "too many wrong codes came from this address").Hint("wait ten minutes")})
 		return
@@ -551,7 +606,7 @@ func (s *Site) connectKey(w http.ResponseWriter, r *http.Request) {
 		switch e.Code {
 		case api.CodeUnauthorized:
 			status = http.StatusUnauthorized
-			s.limits.hit(limitWrongCode, network(caller(r)))
+			s.limits.Hit(limitWrongCode, limit.Network(limit.Caller(r)))
 			s.log(r, Event{What: RefusedCode})
 		case api.CodeUnavailable:
 			status = http.StatusServiceUnavailable
@@ -564,7 +619,7 @@ func (s *Site) connectKey(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.log(r, Event{What: DidConnect, Account: k.Account, Key: k.ID})
-	result, _ := json.Marshal(map[string]string{"key": key, "name": k.Name})
+	result, _ := json.Marshal(map[string]string{"key": key, "name": k.Name, "server": s.API})
 	writeJSON(w, http.StatusOK, api.Response{Result: result})
 }
 
@@ -641,6 +696,8 @@ func (s *Site) export(w http.ResponseWriter, r *http.Request, acc account.Accoun
 		s.fail(w, r, acc.ID, err)
 		return
 	}
+	// A slow line may take longer than a page may.
+	_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(15 * time.Minute))
 	w.Header().Set("Content-Type", "application/zip")
 	w.Header().Set("Content-Disposition", `attachment; filename="`+exportName+`"`)
 	z := zip.NewWriter(w)

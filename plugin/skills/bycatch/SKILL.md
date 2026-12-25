@@ -1,6 +1,6 @@
 ---
 name: bycatch
-description: Explains how this repository keeps what a session leaves behind from piling up. A leftover (a follow-up, a decision, a correction, an idea, a question for a person) is noted with the bycatch command and sorted before the session stops. Use when something worth keeping turns up that has no home yet, when asked at the end of a turn to sort leftovers, when the session brief lists unsorted items, or when deciding what kind of item something is, even if nobody has mentioned leftovers. Also use when asked to groom, tidy or clean up a backlog, a document, a topic or everything a project keeps, or when a person asks what waits for them or what to do next. Not for the step list of the task in hand, which stays in the session's own to-do tool.
+description: Explains how this repository keeps what a session leaves behind from piling up. A leftover (a follow-up, a decision, a correction, an idea, a question for a person) is noted with the bycatch command and sorted before the session stops. Use when something worth keeping turns up that has no home yet, when asked at the end of a turn to sort leftovers, when the session brief lists unsorted items, or when deciding what kind of item something is, even if nobody has mentioned leftovers. Also use when asked to groom, tidy or clean up a backlog, a document, a topic or everything a project keeps, or when a person asks what waits, what to do next, what was caught this week, for a look back at old sessions, to do notes tonight, or to choose or test where notes go. When asked whether Bycatch works, run `bycatch check` and answer with its first line. Not for the step list of the task in hand, which stays in the session's own to-do tool.
 ---
 
 # Bycatch: note a leftover, sort it before stopping
@@ -18,19 +18,19 @@ matters. The steps of the task in hand stay in the session's own to-do tool.
 
 ## Sort before stopping
 
-The harness asks once, at the end of a turn, what to do with its notes (`bycatch sort`):
-- `bycatch sort ID --done` when doing it took less than writing it up.
+The harness asks once (`bycatch prime --mine`; in full: `bycatch sort --show ID ID`):
+- `bycatch sort --done ID` when doing it took less than writing it up.
 - `bycatch sort ID --send --kind KIND --owner NAME` if somebody would act or decide
   differently because of it. The owner is the person who answers for it. First search the
-  project's tools for what it is for, under two or three names: `bycatch sort ID` finds
+  project's tools for what it is for, under 2 or 3 names: `bycatch sort --show ID` finds
   similar words only. Add to what fits, or tie: `bycatch sort ID --send --part-of PLACE`.
 - `bycatch sort ID --under PLACE` if it could only help somebody who works on exactly
   this, and in doubt. It becomes one line under the larger item: an address or a document.
-- `bycatch sort ID --drop` if its reader meets it elsewhere, or it was only a status.
+- `bycatch sort --drop ID` if its reader meets it elsewhere, or it was only a status.
 
 Say in your reply what you dropped (`bycatch sort --dropped`). What a person decided or
 asked for, only they lower or drop. Do what an answer asks for. `bycatch sort ID --send`
-says what to put in an entry you make, `bycatch sort ID --placed PATH --owner NAME` where.
+says how to make or add to an entry, `bycatch sort ID --placed PATH --owner NAME` where.
 An item holds what its reader needs to act, and it and its change name each other. In a
 message to a person, name it by number and title: nobody knows the numbers by heart.
 
@@ -40,11 +40,11 @@ The kind decides the home, by `.bycatch.rules.toml`, so choose by what the item 
 - task: work someone should do, with `bycatch sort ID --send --done-when TEXT`.
 - decision: a choice that was made, with its reason. idea: nobody committed to it yet.
 - fact: what the code does not say. In files, `bycatch sort ID --send --to DOC` names it.
-- question: only a person can settle it. It waits in the buffer; put it to them. Only
-  their word takes it out: `bycatch sort ID --answer TEXT --owner NAME`. The session that
-  noted it can correct its kind until the end of a turn lists it, for ten minutes at
-  most: `bycatch sort ID --kind KIND`.
+- question: one this chat does not wait for. It waits in the buffer; put it to them. Only
+  their word takes it out: `bycatch sort ID --answer TEXT --owner NAME`. Its session can
+  fix the kind until a turn lists it, 10 minutes at most: `bycatch sort ID --kind KIND`.
 - rule: for every session. procedure: a recurring job. plan: the shape of one change.
 
 A problem, a lesson or a report is not a kind: `bycatch` says what it becomes.
-`bycatch groom` says how to groom, `bycatch prime --overview` what comes now.
+`bycatch groom`: grooming. `bycatch prime --overview`: what waits; `--caught`: the week.
+Homes: `bycatch homes`. Only if asked: `bycatch lookback` at old work, `bycatch night`.
