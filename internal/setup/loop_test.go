@@ -378,7 +378,7 @@ func TestInstall(t *testing.T) {
 	if s := readFile(t, dir, claudeSettingsPath); strings.Contains(s, "commandWindows") {
 		t.Error("a line for Windows stands where it does not belong")
 	}
-	if next := strings.Join(res.Next, "\n"); !strings.Contains(next, "review the four hooks with /hooks") {
+	if next := strings.Join(res.Next, "\n"); !strings.Contains(next, "its four hooks. "+CodexTrust) {
 		t.Errorf("the person is not told of the four hooks:\n%s", next)
 	}
 	// Of `sort` only the forms that send nothing are pre-allowed, in the settings file and in the

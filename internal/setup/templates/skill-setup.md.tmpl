@@ -25,8 +25,8 @@ description: Sets {{.Title}} up on this computer, so that what sessions leave be
 {{end}}3. If they named a home, try it at once in a repository: `{{.Name}} homes --test` says how.
 4. Tell them in three lines at most: it works in every Git repository from the next session on, tasks
    and ideas wait for their yes before they leave the computer, and `{{.Name}} setup --remove` takes
-   everything out. If a home was tried, say whether it works and which site it reached.{{if .Codex}} If Codex says that hooks need review,
-   they choose "Trust all"; before that none runs.{{end}}
+   everything out. If a home was tried, say whether it works and which site it reached.{{if .Codex}} Codex runs no hook of
+   {{.Title}} before they trust it: in the Codex app under Settings, Hooks, "Trust all"; in a terminal Codex asks when it starts.{{end}}
 
 A repository that has a file `{{.RulesFile}}` keeps its own homes. If the person wants homes for one
 repository alone, `{{.Name}} setup --here --tasks HOME` in it keeps them on this computer, and
