@@ -1,24 +1,26 @@
 <!DOCTYPE html><meta charset=utf-8><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;800&family=JetBrains+Mono:wght@500&display=swap"><style>body{margin:0;background:#000}</style><canvas id=c width=1280 height=400></canvas><script src="../../site/net.js"></script><script>
-// The header of the README, joined into a loop by film.js: the net catches, what it caught joins the list, the list
-// gets long and the net hangs heavy, a person says yes, and what nobody needs drops out.
+// The header of the README, joined into a loop by film.js. The net catches a lot. What matters joins the list, and what
+// nobody would miss falls through. The list gets long and the net hangs heavy, a person says yes, and the net rises.
 const W=1280,H=400,g=c.getContext('2d',{alpha:false}),I=Net.ink;let T=0;
 const net=new Net(W,H+120,56,{swell:1.1,offY:-60}),back=new Net(W,H,36,{cord:.09,swell:1.6});
 const at=([x,y])=>net.mesh(x,y),ease=x=>{x=Math.max(0,Math.min(1,x));return x*x*(3-2*x)};
-const stays=[[820,300],[1130,130],[1240,290]],caught=[[985,150,.9],[1185,215,2.1],[860,190,3.2]];
+const stays=[[820,300],[1130,130],[1240,290]],caught=[[985,150,.3,1],[1130,20,.6],[860,75,.9],[1185,215,1.2,1],[1075,185,1.5],[935,265,1.8],[860,190,2.1,1],[1185,75,2.4],[1020,40,2.7],[1240,185,3]];
+// The fourth number says that it matters.
 const old=[[960,20],[1075,75],[1020,215],[1075,275],[1240,60],[1130,240],[790,215],[1185,20],[905,75],[960,275],[1240,165],[1020,75],[905,270],[850,20]];
 const keep=5,list=stays.map(p=>net.hold(at(p),{listed:1,weight:.35})),notes=[],late=[];
 for(let i=0;i<600;i++){net.step(1/240);back.step(1/240)}
 function to(t){while(T<t-1e-6){T+=1/240;
-  caught.forEach((p,i)=>{if(!notes[i]&&T>p[2]){const[x,y]=net.middle(at(p));notes[i]=net.drop(at(p),{wob:i,weight:1.2},[x-90,-40],300)}const n=notes[i];if(n){n.listed=ease((T-4.9-i*.18)/.7);n.weight=1.2-.85*n.listed}});
-  old.forEach((p,i)=>{if(!late[i]&&T>5.7+i*.11)late[i]=net.hold(at(p),{listed:1,grow:0,weight:.42});const o=late[i];if(!o)return;
+  caught.forEach((p,i)=>{if(!notes[i]&&T>p[2]){const[x,y]=net.middle(at(p));notes[i]=net.drop(at(p),{wob:i,weight:.9},[x-90,-40],300)}const n=notes[i];if(!n)return;if(p[3]){n.listed=ease((T-5-i*.05)/.7);n.weight=.9-.55*n.listed}
+    else if(!n.gone&&T>5.8+i*.11){n.gone=1;net.release(n,[net.middle(n.at)[0]+14,H+150],0)}});
+  old.forEach((p,i)=>{if(!late[i]&&T>7.5+i*.09)late[i]=net.hold(at(p),{listed:1,grow:0,weight:.42});const o=late[i];if(!o)return;
     // What is proposed opens up; the last one gets a no, closes again and stays.
-    o.asks=ease((T-8-i*.05)/.3)*(i===keep?1-ease((T-10)/.4):1)||0;if(i!==keep&&!o.gone&&T>9.9+i*.11){o.gone=1;net.release(o,[net.middle(o.at)[0]+14,H+150],0)}});
+    o.asks=ease((T-9.5-i*.04)/.3)*(i===keep?1-ease((T-11.2)/.4):1)||0;if(i!==keep&&!o.gone&&T>11.1+i*.1){o.gone=1;net.release(o,[net.middle(o.at)[0]+14,H+150],0)}});
   net.step(1/240);back.step(1/240)}
   g.fillStyle=I.sea;g.fillRect(0,0,W,H);back.draw(g,{color:I.weed,shade:0,cords:.5});net.draw(g);
   const m=g.createLinearGradient(W*.4,0,W*.62,0);m.addColorStop(0,I.sea);m.addColorStop(.55,'rgba(11,59,60,.7)');m.addColorStop(1,'rgba(11,59,60,0)');g.fillStyle=m;g.fillRect(0,0,W,H);
   g.save();g.translate(64,92);g.scale(1.75,1.75);g.beginPath();g.rect(0,0,64,64);g.clip();g.fillStyle=I.buoy;g.fill(new Path2D('M32 16 48 32 32 48 16 32Z'));g.strokeStyle=I.foam;g.lineWidth=6;g.stroke(new Path2D('M0 48 48 0M16 64 64 16M16 0 64 48M0 16 48 64'));g.restore();
-  g.fillStyle=I.foam;g.font="800 94px \'Schibsted Grotesk\'";g.letterSpacing='-4px';g.fillText('bycatch',203,174);g.letterSpacing='0px';g.font="400 25px \'Schibsted Grotesk\'";g.fillText('Catches what your coding agent notices.',64,272);g.fillText('Helps keep your backlog clean.',64,308);
+  g.fillStyle=I.foam;g.font="800 94px \'Schibsted Grotesk\'";g.letterSpacing='-4px';g.fillText('bycatch',203,174);g.letterSpacing='0px';g.font="400 25px \'Schibsted Grotesk\'";['Your coding agent notices a lot.','Bycatch keeps what matters,','and your backlog clean.'].forEach((t,i)=>g.fillText(t,64,258+i*35));
   // The person's word, without which nothing goes.
-  const y=ease((T-9.2)/.25)*(1-ease((T-11.9)/.4));if(y){g.save();g.globalAlpha=y;g.translate(0,(1-y)*8);g.fillStyle=I.foam;g.beginPath();g.roundRect(1026,28,222,54,[27,27,6,27]);g.fill();g.fillStyle=I.sea;g.font="800 24px 'Schibsted Grotesk'";g.textAlign='center';g.fillText('Yes to all but 3',1137,63);g.restore()}}
+  const y=ease((T-10.5)/.25)*(1-ease((T-13)/.4));if(y){g.save();g.globalAlpha=y;g.translate(0,(1-y)*8);g.fillStyle=I.foam;g.beginPath();g.roundRect(1026,28,222,54,[27,27,6,27]);g.fill();g.fillStyle=I.sea;g.font="800 24px 'Schibsted Grotesk'";g.textAlign='center';g.fillText('Yes to all but 3',1137,63);g.restore()}}
 window.ready=Promise.all(["800 50px \'Schibsted Grotesk\'","400 25px \'Schibsted Grotesk\'"].map(f=>document.fonts.load(f)))
 </script>
