@@ -1073,7 +1073,7 @@ The table is for a repository that is not on the loop; section 11 says what diff
 the backlog without a prompt on every call, and they are as narrow as that purpose:
 
 - Commands: `prime`, `add`, `claim`, `show`, `note`, `update`, `done`, `reopen`, `cancel`,
-  `ask`, `answer`, `ready`, `groom`, `query`. Not `init` (rewrites project configuration),
+  `ask`, `answer`, `ready`, `groom`, `homes`, `query`. Not `init` (rewrites project configuration),
   `serve` (opens a port), `digest` (`--push` sends data off the machine), `export` or
   `sort` (`--send` can put an item on GitHub): those are a person's actions and keep
   prompting, unless a person allows one in settings of their own.

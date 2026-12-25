@@ -456,6 +456,9 @@ func setupNext(c *Context, place setup.Computer, res setupResult, choices []rule
 			break
 		}
 	}
+	if slices.ContainsFunc(choices, func(choice rules.Choice) bool { return choice.Home == rules.HomeAgent }) {
+		next = append(next, "In a project, say to your agent: \"Test my "+brand.Title+" homes.\" It shows whether notes arrive.")
+	}
 	if slices.Contains(res.Undecided, rules.Topics[0].Kinds[0]) && !setupPerson(c) {
 		next = append(next, "Ask the person where tasks and ideas go, then: "+brand.Cmd("setup", "--tasks", "HOME")+". Or leave it open until the first one comes up.")
 	}

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -46,7 +47,7 @@ Shows where tasks, ideas, decisions and facts go once they are sorted, what
 would suit those without a home, and which homes are known to work.
 
   --with TOOL      a tool that your agent reaches with a connector of its own
-                   account, by name. {name} sees only what the project's files say
+                   account, by name: {name} sees only the files of the project
   --test           try each home with a test note: write it, read it back, take
                    it out. {name} does it for files. For every other tool it
                    tells your agent how, because only the agent reaches it
@@ -178,6 +179,14 @@ func (h *homesRun) key(k rules.Kind) proofKey {
 	return key
 }
 
+// name is what a person calls the project: the name of a derived one ends in a digest.
+func (h *homesRun) name() string {
+	if h.cfg.Derived {
+		return flat(filepath.Base(h.cfg.Root))
+	}
+	return h.cfg.Project
+}
+
 func (h *homesRun) agent() bool { return h.cfg.Meta.Kind != api.KindPerson }
 
 type homesResult struct {
@@ -233,7 +242,7 @@ func (h *homesRun) show() error {
 
 func (h *homesRun) text(res homesResult, open bool) string {
 	var b strings.Builder
-	b.WriteString("Where the notes of " + h.cfg.Project + " go\n")
+	b.WriteString("Where the notes of " + h.name() + " go\n")
 	var t table
 	for _, s := range res.Homes {
 		switch {
@@ -255,13 +264,12 @@ func (h *homesRun) text(res homesResult, open bool) string {
 			found = []string{"nothing that says where things go"}
 		}
 		b.WriteString("\nFound: " + strings.Join(found, ", ") + "\n")
-		var t table
+		b.WriteString("Suggested\n")
 		for _, a := range joinAdvice(res.Advice) {
-			t.add(a.Kind, a.Home, a.Why)
+			b.WriteString("  " + a.Kind + ": " + flat(a.Home) + "\n      " + a.Why + "\n")
 		}
-		b.WriteString("Suggested\n" + loopIndent(t.String(), "  "))
 		if len(res.Untried) > 0 {
-			b.WriteString("Not suggested, because no note of ours has reached it yet: " + strings.Join(res.Untried, ", ") + ". It can be chosen; the test shows whether it works.\n")
+			b.WriteString("Not suggested, because nobody has tried it with " + brand.Title + " yet: " + strings.Join(res.Untried, ", ") + "\n  It can be chosen all the same, and the test shows whether it works.\n")
 		}
 		b.WriteString("\n")
 		if h.agent() {
@@ -270,7 +278,8 @@ func (h *homesRun) text(res homesResult, open bool) string {
 					"project's files: " + brand.Cmd("homes", "--with", "TOOL") + " adds each to the suggestion.\n")
 			}
 			b.WriteString("Then ask the person in one short message: what you found, and for each kind the home you\n" +
-				"suggest and why. They answer in their own words, such as \"yes, but ideas to another tool\".\n")
+				"suggest and why. They answer in their own words, such as \"yes, but ideas to another tool\".\n" +
+				"Name the place inside a tool as well, as in \"" + homes.Example + "\".\n")
 		}
 		b.WriteString("All as suggested:  " + res.Accept + "\n")
 	}
