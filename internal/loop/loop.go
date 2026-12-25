@@ -248,6 +248,10 @@ type Result struct {
 	// empty but there for work in a file of the repository.
 	Link *home.Link `json:"link,omitempty"`
 
+	// Unread says that nothing was recorded yet: the agent came with an address before it had
+	// read what the entry has to say, which Handoff now tells it.
+	Unread bool `json:"unread,omitempty"`
+
 	// Check is what the entry has to say and the agent was not told before it made it: the
 	// owner and the done-when, where they were first given with the address.
 	Check []string `json:"check,omitempty"`
@@ -685,6 +689,17 @@ func (l *Loop) Placed(ctx context.Context, id int64, where string, a SendArgs) (
 	}
 	if parts := home.Missing(l.item(it, k, a.Date)); len(parts) > 0 {
 		return Result{}, missing(it, parts, "--placed PATH")
+	}
+	if l.toRead(k, where) {
+		unread, err := l.unread(ctx, id)
+		if err != nil {
+			return Result{}, err
+		}
+		if unread {
+			res := l.handoff(it, k, partOf, a.Date)
+			res.Unread = true
+			return res, nil
+		}
 	}
 	if err := l.placedFile(it, where); err != nil {
 		return Result{}, err

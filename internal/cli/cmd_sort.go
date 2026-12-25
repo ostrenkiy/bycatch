@@ -305,6 +305,9 @@ func sortResultText(res loop.Result, answered, kindOnly, undone bool) string {
 	case res.Undecided != nil:
 		return it.Ref + " stays in the buffer: nobody has chosen yet where " + res.Undecided.Words + " go\n" +
 			loopAsk(*res.Undecided) + "Then send it: " + res.Undecided.Then + "\n"
+	case res.Unread:
+		return it.Ref + " is not recorded yet, because this session has not read what its entry has to say. Compare the entry with this, correct it, and record it again.\n" +
+			sortHandoffText(it, *res.Handoff)
 	case res.Handoff != nil:
 		return sortHandoffText(it, *res.Handoff)
 	case answered:
@@ -495,7 +498,7 @@ func sortUnseen(s *loop.Similar) []string {
 	}
 	var out []string
 	for _, place := range s.Unseen {
-		out = append(out, "not looked through, so search it yourself: "+readPlain(place)+"\n")
+		out = append(out, "not looked through, so search it yourself, and only there, because the same work in another project is no match: "+readPlain(place)+"\n")
 	}
 	return append(out, "Only titles were compared. Search the homes for what it is for, under two or three names.\n")
 }
@@ -674,14 +677,14 @@ func sortListText(l *loop.Loop, s loop.State) string {
 		b.WriteString("\n")
 	}
 	if len(s.ByAgent) > 0 {
-		b.WriteString("  before you make it or add to one that is there: " + brand.Cmd("sort", "ID", "--send", "--owner", "NAME") + ", for work with --done-when TEXT, prints all that it has to contain. An item that you skip this for needs the same two with --placed\n")
+		b.WriteString("  before you make it or add to one that is there: " + brand.Cmd("sort", "ID", "--send", "--owner", "NAME") + ", for work with --done-when TEXT, prints all that it has to contain. --placed records nothing for an item that skipped this\n")
 	}
 	b.WriteString(brand.Cmd("sort", "ID", "ID") + " shows as many as you name in full\n")
 	ways := []string{brand.Cmd("sort", "ID", "--done") + " records it as done", "--drop drops it", "--send --owner NAME sends it home"}
 	if l.Rules.Details == rules.DetailsQuiet {
 		ways = append(ways, "--under PLACE makes it a line under a larger item")
 	}
-	b.WriteString(facts(append(ways, "--placed PATH --owner NAME, for work with --done-when TEXT, records where you put it")...) + "\n")
+	b.WriteString(facts(append(ways, "--placed ADDRESS --owner NAME, for work with --done-when TEXT, records where you put it: a path or a web address, and no number such as ABC-12")...) + "\n")
 	return b.String()
 }
 

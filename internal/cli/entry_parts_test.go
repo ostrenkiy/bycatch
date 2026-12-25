@@ -24,7 +24,7 @@ func TestTheAgentHearsFirstWhatAnEntryContains(t *testing.T) {
 	list := sortOK(t, x, "sort")
 	for _, want := range []string{
 		"you make the entry yourself for task, in: Plankton, board Web, with the label night\n",
-		"  before you make it or add to one that is there: " + brand.Cmd("sort", "ID", "--send", "--owner", "NAME") + ", for work with --done-when TEXT, prints all that it has to contain. An item that you skip this for needs the same two with --placed\n",
+		"  before you make it or add to one that is there: " + brand.Cmd("sort", "ID", "--send", "--owner", "NAME") + ", for work with --done-when TEXT, prints all that it has to contain. --placed records nothing for an item that skipped this\n",
 	} {
 		if !strings.Contains(list, want) {
 			t.Errorf("the list lacks %q:\n%s", want, list)
@@ -51,8 +51,11 @@ func TestTheAgentHearsFirstWhatAnEntryContains(t *testing.T) {
 
 	sortOK(t, x, "add", "Tune the cache", "--why", "It is slow.", "--kind", "task")
 	out = sortOK(t, x, "sort", "B-2", "--placed", "https://plankton.test/2", "--owner", "ana", "--done-when", "p95 under 200 ms")
-	if want := "  if you made that entry, it has to say this itself, and Bycatch does not add it:\n    owner: ana\n    done when: p95 under 200 ms\n"; !strings.Contains(out, want) {
-		t.Errorf("placed without the send lacks %q:\n%s", want, out)
+	if !strings.HasPrefix(out, "B-2 is not recorded yet") || !strings.Contains(out, "  done when  p95 under 200 ms\n") {
+		t.Errorf("placed without the send:\n%s", out)
+	}
+	if out := sortOK(t, x, "sort", "B-2", "--placed", "https://plankton.test/2"); !strings.HasPrefix(out, "+ B-2 placed in https://plankton.test/2\n") {
+		t.Errorf("placed after that:\n%s", out)
 	}
 }
 

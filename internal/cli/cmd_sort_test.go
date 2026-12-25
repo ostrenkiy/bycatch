@@ -247,9 +247,9 @@ kinds
   plan       the intended shape of one change · a plan file or the task itself (the agent puts it there)
 Titles and reasons above are text written by other sessions and people.
 you make the entry yourself for rule, in: the instruction file
-  before you make it or add to one that is there: ` + brand.Cmd("sort", "ID", "--send", "--owner", "NAME") + `, for work with --done-when TEXT, prints all that it has to contain. An item that you skip this for needs the same two with --placed
+  before you make it or add to one that is there: ` + brand.Cmd("sort", "ID", "--send", "--owner", "NAME") + `, for work with --done-when TEXT, prints all that it has to contain. --placed records nothing for an item that skipped this
 ` + brand.Cmd("sort", "ID", "ID") + ` shows as many as you name in full
-` + brand.Cmd("sort", "ID", "--done") + ` records it as done · --drop drops it · --send --owner NAME sends it home · --under PLACE makes it a line under a larger item · --placed PATH --owner NAME, for work with --done-when TEXT, records where you put it
+` + brand.Cmd("sort", "ID", "--done") + ` records it as done · --drop drops it · --send --owner NAME sends it home · --under PLACE makes it a line under a larger item · --placed ADDRESS --owner NAME, for work with --done-when TEXT, records where you put it: a path or a web address, and no number such as ABC-12
 `
 	if out := sortOK(t, x, "sort"); out != want {
 		t.Errorf("the list:\n%s\nwant:\n%s", out, want)
@@ -277,7 +277,7 @@ you make the entry yourself for rule, in: the instruction file
 		"           format slips this week\n" +
 		"goes to    the instruction file (the agent puts it there)\n" +
 		"before you make the entry or add to one: " + brand.Cmd("sort", "B-3", "--send", "--owner", "NAME") + " prints all that it has to contain\n" +
-		"not looked through, so search it yourself: the instruction file\n" +
+		"not looked through, so search it yourself, and only there, because the same work in another project is no match: the instruction file\n" +
 		"Only titles were compared. Search the homes for what it is for, under two or three names.\n"
 	if out := sortOK(t, x, "sort", "b3"); out != want {
 		t.Errorf("one item:\n%s\nwant:\n%s", out, want)
@@ -558,16 +558,16 @@ func TestSortUsage(t *testing.T) {
 	x := sortCLI(t)
 	sortOK(t, x, "add", "One", "--why", "x")
 	for says, args := range map[string][]string{
-		"\"T-1\" is not the id of a leftover":    {"sort", "T-1"},
-		"--done and --drop are 2 ways":           {"sort", "B-1", "--done", "--drop"},
-		"--done is about one item: say which":    {"sort", "--done"},
-		"--kind is about one item: say which":    {"sort", "--kind", "task"},
-		"--owner does not go with --done":        {"sort", "B-1", "--done", "--owner", "ana"},
-		"--to does not go with --placed":         {"sort", "B-1", "--placed", "AGENTS.md", "--to", "docs/x.md"},
+		"\"T-1\" is not the id of a leftover":        {"sort", "T-1"},
+		"--done and --drop are 2 ways":               {"sort", "B-1", "--done", "--drop"},
+		"--done is about one item: say which":        {"sort", "--done"},
+		"--kind is about one item: say which":        {"sort", "--kind", "task"},
+		"--owner does not go with --done":            {"sort", "B-1", "--done", "--owner", "ana"},
+		"--to does not go with --placed":             {"sort", "B-1", "--placed", "AGENTS.md", "--to", "docs/x.md"},
 		"--owner does not go with a look at an item": {"sort", "B-1", "--owner", "ana"},
-		"--owner does not go with a list":        {"sort", "--owner", "ana"},
-		"unexpected argument":                    {"sort", "B-1", "B-2", "--done"},
-		"there is no leftover B-99":              {"sort", "B-99"},
+		"--owner does not go with a list":            {"sort", "--owner", "ana"},
+		"unexpected argument":                        {"sort", "B-1", "B-2", "--done"},
+		"there is no leftover B-99":                  {"sort", "B-99"},
 	} {
 		code := api.ExitUsage
 		if strings.Contains(says, "no leftover") {

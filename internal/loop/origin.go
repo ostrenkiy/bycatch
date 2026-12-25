@@ -24,14 +24,14 @@ const (
 //
 //	Noticed 2026-12-25 on branch `fix/login` (1a2b3c4), in `internal/login/form.go:42`
 //
-// It is empty where nothing but the day is known. The lines from around the item are never in it:
+// It is empty where nothing is known but the day of the note itself. The lines from around the item are never in it:
 // a home can have other readers than the inbox.
 func Noticed(it buffer.Item) string {
 	where := Where(it.Origin, func(s string) string { return "`" + strings.ReplaceAll(s, "`", "'") + "`" })
-	if where == "" {
+	if where == "" && it.Origin.At.IsZero() {
 		return ""
 	}
-	return "Noticed " + noticedAt(it).UTC().Format(time.DateOnly) + " " + where
+	return strings.TrimSpace("Noticed " + noticedAt(it).UTC().Format(time.DateOnly) + " " + where)
 }
 
 func noticedAt(it buffer.Item) time.Time {

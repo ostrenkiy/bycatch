@@ -2,6 +2,7 @@ package loop
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"time"
 
@@ -182,6 +183,38 @@ func (l *Loop) byAgent(items []Entry) []Reach {
 		out[i].Kinds = append(out[i].Kinds, k.Name)
 	}
 	return out
+}
+
+// toRead reports whether an agent has to have read what an entry says before its address is
+// recorded: in a tool that it fills itself, and not in a file of the repository, where an entry
+// has a form of its own. A person knows what they wrote.
+func (l *Loop) toRead(k rules.Kind, where string) bool {
+	if l.person() || k.Home != rules.HomeAgent || rules.TopicOf(k.Name).Flag == "" {
+		return false
+	}
+	_, file := l.repositoryFile(where)
+	return !file || shortNumber.MatchString(where)
+}
+
+// unread reports whether an item was not handed to this session, or so long ago that the
+// session's hold on it has run out. It is then handed over, so the next call finds it read.
+func (l *Loop) unread(ctx context.Context, id int64) (bool, error) {
+	probe := newKey()
+	_, err := l.Buffer.Reserve(ctx, id, probe, reserveFor)
+	var held *buffer.ReservedError
+	free := err == nil
+	if free {
+		err = l.Buffer.Release(ctx, id, probe)
+	} else if errors.As(err, &held) {
+		err = nil // by this session or by another, which the next line tells apart
+	}
+	if err == nil {
+		_, err = l.Buffer.Reserve(ctx, id, l.ownHold(), handoffFor)
+	}
+	if err != nil {
+		return false, changedSince(err)
+	}
+	return free, nil
 }
 
 // untold returns what was first said about an item with the address of its entry. The agent

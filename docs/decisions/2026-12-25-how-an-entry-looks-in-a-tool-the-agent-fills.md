@@ -18,3 +18,13 @@ words about the place in `.bycatch.rules.toml` win, so a project that wants a la
 its done-when and owner. In the repeated GitHub test an older Codex model replaced the text of two issues.
 
 Rules, procedures and plans go into files, so for them nothing is added.
+
+## After the first runs with the new words, on the same day
+
+Three runs with Opus 5.6 did all of this alike. Of three with Haiku 5.5, two never saw the words: they made or looked up entries
+first and went straight to `--placed`, which took the address. So `--placed` now records nothing for an item
+that this session was not handed by `--send`. It prints the same words, and the call after that records.
+
+- What counts is the hold that `--send` puts on the item for 15 minutes, so the inbox keeps nothing new. Whoever takes
+  longer is shown the words once more.
+- A person is not held up, and neither is an entry in a file of the repository.

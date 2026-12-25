@@ -1,9 +1,11 @@
 package cli
 
 import (
+	"encoding/binary"
 	"os"
 	"strings"
 	"testing"
+	"unicode/utf16"
 
 	"github.com/ostrenkiy/bycatch/internal/api"
 	"github.com/ostrenkiy/bycatch/internal/rules"
@@ -83,6 +85,26 @@ func TestCleanUpInTheChat(t *testing.T) {
 	}
 	healthWrite(t, x, "docs/tasks.md", "- **2026-09-03 · B**\n- **2026-09-04 · C**\n- **2026-09-05 · D**\n")
 	sortOK(t, x, "groom", "--count", kept, "--applied", "--yes", "1")
+}
+
+// PowerShell on Windows writes UTF-16 with >, which is how the guide has the list written.
+func TestAskReadsUTF16(t *testing.T) {
+	x := askedShop(t)
+	want := sortOK(t, x, "groom", "--ask", "g.jsonl")
+	text := strings.Replace(askedList, `"why":"built"`, `"why":"größer 🙂"`, 1) + askedChanges
+	for name, order := range map[string]binary.AppendByteOrder{"little": binary.LittleEndian, "big": binary.BigEndian} {
+		var b []byte
+		for _, u := range utf16.Encode([]rune("\ufeff" + strings.ReplaceAll(text, "\n", "\r\n"))) {
+			b = order.AppendUint16(b, u)
+		}
+		healthWrite(t, x, "u.jsonl", string(b))
+		if got := sortOK(t, x, "groom", "--ask", "u.jsonl"); got != want {
+			t.Errorf("%s:\n%s", name, got)
+		}
+		if got := sortOK(t, x, "groom", "--ask", "u.jsonl", "--show", "1"); !strings.Contains(got, "größer 🙂") {
+			t.Errorf("%s:\n%s", name, got)
+		}
+	}
 }
 
 func TestAskIsHeldBack(t *testing.T) {
