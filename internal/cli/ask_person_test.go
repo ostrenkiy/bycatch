@@ -89,3 +89,47 @@ func TestStartOffersToGoThroughWhatWaits(t *testing.T) {
 	contains(t, "the next day", start(), offer)
 	x.Now = time.Time{}
 }
+
+// Agents reword titles and leave ids out. The mark above the list says that the person has it, and
+// then the question about what was only told would bring the same list a second time.
+func TestStopIsSettledByAReplyWithTheList(t *testing.T) {
+	x := sortCLI(t)
+	list := map[string]any{"last_assistant_message": strings.Repeat("What I did. ", 30) + "\n**" + waitMark + " 1 waits for you**\n1. **Frankfurt or Paris?**"}
+	if q := toldStop(t, x, list); !strings.HasPrefix(q, toldStart) {
+		t.Errorf("a list of others' notes settles nothing: %q", q)
+	}
+	sortOK(t, x, "add", "Which region for the backups?", "--why", "the rule on data", "--kind", "question")
+	list["stop_hook_active"] = true
+	if q := toldStop(t, x, list); q != "" {
+		t.Errorf("asked while it goes on: %q", q)
+	}
+	if q := toldStop(t, x, toldLong); q != "" {
+		t.Errorf("brought up again in the next turn: %q", q)
+	}
+
+	x = sortCLI(t)
+	sortOK(t, x, "add", "Which region for the backups?", "--why", "the rule on data", "--kind", "question")
+	sortOK(t, x, "add", "Fix the login test", "--why", "x")
+	list["stop_hook_active"] = false
+	q := toldStop(t, x, list)
+	if !strings.HasPrefix(q, brand.Title+`: "Fix the login test" has no home yet.`) || strings.Contains(q, "--told") {
+		t.Errorf("only what is unsorted is left to ask: %q", q)
+	}
+	if q := toldStop(t, x, toldLong); q != "" {
+		t.Errorf("the question came later: %q", q)
+	}
+}
+
+func TestResumingSpendsNoOffer(t *testing.T) {
+	x := sortCLI(t)
+	sortOK(t, x, "add", "Which colour?", "--why", "x", "--kind", "question")
+	for _, s := range []struct {
+		source string
+		offer  bool
+	}{{"resume", false}, {"compact", false}, {"startup", true}} {
+		x.Stdin = leftHookInput(t, x, map[string]any{"source": s.source})
+		if out := sortOK(t, x, "hook", "session-start", "--harness", "claude-code"); strings.Contains(out, "Offer the person once") != s.offer {
+			t.Errorf("%s:\n%s", s.source, out)
+		}
+	}
+}

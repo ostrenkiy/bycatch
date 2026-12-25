@@ -21,7 +21,22 @@ Chosen by Claude while building it (issues 163, 166 and 172), not yet confirmed:
   hook reported a problem". Before 2.1.163 Claude Code does not know the field: such a session is not asked, and its
   notes show in the next brief.
 - **What a reply says already is not asked about.** The hook looks for the id or the title in the last message.
+- **A reply that puts the session's notes to the person also answers the question about what was only told**
+  (2026-12-25-a-session-is-asked-once-what-it-only-told.md). The hook knows such a reply by the ◈ above the list. The price: what
+  that reply told and did not note is not asked about.
+- **A "yes" says what it does:** on the list, done now, or dropped. Without that, agents took a yes to a task in both ways.
+- **Only a session that starts makes the offer.** One that is resumed would spend it unseen.
 - **An offer once in 20 hours** to go through what waits, on each computer, and none in cloud sessions, where nothing
   remembers the last one.
 - **"Change nothing" covers notes too.** Before, the question said that a note changes nothing in the project. That was true
   and still surprised the person. The agent now says in a line what it would note.
+
+## What the trials showed
+
+Real sessions in a small made-up shop on Windows, 6 with Claude Code and 5 with Codex, before the last three points above.
+
+- In all 5 sessions where the person answered, such as "yes to 1 and 3, drop 2", the answer went to the right notes.
+- At the end of the first turn all 11 sessions were asked again, and only 3 noted something new. The person read the same list
+  twice, once with other numbers. That is why a reply with the list now settles the question.
+- "Don't change anything" was respected: nothing noted, nothing changed.
+- The smallest Codex model noted nothing and put nothing to the person.

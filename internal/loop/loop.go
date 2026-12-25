@@ -279,6 +279,9 @@ func gone(it buffer.Item, want string) (Result, error) {
 		return Result{Item: it, Already: true}, nil
 	}
 	e := api.Errorf(api.CodeConflict, "%s left the buffer before: %s", it.Ref, left(it))
+	if want == buffer.Done && (it.Outcome == buffer.Sent || it.Outcome == buffer.Placed) {
+		return Result{}, e.Hint("it lives in its home now: mark it as done there, %s. Nothing is left to do here", it.Pointer)
+	}
 	if undoable(it) {
 		e.Hint("%s brings it back", brand.Cmd("sort", it.Ref, "--undo"))
 	}

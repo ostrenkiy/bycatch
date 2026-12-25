@@ -295,7 +295,7 @@ func hookLeftovers(ctx context.Context, c *Context, cfg *project.Config, event, 
 				}
 			}
 		}
-		left.offer = offerDue(c, cfg, state)
+		left.offer = offerFits(in.Source) && offerDue(c, cfg, state)
 		left.state = &state
 		return left
 	}
@@ -385,12 +385,16 @@ func hookStopRun(ctx context.Context, c *Context, cfg, below *project.Config, ha
 // once. Once in a session it also asks what the session told the person and did not note
 // (hook_told.go), and again after some hours. It asks about no item twice, and never when the session is already going on at
 // a stop hook's word. A question or a prepared item that the reply names already is not asked about:
-// the person has it. below names a project that lies below the session's directory, which is not
+// the person has it. A reply that puts notes of the session to the person, in the form of askPerson,
+// settles both questions. below names a project that lies below the session's directory, which is not
 // asked what was told: a session above several would get that question once for each.
 func hookAsk(ctx context.Context, c *Context, cfg *project.Config, harness string, in hookInput, below string) (hookStopResult, error) {
 	var res hookStopResult
 	res.Ask = loop.Ask{Sort: []loop.Entry{}, Waiting: []loop.Entry{}}
-	if in.StopHookActive || cfg.Server == "" && cfg.DataDir == "" {
+	// An agent that goes on because it was asked can put notes to the person on the way. They are
+	// taken as asked then, so that the next end of a turn does not bring them up again.
+	put := strings.Contains(in.LastMessage, waitMark)
+	if in.StopHookActive && !put || cfg.Server == "" && cfg.DataDir == "" {
 		return res, nil
 	}
 	// Nothing was ever noted here: there is no buffer, and nothing to look into. With a
@@ -421,12 +425,23 @@ func hookAsk(ctx context.Context, c *Context, cfg *project.Config, harness strin
 		if err != nil {
 			return res, err
 		}
+		if in.StopHookActive {
+			return res, nil
+		}
+		if put = put && len(found.Waiting)+len(found.Proposed) > 0; put {
+			found.Waiting, found.Proposed = nil, nil
+		}
 		found.Waiting, found.Proposed = notSaid(found.Waiting, in.LastMessage), notSaid(found.Proposed, in.LastMessage)
 		if !found.Empty() {
 			res.Asked, res.Ask = true, found
 		}
 	}
-	if below == "" && hookToldDue(c, cfg, l.Rules, session, in) {
+	if in.StopHookActive {
+		return res, nil
+	}
+	// A session that put its own notes to the person in this reply has looked back already. Asked
+	// again it would send the same list twice, so this counts as the question.
+	if below == "" && hookToldDue(c, cfg, l.Rules, session, in) && !(put && !empty) {
 		res.Asked, res.Told = true, true
 	}
 	if res.Asked {

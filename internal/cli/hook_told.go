@@ -124,7 +124,8 @@ func toldText() string {
 		"If they told you to change nothing or to write nothing down, note nothing. Say in one line of your reply what you would note, so that they can ask for it.\n" +
 		"Begin REASON with your honest advice. \"Keep: \" if you would spend the time on it in their place. \"Leave out: \" if you said it for completeness, if it is a matter of taste, if nobody has the problem yet, " +
 		"or if another item makes it needless. If everything says keep, the advice is worth nothing.\n" +
-		"End with a reply that stands on its own: in a sentence or two what you did, then what you prepared. If there was nothing to note, only the first.\n"
+		"Your next reply is the last thing the person reads. If you noted something, one sentence with the outcome, then only what you prepared, as below. " +
+		"If not, only the outcome or the answer they asked for, in a sentence or two. Do not mention this look back, or that there was nothing to note.\n"
 }
 
 // adviceFact is an agent's advice on a prepared item, as lists show it.

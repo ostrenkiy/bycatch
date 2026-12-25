@@ -98,7 +98,7 @@ task,idea`, or `all`. It then prepares them, lists them in its reply, and files 
 what the agent would do and why:
 
 > **◈ 2 wait for you**
-> 1. **Offer a dark theme?** Two users asked this week. I'd keep it, it is a day's work. (B-4)
+> 1. **Offer a dark theme?** Two users asked this week. I'd put it on the list, it is a day's work. (B-4)
 > 2. **Two buttons say the same.** I'd drop it: the form goes away next week. (B-7)
 
 Answer as you like: "yes", "yes to 1, drop 2", "1 later, and tell me more about 2". Ask "what waits for me?" to go
