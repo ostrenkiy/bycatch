@@ -123,7 +123,7 @@ func initHomes(c *Context, cfg *project.Config, choices []rules.Choice) (_ []rul
 	if len(without) == 0 {
 		return choices, nil, advise.Report{}, nil
 	}
-	report := advise.Look(c.Dir, project.GitRemotes(c.Dir), without)
+	report := advise.Look(c.Dir, advise.Seen{Remotes: project.GitRemotes(c.Dir)}, without)
 	open := initOpen(r, choices)
 	if len(open) > 0 && !c.JSON && cfg.Meta.Kind == api.KindPerson && c.app.interactive() {
 		in := newInitLines(c.Context(), c.Stdin)

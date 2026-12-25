@@ -43,6 +43,16 @@ type Advice struct {
 type Report struct {
 	Found  []Found  `json:"found"`
 	Advice []Advice `json:"advice"`
+
+	// Untried are tools of the project that no real note of ours has reached, with Seen.Tried.
+	Untried []string `json:"untried,omitempty"`
+}
+
+// Seen is what the caller found out where this package cannot look.
+type Seen struct {
+	Remotes []string // the addresses of the Git remotes (project.GitRemotes)
+	Tools   []string // what an agent reaches with connectors of its own account, by name
+	Tried   bool     // advise only homes that real notes have reached
 }
 
 // Class returns what the home that was chosen offers, when it is known: a tool named in words
@@ -73,9 +83,8 @@ func (c candidate) choice(kind string) rules.Choice {
 	return out
 }
 
-// Look finds what the project in dir uses, and advises a home for each of the kinds. remotes are the
-// addresses of its Git remotes (project.GitRemotes).
-func Look(dir string, remotes, kinds []string) Report {
+// Look finds what the project in dir uses, and advises a home for each of the kinds.
+func Look(dir string, seen Seen, kinds []string) Report {
 	r := Report{Found: []Found{}, Advice: []Advice{}}
 	var there []candidate // in the order they are preferred
 
@@ -99,7 +108,15 @@ func Look(dir string, remotes, kinds []string) Report {
 		}
 	}
 
-	for _, host := range homes.Hosts(remotes) {
+	for _, tool := range seen.Tools {
+		r.Found = append(r.Found, Found{What: tool, Where: "your agent's own connectors"})
+		for _, h := range homes.All() {
+			if h.Connects(tool, "") {
+				there = append(there, candidate{Home: h})
+			}
+		}
+	}
+	for _, host := range homes.Hosts(seen.Remotes) {
 		r.Found = append(r.Found, Found{What: "a Git remote on " + host})
 		for _, h := range homes.All() {
 			if h.On(host) {
@@ -119,6 +136,15 @@ func Look(dir string, remotes, kinds []string) Report {
 		}
 		return int(b.Offer.Ends) - int(a.Offer.Ends)
 	})
+
+	if seen.Tried {
+		there = slices.DeleteFunc(there, func(c candidate) bool {
+			if !c.Tried && !slices.Contains(r.Untried, c.Name) {
+				r.Untried = append(r.Untried, c.Name)
+			}
+			return !c.Tried
+		})
+	}
 
 	files := map[string]candidate{}
 	if root != nil {

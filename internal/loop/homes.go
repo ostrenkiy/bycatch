@@ -44,6 +44,11 @@ type Handoff struct {
 	// work that somebody has promised.
 	Mark string `json:"mark,omitempty"`
 
+	// Decided is the day that the entry of a decision has to say, and Names the earlier days that
+	// its own words name. Where there are any, the agent finds out which day it was.
+	Decided string   `json:"decided,omitempty"`
+	Names   []string `json:"names_days,omitempty"`
+
 	// Add is the item as one line, for an entry about the same work that is there already. It is
 	// empty for what goes into a file of the repository, such as a rule.
 	Add string `json:"add,omitempty"`
@@ -63,7 +68,7 @@ type Undecided struct {
 }
 
 func (l *Loop) undecided(t rules.Topic) Undecided {
-	return Undecided{Kinds: t.Kinds, Words: t.Words, Question: t.Question(), Record: l.Rules.Record(t), Look: brand.Cmd(l.Rules.Command()...)}
+	return Undecided{Kinds: t.Kinds, Words: t.Words, Question: t.Question(), Record: l.Rules.Record(t), Look: brand.Cmd("homes")}
 }
 
 // undecidedOf returns the topic of a kind that has no home yet.
@@ -111,7 +116,7 @@ func (l *Loop) stays(it buffer.Item, k rules.Kind) Result {
 }
 
 // handoff is the answer to sending an item that the agent puts into its home itself.
-func (l *Loop) handoff(it buffer.Item, k rules.Kind, partOf string, date time.Time) Result {
+func (l *Loop) handoff(it buffer.Item, k rules.Kind, partOf string, a SendArgs) Result {
 	place := rules.Shown(k.Place)
 	if place == "" {
 		place = "the place where " + home.WithArticle(k.Name) + " belongs"
@@ -130,10 +135,14 @@ func (l *Loop) handoff(it buffer.Item, k rules.Kind, partOf string, date time.Ti
 	}
 	h := &Handoff{Place: place, With: rules.Shown(k.With), How: k.How, Check: l.Rules.Personal && homes.Each(k.Place), PartOf: partOf, Noticed: Noticed(it), Record: brand.Cmd(record...)}
 	if rules.TopicOf(k.Name).Flag != "" {
-		h.Add = l.addition(it, date)
+		h.Add = l.addition(it, a.Date)
 		if k.Name == "idea" && !strings.Contains(strings.ToLower(h.With), k.Name) { // it can be in With: a type of that name
 			h.Mark = k.Name
 		}
+	}
+	it.Why = withoutAdvice(it.Why) // the agent copies it word for word
+	if k.Name == "decision" {
+		h.Decided, h.Names = l.dayOf(a.Date).Format(time.DateOnly), l.otherDays(it, k, a)
 	}
 	return Result{Item: it, Handoff: h}
 }

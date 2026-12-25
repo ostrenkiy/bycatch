@@ -181,7 +181,7 @@ func pluginHooks(program string) []hookEntry {
 // opens the repository.
 var everydayCommands = []string{
 	"prime", "add", "claim", "show", "note", "update", "done",
-	"reopen", "cancel", "ask", "answer", "ready", "groom", "query", "check",
+	"reopen", "cancel", "ask", "answer", "ready", "groom", "homes", "query", "check",
 }
 
 // allowRule lets Claude Code run one command without asking each time. The space before

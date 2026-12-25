@@ -57,6 +57,20 @@ func TestAskedForgetsOldSessions(t *testing.T) {
 	}
 }
 
+func TestWithoutAdvice(t *testing.T) {
+	for why, want := range map[string]string{
+		"Keep: orders get lost: twice":   "orders get lost: twice",
+		"LEAVE  OUT: a matter of taste":  "a matter of taste",
+		"Keep the v1 API: customers use": "Keep the v1 API: customers use",
+		"Orders get lost":                "Orders get lost",
+		"":                               "",
+	} {
+		if got := withoutAdvice(why); got != want {
+			t.Errorf("withoutAdvice(%q) = %q, want %q", why, got, want)
+		}
+	}
+}
+
 func TestAdvice(t *testing.T) {
 	for why, want := range map[string]string{
 		"Keep: orders get lost":          AdviceKeep,

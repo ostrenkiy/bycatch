@@ -142,8 +142,24 @@ func primeMine(c *Context, told bool) error {
 	if told || len(ask.Waiting)+len(ask.Proposed)+len(ask.Undecided) > 0 || mineAsksFirst(l.Rules, ask) != "" {
 		parts = append(parts, askPerson(told || len(ask.Proposed) > 0 || mineAsksFirst(l.Rules, ask) != "", len(ask.Waiting) > 0))
 	}
-	c.Printf("%s", strings.Join(append(parts, lastMessage()), "\n"))
+	c.Printf("%s", strings.Join(append(parts, lastMessage()+groomSayAgain(c)), "\n"))
 	return nil
+}
+
+// groomSayAgain is for a session that was told to offer a clean-up when it started. A session that
+// looks back writes a last message after the one with the offer, and people read the last one:
+// three of four sessions left the offer out of it (issue 228). It is no question, because a "yes" to the
+// notes would then answer both.
+func groomSayAgain(c *Context) string {
+	cfg, err := c.Config()
+	if err != nil {
+		return ""
+	}
+	at := loopTally(cfg).Read().Offered
+	if at.IsZero() || c.Now().Sub(at) > toldAgain {
+		return ""
+	}
+	return "- If you offered them a clean-up in this session and they have not answered, say it again in one line before the notes, with the number and not as a question, such as: Your tracker has 40 open tasks; say \"clean up\" and I suggest what can go. A \"yes\" to the notes is none to this.\n"
 }
 
 // lastMessage is how the agent ends the turn that the hook made longer. The person has the answer

@@ -54,6 +54,9 @@ func caught(c *Context) (*loop.Loop, loop.Caught, error) {
 		return nil, n, api.Errorf(api.CodeConflict, "the server of the inbox is older than this and cannot count yet").
 			Hint("update the server first; notes and sorting go on as before")
 	}
+	if err == nil {
+		n.Cleaned = groomCleaned(c, n.Since)
+	}
 	return l, n, err
 }
 
@@ -224,12 +227,25 @@ func caughtText(n loop.Caught) string {
 	if n.Unsent > 0 {
 		fmt.Fprintf(&b, "not counted: %s on this computer that the server does not have yet\n", plural(n.Unsent, "note", "notes"))
 	}
+	fourth := ""
+	for _, one := range n.Cleaned {
+		about := "on " + one.At.Format(time.DateOnly)
+		if len(one.Only) > 0 {
+			about = "only " + readPlain(strings.Join(one.Only, ", ")) + ", " + about
+		}
+		fmt.Fprintf(&b, "cleaned up from this computer: %s before, %d after", plural(one.Before, "item", "items"), one.After)
+		if one.Moved > 0 {
+			fmt.Fprintf(&b, ", %d moved to another list", one.Moved)
+		}
+		fmt.Fprintf(&b, " (%s)\n", about)
+		fourth = "\nA clean-up gets a fourth line: how long the list was, and how long it was afterwards."
+	}
 	fmt.Fprintf(&b, `
 These are counts from this project's inbox, nothing is estimated. Whether an entry was finished at its home is not known here.
-Tell the person in 3 short lines and no more: what was caught, what became of it, what is still in the net. Say so plainly when it was little.
+Tell the person in 3 short lines and no more: what was caught, what became of it, what is still in the net. Say so plainly when it was little.%s
 Of what is still there give the number, and name only a question that waits for them. List the rest when they ask.
 Only if they want a picture to share: %s draws one with the numbers and no text of a note. Put it beside the repository and not into it (../week.png), and say the whole path.
-`, brand.Cmd("digest", "--picture", "FILE.png"))
+`, fourth, brand.Cmd("digest", "--picture", "FILE.png"))
 	return b.String()
 }
 
@@ -317,6 +333,9 @@ func (k *look) caught(n loop.Caught) {
 			now += fmt.Sprintf(", %s for you", plural(n.Waits, "waits", "wait"))
 		}
 		quiet(now)
+	}
+	for _, one := range n.Cleaned {
+		quiet(fmt.Sprintf("Cleaned up  %s, then %d", plural(one.Before, "item", "items"), one.After))
 	}
 	if n.Unsent > 0 {
 		quiet(plural(n.Unsent, "note", "notes") + " on this computer not counted: the server does not have it yet")

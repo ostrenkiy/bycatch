@@ -1,7 +1,7 @@
 ---
 name: setup
 description: Sets Bycatch up on this computer, so that what sessions leave behind is kept and sorted in every repository. Use when a person runs /bycatch:setup, or asks to set up, switch on or start using Bycatch where its plugin is installed.
-allowed-tools: Bash(bycatch setup), Bash(bycatch setup --tasks *), Bash(bycatch setup --decisions *)
+allowed-tools: Bash(bycatch setup), Bash(bycatch setup --tasks *), Bash(bycatch setup --decisions *), Bash(bycatch homes *)
 ---
 
 # Set Bycatch up on this computer
@@ -13,9 +13,10 @@ allowed-tools: Bash(bycatch setup), Bash(bycatch setup --tasks *), Bash(bycatch 
 2. Run `bycatch setup --tasks HOME` with the answer, such as "Linear, team Web". If they also
    said where decisions go, run `bycatch setup --decisions HOME` too. For "ask me in each project"
    it is `bycatch setup` alone. Record nothing that the person did not say.
-3. Tell them in three lines at most: it works in every Git repository from the next session on, tasks
+3. If they named a home, try it at once in a repository: `bycatch homes --test` says how.
+4. Tell them in three lines at most: it works in every Git repository from the next session on, tasks
    and ideas wait for their yes before they leave the computer, and `bycatch setup --remove` takes
-   everything out.
+   everything out. If a home was tried, say whether it works and which site it reached.
 
 A repository that has a file `.bycatch.rules.toml` keeps its own homes. If the person wants homes for one
 repository alone, `bycatch setup --here --tasks HOME` in it keeps them on this computer, and

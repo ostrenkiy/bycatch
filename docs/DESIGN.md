@@ -735,7 +735,7 @@ also accepted before it. Every command takes `--json` and `--help`. List command
 | `add` | `TITLE [--why TEXT] [--done-when TEXT]… [--priority 0-3] [--parent T] [--blocks T]… [--blocked-by T]… [--label L]… [--path P]… [--keyword K]… [--for PERSON] [--while T] [--new] [--dup-of T] [--related T]… [--kind K] [--noticed DAY [--session ID]]` |
 | `sort` | `[B...] [--show \| --done \| --drop \| --send \| --under PLACE \| --placed PATH [--detail] \| --answer TEXT \| --undo] [--dropped] [--kind K] [--owner NAME] [--to DOC] [--part-of PLACE] [--done-when TEXT] [--date DAY]` |
 | `claim` | `T \| --next [--label L]… [--ttl DURATION] [--self-check] [--max-tokens N]` |
-| `show` | `ID [--max-tokens N] [--notes N\|all]` |
+| `show` | `ID [--max-tokens N] [--notes N\|all]`; on the loop `B...`, the same as `sort B...` |
 | `note` | `[T] TEXT [--progress \| --handoff \| --decision \| --problem \| --lesson decision\|gotcha\|howto] [--keyword K]… [--label L]… [--path P]… [--supersedes L]` |
 | `update` | `T [--title TEXT] [--why TEXT] [--priority N] [--parent T\|none] [--done-when TEXT]… [--drop-done-when N]… [--blocks T]… [--blocked-by T]… [--related T]… [--label L]… [--path P]… [--keyword K]… [--no-blocks T]… [--no-blocked-by T]… [--no-related T]… [--no-label L]… [--no-path P]… [--no-keyword K]… [--release [--for PERSON]]` |
 | `done` | `T --outcome TEXT --evidence TEXT [--self-check]` |
@@ -745,6 +745,7 @@ also accepted before it. Every command takes `--json` and `--help`. List command
 | `answer` | `Q TEXT [--for PERSON] [--withdraw]` |
 | `ready` | `[--limit N] [--label L]…` |
 | `groom` | `[--list [--only KINDS]] [--ask FILE [--show N]] [--count FILE [--yes N,N]] [--applied] [--later] [--every PERIOD] [--scheduled] [--prepared FILE] [--limit N] [--check]` |
+| `homes` | `[--with TOOL]… \| --test [KIND]… \| --seen ADDRESS --read TITLE --site NAME [--left WORDS]` |
 | `night` | `[B… [--owner NAME] [--done-when TEXT] [--not]] [--on [--items N] [--minutes N]] [--off] [--next] [--draft PLACE B [--says TEXT]] [--failed WHY B]` |
 | `lookback` | `[PROJECT [--part N] [--until TIME]] [--days N] [--all]` |
 | `health` | `[DIR] [--from FILE] [--store NAME] [--as-of DATE] [--limit N] [--explain]` |
@@ -1087,7 +1088,7 @@ The table is for a repository that is not on the loop; section 11 says what diff
 the backlog without a prompt on every call, and they are as narrow as that purpose:
 
 - Commands: `prime`, `add`, `claim`, `show`, `note`, `update`, `done`, `reopen`, `cancel`,
-  `ask`, `answer`, `ready`, `groom`, `query`, `check`. Not `init` (rewrites project configuration),
+  `ask`, `answer`, `ready`, `groom`, `homes`, `query`, `check`. Not `init` (rewrites project configuration),
   `serve` (opens a port), `digest` (`--push` sends data off the machine), `export` or
   `sort` as a whole: those are a person's actions and keep prompting, unless a person allows one in settings of their own.
 - Of `sort`, on the loop only: the forms that send nothing: the bare list, `--help`, and what begins with `--show`,
@@ -1480,7 +1481,8 @@ records the address. An entry is worth it when `init` is to recognise the tool a
 3. **Hold it to the contract** with `hometest.Run`, against a made-up home. What the adapter claims is
    tried there: that nothing is half sent, when an item is safe, and that two sends at the same
    moment both arrive.
-4. **Send one item for real**, to a project made for the test, before it ships.
+4. **Send one item for real**, to a project made for the test, before it ships. Then set `Tried` in its
+   entry: `bycatch homes` suggests no other. Give the adapter a `home.Tester`, which `homes --test` uses.
 
 An adapter starts no program and opens no connection: `rules` and `init` read the list, and a test keeps both out of
 those packages. The one adapter that worked through a program, GitHub's `gh`, is gone, because agents file there just as well
@@ -1522,6 +1524,24 @@ agent to an adapter only when a person says so.
   rest of the file stays, comments included. The result is read again, and unless it says just
   what was asked for, nothing is written and the lines to add by hand are printed.
 - **A home that fits badly is taken all the same**, with one line on what it lacks.
+
+### Testing the homes
+
+`bycatch homes` shows where each kind goes, suggests a home for each kind that has none, and tests them.
+It is written for the agent, which speaks with the person in one message.
+
+- **It suggests only homes that a real note has reached in a test** (`Tried` in `internal/homes`), and names
+  the others it found. `--with TOOL` adds a tool that the agent reaches with a connector of its own account.
+- **`--test` tests a home Bycatch writes to by itself** (`home.Tester`): it writes a note, reads it back and
+  deletes it. In files that is a file of its own beside the others, so no file of the project changes.
+- **A home that only the agent reaches is tested by the agent.** Bycatch gives it a title with a code of six
+  letters and digits, good for a day. The agent makes the entry, reads it back by its address, deletes it, and records
+  `--seen ADDRESS --read TITLE --site NAME`; `--left` says what is left where a tool cannot delete. Bycatch
+  cannot open the address and takes the agent's word: the code only ties the title to this test.
+- **What works is kept in `<data dir>/.homes.json`**, for each home, place and project, and for the agent whose
+  connectors were used. A home that failed, or has another name now, is not tested any more.
+- **A home that fails is told with the reason and what to do**, the command exits 1, and notes stay in the
+  inbox until it works.
 
 ### The buffer
 
@@ -1801,6 +1821,13 @@ short and its numbers are right.
   network. Another computer has a count of its own.
 - Where nothing was groomed yet it also looks at the files and folders on this machine, because a project can
   come with a long list.
+- A tracker that only the agent reaches cannot be counted by Bycatch. So while nothing was groomed there, the brief asks
+  the agent to count the open tasks with its own tools, and to offer the clean-up from `offer_after` on. This is asked on
+  three days at most, for the home of the tasks only, and `--later` or a clean-up ends it. Not where
+  `CLAUDE_CODE_REMOTE` is set: nothing on a cloud machine remembers that a session has looked.
+- `prime --mine` tells a session to repeat an open offer in its last message. It is a statement above the notes, so that
+  a "yes" to the notes is not taken for a yes to the clean-up. In a trial with real sessions three of four
+  offered it, then looked back at their notes, and wrote a last message without it.
 - The count is `groom.log` beside the store: a line for each event, without a title or an address. It only
   grows, so sessions side by side lose nothing, and a grooming starts it anew: `--count FILE --applied` when it
   adds up. `--later` does the same when a person says "not now".
@@ -1869,7 +1896,8 @@ hands out the items and keeps what came of them.
 
 `bycatch prime --caught` answers "what did I catch this week?" (issue 138), and `bycatch digest` says the same on the loop.
 It asks the inbox for the items that were noted or sorted since then, and counts: how many were noted and what became
-of them, which adds up; what left in this time and was older; where home was; what is in the net now. Text of a sorted
+of them, which adds up; what left in this time and was older; where home was; what is in the net now. A clean-up in this time gets a line of its own, how many items there were before and after: it is read from the lists
+that the clean-ups of this computer keep beside the store, and one that was taken back whole is left out. Text of a sorted
 item is gone, so there is none to show. What an entry came to at its home is not asked, and the answer says so.
 
 `digest --picture FILE` draws the net with a mesh filled for each catch, up to 240, and the numbers (`internal/picture`). The package gets
@@ -2130,6 +2158,8 @@ no. `--ask` does the same for one item, whatever the file says.
 - **The command follows what the person agreed to, not the word they used.** `--yes` files and `--no`
   drops. Where the agent advised to drop a note and the person said "yes", the agent passes on `--no`.
   Every text that tells an agent how to pass a word on says so.
+- **Nothing is asked below the list.** In a trial a session asked there whether to start on something,
+  and took the one "yes" for both. Another question is a number in the list.
 - **The yes is to the item as it stands**: its kind, owner, done-when, doc and larger item. An agent that
   changes one of them has prepared something else, and the item waits again.
 - **The yes outlives a send that fails.** The item is then unsorted, marked with who approved it, and the
@@ -2153,7 +2183,10 @@ itself. A Bycatch from before the key refuses a file that has it. In the buffer 
 
 ### Dates and failures
 
-The date is the day of the sort in the machine's time zone unless `--date` says otherwise. What
+The date is the day of the sort in the machine's time zone unless `--date` says otherwise. A decision
+whose own words name an earlier day is not sent without `--date`: the error (`usage`, exit 2) names that day and
+today, and the caller says which it is (issue 258). Where the agent makes the entry, `--send` prints the day with
+the rest and refuses nothing. Days are read as `2026-12-22`, `22.12.2026` and with English month names. What
 a send was told is kept with the item, so a send that failed is repeated with `--send` alone. A
 send that fails leaves the item in the buffer: a missing part is `usage` (exit 2), a refusal by
 the home `conflict` (6), a home out of reach `unavailable` (1). The last two are recorded and
@@ -2213,7 +2246,8 @@ once in a session, whether or not it noted something: look back at what you told
 what nobody has carried out, and prepare it with `sort --ask ID`, which leaves it to the person.
 The reason begins with the agent's advice, "Keep: " or "Leave out: ". `prime`, the overview and
 `sort` show it beside the item as `advice: keep`, read from the reason, so the buffer has no field
-for it.
+for it. The entry that goes home, or the line under a larger item, leaves the advice out: it was for
+the person who decided.
 
 - **When.** At the first end of a turn whose last message has 200 characters or more, or where the
   record of the session has 600,000 bytes. The second is for a session that talks to the person
