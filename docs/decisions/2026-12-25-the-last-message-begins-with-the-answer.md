@@ -27,3 +27,11 @@ is a direction and no rate. As many notes waited for the person as before, 12 in
   were made clearer afterwards, and that wording has not been tried.
 - "Is Bycatch working?" got one to three sentences in 5 sessions, once each, and nothing was noted.
 - Not tried: Codex, a last message after finished work, and sessions of many turns.
+
+## A question about an older note is the last word (issue 279)
+
+The hook on a file has the agent end its reply with a question about an older note. In a real Codex session the look
+back came right after it, and the last message no longer held that question. So a reply that names the note the
+session was shown ends the turn, unless the session noted something itself. The look back comes at the end of the next
+turn; where there is none, what was only told in that reply is not asked about. The words for the last message also say that a question
+that is still open stands in it again. Not tried yet in a real session.

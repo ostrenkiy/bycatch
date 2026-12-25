@@ -34,6 +34,17 @@ func (s Shown) Had(session string) bool {
 	return !os.IsNotExist(err)
 }
 
+// Note is the note that a session was shown, by its short name and its project, or nothing.
+func (s Shown) Note(session string) (ref, project string) {
+	text, err := os.ReadFile(s.file(session))
+	if err != nil {
+		return "", ""
+	}
+	var when string
+	fmt.Sscan(string(text), &when, &ref, &project)
+	return ref, project
+}
+
 // Resting are the notes of a project that were shown to some session a short while ago. Old files
 // are deleted on the way.
 func (s Shown) Resting(project string, now time.Time) map[string]bool {

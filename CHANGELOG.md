@@ -72,6 +72,7 @@ up. Say no, and it does not ask again before 20 new entries. Not in Claude's clo
 - **The end of a turn no longer looks like an error in Claude Code.** Where the terminal showed "Stop hook reported a
   problem" and some twenty lines, you now see one line, such as `Bycatch: "Fix the login test" has no home yet`. It
   needs Claude Code 2.1.163 or later. Run `bycatch init` once in each repository to give the skill the same words.
+- When an agent ends its reply with a question about an older note, nothing comes after it that would hide the question.
 - An agent that you told to change nothing no longer notes anything by itself. It tells you what it would note. A limit on
   the work, such as "nothing else" or "don't fix it", keeps no note back.
 - A question that the reply has put to you already is not brought up a second time.

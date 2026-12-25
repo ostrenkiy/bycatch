@@ -550,7 +550,10 @@ func hookAsk(ctx context.Context, c *Context, cfg *project.Config, harness strin
 	if in.StopHookActive {
 		return res, nil
 	}
-	if below == "" && hookToldDue(c, cfg, l.Rules, session, in) {
+	// A reply that ends with the question about an older note is the last word of its turn: another
+	// message would push that question out of sight. What was only told is asked about later.
+	asks := !res.Asked && hookFileAsks(cfg, harness, session, in.LastMessage)
+	if below == "" && !asks && hookToldDue(c, cfg, l.Rules, session, in) {
 		res.Asked, res.Told = true, true
 	}
 	if res.Asked {
