@@ -6,6 +6,7 @@ import (
 
 	"github.com/spf13/pflag"
 
+	"github.com/ostrenkiy/bycatch/internal/api"
 	"github.com/ostrenkiy/bycatch/internal/brand"
 	"github.com/ostrenkiy/bycatch/internal/buffer"
 	"github.com/ostrenkiy/bycatch/internal/home"
@@ -195,6 +196,11 @@ func runSort(c *Context) error {
 
 	var res loop.Result
 	switch {
+	case c.Bool("show"): // the same as the id alone, in a form that a harness can allow by how it begins
+		if err := stray(); err != nil {
+			return err
+		}
+		return sortShow(c, l, id)
 	case c.Bool("done"):
 		if err := stray(); err != nil {
 			return err
@@ -241,7 +247,7 @@ func runSort(c *Context) error {
 			return err
 		}
 		res, err = l.SetKind(ctx, id, c.Str("kind"))
-	default: // with --show or without: Claude Code can allow what ends in a flag, and not an id alone
+	default:
 		if err := stray(); err != nil {
 			return err
 		}
@@ -589,7 +595,6 @@ func sortListText(l *loop.Loop, s loop.State) string {
 	if len(s.Proposed) > 0 {
 		b.WriteString("prepared, waiting for a person's yes\n")
 		group(s.Proposed)
-		b.WriteString("  ask the person, by number and title, and pass their word on: " + sayYes("ID", "ID") + "\n")
 	}
 
 	unkinded := false
@@ -613,11 +618,14 @@ func sortListText(l *loop.Loop, s loop.State) string {
 	if len(s.ByAgent) > 0 {
 		b.WriteString("  before you make it: " + brand.Cmd("sort", "ID", "--send", "--owner", "NAME") + ", for work with --done-when TEXT, prints all that it has to contain. An item that you skip this for needs the same two with --placed\n")
 	}
-	ways := []string{brand.Cmd("sort", "ID", "--done") + " records it as done", "--drop drops it", "--send --owner NAME sends it home"}
+	ways := []string{brand.Cmd("sort", "--done", "ID") + " records it as done", "--drop drops it", "--send --owner NAME sends it home"}
 	if l.Rules.Details == rules.DetailsQuiet {
 		ways = append(ways, "--under PLACE makes it a line under a larger item")
 	}
 	b.WriteString(facts(append(ways, "--placed PATH --owner NAME records where you put it")...) + "\n")
+	if len(s.Waiting)+len(s.Proposed) > 0 && l.Who.Kind != api.KindPerson {
+		b.WriteString(askPerson(len(s.Proposed) > 0, len(s.Waiting) > 0))
+	}
 	return b.String()
 }
 

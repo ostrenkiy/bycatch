@@ -641,7 +641,7 @@ func TestRuleFileAsCodexReadsIt(t *testing.T) {
 		{"bycatch", "digest"}, {"bycatch", "digest", "--push"},
 		{"bycatch", "export"},
 		{"bycatch", "hook", "session-start", "--harness", "codex"},
-		{"bycatch", "version"},
+		{"bycatch", "version"}, {"bycatch", "lookback"}, {"bycatch", "lookback", "shop"},
 		{"bycatch", "primex"}, {"bycatch", "prime --next"}, {"bycatch", "--json", "prime"}, {"bycatch", "Prime"},
 		{"other", "claim", "--next"}, {"bycatchx", "prime"}, {"claim", "--next"}, {"sh", "-c", "bycatch prime"},
 		// A path that ends in the name is not the command, wherever it leads: not into

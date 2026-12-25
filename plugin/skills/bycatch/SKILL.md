@@ -18,15 +18,15 @@ matters. The steps of the task in hand stay in the session's own to-do tool.
 
 ## Sort before stopping
 
-The harness asks once, at the end of a turn, what to do with its notes (`bycatch sort`):
-- `bycatch sort ID --done` when doing it took less than writing it up.
+The harness asks once, at the end of a turn, to sort the notes (`bycatch prime --mine`):
+- `bycatch sort --done ID` when doing it took less than writing it up.
 - `bycatch sort ID --send --kind KIND --owner NAME` if somebody would act or decide
   differently because of it. The owner is the person who answers for it. First search the
-  project's tools for what it is for, under 2 or 3 names: `bycatch sort ID --show` finds
+  project's tools for what it is for, under 2 or 3 names: `bycatch sort --show ID` finds
   similar words only. Add to what fits, or tie: `bycatch sort ID --send --part-of PLACE`.
 - `bycatch sort ID --under PLACE` if it could only help somebody who works on exactly
   this, and in doubt. It becomes one line under the larger item: an address or a document.
-- `bycatch sort ID --drop` if its reader meets it elsewhere, or it was only a status.
+- `bycatch sort --drop ID` if its reader meets it elsewhere, or it was only a status.
 
 Say in your reply what you dropped (`bycatch sort --dropped`). What a person decided or
 asked for, only they lower or drop. Do what an answer asks for. `bycatch sort ID --send`
@@ -47,4 +47,4 @@ The kind decides the home, by `.bycatch.rules.toml`, so choose by what the item 
 - rule: for every session. procedure: a recurring job. plan: the shape of one change.
 
 A problem, a lesson or a report is not a kind: `bycatch` says what it becomes.
-`bycatch groom` says how to groom, `bycatch prime --overview` what comes now.
+`bycatch groom` says how to groom, `bycatch prime --overview` what waits and how to ask.
