@@ -217,7 +217,18 @@ func loopHeader(s loop.State) string {
 // loopAsleep says how many items a list left out, so that a short list does not look like a tidy
 // inbox.
 func loopAsleep(n int) string {
-	return fmt.Sprintf("%d older asleep, which ask for nothing (%s)", n, brand.Cmd("sort", "--all"))
+	return fmt.Sprintf("%d older asleep, not listed here (%s)", n, brand.Cmd("sort", "--all"))
+}
+
+// loopAmongAll sends an agent that is asked what comes first to the sleeping items as well. In a trial
+// agents that saw the notes in view alone named the worst fault in none of four answers, and with all
+// notes read in three of three. It stands where they look: said in the overview alone, none of nine read it.
+func loopAmongAll(asleep int) string {
+	if asleep == 0 {
+		return ""
+	}
+	return fmt.Sprintf("Asked what comes first, what matters most or what to settle, do not choose from this list alone: the most serious one can be among the %d that sleep. ", asleep) +
+		"Go through the titles of all of them first, not only the start of the output: " + brand.Cmd("sort", "--all") + "\n"
 }
 
 // loopInView is what a list shows of the inbox. A prepared clean-up stays in view: no other one is

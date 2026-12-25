@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"slices"
 	"sort"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -205,6 +206,20 @@ func Run(t *testing.T, place func(t *testing.T) func() buffer.Buffer) {
 		}
 		if items := list(t, b); len(items) != 1 || items[0].Title != it.Title || items[0].Why != it.Why {
 			t.Errorf("the item is not in the buffer as it was: %+v", items)
+		}
+	})
+
+	t.Run("a later note of the same matter goes under the reason, and takes a yes back", func(t *testing.T) {
+		b := fresh(t)
+		it := add(t, b, "Tune the cache size", "sess-a")
+		b.Update(ctx, it.ID, buffer.Change{Approved: str("ana")})
+		at := Start.Add(48 * time.Hour)
+		got, err := b.Update(ctx, it.ID, buffer.Change{Again: "slow again\nwith 100 rows", AgainAt: at})
+		if err != nil || got.Why != it.Why+"\nslow again\nwith 100 rows" || !got.NotedAt.Equal(at) || got.Approved != "" || got.Title != it.Title {
+			t.Errorf("%+v, %v", got, err)
+		}
+		if got, err = b.Update(ctx, it.ID, buffer.Change{Owner: str("ana")}); err != nil || !got.NotedAt.Equal(at) || !strings.HasSuffix(got.Why, "100 rows") {
+			t.Errorf("another change: %+v, %v", got, err)
 		}
 	})
 
@@ -617,14 +632,14 @@ func (m *Memory) Update(_ context.Context, id int64, ch buffer.Change) (buffer.I
 	set(&it.To, ch.To)
 	set(&it.Answer, ch.Answer)
 	set(&it.PartOf, ch.PartOf)
-	if it.Kind != was.Kind || it.Owner != was.Owner || it.DoneWhen != was.DoneWhen || it.To != was.To || it.PartOf != was.PartOf {
+	if it.Kind != was.Kind || it.Owner != was.Owner || it.DoneWhen != was.DoneWhen || it.To != was.To || it.PartOf != was.PartOf || ch.Again != "" {
 		it.Approved = ""
 	}
 	set(&it.Approved, ch.Approved)
 	if ch.Night != nil {
 		it.Night = *ch.Night
 		it.Night.At = second(it.Night.At)
-	} else if it.Night.State == buffer.NightLet && (ch.Says() || it.DoneWhen != was.DoneWhen) {
+	} else if it.Night.State == buffer.NightLet && (ch.Says() || ch.Again != "" || it.DoneWhen != was.DoneWhen) {
 		it.Night = buffer.Night{}
 	}
 	if ch.Says() {
@@ -641,6 +656,12 @@ func (m *Memory) Update(_ context.Context, id int64, ch buffer.Change) (buffer.I
 	}
 	if ch.Failure != nil {
 		it.Failure, it.FailedAt = *ch.Failure, second(ch.FailedAt)
+	}
+	if ch.Again != "" {
+		it.Why += "\n" + ch.Again
+	}
+	if !ch.AgainAt.IsZero() {
+		it.NotedAt = second(ch.AgainAt)
 	}
 	if ch.Unask {
 		it.AskedAt = time.Time{}

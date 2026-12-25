@@ -277,10 +277,7 @@ func hookFileItems(ctx context.Context, c *Context, cfg *project.Config, b buffe
 	about := func(items []buffer.Item) []buffer.Item {
 		out := items[:0]
 		for _, it := range items {
-			if it.Origin.Files == "" && !it.Locked() {
-				named, _ := origin.Read(origin.Moment{Root: cfg.Root, Dir: cfg.Root, Text: it.Title + "\n" + it.Why})
-				it.Origin.Files = named.Files
-			}
+			it = fileItem(cfg, it)
 			if it.Origin.Files != "" && !it.Locked() {
 				out = append(out, it)
 			}
@@ -323,6 +320,15 @@ func hookFileItems(ctx context.Context, c *Context, cfg *project.Config, b buffe
 		}
 	}
 	return items
+}
+
+// fileItem is a note with the files it is about: those that its text names, where none were kept.
+func fileItem(cfg *project.Config, it buffer.Item) buffer.Item {
+	if it.Origin.Files == "" && !it.Locked() {
+		named, _ := origin.Read(origin.Moment{Root: cfg.Root, Dir: cfg.Root, Text: it.Title + "\n" + it.Why})
+		it.Origin.Files = named.Files
+	}
+	return it
 }
 
 // saveFileList writes the list, whole or not at all, for its owner alone.

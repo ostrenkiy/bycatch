@@ -353,7 +353,7 @@ func overviewText(o overview, limit int) string {
 		}
 	}
 	if o.Asleep > 0 {
-		b.WriteString(loopAsleep(o.Asleep) + "\n")
+		b.WriteString(loopAsleep(o.Asleep) + "\n" + loopAmongAll(o.Asleep))
 		if o.Clean {
 			b.WriteString("  tell the person that number, and that they can say \"clean up\": " + brand.Cmd("groom") + " says how, and there inbox is the part\n")
 		}

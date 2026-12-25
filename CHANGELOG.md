@@ -21,6 +21,11 @@ When 20 or more notes sleep, your agent tells you once in a while that you can s
 an address. It names each one to you, "what waits for me?" lists what was closed this way in the last seven days, and `bycatch sort ID --undo` brings one back.
 Questions still need your answer.
 
+**"What comes first?" looks at every note,** also at the sleeping ones, so that the most serious one is not missed.
+
+**The same thing is not noted twice as often.** `bycatch add` shows your agent the older notes about the same file. If one is the same matter,
+`bycatch sort NEW --same OLDER` joins the two, and the older one keeps every detail.
+
 - A server always shares its inboxes. `--inbox` and `--allow-query` are no longer needed, and do no harm.
 - Allow rules for the old commands are taken out of a repository the next time `bycatch init` runs there.
 - "Take back 1" from a clean-up now works in a new chat too: `bycatch groom --last` shows the last clean-up and how to

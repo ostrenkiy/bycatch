@@ -209,6 +209,12 @@ type Change struct {
 	// done-when or a person's word takes back what was let and not begun.
 	Night *Night `json:"night,omitempty"`
 
+	// Again is what a later note of the same matter said. It goes under the reason, and AgainAt is
+	// when that was: the item counts as noted then. What a person said yes to was the text before, so
+	// it takes a yes back.
+	Again   string    `json:"again,omitempty"`
+	AgainAt time.Time `json:"again_at,omitzero"`
+
 	// Unask forgets that the item's session was asked about it, so that it is asked
 	// about again. An answer does that: the item is news once more.
 	Unask bool `json:"unask,omitempty"`

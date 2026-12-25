@@ -300,7 +300,7 @@ also accepted before it. Every command takes `--json` and `--help`. `bycatch`, `
 | `init` | `[--project NAME] [--only claude\|codex\|project] [--no-allow] [--join] [--home KIND=HOME]… [--tasks HOME] [--decisions HOME] [--ask-first KINDS] [--remove]` |
 | `prime` | `[--limit N] [--overview [--from -]] [--mine [--told]] [--caught [--since DURATION]]` |
 | `add` | `TITLE --why TEXT [--kind K] [--done-when TEXT]… [--path P]… [--noticed DAY [--session ID]]` |
-| `sort` | `[B...] [--show \| --done \| --drop \| --send \| --under PLACE \| --placed PATH [--detail] \| --answer TEXT \| --undo] [--dropped] [--kind K] [--owner NAME] [--to DOC] [--part-of PLACE] [--done-when TEXT] [--date DAY]` |
+| `sort` | `[B...] [--show \| --done \| --drop \| --send \| --under PLACE \| --same B \| --placed PATH [--detail] \| --answer TEXT \| --undo] [--dropped] [--kind K] [--owner NAME] [--to DOC] [--part-of PLACE] [--done-when TEXT] [--date DAY]` |
 | `show` | `B...`, the same as `sort B...` |
 | `groom` | `[--list [--only KINDS]] [--ask FILE [--show N]] [--count FILE [--yes N,N]] [--applied] [--later] [--last] [--every PERIOD] [--scheduled] [--prepared FILE]` |
 | `homes` | `[--with TOOL]… \| --test [KIND]… \| --seen ADDRESS --read TITLE --site NAME [--left WORDS]` |
@@ -1507,6 +1507,7 @@ shows that item. One flag says how the item leaves:
 | `--done --proof TEXT` | the same, with what shows that it is solved: TEXT names a commit, a file of the repository or a web address. For an agent this is also the way to close what waits for a yes ("A person's yes", below) |
 | `--send` | sends it to the home of its kind; takes `--kind`, `--owner`, `--done-when`, `--to`, `--part-of`, `--date` |
 | `--under PLACE` | makes it a detail of a larger item; takes `--date` |
+| `--same B` | joins it with the older item B, which is about the same matter: B gets its title, reason and done-when under its own reason and counts as noted now, and only then is this one dropped |
 | `--placed ADDRESS --detail` | records where the agent wrote the line of a detail |
 | `--placed PATH` | records where the agent put it, whatever its kind but a question; takes `--kind`, `--owner`, `--done-when`, `--part-of`, `--date`; the owner is needed, and a done-when where the kind needs one; a path that looks like a file of the repository has to exist, and the bare number of an entry (`BYC-3`, `#12`) is refused with the request for its web address. For a task, an idea, a decision or a fact of `agent`, an agent whose session has not read what `--send` prints gets that first, and nothing is recorded until it repeats the call (issue 150). A person who first says an owner or a done-when here is told that the entry may lack it |
 | `--answer TEXT` | a person's answer to a question; an agent adds `--owner NAME`. The item is a leftover again, with the answer on it and no kind, and is asked about once more |

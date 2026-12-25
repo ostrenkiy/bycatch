@@ -300,7 +300,7 @@ func (b *file) Update(ctx context.Context, id int64, ch Change) (it Item, err er
 	if ch.Night != nil && !ValidNight(ch.Night.State) {
 		return Item{}, ErrNight
 	}
-	var waits, prepared, failedAt any
+	var waits, prepared, failedAt, againAt any
 	if ch.Prepared != nil {
 		prepared = *ch.Prepared
 	}
@@ -310,6 +310,13 @@ func (b *file) Update(ctx context.Context, id int64, ch Change) (it Item, err er
 	if ch.Failure != nil {
 		failedAt = unix(ch.FailedAt)
 	}
+	if !ch.AgainAt.IsZero() {
+		againAt = unix(ch.AgainAt)
+	}
+	approved := ch.Approved
+	if ch.Again != "" && approved == nil {
+		approved = new(string)
+	}
 	err = st.Write(ctx, func(tx store.Tx) error {
 		was, err := inBuffer(ctx, tx, id, ch.Holder)
 		if err != nil {
@@ -318,7 +325,7 @@ func (b *file) Update(ctx context.Context, id int64, ch Change) (it Item, err er
 		night := was.Night
 		if ch.Night != nil {
 			night = *ch.Night
-		} else if night.State == NightLet && (ch.Says() || ch.DoneWhen != nil && *ch.DoneWhen != was.DoneWhen) {
+		} else if night.State == NightLet && (ch.Says() || ch.Again != "" || ch.DoneWhen != nil && *ch.DoneWhen != was.DoneWhen) {
 			night = Night{}
 		}
 		if _, err := tx.ExecContext(ctx, `UPDATE item SET
@@ -332,11 +339,13 @@ func (b *file) Update(ctx context.Context, id int64, ch Change) (it Item, err er
 				approved = coalesce(?, CASE WHEN kind = coalesce(?, kind) AND owner = coalesce(?, owner) AND done_when = coalesce(?, done_when)
 					AND target = coalesce(?, target) AND part_of = coalesce(?, part_of) THEN approved ELSE '' END),
 				part_of = coalesce(?, part_of),
+				why = CASE WHEN ? = '' THEN why ELSE why || char(10) || ? END, noted_at = coalesce(?, noted_at),
 				night_state = ?, night_by = ?, night_at = ?, night_note = ?
 			WHERE id = ?`,
 			text(ch.Kind), waits, text(ch.Owner), text(ch.DoneWhen), text(ch.To), text(ch.Answer),
 			text(ch.Failure), failedAt, ch.Unask, ch.Says(), ch.AnswerBy, ch.Says(), time.Now().Unix(), prepared, waits,
-			text(ch.Approved), text(ch.Kind), text(ch.Owner), text(ch.DoneWhen), text(ch.To), text(ch.PartOf), text(ch.PartOf),
+			text(approved), text(ch.Kind), text(ch.Owner), text(ch.DoneWhen), text(ch.To), text(ch.PartOf), text(ch.PartOf),
+			ch.Again, ch.Again, againAt,
 			night.State, night.By, unix(night.At), night.Note, id); err != nil {
 			return err
 		}

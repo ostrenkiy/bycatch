@@ -240,6 +240,9 @@ type Result struct {
 	Proposed bool `json:"proposed,omitempty"`
 	Later    bool `json:"later,omitempty"`
 
+	// Joined is the older item that is the same, as it is now (same.go).
+	Joined *buffer.Item `json:"joined,omitempty"`
+
 	// Undecided says that the item stays because its kind has no home yet, and Handoff that
 	// it stays until the agent has put it into its home (homes.go).
 	Undecided *Undecided `json:"undecided,omitempty"`

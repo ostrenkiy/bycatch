@@ -157,7 +157,7 @@ func TestHookLeftoversStayUnderTheirSize(t *testing.T) {
 	if n := utf8.RuneCountInString(got); n >= leftHookChars {
 		t.Errorf("the leftovers block is %d characters; the limit is %d:\n%s", n, leftHookChars, got)
 	}
-	if !strings.HasPrefix(got, brand.Title+" leftovers · 17 unsorted, 17 past the limit of 3d · 3 waiting for a person · 40 older asleep, which ask for nothing ("+brand.Cmd("sort", "--all")+")\n") {
+	if !strings.HasPrefix(got, brand.Title+" leftovers · 17 unsorted, 17 past the limit of 3d · 3 waiting for a person · 40 older asleep, not listed here ("+brand.Cmd("sort", "--all")+")\n") {
 		t.Errorf("the header does not count what there is:\n%s", got)
 	}
 	if !strings.Contains(got, "more\n") || !strings.Contains(got, "B-60 ") {

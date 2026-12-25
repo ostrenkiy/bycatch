@@ -123,8 +123,12 @@ func addLeftover(c *Context, l *loop.Loop) error {
 		return err
 	}
 	e.Hints = append(e.Hints, hints...)
+	before := addBefore(c, l, e.Item)
 	if c.JSON {
-		return c.PrintJSON(e)
+		return c.PrintJSON(struct {
+			loop.Noted
+			Before []addOlder `json:"before,omitempty"`
+		}{e, before})
 	}
 	text := "+ " + e.Ref + " noted, unsorted\n"
 	switch {
@@ -133,9 +137,48 @@ func addLeftover(c *Context, l *loop.Loop) error {
 	case e.Kind != "":
 		text = "+ " + e.Ref + " noted as " + flat(home.WithArticle(e.Kind)) + ", unsorted\n"
 	}
-	c.printResult(l, loop.Result{Item: e.Item, Waits: e.Waits}, text)
+	c.printResult(l, loop.Result{Item: e.Item, Waits: e.Waits}, text+addBeforeText(e.Item, before))
 	c.Hints(e.Hints)
 	return nil
+}
+
+// addOlder is a note from before that may be the same.
+type addOlder struct {
+	Ref   string `json:"id"`
+	Title string `json:"title"`
+}
+
+// addBefore looks for older notes about the same file. One that waits for a person's answer is not
+// looked at: only their word takes it out. The note is in by now, so nothing that goes wrong is said.
+func addBefore(c *Context, l *loop.Loop, it buffer.Item) []addOlder {
+	cfg, err := c.Config()
+	if err != nil || it.Waits {
+		return nil
+	}
+	if named := fileItem(cfg, it); named.Origin.Files != "" {
+		it = named
+	} else {
+		return nil
+	}
+	var out []addOlder
+	for _, old := range loop.Before(hookFileItems(c.Context(), c, cfg, l.Buffer), it) {
+		out = append(out, addOlder{old.Ref, old.Title})
+	}
+	return out
+}
+
+// addBeforeText puts them before whoever noted it.
+func addBeforeText(it buffer.Item, before []addOlder) string {
+	if len(before) == 0 {
+		return ""
+	}
+	var b strings.Builder
+	b.WriteString("  noted before about the same file, in the words of other sessions:\n")
+	for _, old := range before {
+		b.WriteString("    " + old.Ref + "  " + title(old.Title) + "\n")
+	}
+	b.WriteString("  If one of them is the same matter, join them, and no detail is lost: " + brand.Cmd("sort", it.Ref, "--same", "OLDER") + "\n")
+	return b.String()
 }
 
 // addNoticed is the day and the conversation of a leftover that was noticed earlier than now. The
