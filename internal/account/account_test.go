@@ -310,6 +310,7 @@ func TestNoSecretIsStored(t *testing.T) {
 	_, key, _ := a.AddKey(ctx, acc.ID, KindComputer, "laptop-of-anna")
 	_, ch := pair()
 	code, _ := a.AddCode(ctx, acc.ID, "x", ch)
+	_, tokens := letIn(t, a, acc.ID)
 	a.Close()
 	files, _ := filepath.Glob(filepath.Join(dir, "*"))
 	var all []byte
@@ -323,7 +324,7 @@ func TestNoSecretIsStored(t *testing.T) {
 	if !strings.Contains(string(all), "laptop-of-anna") {
 		t.Fatal("the test does not read the database")
 	}
-	for what, s := range map[string]string{"key": key, "browser": browser, "code": code} {
+	for what, s := range map[string]string{"key": key, "browser": browser, "code": code, "access token": tokens.Access, "refresh token": tokens.Refresh} {
 		if strings.Contains(string(all), strings.TrimPrefix(s, KeyPrefix)) {
 			t.Errorf("the database holds the %s itself", what)
 		}
