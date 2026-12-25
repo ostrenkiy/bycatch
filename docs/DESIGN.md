@@ -735,7 +735,7 @@ also accepted before it. Every command takes `--json` and `--help`. List command
 | `add` | `TITLE [--why TEXT] [--done-when TEXT]… [--priority 0-3] [--parent T] [--blocks T]… [--blocked-by T]… [--label L]… [--path P]… [--keyword K]… [--for PERSON] [--while T] [--new] [--dup-of T] [--related T]… [--kind K] [--noticed DAY [--session ID]]` |
 | `sort` | `[B...] [--show \| --done \| --drop \| --send \| --under PLACE \| --placed PATH [--detail] \| --answer TEXT \| --undo] [--dropped] [--kind K] [--owner NAME] [--to DOC] [--part-of PLACE] [--done-when TEXT] [--date DAY]` |
 | `claim` | `T \| --next [--label L]… [--ttl DURATION] [--self-check] [--max-tokens N]` |
-| `show` | `ID [--max-tokens N] [--notes N\|all]` |
+| `show` | `ID [--max-tokens N] [--notes N\|all]`; on the loop `B...`, the same as `sort B...` |
 | `note` | `[T] TEXT [--progress \| --handoff \| --decision \| --problem \| --lesson decision\|gotcha\|howto] [--keyword K]… [--label L]… [--path P]… [--supersedes L]` |
 | `update` | `T [--title TEXT] [--why TEXT] [--priority N] [--parent T\|none] [--done-when TEXT]… [--drop-done-when N]… [--blocks T]… [--blocked-by T]… [--related T]… [--label L]… [--path P]… [--keyword K]… [--no-blocks T]… [--no-blocked-by T]… [--no-related T]… [--no-label L]… [--no-path P]… [--no-keyword K]… [--release [--for PERSON]]` |
 | `done` | `T --outcome TEXT --evidence TEXT [--self-check]` |

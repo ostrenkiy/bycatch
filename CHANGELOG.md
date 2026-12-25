@@ -117,6 +117,7 @@ up. Say no, and it does not ask again before 20 new entries. Not in Claude's clo
 - **The last message has the answer in it.** When the end of a turn made the agent sort a note, its last message was often
   one short sentence, and the answer stood one message further up. Now it begins with the answer, in short. After "Is
   Bycatch working?" there is no question at all.
+- `bycatch show B-1 B-2` shows notes in full, as `bycatch sort` does. An agent can use it without asking you.
 - **An answer finds the session that asked.** With one inbox on a server, answer a question on any computer. The
   session that asked it hears your answer at the end of its next turn. Before, only the next session did.
 
