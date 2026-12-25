@@ -92,8 +92,8 @@ func TestLoopSkillCovers(t *testing.T) {
 		"how it is noted":                "`" + n + ` add "TITLE" --why "REASON"` + "`",
 		"why a reason is needed":         "because without it nobody can tell later",
 		"when to sort":                   "## Sort before stopping",
-		"done":                           "`" + n + " sort ID --done`",
-		"drop":                           "`" + n + " sort ID --drop`",
+		"done":                           "`" + n + " sort --done ID`",
+		"drop":                           "`" + n + " sort --drop ID`",
 		"send":                           "`" + n + " sort ID --send --kind KIND --owner NAME`",
 		"who the owner is":               "The owner is the person who answers for it",
 		"how to choose a kind":           "## Choosing a kind",
@@ -145,8 +145,8 @@ func TestLoopSkillMentions(t *testing.T) {
 	n := brand.Name
 	want := []Mention{
 		{MentionLoopSkill, n + ` add "TITLE" --why "REASON"`, "add", []string{"--why"}},
-		{MentionLoopSkill, n + " sort ID --done", "sort", []string{"--done"}},
-		{MentionLoopSkill, n + " sort ID --drop", "sort", []string{"--drop"}},
+		{MentionLoopSkill, n + " sort --done ID", "sort", []string{"--done"}},
+		{MentionLoopSkill, n + " sort --drop ID", "sort", []string{"--drop"}},
 		{MentionLoopSkill, n + " sort ID --send --kind KIND --owner NAME", "sort", []string{"--send", "--kind", "--owner"}},
 		{MentionLoopSkill, n + " sort ID --send --done-when TEXT", "sort", []string{"--send", "--done-when"}},
 		{MentionLoopSkill, n + " sort ID --send --to DOC", "sort", []string{"--send", "--to"}},

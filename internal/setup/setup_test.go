@@ -1398,7 +1398,7 @@ func TestNoteWhenThePluginIsEnabledToo(t *testing.T) {
 		if a.Action != ActionUpdated {
 			t.Errorf("%s: reported as %q, want updated", tt.settings, a.Action)
 		}
-		if got := strings.Contains(a.Note, "each hook runs twice"); got != tt.want {
+		if got := strings.Contains(a.Note, "brings the same hooks"); got != tt.want {
 			t.Errorf("%s: note %q, want the warning: %v", tt.settings, a.Note, tt.want)
 		}
 		// The note is about the state of the file, so a run that changes nothing repeats it.

@@ -37,11 +37,12 @@ type Undecided struct {
 	Words    string   `json:"words"`    // the kinds in a sentence
 	Question string   `json:"question"` // what to ask a person
 	Record   string   `json:"record"`   // the command that records the answer
+	Look     string   `json:"-"`        // the command that says what the project uses already
 	Then     string   `json:"then,omitempty"`
 }
 
-func undecided(t rules.Topic) Undecided {
-	return Undecided{Kinds: t.Kinds, Words: t.Words, Question: t.Question(), Record: t.Record()}
+func (l *Loop) undecided(t rules.Topic) Undecided {
+	return Undecided{Kinds: t.Kinds, Words: t.Words, Question: t.Question(), Record: l.Rules.Record(t), Look: brand.Cmd(l.Rules.Command()...)}
 }
 
 // undecidedOf returns the topic of a kind that has no home yet.
@@ -66,7 +67,7 @@ func (l *Loop) undecidedIn(items []Entry) []Undecided {
 	for _, e := range items {
 		if t, ok := l.undecidedOf(e.Kind); ok && !seen[t.Words] {
 			seen[t.Words] = true
-			out = append(out, undecided(t))
+			out = append(out, l.undecided(t))
 		}
 	}
 	return out
@@ -76,7 +77,7 @@ func (l *Loop) undecidedIn(items []Entry) []Undecided {
 // item is kept with it, so the send that follows the choice says only what is missing.
 func (l *Loop) stays(it buffer.Item, k rules.Kind) Result {
 	t, _ := l.undecidedOf(k.Name)
-	u := undecided(t)
+	u := l.undecided(t)
 	then := []string{"sort", it.Ref, "--send"}
 	if it.Owner == "" {
 		then = append(then, "--owner", "NAME")

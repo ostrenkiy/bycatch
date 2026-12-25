@@ -109,6 +109,9 @@ const (
 	testSession = "s-1"
 )
 
+// Most tests run one hook several times, each as an event of its own.
+func init() { hookOnceFor = 0 }
+
 func newTestCLI(t *testing.T) *testCLI {
 	t.Helper()
 	tmp := t.TempDir()

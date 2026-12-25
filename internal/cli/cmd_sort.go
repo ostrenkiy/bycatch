@@ -20,6 +20,7 @@ func init() {
 		Summary: "empty the buffer of leftovers: do, send home or drop each",
 		Help:    sortHelp,
 		Flags: func(f *pflag.FlagSet) {
+			f.Bool("show", false, "")
 			f.Bool("done", false, "")
 			f.Bool("drop", false, "")
 			f.Bool("send", false, "")
@@ -47,7 +48,7 @@ func init() {
 const sortHelp = `usage: {cmd} sort [B] [--done|--drop|--send|--under X|--placed PATH|...]
        {cmd} sort B... --yes|--no [--by NAME]
 Empties the buffer of leftovers where the repository has {rules}.
-Alone it lists them; B alone shows one, with similar entries. How one leaves:
+Alone it lists them; B alone, or with --show, shows one and what is like it.
   --done, --drop   it was done on the spot; it is not worth keeping
   --send           send it to the home of its kind, or say what to put there.
                    Needs --owner; work needs --done-when as well
@@ -70,7 +71,7 @@ at most.
 `
 
 // sortWays are the flags that say how an item leaves the buffer; one of them at most.
-var sortWays = []string{"done", "drop", "send", "ask", "yes", "no", "under", "placed", "answer", "undo"}
+var sortWays = []string{"show", "done", "drop", "send", "ask", "yes", "no", "under", "placed", "answer", "undo"}
 
 func runSort(c *Context) error {
 	a := c.Args()
@@ -195,6 +196,11 @@ func runSort(c *Context) error {
 
 	var res loop.Result
 	switch {
+	case c.Bool("show"): // the same as the id alone, in a form that a harness can allow by how it begins
+		if err := stray(); err != nil {
+			return err
+		}
+		return sortShow(c, l, id)
 	case c.Bool("done"):
 		if err := stray(); err != nil {
 			return err
@@ -622,7 +628,7 @@ func sortListText(l *loop.Loop, s loop.State) string {
 	if len(s.ByAgent) > 0 {
 		b.WriteString("  before you make it: " + brand.Cmd("sort", "ID", "--send", "--owner", "NAME") + ", for work with --done-when TEXT, prints all that it has to contain. An item that you skip this for needs the same two with --placed\n")
 	}
-	ways := []string{brand.Cmd("sort", "ID", "--done") + " records it as done", "--drop drops it", "--send --owner NAME sends it home"}
+	ways := []string{brand.Cmd("sort", "--done", "ID") + " records it as done", "--drop drops it", "--send --owner NAME sends it home"}
 	if l.Rules.Details == rules.DetailsQuiet {
 		ways = append(ways, "--under PLACE makes it a line under a larger item")
 	}

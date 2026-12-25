@@ -1,7 +1,7 @@
 {{.Begin}}
 ## Leftovers ({{.Title}})
 
-A session ends and its context goes with it, so this repository keeps a buffer for leftovers behind the `{{.Name}}` command: what is worth keeping and has no home yet, such as a follow-up, a decision, an idea, or a question for a person. {{template "boundary" .}}.
+A session ends and its context goes with it, so {{if .Computer}}every Git repository on this computer has an inbox for leftovers{{else}}this repository keeps a buffer for leftovers{{end}} behind the `{{.Name}}` command: what is worth keeping and has no home yet, such as a follow-up, a decision, an idea, or a question for a person. {{template "boundary" .}}.
 
 A leftover is noted with `{{.Name}} add` when it turns up, and `--why` takes the reason, because without it nobody can tell later whether the item still matters. Before the session stops, it sorts what it noted: `{{.Name}} sort` lists the items, and each is done, sent to its home, or dropped.
 

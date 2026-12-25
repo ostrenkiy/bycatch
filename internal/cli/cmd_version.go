@@ -8,10 +8,11 @@ import (
 
 func init() {
 	register(&Command{
-		Name:    "version",
-		Summary: "print the version of this binary and of the store schema",
-		Help:    versionHelp,
-		Run:     runVersion,
+		Name:     "version",
+		Unlisted: true,
+		Summary:  "print the version of this binary and of the store schema",
+		Help:     versionHelp,
+		Run:      runVersion,
 	})
 }
 

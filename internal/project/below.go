@@ -17,11 +17,13 @@ const maxBelowEntries = 1000
 // into, as a thread in Claude's cloud does. The hook has to be told to (--below): whoever
 // wrote its command line says with it that the repositories in that folder are theirs.
 //
+// With all, one without a project file counts as well: on a computer that is set up as a whole.
+//
 // It looks only where no repository is around dir. Below a repository, others are what it
 // brought along (a submodule, a clone under vendor/), and Admit says what holds for them. Links
 // are not followed. What is found is a place to look and no more: whoever uses it asks
 // MayUseBelow.
-func Below(dir string) ([]string, error) {
+func Below(dir string, all bool) ([]string, error) {
 	if _, inside, err := RepoAbove(dir); err != nil || inside {
 		return nil, err
 	}
@@ -40,7 +42,7 @@ func Below(dir string) ([]string, error) {
 			continue
 		}
 		at := filepath.Join(dir, e.Name())
-		if exists(FileIn(at)) && exists(filepath.Join(at, gitName)) {
+		if (all || exists(FileIn(at))) && exists(filepath.Join(at, gitName)) {
 			found = append(found, at)
 		}
 	}
@@ -68,7 +70,7 @@ func MayUseBelow(cfg *Config) (bool, error) {
 		return true, nil
 	}
 	root, err := RepoRoot(cfg.Root)
-	if err != nil {
+	if err != nil || cfg.DataDir == "" || cfg.Server != "" && !OwnDataDir(cfg.DataDir) {
 		return false, err
 	}
 	return IsAttached(cfg.DataDir, cfg.Project, root)
