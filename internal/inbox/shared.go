@@ -294,12 +294,8 @@ func (s *shared) Restore(ctx context.Context, copy int64, back string) (buffer.I
 	return it, err
 }
 
-func (s *shared) Put(ctx context.Context, items []buffer.Whole) (now []buffer.Item, added int, err error) {
-	now, err = run(s, ctx, func() (now []buffer.Item, err error) {
-		now, added, err = s.Buffer.Put(ctx, items)
-		return now, err
-	})
-	return now, added, err
+func (s *shared) Put(ctx context.Context, items []buffer.Whole) (added int, err error) {
+	return run(s, ctx, func() (int, error) { return s.Buffer.Put(ctx, items) })
 }
 
 func (s *shared) Kept(ctx context.Context) ([]buffer.Kept, error) {
