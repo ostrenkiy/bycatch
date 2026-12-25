@@ -16,6 +16,11 @@ When 20 or more notes sleep, your agent tells you once in a while that you can s
 an address. It names each one to you, "what waits for me?" lists what was closed this way in the last seven days, and `bycatch sort ID --undo` brings one back.
 Questions still need your answer.
 
+**"What comes first?" looks at every note,** also at the sleeping ones, so that the most serious one is not missed.
+
+**The same thing is not noted twice as often.** `bycatch add` shows your agent the older notes about the same file. If one is the same matter,
+`bycatch sort NEW --same OLDER` joins the two, and the older one keeps every detail.
+
 - **Bycatch is a plugin for Codex too.** `codex plugin marketplace add ostrenkiy/homebrew-tap`, then `codex plugin add
   bycatch@bycatch`. It has the skill and the hooks, and your agent offers to fetch the program if it is not there. Codex
   asks you to trust the hooks first, and says what each one does. The [guide](https://github.com/ostrenkiy/homebrew-tap/blob/main/GETTING-STARTED.md#the-plugin-for-codex) has the steps.

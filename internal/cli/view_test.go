@@ -2,6 +2,7 @@ package cli
 
 import (
 	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -72,4 +73,21 @@ func TestSleepersLeadToAnOffer(t *testing.T) {
 	if got := sortOK(t, x, "prime", "--overview"); !strings.Contains(got, `they can say "clean up"`) {
 		t.Errorf("the overview, which a person asked for, says nothing of it:\n%s", got)
 	}
+}
+
+func TestAddShowsWhatWasNotedBeforeAndSameJoinsIt(t *testing.T) {
+	x := sortCLI(t)
+	if err := os.WriteFile(filepath.Join(x.Dir, "mail.py"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := sortOK(t, x, "add", "Errors of the mail are thrown away", "--why", "mail.py: the person sees success"); strings.Contains(got, "noted before") {
+		t.Errorf("the first one: %s", got)
+	}
+	contains(t, "the second one", sortOK(t, x, "add", "A failed mail looks sent", "--why", "mail.py catches OSError"),
+		"noted before about the same file", "B-1  ", "Errors of the mail are thrown away", brand.Cmd("sort", "B-2", "--same", "OLDER"))
+	contains(t, "in JSON", sortOK(t, x, "add", "Another", "--why", "mail.py", "--json"), `"before"`, "B-1")
+	contains(t, "the join", sortOK(t, x, "sort", "B-2", "--same", "B-1"), "+ B-2 is joined with B-1: ", "Errors of the mail are thrown away", "noted before")
+	contains(t, "the older one", sortOK(t, x, "sort", "B-1"), "the person sees success", "A failed mail looks sent", "catches OSError")
+	contains(t, "what was dropped", sortOK(t, x, "sort", "--dropped"), "A failed mail looks sent")
+	sortFails(t, x, api.ExitUsage, "", "sort", "B-3", "--same", "x")
 }

@@ -1,0 +1,23 @@
+# "What comes first?" reads all notes, and doubles are joined
+
+2026-12-25 · Owner: ostrenkiy
+
+Twenty notes are in view and the rest sleep. A test with a made-up shop showed what that costs. Asked "what is waiting for me, and which
+three things should I settle first?", agents that saw the 20 newest notes named the worst fault, where anybody can read another customer's
+record, in none of four answers. With all notes read it was three of three. In the same test agents were shown the older notes about the file
+of a new one and could join two. A known problem was noted a second time in none of four sessions, and in two of four without that. These
+are few sessions, judged by one Claude. The owner chose to build both.
+
+The details were chosen by Claude and can be changed later:
+
+- **The overview says that the most serious note can be among those that sleep.** Asked what comes first, the agent reads the titles of all
+  before it answers. With 2,000 notes that took about 35 seconds and 400,000 tokens more. Asked only what waits, it says how many sleep.
+- **`add` lists up to eight older notes about the same file,** the ones with words in common first. A file that every change touches, such as a
+  changelog, counts only with words in common. A repository on a server uses the list that the hook on a file keeps, so it can be 15 minutes old.
+- **`sort NEW --same OLDER` joins two, and no detail is lost.** The older one gets the title, the reason and the done-when of the new one under
+  its own reason. It counts as noted now, so it is in view again. Only then is the new one dropped, and `--undo` brings that back for 14 days.
+- **The agent says what is the same, not the program.** Joining by words was tried before and put together what does not belong together.
+- **A person's word is left alone.** A question, a note that waits for a yes, and one that a person has said yes to or answered are not joined.
+  A note can get more text while it waits for a yes, and then the person sees it with that text.
+- **No new format of the inbox.** A server has to be as new as the program for a join. An older one refuses it, and both notes stay.
+- **No rule of its own for "check the code before you repeat a note".** All seven finished answers of the test had done that unasked.

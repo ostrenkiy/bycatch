@@ -31,6 +31,7 @@ func init() {
 			f.Bool("no", false, "")
 			f.String("by", "", "")
 			f.String("under", "", "")
+			f.String("same", "", "")
 			f.String("placed", "", "")
 			f.Bool("detail", false, "")
 			f.String("answer", "", "")
@@ -58,8 +59,8 @@ Alone it lists them; B B, or --show B B, shows those in full. How one leaves:
                    Needs --owner; work needs --done-when as well
   --ask            prepare it as --send does, and let a person say yes first
   --yes, --no      their word on what was prepared; an agent adds --by NAME
-  --under X        a small detail: one line under X, the larger item it is about
-                   (an address, 12, FILE, FILE#Heading or FILE:LINE)
+  --under X        a detail: a line under X (an address, 12, FILE, FILE#Heading)
+  --same B         an older item is the same: that one gets all this one says
   --placed PATH    you put it there yourself: records where (--detail: a line)
   --answer TEXT    a person's answer to a question; an agent adds --owner NAME
   --undo           takes back a --done, --drop, --no or --placed, for 14 days
@@ -75,7 +76,7 @@ fix the kind until a turn lists it, 10 minutes at most.
 
 // sortWays are the flags that say how an item leaves the buffer; one of them at most.
 // The first, --show, only looks.
-var sortWays = []string{"show", "done", "drop", "send", "ask", "yes", "no", "under", "placed", "answer", "undo"}
+var sortWays = []string{"show", "done", "drop", "send", "ask", "yes", "no", "under", "same", "placed", "answer", "undo"}
 
 func runSort(c *Context) error {
 	a := c.Args()
@@ -251,6 +252,21 @@ func runSort(c *Context) error {
 			return err
 		}
 		res, err = l.Under(ctx, id, c.Str("under"), date)
+	case c.Has("same"):
+		if err := stray(); err != nil {
+			return err
+		}
+		older, bad := buffer.ParseRef(c.Str("same"))
+		if bad != nil {
+			return sortNoID(c.Str("same"))
+		}
+		for _, ref := range []string{buffer.Ref(id), buffer.Ref(older)} {
+			if ref == loopTally(c.cfg).Read().Proposal {
+				return api.Errorf(api.CodeRefused, "%s is a clean-up that was prepared, and the same as nothing", ref).
+					Hint("ask the person; %s", brand.Cmd("sort", ref))
+			}
+		}
+		res, err = l.Same(ctx, id, older)
 	case c.Bool("detail"):
 		if err := stray(); err != nil {
 			return err
@@ -324,6 +340,8 @@ func sortResultText(res loop.Result, answered, kindOnly, undone bool) string {
 		return it.Ref + " is in the buffer already\n"
 	case undone:
 		return "+ " + it.Ref + " is in the buffer again: " + title(it.Title) + "\n" + sortNext(res.Next)
+	case res.Joined != nil:
+		return "+ " + it.Ref + " is joined with " + res.Joined.Ref + ": " + title(res.Joined.Title) + "\n  " + res.Joined.Ref + " has all that " + it.Ref + " said, and counts as noted today. If you tell the person of it, say that it was noted before\n"
 	case res.Already:
 		return it.Ref + " had left the buffer already: " + loopLeft(it) + "\n"
 	case res.Proposed:
