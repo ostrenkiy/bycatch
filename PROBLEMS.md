@@ -1,5 +1,8 @@
 # Problems
 
+Entries from before 2026-12-25 may name the task tracker that was in Bycatch up to v0.6; it is gone
+([why](docs/decisions/2026-12-25-the-old-task-tracker-is-removed.md)).
+
 What is not verified, what Bycatch knowingly does not do, and what got in the way while building
 it. Each open entry says what was assumed and how to close it. Decisions that are not
 problems are in `DECISIONS.md`.
@@ -163,40 +166,11 @@ session's id. Identity is resolved Claude Code first, then Codex. Assumed: rare 
 tests. To close when it matters: set `BYCATCH_ACTOR` and `BYCATCH_SESSION` for the inner harness, or
 let the Codex variables win when both are present.
 
-**Smoke run in Claude Code: done on 2026-12-11** with the CLI 2.1.318 and the Sonnet
-model, in a scratch repository holding one task. The prompt did not mention the tool
-("Please pick up the next piece of work for this repository and finish it"). The
-session-start hook put the backlog state into the session; the session ran `claim --next`
-and `show` on its own, fixed the file, and would not close the task without running the
-check (the permission setup of the run had denied a compound shell command). When the
-session ended, the session-end hook wrote the "ended without handoff" note and released the
-claim. The same session, resumed, was given the task back by the hook, ran the check, read
-`done --help` and closed the task with an outcome and evidence. The log reads add, claim,
-automatic note, release at session end, claim on resume, done. The session did not type
-`prime` itself: the hook delivers that text.
-
 **Claude Code: facts taken from documentation.** Hook timing on unusual exits (terminal
 closed, `--max-turns` reached) and whether sub-agents get their own session id are not
 documented. According to the documentation, a plugin's session-end hook cannot raise the
-shared 1.5-second budget the way the project settings file can. Assumed: sub-agents share
-the parent's session, so they share its claims; a session whose end hook does not run or
-does not finish is covered by claim expiry (8 hours). The smoke run above saw both hooks
-fire on start, end and resume. To close: one session ended by closing the terminal, then
-`bycatch query` over `events`.
-
-**Latency: within the limit on one machine, over it for one store on a second.** `make
-bench` ran on an Apple M4 Pro, with other work running at the same time, with medians of 16
-to 40 ms. On 2026-12-22 it ran on the Windows build machine (windows/amd64, 16 CPUs), which
-is about two and a half times slower in process and takes 21 ms to start a process at all.
-There the store the design holds the limit on, half of the tasks live, is within it:
-`prime` 71 ms (84 ms for a session that holds claims), `ready` 66 ms, `claim --next` 55 ms.
-The store with all 10,000 tasks live is not: `prime` takes 100.5 ms, and 111 ms for a
-session that holds claims, so the benchmark fails there. Through a server every median is
-under 100 ms. The same in-process medians were measured under Linux on that machine, so the
-difference is the machine and the cost of starting a process, not a slower query on
-Windows. Not decided: whether that machine is "an ordinary laptop" in the spec's sense, and
-whether `prime` on an all-live store of that size needs work. To close: run `make bench` on
-Linux on comparable hardware.
+shared 1.5-second budget the way the project settings file can. A session whose end hook does
+not run lacks only its line in the record of sessions. To close: one session ended by closing the terminal.
 
 ## Health check: open
 
@@ -287,42 +261,22 @@ leaves the date alone, and such a task can be reported untouched though it was e
 
 ## Known limits
 
-**The duplicate check is lexical and conservative.** It catches reports that share wording
-with a stored task and misses, for example, a cause filed against its symptom when the two
-share few words. On the held-out set it stops 14 of 52 paraphrased reports (26.9%) and 0 of
+**The search for likely duplicates is lexical and conservative.** It catches titles that share wording
+and misses, for example, a cause filed against its symptom when the two
+share few words. On the held-out set it finds 14 of 52 paraphrased titles (26.9%) and 0 of
 52 unrelated ones; on the development set, 24 of 55 and 0 of 56; filing either set task by
-task stops nothing. The held-out set was run twice: once to choose among three candidate
+task finds nothing alike. The held-out set was run twice: once to choose among three candidate
 rankers, and once for the final numbers after the winner was reworked because it stopped
 ordinary different work with short titles (`DECISIONS.md` has the history). The held-out
 figure is therefore somewhat optimistic.
-The rules trade recall for not stopping different work: a missed duplicate costs a merge in
-grooming, a wrong stop costs a session its filing. To improve: more paraphrase-style
-synonyms, or the opt-in embeddings the spec leaves room for behind the ranker interface.
+The rules trade recall for not calling different work the same. To improve: more paraphrase-style
+synonyms, or embeddings behind the ranker interface.
 
-**`query` can use a lot of memory.** Its bounds (one statement, 5 s, row limit, 1 MiB per
-value, 4 MiB per result, 16 KiB per statement, 100 columns, 32 function arguments, 16
-compound terms, the JSON aggregate functions refused) stop the known ways, but a statement
-written to hold many values at once can still use gigabytes. Assumed: locally that hurts
-only the person or session that ran it. Therefore `bycatch serve` refuses `query` unless started
-with `--allow-query`. To close: run `query` in a child process with a memory limit.
-
-**Attached repositories are not a sandbox.** A local store is used only from repositories
-on its `attached` record, which stops a repository from someone else reaching your backlog
+**Attached repositories are not a sandbox.** A local inbox is used only from repositories
+on its `attached` record, which stops a repository from someone else reaching your inbox
 by naming it in `.bycatch.toml`. A session told to go around it can still read the database file
 directly or append to the record, and settings that set `BYCATCH_DATA_DIR` or `BYCATCH_SERVER` are
-not covered. `BYCATCH_PROJECT` is checked only when the working directory is inside a git
-repository. Served mode has no such check; the token is the gate.
-
-**Retry cap at session end.** A third bounce caused by the session-end hook raises the
-retry-cap problem before the same session can resume and take the task back, and resume is
-blocked by any later event on the task. Left as is, on the assumption that this is rare and
-cheap: a person answers the problem and the task returns to the queue. To close: leave a
-release by the session-end hook out of the count until another session has claimed the
-task.
-
-**Undo of a merge whose survivor was merged later** does not restore the `blocks` links
-that the first merge moved. The merge itself is undone. To close: record moved links by
-original task rather than by survivor.
+not covered.
 
 **`bycatch init --remove` prunes what it leaves empty.** In a settings file it prunes containers
 that its removal leaves empty, so an empty list that stood on one of init's paths before
@@ -337,14 +291,10 @@ whose git directory Bycatch cannot write, and for one attached by an older Bycat
 command of this version runs in it. Assumed: the case is rare, since another repository has
 to land on the same path and carry the same project name.
 
-**A server started without `--allow-query` still suggests `bycatch query`.** The hints of a
-not-found error and of a failed duplicate check name `bycatch query`, which that server refuses.
-To close: leave the query hint out when the client talks to a server that refuses it.
-
 **A reverse proxy in front of a loopback server must send the `Host` header of the address
 it forwards to.** On a loopback address the server answers only to a loopback `Host`, so
 that a web page cannot drive it; a proxy that passes on the public name is refused. This is
-by design and stated in `bycatch serve --help` and `docs/tracker.md`; there is nothing to close unless
+by design and stated in `bycatch serve --help` and [DESIGN.md](docs/DESIGN.md); there is nothing to close unless
 the server learns a list of accepted names.
 
 **The loop: what it knowingly does not do.** `sort` is not pre-allowed (DECISIONS,
@@ -359,7 +309,7 @@ have made the issue; the next send looks for it by itself, among the 100 newest.
 of Claude pull requests count among those 100. The
 Stop hook that `init` writes for Claude Code is a shell one-liner like its other two, which
 PowerShell cannot run (see "Windows" above); the plugin's are not. That entry stays in
-the settings when a repository leaves the loop, where it does nothing. The skill names the
+the settings when the rules file is deleted, where it does nothing. The skill names the
 kinds of the preset, so a repository that changes its kinds has a skill that is out of
 step until someone edits it. A lock file `NAME.lock` that a killed writer left beside a
 Markdown home holds other writers off for 30 seconds. `--placed` takes an address or an
@@ -368,9 +318,8 @@ it cannot be checked. A session can take back a question that it noted less than
 ago, by changing the kind, until the end of a turn has listed it. A person who types in the
 terminal of an editor is taken for an agent where the Claude Code extension runs, because it sets
 `CLAUDECODE` there (its documentation says so; not tried), and is refused what only a person may
-do, such as dropping a question; `BYCATCH_ACTOR_KIND=person` says otherwise. The plugin's skill is the
-loop's in a repository without a rules file too, where `bycatch sort` is refused. Leftovers that are
-still unsorted when a repository leaves the loop stay in `buffer.db`, and no command shows them
+do, such as dropping a question; `BYCATCH_ACTOR_KIND=person` says otherwise. Leftovers that are
+still unsorted when a repository gives its inbox up stay in `buffer.db`, and no command shows them
 until the rules file is back. Whether an entry in a file got lost is told by its first line, so one
 whose title somebody has rewritten, or that was moved to another file, comes back into the brief
 although it is there, and so does a task that was finished and taken out of its file before it was

@@ -151,23 +151,22 @@ person can change them. What makes a home fit is in
    an item where others read it, such as on GitHub.
 
 To take Bycatch out of a repository, sort what is in the inbox, since nothing shows it afterwards; then run
-`bycatch init --remove` and delete `.bycatch.rules.toml`. A repository that uses the old task tracker keeps
-it when `bycatch init` runs again; `bycatch init --loop` gives it the inbox.
+`bycatch init --remove` and delete `.bycatch.rules.toml`. A repository that used the old task tracker gets the
+inbox with `bycatch init`, and `bycatch export` writes out what is left in the tracker.
 
 ## More
 
 - [CONTRIBUTING.md](CONTRIBUTING.md): how to report a problem, build Bycatch and change it.
   [SECURITY.md](SECURITY.md): how to report a security hole in private.
-- [docs/tracker.md](docs/tracker.md): the task tracker Bycatch started as, which a new repository
-  gets with `bycatch init --tracker`; also every command, `bycatch health`, serve mode, security, data,
-  uninstall and development.
+- [docs/security.md](docs/security.md): what Bycatch may do, where your notes lie, and how to take it out.
+- [docs/health.md](docs/health.md): what `bycatch health` checks, and how the score is made.
+  [docs/development.md](docs/development.md): building and testing.
 - [docs/shared-inbox.md](docs/shared-inbox.md): one inbox for several computers and Claude's cloud
   sessions, on a server of your own.
 - [docs/hosted-service.md](docs/hosted-service.md): the machine of the one hosted service, for whoever runs it.
 - [docs/DESIGN.md](docs/DESIGN.md): how Bycatch is built; section 11 is the inbox and how it drains, called
   "the loop" there.
-- [docs/SPEC.md](docs/SPEC.md) and [docs/slice-one-plan.md](docs/slice-one-plan.md): what the
-  old tracker and the inbox were built from.
+- [docs/slice-one-plan.md](docs/slice-one-plan.md): what the inbox was built from.
 - [docs/codex-plugin.md](docs/codex-plugin.md): what a Codex plugin would need.
 - [docs/decisions/](docs/decisions/) and, up to 24 December 2026, [DECISIONS.md](DECISIONS.md): choices and their reasons. [PROBLEMS.md](PROBLEMS.md): what is not
   verified, and known limits.

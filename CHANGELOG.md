@@ -5,6 +5,15 @@ its notes from here: the section has to be there before the version is tagged.
 
 ## Unreleased
 
+**The old task tracker is gone.** Before Bycatch was an inbox, it was a task tracker of its own, with commands such as
+`claim`, `ready` and `done`. If your repository has the file `.bycatch.rules.toml`, you never used it, and nothing changes.
+If you did, no task is lost: your agent says once how many are left, and `bycatch export` writes all of them out, so
+that it can put what still matters where your tasks live now. `bycatch init` then gives the repository the inbox.
+
+- A server always shares its inboxes. `--inbox` and `--allow-query` are no longer needed, and do no harm.
+- Allow rules for the old commands are taken out of a repository the next time `bycatch init` runs there.
+- When Bycatch does not know a repository, its messages say "inbox" where they said "backlog".
+
 - A server of your own refuses an address that sends more than 6,000 requests or 30 wrong keys in ten minutes. A note
   that is refused waits on the computer and is sent later.
 **One line sets up a whole computer.** It installs Bycatch, asks where tasks should go, and from then on every Git
