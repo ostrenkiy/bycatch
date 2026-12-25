@@ -60,7 +60,7 @@ or the wall clock directly.
 Dependency rules (tests enforce each):
 
 - No package of this module among `api`, `store`, `rank`, `core`, `seed`, `setup`, `project`,
-  `health`, `account`, `buffer`, `rules`, `loop`, `advise`, `homes`, `home`, `home/markdown` and
+  `health`, `account`, `buffer`, `rules`, `loop`, `picture`, `advise`, `homes`, `home`, `home/markdown` and
   `home/github` imports `net`, `net/http` or `os/exec`, and `net/http` is in none of their
   import closures. The SQLite driver links `net` and `os/exec` into `store` (and so into what
   uses it) through its C runtime; that is the driver's own code. Only `server`, `service`, `account/web`, `client` (HTTP)
@@ -70,10 +70,10 @@ Dependency rules (tests enforce each):
   start processes.
 - `core` imports `api`, `store`, `rank`, `clock`, `brand`. `cli` imports `api`, `client`,
   `project`, `setup`, `server` and `service` (for `serve`), `clock`, `brand`, and for the loop and the health
-  check `loop`, `buffer`, `rules`, `homes`, `advise`, `home` with `run` and `watch`, and `health`; it never imports `core`
+  check `loop`, `buffer`, `rules`, `homes`, `advise`, `home` with `run` and `watch`, `picture`, and `health`; it never imports `core`
   or `store`: the local client owns those, and gives `version` the schema version.
 - Third-party modules: `modernc.org/sqlite` (driver), `github.com/spf13/pflag` (flags after
-  positional arguments), `github.com/BurntSushi/toml` (`.bycatch.toml`, read by `project` under a
+  positional arguments), `golang.org/x/image` (shapes and letters of `picture`), `github.com/BurntSushi/toml` (`.bycatch.toml`, read by `project` under a
   4 KiB cap, and `.bycatch.rules.toml`, read by `rules` under one of 8 KiB, and the settings of `service`), and `golang.org/x/sys`
   (terminal detection). `setup` reads TOML with a linear reader of its own and uses the
   library only in its tests, because the library's cost grows faster than the input on hostile
@@ -721,7 +721,7 @@ also accepted before it. Every command takes `--json` and `--help`. List command
 | --- | --- |
 | `init` | `[--project NAME] [--only claude\|codex\|project] [--no-allow] [--join] [--loop] [--tracker] [--home KIND=HOME]… [--tasks HOME] [--decisions HOME] [--ask-first KINDS] [--remove]` |
 | `setup` | `--here \| --trust ADDRESS… [--remove]` |
-| `prime` | `[--limit N] [--max-tokens N] [--overview [--from -]] [--mine [--told]]` |
+| `prime` | `[--limit N] [--max-tokens N] [--overview [--from -]] [--mine [--told]] [--caught [--since DURATION]]` |
 | `add` | `TITLE [--why TEXT] [--done-when TEXT]… [--priority 0-3] [--parent T] [--blocks T]… [--blocked-by T]… [--label L]… [--path P]… [--keyword K]… [--for PERSON] [--while T] [--new] [--dup-of T] [--related T]… [--kind K] [--noticed DAY [--session ID]]` |
 | `sort` | `[B] [--done \| --drop \| --send \| --under PLACE \| --placed PATH [--detail] \| --answer TEXT \| --undo] [--dropped] [--kind K] [--owner NAME] [--to DOC] [--part-of PLACE] [--done-when TEXT] [--date DAY]` |
 | `claim` | `T \| --next [--label L]… [--ttl DURATION] [--self-check] [--max-tokens N]` |
@@ -737,7 +737,7 @@ also accepted before it. Every command takes `--json` and `--help`. List command
 | `groom` | `[--list [--only KINDS]] [--ask FILE [--show N]] [--count FILE [--yes N,N]] [--applied] [--later] [--every PERIOD] [--scheduled] [--prepared FILE] [--limit N] [--check]` |
 | `lookback` | `[PROJECT [--part N] [--until TIME]] [--days N] [--all]` |
 | `health` | `[DIR] [--online] [--from FILE] [--store NAME] [--as-of DATE] [--limit N] [--explain]` |
-| `digest` | `[--since DURATION] [--limit N] [--push]` |
+| `digest` | `[--since DURATION] [--limit N] [--push]`; on the loop `[--since DURATION] [--picture FILE [--caption TEXT]]` |
 | `query` | `SQL [--limit N]` |
 | `export` | (no arguments) |
 | `serve` | `[--addr HOST:PORT] [--token-file FILE] [--data DIR] [--allow-query]` |
@@ -1784,6 +1784,17 @@ in the rules file and prints what to set in the app. Nothing is scheduled before
   and a finished change would have to be taken apart after the first no.
 - A grooming by hand works at any time, and the next period counts from it.
 - While the run comes by, the brief offers nothing. When it stays away for twice its period, the offer is back.
+
+### What was caught
+
+`bycatch prime --caught` answers "what did I catch this week?" (issue 138), and `bycatch digest` says the same on the loop.
+It asks the inbox for the items that were noted or sorted since then, and counts: how many were noted and what became
+of them, which adds up; what left in this time and was older; where home was; what is in the net now. Text of a sorted
+item is gone, so there is none to show. What an entry came to at its home is not asked, and the answer says so.
+
+`digest --picture FILE` draws the net with a mesh filled for each catch, up to 240, and the numbers (`internal/picture`). The package gets
+numbers and the line of `--caption`, never an item. It writes a new file only, and nothing leaves the
+computer. Only `digest` does this: a session may run `prime` without asking, and that has to stay a command that reads.
 
 ### Notes in the chat
 
