@@ -314,14 +314,14 @@ func TestCodexStopHookInTheConfigFile(t *testing.T) {
 		dir := repo(t, map[string]string{codexConfigPath: config})
 		return action(t, install(t, Options{Root: dir, Harnesses: []Harness{Codex}, Loop: true}), codexHooksPath)
 	}
-	if a := run(codexInlineHooksConfig); a.Action != ActionSkipped || strings.Count(a.Note, "bycatch hook ") != 6 || !strings.Contains(a.Note, stop) {
+	if a := run(codexInlineHooksConfig); a.Action != ActionSkipped || strings.Count(a.Note, "bycatch hook ") != 8 || !strings.Contains(a.Note, stop) {
 		t.Errorf("none of ours is there: %+v", a)
 	}
-	if a := run(inlineHooksSnippet(harnessHooks(Codex))); a.Action != ActionSkipped || strings.Count(a.Note, "bycatch hook ") != 2 || !strings.Contains(a.Note, stop) {
+	if a := run(inlineHooksSnippet(harnessHooks(Codex))); a.Action != ActionSkipped || strings.Count(a.Note, "bycatch hook ") != 4 || !strings.Contains(a.Note, stop) {
 		t.Errorf("the two older ones are there: %+v", a)
 	}
 	if a := run(inlineHooksSnippet(loopHooks(Codex))); a.Action != ActionUnchanged {
-		t.Errorf("all three are there: %+v", a)
+		t.Errorf("all four are there: %+v", a)
 	}
 }
 
@@ -345,13 +345,16 @@ func TestInstallLoop(t *testing.T) {
 	}
 
 	hooks := loopHookCommands(t, readFile(t, dir, claudeSettingsPath))
-	if len(hooks) != 3 || !reflect.DeepEqual(hooks["Stop"], []string{loopStopCommand}) || len(hooks["SessionStart"]) != 1 || len(hooks["SessionEnd"]) != 1 {
+	if len(hooks) != 4 || !reflect.DeepEqual(hooks["Stop"], []string{loopStopCommand}) || len(hooks["SessionStart"]) != 1 || len(hooks["SessionEnd"]) != 1 {
 		t.Errorf("the Claude Code hooks: %v", hooks)
 	}
 	if stop := dig(t, decode(t, readFile(t, dir, claudeSettingsPath)), "hooks", "Stop", 0, "hooks", 0, "timeout"); stop != float64(10) {
 		t.Errorf("the stop hook's timeout is %v", stop)
 	}
-	// Codex gets the same three. Its trust is given to each hook by its text, so the two
+	if tools := dig(t, decode(t, readFile(t, dir, claudeSettingsPath)), "hooks", "PostToolUse", 0, "matcher"); tools != "Read|Edit|Write|NotebookEdit|Bash" {
+		t.Errorf("the hook on a file runs after %v", tools)
+	}
+	// Codex gets the same four. Its trust is given to each hook by its text, so the two
 	// that a repository without the loop has are the same here, to the letter.
 	stopCodex := "command -v bycatch >/dev/null 2>&1 && bycatch hook stop --harness codex || true"
 	codex := loopHookCommands(t, readFile(t, dir, codexHooksPath))
@@ -362,22 +365,26 @@ func TestInstallLoop(t *testing.T) {
 		t.Errorf("the Codex hooks without the loop: %v", two)
 	}
 	two["Stop"] = []string{stopCodex}
+	two["PostToolUse"] = []string{strings.Replace(stopCodex, " stop ", " file ", 1)}
 	if !reflect.DeepEqual(codex, two) {
 		t.Errorf("the Codex hooks: %v, want %v", codex, two)
 	}
 	// Codex runs hooks in PowerShell on Windows, so each has a line of its own for that.
 	hooksDoc := decode(t, readFile(t, dir, codexHooksPath))
-	for event, sub := range map[string]string{"SessionStart": "session-start", "Stop": "stop", "SessionEnd": "session-end"} {
+	for event, sub := range map[string]string{"SessionStart": "session-start", "PostToolUse": "file", "Stop": "stop", "SessionEnd": "session-end"} {
 		want := "if (Get-Command bycatch -ErrorAction SilentlyContinue) { bycatch hook " + sub + " --harness codex }; exit 0"
 		if got := dig(t, hooksDoc, "hooks", event, 0, "hooks", 0, "commandWindows"); got != want {
 			t.Errorf("%s on Windows: %v, want %q", event, got, want)
 		}
 	}
+	if tools := dig(t, hooksDoc, "hooks", "PostToolUse", 0, "matcher"); tools != "apply_patch" {
+		t.Errorf("the hook on a file runs in Codex after %v", tools)
+	}
 	if s := readFile(t, dir, claudeSettingsPath) + readFile(t, plain, codexHooksPath); strings.Contains(s, "commandWindows") {
 		t.Error("a line for Windows stands where it does not belong")
 	}
-	if next := strings.Join(res.Next, "\n"); !strings.Contains(next, "review the three hooks with /hooks") {
-		t.Errorf("the person is not told of the three hooks:\n%s", next)
+	if next := strings.Join(res.Next, "\n"); !strings.Contains(next, "review the four hooks with /hooks") {
+		t.Errorf("the person is not told of the four hooks:\n%s", next)
 	}
 	// `sort` is not pre-allowed, in the settings file or in the Codex rules: sending an
 	// item can put text on GitHub, and init allows nothing that leaves the machine. The
