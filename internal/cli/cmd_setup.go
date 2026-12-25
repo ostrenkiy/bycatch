@@ -575,7 +575,7 @@ func setupRemove(c *Context) error {
 	if info, err := os.Stat(place.DataDir); err == nil && info.IsDir() {
 		c.Printf("Your notes stay in %s. Delete that folder to lose them too.\n", setupShort(place, place.DataDir))
 	}
-	c.Printf("Repositories with a %s were not touched. In one, `%s` takes it out.\n", brand.ProjectFile(), brand.Cmd("init", "--remove"))
+	c.Printf("Repositories with a %s were not touched.\nIn such a one, `%s` takes it out.\n", brand.ProjectFile(), brand.Cmd("init", "--remove"))
 	return nil
 }
 
