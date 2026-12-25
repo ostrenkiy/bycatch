@@ -47,6 +47,10 @@ const start = async ($: any, w: any) => {
   await $.session.start({ surface: 'terminal', isInteractive: true, cwd: '/work' })
   await w.clock.advance(50)
 }
+// open shows a note's buttons, if another note is open now.
+const open = async (ui: any, id: string) => {
+  if (await ui.find({ key: 'pick-' + id })) await ui.press({ key: 'pick-' + id })
+}
 const full = () => ({
   unsorted: [item('B-1', 'Fix the export'), item('B-4', 'Prices in cents', { kind: 'decision', session: 'now' })],
   proposed: [item('B-2', 'A dark theme', { kind: 'idea' })],
@@ -59,9 +63,7 @@ test('the line above the prompt counts what is in the net, and an empty net has 
   const w = world(on, () => inbox)
   await start($, w)
   let ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
-  expect(await ui.find({ type: 'Text', text: '◆ 4 in the net · 2 wait for you' })).toBeDefined()
-  await ui.press({ key: 'open' })
-  expect(w.opened).toHaveLength(1)
+  expect(await ui.find({ type: 'Text', text: '4 in the net · 2 wait for you' })).toBeDefined()
   await ui.unmount()
 
   inbox = { unsorted: [], proposed: [], waiting: [] }
@@ -76,7 +78,7 @@ test('every surface draws the groups, and only a press runs a command', async ($
   await start($, w)
   for (const surface of ['terminal', 'desktop', 'vscode'] as const) {
     const ui = await $.ui.mount({ ...PANE, surface })
-    for (const text of ['Waits for your yes', 'Questions for you', 'Caught in this session', 'From earlier', 'goes to docs/ideas/']) {
+    for (const text of ['Waits for you', 'Caught', 'A dark theme', 'goes to docs/ideas/']) {
       expect(await ui.find({ type: 'Text', text })).toBeDefined()
     }
     await ui.unmount()
@@ -89,12 +91,17 @@ test('a button runs the command of the same name, as the person', async ($, on) 
   const w = world(on, full(), (args) => ({ item: { pointer: 'docs/x.md' }, args }))
   await start($, w)
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  await open(ui, 'B-2')
   await ui.press({ key: 'yes-B-2' })
   expect(await ui.find({ type: 'Text', text: 'Home: docs/x.md' })).toBeDefined()
+  await open(ui, 'B-2')
   await ui.press({ key: 'no-B-2' })
+  await open(ui, 'B-4')
   await ui.press({ key: 'send-B-4' })
+  await open(ui, 'B-1')
   await ui.press({ key: 'drop-B-1' })
   await ui.press({ key: 'undo' })
+  await open(ui, 'B-3')
   await ui.input({ key: 'answer-B-3', text: ' Frankfurt ' })
   expect(w.runs.map((r: any) => r.args.join(' '))).toEqual([
     'sort B-2 --yes --json',
@@ -118,8 +125,11 @@ test('what the program cannot do alone goes to Claude, by number and never by ti
   const w = world(on, full(), (args) => (args[1] === 'B-1' ? { error: { code: 'usage', message: '--done-when is missing' } } : { handoff: { steps: [] }, item: {} }))
   await start($, w)
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  await open(ui, 'B-1')
   await ui.press({ key: 'send-B-1' })
+  await open(ui, 'B-2')
   await ui.press({ key: 'yes-B-2' })
+  await open(ui, 'B-4')
   await ui.press({ key: 'now-B-4' })
   expect(w.prompts.map((p: any) => p.text.split('.')[0])).toEqual(['Send B-1 home', 'Send B-2 home; I said yes to it', 'Do B-4 now'])
   for (const p of w.prompts) expect(p.text).not.toMatch(/export|theme|cents/)
@@ -129,27 +139,67 @@ test('a command that fails says so, and the note is still there', async ($, on) 
   const w = world(on, full(), () => ({ error: { code: 'conflict', message: 'Somebody sorted B-1 already' } }))
   await start($, w)
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  await open(ui, 'B-1')
   await ui.press({ key: 'drop-B-1' })
   expect(await ui.find({ type: 'Text', text: 'Somebody sorted B-1 already. The note is still here.' })).toBeDefined()
   expect(await ui.find({ key: 'drop-B-1' })).toBeDefined()
   expect(await ui.find({ key: 'undo' })).toBeUndefined()
 })
 
-test('it opens by itself at the first catch of this session, once, and not after it was closed', async ($, on) => {
+test('it never opens by itself, and the line above the prompt leads into the chat', async ($, on) => {
   const inbox: any = { unsorted: [], proposed: [], waiting: [] }
   const w = world(on, () => inbox)
   await start($, w)
-  const caught = async (id: string, session: string) => {
-    inbox.unsorted = [...inbox.unsorted, item(id, 'Catch ' + id, { session })]
-    await $.tool.call({ tool: 'Bash', command: 'bycatch add x' })
-    await w.clock.advance(1000)
-  }
-  await caught('B-1', 'another')
+  inbox.unsorted = [item('B-1', 'Mine', { session: 'now' })]
+  await $.tool.call({ tool: 'Bash', command: 'bycatch add x' })
+  await w.clock.advance(1000)
+  let ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  expect(await ui.find({ type: 'Text', text: '1 in the net' })).toBeDefined()
+  expect(await ui.find({ key: 'go' })).toBeUndefined()
+  await ui.unmount()
+
+  inbox.proposed = [item('B-2', 'A dark theme')]
+  await $.tool.call({ tool: 'Bash', command: 'bycatch sort B-2 --ask' })
+  await w.clock.advance(1000)
+  ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  await ui.press({ key: 'go' })
+  expect(w.prompts).toHaveLength(1)
+  expect(w.prompts[0].text).toMatch(/^What waits for me in Bycatch\?/)
   expect(w.opened).toHaveLength(0)
-  await caught('B-2', 'now')
-  expect(w.opened).toHaveLength(1)
-  await caught('B-3', 'now')
-  expect(w.opened).toHaveLength(1)
+  expect(w.runs).toEqual([])
+})
+
+test('the picture stands still in the code while nothing changes, and moves when something leaves', async ($, on) => {
+  let inbox: any = full()
+  const w = world(on, () => inbox)
+  await start($, w)
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  const source = async () => (await ui.find({ type: 'Svg' })).props.source
+  const first = await source()
+  expect(first).toMatch(/4 in the net.*2 wait for you/)
+  expect(first).toMatch(/repeatCount="indefinite"/)
+  expect(first.length).toBeLessThan(131072)
+  await $.turn.complete({ turnId: 't', reason: 'answer', answer: '', durationMs: 0, isAborted: false })
+  await w.clock.advance(50)
+  expect(await source()).toBe(first)
+  inbox = { ...full(), proposed: [] }
+  await $.turn.complete({ turnId: 'u', reason: 'answer', answer: '', durationMs: 0, isAborted: false })
+  await w.clock.advance(50)
+  expect(await source()).toMatch(/3 in the net.*fill="freeze"|fill="freeze".*3 in the net/)
+  await w.clock.advance(3000)
+  expect(await source()).toMatch(/repeatCount="indefinite"/)
+})
+
+test('a full net stays within the size of a picture, and lists eight before more', async ($, on) => {
+  const many = Array.from({ length: 60 }, (_, i) => item('B-' + (i + 1), 'Note ' + (i + 1)))
+  const w = world(on, { unsorted: many, proposed: [], waiting: [] })
+  await start($, w)
+  const ui = await $.ui.mount({ ...PANE, props: { ...PANE.props, bodyColumns: 110 }, surface: 'desktop' })
+  expect((await ui.find({ type: 'Svg' })).props.source.length).toBeLessThan(131072)
+  expect(await ui.find({ key: 'pick-B-8' })).toBeDefined()
+  expect(await ui.find({ key: 'pick-B-9' })).toBeUndefined()
+  await ui.press({ key: 'more' })
+  expect(await ui.find({ key: 'pick-B-60' })).toBeDefined()
 })
 
 test('switched off it draws nothing until /net brings it back', async ($, on) => {
@@ -190,12 +240,13 @@ test('all of an item can be read before a press', async ($, on) => {
   })
   await start($, w)
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
-  expect(await ui.find({ type: 'Text', text: 'B-2 · ' + long })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: long })).toBeDefined()
   expect(await ui.find({ type: 'Text', text: 'done when: the test passes' })).toBeDefined()
   expect(await ui.find({ type: 'Text', text: 'goes to GitHub, part of #12' })).toBeDefined()
-  expect(await ui.find({ type: 'Text', text: 'B-1 · ' + long })).toBeUndefined()
+  await open(ui, 'B-1')
+  expect(await ui.find({ type: 'Text', text: long })).toBeUndefined()
   await ui.press({ key: 'read-B-1' })
-  expect(await ui.find({ type: 'Text', text: 'B-1 · ' + long })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: long })).toBeDefined()
 })
 
 test('an app that joins after the start gets the line above the prompt', async ($, on) => {

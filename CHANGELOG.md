@@ -12,6 +12,10 @@ new line `trust=` of the [setup script](deploy/claude-cloud-setup.sh), or cloud 
 [guide](docs/shared-inbox.md#say-yes-to-your-repositories) has the steps. The server needs no change, and nothing
 changes for an inbox on one computer.
 
+- **The net beside the chat.** With the plugin, Claude Code shows one line above the prompt, such as `◆ 2 in the net · 1
+  waits for you`, and "Go through them" brings those up in the chat. Who would rather look and press types `/net`: a
+  panel shows the net and your notes, each with its buttons. `/net off` hides both. In Codex there is no panel; the same
+  questions come in the chat, as before.
 - **Tasks in Notion are no longer called a poor fit.** `bycatch init` now treats a Notion database with a status like
   a tracker, for tasks and ideas. Name it in words: `bycatch init --tasks "Notion, the Tasks database"`.
 - If your agent records an entry only by its number, such as `BYC-3`, Bycatch asks for the web address. Before, it
@@ -42,18 +46,6 @@ What else is new:
   `claude plugin install bycatch --marketplace ostrenkiy/homebrew-tap`. Then type `/bycatch:setup` in a repository.
   It needs neither Homebrew nor Scoop, and on Windows its hooks need no Git Bash. The
   [guide](docs/getting-started.md#the-plugin-for-claude-code) says what it does not do.
-- **The net beside the chat.** With the plugin, Claude Code shows what your sessions caught and what waits for you, each
-  with its buttons: Yes, No, Send, Do now, Drop, and a field for your answer. `/net` opens it, `/net off` hides it. In Codex
-  there is no panel; the same questions come in the chat, as before.
-  [More](docs/getting-started.md#the-net-beside-the-chat)
-- **An idea that your agent only mentions no longer gets lost.** Once in a session, and again after four hours,
-  Bycatch asks the agent what it told you and did not note. Such ideas then wait for your yes or no, with the
-  agent's advice, "keep" or "leave out". New projects have it. For others, add `ask_told = true` under `[buffer]` in
-  `.bycatch.rules.toml`, after Bycatch is updated on every computer: an older one refuses a file with this line.
-- A server that updates itself no longer writes into the inbox with the rights of root when it takes a version back.
-  It gets this with the update; nothing is to be done. On a server, a project can no longer be called `update-asked`.
-- "What now?" gets better answers: your agent looks at a task before it suggests it, adds what waits for you in
-  other conversations, and says how many tasks are put off.
 
 ## v0.4.0 (2026-12-25)
 

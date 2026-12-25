@@ -9,7 +9,7 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 mkdir -p "$work/home" "$work/plugin/tests"
 cp -R plugin/. "$work/plugin/"
-cp internal/setup/panel/register.js "$work/plugin/hooks/"
+cp internal/setup/panel/*.js "$work/plugin/hooks/"
 cp internal/setup/panel/*.test.ts "$work/plugin/tests/"
 cd "$work/plugin"
 env -i PATH="$PATH" HOME="$work/home" claude plugin test

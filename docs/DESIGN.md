@@ -1123,7 +1123,9 @@ plugin and the project hooks would run every hook twice; `docs/tracker.md` says 
 and init notes it when the settings file enables the plugin.
 
 Both also carry `hooks/register.js`, the net beside the chat, which Claude Code loads as a module and draws
-in the terminal, the desktop app and VS Code. It reads `bycatch sort --json` when a session starts, after each
+in the terminal, the desktop app and VS Code. The line above the prompt leads into the chat; the panel opens
+only with `/net`. `hooks/living-net.js` computes its moving picture, one SVG with the movement written in, under
+the 131,072 characters that a panel takes. It reads `bycatch sort --json` when a session starts, after each
 command of Claude that names `bycatch`, and after each turn. Its buttons run `bycatch sort ID` with the flag
 of the same name, as a person (`BYCATCH_ACTOR_KIND`). A handoff, or a send that lacks a field, goes to Claude as a
 message that names the item by number only. The source is `internal/setup/panel/`, with its tests, which

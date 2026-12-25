@@ -96,6 +96,11 @@ const manifestFile = ".claude-plugin/plugin.json"
 //go:embed panel/register.js
 var panel string
 
+// livingNet draws the panel's moving picture; register.js imports it.
+//
+//go:embed panel/living-net.js
+var livingNet string
+
 // pluginParts is what both plugins hold beside their manifest.
 func pluginParts(hooksDescription, program string) []File {
 	return []File{
@@ -105,6 +110,7 @@ func pluginParts(hooksDescription, program string) []File {
 			{"modules", []any{"./register.js"}},
 		})},
 		{"hooks/register.js", panel},
+		{"hooks/living-net.js", livingNet},
 		{"skills/" + brand.SkillName() + "/SKILL.md", LoopSkillText()},
 		{"skills/setup/SKILL.md", SetupSkillText()},
 	}
