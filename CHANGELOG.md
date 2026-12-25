@@ -3,15 +3,20 @@
 What changed for people who use Bycatch, newest first. Up to v0.4.0 it was called `tq`. A release takes
 its notes from here: the section has to be there before the version is tagged.
 
-## Unreleased
+## v0.5.1 (2026-12-25)
 
 **If you use one inbox on a server, each repository needs your yes once on each computer.** Run
 `bycatch setup --here` in it, or let your agent do it after you agreed. Until then a session says so in one line,
 and new notes wait on the computer and go in with your yes. If you use Claude's cloud, name your repositories in the
-new line `trust=` of the [setup script](deploy/claude-cloud-setup.sh), or cloud sessions get no inbox. The
-[guide](docs/shared-inbox.md#say-yes-to-your-repositories) has the steps. The server needs no change, and nothing
-changes for an inbox on one computer.
+new line `trust=` of the
+[setup script](https://github.com/ostrenkiy/bycatch/blob/main/deploy/claude-cloud-setup.sh), or cloud sessions get
+no inbox. The [guide](https://github.com/ostrenkiy/bycatch/blob/main/docs/shared-inbox.md#say-yes-to-your-repositories)
+has the steps. The server needs no change, and nothing changes for an inbox on one computer.
 
+- **Claude Code gets Bycatch with one line, the program included:**
+  `claude plugin install bycatch --marketplace ostrenkiy/homebrew-tap`. Then type `/bycatch:setup` in a repository.
+  It needs neither Homebrew nor Scoop, and on Windows its hooks need no Git Bash. The
+  [guide](https://github.com/ostrenkiy/homebrew-tap/blob/main/GETTING-STARTED.md#the-plugin-for-claude-code) says what it does not do.
 - **Tasks in Notion are no longer called a poor fit.** `bycatch init` now treats a Notion database with a status like
   a tracker, for tasks and ideas. Name it in words: `bycatch init --tasks "Notion, the Tasks database"`.
 - If your agent records an entry only by its number, such as `BYC-3`, Bycatch asks for the web address. Before, it
@@ -35,10 +40,6 @@ The inbox is stored as in v0.4.0. A server of your own goes on working with both
 
 What else is new:
 
-- **Claude Code gets Bycatch with one line, the program included:**
-  `claude plugin install bycatch --marketplace ostrenkiy/homebrew-tap`. Then type `/bycatch:setup` in a repository.
-  It needs neither Homebrew nor Scoop, and on Windows its hooks need no Git Bash. The
-  [guide](docs/getting-started.md#the-plugin-for-claude-code) says what it does not do.
 - **An idea that your agent only mentions no longer gets lost.** Once in a session, and again after four hours,
   Bycatch asks the agent what it told you and did not note. Such ideas then wait for your yes or no, with the
   agent's advice, "keep" or "leave out". New projects have it. For others, add `ask_told = true` under `[buffer]` in
