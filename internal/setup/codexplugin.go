@@ -50,6 +50,8 @@ func CodexPluginFiles() []File {
 			{"plugins", []any{jsonFields{
 				{"name", brand.Name},
 				{"source", jsonFields{{"source", "local"}, {"path", "./" + CodexPluginDir}}},
+				// Without a policy an app may hide the plugin or ask for a sign-in that there is none of.
+				{"policy", jsonFields{{"installation", "AVAILABLE"}, {"authentication", "ON_USE"}}},
 				{"category", "Productivity"},
 			}}},
 		})},
@@ -75,6 +77,8 @@ func codexManifest(version string) string {
 		{"description", description},
 		{"author", jsonFields{{"name", phrase("authors")}}},
 		{"license", pluginLicense},
+		// The app offers this skill as the next step once the plugin is installed.
+		{"onboardingSkill", "./skills/setup/SKILL.md"},
 		{"interface", jsonFields{
 			{"displayName", brand.Title},
 			{"shortDescription", brand.Tagline},

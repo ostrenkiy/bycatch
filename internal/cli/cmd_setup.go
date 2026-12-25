@@ -162,9 +162,10 @@ func setupAgents(c *Context, place *setup.Computer) error {
 		place.Codex = ""
 	}
 	if place.Claude+place.Codex == "" {
+		run := setupCommand(c)
 		return api.Errorf(api.CodeNotFound, "neither Claude Code nor Codex was found on this computer, so there is nothing to set up yet").
-			Hint("install one of them, then run `%s`", brand.Cmd("setup")).
-			Hint("if one is there under another name: `%s`", brand.Cmd("setup", "--only", string(setup.Claude)))
+			Hint("install one of them, then run `%s setup`", run).
+			Hint("if one is there under another name: `%s setup --only %s`", run, setup.Claude)
 	}
 	return nil
 }
@@ -447,6 +448,20 @@ func setupProgram(c *Context) (dir string, onPath bool) {
 		return "", true
 	}
 	return filepath.Dir(exe), c.app.has(brand.Name)
+}
+
+// setupCommand is how a person types this program in the terminal they have open. The install line
+// ends here when there is no agent yet, and then no shell finds the program by its name.
+func setupCommand(c *Context) string {
+	dir, onPath := setupProgram(c)
+	exe, err := os.Executable()
+	if onPath || dir == "" || err != nil {
+		return brand.Name
+	}
+	if runtime.GOOS == "windows" {
+		return "& '" + strings.ReplaceAll(exe, "'", "''") + "'" // PowerShell, as the install line
+	}
+	return shellQuote(exe)
 }
 
 func setupNext(c *Context, place setup.Computer, res setupResult, choices []rules.Choice, onPath bool, dir string) []string {
