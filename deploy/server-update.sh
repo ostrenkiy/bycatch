@@ -91,6 +91,13 @@ can_use() {
 	rm -rf "$work/data"
 	# Of the user, as the real one is.
 	cp -a "$data" "$work/data" || return 1
+	# Where people sign in there is no key that opens everything, so the program looks by itself.
+	if [ -f "$work/data/accounts.db" ]; then
+		as_user "$1" serve --try --data "$work/data" >"$work/trial.out" 2>"$work/trial.err" 9>&- && unreadable=
+		rm -rf "$work/data"
+		[ -z "$unreadable" ]
+		return
+	fi
 	secret=$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')
 	echo "Authorization: Bearer $secret" >"$work/header"
 	echo "$secret" >"$work/key" && chown "$user" "$work/key"
@@ -146,6 +153,8 @@ put_program() {
 # report TITLE WHY: into the journal, and once into the inbox of $report_to.
 report() {
 	say "$1. $2" >&2
+	# With accounts every inbox is somebody's, and none is for whoever runs the server.
+	[ ! -f "$data/accounts.db" ] || return 0
 	[ -n "$report_to" ] && [ "$(cat "$state/reported" 2>/dev/null)" != "$1" ] || return 0
 	mkdir -p "$work/note/.git"
 	echo "project = \"$report_to\"" >"$work/note/.bycatch.toml"
@@ -169,6 +178,66 @@ put_back() {
 		fail "$1 cannot be put back from $copy: the disk may be full"
 }
 
+# remember_now: writes down which keys and accounts there are, before the accounts are taken out, for
+# put_back_accounts. The file stays until everything is back. So a run that was cut off is known, and what
+# it wrote down counts, whatever the service has made of the empty folder since. If the accounts are still
+# or again there, which shows in somebody whom both know, what they say now counts.
+remember_now() {
+	: >"$copy/now.new"
+	if [ -f "$data/accounts.db" ] && [ ! -L "$data/accounts.db" ]; then
+		as_user sqlite3 "file:$data/accounts.db?mode=rw" \
+			"SELECT 'key ' || id FROM keys; SELECT 'person ' || id FROM accounts WHERE closing_at IS NULL; SELECT 'whole'" \
+			>"$copy/now.new" 2>/dev/null || : >"$copy/now.new"
+	fi
+	if [ -e "$copy/now" ] && ! { [ "$(tail -n 1 "$copy/now.new")" = whole ] &&
+		grep '^person ' "$copy/now.new" | grep -qFx -f - "$copy/now"; }; then
+		rm -f "$copy/now.new"
+		return 0
+	fi
+	mv "$copy/now.new" "$copy/now" || fail "$copy/now cannot be written"
+}
+
+# ids KIND: those that remember_now wrote down, as a list for SQL.
+ids() { sed -n "s/^$1 \([0-9A-Za-z_-]*\)\$/'\1'/p" "$copy/now" | paste -sd, -; }
+
+# put_back_accounts: accounts.db of the copy, with what SQLite had not written into it yet. A key that was
+# taken back meanwhile and an account that was deleted stay so, and every browser signs in again.
+put_back_accounts() {
+	set -- ./accounts.db
+	[ ! -f "$copy/data/accounts.db-wal" ] || set -- "$@" ./accounts.db-wal
+	for file; do
+		[ -f "$copy/data/$file" ] && [ ! -L "$copy/data/$file" ] || fail "$copy/data/$file is no file"
+	done
+	back="$data/.back/accounts.db"
+	as_user rm -rf "$data/.back" && as_user mkdir "$data/.back" &&
+		tar -C "$copy/data" -cf - "$@" | as_user tar -C "$data/.back" -xpf - &&
+		cmp "$copy/data/accounts.db" "$back" >&2 ||
+		fail "the accounts cannot be put back. They are in $copy"
+	# An empty or a strange list must not take everybody's account away: somebody has to be in both.
+	people=$(ids person)
+	if [ "$(tail -n 1 "$copy/now")" = whole ] && [ -n "$people" ] &&
+		[ "$(as_user sqlite3 "$back" "SELECT count(*) > 0 FROM accounts WHERE id IN ($people)")" = 1 ]; then
+		keys="DELETE FROM keys WHERE id NOT IN ($(ids key));"
+		# The server ends a deletion that was begun when it starts, and the notes go as well.
+		gone="UPDATE accounts SET closing_at = unixepoch() WHERE closing_at IS NULL AND id NOT IN ($people);"
+	elif [ "$(as_user sqlite3 "$back" 'SELECT count(*) FROM accounts')" = 0 ]; then
+		keys='' gone=''
+	else
+		say "Look at once: it could not be read which keys and accounts there were. So every key was taken back, and all have to connect their computers again. An account that was deleted since the update began is there again" >&2
+		keys='DELETE FROM keys;' gone=''
+	fi
+	echo "BEGIN; DELETE FROM browsers; DELETE FROM codes; $keys $gone COMMIT;" >"$work/sql"
+	as_user sqlite3 -bail "$back" <"$work/sql" >&2 ||
+		fail "the accounts of the copy cannot be changed, so the service stays stopped. They are in $copy"
+	# What SQLite left beside it goes along, and the file itself comes last.
+	for file in accounts.db-wal accounts.db; do
+		[ ! -f "$data/.back/$file" ] || as_user mv "$data/.back/$file" "$data/$file" || fail "the accounts cannot be put back. They are in $copy"
+	done
+	as_user rm -rf "$data/.back"
+	as_user touch "$data/.copy-asked" # the copies outside have to know it too
+	rm -f "$copy/now"
+}
+
 # go_back WHY: the old program again, and from the copy only those projects it cannot read any
 # more. What stood in their place is set aside, because notes may have come in since the copy.
 go_back() {
@@ -178,6 +247,18 @@ go_back() {
 	systemctl stop "$service" 9>&- || fail "$service does not stop. Nothing was put back; the copy is in $copy"
 	put_program "$copy/bycatch" || fail "the old program cannot be put back. It is $copy/bycatch"
 	can_use "$program"
+	# Accounts and spaces belong together, so they go back together. accounts.db goes first and comes
+	# last. Where it is missing, or $copy/now is there, an earlier run was cut off in between.
+	if [ -f "$copy/data/accounts.db" ] && { [ -n "$unreadable" ] || [ ! -f "$data/accounts.db" ] || [ -e "$copy/now" ]; }; then
+		aside=$copy-$(date -u +%H%M%S).set-aside
+		mkdir -p "$aside" && cp -a "$data/." "$aside/" || fail "the data cannot be set aside: the disk may be full"
+		remember_now
+		as_user rm -f "$data/accounts.db" "$data/accounts.db-wal" "$data/accounts.db-shm" &&
+			as_user find "$data" -mindepth 1 -delete || fail "the data cannot be taken out"
+		for name in $(projects "$copy/data"); do put_back "$name"; done
+		put_back_accounts
+		unreadable=
+	fi
 	for name in $(projects "$data"); do
 		case " $unreadable " in
 		*' * '* | *" $name "*) ;;
@@ -246,7 +327,8 @@ clean_up() {
 	trap - EXIT
 	[ -z "$trial" ] || kill "$trial" 2>/dev/null
 	# However this ends, the server is not left standing still.
-	[ ! -f "$state/phase" ] || systemctl start "$service" 9>&-
+	# Only without its accounts: it would begin with none.
+	[ ! -f "$state/phase" ] || [ -e "$copy/now" ] || systemctl start "$service" 9>&-
 	rm -rf "$work"
 	exit "$code"
 }
@@ -375,7 +457,7 @@ mkdir -p "$state/copies" || exit 1
 chmod 711 "$state" # the program on trial runs as $user, below this folder
 exec 9>"$state/lock"
 flock -n 9 || fail "an update is running already"
-trial=
+trial='' copy=''
 # Left by a run that was killed; no other runs now.
 rm -rf "$state"/work.*
 work=$(mktemp -d "$state/work.XXXXXX") || exit 1
@@ -421,6 +503,7 @@ fi
 	say "$new is published and waits. To install it: bycatch-update --to $new $sum"
 	exit 0
 }
+[ ! -f "$data/accounts.db" ] || command -v sqlite3 >/dev/null || fail "sqlite3 is not on this machine. Going back would need it for the accounts"
 systemctl is-active --quiet "$service" || fail "$service does not run, so an update could not be judged. Start it first"
 
 curl -fsSL --proto "$protocols" --retry 3 --max-time 600 -o "$work/bycatch.tar.gz" "$from" ||

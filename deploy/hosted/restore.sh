@@ -14,6 +14,8 @@ fail() {
 }
 [ "$(id -u)" = 0 ] || fail "run it as root"
 [ $# = 2 ] && [ -f "$1" ] && [ -f "$2" ] || fail "it is: sh restore.sh COPY.age KEYFILE"
+! grep -Eq '^github_(id|secret) = ""' /etc/bycatch/service.toml ||
+	fail "put github_id and github_secret into /etc/bycatch/service.toml first, or the service does not start. Nothing was changed"
 data=/var/lib/bycatch
 start=$(date +%s)
 work=$(mktemp -d /var/lib/bycatch-restore.XXXXXX)
@@ -59,7 +61,7 @@ for _ in $(seq 30); do
 	sleep 1
 done
 curl -fsS --max-time 2 -o /dev/null http://127.0.0.1:7878/healthz ||
-	fail "the service does not answer. What was there before is in $aside"
+	fail "the data is back, and the service does not answer: journalctl -u bycatch. What was there before is in $aside"
 systemctl start bycatch-copy.timer bycatch-copy.path bycatch-watch.timer
 say "$(wc -l <"$work/list") files are back, and the service answers, after $(($(date +%s) - start)) seconds"
 say "what was there before is in $aside"
