@@ -23,7 +23,8 @@ internal/core     the operations and the eight rules; Hub.Dispatch(ctx, project,
 internal/client   Client interface; Local (in-process core) and HTTP implementations
 internal/server   `bycatch serve`: bearer auth, routing to Hub.Dispatch
 internal/account  who may use a server with several people: accounts, invitations, keys, one SQLite file;
-                  web below it is the sign-in and the account page. No command serves it yet (issue 132)
+                  web below it is the sign-in and the account page
+internal/service  `bycatch serve --accounts`: a space of inboxes for each account, its limits, the trial of an update
 internal/project  .bycatch.toml discovery, configuration and environment, data directory, identity,
                   the record of attached repositories
 internal/setup    `bycatch init` / `--remove`: embedded skills, hooks and AGENTS.md templates
@@ -62,18 +63,18 @@ Dependency rules (tests enforce each):
   `health`, `account`, `buffer`, `rules`, `loop`, `advise`, `homes`, `home`, `home/markdown` and
   `home/github` imports `net`, `net/http` or `os/exec`, and `net/http` is in none of their
   import closures. The SQLite driver links `net` and `os/exec` into `store` (and so into what
-  uses it) through its C runtime; that is the driver's own code. Only `server`, `account/web`, `client` (HTTP)
+  uses it) through its C runtime; that is the driver's own code. Only `server`, `service`, `account/web`, `client` (HTTP)
   and the digest push in `cli` touch the network. One package of the binary starts a process,
   `home/run`, and only `cli` imports it. It hands an adapter a runner for the one program that
   its entry in the list declares (`gh`). Outside the binary `bintest` and the corpus runner
   start processes.
 - `core` imports `api`, `store`, `rank`, `clock`, `brand`. `cli` imports `api`, `client`,
-  `project`, `setup`, `server` (for `serve`), `clock`, `brand`, and for the loop and the health
+  `project`, `setup`, `server` and `service` (for `serve`), `clock`, `brand`, and for the loop and the health
   check `loop`, `buffer`, `rules`, `homes`, `advise`, `home` with `run` and `watch`, and `health`; it never imports `core`
   or `store`: the local client owns those, and gives `version` the schema version.
 - Third-party modules: `modernc.org/sqlite` (driver), `github.com/spf13/pflag` (flags after
   positional arguments), `github.com/BurntSushi/toml` (`.bycatch.toml`, read by `project` under a
-  4 KiB cap, and `.bycatch.rules.toml`, read by `rules` under one of 8 KiB), and `golang.org/x/sys`
+  4 KiB cap, and `.bycatch.rules.toml`, read by `rules` under one of 8 KiB, and the settings of `service`), and `golang.org/x/sys`
   (terminal detection). `setup` reads TOML with a linear reader of its own and uses the
   library only in its tests, because the library's cost grows faster than the input on hostile
   files. Nothing else without a line in `DECISIONS.md`.
@@ -709,7 +710,7 @@ also accepted before it. Every command takes `--json` and `--help`. List command
 | `init` | `[--project NAME] [--only claude\|codex\|project] [--no-allow] [--join] [--loop] [--tracker] [--home KIND=HOME]… [--tasks HOME] [--decisions HOME] [--ask-first KINDS] [--remove]` |
 | `setup` | `--here \| --trust ADDRESS… [--remove]` |
 | `prime` | `[--limit N] [--max-tokens N] [--overview [--from -]]` |
-| `add` | `TITLE [--why TEXT] [--done-when TEXT]… [--priority 0-3] [--parent T] [--blocks T]… [--blocked-by T]… [--label L]… [--path P]… [--keyword K]… [--for PERSON] [--while T] [--new] [--dup-of T] [--related T]… [--kind K]` |
+| `add` | `TITLE [--why TEXT] [--done-when TEXT]… [--priority 0-3] [--parent T] [--blocks T]… [--blocked-by T]… [--label L]… [--path P]… [--keyword K]… [--for PERSON] [--while T] [--new] [--dup-of T] [--related T]… [--kind K] [--noticed DAY [--session ID]]` |
 | `sort` | `[B] [--done \| --drop \| --send \| --under PLACE \| --placed PATH [--detail] \| --answer TEXT \| --undo] [--dropped] [--kind K] [--owner NAME] [--to DOC] [--part-of PLACE] [--done-when TEXT] [--date DAY]` |
 | `claim` | `T \| --next [--label L]… [--ttl DURATION] [--self-check] [--max-tokens N]` |
 | `show` | `ID [--max-tokens N] [--notes N\|all]` |
@@ -940,6 +941,11 @@ an error is reported as not coming from a Bycatch server. An unreachable server 
   is there or not. A token alone has no name and opens everything. The same token twice is an error
   where one of the two has a name. In the variable either all keys have a name or none: a comma in
   place of a blank between two projects would otherwise make a key of the second.
+- **`bycatch serve --accounts FILE` is a server for several people** ([service.md](service.md)). It takes no
+  tokens of its own: `server.Accounts` finds the key of a request in `accounts.db` and hands back the inboxes
+  of its space, `DATA/SPACE/PROJECT/buffer.db`, so a request has no way to name another space. The tracker's
+  operations are `refused`. The pages for people are at a second address, which takes the cookie of a browser and no
+  key; the first takes keys and no cookie. A space that nobody used for five minutes is closed.
 - Identity in `meta` is self-declared, as in local mode. In the inbox the server writes the name of the key
   on each note and on each answer (`by`, `answer_by`), whatever the sender says, and `bycatch sort ID` shows
   it. The tracker's events carry only what the sender says. The server keeps no record of attached
@@ -1498,6 +1504,10 @@ files, starts no process, and never fails for it: what cannot be read is left ou
   (`internal/record`) from the end of the record that Claude Code or Codex keeps of the session on this machine; where there is
   none, as in a thread of a Claude project, they are missing. A sort takes the lines away like the
   reason; the copy that can bring an item back has them for up to 14 days.
+- **Noticed earlier.** `--noticed DAY` and `--session ID` are for what was found in an old conversation, as by
+  `lookback`. The item then has that day and that session, and neither the branch nor the last words of now. The
+  day is kept as noon in UTC, so that every reader sees the same one. With `origin = "off"` both are
+  written under the reason instead: whoever names the day wants it kept.
 - **No password or key.** `internal/secret` goes by the look: known forms of keys, a word such as "password" with a
   value behind it, and long runs of mixed letters and digits. A message with such a text is left out whole,
   and so is the code when one stands within eight lines. Files that are there for secrets, such as `.env`, are
@@ -1897,9 +1907,9 @@ is known, not what the agent wrote into it.
 
 ### `bycatch add` and `bycatch sort`
 
-`add` takes a title and `--why`, both needed, and `--kind` and `--done-when`. The flags that
+`add` takes a title and `--why`, both needed, and `--kind`, `--done-when`, `--path`, `--noticed` and `--session`. The flags that
 describe a task of the tracker are a `usage` error, and no duplicate check runs. Off the loop
-`--kind` is refused.
+`--kind`, `--noticed` and `--session` are refused.
 
 A title that ends in a question mark and has no kind gets one hint, as text and as `hints` with
 `--json`: if only a person can settle it, `bycatch sort B-n --kind question` says so. The kind in the
@@ -2065,6 +2075,8 @@ Bycatch, opens no inbox and writes nothing.
   `--until`, and the newest conversation comes first, so what is said meanwhile moves nothing.
 - **The estimate** counts four letters of English for a token, two of another alphabet, and one
   character of Chinese, Japanese or Korean.
+- **What the person keeps** is noted with `add --noticed DAY --session ID`, so that the item says how old it
+  is and where it was said.
 - **Not in the list of commands** that `--help` prints, which is full: `Unlisted` in the registry.
   And not allowed without a question by `init`, because the conversations of every project on the
   computer are behind it.

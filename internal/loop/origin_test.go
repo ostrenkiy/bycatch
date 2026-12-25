@@ -21,6 +21,7 @@ func TestNoticedAndFrom(t *testing.T) {
 		noticed, from string
 	}{
 		{"nothing is known", buffer.Origin{}, "", ""},
+		{"only an earlier day", buffer.Origin{At: time.Date(2026, 12, 3, 12, 0, 0, 0, time.UTC), Session: "s"}, "Noticed 2026-12-03", ""},
 		{"only lines", buffer.Origin{Lines: "asked: x"}, "", ""},
 		{"all", buffer.Origin{Branch: "fix/login", Commit: formTip, Files: "a/form.go:4", Lines: "asked: x"},
 			"Noticed 2026-12-21 on branch `fix/login` (1a2b3c4), in `a/form.go:4`", "fix/login, 21 Dec"},
