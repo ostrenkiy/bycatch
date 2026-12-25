@@ -1,6 +1,6 @@
 ---
 name: {{.Skill}}
-description: {{if .Computer}}Keeps what a session leaves behind from piling up, in any Git repository on this computer.{{else}}Explains how this repository keeps what a session leaves behind from piling up.{{end}} A leftover (a follow-up, a decision, a correction, an idea, a question for a person) is noted with the {{.Name}} command and sorted before the session stops. Use when something worth keeping turns up that has no home yet, when asked at the end of a turn to sort leftovers, when the session brief lists unsorted items, or when deciding what kind of item something is, even if nobody has mentioned leftovers.{{if ne .Details "entry"}} Also use when asked to groom, tidy or clean up a backlog, a document, a topic or everything a project keeps, or when a person asks what waits for them, what to do next or what was caught this week.{{end}} When asked whether {{.Title}} works, run `{{.Name}} check` and answer with its first line. Not for the step list of the task in hand, which stays in the session's own to-do tool.
+description: {{if .Computer}}Keeps what a session leaves behind from piling up, in any Git repository on this computer.{{else}}Explains how this repository keeps what a session leaves behind from piling up.{{end}} A leftover (a follow-up, a decision, a correction, an idea, a question for a person) is noted with the {{.Name}} command and sorted before the session stops. Use when something worth keeping turns up that has no home yet, when asked at the end of a turn to sort leftovers, when the session brief lists unsorted items, or when deciding what kind of item something is, even if nobody has mentioned leftovers.{{if ne .Details "entry"}} Also use when asked to groom, tidy or clean up a backlog, a document, a topic or everything a project keeps, or when a person asks what waits, what to do next, what was caught this week, for a look back at old sessions, or to do notes tonight.{{end}} When asked whether {{.Title}} works, run `{{.Name}} check` and answer with its first line. Not for the step list of the task in hand, which stays in the session's own to-do tool.
 ---
 
 # {{.Title}}: note a leftover, sort it before stopping
@@ -77,18 +77,17 @@ The kind decides the home, by {{if .Computer}}the project's rules or the user's 
 - fact: what the code does not say. In files, `{{.Name}} sort ID --send --to DOC` names it.
 {{if .Ask}}- question: only a person can settle it. It waits in the buffer; put it to them. Only
   their word takes it out: `{{.Name}} sort ID --answer TEXT --owner NAME`.
-- With `ask_first`, a send only prepares the item, and the person says yes or no:
-  `{{.Name}} sort ID ID --yes --by NAME` files, `--no` drops, also when they agreed to drop.
+- `ask_first`: on their word `{{.Name}} sort ID ID --yes --by NAME` files, `--no` drops.
 {{else if eq .Details "entry"}}- question: only a person can settle it. It waits in the buffer; put it to them. Only
   their word takes it out, "drop it" included: `{{.Name}} sort ID --answer TEXT
   --owner NAME` makes it a leftover again. The session that noted it can correct its kind
   until a turn's end lists it, for ten minutes at most: `{{.Name}} sort ID --kind KIND`.
 {{else}}- question: only a person can settle it. It waits in the buffer; put it to them. Only
-  their word takes it out: `{{.Name}} sort ID --answer TEXT --owner NAME`. The session that
-  noted it can correct its kind until the end of a turn lists it, for ten minutes at
-  most: `{{.Name}} sort ID --kind KIND`.
+  their word takes it out: `{{.Name}} sort ID --answer TEXT --owner NAME`. Its session can
+  fix the kind until a turn lists it, 10 minutes at most: `{{.Name}} sort ID --kind KIND`.
 {{end}}- rule: for every session. procedure: a recurring job. plan: the shape of one change.
 
 {{if eq .Details "entry"}}A problem, a lesson or a report is not a kind: `{{.Name}}` says what it becomes.
 `{{.Name}} sort` lists the buffer with reasons, and `{{.Name}} prime` prints the brief.{{else}}A problem, a lesson or a report is not a kind: `{{.Name}}` says what it becomes.
-`{{.Name}} groom`: grooming. `{{.Name}} prime --overview`: what waits; `--caught`: the week.{{end}}
+`{{.Name}} groom`: grooming. `{{.Name}} prime --overview`: what waits; `--caught`: the week.
+Only if asked: `{{.Name}} lookback` reads old sessions, `{{.Name}} night` does notes at night.{{end}}
