@@ -233,6 +233,9 @@ func runHook(c *Context) error {
 			// Not a repository with a backlog. A hook installed for every session runs
 			// here too, and has nothing to say. With --json the caller asked for one
 			// document, so it gets the error, which says no project was found.
+			if event == hookStart {
+				hookPrint(c, hookPluginAlone(c))
+			}
 			return nil
 		}
 	}

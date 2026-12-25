@@ -1350,7 +1350,7 @@ section 9, all files or none are changed, a linked file stays a link, and `--rem
 - **A hook acts once.** The user's settings, a repository's and a plugin can each hold the hooks, and a harness
   starts them side by side. The first to make a file named after the event in `<data dir>/.hooks` acts
   (`internal/cli/hook_once.go`). It holds for ten seconds, and between programs of different versions that know of it. An end of a turn that carries neither
-  the id of the turn nor its last message is never held back. With the plugin in the user's settings, `setup` leaves hooks and skill to it.
+  the id of the turn nor its last message is never held back. With the plugin in the user's settings, or in Codex's `config.toml`, `setup` leaves hooks and skill to it.
 - **`sort` runs without a prompt only alone and when it begins with `--show`, `--ask`, `--done` or `--drop`,** which send nothing and are refused together with a send. The rules go by how a command begins, never by how it ends. The sandbox of Claude Code is told to
   leave the command alone, and not to open the data directory, where the record of repositories lies.
 - **`setup --remove` leaves nothing of ours but the notes.** Settings that held an empty object before keep it. On Windows the
@@ -2256,7 +2256,12 @@ fits one screen, 45 lines of 90 columns, and a test holds it to that.
 The Claude Code plugin carries that skill and all four hooks. The light one's hooks name the program
 and its arguments (`"command": "bycatch"`, `"args": […]`) and need no shell; those that `init` writes
 are shell one-liners (section 9). In a repository without a rules file the plugin's `stop` does
-nothing, nor does `file`, and the other two serve the tracker. `docs/codex-plugin.md` says what a Codex plugin needs.
+nothing, nor does `file`, and the other two serve the tracker. The Codex plugin
+under `codex/bycatch/` (`CodexPluginFiles`, also from `make plugin`) carries two skills and the same four hooks, but not
+the program: its hooks go through `hooks/run.sh`, on Windows `hooks/run.ps1`, which look for `bycatch` on the PATH and
+where the installers put it. Where there is none, the start of a session says so once a day, and nothing else happens.
+Codex finds the plugin through `.agents/plugins/marketplace.json`; the release tool writes a copy of both under
+`for-codex/` for the repository of the downloads. `docs/codex-plugin.md` says what Codex allows.
 
 #### What was only told
 

@@ -1,0 +1,58 @@
+{
+  "description": "Prints the brief when a session starts, hands the session the one old note that fits the file it works on, asks the session once at the end of a turn to sort the leftovers it noted, and records the session's end. Each hook starts the bycatch that is installed on the computer.",
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh \"$PLUGIN_ROOT/hooks/run.sh\" session-start",
+            "commandWindows": "& ([scriptblock]::Create((Get-Content -Raw -LiteralPath (Join-Path $env:PLUGIN_ROOT 'hooks\\run.ps1')))) session-start; exit 0",
+            "statusMessage": "Bycatch: show what is still open",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "apply_patch",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh \"$PLUGIN_ROOT/hooks/run.sh\" file",
+            "commandWindows": "& ([scriptblock]::Create((Get-Content -Raw -LiteralPath (Join-Path $env:PLUGIN_ROOT 'hooks\\run.ps1')))) file; exit 0",
+            "statusMessage": "Bycatch: look for an older note about the changed file",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh \"$PLUGIN_ROOT/hooks/run.sh\" stop",
+            "commandWindows": "& ([scriptblock]::Create((Get-Content -Raw -LiteralPath (Join-Path $env:PLUGIN_ROOT 'hooks\\run.ps1')))) stop; exit 0",
+            "statusMessage": "Bycatch: ask about notes that have no home yet",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "SessionEnd": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh \"$PLUGIN_ROOT/hooks/run.sh\" session-end",
+            "commandWindows": "& ([scriptblock]::Create((Get-Content -Raw -LiteralPath (Join-Path $env:PLUGIN_ROOT 'hooks\\run.ps1')))) session-end; exit 0",
+            "statusMessage": "Bycatch: record the end of the session",
+            "timeout": 3
+          }
+        ]
+      }
+    ]
+  }
+}

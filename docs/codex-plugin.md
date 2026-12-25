@@ -1,70 +1,57 @@
-# What a Codex plugin would need
+# The Codex plugin
 
-A note for a later slice. Nothing here is built. What Codex allows was read on 2026-12-22 in its
-pages on [hooks](https://learn.chatgpt.com/docs/hooks),
-[rules](https://learn.chatgpt.com/codex/agent-configuration/rules) and
-[building plugins](https://developers.openai.com/plugins/build/plugins); one Codex session has
-been run with the loop.
+The plugin is in `codex/bycatch/`, and `.agents/plugins/marketplace.json` lists it. Both are generated: change the
+templates in `internal/setup/templates/`, then run `make plugin`. How a person installs it is in
+[getting started](getting-started.md#the-plugin-for-codex). Why the program is not inside is in
+[the decision](decisions/2026-12-25-the-codex-plugin-fetches-the-program.md).
 
-## What is there today
+| File | What it does |
+| --- | --- |
+| `.codex-plugin/plugin.json` | Name, version (a hash of the texts) and description. |
+| `hooks/hooks.json` | Four hooks: start of a session, a changed file (`PostToolUse` of `apply_patch`), end of a turn, end of a session. |
+| `hooks/run.sh`, `hooks/run.ps1` | Look for the program on the PATH and where the installers put it, then hand over. |
+| `hooks/no-program.txt` | What the start of a session says, once a day, where there is no program. |
+| `skills/bycatch/` | The same text as everywhere else. |
+| `skills/setup/` | Fetches the program with the install line after the person's yes, and sets the computer up. |
 
-`bycatch init` writes files into the repository for Codex, with or without the loop: hooks in
-`.codex/hooks.json`, allow rules in `.codex/rules/bycatch.rules`, the skill in `.agents/skills/bycatch/`
-and a block in `AGENTS.md`. Without the loop there are two hooks. On it there are four, as in Claude
-Code: a session gets the brief and the one old note that fits a file it changes, and is asked once at the
-end of a turn to sort what it noted.
+All the logic is in `bycatch`. The three ways to get the hooks into Codex, the plugin, `bycatch setup` and `bycatch
+init`, call the same commands. `bycatch setup` leaves hooks and skill to the plugin where Codex has it, and a hook that is
+there twice acts once.
 
-All the logic is in `bycatch`, and it serves Codex already. Fed by hand with the fields Codex
-documents, `bycatch hook stop --harness codex` answers `{"decision":"block","reason":…}`, which is what
-Codex takes to go on, and it prints nothing the second time. The reason is one line, the same as in Claude Code; the
-rest comes from `bycatch prime --mine`.
+## What Codex allows
 
-The net beside the chat, the panel of the Claude Code plugin, has no counterpart. What OpenAI says about
-plugins names skills, apps and MCP servers, and no place to draw in; whether the Codex app shows pages that an MCP
-server brings was not tried. What the panel shows comes in the chat there, through the brief and the skill.
+Seen with Codex 0.180.0 on Linux on 2026-12-25, with a stand-in for the model, unless something else is said.
 
-## What to add
+- **Where a plugin comes from.** `codex plugin marketplace add OWNER/REPO` takes a Git repository or a folder. Codex reads
+  `.agents/plugins/marketplace.json` before `.claude-plugin/marketplace.json`. It does not know the archive that our entry
+  for Claude Code names, so that file alone gives it no plugin.
+- **Trust.** Hooks of a plugin do not run until a person trusted them, and the trust covers the content of every file in the
+  plugin. After a change they show as failed and do not run until they are trusted again. In a terminal Codex asks by
+  itself at the start: "Hooks need review", with "Trust all and continue" as one of the answers.
+- **Names.** Where a person reviews the hooks, Codex calls each one by its `statusMessage`, or "Unnamed hook" without.
+- **Updates.** `codex plugin marketplace upgrade` fetches the repository and updates the installed plugin.
+- **Hooks** of a plugin run in the terminal as well as in the app. `command` goes through a shell and `commandWindows`
+  through PowerShell. Both find `PLUGIN_ROOT`, the folder of the plugin, and `PLUGIN_DATA`, a folder that outlives updates.
+  On Windows the hook after a changed file takes about 0.45 s by itself, most of it the start of PowerShell.
+- **The PATH.** A `bin/` folder in a plugin is not on the PATH of the agent's commands.
+- **Rules and `AGENTS.md`.** A plugin can bring neither. The setup writes both: without the rule, the sandbox keeps
+  `bycatch` from reaching the inbox.
+- **A place to draw in.** OpenAI names skills, apps and MCP servers, and no panel. What the panel of the Claude Code plugin
+  shows comes in the chat instead. Whether the Codex app shows pages that an MCP server brings was not tried (issue 164).
+- **The public directory.** By OpenAI's pages, read on 2026-12-22, a plugin with hooks cannot be listed there.
 
-1. **A manifest.** `plugin.json` at the root of the plugin, with a name, a version and a
-   description. `.codex-plugin/plugin.json` is the older place and still read.
-2. **The skill**, in `skills/bycatch/SKILL.md`. It is the text of the Claude Code plugin, which names
-   no harness.
-3. **Four hooks**, in `hooks/hooks.json`:
+## Tried with a real model
 
-   | Event | Command | Timeout |
-   | --- | --- | --- |
-   | `SessionStart` | `bycatch hook session-start --harness codex` | 10 s |
-   | `PostToolUse`, matcher `apply_patch` | `bycatch hook file --harness codex` | 5 s |
-   | `Stop` | `bycatch hook stop --harness codex` | 10 s |
-   | `SessionEnd` | `bycatch hook session-end --harness codex` | 3 s, the most Codex gives it |
+On Windows on 2026-12-25 with Codex 0.167.0-alpha.4.1 and gpt-5.6-sol at low effort, each case once:
 
-   An entry has a `command` and can have a `commandWindows` for Windows. There is no list of
-   arguments as in Claude Code.
-4. **A target in `make plugin`**, which generates the tree from the templates `init` uses, and
-   the test that keeps the two the same.
+- **Without the program** the agent did the task, then said "Want me to set up Bycatch? It takes one question and about a minute."
+  After a no, the next session of the day said nothing.
+- **With hooks in the repository as well** a session was asked once and got one list. Codex asks to trust both sets.
+- **A changed file** brought up the older note about it in one sentence. The question at the end of the turn then followed, and its
+  answer pushed that sentence out of the last message.
+- **With the program and no setup** the plugin said nothing at all. It offers the setup now.
+- **The sandbox** refused `bycatch sort B-1 --ask`: the rule for Codex allows the words in the order `bycatch sort --ask B-1` only.
+- No window appeared. The hook after a change took about 0.7 s, with three others running.
 
-## What a person has to do
-
-- Trust the hooks. Codex skips a new or changed hook until it was reviewed with `/hooks`, and
-  installing a plugin does not trust its hooks.
-- Allow the commands. The page on plugins names no way for a plugin to carry rules, so the allow
-  rules stay a file that `bycatch init` writes or a person adds. The store lies outside the
-  repository, where the default sandbox does not let a command write; a rule lets it run outside
-  the sandbox.
-- Not have both. With the plugin and `init`'s files in one repository every hook would start twice, and only the first acts.
-
-## To find out first
-
-- **Whether hooks in a plugin run outside the desktop app.** The page on plugins says they are
-  supported for plugins installed by hand in Codex desktop; the page on hooks rules them out only
-  for cloud orchestration. A plugin with hooks cannot be in the public directory.
-- **How `bycatch sort` runs.** `init` writes no allow rule for it. Whether Codex
-  then asks the person, has its automatic review decide, or lets the command fail depends on the
-  approval setting, and the pages do not spell it out. Nor do they say whether a command that is
-  let out of the sandbox has the network, which the agent's `gh` needs.
-- **Whether a hook's command runs through a shell on macOS and Linux.** On Windows it does: PowerShell,
-  seen on 2026-12-24, where `commandWindows` takes the place of `command`.
-- **A limit on being asked again.** Claude Code stops after eight times in a row. The page on hooks
-  names none for Codex. `bycatch` asks once and heeds `stop_hook_active`, so it should not matter.
-- **The session id.** The hooks take it from their input. The commands of a session take it from
-  `CODEX_SESSION_ID`, which was seen in a run on 2026-12-12 and is not in the pages read.
+Not seen yet: the Codex app, a Mac, the install line, an update through GitHub, and the offer where nothing is set up with a real model.
+Issue 173 stays open for them.

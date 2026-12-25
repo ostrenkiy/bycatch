@@ -115,6 +115,14 @@ func (t *tomlTable) text(key string) (string, bool) {
 	return s, ok
 }
 
+// on reports whether a key is there and true.
+func (t *tomlTable) on(key string) bool {
+	if t == nil {
+		return false
+	}
+	return t.vals[key] == tomlScalar("true")
+}
+
 // table returns the table under key, or nil.
 func (t *tomlTable) table(key string) *tomlTable {
 	if t == nil {
