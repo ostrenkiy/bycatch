@@ -29,8 +29,8 @@ func TestLoopS2AbruptEnd(t *testing.T) {
 	b := w.ClaudeCode("sess-b")
 	loopOn(t, b, "")
 	want := brand.Title + " leftovers · 2 unsorted · 0 waiting for a person\n" +
-		"  " + flaky + "  1d  no kind yet  \"Fix the flaky login test\"\n" +
-		"  " + cache + "  5h  task         \"Tune the cache size\"\n"
+		"  " + cache + "  5h  task         \"Tune the cache size\"\n" +
+		"  " + flaky + "  1d  no kind yet  \"Fix the flaky login test\"\n"
 	if brief := loopStart(t, b, "sess-b", "startup"); !strings.HasPrefix(brief, want) {
 		t.Errorf("the next session's brief:\n%s\nwant it to open with:\n%s", brief, want)
 	}

@@ -35,9 +35,10 @@ let told = [] // what Claude hears with the person's next message
 let reading = null
 let again = false
 
-const caught = () => count() + ' in the net'
+const asleep = () => (state && state.asleep) || 0
+const caught = () => count() + asleep() + ' in the net'
 const waits = () => (asks() > 0 ? asks() + (asks() === 1 ? ' waits' : ' wait') + ' for you' : '')
-const summary = () => [caught(), waits()].filter(Boolean).join(' · ')
+const summary = () => [caught(), waits(), asleep() > 0 ? asleep() + ' asleep' : ''].filter(Boolean).join(' · ')
 const redraw = ($) => $.ui.invalidate('ui.render')
 const list = (name) => (state && Array.isArray(state[name]) ? state[name] : [])
 const count = () => list('unsorted').length + list('waiting').length + list('proposed').length

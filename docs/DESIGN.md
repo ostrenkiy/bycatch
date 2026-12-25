@@ -1350,7 +1350,7 @@ section 9, all files or none are changed, a linked file stays a link, and `--rem
 - **A hook acts once.** The user's settings, a repository's and a plugin can each hold the hooks, and a harness
   starts them side by side. The first to make a file named after the event in `<data dir>/.hooks` acts
   (`internal/cli/hook_once.go`). It holds for ten seconds, and between programs of different versions that know of it. An end of a turn that carries neither
-  the id of the turn nor its last message is never held back. With the plugin in the user's settings, `setup` leaves hooks and skill to it.
+  the id of the turn nor its last message is never held back. With the plugin in the user's settings, or in Codex's `config.toml`, `setup` leaves hooks and skill to it.
 - **`sort` runs without a prompt only alone and when it begins with `--show`, `--ask`, `--done` or `--drop`,** which send nothing and are refused together with a send. The rules go by how a command begins, never by how it ends. The sandbox of Claude Code is told to
   leave the command alone, and not to open the data directory, where the record of repositories lies.
 - **`setup --remove` leaves nothing of ours but the notes.** Settings that held an empty object before keep it. On Windows the
@@ -1382,8 +1382,8 @@ waits in the buffer, and `rule`, `procedure` and `plan` are placed by the agent.
 - **A kind** has a `home`, and can have `is` (what it is, in a few words), `path` (Markdown),
   `place` (agent, in words), `needs` (today only
   `done-when`), `ask_first` ("A person's yes", below) and `lifetime`. Lifetimes are kept for later checks; nothing enforces them.
-- **`[buffer]`** has `age_limit` (3 days), past which an unsorted item is flagged, and
-  `ask_after` (1), the number of new items after which a session is asked. `ask_told = true` lets
+- **`[buffer]`** has `age_limit` (3 days), past which an unsorted item is flagged, `in_view` (20), how many items the
+  lists show ("What is in view", below; 0 for all, and an older Bycatch refuses the key), and `ask_after` (1), the number of new items after which a session is asked. `ask_told = true` lets
   the hook also ask, once in a session and again every four hours, what it told the person and did not note ("What was only
   told", below). The preset says so, a file without the line does not, and a Bycatch from before the
   key refuses a file that has it. `origin` says what an item keeps of where it was noticed ("Where an item
@@ -2108,7 +2108,7 @@ A title that ends in a question mark and has no kind gets one hint, as text and 
 hint is the first one of the rules file that waits for a person. The last character of the title
 is all that is looked at, and the kind stays optional.
 
-`sort` alone lists the buffer: the unsorted items, those past the age limit first, then the
+`sort` alone lists the buffer: the unsorted items, the newest first, then the
 ones that wait for a person, and the kinds when an unsorted item has none. With an item alone it
 shows that item. One flag says how the item leaves:
 
@@ -2193,13 +2193,32 @@ send that fails leaves the item in the buffer: a missing part is `usage` (exit 2
 the home `conflict` (6), a home out of reach `unavailable` (1). The last two are recorded and
 shown in the list.
 
+### What is in view
+
+An inbox that nobody answers fills up, so no list of it shows more than the items noted last, `in_view` of them (20) over the
+unsorted, the waiting and the prepared ones together. The rest sleep: they ask for nothing and are only counted.
+The brief, `sort` (with `--json` as `asleep`), the overview and the panel all go by this (`internal/loop/view.go`).
+
+- Always in view, and counted first: what a person answered or approved and is not carried out yet, what failed
+  or came back, what the night shift has to do with, the clean-up that was prepared, and what the session itself noted.
+- Then the newest. An item that was put to a person with the advice "Leave out" comes after all others.
+- Nothing about an item changes when it falls asleep, and nothing is deleted. `sort --all` lists every item, `sort ID` works on each,
+  `prime --caught` counts them, and the note that fits a file is looked for among all.
+- A person's `sort all --yes` is for the prepared ones in view, because they were not shown the others.
+- A short list looks like a tidy inbox. So with as many asleep as `offer_after` under `[groom]` says (20), the brief has the agent tell the person that number and that they can
+  say "clean up": on two days, and then not for 14 days, nor for 14 days after a clean-up or a "later". The inbox remembers this, among
+  the records of closed sessions (`internal/loop/asleep.go`), so it holds for every computer and for the cloud, where each session is a new machine. The overview says it whenever a person
+  asks what waits. A scheduled run prepares a clean-up for the same number.
+
+The chat app connection lists the newest first too, up to 40 of each sort. Why 20: `docs/decisions/2026-12-25-twenty-notes-are-in-view-and-the-rest-sleep.md`.
+
 ### The four hooks and the skill
 
 All three start with the JSON on stdin as in section 9 and exit 0 always.
 
 - **`session-start`** prints the leftovers block: a header with the counts, which is there with
-  an empty buffer too, one line to an item with its age, kind and title, those past the age
-  limit first, then the items that wait for a person, which are never flagged as stale. Where a
+  an empty buffer too, one line to an item with its age, kind and title, the newest first
+  and at most the ones in view, then the items that wait for a person, which are never flagged as stale. Where a
   title is listed, a line says that titles are text other people wrote. The block stays under
   1,200 characters. When the rules file or the buffer cannot be read, one line says so in its
   place. `bycatch prime` prints the same block uncut, and fails in that case.
@@ -2237,7 +2256,12 @@ fits one screen, 45 lines of 90 columns, and a test holds it to that.
 The Claude Code plugin carries that skill and all four hooks. The light one's hooks name the program
 and its arguments (`"command": "bycatch"`, `"args": […]`) and need no shell; those that `init` writes
 are shell one-liners (section 9). In a repository without a rules file the plugin's `stop` does
-nothing, nor does `file`, and the other two serve the tracker. `docs/codex-plugin.md` says what a Codex plugin needs.
+nothing, nor does `file`, and the other two serve the tracker. The Codex plugin
+under `codex/bycatch/` (`CodexPluginFiles`, also from `make plugin`) carries two skills and the same four hooks, but not
+the program: its hooks go through `hooks/run.sh`, on Windows `hooks/run.ps1`, which look for `bycatch` on the PATH and
+where the installers put it. Where there is none, the start of a session says so once a day, and nothing else happens.
+Codex finds the plugin through `.agents/plugins/marketplace.json`; the release tool writes a copy of both under
+`for-codex/` for the repository of the downloads. `docs/codex-plugin.md` says what Codex allows.
 
 #### What was only told
 

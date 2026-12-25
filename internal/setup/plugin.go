@@ -9,7 +9,7 @@ import (
 	"github.com/ostrenkiy/bycatch/internal/brand"
 )
 
-// The Claude Code plugin: the skills of the loop, the three hooks and the panel beside the
+// The Claude Code plugin: the skills of the loop, the four hooks and the panel beside the
 // chat, for people who would rather install them once for themselves than have init write
 // them into each repository.
 // Every rule is in the program the hooks start. There are two of it:

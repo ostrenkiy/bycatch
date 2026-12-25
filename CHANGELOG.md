@@ -6,6 +6,16 @@ its notes from here: the section has to be there before the version is tagged.
 ## Unreleased
 
 - When an agent ends its reply with a question about an older note, nothing comes after it that would hide the question.
+**A full inbox stays readable.** The brief, `bycatch sort` and the overview show the 20 notes that were noted last, the newest first. Older ones
+sleep: they ask for nothing, nothing is deleted, `bycatch sort --all` lists them, and one that fits the file your agent works on is still brought up. What you
+answered or approved stays in view. `in_view = 40` under `[buffer]` in the rules file changes the number, and 0 shows all. `bycatch sort --json` shows
+the same notes and counts the others as `asleep`; add `--all` for every one.
+
+When 20 or more notes sleep, your agent tells you once in a while that you can say "clean up".
+
+- **Bycatch is a plugin for Codex too.** `codex plugin marketplace add ostrenkiy/homebrew-tap`, then `codex plugin add
+  bycatch@bycatch`. It has the skill and the hooks, and your agent offers to fetch the program if it is not there. Codex
+  asks you to trust the hooks first, and says what each one does. The [guide](https://github.com/ostrenkiy/homebrew-tap/blob/main/GETTING-STARTED.md#the-plugin-for-codex) has the steps.
 
 ## v0.6.0 (2026-12-25)
 

@@ -18,8 +18,8 @@ it, not yet confirmed:
   only one of them that changes how the inbox is stored, the older one refuses until it is updated too.
 - **`/bycatch:setup` sets up a repository.** A person who has only the plugin has no `bycatch` in their terminal, so
   they could not run `bycatch init` themselves.
-- **People with Codex get no such plugin yet.** They install the program and run `bycatch init`; what a plugin for
-  Codex needs is in [codex-plugin.md](../codex-plugin.md).
+- **The plugin for Codex does not bring the program**, for reasons of its own:
+  [the decision](2026-12-25-the-codex-plugin-fetches-the-program.md).
 
 Tried with Claude Code 2.1.358 on Linux (a stand-in for the model), Windows and an ARM Mac (real sessions), each without
 another `bycatch` on the PATH: the hooks start, Claude finds the program, a note is asked about once and shows in the

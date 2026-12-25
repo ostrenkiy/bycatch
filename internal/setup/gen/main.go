@@ -64,7 +64,7 @@ func moduleRoot() (string, error) {
 // generated is deleted: after a rename of the skill, the old copy must not stay installed.
 func writePlugin(root string, out io.Writer) error {
 	want := map[string]bool{}
-	for _, f := range setup.PluginFiles() {
+	for _, f := range append(setup.PluginFiles(), setup.CodexPluginFiles()...) {
 		want[f.Path] = true
 		path := filepath.Join(root, filepath.FromSlash(f.Path))
 		if old, err := os.ReadFile(path); err == nil && string(old) == f.Content {
@@ -80,9 +80,18 @@ func writePlugin(root string, out io.Writer) error {
 		fmt.Fprintln(out, "wrote    ", f.Path)
 	}
 
-	pluginDir := filepath.Join(root, setup.PluginDir)
+	for _, dir := range []string{setup.PluginDir, setup.CodexPluginDir} {
+		if err := clearPlugin(root, dir, want, out); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// clearPlugin deletes what is in a plugin directory and not in want.
+func clearPlugin(root, dir string, want map[string]bool, out io.Writer) error {
 	var stale, dirs []string
-	err := filepath.WalkDir(pluginDir, func(path string, d fs.DirEntry, err error) error {
+	err := filepath.WalkDir(filepath.Join(root, filepath.FromSlash(dir)), func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}

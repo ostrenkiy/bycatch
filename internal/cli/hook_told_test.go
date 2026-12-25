@@ -292,7 +292,12 @@ func TestStopLeavesTheQuestionAboutAnOlderNoteInSight(t *testing.T) {
 	if q := stop("s-2", long+"See B-1."); !strings.Contains(q, "only mentioned here") {
 		t.Errorf("a session that was shown no note is not asked: %q", q)
 	}
-	if q := stop("s-1", long+"See B-12."); !strings.Contains(q, "only mentioned here") {
+	// The answer to that question is often short and names the note again. What was told stands in
+	// the reply before it.
+	if q := stop("s-1", "Left it as it is, and dropped B-1."); !strings.Contains(q, "only mentioned here") {
 		t.Errorf("not asked at the end of the next turn: %q", q)
+	}
+	if q := stop("s-1", long+"B-1 is dropped."); q != "" {
+		t.Errorf("asked a second time: %q", q)
 	}
 }

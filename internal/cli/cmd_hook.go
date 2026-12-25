@@ -233,6 +233,9 @@ func runHook(c *Context) error {
 			// Not a repository with a backlog. A hook installed for every session runs
 			// here too, and has nothing to say. With --json the caller asked for one
 			// document, so it gets the error, which says no project was found.
+			if event == hookStart {
+				hookPrint(c, hookPluginAlone(c))
+			}
 			return nil
 		}
 	}
@@ -366,20 +369,29 @@ func hookLeftovers(ctx context.Context, c *Context, cfg *project.Config, event, 
 			left.err = err
 			return left
 		}
+		state = loopInView(l, cfg, state)
 		// Once a day: every session starts with this block, and one line is not to become a nag.
 		if tally := loopTally(cfg); l.Rules.OfferAfter > 0 {
 			if t := tally.Read(); t.Offered.UTC().Format(time.DateOnly) != c.Now().UTC().Format(time.DateOnly) {
-				state.Groom = l.GroomDue(ctx, t)
+				state.Groom = l.GroomDue(ctx, t, state.Asleep)
 				// Nothing on a cloud machine remembers that a session has looked, so each would do it anew.
 				if state.Groom != nil && state.Groom.Look != "" && c.Env.Get(envCloud) != "" {
 					state.Groom = nil
 				}
-				if state.Groom != nil {
+				switch {
+				case state.Groom == nil:
+				case state.Groom.Asleep > 0:
+					// The inbox remembers it, for every machine. Where it cannot, nothing is offered.
+					if l.CleanUp(ctx, loop.CleanUpOffered) != nil {
+						state.Groom = nil
+					}
+				default:
 					tally.Offered(c.Now())
 				}
 			}
 		}
-		left.offer = offerFits(in.Source) && offerDue(c, cfg, state)
+		// One offer at a time: the next session makes the other.
+		left.offer = !(state.Groom != nil && state.Groom.Asleep > 0) && offerFits(in.Source) && offerDue(c, cfg, state)
 		left.state = &state
 		return left
 	}
@@ -550,10 +562,7 @@ func hookAsk(ctx context.Context, c *Context, cfg *project.Config, harness strin
 	if in.StopHookActive {
 		return res, nil
 	}
-	// A reply that ends with the question about an older note is the last word of its turn: another
-	// message would push that question out of sight. What was only told is asked about later.
-	asks := !res.Asked && hookFileAsks(cfg, harness, session, in.LastMessage)
-	if below == "" && !asks && hookToldDue(c, cfg, l.Rules, session, in) {
+	if below == "" && hookToldDue(c, cfg, l.Rules, harness, session, in, !res.Asked) {
 		res.Asked, res.Told = true, true
 	}
 	if res.Asked {
