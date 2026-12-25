@@ -191,6 +191,7 @@ type Rules struct {
 	Root     string        // the repository root: the file's directory
 	AgeLimit time.Duration // an unsorted item older than this is flagged
 	AskAfter int           // a session is asked once it has this many items it was not asked about
+	AskTold  bool          // a session is asked once what it told the person and did not note
 	Details  string        // what becomes of a small detail: one of Details
 	Changes  string        // which changes name an item: one of Changes
 
@@ -224,6 +225,7 @@ type file struct {
 	Buffer struct {
 		AgeLimit string `toml:"age_limit"`
 		AskAfter *int   `toml:"ask_after"`
+		AskTold  bool   `toml:"ask_told"`
 	} `toml:"buffer"`
 	Weight struct {
 		Details string `toml:"details"`
@@ -350,10 +352,10 @@ func Parse(text, name string) (*Rules, error) {
 			keys = append(keys[:5], fmt.Sprintf("%d more", n-5))
 		}
 		return nil, bad(shown, "has %s it does not know: %s", plural(n, "a key", "keys"), strings.Join(keys, ", ")).
-			Hint("a kind takes is, home, %s, needs, ask_first and lifetime; [buffer] takes age_limit and ask_after; [weight] takes details; [links] takes changes; [groom] takes offer_after and every", strings.Join(settingKeys, ", "))
+			Hint("a kind takes is, home, %s, needs, ask_first and lifetime; [buffer] takes age_limit, ask_after and ask_told; [weight] takes details; [links] takes changes; [groom] takes offer_after and every", strings.Join(settingKeys, ", "))
 	}
 
-	r := &Rules{File: name, AgeLimit: DefaultAgeLimit, AskAfter: DefaultAskAfter, Details: DefaultDetails, Changes: DefaultChanges, instead: map[string]string{}}
+	r := &Rules{File: name, AgeLimit: DefaultAgeLimit, AskAfter: DefaultAskAfter, AskTold: f.Buffer.AskTold, Details: DefaultDetails, Changes: DefaultChanges, instead: map[string]string{}}
 	if s := strings.TrimSpace(f.Buffer.AgeLimit); s != "" {
 		d, err := project.ParseDuration(s)
 		if err != nil || d < time.Minute {

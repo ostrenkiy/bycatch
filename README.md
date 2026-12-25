@@ -35,6 +35,9 @@ tq leftovers · 1 unsorted · 0 waiting for a person
   B-1  <1m  task      "Retry the payment webhook"
 ```
 
+Once in a session, and again when it goes on for hours, the agent is also asked what it only told you, such
+as an idea in a reply or on a page. That then waits in tq for your yes or no, with the agent's advice.
+
 You type none of this yourself. You see the results where you look anyway: in your tracker, in your
 documents, or as a question in the chat.
 

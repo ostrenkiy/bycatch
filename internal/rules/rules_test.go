@@ -50,6 +50,9 @@ func TestPresetIsTheEightKinds(t *testing.T) {
 	if r.AgeLimit != 3*24*time.Hour || r.AskAfter != 1 {
 		t.Errorf("age limit %v, ask after %d; want three days and 1", r.AgeLimit, r.AskAfter)
 	}
+	if !r.AskTold {
+		t.Error("in a new repository a session is not asked what it told the person")
+	}
 	if r.Details != DetailsQuiet {
 		t.Errorf("a new repository keeps details %q, want quietly", r.Details)
 	}
@@ -153,7 +156,7 @@ Wish = "a task"
 
 	// Without [buffer] the defaults hold.
 	r, err = Parse("[kinds.task]\nhome = \"agent\"\n", "f")
-	if err != nil || r.AgeLimit != DefaultAgeLimit || r.AskAfter != DefaultAskAfter {
+	if err != nil || r.AgeLimit != DefaultAgeLimit || r.AskAfter != DefaultAskAfter || r.AskTold {
 		t.Errorf("defaults: %+v, %v", r, err)
 	}
 }

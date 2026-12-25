@@ -103,6 +103,11 @@ func loopTally(cfg *project.Config) loop.Tally {
 	return loop.Tally{File: filepath.Join(project.StoreDir(cfg.DataDir, cfg.Project), "groom.log")}
 }
 
+// loopAsked is the list of the sessions on this machine that were asked what they told the person.
+func loopAsked(cfg *project.Config) loop.Asked {
+	return loop.Asked{File: filepath.Join(project.StoreDir(cfg.DataDir, cfg.Project), "asked.log")}
+}
+
 // closeBuffers releases every buffer the command opened.
 func (c *Context) closeBuffers() {
 	for _, b := range c.buffers {
@@ -202,6 +207,9 @@ func loopFacts(e loop.Entry, limit time.Duration) []string {
 	}
 	if e.Back != "" {
 		out = append(out, "came back")
+	}
+	if a := adviceFact(e); a != "" {
+		out = append(out, a)
 	}
 	return out
 }

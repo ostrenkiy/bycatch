@@ -1252,7 +1252,10 @@ waits in the buffer, and `rule`, `procedure` and `plan` are placed by the agent.
   them there, in the settings under Planning, and the field has to have this name. A tq from before
   these keys refuses a file that has them, so everybody in the repository updates first.
 - **`[buffer]`** has `age_limit` (3 days), past which an unsorted item is flagged, and
-  `ask_after` (1), the number of new items after which a session is asked.
+  `ask_after` (1), the number of new items after which a session is asked. `ask_told = true` lets
+  the hook also ask, once in a session and again every four hours, what it told the person and did not note ("What was only
+  told", below). The preset says so, a file without the line does not, and a tq from before the
+  key refuses a file that has it.
 - **`[weight]`** has `details`, which says what becomes of a small detail ("The three weights",
   below): `quiet`, `drop` or `entry`. The preset says `quiet`. A file without it was written before
   there was a choice and means `entry`, so nothing changes in a repository until somebody adds the
@@ -1883,6 +1886,8 @@ All three start with the JSON on stdin as in section 9 and exit 0 always.
   then not asked about, and the brief lists it. A question is named once too, to be put to the person. The hook says
   nothing when `stop_hook_active` is true, when there is no buffer, and off the loop. It gives
   itself 4 s.
+  With `ask_told` it also asks what was only told, once in a session and again after four hours, in
+  the same answer.
 - **`session-end`** writes the record of the session where a buffer exists, beside releasing
   the claims. It asks nothing: a closing session can no longer act.
 
@@ -1896,6 +1901,32 @@ The Claude Code plugin carries that skill and all three hooks. Its hooks name th
 and its arguments (`"command": "tq"`, `"args": […]`) and need no shell; those that `init` writes
 are shell one-liners (section 9). In a repository without a rules file the plugin's `stop` does
 nothing and the other two serve the tracker. `docs/codex-plugin.md` says what a Codex plugin needs.
+
+#### What was only told
+
+An idea that stands only in a reply or on a page is lost when the person does not answer, and the
+buffer knows nothing of it (issue 109). So the `stop` hook puts one more question to the agent,
+once in a session, whether or not it noted something: look back at what you told the person, note
+what nobody has carried out, and prepare it with `sort ID --ask`, which leaves it to the person.
+The reason begins with the agent's advice, "Keep: " or "Leave out: ". `prime`, the overview and
+`sort` show it beside the item as `advice: keep`, read from the reason, so the buffer has no field
+for it.
+
+- **When.** At the first end of a turn whose last message has 200 characters or more, or where the
+  record of the session has 600,000 bytes. The second is for a session that talks to the person
+  through a tool, as in a thread of a Claude project, and ends its turn on a short line. A smaller
+  record is looked through for a text of 200 characters that went out through such a tool
+  (`mcp__…` with send, post, reply, message or comment in its name). That is Claude Code's format;
+  a record in another one holds none, so there a short session of that kind is not asked.
+- **Again after four hours,** counted from the last question, in a session that goes on. Only what
+  came since then counts: the last message, or as much more in the record, or a new reply in it.
+- **`asked.log`** beside the store has a line for each question, with the time, the size of the
+  record and the id of the session, for 60 days. It is on this machine also where the buffer is on a server. When it
+  cannot be written nobody is asked, because the question would come after every turn.
+- **Only in the session's own project,** and not in repositories below its directory: a session
+  above several would get it once for each.
+- **It ends on a reply that stands on its own,** because a program that reads only the last message
+  of `codex exec` or `claude -p` would otherwise get an empty one.
 
 ### Tests
 

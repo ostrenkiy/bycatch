@@ -72,7 +72,7 @@ func hookSeveral(ctx context.Context, c *Context, below []*project.Config, event
 		var err error
 		if event == hookStop {
 			var res hookStopResult
-			if res, err = hookAsk(ctx, c, cfg, harness, in); err == nil {
+			if res, err = hookAsk(ctx, c, cfg, harness, in, false); err == nil {
 				one.Stop = &res
 				if res.Asked {
 					reasons = append(reasons, belowWhereStop(cfg)+res.Reason)
