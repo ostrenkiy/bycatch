@@ -63,6 +63,11 @@ have Bycatch already, update it and run `bycatch setup`.
   Bycatch checks that the copy is whole and says where it is; the
   [guide](https://github.com/ostrenkiy/homebrew-tap/blob/main/GETTING-STARTED.md#update) says how to go back. Update a server of your own first. Older versions go
   on working with a newer server.
+- **An old note comes up when its file does.** When your agent changes a file that an older note is about, it gets that
+  note with its reason. If it belongs to the work, the agent tells you in one sentence and asks. You see nothing
+  otherwise, it happens at most once in a session, and nothing is done without your yes. New projects have it. For
+  others, run `bycatch init` or `bycatch setup` again, and add `show_fitting = true` under `[buffer]` in the rules file after
+  Bycatch is updated on every computer. **Codex asks you to trust one more hook:** type `/hooks` there after the update.
 - **A note that Bycatch confirmed is on the disk,** also when the power fails a moment later.
 - An inbox server that you update by hand no longer keeps its test copy running afterwards. If you did that with
   v0.4.0, moving the server to the new name could stop half way; the
