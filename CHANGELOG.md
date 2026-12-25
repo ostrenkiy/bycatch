@@ -5,6 +5,20 @@ has to be there before the version is tagged.
 
 ## Unreleased
 
+## v0.4.0 (2026-12-25)
+
+**Copy your inbox before you update.** This version changes how the inbox is stored, and an older tq cannot
+open it afterwards. The [guide](docs/getting-started.md#update) says how.
+
+**The order, if you use tq on more than one computer:**
+
+1. If you have a server of your own, copy its inbox and update the server first.
+2. Then update tq on every computer, and where a cloud session installs it.
+3. Only then use the new settings in `.tq.rules.toml`: `ask_first`, `waits_label`, `every` and `offer_after`. An
+   older tq refuses a file with one of them, and sorting stops there.
+
+What is new:
+
 - **Your agent can ask before it files something.** `tq init --ask-first task,idea` switches it on, `all` for
   every kind. The agent prepares the items, you say yes or no to one or to all of them, and what waits for
   you no longer looks unsorted. `tq sort ID --ask` does it for a single item.
@@ -12,21 +26,17 @@ has to be there before the version is tagged.
   your tracker, and how much is in progress. If nothing is marked, it suggests one task and says why. It reads
   Markdown files and GitHub Issues; for another tool your agent brings the list. On GitHub, next is the status
   `Todo`. To list issues with a label as waiting for you, add `waits_label = "needs-decision"` to the kind in
-  `.tq.rules.toml`, after tq is updated on every computer.
-- **Copy your inbox before you update; this version changes how it is stored.** With a server of your own,
-  update the server first and then every computer. Add `ask_first` to `.tq.rules.toml` only after that: an
-  older tq refuses a file with it.
-- Say "groom this project every week", and your agent prepares a clean-up while you do something else. It
+  `.tq.rules.toml`.
+- **Say "groom this project every week"**, and your agent prepares a clean-up while you do something else. It
   leaves a question in the inbox and changes nothing without your yes. `tq groom --every 14d` or `off` changes
-  it. The setting is `every` under `[groom]` in `.tq.rules.toml`; update tq on every computer first.
-- The brief offers a grooming, once a day, after 20 items went home from your computer. `tq groom --later` puts
-  it off. New projects have it; for others, add `offer_after = 20` under `[groom]` to `.tq.rules.toml`, after
-  tq is updated on every computer: an older one refuses a file with this line.
-
+  it.
+- **The brief offers a grooming**, once a day, after 20 items went home from your computer. `tq groom --later`
+  puts it off. New projects have it; for others, add `offer_after = 20` under `[groom]` to `.tq.rules.toml`.
+- **You can groom a part**, such as `tq groom --list --only task`, and the count says what was left out. An
+  item that stays can have its title, text, type or status put right.
 - **A server of your own can update itself.** It copies the inbox, checks the download, tries the new version
-  on a copy, and goes back when it fails. Switch it on once with `server-update.sh --install` from the
-  download for Linux; the [guide](https://github.com/ostrenkiy/tq/blob/main/docs/shared-inbox.md#updates-by-themselves)
-  says how.
+  on a copy, and goes back when it fails. The program for it, `server-update.sh`, is in the download for
+  Linux; its first lines say how to switch it on.
 
 ## v0.3.0 (2026-12-25)
 

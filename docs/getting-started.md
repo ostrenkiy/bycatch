@@ -106,7 +106,7 @@ part of its conversation with Claude or Codex.
 ## Update
 
 1. Close Claude Code and Codex, then copy your inboxes to a safe place. A newer tq can change how
-   the inbox is stored, as v0.2.0 does, and an older one cannot open it after that. Update tq on
+   the inbox is stored, as v0.2.0 and v0.4.0 do, and an older one cannot open it after that. Update tq on
    every computer where you work on the same repository.
 
    ```sh
