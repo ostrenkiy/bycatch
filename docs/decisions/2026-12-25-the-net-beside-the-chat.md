@@ -15,5 +15,5 @@ Chosen by Claude while building it, not yet confirmed:
   it stays closed until `/net`. The line above the prompt is there only while something is in the net.
 - **No setting in the rules file.** Whether somebody wants a panel is theirs to say, not the project's, so
   `/net off` is kept on their computer.
-- **Codex gets no panel**, because it has nothing a plugin could draw in. The same questions come in the chat, as
+- **Codex gets no panel for now.** No documented way to draw one there was found. The same questions come in the chat, as
   they do in cloud sessions and in runs without a screen.
