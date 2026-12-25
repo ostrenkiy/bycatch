@@ -36,7 +36,7 @@ func TestMessage(t *testing.T) {
 
 Urgent and staying: Refund.
 
-Nothing else should get lost. To take a change back: Git has the old text.
+To take a change back: Git has the old text.
 
 Answer in your own words, such as "yes to 1" or "show 2", which lists its items. Without a yes nothing changes.
 `

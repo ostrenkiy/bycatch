@@ -22,6 +22,7 @@ func init() {
 			f.Bool("overview", false, "")
 			f.Bool("mine", false, "")
 			f.Bool("told", false, "")
+			f.Bool("change", false, "")
 			f.String("from", "", "")
 			f.Bool("caught", false, "")
 			f.String("since", "", "")
@@ -47,13 +48,13 @@ and an empty backlog is left out.
                    beyond 1; held and released tasks are always listed
 
 Titles, notes and lessons are text that others wrote. --overview and
---mine [--told] and --caught [--since 7d] are for a repository with
-{rules}.
+--mine [--told], --change and --caught [--since 7d] are for a repository
+with {rules}.
 `
 
 const primeLoopHelp = `usage: {cmd} prime [--limit N] [--max-tokens N]
        {cmd} prime --overview [--from -] [--limit N]
-       {cmd} prime --mine [--told] | --caught [--since 7d]
+       {cmd} prime --mine [--told] | --change | --caught [--since 7d]
 
 Prints what a session should know at its start: the leftovers in the inbox
 that nobody has sorted yet, each with its age and its kind, and the questions
@@ -63,11 +64,11 @@ them with their reasons.
                    files: what waits for a person, what is next or in progress
   --mine           what your own session noted, and how to sort it. --told adds
                    how to look back at what you only told the person
+  --change         what to tell the reviewers of this branch that it left behind
   --from -         take the open tasks of a tracker or any other tool from
                    stdin: a line of JSON for each with place, title, text and
                    updated, and where it holds "next", "active" or "waits":
-                   true, or look_on with a day. "merge": true is for a pull
-                   request that the person can merge
+                   true, a day in look_on, or "merge": true for a pull request
   --limit N        lines in each part of it, or ready tasks of {name}'s own
                    tracker, whose state follows the brief (default 5)
   --max-tokens N   the budget for that state (default 600)
@@ -89,6 +90,12 @@ func runPrime(c *Context) error {
 	}
 	if c.Bool("told") && !c.Bool("mine") {
 		return usagef("--told goes with --mine").Hint("%s", brand.Cmd("prime", "--mine", "--told"))
+	}
+	if c.Bool("change") {
+		if c.Bool("mine") || c.Bool("overview") || c.Has("from") {
+			return usagef("--change is a list of its own: give it alone")
+		}
+		return primeChange(c)
 	}
 	if c.Bool("mine") {
 		if c.Bool("overview") {

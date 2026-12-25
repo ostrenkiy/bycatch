@@ -210,8 +210,11 @@ bycatch setup --here
 
 Your agent can run it after you said yes; it is not set up to do it unasked. Worktrees come along, and another
 clone is asked about again. `bycatch init` in a repository says yes to it too. Until then the session starts with one line
-that says what to do, and `bycatch add` keeps its notes on the computer: they go in with your yes.
-`bycatch setup --here --remove` takes it back.
+that says what to do and has your agent ask you, and `bycatch add` keeps its notes on the computer: they go in with your yes.
+`bycatch setup --here --remove` takes it back, and the repository stays out until you say yes again.
+
+After an update from v0.5.1 or older each repository is asked about once more, because those versions did not
+write down whether a person had said yes. Nothing is lost in between.
 
 **From then on the repository uses the server.** What lies in the inbox of the
 computer stays there and is not moved by itself: with the variables unset, `bycatch sort` shows it again.
@@ -287,6 +290,10 @@ and a connector for another tool.
 
 **Codex cloud and CI** need the same line in the script that prepares the machine:
 `bycatch setup --trust github.com/you/site=site-300e`. That has not been tried there yet.
+
+**Not on your own computer.** `--trust` goes by the address that a repository says it has, and a folder that somebody
+sends you can say any address. On a cloud machine only the repositories you chose are there. On your own computer say
+yes to each one with `bycatch setup --here`.
 
 ## When the server is away
 

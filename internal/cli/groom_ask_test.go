@@ -38,7 +38,7 @@ func askedShop(t *testing.T) *testCLI {
 func TestCleanUpInTheChat(t *testing.T) {
 	x := askedShop(t)
 	msg := sortOK(t, x, "groom", "--ask", "g.jsonl")
-	for _, want := range []string{"**Clean-up: 4 before, 2 after**\n", "1. **Close what is built** (1 item): The code has it.\n", "It is switched off. Closes: C.", "Lost: the idea of C.", "Nothing else should get lost.", `"yes to all but 3"`} {
+	for _, want := range []string{"**Clean-up: 4 before, 2 after**\n", "1. **Close what is built** (1 item): The code has it.\n", "It is switched off. Closes: C.", "Lost: the idea of C.", `"yes to all but 3"`} {
 		if !strings.Contains(msg, want) {
 			t.Errorf("the message lacks %q:\n%s", want, msg)
 		}

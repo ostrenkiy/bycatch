@@ -253,7 +253,7 @@ func addLeftover(c *Context, l *loop.Loop) error {
 		// The first note is what gives a repository without files of ours its inbox for good.
 		// Where that cannot be recorded the note is in all the same, and the next one tries again.
 		if cfg, e := c.Config(); e == nil && cfg.Derived {
-			_, _ = cfg.LetIn()
+			_ = cfg.KeepInbox()
 		}
 	}
 	if waits != nil {

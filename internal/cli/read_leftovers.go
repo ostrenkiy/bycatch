@@ -93,6 +93,7 @@ func leftText(s loop.State, v leftView) string {
 	for _, u := range s.Undecided {
 		b.WriteString("no home chosen yet for " + u.Words + ": " + u.Record + " records where a person wants them\n")
 	}
+	b.WriteString(nightLeft(s))
 	if s.Groom != nil {
 		b.WriteString(leftGroom(*s.Groom) + "\n")
 	}

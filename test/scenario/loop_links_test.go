@@ -79,6 +79,7 @@ func TestLoopSettingForLinks(t *testing.T) {
 			t.Errorf("%s: AGENTS.md says\n%s", setting, agents)
 		}
 		id := loopNote(t, a, "Fix the login")
+		a.Run("sort", id, "--send", "--kind", "task", "--owner", "ana", "--done-when", "it works").OK()
 		out := a.Run("sort", id, "--placed", "https://linear.app/acme/issue/ENG-12", "--kind", "task", "--owner", "ana", "--done-when", "it works").OK().Stdout
 		if on := strings.Contains(out, "Fixes ENG-12"); on != (says != "") {
 			t.Errorf("%s: %s says\n%s", setting, brand.Cmd("sort"), out)

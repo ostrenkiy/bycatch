@@ -140,7 +140,7 @@ func TestAComputerWithLinkedSettings(t *testing.T) {
 	installAll(t, c)
 	if got := homeTree(t, c.Home); !strings.HasPrefix(got[".claude/settings.json"], "-> ") {
 		t.Error("the link was replaced by a file")
-	} else if !strings.Contains(got[filepath.Join("dotfiles", "settings.json")], "hook session-start") {
+	} else if !strings.Contains(got["dotfiles/settings.json"], "hook session-start") {
 		t.Error("the hooks are not in the file that the link leads to")
 	}
 	if _, err := RemoveComputer(c); err != nil {
