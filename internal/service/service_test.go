@@ -215,6 +215,13 @@ func TestAKeyTakenBackStopsAndAsksForACopy(t *testing.T) {
 	if _, err := b.Add(t.Context(), note("x")); err != nil {
 		t.Fatal(err)
 	}
+	// The scripts of the hosted machine wait for this very name.
+	for _, script := range []string{"copy.sh", "setup.sh"} {
+		text, err := os.ReadFile(filepath.Join("..", "..", "deploy", "hosted", script))
+		if err != nil || !strings.Contains(string(text), "/"+CopyAskedFile+"\n") && !strings.Contains(string(text), "/"+CopyAskedFile+"\"") {
+			t.Errorf("deploy/hosted/%s does not look for %s (%v)", script, CopyAskedFile, err)
+		}
+	}
 	asked := filepath.Join(r.dir, CopyAskedFile)
 	if _, err := os.Stat(asked); err == nil {
 		t.Fatal("a copy is asked for without a reason")
