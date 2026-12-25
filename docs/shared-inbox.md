@@ -208,6 +208,11 @@ Run this once in each repository that is to use the inbox, on each computer:
 bycatch setup --here
 ```
 
+For all of them at once, `bycatch setup --projects` lists the repositories on this computer that wait, and you answer
+"yes", or "yes to all but 3". An agent shows you the same list and runs `bycatch setup --let-in PATH` for those you said yes to. The
+list has the folders that you trusted in Claude Code or Codex, and those Bycatch has seen. It is read on your computer
+and sent nowhere. A repository that you took out is not on it.
+
 Your agent can run it after you said yes; it is not set up to do it unasked. Worktrees come along, and another
 clone is asked about again. `bycatch init` in a repository says yes to it too. Until then the session starts with one line
 that says what to do and has your agent ask you, and `bycatch add` keeps its notes on the computer: they go in with your yes.
@@ -293,7 +298,7 @@ and a connector for another tool.
 
 **Not on your own computer.** `--trust` goes by the address that a repository says it has, and a folder that somebody
 sends you can say any address. On a cloud machine only the repositories you chose are there. On your own computer say
-yes to each one with `bycatch setup --here`.
+yes to them with `bycatch setup --projects`.
 
 ## When the server is away
 

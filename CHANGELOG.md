@@ -38,6 +38,9 @@ Questions still need your answer.
 **The same thing is not noted twice as often.** `bycatch add` shows your agent the older notes about the same file. If one is the same matter,
 `bycatch sort NEW --same OLDER` joins the two, and the older one keeps every detail.
 
+**One yes for all your projects.** With an inbox on a server or in an account, each repository needs your yes once on each computer. Now
+`bycatch setup --projects` lists all that wait, and you answer once: "yes", or "yes to all but 3". `bycatch setup` and `bycatch login` ask it at a terminal.
+
 - A server always shares its inboxes. `--inbox` and `--allow-query` are no longer needed, and do no harm.
 - Allow rules for the old commands are taken out of a repository the next time `bycatch init` runs there.
 - "Take back 1" from a clean-up now works in a new chat too: `bycatch groom --last` shows the last clean-up and how to

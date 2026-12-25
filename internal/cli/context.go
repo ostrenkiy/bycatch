@@ -64,6 +64,7 @@ type Context struct {
 	err  *api.Error // the first argument problem
 
 	stdinUsed string // what consumed stdin, or ""
+	typed     *initLines
 
 	now     time.Time
 	cfg     *project.Config
@@ -399,3 +400,11 @@ func (c *Context) Hints(hints []string) { writeHints(c.Stdout, hints) }
 
 // hint for usage errors that have none of their own: where the command explains itself.
 func helpHint(cmd *Command) string { return brand.Cmd(cmd.Name, "--help") }
+
+// lines is what a person types. A command that asks twice reads on where it stopped.
+func (c *Context) lines() *initLines {
+	if c.typed == nil {
+		c.typed = newInitLines(c.Context(), c.Stdin)
+	}
+	return c.typed
+}

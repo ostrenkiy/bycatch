@@ -154,6 +154,42 @@ func takenOut(dataDir, root string) (bool, error) {
 	return false, nil
 }
 
+// Origin is where the repository of a folder says it was cloned from, or empty. An address that
+// could be read in two ways is left out: a person decides by it.
+func Origin(dir string) string {
+	from := originAddresses(dir)
+	if len(from) != 1 || !plainAddress(from[0]) {
+		return ""
+	}
+	return from[0]
+}
+
+// WasTakenOut reports whether a person took a repository off its inbox on this computer.
+func WasTakenOut(dataDir, root string) bool {
+	out, err := takenOut(dataDir, root)
+	return err == nil && out
+}
+
+// Known lists the repositories that this computer has on record for any project, as identities. It
+// says nothing about whether they are let in.
+func Known(dataDir string) []string {
+	if !OwnDataDir(dataDir) {
+		return nil
+	}
+	var out []string
+	for _, k := range keptNames(dataDir) {
+		out = append(out, k.root)
+	}
+	entries, _ := os.ReadDir(dataDir)
+	for _, e := range entries {
+		if e.IsDir() && ValidName(e.Name()) {
+			roots, _ := Attached(dataDir, e.Name())
+			out = append(out, roots...)
+		}
+	}
+	return out
+}
+
 func takenOutAs(dataDir, mark string) bool {
 	lines, _, _ := readAttached(filepath.Join(dataDir, takenOutFile))
 	for _, line := range lines {
