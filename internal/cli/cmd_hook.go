@@ -28,7 +28,7 @@ import (
 func init() {
 	register(&Command{
 		Name:    "hook",
-		Summary: "harness hooks: session-start, stop, session-end (JSON on stdin)",
+		Summary: "harness hooks: session-start, file, stop, session-end (JSON on stdin)",
 		Help:    hookHelp,
 		Flags: func(f *pflag.FlagSet) {
 			f.String("harness", "", "")
@@ -39,7 +39,7 @@ func init() {
 	})
 }
 
-const hookHelp = `usage: {cmd} hook session-start | stop | session-end --harness NAME [--below]
+const hookHelp = `usage: {cmd} hook session-start | file | stop | session-end --harness NAME [--below]
 
 The entry point for harness hooks; {cmd} init installs them. The hook's JSON
 is read from stdin: session_id, cwd, and source, stop_hook_active or reason.
@@ -49,6 +49,9 @@ the environment of the hook process says.
   session-start    renews the session's claims; when source is resume, takes
                    back the tasks its own session end gave up; prints the
                    block {cmd} prime prints, kept under 2,000 characters
+  file             after a tool read or changed a file: hands the session the
+                   one note that fits it, once in a session, where the {rules}
+                   says show_fitting = true; otherwise prints nothing
   stop             where there is a {rules}: asks the session
                    once, as {"decision":"block",...}, to sort what it noted
   session-end      gives back every claim of the session; a task without a
@@ -67,6 +70,7 @@ example: echo '{"session_id":"abc","cwd":"/repo","source":"startup"}' |
 // The hooks, as the command line names them.
 const (
 	hookStart = "session-start"
+	hookFile  = "file"
 	hookStop  = "stop"
 	hookEnd   = "session-end"
 )
@@ -97,6 +101,9 @@ var hookBudget = func(event, harness string) time.Duration {
 	switch {
 	case event == hookStart:
 		return 8 * time.Second
+	case event == hookFile:
+		// It runs after every look at a file.
+		return 2 * time.Second
 	case event == hookStop:
 		// It runs at the end of every turn, and a session waits for it.
 		return 4 * time.Second
@@ -124,6 +131,27 @@ type hookInput struct {
 	// both on a stop. Codex may leave either out.
 	LastMessage string `json:"last_assistant_message"`
 	Transcript  string `json:"transcript_path"`
+
+	// What a tool did, after it was used. AgentID is set in a helper that the session started.
+	Tool      string    `json:"tool_name"`
+	ToolInput hookTools `json:"tool_input"`
+	AgentID   string    `json:"agent_id"`
+}
+
+// hookTools is what the tools that read and change files are given. Every tool has a form of its
+// own, so one that does not fit is as good as empty.
+type hookTools struct{ File, Notebook, Command string }
+
+func (t *hookTools) UnmarshalJSON(data []byte) error {
+	var in struct {
+		File     string `json:"file_path"`
+		Notebook string `json:"notebook_path"`
+		Command  string `json:"command"`
+	}
+	if json.Unmarshal(data, &in) == nil {
+		*t = hookTools(in)
+	}
+	return nil
 }
 
 func runHook(c *Context) error {
@@ -131,7 +159,7 @@ func runHook(c *Context) error {
 	// by a signal for it: with SIGPIPE ignored, the write fails and nothing else does.
 	signal.Ignore(syscall.SIGPIPE)
 
-	event := c.Args().Word("event", hookStart, hookStop, hookEnd)
+	event := c.Args().Word("event", hookStart, hookFile, hookStop, hookEnd)
 	harness := c.Str("harness")
 	if err := c.Err(); err != nil {
 		return err
@@ -153,6 +181,12 @@ func runHook(c *Context) error {
 	defer cancel()
 
 	in, err := hookReadInput(ctx, c.Stdin, budget)
+	if event == hookFile {
+		if err == nil {
+			hookFileRun(ctx, c, harness, in)
+		}
+		return nil // whatever went wrong would be said after every file
+	}
 	if err != nil {
 		return err
 	}

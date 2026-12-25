@@ -113,6 +113,18 @@ func Read(m Moment) (o buffer.Origin, unknown []string) {
 	return o, unknown
 }
 
+// File is the path from the root of a file in the repository, given as a path from dir or from the
+// root. ok is false where there is none.
+func (m Moment) File(name string) (file string, ok bool) {
+	root, err := os.OpenRoot(m.Root)
+	if err != nil {
+		return "", false
+	}
+	defer root.Close()
+	file, _, ok = m.find(root, name)
+	return file, ok
+}
+
 // mention is what can be a path in a text. Whether it is one is seen when it is looked for.
 var mention = regexp.MustCompile(`[\p{L}\p{N}_.@~+\-/\\]+(?::\d+)?`)
 
