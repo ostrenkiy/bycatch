@@ -20,6 +20,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ostrenkiy/bycatch/internal/account"
 	"github.com/ostrenkiy/bycatch/internal/api"
 	"github.com/ostrenkiy/bycatch/internal/buffer"
 	"github.com/ostrenkiy/bycatch/internal/client"
@@ -40,7 +41,7 @@ case $1 in
 start)
 	alive && exit 0
 	. "$here/serve.conf"
-	setsid "$program" serve --inbox --addr "$addr" --token-file "$here/keys" --data "$data" >>"$here/serve.log" 2>&1 </dev/null &
+	setsid "$program" serve ${serve:---inbox --addr "$addr" --token-file "$here/keys"} --data "$data" >>"$here/serve.log" 2>&1 </dev/null &
 	echo $! >"$here/pid" ;;
 stop)
 	alive || exit 0
@@ -414,7 +415,7 @@ func TestAVersionThatFailsOnTheCopyChangesNothing(t *testing.T) {
 
 // failsLater is a version that passes on the copy and stops as the service once the file is there.
 func (m *machine) failsLater(version, program string) string {
-	return named(version, `case "$*" in *"--addr 127.0.0.1:0 "*) exec `+program+` "$@" ;; esac
+	return named(version, `case "$*" in *"--addr 127.0.0.1:0 "*|*" --try "*) exec `+program+` "$@" ;; esac
 `+program+` "$@" &
 trap 'kill $!; exit' TERM
 while [ ! -f `+filepath.Join(m.dir, "stop")+` ]; do sleep 0.05; done
@@ -485,6 +486,105 @@ func TestANoteInAFormatTheOldVersionCannotReadIsSetAsideAndReported(t *testing.T
 
 // The folder of the inbox belongs to the user of the server, and this script is root. What a
 // server that somebody took over left there must not lead it to another place.
+// A server where people sign in has no key that opens everything, and its accounts and spaces go
+// back together.
+func TestAServerWithAccountsIsTriedAndGoesBackAsAWhole(t *testing.T) {
+	m := newMachine(t)
+	_, next := programs(t)
+	m.systemctl("stop")
+	if err := os.RemoveAll(m.data); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(m.data, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	m.write("service.toml", "people = \"https://app.example\"\nprograms = \"https://api.example\"\ngithub_id = \"i\"\ngithub_secret = \"s\"\npeople_addr = \"127.0.0.1:0\"\n")
+	conf := string(must(os.ReadFile(filepath.Join(m.dir, "bin", "serve.conf"))))
+	m.write("bin/serve.conf", conf+"serve=\"--addr $addr --accounts "+filepath.Join(m.dir, "service.toml")+"\"\n")
+
+	// ana has an account, and a key for a computer.
+	ctx := context.Background()
+	sign := func(name string) string {
+		t.Helper()
+		a := must(account.Open(ctx, m.data, nil))
+		defer a.Close()
+		if err := a.Invite(ctx, "github", name); err != nil {
+			t.Fatal(err)
+		}
+		acc, _, err := a.SignIn(ctx, account.Identity{Service: "github", Subject: name, Name: name})
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, key, err := a.AddKey(ctx, acc.ID, account.KindCloud, "laptop")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return key
+	}
+	key := sign("ana")
+	m.systemctl("start")
+	m.inbox().Close() // waits until it answers
+	titles := func() string {
+		t.Helper()
+		b := inbox.New(client.NewHTTP(m.url, key, "site", api.Meta{Actor: "ana", Kind: api.KindPerson, Session: "s"}))
+		defer b.Close()
+		var all []string
+		for _, it := range must(b.List(ctx)) {
+			all = append(all, it.Title)
+		}
+		return strings.Join(all, "|")
+	}
+	note := func(title string) {
+		t.Helper()
+		b := inbox.New(client.NewHTTP(m.url, key, "site", api.Meta{Actor: "ana", Kind: api.KindPerson, Session: "s"}))
+		defer b.Close()
+		must(b.Add(ctx, buffer.Note{Title: title, Why: "a reason", Actor: "ana", Session: "s", At: time.Now()}))
+	}
+	note("One")
+
+	// One that cannot open the accounts changes nothing.
+	m.publish("v1.1.0", named("v1.1.0", "echo it cannot >&2; exit 1"))
+	says(t, m.update(false), "it cannot")
+	m.runs("v1.0.0")
+
+	// One that changes the format and dies later: everything goes back together, somebody who
+	// signed in meanwhile is set aside, and what stands in the folder is only what was there.
+	m.publish("v1.2.0", m.failsLater("v1.2.0", next))
+	m.write("update.conf", string(must(os.ReadFile(filepath.Join(m.dir, "update.conf"))))+"settle=4\n")
+	done := make(chan string)
+	go func() {
+		out, _ := m.command("sh", m.script).CombinedOutput()
+		done <- string(out)
+	}()
+	m.waitForPhase("switching")
+	m.inbox().Close()
+	note("In between")
+	sign("bob")
+	m.write("stop", "")
+	says(t, <-done, "took back the update to v1.2.0")
+	m.runs("v1.0.0")
+	m.inbox().Close()
+	if got := titles(); got != "One" {
+		t.Errorf("ana's inbox holds %q, want One", got)
+	}
+	if got := m.glob("copies/*.set-aside/accounts.db"); len(got) != 1 {
+		t.Errorf("the accounts of the newer version were not set aside: %q", got)
+	}
+	spaces, _ := filepath.Glob(filepath.Join(m.data, "*", "site", "buffer.db"))
+	if stray, _ := filepath.Glob(filepath.Join(m.data, "site")); len(spaces) != 1 || len(stray) != 0 {
+		t.Errorf("spaces %q, and a folder that is none %q", spaces, stray)
+	}
+
+	// And one that is good comes in.
+	m.publish("v1.3.0", real("v1.3.0", next))
+	m.update(true)
+	m.runs("v1.3.0")
+	m.inbox().Close()
+	if got := titles(); got != "One" {
+		t.Errorf("after the update ana's inbox holds %q, want One", got)
+	}
+}
+
 func TestGoingBackFollowsNoLinkOutOfTheInbox(t *testing.T) {
 	m := newMachine(t)
 	_, next := programs(t)

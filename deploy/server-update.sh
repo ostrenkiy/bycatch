@@ -91,6 +91,13 @@ can_use() {
 	rm -rf "$work/data"
 	# Of the user, as the real one is.
 	cp -a "$data" "$work/data" || return 1
+	# Where people sign in there is no key that opens everything, so the program looks by itself.
+	if [ -f "$work/data/accounts.db" ]; then
+		as_user "$1" serve --try --data "$work/data" >"$work/trial.out" 2>"$work/trial.err" 9>&- && unreadable=
+		rm -rf "$work/data"
+		[ -z "$unreadable" ]
+		return
+	fi
 	secret=$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')
 	echo "Authorization: Bearer $secret" >"$work/header"
 	echo "$secret" >"$work/key" && chown "$user" "$work/key"
@@ -146,6 +153,8 @@ put_program() {
 # report TITLE WHY: into the journal, and once into the inbox of $report_to.
 report() {
 	say "$1. $2" >&2
+	# With accounts every inbox is somebody's, and none is for whoever runs the server.
+	[ ! -f "$data/accounts.db" ] || return 0
 	[ -n "$report_to" ] && [ "$(cat "$state/reported" 2>/dev/null)" != "$1" ] || return 0
 	mkdir -p "$work/note/.git"
 	echo "project = \"$report_to\"" >"$work/note/.bycatch.toml"
@@ -178,6 +187,19 @@ go_back() {
 	systemctl stop "$service" 9>&- || fail "$service does not stop. Nothing was put back; the copy is in $copy"
 	put_program "$copy/bycatch" || fail "the old program cannot be put back. It is $copy/bycatch"
 	can_use "$program"
+	# Accounts and spaces belong together, so they go back together. accounts.db goes first and comes
+	# last: where it is missing, an earlier run was cut off in between.
+	if [ -f "$copy/data/accounts.db" ] && { [ -n "$unreadable" ] || [ ! -f "$data/accounts.db" ]; }; then
+		aside=$copy-$(date -u +%H%M%S).set-aside
+		mkdir -p "$aside" && cp -a "$data/." "$aside/" || fail "the data cannot be set aside: the disk may be full"
+		as_user rm -f "$data/accounts.db" "$data/accounts.db-wal" "$data/accounts.db-shm" &&
+			as_user find "$data" -mindepth 1 -delete || fail "the data cannot be taken out"
+		for name in $(projects "$copy/data"); do put_back "$name"; done
+		cp -a "$copy/data/accounts.db" "$work/accounts.db" && chown "$user" "$work/accounts.db" &&
+			as_user cp -p "$work/accounts.db" "$data/.accounts.new" && as_user mv "$data/.accounts.new" "$data/accounts.db" ||
+			fail "the accounts cannot be put back. They are in $copy"
+		unreadable=
+	fi
 	for name in $(projects "$data"); do
 		case " $unreadable " in
 		*' * '* | *" $name "*) ;;

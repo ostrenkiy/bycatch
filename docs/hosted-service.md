@@ -4,9 +4,8 @@ For whoever runs the one service that everybody shares
 ([why it is built like this](decisions/2026-12-25-one-service-for-everybody-with-a-space-for-each-person.md)). For a
 server of your own you need none of this: [One inbox for several computers](shared-inbox.md).
 
-**State on 25 December 2026:** the scripts are rehearsed on throwaway machines, and no machine is rented. Accounts
-are not served yet (issue 132). Until then the scripts run today's `bycatch serve --inbox`, and the address for
-people has nothing behind it.
+**State on 25 December 2026:** the scripts are rehearsed on throwaway machines, also with accounts, and no machine is
+rented. How the service itself works, from inviting somebody to its limits: [service.md](service.md).
 
 ## What runs where
 
@@ -48,10 +47,12 @@ that sends them runs as another user, `bycatch-send`, and cannot read a note.
 
    | File | What |
    | --- | --- |
+   | `service.toml` | `github_id` and `github_secret` of the sign-in ([service.md](service.md)). The addresses are there already. Until both are in, the service does not start |
    | `copy-login` | `KEYID:KEY` of the key that can only add |
-   | `watch-key` | the key of the test account, for a project named `watch` |
+   | `watch-key` | a key for the watcher, made on the account page like one for a cloud session. It writes one note into a project named `watch`. An account that has nothing else is best, because a key opens the whole space of its account |
    | `heartbeat` | the address of the heartbeat |
 
+   Then `systemctl restart bycatch`.
 7. Look: `systemctl start bycatch-copy bycatch-watch`, then
    `journalctl -u bycatch-copy -u bycatch-send -u bycatch-watch`. Then stop the
    service for ten minutes and see that the watcher writes to you.
@@ -74,14 +75,15 @@ restrict,command="/usr/local/sbin/bycatch-approve" ssh-ed25519 AAAA...
 Without a version it says which one is published and waits. The new version is then tried on a copy, installed, watched, and taken
 back if it fails, as on a server of your own. If the published download is another one than you approved, nothing happens.
 
-**Before the first account:** the trial on a copy speaks to the program with one key and cannot look into spaces. The
-command that does comes with the sign-in (issue 132), and the updater has to use it.
+The trial opens, reads and writes the accounts and every space on the copy (`bycatch serve --try`). If the new version fails later,
+accounts and spaces go back together to the copy from before the update, unless the old version can still read everything. What was
+there is set aside beside the copy. Then look: a key that was taken back in those seconds works again.
 
 ## When the machine is gone
 
 Practise this before the first friend, and then every three months. Write down how long it took.
 
-1. Rent a new machine and run steps 5 and 6 there. Set `version` and `checksum` to the version that ran last. Leave
+1. Rent a new machine and run steps 5 and 6 there, `service.toml` included. Set `version` and `checksum` to the version that ran last. Leave
    `copy-login` empty until the restore is done.
 2. Download the newest copy from the storage. If somebody else was on the old machine, take one from before that: with the
    login there one can add false copies, though not change the true ones.
@@ -93,7 +95,7 @@ Practise this before the first friend, and then every three months. Write down h
 
    It takes no copy on trust, because the lock says only who can open one and not who made it. It checks everything first and changes nothing if the copy is damaged, the key is wrong or the program is too old. What was there
    is set aside.
-4. Point both names to the new machine. They keep their addresses, so nothing changes for anybody.
+4. Point both names to the new machine. They keep their addresses, and every key goes on working, so nothing changes for anybody.
 
 What was written after the last copy is lost: 15 minutes at most. A key that was taken back and an account that was deleted
 stay so, because the server asks for a copy at once.
@@ -115,5 +117,9 @@ On 25 December 2026, on three throwaway Ubuntu 24.04 machines on one computer, w
   version. With the right one it went from v0.5.0 to a made-up later version in 20 seconds.
 - **A restore** on another empty machine: 38 seconds with the setup, and every inbox had the same content as before.
 
+**With accounts,** on two more machines: 20 people with 400 notes in 40 inboxes. After an approved update and after a restore on an empty
+machine every inbox held exactly the notes of its person, and the keys from before still worked. A test in `release` lets a version with
+another format fail after the switch: accounts and spaces went back together.
+
 **Not tried:** a rented machine, real certificates for two names, Backblaze and Better Stack themselves, a full disk, ARM, a restart of
-the machine for security updates, and everything with accounts. A rented machine is slower than this one.
+the machine for security updates, and signing in with the real GitHub. A rented machine is slower than this one.
