@@ -1,0 +1,20 @@
+# Lets Codex run the everyday bycatch commands, one rule each, without a prompt and outside its sandbox,
+# which can neither write the store in the user data directory nor reach a server on localhost.
+# Every other bycatch command still asks. `bycatch init --no-allow` leaves this file out.
+prefix_rule(pattern=["bycatch", "prime"], decision="allow")
+prefix_rule(pattern=["bycatch", "add"], decision="allow")
+prefix_rule(pattern=["bycatch", "claim"], decision="allow")
+prefix_rule(pattern=["bycatch", "show"], decision="allow")
+prefix_rule(pattern=["bycatch", "note"], decision="allow")
+prefix_rule(pattern=["bycatch", "update"], decision="allow")
+prefix_rule(pattern=["bycatch", "done"], decision="allow")
+prefix_rule(pattern=["bycatch", "reopen"], decision="allow")
+prefix_rule(pattern=["bycatch", "cancel"], decision="allow")
+prefix_rule(pattern=["bycatch", "ask"], decision="allow")
+prefix_rule(pattern=["bycatch", "answer"], decision="allow")
+prefix_rule(pattern=["bycatch", "ready"], decision="allow")
+prefix_rule(pattern=["bycatch", "groom"], decision="allow")
+prefix_rule(pattern=["bycatch", "query"], decision="allow")
+# The rules are for the command called by its name. The line below keeps Codex from applying them as
+# well to any file named bycatch that is called by a path, such as one a session wrote into the workspace.
+host_executable(name="bycatch", paths=[])
