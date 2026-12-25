@@ -75,6 +75,9 @@ have Bycatch already, update it and run `bycatch setup`.
 - An inbox server that you update by hand no longer keeps its test copy running afterwards. If you did that with
   v0.4.0, moving the server to the new name could stop half way; the
   [guide](https://github.com/ostrenkiy/bycatch/blob/main/docs/shared-inbox.md#a-server-that-still-runs-tq) now ends that process first and says how to go back.
+- **The last message has the answer in it.** When the end of a turn made the agent sort a note, its last message was often
+  one short sentence, and the answer stood one message further up. Now it begins with the answer, in short. After "Is
+  Bycatch working?" there is no question at all.
 - **An answer finds the session that asked.** With one inbox on a server, answer a question on any computer. The
   session that asked it hears your answer at the end of its next turn. Before, only the next session did.
 
