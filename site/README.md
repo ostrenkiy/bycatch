@@ -7,8 +7,9 @@ One page for bycatch.ai (#141). The workflow [site](../.github/workflows/site.ym
 1. Settings, Pages: choose "GitHub Actions" as the source, and type the domain under "Custom domain". The domain comes here before the
    records below exist, so that nobody else can take it on GitHub meanwhile.
 2. At the domain provider: four A records for `@` with 185.199.108.153, 185.199.109.153, 185.199.110.153 and 185.199.111.153, in place of
-   the provider's own parking record, and a CNAME `www` to `ostrenkiy.github.io`. Other records stay as they are.
-3. Actions, site, "Run workflow" on main.
+   the provider's own parking record, and a CNAME `www` to `ostrenkiy.github.io`. GoDaddy brings a `www` that points to `@`: edit
+   that one, because GitHub has trouble with HTTPS while it stays. Other records stay as they are.
+3. Actions, site, "Run workflow" on main; or merge the next change of this folder.
 4. Settings, Pages: tick "Enforce HTTPS" once GitHub offers it.
 
 Until step 1 is done, a change on main starts the workflow but skips its work.
