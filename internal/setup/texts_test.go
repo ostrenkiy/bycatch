@@ -594,6 +594,11 @@ func TestEverydayCommands(t *testing.T) {
 			asks++
 			continue
 		}
+		// Two more only on a person's word, and then a prompt is right: old conversations are
+		// private, and what is let to the night shift is done with nobody there.
+		if mention.Source == MentionLoopSkill && (mention.Command == "lookback" || mention.Command == "night") {
+			continue
+		}
 		// The plugin's setup skill is there to run setup, and allows it for that turn itself. What it
 		// only tells of is init and the other uses of setup.
 		if mention.Source == MentionSetupSkill && (mention.Command == "init" || mention.Command == "setup") {
