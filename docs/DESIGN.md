@@ -22,6 +22,8 @@ internal/rank/eval  the duplicate eval: fixtures, the pair protocol and the repl
 internal/core     the operations and the eight rules; Hub.Dispatch(ctx, project, op, meta, args)
 internal/client   Client interface; Local (in-process core) and HTTP implementations
 internal/server   `bycatch serve`: bearer auth, routing to Hub.Dispatch
+internal/account  who may use a server with several people: accounts, invitations, keys, one SQLite file;
+                  web below it is the sign-in and the account page. No command serves it yet (issue 132)
 internal/project  .bycatch.toml discovery, configuration and environment, data directory, identity,
                   the record of attached repositories
 internal/setup    `bycatch init` / `--remove`: embedded skills, hooks and AGENTS.md templates
@@ -57,10 +59,10 @@ or the wall clock directly.
 Dependency rules (tests enforce each):
 
 - No package of this module among `api`, `store`, `rank`, `core`, `seed`, `setup`, `project`,
-  `health`, `buffer`, `rules`, `loop`, `advise`, `homes`, `home`, `home/markdown` and
+  `health`, `account`, `buffer`, `rules`, `loop`, `advise`, `homes`, `home`, `home/markdown` and
   `home/github` imports `net`, `net/http` or `os/exec`, and `net/http` is in none of their
   import closures. The SQLite driver links `net` and `os/exec` into `store` (and so into what
-  uses it) through its C runtime; that is the driver's own code. Only `server`, `client` (HTTP)
+  uses it) through its C runtime; that is the driver's own code. Only `server`, `account/web`, `client` (HTTP)
   and the digest push in `cli` touch the network. One package of the binary starts a process,
   `home/run`, and only `cli` imports it. It hands an adapter a runner for the one program that
   its entry in the list declares (`gh`). Outside the binary `bintest` and the corpus runner
@@ -204,7 +206,7 @@ needed there.
 
 **Connection.**
 
-- `busy_timeout` 10 s, `foreign_keys` on, `synchronous` NORMAL, one connection per process,
+- `busy_timeout` 10 s, `foreign_keys` on, `synchronous` NORMAL (FULL for the buffer, below), one connection per process,
   write transactions begin IMMEDIATE (`_txlock=immediate`). The connection string is a
   `file:` URI, so a data directory with spaces or unusual characters works.
 - `Open` first reads the schema version and the table list in one read snapshot and refuses
@@ -214,6 +216,14 @@ needed there.
   not cover that pragma), and fail if the mode still is not `wal`.
 - Schema creation and migration run inside one immediate transaction keyed on
   `PRAGMA user_version`, so twenty processes opening a fresh store at once converge.
+- **The buffer outlasts a power failure.** In WAL mode NORMAL can lose the last answers when the power goes, so
+  `buffer.db` has `synchronous` FULL and, for macOS, `fullfsync`: `add` answers when the note is on the disk. A
+  note that waits for the server is synced before it gets its name.
+- **A buffer is copied before a step changes its format.** `VACUUM INTO` writes the copy while the transaction of the
+  migration holds the write lock, so the copy has exactly what the steps start from. It is opened again, has to pass
+  `integrity_check` and to have the same version and the same number of rows in each table, and is synced. It lies in
+  `<data dir>/<project>/copies/buffer-format-<version>-<UTC time>.db`; the newest three stay. No copy, no migration. A
+  person hears of it once: on stderr after a command, or at the start of a session. It is there on a server too.
 - No planner statistics, ever: no `PRAGMA optimize`, no `ANALYZE`, and `Open` drops
   `sqlite_stat1` to `sqlite_stat4` when a file has them, then reconnects. Statistics taken
   from a one-task store gave stale plans that made `add` take seconds. Every hot statement

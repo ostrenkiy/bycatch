@@ -95,7 +95,8 @@ func (s *shared) write(name string, data []byte) error {
 		return err
 	}
 	_, err = tmp.Write(data)
-	err = errors.Join(err, tmp.Close())
+	// A note that waits here was confirmed, so it has to outlast a power failure.
+	err = errors.Join(err, tmp.Sync(), tmp.Close())
 	if err == nil {
 		err = os.Rename(tmp.Name(), path)
 	}

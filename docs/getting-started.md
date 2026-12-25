@@ -109,26 +109,23 @@ part of its conversation with Claude or Codex.
 
 ## Update
 
-1. Close Claude Code and Codex, then copy your inboxes to a safe place. A newer Bycatch can change how
-   the inbox is stored, as v0.2.0 and v0.4.0 do, and an older one cannot open it after that. Update Bycatch on
-   every computer where you work on the same repository.
+Run `brew upgrade bycatch`, or on Windows `scoop update` and then `scoop update bycatch`. Your inbox and your
+choices stay. The release notes say what is new. Update Bycatch on every computer where you work on the same
+repository.
 
-   ```sh
-   # macOS
-   cp -R ~/Library/Application\ Support/bycatch ~/bycatch-backup-$(date +%Y-%m-%d-%H%M)
-   # Linux
-   cp -R ~/.local/share/bycatch ~/bycatch-backup-$(date +%Y-%m-%d-%H%M)
-   ```
+A new version can change how the inbox is stored, and an older one cannot open it after that. You need not copy
+anything: before Bycatch changes an inbox it copies it, checks that the copy is whole, and says in one line where
+it is. If it cannot make the copy, it says so and leaves the inbox as it was. The copies lie in the folder
+`copies` beside the inbox, readable for you alone. The newest three stay, also with the text of items that you
+have sorted or dropped since; delete them when you no longer want them.
 
-   ```powershell
-   Copy-Item -Recurse "$env:USERPROFILE\.local\share\bycatch" "$env:USERPROFILE\bycatch-backup-$(Get-Date -Format yyyy-MM-dd-HHmm)"
-   ```
+To go back to the older version:
 
-2. Run `brew upgrade bycatch`, or on Windows `scoop update` and then `scoop update bycatch`. Your inbox and your
-   choices stay. The release notes say what is new.
-
-To go back, install the older version from its [file](#without-homebrew-or-scoop) and put the copy in
-the place of the folder it came from. What was noted since then is lost.
+1. Close Claude Code and Codex, and install the older version from its [file](#without-homebrew-or-scoop).
+2. In the folder of the project, the one above `copies`, move `buffer.db`, `buffer.db-wal` and `buffer.db-shm` to
+   another place. The last two are not always there.
+3. Copy the file from `copies` to where `buffer.db` was, and name it `buffer.db`. What was noted since the update is only
+   in the file that you moved away.
 
 ## If you had tq
 
@@ -141,8 +138,7 @@ Bycatch was called `tq` up to v0.4.0. It finds what tq left, so nothing is lost 
 
 What you do, once:
 
-1. On each computer, copy your inboxes as under [Update](#update), with `tq` in place of `bycatch` in the
-   first path. [Install Bycatch](#1-install-bycatch), then run `brew uninstall tq` or `scoop uninstall tq`.
+1. On each computer [install Bycatch](#1-install-bycatch), then run `brew uninstall tq` or `scoop uninstall tq`.
    If you used the installer, delete `~/.local/bin/tq`, on Windows `.local\bin\tq.exe` in your user folder.
 2. In each repository run `bycatch init`. It gives `.tq.toml` and `.tq.rules.toml` their new names with your
    choices in them, and replaces the skill, the hooks and the other entries of tq. Look at the change and
@@ -241,7 +237,7 @@ tar xzf bycatch-VERSION-linux-amd64.tar.gz && sh bycatch-VERSION-linux-amd64/ins
   and say which commands are left.
 - **Install Bycatch once.** If `bycatch version` answers already, compare it with the newest version among the
   [releases](https://github.com/ostrenkiy/homebrew-tap/releases). If it is older, or no version number,
-  tell the person and offer to [update](#update) it, the copy of the inboxes first.
+  tell the person and offer to [update](#update) it.
 - **Without Homebrew or Scoop** do not install one unasked: use the [file](#without-homebrew-or-scoop).
 - **Where things go is the person's choice.** Run `bycatch init`, show them its advice and ask. If they are
   not there, leave it open: items wait in the inbox until somebody chooses. If they told you already,

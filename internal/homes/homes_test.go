@@ -78,6 +78,7 @@ func TestHosts(t *testing.T) {
 
 // speaksOfTools are the places that name a tool for a reason of their own.
 var speaksOfTools = map[string]string{
+	"internal/account/web":        "the service people sign in with, which is no home for items",
 	"internal/project/address.go": "hosts of Git repositories, for the address one was cloned from",
 	"internal/rank":               "words that mean the same, for finding duplicates",
 	"internal/seed":               "made-up tasks for tests and measurements",
