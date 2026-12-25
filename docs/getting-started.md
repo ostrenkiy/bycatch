@@ -5,74 +5,80 @@ idea, a question for you. The session ends, and they are gone. Bycatch is an inb
 notes each one, is asked at the end of its turn to sort what it noted, and the next session starts
 with a list of what is still open. Sorted items go to the tools your project already uses.
 
-You need Git, and [Claude Code](https://code.claude.com/docs/en/setup) or
+You need a Git repository, and [Claude Code](https://code.claude.com/docs/en/setup) or
 [Codex](https://learn.chatgpt.com/docs/codex/cli). On Windows you also need
 [Git for Windows](https://git-scm.com/downloads/win).
 
-You can also let your agent do all of this. Tell Claude Code or Codex:
+The quickest way is to let your agent do it. In a repository of yours, tell Claude Code or Codex:
 
-> Install Bycatch and set it up on this computer. The guide is at
+> Install Bycatch and set it up for this project. The guide is at
 > https://github.com/ostrenkiy/homebrew-tap/blob/main/GETTING-STARTED.md
 
 Agents: read [this part](#if-you-are-an-agent) first.
 
-## 1. Set up your computer
+## 1. Install Bycatch
 
-**Mac and Linux:**
+**Mac and Linux**, with [Homebrew](https://brew.sh):
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/ostrenkiy/homebrew-tap/main/install.sh | sh
+brew install ostrenkiy/tap/bycatch
 ```
 
-**Windows**, in PowerShell:
+**Windows**, with [Scoop](https://scoop.sh):
 
 ```powershell
-irm https://raw.githubusercontent.com/ostrenkiy/homebrew-tap/main/install.ps1 | iex
+scoop bucket add bycatch https://github.com/ostrenkiy/homebrew-tap
+scoop install bycatch/bycatch
 ```
 
-It downloads one program, checks it, and puts it into `~/.local/bin`, on Windows `.local\bin` in your user folder. No
-administrator is needed. Then it says what it will change and asks one question:
+**Only Claude Code, and nothing in your own terminal?** Then [the plugin](#the-plugin-for-claude-code) is
+one line and brings the program with it.
 
+If you use neither, there is [another way](#without-homebrew-or-scoop) at the end. If you had Bycatch before,
+installed in another way, delete that one first: it can hide the new one.
+
+Homebrew can print a lot here. It may update itself and other packages first, clean up old copies, and
+warn at length about untrusted taps. None of that is about Bycatch, and the installation goes on.
+
+Open a new terminal and check it:
+
+```sh
+bycatch version
 ```
-One question: where should tasks and ideas go once they are sorted?
-  1  ask me in each project, when the first one comes up (press Enter)
-  2  GitHub Issues, each project in its own
-  3  files in the repository, each project in its own
-  or type the tool you use, such as "Linear, team Web"
+
+## 2. Set up a repository
+
+At the top of a repository of yours:
+
+```sh
+bycatch init
 ```
 
-None of your settings is changed before you answer. At the end it lists every file it wrote and what is left to do: restart Claude
-Code and Codex, and in Codex type `/hooks` and trust those of Bycatch, because Codex does not run them before that.
+It adds a few files: `.bycatch.toml` and `.bycatch.rules.toml`, the hooks and a skill for Claude Code and
+Codex, and a short block in `AGENTS.md`. Then it looks at what your project uses and advises where
+each kind of item could go. You choose. Some examples:
 
-**From then on every Git repository on this computer has an inbox of its own,** and none of them gets a file. A second
-project needs nothing. What you noted in one project is not shown in another.
+| Your project | A choice that fits |
+| --- | --- |
+| Tasks in Linear, notes in the repository | `bycatch init --tasks "Linear, team Web" --decisions files` |
+| Hosted on GitLab, issues there | `bycatch init --tasks "GitLab issues" --decisions files` |
+| Hosted on GitHub, issues there | `bycatch init --tasks github --decisions files` |
+| Notes and tasks in Notion | `bycatch init --tasks "Notion, the Tasks database" --decisions "Notion, page Decisions"` |
+| No tracker, a project of your own | `bycatch init --tasks files --decisions files` |
 
-- **To change the answer,** run `bycatch setup` again, or say it at once: `bycatch setup --tasks "Linear, team Web"
-  --decisions files`.
-- **Tasks and ideas wait for your yes** before they leave the computer. `bycatch setup --ask-first none` ends that.
-- **With Homebrew or Scoop:** see [below](#with-homebrew-or-scoop). The rest is the same.
+For GitHub Issues Bycatch uses [`gh`](https://cli.github.com), signed in as you. Files it writes itself.
+For any other tool it tells the agent what to put there, and the agent uses the connection it has to
+that tool. If the agent has none, choose files for now. You can also leave the choice open: the
+agent asks you when it sorts the first item.
 
-Your tool can be any that your agent reaches: Linear, Jira, GitLab, Notion, Confluence. Bycatch tells the agent what to
-put there, and the agent uses the connection it has. For GitHub Issues Bycatch uses [`gh`](https://cli.github.com),
-signed in as you, and only in repositories that you may change.
-
-## 2. When one repository is different
-
-You can skip this.
-
-- **Other homes for one project,** kept on your computer: `bycatch setup --here --tasks files` in it.
-- **The same for a whole team:** run `bycatch init` at its top, choose, and commit the files. They count there for
-  everybody who has Bycatch, before the settings of each computer. For people who do not have it, they do nothing.
-- **A second copy of a repository** with the same address is asked about once, because an archive from somebody else can
-  carry your address. `bycatch setup --here` lets it use the same inbox, and with `--apart` it gets one of its own. A
-  worktree needs neither.
+Commit the files. For people on your team who do not have Bycatch, the hooks do nothing.
 
 ## 3. Your first session
 
 **Claude Code.** Start it in the repository and accept the question whether you trust the folder.
 
-**Codex.** Start it in the repository, trust the project, and trust the entries of Bycatch under `/hooks`, if you
-have not yet.
+**Codex.** Start it in the repository, trust the project, type `/hooks` and trust the entries of Bycatch.
+Codex does not run them before that.
 
 Then try:
 
@@ -85,8 +91,9 @@ Then try:
   its sandbox does not let it reach the inbox. Allow it to run outside the sandbox.
 - Whatever stays unsorted is on the list that your next session starts with.
 
-**Before a task or an idea leaves the computer, your agent asks you.** It prepares them, lists them in its reply, and
-files what you say yes to. You can answer for several at once: "yes to 1 and 2, no to 3".
+**Your agent files leftovers by itself and tells you.** To be asked first, run `bycatch init --ask-first
+task,idea`, or `all`. It then prepares them, lists them in its reply, and files what you say yes to. You can
+answer for several at once: "yes to 1 and 2, no to 3".
 
 After that there is nothing to remember: work as usual. To look yourself, run `bycatch sort` for the list
 with its reasons.
@@ -117,10 +124,10 @@ part of its conversation with Claude or Codex.
    Copy-Item -Recurse "$env:USERPROFILE\.local\share\bycatch" "$env:USERPROFILE\bycatch-backup-$(Get-Date -Format yyyy-MM-dd-HHmm)"
    ```
 
-2. Run the line from [step 1](#1-set-up-your-computer) again. With Homebrew it is `brew upgrade bycatch`, with Scoop
-   `scoop update` and then `scoop update bycatch`. Your inbox and your choices stay. The release notes say what is new.
+2. Run `brew upgrade bycatch`, or on Windows `scoop update` and then `scoop update bycatch`. Your inbox and your
+   choices stay. The release notes say what is new.
 
-To go back, install the older version from its [file](#from-a-file) and put the copy in
+To go back, install the older version from its [file](#without-homebrew-or-scoop) and put the copy in
 the place of the folder it came from. What was noted since then is lost.
 
 ## If you had tq
@@ -135,7 +142,7 @@ Bycatch was called `tq` up to v0.4.0. It finds what tq left, so nothing is lost 
 What you do, once:
 
 1. On each computer, copy your inboxes as under [Update](#update), with `tq` in place of `bycatch` in the
-   first path. [Set up your computer](#1-set-up-your-computer), then run `brew uninstall tq` or `scoop uninstall tq`.
+   first path. [Install Bycatch](#1-install-bycatch), then run `brew uninstall tq` or `scoop uninstall tq`.
    If you used the installer, delete `~/.local/bin/tq`, on Windows `.local\bin\tq.exe` in your user folder.
 2. In each repository run `bycatch init`. It gives `.tq.toml` and `.tq.rules.toml` their new names with your
    choices in them, and replaces the skill, the hooks and the other entries of tq. Look at the change and
@@ -150,10 +157,9 @@ A server for several computers goes on working with both; how to move it is
 
 ## Take it out
 
-1. Run `bycatch setup --remove`. It takes out what the setup wrote, to the letter, and the program too if the line from
-   step 1 installed it. Otherwise it names the command: `brew uninstall bycatch` or `scoop uninstall bycatch`.
-2. In a repository that has files of Bycatch, do this before: run `bycatch sort` and deal with what is still there, then
-   `bycatch init --remove`, delete `.bycatch.rules.toml`, and commit.
+1. In the repository run `bycatch sort` and deal with what is still there. Then run `bycatch init --remove`,
+   delete `.bycatch.rules.toml`, and commit.
+2. Run `brew uninstall bycatch`, or `scoop uninstall bycatch`.
 3. Your inboxes stay until you delete them: `~/Library/Application Support/bycatch` on macOS,
    `~/.local/share/bycatch` on Linux, and `.local\share\bycatch` in your user folder on Windows. The folder is
    called `tq` there if you used Bycatch under that name.
@@ -179,45 +185,28 @@ the hooks:
 claude plugin install bycatch --marketplace ostrenkiy/homebrew-tap
 ```
 
-Start Claude Code, or type `/reload-plugins` if it is running. Then type `/bycatch:setup`: Claude asks you once where
-things should go and sets up the computer, as in [step 1](#1-set-up-your-computer). Until then the plugin does nothing.
+Start Claude Code in a repository of yours, or type `/reload-plugins` if it is running. Then type
+`/bycatch:setup`: Claude looks at what the project uses, asks you once where things should go, and records it.
+Until then the plugin does nothing in that repository.
 
 - **The program is there for Claude, not in your own terminal.** For that, and for Codex, install Bycatch as in
-  [step 1](#1-set-up-your-computer). Both can be there; keep them at the same version.
+  [step 1](#1-install-bycatch). Both can be there; keep them at the same version.
+- **Claude Code asks before each `bycatch` command,** because a plugin cannot bring permissions. To stop that for
+  noting, add `"Bash(bycatch add *)"` to `permissions.allow` in `~/.claude/settings.json`.
 - **A new version** comes with `claude plugin marketplace update bycatch`, then
   `claude plugin update bycatch@bycatch`. To get it by itself, type `/plugin`, open **Marketplaces**, choose
   `bycatch` and turn auto-update on.
-- **To take it out:** let Claude run `bycatch setup --remove`, then `claude plugin uninstall bycatch@bycatch`. Your notes stay.
+- **To take it out:** `claude plugin uninstall bycatch@bycatch`. Your notes stay.
 
-If a repository or your own settings have the hooks of Bycatch as well, nothing happens twice: the first hook of
-a moment acts, and the others stay silent.
+If a repository has the hooks of `bycatch init` as well, each hook runs twice. Use one of the two there.
 
-## With Homebrew or Scoop
-
-**Mac and Linux**, with [Homebrew](https://brew.sh):
-
-```sh
-brew install ostrenkiy/tap/bycatch
-```
-
-**Windows**, with [Scoop](https://scoop.sh):
-
-```powershell
-scoop bucket add bycatch https://github.com/ostrenkiy/homebrew-tap
-scoop install bycatch/bycatch
-```
-
-Then open a new terminal and run `bycatch setup`. Homebrew can print a lot. It may update itself and other packages
-first, clean up old copies, and warn at length about untrusted taps. None of that is about Bycatch.
-
-If you had Bycatch before, installed in another way, delete that one first: it can hide the new one.
-
-## From a file
+## Without Homebrew or Scoop
 
 Take the file for your computer from the [releases](https://github.com/ostrenkiy/homebrew-tap/releases),
 or from the person who told you about Bycatch. It brings an installer, which copies one file to
 `~/.local/bin`, needs no administrator, and says what is left to do. To update, run the installer of a
-newer file. Then run `bycatch setup` in a new terminal. Use one way only: with two, an old Bycatch can stand in front of the new one.
+newer file. To remove Bycatch, delete `~/.local/bin/bycatch`, on Windows `.local\bin\bycatch.exe` in your user
+folder. Use one way only: with two, an old Bycatch can stand in front of the new one.
 
 | Computer | File |
 | --- | --- |
@@ -253,16 +242,17 @@ tar xzf bycatch-VERSION-linux-amd64.tar.gz && sh bycatch-VERSION-linux-amd64/ins
 - **Install Bycatch once.** If `bycatch version` answers already, compare it with the newest version among the
   [releases](https://github.com/ostrenkiy/homebrew-tap/releases). If it is older, or no version number,
   tell the person and offer to [update](#update) it, the copy of the inboxes first.
-- **Install with the line of step 1.** It asks nothing where no person is at the terminal, and ends with what to ask.
-  If the person uses Homebrew or Scoop, use that instead, then run `bycatch setup`.
-- **Where things go is the person's choice.** Ask them that one question, then run `bycatch setup --tasks HOME`. If they
-  are not there, leave it open: items wait in the inbox until somebody chooses.
-- **The setup writes into the person's own settings,** and lets the everyday commands of Bycatch run without a prompt.
-  Tell them so. Sending an item somewhere is not among them, on purpose: it can put text where others read it. Do not
-  offer to allow it. If they want no command to run without a prompt, use `bycatch setup --no-allow`.
-- **Do not run `bycatch init`** unless they want files for a team in the repository.
+- **Without Homebrew or Scoop** do not install one unasked: use the [file](#without-homebrew-or-scoop).
+- **Where things go is the person's choice.** Run `bycatch init`, show them its advice and ask. If they are
+  not there, leave it open: items wait in the inbox until somebody chooses. If they told you already,
+  pass it on, such as `bycatch init --tasks files --decisions files`.
+- **`bycatch init` lets the everyday commands of Bycatch run without a prompt**, in this project only, and
+  says so. `bycatch sort` is not among them, on purpose: it can put text where others read it. Do not offer
+  to allow it; the person can ask for that. If they want no command to run without a prompt, use `bycatch
+  init --no-allow`.
 - **Leave to the person** what only they can do: restart Claude Code or Codex, trust the folder, and in
-  Codex trust the hooks of Bycatch under `/hooks`. Until then a session shows no list.
+  Codex trust the hooks of Bycatch under `/hooks`. Until then a session shows no list. Commit the files if
+  they want you to commit.
 
 ## Tell us
 
