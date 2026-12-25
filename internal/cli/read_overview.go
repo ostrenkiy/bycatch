@@ -48,8 +48,10 @@ type overview struct {
 
 	Drafts []loop.Entry `json:"drafts"` // of the night shift: to look at, or not done and why
 
-	Unsorted int `json:"unsorted"` // the drafts are not in it
-	Unsent   int `json:"unsent,omitempty"`
+	Unsorted int  `json:"unsorted"`           // the drafts are not in it
+	Asleep   int  `json:"asleep,omitempty"`   // older notes, which are in none of the lists
+	Clean    bool `json:"clean_up,omitempty"` // so many sleep that a clean-up is worth it
+	Unsent   int  `json:"unsent,omitempty"`
 
 	Read    []string `json:"read"`               // the places, in words
 	NotRead []string `json:"not_read,omitempty"` // the places that could not be read, and why
@@ -90,9 +92,10 @@ func runOverview(c *Context) error {
 	if err != nil {
 		return err
 	}
+	state = loopInView(l, cfg, state)
 	o := overview{At: c.Now().UTC(), Proposed: state.Proposed, Questions: state.Waiting, Ready: []home.Entry{},
 		Decide: []home.Told{}, Due: []home.Told{}, Next: []home.Told{}, Active: []home.Told{}, Open: []home.Told{},
-		Drafts: []loop.Entry{}, Unsorted: len(state.Unsorted), Unsent: state.Unsent, Read: []string{overviewInbox(cfg)}}
+		Drafts: []loop.Entry{}, Unsorted: len(state.Unsorted), Asleep: state.Asleep, Clean: l.AsleepDue(state.Asleep), Unsent: state.Unsent, Read: []string{overviewInbox(cfg)}}
 	for _, e := range state.Unsorted {
 		if e.Shift == buffer.NightDraft || e.Shift == buffer.NightFailed {
 			o.Drafts = append(o.Drafts, e)
@@ -332,6 +335,12 @@ func overviewText(o overview, limit int) string {
 		more(len(o.Active), len(shown))
 		if o.Later > 0 {
 			fmt.Fprintf(&b, "put off: %d, the first until %s\n", o.Later, o.LaterFrom.Format(time.DateOnly))
+		}
+	}
+	if o.Asleep > 0 {
+		b.WriteString(loopAsleep(o.Asleep) + "\n")
+		if o.Clean {
+			b.WriteString("  tell the person that number, and that they can say \"clean up\": " + brand.Cmd("groom") + " says how, and there inbox is the part\n")
 		}
 	}
 	if o.Unsorted > 0 {

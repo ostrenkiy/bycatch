@@ -30,7 +30,7 @@ func sortIDs(c *Context, l *loop.Loop, words []string) ([]int64, error) {
 			return nil, usagef("a person's word is for what they were shown, so name the items").
 				Hint("%s lists what waits for a yes", brand.Cmd("sort"))
 		}
-		ids, err := l.Proposals(c.Context())
+		ids, err := l.Proposals(c.Context(), loopTally(c.cfg).Read().Proposal)
 		if err == nil && len(ids) == 0 {
 			err = api.Errorf(api.CodeNotFound, "nothing waits for a yes").Hint("%s lists the buffer", brand.Cmd("sort"))
 		}

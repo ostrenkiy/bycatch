@@ -9,6 +9,7 @@
 
 [buffer]
 age_limit = "3d"  # an item left unsorted for longer is flagged at the top of the brief
+# in_view = 20    # so many of the newest notes are listed, and older ones sleep; 0 lists all
 ask_after = 1     # the Stop hook asks once a session has noted this many new items
 ask_told = true   # and once what it only told you
 show_fitting = true  # a session hears of the one note that fits the file it works on, once

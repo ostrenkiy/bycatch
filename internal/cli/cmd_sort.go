@@ -35,6 +35,7 @@ func init() {
 			f.String("answer", "", "")
 			f.Bool("undo", false, "")
 			f.Bool("dropped", false, "")
+			f.Bool("all", false, "")
 			f.String("kind", "", "")
 			f.String("owner", "", "")
 			f.String("to", "", "")
@@ -61,6 +62,7 @@ Alone it lists them; B B, or --show B B, shows those in full. How one leaves:
   --answer TEXT    a person's answer to a question; an agent adds --owner NAME
   --undo           takes back a --done, --drop, --no or --placed, for 14 days
   --dropped        lists what was dropped and can still be taken back
+  --all            lists the sleeping ones too, not only the newest
   --kind K         what the item is. Alone it only sets the kind
   --owner NAME     who answers for the item      --done-when T  how work is done
   --to DOC         the file a fact goes to       --date DAY     if not of today
@@ -194,6 +196,9 @@ func runSort(c *Context) error {
 		state, err := l.State(ctx)
 		if err != nil {
 			return err
+		}
+		if !c.Bool("all") {
+			state = loopInView(l, c.cfg, state)
 		}
 		if c.JSON {
 			return c.PrintJSON(sortListing{state, sortGoesTo(l, state)})

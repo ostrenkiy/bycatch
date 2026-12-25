@@ -223,7 +223,23 @@ func loopHeader(s loop.State) string {
 	if s.Stale > 0 {
 		unsorted += fmt.Sprintf(", %d past the limit of %s", s.Stale, span(s.AgeLimit()))
 	}
-	return facts(brand.Title+" leftovers", unsorted, fmt.Sprintf("%d waiting for a person", len(s.Waiting)+len(s.Proposed)))
+	parts := []string{brand.Title + " leftovers", unsorted, fmt.Sprintf("%d waiting for a person", len(s.Waiting)+len(s.Proposed))}
+	if s.Asleep > 0 {
+		parts = append(parts, loopAsleep(s.Asleep))
+	}
+	return facts(parts...)
+}
+
+// loopAsleep says how many items a list left out, so that a short list does not look like a tidy
+// inbox.
+func loopAsleep(n int) string {
+	return fmt.Sprintf("%d older asleep, which ask for nothing (%s)", n, brand.Cmd("sort", "--all"))
+}
+
+// loopInView is what a list shows of the inbox. A prepared clean-up stays in view: no other one is
+// prepared before a person has settled it.
+func loopInView(l *loop.Loop, cfg *project.Config, s loop.State) loop.State {
+	return l.InView(s, loopTally(cfg).Read().Proposal)
 }
 
 // loopLeft says how a sorted item left the buffer: "sent to https://…".
