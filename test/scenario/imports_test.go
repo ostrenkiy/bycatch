@@ -75,6 +75,7 @@ var importsNetworkFiles = []string{
 	"internal/account/web/web.go",     // the same
 	"internal/client/connect.go",      // `login` and `logout`
 	"internal/client/http.go",         // the client side of `serve`
+	"internal/client/newest.go",       // which version is the newest
 	"internal/connector/connector.go", // what a chat app may do on a server with accounts
 	"internal/limit/limit.go",         // which address a request to a server comes from
 	"internal/service/apps.go",        // who may use the connector

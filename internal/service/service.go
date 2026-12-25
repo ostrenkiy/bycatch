@@ -127,7 +127,7 @@ func Run(ctx context.Context, cfg Config) error {
 	}()
 
 	return server.RunAccounts(ctx, or(cfg.ProgramsAddr, server.DefaultAddr), or(cfg.PeopleAddr, DefaultPeopleAddr),
-		&gate{site, all}, apps(cfg, site, all), site, cfg.Log, func(programs, people string) {
+		&gate{site, all}, apps(cfg, site, all), site, cfg.Version, cfg.Log, func(programs, people string) {
 			if cfg.Ready != nil {
 				cfg.Ready(programs, people)
 			}

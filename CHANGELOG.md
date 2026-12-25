@@ -41,6 +41,9 @@ Questions still need your answer.
 **One yes for all your projects.** With an inbox on a server or in an account, each repository needs your yes once on each computer. Now
 `bycatch setup --projects` lists all that wait, and you answer once: "yes", or "yes to all but 3". `bycatch setup` and `bycatch login` ask it at a terminal.
 
+**You hear of a new version.** A session says in one line when there is one, and your agent updates it after your yes. Once a week at most for the same
+version. Without a server this asks the public download page once a day; `bycatch version --notice off` ends that. It works from the version after this one on.
+
 - A server always shares its inboxes. `--inbox` and `--allow-query` are no longer needed, and do no harm.
 - Allow rules for the old commands are taken out of a repository the next time `bycatch init` runs there.
 - "Take back 1" from a clean-up now works in a new chat too: `bycatch groom --last` shows the last clean-up and how to

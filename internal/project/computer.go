@@ -71,6 +71,7 @@ func UnsetComputer(dataDir string) error {
 	if err := os.Remove(TrustedPath(dataDir)); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return err
 	}
+	os.Remove(filepath.Join(dataDir, ".new-version")) // what the word about a new version remembers
 	// The names of projects are made with the id, so it stays as long as there are notes.
 	if entries, err := os.ReadDir(dataDir); err == nil && len(entries) == 1 && entries[0].Name() == computerIDFile {
 		os.Remove(filepath.Join(dataDir, computerIDFile))

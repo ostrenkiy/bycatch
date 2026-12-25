@@ -88,6 +88,9 @@ type App struct {
 	// nil means look and ask it.
 	Started func(ctx context.Context) (path, version string, err error)
 
+	// Newest asks the download page for the newest version; nil means the real one.
+	Newest func(ctx context.Context) (string, error)
+
 	// Screen is the width of the terminal that stdout is, or 0 where it is none; nil means
 	// find out.
 	Screen func() int

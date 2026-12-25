@@ -69,6 +69,9 @@ type Options struct {
 	// chat apps.
 	More map[string]http.Handler
 
+	// Version is said to every caller with a key, so that a computer hears of a newer one.
+	Version string
+
 	Clock clock.Clock // nil is the system's
 }
 
@@ -112,10 +115,11 @@ func StatusFor(code api.Code) int {
 }
 
 type handler struct {
-	keys  keySet
-	logf  func(format string, args ...any)
-	inbox Inbox
-	clock clock.Clock
+	keys    keySet
+	logf    func(format string, args ...any)
+	version string
+	inbox   Inbox
+	clock   clock.Clock
 
 	accounts Accounts
 	limits   *limit.Limiter // of a server with keys; nil where Accounts count for themselves
@@ -130,7 +134,7 @@ func NewHandler(opts Options) (http.Handler, error) {
 			return nil, err
 		}
 	}
-	h := &handler{accounts: opts.Accounts, keys: keys, logf: opts.Logf, inbox: opts.Inbox, clock: opts.Clock}
+	h := &handler{accounts: opts.Accounts, keys: keys, logf: opts.Logf, inbox: opts.Inbox, clock: opts.Clock, version: opts.Version}
 	if h.clock == nil {
 		h.clock = clock.System()
 	}
@@ -321,6 +325,9 @@ func (h *handler) operation(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer done()
+	if h.version != "" {
+		w.Header().Set(brand.VersionHeader, h.version)
+	}
 	if r.Method != http.MethodPost {
 		w.Header().Set("Allow", "POST")
 		writeError(w, http.StatusMethodNotAllowed, api.Errorf(api.CodeUsage, "%s is not allowed here", r.Method).

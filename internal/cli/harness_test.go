@@ -126,6 +126,9 @@ type testCLI struct {
 	// Started is the program on PATH; without it the one that runs is there.
 	Started func(context.Context) (path, version string, err error)
 
+	// Newest is what the download page says; without one a test that asks it fails.
+	Newest func(context.Context) (string, error)
+
 	// Screen is the width of the terminal that stdout is; 0 is none.
 	Screen int
 
@@ -145,6 +148,14 @@ type testCLI struct {
 	// gives the kind of home ("tracker", "markdown"). They are always fakes: no
 	// test of this package writes a doc or sends anything.
 	Homes map[string]*hometest.Fake
+}
+
+func (x *testCLI) newest(ctx context.Context) (string, error) {
+	if x.Newest == nil {
+		x.t.Error("the download page was asked")
+		return "", context.Canceled
+	}
+	return x.Newest(ctx)
 }
 
 func (x *testCLI) zone() *time.Location {
@@ -275,6 +286,7 @@ func (x *testCLI) app(args []string, stdout, stderr io.Writer) *App {
 		Has:         func(string) bool { return x.OnPath },
 		Interactive: func() bool { return x.Interactive },
 		Started:     x.Started,
+		Newest:      x.newest,
 	}
 	if x.RealClient {
 		app.Client = nil
@@ -381,6 +393,7 @@ type fakeCall struct {
 type fakeClient struct {
 	Calls  []fakeCall
 	Closed int
+	runs   string // the version that the server says it runs
 
 	// Answer, when set, decides every reply. Otherwise replies come from reply and
 	// fail, and an operation with neither answers with an empty object.
@@ -389,6 +402,8 @@ type fakeClient struct {
 	replies map[string]any
 	errors  map[string]error
 }
+
+func (f *fakeClient) Version() string { return f.runs }
 
 // reply makes op answer with result (any value that marshals to JSON).
 func (f *fakeClient) reply(op string, result any) {

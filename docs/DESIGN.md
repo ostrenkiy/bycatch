@@ -317,7 +317,7 @@ also accepted before it. Every command takes `--json` and `--help`. `bycatch`, `
 | `logout` | (no arguments) |
 | `move` | `[PROJECT]… [--from PLACE] [--to PLACE] [--yes]` |
 | `hook` | `session-start \| file \| stop \| session-end --harness NAME` (hook JSON on stdin) |
-| `version` | |
+| `version` | `--latest`, `--notice on\|off` |
 
 `check` says whether the setup, the inbox and the homes work. `health` is described in
 [health.md](health.md). A command of the old task tracker (`claim`, `ready`, `note`, `update`, `done`, `reopen`,
@@ -398,6 +398,8 @@ an error is reported as not coming from a Bycatch server. An unreachable server 
   one and prints it once to stderr. Tokens are compared as SHA-256 digests in constant
   time, never logged and never taken from the command line. A token is printable ASCII
   without blanks; the client checks that before any request.
+- Every answer to a caller with a key names the server's version in `Bycatch-Version`. A client believes the form `v1.2.3` alone. The word
+  about a new version lives on it, and without a server on the first lines of the public `install.sh` (`internal/cli/newer.go`).
 - `BYCATCH_SERVE_UPDATE_KEY_FILE` names a file with a key for `/update` alone. `POST` changes the
   file `update-asked` in the data directory, at most every 20 seconds, and `GET` changes nothing;
   both answer `{"version":"v1.2.3"}`. The server installs nothing: `deploy/server-update.sh` lets
