@@ -724,6 +724,7 @@ also accepted before it. Every command takes `--json` and `--help`. List command
 | Command | Arguments and flags |
 | --- | --- |
 | `setup` | `[--home KIND=HOME]… [--tasks HOME] [--decisions HOME] [--ask-first KINDS] [--only claude\|codex] [--no-allow] [--here [--apart]] [--trust ADDRESS]… [--remove [--keep-program]]` |
+| `check` | `[--report]` |
 | `init` | `[--project NAME] [--only claude\|codex\|project] [--no-allow] [--join] [--loop] [--tracker] [--home KIND=HOME]… [--tasks HOME] [--decisions HOME] [--ask-first KINDS] [--remove]` |
 | `prime` | `[--limit N] [--max-tokens N] [--overview [--from -]] [--mine [--told]] [--caught [--since DURATION]]` |
 | `add` | `TITLE [--why TEXT] [--done-when TEXT]… [--priority 0-3] [--parent T] [--blocks T]… [--blocked-by T]… [--label L]… [--path P]… [--keyword K]… [--for PERSON] [--while T] [--new] [--dup-of T] [--related T]… [--kind K] [--noticed DAY [--session ID]]` |
@@ -754,7 +755,7 @@ also accepted before it. Every command takes `--json` and `--help`. List command
 
 `sort`, `add --kind`, `init --loop` and `hook stop` belong to the loop (section 11). Where the
 repository is on it, `add` notes a leftover and files no task. Without the rules file every
-command does what sections 2 to 10 say. `health` is described in `docs/tracker.md`, "Backlog
+command does what sections 2 to 10 say. `check` says whether the setup, the inbox and the homes work. `health` is described in `docs/tracker.md`, "Backlog
 health check".
 
 Durations accept Go syntax plus `d` for days (`36h`, `3d`). `--because` and `--reason` are
@@ -1076,7 +1077,7 @@ The table is for a repository that is not on the loop; section 11 says what diff
 the backlog without a prompt on every call, and they are as narrow as that purpose:
 
 - Commands: `prime`, `add`, `claim`, `show`, `note`, `update`, `done`, `reopen`, `cancel`,
-  `ask`, `answer`, `ready`, `groom`, `query`. Not `init` (rewrites project configuration),
+  `ask`, `answer`, `ready`, `groom`, `query`, `check`. Not `init` (rewrites project configuration),
   `serve` (opens a port), `digest` (`--push` sends data off the machine), `export` or
   `sort` (`--send` can put an item on GitHub): those are a person's actions and keep
   prompting, unless a person allows one in settings of their own.
@@ -1586,13 +1587,19 @@ that was started with `bycatch serve --inbox`. The server only holds the items: 
 them home itself. A server that does not share the inbox, or is too old for it, is an error, and
 nothing falls back to the tracker or to the file of this machine.
 
-Three things lie on the machine, in `<data dir>/<project>/shared/<hash of the address>`:
+Four things lie on the machine, in `<data dir>/<project>/shared/<hash of the address>`:
 
 - **Notes that did not reach the server.** `add` tries for up to 15 seconds, then keeps the note,
   says so and exits 0. The next command that gets through sends it first. Its key keeps it one item.
   A note that the server refuses is an error at once.
 - **Which sessions noted something they were not asked about.** The end of a turn contacts the
-  server only for those.
+  server for those.
+- **Which items of a session wait for a person** (`internal/inbox/waits.go`), an empty file for each. A person
+  can answer on another computer, and the server calls nobody. So while there is one, the end of a turn asks the
+  server too, with two short requests: for news of the session, and for the state of one of the items, so
+  that one that was sent home or dropped elsewhere ends the looking. A session with nothing there, and nothing
+  noted since, asks nothing. A server that could not be reached is left alone for two minutes. A session is
+  forgotten after 60 days.
 - **What is remembered of an entry in a file**, for 60 days. The server gets a random mark in place
   of it. Only the machine that wrote the entry can judge it: on another one the file is missing,
   and the item would come back as lost. It also says which files to open, and that must not come
@@ -2141,7 +2148,8 @@ All three start with the JSON on stdin as in section 9 and exit 0 always.
   items it was not asked about, it marks them as asked, in the transaction that reads them, and
   says one line, which makes the session go on. The person sees that line too, so it is short and in
   plain words, and names `bycatch prime --mine`, which prints the rest: the items, the ways out, and where
-  their kinds go by the rules file. That command only reads, so it is one of those that run without
+  their kinds go by the rules file. An item that a person answered meanwhile is named as answered, and the
+  command prints the answer with who gave it. That command only reads, so it is one of those that run without
   asking the person. In Claude Code the line goes out as `hookSpecificOutput.additionalContext`, which is
   shown as a word from the hook (from 2.1.163 on; an older one shows nothing and does not go on). Codex
   knows only `{"decision":"block","reason":…}`. Where a kind has no home yet, `--mine` says what to ask the
