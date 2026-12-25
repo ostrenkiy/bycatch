@@ -156,11 +156,12 @@ report() {
 	# With accounts every inbox is somebody's, and none is for whoever runs the server.
 	[ ! -f "$data/accounts.db" ] || return 0
 	[ -n "$report_to" ] && [ "$(cat "$state/reported" 2>/dev/null)" != "$1" ] || return 0
-	mkdir -p "$work/note/.git"
-	echo "project = \"$report_to\"" >"$work/note/.bycatch.toml"
+	# A folder outside every repository, with the project named by the variable: that is the word of
+	# whoever runs the server. A repository would have to be let into the inbox first.
+	mkdir -p "$work/note"
 	printf '[kinds.task]\nis = "work someone should do"\nhome = "buffer"\n' >"$work/note/.bycatch.rules.toml"
 	chmod -R a+rX "$work/note"
-	if (cd "$work/note" && as_user BYCATCH_DATA_DIR="$data" "$program" add "$1" --why "$2" --kind task) >"$work/note.out" 2>&1; then
+	if (cd "$work/note" && as_user BYCATCH_DATA_DIR="$data" BYCATCH_PROJECT="$report_to" "$program" add "$1" --why "$2" --kind task) >"$work/note.out" 2>&1; then
 		echo "$1" >"$state/reported"
 	else
 		say "no note could be made in $report_to: $(head -n 3 "$work/note.out")" >&2
@@ -444,7 +445,7 @@ install_it() {
 approved=
 case ${1-} in
 --install) shift; install_it "$@" ;;
---again) rm -f "$state/skip" "$state/reported" ;;
+--again) rm -f "$state/skip" ;;
 --to)
 	[ $# = 3 ] && echo "$2" | grep -Eqx 'v[0-9]+\.[0-9]+\.[0-9]+' && echo "$3" | grep -Eqx '[0-9a-f]{64}' ||
 		fail "it is: bycatch-update --to VERSION SHA256, such as --to v1.2.3 and the checksum of the download for this machine"

@@ -5,7 +5,6 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/ostrenkiy/bycatch/internal/advise"
 	"github.com/ostrenkiy/bycatch/internal/api"
 	"github.com/ostrenkiy/bycatch/internal/brand"
 	"github.com/ostrenkiy/bycatch/internal/project"
@@ -110,7 +109,7 @@ func setupHere(c *Context, choices []rules.Choice) error {
 			return err
 		}
 		res.Rules = l.Rules.File
-		res.Homes, res.Undecided = setupHomes(l.Rules)
+		res.Homes, res.Undecided = setupHomes(l.Rules, "this repository")
 	}
 	if c.JSON {
 		return c.PrintJSON(res)
@@ -195,8 +194,10 @@ func setupHereText(c *Context, cfg *project.Config, personal bool, res setupHere
 	}
 	b.WriteString(loopIndent(t.String(), "  "))
 	if len(res.Undecided) > 0 {
-		report := advise.Look(cfg.Root, advise.Seen{Remotes: project.GitRemotes(cfg.Root), Has: c.app.has}, res.Undecided)
-		b.WriteString("\n" + initReportText(report))
+		b.WriteString("\n" + brand.Cmd("homes") + " says what would suit them, with reasons.\n")
+	}
+	if len(res.Homes) > 0 {
+		b.WriteString("\n" + brand.Cmd("homes", "--test") + " tries each with a test note.\n")
 	}
 	switch {
 	case !personal:
@@ -218,7 +219,7 @@ func setupLeave(c *Context) error {
 	if err != nil {
 		return err
 	}
-	gone, err := project.Detach(cfg.DataDir, cfg.Project, root)
+	gone, err := cfg.TakeOut()
 	if err != nil {
 		return err
 	}

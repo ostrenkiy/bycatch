@@ -38,6 +38,7 @@ type textData struct {
 	Changes   string // which changes name an item, by the rules file
 	InstallAt string // where the install scripts of a release lie
 	Codex     bool   // in the plugin of Codex, which brings no program
+	Behind    bool   // a comment on a change names what it left behind
 	Computer  bool   // for every repository on a computer, and not for one
 	Ask       bool   // a person is asked before items of some kind go home
 	Begin     string // markers of the AGENTS.md block
@@ -124,6 +125,7 @@ func dataFor(r *rules.Rules) textData {
 	d.Details, d.Changes = rules.DefaultDetails, rules.DefaultChanges
 	if r != nil {
 		d.Details, d.Changes, d.Ask = r.Details, r.Changes, len(r.AsksFirst()) > 0
+		d.Behind = r.TellsReaders()
 	}
 	return d
 }
@@ -145,10 +147,14 @@ func LoopAgentsBlock() string {
 }
 
 // rulesText is the Codex rule file: one rule per everyday command, which lets that
-// command run without a prompt and outside the sandbox, and nothing for any other.
-func rulesText() string {
+// command run without a prompt and outside the sandbox, and nothing for any other. On the loop
+// the forms of sort that send nothing are among them (sortWays).
+func rulesText(loop bool) string {
 	d := baseData()
 	d.Commands = everydayCommands
+	if loop {
+		d.SortWays = append([]string{"--help"}, sortWays...)
+	}
 	return render("codex.rules.tmpl", d)
 }
 

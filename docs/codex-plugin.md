@@ -31,9 +31,15 @@ Seen with Codex 0.180.0 on Linux on 2026-12-25, with a stand-in for the model, u
 - **Updates.** `codex plugin marketplace upgrade` fetches the repository and updates the installed plugin.
 - **Hooks** of a plugin run in the terminal as well as in the app. `command` goes through a shell and `commandWindows`
   through PowerShell. Both find `PLUGIN_ROOT`, the folder of the plugin, and `PLUGIN_DATA`, a folder that outlives updates.
+  On Windows the hook after a changed file takes about 0.45 s, most of it the start of PowerShell (tried by hand, without Codex).
 - **The PATH.** A `bin/` folder in a plugin is not on the PATH of the agent's commands.
 - **Rules and `AGENTS.md`.** A plugin can bring neither. The setup writes both: without the rule, the sandbox keeps
   `bycatch` from reaching the inbox.
 - **A place to draw in.** OpenAI names skills, apps and MCP servers, and no panel. What the panel of the Claude Code plugin
   shows comes in the chat instead. Whether the Codex app shows pages that an MCP server brings was not tried (issue 164).
 - **The public directory.** By OpenAI's pages, read on 2026-12-22, a plugin with hooks cannot be listed there.
+
+## Not seen yet
+
+The plugin has not run in a Codex that is signed in, with a real model, nor in the Codex app or on a Mac. Issue 173 stays open for it,
+and the plugin goes to the repository of the downloads after that. The texts themselves were tried with Codex on Windows.

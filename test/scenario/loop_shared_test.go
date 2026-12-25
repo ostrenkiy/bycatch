@@ -111,6 +111,38 @@ func TestTwoMachinesShareAnInbox(t *testing.T) {
 	}
 }
 
+// A question asked in a session on one computer and answered on another reaches that session at the
+// end of its next turn, with the answer, once.
+func TestAnAnswerOnAnotherMachineReachesTheSession(t *testing.T) {
+	w := bintest.NewSharedWorld(t)
+	r := newRoad(t, w.Server)
+	cloud, desk := machine(t, w, r, "cloud", "sess-c"), machine(t, w, r, "desk", "sess-d")
+	id := loopNote(t, cloud, "Do we keep v1 until March?", "--kind", "question")
+	if ask := loopStop(t, cloud, "sess-c", false); !strings.Contains(ask, id) || !strings.Contains(ask, "for a person") {
+		t.Errorf("the turn it was asked in: %q", ask)
+	}
+	if ask := loopStop(t, cloud, "sess-c", false); ask != "" {
+		t.Errorf("before there is an answer:\n%s", ask)
+	}
+	desk.Run("sort", id, "--answer", "Until April, then delete it", "--owner", "ana").OK()
+	if ask := loopStop(t, desk, "sess-d", false); ask != "" {
+		t.Errorf("the session it was answered in is asked:\n%s", ask)
+	}
+	line := loopStopLine(t, cloud, "sess-c", false)
+	if !strings.Contains(line, `"Do we keep v1 until March?" has an answer.`) {
+		t.Errorf("the line that the person sees too: %q", line)
+	}
+	ask := cloud.Run("prime", "--mine").OK().Stdout
+	for _, says := range []string{id, "ana answered: \"Until April, then delete it\"", "ask before you change a file"} {
+		if !strings.Contains(ask, says) {
+			t.Errorf("the next turn does not say %q:\n%s", says, ask)
+		}
+	}
+	if ask := loopStop(t, cloud, "sess-c", false); ask != "" {
+		t.Errorf("told twice:\n%s", ask)
+	}
+}
+
 // "A note made while the server is off arrives once, after the server is back."
 func TestANoteMadeOfflineArrivesOnce(t *testing.T) {
 	w := bintest.NewSharedWorld(t)
@@ -167,7 +199,7 @@ func TestASessionAboveItsRepositoryUsesTheSharedInbox(t *testing.T) {
 	loopNote(t, desk, "Tune the cache")
 
 	// The cloud's clone, in a folder with nothing around it.
-	above := t.TempDir()
+	above := filepath.Join(t.TempDir(), strings.Repeat("a-long-name-", 8)) // the next step is shown whole all the same
 	clone := filepath.Join(above, "shop")
 	if err := os.CopyFS(clone, os.DirFS(cloud.Dir)); err != nil {
 		t.Fatal(err)

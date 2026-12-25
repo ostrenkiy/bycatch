@@ -11,7 +11,6 @@ import (
 	"github.com/ostrenkiy/bycatch/internal/buffer"
 	"github.com/ostrenkiy/bycatch/internal/client"
 	"github.com/ostrenkiy/bycatch/internal/home"
-	"github.com/ostrenkiy/bycatch/internal/home/run"
 	"github.com/ostrenkiy/bycatch/internal/home/watch"
 	"github.com/ostrenkiy/bycatch/internal/inbox"
 	"github.com/ostrenkiy/bycatch/internal/loop"
@@ -128,11 +127,7 @@ func (a *App) homes(r *rules.Rules) loop.Homes {
 	}
 	return func(k rules.Kind) (home.Home, error) {
 		if adapter := k.Adapter(); adapter != nil {
-			at := home.Place{Root: r.Root, Set: k.Set, OwnOnly: r.Personal}
-			if adapter.Program != nil {
-				at.Run = run.For(adapter.Program.Name)
-			}
-			return adapter.New(at), nil
+			return adapter.New(home.Place{Root: r.Root, Set: k.Set}), nil
 		}
 		return nil, api.Errorf(api.CodeInternal, "the home %s has no adapter", k.Home).
 			Hint("this is a bug in %s: report it with the command that caused it", brand.Title)
@@ -213,6 +208,9 @@ func loopFacts(e loop.Entry, limit time.Duration) []string {
 	if e.Back != "" {
 		out = append(out, "came back")
 	}
+	if n := nightFact(e); n != "" {
+		out = append(out, n)
+	}
 	if a := adviceFact(e); a != "" {
 		out = append(out, a)
 	}
@@ -281,7 +279,7 @@ func loopAsk(u loop.Undecided) string {
 	return "Ask the person: " + u.Question + "\n" +
 		"Record the answer: " + u.Record + "\n" +
 		"  " + rules.HomeWords() + "\n" +
-		"  " + u.Look + " says what the project uses already, with advice\n"
+		"  " + u.Look + " says what would suit, with reasons. Afterwards " + u.Look + " --test tries the choice\n"
 }
 
 // loopKinds is the table of kinds: the name, then what it is and where it goes.

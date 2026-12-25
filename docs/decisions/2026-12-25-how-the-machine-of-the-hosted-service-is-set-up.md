@@ -22,6 +22,9 @@ built it, and the owner has not confirmed them one by one.
 - **The machine checks itself through its public address and gives a sign of life to a watcher.** When the sign does not come, the watcher
   reports. That covers a dead machine, a dead network and a mistake in the check. The other way round, an outside check that saves and reads
   a note, would need a program at yet another company. The watcher looks at the two addresses from outside as well.
+- **A program sets up the storage,** because the web pages of Backblaze offer no key that can only add. It asks for the master key once, on the
+  owner's computer, and tries the limits instead of trusting that they were set. It is in Go like the rest of the repository, and no part of
+  what people install.
 - **The yes to an update names the checksum.** A version alone would let somebody swap the download after it was looked at.
 - **Copies follow file names and not the layout:** every `.db` file below the data folder. So the accounts and spaces can be arranged freely.
 - **The machine restarts by itself at 03:40 UTC** when a security update of the system needs it.

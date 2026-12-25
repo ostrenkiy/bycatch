@@ -18,9 +18,11 @@ description: Sets Bycatch up on this computer, so that what sessions leave behin
    If the program is here, `bycatch setup --tasks HOME` is enough. HOME is the answer, such as
    "Linear, team Web", in quotes. For "ask me in each project" leave `--tasks HOME` out. If they also said where
    decisions go, run `bycatch setup --decisions HOME` too. Record nothing that the person did not say.
-3. Tell them in three lines at most: it works in every Git repository from the next session on, tasks
+3. If they named a home, try it at once in a repository: `bycatch homes --test` says how.
+4. Tell them in three lines at most: it works in every Git repository from the next session on, tasks
    and ideas wait for their yes before they leave the computer, and `bycatch setup --remove` takes
-   everything out. If Codex says that hooks need review, they choose "Trust all"; before that none runs.
+   everything out. If a home was tried, say whether it works and which site it reached. If Codex says that hooks need review,
+   they choose "Trust all"; before that none runs.
 
 A repository that has a file `.bycatch.rules.toml` keeps its own homes. If the person wants homes for one
 repository alone, `bycatch setup --here --tasks HOME` in it keeps them on this computer, and

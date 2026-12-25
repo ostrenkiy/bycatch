@@ -5,6 +5,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 	"unicode/utf16"
 
 	"github.com/ostrenkiy/bycatch/internal/api"
@@ -37,7 +38,7 @@ func askedShop(t *testing.T) *testCLI {
 func TestCleanUpInTheChat(t *testing.T) {
 	x := askedShop(t)
 	msg := sortOK(t, x, "groom", "--ask", "g.jsonl")
-	for _, want := range []string{"**Clean-up: 4 before, 2 after**\n", "1. **Close what is built** (1 item): The code has it.\n", "It is switched off. Closes: C.", "Lost: the idea of C.", "Nothing else should get lost.", `"yes to all but 3"`} {
+	for _, want := range []string{"**Clean-up: 4 before, 2 after**\n", "1. **Close what is built** (1 item): The code has it.\n", "It is switched off. Closes: C.", "Lost: the idea of C.", `"yes to all but 3"`} {
 		if !strings.Contains(msg, want) {
 			t.Errorf("the message lacks %q:\n%s", want, msg)
 		}
@@ -84,7 +85,21 @@ func TestCleanUpInTheChat(t *testing.T) {
 		t.Errorf("2 is not taken back yet: exit %d\n%s", r.Code, r.Stdout)
 	}
 	healthWrite(t, x, "docs/tasks.md", "- **2026-09-03 · B**\n- **2026-09-04 · C**\n- **2026-09-05 · D**\n")
+	if out := sortOK(t, x, "prime", "--caught"); !strings.Contains(out, "cleaned up from this computer: 4 items before, 3 after (on ") || !strings.Contains(out, "a fourth line") {
+		t.Errorf("the week does not say what was cleaned:\n%s", out)
+	}
+	// Taking all of it back is no clean-up any more, and the week says so.
+	x.Now = x.Now.Add(time.Minute)
 	sortOK(t, x, "groom", "--count", kept, "--applied", "--yes", "1")
+	if out := sortOK(t, x, "prime", "--caught"); strings.Count(out, "cleaned up from") != 1 {
+		t.Errorf("one clean-up, told twice:\n%s", out)
+	}
+	healthWrite(t, x, "docs/tasks.md", "- **2026-09-02 · A**\n- **2026-09-03 · B**\n- **2026-09-04 · C**\n- **2026-09-05 · D**\n")
+	x.Now = x.Now.Add(time.Minute)
+	sortOK(t, x, "groom", "--count", kept, "--applied", "--yes", "none")
+	if out := sortOK(t, x, "prime", "--caught"); strings.Contains(out, "cleaned up from") {
+		t.Errorf("taken back, and still told:\n%s", out)
+	}
 }
 
 // PowerShell on Windows writes UTF-16 with >, which is how the guide has the list written.

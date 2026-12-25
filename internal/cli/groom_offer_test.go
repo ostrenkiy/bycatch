@@ -44,7 +44,7 @@ func TestBriefOffersAGrooming(t *testing.T) {
 	send := func(title string) {
 		t.Helper()
 		sortOK(t, x, "add", title, "--why", "x", "--kind", "idea")
-		ref := "B-" + fmt.Sprint(len(x.home("markdown").Sent())+len(x.home("github-issues").Sent())+1)
+		ref := "B-" + fmt.Sprint(len(x.home("markdown").Sent())+len(x.home("tracker").Sent())+1)
 		sortOK(t, x, "sort", ref, "--send", "--owner", "ana")
 	}
 	send("One")
@@ -53,7 +53,7 @@ func TestBriefOffersAGrooming(t *testing.T) {
 	}
 	send("Two")
 	l := offers(t, x, "s-11")
-	for _, want := range []string{"2 items went home from this computer", "Offer it to the person", "groom says how", "groom --later puts it off"} {
+	for _, want := range []string{"2 items went home from this computer", "not as a question", "groom says how", "groom --later puts it off"} {
 		if !strings.Contains(l, want) {
 			t.Errorf("the offer does not say %q: %q", want, l)
 		}
@@ -111,5 +111,54 @@ func TestNoOfferWithoutTheSetting(t *testing.T) {
 	}
 	if out := sortOK(t, x, "prime"); strings.Contains(out, offerLine+"4") {
 		t.Errorf("prime offers it:\n%s", out)
+	}
+}
+
+// Issue 228: tasks in a tool that only the agent reads are counted by the agent, on a few days at
+// most, and "not now" ends it. Other kinds in such a tool are no reason to ask.
+func TestBriefAsksTheAgentToLook(t *testing.T) {
+	x := healthOnLoop(t, rules.Choice{Kind: "task", Home: "agent", Value: "Linear, team Web"})
+	l := offers(t, x, "s-10")
+	for _, want := range []string{"what is in Linear, team Web", "only count", "With 20 or more", "groom --later"} {
+		if !strings.Contains(l, want) {
+			t.Errorf("the brief does not say %q: %q", want, l)
+		}
+	}
+	if l := offers(t, x, "s-11"); l != "" {
+		t.Errorf("twice on one day: %s", l)
+	}
+	days := 1
+	for i := range 5 {
+		x.Now = x.Now.Add(24 * time.Hour)
+		if offers(t, x, fmt.Sprintf("s-2%d", i)) != "" {
+			days++
+		}
+	}
+	if days != 3 {
+		t.Errorf("asked on %d days", days)
+	}
+
+	x = healthOnLoop(t, rules.Choice{Kind: "task", Home: "agent", Value: "Linear, team Web"})
+	offers(t, x, "s-10")
+	const again = "say it again in one line before the notes"
+	if out := sortOK(t, x, "prime", "--mine", "--told"); !strings.Contains(out, again) {
+		t.Errorf("the look back lets the offer get lost:\n%s", out)
+	}
+	sortOK(t, x, "groom", "--later")
+	if out := sortOK(t, x, "prime", "--mine", "--told"); strings.Contains(out, again) {
+		t.Errorf("the look back wants an offer that was put off:\n%s", out)
+	}
+	x.Now = x.Now.Add(24 * time.Hour)
+	if l := offers(t, x, "s-12"); l != "" {
+		t.Errorf("after it was put off: %s", l)
+	}
+	x = healthOnLoop(t, rules.Choice{Kind: "task", Home: "agent", Value: "Linear, team Web"})
+	x.Env[envCloud] = "true"
+	if l := offers(t, x, "s-10"); l != "" {
+		t.Errorf("in the cloud, where every session would look again: %s", l)
+	}
+	x = healthOnLoop(t, rules.Choice{Kind: "decision", Home: "agent", Value: "Notion, page Decisions"})
+	if l := offers(t, x, "s-10"); l != "" {
+		t.Errorf("for decisions: %s", l)
 	}
 }

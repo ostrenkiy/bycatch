@@ -44,6 +44,10 @@ type Computer struct {
 	// program is to be added to PATH, and PathDir that folder. Empty where there is no need.
 	Profile string
 	PathDir string
+
+	// Look only says what a run would do, and does nothing: whoever checks a setup sees what is
+	// missing or older than this program.
+	Look bool
 }
 
 // ComputerRules is the path of the rules file of a computer that is set up.
@@ -118,7 +122,7 @@ func InstallComputer(c Computer) (ComputerResult, error) {
 			r.planProfile(at(c.Profile), c.PathDir)
 		}
 	}, &res)
-	if err == nil && len(bare) > 0 {
+	if err == nil && len(bare) > 0 && !c.Look {
 		// It matters only to RemoveComputer, and to nobody who did not have such a file.
 		_ = os.WriteFile(c.barePath(), []byte(strings.Join(bare, "\n")+"\n"), 0o600)
 	}
@@ -228,7 +232,9 @@ func (c Computer) each(removing bool, steps func(r *run, at func(...string) stri
 			r.rules, _ = rules.Parse(string(text), brand.RulesFile())
 		}
 		r.plan(func() { steps(r, at) })
-		err = r.apply()
+		if err = r.err; !c.Look {
+			err = r.apply()
+		}
 		root.Close()
 		if err != nil {
 			e := *api.AsError(err)
@@ -332,8 +338,8 @@ var excludedPath = []string{"sandbox", "excludedCommands"}
 
 func excludedCommand() string { return brand.Name + " *" }
 
-// sortWays are the forms of `sort` that send nothing anywhere, by the flag they begin with. In
-// settings of one's own they need no prompt. A send does: it can put a text where others read it.
+// sortWays are the forms of `sort` that send nothing anywhere, by the flag they begin with. They
+// need no prompt. A send does: it can put a text where others read it.
 // The flag comes first because a rule for how a command ends could be met by the text of a send,
 // or by a comment behind it; and one that begins with such a flag is refused when it also sends.
 var sortWays = []string{"--show", "--ask", "--done", "--drop"}
@@ -375,12 +381,6 @@ func everythingOnComputer() known {
 	for _, hook := range loopHooks(Claude) {
 		k.commands = append(k.commands, belowCommand(hook.command))
 	}
-	for i := range k.lists {
-		if repo := k.lists[i].ours; slices.Equal(k.lists[i].path, allowPath) {
-			k.lists[i].ours = func(s string) bool { return repo(s) || slices.Contains(sortRules(), s) }
-			k.lists[i].spell = append(k.lists[i].spell, sortRules()...)
-		}
-	}
 	k.lists = append(k.lists, knownList{path: excludedPath, ours: func(s string) bool { return s == excludedCommand() }, spell: []string{excludedCommand()}})
 	return k
 }
@@ -405,7 +405,7 @@ func belowCommand(command string) string {
 
 func computerData(r *rules.Rules) textData {
 	d := dataFor(r)
-	d.Computer = true
+	d.Computer, d.Behind = true, false // only a project says it for its changes
 	return d
 }
 

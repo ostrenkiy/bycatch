@@ -2,11 +2,14 @@ package loop
 
 import (
 	"context"
+	"errors"
 	"strings"
+	"time"
 
 	"github.com/ostrenkiy/bycatch/internal/brand"
 	"github.com/ostrenkiy/bycatch/internal/buffer"
 	"github.com/ostrenkiy/bycatch/internal/home"
+	"github.com/ostrenkiy/bycatch/internal/homes"
 	"github.com/ostrenkiy/bycatch/internal/rules"
 )
 
@@ -21,11 +24,34 @@ type Handoff struct {
 	Place  string `json:"place"`  // the tool, in the words of the rules file
 	Record string `json:"record"` // the command that records where the item went
 
+	// With is what else the entry is to have there, by the rules file: a type, a label.
+	With string `json:"with,omitempty"`
+
+	// How is a way to set that.
+	How string `json:"how,omitempty"`
+
+	// Check says that the rules are a person's own for every repository, and that the place is one
+	// that every repository has: a clone of somebody else's project is not to get their notes.
+	Check bool `json:"check,omitempty"`
+
 	// PartOf is the larger item that the entry is to name.
 	PartOf string `json:"part_of,omitempty"`
 
 	// Noticed is the line that says where the item was noticed, to stand in the entry too.
 	Noticed string `json:"noticed,omitempty"`
+
+	// Mark says that the entry has to be marked as what it is: an idea among tasks looks like
+	// work that somebody has promised.
+	Mark string `json:"mark,omitempty"`
+
+	// Decided is the day that the entry of a decision has to say, and Names the earlier days that
+	// its own words name. Where there are any, the agent finds out which day it was.
+	Decided string   `json:"decided,omitempty"`
+	Names   []string `json:"names_days,omitempty"`
+
+	// Add is the item as one line, for an entry about the same work that is there already. It is
+	// empty for what goes into a file of the repository, such as a rule.
+	Add string `json:"add,omitempty"`
 
 	// Line is what to add at the place, for a detail.
 	Line string `json:"line,omitempty"`
@@ -42,7 +68,7 @@ type Undecided struct {
 }
 
 func (l *Loop) undecided(t rules.Topic) Undecided {
-	return Undecided{Kinds: t.Kinds, Words: t.Words, Question: t.Question(), Record: l.Rules.Record(t), Look: brand.Cmd(l.Rules.Command()...)}
+	return Undecided{Kinds: t.Kinds, Words: t.Words, Question: t.Question(), Record: l.Rules.Record(t), Look: brand.Cmd("homes")}
 }
 
 // undecidedOf returns the topic of a kind that has no home yet.
@@ -90,7 +116,7 @@ func (l *Loop) stays(it buffer.Item, k rules.Kind) Result {
 }
 
 // handoff is the answer to sending an item that the agent puts into its home itself.
-func (l *Loop) handoff(it buffer.Item, k rules.Kind, partOf string) Result {
+func (l *Loop) handoff(it buffer.Item, k rules.Kind, partOf string, a SendArgs) Result {
 	place := rules.Shown(k.Place)
 	if place == "" {
 		place = "the place where " + home.WithArticle(k.Name) + " belongs"
@@ -107,7 +133,33 @@ func (l *Loop) handoff(it buffer.Item, k rules.Kind, partOf string) Result {
 	if partOf != "" {
 		record = append(record, "--part-of", shellQuote(partOf))
 	}
-	return Result{Item: it, Handoff: &Handoff{Place: place, PartOf: partOf, Noticed: Noticed(it), Record: brand.Cmd(record...)}}
+	it.Why = withoutAdvice(it.Why) // the agent copies it word for word
+	h := &Handoff{Place: place, With: rules.Shown(k.With), How: k.How, Check: l.Rules.Personal && homes.Each(k.Place), PartOf: partOf, Noticed: Noticed(it), Record: brand.Cmd(record...)}
+	if rules.TopicOf(k.Name).Flag != "" {
+		h.Add = l.addition(it, a.Date)
+		if k.Name == "idea" && !strings.Contains(strings.ToLower(h.With), k.Name) { // it can be in With: a type of that name
+			h.Mark = k.Name
+		}
+	}
+	if k.Name == "decision" {
+		h.Decided, h.Names = l.dayOf(a.Date).Format(time.DateOnly), l.otherDays(it, k, a)
+	}
+	return Result{Item: it, Handoff: h}
+}
+
+// addition is an item as one line that says all an entry of its own would say.
+func (l *Loop) addition(it buffer.Item, date time.Time) string {
+	if date.IsZero() {
+		date = l.Now
+	}
+	why := it.Why
+	if it.Answer != "" {
+		why += " Answer: " + it.Answer
+	}
+	if it.DoneWhen != "" {
+		why += " Done when: " + strings.TrimRight(it.DoneWhen, ". \n") + "."
+	}
+	return home.MakeDetail(it.Title, why+" Owner: "+it.Owner, date).Line()
 }
 
 // sameInEveryShell reports whether a text between double quotes arrives as it is, in PowerShell
@@ -152,6 +204,38 @@ func (l *Loop) byAgent(items []Entry) []Reach {
 		out[i].Kinds = append(out[i].Kinds, k.Name)
 	}
 	return out
+}
+
+// toRead reports whether an agent has to have read what an entry says before its address is
+// recorded: in a tool that it fills itself, and not in a file of the repository, where an entry
+// has a form of its own. A person knows what they wrote.
+func (l *Loop) toRead(k rules.Kind, where string) bool {
+	if l.person() || k.Home != rules.HomeAgent || rules.TopicOf(k.Name).Flag == "" {
+		return false
+	}
+	_, file := l.repositoryFile(where)
+	return !file || shortNumber.MatchString(where)
+}
+
+// unread reports whether an item was not handed to this session, or so long ago that the
+// session's hold on it has run out. It is then handed over, so the next call finds it read.
+func (l *Loop) unread(ctx context.Context, id int64) (bool, error) {
+	probe := newKey()
+	_, err := l.Buffer.Reserve(ctx, id, probe, reserveFor)
+	var held *buffer.ReservedError
+	free := err == nil
+	if free {
+		err = l.Buffer.Release(ctx, id, probe)
+	} else if errors.As(err, &held) {
+		err = nil // by this session or by another, which the next line tells apart
+	}
+	if err == nil {
+		_, err = l.Buffer.Reserve(ctx, id, l.ownHold(), handoffFor)
+	}
+	if err != nil {
+		return false, changedSince(err)
+	}
+	return free, nil
 }
 
 // untold returns what was first said about an item with the address of its entry. The agent

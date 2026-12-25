@@ -421,7 +421,7 @@ func TestHookCommands(t *testing.T) {
 // its name, and nothing else. The comment at its top says what the file allows and why,
 // in two or three lines; the comment above the last line says what that line is for.
 func TestCodexRule(t *testing.T) {
-	text := rulesText()
+	text := rulesText(false)
 	if codexRulesPath() != ".codex/rules/bycatch.rules" {
 		t.Errorf("rule file path %s", codexRulesPath())
 	}
@@ -504,7 +504,7 @@ func TestCodexRule(t *testing.T) {
 // routinely, and no others. Both harnesses get exactly that list, and it is the list the
 // design gives.
 func TestEverydayCommands(t *testing.T) {
-	want := []string{"prime", "add", "claim", "show", "note", "update", "done", "reopen", "cancel", "ask", "answer", "ready", "groom", "query"}
+	want := []string{"prime", "add", "claim", "show", "note", "update", "done", "reopen", "cancel", "ask", "answer", "ready", "groom", "homes", "query", "check"}
 	if !reflect.DeepEqual(everydayCommands, want) {
 		t.Fatalf("everyday commands %v, want %v", everydayCommands, want)
 	}
@@ -556,7 +556,7 @@ func TestEverydayCommands(t *testing.T) {
 	// sort, the loop's own command: `sort --send` can put an item on GitHub, and what
 	// leaves the machine unasked is the person's call too (the owner, 2026-12-22).
 	// And where the notes of a computer go is for a person to say: login, logout and move.
-	sameList(t, "commands without an allow rule", others, []string{"setup", "init", "lookback", "login", "logout", "move", "serve", "digest", "export", "hook", "version", "health", "sort"})
+	sameList(t, "commands without an allow rule", others, []string{"setup", "init", "night", "lookback", "login", "logout", "move", "serve", "digest", "export", "hook", "version", "health", "sort"})
 
 	// Claude Code: Bash(<name> <command> *), one per command, in that order.
 	var rules []string
@@ -594,6 +594,11 @@ func TestEverydayCommands(t *testing.T) {
 			asks++
 			continue
 		}
+		// Two more only on a person's word, and then a prompt is right: old conversations are
+		// private, and what is let to the night shift is done with nobody there.
+		if mention.Source == MentionLoopSkill && (mention.Command == "lookback" || mention.Command == "night") {
+			continue
+		}
 		// The plugin's setup skill is there to run setup, and allows it for that turn itself. What it
 		// only tells of is init and the other uses of setup.
 		if mention.Source == MentionSetupSkill && (mention.Command == "init" || mention.Command == "setup") {
@@ -603,7 +608,7 @@ func TestEverydayCommands(t *testing.T) {
 			t.Errorf("%s names `%s`, which is not pre-allowed", mention.Source, mention.Line)
 		}
 	}
-	if want := "\nallowed-tools: Bash(bycatch setup), Bash(bycatch setup --tasks *), Bash(bycatch setup --decisions *)\n"; !strings.Contains(SetupSkillText(), want) {
+	if want := "\nallowed-tools: Bash(bycatch setup), Bash(bycatch setup --tasks *), Bash(bycatch setup --decisions *), Bash(bycatch homes *)\n"; !strings.Contains(SetupSkillText(), want) {
 		t.Errorf("the plugin's setup skill does not allow what it runs: %s", want)
 	}
 	if asks == 0 {
@@ -645,7 +650,7 @@ func TestInitRowOfTheDesign(t *testing.T) {
 	}
 	// Root and DataDir come from where the command runs, Rand from the tests; the others
 	// are flags (--join, --tracker and --remove are the command line's own).
-	sameList(t, "fields of Options", fields, []string{"Root", "Project", "Harnesses", "Loop", "Homes", "AskFirst", "NoAllow", "DataDir", "Rand"})
+	sameList(t, "fields of Options", fields, []string{"Root", "Project", "Harnesses", "Loop", "Look", "Homes", "AskFirst", "NoAllow", "DataDir", "Rand"})
 }
 
 // The snippet shown for a project with inline hooks is valid TOML, means the same two

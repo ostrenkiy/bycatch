@@ -46,6 +46,9 @@ func helpHomes() string {
 	const indent = 20
 	text := `HOME is a tool in words ("` + homes.Example + `"), `
 	var forms []string
+	for _, h := range homes.Formers() {
+		text += h.Former.Answers[0] + ", "
+	}
 	for _, a := range homes.Adapters() {
 		text += a.Answers[0] + ", "
 		if a.Form != "" {
@@ -97,8 +100,8 @@ func helpHere(c *Context) string {
 // rootHelp lists the commands with their one-line summaries, on one screen. The screen is
 // full: two lines of its own and one for each of the 22 commands that are listed. The usage
 // line therefore says in its second half what a closing line said before `sort` came. A
-// further command is Unlisted, as version is, which everybody tries as --version, and lookback,
-// which the texts that ask for it name.
+// further command is Unlisted, as version is, which everybody tries as --version, hook, which
+// nobody types, and lookback, which the texts that ask for it name.
 func rootHelp() string {
 	var b strings.Builder
 	b.WriteString(brand.Title + ": " + brand.Tagline + "\n")

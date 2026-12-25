@@ -104,7 +104,7 @@ func hookFileRun(ctx context.Context, c *Context, harness string, in hookInput) 
 		if !shown.Claim(who, cfg.Project, it.Ref, c.Now()) {
 			return
 		}
-		text := hookFileText(it, fit, age(it.NotedAt, c.Now()))
+		text := hookFileText(it, fit, age(c.Now(), it.NotedAt))
 		if below {
 			text = belowWhere(cfg) + text
 		}
@@ -201,7 +201,7 @@ var (
 	// shellWord is what can be a path in a command line, with what writes to it in front.
 	shellWord = regexp.MustCompile(`(>>?\s*|\btee (?:-a )?)?["']?([\p{L}\p{N}_.@~+\-/\\:]+)`)
 	// shellEdit is a command that changes the files it names.
-	shellEdit = regexp.MustCompile(`\b(?:sed|perl|ruby)\s+(?:-\S+\s+)*-[a-zA-Z]*i`)
+	shellEdit = regexp.MustCompile(`\b(?:sed|perl|ruby)\s+(?:-\S+\s+)*-[a-zA-Z]*i|\b(?i:set-content|add-content|out-file)\b`)
 )
 
 // hookFiles tells from the input of a tool which files it changed and which it only read, as they
@@ -222,7 +222,7 @@ func hookFiles(in hookInput) (changed, opened []string) {
 		for _, m := range patchFile.FindAllStringSubmatch(tool.Command, fileMost) {
 			changed = append(changed, m[1])
 		}
-	case "Bash":
+	case "Bash", "PowerShell":
 		text := tool.Command
 		if len(text) > fileScan {
 			text = text[:fileScan]

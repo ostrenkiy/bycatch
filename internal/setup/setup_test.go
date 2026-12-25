@@ -92,7 +92,7 @@ const claudeSettingsAfter = `{
     ]
   },
   "permissions": {
-    "allow": ["Bash(npm run test:*)", "Read(~/.zshrc)", "Bash(bycatch prime *)", "Bash(bycatch add *)", "Bash(bycatch claim *)", "Bash(bycatch show *)", "Bash(bycatch note *)", "Bash(bycatch update *)", "Bash(bycatch done *)", "Bash(bycatch reopen *)", "Bash(bycatch cancel *)", "Bash(bycatch ask *)", "Bash(bycatch answer *)", "Bash(bycatch ready *)", "Bash(bycatch groom *)", "Bash(bycatch query *)"],
+    "allow": ["Bash(npm run test:*)", "Read(~/.zshrc)", "Bash(bycatch prime *)", "Bash(bycatch add *)", "Bash(bycatch claim *)", "Bash(bycatch show *)", "Bash(bycatch note *)", "Bash(bycatch update *)", "Bash(bycatch done *)", "Bash(bycatch reopen *)", "Bash(bycatch cancel *)", "Bash(bycatch ask *)", "Bash(bycatch answer *)", "Bash(bycatch ready *)", "Bash(bycatch groom *)", "Bash(bycatch homes *)", "Bash(bycatch query *)", "Bash(bycatch check *)"],
     "deny": ["Bash(curl *)"]
   },
   "env": { "FOO": "bar" },
@@ -150,7 +150,9 @@ const claudeSettingsNew = `{
       "Bash(bycatch answer *)",
       "Bash(bycatch ready *)",
       "Bash(bycatch groom *)",
-      "Bash(bycatch query *)"
+      "Bash(bycatch homes *)",
+      "Bash(bycatch query *)",
+      "Bash(bycatch check *)"
     ]
   },
   "sandbox": {
@@ -181,7 +183,9 @@ var allowRulesWant = []string{
 	"Bash(bycatch answer *)",
 	"Bash(bycatch ready *)",
 	"Bash(bycatch groom *)",
+	"Bash(bycatch homes *)",
 	"Bash(bycatch query *)",
+	"Bash(bycatch check *)",
 }
 
 // The line of the Codex rule file that keeps its rules to the command called by its
@@ -203,7 +207,9 @@ prefix_rule(pattern=["bycatch", "ask"], decision="allow")
 prefix_rule(pattern=["bycatch", "answer"], decision="allow")
 prefix_rule(pattern=["bycatch", "ready"], decision="allow")
 prefix_rule(pattern=["bycatch", "groom"], decision="allow")
+prefix_rule(pattern=["bycatch", "homes"], decision="allow")
 prefix_rule(pattern=["bycatch", "query"], decision="allow")
+prefix_rule(pattern=["bycatch", "check"], decision="allow")
 `
 
 // A settings file that already grants things of its own, among them strings that look
@@ -330,7 +336,7 @@ var scenarios = []struct {
 			if got := readFile(t, dir, "AGENTS.md"); got != AgentsBlock()+"\n" {
 				t.Errorf("AGENTS.md:\n%s", got)
 			}
-			if got := readFile(t, dir, ".codex/rules/bycatch.rules"); got != rulesText() || ruleCode(got) != codexRulesWant+codexGuardWant {
+			if got := readFile(t, dir, ".codex/rules/bycatch.rules"); got != rulesText(false) || ruleCode(got) != codexRulesWant+codexGuardWant {
 				t.Errorf(".codex/rules/bycatch.rules:\n%s", got)
 			}
 			// The one file that widens what a harness runs unasked is reported as such.
@@ -755,7 +761,7 @@ func TestNoAllowOverASetupThatHasTheEntries(t *testing.T) {
 			}
 		}
 		// Checked out with the line ends of Windows it is still init's own.
-		dir := repo(t, map[string]string{".codex/rules/bycatch.rules": strings.ReplaceAll(rulesText(), "\n", "\r\n")})
+		dir := repo(t, map[string]string{".codex/rules/bycatch.rules": strings.ReplaceAll(rulesText(false), "\n", "\r\n")})
 		if a := action(t, install(t, Options{Root: dir, NoAllow: true}), ".codex/rules/bycatch.rules"); !strings.Contains(a.Note, "from an earlier run") {
 			t.Errorf("init's own file with other line ends: %+v", a)
 		}
@@ -776,7 +782,7 @@ func TestNoAllowOverASetupThatHasTheEntries(t *testing.T) {
 			t.Error("--no-allow reports a directory on the rule file's path")
 		}
 		dir = repo(t, nil)
-		write(t, dir, "shared/rules/bycatch.rules", rulesText(), 0o644)
+		write(t, dir, "shared/rules/bycatch.rules", rulesText(false), 0o644)
 		link(t, dir, "shared", ".codex")
 		res = install(t, Options{Root: dir, NoAllow: true})
 		if _, ok := actions(res)[".codex/rules/bycatch.rules"]; ok {
@@ -1888,7 +1894,7 @@ func TestInstallAndRemoveOnRandomRepositories(t *testing.T) {
 		{".codex/hooks.json", []string{"{}\n", codexHooksBefore, codexHooksNew, doubled, `{"hooks": {"SessionStart": [], "SessionStart": []}}`, "{", `{"description": "x"}`}},
 		{".codex/config.toml", []string{codexInlineHooksConfig, inlineHooksSnippet(harnessHooks(Codex)), "model = \n", "[shell_environment_policy]\nset = { PATH = \"x\" }\n",
 			"x = " + strings.Repeat("[", 20000) + strings.Repeat("]", 20000) + "\n"}},
-		{".codex/rules/bycatch.rules", []string{rulesText(), "an older rule file\n"}},
+		{".codex/rules/bycatch.rules", []string{rulesText(false), "an older rule file\n"}},
 		{"AGENTS.md", []string{"# Notes\n", "# Notes", block + "\n", "A\n\n" + earlier + "\n\nB\n", earlier + "\n" + earlier, earlier + "\n\n" + block + "\n",
 			"```\n" + earlier + "\n```\n", "<!-- bycatch:begin -->\nx\n", "\xef\xbb\xbf" + block + "\n", "    <!-- bycatch:begin -->\n    x\n    <!-- bycatch:end -->\n",
 			"T\r\n\r\n" + strings.ReplaceAll(earlier, "\n", "\r\n") + "\r\n"}},

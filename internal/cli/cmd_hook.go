@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -9,6 +10,7 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"runtime"
 	"strings"
 	"syscall"
 	"time"
@@ -26,9 +28,10 @@ import (
 
 func init() {
 	register(&Command{
-		Name:    "hook",
-		Summary: "harness hooks: session-start, file, stop, session-end (JSON input)",
-		Help:    hookHelp,
+		Name:     "hook",
+		Unlisted: true,
+		Summary:  "harness hooks: session-start, file, stop, session-end (JSON input)",
+		Help:     hookHelp,
 		Flags: func(f *pflag.FlagSet) {
 			f.String("harness", "", "")
 			f.Bool("below", false, "")
@@ -87,6 +90,20 @@ const hookMaxInput = 1 << 20
 
 // hookReasonChars bounds the reason on the one line a failed session-start prints.
 const hookReasonChars = 300
+
+// hookStepChars bounds the next step on that line. It holds a command and the path of a repository,
+// and a half of either is of no use.
+const hookStepChars = 600
+
+// hookStep is the next step of an error, for that line. What is too long loses a whole command at its
+// end, never a part of one.
+func hookStep(hint string) string {
+	text := cut(readPlain(hint), hookStepChars)
+	if strings.Count(text, "`")%2 == 1 {
+		text = strings.TrimRight(text[:strings.LastIndex(text, "`")], " ") + "…"
+	}
+	return text
+}
 
 // hookBudget is how long a hook may take. The harness kills a hook at its own timeout
 // (DESIGN section 9: 10 s for session start; for session end 5 s in Claude Code and
@@ -289,6 +306,9 @@ func runHook(c *Context) error {
 	}
 	if event == hookStart {
 		text = left.text() + c.loopCopied() + text
+		if left.on && text != "" {
+			text += shellHint(cmp.Or(c.app.System, runtime.GOOS), harness)
+		}
 		if below != nil && text != "" {
 			text = belowWhere(below) + text
 		}
@@ -298,6 +318,17 @@ func runHook(c *Context) error {
 		err = left.err
 	}
 	return err
+}
+
+// shellHint tells a session of Claude Code on Windows which of its two shells to use. Claude prefers
+// PowerShell there, and what runs without a prompt is allowed for Bash. A rule for PowerShell is no way
+// out: it switches that tool on again for somebody who forbade a command in Bash
+// (docs/decisions/2026-12-25-no-rules-for-powershell.md).
+func shellHint(system, harness string) string {
+	if system != "windows" || harness != "claude-code" {
+		return ""
+	}
+	return "Run " + brand.Name + " with the Bash tool if you have one: only there it runs without a permission prompt.\n"
 }
 
 // hookLeft is what the loop added to a session-start or a session-end.
@@ -338,7 +369,12 @@ func hookLeftovers(ctx context.Context, c *Context, cfg *project.Config, event, 
 		// Once a day: every session starts with this block, and one line is not to become a nag.
 		if tally := loopTally(cfg); l.Rules.OfferAfter > 0 {
 			if t := tally.Read(); t.Offered.UTC().Format(time.DateOnly) != c.Now().UTC().Format(time.DateOnly) {
-				if state.Groom = l.GroomDue(ctx, t); state.Groom != nil {
+				state.Groom = l.GroomDue(ctx, t)
+				// Nothing on a cloud machine remembers that a session has looked, so each would do it anew.
+				if state.Groom != nil && state.Groom.Look != "" && c.Env.Get(envCloud) != "" {
+					state.Groom = nil
+				}
+				if state.Groom != nil {
 					tally.Offered(c.Now())
 				}
 			}
@@ -714,7 +750,7 @@ func hookUnavailable(err error, detached bool) string {
 	e := api.AsError(err)
 	reason := cut(readPlain(e.Message), hookReasonChars)
 	if detached && len(e.Hints) > 0 {
-		reason += ": " + cut(readPlain(e.Hints[0]), hookReasonChars)
+		reason += ": " + hookStep(e.Hints[0])
 	}
 	return fmt.Sprintf("%s backlog state unavailable: %s\n", brand.Title, reason)
 }

@@ -1,15 +1,19 @@
-![Bycatch: a net sways in dark water and catches what sinks into it](brand/header.webp)
+![Bycatch. A net in dark water catches ten small things, and they turn orange. Three stay and join a list, the others fall through as empty outlines. The list gets long, and the net hangs heavy. After the words “Yes to all but 3” most of the list drops out, what matters goes home, and the net springs back](brand/header.webp)
 
 # Bycatch
 
-**Catches what your coding agent notices. Helps keep your backlog clean.**
+**Your coding agent notices a lot. Bycatch keeps what matters, and your backlog clean.**
 
-Your coding agent notices things it doesn't finish: a flaky test, a decision made along the way, an idea, a question
-for you. Then the session ends, and they are gone. What does get written down piles up, until nobody reads the list.
+While it works, your agent notices things it doesn't finish: a flaky test, a decision made along the way, an idea, a
+question for you. Some of it is worth keeping, and is gone when the session ends. The rest lands on a list, sometimes
+twice, until nobody reads the list.
 
-Bycatch catches the first and helps you clear out the second. The agent sorts what it caught and sends each thing to
-where your project already keeps such things. Later it goes through what is there and says what can go. Nothing you
-already have goes without your yes.
+Bycatch catches these things, and has the agent sort them before anything is filed: is it on the list already, would
+anybody miss it? What matters goes to where your project keeps such things. A small detail becomes one line under a
+larger task. The rest is dropped, and can come back for 14 days.
+
+It helps with the list you already have, too: the agent goes through it and says what can go. Nothing there goes
+without your yes.
 
 It works with Claude Code and Codex, on macOS, Linux and Windows. It is an early version:
 the way it stores its inbox can still change. The [changelog](CHANGELOG.md) says when it does.
@@ -117,12 +121,11 @@ connectors named in its settings), advises a home for each kind with the reason,
 is chosen silently: until somebody chooses, such items wait in the inbox, and the agent asks at the
 first sort. A home is one of these:
 
-- **Any tool your agent can reach**, such as Linear, Jira, GitLab, Notion or Confluence:
-  `bycatch init --tasks "Linear, team Web"`. The agent creates the item with its own connector, and Bycatch
+- **Any tool your agent can reach**, such as GitHub Issues, Linear, Jira, GitLab, Notion or Confluence:
+  `bycatch init --tasks github`, or `--tasks "Linear, team Web"`. The agent creates the item with its own connector or command, and Bycatch
   records the address. Bycatch holds no password and calls no such tool itself.
 - **Files in the repository**, which Bycatch writes, one for each entry, so that branches merge without a
   conflict: `bycatch init --decisions files`.
-- **GitHub Issues**, which Bycatch makes through your own `gh`: `bycatch init --tasks github`.
 
 **If you want to say yes first**, run `bycatch init --ask-first task,idea`. Your agent then prepares such
 items and asks you. You answer in the chat, for one or for all of them, and only what got your yes is filed.
@@ -137,14 +140,13 @@ person can change them. What makes a home fit is in
    with an installer: [getting started](docs/getting-started.md) has the steps, and what to expect in
    the first session. From a checkout, with Go 1.27: `make build`, then copy `bin/bycatch` to a directory on
    the PATH that Claude Code or Codex starts with. On Windows, where there is no `make`, run
-   `go build -o bycatch.exe ./cmd/bycatch`; the hooks need Git Bash there. `gh`, signed in, is needed only if a
-   kind is to go to GitHub Issues.
+   `go build -o bycatch.exe ./cmd/bycatch`; the hooks need Git Bash there.
    **Only Claude Code, and no installing?** `claude plugin install bycatch --marketplace ostrenkiy/homebrew-tap`
    brings everything, the program included. Then run `/bycatch:setup` in each repository instead of step 2.
    The program is there for Claude; for your own terminal and for Codex, install it as above.
 2. **Once per repository.** At its top run `bycatch init`, choose where things go, and commit. Then start
    Claude Code there and accept the prompt to trust the folder.
-3. **If you want no prompt for each sort**, add `"Bash(bycatch sort *)"` to `permissions.allow` in
+3. **If you want no prompt when a note is sent home**, add `"Bash(bycatch sort *)"` to `permissions.allow` in
    `.claude/settings.local.json`. `init` leaves that to you, because a sort can put
    an item where others read it, such as on GitHub.
 

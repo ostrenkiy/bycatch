@@ -170,7 +170,7 @@ func TestHealthReadsABacklogMDFolderAndChangesNothing(t *testing.T) {
 		// From a directory inside the repository, as text, with the other flags, and
 		// again: the same input gives the same output.
 		first := a.Run("health", sub, "--as-of", "2026-12-14").OK()
-		for _, line := range []string{"backlog health ", " / 100", "likely duplicates", "task-1 ~ task-2", "fix: ", "top findings"} {
+		for _, line := range []string{"Of 6 open items, ", "score ", " of 100", "likely duplicates", "task-1 ~ task-2", "fix: ", "top findings"} {
 			if !strings.Contains(first.Stdout, line) {
 				t.Errorf("the text has no %q:\n%s", line, first.Stdout)
 			}

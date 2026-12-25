@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"slices"
 	"strings"
 	"time"
 
@@ -45,10 +46,10 @@ func init() {
 	})
 }
 
-const sortHelp = `usage: {cmd} sort [B] [--done|--drop|--send|--under X|--placed PATH|...]
+const sortHelp = `usage: {cmd} sort [B...] [--done|--drop|--send|--under X|--placed PATH|...]
        {cmd} sort B... --yes|--no [--by NAME]
 Empties the buffer of leftovers where the repository has {rules}.
-Alone it lists them; B alone, or with --show, shows one and what is like it.
+Alone it lists them; B B, or --show B B, shows those in full. How one leaves:
   --done, --drop   it was done on the spot; it is not worth keeping
   --send           send it to the home of its kind, or say what to put there.
                    Needs --owner; work needs --done-when as well
@@ -62,21 +63,22 @@ Alone it lists them; B alone, or with --show, shows one and what is like it.
   --dropped        lists what was dropped and can still be taken back
   --kind K         what the item is. Alone it only sets the kind
   --owner NAME     who answers for the item      --done-when T  how work is done
-  --to DOC         the file a fact goes to       --date DAY     default: today
+  --to DOC         the file a fact goes to       --date DAY     if not of today
   --part-of X      the larger item it belongs to; each then names the other
 
-A question waits for a person. Only their word takes it out. The session that
-noted it can correct its kind until the end of a turn lists it, for ten minutes
-at most.
+A question waits for a person. Only their word takes it out. Its session can
+fix the kind until a turn lists it, 10 minutes at most.
 `
 
 // sortWays are the flags that say how an item leaves the buffer; one of them at most.
+// The first, --show, only looks.
 var sortWays = []string{"show", "done", "drop", "send", "ask", "yes", "no", "under", "placed", "answer", "undo"}
 
 func runSort(c *Context) error {
 	a := c.Args()
 	var id int64
 	var words []string // the items of a yes or a no
+	var ids []int64    // the items to show
 	if c.Bool("yes") || c.Bool("no") {
 		for a.More() {
 			words = append(words, a.take())
@@ -88,6 +90,17 @@ func runSort(c *Context) error {
 			c.Fail(sortNoID(word))
 		}
 		id = n
+		ids = append(ids, n)
+		if !c.Has("kind") && !slices.ContainsFunc(sortWays[1:], c.Has) {
+			for a.More() { // only a look takes several
+				word := a.take()
+				n, err := buffer.ParseRef(word)
+				if err != nil {
+					c.Fail(sortNoID(word))
+				}
+				ids = append(ids, n)
+			}
+		}
 	}
 	var ways []string
 	for _, way := range sortWays {
@@ -119,14 +132,14 @@ func runSort(c *Context) error {
 				if len(ways) == 1 {
 					what = ways[0]
 				} else if id != 0 {
-					what = "a look at one item"
+					what = "a look at an item"
 				}
 				return usagef("--%s does not go with %s", name, what)
 			}
 		}
 		return nil
 	}
-	send := loop.SendArgs{Kind: c.Str("kind"), Owner: c.Str("owner"), To: c.Str("to"), DoneWhen: c.Text("done-when"), Date: date, PartOf: c.Str("part-of"), Ask: c.Bool("ask")}
+	send := loop.SendArgs{Kind: c.Str("kind"), Owner: c.Str("owner"), To: c.Str("to"), DoneWhen: c.Text("done-when"), Date: date, Dated: c.Has("date"), PartOf: c.Str("part-of"), Ask: c.Bool("ask")}
 	answer := c.Text("answer")
 	if err := c.Err(); err != nil {
 		return err
@@ -200,7 +213,7 @@ func runSort(c *Context) error {
 		if err := stray(); err != nil {
 			return err
 		}
-		return sortShow(c, l, id)
+		return sortShow(c, l, ids)
 	case c.Bool("done"):
 		if err := stray(); err != nil {
 			return err
@@ -251,7 +264,7 @@ func runSort(c *Context) error {
 		if err := stray(); err != nil {
 			return err
 		}
-		return sortShow(c, l, id)
+		return sortShow(c, l, ids)
 	}
 	if err != nil {
 		return err
@@ -262,7 +275,14 @@ func runSort(c *Context) error {
 	if c.JSON {
 		return c.PrintJSON(res)
 	}
-	c.printResult(l, res, sortResultText(res, c.Has("answer"), c.Has("kind") && len(ways) == 0, c.Bool("undo")))
+	if res.Unread {
+		// The words first and the refusal last, so that whoever reads only the end or the exit
+		// code does not take the item for recorded.
+		c.Printf("%s", sortHandoffText(res.Item, *res.Handoff))
+		return api.Errorf(api.CodeConflict, "%s is not recorded yet, because this session had not read what its entry has to say", res.Item.Ref).
+			Hint("compare the entry with the text above and correct it, then record it again: %s", res.Handoff.Record)
+	}
+	c.printResult(l, res, sortResultText(res, c.Has("answer"), c.Has("kind") && len(ways) == 0, c.Bool("undo"))+sortChangeText(c, l, res))
 	return nil
 }
 
@@ -349,7 +369,7 @@ func sortBackText(b *loop.Back) string {
 	case b.Pointer != "":
 		return "  " + flat(b.Place) + " names it now, in " + flat(b.Pointer) + "\n" + sortNext(b.Next)
 	}
-	text := "  now add this line to " + flat(b.Place) + ", with your own tools, under the heading Details and not as a comment:\n"
+	text := "  now add this line to " + flat(b.Place) + ", with your own tools, under the heading Details and not as a comment. All that it says already stays:\n"
 	if b.Failed != "" {
 		text = "  " + flat(b.Place) + " could not be given its line (" + readPlain(b.Failed) + "). Add it there, under the heading Details:\n"
 	}
@@ -397,6 +417,10 @@ func sortDroppedText(l *loop.Loop, items []buffer.Item) string {
 	return b.String()
 }
 
+// sortStays says how to add to an entry in a tool that takes only a whole text: an agent that sent
+// just its addition has replaced what was there.
+const sortStays = "All that the entry says already stays, word for word. Most tools replace the whole text: read it first, send it back whole with the line added, and read it once more to check.\n"
+
 // sortHandoffText is an item as the agent is to put it into its home: where that is, what
 // goes there, and the command that takes the item out of the buffer afterwards.
 func sortHandoffText(it buffer.Item, h loop.Handoff) string {
@@ -407,17 +431,44 @@ func sortHandoffText(it buffer.Item, h loop.Handoff) string {
 		b.WriteString("Add this line there with your own tools, at the end of the description or on a page beside\n")
 		b.WriteString("it, under the heading Details, and not as a comment, which can notify people:\n")
 		b.WriteString("  - " + readPlain(h.Line) + "\n")
-		b.WriteString("Read the lines that are there first. If one says nearly the same, extend it instead.\n")
+		b.WriteString(sortStays + "If a line there says nearly the same, extend it instead.\n")
 		b.WriteString("Then record the address: " + h.Record + "\n")
 		b.WriteString("Until then " + it.Ref + " stays in the buffer.\n")
 		return b.String()
 	}
 	b.WriteString(it.Ref + " goes to: " + flat(h.Place) + "\n")
-	b.WriteString("Put it there with your own tools, with all of this in the entry itself, the reason word for word:\n")
-	for _, f := range [][2]string{{"title", flat(it.Title)}, {"why", it.Why}, {"answer", it.Answer}, {"done when", it.DoneWhen}, {"owner", flat(it.Owner)}, {"part of", flat(h.PartOf)}, {"noticed", strings.TrimPrefix(flat(h.Noticed), "Noticed ")}} {
+	if h.Check {
+		b.WriteString("Only if the person may change this repository. If they may not, or you can't tell, make nothing there\nand ask them; " + brand.Cmd("setup", "--here", "--tasks", "HOME") + " gives this project a place of its own.\n")
+	}
+	b.WriteString("Put it there with your own tools, with all of this in the entry itself, the reason word for word and in full:\n")
+	for _, f := range [][2]string{{"title", flat(it.Title)}, {"why", it.Why}, {"answer", it.Answer}, {"done when", it.DoneWhen}, {"owner", flat(it.Owner)}, {"with", flat(h.With)}, {"part of", flat(h.PartOf)}, {"noticed", strings.TrimPrefix(flat(h.Noticed), "Noticed ")}} {
 		if f[1] != "" {
 			b.WriteString("  " + field(width, f[0], f[1]) + "\n")
 		}
+	}
+	if h.How != "" {
+		b.WriteString(h.How + "\n") // written in package homes, with nothing from the file in it
+	}
+	if h.Add != "" {
+		// Every agent and model does it the same way only if it is told how (issue 150).
+		b.WriteString("Unless the place says otherwise:\n")
+		if h.Mark != "" {
+			b.WriteString("  - Mark it as " + home.WithArticle(h.Mark) + ": with the type or the label for that if the place has one already. If it has none, begin the title with \"" + strings.ToUpper(h.Mark[:1]) + h.Mark[1:] + ": \".\n")
+		}
+		if h.Decided != "" {
+			day := "  - The day it was decided stands in the text, on a line of its own: \"Decided: " + h.Decided + "\"."
+			if len(h.Names) > 0 {
+				day += " That is today, and the reason names " + strings.Join(h.Names, ", ") + ": write the day it was really decided."
+			}
+			b.WriteString(day + "\n")
+		}
+		b.WriteString("  - The owner stands in the text, on a line of its own: \"Owner: " + flat(it.Owner) + "\". Assign nobody, because that can notify people.\n")
+		b.WriteString("If an entry for the same work is there already, make no second one. Add this line to it, at the end of its text, under the heading Details, and not as a comment:\n")
+		b.WriteString("  - " + readPlain(h.Add) + "\n")
+		b.WriteString(sortStays)
+	}
+	if h.With != "" {
+		b.WriteString("Read the entry back. If something under \"with\" is not there, tell the person which and what the tool answered, and don't guess why.\n")
 	}
 	b.WriteString("If a call fails or its answer is lost, look for the title there before you try again, and once more after a minute: the entry may have been made, and a list can lag behind.\n")
 	b.WriteString("Then record its address or path: " + h.Record + "\n")
@@ -425,21 +476,65 @@ func sortHandoffText(it buffer.Item, h loop.Handoff) string {
 	return b.String()
 }
 
-// sortShow prints one item in full.
-func sortShow(c *Context, l *loop.Loop, id int64) error {
-	it, err := l.Show(c.Context(), id)
-	if err != nil {
-		return err
+// sortShow prints items in full: one, or several at once, so that nobody has to write a loop,
+// which a harness cannot check and refuses (issue 148).
+func sortShow(c *Context, l *loop.Loop, ids []int64) error {
+	var items []buffer.Item
+	for _, id := range ids {
+		it, err := l.Show(c.Context(), id)
+		if err != nil {
+			return err
+		}
+		items = append(items, it)
 	}
-	if cfg, err := c.Config(); err == nil && it.Open() && it.Ref == loopTally(cfg).Read().Proposal {
-		cleanupPrinted(c, it.Why, false) // the message of a clean-up that a scheduled run prepared
+	if cfg, err := c.Config(); err == nil {
+		for _, it := range items {
+			if it.Open() && it.Ref == loopTally(cfg).Read().Proposal {
+				cleanupPrinted(c, it.Why, false) // the message of a clean-up that a scheduled run prepared
+			}
+		}
 	}
-	similar := l.Similar(c.Context(), it)
+	similar := l.SimilarToEach(c.Context(), items)
 	if c.JSON {
-		return c.PrintJSON(loop.Result{Item: it, Already: !it.Open(), Similar: similar, Link: l.Link(it)})
+		out := []loop.Result{}
+		for i, it := range items {
+			out = append(out, loop.Result{Item: it, Already: !it.Open(), Similar: similar[i], Link: l.Link(it)})
+		}
+		if len(out) == 1 {
+			return c.PrintJSON(out[0])
+		}
+		return c.PrintJSON(map[string]any{"items": out})
 	}
-	c.Printf("%s", sortItemText(l, it)+sortLinkText(l.Link(it))+sortSimilarText(similar))
+	var b strings.Builder
+	var tail []string // what holds for several items is said once
+	for i, it := range items {
+		if i > 0 {
+			b.WriteString("\n")
+		}
+		b.WriteString(sortItemText(l, it) + sortLinkText(l.Link(it)) + sortSimilarText(similar[i]))
+		for _, line := range sortUnseen(similar[i]) {
+			if !slices.Contains(tail, line) {
+				tail = append(tail, line)
+			}
+		}
+	}
+	if len(items) > 1 && len(tail) > 0 {
+		b.WriteString("\n")
+	}
+	c.Printf("%s", b.String()+strings.Join(tail, ""))
 	return nil
+}
+
+// sortUnseen says where nobody has looked for entries like an item, and how to look.
+func sortUnseen(s *loop.Similar) []string {
+	if s == nil {
+		return nil
+	}
+	var out []string
+	for _, place := range s.Unseen {
+		out = append(out, "not looked through, so search it yourself, and only there, because the same work in another project is no match: "+readPlain(place)+"\n")
+	}
+	return append(out, "Only titles were compared. Search the homes for what it is for, under two or three names.\n")
 }
 
 // sortSimilarText is what homes hold already that is worded like an item.
@@ -459,10 +554,6 @@ func sortSimilarText(s *loop.Similar) string {
 	} else if len(s.Unseen) == 0 {
 		b.WriteString("no entry is worded like it\n")
 	}
-	for _, place := range s.Unseen {
-		b.WriteString("not looked through, so search it yourself: " + readPlain(place) + "\n")
-	}
-	b.WriteString("Only titles were compared. Search the homes for what it is for, under two or three names.\n")
 	return b.String()
 }
 
@@ -507,6 +598,7 @@ func sortItemText(l *loop.Loop, it buffer.Item) string {
 	line("owner", flat(it.Owner))
 	line("to", flat(it.To))
 	line("part of", flat(it.PartOf))
+	line("night", nightState(l, it))
 	line("noticed", sortNoticed(it))
 	line("before", sortFormer(it))
 	if it.Approved != "" {
@@ -520,7 +612,7 @@ func sortItemText(l *loop.Loop, it buffer.Item) string {
 	if k, ok := l.Rules.Kind(it.Kind); ok {
 		line("goes to", loopGoes(k))
 		if k.Home == rules.HomeAgent {
-			b.WriteString("before you make the entry: " + sortFirst(it, k) + " prints all that it has to contain\n")
+			b.WriteString("before you make the entry or add to one: " + sortFirst(it, k) + " prints all that it has to contain\n")
 		}
 	}
 	if it.Failure != "" {
@@ -629,13 +721,14 @@ func sortListText(l *loop.Loop, s loop.State) string {
 		b.WriteString("\n")
 	}
 	if len(s.ByAgent) > 0 {
-		b.WriteString("  before you make it: " + brand.Cmd("sort", "ID", "--send", "--owner", "NAME") + ", for work with --done-when TEXT, prints all that it has to contain. An item that you skip this for needs the same two with --placed\n")
+		b.WriteString("  before you make it or add to one that is there: " + brand.Cmd("sort", "ID", "--send", "--owner", "NAME") + ", for work with --done-when TEXT, prints all that it has to contain. --placed records nothing for an item that skipped this\n")
 	}
+	b.WriteString(brand.Cmd("sort", "--show", "ID", "ID") + " shows as many as you name in full\n")
 	ways := []string{brand.Cmd("sort", "--done", "ID") + " records it as done", "--drop drops it", "--send --owner NAME sends it home"}
 	if l.Rules.Details == rules.DetailsQuiet {
 		ways = append(ways, "--under PLACE makes it a line under a larger item")
 	}
-	b.WriteString(facts(append(ways, "--placed PATH --owner NAME records where you put it")...) + "\n")
+	b.WriteString(facts(append(ways, "--placed ADDRESS --owner NAME, for work with --done-when TEXT, records where you put it: a path or a web address, and no number such as ABC-12")...) + "\n")
 	if len(s.Waiting)+len(s.Proposed) > 0 && l.Who.Kind != api.KindPerson {
 		b.WriteString(askPerson(len(s.Proposed) > 0, len(s.Waiting) > 0))
 	}

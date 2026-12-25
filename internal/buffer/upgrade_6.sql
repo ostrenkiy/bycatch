@@ -1,5 +1,5 @@
 -- Bycatch buffer schema, from version 5 to 6: where a note came from, a lasting id for each
--- item, and which programs can still use the file.
+-- item, the night shift, and which programs can still use the file.
 --
 -- Only columns with a default are added. The one thing that changes in a row from before is
 -- its key, where it had none.
@@ -26,6 +26,14 @@ ALTER TABLE item ADD COLUMN answered_at INTEGER;
 -- computers. `former` is the number it had in another file that it came from.
 UPDATE item SET note_key = lower(hex(randomblob(16))) WHERE note_key = '';
 ALTER TABLE item ADD COLUMN former TEXT NOT NULL DEFAULT '';
+
+-- The night shift: a person lets an item be worked on while nobody watches, a run takes it, and
+-- says what came of it. All four leave with the sort.
+ALTER TABLE item ADD COLUMN night_state TEXT NOT NULL DEFAULT ''
+  CHECK (night_state IN ('', 'let', 'taken', 'draft', 'failed'));
+ALTER TABLE item ADD COLUMN night_by    TEXT NOT NULL DEFAULT '';  -- the person who said yes
+ALTER TABLE item ADD COLUMN night_at    INTEGER;                   -- when they did; once it is taken, when that was
+ALTER TABLE item ADD COLUMN night_note  TEXT NOT NULL DEFAULT '';  -- where the draft is, or why there is none
 
 -- The oldest version of this schema whose programs can read and write the file. A step that they
 -- could go wrong with sets it to its own number: one that renames or removes something, or adds a

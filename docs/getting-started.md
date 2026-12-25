@@ -67,9 +67,11 @@ each kind of item could go. You choose. Some examples:
 | Notes and tasks in Notion | `bycatch init --tasks "Notion, the Tasks database" --decisions "Notion, page Decisions"` |
 | No tracker, a project of your own | `bycatch init --tasks files --decisions files` |
 
-For GitHub Issues Bycatch uses [`gh`](https://cli.github.com), signed in as you. Files it writes itself.
-For any other tool it tells the agent what to put there, and the agent uses the connection it has to
-that tool. If the agent has none, choose files for now. You can also leave the choice open: the
+Files Bycatch writes itself. For any other tool, GitHub included, it tells the agent what to put there, and the agent uses the
+connection it has to that tool: a connector, or a command such as [`gh`](https://cli.github.com), signed in as you.
+If the agent has none, choose files for now. In our tests with Linear, Notion and Jira
+Claude Opus 5.6 and Sonnet 5.6 sorted every note right; the small Haiku 5.5 made duplicates and shortened texts, so
+use a larger model for sorting. You can also leave the choice open: the
 agent asks you when it sorts the first item.
 
 Commit the files. For people on your team who do not have Bycatch, the hooks do nothing.
@@ -114,8 +116,25 @@ Say "clean up our task list". Your agent reads it and sends one message: how man
 at most seven numbered changes with the reason and what gets lost. Answer as you like: "yes to all but 3", "show 2",
 "yes, but keep the one about French". Nothing changes before your yes, and "take back 1" undoes a change later.
 
-Bycatch offers this by itself after 20 new entries. "Clean up this project every week" has the message prepared for
-you; `bycatch groom --help` says how.
+Bycatch offers this by itself after 20 new entries. If your list is long from the start, a session offers it right away. For
+a list in GitHub, Linear or another tool your agent counts the open tasks itself, once, and speaks up from 20. "Clean up this
+project every week" has the message prepared for you; `bycatch groom --help` says how.
+
+## If Bycatch made your GitHub issues until now
+
+Up to v0.5.1 Bycatch made them itself, through `gh`. After the update your agent makes them, as it does in Linear or Jira. You
+need not change anything: your `.bycatch.rules.toml` stays as it is, also for people who update later. What is different:
+
+- **Claude Code or Codex may ask you before it writes to GitHub**, because it is now the agent that does. It needs a GitHub connector, or
+  `gh` signed in.
+- **"What waits for me?" and `bycatch health` no longer read GitHub themselves.** Ask your agent: it brings the
+  open issues, and Bycatch says how. `bycatch health --online` is gone.
+- **Types, labels and the day to look again still apply.** Bycatch tells the agent to set them.
+- **Details under an issue** are added by the agent too. Bycatch no longer looks for issues that are worded alike, so the agent
+  searches before it files.
+- **It costs a little more, and depends on the model.** In our test the larger Claude models got all 30 of 30 issues right. A small one, Haiku,
+  got 19 to 22, and Bycatch itself 30. Use a larger model to sort, or read what a small one filed.
+- **`bycatch sort --send` in a script of your own** no longer makes an issue. It prints what belongs in it.
 
 ## What leaves your computer
 
@@ -180,6 +199,13 @@ A server for several computers goes on working with both; how to move it is
    called `tq` there if you used Bycatch under that name.
 
 ## When something is off
+
+Ask your agent: "Is Bycatch working?" It runs `bycatch check`, and so can you, in the project in question. The
+first line is the answer. Below it stand the program, Claude Code and Codex, the inbox and each place your
+items go to, with one next step wherever something is wrong. It changes nothing. It also names what only you or your
+agent can see, such as GitHub or Linear, or whether you trusted the hooks in Codex. `bycatch check --report` prints
+a short text for a bug report, without names, paths, addresses or notes. The command came after v0.5.1: an older version
+answers "unknown command", and an update helps.
 
 - **`bycatch` is not found.** Open a new terminal. If that does not help, look at what the installation said
   in its last lines.
@@ -309,8 +335,8 @@ tar xzf bycatch-VERSION-linux-amd64.tar.gz && sh bycatch-VERSION-linux-amd64/ins
   not there, leave it open: items wait in the inbox until somebody chooses. If they told you already,
   pass it on, such as `bycatch init --tasks files --decisions files`.
 - **`bycatch init` lets the everyday commands of Bycatch run without a prompt**, in this project only, and
-  says so. `bycatch sort` is not among them, on purpose: it can put text where others read it. Do not offer
-  to allow it; the person can ask for that. If they want no command to run without a prompt, use `bycatch
+  says so. Sending an item home with `bycatch sort` is not among them, on purpose: it can put text where
+  others read it. Do not offer to allow it; the person can ask for that. If they want no command to run without a prompt, use `bycatch
   init --no-allow`.
 - **Leave to the person** what only they can do: restart Claude Code or Codex, trust the folder, and in
   Codex trust the hooks of Bycatch under `/hooks`. Until then a session shows no list. Commit the files if

@@ -1,6 +1,7 @@
 package scenario
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -43,7 +44,6 @@ func TestLoopWaitsForAYes(t *testing.T) {
 				loopOn(t, who, "")
 				askFirst(t, who, "task", "decision")
 			}
-			gh := loopGhFor(t, a, next)
 			decisions := filepath.Join(next.Dir, "docs", "decisions.md")
 
 			ids := []string{loopNote(t, a, "First"), loopNote(t, a, "Second"), loopNote(t, a, "Third")}
@@ -66,23 +66,24 @@ func TestLoopWaitsForAYes(t *testing.T) {
 			for _, args := range [][]string{{"--yes"}, {"--no"}, {"--drop"}, {"--done"}, {"--placed", brand.RulesFile()}} {
 				next.Run(append([]string{"sort", ids[0]}, args...)...).Exit(api.ExitRefused)
 			}
-			if _, err := os.Stat(decisions); err == nil || len(gh.calls()) != 0 {
+			if _, err := os.Stat(decisions); err == nil {
 				t.Fatal("something was sent before the yes")
 			}
 
-			next.Run("sort", ids[0], ids[1], "--yes", "--by", "ana").OK()
+			sent := next.Run("sort", ids[0], ids[1], "--yes", "--by", "ana").OK().Stdout
 			next.Run("sort", ids[2], "--no", "--by", "ana").OK()
-			var sent string
+			owner := "Owner: ana"
 			if kind == "task" {
-				_, texts := gh.made()
-				for _, text := range texts {
-					sent += strings.Join(text[:], "\n") + "\n"
+				// What the agent is handed with the yes, to file itself.
+				owner = "owner      ana\n"
+				for i, id := range ids[:2] {
+					next.Run("sort", id, "--placed", fmt.Sprintf("https://github.com/example/repo/issues/%d", i+1)).OK()
 				}
 			} else {
 				data, _ := os.ReadFile(decisions)
 				sent = string(data)
 			}
-			if strings.Count(sent, "Owner: ana") != 2 || !strings.Contains(sent, "First") || !strings.Contains(sent, "Second") || strings.Contains(sent, "Third") {
+			if strings.Count(sent, owner) != 2 || !strings.Contains(sent, "First") || !strings.Contains(sent, "Second") || strings.Contains(sent, "Third") {
 				t.Errorf("what went home:\n%s", sent)
 			}
 			var res loop.Result

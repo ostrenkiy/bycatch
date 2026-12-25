@@ -29,6 +29,8 @@
 <main class="one">
 {{if .Computer}}<h1>Sign in to connect {{.Computer}}</h1>
 <p>Then you say yes, and this computer shares your inbox.</p>
+{{else if .App}}<h1>Sign in to connect {{.App}}</h1>
+<p>Then you say yes, and {{.App}} can show you what waits in your inbox.</p>
 {{else}}<h1>One inbox on every computer</h1>
 <p>Sign in, and what your agents leave behind is there wherever you work.</p>
 {{end}}
@@ -66,6 +68,27 @@
 </main></body></html>
 {{end}}
 
+{{define "app"}}{{template "top" "Connect an app"}}{{template "bar" .Account.Name}}
+<main class="one">
+<h1>Let {{.Name}} into your inbox?</h1>
+<p>{{.Name}} can then read all your notes, add notes, and pass on your answers. What it reads becomes part of your chats there.</p>
+<p><strong>Say yes only if you just added {{title}} in {{.Name}} yourself.</strong> You go back to {{.Back}}.</p>
+<form method="post" action="/app" class="row">
+{{range $name, $value := .Fields}}<input type="hidden" name="{{$name}}" value="{{$value}}">
+{{end}}<button name="answer" value="yes">Yes, connect it</button>
+<button name="answer" value="no" class="second">No</button>
+</form>
+</main></body></html>
+{{end}}
+
+{{define "appback"}}{{template "top" "Back to the app"}}{{template "bar" ""}}
+<main class="one">
+<h1>{{if .Yes}}Back to {{.Name}}{{else}}{{.Name}} was not connected{{end}}</h1>
+<p>This page goes on by itself. If it stays, press the button.</p>
+<p><a class="button" href="{{.To}}">Go back to {{.Name}}</a></p>
+</main></body></html>
+{{end}}
+
 {{define "key"}}{{template "top" "Your new key"}}{{template "bar" .Account.Name}}
 <main>
 <h1>Copy the key now</h1>
@@ -90,7 +113,7 @@
 {{define "account"}}{{template "top" "Your account"}}{{template "bar" .Account.Name}}
 <main>
 {{with .Wrong}}<p class="wrong" role="alert">{{.}}</p>{{end}}
-<h1>{{if .Keys}}Your computers and keys{{else}}Connect your first computer{{end}}</h1>
+<h1>{{if .Keys}}What is connected{{else}}Connect your first computer{{end}}</h1>
 {{if .Keys}}<ul class="keys">
 {{range .Keys}}<li><div><strong>{{.Name}}</strong><span>{{kind .Kind}} since {{.Since}}, {{.Last}}</span></div>
 <form method="post" action="/keys/{{.ID}}/remove"><button class="second" aria-label="Take back the key of {{.Name}}">Take back</button></form></li>
@@ -111,6 +134,11 @@
 <input id="key-name" name="name" required maxlength="60" autocomplete="off" placeholder="Cloud">
 <button>Make a key</button>
 </form>
+</section>
+<section class="wide">
+<h2>Claude app and ChatGPT</h2>
+<p>Ask there what is in your net, note an idea, or answer what waits, on the phone too. Add a connector of your own with this address, and say yes here:</p>
+<p><code class="line">{{.Connector}}</code></p>
 </section>
 </div>
 <section class="notes">

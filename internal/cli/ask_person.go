@@ -23,7 +23,8 @@ const waitMark = "◈"
 const askPersonMost = 3
 
 // askPerson is how an agent puts notes to a person. yes and answer say which commands pass the
-// person's word on: for what was prepared, and for a question.
+// person's word on: for what was prepared, and for a question. A command follows what the person
+// agreed to and not the word they used: "yes" to a note that the agent would drop is a no to filing it.
 func askPerson(yes, answer bool) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, `How to put notes to a person, in the chat, as a colleague would:
@@ -35,12 +36,14 @@ func askPerson(yes, answer bool) string {
 - For each at most two short sentences in plain words: why it matters, and what a "yes" does: put it on the list, do it now, or drop it. A "yes" to the list is not a yes to building it. One change is one number.
 - No kinds, owners or commands, no word about hooks or checks. A title always, never an id alone.
 - After the work itself, at the end of your reply. Not in the middle of a task, and once: not again in a session where they passed over it.
+- The list ends the reply. Ask nothing below it, such as whether to start on something now: one "yes" would answer both. Another question is a number in the list. Only the offer to clean up a backlog is none: it is a line above the list that asks nothing, such as: say "clean up" and I suggest what can go.
 - They answer in their own words, such as "yes to 1 and 3, drop 2". Their numbers are the ones of your list. Take them at their word, ask back only where two readings lead to different things, and leave alone what they do not mention.
 - Then do it all, and say in a line what became of each, with its address.
 `, buffer.Ref(4), buffer.Ref(7), askPersonMost, waitMark)
 	var pass []string
 	if yes {
-		pass = append(pass, sayYes("ID", "ID"))
+		pass = append(pass, "on the list: "+brand.Cmd("sort", "ID", "ID", "--yes", "--by", "NAME"),
+			"drop it: "+brand.Cmd("sort", "ID", "ID", "--no", "--by", "NAME")+`, also when they said "yes" to your advice to drop it`)
 	}
 	if answer {
 		pass = append(pass, brand.Cmd("sort", "ID", "--answer", "TEXT", "--owner", "NAME"))
@@ -49,7 +52,7 @@ func askPerson(yes, answer bool) string {
 		pass = append(pass, "they want it done now: "+brand.Cmd("sort", "ID", "--answer", "TEXT", "--owner", "NAME")+", do it, then "+brand.Cmd("sort", "--done", "ID"))
 	}
 	if len(pass) > 0 {
-		b.WriteString("- Pass their word on: " + strings.Join(pass, " · ") + "\n")
+		b.WriteString("- Pass on what they agreed to: " + strings.Join(pass, " · ") + "\n")
 	}
 	return b.String()
 }

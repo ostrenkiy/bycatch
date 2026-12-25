@@ -61,6 +61,10 @@ type Entry struct {
 
 	// From is where it comes from in at most sixty characters, for a list; empty when not known.
 	From string `json:"from,omitempty"`
+
+	// Shift is how it stands with the night shift now: Item.Night.State, where one that a run took
+	// and left counts as failed. Empty for a yes while the night shift is off.
+	Shift string `json:"-"`
 }
 
 // Age is how long the item has been in the buffer.
@@ -143,7 +147,7 @@ func (l *Loop) entry(it buffer.Item) Entry {
 	if age < 0 {
 		age = 0
 	}
-	return Entry{Item: it, AgeSeconds: int64(age / time.Second), Stale: it.Open() && !it.Waits && age > l.Rules.AgeLimit, From: From(it, l.Now)}
+	return Entry{Item: it, AgeSeconds: int64(age / time.Second), Stale: it.Open() && !it.Waits && age > l.Rules.AgeLimit, From: From(it, l.Now), Shift: l.shift(it)}
 }
 
 // NoteArgs is a leftover as it is noted.
@@ -247,6 +251,10 @@ type Result struct {
 	// Link is how the item and the change that settles it name each other (links.go). It is
 	// empty but there for work in a file of the repository.
 	Link *home.Link `json:"link,omitempty"`
+
+	// Unread says that nothing was recorded yet: the agent came with an address before it had
+	// read what the entry has to say, which Handoff now tells it.
+	Unread bool `json:"unread,omitempty"`
 
 	// Check is what the entry has to say and the agent was not told before it made it: the
 	// owner and the done-when, where they were first given with the address.
@@ -428,6 +436,7 @@ type SendArgs struct {
 	To       string    // the doc, for a kind whose home has no fixed file
 	DoneWhen string    // how to tell that it is done, for work
 	Date     time.Time // zero: the day of the call
+	Dated    bool      // the caller said the day, so nobody has to ask for it (days.go)
 	PartOf   string    // the larger item it belongs to, which then names it (partof.go); remembered with a proposal only
 
 	// Ask prepares the item and leaves it to a person, also where the rules do not ask first.
@@ -507,7 +516,7 @@ func (l *Loop) item(it buffer.Item, k rules.Kind, date time.Time) home.Item {
 	if date.IsZero() {
 		date = l.Now
 	}
-	why := it.Why
+	why := withoutAdvice(it.Why)
 	if it.Answer != "" {
 		// An answered question carries its answer home with it.
 		why = strings.TrimSpace(why + "\nAnswer: " + it.Answer)
@@ -592,7 +601,10 @@ func (l *Loop) Send(ctx context.Context, id int64, a SendArgs) (Result, error) {
 		if _, err := l.Buffer.Reserve(ctx, id, l.ownHold(), handoffFor); err != nil {
 			return Result{}, changedSince(err)
 		}
-		return l.handoff(it, k, partOf), nil
+		return l.handoff(it, k, partOf, a), nil
+	}
+	if days := l.otherDays(it, k, a); len(days) > 0 {
+		return Result{}, l.whichDay(it, days, a)
 	}
 	if l.Homes == nil {
 		return Result{}, api.Errorf(api.CodeInternal, "no home is set up for the kind %s", k.Name).
@@ -689,6 +701,17 @@ func (l *Loop) Placed(ctx context.Context, id int64, where string, a SendArgs) (
 	if parts := home.Missing(l.item(it, k, a.Date)); len(parts) > 0 {
 		return Result{}, missing(it, parts, "--placed PATH")
 	}
+	if l.toRead(k, where) {
+		unread, err := l.unread(ctx, id)
+		if err != nil {
+			return Result{}, err
+		}
+		if unread {
+			res := l.handoff(it, k, partOf, a)
+			res.Unread = true
+			return res, nil
+		}
+	}
 	if err := l.placedFile(it, where); err != nil {
 		return Result{}, err
 	}
@@ -707,6 +730,9 @@ func pointer(where string) (string, error) {
 		return "", api.Errorf(api.CodeUsage, "--placed is empty: it says where the item went")
 	case strings.ContainsAny(where, "\r\n\t") || !utf8.ValidString(where):
 		return "", api.Errorf(api.CodeUsage, "--placed says where the item went in one line: a path or an address")
+	case strings.HasSuffix(where, "...") || strings.HasSuffix(where, "…"):
+		return "", api.Errorf(api.CodeUsage, "%s is cut short, so nobody could open it, and nothing was recorded", quote(where)).
+			Hint("give the whole address, as the tool shows it")
 	case utf8.RuneCountInString(where) > MaxPointer:
 		return "", api.Errorf(api.CodeUsage, "--placed is longer than %d characters: it is a path or an address, not the item", MaxPointer)
 	}
@@ -718,6 +744,7 @@ func pointer(where string) (string, error) {
 func gonePlaced(it buffer.Item, where string) (Result, error) {
 	if it.Outcome == buffer.Placed && it.Pointer != where {
 		return Result{}, api.Errorf(api.CodeConflict, "%s left the buffer before: %s", it.Ref, left(it)).
+			Hint("if that address is wrong, take it back and record the right one: %s", brand.Cmd("sort", it.Ref, "--undo")).
 			Hint("%s lists what is still in the buffer", brand.Cmd("sort"))
 	}
 	return gone(it, buffer.Placed)
@@ -852,6 +879,9 @@ func (l *Loop) Stop(ctx context.Context) (Ask, error) {
 	for _, it := range items {
 		if t, ok := l.undecidedOf(it.Kind); ok && raised[t.Words] {
 			continue
+		}
+		if l.byNight(it) {
+			continue // a person said what becomes of it
 		}
 		switch {
 		case it.Proposed():

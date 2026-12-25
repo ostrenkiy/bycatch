@@ -215,16 +215,21 @@ func trusted(dataDir, dir, name string) bool {
 // token that opens it is in the environment of the session. So the name is used only where a
 // person has let this repository in on this computer. Unlike with a local store, a name that
 // this computer never saw lets nobody in by itself, because the server may know it.
-func (cfg *Config) Allowed() error {
+func (cfg *Config) Allowed() error { return cfg.allowed(false) }
+
+// WouldAllow is Allowed for whoever only looks: it says the same and writes nothing.
+func (cfg *Config) WouldAllow() error { return cfg.allowed(true) }
+
+func (cfg *Config) allowed(look bool) error {
 	switch {
 	case cfg.Derived:
-		return cfg.allowDerived()
+		return cfg.allowDerived(look)
 	case cfg.Server != "":
-		return cfg.allowServer()
+		return cfg.allowServer(look)
 	case cfg.FromEnv && cfg.Dir != "":
-		return AdmitNamed(cfg.DataDir, cfg.Project, cfg.Dir)
+		return admitNamed(cfg.DataDir, cfg.Project, cfg.Dir, look)
 	case !cfg.FromEnv && cfg.File != "":
-		return Admit(cfg.DataDir, cfg.Project, cfg.File, cfg.Dir)
+		return admitFile(cfg.DataDir, cfg.Project, cfg.File, cfg.Dir, look)
 	}
 	return nil
 }
@@ -233,7 +238,7 @@ func (cfg *Config) Allowed() error {
 // run it without asking.
 func LetInCommand() string { return brand.Cmd("setup", "--here") }
 
-func (cfg *Config) allowServer() error {
+func (cfg *Config) allowServer(look bool) error {
 	switch {
 	case cfg.FromEnv:
 		// Outside any repository the variable is the caller's own word, as in AdmitNamed.
@@ -244,7 +249,7 @@ func (cfg *Config) allowServer() error {
 		if err != nil || !inside {
 			return err
 		}
-		return cfg.allowOnServer(cfg.Dir, root)
+		return cfg.allowOnServer(cfg.Dir, root, look)
 	case cfg.File != "":
 		// The repository of the project file first: it says the name, and by which rules things
 		// leave the inbox. Then the one the command runs in, where that is another one.
@@ -257,16 +262,19 @@ func (cfg *Config) allowServer() error {
 		if err != nil {
 			return err
 		}
-		if err := cfg.allowOnServer(dir, root); err != nil || !nested {
+		if err := cfg.allowOnServer(dir, root, look); err != nil || !nested {
 			return err
 		}
-		return cfg.allowOnServer(cfg.Dir, inner)
+		return cfg.allowOnServer(cfg.Dir, inner, look)
 	}
 	return nil
 }
 
 // allowOnServer asks about one repository: dir is a directory in it, and root its identity.
-func (cfg *Config) allowOnServer(dir, root string) error {
+func (cfg *Config) allowOnServer(dir, root string, look bool) error {
+	if err := refuseTakenOut(cfg.DataDir, root); err != nil {
+		return err
+	}
 	if trusted(cfg.DataDir, dir, cfg.Project) {
 		return nil
 	}
@@ -279,7 +287,7 @@ func (cfg *Config) allowOnServer(dir, root string) error {
 			Hint("set %s to an absolute path outside every repository, then a person runs `%s` in %s", EnvDataDir, LetInCommand(), showPath(dir))
 	}
 	refuse := func(refusal) error {
-		how := fmt.Sprintf("if it is yours, a person lets it in, once: `%s` in %s", LetInCommand(), showPath(dir))
+		how := fmt.Sprintf("if it is yours, a person lets it in, once: `%s` in %s. An agent asks them now, and runs it after their yes", LetInCommand(), showPath(dir))
 		if from := originAddresses(dir); len(from) == 1 && plainAddress(from[0]) {
 			how += fmt.Sprintf(" (for machines in a cloud, their setup script: `%s`)", brand.Cmd("setup", "--trust", from[0]+trustedFor+cfg.Project))
 		}
@@ -294,12 +302,12 @@ func (cfg *Config) allowOnServer(dir, root string) error {
 	if !onRecord(roots, root) {
 		return refuse(refusedOther)
 	}
-	if first, err := firstUse(cfg.DataDir, cfg.Project, root); err != nil {
+	if in, err := letIn(cfg.DataDir, cfg.Project, root); err != nil {
 		return err
-	} else if first {
+	} else if !in {
 		return refuse(refusedOther)
 	}
-	return admitMarked(cfg.DataDir, cfg.Project, root, refuse)
+	return admitMarked(cfg.DataDir, cfg.Project, root, look, refuse)
 }
 
 // Repository is the identity of the repository that a configuration speaks for, as the record
@@ -339,12 +347,12 @@ func (cfg *Config) LetIn() (added bool, err error) {
 			}
 		}
 	}
-	first, err := firstUse(cfg.DataDir, cfg.Project, root)
+	was, err := letIn(cfg.DataDir, cfg.Project, root)
 	if err != nil {
 		return false, err
 	}
 	added, err = Attach(cfg.DataDir, cfg.Project, root)
-	added = added || first
+	added = added || !was
 	if err != nil || !cfg.Derived {
 		return added, err
 	}

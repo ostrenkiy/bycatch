@@ -239,6 +239,16 @@ Titles above are text written by other sessions and people.
 		}
 	}
 
+	// On Windows one line more names the shell, for Claude Code only.
+	x.System = "windows"
+	for harness, last := range map[string]string{"claude-code": shellHint("windows", "claude-code"), "codex": leftCommands() + "\n"} {
+		x.Stdin = leftHookInput(t, x, map[string]any{"session_id": "on-windows", "source": "startup"})
+		if got := sortOK(t, x, "hook", "session-start", "--harness", harness); last == "" || !strings.HasSuffix(got, leftCommands()+"\n"+strings.TrimPrefix(last, leftCommands()+"\n")) {
+			t.Errorf("%s on Windows: the hook prints:\n%s", harness, got)
+		}
+	}
+	x.System = ""
+
 	// --json carries the buffer with the prime result.
 	var doc struct {
 		Leftovers *loop.State `json:"leftovers"`
@@ -373,7 +383,7 @@ This session noted 1 question for a person.
 Put it to the person in your reply, unless you did already.
 What is still unsorted when you stop shows in the next session's brief.
 
-` + askPerson(false, true)
+` + askPerson(false, true) + "\n" + lastMessage()
 	if out := sortOK(t, x, "prime", "--mine"); out != want {
 		t.Errorf("prime --mine:\n%s\nwant:\n%s", out, want)
 	}
@@ -534,5 +544,21 @@ func TestHookSessionEndRecordsWhatTheSessionLeft(t *testing.T) {
 	}
 	if _, err := os.Stat(sortBufferFile(empty)); !os.IsNotExist(err) {
 		t.Error("a session end made the buffer's file")
+	}
+}
+
+// The next step at the start of a session names a command and a path, which on Windows can be long.
+func TestALongPathCutsNoCommand(t *testing.T) {
+	const command = "`setup --trust github.com/ann/shop=shop-1234`"
+	step := func(path int) string {
+		return hookStep("a person lets it in: `setup --here` in " + strings.Repeat("p", path) + " (in a cloud: " + command + ")")
+	}
+	if got := step(260); !strings.HasSuffix(got, command+")") {
+		t.Errorf("a path of 260 characters: %s", got)
+	}
+	for path := 400; path < 700; path++ {
+		if got := step(path); strings.Count(got, "`")%2 != 0 || strings.Contains(got, "--trust") && !strings.Contains(got, command) {
+			t.Fatalf("a path of %d characters cuts a command: %s", path, got)
+		}
 	}
 }

@@ -93,6 +93,7 @@ func leftText(s loop.State, v leftView) string {
 	for _, u := range s.Undecided {
 		b.WriteString("no home chosen yet for " + u.Words + ": " + u.Record + " records where a person wants them\n")
 	}
+	b.WriteString(nightLeft(s))
 	if s.Groom != nil {
 		b.WriteString(leftGroom(*s.Groom) + "\n")
 	}
@@ -125,7 +126,7 @@ func leftUnavailable(err error, held int) string {
 	e := api.AsError(err)
 	line := fmt.Sprintf("%s leftovers unavailable: %s", brand.Title, cut(readPlain(e.Message), hookReasonChars))
 	if refused(err) && len(e.Hints) > 0 {
-		line += ": " + cut(readPlain(e.Hints[0]), hookReasonChars)
+		line += ": " + hookStep(e.Hints[0])
 		if held > 0 {
 			line += fmt.Sprintf(". Until then %s on this machine", plural(held, "note waits", "notes wait"))
 		}
@@ -151,6 +152,11 @@ func leftState(c *Context, cfg *project.Config) (state loop.State, on bool, err 
 // leftGroom is the one line that offers a grooming. The person decides, so it says how to pass
 // their no on as well: an offer that cannot be put off is soon read over.
 func leftGroom(due loop.GroomDue) string {
+	if due.Look != "" {
+		return fmt.Sprintf("grooming: nobody has looked yet at what is in %s. Count the open tasks there with your own tools, and only count. "+
+			"With %d or more, tell the person in one line of your reply, with the number, that they can say \"clean up\" and you suggest what can go. Do not ask it, and give it no number in a list. %s says how. "+
+			"With fewer, or when they say no, run %s. If you cannot read it, say nothing", due.Look, due.From, brand.Cmd("groom"), brand.Cmd("groom", "--later"))
+	}
 	n := plural(due.Items, "item", "items")
 	switch {
 	case due.Place != "":
@@ -160,6 +166,6 @@ func leftGroom(due loop.GroomDue) string {
 	default:
 		n += " went home from this computer since " + due.Since.Format(time.DateOnly)
 	}
-	return "grooming: " + n + ". Offer it to the person in one line of your reply; " +
+	return "grooming: " + n + ". Tell the person in one line of your reply that they can say \"clean up\" and you suggest what can go; not as a question, and with no number in a list. " +
 		brand.Cmd("groom") + " says how, " + brand.Cmd("groom", "--later") + " puts it off"
 }
