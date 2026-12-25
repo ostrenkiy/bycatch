@@ -5,6 +5,8 @@ its notes from here: the section has to be there before the version is tagged.
 
 ## Unreleased
 
+- `bycatch health` reads what stands behind the owner of a task in a file, such as "Owner: ana. The link is dead." Before, it
+  called such a task a title and nothing else.
 - **Cleaning up is one short message in the chat.** Ask your agent to clean up the backlog: you get how many items there
   are before and after, and at most seven numbered changes with the reason and what gets lost. Answer in your own
   words, such as "yes to all but 3" or "show 3". Only what got a yes happens, and "take back 2" undoes a change later.
