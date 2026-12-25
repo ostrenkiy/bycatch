@@ -35,6 +35,19 @@
           }
         ]
       }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "apply_patch",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "command -v bycatch >/dev/null 2>&1 && bycatch hook file --harness codex || true",
+            "commandWindows": "if (Get-Command bycatch -ErrorAction SilentlyContinue) { bycatch hook file --harness codex }; exit 0",
+            "timeout": 5
+          }
+        ]
+      }
     ]
   }
 }

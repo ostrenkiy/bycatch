@@ -42,6 +42,18 @@
           }
         ]
       }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Read|Edit|Write|NotebookEdit|Bash|PowerShell",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "command -v bycatch >/dev/null 2>&1 && bycatch hook file --harness claude-code || true",
+            "timeout": 5
+          }
+        ]
+      }
     ]
   },
   "permissions": {
@@ -59,7 +71,15 @@
       "Bash(bycatch answer *)",
       "Bash(bycatch ready *)",
       "Bash(bycatch groom *)",
-      "Bash(bycatch query *)"
+      "Bash(bycatch query *)",
+      "Bash(bycatch sort)",
+      "Bash(bycatch sort --help)",
+      "Bash(bycatch sort --show *)",
+      "Bash(bycatch sort --ask *)",
+      "Bash(bycatch sort --done *)",
+      "Bash(bycatch sort --drop *)",
+      "Bash(bycatch homes *)",
+      "Bash(bycatch check *)"
     ]
   }
 }
