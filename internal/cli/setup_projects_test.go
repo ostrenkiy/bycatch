@@ -265,3 +265,22 @@ func TestSetupShortFollowsALinkToTheHome(t *testing.T) {
 		}
 	}
 }
+
+// The start of a session in a repository that waits names the list, and that looking lets nothing in: two
+// agents in a trial did not find it, and then did not dare to run it (issue 307).
+func TestSessionStartNamesTheList(t *testing.T) {
+	d := newDesk(t, "app", "blog")
+	cfg, err := project.Load(d.Env, d.path("app"), d.Host)
+	if err != nil {
+		t.Fatal(err)
+	}
+	line := leftUnavailable(cfg.WouldAllow(), 1)
+	for _, want := range []string{"`bycatch setup --here` in ", "`bycatch setup --projects` lists all repositories that wait. Run by an agent it lets none in", "1 note waits"} {
+		if !strings.Contains(line, want) {
+			t.Errorf("no %q in %s", want, line)
+		}
+	}
+	if r := d.run("setup", "--help"); !strings.Contains(r.Stdout, "lets none in without it") {
+		t.Errorf("%s", r.Stdout)
+	}
+}

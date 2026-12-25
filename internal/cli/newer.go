@@ -127,7 +127,7 @@ func newerLine(ctx context.Context, c *Context, cfg *project.Config) string {
 	if run := newerCommand(c); run != "" {
 		how = "After their yes: `" + run + "`. Then they restart their agent"
 	}
-	return fmt.Sprintf("%s %s is out, and this computer has %s. Tell the person in one line, after what they asked for, and offer to update. %s.\n",
+	return fmt.Sprintf("%s %s is out, and this computer has %s. Tell the person in one line, after what they asked for, and offer to update. %s. This is no leftover: do not note it.\n",
 		brand.Title, s.Newest, Version, how)
 }
 
