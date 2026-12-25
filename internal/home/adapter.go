@@ -81,6 +81,12 @@ type Place struct {
 	Root string // the root of the repository
 	Set  Settings
 
+	// OwnOnly says that the rules are a person's own for whatever repository they work in, and
+	// nobody chose this home for this one. A home that others read then takes an item only
+	// where the person may change the repository: a clone of somebody else's project is not to
+	// get their notes as issues.
+	OwnOnly bool
+
 	// Run starts the program that the adapter declares, and no other. Nil where the adapter
 	// declares none, and wherever nothing may be started: only the command line hands one out.
 	Run Runner

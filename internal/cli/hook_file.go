@@ -18,7 +18,6 @@ import (
 	"github.com/ostrenkiy/bycatch/internal/origin"
 	"github.com/ostrenkiy/bycatch/internal/project"
 	"github.com/ostrenkiy/bycatch/internal/record"
-	"github.com/ostrenkiy/bycatch/internal/rules"
 )
 
 // The hook after a tool has read or changed a file: it hands the session the one note that fits
@@ -58,9 +57,6 @@ func hookFileRun(ctx context.Context, c *Context, harness string, in hookInput) 
 	shown := loop.Shown{Dir: filepath.Join(cfg.DataDir, ".shown")}
 	who := harness + " " + session
 	if shown.Had(who) {
-		return
-	}
-	if r, err := rules.Load(cfg.Root); err != nil || !r.ShowFit {
 		return
 	}
 	at := origin.Moment{Root: cfg.Root, Dir: dir}
@@ -165,7 +161,7 @@ func hookFileProject(c *Context, dir string, files []string) (cfg *project.Confi
 			continue
 		}
 		found, err := c.ConfigAt(at)
-		if err != nil || !rules.Exists(found.Root) {
+		if err != nil || !hookFileOn(found) {
 			continue
 		}
 		if ownErr == nil && found.Root == own.Root {
@@ -175,10 +171,16 @@ func hookFileProject(c *Context, dir string, files []string) (cfg *project.Confi
 			return found, true
 		}
 	}
-	if ownErr == nil && rules.Exists(own.Root) {
+	if ownErr == nil && hookFileOn(own) {
 		return own, false // the project comes from the environment, and is not found from a folder
 	}
 	return nil, false
+}
+
+// hookFileOn reports whether the rules of a project want this hook.
+func hookFileOn(cfg *project.Config) bool {
+	r, err := rulesFor(cfg)
+	return err == nil && r != nil && r.ShowFit
 }
 
 // hookInRoot returns those of the files that are in the repository, as paths from its root.

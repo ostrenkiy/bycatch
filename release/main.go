@@ -74,7 +74,7 @@ var versionShape = regexp.MustCompile(`^[0-9A-Za-z][0-9A-Za-z.+-]*$`)
 func main() {
 	version := flag.String("version", "", "the version, such as v0.1.0")
 	out := flag.String("out", filepath.Join("dist", "release"), "directory for the archives")
-	from := flag.String("from", "", "the address the archives will have; also writes the Homebrew formula and the Scoop entry")
+	from := flag.String("from", "", "the address the archives will have; also writes the Homebrew formula, the Scoop entry and the one-line install")
 	onlyNotes := flag.Bool("notes", false, "print the version's section of CHANGELOG.md and stop")
 	flag.Parse()
 	if err := run(*version, *out, *from, *onlyNotes); err != nil {
@@ -201,6 +201,15 @@ func release(root, version, out, from string, build builder) error {
 		if err := os.WriteFile(filepath.Join(out, brand.Name+".json"), entry, 0o644); err != nil {
 			return err
 		}
+		for name, text := range map[string]string{"install.sh": getSh, "install.ps1": getPs1} {
+			script, err := oneLine(text, version, strings.TrimRight(from, "/"), sums)
+			if err != nil {
+				return err
+			}
+			if err := os.WriteFile(filepath.Join(out, name), []byte(script), 0o644); err != nil {
+				return err
+			}
+		}
 	}
 	return os.WriteFile(filepath.Join(out, "checksums.txt"), []byte(strings.Join(sums, "")+pluginSum), 0o644)
 }
@@ -214,6 +223,38 @@ var formulaText string
 // homepage is where the entries point a person: the public repository with the guide. The
 // one with the source is private, and who follows a link there finds nothing.
 const homepage = "https://github.com/ostrenkiy/homebrew-tap"
+
+// The one-line install: a script for each kind of shell, with the archives of this version and
+// their checksums in it. They lie at the top of the public repository, at oneLineAt.
+var (
+	//go:embed get.sh.tmpl
+	getSh string
+	//go:embed get.ps1.tmpl
+	getPs1 string
+)
+
+const oneLineAt = "https://raw.githubusercontent.com/ostrenkiy/homebrew-tap/main"
+
+func oneLine(text, version, from string, sums []string) (string, error) {
+	downloads := downloadsFrom(from, sums)
+	t, err := template.New("").Option("missingkey=error").Parse(text)
+	if err != nil {
+		return "", err
+	}
+	var b strings.Builder
+	err = t.Execute(&b, map[string]any{
+		"Name":     brand.Name,
+		"Title":    brand.Title,
+		"Version":  version,
+		"At":       oneLineAt,
+		"Homepage": homepage,
+		"Mac":      downloads["macos"],
+		"Intel":    downloads["linux-amd64"],
+		"Arm":      downloads["linux-arm64"],
+		"Windows":  downloads["windows-amd64"],
+	})
+	return b.String(), err
+}
 
 type download struct{ URL, Sum string }
 
@@ -259,7 +300,7 @@ func scoopEntry(version, from string, sums []string) ([]byte, error) {
 				"url": d.URL, "hash": d.Sum, "extract_dir": folder(version, s),
 			}},
 			Bin:   s.program(),
-			Notes: []string{"Next: in a repository of yours, run: " + brand.Cmd("init"), "Restart Claude Code or Codex if one is running."},
+			Notes: []string{"Next, once for this computer: " + brand.Cmd("setup"), "Restart Claude Code or Codex if one is running."},
 		})
 		return b.Bytes(), err
 	}

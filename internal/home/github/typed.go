@@ -11,6 +11,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/ostrenkiy/bycatch/internal/brand"
 	"github.com/ostrenkiy/bycatch/internal/home"
 )
 
@@ -53,6 +54,10 @@ func (h *Home) create(ctx context.Context, gh program, it home.Item) (home.Point
 	if err != nil {
 		return "", err
 	}
+	if h.OwnOnly && !mayChange(repo.ViewerPermission) {
+		return "", home.Refuse("%s is not a repository you can change, and nobody chose it for this project, so no issue was made there", oneLine(repo.NameWithOwner)).
+			Hint("the item stays in the inbox. To keep this project's items somewhere else: `%s`", brand.Cmd("setup", "--here", "--tasks", "HOME"))
+	}
 	issue, err := h.fill(it, repo)
 	if err != nil {
 		return "", err
@@ -94,6 +99,12 @@ func (h *Home) create(ctx context.Context, gh program, it home.Item) (home.Point
 		err.Hint("GitHub may have made the issue all the same: the next send looks for it before it makes one")
 	}
 	return "", err
+}
+
+// mayChange reports whether a permission on GitHub is one of somebody who works on the
+// repository. One that GitHub did not name is none.
+func mayChange(permission string) bool {
+	return slices.Contains([]string{"WRITE", "MAINTAIN", "ADMIN"}, permission)
 }
 
 // newIssue is an issue as GitHub's REST interface takes it.

@@ -10,8 +10,9 @@ been run with the loop.
 
 `bycatch init` writes files into the repository for Codex, with or without the loop: hooks in
 `.codex/hooks.json`, allow rules in `.codex/rules/bycatch.rules`, the skill in `.agents/skills/bycatch/`
-and a block in `AGENTS.md`. Without the loop there are two hooks. On it there are three, as in Claude
-Code: a session gets the brief, and is asked once at the end of a turn to sort what it noted.
+and a block in `AGENTS.md`. Without the loop there are two hooks. On it there are four, as in Claude
+Code: a session gets the brief and the one old note that fits a file it changes, and is asked once at the
+end of a turn to sort what it noted.
 
 All the logic is in `bycatch`, and it serves Codex already. Fed by hand with the fields Codex
 documents, `bycatch hook stop --harness codex` answers `{"decision":"block","reason":…}`, which is what
@@ -23,11 +24,12 @@ Codex takes to go on, and it prints nothing the second time.
    description. `.codex-plugin/plugin.json` is the older place and still read.
 2. **The skill**, in `skills/bycatch/SKILL.md`. It is the text of the Claude Code plugin, which names
    no harness.
-3. **Three hooks**, in `hooks/hooks.json`:
+3. **Four hooks**, in `hooks/hooks.json`:
 
    | Event | Command | Timeout |
    | --- | --- | --- |
    | `SessionStart` | `bycatch hook session-start --harness codex` | 10 s |
+   | `PostToolUse`, matcher `apply_patch` | `bycatch hook file --harness codex` | 5 s |
    | `Stop` | `bycatch hook stop --harness codex` | 10 s |
    | `SessionEnd` | `bycatch hook session-end --harness codex` | 3 s, the most Codex gives it |
 
@@ -44,7 +46,7 @@ Codex takes to go on, and it prints nothing the second time.
   rules stay a file that `bycatch init` writes or a person adds. The store lies outside the
   repository, where the default sandbox does not let a command write; a rule lets it run outside
   the sandbox.
-- Not have both. With the plugin and `init`'s files in one repository every hook would run twice.
+- Not have both. With the plugin and `init`'s files in one repository every hook would start twice, and only the first acts.
 
 ## To find out first
 

@@ -10,6 +10,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/ostrenkiy/bycatch/internal/brand"
+	"github.com/ostrenkiy/bycatch/internal/homes"
 	"github.com/ostrenkiy/bycatch/internal/rules"
 )
 
@@ -32,8 +33,10 @@ type textData struct {
 	Tagline   string
 	Skill     string // the skill's name and directory
 	RulesFile string // the rules file of the loop
+	Example   string // an answer that names a tool in words
 	Details   string // what becomes of a small detail, by the rules file
 	Changes   string // which changes name an item, by the rules file
+	Computer  bool   // for every repository on a computer, and not for one
 	Ask       bool   // a person is asked before items of some kind go home
 	Begin     string // markers of the AGENTS.md block
 	End       string
@@ -51,6 +54,7 @@ type textData struct {
 func baseData() textData {
 	return textData{
 		Name:      brand.Name,
+		Example:   homes.Example,
 		Title:     brand.Title,
 		Tagline:   brand.Tagline,
 		Skill:     brand.SkillName(),
@@ -149,14 +153,16 @@ func projectFileText(project string) string {
 }
 
 // Hook subcommands, as `hook` takes them, and the events they are registered under.
-// The stop hook belongs to the loop: it asks a session once, at the end of a turn, to
-// sort what it noted.
+// Two belong to the loop: the stop hook asks a session once, at the end of a turn, to sort
+// what it noted, and the hook on a file hands it the one old note that fits its work.
 const (
 	hookStart = "session-start"
+	hookFile  = "file"
 	hookStop  = "stop"
 	hookEnd   = "session-end"
 
 	eventStart = "SessionStart"
+	eventFile  = "PostToolUse"
 	eventStop  = "Stop"
 	eventEnd   = "SessionEnd"
 )
@@ -173,8 +179,8 @@ func hookCommand(sub string, h Harness) string {
 
 // hookData is one hook as the TOML template takes it.
 type hookData struct {
-	Event, Command, Windows string
-	Timeout                 int
+	Event, Matcher, Command, Windows string
+	Timeout                          int
 }
 
 // windowsHookCommand is hookCommand for PowerShell, in words that Windows PowerShell 5.1
@@ -190,7 +196,7 @@ func windowsHookCommand(sub string, h Harness) string {
 func inlineHooksSnippet(hooks []hookEntry) string {
 	d := baseData()
 	for _, h := range hooks {
-		d.Hooks = append(d.Hooks, hookData{Event: h.event, Command: h.command, Windows: h.windows, Timeout: h.timeout})
+		d.Hooks = append(d.Hooks, hookData{Event: h.event, Matcher: h.matcher, Command: h.command, Windows: h.windows, Timeout: h.timeout})
 	}
 	return render("codex-inline-hooks.toml.tmpl", d)
 }
@@ -225,7 +231,7 @@ func Mentions() []Mention {
 	out = append(out, textMentions(MentionAgents, AgentsBlock())...)
 	out = append(out, textMentions(MentionLoopAgents, LoopAgentsBlock())...)
 	for _, h := range allHarnesses {
-		for _, sub := range []string{hookStart, hookStop, hookEnd} {
+		for _, sub := range []string{hookStart, hookFile, hookStop, hookEnd} {
 			out = append(out, Mention{
 				Source:  MentionHooks,
 				Line:    brand.Cmd("hook", sub, "--harness", h.hookName()),

@@ -101,7 +101,7 @@ func TestPluginFiles(t *testing.T) {
 		t.Errorf("marketplace lists %v, want the one plugin with source ./plugin", plugins)
 	}
 
-	// The plugin's hooks are the three events of the loop. Each starts the program
+	// The plugin's hooks are the four events of the loop. Each starts the program
 	// itself with its arguments, and no shell: the handoff's rule that "hooks call the
 	// binary directly … so nothing depends on bash being present". (Installing the
 	// plugin and the project hooks runs each hook twice, so a repository has one.)
@@ -110,13 +110,13 @@ func TestPluginFiles(t *testing.T) {
 		t.Errorf("hooks.json has top-level keys %v; a plugin hooks file needs the hooks wrapper", keys)
 	}
 	events, _ := hooks["hooks"].(map[string]any)
-	if len(events) != 3 {
-		t.Errorf("the plugin has hooks for %d events, want SessionStart, Stop and SessionEnd", len(events))
+	if len(events) != 4 {
+		t.Errorf("the plugin has hooks for %d events, want SessionStart, PostToolUse, Stop and SessionEnd", len(events))
 	}
 	for event, want := range map[string]struct {
 		sub     string
 		timeout float64
-	}{"SessionStart": {"session-start", 10}, "Stop": {"stop", 10}, "SessionEnd": {"session-end", 5}} {
+	}{"SessionStart": {"session-start", 10}, "PostToolUse": {"file", 5}, "Stop": {"stop", 10}, "SessionEnd": {"session-end", 5}} {
 		groups, _ := events[event].([]any)
 		if len(groups) != 1 {
 			t.Errorf("%s has %d matcher groups, want one", event, len(groups))
@@ -124,8 +124,8 @@ func TestPluginFiles(t *testing.T) {
 		}
 		group, _ := groups[0].(map[string]any)
 		handlers, _ := group["hooks"].([]any)
-		if len(group) != 1 || len(handlers) != 1 {
-			t.Errorf("%s: want one handler and no matcher, got %v", event, group)
+		if _, about := group["matcher"]; about != (event == "PostToolUse") || len(handlers) != 1 {
+			t.Errorf("%s: want one handler, and a matcher only for tools, got %v", event, group)
 			continue
 		}
 		handler, _ := handlers[0].(map[string]any)
@@ -189,8 +189,8 @@ func TestReleasePluginHasTheVersionOfTheRelease(t *testing.T) {
 	// Its hooks start its own program: one named without a path would be looked up on the
 	// PATH, where a person who has only the plugin has none.
 	hooks := files["hooks/hooks.json"]
-	if n := strings.Count(hooks, `"command": "${CLAUDE_PLUGIN_ROOT}/bin/bycatch"`); n != 3 {
-		t.Errorf("%d hooks start the program of the plugin, want 3:\n%s", n, hooks)
+	if n := strings.Count(hooks, `"command": "${CLAUDE_PLUGIN_ROOT}/bin/bycatch"`); n != 4 {
+		t.Errorf("%d hooks start the program of the plugin, want 4:\n%s", n, hooks)
 	}
 	// Both plugins teach the same.
 	for _, f := range PluginFiles() {

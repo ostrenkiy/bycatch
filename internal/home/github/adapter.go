@@ -46,7 +46,7 @@ look_again = "14d"  # 14 days after the sort, in the date field "Look again on"`
 	},
 	Goes: func(home.Settings) string { return "an issue in this repository" },
 	New: func(at home.Place) home.Home {
-		return &Home{Dir: at.Root, Run: at.Run, Label: at.Set[setLabel], Type: at.Set[setType], LookAgain: days(at.Set[setLookAgain]), WaitsLabel: at.Set[setWaits]}
+		return &Home{Dir: at.Root, OwnOnly: at.OwnOnly, Run: at.Run, Label: at.Set[setLabel], Type: at.Set[setType], LookAgain: days(at.Set[setLookAgain]), WaitsLabel: at.Set[setWaits]}
 	},
 	Together: true,
 	Program:  &home.Program{Name: Program, Called: "the GitHub command-line program (gh)"},

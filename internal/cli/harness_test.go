@@ -63,6 +63,9 @@ type testCLI struct {
 	// GitHub is whether gh is on PATH, and Interactive whether a person can be asked.
 	GitHub, Interactive bool
 
+	// Screen is the width of the terminal that stdout is; 0 is none.
+	Screen int
+
 	// Real sends to the homes of the list and not to the fakes.
 	Real bool
 
@@ -102,6 +105,9 @@ const (
 	testActor   = "tester"
 	testSession = "s-1"
 )
+
+// Most tests run one hook several times, each as an event of its own.
+func init() { hookOnceFor = 0 }
 
 func newTestCLI(t *testing.T) *testCLI {
 	t.Helper()
@@ -173,6 +179,7 @@ func (x *testCLI) app(args []string, stdout, stderr io.Writer) *App {
 		Dir:    x.Dir,
 		Clock:  clock.Fixed(x.Now),
 		Host:   &host,
+		Screen: func() int { return x.Screen },
 		Client: func(cfg *project.Config) (client.Client, error) {
 			x.Opened = append(x.Opened, cfg)
 			return x.Fake, nil

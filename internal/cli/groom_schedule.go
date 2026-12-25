@@ -60,7 +60,7 @@ func groomSchedule(c *Context) error {
 }
 
 func groomEvery(c *Context, l *loop.Loop) error {
-	r, e := rules.SetEvery(l.Rules.Root, c.Str("every"))
+	r, e := rules.SetEvery(filepath.Dir(l.Rules.File), c.Str("every"))
 	if e != nil {
 		return e
 	}
@@ -68,20 +68,28 @@ func groomEvery(c *Context, l *loop.Loop) error {
 		return c.PrintJSON(map[string]any{"every_seconds": int64(r.Every / time.Second), "task": groomTask()})
 	}
 	if r.Every == 0 {
-		c.Printf("+ every = %q in %s: commit it with your next change\n"+
+		c.Printf("+ every = %q in %s%s\n"+
 			"Take the scheduled run out of the agent app too; %s cannot do that. If one still comes, it stops at once.\n"+
-			"Grooming by hand works as before: %s\n", rules.Off, filepath.Base(rules.Path(l.Rules.Root)), brand.Title, brand.Cmd("groom"))
+			"Grooming by hand works as before: %s\n", rules.Off, rulesFileName(l.Rules), groomCommit(l.Rules), brand.Title, brand.Cmd("groom"))
 		return nil
 	}
 	days := int(r.Every / (24 * time.Hour))
-	c.Printf("+ every = %q in %s: commit it with your next change\n"+
+	c.Printf("+ every = %q in %s%s\n"+
 		"Now the schedule itself, in the agent app of one person; %s cannot set it. If there is one already, change it.\n"+
 		"  how often  every %s, in this repository\n"+
 		"  its task   %s\n"+
 		"One person for a project is enough: the run uses that person's subscription. It changes nothing and\n"+
 		"leaves a proposal in the inbox. Ask the person before you make or change a schedule.\n",
-		strings.ToLower(strings.TrimSpace(c.Str("every"))), filepath.Base(rules.Path(l.Rules.Root)), brand.Title, plural(days, "day", "days"), groomTask())
+		strings.ToLower(strings.TrimSpace(c.Str("every"))), rulesFileName(l.Rules), groomCommit(l.Rules), brand.Title, plural(days, "day", "days"), groomTask())
 	return nil
+}
+
+// groomCommit says that a change of the rules is to be committed, where they lie in the repository.
+func groomCommit(r *rules.Rules) string {
+	if r.Personal {
+		return ""
+	}
+	return ": commit it with your next change"
 }
 
 func groomRun(c *Context, l *loop.Loop, cfg *project.Config) error {

@@ -47,11 +47,11 @@ func (c *Context) Loop() (*loop.Loop, error) {
 // (project.Allowed). Where nobody has let it in, a note still finds a place to wait. Nothing is
 // opened yet: the buffer opens its file when a call first needs it, and only a note creates it.
 func (c *Context) LoopAt(cfg *project.Config) (*loop.Loop, error) {
-	if cfg == nil || cfg.Server == "" && cfg.DataDir == "" || !rules.Exists(cfg.Root) {
+	if cfg == nil || cfg.Server == "" && cfg.DataDir == "" {
 		return nil, nil
 	}
-	r, err := rules.Load(cfg.Root)
-	if err != nil {
+	r, err := rulesFor(cfg)
+	if err != nil || r == nil {
 		return nil, err
 	}
 	buf, err := c.loopBuffer(cfg)
@@ -114,6 +114,7 @@ func loopAsked(cfg *project.Config) loop.Asked {
 
 // closeBuffers releases every buffer the command opened.
 func (c *Context) closeBuffers() {
+	fmt.Fprint(c.Stderr, c.loopCopied())
 	for _, b := range c.buffers {
 		b.Close()
 	}
@@ -127,7 +128,7 @@ func (a *App) homes(r *rules.Rules) loop.Homes {
 	}
 	return func(k rules.Kind) (home.Home, error) {
 		if adapter := k.Adapter(); adapter != nil {
-			at := home.Place{Root: r.Root, Set: k.Set}
+			at := home.Place{Root: r.Root, Set: k.Set, OwnOnly: r.Personal}
 			if adapter.Program != nil {
 				at.Run = run.For(adapter.Program.Name)
 			}
@@ -280,7 +281,7 @@ func loopAsk(u loop.Undecided) string {
 	return "Ask the person: " + u.Question + "\n" +
 		"Record the answer: " + u.Record + "\n" +
 		"  " + rules.HomeWords() + "\n" +
-		"  " + brand.Cmd("init") + " says what the project uses already, with advice\n"
+		"  " + u.Look + " says what the project uses already, with advice\n"
 }
 
 // loopKinds is the table of kinds: the name, then what it is and where it goes.
@@ -299,6 +300,20 @@ func loopIndent(block, prefix string) string {
 	}
 	lines := strings.Split(strings.TrimRight(block, "\n"), "\n")
 	return prefix + strings.Join(lines, "\n"+prefix) + "\n"
+}
+
+// loopCopied says, once, where the inbox lies as it was before this command changed how it is
+// stored. It goes to stderr when the command ends, but for a hook, of which only the text is read.
+func (c *Context) loopCopied() string {
+	text := ""
+	for _, b := range c.buffers {
+		if b, ok := b.(interface{ Copied() string }); ok {
+			if at := b.Copied(); at != "" {
+				text += "this version of " + brand.Title + " stores the inbox in a new way; a copy from before is in " + readPlain(at) + "\n"
+			}
+		}
+	}
+	return text
 }
 
 // loopUnsent says that notes of this machine are not in the list, or nothing. A server that

@@ -15,7 +15,7 @@ import (
 
 // designCommands is the command list of DESIGN section 7.
 var designCommands = []string{
-	"init", "setup", "prime", "add", "sort", "claim", "show", "note", "update", "done", "reopen", "cancel",
+	"setup", "init", "prime", "add", "sort", "claim", "show", "note", "update", "done", "reopen", "cancel",
 	"ask", "answer", "ready", "groom", "health", "digest", "query", "export", "serve", "hook", "version",
 }
 

@@ -79,4 +79,30 @@ func TestTheOneNoteThatFits(t *testing.T) {
 			t.Errorf("when it is back: %s", got)
 		}
 	})
+
+	// No repository has a file of ours, and the session started in the folder above them.
+	t.Run("on a computer that is set up as a whole", func(t *testing.T) {
+		w := bintest.NewWorld(t, bintest.Local)
+		a := w.ClaudeCode("sess-old")
+		top := filepath.Dir(w.ClockFile)
+		a.Env(project.EnvDataDir, filepath.Join(top, "clean"))
+		a.Env("HOME", filepath.Join(top, "clean-home"))
+		if err := os.MkdirAll(filepath.Join(top, "clean-home", ".claude"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		a.Run("setup", "--tasks", "files").OK()
+		setupRepository(t, a, "site", "")
+		files(a)
+		a.Run("add", "Something about copy.go", "--why", "seen in db/copy.go").OK()
+		setupRepository(t, a, "app", "")
+		files(a)
+		if got := changes(t, a, "sess-1", "db/copy.go"); got != "" {
+			t.Errorf("the same path in another repository: %s", got)
+		}
+		site := filepath.Join(filepath.Dir(a.Dir), "site")
+		in, _ := json.Marshal(map[string]any{"session_id": "sess-2", "cwd": filepath.Dir(a.Dir), "tool_name": "Edit", "tool_input": map[string]any{"file_path": filepath.Join(site, "db/copy.go")}})
+		if got := a.RunStdin(string(in), "hook", "file", "--harness", project.ActorClaudeCode, "--below").OK().Stdout; !strings.Contains(got, "in site (") || !strings.Contains(got, "seen in db/copy.go") {
+			t.Errorf("from above: %s", got)
+		}
+	})
 }

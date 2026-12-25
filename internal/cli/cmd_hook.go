@@ -39,30 +39,26 @@ func init() {
 	})
 }
 
-const hookHelp = `usage: {cmd} hook session-start | file | stop | session-end --harness NAME [--below]
+const hookHelp = `usage: {cmd} hook session-start | file | stop | session-end
+         --harness NAME [--below]
 
-The entry point for harness hooks; {cmd} init installs them. The hook's JSON
-is read from stdin: session_id, cwd, and source, stop_hook_active or reason.
-The project is the one cwd belongs to and the session is session_id, whatever
-the environment of the hook process says.
+The entry point for harness hooks; {cmd} init installs them. Their JSON is
+on stdin. The project is the one its cwd belongs to, the session its session_id.
 
-  session-start    renews the session's claims; when source is resume, takes
-                   back the tasks its own session end gave up; prints the
-                   block {cmd} prime prints, kept under 2,000 characters
-  file             after a tool read or changed a file: hands the session the
-                   one note that fits it, once in a session, where the {rules}
-                   says show_fitting = true; otherwise prints nothing
+  session-start    renews the session's claims; prints the block {cmd} prime
+                   prints, kept under 2,000 characters
+  file             after a tool read or changed a file: gives a session the one
+                   note that fits it, once, where the rules say show_fitting
   stop             where there is a {rules}: asks the session
                    once, as {"decision":"block",...}, to sort what it noted
-  session-end      gives back every claim of the session; a task without a
-                   handoff note gets one that says so; prints nothing
+  session-end      gives back every claim of the session; prints nothing
   --harness NAME   who runs the hook, and acts in it: claude-code or codex
   --below          where cwd is above its repositories, use those directly in it
 
 A hook never fails its session: the exit code is always 0. Without a project
-file it prints nothing. When the backlog cannot be reached, or the repository
-is not attached to it, session-start prints one line saying so. With --json
-it prints the operation's result, or {"error":{...}}, and still exits 0.
+file it prints nothing. When the backlog cannot be reached, session-start says
+so in one line. With --json it prints the result, or {"error":{...}}.
+
 example: echo '{"session_id":"abc","cwd":"/repo","source":"startup"}' |
            {cmd} hook session-start --harness codex
 `
@@ -126,6 +122,9 @@ type hookInput struct {
 	// StopHookActive is set on a stop when the session is already going on because a
 	// stop hook asked it to: the hook then never asks again.
 	StopHookActive bool `json:"stop_hook_active"`
+
+	// TurnID names the turn that ends. Codex sends it.
+	TurnID string `json:"turn_id"`
 
 	// LastMessage is the reply a turn ended with, and Transcript the path of the session's record,
 	// both on a stop. Codex may leave either out.
@@ -210,6 +209,8 @@ func runHook(c *Context) error {
 		switch {
 		case len(found) == 1:
 			below, cfg, err = found[0], found[0], nil
+		case len(found) > 1 && !c.JSON && !hookFirst(found[0], event, harness, in):
+			return nil
 		case len(found) > 1:
 			return hookSeveral(ctx, c, found, event, harness, in)
 		case !c.JSON:
@@ -218,6 +219,12 @@ func runHook(c *Context) error {
 			// document, so it gets the error, which says no project was found.
 			return nil
 		}
+	}
+
+	// Once for each event, however many of our hooks a session has. With --json somebody asks for
+	// one document, and gets it.
+	if err == nil && !c.JSON && (hookFormerActs(c, cfg, harness) || !hookFirst(cfg, event, harness, in)) {
+		return nil
 	}
 
 	if event == hookStop {
@@ -230,8 +237,15 @@ func runHook(c *Context) error {
 
 	var res any
 	detached := false
-	if err == nil {
+	switch {
+	case err != nil:
+	case !cfg.Derived:
 		res, detached, err = hookRun(ctx, c, cfg, event, harness, in)
+	case event == hookStart: // no files of ours, so no tracker either
+		start := primeNothing(c)
+		res = &start
+	default:
+		res = &api.SessionEndResult{}
 	}
 	if err != nil && errors.Is(ctx.Err(), context.DeadlineExceeded) {
 		err = api.Errorf(api.CodeUnavailable, "the backlog did not answer within %s", budget).
@@ -275,7 +289,7 @@ func runHook(c *Context) error {
 		text = hookPrimeText(*start, left.on)
 	}
 	if event == hookStart {
-		text = left.text() + text
+		text = left.text() + c.loopCopied() + text
 		if below != nil && text != "" {
 			text = belowWhere(below) + text
 		}

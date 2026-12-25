@@ -340,7 +340,8 @@ expire, 8 hours after the last command that named the task.
 
 ### Claude Code
 
-Use one of these two routes, not both: with both installed every hook runs twice.
+Use one of these two routes. With both installed nothing happens twice: the first hook of a moment acts, and the
+other stays silent.
 
 - **Project files** (what `bycatch init` writes). `.claude/settings.json` gets the hooks,
   `permissions.allow` rules for the everyday commands, and a sandbox write grant for this
@@ -359,7 +360,7 @@ Use one of these two routes, not both: with both installed every hook runs twice
   bycatch init --only project
   ```
 
-  The plugin is for repositories on the loop: it carries the loop's skill and all three hooks.
+  The plugin is for repositories on the loop: it carries the loop's skill and all four hooks.
   `bycatch init --only project` in a new repository writes the rules file as well.
   In a repository without one the plugin's hooks do what the tracker's do, but its skill speaks
   of `bycatch sort`, which is refused there. It brings no allow rules, so each `bycatch` command asks

@@ -50,7 +50,7 @@ type Command struct {
 // session's own loop, the views, the escape hatches. `sort` stands behind `add`, which
 // notes what it sorts.
 var commandOrder = []string{
-	"init", "setup", "prime", "add", "sort", "claim", "show", "note", "update", "done", "reopen", "cancel",
+	"setup", "init", "prime", "add", "sort", "claim", "show", "note", "update", "done", "reopen", "cancel",
 	"ask", "answer", "ready", "groom", "health", "digest", "query", "export", "serve", "hook", "version",
 }
 

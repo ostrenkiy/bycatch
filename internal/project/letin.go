@@ -195,6 +195,8 @@ func trusted(dataDir, dir string) bool {
 // this computer never saw lets nobody in by itself, because the server may know it.
 func (cfg *Config) Allowed() error {
 	switch {
+	case cfg.Derived:
+		return cfg.allowDerived()
 	case cfg.Server != "":
 		return cfg.allowServer()
 	case cfg.FromEnv && cfg.Dir != "":
@@ -289,7 +291,8 @@ func (cfg *Config) Repository() (string, error) {
 	return "", nil
 }
 
-// LetIn puts the repository of a configuration on the record of its project.
+// LetIn puts the repository of a configuration on the record of its project, and for one
+// without files of ours keeps which project that is.
 func (cfg *Config) LetIn() (added bool, err error) {
 	root, err := cfg.Repository()
 	if err != nil || root == "" {
@@ -309,13 +312,8 @@ func (cfg *Config) LetIn() (added bool, err error) {
 			}
 		}
 	}
-	return Attach(cfg.DataDir, cfg.Project, root)
-}
-
-// Place is the directory a person knows a repository by, from its identity on a record.
-func Place(root string) string {
-	if filepath.Base(root) == gitName {
-		return filepath.Dir(root)
+	if added, err = Attach(cfg.DataDir, cfg.Project, root); err != nil || !cfg.Derived {
+		return added, err
 	}
-	return root
+	return added, keepName(cfg.DataDir, cfg.Project, root)
 }

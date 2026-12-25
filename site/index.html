@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Bycatch: your agent noticed more than it fixed</title>
+<meta name="description" content="Bycatch keeps what your coding agent noticed while it was busy with something else, and gets each thing to where your project already keeps such things.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta property="og:title" content="Your agent noticed more than it fixed"><meta property="og:description" content="Bycatch catches it, and gets it to where your project keeps such things."><meta property="og:type" content="website"><meta property="og:url" content="https://bycatch.ai/"><meta property="og:image" content="https://bycatch.ai/link-preview.png"><meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0b3b3c"><link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preload" href="fonts/schibsted-grotesk.woff2" as="font" type="font/woff2" crossorigin>
+<style>
+@font-face{font-family:'Schibsted Grotesk';src:url(fonts/schibsted-grotesk.woff2) format('woff2');font-weight:400 900;font-display:swap}
+@font-face{font-family:'JetBrains Mono';src:url(fonts/jetbrains-mono.woff2) format('woff2');font-weight:100 800;font-display:swap}
+:root{color-scheme:light dark;--sea:#0b3b3c;--deep:#062627;--foam:#eaf3ef;--weed:#2f6f6c;--kelp:#7fb5a8;--mist:#a9cbc4;--buoy:#ff6b35;--warm:#ff9166;
+--bg:light-dark(#eaf3ef,#0e4546);--ink:light-dark(#0b3b3c,#eaf3ef);--soft:light-dark(#3d6664,#a9cbc4);--line:light-dark(#b9d3cb,#2f6f6c)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--deep);color:var(--foam);font:18px/1.5 'Schibsted Grotesk',system-ui,sans-serif;overflow-x:clip}
+section,footer{padding-inline:max(5vw,20px,calc(50vw - 620px))}
+section{padding-block:clamp(64px,9vw,128px)}
+h1{font-size:clamp(44px,5.75vw,84px);line-height:.98;letter-spacing:-.04em;font-weight:800;margin:0 0 24px;text-wrap:balance}
+h2{font-size:clamp(34px,4.6vw,62px);line-height:1.02;letter-spacing:-.032em;font-weight:800;margin:0 0 20px;text-wrap:balance}
+p{margin:0 0 16px;max-width:56ch}a{color:inherit;text-underline-offset:4px}
+.mono,code,pre{font-family:'JetBrains Mono',ui-monospace,monospace}
+button{font:600 17px/1.2 'Schibsted Grotesk',system-ui,sans-serif;min-height:48px;padding:0 20px;border-radius:8px;border:2px solid currentColor;background:none;color:inherit;cursor:pointer}
+button.full{background:var(--foam);color:var(--sea);border-color:var(--foam)}button:hover{background:var(--mist);color:var(--deep);border-color:var(--mist)}
+:focus-visible{outline:3px solid var(--kelp);outline-offset:3px;box-shadow:0 0 0 3px var(--deep)}
+#hero{position:relative;background:linear-gradient(#10504f,#0b3b3c 46%,#062627);min-height:max(720px,min(100svh,1000px));display:flex;flex-direction:column;padding-block:0;overflow:hidden}
+#hero canvas{position:absolute;inset:0;width:100%;height:100%;max-width:none;touch-action:pan-y}
+nav{position:relative;padding:26px 0;width:100%;display:flex;gap:28px;align-items:center;margin:0;font-size:16px;pointer-events:none}nav a{pointer-events:auto;text-decoration:none;min-height:44px;display:flex;align-items:center}nav a:hover{text-decoration:underline}
+.logo{display:flex;gap:12px;align-items:center;font-weight:800;font-size:27px;letter-spacing:-.035em;margin:0 auto 0 0;background:var(--deep);border-radius:8px;padding:0 16px 3px 10px;min-height:50px!important}.logo svg{width:36px;height:36px}nav{gap:4px}nav a:not(.logo){background:var(--deep);padding:0 16px;border-radius:8px}
+.say{position:relative;margin-top:auto;padding:0 0 clamp(28px,4vh,52px);pointer-events:none}.under{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px 64px;align-items:end}.under p{margin:0}.under .cmd{margin:0 0 10px;background:#ffffff14}.say p{font-size:clamp(18px,1.6vw,22px);max-width:33em}.say .cmd{pointer-events:auto}
+.cmd{display:flex;align-items:center;gap:8px;background:var(--deep);border-radius:10px;padding:8px 8px 8px 20px;margin:14px 0 14px;width:fit-content;max-width:100%;color:var(--foam)}.cmd code{font-size:16px;overflow-wrap:anywhere;flex:1}.cmd button{min-height:44px;font-size:15px;padding:0 14px;border-width:0;background:#ffffff14}.cmd button:hover{background:var(--mist)}
+.small{font-size:16px!important;color:var(--mist)}
+#chat{background:var(--bg);color:var(--ink)}#chat>p{color:var(--soft)}
+.desk{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);margin-top:44px;border-radius:14px;overflow:clip;background:light-dark(#fff,#062627)}
+.pit{position:relative;background:var(--sea);min-height:300px}.pit canvas{position:absolute;inset:0;width:100%;height:100%}
+.talk{padding:clamp(20px,3vw,40px);display:flex;flex-direction:column;gap:18px;font-size:17px;min-height:640px}.talk p{margin:0 0 10px}.talk ul{margin:0 0 12px;padding-left:1.2em}.talk li{margin:0 0 8px}.talk code{font-size:.9em;overflow-wrap:anywhere}
+table{border-collapse:collapse;margin:0 0 14px;width:100%;font-size:16px;line-height:1.4}th{text-align:left;color:var(--soft);font-weight:400;font-size:15px}th,td{padding:8px 12px 8px 0;border-bottom:1px solid var(--line);vertical-align:top}td:first-child{white-space:nowrap}
+.me{align-self:flex-end;background:light-dark(#e3ece8,#12504f);border-radius:16px 16px 4px 16px;padding:10px 18px;max-width:85%}.me p,.it>:last-child{margin:0}.it b.m{color:light-dark(#d9480f,var(--buoy))}.it b.k{color:light-dark(var(--weed),var(--kelp))}
+.reply{display:flex;flex-wrap:wrap;gap:10px;margin-top:auto;padding-top:6px;align-items:center}.reply span{flex-basis:100%;font-size:16px;color:var(--soft)}
+#chat button.full{background:light-dark(#0b3b3c,#eaf3ef);color:light-dark(#eaf3ef,#0b3b3c);border-color:transparent}
+#homes{background:var(--sea)}.rows{margin-top:48px;border-top:2px solid #ffffff24}.row{display:grid;grid-template-columns:minmax(0,1fr) minmax(60px,1.1fr) minmax(0,1.25fr);align-items:center;gap:24px;padding:22px 0;border-bottom:2px solid #ffffff24;font-size:clamp(23px,2.9vw,38px);line-height:1.12;letter-spacing:-.02em;font-weight:800}.row small{display:block;font-size:16px;line-height:1.4;letter-spacing:0;font-weight:400;color:var(--mist);margin-top:6px}
+.cord{height:4px;background:var(--foam);position:relative;border-radius:2px}.cord::after{content:'';position:absolute;width:24px;height:24px;background:var(--c,var(--kelp));transform:rotate(45deg);top:-10px;left:var(--at,82%)}.row:hover .cord::after{left:var(--to,92%)}.cord::after{transition:left .5s cubic-bezier(.3,1.4,.5,1)}
+#guide{background:var(--bg);color:var(--ink)}#guide p{color:var(--soft)}.steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(28px,4vw,56px);margin-top:44px}.steps h3{font-size:26px;line-height:1.15;letter-spacing:-.02em;margin:0 0 10px}.steps .cmd{width:100%}.two{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,8fr);gap:clamp(32px,5vw,80px);align-items:center}
+#keep{background:var(--weed)}.three{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(28px,4vw,64px)}.three h2{font-size:clamp(28px,2.9vw,40px);line-height:1.08}
+#get{position:relative;background:linear-gradient(var(--deep),#0b3b3c);overflow:hidden;padding-bottom:clamp(300px,34vw,460px)}#get canvas{position:absolute;left:0;bottom:0;width:100%;max-width:none;height:clamp(260px,32vw,430px)}
+#get .two{align-items:start;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}#get h3{font-size:18px;margin:0 0 2px;font-weight:600}#get .cmd{background:#ffffff10;width:100%;margin:6px 0 24px}
+footer{padding-block:28px;background:var(--deep);font-size:15px;color:var(--mist)}footer div{display:flex;gap:8px 32px;flex-wrap:wrap}
+@media(max-width:900px){.desk,.two,#get .two,.three,.steps{grid-template-columns:minmax(0,1fr)}.pit{min-height:210px;order:-1;position:sticky;top:0;z-index:1}.talk{min-height:0}}
+@media(max-width:900px){#hero{min-height:max(780px,min(100svh,960px))}.under{grid-template-columns:minmax(0,1fr)}}@media(max-width:700px){.talk thead{display:none}.talk tr{display:block;padding:10px 0;border-bottom:1px solid var(--line)}.talk td{display:inline;border:0;padding:0}.talk td:nth-child(2){font-weight:600;margin-left:.4em}.talk td:last-child{display:block}nav a:not(.logo):not(:last-child){display:none}.row{grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:14px}.row .cord{display:none}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.cord::after{transition:none}}
+</style></head><body>
+
+<section id="hero"><canvas id="sea" role="img" aria-label="A net in deep water. Small things sink into it, turn orange where they are caught, and the cords bend under them."></canvas>
+<nav><a class="logo" href="#hero"><svg viewBox="0 0 64 64" aria-hidden="true"><path d="M32 16 48 32 32 48 16 32Z" fill="#ff6b35"/><path d="M0 48 48 0M16 64 64 16M16 0 64 48M0 16 48 64" stroke="#eaf3ef" stroke-width="6"/></svg>bycatch</a><a href="#chat">In the chat</a><a href="#homes">Where things go</a><a href="#guide">Install</a></nav>
+<div class="say"><h1>Your agent noticed more than it fixed</h1><div class="under"><p>Bycatch keeps what your coding agent noticed while it was busy with something else, and gets each thing to where your project already keeps such things.</p>
+<div><div class="cmd"><code>brew install ostrenkiy/tap/bycatch</code><button data-copy>Copy</button></div><p class="small">For Claude Code and Codex. Free, on macOS, Linux and Windows.</p></div></div><p class="small" style="margin:18px 0 0">Pull the net with your pointer, or click to drop something in.</p></div></section>
+
+<section id="chat"><h2>You answer in the chat, in your own words</h2><p>Your agent fixes what you asked for. What else it noticed is in the net, and it asks you about it once. Send the answer and watch the net.</p>
+<div class="desk"><div class="talk" id="talk" aria-live="polite"><div class="me"><p>Login crashes when somebody types a name that does not exist. Fix it.</p></div><div class="it">
+<p>I fixed the login crash: an unknown name now returns <code>False</code> instead of raising an error. I checked that, a correct password and a wrong one; the change in <code>login.py</code> isn’t committed.</p>
+<p>I prepared three tasks, each to go in its own file in <code>docs/tasks/</code> with you (Ana) as owner. None is filed yet.</p>
+<table><thead><tr><th>Item</th><th>Title</th><th>My advice</th></tr></thead><tbody>
+<tr><td><b>B-1</b></td><td>pay() marks an order done when the card is declined</td><td><b>Keep.</b> Unpaid orders look paid.</td></tr>
+<tr><td><b>B-2</b></td><td>export_users() includes plaintext passwords</td><td><b>Keep.</b> Anyone who gets the export gets every login.</td></tr>
+<tr><td><b>B-3</b></td><td>Passwords are stored unhashed</td><td><b>Keep if these accounts are or will be real</b>; leave it out if this is throwaway sample data. B-2 only removes passwords from the export.</td></tr></tbody></table>
+<p>Which should I file? You can answer yes or no for each, or ask me to fix any of them now.</p></div></div><div class="pit"><canvas id="pit" aria-hidden="true"></canvas></div></div><p class="small" style="margin-top:16px;color:var(--soft)">Word for word from a session of Claude Code on 25 December 2026. The shop is made up for it.</p></section>
+
+<section id="homes"><h2>It replaces none of your tools</h2><p>Bycatch is only the net in front of them, and it has to be emptied. You choose once where each kind of thing goes. Until then, it waits.</p>
+<div class="rows">
+<div class="row"><div>A task<small>work someone should do</small></div><div class="cord"></div><div>GitHub, Linear, Jira, Notion<small>or a file, wherever your tasks are</small></div></div>
+<div class="row"><div>An idea<small>nobody has promised it</small></div><div class="cord"></div><div>Next to your other ideas<small>in the same tracker or another place</small></div></div>
+<div class="row"><div>A decision<small>what was chosen, and why</small></div><div class="cord"></div><div>docs/decisions/<small>a file beside the code it explains, or a page</small></div></div>
+<div class="row"><div>A question<small>only a person can settle it</small></div><div class="cord" style="--c:var(--buoy);--at:44%;--to:52%"></div><div>You<small>it stays in the net until you answer</small></div></div></div><p class="small" style="margin-top:28px">Bycatch writes files and GitHub Issues itself. For another tool, your agent uses its own connection, and Bycatch records where the thing went.</p></section>
+
+<section id="guide"><h2>Your first catch</h2><div class="steps">
+<div><h3>Install it</h3><p>On macOS or Linux with Homebrew, on Windows with Scoop.</p><div class="cmd"><code data-mac>brew install ostrenkiy/tap/bycatch</code><button data-copy>Copy</button></div><div class="cmd"><code>scoop bucket add bycatch https://github.com/ostrenkiy/homebrew-tap; scoop install bycatch/bycatch</code><button data-copy>Copy</button></div></div>
+<div><h3>Say where things go</h3><p>In a Git repository of yours. It looks at what the project uses, advises, and you choose. Leave a kind open if you are not sure.</p><div class="cmd"><code>bycatch init</code><button data-copy>Copy</button></div></div>
+<div><h3>Ask your agent for one thing</h3><p>Start Claude Code or Codex there and trust the project; in Codex also type /hooks and trust the entries. Then say:</p><div class="cmd"><code>Look through this project for one thing worth fixing later. Note it with Bycatch, and do not fix it.</code><button data-copy>Copy</button></div></div></div>
+<p style="margin-top:28px">After that there is nothing to remember. The <a href="https://github.com/ostrenkiy/homebrew-tap/blob/main/GETTING-STARTED.md">guide</a> has the details, and how to take it out again.</p></section>
+
+<section id="keep"><div class="three"><div><h2>Your notes stay with you</h2><p>The inbox is a file on your computer. There is no account, and there are no usage statistics.</p></div><div><h2>It calls no model</h2><p>Your own agent does the thinking. Bycatch holds what it found, and asks once before the session ends.</p></div><div><h2>Free stays free</h2><p>The program is free, and so is a server you run yourself to share one net between your computers.</p></div></div></section>
+
+<section id="get"><h2>Put a net under your next session</h2><div class="cmd" style="width:fit-content"><code>brew install ostrenkiy/tap/bycatch</code><button data-copy>Copy</button></div><p class="small">An early version: how it stores its inbox can still change. On Windows, <a href="#guide">use Scoop</a>.</p><canvas id="empty" aria-hidden="true"></canvas></section>
+<footer><div><span>Bycatch, open source under Apache-2.0</span><a href="https://github.com/ostrenkiy/bycatch">Source on GitHub</a><span>No cookies, no trackers.</span></div></footer>
+
+<script src="net.js"></script><script>{
+const $=i=>document.getElementById(i),calm=matchMedia('(prefers-reduced-motion: reduce)'),el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x)e.textContent=x;return e};
+document.querySelectorAll('[data-copy]').forEach(b=>b.onclick=async()=>{try{await navigator.clipboard.writeText(b.previousElementSibling.textContent);b.textContent='Copied'}catch{b.textContent='Select it'}setTimeout(()=>b.textContent='Copy',1600)});
+// One stage for each canvas: sizes itself, runs only while it is on the screen.
+const stages=[];const stage=(cv,build,paint,tick)=>{const g=cv.getContext('2d');let net,W,H,seen=false,last=0,raf=0;
+  const size=()=>{const r=cv.getBoundingClientRect(),k=Math.min(devicePixelRatio||1,2);if(!r.width||(W===r.width&&H===r.height))return;W=r.width;H=r.height;cv.width=W*k;cv.height=H*k;g.setTransform(k,0,0,k,0,0);net=build(W,H);for(let i=0;i<260;i++)net.step(1/120);show()};
+  const show=()=>{g.clearRect(0,0,W,H);paint(g,net,W,H)};
+  const loop=n=>{raf=0;if(!seen||calm.matches){show();return}const dt=Math.min(.04,(n-last)/1000||.016);last=n;tick&&tick(net,dt,W,H);const s=Math.ceil(dt/.0085);for(let i=0;i<s;i++)net.step(dt/s);show();raf=requestAnimationFrame(loop)};
+  const wake=()=>{if(!raf&&net)raf=requestAnimationFrame(loop)};
+  const sizeWatch=new ResizeObserver(()=>{size();wake()});sizeWatch.observe(cv);
+  const seenWatch=new IntersectionObserver(e=>{seen=e[0].isIntersecting;wake()});seenWatch.observe(cv);calm.addEventListener('change',wake);
+  const me={get net(){return net},get seen(){return seen},wake,settle(){if(calm.matches){for(let i=0;i<400;i++)net.step(1/120);show()}}};stages.push(me);return me};
+const tag=(g,n,o,a)=>{if(a<=0)return;const [x,y]=n.middle(o.at);g.save();g.globalAlpha=a;g.font="600 15px 'JetBrains Mono',monospace";const w=g.measureText(o.text).width+26,X=Math.max(10,Math.min(n.w-w-10,x-w/2)),Y=y+n.d*1.22;g.fillStyle='#062627';g.beginPath();g.roundRect(X,Y,w,36,7);g.fill();g.fillStyle='#eaf3ef';g.fillText(o.text,X+13,Y+23);g.restore()};
+
+const notes=['a failed payment is never tried again','prices are in cents, and why','a test that fails once a week','an idea: let people export','the installer hides a full disk','may the export hold e-mails?','a comment that is no longer true'];
+let turn=0,wait=1.2,mouse=null;const text=document.querySelector('.say');
+const spots=(W,H)=>(W>900?[[.3,.32],[.55,.2],[.8,.38],[.43,.62],[.67,.64],[.13,.58],[.92,.66]]:[[.28,.36],[.7,.32],[.48,.62],[.84,.62]]).map(([a,b])=>[a*W,b*text.offsetTop]);
+const hero=stage($('sea'),(W,H)=>{const n=new Net(W,H,W>900?Math.max(52,Math.min(84,W/18)):46,{swell:1.1});n.back=new Net(W,H,n.d*.62,{cord:.09,swell:1.6});for(let i=0;i<90;i++)n.back.step(1/60);
+  n.spots=spots(W,H).map(p=>n.mesh(...p));(W>900?[0,2,3]:[0,3]).forEach((k,i)=>n.hold(n.spots[k],{text:notes[i],age:i?9:2}));turn=3;return n},
+(g,n,W,H)=>{n.back.draw(g,{color:'#2f6f6c',shade:0,cords:.5});n.draw(g);
+  g.globalCompositeOperation='destination-out';const top=text.offsetTop,m=g.createLinearGradient(0,top-150,0,top+10);m.addColorStop(0,'transparent');m.addColorStop(.5,'rgba(0,0,0,.5)');m.addColorStop(1,'#000');g.fillStyle=m;g.fillRect(0,0,W,H);g.globalCompositeOperation='source-over';
+  let over=null;if(mouse)for(const o of n.catches){const[x,y]=n.middle(o.at);if(Math.hypot(x-mouse.x,y-mouse.y)<n.d*1.05)over=o}
+  const newest=[...n.catches].sort((a,b)=>a.age-b.age)[0];
+  if(over)tag(g,n,over,1);else if(newest&&newest.age<4.6)tag(g,n,newest,Math.min(1,(newest.age-.25)*4,(4.6-newest.age)*3))},
+(n,dt,W,H)=>{n.back.step(dt);wait-=dt;if(wait<0){wait=3.6;
+  const free=n.spots.filter(s=>![...n.catches,...n.loose].some(o=>o.at===s));
+  if(n.catches.length>=n.spots.length-1){const old=[...n.catches].sort((a,b)=>b.age-a.age)[0];n.release(old,[W*1.08,-60]);wait=1.5}
+  else if(free.length){const s=free[turn%free.length],[x,y]=n.middle(s);n.drop(s,{text:notes[turn++%notes.length]},[x-H*.12,-40],210)}}});
+const sea=$('sea'),spot=e=>{const r=sea.getBoundingClientRect();return{x:e.clientX-r.left,y:e.clientY-r.top}};let was=null;
+$('hero').addEventListener('pointermove',e=>{const p=spot(e),n=hero.net;if(!n)return;const q=was||p;n.pull={x:p.x,y:p.y,vx:Math.max(-60,Math.min(60,p.x-q.x))*18,vy:Math.max(-60,Math.min(60,p.y-q.y))*18};was=mouse=p;hero.stop&&clearTimeout(hero.stop);hero.stop=setTimeout(()=>{n.pull=null},60);if(calm.matches)hero.wake()});
+$('hero').addEventListener('pointerleave',()=>{was=mouse=null;if(hero.net)hero.net.pull=null});
+$('hero').addEventListener('pointerdown',e=>{if(e.target.closest('a,button')||calm.matches)return;const p=spot(e),n=hero.net;if(!n||p.y>text.offsetTop-40)return;const at=n.mesh(p.x,p.y),same=o=>o.at&&o.at[0]===at[0]&&o.at[1]===at[1],there=n.catches.find(same);if(there)n.release(there,[W0()*1.08,-60]);else if(!n.loose.some(same)){const[x,y]=n.middle(at);n.drop(at,{text:notes[turn++%notes.length]},[x-40,y-n.d*4],520);wait=2.4}});
+const W0=()=>hero.net.w;
+// The page pulls the nets along as it moves.
+let y0=scrollY;addEventListener('scroll',()=>{const d=Math.max(-50,Math.min(50,scrollY-y0));y0=scrollY;if(!calm.matches)for(const s of stages){const n=s.net;if(n&&s.seen)for(let i=0;i<n.vy.length;i++)n.vy[i]-=d*1.1}},{passive:true});
+
+// The conversation. Every note is a catch in the net beside it.
+const talk=$('talk'),scene={done:[],net:[{id:'B-1',at:[.28,.24],asks:1},{id:'B-2',at:[.72,.4],asks:1},{id:'B-3',at:[.36,.62],asks:1}],
+  answers:[{say:'B-1 and B-2 yes, B-3 no',do:{'B-1':'home','B-2':'home','B-3':'drop'},then:`<p>I filed B-1 and B-2 and dropped B-3 because you said no. Nothing is left waiting.</p><ul><li><b>B-1:</b> <code>docs/tasks/2026-12-25-pay-marks-an-order-done-when-the-card-is-declined.md</code></li><li><b>B-2:</b> <code>docs/tasks/2026-12-25-export-users-includes-plaintext-passwords.md</code></li></ul><p>Neither problem is fixed yet. The two task files and the login fix in <code>login.py</code> are still uncommitted, so the tasks exist only in this working tree. I can commit them together if you like.</p>`}]};
+const start=[...talk.children];let gone;
+const add=(cls,html)=>{const d=el('div',cls);d.innerHTML=html;talk.append(d);return d};
+const pit=stage($('pit'),(W,H)=>{const n=new Net(W,H,Math.max(34,Math.min(54,W/8)),{swell:1,cord:.12});for(const o of scene.net){o.c=null;if(!gone||!gone.has(o.id))o.c=n.hold(n.mesh(o.at[0]*W,o.at[1]*H),{asks:o.asks?1:0})}return n},(g,n)=>n.draw(g));
+const leave=(id,way)=>{const o=scene.net.find(z=>z.id===id),n=pit.net;gone.add(id);if(!o.c||!n)return;if(calm.matches){n.catches=n.catches.filter(z=>z!==o.c);return}const[x]=n.middle(o.c.at);o.c.asks=0;n.release(o.c,way==='drop'?[x+20,n.h+120]:[n.w+90,-90],way==='drop'?0:1)};
+const ask=()=>{const r=add('reply','<span>Ana’s answer</span>');scene.answers.forEach((a,i)=>{const b=el('button',i?'':'full','“'+a.say+'”');b.onclick=()=>{r.remove();add('me','<p></p>').firstChild.textContent=a.say;setTimeout(()=>{for(const[id,way]of Object.entries(a.do))leave(id,way);pit.settle();add('it',a.then);const m=add('reply',''),c=el('button','','Start again');c.onclick=begin;m.append(c)},calm.matches?0:650)};r.append(b)})};
+const begin=()=>{talk.replaceChildren();gone=new Set(scene.done);if(pit.net){pit.net.catches=[];pit.net.loose=[];for(const o of scene.net)if(!gone.has(o.id))o.c=pit.net.hold(pit.net.mesh(o.at[0]*pit.net.w,o.at[1]*pit.net.h),{asks:o.asks?1:0});pit.settle()}talk.append(...start);ask()};
+begin();
+
+stage($('empty'),(W,H)=>new Net(W,H,Math.max(40,Math.min(76,W/21)),{swell:2.2}),(g,n,W,H)=>{n.draw(g);g.globalCompositeOperation='destination-out';const m=g.createLinearGradient(0,0,0,H*.7);m.addColorStop(0,'#000');m.addColorStop(1,'transparent');g.fillStyle=m;g.fillRect(0,0,W,H);g.globalCompositeOperation='source-over'});
+}</script></body></html>

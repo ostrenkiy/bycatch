@@ -752,6 +752,21 @@ func TestWhereGraphQLIsRefused(t *testing.T) {
 			t.Errorf("%v", err)
 		}
 	})
+	// Rules that a person has for every repository name none of them, so somebody else's gets no issue.
+	t.Run("a repository of somebody else, by one's own rules", func(t *testing.T) {
+		for _, graphQL := range []bool{true, false} {
+			w := cloud(t)
+			w.home.Type, w.home.LookAgain, w.home.OwnOnly = "", 0, true
+			w.set(func(r *repository) { r.NoGraphQL, r.Permission = !graphQL, "READ" })
+			if _, err := w.home.Send(ctx, idea()); !home.IsRefused(err) || !strings.Contains(hints(err), "stays in the inbox") || w.made() != 0 {
+				t.Errorf("GraphQL %v: %v, %d issues", graphQL, err, w.made())
+			}
+			w.set(func(r *repository) { r.NoGraphQL = !graphQL })
+			if _, err := w.home.Send(ctx, idea()); err != nil || w.made() != 1 {
+				t.Errorf("GraphQL %v, in one's own: %v, %d issues", graphQL, err, w.made())
+			}
+		}
+	})
 	// The number of a field is told only by an issue that uses it.
 	t.Run("a day", func(t *testing.T) {
 		w := cloud(t)

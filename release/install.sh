@@ -4,7 +4,8 @@
 #   sh install.sh
 #
 # It copies one file, bycatch, to ~/.local/bin (or to BYCATCH_INSTALL_DIR) and changes nothing
-# else. Running a newer copy of it updates Bycatch. To take Bycatch off this computer, delete that file.
+# else. Running a newer copy of it updates Bycatch. `bycatch setup --remove` takes Bycatch off this
+# computer, that file included.
 set -eu
 
 here=$(cd "$(dirname "$0")" && pwd)
@@ -59,7 +60,9 @@ else
 fi
 
 found=$(command -v bycatch 2>/dev/null || true)
-if [ -z "$found" ]; then
+# The one-line install (get.sh.tmpl) goes on with `bycatch setup`, which sees to the PATH.
+part=${BYCATCH_INSTALL_PART:-}
+if [ -z "$found" ] && [ -z "$part" ]; then
 	case "${SHELL:-}" in
 	*/zsh) profile="$HOME/.zshrc" ;;
 	*/bash) if [ "$need" = macos ]; then profile="$HOME/.bash_profile"; else profile="$HOME/.bashrc"; fi ;;
@@ -70,7 +73,7 @@ if [ -z "$found" ]; then
 	echo "then open a new terminal and restart Claude Code or Codex:"
 	echo
 	echo "  echo 'export PATH=\"$dir:\$PATH\"' >> \"$profile\""
-elif [ "$found" != "$dir/bycatch" ]; then
+elif [ -n "$found" ] && [ "$found" != "$dir/bycatch" ]; then
 	echo
 	echo "Careful: typing bycatch starts another program, $found."
 	echo "Remove that one, or put $dir before it in your PATH."
@@ -79,5 +82,6 @@ command -v git >/dev/null 2>&1 || {
 	echo
 	echo "bycatch works in Git repositories, and git was not found on this computer."
 }
+[ -z "$part" ] || exit 0
 echo
-echo "Next: in a repository of yours, run: bycatch init"
+echo "Next, once for this computer: bycatch setup"
