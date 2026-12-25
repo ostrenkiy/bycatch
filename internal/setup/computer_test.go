@@ -234,11 +234,10 @@ func TestComputerLeavesEmptySettings(t *testing.T) {
 			t.Fatal(err)
 		}
 		after := homeTree(t, c.Home)
-		settings := ".claude/settings.json"
-		if strings.TrimSpace(after[settings]) != "{}" {
-			t.Errorf("settings.json is %q", after[settings])
+		if strings.TrimSpace(after[".claude/settings.json"]) != "{}" {
+			t.Errorf("settings.json is %q", after[".claude/settings.json"])
 		}
-		after[settings] = bare
+		after[".claude/settings.json"] = bare
 		for name := range after { // the folder of the notes stays
 			if strings.HasPrefix(name, "data/") {
 				delete(after, name)
