@@ -411,12 +411,18 @@ func TestAVersionThatFailsOnTheCopyChangesNothing(t *testing.T) {
 	// It is not tried every hour, and not reported every hour.
 	says(t, m.update(true), "failed here before")
 	m.holds("Before the update", note)
-	m.update(false, "--again") // Bycatch itself refuses the same note twice
+	m.update(false, "--again") // whoever says that sees it, so there is no second note
+	m.holds("Before the update", note)
 
 	m.publish("v1.1.1", real("v1.1.1", next))
 	m.update(true)
 	m.runs("v1.1.1")
 	m.holds("Before the update", note)
+
+	// A later failure is reported as well.
+	m.publish("v1.1.2", named("v1.1.2", "echo it is broken >&2; exit 1"))
+	m.update(false)
+	m.holds("Before the update", note, "The Bycatch server did not take the update to v1.1.2")
 }
 
 // failsLater is a version that passes on the copy and stops as the service once the file is there.
