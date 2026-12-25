@@ -64,8 +64,14 @@ type testCLI struct {
 	// can be asked.
 	OnPath, Interactive bool
 
+	// Started is the program on PATH; without it the one that runs is there.
+	Started func(context.Context) (path, version string, err error)
+
 	// Screen is the width of the terminal that stdout is; 0 is none.
 	Screen int
+
+	// RealClient reaches the server that the environment names.
+	RealClient bool
 
 	// Browse is the person's browser. Without one a page cannot be opened.
 	Browse func(page string) bool
@@ -194,11 +200,17 @@ func (x *testCLI) app(args []string, stdout, stderr io.Writer) *App {
 			return x.Fake, nil
 		},
 		Homes: func(*rules.Rules) loop.Homes {
-			return func(k rules.Kind) (home.Home, error) { return x.home(k.Home), nil }
+			return func(k rules.Kind) (home.Home, error) {
+				return x.home(k.Home), nil
+			}
 		},
 		Zone:        x.zone(),
 		Has:         func(string) bool { return x.OnPath },
 		Interactive: func() bool { return x.Interactive },
+		Started:     x.Started,
+	}
+	if x.RealClient {
+		app.Client = nil
 	}
 	if x.Real {
 		app.Homes = nil

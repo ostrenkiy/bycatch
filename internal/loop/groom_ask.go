@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/ostrenkiy/bycatch/internal/api"
@@ -16,7 +17,7 @@ import (
 // because an agent that wrote the message as it liked made it long, and one that counts by itself
 // gets it wrong now and then.
 
-// What a message holds at most. All of it at the limit is about two screens of a phone.
+// What a message holds at most. All of it at the limit is two and a half screens of a phone.
 const (
 	AskChanges = 7
 	askTitle   = 50
@@ -24,6 +25,8 @@ const (
 	askLost    = 60
 	askNote    = 220
 	askUndo    = 90
+	askNames   = 20 // titles of items that close
+	askName    = 30 // of each
 )
 
 // nothingLost is what `lost` says of a change that loses nothing.
@@ -34,7 +37,8 @@ type Change struct {
 	No    int    `json:"change"`
 	Title string `json:"title"`
 	Why   string `json:"why"`
-	Lost  string `json:"lost"` // what is nowhere afterwards, or "nothing"
+	Lost  string `json:"lost"`            // what is nowhere afterwards, or "nothing"
+	Proof string `json:"proof,omitempty"` // ProofCode, or nothing: then the message names what goes
 }
 
 // Cleanup is a clean-up as a person is asked about it.
@@ -90,6 +94,9 @@ func (p Cleanup) Problems(asked bool) []string {
 		fits(name+"title`", c.Title, askTitle, "what happens")
 		fits(name+"why`", c.Why, askWhy, "the reason, with an example")
 		fits(name+"lost`", c.Lost, askLost, `what is nowhere afterwards, or "`+nothingLost+`"`)
+		if c.Proof != "" && c.Proof != ProofCode {
+			say("change %d: `proof` is %q or left out", c.No, ProofCode)
+		}
 		if !asked && len(p.of(c.No)) == 0 {
 			say("change %d: no item has its number", c.No)
 		}
@@ -98,6 +105,11 @@ func (p Cleanup) Problems(asked bool) []string {
 		fits("`undo`", p.Undo, askUndo, `how a change is taken back, in a line {"undo":"..."}`)
 	}
 	fits("`note`", p.Note, askNote, "")
+	if !asked {
+		for _, g := range p.openQuestions() {
+			say("%s %q: the note asks about it, and a yes would let it go before anybody answers: let it stay, or do not ask", g.Place, flat(g.Title))
+		}
+	}
 	for _, g := range p.Items {
 		if g.Result == GroomStays || !slices.Contains(GroomResults, g.Result) {
 			continue // a result that is none is found by the count
@@ -108,6 +120,88 @@ func (p Cleanup) Problems(asked bool) []string {
 		}
 		if g.Result == GroomChanges && strings.TrimSpace(g.Was) == "" {
 			say("%s%s, and `was` does not say what stood there, so nobody could take it back", item, g.Result)
+		}
+	}
+	return out
+}
+
+// ProofCode is the `proof` of a change whose items are all done, as the code or a merged change shows.
+const ProofCode = "code"
+
+// names picks the titles that stand under each change: what closes for another reason than the code.
+// What moves or is joined with another item is still there, so its number is enough on a phone.
+// An agent closed "Translate the app into French" with the tasks of an app that was given up, saw no
+// doubt in it, and did not say so, in four tries of six. So it is not left to the agent. Where there
+// are more than fit, every change gets as many as the others.
+func (p Cleanup) names() map[int][]string {
+	all, out := map[int][]string{}, map[int][]string{}
+	for _, c := range p.Changes {
+		for _, g := range p.of(c.No) {
+			if g.Result == GroomOver && c.Proof != ProofCode {
+				all[c.No] = append(all[c.No], plainMark.Replace(short(flat(g.Title), askName)))
+			}
+		}
+	}
+	for left, more := askNames, true; more; {
+		more = false
+		for _, c := range p.Changes {
+			if n := len(out[c.No]); left > 0 && n < len(all[c.No]) {
+				out[c.No] = append(out[c.No], all[c.No][n])
+				left, more = left-1, true
+			}
+		}
+	}
+	for no := range all {
+		if more := len(all[no]) - len(out[no]); more > 0 {
+			out[no] = append(out[no], fmt.Sprintf("and %d more", more))
+		}
+	}
+	return out
+}
+
+// askedWord is how long a word is that tells one title from the others.
+const askedWord = 5
+
+func titleWords(s string) []string {
+	return strings.FieldsFunc(strings.ToLower(s), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) && r != '#' })
+}
+
+// openQuestions lists the items that go although the note asks about them. In a try on a Mac one
+// message asked what a task means and closed it. A question names an item by its number, or by a
+// word that stands in no other title.
+func (p Cleanup) openQuestions() []Groomed {
+	asked := map[string]bool{}
+	from := 0
+	for i, r := range p.Note {
+		switch r {
+		case '?', '？', '؟':
+			for _, w := range titleWords(p.Note[from:i]) {
+				asked[w] = true
+			}
+			from = i
+		case '.', '!', ';', '。', '\n':
+			from = i
+		}
+	}
+	if len(asked) == 0 {
+		return nil
+	}
+	titles := map[string]int{}
+	for _, g := range p.Items {
+		words := titleWords(g.Title)
+		slices.Sort(words)
+		for _, w := range slices.Compact(words) {
+			titles[w]++
+		}
+	}
+	var out []Groomed
+	for _, g := range p.Items {
+		place := strings.TrimSpace(g.Place)
+		number := place[strings.LastIndexAny(place, "/#")+1:]
+		if g.goes() && (asked["#"+number] || slices.ContainsFunc(titleWords(g.Title), func(w string) bool {
+			return asked[w] && titles[w] == 1 && utf8.RuneCountInString(w) >= askedWord
+		})) {
+			out = append(out, g)
 		}
 	}
 	return out
@@ -171,11 +265,13 @@ func (p Cleanup) Message() string {
 		about = " (only " + flat(strings.Join(p.Only, ", ")) + ")"
 	}
 	fmt.Fprintf(&b, "**Clean-up%s: %s**\n\n", about, p.Size())
-	lost := false
+	names := p.names()
 	for _, c := range p.Changes {
 		fmt.Fprintf(&b, "%d. **%s** (%s): %s", c.No, flat(c.Title), count(len(p.of(c.No))), sentence(c.Why))
+		if len(names[c.No]) > 0 {
+			b.WriteString(" Closes: " + sentence(strings.Join(names[c.No], "; ")))
+		}
 		if !losesNothing(c.Lost) {
-			lost = true
 			b.WriteString(" Lost: " + sentence(c.Lost))
 		}
 		b.WriteString("\n")
@@ -184,12 +280,8 @@ func (p Cleanup) Message() string {
 	if p.Note != "" {
 		b.WriteString(sentence(p.Note) + "\n\n")
 	}
-	if lost {
-		b.WriteString("Nothing else should get lost.")
-	} else {
-		b.WriteString("Nothing should get lost.")
-	}
-	b.WriteString(" To take a change back: " + sentence(p.Undo) + "\n\n")
+	// No word that nothing gets lost: it would rest on the agent's word alone, and once it was untrue.
+	b.WriteString("To take a change back: " + sentence(p.Undo) + "\n\n")
 	last := len(p.Changes)
 	switch {
 	case last == 1:
@@ -201,6 +293,14 @@ func (p Cleanup) Message() string {
 	}
 	b.WriteString(" Without a yes nothing changes.\n")
 	return b.String()
+}
+
+// short cuts a title that somebody wrote at length.
+func short(s string, most int) string {
+	if r := []rune(s); len(r) > most {
+		return strings.TrimSpace(string(r[:most-1])) + "…"
+	}
+	return s
 }
 
 func losesNothing(lost string) bool {

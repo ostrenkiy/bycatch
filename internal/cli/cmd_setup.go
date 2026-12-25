@@ -61,7 +61,7 @@ At a terminal it asks where tasks go; run it again to change that.
   --here            the repository you are in: let it use its inbox, or give it
                     homes of its own; --apart: a second copy gets its own inbox
   --trust ADDRESS   for a new machine in a cloud: what is cloned from there may
-                    use its inbox. HOST/ann/site, or HOST/ann/* for one owner
+                    use its inbox. HOST/ann/site=PROJECT, or HOST/ann/* for all
   --remove          take it out, the program too if the installer put it there
                     (--keep-program leaves it). Your notes stay
 `
@@ -153,8 +153,7 @@ func setupAgents(c *Context, place *setup.Computer) error {
 		if only != "" {
 			return only == string(h)
 		}
-		info, err := os.Stat(dir)
-		return c.app.has(string(h)) || err == nil && info.IsDir()
+		return setupFound(c, h, dir)
 	}
 	if !found(setup.Claude, place.Claude) {
 		place.Claude = ""
@@ -168,6 +167,12 @@ func setupAgents(c *Context, place *setup.Computer) error {
 			Hint("if one is there under another name: `%s`", brand.Cmd("setup", "--only", string(setup.Claude)))
 	}
 	return nil
+}
+
+// setupFound reports whether a harness is on this computer: its program, or its own directory.
+func setupFound(c *Context, h setup.Harness, dir string) bool {
+	info, err := os.Stat(dir)
+	return c.app.has(string(h)) || err == nil && info.IsDir()
 }
 
 // setupResult is what `setup --json` prints.
@@ -466,6 +471,9 @@ func setupNext(c *Context, place setup.Computer, res setupResult, choices []rule
 	if slices.Contains(res.Undecided, rules.Topics[0].Kinds[0]) && !setupPerson(c) {
 		next = append(next, "Ask the person where tasks and ideas go, then: "+brand.Cmd("setup", "--tasks", "HOME")+". Or leave it open until the first one comes up.")
 	}
+	if res.Changed() {
+		next = append(next, "If you like, tell your agent: look back at my old sessions with "+brand.Title+".")
+	}
 	return next
 }
 
@@ -512,7 +520,7 @@ func setupText(place setup.Computer, res setupResult) string {
 		b.WriteString(fmt.Sprintf("  %d. %s\n", i+1, strings.ReplaceAll(setupWrap(strings.Fields(step), 74), "\n", "\n     ")))
 	}
 	b.WriteString(fmt.Sprintf("  %d. Work as usual. The first catch shows at the end of a turn.\n", len(res.Next)+1))
-	b.WriteString("\nTake it all out again: " + brand.Cmd("setup", "--remove") + "\n")
+	b.WriteString("\nSee whether it works: " + brand.Cmd("check") + "\nTake it all out again: " + brand.Cmd("setup", "--remove") + "\n")
 	return b.String()
 }
 

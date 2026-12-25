@@ -163,6 +163,7 @@ func unknownFlag(name string, f *pflag.FlagSet) *api.Error {
 var commandGuesses = guesses(map[string]string{
 	"ready":                              "list ls task tasks queue",
 	"prime":                              "status",
+	"check":                              "doctor diagnose verify checkup test",
 	"claim --next":                       "next start take",
 	"add --help":                         "create new",
 	"done --help":                        "close finish complete resolve",

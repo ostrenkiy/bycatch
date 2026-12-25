@@ -183,8 +183,10 @@ func OpenFile(ctx context.Context, path string, f File) (*Store, error) {
 }
 
 // connect opens the one connection of a Store without reading the file.
-func connect(abs string, f File) (*Store, error) {
-	db, err := sql.Open("sqlite", dsn(abs, f))
+func connect(abs string, f File) (*Store, error) { return connectBy(abs, f, dsn(abs, f)) }
+
+func connectBy(abs string, f File, dsn string) (*Store, error) {
+	db, err := sql.Open("sqlite", dsn)
 	if err != nil {
 		return nil, err
 	}

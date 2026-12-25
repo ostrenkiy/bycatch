@@ -69,18 +69,23 @@ const importsDriver = "modernc.org/sqlite"
 // part of the binary, the embeddings ranker of the corpus tools, which asks a local
 // model server for vectors when the duplicate benchmark compares rankers.
 var importsNetworkFiles = []string{
-	"corpus/embed/embed.go",          // research only: the binary links nothing under corpus/
-	"internal/account/web/github.go", // sign-in for a server with accounts: asks GitHub who it is
-	"internal/account/web/limit.go",  // the same, how often an address may try
-	"internal/account/web/pages.go",  // the same, its pages
-	"internal/account/web/web.go",    // the same
-	"internal/cli/cmd_digest.go",     // `digest --push` posts to the webhook
-	"internal/client/connect.go",     // `login` and `logout`
-	"internal/client/http.go",        // the client side of `serve`
-	"internal/service/service.go",    // `serve --accounts`, which leads a key to its space
-	"internal/server/run.go",         // `serve`
-	"internal/server/server.go",      // `serve`
-	"internal/server/update.go",      // `serve`, the address by which a release asks for an update
+	"corpus/embed/embed.go",           // research only: the binary links nothing under corpus/
+	"deploy/hosted/storage/main.go",   // no part of the binary: whoever runs the hosted service sets up its storage with it
+	"deploy/hosted/storage/try.go",    // the same
+	"internal/account/web/apps.go",    // sign-in for a server with accounts: lets chat apps in
+	"internal/account/web/github.go",  // sign-in for a server with accounts: asks GitHub who it is
+	"internal/account/web/pages.go",   // the same, its pages
+	"internal/account/web/web.go",     // the same
+	"internal/cli/cmd_digest.go",      // `digest --push` posts to the webhook
+	"internal/client/connect.go",      // `login` and `logout`
+	"internal/client/http.go",         // the client side of `serve`
+	"internal/connector/connector.go", // what a chat app may do on a server with accounts
+	"internal/limit/limit.go",         // which address a request to a server comes from
+	"internal/service/apps.go",        // who may use the connector
+	"internal/service/service.go",     // `serve --accounts`, which leads a key to its space
+	"internal/server/run.go",          // `serve`
+	"internal/server/server.go",       // `serve`
+	"internal/server/update.go",       // `serve`, the address by which a release asks for an update
 }
 
 // importsProcessDirs are the only directories of this module with files, tests aside,
@@ -89,7 +94,7 @@ var importsNetworkFiles = []string{
 // no part of the binary; and the one package of the binary that starts a process, which opens
 // the person's browser. `release` packs the
 // downloads: it starts the go tool and is no part of the binary either.
-var importsProcessDirs = []string{"corpus/run", "internal/home/run", "internal/bintest", "release"}
+var importsProcessDirs = []string{"corpus/run", "deploy/hosted/storage", "internal/home/run", "internal/bintest", "release"}
 
 // importsProcessShipped is the one of them that is part of the binary.
 const importsProcessShipped = "internal/home/run"

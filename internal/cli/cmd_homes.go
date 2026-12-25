@@ -175,6 +175,9 @@ func (h *homesRun) key(k rules.Kind) proofKey {
 		key.Project = h.cfg.Project
 	} else {
 		key.Agent = h.cfg.Meta.Actor
+		if homes.Each(k.Place) {
+			key.Project = h.cfg.Project // the same words, and another place in every project
+		}
 	}
 	return key
 }

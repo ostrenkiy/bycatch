@@ -219,11 +219,15 @@ func convCommands(t testing.TB, a *bintest.Actor) []string {
 	if len(names) == 0 {
 		t.Fatalf("the root help lists no command:\n%s", root)
 	}
-	// The one that is left off the full screen, because everybody tries it as a flag.
-	if slices.Contains(names, "version") {
-		t.Errorf("the root help lists version")
+	// Two are left off the full screen: everybody tries version as a flag, and hook is written
+	// into settings and typed by nobody.
+	unlisted := []string{"hook", "version"}
+	for _, name := range unlisted {
+		if slices.Contains(names, name) {
+			t.Errorf("the root help lists %s", name)
+		}
 	}
-	return append(names, "version")
+	return append(names, unlisted...)
 }
 
 // convHelpNames reports whether a help text names a flag, as a whole word.
@@ -316,7 +320,7 @@ func convDesignTable(t *testing.T) []convDesignRow {
 
 // convUnlisted are the commands that the root help leaves out, because its one screen is full. They
 // are held to the table like the others.
-var convUnlisted = []string{"homes", "lookback", "login", "logout", "move"}
+var convUnlisted = []string{"homes", "lookback", "night", "login", "logout", "move"}
 
 // TestConvCommandsAreTheDesignTable compares what the binary offers with what the design
 // promises. DESIGN section 7: "Syntax: `bycatch <command> [arguments] [flags]`, flags
@@ -897,6 +901,7 @@ type convRow struct {
 // of its own, because a server does not end by itself and a hook never fails.
 var convElsewhere = map[string]string{
 	"setup": "TestSetupOnACleanComputer",
+	"check": "TestCheckOnACleanComputer", // it looks at the computer, which the table does not set up
 	"serve": "TestConvServeSaysWhereItListens",
 	"hook":  "TestConvHookNeverFailsAndTakesJSON",
 	// The buffer it sorts is on the caller's machine and never behind a server, so its

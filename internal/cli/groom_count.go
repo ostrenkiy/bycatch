@@ -3,8 +3,10 @@ package cli
 import (
 	"encoding/json"
 	"fmt"
+	"runtime"
 	"slices"
 	"strings"
+	"unicode/utf16"
 
 	"github.com/ostrenkiy/bycatch/internal/api"
 	"github.com/ostrenkiy/bycatch/internal/brand"
@@ -46,7 +48,7 @@ func groomCount(c *Context) error {
 			if err != nil {
 				return err
 			}
-			c.Printf("%s\n", line)
+			c.Printf("%s\n", groomListLine(line, runtime.GOOS))
 			c.Printf("# left out: %s\n", readPlain(strings.Join(held.LeftOut, "; ")))
 		}
 		for _, place := range held.Unseen {
@@ -60,7 +62,7 @@ func groomCount(c *Context) error {
 			if err != nil {
 				return err
 			}
-			c.Printf("%s\n", line)
+			c.Printf("%s\n", groomListLine(line, runtime.GOOS))
 		}
 		return nil
 	}
@@ -95,13 +97,32 @@ func groomCount(c *Context) error {
 	return nil
 }
 
+// groomListLine is a line of JSON as --list prints it. Windows PowerShell 5.1 reads what a program
+// prints in the old code page of the console, so with > FILE an "ü" became two other characters and
+// the list no longer added up. There every such letter is written as \u00fc, which stays whole.
+// Elsewhere it stands as it is, because a list in Russian would be hard to read.
+func groomListLine(line []byte, goos string) string {
+	if goos != "windows" {
+		return string(line)
+	}
+	var b strings.Builder
+	for _, r := range string(line) {
+		if r < 0x80 {
+			b.WriteRune(r)
+			continue
+		}
+		for _, u := range utf16.Encode([]rune{r}) {
+			fmt.Fprintf(&b, "\\u%04x", u)
+		}
+	}
+	return b.String()
+}
+
 // groomList is what a file of results says: the items, the kinds it is about when it is not about
-// all of them, the changes that a person is asked about, and the text for the person where a
-// proposal is prepared.
+// all of them, and the changes that a person is asked about.
 type groomList struct {
 	results    []loop.Groomed
 	only       []string
-	proposal   string
 	changes    []loop.Change
 	undo, note string
 }
@@ -125,7 +146,7 @@ func groomOnly(c *Context) []string {
 // groomRead reads the file of results: a line of JSON for each item. Lines that start with # are
 // notes, as --list writes them. Other lines are one for each change, with its number, one with
 // `undo` and `note`, and one with what --applied kept of the answer. A line with nothing but
-// `proposal` is a text for the person in place of the changes.
+// `proposal` is passed over: up to v0.5 it was the text for the person, and such a list can still wait.
 //
 // Every line has to be one of these, and no error repeats what a line says. A session can run this
 // without asking, so a file that is something else, such as a key, must not end up in the inbox.
@@ -144,9 +165,6 @@ func groomRead(c *Context, name string) (out groomList, err error) {
 				Hint(`a change is {"change":1,"title":"...","why":"...","lost":"..."}; the last line is {"undo":"...","note":"..."}`)
 		}
 	}
-	if c.Has("prepared") && out.proposal == "" && len(out.results) > 0 {
-		return out, out.propose()
-	}
 	return out, nil
 }
 
@@ -157,6 +175,7 @@ func (g *groomList) take(line string) bool {
 		Proposal string   `json:"proposal"`
 		Only     []string `json:"only"`
 		Lost     string   `json:"lost"`
+		Proof    string   `json:"proof"`
 		Undo     string   `json:"undo"`
 		Note     string   `json:"note"`
 		Yes      string   `json:"yes"`
@@ -166,7 +185,7 @@ func (g *groomList) take(line string) bool {
 	}
 	item := l.Groomed
 	var others int
-	for _, has := range []bool{l.Proposal != "", l.Only != nil, l.Undo != "" || l.Note != "", l.Yes != "", l.Lost != "" || item != (loop.Groomed{})} {
+	for _, has := range []bool{l.Proposal != "", l.Only != nil, l.Undo != "" || l.Note != "", l.Yes != "", l.Lost != "" || l.Proof != "" || item != (loop.Groomed{})} {
 		if has {
 			others++
 		}
@@ -175,9 +194,7 @@ func (g *groomList) take(line string) bool {
 	case others != 1:
 		return false
 	case l.Proposal != "":
-		ok := g.proposal == ""
-		g.proposal = l.Proposal
-		return ok
+		return true
 	case l.Only != nil:
 		ok := g.only == nil && len(l.Only) > 0
 		g.only = l.Only
@@ -189,12 +206,12 @@ func (g *groomList) take(line string) bool {
 	case l.Yes != "":
 		return true
 	case item.Place == "":
-		c := loop.Change{No: item.Change, Title: item.Title, Why: item.Why, Lost: l.Lost}
+		c := loop.Change{No: item.Change, Title: item.Title, Why: item.Why, Lost: l.Lost, Proof: l.Proof}
 		g.changes = append(g.changes, c)
 		return c.No != 0 && item == loop.Groomed{Title: c.Title, Why: c.Why, Change: c.No}
 	default:
 		g.results = append(g.results, item)
-		return item.Title != "" && l.Lost == ""
+		return item.Title != "" && l.Lost == "" && l.Proof == ""
 	}
 }
 

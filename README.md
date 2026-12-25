@@ -1,10 +1,19 @@
-![Bycatch: a net sways in dark water and catches what sinks into it](brand/header.webp)
+![Bycatch. A net in dark water catches ten small things, and they turn orange. Three stay and join a list, the others fall through as empty outlines. The list gets long, and the net hangs heavy. After the words “Yes to all but 3” most of the list drops out, what matters goes home, and the net springs back](brand/header.webp)
 
 # Bycatch
 
-Your coding agent notices things it doesn't finish: a flaky test, a decision made along the way, an
-idea, a question for you. Then the session ends, and they are gone. **Bycatch catches them, makes the agent
-sort them, and sends each one to where your project already keeps such things.**
+**Your coding agent notices a lot. Bycatch keeps what matters, and your backlog clean.**
+
+While it works, your agent notices things it doesn't finish: a flaky test, a decision made along the way, an idea, a
+question for you. Some of it is worth keeping, and is gone when the session ends. The rest lands on a list, sometimes
+twice, until nobody reads the list.
+
+Bycatch catches these things, and has the agent sort them before anything is filed: is it on the list already, would
+anybody miss it? What matters goes to where your project keeps such things. A small detail becomes one line under a
+larger task. The rest is dropped, and can come back for 14 days.
+
+It helps with the list you already have, too: the agent goes through it and says what can go. Nothing there goes
+without your yes.
 
 It works with Claude Code and Codex, on macOS, Linux and Windows. It is an early version:
 the way it stores its inbox can still change. The [changelog](CHANGELOG.md) says when it does.
@@ -62,6 +71,28 @@ as an idea in a reply or on a page. That then waits in Bycatch for your yes or n
 You do not have to type any of this. You see the results where you look anyway: in your tracker, in your
 documents, or as a question in the chat.
 
+## Cleaning up
+
+A list grows with every note, and the old ones stay. Ask your agent, in your own words:
+
+> Clean up our task list.
+
+It reads the list, the code and your decisions, and sends you one message that fits on a phone. This is
+one for a made-up shop, shortened:
+
+> **Clean-up (only task): 40 before, 23 after, 2 moved to another list**
+> 1. **Close what the app and PayPal needed** (9 items): The shop dropped both in November.
+> 2. **Close what is built already** (3 items): The code does it, such as the CSV file.
+> 3. **Join tasks that are there twice** (3 items): Double refunds, umlauts in search, big pictures.
+> 4. **Move two ideas to the ideas list** (2 items): Nobody asked for them yet.
+
+You answer "yes to all but 3", or "show 1" to see what is in it. Only what got your yes happens, and "take back 2"
+undoes a change later. It works with any place your agent can read. Bycatch offers it by itself after 20 new entries,
+or has one prepared every week if you ask for that.
+
+`bycatch health` checks a task list for what usually goes wrong: old, vague, there twice, or with no word on when it is
+done.
+
 ## What it does not do
 
 - **It replaces none of your tools.** GitHub Issues, Linear, Jira, Notion or plain files stay the place
@@ -69,6 +100,7 @@ documents, or as a question in the chat.
 - **It has no account and no usage statistics, and it calls no model.** The inbox is a file on your
   computer. An item leaves it when it is sorted into a place you chose, and nothing else does, unless you
   set up [a server of your own](docs/shared-inbox.md) for several computers.
+- **It deletes nothing behind your back.** A clean-up is a proposal, and it waits for you.
 - **It keeps no trash.** An item needs a reason to be noted, and an owner to go home. A small detail
   becomes one line under a larger item. What was dropped can be brought back for 14 days.
 

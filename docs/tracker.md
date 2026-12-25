@@ -360,7 +360,7 @@ other stays silent.
   bycatch init --only project
   ```
 
-  The plugin is for repositories on the loop: it carries the loop's skill and all three hooks.
+  The plugin is for repositories on the loop: it carries the loop's skill and all four hooks.
   `bycatch init --only project` in a new repository writes the rules file as well.
   In a repository without one the plugin's hooks do what the tracker's do, but its skill speaks
   of `bycatch sort`, which is refused there. It brings no allow rules, so each `bycatch` command asks
@@ -420,7 +420,7 @@ From `bycatch --help`. Every command takes `--help` and `--json`.
 | `query` | read-only SQL over the documented views |
 | `export` | a full JSON dump of the backlog |
 | `serve` | the same operations over HTTP, for sandboxes and small teams |
-| `hook` | harness hooks: session-start, stop, session-end (JSON on stdin) |
+| `hook` | harness hooks: session-start, file, stop, session-end (JSON input) |
 | `version` | print the version of this binary and of the store schema |
 
 Exit codes: 0 ok, 1 failure, 2 usage, 3 not found, 4 likely duplicates found and nothing
@@ -727,7 +727,8 @@ covered. In serve mode there is no such check; the token is the gate.
 that `BYCATCH_SERVER` points at such a server. A task that goes to GitHub or to another tracker is put there by your
 agent, with its own tools and your permission.
 
-**One program is started, and only by you.** Signing in to a server opens your browser. Nothing else in Bycatch starts a
+**Two commands start a program.** Signing in to a server opens your browser, and `bycatch check` asks the installed Bycatch for its
+version. Nothing else in Bycatch starts a
 process, and a test checks it. The rules file is committed and may come from a repository you do not control: it is
 read strictly, and a path in it cannot leave the repository.
 

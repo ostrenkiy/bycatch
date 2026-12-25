@@ -325,7 +325,7 @@ func initSorted(lists ...[]string) []string {
 // initEveryday are the commands DESIGN section 9 lets run without a prompt: "Commands:
 // `prime`, `add`, `claim`, `show`, `note`, `update`, `done`, `reopen`, `cancel`, `ask`,
 // `answer`, `ready`, `groom`, `homes`, `query`."
-var initEveryday = []string{"prime", "add", "claim", "show", "note", "update", "done", "reopen", "cancel", "ask", "answer", "ready", "groom", "homes", "query"}
+var initEveryday = []string{"prime", "add", "claim", "show", "note", "update", "done", "reopen", "cancel", "ask", "answer", "ready", "groom", "homes", "query", "check"}
 
 // initHook is one command hook of a settings file.
 type initHook struct {
@@ -938,7 +938,7 @@ func TestInitNamesTheBacklog(t *testing.T) {
 // prompt on every call, and they are as narrow as that purpose:
 //
 //   - Commands: `prime`, `add`, `claim`, `show`, `note`, `update`, `done`, `reopen`,
-//     `cancel`, `ask`, `answer`, `ready`, `groom`, `homes`, `query`. Not `init` (rewrites project
+//     `cancel`, `ask`, `answer`, `ready`, `groom`, `homes`, `query`, `check`. Not `init` (rewrites project
 //     configuration), `serve` (opens a port), `digest` (`--push` sends data off the
 //     machine) or `export`: those are a person's actions and keep prompting.
 //   - Files: only `<data dir>/<project>`, never the data directory as a whole, so a

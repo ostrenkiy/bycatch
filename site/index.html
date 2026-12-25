@@ -1,8 +1,8 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><title>Bycatch: your agent noticed more than it fixed</title>
-<meta name="description" content="Bycatch keeps what your coding agent noticed while it was busy with something else, and gets each thing to where your project already keeps such things.">
+<meta name="description" content="Your coding agent notices a lot. Bycatch keeps what matters, and your backlog clean.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta property="og:title" content="Your agent noticed more than it fixed"><meta property="og:description" content="Bycatch catches it, and gets it to where your project keeps such things."><meta property="og:type" content="website"><meta property="og:url" content="https://bycatch.ai/"><meta property="og:image" content="https://bycatch.ai/link-preview.png"><meta name="twitter:card" content="summary_large_image">
+<meta property="og:title" content="Your agent noticed more than it fixed"><meta property="og:description" content="Bycatch keeps what matters, and your backlog clean."><meta property="og:type" content="website"><meta property="og:url" content="https://bycatch.ai/"><meta property="og:image" content="https://bycatch.ai/link-preview.png"><meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#0b3b3c"><link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="preload" href="fonts/schibsted-grotesk.woff2" as="font" type="font/woff2" crossorigin>
 <style>
@@ -30,13 +30,13 @@ nav{position:relative;padding:26px 0;width:100%;display:flex;gap:28px;align-item
 .say{position:relative;margin-top:auto;padding:0 0 clamp(28px,4vh,52px);pointer-events:none}.under{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px 64px;align-items:end}.under p{margin:0}.under .cmd{margin:0 0 10px;background:#ffffff14}.say p{font-size:clamp(18px,1.6vw,22px);max-width:33em}.say .cmd{pointer-events:auto}
 .cmd{display:flex;align-items:center;gap:8px;background:var(--deep);border-radius:10px;padding:8px 8px 8px 20px;margin:14px 0 14px;width:fit-content;max-width:100%;color:var(--foam)}.cmd code{font-size:16px;overflow-wrap:anywhere;flex:1}.cmd button{min-height:44px;font-size:15px;padding:0 14px;border-width:0;background:#ffffff14}.cmd button:hover{background:var(--mist)}
 .small{font-size:16px!important;color:var(--mist)}
-#chat{background:var(--bg);color:var(--ink)}#chat>p{color:var(--soft)}
+#chat,#clean{background:var(--bg);color:var(--ink)}#chat>p,#clean>p{color:var(--soft)}#clean{padding-top:0}@media(min-width:901px){#clean .desk{grid-template-columns:minmax(0,1fr) minmax(0,1.25fr)}#clean .pit canvas{position:sticky;top:0;height:min(100%,100svh)}}#clean .talk ul ul{margin:6px 0 0}
 .desk{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);margin-top:44px;border-radius:14px;overflow:clip;background:light-dark(#fff,#062627)}
 .pit{position:relative;background:var(--sea);min-height:300px}.pit canvas{position:absolute;inset:0;width:100%;height:100%}
 .talk{padding:clamp(20px,3vw,40px);display:flex;flex-direction:column;gap:18px;font-size:17px;min-height:640px}.talk p{margin:0 0 10px}.talk ul,.talk ol{margin:0 0 12px;padding-left:1.3em}.talk li{margin:0 0 8px}.talk code{font-size:.9em;overflow-wrap:anywhere}
 .me{align-self:flex-end;background:light-dark(#e3ece8,#12504f);border-radius:16px 16px 4px 16px;padding:10px 18px;max-width:85%}.me p,.it>:last-child{margin:0}.it b.m{color:light-dark(#d9480f,var(--buoy))}.it b.k{color:light-dark(var(--weed),var(--kelp))}
 .reply{display:flex;flex-wrap:wrap;gap:10px;margin-top:auto;padding-top:6px;align-items:center}.reply span{flex-basis:100%;font-size:16px;color:var(--soft)}
-#chat button.full{background:light-dark(#0b3b3c,#eaf3ef);color:light-dark(#eaf3ef,#0b3b3c);border-color:transparent}
+#chat button.full,#clean button.full{background:light-dark(#0b3b3c,#eaf3ef);color:light-dark(#eaf3ef,#0b3b3c);border-color:transparent}
 #homes{background:var(--sea)}.rows{margin-top:48px;border-top:2px solid #ffffff24}.row{display:grid;grid-template-columns:minmax(0,1fr) minmax(60px,1.1fr) minmax(0,1.25fr);align-items:center;gap:24px;padding:22px 0;border-bottom:2px solid #ffffff24;font-size:clamp(23px,2.9vw,38px);line-height:1.12;letter-spacing:-.02em;font-weight:800}.row small{display:block;font-size:16px;line-height:1.4;letter-spacing:0;font-weight:400;color:var(--mist);margin-top:6px}
 .cord{height:4px;background:var(--foam);position:relative;border-radius:2px}.cord::after{content:'';position:absolute;width:24px;height:24px;background:var(--c,var(--kelp));transform:rotate(45deg);top:-10px;left:var(--at,82%)}.row:hover .cord::after{left:var(--to,92%)}.cord::after{transition:left .5s cubic-bezier(.3,1.4,.5,1)}
 #guide{background:var(--bg);color:var(--ink)}#guide p{color:var(--soft)}.steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(28px,4vw,56px);margin-top:44px}.steps h3{font-size:26px;line-height:1.15;letter-spacing:-.02em;margin:0 0 10px}.steps .cmd{width:100%}.two{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,8fr);gap:clamp(32px,5vw,80px);align-items:center}
@@ -49,21 +49,36 @@ footer{padding-block:28px;background:var(--deep);font-size:15px;color:var(--mist
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.cord::after{transition:none}}
 </style></head><body>
 
-<section id="hero"><canvas id="sea" role="img" aria-label="A net in deep water. Small things sink into it, turn orange where they are caught, and the cords bend under them."></canvas>
-<nav><a class="logo" href="#hero"><svg viewBox="0 0 64 64" aria-hidden="true"><path d="M32 16 48 32 32 48 16 32Z" fill="#ff6b35"/><path d="M0 48 48 0M16 64 64 16M16 0 64 48M0 16 48 64" stroke="#eaf3ef" stroke-width="6"/></svg>bycatch</a><a href="#chat">In the chat</a><a href="#homes">Where things go</a><a href="#guide">Install</a></nav>
-<div class="say"><h1>Your agent noticed more than it fixed</h1><div class="under"><p>Bycatch keeps what your coding agent noticed while it was busy with something else, and gets each thing to where your project already keeps such things.</p>
+<section id="hero"><canvas id="sea" role="img" aria-label="A net in deep water. Small things sink into it, turn orange where they are caught, and the cords bend under them. Some then go home, and some fall through as empty outlines."></canvas>
+<nav><a class="logo" href="#hero"><svg viewBox="0 0 64 64" aria-hidden="true"><path d="M32 16 48 32 32 48 16 32Z" fill="#ff6b35"/><path d="M0 48 48 0M16 64 64 16M16 0 64 48M0 16 48 64" stroke="#eaf3ef" stroke-width="6"/></svg>bycatch</a><a href="#chat">In the chat</a><a href="#clean">Clean-up</a><a href="#homes">Where things go</a><a href="#guide">Install</a></nav>
+<div class="say"><h1>Your agent noticed more than it fixed</h1><div class="under"><p>Your coding agent notices a lot. Bycatch keeps what matters, and your backlog clean. It has the catch sorted before anything is filed, and nothing leaves your list without your yes.</p>
 <div><div class="cmd"><code>brew install ostrenkiy/tap/bycatch</code><button data-copy>Copy</button></div><p class="small">For Claude Code and Codex. Free, on macOS, Linux and Windows.</p></div></div><p class="small" style="margin:18px 0 0">Pull the net with your pointer, or click to drop something in.</p></div></section>
 
 <section id="chat"><h2>You answer in the chat, in your own words</h2><p>Your agent fixes what you asked for. What else it noticed is in the net, and it asks you about it once. Send the answer and watch the net.</p>
 <div class="desk"><div class="talk" id="talk" aria-live="polite"><div class="me"><p>Login crashes when somebody types a name that does not exist. Fix it.</p></div><div class="it">
 <p>I fixed the login crash in <code>login.py</code>. A name that doesn’t exist now returns <code>None</code>, so the shop prints “Wrong name or password.”, the same as for a wrong password. I checked this by calling <code>login</code> with an unknown name. The change isn’t committed.</p>
 <p>While reading the code I found three other problems. I didn’t change them.</p>
-<p><b>◈ 3 wait for you</b></p>
+<p><b><svg viewBox="0 0 20 20" width=".95em" height=".95em" role="img" aria-label="◈" style="vertical-align:-.1em"><path d="M10 1.5 18.5 10 10 18.5 1.5 10Z" fill="none" stroke="currentColor" stroke-width="2"/><path d="M10 6 14 10 10 14 6 10Z" fill="currentColor"/></svg> 3 wait for you</b></p>
 <ol>
 <li><b><code>pay()</code> marks an order done even when the card is declined.</b> The customer is thanked and an unpaid order could ship. A “yes” files a task to leave the order unpaid and tell the customer.</li>
 <li><b><code>export_users</code> writes passwords into the newsletter CSV.</b> Every customer’s password goes to the newsletter tool. A “yes” files a task to take passwords out of the export.</li>
 <li><b>An unknown item name crashes ordering.</b> A typo in the items list ends the program with a <code>KeyError</code>. A “yes” files a task to show a message instead.</li></ol>
 <p>Say yes or no to each. I’d take the first two soonest, and I can fix any of them now if you like.</p></div></div><div class="pit"><canvas id="pit" aria-hidden="true"></canvas></div></div><p class="small" style="margin-top:16px;color:var(--soft)">Word for word from a session of Claude Code on 25 December 2026, without what it said while it worked. The shop is made up for it.</p></section>
+
+<section id="clean"><h2>It helps you clear out the list, too</h2><p>What it caught joins the tasks you have. Some of them are done, doubled or wanted by nobody. Ask for a clean-up, and only what gets your yes happens.</p>
+<div class="desk"><div class="pit"><canvas id="list" aria-hidden="true"></canvas></div><div class="talk" id="tidy" aria-live="polite"><div class="me"><p>Our task list is a mess. Can you clean it up? Only the tasks.</p></div><div class="it">
+<p><b>Clean-up (only task): 40 before, 20 after, 4 moved to another list</b></p>
+<ol>
+<li><b>Close the app and PayPal tasks</b> (9 items): You gave up the app on 4 November and switched PayPal off on 20 November. Closes: Translate the app into French; Show the PayPal logo in the f…; Publish the app in the Swiss…; PayPal refunds take the wrong…; App: crash on Android 9 at st…; PayPal button is too small on…; App: push message when the or…; App: sign in with a fingerpri…; App: dark mode. Lost: the wishes for the app.</li>
+<li><b>Close what is already built</b> (4 items): The code does it: prices in cents, the cart limit, the escaped name, the CSV file.</li>
+<li><b>Join three pairs that mean the same</b> (3 items): Double refunds, umlauts in search and heavy pictures each stand there twice. Details move along.</li>
+<li><b>Move two wishes to the ideas</b> (2 items): Nobody has asked for the tea quiz or the tea pots yet.</li>
+<li><b>Move the one warehouse to the decisions</b> (1 item): It was decided on 3 December, so there is nothing left to do.</li>
+<li><b>Make “no tracking on the login page” a rule</b> (1 item): Mira asked for it. It always holds, so it goes to AGENTS.md, which every session reads.</li>
+<li><b>Give “Check mail” a clear title</b> (1 item): It is about discount codes that still work after they expired.</li></ol>
+<p>Urgent: refunds can pay twice; the invoice year goes wrong in January. The login limit stays: I saw no code that records failures. What is “the thing with the footer”?</p>
+<p>Nothing else should get lost. To take a change back: git has the old list; I do not commit anything.</p>
+<p>Answer in your own words, such as “yes to all but 3” or “show 3”, which lists its items. Without a yes nothing changes.</p></div></div></div><p class="small" style="margin-top:16px;color:var(--soft)">Word for word from a session of Claude Code on 25 December 2026, with a made-up tea shop and the version of Bycatch that comes next.</p></section>
 
 <section id="homes"><h2>It replaces none of your tools</h2><p>Bycatch is only the net in front of them, and it has to be emptied. You choose once where each kind of thing goes. Until then, it waits.</p>
 <div class="rows">
@@ -98,6 +113,9 @@ const stages=[];const stage=(cv,build,paint,tick)=>{const g=cv.getContext('2d');
 const tag=(g,n,o,a)=>{if(a<=0)return;const [x,y]=n.middle(o.at);g.save();g.globalAlpha=a;g.font="600 15px 'JetBrains Mono',monospace";const w=g.measureText(o.text).width+26,X=Math.max(10,Math.min(n.w-w-10,x-w/2)),Y=y+n.d*1.22;g.fillStyle='#062627';g.beginPath();g.roundRect(X,Y,w,36,7);g.fill();g.fillStyle='#eaf3ef';g.fillText(o.text,X+13,Y+23);g.restore()};
 
 const notes=['a failed payment is never tried again','prices are in cents, and why','a test that fails once a week','an idea: let people export','the installer hides a full disk','may the export hold e-mails?','a comment that is no longer true'];
+// Nobody would miss these. They fall through the net, the others go to where they belong.
+const trash=['maybe rename this file one day','the same test, noted twice','a typo that is fixed already'];trash.forEach((t,i)=>notes.splice(i*3+2,0,t));
+const leave=(n,o)=>trash.includes(o.text)?n.release(o,[n.middle(o.at)[0]+14,text.offsetTop+60],0):n.release(o,[n.w*1.08,-60]);
 let turn=0,wait=1.2,mouse=null;const text=document.querySelector('.say');
 const spots=(W,H)=>(W>900?[[.3,.32],[.55,.2],[.8,.38],[.43,.62],[.67,.64],[.13,.58],[.92,.66]]:[[.28,.36],[.7,.32],[.48,.62],[.84,.62]]).map(([a,b])=>[a*W,b*text.offsetTop]);
 const hero=stage($('sea'),(W,H)=>{const n=new Net(W,H,W>900?Math.max(52,Math.min(84,W/18)):46,{swell:1.1});n.back=new Net(W,H,n.d*.62,{cord:.09,swell:1.6});for(let i=0;i<90;i++)n.back.step(1/60);
@@ -109,26 +127,31 @@ const hero=stage($('sea'),(W,H)=>{const n=new Net(W,H,W>900?Math.max(52,Math.min
   if(over)tag(g,n,over,1);else if(newest&&newest.age<4.6)tag(g,n,newest,Math.min(1,(newest.age-.25)*4,(4.6-newest.age)*3))},
 (n,dt,W,H)=>{n.back.step(dt);wait-=dt;if(wait<0){wait=3.6;
   const free=n.spots.filter(s=>![...n.catches,...n.loose].some(o=>o.at===s));
-  if(n.catches.length>=n.spots.length-1){const old=[...n.catches].sort((a,b)=>b.age-a.age)[0];n.release(old,[W*1.08,-60]);wait=1.5}
+  if(n.catches.length>=n.spots.length-1){const old=[...n.catches].sort((a,b)=>b.age-a.age)[0];leave(n,old);wait=1.5}
   else if(free.length){const s=free[turn%free.length],[x,y]=n.middle(s);n.drop(s,{text:notes[turn++%notes.length]},[x-H*.12,-40],210)}}});
 const sea=$('sea'),spot=e=>{const r=sea.getBoundingClientRect();return{x:e.clientX-r.left,y:e.clientY-r.top}};let was=null;
 $('hero').addEventListener('pointermove',e=>{const p=spot(e),n=hero.net;if(!n)return;const q=was||p;n.pull={x:p.x,y:p.y,vx:Math.max(-60,Math.min(60,p.x-q.x))*18,vy:Math.max(-60,Math.min(60,p.y-q.y))*18};was=mouse=p;hero.stop&&clearTimeout(hero.stop);hero.stop=setTimeout(()=>{n.pull=null},60);if(calm.matches)hero.wake()});
 $('hero').addEventListener('pointerleave',()=>{was=mouse=null;if(hero.net)hero.net.pull=null});
-$('hero').addEventListener('pointerdown',e=>{if(e.target.closest('a,button')||calm.matches)return;const p=spot(e),n=hero.net;if(!n||p.y>text.offsetTop-40)return;const at=n.mesh(p.x,p.y),same=o=>o.at&&o.at[0]===at[0]&&o.at[1]===at[1],there=n.catches.find(same);if(there)n.release(there,[W0()*1.08,-60]);else if(!n.loose.some(same)){const[x,y]=n.middle(at);n.drop(at,{text:notes[turn++%notes.length]},[x-40,y-n.d*4],520);wait=2.4}});
-const W0=()=>hero.net.w;
+$('hero').addEventListener('pointerdown',e=>{if(e.target.closest('a,button')||calm.matches)return;const p=spot(e),n=hero.net;if(!n||p.y>text.offsetTop-40)return;const at=n.mesh(p.x,p.y),same=o=>o.at&&o.at[0]===at[0]&&o.at[1]===at[1],there=n.catches.find(o=>{const[x,y]=n.middle(o.at);return Math.hypot(x-p.x,y-p.y)<n.d*.8});if(there)leave(n,there);else if(!n.loose.some(same)){const[x,y]=n.middle(at);n.drop(at,{text:notes[turn++%notes.length]},[x-40,y-n.d*4],520);wait=2.4}});
 // The page pulls the nets along as it moves.
 let y0=scrollY;addEventListener('scroll',()=>{const d=Math.max(-50,Math.min(50,scrollY-y0));y0=scrollY;if(!calm.matches)for(const s of stages){const n=s.net;if(n&&s.seen)for(let i=0;i<n.vy.length;i++)n.vy[i]-=d*1.1}},{passive:true});
 
-// The conversation. Every note is a catch in the net beside it.
-const talk=$('talk'),scene={done:[],net:[{id:'B-1',at:[.28,.24],asks:1},{id:'B-2',at:[.72,.4],asks:1},{id:'B-3',at:[.36,.62],asks:1}],
-  answers:[{say:'yes to 1 and 2, drop 3',do:{'B-1':'home','B-2':'home','B-3':'drop'},then:`<p>I filed tasks 1 and 2 and dropped 3, so nothing else is waiting for you.</p><ul><li><b>Declined cards marked done:</b> <code>docs/tasks/2026-12-25-pay-marks-an-order-done-even-when-the-card-is-declined.md</code></li><li><b>Passwords in the newsletter CSV:</b> <code>docs/tasks/2026-12-25-export-users-writes-passwords-into-the-newsletter-csv.md</code></li></ul><p>Both problems are still in the code, since your “yes” only filed them. The task files and the login fix in <code>login.py</code> aren’t committed yet. I can commit them or start on either task if you like.</p>`}]};
-const start=[...talk.children];let gone;
-const add=(cls,html)=>{const d=el('div',cls);d.innerHTML=html;talk.append(d);return d};
-const pit=stage($('pit'),(W,H)=>{const n=new Net(W,H,Math.max(34,Math.min(54,W/8)),{swell:1,cord:.12});for(const o of scene.net){o.c=null;if(!gone||!gone.has(o.id))o.c=n.hold(n.mesh(o.at[0]*W,o.at[1]*H),{asks:o.asks?1:0})}return n},(g,n)=>n.draw(g));
-const leave=(id,way)=>{const o=scene.net.find(z=>z.id===id),n=pit.net;gone.add(id);if(!o.c||!n)return;if(calm.matches){n.catches=n.catches.filter(z=>z!==o.c);return}const[x]=n.middle(o.c.at);o.c.asks=0;n.release(o.c,way==='drop'?[x+20,n.h+120]:[n.w+90,-90],way==='drop'?0:1)};
-const ask=()=>{const r=add('reply','<span>Ana’s answer</span>');scene.answers.forEach((a,i)=>{const b=el('button',i?'':'full','“'+a.say+'”');b.onclick=()=>{r.remove();add('me','<p></p>').firstChild.textContent=a.say;setTimeout(()=>{for(const[id,way]of Object.entries(a.do))leave(id,way);pit.settle();add('it',a.then);const m=add('reply',''),c=el('button','','Start again');c.onclick=begin;m.append(c)},calm.matches?0:650)};r.append(b)})};
-const begin=()=>{talk.replaceChildren();gone=new Set(scene.done);if(pit.net){pit.net.catches=[];pit.net.loose=[];for(const o of scene.net)if(!gone.has(o.id))o.c=pit.net.hold(pit.net.mesh(o.at[0]*pit.net.w,o.at[1]*pit.net.h),{asks:o.asks?1:0});pit.settle()}talk.append(...start);ask()};
-begin();
+// A conversation with a net beside it. What is asked about in the chat is a mesh in the net.
+// So many meshes, evenly over the part of the net that is seen, a little higher than the middle because the net gives.
+const spread=(n,W,H,many)=>{const all=[];for(let r=2;r<n.rows-2;r++)for(let c=2;c<n.cols-2;c++)if(!n.knot(c,r)){const[x,y]=[(c-2)*n.d,(r-2)*n.d];if(x>n.d*.9&&x<W-n.d*.9&&y>n.d*.5&&y<H-n.d*2.2)all.push([c,r])}return Array.from({length:many},(_,i)=>all[Math.floor((i+.5)*all.length/many)])};
+const conversation=(talk,cv,{who,answers,meshes})=>{const start=[...talk.children];let left=new Set,held=new Map;
+  const fill=(n,W,H)=>{held=new Map;for(const o of meshes)if(!left.has(o))held.set(o,n.hold(o.at?n.mesh(o.at[0]*W,o.at[1]*H):spread(n,W,H,meshes.length)[meshes.indexOf(o)],{asks:o.asks?1:0,listed:o.listed?1:0,weight:o.listed?.45:1}))};
+  const pit=stage(cv,(W,H)=>{const n=new Net(W,H,meshes.length>9?Math.sqrt(W*H/180):Math.max(34,Math.min(54,W/8)),{swell:1,cord:.12});fill(n,W,H);return n},(g,n)=>n.draw(g));
+  const add=(cls,html)=>{const d=el('div',cls);d.innerHTML=html;talk.append(d);return d};
+  const leave=(o,way)=>{const c=held.get(o),n=pit.net;if(way==='stays'){if(c)c.asks=0;return}left.add(o);if(!c||!n)return;if(calm.matches){n.catches=n.catches.filter(z=>z!==c);return}const[x]=n.middle(c.at);c.asks=0;n.release(c,way==='drop'?[x+20,n.h+120]:[n.w+90,-90],way==='drop'?0:1)};
+  const ask=()=>{const r=add('reply','<span>'+who+'</span>');answers.forEach((a,i)=>{const b=el('button',i?'':'full','“'+a.say+'”');b.onclick=()=>{r.remove();add('me','<p></p>').firstChild.textContent=a.say;setTimeout(()=>{let k=0;for(const o of meshes){const way=a.way(o);if(way)calm.matches||!o.listed?leave(o,way):setTimeout(leave,k++*110,o,way)}pit.settle();add('it',a.then);const m=add('reply',''),c=el('button','','Start again');c.onclick=begin;m.append(c)},calm.matches?0:650)};r.append(b)})};
+  const begin=()=>{talk.replaceChildren(...start);left=new Set;const n=pit.net;if(n){n.catches=[];n.loose=[];fill(n,n.w,n.h);pit.settle()}ask()};
+  begin()};
+conversation($('talk'),$('pit'),{who:'Ana’s answer',meshes:[{at:[.28,.24],asks:1,way:'home'},{at:[.72,.4],asks:1,way:'home'},{at:[.36,.62],asks:1,way:'drop'}],
+  answers:[{say:'yes to 1 and 2, drop 3',way:o=>o.way,then:`<p>I filed tasks 1 and 2 and dropped 3, so nothing else is waiting for you.</p><ul><li><b>Declined cards marked done:</b> <code>docs/tasks/2026-12-25-pay-marks-an-order-done-even-when-the-card-is-declined.md</code></li><li><b>Passwords in the newsletter CSV:</b> <code>docs/tasks/2026-12-25-export-users-writes-passwords-into-the-newsletter-csv.md</code></li></ul><p>Both problems are still in the code, since your “yes” only filed them. The task files and the login fix in <code>login.py</code> aren’t committed yet. I can commit them or start on either task if you like.</p>`}]});
+// The list of 40 tasks: 13 are closed, 4 move to another list, 3 were asked about and stay.
+const forty=Array.from({length:40},(_,i)=>{const k=i*7%40;return k<20?{listed:1,asks:1,way:k<13?'drop':k<17?'home':'stays'}:{listed:1}});
+conversation($('tidy'),$('list'),{who:'Mira’s answer',meshes:forty,answers:[{say:'yes to all but 3',way:o=>o.way,then:`<p>The clean-up is done: <code>docs/tasks.md</code> had 40 tasks and now has 23. I closed 13 and moved 4 elsewhere. The three pairs from number 3 are still there as separate tasks.</p><ul><li><b>Closed:</b> 9 tasks for the app and PayPal, and 4 that the code already does.</li><li><b>Moved:</b><ul><li>The tea quiz and the tea pots are in <code>docs/ideas.md</code>.</li><li>The one warehouse is in <code>docs/decisions.md</code>.</li><li>“No tracking scripts on the login page” is a rule in <code>AGENTS.md</code>.</li></ul></li><li><b>Renamed:</b> “Check mail” is now “Discount codes still work after they expired”.</li></ul><p>Nothing is committed; <code>git diff</code> shows the changes. To undo one, say for example “take back 1”.</p><p><b>Still open</b></p><ul><li><b>Urgent:</b> “Refunding an order twice pays twice” is still true in <code>src/refund.py</code>. “Invoice shows the wrong year in January” is due in a week; I found no invoice code here to check.</li><li><b>Question for you or Jonas:</b> what is “Fix the thing with the footer” about? The task doesn’t say, so I left it as it was.</li></ul>`}]});
 
 stage($('empty'),(W,H)=>new Net(W,H,Math.max(40,Math.min(76,W/21)),{swell:2.2}),(g,n,W,H)=>{n.draw(g);g.globalCompositeOperation='destination-out';const m=g.createLinearGradient(0,0,0,H*.7);m.addColorStop(0,'#000');m.addColorStop(1,'transparent');g.fillStyle=m;g.fillRect(0,0,W,H);g.globalCompositeOperation='source-over'});
 }</script></body></html>

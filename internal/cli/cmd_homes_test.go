@@ -125,7 +125,7 @@ func TestHomesSuggest(t *testing.T) {
 	var tried, untried string
 	for _, h := range homes.All() {
 		if h.Adapter == nil && h.Connectors != nil && h.Offer.Ends == homes.EndsByWork {
-			if h.Tried && tried == "" {
+			if h.Tried && h.Former == nil && tried == "" {
 				tried = h.Name
 			} else if !h.Tried && untried == "" {
 				untried = h.Name
@@ -153,5 +153,26 @@ func TestTheCodeOfATestIsForgotten(t *testing.T) {
 	p.ask(asked{Key: proofKey{Spot: "a"}, Code: "ABC234", At: at})
 	if p.asked("Test note ABC234, please ignore", at.Add(time.Hour)) == nil || p.asked("Test note ABC2345", at) != nil || p.asked("Test note ABC234", at.Add(25*time.Hour)) != nil {
 		t.Error("the code counts when it should not, or the other way round")
+	}
+}
+
+// The same words can mean another place in every project, and then a test in one says nothing about
+// another. A place that is the same everywhere is tested once.
+func TestATestCountsForItsPlace(t *testing.T) {
+	key := func(name, place string) proofKey {
+		h := &homesRun{cfg: &project.Config{Project: name}}
+		return h.key(rules.Kind{Place: place})
+	}
+	own := 0
+	for _, h := range homes.All() {
+		if h.Former != nil {
+			own++
+			if key("one", h.Place) == key("two", h.Place) {
+				t.Errorf("a test of %q in one project counts for another", h.Place)
+			}
+		}
+	}
+	if own == 0 || key("one", homes.Example) != key("two", homes.Example) {
+		t.Errorf("%d places of a project's own; %q is tested in every project", own, homes.Example)
 	}
 }
