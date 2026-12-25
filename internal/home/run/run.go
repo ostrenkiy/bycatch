@@ -99,12 +99,20 @@ func codexProgram() (string, error) {
 	if err == nil {
 		return path, nil
 	}
-	for _, path := range codexInApp() {
-		if info, err := os.Stat(path); err == nil && info.Mode().IsRegular() {
-			return path, nil
-		}
+	if path := firstFile(codexInApp()); path != "" {
+		return path, nil
 	}
 	return "", err
+}
+
+// firstFile is the first of these paths where a file is, or nothing.
+func firstFile(paths []string) string {
+	for _, path := range paths {
+		if info, err := os.Stat(path); err == nil && info.Mode().IsRegular() {
+			return path
+		}
+	}
+	return ""
 }
 
 // Browse opens a page in the person's browser, with what the system has for that. It reports
