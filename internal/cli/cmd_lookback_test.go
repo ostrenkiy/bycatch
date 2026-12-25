@@ -20,6 +20,13 @@ func lookbackCLI(t *testing.T, small int) *testCLI {
 	t.Helper()
 	x := newTestCLI(t)
 	x.Env["USERPROFILE"] = x.Env["HOME"]
+	// A project is named by the real path of its folder. The one for temporary files can be spelled
+	// another way: through a link, or on Windows as C:\Users\SOMEBO~1.
+	real, err := filepath.EvalSymlinks(x.Dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	x.Dir = real
 	lookbackSession(t, x, "shop", "s-shop", 3*24*time.Hour, "Fix the export", strings.Repeat("The export drops the last row, we could fix that later. ", 900))
 	lookbackSession(t, x, "shop", testSession, time.Hour, "Look back at my old sessions")
 	for i := range small {
