@@ -81,6 +81,9 @@ func (l *Loop) Under(ctx context.Context, id int64, under string, date time.Time
 	if !it.Open() {
 		return gone(it, buffer.Placed)
 	}
+	if err := readable(it); err != nil {
+		return Result{}, err
+	}
 	if err := l.guard(it, guardLeaves); err != nil {
 		return Result{}, err
 	}
@@ -199,6 +202,9 @@ func (l *Loop) PlacedDetail(ctx context.Context, id int64, where string) (Result
 	}
 	if !it.Open() {
 		return gonePlaced(it, where)
+	}
+	if err := readable(it); err != nil {
+		return Result{}, err
 	}
 	if err := l.guard(it, guardLeaves); err != nil {
 		return Result{}, err

@@ -208,6 +208,7 @@ func task() home.Item {
 	return home.Item{
 		Kind: "task", Title: "Fix the flaky login test", Why: "It fails about one run in ten.\nSeen on CI since Monday.",
 		Owner: "ana", Date: hometest.Day, DoneWhen: "50 runs pass", NeedsDoneWhen: true,
+		Noticed: "Noticed 2026-12-21 on branch `fix/login` (1a2b3c4), in `a/form.go:4`",
 	}
 }
 
@@ -253,7 +254,7 @@ func TestTheIssue(t *testing.T) {
 	if got.title != "-race flag breaks the build" || got.label != "triage" {
 		t.Errorf("the issue: %+v", got)
 	}
-	want := "It fails about one run in ten.\nSeen on CI since Monday.\n\n**Done when**\n\n50 runs pass\n\nOwner: ana · sorted 2026-12-22 · kind: task\n"
+	want := "It fails about one run in ten.\nSeen on CI since Monday.\n\n**Done when**\n\n50 runs pass\n\nOwner: ana · sorted 2026-12-22 · kind: task\n\nNoticed 2026-12-21 on branch `fix/login` (1a2b3c4), in `a/form.go:4`\n"
 	if got.body != want {
 		t.Errorf("the body:\n%q\nwant\n%q", got.body, want)
 	}
