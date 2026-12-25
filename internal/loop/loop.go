@@ -316,6 +316,9 @@ func left(it buffer.Item) string {
 		}
 		return "it was dropped on " + when
 	default:
+		if proof := Proof(it); proof != "" {
+			when += ", solved: " + proof
+		}
 		return "it was done on " + when
 	}
 }
