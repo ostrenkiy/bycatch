@@ -30,6 +30,9 @@ changes for an inbox on one computer.
   said that there was no such file.
 - Where your agent makes the entries itself, it now reads beforehand that recording one needs an owner, and for
   tasks how to tell that it is done. That saves it a second attempt.
+- An inbox server that you update by hand no longer keeps its test copy running afterwards. If you did that with
+  v0.4.0, moving the server to the new name could stop half way; the
+  [guide](docs/shared-inbox.md#a-server-that-still-runs-tq) now ends that process first and says how to go back.
 
 ## v0.5.0 (2026-12-25)
 
