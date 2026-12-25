@@ -89,42 +89,13 @@ func runLogin(c *Context) error {
 	if err != nil {
 		return err
 	}
-	was, wasErr := project.ReadLogin(dataDir) // one that cannot be read is replaced
+	was, wasErr := project.ReadLogin(dataDir)
 	if address == "" {
 		return loginState(c, was, wasErr)
 	}
-	if !project.OwnDataDir(dataDir) {
-		// Before anybody is asked for a yes that cannot be kept.
-		return api.Errorf(api.CodeRefused, "the data directory lies inside a repository, where a key must not be kept").
-			Hint("set %s to an absolute path outside every repository", project.EnvDataDir)
-	}
-	if name == "" {
-		name = strings.TrimSuffix(c.app.host().Name, ".local")
-	}
-	if name == "" {
-		name = "computer"
-	}
-	if !strings.Contains(address, "://") {
-		scheme := "https://"
-		if u, err := url.Parse("http://" + address); err == nil && project.LoopbackHost(u.Hostname()) {
-			scheme = "http://" // a server on this computer has no https of its own
-		}
-		address = scheme + address
-	}
-	l, err := client.Connect(c.Context(), address, cut60(name), func(page string) { loginShow(c, page) })
+	l, left, err := loginConnect(c, dataDir, address, name)
 	if err != nil {
 		return err
-	}
-	if err := project.WriteLogin(dataDir, *l); err != nil {
-		// A key that nobody has is taken back, or it stays in the person's list.
-		client.Disconnect(c.Context(), l)
-		return err
-	}
-	left := ""
-	if was != nil {
-		if err := client.Disconnect(c.Context(), was); err != nil {
-			left = was.Name
-		}
 	}
 	if c.JSON {
 		res := resultOf(l)
@@ -146,6 +117,45 @@ func runLogin(c *Context) error {
 	return setupAskWaiting(c)
 }
 
+// loginConnect asks for the yes in the browser and keeps the connection in place of the one before.
+// left names a key that the server could not take back.
+func loginConnect(c *Context, dataDir, address, name string) (l *project.Login, left string, err error) {
+	was, _ := project.ReadLogin(dataDir) // one that cannot be read is replaced
+	if !project.OwnDataDir(dataDir) {
+		// Before anybody is asked for a yes that cannot be kept.
+		return nil, "", api.Errorf(api.CodeRefused, "the data directory lies inside a repository, where a key must not be kept").
+			Hint("set %s to an absolute path outside every repository", project.EnvDataDir)
+	}
+	if name == "" {
+		name = strings.TrimSuffix(c.app.host().Name, ".local")
+	}
+	if name == "" {
+		name = "computer"
+	}
+	if !strings.Contains(address, "://") {
+		scheme := "https://"
+		if u, err := url.Parse("http://" + address); err == nil && project.LoopbackHost(u.Hostname()) {
+			scheme = "http://" // a server on this computer has no https of its own
+		}
+		address = scheme + address
+	}
+	l, err = client.Connect(c.Context(), address, cut60(name), func(page string) { loginShow(c, page) })
+	if err != nil {
+		return nil, "", err
+	}
+	if err := project.WriteLogin(dataDir, *l); err != nil {
+		// A key that nobody has is taken back, or it stays in the person's list.
+		client.Disconnect(c.Context(), l)
+		return nil, "", err
+	}
+	if was != nil {
+		if err := client.Disconnect(c.Context(), was); err != nil {
+			left = was.Name
+		}
+	}
+	return l, left, nil
+}
+
 // cut60 holds a name to what the server takes.
 func cut60(s string) string {
 	if r := []rune(s); len(r) > 60 {
@@ -157,7 +167,7 @@ func cut60(s string) string {
 // loginShow goes to stderr, where it is seen at once and with --json as well.
 func loginShow(c *Context, page string) {
 	opened := false
-	if !c.Bool("no-browser") && c.Env.Get("SSH_CONNECTION") == "" {
+	if !(c.Cmd.Name == "login" && c.Bool("no-browser")) && c.Env.Get("SSH_CONNECTION") == "" {
 		browse := c.app.Browse
 		if browse == nil {
 			browse = run.Browse

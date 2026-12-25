@@ -36,6 +36,7 @@ func init() {
 			f.Bool("no-allow", false, "")
 			f.Bool("here", false, "")
 			f.Bool("apart", false, "")
+			f.String("login", "", "")
 			f.Bool("projects", false, "")
 			f.StringArray("let-in", nil, "")
 			f.StringArray("trust", nil, "")
@@ -47,7 +48,7 @@ func init() {
 }
 
 const setupHelp = `usage: {cmd} setup [--tasks HOME] [--decisions HOME] [--home KIND=HOME]...
-       [--ask-first KINDS] [--only claude|codex] [--no-allow]
+       [--ask-first KINDS] [--only claude|codex] [--no-allow] [--login ADDRESS]
        {cmd} setup --here [--apart] [the same choices]
        {cmd} setup --projects, or --let-in PATH..., or --trust ADDRESS...
 
@@ -59,14 +60,14 @@ of Claude Code and Codex. A repository with a {file} keeps what it uses.
   --home KIND=HOME  {homes}
   --ask-first KINDS you say yes before these are filed: task,idea; all; none
   --only WHAT       claude or codex alone; --no-allow: no permission entries
+  --login ADDRESS   sign in there as well: one inbox for all your computers
   --here            the repository you are in: let it use its inbox, or give it
                     homes of its own; --apart: a second copy gets its own inbox
   --projects        one yes for all repositories here that wait for it
   --trust ADDRESS   for a new machine in a cloud: what is cloned from there may
                     use its inbox. HOST/ann/site=PROJECT, or HOST/ann/* for all
-  --remove          take it out, with the program if the installer put it there
-                    (or --keep-program). Your notes stay. Also for one: --here
-                    --remove, --trust ADDRESS --remove
+  --remove          with --here or --trust: that one. Alone: all but your notes,
+                    the installed program too, unless --keep-program is there
 `
 
 func runSetup(c *Context) error {
@@ -82,7 +83,7 @@ func runSetup(c *Context) error {
 	}
 	here, remove, trust := c.Bool("here"), c.Bool("remove"), c.Has("trust")
 	list, letIn := c.Bool("projects"), c.Has("let-in")
-	others := []string{"home", "tasks", "decisions", "ask-first", "only", "no-allow", "here", "apart", "trust", "remove", "keep-program"}
+	others := []string{"login", "home", "tasks", "decisions", "ask-first", "only", "no-allow", "here", "apart", "trust", "remove", "keep-program"}
 	not := func(why string, names ...string) error {
 		for _, name := range names {
 			if c.Has(name) {
@@ -97,14 +98,14 @@ func runSetup(c *Context) error {
 	case letIn:
 		err = not("with --let-in", others...)
 	case trust:
-		err = not("with --trust", "here", "home", "tasks", "decisions", "ask-first", "only", "no-allow", "apart", "keep-program")
+		err = not("with --trust", "login", "here", "home", "tasks", "decisions", "ask-first", "only", "no-allow", "apart", "keep-program")
 	case remove:
-		err = not("with --remove", "home", "tasks", "decisions", "ask-first", "only", "no-allow", "apart")
+		err = not("with --remove", "login", "home", "tasks", "decisions", "ask-first", "only", "no-allow", "apart")
 		if err == nil && here {
 			err = not("with --here", "keep-program")
 		}
 	case here:
-		err = not("with --here", "only", "no-allow", "keep-program")
+		err = not("with --here", "login", "only", "no-allow", "keep-program")
 	default:
 		err = not("without --here", "apart")
 		if err == nil {
@@ -198,7 +199,7 @@ type setupResult struct {
 	Undecided []string       `json:"undecided,omitempty"`
 	Next      []string       `json:"next,omitempty"`
 	Program   string         `json:"program,omitempty"` // with --remove: what became of the program
-	Account   string         `json:"account,omitempty"` // with --remove: what became of the connection to an account
+	Account   string         `json:"account,omitempty"` // the connection to an account, and with --remove what became of it
 }
 
 func setupComputer(c *Context, choices []rules.Choice) error {
@@ -219,12 +220,27 @@ func setupComputer(c *Context, choices []rules.Choice) error {
 	if err := setupKinds(r, choices); err != nil {
 		return err
 	}
+	account := strings.TrimSpace(c.Str("login"))
+	if c.Has("login") {
+		if account == "" {
+			return usagef("--login takes the address of the page where you see your account")
+		}
+		if _, set := c.Env[project.EnvServer]; set {
+			return api.Errorf(api.CodeConflict, "%s is set here and comes before an account", project.EnvServer).
+				Hint("take it out of your settings, then run it again")
+		}
+	}
 	if len(choices) == 0 && !c.Has("ask-first") && !c.JSON && setupPerson(c) {
 		if choices, err = setupQuestion(c, place, r); err != nil {
 			return err
 		}
 		if place.AskFirst, err = setupAskFirst(c, r, choices); err != nil {
 			return err
+		}
+		if account == "" {
+			if account, err = setupAskAccount(c, place); err != nil {
+				return err
+			}
 		}
 	}
 	place.Homes, place.NoAllow, place.Below = choices, c.Bool("no-allow"), len(project.Trusted(place.DataDir)) > 0
@@ -241,6 +257,11 @@ func setupComputer(c *Context, choices []rules.Choice) error {
 	if err := project.MarkComputer(place.DataDir); err != nil {
 		return setupDataFailure(place.DataDir, err)
 	}
+	// After the files, so that the setup is whole whatever comes of the sign-in.
+	var accountErr error
+	if account != "" {
+		res.Account, accountErr = setupAccount(c, place, account)
+	}
 	if r, err = setupRules(place.DataDir); err != nil {
 		return err
 	}
@@ -253,9 +274,15 @@ func setupComputer(c *Context, choices []rules.Choice) error {
 	}
 	res.Next = setupNext(c, place, res, choices, onPath, dir)
 	if c.JSON {
+		if accountErr != nil {
+			return accountErr
+		}
 		return c.PrintJSON(res)
 	}
 	c.Printf("%s", setupText(place, res))
+	if accountErr != nil {
+		return accountErr
+	}
 	return setupAskWaiting(c)
 }
 
@@ -560,6 +587,9 @@ func setupText(place setup.Computer, res setupResult) string {
 	}
 	for _, a := range res.Skipped() {
 		b.WriteString("\nNot written: " + flat(a.Path) + "\n" + readIndent(a.Note, "  "))
+	}
+	if res.Account != "" {
+		b.WriteString("\n" + res.Account + "\n")
 	}
 	b.WriteString("\nNext\n")
 	for i, step := range res.Next {
