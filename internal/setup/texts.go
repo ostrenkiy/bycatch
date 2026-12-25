@@ -36,6 +36,8 @@ type textData struct {
 	Example   string // an answer that names a tool in words
 	Details   string // what becomes of a small detail, by the rules file
 	Changes   string // which changes name an item, by the rules file
+	InstallAt string // where the install scripts of a release lie
+	Codex     bool   // in the plugin of Codex, which brings no program
 	Behind    bool   // a comment on a change names what it left behind
 	Computer  bool   // for every repository on a computer, and not for one
 	Ask       bool   // a person is asked before items of some kind go home
@@ -53,6 +55,9 @@ type textData struct {
 	Hooks []hookData // hooks written as TOML
 }
 
+// InstallAt is where the install scripts of the last release lie: the public repository of the downloads.
+const InstallAt = "https://raw.githubusercontent.com/ostrenkiy/homebrew-tap/main"
+
 func baseData() textData {
 	return textData{
 		Name:      brand.Name,
@@ -61,6 +66,7 @@ func baseData() textData {
 		Tagline:   brand.Tagline,
 		Skill:     brand.SkillName(),
 		RulesFile: brand.RulesFile(),
+		InstallAt: InstallAt,
 		Details:   rules.DetailsQuiet,
 		Changes:   rules.ChangesItem,
 		Begin:     brand.MarkerBegin(),

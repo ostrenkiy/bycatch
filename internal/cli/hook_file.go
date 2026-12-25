@@ -54,8 +54,7 @@ func hookFileRun(ctx context.Context, c *Context, harness string, in hookInput) 
 	if cfg == nil || cfg.DataDir == "" {
 		return
 	}
-	shown := loop.Shown{Dir: filepath.Join(cfg.DataDir, ".shown")}
-	who := harness + " " + session
+	shown, who := hookFileShown(cfg, harness, session)
 	if shown.Had(who) {
 		return
 	}
@@ -114,6 +113,22 @@ func hookFileRun(ctx context.Context, c *Context, harness string, in hookInput) 
 		}
 		return
 	}
+}
+
+// hookFileShown is where it is kept which session was shown which note, and the name of a session there.
+func hookFileShown(cfg *project.Config, harness, session string) (shown loop.Shown, who string) {
+	return loop.Shown{Dir: filepath.Join(cfg.DataDir, ".shown")}, harness + " " + session
+}
+
+// hookFileAsks reports whether a reply names the note that this hook has shown the session. It then
+// ends with the question about that note, as it was asked to.
+func hookFileAsks(cfg *project.Config, harness, session, reply string) bool {
+	if cfg.DataDir == "" {
+		return false
+	}
+	shown, who := hookFileShown(cfg, harness, session)
+	ref, of := shown.Note(who)
+	return ref != "" && of == cfg.Project && hasWord(strings.ToLower(reply), strings.ToLower(ref))
 }
 
 // hookFileText is what the session reads: the note, whose words these are, and what may come of it.

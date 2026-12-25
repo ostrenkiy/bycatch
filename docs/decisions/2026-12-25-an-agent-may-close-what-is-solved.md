@@ -32,5 +32,8 @@ The first version only told the agent to say it. Four of the six sessions ended 
 earlier message of theirs had the names was not kept. So it was not taken in, and
 the end of the turn checks it since. With that check two of the six still ended with a message that says "listed by title above" and names none.
 That was true: the message before it had named all six with their proof, and the question what was only told made the agent write once more. So all 36 were named in the turn, and 24 in its last message.
-So the second version did not hold the limit either, and whether it is taken in is the owner's to decide. A proof has to name something to look at because of another test: by text alone 3 of 50 public tasks would
+So the second version did not hold the limit either. The owner knew that and took it in the same day: every closed note was named, and
+`bycatch sort ID --undo` brings one back for 14 days. The limit stays as it was fixed.
+
+A proof has to name something to look at because of another test: by text alone 3 of 50 public tasks would
 have been closed that were solved only later, each time because of a comment.

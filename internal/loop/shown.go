@@ -34,6 +34,39 @@ func (s Shown) Had(session string) bool {
 	return !os.IsNotExist(err)
 }
 
+// Note is the note that a session was shown, by its short name and its project, or nothing.
+func (s Shown) Note(session string) (ref, project string) {
+	text, err := os.ReadFile(s.file(session))
+	if err != nil {
+		return "", ""
+	}
+	var when string
+	fmt.Sscan(string(text), &when, &ref, &project)
+	return ref, project
+}
+
+// putOff is what a session's file says when its look back waits for the end of a later turn.
+const putOff = "look back later\n"
+
+// PutOff notes that a session's look back waits, and reports whether it may: once in a session.
+func (s Shown) PutOff(session string) bool {
+	if s.Waits(session) {
+		return false
+	}
+	f, err := os.OpenFile(s.file(session), os.O_WRONLY|os.O_APPEND, 0)
+	if err != nil {
+		return false
+	}
+	_, err = f.WriteString(putOff)
+	return f.Close() == nil && err == nil
+}
+
+// Waits reports whether a session's look back was put off.
+func (s Shown) Waits(session string) bool {
+	text, err := os.ReadFile(s.file(session))
+	return err == nil && strings.HasSuffix(string(text), putOff)
+}
+
 // Resting are the notes of a project that were shown to some session a short while ago. Old files
 // are deleted on the way.
 func (s Shown) Resting(project string, now time.Time) map[string]bool {

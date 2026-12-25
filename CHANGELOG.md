@@ -16,6 +16,11 @@ When 20 or more notes sleep, your agent tells you once in a while that you can s
 an address. It names each one to you, "what waits for me?" lists what was closed this way in the last seven days, and `bycatch sort ID --undo` brings one back.
 Questions still need your answer.
 
+- **Bycatch is a plugin for Codex too.** `codex plugin marketplace add ostrenkiy/homebrew-tap`, then `codex plugin add
+  bycatch@bycatch`. It has the skill and the hooks, and your agent offers to fetch the program if it is not there. Codex
+  asks you to trust the hooks first, and says what each one does. The [guide](https://github.com/ostrenkiy/homebrew-tap/blob/main/GETTING-STARTED.md#the-plugin-for-codex) has the steps.
+- When an agent ends its reply with a question about an older note, nothing comes after it that would hide the question.
+
 ## v0.6.0 (2026-12-25)
 
 **Please update. It is recommended for safety, above all if you use an inbox on a server.**

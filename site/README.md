@@ -1,6 +1,17 @@
 # The website
 
-One page for bycatch.ai. **It is not online yet:** that needs the owner's yes (#141).
+One page for bycatch.ai (#141). The workflow [site](../.github/workflows/site.yml) puts this folder on GitHub Pages when it changes on main.
+
+**To put it online the first time**, the owner of the repository does this once:
+
+1. Settings, Pages: choose "GitHub Actions" as the source, and type the domain under "Custom domain". The domain comes here before the
+   records below exist, so that nobody else can take it on GitHub meanwhile.
+2. At the domain provider: four A records for `@` with 185.199.108.153, 185.199.109.153, 185.199.110.153 and 185.199.111.153, in place of
+   the provider's own parking record, and a CNAME `www` to `ostrenkiy.github.io`. Other records stay as they are.
+3. Actions, site, "Run workflow" on main.
+4. Settings, Pages: tick "Enforce HTTPS" once GitHub offers it.
+
+Until step 1 is done, a change on main starts the workflow but skips its work.
 
 To look at it, open `index.html` in a browser, or serve this folder: `python3 -m http.server --directory site`.
 
