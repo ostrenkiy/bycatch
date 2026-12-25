@@ -46,6 +46,11 @@ The server holds the items and nothing else. It sends nothing to GitHub or any o
 no access to your code. What a session reads from it was written by others: Bycatch marks it as text, and
 an agent can still be misled by what it reads.
 
+**Open the code of strangers without the key.** That is a repository you don't know, or the branch of a pull
+request from somebody you don't know. Its files can talk to your agent, and an agent that has the key can read
+your notes and write into them. So use another cloud environment for it, one without `BYCATCH_SERVER` and without
+the key, or a user of its own on a computer. Where you can, give that session no right to push either.
+
 ## 1. A machine and a name
 
 A small virtual machine is enough: Bycatch and the proxy use less than 200 MB of memory. On DigitalOcean
