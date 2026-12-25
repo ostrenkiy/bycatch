@@ -108,7 +108,7 @@ func hookToldDue(c *Context, cfg *project.Config, r *rules.Rules, session string
 		(record == before || !toldThroughTool(in.Transcript, before, toldLongEnough)) {
 		return false
 	}
-	return asked.Add(session, record, c.Now())
+	return !onlyReadHere(in.Transcript) && asked.Add(session, record, c.Now())
 }
 
 // hookToldSettled notes that a session looked back by itself, as if it had been asked now.
@@ -140,9 +140,7 @@ func toldText() string {
 		brand.Cmd("sort", "--ask", "ID", "--kind", "KIND", "--owner", "NAME") + " (task: also --done-when TEXT). That files nothing: the item waits until the person says yes or no.\n" +
 		"If they told you to change nothing or to write nothing down, note nothing. Say in one line of your reply what you would note, so that they can ask for it.\n" +
 		"Begin REASON with your honest advice. \"Keep: \" if you would spend the time on it in their place. \"Leave out: \" if you said it for completeness, if it is a matter of taste, if nobody has the problem yet, " +
-		"or if another item makes it needless. If everything says keep, the advice is worth nothing.\n" +
-		"Your next reply is the last thing the person reads. If you noted something, one sentence with the outcome, then only what you prepared, as below. " +
-		"If not, only the outcome or the answer they asked for, in a sentence or two. Do not mention this look back, or that there was nothing to note.\n"
+		"or if another item makes it needless. If everything says keep, the advice is worth nothing.\n"
 }
 
 // adviceFact is an agent's advice on a prepared item, as lists show it.

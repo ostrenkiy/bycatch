@@ -133,7 +133,7 @@ func TestAnAnswerOnAnotherMachineReachesTheSession(t *testing.T) {
 		t.Errorf("the line that the person sees too: %q", line)
 	}
 	ask := cloud.Run("prime", "--mine").OK().Stdout
-	for _, says := range []string{id, "ana answered: \"Until April, then delete it\"", "go by it"} {
+	for _, says := range []string{id, "ana answered: \"Until April, then delete it\"", "ask before you change a file"} {
 		if !strings.Contains(ask, says) {
 			t.Errorf("the next turn does not say %q:\n%s", says, ask)
 		}

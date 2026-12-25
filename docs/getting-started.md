@@ -50,6 +50,8 @@ project needs nothing. What you noted in one project is not shown in another.
 
 - **To change the answer,** run `bycatch setup` again, or say it at once: `bycatch setup --tasks "Linear, team Web"
   --decisions files`.
+- **To choose with your agent,** say "Choose the homes with me". It suggests a place for each kind of note, you answer in
+  your own words, and a test note shows whether each place works. It is deleted again.
 - **Tasks and ideas wait for your yes** before they leave the computer. `bycatch setup --ask-first none` ends that.
 - **With Homebrew or Scoop:** see [below](#with-homebrew-or-scoop). The rest is the same.
 
@@ -112,8 +114,9 @@ Say "clean up our task list". Your agent reads it and sends one message: how man
 at most seven numbered changes with the reason and what gets lost. Answer as you like: "yes to all but 3", "show 2",
 "yes, but keep the one about French". Nothing changes before your yes, and "take back 1" undoes a change later.
 
-Bycatch offers this by itself after 20 new entries. "Clean up this project every week" has the message prepared for
-you; `bycatch groom --help` says how.
+Bycatch offers this by itself after 20 new entries. If your list is long from the start, a session offers it right away. For
+a list in GitHub, Linear or another tool your agent counts the open tasks itself, once, and speaks up from 20. "Clean up this
+project every week" has the message prepared for you; `bycatch groom --help` says how.
 
 ## If Bycatch made your GitHub issues until now
 
@@ -200,7 +203,8 @@ Ask your agent: "Is Bycatch working?" It runs `bycatch check`, and so can you, i
 first line is the answer. Below it stand the program, Claude Code and Codex, the inbox and each place your
 items go to, with one next step wherever something is wrong. It changes nothing. It also names what only you or your
 agent can see, such as GitHub or Linear, or whether you trusted the hooks in Codex. `bycatch check --report` prints
-a short text for a bug report, without names, paths, addresses or notes.
+a short text for a bug report, without names, paths, addresses or notes. The command came after v0.5.1: an older version
+answers "unknown command", and an update helps.
 
 - **`bycatch` is not found.** Open a new terminal. If that does not help, look at what the installation said
   in its last lines.

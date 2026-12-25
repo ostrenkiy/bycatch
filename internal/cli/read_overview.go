@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/ostrenkiy/bycatch/internal/brand"
+	"github.com/ostrenkiy/bycatch/internal/buffer"
 	"github.com/ostrenkiy/bycatch/internal/home"
 	"github.com/ostrenkiy/bycatch/internal/loop"
 	"github.com/ostrenkiy/bycatch/internal/project"
@@ -45,7 +46,9 @@ type overview struct {
 
 	LaterFrom time.Time `json:"later_from,omitzero"` // the first of these days
 
-	Unsorted int `json:"unsorted"`
+	Drafts []loop.Entry `json:"drafts"` // of the night shift: to look at, or not done and why
+
+	Unsorted int `json:"unsorted"` // the drafts are not in it
 	Unsent   int `json:"unsent,omitempty"`
 
 	Read    []string `json:"read"`               // the places, in words
@@ -89,7 +92,13 @@ func runOverview(c *Context) error {
 	}
 	o := overview{At: c.Now().UTC(), Proposed: state.Proposed, Questions: state.Waiting, Ready: []home.Entry{},
 		Decide: []home.Told{}, Due: []home.Told{}, Next: []home.Told{}, Active: []home.Told{}, Open: []home.Told{},
-		Unsorted: len(state.Unsorted), Unsent: state.Unsent, Read: []string{overviewInbox(cfg)}}
+		Drafts: []loop.Entry{}, Unsorted: len(state.Unsorted), Unsent: state.Unsent, Read: []string{overviewInbox(cfg)}}
+	for _, e := range state.Unsorted {
+		if e.Shift == buffer.NightDraft || e.Shift == buffer.NightFailed {
+			o.Drafts = append(o.Drafts, e)
+			o.Unsorted--
+		}
+	}
 	if c.Has("from") {
 		o.Read = append(o.Read, "the list that was brought")
 	} else {
@@ -238,6 +247,9 @@ func overviewText(o overview, limit int) string {
 	for _, e := range o.Questions {
 		rows = append(rows, []string{"answer", e.Ref, title(e.Title)})
 		whys = append(whys, e.Why)
+	}
+	for _, e := range o.Drafts {
+		rows = append(rows, []string{"night shift", e.Ref, facts(title(e.Title), nightFact(e))})
 	}
 	for _, e := range o.Ready {
 		rows = append(rows, []string{"merge", "", overviewLine(e)})

@@ -160,7 +160,7 @@ On Windows the hooks need Git Bash.
 there for everybody who has Bycatch, before the settings of each computer. Together with the setup of a
 computer nothing happens twice.
 
-**If you want no prompt for each sort**, add `"Bash(bycatch sort *)"` to `permissions.allow` in your own settings. The
+**If you want no prompt when a note is sent home**, add `"Bash(bycatch sort *)"` to `permissions.allow` in your own settings. The
 setup leaves that to you, because a sort can put an item where others read it, such as on GitHub.
 
 `bycatch setup --remove` takes Bycatch out of your settings, and the program too if the line above installed it. Your
