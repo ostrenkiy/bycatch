@@ -26,7 +26,7 @@ another talk.
   person is assigned to it.
 - A pull request that is no draft counts as ready for a person's yes.
 - The label for "a person has to decide" is a setting, `waits_label`, because labels belong to a repository. This
-  repository does not have the line yet: an older tq refuses the file, as with `ask_first`.
+  repository has the line since issue 101. An older tq refuses the file, as with `ask_first`.
 - The command is `tq prime --overview` and not one of its own. The root help is full, `prime` is what sessions
   may already run without a prompt, and this only reads. For the same reason it takes a list from stdin only.
 - Five lines in a part, 20 open tasks to suggest from, and five days until a task in progress is named are

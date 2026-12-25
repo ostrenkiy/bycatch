@@ -41,9 +41,9 @@ The kind decides the home, by `.tq.rules.toml`, so choose by what the item is fo
 - decision: a choice that was made, with its reason. idea: nobody committed to it yet.
 - fact: what the code does not say. In files, `tq sort ID --send --to DOC` names the doc.
 - question: only a person can settle it. It waits in the buffer; put it to them. Only
-  their word takes it out: `tq sort ID --answer TEXT --owner NAME`. The session that
-  noted it can correct its kind until the end of a turn lists it, for ten minutes at
-  most: `tq sort ID --kind KIND`.
+  their word takes it out: `tq sort ID --answer TEXT --owner NAME`.
+- With `ask_first`, a send only prepares the item. Put it to the person by number and
+  title, and pass their word on: `tq sort ID ID --yes --by NAME`, or `--no`.
 - rule: for every session. procedure: a recurring job. plan: the shape of one change.
 
 A problem, a lesson or a report is not a kind: `tq` says what it becomes.
