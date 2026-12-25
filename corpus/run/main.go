@@ -34,6 +34,7 @@ import (
 	"github.com/ostrenkiy/bycatch/internal/health"
 	"github.com/ostrenkiy/bycatch/internal/health/backlogmd"
 	"github.com/ostrenkiy/bycatch/internal/health/beads"
+	"github.com/ostrenkiy/bycatch/internal/rank"
 )
 
 // repo is one line of the list.
@@ -261,7 +262,7 @@ func check(ctx context.Context, store, dir string, emb *embed.Ranker) (commit st
 	if err != nil {
 		return stamp, nil, err
 	}
-	opt := health.Options{Now: at}
+	opt := health.Options{Now: at, Ranker: rank.Default()}
 	if emb != nil {
 		emb.Reset()
 		opt.Ranker = emb
@@ -370,7 +371,7 @@ type aggregateDoc struct {
 	// Candidates is how many pairs the ranker proposed in all, strong or not.
 	Candidates       int `json:"candidates"`
 	StrongCandidates int `json:"strong_candidates"`
-	// Reported is how many of the strong pairs the check reports as likely duplicates.
+	// Reported is how many of the strong pairs a check would name (health.Candidate.Reported).
 	Reported int                     `json:"reported_pairs"`
 	ByStore  map[string]aggregateDoc `json:"by_store,omitempty"`
 }

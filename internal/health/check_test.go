@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/ostrenkiy/bycatch/internal/rank"
 )
 
 var testNow = time.Date(2026, 12, 14, 9, 30, 0, 0, time.UTC)
@@ -30,6 +32,22 @@ func check(t *testing.T, items ...Item) *Report {
 		t.Fatal(err)
 	}
 	return rep
+}
+
+// ranked is check with the pairs of the ranker, which corpus/ measures, and the ones it would name.
+func ranked(t *testing.T, items ...Item) (*Report, []string) {
+	t.Helper()
+	rep, err := Check(context.Background(), &Backlog{Items: items}, Options{Now: testNow, Ranker: rank.Default()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var named []string
+	for _, c := range rep.Candidates {
+		if c.Reported() {
+			named = append(named, c.A+"~"+c.B)
+		}
+	}
+	return rep, named
 }
 
 func kind(rep *Report, k string) KindResult {
@@ -160,19 +178,59 @@ func TestUntouchedAndStalled(t *testing.T) {
 		mk("a-5", Active, 90, 14),  // in progress, exactly fourteen days
 		mk("a-6", Active, 400, 60), // in progress and long forgotten
 		mk("a-7", Done, 400, 300),  // closed: not a finding
-		mk("a-8", Open, 100, -1),   // older than a-2: listed before it
+		mk("a-8", Open, 364, -1),   // one day short of a year
+		mk("a-9", Open, 365, -1),   // exactly a year
+		mk("a-10", Open, 1095, -1), // three years: listed first
 	)
-	if got, want := ids(rep, KindUntouched), []string{"a-8", "a-2"}; !reflect.DeepEqual(got, want) {
+	if got, want := ids(rep, KindUntouched), []string{"a-10~a-9"}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("untouched: got %v, want %v", got, want)
+	}
+	if k := kind(rep, KindUntouched); k.Findings != 1 || k.Affected != 2 {
+		t.Fatalf("one finding for two items: %+v", k)
+	}
+	steps := map[string]int{}
+	for _, s := range rep.Ages.Steps {
+		steps[s.Step] = s.Items
+	}
+	if want := map[string]int{"under a month": 2, "a month to a year": 2, "one to three years": 1, "over three years": 1}; !reflect.DeepEqual(steps, want) {
+		t.Fatalf("steps: %v, want %v", steps, want)
+	}
+	var oldest []string
+	for _, o := range rep.Ages.Oldest {
+		oldest = append(oldest, o.ID)
+	}
+	if want := []string{"a-10", "a-9", "a-8", "a-2"}; !reflect.DeepEqual(oldest, want) {
+		t.Fatalf("to begin with: %v, want %v, and none from the last month", oldest, want)
 	}
 	if got, want := ids(rep, KindStalled), []string{"a-6", "a-5"}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("stalled: got %v, want %v", got, want)
 	}
 }
 
+// Issue 269: in lists of public projects 95% of the tasks were unchanged for 30 days, and each was a
+// finding. However many are old, one finding names a few to begin with.
+func TestAListOfOldTasksIsNotListed(t *testing.T) {
+	var items []Item
+	for i := range 300 {
+		it := good(fmt.Sprintf("a-%d", i+1), fmt.Sprintf("Chore %d", i+1))
+		it.Created = ago(20 + 7*i)
+		items = append(items, it)
+	}
+	rep := check(t, items...)
+	if got, want := ids(rep, KindUntouched), []string{"a-300~a-299~a-298~a-297~a-296"}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
+	if k := kind(rep, KindUntouched); k.Affected != 250 {
+		t.Fatalf("the score counts all of them: %+v", k)
+	}
+	if want := "250 unchanged for over a year, 146 of them for over three"; rep.Findings[0].Reason != want {
+		t.Fatalf("reason %q, want %q", rep.Findings[0].Reason, want)
+	}
+}
+
 func TestAgesCountCalendarDaysNotHours(t *testing.T) {
 	it := good("a-1", "Export job writes an empty file")
-	it.Created = time.Date(2026, 11, 14, 23, 59, 0, 0, time.UTC) // thirty days back by the calendar
+	it.Created = time.Date(2025, 12, 14, 23, 59, 0, 0, time.UTC) // a year back by the calendar
 	for _, hour := range []int{0, 12, 23} {
 		now := time.Date(2026, 12, 14, hour, 0, 0, 0, time.UTC)
 		rep, err := Check(context.Background(), &Backlog{Items: []Item{it}}, Options{Now: now})
@@ -196,8 +254,8 @@ func TestNoDatesMeansNotChecked(t *testing.T) {
 	if len(rep.Notes) != 1 {
 		t.Fatalf("notes: %v", rep.Notes)
 	}
-	// Half the open items lack criteria: all 20 points of 75 that could be checked.
-	if want := 73; rep.Score != want {
+	// Half the open items lack criteria: all 25 points of 70 that could be checked.
+	if want := 64; rep.Score != want {
 		t.Fatalf("score %d, want %d", rep.Score, want)
 	}
 }
@@ -293,14 +351,14 @@ func TestLikelyDuplicates(t *testing.T) {
 	child.Parent = "task-43"
 	items = append(items, a, b, closed, parent, child)
 
-	rep := check(t, items...)
-	if got, want := ids(rep, KindDuplicates), []string{"task-40~task-41"}; !reflect.DeepEqual(got, want) {
+	rep, got := ranked(t, items...)
+	if want := []string{"task-40~task-41"}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("likely duplicates: got %v, want %v (candidates %+v)", got, want, rep.Candidates)
 	}
-	k := kind(rep, KindDuplicates)
-	if k.Affected != 2 {
-		t.Fatalf("a pair touches two items: %+v", k)
+	if rep = check(t, items...); rep.Candidates != nil || kind(rep, KindSameTitle).Affected != 2 {
+		t.Fatalf("a check of its own asks no ranker, and one title twice touches two items: %+v", rep)
 	}
+	rep, _ = ranked(t, items...)
 	for _, c := range rep.Candidates {
 		if c.A == "task-42" || c.B == "task-42" {
 			t.Fatalf("a closed item is a candidate: %+v", c)
@@ -338,8 +396,8 @@ func TestASeriesIsNotAPairOfDuplicates(t *testing.T) {
 	for i := range 4 {
 		items = append(items, good(fmt.Sprintf("task-%d", 50+i), "Clean formatter debt in the billing module"))
 	}
-	rep := check(t, items...)
-	if got, want := ids(rep, KindDuplicates), []string{"task-40~task-41"}; !reflect.DeepEqual(got, want) {
+	rep, got := ranked(t, items...)
+	if want := []string{"task-40~task-41"}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("likely duplicates: got %v, want %v", got, want)
 	}
 	series := 0
@@ -400,9 +458,9 @@ func TestScoreIsARateNotACount(t *testing.T) {
 	if small.Score != large.Score {
 		t.Fatalf("a quarter without criteria scores %d in 20 items and %d in 400", small.Score, large.Score)
 	}
-	// A quarter of the items, half of the rate that costs all 20 points: 10 lost.
-	if small.Score != 90 {
-		t.Fatalf("score %d, want 90", small.Score)
+	// A quarter of the items, half of the rate that costs all 25 points: 12.5 lost, and the half rounds up.
+	if small.Score != 88 {
+		t.Fatalf("score %d, want 88", small.Score)
 	}
 }
 
@@ -441,7 +499,7 @@ func TestTopShowsWhatCostsMostAndMoreThanOneKind(t *testing.T) {
 		it := good(fmt.Sprintf("task-%d", i+1), fmt.Sprintf("%s item %d", []string{"Rotate", "Paginate", "Cache"}[i%3], i))
 		it.Criteria = nil // every item: the kind that costs most here
 		if i < 2 {
-			it.Created = ago(100 + i)
+			it.Status, it.Created = Active, ago(100+i)
 		}
 		items = append(items, it)
 	}
@@ -453,12 +511,12 @@ func TestTopShowsWhatCostsMostAndMoreThanOneKind(t *testing.T) {
 	for _, f := range rep.Top {
 		kinds = append(kinds, f.Kind)
 	}
-	want := []string{KindNoCriteria, KindUntouched, KindNoCriteria, KindUntouched, KindNoCriteria}
+	want := []string{KindNoCriteria, KindStalled, KindNoCriteria, KindStalled, KindNoCriteria}
 	if !reflect.DeepEqual(kinds, want) {
 		t.Fatalf("top kinds %v, want %v", kinds, want)
 	}
 	if rep.Top[1].IDs[0] != "task-2" {
-		t.Fatalf("the longest untouched comes first: %v", rep.Top[1])
+		t.Fatalf("the longest stalled comes first: %v", rep.Top[1])
 	}
 }
 
@@ -523,8 +581,8 @@ func TestOneTitleTwiceIsAPairInsideASeries(t *testing.T) {
 	items = append(items,
 		good("task-40", "Fix the flaky login test on CI"), good("task-41", "fix the flaky login test, on CI!"),
 		good("task-42", "Fix the flaky login test on CI for Windows"))
-	rep := check(t, items...)
-	if got, want := ids(rep, KindDuplicates), []string{"task-40~task-41"}; !reflect.DeepEqual(got, want) {
+	rep, got := ranked(t, items...)
+	if want := []string{"task-40~task-41"}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("likely duplicates: got %v, want %v", got, want)
 	}
 	series := 0
@@ -538,7 +596,7 @@ func TestOneTitleTwiceIsAPairInsideASeries(t *testing.T) {
 	}
 
 	items = append(items, good("task-43", "Fix the flaky login test on CI"))
-	if got := ids(check(t, items...), KindDuplicates); len(got) != 0 {
+	if _, got := ranked(t, items...); len(got) != 0 {
 		t.Fatalf("one title on three open items is reported: %v", got)
 	}
 }

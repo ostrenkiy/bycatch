@@ -14,7 +14,7 @@ const nothingToDo = "nothing to do: "
 
 // scheduledShop is a project with two tasks in a file, an offer after two items, and a grooming
 // every week.
-const scheduledChange = `{"change":1,"title":"Close A","why":"It is built.","lost":"nothing"}` + "\n" + `{"undo":"Git has the old lines."}` + "\n"
+const scheduledChange = `{"change":1,"title":"Close A","why":"It is built.","lost":"nothing","proof":"code"}` + "\n" + `{"undo":"Git has the old lines."}` + "\n"
 
 func scheduledShop(t *testing.T) *testCLI {
 	t.Helper()

@@ -38,7 +38,7 @@ type Change struct {
 	Title string `json:"title"`
 	Why   string `json:"why"`
 	Lost  string `json:"lost"`            // what is nowhere afterwards, or "nothing"
-	Proof string `json:"proof,omitempty"` // ProofCode, or nothing: then the message names what goes
+	Proof string `json:"proof,omitempty"` // what shows that its items are over: one of Proofs
 }
 
 // Cleanup is a clean-up as a person is asked about it.
@@ -94,8 +94,11 @@ func (p Cleanup) Problems(asked bool) []string {
 		fits(name+"title`", c.Title, askTitle, "what happens")
 		fits(name+"why`", c.Why, askWhy, "the reason, with an example")
 		fits(name+"lost`", c.Lost, askLost, `what is nowhere afterwards, or "`+nothingLost+`"`)
-		if c.Proof != "" && c.Proof != ProofCode {
-			say("change %d: `proof` is %q or left out", c.No, ProofCode)
+		switch {
+		case c.Proof != "" && !slices.Contains(Proofs, c.Proof):
+			say("change %d: `proof` is one of %s", c.No, strings.Join(Proofs, ", "))
+		case c.Proof == "" && !asked && p.closes(c.No):
+			say("change %d: it closes items, and `proof` does not say what shows that they are over: %s", c.No, strings.Join(Proofs, ", "))
 		}
 		if !asked && len(p.of(c.No)) == 0 {
 			say("change %d: no item has its number", c.No)
@@ -125,8 +128,25 @@ func (p Cleanup) Problems(asked bool) []string {
 	return out
 }
 
-// ProofCode is the `proof` of a change whose items are all done, as the code or a merged change shows.
-const ProofCode = "code"
+// What shows that the items of a change are over. Of 120 tasks of public projects that were judged by
+// their texts alone, 14 were to be closed, 3 of them wrongly, and each time a comment had said
+// that they were solved. So a person reads which changes rest on a comment.
+const (
+	ProofCode     = "code"     // the code, or a merged change, was opened and shows it for every item
+	ProofDecision = "decision" // a decision or a document of the project, or the person's own word
+	ProofComment  = "comment"  // only what somebody wrote on an item: nothing else was found, or looked for
+)
+
+// Proofs lists them.
+var Proofs = []string{ProofCode, ProofDecision, ProofComment}
+
+// onlyComment marks a change in the message for which only a comment speaks.
+const onlyComment = "Only a comment says so."
+
+// closes reports whether a change closes an item as over. What moves or is joined is still there.
+func (p Cleanup) closes(no int) bool {
+	return slices.ContainsFunc(p.of(no), func(g Groomed) bool { return g.Result == GroomOver })
+}
 
 // names picks the titles that stand under each change: what closes for another reason than the code.
 // What moves or is joined with another item is still there, so its number is enough on a phone.
@@ -268,6 +288,9 @@ func (p Cleanup) Message() string {
 	names := p.names()
 	for _, c := range p.Changes {
 		fmt.Fprintf(&b, "%d. **%s** (%s): %s", c.No, flat(c.Title), count(len(p.of(c.No))), sentence(c.Why))
+		if c.Proof == ProofComment {
+			b.WriteString(" **" + onlyComment + "**")
+		}
 		if len(names[c.No]) > 0 {
 			b.WriteString(" Closes: " + sentence(strings.Join(names[c.No], "; ")))
 		}
@@ -356,6 +379,9 @@ func (p Cleanup) Show(no int) (string, error) {
 			b.WriteString("\n")
 		}
 		fmt.Fprintf(&b, "**%d. %s** (%s)\n\n", c.No, flat(c.Title), count(len(items)))
+		if c.Proof == ProofComment {
+			b.WriteString(onlyComment + "\n\n")
+		}
 		for _, g := range items {
 			fmt.Fprintf(&b, "- %s %s %s\n", linked(g), sentence(becomes(g)), sentence(plainMark.Replace(flat(g.Why))))
 		}

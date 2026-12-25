@@ -3,7 +3,6 @@ package health
 import (
 	"context"
 	"fmt"
-	"sort"
 	"strings"
 	"time"
 
@@ -12,7 +11,7 @@ import (
 
 // The kinds of finding, in the order they are listed.
 const (
-	KindDuplicates = "likely-duplicates"
+	KindSameTitle  = "same-title"
 	KindNoCriteria = "no-criteria"
 	KindVague      = "vague"
 	KindUntouched  = "untouched"
@@ -23,22 +22,22 @@ const (
 
 // Version names the rules, the thresholds and the score formula together. A change to
 // any of them changes it, so that two numbers are compared only when it is the same.
-const Version = "health-4"
+const Version = "health-5"
 
 // The thresholds of the rules.
 const (
-	UntouchedDays = 30 // open and unchanged for this long
-	StalledDays   = 14 // in progress and unchanged for this long
-	VagueWords    = 4  // title, body and criteria together have fewer telling words than this (telling.go)
-	PileUpMin     = 10 // live items with a priority before a pile-up is looked for
+	UntouchedDays = 365 // unchanged for this long (ages.go says why a year)
+	StalledDays   = 14  // in progress and unchanged for this long
+	VagueWords    = 4   // title, body and criteria together have fewer telling words than this (telling.go)
+	PileUpMin     = 10  // live items with a priority before a pile-up is looked for
 	// PileUpShare is the share of prioritized live items the top priority may hold: a
 	// third, written as a fraction so the arithmetic stays in whole numbers.
 	pileUpNum, pileUpDen = 1, 3
 )
 
-// Finding is one thing wrong with the backlog: about one item, a pair of items (likely
-// duplicates) or the backlog as a whole (priority pile-up, which lists the items at the
-// top priority).
+// Finding is one thing wrong with the backlog: about one item, a pair of items (one title
+// twice) or the backlog as a whole (priority pile-up, which lists the items at the top
+// priority, and untouched, which lists the oldest to begin with).
 type Finding struct {
 	Kind   string   `json:"kind"`
 	IDs    []string `json:"ids"`
@@ -51,7 +50,8 @@ type Finding struct {
 type Options struct {
 	// Now is the day the ages are counted to.
 	Now time.Time
-	// Ranker ranks likely duplicates; nil means v1's lexical ranker.
+	// Ranker fills Report.Candidates, for measuring rankers. Nil means none, as in every check
+	// that a person or an agent asks for: it asks about every item, which is slow in a long list.
 	Ranker rank.Ranker
 	// Top is how many findings the report puts first; 0 means TopLimit.
 	Top int
@@ -69,9 +69,10 @@ type Report struct {
 	Kinds    []KindResult `json:"kinds"`
 	Top      []Finding    `json:"top"`
 	Findings []Finding    `json:"findings"`
-	// Candidates is every pair the ranker proposed, strong or not. The findings are the
-	// strong ones that are no part of a series.
-	Candidates []Candidate `json:"candidates"`
+	// Ages is missing where no open item carries a date.
+	Ages *Ages `json:"ages,omitempty"`
+	// Candidates is every pair that Options.Ranker proposed, strong or not. They are no findings.
+	Candidates []Candidate `json:"candidates,omitempty"`
 	Skipped    []Skipped   `json:"skipped"`
 	Notes      []string    `json:"notes"`
 }
@@ -79,11 +80,8 @@ type Report struct {
 // TopLimit is how many findings a report puts first when the caller does not say.
 const TopLimit = 5
 
-// Check lints a backlog. The same backlog, day and ranker give the same report.
+// Check lints a backlog. The same backlog and day give the same report.
 func Check(ctx context.Context, b *Backlog, opt Options) (*Report, error) {
-	if opt.Ranker == nil {
-		opt.Ranker = rank.Default()
-	}
 	now := opt.Now.UTC()
 	items, skipped := sorted(b)
 	ids := make(map[string]int64, len(items))
@@ -93,7 +91,7 @@ func Check(ctx context.Context, b *Backlog, opt Options) (*Report, error) {
 
 	rep := &Report{
 		Store: b.Store, Path: b.Path, Version: Version, AsOf: now.Format(time.DateOnly),
-		Findings: []Finding{}, Candidates: []Candidate{}, Skipped: skipped, Notes: []string{}, Top: []Finding{},
+		Findings: []Finding{}, Skipped: skipped, Notes: []string{}, Top: []Finding{},
 	}
 	if rep.Skipped == nil {
 		rep.Skipped = []Skipped{}
@@ -111,23 +109,16 @@ func Check(ctx context.Context, b *Backlog, opt Options) (*Report, error) {
 	rep.Open = len(live)
 
 	c := &checker{items: items, ids: ids, live: live, now: now, suggest: b.Suggest}
-	cands, err := candidates(ctx, opt.Ranker, items, ids, now)
-	if err != nil {
-		return nil, err
-	}
-	rep.Candidates = append(rep.Candidates, cands...)
-	series := 0
-	for _, p := range cands {
-		if p.Series {
-			series++
+	if opt.Ranker != nil {
+		var err error
+		if rep.Candidates, err = candidates(ctx, opt.Ranker, items, ids, now); err != nil {
+			return nil, err
 		}
 	}
-	if series > 0 {
-		rep.Notes = append(rep.Notes, fmt.Sprintf("%d strongly alike pairs are not reported as duplicates: their items are alike to several others, as tasks cut from one template are", series))
-	}
+	rep.Ages = c.ages()
 
 	found := map[string][]Finding{
-		KindDuplicates: c.duplicates(cands),
+		KindSameTitle:  c.sameTitles(),
 		KindNoCriteria: c.noCriteria(),
 		KindVague:      c.vague(),
 		KindBrokenLink: c.brokenLinks(),
@@ -135,8 +126,8 @@ func Check(ctx context.Context, b *Backlog, opt Options) (*Report, error) {
 	}
 	dated := c.dated()
 	if dated > 0 {
-		found[KindUntouched] = c.aged(Open, UntouchedDays, KindUntouched)
-		found[KindStalled] = c.aged(Active, StalledDays, KindStalled)
+		found[KindUntouched] = c.untouched(rep.Ages)
+		found[KindStalled] = c.stalled()
 	}
 	if undated := len(live) - dated; undated > 0 && len(live) > 0 {
 		if dated == 0 {
@@ -153,7 +144,7 @@ func Check(ctx context.Context, b *Backlog, opt Options) (*Report, error) {
 		fs, checked := found[k.Kind]
 		res := KindResult{Kind: k.Kind, Checked: checked, Why: b.Unchecked[k.Kind], Weight: k.Weight, FullAt: k.FullAt, Findings: len(fs)}
 		if checked {
-			res.Affected = c.affected(k.Kind, fs)
+			res.Affected = c.affected(k.Kind, fs, rep.Ages)
 		}
 		rep.Kinds = append(rep.Kinds, res)
 		rep.Findings = append(rep.Findings, fs...)
@@ -187,22 +178,6 @@ func (c *checker) finding(kind string, ids []string, reason, fix string) Finding
 		}
 	}
 	return f
-}
-
-func (c *checker) duplicates(cands []Candidate) []Finding {
-	out := []Finding{}
-	for _, p := range cands {
-		if !p.Reported() {
-			continue
-		}
-		reason := "look like the same work"
-		if len(p.Reasons) > 0 {
-			reason += ": " + strings.Join(p.Reasons, "; ")
-		}
-		out = append(out, c.finding(KindDuplicates, []string{p.A, p.B}, reason,
-			"close one as a duplicate, or link them if they overlap"))
-	}
-	return out
 }
 
 // containers are the items that have a live child: the completion of such an item is its
@@ -259,36 +234,17 @@ func (c *checker) dated() int {
 	return n
 }
 
-// aged finds the live items of one status that have not changed for days or more,
-// longest first.
-func (c *checker) aged(status Status, days int, kind string) []Finding {
-	type old struct {
-		i, days int
-	}
-	var olds []old
-	for _, i := range c.live {
-		it := c.items[i]
-		at := it.Changed()
-		if it.Status != status || at.IsZero() {
-			continue
-		}
-		if d := daysBetween(at, c.now); d >= days {
-			olds = append(olds, old{i, d})
-		}
-	}
-	sort.SliceStable(olds, func(a, b int) bool { return olds[a].days > olds[b].days })
+// stalled finds the items in progress that have not changed for StalledDays or more, the longest first.
+func (c *checker) stalled() []Finding {
 	out := []Finding{}
-	for _, o := range olds {
-		it := c.items[o.i]
-		if kind == KindStalled {
-			out = append(out, c.finding(kind, []string{it.ID},
-				fmt.Sprintf("in progress, unchanged for %d days (since %s)", o.days, it.Changed().UTC().Format(time.DateOnly)),
-				"finish it, put it back to open with a note, or close it"))
-			continue
+	for _, o := range c.byAge(Active) {
+		if o.days < StalledDays {
+			break
 		}
-		out = append(out, c.finding(kind, []string{it.ID},
-			fmt.Sprintf("open, unchanged for %d days (since %s)", o.days, it.Changed().UTC().Format(time.DateOnly)),
-			"do it, re-plan it or close it"))
+		it := c.items[o.i]
+		out = append(out, c.finding(KindStalled, []string{it.ID},
+			fmt.Sprintf("in progress, unchanged for %d days (since %s)", o.days, it.Changed().UTC().Format(time.DateOnly)),
+			"finish it, put it back to open with a note, or close it"))
 	}
 	return out
 }
@@ -361,8 +317,12 @@ func (c *checker) pileUp() []Finding {
 }
 
 // affected is how many live items a kind's findings touch. For a pile-up it is the
-// number of items over the allowed third, which is what lowering them would take.
-func (c *checker) affected(kind string, fs []Finding) int {
+// number of items over the allowed third, which is what lowering them would take. For
+// untouched it is all of them, though the finding names only the first.
+func (c *checker) affected(kind string, fs []Finding, ages *Ages) int {
+	if kind == KindUntouched {
+		return ages.over()
+	}
 	if kind == KindPileUp {
 		if len(fs) == 0 {
 			return 0

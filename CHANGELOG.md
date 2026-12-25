@@ -15,6 +15,18 @@ sleep: they ask for nothing, nothing is deleted, `bycatch sort --all` lists them
 answered or approved stays in view. `in_view = 40` under `[buffer]` in the rules file changes the number, and 0 shows all. `bycatch sort --json` shows
 the same notes and counts the others as `asleep`; add `--all` for every one.
 
+**Your agent reads the closest tasks instead of being told about doubles.** `bycatch health` no longer names "likely duplicates": on real
+projects four of five were different work. Before a note becomes a task, and in a clean-up, your agent now gets the five tasks worded
+most like it, reads them and decides. In a test on ten public projects the right one was among the five in 81% of 206 cases.
+`bycatch health --closest "TITLE"` shows them for any list. Two open tasks with exactly one title are still reported.
+
+**`bycatch health` shows how old your tasks are,** in four steps from under a month to over three years, and names the five oldest to begin
+with. Before, it listed every task that was untouched for 30 days, which was nearly all of them. The score is now `health-5`: don't
+compare it with older ones.
+
+**A clean-up says what it only has from a comment.** If a change closes tasks because somebody wrote "solved" and nobody checked the code, the
+message says "Only a comment says so."
+
 When 20 or more notes sleep, your agent tells you once in a while that you can say "clean up".
 
 **You are no longer asked about what is solved already.** An agent may close a note that waits for your yes, if it names what solved it: a commit, a file or

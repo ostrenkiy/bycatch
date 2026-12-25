@@ -18,9 +18,8 @@ import (
 // items and nothing else. A kind that could not be checked (no dates in the store) is
 // left out of both sums rather than counted as clean.
 //
-// The weights say what a mess costs the next session that picks up work. Duplicates cost
-// the most: the same work is done twice or split between two half-done items. Missing
-// criteria and vague items come next: the work cannot be handed out or checked. Stale
+// The weights say what a mess costs the next session that picks up work. Missing
+// criteria and vague items cost most: the work cannot be handed out or checked. Stale
 // and stalled items hide what is really open. Broken links and a priority that most
 // items carry spoil the order of work.
 type weight struct {
@@ -30,11 +29,11 @@ type weight struct {
 }
 
 var formula = []weight{
-	{KindDuplicates, 25, 0.20},
-	{KindNoCriteria, 20, 0.50},
-	{KindVague, 15, 0.30},
+	{KindNoCriteria, 25, 0.50},
+	{KindVague, 20, 0.30},
 	{KindUntouched, 15, 0.50},
-	{KindStalled, 10, 0.10},
+	{KindStalled, 15, 0.10},
+	{KindSameTitle, 10, 0.20},
 	{KindBrokenLink, 10, 0.10},
 	{KindPileUp, 5, 0.50},
 }
@@ -112,19 +111,18 @@ func Explain() string {
 		fmt.Fprintf(&b, "  %-18s %6d  %3.0f%% of open items\n", k.Kind, k.Weight, k.FullAt*100)
 	}
 	b.WriteString("\nrules\n")
-	fmt.Fprintf(&b, "  %-18s two open items the duplicate ranker finds strongly alike,\n", KindDuplicates)
-	fmt.Fprintf(&b, "  %-18s each of them to no third item (that would be a series),\n", "")
-	fmt.Fprintf(&b, "  %-18s or the only two that carry one title\n", "")
 	fmt.Fprintf(&b, "  %-18s an open item with no completion criteria and no open child\n", KindNoCriteria)
 	fmt.Fprintf(&b, "  %-18s title, body and criteria together have fewer than %d\n", KindVague, VagueWords)
 	fmt.Fprintf(&b, "  %-18s different words that say something\n", "")
-	fmt.Fprintf(&b, "  %-18s open and unchanged for %d days or more\n", KindUntouched, UntouchedDays)
+	fmt.Fprintf(&b, "  %-18s open and unchanged for %d days or more; one finding\n", KindUntouched, UntouchedDays)
+	fmt.Fprintf(&b, "  %-18s for all of them, which names the oldest\n", "")
 	fmt.Fprintf(&b, "  %-18s in progress and unchanged for %d days or more\n", KindStalled, StalledDays)
+	fmt.Fprintf(&b, "  %-18s exactly two open items have one title, and no link\n", KindSameTitle)
 	fmt.Fprintf(&b, "  %-18s a parent that is missing or closed, or a dependency\n", KindBrokenLink)
 	fmt.Fprintf(&b, "  %-18s that is missing or canceled\n", "")
 	fmt.Fprintf(&b, "  %-18s over a third of %d or more prioritized open items are\n", KindPileUp, PileUpMin)
 	fmt.Fprintf(&b, "  %-18s at the top priority; the items over the third count\n", "")
-	b.WriteString("\n\"open\" means open or in progress. Findings are likely, not certain.\n")
+	b.WriteString("\n\"open\" means open or in progress. No finding says that two items are the\nsame work.\n")
 	return b.String()
 }
 

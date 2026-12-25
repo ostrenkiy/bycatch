@@ -16,7 +16,7 @@ internal/brand    the product name, in one constant, and every name derived from
 internal/api      what all parts share: who calls, the envelope of a request, Error, exit codes, typed results
 internal/clock    the one place the program asks what time it is (system, file-backed for tests)
 internal/store    SQLite: open, migrate, copy, transactions
-internal/rank     Ranker interface + the lexical implementation (likely duplicates)
+internal/rank     Ranker interface + the lexical implementation (which entries are worded alike)
 internal/rank/eval  the duplicate eval: fixtures, the pair protocol and the replay
 internal/client   the HTTP side of a server, and the sign-in to one with accounts
 internal/server   `bycatch serve`: bearer auth, and the way to the inbox of a project
@@ -868,7 +868,7 @@ records the address. An entry is worth it when `init` is to recognise the tool a
    a `home.Adapter`: the key and the answers that choose it, and its settings with their checks. The entry holds it.
    Two more parts are optional, and `sort` uses them where the home has them: `home.Quiet`, a place
    for details under a larger item (`--under`), and `home.Reader`, which lists what the home holds
-   so that an entry worded like the item is shown before a second one is made.
+   so that the entries closest to the item are shown before a second one is made.
 3. **Hold it to the contract** with `hometest.Run`, against a made-up home. What the adapter claims is
    tried there: that nothing is half sent, when an item is safe, and that two sends at the same
    moment both arrive.
@@ -1108,11 +1108,11 @@ its places, and adds the line. A detail that is there already is not added twice
   `--placed ADDRESS --detail` records it, without an owner or a kind. An address of the web without a
   part of its own gets `#details`, which tells a detail from an item that was put there whole.
 
-**Similar entries.** `bycatch sort B-n` shows, under the item, up to five entries that are worded like it, from
-the home of its kind, or from all while it has none: the entries of the Markdown files. Two titles are similar when they share two words that matter and half of those of the
-shorter one. It never
-stops a send. Homes that Bycatch cannot read are named, for the agent to search. An empty list says little:
-among the issues of Bycatch's own repository the comparison found none of those that do overlap. So the
+**The closest entries.** `bycatch sort B-n` shows, under the item, the five entries worded most like it, the closest
+first, from the home of its kind, or from all while it has none: the entries of the Markdown files. They are places
+to read: most are other work, and nothing says that two are the same (`rank.Closest`, issue 267). It never
+stops a send. Homes that Bycatch cannot read are named, for the agent to search; with a list of a tracker it can
+ask `bycatch health --from FILE --closest "TITLE"`. The same work can have no word in common. So the
 answer, the skill and the end of a turn all say to search the homes for other words as well.
 
 **One purpose, one place.** Before an entry of its own, the session searches the project's tools for what
@@ -1183,7 +1183,7 @@ else gone. Exit 7 when it does not add up.
 free words. The agent finds the changes and words the reasons; Bycatch writes the message, so that it stays
 short and its numbers are right.
 
-- The list has a line for each of at most seven changes, `{"change":1,"title","why","lost"}`, and each item
+- The list has a line for each of at most seven changes, `{"change":1,"title","why","lost","proof"}`, and each item
   that does not stay names its change. A last line has `undo` and `note`. Each text has a limit
   (`internal/loop/groom_ask.go`), and a test counts the lines of the longest message.
 - `--ask FILE` counts first and then prints the message: how many before and after, the changes with their size,
@@ -1193,6 +1193,8 @@ short and its numbers are right.
   with another item is counted, and `--show` lists it. A change with
   `"proof":"code"`, whose items the code shows to be done, has their number alone. An agent does not see its own
   doubtful cases: in four tries of six it closed one without a word, although the guide asked for them.
+- A change that closes items has to say what it rests on: `code`, `decision` or `comment`. With `comment` the message
+  marks it, "Only a comment says so." (issue 270). Bycatch cannot check the word, only that the agent gave one.
 - A list whose `note` asks about an item that goes is held back: a "yes to all" would answer the question.
 - `--count FILE --yes 1,2,4` turns the answer into the items that may change now; the others count as staying.
   With `--applied` it finds what was changed without a yes too. A list with changes is not taken without `--yes`.
@@ -1364,7 +1366,7 @@ home tells, so no check knows which home it was.
 | a home that only the agent reaches | no score, exit 6. The agent brings the list with its own tools: `--from FILE`, a line of JSON for each open item (`home.Told`) |
 | no home chosen | no score, exit 6 |
 
-- Only kinds that need a done-when are read. A decision that is a year old is no untouched work. An item of
+- Only kinds that need a done-when are read. A decision that is two years old is no untouched work. An item of
   another kind that lies in the same place, such as an idea, is not asked when it is done.
 - **What was not read is "not checked", with the reason,** and stays out of the score: links and priorities
   everywhere, and stalled where no item says when it changed. A score of a part would read as one of all, so

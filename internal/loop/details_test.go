@@ -161,7 +161,7 @@ func TestSimilarEntriesAreShown(t *testing.T) {
 	}
 	it, _ := l.Show(ctx, w.note(l, "Fix the flaky login test").ID)
 	s := l.Similar(ctx, it)
-	if s == nil || len(s.Entries) != 1 || s.Entries[0].Pointer != "p2" {
+	if s == nil || len(s.Entries) != 2 || s.Entries[0].Pointer != "p2" || s.Entries[1].Pointer != "p3" { // the closest first, and none without a word in common
 		t.Errorf("%+v", s)
 	}
 	if it, _ = l.Show(ctx, w.note(l, "Run the linter", "rule").ID); true {

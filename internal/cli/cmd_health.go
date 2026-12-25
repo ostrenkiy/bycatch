@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -32,18 +33,19 @@ func init() {
 			f.String("as-of", "", "")
 			f.Int("limit", 0, "")
 			f.Bool("explain", false, "")
+			f.String("closest", "", "")
 		},
 		Run: runHealth,
 	})
 }
 
 const healthHelp = `usage: {cmd} health [DIR] [--from FILE] [--store NAME] [--as-of DATE]
-                [--limit N] [--explain]
+                [--limit N] [--explain | --closest WHAT]
 
 A linter for backlogs that coding agents write to. Changes nothing, and says
-in a sentence what ails the list, then the findings that matter most: likely
-duplicates, no criteria, vague, untouched for 30 days, stalled for 14, broken
-links, too many at the top priority. They are likely, not certain.
+in a sentence what ails the list, then how old the tasks are and what matters
+most: no criteria, vague, untouched for a year, stalled for 14 days, one title
+twice, broken links, too many at the top priority.
 Reads the tasks where {rules} says they are, else the Backlog.md
 folder or Beads export in DIR (default: here) or above it.
 
@@ -55,9 +57,10 @@ folder or Beads export in DIR (default: here) or above it.
   --as-of DATE   count ages to this day (YYYY-MM-DD) instead of today
   --limit N      show the N most important findings (default 5)
   --explain      print the score formula and the rules, and read nothing
+  --closest WHAT  the five open items worded most like one (its place), like a
+                 new one (its title), or like each (all): to read, no findings
 
-examples:
-  {cmd} health --from open-issues.jsonl
+example: {cmd} health --from open-issues.jsonl --closest "Login fails"
 `
 
 // healthAdapters are the stores the check can read, in the order they are looked for.
@@ -96,6 +99,9 @@ func runHealth(c *Context) error {
 	b, err := healthLoad(c, dir, storeName)
 	if err != nil {
 		return err
+	}
+	if c.Has("closest") {
+		return healthClosest(c, &b.Backlog, c.Str("closest"))
 	}
 	rep, err := health.Check(c.Context(), &b.Backlog, health.Options{Now: now, Top: limit})
 	if err != nil {
@@ -175,8 +181,8 @@ func healthFind(dir, want string) (health.Adapter, string, error) {
 // healthLabel is how a kind of finding reads in text.
 func healthLabel(kind string) string {
 	switch kind {
-	case health.KindDuplicates:
-		return "likely duplicates"
+	case health.KindSameTitle:
+		return "same title"
 	case health.KindNoCriteria:
 		return "no criteria"
 	case health.KindBrokenLink:
@@ -205,18 +211,18 @@ func healthSays(rep *health.Report) string {
 	return "Of " + of + ", " + strings.Join(parts, " and ") + "."
 }
 
-// healthTouches says how many open items a kind of finding touches: "24 were not touched for 30 days".
+// healthTouches says how many open items a kind of finding touches: "24 were not touched for over a year".
 func healthTouches(k health.KindResult) string {
 	one, many := healthLabel(k.Kind), healthLabel(k.Kind)
 	switch k.Kind {
-	case health.KindDuplicates:
-		one, many = "looks like the same work as another", "look like the same work as another"
+	case health.KindSameTitle:
+		one, many = "has the title of another", "have the title of another"
 	case health.KindNoCriteria:
 		one, many = "does not say when it is done", "do not say when they are done"
 	case health.KindVague:
 		one, many = "says too little to act on", "say too little to act on"
 	case health.KindUntouched:
-		one, many = "was not touched for 30 days", "were not touched for 30 days"
+		one, many = "was not touched for over a year", "were not touched for over a year"
 	case health.KindStalled:
 		one, many = "was started and then left for 14 days", "were started and then left for 14 days"
 	case health.KindBrokenLink:
@@ -229,17 +235,23 @@ func healthTouches(k health.KindResult) string {
 
 // healthText renders a report:
 //
-//	Of 61 open items, 24 were not touched for 30 days and 9 do not say when they are done.
-//	backlog.md · backlog · 184 items, 61 open · as of 2026-12-14 · health-1
+//	Of 61 open items, 24 were not touched for over a year and 9 do not say when they are done.
+//	backlog.md · backlog · 184 items, 61 open · as of 2026-12-14 · health-5
 //
 //	                   findings   open items   points lost
-//	likely duplicates         3    6    10%    12.3 of 25
+//	untouched                 1   24    39%    11.8 of 15
 //	…
 //
+//	last touched
+//	under a month              12
+//	…
+//	the oldest, to begin with
+//	2023-04-02          task-7  "Move the billing pages"
+//
 //	top findings
-//	likely duplicates   task-41 ~ task-87  "Fix the flaky login test"
-//	                    look like the same work: shared words: login, flaky
-//	                    fix: close one as a duplicate, or link them if they overlap
+//	stalled             task-41  "Fix the flaky login test"
+//	                    in progress, unchanged for 60 days (since 2026-10-15)
+//	                    fix: finish it, put it back to open with a note, or close it
 func healthText(rep *health.Report) string {
 	var b strings.Builder
 	b.WriteString(healthSays(rep) + "\n")
@@ -262,19 +274,34 @@ func healthText(rep *health.Report) string {
 			k.Findings, k.Affected, k.Rate*100, k.Lost, k.Weight)
 	}
 
+	if a := rep.Ages; a != nil {
+		b.WriteString("\nlast touched\n")
+		for _, s := range a.Steps {
+			fmt.Fprintf(&b, "%s%8d\n", padRight(s.Step, label), s.Items)
+		}
+		if len(a.Oldest) > 0 {
+			b.WriteString("the oldest, to begin with\n")
+		}
+		for _, o := range a.Oldest {
+			b.WriteString(padRight(o.Since, label) + flat(o.ID) + "  " + quote(cutToFit(oneLine(o.Title), 48, titleLen)) + "\n")
+		}
+	}
+
 	if len(rep.Top) > 0 {
 		b.WriteString("\ntop findings\n")
 	}
 	for _, f := range rep.Top {
 		ids := strings.Join(f.IDs, ", ")
 		switch f.Kind {
-		case health.KindDuplicates:
+		case health.KindSameTitle:
 			ids = strings.Join(f.IDs, " ~ ")
 		case health.KindPileUp:
 			ids = fmt.Sprintf("%d items", len(f.IDs))
+		case health.KindUntouched:
+			ids = "the oldest, above"
 		}
 		line := padRight(healthLabel(f.Kind), label) + flat(ids)
-		if f.Title != "" && f.Kind != health.KindPileUp {
+		if f.Title != "" && f.Kind != health.KindPileUp && f.Kind != health.KindUntouched {
 			line += "  " + quote(cutToFit(oneLine(f.Title), 48, titleLen))
 		}
 		b.WriteString(line + "\n")
@@ -297,4 +324,59 @@ func healthText(rep *health.Report) string {
 	}
 	b.WriteString("how the score is made: " + brand.Cmd("health", "--explain") + "\n")
 	return b.String()
+}
+
+// healthPlace is what looks like the place of an item and not like a title.
+var healthPlace = regexp.MustCompile(`^(?:#?[0-9]+|[A-Za-z][A-Za-z0-9_]*-[0-9]+|https?://\S+|\S+:[0-9]+)$`)
+
+// healthClosest names the open items worded most like one, like a new one, or like each of them.
+// They are places to read: nothing here says that two are the same.
+func healthClosest(c *Context, b *health.Backlog, what string) error {
+	what = strings.TrimSpace(what)
+	if what == "" {
+		return usagef("--closest takes the place of an item, the title of a new one, or all")
+	}
+	look := health.NewLookup(b)
+	var out []health.Close
+	if strings.EqualFold(what, "all") {
+		out = look.All()
+	} else if one, ok := look.Of(what); ok {
+		out = []health.Close{one}
+	} else if healthPlace.MatchString(what) {
+		return api.Errorf(api.CodeNotFound, "no open item has the place %s", quote(what)).
+			Hint("name it as the list does, or give the title of a new item")
+	} else {
+		head, text, _ := strings.Cut(what, "\n")
+		out = []health.Close{look.New(strings.TrimSpace(head), text)}
+	}
+	if c.JSON {
+		return c.PrintJSON(struct {
+			Closest []health.Close `json:"closest"`
+		}{out})
+	}
+	var t strings.Builder
+	if len(out) == 1 && !strings.EqualFold(what, "all") {
+		if len(out[0].To) == 0 {
+			c.Printf("no open item shares a word with %s\n", quote(cutToFit(oneLine(out[0].Title), 48, titleLen)))
+			return nil
+		}
+		fmt.Fprintf(&t, "worded most like %s, the closest first:\n", quote(cutToFit(oneLine(out[0].Title), 48, titleLen)))
+		var rows table
+		for _, n := range out[0].To {
+			rows.add(flat(n.ID), title(n.Title))
+		}
+		t.WriteString(loopIndent(rows.String(), "  "))
+	} else {
+		t.WriteString("each open item, and those worded most like it, the closest first:\n")
+		for _, o := range out {
+			var ids []string
+			for _, n := range o.To {
+				ids = append(ids, flat(n.ID))
+			}
+			fmt.Fprintf(&t, "  %s: %s\n", flat(o.ID), cmp.Or(strings.Join(ids, " "), "none"))
+		}
+	}
+	t.WriteString("Places to read, and no findings: most are other work. Open one before you call it the same.\n")
+	c.Printf("%s", t.String())
+	return nil
 }

@@ -162,7 +162,7 @@ func groomRead(c *Context, name string) (out groomList, err error) {
 		}
 		if !out.take(line) {
 			return groomList{}, usagef("line %d is no item: each line is JSON with place, title, result, to and why", i+1).
-				Hint(`a change is {"change":1,"title":"...","why":"...","lost":"..."}; the last line is {"undo":"...","note":"..."}`)
+				Hint(`a change is {"change":1,"title":"...","why":"...","lost":"...","proof":"code"}; the last line is {"undo":"...","note":"..."}`)
 		}
 	}
 	return out, nil

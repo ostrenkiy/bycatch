@@ -21,7 +21,7 @@ const askedList = `{"place":"docs/tasks.md:1","title":"A","result":"over","why":
 
 const askedChanges = `{"change":1,"title":"Close what is built","why":"The code has it.","lost":"nothing","proof":"code"}
 {"change":2,"title":"Say B clearly","why":"Nobody understood it.","lost":"nothing"}
-{"change":3,"title":"Drop the old app","why":"It is switched off.","lost":"the idea of C"}
+{"change":3,"title":"Drop the old app","why":"It is switched off.","lost":"the idea of C","proof":"decision"}
 {"undo":"Git has the old lines.","note":"Urgent: D."}
 `
 

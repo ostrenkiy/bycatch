@@ -243,7 +243,7 @@ you make the entry yourself for rule, in: the instruction file
 		"goes to    the instruction file (the agent puts it there)\n" +
 		"before you make the entry or add to one: " + brand.Cmd("sort", "B-3", "--send", "--owner", "NAME") + " prints all that it has to contain\n" +
 		"not looked through, so search it yourself, and only there, because the same work in another project is no match: the instruction file\n" +
-		"Only titles were compared. Search the homes for what it is for, under two or three names.\n"
+		"Only words were compared. Search the homes for what it is for, under two or three names.\n"
 	if out := sortOK(t, x, "sort", "b3"); out != want {
 		t.Errorf("one item:\n%s\nwant:\n%s", out, want)
 	}

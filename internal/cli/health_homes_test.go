@@ -71,7 +71,7 @@ func TestHealthReadsTheFileOfTheTasks(t *testing.T) {
 		}
 	}
 	var rep health.Report
-	oneJSON(t, sortOK(t, x, "health", "--as-of", "2026-12-24", "--json"), &rep)
+	oneJSON(t, sortOK(t, x, "health", "--as-of", "2027-10-24", "--json"), &rep)
 	got := map[string]string{}
 	for _, f := range rep.Findings {
 		got[f.Kind] += f.IDs[0] + " "
@@ -138,7 +138,7 @@ func TestHealthAndGroomingOfAFolder(t *testing.T) {
 	healthWrite(t, x, bill, "# Pay the bill\n\n2026-09-02 · Owner: bo\n\nThe bill of the last quarter is due on Monday, says Bo.\n\nDone when: the bill is paid\n")
 	healthWrite(t, x, slow, "# Improve performance\n\n2026-12-20 · Owner: bo\n")
 	var rep health.Report
-	oneJSON(t, sortOK(t, x, "health", "--as-of", "2026-12-24", "--json"), &rep)
+	oneJSON(t, sortOK(t, x, "health", "--as-of", "2027-10-24", "--json"), &rep)
 	got := map[string]string{}
 	for _, f := range rep.Findings {
 		got[f.Kind] += f.IDs[0] + " "
@@ -165,4 +165,34 @@ func TestHealthAndGroomingOfAFolder(t *testing.T) {
 			t.Errorf("without %q: exit %d, want %d\n%s", step.gone, r.Code, step.code, r.Stdout)
 		}
 	}
+}
+
+// Issue 267: the closest items are named as places to read, for one, for a new one and for all.
+func TestHealthNamesTheClosest(t *testing.T) {
+	x := newTestCLI(t)
+	healthWrite(t, x, "l.jsonl", `{"place":"WEB-1","title":"Crash when an order is saved","text":"It ends in order_write."}
+{"place":"WEB-2","title":"Footer is grey"}
+{"place":"WEB-3","title":"The shop closes itself","text":"Seen in order_write."}
+{"place":"https://example.com/i/4","title":"Grey logo"}
+`)
+	for args, want := range map[string]string{
+		"WEB-1": "worded most like \"Crash when an order is saved\", the closest first:\n  WEB-3  \"The shop closes itself\"\nPlaces to read, and no findings",
+		"Footer is too long\nThe grey one is fine.": "worded most like \"Footer is too long\", the closest first:\n  WEB-2                    \"Footer is grey\"\n  https://example.com/i/4  \"Grey logo\"\n",
+		"all":   "  https://example.com/i/4: WEB-2\n  WEB-1: WEB-3\n  WEB-2: https://example.com/i/4\n  WEB-3: WEB-1\n",
+		"Zebra": "no open item shares a word with \"Zebra\"",
+	} {
+		if out := sortOK(t, x, "health", "--from", "l.jsonl", "--closest", args); !strings.Contains(out, want) {
+			t.Errorf("%q: got\n%s\nwant\n%s", args, out, want)
+		}
+	}
+	var got struct{ Closest []health.Close }
+	oneJSON(t, sortOK(t, x, "health", "--from", "l.jsonl", "--closest", "WEB-3", "--json"), &got)
+	if len(got.Closest) != 1 || got.Closest[0].ID != "WEB-3" || len(got.Closest[0].To) != 1 || got.Closest[0].To[0].ID != "WEB-1" {
+		t.Errorf("%+v", got)
+	}
+	// A place that is on no list is no title of a new item.
+	for _, place := range []string{"WEB-9", "#12", "https://example.com/i/9", "docs/tasks.md:3"} {
+		sortFails(t, x, api.ExitNotFound, "title of a new item", "health", "--from", "l.jsonl", "--closest", place)
+	}
+	sortFails(t, x, api.ExitUsage, "", "health", "--from", "l.jsonl", "--closest", " ")
 }
