@@ -103,10 +103,7 @@ func runHealth(c *Context) error {
 	if c.Has("closest") {
 		return healthClosest(c, &b.Backlog, c.Str("closest"))
 	}
-	rep, err := health.Check(c.Context(), &b.Backlog, health.Options{Now: now, Top: limit})
-	if err != nil {
-		return healthError(err)
-	}
+	rep := health.Check(&b.Backlog, health.Options{Now: now, Top: limit})
 	rep.Notes = append(rep.Notes, b.notes...)
 	if c.JSON {
 		return c.PrintJSON(rep)

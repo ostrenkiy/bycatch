@@ -96,7 +96,7 @@ var speaksOfTools = map[string]string{
 	"internal/account/web":        "the service people sign in with, which is no home for items",
 	"internal/service":            "the settings of that service",
 	"internal/project/address.go": "hosts of Git repositories, for the address one was cloned from",
-	"internal/rank":               "words that mean the same, for finding duplicates",
+	"internal/rank":               "words that mean the same, for finding the closest entries",
 	"internal/rules/rulestest":    "a rules file for tests",
 	"internal/setup/setup.go":     "an example of where a sent item can be read by others",
 	"internal/secret":             "what the keys of well-known services look like",

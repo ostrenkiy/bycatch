@@ -4,7 +4,7 @@ package rank
 // title. One group per line, entries separated by commas; every entry of a group is read
 // as the group's first word. It holds general software vocabulary only: symptoms, routine
 // actions, abbreviations and the usual names for the usual parts. Nothing in it comes
-// from one project or from the eval fixtures.
+// from one project.
 //
 // Entries are matched after stemming, so one form per word is enough: "crash" covers
 // crashes, crashed and crashing, and "optimize" covers optimise and optimisation. A
@@ -206,9 +206,7 @@ center, centre
 
 // stopWords carry no information about which work a task is. They come in three
 // paragraphs: grammar, the words every report uses to say "this is wrong" or "this needs
-// doing", and the words that say to bring something about. All are dropped alike; the
-// paragraphs differ in the mark a dropped word may leave at its place (marked in
-// text.go). A word is dropped in all its inflections, or only as written when marked
+// doing", and the words that say to bring something about. A word is dropped in all its inflections, or only as written when marked
 // with "!" (so that "missing" goes but a cache "miss" stays, and "added" goes but an "ad"
 // stays).
 const stopWords = `

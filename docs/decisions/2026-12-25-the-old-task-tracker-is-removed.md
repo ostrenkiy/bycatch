@@ -32,7 +32,8 @@ something it must not use. And it was about a third of the code.
   exception.
 - **The messages say "inbox" for what a project has.** They said "backlog", which is now only the list that `health` and
   a clean-up look at.
-- **`bycatch health` no longer reads the tracker's file.** Its rules, and the ranker for likely duplicates, stay.
+- **`bycatch health` no longer reads the tracker's file.** Its rules stay. So did the ranker for likely duplicates, until
+  [the closest tasks](2026-12-25-the-agent-reads-the-closest-tasks.md) replaced it.
 - **DESIGN.md keeps its section numbers.** Sections 3 to 6 are gone, and the code names the others by number.
 
 ## Getting it back

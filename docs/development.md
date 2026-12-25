@@ -6,12 +6,11 @@
 | `make unit` | unit tests in `internal/`, and those of the downloads in `release/` |
 | `make scenario` | the built program from outside: the nine scenarios of the inbox, `init`, the conventions of the command line |
 | `make test` | `vet`, `fmt`, `unit` and `scenario` |
-| `make eval` | the eval of the ranker that finds likely duplicates ([numbers](health.md#the-ranker-measured)) |
 | `make cross` | static binaries for linux/amd64, linux/arm64, darwin/amd64, darwin/arm64 and windows/amd64 in `dist/` |
 | `go run ./release -version v0.1.0` | the downloads, with checksums, in `dist/release/`; `release/try.sh` installs one in a home of its own and follows the guide. With `-from URL` also the marketplace file for Claude Code (it goes to `.claude-plugin/` of the repository named in the guide), the Scoop entry and the Homebrew formula, which `release/try-brew.sh` tries on a Mac or Linux. `release/try-plugin.sh` tries the Claude Code plugin |
 | `make plugin` | regenerate `plugin/` from the templates `bycatch init` uses |
 | `sh release/try-panel.sh` | the tests of the panel beside the chat; needs `claude`, but no sign-in |
-| `make check` | `test`, `cross` and `eval`: the full final check |
+| `make check` | `test` and `cross`: the full final check |
 
 `go test ./... -count=1` runs all of it and takes several minutes.
 
@@ -24,12 +23,11 @@ Windows and macOS once a week and on request.
 Layout of the tests:
 
 - Unit tests sit beside the code in `internal/`: `internal/buffer` holds the inbox, `internal/loop` what happens to a
-  leftover, `internal/rank` the ranker, `internal/setup` what `init` writes and removes, `internal/cli` parsing, help
+  leftover, `internal/rank` the search for the closest entries, `internal/setup` what `init` writes and removes, `internal/cli` parsing, help
   size and output.
 - `test/scenario` drives the built binary through the nine scenarios of the inbox (`loop_s1_…` to `loop_s9_…`), `init`
   end to end, attached repositories, and conventions every command keeps (`--help` fits a screen, `--json` everywhere,
   exit codes).
-- `internal/rank/eval` is the eval of the ranker, with its fixtures in `testdata/`.
 - `internal/bintest` is the harness of the scenario tests: it builds the binary
   once (or uses the one in `BYCATCH_TEST_BIN`), runs it as named actors in their own working
   directories, in either mode, with a clock the test moves (`BYCATCH_TEST_CLOCK_FILE`).

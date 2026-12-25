@@ -34,7 +34,7 @@ import (
 )
 
 // importsCore are the packages that hold the logic and everything it rests on: the files,
-// the ranker, the installer, the project configuration and the contract. None of them may
+// the search for the closest entries, the installer, the project configuration and the contract. None of them may
 // reach the network or start a process.
 var importsCore = []string{
 	"internal/store", "internal/rank", "internal/setup", "internal/project", "internal/api",
@@ -62,11 +62,8 @@ var importsCore = []string{
 const importsDriver = "modernc.org/sqlite"
 
 // importsNetworkFiles are the only files of this module, tests aside, that import net or
-// net/http: the server, the sign-in for one with accounts, and the HTTP client; and, no
-// part of the binary, the embeddings ranker of the corpus tools, which asks a local
-// model server for vectors when the duplicate benchmark compares rankers.
+// net/http: the server, the sign-in for one with accounts, and the HTTP client.
 var importsNetworkFiles = []string{
-	"corpus/embed/embed.go",           // research only: the binary links nothing under corpus/
 	"deploy/hosted/storage/main.go",   // no part of the binary: whoever runs the hosted service sets up its storage with it
 	"deploy/hosted/storage/try.go",    // the same
 	"internal/account/web/apps.go",    // sign-in for a server with accounts: lets chat apps in
@@ -355,8 +352,8 @@ func TestImportsOnlyServersAndTheirClientTouchTheNetwork(t *testing.T) {
 		}
 	}
 
-	// The corpus tools may start git and ask a model server because they do not ship:
-	// the binary depends on none of them.
+	// The corpus runner may start git because it does not ship:
+	// the binary depends on nothing there.
 	for _, dep := range strings.Fields(importsGo(t, root, nil, "list", "-deps", "./cmd/bycatch")) {
 		if strings.HasPrefix(dep, module+"/corpus/") {
 			t.Errorf("the binary depends on %s; nothing under corpus/ may ship", dep)

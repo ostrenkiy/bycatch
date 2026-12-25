@@ -16,8 +16,7 @@ internal/brand    the product name, in one constant, and every name derived from
 internal/api      what all parts share: who calls, the envelope of a request, Error, exit codes, typed results
 internal/clock    the one place the program asks what time it is (system, file-backed for tests)
 internal/store    SQLite: open, migrate, copy, transactions
-internal/rank     Ranker interface + the lexical implementation (which entries are worded alike)
-internal/rank/eval  the duplicate eval: fixtures, the pair protocol and the replay
+internal/rank     which entries of a list are worded most like a text, and what a title is about
 internal/client   the HTTP side of a server, and the sign-in to one with accounts
 internal/server   `bycatch serve`: bearer auth, and the way to the inbox of a project
 internal/limit    how often an address or an account may ask, for both servers; nothing is kept on the disk
@@ -633,8 +632,7 @@ flag it names exists in the binary, and the two copies and the AGENTS.md block a
 ## 10. Tests
 
 - **Unit tests** beside the code: the buffer contract, held by one set of tests to the file, the server and the stand-in
-  for tests; what happens to a leftover (`loop`); the ranker (attack sets, word order,
-  size, aliases); `setup` (init twice is byte-identical; `--remove` restores the tree;
+  for tests; what happens to a leftover (`loop`); the closest entries (`rank`); `setup` (init twice is byte-identical; `--remove` restores the tree;
   random JSON layouts; links, hard links, hostile TOML); the sanitiser (escape tables,
   split writes, fuzzing); help size and flag coverage; the import rules and
   the name-literal rule of section 1.
@@ -646,13 +644,6 @@ flag it names exists in the binary, and the two copies and the AGENTS.md block a
   repositories.
 - **Many at once**: twenty processes that make the first note of a project, sessions in parallel worktrees, and one item
   sent from many of them go through the built binary.
-- **Duplicate eval** (`internal/rank/eval`): a development set the ranker is tuned on and a
-  held-out set it never saw, each with at least 30 paraphrased and 30 unrelated pairs.
-  `TestDuplicateEval` prints recall and false-positive rate for both (pair protocol: one
-  store holding every stored task, each report asked alone), and then a replay: the
-  fixture's distinct tasks filed one by one into an empty store, in file order and three
-  shuffled orders, where every stop is a wrong one. [development.md](development.md) records the held-out
-  numbers.
 
 `internal/bintest` API (used by the scenarios):
 

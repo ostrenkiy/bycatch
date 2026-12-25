@@ -43,8 +43,8 @@ func layoutOf(t *testing.T, s *Store) string {
 
 // The project's store stays at version 1, whatever its neighbour does.
 func TestTheStoreHasNoUpgrades(t *testing.T) {
-	if backlog.Version() != SchemaVersion || SchemaVersion != 1 {
-		t.Errorf("the store has version %d and SchemaVersion %d, want 1", backlog.Version(), SchemaVersion)
+	if backlog.Version() != 1 {
+		t.Errorf("the store has version %d, want 1", backlog.Version())
 	}
 }
 

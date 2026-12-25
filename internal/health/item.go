@@ -6,8 +6,6 @@
 // The package is built to be reused. The report (this work), a block at filing time and
 // proposed merges later are three uses of the same two things: an Adapter, which is the
 // only code that knows a store's format, and the detector, which only knows items.
-// Likely duplicates are ranked through rank.Ranker, the interface v1 reserves, so a
-// different ranker can be compared without touching the rules.
 package health
 
 import (
