@@ -52,6 +52,9 @@ func fileOf(it home.Item) string {
 	if it.PartOf != "" {
 		b.WriteString("\nPart of " + oneLine(it.PartOf) + "\n")
 	}
+	if it.Noticed != "" {
+		b.WriteString("\n" + oneLine(it.Noticed) + "\n")
+	}
 	return b.String()
 }
 

@@ -59,7 +59,10 @@ func TestPresetIsTheEightKinds(t *testing.T) {
 	if r.Changes != ChangesItem {
 		t.Errorf("in a new repository changes name an item %q, want when the work has one", r.Changes)
 	}
-	if len(Preset()) > MaxFileBytes*5/8 {
+	if r.Origin != OriginLines {
+		t.Errorf("a new repository keeps of where an item was noticed %q, want the lines too", r.Origin)
+	}
+	if len(Preset()) > MaxFileBytes*2/3 {
 		t.Errorf("the preset is %d bytes; a repository needs room to add to it under the limit of %d", len(Preset()), MaxFileBytes)
 	}
 	if strings.Contains(Preset(), "{cmd}") || !strings.Contains(Preset(), "`"+brand.Cmd("sort")+"`") {

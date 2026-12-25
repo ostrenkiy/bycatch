@@ -90,7 +90,7 @@ func programs(t *testing.T) (today, next string) {
 			builds.err = fmt.Errorf("%s has no %q", file, list)
 			return
 		}
-		changed := string(source[:end]) + "\n\t\"CREATE TABLE from_the_future (x);\"," + string(source[end:])
+		changed := string(source[:end]) + "\n\t\"CREATE TABLE from_the_future (x); UPDATE format SET readable_from = 1000;\"," + string(source[end:])
 		changedFile, overlay := filepath.Join(builds.dir, "file.go"), filepath.Join(builds.dir, "overlay.json")
 		names, _ := json.Marshal(map[string]any{"Replace": map[string]string{file: changedFile}})
 		if err := os.WriteFile(changedFile, []byte(changed), 0o600); err != nil {
