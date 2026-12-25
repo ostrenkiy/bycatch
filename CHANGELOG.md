@@ -5,6 +5,8 @@ its notes from here: the section has to be there before the version is tagged.
 
 ## Unreleased
 
+- A server of your own refuses an address that sends more than 6,000 requests or 30 wrong keys in ten minutes. A note
+  that is refused waits on the computer and is sent later.
 **One line sets up a whole computer.** It installs Bycatch, asks where tasks should go, and from then on every Git
 repository on the computer has an inbox. No file is added to any repository. The
 [guide](https://github.com/ostrenkiy/homebrew-tap/blob/main/GETTING-STARTED.md#1-set-up-your-computer) has the line for macOS and Linux and the one for Windows. If you
