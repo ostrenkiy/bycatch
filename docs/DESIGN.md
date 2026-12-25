@@ -138,7 +138,8 @@ common directory, so that all worktrees of a repository are one, or the project 
 directory outside git. The identity is read from the file system, never by running git; a
 worktree's `.git` file is followed only if the git directory it names lies directly in
 `<common>/worktrees/` of the common directory its `commondir` names (judged by real paths)
-and its `gitdir` file points back.
+and its `gitdir` file points back. A repository that its own first command put there is also in `first-use`
+beside it: that counts for a store on this computer, and not for an inbox on a server, which takes a person's word.
 
 A path does not say which repository is there, so attaching also marks the repository: a
 random id in the file `bycatch-id` of its git common directory, which no clone brings along. The
