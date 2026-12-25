@@ -172,6 +172,9 @@ func entry(it home.Item) []string {
 	if it.PartOf != "" {
 		body("Part of " + oneLine(it.PartOf))
 	}
+	if it.Noticed != "" {
+		body(oneLine(it.Noticed))
+	}
 	return lines
 }
 

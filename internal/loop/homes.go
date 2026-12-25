@@ -24,6 +24,9 @@ type Handoff struct {
 	// PartOf is the larger item that the entry is to name.
 	PartOf string `json:"part_of,omitempty"`
 
+	// Noticed is the line that says where the item was noticed, to stand in the entry too.
+	Noticed string `json:"noticed,omitempty"`
+
 	// Line is what to add at the place, for a detail.
 	Line string `json:"line,omitempty"`
 }
@@ -95,7 +98,7 @@ func (l *Loop) handoff(it buffer.Item, k rules.Kind, partOf string) Result {
 	if partOf != "" {
 		record = append(record, "--part-of", shellQuote(partOf))
 	}
-	return Result{Item: it, Handoff: &Handoff{Place: place, PartOf: partOf, Record: brand.Cmd(record...)}}
+	return Result{Item: it, Handoff: &Handoff{Place: place, PartOf: partOf, Noticed: Noticed(it), Record: brand.Cmd(record...)}}
 }
 
 // Reach is a place that the agent reaches with its own tools, and the kinds that go there.

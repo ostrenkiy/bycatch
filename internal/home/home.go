@@ -62,6 +62,10 @@ type Item struct {
 	// as it is, in a line of its own.
 	PartOf string
 
+	// Noticed says where the item was noticed: one line that begins with "Noticed " and a day, or
+	// nothing. The home writes it as it is, in a line of its own.
+	Noticed string
+
 	// To names the place inside the home, for a home that has more than one: the doc a
 	// fact goes to. A home with one place ignores it.
 	To string
@@ -217,6 +221,9 @@ type Desk interface {
 	Desk(ctx context.Context) (items []Told, ready []Entry, notes []string, err error)
 }
 
+// noticedLine is a line that a home wrote from Item.Noticed.
+var noticedLine = regexp.MustCompile(`^Noticed \d{4}-\d{2}-\d{2} (?:on branch|at commit|in) `)
+
 // Tail reads the last lines that a home writes under an item, such as
 // "Owner: ana · sorted 2026-12-24 · kind: task", and returns the text without them and the kind.
 func Tail(text string) (rest, kind string) {
@@ -224,6 +231,9 @@ func Tail(text string) (rest, kind string) {
 	var keep []string
 	for _, l := range lines {
 		t := strings.TrimSpace(l)
+		if noticedLine.MatchString(t) {
+			continue
+		}
 		if !strings.HasPrefix(t, "Owner: ") {
 			keep = append(keep, l)
 			continue

@@ -94,6 +94,10 @@ type File struct {
 	// new file takes every step too, so that it cannot differ from one that was upgraded.
 	Upgrades []string
 
+	// A file can say which older programs may go on using it: the table `format` with the number of
+	// the oldest version that reads and writes it well (`readable_from`), made and kept up to date
+	// by the steps. A file without the table is for its own version and later ones.
+
 	// Noun is what messages call the file ("store"), and Fresh what moving a file that
 	// cannot be used out of the way gives ("to start a new backlog").
 	Noun  string
@@ -239,6 +243,8 @@ func (s *Store) refuseForeign(ctx context.Context, q Queryer) error {
 	switch {
 	case v >= 1 && v <= f.Version():
 		return nil
+	case v > f.Version() && opensTo(ctx, q, f.Version()):
+		return nil // the later steps only added what this program need not know
 	case v > f.Version():
 		return api.Errorf(api.CodeInternal,
 			"the %s has schema version %d and this program knows version %d", f.Noun, v, f.Version()).
@@ -256,6 +262,13 @@ func (s *Store) refuseForeign(ctx context.Context, q Queryer) error {
 			Hint("move the file away, or point the data directory somewhere else")
 	}
 	return nil
+}
+
+// opensTo reports whether a file says that programs of this version may use it.
+func opensTo(ctx context.Context, q Queryer, version int) bool {
+	var from int
+	err := q.QueryRowContext(ctx, `SELECT readable_from FROM format`).Scan(&from)
+	return err == nil && from >= 1 && from <= version
 }
 
 // Path is the absolute path of the store file.
@@ -362,7 +375,7 @@ func (s *Store) ensureWAL(caller context.Context) error {
 // exactly one does the work; the others wait on the write lock and then see it. All steps
 // and the new number are one transaction: a file is upgraded whole or stays as it was.
 func (s *Store) migrate(ctx context.Context) error {
-	if v, err := userVersion(ctx, s.db); err == nil && v == s.file.Version() {
+	if v, err := userVersion(ctx, s.db); err == nil && v >= s.file.Version() {
 		return nil
 	}
 	return s.Write(ctx, func(tx Tx) error {
@@ -372,7 +385,7 @@ func (s *Store) migrate(ctx context.Context) error {
 			return err
 		}
 		v, err := userVersion(ctx, tx)
-		if err != nil || v == s.file.Version() {
+		if err != nil || v >= s.file.Version() {
 			return err
 		}
 		if v == 0 {

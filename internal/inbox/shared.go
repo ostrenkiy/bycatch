@@ -255,6 +255,10 @@ func (s *shared) List(ctx context.Context) ([]buffer.Item, error) {
 	return run(s, ctx, func() ([]buffer.Item, error) { return s.Buffer.List(ctx) })
 }
 
+func (s *shared) Find(ctx context.Context, f buffer.Filter) ([]buffer.Item, error) {
+	return run(s, ctx, func() ([]buffer.Item, error) { return s.Buffer.Find(ctx, f) })
+}
+
 func (s *shared) Get(ctx context.Context, id int64) (buffer.Item, error) {
 	return run(s, ctx, func() (buffer.Item, error) { return s.Buffer.Get(ctx, id) })
 }

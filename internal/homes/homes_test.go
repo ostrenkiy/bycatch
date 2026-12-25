@@ -81,6 +81,7 @@ var speaksOfTools = map[string]string{
 	"internal/rank":            "words that mean the same, for finding duplicates",
 	"internal/seed":            "made-up tasks for tests and measurements",
 	"internal/rules/rulestest": "a rules file for tests",
+	"internal/secret":          "what the keys of well-known services look like",
 	"internal/setup/setup.go":  "an example of where a sent item can be read by others",
 }
 

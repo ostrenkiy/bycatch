@@ -1262,7 +1262,9 @@ waits in the buffer, and `rule`, `procedure` and `plan` are placed by the agent.
   `ask_after` (1), the number of new items after which a session is asked. `ask_told = true` lets
   the hook also ask, once in a session and again every four hours, what it told the person and did not note ("What was only
   told", below). The preset says so, a file without the line does not, and a Bycatch from before the
-  key refuses a file that has it.
+  key refuses a file that has it. `origin` says what an item keeps of where it was noticed ("Where an item
+  came from", below): `lines`, `facts` or `off`. The preset says `lines`, a file without it means `off`, and
+  an older Bycatch refuses the key too.
 - **`[weight]`** has `details`, which says what becomes of a small detail ("The three weights",
   below): `quiet`, `drop` or `entry`. The preset says `quiet`. A file without it was written before
   there was a choice and means `entry`, so nothing changes in a repository until somebody adds the
@@ -1397,12 +1399,20 @@ attached repositories. Only `add` creates it; every other call finds a missing b
 Version 1 of the schema is `schema.sql`, and each later version is a step of its own,
 `upgrade_N.sql`. The first command of a newer Bycatch that opens an older buffer takes it through the
 steps it lacks, all in one transaction, and a new buffer goes through the same steps. An older Bycatch
-refuses a newer buffer and says that nothing is wrong with the file. `bycatch.db` has no steps and stays
+refuses a newer buffer and says that nothing is wrong with the file. Since version 6 a buffer can say otherwise:
+its table `format` has the oldest version that may go on using it (`readable_from`). A step that only
+adds what an older program can pass over leaves the number as it is; one that an older program could do
+harm to raises it, for instance a new text that a sort has to erase. `bycatch.db` has no steps and stays
 at version 1.
 
 - **An item** has an id `B-n`, a title of one line, a reason, who noted it and when, and,
   once somebody said so, its kind, owner, done-when and doc. The title holds at most 200
   characters, the reason 4,000.
+- **An item has a key**, random and for life. Its number is only good in one buffer; `former` is the number it
+  had in another one.
+- **An item has room for a locked text** (`sealed`), for issue 125. Nothing locks a note yet. The title of a locked item
+  gives nothing away, and whatever else could stands inside the locked text. A Bycatch that cannot open it
+  refuses to send, place or answer it, and lets it be done or dropped.
 - **An item is sorted once**: `done`, `sent`, `placed` or `dropped`. Sorting takes its text away
   and keeps the kind, the owner, the outcome, the pointer and the times. The same outcome again
   changes nothing; another one is a `conflict`.
@@ -1420,6 +1430,31 @@ at version 1.
   items were still in the buffer. No command prints these records yet.
 
 `bycatch export` does not include the buffer.
+
+### Where an item came from
+
+With `origin` in the rules file, `add` keeps with the item what it can find out by itself (`internal/origin`). It reads
+files, starts no process, and never fails for it: what cannot be read is left out.
+
+- **The facts**: the branch, the commit, and up to 10 files, each with or without a line. The files are those
+  named with `--path`, and up to 5 that the title or the reason names and that are there. They are paths
+  in the repository, so they say nothing about the computer. The facts outlive the sort.
+- **The lines**, with `origin = "lines"`: what the person asked last and what the agent said last, each cut to 160
+  characters, and five lines of code around the first file that has a line. The two messages are read
+  (`internal/record`) from the end of the record that Claude Code or Codex keeps of the session on this machine; where there is
+  none, as in a thread of a Claude project, they are missing. A sort takes the lines away like the
+  reason; the copy that can bring an item back has them for up to 14 days.
+- **No password or key.** `internal/secret` goes by the look: known forms of keys, a word such as "password" with a
+  value behind it, and long runs of mixed letters and digits. A message with such a text is left out whole,
+  and so is the code when one stands within eight lines. Files that are there for secrets, such as `.env`, are
+  never read. This errs on the side of leaving out, and is no proof that nothing slips through.
+- **Who sees it.** `bycatch sort B-7` shows the facts in one line and the lines below. The home gets the one
+  line, "Noticed 2026-12-25 on branch `fix/login` (1a2b3c4), in `a/form.go:4`", and never the lines around it: it can
+  have other readers. In JSON an item has `origin` and, in a list, `from`: at most 60 characters such as
+  "fix/login, 25 Dec". Both are left out where nothing is known.
+- **On a server** the facts and the lines go there with the note, and whoever has a key for the project can read
+  them. A server from before version 6 refuses what it does not know, so the client sends the note
+  again without them. A server passes over a fact that is newer than itself.
 
 ### An inbox on a server
 

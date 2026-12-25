@@ -20,6 +20,7 @@ import (
 const (
 	opAdd        = "inbox_add"
 	opList       = "inbox_list"
+	opFind       = "inbox_find"
 	opGet        = "inbox_get"
 	opUpdate     = "inbox_update"
 	opReserve    = "inbox_reserve"
@@ -35,11 +36,15 @@ const (
 )
 
 // What each operation takes. The server refuses a field it does not know: an older server
-// that passed over a newer guard would do what the caller wanted to rule out.
+// that passed over a newer guard would do what the caller wanted to rule out. The facts about
+// where a note came from are the exception (buffer.Origin).
 type (
 	noArgs  struct{}
 	addArgs struct {
 		Note buffer.Note `json:"note"`
+	}
+	findArgs struct {
+		Filter buffer.Filter `json:"filter"`
 	}
 	idArgs struct {
 		ID int64 `json:"id"`
@@ -108,6 +113,7 @@ var problems = map[string]error{
 	"waits":     buffer.ErrWaits,
 	"outcome":   buffer.ErrOutcome,
 	"holder":    buffer.ErrHolder,
+	"filter":    buffer.ErrFilter,
 }
 
 // asProblem puts an error of the contract into a reply. Any other error stays one.
