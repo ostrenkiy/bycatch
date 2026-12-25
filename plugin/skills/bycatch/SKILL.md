@@ -48,3 +48,4 @@ The kind decides the home, by `.bycatch.rules.toml`, so choose by what the item 
 
 A problem, a lesson or a report is not a kind: `bycatch` says what it becomes.
 `bycatch groom` says how to groom, `bycatch prime --overview` what waits and how to ask.
+Choosing or changing where notes go starts with `bycatch homes`; `bycatch homes --test` tries it.

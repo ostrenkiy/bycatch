@@ -281,7 +281,7 @@ func loopAsk(u loop.Undecided) string {
 	return "Ask the person: " + u.Question + "\n" +
 		"Record the answer: " + u.Record + "\n" +
 		"  " + rules.HomeWords() + "\n" +
-		"  " + u.Look + " says what the project uses already, with advice\n"
+		"  " + u.Look + " says what would suit, with reasons. Afterwards " + u.Look + " --test tries the choice\n"
 }
 
 // loopKinds is the table of kinds: the name, then what it is and where it goes.

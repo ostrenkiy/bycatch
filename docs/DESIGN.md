@@ -736,6 +736,7 @@ also accepted before it. Every command takes `--json` and `--help`. List command
 | `answer` | `Q TEXT [--for PERSON] [--withdraw]` |
 | `ready` | `[--limit N] [--label L]…` |
 | `groom` | `[--list [--only KINDS]] [--ask FILE [--show N]] [--count FILE [--yes N,N]] [--applied] [--later] [--every PERIOD] [--scheduled] [--prepared FILE] [--limit N] [--check]` |
+| `homes` | `[--with TOOL]… \| --test [KIND]… \| --seen ADDRESS --read TITLE --site NAME [--left WORDS]` |
 | `lookback` | `[PROJECT [--part N] [--until TIME]] [--days N] [--all]` |
 | `health` | `[DIR] [--online] [--from FILE] [--store NAME] [--as-of DATE] [--limit N] [--explain]` |
 | `digest` | `[--since DURATION] [--limit N] [--push]` |

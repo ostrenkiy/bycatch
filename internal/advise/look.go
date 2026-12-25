@@ -43,6 +43,9 @@ type Advice struct {
 type Report struct {
 	Found  []Found  `json:"found"`
 	Advice []Advice `json:"advice"`
+
+	// Untried are tools of the project that no real note of ours has reached, with Seen.Tried.
+	Untried []string `json:"untried,omitempty"`
 }
 
 // Seen is what the caller found out where this package cannot look.
