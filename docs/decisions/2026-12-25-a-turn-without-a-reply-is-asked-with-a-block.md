@@ -8,7 +8,7 @@ Chosen by Claude while building it:
 
 - **Without a reply the line goes out as `"decision": "block"`,** and with one as `additionalContext`, as before
   (issue 163). The hook tells the two apart by `last_assistant_message`, which is missing or empty in the first case.
-- **The price is small.** The block is shown as an error of a hook, but only where the session had not written anything.
+- **The price is small.** The block is shown as an error of a hook, but only where Claude Code saw no reply.
 - **"Asked" is still set when the question goes out.** A hook is not told whether its answer arrived. Asking again
   until the session shows that it goes on (`stop_hook_active`) would ask twice in this very case, because the block
   is read in the next turn and not by going on.
