@@ -21,6 +21,8 @@ have Bycatch already, update it and run `bycatch setup`.
   goes, and how to add to an entry that is there already without replacing its text. What you say about the place
   in `.bycatch.rules.toml` still comes first. An agent that made an entry without reading this is told once, before
   the address is recorded.
+- A server of your own can wait for your yes before it installs a new version: `bycatch-update --install --approve`,
+  and then `bycatch-update --to VERSION SHA256` for exactly the download that you looked at.
 - **You settle your notes in the chat, in your own words.** Your agent now brings up at most three at a time, numbered,
   each with what it would do and why. Answer "yes to 1 and 3, drop 2", or anything else, and it does that. When
   something waits for you, a session offers once a day to go through it.

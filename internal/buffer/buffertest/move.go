@@ -75,24 +75,27 @@ func runMove(t *testing.T, fresh func(*testing.T) buffer.Buffer, add func(*testi
 
 	t.Run("whole items go into an empty buffer as they are, and once", func(t *testing.T) {
 		whole, b := from(t), fresh(t)
-		now, added, err := b.Put(ctx, whole)
-		if err != nil || added != 5 || len(now) != 5 {
-			t.Fatalf("%d added, %d items, %v", added, len(now), err)
+		if added, err := b.Put(ctx, whole); err != nil || added != 5 {
+			t.Fatalf("%d added, %v", added, err)
+		}
+		now := all(t, b)
+		if len(now) != 5 {
+			t.Fatalf("%d items", len(now))
 		}
 		for i, w := range whole {
-			if now[i] != w.Item {
-				t.Errorf("got  %+v\nwant %+v", now[i], w.Item)
+			if now[i].Item != w.Item {
+				t.Errorf("got  %+v\nwant %+v", now[i].Item, w.Item)
 			}
 		}
 		// What is here goes on; a repeat brings only what is new.
 		it, err := b.Update(ctx, 1, buffer.Change{Answer: str("no")})
 		must(t, it, err)
 		more := append(whole[:5:5], buffer.Whole{Item: buffer.Item{Ref: "B-6", Key: "new", Title: "new", NotedAt: Start}})
-		if now, added, err := b.Put(ctx, more); err != nil || added != 1 || len(now) != 6 || now[0].Answer != "no" || now[5].ID != 6 {
-			t.Errorf("a repeat: %d added, %+v, %v", added, now, err)
+		if added, err := b.Put(ctx, more); err != nil || added != 1 {
+			t.Errorf("a repeat: %d added, %v", added, err)
 		}
-		if got := all(t, b); len(got) != 6 {
-			t.Errorf("%d items after a repeat", len(got))
+		if got := all(t, b); len(got) != 6 || got[0].Item.Answer != "no" || got[5].Item.ID != 6 {
+			t.Errorf("after a repeat: %+v", got)
 		}
 		if next := add(t, b, "next", "sess-a"); next.ID != 7 {
 			t.Errorf("the next number is %d", next.ID)
@@ -111,13 +114,16 @@ func runMove(t *testing.T, fresh func(*testing.T) buffer.Buffer, add func(*testi
 		whole, b := from(t), fresh(t)
 		add(t, b, "mine", "sess-b")
 		add(t, b, "mine too", "sess-b")
-		now, added, err := b.Put(ctx, whole)
-		if err != nil || added != 5 {
+		if added, err := b.Put(ctx, whole); err != nil || added != 5 {
 			t.Fatalf("%d added, %v", added, err)
 		}
+		now := map[string]buffer.Item{}
+		for _, w := range all(t, b) {
+			now[w.Item.Key] = w.Item
+		}
 		seen := map[int64]bool{1: true, 2: true}
-		for i, w := range whole {
-			it := now[i]
+		for _, w := range whole {
+			it := now[w.Item.Key]
 			same(t, it, w.Item)
 			if seen[it.ID] {
 				t.Errorf("the number %d is there twice", it.ID)
@@ -134,9 +140,11 @@ func runMove(t *testing.T, fresh func(*testing.T) buffer.Buffer, add func(*testi
 
 	t.Run("a number that leaves no room is not kept", func(t *testing.T) {
 		b := fresh(t)
-		now, _, err := b.Put(ctx, []buffer.Whole{{Item: buffer.Item{Ref: "B-9223372036854775807", Key: "k", Title: "x", NotedAt: Start}}})
-		if err != nil || len(now) != 1 || now[0].ID != 1 || now[0].Former != "B-9223372036854775807" {
-			t.Fatalf("%+v, %v", now, err)
+		if _, err := b.Put(ctx, []buffer.Whole{{Item: buffer.Item{Ref: "B-9223372036854775807", Key: "k", Title: "x", NotedAt: Start}}}); err != nil {
+			t.Fatal(err)
+		}
+		if it, err := b.Get(ctx, 1); err != nil || it.Former != "B-9223372036854775807" {
+			t.Fatalf("%+v, %v", it, err)
 		}
 		add(t, b, "next", "sess-a")
 	})
@@ -151,28 +159,28 @@ func runMove(t *testing.T, fresh func(*testing.T) buffer.Buffer, add func(*testi
 				Copy: &buffer.Kept{Until: until, Item: buffer.Item{Ref: "B-2", NotedAt: Start, Outcome: buffer.Done, SortedAt: Start}}},
 		} {
 			b := fresh(t)
-			if _, _, err := b.Put(ctx, []buffer.Whole{good, bad}); err == nil {
+			if _, err := b.Put(ctx, []buffer.Whole{good, bad}); err == nil {
 				t.Errorf("%s was taken", what)
 			}
 			if items, err := b.List(ctx); err != nil || len(items) != 0 {
 				t.Errorf("%s: %+v, %v", what, items, err)
 			}
 		}
-		if _, added, err := fresh(t).Put(ctx, nil); err != nil || added != 0 {
+		if added, err := fresh(t).Put(ctx, nil); err != nil || added != 0 {
 			t.Errorf("nothing: %d, %v", added, err)
 		}
 	})
 }
 
 // Put implements buffer.Buffer. Here an item keeps its number only where it is the next one.
-func (m *Memory) Put(_ context.Context, whole []buffer.Whole) (now []buffer.Item, added int, err error) {
+func (m *Memory) Put(_ context.Context, whole []buffer.Whole) (added int, err error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	for _, w := range whole {
 		it, k := w.Item, w.Copy
 		if it.Key == "" || !it.Open() && !buffer.ValidOutcome(it.Outcome) || it.Open() != it.SortedAt.IsZero() ||
 			k != nil && (k.Item.SortedAt.IsZero() || (k.Back == "") == it.Open()) {
-			return nil, 0, buffer.ErrWhole
+			return 0, buffer.ErrWhole
 		}
 	}
 	for _, w := range whole {
@@ -198,7 +206,6 @@ func (m *Memory) Put(_ context.Context, whole []buffer.Whole) (now []buffer.Item
 			m.keys[it.Key] = id
 			added++
 		}
-		now = append(now, m.items[id-1])
 	}
-	return now, added, nil
+	return added, nil
 }
