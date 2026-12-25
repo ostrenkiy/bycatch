@@ -267,17 +267,60 @@ What is still unsorted when you stop shows in the next session's brief.
 	}
 }
 
-// hookSays is what a stop hook tells a session in Claude Code, in the form that is not shown as
-// an error (issue 163).
+// hookSays is what a stop hook tells a session in Claude Code, in either of its two forms.
+// TestHookStopFormOfTheAnswer says when it takes which.
 func hookSays(t *testing.T, stdout string) string {
 	t.Helper()
-	var doc map[string]map[string]string
-	oneJSON(t, stdout, &doc)
-	says := doc["hookSpecificOutput"]
-	if len(doc) != 1 || len(says) != 2 || says["hookEventName"] != "Stop" || says["additionalContext"] == "" {
-		t.Fatalf("the hook's answer: %s", stdout)
+	var doc struct {
+		Decision, Reason string
+		Output           struct {
+			Event   string `json:"hookEventName"`
+			Context string `json:"additionalContext"`
+		} `json:"hookSpecificOutput"`
 	}
-	return says["additionalContext"]
+	oneJSON(t, stdout, &doc)
+	switch {
+	case doc.Decision == "block" && doc.Reason != "" && doc.Output.Event+doc.Output.Context == "":
+		return doc.Reason
+	case doc.Decision+doc.Reason == "" && doc.Output.Event == "Stop" && doc.Output.Context != "":
+		return doc.Output.Context
+	}
+	t.Fatalf("the hook's answer: %s", stdout)
+	return ""
+}
+
+// After a reply the question goes out as a word from the hook, which is not shown as an error (issue
+// 163). After a turn that ended without one, Claude Code would lose that, and it goes out as a "block",
+// which the session reads at the start of its next turn (issue 292).
+func TestHookStopFormOfTheAnswer(t *testing.T) {
+	for _, tc := range []struct {
+		name, harness string
+		reply         any
+		block         bool
+	}{
+		{"Claude Code, after a reply", "claude-code", "The test is fixed.", false},
+		{"Claude Code, no reply", "claude-code", nil, true},
+		{"Claude Code, an empty reply", "claude-code", "", true},
+		{"Codex, after a reply", "codex", "The test is fixed.", true},
+		{"Codex, no reply", "codex", nil, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			x := sortCLI(t)
+			sortOK(t, x, "add", "Fix the flaky login test", "--why", "it fails about one run in ten")
+			in := map[string]any{"hook_event_name": "Stop"}
+			if tc.reply != nil {
+				in["last_assistant_message"] = tc.reply
+			}
+			x.Stdin = leftHookInput(t, x, in)
+			r := x.run("hook", "stop", "--harness", tc.harness)
+			if got := hookSays(t, r.Stdout); !strings.Contains(got, "Fix the flaky login test") {
+				t.Errorf("the question: %s", got)
+			}
+			if block := strings.Contains(r.Stdout, `"decision"`); block != tc.block {
+				t.Errorf("as a block: %v, want %v: %s", block, tc.block, r.Stdout)
+			}
+		})
+	}
 }
 
 func TestHookStopJSONAndFailures(t *testing.T) {

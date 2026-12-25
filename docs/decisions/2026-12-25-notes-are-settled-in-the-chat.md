@@ -19,7 +19,8 @@ Chosen by Claude while building it (issues 163, 166 and 172), not yet confirmed:
   `bycatch prime --mine`. It is `prime` and not `sort`, because `prime` only reads and is allowed without a prompt.
 - **Claude Code gets the line as `additionalContext`,** which it shows as a word from the hook. `"decision": "block"` was shown as "Stop
   hook reported a problem". Before 2.1.163 Claude Code does not know the field: such a session is not asked, and its
-  notes show in the next brief.
+  notes show in the next brief. A turn that ends without a reply gets a `block` after all
+  ([why](2026-12-25-a-turn-without-a-reply-is-asked-with-a-block.md)).
 - **What a reply says already is not asked about.** The hook looks for the ◈ above a list, the id, the title,
   or half of the title's longer words in the last message.
 - **A session that noted something for the person is not asked what it only told**
