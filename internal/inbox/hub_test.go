@@ -3,10 +3,13 @@ package inbox
 import (
 	"context"
 	"encoding/json"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/ostrenkiy/bycatch/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/buffer"
 )
 
 // Whoever has a key can ask for any name. The server remembers the inboxes that are there,
@@ -90,5 +93,74 @@ func TestTimesAreBounded(t *testing.T) {
 	}
 	if err := call(opList, `{}`); err != nil {
 		t.Errorf("the list afterwards: %v", err)
+	}
+}
+
+// The names that a moved note brings along are the sender's word. Only the key it came with is
+// known, and also one without a name is no reason to take the word for more.
+func TestNamesOfAMovedNoteAreMarked(t *testing.T) {
+	for key, want := range map[string][4]string{ // By and AnswerBy: with names of others, and with none
+		"laptop": {"cloud via laptop", "ana via laptop", "laptop", "laptop"},
+		"":       {"cloud via a key without a name", "ana via a key without a name", "", ""},
+	} {
+		h := NewHub(t.TempDir())
+		ctx := WithKey(t.Context(), key)
+		b := New(hubLine{h, ctx})
+		it := func(key, by, answerBy string) buffer.Whole {
+			return buffer.Whole{Item: buffer.Item{Key: key, Title: "x", Approved: "ana", By: by, AnswerBy: answerBy, NotedAt: time.Unix(1.8e9, 0)}}
+		}
+		if _, err := b.Put(ctx, []buffer.Whole{it("1", "cloud", "ana"), it("2", "", "")}); err != nil {
+			t.Fatal(err)
+		}
+		got, err := b.List(ctx)
+		if err != nil || len(got) != 2 {
+			t.Fatal(got, err)
+		}
+		if have := [4]string{got[0].By, got[0].AnswerBy, got[1].By, got[1].AnswerBy}; have != want {
+			t.Errorf("key %q: %q, want %q", key, have, want)
+		}
+		h.Close()
+	}
+}
+
+type hubLine struct {
+	h   *Hub
+	ctx context.Context
+}
+
+func (l hubLine) Call(_ context.Context, op string, args, result any) error {
+	data, _ := json.Marshal(args)
+	out, err := l.h.Dispatch(l.ctx, "a", op, api.Meta{}, data)
+	if err != nil {
+		return err
+	}
+	return json.Unmarshal(out, result)
+}
+func (hubLine) Close() error { return nil }
+
+func TestARequestBringsAFewNotesAndItsAnswerIsShort(t *testing.T) {
+	h := NewHub(t.TempDir())
+	defer h.Close()
+	put := func(items ...buffer.Whole) (string, error) {
+		data, _ := json.Marshal(putArgs{items})
+		out, err := h.Dispatch(t.Context(), "a", opPut, api.Meta{}, data)
+		return string(out), err
+	}
+	it := func(i int) buffer.Whole {
+		return buffer.Whole{Item: buffer.Item{Key: strconv.Itoa(i), Title: "x", Why: strings.Repeat("y", 3000), NotedAt: time.Unix(1.8e9, 0)}}
+	}
+	var many []buffer.Whole
+	for i := range maxPut + 1 {
+		many = append(many, it(i))
+	}
+	for name, items := range map[string][]buffer.Whole{"too many": many, "one twice": {it(1), it(1)}} {
+		if _, err := put(items...); err == nil || api.AsError(err).Code != api.CodeUsage {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	for range 2 { // new, and there already
+		if out, err := put(many[:maxPut]...); err != nil || len(out) > 100 {
+			t.Errorf("the answer has %d characters, %v", len(out), err)
+		}
 	}
 }
