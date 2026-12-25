@@ -24,6 +24,9 @@ func init() {
 			f.String("count", "", "")
 			f.String("only", "", "")
 			f.Bool("applied", false, "")
+			f.String("ask", "", "")
+			f.String("show", "", "")
+			f.String("yes", "", "")
 			f.Bool("later", false, "")
 			f.Bool("scheduled", false, "")
 			f.String("prepared", "", "")
@@ -33,28 +36,26 @@ func init() {
 	})
 }
 
-const groomHelp = `usage: {cmd} groom [--list [--only KINDS]|--count FILE [--applied]|--later]
+const groomHelp = `usage: {cmd} groom [--list [--only KINDS] | --ask FILE [--show N] |
+                      --count FILE [--yes N,N [--applied]] | --later]
        {cmd} groom [--every PERIOD | --scheduled | --prepared FILE]
-Where the repository has {rules}: how to groom the places where it
-keeps tasks and notes, for the agent that does it. {name} changes none of them.
+With {rules}: how to groom the places where a project keeps
+tasks and notes, for the agent that does it. {name} changes none of them.
   --list         what they and the inbox hold, a line of JSON for each item.
                  Asks a tracker that {name} can read. --only task,idea: a part
-  --count FILE   whether every item has one result; FILE is that list with
-                 "result", "to" and "why" filled in, or - for stdin
+  --count FILE   whether every item has one result; FILE is that list, filled in
+  --ask FILE     the same, then the message for the person: numbered changes.
+                 --show 3, or all, lists the items behind them
+  --yes 1,2      with --count: what the person's yes lets change; also all, none
   --applied      after the change: what stays is there, and the rest is gone
   --later        a person said "not now": offer it again after as many items
-  --every 7d     have one prepared by a scheduled run, or off. It changes
-                 {rules} and says what to set in your agent app
+  --every 7d     have one prepared by a scheduled run, or off
   --scheduled    what such a run does now, if there is anything to do
-  --prepared FILE  leaves its proposal in the inbox, for a person to answer
+  --prepared FILE  leaves its message in the inbox, for a person to answer
 usage: {cmd} groom [--limit N] [--check]
-For the tracker of {name}: what an agent can fix, with the commands that do,
-then what waits on a person. A clean tracker lists nothing.
+For the tracker of {name}: what an agent can fix, then what waits on a person.
   --limit N      list at most N findings (default 20)
   --check        exit 7 when there is something to fix, as --count does
-
-examples:
-  {cmd} groom --list > groom.jsonl
 `
 
 func runGroom(c *Context) error {
@@ -66,7 +67,10 @@ func runGroom(c *Context) error {
 	if c.Bool("scheduled") || c.Has("prepared") || c.Has("every") {
 		return groomSchedule(c)
 	}
-	if c.Bool("list") || c.Has("only") || c.Has("count") || c.Bool("applied") {
+	if c.Has("ask") || c.Has("show") {
+		return groomAskPerson(c)
+	}
+	if c.Bool("list") || c.Has("only") || c.Has("yes") || c.Has("count") || c.Bool("applied") {
 		return groomCount(c)
 	}
 
@@ -121,6 +125,9 @@ func groomOnTheLoop(c *Context, r *rules.Rules, res api.GroomResult, check bool)
 			Hint("%s says where they are and how to groom them", brand.Cmd("groom"))
 	}
 	guide := groomGuide(r)
+	if kept := groomKept(c); kept != "" {
+		guide += "The last clean-up from this computer can still be taken back: " + kept + "\n"
+	}
 	if c.JSON {
 		return c.PrintJSON(groomGuided{res, guide})
 	}
