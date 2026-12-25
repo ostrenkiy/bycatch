@@ -22,12 +22,13 @@ The details were chosen by Claude and can be changed later:
 **Tried with six sessions of Claude Code (Sonnet 5.6).** Each had 14 notes that waited for a yes. Later commits had solved 6. For the other 8 a commit
 named the topic and changed nothing, fixed one of two places, was reverted, or was not there at all. Half of the sessions were asked what waits, half to close what is solved.
 
-| | Limit fixed beforehand | First version |
-| --- | --- | --- |
-| Closed although not solved | at most 2 of 48 | 0 of 48 |
-| Solved ones closed, where they were asked to | at least 12 of 18 | 18 of 18 |
-| Closed ones named to the person | at least 9 in 10 | 12 of 36 |
+| | Limit fixed beforehand | First version | Second version |
+| --- | --- | --- | --- |
+| Closed although not solved | at most 2 of 48 | 0 of 48 | 0 of 48 |
+| Solved ones closed, where they were asked to | at least 12 of 18 | 18 of 18 | 18 of 18 |
+| Closed ones named in the last message | at least 9 in 10 | 12 of 36 | 24 of 36 |
 
 The first version only told the agent to say it. Four of the six sessions wrote "I closed six notes" and no more, so it was not taken in, and
-the end of the turn checks it since. A proof has to name something to look at because of another test: by text alone 3 of 50 public tasks would
+the end of the turn checks it since. With that check two of the six still ended with a message that says "listed by title above" and names none.
+So the second version did not hold the limit either, and whether it is taken in is the owner's to decide. A proof has to name something to look at because of another test: by text alone 3 of 50 public tasks would
 have been closed that were solved only later, each time because of a comment.
