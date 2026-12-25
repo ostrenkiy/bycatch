@@ -72,9 +72,11 @@ def main(argv):
             repos.add((si, r["n"]))
             version.add(r["report"]["version"])
             for f in r["report"]["findings"]:
-                if f["kind"] == "likely-duplicates":
+                if f["kind"] == "likely-duplicates":  # up to health-4
                     reported.add((si, r["n"]) + tuple(sorted(f["ids"])))
-            for c in r["report"]["candidates"]:
+            for c in r["report"].get("candidates") or []:
+                if c["strong"] and not c.get("series"):  # what a check would name; since health-5 no finding
+                    reported.add((si, r["n"]) + tuple(sorted((c["a"], c["b"]))))
                 if c["strong"]:
                     strong.add((si, r["n"]) + tuple(sorted((c["a"], c["b"]))))
         for part in bench.split("+"):

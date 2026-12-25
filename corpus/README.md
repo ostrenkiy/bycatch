@@ -35,7 +35,8 @@ go run ./corpus/run -list corpus/local/repos.tsv -out corpus/local/run-1
   and 10 open ones).
 
 The report was measured with the rules `health-3`. Since `health-4` "vague" is judged by the title too, so a new run
-gives other numbers for it and for the score: name the version beside every number.
+gives other numbers for it and for the score. Since `health-5` the check names no duplicates and asks no ranker:
+`corpus/run` still fills the pairs in, with the old ranker, for the benchmark below. In every case name the version beside every number.
 
 ## The duplicate benchmark
 

@@ -92,7 +92,7 @@ func healthRepo(t *testing.T, dir string) {
 		"backlog/tasks/task-3 - Clean-up.md": task("task-3", "Clean up", "To Do",
 			"created_date: '2026-11-22'\n", ""),
 		"backlog/tasks/task-4 - Rotate-the-signing-key.md": task("task-4", "Rotate the signing key for webhooks", "To Do",
-			"created_date: '2026-01-10'\n", described),
+			"created_date: '2025-01-10'\n", described),
 		"backlog/tasks/task-5 - Paginate-the-audit-log.md": task("task-5", "Paginate the audit log endpoint", "In Progress",
 			"created_date: '2026-06-01'\nupdated_date: '2026-06-02 10:00'\n", described),
 		"backlog/tasks/task-6 - Cache-avatars.md": task("task-6", "Cache avatars at the edge", "To Do",
@@ -142,7 +142,7 @@ func TestHealthReadsABacklogMDFolderAndChangesNothing(t *testing.T) {
 			}
 		}
 		want := map[string][]string{
-			health.KindDuplicates: {"task-1~task-2"},
+			health.KindSameTitle:  {"task-1~task-2"},
 			health.KindNoCriteria: {"task-3"},
 			health.KindVague:      {"task-3"},
 			health.KindUntouched:  {"task-4"},
@@ -167,7 +167,7 @@ func TestHealthReadsABacklogMDFolderAndChangesNothing(t *testing.T) {
 		// From a directory inside the repository, as text, with the other flags, and
 		// again: the same input gives the same output.
 		first := a.Run("health", sub, "--as-of", "2026-12-14").OK()
-		for _, line := range []string{"Of 6 open items, ", "score ", " of 100", "likely duplicates", "task-1 ~ task-2", "fix: ", "top findings"} {
+		for _, line := range []string{"Of 6 open items, ", "score ", " of 100", "same title", "task-1 ~ task-2", "one to three years         1", "2025-01-10          task-4", "fix: ", "top findings"} {
 			if !strings.Contains(first.Stdout, line) {
 				t.Errorf("the text has no %q:\n%s", line, first.Stdout)
 			}

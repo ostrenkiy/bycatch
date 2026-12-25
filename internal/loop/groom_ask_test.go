@@ -20,7 +20,7 @@ func asked() Cleanup {
 			{Place: "docs/t.md:15", Title: "Refund", Result: GroomStays},
 		},
 		Changes: []Change{
-			{No: 1, Title: "Close what is done", Why: "The code shows it", Lost: "Nothing."},
+			{No: 1, Title: "Close what is done", Why: "The code shows it", Lost: "Nothing.", Proof: ProofDecision},
 			{No: 2, Title: "Put two right", Why: "One is vague, one is a decision.", Lost: "the old wording"},
 		},
 		Undo: "Git has the old text",
@@ -56,12 +56,43 @@ Answer in your own words, such as "yes to 1" or "show 2", which lists its items.
 	}
 }
 
+// Issue 270: a person sees which closings rest on a comment alone, in the message and in the list
+// behind it, and an answer to an older message is still taken.
+func TestAMessageMarksWhatOnlyACommentSays(t *testing.T) {
+	const mark = "Only a comment says so."
+	for _, proof := range Proofs {
+		p := asked()
+		p.Changes[0].Proof = proof
+		if got := p.Problems(false); len(got) > 0 {
+			t.Fatalf("%s: problems: %q", proof, got)
+		}
+		shown, err := p.Show(1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		message := p.Message()
+		first, _, _ := strings.Cut(message, "\n2. ")
+		if want := proof == ProofComment; strings.Contains(first, "The code shows it. **"+mark+"** Closes: Cart limit.") != want || strings.Contains(shown, mark) != want {
+			t.Errorf("%s: the mark should be there: %v\n%s\n%s", proof, want, message, shown)
+		}
+		if strings.Count(message, mark) > 1 {
+			t.Errorf("%s: another change is marked too:\n%s", proof, message)
+		}
+	}
+	p := asked()
+	p.Changes[0].Proof = ""
+	if got := p.Problems(true); len(got) > 0 {
+		t.Errorf("a list from before this was asked for: %q", got)
+	}
+}
+
 // With every text as long as it may be, the message still fits two and a half screens of a phone: about 32
-// lines of 45 characters each.
+// lines of 45 characters each. Two of the changes rest on a comment, though the guide asks for one: with all
+// seven it would be five lines more.
 func TestTheLongestMessageFitsAPhone(t *testing.T) {
 	p := Cleanup{Undo: strings.Repeat("u", askUndo), Note: strings.Repeat("n", askNote)}
 	for i := 1; i <= AskChanges; i++ {
-		p.Changes = append(p.Changes, Change{No: i, Title: strings.Repeat("t", askTitle), Why: strings.Repeat("w", askWhy), Lost: strings.Repeat("l", askLost)})
+		p.Changes = append(p.Changes, Change{No: i, Title: strings.Repeat("t", askTitle), Why: strings.Repeat("w", askWhy), Lost: strings.Repeat("l", askLost), Proof: []string{ProofDecision, ProofComment}[i/6]})
 		p.Items = append(p.Items, Groomed{Place: fmt.Sprint("https://example.com/", i), Title: strings.Repeat("x", 99), Result: GroomOver, Why: "y", Change: i})
 		for range 9 {
 			p.Items = append(p.Items, p.Items[len(p.Items)-1])
@@ -98,7 +129,8 @@ func TestCleanupProblems(t *testing.T) {
 			p.Note += " Is FRENCH needed?"
 		}, `"Cart in French": the note asks`},
 		"a question that names its number": {func(p *Cleanup) { p.Note = "Is #7 still true?" }, "the note asks"},
-		"a proof that is none":             {func(p *Cleanup) { p.Changes[0].Proof = "a decision" }, "`proof` is"},
+		"a proof that is none":             {func(p *Cleanup) { p.Changes[0].Proof = "a hunch" }, "`proof` is"},
+		"nothing that shows it is over":    {func(p *Cleanup) { p.Changes[0].Proof = "" }, "change 1: it closes items, and `proof`"},
 		"too many changes": {func(p *Cleanup) {
 			for i := 3; i <= 8; i++ {
 				p.Changes = append(p.Changes, Change{No: i, Title: "t", Why: "w", Lost: "nothing"})

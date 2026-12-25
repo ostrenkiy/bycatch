@@ -13,16 +13,17 @@ import (
 	"github.com/ostrenkiy/bycatch/internal/store"
 )
 
-// Candidate is a pair of live items the ranker finds alike. Strong means "likely the
-// same work" in the ranker's own terms; the rest are what a looser reading would add,
-// kept for the benchmark and never reported as findings. Of the strong pairs, those
-// that stand alone are the findings (Reported).
+// Candidate is a pair of live items a ranker finds alike. Strong means "likely the
+// same work" in the ranker's own terms; the rest are what a looser reading would add.
+// None of them is a finding any more: they are for corpus/, which measures rankers
+// (Options.Ranker). Of the strong pairs, those that stand alone are the ones a check would
+// name (Reported).
 type Candidate struct {
 	A      string  `json:"a"`
 	B      string  `json:"b"`
 	Score  float64 `json:"score"`
 	Strong bool    `json:"strong"`
-	// Series marks a strong pair that is not reported: one of its items is strongly
+	// Series marks a strong pair that would not be named: one of its items is strongly
 	// alike to a third item as well. Two tasks filed for the same work are a pair;
 	// tasks cut from one template are a family, each alike to several others. One
 	// title on exactly two open items is a pair whatever else the two are alike to.
@@ -30,7 +31,8 @@ type Candidate struct {
 	Reasons []string `json:"reasons,omitempty"`
 }
 
-// Reported says whether the pair is a finding: strong, and no part of a series.
+// Reported says whether a check would name the pair: strong, and no part of a series. Up to
+// health-4 these were the findings.
 func (c Candidate) Reported() bool { return c.Strong && !c.Series }
 
 // index is the items in a store of v1's schema, held in memory, which is what a
@@ -250,4 +252,30 @@ func above(items []Item, ids map[string]int64, anc, i int) bool {
 		}
 	}
 	return false
+}
+
+// sameTitles pairs the live items that carry one title, when they are exactly two and the backlog
+// does not link them. That is a fact about the list and no guess. One title on three items or more is
+// a series, such as a weekly report.
+func (c *checker) sameTitles() []Finding {
+	having := map[string][]int{}
+	var said []string
+	for _, i := range c.live {
+		w := wording(c.items[i].Title)
+		if w == "" {
+			continue
+		}
+		if len(having[w]) == 0 {
+			said = append(said, w)
+		}
+		having[w] = append(having[w], i)
+	}
+	out := []Finding{}
+	for _, w := range said {
+		if two := having[w]; len(two) == 2 && !tied(c.items, c.ids, two[0], two[1]) {
+			out = append(out, c.finding(KindSameTitle, []string{c.items[two[0]].ID, c.items[two[1]].ID}, "two open items have this title",
+				"read both; close one if they are the same work, or else rename one"))
+		}
+	}
+	return out
 }

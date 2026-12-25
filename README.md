@@ -97,8 +97,8 @@ You answer "yes to all but 3", or "show 1" to see what is in it. Only what got y
 undoes a change later. It works with any place your agent can read. Bycatch offers it by itself after 20 new entries,
 or has one prepared every week if you ask for that.
 
-`bycatch health` checks a task list for what usually goes wrong: old, vague, there twice, or with no word on when it is
-done.
+`bycatch health` checks a task list for what usually goes wrong: started and left, vague, or with no word on when it is
+done. It says how old the tasks are and where to begin, and `--closest` names the five tasks to read before you call one new.
 
 ## What it does not do
 

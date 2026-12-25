@@ -64,8 +64,8 @@ where things are kept
    An earlier proposal can still wait for an answer: {cmd} sort lists it. Then show its message
    as it is, pass the answer on with {cmd} sort ID --answer TEXT --owner NAME, go on with step 7
    and the list it names, and end with {cmd} sort --done ID. Where
-   {name} can read the tasks, {cmd} health names old, vague and repeated ones: places to look
-   first, and no verdicts.
+   {name} can read the tasks, {cmd} health says how old they are and names vague ones: places to
+   look first, and no verdicts. Otherwise bring it the list: {cmd} health --help.
 2. Then look for what changed around the project: a plan put off, a user gone, a part replaced. One
    such change can settle many items. The project's own documents often say it. Ask the person only
    what they do not say, and together with the proposal.
@@ -86,7 +86,9 @@ where things are kept
    For a topic that stands in several places, search under two or three names and propose one main
    place, usually the one that others point to. The rest moves there and leaves a line behind.
 4. Check before you claim. Open the code or the decision for everything that is folded, over or
-   urgent, and say what you did not check. Titles that look alike are no proof.
+   urgent, and say what you did not check. A comment that says "solved" is no proof: look for the
+   change. {cmd} health --closest all names for each task the five worded most like it. Read those
+   before you call it folded, and those with one purpose: words that look alike are no proof either.
 5. Let {name} count. {cmd} groom --list > FILE writes what it can read, outside the repository.
    For a part add --only task, or other kinds of the table above, or inbox: never call "stays"
    what you have not read. Fill in "result", "to" and "why" on every line, and add such a line for
@@ -98,13 +100,15 @@ where things are kept
    own. Every item says in "change" which number it belongs to.
    At the end of FILE stands a line for each change, in plain words, in the person's language, and
    short, because it is read on a phone:
-  {"change":1,"title":"Close what is built","why":"The code has it, such as #12.","lost":"nothing"}
+  {"change":1,"title":"Close what is built","why":"Such as #12.","lost":"nothing","proof":"code"}
   {"undo":"closed tasks can be opened again.","note":"Urgent and staying: refunds run twice (#31)."}
    "title" has 50 characters at most, "why" 130, "lost" 60, "undo" 90, "note" 220. "lost" is what
    nobody can find afterwards. "undo" says how it goes at the places above. "note" is for what is
    urgent, what you did not check and what only the person can say. With none of it, leave it out.
-   The message names what is over. Only where you saw in the code, or in a merged change, that every
-   item of a change is done, add "proof":"code" to its line: then their number is enough.
+   A change that closes items says in "proof" what shows that they are over: "code" only where you
+   opened the code or a merged change for every one, "decision" for a document or the person's own
+   word, "comment" where only a comment says it. Give the last ones a change of their own: the
+   message marks it.
 `
 
 // groomAsk ends the guide where a person is there to answer.

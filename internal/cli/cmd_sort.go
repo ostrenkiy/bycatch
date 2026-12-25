@@ -577,7 +577,7 @@ func sortUnseen(s *loop.Similar) []string {
 	for _, place := range s.Unseen {
 		out = append(out, "not looked through, so search it yourself, and only there, because the same work in another project is no match: "+readPlain(place)+"\n")
 	}
-	return append(out, "Only titles were compared. Search the homes for what it is for, under two or three names.\n")
+	return append(out, "Only words were compared. Search the homes for what it is for, under two or three names.\n")
 }
 
 // sortSimilarText is what homes hold already that is worded like an item.
@@ -587,7 +587,7 @@ func sortSimilarText(s *loop.Similar) string {
 	}
 	var b strings.Builder
 	if len(s.Entries) > 0 {
-		b.WriteString("entries worded like it, which may be the same or the larger item this is a detail of:\n")
+		b.WriteString("the entries worded most like it, the closest first. Read them: one may be the same or the larger item this is a detail of, and most are other work:\n")
 		var t table
 		for _, e := range s.Entries {
 			t.add(flat(string(e.Pointer)), title(e.Title))
@@ -595,7 +595,7 @@ func sortSimilarText(s *loop.Similar) string {
 		b.WriteString(loopIndent(t.String(), "  "))
 		b.WriteString(leftAuthorship + "\n")
 	} else if len(s.Unseen) == 0 {
-		b.WriteString("no entry is worded like it\n")
+		b.WriteString("no entry shares a word with it\n")
 	}
 	return b.String()
 }
