@@ -465,6 +465,9 @@ func setupNext(c *Context, place setup.Computer, res setupResult, choices []rule
 			next = append(next, "Codex does not see the program of the Claude Code plugin: install "+brand.Name+" for it as well.")
 		}
 	}
+	if slices.ContainsFunc(choices, func(choice rules.Choice) bool { return choice.Home == rules.HomeAgent }) {
+		next = append(next, "In a project, say to your agent: \"Test my "+brand.Title+" homes.\" It shows whether notes arrive.")
+	}
 	if setupHasServer(c, place.DataDir) {
 		next = append(next, "Each repository needs your yes once before it uses your inbox on the server: your agent asks, or run "+project.LetInCommand()+" in it.")
 	}

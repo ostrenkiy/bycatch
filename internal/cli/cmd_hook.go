@@ -91,6 +91,20 @@ const hookMaxInput = 1 << 20
 // hookReasonChars bounds the reason on the one line a failed session-start prints.
 const hookReasonChars = 300
 
+// hookStepChars bounds the next step on that line. It holds a command and the path of a repository,
+// and a half of either is of no use.
+const hookStepChars = 600
+
+// hookStep is the next step of an error, for that line. What is too long loses a whole command at its
+// end, never a part of one.
+func hookStep(hint string) string {
+	text := cut(readPlain(hint), hookStepChars)
+	if strings.Count(text, "`")%2 == 1 {
+		text = strings.TrimRight(text[:strings.LastIndex(text, "`")], " ") + "…"
+	}
+	return text
+}
+
 // hookBudget is how long a hook may take. The harness kills a hook at its own timeout
 // (DESIGN section 9: 10 s for session start; for session end 5 s in Claude Code and
 // 3 s in Codex) and then shows a failed hook; stopping a little earlier leaves time to
@@ -736,7 +750,7 @@ func hookUnavailable(err error, detached bool) string {
 	e := api.AsError(err)
 	reason := cut(readPlain(e.Message), hookReasonChars)
 	if detached && len(e.Hints) > 0 {
-		reason += ": " + cut(readPlain(e.Hints[0]), hookReasonChars)
+		reason += ": " + hookStep(e.Hints[0])
 	}
 	return fmt.Sprintf("%s backlog state unavailable: %s\n", brand.Title, reason)
 }

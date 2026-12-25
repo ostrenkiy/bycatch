@@ -745,6 +745,7 @@ also accepted before it. Every command takes `--json` and `--help`. List command
 | `answer` | `Q TEXT [--for PERSON] [--withdraw]` |
 | `ready` | `[--limit N] [--label L]…` |
 | `groom` | `[--list [--only KINDS]] [--ask FILE [--show N]] [--count FILE [--yes N,N]] [--applied] [--later] [--every PERIOD] [--scheduled] [--prepared FILE] [--limit N] [--check]` |
+| `homes` | `[--with TOOL]… \| --test [KIND]… \| --seen ADDRESS --read TITLE --site NAME [--left WORDS]` |
 | `night` | `[B… [--owner NAME] [--done-when TEXT] [--not]] [--on [--items N] [--minutes N]] [--off] [--next] [--draft PLACE B [--says TEXT]] [--failed WHY B]` |
 | `lookback` | `[PROJECT [--part N] [--until TIME]] [--days N] [--all]` |
 | `health` | `[DIR] [--from FILE] [--store NAME] [--as-of DATE] [--limit N] [--explain]` |
@@ -1087,7 +1088,7 @@ The table is for a repository that is not on the loop; section 11 says what diff
 the backlog without a prompt on every call, and they are as narrow as that purpose:
 
 - Commands: `prime`, `add`, `claim`, `show`, `note`, `update`, `done`, `reopen`, `cancel`,
-  `ask`, `answer`, `ready`, `groom`, `query`, `check`. Not `init` (rewrites project configuration),
+  `ask`, `answer`, `ready`, `groom`, `homes`, `query`, `check`. Not `init` (rewrites project configuration),
   `serve` (opens a port), `digest` (`--push` sends data off the machine), `export` or
   `sort` as a whole: those are a person's actions and keep prompting, unless a person allows one in settings of their own.
 - Of `sort`, on the loop only: the forms that send nothing: the bare list, `--help`, and what begins with `--show`,
@@ -1480,7 +1481,8 @@ records the address. An entry is worth it when `init` is to recognise the tool a
 3. **Hold it to the contract** with `hometest.Run`, against a made-up home. What the adapter claims is
    tried there: that nothing is half sent, when an item is safe, and that two sends at the same
    moment both arrive.
-4. **Send one item for real**, to a project made for the test, before it ships.
+4. **Send one item for real**, to a project made for the test, before it ships. Then set `Tried` in its
+   entry: `bycatch homes` suggests no other. Give the adapter a `home.Tester`, which `homes --test` uses.
 
 An adapter starts no program and opens no connection: `rules` and `init` read the list, and a test keeps both out of
 those packages. The one adapter that worked through a program, GitHub's `gh`, is gone, because agents file there just as well
@@ -1522,6 +1524,24 @@ agent to an adapter only when a person says so.
   rest of the file stays, comments included. The result is read again, and unless it says just
   what was asked for, nothing is written and the lines to add by hand are printed.
 - **A home that fits badly is taken all the same**, with one line on what it lacks.
+
+### Testing the homes
+
+`bycatch homes` shows where each kind goes, suggests a home for each kind that has none, and tests them.
+It is written for the agent, which speaks with the person in one message.
+
+- **It suggests only homes that a real note has reached in a test** (`Tried` in `internal/homes`), and names
+  the others it found. `--with TOOL` adds a tool that the agent reaches with a connector of its own account.
+- **`--test` tests a home Bycatch writes to by itself** (`home.Tester`): it writes a note, reads it back and
+  deletes it. In files that is a file of its own beside the others, so no file of the project changes.
+- **A home that only the agent reaches is tested by the agent.** Bycatch gives it a title with a code of six
+  letters and digits, good for a day. The agent makes the entry, reads it back by its address, deletes it, and records
+  `--seen ADDRESS --read TITLE --site NAME`; `--left` says what is left where a tool cannot delete. Bycatch
+  cannot open the address and takes the agent's word: the code only ties the title to this test.
+- **What works is kept in `<data dir>/.homes.json`**, for each home, place and project, and for the agent whose
+  connectors were used. A home that failed, or has another name now, is not tested any more.
+- **A home that fails is told with the reason and what to do**, the command exits 1, and notes stay in the
+  inbox until it works.
 
 ### The buffer
 
