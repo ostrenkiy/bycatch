@@ -1,0 +1,16 @@
+<!DOCTYPE html><meta charset=utf-8><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;800&family=JetBrains+Mono:wght@500&display=swap"><style>body{margin:0;background:#000}</style><canvas id=c width=1280 height=400></canvas><script src="net.js"></script><script>
+// The header of the README: ten seconds of the net, joined into a loop by film.js.
+const W=1280,H=400,g=c.getContext('2d',{alpha:false}),I=Net.ink;let T=0;
+const net=new Net(W,H+120,56,{swell:1.1,offY:-60}),back=new Net(W,H,36,{cord:.09,swell:1.6});
+const at=(x,y)=>net.mesh(x,y);const plan=[[1010,140,1.2],[870,290,2.9],[1190,250,4.4],[1130,60,6]].map(([x,y,t])=>({at:at(x,y),t}));
+net.hold(at(850,90),{first:1});net.hold(at(1060,310),{first:1});
+for(let i=0;i<600;i++){net.step(1/240);back.step(1/240)}
+const out=[[0,3.6],[1,5.2]],held=[...net.catches];
+function to(t){while(T<t-1e-6){T+=1/240;for(const q of plan)if(!q.o&&T>q.t){const[x,y]=net.middle(q.at);q.o=net.drop(q.at,{wob:q.t},[x-90,-40],300)}
+  for(const o of out)if(!o[2]&&T>o[1]){o[2]=1;net.release(held[o[0]],[W+60,-60])}net.step(1/240);back.step(1/240)}
+  g.fillStyle=I.sea;g.fillRect(0,0,W,H);back.draw(g,{color:I.weed,shade:0,cords:.5});net.draw(g);
+  const m=g.createLinearGradient(W*.4,0,W*.62,0);m.addColorStop(0,I.sea);m.addColorStop(.55,'rgba(11,59,60,.7)');m.addColorStop(1,'rgba(11,59,60,0)');g.fillStyle=m;g.fillRect(0,0,W,H);
+  g.save();g.translate(64,92);g.scale(1.75,1.75);g.beginPath();g.rect(0,0,64,64);g.clip();g.fillStyle=I.buoy;g.fill(new Path2D('M32 16 48 32 32 48 16 32Z'));g.strokeStyle=I.foam;g.lineWidth=6;g.stroke(new Path2D('M0 48 48 0M16 64 64 16M16 0 64 48M0 16 48 64'));g.restore();
+  g.fillStyle=I.foam;g.font="800 94px \'Schibsted Grotesk\'";g.letterSpacing='-4px';g.fillText('bycatch',203,174);g.letterSpacing='0px';g.font="400 25px \'Schibsted Grotesk\'";g.fillText('Keeps what your coding agent noticed',64,272);g.fillText('while it was busy with something else.',64,308)}
+window.ready=Promise.all(["800 50px \'Schibsted Grotesk\'","400 25px \'Schibsted Grotesk\'"].map(f=>document.fonts.load(f)))
+</script>

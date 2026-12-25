@@ -216,14 +216,14 @@ func addLeftover(c *Context, l *loop.Loop) error {
 	if c.JSON {
 		return c.PrintJSON(e)
 	}
+	text := "+ " + e.Ref + " noted, unsorted\n"
 	switch {
 	case e.Waits:
-		c.Printf("+ %s noted as %s: it waits for a person\n", e.Ref, flat(home.WithArticle(e.Kind)))
+		text = "+ " + e.Ref + " noted as " + flat(home.WithArticle(e.Kind)) + ": it waits for a person\n"
 	case e.Kind != "":
-		c.Printf("+ %s noted as %s, unsorted\n", e.Ref, flat(home.WithArticle(e.Kind)))
-	default:
-		c.Printf("+ %s noted, unsorted\n", e.Ref)
+		text = "+ " + e.Ref + " noted as " + flat(home.WithArticle(e.Kind)) + ", unsorted\n"
 	}
+	c.printResult(l, loop.Result{Item: e.Item, Waits: e.Waits}, text)
 	c.Hints(e.Hints)
 	return nil
 }
