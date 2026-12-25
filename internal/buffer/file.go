@@ -12,13 +12,14 @@ import (
 	"sync"
 	"time"
 
+	"github.com/ostrenkiy/bycatch/internal/project"
 	"github.com/ostrenkiy/bycatch/internal/store"
 )
 
 // FileName is the name of the buffer's file. It lies in the directory of the project's
 // store, <data dir>/<project>, which every worktree of a repository shares and which
 // lies outside all of them.
-const FileName = "buffer.db"
+const FileName = project.InboxFile
 
 // Path returns the buffer's file for a project whose store directory is dir.
 func Path(dir string) string { return filepath.Join(dir, FileName) }

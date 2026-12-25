@@ -10,7 +10,6 @@ import (
 
 	"github.com/ostrenkiy/bycatch/internal/api"
 	"github.com/ostrenkiy/bycatch/internal/brand"
-	"github.com/ostrenkiy/bycatch/internal/buffer"
 )
 
 // A backlog remembers which repositories it belongs to.
@@ -389,7 +388,7 @@ func admit(dataDir, name, root string, look bool, refuse func(why refusal) error
 // holdsAnything reports whether a project has a backlog or an inbox on this computer. Most have only
 // the inbox. What cannot be looked at counts as there.
 func holdsAnything(dataDir, name string) bool {
-	for _, path := range []string{StorePath(dataDir, name), buffer.Path(StoreDir(dataDir, name))} {
+	for _, path := range []string{StorePath(dataDir, name), filepath.Join(StoreDir(dataDir, name), InboxFile)} {
 		if _, err := os.Lstat(path); !errors.Is(err, fs.ErrNotExist) {
 			return true
 		}
