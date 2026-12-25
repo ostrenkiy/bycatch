@@ -612,24 +612,37 @@ func TestAServerWithAccountsIsTriedAndGoesBackAsAWhole(t *testing.T) {
 	for _, c := range []struct {
 		name, now string
 		works     bool // ana's key
+		people    int
 	}{
-		{"cut off after it was written down", "", true},
-		{"nothing could be read", "\n", false},
-		{"a list that ends in the middle", "key 1\nperson 2\n", false},
-		{"an empty server's list", "whole\n", false},
+		{"cut off after it was written down", "", true, 1},
+		{"the accounts are there, and the key was taken back after the list", "", false, 1},
+		{"nothing could be read", "\n", false, 3},
+		{"a list that ends in the middle", "key 1\nperson 2\n", false, 3},
+		{"an empty server's list", "whole\n", false, 3},
 	} {
+		there := c.people == 1 && !c.works
 		if c.now == "" {
 			a := must(account.Open(ctx, m.data, nil))
 			k := must(a.Key(ctx, key))
 			a.Close()
 			c.now = "key " + k.ID + "\nperson " + k.Account + "\nwhole\n"
+			if there {
+				a := must(account.Open(ctx, m.data, nil))
+				err := a.RemoveKey(ctx, k.Account, k.ID)
+				a.Close()
+				if err != nil {
+					t.Fatal(err)
+				}
+			}
 		}
 		m.systemctl("stop")
-		if err := os.RemoveAll(m.data); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.Mkdir(m.data, 0o700); err != nil {
-			t.Fatal(err)
+		if !there {
+			if err := os.RemoveAll(m.data); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Mkdir(m.data, 0o700); err != nil {
+				t.Fatal(err)
+			}
 		}
 		m.write(must(filepath.Rel(m.dir, filepath.Join(from, "now"))), c.now)
 		m.write("state/phase", "switching "+from+"\n")
@@ -644,14 +657,14 @@ func TestAServerWithAccountsIsTriedAndGoesBackAsAWhole(t *testing.T) {
 		if (err == nil) != c.works {
 			t.Errorf("%s: ana's key: %v, want it to work: %v\n%s", c.name, err, c.works, out)
 		}
-		if want := map[bool]int{true: 1, false: 3}[c.works]; n != want {
-			t.Errorf("%s: %d accounts, want %d\n%s", c.name, n, want, out)
+		if n != c.people {
+			t.Errorf("%s: %d accounts, want %d\n%s", c.name, n, c.people, out)
 		}
 		notes, _ := filepath.Glob(filepath.Join(m.data, "*", "site", "buffer.db"))
 		if len(notes) != 1 {
 			t.Errorf("%s: ana's notes: %q", c.name, notes)
 		}
-		if !c.works {
+		if c.people == 3 {
 			says(t, out, "Look at once")
 		}
 		if _, err := os.Stat(filepath.Join(from, "now")); err == nil {

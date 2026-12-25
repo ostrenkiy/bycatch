@@ -180,14 +180,19 @@ put_back() {
 
 # remember_now: writes down which keys and accounts there are, before the accounts are taken out, for
 # put_back_accounts. The file stays until everything is back. So a run that was cut off is known, and what
-# it wrote down counts, whatever the service has made of the empty folder since.
+# it wrote down counts, whatever the service has made of the empty folder since. If the accounts are still
+# or again there, which shows in somebody whom both know, what they say now counts.
 remember_now() {
-	[ ! -e "$copy/now" ] || return 0
 	: >"$copy/now.new"
 	if [ -f "$data/accounts.db" ] && [ ! -L "$data/accounts.db" ]; then
 		as_user sqlite3 "file:$data/accounts.db?mode=rw" \
 			"SELECT 'key ' || id FROM keys; SELECT 'person ' || id FROM accounts WHERE closing_at IS NULL; SELECT 'whole'" \
 			>"$copy/now.new" 2>/dev/null || : >"$copy/now.new"
+	fi
+	if [ -e "$copy/now" ] && ! { [ "$(tail -n 1 "$copy/now.new")" = whole ] &&
+		grep '^person ' "$copy/now.new" | grep -qFx -f - "$copy/now"; }; then
+		rm -f "$copy/now.new"
+		return 0
 	fi
 	mv "$copy/now.new" "$copy/now" || fail "$copy/now cannot be written"
 }
@@ -245,9 +250,9 @@ go_back() {
 	# Accounts and spaces belong together, so they go back together. accounts.db goes first and comes
 	# last. Where it is missing, or $copy/now is there, an earlier run was cut off in between.
 	if [ -f "$copy/data/accounts.db" ] && { [ -n "$unreadable" ] || [ ! -f "$data/accounts.db" ] || [ -e "$copy/now" ]; }; then
-		remember_now
 		aside=$copy-$(date -u +%H%M%S).set-aside
 		mkdir -p "$aside" && cp -a "$data/." "$aside/" || fail "the data cannot be set aside: the disk may be full"
+		remember_now
 		as_user rm -f "$data/accounts.db" "$data/accounts.db-wal" "$data/accounts.db-shm" &&
 			as_user find "$data" -mindepth 1 -delete || fail "the data cannot be taken out"
 		for name in $(projects "$copy/data"); do put_back "$name"; done
