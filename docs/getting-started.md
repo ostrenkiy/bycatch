@@ -268,6 +268,29 @@ net** at the bottom of the panel, or `/net off`, hides both in all your projects
 **In Codex, and wherever Claude Code cannot draw,** there is no panel. You get the same through the chat: the agent
 puts to you what needs your word, by number and title, and does what you answer. Ask "what waits for me?" to see it all.
 
+## The plugin for Codex
+
+From the release after v0.6.0 on. In a terminal:
+
+```sh
+codex plugin marketplace add ostrenkiy/homebrew-tap
+codex plugin add bycatch@bycatch
+```
+
+1. **Trust its hooks.** Codex leaves that step to you. In a terminal it asks "Hooks need review" at the next start: choose
+   "Trust all and continue", or look at them first, each says what it does. In the app, trust them where it lists the hooks. Nothing of Bycatch runs before that.
+2. **Say yes to the setup.** The plugin is small and does not hold the program. If Bycatch is not on this computer, your
+   agent says so in the next session and offers to fetch it. It asks you one question, where tasks and ideas should go. If the program is there and was never
+   set up, the agent offers that too, once a week at most.
+
+After that, a session notes what it leaves behind and asks you once, as in Claude Code.
+
+- **You have Bycatch already?** The plugin uses it. `bycatch setup` sees the plugin and leaves hooks and skill to it, so
+  nothing runs twice.
+- **Updates.** The program is updated as before, and the plugin needs nothing for that. When the plugin itself changes,
+  get it with `codex plugin marketplace upgrade`. Codex then asks you to trust the hooks once more.
+- **Take it out:** `codex plugin remove bycatch@bycatch`. The program stays; `bycatch setup --remove` takes that out.
+
 ## With Homebrew or Scoop
 
 **Mac and Linux**, with [Homebrew](https://brew.sh):

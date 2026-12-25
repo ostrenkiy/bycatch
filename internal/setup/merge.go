@@ -57,6 +57,10 @@ type hookEntry struct {
 	// a line for sh, does nothing and says nothing. Claude Code uses Git Bash.
 	windows string
 
+	// says is what Codex calls the hook where a person reviews it, and shows while it runs.
+	// Without it the review lists an "Unnamed hook".
+	says string
+
 	// args, when set, makes the handler start command as a program with these
 	// arguments and no shell in between. The plugin's hooks are written this way; the
 	// entries init merges into settings files are command lines, which is the form its
@@ -70,6 +74,9 @@ func (h hookEntry) group() jsonFields {
 	handler := jsonFields{{"type", "command"}, {"command", h.command}}
 	if h.windows != "" {
 		handler = append(handler, jsonField{"commandWindows", h.windows})
+	}
+	if h.says != "" {
+		handler = append(handler, jsonField{"statusMessage", h.says})
 	}
 	if h.args != nil {
 		list := make([]any, len(h.args))
@@ -999,6 +1006,7 @@ type codexConfig struct {
 	inline  bool            // it defines hooks of its own
 	anyOurs bool            // at least one of our hooks, for any harness, is among them
 	has     map[string]bool // the commands of its hooks
+	plugin  bool            // our plugin for Codex is installed and on
 	env     []string        // the variables it sets for the commands of a session that steer ours, sorted
 	err     error           // it could not be read as TOML
 }
@@ -1015,6 +1023,10 @@ func readCodexConfig(data []byte) codexConfig {
 	events := doc.table("hooks")
 	commands := map[string]bool{}
 	var cfg codexConfig
+	plugins := doc.table("plugins")
+	for _, name := range plugins.names() {
+		cfg.plugin = cfg.plugin || strings.HasPrefix(name, brand.Name+"@") && plugins.table(name).on("enabled")
+	}
 	for _, event := range events.names() {
 		// "state" is where Codex keeps its record of trusted hooks, not an event.
 		if event == "state" {

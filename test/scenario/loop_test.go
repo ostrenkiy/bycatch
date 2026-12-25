@@ -56,7 +56,7 @@ func loopNote(t *testing.T, a *bintest.Actor, title string, more ...string) stri
 func loopState(t *testing.T, a *bintest.Actor) loop.State {
 	t.Helper()
 	var s loop.State
-	a.JSON(&s, "sort").OK()
+	a.JSON(&s, "sort", "--all").OK()
 	return s
 }
 

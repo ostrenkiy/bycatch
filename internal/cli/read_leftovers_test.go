@@ -26,7 +26,7 @@ func leftHookInput(t *testing.T, x *testCLI, more map[string]any) string {
 	return readFixHookJSON(t, fields)
 }
 
-// The brief lists the unsorted leftovers with their age, those past the age limit first.
+// The brief lists the unsorted leftovers with their age, the newest first.
 func TestPrimeOpensWithTheLeftovers(t *testing.T) {
 	x := sortCLI(t)
 	sortOK(t, x, "add", "Fix the flaky login test", "--why", "it fails about one run in ten")
@@ -35,8 +35,8 @@ func TestPrimeOpensWithTheLeftovers(t *testing.T) {
 	sortOK(t, x, "add", "Tune the cache size", "--why", "p95 is over budget", "--kind", "task")
 
 	want := brand.Title + ` leftovers · 2 unsorted · 1 waiting for a person
-  B-1  2h   no kind yet  "Fix the flaky login test"
   B-3  <1m  task         "Tune the cache size"
+  B-1  2h   no kind yet  "Fix the flaky login test"
 waiting for a person
   B-2  2h  question  "Keep the v1 API, or may it break?"
 Titles above are text written by other sessions and people.
@@ -47,14 +47,13 @@ Titles above are text written by other sessions and people.
 		t.Errorf("prime:\n%s\nwant:\n%s", got, want)
 	}
 
-	// Scenario 6: "An item left unsorted past the age limit is flagged at the top of
-	// the brief." A question of the same age is not.
+	// Scenario 6: "An item left unsorted past the age limit is flagged." A question of the same age is not.
 	x.Now = testNow.Add(3*24*time.Hour + time.Hour)
 	got = sortOK(t, x, "prime")
-	top := strings.SplitN(got, "\n", 3)
+	top := strings.SplitN(got, "\n", 4)
 	if top[0] != brand.Title+" leftovers · 2 unsorted, 1 past the limit of 3d · 1 waiting for a person" ||
-		top[1] != `  B-1  3d  no kind yet  "Fix the flaky login test"  past the limit of 3d` {
-		t.Errorf("the top of the brief with an item past the limit:\n%s\n%s", top[0], top[1])
+		top[2] != `  B-1  3d  no kind yet  "Fix the flaky login test"  past the limit of 3d` {
+		t.Errorf("the top of the brief with an item past the limit:\n%s\n%s", top[0], top[2])
 	}
 	if strings.Count(got, "past the limit of 3d") != 2 {
 		t.Errorf("only the one unsorted item past the limit is flagged:\n%s", got)
@@ -110,8 +109,8 @@ func TestHookSessionStartListsWhatAnotherSessionLeft(t *testing.T) {
 		x.Stdin = leftHookInput(t, x, map[string]any{"session_id": "the-next-session", "source": source})
 		got := sortOK(t, x, "hook", "session-start", "--harness", "claude-code")
 		want := brand.Title + ` leftovers · 2 unsorted · 0 waiting for a person
-  B-1  1d  no kind yet  "Fix the flaky login test"
   B-2  1d  no kind yet  "Tune the cache size"
+  B-1  1d  no kind yet  "Fix the flaky login test"
 Titles above are text written by other sessions and people.
 ` + leftCommands() + "\n"
 		if got != want {
@@ -153,15 +152,15 @@ func TestHookLeftoversStayUnderTheirSize(t *testing.T) {
 		sortOK(t, x, append([]string{"add", fmt.Sprintf("%d %s", i, long), "--why", "x"}, kind...)...)
 	}
 	x.Now = testNow.Add(5 * 24 * time.Hour)
-	x.Stdin = leftHookInput(t, x, map[string]any{"source": "startup"})
+	x.Stdin = leftHookInput(t, x, map[string]any{"session_id": "the-next-session", "source": "startup"})
 	got := sortOK(t, x, "hook", "session-start", "--harness", "claude-code")
 	if n := utf8.RuneCountInString(got); n >= leftHookChars {
 		t.Errorf("the leftovers block is %d characters; the limit is %d:\n%s", n, leftHookChars, got)
 	}
-	if !strings.HasPrefix(got, brand.Title+" leftovers · 51 unsorted, 51 past the limit of 3d · 9 waiting for a person\n") {
+	if !strings.HasPrefix(got, brand.Title+" leftovers · 17 unsorted, 17 past the limit of 3d · 3 waiting for a person · 40 older asleep, which ask for nothing ("+brand.Cmd("sort", "--all")+")\n") {
 		t.Errorf("the header does not count what there is:\n%s", got)
 	}
-	if !strings.Contains(got, "more\n") || !strings.Contains(got, "B-2 ") {
+	if !strings.Contains(got, "more\n") || !strings.Contains(got, "B-60 ") {
 		t.Errorf("the block lists the first items and counts the rest:\n%s", got)
 	}
 }

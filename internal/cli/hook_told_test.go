@@ -273,3 +273,31 @@ func TestLineForAnExistingEntryHasNoAdvice(t *testing.T) {
 		t.Errorf("for the agent to put there:\n%s", out)
 	}
 }
+
+// The hook on a file has the agent end its reply with a question about an older note. A second message
+// would hide it, so what was only told is asked about at the end of the next turn.
+func TestStopLeavesTheQuestionAboutAnOlderNoteInSight(t *testing.T) {
+	x := fileCLI(t)
+	if got := fileHook(t, x, "s-1", "Edit", map[string]any{"file_path": "a/form.go"}, nil); !strings.Contains(got, "B-1") {
+		t.Fatalf("the hook on a file: %q", got)
+	}
+	stop := func(session, reply string) string {
+		x.Stdin = leftHookInput(t, x, map[string]any{"session_id": session, "hook_event_name": "Stop", "stop_hook_active": false, "last_assistant_message": reply})
+		return sortOK(t, x, "hook", "stop", "--harness", "claude-code")
+	}
+	long := toldLong["last_assistant_message"].(string)
+	if q := stop("s-1", long+"An older note, B-1, says the form tries three times. Shall I fix that too?"); q != "" {
+		t.Errorf("asked over the question about the older note:\n%s", q)
+	}
+	if q := stop("s-2", long+"See B-1."); !strings.Contains(q, "only mentioned here") {
+		t.Errorf("a session that was shown no note is not asked: %q", q)
+	}
+	// The answer to that question is often short and names the note again. What was told stands in
+	// the reply before it.
+	if q := stop("s-1", "Left it as it is, and dropped B-1."); !strings.Contains(q, "only mentioned here") {
+		t.Errorf("not asked at the end of the next turn: %q", q)
+	}
+	if q := stop("s-1", long+"B-1 is dropped."); q != "" {
+		t.Errorf("asked a second time: %q", q)
+	}
+}

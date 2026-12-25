@@ -181,7 +181,7 @@ the inbox with `bycatch init`, and `bycatch export` writes out what is left in t
 - [docs/DESIGN.md](docs/DESIGN.md): how Bycatch is built; section 11 is the inbox and how it drains, called
   "the loop" there.
 - [docs/slice-one-plan.md](docs/slice-one-plan.md): what the inbox was built from.
-- [docs/codex-plugin.md](docs/codex-plugin.md): what a Codex plugin would need.
+- [docs/codex-plugin.md](docs/codex-plugin.md): the Codex plugin, and what Codex allows.
 - [docs/decisions/](docs/decisions/) and, up to 24 December 2026, [DECISIONS.md](DECISIONS.md): choices and their reasons. [PROBLEMS.md](PROBLEMS.md): what is not
   verified, and known limits.
 

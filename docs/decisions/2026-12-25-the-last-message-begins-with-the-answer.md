@@ -27,3 +27,24 @@ is a direction and no rate. As many notes waited for the person as before, 12 in
   were made clearer afterwards, and that wording has not been tried.
 - "Is Bycatch working?" got one to three sentences in 5 sessions, once each, and nothing was noted.
 - Not tried: Codex, a last message after finished work, and sessions of many turns.
+
+## A question about an older note is the last word (issue 279)
+
+The hook on a file has the agent end its reply with a question about an older note. In a real Codex session the look
+back came right after it, and the last message no longer held that question. So a reply that names the note the
+session was shown ends the turn, unless the session noted something itself. The words for the last message also say
+that a question that is still open stands in it again.
+
+**The look back is put off by one turn, once.** The reply after that is often short ("left it, dropped B-1") and names
+the note again, so neither its length nor the name keeps the look back away then. If the person never writes again, what was only told
+in that reply is not asked about.
+
+Tried on Windows, with v0.6.0 against this change:
+
+| | Last message asks about the note | Look back in the same turn |
+| --- | --- | --- |
+| Claude Code, 3 sessions each | 2 of 3, now 3 of 3 (the third had it as a point of its list) | 3 of 3, now none |
+| Codex, 2 sessions each | 2 of 2, now 2 of 2 | 2 of 2, now none |
+
+In that try the look back did not come after "no, leave it" either, because the reply was short and named the note. That was
+repaired afterwards and is shown by a test, not yet by a real session.

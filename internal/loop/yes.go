@@ -244,18 +244,16 @@ func (l *Loop) Refuse(ctx context.Context, id int64, by string) (Result, error) 
 	return Result{Item: sorted}, nil
 }
 
-// Proposals returns the ids of all items that wait for a yes, for a person who says one word to
-// all of them.
-func (l *Loop) Proposals(ctx context.Context) ([]int64, error) {
-	items, err := l.Buffer.List(ctx)
+// Proposals returns the ids of the items in view that wait for a yes, for a person who says one
+// word to all of them. The word is not for what sleeps: they were not shown it.
+func (l *Loop) Proposals(ctx context.Context, keep ...string) ([]int64, error) {
+	s, err := l.State(ctx)
 	if err != nil {
 		return nil, err
 	}
 	var ids []int64
-	for _, it := range items {
-		if it.Proposed() {
-			ids = append(ids, it.ID)
-		}
+	for _, e := range l.InView(s, keep...).Proposed {
+		ids = append(ids, e.ID)
 	}
 	return ids, nil
 }

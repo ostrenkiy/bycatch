@@ -1,0 +1,2 @@
+The Bycatch plugin is here, but its program is not on this computer yet, so nothing is kept so far.
+Do first what the person asked for. Then offer once, in one line, to set Bycatch up: it takes one question and about a minute. If they say yes, the skill bycatch:setup says how. If they say no, leave it.
