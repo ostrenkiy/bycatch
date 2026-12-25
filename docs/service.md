@@ -1,0 +1,65 @@
+# A server for several people who sign in
+
+`bycatch serve --accounts FILE` is one server for many people. Each signs in, has a space of their own, and
+connects their computers without copying a key. If only you use the server, or a team shares every note, the simpler
+[server with keys](shared-inbox.md) is enough.
+
+**Not ready for use yet.** The command that connects a computer (`bycatch login`) comes next, and nobody has
+reviewed the finished service for security. Until then this page is for whoever builds it.
+
+## What it needs
+
+- **Two names that lead to the machine,** one for people and one for programs, such as `app.example` and `api.example`. A
+  browser's sign-in counts only at the first, a key only at the second.
+- **A reverse proxy with https** in front, for example Caddy. The program listens on `127.0.0.1:7878` for programs and on
+  `127.0.0.1:7879` for people. The proxy sends the Host header of the address it forwards to, and sets
+  `X-Forwarded-For` itself, because attempts are counted for each address.
+- **An OAuth app on GitHub** (Settings, Developer settings, OAuth Apps). Its callback address is
+  `https://app.example/signin/github/callback`.
+- **A file with the settings** that only the service can read:
+
+```toml
+people = "https://app.example"
+programs = "https://api.example"
+github_id = "the client id"
+github_secret = "the client secret"
+# people_addr = "127.0.0.1:7879"
+```
+
+## Running it
+
+```sh
+bycatch serve --accounts /etc/bycatch/service.toml --data /var/lib/bycatch
+bycatch serve --invite octocat --data /var/lib/bycatch
+```
+
+Run both as the same user: files that root makes in the data directory lock the service out. An invitation holds for 30 days and
+for one person. `GET /healthz` answers `ok` at both addresses.
+
+The log has one line for each sign-in, key, export and refusal, with ids and the rough part of the address. It holds no
+names and no text.
+
+## What lies where
+
+| In the data directory | What it is |
+| --- | --- |
+| `accounts.db` | accounts, spaces, invitations and the fingerprints of keys |
+| `SPACE/PROJECT/buffer.db` | the inbox of one project; `SPACE` is a random id |
+| `copy-asked` | made when a key was taken back, somebody signed out everywhere, or an account was deleted: make a copy now, then remove the file |
+
+Everything to copy ends in `.db`. Copy it with SQLite (`VACUUM INTO`), never as files, and `accounts.db` last.
+
+## Limits
+
+A space can have 200 projects, 2,000 unsorted notes in each, and 200 MB. At a limit new notes are refused with the
+reason, and reading and sorting go on. Programs of one space can send 6,000 requests in ten minutes.
+
+## Before an update
+
+Copy the data directory, and let the new version open the copy:
+
+```sh
+bycatch serve --try --data /path/to/the/copy
+```
+
+It opens, reads and writes every file and ends with 0, or says what failed. It writes, so never name the directory in use.

@@ -54,7 +54,7 @@ func TestStopAsksOnceWhatWasOnlyTold(t *testing.T) {
 
 	// The buffer does not exist yet: nobody noted anything, which is the case that matters.
 	q := toldStop(t, x, toldLong)
-	if !strings.HasPrefix(q, toldStart) || !strings.Contains(q, brand.Cmd("sort", "ID", "--ask")) {
+	if !strings.HasPrefix(q, toldStart) || !strings.Contains(q, brand.Cmd("sort", "--ask", "ID")) {
 		t.Fatalf("the question:\n%s", q)
 	}
 	if _, err := os.Stat(sortBufferFile(x)); !os.IsNotExist(err) {
@@ -186,7 +186,7 @@ func TestStopAsksAgainAfterSomeHours(t *testing.T) {
 		t.Errorf("asked again although nothing came since:\n%s", q)
 	}
 	size(2 * toldRecord)
-	if q := toldStop(t, x, short); !strings.HasPrefix(q, again) || !strings.Contains(q, brand.Cmd("sort", "ID", "--ask")) {
+	if q := toldStop(t, x, short); !strings.HasPrefix(q, again) || !strings.Contains(q, brand.Cmd("sort", "--ask", "ID")) {
 		t.Errorf("not asked again after more work: %q", q)
 	}
 	// The hours count from the last question.

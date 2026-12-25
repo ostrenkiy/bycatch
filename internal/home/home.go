@@ -240,8 +240,13 @@ type Desk interface {
 // noticedLine is a line that a home wrote from Item.Noticed.
 var noticedLine = regexp.MustCompile(`^Noticed \d{4}-\d{2}-\d{2} (?:on branch|at commit|in) `)
 
+// ownerThen is a line with an owner and more behind the name. The full stop of an initial, as in
+// "Owner: J. Smith", ends no name.
+var ownerThen = regexp.MustCompile(`^Owner: [^·]*?[^.·\s]{2}\.\s+(\S.*)$`)
+
 // Tail reads the last lines that a home writes under an item, such as
 // "Owner: ana · sorted 2026-12-24 · kind: task", and returns the text without them and the kind.
+// A person may go on after the name: "Owner: ana. It is due on Monday." What follows is text.
 func Tail(text string) (rest, kind string) {
 	lines := strings.Split(strings.ReplaceAll(text, "\r\n", "\n"), "\n")
 	var keep []string
@@ -256,6 +261,8 @@ func Tail(text string) (rest, kind string) {
 		}
 		if _, k, ok := strings.Cut(t, " · kind: "); ok {
 			kind, _, _ = strings.Cut(k, " ")
+		} else if m := ownerThen.FindStringSubmatch(t); m != nil {
+			keep = append(keep, m[1])
 		}
 	}
 	return strings.TrimSpace(strings.Join(keep, "\n")), kind
