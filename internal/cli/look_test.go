@@ -17,6 +17,7 @@ func lookCLI(t *testing.T) *testCLI {
 	x := sortCLI(t)
 	x.Env[project.EnvActorKind] = api.KindPerson
 	x.Screen = 80
+	x.Env["TERM"] = "xterm-256color" // on Windows, where none is named, it would be the old console
 	return x
 }
 
@@ -75,6 +76,7 @@ func TestLookIsForAPersonAtATerminal(t *testing.T) {
 		t.Fatalf("not the plain list:\n%s", plain)
 	}
 	x.Screen = 80
+	x.Env["TERM"] = "xterm-256color" // on Windows, where none is named, it would be the old console
 	for name, set := range map[string]func(){
 		"an agent":        func() { x.Env[project.EnvActorKind] = api.KindAgent },
 		"a dumb terminal": func() { x.Env[project.EnvActorKind] = api.KindPerson; x.Env["TERM"] = "dumb" },

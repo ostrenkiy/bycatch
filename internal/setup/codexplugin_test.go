@@ -81,6 +81,23 @@ func TestCodexPluginFiles(t *testing.T) {
 	}
 }
 
+// standIn is a program that says what it was started with, and fails.
+const standIn = `package main
+
+import (
+	"fmt"
+	"io"
+	"os"
+	"strings"
+)
+
+func main() {
+	fmt.Println(strings.Join(os.Args[1:], " "))
+	io.Copy(os.Stdout, os.Stdin)
+	os.Exit(3)
+}
+`
+
 // The hooks as Codex runs them: with a program in the home folder that no PATH names, and without
 // one, where only the start of a session says something, once a day.
 func TestCodexPluginHooksRun(t *testing.T) {
@@ -98,7 +115,7 @@ func TestCodexPluginHooksRun(t *testing.T) {
 		line, _ := dig(t, hooks, "hooks", event, 0, "hooks", 0, key).(string)
 		cmd := exec.Command(shell[0], append(shell[1:], line)...)
 		cmd.Env = append(env, "PLUGIN_ROOT="+plugin, "PLUGIN_DATA="+data)
-		cmd.Stdin = strings.NewReader("the input")
+		cmd.Stdin = strings.NewReader("the input é")
 		out, err := cmd.CombinedOutput()
 		if err != nil {
 			t.Fatalf("%s: %v\n%s", event, err, out)
@@ -119,17 +136,23 @@ func TestCodexPluginHooksRun(t *testing.T) {
 	if out := run("SessionStart"); out != "" {
 		t.Errorf("the start says it twice in a day: %q", out)
 	}
-	if runtime.GOOS == "windows" {
-		return // a stand-in for the program would have to be built
-	}
 	program := filepath.Join(home, ".local", "bin", brand.Name)
 	if err := os.MkdirAll(filepath.Dir(program), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(program, []byte("#!/bin/sh\necho \"$*\"; cat\nexit 3\n"), 0o755); err != nil {
+	if runtime.GOOS == "windows" {
+		source := filepath.Join(t.TempDir(), "main.go")
+		if err := os.WriteFile(source, []byte(standIn), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if out, err := exec.Command("go", "build", "-o", program+".exe", source).CombinedOutput(); err != nil {
+			t.Fatalf("%v\n%s", err, out)
+		}
+	} else if err := os.WriteFile(program, []byte("#!/bin/sh\necho \"$*\"; cat\nexit 3\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if out := run("Stop"); out != "hook stop --harness codex\nthe input" {
+	// PowerShell may end the text with a line of its own.
+	if out := strings.TrimSpace(strings.ReplaceAll(run("Stop"), "\r\n", "\n")); out != "hook stop --harness codex\nthe input é" {
 		t.Errorf("the hook hands on: %q", out)
 	}
 }

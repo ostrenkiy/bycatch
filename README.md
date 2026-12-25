@@ -129,6 +129,7 @@ it when `bycatch init` runs again; `bycatch init --loop` gives it the inbox.
   uninstall and development.
 - [docs/shared-inbox.md](docs/shared-inbox.md): one inbox for several computers and Claude's cloud
   sessions, on a server of your own.
+- [docs/hosted-service.md](docs/hosted-service.md): the machine of the one hosted service, for whoever runs it.
 - [docs/DESIGN.md](docs/DESIGN.md): how Bycatch is built; section 11 is the inbox and how it drains, called
   "the loop" there.
 - [docs/SPEC.md](docs/SPEC.md) and [docs/slice-one-plan.md](docs/slice-one-plan.md): what the
