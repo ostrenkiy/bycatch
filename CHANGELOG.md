@@ -5,6 +5,16 @@ its notes from here: the section has to be there before the version is tagged.
 
 ## Unreleased
 
+- **You settle your notes in the chat, in your own words.** Your agent now brings up at most three at a time, numbered,
+  each with what it would do and why. Answer "yes to 1 and 3, drop 2", or anything else, and it does that. When
+  something waits for you, a session offers once a day to go through it.
+- **The end of a turn no longer looks like an error in Claude Code.** Where the terminal showed "Stop hook reported a
+  problem" and some twenty lines, you now see one line, such as `Bycatch: "Fix the login test" has no home yet`. It
+  needs Claude Code 2.1.163 or later. Run `bycatch init` once in each repository to give the skill the same words.
+- An agent that you told to change nothing no longer notes anything by itself. It tells you what it would note.
+- A question that the reply has put to you already is not brought up a second time.
+- **`bycatch health` no longer calls a short, clear task vague.** "Order mails end up in spam" says what is wrong, also without a
+  text beside it; "Fix the thing with the footer" does not. Scores change with it, so the rules have a new name, `health-4`.
 - A list that PowerShell on Windows wrote with `>` is read by `bycatch groom` and `bycatch health --from`. Before, they refused its
   form.
 - `bycatch health` reads what stands behind the owner of a task in a file, such as "Owner: ana. The link is dead." Before, it

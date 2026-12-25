@@ -21,6 +21,8 @@ import (
 	"golang.org/x/image/font/opentype"
 	"golang.org/x/image/math/fixed"
 	"golang.org/x/image/vector"
+
+	"github.com/ostrenkiy/bycatch/internal/brand"
 )
 
 // Net is what to draw.
@@ -276,7 +278,7 @@ func (c *canvas) words(p Net) {
 	}
 	c.fill(foam, 1)
 	f := fonts()
-	c.text(f.headline, 42*scale, x+72*scale, 104*scale, "bycatch", foam, width)
+	c.text(f.headline, 42*scale, x+72*scale, 104*scale, brand.Name, foam, width)
 
 	const most = .47*width - x
 	c.text(f.headline, 210*scale, x-8*scale, 372*scale, strconv.Itoa(p.Caught), foam, most)

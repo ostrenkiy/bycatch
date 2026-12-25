@@ -709,7 +709,7 @@ also accepted before it. Every command takes `--json` and `--help`. List command
 | --- | --- |
 | `init` | `[--project NAME] [--only claude\|codex\|project] [--no-allow] [--join] [--loop] [--tracker] [--home KIND=HOME]… [--tasks HOME] [--decisions HOME] [--ask-first KINDS] [--remove]` |
 | `setup` | `--here \| --trust ADDRESS… [--remove]` |
-| `prime` | `[--limit N] [--max-tokens N] [--overview [--from -]] [--caught [--since DURATION]]` |
+| `prime` | `[--limit N] [--max-tokens N] [--overview [--from -]] [--mine [--told]] [--caught [--since DURATION]]` |
 | `add` | `TITLE [--why TEXT] [--done-when TEXT]… [--priority 0-3] [--parent T] [--blocks T]… [--blocked-by T]… [--label L]… [--path P]… [--keyword K]… [--for PERSON] [--while T] [--new] [--dup-of T] [--related T]… [--kind K] [--noticed DAY [--session ID]]` |
 | `sort` | `[B] [--done \| --drop \| --send \| --under PLACE \| --placed PATH [--detail] \| --answer TEXT \| --undo] [--dropped] [--kind K] [--owner NAME] [--to DOC] [--part-of PLACE] [--done-when TEXT] [--date DAY]` |
 | `claim` | `T \| --next [--label L]… [--ttl DURATION] [--self-check] [--max-tokens N]` |
@@ -1775,6 +1775,22 @@ item is gone, so there is none to show. What an entry came to at its home is not
 numbers and the line of `--caption`, never an item. It writes a new file only, and nothing leaves the
 computer. Only `digest` does this: a session may run `prime` without asking, and that has to stay a command that reads.
 
+### Notes in the chat
+
+People settle their notes in the chat and in their own words, and mostly open no list for it. So whatever
+makes an agent put notes to a person prints the same few lines about how (`askPerson` in
+`internal/cli/ask_person.go`): three at most, numbered, each with a recommendation and its reason, at the end
+of the reply; then the person's words are carried out, and one line says what became of each. `sort`,
+`prime --mine` and `prime --overview` print them, to an agent and not to a person.
+
+A session that noted something for the person is not asked what it only told: it has looked back. Nor is it asked
+about notes that its reply names, which the hook knows by the ◈ above the list, the id, or the words of the title.
+The same holds for a reply that the hook's own question brought.
+
+Once in 20 hours, on each computer, the brief of a session that starts, not of one that is resumed, also makes a session offer the person to go through what waits.
+Not where `CLAUDE_CODE_REMOTE` is set: every cloud session is a new machine, on which nothing remembers the
+offer. The time stands in `asked.log`.
+
 ### The overview
 
 Whoever hands out the work asks "what now?". `bycatch prime --overview` answers it (issue 35): what waits for a
@@ -2021,14 +2037,19 @@ All three start with the JSON on stdin as in section 9 and exit 0 always.
   the line that says so is printed as without the loop.
 - **`stop`** runs at the end of every turn. When the session has noted at least `ask_after`
   items it was not asked about, it marks them as asked, in the transaction that reads them, and
-  prints `{"decision":"block","reason":…}`, which makes the session go on. The reason names the
-  items, the ways out, and where their kinds go by the rules file. Where a kind has no home yet it
-  says what to ask the person, once in a session for each such subject: a later item of that kind is
-  then not asked about, and the brief lists it. A question is named once too, to be put to the person. The hook says
+  says one line, which makes the session go on. The person sees that line too, so it is short and in
+  plain words, and names `bycatch prime --mine`, which prints the rest: the items, the ways out, and where
+  their kinds go by the rules file. That command only reads, so it is one of those that run without
+  asking the person. In Claude Code the line goes out as `hookSpecificOutput.additionalContext`, which is
+  shown as a word from the hook (from 2.1.163 on; an older one shows nothing and does not go on). Codex
+  knows only `{"decision":"block","reason":…}`. Where a kind has no home yet, `--mine` says what to ask the
+  person, and the hook asks once in a session for each such subject: a later item of that kind is
+  then not asked about, and the brief lists it. A question and a prepared item are named once too, to be
+  put to the person, unless the last message has their id or title: then the person has them. The hook says
   nothing when `stop_hook_active` is true, when there is no buffer, and off the loop. It gives
   itself 4 s.
   With `ask_told` it also asks what was only told, once in a session and again after four hours, in
-  the same answer.
+  the same line. `prime --mine --told` then says how to look back.
 - **`session-end`** writes the record of the session where a buffer exists, beside releasing
   the claims. It asks nothing: a closing session can no longer act.
 

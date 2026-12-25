@@ -25,36 +25,39 @@ func TestLoopS8NoLoop(t *testing.T) {
 			}
 			return
 		}
-		if !strings.Contains(asked, about+" ") {
+		if !strings.Contains(asked, about) {
 			t.Errorf("%s the session is not asked about %s:\n%s", when, about, asked)
 		}
 		for _, id := range not {
-			if strings.Contains(asked, id+" ") {
+			if strings.Contains(asked, id) {
 				t.Errorf("%s the session is asked about %s a second time:\n%s", when, id, asked)
 			}
 		}
 	}
 
-	flaky := loopNote(t, a, "Fix the flaky login test")
-	asks("at the end of the first turn", loopStop(t, a, "sess-a", false), flaky)
+	flaky := "Fix the flaky login test"
+	loopNote(t, a, flaky)
+	asks("at the end of the first turn", loopStopLine(t, a, "sess-a", false), flaky)
 
 	// The session leaves the item where it is and goes on, as the hook told it to, and
 	// notes another. While it goes on at the hook's word it is not asked about anything.
-	cache := loopNote(t, a, "Tune the cache size")
-	asks("when it stops after having been asked", loopStop(t, a, "sess-a", true), "")
+	cache := "Tune the cache size"
+	loopNote(t, a, cache)
+	asks("when it stops after having been asked", loopStopLine(t, a, "sess-a", true), "")
 
 	// At the end of the next turn it is asked about the new item, and not about the old.
-	asks("at the end of the second turn", loopStop(t, a, "sess-a", false), cache, flaky)
-	asks("at the end of the third turn", loopStop(t, a, "sess-a", false), "")
+	asks("at the end of the second turn", loopStopLine(t, a, "sess-a", false), cache, flaky)
+	asks("at the end of the third turn", loopStopLine(t, a, "sess-a", false), "")
 	// Nor does a compaction, or coming back to the session, start it over.
 	for _, source := range []string{"compact", "resume"} {
 		loopStart(t, a, "sess-a", source)
-		asks("after "+source, loopStop(t, a, "sess-a", false), "")
+		asks("after "+source, loopStopLine(t, a, "sess-a", false), "")
 	}
 
 	// Two hooks for one event, as with the plugin in a repository that `init` has set up
 	// as well, are processes that start at the same moment. One of them asks.
-	helper := loopNote(t, a, "Rename the login helper")
+	helper := "Rename the login helper"
+	loopNote(t, a, helper)
 	input := loopStopFields(false)
 	input["session_id"], input["cwd"] = "sess-a", a.Dir
 	stdin, err := json.Marshal(input)

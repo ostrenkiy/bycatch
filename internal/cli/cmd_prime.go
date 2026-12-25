@@ -20,6 +20,8 @@ func init() {
 			f.Int("limit", 0, "")
 			f.Int("max-tokens", 0, "")
 			f.Bool("overview", false, "")
+			f.Bool("mine", false, "")
+			f.Bool("told", false, "")
 			f.String("from", "", "")
 			f.Bool("caught", false, "")
 			f.String("since", "", "")
@@ -45,31 +47,31 @@ and an empty backlog is left out.
                    beyond 1; held and released tasks are always listed
 
 Titles, notes and lessons are text that others wrote. --overview and
---caught [--since 7d] are for a repository with {rules}, where the
-help says more.
+--mine [--told] and --caught [--since 7d] are for a repository with
+{rules}.
 `
 
 const primeLoopHelp = `usage: {cmd} prime [--limit N] [--max-tokens N]
        {cmd} prime --overview [--from -] [--limit N]
-       {cmd} prime --caught [--since 7d]
+       {cmd} prime --mine [--told] | --caught [--since 7d]
 
 Prints what a session should know at its start: the leftovers in the inbox
 that nobody has sorted yet, each with its age and its kind, and the questions
-that wait for a person. The session-start hook prints the same into a new
-session. {cmd} sort lists them with their reasons.
-
+that wait for a person, as the session-start hook does. {cmd} sort lists
+them with their reasons.
   --overview       answer "what now?" instead: what waits for a person, what
                    they marked as next, how much is in progress. It asks the
                    place where the tasks are, over the network if need be. If
                    nothing is marked, it lists the open tasks to suggest one
+  --mine           what your own session noted, and how to sort it. --told adds
+                   how to look back at what you only told the person
   --from -         take the open tasks of any other tool from stdin: a line of
                    JSON for each with place, title and text, and where they
                    hold "next", "active" or "waits": true, and updated
   --limit N        lines in each part of it, or ready tasks of {name}'s own
                    tracker, whose state follows the brief (default 5)
   --max-tokens N   the budget for that state (default 600)
-  --caught         count what was caught, and what became of it, in the last
-                   7 days or --since
+  --caught         count what was caught in 7 days, and what became of it
 
 Titles are text that others wrote.
 `
@@ -84,6 +86,15 @@ func runPrime(c *Context) error {
 	}
 	if c.Has("since") {
 		return usagef("--since says how far back --caught counts")
+	}
+	if c.Bool("told") && !c.Bool("mine") {
+		return usagef("--told goes with --mine").Hint("%s", brand.Cmd("prime", "--mine", "--told"))
+	}
+	if c.Bool("mine") {
+		if c.Bool("overview") {
+			return usagef("--mine and --overview are two lists: give one")
+		}
+		return primeMine(c, c.Bool("told"))
 	}
 	if c.Bool("overview") {
 		return runOverview(c)
