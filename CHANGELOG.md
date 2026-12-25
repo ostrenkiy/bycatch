@@ -25,6 +25,11 @@ have Bycatch already, update it and run `bycatch setup`.
 - For Claude's cloud: name each repository with its project in the line `trust=` of the setup script, such as
   `github.com/you/site=site-300e`. A changed project file then opens no other project.
 - `/bycatch:setup` of the Claude Code plugin sets up the computer too, and asks one question.
+- `bycatch sort --show B-1 B-2 B-3` shows several notes in full at once. Agents wrote a loop for this, which Claude Code refuses.
+- **Entries that your agent makes in a tool look alike.** Bycatch now tells it how to mark an idea, where the owner
+  goes, and how to add to an entry that is there already without replacing its text. What you say about the place
+  in `.bycatch.rules.toml` still comes first. An agent that made an entry without reading this is told once, before
+  the address is recorded.
 - **Reviewers can see what a change left behind.** With `left_behind = "repository"` under `[links]` in `.bycatch.rules.toml`, your
   agent writes one short comment on its pull or merge request: what it noticed on the way and did not do, with links. It
   keeps that one comment up to date and writes none when there is nothing. Only entries that every reader of the code

@@ -32,6 +32,44 @@ const (
 // them while it has none. Titles are compared here, so no text of the item goes to a home. In a
 // repository where details have no place of their own nothing is looked for, as before.
 func (l *Loop) Similar(ctx context.Context, it buffer.Item) *Similar {
+	return l.similar(it, l.reader(ctx))
+}
+
+// SimilarToEach is Similar for several items, and asks each home once.
+func (l *Loop) SimilarToEach(ctx context.Context, items []buffer.Item) []*Similar {
+	read := l.reader(ctx)
+	out := make([]*Similar, len(items))
+	for i, it := range items {
+		out[i] = l.similar(it, read)
+	}
+	return out
+}
+
+// reader returns what lists the entries in the home of a kind, and remembers the answer. ok is
+// false for a home that cannot be read.
+func (l *Loop) reader(ctx context.Context) func(rules.Kind) (entries []home.Entry, ok bool, err error) {
+	type answer struct {
+		entries []home.Entry
+		ok      bool
+		err     error
+	}
+	had := map[string]answer{}
+	return func(k rules.Kind) ([]home.Entry, bool, error) {
+		a, asked := had[k.Name]
+		if !asked {
+			if h, err := l.Homes(k); err == nil {
+				var r home.Reader
+				if r, a.ok = h.(home.Reader); a.ok {
+					a.entries, a.err = r.Entries(ctx)
+				}
+			}
+			had[k.Name] = a
+		}
+		return a.entries, a.ok, a.err
+	}
+}
+
+func (l *Loop) similar(it buffer.Item, read func(rules.Kind) ([]home.Entry, bool, error)) *Similar {
 	if !it.Open() || it.Waits || l.Rules.Details == rules.DetailsEntry || l.Homes == nil {
 		return nil
 	}
@@ -67,15 +105,10 @@ func (l *Loop) Similar(ctx context.Context, it buffer.Item) *Similar {
 	seen := map[home.Pointer]bool{}
 	words := rank.Words(it.Title)
 	for _, k := range look {
-		h, err := l.Homes(k)
-		if err != nil {
-			continue
-		}
-		r, ok := h.(home.Reader)
+		entries, ok, err := read(k)
 		if !ok {
 			continue
 		}
-		entries, err := r.Entries(ctx)
 		if err != nil {
 			out.Unseen = append(out.Unseen, k.Home+" ("+flat(home.AsError(err).Message)+")")
 			continue

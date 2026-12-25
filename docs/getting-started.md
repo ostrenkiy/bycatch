@@ -69,7 +69,9 @@ each kind of item could go. You choose. Some examples:
 
 For GitHub Issues Bycatch uses [`gh`](https://cli.github.com), signed in as you. Files it writes itself.
 For any other tool it tells the agent what to put there, and the agent uses the connection it has to
-that tool. If the agent has none, choose files for now. You can also leave the choice open: the
+that tool. If the agent has none, choose files for now. In our tests with Linear, Notion and Jira
+Claude Opus 5.6 and Sonnet 5.6 sorted every note right; the small Haiku 5.5 made duplicates and shortened texts, so
+use a larger model for sorting. You can also leave the choice open: the
 agent asks you when it sorts the first item.
 
 Commit the files. For people on your team who do not have Bycatch, the hooks do nothing.
