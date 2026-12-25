@@ -1,7 +1,7 @@
 // Package run starts the programs that homes work through. It is the one package of the binary
 // that starts a process, and only the command line imports it: it hands a runner to the home
 // that it is about to send to. Nothing that ships calls a model or the network by itself; what a
-// program does is the program's.
+// program does is the program's. The other thing it can start is the person's browser (Browse).
 package run
 
 import (
@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"runtime"
 	"strings"
 	"time"
 
@@ -56,4 +57,36 @@ func (r runner) Run(ctx context.Context, c home.Call) (home.Ran, error) {
 		out.Exit, err = ended.ExitCode(), nil // -1 where it was killed
 	}
 	return out, err
+}
+
+// Browse opens a page in the person's browser, with what the system has for that. It reports
+// whether that was started; what the person sees is not known.
+func Browse(page string) bool {
+	name, args := opener(runtime.GOOS)
+	if _, err := exec.LookPath(name); err != nil {
+		return false
+	}
+	cmd := exec.Command(name, append(args, page)...)
+	if cmd.Start() != nil {
+		return false
+	}
+	ended := make(chan error, 1)
+	go func() { ended <- cmd.Wait() }()
+	select {
+	case err := <-ended:
+		return err == nil
+	case <-time.After(3 * time.Second): // some stay as long as the browser is open
+		return true
+	}
+}
+
+// opener is no shell anywhere: a shell would read the & of an address as its own.
+func opener(goos string) (name string, args []string) {
+	switch goos {
+	case "windows":
+		return "rundll32", []string{"url.dll,FileProtocolHandler"}
+	case "darwin":
+		return "open", nil
+	}
+	return "xdg-open", nil
 }

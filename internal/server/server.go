@@ -75,11 +75,17 @@ type Options struct {
 	Accounts Accounts
 }
 
+// EndPath is where a computer gives its own key back.
+const EndPath = "/v1/end-key"
+
 // Accounts finds what a request may use on a server for several people.
 type Accounts interface {
 	// Open checks the key of a request and returns it with the inboxes it opens. done is
 	// called when the request is over.
 	Open(r *http.Request) (key Key, box Inbox, done func(), err error)
+
+	// End takes back the key that a request carries (EndPath).
+	End(r *http.Request) error
 }
 
 // Inbox is a second Dispatcher, which says which operations are its own. *inbox.Hub
@@ -139,6 +145,9 @@ func NewHandler(d Dispatcher, opts Options) (http.Handler, error) {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/healthz", h.healthz)
 	mux.HandleFunc("/v1/{project}/{op}", h.operation)
+	if opts.Accounts != nil {
+		mux.HandleFunc("POST "+EndPath, h.endKey)
+	}
 	if opts.Updates != nil {
 		mux.HandleFunc("/update", opts.Updates.handler(h.logf))
 	}
@@ -368,12 +377,7 @@ func (h *handler) authorize(r *http.Request) (*Key, Inbox, func(), *api.Error) {
 	if h.accounts != nil {
 		key, box, done, err := h.accounts.Open(r)
 		if err != nil {
-			e := api.AsError(err)
-			if e.Code == api.CodeInternal {
-				h.logf("a key could not be checked: %s", e.Message)
-				e = api.Errorf(api.CodeInternal, "the server could not check the key").Hint("run the command again; if it fails again, tell whoever runs the server")
-			}
-			return nil, nil, nil, e
+			return nil, nil, nil, h.keyError(err)
 		}
 		return &key, box, done, nil
 	}
@@ -389,6 +393,30 @@ func (h *handler) authorize(r *http.Request) (*Key, Inbox, func(), *api.Error) {
 			Hint("use a token this server was started with (%s, or its token file)", project.EnvServeTokens)
 	}
 	return key, h.inbox, func() {}, nil
+}
+
+// keyError is what a caller is told about an error of Accounts.
+func (h *handler) keyError(err error) *api.Error {
+	e := api.AsError(err)
+	if e.Code == api.CodeInternal {
+		h.logf("a key could not be checked: %s", e.Message)
+		e = api.Errorf(api.CodeInternal, "the server could not check the key").Hint("run the command again; if it fails again, tell whoever runs the server")
+	}
+	return e
+}
+
+func (h *handler) endKey(w http.ResponseWriter, r *http.Request) {
+	if err := h.accounts.End(r); err != nil {
+		e := h.keyError(err)
+		status := StatusFor(e.Code)
+		if e.Code == api.CodeUnauthorized {
+			status = http.StatusUnauthorized
+		}
+		writeError(w, status, e)
+		return
+	}
+	setJSONHeaders(w)
+	io.WriteString(w, `{"result":true}`+"\n")
 }
 
 // decodeRequest reads the envelope and checks what the core would otherwise trust:

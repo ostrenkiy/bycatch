@@ -351,11 +351,11 @@ func TestHookStopAsksOnce(t *testing.T) {
 	}
 
 	r := stop(nil)
-	var doc map[string]string
-	oneJSON(t, r.Stdout, &doc)
-	if len(doc) != 2 || doc["decision"] != "block" {
-		t.Fatalf("the hook's answer: %s", r.Stdout)
+	line := brand.Title + `: 2 notes have no home yet, "Keep the v1 API, or may it break?" waits for a person. Before you stop, run ` + "`" + brand.Cmd("prime", "--mine") + "` and do what it says."
+	if got := hookSays(t, r.Stdout); got != line {
+		t.Errorf("the line: %s\nwant:     %s", got, line)
 	}
+	// The line names the command that says the rest.
 	sort := brand.Cmd("sort", "B-1")
 	want := `This session noted 2 leftovers that are not sorted yet. Sort each before you stop, by its weight.
   B-1  "Fix the flaky login test"
@@ -368,11 +368,14 @@ Said already where its reader will meet it, or only a status: ` + brand.Cmd("sor
 What a person decided or asked for is not yours alone to lower or drop: ask them.
 Where it goes: task: an issue in this repository
 ` + brand.Cmd("sort") + ` lists them with their reasons and the kinds there are.
-This session noted 1 question for a person. Put it to them in your reply; it stays in the buffer until a person answers.
+This session noted 1 question for a person.
   B-3  question "Keep the v1 API, or may it break?"
-You are asked about these items once. What is still unsorted shows in the next session's brief.`
-	if doc["reason"] != want {
-		t.Errorf("the reason:\n%s\nwant:\n%s", doc["reason"], want)
+Put it to the person in your reply, unless you did already.
+What is still unsorted when you stop shows in the next session's brief.
+
+` + askPerson(false, true)
+	if out := sortOK(t, x, "prime", "--mine"); out != want {
+		t.Errorf("prime --mine:\n%s\nwant:\n%s", out, want)
 	}
 
 	// Asked once: the same items do not come up again, whatever the session did.
@@ -382,9 +385,8 @@ You are asked about these items once. What is still unsorted shows in the next s
 	// One more item, one more question, about that item alone.
 	sortOK(t, x, "add", "Rename the helper", "--why", "its name misleads")
 	r = stop(nil)
-	oneJSON(t, r.Stdout, &doc)
-	if !strings.HasPrefix(doc["reason"], "This session noted 1 leftover that is not sorted yet.") || !strings.Contains(doc["reason"], "B-4") || strings.Contains(doc["reason"], "B-1 ") || strings.Contains(doc["reason"], "question") {
-		t.Errorf("the second question:\n%s", doc["reason"])
+	if got := hookSays(t, r.Stdout); !strings.HasPrefix(got, brand.Title+": \"Rename the helper\" has no home yet. Before") {
+		t.Errorf("the second question: %s", got)
 	}
 	if r := stop(nil); r.Stdout != "" {
 		t.Errorf("asked again: %s", r.Stdout)
@@ -392,6 +394,19 @@ You are asked about these items once. What is still unsorted shows in the next s
 	if len(x.Fake.Calls) != 0 {
 		t.Errorf("the stop hook called the tracker: %+v", x.Fake.Calls)
 	}
+}
+
+// hookSays is what a stop hook tells a session in Claude Code, in the form that is not shown as
+// an error (issue 163).
+func hookSays(t *testing.T, stdout string) string {
+	t.Helper()
+	var doc map[string]map[string]string
+	oneJSON(t, stdout, &doc)
+	says := doc["hookSpecificOutput"]
+	if len(doc) != 1 || len(says) != 2 || says["hookEventName"] != "Stop" || says["additionalContext"] == "" {
+		t.Fatalf("the hook's answer: %s", stdout)
+	}
+	return says["additionalContext"]
 }
 
 func TestHookStopJSONAndFailures(t *testing.T) {

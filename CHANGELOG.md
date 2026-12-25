@@ -16,13 +16,24 @@ have Bycatch already, update it and run `bycatch setup`.
 - With this setup, tasks and ideas wait for your yes before they leave the computer. `--ask-first none` ends that.
 - Hooks no longer run twice where the plugin, a repository and your own settings all have them.
 - `/bycatch:setup` of the Claude Code plugin sets up the computer too, and asks one question.
+- **You settle your notes in the chat, in your own words.** Your agent now brings up at most three at a time, numbered,
+  each with what it would do and why. Answer "yes to 1 and 3, drop 2", or anything else, and it does that. When
+  something waits for you, a session offers once a day to go through it.
+- **The end of a turn no longer looks like an error in Claude Code.** Where the terminal showed "Stop hook reported a
+  problem" and some twenty lines, you now see one line, such as `Bycatch: "Fix the login test" has no home yet`. It
+  needs Claude Code 2.1.163 or later. Run `bycatch init` once in each repository to give the skill the same words.
+- An agent that you told to change nothing no longer notes anything by itself. It tells you what it would note.
+- A question that the reply has put to you already is not brought up a second time.
+- **`bycatch health` no longer calls a short, clear task vague.** "Order mails end up in spam" says what is wrong, also without a
+  text beside it; "Fix the thing with the footer" does not. Scores change with it, so the rules have a new name, `health-4`.
 - A list that PowerShell on Windows wrote with `>` is read by `bycatch groom` and `bycatch health --from`. Before, they refused its
   form.
 - `bycatch health` reads what stands behind the owner of a task in a file, such as "Owner: ana. The link is dead." Before, it
   called such a task a title and nothing else.
 - **What did you mention last month and never do?** `bycatch lookback` lists the projects that you talked about with
   Claude Code or Codex on this computer, and about how many tokens it takes to read each. Choose one, and your agent
-  reads those conversations and shows you at most ten things that were left lying. You keep or drop each one.
+  reads those conversations and shows you at most ten things that were left lying. You keep or drop each one,
+  and what you keep is noted with its old date and conversation.
   Bycatch sends nothing, and leaves out what looks like a password or key.
 - **The net beside the chat.** With the plugin, Claude Code shows one line above the prompt, such as `◆ 2 in the net · 1
   waits for you`, and "Go through them" brings those up in the chat. Who would rather look and press types `/net`: a

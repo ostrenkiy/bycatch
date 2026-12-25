@@ -84,10 +84,9 @@ func TestHooksAboveOneRepository(t *testing.T) {
 		t.Errorf("session-start above:\n%s%s\nwant:\n%s", above.Stdout, above.Stderr, want)
 	}
 
-	var doc map[string]string
-	oneJSON(t, b.at(t, hookStop, b.top).Stdout, &doc)
-	if doc["decision"] != "block" || !strings.HasPrefix(doc["reason"], "In shop, below this directory ("+brand.Name+" commands run there):\nThis session noted 1 leftover") {
-		t.Errorf("stop above: %v", doc)
+	line := brand.Title + ": \"Fix the flaky login test\" has no home yet. Before you stop, run `" + brand.Cmd("prime", "--mine") + "` in shop and do what it says."
+	if got := hookSays(t, b.at(t, hookStop, b.top).Stdout); got != line {
+		t.Errorf("stop above: %s", got)
 	}
 	// Once is once, wherever the session is by then.
 	for _, dir := range []string{b.top, shop} {
@@ -120,13 +119,10 @@ func TestHooksAboveSeveralRepositories(t *testing.T) {
 	}
 
 	// The end of the turn asks about every repository the session noted something in.
-	var doc map[string]string
-	oneJSON(t, b.at(t, hookStop, b.top).Stdout, &doc)
-	reason := doc["reason"]
-	shopAt, siteAt := strings.Index(reason, "In shop, below"), strings.Index(reason, "In site, below")
-	if doc["decision"] != "block" || shopAt != 0 || siteAt < 0 ||
-		!strings.Contains(reason[:siteAt], "Tune the cache size") || !strings.Contains(reason[siteAt:], "Keep the old page") {
-		t.Errorf("stop: %v", doc)
+	lines := strings.Split(hookSays(t, b.at(t, hookStop, b.top).Stdout), "\n")
+	if len(lines) != 2 || !strings.Contains(lines[0], "2 notes have no home yet") || !strings.Contains(lines[0], "` in shop and") ||
+		!strings.Contains(lines[1], "Keep the old page") || !strings.Contains(lines[1], "` in site and") {
+		t.Errorf("stop: %q", lines)
 	}
 	if r := b.at(t, hookStop, b.top); r.Stdout != "" {
 		t.Errorf("asked again: %s", r.Stdout)

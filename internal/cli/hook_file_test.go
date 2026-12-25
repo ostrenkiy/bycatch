@@ -63,7 +63,7 @@ func TestASessionHearsOfTheNoteOnItsFile(t *testing.T) {
 		t.Errorf("only read, for nobody knows what:\n%s", got)
 	}
 	got := fileHook(t, x, "s-1", "Edit", form, nil)
-	for _, want := range []string{"about a/form.go, which this session has just changed", `B-1, task noted `, `"The form tries three times"`, "Why: a/form.go:4 has no wait", "not done without the person's yes", "sort B-1 --done"} {
+	for _, want := range []string{"about a/form.go, which this session has just changed", `B-1, task noted `, `"The form tries three times"`, "Why: a/form.go:4 has no wait", "not done without the person's yes", "sort --done B-1"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("it does not say %q:\n%s", want, got)
 		}

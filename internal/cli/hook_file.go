@@ -122,7 +122,7 @@ func hookFileText(it buffer.Item, fit loop.Fit, old string) string {
 	if fit.Changed {
 		did = "changed"
 	}
-	settled := " If your work settles it anyway, say that instead, and close it with " + brand.Cmd("sort", it.Ref, "--done") + "."
+	settled := " If your work settles it anyway, say that instead, and close it with " + brand.Cmd("sort", "--done", it.Ref) + "."
 	switch {
 	case it.Prepared:
 		state, settled = "It is prepared and waits for a person's yes.\n", ""

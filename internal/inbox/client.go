@@ -2,6 +2,7 @@ package inbox
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"strings"
 	"time"
@@ -201,3 +202,34 @@ func (r *remote) Ends(ctx context.Context) ([]buffer.End, error) {
 }
 
 func (r *remote) Close() error { return r.line.Close() }
+
+// putBytes and putItems bound one request of Put. A server takes 1 MiB, and a database that
+// everybody waits for is not held long.
+const (
+	putBytes = 256 << 10
+	putItems = 100
+)
+
+// Put implements buffer.Buffer in several requests, so a break leaves a part there. A repeat goes on.
+func (r *remote) Put(ctx context.Context, items []buffer.Whole) (now []buffer.Item, added int, err error) {
+	for len(items) > 0 {
+		n, size := 0, 0
+		for n < len(items) && n < putItems {
+			data, err := json.Marshal(items[n])
+			if err != nil {
+				return now, added, err
+			}
+			if size += len(data); n > 0 && size > putBytes {
+				break
+			}
+			n++
+		}
+		p, _, err := r.again(ctx, opPut, putArgs{items[:n]})
+		if err != nil {
+			return now, added, err
+		}
+		now, added = append(now, p.Items...), added+p.Added
+		items = items[n:]
+	}
+	return now, added, nil
+}

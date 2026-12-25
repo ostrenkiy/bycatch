@@ -23,13 +23,13 @@ const (
 
 // Version names the rules, the thresholds and the score formula together. A change to
 // any of them changes it, so that two numbers are compared only when it is the same.
-const Version = "health-3"
+const Version = "health-4"
 
 // The thresholds of the rules.
 const (
 	UntouchedDays = 30 // open and unchanged for this long
 	StalledDays   = 14 // in progress and unchanged for this long
-	VagueWords    = 8  // body and criteria together have fewer words than this
+	VagueWords    = 4  // title, body and criteria together have fewer telling words than this (telling.go)
 	PileUpMin     = 10 // live items with a priority before a pile-up is looked for
 	// PileUpShare is the share of prioritized live items the top priority may hold: a
 	// third, written as a fraction so the arithmetic stays in whole numbers.
@@ -235,18 +235,12 @@ func (c *checker) vague() []Finding {
 	out := []Finding{}
 	for _, i := range c.live {
 		it := c.items[i]
-		n := Words(it.Body)
-		for _, k := range it.Criteria {
-			n += Words(k)
-		}
-		if n >= VagueWords {
+		if telling(append([]string{it.Title, it.Body}, it.Criteria...)...) >= VagueWords {
 			continue
 		}
-		reason := fmt.Sprintf("%d words beside the title: too little to act on", n)
-		if n == 0 {
-			reason = "a title and nothing else"
-		} else if n == 1 {
-			reason = "1 word beside the title: too little to act on"
+		reason := "title and text say too little to act on"
+		if Words(it.Body+" "+strings.Join(it.Criteria, " ")) == 0 {
+			reason = "a short title and nothing else"
 		}
 		out = append(out, c.finding(KindVague, []string{it.ID}, reason,
 			"say what is wanted or wrong and where, or close it"))
