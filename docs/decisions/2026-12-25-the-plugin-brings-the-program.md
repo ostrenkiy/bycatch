@@ -21,6 +21,15 @@ it, not yet confirmed:
 - **People with Codex get no such plugin yet.** They install the program and run `bycatch init`; what a plugin for
   Codex needs is in [codex-plugin.md](../codex-plugin.md).
 
-Tried with Claude Code 2.1.358 on Linux, with a stand-in for the model and no `bycatch` on the PATH: a zip and an
-installed plugin start all hooks, Claude finds the program, and an update brings a new version. The zip keeps
-the mark that lets the programs start.
+Tried with Claude Code 2.1.358 on Linux (a stand-in for the model), Windows and an ARM Mac (real sessions), each without
+another `bycatch` on the PATH: the hooks start, Claude finds the program, a note is asked about once and shows in the
+next session. On Windows the hooks start `bycatch.exe` directly, with no shell between.
+
+Before the first release that has it:
+
+- **Commit the `marketplace.json` that the release tool writes** to `.claude-plugin/` in the repository of the downloads.
+  Without it the install line finds nothing.
+- **Install it by that line on a Mac.** macOS stops a program that carries the "downloaded" mark, and a hook would then wait
+  until its limit. Claude Code should not set the mark, but only a real download shows it.
+- **Try it on a Windows computer without Git for Windows.** The hooks need no Git Bash; whether Claude finds the
+  program there is not known yet.
