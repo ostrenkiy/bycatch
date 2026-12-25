@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -322,10 +323,10 @@ func setupQuestion(c *Context, place setup.Computer, r *rules.Rules) ([]rules.Ch
 	if homes, _ := setupHomes(r); len(homes) > 0 {
 		keep = "leave it as it is now: " + cut(homes[0].Home, 50)
 	}
-	say("%s will add its hooks, permissions and skill to %s.\n"+
+	say("%s\n"+
 		"No file in your projects is changed, and one command takes it all out again.\n\n"+
 		"One question: where should tasks and ideas go once they are sorted?\n"+
-		"  1  %s (press Enter)\n", brand.Title, strings.Join(into, " and "), keep)
+		"  1  %s (press Enter)\n", setupWrap(strings.Fields(brand.Title+" will add its hooks, permissions and skill to "+strings.Join(into, " and ")+"."), 78), keep)
 	var own []homes.Home // those that need no words about which one it is
 	for _, h := range homes.All() {
 		if h.Adapter != nil {
@@ -437,7 +438,7 @@ func setupNext(c *Context, place setup.Computer, res setupResult, choices []rule
 		next = append(next, "Restart "+strings.Join(res.Agents, " and ")+".")
 	}
 	if place.Codex != "" {
-		next = append(next, "Codex runs a new hook only after you looked at it: type /hooks there and trust the three.")
+		next = append(next, "In Codex, type /hooks and trust the three of "+brand.Title+". Codex runs none before.")
 		if res.Plugin && place.Claude != "" && strings.HasPrefix(dir, place.Claude) {
 			next = append(next, "Codex does not see the program of the Claude Code plugin: install "+brand.Name+" for it as well.")
 		}
@@ -448,7 +449,7 @@ func setupNext(c *Context, place setup.Computer, res setupResult, choices []rule
 			break
 		}
 	}
-	if len(res.Undecided) > 0 && !setupPerson(c) {
+	if slices.Contains(res.Undecided, rules.Topics[0].Kinds[0]) && !setupPerson(c) {
 		next = append(next, "Ask the person where tasks and ideas should go, then run "+brand.Cmd("setup", "--tasks", "HOME")+". They can leave it open: it is asked when the first one comes up.")
 	}
 	return next
@@ -487,14 +488,14 @@ func setupText(place setup.Computer, res setupResult) string {
 		}
 	}
 	if len(files) > 0 {
-		b.WriteString("\nFiles written\n" + loopIndent(setupList(files, 74), "  "))
+		b.WriteString("\nFiles written\n" + loopIndent(setupPaths(files), "  "))
 	}
 	for _, a := range res.Skipped() {
 		b.WriteString("\nNot written: " + flat(a.Path) + "\n" + readIndent(a.Note, "  "))
 	}
 	b.WriteString("\nNext\n")
 	for i, step := range res.Next {
-		b.WriteString(fmt.Sprintf("  %d. %s\n", i+1, step))
+		b.WriteString(fmt.Sprintf("  %d. %s\n", i+1, strings.ReplaceAll(setupWrap(strings.Fields(step), 74), "\n", "\n     ")))
 	}
 	b.WriteString(fmt.Sprintf("  %d. Work as usual. The first catch shows at the end of a turn.\n", len(res.Next)+1))
 	b.WriteString("\nTake it all out again: " + brand.Cmd("setup", "--remove") + "\n")
@@ -504,21 +505,27 @@ func setupText(place setup.Computer, res setupResult) string {
 // ActionSame is short for an action that changed nothing.
 const ActionSame = setup.ActionUnchanged
 
-// setupList puts words in lines of a width.
-func setupList(words []string, width int) string {
+// setupWrap puts words in lines of a width.
+func setupWrap(words []string, width int) string {
 	var b strings.Builder
 	line := ""
-	for i, w := range words {
-		if i < len(words)-1 {
-			w += ","
-		}
+	for _, w := range words {
 		if line != "" && len(line)+1+len(w) > width {
 			b.WriteString(line + "\n")
 			line = ""
 		}
 		line = strings.TrimSpace(line + " " + w)
 	}
-	return b.String() + line + "\n"
+	return b.String() + line
+}
+
+// setupPaths lists files. A path can hold a space, and stays in one piece.
+func setupPaths(files []string) string {
+	words := slices.Clone(files)
+	for i := range words[:len(words)-1] {
+		words[i] += ","
+	}
+	return setupWrap(words, 74) + "\n"
 }
 
 // setupRemove takes everything out: the entries in the user's own files, the answers, and the
@@ -554,7 +561,7 @@ func setupRemove(c *Context) error {
 				files = append(files, flat(a.Path))
 			}
 		}
-		c.Printf("\nFiles changed or removed\n%s", loopIndent(setupList(files, 74), "  "))
+		c.Printf("\nFiles changed or removed\n%s", loopIndent(setupPaths(files), "  "))
 	} else {
 		c.Printf("This computer is not set up as a whole, so nothing had to be taken out.\n")
 	}
@@ -566,9 +573,9 @@ func setupRemove(c *Context) error {
 		c.Printf("%s\n", res.Program)
 	}
 	if info, err := os.Stat(place.DataDir); err == nil && info.IsDir() {
-		c.Printf("Your notes stay in %s. Delete that folder if you want them gone too.\n", setupShort(place, place.DataDir))
+		c.Printf("Your notes stay in %s. Delete that folder to lose them too.\n", setupShort(place, place.DataDir))
 	}
-	c.Printf("Repositories that have a %s of their own were not touched: `%s` in one takes it out there.\n", brand.ProjectFile(), brand.Cmd("init", "--remove"))
+	c.Printf("Repositories with a %s were not touched. In one, `%s` takes it out.\n", brand.ProjectFile(), brand.Cmd("init", "--remove"))
 	return nil
 }
 

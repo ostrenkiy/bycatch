@@ -161,6 +161,11 @@ func (c Computer) each(removing bool, steps func(r *run, at func(...string) stri
 			}
 			return filepath.ToSlash(rel)
 		}
+		for _, dir := range []string{c.Claude, c.Codex} { // a harness was found by it
+			if r.owns(dir) {
+				r.stays = append(r.stays, at(dir))
+			}
+		}
 		if c.Codex != "" && r.owns(c.Codex) {
 			r.moved = map[string]string{
 				codexHooksPath: at(c.Codex, "hooks.json"), codexConfigPath: at(c.Codex, "config.toml"),

@@ -65,11 +65,15 @@ func writeOnce(path, text string) error {
 // UnsetComputer takes out what says that a computer is set up, apart from its rules file.
 // Which repository has which inbox stays on record, so that setting it up again finds them.
 func UnsetComputer(dataDir string) error {
-	err := os.Remove(TrustedPath(dataDir))
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil
+	if err := os.Remove(TrustedPath(dataDir)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
 	}
-	return err
+	// The names of projects are made with the id, so it stays as long as there are notes.
+	if entries, err := os.ReadDir(dataDir); err == nil && len(entries) == 1 && entries[0].Name() == computerIDFile {
+		os.Remove(filepath.Join(dataDir, computerIDFile))
+		os.Remove(dataDir)
+	}
+	return nil
 }
 
 // computerID is what tells this computer from others: the text MarkComputer wrote, or the

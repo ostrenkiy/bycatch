@@ -272,6 +272,7 @@ type run struct {
 	store       string            // the store directory to create, when it is not there yet
 	computer    bool              // the run is for the user's own files and not for a repository (computer.go)
 	moved       map[string]string // where the paths of the harnesses are then
+	stays       []string          // directories that were there before the setup, and stay when they are empty
 	err         error             // the first failure while planning; later steps do nothing
 }
 
@@ -1514,7 +1515,7 @@ func (r *run) apply() error {
 	if r.err != nil {
 		return r.err
 	}
-	t := &tx{root: r.root, changes: r.changes}
+	t := &tx{root: r.root, changes: r.changes, stays: r.stays}
 	if fe := t.stage(); fe != nil {
 		return r.fileFailure(fe)
 	}
