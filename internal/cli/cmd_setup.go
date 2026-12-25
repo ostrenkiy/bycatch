@@ -464,6 +464,9 @@ func setupNext(c *Context, place setup.Computer, res setupResult, choices []rule
 	if slices.Contains(res.Undecided, rules.Topics[0].Kinds[0]) && !setupPerson(c) {
 		next = append(next, "Ask the person where tasks and ideas go, then: "+brand.Cmd("setup", "--tasks", "HOME")+". Or leave it open until the first one comes up.")
 	}
+	if res.Changed() {
+		next = append(next, "If you like, tell your agent: look back at my old sessions with "+brand.Title+".")
+	}
 	return next
 }
 
