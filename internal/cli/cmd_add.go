@@ -6,11 +6,11 @@ import (
 
 	"github.com/spf13/pflag"
 
-	"github.com/ostrenkiy/tq/internal/api"
-	"github.com/ostrenkiy/tq/internal/brand"
-	"github.com/ostrenkiy/tq/internal/home"
-	"github.com/ostrenkiy/tq/internal/inbox"
-	"github.com/ostrenkiy/tq/internal/loop"
+	"github.com/ostrenkiy/bycatch/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/brand"
+	"github.com/ostrenkiy/bycatch/internal/home"
+	"github.com/ostrenkiy/bycatch/internal/inbox"
+	"github.com/ostrenkiy/bycatch/internal/loop"
 )
 
 func init() {
@@ -59,10 +59,10 @@ A likely duplicate is listed instead of created (exit 4). Then rerun with:
   --related T        file it, linked to T (repeatable)
   --new              file it anyway
 
-Where the repository has {rules}, add notes a leftover instead: TITLE
-and --why are needed, --kind K says what it is, and {cmd} sort sends it home.
+Where the repository has {rules}, add notes a leftover instead:
+TITLE and --why are needed, --kind K names its kind, {cmd} sort sends it home.
 TITLE and every TEXT may be - to read it from stdin.
-example: {cmd} add "Fix flaky login test" --done-when "50 runs pass" --path auth/
+example: {cmd} add "Fix flaky login test" --done-when "50 runs pass"
 `
 
 const addLoopHelp = `usage: {cmd} add TITLE --why TEXT [--kind K] [--done-when TEXT]...

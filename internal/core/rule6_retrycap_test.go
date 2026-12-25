@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ostrenkiy/tq/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/api"
 )
 
 // Rule 6: after three reopen or release events on one task, the tool raises a problem
@@ -234,7 +234,7 @@ func TestRule6ProblemText(t *testing.T) {
 			}
 			raised := c.last(w, task)
 			got := w.rows(`SELECT kind, source, status, asked_actor, asked_kind, asked_session, text FROM question WHERE task_id = ?`, num(task))
-			want := "problem|retry_cap|open|tq|agent||" + c.text
+			want := "problem|retry_cap|open|bycatch|agent||" + c.text
 			if len(got) != 1 || got[0] != want {
 				t.Fatalf("question:\n got %q\nwant %q", got, want)
 			}
@@ -244,7 +244,7 @@ func TestRule6ProblemText(t *testing.T) {
 				}
 			}
 			ev := w.one(`SELECT actor, summary FROM event WHERE task_id = ? AND op = 'retry_cap'`, num(task))
-			if !strings.HasPrefix(ev, "tq|held after 3 bounces") {
+			if !strings.HasPrefix(ev, "bycatch|held after 3 bounces") {
 				t.Errorf("retry_cap event: %q", ev)
 			}
 		})

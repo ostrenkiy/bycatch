@@ -1,6 +1,6 @@
 # Problems
 
-What is not verified, what tq knowingly does not do, and what got in the way while building
+What is not verified, what Bycatch knowingly does not do, and what got in the way while building
 it. Each open entry says what was assumed and how to close it. Decisions that are not
 problems are in `DECISIONS.md`.
 
@@ -14,7 +14,7 @@ seven scenarios in both modes, the concurrency proof and the benchmark (medians 
 and 18 ms for `prime`, `ready` and `claim --next` on the half-live store). Not run:
 linux/amd64, for which the binary only builds; the two import-graph tests, which need the Go
 toolchain and read source, so they say the same on every system; and a real Linux machine,
-where the default data directory (`${XDG_DATA_HOME:-~/.local/share}/tq`) and a file system
+where the default data directory (`${XDG_DATA_HOME:-~/.local/share}/bycatch`) and a file system
 other than a container's would be exercised. One test needed a change to pass there: a
 child process's peak memory on Linux includes what its parent held, so the bound of the
 `query` memory test is now taken from an ordinary statement's figure when that is higher.
@@ -29,14 +29,14 @@ again did not.
 **Windows: one machine and the workflow's runners.** Windows support was added on
 2026-12-21 (DECISIONS, "Windows"). Before it no command could open a store there, and 288
 unit tests and all 97 scenario tests failed. After it every test package passes on Windows
-11 (windows/amd64, Go 1.27.5) with `TQ_TEST_TIMING_FACTOR=3`, the seven scenarios in both
+11 (windows/amd64, Go 1.27.5) with `BYCATCH_TEST_TIMING_FACTOR=3`, the seven scenarios in both
 modes and the concurrency proof included. `.github/workflows/test.yml` ran the same day
 and passed on `ubuntu-latest` and on `windows-latest`: for the last commit of pull request
-1 of `ostrenkiy/tq`, and again for `main` after the merge. Its Linux leg is the first run
+1 of `ostrenkiy/bycatch`, and again for `main` after the merge. Its Linux leg is the first run
 of the whole suite, the `rank` package included, on linux/amd64 with the Go toolchain. Not
 verified:
 
-- The hooks that `tq init` writes, on a Windows machine without Git Bash. All three have run in
+- The hooks that `bycatch init` writes, on a Windows machine without Git Bash. All three have run in
   Claude Code sessions on this machine, which has it, on 2026-12-22 (see "The loop" below).
   They are shell one-liners. Claude Code's hooks reference (read on 2026-12-21) says it runs
   them in Git Bash where that is installed and in PowerShell where it is not, and PowerShell
@@ -45,8 +45,8 @@ verified:
   Mode), and the tests that need a link skip where making one is refused.
 - A store on a network share. A table test holds its address; no store was opened on one.
 - Whether Claude Code's sandbox on Windows reads the entries `init` writes for the store
-  directory, which are spelt `~/.local/share/tq/<project>`.
-- `tq serve` stopped with Ctrl+C by a person at a console. The harness stops it with
+  directory, which are spelt `~/.local/share/bycatch/<project>`.
+- `bycatch serve` stopped with Ctrl+C by a person at a console. The harness stops it with
   Ctrl+Break, which a Go program receives the same way.
 
 To close: run one Claude Code session on a Windows machine without Git Bash.
@@ -55,7 +55,7 @@ To close: run one Claude Code session on a Windows machine without Git Bash.
 (darwin/arm64, an Apple M4 Pro, Go 1.27.5) at `aaa0875`, the scenario tests and the benchmark
 included, and again, without the benchmark, on the branch of pull request 42 (`65f425a`). In
 sessions of Claude Code 2.1.352 the brief was shown, the Stop hook asked once, and the next
-session's brief listed what was left. The questions of `tq init` were answered in a terminal: all
+session's brief listed what was left. The questions of `bycatch init` were answered in a terminal: all
 of the advice, by group, for each kind, later, Enter, a wrong letter and Ctrl-C, which wrote
 nothing. Not verified: a Mac with an Intel processor, and Codex, whose `codex` command is not on
 that machine. To close: run the suite on an Intel Mac; issue 18 has the Codex session.
@@ -66,13 +66,13 @@ and this repository was put on the loop the same day. The nine scenarios of the 
 as tests of the built binary (`test/scenario/loop_s1_…` to `loop_s9_…`) and pass on Windows
 and, cross-compiled, under WSL 2. The tests drive the hooks with the JSON the hooks
 reference describes. The three to be run by hand were run in this repository on
-2026-12-22, with Claude Code 2.1.354 and 2.1.355 and the hooks from `tq init`:
+2026-12-22, with Claude Code 2.1.354 and 2.1.355 and the hooks from `bycatch init`:
 
 - **Scenario 1**, by the owner in the desktop app. The session noted three leftovers and was
   asked once, at the end of its turn. It did the first (B-1, a rewrap), gave the other two a
   kind, and asked the owner before it sent them, because that opens issues in the owner's
   name; the hook did not ask again. At the owner's word it sent both, and issues 5 and 6 of
-  `ostrenkiy/tq` are the first real ones the GitHub adapter made. Nothing was dropped: the
+  `ostrenkiy/bycatch` are the first real ones the GitHub adapter made. Nothing was dropped: the
   note meant for that turned out to have a real problem behind it.
 - **Scenario 2**, in a terminal. The session noted two leftovers, and the owner closed its
   tab while it ran `sleep 120`: neither the Stop hook nor the session-end hook left anything
@@ -86,7 +86,7 @@ reference describes. The three to be run by hand were run in this repository on
 Not verified:
 
 - The plugin's hooks in a Claude Code session; those that ran are `init`'s. The plugin's name
-  the program as a bare `tq` with an `args` list; the hooks reference (read on 2026-12-22)
+  the program as a bare `bycatch` with an `args` list; the hooks reference (read on 2026-12-22)
   says such a hook is started directly with no shell and, on Windows, needs a real `.exe`,
   and does not say whether a bare name is looked up on PATH there.
 - Whether sessions that are asked by the Stop hook sort, as a rule. Two were asked. One sorted
@@ -105,7 +105,7 @@ Not verified:
   github.com. A message nobody foresaw counts as "could not be reached". In a cloud session of
   Claude, `gh browse`, a question over REST and the refusal of GraphQL were tried, and making an
   issue was not.
-- `tq sort --drop` by a session of its own accord. In these runs nothing was dropped but the
+- `bycatch sort --drop` by a session of its own accord. In these runs nothing was dropped but the
   test notes, afterwards.
 
 To close: the two weeks of the trial.
@@ -124,9 +124,9 @@ from stdin. Not covered: an interactive session, where a person trusts the proje
 reviews the hooks with `/hooks` (the run used `--trust` and
 `--dangerously-bypass-hook-trust`); when SessionEnd fires there (the documentation says on
 close in one place and after 30 idle minutes in another); a newer CLI than this alpha. The
-generated rules file is also checked with `codex execpolicy check` when `TQ_TEST_CODEX`
-names the binary. To close: one interactive Codex session after `tq init`, then
-`tq query "SELECT * FROM events"`.
+generated rules file is also checked with `codex execpolicy check` when `BYCATCH_TEST_CODEX`
+names the binary. To close: one interactive Codex session after `bycatch init`, then
+`bycatch query "SELECT * FROM events"`.
 
 **The downloads: tried on one Mac, one Windows machine and one Linux.** On 2026-12-24
 `release/try.sh` installed the download, installed it again and followed the guide on macOS 27.2.1
@@ -135,31 +135,31 @@ download: `spctl` rejected it with "no usable signature", and the installed copy
 ran. Not tried: a Mac with an Intel processor, Linux on ARM, the window that a double click brings
 up, and a Windows machine with Smart App Control on. To close: the test with friends (issue 39).
 
-**An agent that installs tq: tried on Windows, in runs without a person.** On 2026-12-24 Claude Code
+**An agent that installs bycatch: tried on Windows, in runs without a person.** On 2026-12-24 Claude Code
 and Codex each got one sentence and the guide, in an empty project with a user folder of its own and
 Scoop on the PATH. Both installed v0.1.0 and set the project up, and both said rightly what was left
 for a person. Codex managed only with the part of the guide for agents: before, it joined commands, so
 that no approval applied, and looked for ways around its sandbox. Rules stood in for a person who
-approves `scoop` and `tq`. Not tried: macOS with Homebrew, a person who approves, and a computer
+approves `scoop` and `bycatch`. Not tried: macOS with Homebrew, a person who approves, and a computer
 without Scoop. To close: one such run on a Mac.
 
 **Codex on the loop: run on Windows by script, not by a person.** On 2026-12-24 the Codex of the
 desktop app (0.167.0-alpha.4.1, windows/amd64) ran in scratch repositories on the loop, with
 `--dangerously-bypass-hook-trust`. With its real model it read the skill, noted a leftover and
-sorted it into a file without being asked; `tq sort` was allowed there by a rule, in place of a
+sorted it into a file without being asked; `bycatch sort` was allowed there by a rule, in place of a
 person's yes. With a stand-in for the model, which stopped without sorting, the Stop hook asked
-once and Codex went on. Without such a rule `tq sort` fails: on Windows the sandbox lets no
-program open the user's own folder, so every tq command that stays inside it fails with "Access is
-denied", a `tq add` that is joined with another command included. The error then says to ask for
+once and Codex went on. Without such a rule `bycatch sort` fails: on Windows the sandbox lets no
+program open the user's own folder, so every Bycatch command that stays inside it fails with "Access is
+denied", a `bycatch add` that is joined with another command included. The error then says to ask for
 the command to run outside the sandbox, on its own. Not seen: the trust given through `/hooks`,
-Codex asking a person to let `tq sort` out, and any of this on macOS or Linux. To close: one
+Codex asking a person to let `bycatch sort` out, and any of this on macOS or Linux. To close: one
 interactive session on a Mac.
 
 **One harness started from inside another is taken for the outer one.** A first attempt at
 the Codex run was started from a shell inside a Claude Code session; the Claude Code
 variables were inherited, and the claim was recorded under `claude-code` with that
 session's id. Identity is resolved Claude Code first, then Codex. Assumed: rare outside
-tests. To close when it matters: set `TQ_ACTOR` and `TQ_SESSION` for the inner harness, or
+tests. To close when it matters: set `BYCATCH_ACTOR` and `BYCATCH_SESSION` for the inner harness, or
 let the Codex variables win when both are present.
 
 **Smoke run in Claude Code: done on 2026-12-11** with the CLI 2.1.318 and the Sonnet
@@ -181,7 +181,7 @@ shared 1.5-second budget the way the project settings file can. Assumed: sub-age
 the parent's session, so they share its claims; a session whose end hook does not run or
 does not finish is covered by claim expiry (8 hours). The smoke run above saw both hooks
 fire on start, end and resume. To close: one session ended by closing the terminal, then
-`tq query` over `events`.
+`bycatch query` over `events`.
 
 **Latency: within the limit on one machine, over it for one store on a second.** `make
 bench` ran on an Apple M4 Pro, with other work running at the same time, with medians of 16
@@ -199,7 +199,7 @@ Linux on comparable hardware.
 
 ## Health check: open
 
-The work on the check and on its score is [issue 22](https://github.com/ostrenkiy/tq/issues/22).
+The work on the check and on its score is [issue 22](https://github.com/ostrenkiy/bycatch/issues/22).
 Here stands what is known not to work.
 
 **Beads is read from its committed file, not through `bd`.** The brief asks for an adapter
@@ -261,7 +261,7 @@ output that no criteria section was recognized in any item.
 **Beads: what is not read.** 29 qualifying repositories keep one file per issue in
 `.beads/issues/` and no `issues.jsonl`; they are not read. Recall of the duplicate finding
 was not measured on Beads. A repository whose Backlog.md folder has a name of its own
-choosing is found by `tq health` but not by the corpus runner, whose sparse checkout takes
+choosing is found by `bycatch health` but not by the corpus runner, whose sparse checkout takes
 only `backlog/` and `.backlog/`.
 
 **The embeddings ranker did not hold up, on one model.** With `nomic-embed-text` (a local
@@ -302,14 +302,14 @@ synonyms, or the opt-in embeddings the spec leaves room for behind the ranker in
 value, 4 MiB per result, 16 KiB per statement, 100 columns, 32 function arguments, 16
 compound terms, the JSON aggregate functions refused) stop the known ways, but a statement
 written to hold many values at once can still use gigabytes. Assumed: locally that hurts
-only the person or session that ran it. Therefore `tq serve` refuses `query` unless started
+only the person or session that ran it. Therefore `bycatch serve` refuses `query` unless started
 with `--allow-query`. To close: run `query` in a child process with a memory limit.
 
 **Attached repositories are not a sandbox.** A local store is used only from repositories
 on its `attached` record, which stops a repository from someone else reaching your backlog
-by naming it in `.tq.toml`. A session told to go around it can still read the database file
-directly or append to the record, and settings that set `TQ_DATA_DIR` or `TQ_SERVER` are
-not covered. `TQ_PROJECT` is checked only when the working directory is inside a git
+by naming it in `.bycatch.toml`. A session told to go around it can still read the database file
+directly or append to the record, and settings that set `BYCATCH_DATA_DIR` or `BYCATCH_SERVER` are
+not covered. `BYCATCH_PROJECT` is checked only when the working directory is inside a git
 repository. Served mode has no such check; the token is the gate.
 
 **Retry cap at session end.** A third bounce caused by the session-end hook raises the
@@ -323,7 +323,7 @@ task.
 that the first merge moved. The merge itself is undone. To close: record moved links by
 original task rather than by survivor.
 
-**`tq init --remove` prunes what it leaves empty.** In a settings file it prunes containers
+**`bycatch init --remove` prunes what it leaves empty.** In a settings file it prunes containers
 that its removal leaves empty, so an empty list that stood on one of init's paths before
 `init` is not restored; it also prunes empty directories that existed before `init`.
 Assumed: an empty list or directory carries no meaning a person would miss. To close:
@@ -332,23 +332,23 @@ record in the setup what existed before `init` and prune only what it created.
 **Where no mark can be kept, an attached path is let in whatever is there.** A repository is
 told from a later one at its path by a mark in its git directory (DESIGN, "Attached
 repositories"). There is none for a directory outside git or a submodule, for a repository
-whose git directory tq cannot write, and for one attached by an older tq until the first
+whose git directory Bycatch cannot write, and for one attached by an older Bycatch until the first
 command of this version runs in it. Assumed: the case is rare, since another repository has
 to land on the same path and carry the same project name.
 
-**A server started without `--allow-query` still suggests `tq query`.** The hints of a
-not-found error and of a failed duplicate check name `tq query`, which that server refuses.
+**A server started without `--allow-query` still suggests `bycatch query`.** The hints of a
+not-found error and of a failed duplicate check name `bycatch query`, which that server refuses.
 To close: leave the query hint out when the client talks to a server that refuses it.
 
 **A reverse proxy in front of a loopback server must send the `Host` header of the address
 it forwards to.** On a loopback address the server answers only to a loopback `Host`, so
 that a web page cannot drive it; a proxy that passes on the public name is refused. This is
-by design and stated in `tq serve --help` and `docs/tracker.md`; there is nothing to close unless
+by design and stated in `bycatch serve --help` and `docs/tracker.md`; there is nothing to close unless
 the server learns a list of accepted names.
 
 **The loop: what it knowingly does not do.** `sort` is not pre-allowed (DECISIONS,
 "Context health, slice one"), so a session that is asked to sort at the end of a turn is
-held at a prompt for every `tq sort`, until the person has allowed it in settings of
+held at a prompt for every `bycatch sort`, until the person has allowed it in settings of
 their own; `init` says how in its last lines, the plugin says nothing. Two sends of one item
 make two entries only when the first was killed after it wrote to the home and before the buffer
 recorded it: the reservation runs out after two minutes, and nothing says that the item is there.
@@ -367,8 +367,8 @@ it cannot be checked. A session can take back a question that it noted less than
 ago, by changing the kind, until the end of a turn has listed it. A person who types in the
 terminal of an editor is taken for an agent where the Claude Code extension runs, because it sets
 `CLAUDECODE` there (its documentation says so; not tried), and is refused what only a person may
-do, such as dropping a question; `TQ_ACTOR_KIND=person` says otherwise. The plugin's skill is the
-loop's in a repository without a rules file too, where `tq sort` is refused. Leftovers that are
+do, such as dropping a question; `BYCATCH_ACTOR_KIND=person` says otherwise. The plugin's skill is the
+loop's in a repository without a rules file too, where `bycatch sort` is refused. Leftovers that are
 still unsorted when a repository leaves the loop stay in `buffer.db`, and no command shows them
 until the rules file is back. Whether an entry in a file got lost is told by its first line, so one
 whose title somebody has rewritten, or that was moved to another file, comes back into the brief
@@ -381,7 +381,7 @@ them a fraction of a second.
 
 **Windows: four small gaps.** A person in the window Git Bash opens is taken for an agent,
 because that window is no console, and is refused the same as in an editor's terminal (see "The
-loop" above); `TQ_ACTOR_KIND=person` says otherwise. In `init`, a
+loop" above); `BYCATCH_ACTOR_KIND=person` says otherwise. In `init`, a
 missing parent directory can be reported as something in the way, because Windows gives a
 path that cannot be found the same error number as a file where a directory belongs. A
 sandbox grant spelt in other letter case than the home directory (`c:\users\...`) is not
@@ -391,7 +391,7 @@ stop there, so a message that quotes one before its own full stop shows two.
 **Every command starts slowly on a Windows machine set to UTC.** Windows calls that zone
 "Coordinated Universal Time" and Go's table of zone names has it as "UTC", so Go looks for
 the name in the registry and reads every time zone there. The TOML library asks for the local
-zone when it is loaded, so every command pays, `tq version` too: on the workflow's runner a
+zone when it is loaded, so every command pays, `bycatch version` too: on the workflow's runner a
 start took 44 ms with that zone and 16 ms with another. By Go's source the same search runs
 where Windows gives the zone's name in a language other than English; that was not measured.
 The build machine, set to another zone, does not have it (0.6 ms). To close: a TOML library that
@@ -401,8 +401,8 @@ asks for the zone when it needs it, or the name added to Go's table.
 
 - **A program that writes back an old description can still wipe a detail.** Tried on github.com on
   2026-12-24 with issue 73: details arrived, three sessions at once lost none, and a change that
-  somebody else made between tq's read and its write was put back. But whoever reads a description,
-  waits, and then writes it back whole takes out what came in between, and tq is gone by then.
+  somebody else made between Bycatch's read and its write was put back. But whoever reads a description,
+  waits, and then writes it back whole takes out what came in between, and Bycatch is gone by then.
 
 ## Solved along the way
 
@@ -410,14 +410,14 @@ asks for the zone when it needs it, or the name added to Go's table.
 on `ubuntu-latest` (issue 6). The cause, found on 2026-12-22, is the runner's time zone, UTC,
 with the search described under "Known limits": 28 ms in every process, and the tests start
 about 7,900. On one runner, with only the zone changed, 28 of the 110 tests (1,486
-processes) went from 99 s to 57 s, and the start of `tq` from 44 ms to 16 ms and back to 44
+processes) went from 99 s to 57 s, and the start of `bycatch` from 44 ms to 16 ms and back to 44
 when the zone was put back. The workflow now sets a zone with the same offset and a name Go
 knows. Medians, measured that day:
 
 | | `windows-latest` | `ubuntu-latest` | build machine, Windows | build machine, WSL |
 |---|---|---|---|---|
 | start of an empty Go program | 9 ms | 1.2 to 1.6 ms | 14.5 ms | 1.6 ms |
-| start of `tq` (`tq version`) | 38 to 54 ms, other zone 16 ms | 4.3 to 5.3 ms | 21 ms | 5.4 ms |
+| start of `bycatch` (`bycatch version`) | 38 to 54 ms, other zone 16 ms | 4.3 to 5.3 ms | 21 ms | 5.4 ms |
 | `add`, local mode | 87 to 92 ms | 11.5 ms | 37 ms | 17 ms |
 | the same with SQLite's flush off | 58 to 75 ms | 10 ms | 34 ms | not measured |
 | the 110 tests, summed, before the change | 521 s | 65 s | not measured alone | not measured alone |
@@ -430,10 +430,10 @@ faster; and tests that fill stores statement by statement, as the ranker's did, 
 scenario tests write only through commands. With the temporary directory on the runner's
 faster drive `D:` the tests took 490 s instead of 521, less than two runs differ by, so it
 stays where it is. On the build machine antivirus is on and was not measured apart: the first
-start of a new copy of `tq` takes 1.1 s there and the next 20 ms, but a run makes only a few.
+start of a new copy of `bycatch` takes 1.1 s there and the next 20 ms, but a run makes only a few.
 
 **Windows could open no store.** The address handed to SQLite put a drive letter where the
-host of a `file:` URI belongs. `tq init` wrote its files and then failed on the store, so a
+host of a `file:` URI belongs. `bycatch init` wrote its files and then failed on the store, so a
 repository looked set up and was not. Fixed with the rest of the Windows work on 2026-12-21;
 three faults (this one, a test binary built without `.exe`, and a test server stopped with
 a signal Windows lacks) accounted for all but 44 of the 385 failing tests.

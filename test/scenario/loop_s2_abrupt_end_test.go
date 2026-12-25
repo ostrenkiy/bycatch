@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ostrenkiy/tq/internal/brand"
-	"github.com/ostrenkiy/tq/internal/tqtest"
+	"github.com/ostrenkiy/bycatch/internal/bintest"
+	"github.com/ostrenkiy/bycatch/internal/brand"
 )
 
 // Scenario 2 of the loop, "Abrupt end":
@@ -17,7 +17,7 @@ import (
 // A killed terminal runs no hook: neither the one at the end of the turn nor the one at
 // the end of the session.
 func TestLoopS2AbruptEnd(t *testing.T) {
-	w := tqtest.NewWorld(t, tqtest.Local)
+	w := bintest.NewWorld(t, bintest.Local)
 	a := w.ClaudeCode("sess-a")
 	loopOn(t, a, "")
 	loopStart(t, a, "sess-a", "startup")
@@ -28,7 +28,7 @@ func TestLoopS2AbruptEnd(t *testing.T) {
 	w.Advance(5 * time.Hour)
 	b := w.ClaudeCode("sess-b")
 	loopOn(t, b, "")
-	want := brand.Name + " leftovers · 2 unsorted · 0 waiting for a person\n" +
+	want := brand.Title + " leftovers · 2 unsorted · 0 waiting for a person\n" +
 		"  " + flaky + "  1d  no kind yet  \"Fix the flaky login test\"\n" +
 		"  " + cache + "  5h  task         \"Tune the cache size\"\n"
 	if brief := loopStart(t, b, "sess-b", "startup"); !strings.HasPrefix(brief, want) {

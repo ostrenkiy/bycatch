@@ -15,9 +15,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ostrenkiy/tq/internal/api"
-	"github.com/ostrenkiy/tq/internal/brand"
-	"github.com/ostrenkiy/tq/internal/project"
+	"github.com/ostrenkiy/bycatch/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/brand"
+	"github.com/ostrenkiy/bycatch/internal/project"
 )
 
 // DefaultTimeout bounds one operation against a server, connection included. A server
@@ -285,7 +285,7 @@ func (h *HTTP) fromStatus(resp *http.Response) error {
 		// Not the token, which is refused with 401, and not the server, whose own
 		// refusals come with an error that says what they are: something in front of
 		// it has rules of its own.
-		return api.Errorf(api.CodeUnauthorized, "the request to %s was refused (%s), in a reply that is not a %s server's", h.server, status, brand.Name).
+		return api.Errorf(api.CodeUnauthorized, "the request to %s was refused (%s), in a reply that is not a %s server's", h.server, status, brand.Title).
 			Hint("look at what stands in front of the server at %s, a proxy, a gateway or a firewall: it turned the request away", h.server).
 			Hint("check %s; a server answers %s/healthz with ok", project.EnvServer, h.server)
 	case code == http.StatusBadGateway || code == http.StatusServiceUnavailable || code == http.StatusGatewayTimeout:
@@ -298,7 +298,7 @@ func (h *HTTP) fromStatus(resp *http.Response) error {
 }
 
 func (h *HTTP) notOurs(what string) error {
-	return api.Errorf(api.CodeInternal, "%s does not look like a %s server: %s", h.server, brand.Name, what).
+	return api.Errorf(api.CodeInternal, "%s does not look like a %s server: %s", h.server, brand.Title, what).
 		Hint("check %s; a server answers %s/healthz with ok", project.EnvServer, h.server)
 }
 

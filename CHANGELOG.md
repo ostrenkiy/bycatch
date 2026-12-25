@@ -1,14 +1,28 @@
 # Changelog
 
-What changed for people who use tq, newest first. A release takes its notes from here: the section
-has to be there before the version is tagged.
+What changed for people who use Bycatch, newest first. Up to v0.4.0 it was called `tq`. A release takes
+its notes from here: the section has to be there before the version is tagged.
 
 ## Unreleased
 
+**tq is now called Bycatch**, and what you type is `bycatch`. Your notes and choices stay. It is a new program
+beside the old one, so `brew upgrade` does not bring it. The
+[guide](docs/getting-started.md#if-you-had-tq) has the steps; in short:
+
+1. Install Bycatch on each computer and uninstall tq.
+2. Run `bycatch init` in each repository and commit what it changes. Everybody who works on that repository
+   needs Bycatch from then on.
+3. In Codex, trust the hooks again under `/hooks`.
+
+A server of your own goes on working with both. It gets new versions again after
+[one move by hand](docs/shared-inbox.md#a-server-that-still-runs-tq). Variables that begin with `TQ_` still count.
+
+What else is new:
+
 - **An idea that your agent only mentions no longer gets lost.** Once in a session, and again after four hours,
-  tq asks the agent what it told you and did not note. Such ideas then wait for your yes or no, with the agent's
-  advice, "keep" or "leave out". New projects have it. For others, add `ask_told = true` under `[buffer]` in
-  `.tq.rules.toml`, after tq is updated on every computer: an older one refuses a file with this line.
+  Bycatch asks the agent what it told you and did not note. Such ideas then wait for your yes or no, with the
+  agent's advice, "keep" or "leave out". New projects have it. For others, add `ask_told = true` under `[buffer]` in
+  `.bycatch.rules.toml`, after Bycatch is updated on every computer: an older one refuses a file with this line.
 - A server that updates itself no longer writes into the inbox with the rights of root when it takes a version back.
   It gets this with the update; nothing is to be done. On a server, a project can no longer be called `update-asked`.
 - "What now?" gets better answers: your agent looks at a task before it suggests it, adds what waits for you in

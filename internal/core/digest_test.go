@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ostrenkiy/tq/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/api"
 )
 
 // digest (DESIGN section 5): a window that ends now. NeedsYou, Unready and Stuck are
@@ -151,7 +151,7 @@ func TestDigestSections(t *testing.T) {
 		t.Errorf("merged %d, canceled %d; want 1 and 2", res.Merged, res.Canceled)
 	}
 
-	// "tq answer returns the task to the queue."
+	// "bycatch answer returns the task to the queue."
 	back := maria.answer(asked.Question.ID, "Keep it for one release.")
 	if back.Task == nil || back.Task.ID != api1 || back.Task.State != api.StateReady {
 		t.Errorf("answer returned %+v, want the parked task ready again", back.Task)

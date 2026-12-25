@@ -1,6 +1,6 @@
-# tq design
+# Bycatch design
 
-How tq is built: the architecture, the data model, the exact meaning of each rule and each
+How Bycatch is built: the architecture, the data model, the exact meaning of each rule and each
 command. Sections 1 to 10 describe the tracker (v1) and what the loop shares with it; section
 11 describes the loop. For the tracker `docs/SPEC.md` says what the product must do and wins any
 conflict; `DECISIONS.md` lists where this design departs from it and why. The code contract
@@ -12,7 +12,7 @@ lives in two files that this document explains rather than repeats:
 ## 1. Shape
 
 ```
-cmd/tq            main: calls cli.Main
+cmd/bycatch            main: calls cli.Main
 internal/brand    the product name, in one constant, and every name derived from it
 internal/api      the contract: op names, Args/Result types, Error, exit codes, id formatting
 internal/clock    the one place the program asks what time it is (system, file-backed for tests)
@@ -21,10 +21,10 @@ internal/rank     Ranker interface + the lexical implementation (duplicates, les
 internal/rank/eval  the duplicate eval: fixtures, the pair protocol and the replay
 internal/core     the operations and the eight rules; Hub.Dispatch(ctx, project, op, meta, args)
 internal/client   Client interface; Local (in-process core) and HTTP implementations
-internal/server   `tq serve`: bearer auth, routing to Hub.Dispatch
-internal/project  .tq.toml discovery, configuration and environment, data directory, identity,
+internal/server   `bycatch serve`: bearer auth, routing to Hub.Dispatch
+internal/project  .bycatch.toml discovery, configuration and environment, data directory, identity,
                   the record of attached repositories
-internal/setup    `tq init` / `--remove`: embedded skills, hooks and AGENTS.md templates
+internal/setup    `bycatch init` / `--remove`: embedded skills, hooks and AGENTS.md templates
 internal/buffer   the loop: the buffer contract and its SQLite file (section 11)
 internal/inbox    the buffer contract over a connection: a server's side and a client's (section 8)
 internal/rules    the loop: reads the rules file, holds the preset of kinds
@@ -33,10 +33,10 @@ internal/home     the loop: the contract for homes; markdown and github below it
 internal/loop     the loop: what happens to a leftover, behind the command line
 internal/homes    the loop: the one list of homes, with what each offers and its adapter
 internal/advise   the loop: what a kind needs, what a project uses, and the advice of `init`
-internal/health   `tq health`: the rules and the score; an adapter for each store below it
+internal/health   `bycatch health`: the rules and the score; an adapter for each store below it
 internal/cli      argument parsing, help, the sanitising writer, text and JSON rendering, exit codes
 internal/seed     writes a realistic backlog of any size straight into a store (bench, tests)
-internal/tqtest   test harness: build the binary once, run it as an actor, both modes, fake clock
+internal/bintest  test harness: build the binary once, run it as an actor, both modes, fake clock
 ```
 
 One code path for both modes of the tracker:
@@ -49,7 +49,7 @@ cli renders text or --json from the typed result, identically in both modes
 ```
 
 The local client marshals to JSON and back on purpose: whatever works locally is then
-serialisable and works through `tq serve`. It also holds requests to the server's 1 MiB
+serialisable and works through `bycatch serve`. It also holds requests to the server's 1 MiB
 body limit, so a request accepted locally is never refused by a server. The core never
 formats text for a terminal and never reads the environment, flags, the working directory
 or the wall clock directly.
@@ -63,27 +63,35 @@ Dependency rules (tests enforce each):
   uses it) through its C runtime; that is the driver's own code. Only `server`, `client` (HTTP)
   and the digest push in `cli` touch the network. One package of the binary starts a process,
   `home/run`, and only `cli` imports it. It hands an adapter a runner for the one program that
-  its entry in the list declares (`gh`). Outside the binary `tqtest` and the corpus runner
+  its entry in the list declares (`gh`). Outside the binary `bintest` and the corpus runner
   start processes.
 - `core` imports `api`, `store`, `rank`, `clock`, `brand`. `cli` imports `api`, `client`,
   `project`, `setup`, `server` (for `serve`), `clock`, `brand`, and for the loop and the health
   check `loop`, `buffer`, `rules`, `homes`, `advise`, `home` with `run` and `watch`, and `health`; it never imports `core`
   or `store`: the local client owns those, and gives `version` the schema version.
 - Third-party modules: `modernc.org/sqlite` (driver), `github.com/spf13/pflag` (flags after
-  positional arguments), `github.com/BurntSushi/toml` (`.tq.toml`, read by `project` under a
-  4 KiB cap, and `.tq.rules.toml`, read by `rules` under one of 8 KiB), and `golang.org/x/sys`
+  positional arguments), `github.com/BurntSushi/toml` (`.bycatch.toml`, read by `project` under a
+  4 KiB cap, and `.bycatch.rules.toml`, read by `rules` under one of 8 KiB), and `golang.org/x/sys`
   (terminal detection). `setup` reads TOML with a linear reader of its own and uses the
   library only in its tests, because the library's cost grows faster than the input on hostile
   files. Nothing else without a line in `DECISIONS.md`.
-- The name: `brand.Name = "tq"` is the single constant. The environment prefix (`TQ_`), the
-  project file (`.tq.toml`), the data directory, the store file, the skill name and the
+- The name: `brand.Name = "bycatch"` is the single constant. The environment prefix (`BYCATCH_`), the
+  project file (`.bycatch.toml`), the data directory, the store file, the skill name and the
   marker comments derive from it. Commands shown to users in hints and suggestions are
   built with `brand.Name`. A test fails when a non-test Go file outside `internal/brand`
   contains the name as a word inside a string literal; embedded templates use a placeholder.
+  `brand.Title` is the name in a sentence.
+- The former name: `brand.Former = "tq"`, up to v0.4.0. What was set up under it is used where it is, as
+  long as nothing under the name of today takes its place (`brand.Settled`): the project file, the rules
+  file, the data directory, the store file and the mark. A variable `TQ_X` counts where `BYCATCH_X` is not
+  set at all; an empty `BYCATCH_X` is set. No command moves the data, because the former program may still
+  run beside this one. `init` brings a repository over: the project file and the rules file get their new
+  names with their settings unchanged, and the skill, the hooks, the allow rules, the Codex rules and the
+  block are replaced. The sandbox paths of the former data directory stay until `--remove`.
 
 ## 2. Project, store and identity
 
-**Project file.** `.tq.toml` at the repo root, committed:
+**Project file.** `.bycatch.toml` at the repo root, committed:
 
 ```toml
 project = "myrepo-3fa9"       # names the backlog; every clone and worktree resolves to it
@@ -98,20 +106,20 @@ webhook key gets a hint naming the variable to set instead. It is read only as a
 file of at most 4 KiB: a pipe, a device, a larger file or a link to nothing under its name
 is refused, not walked past to a file further up.
 
-Resolution: `TQ_PROJECT` if set, else walk up from the working directory to the nearest
-`.tq.toml`. No project found is a `not_found` error. Its hints say where it looked and that
-the command belongs inside the repository; `tq init` is mentioned last, as what starts a
+Resolution: `BYCATCH_PROJECT` if set, else walk up from the working directory to the nearest
+`.bycatch.toml`. No project found is a `not_found` error. Its hints say where it looked and that
+the command belongs inside the repository; `bycatch init` is mentioned last, as what starts a
 new backlog and adds files to the repo. Nothing ever falls back to a default backlog. A
 variable set to the empty string counts as unset, here and everywhere.
 
 **Store.** One SQLite file per project, in a directory of its own:
-`<data dir>/<project>/tq.db`, both directories created with mode 0700. `store.Path` (core)
+`<data dir>/<project>/bycatch.db`, both directories created with mode 0700. `store.Path` (core)
 and `project.StorePath` (command line) define it, and a test holds them equal. The data
-directory is `TQ_DATA_DIR`, else `~/Library/Application Support/tq` on macOS, else
-`${XDG_DATA_HOME:-~/.local/share}/tq`. `TQ_DATA_DIR`, and `HOME` where the default is
+directory is `BYCATCH_DATA_DIR`, else `~/Library/Application Support/bycatch` on macOS, else
+`${XDG_DATA_HOME:-~/.local/share}/bycatch`. `BYCATCH_DATA_DIR`, and `HOME` where the default is
 needed, must be absolute paths (a relative one would give one project a store per working
 directory) and are a `usage` error otherwise; a relative `XDG_DATA_HOME` is ignored. On
-Windows the default is `%USERPROFILE%\.local\share\tq`: the home directory is the profile
+Windows the default is `%USERPROFILE%\.local\share\bycatch`: the home directory is the profile
 (`HOME` only where there is none), `XDG_DATA_HOME` is not read, and the directory is not
 under `AppData`, where a packaged program's writes are redirected (DECISIONS, "Windows").
 The mode of a directory says nothing there; the directory is as private as the profile. A
@@ -119,7 +127,7 @@ command that uses a server needs no data directory. The store is outside every w
 tree. Each project has its own directory so that a harness sandbox can be given write
 access to one project's store and nothing else (section 9).
 
-**Attached repositories.** The name in `.tq.toml` is committed, so it is no secret, and a
+**Attached repositories.** The name in `.bycatch.toml` is committed, so it is no secret, and a
 repository someone else wrote can carry the name of one of the user's backlogs. A local
 store is therefore used only from repositories attached to it.
 `<data dir>/<project>/attached` (mode 0600) lists them, one real path per line: the git
@@ -130,19 +138,19 @@ worktree's `.git` file is followed only if the git directory it names lies direc
 and its `gitdir` file points back.
 
 A path does not say which repository is there, so attaching also marks the repository: a
-random id in the file `tq-id` of its git common directory, which no clone brings along. The
+random id in the file `bycatch-id` of its git common directory, which no clone brings along. The
 ids are kept in `<data dir>/<project>/attached-ids`, one `ID PATH` per line, the last line
 for a path counting. An attached path whose repository does not hold its id is `refused`
-("is not the one that was attached"), and `tq init --join` attaches the new one. A path
+("is not the one that was attached"), and `bycatch init --join` attaches the new one. A path
 without an id on record, from an older version, is let in and marked by the first command
 that can write there. Where no mark can be kept (outside git, a submodule, a git directory
-that cannot be written) the path alone decides. `tq init --remove` takes the mark out,
+that cannot be written) the path alone decides. `bycatch init --remove` takes the mark out,
 unless another backlog in the data directory goes by it.
 
 The project file above a directory can belong to another repository than the directory: a
 submodule or a clone under `vendor/` without a project file of its own finds the one of the
 repository around it. Such a repository has to be on the record itself, and is `refused`
-otherwise. `tq init --join` in it attaches it and writes nothing there; `tq init --remove`
+otherwise. `bycatch init --join` in it attaches it and writes nothing there; `bycatch init --remove`
 in it detaches it. The same holds for repositories below a project file that is in no
 repository. A linked worktree is the same repository and needs nothing.
 
@@ -150,28 +158,27 @@ Before the local store is opened, for every command and
 both hooks:
 
 - the repository is on the record: go on;
-- there is no `tq.db` and no record naming a repository: this command creates the backlog
+- there is no `bycatch.db` and no record naming a repository: this command creates the backlog
   and puts its repository on the record;
 - anything else is `refused` (exit 5): a record naming other repositories, with or without
   a database ("belongs to another repository"), and a database with no record ("has no
   record of its repositories yet"). The hints say that a person attaches a clone by running
-  `tq init` in it, or gives the repository a backlog of its own by renaming the project.
+  `bycatch init` in it, or gives the repository a backlog of its own by renaming the project.
 
-`TQ_PROJECT` is held to the same rule when the working directory is inside a git repository,
-because committed harness settings can set it; outside any git repository it is the
-caller's own word and is not checked. `tq init` attaches the repository that creates a
-backlog, or one whose store has no record. Where the record already names other
-repositories, `tq init` names them, attaches nothing, does not open the store and exits 5;
-a person who sees that this is another clone of one of them runs `tq init --join`, which
-attaches it. A second clone, or a repository moved to a new path, is therefore attached in
-two steps: `tq init`, then `tq init --join`. The name is committed and public, so a
-repository opened first can take it; the everyday refusals tell a session nothing about
-the owner's repository, and init is where a person sees whose backlog it is before
-joining. `tq init --remove` detaches when it removes the project file. A hook from an unattached repository prints its one
-"unavailable" line, which says how a person attaches it, and exits 0. Served mode has no
-check: the token is the gate. This keeps an ordinary session out of someone else's backlog;
-it is not a sandbox. A session told to go around it can read the database file or append to
-the record, and settings that set `TQ_DATA_DIR` or `TQ_SERVER` are not covered.
+`BYCATCH_PROJECT` is held to the same rule when the working directory is inside a git repository, because
+committed harness settings can set it; outside any git repository it is the caller's own word and is not
+checked. `bycatch init` attaches the repository that creates a backlog, or one whose store has no record.
+Where the record already names other repositories, `bycatch init` names them, attaches nothing, does not
+open the store and exits 5; a person who sees that this is another clone of one of them runs `bycatch init
+--join`, which attaches it. A second clone, or a repository moved to a new path, is therefore attached in
+two steps: `bycatch init`, then `bycatch init --join`. The name is committed and public, so a repository
+opened first can take it; the everyday refusals tell a session nothing about the owner's repository, and
+init is where a person sees whose backlog it is before joining. `bycatch init --remove` detaches when it
+removes the project file. A hook from an unattached repository prints its one "unavailable" line, which says
+how a person attaches it, and exits 0. Served mode has no check: the token is the gate. This keeps an
+ordinary session out of someone else's backlog; it is not a sandbox. A session told to go around it can read
+the database file or append to the record, and settings that set `BYCATCH_DATA_DIR` or `BYCATCH_SERVER` are
+not covered.
 
 **Connection.**
 
@@ -205,12 +212,12 @@ statements in one read transaction so it sees one snapshot; a read refused as a 
 error writes nothing. Every operation runs under the caller's deadline: when it passes, the
 result is `unavailable` and nothing is written.
 
-**Server.** When `TQ_SERVER` is set in the environment, the CLI uses the HTTP client with
-the bearer token from `TQ_TOKEN` (blank space around it is dropped). Otherwise it uses the
+**Server.** When `BYCATCH_SERVER` is set in the environment, the CLI uses the HTTP client with
+the bearer token from `BYCATCH_TOKEN` (blank space around it is dropped). Otherwise it uses the
 local client. Both come from the environment only: the project file is committed and may
 come from a repository the user does not control, so it can name the backlog but never
 where requests and credentials go. The claim TTL is resolved by the client (`--ttl`,
-`TQ_CLAIM_TTL`, `claim_ttl`, else 8 h; at least one second, whole seconds) and sent with
+`BYCATCH_CLAIM_TTL`, `claim_ttl`, else 8 h; at least one second, whole seconds) and sent with
 the claim.
 
 **Identity** (`api.Meta`), resolved by `internal/project` from the environment. First match
@@ -218,22 +225,22 @@ wins, per field:
 
 | Step | actor | kind | session |
 | --- | --- | --- | --- |
-| 1 | `TQ_ACTOR` | `TQ_ACTOR_KIND` | `TQ_SESSION` |
+| 1 | `BYCATCH_ACTOR` | `BYCATCH_ACTOR_KIND` | `BYCATCH_SESSION` |
 | 2 Claude Code: `CLAUDE_CODE_CHILD_SESSION=1` or `CLAUDECODE=1` | `claude-code` | agent | `CLAUDE_CODE_SESSION_ID` |
 | 3 Codex: `CODEX_SESSION_ID` or `CODEX_THREAD_ID` set | `codex` | agent | `CODEX_SESSION_ID`, else `CODEX_THREAD_ID` |
 | 4 nothing detected | OS user name | person when stdin or stderr is a terminal, else agent | fallback id |
 
 The fallback session id is `wt-` + 8 hex digits of sha256(actor, host name, project root
 path with links resolved). It gives one stable identity per actor, machine and working
-tree: commands in one checkout agree on who they are. When `TQ_PROJECT` alone names the
+tree: commands in one checkout agree on who they are. When `BYCATCH_PROJECT` alone names the
 project there is no root, and `project:<name>` stands in for it, so one person is one
 session in every directory. It is right for a person at a terminal; an agent harness that
-tq does not know should set `TQ_SESSION`. A harness marker without a session id (step 2 or
-3) still makes the caller an agent and uses the fallback id. `TQ_ACTOR` and `TQ_SESSION` are
+Bycatch does not know should set `BYCATCH_SESSION`. A harness marker without a session id (step 2 or
+3) still makes the caller an agent and uses the fallback id. `BYCATCH_ACTOR` and `BYCATCH_SESSION` are
 one line without control characters, at most 128 bytes; the core refuses a meta whose actor
 or session is empty, longer than 200 characters or has surrounding blanks.
 
-`tq hook … --harness NAME` takes the actor from `--harness` and the session from the
+`bycatch hook … --harness NAME` takes the actor from `--harness` and the session from the
 `session_id` on stdin, because hook processes do not reliably carry the variables above.
 `--harness` accepts any name of one line without control characters, at most 128 bytes,
 blank space around it dropped; init writes `claude-code` and `codex`, the actor names that
@@ -242,9 +249,9 @@ Without a `session_id` the hook does nothing: a made-up id at session end could 
 another session's claims.
 
 **Clock.** Everything takes "now" from `internal/clock`. Production uses the system clock.
-When `TQ_TEST_CLOCK_FILE` names a file, the clock reads unix seconds from it on every call;
+When `BYCATCH_TEST_CLOCK_FILE` names a file, the clock reads unix seconds from it on every call;
 the test harness advances time by replacing the file (write and rename), and it works the
-same for CLI processes and for a `tq serve` process. A file that is named but cannot be
+same for CLI processes and for a `bycatch serve` process. A file that is named but cannot be
 read or parsed is a `usage` error before the command runs, not a fall back to the wall
 clock; when the file does not hold a number, the error names the file and its size and does
 not repeat its content. This is a test seam.
@@ -337,7 +344,7 @@ no open question, no child that is live, unclaimed.
   session-start hook renews every claim of its session; `prime` renews none. Renewals are
   not logged.
 - Sweep: at the start of every operation, each task whose `claim_expires < now` is
-  released: status open, claim cleared, event `expire` attributed to actor `tq` (kind
+  released: status open, claim cleared, event `expire` attributed to actor `bycatch` (kind
   agent) with the old holder's session, summary "claim by <session> expired after <ttl>
   without a write". It is a bounce (rule 6). Selection and release happen in the same
   immediate transaction.
@@ -401,7 +408,7 @@ that task is by the session whose claim ended: the session came back. Count the 
 bounce events whose id is greater than the `answer` event of the task's last retry-cap
 question, or all of them if there is none. When the count is 3 or more and no retry-cap
 question is open, the tool raises one: kind problem, source `retry_cap`, asked by actor
-`tq`, text naming the counts and the last reason, e.g. `T-52 bounced 3 times (released 2,
+`bycatch`, text naming the counts and the last reason, e.g. `T-52 bounced 3 times (released 2,
 reopened 1). Last: "…". Rewrite it, split it, cancel it, or say how to proceed.` The task
 is `stuck` until a person answers it (or it is answered `--for` a person): it is not handed
 out, and an agent's `done` on it is refused (`refused`); a person may close it. A retry-cap
@@ -434,7 +441,7 @@ the task afterwards.
   attached to T or S. The event records which. A person acting directly needs neither. The
   guard is checked before the held-by-another-session conflict. The refusal's hints put the
   step that respects the guard first: an approval question already answered (`--confirmed`)
-  or open on the task ("already asked: Q-9, 2d ago"), else `tq ask T-5 --approval "…"`;
+  or open on the task ("already asked: Q-9, 2d ago"), else `bycatch ask T-5 --approval "…"`;
   then, in words, "if a person told you to, add --for NAME".
 
 **8. Duplicates.** Before creating, `add` asks the ranker for candidates among live tasks
@@ -458,7 +465,7 @@ nothing for it to stop.
 - If any strong candidate is named by neither `--related` nor `--dup-of`, and `--new` is
   not given, nothing is created and the error is `candidates` (exit 4), listing up to 3:
   a live one with who filed it and when; a done one with its outcome and
-  `tq reopen S --because "…"`; a canceled one with its reason. The hints offer `--dup-of`
+  `bycatch reopen S --because "…"`; a canceled one with its reason. The hints offer `--dup-of`
   first and `--new` last and name a live candidate; with more than one match the
   `--related` hint carries `--new` as well, so that the rerun goes through. In these hints
   and in those of `add --dup-of`, the outcome of a done match and the reason of a canceled
@@ -549,8 +556,8 @@ outcome, evidence, `closed_at`, `closed_by` (the event keeps them); a bounce; a 
 check when rule 5 says so; ancestors cascade. canceled → open: undo (rule 7). On a task
 that is already live: `Already` only when the latest event on it is this session's own
 `reopen` (a retry; a different text is then dropped); otherwise `conflict`, because the
-text would be lost: the hints offer `tq note T --problem "…"`, and for a goal held as a
-check they name its done children and `tq add "…" --parent G`.
+text would be lost: the hints offer `bycatch note T --problem "…"`, and for a goal held as a
+check they name its done children and `bycatch add "…" --parent G`.
 
 **cancel** — rule 7. A reason or `DupOf` is required. Already canceled: `Already`.
 `Orphans` lists live children left behind, `Questions` the unanswered questions that went
@@ -561,7 +568,7 @@ session holds; with several, a `usage` error listing them; with none, or with `G
 the question is about no task. If the same text is already open on that task the existing
 question is returned (`Already`). Either way the caller's claim on the task is parked.
 Kinds: question (default), problem, approval. On a
-closed task: `conflict`, and for a done one the hint is `tq reopen T --because "…"`.
+closed task: `conflict`, and for a done one the hint is `bycatch reopen T --because "…"`.
 
 **answer** — sets the answer. An agent needs `For` (the person whose answer it relays) or
 `Withdraw` (the question is moot; refused for retry-cap questions). A person needs neither.
@@ -578,11 +585,11 @@ only. A clean backlog is `Total == 0`. `Total` and `Waiting` are not bounded by 
 
 | Kind | Condition | Suggestions (one per line) |
 | --- | --- | --- |
-| duplicates | a `suspect` pair, both live, not linked related | `tq cancel B --dup-of A` · `tq update B --related A` |
-| no-criteria | open task with no criterion, whatever else holds it back; person-filed ones first | `tq update T --done-when "…"` |
-| orphaned | live task whose parent is canceled | `tq update T --parent S` when the parent was merged into live S · `tq update T --parent none` · `tq cancel T --reason "…"` |
-| stuck | state stuck; waits on its retry-cap question | `tq show Q` |
-| old-question | open question asked 3 days ago or earlier, not retry-cap | `tq show Q` |
+| duplicates | a `suspect` pair, both live, not linked related | `bycatch cancel B --dup-of A` · `bycatch update B --related A` |
+| no-criteria | open task with no criterion, whatever else holds it back; person-filed ones first | `bycatch update T --done-when "…"` |
+| orphaned | live task whose parent is canceled | `bycatch update T --parent S` when the parent was merged into live S · `bycatch update T --parent none` · `bycatch cancel T --reason "…"` |
+| stuck | state stuck; waits on its retry-cap question | `bycatch show Q` |
+| old-question | open question asked 3 days ago or earlier, not retry-cap | `bycatch show Q` |
 
 **digest** — window `SinceSeconds` (default 24 h, at least one second) ending now; `Limit`
 (default 10) bounds each list, never the totals. `NeedsYou`: all open questions, the retry
@@ -592,10 +599,10 @@ cap's included, most blocking first, older first on a tie (current, not windowed
 `NewByAgents`: tasks created in the window with origin kind agent and no `--for`;
 `NewUrgent` of those have priority 0. `Merged` / `Canceled`: merge and cancel events in the
 window not since undone. The CLI renders the text; `--push` POSTs
-`{"project","since","until","text","digest":{…}}` as JSON to the URL in `TQ_WEBHOOK_URL`,
+`{"project","since","until","text","digest":{…}}` as JSON to the URL in `BYCATCH_WEBHOOK_URL`,
 from the client side. In `text` the characters `&`, `<` and `>` are escaped as Slack asks;
 `digest` holds everything as stored. The URL is read from the environment only: webhook URLs are secrets
-and `.tq.toml` is committed. The push has 10 s, follows no redirect, counts any 2xx as
+and `.bycatch.toml` is committed. The push has 10 s, follows no redirect, counts any 2xx as
 delivered, and prints only the scheme and host of the URL. No URL, a URL that is not a web
 address, a 3xx or another 4xx is `usage`; a network failure, a timeout, a 5xx, 429 or 408
 is `unavailable`. A refusal is reported with the webhook's status line, followed by up to
@@ -627,7 +634,7 @@ compound terms; `json_group_array`, `json_group_object`, `jsonb_group_array`,
 `jsonb_group_object`, `json_pretty` and `highlight` are refused, because they build their
 result without regard to the value limit (`group_concat(json_quote(x))` replaces
 `json_group_array`). Sorts spill to temporary files, not memory. What stays unbounded is a
-statement written to keep many values alive at once, which can still use gigabytes; `tq
+statement written to keep many values alive at once, which can still use gigabytes; `bycatch
 serve` therefore refuses `query` unless it was started with `--allow-query`. Blobs come
 back as the text `x'00ff'`, infinite floats as `Inf`. A test proves that ATTACH, PRAGMA, a
 second statement and `VACUUM INTO` leave the store and the disk unchanged.
@@ -656,14 +663,14 @@ not logged. Each event stores a one-line `summary` (for example "released by b7c
 handoff", "claim by a3f2 expired after 8h without a write"), which `show`'s history, the
 `events` view and `export` all print as it is. Summaries and messages shorten a session id
 longer than 12 characters to its first 8; the event's session column keeps it whole.
-Events the tool raises itself (`expire`, `retry_cap`) are by actor `tq`, kind agent.
+Events the tool raises itself (`expire`, `retry_cap`) are by actor `bycatch`, kind agent.
 
 ## 7. Command line
 
-Syntax: `tq <command> [arguments] [flags]`, flags anywhere after the command; `--json` is
+Syntax: `bycatch <command> [arguments] [flags]`, flags anywhere after the command; `--json` is
 also accepted before it. Every command takes `--json` and `--help`. List commands also take
-`--limit N`; `show`, `claim` and `prime` take `--max-tokens N`. `tq`, `tq --help` and
-`tq help` print the root help; `tq help CMD` is `tq CMD --help`; `--version` is `version`.
+`--limit N`; `show`, `claim` and `prime` take `--max-tokens N`. `bycatch`, `bycatch --help` and
+`bycatch help` print the root help; `bycatch help CMD` is `bycatch CMD --help`; `--version` is `version`.
 
 | Command | Arguments and flags |
 | --- | --- |
@@ -716,8 +723,8 @@ pre-pass runs before pflag:
 - an unknown `--flag` or command is a `usage` error. It is answered with the nearest
   defined name only when the word abbreviates it or is a typing slip away (one edit, two in
   words of six letters or more). Common guesses are answered with the name the thing has
-  here: `search` and `find` with `tq query --help`, `list` with `tq ready`, `merge` with
-  `tq cancel DUPLICATE --dup-of SURVIVOR`, `close` with `tq done --help`; `--description`
+  here: `search` and `find` with `bycatch query --help`, `list` with `bycatch ready`, `merge` with
+  `bycatch cancel DUPLICATE --dup-of SURVIVOR`, `close` with `bycatch done --help`; `--description`
   with `--why`, `--criteria` and `--acceptance` with `--done-when`, `--message` with
   `--outcome`, `--tag` with `--label`. Any other guess gets `--help` only, and an unknown
   flag's hints also say how to pass the word as text.
@@ -738,10 +745,10 @@ pre-pass runs before pflag:
   5 refused, needs confirmation · 6 conflict · 7 `groom --check` with fixable findings.
   `groom` without `--check` exits 0 whenever it ran: findings are its result, not a failure,
   and a non-zero exit reads as a failed tool call in an agent harness. A panic is an
-  `internal` error, exit 1; `TQ_DEBUG` prints its stack.
+  `internal` error, exit 1; `BYCATCH_DEBUG` prints its stack.
 - Every error has at least one hint that is a runnable command or a plain next step. Two
   alternatives are two hint lines, never one line joined with `|`. A task the caller has to
-  fill in is written as the blank `T` (`tq note T "..."`, `tq cancel T-7 --dup-of T`),
+  fill in is written as the blank `T` (`bycatch note T "..."`, `bycatch cancel T-7 --dup-of T`),
   never as an example id, which a backlog may hold as a real task.
 - `--help` for every command fits 24 lines of 80 columns, the framework's last line naming
   `--json` and `--help` included; `add` and `update` are laid out by hand. A test checks the
@@ -773,21 +780,21 @@ for the change, then one indented `label: fact` line per consequence (released, 
 split, similar, not applied, now ready, undo, …), then the `try:` hints of its result.
 
 ```
-$ tq add "Login test fails randomly"                       (exit 4, on stderr)
+$ bycatch add "Login test fails randomly"                       (exit 4, on stderr)
 ? nothing was created: this looks like T-41
   T-41 open "Fix flaky login test"
        filed 2h ago by claude-code, session a3f2
   T-38 done 3d ago "Stabilise auth tests" — outcome: pinned the clock in auth tests
-       if it is back: tq reopen T-38 --because "..."
+       if it is back: bycatch reopen T-38 --because "..."
   choose: rerun with --dup-of T-41 | --related T-41 | --new
 
-$ tq add "Login test fails randomly" --dup-of T-41
+$ bycatch add "Login test fails randomly" --dup-of T-41
 + note added to T-41 "Fix flaky login test"
 
-$ tq add "Export CSV" --done-when "tq export | head works"
+$ bycatch add "Export CSV" --done-when "bycatch export | head works"
 + T-92 created, ready
 
-$ tq claim --next        (same body as: tq show T-41)
+$ bycatch claim --next        (same body as: bycatch show T-41)
 claimed T-41, yours until 22:10 UTC (8h)
 T-41  p1  "Fix flaky login test"   active, yours
 goal     T-12 "Stabilise CI" — done when: main is green 20 runs in a row
@@ -800,39 +807,39 @@ notes    progress a3f2 5h ago: bisected to commit 4e1f
 lessons  L-3 gotcha: tests share a package-level clock; reset it in TestMain
 history  released by b7c1 with a handoff 2h ago · claimed by b7c1 5h ago
 filed    3d ago by maria, session wt-1c9e40aa
-omitted  2 notes · see: tq show T-41 --notes all
+omitted  2 notes · see: bycatch show T-41 --notes all
 
-$ tq ready
+$ bycatch ready
 ready 14, showing 3
 T-52  p3→p0  "Bump parser dependency"     unblocks T-60 · 3d
 T-41  p1     "Fix flaky login test"       2h
 T-90  p2     "Document the export flag"   5d
 live tasks: 14 ready · 3 active · 2 blocked · 1 waiting · 1 stuck · 2 goals · 4 without done-when
 
-$ tq groom
+$ bycatch groom
 duplicates?   T-41 ~ T-87   T-87 "…" was filed as new work although it looks like T-41 "…"
-              tq cancel T-87 --dup-of T-41
-              tq update T-87 --related T-41
+              bycatch cancel T-87 --dup-of T-41
+              bycatch update T-87 --related T-41
 no criteria   T-90   no done-when, so it is never handed out; filed by maria
-              tq update T-90 --done-when "..."
+              bycatch update T-90 --done-when "..."
 orphaned      T-66   parent T-60 canceled
-              tq update T-66 --parent none
+              bycatch update T-66 --parent none
 waiting on a person
-stuck         T-52   released 3 times · tq show Q-12
-old question  Q-7    3 days, blocks 4 · tq show Q-7
+stuck         T-52   released 3 times · bycatch show Q-12
+old question  Q-7    3 days, blocks 4 · bycatch show Q-7
 
-$ tq digest
+$ bycatch digest
 NEEDS YOU 2  Q-7 "Keep v1 API?"  blocks 4 · on T-31
              Q-12 problem "T-52 bounced 3 times"  blocks 1 · on T-52
-             answer with: tq answer Q-7 "..."
+             answer with: bycatch answer Q-7 "..."
 YOURS 1      T-90 "fix the footer overlap" has no done-when, 3 days
-             add it with: tq update T-90 --done-when "..."
+             add it with: bycatch update T-90 --done-when "..."
 DONE 6       T-38 CSV export works
              T-35 Parser handles empty input   (+4 more)
 STUCK 1      T-52 released 3 times
 NEW 9        filed by agents, 2 urgent
 GROOMED      3 merged, 1 canceled
-tq digest · project myrepo-3fa9 · last 24h · 2026-12-10 09:00 UTC
+bycatch digest · project myrepo-3fa9 · last 24h · 2026-12-10 09:00 UTC
 ```
 
 Every section of the digest is printed, zeros included. A backlog with no finding at all,
@@ -842,14 +849,14 @@ Errors, on stderr:
 
 ```
 error: T-41 is held by session b7c1 (codex) until 22:10 UTC; last active 40m ago
-  try: tq claim --next
-  try: tq show T-41
+  try: bycatch claim --next
+  try: bycatch show T-41
 ```
 
 "Last active" is the last renewal (`claim_expires` minus `claim_ttl`): reads renew too, so
 it is the true last sign of life.
 
-## 8. HTTP (`tq serve`)
+## 8. HTTP (`bycatch serve`)
 
 `POST /v1/{project}/{op}` with `Authorization: Bearer <token>` and body
 `{"meta":{…},"args":{…}}` → `200 {"result":{…}}` or an error status with
@@ -859,15 +866,15 @@ for a wrong method (class usage), 403 for a cross-origin request or a refused `H
 (class unauthorized). An op that is neither in `api.Ops` nor one of the inbox, or a meta without actor, kind and session is
 400. `GET /healthz` → `200 ok` without auth. The client turns the error body back into
 `*api.Error`, so exit codes match local mode; a 200 reply that holds neither a result nor
-an error is reported as not coming from a tq server. An unreachable server is
+an error is reported as not coming from a Bycatch server. An unreachable server is
 `unavailable` with a hint naming the URL.
 
-- Tokens: `TQ_SERVE_TOKENS` (comma separated) and `--token-file` (one per line, `#` starts
+- Tokens: `BYCATCH_SERVE_TOKENS` (comma separated) and `--token-file` (one per line, `#` starts
   a comment); both count when both are given. With none configured the server generates
   one and prints it once to stderr. Tokens are compared as SHA-256 digests in constant
   time, never logged and never taken from the command line. A token is printable ASCII
   without blanks; the client checks that before any request.
-- `TQ_SERVE_UPDATE_KEY_FILE` names a file with a key for `/update` alone. `POST` changes the
+- `BYCATCH_SERVE_UPDATE_KEY_FILE` names a file with a key for `/update` alone. `POST` changes the
   file `update-asked` in the data directory, at most every 20 seconds, and `GET` changes nothing;
   both answer `{"version":"v1.2.3"}`. The server installs nothing: `deploy/server-update.sh` lets
   systemd watch the file. No project on a server can have the name of the file. Without the variable the address does not exist.
@@ -882,7 +889,7 @@ an error is reported as not coming from a tq server. An unreachable server is
   `Host` header that is not a loopback name, so a web page cannot drive a local server. A
   reverse proxy in front of a loopback server must therefore send the `Host` of the address
   it forwards to; the refusal's hints say so.
-- **The inbox of leftovers** (section 11) is shared only by `tq serve --inbox`, from the same data
+- **The inbox of leftovers** (section 11) is shared only by `bycatch serve --inbox`, from the same data
   directory: one operation for each call of the buffer contract, `inbox_add` to `inbox_ends`
   (`internal/inbox`). Without the flag they are `refused`. An error of the contract, such as "sorted before", is
   a 200 with a `problem` and the item, so nothing of it is lost on the way. An argument that the
@@ -899,11 +906,11 @@ an error is reported as not coming from a tq server. An unreachable server is
   is there or not. A token alone has no name and opens everything. The same token twice is an error
   where one of the two has a name. In the variable either all keys have a name or none: a comma in
   place of a blank between two projects would otherwise make a key of the second.
-- Identity in `meta` is self-declared, as in local mode. In the inbox the server writes the name of
-  the key on each note and on each answer (`by`, `answer_by`), whatever the sender says, and
-  `tq sort ID` shows it. The tracker's events carry only what the sender says. The server keeps no record of attached
+- Identity in `meta` is self-declared, as in local mode. In the inbox the server writes the name of the key
+  on each note and on each answer (`by`, `answer_by`), whatever the sender says, and `bycatch sort ID` shows
+  it. The tracker's events carry only what the sender says. The server keeps no record of attached
   repositories.
-- The client sends the token only to the server named by `TQ_SERVER`, and refuses to send
+- The client sends the token only to the server named by `BYCATCH_SERVER`, and refuses to send
   it over plain `http://` unless the host is a loopback address (`localhost` in any case,
   `127.0.0.0/8`, `::1`, decided without a lookup): a remote server is reached through
   `https://` (a reverse proxy) or through a tunnel to localhost. The refusal is a `usage`
@@ -930,16 +937,16 @@ docs through v2.1.341; Codex source at rust-v0.175.0), each cross-checked by a s
 | session start hook | `SessionStart`; `source` = startup, resume, clear, compact, fork; plain stdout is injected, capped at 10,000 characters | same event and sources; plain stdout injected as a bare developer message, about 2,500 tokens |
 | session end hook | `SessionEnd`; `reason` = clear, resume, logout, prompt_input_exit, other; 1.5 s shared budget unless a settings-file `timeout` raises it | `SessionEnd`; `reason` = other; 1 s default, 3 s maximum; runs some time after the session goes idle |
 | project hooks file | `.claude/settings.json` (`hooks` key), read only from the directory the session starts in | `.codex/hooks.json`; needs a trusted project and each hook reviewed in `/hooks` |
-| project skill | `.claude/skills/tq/SKILL.md` | `.agents/skills/tq/SKILL.md` (loads without trust) |
+| project skill | `.claude/skills/bycatch/SKILL.md` | `.agents/skills/bycatch/SKILL.md` (loads without trust) |
 | instructions file | reads `AGENTS.md` only when the repo has no `CLAUDE.md` | `AGENTS.md` |
-| letting `tq` run without a prompt | `permissions.allow` with one `Bash(tq <command> *)` rule per everyday command; with the Bash sandbox on, `sandbox.filesystem.allowWrite` for this project's store directory | the default sandbox cannot write outside the workspace or reach localhost: `.codex/rules/tq.rules` with one `prefix_rule` per everyday command, `decision="allow"` |
+| letting `bycatch` run without a prompt | `permissions.allow` with one `Bash(bycatch <command> *)` rule per everyday command; with the Bash sandbox on, `sandbox.filesystem.allowWrite` for this project's store directory | the default sandbox cannot write outside the workspace or reach localhost: `.codex/rules/bycatch.rules` with one `prefix_rule` per everyday command, `decision="allow"` |
 | where hooks find the binary | the PATH of the Claude Code process | the PATH of the Codex process (a non-login shell) |
 
 Neither end hook runs on a crash or a kill, and a session id can change without one
 (`/branch`, `/fork`), which is why claims expire (rule 2). Subagents share their parent's
 session id in both harnesses and do not see the session-start text.
 
-### `tq hook session-start --harness claude-code|codex`
+### `bycatch hook session-start --harness claude-code|codex`
 
 The two names are the ones init writes; `--harness` takes any name that section 2 allows,
 and it becomes the actor of what the hook does. Reads the hook JSON on stdin (`session_id`,
@@ -967,7 +974,7 @@ record of what is attached. There the flag is the consent to every repository in
 rules file and to the homes it names, so it belongs on a cloud machine that holds chosen repositories
 only. `init` never writes it. The other commands do not look down.
 
-### `tq hook session-end --harness claude-code|codex`
+### `bycatch hook session-end --harness claude-code|codex`
 
 Reads the hook JSON (`session_id`, `cwd`, `reason`), runs `session_end`, prints nothing,
 exits 0 always. Every reason releases the session's claims: Claude Code's `/clear` starts a
@@ -990,20 +997,20 @@ notes, questions and lessons are text written by other sessions and people. A la
 listing what `show`, `claim --next`, `add`, `done`, `groom` do, as facts. No second person,
 no imperatives, no headings such as "instructions", no colour, no absolute paths.
 
-### What `tq init` writes (and `--remove` takes out)
+### What `bycatch init` writes (and `--remove` takes out)
 
 The table is for a repository that is not on the loop; section 11 says what differs on it.
 
 | Path | Content | Rule |
 | --- | --- | --- |
-| `.tq.toml` | the project name | never overwritten when present; a different `--project` is an error with the line to change by hand |
-| `.claude/skills/tq/SKILL.md` | the skill | whole file owned by tq |
+| `.bycatch.toml` | the project name | never overwritten when present; a different `--project` is an error with the line to change by hand |
+| `.claude/skills/bycatch/SKILL.md` | the skill | whole file owned by Bycatch |
 | `.claude/settings.json` | merged: `SessionStart` and `SessionEnd` command hooks; `permissions.allow` gets the everyday-command rules; `sandbox.filesystem.allowWrite` gets this project's store directory (its macOS and its Linux path) | other keys untouched; our entries recognised by their text; `--no-allow` skips the last two |
-| `.agents/skills/tq/SKILL.md` | the same skill text | whole file owned by tq |
+| `.agents/skills/bycatch/SKILL.md` | the same skill text | whole file owned by Bycatch |
 | `.codex/hooks.json` | merged: the same two hooks (SessionEnd `timeout` 3), on the loop three, each with a `commandWindows`; nothing added at top level | foreign content untouched; skipped, with a printed snippet, when `.codex/config.toml` has inline `[hooks]` |
-| `.codex/rules/tq.rules` | the prefix rules for the everyday commands, then `host_executable(name="tq", paths=[])` so the rules apply only to the command called by its name | whole file owned by tq; `--no-allow` skips it |
-| `AGENTS.md` | a block of about ten lines between `<!-- tq:begin -->` and `<!-- tq:end -->`: what the backlog is, a line asking for `tq prime` when no state block is in context, a pointer to the skill | replaced in place when present, else appended; markers count only where Markdown reads them (outside code blocks, at most three spaces in); a second pair around other text, or an unclosed code block at the end, makes init skip the file; `--remove` deletes the block and the file if it is then empty |
-| `<data dir>/<project>/` | the store directory, the record of attached repositories with this repository on it, and the store; the repository's git directory gets the mark `tq-id` | created when missing; `--remove` takes the repository off the record, and the mark out, and leaves the store |
+| `.codex/rules/bycatch.rules` | the prefix rules for the everyday commands, then `host_executable(name="bycatch", paths=[])` so the rules apply only to the command called by its name | whole file owned by Bycatch; `--no-allow` skips it |
+| `AGENTS.md` | a block of about ten lines between `<!-- bycatch:begin -->` and `<!-- bycatch:end -->`: what the backlog is, a line asking for `bycatch prime` when no state block is in context, a pointer to the skill | replaced in place when present, else appended; markers count only where Markdown reads them (outside code blocks, at most three spaces in); a second pair around other text, or an unclosed code block at the end, makes init skip the file; `--remove` deletes the block and the file if it is then empty |
+| `<data dir>/<project>/` | the store directory, the record of attached repositories with this repository on it, and the store; the repository's git directory gets the mark `bycatch-id` | created when missing; `--remove` takes the repository off the record, and the mark out, and leaves the store |
 
 **What is pre-allowed, and what is not.** The allow entries exist so that a session can use
 the backlog without a prompt on every call, and they are as narrow as that purpose:
@@ -1015,17 +1022,17 @@ the backlog without a prompt on every call, and they are as narrow as that purpo
   prompting, unless a person allows one in settings of their own.
 - Files: only `<data dir>/<project>`, never the data directory as a whole, so a sandboxed
   command in one repository cannot touch another repository's backlog. The entries name
-  the two default data directories; a store moved by `TQ_DATA_DIR` gets a note saying so.
-- init writes no `TQ_SERVER` or `TQ_TOKEN` anywhere. It notes, by name and without values,
-  variables a settings file sets for sessions that decide where tq runs or what it reads
-  (`PATH`, `HOME`, `XDG_DATA_HOME`, any `TQ_*`, and those that make a shell run code), and
-  grants that are wider than its own (`Bash(tq *)`, the whole data directory).
+  the two default data directories; a store moved by `BYCATCH_DATA_DIR` gets a note saying so.
+- init writes no `BYCATCH_SERVER` or `BYCATCH_TOKEN` anywhere. It notes, by name and without values,
+  variables a settings file sets for sessions that decide where Bycatch runs or what it reads
+  (`PATH`, `HOME`, `XDG_DATA_HOME`, any `BYCATCH_*`, and those that make a shell run code), and
+  grants that are wider than its own (`Bash(bycatch *)`, the whole data directory).
 
 Hook command text, identical in both harnesses apart from the harness name, and kept
 byte-stable across releases because Codex keys hook trust on it:
 
 ```
-command -v tq >/dev/null 2>&1 && tq hook session-start --harness claude-code || true
+command -v bycatch >/dev/null 2>&1 && bycatch hook session-start --harness claude-code || true
 ```
 
 The guard keeps sessions quiet for teammates and cloud sandboxes that do not have the
@@ -1034,7 +1041,7 @@ Hook entries hold only type, command and timeout, because Codex hashes the other
 into its trust record.
 
 **Links.** A repository may come from someone else, so `init` is careful about symbolic
-links. Paths tq owns outright (the skill files, the Codex rule, `.tq.toml`) are never
+links. Paths Bycatch owns outright (the skill files, the Codex rule, `.bycatch.toml`) are never
 written through a link: if the path or one of its parent directories under the root is a
 link, it is skipped and reported. The three merged files (`AGENTS.md`,
 `.claude/settings.json`, `.codex/hooks.json`) may be links, because linking `AGENTS.md` and
@@ -1064,14 +1071,14 @@ a directory left empty do not come back. `--no-allow` leaves the allow entries o
 not take out entries an earlier run wrote.
 
 `--only claude` or `--only codex` limits it to one harness (the `AGENTS.md` block
-belongs to the Codex set; with `--only`, `--remove` keeps `.tq.toml` while the other
+belongs to the Codex set; with `--only`, `--remove` keeps `.bycatch.toml` while the other
 harness still uses it); `--only project` writes the project file and the store directory
 alone, and in a new repository the rules file (section 11), for people who installed the plugin and want no project hooks beside it. `--join`
 attaches the repository to a backlog whose record names other repositories on this
 machine; without it init names them and stops there, with exit 5 (section 2). `--join`
 with `--remove` is a `usage` error. The commands init prints for setting a repository up
 again say `--tracker` where no rules file is there, since without its project file the
-repository would count as new. With `TQ_SERVER` set there is no local store: init
+repository would count as new. With `BYCATCH_SERVER` set there is no local store: init
 creates no data directory and attaches nothing. After writing, init opens the backlog's
 store, says whether it already holds work, and prints under `left for a person:` what a
 person still has to do: commit; trust the folder in Claude Code; in Codex trust the
@@ -1080,7 +1087,7 @@ protects `.claude/`, `.codex/` or `.agents/`, it says so instead of failing half
 
 The skill, the Codex skill and the AGENTS.md block are generated from one embedded source.
 The same source also produces an installable Claude Code plugin tree under `plugin/`
-(`.claude-plugin/plugin.json`, `hooks/hooks.json`, `skills/tq/SKILL.md`), which carries the
+(`.claude-plugin/plugin.json`, `hooks/hooks.json`, `skills/bycatch/SKILL.md`), which carries the
 loop's skill and hooks (section 11). It is listed by a marketplace file at the repo root
 (`.claude-plugin/marketplace.json`, source `./plugin`), for people who prefer a user-level
 install; a test keeps the committed tree identical to the generated one (`make plugin`
@@ -1096,7 +1103,7 @@ a permission prompt). On the loop the loop's skill takes its place (section 11).
 covers what the spec lists, each as a statement with its reason, plus a short part on working
 a task (claim, done with outcome and evidence, the handoff note, expiry, lessons) and one
 sentence saying that the harness lets a command run freely only as a whole command line. It
-shows `tq` commands on their own: no pipes, redirects, `&&` chains or variable prefixes,
+shows `bycatch` commands on their own: no pipes, redirects, `&&` chains or variable prefixes,
 because those defeat the allow rules of both harnesses. A test lints it: no emphasis words or
 all-caps rules, no role or persona lines, no numbered required sequences, every command and
 flag it names exists in the binary, and the two copies and the AGENTS.md block agree.
@@ -1113,7 +1120,7 @@ flag it names exists in the binary, and the two copies and the AGENTS.md block a
   the name-literal rule of section 1. `internal/seed` writes the realistic stores the core's
   tests and the benchmark use.
 - **Scenarios** (`test/scenario`): the seven acceptance scenarios, each written once and run
-  in local mode and through `tq serve`, driving the built binary via `internal/tqtest`.
+  in local mode and through `bycatch serve`, driving the built binary via `internal/bintest`.
   Beside them: the command-line conventions (the command table above against the binary,
   help size, `--json` on every command, error shapes and exit codes, every hint that writes
   a command out in full run as written), the import graph, `init` end to end, and attached
@@ -1133,49 +1140,49 @@ flag it names exists in the binary, and the two copies and the AGENTS.md block a
 - **Benchmark** (`test/bench`): `internal/seed` writes 10,000-task stores with parents,
   blockers, questions, notes and events in realistic proportion, half of them live and all
   of them live. `TestLatency` runs `prime` (of a new session and of one holding claims),
-  `ready` and `claim --next` 40 times each as processes, in local mode and through `tq
+  `ready` and `claim --next` 40 times each as processes, in local mode and through `bycatch
   serve`, and fails when a median is 100 ms or more in any of the four tables. It prints the
   other commands it times (`version`, the session-start hook, `show`, `add`, `done`, the
   first command on a new store) and the machine and its load beside the numbers.
 
-`internal/tqtest` API (used by scenarios, concurrency and bench):
+`internal/bintest` API (used by scenarios, concurrency and bench):
 
 ```go
-w := tqtest.NewWorld(t, tqtest.Local)        // or tqtest.Served; tqtest.EachMode(t, func(t, w))
+w := bintest.NewWorld(t, bintest.Local)        // or bintest.Served; bintest.EachMode(t, func(t, w))
 a := w.Actor("claude-code", "agent", "sess-a")   // identity + its own working directory (a.Dir)
 c := w.ClaudeCode("sess-c")                  // only the harness's own variables: detection runs
 s := w.Stranger("eve", "agent", "sess-e")    // a repository that is not attached
 r := a.Run("add", "Fix flaky login test", "--done-when", "passes 50 runs")
 r.Code; r.Stdout; r.Stderr; r.JSON(&v)       // a.JSON(&v, args...) adds --json and decodes
-a.Env("TQ_WEBHOOK_URL", url)                 // extra environment for this actor
+a.Env("BYCATCH_WEBHOOK_URL", url)                 // extra environment for this actor
 a.RunStdin(hookJSON, "hook", "session-end", "--harness", "codex")
 w.Advance(9 * time.Hour)                      // moves the fake clock
 w.StoreDir(); w.StorePath()                   // where the world's store lives
 ```
 
-Every actor directory holds the same `.tq.toml` and is attached to the backlog;
-`TQ_PROJECT` is left unset; processes get a fixed environment and inherit nothing; in
+Every actor directory holds the same `.bycatch.toml` and is attached to the backlog;
+`BYCATCH_PROJECT` is left unset; processes get a fixed environment and inherit nothing; in
 served mode the server process reads the same clock file and is started with
-`--allow-query`. `TQ_TEST_BIN` points the harness at a prebuilt binary.
+`--allow-query`. `BYCATCH_TEST_BIN` points the harness at a prebuilt binary.
 
 ## 11. The loop
 
 The loop is what a new repository gets so that what a session leaves behind does not pile up.
 A leftover is noted in a buffer beside the store, the session is asked once at the end of a
 turn to sort it, each item is done, sent to its home or dropped, and the next session's brief
-lists what is still unsorted. tq routes leftovers to the tools a project has; it is no place where
+lists what is still unsorted. Bycatch routes leftovers to the tools a project has; it is no place where
 things are kept, and it does not keep two tools in step. It was built beside the tracker as slice one:
 `docs/slice-one-plan.md` is the plan, and `DECISIONS.md`, "Context health, slice one", says
 what was chosen while it was built and why.
 
 ```
-$ tq add "Login test fails about 1 run in 10" --why "Seen twice today; it blocks merges."
+$ bycatch add "Login test fails about 1 run in 10" --why "Seen twice today; it blocks merges."
 + B-1 noted, unsorted
-$ tq add "Sessions expire after 30 minutes" --why "Ana chose it: a longer one failed the audit." --kind decision
+$ bycatch add "Sessions expire after 30 minutes" --why "Ana chose it: a longer one failed the audit." --kind decision
 + B-2 noted as a decision, unsorted
-$ tq sort B-1 --send --kind task --owner ana --done-when "go test -count=50 ./auth passes"
+$ bycatch sort B-1 --send --kind task --owner ana --done-when "go test -count=50 ./auth passes"
 + B-1 sent to https://github.com/acme/webapp/issues/12
-$ tq sort B-2 --send --owner ana
+$ bycatch sort B-2 --send --owner ana
 + B-2 sent to docs/decisions/2026-12-24-sessions-expire-after-30-minutes.md
   commit docs/decisions/2026-12-24-sessions-expire-after-30-minutes.md with the work it belongs to: until then only this working tree has the entry
 ```
@@ -1190,17 +1197,17 @@ store keeps schema version 1, and no operation of sections 3 to 6 knows of the l
 
 ### The switch
 
-A repository is on the loop while `.tq.rules.toml` lies beside its project file. Anything of
+A repository is on the loop while `.bycatch.rules.toml` lies beside its project file. Anything of
 that name counts, a file that cannot be read included: `add`, `sort` and `prime` then stop with
-the reason, and nothing falls back to the tracker. With `TQ_SERVER` set the buffer is the one on
+the reason, and nothing falls back to the tracker. With `BYCATCH_SERVER` set the buffer is the one on
 that server, and a repository without the file keeps the tracker there.
 
-A new repository goes on the loop with a plain `tq init`, which writes the rules file from the
+A new repository goes on the loop with a plain `bycatch init`, which writes the rules file from the
 preset. New means that neither the rules file nor the project file is there. A project file
 alone, written by init or by hand, says that the repository uses the tracker; `init` leaves
 that as it is and says so, and `--loop` writes the rules file there. `--tracker` gives a new
 repository the tracker, does nothing more in one that has it, and is refused with `conflict`
-where the rules file is. `--loop` with `--tracker` is a `usage` error. With `TQ_SERVER` set the
+where the rules file is. `--loop` with `--tracker` is a `usage` error. With `BYCATCH_SERVER` set the
 same holds, and init adds that the server has to share the inbox. The command line decides this
 (`initInstall`); package `setup` writes the rules file only when `Options.Loop` says so, and
 never rewrites one that is there. In a repository that has the file, `init`, with or without
@@ -1209,7 +1216,7 @@ never rewrites one that is there. In a repository that has the file, `init`, wit
 - both skill files hold the loop's skill in place of the tracker's;
 - `.claude/settings.json` gets a `Stop` hook beside the other two, with a timeout of 10 s;
 - the block in `AGENTS.md` is about noting and sorting leftovers. It says what the loop's skill
-  says in fewer words, and still asks for `tq prime` when no brief is in context.
+  says in fewer words, and still asks for `bycatch prime` when no brief is in context.
 
 `.codex/hooks.json` gets the `Stop` hook as well, and each of its three hooks has a second line,
 `commandWindows`: Codex runs hooks in PowerShell on Windows, where the line for `sh` does nothing.
@@ -1219,10 +1226,10 @@ as without the loop. `sort` is not pre-allowed
 how a person allows it for their own sessions. A session may still ask in words before it opens
 an issue.
 
-To leave the loop, the rules file is deleted and `tq init` run again, which brings the
+To leave the loop, the rules file is deleted and `bycatch init` run again, which brings the
 tracker's skill and its block in `AGENTS.md` back. The `Stop` entry stays in the settings and
 does nothing there. Items that were still unsorted stay in the buffer, and no command shows them
-until the rules file is back. `tq init --remove` leaves the rules file and says so.
+until the rules file is back. `bycatch init --remove` leaves the rules file and says so.
 
 ### The rules file and the kinds
 
@@ -1233,7 +1240,7 @@ each its lifetime, and a home only where that does not depend on the tools of a 
 waits in the buffer, and `rule`, `procedure` and `plan` are placed by the agent. `task`, `idea`,
 `decision` and `fact` are `undecided` until a person chooses.
 
-| `home` | What `tq sort --send` does |
+| `home` | What `bycatch sort --send` does |
 | --- | --- |
 | `github-issues` | makes an issue |
 | `markdown` | makes a file for the entry in the folder `path` (`docs/decisions/`), or adds the entry to the file `path`; without a `path`, to the doc or folder named with `--to` |
@@ -1249,17 +1256,17 @@ waits in the buffer, and `rule`, `procedure` and `plan` are placed by the agent.
   unless the file says so. `type = "Task"` names the type. `look_again = "30d"` writes a day into
   the date field `Look again on`, 30 days after the date of the item; it takes whole days, written
   like `age_limit`. Types and fields belong to the account that owns the repository. A person adds
-  them there, in the settings under Planning, and the field has to have this name. A tq from before
+  them there, in the settings under Planning, and the field has to have this name. A Bycatch from before
   these keys refuses a file that has them, so everybody in the repository updates first.
 - **`[buffer]`** has `age_limit` (3 days), past which an unsorted item is flagged, and
   `ask_after` (1), the number of new items after which a session is asked. `ask_told = true` lets
   the hook also ask, once in a session and again every four hours, what it told the person and did not note ("What was only
-  told", below). The preset says so, a file without the line does not, and a tq from before the
+  told", below). The preset says so, a file without the line does not, and a Bycatch from before the
   key refuses a file that has it.
 - **`[weight]`** has `details`, which says what becomes of a small detail ("The three weights",
   below): `quiet`, `drop` or `entry`. The preset says `quiet`. A file without it was written before
   there was a choice and means `entry`, so nothing changes in a repository until somebody adds the
-  line. The skill is worded by it: after a change `init` is run again. A tq from before the key
+  line. The skill is worded by it: after a change `init` is run again. A Bycatch from before the key
   refuses a file that has it.
 - **`[links]`** has `changes`, which says which changes name an item ("An item and its change", below):
   `item`, `always` or `off`. The preset says `item`, and a file without it means `off`, for the same
@@ -1282,7 +1289,7 @@ the fourth depends on the people, and the last three say how to treat the home.
    the code, or by loading itself into a session.
 3. **One copy for everybody, or one with every branch?**
 4. **Who can read it?**
-5. **When is it safe?** On arrival; later, and tq can check; or tq cannot check. The words are those
+5. **When is it safe?** On arrival; later, and Bycatch can check; or Bycatch cannot check. The words are those
    of "When an item is safe", below, by which the loop keeps its copies.
 6. **What can a program ask it later?**
 7. **Can two branches or two people add at the same moment** without a conflict?
@@ -1291,12 +1298,12 @@ the fourth depends on the people, and the last three say how to treat the home.
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | A tracker | by the work | lists, mentions, search | one | whoever has access to it | on arrival | state, owner, labels, dates | yes |
 | A wiki | by hand | mentions, search | one | whoever has access to it | on arrival | owner, last change | yes |
-| One file in the repository | never | lying beside the code | one in each branch | whoever has the repository | once on the main branch, which tq can check | the day and owner in the entry | no: both add at the same spot |
-| A folder, one file for each | never | lying beside the code | one in each branch | whoever has the repository | once on the main branch, which tq can check | the day and owner in the file | yes |
-| The instruction file | never | loading in every session | one in each branch | whoever has the repository | once on the main branch, which tq can check | its size | no |
-| A skill | never | loading when the job matches | one in each branch | whoever has the repository | once on the main branch, which tq can check | nothing | yes |
+| One file in the repository | never | lying beside the code | one in each branch | whoever has the repository | once on the main branch, which Bycatch can check | the day and owner in the entry | no: both add at the same spot |
+| A folder, one file for each | never | lying beside the code | one in each branch | whoever has the repository | once on the main branch, which Bycatch can check | the day and owner in the file | yes |
+| The instruction file | never | loading in every session | one in each branch | whoever has the repository | once on the main branch, which Bycatch can check | its size | no |
+| A skill | never | loading when the job matches | one in each branch | whoever has the repository | once on the main branch, which Bycatch can check | nothing | yes |
 | The buffer | by an answer | the brief of the next session | one on each machine | sessions on that machine | on arrival, on one disk | everything | yes |
-| A tool tq does not know | – | – | – | – | tq cannot check | – | – |
+| A tool Bycatch does not know | – | – | – | – | Bycatch cannot check | – | – |
 
 | What a kind needs | To end | To reach | Copy |
 | --- | --- | --- | --- |
@@ -1322,7 +1329,7 @@ item is safe is the `Safety` of `internal/home`, which each adapter answers for 
 `init` with its advice and its help, `sort`, and the test of what may start a program. A home is
 described nowhere else. A test fails when general code names one.
 
-**Any tool works without an entry**: a person names it in words, the agent puts items there, and tq
+**Any tool works without an entry**: a person names it in words, the agent puts items there, and Bycatch
 records the address. An entry is worth it when `init` is to recognise the tool and advise it.
 
 1. **Describe it**, in one entry of `list.go`: the name, the class (`Tracker` or `Wiki`, or an `Offer`
@@ -1330,7 +1337,7 @@ records the address. An entry is worth it when `init` is to recognise the tool a
    shows it: the words of a connector's name and the hosts. Link the tool's documentation for the
    answers in the pull request, because no test can try them.
 2. **Write an adapter only if that is not enough**: people's agents have no connector for the tool,
-   often get the item wrong, or tq has to read the tool later. It is a package under `internal/home`
+   often get the item wrong, or Bycatch has to read the tool later. It is a package under `internal/home`
    with a `home.Home` (`Send` and `Safety`; `home.Checker` too where an item is safe only later) and
    a `home.Adapter`: the key and the answers that choose it, its settings with their checks, what
    to say when something is missing on the machine, and the program it may start. The entry holds it.
@@ -1351,19 +1358,19 @@ How a change names an item ("Closes #12") goes by the form of the item's address
 so that it holds for a tool without an entry too (`internal/home/link.go`). A tracker whose addresses
 have a form of their own needs a line there.
 
-What every home keeps to: no credentials in tq or in the repository; no setting of the rules file
+What every home keeps to: no credentials in Bycatch or in the repository; no setting of the rules file
 names a program or a server, since that file can be a stranger's; and a repository changes from the
 agent to an adapter only when a person says so.
 
 ### Choosing the homes
 
-`tq init` looks, advises and asks, and a person chooses.
+`bycatch init` looks, advises and asks, and a person chooses.
 
 - **It looks at files and starts no program**: the hosts of the Git remotes, `gh` on the PATH, files
   and folders under the usual names for tasks, ideas and decisions, and the connectors in
   `.mcp.json`, `.cursor/mcp.json`, `.vscode/mcp.json` and `.codex/config.toml`. Such settings can
   hold keys: only the names of connectors and the hosts of their addresses are compared with the
-  tools tq knows, and what is printed is tq's own name for the tool.
+  tools Bycatch knows, and what is printed is Bycatch's own name for the tool.
 - **It advises one home for each kind that has none**: the best fit among what was found. Of two
   that fit as well, what the project made for the kind comes first, then a connector, then the
   host of the repository. Where nothing suits, it is a folder with one file for each entry, and the advice says what that lacks.
@@ -1383,14 +1390,14 @@ agent to an adapter only when a person says so.
 ### The buffer
 
 `internal/buffer` is a contract with one implementation, a SQLite file:
-`<data dir>/<project>/buffer.db`, beside `tq.db`, so every worktree shares it. It has a schema
+`<data dir>/<project>/buffer.db`, beside `bycatch.db`, so every worktree shares it. It has a schema
 version of its own, is opened with the settings of section 2 and is held to the record of
 attached repositories. Only `add` creates it; every other call finds a missing buffer empty.
 
 Version 1 of the schema is `schema.sql`, and each later version is a step of its own,
-`upgrade_N.sql`. The first command of a newer tq that opens an older buffer takes it through the
-steps it lacks, all in one transaction, and a new buffer goes through the same steps. An older tq
-refuses a newer buffer and says that nothing is wrong with the file. `tq.db` has no steps and stays
+`upgrade_N.sql`. The first command of a newer Bycatch that opens an older buffer takes it through the
+steps it lacks, all in one transaction, and a new buffer goes through the same steps. An older Bycatch
+refuses a newer buffer and says that nothing is wrong with the file. `bycatch.db` has no steps and stays
 at version 1.
 
 - **An item** has an id `B-n`, a title of one line, a reason, who noted it and when, and,
@@ -1412,12 +1419,12 @@ at version 1.
 - **A session that ends** leaves one record: its id, the actor, the reason and how many of its
   items were still in the buffer. No command prints these records yet.
 
-`tq export` does not include the buffer.
+`bycatch export` does not include the buffer.
 
 ### An inbox on a server
 
-With `TQ_SERVER` and `TQ_TOKEN` set, `add`, `sort`, `prime` and the hooks use the buffer of a server
-that was started with `tq serve --inbox`. The server only holds the items: a session still sends
+With `BYCATCH_SERVER` and `BYCATCH_TOKEN` set, `add`, `sort`, `prime` and the hooks use the buffer of a server
+that was started with `bycatch serve --inbox`. The server only holds the items: a session still sends
 them home itself. A server that does not share the inbox, or is too old for it, is an error, and
 nothing falls back to the tracker or to the file of this machine.
 
@@ -1442,7 +1449,7 @@ refuses an item that lacks any of them. An error says which of two things happen
 **refused** the item, or it **could not be reached** and the same send may go through later. When
 the item may be in the home all the same, the error says that too.
 Which kind goes to which home is the rules file's to say. Two adapters exist, and every other tool
-is reached by the agent (`home = "agent"`), so tq holds no credentials and calls no connector:
+is reached by the agent (`home = "agent"`), so Bycatch holds no credentials and calls no connector:
 
 - **Markdown** (`internal/home/markdown`) keeps entries in files of the repository, in one of two ways.
   **In a folder**, `docs/decisions/`, every entry is a file of its own: the title as its heading, the
@@ -1461,7 +1468,7 @@ is reached by the agent (`home = "agent"`), so tq holds no credentials and calls
   endings included, stays as it is. A lock file beside the target keeps two writers apart.
 - **GitHub Issues** (`internal/home/github`) runs `gh` in the repository, without a shell, and
   returns the address of the issue. The person's own
-  sign-in in `gh` decides what can be reached; tq holds no credentials. The owner stands in the
+  sign-in in `gh` decides what can be reached; Bycatch holds no credentials. The owner stands in the
   issue's text and is not made its assignee.
 
   Every issue takes three calls, and only the last one makes something:
@@ -1493,7 +1500,7 @@ is reached by the agent (`home = "agent"`), so tq holds no credentials and calls
 
 ### The three weights
 
-Not every leftover deserves the same room (issue 40). The session judges, and tq asks the question,
+Not every leftover deserves the same room (issue 40). The session judges, and Bycatch asks the question,
 writes and keeps:
 
 | Weight | The question | Where it goes | How |
@@ -1528,12 +1535,12 @@ its places, and adds the line. A detail that is there already is not added twice
   `--placed ADDRESS --detail` records it, without an owner or a kind. An address of the web without a
   part of its own gets `#details`, which tells a detail from an item that was put there whole.
 
-**Similar entries.** `tq sort B-n` shows, under the item, up to five entries that are worded like it, from
+**Similar entries.** `bycatch sort B-n` shows, under the item, up to five entries that are worded like it, from
 the home of its kind, or from all while it has none: the entries of the Markdown files and the 300
 newest open issues. Two titles are similar when they share two words that matter and half of those of the
 shorter one. Titles are compared on this machine, so nothing of the item goes to GitHub. It never
-stops a send. Homes that tq cannot read are named, for the agent to search. An empty list says little:
-among the issues of tq's own repository the comparison found none of those that do overlap. So the
+stops a send. Homes that Bycatch cannot read are named, for the agent to search. An empty list says little:
+among the issues of Bycatch's own repository the comparison found none of those that do overlap. So the
 answer, the skill and the end of a turn all say to search the homes for other words as well.
 
 **One purpose, one place.** Before an entry of its own, the session searches the project's tools for what
@@ -1546,15 +1553,15 @@ entry is home by the time the line is written, so a line that fails is no error:
 has the line. PLACE is not remembered with the item, and is said again when a failed send is repeated.
 In a repository that keeps no details, the entry names the larger item and gets no line back.
 
-**What was dropped.** `tq sort --dropped` lists it with its reasons for 14 days, and the end of a turn
+**What was dropped.** `bycatch sort --dropped` lists it with its reasons for 14 days, and the end of a turn
 asks the session to name what it dropped. With `details = "entry"` the three weights are not
 mentioned, `--under` is refused and nothing similar is looked for.
 
 ### Grooming on request
 
 What a project keeps grows, and the brief shows the buffer only. Asked to groom, the session runs
-`tq groom`, which prints how (issue 43): where the kinds are kept by the rules file, and the steps. The
-person's own agent does the work, because it takes judgment and tq makes no model call. tq reads none
+`bycatch groom`, which prints how (issue 43): where the kinds are kept by the rules file, and the steps. The
+person's own agent does the work, because it takes judgment and Bycatch makes no model call. Bycatch reads none
 of the places and says so, since an empty list used to read as "all is in order".
 
 The text comes from the program. The skill has to fit a screen and loads whenever a leftover is noted;
@@ -1578,12 +1585,12 @@ any. `--check` is a `conflict` (exit 6) on the loop unless the tracker has somet
 say that places nobody read are clean. A skill for details that are filed as entries does not name
 grooming, so a repository from before these settings goes on as it was; the command works there too.
 
-**tq counts, not the agent.** An agent that checks its own count can miss what it forgot. `tq groom --list`
-writes what the homes hold, a line of JSON for each item with `place` and `title`, and empty `result`, `to`
-and `why`. The agent fills them in. `tq groom --count FILE` reads the homes again and names every item that
-has no result or two, a result that is none, one that does not say where to or why, and an item that is not
-there. With `--applied`, after the change, what stays has to be there and everything else gone. Exit 7 when it
-does not add up.
+**Bycatch counts, not the agent.** An agent that checks its own count can miss what it forgot. `bycatch
+groom --list` writes what the homes hold, a line of JSON for each item with `place` and `title`, and empty
+`result`, `to` and `why`. The agent fills them in. `bycatch groom --count FILE` reads the homes again and
+names every item that has no result or two, a result that is none, one that does not say where to or why,
+and an item that is not there. With `--applied`, after the change, what stays has to be there and everything
+else gone. Exit 7 when it does not add up.
 
 - It uses `home.Reader`, so it works for every home that lists its entries. Items of other places are added
   by the agent and reported apart, because only the agent counted them. Each place that was not read is named,
@@ -1607,25 +1614,25 @@ does not add up.
 `[groom]` the brief says in one line that a grooming is worth it, and asks the session to pass that on.
 
 - It counts what went home from this machine since the last grooming: items sent, placed, and kept as a
-  detail, whatever the home. So it works for a tracker that tq cannot read, and nothing goes over the network.
-  Another computer has a count of its own.
+  detail, whatever the home. So it works for a tracker that Bycatch cannot read, and nothing goes over the
+  network. Another computer has a count of its own.
 - Where nothing was groomed yet it also looks at the files and folders on this machine, because a project can
   come with a long list.
 - The count is `groom.log` beside the store: a line for each event, without a title or an address. It only
   grows, so sessions side by side lose nothing, and a grooming starts it anew: `--count FILE --applied` when it
   adds up. `--later` does the same when a person says "not now".
-- `session-start` offers it once a day, `tq prime` always. A rules file that does not say `offer_after` offers
-  nothing, so a repository from before goes on as it was.
+- `session-start` offers it once a day, `bycatch prime` always. A rules file that does not say `offer_after`
+  offers nothing, so a repository from before goes on as it was.
 
 Twenty is a starting value and not measured.
 
-**On a schedule** the person's own agent prepares a grooming and changes nothing. tq starts no agent. The
-period, `every = "7d"` under `[groom]`, belongs to the project; the schedule is in the agent app of one
-person, whose subscription it uses. tq cannot set that, so `tq groom --every 7d` changes the line in the rules
-file and prints what to set in the app. Nothing is scheduled before a person asks for it.
+**On a schedule** the person's own agent prepares a grooming and changes nothing. Bycatch starts no agent.
+The period, `every = "7d"` under `[groom]`, belongs to the project; the schedule is in the agent app of one
+person, whose subscription it uses. Bycatch cannot set that, so `bycatch groom --every 7d` changes the line
+in the rules file and prints what to set in the app. Nothing is scheduled before a person asks for it.
 
-- **The task of the run is one line,** "Run `tq groom --scheduled` and do what it prints." A better procedure
-  comes with an update of tq, and nobody touches the schedule.
+- **The task of the run is one line,** "Run `bycatch groom --scheduled` and do what it prints." A better
+  procedure comes with an update of Bycatch, and nobody touches the schedule.
 - **It stops at once** when it is switched off, when an earlier proposal is not settled, before the period is
   over, and when fewer than `offer_after` items came in (20 where the file does not say). The period has a
   slack of a quarter, a day at most: an app starts at the same hour, and the last run took some minutes.
@@ -1642,7 +1649,7 @@ file and prints what to set in the app. Nothing is scheduled before a person ask
 
 ### The overview
 
-Whoever hands out the work asks "what now?". `tq prime --overview` answers it (issue 35): what waits for a
+Whoever hands out the work asks "what now?". `bycatch prime --overview` answers it (issue 35): what waits for a
 person, what they marked as next, how much is in progress. It runs only when asked. The brief at the start
 of a session stays offline and short.
 
@@ -1656,9 +1663,10 @@ of a session stays offline and short.
 | in progress | titles for the agent, a number for the person, who hears of a task that had no change for five days |
 | put off | tasks whose day has not come: how many, and the first day |
 
-- **tq ranks nothing.** Where nothing is marked, it lists up to 20 open tasks with the start of their reasons,
-  and says to suggest one with what goes wrong if it is never done. The agent opens it
-  first, with its comments: tq reads the text alone, which can be older than the work. Tasks with a day that has not come stay out.
+- **Bycatch ranks nothing.** Where nothing is marked, it lists up to 20 open tasks with the start of their
+  reasons, and says to suggest one with what goes wrong if it is never done. The agent opens it first, with
+  its comments: Bycatch reads the text alone, which can be older than the work. Tasks with a day that has
+  not come stay out.
 - **A task stands in one part.** One that waits for a person is not next as well: nobody can start it.
 - **A place that cannot be read is named, with the reason, and the rest is shown.** Without any place that was
   read, nothing is said about next and in progress: a zero would read as "none".
@@ -1669,19 +1677,20 @@ of a session stays offline and short.
   (`home.Told`). A file is not taken: `init` lets sessions run `prime` without a prompt.
 - **An option of `prime`, and no command:** it is a brief, it only reads, and the root help is full.
 
-A chat without a repository and without tq, such as the one of a Claude project, asks a thread that has both.
+A chat without a repository and without Bycatch, such as the one of a Claude project, asks a thread that has
+both.
 
 ### Checks of the tasks in their homes
 
-On the loop `tq health` checks the tasks where the rules file says they are (issue 22). It used to read the
-tracker of tq, which is empty there, and gave 100 out of 100. The checks and the score are the ones of
+On the loop `bycatch health` checks the tasks where the rules file says they are (issue 22). It used to read the
+tracker of Bycatch, which is empty there, and gave 100 out of 100. The checks and the score are the ones of
 `docs/tracker.md`, "Backlog health check", and they know items only: `health.FromHome` makes them of what a
 home tells, so no check knows which home it was.
 
-| Where the tasks are | What `tq health` does |
+| Where the tasks are | What `bycatch health` does |
 | --- | --- |
-| a home that tq reads on this machine, such as a file | checks them |
-| a tracker that tq can read | no score, exit 6, and how to ask for it: `--online`. Nothing goes over the network unasked |
+| a home that Bycatch reads on this machine, such as a file | checks them |
+| a tracker that Bycatch can read | no score, exit 6, and how to ask for it: `--online`. Nothing goes over the network unasked |
 | a home that only the agent reaches | no score, exit 6. The agent brings the list with its own tools: `--from FILE`, a line of JSON for each open item (`home.Told`) |
 | no home chosen | no score, exit 6 |
 
@@ -1703,7 +1712,7 @@ home tells, so no check knows which home it was.
 An item goes home, and later a commit or a pull request settles it. Each names the other in one line, so
 that what happened is found from either end without the session (issue 38). Nothing is copied.
 
-After a send or a `--placed`, and when an item that went home is shown, `tq sort` prints the line. It
+After a send or a `--placed`, and when an item that went home is shown, `bycatch sort` prints the line. It
 goes by the form of the address, because most tools have no adapter:
 
 | The address | The change says | Beside the commit message, in |
@@ -1717,14 +1726,14 @@ goes by the form of the address, because most tools have no adapter:
 | work in a file of the repository | nothing: the change ends the entry in the same commit | – |
 
 In all but the last two rows the tracker shows the change on the item by itself, once somebody has connected it to
-the place of the code. tq cannot see whether it is, so it says to look, and otherwise to write the
+the place of the code. Bycatch cannot see whether it is, so it says to look, and otherwise to write the
 address of the change into the item. The agent does that with its own tools. A detail has no line, and
 neither has a decision or a rule in a file, which is committed with the work it belongs to.
 
 | `changes` | What it does |
 | --- | --- |
 | `item` | the line is printed, and the texts say: when the work has an item. A change without one is fine, and nobody is asked |
-| `always` | the same, and the texts say to make an item first where the work has none. tq does not check it |
+| `always` | the same, and the texts say to make an item first where the work has none. Bycatch does not check it |
 | `off` | nothing is printed or said |
 
 ### When an item is safe
@@ -1732,7 +1741,7 @@ neither has a decision or a rule in a file, which is committed with the work it 
 A home says of itself when an item is safe in it (`Safety`), and the loop goes by that answer and
 never by which home it is:
 
-| Answer | What it means | What tq does with its copy |
+| Answer | What it means | What Bycatch does with its copy |
 | --- | --- | --- |
 | `OnArrival` | nothing that happens on this machine loses the item: GitHub Issues | keeps none |
 | `Later` | something has to happen first, and the home can say what became of the item: a Markdown file, until the entry is committed | keeps it up to 14 days, and brings the item back when it got lost |
@@ -1751,7 +1760,7 @@ not ask. There are five answers:
 | it is not to be found, but may be on its way | the same, unless it turns up within `age_limit` (3 days), or by the end of the 14 days if that is sooner |
 | it cannot tell | nothing, until the 14 days are over and the copy goes |
 
-An item that came back is marked `came back` in the brief, and `tq sort` says where it had been
+An item that came back is marked `came back` in the brief, and `bycatch sort` says where it had been
 sent. Sending it again needs nothing said again. If the entry turns up after all, the item leaves
 the buffer by itself, so that it is not sent twice.
 
@@ -1770,7 +1779,7 @@ never run, so a commit cannot be looked into; what can be told is this:
   what Git asks for on a disk that comes and goes. Then it cannot tell.
 
 **What the agent puts into a home itself** (`home = "agent"`) is `--placed`, whatever the home is. A
-tracker is safe on arrival, but tq did not see the item arrive and knows only the address it was
+tracker is safe on arrival, but Bycatch did not see the item arrive and knows only the address it was
 told: so it keeps its copy for 14 days, never brings the item back by itself, and `--undo` does.
 An item whose kind has no home yet was not sent, so it is neither safe nor lost: it is in the buffer.
 
@@ -1779,14 +1788,14 @@ back. A sent item is not undone, because its home would keep it. An item that wa
 of the repository also comes back by itself when that file got lost, by the same rules; only the file
 is known, not what the agent wrote into it.
 
-### `tq add` and `tq sort`
+### `bycatch add` and `bycatch sort`
 
 `add` takes a title and `--why`, both needed, and `--kind` and `--done-when`. The flags that
 describe a task of the tracker are a `usage` error, and no duplicate check runs. Off the loop
 `--kind` is refused.
 
 A title that ends in a question mark and has no kind gets one hint, as text and as `hints` with
-`--json`: if only a person can settle it, `tq sort B-n --kind question` says so. The kind in the
+`--json`: if only a person can settle it, `bycatch sort B-n --kind question` says so. The kind in the
 hint is the first one of the rules file that waits for a person. The last character of the title
 is all that is looked at, and the kind stays optional.
 
@@ -1830,9 +1839,9 @@ no. `--ask` does the same for one item, whatever the file says.
 
 | Command | What it does |
 | --- | --- |
-| `tq sort B-1 B-2 --yes --by NAME` | sends each as it was prepared |
-| `tq sort B-1 B-2 --no --by NAME` | drops each; `--undo` brings one back for 14 days, waiting as before |
-| `tq sort all --yes`, a person's only | the same for everything that waits for a yes |
+| `bycatch sort B-1 B-2 --yes --by NAME` | sends each as it was prepared |
+| `bycatch sort B-1 B-2 --no --by NAME` | drops each; `--undo` brings one back for 14 days, waiting as before |
+| `bycatch sort all --yes`, a person's only | the same for everything that waits for a yes |
 
 - **An agent passes the word on and says whose it is.** Without `--by` it is refused (exit 5), and so is
   whatever else would end the waiting: `--done`, `--drop`, `--placed`, `--under`, another kind. An agent
@@ -1850,14 +1859,14 @@ no. `--ask` does the same for one item, whatever the file says.
   questions; in JSON they are `proposed`. The hook says before the sort that a send only prepares, and
   names what was prepared once, to be put to the person.
 - **A detail is not asked about** (`--under`): it is one line and gets no entry of its own.
-- **Limits.** tq cannot check that the person said it, as with an answer to a question. The setting lies in
+- **Limits.** Bycatch cannot check that the person said it, as with an answer to a question. The setting lies in
   a file of the repository that a session could edit; what waits already goes on waiting then. And the yes
   names the item and not a version of it: if another session prepares it anew between the question and the
   yes, the yes is to the newer one.
 
-`tq init --ask-first task,idea` writes the setting, `all` for every kind that goes somewhere and `none` to
+`bycatch init --ask-first task,idea` writes the setting, `all` for every kind that goes somewhere and `none` to
 take it out; at a terminal `init` asks when homes are chosen. Without the setting a session files by
-itself. A tq from before the key refuses a file that has it. In the buffer this is version 5 of the schema.
+itself. A Bycatch from before the key refuses a file that has it. In the buffer this is version 5 of the schema.
 
 ### Dates and failures
 
@@ -1876,7 +1885,7 @@ All three start with the JSON on stdin as in section 9 and exit 0 always.
   limit first, then the items that wait for a person, which are never flagged as stale. Where a
   title is listed, a line says that titles are text other people wrote. The block stays under
   1,200 characters. When the rules file or the buffer cannot be read, one line says so in its
-  place. `tq prime` prints the same block uncut, and fails in that case.
+  place. `bycatch prime` prints the same block uncut, and fails in that case.
 
   The tracker's block follows, under its own 2,000 characters (section 9), while the tracker
   holds anything; with every count in it at zero it is left out. Its last line does not say
@@ -1902,7 +1911,7 @@ The loop's skill says when to note a leftover, how to choose a kind and how to s
 fits one screen, 45 lines of 90 columns, and a test holds it to that.
 
 The Claude Code plugin carries that skill and all three hooks. Its hooks name the program
-and its arguments (`"command": "tq"`, `"args": […]`) and need no shell; those that `init` writes
+and its arguments (`"command": "bycatch"`, `"args": […]`) and need no shell; those that `init` writes
 are shell one-liners (section 9). In a repository without a rules file the plugin's `stop` does
 nothing and the other two serve the tracker. `docs/codex-plugin.md` says what a Codex plugin needs.
 

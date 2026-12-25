@@ -10,15 +10,15 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ostrenkiy/tq/internal/advise"
-	"github.com/ostrenkiy/tq/internal/api"
-	"github.com/ostrenkiy/tq/internal/brand"
-	"github.com/ostrenkiy/tq/internal/home"
-	"github.com/ostrenkiy/tq/internal/home/run"
-	"github.com/ostrenkiy/tq/internal/homes"
-	"github.com/ostrenkiy/tq/internal/project"
-	"github.com/ostrenkiy/tq/internal/rules"
-	"github.com/ostrenkiy/tq/internal/setup"
+	"github.com/ostrenkiy/bycatch/internal/advise"
+	"github.com/ostrenkiy/bycatch/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/brand"
+	"github.com/ostrenkiy/bycatch/internal/home"
+	"github.com/ostrenkiy/bycatch/internal/home/run"
+	"github.com/ostrenkiy/bycatch/internal/homes"
+	"github.com/ostrenkiy/bycatch/internal/project"
+	"github.com/ostrenkiy/bycatch/internal/rules"
+	"github.com/ostrenkiy/bycatch/internal/setup"
 )
 
 // Where things go is chosen by a person, for each kind of item. init looks at what the

@@ -12,13 +12,13 @@ import (
 
 	"github.com/spf13/pflag"
 
-	"github.com/ostrenkiy/tq/internal/api"
-	"github.com/ostrenkiy/tq/internal/brand"
-	"github.com/ostrenkiy/tq/internal/health"
-	"github.com/ostrenkiy/tq/internal/health/backlogmd"
-	"github.com/ostrenkiy/tq/internal/health/beads"
-	"github.com/ostrenkiy/tq/internal/health/tqstore"
-	"github.com/ostrenkiy/tq/internal/project"
+	"github.com/ostrenkiy/bycatch/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/brand"
+	"github.com/ostrenkiy/bycatch/internal/health"
+	"github.com/ostrenkiy/bycatch/internal/health/backlogmd"
+	"github.com/ostrenkiy/bycatch/internal/health/beads"
+	"github.com/ostrenkiy/bycatch/internal/health/ownstore"
+	"github.com/ostrenkiy/bycatch/internal/project"
 )
 
 func init() {
@@ -45,10 +45,10 @@ A linter for backlogs that coding agents write to. Changes nothing, and prints a
 score from 0 to 100 with the findings that matter most: likely duplicates, no
 criteria, vague, untouched for 30 days, stalled for 14, broken links, too many
 at the top priority. They are likely, not certain.
-Reads the tasks where {rules} says they are kept, else the Backlog.md
-folder, Beads export or {cmd} store in DIR (default: here) or above it.
+Reads the tasks where {rules} says they are, else the Backlog.md
+folder, Beads export or {name} store in DIR (default: here) or above it.
 
-  --online       ask a tracker that {cmd} can read. Without it nothing goes
+  --online       ask a tracker that {name} can read. Without it nothing goes
                  over the network, and a tracker gets no score
   --from FILE    check a list that you bring from any other tool, or - for
                  stdin: a line of JSON for each open item with place, title,
@@ -182,10 +182,10 @@ type healthOwn struct {
 	from string
 }
 
-func (healthOwn) Name() string { return tqstore.Name() }
+func (healthOwn) Name() string { return ownstore.Name() }
 
 func (healthOwn) Find(dir string) bool {
-	info, err := os.Lstat(filepath.Join(dir, brand.ProjectFile()))
+	info, err := os.Lstat(project.FileIn(dir))
 	return err == nil && info.Mode().IsRegular()
 }
 
@@ -213,7 +213,7 @@ func (a healthOwn) Load(ctx context.Context, dir string) (*health.Backlog, error
 	if err != nil {
 		return nil, err
 	}
-	return tqstore.Load(ctx, path, "project "+cfg.Project, a.c.Now())
+	return ownstore.Load(ctx, path, "project "+cfg.Project, a.c.Now())
 }
 
 // healthLabel is how a kind of finding reads in text.

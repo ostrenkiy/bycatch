@@ -3,7 +3,7 @@ package core
 import (
 	"testing"
 
-	"github.com/ostrenkiy/tq/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/api"
 )
 
 // DESIGN section 3, the "waits on" graph: a parent waits on its children, a task waits

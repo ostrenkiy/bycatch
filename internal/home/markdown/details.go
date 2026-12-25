@@ -9,8 +9,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/ostrenkiy/tq/internal/home"
-	"github.com/ostrenkiy/tq/internal/home/watch"
+	"github.com/ostrenkiy/bycatch/internal/home"
+	"github.com/ostrenkiy/bycatch/internal/home/watch"
 )
 
 // The quiet place of a document is a second file beside it: docs/login.details.md for

@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ostrenkiy/tq/internal/home"
-	"github.com/ostrenkiy/tq/internal/home/hometest"
+	"github.com/ostrenkiy/bycatch/internal/home"
+	"github.com/ostrenkiy/bycatch/internal/home/hometest"
 )
 
 func whole() home.Item {

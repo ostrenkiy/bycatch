@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ostrenkiy/tq/internal/home"
+	"github.com/ostrenkiy/bycatch/internal/home"
 )
 
 // Subject is a home under test, with the ways the suite needs to look into it.

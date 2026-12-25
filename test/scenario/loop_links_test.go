@@ -6,15 +6,15 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ostrenkiy/tq/internal/brand"
-	"github.com/ostrenkiy/tq/internal/rules"
-	"github.com/ostrenkiy/tq/internal/rules/rulestest"
-	"github.com/ostrenkiy/tq/internal/tqtest"
+	"github.com/ostrenkiy/bycatch/internal/bintest"
+	"github.com/ostrenkiy/bycatch/internal/brand"
+	"github.com/ostrenkiy/bycatch/internal/rules"
+	"github.com/ostrenkiy/bycatch/internal/rules/rulestest"
 )
 
 // Issue 38: "In a scratch project whose home is GitHub Issues, one whose home is a tool without an
 // adapter, and one whose home is a file, a reader gets from the item to the change and back." The
-// change is the agent's to make. What tq does is to say, for each home, what the two have to say.
+// change is the agent's to make. What Bycatch does is to say, for each home, what the two have to say.
 func TestLoopItemAndChangeNameEachOther(t *testing.T) {
 	const backByItself, backByHand = "shows the change by itself", "then add the address of the change to the item"
 	for name, c := range map[string]struct {
@@ -28,7 +28,7 @@ func TestLoopItemAndChangeNameEachOther(t *testing.T) {
 		"a file":                {"docs/tasks.md", "", []string{"ends the entry in the same commit"}},
 	} {
 		t.Run(name, func(t *testing.T) {
-			w := tqtest.NewWorld(t, tqtest.Local)
+			w := bintest.NewWorld(t, bintest.Local)
 			a := w.ClaudeCode("sess-a")
 			loopGhFor(t, a)
 			choice, bad := rules.ParseChoice("--tasks", "task", c.home)
@@ -65,7 +65,7 @@ func TestLoopSettingForLinks(t *testing.T) {
 		`changes = "always"`: "make one first",
 		`changes = "off"`:    "",
 	} {
-		w := tqtest.NewWorld(t, tqtest.Local)
+		w := bintest.NewWorld(t, bintest.Local)
 		a := w.ClaudeCode("sess-a")
 		text := strings.Replace(rulestest.Chosen(), `changes = "item"`, setting, 1)
 		if err := os.WriteFile(rules.Path(a.Dir), []byte(text), 0o644); err != nil {

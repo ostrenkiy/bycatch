@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ostrenkiy/tq/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/api"
 )
 
 // What each operation does beyond the eight rules (DESIGN section 5).
@@ -100,7 +100,7 @@ func TestSessionDiesWithoutANote(t *testing.T) {
 	}
 	h := res.Brief.History
 	if len(h) != 3 || h[1].Op != "expire" || h[1].Summary != "claim by b7c1 expired after 8h without a write" ||
-		h[1].Actor != "tq" || h[1].Session != "b7c1" || !h[1].At.Equal(w.now()) {
+		h[1].Actor != "bycatch" || h[1].Session != "b7c1" || !h[1].At.Equal(w.now()) {
 		t.Errorf("history %+v, want the expiry between the two claims", h)
 	}
 	if len(res.Brief.Notes) != 0 {
@@ -205,7 +205,7 @@ func TestAddStoresTheTask(t *testing.T) {
 			t.Errorf("created %+v", res.Created)
 		}
 		// The result says the task is not ready and the one command that makes it so.
-		if len(res.Hints) != 1 || !contains(res.Hints[0], "tq update "+res.Created.ID+" --done-when") {
+		if len(res.Hints) != 1 || !contains(res.Hints[0], "bycatch update "+res.Created.ID+" --done-when") {
 			t.Errorf("hints %q", res.Hints)
 		}
 	})
@@ -274,7 +274,7 @@ func TestNote(t *testing.T) {
 			}
 		}
 		fails(a, api.OpNote, api.NoteArgs{Task: one, Kind: "rant", Body: "x"}, api.CodeUsage)
-		if e := fails(a, api.OpNote, api.NoteArgs{Task: one, Body: "  "}, api.CodeUsage); len(e.Hints) != 1 || e.Hints[0] != `tq note T "..."` {
+		if e := fails(a, api.OpNote, api.NoteArgs{Task: one, Body: "  "}, api.CodeUsage); len(e.Hints) != 1 || e.Hints[0] != `bycatch note T "..."` {
 			t.Errorf("a note without text: hints %q", e.Hints)
 		}
 		fails(a, api.OpNote, api.NoteArgs{Task: "T-99", Body: "x"}, api.CodeNotFound)
@@ -285,7 +285,7 @@ func TestNote(t *testing.T) {
 	t.Run("no task named: the one task this session holds", func(t *testing.T) {
 		// None held: a usage error.
 		e := fails(a, api.OpNote, api.NoteArgs{Body: "progress"}, api.CodeUsage)
-		if !hasHint(e, `tq note T "..."`) {
+		if !hasHint(e, `bycatch note T "..."`) {
 			t.Errorf("hints %q", e.Hints)
 		}
 		a.claim(one)
@@ -295,7 +295,7 @@ func TestNote(t *testing.T) {
 		// Several held: a usage error that lists them.
 		a.claim(two)
 		e = fails(a, api.OpNote, api.NoteArgs{Body: "progress"}, api.CodeUsage)
-		if !contains(e.Message, one) || !contains(e.Message, two) || !hasHint(e, "tq note "+one) || !hasHint(e, "tq note "+two) {
+		if !contains(e.Message, one) || !contains(e.Message, two) || !hasHint(e, "bycatch note "+one) || !hasHint(e, "bycatch note "+two) {
 			t.Errorf("message %q, hints %q", e.Message, e.Hints)
 		}
 		// A handoff from a session that holds two: the hints keep --handoff, so that
@@ -303,19 +303,19 @@ func TestNote(t *testing.T) {
 		// progress note.
 		e = fails(a, api.OpNote, api.NoteArgs{Body: "stopping", Kind: api.NoteHandoff}, api.CodeUsage)
 		for _, id := range []string{one, two} {
-			if !hasHint(e, "tq note "+id+` "..." --handoff`) {
+			if !hasHint(e, "bycatch note "+id+` "..." --handoff`) {
 				t.Errorf("hints %q: want one for %s that keeps --handoff", e.Hints, id)
 			}
 		}
 		for _, h := range e.Hints {
-			if strings.HasPrefix(h, "tq note ") && !strings.Contains(h, "--handoff") {
+			if strings.HasPrefix(h, "bycatch note ") && !strings.Contains(h, "--handoff") {
 				t.Errorf("the hint %q drops --handoff", h)
 			}
 		}
 		a.release(one)
 		a.release(two)
 		e = fails(a, api.OpNote, api.NoteArgs{Body: "stopping", Kind: api.NoteDecision}, api.CodeUsage)
-		if !hasHint(e, `tq note T "..." --decision`) {
+		if !hasHint(e, `bycatch note T "..." --decision`) {
 			t.Errorf("hints %q: want the kind kept when no task is held", e.Hints)
 		}
 	})
@@ -692,7 +692,7 @@ func TestDone(t *testing.T) {
 		dropped := a.file("dropped")
 		a.cancel(dropped, "not needed")
 		e := fails(a, api.OpDone, api.DoneArgs{Task: dropped, Outcome: "x", Evidence: "y"}, api.CodeConflict)
-		if !contains(e.Message, "not needed") || !hasHint(e, "tq reopen "+dropped) {
+		if !contains(e.Message, "not needed") || !hasHint(e, "bycatch reopen "+dropped) {
 			t.Errorf("message %q, hints %q", e.Message, e.Hints)
 		}
 	})

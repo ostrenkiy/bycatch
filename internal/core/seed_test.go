@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ostrenkiy/tq/internal/store"
+	"github.com/ostrenkiy/bycatch/internal/store"
 )
 
 // seedSpec describes a synthetic backlog written straight into the tables, for the

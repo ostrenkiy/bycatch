@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ostrenkiy/tq/internal/api"
-	"github.com/ostrenkiy/tq/internal/store"
+	"github.com/ostrenkiy/bycatch/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/store"
 )
 
 // DESIGN section 3, cost rules: "A property test builds random stores and checks that

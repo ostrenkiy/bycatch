@@ -3,7 +3,7 @@ package core
 import (
 	"fmt"
 
-	"github.com/ostrenkiy/tq/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/api"
 )
 
 var noteKinds = map[string]bool{

@@ -37,8 +37,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ostrenkiy/tq/internal/brand"
-	"github.com/ostrenkiy/tq/internal/tqtest"
+	"github.com/ostrenkiy/bycatch/internal/bintest"
+	"github.com/ostrenkiy/bycatch/internal/brand"
 )
 
 // What a test tells the stand-in, through the environment of the actor that sends.
@@ -277,7 +277,7 @@ type loopGh struct {
 
 // loopGhFor gives a test its stand-in, for the actors that will send a task. An actor's
 // variable loopGhMode says how it behaves.
-func loopGhFor(t *testing.T, actors ...*tqtest.Actor) *loopGh {
+func loopGhFor(t *testing.T, actors ...*bintest.Actor) *loopGh {
 	t.Helper()
 	g := &loopGh{t: t, state: t.TempDir()}
 	for _, a := range actors {
@@ -299,7 +299,7 @@ func (g *loopGh) calls() []loopGhCall {
 // send runs a command line that sends one task and returns its result. It fails the test
 // unless that ran the stand-in, for the three calls or up to the one that failed: whatever else the send did, it did not go to a
 // `gh` this test does not know of.
-func (g *loopGh) send(a *tqtest.Actor, args ...string) tqtest.Result {
+func (g *loopGh) send(a *bintest.Actor, args ...string) bintest.Result {
 	g.t.Helper()
 	before := len(g.calls())
 	r := a.Run(args...)

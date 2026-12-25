@@ -3,8 +3,8 @@ package core
 import (
 	"encoding/json"
 
-	"github.com/ostrenkiy/tq/internal/api"
-	"github.com/ostrenkiy/tq/internal/brand"
+	"github.com/ostrenkiy/bycatch/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/brand"
 )
 
 // Event ops (DESIGN section 6). Renewals are not logged.

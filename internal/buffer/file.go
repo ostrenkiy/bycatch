@@ -11,7 +11,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/ostrenkiy/tq/internal/store"
+	"github.com/ostrenkiy/bycatch/internal/store"
 )
 
 // FileName is the name of the buffer's file. It lies in the directory of the project's

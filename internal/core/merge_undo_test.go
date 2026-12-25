@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ostrenkiy/tq/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/api"
 )
 
 // "Every merge can be undone" (SPEC, scenario 3). The store after an undo equals the
@@ -107,7 +107,7 @@ func TestMergeUndoRoundTrip(t *testing.T) {
 			if during := w.stateWithoutLog(); during == before {
 				t.Fatalf("the merge changed nothing")
 			}
-			if merged.Undo != "tq reopen "+dup {
+			if merged.Undo != "bycatch reopen "+dup {
 				t.Errorf("undo command %q", merged.Undo)
 			}
 			res := a.reopen(dup, "")

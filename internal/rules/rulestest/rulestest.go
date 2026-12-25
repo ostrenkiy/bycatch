@@ -3,9 +3,9 @@
 package rulestest
 
 import (
-	"github.com/ostrenkiy/tq/internal/home/github"
-	"github.com/ostrenkiy/tq/internal/home/markdown"
-	"github.com/ostrenkiy/tq/internal/rules"
+	"github.com/ostrenkiy/bycatch/internal/home/github"
+	"github.com/ostrenkiy/bycatch/internal/home/markdown"
+	"github.com/ostrenkiy/bycatch/internal/rules"
 )
 
 // Chosen is the preset with tasks in GitHub Issues, ideas and decisions in a file each, and

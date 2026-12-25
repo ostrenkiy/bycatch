@@ -1,8 +1,8 @@
--- tq store schema, version 1.
+-- Bycatch store schema, version 1.
 --
 -- Naming rule: singular names are internal tables; plural names (and task_state,
 -- task_urgency, task_search, lesson_search) are the documented, stable read interface
--- that `tq query` users may rely on. See the bottom of this file.
+-- that `bycatch query` users may rely on. See the bottom of this file.
 --
 -- Time is stored as unix seconds (INTEGER); views expose RFC 3339 UTC text. Timestamps
 -- never decide order: "latest", "since" and "newest" are always decided by id.
@@ -174,7 +174,7 @@ CREATE TABLE suspect (
 -- Full-text search, maintained by the application whenever searchable fields change:
 -- one row per task (rowid = task.id) and one per lesson (rowid = note.id). `tags` holds
 -- keywords, aliases, labels and paths, space separated (store.SearchTags builds it).
--- Both tables are public for `tq query`:  ... WHERE task_search MATCH 'flaky OR login'
+-- Both tables are public for `bycatch query`:  ... WHERE task_search MATCH 'flaky OR login'
 CREATE VIRTUAL TABLE task_search USING fts5(
   title, why, tags,
   tokenize = 'porter unicode61 remove_diacritics 2'
@@ -185,7 +185,7 @@ CREATE VIRTUAL TABLE lesson_search USING fts5(
 );
 
 ------------------------------------------------------------------------------------------
--- Documented views (the stable read interface for `tq query`).
+-- Documented views (the stable read interface for `bycatch query`).
 ------------------------------------------------------------------------------------------
 
 -- Effective priority (rule 3): a task inherits the most urgent priority among the live

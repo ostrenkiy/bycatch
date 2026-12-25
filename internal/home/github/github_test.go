@@ -13,9 +13,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ostrenkiy/tq/internal/home"
-	"github.com/ostrenkiy/tq/internal/home/hometest"
-	"github.com/ostrenkiy/tq/internal/home/run"
+	"github.com/ostrenkiy/bycatch/internal/home"
+	"github.com/ostrenkiy/bycatch/internal/home/hometest"
+	"github.com/ostrenkiy/bycatch/internal/home/run"
 )
 
 // The adapter is tested against a stand-in for `gh` (the plan: "Tested against a

@@ -3,8 +3,8 @@ package cli
 import (
 	"testing"
 
-	"github.com/ostrenkiy/tq/internal/api"
-	"github.com/ostrenkiy/tq/internal/brand"
+	"github.com/ostrenkiy/bycatch/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/brand"
 )
 
 // reopenTask is the task a reopen answers with.

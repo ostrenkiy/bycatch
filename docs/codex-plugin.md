@@ -8,28 +8,28 @@ been run with the loop.
 
 ## What is there today
 
-`tq init` writes files into the repository for Codex, with or without the loop: hooks in
-`.codex/hooks.json`, allow rules in `.codex/rules/tq.rules`, the skill in `.agents/skills/tq/`
+`bycatch init` writes files into the repository for Codex, with or without the loop: hooks in
+`.codex/hooks.json`, allow rules in `.codex/rules/bycatch.rules`, the skill in `.agents/skills/bycatch/`
 and a block in `AGENTS.md`. Without the loop there are two hooks. On it there are three, as in Claude
 Code: a session gets the brief, and is asked once at the end of a turn to sort what it noted.
 
-All the logic is in `tq`, and it serves Codex already. Fed by hand with the fields Codex
-documents, `tq hook stop --harness codex` answers `{"decision":"block","reason":…}`, which is what
+All the logic is in `bycatch`, and it serves Codex already. Fed by hand with the fields Codex
+documents, `bycatch hook stop --harness codex` answers `{"decision":"block","reason":…}`, which is what
 Codex takes to go on, and it prints nothing the second time.
 
 ## What to add
 
 1. **A manifest.** `plugin.json` at the root of the plugin, with a name, a version and a
    description. `.codex-plugin/plugin.json` is the older place and still read.
-2. **The skill**, in `skills/tq/SKILL.md`. It is the text of the Claude Code plugin, which names
+2. **The skill**, in `skills/bycatch/SKILL.md`. It is the text of the Claude Code plugin, which names
    no harness.
 3. **Three hooks**, in `hooks/hooks.json`:
 
    | Event | Command | Timeout |
    | --- | --- | --- |
-   | `SessionStart` | `tq hook session-start --harness codex` | 10 s |
-   | `Stop` | `tq hook stop --harness codex` | 10 s |
-   | `SessionEnd` | `tq hook session-end --harness codex` | 3 s, the most Codex gives it |
+   | `SessionStart` | `bycatch hook session-start --harness codex` | 10 s |
+   | `Stop` | `bycatch hook stop --harness codex` | 10 s |
+   | `SessionEnd` | `bycatch hook session-end --harness codex` | 3 s, the most Codex gives it |
 
    An entry has a `command` and can have a `commandWindows` for Windows. There is no list of
    arguments as in Claude Code.
@@ -41,7 +41,7 @@ Codex takes to go on, and it prints nothing the second time.
 - Trust the hooks. Codex skips a new or changed hook until it was reviewed with `/hooks`, and
   installing a plugin does not trust its hooks.
 - Allow the commands. The page on plugins names no way for a plugin to carry rules, so the allow
-  rules stay a file that `tq init` writes or a person adds. The store lies outside the
+  rules stay a file that `bycatch init` writes or a person adds. The store lies outside the
   repository, where the default sandbox does not let a command write; a rule lets it run outside
   the sandbox.
 - Not have both. With the plugin and `init`'s files in one repository every hook would run twice.
@@ -51,13 +51,13 @@ Codex takes to go on, and it prints nothing the second time.
 - **Whether hooks in a plugin run outside the desktop app.** The page on plugins says they are
   supported for plugins installed by hand in Codex desktop; the page on hooks rules them out only
   for cloud orchestration. A plugin with hooks cannot be in the public directory.
-- **How `tq sort --send` reaches GitHub.** `init` writes no allow rule for `sort`. Whether Codex
+- **How `bycatch sort --send` reaches GitHub.** `init` writes no allow rule for `sort`. Whether Codex
   then asks the person, has its automatic review decide, or lets the command fail depends on the
   approval setting, and the pages do not spell it out. Nor do they say whether a command that is
   let out of the sandbox has the network, which `gh` needs.
 - **Whether a hook's command runs through a shell on macOS and Linux.** On Windows it does: PowerShell,
   seen on 2026-12-24, where `commandWindows` takes the place of `command`.
 - **A limit on being asked again.** Claude Code stops after eight times in a row. The page on hooks
-  names none for Codex. `tq` asks once and heeds `stop_hook_active`, so it should not matter.
+  names none for Codex. `bycatch` asks once and heeds `stop_hook_active`, so it should not matter.
 - **The session id.** The hooks take it from their input. The commands of a session take it from
   `CODEX_SESSION_ID`, which was seen in a run on 2026-12-12 and is not in the pages read.

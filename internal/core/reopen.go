@@ -3,7 +3,7 @@ package core
 import (
 	"fmt"
 
-	"github.com/ostrenkiy/tq/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/api"
 )
 
 // reopen makes a closed task live again. A done task is sent back with the specific

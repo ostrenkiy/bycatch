@@ -22,11 +22,11 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/ostrenkiy/tq/internal/api"
-	"github.com/ostrenkiy/tq/internal/brand"
-	"github.com/ostrenkiy/tq/internal/buffer"
-	"github.com/ostrenkiy/tq/internal/home"
-	"github.com/ostrenkiy/tq/internal/rules"
+	"github.com/ostrenkiy/bycatch/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/brand"
+	"github.com/ostrenkiy/bycatch/internal/buffer"
+	"github.com/ostrenkiy/bycatch/internal/home"
+	"github.com/ostrenkiy/bycatch/internal/rules"
 )
 
 // Limits on what an item holds. The buffer is for leftovers of a line or a paragraph,
@@ -585,7 +585,7 @@ func (l *Loop) Send(ctx context.Context, id int64, a SendArgs) (Result, error) {
 	}
 	if l.Homes == nil {
 		return Result{}, api.Errorf(api.CodeInternal, "no home is set up for the kind %s", k.Name).
-			Hint("this is a bug in %s: report it with the command that caused it", brand.Name)
+			Hint("this is a bug in %s: report it with the command that caused it", brand.Title)
 	}
 	h, err := l.Homes(k)
 	if err != nil {

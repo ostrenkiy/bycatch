@@ -1,10 +1,10 @@
-// Command tq is an inbox for what coding agent sessions leave behind.
+// Command Bycatch is an inbox for what coding agent sessions leave behind.
 package main
 
 import (
 	"os"
 
-	"github.com/ostrenkiy/tq/internal/cli"
+	"github.com/ostrenkiy/bycatch/internal/cli"
 )
 
 func main() {

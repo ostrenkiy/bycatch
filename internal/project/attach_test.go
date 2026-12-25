@@ -9,8 +9,8 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/ostrenkiy/tq/internal/api"
-	"github.com/ostrenkiy/tq/internal/brand"
+	"github.com/ostrenkiy/bycatch/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/brand"
 )
 
 // attachBed is a data directory and two repositories, each with a project file that

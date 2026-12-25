@@ -5,11 +5,11 @@ import (
 	"io/fs"
 	"path/filepath"
 
-	"github.com/ostrenkiy/tq/internal/api"
-	"github.com/ostrenkiy/tq/internal/clock"
-	"github.com/ostrenkiy/tq/internal/core"
-	"github.com/ostrenkiy/tq/internal/project"
-	"github.com/ostrenkiy/tq/internal/store"
+	"github.com/ostrenkiy/bycatch/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/clock"
+	"github.com/ostrenkiy/bycatch/internal/core"
+	"github.com/ostrenkiy/bycatch/internal/project"
+	"github.com/ostrenkiy/bycatch/internal/store"
 )
 
 // Config says which backlog to work on, on whose behalf, and where it lives.

@@ -12,12 +12,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ostrenkiy/tq/internal/api"
-	"github.com/ostrenkiy/tq/internal/brand"
-	"github.com/ostrenkiy/tq/internal/clock"
-	"github.com/ostrenkiy/tq/internal/core"
-	"github.com/ostrenkiy/tq/internal/inbox"
-	"github.com/ostrenkiy/tq/internal/project"
+	"github.com/ostrenkiy/bycatch/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/brand"
+	"github.com/ostrenkiy/bycatch/internal/clock"
+	"github.com/ostrenkiy/bycatch/internal/core"
+	"github.com/ostrenkiy/bycatch/internal/inbox"
+	"github.com/ostrenkiy/bycatch/internal/project"
 )
 
 // DefaultAddr is where the server listens unless told otherwise: loopback only. There

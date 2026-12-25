@@ -5,7 +5,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ostrenkiy/tq/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/api"
 )
 
 // ParseDuration reads a duration in Go syntax ("90m", "1h30m", "36h") and also accepts

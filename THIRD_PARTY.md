@@ -1,7 +1,7 @@
 # Third-party modules
 
-tq itself is licensed under Apache-2.0 (`LICENSE`). These are the modules compiled into the
-`tq` binary, derived with
+Bycatch itself is licensed under Apache-2.0 (`LICENSE`). These are the modules compiled into the
+`bycatch` binary, derived with
 
 ```
 go list -deps -f '{{with .Module}}{{.Path}} {{.Version}}{{end}}' ./cmd/... | sort -u
@@ -33,7 +33,7 @@ files state:
 
 - `modernc.org/sqlite` contains SQLite, translated from C to Go. SQLite is in the public
   domain (`LICENSE-SQLITE`). The module also ships sqlite-vec (MIT, `LICENSE-SQLITE_VEC`)
-  in its `vec` package, which tq does not import, so it is not in the binary.
+  in its `vec` package, which Bycatch does not import, so it is not in the binary.
 - `modernc.org/libc` contains parts of Go (BSD-3-Clause), musl libc (MIT), go-netdb (MIT)
   and NixOS/nixpkgs (MIT), listed in its `LICENSE-3RD-PARTY.md`.
 - `modernc.org/memory` contains code from Go (BSD-3-Clause, `LICENSE-GO`) and mmap-go
@@ -44,7 +44,7 @@ files state:
 All of these licences are permissive (MIT, BSD-3-Clause, public domain); none is
 copyleft, and none needs flagging. The module graph (`go list -m all`) also contains
 `github.com/hashicorp/golang-lru/v2`, which is MPL-2.0, as a requirement of
-`modernc.org/libc`; no package of it is compiled into the binary or into tq's tests.
+`modernc.org/libc`; no package of it is compiled into the binary or into Bycatch's tests.
 
 Redistributing the binary means carrying the copyright notices and licence texts of the
 MIT and BSD modules above, which are in the module cache at the paths listed.

@@ -57,7 +57,7 @@ jobs:
       # The timing tests hold medians that were set on a developer's laptop. A shared
       # runner is several times slower and uneven, so the limits are widened here; a
       # query that got an order of magnitude slower still fails.
-      TQ_TEST_TIMING_FACTOR: "5"
+      BYCATCH_TEST_TIMING_FACTOR: "5"
       # -short leaves out the timing tests and the long random and concurrent ones.
       SHORT: ${{ contains(fromJSON('["pull_request", "push"]'), github.event_name) }}
     steps:

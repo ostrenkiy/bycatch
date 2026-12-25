@@ -6,8 +6,6 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
-
-	"github.com/ostrenkiy/tq/internal/brand"
 )
 
 // maxBelowEntries bounds how many names Below reads. A folder with more in it is no folder
@@ -42,7 +40,7 @@ func Below(dir string) ([]string, error) {
 			continue
 		}
 		at := filepath.Join(dir, e.Name())
-		if exists(filepath.Join(at, brand.ProjectFile())) && exists(filepath.Join(at, gitName)) {
+		if exists(FileIn(at)) && exists(filepath.Join(at, gitName)) {
 			found = append(found, at)
 		}
 	}

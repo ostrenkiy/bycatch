@@ -3,7 +3,7 @@ package core
 import (
 	"testing"
 
-	"github.com/ostrenkiy/tq/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/api"
 )
 
 // A question needs a person while it is unanswered and its task is live (DESIGN
@@ -180,7 +180,7 @@ func TestAskResolvesItsTask(t *testing.T) {
 		a.claim(one)
 		a.claim(two)
 		e := fails(a, api.OpAsk, api.AskArgs{Text: "Which way?"}, api.CodeUsage)
-		if !contains(e.Message, one) || !contains(e.Message, two) || !hasHint(e, "tq ask "+two) || !hasHint(e, "--general") {
+		if !contains(e.Message, one) || !contains(e.Message, two) || !hasHint(e, "bycatch ask "+two) || !hasHint(e, "--general") {
 			t.Errorf("message %q, hints %q", e.Message, e.Hints)
 		}
 	})
@@ -263,7 +263,7 @@ func TestAskResolvesItsTask(t *testing.T) {
 		}
 		fails(a, api.OpAsk, api.AskArgs{Task: task, Text: "x", Kind: "rant"}, api.CodeUsage)
 		// The task in the hint is a blank to fill in, not an id some task may have.
-		if e := fails(a, api.OpAsk, api.AskArgs{Task: task, Text: "  "}, api.CodeUsage); len(e.Hints) != 1 || e.Hints[0] != `tq ask T "..."` {
+		if e := fails(a, api.OpAsk, api.AskArgs{Task: task, Text: "  "}, api.CodeUsage); len(e.Hints) != 1 || e.Hints[0] != `bycatch ask T "..."` {
 			t.Errorf("a question without text: hints %q", e.Hints)
 		}
 	})

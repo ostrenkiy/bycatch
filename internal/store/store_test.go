@@ -15,7 +15,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ostrenkiy/tq/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/api"
 )
 
 const helperEnv = "STORE_TEST_HELPER_PATH"
@@ -597,7 +597,7 @@ func TestQueryConnectionCannotWrite(t *testing.T) {
 		}
 	}
 	sort.Strings(names)
-	if got := strings.Join(names, " "); got != "p tq.db tq.db-shm tq.db-wal" {
+	if got := strings.Join(names, " "); got != "bycatch.db bycatch.db-shm bycatch.db-wal p" {
 		t.Errorf("the attacks left a file behind: the data directory and the store's directory hold %q", got)
 	}
 

@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ostrenkiy/tq/internal/brand"
-	"github.com/ostrenkiy/tq/internal/tqtest"
+	"github.com/ostrenkiy/bycatch/internal/bintest"
+	"github.com/ostrenkiy/bycatch/internal/brand"
 )
 
 // Scenario 6 of the loop, "Stale buffer":
@@ -15,7 +15,7 @@ import (
 //
 // The limit is the preset's, three days.
 func TestLoopS6StaleBuffer(t *testing.T) {
-	w := tqtest.NewWorld(t, tqtest.Local)
+	w := bintest.NewWorld(t, bintest.Local)
 	a := w.ClaudeCode("sess-a")
 	loopOn(t, a, "")
 	flaky := loopNote(t, a, "Fix the flaky login test")
@@ -25,14 +25,14 @@ func TestLoopS6StaleBuffer(t *testing.T) {
 	// At the limit it is not flagged yet.
 	b := w.ClaudeCode("sess-b")
 	loopOn(t, b, "")
-	if brief := loopStart(t, b, "sess-b", "startup"); !strings.HasPrefix(brief, brand.Name+" leftovers · 2 unsorted · 0 waiting for a person\n") || strings.Contains(brief, "past the limit") {
+	if brief := loopStart(t, b, "sess-b", "startup"); !strings.HasPrefix(brief, brand.Title+" leftovers · 2 unsorted · 0 waiting for a person\n") || strings.Contains(brief, "past the limit") {
 		t.Errorf("the brief at the age limit:\n%s", brief)
 	}
 
 	// Past it, the header counts it and the first line is the item, flagged; the item
 	// that is not past the limit is not. The hook and the command say the same.
 	w.Advance(time.Hour)
-	want := brand.Name + " leftovers · 2 unsorted, 1 past the limit of 3d · 0 waiting for a person\n" +
+	want := brand.Title + " leftovers · 2 unsorted, 1 past the limit of 3d · 0 waiting for a person\n" +
 		"  " + flaky + "  3d  no kind yet  \"Fix the flaky login test\"  past the limit of 3d\n" +
 		"  " + cache + "  1h  no kind yet  \"Tune the cache size\"\n"
 	for what, brief := range map[string]string{

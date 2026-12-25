@@ -5,7 +5,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/ostrenkiy/tq/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/api"
 )
 
 // The plan: which tasks exist, what they say, how they hang together, and the status

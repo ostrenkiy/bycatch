@@ -28,8 +28,8 @@ import (
 
 	_ "modernc.org/sqlite"
 
-	"github.com/ostrenkiy/tq/internal/rank"
-	"github.com/ostrenkiy/tq/internal/store"
+	"github.com/ostrenkiy/bycatch/internal/rank"
+	"github.com/ostrenkiy/bycatch/internal/store"
 )
 
 // Task is the searchable part of a task as a filer would write it.

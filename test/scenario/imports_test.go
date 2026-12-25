@@ -13,8 +13,8 @@ package scenario
 // library: net, net/http and os/exec. The go tool says who imports what.
 //
 // The loop (docs/slice-one-plan.md) keeps both rules and changes one sentence. The
-// handoff's "Done when" 7: "tq makes no model calls." The plan: "`gh` and not the API.
-// No credentials in `tq` … This reverses a v1 rule, 'nothing that ships starts a
+// handoff's "Done when" 7: "Bycatch makes no model calls." The plan: "`gh` and not the API.
+// No credentials in `bycatch` … This reverses a v1 rule, 'nothing that ships starts a
 // process', for one package." So one package of the binary may import os/exec, the
 // runner of the programs that homes work through (`gh`); the buffer, the rules, the loop, the
 // home contract and the Markdown adapter are held to what the core is held to.
@@ -34,8 +34,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ostrenkiy/tq/internal/home"
-	"github.com/ostrenkiy/tq/internal/homes"
+	"github.com/ostrenkiy/bycatch/internal/home"
+	"github.com/ostrenkiy/bycatch/internal/homes"
 )
 
 // importsCore are the packages that hold the backlog's logic and everything it rests on:
@@ -45,7 +45,7 @@ import (
 var importsCore = []string{
 	"internal/core", "internal/store", "internal/rank", "internal/seed", "internal/setup", "internal/project", "internal/api",
 	// The health check: "The check itself makes no model calls and no network calls."
-	"internal/health", "internal/health/backlogmd", "internal/health/beads", "internal/health/tqstore",
+	"internal/health", "internal/health/backlogmd", "internal/health/beads", "internal/health/ownstore",
 	// The loop: the buffer of leftovers, the rules file, the operations, the contract
 	// for homes and the home that is a Markdown file. None of them starts a process;
 	// the one home that does is not among them.
@@ -80,7 +80,7 @@ var importsNetworkFiles = []string{
 // no part of the binary; and the runner, the one package of the binary that starts a
 // process: the program that a home declares in the list of homes. `release` packs the
 // downloads: it starts the go tool and is no part of the binary either.
-var importsProcessDirs = []string{"corpus/run", "internal/home/run", "internal/tqtest", "release"}
+var importsProcessDirs = []string{"corpus/run", "internal/home/run", "internal/bintest", "release"}
 
 // importsProcessShipped is the one of them that is part of the binary.
 const importsProcessShipped = "internal/home/run"
@@ -340,14 +340,14 @@ func TestImportsOnlyServeAndDigestPushTouchTheNetwork(t *testing.T) {
 	}
 	// And the harness, which also starts processes, is no part of the binary.
 	for _, dep := range strings.Fields(importsGo(t, root, nil, "list", "-deps", "./cmd/"+filepath.Base(module))) {
-		if dep == module+"/internal/tqtest" {
+		if dep == module+"/internal/bintest" {
 			t.Errorf("the binary depends on %s; the test harness does not ship", dep)
 		}
 	}
 
 	// The corpus tools may start git and ask a model server because they do not ship:
 	// the binary depends on none of them.
-	for _, dep := range strings.Fields(importsGo(t, root, nil, "list", "-deps", "./cmd/tq")) {
+	for _, dep := range strings.Fields(importsGo(t, root, nil, "list", "-deps", "./cmd/bycatch")) {
 		if strings.HasPrefix(dep, module+"/corpus/") {
 			t.Errorf("the binary depends on %s; nothing under corpus/ may ship", dep)
 		}

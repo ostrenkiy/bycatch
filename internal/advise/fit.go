@@ -10,7 +10,7 @@ package advise
 import (
 	"strings"
 
-	"github.com/ostrenkiy/tq/internal/homes"
+	"github.com/ostrenkiy/bycatch/internal/homes"
 )
 
 // Need is what a kind of item needs from its home.

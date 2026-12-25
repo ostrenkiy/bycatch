@@ -6,11 +6,11 @@ import (
 
 	"github.com/spf13/pflag"
 
-	"github.com/ostrenkiy/tq/internal/brand"
-	"github.com/ostrenkiy/tq/internal/buffer"
-	"github.com/ostrenkiy/tq/internal/home"
-	"github.com/ostrenkiy/tq/internal/loop"
-	"github.com/ostrenkiy/tq/internal/rules"
+	"github.com/ostrenkiy/bycatch/internal/brand"
+	"github.com/ostrenkiy/bycatch/internal/buffer"
+	"github.com/ostrenkiy/bycatch/internal/home"
+	"github.com/ostrenkiy/bycatch/internal/loop"
+	"github.com/ostrenkiy/bycatch/internal/rules"
 )
 
 func init() {
@@ -43,10 +43,10 @@ func init() {
 	})
 }
 
-const sortHelp = `usage: {cmd} sort [B] [--done|--drop|--send|--under X|--placed PATH|--answer TEXT]
+const sortHelp = `usage: {cmd} sort [B] [--done|--drop|--send|--under X|--placed PATH|...]
        {cmd} sort B... --yes|--no [--by NAME]
-Empties the buffer of leftovers, in a repository that has {rules}. Alone
-it lists them; B alone shows that item, with similar entries. How one leaves:
+Empties the buffer of leftovers where the repository has {rules}.
+Alone it lists them; B alone shows one, with similar entries. How one leaves:
   --done, --drop   it was done on the spot; it is not worth keeping
   --send           send it to the home of its kind, or say what to put there.
                    Needs --owner; work needs --done-when as well
@@ -309,7 +309,7 @@ func sortCheckText(parts []string) string {
 	if len(parts) == 0 {
 		return ""
 	}
-	text := "  if you made that entry, it has to say this itself, and " + brand.Name + " does not add it:\n"
+	text := "  if you made that entry, it has to say this itself, and " + brand.Title + " does not add it:\n"
 	for _, p := range parts {
 		text += "    " + readPlain(p) + "\n"
 	}
@@ -373,7 +373,7 @@ func sortDroppedText(l *loop.Loop, items []buffer.Item) string {
 		return "nothing was dropped in the last " + span(loop.KeepFor) + "\n"
 	}
 	var b strings.Builder
-	b.WriteString(facts(brand.Name+" leftovers", plural(len(items), "dropped item", "dropped items")+" that can be brought back") + "\n")
+	b.WriteString(facts(brand.Title+" leftovers", plural(len(items), "dropped item", "dropped items")+" that can be brought back") + "\n")
 	for _, it := range items {
 		b.WriteString("  " + facts(it.Ref+"  "+title(it.Title), "dropped "+ago(l.Now, it.SortedAt), "kept until "+it.KeptUntil.Format(time.DateOnly)) + "\n")
 		if why := readPlain(it.Why); why != "" {

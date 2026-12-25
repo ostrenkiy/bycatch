@@ -27,9 +27,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ostrenkiy/tq/internal/api"
-	"github.com/ostrenkiy/tq/internal/brand"
-	"github.com/ostrenkiy/tq/internal/tqtest"
+	"github.com/ostrenkiy/bycatch/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/bintest"
+	"github.com/ostrenkiy/bycatch/internal/brand"
 )
 
 // What the person asked for, and how to tell that it is done: the goal's own criteria.
@@ -42,7 +42,7 @@ const (
 // of the children claims it and checks the goal's own criteria. It ... closes the goal
 // with evidence".
 func TestS6GoalIsCheckedByASessionThatDidNoneOfItsChildren(t *testing.T) {
-	tqtest.EachMode(t, func(t *testing.T, w *tqtest.World) {
+	bintest.EachMode(t, func(t *testing.T, w *bintest.World) {
 		ana := w.Actor("ana", api.KindPerson, "ana-term")
 		w1 := w.Actor("claude-code", api.KindAgent, "sess-w1")
 		w2 := w.Actor("codex", api.KindAgent, "sess-w2")
@@ -69,7 +69,7 @@ func TestS6GoalIsCheckedByASessionThatDidNoneOfItsChildren(t *testing.T) {
 		// Three sessions do the children, taking whatever claim --next hands them. It
 		// is a child every time, never the goal.
 		left := slices.Clone(kids)
-		do := func(worker *tqtest.Actor, outcome, evidence string) api.DoneResult {
+		do := func(worker *bintest.Actor, outcome, evidence string) api.DoneResult {
 			t.Helper()
 			took := s6Run[api.ClaimResult](t, worker, "claim", "--next")
 			if !took.Claimed || took.Brief == nil || !slices.Contains(left, took.Brief.Task.ID) {
@@ -126,7 +126,7 @@ func TestS6GoalIsCheckedByASessionThatDidNoneOfItsChildren(t *testing.T) {
 		// its children"). That goes for the session that only started on one, too
 		// (DECISIONS: "\"Did any of its children\" means any session with a claim or
 		// done event on a descendant, not only the one that closed it").
-		for _, worker := range []*tqtest.Actor{w1, w2, w3} {
+		for _, worker := range []*bintest.Actor{w1, w2, w3} {
 			passed := s6Run[api.ClaimResult](t, worker, "claim", "--next")
 			if passed.Claimed {
 				t.Fatalf("claim --next handed %s to a session that worked on one of the goal's children", passed.Brief.Task.ID)
@@ -211,7 +211,7 @@ func TestS6GoalIsCheckedByASessionThatDidNoneOfItsChildren(t *testing.T) {
 // This is the second half: the child goes back with the failure in words, is redone, and
 // the goal comes back for another check.
 func TestS6FailedCheckReopensWorkWithTheSpecificFailure(t *testing.T) {
-	tqtest.EachMode(t, func(t *testing.T, w *tqtest.World) {
+	bintest.EachMode(t, func(t *testing.T, w *bintest.World) {
 		ana := w.Actor("ana", api.KindPerson, "ana-term")
 		w1 := w.Actor("claude-code", api.KindAgent, "sess-w1")
 		w2 := w.Actor("codex", api.KindAgent, "sess-w2")
@@ -317,7 +317,7 @@ func TestS6FailedCheckReopensWorkWithTheSpecificFailure(t *testing.T) {
 		if again.Claimed {
 			t.FailNow()
 		}
-		for _, worker := range []*tqtest.Actor{w1, w2} {
+		for _, worker := range []*bintest.Actor{w1, w2} {
 			if passed := s6Run[api.ClaimResult](t, worker, "claim", "--next"); passed.Claimed {
 				t.Fatalf("claim --next handed %s to a session that did one of the goal's children", passed.Brief.Task.ID)
 			}
@@ -343,7 +343,7 @@ func TestS6FailedCheckReopensWorkWithTheSpecificFailure(t *testing.T) {
 // "After three failed rounds the tool raises a problem for the person and stops handing
 // the goal out." Rule 6 gives the rest: the tool "holds the task until it is answered".
 func TestS6ThreeFailedRoundsRaiseAProblemForThePerson(t *testing.T) {
-	tqtest.EachMode(t, func(t *testing.T, w *tqtest.World) {
+	bintest.EachMode(t, func(t *testing.T, w *bintest.World) {
 		ana := w.Actor("ana", api.KindPerson, "ana-term")
 		worker := w.Actor("codex", api.KindAgent, "sess-work")
 		// A session that did none of the children and never failed a check: whenever
@@ -392,7 +392,7 @@ func TestS6ThreeFailedRoundsRaiseAProblemForThePerson(t *testing.T) {
 		}
 
 		// "... the tool raises a problem for the person". DESIGN 4, rule 6: "kind
-		// problem, source retry_cap, asked by actor tq, text naming the counts and the
+		// problem, source retry_cap, asked by actor Bycatch, text naming the counts and the
 		// last reason".
 		if len(raised) != 1 {
 			t.Fatalf("the third failed round raised %d problems, want one: %+v", len(raised), raised)
@@ -535,12 +535,12 @@ func TestS6SelfCheckIsAllowedOnRequestAndLogged(t *testing.T) {
 	for _, way := range []struct {
 		name  string
 		event string // the log entry that records the check
-		close func(t *testing.T, solo *tqtest.Actor, goal string) api.DoneResult
+		close func(t *testing.T, solo *bintest.Actor, goal string) api.DoneResult
 	}{
 		{
 			name:  "by claiming the goal",
 			event: "claim",
-			close: func(t *testing.T, solo *tqtest.Actor, goal string) api.DoneResult {
+			close: func(t *testing.T, solo *bintest.Actor, goal string) api.DoneResult {
 				own := s6Run[api.ClaimResult](t, solo, "claim", goal, "--self-check")
 				if !own.Claimed || own.Brief == nil || own.Brief.Task.ID != goal || own.Check != api.CheckSelf {
 					t.Fatalf("claim --self-check: %+v (check %q), want the goal %s claimed as a self-check", own.Brief, own.Check, goal)
@@ -551,13 +551,13 @@ func TestS6SelfCheckIsAllowedOnRequestAndLogged(t *testing.T) {
 		{
 			name:  "by closing the goal directly",
 			event: "done",
-			close: func(t *testing.T, solo *tqtest.Actor, goal string) api.DoneResult {
+			close: func(t *testing.T, solo *bintest.Actor, goal string) api.DoneResult {
 				return s6Run[api.DoneResult](t, solo, "done", goal, "--outcome", outcome, "--evidence", evidence, "--self-check")
 			},
 		},
 	} {
 		t.Run(way.name, func(t *testing.T) {
-			tqtest.EachMode(t, func(t *testing.T, w *tqtest.World) {
+			bintest.EachMode(t, func(t *testing.T, w *bintest.World) {
 				ana := w.Actor("ana", api.KindPerson, "ana-term")
 				solo := w.Actor("claude-code", api.KindAgent, "sess-solo")
 
@@ -607,7 +607,7 @@ func TestS6SelfCheckIsAllowedOnRequestAndLogged(t *testing.T) {
 // cascade: true, not a bounce), so the goal gets its check again." Along the way: a
 // canceled child closes like a done one (DESIGN 3: `"closed" means done or canceled`).
 func TestS6AClosedGoalIsCheckedAgainWhenAChildComesBack(t *testing.T) {
-	tqtest.EachMode(t, func(t *testing.T, w *tqtest.World) {
+	bintest.EachMode(t, func(t *testing.T, w *bintest.World) {
 		ana := w.Actor("ana", api.KindPerson, "ana-term")
 		worker := w.Actor("codex", api.KindAgent, "sess-work")
 		checker := w.Actor("claude-code", api.KindAgent, "sess-check-1")
@@ -676,7 +676,7 @@ func TestS6AClosedGoalIsCheckedAgainWhenAChildComesBack(t *testing.T) {
 // the goal with event check_failed (data: the failure text or the new child)". The goal
 // then waits for the new child like for any other.
 func TestS6MissingWorkFailsTheCheck(t *testing.T) {
-	tqtest.EachMode(t, func(t *testing.T, w *tqtest.World) {
+	bintest.EachMode(t, func(t *testing.T, w *bintest.World) {
 		ana := w.Actor("ana", api.KindPerson, "ana-term")
 		worker := w.Actor("codex", api.KindAgent, "sess-work")
 		checker := w.Actor("claude-code", api.KindAgent, "sess-check-1")
@@ -718,7 +718,7 @@ func TestS6MissingWorkFailsTheCheck(t *testing.T) {
 		if !slices.Contains(s6IDs(done.NowReady), goal) {
 			t.Errorf("closing the new child reports %v as now ready, want the goal %s", s6IDs(done.NowReady), goal)
 		}
-		for _, session := range []*tqtest.Actor{worker, checker} {
+		for _, session := range []*bintest.Actor{worker, checker} {
 			if passed := s6Run[api.ClaimResult](t, session, "claim", "--next"); passed.Claimed {
 				t.Fatalf("claim --next handed %s to a session that worked on the goal or has just failed its check", passed.Brief.Task.ID)
 			}
@@ -743,7 +743,7 @@ func TestS6MissingWorkFailsTheCheck(t *testing.T) {
 // goal", not only on a direct child. A goal is ready only when every one of its children
 // is closed, and the child that is a goal closes only after its own check.
 func TestS6AGrandchildIsWorkOnTheGoalToo(t *testing.T) {
-	tqtest.EachMode(t, func(t *testing.T, w *tqtest.World) {
+	bintest.EachMode(t, func(t *testing.T, w *bintest.World) {
 		ana := w.Actor("ana", api.KindPerson, "ana-term")
 		worker := w.Actor("codex", api.KindAgent, "sess-work")
 		subPlanner := w.Actor("claude-code", api.KindAgent, "sess-subplan")
@@ -806,7 +806,7 @@ func TestS6AGrandchildIsWorkOnTheGoalToo(t *testing.T) {
 		s6Fails(t, deep.JSON(nil, "done", goal, "--outcome", "v2 API shipped", "--evidence", "I migrated the clients"), api.CodeRefused)
 		// So are the sessions that split the child and that checked it: each has a claim
 		// on a descendant of the goal.
-		for _, worked := range []*tqtest.Actor{worker, subPlanner, subChecker} {
+		for _, worked := range []*bintest.Actor{worker, subPlanner, subChecker} {
 			if p := s6Run[api.ClaimResult](t, worked, "claim", "--next"); p.Claimed {
 				t.Fatalf("claim --next handed %s to a session with a claim under the goal", p.Brief.Task.ID)
 			}
@@ -832,7 +832,7 @@ func TestS6AGrandchildIsWorkOnTheGoalToo(t *testing.T) {
 // reopens a child, the second dies in the middle of its check and its claim expires,
 // and the third finds work missing and files it.
 func TestS6EveryKindOfFailedRoundCounts(t *testing.T) {
-	tqtest.EachMode(t, func(t *testing.T, w *tqtest.World) {
+	bintest.EachMode(t, func(t *testing.T, w *bintest.World) {
 		ana := w.Actor("ana", api.KindPerson, "ana-term")
 		worker := w.Actor("codex", api.KindAgent, "sess-work")
 		idle := w.Actor("claude-code", api.KindAgent, "sess-idle")
@@ -844,7 +844,7 @@ func TestS6EveryKindOfFailedRoundCounts(t *testing.T) {
 		for i, kid := range kids {
 			s6Do(t, worker, kid, s6Outcomes[i], "checked by hand")
 		}
-		handOut := func(round int, checker *tqtest.Actor) api.ClaimResult {
+		handOut := func(round int, checker *bintest.Actor) api.ClaimResult {
 			t.Helper()
 			check := s6Run[api.ClaimResult](t, checker, "claim", "--next")
 			if !check.Claimed || check.Brief == nil || check.Brief.Task.ID != goal || check.Check != api.CheckIndependent {
@@ -915,7 +915,7 @@ func TestS6EveryKindOfFailedRoundCounts(t *testing.T) {
 		if got := s6Task(t, idle, goal); got.State != api.StateStuck {
 			t.Errorf("after three failed rounds and the missing work done the goal is %q, want stuck", got.State)
 		}
-		for _, session := range []*tqtest.Actor{idle, c2} {
+		for _, session := range []*bintest.Actor{idle, c2} {
 			if p := s6Run[api.ClaimResult](t, session, "claim", "--next"); p.Claimed {
 				t.Fatalf("claim --next handed out %s although the retry cap holds the goal", p.Brief.Task.ID)
 			}
@@ -938,7 +938,7 @@ var s6Outcomes = [3]string{
 }
 
 // s6Run runs a command with --json, expects it to succeed and returns its typed result.
-func s6Run[T any](t *testing.T, a *tqtest.Actor, args ...string) T {
+func s6Run[T any](t *testing.T, a *bintest.Actor, args ...string) T {
 	t.Helper()
 	var v T
 	a.JSON(&v, args...).OK()
@@ -951,7 +951,7 @@ func s6Run[T any](t *testing.T, a *tqtest.Actor, args ...string) T {
 // 4, rule 5: "Split: ... its claim is given back with event split. Not a bounce."), so
 // the goal starts every test unclaimed, with three ready children and no bounce.
 // It returns the goal and the children in the order they were filed.
-func s6Goal(t *testing.T, w *tqtest.World, person *tqtest.Actor) (goal string, kids []string) {
+func s6Goal(t *testing.T, w *bintest.World, person *bintest.Actor) (goal string, kids []string) {
 	t.Helper()
 	planner := w.Actor("claude-code", api.KindAgent, "sess-plan")
 
@@ -991,7 +991,7 @@ func s6Goal(t *testing.T, w *tqtest.World, person *tqtest.Actor) (goal string, k
 }
 
 // s6Do takes a task by name and finishes it.
-func s6Do(t *testing.T, a *tqtest.Actor, task, outcome, evidence string) api.DoneResult {
+func s6Do(t *testing.T, a *bintest.Actor, task, outcome, evidence string) api.DoneResult {
 	t.Helper()
 	s6Run[api.ClaimResult](t, a, "claim", task)
 	res := s6Run[api.DoneResult](t, a, "done", task, "--outcome", outcome, "--evidence", evidence)
@@ -1002,13 +1002,13 @@ func s6Do(t *testing.T, a *tqtest.Actor, task, outcome, evidence string) api.Don
 }
 
 // s6Ready returns the ready queue, all of it.
-func s6Ready(t *testing.T, a *tqtest.Actor) api.ReadyResult {
+func s6Ready(t *testing.T, a *bintest.Actor) api.ReadyResult {
 	t.Helper()
 	return s6Run[api.ReadyResult](t, a, "ready", "--limit", "100")
 }
 
 // s6Task returns one task as show sees it.
-func s6Task(t *testing.T, a *tqtest.Actor, task string) api.TaskDetail {
+func s6Task(t *testing.T, a *bintest.Actor, task string) api.TaskDetail {
 	t.Helper()
 	res := s6Run[api.ShowResult](t, a, "show", task)
 	if res.Brief == nil {
@@ -1019,7 +1019,7 @@ func s6Task(t *testing.T, a *tqtest.Actor, task string) api.TaskDetail {
 
 // s6Fails checks a --json run that has to fail: the error class, the exit code that
 // goes with it, and that the error says what to do next. It returns the error.
-func s6Fails(t *testing.T, r tqtest.Result, want api.Code) *api.Error {
+func s6Fails(t *testing.T, r bintest.Result, want api.Code) *api.Error {
 	t.Helper()
 	e := r.Err()
 	if e == nil {
@@ -1062,7 +1062,7 @@ func s6Line(text, prefix string) string {
 
 // s6Events returns the log entries of one task with the given op, oldest first, read
 // from the full dump (SPEC: "Every change is logged with actor, session and time").
-func s6Events(t *testing.T, a *tqtest.Actor, task, op string) []api.Event {
+func s6Events(t *testing.T, a *bintest.Actor, task, op string) []api.Event {
 	t.Helper()
 	dump := s6Run[api.ExportResult](t, a, "export")
 	var out []api.Event

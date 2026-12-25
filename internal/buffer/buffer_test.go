@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ostrenkiy/tq/internal/buffer"
-	"github.com/ostrenkiy/tq/internal/buffer/buffertest"
+	"github.com/ostrenkiy/bycatch/internal/buffer"
+	"github.com/ostrenkiy/bycatch/internal/buffer/buffertest"
 )
 
 // The suite itself, run against the buffer in memory: it shows that the contract can be

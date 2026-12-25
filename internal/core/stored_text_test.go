@@ -10,8 +10,8 @@ import (
 	"testing"
 	"unicode"
 
-	"github.com/ostrenkiy/tq/internal/api"
-	"github.com/ostrenkiy/tq/internal/store"
+	"github.com/ostrenkiy/bycatch/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/store"
 )
 
 // DESIGN section 5, "Text that is stored": every operation rejects control characters in

@@ -12,18 +12,18 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/ostrenkiy/tq/internal/api"
-	"github.com/ostrenkiy/tq/internal/brand"
-	"github.com/ostrenkiy/tq/internal/buffer"
-	"github.com/ostrenkiy/tq/internal/loop"
-	"github.com/ostrenkiy/tq/internal/project"
+	"github.com/ostrenkiy/bycatch/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/brand"
+	"github.com/ostrenkiy/bycatch/internal/buffer"
+	"github.com/ostrenkiy/bycatch/internal/loop"
+	"github.com/ostrenkiy/bycatch/internal/project"
 )
 
 // maxHold is the longest reservation. A holder that died blocks its item that long.
 const maxHold = time.Hour
 
 // Hub answers the operations from the inboxes of one data directory: for each project the
-// file that tq uses on that machine itself. It is safe for concurrent use.
+// file that Bycatch uses on that machine itself. It is safe for concurrent use.
 type Hub struct {
 	dataDir string
 

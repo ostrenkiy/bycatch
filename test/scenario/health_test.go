@@ -18,10 +18,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ostrenkiy/tq/internal/api"
-	"github.com/ostrenkiy/tq/internal/brand"
-	"github.com/ostrenkiy/tq/internal/health"
-	"github.com/ostrenkiy/tq/internal/tqtest"
+	"github.com/ostrenkiy/bycatch/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/bintest"
+	"github.com/ostrenkiy/bycatch/internal/brand"
+	"github.com/ostrenkiy/bycatch/internal/health"
 )
 
 // healthSnapshot is every entry under a directory with its kind, permissions, size,
@@ -121,7 +121,7 @@ func healthRepo(t *testing.T, dir string) {
 // file, no store, no init. The check runs, says what it found, and leaves every file as
 // it was, in both modes: it never goes to a server.
 func TestHealthReadsABacklogMDFolderAndChangesNothing(t *testing.T) {
-	tqtest.EachMode(t, func(t *testing.T, w *tqtest.World) {
+	bintest.EachMode(t, func(t *testing.T, w *bintest.World) {
 		a := w.Actor("claude-code", "agent", "sess-a")
 		repo := filepath.Join(t.TempDir(), "repo")
 		healthRepo(t, repo)
@@ -190,7 +190,7 @@ func TestHealthReadsABacklogMDFolderAndChangesNothing(t *testing.T) {
 // working tree, not the store, and not even the release of a claim that has run out,
 // which every other command begins with.
 func TestHealthReadsItsOwnStoreAndChangesNothing(t *testing.T) {
-	w := tqtest.NewWorld(t, tqtest.Local)
+	w := bintest.NewWorld(t, bintest.Local)
 	a := w.Actor("claude-code", "agent", "sess-a")
 	b := w.Actor("codex", "agent", "sess-b")
 
@@ -265,7 +265,7 @@ func TestHealthReadsItsOwnStoreAndChangesNothing(t *testing.T) {
 // A project file and no store yet: there is nothing to lint, and the check does not
 // create the store that any other command would.
 func TestHealthCreatesNoStore(t *testing.T) {
-	w := tqtest.NewWorld(t, tqtest.Local)
+	w := bintest.NewWorld(t, bintest.Local)
 	a := w.Actor("claude-code", "agent", "sess-a")
 	before := healthSnapshot(t, w.DataDir)
 	r := a.Run("health", "--json")
@@ -281,7 +281,7 @@ func TestHealthCreatesNoStore(t *testing.T) {
 
 // With a server set, the store is somewhere else: the check says so and reads nothing.
 func TestHealthDoesNotGoToAServer(t *testing.T) {
-	w := tqtest.NewWorld(t, tqtest.Served)
+	w := bintest.NewWorld(t, bintest.Served)
 	a := w.Actor("claude-code", "agent", "sess-a")
 	a.Run("add", "Rotate the signing key", "--done-when", "the old key is refused").OK()
 	r := a.Run("health", "--json")
@@ -294,7 +294,7 @@ func TestHealthDoesNotGoToAServer(t *testing.T) {
 // Two backlogs in one directory are the caller's to choose between; none is an error
 // that says what was looked for.
 func TestHealthWhichBacklog(t *testing.T) {
-	w := tqtest.NewWorld(t, tqtest.Local)
+	w := bintest.NewWorld(t, bintest.Local)
 	a := w.Actor("claude-code", "agent", "sess-a")
 	a.Run("add", "Rotate the signing key", "--done-when", "the old key is refused").OK()
 	healthRepo(t, a.Dir)
@@ -326,7 +326,7 @@ func TestHealthWhichBacklog(t *testing.T) {
 // Beads: no database, and no bd to run. The check reads the file, tells deleted issues
 // from missing ones, skips a line it cannot read, and leaves every file as it was.
 func TestHealthReadsABeadsFileAndChangesNothing(t *testing.T) {
-	w := tqtest.NewWorld(t, tqtest.Local)
+	w := bintest.NewWorld(t, bintest.Local)
 	a := w.Actor("claude-code", "agent", "sess-a")
 	repo := filepath.Join(t.TempDir(), "repo")
 	described := `"description":"Webhook deliveries are signed with a key that has not changed since the service started.","acceptance_criteria":"- [ ] deliveries signed with the old key are refused\n- [ ] the new key is in the vault"`

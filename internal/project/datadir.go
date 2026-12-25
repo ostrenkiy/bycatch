@@ -5,8 +5,8 @@ import (
 	"path/filepath"
 	"runtime"
 
-	"github.com/ostrenkiy/tq/internal/api"
-	"github.com/ostrenkiy/tq/internal/brand"
+	"github.com/ostrenkiy/bycatch/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/brand"
 )
 
 // DataDir returns the directory that holds the local stores, each in a directory of its
@@ -40,7 +40,8 @@ func StoreFile() string { return brand.Name + ".db" }
 // around it is made by whoever hands the core its data directory (the local client, the
 // server), private to the user.
 func StorePath(dataDir, name string) string {
-	return filepath.Join(StoreDir(dataDir, name), StoreFile())
+	dir := StoreDir(dataDir, name)
+	return brand.Settled(filepath.Join(dir, StoreFile()), filepath.Join(dir, brand.Former+".db"))
 }
 
 // DataDirOn is DataDir for a named operating system. Setup uses it to list the data
@@ -106,7 +107,7 @@ func defaultDataDir(goos string, env Env) (string, error) {
 	if goos != "darwin" && goos != "windows" {
 		// A relative XDG_DATA_HOME is invalid by the XDG specification and is ignored.
 		if xdg := env.Get("XDG_DATA_HOME"); filepath.IsAbs(xdg) {
-			return filepath.Join(xdg, brand.DataDirName()), nil
+			return inDataHome(xdg), nil
 		}
 	}
 	switch {
@@ -117,9 +118,17 @@ func defaultDataDir(goos string, env Env) (string, error) {
 			fmt.Sprintf("or set %s to the absolute path of the home directory", variable))
 	}
 	if goos == "darwin" {
-		return filepath.Join(home, "Library", "Application Support", brand.DataDirName()), nil
+		return inDataHome(filepath.Join(home, "Library", "Application Support")), nil
 	}
-	return filepath.Join(home, ".local", "share", brand.DataDirName()), nil
+	return inDataHome(filepath.Join(home, ".local", "share")), nil
+}
+
+// inDataHome is the data directory below the platform's directory for user data: the one
+// of the former name where only that is there, so that nobody meets an empty inbox after
+// the rename. It is not moved: a program of the former name may still run beside this one,
+// and would start an empty inbox in the old place.
+func inDataHome(home string) string {
+	return brand.Settled(filepath.Join(home, brand.DataDirName()), filepath.Join(home, brand.Former))
 }
 
 // noHome is the error for a home directory the data directory cannot be placed under.

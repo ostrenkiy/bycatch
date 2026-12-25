@@ -1,4 +1,4 @@
-package tqtest
+package bintest
 
 import (
 	"errors"
@@ -11,7 +11,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/ostrenkiy/tq/internal/brand"
+	"github.com/ostrenkiy/bycatch/internal/brand"
 )
 
 // EnvBinary names a prebuilt binary to test instead of building one: for running the
@@ -43,7 +43,7 @@ func Binary(t testing.TB) string {
 
 // Main runs a package's tests and then removes the binary built for them. Use it as
 //
-//	func TestMain(m *testing.M) { tqtest.Main(m) }
+//	func TestMain(m *testing.M) { bintest.Main(m) }
 //
 // in a package that uses the harness. Without it the binary is still removed, by the
 // next test process that builds one.

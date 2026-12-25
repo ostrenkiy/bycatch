@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ostrenkiy/tq/internal/api"
-	"github.com/ostrenkiy/tq/internal/tqtest"
+	"github.com/ostrenkiy/bycatch/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/bintest"
 )
 
 // Scenario 5 of docs/SPEC.md, "Priority and blocking":
@@ -27,7 +27,7 @@ import (
 // without rule 3 the blocker, the youngest task of the lowest priority, would be handed
 // out last of all.
 func TestS5LowPriorityBlockerOfUrgentWorkIsHandedOutFirst(t *testing.T) {
-	tqtest.EachMode(t, func(t *testing.T, w *tqtest.World) {
+	bintest.EachMode(t, func(t *testing.T, w *bintest.World) {
 		ana := w.Actor("ana", "person", "s5-ana")
 		one := w.Actor("claude-code", "agent", "s5-one")
 		two := w.Actor("codex", "agent", "s5-two")
@@ -203,7 +203,7 @@ func TestS5LowPriorityBlockerOfUrgentWorkIsHandedOutFirst(t *testing.T) {
 // too (DESIGN section 4: "A canceled blocker frees its dependents as a done one does"),
 // so one link of the chain is closed with done and the other with cancel.
 func TestS5UrgencyPassesDownAChainOfBlockers(t *testing.T) {
-	tqtest.EachMode(t, func(t *testing.T, w *tqtest.World) {
+	bintest.EachMode(t, func(t *testing.T, w *bintest.World) {
 		ana := w.Actor("ana", "person", "s5-ana")
 		agent := w.Actor("codex", "agent", "s5-chain")
 
@@ -290,7 +290,7 @@ func TestS5UrgencyPassesDownAChainOfBlockers(t *testing.T) {
 // raised alike are handed out oldest first whatever their own priorities. Every task of
 // effective priority 0 comes before the oldest task of priority 1.
 func TestS5EqualUrgencyIsHandedOutOldestFirst(t *testing.T) {
-	tqtest.EachMode(t, func(t *testing.T, w *tqtest.World) {
+	bintest.EachMode(t, func(t *testing.T, w *bintest.World) {
 		ana := w.Actor("ana", "person", "s5-ana")
 		agent := w.Actor("codex", "agent", "s5-order")
 
@@ -357,7 +357,7 @@ func TestS5EqualUrgencyIsHandedOutOldestFirst(t *testing.T) {
 // task, its blocker goes back to its own place in the queue; when the person undoes
 // that, the blocker is first again. Both by derivation, with no step on the blocker.
 func TestS5UrgencyLastsAsLongAsTheUrgentWork(t *testing.T) {
-	tqtest.EachMode(t, func(t *testing.T, w *tqtest.World) {
+	bintest.EachMode(t, func(t *testing.T, w *bintest.World) {
 		ana := w.Actor("ana", "person", "s5-ana")
 		agent := w.Actor("claude-code", "agent", "s5-after")
 
@@ -415,7 +415,7 @@ func TestS5UrgencyLastsAsLongAsTheUrgentWork(t *testing.T) {
 }
 
 // s5File files one task and returns its id.
-func s5File(t *testing.T, a *tqtest.Actor, title string, flags ...string) string {
+func s5File(t *testing.T, a *bintest.Actor, title string, flags ...string) string {
 	t.Helper()
 	var res api.AddResult
 	a.JSON(&res, append([]string{"add", title}, flags...)...).OK()
@@ -426,7 +426,7 @@ func s5File(t *testing.T, a *tqtest.Actor, title string, flags ...string) string
 }
 
 // s5Ready returns the ready queue as `ready --json` reports it.
-func s5Ready(t *testing.T, a *tqtest.Actor) api.ReadyResult {
+func s5Ready(t *testing.T, a *bintest.Actor) api.ReadyResult {
 	t.Helper()
 	var res api.ReadyResult
 	a.JSON(&res, "ready").OK()
@@ -434,7 +434,7 @@ func s5Ready(t *testing.T, a *tqtest.Actor) api.ReadyResult {
 }
 
 // s5Next runs claim --next for a session that expects to be handed a task.
-func s5Next(t *testing.T, a *tqtest.Actor) api.ClaimResult {
+func s5Next(t *testing.T, a *bintest.Actor) api.ClaimResult {
 	t.Helper()
 	var res api.ClaimResult
 	a.JSON(&res, "claim", "--next").OK()
@@ -476,7 +476,7 @@ func s5LineIDs(lines []string) []string {
 
 // s5Ops reads the operations logged on one task, oldest first, from the documented
 // events view.
-func s5Ops(t *testing.T, a *tqtest.Actor, task string) []string {
+func s5Ops(t *testing.T, a *bintest.Actor, task string) []string {
 	t.Helper()
 	_, n, err := api.ParseID(task, api.PrefixTask)
 	if err != nil {

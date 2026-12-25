@@ -6,7 +6,7 @@ import (
 	"errors"
 	"time"
 
-	"github.com/ostrenkiy/tq/internal/store"
+	"github.com/ostrenkiy/bycatch/internal/store"
 )
 
 // The copies of sorted items: the table `kept` (upgrade_2.sql).

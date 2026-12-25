@@ -6,15 +6,15 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ostrenkiy/tq/internal/brand"
+	"github.com/ostrenkiy/bycatch/internal/brand"
 )
 
 // Issue 82: before an agent makes an entry with its own tools, it has read what goes into one.
-// The tool is any tool: tq knows only the words in the rules file.
+// The tool is any tool: Bycatch knows only the words in the rules file.
 func TestTheAgentHearsFirstWhatAnEntryContains(t *testing.T) {
 	x := sortCLI(t)
 	text := "[kinds.task]\nhome = \"agent\"\nplace = \"Plankton, board Web, with the label night\"\nneeds = [\"done-when\"]\n"
-	if err := os.WriteFile(filepath.Join(x.Dir, ".tq.rules.toml"), []byte(text), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(x.Dir, ".bycatch.rules.toml"), []byte(text), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	sortOK(t, x, "add", "Fix the login", "--why", "It fails.", "--kind", "task")
@@ -49,13 +49,13 @@ func TestTheAgentHearsFirstWhatAnEntryContains(t *testing.T) {
 
 	sortOK(t, x, "add", "Tune the cache", "--why", "It is slow.", "--kind", "task")
 	out = sortOK(t, x, "sort", "B-2", "--placed", "https://plankton.test/2", "--owner", "ana", "--done-when", "p95 under 200 ms")
-	if want := "  if you made that entry, it has to say this itself, and tq does not add it:\n    owner: ana\n    done when: p95 under 200 ms\n"; !strings.Contains(out, want) {
+	if want := "  if you made that entry, it has to say this itself, and Bycatch does not add it:\n    owner: ana\n    done when: p95 under 200 ms\n"; !strings.Contains(out, want) {
 		t.Errorf("placed without the send lacks %q:\n%s", want, out)
 	}
 }
 
-// Where tq writes the entry, there is nothing to say about it.
-func TestTheListIsQuietWhereTqMakesTheEntry(t *testing.T) {
+// Where Bycatch writes the entry, there is nothing to say about it.
+func TestTheListIsQuietWhereItMakesTheEntry(t *testing.T) {
 	x := sortCLI(t)
 	sortOK(t, x, "add", "Fix the login", "--why", "It fails.", "--kind", "task")
 	if out := sortOK(t, x, "sort") + sortOK(t, x, "sort", "B-1"); strings.Contains(out, "yourself for") || strings.Contains(out, "before you make") {

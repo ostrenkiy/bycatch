@@ -12,12 +12,12 @@ import (
 	"testing"
 	"unicode"
 
-	"github.com/ostrenkiy/tq/internal/brand"
+	"github.com/ostrenkiy/bycatch/internal/brand"
 )
 
 // TestNameLivesInOnePlace enforces the spec's "keep it in one constant that is easy to
 // change": outside this package no Go string literal may spell the product name as a
-// word (in any case: "tq init", ".tq.toml" and "TQ_SESSION" all count). Build such
+// word (in any case: "bycatch init", ".bycatch.toml" and "BYCATCH_SESSION" all count). Build such
 // strings from brand.Name, brand.Cmd, brand.Env and brand.ProjectFile instead. Import
 // paths, test files and embedded template files are exempt.
 func TestNameLivesInOnePlace(t *testing.T) {
@@ -57,7 +57,7 @@ func TestNameLivesInOnePlace(t *testing.T) {
 			if err != nil {
 				return true
 			}
-			if hasNameAsWord(s, brand.Name) {
+			if hasNameAsWord(s, brand.Name) || hasNameAsWord(s, brand.Former) {
 				rel, _ := filepath.Rel(root, path)
 				t.Errorf("%s:%d: string literal %s spells the product name; build it from internal/brand",
 					rel, fset.Position(lit.Pos()).Line, lit.Value)

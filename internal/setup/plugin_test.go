@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ostrenkiy/tq/internal/brand"
+	"github.com/ostrenkiy/bycatch/internal/brand"
 )
 
 // DESIGN section 9: the same source also produces an installable Claude Code plugin tree
@@ -47,7 +47,7 @@ func TestCommittedPluginIsUpToDate(t *testing.T) {
 }
 
 // The tree is the one DESIGN names: .claude-plugin/plugin.json, hooks/hooks.json and
-// skills/tq/SKILL.md under plugin/, and .claude-plugin/marketplace.json at the root with
+// skills/bycatch/SKILL.md under plugin/, and .claude-plugin/marketplace.json at the root with
 // the plugin's source ./plugin.
 func TestPluginFiles(t *testing.T) {
 	files := map[string]string{}
@@ -61,7 +61,7 @@ func TestPluginFiles(t *testing.T) {
 		".claude-plugin/marketplace.json",
 		"plugin/.claude-plugin/plugin.json",
 		"plugin/hooks/hooks.json",
-		"plugin/skills/tq/SKILL.md",
+		"plugin/skills/bycatch/SKILL.md",
 	}
 	if !reflect.DeepEqual(paths, wantPaths) {
 		t.Fatalf("plugin files %v, want %v", paths, wantPaths)
@@ -139,7 +139,7 @@ func TestPluginFiles(t *testing.T) {
 	}
 
 	// The plugin carries the skill of the loop.
-	if files["plugin/skills/tq/SKILL.md"] != LoopSkillText() || LoopSkillText() == SkillText() {
+	if files["plugin/skills/bycatch/SKILL.md"] != LoopSkillText() || LoopSkillText() == SkillText() {
 		t.Error("the plugin's skill is not the skill of the loop")
 	}
 	for path, content := range files {

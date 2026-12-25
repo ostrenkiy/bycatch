@@ -3,8 +3,8 @@ package core
 import (
 	"sort"
 
-	"github.com/ostrenkiy/tq/internal/api"
-	"github.com/ostrenkiy/tq/internal/store"
+	"github.com/ostrenkiy/bycatch/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/store"
 )
 
 // export returns everything in the store: every task with its criteria, tags, links and

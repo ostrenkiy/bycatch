@@ -14,9 +14,9 @@ import (
 
 	"github.com/spf13/pflag"
 
-	"github.com/ostrenkiy/tq/internal/api"
-	"github.com/ostrenkiy/tq/internal/brand"
-	"github.com/ostrenkiy/tq/internal/project"
+	"github.com/ostrenkiy/bycatch/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/brand"
+	"github.com/ostrenkiy/bycatch/internal/project"
 )
 
 func init() {
@@ -133,15 +133,15 @@ func runDigest(c *Context) error {
 //
 //	NEEDS YOU 2  Q-7 "Keep v1 API?"  blocks 4 · on T-60
 //	             Q-12 problem "T-52 bounced 3 times"  blocks 1 · on T-52
-//	             answer with: tq answer Q-7 "..."
+//	             answer with: bycatch answer Q-7 "..."
 //	YOURS 1      T-90 "fix the footer overlap" has no done-when, 3 days
-//	             add it with: tq update T-90 --done-when "..."
+//	             add it with: bycatch update T-90 --done-when "..."
 //	DONE 6       T-38 CSV export works
 //	             T-35 Parser handles empty input   (+4 more)
 //	STUCK 1      T-52 released 3 times · "Bump parser dependency" · Q-12
 //	NEW 9        filed by agents, 2 urgent
 //	GROOMED      3 merged, 1 canceled
-//	tq digest · project myrepo-3fa9 · last 24h · 2026-01-05 14:10 UTC
+//	bycatch digest · project myrepo-3fa9 · last 24h · 2026-01-05 14:10 UTC
 //
 // What needs the reader comes first, and every section is always there, zeros
 // included: a digest in which nothing needs them says so in its first line. The last
@@ -340,7 +340,7 @@ func digestPush(ctx context.Context, target *url.URL, payload digestPayload) err
 	body, err := encodeJSON(payload, "")
 	if err != nil {
 		return api.Errorf(api.CodeInternal, "cannot encode the digest: %v", err).
-			Hint("this is a bug in %s: report it with the command that caused it", brand.Name)
+			Hint("this is a bug in %s: report it with the command that caused it", brand.Title)
 	}
 	host := digestHost(target)
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, target.String(), bytes.NewReader(body))

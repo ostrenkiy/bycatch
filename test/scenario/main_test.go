@@ -1,7 +1,7 @@
 // Package scenario holds the acceptance tests of docs/SPEC.md: the seven scenarios, the
 // concurrency proof and the command-line conventions. Every test drives the built binary
-// through internal/tqtest; a scenario is written once and run in local mode and through
-// the server (tqtest.EachMode).
+// through internal/bintest; a scenario is written once and run in local mode and through
+// the server (bintest.EachMode).
 //
 // One file per scenario (s1_handoff_test.go … s7_two_harnesses_test.go). Helpers that
 // serve one file carry that file's prefix (s1…, s2…), so files do not collide.
@@ -16,12 +16,12 @@ import (
 	"os"
 	"testing"
 
-	"github.com/ostrenkiy/tq/internal/tqtest"
+	"github.com/ostrenkiy/bycatch/internal/bintest"
 )
 
 func TestMain(m *testing.M) {
 	os.Exit(loopGhMain(func() int {
-		defer tqtest.Cleanup()
+		defer bintest.Cleanup()
 		return m.Run()
 	}))
 }

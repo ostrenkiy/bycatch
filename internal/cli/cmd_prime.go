@@ -5,9 +5,9 @@ import (
 
 	"github.com/spf13/pflag"
 
-	"github.com/ostrenkiy/tq/internal/api"
-	"github.com/ostrenkiy/tq/internal/brand"
-	"github.com/ostrenkiy/tq/internal/loop"
+	"github.com/ostrenkiy/bycatch/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/brand"
+	"github.com/ostrenkiy/bycatch/internal/loop"
 )
 
 func init() {
@@ -61,7 +61,7 @@ session. {cmd} sort lists them with their reasons.
   --from -         take the open tasks of any other tool from stdin: a line of
                    JSON for each with place, title and text, and where they
                    hold "next", "active" or "waits": true, and updated
-  --limit N        lines in each part of it, or ready tasks of {cmd}'s own
+  --limit N        lines in each part of it, or ready tasks of {name}'s own
                    tracker, whose state follows the brief (default 5)
   --max-tokens N   the budget for that state (default 600)
 

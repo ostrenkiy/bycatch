@@ -12,9 +12,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ostrenkiy/tq/internal/api"
-	"github.com/ostrenkiy/tq/internal/brand"
-	"github.com/ostrenkiy/tq/internal/clock"
+	"github.com/ostrenkiy/bycatch/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/brand"
+	"github.com/ostrenkiy/bycatch/internal/clock"
 )
 
 // The environment variables the tool reads. They are listed in one place so that the
@@ -46,11 +46,23 @@ type Env map[string]string
 
 // EnvFrom builds an Env from "KEY=value" entries as os.Environ returns them. When a key
 // repeats, the last entry wins, as it does for a process.
+//
+// A variable of the former name counts where the one that replaced it is not set at all. An
+// empty one is set: it switches the setting off, whatever the former one says.
 func EnvFrom(environ []string) Env {
 	e := make(Env, len(environ))
 	for _, kv := range environ {
 		if k, v, ok := strings.Cut(kv, "="); ok && k != "" {
 			e[k] = v
+		}
+	}
+	for k, v := range e {
+		suffix, ok := strings.CutPrefix(k, brand.FormerEnvPrefix())
+		if !ok || suffix == "" {
+			continue
+		}
+		if _, set := e[brand.Env(suffix)]; !set {
+			e[brand.Env(suffix)] = v
 		}
 	}
 	return e

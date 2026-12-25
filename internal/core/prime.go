@@ -1,7 +1,7 @@
 package core
 
 import (
-	"github.com/ostrenkiy/tq/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/api"
 )
 
 // The session briefing: what a session that has just started, with no memory, needs to

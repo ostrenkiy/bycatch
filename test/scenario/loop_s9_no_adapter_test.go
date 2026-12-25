@@ -6,19 +6,19 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ostrenkiy/tq/internal/brand"
-	"github.com/ostrenkiy/tq/internal/buffer"
-	"github.com/ostrenkiy/tq/internal/loop"
-	"github.com/ostrenkiy/tq/internal/tqtest"
+	"github.com/ostrenkiy/bycatch/internal/bintest"
+	"github.com/ostrenkiy/bycatch/internal/brand"
+	"github.com/ostrenkiy/bycatch/internal/buffer"
+	"github.com/ostrenkiy/bycatch/internal/loop"
 )
 
 // Scenario 9 of the loop, "Kind with no adapter yet":
 //
-//	The agent sorts a rule. tq writes nothing itself. The agent adds the rule to the
+//	The agent sorts a rule. bycatch writes nothing itself. The agent adds the rule to the
 //	instruction file and records the path, and the item leaves the buffer with that
 //	pointer.
 func TestLoopS9NoAdapter(t *testing.T) {
-	w := tqtest.NewWorld(t, tqtest.Local)
+	w := bintest.NewWorld(t, bintest.Local)
 	a := w.ClaudeCode("sess-a")
 	loopOn(t, a, "")
 	files := func() string {

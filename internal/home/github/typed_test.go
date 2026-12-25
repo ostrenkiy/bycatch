@@ -15,8 +15,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ostrenkiy/tq/internal/home"
-	"github.com/ostrenkiy/tq/internal/home/hometest"
+	"github.com/ostrenkiy/bycatch/internal/home"
+	"github.com/ostrenkiy/bycatch/internal/home/hometest"
 )
 
 // An issue with a type and a day (issue 29). It takes three calls of `gh`, and the

@@ -6,10 +6,10 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/ostrenkiy/tq/internal/api"
-	"github.com/ostrenkiy/tq/internal/brand"
-	"github.com/ostrenkiy/tq/internal/loop"
-	"github.com/ostrenkiy/tq/internal/project"
+	"github.com/ostrenkiy/bycatch/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/brand"
+	"github.com/ostrenkiy/bycatch/internal/loop"
+	"github.com/ostrenkiy/bycatch/internal/project"
 )
 
 // The leftovers block is what a repository on the loop adds to the briefing: the items
@@ -119,7 +119,7 @@ func leftHookText(s loop.State) string {
 // not be read: the repository is on the loop, and saying nothing would read as "no
 // leftovers".
 func leftUnavailable(err error) string {
-	return fmt.Sprintf("%s leftovers unavailable: %s\n", brand.Name, cut(readPlain(api.AsError(err).Message), hookReasonChars))
+	return fmt.Sprintf("%s leftovers unavailable: %s\n", brand.Title, cut(readPlain(api.AsError(err).Message), hookReasonChars))
 }
 
 // leftState reads the buffer of a repository on the loop. on is false, and nothing was

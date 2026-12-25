@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ostrenkiy/tq/internal/brand"
-	"github.com/ostrenkiy/tq/internal/tqtest"
+	"github.com/ostrenkiy/bycatch/internal/bintest"
+	"github.com/ostrenkiy/bycatch/internal/brand"
 )
 
 // Scenario 1 of the loop, "Normal session":
@@ -17,7 +17,7 @@ import (
 //	sends one to GitHub Issues with an owner and reason, and drops one. The buffer is
 //	empty and the next brief shows nothing unsorted.
 func TestLoopS1NormalSession(t *testing.T) {
-	w := tqtest.NewWorld(t, tqtest.Local)
+	w := bintest.NewWorld(t, bintest.Local)
 	a := w.ClaudeCode("sess-a")
 	loopOn(t, a, "")
 	gh := loopGhFor(t, a)
@@ -70,7 +70,7 @@ func TestLoopS1NormalSession(t *testing.T) {
 
 	// The buffer is empty. The session is not asked again, neither at the end of the
 	// turn that the question made it go on with nor at the end of the next one.
-	header := brand.Name + " leftovers · 0 unsorted · 0 waiting for a person\n"
+	header := brand.Title + " leftovers · 0 unsorted · 0 waiting for a person\n"
 	if out := a.Run("sort").OK().Stdout; out != header+"the buffer is empty\n" {
 		t.Errorf("the buffer after sorting all three:\n%s", out)
 	}

@@ -40,7 +40,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ostrenkiy/tq/internal/home"
+	"github.com/ostrenkiy/bycatch/internal/home"
 )
 
 // MaxFileBytes is the largest file an entry is added to. A file is read whole and

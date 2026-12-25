@@ -5,7 +5,7 @@ import (
 	"database/sql"
 	"time"
 
-	"github.com/ostrenkiy/tq/internal/store"
+	"github.com/ostrenkiy/bycatch/internal/store"
 )
 
 // Reservations: the columns held_by and held_until of an item (upgrade_3.sql). The clock of

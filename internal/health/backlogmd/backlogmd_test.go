@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ostrenkiy/tq/internal/health"
+	"github.com/ostrenkiy/bycatch/internal/health"
 )
 
 // tree writes files under a new directory; a name ending in "/" is a directory.

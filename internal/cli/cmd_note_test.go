@@ -3,7 +3,7 @@ package cli
 import (
 	"testing"
 
-	"github.com/ostrenkiy/tq/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/api"
 )
 
 // `note [T] TEXT [--progress | --handoff | --decision | --problem | --lesson

@@ -38,7 +38,7 @@ func TestCountGroomed(t *testing.T) {
 		"over for no reason":                  {held: []Groomed{b}, results: []Groomed{res(b, GroomOver, "", "")}, want: []string{"why"}},
 		"the lines moved":                     {held: []Groomed{at(a, "docs/t.md:30")}, results: []Groomed{stays}},
 		"the title changed":                   {held: []Groomed{{Place: a.Place, Title: "A2"}}, results: []Groomed{stays}, want: []string{"changed, or is gone", "A2\": it is missing"}},
-		"a place tq does not read":            {held: []Groomed{a}, results: []Groomed{stays, res(c, GroomStays, "", "")}, own: 1},
+		"a place bycatch does not read":       {held: []Groomed{a}, results: []Groomed{stays, res(c, GroomStays, "", "")}, own: 1},
 		"applied":                             {held: []Groomed{a}, results: []Groomed{stays, over}, applied: true},
 		"applied, and one to go is there":     {held: []Groomed{a, b}, results: []Groomed{stays, over}, applied: true, want: []string{"still on the list"}},
 		"applied, and one to stay is gone":    {held: []Groomed{b}, results: []Groomed{stays, res(b, GroomStays, "", "")}, applied: true, want: []string{"changed, or is gone"}},

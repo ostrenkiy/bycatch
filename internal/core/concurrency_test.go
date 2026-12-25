@@ -16,9 +16,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ostrenkiy/tq/internal/api"
-	"github.com/ostrenkiy/tq/internal/clock"
-	"github.com/ostrenkiy/tq/internal/store"
+	"github.com/ostrenkiy/bycatch/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/clock"
+	"github.com/ostrenkiy/bycatch/internal/store"
 )
 
 // SPEC, done when 3: "Twenty processes running claim --next at the same time never

@@ -10,9 +10,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ostrenkiy/tq/internal/api"
-	"github.com/ostrenkiy/tq/internal/brand"
-	"github.com/ostrenkiy/tq/internal/tqtest"
+	"github.com/ostrenkiy/bycatch/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/bintest"
+	"github.com/ostrenkiy/bycatch/internal/brand"
 )
 
 // A guessed command or flag is not answered with the closest spelling. By spelling,
@@ -22,7 +22,7 @@ import (
 // common guesses are answered with the name the thing has here; any other guess with the
 // help, and a nearest name only for a slip of the hand.
 func TestReviewGuessedNamesAreNotSentToUnrelatedWork(t *testing.T) {
-	w := tqtest.NewWorld(t, tqtest.Local)
+	w := bintest.NewWorld(t, bintest.Local)
 	a := w.Actor("claude-code", "agent", "sess-review")
 	a.Run("add", "Retry uploads on network errors", "--done-when", "an upload survives a dropped connection").OK()
 
@@ -74,11 +74,11 @@ func TestReviewGuessedNamesAreNotSentToUnrelatedWork(t *testing.T) {
 }
 
 // A hint that names a task names one of this backlog's tasks, or a blank that cannot be
-// mistaken for one. With nothing held, `note TEXT` hints `tq note T "..."`: an example id
+// mistaken for one. With nothing held, `note TEXT` hints `bycatch note T "..."`: an example id
 // such as T-41 would, in a backlog that has a T-41 and run as written, put the note on a
 // task nobody mentioned.
 func TestReviewHintNamesARealUnrelatedTask(t *testing.T) {
-	w := tqtest.NewWorld(t, tqtest.Local)
+	w := bintest.NewWorld(t, bintest.Local)
 	a := w.Actor("claude-code", "agent", "sess-review")
 	for i := 1; i <= 41; i++ {
 		a.Run("add", fmt.Sprintf("Filler job %d zeta%d", i, i), "--new", "--done-when", "done").OK()

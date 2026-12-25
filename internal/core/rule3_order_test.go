@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ostrenkiy/tq/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/api"
 )
 
 // Rule 3: claim --next orders by effective priority, then age, then id. A task inherits

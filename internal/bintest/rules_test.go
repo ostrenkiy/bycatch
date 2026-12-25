@@ -1,4 +1,4 @@
-package tqtest
+package bintest
 
 import (
 	"io/fs"
@@ -10,9 +10,9 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/ostrenkiy/tq/internal/api"
-	"github.com/ostrenkiy/tq/internal/brand"
-	"github.com/ostrenkiy/tq/internal/project"
+	"github.com/ostrenkiy/bycatch/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/brand"
+	"github.com/ostrenkiy/bycatch/internal/project"
 )
 
 // The tests in this file look at the built binary from outside, as a shell or a harness

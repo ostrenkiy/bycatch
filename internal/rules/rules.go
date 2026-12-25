@@ -28,11 +28,11 @@ import (
 
 	"github.com/BurntSushi/toml"
 
-	"github.com/ostrenkiy/tq/internal/api"
-	"github.com/ostrenkiy/tq/internal/brand"
-	"github.com/ostrenkiy/tq/internal/home"
-	"github.com/ostrenkiy/tq/internal/homes"
-	"github.com/ostrenkiy/tq/internal/project"
+	"github.com/ostrenkiy/bycatch/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/brand"
+	"github.com/ostrenkiy/bycatch/internal/home"
+	"github.com/ostrenkiy/bycatch/internal/homes"
+	"github.com/ostrenkiy/bycatch/internal/project"
 )
 
 // The ways of an item that are no matter of one home. Every other value of `home` is the key of
@@ -140,7 +140,7 @@ func Preset() string {
 			samples.WriteString("# " + strings.ReplaceAll(a.Sample, "\n", "\n# ") + "\n")
 		}
 	}
-	return strings.NewReplacer("{cmd}", brand.Name, "{homes}", docs.String(), "{samples}", samples.String()).Replace(preset)
+	return strings.NewReplacer("{cmd}", brand.Name, "{name}", brand.Title, "{homes}", docs.String(), "{samples}", samples.String()).Replace(preset)
 }
 
 // Kind is one kind of item.
@@ -157,7 +157,7 @@ type Kind struct {
 	AskFirst bool `json:"ask_first,omitempty"`
 }
 
-// Adapter returns the adapter of the kind's home, or nil when tq does not send there itself.
+// Adapter returns the adapter of the kind's home, or nil when Bycatch does not send there itself.
 func (k Kind) Adapter() *home.Adapter {
 	h, _ := homes.ByKey(k.Home)
 	return h.Adapter
@@ -208,7 +208,9 @@ type Rules struct {
 }
 
 // Path returns where the rules file of a repository root is.
-func Path(root string) string { return filepath.Join(root, brand.RulesFile()) }
+func Path(root string) string {
+	return brand.Settled(filepath.Join(root, brand.RulesFile()), filepath.Join(root, brand.FormerRulesFile()))
+}
 
 // Exists reports whether a repository root has a rules file: whether the repository is
 // on the loop. Whatever bears the name counts, a file that cannot be read included:

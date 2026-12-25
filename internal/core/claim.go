@@ -3,7 +3,7 @@ package core
 import (
 	"sort"
 
-	"github.com/ostrenkiy/tq/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/api"
 )
 
 // Reasons claim --next gives for passing a ready task over.

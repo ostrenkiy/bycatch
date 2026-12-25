@@ -7,19 +7,19 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ostrenkiy/tq/internal/api"
-	"github.com/ostrenkiy/tq/internal/brand"
-	"github.com/ostrenkiy/tq/internal/tqtest"
+	"github.com/ostrenkiy/bycatch/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/bintest"
+	"github.com/ostrenkiy/bycatch/internal/brand"
 )
 
 // Scenario 3 of docs/SPEC.md, grooming:
 //
-//	"Start from a seeded messy backlog. tq groom lists each finding with ids, a reason
-//	and a suggested command. A session fixes them with ordinary commands, and tq groom
+//	"Start from a seeded messy backlog. bycatch groom lists each finding with ids, a reason
+//	and a suggested command. A session fixes them with ordinary commands, and bycatch groom
 //	then reports nothing and exits 0. Merging or canceling a task that a person filed is
 //	refused without confirmation, and every merge can be undone."
 //
-//	$ tq groom
+//	$ bycatch groom
 //	duplicates?  T-41 ~ T-87
 //	no criteria  T-90
 //	stalled      T-52  released 3 times
@@ -39,10 +39,10 @@ import (
 func TestS3MessyBacklogIsGroomedUntilClean(t *testing.T) {
 	for _, choice := range []s3Choice{
 		{
-			// tq cancel B --dup-of A  ·  tq update T --parent none
+			// bycatch cancel B --dup-of A  ·  bycatch update T --parent none
 			name: "first suggestion",
 			pick: func(suggest []string) string { return suggest[0] },
-			did: func(t *testing.T, a *tqtest.Actor, m s3Mess) {
+			did: func(t *testing.T, a *bintest.Actor, m s3Mess) {
 				if second := s3Brief(t, a, m.second).Task; second.Status != api.StatusCanceled || second.DupOf != m.first {
 					t.Errorf("%s is %s, duplicate of %q; want it merged into %s", m.second, second.Status, second.DupOf, m.first)
 				}
@@ -52,10 +52,10 @@ func TestS3MessyBacklogIsGroomedUntilClean(t *testing.T) {
 			},
 		},
 		{
-			// tq update B --related A  ·  tq cancel T --reason "..."
+			// bycatch update B --related A  ·  bycatch cancel T --reason "..."
 			name: "last suggestion",
 			pick: func(suggest []string) string { return suggest[len(suggest)-1] },
-			did: func(t *testing.T, a *tqtest.Actor, m s3Mess) {
+			did: func(t *testing.T, a *bintest.Actor, m s3Mess) {
 				second := s3Brief(t, a, m.second)
 				if second.Task.Status != api.StatusOpen || len(second.Related) != 1 || second.Related[0].ID != m.first {
 					t.Errorf("%s is %s and related to %+v; want it open and related to %s", m.second, second.Task.Status, second.Related, m.first)
@@ -67,7 +67,7 @@ func TestS3MessyBacklogIsGroomedUntilClean(t *testing.T) {
 		},
 	} {
 		t.Run(choice.name, func(t *testing.T) {
-			tqtest.EachMode(t, func(t *testing.T, w *tqtest.World) { s3GroomUntilClean(t, w, choice) })
+			bintest.EachMode(t, func(t *testing.T, w *bintest.World) { s3GroomUntilClean(t, w, choice) })
 		})
 	}
 }
@@ -77,13 +77,13 @@ type s3Choice struct {
 	name string
 	pick func(suggest []string) string
 	// did checks what the picked commands did to the duplicate pair and to the orphan.
-	did func(t *testing.T, a *tqtest.Actor, m s3Mess)
+	did func(t *testing.T, a *bintest.Actor, m s3Mess)
 }
 
 // s3GroomUntilClean is the scenario: a backlog with one finding of each of the
 // transcript's five kinds, groomed by a session that made none of the mess, with a
 // person doing what only a person can do.
-func s3GroomUntilClean(t *testing.T, w *tqtest.World, choice s3Choice) {
+func s3GroomUntilClean(t *testing.T, w *bintest.World, choice s3Choice) {
 	m := s3SeedMess(t, w)
 	groomer := w.Actor("codex", "agent", "sess-groom")
 	ana := w.Actor("ana", "person", "ana-laptop")
@@ -97,7 +97,7 @@ func s3GroomUntilClean(t *testing.T, w *tqtest.World, choice s3Choice) {
 	// "old question Q-7   3 days": a day later it is.
 	w.Advance(25 * time.Hour)
 
-	// "tq groom lists each finding with ids, a reason and a suggested command." The
+	// "bycatch groom lists each finding with ids, a reason and a suggested command." The
 	// commands are the ones DESIGN section 5 gives for each kind.
 	g := s3Groom(t, groomer)
 	want := []struct {
@@ -252,7 +252,7 @@ func s3GroomUntilClean(t *testing.T, w *tqtest.World, choice s3Choice) {
 		ana.Run("answer", f.WaitingOn, answers[f.WaitingOn]).OK()
 	}
 
-	// "and tq groom then reports nothing and exits 0."
+	// "and bycatch groom then reports nothing and exits 0."
 	clean := groomer.Run("groom").OK()
 	if clean.Stdout != "" || clean.Stderr != "" {
 		t.Errorf("groom on a clean backlog should print nothing; stdout %q, stderr %q", clean.Stdout, clean.Stderr)
@@ -276,7 +276,7 @@ func s3GroomUntilClean(t *testing.T, w *tqtest.World, choice s3Choice) {
 // merges, and takes --for.
 func TestS3CancelingAPersonsTaskNeedsAPersonsWord(t *testing.T) {
 	const reason = "the footer was rebuilt in the new layout"
-	tqtest.EachMode(t, func(t *testing.T, w *tqtest.World) {
+	bintest.EachMode(t, func(t *testing.T, w *bintest.World) {
 		ana := w.Actor("ana", "person", "ana-laptop")
 		agent := w.Actor("claude-code", "agent", "sess-a")
 
@@ -302,7 +302,7 @@ func TestS3CancelingAPersonsTaskNeedsAPersonsWord(t *testing.T) {
 			}
 		}
 		// DESIGN rule 7: "The refusal's hints put the step that respects the guard first:
-		// … tq ask T-5 --approval "…"; then, in words, 'if a person told you to, add
+		// … bycatch ask T-5 --approval "…"; then, in words, 'if a person told you to, add
 		// --for NAME'."
 		ask := brand.Cmd("ask", footer, "--approval")
 		if s3Hint(e, ask) != 0 || s3Hint(e, "--for") < 1 {
@@ -378,7 +378,7 @@ func TestS3CancelingAPersonsTaskNeedsAPersonsWord(t *testing.T) {
 // name it goes through; the command it prints undoes it; and afterwards show says about
 // each task what it said before.
 func TestS3MergingAPersonsTaskNeedsAPersonsWordAndCanBeUndone(t *testing.T) {
-	tqtest.EachMode(t, func(t *testing.T, w *tqtest.World) {
+	bintest.EachMode(t, func(t *testing.T, w *bintest.World) {
 		ana := w.Actor("ana", "person", "ana-laptop")
 		author := w.Actor("claude-code", "agent", "sess-a")
 		groomer := w.Actor("codex", "agent", "sess-groom")
@@ -522,7 +522,7 @@ func TestS3MergingAPersonsTaskNeedsAPersonsWordAndCanBeUndone(t *testing.T) {
 // follow-up without asking anyone.
 func TestS3TaskFiledForAPersonIsGuardedLikeHerOwn(t *testing.T) {
 	const reason = "the pricing page is being replaced"
-	tqtest.EachMode(t, func(t *testing.T, w *tqtest.World) {
+	bintest.EachMode(t, func(t *testing.T, w *bintest.World) {
 		filer := w.Actor("claude-code", "agent", "sess-a")
 		other := w.Actor("codex", "agent", "sess-b")
 
@@ -535,7 +535,7 @@ func TestS3TaskFiledForAPersonIsGuardedLikeHerOwn(t *testing.T) {
 		own := s3File(t, filer, "Delete the unused checkout fixtures", "--done-when", "testdata/checkout is gone and the build passes")
 
 		// Hers is guarded against every agent, the one that filed it included.
-		for _, agent := range []*tqtest.Actor{other, filer} {
+		for _, agent := range []*bintest.Actor{other, filer} {
 			if e := s3Refused(t, agent, "cancel", hers, "--reason", reason); !strings.Contains(e.Message, "ana") {
 				t.Errorf("the refusal should name the person it was filed for: %q", e.Message)
 			}
@@ -561,7 +561,7 @@ func TestS3TaskFiledForAPersonIsGuardedLikeHerOwn(t *testing.T) {
 // test above.
 func TestS3WhichQuestionConfirmsACancelOrAMerge(t *testing.T) {
 	const reason = "the page it belongs to is being replaced"
-	tqtest.EachMode(t, func(t *testing.T, w *tqtest.World) {
+	bintest.EachMode(t, func(t *testing.T, w *bintest.World) {
 		ana := w.Actor("ana", "person", "ana-laptop")
 		agent := w.Actor("claude-code", "agent", "sess-a")
 		ask := func(args ...string) string {
@@ -638,7 +638,7 @@ func TestS3WhichQuestionConfirmsACancelOrAMerge(t *testing.T) {
 // unnoticed" otherwise. Giving such a task its done-when is an ordinary update, which
 // rule 7 does not guard (DESIGN, update: "Anyone may update; the event records who").
 func TestS3NoCriteriaListsWhatAPersonFiledFirst(t *testing.T) {
-	tqtest.EachMode(t, func(t *testing.T, w *tqtest.World) {
+	bintest.EachMode(t, func(t *testing.T, w *bintest.World) {
 		agent := w.Actor("claude-code", "agent", "sess-a")
 		ana := w.Actor("ana", "person", "ana-laptop")
 		early := s3File(t, agent, "Document the export flag")
@@ -679,7 +679,7 @@ func TestS3NoCriteriaListsWhatAPersonFiledFirst(t *testing.T) {
 // one of the two tasks, or on the orphan, does not hide the finding from the session
 // that grooms.
 func TestS3TasksAtWorkAreStillFindings(t *testing.T) {
-	tqtest.EachMode(t, func(t *testing.T, w *tqtest.World) {
+	bintest.EachMode(t, func(t *testing.T, w *bintest.World) {
 		a := w.Actor("claude-code", "agent", "sess-a")
 		b := w.Actor("codex", "agent", "sess-b")
 		c := w.Actor("claude-code", "agent", "sess-c")
@@ -735,7 +735,7 @@ type s3Mess struct {
 // ordinary commands, over a few hours. Nothing is written to the store behind the tool's
 // back. Each step is checked as far as it takes to know that the mess is the intended
 // one; what groom makes of it is the test's business.
-func s3SeedMess(t *testing.T, w *tqtest.World) s3Mess {
+func s3SeedMess(t *testing.T, w *bintest.World) s3Mess {
 	t.Helper()
 	a := w.Actor("claude-code", "agent", "sess-a")
 	b := w.Actor("codex", "agent", "sess-b")
@@ -805,7 +805,7 @@ func s3SeedMess(t *testing.T, w *tqtest.World) s3Mess {
 // ---------------------------------------------------------------------------------------
 
 // s3File files a task and returns its id. The add has to create it.
-func s3File(t *testing.T, a *tqtest.Actor, title string, flags ...string) string {
+func s3File(t *testing.T, a *bintest.Actor, title string, flags ...string) string {
 	t.Helper()
 	var res api.AddResult
 	r := a.JSON(&res, append([]string{"add", title}, flags...)...).OK()
@@ -816,7 +816,7 @@ func s3File(t *testing.T, a *tqtest.Actor, title string, flags ...string) string
 }
 
 // s3Groom returns the grooming findings.
-func s3Groom(t *testing.T, a *tqtest.Actor) api.GroomResult {
+func s3Groom(t *testing.T, a *bintest.Actor) api.GroomResult {
 	t.Helper()
 	var res api.GroomResult
 	a.JSON(&res, "groom").OK()
@@ -835,7 +835,7 @@ func s3Of(g api.GroomResult, kind string) []api.Finding {
 }
 
 // s3Prime returns the session briefing.
-func s3Prime(t *testing.T, a *tqtest.Actor) api.PrimeResult {
+func s3Prime(t *testing.T, a *bintest.Actor) api.PrimeResult {
 	t.Helper()
 	var res api.PrimeResult
 	a.JSON(&res, "prime").OK()
@@ -843,7 +843,7 @@ func s3Prime(t *testing.T, a *tqtest.Actor) api.PrimeResult {
 }
 
 // s3Brief returns what `show` says about a task, with every note.
-func s3Brief(t *testing.T, a *tqtest.Actor, id string) api.Brief {
+func s3Brief(t *testing.T, a *bintest.Actor, id string) api.Brief {
 	t.Helper()
 	var res api.ShowResult
 	r := a.JSON(&res, "show", id, "--notes", "all").OK()
@@ -858,7 +858,7 @@ func s3Brief(t *testing.T, a *tqtest.Actor, id string) api.Brief {
 // purpose. That trail is the time of the last change, the notes the tool wrote itself,
 // and the undo in the task's history. Everything else has to be as it was: the task's
 // fields, criteria, tags and links, its questions, and the notes people and agents wrote.
-func s3Shown(t *testing.T, a *tqtest.Actor, id string) string {
+func s3Shown(t *testing.T, a *bintest.Actor, id string) string {
 	t.Helper()
 	b := s3Brief(t, a, id)
 	b.Task.UpdatedAt = time.Time{}
@@ -884,7 +884,7 @@ func s3Shown(t *testing.T, a *tqtest.Actor, id string) string {
 }
 
 // s3Backlog reads the whole store through `export`.
-func s3Backlog(t *testing.T, a *tqtest.Actor) api.ExportResult {
+func s3Backlog(t *testing.T, a *bintest.Actor) api.ExportResult {
 	t.Helper()
 	var res api.ExportResult
 	a.JSON(&res, "export").OK()
@@ -929,7 +929,7 @@ func s3Names(ev *api.Event, person string) bool {
 
 // s3Refused runs a command that a guard has to refuse: exit code 5 and, with --json, an
 // error of class refused that says what to do next. It returns that error.
-func s3Refused(t *testing.T, a *tqtest.Actor, args ...string) *api.Error {
+func s3Refused(t *testing.T, a *bintest.Actor, args ...string) *api.Error {
 	t.Helper()
 	r := a.JSON(nil, args...).Exit(api.ExitRefused)
 	e := r.Err()

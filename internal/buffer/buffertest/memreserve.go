@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"github.com/ostrenkiy/tq/internal/buffer"
+	"github.com/ostrenkiy/bycatch/internal/buffer"
 )
 
 // hold is one reservation of a Memory.

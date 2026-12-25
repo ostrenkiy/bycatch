@@ -6,12 +6,12 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/ostrenkiy/tq/internal/api"
-	"github.com/ostrenkiy/tq/internal/brand"
-	"github.com/ostrenkiy/tq/internal/health"
-	"github.com/ostrenkiy/tq/internal/health/tqstore"
-	"github.com/ostrenkiy/tq/internal/home"
-	"github.com/ostrenkiy/tq/internal/rules"
+	"github.com/ostrenkiy/bycatch/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/brand"
+	"github.com/ostrenkiy/bycatch/internal/health"
+	"github.com/ostrenkiy/bycatch/internal/health/ownstore"
+	"github.com/ostrenkiy/bycatch/internal/home"
+	"github.com/ostrenkiy/bycatch/internal/rules"
 )
 
 // healthRead is a backlog with what the reader of the report has to know about the reading.
@@ -38,7 +38,7 @@ func healthLoad(c *Context, dir, store string) (*healthRead, error) {
 		return nil, err
 	}
 	// The tracker of a repository on the loop is not where its tasks are. An empty one scored 100.
-	if adapter.Name() == tqstore.Name() && store == "" && rules.Exists(at) {
+	if adapter.Name() == ownstore.Name() && store == "" && rules.Exists(at) {
 		return healthHomes(c, at)
 	}
 	if c.Bool("online") {
@@ -79,7 +79,7 @@ func healthHomes(c *Context, root string) (*healthRead, error) {
 		goes := loopGoes(k)
 		a := k.Adapter()
 		if a == nil {
-			e := api.Errorf(api.CodeConflict, "no score: %s cannot read where a %s goes (%s)", brand.Name, k.Name, goes)
+			e := api.Errorf(api.CodeConflict, "no score: %s cannot read where a %s goes (%s)", brand.Title, k.Name, goes)
 			if k.Home == rules.HomeUndecided {
 				return nil, e.Hint("%s says how to choose a place", brand.Cmd("init"))
 			}
@@ -95,7 +95,7 @@ func healthHomes(c *Context, root string) (*healthRead, error) {
 		}
 		t, ok := h.(home.Teller)
 		if !ok {
-			return nil, api.Errorf(api.CodeConflict, "no score: %s cannot read %s back", brand.Name, goes).Hint("%s", bring)
+			return nil, api.Errorf(api.CodeConflict, "no score: %s cannot read %s back", brand.Title, goes).Hint("%s", bring)
 		}
 		items, more, err := t.Tell(c.Context())
 		if err != nil {

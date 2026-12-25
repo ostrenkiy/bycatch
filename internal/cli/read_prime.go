@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/ostrenkiy/tq/internal/api"
-	"github.com/ostrenkiy/tq/internal/brand"
+	"github.com/ostrenkiy/bycatch/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/brand"
 )
 
 // The prime text (DESIGN section 9) is the block of backlog state a session starts
@@ -46,7 +46,7 @@ func primeFull(more string) primeView {
 // who is looking at it.
 func primeHeader(res api.PrimeResult) string {
 	return facts(
-		brand.Name+" backlog state",
+		brand.Title+" backlog state",
 		"project "+res.Project,
 		res.Now.UTC().Format("2006-01-02 15:04")+" UTC",
 		fmt.Sprintf("%s (%s)", res.Actor.Actor, res.Actor.Kind),

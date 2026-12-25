@@ -5,10 +5,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ostrenkiy/tq/internal/api"
-	"github.com/ostrenkiy/tq/internal/brand"
-	"github.com/ostrenkiy/tq/internal/rules"
-	"github.com/ostrenkiy/tq/internal/setup"
+	"github.com/ostrenkiy/bycatch/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/brand"
+	"github.com/ostrenkiy/bycatch/internal/rules"
+	"github.com/ostrenkiy/bycatch/internal/setup"
 )
 
 // Issue 43, step 1. On the loop the tracker is empty, and an empty answer read as "all is in

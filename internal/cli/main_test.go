@@ -17,10 +17,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ostrenkiy/tq/internal/api"
-	"github.com/ostrenkiy/tq/internal/brand"
-	"github.com/ostrenkiy/tq/internal/client"
-	"github.com/ostrenkiy/tq/internal/project"
+	"github.com/ostrenkiy/bycatch/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/brand"
+	"github.com/ostrenkiy/bycatch/internal/client"
+	"github.com/ostrenkiy/bycatch/internal/project"
 )
 
 // Main is the binary's whole behaviour: arguments, streams and environment in, an exit
@@ -273,7 +273,7 @@ func TestPanicIsReportedAsAnError(t *testing.T) {
 
 	x := newTestCLI(t)
 	r := x.run("boom")
-	if r.Code != api.ExitFailure || !strings.Contains(r.Stderr, "error: "+brand.Name+" failed unexpectedly: assignment to entry in nil map") || !strings.Contains(r.Stderr, "  try: ") {
+	if r.Code != api.ExitFailure || !strings.Contains(r.Stderr, "error: "+brand.Title+" failed unexpectedly: assignment to entry in nil map") || !strings.Contains(r.Stderr, "  try: ") {
 		t.Errorf("exit %d, stderr %q", r.Code, r.Stderr)
 	}
 	if strings.Contains(r.Stderr, "goroutine") {

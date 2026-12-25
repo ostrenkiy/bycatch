@@ -12,9 +12,9 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/ostrenkiy/tq/internal/api"
-	"github.com/ostrenkiy/tq/internal/project"
-	"github.com/ostrenkiy/tq/internal/tqtest"
+	"github.com/ostrenkiy/bycatch/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/bintest"
+	"github.com/ostrenkiy/bycatch/internal/project"
 )
 
 // The inbox on a server, through the built binary: "Done when" of the shared inbox
@@ -54,7 +54,7 @@ func (r *road) close() { r.srv.Close() }
 
 // machine is an actor on a machine of its own, on the loop, which reaches the server over a
 // road.
-func machine(t *testing.T, w *tqtest.World, r *road, name, session string) *tqtest.Actor {
+func machine(t *testing.T, w *bintest.World, r *road, name, session string) *bintest.Actor {
 	t.Helper()
 	a := w.ClaudeCode(session)
 	a.Env(project.EnvDataDir, filepath.Join(t.TempDir(), name))
@@ -65,7 +65,7 @@ func machine(t *testing.T, w *tqtest.World, r *road, name, session string) *tqte
 
 // "A note made in one place shows up in the brief on every computer", and it goes home once.
 func TestTwoMachinesShareAnInbox(t *testing.T) {
-	w := tqtest.NewSharedWorld(t)
+	w := bintest.NewSharedWorld(t)
 	r := newRoad(t, w.Server)
 	cloud, desk := machine(t, w, r, "cloud", "sess-c"), machine(t, w, r, "desk", "sess-d")
 
@@ -86,7 +86,7 @@ func TestTwoMachinesShareAnInbox(t *testing.T) {
 
 	var wg sync.WaitGroup
 	for range 3 {
-		for _, who := range []*tqtest.Actor{cloud, desk} {
+		for _, who := range []*bintest.Actor{cloud, desk} {
 			wg.Add(1)
 			go func() {
 				defer wg.Done()
@@ -102,7 +102,7 @@ func TestTwoMachinesShareAnInbox(t *testing.T) {
 	}
 	// Each machine lists the inbox, which looks for what was sent. The one that did not write
 	// the entry does not have the file, and that is no reason to bring the item back.
-	for _, who := range []*tqtest.Actor{cloud, desk, cloud} {
+	for _, who := range []*bintest.Actor{cloud, desk, cloud} {
 		if s := loopState(t, who); len(s.Unsorted)+len(s.Waiting) != 0 {
 			t.Errorf("the item came back: %+v", s)
 		}
@@ -111,7 +111,7 @@ func TestTwoMachinesShareAnInbox(t *testing.T) {
 
 // "A note made while the server is off arrives once, after the server is back."
 func TestANoteMadeOfflineArrivesOnce(t *testing.T) {
-	w := tqtest.NewSharedWorld(t)
+	w := bintest.NewSharedWorld(t)
 	r := newRoad(t, w.Server)
 	a, other := machine(t, w, r, "a", "sess-a"), machine(t, w, r, "b", "sess-b")
 
@@ -135,7 +135,7 @@ func TestANoteMadeOfflineArrivesOnce(t *testing.T) {
 	if ask := loopStop(t, a, "sess-a", false); !strings.Contains(ask, "Tune the cache") {
 		t.Errorf("the end of the next turn: %q", ask)
 	}
-	for _, who := range []*tqtest.Actor{a, other} {
+	for _, who := range []*bintest.Actor{a, other} {
 		if s := loopState(t, who); len(s.Unsorted) != 1 || s.Unsorted[0].Title != "Tune the cache" {
 			t.Errorf("the inbox when the server is back: %+v", s.Unsorted)
 		}
@@ -145,7 +145,7 @@ func TestANoteMadeOfflineArrivesOnce(t *testing.T) {
 // A server shares inboxes only when it was told to. The command says so, and the note does
 // not become a task of the tracker instead.
 func TestAServerThatDoesNotShareInboxes(t *testing.T) {
-	w := tqtest.NewWorld(t, tqtest.Served)
+	w := bintest.NewWorld(t, bintest.Served)
 	a := w.ClaudeCode("sess-a")
 	loopOn(t, a, "")
 	a.Env(project.EnvDataDir, filepath.Join(t.TempDir(), "a"))
@@ -158,7 +158,7 @@ func TestAServerThatDoesNotShareInboxes(t *testing.T) {
 // A thread of a Claude project starts above its repositories and has a new machine each time:
 // there is no record there of what is attached, and --below says that the folder is its own.
 func TestASessionAboveItsRepositoryUsesTheSharedInbox(t *testing.T) {
-	w := tqtest.NewSharedWorld(t)
+	w := bintest.NewSharedWorld(t)
 	r := newRoad(t, w.Server)
 	desk, cloud := machine(t, w, r, "desk", "sess-d"), machine(t, w, r, "cloud", "sess-c")
 	loopNote(t, desk, "Tune the cache")

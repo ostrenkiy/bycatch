@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ostrenkiy/tq/internal/brand"
+	"github.com/ostrenkiy/bycatch/internal/brand"
 )
 
 // A path says where a repository is and not which one it is. When an attached repository
@@ -36,7 +36,9 @@ func marksPath(dataDir, name string) string {
 }
 
 // markPath is the file that holds a repository's own mark.
-func markPath(root string) string { return filepath.Join(root, brand.Name+"-id") }
+func markPath(root string) string {
+	return brand.Settled(filepath.Join(root, brand.Name+"-id"), filepath.Join(root, brand.Former+"-id"))
+}
 
 // markBytes is how many random bytes an id is made of.
 const markBytes = 16

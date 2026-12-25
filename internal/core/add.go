@@ -5,9 +5,9 @@ import (
 	"fmt"
 	"strconv"
 
-	"github.com/ostrenkiy/tq/internal/api"
-	"github.com/ostrenkiy/tq/internal/rank"
-	"github.com/ostrenkiy/tq/internal/store"
+	"github.com/ostrenkiy/bycatch/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/rank"
+	"github.com/ostrenkiy/bycatch/internal/store"
 )
 
 // dupWindow is how long a closed task stays a duplicate candidate (rule 8): long enough

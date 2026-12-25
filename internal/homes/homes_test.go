@@ -14,7 +14,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ostrenkiy/tq/internal/home"
+	"github.com/ostrenkiy/bycatch/internal/home"
 )
 
 // Every entry says what the packages that read the list rely on.
@@ -33,7 +33,7 @@ func TestEveryEntryIsWhole(t *testing.T) {
 				t.Errorf("%s: an entry without an adapter says what an item becomes there, or where it goes", h.Name)
 			}
 			if h.Always {
-				t.Errorf("%s: only what tq does itself is there in every project", h.Name)
+				t.Errorf("%s: only what bycatch does itself is there in every project", h.Name)
 			}
 			continue
 		}

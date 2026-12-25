@@ -11,11 +11,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ostrenkiy/tq/internal/api"
-	"github.com/ostrenkiy/tq/internal/buffer"
-	"github.com/ostrenkiy/tq/internal/buffer/buffertest"
-	"github.com/ostrenkiy/tq/internal/client"
-	"github.com/ostrenkiy/tq/internal/inbox"
+	"github.com/ostrenkiy/bycatch/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/buffer"
+	"github.com/ostrenkiy/bycatch/internal/buffer/buffertest"
+	"github.com/ostrenkiy/bycatch/internal/client"
+	"github.com/ostrenkiy/bycatch/internal/inbox"
 )
 
 // startInbox serves the inboxes of a new data directory.
@@ -69,7 +69,7 @@ func TestInboxesOfTwoProjectsAreApart(t *testing.T) {
 	if items, err := two.List(ctx); err != nil || len(items) != 0 {
 		t.Errorf("the other project lists %v, %v", items, err)
 	}
-	// It is the file that tq on that machine would use itself.
+	// It is the file that Bycatch on that machine would use itself.
 	local := buffer.Open(filepath.Join(dataDir, "one", buffer.FileName))
 	defer local.Close()
 	if items, err := local.List(ctx); err != nil || len(items) != 1 {

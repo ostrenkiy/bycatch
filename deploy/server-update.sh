@@ -1,11 +1,11 @@
 #!/bin/sh
-# Keeps a tq inbox server up to date by itself (docs/shared-inbox.md). As root, on the server:
+# Keeps a Bycatch inbox server up to date by itself (docs/shared-inbox.md). As root, on the server:
 #
 #   sh server-update.sh --install [--report-to PROJECT]   switch it on: looks every hour
 #   sh server-update.sh --install --push                  the same, but a release says when
-#   systemctl start tq-update                             look for a new version now
-#   tq-update --again                                     try a version again that failed
-#   systemctl disable --now tq-update.timer tq-update.path    switch it off
+#   systemctl start bycatch-update                        look for a new version now
+#   bycatch-update --again                                try a version again that failed
+#   systemctl disable --now bycatch-update.timer bycatch-update.path   switch it off
 #
 # The server fetches; nobody gets access to it for this. A new version is checked against its
 # published checksum and tried on a copy of the inbox, with nobody connected, before it gets
@@ -16,29 +16,29 @@ set -u
 umask 077
 
 # These fit the server of the guide. A line in the file $conf changes one: name=value.
-service=tq                        # the systemd service
-user=tq                           # whom it runs as
-program=/usr/local/bin/tq
-data=/var/lib/tq                  # what serve got as --data
+service=bycatch                   # the systemd service
+user=bycatch                      # whom it runs as
+program=/usr/local/bin/bycatch
+data=/var/lib/bycatch             # what serve got as --data
 url=http://127.0.0.1:7878         # where it listens
-state=/var/lib/tq-update          # copies, and what this script remembers
+state=/var/lib/bycatch-update     # copies, and what this script remembers
 copies=3                          # so many are kept
 patience=30                       # seconds that the service has for its first answer
 settle=10                         # seconds that a new version has to stay up
 report_to=                        # a project whose inbox gets a note when an update fails
-self=/usr/local/sbin/tq-update
+self=/usr/local/sbin/bycatch-update
 units=/etc/systemd/system
-key_file=/etc/tq/update-key       # what a release needs to say that there is a new version
+key_file=/etc/bycatch/update-key  # what a release needs to say that there is a new version
 protocols='=https'
-published=https://raw.githubusercontent.com/ostrenkiy/homebrew-tap/main/Formula/tq.rb
+published=https://raw.githubusercontent.com/ostrenkiy/homebrew-tap/main/Formula/bycatch.rb
 
-conf=${TQ_UPDATE_CONF:-/etc/tq/update.conf}
+conf=${BYCATCH_UPDATE_CONF:-/etc/bycatch/update.conf}
 # shellcheck disable=SC1090
 [ ! -f "$conf" ] || . "$conf"
 
-dropin=$units/$service.service.d/tq-update.conf
+dropin=$units/$service.service.d/bycatch-update.conf
 
-say() { echo "tq-update: $*"; }
+say() { echo "bycatch-update: $*"; }
 fail() {
 	say "$*" >&2
 	exit 1
@@ -73,7 +73,7 @@ phase() {
 # ask OPERATION PROJECT ARGS: one request to the server on trial; true when it was answered.
 ask() {
 	curl -fsS --noproxy '*' --max-time 60 -o /dev/null -H "@$work/header" -H 'Content-Type: application/json' \
-		--data "{\"meta\":{\"actor\":\"tq-update\",\"kind\":\"agent\",\"session\":\"tq-update\"},\"args\":$3}" \
+		--data "{\"meta\":{\"actor\":\"bycatch-update\",\"kind\":\"agent\",\"session\":\"bycatch-update\"},\"args\":$3}" \
 		"$trial_url/v1/$2/$1" 2>>"$work/trial.err"
 }
 
@@ -102,12 +102,13 @@ can_use() {
 		unreadable=
 		note="{\"note\":{\"title\":\"A try\",\"at\":\"$(date -u +%Y-%m-%dT%H:%M:%SZ)\"}}"
 		# A project of its own as well, for a server that has none yet.
-		ask inbox_add tq-update-trial "$note" || unreadable='*'
+		ask inbox_add bycatch-update-trial "$note" || unreadable='*'
 		for name in $(projects "$work/data"); do
 			dir=$work/data/$name
 			[ ! -f "$dir/buffer.db" ] || { ask inbox_list "$name" '{}' && ask inbox_add "$name" "$note"; } ||
 				unreadable="$unreadable $name"
-			[ ! -f "$dir/tq.db" ] || ask ready "$name" '{}' || unreadable="$unreadable $name"
+			# The tasks of the tracker; the second is their name from when Bycatch was called tq.
+			[ ! -f "$dir/bycatch.db" ] && [ ! -f "$dir/tq.db" ] || ask ready "$name" '{}' || unreadable="$unreadable $name"
 		done
 	fi
 	kill "$trial" 2>/dev/null
@@ -141,10 +142,10 @@ report() {
 	say "$1. $2" >&2
 	[ -n "$report_to" ] && [ "$(cat "$state/reported" 2>/dev/null)" != "$1" ] || return 0
 	mkdir -p "$work/note/.git"
-	echo "project = \"$report_to\"" >"$work/note/.tq.toml"
-	printf '[kinds.task]\nis = "work someone should do"\nhome = "buffer"\n' >"$work/note/.tq.rules.toml"
+	echo "project = \"$report_to\"" >"$work/note/.bycatch.toml"
+	printf '[kinds.task]\nis = "work someone should do"\nhome = "buffer"\n' >"$work/note/.bycatch.rules.toml"
 	chmod -R a+rX "$work/note"
-	if (cd "$work/note" && as_user TQ_DATA_DIR="$data" "$program" add "$1" --why "$2" --kind task) >"$work/note.out" 2>&1; then
+	if (cd "$work/note" && as_user BYCATCH_DATA_DIR="$data" "$program" add "$1" --why "$2" --kind task) >"$work/note.out" 2>&1; then
 		echo "$1" >"$state/reported"
 	else
 		say "no note could be made in $report_to: $(head -n 3 "$work/note.out")" >&2
@@ -166,10 +167,10 @@ put_back() {
 # more. What stood in their place is set aside, because notes may have come in since the copy.
 go_back() {
 	failed=$(version_of "$copy/new")
-	old=$(version_of "$copy/tq")
+	old=$(version_of "$copy/bycatch")
 	aside=
 	systemctl stop "$service" 9>&- || fail "$service does not stop. Nothing was put back; the copy is in $copy"
-	put_program "$copy/tq" || fail "the old program cannot be put back. It is $copy/tq"
+	put_program "$copy/bycatch" || fail "the old program cannot be put back. It is $copy/bycatch"
 	can_use "$program"
 	for name in $(projects "$data"); do
 		case " $unreadable " in
@@ -196,16 +197,16 @@ go_back() {
 	[ -z "$aside" ] || why="$why Look for notes that came in after the copy: $old could not read what $failed had written, so the copy from before the update was put back. What was there is on the server in $copy-*.set-aside."
 	if stays_up; then
 		phase ''
-		report "The tq server took back the update to $failed" "$why"
+		report "The Bycatch server took back the update to $failed" "$why"
 	else
-		report "The tq server does not run after it took back the update to $failed" "$why"
+		report "The Bycatch server does not run after it took back the update to $failed" "$why"
 	fi
 }
 
 finish() {
 	phase ''
 	rm -f "$state/skip" "$state/reported"
-	say "updated from $(version_of "$copy/tq") to $(version_of "$program"); the copy from before is in $copy"
+	say "updated from $(version_of "$copy/bycatch") to $(version_of "$program"); the copy from before is in $copy"
 	# This script goes along with the program, or a mistake in it would stay for good.
 	if [ -f "$copy/server-update.sh" ] && [ -f "$self" ] && sh -n "$copy/server-update.sh"; then
 		cp "$copy/server-update.sh" "$self.new" && chmod 755 "$self.new" && mv "$self.new" "$self"
@@ -251,10 +252,10 @@ let_a_release_push() {
 	fi
 	chown "root:$(id -g "$user")" "$key_file" && chmod 640 "$key_file" || fail "$user cannot read $key_file"
 	mkdir -p "$(dirname "$dropin")"
-	# A variable and no flag: a tq that does not know it starts all the same.
-	printf '[Service]\nEnvironment=TQ_SERVE_UPDATE_KEY_FILE=%s\n' "$key_file" >"$dropin"
+	# A variable and no flag: a Bycatch that does not know it starts all the same.
+	printf '[Service]\nEnvironment=BYCATCH_SERVE_UPDATE_KEY_FILE=%s\n' "$key_file" >"$dropin"
 	chmod 755 "$(dirname "$dropin")" && chmod 644 "$dropin"
-	systemctl daemon-reload && systemctl restart "$service" && systemctl enable --now tq-update.path ||
+	systemctl daemon-reload && systemctl restart "$service" && systemctl enable --now bycatch-update.path ||
 		fail "the server could not be told about the key"
 	for _ in $(seq "$patience"); do
 		answers && break
@@ -262,7 +263,7 @@ let_a_release_push() {
 	done
 	echo "Authorization: Bearer $(cat "$key_file")" |
 		curl -fsS --noproxy '*' --max-time 10 -o /dev/null -H @- "$url/update" 2>/dev/null ||
-		fail "$(version_of "$program") does not take a push yet. Install a newer tq by hand once"
+		fail "$(version_of "$program") does not take a push yet. Install a newer bycatch by hand once"
 	say "on. A release says when, by POST /update with the key in $key_file. That key can do nothing else"
 }
 
@@ -271,7 +272,7 @@ install_it() {
 	while [ $# -gt 0 ]; do
 		case $1 in
 		--report-to) [ $# -gt 1 ] || fail "--report-to needs the name of a project"
-			echo "$2" | grep -Eqx '[a-z0-9][a-z0-9._-]{0,63}' || fail "$2 is no name of a project. It is in the project's .tq.toml"
+			echo "$2" | grep -Eqx '[a-z0-9][a-z0-9._-]{0,63}' || fail "$2 is no name of a project. It is in the project's .bycatch.toml"
 			report_to=$2
 			shift ;;
 		--push) push=yes ;;
@@ -290,9 +291,9 @@ install_it() {
 		mkdir -p "$(dirname "$conf")"
 		{ grep -v '^report_to=' "$conf" 2>/dev/null; echo "report_to=$report_to"; } >"$conf.new" && mv "$conf.new" "$conf"
 	fi
-	cat >"$units/tq-update.service" <<-UNIT
+	cat >"$units/bycatch-update.service" <<-UNIT
 		[Unit]
-		Description=Update the tq inbox server
+		Description=Update the bycatch inbox server
 		After=network-online.target $service.service
 		Wants=network-online.target
 
@@ -303,9 +304,9 @@ install_it() {
 		ProtectHome=yes
 		PrivateTmp=yes
 	UNIT
-	cat >"$units/tq-update.timer" <<-UNIT
+	cat >"$units/bycatch-update.timer" <<-UNIT
 		[Unit]
-		Description=Look for a new version of the tq inbox server
+		Description=Look for a new version of the bycatch inbox server
 
 		[Timer]
 		OnBootSec=2min
@@ -316,9 +317,9 @@ install_it() {
 		WantedBy=timers.target
 	UNIT
 	# The server only changes a file. It has no right to install anything, and this unit has.
-	cat >"$units/tq-update.path" <<-UNIT
+	cat >"$units/bycatch-update.path" <<-UNIT
 		[Unit]
-		Description=Update the tq inbox server when a release asks for it
+		Description=Update the bycatch inbox server when a release asks for it
 
 		[Path]
 		PathModified=$data/update-asked
@@ -326,19 +327,19 @@ install_it() {
 		[Install]
 		WantedBy=paths.target
 	UNIT
-	chmod 644 "$units/tq-update.service" "$units/tq-update.timer" "$units/tq-update.path"
-	systemctl daemon-reload && systemctl enable --now tq-update.timer && systemctl restart tq-update.timer ||
+	chmod 644 "$units/bycatch-update.service" "$units/bycatch-update.timer" "$units/bycatch-update.path"
+	systemctl daemon-reload && systemctl enable --now bycatch-update.timer && systemctl restart bycatch-update.timer ||
 		fail "the timer was not switched on"
 	if [ -n "$push" ]; then
 		let_a_release_push
 	else
-		systemctl disable --now tq-update.path 2>/dev/null
+		systemctl disable --now bycatch-update.path 2>/dev/null
 		rm -f "$dropin"
 		systemctl daemon-reload
 		say "on. It looks for a new version every hour"
 	fi
-	say "journalctl -u tq-update shows what it did"
-	[ -n "$report_to" ] || say "a failed update shows only there. To get a note in an inbox: tq-update --install --report-to PROJECT"
+	say "journalctl -u bycatch-update shows what it did"
+	[ -n "$report_to" ] || say "a failed update shows only there. To get a note in an inbox: bycatch-update --install --report-to PROJECT"
 	exit 0
 }
 
@@ -388,37 +389,37 @@ new=v$1 from=$2 sum=$3
 
 [ "$new" != "$have" ] || { say "$have is the newest"; exit 0; }
 if ! echo "$have" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+'; then
-	report "The tq server cannot update itself" "It runs \"$have\", which is no published version, so nothing says whether $new is newer. Install a published one by hand once."
+	report "The Bycatch server cannot update itself" "It runs \"$have\", which is no published version, so nothing says whether $new is newer. Install a published one by hand once."
 	exit 1
 fi
 [ "$(printf '%s\n' "$new" "$have" | sort -V | tail -n 1)" = "$new" ] || { say "$have is newer than the published $new"; exit 0; }
-[ "$(cat "$state/skip" 2>/dev/null)" != "$new" ] || { say "$new failed here before. Try it again with: tq-update --again"; exit 0; }
+[ "$(cat "$state/skip" 2>/dev/null)" != "$new" ] || { say "$new failed here before. Try it again with: bycatch-update --again"; exit 0; }
 systemctl is-active --quiet "$service" || fail "$service does not run, so an update could not be judged. Start it first"
 
-curl -fsSL --proto "$protocols" --retry 3 --max-time 600 -o "$work/tq.tar.gz" "$from" ||
+curl -fsSL --proto "$protocols" --retry 3 --max-time 600 -o "$work/bycatch.tar.gz" "$from" ||
 	fail "$new could not be downloaded. It is tried again"
-if ! echo "$sum  $work/tq.tar.gz" | sha256sum -c --status; then
-	report "The tq server refused the download of $new" "It does not have the published checksum, so nothing of it was used. It is tried again every hour."
+if ! echo "$sum  $work/bycatch.tar.gz" | sha256sum -c --status; then
+	report "The Bycatch server refused the download of $new" "It does not have the published checksum, so nothing of it was used. It is tried again every hour."
 	exit 1
 fi
 
 # Room for the copy, the throwaway copy that is tried on, and the programs.
 need=$(($(du -sk "$data" | cut -f1) * 2 + 100000))
 [ "$(df -Pk "$state" | awk 'NR == 2 { print $4 }')" -gt "$need" ] || {
-	report "The tq server has no room to update itself" "$new needs $((need / 1000)) MB free on the disk with $state."
+	report "The Bycatch server has no room to update itself" "$new needs $((need / 1000)) MB free on the disk with $state."
 	exit 1
 }
 
 copy="$state/copies/$(date -u +%Y%m%dT%H%M%SZ)-$have"
 phase copying
 mkdir "$copy" || exit 1
-top="tq-$new-linux-$arch"
-tar -xzf "$work/tq.tar.gz" -C "$work" --no-same-owner "$top/tq" || fail "$new has no program in it"
-tar -xzf "$work/tq.tar.gz" -C "$work" --no-same-owner "$top/server-update.sh" 2>/dev/null &&
+top="bycatch-$new-linux-$arch"
+tar -xzf "$work/bycatch.tar.gz" -C "$work" --no-same-owner "$top/bycatch" || fail "$new has no program in it"
+tar -xzf "$work/bycatch.tar.gz" -C "$work" --no-same-owner "$top/server-update.sh" 2>/dev/null &&
 	cp "$work/$top/server-update.sh" "$copy/server-update.sh"
-mv "$work/$top/tq" "$copy/new" && cp "$program" "$copy/tq" || fail "the copy could not be made"
+mv "$work/$top/bycatch" "$copy/new" && cp "$program" "$copy/bycatch" || fail "the copy could not be made"
 # The user has to start both, and not to look around.
-chmod 711 "$state/copies" "$copy" && chmod 755 "$copy/new" "$copy/tq"
+chmod 711 "$state/copies" "$copy" && chmod 755 "$copy/new" "$copy/bycatch"
 
 # From here on nobody can change the inbox: a note that is made now waits on its computer.
 say "updating from $have to $new"
@@ -430,7 +431,7 @@ if [ "$(version_of "$copy/new")" != "$new" ] || ! can_use "$copy/new"; then
 	echo "$new" >"$state/skip"
 	rm -rf "$copy"
 	phase ''
-	report "The tq server did not take the update to $new" "It failed on a copy of the inbox${unreadable:+ (projects: $unreadable)}, so $have went on and nothing was changed. $new is skipped; the next version is tried by itself. It said: ${said:-nothing}"
+	report "The Bycatch server did not take the update to $new" "It failed on a copy of the inbox${unreadable:+ (projects: $unreadable)}, so $have went on and nothing was changed. $new is skipped; the next version is tried by itself. It said: ${said:-nothing}"
 	exit 1
 fi
 phase switching

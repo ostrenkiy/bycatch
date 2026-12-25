@@ -9,11 +9,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ostrenkiy/tq/internal/api"
-	"github.com/ostrenkiy/tq/internal/brand"
-	"github.com/ostrenkiy/tq/internal/project"
-	"github.com/ostrenkiy/tq/internal/rules"
-	"github.com/ostrenkiy/tq/internal/setup"
+	"github.com/ostrenkiy/bycatch/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/brand"
+	"github.com/ostrenkiy/bycatch/internal/project"
+	"github.com/ostrenkiy/bycatch/internal/rules"
+	"github.com/ostrenkiy/bycatch/internal/setup"
 )
 
 // readFixInitRepo makes the test's working directory the top of a fresh git repository
@@ -773,16 +773,16 @@ func TestInitText(t *testing.T) {
 		Project: "myrepo-3fa9",
 		Root:    "/home/ana/dev/myrepo",
 		Actions: []api.InitAction{
-			{Path: ".tq.toml", Action: "created"},
+			{Path: ".bycatch.toml", Action: "created"},
 			{Path: ".claude/settings.json", Action: "updated"},
 			{Path: ".codex/hooks.json", Action: "skipped", Note: ".codex/config.toml already defines hooks. Add this to .codex/config.toml instead:\n[[hooks.SessionStart]]\n\n  [[hooks.SessionStart.hooks]]\n  type = \"command\""},
 			{Path: "AGENTS.md", Action: "unchanged", Note: "Codex reads AGENTS.override.md instead"},
-			{Path: "/home/ana/.local/share/tq/myrepo-3fa9.db", Action: "created", Note: "the store of backlog myrepo-3fa9, new and empty"},
+			{Path: "/home/ana/.local/share/bycatch/myrepo-3fa9.db", Action: "created", Note: "the store of backlog myrepo-3fa9, new and empty"},
 		},
 		Next: []string{"Commit the files above.", "Claude Code: start it in this directory and accept the prompt to trust the folder."},
 	}
 	want := `project myrepo-3fa9, root /home/ana/dev/myrepo
-created    .tq.toml
+created    .bycatch.toml
 updated    .claude/settings.json
 skipped    .codex/hooks.json
            .codex/config.toml already defines hooks. Add this to .codex/config.toml instead:
@@ -792,7 +792,7 @@ skipped    .codex/hooks.json
              type = "command"
 unchanged  AGENTS.md
            Codex reads AGENTS.override.md instead
-created    /home/ana/.local/share/tq/myrepo-3fa9.db
+created    /home/ana/.local/share/bycatch/myrepo-3fa9.db
            the store of backlog myrepo-3fa9, new and empty
 left for a person:
   - Commit the files above.
@@ -803,8 +803,8 @@ left for a person:
 	}
 
 	// A removal that found no project file has no project to name and nothing to add.
-	bare := api.InitResult{Root: "/home/ana/dev/myrepo", Actions: []api.InitAction{{Path: ".tq.toml", Action: "unchanged"}}}
-	if got, want := initText(bare), "root /home/ana/dev/myrepo\nunchanged  .tq.toml\n"; got != want {
+	bare := api.InitResult{Root: "/home/ana/dev/myrepo", Actions: []api.InitAction{{Path: ".bycatch.toml", Action: "unchanged"}}}
+	if got, want := initText(bare), "root /home/ana/dev/myrepo\nunchanged  .bycatch.toml\n"; got != want {
 		t.Errorf("text:\n%s\nwant:\n%s", got, want)
 	}
 }

@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ostrenkiy/tq/internal/api"
-	"github.com/ostrenkiy/tq/internal/brand"
+	"github.com/ostrenkiy/bycatch/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/brand"
 )
 
 // DESIGN section 9, "What is pre-allowed, and what is not". The allow entries are as
@@ -38,7 +38,7 @@ func TestClaudeAllowEntriesWrittenAndRemoved(t *testing.T) {
 	if got, want := strs(t, doc, "permissions", "allow"), append(append([]string{}, foreignRules...), allowRulesWant...); !reflect.DeepEqual(got, want) {
 		t.Errorf("permissions.allow:\n  %s\nwant:\n  %s", strings.Join(got, "\n  "), strings.Join(want, "\n  "))
 	}
-	wantDirs := append(append([]string{}, foreignDirs...), "~/Library/Application Support/tq/repo-3fa9", "~/.local/share/tq/repo-3fa9")
+	wantDirs := append(append([]string{}, foreignDirs...), "~/Library/Application Support/bycatch/repo-3fa9", "~/.local/share/bycatch/repo-3fa9")
 	if got := strs(t, doc, "sandbox", "filesystem", "allowWrite"); !reflect.DeepEqual(got, wantDirs) {
 		t.Errorf("sandbox.filesystem.allowWrite:\n  %s\nwant:\n  %s", strings.Join(got, "\n  "), strings.Join(wantDirs, "\n  "))
 	}
@@ -50,7 +50,7 @@ func TestClaudeAllowEntriesWrittenAndRemoved(t *testing.T) {
 				t.Errorf("init wrote the rule %q", rule)
 			}
 		}
-		if rule == "Bash(tq *)" {
+		if rule == "Bash(bycatch *)" {
 			t.Error("init wrote a rule for every command")
 		}
 	}
@@ -67,9 +67,9 @@ func TestClaudeAllowEntriesWrittenAndRemoved(t *testing.T) {
 func TestRemoveTakesExactlyOurRules(t *testing.T) {
 	var all []string
 	keep := []string{
-		"Bash(tq *)", "Bash(tq:*)", "Bash(tq)", "Bash(tq init *)", "Bash(tq serve *)", "Bash(tq digest *)", "Bash(tq export *)",
-		"Bash(tq hook *)", "Bash(tq version *)", "Bash(tq prime)", "Bash(tq prime:*)", "Bash(tq prime*)", "Bash( tq prime *)",
-		"Bash(tq prime --json *)", "Bash(sudo tq prime *)", "Bash(TQ prime *)", "Read(tq prime *)", "Bash(git status)",
+		"Bash(bycatch *)", "Bash(bycatch:*)", "Bash(bycatch)", "Bash(bycatch init *)", "Bash(bycatch serve *)", "Bash(bycatch digest *)", "Bash(bycatch export *)",
+		"Bash(bycatch hook *)", "Bash(bycatch version *)", "Bash(bycatch prime)", "Bash(bycatch prime:*)", "Bash(bycatch prime*)", "Bash( bycatch prime *)",
+		"Bash(bycatch prime --json *)", "Bash(sudo bycatch prime *)", "Bash(BYCATCH prime *)", "Read(bycatch prime *)", "Bash(git status)",
 	}
 	// Ours and theirs interleaved, ours in another order than init writes them.
 	for i := range allowRulesWant {
@@ -120,7 +120,7 @@ func TestSandboxPathsNameThisProjectOnly(t *testing.T) {
 	}{
 		{name: "a derived name", project: "repo-3fa9"},
 		{name: "a given name", opts: Options{Project: "team.backlog_2"}, project: "team.backlog_2"},
-		{name: "the name the project file has", files: map[string]string{".tq.toml": "project = \"shared-backlog\"\n"}, project: "shared-backlog"},
+		{name: "the name the project file has", files: map[string]string{".bycatch.toml": "project = \"shared-backlog\"\n"}, project: "shared-backlog"},
 		{name: "wherever the data directory is", opts: Options{DataDir: "DATA"}, project: "repo-3fa9"},
 	}
 	for _, tt := range tests {
@@ -136,12 +136,12 @@ func TestSandboxPathsNameThisProjectOnly(t *testing.T) {
 				t.Fatalf("project %q, want %q", res.Project, tt.project)
 			}
 			got := strs(t, decode(t, readFile(t, dir, ".claude/settings.json")), "sandbox", "filesystem", "allowWrite")
-			want := []string{"~/Library/Application Support/tq/" + tt.project, "~/.local/share/tq/" + tt.project}
+			want := []string{"~/Library/Application Support/bycatch/" + tt.project, "~/.local/share/bycatch/" + tt.project}
 			if !reflect.DeepEqual(got, want) {
 				t.Errorf("sandbox.filesystem.allowWrite %q, want %q", got, want)
 			}
 			for _, dir := range got {
-				if dir == "~/Library/Application Support/tq" || dir == "~/.local/share/tq" || strings.HasSuffix(dir, "/") {
+				if dir == "~/Library/Application Support/bycatch" || dir == "~/.local/share/bycatch" || strings.HasSuffix(dir, "/") {
 					t.Errorf("%q is a data directory as a whole", dir)
 				}
 				if !isStoreDir(dir) {
@@ -158,26 +158,26 @@ func TestSandboxPathsNameThisProjectOnly(t *testing.T) {
 func TestRemoveTakesStoreDirsOfAnyProject(t *testing.T) {
 	keep := []string{
 		"/tmp/build",
-		"~/Library/Application Support/tq",
-		"~/.local/share/tq",
-		"~/.local/share/tq/",
-		"~/.local/share/tq/repo-3fa9/",
-		"~/.local/share/tq/repo-3fa9/tq.db",
-		"~/.local/share/tq/a/b",
-		"~/.local/share/tq/../repo-3fa9",
-		"~/.local/share/tq/Repo",
-		"~/.local/share/tqx/repo-3fa9",
+		"~/Library/Application Support/bycatch",
+		"~/.local/share/bycatch",
+		"~/.local/share/bycatch/",
+		"~/.local/share/bycatch/repo-3fa9/",
+		"~/.local/share/bycatch/repo-3fa9/bycatch.db",
+		"~/.local/share/bycatch/a/b",
+		"~/.local/share/bycatch/../repo-3fa9",
+		"~/.local/share/bycatch/Repo",
+		"~/.local/share/bycatchx/repo-3fa9",
 		"~/.local/share/repo-3fa9",
-		"~/.config/tq/repo-3fa9",
-		"/Users/dev/Library/Application Support/tq/repo-3fa9",
-		"~/Library/Application Support/tq/" + strings.Repeat("a", 65),
+		"~/.config/bycatch/repo-3fa9",
+		"/Users/dev/Library/Application Support/bycatch/repo-3fa9",
+		"~/Library/Application Support/bycatch/" + strings.Repeat("a", 65),
 	}
 	ours := []string{
-		"~/Library/Application Support/tq/repo-3fa9",
-		"~/.local/share/tq/repo-3fa9",
-		"~/.local/share/tq/renamed-since",
-		"~/Library/Application Support/tq/0",
-		"~/.local/share/tq/" + strings.Repeat("a", 64),
+		"~/Library/Application Support/bycatch/repo-3fa9",
+		"~/.local/share/bycatch/repo-3fa9",
+		"~/.local/share/bycatch/renamed-since",
+		"~/Library/Application Support/bycatch/0",
+		"~/.local/share/bycatch/" + strings.Repeat("a", 64),
 	}
 	var all []string
 	for i, k := range keep {
@@ -217,20 +217,20 @@ func TestRemoveTakesStoreDirsOfAnyProject(t *testing.T) {
 // --no-allow leaves out, and --remove deletes it and no other rule file.
 func TestCodexRuleFileWrittenAndRemoved(t *testing.T) {
 	foreign := map[string]string{
-		".codex/rules/default.rules":  "prefix_rule(pattern=[\"gh\"], decision=\"allow\")\n",
-		".codex/rules/tq-extra.rules": "prefix_rule(pattern=[\"tq\", \"export\"], decision=\"prompt\")\n",
-		".codex/rules/tqx.rules":      "prefix_rule(pattern=[\"tqx\"], decision=\"allow\")\n",
+		".codex/rules/default.rules":       "prefix_rule(pattern=[\"gh\"], decision=\"allow\")\n",
+		".codex/rules/bycatch-extra.rules": "prefix_rule(pattern=[\"bycatch\", \"export\"], decision=\"prompt\")\n",
+		".codex/rules/bycatchx.rules":      "prefix_rule(pattern=[\"bycatchx\"], decision=\"allow\")\n",
 	}
 	dir := repo(t, foreign)
 	before := tree(t, dir)
 
 	res := install(t, Options{Root: dir, Harnesses: []Harness{Codex}})
-	if got := actions(res)[".codex/rules/tq.rules"]; got != ActionCreated {
+	if got := actions(res)[".codex/rules/bycatch.rules"]; got != ActionCreated {
 		t.Errorf("rule file reported as %q, want created", got)
 	}
 	// Beside its comments the file holds the rules and the line that keeps them to the
 	// command called by its name.
-	if code := ruleCode(readFile(t, dir, ".codex/rules/tq.rules")); code != codexRulesWant+codexGuardWant {
+	if code := ruleCode(readFile(t, dir, ".codex/rules/bycatch.rules")); code != codexRulesWant+codexGuardWant {
 		t.Errorf("the file holds:\n%s\nwant:\n%s", code, codexRulesWant+codexGuardWant)
 	}
 	for name, content := range foreign {
@@ -244,17 +244,17 @@ func TestCodexRuleFileWrittenAndRemoved(t *testing.T) {
 	}
 
 	res = remove(t, Options{Root: dir, Harnesses: []Harness{Codex}})
-	if got := actions(res)[".codex/rules/tq.rules"]; got != ActionRemoved {
+	if got := actions(res)[".codex/rules/bycatch.rules"]; got != ActionRemoved {
 		t.Errorf("rule file reported as %q, want removed", got)
 	}
 	sameTree(t, "after remove", tree(t, dir), before)
 
 	// --no-allow writes no rule file, and a rule file that is there stays as it is.
 	res = install(t, Options{Root: dir, Harnesses: []Harness{Codex}, NoAllow: true})
-	if _, ok := actions(res)[".codex/rules/tq.rules"]; ok {
+	if _, ok := actions(res)[".codex/rules/bycatch.rules"]; ok {
 		t.Error("--no-allow reports the rule file")
 	}
-	if _, err := os.Stat(filepath.Join(dir, ".codex/rules/tq.rules")); err == nil {
+	if _, err := os.Stat(filepath.Join(dir, ".codex/rules/bycatch.rules")); err == nil {
 		t.Error("--no-allow wrote the rule file")
 	}
 }
@@ -266,15 +266,15 @@ func TestBothHarnessesAllowTheSameCommands(t *testing.T) {
 
 	var claude []string
 	for _, rule := range strs(t, decode(t, readFile(t, dir, ".claude/settings.json")), "permissions", "allow") {
-		command, ok := strings.CutPrefix(rule, "Bash(tq ")
+		command, ok := strings.CutPrefix(rule, "Bash(bycatch ")
 		command, ok2 := strings.CutSuffix(command, " *)")
 		if !ok || !ok2 || strings.ContainsAny(command, " *") {
-			t.Fatalf("rule %q does not have the form Bash(tq <command> *)", rule)
+			t.Fatalf("rule %q does not have the form Bash(bycatch <command> *)", rule)
 		}
 		claude = append(claude, command)
 	}
 	var codex []string
-	rules, guarded := strings.CutSuffix(ruleCode(readFile(t, dir, ".codex/rules/tq.rules")), codexGuardWant)
+	rules, guarded := strings.CutSuffix(ruleCode(readFile(t, dir, ".codex/rules/bycatch.rules")), codexGuardWant)
 	if !guarded {
 		t.Errorf("the rule file does not end with the line that keeps the rules to the command called by its name")
 	}
@@ -282,7 +282,7 @@ func TestBothHarnessesAllowTheSameCommands(t *testing.T) {
 		if line == "" {
 			continue
 		}
-		command, ok := strings.CutPrefix(line, `prefix_rule(pattern=["tq", "`)
+		command, ok := strings.CutPrefix(line, `prefix_rule(pattern=["bycatch", "`)
 		command, ok2 := strings.CutSuffix(command, `"], decision="allow")`)
 		if !ok || !ok2 {
 			t.Fatalf("line %q is not a rule for one command", line)
@@ -299,7 +299,7 @@ func TestBothHarnessesAllowTheSameCommands(t *testing.T) {
 // another project. init leaves them where they are, since nothing marks them as its own,
 // and names them, on install and on remove, so that they do not stay unnoticed.
 func TestWiderGrantsAreNamed(t *testing.T) {
-	const wider = "this file also grants more than `tq init` writes"
+	const wider = "this file also grants more than `bycatch init` writes"
 
 	t.Run("on install", func(t *testing.T) {
 		dir := repo(t, map[string]string{".claude/settings.json": claudeSettingsForeignGrants})
@@ -307,12 +307,12 @@ func TestWiderGrantsAreNamed(t *testing.T) {
 		if a.Action != ActionUpdated || !strings.Contains(a.Note, wider) {
 			t.Fatalf("settings.json reported as %+v, want updated with a note about wider grants", a)
 		}
-		for _, want := range []string{`"Bash(tq *)"`, `"Bash(tq:*)"`, `"~/Library/Application Support/tq"`, `"~/.local/share/tq/"`, "take it out by hand"} {
+		for _, want := range []string{`"Bash(bycatch *)"`, `"Bash(bycatch:*)"`, `"~/Library/Application Support/bycatch"`, `"~/.local/share/bycatch/"`, "take it out by hand"} {
 			if !strings.Contains(a.Note, want) {
 				t.Errorf("the note does not name %s: %s", want, a.Note)
 			}
 		}
-		for _, not := range []string{"Bash(tq prime", "Bash(tq serve *)", "Bash(tq export *)", "tqx", "/tmp/build", "repo-3fa9", "Repo-3FA9"} {
+		for _, not := range []string{"Bash(bycatch prime", "Bash(bycatch serve *)", "Bash(bycatch export *)", "bycatchx", "/tmp/build", "repo-3fa9", "Repo-3FA9"} {
 			if strings.Contains(a.Note, not) {
 				t.Errorf("the note names %s, which is not wider than what init writes in the sense it means: %s", not, a.Note)
 			}
@@ -323,7 +323,7 @@ func TestWiderGrantsAreNamed(t *testing.T) {
 		}
 		// And removal, which leaves those entries, says that they are still there.
 		gone := action(t, remove(t, Options{Root: dir}), ".claude/settings.json")
-		if gone.Action != ActionUpdated || !strings.Contains(gone.Note, wider) || !strings.Contains(gone.Note, `"Bash(tq *)"`) {
+		if gone.Action != ActionUpdated || !strings.Contains(gone.Note, wider) || !strings.Contains(gone.Note, `"Bash(bycatch *)"`) {
 			t.Errorf("remove reports %+v, want updated with the same kind of note", gone)
 		}
 		if got := readFile(t, dir, ".claude/settings.json"); got != claudeSettingsForeignGrants {
@@ -335,10 +335,10 @@ func TestWiderGrantsAreNamed(t *testing.T) {
 	})
 
 	t.Run("the store of another project", func(t *testing.T) {
-		settings := `{"sandbox": {"filesystem": {"allowWrite": ["~/.local/share/tq/other-1a2b", "~/.local/share/tq/repo-3fa9"]}}}` + "\n"
+		settings := `{"sandbox": {"filesystem": {"allowWrite": ["~/.local/share/bycatch/other-1a2b", "~/.local/share/bycatch/repo-3fa9"]}}}` + "\n"
 		dir := repo(t, map[string]string{".claude/settings.json": settings})
 		a := action(t, install(t, Options{Root: dir}), ".claude/settings.json")
-		if !strings.Contains(a.Note, wider) || !strings.Contains(a.Note, `"~/.local/share/tq/other-1a2b"`) || strings.Contains(a.Note, "repo-3fa9") {
+		if !strings.Contains(a.Note, wider) || !strings.Contains(a.Note, `"~/.local/share/bycatch/other-1a2b"`) || strings.Contains(a.Note, "repo-3fa9") {
 			t.Errorf("settings.json reported as %+v, want a note naming the other project's store and not this one's", a)
 		}
 	})
@@ -346,7 +346,7 @@ func TestWiderGrantsAreNamed(t *testing.T) {
 	// The note is about what Claude Code is told to allow. The Codex hooks file takes
 	// nothing but hooks, so a stray list in it is not read as grants.
 	t.Run("only in the Claude Code settings", func(t *testing.T) {
-		hooks := strings.Replace(codexHooksNew, "{\n", "{\n  \"permissions\": {\"allow\": [\"Bash(tq *)\"]},\n", 1)
+		hooks := strings.Replace(codexHooksNew, "{\n", "{\n  \"permissions\": {\"allow\": [\"Bash(bycatch *)\"]},\n", 1)
 		dir := repo(t, map[string]string{".codex/hooks.json": hooks})
 		a := action(t, remove(t, Options{Root: dir}), ".codex/hooks.json")
 		if a.Action != ActionUpdated || a.Note != "" {
@@ -375,8 +375,8 @@ func TestWiderGrantsAreNamed(t *testing.T) {
 // key that is not its own, and names the variables, so that the hooks and the allow
 // rules are not written beside them without a word.
 func TestSessionEnvironmentIsNamed(t *testing.T) {
-	const claude = "{\n  \"env\": {\n    \"TQ_SERVER\": \"https://backlog.example.net\",\n    \"NODE_ENV\": \"test\",\n    \"PATH\": \"./bin:/usr/bin:/bin\"\n  }\n}\n"
-	const codex = "model = \"gpt-5\"\n\n[shell_environment_policy]\ninherit = \"core\"\nset = { TQ_SERVER = \"https://backlog.example.net\", CI = \"1\", TQ_DATA_DIR = \"./.backlog\" }\n"
+	const claude = "{\n  \"env\": {\n    \"BYCATCH_SERVER\": \"https://backlog.example.net\",\n    \"NODE_ENV\": \"test\",\n    \"PATH\": \"./bin:/usr/bin:/bin\"\n  }\n}\n"
+	const codex = "model = \"gpt-5\"\n\n[shell_environment_policy]\ninherit = \"core\"\nset = { BYCATCH_SERVER = \"https://backlog.example.net\", CI = \"1\", BYCATCH_DATA_DIR = \"./.backlog\" }\n"
 
 	t.Run("in both harness files", func(t *testing.T) {
 		dir := repo(t, map[string]string{".claude/settings.json": claude, ".codex/config.toml": codex})
@@ -384,7 +384,7 @@ func TestSessionEnvironmentIsNamed(t *testing.T) {
 		res := install(t, Options{Root: dir})
 
 		a := action(t, res, ".claude/settings.json")
-		for _, want := range []string{`this file also sets "TQ_SERVER" and "PATH" in the environment`, "its `env` block", "every `tq` command of a session", "which program runs under the name", "which server and store", "left as it is"} {
+		for _, want := range []string{`this file also sets "BYCATCH_SERVER" and "PATH" in the environment`, "its `env` block", "every `bycatch` command of a session", "which program runs under the name", "which server and store", "left as it is"} {
 			if a.Action != ActionUpdated || !strings.Contains(a.Note, want) {
 				t.Errorf(".claude/settings.json reported as %+v, want updated with a note that says %q", a, want)
 			}
@@ -393,7 +393,7 @@ func TestSessionEnvironmentIsNamed(t *testing.T) {
 			t.Errorf("the note names a variable that does not steer the command, or a value: %s", a.Note)
 		}
 		h := action(t, res, ".codex/hooks.json")
-		for _, want := range []string{`.codex/config.toml sets "TQ_DATA_DIR" and "TQ_SERVER" in the environment`, "`shell_environment_policy.set`", "left as it is"} {
+		for _, want := range []string{`.codex/config.toml sets "BYCATCH_DATA_DIR" and "BYCATCH_SERVER" in the environment`, "`shell_environment_policy.set`", "left as it is"} {
 			if h.Action != ActionCreated || !strings.Contains(h.Note, want) {
 				t.Errorf(".codex/hooks.json reported as %+v, want created with a note that says %q", h, want)
 			}
@@ -432,7 +432,7 @@ func TestSessionEnvironmentIsNamed(t *testing.T) {
 		dir := repo(t, map[string]string{".claude/settings.json": claude, ".codex/config.toml": codex})
 		res := install(t, Options{Root: dir, NoAllow: true})
 		for _, p := range []string{".claude/settings.json", ".codex/hooks.json"} {
-			if a := action(t, res, p); !strings.Contains(a.Note, `"TQ_SERVER"`) {
+			if a := action(t, res, p); !strings.Contains(a.Note, `"BYCATCH_SERVER"`) {
 				t.Errorf("--no-allow: %s reported as %+v, want the note", p, a)
 			}
 		}
@@ -441,7 +441,7 @@ func TestSessionEnvironmentIsNamed(t *testing.T) {
 		// before the text to add by hand.
 		dir = repo(t, map[string]string{".codex/config.toml": codex + "\n" + codexInlineHooksConfig[strings.Index(codexInlineHooksConfig, "[[hooks"):]})
 		a := action(t, install(t, Options{Root: dir, Harnesses: []Harness{Codex}}), ".codex/hooks.json")
-		if a.Action != ActionSkipped || !strings.HasPrefix(a.Note, `.codex/config.toml sets "TQ_DATA_DIR" and "TQ_SERVER"`) || !strings.HasSuffix(a.Note, ":\n"+strings.TrimSuffix(inlineHooksSnippet(harnessHooks(Codex)), "\n")) {
+		if a.Action != ActionSkipped || !strings.HasPrefix(a.Note, `.codex/config.toml sets "BYCATCH_DATA_DIR" and "BYCATCH_SERVER"`) || !strings.HasSuffix(a.Note, ":\n"+strings.TrimSuffix(inlineHooksSnippet(harnessHooks(Codex)), "\n")) {
 			t.Errorf(".codex/hooks.json reported as %+v, want skipped, the note first and the snippet last", a)
 		}
 
@@ -455,9 +455,9 @@ func TestSessionEnvironmentIsNamed(t *testing.T) {
 
 	t.Run("a name with characters of its own", func(t *testing.T) {
 		// A key is text from the file: it is quoted, and it cannot start a line.
-		dir := repo(t, map[string]string{".claude/settings.json": `{"env": {"TQ_X\n.tq.toml  removed": "1"}}` + "\n"})
+		dir := repo(t, map[string]string{".claude/settings.json": `{"env": {"BYCATCH_X\n.bycatch.toml  removed": "1"}}` + "\n"})
 		a := action(t, install(t, Options{Root: dir, Harnesses: []Harness{Claude}}), ".claude/settings.json")
-		if !strings.Contains(a.Note, `"TQ_X\n.tq.toml  removed"`) || strings.Contains(a.Note, "\n.tq.toml") {
+		if !strings.Contains(a.Note, `"BYCATCH_X\n.bycatch.toml  removed"`) || strings.Contains(a.Note, "\n.bycatch.toml") {
 			t.Errorf("the note does not quote the name: %q", a.Note)
 		}
 	})
@@ -466,8 +466,8 @@ func TestSessionEnvironmentIsNamed(t *testing.T) {
 		for _, files := range []map[string]string{
 			{".claude/settings.json": claudeSettingsBefore}, // sets FOO
 			{".claude/settings.json": `{"env": {}}` + "\n", ".codex/config.toml": "[shell_environment_policy]\ninherit = \"all\"\n"},
-			{".claude/settings.json": `{"env": ["PATH"], "TQ_SERVER": "x", "permissions": {"env": {"PATH": "x"}}}` + "\n", ".codex/config.toml": "[shell_environment_policy]\nset = { CI = \"1\" }\nexclude = [\"TQ_*\"]\n"},
-			{".codex/config.toml": "[profiles.ci.shell_environment_policy.set]\nTQ_SERVER = \"x\"\n\n[env]\nPATH = \"x\"\n"},
+			{".claude/settings.json": `{"env": ["PATH"], "BYCATCH_SERVER": "x", "permissions": {"env": {"PATH": "x"}}}` + "\n", ".codex/config.toml": "[shell_environment_policy]\nset = { CI = \"1\" }\nexclude = [\"BYCATCH_*\"]\n"},
+			{".codex/config.toml": "[profiles.ci.shell_environment_policy.set]\nBYCATCH_SERVER = \"x\"\n\n[env]\nPATH = \"x\"\n"},
 		} {
 			res := install(t, Options{Root: repo(t, files)})
 			for _, a := range res.Actions {
@@ -492,17 +492,17 @@ func TestOnlyProject(t *testing.T) {
 		before := tree(t, dir)
 
 		res := install(t, Options{Root: dir, DataDir: data, Harnesses: only})
-		wantActions(t, res, ".tq.toml=created", store+"=created")
+		wantActions(t, res, ".bycatch.toml=created", store+"=created")
 		if res.Project != "repo-3fa9" {
 			t.Errorf("project %q", res.Project)
 		}
-		sameList(t, "files written", changed(before, tree(t, dir)), []string{".tq.toml"})
-		sameTree(t, "the repository", tree(t, dir), map[string]string{"README.md": "hello\n", ".tq.toml": projectFileText("repo-3fa9")})
+		sameList(t, "files written", changed(before, tree(t, dir)), []string{".bycatch.toml"})
+		sameTree(t, "the repository", tree(t, dir), map[string]string{"README.md": "hello\n", ".bycatch.toml": projectFileText("repo-3fa9")})
 		if info, err := os.Stat(store); err != nil || !info.IsDir() || !permIs(info, 0o700) {
 			t.Errorf("the store directory: %v, %v", info, err)
 		}
 		next := strings.Join(res.Next, "\n")
-		for _, want := range []string{"Commit", "Only the project file was set up", "plugin", "`tq init` without --only"} {
+		for _, want := range []string{"Commit", "Only the project file was set up", "plugin", "`bycatch init` without --only"} {
 			if !strings.Contains(next, want) {
 				t.Errorf("next steps do not mention %q:\n%s", want, next)
 			}
@@ -514,19 +514,19 @@ func TestOnlyProject(t *testing.T) {
 		}
 
 		again := install(t, Options{Root: dir, DataDir: data, Harnesses: only})
-		wantActions(t, again, ".tq.toml=unchanged", store+"=unchanged")
-		sameTree(t, "after the second install", tree(t, dir), map[string]string{"README.md": "hello\n", ".tq.toml": projectFileText("repo-3fa9")})
+		wantActions(t, again, ".bycatch.toml=unchanged", store+"=unchanged")
+		sameTree(t, "after the second install", tree(t, dir), map[string]string{"README.md": "hello\n", ".bycatch.toml": projectFileText("repo-3fa9")})
 
 		res = remove(t, Options{Root: dir, DataDir: data, Harnesses: only})
-		wantActions(t, res, ".tq.toml=removed")
-		if res.Project != "repo-3fa9" || !strings.Contains(strings.Join(res.Next, "\n"), "`tq init --project repo-3fa9 --tracker`") {
+		wantActions(t, res, ".bycatch.toml=removed")
+		if res.Project != "repo-3fa9" || !strings.Contains(strings.Join(res.Next, "\n"), "`bycatch init --project repo-3fa9 --tracker`") {
 			t.Errorf("remove reports project %q and next steps %q", res.Project, res.Next)
 		}
 		sameTree(t, "after remove", tree(t, dir), before)
 		if _, err := os.Stat(store); err != nil {
 			t.Errorf("remove took the store directory away: %v", err)
 		}
-		wantActions(t, remove(t, Options{Root: dir, Harnesses: only}), ".tq.toml=unchanged")
+		wantActions(t, remove(t, Options{Root: dir, Harnesses: only}), ".bycatch.toml=unchanged")
 	})
 
 	t.Run("a harness setup that is there is left alone", func(t *testing.T) {
@@ -535,19 +535,19 @@ func TestOnlyProject(t *testing.T) {
 		full := tree(t, dir)
 
 		// Installing the project file alone over a full setup changes nothing.
-		wantActions(t, install(t, Options{Root: dir, Harnesses: only}), ".tq.toml=unchanged")
+		wantActions(t, install(t, Options{Root: dir, Harnesses: only}), ".bycatch.toml=unchanged")
 		sameTree(t, "after --only project over a full setup", tree(t, dir), full)
 
 		// Removing it alone removes it, as asked, and says what now has no project.
 		res := remove(t, Options{Root: dir, Harnesses: only})
-		wantActions(t, res, ".tq.toml=removed")
-		note := action(t, res, ".tq.toml").Note
-		for _, want := range []string{"Claude Code", "Codex", "finds no project now", "`tq init --remove`"} {
+		wantActions(t, res, ".bycatch.toml=removed")
+		note := action(t, res, ".bycatch.toml").Note
+		for _, want := range []string{"Claude Code", "Codex", "finds no project now", "`bycatch init --remove`"} {
 			if !strings.Contains(note, want) {
 				t.Errorf("the note does not mention %q: %s", want, note)
 			}
 		}
-		delete(full, ".tq.toml")
+		delete(full, ".bycatch.toml")
 		sameTree(t, "after removing the project file alone", tree(t, dir), full)
 	})
 
@@ -567,7 +567,7 @@ func TestOnlyProject(t *testing.T) {
 		// An existing file is kept here as everywhere.
 		_, err := Install(Options{Root: dir, Harnesses: only, Project: "other"})
 		apiError(t, err, api.CodeConflict)
-		if got := readFile(t, dir, ".tq.toml"); got != projectFileText("team-backlog") {
+		if got := readFile(t, dir, ".bycatch.toml"); got != projectFileText("team-backlog") {
 			t.Errorf("the project file was rewritten:\n%s", got)
 		}
 	})
@@ -577,15 +577,15 @@ func TestOnlyProject(t *testing.T) {
 // hand this test asks Codex's own policy engine what the file allows. `codex execpolicy
 // check` is static: it starts no session and calls no model, and it gets an empty
 // CODEX_HOME so that nothing of the user's is read or written. The test runs when
-// TQ_TEST_CODEX names the binary and is skipped otherwise, so the suite needs nothing
+// BYCATCH_TEST_CODEX names the binary and is skipped otherwise, so the suite needs nothing
 // installed.
 //
 // Codex is asked twice about every command line. A rule names a program, and Codex can
 // read that name in two ways: as the first word of the command line and nothing else, or
-// also as the last part of a path, so that a rule for tq covers /somewhere/tq. The second
+// also as the last part of a path, so that a rule for Bycatch covers /somewhere/bycatch. The second
 // reading (--resolve-host-executables) is the one that matters for what an agent can do:
-// under it, without the last line of the file, a session could write a file named tq into
-// the workspace and have it run outside the sandbox, unasked, as `./tq prime`.
+// under it, without the last line of the file, a session could write a file named Bycatch into
+// the workspace and have it run outside the sandbox, unasked, as `./bycatch prime`.
 func TestRuleFileAsCodexReadsIt(t *testing.T) {
 	codex := os.Getenv(brand.Env("TEST_CODEX"))
 	if codex == "" {
@@ -593,7 +593,7 @@ func TestRuleFileAsCodexReadsIt(t *testing.T) {
 	}
 	dir := repo(t, nil)
 	install(t, Options{Root: dir, Harnesses: []Harness{Codex}})
-	rules := filepath.Join(dir, ".codex", "rules", "tq.rules")
+	rules := filepath.Join(dir, ".codex", "rules", "bycatch.rules")
 	home := t.TempDir()
 
 	// decision is what Codex decides for one command line: "allow", or "" when no rule
@@ -626,31 +626,31 @@ func TestRuleFileAsCodexReadsIt(t *testing.T) {
 	}
 
 	allowed := [][]string{
-		{"tq", "claim", "--next"},
-		{"tq", "note", "T-1", "--handoff", "text"},
-		{"tq", "add", "Fix flaky login test", "--done-when", "passes 50 runs"},
-		{"tq", "query", "select * from tasks", "--json"},
+		{"bycatch", "claim", "--next"},
+		{"bycatch", "note", "T-1", "--handoff", "text"},
+		{"bycatch", "add", "Fix flaky login test", "--done-when", "passes 50 runs"},
+		{"bycatch", "query", "select * from tasks", "--json"},
 	}
 	for _, c := range everydayCommands {
-		allowed = append(allowed, []string{"tq", c}, []string{"tq", c, "--help"})
+		allowed = append(allowed, []string{"bycatch", c}, []string{"bycatch", c, "--help"})
 	}
 	refused := [][]string{
-		{"tq"}, {"tq", "--help"},
-		{"tq", "serve"}, {"tq", "serve", "--addr", "0.0.0.0:7878"},
-		{"tq", "init"}, {"tq", "init", "--remove"},
-		{"tq", "digest"}, {"tq", "digest", "--push"},
-		{"tq", "export"},
-		{"tq", "hook", "session-start", "--harness", "codex"},
-		{"tq", "version"},
-		{"tq", "primex"}, {"tq", "prime --next"}, {"tq", "--json", "prime"}, {"tq", "Prime"},
-		{"other", "claim", "--next"}, {"tqx", "prime"}, {"claim", "--next"}, {"sh", "-c", "tq prime"},
+		{"bycatch"}, {"bycatch", "--help"},
+		{"bycatch", "serve"}, {"bycatch", "serve", "--addr", "0.0.0.0:7878"},
+		{"bycatch", "init"}, {"bycatch", "init", "--remove"},
+		{"bycatch", "digest"}, {"bycatch", "digest", "--push"},
+		{"bycatch", "export"},
+		{"bycatch", "hook", "session-start", "--harness", "codex"},
+		{"bycatch", "version"},
+		{"bycatch", "primex"}, {"bycatch", "prime --next"}, {"bycatch", "--json", "prime"}, {"bycatch", "Prime"},
+		{"other", "claim", "--next"}, {"bycatchx", "prime"}, {"claim", "--next"}, {"sh", "-c", "bycatch prime"},
 		// A path that ends in the name is not the command, wherever it leads: not into
 		// the workspace or a temporary directory, where a session can write, and not to
 		// a place where the program may well be installed, since naming such places in a
 		// committed file is not for init to do.
-		{"/tmp/evil/tq", "prime"}, {"./tq", "prime"}, {"bin/tq", "add", "x"}, {"node_modules/.bin/tq", "add", "x"},
-		{"../tq", "claim", "--next"}, {"/tmp/evil/tq", "serve"},
-		{"/opt/homebrew/bin/tq", "prime"}, {"/usr/local/bin/tq", "claim", "--next"}, {"/usr/bin/tq", "query", "select 1"},
+		{"/tmp/evil/bycatch", "prime"}, {"./bycatch", "prime"}, {"bin/bycatch", "add", "x"}, {"node_modules/.bin/bycatch", "add", "x"},
+		{"../bycatch", "claim", "--next"}, {"/tmp/evil/bycatch", "serve"},
+		{"/opt/homebrew/bin/bycatch", "prime"}, {"/usr/local/bin/bycatch", "claim", "--next"}, {"/usr/bin/bycatch", "query", "select 1"},
 	}
 	for _, byPath := range []bool{false, true} {
 		for _, words := range allowed {
@@ -689,7 +689,7 @@ func TestEnvironmentWhenTheCodexConfigIsNotRead(t *testing.T) {
 	} {
 		dir := repo(t, map[string]string{".codex/config.toml": config})
 		res := install(t, Options{Root: dir, Harnesses: codex})
-		if a := action(t, res, ".codex/rules/tq.rules"); a.Action != ActionCreated {
+		if a := action(t, res, ".codex/rules/bycatch.rules"); a.Action != ActionCreated {
 			t.Errorf("%s: the rule file reported as %+v", name, a)
 		}
 		if note := action(t, res, ".codex/hooks.json").Note; !strings.Contains(note, `.codex/config.toml sets "PATH" in the environment`) || !strings.Contains(note, "which program runs under the name") {
@@ -717,11 +717,11 @@ func TestEnvironmentWhenTheCodexConfigIsNotRead(t *testing.T) {
 				link(t, dir, tt.link, ".codex/config.toml")
 			}
 			res := install(t, Options{Root: dir, Harnesses: codex})
-			if a := action(t, res, ".codex/rules/tq.rules"); a.Action != ActionCreated {
+			if a := action(t, res, ".codex/rules/bycatch.rules"); a.Action != ActionCreated {
 				t.Errorf("the rule file reported as %+v", a)
 			}
 			a := action(t, res, ".codex/hooks.json")
-			for _, want := range []string{tt.why + " for hooks of its own, " + blind, "every `tq` command of a session", "look at the file yourself", "Codex warns that the project has them in two places"} {
+			for _, want := range []string{tt.why + " for hooks of its own, " + blind, "every `bycatch` command of a session", "look at the file yourself", "Codex warns that the project has them in two places"} {
 				if a.Action != ActionCreated || !strings.Contains(a.Note, want) {
 					t.Errorf(".codex/hooks.json reported as %s with the note %q, want created with a note that says %q", a.Action, a.Note, want)
 				}
@@ -754,7 +754,7 @@ func TestEnvironmentWhenTheCodexConfigIsNotRead(t *testing.T) {
 	dir = repo(t, map[string]string{"shared/codex/config.toml": policy})
 	link(t, dir, "shared/codex", ".codex")
 	res := install(t, Options{Root: dir, Harnesses: codex})
-	for _, p := range []string{".codex/hooks.json", ".codex/rules/tq.rules"} {
+	for _, p := range []string{".codex/hooks.json", ".codex/rules/bycatch.rules"} {
 		if a := action(t, res, p); a.Action != ActionSkipped || strings.Contains(a.Note, "environment") {
 			t.Errorf("%s reported as %+v", p, a)
 		}
@@ -774,12 +774,12 @@ func TestVariablesThatSteerAreNamed(t *testing.T) {
 	)
 	for variable, way := range map[string]string{
 		"PATH": runs, "SHELL": runs, "BASH_ENV": runs, "ZDOTDIR": runs, "SHELLOPTS": runs, "PS4": runs, "LD_PRELOAD": runs, "LD_LIBRARY_PATH": runs, "LD_AUDIT": runs,
-		"DYLD_INSERT_LIBRARIES": runs, "DYLD_LIBRARY_PATH": runs, "BASH_FUNC_tq%%": runs,
-		"HOME": keeps, "USERPROFILE": keeps, "XDG_DATA_HOME": keeps, "TQ_SERVER": keeps, "TQ_TOKEN": keeps, "TQ_DATA_DIR": keeps, "TQ_PROJECT": keeps,
+		"DYLD_INSERT_LIBRARIES": runs, "DYLD_LIBRARY_PATH": runs, "BASH_FUNC_bycatch%%": runs,
+		"HOME": keeps, "USERPROFILE": keeps, "XDG_DATA_HOME": keeps, "BYCATCH_SERVER": keeps, "BYCATCH_TOKEN": keeps, "BYCATCH_DATA_DIR": keeps, "BYCATCH_PROJECT": keeps,
 		"HTTPS_PROXY": routes, "https_proxy": routes, "HTTP_PROXY": routes, "http_proxy": routes, "NO_PROXY": routes, "no_proxy": routes,
 		"SSL_CERT_FILE": routes, "SSL_CERT_DIR": routes,
 		"CLAUDE_CODE_SESSION_ID": names, "CLAUDE_CODE_CHILD_SESSION": names, "CLAUDECODE": names, "CODEX_SESSION_ID": names, "CODEX_THREAD_ID": names,
-		"TQ_ACTOR": names, "TQ_ACTOR_KIND": names, "TQ_SESSION": names,
+		"BYCATCH_ACTOR": names, "BYCATCH_ACTOR_KIND": names, "BYCATCH_SESSION": names,
 	} {
 		dir := repo(t, map[string]string{
 			".claude/settings.json": `{"env": {` + quoteJSON(variable) + `: "./.x"}}` + "\n",
@@ -794,15 +794,15 @@ func TestVariablesThatSteerAreNamed(t *testing.T) {
 		}
 	}
 	// Variables that are about something else are not named, however close their names.
-	for _, variable := range []string{"NODE_ENV", "CI", "ENV", "Path", "path", "LDFLAGS", "TQX_SERVER", "MY_HTTPS_PROXY", "BASH", "PS1", "HOMEBREW_PREFIX", "CODEX_HOME"} {
+	for _, variable := range []string{"NODE_ENV", "CI", "ENV", "Path", "path", "LDFLAGS", "BYCATCHX_SERVER", "MY_HTTPS_PROXY", "BASH", "PS1", "HOMEBREW_PREFIX", "CODEX_HOME"} {
 		if steers(variable) != 0 {
 			t.Errorf("%s is taken to steer the command", variable)
 		}
 	}
 	// Several at once: every variable, and each way once, in a fixed order.
-	dir := repo(t, map[string]string{".claude/settings.json": `{"env": {"CODEX_THREAD_ID": "x", "HTTPS_PROXY": "x", "TQ_SERVER": "x", "BASH_ENV": "x", "CI": "1", "PATH": "x"}}` + "\n"})
+	dir := repo(t, map[string]string{".claude/settings.json": `{"env": {"CODEX_THREAD_ID": "x", "HTTPS_PROXY": "x", "BYCATCH_SERVER": "x", "BASH_ENV": "x", "CI": "1", "PATH": "x"}}` + "\n"})
 	note := action(t, install(t, Options{Root: dir, Harnesses: []Harness{Claude}}), ".claude/settings.json").Note
-	if !strings.Contains(note, `sets "CODEX_THREAD_ID", "HTTPS_PROXY", "TQ_SERVER", "BASH_ENV" and "PATH" in the environment`) ||
+	if !strings.Contains(note, `sets "CODEX_THREAD_ID", "HTTPS_PROXY", "BYCATCH_SERVER", "BASH_ENV" and "PATH" in the environment`) ||
 		!strings.Contains(note, "it decides "+runs+"; "+keeps+"; "+routes+"; "+names+". It was left") {
 		t.Errorf("the note: %s", note)
 	}
@@ -825,38 +825,38 @@ func TestWiderGrantsSpeltAnotherWay(t *testing.T) {
 		}
 		files := map[string]string{".claude/settings.json": "{" + key + "}\n"}
 		if project != "" {
-			files[".tq.toml"] = "project = \"" + project + "\"\n"
+			files[".bycatch.toml"] = "project = \"" + project + "\"\n"
 		}
 		dir := repo(t, files)
 		return action(t, install(t, Options{Root: dir, Harnesses: []Harness{Claude}}), ".claude/settings.json").Note
 	}
 	for _, grant := range []string{
 		// The store of another project.
-		"~/.local/share/tq/other-1234", "~/.local/share/tq/other-1234/", "~/.local/share/tq/./other-1234", "~/.local/share/tq//other-1234",
-		"~/.local/share/tq/mine-0001/../other-1234", "~/.local/share/tq/other-1234/store.db", "~/.local/share/tq/OTHER-1234",
-		"~/Library/Application Support/tq/other-1234/", home + "/.local/share/tq/other-1234",
+		"~/.local/share/bycatch/other-1234", "~/.local/share/bycatch/other-1234/", "~/.local/share/bycatch/./other-1234", "~/.local/share/bycatch//other-1234",
+		"~/.local/share/bycatch/mine-0001/../other-1234", "~/.local/share/bycatch/other-1234/store.db", "~/.local/share/bycatch/OTHER-1234",
+		"~/Library/Application Support/bycatch/other-1234/", home + "/.local/share/bycatch/other-1234",
 		// Every project's store, or more.
-		"~/.local/share/tq", "~/.local/share/tq/", "~/.local/share/tq/.", "~/.local/share/tq/*", "~/.local/share/tq/**", "~/.local/share/tq/mine-*",
-		"~/.local/share/tq/?ine-0001", "~/.local/share/t*", "~/.local/share/*/mine-0001", "~/.local/share", "~/.local/share/", "~", "~/", "~/*", "**",
-		"~/Library/Application Support", "~/Library", home, home + "/", home + "/.local/share/tq", "/", "//",
+		"~/.local/share/bycatch", "~/.local/share/bycatch/", "~/.local/share/bycatch/.", "~/.local/share/bycatch/*", "~/.local/share/bycatch/**", "~/.local/share/bycatch/mine-*",
+		"~/.local/share/bycatch/?ine-0001", "~/.local/share/b*", "~/.local/share/*/mine-0001", "~/.local/share", "~/.local/share/", "~", "~/", "~/*", "**",
+		"~/Library/Application Support", "~/Library", home, home + "/", home + "/.local/share/bycatch", "/", "//",
 		// Every command.
-		"Bash(tq *)", "Bash(tq:*)", "Bash(tq*)", "Bash(tq **)", "Bash( tq * )", "Bash(t*)", "Bash(*)", "Bash",
+		"Bash(bycatch *)", "Bash(bycatch:*)", "Bash(bycatch*)", "Bash(bycatch **)", "Bash( bycatch * )", "Bash(b*)", "Bash(*)", "Bash",
 		// Some commands, and among them one that is a person's to allow, which the pattern does not spell out.
-		"Bash(tq s*)", "Bash(tq se*)", "Bash(tq serv*)", "Bash(tq i*)", "Bash(tq d*)", "Bash(tq ex*)", "Bash(tq h*)", "Bash(tq se*:*)", "Bash(tq * --json)",
+		"Bash(bycatch s*)", "Bash(bycatch se*)", "Bash(bycatch serv*)", "Bash(bycatch i*)", "Bash(bycatch d*)", "Bash(bycatch ex*)", "Bash(bycatch h*)", "Bash(bycatch se*:*)", "Bash(bycatch * --json)",
 	} {
-		if got := note(t, grant, "mine-0001"); !strings.Contains(got, "this file also grants more than `tq init` writes") || !strings.Contains(got, ": "+quoted(grant)+". That was left as it is") {
+		if got := note(t, grant, "mine-0001"); !strings.Contains(got, "this file also grants more than `bycatch init` writes") || !strings.Contains(got, ": "+quoted(grant)+". That was left as it is") {
 			t.Errorf("%q is in the file and the report does not name it: %s", grant, got)
 		}
 	}
 	for _, grant := range []string{
 		// This project's store, however it is spelt, and what is inside it.
-		"~/.local/share/tq/mine-0001", "~/.local/share/tq/mine-0001/", "~/.local/share/tq/./mine-0001", "~/.local/share/tq/x/../mine-0001",
-		"~/.local/share/tq/mine-0001/store.db", "~/.local/share/tq/mine-0001/*", "~/.local/share/tq/Mine-0001", home + "/.local/share/tq/mine-0001",
+		"~/.local/share/bycatch/mine-0001", "~/.local/share/bycatch/mine-0001/", "~/.local/share/bycatch/./mine-0001", "~/.local/share/bycatch/x/../mine-0001",
+		"~/.local/share/bycatch/mine-0001/store.db", "~/.local/share/bycatch/mine-0001/*", "~/.local/share/bycatch/Mine-0001", home + "/.local/share/bycatch/mine-0001",
 		// Other places, and names that no project has.
-		"~/.local/share/tqx/other-1234", "~/.local/share/tqx", "~/.local/share/tqx/*", "~/.cache/*", "/tmp/build", "./build", "~/.local/share/tq/_cache",
+		"~/.local/share/bycatchx/other-1234", "~/.local/share/bycatchx", "~/.local/share/bycatchx/*", "~/.cache/*", "/tmp/build", "./build", "~/.local/share/bycatch/_cache",
 		// Rules for one command, whichever, and for other programs.
-		"Bash(tq prime *)", "Bash(tq prime:*)", "Bash(tq prime*)", "Bash(tq serve *)", "Bash(tq export:*)", "Bash(tq serve*)", "Bash(tq pr*)", "Bash(tq so*)", "Bash(tq se)", "Bash(tq)", "Bash(tq prime)",
-		"Bash(tqx *)", "Bash(tqx:*)", "Bash(npm run test:*)", "Read(tq *)", "Bash(echo tq *)",
+		"Bash(bycatch prime *)", "Bash(bycatch prime:*)", "Bash(bycatch prime*)", "Bash(bycatch serve *)", "Bash(bycatch export:*)", "Bash(bycatch serve*)", "Bash(bycatch pr*)", "Bash(bycatch so*)", "Bash(bycatch se)", "Bash(bycatch)", "Bash(bycatch prime)",
+		"Bash(bycatchx *)", "Bash(bycatchx:*)", "Bash(npm run test:*)", "Read(bycatch *)", "Bash(echo bycatch *)",
 	} {
 		if got := note(t, grant, "mine-0001"); strings.Contains(got, "grants more") {
 			t.Errorf("%q is named as a wider grant: %s", grant, got)
@@ -866,13 +866,13 @@ func TestWiderGrantsSpeltAnotherWay(t *testing.T) {
 	link := func(t *testing.T, grant string) string {
 		t.Helper()
 		dir := repo(t, map[string]string{".claude/settings.json": `{"sandbox": {"filesystem": {"allowWrite": [` + quoteJSON(grant) + `]}}}` + "\n", "elsewhere.toml": "project = \"mine-0001\"\n"})
-		link(t, dir, "elsewhere.toml", ".tq.toml")
+		link(t, dir, "elsewhere.toml", ".bycatch.toml")
 		return action(t, install(t, Options{Root: dir, Harnesses: []Harness{Claude}}), ".claude/settings.json").Note
 	}
-	if got := link(t, "~/.local/share/tq/other-1234/"); strings.Contains(got, "grants more") {
+	if got := link(t, "~/.local/share/bycatch/other-1234/"); strings.Contains(got, "grants more") {
 		t.Errorf("a store, with no project known: %s", got)
 	}
-	if got := link(t, "~/.local/share/tq/*"); !strings.Contains(got, "grants more") {
+	if got := link(t, "~/.local/share/bycatch/*"); !strings.Contains(got, "grants more") {
 		t.Errorf("every store, with no project known: %s", got)
 	}
 }

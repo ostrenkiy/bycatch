@@ -1,12 +1,12 @@
 {
-  "description": "Prints the brief when a session starts, asks the session once at the end of a turn to sort the leftovers it noted, and records the session's end. Each hook starts the tq command directly, so it has to be on PATH.",
+  "description": "Prints the brief when a session starts, asks the session once at the end of a turn to sort the leftovers it noted, and records the session's end. Each hook starts the bycatch command directly, so it has to be on PATH.",
   "hooks": {
     "SessionStart": [
       {
         "hooks": [
           {
             "type": "command",
-            "command": "tq",
+            "command": "bycatch",
             "args": [
               "hook",
               "session-start",
@@ -23,7 +23,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "tq",
+            "command": "bycatch",
             "args": [
               "hook",
               "stop",
@@ -40,7 +40,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "tq",
+            "command": "bycatch",
             "args": [
               "hook",
               "session-end",

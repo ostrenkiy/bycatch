@@ -1,4 +1,4 @@
-package tqtest
+package bintest
 
 import (
 	"fmt"
@@ -8,9 +8,9 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/ostrenkiy/tq/internal/api"
-	"github.com/ostrenkiy/tq/internal/brand"
-	"github.com/ostrenkiy/tq/internal/project"
+	"github.com/ostrenkiy/bycatch/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/brand"
+	"github.com/ostrenkiy/bycatch/internal/project"
 )
 
 // A local store is used only from a repository it is attached to. These tests hold the

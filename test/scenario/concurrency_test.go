@@ -2,7 +2,7 @@ package scenario
 
 // The concurrency proof.
 //
-// SPEC, "Done when" 3: "Twenty processes running `tq claim --next` at the same time never
+// SPEC, "Done when" 3: "Twenty processes running `bycatch claim --next` at the same time never
 // receive the same task. A test proves it."
 //
 // DESIGN, section 10, says what the proof covers: "20 processes run `claim --next` at once,
@@ -44,8 +44,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ostrenkiy/tq/internal/api"
-	"github.com/ostrenkiy/tq/internal/tqtest"
+	"github.com/ostrenkiy/bycatch/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/bintest"
 )
 
 const (
@@ -69,7 +69,7 @@ const (
 // Each is handed a task of its own. Together they take the twenty most urgent and leave
 // the other ten ready: SPEC rule 3, "`claim --next` orders by effective priority, then age."
 func TestConcurrentClaimMoreTasksThanProcesses(t *testing.T) {
-	concRuns(t, func(t *testing.T, w *tqtest.World) {
+	concRuns(t, func(t *testing.T, w *bintest.World) {
 		maria := w.Actor("maria", api.KindPerson, "desk")
 		tasks := concFile(t, maria, 30)
 		racers := concSessions(w, "racer", concProcesses)
@@ -88,7 +88,7 @@ func TestConcurrentClaimMoreTasksThanProcesses(t *testing.T) {
 // `Claimed=false`, no error, `Queue` counts and `Held`, up to three tasks other sessions
 // hold, most urgent first."
 func TestConcurrentClaimFewerTasksThanProcesses(t *testing.T) {
-	concRuns(t, func(t *testing.T, w *tqtest.World) {
+	concRuns(t, func(t *testing.T, w *bintest.World) {
 		maria := w.Actor("maria", api.KindPerson, "desk")
 		tasks := concFile(t, maria, 7)
 		racers := concSessions(w, "racer", concProcesses)
@@ -139,7 +139,7 @@ func TestConcurrentClaimFewerTasksThanProcesses(t *testing.T) {
 // it and logs it." However many find a claim expired, it is released once and logged once,
 // and its task is back in the queue, where at least twelve of the twenty need it.
 func TestConcurrentClaimExpiredClaims(t *testing.T) {
-	concRuns(t, func(t *testing.T, w *tqtest.World) {
+	concRuns(t, func(t *testing.T, w *bintest.World) {
 		maria := w.Actor("maria", api.KindPerson, "desk")
 		tasks := concFile(t, maria, 24)
 		var held []concTask
@@ -171,7 +171,7 @@ func TestConcurrentClaimExpiredClaims(t *testing.T) {
 // converge." There is nothing to claim, which is an answer and not an error, and the store
 // they made together is whole.
 func TestConcurrentClaimFirstOpen(t *testing.T) {
-	concRuns(t, func(t *testing.T, w *tqtest.World) {
+	concRuns(t, func(t *testing.T, w *bintest.World) {
 		maria := w.Actor("maria", api.KindPerson, "desk")
 		racers := concSessions(w, "racer", concProcesses)
 		concNoStoreYet(t, w)
@@ -205,7 +205,7 @@ func TestConcurrentClaimFirstOpen(t *testing.T) {
 // the same instant. Each is handed a task of its own; none is answered that the session
 // holds one already.
 func TestConcurrentClaimOneSession(t *testing.T) {
-	concRuns(t, func(t *testing.T, w *tqtest.World) {
+	concRuns(t, func(t *testing.T, w *bintest.World) {
 		maria := w.Actor("maria", api.KindPerson, "desk")
 		tasks := concFile(t, maria, 24)
 		parent := concSessions(w, "parent", 1)[0]
@@ -226,7 +226,7 @@ func TestConcurrentClaimOneSession(t *testing.T) {
 // of a task that is not ready fails with `conflict` and says why and what to do"; section
 // 7: "6 conflict". SPEC, "Done when" 7: "Errors say what to do next."
 func TestConcurrentClaimSameTask(t *testing.T) {
-	concRuns(t, func(t *testing.T, w *tqtest.World) {
+	concRuns(t, func(t *testing.T, w *bintest.World) {
 		maria := w.Actor("maria", api.KindPerson, "desk")
 		tasks := concFile(t, maria, 3)
 		top := concQueue(tasks)[0]
@@ -264,7 +264,7 @@ func TestConcurrentClaimSameTask(t *testing.T) {
 }
 
 // Twenty sessions start their day. What a session runs first is its briefing (SPEC,
-// plugin: "A session-start hook that injects `tq prime` output"), and the claims of the
+// plugin: "A session-start hook that injects `bycatch prime` output"), and the claims of the
 // sessions that died overnight have expired. A read releases them too, on a path of its
 // own. DESIGN section 2: "An operation that only reads … makes a cheap check and opens a
 // short write transaction only when there is something to sweep or renew."
@@ -274,7 +274,7 @@ func TestConcurrentClaimSameTask(t *testing.T) {
 // as held by a dead session. (An expiry that was logged twice would also count twice
 // toward the retry cap of rule 6.)
 func TestConcurrentPrimeExpiredClaims(t *testing.T) {
-	concRuns(t, func(t *testing.T, w *tqtest.World) {
+	concRuns(t, func(t *testing.T, w *bintest.World) {
 		maria := w.Actor("maria", api.KindPerson, "desk")
 		tasks := concFile(t, maria, 6)
 		expired := concAbandon(t, w, tasks)
@@ -308,7 +308,7 @@ func TestConcurrentPrimeExpiredClaims(t *testing.T) {
 // SPEC rule 2: "`claim` is atomic." Every task is handed to exactly one session, which
 // closes it, and it is closed once.
 func TestConcurrentDrain(t *testing.T) {
-	concRuns(t, func(t *testing.T, w *tqtest.World) {
+	concRuns(t, func(t *testing.T, w *bintest.World) {
 		maria := w.Actor("maria", api.KindPerson, "desk")
 		tasks := concFile(t, maria, concDrainTasks)
 		workers := concSessions(w, "worker", concProcesses)
@@ -397,7 +397,7 @@ func TestConcurrentDrain(t *testing.T) {
 // mode. … Several processes use it at once." Twenty distinct tasks exist afterwards, each
 // filed once, by the session that was told so.
 func TestConcurrentAddFirstOpen(t *testing.T) {
-	concRuns(t, func(t *testing.T, w *tqtest.World) {
+	concRuns(t, func(t *testing.T, w *bintest.World) {
 		maria := w.Actor("maria", api.KindPerson, "desk")
 		filers := concSessions(w, "filer", concProcesses)
 		concNoStoreYet(t, w)
@@ -473,7 +473,7 @@ var concReports = [concProcesses]string{
 
 // concRuns runs a round concRepeats times (once under -short), each time in local mode
 // and through the server, each time in a world of its own.
-func concRuns(t *testing.T, round func(t *testing.T, w *tqtest.World)) {
+func concRuns(t *testing.T, round func(t *testing.T, w *bintest.World)) {
 	t.Helper()
 	runs := concRepeats
 	if testing.Short() {
@@ -481,7 +481,7 @@ func concRuns(t *testing.T, round func(t *testing.T, w *tqtest.World)) {
 	}
 	for n := 1; n <= runs; n++ {
 		t.Run(fmt.Sprintf("run %d", n), func(t *testing.T) {
-			tqtest.EachMode(t, round)
+			bintest.EachMode(t, round)
 		})
 	}
 }
@@ -489,12 +489,12 @@ func concRuns(t *testing.T, round func(t *testing.T, w *tqtest.World)) {
 // concSession is a session of a round: its id, and the actor whose processes carry it.
 type concSession struct {
 	ID string
-	*tqtest.Actor
+	*bintest.Actor
 }
 
 // concSessions makes n agent sessions, each with a working directory of its own, as
 // worktrees of one repository would be.
-func concSessions(w *tqtest.World, prefix string, n int) []concSession {
+func concSessions(w *bintest.World, prefix string, n int) []concSession {
 	sessions := make([]concSession, n)
 	for i := range sessions {
 		id := fmt.Sprintf("%s-%02d", prefix, i+1)
@@ -525,9 +525,9 @@ func concTogether(n int, fn func(i int)) {
 
 // concRelease starts one process per session at the same instant, each with the command
 // line args(i) gives it, waits for all of them and returns their results in session order.
-func concRelease(t *testing.T, sessions []concSession, args func(i int) []string) []tqtest.Result {
+func concRelease(t *testing.T, sessions []concSession, args func(i int) []string) []bintest.Result {
 	t.Helper()
-	results := make([]tqtest.Result, len(sessions))
+	results := make([]bintest.Result, len(sessions))
 	began, ended := make([]time.Time, len(sessions)), make([]time.Time, len(sessions))
 	concTogether(len(sessions), func(i int) {
 		began[i] = time.Now()
@@ -578,7 +578,7 @@ type concTask struct {
 // to 3, and returns them in the order filed. Each has a done-when and nothing in its way,
 // so each is ready (rule 1). Setting a round up is never a race itself: the only commands
 // that meet in a round are the ones the round is about.
-func concFile(t *testing.T, filer *tqtest.Actor, n int) []concTask {
+func concFile(t *testing.T, filer *bintest.Actor, n int) []concTask {
 	t.Helper()
 	tasks := make([]concTask, n)
 	for i := range tasks {
@@ -614,9 +614,9 @@ func concQueue(filed []concTask) []string {
 
 // concAbandon has each of the given tasks claimed for an hour by a session of its own that
 // is never heard from again. It returns the expire events those claims are owed once the
-// hour is over: DESIGN, rule 2, "event `expire` attributed to actor `tq` with the old
+// hour is over: DESIGN, rule 2, "event `expire` attributed to actor `bycatch` with the old
 // holder's session".
-func concAbandon(t *testing.T, w *tqtest.World, tasks []concTask) []concEvent {
+func concAbandon(t *testing.T, w *bintest.World, tasks []concTask) []concEvent {
 	t.Helper()
 	dead := concSessions(w, "dead", len(tasks))
 	owed := make([]concEvent, len(tasks))
@@ -657,7 +657,7 @@ func concClaimNext(t *testing.T, sessions []concSession) []concAnswer {
 // "no process fails". It exited 0 and printed one result. That result is either a task
 // which is now this session's, or the answer that there was nothing to hand out, which is
 // right only when nothing was ready.
-func concReadClaim(t *testing.T, s concSession, r tqtest.Result) concAnswer {
+func concReadClaim(t *testing.T, s concSession, r bintest.Result) concAnswer {
 	t.Helper()
 	answer := concAnswer{Session: s.ID}
 	if r.Code != api.ExitOK {
@@ -696,8 +696,8 @@ func concReadClaim(t *testing.T, s concSession, r tqtest.Result) concAnswer {
 
 // concTurn is one pass of a draining session: a claim, and the close of what it handed out.
 type concTurn struct {
-	Claim tqtest.Result
-	Done  tqtest.Result // not run when the claim handed out nothing
+	Claim bintest.Result
+	Done  bintest.Result // not run when the claim handed out nothing
 }
 
 // concWorkUntilEmpty is the loop of a draining session: `claim --next`, then `done` on the
@@ -726,7 +726,7 @@ func concWorkUntilEmpty(s concSession, backlog int) []concTurn {
 func concOutcome(session string) string { return "closed by " + session }
 
 // concDump prints what a process wrote, for a failure message.
-func concDump(r tqtest.Result) string {
+func concDump(r bintest.Result) string {
 	return fmt.Sprintf("--- stdout\n%s--- stderr\n%s", r.Stdout, r.Stderr)
 }
 
@@ -736,7 +736,7 @@ func concDump(r tqtest.Result) string {
 
 // concRows runs one statement through `query`, the documented read interface, and returns
 // every row.
-func concRows(t *testing.T, observer *tqtest.Actor, sql string) [][]any {
+func concRows(t *testing.T, observer *bintest.Actor, sql string) [][]any {
 	t.Helper()
 	var res api.QueryResult
 	observer.JSON(&res, "query", sql, "--limit", "5000").OK()
@@ -768,7 +768,7 @@ type concTaskRow struct {
 }
 
 // concTaskRows reads the tasks view, by task id.
-func concTaskRows(t *testing.T, observer *tqtest.Actor) map[string]concTaskRow {
+func concTaskRows(t *testing.T, observer *bintest.Actor) map[string]concTaskRow {
 	t.Helper()
 	rows := map[string]concTaskRow{}
 	for _, r := range concRows(t, observer, `SELECT ref, status, state, claim_session, closed_by, outcome FROM tasks ORDER BY id`) {
@@ -784,7 +784,7 @@ func concTaskRows(t *testing.T, observer *tqtest.Actor) map[string]concTaskRow {
 // was handed out is active and held by the session that got it; every other task is ready
 // and held by nobody. A task has one holder in the store, so a task that is not active for
 // two sessions is one whose holder is the only session that was told it has the task.
-func concCheckTasks(t *testing.T, observer *tqtest.Actor, filed []concTask, holder map[string]string) {
+func concCheckTasks(t *testing.T, observer *bintest.Actor, filed []concTask, holder map[string]string) {
 	t.Helper()
 	rows := concTaskRows(t, observer)
 	if len(rows) != len(filed) {
@@ -813,7 +813,7 @@ func (e concEvent) String() string { return e.Op + " " + e.Task + " by " + e.Ses
 
 // concMark returns the id of the newest event. What the log holds up to the mark is the
 // setup of a round; what comes after it is the round. (DESIGN section 3: "Order is by id.")
-func concMark(t *testing.T, observer *tqtest.Actor) int64 {
+func concMark(t *testing.T, observer *bintest.Actor) int64 {
 	t.Helper()
 	rows := concRows(t, observer, `SELECT COALESCE(MAX(id), 0) FROM events`)
 	if len(rows) != 1 || len(rows[0]) != 1 {
@@ -823,7 +823,7 @@ func concMark(t *testing.T, observer *tqtest.Actor) int64 {
 }
 
 // concLog reads the events view after the mark, oldest first.
-func concLog(t *testing.T, observer *tqtest.Actor, mark int64) []concEvent {
+func concLog(t *testing.T, observer *bintest.Actor, mark int64) []concEvent {
 	t.Helper()
 	var log []concEvent
 	for _, r := range concRows(t, observer, fmt.Sprintf(`SELECT op, task, session FROM events WHERE id > %d ORDER BY id`, mark)) {
@@ -884,7 +884,7 @@ func concCheckOrder(t *testing.T, log []concEvent, want []string) {
 //     was told so, and every other task is ready and held by nobody.
 //   - The events view agrees: the round wrote one claim event for each task handed out,
 //     by the session that got it, one expire event for each expired claim, and no more.
-func concCheckRound(t *testing.T, observer *tqtest.Actor, mark int64, filed []concTask, expired []concEvent, answers []concAnswer) {
+func concCheckRound(t *testing.T, observer *bintest.Actor, mark int64, filed []concTask, expired []concEvent, answers []concAnswer) {
 	t.Helper()
 
 	// SPEC: "Twenty processes … never receive the same task."
@@ -948,7 +948,7 @@ func concCheckRound(t *testing.T, observer *tqtest.Actor, mark int64, filed []co
 
 // concStores lists the SQLite databases under the world's data directory, wherever in it
 // a store is kept and whatever it is called. None means that no store has been created.
-func concStores(t *testing.T, w *tqtest.World) []string {
+func concStores(t *testing.T, w *bintest.World) []string {
 	t.Helper()
 	const magic = "SQLite format 3\x00" // how every SQLite database file begins
 	var stores []string
@@ -978,7 +978,7 @@ func concStores(t *testing.T, w *tqtest.World) []string {
 
 // concNoStoreYet stops a first-open round whose world already has a store: the round
 // would prove nothing about a first open.
-func concNoStoreYet(t *testing.T, w *tqtest.World) {
+func concNoStoreYet(t *testing.T, w *bintest.World) {
 	t.Helper()
 	if stores := concStores(t, w); len(stores) != 0 {
 		t.Fatalf("the world has a store before its first command: %v", stores)
@@ -987,7 +987,7 @@ func concNoStoreYet(t *testing.T, w *tqtest.World) {
 
 // concStoreExists checks that the first commands left a store behind. DESIGN section 2:
 // the data directory "is created on first use".
-func concStoreExists(t *testing.T, w *tqtest.World) {
+func concStoreExists(t *testing.T, w *bintest.World) {
 	t.Helper()
 	if len(concStores(t, w)) == 0 {
 		t.Errorf("%d commands have run and there is no store under %s", concProcesses, w.DataDir)

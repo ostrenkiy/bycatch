@@ -2,8 +2,8 @@ package scenario
 
 // The installer, through the built binary.
 //
-// SPEC, "Done when" 5: "`tq init` sets up a fresh repo for Claude Code and for Codex, is
-// safe to run twice, and `tq init --remove` undoes it." And 9: "The skill is under about
+// SPEC, "Done when" 5: "`bycatch init` sets up a fresh repo for Claude Code and for Codex, is
+// safe to run twice, and `bycatch init --remove` undoes it." And 9: "The skill is under about
 // 60 lines and holds no roles, no required step sequences and no emphasis words."
 // DESIGN section 9 says what exactly `init` writes; the table there is what these tests
 // hold the binary to.
@@ -32,10 +32,10 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/ostrenkiy/tq/internal/api"
-	"github.com/ostrenkiy/tq/internal/brand"
-	"github.com/ostrenkiy/tq/internal/project"
-	"github.com/ostrenkiy/tq/internal/tqtest"
+	"github.com/ostrenkiy/bycatch/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/bintest"
+	"github.com/ostrenkiy/bycatch/internal/brand"
+	"github.com/ostrenkiy/bycatch/internal/project"
 )
 
 // ---------------------------------------------------------------------------------------
@@ -94,11 +94,11 @@ func initNewBed(t *testing.T, name string) *initBed {
 			t.Fatal(err)
 		}
 	}
-	if err := os.Symlink(tqtest.Binary(t), filepath.Join(bin, brand.Name)); err != nil {
+	if err := os.Symlink(bintest.Binary(t), filepath.Join(bin, brand.Name)); err != nil {
 		t.Fatal(err)
 	}
 	clock := filepath.Join(root, "clock")
-	if err := os.WriteFile(clock, []byte(fmt.Sprintf("%d\n", tqtest.Start.Unix())), 0o644); err != nil {
+	if err := os.WriteFile(clock, []byte(fmt.Sprintf("%d\n", bintest.Start.Unix())), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	b.env = map[string]string{
@@ -159,7 +159,7 @@ func (b *initBed) as(caller map[string]string, args ...string) initRun {
 	for k, v := range caller {
 		env[k] = v
 	}
-	return b.exec(b.repo, env, "", tqtest.Binary(b.t), args...)
+	return b.exec(b.repo, env, "", bintest.Binary(b.t), args...)
 }
 
 // ok is run for a command that has to succeed.
@@ -296,7 +296,7 @@ func initNewFiles(before, after initTree) []string {
 	return out
 }
 
-// The paths of DESIGN section 9, "What `tq init` writes", with the product's name in them.
+// The paths of DESIGN section 9, "What `bycatch init` writes", with the product's name in them.
 func initSkillClaude() string { return ".claude/skills/" + brand.SkillName() + "/SKILL.md" }
 func initSkillCodex() string  { return ".agents/skills/" + brand.SkillName() + "/SKILL.md" }
 func initRules() string       { return ".codex/rules/" + brand.Name + ".rules" }
@@ -376,7 +376,7 @@ func (f initSettingsFile) ours(event string) []initHook {
 // identical in both harnesses apart from the harness name, and kept byte-stable across
 // releases because Codex keys hook trust on it:
 //
-//	command -v tq >/dev/null 2>&1 && tq hook session-start --harness claude-code || true"
+//	command -v bycatch >/dev/null 2>&1 && bycatch hook session-start --harness claude-code || true"
 func initHookCommand(event, harness string) string {
 	return fmt.Sprintf("command -v %[1]s >/dev/null 2>&1 && %[1]s hook %[2]s --harness %[3]s || true", brand.Name, event, harness)
 }
@@ -410,8 +410,8 @@ func (b *initBed) checkHooks(rel, harness string, endTimeout int) {
 // init
 // ---------------------------------------------------------------------------------------
 
-// TestInitSetsUpAFreshRepository: SPEC "Done when" 5, "`tq init` sets up a fresh repo
-// for Claude Code and for Codex". DESIGN section 9, "What `tq init` writes": the table of
+// TestInitSetsUpAFreshRepository: SPEC "Done when" 5, "`bycatch init` sets up a fresh repo
+// for Claude Code and for Codex". DESIGN section 9, "What `bycatch init` writes": the table of
 // seven paths, and under it "`init` is idempotent …, writes through a temporary file and
 // rename, creates the data directory, and never writes user-level or global files."
 func TestInitSetsUpAFreshRepository(t *testing.T) {
@@ -449,11 +449,11 @@ func TestInitSetsUpAFreshRepository(t *testing.T) {
 		}
 	}
 
-	// `.tq.toml` | the project name.
+	// `.bycatch.toml` | the project name.
 	if file := b.read(brand.ProjectFile()); !regexp.MustCompile(`(?m)^project = "` + regexp.QuoteMeta(res.Project) + `"$`).MatchString(file) {
 		t.Errorf("%s does not name the project %q:\n%s", brand.ProjectFile(), res.Project, file)
 	}
-	// `.claude/skills/tq/SKILL.md` | the skill; `.agents/skills/tq/SKILL.md` | the same skill text.
+	// `.claude/skills/bycatch/SKILL.md` | the skill; `.agents/skills/bycatch/SKILL.md` | the same skill text.
 	if b.read(initSkillClaude()) != b.read(initSkillCodex()) {
 		t.Errorf("%s and %s differ; DESIGN: \"the same skill text\"", initSkillClaude(), initSkillCodex())
 	}
@@ -472,12 +472,12 @@ func TestInitSetsUpAFreshRepository(t *testing.T) {
 	if err := json.Unmarshal([]byte(b.read(initCodexHooks)), &top); err != nil || len(top) != 1 || top["hooks"] == nil {
 		t.Errorf("%s holds the key hooks and nothing else at top level, got %v (%v)", initCodexHooks, top, err)
 	}
-	// `.codex/rules/tq.rules` | the prefix rules for the everyday commands.
+	// `.codex/rules/bycatch.rules` | the prefix rules for the everyday commands.
 	if rules := b.read(initRules()); !strings.Contains(rules, `decision="allow"`) || !strings.Contains(rules, "prefix_rule(") {
 		t.Errorf("%s holds no prefix rule that allows:\n%s", initRules(), rules)
 	}
 	// `AGENTS.md` | a block of about ten lines between the markers: what the backlog is,
-	// a line asking for `tq prime` when no state block is in context, a pointer to the skill.
+	// a line asking for `bycatch prime` when no state block is in context, a pointer to the skill.
 	agents := b.read(initAgents)
 	_, rest, opened := strings.Cut(agents, brand.MarkerBegin()+"\n")
 	block, _, closed := strings.Cut(rest, brand.MarkerEnd())
@@ -493,7 +493,7 @@ func TestInitSetsUpAFreshRepository(t *testing.T) {
 
 	// The hooks it writes name a command that exists, with the events and the flag that
 	// command's help knows.
-	helper := tqtest.NewWorld(t, tqtest.Local).Actor("ana", "person", "ana-terminal")
+	helper := bintest.NewWorld(t, bintest.Local).Actor("ana", "person", "ana-terminal")
 	if !slices.Contains(convCommands(t, helper), "hook") {
 		t.Errorf("the hooks run `%s`, and the root help lists no such command", brand.Cmd("hook"))
 	}
@@ -558,7 +558,7 @@ func TestInitTwiceChangesNoByte(t *testing.T) {
 	}
 }
 
-// TestInitRemoveUndoesIt: SPEC "Done when" 5, "`tq init --remove` undoes it." In a fresh
+// TestInitRemoveUndoesIt: SPEC "Done when" 5, "`bycatch init --remove` undoes it." In a fresh
 // repository that means: the tree is byte for byte what it was before init, the
 // directories init made included.
 func TestInitRemoveUndoesIt(t *testing.T) {
@@ -743,7 +743,7 @@ func TestInitKeepsWhatTheRepositoryHad(t *testing.T) {
 // content with entries of its own comes back byte for byte, and an empty list or
 // object that stood on one of init's paths before init is not kept. A settings file
 // that held nothing else is then gone, and the .claude directory with it when that is
-// empty. SPEC "Done when" 5: "`tq init --remove` undoes it"; this test states how far.
+// empty. SPEC "Done when" 5: "`bycatch init --remove` undoes it"; this test states how far.
 func TestInitRemoveKeepsEmptyListsTheRepositoryHad(t *testing.T) {
 	const gone = "(the file is gone)"
 	for name, tt := range map[string]struct{ settings, after string }{
@@ -888,7 +888,7 @@ func TestInitOnlyProject(t *testing.T) {
 
 // TestInitNamesTheBacklog: DESIGN section 2, "`init` writes `project = "<directory
 // name>-<4 random hex digits>"` unless `--project NAME` is given", and section 9,
-// "`.tq.toml` | the project name | never overwritten when present".
+// "`.bycatch.toml` | the project name | never overwritten when present".
 func TestInitNamesTheBacklog(t *testing.T) {
 	t.Run("with --project", func(t *testing.T) {
 		b := initNewBed(t, "webshop")
@@ -944,13 +944,13 @@ func TestInitNamesTheBacklog(t *testing.T) {
 //   - Files: only `<data dir>/<project>`, never the data directory as a whole, so a
 //     sandboxed command in one repository cannot touch another repository's backlog."
 //
-// The table above it gives the form: Claude Code, "`permissions.allow` with one `Bash(tq
-// <command> *)` rule per everyday command"; Codex, "`.codex/rules/tq.rules` with one
+// The table above it gives the form: Claude Code, "`permissions.allow` with one `Bash(Bycatch
+// <command> *)` rule per everyday command"; Codex, "`.codex/rules/bycatch.rules` with one
 // `prefix_rule` per everyday command, `decision="allow"`".
 func TestInitPreAllowsTheEverydayCommandsOnly(t *testing.T) {
 	b := initNewBed(t, "webshop")
 	res := b.init()
-	helper := tqtest.NewWorld(t, tqtest.Local).Actor("ana", "person", "ana-terminal")
+	helper := bintest.NewWorld(t, bintest.Local).Actor("ana", "person", "ana-terminal")
 	commands := convCommands(t, helper)
 	for _, name := range initEveryday {
 		if !slices.Contains(commands, name) {
@@ -1003,7 +1003,7 @@ func TestInitPreAllowsTheEverydayCommandsOnly(t *testing.T) {
 }
 
 // TestInitNoAllow: DESIGN section 9, `.claude/settings.json` "`--no-allow` skips the
-// last two" (the allow rules and the sandbox paths) and `.codex/rules/tq.rules`
+// last two" (the allow rules and the sandbox paths) and `.codex/rules/bycatch.rules`
 // "`--no-allow` skips it".
 func TestInitNoAllow(t *testing.T) {
 	b := initNewBed(t, "webshop")
@@ -1107,7 +1107,7 @@ func initLint(line string) []string {
 // roles, no required step sequences and no emphasis words." SPEC "Plugin": "State goals
 // and reasons. Leave out personas, required step sequences and emphasis words." DESIGN
 // section 9, "The skill": "One file, at most 60 lines, frontmatter `name` and
-// `description` only … shows `tq` commands on their own: no pipes, redirects, `&&` chains
+// `description` only … shows `bycatch` commands on their own: no pipes, redirects, `&&` chains
 // or variable prefixes … every command and flag it names exists in the binary".
 //
 // The file under test is the one init installs, read from the repository.
@@ -1162,15 +1162,15 @@ func TestInitSkill(t *testing.T) {
 	}
 	// The three rules catch what they are for, and let ordinary prose pass.
 	for line, want := range map[string]int{
-		"You are a senior engineer who keeps the backlog tidy.": 1,
-		"Act as a careful reviewer of every task.":              1,
-		"1. Run `tq prime`":    1,
-		"Step 2: claim a task": 1,
-		"You MUST claim a task before you start. NEVER skip this.":      2,
-		"IMPORTANT: always write a handoff note.":                       1,
-		"When a session ends, its context goes with it.":                0,
-		"`tq claim --next` takes the top ready task; a CI run or an ID": 0,
-		"When you are done, close the task with its evidence.":          0,
+		"You are a senior engineer who keeps the backlog tidy.":              1,
+		"Act as a careful reviewer of every task.":                           1,
+		"1. Run `bycatch prime`":                                             1,
+		"Step 2: claim a task":                                               1,
+		"You MUST claim a task before you start. NEVER skip this.":           2,
+		"IMPORTANT: always write a handoff note.":                            1,
+		"When a session ends, its context goes with it.":                     0,
+		"`bycatch claim --next` takes the top ready task; a CI run or an ID": 0,
+		"When you are done, close the task with its evidence.":               0,
 	} {
 		if got := initLint(line); len(got) != want {
 			t.Errorf("the lint finds %d things wrong with %q, want %d: %q", len(got), line, want, got)
@@ -1178,7 +1178,7 @@ func TestInitSkill(t *testing.T) {
 	}
 
 	// The commands it shows exist, with their flags, and stand on their own.
-	helper := tqtest.NewWorld(t, tqtest.Local).Actor("ana", "person", "ana-terminal")
+	helper := bintest.NewWorld(t, bintest.Local).Actor("ana", "person", "ana-terminal")
 	commands := convCommands(t, helper)
 	named := map[string]bool{}
 	var lone []string // flags shown by themselves
@@ -1213,8 +1213,8 @@ func TestInitSkill(t *testing.T) {
 			t.Errorf("the skill names the flag %s, which none of the commands it shows knows", flag)
 		}
 	}
-	// SPEC "Plugin": it covers "what a clean backlog means (`tq groom` reports nothing)",
-	// and the session's start is `tq prime`.
+	// SPEC "Plugin": it covers "what a clean backlog means (`bycatch groom` reports nothing)",
+	// and the session's start is `bycatch prime`.
 	for _, name := range []string{"prime", "groom"} {
 		if !named[name] {
 			t.Errorf("the skill does not show `%s`", brand.Cmd(name))
@@ -1229,7 +1229,7 @@ func TestInitSkill(t *testing.T) {
 // TestInitThenASessionStartsAndEnds: after init, a first command in the repository works,
 // and the hook commands init wrote run and exit 0 when given the JSON a harness sends.
 //
-// SPEC "Plugin": "A session-start hook that injects `tq prime` output" and "A session-end
+// SPEC "Plugin": "A session-start hook that injects `bycatch prime` output" and "A session-end
 // hook that releases that session's claims with an "ended without handoff" note."
 // DESIGN section 9: the hook reads `session_id`, `cwd` and `source` or `reason` from
 // stdin; session-start prints "plain text that never starts with `{` or `[`; under 2,000

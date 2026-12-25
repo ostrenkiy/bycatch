@@ -15,8 +15,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ostrenkiy/tq/internal/api"
-	"github.com/ostrenkiy/tq/internal/store"
+	"github.com/ostrenkiy/bycatch/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/store"
 )
 
 // Rule 8, questions, digest and prime, and storage, transactions, query and export:
@@ -73,7 +73,7 @@ func TestRule8FoldingAReportKeepsTheNextMatch(t *testing.T) {
 
 // DESIGN section 5, ask: "If the same text is already open on that task the existing
 // question is returned (Already). The caller's claim on the task is parked." SPEC
-// scenario 4: "A session parks a task on a question with `tq ask`".
+// scenario 4: "A session parks a task on a question with `bycatch ask`".
 //
 // When the question was already raised by someone else (here a person), the session
 // that holds the task and asks the same thing gets Already, and its claim is parked as
@@ -254,7 +254,7 @@ func TestRepeatsLogNothing(t *testing.T) {
 	}
 }
 
-// DESIGN rule 2: the expire event is "attributed to actor `tq` with the old holder's
+// DESIGN rule 2: the expire event is "attributed to actor `bycatch` with the old holder's
 // session, summary "claim by <session> expired after <ttl> without a write"".
 func TestExpireEventFields(t *testing.T) {
 	w := newWorld(t)
@@ -264,7 +264,7 @@ func TestExpireEventFields(t *testing.T) {
 	w.advance(8*time.Hour + time.Second)
 	w.agent("b").ready()
 	got := w.rows(`SELECT actor, session, summary FROM event WHERE op = 'expire'`)
-	want := "tq|a3f2c0de|claim by a3f2c0de expired after 8h without a write"
+	want := "bycatch|a3f2c0de|claim by a3f2c0de expired after 8h without a write"
 	if len(got) != 1 || got[0] != want {
 		t.Errorf("expire events %q, want [%q]", got, want)
 	}

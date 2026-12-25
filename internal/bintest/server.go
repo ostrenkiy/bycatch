@@ -1,4 +1,4 @@
-package tqtest
+package bintest
 
 import (
 	"bufio"
@@ -9,7 +9,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/ostrenkiy/tq/internal/project"
+	"github.com/ostrenkiy/bycatch/internal/project"
 )
 
 // How long the server gets to say that it is ready, and to stop when asked.

@@ -5,11 +5,11 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/ostrenkiy/tq/internal/home"
+	"github.com/ostrenkiy/bycatch/internal/home"
 )
 
 // FromHome makes a backlog of what a home told about its open items. The checks are the same for
-// every home, whoever read the list: tq, or an agent through a connector of its own. noEnd says
+// every home, whoever read the list: Bycatch, or an agent through a connector of its own. noEnd says
 // which items are not asked when they are done, by the project's rules.
 func FromHome(store, path string, told []home.Told, noEnd func(home.Told) bool) *Backlog {
 	b := &Backlog{Store: store, Path: path, Items: make([]Item, len(told)), Unchecked: map[string]string{
@@ -40,7 +40,7 @@ var (
 	doneInline = regexp.MustCompile(`(?i)(?:^|\s)(?:\*\*)?done when(?::\*\*|\*\*:|:)\s*(\S.*)$`)
 )
 
-// doneWhen puts what says when an item is done under a heading, which is how Sections knows it. tq
+// doneWhen puts what says when an item is done under a heading, which is how Sections knows it. Bycatch
 // writes it in bold into a tracker and as "Done when: …" into a file. The rules for the stores
 // themselves stay as they are, because the score of a backlog is compared over time.
 func doneWhen(text string) string {

@@ -7,10 +7,10 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/ostrenkiy/tq/internal/api"
-	"github.com/ostrenkiy/tq/internal/buffer"
-	"github.com/ostrenkiy/tq/internal/loop"
-	"github.com/ostrenkiy/tq/internal/tqtest"
+	"github.com/ostrenkiy/bycatch/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/bintest"
+	"github.com/ostrenkiy/bycatch/internal/buffer"
+	"github.com/ostrenkiy/bycatch/internal/loop"
 )
 
 // Scenario 3 of the loop, "Parallel worktrees":
@@ -20,8 +20,8 @@ import (
 //
 // Each `add` is a process of its own; the first of them find no buffer file.
 func TestLoopS3ParallelWorktrees(t *testing.T) {
-	w := tqtest.NewWorld(t, tqtest.Local)
-	sessions := []*tqtest.Actor{
+	w := bintest.NewWorld(t, bintest.Local)
+	sessions := []*bintest.Actor{
 		w.Actor("claude-code", "agent", "sess-a"),
 		w.Actor("claude-code", "agent", "sess-b"),
 	}

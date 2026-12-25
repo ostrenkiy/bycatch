@@ -9,12 +9,12 @@ import (
 
 	"github.com/spf13/pflag"
 
-	"github.com/ostrenkiy/tq/internal/advise"
-	"github.com/ostrenkiy/tq/internal/api"
-	"github.com/ostrenkiy/tq/internal/brand"
-	"github.com/ostrenkiy/tq/internal/project"
-	"github.com/ostrenkiy/tq/internal/rules"
-	"github.com/ostrenkiy/tq/internal/setup"
+	"github.com/ostrenkiy/bycatch/internal/advise"
+	"github.com/ostrenkiy/bycatch/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/brand"
+	"github.com/ostrenkiy/bycatch/internal/project"
+	"github.com/ostrenkiy/bycatch/internal/rules"
+	"github.com/ostrenkiy/bycatch/internal/setup"
 )
 
 func init() {
@@ -43,10 +43,10 @@ const initHelp = `usage: {cmd} init [--home KIND=HOME]... [--tasks HOME] [--deci
        [--project NAME] [--only claude|codex|project] [--no-allow] [--join]
        [--loop | --tracker] [--ask-first KINDS] [--remove]
 
-Sets this repository up: {file}, the skill, a block in AGENTS.md, allow rules
-and the hooks. Claude Code gets three: session start, stop (asks a session to
-sort its leftovers) and session end; Codex gets the same. A new one gets
-the inbox ({rules}); one that is set up stays with what it uses.
+Sets this repository up: {file}, the skill, a block in AGENTS.md, allow
+rules, and the hooks. Claude Code gets three: session start, stop (asks
+a session to sort its leftovers) and session end; Codex gets the same. A new one
+gets the inbox ({rules}); one already set up keeps what it uses.
 Looks at what the project uses and advises where each kind of item goes. The
 person chooses, at a terminal or with these; run again to record a choice:
 
@@ -54,7 +54,7 @@ person chooses, at a terminal or with these; run again to record a choice:
   --tasks HOME      the same for tasks and ideas; --decisions: decisions, facts
   --project NAME    name the backlog (default: the directory's, and four digits)
   --only WHAT       set up, or remove, only claude, codex or the project file
-  --no-allow        leave out the entries that let {cmd} run without a prompt
+  --no-allow        leave out the entries that let {name} run without a prompt
   --join            attach to a backlog that other repositories here use; in a
                     submodule, to the one of the repository around it
   --loop, --tracker give one that uses the task tracker the inbox; or the other
@@ -116,7 +116,7 @@ func initNew(dir string) bool {
 	if rules.Exists(dir) {
 		return false
 	}
-	_, err := os.Lstat(filepath.Join(dir, brand.ProjectFile()))
+	_, err := os.Lstat(project.FileIn(dir))
 	return os.IsNotExist(err)
 }
 
@@ -531,7 +531,7 @@ func initPlace(c *Context, removing bool) (top string, err error) {
 	file, git := "", ""
 	for d := dir; ; d = filepath.Dir(d) {
 		if file == "" {
-			if info, err := os.Stat(filepath.Join(d, brand.ProjectFile())); err == nil && !info.IsDir() {
+			if info, err := os.Stat(project.FileIn(d)); err == nil && !info.IsDir() {
 				file = d
 			}
 		}
@@ -551,7 +551,7 @@ func initPlace(c *Context, removing bool) (top string, err error) {
 	// contains this repository; one at the top or below it is this repository's own.
 	if file != "" && file != dir && len(file) >= len(git) {
 		e := api.Errorf(api.CodeConflict,
-			"this directory belongs to the backlog that %s names, and `%s` works in the directory of the project file", filepath.Join(file, brand.ProjectFile()), command).
+			"this directory belongs to the backlog that %s names, and `%s` works in the directory of the project file", project.FileIn(file), command).
 			Hint("run `%s` in %s", command, file)
 		if !removing {
 			// The way out for a directory that is meant to stand apart, said second:
@@ -673,7 +673,7 @@ const initActionWidth = len(setup.ActionUnchanged)
 // initText renders a result:
 //
 //	project myrepo-3fa9, root /home/ana/dev/myrepo
-//	created    .tq.toml
+//	created    .bycatch.toml
 //	unchanged  .claude/settings.json
 //	skipped    .codex/hooks.json
 //	           .codex/config.toml already defines hooks, ...

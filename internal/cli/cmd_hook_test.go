@@ -14,9 +14,9 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/ostrenkiy/tq/internal/api"
-	"github.com/ostrenkiy/tq/internal/brand"
-	"github.com/ostrenkiy/tq/internal/project"
+	"github.com/ostrenkiy/bycatch/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/brand"
+	"github.com/ostrenkiy/bycatch/internal/project"
 )
 
 // readFixHookProject is the project of the repository a hook test's session works in.
@@ -142,7 +142,7 @@ func TestHookInputDefaults(t *testing.T) {
 	y := newTestCLI(t)
 	y.Stdin = "\xef\xbb\xbf \n" + `{"session_id":"abc","cwd":"` + filepath.ToSlash(y.Dir) + `","source":"startup"}` + "\n"
 	y.Fake.reply(api.OpSessionStart, readFixPrime())
-	if r := y.run("hook", "session-start", "--harness", "codex"); r.Code != api.ExitOK || r.Stderr != "" || !strings.HasPrefix(r.Stdout, brand.Name+" backlog state") {
+	if r := y.run("hook", "session-start", "--harness", "codex"); r.Code != api.ExitOK || r.Stderr != "" || !strings.HasPrefix(r.Stdout, brand.Title+" backlog state") {
 		t.Fatalf("exit %d, stdout %q, stderr %q", r.Code, r.Stdout, r.Stderr)
 	}
 	if y.Opened[0].Project != testProject {
@@ -156,7 +156,7 @@ func TestHookInputDefaults(t *testing.T) {
 // where the session can see why it has no state.
 func TestHookNeverFails(t *testing.T) {
 	busy := api.Errorf(api.CodeUnavailable, "the store is busy:\nanother process holds it").Hint("try again in a moment")
-	unavailable := brand.Name + " backlog state unavailable: "
+	unavailable := brand.Title + " backlog state unavailable: "
 	said := brand.Name + " hook: "
 
 	type setup struct {
@@ -260,7 +260,7 @@ func TestHookNeverFails(t *testing.T) {
 			prepare: func(s setup) {
 				s.x.Fake.Answer = func(string, json.RawMessage) (any, error) { panic("index out of range") }
 			},
-			wantStderr: said + brand.Name + " failed unexpectedly: index out of range\n",
+			wantStderr: said + brand.Title + " failed unexpectedly: index out of range\n",
 			wantCalls:  1,
 		},
 		{
@@ -433,7 +433,7 @@ func TestHookOutputLimits(t *testing.T) {
 		if n := utf8.RuneCountInString(r.Stdout); n >= 2000 {
 			t.Errorf("the text is %d characters, the limit is under 2000:\n%s", n, r.Stdout)
 		}
-		if strings.HasPrefix(r.Stdout, "{") || strings.HasPrefix(r.Stdout, "[") || !strings.HasPrefix(r.Stdout, brand.Name+" backlog state · ") {
+		if strings.HasPrefix(r.Stdout, "{") || strings.HasPrefix(r.Stdout, "[") || !strings.HasPrefix(r.Stdout, brand.Title+" backlog state · ") {
 			t.Errorf("the text has to open with its header line, never with { or [:\n%s", r.Stdout)
 		}
 		if !strings.HasSuffix(r.Stdout, primeAuthorship+"\n"+primeCommands()+"\n") && strings.Count(r.Stdout, "\n") > 2 {
@@ -727,7 +727,7 @@ func TestHookSaysWhenTheBacklogDidNotAnswer(t *testing.T) {
 	for _, tt := range []struct {
 		event, wantStdout, wantStderr string
 	}{
-		{hookStart, brand.Name + " backlog state unavailable: the backlog did not answer within 120ms\n", ""},
+		{hookStart, brand.Title + " backlog state unavailable: the backlog did not answer within 120ms\n", ""},
 		{hookEnd, "", brand.Name + " hook: the backlog did not answer within 120ms\n"},
 	} {
 		x := newTestCLI(t)

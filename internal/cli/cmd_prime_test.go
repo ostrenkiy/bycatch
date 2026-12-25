@@ -7,14 +7,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ostrenkiy/tq/internal/api"
-	"github.com/ostrenkiy/tq/internal/brand"
+	"github.com/ostrenkiy/bycatch/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/brand"
 )
 
 // readFixPrimeText is the text of readFixPrime: the header that says what the block
 // is, the six sections in their fixed order, the counts by state, the line about who
 // wrote the free text, and the facts about the main commands.
-const readFixPrimeText = `{cmd} backlog state · project myrepo-3fa9 · 2026-01-05 14:10 UTC · claude-code (agent) · session a3f2c1d4
+const readFixPrimeText = `{name} backlog state · project myrepo-3fa9 · 2026-01-05 14:10 UTC · claude-code (agent) · session a3f2c1d4
 claims of this session: 1
   T-41  p1  "Fix flaky login test"   claim expires in 7h52m · 2d
       handoff b7c1 2h ago: Reproduced with -count=50; suspect shared clock in auth_test.go.
@@ -84,7 +84,7 @@ func TestPrimeTextOfAnEmptyBacklog(t *testing.T) {
 		Project: "myrepo-3fa9", Now: testNow,
 		Actor: api.Meta{Actor: "ana", Kind: api.KindPerson, Session: "wt-1a2b3c4d"},
 	}
-	want := expand(`{cmd} backlog state · project myrepo-3fa9 · 2026-01-05 14:10 UTC · ana (person) · session wt-1a2b3c4d
+	want := expand(`{name} backlog state · project myrepo-3fa9 · 2026-01-05 14:10 UTC · ana (person) · session wt-1a2b3c4d
 claims of this session: 0
 released by this session, still unclaimed: 0
 ready: 0
@@ -148,7 +148,7 @@ func TestPrimeTextIsStateNotInstructions(t *testing.T) {
 		t.Errorf("the text holds an absolute path:\n%s", own)
 	}
 
-	if !strings.HasPrefix(lines[0], brand.Name+" backlog state · project myrepo-3fa9 · 2026-01-05 14:10 UTC · claude-code (agent) · session ") {
+	if !strings.HasPrefix(lines[0], brand.Title+" backlog state · project myrepo-3fa9 · 2026-01-05 14:10 UTC · claude-code (agent) · session ") {
 		t.Errorf("the header does not say what the block is: %q", lines[0])
 	}
 	if got := lines[len(lines)-2]; got != primeAuthorship || !strings.Contains(got, "written by other sessions and people") {

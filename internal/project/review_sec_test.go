@@ -43,10 +43,10 @@ func TestReviewSecForgedWorktreeTakesTheIdentityOfASiblingRepository(t *testing.
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			files := map[string]string{
-				"dev/shop/.git/HEAD":    "ref: refs/heads/main\n",
-				"dev/shop/.tq.toml":     "project = \"shop\"\n",
-				"dev/download/.tq.toml": "project = \"shop\"\n",
-				"dev/wt/":               "",
+				"dev/shop/.git/HEAD":         "ref: refs/heads/main\n",
+				"dev/shop/.bycatch.toml":     "project = \"shop\"\n",
+				"dev/download/.bycatch.toml": "project = \"shop\"\n",
+				"dev/wt/":                    "",
 			}
 			for name, content := range tt.files {
 				files["dev/download/"+name] = content
@@ -74,15 +74,15 @@ func TestReviewSecForgedWorktreeTakesTheIdentityOfASiblingRepository(t *testing.
 			// What that means for the backlog: the repository is attached, and the
 			// archive is not let in.
 			data := filepath.Join(root, "data")
-			if err := Admit(data, "shop", filepath.Join(shopDir, ".tq.toml"), shopDir); err != nil {
+			if err := Admit(data, "shop", filepath.Join(shopDir, ".bycatch.toml"), shopDir); err != nil {
 				t.Fatalf("the repository's own first command: %v", err)
 			}
-			if err := Admit(data, "shop", filepath.Join(downloadDir, ".tq.toml"), downloadDir); err == nil {
+			if err := Admit(data, "shop", filepath.Join(downloadDir, ".bycatch.toml"), downloadDir); err == nil {
 				t.Errorf("the archive is let into backlog shop without anyone attaching it")
 			}
 			// The variable is held to the same identity.
 			if err := AdmitNamed(data, "shop", downloadDir); err == nil {
-				t.Errorf("TQ_PROJECT=shop from the archive is let into backlog shop")
+				t.Errorf("BYCATCH_PROJECT=shop from the archive is let into backlog shop")
 			}
 			if roots, err := Attached(data, "shop"); err != nil || len(roots) != 1 || roots[0] != shop {
 				t.Errorf("the record holds %q (%v), want the repository alone", roots, err)

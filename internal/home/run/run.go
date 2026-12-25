@@ -14,7 +14,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ostrenkiy/tq/internal/home"
+	"github.com/ostrenkiy/bycatch/internal/home"
 )
 
 // For returns a runner for one program, the one that a home's entry in the list declares. It

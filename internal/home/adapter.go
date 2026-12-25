@@ -5,7 +5,7 @@ import (
 	"fmt"
 )
 
-// Adapter is what tq has to know about a home that it sends to by itself: how the rules file
+// Adapter is what Bycatch has to know about a home that it sends to by itself: how the rules file
 // and a person name it, what can be set, and how it is made. The package of the home builds
 // one, and its entry in the list (package homes) holds it.
 type Adapter struct {

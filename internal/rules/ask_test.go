@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ostrenkiy/tq/internal/rules"
-	"github.com/ostrenkiy/tq/internal/rules/rulestest"
+	"github.com/ostrenkiy/bycatch/internal/rules"
+	"github.com/ostrenkiy/bycatch/internal/rules/rulestest"
 )
 
 func TestSetAskFirst(t *testing.T) {

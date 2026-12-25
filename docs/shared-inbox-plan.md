@@ -1,5 +1,7 @@
 # Shared inbox: build plan
 
+> `tq` is the former name of Bycatch. This document keeps it.
+
 Written on 2026-12-24 against commit `1e9b5fb`, from a
 private build brief. The owner decided that v1 gets an
 inbox on a server that people run themselves (`DECISIONS.md`, "Noted in sessions"). The choices

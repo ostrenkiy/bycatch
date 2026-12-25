@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ostrenkiy/tq/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/api"
 )
 
 // DESIGN section 9: when run inside a harness sandbox that protects .claude/, .codex/ or
@@ -33,7 +33,7 @@ func TestProtectedDirectories(t *testing.T) {
 					t.Errorf("message does not say %q: %s", want, e.Message)
 				}
 			}
-			if hint := e.Hints[0]; !strings.Contains(hint, "ask a person to run `tq init` in a normal terminal") {
+			if hint := e.Hints[0]; !strings.Contains(hint, "ask a person to run `bycatch init` in a normal terminal") {
 				t.Errorf("hint: %q", hint)
 			}
 			// Not halfway: the project file and the other harness's files are not there
@@ -47,7 +47,7 @@ func TestProtectedDirectories(t *testing.T) {
 
 	// The same for --remove, on a directory further down, so that files before it in
 	// the run have already been deleted when the failure comes: they are put back.
-	for _, protected := range []string{".claude/skills/tq", ".codex/rules", ".agents/skills/tq"} {
+	for _, protected := range []string{".claude/skills/bycatch", ".codex/rules", ".agents/skills/bycatch"} {
 		t.Run("remove/"+protected, func(t *testing.T) {
 			dir := repo(t, map[string]string{".claude/settings.json": claudeSettingsBefore, "AGENTS.md": "# Agents\n"})
 			install(t, Options{Root: dir})
@@ -62,7 +62,7 @@ func TestProtectedDirectories(t *testing.T) {
 			if !strings.Contains(e.Message, "cannot remove "+protected+"/") || !strings.Contains(e.Message, "nothing was changed") {
 				t.Errorf("message: %s", e.Message)
 			}
-			if hint := e.Hints[0]; !strings.Contains(hint, "`tq init --remove` in a normal terminal") {
+			if hint := e.Hints[0]; !strings.Contains(hint, "`bycatch init --remove` in a normal terminal") {
 				t.Errorf("hint: %q", hint)
 			}
 			sameTree(t, "after the failed remove", tree(t, dir), before)

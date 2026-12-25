@@ -6,16 +6,16 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ostrenkiy/tq/internal/api"
-	"github.com/ostrenkiy/tq/internal/brand"
-	"github.com/ostrenkiy/tq/internal/buffer"
-	"github.com/ostrenkiy/tq/internal/loop"
-	"github.com/ostrenkiy/tq/internal/rules"
-	"github.com/ostrenkiy/tq/internal/tqtest"
+	"github.com/ostrenkiy/bycatch/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/bintest"
+	"github.com/ostrenkiy/bycatch/internal/brand"
+	"github.com/ostrenkiy/bycatch/internal/buffer"
+	"github.com/ostrenkiy/bycatch/internal/loop"
+	"github.com/ostrenkiy/bycatch/internal/rules"
 )
 
 // askFirst has a repository on the loop ask a person before items of these kinds go home.
-func askFirst(t *testing.T, a *tqtest.Actor, kinds ...string) {
+func askFirst(t *testing.T, a *bintest.Actor, kinds ...string) {
 	t.Helper()
 	data, err := os.ReadFile(rules.Path(a.Dir))
 	if err != nil {
@@ -37,9 +37,9 @@ func askFirst(t *testing.T, a *tqtest.Actor, kinds ...string) {
 func TestLoopWaitsForAYes(t *testing.T) {
 	for kind, home := range map[string]string{"task": "a tracker", "decision": "a file"} {
 		t.Run(home, func(t *testing.T) {
-			w := tqtest.NewWorld(t, tqtest.Local)
+			w := bintest.NewWorld(t, bintest.Local)
 			a, next := w.ClaudeCode("sess-a"), w.ClaudeCode("sess-b")
-			for _, who := range []*tqtest.Actor{a, next} {
+			for _, who := range []*bintest.Actor{a, next} {
 				loopOn(t, who, "")
 				askFirst(t, who, "task", "decision")
 			}
@@ -100,7 +100,7 @@ func TestLoopWaitsForAYes(t *testing.T) {
 
 // The mark works in an inbox on a server: prepared on one machine, said yes to on the other.
 func TestAYesFromAnotherMachine(t *testing.T) {
-	w := tqtest.NewSharedWorld(t)
+	w := bintest.NewSharedWorld(t)
 	r := newRoad(t, w.Server)
 	cloud, desk := machine(t, w, r, "cloud", "sess-c"), machine(t, w, r, "desk", "sess-d")
 	askFirst(t, cloud, "decision")

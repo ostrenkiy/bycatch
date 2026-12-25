@@ -1,5 +1,7 @@
 # tq v1 build spec
 
+> tq is the former name of Bycatch. This document keeps it, and so do its commands and file names.
+
 > Snapshot of the owner's spec, taken 2026-12-10 from
 > revision 15 of a private document. This copy exists so the repo, its tests and `DECISIONS.md` can refer to it.
 

@@ -6,8 +6,8 @@ import (
 	"os"
 	"sync"
 
-	"github.com/ostrenkiy/tq/internal/api"
-	"github.com/ostrenkiy/tq/internal/project"
+	"github.com/ostrenkiy/bycatch/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/project"
 )
 
 // Dispatcher is the core as a client sees it: one entry point that takes and returns

@@ -3,8 +3,8 @@ package markdown
 import (
 	"context"
 
-	"github.com/ostrenkiy/tq/internal/home"
-	"github.com/ostrenkiy/tq/internal/home/watch"
+	"github.com/ostrenkiy/bycatch/internal/home"
+	"github.com/ostrenkiy/bycatch/internal/home/watch"
 )
 
 // Safety implements home.Home: an entry is in a file of one working tree until it is

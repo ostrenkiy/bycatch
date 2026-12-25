@@ -3,14 +3,14 @@ package cli
 import (
 	"strings"
 
-	"github.com/ostrenkiy/tq/internal/brand"
-	"github.com/ostrenkiy/tq/internal/rules"
+	"github.com/ostrenkiy/bycatch/internal/brand"
+	"github.com/ostrenkiy/bycatch/internal/rules"
 )
 
 // groomGuide says how to groom what a repository on the loop keeps. The person's own agent
-// does it, because it takes judgment and tq makes no model call. The text comes from here and
+// does it, because it takes judgment and Bycatch makes no model call. The text comes from here and
 // not from the skill: the skill loads whenever a leftover is noted and has to fit a screen,
-// this is read once, by the session that was asked, and an update of tq brings a better one.
+// this is read once, by the session that was asked, and an update of Bycatch brings a better one.
 //
 // Its order is what a trial by hand on a long list taught (issue 43): most of what could go was
 // settled by one change around the project, repeats were few, and an earlier clean-up that gave
@@ -25,6 +25,7 @@ func groomFill(r *rules.Rules, guide string) string {
 	// One after the other, because the line on details names the command too.
 	text := strings.Replace(guide, "{detail}", groomDetail(r.Details), 1)
 	text = strings.ReplaceAll(text, "{cmd}", brand.Name)
+	text = strings.ReplaceAll(text, "{name}", brand.Title)
 	return strings.Replace(text, "{kinds}", loopIndent(groomPlaces(r), "  "), 1)
 }
 
@@ -55,14 +56,14 @@ func groomDetail(details string) string {
 }
 
 const groomSteps = `Grooming turns what a project keeps into a few decisions for a person. You read and propose,
-the person decides. {cmd} has not read these places, so this is no sign that they are in order.
+the person decides. {name} has not read these places, so this is no sign that they are in order.
 
 where things are kept
 {kinds}
 1. Take what was asked for: a document, a topic, or everything. Read all of it, with your own tools.
-   An earlier proposal can still wait for an answer: {cmd} sort lists it. Then bring that one up, pass
-   the answer on with {cmd} sort ID --answer TEXT --owner NAME, go on after step 6 with the list it
-   names, and end with {cmd} sort ID --done. For tasks,
+   An earlier proposal can still wait for an answer: {cmd} sort lists it. Then bring that one
+   up, pass the answer on with {cmd} sort ID --answer TEXT --owner NAME, go on after step 6 with
+   the list it names, and end with {cmd} sort ID --done. For tasks,
    {cmd} health names old, vague and repeated ones: places to look first, and no verdicts.
 2. Then look for what changed around the project: a plan put off, a user gone, a part replaced. One
    such change can settle many items. The project's own documents often say it. Ask the person only
@@ -82,11 +83,11 @@ where things are kept
    place, usually the one that others point to. The rest moves there and leaves a line behind.
 4. Check before you claim. Open the code or the decision for everything that is folded, over or
    urgent, and say what you did not check. Titles that look alike are no proof.
-5. Let {cmd} count. {cmd} groom --list > FILE writes what it can read, outside the repository. For a
-   part add --only task, or other kinds of the table above, or inbox: never call "stays" what you
-   have not read. Fill in "result", "to" and "why" on every line, add a line for each item from a
-   place it did not read, and run {cmd} groom --count FILE until it adds up. Run each {cmd} command
-   on its own, not joined with others: a sandbox can let {cmd} through only then.
+5. Let {name} count. {cmd} groom --list > FILE writes what it can read, outside the repository.
+   For a part add --only task, or other kinds of the table above, or inbox: never call "stays"
+   what you have not read. Fill in "result", "to" and "why" on every line, add a line for each
+   item from a place it did not read, and run {cmd} groom --count FILE until it adds up. Run each
+   {cmd} command on its own, not joined with others: a sandbox can let it through only then.
 `
 
 // groomAsk ends the guide where a person is there to answer.

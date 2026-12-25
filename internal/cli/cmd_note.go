@@ -5,8 +5,8 @@ import (
 
 	"github.com/spf13/pflag"
 
-	"github.com/ostrenkiy/tq/internal/api"
-	"github.com/ostrenkiy/tq/internal/brand"
+	"github.com/ostrenkiy/bycatch/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/brand"
 )
 
 func init() {
@@ -29,7 +29,7 @@ func init() {
 	})
 }
 
-const noteHelp = `usage: {cmd} note [T] TEXT [--handoff | --decision | --problem | --lesson KIND]
+const noteHelp = `usage: {cmd} note [T] TEXT [--handoff|--decision|--problem|--lesson KIND]
 
 Appends a note to a task; without T, to the one task this session holds.
 Notes are never edited. TEXT may be - to read it from stdin.

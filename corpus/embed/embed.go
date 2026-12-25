@@ -27,7 +27,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/ostrenkiy/tq/internal/rank"
+	"github.com/ostrenkiy/bycatch/internal/rank"
 )
 
 // Ranker implements rank.Ranker over an embeddings endpoint.

@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ostrenkiy/tq/internal/api"
-	"github.com/ostrenkiy/tq/internal/rules"
+	"github.com/ostrenkiy/bycatch/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/rules"
 )
 
 const nothingToDo = "nothing to do: "
@@ -137,7 +137,7 @@ func TestEveryChangesOneLine(t *testing.T) {
 		"Windows line endings": strings.ReplaceAll(strings.Replace(was, "every = \"off\"\n", "", 1), "\n", "\r\n"),
 		"no table":             was[:strings.Index(was, "[groom]")] + was[strings.Index(was, "every = \"off\"\n")+len("every = \"off\"\n"):],
 	} {
-		healthWrite(t, x, ".tq.rules.toml", text)
+		healthWrite(t, x, ".bycatch.rules.toml", text)
 		sortOK(t, x, "groom", "--every", "7d")
 		got := read()
 		if !strings.Contains(got, `every = "7d"`) || strings.Count(got, "\n") < strings.Count(text, "\n") || strings.Count(got, "\r\n") != 0 && strings.Count(got, "\r\n") != strings.Count(got, "\n") {

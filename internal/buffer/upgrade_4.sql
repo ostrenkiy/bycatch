@@ -1,4 +1,4 @@
--- tq buffer schema, from version 3 to 4: whose key a note and an answer came with.
+-- Bycatch buffer schema, from version 3 to 4: whose key a note and an answer came with.
 --
 -- Only columns with a default are added: every row stays as it is. What came before, and
 -- what is noted without a server, has no key.

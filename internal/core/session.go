@@ -3,7 +3,7 @@ package core
 import (
 	"fmt"
 
-	"github.com/ostrenkiy/tq/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/api"
 )
 
 // noHandoffNote is the text of the note the tool writes when a session ends while

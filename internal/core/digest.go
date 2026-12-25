@@ -1,7 +1,7 @@
 package core
 
 import (
-	"github.com/ostrenkiy/tq/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/api"
 )
 
 // The digest is what a person reads instead of opening a tracker: what needs them

@@ -9,8 +9,8 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/ostrenkiy/tq/internal/brand"
-	"github.com/ostrenkiy/tq/internal/rules"
+	"github.com/ostrenkiy/bycatch/internal/brand"
+	"github.com/ostrenkiy/bycatch/internal/rules"
 )
 
 // Every word init writes comes from these files. They spell the product name as a
@@ -28,6 +28,7 @@ var templates = sync.OnceValue(func() *template.Template {
 // misspelt field a failure at render time instead of an empty string in a written file.
 type textData struct {
 	Name      string // the command
+	Title     string // the product in a sentence
 	Tagline   string
 	Skill     string // the skill's name and directory
 	RulesFile string // the rules file of the loop
@@ -50,6 +51,7 @@ type textData struct {
 func baseData() textData {
 	return textData{
 		Name:      brand.Name,
+		Title:     brand.Title,
 		Tagline:   brand.Tagline,
 		Skill:     brand.SkillName(),
 		RulesFile: brand.RulesFile(),
@@ -195,7 +197,7 @@ func inlineHooksSnippet(hooks []hookEntry) string {
 // and fail when a text names a command or a flag that does not exist.
 type Mention struct {
 	Source  string   // one of the Mention constants below
-	Line    string   // the command line with the product name, e.g. "tq claim --next"
+	Line    string   // the command line with the product name, e.g. "bycatch claim --next"
 	Command string   // the subcommand; empty when the line is the bare command
 	Flags   []string // the --flags on the line, in order
 }

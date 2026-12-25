@@ -18,7 +18,7 @@ import (
 
 	"github.com/BurntSushi/toml"
 
-	"github.com/ostrenkiy/tq/internal/brand"
+	"github.com/ostrenkiy/bycatch/internal/brand"
 )
 
 // skillParts splits the skill into its frontmatter lines and its body.
@@ -135,14 +135,14 @@ func TestSkillCovers(t *testing.T) {
 		{"`--why`", "the reason and context of a task"},
 		{"`--done-when`", "checkable criteria"},
 		{`(?i)follow-up is worth filing when`, "when a follow-up is worth filing"},
-		{"`tq ask`[^.]*only a person", "when to ask a person"},
-		{"(?i)clean when `tq groom` reports nothing to fix", "what a clean backlog means"},
+		{"`bycatch ask`[^.]*only a person", "when to ask a person"},
+		{"(?i)clean when `bycatch groom` reports nothing to fix", "what a clean backlog means"},
 		{`needs different context, can run in parallel, or will not fit in this session`, "when splitting or delegating is worthwhile"},
-		{"`tq prime`", "where the state block comes from"},
-		{"`tq claim --next`", "taking work"},
-		{"`tq note --handoff`", "handing off"},
-		{"`tq done`", "closing"},
-		{"`tq --help`", "where the syntax is"},
+		{"`bycatch prime`", "where the state block comes from"},
+		{"`bycatch claim --next`", "taking work"},
+		{"`bycatch note --handoff`", "handing off"},
+		{"`bycatch done`", "closing"},
+		{"`bycatch --help`", "where the syntax is"},
 	} {
 		if !regexp.MustCompile(want.re).MatchString(body) {
 			t.Errorf("the skill does not cover %s (no match for %q)", want.what, want.re)
@@ -318,9 +318,9 @@ func TestAgentsBlockText(t *testing.T) {
 	lint(t, 'A', "AGENTS.md block", inner)
 
 	// The one request, with its reason in the same sentence.
-	ask := regexp.MustCompile("If no block of backlog state is in context[^.]*`tq prime`[^.]*without it[^.]*\\.")
+	ask := regexp.MustCompile("If no block of backlog state is in context[^.]*`bycatch prime`[^.]*without it[^.]*\\.")
 	if !ask.MatchString(inner) {
-		t.Errorf("the block does not ask for `tq prime` when no state block is in context, with the reason:\n%s", inner)
+		t.Errorf("the block does not ask for `bycatch prime` when no state block is in context, with the reason:\n%s", inner)
 	}
 	if !strings.Contains(inner, "`"+brand.SkillName()+"` skill") {
 		t.Error("the block does not point to the skill")
@@ -374,8 +374,8 @@ func TestSkillAndAgentsBlockAgree(t *testing.T) {
 func TestSkillCopiesAreIdentical(t *testing.T) {
 	dir := repo(t, nil)
 	install(t, Options{Root: dir})
-	claude := readFile(t, dir, ".claude/skills/tq/SKILL.md")
-	codex := readFile(t, dir, ".agents/skills/tq/SKILL.md")
+	claude := readFile(t, dir, ".claude/skills/bycatch/SKILL.md")
+	codex := readFile(t, dir, ".agents/skills/bycatch/SKILL.md")
 	if claude != codex || claude != SkillText() {
 		t.Error("the Claude Code copy and the Codex copy of the skill differ")
 	}
@@ -391,10 +391,10 @@ func TestSkillCopiesAreIdentical(t *testing.T) {
 // to review the hooks again: change the expectation only on purpose.
 func TestHookCommands(t *testing.T) {
 	want := map[string]string{
-		"session-start claude": "command -v tq >/dev/null 2>&1 && tq hook session-start --harness claude-code || true",
-		"session-end claude":   "command -v tq >/dev/null 2>&1 && tq hook session-end --harness claude-code || true",
-		"session-start codex":  "command -v tq >/dev/null 2>&1 && tq hook session-start --harness codex || true",
-		"session-end codex":    "command -v tq >/dev/null 2>&1 && tq hook session-end --harness codex || true",
+		"session-start claude": "command -v bycatch >/dev/null 2>&1 && bycatch hook session-start --harness claude-code || true",
+		"session-end claude":   "command -v bycatch >/dev/null 2>&1 && bycatch hook session-end --harness claude-code || true",
+		"session-start codex":  "command -v bycatch >/dev/null 2>&1 && bycatch hook session-start --harness codex || true",
+		"session-end codex":    "command -v bycatch >/dev/null 2>&1 && bycatch hook session-end --harness codex || true",
 	}
 	for _, h := range allHarnesses {
 		for _, sub := range []string{hookStart, hookEnd} {
@@ -416,13 +416,13 @@ func TestHookCommands(t *testing.T) {
 	}
 }
 
-// DESIGN section 9: .codex/rules/tq.rules holds one prefix_rule per everyday command,
+// DESIGN section 9: .codex/rules/bycatch.rules holds one prefix_rule per everyday command,
 // decision="allow", then the one line that keeps those rules to the command called by
 // its name, and nothing else. The comment at its top says what the file allows and why,
 // in two or three lines; the comment above the last line says what that line is for.
 func TestCodexRule(t *testing.T) {
 	text := rulesText()
-	if codexRulesPath() != ".codex/rules/tq.rules" {
+	if codexRulesPath() != ".codex/rules/bycatch.rules" {
 		t.Errorf("rule file path %s", codexRulesPath())
 	}
 	lines := strings.Split(strings.TrimSuffix(text, "\n"), "\n")
@@ -445,7 +445,7 @@ func TestCodexRule(t *testing.T) {
 	}
 	// What it allows, why, and how to do without.
 	head := strings.Join(lines[:comment], " ")
-	for _, want := range []string{"everyday tq commands", "without a prompt", "outside its sandbox", "store", "Every other tq command still asks", "`tq init --no-allow`"} {
+	for _, want := range []string{"everyday bycatch commands", "without a prompt", "outside its sandbox", "store", "Every other bycatch command still asks", "`bycatch init --no-allow`"} {
 		if !strings.Contains(head, want) {
 			t.Errorf("the comment does not say %q:\n%s", want, head)
 		}
@@ -458,7 +458,7 @@ func TestCodexRule(t *testing.T) {
 
 	// Each rule is the command name and one everyday command, as two separate tokens: a
 	// rule for the name alone would allow every command.
-	rule := regexp.MustCompile(`^prefix_rule\(pattern=\["tq", "([a-z]+)"\], decision="allow"\)$`)
+	rule := regexp.MustCompile(`^prefix_rule\(pattern=\["bycatch", "([a-z]+)"\], decision="allow"\)$`)
 	var commands []string
 	for _, line := range lines[comment:rules] {
 		m := rule.FindStringSubmatch(line)
@@ -472,7 +472,7 @@ func TestCodexRule(t *testing.T) {
 	}
 
 	// The rules name the command, and Codex can take the name for any path that ends in
-	// it: ./tq, bin/tq or /tmp/x/tq with an everyday command behind it would then run
+	// it: ./bycatch, bin/bycatch or /tmp/x/bycatch with an everyday command behind it would then run
 	// outside the sandbox unasked, and a session can write such a file. One line says
 	// which paths stand for the name, and it lists none. Nothing about one machine goes
 	// into a committed file; and Codex rejects a rule file that lists a path which is not
@@ -487,7 +487,7 @@ func TestCodexRule(t *testing.T) {
 			t.Errorf("not a comment line: %s", line)
 		}
 	}
-	for _, want := range []string{"called by its name", "any file named tq", "called by a path", "wrote into the workspace"} {
+	for _, want := range []string{"called by its name", "any file named bycatch", "called by a path", "wrote into the workspace"} {
 		if !strings.Contains(why, want) {
 			t.Errorf("the comment above the last line does not say %q:\n%s", want, why)
 		}
@@ -568,7 +568,7 @@ func TestEverydayCommands(t *testing.T) {
 		t.Errorf("allow rules %q, want %q", rules, allowRulesWant)
 	}
 	for i, c := range everydayCommands {
-		if rules[i] != "Bash(tq "+c+" *)" {
+		if rules[i] != "Bash(bycatch "+c+" *)" {
 			t.Errorf("rule %d is %q, want it to allow %q", i, rules[i], c)
 		}
 	}
@@ -578,7 +578,7 @@ func TestEverydayCommands(t *testing.T) {
 			t.Errorf("%q is not recognised as a rule of ours", r)
 		}
 	}
-	for _, r := range []string{"Bash(tq *)", "Bash(tq)", "Bash(tq:*)", "Bash(tq sort *)", "Bash(tq init *)", "Bash(tq serve *)", "Bash(tq digest *)", "Bash(tq export *)", "Bash(tq hook *)", "Bash(tq version *)", "Bash(tq prime)", "Bash(tq prime*)", "Bash(tq prime:*)", "Bash(tq prime *) ", "Read(tq prime *)", ""} {
+	for _, r := range []string{"Bash(bycatch *)", "Bash(bycatch)", "Bash(bycatch:*)", "Bash(bycatch sort *)", "Bash(bycatch init *)", "Bash(bycatch serve *)", "Bash(bycatch digest *)", "Bash(bycatch export *)", "Bash(bycatch hook *)", "Bash(bycatch version *)", "Bash(bycatch prime)", "Bash(bycatch prime*)", "Bash(bycatch prime:*)", "Bash(bycatch prime *) ", "Read(bycatch prime *)", ""} {
 		if isAllowRule(r) {
 			t.Errorf("%q is recognised as a rule of ours", r)
 		}
@@ -677,7 +677,7 @@ func TestInlineHooksSnippet(t *testing.T) {
 	// The config file is never edited, so removal reports the hooks it cannot take out.
 	res = remove(t, Options{Root: dir, Harnesses: []Harness{Codex}})
 	a = action(t, res, ".codex/config.toml")
-	if a.Action != ActionSkipped || !strings.Contains(a.Note, "`tq hook`") {
+	if a.Action != ActionSkipped || !strings.Contains(a.Note, "`bycatch hook`") {
 		t.Errorf("config.toml reported as %+v, want skipped with what to take out", a)
 	}
 	sameTree(t, "after remove", tree(t, dir), before)
@@ -745,10 +745,10 @@ func TestRemoveUnderADoubledKey(t *testing.T) {
 	tests := []struct{ name, settings, key string }{
 		{"hooks, ours last", `{"hooks": {}, "hooks": ` + hooks + `}`, "hooks"},
 		{"hooks, ours first", `{"hooks": ` + hooks + `, "hooks": {"Stop": []}}`, "hooks"},
-		{"permissions", `{"permissions": {"allow": ["Bash(tq prime *)"]}, "permissions": {"deny": []}}`, "permissions"},
-		{"allow", `{"permissions": {"allow": ["Bash(tq prime *)"], "allow": ["Bash(ls *)"]}}`, "allow"},
-		{"sandbox", `{"sandbox": {"enabled": true}, "sandbox": {"filesystem": {"allowWrite": ["~/.local/share/tq/repo-3fa9"]}}}`, "sandbox"},
-		{"allowWrite", `{"sandbox": {"filesystem": {"allowWrite": [], "allowWrite": ["~/Library/Application Support/tq/p"]}}}`, "allowWrite"},
+		{"permissions", `{"permissions": {"allow": ["Bash(bycatch prime *)"]}, "permissions": {"deny": []}}`, "permissions"},
+		{"allow", `{"permissions": {"allow": ["Bash(bycatch prime *)"], "allow": ["Bash(ls *)"]}}`, "allow"},
+		{"sandbox", `{"sandbox": {"enabled": true}, "sandbox": {"filesystem": {"allowWrite": ["~/.local/share/bycatch/repo-3fa9"]}}}`, "sandbox"},
+		{"allowWrite", `{"sandbox": {"filesystem": {"allowWrite": [], "allowWrite": ["~/Library/Application Support/bycatch/p"]}}}`, "allowWrite"},
 		{"an event", `{"hooks": {"SessionStart": [` + group(start) + `], "SessionStart": []}}`, "SessionStart"},
 		{"hooks in a matcher group", `{"hooks": {"SessionEnd": [{"hooks": [], "hooks": [{"type": "command", "command": ` + quoteJSON(end) + `}]}]}}`, "hooks"},
 		{"command in a handler", `{"hooks": {"SessionStart": [{"hooks": [{"type": "command", "command": "echo", "command": ` + quoteJSON(start) + `}]}]}}`, "command"},
@@ -769,7 +769,7 @@ func TestRemoveUnderADoubledKey(t *testing.T) {
 				t.Error("holdsEntries does not see the entry")
 			}
 
-			dir := repo(t, map[string]string{".tq.toml": projectFileText("p"), ".claude/settings.json": settings, ".codex/hooks.json": settings})
+			dir := repo(t, map[string]string{".bycatch.toml": projectFileText("p"), ".claude/settings.json": settings, ".codex/hooks.json": settings})
 			for _, p := range []string{".claude/settings.json", ".codex/hooks.json"} {
 				res := remove(t, Options{Root: dir})
 				a := action(t, res, p)
@@ -783,9 +783,9 @@ func TestRemoveUnderADoubledKey(t *testing.T) {
 
 			// With the other harness's files still naming the entries, the project file
 			// they resolve the backlog through stays.
-			write(t, dir, ".tq.toml", projectFileText("p"), 0o644)
+			write(t, dir, ".bycatch.toml", projectFileText("p"), 0o644)
 			res := remove(t, Options{Root: dir, Harnesses: []Harness{Claude}})
-			if a := action(t, res, ".tq.toml"); a.Action != ActionUnchanged || !strings.Contains(a.Note, "Codex") {
+			if a := action(t, res, ".bycatch.toml"); a.Action != ActionUnchanged || !strings.Contains(a.Note, "Codex") {
 				t.Errorf("the project file reported as %+v, want kept: the Codex hooks file still holds the entries", a)
 			}
 
@@ -807,7 +807,7 @@ func TestRemoveUnderADoubledKey(t *testing.T) {
 		{`{"hooks": {"Stop": [{"hooks": [], "hooks": [{"type": "command", "command": "echo"}]}], "SessionStart": [` + group(start) + `]}}`,
 			`{"hooks": {"Stop": [{"hooks": [], "hooks": [{"type": "command", "command": "echo"}]}]}}`},
 		{`{"hooks": {"Stop": [], "Stop": [], "SessionEnd": [` + group("echo") + `, ` + group(end) + `]}}`, `{"hooks": {"Stop": [], "Stop": [], "SessionEnd": [` + group("echo") + `]}}`},
-		{`{"permissions": {"deny": [], "deny": ["Bash(tq query *)"], "allow": ["Bash(tq query *)", "Bash(ls)"]}}`, `{"permissions": {"deny": [], "deny": ["Bash(tq query *)"], "allow": ["Bash(ls)"]}}`},
+		{`{"permissions": {"deny": [], "deny": ["Bash(bycatch query *)"], "allow": ["Bash(bycatch query *)", "Bash(ls)"]}}`, `{"permissions": {"deny": [], "deny": ["Bash(bycatch query *)"], "allow": ["Bash(ls)"]}}`},
 	} {
 		dir := repo(t, map[string]string{".claude/settings.json": tt.settings + "\n"})
 		if a := action(t, remove(t, Options{Root: dir}), ".claude/settings.json"); a.Action != ActionUpdated || a.Note != "" {
@@ -946,23 +946,23 @@ func TestMentionsExist(t *testing.T) {
 
 	// The extraction itself: these are in the texts and must come out as written.
 	want := []Mention{
-		{MentionSkill, "tq prime", "prime", nil},
-		{MentionSkill, "tq --help", "", []string{"--help"}},
-		{MentionSkill, "tq add --why", "add", []string{"--why"}},
-		{MentionSkill, "tq add --done-when", "add", []string{"--done-when"}},
-		{MentionSkill, "tq claim --next", "claim", []string{"--next"}},
-		{MentionSkill, "tq done --outcome", "done", []string{"--outcome"}},
-		{MentionSkill, "tq done --evidence", "done", []string{"--evidence"}},
-		{MentionSkill, "tq note --handoff", "note", []string{"--handoff"}},
-		{MentionSkill, "tq note --lesson gotcha", "note", []string{"--lesson"}},
-		{MentionSkill, "tq add --dup-of", "add", []string{"--dup-of"}},
-		{MentionSkill, "tq ask", "ask", nil},
-		{MentionSkill, "tq groom", "groom", nil},
-		{MentionSkill, "tq reopen", "reopen", nil},
-		{MentionSkill, "tq add --parent", "add", []string{"--parent"}},
-		{MentionAgents, "tq prime", "prime", nil},
-		{MentionHooks, "tq hook session-start --harness claude-code", "hook", []string{"--harness"}},
-		{MentionHooks, "tq hook session-end --harness codex", "hook", []string{"--harness"}},
+		{MentionSkill, "bycatch prime", "prime", nil},
+		{MentionSkill, "bycatch --help", "", []string{"--help"}},
+		{MentionSkill, "bycatch add --why", "add", []string{"--why"}},
+		{MentionSkill, "bycatch add --done-when", "add", []string{"--done-when"}},
+		{MentionSkill, "bycatch claim --next", "claim", []string{"--next"}},
+		{MentionSkill, "bycatch done --outcome", "done", []string{"--outcome"}},
+		{MentionSkill, "bycatch done --evidence", "done", []string{"--evidence"}},
+		{MentionSkill, "bycatch note --handoff", "note", []string{"--handoff"}},
+		{MentionSkill, "bycatch note --lesson gotcha", "note", []string{"--lesson"}},
+		{MentionSkill, "bycatch add --dup-of", "add", []string{"--dup-of"}},
+		{MentionSkill, "bycatch ask", "ask", nil},
+		{MentionSkill, "bycatch groom", "groom", nil},
+		{MentionSkill, "bycatch reopen", "reopen", nil},
+		{MentionSkill, "bycatch add --parent", "add", []string{"--parent"}},
+		{MentionAgents, "bycatch prime", "prime", nil},
+		{MentionHooks, "bycatch hook session-start --harness claude-code", "hook", []string{"--harness"}},
+		{MentionHooks, "bycatch hook session-end --harness codex", "hook", []string{"--harness"}},
 	}
 	for _, w := range want {
 		found := false
@@ -978,7 +978,7 @@ func TestMentionsExist(t *testing.T) {
 
 	// The hook subcommands and harness names are what DESIGN section 7 and 9 give.
 	design, _ := os.ReadFile(filepath.Join(moduleRoot(t), "docs", "DESIGN.md"))
-	for _, want := range []string{"`session-start \\| stop \\| session-end --harness NAME`", "### `tq hook session-start --harness claude-code|codex`", "### `tq hook session-end --harness claude-code|codex`"} {
+	for _, want := range []string{"`session-start \\| stop \\| session-end --harness NAME`", "### `bycatch hook session-start --harness claude-code|codex`", "### `bycatch hook session-end --harness claude-code|codex`"} {
 		if !strings.Contains(string(design), want) {
 			t.Errorf("docs/DESIGN.md no longer says %q; the hook commands follow it", want)
 		}
@@ -986,16 +986,16 @@ func TestMentionsExist(t *testing.T) {
 }
 
 func TestTextMentions(t *testing.T) {
-	text := "Run `tq add` with `--why` and `--done-when`; `tq claim --next --label=x` too.\n" +
-		"A flag alone, `--json`, with no command before it; `go test` is not ours; `tq` is.\n"
+	text := "Run `bycatch add` with `--why` and `--done-when`; `bycatch claim --next --label=x` too.\n" +
+		"A flag alone, `--json`, with no command before it; `go test` is not ours; `bycatch` is.\n"
 	got := textMentions("x", text)
 	want := []Mention{
-		{"x", "tq add", "add", nil},
-		{"x", "tq add --why", "add", []string{"--why"}},
-		{"x", "tq add --done-when", "add", []string{"--done-when"}},
-		{"x", "tq claim --next --label=x", "claim", []string{"--next", "--label"}},
-		{"x", "tq --json", "", []string{"--json"}},
-		{"x", "tq", "", nil},
+		{"x", "bycatch add", "add", nil},
+		{"x", "bycatch add --why", "add", []string{"--why"}},
+		{"x", "bycatch add --done-when", "add", []string{"--done-when"}},
+		{"x", "bycatch claim --next --label=x", "claim", []string{"--next", "--label"}},
+		{"x", "bycatch --json", "", []string{"--json"}},
+		{"x", "bycatch", "", nil},
 	}
 	if len(got) != len(want) {
 		t.Fatalf("got %+v", got)

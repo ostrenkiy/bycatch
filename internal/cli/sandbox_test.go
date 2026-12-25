@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ostrenkiy/tq/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/api"
 )
 
 // Seen in a real session on 2026-12-24: told to check that directories can be read, the
@@ -22,7 +22,7 @@ func TestAnErrorInCodexsSandboxSaysHowToGetOut(t *testing.T) {
 		x.Fake.Answer = broken(internal)
 		r := x.run("ready")
 		if r.Code != api.ExitFailure || strings.Count(r.Stderr, "try: ") != 1 ||
-			!strings.Contains(r.Stderr, "ask for approval to run `tq ready ...` outside the sandbox") || !strings.Contains(r.Stderr, "access is denied") {
+			!strings.Contains(r.Stderr, "ask for approval to run `bycatch ready ...` outside the sandbox") || !strings.Contains(r.Stderr, "access is denied") {
 			t.Errorf("%s: exit %d, stderr:\n%s", variable, r.Code, r.Stderr)
 		}
 	}

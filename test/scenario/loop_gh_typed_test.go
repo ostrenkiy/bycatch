@@ -7,10 +7,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ostrenkiy/tq/internal/api"
-	"github.com/ostrenkiy/tq/internal/rules"
-	"github.com/ostrenkiy/tq/internal/rules/rulestest"
-	"github.com/ostrenkiy/tq/internal/tqtest"
+	"github.com/ostrenkiy/bycatch/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/bintest"
+	"github.com/ostrenkiy/bycatch/internal/rules"
+	"github.com/ostrenkiy/bycatch/internal/rules/rulestest"
 )
 
 // Issue 29, through the built binary: a repository whose rules file sends ideas to GitHub
@@ -21,7 +21,7 @@ import (
 //	the repository does not have is refused before an issue is made. Sending again never makes
 //	a second one.
 func TestLoopAnIdeaGetsItsTypeAndItsDay(t *testing.T) {
-	w := tqtest.NewWorld(t, tqtest.Local)
+	w := bintest.NewWorld(t, bintest.Local)
 	a := w.ClaudeCode("sess-a")
 	gh := loopGhFor(t, a)
 	ideas := func(keys string) {

@@ -4,8 +4,8 @@ import (
 	"bytes"
 	"encoding/json"
 
-	"github.com/ostrenkiy/tq/internal/api"
-	"github.com/ostrenkiy/tq/internal/brand"
+	"github.com/ostrenkiy/bycatch/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/brand"
 )
 
 // MaxRequestBytes is the largest request either client sends: the server's limit on a
@@ -21,7 +21,7 @@ func encodeRequest(op string, meta api.Meta, args any) ([]byte, *api.Error) {
 		b, err := marshal(args)
 		if err != nil {
 			return nil, api.Errorf(api.CodeInternal, "cannot encode the arguments of %s: %v", op, err).
-				Hint("this is a bug in %s: report it with the command that caused it", brand.Name)
+				Hint("this is a bug in %s: report it with the command that caused it", brand.Title)
 		}
 		if !bytes.Equal(b, []byte("null")) {
 			rawArgs = b
@@ -30,7 +30,7 @@ func encodeRequest(op string, meta api.Meta, args any) ([]byte, *api.Error) {
 	body, err := marshal(api.Request{Meta: meta, Args: rawArgs})
 	if err != nil {
 		return nil, api.Errorf(api.CodeInternal, "cannot encode the request for %s: %v", op, err).
-			Hint("this is a bug in %s: report it with the command that caused it", brand.Name)
+			Hint("this is a bug in %s: report it with the command that caused it", brand.Title)
 	}
 	if len(body) > MaxRequestBytes {
 		return nil, tooLarge(len(body))

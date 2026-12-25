@@ -22,7 +22,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ostrenkiy/tq/internal/health"
+	"github.com/ostrenkiy/bycatch/internal/health"
 )
 
 // Adapter is the health.Adapter for Beads.

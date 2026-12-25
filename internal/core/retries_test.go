@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ostrenkiy/tq/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/api"
 )
 
 // SPEC, conventions: "Safe to retry: repeating claim or done from the same session
@@ -229,7 +229,7 @@ func TestRepeatsThatAreNotRetries(t *testing.T) {
 		a.reopen(task, "first failure")
 		e := fails(b, api.OpReopen, api.ReopenArgs{Task: task, Because: "second failure"}, api.CodeConflict)
 		// The text would be lost; the hint says where to put it.
-		if !hasHint(e, "tq note "+task+" --problem") {
+		if !hasHint(e, "bycatch note "+task+" --problem") {
 			t.Errorf("hints %q", e.Hints)
 		}
 	})
@@ -238,7 +238,7 @@ func TestRepeatsThatAreNotRetries(t *testing.T) {
 		a := w.agent("s1")
 		task := a.file("task")
 		e := fails(a, api.OpReopen, api.ReopenArgs{Task: task, Because: "wrong"}, api.CodeConflict)
-		if !contains(e.Message, "ready") || !hasHint(e, "tq note "+task+" --problem") {
+		if !contains(e.Message, "ready") || !hasHint(e, "bycatch note "+task+" --problem") {
 			t.Errorf("message %q, hints %q", e.Message, e.Hints)
 		}
 	})
@@ -257,8 +257,8 @@ func TestRepeatsThatAreNotRetries(t *testing.T) {
 		checker := w.agent("checker")
 		checker.claim(goal)
 		e := fails(checker, api.OpReopen, api.ReopenArgs{Task: goal, Because: "the export is empty"}, api.CodeConflict)
-		if hintIndex(e, "tq reopen "+children[0]+" --because") != 0 || !contains(e.Hints[0], children[1]) ||
-			hintIndex(e, `tq add "..." --parent `+goal) != 1 || hintIndex(e, "tq note "+goal+" --problem") != 2 {
+		if hintIndex(e, "bycatch reopen "+children[0]+" --because") != 0 || !contains(e.Hints[0], children[1]) ||
+			hintIndex(e, `bycatch add "..." --parent `+goal) != 1 || hintIndex(e, "bycatch note "+goal+" --problem") != 2 {
 			t.Errorf("hints %q", e.Hints)
 		}
 	})

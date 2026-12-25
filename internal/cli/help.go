@@ -5,9 +5,9 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/ostrenkiy/tq/internal/brand"
-	"github.com/ostrenkiy/tq/internal/homes"
-	"github.com/ostrenkiy/tq/internal/rules"
+	"github.com/ostrenkiy/bycatch/internal/brand"
+	"github.com/ostrenkiy/bycatch/internal/homes"
+	"github.com/ostrenkiy/bycatch/internal/rules"
 )
 
 // The size every help text has to fit: one screen.
@@ -22,6 +22,7 @@ var envPlaceholder = regexp.MustCompile(`\{env:([A-Z0-9_]+)\}`)
 // outside internal/brand may spell:
 //
 //	{cmd}        the command name
+//	{name}       the product's name in a sentence
 //	{env:NAME}   the environment variable with that suffix
 //	{file}       the project file
 //	{rules}      the rules file
@@ -30,6 +31,7 @@ var envPlaceholder = regexp.MustCompile(`\{env:([A-Z0-9_]+)\}`)
 // Help texts and other fixed prose are written with these placeholders.
 func expand(s string) string {
 	s = strings.ReplaceAll(s, "{cmd}", brand.Name)
+	s = strings.ReplaceAll(s, "{name}", brand.Title)
 	s = strings.ReplaceAll(s, "{file}", brand.ProjectFile())
 	s = strings.ReplaceAll(s, "{rules}", brand.RulesFile())
 	if strings.Contains(s, "{homes}") {
@@ -98,8 +100,8 @@ func helpHere(c *Context) string {
 // therefore says in its second half what a closing line said before `sort` came.
 func rootHelp() string {
 	var b strings.Builder
-	b.WriteString(brand.Name + ": " + brand.Tagline + "\n")
-	b.WriteString("usage: " + brand.Cmd("<command>", "[arguments]", "[flags]") + "   every command takes --help and --json\n")
+	b.WriteString(brand.Title + ": " + brand.Tagline + "\n")
+	b.WriteString("usage: " + brand.Cmd("<command>", "[arguments]", "[flags]") + "  each takes --help and --json\n")
 	width := 0
 	for _, cmd := range commands() {
 		width = max(width, utf8.RuneCountInString(cmd.Name))

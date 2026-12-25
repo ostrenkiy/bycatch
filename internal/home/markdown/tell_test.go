@@ -7,10 +7,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ostrenkiy/tq/internal/home"
+	"github.com/ostrenkiy/bycatch/internal/home"
 )
 
-// What tq writes it can read back, in one file and in a folder: the reason, when it is done, and
+// What Bycatch writes it can read back, in one file and in a folder: the reason, when it is done, and
 // the day. The line with the owner is no part of what is written about the item.
 func TestTellReadsBackWhatWasSent(t *testing.T) {
 	it := home.Item{Kind: "task", Title: "Pay the bill", Why: "It is due on Monday.\nBo asked.", DoneWhen: "it is paid", NeedsDoneWhen: true, Owner: "ana",

@@ -9,8 +9,8 @@ import (
 
 	"github.com/spf13/pflag"
 
-	"github.com/ostrenkiy/tq/internal/api"
-	"github.com/ostrenkiy/tq/internal/brand"
+	"github.com/ostrenkiy/bycatch/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/brand"
 )
 
 // The helpers below are what the tests of add, claim, show, note, update, done, reopen,
@@ -338,7 +338,7 @@ func TestWriteEmptyAnswer(t *testing.T) {
 		}
 		r := x.run(tt.args...)
 		want := "error: " + tt.op + " answered without saying what it did\n" +
-			"  try: with a server, compare " + brand.Cmd("version") + " on both machines; otherwise this is a bug in " + brand.Name + " to report\n"
+			"  try: with a server, compare " + brand.Cmd("version") + " on both machines; otherwise this is a bug in " + brand.Title + " to report\n"
 		if r.Code != api.ExitFailure || r.Stdout != "" || r.Stderr != want {
 			t.Errorf("%v: exit %d, stdout %q, stderr %q", tt.args, r.Code, r.Stdout, r.Stderr)
 		}

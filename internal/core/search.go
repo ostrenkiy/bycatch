@@ -1,6 +1,6 @@
 package core
 
-import "github.com/ostrenkiy/tq/internal/store"
+import "github.com/ostrenkiy/bycatch/internal/store"
 
 // The full-text tables are maintained here, by hand: after any change to a task's
 // title, why or tags its row in task_search is rewritten, and a lesson gets its row in

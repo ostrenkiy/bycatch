@@ -5,9 +5,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ostrenkiy/tq/internal/api"
-	"github.com/ostrenkiy/tq/internal/home"
-	"github.com/ostrenkiy/tq/internal/rules"
+	"github.com/ostrenkiy/bycatch/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/home"
+	"github.com/ostrenkiy/bycatch/internal/rules"
 )
 
 func overviewTold(title, at string, change func(*home.Told)) home.Told {
@@ -77,7 +77,7 @@ func TestOverviewShowsWhatWaitsFirst(t *testing.T) {
 	}
 }
 
-// The owner, 2026-12-25: no mark of tq's own. If nothing is marked, the agent suggests one, and for
+// The owner, 2026-12-25: no mark of Bycatch's own. If nothing is marked, the agent suggests one, and for
 // that it gets the reasons.
 func TestOverviewGivesReasonsWhereNothingIsMarked(t *testing.T) {
 	x := healthOnLoop(t)

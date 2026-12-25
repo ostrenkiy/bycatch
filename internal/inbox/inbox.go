@@ -13,7 +13,7 @@ import (
 	"errors"
 	"time"
 
-	"github.com/ostrenkiy/tq/internal/buffer"
+	"github.com/ostrenkiy/bycatch/internal/buffer"
 )
 
 // The operations, one for each call of buffer.Buffer.

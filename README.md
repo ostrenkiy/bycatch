@@ -1,15 +1,15 @@
-# tq
+# Bycatch
 
 Your coding agent notices things it doesn't finish: a flaky test, a decision made along the way, an
-idea, a question for you. Then the session ends, and they are gone. **tq catches them, makes the agent
+idea, a question for you. Then the session ends, and they are gone. **Bycatch catches them, makes the agent
 sort them, and sends each one to where your project already keeps such things.**
 
 It works with Claude Code and Codex, on macOS, Linux and Windows. It is an early version:
 the way it stores its inbox can still change. The [changelog](CHANGELOG.md) says when it does.
 
 ```sh
-brew install ostrenkiy/tap/tq     # Windows: see Install below
-cd your-project && tq init        # asks where each kind of thing should go
+brew install ostrenkiy/tap/bycatch     # Windows: see Install below
+cd your-project && bycatch init        # asks where each kind of thing should go
 ```
 
 ## What it looks like
@@ -17,26 +17,26 @@ cd your-project && tq init        # asks where each kind of thing should go
 While it works, the agent notes what it will not finish:
 
 ```
-$ tq add "Prices are stored in cents" --why "Rounding lost a cent in two reports" --kind decision
+$ bycatch add "Prices are stored in cents" --why "Rounding lost a cent in two reports" --kind decision
 + B-2 noted as a decision, unsorted
 ```
 
 Before it stops, it is asked once to sort what it noted. It does each item, sends it home, or drops it:
 
 ```
-$ tq sort B-2 --send --owner ana
+$ bycatch sort B-2 --send --owner ana
 + B-2 sent to docs/decisions/2026-12-25-prices-are-stored-in-cents.md
 ```
 
 Whatever is still unsorted, the next session sees at its start:
 
 ```
-tq leftovers · 1 unsorted · 0 waiting for a person
+Bycatch leftovers · 1 unsorted · 0 waiting for a person
   B-1  <1m  task      "Retry the payment webhook"
 ```
 
 Once in a session, and again when it goes on for hours, the agent is also asked what it only told you, such
-as an idea in a reply or on a page. That then waits in tq for your yes or no, with the agent's advice.
+as an idea in a reply or on a page. That then waits in Bycatch for your yes or no, with the agent's advice.
 
 You type none of this yourself. You see the results where you look anyway: in your tracker, in your
 documents, or as a question in the chat.
@@ -44,7 +44,7 @@ documents, or as a question in the chat.
 ## What it does not do
 
 - **It replaces none of your tools.** GitHub Issues, Linear, Jira, Notion or plain files stay the place
-  where things live. tq is only the inbox in front of them, and it has to drain.
+  where things live. Bycatch is only the inbox in front of them, and it has to drain.
 - **It has no account and no usage statistics, and it calls no model.** The inbox is a file on your
   computer. An item leaves it when it is sorted into a place you chose, and nothing else does, unless you
   set up [a server of your own](docs/shared-inbox.md) for several computers.
@@ -63,60 +63,61 @@ Every item has a kind, and every kind has a **home** that a person chose:
 | question | only a person can settle it | it stays in the inbox until they answer |
 | rule, procedure, plan | for every session; for a recurring job; for one change | the instruction file, a skill, the change |
 
-`tq init` looks at what the project uses already (its Git remote, its files of decisions, the
+`bycatch init` looks at what the project uses already (its Git remote, its files of decisions, the
 connectors named in its settings), advises a home for each kind with the reason, and asks. Nothing
 is chosen silently: until somebody chooses, such items wait in the inbox, and the agent asks at the
 first sort. A home is one of these:
 
 - **Any tool your agent can reach**, such as Linear, Jira, GitLab, Notion or Confluence:
-  `tq init --tasks "Linear, team Web"`. The agent creates the item with its own connector, and tq
-  records the address. tq holds no password and calls no such tool itself.
-- **Files in the repository**, which tq writes, one for each entry, so that branches merge without a
-  conflict: `tq init --decisions files`.
-- **GitHub Issues**, which tq makes through your own `gh`: `tq init --tasks github`.
+  `bycatch init --tasks "Linear, team Web"`. The agent creates the item with its own connector, and Bycatch
+  records the address. Bycatch holds no password and calls no such tool itself.
+- **Files in the repository**, which Bycatch writes, one for each entry, so that branches merge without a
+  conflict: `bycatch init --decisions files`.
+- **GitHub Issues**, which Bycatch makes through your own `gh`: `bycatch init --tasks github`.
 
-**If you want to say yes first**, run `tq init --ask-first task,idea`. Your agent then prepares such items and
-asks you. You answer in the chat, for one or for all of them, and only what got your yes is filed.
+**If you want to say yes first**, run `bycatch init --ask-first task,idea`. Your agent then prepares such
+items and asks you. You answer in the chat, for one or for all of them, and only what got your yes is filed.
 
-`tq init --home KIND=HOME` chooses for one kind. The choices are lines in `.tq.rules.toml`, where a
+`bycatch init --home KIND=HOME` chooses for one kind. The choices are lines in `.bycatch.rules.toml`, where a
 person can change them. What makes a home fit is in
 [docs/DESIGN.md](docs/DESIGN.md#what-makes-a-home-fit).
 
 ## Install
 
-1. **Once per machine.** `brew install ostrenkiy/tap/tq` on macOS and Linux, Scoop on Windows, or a file
+1. **Once per machine.** `brew install ostrenkiy/tap/bycatch` on macOS and Linux, Scoop on Windows, or a file
    with an installer: [getting started](docs/getting-started.md) has the steps, and what to expect in
-   the first session. From a checkout, with Go 1.27: `make build`, then copy `bin/tq` to a directory on
+   the first session. From a checkout, with Go 1.27: `make build`, then copy `bin/bycatch` to a directory on
    the PATH that Claude Code or Codex starts with. On Windows, where there is no `make`, run
-   `go build -o tq.exe ./cmd/tq`; the hooks need Git Bash there. `gh`, signed in, is needed only if a
+   `go build -o bycatch.exe ./cmd/bycatch`; the hooks need Git Bash there. `gh`, signed in, is needed only if a
    kind is to go to GitHub Issues.
-2. **Once per repository.** At its top run `tq init`, choose where things go, and commit. Then start
+2. **Once per repository.** At its top run `bycatch init`, choose where things go, and commit. Then start
    Claude Code there and accept the prompt to trust the folder.
-3. **If you want no prompt for each sort**, add `"Bash(tq sort *)"` to `permissions.allow` in
+3. **If you want no prompt for each sort**, add `"Bash(bycatch sort *)"` to `permissions.allow` in
    `.claude/settings.local.json`. `init` leaves that to you, because a sort can put
    an item where others read it, such as on GitHub.
 
-To take tq out of a repository, sort what is in the inbox, since nothing shows it afterwards; then run
-`tq init --remove` and delete `.tq.rules.toml`. A repository that uses the old task tracker keeps it when
-`tq init` runs again; `tq init --loop` gives it the inbox.
+To take Bycatch out of a repository, sort what is in the inbox, since nothing shows it afterwards; then run
+`bycatch init --remove` and delete `.bycatch.rules.toml`. A repository that uses the old task tracker keeps
+it when `bycatch init` runs again; `bycatch init --loop` gives it the inbox.
 
 ## More
 
-- [CONTRIBUTING.md](CONTRIBUTING.md): how to report a problem, build tq and change it.
+- [CONTRIBUTING.md](CONTRIBUTING.md): how to report a problem, build Bycatch and change it.
   [SECURITY.md](SECURITY.md): how to report a security hole in private.
-- [docs/tracker.md](docs/tracker.md): the task tracker tq started as, which a new repository
-  gets with `tq init --tracker`; also every command, `tq health`, serve mode, security, data,
+- [docs/tracker.md](docs/tracker.md): the task tracker Bycatch started as, which a new repository
+  gets with `bycatch init --tracker`; also every command, `bycatch health`, serve mode, security, data,
   uninstall and development.
 - [docs/shared-inbox.md](docs/shared-inbox.md): one inbox for several computers and Claude's cloud
   sessions, on a server of your own.
-- [docs/DESIGN.md](docs/DESIGN.md): how tq is built; section 11 is the inbox and how it drains, called "the loop" there.
+- [docs/DESIGN.md](docs/DESIGN.md): how Bycatch is built; section 11 is the inbox and how it drains, called
+  "the loop" there.
 - [docs/SPEC.md](docs/SPEC.md) and [docs/slice-one-plan.md](docs/slice-one-plan.md): what the
   old tracker and the inbox were built from.
 - [docs/codex-plugin.md](docs/codex-plugin.md): what a Codex plugin would need.
 - [docs/decisions/](docs/decisions/) and, up to 24 December 2026, [DECISIONS.md](DECISIONS.md): choices and their reasons. [PROBLEMS.md](PROBLEMS.md): what is not
   verified, and known limits.
 
-tq is free, and so is a server you run yourself, for teams too. **What is free now stays free.** A server
+Bycatch is free, and so is a server you run yourself, for teams too. **What is free now stays free.** A server
 that we run for you may cost money one day; there is none today.
 
 Apache-2.0 ([LICENSE](LICENSE)); compiled-in modules are in [THIRD_PARTY.md](THIRD_PARTY.md).
