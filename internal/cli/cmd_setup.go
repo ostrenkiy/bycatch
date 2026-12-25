@@ -230,7 +230,7 @@ func setupComputer(c *Context, choices []rules.Choice) error {
 	if r, err = setupRules(place.DataDir); err != nil {
 		return err
 	}
-	res.Homes, res.Undecided = setupHomes(r)
+	res.Homes, res.Undecided = setupHomes(r, "each repository")
 	if place.Claude != "" {
 		res.Agents = append(res.Agents, "Claude Code")
 	}
@@ -311,9 +311,7 @@ func setupAskFirst(c *Context, r *rules.Rules, choices []rules.Choice) ([]string
 
 // inRepository reports whether a home is files in the repository itself.
 func inRepository(home string) bool {
-	k := rules.Kind{Home: home}
-	a := k.Adapter()
-	return a != nil && a.Program == nil
+	return rules.Kind{Home: home}.Adapter() != nil
 }
 
 // setupQuestion is the one question of the setup. What it is about to do stands above it, so that
@@ -328,7 +326,7 @@ func setupQuestion(c *Context, place setup.Computer, r *rules.Rules) ([]rules.Ch
 		into = append(into, "Codex ("+setupShort(place, place.Codex)+")")
 	}
 	keep := "ask me in each project, when the first one comes up"
-	if homes, _ := setupHomes(r); len(homes) > 0 {
+	if homes, _ := setupHomes(r, "each repository"); len(homes) > 0 {
 		keep = "leave it as it is now: " + cut(homes[0].Home, 50)
 	}
 	say("%s\n"+
@@ -337,10 +335,10 @@ func setupQuestion(c *Context, place setup.Computer, r *rules.Rules) ([]rules.Ch
 		"  1  %s (press Enter)\n", setupWrap(strings.Fields(brand.Title+" will add its hooks, permissions and skill to "+strings.Join(into, " and ")+"."), 78), keep)
 	var own []homes.Home // those that need no words about which one it is
 	for _, h := range homes.All() {
-		if h.Adapter != nil {
+		if h.Adapter != nil || h.Former != nil {
 			own = append(own, h)
 			also := ""
-			if h.Adapter.Program == nil {
+			if h.Adapter != nil {
 				also = ", decisions and facts too"
 			}
 			say("  %d  %s, each project in its own%s\n", len(own)+1, h.Name, also)
@@ -388,13 +386,15 @@ func setupQuestion(c *Context, place setup.Computer, r *rules.Rules) ([]rules.Ch
 // setupOwn is the choice of a home that every project has one of. Files take decisions as well: whoever
 // keeps tasks there keeps those there too.
 func setupOwn(h homes.Home) ([]rules.Choice, error) {
-	topics := rules.Topics[:1]
-	if h.Adapter.Program == nil {
-		topics = rules.Topics
+	topics, answer := rules.Topics, ""
+	if h.Adapter != nil {
+		answer = h.Adapter.Answers[0]
+	} else {
+		topics, answer = rules.Topics[:1], h.Former.Answers[0]
 	}
 	var out []rules.Choice
 	for _, t := range topics {
-		choices, bad := t.Choices(h.Adapter.Answers[0])
+		choices, bad := t.Choices(answer)
 		if bad != nil {
 			return nil, bad
 		}
@@ -403,9 +403,19 @@ func setupOwn(h homes.Home) ([]rules.Choice, error) {
 	return out, nil
 }
 
+// setupGoes is where a kind goes, for rules that hold in many repositories. The agent is not named:
+// the line above says that it asks.
+func setupGoes(k rules.Kind, repository string) string {
+	goes := k.Place
+	if k.Home != rules.HomeAgent || goes == "" {
+		goes = loopGoes(k)
+	}
+	return strings.Replace(flat(rules.Shown(goes)), "this repository", repository, 1)
+}
+
 // setupHomes says where things go, one line for the kinds that go to one place, and which of the
-// usual kinds have no home yet.
-func setupHomes(r *rules.Rules) (homes []api.InitHome, undecided []string) {
+// usual kinds have no home yet. repository is what stands for the one that a place is of.
+func setupHomes(r *rules.Rules, repository string) (homes []api.InitHome, undecided []string) {
 	at := map[string]int{}
 	for _, t := range rules.Topics {
 		for _, name := range t.Kinds {
@@ -417,7 +427,7 @@ func setupHomes(r *rules.Rules) (homes []api.InitHome, undecided []string) {
 				undecided = append(undecided, k.Name)
 				continue
 			}
-			goes := facts(strings.Replace(loopGoes(k), "in this repository", "in the project's repository", 1), loopFirst(k))
+			goes := facts(setupGoes(k, repository), loopFirst(k))
 			if i, seen := at[goes]; seen {
 				homes[i].Kind += ", " + k.Name
 				continue
@@ -455,11 +465,8 @@ func setupNext(c *Context, place setup.Computer, res setupResult, choices []rule
 			next = append(next, "Codex does not see the program of the Claude Code plugin: install "+brand.Name+" for it as well.")
 		}
 	}
-	for _, choice := range choices {
-		if k := (rules.Kind{Home: choice.Home}); k.Adapter() != nil && k.Adapter().Program != nil && !c.app.has(k.Adapter().Program.Name) {
-			next = append(next, "To file there takes "+k.Adapter().Program.Called+", which was not found. Until it is there, items stay in the inbox.")
-			break
-		}
+	if setupHasServer(c, place.DataDir) {
+		next = append(next, "Each repository needs your yes once before it uses your inbox on the server: your agent asks, or run "+project.LetInCommand()+" in it.")
 	}
 	if slices.Contains(res.Undecided, rules.Topics[0].Kinds[0]) && !setupPerson(c) {
 		next = append(next, "Ask the person where tasks and ideas go, then: "+brand.Cmd("setup", "--tasks", "HOME")+". Or leave it open until the first one comes up.")
@@ -468,6 +475,15 @@ func setupNext(c *Context, place setup.Computer, res setupResult, choices []rule
 		next = append(next, "If you like, tell your agent: look back at my old sessions with "+brand.Title+".")
 	}
 	return next
+}
+
+// setupHasServer reports whether repositories here have their inbox on a server.
+func setupHasServer(c *Context, dataDir string) bool {
+	if server, set := c.Env[project.EnvServer]; set {
+		return server != ""
+	}
+	l, err := project.ReadLogin(dataDir)
+	return err != nil || l != nil
 }
 
 // setupShort spells a path from the home directory.

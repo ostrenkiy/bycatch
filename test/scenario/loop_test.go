@@ -12,6 +12,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -32,13 +33,16 @@ import (
 // preset.
 func loopOn(t *testing.T, a *bintest.Actor, more string) {
 	t.Helper()
-	if err := os.WriteFile(rules.Path(a.Dir), []byte(rulestest.Chosen()+more), 0o644); err != nil {
+	if err := os.WriteFile(rules.Path(a.Dir), []byte(rulestest.ByAgent()+more), 0o644); err != nil {
 		t.Fatal(err)
 	}
 }
 
 // loopWhy is the reason of every leftover that loopNote notes.
 const loopWhy = "it came up while fixing the login test"
+
+// loopIssue is an issue that an agent made, as far as Bycatch is told.
+const loopIssue = "https://github.com/example/repo/issues/12"
 
 // loopNote notes a leftover and returns its id.
 func loopNote(t *testing.T, a *bintest.Actor, title string, more ...string) string {
@@ -407,7 +411,12 @@ func TestLoopBriefAndTheTracker(t *testing.T) {
 	}
 
 	a.Run("cancel", filed.Created.ID, "--because", "it was the network").OK()
+	a.Run("groom", "--later").OK() // or it asks to count what stands in the tracker of the tasks
 	for what, brief := range briefs() {
+		// On Windows the hook has a last line of its own, which names the shell to use.
+		if rest, _, found := strings.Cut(brief, "Run "+brand.Name+" with the Bash tool"); found && runtime.GOOS == "windows" {
+			brief = rest
+		}
 		if !strings.HasPrefix(brief, brand.Title+" leftovers · ") || strings.Contains(brief, "backlog") || strings.Count(brief, "\n") != 2 {
 			t.Errorf("%s with nothing in the tracker:\n%s", what, brief)
 		}

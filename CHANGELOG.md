@@ -12,8 +12,25 @@ repository on the computer has an inbox. No file is added to any repository. The
 [guide](https://github.com/ostrenkiy/homebrew-tap/blob/main/GETTING-STARTED.md#1-set-up-your-computer) has the line for macOS and Linux and the one for Windows. If you
 have Bycatch already, update it and run `bycatch setup`.
 
+**Your agent now makes GitHub issues, as it does in Linear and Jira.** Bycatch no longer calls GitHub itself. If your tasks go to
+GitHub, nothing in your files has to change, but Claude Code or Codex may ask before it writes there, and `bycatch health
+--online` is gone: ask your agent for the check, and it brings the open issues. The
+[guide](https://github.com/ostrenkiy/homebrew-tap/blob/main/GETTING-STARTED.md#if-bycatch-made-your-github-issues-until-now) says what else is different.
+
+**A long backlog is offered a clean-up on the first day, in any tool.** Until now that worked for lists in files only. If your
+tasks are in GitHub, Linear or another tool, your agent counts the open ones once, and with 20 or more it offers to clean
+up. Say no, and it does not ask again before 20 new entries. Not in Claude's cloud sessions.
+
+- **"What did I catch this week?" also says what was cleaned up,** such as 40 items before and 23 after. It knows the clean-ups
+  that were carried out from the same computer.
+- **`bycatch health` starts with a sentence** such as "Of 61 open items, 24 were not touched for 30 days", and the score comes
+  last. A good clean-up can lower the score, because it counts shares. `--json` is as before.
 - Repositories that were set up with `bycatch init` keep their files and their choices. Nothing in them has to change.
 - `bycatch setup --remove` takes everything out again, and the program too if the installer put it there. Notes stay.
+- If your inbox is on a server or in an account, each repository still needs your yes once on each computer. Your agent
+  asks. Until then its notes wait on the computer, and it shows nothing from the server. After this update that goes for
+  repositories you already use as well, once.
+- `bycatch setup --here --remove` takes one repository off its inbox, and it stays off until you say otherwise.
 - **Ask your agent "Is Bycatch working?"** The new `bycatch check` looks at the program, Claude Code and Codex, the
   inbox or your server, and each place your items go to. The first line is the answer, every problem has one next
   step, and it says what it can't see. `bycatch check --report` prints a text for a bug report with nothing private in it.
@@ -25,6 +42,11 @@ have Bycatch already, update it and run `bycatch setup`.
 - For Claude's cloud: name each repository with its project in the line `trust=` of the setup script, such as
   `github.com/you/site=site-300e`. A changed project file then opens no other project.
 - `/bycatch:setup` of the Claude Code plugin sets up the computer too, and asks one question.
+- `bycatch sort --show B-1 B-2 B-3` shows several notes in full at once. Agents wrote a loop for this, which Claude Code refuses.
+- **Entries that your agent makes in a tool look alike.** Bycatch now tells it how to mark an idea, where the owner
+  goes, and how to add to an entry that is there already without replacing its text. What you say about the place
+  in `.bycatch.rules.toml` still comes first. An agent that made an entry without reading this is told once, before
+  the address is recorded.
 - **Reviewers can see what a change left behind.** With `left_behind = "repository"` under `[links]` in `.bycatch.rules.toml`, your
   agent writes one short comment on its pull or merge request: what it noticed on the way and did not do, with links. It
   keeps that one comment up to date and writes none when there is nothing. Only entries that every reader of the code
@@ -32,6 +54,8 @@ have Bycatch already, update it and run `bycatch setup`.
   after that, and update Bycatch on every computer first.
 - A server of your own can wait for your yes before it installs a new version: `bycatch-update --install --approve`,
   and then `bycatch-update --to VERSION SHA256` for exactly the download that you looked at.
+- A server that updates itself notes every update that fails in the project of `--report-to`; before, only the first note
+  arrived. For that, install the new `server-update.sh` once: a server does not renew it by itself.
 - **The night shift does small things while you sleep.** Tell your agent "do 3 and 5 tonight", and in the morning one
   message says which drafts wait for you and what did not work. It is off until you switch it on
   (`bycatch night --on`), takes only what you let it have, at most three items a night, and is told never to merge.
@@ -85,7 +109,14 @@ have Bycatch already, update it and run `bycatch setup`.
 - An inbox server that you update by hand no longer keeps its test copy running afterwards. If you did that with
   v0.4.0, moving the server to the new name could stop half way; the
   [guide](https://github.com/ostrenkiy/bycatch/blob/main/docs/shared-inbox.md#a-server-that-still-runs-tq) now ends that process first and says how to go back.
-- `bycatch show B-1` shows a note in full, as `bycatch sort B-1` does. An agent can use it without asking you.
+- **Fewer prompts after `bycatch init`.** Sorting a note, dropping it or preparing it for your yes no longer asks for
+  permission in Claude Code and Codex, as after `bycatch setup`. Sending one home still asks. Run `bycatch init` again to get this.
+- Fewer questions on Windows: Claude Code prefers PowerShell there, where each `bycatch` command asks. The start of a session now
+  tells the agent to use Bash if it is there.
+- **The last message has the answer in it.** When the end of a turn made the agent sort a note, its last message was often
+  one short sentence, and the answer stood one message further up. Now it begins with the answer, in short. After "Is
+  Bycatch working?" there is no question at all.
+- `bycatch show B-1 B-2` shows notes in full, as `bycatch sort` does. An agent can use it without asking you.
 - **An answer finds the session that asked.** With one inbox on a server, answer a question on any computer. The
   session that asked it hears your answer at the end of its next turn. Before, only the next session did.
 

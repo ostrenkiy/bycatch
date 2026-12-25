@@ -48,8 +48,8 @@ func TestANewToolIsADescription(t *testing.T) {
 	}
 }
 
-// An adapter: its key, its setting with the check, its answers, what is missing on the machine
-// and the send itself all come from the entry.
+// An adapter: its key, its setting with the check, its answers, and
+// the send itself all come from the entry.
 func TestANewAdapterIsAnEntry(t *testing.T) {
 	shelf := &hometest.Fake{}
 	var at home.Place
@@ -66,36 +66,29 @@ func TestANewAdapterIsAnEntry(t *testing.T) {
 			Goes:     func(set home.Settings) string { return "a slip in " + set["room"] },
 			New:      func(p home.Place) home.Home { at = p; return shelf },
 			Together: true,
-			Program:  &home.Program{Name: "shelve", Called: "the shelf program (shelve)"},
-			Ready: func(m home.Machine, what string) []string {
-				if !m.Has("shelve") {
-					return []string{what + ", and shelve is not on PATH"}
-				}
-				return nil
-			},
 		}}))
 
 	x := homesRepo(t, "https://shelf.test/ana/shop")
 	x.Real = true
 	r := x.run("init")
-	if !strings.Contains(r.Stdout, "task-room") || !strings.Contains(r.Stdout, "it takes the shelf program (shelve), which is not on PATH") {
+	if !strings.Contains(r.Stdout, "task-room") {
 		t.Errorf("the advice:\n%s", r.Stdout)
 	}
 	if text, _ := os.ReadFile(rules.Path(x.Dir)); !strings.Contains(string(text), "a slip on the shelf") {
 		t.Errorf("the rules file does not explain the home:\n%s", text)
 	}
-	if help := x.run("init", "--help").Stdout; !strings.Contains(strings.Join(strings.Fields(help), " "), "files, shelf, ") {
+	if help := x.run("init", "--help").Stdout; !strings.Contains(strings.Join(strings.Fields(help), " "), "files, tracker, shelf, ") {
 		t.Errorf("the help:\n%s", help)
 	}
 	r = x.run("init", "--home", "task=shelf")
-	if r.Code != api.ExitOK || !strings.Contains(r.Stdout, "a slip in task-room") || !strings.Contains(r.Stdout, "The Shelf was chosen for task, and shelve is not on PATH") {
+	if r.Code != api.ExitOK || !strings.Contains(r.Stdout, "a slip in task-room") {
 		t.Errorf("the choice: exit %d\n%s%s", r.Code, r.Stdout, r.Stderr)
 	}
 	sortOK(t, x, "add", "Fix the login", "--why", "It fails.", "--kind", "task")
 	if out := sortOK(t, x, "sort", "B-1", "--send", "--owner", "ana", "--done-when", "50 runs pass"); out != "+ B-1 sent to fake://items/1\n" {
 		t.Errorf("the send prints %q", out)
 	}
-	if sent := shelf.Sent(); len(sent) != 1 || sent[0].Title != "Fix the login" || at.Set["room"] != "task-room" || at.Run == nil || at.Run.Has("git") {
+	if sent := shelf.Sent(); len(sent) != 1 || sent[0].Title != "Fix the login" || at.Set["room"] != "task-room" {
 		t.Errorf("sent %+v, made for %+v", sent, at)
 	}
 

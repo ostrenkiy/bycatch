@@ -373,20 +373,12 @@ type Fake struct {
 	// Told is what Tell answers.
 	Told []home.Told
 
-	// Ready is what Desk answers beside it.
-	Ready []home.Entry
-
 	mu   sync.Mutex
 	sent []home.Item
 }
 
 // Tell implements home.Teller.
 func (f *Fake) Tell(context.Context) ([]home.Told, []string, error) { return f.Told, nil, f.Fail }
-
-// Desk implements home.Desk.
-func (f *Fake) Desk(context.Context) ([]home.Told, []home.Entry, []string, error) {
-	return f.Told, f.Ready, nil, f.Fail
-}
 
 // Safety implements home.Home.
 func (f *Fake) Safety() home.Safety {

@@ -434,15 +434,15 @@ created, 5 refused and needs confirmation, 6 conflict with the current state, 7
 as before; what changed is who files into it and how fast, and what piles up is what
 people already have words for: duplicate tasks, stale tasks, vague one-liners and
 abandoned plans. One command reads the backlog of a repository, changes nothing, and
-prints a score from 0 to 100 with the findings that matter most.
+says in a sentence what ails it, with the findings that matter most. A score from 0 to 100 comes last.
 
-In a repository with `.bycatch.rules.toml` it checks the tasks where that file says they are kept, and asks a
-tracker only with `--online`: [DESIGN.md](DESIGN.md#checks-of-the-tasks-in-their-homes) says how. What
+In a repository with `.bycatch.rules.toml` it checks the tasks where that file says they are kept. For a
+tracker the agent brings the list: [DESIGN.md](DESIGN.md#checks-of-the-tasks-in-their-homes) says how. What
 follows is about the stores on this machine.
 
 ```
 $ bycatch health
-backlog health 35 / 100
+Of 6 open items, 2 look like the same work as another and 1 was started and then left for 14 days.
 backlog.md · backlog · 8 items, 6 open · as of 2026-12-14 · health-4
 
                     findings   open items   points lost
@@ -462,6 +462,8 @@ stalled             task-5  "Paginate the audit log endpoint"
                     in progress, unchanged for 195 days (since 2026-06-02)
                     fix: finish it, put it back to open with a note, or close it
 …
+
+score 35 of 100, from shares and not from counts: a list that got shorter can score lower
 ```
 
 It needs no setup: no `bycatch init`, no project file, no store. It reads three kinds of
@@ -525,7 +527,9 @@ score       = round(100 × (1 − sum of lost / sum of weights))
 | broken links | 10 | 10% |
 | priority-pile-up | 5 | 50% (the items over the allowed third count) |
 
-Rates, not counts: a large backlog does not score worse for being large. Every point lost
+Rates, not counts: a large backlog does not score worse for being large. It also means that a good
+clean-up can lower the score: a made-up shop went from 40 tasks to 21 and from 52 to 50. So the output
+leads with a sentence that counts, and the score is for comparing the same list over time. Every point lost
 is one kind's share of the open items, shown on its line of the output. A kind that could
 not be checked, because the store records no dates, is left out of both sums and the
 output says so. A backlog with nothing open scores 100. The weights are a judgement of
@@ -660,8 +664,8 @@ neither write the store in the user data directory nor reach a server on localho
 `init` allows the everyday commands one by one, for both harnesses: `prime`, `add`,
 `claim`, `show`, `note`, `update`, `done`, `reopen`, `cancel`, `ask`, `answer`, `ready`,
 `groom`, `query`. It leaves out `init` (rewrites project configuration), `serve` (opens a
-port), `digest` (`--push` sends data off the machine), `sort` (`--send` can put an item on
-GitHub) and `export`: those keep asking.
+port), `digest` (`--push` sends data off the machine), `sort` (it decides what becomes of an
+item) and `export`: those keep asking.
 For the Claude Code sandbox it grants write access to this project's store directory only,
 never the whole data directory. The Codex rule file applies only to `bycatch` called by name,
 not to a file named `bycatch` that a session wrote somewhere. `bycatch init --no-allow` sets up
@@ -723,14 +727,13 @@ This is not a sandbox. A session told to go around it can read the database file
 or append to the record, and settings that set `BYCATCH_DATA_DIR` or `BYCATCH_SERVER` are not
 covered. In serve mode there is no such check; the token is the gate.
 
-**What touches the network.** Bycatch does so only in `bycatch serve`, in `bycatch digest --push`, in a command
-that `BYCATCH_SERVER` points at such a server, and through your own `gh` when `bycatch sort --send` turns
-a task into a GitHub issue.
+**What touches the network.** Bycatch does so only in `bycatch serve`, in `bycatch digest --push`, and in a command
+that `BYCATCH_SERVER` points at such a server. A task that goes to GitHub or to another tracker is put there by your
+agent, with its own tools and your permission.
 
-**One command starts another program.** `bycatch sort --send` runs `gh` for a kind whose home is GitHub
-Issues, with your own sign-in and in the repository you are in: `gh browse` to learn which that is,
-and `gh api` to ask and to make the issue. Nothing else in Bycatch starts a process, and a test
-checks it. The rules file is committed and may come from a repository you do not control: it is
+**Two commands start a program.** Signing in to a server opens your browser, and `bycatch check` asks the installed Bycatch for its
+version. Nothing else in Bycatch starts a
+process, and a test checks it. The rules file is committed and may come from a repository you do not control: it is
 read strictly, and a path in it cannot leave the repository.
 
 **Stored text is printed as data.** Titles, notes, answers and query results are written

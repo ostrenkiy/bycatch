@@ -7,10 +7,10 @@ import (
 
 	"github.com/ostrenkiy/bycatch/internal/api"
 	"github.com/ostrenkiy/bycatch/internal/brand"
-	"github.com/ostrenkiy/bycatch/internal/home/github"
 	"github.com/ostrenkiy/bycatch/internal/loop"
 	"github.com/ostrenkiy/bycatch/internal/project"
 	"github.com/ostrenkiy/bycatch/internal/rules"
+	"github.com/ostrenkiy/bycatch/internal/rules/rulestest"
 )
 
 // askCLI is a repository on the loop that asks a person first about tasks.
@@ -65,8 +65,8 @@ func TestSortYesAndNo(t *testing.T) {
 	// One that does not go keeps no other from going, and the command says so.
 	r := x.run("sort", "B-1", "B-4", "B-2", "B-1", "--yes", "--by", "ana")
 	contains(t, "a yes to several", r.Stdout, "+ B-1 sent to", "! B-4: B-4 does not wait for a yes", "+ B-2 sent to")
-	if r.Code != api.ExitUsage || len(x.home(github.Adapter.Key).Sent()) != 2 {
-		t.Errorf("exit %d, %d sent", r.Code, len(x.home(github.Adapter.Key).Sent()))
+	if r.Code != api.ExitUsage || len(x.home(rulestest.Tracker.Key).Sent()) != 2 {
+		t.Errorf("exit %d, %d sent", r.Code, len(x.home(rulestest.Tracker.Key).Sent()))
 	}
 	if out := sortOK(t, x, "sort", "B-3", "--no", "--by", "ana"); out != "+ B-3 dropped, ana said no\n" {
 		t.Errorf("a no prints %q", out)
@@ -143,7 +143,7 @@ func TestInitAsksWhetherToAskFirst(t *testing.T) {
 	} {
 		x := homesRepo(t, "https://github.com/ana/shop.git")
 		x.Env[project.EnvActorKind] = api.KindPerson
-		x.Interactive, x.GitHub, x.Stdin = true, true, typed
+		x.Interactive, x.OnPath, x.Stdin = true, true, typed
 		r := x.run("init")
 		got, err := rules.Load(x.Dir)
 		if r.Code != api.ExitOK || err != nil || strings.Join(got.AsksFirst(), ",") != want {

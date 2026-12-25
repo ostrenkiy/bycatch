@@ -190,6 +190,11 @@ func TestShowLeftover(t *testing.T) {
 	if got := sortOK(t, x, "show", "B-1", "--json"); got != sortOK(t, x, "sort", "B-1", "--json") {
 		t.Errorf("--json differs:\n%s", got)
 	}
+	sortOK(t, x, "add", "Mails end up in spam", "--why", "seen in a test", "--kind", "task")
+	want = sortOK(t, x, "sort", "B-1")
+	if got := sortOK(t, x, "show", "B-1", "B-2"); got != sortOK(t, x, "sort", "B-1", "B-2") || !strings.Contains(got, "seen in a test") {
+		t.Errorf("two of them:\n%s", got)
+	}
 	if again := sortOK(t, x, "sort", "B-1"); again != want {
 		t.Errorf("showing it changed it:\n%s", again)
 	}

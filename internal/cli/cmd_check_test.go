@@ -13,8 +13,6 @@ import (
 	"testing"
 
 	"github.com/ostrenkiy/bycatch/internal/api"
-	"github.com/ostrenkiy/bycatch/internal/home"
-	"github.com/ostrenkiy/bycatch/internal/home/hometest"
 	"github.com/ostrenkiy/bycatch/internal/project"
 )
 
@@ -207,10 +205,6 @@ func TestCheckFindsWhatIsBroken(t *testing.T) {
 		{"address of a server", "Inbox", "", "", func(t *testing.T, x *testCLI, home string) {
 			x.Env[project.EnvServer] = "nonsense"
 		}},
-		{"a home that is not ready", "Task, idea", "not signed in", "gh auth login", func(t *testing.T, x *testCLI, home string) {
-			x.run("setup", "--tasks", "github", "--ask-first", "none")
-			x.Probe = func() (string, error) { return "", homeError("gh is not signed in", "run `gh auth login`") }
-		}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			x, home := checkCLI(t)
@@ -229,7 +223,15 @@ func TestCheckFindsWhatIsBroken(t *testing.T) {
 	}
 }
 
-func homeError(message, hint string) error { return home.Unreached("%s", message).Hint("%s", hint) }
+// GitHub is a place like Linear: only the agent can say whether it reaches it.
+func TestCheckLeavesGitHubToTheAgent(t *testing.T) {
+	x, _ := checkCLI(t)
+	x.run("setup", "--tasks", "github", "--ask-first", "none")
+	res := x.check(t)
+	if got := res.part(t, "Task, idea"); !res.Works || got.State != checkUnseen || !strings.Contains(got.Says, "GitHub Issues") || !strings.Contains(got.Next, "ask your agent") {
+		t.Errorf("%+v", got)
+	}
+}
 
 func TestCheckWhereNothingIsSetUp(t *testing.T) {
 	x, _ := newSetupCLI(t)
@@ -269,6 +271,21 @@ func TestCheckARepositoryWithItsOwnFiles(t *testing.T) {
 	}
 }
 
+// letIn is a person's word for the repository, after a look that the server is not asked before it.
+func (x *testCLI) letIn(t *testing.T) {
+	t.Helper()
+	if got := x.check(t).part(t, "Inbox"); got.State != checkProblem || got.Code != string(api.CodeRefused) || !strings.Contains(got.Next, project.LetInCommand()) {
+		t.Errorf("before a person's word: %+v", got)
+	}
+	cfg, err := project.Load(x.Env, x.Dir, project.Host{Name: "h", User: "u"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := cfg.LetIn(); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // A server that refuses the key, one that is gone, and one with a repository that nobody let in.
 func TestCheckTheServer(t *testing.T) {
 	answer := http.StatusUnauthorized
@@ -279,6 +296,7 @@ func TestCheckTheServer(t *testing.T) {
 	x, _ := checkCLI(t)
 	x.RealClient = true
 	x.Env[project.EnvServer], x.Env[project.EnvToken] = server.URL, checkToken
+	x.letIn(t)
 	if got := x.check(t).part(t, "Inbox"); got.State != checkProblem || got.Code != string(api.CodeUnauthorized) {
 		t.Errorf("a wrong key: %+v", got)
 	}
@@ -312,6 +330,7 @@ func TestCheckTheAccount(t *testing.T) {
 	if err := project.WriteLogin(data, project.Login{Server: server.URL, People: server.URL, Key: checkToken, Name: "laptop"}); err != nil {
 		t.Fatal(err)
 	}
+	x.letIn(t)
 	if got := x.check(t).part(t, "Inbox"); got.State != checkOK || !strings.Contains(got.Says, "your account") {
 		t.Errorf("connected: %+v", got)
 	}
@@ -327,11 +346,3 @@ func TestCheckTheAccount(t *testing.T) {
 		t.Errorf("a damaged connection: %+v", got)
 	}
 }
-
-// probed is a home that says beforehand whether it is ready.
-type probed struct {
-	*hometest.Fake
-	probe func() (string, error)
-}
-
-func (p probed) Probe(context.Context) (string, error) { return p.probe() }

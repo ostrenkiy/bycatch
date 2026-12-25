@@ -19,7 +19,6 @@ import (
 	"github.com/ostrenkiy/bycatch/internal/brand"
 	"github.com/ostrenkiy/bycatch/internal/buffer"
 	"github.com/ostrenkiy/bycatch/internal/client"
-	"github.com/ostrenkiy/bycatch/internal/home"
 	"github.com/ostrenkiy/bycatch/internal/home/run"
 	"github.com/ostrenkiy/bycatch/internal/inbox"
 	"github.com/ostrenkiy/bycatch/internal/project"
@@ -215,6 +214,8 @@ func checkText(c *Context, res checkResult) {
 	}
 	if harness, _ := project.SessionOf(c.Env); harness == "" {
 		put("", "\nYour agent can see more than this terminal. Ask it: \"Is "+brand.Title+" working?\"\n")
+	} else {
+		put("", "\n"+checkSay)
 	}
 	if !res.Works {
 		put("", "\nText for a bug report, without anything private: "+brand.Cmd("check", "--report")+"\n")
@@ -225,6 +226,10 @@ func checkText(c *Context, res checkResult) {
 	}
 	c.Printf("%s", plain.String())
 }
+
+// checkSay is how an agent passes the result on. Without it an answer about one fault had ten lines.
+const checkSay = "For the person: two or three sentences in plain words, the answer above first, then each problem with\n" +
+	"its next step. No list and no table. The rest only if they ask. It is nothing to note.\n"
 
 // checkReport is made of our own words alone.
 func checkReport(c *Context, cfg *project.Config, wide bool, checks []checked) string {
@@ -282,15 +287,15 @@ func (a *App) started(ctx context.Context) (path, version string, err error) {
 	}
 	ctx, cancel := context.WithTimeout(ctx, checkTimeout)
 	defer cancel()
-	ran, err := run.For(brand.Name).Run(ctx, home.Call{Program: brand.Name, Args: []string{"version", "--json"}})
+	said, err := run.Version(ctx, path)
 	if err != nil {
 		return path, "", err
 	}
-	var said api.VersionResult
-	if json.Unmarshal([]byte(ran.Stdout), &said) != nil || said.Version == "" {
+	var its api.VersionResult
+	if json.Unmarshal(said, &its) != nil || its.Version == "" {
 		return path, "", errors.New("it does not say its version")
 	}
-	return path, said.Version, nil
+	return path, its.Version, nil
 }
 
 func checkSameFile(a, b string) bool {
@@ -674,27 +679,8 @@ func checkHome(c *Context, r *rules.Rules, k rules.Kind, goes string) checked {
 		return out
 	}
 	out.Part = "home " + adapter.Key
-	to, err := c.app.homes(r)(k)
-	if err != nil {
+	if _, err := c.app.homes(r)(k); err != nil {
 		return checkFailed(k.Name, out.Part, err)
-	}
-	prober, ok := to.(home.Prober)
-	if !ok {
-		return out
-	}
-	place, err := prober.Probe(c.Context())
-	var bad *home.Error
-	switch {
-	case errors.As(err, &bad):
-		out.State, out.Code, out.Says = checkProblem, "home not ready", readPlain(bad.Message)
-		if len(bad.Hints) > 0 {
-			out.Next = readPlain(bad.Hints[0])
-		}
-		out.Next = checkOutside(c, out.Next)
-	case err != nil:
-		return checkFailed(k.Name, out.Part, err)
-	default:
-		out.Says = "an issue in " + flat(place) + ", which can be reached"
 	}
 	return out
 }

@@ -49,13 +49,14 @@ examples:
   {cmd} show Q-7
 `
 
-const showLoopHelp = `usage: {cmd} show B-n
+const showLoopHelp = `usage: {cmd} show B-n...
 
-Shows one leftover in full, and which entries at its home are worded like it:
+Shows leftovers in full, and which entries at their homes are worded like them:
 the same as {cmd} sort B-n. It changes nothing.
 
 examples:
   {cmd} show B-12
+  {cmd} show B-12 B-14
 `
 
 func runShow(c *Context) error {
@@ -102,10 +103,14 @@ func showLeftover(c *Context) error {
 	if !a.More() {
 		return usagef("missing id").Hint("the ids of leftovers look like B-12; %s lists them", brand.Cmd("sort"))
 	}
-	word := a.take()
-	id, err := buffer.ParseRef(word)
-	if err != nil {
-		return sortNoID(word)
+	var ids []int64
+	for a.More() {
+		word := a.take()
+		id, err := buffer.ParseRef(word)
+		if err != nil {
+			return sortNoID(word)
+		}
+		ids = append(ids, id)
 	}
 	if err := c.Err(); err != nil {
 		return err
@@ -117,7 +122,7 @@ func showLeftover(c *Context) error {
 	if l == nil {
 		return loopOff(c)
 	}
-	return sortShow(c, l, id)
+	return sortShow(c, l, ids)
 }
 
 // showNotes reads --notes: a number of notes, or "all", which travels as -1 and exempts

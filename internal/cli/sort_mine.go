@@ -142,8 +142,35 @@ func primeMine(c *Context, told bool) error {
 	if told || len(ask.Waiting)+len(ask.Proposed)+len(ask.Undecided) > 0 || mineAsksFirst(l.Rules, ask) != "" {
 		parts = append(parts, askPerson(told || len(ask.Proposed) > 0 || mineAsksFirst(l.Rules, ask) != "", len(ask.Waiting) > 0))
 	}
-	c.Printf("%s", strings.Join(parts, "\n"))
+	c.Printf("%s", strings.Join(append(parts, lastMessage()+groomSayAgain(c)), "\n"))
 	return nil
+}
+
+// groomSayAgain is for a session that was told to offer a clean-up when it started. A session that
+// looks back writes a last message after the one with the offer, and people read the last one:
+// three of four sessions left the offer out of it (issue 228). It is no question, because a "yes" to the
+// notes would then answer both.
+func groomSayAgain(c *Context) string {
+	cfg, err := c.Config()
+	if err != nil {
+		return ""
+	}
+	at := loopTally(cfg).Read().Offered
+	if at.IsZero() || c.Now().Sub(at) > toldAgain {
+		return ""
+	}
+	return "- If you offered them a clean-up in this session and they have not answered, say it again in one line before the notes, with the number and not as a question, such as: Your tracker has 40 open tasks; say \"clean up\" and I suggest what can go. A \"yes\" to the notes is none to this.\n"
+}
+
+// lastMessage is how the agent ends the turn that the hook made longer. The person has the answer
+// already, one message further up, and many read only the last one: it is what a notification shows
+// (issue 239). Sending the whole answer again was tried: people read the same list twice.
+func lastMessage() string {
+	return "Then write the message that ends this turn. Many people read only that one, on a phone or in a notification, so it has to stand without the ones before it:\n" +
+		"- It begins with what they asked for, not with the notes: the answer itself, with its numbers, names and links and with what they have to decide. \"It is ready\" and \"as I said above\" are no answers. " +
+		"If you sent the answer already, only what it comes to, in at most five lines, and never the same text again.\n" +
+		"- Then what became of the notes, in a sentence, and what waits for them. With nothing to say there, say nothing.\n" +
+		"- No word about this command, about sorting or about looking back.\n"
 }
 
 // mineItems is how many items of each kind `prime --mine` lists.
@@ -184,7 +211,8 @@ func mineText(r *rules.Rules, ask loop.Ask) string {
 		free := func(when, way string) { b.WriteString(when + ": " + brand.Cmd("sort", way, ref)) }
 		b.WriteString(fmt.Sprintf("This session noted %s that %s not sorted yet. ", plural(n, "leftover", "leftovers"), one(n, "is", "are")))
 		if answered, _ := splitAnswered(ask.Sort); len(answered) > 0 {
-			b.WriteString("What a person answered may change what you do next: go by it, then sort the item. ")
+			b.WriteString("A person answered: tell them that you have it and what follows, and sort the item by it. " +
+				"Work that this turn was not about waits: ask before you change a file for it. ")
 		}
 		if r.Details == rules.DetailsEntry {
 			b.WriteString("Sort each before you stop: do it, send it home, or drop it.\n")

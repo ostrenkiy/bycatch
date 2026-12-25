@@ -25,7 +25,7 @@
 //     which home is the rules file's to say, not the adapter's.
 //
 // Adapters live in packages below this one. Neither this package nor an adapter starts a process
-// or opens a connection: an adapter that works through a program is handed a Runner (adapter.go).
+// or opens a connection: a tool on the network is filled by the agent, with its own tools.
 package home
 
 import (
@@ -101,13 +101,6 @@ const (
 	// Later: something has to happen first, such as a commit. The home is a Checker.
 	Later
 )
-
-// Prober is a home that can say beforehand whether it would take an item. Probe makes nothing
-// there. It names the place it reached, and its error is an *Error like that of Send.
-type Prober interface {
-	Home
-	Probe(ctx context.Context) (place string, err error)
-}
 
 // Checker is a home whose items are safe only later, and which can say what became of one.
 type Checker interface {
@@ -205,6 +198,7 @@ type Told struct {
 	Active   bool      `json:"active,omitempty"`    // somebody is at it
 	Next     bool      `json:"next,omitempty"`      // a person marked it as what comes next, where the home has such a mark
 	Waits    bool      `json:"waits,omitempty"`     // part of it is for a person to decide, where the home has such a mark
+	Merge    bool      `json:"merge,omitempty"`     // no item but a change, such as a pull request, that is ready for a person's yes
 	LookOn   time.Time `json:"look_on,omitzero"`    // the day somebody looks at it again
 	Created  time.Time `json:"created,omitzero"`
 	Updated  time.Time `json:"updated,omitzero"` // zero where the home does not know
@@ -217,15 +211,6 @@ type Teller interface {
 	// Tell returns the open items, and notes on what a reader has to know about them, such as
 	// that there are more. The error, when there is one, is an *Error.
 	Tell(ctx context.Context) (items []Told, notes []string, err error)
-}
-
-// Desk is a home where changes wait for a person as well, beside the open items.
-type Desk interface {
-	Teller
-
-	// Desk returns what Tell does, and the changes that are ready for a person's yes: those that
-	// their author still works on are left out.
-	Desk(ctx context.Context) (items []Told, ready []Entry, notes []string, err error)
 }
 
 // noticedLine is a line that a home wrote from Item.Noticed.
