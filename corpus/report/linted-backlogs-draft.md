@@ -343,8 +343,12 @@ python3 corpus/bench/lean.py pool ...        # the narrower pool of a large batc
 python3 corpus/bench/merge.py BENCH          # labels of several readers into one benchmark
 python3 corpus/bench/measure.py OUT BENCH    # precision and recall with intervals
 go run ./corpus/run -ranker embed -list LIST -out OUT2   # the same check with the embeddings ranker
-python3 corpus/bench/report_numbers.py       # every number above, from the runs and the labels
+python3 corpus/bench/report_numbers.py       # most numbers above, from the runs and the labels
 ```
+
+The last script does not print these: how often the labelers agreed, the random pairs, the pairs that
+the pair rule withheld, the figures of the tuning side, how many repositories were seen and qualified, and
+the shares and counts given for single backlogs.
 
 `corpus/report/aggregate.json` holds the aggregate of this run. Lists of repositories,
 clones, per-repository results and labeled pairs hold other people's content and are not

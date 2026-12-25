@@ -108,7 +108,7 @@ writes the sheets (`sheet-1-N.jsonl` for a first labeler, `sheet-2-N.jsonl` for 
 who reads the pairs that decide the numbers, `sheet-3-1.jsonl` for a third who reads the
 pairs the two split on) and turns the third reader's labels into `adjudicated.jsonl`;
 `merge.py` then writes the benchmark as before. Its docstring gives the commands.
-`python3 corpus/bench/report_numbers.py` prints every number of the report draft from the
+`python3 corpus/bench/report_numbers.py` prints most numbers of the report draft from the
 runs and labels named above.
 
 ## Before believing a number

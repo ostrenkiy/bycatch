@@ -1653,13 +1653,17 @@ of a session stays offline and short.
 | waits: decide | tasks with the mark of the home for it: on GitHub the label that `waits_label` of the kind names |
 | waits: look again | tasks whose day has come |
 | next | the home's own mark: on GitHub the status category `planned`, to which `Todo` belongs |
-| in progress | a number. A task without a change for five days is named |
+| in progress | titles for the agent, a number for the person, who hears of a task that had no change for five days |
+| put off | tasks whose day has not come: how many, and the first day |
 
 - **tq ranks nothing.** Where nothing is marked, it lists up to 20 open tasks with the start of their reasons,
-  and says to suggest one with what goes wrong if it is never done. Tasks with a day that has not come stay out.
+  and says to suggest one with what goes wrong if it is never done. The agent opens it
+  first, with its comments: tq reads the text alone, which can be older than the work. Tasks with a day that has not come stay out.
 - **A task stands in one part.** One that waits for a person is not next as well: nobody can start it.
 - **A place that cannot be read is named, with the reason, and the rest is shown.** Without any place that was
   read, nothing is said about next and in progress: a zero would read as "none".
+- **It says what it cannot know.** A question that stands only in a chat, and a yes that was given there, are
+  not in the inbox. The agent is told to add the one, note it, and leave out the other.
 - **It says when and where it was read,** because each computer may have an inbox of its own.
 - **Any other tool:** the agent brings the open tasks on stdin with `--from -`, a line of JSON for each
   (`home.Told`). A file is not taken: `init` lets sessions run `prime` without a prompt.

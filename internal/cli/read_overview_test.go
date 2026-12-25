@@ -49,17 +49,17 @@ func TestOverviewShowsWhatWaitsFirst(t *testing.T) {
 	sortOK(t, x, "add", "Not sorted", "--why", "x")
 
 	out := sortOK(t, x, "prime", "--overview", "--limit", "9")
-	overviewSays(t, out, "waits for a person: 5\n", "next: 1 marked, 1 others open\n", "in progress: 2, 1 without a change for 5d or more\n",
+	overviewSays(t, out, "waits for a person: 5\n", "next: 1 marked, 1 others open\n", "in progress: 2\n", "\"Standing\" · u6 · no change for 6d\n", "put off: 1, the first until "+day.AddDate(0, 0, 7).Format(time.DateOnly)+"\n",
 		"unsorted leftovers: 1", "from the inbox of this computer and ", "sort ID ID --yes --by NAME", "--answer TEXT --owner NAME")
 	at := -1
-	for _, title := range []string{"Prepared", "Which colour?", "A change", "Undecided and next", "Due today", "Marked", "Standing"} {
+	for _, title := range []string{"Prepared", "Which colour?", "A change", "Undecided and next", "Due today", "Marked", "Standing", "Moving"} {
 		i := strings.Index(out, `"`+title+`"`)
 		if i <= at {
 			t.Errorf("%q is missing or out of order:\n%s", title, out)
 		}
 		at = i
 	}
-	for _, title := range []string{"Due next week", "Moving", "Untouched", "Not sorted", "suggest"} {
+	for _, title := range []string{"Due next week", "Untouched", "Not sorted", "suggest"} {
 		if strings.Contains(out, title) {
 			t.Errorf("the overview names %q:\n%s", title, out)
 		}
@@ -83,7 +83,7 @@ func TestOverviewGivesReasonsWhereNothingIsMarked(t *testing.T) {
 	x := healthOnLoop(t)
 	x.home("github-issues").Told = []home.Told{billTold}
 	out := sortOK(t, x, "prime", "--overview")
-	overviewSays(t, out, "waits for a person: nothing\n", "next: nothing is marked, 1 open\n", "why: The bill of the last quarter", "in progress: 0\n", "suggest one of the open tasks")
+	overviewSays(t, out, "waits for a person: nothing\n", "next: nothing is marked, 1 open\n", "why: The bill of the last quarter", "in progress: 0\n", "knows the inbox and the tasks only", "suggest one of the open tasks")
 }
 
 // A tracker that cannot be read hides nothing of the inbox, and is not taken for an empty one.

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Every number of the report draft, from the runs and the labels under corpus/local.
+"""Most numbers of the report draft, from the runs and the labels under corpus/local.
 
     python3 corpus/bench/report_numbers.py
 

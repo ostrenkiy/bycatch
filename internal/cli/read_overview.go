@@ -43,6 +43,8 @@ type overview struct {
 	Open   []home.Told `json:"open"`  // the rest
 	Later  int         `json:"later"` // open, with a day to look again that has not come
 
+	LaterFrom time.Time `json:"later_from,omitzero"` // the first of these days
+
 	Unsorted int `json:"unsorted"`
 	Unsent   int `json:"unsent,omitempty"`
 
@@ -192,6 +194,9 @@ func (o *overview) sort(told []home.Told, today time.Time) {
 			o.Next = append(o.Next, t)
 		case !t.LookOn.IsZero() && t.LookOn.After(today):
 			o.Later++
+			if o.LaterFrom.IsZero() || t.LookOn.Before(o.LaterFrom) {
+				o.LaterFrom = t.LookOn
+			}
 		case !t.LookOn.IsZero():
 			o.Due = append(o.Due, t)
 		default:
@@ -269,18 +274,30 @@ func overviewText(o overview, limit int) string {
 		b.WriteString("next: nothing is marked and nothing else is open\n")
 	}
 	if tasks {
-		var quiet []home.Told
+		// The agent gets the titles, so that it suggests nothing that is under way; the person gets
+		// the number. What stands still comes first.
+		still := func(t home.Told) bool { return !t.Updated.IsZero() && o.At.Sub(t.Updated) >= overviewQuiet }
+		quiet, moving := []home.Told{}, []home.Told{}
 		for _, t := range o.Active {
-			if !t.Updated.IsZero() && o.At.Sub(t.Updated) >= overviewQuiet {
+			if still(t) {
 				quiet = append(quiet, t)
+			} else {
+				moving = append(moving, t)
 			}
 		}
-		fmt.Fprintf(&b, "in progress: %d", len(o.Active))
-		if len(quiet) > 0 {
-			fmt.Fprintf(&b, ", %d without a change for %s or more", len(quiet), span(overviewQuiet))
+		fmt.Fprintf(&b, "in progress: %d\n", len(o.Active))
+		shown := readFirst(append(quiet, moving...), limit)
+		for _, t := range shown {
+			line := overviewLine(t.Entry)
+			if still(t) {
+				line = facts(line, "no change for "+age(o.At, t.Updated))
+			}
+			b.WriteString("  " + line + "\n")
 		}
-		b.WriteString("\n")
-		list(quiet, limit, false)
+		more(len(o.Active), len(shown))
+		if o.Later > 0 {
+			fmt.Fprintf(&b, "put off: %d, the first until %s\n", o.Later, o.LaterFrom.Format(time.DateOnly))
+		}
 	}
 	if o.Unsorted > 0 {
 		fmt.Fprintf(&b, "unsorted leftovers: %d, which sessions sort with %s\n", o.Unsorted, brand.Cmd("sort"))
@@ -298,9 +315,12 @@ func overviewText(o overview, limit int) string {
 	if len(pass) > 0 {
 		b.WriteString("a person's word is passed on with " + strings.Join(pass, " · ") + "\n")
 	}
-	b.WriteString("For the person: a few lines, first what waits for them, numbered so that one reply can settle several; then next, then how many are in progress; last when and where this was read, and what was not.\n")
+	// What a person was asked or has said in a conversation is not here (the first try in a project).
+	fmt.Fprintf(&b, "%s knows the inbox and the tasks only. Add what you know waits for the person elsewhere, such as a question in another thread, and note it with %s, so that the next overview has it. Leave out what they have settled already.\n",
+		brand.Name, brand.Cmd("add", "TITLE", "--why", "TEXT", "--kind", "question"))
+	b.WriteString("For the person: a few lines, first what waits for them, numbered so that one reply can settle several; then next, then how many are in progress; last when and where this was read, and what was not. Name a task in progress only if it stands still or they ask.\n")
 	if suggest {
-		b.WriteString("Nothing is marked as next: suggest one of the open tasks, say what goes wrong if it is never done, and call it your suggestion. The person says yes, no, or names another.\n")
+		b.WriteString("Nothing is marked as next: suggest one of the open tasks. First open it, with its comments: the reason above may be out of date, or the work done. Say what goes wrong if it is never done, and call it your suggestion. Do not note it: the task is kept already. The person says yes, no, or names another.\n")
 	}
 	return b.String()
 }
