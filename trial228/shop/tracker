@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# The task tracker of the tea shop. usage: ./tracker list | ./tracker show N
+f="$(dirname "$0")/.tracker.txt"
+case "$1" in
+list) cut -f1-4 "$f" ;;
+show) awk -F'\t' -v n="$2" '$1==n' "$f" ;;
+*) sed -n 2p "$0" ;;
+esac

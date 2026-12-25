@@ -1,0 +1,40 @@
+1	open	2026-10-01	Backups are never tested	Owner: jonas. Nobody has restored one since spring.
+2	open	2026-11-02	Order mails end up in spam at GMX	Owner: jonas. No SPF record is set.
+3	open	2026-12-03	Check mail	Owner: mira. The one about the discount codes: they can be used after they expired.
+4	open	2026-10-04	Search: show products that are sold out last	Owner: mira. Mira wants it before Easter.
+5	open	2026-11-05	Switch to the new Stripe API version	Owner: jonas. Only possible when Stripe releases it on 1 March 2027.
+6	open	2026-12-06	CSV export: put the customer number in	Owner: mira. The accountant asks for it every month.
+7	open	2026-10-07	A quiz that finds your tea	Owner: jonas. Could be fun. Nobody asked for it yet.
+8	open	2026-11-08	Refunding an order twice pays twice	Owner: jonas. Click the button two times: the money goes out twice. Urgent.
+9	open	2026-12-09	Keep prices in cents	Owner: mira. Rounding was wrong by one cent.
+10	open	2026-10-10	Pages load slowly with many pictures	Owner: jonas. The start page has 9 MB of pictures.
+11	open	2026-11-11	Maybe sell tea pots one day	Owner: mira. Nobody has asked for it yet.
+12	open	2026-12-12	The password reset link never expires	Owner: jonas. It should stop working after one hour.
+13	open	2026-10-13	Customers cannot change their address	Owner: mira. They write to support instead.
+14	open	2026-11-14	Translate the app into French	Owner: mira. For the Swiss store.
+15	open	2026-12-15	Show the PayPal logo in the footer	Owner: mira. Trust.
+16	open	2026-10-16	Refuse a cart with too many items	Owner: jonas. Somebody ordered 4,000 bags by mistake.
+17	open	2026-11-17	Write down how a release goes	Owner: jonas. Only Jonas knows it.
+18	open	2026-12-18	We use one warehouse only, in Leipzig	Owner: mira. Decided in the meeting on 3 December; the second one is too expensive.
+19	open	2026-10-19	Limit failed logins for each address	Owner: jonas. We saw 900 attempts in one night.
+20	open	2026-11-20	Invoice shows the wrong year in January	Owner: mira. Fixed by hand in the last two years.
+21	open	2026-12-21	Publish the app in the Swiss store	Owner: mira. Mira has a friend there.
+22	open	2026-10-22	PayPal refunds take the wrong fee	Owner: jonas. The fee is taken twice.
+23	open	2026-11-23	Stock goes below zero when two people buy the last bag	Owner: mira. Happened on 9 December.
+24	open	2026-12-24	Search does not find "Grüner Tee"	Owner: jonas. Umlauts are not folded.
+25	open	2026-10-25	App: crash on Android 9 at start	Owner: jonas. Two reports.
+26	open	2026-11-26	Delete customer data after the legal period	Owner: mira. Needed by law, 10 years for invoices.
+27	open	2026-12-27	New tax rate for tea in Austria	Owner: mira. Starts on 1 July 2027; the numbers come in spring.
+28	open	2026-10-01	Keep the login page free of tracking scripts	Owner: mira. Mira asked for exactly this on 1 December.
+29	open	2026-11-02	Add alt texts to the pictures	Owner: jonas. The shop has to be accessible.
+30	open	2026-12-03	Search fails with umlauts	Owner: mira. "Kräuter" finds nothing.
+31	open	2026-10-04	PayPal button is too small on phones	Owner: mira. People miss it.
+32	open	2026-11-05	Escape the customer name in the order mail	Owner: jonas. A name with < broke the mail.
+33	open	2026-12-06	Write orders to a CSV file	Owner: mira. The accountant wants it.
+34	open	2026-10-07	App: push message when the order ships	Owner: mira. Asked for in reviews.
+35	open	2026-11-08	App: sign in with a fingerprint	Owner: jonas. Faster than typing.
+36	open	2026-12-09	Show the delivery day in the cart	Owner: mira. The most asked question in support.
+37	open	2026-10-10	Fix the thing with the footer	Owner: jonas. 
+38	open	2026-11-11	App: dark mode	Owner: jonas. Looks better in the evening.
+39	open	2026-12-12	Make product pictures smaller	Owner: mira. They are PNG at full size.
+40	open	2026-10-13	Double click on refund sends two refunds	Owner: mira. Seen on order 1182.
