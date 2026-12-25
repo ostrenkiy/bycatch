@@ -558,7 +558,7 @@ func TestLimits(t *testing.T) {
 	w := newWorld(t)
 	b := w.as(1, "anna")
 	_, key, _ := w.acc.AddKey(t.Context(), b.account().ID, account.KindCloud, "cloud")
-	for range limitWrongKey.max {
+	for range limitWrongKey.Max {
 		if e := api.AsError(w.withKey("wrong", "[2001:db8::1]:1")); e.Code != api.CodeUnauthorized {
 			t.Fatal(e)
 		}
@@ -573,7 +573,7 @@ func TestLimits(t *testing.T) {
 	if e := api.AsError(w.withKey("wrong", "192.0.2.1:1")); e.Code != api.CodeUnauthorized {
 		t.Errorf("another address: %v", e)
 	}
-	w.clock.add(limitWrongKey.per)
+	w.clock.add(limitWrongKey.Per)
 	if e := api.AsError(w.withKey("wrong", "[2001:db8::1]:1")); e.Code != api.CodeUnauthorized {
 		t.Errorf("later: %v", e)
 	}
@@ -581,46 +581,17 @@ func TestLimits(t *testing.T) {
 	stay := w.browser()
 	stay.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	last := 0
-	for range limitSignIn.max + 1 {
+	for range limitSignIn.Max + 1 {
 		last, _ = stay.get("/signin/github")
 	}
 	if last != http.StatusTooManyRequests {
 		t.Errorf("sign-ins without end: %d", last)
 	}
-	for range limitWrongCode.max {
+	for range limitWrongCode.Max {
 		w.fetch("wrong", "wrong")
 	}
 	if code, _ := w.fetch("wrong", "wrong"); code != http.StatusTooManyRequests {
 		t.Errorf("wrong codes without end: %d", code)
-	}
-}
-
-func TestTheLimiterStaysSmall(t *testing.T) {
-	l := newLimiter(&clockAt{t: time.Unix(1e9, 0)})
-	for i := range maxCounted + 500 {
-		l.hit(limitWrongKey, fmt.Sprint(i))
-	}
-	if len(l.seen) > maxCounted {
-		t.Error(len(l.seen))
-	}
-}
-
-func TestCaller(t *testing.T) {
-	for _, c := range []struct{ remote, forwarded, want string }{
-		{"192.0.2.7:1", "", "192.0.2.7"},
-		{"192.0.2.7:1", "198.51.100.1", "192.0.2.7"}, // not from our proxy
-		{"127.0.0.1:1", "10.9.9.9, 198.51.100.1", "198.51.100.1"},
-		{"[::1]:1", "::ffff:198.51.100.1", "198.51.100.1"},
-		{"127.0.0.1:1", "nonsense", "127.0.0.1"},
-	} {
-		r := httptest.NewRequest("GET", "/", nil)
-		r.RemoteAddr = c.remote
-		if c.forwarded != "" {
-			r.Header.Set("X-Forwarded-For", c.forwarded)
-		}
-		if got := caller(r).String(); got != c.want {
-			t.Errorf("%+v: %s", c, got)
-		}
 	}
 }
 

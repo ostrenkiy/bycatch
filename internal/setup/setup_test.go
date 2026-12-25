@@ -92,7 +92,7 @@ const claudeSettingsAfter = `{
     ]
   },
   "permissions": {
-    "allow": ["Bash(npm run test:*)", "Read(~/.zshrc)", "Bash(bycatch prime *)", "Bash(bycatch add *)", "Bash(bycatch claim *)", "Bash(bycatch show *)", "Bash(bycatch note *)", "Bash(bycatch update *)", "Bash(bycatch done *)", "Bash(bycatch reopen *)", "Bash(bycatch cancel *)", "Bash(bycatch ask *)", "Bash(bycatch answer *)", "Bash(bycatch ready *)", "Bash(bycatch groom *)", "Bash(bycatch query *)"],
+    "allow": ["Bash(npm run test:*)", "Read(~/.zshrc)", "Bash(bycatch prime *)", "Bash(bycatch add *)", "Bash(bycatch claim *)", "Bash(bycatch show *)", "Bash(bycatch note *)", "Bash(bycatch update *)", "Bash(bycatch done *)", "Bash(bycatch reopen *)", "Bash(bycatch cancel *)", "Bash(bycatch ask *)", "Bash(bycatch answer *)", "Bash(bycatch ready *)", "Bash(bycatch groom *)", "Bash(bycatch query *)", "Bash(bycatch check *)"],
     "deny": ["Bash(curl *)"]
   },
   "env": { "FOO": "bar" },
@@ -150,7 +150,8 @@ const claudeSettingsNew = `{
       "Bash(bycatch answer *)",
       "Bash(bycatch ready *)",
       "Bash(bycatch groom *)",
-      "Bash(bycatch query *)"
+      "Bash(bycatch query *)",
+      "Bash(bycatch check *)"
     ]
   },
   "sandbox": {
@@ -182,6 +183,7 @@ var allowRulesWant = []string{
 	"Bash(bycatch ready *)",
 	"Bash(bycatch groom *)",
 	"Bash(bycatch query *)",
+	"Bash(bycatch check *)",
 }
 
 // The line of the Codex rule file that keeps its rules to the command called by its
@@ -204,6 +206,7 @@ prefix_rule(pattern=["bycatch", "answer"], decision="allow")
 prefix_rule(pattern=["bycatch", "ready"], decision="allow")
 prefix_rule(pattern=["bycatch", "groom"], decision="allow")
 prefix_rule(pattern=["bycatch", "query"], decision="allow")
+prefix_rule(pattern=["bycatch", "check"], decision="allow")
 `
 
 // A settings file that already grants things of its own, among them strings that look

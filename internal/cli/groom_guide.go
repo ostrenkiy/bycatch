@@ -80,7 +80,8 @@ where things are kept
            what was decided is a decision, one that nobody has asked for yet is an idea
   folded   another item serves the same purpose. What only this one says moves there first
   over     the code, a change or a later decision shows it. Name which
-   An item that nobody can understand stays, and the message asks what it means.
+   An item that nobody can understand stays, and the message asks what it means. Never ask about
+   one that goes: "yes to all" would lose it.
    A new owner is not a result: it leaves the item as open as before.
    For a topic that stands in several places, search under two or three names and propose one main
    place, usually the one that others point to. The rest moves there and leaves a line behind.
@@ -94,13 +95,16 @@ where things are kept
    it through only then.
 6. Join all that does not stay into at most seven changes, the most useful first: items that go for
    one reason. What a person decided or asked for is no part of a group: it gets a number of its
-   own. Every item says in "change" which number it belongs to. At the end of FILE stands a line for
-   each, in plain words, in the person's language, and short, because it is read on a phone:
+   own. Every item says in "change" which number it belongs to.
+   At the end of FILE stands a line for each change, in plain words, in the person's language, and
+   short, because it is read on a phone:
   {"change":1,"title":"Close what is built","why":"The code has it, such as #12.","lost":"nothing"}
   {"undo":"closed tasks can be opened again.","note":"Urgent and staying: refunds run twice (#31)."}
    "title" has 50 characters at most, "why" 130, "lost" 60, "undo" 90, "note" 220. "lost" is what
    nobody can find afterwards. "undo" says how it goes at the places above. "note" is for what is
    urgent, what you did not check and what only the person can say. With none of it, leave it out.
+   The message names what is over. Only where you saw in the code, or in a merged change, that every
+   item of a change is done, add "proof":"code" to its line: then their number is enough.
 `
 
 // groomAsk ends the guide where a person is there to answer.
@@ -115,7 +119,8 @@ Change nothing before the person says yes, and then only what got a yes. No answ
    a number got, ask about that number alone, and go on with the others.
 9. {cmd} groom --count FILE --yes 1,2,4 says what may change now. Change that and nothing else.
 - Before you change an item, look at it again. If it changed since you read it, leave it and say so.
-- Edit in small steps and do not rewrite a document. In files, make it one change to review.
+- Edit in small steps and do not rewrite a document. Files you leave changed for the
+  person to look at: no branch and no commit, unless they ask for one or the project's rules do.
 - In a tracker, close and do not delete, and write on the item where it went and why.
 - Before you change a text that nothing keeps an old version of, put all of it into "was".
 - A decision keeps its words and its reason. Only a newer decision replaces it.

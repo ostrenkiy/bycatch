@@ -39,20 +39,23 @@ const (
 // of a Claude project: mcp__SERVER__post_message.
 var toldTool = regexp.MustCompile(`(?i)^mcp__.*(send|post|reply|message|comment)`)
 
-// toldThroughTool reports whether the record of a session holds, after its first bytes, a reply of
-// some length that went out through such a tool. The format is Claude Code's, one JSON document to a line. A record in
+// toldLongEnough reports whether a reply is long enough to name something.
+func toldLongEnough(text string) bool { return utf8.RuneCountInString(text) >= toldReply }
+
+// toldThroughTool reports whether the record of a session holds, after its first bytes, a reply that
+// went out through such a tool and is what is looked for. The format is Claude Code's, one JSON document to a line. A record in
 // another format has none, and nothing of what is read is kept.
-func toldThroughTool(file string, after int64) bool {
+func toldThroughTool(file string, after int64, is func(string) bool) bool {
 	f, err := os.Open(file)
 	if err != nil {
 		return false
 	}
 	defer f.Close()
-	if _, err := f.Seek(after, io.SeekStart); err != nil {
+	if _, err := f.Seek(max(after, 0), io.SeekStart); err != nil {
 		return false
 	}
 	lines := bufio.NewScanner(f)
-	lines.Buffer(nil, toldRecord)
+	lines.Buffer(nil, cleanupTail+1)
 	for lines.Scan() {
 		var line struct {
 			Type    string `json:"type"`
@@ -76,7 +79,7 @@ func toldThroughTool(file string, after int64) bool {
 				continue
 			}
 			for _, v := range p.Input {
-				if text, ok := v.(string); ok && utf8.RuneCountInString(text) >= toldReply {
+				if text, ok := v.(string); ok && is(text) {
 					return true
 				}
 			}
@@ -102,7 +105,7 @@ func hookToldDue(c *Context, cfg *project.Config, r *rules.Rules, session string
 		before = 0 // another file than the last time
 	}
 	if utf8.RuneCountInString(in.LastMessage) < toldReply && record-before < toldRecord &&
-		(record == before || !toldThroughTool(in.Transcript, before)) {
+		(record == before || !toldThroughTool(in.Transcript, before, toldLongEnough)) {
 		return false
 	}
 	return asked.Add(session, record, c.Now())

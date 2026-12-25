@@ -1,9 +1,11 @@
 // Package run is the one package of the binary that starts a process, and only the command line
-// imports it. The one thing it starts is the person's browser (Browse). Nothing that ships calls a
+// imports it. It starts the person's browser (Browse), and another copy of this program to ask for its
+// version (Version). Nothing that ships calls a
 // model or a tool that items go to.
 package run
 
 import (
+	"context"
 	"os/exec"
 	"runtime"
 	"time"
@@ -13,6 +15,17 @@ import (
 func Installed(program string) bool {
 	_, err := exec.LookPath(program)
 	return err == nil
+}
+
+// Where is the path of the program that a shell would start by this name.
+func Where(program string) (string, error) { return exec.LookPath(program) }
+
+// Version asks the program at path, which is another copy of this one, for its version, and returns
+// what it prints.
+func Version(ctx context.Context, path string) ([]byte, error) {
+	cmd := exec.CommandContext(ctx, path, "version", "--json")
+	cmd.WaitDelay = 2 * time.Second
+	return cmd.Output()
 }
 
 // Browse opens a page in the person's browser, with what the system has for that. It reports
