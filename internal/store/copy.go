@@ -70,6 +70,11 @@ func (s *Store) copyBefore(ctx context.Context, tx Tx, v int) (string, error) {
 	if err := os.Rename(tmp, to); err != nil {
 		return failed(err)
 	}
+	// Its name should outlast a power failure too. Windows opens no directory for this and needs none.
+	if d, err := os.Open(dir); err == nil {
+		d.Sync()
+		d.Close()
+	}
 	return to, nil
 }
 
