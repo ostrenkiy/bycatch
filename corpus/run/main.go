@@ -30,11 +30,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ostrenkiy/bycatch/corpus/embed"
 	"github.com/ostrenkiy/bycatch/internal/health"
 	"github.com/ostrenkiy/bycatch/internal/health/backlogmd"
 	"github.com/ostrenkiy/bycatch/internal/health/beads"
-	"github.com/ostrenkiy/bycatch/internal/rank"
 )
 
 // repo is one line of the list.
@@ -66,12 +64,6 @@ func main() {
 	minOpen := flag.Int("min-open", 10, "and from this many open items")
 	pause := flag.Duration("pause", 2*time.Second, "wait between two clones")
 	discard := flag.Bool("discard", false, "delete each clone once its result is written, to save disk space")
-	ranker := flag.String("ranker", "lexical", "the duplicate ranker: lexical (the check's own) or embed (an embeddings model, for the comparison)")
-	embedURL := flag.String("embed-url", "http://127.0.0.1:11434/api/embed", "with -ranker embed: the embeddings endpoint (Ollama's)")
-	embedModel := flag.String("embed-model", "nomic-embed-text", "with -ranker embed: the model")
-	embedPrefix := flag.String("embed-prefix", "clustering: ", "with -ranker embed: what the model wants before a text that is compared with others")
-	embedStrong := flag.Float64("embed-strong", 0.9, "with -ranker embed: cosine from which two items are strongly alike")
-	embedBody := flag.Int("embed-body", 0, "with -ranker embed: runes of the description embedded after the title; 0 is the title alone")
 	flag.Parse()
 	if *list == "" || *out == "" {
 		flag.Usage()
@@ -90,17 +82,6 @@ func main() {
 		}
 	}
 
-	var emb *embed.Ranker
-	switch *ranker {
-	case "lexical":
-	case "embed":
-		emb = &embed.Ranker{URL: *embedURL, Model: *embedModel, Prefix: *embedPrefix, Strong: *embedStrong,
-			Floor: 0.6, Top: 15, Body: *embedBody,
-			Cache: filepath.Join(filepath.Dir(*clones), "embed-cache", strings.NewReplacer("/", "_", ":", "_").Replace(*embedModel)+".jsonl")}
-	default:
-		fail(fmt.Errorf("no ranker %q: lexical or embed", *ranker))
-	}
-
 	ctx := context.Background()
 	var results []result
 	for i, r := range repos {
@@ -108,7 +89,7 @@ func main() {
 		dir := filepath.Join(*clones, strings.ReplaceAll(r.Name, "/", "__"))
 		fresh, err := clone(ctx, r.Name, dir)
 		if err == nil {
-			res.Commit, res.Report, err = check(ctx, r.Store, dir, emb)
+			res.Commit, res.Report, err = check(ctx, r.Store, dir)
 		}
 		if err != nil {
 			res.Error = err.Error()
@@ -232,7 +213,7 @@ func clone(ctx context.Context, name, dir string) (fresh bool, err error) {
 }
 
 // check runs the health check on a clone, as of its last commit.
-func check(ctx context.Context, store, dir string, emb *embed.Ranker) (commit string, rep *health.Report, err error) {
+func check(ctx context.Context, store, dir string) (commit string, rep *health.Report, err error) {
 	stamp, err := git(ctx, dir, "log", "-1", "--format=%cI")
 	if err != nil {
 		return "", nil, err
@@ -262,17 +243,7 @@ func check(ctx context.Context, store, dir string, emb *embed.Ranker) (commit st
 	if err != nil {
 		return stamp, nil, err
 	}
-	opt := health.Options{Now: at, Ranker: rank.Default()}
-	if emb != nil {
-		emb.Reset()
-		opt.Ranker = emb
-	}
-	rep, err = health.Check(ctx, b, opt)
-	if err == nil && emb != nil {
-		// The rules are the check's; the ranker is not. A run says which one it used.
-		rep.Version += "+" + emb.Name()
-	}
-	return stamp, rep, err
+	return stamp, health.Check(b, health.Options{Now: at}), nil
 }
 
 func writeJSON(path string, v any) error {
@@ -298,10 +269,10 @@ func summary(results []result) string {
 	for _, k := range health.Formula().Kinds {
 		b.WriteString("\t" + k.Kind + "\t" + k.Kind + "_rate")
 	}
-	b.WriteString("\tcandidates\tskipped\terror\n")
+	b.WriteString("\tskipped\terror\n")
 	for _, r := range results {
 		if r.Report == nil {
-			fmt.Fprintf(&b, "%d\t%s\t%s\t\t\t\t%s\t\t\t%s\n", r.N, r.Repo, r.Store, strings.Repeat("\t\t", len(health.Formula().Kinds)-1), r.Error)
+			fmt.Fprintf(&b, "%d\t%s\t%s\t\t\t\t%s\t\t%s\n", r.N, r.Repo, r.Store, strings.Repeat("\t\t", len(health.Formula().Kinds)), r.Error)
 			continue
 		}
 		rep := r.Report
@@ -313,7 +284,7 @@ func summary(results []result) string {
 			}
 			fmt.Fprintf(&b, "\t%d\t%.3f", k.Findings, k.Rate)
 		}
-		fmt.Fprintf(&b, "\t%d\t%d\t\n", len(rep.Candidates), len(rep.Skipped))
+		fmt.Fprintf(&b, "\t%d\t\n", len(rep.Skipped))
 	}
 	return b.String()
 }
@@ -366,14 +337,9 @@ type aggregateDoc struct {
 	Rates map[string]spread `json:"rates"`
 	// Totals pools all counted repositories: open items touched per kind, and all open
 	// items. The spread above is the number to quote; this is for scale.
-	Totals    map[string]int `json:"totals"`
-	TotalOpen int            `json:"total_open"`
-	// Candidates is how many pairs the ranker proposed in all, strong or not.
-	Candidates       int `json:"candidates"`
-	StrongCandidates int `json:"strong_candidates"`
-	// Reported is how many of the strong pairs a check would name (health.Candidate.Reported).
-	Reported int                     `json:"reported_pairs"`
-	ByStore  map[string]aggregateDoc `json:"by_store,omitempty"`
+	Totals    map[string]int          `json:"totals"`
+	TotalOpen int                     `json:"total_open"`
+	ByStore   map[string]aggregateDoc `json:"by_store,omitempty"`
 }
 
 func aggregate(results []result, minItems, minOpen int) aggregateDoc {
@@ -400,15 +366,6 @@ func aggregate(results []result, minItems, minOpen int) aggregateDoc {
 			}
 			rates[k.Kind] = append(rates[k.Kind], k.Rate)
 			agg.Totals[k.Kind] += k.Affected
-		}
-		for _, c := range rep.Candidates {
-			agg.Candidates++
-			if c.Strong {
-				agg.StrongCandidates++
-			}
-			if c.Reported() {
-				agg.Reported++
-			}
 		}
 	}
 	agg.Items, agg.Open, agg.Score = spreadOf(items), spreadOf(open), spreadOf(scores)
@@ -439,7 +396,6 @@ func (a aggregateDoc) text() string {
 			row(k.Kind, s, true)
 		}
 	}
-	fmt.Fprintf(&b, "candidate pairs: %d, of them strong: %d, reported: %d\n", a.Candidates, a.StrongCandidates, a.Reported)
 	names := make([]string, 0, len(a.ByStore))
 	for name := range a.ByStore {
 		names = append(names, name)

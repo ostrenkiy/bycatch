@@ -1,7 +1,6 @@
 package health
 
 import (
-	"context"
 	"testing"
 	"time"
 
@@ -37,10 +36,7 @@ func TestFromHomeChecks(t *testing.T) {
 		{Entry: home.Entry{Title: "Sell in other currencies", Pointer: "x:1"}, Text: "It could help shops abroad that ask for it now and then", Kind: "idea", Updated: day("2026-12-20")},
 		{Entry: home.Entry{Title: "Pay the bill", Pointer: "x:2"}, Text: "The bill of the last quarter is due on Monday, says Bo", Active: true, Updated: day("2026-11-01")},
 	}
-	rep, err := Check(context.Background(), FromHome("h", "p", told, func(i home.Told) bool { return i.Kind == "idea" }), Options{Now: day("2026-12-24")})
-	if err != nil {
-		t.Fatal(err)
-	}
+	rep := Check(FromHome("h", "p", told, func(i home.Told) bool { return i.Kind == "idea" }), Options{Now: day("2026-12-24")})
 	var kinds []string
 	for _, f := range rep.Findings {
 		kinds = append(kinds, f.Kind+" "+f.IDs[0])
@@ -55,10 +51,7 @@ func TestFromHomeSaysWhatWasNotRead(t *testing.T) {
 	now := time.Date(2026, 12, 24, 0, 0, 0, 0, time.UTC)
 	for updated, want := range map[time.Time]string{{}: "stalled broken-link priority-pile-up ", now: "broken-link priority-pile-up "} {
 		told := []home.Told{{Entry: home.Entry{Title: "Pay the bill", Pointer: "x:1"}, Created: now, Updated: updated}}
-		rep, err := Check(context.Background(), FromHome("h", "p", told, nil), Options{Now: now})
-		if err != nil {
-			t.Fatal(err)
-		}
+		rep := Check(FromHome("h", "p", told, nil), Options{Now: now})
 		got := ""
 		for _, k := range rep.Kinds {
 			if !k.Checked {

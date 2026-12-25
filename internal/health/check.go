@@ -1,12 +1,9 @@
 package health
 
 import (
-	"context"
 	"fmt"
 	"strings"
 	"time"
-
-	"github.com/ostrenkiy/bycatch/internal/rank"
 )
 
 // The kinds of finding, in the order they are listed.
@@ -50,9 +47,6 @@ type Finding struct {
 type Options struct {
 	// Now is the day the ages are counted to.
 	Now time.Time
-	// Ranker fills Report.Candidates, for measuring rankers. Nil means none, as in every check
-	// that a person or an agent asks for: it asks about every item, which is slow in a long list.
-	Ranker rank.Ranker
 	// Top is how many findings the report puts first; 0 means TopLimit.
 	Top int
 }
@@ -70,18 +64,16 @@ type Report struct {
 	Top      []Finding    `json:"top"`
 	Findings []Finding    `json:"findings"`
 	// Ages is missing where no open item carries a date.
-	Ages *Ages `json:"ages,omitempty"`
-	// Candidates is every pair that Options.Ranker proposed, strong or not. They are no findings.
-	Candidates []Candidate `json:"candidates,omitempty"`
-	Skipped    []Skipped   `json:"skipped"`
-	Notes      []string    `json:"notes"`
+	Ages    *Ages     `json:"ages,omitempty"`
+	Skipped []Skipped `json:"skipped"`
+	Notes   []string  `json:"notes"`
 }
 
 // TopLimit is how many findings a report puts first when the caller does not say.
 const TopLimit = 5
 
 // Check lints a backlog. The same backlog and day give the same report.
-func Check(ctx context.Context, b *Backlog, opt Options) (*Report, error) {
+func Check(b *Backlog, opt Options) *Report {
 	now := opt.Now.UTC()
 	items, skipped := sorted(b)
 	ids := make(map[string]int64, len(items))
@@ -109,12 +101,6 @@ func Check(ctx context.Context, b *Backlog, opt Options) (*Report, error) {
 	rep.Open = len(live)
 
 	c := &checker{items: items, ids: ids, live: live, now: now, suggest: b.Suggest}
-	if opt.Ranker != nil {
-		var err error
-		if rep.Candidates, err = candidates(ctx, opt.Ranker, items, ids, now); err != nil {
-			return nil, err
-		}
-	}
 	rep.Ages = c.ages()
 
 	found := map[string][]Finding{
@@ -154,7 +140,7 @@ func Check(ctx context.Context, b *Backlog, opt Options) (*Report, error) {
 		opt.Top = TopLimit
 	}
 	rep.Top = top(rep.Kinds, found, opt.Top)
-	return rep, nil
+	return rep
 }
 
 // checker holds what the rules read.

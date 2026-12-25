@@ -14,7 +14,8 @@ The details were chosen by Claude and can be changed later:
 - **Another ranker.** The old one compared titles only and was built to accuse seldom. The new one reads the texts too, because two people
   report one matter under different titles (`internal/rank/closest.go`).
 - **One title twice stays a finding,** because it is a fact and no guess.
-- The old ranker is no longer asked by any command. It stays in the repository with its measurements, for `corpus/`.
+- **The old ranker is removed,** with its evals, the duplicate benchmark and the embeddings ranker under `corpus/`: no command asked it
+  any more. The owner said yes on the same day. v0.6.0 is the last version that has them.
 
 **Measured.** The limits were written down before. The ranker was built on the ten projects of the first test and tried once on ten others,
 with at most 60 duplicates of each. The list was that of 1 July 2025, with the new report put into it.

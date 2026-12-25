@@ -7,7 +7,7 @@ LDFLAGS  := -s -w -X github.com/ostrenkiy/bycatch/internal/cli.Version=$(VERSION
 GOFLAGS  := -trimpath
 export CGO_ENABLED := 0
 
-.PHONY: build test unit scenario eval cross vet fmt check clean plugin
+.PHONY: build test unit scenario cross vet fmt check clean plugin
 
 build:            ## build the binary for this machine into bin/
 	go build $(GOFLAGS) -ldflags '$(LDFLAGS)' -o $(BIN) $(PKG)
@@ -24,9 +24,6 @@ unit:             ## unit tests (fast; no built binary needed)
 scenario:         ## the built program from outside
 	go test ./test/scenario/... -count=1
 
-eval:             ## the ranker of likely duplicates: prints recall and false-positive rate
-	go test ./internal/rank/... -run 'TestDuplicateEval' -count=1 -v
-
 test: vet fmt unit scenario  ## vet, format and all tests
 
 cross:            ## one static binary per target, no CGO
@@ -39,7 +36,7 @@ cross:            ## one static binary per target, no CGO
 plugin:           ## regenerate the installable Claude Code plugin tree from the embedded templates
 	go run ./internal/setup/gen plugin
 
-check: test cross eval  ## the full final check
+check: test cross  ## the full final check
 
 clean:
 	rm -rf bin dist

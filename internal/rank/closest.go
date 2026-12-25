@@ -16,8 +16,8 @@ type Text struct{ Title, Body string }
 // maintainers named later was among the five closest for about two reports in three
 // (docs/decisions/2026-12-25-the-agent-reads-the-closest-tasks.md).
 //
-// It is BM25 over the words of title and text, as the ranker reads words (terms). Unlike the ranker it reads the text,
-// because two people report one matter under titles without a word in common.
+// It is BM25 over the words of title and text (terms). The text is read too, because two people report one
+// matter under titles without a word in common.
 type Closest struct {
 	entries []wordCount
 	having  map[string][]int // word -> the entries that have it
@@ -50,13 +50,7 @@ func wordsOf(text string) []string {
 		text = text[:cut]
 	}
 	toks := tokenize(text)
-	var out []string
-	for _, t := range termsOf(toks[:min(len(toks), closeWords)]) {
-		if !t.mark {
-			out = append(out, t.key)
-		}
-	}
-	return out
+	return terms(toks[:min(len(toks), closeWords)])
 }
 
 // NewClosest reads a list.

@@ -3,9 +3,7 @@ package rank
 import "strings"
 
 // stem reduces an English word to its Porter stem: "failing", "fails" and "failed" all
-// become "fail". It is the algorithm the full-text index applies (tokenize = 'porter …'
-// in schema.sql), so two words are equal here exactly when a search treats them as equal;
-// a test holds the two against each other. The input is lower-case.
+// become "fail". The input is lower-case.
 func stem(w string) string {
 	if len(w) < 3 || len(w) > 64 {
 		return w

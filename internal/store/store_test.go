@@ -101,7 +101,7 @@ func TestPragmasReadBack(t *testing.T) {
 		{"foreign_keys", "1"},
 		{"synchronous", "1"}, // NORMAL
 		{"busy_timeout", fmt.Sprint(BusyTimeout.Milliseconds())},
-		{"user_version", fmt.Sprint(SchemaVersion)},
+		{"user_version", fmt.Sprint(backlog.Version())},
 	} {
 		var got string
 		if err := s.Peek(ctx, "PRAGMA "+c.pragma).Scan(&got); err != nil {
@@ -436,7 +436,7 @@ func TestOpenRefusesWhatItDidNotCreate(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		mustWrite(t, s, fmt.Sprintf("PRAGMA user_version = %d", SchemaVersion+1))
+		mustWrite(t, s, fmt.Sprintf("PRAGMA user_version = %d", backlog.Version()+1))
 		s.Close()
 		_, err = openBacklog(ctx, path)
 		wantInternalWithHint(t, err, "schema version")
@@ -757,12 +757,5 @@ func TestOpenDiscardsStatistics(t *testing.T) {
 	}
 	if got := readInt(t, r, `SELECT count(*) FROM task`); got != 1 {
 		t.Errorf("the store holds %d tasks after its statistics were dropped, want 1", got)
-	}
-}
-
-func TestSearchTags(t *testing.T) {
-	got := SearchTags([]string{"flaky", " ci "}, nil, []string{"", "auth"}, []string{"internal/auth"})
-	if want := "flaky ci auth internal/auth"; got != want {
-		t.Errorf("SearchTags = %q, want %q", got, want)
 	}
 }

@@ -203,28 +203,7 @@ word to keep the labeling lean: the stronger model that reviewed the 159 decisiv
 of the first batch, and changed 27 of them, mostly overlap that was different work, did
 not read these. To tighten it: the owner works through the `review.md` sheets under
 `corpus/local/bench*`, or a part of them, and the corrections are merged with
-`corpus/bench/merge.py` before the report leaves draft.
-
-**The duplicate finding is right one time in three in Backlog.md backlogs and four in
-five in Beads ones, and finds about one known duplicate in three.** Measured on 415 and
-350 repositories that it was not tuned on (`DECISIONS.md`, "The second batch"). In the
-first 90 of them, what it missed were two reports of one thing in different words and
-what it wrongly reported were related tasks with nearly the same title; the misses and
-false alarms of the rest were counted, not read one by one. An embeddings ranker found
-more in one repository and no more in the 325 read last.
-
-**The pair rule withholds real duplicates.** A strong pair is not reported when one of
-its items is strongly alike to a third. On the tuning side that cost none of the 5
-duplicates. On 325 repositories read afterwards it withheld 27 of 56 strong pairs: 21
-different work, 2 overlapping and 4 of the 14 real duplicates. Assumed: fewer false
-alarms are worth it, as the brief puts a known error rate before the best detector. To
-close: a rule that tells a family from a pair with a neighbour, chosen on the tuning side
-and measured on repositories not read yet, of which Backlog.md has none left.
-
-**The same-title rule of health-3 was written after the first 90 repositories had been
-seen**, for a duplicate the pair rule withheld there. Closed as far as it can be: on the
-625 repositories read afterwards the rule alone reported 5 pairs and all 5 are the same
-work; of 117 reported pairs with equal titles, 116 are.
+`corpus/bench/merge.py` of v0.6.0 before the report leaves draft.
 
 **Criteria are known by English headings.** A section of completion criteria is
 recognized by its heading ("Acceptance Criteria", "Done when" and the like). At least two
@@ -234,20 +213,13 @@ never end. To close: read the tool's own markers where a file has them, and say 
 output that no criteria section was recognized in any item.
 
 **Beads: what is not read.** 29 qualifying repositories keep one file per issue in
-`.beads/issues/` and no `issues.jsonl`; they are not read. Recall of the duplicate finding
-was not measured on Beads. A repository whose Backlog.md folder has a name of its own
+`.beads/issues/` and no `issues.jsonl`; they are not read. A repository whose Backlog.md folder has a name of its own
 choosing is found by `bycatch health` but not by the corpus runner, whose sparse checkout takes
 only `backlog/` and `.backlog/`.
 
-**The embeddings ranker did not hold up, on one model.** With `nomic-embed-text` (a local
-model through Ollama, at the owner's word of 2026-12-15) the rules of health-3 found 11
-of 19 known duplicates in the first 90 repositories where the lexical ranker finds 5, all
-of the gain in one repository. On the 325 read afterwards it found 11 of 23 against 10,
-with 24 false alarms against 14, and on 300 Beads repositories 128 of its 168 pairs were
-the same work against 136 of 165 (`DECISIONS.md`, "The second batch"). What is not known:
-another model, a line chosen on more than 12 repositories, or both rankers together.
-Ollama and the model stay installed on the build machine (about 600 MB with Ollama's own
-libraries); `ollama serve` has to be running for `go run ./corpus/run -ranker embed`.
+**The benchmark behind the duplicate numbers of the report draft is no longer in the repository.** It was removed with the
+old ranker on 2026-12-25; v0.6.0 has both. The labels and runs still lie under `corpus/local/` on the build machine, and so
+do Ollama and its model (about 600 MB), which nothing here uses any more.
 
 **A Backlog.md reader of the working tree sees one branch.** The Backlog.md tool, by
 default, also shows tasks that exist only on other recent branches. `health` reads the
@@ -261,16 +233,10 @@ leaves the date alone, and such a task can be reported untouched though it was e
 
 ## Known limits
 
-**The search for likely duplicates is lexical and conservative.** It catches titles that share wording
-and misses, for example, a cause filed against its symptom when the two
-share few words. On the held-out set it finds 14 of 52 paraphrased titles (26.9%) and 0 of
-52 unrelated ones; on the development set, 24 of 55 and 0 of 56; filing either set task by
-task finds nothing alike. The held-out set was run twice: once to choose among three candidate
-rankers, and once for the final numbers after the winner was reworked because it stopped
-ordinary different work with short titles (`DECISIONS.md` has the history). The held-out
-figure is therefore somewhat optimistic.
-The rules trade recall for not calling different work the same. To improve: more paraphrase-style
-synonyms, or embeddings behind the ranker interface.
+**The closest tasks are found by their words.** Two reports of one matter in different words are missed: on ten real projects
+the right task was among the five in 166 of 206 cases (81%). One Claude read the lists of the test and no person checked it, and
+the tasks were written by people, not by agents
+([decision](docs/decisions/2026-12-25-the-agent-reads-the-closest-tasks.md)).
 
 **Attached repositories are not a sandbox.** A local inbox is used only from repositories
 on its `attached` record, which stops a repository from someone else reaching your inbox

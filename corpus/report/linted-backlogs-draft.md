@@ -335,6 +335,8 @@ and a duplicate finding with a measured error rate.
 
 ## Reproduce
 
+The duplicate tools (`corpus/bench`, `-ranker`) are in v0.6.0 and were removed after it.
+
 ```
 python3 corpus/find/find.py                 # the candidate list (cached GitHub API answers)
 go run ./corpus/run -list LIST -out OUT      # shallow, sparse clones; the check; the aggregate

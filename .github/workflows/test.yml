@@ -92,8 +92,7 @@ jobs:
       - name: Format
         shell: bash
         run: test -z "$(gofmt -l .)" || (gofmt -l . && echo 'run gofmt -w on the files above' && exit 1)
-      # Go ends a package's tests after ten minutes unless told otherwise. The ranker's
-      # tests take two and a half on a developer's machine, and a runner is slower.
+      # Go ends a package's tests after ten minutes unless told otherwise, and a runner can be slow.
       # Every package outside test/, which holds the scenarios.
       - name: Unit tests
         shell: bash

@@ -141,25 +141,10 @@ whichever tool keeps the files.
 draft report on 765 public repositories that keep their backlog with Backlog.md or Beads:
 the sample, the rates of each finding, the error rate of the duplicate finding, which is gone since `health-5`, and where
 the tool was wrong. `corpus/README.md` says how the numbers are produced: the search for
-repositories, the runner, the duplicate benchmark and its measurement.
+repositories, and the runner.
 
-## The ranker, measured
+## The old search for duplicates
 
-No command uses this ranker any more. It is kept with its measurements, for `corpus/`.
-
-The comparison of two titles is measured apart from any backlog. `make eval` runs the eval in
-`internal/rank/eval` and prints recall (paraphrased titles that were found) and the false-positive
-rate (unrelated ones that were) for two sets. The development set is the one the rules were tuned on; the
-held-out set is the number to quote.
-
-| Set | Recall | False positives | Wrong stops when its tasks are filed one by one, in four orders |
-| --- | --- | --- | --- |
-| held out | 26.9% (14 of 52) | 0 of 52 | 0 in 157 |
-| development | 43.6% (24 of 55) | 0 of 56 | 0 in 175 |
-
-How these numbers came about: three candidate rankers were compared once on the held-out
-set, and the winner then had 40.4% recall and a 3.8% false-positive rate. Attacks on it
-showed it finding ordinary different work with short titles alike (7 of 40 titles in a
-constructed backlog), so it was reworked, and the held-out set was run a second time for
-the final numbers above. The held-out set has therefore been seen twice, and the final
-rules trade recall for not calling different work the same.
+Up to `health-4` a ranker compared titles and named likely duplicates. It is gone, with its evals and the duplicate benchmark
+([decision](decisions/2026-12-25-the-agent-reads-the-closest-tasks.md)). v0.6.0 is the last version that has them:
+`git show v0.6.0:internal/rank/lexical.go`, and `docs/health.md` of that version has the measurements.
