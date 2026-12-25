@@ -10,6 +10,7 @@
 package inbox
 
 import (
+	"encoding/json"
 	"errors"
 	"time"
 
@@ -40,6 +41,26 @@ const (
 // all behind. A server that shares its disk among people checks their limits before these.
 func Adds(op string) bool  { return op == opAdd || op == opPut }
 func Grows(op string) bool { return Adds(op) || op == opEndSession }
+
+// Brings is how many unsorted notes an operation that Adds would bring to an inbox with these. The
+// operation itself refuses arguments that cannot be read, so here they count as one note.
+func Brings(op string, args json.RawMessage, here []buffer.Item) int {
+	var a putArgs
+	if op != opPut || json.Unmarshal(args, &a) != nil {
+		return 1
+	}
+	there := map[string]bool{}
+	for _, it := range here {
+		there[it.Key] = true
+	}
+	n := 0
+	for _, w := range a.Items {
+		if w.Item.Open() && !there[w.Item.Key] {
+			n++
+		}
+	}
+	return n
+}
 
 // What each operation takes. The server refuses a field it does not know: an older server
 // that passed over a newer guard would do what the caller wanted to rule out. The facts about

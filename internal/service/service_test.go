@@ -273,10 +273,31 @@ func TestLimitsOfASpace(t *testing.T) {
 	if _, err := b.Add(ctx, note("x")); err != nil {
 		t.Errorf("after making room: %v", err)
 	}
-	if _, _, err := b.Put(ctx, []buffer.Whole{{Item: buffer.Item{Ref: "B-9", Key: "k", Title: "x", Actor: "a", Session: "s", NotedAt: time.Unix(1.8e9, 0)}}}); classOf(err) != api.CodeRefused {
+	if _, err := b.Put(ctx, []buffer.Whole{{Item: buffer.Item{Ref: "B-9", Key: "k", Title: "x", Actor: "a", Session: "s", NotedAt: time.Unix(1.8e9, 0)}}}); classOf(err) != api.CodeRefused {
 		t.Errorf("a note that is moved: %v", err)
 	}
-	r.inbox(key, "two").Add(ctx, note("x"))
+	// Many at once count one by one, also where the project is new. What was sorted takes no room, and
+	// what is there already comes in once.
+	moved := func(from, to int, sorted bool) (all []buffer.Whole) {
+		for i := from; i < to; i++ {
+			it := buffer.Item{Ref: buffer.Ref(int64(100 + i)), Key: fmt.Sprint("m", i), Title: "x", Actor: "a", Session: "s", NotedAt: time.Unix(1.8e9, 0)}
+			if sorted {
+				it.Title, it.Outcome, it.SortedAt = "", buffer.Done, it.NotedAt
+			}
+			all = append(all, buffer.Whole{Item: it})
+		}
+		return all
+	}
+	two := r.inbox(key, "two")
+	if _, err := two.Put(ctx, moved(0, 4, false)); classOf(err) != api.CodeRefused {
+		t.Errorf("too many at once for a new project: %v", err)
+	}
+	if n, err := two.Put(ctx, append(moved(0, 3, false), moved(10, 20, true)...)); err != nil || n != 13 {
+		t.Errorf("as many as fit: %d, %v", n, err)
+	}
+	if n, err := two.Put(ctx, moved(0, 3, false)); err != nil || n != 0 {
+		t.Errorf("the same again at the limit: %d, %v", n, err)
+	}
 	if _, err := r.inbox(key, "three").Add(ctx, note("x")); classOf(err) != api.CodeRefused {
 		t.Errorf("one project too many: %v", err)
 	}
