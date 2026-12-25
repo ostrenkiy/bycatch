@@ -2,6 +2,7 @@ package cli
 
 import (
 	"errors"
+	"path/filepath"
 	"syscall"
 	"unsafe"
 
@@ -32,11 +33,14 @@ func leavePathIn(root winreg.Key, name string, folders []string) (bool, error) {
 	} else if err != nil {
 		return false, err
 	}
+	for i := range folders {
+		folders[i] = longName(folders[i])
+	}
 	rest, found := withoutFolder(list, folders, func(s string) string {
-		if long, err := winreg.ExpandString(s); err == nil {
-			return long
+		if full, err := winreg.ExpandString(s); err == nil {
+			s = full
 		}
-		return s
+		return longName(s)
 	})
 	switch {
 	case !found:
@@ -49,6 +53,15 @@ func leavePathIn(root winreg.Key, name string, folders []string) (bool, error) {
 		err = key.SetStringValue("Path", rest)
 	}
 	return err == nil, err
+}
+
+// longName is the full spelling of a folder that is there: Windows knows many by a short one too,
+// such as C:\Users\OSTREN~1, and programs are handed either.
+func longName(folder string) string {
+	if full, err := filepath.EvalSymlinks(folder); err == nil {
+		return full
+	}
+	return folder
 }
 
 // tellEnvironment says to every window that the environment changed, as the settings of Windows do.

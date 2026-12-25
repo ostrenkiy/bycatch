@@ -101,7 +101,7 @@ if [ -f "$downloads/install.sh" ]; then
 		[ ! -e "$program" ] || fail "the program is still there"
 		if [ "$name" = windows-amd64 ]; then
 			run powershell.exe -NoProfile -Command "[string](Get-Item HKCU:\\Environment).GetValue('Path', '', 'DoNotExpandEnvironmentNames')"
-			! grep -qF "$(cygpath -w "$HOME")" "$work/out" || fail "the PATH of the user still has its folder"
+			! grep -qF "$(cygpath -wl "$HOME")" "$work/out" || fail "the PATH of the user still has its folder"
 		fi
 		cmp "$HOME/.claude/settings.json" "$work/settings-before" || fail "the settings are not what they were"
 		[ -z "$(find "$HOME" -type f ! -path "$HOME/.claude/settings.json" ! -path "*/PowerShell/*" ! -path "*/Microsoft/*")" ] || fail "something was left: $(find "$HOME" -type f)"
