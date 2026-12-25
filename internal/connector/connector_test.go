@@ -287,6 +287,33 @@ func TestAFullNetIsNotTooLong(t *testing.T) {
 	}
 }
 
+// A yes is to the whole text of a note, so none of it may be missing where the person decides.
+func TestWhatWaitsForAYesIsShownInFull(t *testing.T) {
+	a := newApp(t, "shop")
+	add := func(why string, ch buffer.Change) {
+		it, err := a.notes["shop"].Add(t.Context(), buffer.Note{Title: "t", Why: why, Actor: "a", Session: "s", At: now})
+		if err == nil {
+			_, err = a.notes["shop"].Update(t.Context(), it.ID, ch)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	add(strings.Repeat("a", loop.MaxWhy-3)+"end", prepared())
+	add(strings.Repeat("b", loop.MaxWhy-3)+"end", question())
+	n := a.net(nil)
+	if len(n.Waiting) != 2 || !strings.HasSuffix(n.Waiting[0].Why, "aend") || strings.HasSuffix(n.Waiting[1].Why, "end") {
+		t.Errorf("%d notes, %d and %d characters", len(n.Waiting), len(n.Waiting[0].Why), len(n.Waiting[1].Why))
+	}
+
+	for range 20 {
+		add(strings.Repeat("c", loop.MaxWhy), prepared())
+	}
+	if n = a.net(nil); len(n.Waiting) == 0 || len(n.Waiting)+n.Counts.LeftOut != 22 || n.Counts.LeftOut == 0 {
+		t.Errorf("%d shown, %+v", len(n.Waiting), n.Counts)
+	}
+}
+
 func TestNoteIdea(t *testing.T) {
 	a := newApp(t, "blog", "shop-1f2c")
 	args := map[string]any{"title": " A  dark\nmode ", "why": "People ask\u200b for it.", "project": "shop"}

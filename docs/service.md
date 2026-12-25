@@ -4,7 +4,8 @@
 connects their computers without copying a key. If only you use the server, or a team shares every note, the simpler
 [server with keys](shared-inbox.md) is enough.
 
-**Not ready for use yet.** Nobody has reviewed the finished service for security. Until then this page is for whoever builds it.
+**Reviewed for security on 26 December 2026,** the code of v0.6.0 and a running service, by the agents that build it and by nobody
+from outside ([what was tried](hosted-service.md#what-was-attacked)). No friend uses it yet.
 
 ## What it needs
 

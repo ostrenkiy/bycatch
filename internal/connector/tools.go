@@ -94,8 +94,9 @@ func with[A any](run func(call, A) (string, error)) func(call, json.RawMessage) 
 }
 
 const (
-	maxShown = 40  // notes of each sort in one answer
-	maxWhy   = 700 // characters of a reason in the list
+	maxShown = 40     // notes of each sort in one answer
+	maxWhy   = 700    // characters of a reason in the list
+	maxTexts = 40_000 // characters of the reasons of one sort together; the first note is always there
 )
 
 // shown is a note as the app reads it. All of it is JSON, so no text of a note can look like the
@@ -171,13 +172,16 @@ func (c call) show(a struct {
 		slices.SortStableFunc(all, func(a, b found) int {
 			return b.it.NotedAt.Compare(a.it.NotedAt)
 		})
-		if len(all) > maxShown {
-			out.Counts.LeftOut += len(all) - maxShown
-			all = all[:maxShown]
-		}
+		texts := 0
 		for _, f := range all {
-			list = append(list, see(f.project, f.it))
+			s := see(f.project, f.it)
+			texts += utf8.RuneCountInString(s.Why) + utf8.RuneCountInString(s.DoneWhen)
+			if len(list) == maxShown || len(list) > 0 && texts > maxTexts {
+				break
+			}
+			list = append(list, s)
 		}
+		out.Counts.LeftOut += len(all) - len(list)
 		return list
 	}
 	if w := list(waiting); w != nil {
@@ -195,8 +199,12 @@ func (c call) show(a struct {
 }
 
 func see(project string, it buffer.Item) shown {
-	s := shown{Note: handle(project, it), Project: project, Title: clean(it.Title), Why: cut(clean(it.Why), maxWhy), Kind: clean(it.Kind), GoesTo: clean(it.To),
-		PartOf: clean(it.PartOf), Owner: clean(it.Owner), DoneWhen: cut(clean(it.DoneWhen), maxWhy), Noted: it.NotedAt.UTC().Format(time.DateOnly)}
+	most := maxWhy
+	if it.Proposed() {
+		most = max(loop.MaxWhy, loop.MaxDoneWhen) // a yes is to the whole text, so the person has to be able to see all of it
+	}
+	s := shown{Note: handle(project, it), Project: project, Title: clean(it.Title), Why: cut(clean(it.Why), most), Kind: clean(it.Kind), GoesTo: clean(it.To),
+		PartOf: clean(it.PartOf), Owner: clean(it.Owner), DoneWhen: cut(clean(it.DoneWhen), most), Noted: it.NotedAt.UTC().Format(time.DateOnly)}
 	switch {
 	case it.Locked():
 		s.Wants = "nothing here: its text is locked, and only the person's computers can read it"
