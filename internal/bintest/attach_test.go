@@ -239,14 +239,10 @@ func TestStranger(t *testing.T) {
 		w.Stranger("mallory", api.KindAgent, "s-m").Run("ready").Exit(api.ExitRefused)
 	})
 
-	t.Run("served: no check", func(t *testing.T) {
+	t.Run("served: refused", func(t *testing.T) {
 		w := NewWorld(t, Served)
 		w.Actor("ana", api.KindPerson, "s-a").Run("add", "Fix flaky login test", "--done-when", "passes 50 runs").OK()
-		var res api.ReadyResult
-		w.Stranger("mallory", api.KindAgent, "s-m").JSON(&res, "ready").OK()
-		if res.Total != 1 {
-			t.Errorf("a stranger with the server's token sees %d tasks, want 1", res.Total)
-		}
+		w.Stranger("mallory", api.KindAgent, "s-m").Run("ready").Exit(api.ExitRefused)
 	})
 }
 
