@@ -48,20 +48,26 @@ func TestCleanAddress(t *testing.T) {
 
 func TestTrustAddress(t *testing.T) {
 	for raw, want := range map[string]string{
-		"github.com/ann/site":           "github.com/ann/site",
-		"GitHub.com/Ann/*":              "github.com/ann/*",
-		"https://github.com/ann/*":      "github.com/ann/*",
-		"git@github.com:ann/*":          "github.com/ann/*",
-		"git@github.com:ann/site.git":   "github.com/ann/site",
-		"git.example.org:8443/ann/site": "git.example.org:8443/ann/site",
-		"github.com":                    "",
-		"github.com/*":                  "",
-		"*":                             "",
-		"github.com/*/site":             "",
-		"github.com/ann*":               "",
-		"github.com/ann/../eve/site":    "",
-		"./site":                        "",
-		"":                              "",
+		"github.com/ann/site":               "github.com/ann/site",
+		"GitHub.com/Ann/*":                  "github.com/ann/*",
+		"https://github.com/ann/*":          "github.com/ann/*",
+		"git@github.com:ann/*":              "github.com/ann/*",
+		"git@github.com:ann/site.git":       "github.com/ann/site",
+		"git.example.org:8443/ann/site":     "git.example.org:8443/ann/site",
+		"git@github.com:Ann/site=site-1a2b": "github.com/ann/site=site-1a2b",
+		"github.com/ann/*=site":             "github.com/ann/*=site",
+		"github.com/ann/site=":              "",
+		"github.com/ann/site=../x":          "",
+		"github.com/ann/site=a=b":           "",
+		"=site":                             "",
+		"github.com":                        "",
+		"github.com/*":                      "",
+		"*":                                 "",
+		"github.com/*/site":                 "",
+		"github.com/ann*":                   "",
+		"github.com/ann/../eve/site":        "",
+		"./site":                            "",
+		"":                                  "",
 	} {
 		got := TrustAddress(raw)
 		if got != want {
@@ -227,6 +233,26 @@ func TestTrustedByWhereItWasClonedFrom(t *testing.T) {
 	b.allowed("mine", nil, true)
 	config(origin("https://github.com/anna/site"), false)
 	config(origin("https://github.com/ann/shop"), true)
+}
+
+// A trusted repository can name another project, for example in the branch of a pull request. An address
+// with a project opens only that one.
+func TestATrustedAddressIsTiedToItsProject(t *testing.T) {
+	b := newLetInBed(t)
+	b.trust("github.com/ann/site")
+	b.trust("github.com/ann/site=" + attachProject)
+	if got := Trusted(b.data); len(got) != 1 {
+		t.Errorf("the address without a project is still there: %q", got)
+	}
+	b.allowed("mine", nil, true)
+	b.allowed("mine/src", nil, true)
+	b.allowed("mine", Env{EnvProject: "another-1a2b"}, false)
+	repoWrite(t, b.path("mine/src/"+brand.ProjectFile()), "project = \"another-1a2b\"\n")
+	b.allowed("mine/src", nil, false)
+	repoWrite(t, b.path("mine/"+brand.ProjectFile()), "project = \"another-1a2b\"\n")
+	b.allowed("mine", nil, false)
+	b.trust("github.com/ann/site=another-1a2b")
+	b.allowed("mine", nil, true)
 }
 
 // One repository inside another: the outer one says the name and the rules, so both have to be in.

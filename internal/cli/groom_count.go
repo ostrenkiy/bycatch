@@ -119,12 +119,10 @@ func groomListLine(line []byte, goos string) string {
 }
 
 // groomList is what a file of results says: the items, the kinds it is about when it is not about
-// all of them, the changes that a person is asked about, and the text for the person where a
-// proposal is prepared.
+// all of them, and the changes that a person is asked about.
 type groomList struct {
 	results    []loop.Groomed
 	only       []string
-	proposal   string
 	changes    []loop.Change
 	undo, note string
 	yes        string // in a list that was kept: the changes that got a yes
@@ -149,19 +147,11 @@ func groomOnly(c *Context) []string {
 // groomRead reads the file of results: a line of JSON for each item. Lines that start with # are
 // notes, as --list writes them. Other lines are one for each change, with its number, one with
 // `undo` and `note`, and one with what --applied kept of the answer. A line with nothing but
-// `proposal` is a text for the person in place of the changes.
+// `proposal` is passed over: up to v0.5 it was the text for the person, and such a list can still wait.
 //
 // Every line has to be one of these, and no error repeats what a line says. A session can run this
 // without asking, so a file that is something else, such as a key, must not end up in the inbox.
 func groomRead(c *Context, name string) (out groomList, err error) {
-	if out, err = groomParse(c, name); err == nil && c.Has("prepared") && out.proposal == "" && len(out.results) > 0 {
-		err = out.propose()
-	}
-	return out, err
-}
-
-// groomParse reads the lines and does nothing else.
-func groomParse(c *Context, name string) (out groomList, err error) {
 	text, err := listText(c, name, "list of results", brand.Cmd("groom", "--list")+" > FILE writes one to fill in")
 	if err != nil {
 		return out, err
@@ -205,9 +195,7 @@ func (g *groomList) take(line string) bool {
 	case others != 1:
 		return false
 	case l.Proposal != "":
-		ok := g.proposal == ""
-		g.proposal = l.Proposal
-		return ok
+		return true
 	case l.Only != nil:
 		ok := g.only == nil && len(l.Only) > 0
 		g.only = l.Only

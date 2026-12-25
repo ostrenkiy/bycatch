@@ -10,8 +10,9 @@ been run with the loop.
 
 `bycatch init` writes files into the repository for Codex, with or without the loop: hooks in
 `.codex/hooks.json`, allow rules in `.codex/rules/bycatch.rules`, the skill in `.agents/skills/bycatch/`
-and a block in `AGENTS.md`. Without the loop there are two hooks. On it there are three, as in Claude
-Code: a session gets the brief, and is asked once at the end of a turn to sort what it noted.
+and a block in `AGENTS.md`. Without the loop there are two hooks. On it there are four, as in Claude
+Code: a session gets the brief and the one old note that fits a file it changes, and is asked once at the
+end of a turn to sort what it noted.
 
 All the logic is in `bycatch`, and it serves Codex already. Fed by hand with the fields Codex
 documents, `bycatch hook stop --harness codex` answers `{"decision":"block","reason":…}`, which is what
@@ -28,11 +29,12 @@ server brings was not tried. What the panel shows comes in the chat there, throu
    description. `.codex-plugin/plugin.json` is the older place and still read.
 2. **The skill**, in `skills/bycatch/SKILL.md`. It is the text of the Claude Code plugin, which names
    no harness.
-3. **Three hooks**, in `hooks/hooks.json`:
+3. **Four hooks**, in `hooks/hooks.json`:
 
    | Event | Command | Timeout |
    | --- | --- | --- |
    | `SessionStart` | `bycatch hook session-start --harness codex` | 10 s |
+   | `PostToolUse`, matcher `apply_patch` | `bycatch hook file --harness codex` | 5 s |
    | `Stop` | `bycatch hook stop --harness codex` | 10 s |
    | `SessionEnd` | `bycatch hook session-end --harness codex` | 3 s, the most Codex gives it |
 

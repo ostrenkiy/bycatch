@@ -3,7 +3,8 @@
 A coding agent notices things it does not finish: a flaky test, a decision made along the way, an
 idea, a question for you. The session ends, and they are gone. Bycatch is an inbox for them. The agent
 notes each one, is asked at the end of its turn to sort what it noted, and the next session starts
-with a list of what is still open. Sorted items go to the tools your project already uses.
+with a list of what is still open. Sorted items go to the tools your project already uses. When a list there
+has grown too long, the agent helps you [clean it up](#clean-up-a-list).
 
 You need a Git repository, and [Claude Code](https://code.claude.com/docs/en/setup) or
 [Codex](https://learn.chatgpt.com/docs/codex/cli). On Windows you also need
@@ -106,6 +107,16 @@ through the rest. Once a day a session offers that by itself.
 
 After that there is nothing to remember: work as usual. To look yourself, run `bycatch sort` for the list
 with its reasons.
+
+## Clean up a list
+
+Say "clean up our task list". Your agent reads it and sends one message: how many items there are before and after, and
+at most seven numbered changes with the reason and what gets lost. Answer as you like: "yes to all but 3", "show 2",
+"yes, but keep the one about French". Nothing changes before your yes, and "take back 1" undoes a change later.
+
+Bycatch offers this by itself after 20 new entries. If your list is long from the start, a session offers it right away. For a
+list in GitHub, Linear or another tool your agent counts the open tasks itself, once, and speaks up from 20. "Clean up this project every week" has the message prepared for
+you; `bycatch groom --help` says how.
 
 ## If Bycatch made your GitHub issues until now
 
