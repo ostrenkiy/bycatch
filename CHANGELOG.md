@@ -7,7 +7,7 @@ its notes from here: the section has to be there before the version is tagged.
 
 **One line sets up a whole computer.** It installs Bycatch, asks where tasks should go, and from then on every Git
 repository on the computer has an inbox. No file is added to any repository. The
-[guide](docs/getting-started.md#1-set-up-your-computer) has the line for macOS and Linux and the one for Windows. If you
+[guide](https://github.com/ostrenkiy/homebrew-tap/blob/main/GETTING-STARTED.md#1-set-up-your-computer) has the line for macOS and Linux and the one for Windows. If you
 have Bycatch already, update it and run `bycatch setup`.
 
 - Repositories that were set up with `bycatch init` keep their files and their choices. Nothing in them has to change.
@@ -16,23 +16,37 @@ have Bycatch already, update it and run `bycatch setup`.
 - With this setup, tasks and ideas wait for your yes before they leave the computer. `--ask-first none` ends that.
 - Hooks no longer run twice where the plugin, a repository and your own settings all have them.
 - `/bycatch:setup` of the Claude Code plugin sets up the computer too, and asks one question.
+- **A note remembers where it came from.** `bycatch sort B-7` shows the branch, the files, and a few lines of the chat
+  and the code from the moment it was noted, also when the conversation is long gone. The task or decision it
+  becomes says the branch and the files in one line. What looks like a password or a key is left out. With a server of
+  your own, the lines go there too. New projects have it. For others, add `origin = "lines"` under `[buffer]` in
+  `.bycatch.rules.toml`, after Bycatch is updated on every computer; `origin = "facts"` leaves the lines out.
+- **This version changes how the inbox is stored.** Copy it before you update, and update a server of your own first:
+  the [guide](https://github.com/ostrenkiy/homebrew-tap/blob/main/GETTING-STARTED.md#update) says how. Older versions go on working with a newer server.
+- An inbox server that you update by hand no longer keeps its test copy running afterwards. If you did that with
+  v0.4.0, moving the server to the new name could stop half way; the
+  [guide](https://github.com/ostrenkiy/bycatch/blob/main/docs/shared-inbox.md#a-server-that-still-runs-tq) now ends that process first and says how to go back.
+
+## v0.5.1 (2026-12-25)
 
 **If you use one inbox on a server, each repository needs your yes once on each computer.** Run
 `bycatch setup --here` in it, or let your agent do it after you agreed. Until then a session says so in one line,
 and new notes wait on the computer and go in with your yes. If you use Claude's cloud, name your repositories in the
-new line `trust=` of the [setup script](deploy/claude-cloud-setup.sh), or cloud sessions get no inbox. The
-[guide](docs/shared-inbox.md#say-yes-to-your-repositories) has the steps. The server needs no change, and nothing
-changes for an inbox on one computer.
+new line `trust=` of the
+[setup script](https://github.com/ostrenkiy/bycatch/blob/main/deploy/claude-cloud-setup.sh), or cloud sessions get
+no inbox. The [guide](https://github.com/ostrenkiy/bycatch/blob/main/docs/shared-inbox.md#say-yes-to-your-repositories)
+has the steps. The server needs no change, and nothing changes for an inbox on one computer.
 
+- **Claude Code gets Bycatch with one line, the program included:**
+  `claude plugin install bycatch --marketplace ostrenkiy/homebrew-tap`. Then type `/bycatch:setup` in a repository.
+  It needs neither Homebrew nor Scoop, and on Windows its hooks need no Git Bash. The
+  [guide](https://github.com/ostrenkiy/homebrew-tap/blob/main/GETTING-STARTED.md#the-plugin-for-claude-code) says what it does not do.
 - **Tasks in Notion are no longer called a poor fit.** `bycatch init` now treats a Notion database with a status like
   a tracker, for tasks and ideas. Name it in words: `bycatch init --tasks "Notion, the Tasks database"`.
 - If your agent records an entry only by its number, such as `BYC-3`, Bycatch asks for the web address. Before, it
   said that there was no such file.
 - Where your agent makes the entries itself, it now reads beforehand that recording one needs an owner, and for
   tasks how to tell that it is done. That saves it a second attempt.
-- An inbox server that you update by hand no longer keeps its test copy running afterwards. If you did that with
-  v0.4.0, moving the server to the new name could stop half way; the
-  [guide](docs/shared-inbox.md#a-server-that-still-runs-tq) now ends that process first and says how to go back.
 
 ## v0.5.0 (2026-12-25)
 
@@ -50,10 +64,6 @@ The inbox is stored as in v0.4.0. A server of your own goes on working with both
 
 What else is new:
 
-- **Claude Code gets Bycatch with one line, the program included:**
-  `claude plugin install bycatch --marketplace ostrenkiy/homebrew-tap`. Then type `/bycatch:setup` in a repository.
-  It needs neither Homebrew nor Scoop, and on Windows its hooks need no Git Bash. The
-  [guide](docs/getting-started.md#the-plugin-for-claude-code) says what it does not do.
 - **An idea that your agent only mentions no longer gets lost.** Once in a session, and again after four hours,
   Bycatch asks the agent what it told you and did not note. Such ideas then wait for your yes or no, with the
   agent's advice, "keep" or "leave out". New projects have it. For others, add `ask_told = true` under `[buffer]` in
