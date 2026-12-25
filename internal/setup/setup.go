@@ -32,6 +32,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"syscall"
 
@@ -272,6 +273,7 @@ type run struct {
 	store       string            // the store directory to create, when it is not there yet
 	computer    bool              // the run is for the user's own files and not for a repository (computer.go)
 	moved       map[string]string // where the paths of the harnesses are then
+	bare        []string          // settings files that were there with nothing in them, and stay when we go
 	stays       []string          // directories that were there before the setup, and stay when they are empty
 	err         error             // the first failure while planning; later steps do nothing
 }
@@ -1342,7 +1344,7 @@ func (r *run) planRemoveSettings(p string) {
 		r.report(p, ActionSkipped, describe(err)+", so it was left as it is. It still names the hooks or the allow entries: take them out by hand")
 	case err != nil || !removed:
 		r.report(p, ActionUnchanged, left(f.data))
-	case emptied && !f.linked:
+	case emptied && !f.linked && !slices.Contains(r.bare, p):
 		r.delete(f, "")
 	default:
 		r.write(f, out, left(out))

@@ -1310,6 +1310,8 @@ section 9, all files or none are changed, a linked file stays a link, and `--rem
   the id of the turn nor its last message is never held back. With the plugin in the user's settings, `setup` leaves hooks and skill to it.
 - **`sort` runs without a prompt only alone and when it begins with `--show`, `--ask`, `--done` or `--drop`,** which send nothing and are refused together with a send. The rules go by how a command begins, never by how it ends. The sandbox of Claude Code is told to
   leave the command alone, and not to open the data directory, where the record of repositories lies.
+- **`setup --remove` leaves nothing of ours but the notes.** Settings that held an empty object before keep it. On Windows the
+  folder of the program leaves the user's PATH when it is empty afterwards; with other programs in it, it stays.
 - **One question.** At a terminal, and with no home on the command line, `setup` says what it will add and asks where tasks and
   ideas go. An agent, a script and `--json` are asked nothing; the text tells an agent what to ask. The result fits 24 lines.
 

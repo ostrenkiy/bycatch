@@ -612,7 +612,20 @@ func setupRemoveProgram(place setup.Computer) string {
 		if err := os.Rename(exe, aside); err != nil { // the folder for temporary files is on another drive
 			return "The program stays, because Windows cannot delete one that is running: del \"" + flat(exe) + "\""
 		}
-		return "The program is taken off: " + setupShort(place, exe)
+		said := "The program is taken off: " + setupShort(place, exe)
+		// The installer put its folder on PATH. An empty one serves nobody there; one with other
+		// programs in it stays.
+		dir := filepath.Dir(exe)
+		os.Remove(filepath.Join(dir, brand.Name+"-old.exe")) // what an update could not delete
+		if left, err := os.ReadDir(dir); err == nil && len(left) == 0 {
+			switch gone, err := leaveUserPath(dir, filepath.Join(place.Home, ".local", "bin")); {
+			case err != nil:
+				said += "\nIts folder is still in your PATH, which could not be changed: " + flat(dir)
+			case gone:
+				said += "\nIts folder was empty then, and is taken out of your PATH."
+			}
+		}
+		return said
 	}
 	if err := os.Remove(exe); err != nil {
 		return fmt.Sprintf("The program could not be deleted (%v): %s", errors.Unwrap(err), flat(exe))
