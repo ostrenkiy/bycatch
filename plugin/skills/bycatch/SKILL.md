@@ -40,7 +40,7 @@ The kind decides the home, by `.bycatch.rules.toml`, so choose by what the item 
 - task: work someone should do, with `bycatch sort ID --send --done-when TEXT`.
 - decision: a choice that was made, with its reason. idea: nobody committed to it yet.
 - fact: what the code does not say. In files, `bycatch sort ID --send --to DOC` names it.
-- question: only a person can settle it. It waits in the buffer; put it to them. Only
+- question: one this chat does not wait for. It waits in the buffer; put it to them. Only
   their word takes it out: `bycatch sort ID --answer TEXT --owner NAME`. Its session can
   fix the kind until a turn lists it, 10 minutes at most: `bycatch sort ID --kind KIND`.
 - rule: for every session. procedure: a recurring job. plan: the shape of one change.

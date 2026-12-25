@@ -78,8 +78,10 @@ func TestHomesAreTestedByTheAgentThatReachesThem(t *testing.T) {
 	sortFails(t, x, api.ExitNotFound, "no test of the last day", "homes", "--seen", at, "--read", title, "--site", "Acme")
 
 	// Another agent has connectors of its own, and another name is another home.
-	if out := sortOK(t, asAgent(x, "two"), "homes"); !strings.Contains(out, "not tested yet") {
-		t.Errorf("another agent takes the word of the first:\n%s", out)
+	contains(t, "homes, for another agent", sortOK(t, asAgent(x, "two"), "homes"), "not tested yet by you; works with one: Acme")
+	asAgent(x, "somebody").Env[project.EnvActorKind] = "person"
+	if out := sortOK(t, x, "homes"); !strings.Contains(out, "  works with one: Acme") || strings.Contains(out, "not tested yet") {
+		t.Errorf("a person does not see what their agent tested:\n%s", out)
 	}
 	asAgent(x, "one")
 	x.choose(homes.Example + " and mobile")
@@ -120,7 +122,7 @@ func TestHomesSuggest(t *testing.T) {
 	x.choose("")
 	sortFails(t, x, api.ExitNotFound, "nothing to test", "homes", "--test")
 	asAgent(x, "one")
-	contains(t, "homes", sortOK(t, x, "homes"), "no home yet", "Suggested", "homes --with TOOL", "ask the person in one short message", "All as suggested:  ")
+	contains(t, "homes", sortOK(t, x, "homes"), "no home yet", "Suggested", "homes --with TOOL", "ask the person in one short message", "do not note it", "All as suggested:  ")
 
 	var tried, untried string
 	for _, h := range homes.All() {

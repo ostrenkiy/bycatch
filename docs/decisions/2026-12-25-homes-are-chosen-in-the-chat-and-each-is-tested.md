@@ -18,3 +18,6 @@ building it, not yet confirmed:
   of their own. A home with another name is tested again.
 - **Only homes that a real note has reached are suggested.** Others can be chosen, and the test shows whether they work.
 - **The agent names the tools of its own account,** because Bycatch sees only the connectors that stand in files.
+- **A question this chat waits for is no leftover,** also when it is about something else than homes. In a try the agent
+  noted its own question and sent a second message after the proposal. An offer to do more is still one, because it is lost if nobody
+  answers. So the texts say the difference, and the look back at the end of a turn is not skipped when a reply ends with a question.

@@ -69,6 +69,19 @@ func (p *proofs) find(key proofKey) *proof {
 	return nil
 }
 
+// byAnother finds the newest proof of the same home by another agent.
+func (p *proofs) byAnother(key proofKey) (found *proof) {
+	for i := range p.Proofs {
+		q := &p.Proofs[i]
+		same := q.Key
+		same.Agent = key.Agent
+		if key.Agent != "" && q.Key.Agent != key.Agent && same == key && (found == nil || q.When.After(found.When)) {
+			found = q
+		}
+	}
+	return found
+}
+
 func (p *proofs) drop(key proofKey) {
 	p.Proofs = slices.DeleteFunc(p.Proofs, func(q proof) bool { return q.Key == key })
 }

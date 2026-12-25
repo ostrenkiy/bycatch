@@ -75,14 +75,14 @@ The kind decides the home, by {{if .Computer}}the project's rules or the user's 
 - task: work someone should do, with `{{.Name}} sort ID --send --done-when TEXT`.
 - decision: a choice that was made, with its reason. idea: nobody committed to it yet.
 - fact: what the code does not say. In files, `{{.Name}} sort ID --send --to DOC` names it.
-{{if .Ask}}- question: only a person can settle it. It waits in the buffer; put it to them. Only
+{{if .Ask}}- question: one this chat does not wait for. It waits in the buffer; put it to them. Only
   their word takes it out: `{{.Name}} sort ID --answer TEXT --owner NAME`.
 - `ask_first`: on their word `{{.Name}} sort ID ID --yes --by NAME` files, `--no` drops.
-{{else if eq .Details "entry"}}- question: only a person can settle it. It waits in the buffer; put it to them. Only
+{{else if eq .Details "entry"}}- question: one this chat does not wait for. It waits in the buffer; put it to them. Only
   their word takes it out, "drop it" included: `{{.Name}} sort ID --answer TEXT
   --owner NAME` makes it a leftover again. The session that noted it can correct its kind
   until a turn's end lists it, for ten minutes at most: `{{.Name}} sort ID --kind KIND`.
-{{else}}- question: only a person can settle it. It waits in the buffer; put it to them. Only
+{{else}}- question: one this chat does not wait for. It waits in the buffer; put it to them. Only
   their word takes it out: `{{.Name}} sort ID --answer TEXT --owner NAME`. Its session can
   fix the kind until a turn lists it, 10 minutes at most: `{{.Name}} sort ID --kind KIND`.
 {{end}}- rule: for every session. procedure: a recurring job. plan: the shape of one change.

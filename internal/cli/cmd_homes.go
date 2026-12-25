@@ -123,6 +123,7 @@ type homeSpot struct {
 	Kinds []string `json:"kinds"`
 	Goes  string   `json:"goes,omitempty"` // empty: nobody has chosen yet
 	Proof *proof   `json:"proof,omitempty"`
+	Other *proof   `json:"proof_of_another,omitempty"` // read back by another agent, with its own connectors
 
 	kind rules.Kind
 }
@@ -153,7 +154,9 @@ func (h *homesRun) spots(only []string) (out []homeSpot) {
 		}
 		s := homeSpot{Kinds: []string{k.Name}, Goes: goes, kind: k}
 		if goes != "" {
-			s.Proof = h.known.find(h.key(k))
+			if s.Proof = h.known.find(h.key(k)); s.Proof == nil {
+				s.Other = h.known.byAnother(h.key(k))
+			}
 		}
 		out = append(out, s)
 	}
@@ -251,6 +254,12 @@ func (h *homesRun) text(res homesResult, open bool) string {
 		switch {
 		case s.Goes == "":
 			t.add(strings.Join(s.Kinds, ", "), "no home yet, so they stay in the inbox")
+		case s.Other != nil:
+			said := "works with " + agentName(s.Other.Key.Agent) + ": " + s.Other.said()
+			if h.agent() {
+				said = "not tested yet by you; " + said
+			}
+			t.add(strings.Join(s.Kinds, ", "), s.Goes, said)
 		case s.Proof == nil:
 			t.add(strings.Join(s.Kinds, ", "), s.Goes, "not tested yet")
 		default:
@@ -283,7 +292,8 @@ func (h *homesRun) text(res homesResult, open bool) string {
 			b.WriteString("Then ask the person in one short message: what you found, and for each kind the home you\n" +
 				"suggest and why. They answer in their own words, such as \"yes, but ideas to another tool\".\n" +
 				"Name the place inside a tool as well, as in \"" + homes.Example + "\". Say too that you then try\n" +
-				"each home with one test note and delete it again: some tools delete only with their yes.\n")
+				"each home with one test note and delete it again: some tools delete only with their yes.\n" +
+				"This chat waits for the answer, so it is no leftover: do not note it.\n")
 		}
 		b.WriteString("All as suggested:  " + res.Accept + "\n")
 	}
@@ -485,6 +495,17 @@ func (p *proof) gone() string {
 		return "not deleted: " + flat(p.Left)
 	}
 	return "deleted again"
+}
+
+// agentName is what a person calls an agent.
+func agentName(actor string) string {
+	switch actor {
+	case project.ActorClaudeCode:
+		return "Claude Code"
+	case project.ActorCodex:
+		return "Codex"
+	}
+	return flat(actor)
 }
 
 func (p *proof) said() string {
