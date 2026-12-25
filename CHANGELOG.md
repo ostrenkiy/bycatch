@@ -5,6 +5,8 @@ its notes from here: the section has to be there before the version is tagged.
 
 ## Unreleased
 
+- **The terminal shows you the net.** `bycatch sort` lists what waits for you first, then what was caught, in colour
+  and on one screen. Agents, scripts and `--json` get the same plain text as before. `NO_COLOR=1` turns the colours off.
 - **A note remembers where it came from.** `bycatch sort B-7` shows the branch, the files, and a few lines of the chat
   and the code from the moment it was noted, also when the conversation is long gone. The task or decision it
   becomes says the branch and the files in one line. What looks like a password or a key is left out. With a server of

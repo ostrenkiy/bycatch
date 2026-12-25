@@ -1,0 +1,51 @@
+<!DOCTYPE html><meta charset=utf-8><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;800&family=JetBrains+Mono:wght@500&display=swap"><style>body{margin:0;background:#000}</style><canvas id=c width=1920 height=1080></canvas><script src="net.js"></script><script>
+const W=1920,H=1080,g=c.getContext('2d',{alpha:false}),I=Net.ink,D=78,END=22.5;
+const cl=(x,a=0,b=1)=>Math.max(a,Math.min(b,x)),io=x=>{x=cl(x);return x*x*x*(x*(x*6-15)+10)},out=x=>1-Math.pow(1-cl(x),4),span=(t,a,b,f=.45)=>Math.min(io((t-a)/f),io((b-t)/f));
+const net=new Net(W+400,H+300,D,{offX:-200,offY:1500,swell:1}),back=new Net(W,H,50,{cord:.09,swell:1.5,offY:1400});
+const free=[];const P=(x,y,s,text,seed,t0)=>free.push({x,y,speed:s,text,wob:seed,dx:18,state:'loose',t0,on:0});
+P(1120,-60,205,'a failed payment is never tried again',1,1.1);P(1290,-60,190,'prices are in cents, and why',3,2.5);P(1010,-60,215,'an idea: let people export',5,3.9);P(1330,-60,200,'may the export hold e-mails?',2,5.0);
+// Where each one is caught, when, and where it goes.
+const C=[[1190,250,9.6,'a failed payment is never tried again',14.9,0],[1640,330,10.2,'prices are in cents, and why',14.4,1],[1150,560,10.8,'an idea: let people export',15.4,2],[1540,770,11.4,'may the export hold e-mails?',99,3]].map(([x,y,t,text,go,h],i)=>({x,y,t,text,go,h,i}));
+const homes=[['your tracker',130],['docs/decisions/',250],['docs/ideas/',370]].map(([n,y])=>({n,y,x:1545}));
+let T=0;const DT=1/240;
+function step(){T+=DT;
+  const up=out((T-8.5)/2.6);net.offY=-150+(1-up)*1500;back.offY=(1-out((T-8.9)/2.9))*1500;
+  for(const f of free)if(T>f.t0){f.x+=(18+Math.sin(T*1.7+f.wob)*24)*DT;f.y+=f.speed*DT}
+  for(const q of C){if(!q.o&&T>q.t-.0){q.at=net.mesh(q.x,q.y);q.o=net.drop(q.at,{text:q.text,wob:q.i*1.7},[q.x-230,-80],620)}
+    if(q.o&&T>q.go&&q.o.state==='caught')net.release(q.o,[homes[q.h].x,homes[q.h].y]),q.o.stay=1}
+  if(C[3].o)C[3].o.asks=cl((T-13.6)*2)*(1-io((T-17.7)/.6));
+  if(T>17.9){net.swell=Math.max(0,1-(T-17.9)*2);const q=C[3].o;q.weight=1-io((T-17.9)/1.1);const k=Math.exp(-DT*cl((T-17.9)*5,0,6));for(const a of[net.ux,net.uy,net.vx,net.vy])for(let i=0;i<a.length;i++)a[i]*=k}
+  net.step(DT);back.step(DT)}
+const plate=(x,y,s,a,col=I.deep)=>{if(a<=0)return;g.globalAlpha=a;g.font="500 25px \'JetBrains Mono\'";const w=g.measureText(s).width+40;g.fillStyle=col;g.beginPath();g.roundRect(x,y,w,56,10);g.fill();g.fillStyle=I.foam;g.fillText(s,x+20,y+37);g.globalAlpha=1};
+const say=(lines,a,b,y=470)=>{const k=span(T,a,b);if(k<=0)return;g.globalAlpha=k;g.fillStyle=I.foam;g.font="800 104px \'Schibsted Grotesk\'";g.letterSpacing='-4px';const e=(1-out((T-a)/.8))*36;lines.forEach((l,i)=>g.fillText(l,130,y+i*106-(lines.length-2)*53+e));g.letterSpacing='0px';g.globalAlpha=1};
+const scr=document.createElement('canvas');scr.width=W;scr.height=H;const sg=scr.getContext('2d');
+function paint(){
+  const b=g.createLinearGradient(0,0,0,H);b.addColorStop(0,'#10504f');b.addColorStop(.46,I.sea);b.addColorStop(1,I.deep);g.fillStyle=b;g.fillRect(0,0,W,H);
+  const z=io((T-18.1)/1.6),q=C[3],calm=1-io((T-18)/1);
+  for(const f of free)if(T>f.t0&&f.y<H+80){f.alpha=cl((H-60-f.y)/330);net.body(g,f);plate(f.x+52,f.y-28,f.text,f.alpha*cl((T-f.t0-.35)*3))}
+  sg.clearRect(0,0,W,H);
+  let cx=0,cy=0;if(z>0){const[a,b]=net.middle(q.at);cx=(MX-a)*z;cy=(MY-b)*z}
+  if(T>8.4&&calm>-1){sg.save();
+    back.draw(sg,{color:I.weed,shade:0,cords:.5*calm});sg.translate(cx,cy);
+    net.draw(sg,{cords:calm,shade:z>0?0:1});sg.restore();
+    const m=sg.createLinearGradient(W*.38,0,W*.57,0);m.addColorStop(0,'#000');m.addColorStop(.55,'rgba(0,0,0,.6)');m.addColorStop(1,'transparent');
+    if(z<.5){sg.globalAlpha=1-z*2;sg.globalCompositeOperation='destination-out';sg.fillStyle=m;sg.fillRect(0,0,W,H);sg.globalCompositeOperation='source-over';sg.globalAlpha=1}
+    g.drawImage(scr,0,0)}
+  for(const o of C)if(o.o&&o.o.state==='caught'){const[x,y]=net.middle(o.at),a=Math.min(cl((o.o.age-.15)*4),o.i===3?cl((17.9-T)*3):cl((o.go-.1-T)*5));plate(x-(g.font="500 25px \'JetBrains Mono\'",g.measureText(o.text).width/2+20),y+D*1.15,o.text,a)}
+  homes.forEach((h,i)=>{const a=Math.min(cl((T-14.75-i*.1)*4),cl((18.1-T)*3));plate(h.x+62,h.y-28,h.n,a);const o=C[i].o;if(o)o.alpha=o.state==='home'?a:1});
+  if(T>16.6)plate(...(()=>{const[x,y]=net.middle(q.at);return[x-D-18-(g.font="500 25px \'JetBrains Mono\'",g.measureText('waits for you').width+40),y-28,'waits for you']})(),Math.min(cl((T-16.6)*4),cl((18-T)*3)),I.deep);
+  if(z>0){const u=D/16,cx0=net.middle(q.at)[0]+cx,cy0=net.middle(q.at)[1]+cy,far=32+(1-io((T-18.3)/1.5))*400,k=io((T-18.1)/.7);g.save();g.translate(cx0,cy0);g.scale(u,u);g.globalAlpha=k;
+    g.fillStyle=I.buoy;g.beginPath();g.moveTo(0,-16);g.lineTo(16,0);g.lineTo(0,16);g.lineTo(-16,0);g.closePath();g.fill();
+    g.strokeStyle=I.foam;g.lineCap='butt';g.lineWidth=D*.115/u+(6-D*.115/u)*io((T-18.5)/1.4);
+    // The four cords of the mark, longer at first, cut to the square at the end.
+    g.beginPath();g.rect(-far,-far,2*far,2*far);g.clip();g.beginPath();const L=900;for(const s of[-16,16]){g.moveTo(-L,L+s);g.lineTo(L,-L+s);g.moveTo(-L,-L+s);g.lineTo(L,L+s)}
+    if(far<=32.5){g.stroke()}else g.stroke();g.restore()}
+  const e=out((T-19.5)/1);if(e>0){g.globalAlpha=cl((T-19.5)*3);g.fillStyle=I.foam;g.font="800 262px \'Schibsted Grotesk\'";g.letterSpacing='-11px';g.fillText('bycatch',MX+232-(1-e)*60,MY+72);g.letterSpacing='0px';
+    g.globalAlpha=cl((T-20.2)*2.5);g.font="400 41px \'Schibsted Grotesk\'";g.fillStyle=I.mist;g.textAlign='center';g.fillText('Keeps what your coding agent noticed while it was busy with something else.',W/2,MY+330);g.textAlign='left'}
+  g.globalAlpha=1;
+  say(['Your agent','fixes the login.'],.5,3.1);say(['It notices','other things, too.'],3.3,6.1);say(['The session ends,','and they are gone.'],6.3,9);say(['Bycatch','catches them.'],9.4,13.6);say(['Your agent','sorts them, and','they go home.'],13.9,18);
+}
+let MX=496,MY=470;
+function to(t){while(T<t-1e-6)step();paint()}
+window.ready=Promise.all([document.fonts.load("800 50px \'Schibsted Grotesk\'"),document.fonts.load("400 50px \'Schibsted Grotesk\'"),document.fonts.load("25px \'JetBrains Mono\'")]).then(()=>{g.font="800 262px \'Schibsted Grotesk\'";g.letterSpacing='-11px';const w=g.measureText('bycatch').width;g.letterSpacing='0px';const all=312+76+w;MX=(W-all)/2+156});
+</script>
