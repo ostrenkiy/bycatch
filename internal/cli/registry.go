@@ -28,10 +28,6 @@ type Command struct {
 	// an agent there reads of flags first that are refused. It is held to the same size.
 	LoopHelp string
 
-	// Unlisted keeps the command off the root help, which has room for one screen. Its own
-	// --help is there as for any other.
-	Unlisted bool
-
 	// Flags declares the command's own flags. --json and --help are added by the
 	// framework. Repeatable flags are StringArray, never StringSlice, which would
 	// split a text at its commas.
@@ -44,13 +40,17 @@ type Command struct {
 	// NeverFail makes the process exit 0 whatever happens, with at most one line on
 	// stderr: a harness session must not fail because its backlog is unreachable.
 	NeverFail bool
+
+	// Unlisted leaves the command off the root help, whose screen is full. Its own --help
+	// stays, and something a person does see has to name it.
+	Unlisted bool
 }
 
 // commandOrder is the order of the root help and of DESIGN section 7: setup, the
 // session's own loop, the views, the escape hatches. `sort` stands behind `add`, which
 // notes what it sorts.
 var commandOrder = []string{
-	"init", "prime", "add", "sort", "claim", "show", "note", "update", "done", "reopen", "cancel",
+	"init", "setup", "prime", "add", "sort", "claim", "show", "note", "update", "done", "reopen", "cancel",
 	"ask", "answer", "ready", "groom", "lookback", "health", "digest", "query", "export", "serve", "hook", "version",
 }
 

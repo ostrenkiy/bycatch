@@ -16,6 +16,14 @@ its notes from here: the section has to be there before the version is tagged.
   `.bycatch.rules.toml`, after Bycatch is updated on every computer; `origin = "facts"` leaves the lines out.
 - **This version changes how the inbox is stored.** Copy it before you update, and update a server of your own first:
   the [guide](https://github.com/ostrenkiy/homebrew-tap/blob/main/GETTING-STARTED.md#update) says how. Older versions go on working with a newer server.
+
+**If you use one inbox on a server, each repository needs your yes once on each computer.** Run
+`bycatch setup --here` in it, or let your agent do it after you agreed. Until then a session says so in one line,
+and new notes wait on the computer and go in with your yes. If you use Claude's cloud, name your repositories in the
+new line `trust=` of the [setup script](deploy/claude-cloud-setup.sh), or cloud sessions get no inbox. The
+[guide](docs/shared-inbox.md#say-yes-to-your-repositories) has the steps. The server needs no change, and nothing
+changes for an inbox on one computer.
+
 - **Tasks in Notion are no longer called a poor fit.** `bycatch init` now treats a Notion database with a status like
   a tracker, for tasks and ideas. Name it in words: `bycatch init --tasks "Notion, the Tasks database"`.
 - If your agent records an entry only by its number, such as `BYC-3`, Bycatch asks for the web address. Before, it
