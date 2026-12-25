@@ -85,6 +85,7 @@ func TestLookIsForAPersonAtATerminal(t *testing.T) {
 		}
 	}
 	delete(x.Env, "TERM")
+	x.Env[project.EnvActorKind] = api.KindPerson
 	if got := sortOK(t, x, "sort", "--json"); strings.Contains(got, "\x1b") || !strings.HasPrefix(got, "{") {
 		t.Errorf("--json prints %q", got)
 	}
@@ -133,5 +134,29 @@ func TestLookFitsOnAScreen(t *testing.T) {
 		if more := fmt.Sprintf("and %d more", i-lookMost); i > lookMost && !strings.Contains(got, more) {
 			t.Fatalf("%q is not said:\n%s", more, got)
 		}
+	}
+}
+
+// The classic console of Windows has no ◈, and Windows Terminal has.
+func TestLookInTheOldConsoleOfWindows(t *testing.T) {
+	for _, c := range []struct {
+		goos, name string
+		want       bool
+	}{{"windows", "", true}, {"windows", "WT_SESSION", false}, {"windows", "TERM_PROGRAM", false}, {"windows", "TERM", false}, {"linux", "", false}} {
+		get := func(name string) string {
+			if name == c.name {
+				return "x"
+			}
+			return ""
+		}
+		if got := oldConsole(c.goos, get); got != c.want {
+			t.Errorf("oldConsole(%s, %q) = %v", c.goos, c.name, got)
+		}
+	}
+	k := look{old: true}
+	k.mark(markWaits)
+	k.mark(markCaught)
+	if got := k.b.String(); got != "? ◆ " {
+		t.Errorf("the old console gets %q", got)
 	}
 }

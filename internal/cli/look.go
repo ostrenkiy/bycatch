@@ -3,6 +3,7 @@ package cli
 import (
 	"bytes"
 	"fmt"
+	"runtime"
 	"strings"
 	"time"
 
@@ -51,6 +52,7 @@ type look struct {
 	b      strings.Builder
 	width  int  // columns of the terminal
 	colour bool // false with NO_COLOR: the diamonds stay
+	old    bool // the classic console of Windows, whose font has no ◈
 }
 
 // look returns a look to write into, or nil where the plain text is wanted. who is the
@@ -63,7 +65,14 @@ func (c *Context) look(who api.Meta) *look {
 	if width <= 0 {
 		return nil
 	}
-	return &look{width: max(width, 40), colour: c.Env.Get("NO_COLOR") == ""}
+	return &look{width: max(width, 40), colour: c.Env.Get("NO_COLOR") == "", old: oldConsole(runtime.GOOS, c.Env.Get)}
+}
+
+// oldConsole reports whether this is the classic console of Windows. It draws ◈ as a small
+// box with its own font (tried on Windows 11). Windows Terminal and the terminals of editors
+// name themselves; one that does not gets the sign that every font has.
+func oldConsole(goos string, get func(string) string) bool {
+	return goos == "windows" && get("WT_SESSION") == "" && get("TERM_PROGRAM") == "" && get("TERM") == ""
 }
 
 // screen is the width of the terminal that stdout is, or 0 where it is none that can show
@@ -103,7 +112,13 @@ func (k *look) put(style, text string) {
 	}
 }
 
-func (k *look) mark(m mark) { k.put(m.style, m.sign); k.put("", " ") }
+func (k *look) mark(m mark) {
+	if k.old && m == markWaits {
+		m.sign = "?"
+	}
+	k.put(m.style, m.sign)
+	k.put("", " ")
+}
 
 // fit cuts text to what is left of a line behind a margin.
 func (k *look) fit(text string, margin int) string { return cutPrinted(text, k.width-margin) }
