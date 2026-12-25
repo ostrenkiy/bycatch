@@ -9,6 +9,9 @@ its notes from here: the section has to be there before the version is tagged.
   Claude Code or Codex on this computer, and about how many tokens it takes to read each. Choose one, and your agent
   reads those conversations and shows you at most ten things that were left lying. You keep or drop each one.
   Bycatch sends nothing, and leaves out what looks like a password or key.
+- **Cleaning up is one short message in the chat.** Ask your agent to clean up the backlog: you get how many items there
+  are before and after, and at most seven numbered changes with the reason and what gets lost. Answer in your own
+  words, such as "yes to all but 3" or "show 3". Only what got a yes happens, and "take back 2" undoes a change later.
 - **The terminal shows you the net.** `bycatch sort` lists what waits for you first, then what was caught, in colour
   and on one screen. Agents, scripts and `--json` get the same plain text as before. `NO_COLOR=1` turns the colours off.
 - **A note remembers where it came from.** `bycatch sort B-7` shows the branch, the files, and a few lines of the chat

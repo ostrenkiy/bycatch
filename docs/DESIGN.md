@@ -721,7 +721,7 @@ also accepted before it. Every command takes `--json` and `--help`. List command
 | `ask` | `[T] TEXT [--problem \| --approval] [--general]` |
 | `answer` | `Q TEXT [--for PERSON] [--withdraw]` |
 | `ready` | `[--limit N] [--label L]…` |
-| `groom` | `[--list [--only KINDS]] [--count FILE] [--applied] [--later] [--every PERIOD] [--scheduled] [--prepared FILE] [--limit N] [--check]` |
+| `groom` | `[--list [--only KINDS]] [--ask FILE [--show N]] [--count FILE [--yes N,N]] [--applied] [--later] [--every PERIOD] [--scheduled] [--prepared FILE] [--limit N] [--check]` |
 | `lookback` | `[PROJECT [--part N] [--until TIME]] [--days N] [--all]` |
 | `health` | `[DIR] [--online] [--from FILE] [--store NAME] [--as-of DATE] [--limit N] [--explain]` |
 | `digest` | `[--since DURATION] [--limit N] [--push]` |
@@ -1654,9 +1654,8 @@ long list taught:
   folded into another, or is over. A new owner is not one: items that had only been given a new owner were mostly still open.
 - **The person decides about groups,** seven at most. What a person decided or asked for is no part of a
   group. Nothing changes before a yes.
-- **The proposal and the last message end with the line that the count printed.** Codex left the count out
-  while the steps only told it to count, and asked a question before it had read what answered it. With the
-  line as part of the answer it counted.
+- **The message to the person comes out of the count.** Codex left the count out while the steps only told
+  it to count. Now there is no message without it.
 - **Evidence.** Some items that looked like repeats were none once the code was open. What was not checked
   is said.
 
@@ -1690,6 +1689,24 @@ else gone. Exit 7 when it does not add up.
 - Listing asks a tracker over the network, and happens only on request. `init` lets sessions run `groom`
   without a prompt; it sends nothing of an item out and says that the titles are other people's text.
 
+**The person gets one message** (issue 136). It fits two screens of a phone and is answered in the chat, in
+free words. The agent finds the changes and words the reasons; Bycatch writes the message, so that it stays
+short and its numbers are right.
+
+- The list has a line for each of at most seven changes, `{"change":1,"title","why","lost"}`, and each item
+  that does not stay names its change. A last line has `undo` and `note`. Each text has a limit
+  (`internal/loop/groom_ask.go`), and a test counts the lines of the longest message.
+- `--ask FILE` counts first and then prints the message: how many before and after, the changes with their size,
+  reason and loss, how to take one back, how to answer. Exit 7 and no message while something is missing.
+  `--show 3` lists the items behind a change, `--show all` everything.
+- `--count FILE --yes 1,2,4` turns the answer into the items that may change now; the others count as staying.
+  With `--applied` it finds what was changed without a yes too. A list with changes is not taken without `--yes`.
+- **Taking back.** An item that is put right says in `was` what stood there. After the change Bycatch keeps the
+  list and the answer beside the store, and the guide of a later session names the last one. A change that was
+  taken back is checked with the same command, without its number. Bycatch undoes nothing itself: the agent does,
+  because it alone reaches every home.
+- Of a place that Bycatch cannot read it knows only what the list says. It says so, and asks the agent to look.
+
 **The brief offers it.** What a project keeps grows without anybody noticing. With `offer_after = 20` under
 `[groom]` the brief says in one line that a grooming is worth it, and asks the session to pass that on.
 
@@ -1719,9 +1736,10 @@ in the rules file and prints what to set in the app. Nothing is scheduled before
 - **The proposal is a question in the inbox.** `--prepared FILE` takes it only when the list adds up,
   keeps the list beside the store, and notes the question, which the brief of the next session names. The
   person answers as with any question, and the session that hears the answer applies it.
-- **The text of the proposal is a line of the list,** `{"proposal": "…"}`. `init` lets sessions run `groom`
+- **The text of the proposal is written from the changes in the list,** the same message as in the chat; a line
+  `{"proposal": "…"}` is still taken in their place. `init` lets sessions run `groom`
   without a prompt, and an inbox can be on a server, so a flag that takes any file would carry any file off the
-  machine. A file with one line that is no item and no proposal is refused, and the refusal does not repeat it.
+  machine. A file with one line that is none of those of a list is refused, and the refusal does not repeat it.
 - **Files get no change to review beforehand,** as was planned at first. The person says yes and no to groups,
   and a finished change would have to be taken apart after the first no.
 - A grooming by hand works at any time, and the next period counts from it.
