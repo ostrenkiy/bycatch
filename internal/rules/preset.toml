@@ -11,6 +11,7 @@
 age_limit = "3d"  # an item left unsorted for longer is flagged at the top of the brief
 ask_after = 1     # the Stop hook asks once a session has noted this many new items
 ask_told = true   # and once what it only told you
+show_fitting = true  # a session hears of the one note that fits the file it works on, once
 # An item keeps where it was noticed: the branch, the files and, with "lines", the last words of
 # the chat and a piece of the code, in the inbox alone. "facts": without those. "off": nothing.
 origin = "lines"
@@ -30,10 +31,10 @@ changes = "item"
 [groom]
 offer_after = 20
 # How often a scheduled run prepares one, such as "7d", or "off". It only
-# leaves a proposal in the inbox. `{cmd} groom --every 7d` sets it.
+# leaves a proposal. `{cmd} groom --every 7d` sets it.
 every = "off"
 
-# How many items the night shift works on while nobody watches, 0 to 3. `{cmd} night --help`.
+# For `{cmd} night`, at most 3.
 [night]
 items = 0
 

@@ -430,6 +430,9 @@ func sortShow(c *Context, l *loop.Loop, id int64) error {
 	if err != nil {
 		return err
 	}
+	if cfg, err := c.Config(); err == nil && it.Open() && it.Ref == loopTally(cfg).Read().Proposal {
+		cleanupPrinted(c, it.Why, false) // the message of a clean-up that a scheduled run prepared
+	}
 	similar := l.Similar(c.Context(), it)
 	if c.JSON {
 		return c.PrintJSON(loop.Result{Item: it, Already: !it.Open(), Similar: similar, Link: l.Link(it)})

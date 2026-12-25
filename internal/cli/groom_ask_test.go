@@ -17,7 +17,7 @@ const askedList = `{"place":"docs/tasks.md:1","title":"A","result":"over","why":
 {"place":"docs/tasks.md:4","title":"D","result":"stays"}
 `
 
-const askedChanges = `{"change":1,"title":"Close what is built","why":"The code has it.","lost":"nothing"}
+const askedChanges = `{"change":1,"title":"Close what is built","why":"The code has it.","lost":"nothing","proof":"code"}
 {"change":2,"title":"Say B clearly","why":"Nobody understood it.","lost":"nothing"}
 {"change":3,"title":"Drop the old app","why":"It is switched off.","lost":"the idea of C"}
 {"undo":"Git has the old lines.","note":"Urgent: D."}
@@ -37,7 +37,7 @@ func askedShop(t *testing.T) *testCLI {
 func TestCleanUpInTheChat(t *testing.T) {
 	x := askedShop(t)
 	msg := sortOK(t, x, "groom", "--ask", "g.jsonl")
-	for _, want := range []string{"**Clean-up: 4 before, 2 after**\n", "1. **Close what is built** (1 item): The code has it.\n", "Lost: the idea of C.", "Nothing else should get lost.", `"yes to all but 3"`} {
+	for _, want := range []string{"**Clean-up: 4 before, 2 after**\n", "1. **Close what is built** (1 item): The code has it.\n", "It is switched off. Closes: C.", "Lost: the idea of C.", "Nothing else should get lost.", `"yes to all but 3"`} {
 		if !strings.Contains(msg, want) {
 			t.Errorf("the message lacks %q:\n%s", want, msg)
 		}
@@ -107,6 +107,14 @@ func TestAskReadsUTF16(t *testing.T) {
 	}
 }
 
+// Set-Content of Windows PowerShell 5.1 writes the old code page.
+func TestAskRefusesAnotherEncoding(t *testing.T) {
+	x := askedShop(t)
+	healthWrite(t, x, "old.jsonl", askedList+strings.Replace(askedChanges, "The code has it.", "Gr\xfcner Tee ist da.", 1))
+	sortFails(t, x, api.ExitUsage, "line 5 has letters in another encoding", "groom", "--ask", "old.jsonl")
+	sortFails(t, x, api.ExitUsage, "-Encoding utf8", "groom", "--prepared", "old.jsonl")
+}
+
 func TestAskIsHeldBack(t *testing.T) {
 	x := askedShop(t)
 	for says, text := range map[string]string{
@@ -137,7 +145,9 @@ func TestAskIsHeldBack(t *testing.T) {
 func TestPreparedLeavesTheMessage(t *testing.T) {
 	x := askedShop(t)
 	healthWrite(t, x, "bad.jsonl", askedList+strings.Replace(askedChanges, `"lost":"the idea of C"`, `"lost":""`, 1))
-	sortFails(t, x, api.ExitUsage, "not ready", "groom", "--prepared", "bad.jsonl")
+	if r := x.run("groom", "--prepared", "bad.jsonl"); r.Code != api.ExitFindings || !strings.Contains(r.Stdout, "`lost` is missing") {
+		t.Errorf("a change without its loss: exit %d\n%s", r.Code, r.Stdout)
+	}
 	healthWrite(t, x, "same.jsonl", strings.ReplaceAll(strings.ReplaceAll(askedList, `"over"`, `"stays"`), `"changes"`, `"stays"`))
 	sortFails(t, x, api.ExitUsage, "nothing to ask", "groom", "--prepared", "same.jsonl")
 
@@ -148,5 +158,21 @@ func TestPreparedLeavesTheMessage(t *testing.T) {
 		if !strings.Contains(out, line) {
 			t.Errorf("the question lacks %q:\n%s", line, out)
 		}
+	}
+}
+
+// Windows PowerShell 5.1 made "Gr├╝ner Tee" of "Grüner Tee" with > FILE.
+func TestListKeepsLettersOnWindows(t *testing.T) {
+	line := []byte(`{"place":"docs/tasks.md:1","title":"Grüner Tee 茶 🍵","result":"stays"}`)
+	got := groomListLine(line, "windows")
+	if got != `{"place":"docs/tasks.md:1","title":"Gr\u00fcner Tee \u8336 \ud83c\udf75","result":"stays"}` {
+		t.Errorf("on Windows: %s", got)
+	}
+	var a, b groomList
+	if !a.take(got) || !b.take(string(line)) || a.results[0] != b.results[0] {
+		t.Errorf("it reads as %+v, want %+v", a.results, b.results)
+	}
+	if got := groomListLine(line, "linux"); got != string(line) {
+		t.Errorf("elsewhere: %s", got)
 	}
 }

@@ -1,6 +1,6 @@
 {
   "name": "bycatch",
-  "version": "6cd8adb38c06",
+  "version": "e8dd3753bdb3",
   "description": "Keeps what agent sessions leave behind from piling up: the brief at session start, one question at the end of a turn to sort what the session noted, and the skill for the bycatch command. Needs bycatch installed on the computer",
   "author": {
     "name": "the Bycatch authors"
