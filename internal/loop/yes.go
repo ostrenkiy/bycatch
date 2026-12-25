@@ -171,6 +171,9 @@ func (l *Loop) Approve(ctx context.Context, id int64, by string) (Result, error)
 	if !it.Open() {
 		return gone(it, buffer.Sent)
 	}
+	if err := readable(it); err != nil {
+		return Result{}, err
+	}
 	if by, err = l.said(it, by); err != nil {
 		return Result{}, err
 	}

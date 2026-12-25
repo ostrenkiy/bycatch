@@ -5,6 +5,7 @@ package buffertest
 
 import (
 	"context"
+	"crypto/rand"
 	"errors"
 	"fmt"
 	"slices"
@@ -159,7 +160,7 @@ func Run(t *testing.T, place func(t *testing.T) func() buffer.Buffer) {
 		}
 		// A second update leaves what the first one set.
 		got, err = b.Update(ctx, it.ID, buffer.Change{Answer: str("yes, go ahead")})
-		want.Answer = "yes, go ahead"
+		want.Answer, want.AnsweredAt = "yes, go ahead", got.AnsweredAt // the buffer's own clock (runOrigin)
 		if err != nil || got != want {
 			t.Errorf("after the second update: %+v, %v\nwant %+v", got, err, want)
 		}
@@ -284,6 +285,7 @@ func Run(t *testing.T, place func(t *testing.T) func() buffer.Buffer) {
 	})
 
 	runKept(t, fresh, add)
+	runOrigin(t, fresh)
 	runRepeats(t, place)
 	runReserved(t, place, add)
 
@@ -522,12 +524,15 @@ func (m *Memory) Add(_ context.Context, n buffer.Note) (buffer.Item, error) {
 		return m.items[id-1], nil
 	}
 	id := int64(len(m.items) + 1)
-	if n.Key != "" {
-		m.keys[n.Key] = id
+	if n.Key == "" {
+		n.Key = rand.Text()
 	}
+	m.keys[n.Key] = id
+	n.Origin.At = second(n.Origin.At)
 	it := buffer.Item{
 		ID: id, Ref: buffer.Ref(id), Title: n.Title, Why: n.Why, Kind: n.Kind, Waits: n.Waits,
 		DoneWhen: n.DoneWhen, Actor: n.Actor, Session: n.Session, NotedAt: second(n.At), By: n.By,
+		Origin: n.Origin, Key: n.Key, Former: n.Former, Sealed: n.Sealed,
 	}
 	m.items = append(m.items, it)
 	return it, nil
@@ -540,6 +545,29 @@ func (m *Memory) List(context.Context) ([]buffer.Item, error) {
 	var out []buffer.Item
 	for _, it := range m.items {
 		if it.Open() {
+			out = append(out, it)
+		}
+	}
+	return out, nil
+}
+
+// Find implements buffer.Buffer.
+func (m *Memory) Find(_ context.Context, f buffer.Filter) ([]buffer.Item, error) {
+	if f.Branch == "" && f.Since.IsZero() {
+		return nil, buffer.ErrFilter
+	}
+	if f.Limit < 1 || f.Limit > buffer.FindMost {
+		f.Limit = buffer.FindMost
+	}
+	since := second(f.Since)
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var out []buffer.Item
+	for _, it := range m.items {
+		if len(out) == f.Limit {
+			break
+		}
+		if it.ID > f.After && (f.Branch == "" || it.Origin.Branch == f.Branch) && (!it.NotedAt.Before(since) || !it.SortedAt.Before(since)) {
 			out = append(out, it)
 		}
 	}
@@ -589,7 +617,7 @@ func (m *Memory) Update(_ context.Context, id int64, ch buffer.Change) (buffer.I
 	}
 	set(&it.Approved, ch.Approved)
 	if ch.Says() {
-		it.AnswerBy = ch.AnswerBy
+		it.AnswerBy, it.AnsweredAt = ch.AnswerBy, second(time.Now())
 	}
 	if ch.Waits != nil {
 		it.Prepared = false
@@ -637,7 +665,9 @@ func (m *Memory) Sort(_ context.Context, id int64, s buffer.Sorting) (buffer.Ite
 		Actor: it.Actor, Session: it.Session, NotedAt: it.NotedAt, AskedAt: it.AskedAt, FailedAt: it.FailedAt,
 		Outcome: s.Outcome, Pointer: s.Pointer, SortedAt: second(s.At), KeptUntil: second(s.Keep),
 		By: it.By, AnswerBy: it.AnswerBy, Prepared: it.Prepared, Approved: it.Approved, PartOf: it.PartOf,
+		AnsweredAt: it.AnsweredAt, Origin: it.Origin, Key: it.Key, Former: it.Former,
 	}
+	it.Origin.Lines = ""
 	return *it, nil
 }
 
