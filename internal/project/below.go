@@ -66,7 +66,7 @@ func MayUseBelow(cfg *Config) (bool, error) {
 		err := cfg.Allowed()
 		return err == nil, err
 	}
-	if trusted(cfg.DataDir, cfg.Dir) {
+	if trusted(cfg.DataDir, cfg.Dir, cfg.Project) {
 		return true, nil
 	}
 	root, err := RepoRoot(cfg.Root)

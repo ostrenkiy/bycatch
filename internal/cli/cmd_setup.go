@@ -59,7 +59,7 @@ At a terminal it asks where tasks go; run it again to change that.
   --here            the repository you are in: let it use its inbox, or give it
                     homes of its own; --apart: a second copy gets its own inbox
   --trust ADDRESS   for a new machine in a cloud: what is cloned from there may
-                    use its inbox. HOST/ann/site, or HOST/ann/* for one owner
+                    use its inbox. HOST/ann/site=PROJECT, or HOST/ann/* for all
   --remove          take it out, the program too if the installer put it there
                     (--keep-program leaves it). Your notes stay
 `
