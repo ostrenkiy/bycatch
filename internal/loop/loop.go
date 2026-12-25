@@ -686,7 +686,7 @@ func (l *Loop) Placed(ctx context.Context, id int64, where string, a SendArgs) (
 	if parts := home.Missing(l.item(it, k, a.Date)); len(parts) > 0 {
 		return Result{}, missing(it, parts, "--placed PATH")
 	}
-	if err := l.placedFile(where); err != nil {
+	if err := l.placedFile(it, where); err != nil {
 		return Result{}, err
 	}
 	sorted, err := l.Buffer.Sort(ctx, id, buffer.Sorting{Outcome: buffer.Placed, Pointer: where, At: l.Now, Keep: l.keepUntil(), Trace: l.tracePlaced(where), Holder: l.ownHold()})
@@ -721,18 +721,35 @@ func gonePlaced(it buffer.Item, where string) (Result, error) {
 }
 
 // placedFile checks a pointer that names a file of the repository: the file has to be
-// there. Whatever is no relative path (an address, a path elsewhere) is taken at its word.
-func (l *Loop) placedFile(where string) error {
+// there. Whatever is no relative path (an address, a path elsewhere) is taken at its word, but
+// for the short number of an entry, which says nothing without the tool it belongs to.
+func (l *Loop) placedFile(it buffer.Item, where string) error {
+	if strings.HasPrefix(where, "#") && shortNumber.MatchString(where) {
+		return notAnAddress(it, where)
+	}
 	file, ok := l.repositoryFile(where)
 	if !ok {
 		return nil
 	}
 	_, err := os.Stat(filepath.Join(l.Rules.Root, filepath.FromSlash(file)))
 	if errors.Is(err, fs.ErrNotExist) {
+		if shortNumber.MatchString(where) {
+			return notAnAddress(it, where)
+		}
 		return api.Errorf(api.CodeNotFound, "there is no file %s in the repository, so the item cannot have gone there", file).
 			Hint("put the item in its place first, then record the path of that file, relative to the repository root")
 	}
 	return nil
+}
+
+// shortNumber is how trackers call an entry among themselves: BYC-3, #12, 12, owner/name#12.
+var shortNumber = regexp.MustCompile(`^(?:[A-Za-z][A-Za-z0-9_]*-|(?:[\w.-]+/[\w.-]+)?#)?\d+$`)
+
+// notAnAddress is the error for such a number. Some tools answer with nothing else when an entry
+// is made, but nobody can open it, and a change could not name the entry in the tool's own form.
+func notAnAddress(it buffer.Item, where string) error {
+	return api.Errorf(api.CodeUsage, "%s is the number of an entry and not its address, so %s stays in the buffer", where, it.Ref).
+		Hint("give the web address of the entry, https://..., which the tool shows when you read %s there; for a file, give its path in the repository", where)
 }
 
 // lineOf is the line in a pointer such as docs/ideas.md:12.

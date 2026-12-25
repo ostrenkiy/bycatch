@@ -55,6 +55,8 @@ var importsCore = []string{
 	// The list of homes with its adapters. One that works through a program is handed the
 	// means to run it, and has none of its own.
 	"internal/homes", "internal/home/github",
+	// The look back reads the records of sessions on this computer, and what it reads is private.
+	"internal/record", "internal/secret", "internal/lookback",
 }
 
 // importsDriver is the SQLite driver. DESIGN section 1: "Third-party modules:

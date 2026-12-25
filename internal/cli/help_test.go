@@ -16,7 +16,7 @@ import (
 // designCommands is the command list of DESIGN section 7.
 var designCommands = []string{
 	"init", "prime", "add", "sort", "claim", "show", "note", "update", "done", "reopen", "cancel",
-	"ask", "answer", "ready", "groom", "health", "digest", "query", "export", "serve", "hook", "version",
+	"ask", "answer", "ready", "groom", "lookback", "health", "digest", "query", "export", "serve", "hook", "version",
 }
 
 // fitsOneScreen is the help-size rule: 24 lines of 80 columns.
@@ -76,7 +76,10 @@ func TestRootHelp(t *testing.T) {
 				found = true
 			}
 		}
-		if !found {
+		if found == cmd.Unlisted {
+			t.Errorf("the root help lists %q: %v, and it is registered as unlisted: %v", cmd.Name, found, cmd.Unlisted)
+		}
+		if !found && !cmd.Unlisted {
 			t.Errorf("the root help has no line for %q with its summary %q", cmd.Name, summary)
 		}
 	}

@@ -65,7 +65,7 @@ func TestSetupTextsHoldForTheReadCommands(t *testing.T) {
 	t.Run("the top-level help lists the commands", func(t *testing.T) {
 		r := newTestCLI(t).run("--help")
 		for _, name := range designCommands {
-			if !strings.Contains(r.Stdout, "\n  "+name+" ") {
+			if !strings.Contains(r.Stdout, "\n  "+name+" ") && !registry[name].Unlisted {
 				t.Errorf("the top-level help does not list %q:\n%s", name, r.Stdout)
 			}
 		}

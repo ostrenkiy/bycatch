@@ -28,6 +28,10 @@ type Command struct {
 	// an agent there reads of flags first that are refused. It is held to the same size.
 	LoopHelp string
 
+	// Unlisted keeps the command off the root help, which has room for one screen. Its own
+	// --help is there as for any other.
+	Unlisted bool
+
 	// Flags declares the command's own flags. --json and --help are added by the
 	// framework. Repeatable flags are StringArray, never StringSlice, which would
 	// split a text at its commas.
@@ -47,7 +51,7 @@ type Command struct {
 // notes what it sorts.
 var commandOrder = []string{
 	"init", "prime", "add", "sort", "claim", "show", "note", "update", "done", "reopen", "cancel",
-	"ask", "answer", "ready", "groom", "health", "digest", "query", "export", "serve", "hook", "version",
+	"ask", "answer", "ready", "groom", "lookback", "health", "digest", "query", "export", "serve", "hook", "version",
 }
 
 var registry = map[string]*Command{}

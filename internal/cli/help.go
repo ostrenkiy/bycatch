@@ -95,18 +95,24 @@ func helpHere(c *Context) string {
 	return helpText(c.Cmd.LoopHelp)
 }
 
-// rootHelp lists every command with its one-line summary, on one screen. The screen is
-// full: two lines of its own and one for each of the 22 commands. The usage line
-// therefore says in its second half what a closing line said before `sort` came.
+// rootHelp lists every command with its one-line summary, on one screen, apart from those
+// that are Unlisted. The screen is full: two lines of its own and one for each of 22
+// commands. The usage line therefore says in its second half what a closing line said
+// before `sort` came.
 func rootHelp() string {
 	var b strings.Builder
 	b.WriteString(brand.Title + ": " + brand.Tagline + "\n")
 	b.WriteString("usage: " + brand.Cmd("<command>", "[arguments]", "[flags]") + "  each takes --help and --json\n")
 	width := 0
 	for _, cmd := range commands() {
-		width = max(width, utf8.RuneCountInString(cmd.Name))
+		if !cmd.Unlisted {
+			width = max(width, utf8.RuneCountInString(cmd.Name))
+		}
 	}
 	for _, cmd := range commands() {
+		if cmd.Unlisted {
+			continue
+		}
 		b.WriteString("  " + padRight(cmd.Name, width) + "  " + expand(cmd.Summary) + "\n")
 	}
 	return b.String()

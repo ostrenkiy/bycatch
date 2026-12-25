@@ -28,6 +28,7 @@ type Home struct {
 	// How it is recognised: Words in the words of a person who names it, Connectors in the
 	// name of a connector of the project, Hosts and HostWord in an address.
 	Words      []string
+	With       []string // for a part of a tool: words of which one has to be there as well
 	Connectors []string
 	Hosts      []string
 	HostWord   string // a word in the name of a host that a company runs itself
@@ -70,6 +71,8 @@ var list = []Home{
 	tool("Shortcut", Tracker, "a story", "shortcut", "shortcut.com"),
 	tool("YouTrack", Tracker, "an issue", "youtrack", "youtrack.cloud"),
 	tool("Azure DevOps", Tracker, "a work item", "azure-devops", "dev.azure.com"),
+	{Name: "Notion database", Offer: Database, Item: "an entry with a status", Words: []string{"notion"}, With: []string{"database", "databases", "db", "board"},
+		Connectors: []string{"notion"}, Hosts: []string{"notion.com", "notion.so"}},
 	tool("Notion", Wiki, "a page", "notion", "notion.com", "notion.so"),
 	{Name: "Confluence", Offer: Wiki, Item: "a page", Words: []string{"confluence"}, Connectors: []string{"confluence", "atlassian"}, Hosts: []string{"atlassian.net", "atlassian.com"}},
 }
@@ -111,11 +114,12 @@ func ByKey(key string) (Home, bool) {
 	return Home{}, false
 }
 
-// Named returns the first home that a text in words names, whatever else it says.
+// Named returns the first home that a text in words names, whatever else it says. A part of a
+// tool stands before the tool in the list.
 func Named(text string) (Home, bool) {
 	words := words(text)
 	for _, h := range list {
-		if has(words, h.Words) {
+		if has(words, h.Words) && (h.With == nil || has(words, h.With)) {
 			return h, true
 		}
 	}
