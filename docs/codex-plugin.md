@@ -8,7 +8,7 @@ templates in `internal/setup/templates/`, then run `make plugin`. How a person i
 | File | What it does |
 | --- | --- |
 | `.codex-plugin/plugin.json` | Name, version (a hash of the texts) and description. |
-| `hooks/hooks.json` | Three hooks: start of a session, end of a turn, end of a session. |
+| `hooks/hooks.json` | Four hooks: start of a session, a changed file (`PostToolUse` of `apply_patch`), end of a turn, end of a session. |
 | `hooks/run.sh`, `hooks/run.ps1` | Look for the program on the PATH and where the installers put it, then hand over. |
 | `hooks/no-program.txt` | What the start of a session says, once a day, where there is no program. |
 | `skills/bycatch/` | The same text as everywhere else. |

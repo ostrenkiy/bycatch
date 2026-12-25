@@ -6,8 +6,9 @@
 v=v0.5.1
 sum=5fef5b76522339be415bf38ddd0c70fdd17f8f10b303084c86decc1bc1c29a68
 
-# Your repositories that may use the inbox, separated by blanks: github.com/you/site, or github.com/you/*
-# for all of yours. What is cloned from anywhere else gets nothing from it.
+# Your repositories that may use the inbox, separated by blanks, each with its project, as .bycatch.toml
+# names it: github.com/you/site=site-300e. What is cloned from anywhere else gets nothing from it.
+# (=PROJECT needs a version after v0.5.1. Without it a repository may use any project that the key opens.)
 trust=""
 
 # Joined with &&, so that nothing is installed that is not the download the checksum is for.

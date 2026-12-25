@@ -27,7 +27,7 @@ import (
 func init() {
 	register(&Command{
 		Name:    "hook",
-		Summary: "harness hooks: session-start, stop, session-end (JSON on stdin)",
+		Summary: "harness hooks: session-start, file, stop, session-end (JSON input)",
 		Help:    hookHelp,
 		Flags: func(f *pflag.FlagSet) {
 			f.String("harness", "", "")
@@ -38,27 +38,26 @@ func init() {
 	})
 }
 
-const hookHelp = `usage: {cmd} hook session-start | stop | session-end --harness NAME [--below]
+const hookHelp = `usage: {cmd} hook session-start | file | stop | session-end
+         --harness NAME [--below]
 
-The entry point for harness hooks; {cmd} init installs them. The hook's JSON
-is read from stdin: session_id, cwd, and source, stop_hook_active or reason.
-The project is the one cwd belongs to and the session is session_id, whatever
-the environment of the hook process says.
+The entry point for harness hooks; {cmd} init installs them. Their JSON is
+on stdin. The project is the one its cwd belongs to, the session its session_id.
 
-  session-start    renews the session's claims; when source is resume, takes
-                   back the tasks its own session end gave up; prints the
-                   block {cmd} prime prints, kept under 2,000 characters
+  session-start    renews the session's claims; prints the block {cmd} prime
+                   prints, kept under 2,000 characters
+  file             after a tool read or changed a file: gives a session the one
+                   note that fits it, once, where the rules say show_fitting
   stop             where there is a {rules}: asks the session
                    once, as {"decision":"block",...}, to sort what it noted
-  session-end      gives back every claim of the session; a task without a
-                   handoff note gets one that says so; prints nothing
+  session-end      gives back every claim of the session; prints nothing
   --harness NAME   who runs the hook, and acts in it: claude-code or codex
   --below          where cwd is above its repositories, use those directly in it
 
 A hook never fails its session: the exit code is always 0. Without a project
-file it prints nothing. When the backlog cannot be reached, or the repository
-is not attached to it, session-start prints one line saying so. With --json
-it prints the operation's result, or {"error":{...}}, and still exits 0.
+file it prints nothing. When the backlog cannot be reached, session-start says
+so in one line. With --json it prints the result, or {"error":{...}}.
+
 example: echo '{"session_id":"abc","cwd":"/repo","source":"startup"}' |
            {cmd} hook session-start --harness codex
 `
@@ -66,6 +65,7 @@ example: echo '{"session_id":"abc","cwd":"/repo","source":"startup"}' |
 // The hooks, as the command line names them.
 const (
 	hookStart = "session-start"
+	hookFile  = "file"
 	hookStop  = "stop"
 	hookEnd   = "session-end"
 )
@@ -96,6 +96,9 @@ var hookBudget = func(event, harness string) time.Duration {
 	switch {
 	case event == hookStart:
 		return 8 * time.Second
+	case event == hookFile:
+		// It runs after every look at a file.
+		return 2 * time.Second
 	case event == hookStop:
 		// It runs at the end of every turn, and a session waits for it.
 		return 4 * time.Second
@@ -126,6 +129,27 @@ type hookInput struct {
 	// both on a stop. Codex may leave either out.
 	LastMessage string `json:"last_assistant_message"`
 	Transcript  string `json:"transcript_path"`
+
+	// What a tool did, after it was used. AgentID is set in a helper that the session started.
+	Tool      string    `json:"tool_name"`
+	ToolInput hookTools `json:"tool_input"`
+	AgentID   string    `json:"agent_id"`
+}
+
+// hookTools is what the tools that read and change files are given. Every tool has a form of its
+// own, so one that does not fit is as good as empty.
+type hookTools struct{ File, Notebook, Command string }
+
+func (t *hookTools) UnmarshalJSON(data []byte) error {
+	var in struct {
+		File     string `json:"file_path"`
+		Notebook string `json:"notebook_path"`
+		Command  string `json:"command"`
+	}
+	if json.Unmarshal(data, &in) == nil {
+		*t = hookTools(in)
+	}
+	return nil
 }
 
 func runHook(c *Context) error {
@@ -133,7 +157,7 @@ func runHook(c *Context) error {
 	// by a signal for it: with SIGPIPE ignored, the write fails and nothing else does.
 	signal.Ignore(syscall.SIGPIPE)
 
-	event := c.Args().Word("event", hookStart, hookStop, hookEnd)
+	event := c.Args().Word("event", hookStart, hookFile, hookStop, hookEnd)
 	harness := c.Str("harness")
 	if err := c.Err(); err != nil {
 		return err
@@ -155,6 +179,12 @@ func runHook(c *Context) error {
 	defer cancel()
 
 	in, err := hookReadInput(ctx, c.Stdin, budget)
+	if event == hookFile {
+		if err == nil {
+			hookFileRun(ctx, c, harness, in)
+		}
+		return nil // whatever went wrong would be said after every file
+	}
 	if err != nil {
 		return err
 	}
@@ -373,6 +403,8 @@ type hookStopResult struct {
 	Reason string   `json:"reason,omitempty"` // what the session is told
 	Ask    loop.Ask `json:"ask"`
 	Told   bool     `json:"told,omitempty"` // asked what it told the person and did not note
+	// Cleanup says that it is asked to send the message of a clean-up, which its reply lacks.
+	Cleanup bool `json:"cleanup,omitempty"`
 }
 
 // hookStopRun is the stop hook: the end of a turn. below is the project when it lies below
@@ -403,7 +435,9 @@ func hookStopRun(ctx context.Context, c *Context, cfg, below *project.Config, ha
 // once. Once in a session it also asks what the session told the person and did not note
 // (hook_told.go), and again after some hours. It asks about no item twice, and never when the session is already going on at
 // a stop hook's word. A question or a prepared item that the reply names already is not asked about:
-// the person has it. A session that noted something for the person is not asked what it only told. below names a project that lies below the session's directory, which is not
+// the person has it. A turn that put a clean-up to the person ends without a question, and one that lost it is asked for it (hook_cleanup.go).
+// A session that noted something for the person is not asked what it only told. below names a
+// project that lies below the session's directory, which is not
 // asked what was told: a session above several would get that question once for each.
 func hookAsk(ctx context.Context, c *Context, cfg *project.Config, harness string, in hookInput, below string) (hookStopResult, error) {
 	var res hookStopResult
@@ -411,6 +445,12 @@ func hookAsk(ctx context.Context, c *Context, cfg *project.Config, harness strin
 	// An agent that goes on because it was asked can put notes to the person on the way. They are
 	// taken as asked then, so that the next end of a turn does not bring them up again.
 	put := strings.Contains(in.LastMessage, waitMark)
+	if in.StopHookActive {
+		// A message that was asked for a second time is not asked for a third time.
+		if session, err := hookSession(in.SessionID); err == nil {
+			cleanupEnd(c, cfg, session, in)
+		}
+	}
 	if in.StopHookActive && !put || cfg.Server == "" && cfg.DataDir == "" {
 		return res, nil
 	}
@@ -426,6 +466,7 @@ func hookAsk(ctx context.Context, c *Context, cfg *project.Config, harness strin
 	if err != nil {
 		return res, err
 	}
+	shown, lost := cleanupEnd(c, cfg, session, in)
 	own := *cfg
 	own.Meta = api.Meta{Actor: harness, Kind: api.KindAgent, Session: session}
 	l, err := c.LoopAt(&own)
@@ -437,6 +478,17 @@ func hookAsk(ctx context.Context, c *Context, cfg *project.Config, harness strin
 	if err != nil || l == nil {
 		return res, err
 	}
+	if shown || lost {
+		// Everything the session found is in that message. What it noted besides is asked about at the
+		// end of the next turn.
+		if below == "" {
+			hookToldSettled(c, cfg, l.Rules, session, in)
+		}
+		if lost {
+			res.Asked, res.Cleanup, res.Reason = true, true, cleanupLost(below)
+		}
+		return res, nil
+	}
 	if !empty {
 		found, err := l.Stop(ctx)
 		if err != nil {
@@ -447,6 +499,7 @@ func hookAsk(ctx context.Context, c *Context, cfg *project.Config, harness strin
 		if below == "" && len(found.Waiting)+len(found.Proposed) > 0 {
 			hookToldSettled(c, cfg, l.Rules, session, in)
 		}
+		found.Waiting = notProposal(found.Waiting, loopTally(cfg).Read().Proposal)
 		if in.StopHookActive {
 			return res, nil
 		}

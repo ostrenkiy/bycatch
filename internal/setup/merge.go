@@ -27,11 +27,14 @@ import (
 
 // Hook timeouts, in seconds. A session waits for its start hook, so that one is short,
 // and for the stop hook of the loop, which runs at the end of every turn.
+// The hook on a file runs after every one that a session reads or changes, and gives up after 2 s
+// by itself.
 // The end hooks get what each harness allows: Claude Code gives all end hooks 1.5 s
 // between them unless a settings file asks for more; Codex accepts at most 3 s.
 const (
 	startTimeout = 10
 	stopTimeout  = 10
+	fileTimeout  = 5
 )
 
 func (h Harness) endTimeout() int {
@@ -44,6 +47,7 @@ func (h Harness) endTimeout() int {
 // hookEntry is one hook handler.
 type hookEntry struct {
 	event   string
+	matcher string // which tools the event is about; empty for an event that is about none
 	command string
 	timeout int
 
@@ -59,8 +63,8 @@ type hookEntry struct {
 	args []string
 }
 
-// group is the entry as the harnesses store it: a matcher group with one handler and no
-// matcher, so it runs for every way a session can start or end.
+// group is the entry as the harnesses store it: a matcher group with one handler. Without a
+// matcher it runs for every way a session can start or end.
 func (h hookEntry) group() jsonFields {
 	handler := jsonFields{{"type", "command"}, {"command", h.command}}
 	if h.windows != "" {
@@ -74,7 +78,11 @@ func (h hookEntry) group() jsonFields {
 		handler = append(handler, jsonField{"args", list})
 	}
 	handler = append(handler, jsonField{"timeout", h.timeout})
-	return jsonFields{{"hooks", []any{handler}}}
+	group := jsonFields{{"hooks", []any{handler}}}
+	if h.matcher != "" {
+		group = append(jsonFields{{"matcher", h.matcher}}, group...)
+	}
+	return group
 }
 
 // listEntry is one string in a list of strings, such as a permission rule.
@@ -110,22 +118,37 @@ func harnessHooks(h Harness) []hookEntry {
 	}
 }
 
+// fileTools are the tools after which a session can hear of the note that fits a file. Codex reads
+// files and runs tests with one and the same tool, and starts PowerShell for each hook on Windows, so
+// there the hook waits for a patch.
+func (h Harness) fileTools() string {
+	if h == Codex {
+		return "apply_patch"
+	}
+	return "Read|Edit|Write|NotebookEdit|Bash"
+}
+
 // loopHooks is harnessHooks for a repository on the loop: the same two, and between
-// them the stop hook. For Codex each also has its line for Windows. An entry that an
+// them the hook on a file and the stop hook. For Codex each also has its line for Windows. An entry that an
 // earlier run wrote is found by its command and stays as it is: Codex ties its trust in a
 // hook to the whole of it.
 func loopHooks(h Harness) []hookEntry {
 	hooks := harnessHooks(h)
-	hooks = []hookEntry{hooks[0], {event: eventStop, command: hookCommand(hookStop, h), timeout: stopTimeout}, hooks[1]}
+	hooks = []hookEntry{
+		hooks[0],
+		{event: eventFile, matcher: h.fileTools(), command: hookCommand(hookFile, h), timeout: fileTimeout},
+		{event: eventStop, command: hookCommand(hookStop, h), timeout: stopTimeout},
+		hooks[1],
+	}
 	if h == Codex {
-		for i, sub := range []string{hookStart, hookStop, hookEnd} {
+		for i, sub := range []string{hookStart, hookFile, hookStop, hookEnd} {
 			hooks[i].windows = windowsHookCommand(sub, h)
 		}
 	}
 	return hooks
 }
 
-// pluginHooks are the hooks of the Claude Code plugin: the three events of the loop,
+// pluginHooks are the hooks of the Claude Code plugin: the four events of the loop,
 // each started as the program itself with its arguments, so that no shell is needed and
 // nothing depends on which shell a machine has. program is the command name, or the path
 // of the program that the plugin brings.
@@ -133,8 +156,11 @@ func pluginHooks(program string) []hookEntry {
 	direct := func(event, sub string, timeout int) hookEntry {
 		return hookEntry{event: event, command: program, args: []string{"hook", sub, "--harness", Claude.hookName()}, timeout: timeout}
 	}
+	file := direct(eventFile, hookFile, fileTimeout)
+	file.matcher = Claude.fileTools()
 	return []hookEntry{
 		direct(eventStart, hookStart, startTimeout),
+		file,
 		direct(eventStop, hookStop, stopTimeout),
 		direct(eventEnd, hookEnd, Claude.endTimeout()),
 	}
@@ -251,8 +277,8 @@ func claudeEntries(allow bool, project string) entries {
 	return e
 }
 
-// onLoop is the entries of a repository on the loop: the same, with the stop hook among
-// the hooks.
+// onLoop is the entries of a repository on the loop: the same, with its own two hooks
+// among them.
 func (e entries) onLoop(h Harness) entries {
 	e.hooks = loopHooks(h)
 	return e
@@ -271,7 +297,7 @@ func codexEntries() entries { return entries{hooks: harnessHooks(Codex)} }
 func everything() known {
 	var commands, stores []string
 	for _, h := range allHarnesses {
-		// The hooks of the loop are the others and one more, so this is all of them.
+		// The hooks of the loop are the others and two more, so this is all of them.
 		for _, hook := range loopHooks(h) {
 			commands = append(commands, hook.command, formerly(hook.command))
 		}
@@ -984,13 +1010,13 @@ func claudeEnv(settings []byte) []string {
 
 // codexConfig is what init needs to know about a project's .codex/config.toml.
 type codexConfig struct {
-	inline  bool     // it defines hooks of its own
-	hasOurs bool     // the two hooks that every repository gets are among them
-	hasStop bool     // and so is the stop hook of the loop
-	anyOurs bool     // at least one of our hooks, for any harness, is among them
-	plugin  bool     // our plugin for Codex is installed and on
-	env     []string // the variables it sets for the commands of a session that steer ours, sorted
-	err     error    // it could not be read as TOML
+	inline  bool            // it defines hooks of its own
+	hasOurs bool            // the two hooks that every repository gets are among them
+	anyOurs bool            // at least one of our hooks, for any harness, is among them
+	has     map[string]bool // the commands of its hooks
+	plugin  bool            // our plugin for Codex is installed and on
+	env     []string        // the variables it sets for the commands of a session that steer ours, sorted
+	err     error           // it could not be read as TOML
 }
 
 // readCodexConfig looks for hooks written in the config file itself. Codex loads those as
@@ -1029,7 +1055,7 @@ func readCodexConfig(data []byte) codexConfig {
 	for _, h := range harnessHooks(Codex) {
 		cfg.hasOurs = cfg.hasOurs && commands[h.command]
 	}
-	cfg.hasStop = commands[hookCommand(hookStop, Codex)]
+	cfg.has = commands
 	for _, command := range everything().commands {
 		cfg.anyOurs = cfg.anyOurs || commands[command]
 	}

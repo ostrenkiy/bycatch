@@ -59,7 +59,7 @@ func TestCodexPluginFiles(t *testing.T) {
 		t.Errorf("the marketplace: %v", market)
 	}
 	hooks := decode(t, files[CodexPluginDir+"/hooks/hooks.json"])
-	for event, sub := range map[string]string{"SessionStart": "session-start", "Stop": "stop", "SessionEnd": "session-end"} {
+	for event, sub := range map[string]string{"SessionStart": "session-start", "PostToolUse": "file", "Stop": "stop", "SessionEnd": "session-end"} {
 		for _, key := range []string{"command", "commandWindows"} {
 			line, _ := dig(t, hooks, "hooks", event, 0, "hooks", 0, key).(string)
 			if !strings.Contains(line, " "+sub) || !strings.Contains(line, "PLUGIN_ROOT") {
@@ -128,8 +128,10 @@ func TestCodexPluginHooksRun(t *testing.T) {
 			t.Skip("this computer has the program")
 		}
 	}
-	if out := run("Stop"); out != "" {
-		t.Errorf("the end of a turn without the program: %q", out)
+	for _, event := range []string{"PostToolUse", "Stop"} {
+		if out := run(event); out != "" {
+			t.Errorf("%s without the program: %q", event, out)
+		}
 	}
 	if out := run("SessionStart"); !strings.Contains(out, "not on this computer yet") || !strings.Contains(out, brand.Name+":setup") {
 		t.Errorf("the start without the program: %q", out)

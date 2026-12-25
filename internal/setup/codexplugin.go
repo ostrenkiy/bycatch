@@ -4,7 +4,7 @@ import (
 	"github.com/ostrenkiy/bycatch/internal/brand"
 )
 
-// The Codex plugin: the two skills and the three hooks, for people who add Bycatch in the Codex app
+// The Codex plugin: the two skills and the four hooks, for people who add Bycatch in the Codex app
 // or with `codex plugin add`. It holds no program, for two reasons that were seen with Codex 0.180:
 //
 //   - Codex trusts the hooks of a plugin together with every file in it. After any change, also to a
@@ -98,5 +98,5 @@ func codexPluginHooks() []hookEntry {
 
 // hookSub is how the program calls the hook of an event.
 func hookSub(event string) string {
-	return map[string]string{eventStart: hookStart, eventStop: hookStop, eventEnd: hookEnd}[event]
+	return map[string]string{eventStart: hookStart, eventFile: hookFile, eventStop: hookStop, eventEnd: hookEnd}[event]
 }

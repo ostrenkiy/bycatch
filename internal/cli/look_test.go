@@ -18,7 +18,7 @@ func lookCLI(t *testing.T) *testCLI {
 	x.Env[project.EnvActorKind] = api.KindPerson
 	x.Env["TERM_PROGRAM"] = "a-terminal" // or Windows takes it for its classic console, which has no ◈
 	x.Screen = 80
-	x.Env["TERM"] = "xterm-256color" // on Windows, where none is named, it would be the old console
+	x.Env["TERM"] = "xterm" // else it is the classic console on Windows, with a sign of its own
 	return x
 }
 
@@ -77,7 +77,6 @@ func TestLookIsForAPersonAtATerminal(t *testing.T) {
 		t.Fatalf("not the plain list:\n%s", plain)
 	}
 	x.Screen = 80
-	x.Env["TERM"] = "xterm-256color" // on Windows, where none is named, it would be the old console
 	for name, set := range map[string]func(){
 		"an agent":        func() { x.Env[project.EnvActorKind] = api.KindAgent },
 		"a dumb terminal": func() { x.Env[project.EnvActorKind] = api.KindPerson; x.Env["TERM"] = "dumb" },

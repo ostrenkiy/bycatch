@@ -189,9 +189,9 @@ func TestAComputerThatLooksBelow(t *testing.T) {
 		text := homeTree(t, c.Home)[".claude/settings.json"]
 		want := 0
 		if c.Below {
-			want = 3
+			want = 4
 		}
-		if n, below := strings.Count(text, " hook "), strings.Count(text, " --below"); n != 3 || below != want {
+		if n, below := strings.Count(text, " hook "), strings.Count(text, " --below"); n != 4 || below != want {
 			t.Errorf("--below %v: %d hooks, %d of them with it:\n%s", c.Below, n, below, text)
 		}
 	}

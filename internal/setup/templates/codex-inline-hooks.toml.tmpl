@@ -1,6 +1,7 @@
 {{range $i, $h := .Hooks}}{{if $i}}
 {{end}}[[hooks.{{$h.Event}}]]
-[[hooks.{{$h.Event}}.hooks]]
+{{if $h.Matcher}}matcher = "{{$h.Matcher}}"
+{{end}}[[hooks.{{$h.Event}}.hooks]]
 type = "command"
 command = "{{$h.Command}}"
 {{if $h.Windows}}command_windows = "{{$h.Windows}}"
