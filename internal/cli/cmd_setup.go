@@ -461,6 +461,9 @@ func setupNext(c *Context, place setup.Computer, res setupResult, choices []rule
 			break
 		}
 	}
+	if setupHasServer(c, place.DataDir) {
+		next = append(next, "Each repository needs your yes once before it uses your inbox on the server: your agent asks, or run "+project.LetInCommand()+" in it.")
+	}
 	if slices.Contains(res.Undecided, rules.Topics[0].Kinds[0]) && !setupPerson(c) {
 		next = append(next, "Ask the person where tasks and ideas go, then: "+brand.Cmd("setup", "--tasks", "HOME")+". Or leave it open until the first one comes up.")
 	}
@@ -468,6 +471,15 @@ func setupNext(c *Context, place setup.Computer, res setupResult, choices []rule
 		next = append(next, "If you like, tell your agent: look back at my old sessions with "+brand.Title+".")
 	}
 	return next
+}
+
+// setupHasServer reports whether repositories here have their inbox on a server.
+func setupHasServer(c *Context, dataDir string) bool {
+	if server, set := c.Env[project.EnvServer]; set {
+		return server != ""
+	}
+	l, err := project.ReadLogin(dataDir)
+	return err != nil || l != nil
 }
 
 // setupShort spells a path from the home directory.
