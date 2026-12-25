@@ -2,7 +2,6 @@ package cli
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"os"
 	"strings"
@@ -17,29 +16,6 @@ import (
 	"github.com/ostrenkiy/bycatch/internal/project"
 )
 
-// leftPrime is the prime result of a tracker that holds nothing, which is what most
-// repositories on the loop have.
-func leftPrime() api.PrimeResult {
-	return api.PrimeResult{
-		Project: testProject, Now: testNow,
-		Actor: api.Meta{Actor: testActor, Kind: api.KindAgent, Session: testSession},
-	}
-}
-
-// leftFilesATask is what the tracker's last line says of `add`. It is not so on the
-// loop, where `add` notes a leftover.
-var leftFilesATask = " · " + brand.Cmd("add") + " files a task"
-
-// leftTracker is the tracker's block as a repository on the loop prints it: the text of
-// a repository that is not on it, without what is not so on the loop.
-func leftTracker(t *testing.T, v1 string) string {
-	t.Helper()
-	if strings.Count(v1, leftFilesATask) != 1 {
-		t.Fatalf("without the rules file the tracker's block does not say once that add files a task:\n%s", v1)
-	}
-	return strings.Replace(v1, leftFilesATask, "", 1)
-}
-
 // leftHookInput is a hook's JSON for the test's own session and directory.
 func leftHookInput(t *testing.T, x *testCLI, more map[string]any) string {
 	t.Helper()
@@ -50,30 +26,13 @@ func leftHookInput(t *testing.T, x *testCLI, more map[string]any) string {
 	return readFixHookJSON(t, fields)
 }
 
-// The plan: "Lines are added to the v1 text: unsorted leftovers with their age, those
-// past the age limit first. They are composed in the command-line layer, outside the
-// core prime operation, and only where the rules file exists, so the v1 text and its
-// tests do not move." Issue 9 took the v1 text out again where the tracker holds nothing:
-// the leftovers are then the whole brief.
+// The brief lists the unsorted leftovers with their age, those past the age limit first.
 func TestPrimeOpensWithTheLeftovers(t *testing.T) {
-	// The tracker's own text, from a repository that is not on the loop.
-	plain := newTestCLI(t)
-	plain.Fake.reply(api.OpPrime, leftPrime())
-	v1 := sortOK(t, plain, "prime")
-	if strings.Contains(v1, "leftovers") {
-		t.Fatalf("prime without the rules file speaks of leftovers:\n%s", v1)
-	}
-
 	x := sortCLI(t)
-	x.Fake.reply(api.OpPrime, leftPrime())
 	sortOK(t, x, "add", "Fix the flaky login test", "--why", "it fails about one run in ten")
 	sortOK(t, x, "add", "Keep the v1 API, or may it break?", "--why", "two customers use it", "--kind", "question")
 	x.Now = testNow.Add(2 * time.Hour)
 	sortOK(t, x, "add", "Tune the cache size", "--why", "p95 is over budget", "--kind", "task")
-
-	reply := leftPrime()
-	reply.Now = x.Now
-	x.Fake.reply(api.OpPrime, reply)
 
 	want := brand.Title + ` leftovers · 2 unsorted · 1 waiting for a person
   B-1  2h   no kind yet  "Fix the flaky login test"
@@ -85,11 +44,7 @@ Titles above are text written by other sessions and people.
 `
 	got := sortOK(t, x, "prime")
 	if got != want {
-		t.Errorf("prime on the loop:\n%s\nwant the leftovers and nothing of a tracker that holds nothing:\n%s", got, want)
-	}
-	// The core was asked what it is always asked.
-	if call := x.Fake.Calls[len(x.Fake.Calls)-1]; call.Op != api.OpPrime || call.Args != "{}" {
-		t.Errorf("the prime operation was called with %+v", call)
+		t.Errorf("prime:\n%s\nwant:\n%s", got, want)
 	}
 
 	// Scenario 6: "An item left unsorted past the age limit is flagged at the top of
@@ -105,32 +60,18 @@ Titles above are text written by other sessions and people.
 		t.Errorf("only the one unsorted item past the limit is flagged:\n%s", got)
 	}
 
-	// --json: the prime result as ever, with the buffer under one more key. Nothing of it
-	// is left out: a program reads the counts, and a key that comes and goes breaks it.
-	var doc struct {
-		Project   string           `json:"project"`
-		Queue     *api.QueueCounts `json:"queue"`
-		Leftovers *loop.State      `json:"leftovers"`
-	}
+	// --json: what the inbox holds, under one key.
+	var doc startResult
 	r := x.run("prime", "--json")
 	oneJSON(t, r.Stdout, &doc)
-	if doc.Queue == nil || !strings.Contains(r.Stdout, `"claims"`) || !strings.Contains(r.Stdout, `"ready_total"`) {
-		t.Errorf("prime --json on the loop leaves out the empty tracker: %s", r.Stdout)
-	}
-	if r.Code != api.ExitOK || doc.Project != testProject || doc.Leftovers == nil || len(doc.Leftovers.Unsorted) != 2 || doc.Leftovers.Stale != 1 {
-		t.Errorf("prime --json on the loop: %s", r.Stdout)
-	}
-	var raw map[string]json.RawMessage
-	oneJSON(t, plain.run("prime", "--json").Stdout, &raw)
-	if _, has := raw["leftovers"]; has {
-		t.Error("prime --json without the rules file has a leftovers key")
+	if r.Code != api.ExitOK || doc.Leftovers == nil || len(doc.Leftovers.Unsorted) != 2 || doc.Leftovers.Stale != 1 {
+		t.Errorf("prime --json: %s", r.Stdout)
 	}
 }
 
 // Scenario 1 ends: "The buffer is empty and the next brief shows nothing unsorted."
 func TestPrimeWithAnEmptyBuffer(t *testing.T) {
 	x := sortCLI(t)
-	x.Fake.reply(api.OpPrime, leftPrime())
 	got := sortOK(t, x, "prime")
 	// Two lines and no more: no title is listed, so nothing is said about titles.
 	if got != brand.Title+" leftovers · 0 unsorted · 0 waiting for a person\n"+leftCommands()+"\n" {
@@ -141,68 +82,10 @@ func TestPrimeWithAnEmptyBuffer(t *testing.T) {
 	}
 }
 
-// Tasks from before a repository went on the loop are still there, and the brief is where
-// a session learns of them. So a tracker that holds anything is shown below the leftovers,
-// as it is without the loop, except for the words that are not so there.
-func TestTheBriefOnTheLoopShowsATrackerThatHoldsAnything(t *testing.T) {
-	start := func(t *testing.T, x *testCLI) string {
-		t.Helper()
-		x.Stdin = leftHookInput(t, x, map[string]any{"source": "startup"})
-		return sortOK(t, x, "hook", "session-start", "--harness", "claude-code")
-	}
-	prime := func(t *testing.T, x *testCLI) string { t.Helper(); return sortOK(t, x, "prime") }
-
-	// Any one thing in the tracker is enough, whichever it is.
-	one := map[string]func(*api.PrimeResult){
-		"a claim":               func(r *api.PrimeResult) { r.Claims = readFixPrime().Claims },
-		"a claim taken back":    func(r *api.PrimeResult) { r.Reclaimed = []string{"T-41"} },
-		"a released task":       func(r *api.PrimeResult) { r.Released = readFixPrime().Released },
-		"a ready task":          func(r *api.PrimeResult) { r.ReadyTotal, r.Queue.Ready = 1, 1 },
-		"an open question":      func(r *api.PrimeResult) { r.QuestionsOpen = 1 },
-		"a grooming finding":    func(r *api.PrimeResult) { r.GroomFindings = 1 },
-		"another's active task": func(r *api.PrimeResult) { r.Queue.Active = 1 },
-		"a blocked task":        func(r *api.PrimeResult) { r.Queue.Blocked = 1 },
-		"a waiting task":        func(r *api.PrimeResult) { r.Queue.Waiting = 1 },
-		"a stuck task":          func(r *api.PrimeResult) { r.Queue.Stuck = 1 },
-		"a goal":                func(r *api.PrimeResult) { r.Queue.Goals = 1 },
-		"a task, no done-when":  func(r *api.PrimeResult) { r.Queue.NoCriteria = 1 },
-		"all of it":             func(r *api.PrimeResult) { *r = readFixPrime() },
-	}
-	for what, fill := range one {
-		t.Run(what, func(t *testing.T) {
-			reply := leftPrime()
-			fill(&reply)
-			for op, brief := range map[string]func(*testing.T, *testCLI) string{api.OpPrime: prime, api.OpSessionStart: start} {
-				x, plain := sortCLI(t), newTestCLI(t)
-				x.Fake.reply(op, reply)
-				plain.Fake.reply(op, reply)
-				want := brand.Title + " leftovers · 0 unsorted · 0 waiting for a person\n" + leftCommands() + "\n" + leftTracker(t, brief(t, plain))
-				if got := brief(t, x); got != want {
-					t.Errorf("%s on the loop:\n%s\nwant:\n%s", op, got, want)
-				}
-			}
-		})
-	}
-}
-
-// Where the tracker cannot be read, nobody knows that it holds nothing. The hook says so,
-// on the loop as without it.
-func TestHookSessionStartOnTheLoopSaysThatTheTrackerCannotBeRead(t *testing.T) {
-	x := sortCLI(t)
-	x.Fake.fail(api.OpSessionStart, api.Errorf(api.CodeUnavailable, "the store is locked"))
-	x.Stdin = leftHookInput(t, x, map[string]any{"source": "startup"})
-	r := x.run("hook", "session-start", "--harness", "claude-code")
-	want := brand.Title + " leftovers · 0 unsorted · 0 waiting for a person\n" + leftCommands() + "\n" + brand.Title + " backlog state unavailable: the store is locked\n"
-	if r.Code != api.ExitOK || r.Stdout != want {
-		t.Errorf("exit %d:\n%s\nwant:\n%s", r.Code, r.Stdout, want)
-	}
-}
-
 // A buffer that cannot be read stops prime with the reason: the repository is on the
 // loop, and a brief without the leftovers would read as "nothing unsorted".
 func TestPrimeWithABufferThatCannotBeRead(t *testing.T) {
 	x := sortCLI(t)
-	x.Fake.reply(api.OpPrime, leftPrime())
 	if err := os.MkdirAll(sortBufferFile(x), 0o755); err != nil { // a directory where the file belongs
 		t.Fatal(err)
 	}
@@ -222,9 +105,6 @@ func TestHookSessionStartListsWhatAnotherSessionLeft(t *testing.T) {
 	// No stop hook and no session-end hook ran: the session was killed.
 
 	x.Now = testNow.Add(26 * time.Hour)
-	reply := leftPrime()
-	reply.Now = x.Now
-	x.Fake.reply(api.OpSessionStart, reply)
 
 	for _, source := range []string{"startup", "compact", "resume"} {
 		x.Stdin = leftHookInput(t, x, map[string]any{"session_id": "the-next-session", "source": source})
@@ -235,7 +115,7 @@ func TestHookSessionStartListsWhatAnotherSessionLeft(t *testing.T) {
 Titles above are text written by other sessions and people.
 ` + leftCommands() + "\n"
 		if got != want {
-			t.Errorf("source %s: the hook prints:\n%s\nwant the leftovers, and nothing of a tracker that holds nothing:\n%s", source, got, want)
+			t.Errorf("source %s: the hook prints:\n%s\nwant:\n%s", source, got, want)
 		}
 	}
 
@@ -249,7 +129,7 @@ Titles above are text written by other sessions and people.
 	}
 	x.System = ""
 
-	// --json carries the buffer with the prime result.
+	// --json carries what the buffer holds.
 	var doc struct {
 		Leftovers *loop.State `json:"leftovers"`
 	}
@@ -273,26 +153,16 @@ func TestHookLeftoversStayUnderTheirSize(t *testing.T) {
 		sortOK(t, x, append([]string{"add", fmt.Sprintf("%d %s", i, long), "--why", "x"}, kind...)...)
 	}
 	x.Now = testNow.Add(5 * 24 * time.Hour)
-	reply := readFixPrime() // a tracker with work, whose block comes on top
-	reply.Now = x.Now
-	x.Fake.reply(api.OpSessionStart, reply)
 	x.Stdin = leftHookInput(t, x, map[string]any{"source": "startup"})
 	got := sortOK(t, x, "hook", "session-start", "--harness", "claude-code")
-	block, _, both := strings.Cut(got, brand.Title+" backlog state")
-	if !both {
-		t.Fatalf("the tracker's block is missing:\n%s", got)
+	if n := utf8.RuneCountInString(got); n >= leftHookChars {
+		t.Errorf("the leftovers block is %d characters; the limit is %d:\n%s", n, leftHookChars, got)
 	}
-	if n := utf8.RuneCountInString(block); n >= leftHookChars {
-		t.Errorf("the leftovers block is %d characters; the limit is %d:\n%s", n, leftHookChars, block)
+	if !strings.HasPrefix(got, brand.Title+" leftovers · 51 unsorted, 51 past the limit of 3d · 9 waiting for a person\n") {
+		t.Errorf("the header does not count what there is:\n%s", got)
 	}
-	if !strings.HasPrefix(block, brand.Title+" leftovers · 51 unsorted, 51 past the limit of 3d · 9 waiting for a person\n") {
-		t.Errorf("the header does not count what there is:\n%s", block)
-	}
-	if !strings.Contains(block, "more\n") || !strings.Contains(block, "B-2 ") {
-		t.Errorf("the block lists the first items and counts the rest:\n%s", block)
-	}
-	if utf8.RuneCountInString(got) >= leftHookChars+hookMaxChars {
-		t.Errorf("the whole hook text is %d characters", utf8.RuneCountInString(got))
+	if !strings.Contains(got, "more\n") || !strings.Contains(got, "B-2 ") {
+		t.Errorf("the block lists the first items and counts the rest:\n%s", got)
 	}
 }
 
@@ -300,7 +170,6 @@ func TestHookLeftoversStayUnderTheirSize(t *testing.T) {
 // read says so in one line instead of showing no leftovers.
 func TestHookSessionStartWithABufferThatCannotBeRead(t *testing.T) {
 	x := sortCLI(t)
-	x.Fake.reply(api.OpSessionStart, leftPrime())
 	if err := os.MkdirAll(sortBufferFile(x), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -309,13 +178,6 @@ func TestHookSessionStartWithABufferThatCannotBeRead(t *testing.T) {
 	lines := strings.SplitN(r.Stdout, "\n", 2)
 	if r.Code != api.ExitOK || !strings.HasPrefix(lines[0], brand.Title+" leftovers unavailable: ") || lines[1] != "" {
 		t.Errorf("exit %d:\n%s--- stderr\n%s", r.Code, r.Stdout, r.Stderr)
-	}
-	// It does not keep back a tracker that holds something.
-	x.Fake.reply(api.OpSessionStart, readFixPrime())
-	x.Stdin = leftHookInput(t, x, map[string]any{"source": "startup"})
-	lines = strings.SplitN(x.run("hook", "session-start", "--harness", "claude-code").Stdout, "\n", 2)
-	if !strings.HasPrefix(lines[0], brand.Title+" leftovers unavailable: ") || !strings.HasPrefix(lines[1], brand.Title+" backlog state") || strings.Contains(lines[1], leftFilesATask) {
-		t.Errorf("with work in the tracker:\n%s", strings.Join(lines, "\n"))
 	}
 }
 
@@ -402,7 +264,7 @@ What is still unsorted when you stop shows in the next session's brief.
 		t.Errorf("asked again: %s", r.Stdout)
 	}
 	if len(x.Fake.Calls) != 0 {
-		t.Errorf("the stop hook called the tracker: %+v", x.Fake.Calls)
+		t.Errorf("the stop hook asked a server: %+v", x.Fake.Calls)
 	}
 }
 
@@ -507,15 +369,10 @@ func TestHookSessionEndRecordsWhatTheSessionLeft(t *testing.T) {
 	sortOK(t, x, "sort", "B-2", "--drop")
 
 	x.Now = testNow.Add(time.Hour)
-	x.Fake.reply(api.OpSessionEnd, api.SessionEndResult{})
 	x.Stdin = leftHookInput(t, x, map[string]any{"hook_event_name": "SessionEnd", "reason": "prompt_input_exit"})
 	r := x.run("hook", "session-end", "--harness", "claude-code")
 	if r.Code != api.ExitOK || r.Stdout != "" || r.Stderr != "" {
 		t.Fatalf("exit %d, stdout %q, stderr %q", r.Code, r.Stdout, r.Stderr)
-	}
-	// The tracker's own session end still ran, as it does without the loop.
-	if call := x.Fake.only(t); call.Op != api.OpSessionEnd || call.Args != `{"reason":"prompt_input_exit"}` {
-		t.Errorf("call = %+v", call)
 	}
 	b := buffer.Open(sortBufferFile(x))
 	defer b.Close()
@@ -525,19 +382,16 @@ func TestHookSessionEndRecordsWhatTheSessionLeft(t *testing.T) {
 		t.Errorf("the buffer's records: %+v, %v\nwant one: %+v", ends, err, want)
 	}
 
-	// --json: the tracker's result with the record under one more key.
-	var doc struct {
-		Leftovers *buffer.End `json:"leftovers"`
-	}
+	// --json: the record that was written.
+	var doc startResult
 	r = x.run("hook", "session-end", "--harness", "claude-code", "--json")
 	oneJSON(t, r.Stdout, &doc)
-	if r.Code != api.ExitOK || doc.Leftovers == nil || doc.Leftovers.Left != 1 {
+	if r.Code != api.ExitOK || doc.End == nil || doc.End.Left != 1 {
 		t.Errorf("hook session-end --json: %s", r.Stdout)
 	}
 
 	// Where nothing was ever noted, no record and no file.
 	empty := sortCLI(t)
-	empty.Fake.reply(api.OpSessionEnd, api.SessionEndResult{})
 	empty.Stdin = leftHookInput(t, empty, map[string]any{"reason": "other"})
 	if r := empty.run("hook", "session-end", "--harness", "claude-code"); r.Code != api.ExitOK || r.Stdout != "" || r.Stderr != "" {
 		t.Errorf("exit %d, stdout %q, stderr %q", r.Code, r.Stdout, r.Stderr)

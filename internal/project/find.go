@@ -28,17 +28,19 @@ func ValidName(s string) bool { return nameRE.MatchString(s) }
 
 // File is the content of a project file.
 type File struct {
-	Project  string // names the backlog
-	ClaimTTL string // optional: a duration, unparsed
+	Project string // names the inbox
 }
 
 // The keys a project file may hold. Two settings are deliberately absent, because the
 // file is committed and may come from a repository the user does not control: the
 // server, since such a file must never decide where requests and the token go, and the
 // webhook URL, which is a secret. Both are read from the environment only.
+//
+// claim_ttl was a setting of the old task tracker. It is let pass and does nothing, so that a
+// project file from then goes on working.
 const (
-	keyProject  = "project"
-	keyClaimTTL = "claim_ttl"
+	keyProject = "project"
+	keyFormer  = "claim_ttl"
 )
 
 // MaxFileBytes is the largest project file that is read. The file holds a line or two;
@@ -54,7 +56,7 @@ const MaxFileBytes = 4 << 10
 // ReadFile reads a project file. Unknown keys are an error rather than ignored: a
 // misspelt key would otherwise lose its setting without a word, and a `server` line,
 // which the file may not hold, would leave a session on its local store while the
-// author of the line believes it shares a backlog.
+// author of the line believes it shares an inbox.
 //
 // What it reads is a regular file of at most MaxFileBytes, looked at before it is
 // opened. A clone can bring anything under the file's name: a link to a named pipe
@@ -78,7 +80,7 @@ func ReadFile(path string) (*File, error) {
 	}
 
 	f := &File{}
-	fields := map[string]*string{keyProject: &f.Project, keyClaimTTL: &f.ClaimTTL}
+	fields := map[string]*string{keyProject: &f.Project, keyFormer: new(string)}
 	var unknown []string
 	for key, value := range raw {
 		dst, ok := fields[key]
@@ -109,9 +111,9 @@ func ReadFile(path string) (*File, error) {
 			e.Hint("this file is committed and may come from a repository you do not control, so it cannot say where requests and the token go: set %s in the environment instead", EnvServer)
 		}
 		if webhook {
-			e.Hint("a webhook URL is a secret and this file is committed: set %s in the environment instead", EnvWebhookURL)
+			e.Hint("a webhook URL is a secret and this file is committed: take the line out")
 		}
-		return nil, e.Hint("the keys it may hold are %s and %s", keyProject, keyClaimTTL)
+		return nil, e.Hint("the one key it holds is %s", keyProject)
 	}
 	if f.Project != "" && !ValidName(f.Project) {
 		return nil, badName(f.Project, shown)
@@ -205,22 +207,20 @@ func tooLarge(path string, size int64) error {
 	return e.Hint("it should hold one line such as %s = \"myrepo-3fa9\" and little else: move the rest out of it", keyProject)
 }
 
-// Location says which backlog a directory belongs to and what its project file sets.
+// Location says which inbox a directory belongs to and what its project file sets.
 type Location struct {
-	Project  string // the backlog's name
-	Root     string // the project file's directory; the working directory when there is no file
-	File     string // path of the project file, or empty
-	ClaimTTL string // from the file, unparsed
+	Project string // the inbox's name
+	Root    string // the project file's directory; the working directory when there is no file
+	File    string // path of the project file, or empty
 
 	// FromEnv says that the environment named the project, not the project file.
 	FromEnv bool
 }
 
 // Find resolves the project for a command run in cwd: the name in the environment if
-// it is set, else the nearest project file walking up from cwd. The nearest file, when
-// there is one, supplies the claim lifetime in both cases.
+// it is set, else the nearest project file walking up from cwd.
 //
-// No project is an error. Nothing falls back to a default backlog: a session that
+// No project is an error. Nothing falls back to a default inbox: a session that
 // silently wrote to the wrong one would be worse than one that stops.
 func Find(env Env, cwd string) (*Location, error) {
 	if !filepath.IsAbs(cwd) {
@@ -240,7 +240,7 @@ func Find(env Env, cwd string) (*Location, error) {
 			return nil, err
 		}
 		loc.File, loc.Root = path, filepath.Dir(path)
-		loc.Project, loc.ClaimTTL = f.Project, f.ClaimTTL
+		loc.Project = f.Project
 	}
 
 	if name := env.Get(EnvProject); name != "" {
@@ -270,7 +270,7 @@ func FileIn(dir string) string {
 // device there is ReadFile's to refuse, not something to walk past. Neither is a link
 // under that name whose target is missing or out of reach. To a look through the link
 // nothing is there, and the search would go on to the project file of a directory
-// further up and work on that backlog without a word: so the name itself is looked at
+// further up and work on that inbox without a word: so the name itself is looked at
 // as well.
 func nearestFile(dir string) (string, error) {
 	for {
@@ -322,13 +322,13 @@ func deadLink(path string, err error) error {
 
 // notFound is the error for a directory that belongs to no project. Its hints say where
 // the search looked, in the order it looked, then what the caller most likely wants;
-// starting a new backlog comes last because it adds files to a repository.
+// starting a new inbox comes last because it adds files to a repository.
 func notFound(cwd string) error {
 	file, shown := brand.ProjectFile(), showPath(cwd)
-	return api.Errorf(api.CodeNotFound, "no backlog found for %s", shown).
+	return api.Errorf(api.CodeNotFound, "no inbox found for %s", shown).
 		Hint("looked at %s (not set), then for %s in %s and in every directory above it (none has one)", EnvProject, file, shown).
-		Hint("run the command inside the repository whose backlog is meant: its root holds %s", file).
-		Hint("to start a new backlog here instead, which adds files to the repository: %s", brand.Cmd("init"))
+		Hint("run the command inside the repository whose inbox is meant: its root holds %s", file).
+		Hint("to start a new inbox here instead, which adds files to the repository: %s", brand.Cmd("init"))
 }
 
 func badName(name, source string) error {

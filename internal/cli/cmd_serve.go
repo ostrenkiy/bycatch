@@ -15,14 +15,18 @@ import (
 func init() {
 	register(&Command{
 		Name:    "serve",
-		Summary: "the same operations over HTTP, for sandboxes and small teams",
+		Summary: "share the inboxes over HTTP, for sandboxes and small teams",
 		Help:    serveHelp,
 		Flags: func(f *pflag.FlagSet) {
 			f.String("addr", server.DefaultAddr, "")
 			f.String("token-file", "", "")
 			f.String("data", "", "")
-			f.Bool("allow-query", false, "")
-			f.Bool("inbox", false, "")
+			// From when the server had a task tracker too. The command line of a server that updates
+			// itself still has them, so they are taken and change nothing.
+			for _, old := range []string{"inbox", "allow-query"} {
+				f.Bool(old, false, "")
+				f.MarkHidden(old)
+			}
 			f.String("accounts", "", "")
 			f.String("invite", "", "")
 			f.Bool("try", false, "")
@@ -32,16 +36,14 @@ func init() {
 }
 
 const serveHelp = `usage: {cmd} serve [--addr HOST:PORT] [--token-file FILE] [--data DIR]
-       [--inbox] [--allow-query] | --accounts FILE | --invite NAME | --try
+       | --accounts FILE | --invite NAME | --try
 
-Serves the tracker of every project over HTTP until interrupted.
+Shares the inbox of every project over HTTP until interrupted.
 Clients set {env:SERVER} and {env:TOKEN}; {file} names none.
 
   --addr HOST:PORT   where to listen (default 127.0.0.1:7878; port 0 picks one)
   --token-file FILE  the accepted keys, one per line (# starts a comment)
-  --data DIR         the data directory (default: the same as local mode)
-  --inbox            share the inbox of leftovers of every project as well
-  --allow-query      also run query, which can exhaust the server's memory
+  --data DIR         the data directory (default: the one of this user)
   --accounts FILE    a service for several people who sign in, with the settings
                      in FILE; --invite NAME lets somebody in, and --try tests a
                      new version on a COPY of DIR (docs/service.md)
@@ -66,7 +68,7 @@ func runServe(c *Context) error {
 	} else {
 		dir, err := project.DataDir(c.Env, c.Dir)
 		if err != nil {
-			// A server can be told where its stores are on its own command line as
+			// A server can be told where its inboxes are on its own command line as
 			// well, where a path is taken against the directory it is started in.
 			return api.AsError(err).Hint("or name the directory for this server alone: %s", brand.Cmd("serve", "--data", "DIR"))
 		}
@@ -110,16 +112,12 @@ func runServe(c *Context) error {
 
 	var ready error
 	err = server.Run(c.Context(), server.Config{
-		Addr:    c.Str("addr"),
-		DataDir: dataDir,
-		Keys:    keys,
-		Clock:   c.app.clock(),
-		Version: Version,
-		// query runs only when asked for: on a server any token holder could send a
-		// statement that exhausts its memory.
-		AllowQuery: c.Bool("allow-query"),
-		Inbox:      c.Bool("inbox"),
-		UpdateKey:  updateKey,
+		Addr:      c.Str("addr"),
+		DataDir:   dataDir,
+		Keys:      keys,
+		Clock:     c.app.clock(),
+		Version:   Version,
+		UpdateKey: updateKey,
 		Ready: func(url string) {
 			if c.JSON {
 				ready = c.PrintJSON(struct {
@@ -146,11 +144,11 @@ func serveAccounts(c *Context, dataDir string) error {
 	for _, other := range []struct {
 		name string
 		set  bool
-	}{{"--inbox", c.Bool("inbox")}, {"--allow-query", c.Bool("allow-query")}, {"--token-file", c.Str("token-file") != ""},
+	}{{"--token-file", c.Str("token-file") != ""},
 		{project.EnvServeTokens, c.Env.Get(project.EnvServeTokens) != ""}, {project.EnvServeUpdateKey, c.Env.Get(project.EnvServeUpdateKey) != ""}} {
 		if other.set {
 			return api.Errorf(api.CodeUsage, "a server with accounts takes no %s", other.name).
-				Hint("each person gets their keys on the account page, and there is no tracker")
+				Hint("each person gets their keys on the account page")
 		}
 	}
 	cfg, err := service.Load(c.Path(c.Str("accounts")))

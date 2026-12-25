@@ -1,24 +1,21 @@
 package cli
 
 import (
-	"strconv"
-
 	"github.com/spf13/pflag"
 
-	"github.com/ostrenkiy/bycatch/internal/api"
 	"github.com/ostrenkiy/bycatch/internal/brand"
+	"github.com/ostrenkiy/bycatch/internal/buffer"
 	"github.com/ostrenkiy/bycatch/internal/loop"
+	"github.com/ostrenkiy/bycatch/internal/oldtracker"
 )
 
 func init() {
 	register(&Command{
-		Name:     "prime",
-		Summary:  "session brief: unsorted leftovers, then the open work of the tracker",
-		Help:     primeHelp,
-		LoopHelp: primeLoopHelp,
+		Name:    "prime",
+		Summary: "what a session should know: unsorted leftovers, what waits",
+		Help:    primeHelp,
 		Flags: func(f *pflag.FlagSet) {
 			f.Int("limit", 0, "")
-			f.Int("max-tokens", 0, "")
 			f.Bool("overview", false, "")
 			f.Bool("mine", false, "")
 			f.Bool("told", false, "")
@@ -31,28 +28,7 @@ func init() {
 	})
 }
 
-const primeHelp = `usage: {cmd} prime [--limit N] [--max-tokens N]
-       {cmd} prime --overview [--from -] [--limit N]
-
-Prints the state a session starts from, as one block of facts: the tasks this
-session holds, each with its latest handoff or progress note; the tasks it
-gave back that nobody has taken; the top of the ready queue; the open
-questions; the number of grooming findings; the lessons that match the held
-tasks. The session-start hook prints the same block into a new session.
-Where the repository has {rules}, the unsorted leftovers come first,
-and an empty backlog is left out.
-
-  --limit N        list the top N ready tasks (default 5)
-  --max-tokens N   the budget for the whole block (default 600). To fit it,
-                   lessons go first, then ready tasks beyond 3 and questions
-                   beyond 1; held and released tasks are always listed
-
-Titles, notes and lessons are text that others wrote. --overview and
---mine [--told], --change and --caught [--since 7d] are for a repository
-with {rules}.
-`
-
-const primeLoopHelp = `usage: {cmd} prime [--limit N] [--max-tokens N]
+const primeHelp = `usage: {cmd} prime
        {cmd} prime --overview [--from -] [--limit N]
        {cmd} prime --mine [--told] | --change | --caught [--since 7d]
 
@@ -69,17 +45,11 @@ them with their reasons.
                    stdin: a line of JSON for each with place, title, text and
                    updated, and where it holds "next", "active" or "waits":
                    true, a day in look_on, or "merge": true for a pull request
-  --limit N        lines in each part of it, or ready tasks of {name}'s own
-                   tracker, whose state follows the brief (default 5)
-  --max-tokens N   the budget for that state (default 600)
+  --limit N        lines in each part of the overview (default 5)
   --caught         count what was caught in 7 days, and what became of it
 
 Titles are text that others wrote.
 `
-
-// primeDefaultTokens is the budget the core uses when none is given (DESIGN section 5).
-// The command needs it only to name a larger one when something was left out.
-const primeDefaultTokens = 600
 
 func runPrime(c *Context) error {
 	if c.Bool("caught") {
@@ -109,62 +79,33 @@ func runPrime(c *Context) error {
 	if c.Has("from") {
 		return usagef("--from brings the tasks for --overview")
 	}
-	args := api.PrimeArgs{Limit: c.Count("limit"), MaxTokens: c.Count("max-tokens")}
-
-	var res api.PrimeResult
+	if c.Has("limit") {
+		return usagef("--limit is about --overview")
+	}
 	if err := c.Err(); err != nil {
 		return err
 	}
-	// A repository without files of ours has an inbox and no tracker.
-	if cfg, err := c.Config(); err == nil && cfg.Derived {
-		res = primeNothing(c)
-	} else if err := c.Call(api.OpPrime, args, &res); err != nil {
+	cfg, err := c.Config()
+	if err != nil {
 		return err
 	}
-	// In a repository on the loop the briefing opens with what is in the buffer of
-	// leftovers. That is read here, beside the operation and not in it: the buffer is
-	// on this machine, and the core's briefing is what it was.
-	var left *loop.State
-	if cfg, err := c.Config(); err == nil {
-		state, on, err := leftState(c, cfg)
-		if err != nil {
-			return err
-		}
-		if on {
-			left = &state
-		}
+	state, on, err := leftState(c, cfg)
+	if err != nil {
+		return err
+	}
+	if !on {
+		return loopOff(c)
 	}
 	if c.JSON {
-		if left != nil {
-			return c.PrintJSON(primeWithLeftovers{res, left})
-		}
-		return c.PrintJSON(res)
+		return c.PrintJSON(startResult{Leftovers: &state})
 	}
-	if res.Now.IsZero() {
-		res.Now = c.Now()
-	}
-	budget := args.MaxTokens
-	if budget == 0 {
-		budget = primeDefaultTokens
-	}
-	view := primeFull(brand.Cmd("prime", "--max-tokens", strconv.Itoa(2*budget)))
-	if left != nil {
-		c.Printf("%s", leftText(*left, leftFull))
-		if primeEmpty(res) {
-			return nil
-		}
-		view.loop = true
-	}
-	c.Printf("%s", primeText(res, view))
+	c.Printf("%s", leftText(state, leftFull))
 	return nil
 }
 
-// primeNothing is what a tracker without any task says.
-func primeNothing(c *Context) api.PrimeResult { return api.PrimeResult{Now: c.Now()} }
-
-// primeWithLeftovers is the briefing of a repository on the loop as --json prints it:
-// the prime result as it always was, and the buffer under one more key.
-type primeWithLeftovers struct {
-	api.PrimeResult
-	Leftovers *loop.State `json:"leftovers,omitempty"`
+// startResult is what prime and the hooks at the start and the end of a session print with --json.
+type startResult struct {
+	Leftovers  *loop.State      `json:"leftovers,omitempty"`
+	End        *buffer.End      `json:"end,omitempty"`
+	OldTracker *oldtracker.Left `json:"old_tracker,omitempty"` // what is left in the file of the old task tracker
 }

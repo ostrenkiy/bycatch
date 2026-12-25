@@ -6,7 +6,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"os"
 	"os/signal"
@@ -47,19 +46,18 @@ const hookHelp = `usage: {cmd} hook session-start | file | stop | session-end
 The entry point for harness hooks; {cmd} init installs them. Their JSON is
 on stdin. The project is the one its cwd belongs to, the session its session_id.
 
-  session-start    renews the session's claims; prints the block {cmd} prime
-                   prints, kept under 2,000 characters
+  session-start    prints what waits in the inbox, as {cmd} prime does
   file             after a tool read or changed a file: gives a session the one
                    note that fits it, once, where the rules say show_fitting
   stop             where there is a {rules}: asks the session
                    once, as {"decision":"block",...}, to sort what it noted
-  session-end      gives back every claim of the session; prints nothing
+  session-end      records what the session left unsorted; prints nothing
   --harness NAME   who runs the hook, and acts in it: claude-code or codex
   --below          where cwd is above its repositories, use those directly in it
 
 A hook never fails its session: the exit code is always 0. Without a project
-file it prints nothing. When the backlog cannot be reached, session-start says
-so in one line. With --json it prints the result, or {"error":{...}}.
+it prints nothing. When the inbox cannot be reached, session-start says so in
+one line. With --json it prints the result, or {"error":{...}}.
 
 example: echo '{"session_id":"abc","cwd":"/repo","source":"startup"}' |
            {cmd} hook session-start --harness codex
@@ -73,23 +71,8 @@ const (
 	hookEnd   = "session-end"
 )
 
-// hookMaxChars is the size the session-start text stays under (DESIGN section 9). Both
-// harnesses would take five times as much; the block is paid for in the context of
-// every session, whether or not that session uses the backlog.
-const hookMaxChars = 2000
-
-// hookTokens is the budget the hook asks the core for. The block's fixed lines take
-// about 650 of the 2,000 characters and the ids, priorities and ages on its rows a few
-// hundred more; the rest, about 1,000 characters or 250 tokens, is free text. Asking
-// for that much lets the core do the cutting, in its own order, in the usual case;
-// hookPrimeText enforces the size whatever comes back.
-const hookTokens = 250
-
 // hookMaxInput bounds what is read from stdin. A hook's JSON is a few hundred bytes.
 const hookMaxInput = 1 << 20
-
-// hookReasonChars bounds the reason on the one line a failed session-start prints.
-const hookReasonChars = 300
 
 // hookBudget is how long a hook may take. The harness kills a hook at its own timeout
 // (DESIGN section 9: 10 s for session start; for session end 5 s in Claude Code and
@@ -216,7 +199,7 @@ func runHook(c *Context) error {
 		case len(found) > 1:
 			return hookSeveral(ctx, c, found, event, harness, in)
 		case !c.JSON:
-			// Not a repository with a backlog. A hook installed for every session runs
+			// Not a repository with an inbox. A hook installed for every session runs
 			// here too, and has nothing to say. With --json the caller asked for one
 			// document, so it gets the error, which says no project was found.
 			return nil
@@ -230,80 +213,51 @@ func runHook(c *Context) error {
 	}
 
 	if event == hookStop {
-		// The end of a turn belongs to the loop alone: the tracker has nothing to do then.
 		if err != nil {
 			return err
 		}
 		return hookStopRun(ctx, c, cfg, below, harness, in)
 	}
 
-	var res any
-	detached := false
-	switch {
-	case err != nil:
-	case !cfg.Derived:
-		res, detached, err = hookRun(ctx, c, cfg, event, harness, in)
-	case event == hookStart: // no files of ours, so no tracker either
-		start := primeNothing(c)
-		res = &start
-	default:
-		res = &api.SessionEndResult{}
+	if err != nil {
+		if event == hookStart && !c.JSON {
+			hookPrint(c, leftUnavailable(err, 0))
+			return nil
+		}
+		return err
 	}
-	if err != nil && errors.Is(ctx.Err(), context.DeadlineExceeded) {
-		err = api.Errorf(api.CodeUnavailable, "the backlog did not answer within %s", budget).
+	left := hookLeftovers(ctx, c, cfg, event, harness, in)
+	if left.err != nil && errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		left.err = api.Errorf(api.CodeUnavailable, "the inbox did not answer within %s", budget).
 			Hint("%s", brand.Cmd("prime"))
 	}
-
-	// What the loop adds, where the repository is on it: the buffer's state for a
-	// session that starts, and one record for a session that ends. It is read beside
-	// the tracker's operation, and a failure of one does not keep the other back.
-	var left hookLeft
-	if cfg != nil {
-		left = hookLeftovers(ctx, c, cfg, event, harness, in)
-	}
-
 	if c.JSON {
-		// One document: the operation's typed result, or the error, which the
-		// framework prints as {"error":{...}} with the exit code still 0.
-		if err == nil {
-			err = left.err
+		if left.err != nil {
+			return left.err
 		}
-		if err != nil {
-			return err
+		doc := startResult{Leftovers: left.state, End: left.end}
+		if old, there := oldLeft(ctx, cfg); there && event == hookStart {
+			doc.OldTracker = &old
 		}
-		return c.PrintJSON(left.with(res))
+		return c.PrintJSON(doc)
 	}
-	text := ""
-	if left.on && refused(left.err) {
-		// Nobody has let the repository in, which holds for tracker and inbox: one line says it.
-		detached, left.held = true, heldNotes(cfg)
-		if refused(err) {
-			err = nil
-		}
+	if event == hookEnd {
+		return left.err
 	}
-	if err != nil && event == hookStart {
-		// What a session-start hook prints is all the session learns about its backlog.
-		// A missing block would read as "no backlog"; one line says the state exists
-		// and could not be read.
-		text, err = hookUnavailable(err, detached), nil
+	if refused(left.err) {
+		// Nobody has let the repository in: one line says it, and what waits for that.
+		left.held = heldNotes(cfg)
 	}
-	if start, ok := res.(*api.PrimeResult); ok && start != nil && err == nil && !(left.on && primeEmpty(*start)) {
-		text = hookPrimeText(*start, left.on)
+	text := left.text() + c.loopCopied()
+	if left.on && text != "" {
+		text += shellHint(cmp.Or(c.app.System, runtime.GOOS), harness)
 	}
-	if event == hookStart {
-		text = left.text() + c.loopCopied() + text
-		if left.on && text != "" {
-			text += shellHint(cmp.Or(c.app.System, runtime.GOOS), harness)
-		}
-		if below != nil && text != "" {
-			text = belowWhere(below) + text
-		}
+	text += oldStart(ctx, cfg)
+	if below != nil && text != "" {
+		text = belowWhere(below) + text
 	}
 	hookPrint(c, text)
-	if err == nil {
-		err = left.err
-	}
-	return err
+	return nil // the text says why nothing could be read
 }
 
 // shellHint tells a session of Claude Code on Windows which of its two shells to use. Claude prefers
@@ -332,9 +286,7 @@ type hookLeft struct {
 func hookLeftovers(ctx context.Context, c *Context, cfg *project.Config, event, harness string, in hookInput) (left hookLeft) {
 	session, err := hookSession(in.SessionID)
 	if err != nil {
-		// The tracker's part reports a session id that is none; here it only means
-		// that there is nobody to act as.
-		return hookLeft{}
+		return hookLeft{on: hasRules(cfg), err: err}
 	}
 	own := *cfg
 	own.Meta = api.Meta{Actor: harness, Kind: api.KindAgent, Session: session}
@@ -394,28 +346,6 @@ func (l hookLeft) text() string {
 		return leftHookText(*l.state)
 	}
 	return ""
-}
-
-// with adds what the loop has to the tracker's result, for --json: the same document
-// as ever, with one more key in a repository on the loop.
-func (l hookLeft) with(res any) any {
-	switch r := res.(type) {
-	case *api.PrimeResult:
-		if l.state != nil {
-			return primeWithLeftovers{*r, l.state}
-		}
-	case *api.SessionEndResult:
-		if l.end != nil {
-			return hookEndWithLeftovers{*r, l.end}
-		}
-	}
-	return res
-}
-
-// hookEndWithLeftovers is the result of a session-end in a repository on the loop.
-type hookEndWithLeftovers struct {
-	api.SessionEndResult
-	Leftovers *buffer.End `json:"leftovers,omitempty"`
 }
 
 // hookStopResult is what `hook stop --json` prints: whether the session was asked, and
@@ -570,45 +500,6 @@ func hookGoOn(c *Context, harness, text string) error {
 	return nil
 }
 
-// hookRun runs the hook's operation as the session the harness named and returns its
-// typed result: *api.PrimeResult for session-start (the result its text is rendered
-// from), *api.SessionEndResult for session-end.
-//
-// detached says that the error is the refusal of a repository the backlog is not
-// attached to (project.Admit). That is decided when the client is opened, before any
-// operation, and nothing else refuses there: the operations' own refusals come later.
-func hookRun(ctx context.Context, c *Context, cfg *project.Config, event, harness string, in hookInput) (res any, detached bool, err error) {
-	session, err := hookSession(in.SessionID)
-	if err != nil {
-		return nil, false, err
-	}
-	// Identity comes from the flag and from stdin, not from the environment the
-	// configuration was resolved with: hook processes do not reliably carry it.
-	cfg.Meta = api.Meta{Actor: harness, Kind: api.KindAgent, Session: session}
-	cl, err := c.Client(cfg)
-	if err != nil {
-		return nil, api.AsError(err).Code == api.CodeRefused, err
-	}
-
-	if event == hookEnd {
-		var res api.SessionEndResult
-		if err := cl.Call(ctx, api.OpSessionEnd, api.SessionEndArgs{Reason: strings.TrimSpace(in.Reason)}, &res); err != nil {
-			return nil, false, err
-		}
-		return &res, false, nil
-	}
-
-	var start api.PrimeResult
-	args := api.SessionStartArgs{Source: strings.TrimSpace(in.Source), MaxTokens: hookTokens}
-	if err := cl.Call(ctx, api.OpSessionStart, args, &start); err != nil {
-		return nil, false, err
-	}
-	if start.Now.IsZero() {
-		start.Now = c.Now()
-	}
-	return &start, false, nil
-}
-
 // hookReadInput reads and parses the hook's JSON. It gives up when the budget runs out:
 // a wrapper that never closes stdin must not hold a session up.
 func hookReadInput(ctx context.Context, stdin io.Reader, budget time.Duration) (hookInput, error) {
@@ -684,61 +575,6 @@ func hookName(value, what string) (string, error) {
 		return "", api.Errorf(api.CodeUsage, "%s is not plain one-line text", what)
 	}
 	return value, nil
-}
-
-// hookViews are the forms of the briefing that session-start tries, from everything the
-// core returned down to the least that still names every task the session answers for.
-// The steps follow the core's own order of cuts (lessons, then the queue beyond three,
-// then questions beyond one, then the bodies of notes) and then go on past it.
-func hookViews() []primeView {
-	views := []primeView{
-		primeFull(""),
-		{lessons: 0, ready: -1, questions: -1},
-		{lessons: 0, ready: 3, questions: -1},
-		{lessons: 0, ready: 3, questions: 1},
-		{lessons: 0, ready: 3, questions: 1, note: 300},
-		{lessons: 0, ready: 3, questions: 1, note: 120, title: 60},
-		{lessons: 0, ready: 1, questions: 0, note: 80, title: 40},
-		{lessons: 0, ready: 0, questions: 0, note: -1, title: 40},
-		{lessons: 0, ready: 0, questions: 0, note: -1, title: 40, ids: 20},
-	}
-	for i := range views {
-		// The command has no size to stay under, only the core's budget.
-		views[i].more = brand.Cmd("prime")
-		views[i].reduced = i > 0
-	}
-	return views
-}
-
-// hookPrimeText is the briefing as session-start prints it: the largest view that
-// stays under hookMaxChars characters. loop says that the repository is on the loop.
-func hookPrimeText(res api.PrimeResult, loop bool) string {
-	for _, v := range hookViews() {
-		v.loop = loop
-		if text := primeText(res, v); utf8.RuneCountInString(text) < hookMaxChars {
-			return text
-		}
-	}
-	// The last view lists at most a few dozen ids on fixed lines, so this is reached
-	// only with ids far longer than the tool issues. The limit holds even then.
-	return fmt.Sprintf("%s\nthe state does not fit %d characters (%s prints it)\n",
-		cut(primeHeader(res), 200), hookMaxChars, brand.Cmd("prime"))
-}
-
-// hookUnavailable is the one line session-start prints when the project resolved but
-// its backlog could not be read: a fact and its reason, no advice.
-//
-// One reason comes with its way out: the backlog is not attached to the repository the
-// session works in (detached). Nothing of the backlog is shown there, and the line is
-// all the session learns of why. The way out is a person's step and is worded as one,
-// so that a session hands it on.
-func hookUnavailable(err error, detached bool) string {
-	e := api.AsError(err)
-	reason := cut(readPlain(e.Message), hookReasonChars)
-	if detached && len(e.Hints) > 0 {
-		reason += ": " + cut(readPlain(e.Hints[0]), hookReasonChars)
-	}
-	return fmt.Sprintf("%s backlog state unavailable: %s\n", brand.Title, reason)
 }
 
 // hookPrint writes what the hook has to say straight to stdout, past the buffer every

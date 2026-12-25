@@ -130,22 +130,20 @@ func TestPrepass(t *testing.T) {
 // seen is what a test command read from its arguments.
 type seen struct {
 	ran  bool
-	id   string
 	text string
 	why  string
 }
 
-// noteLike takes `[T] TEXT [--why TEXT]`, the shape of note and ask.
+// noteLike takes `TEXT [--why TEXT]`, the shape of add.
 func noteLike(s *seen) *Command {
 	return &Command{
-		Name: "note", Help: "usage: {cmd} note [T] TEXT [--why TEXT] [--handoff]",
+		Name: "note", Help: "usage: {cmd} note TEXT [--why TEXT] [--handoff]",
 		Flags: func(f *pflag.FlagSet) {
 			f.String("why", "", "")
 			f.Bool("handoff", false, "")
 		},
 		Run: func(c *Context) error {
 			a := c.Args()
-			s.id = a.OptID(api.PrefixTask)
 			s.text = a.Text("text")
 			s.why = c.Text("why")
 			if err := c.Err(); err != nil {
@@ -157,8 +155,8 @@ func noteLike(s *seen) *Command {
 	}
 }
 
-// Where a command takes `[T] TEXT`: id shapes, text that starts with a dash, stdin.
-func TestOptionalIDThenText(t *testing.T) {
+// Where a command takes a text: text that starts with a dash, stdin, what is left over.
+func TestText(t *testing.T) {
 	bullets := "- reproduced with -count=50\n- suspect the shared clock"
 	tests := []struct {
 		name     string
@@ -168,31 +166,21 @@ func TestOptionalIDThenText(t *testing.T) {
 		wantErr  string
 		wantHint string
 	}{
-		{name: "id and text", args: []string{"T-41", "bisected to 4e1f"}, want: seen{id: "T-41", text: "bisected to 4e1f"}},
-		{name: "text alone", args: []string{"bisected to 4e1f"}, want: seen{text: "bisected to 4e1f"}},
-		{name: "lower case id", args: []string{"t-41", "x"}, want: seen{id: "T-41", text: "x"}},
-		{name: "id without the dash", args: []string{"T41", "x"}, want: seen{id: "T-41", text: "x"}},
-		{name: "lower case without the dash", args: []string{"t41", "x"}, want: seen{id: "T-41", text: "x"}},
-		{name: "a bare number followed by text is the id", args: []string{"41", "x"}, want: seen{id: "T-41", text: "x"}},
-		{name: "a bare number alone is the text", args: []string{"41"}, want: seen{text: "41"}},
-		{name: "a bullet list after an id", args: []string{"T-41", bullets}, want: seen{id: "T-41", text: bullets}},
-		{name: "a bullet list alone", args: []string{bullets}, want: seen{text: bullets}},
-		{name: "a rule as text", args: []string{"T-41", "---"}, want: seen{id: "T-41", text: "---"}},
-		{name: "text that looks like a flag, after --", args: []string{"T-41", "--", "--handoff"}, want: seen{id: "T-41", text: "--handoff"}},
-		{name: "a lone dash reads stdin", args: []string{"T-41", "-"}, stdin: "  line one\r\nline two\n\n", want: seen{id: "T-41", text: "line one\nline two"}},
-		{name: "a lone dash without an id", args: []string{"-"}, stdin: "from a pipe\n", want: seen{text: "from a pipe"}},
+		{name: "a text", args: []string{"bisected to 4e1f"}, want: seen{text: "bisected to 4e1f"}},
+		{name: "a bullet list", args: []string{bullets}, want: seen{text: bullets}},
+		{name: "a rule as text", args: []string{"---"}, want: seen{text: "---"}},
+		{name: "text that looks like a flag, after --", args: []string{"--", "--handoff"}, want: seen{text: "--handoff"}},
+		{name: "a lone dash reads stdin", args: []string{"-"}, stdin: "  line one\r\nline two\n\n", want: seen{text: "line one\nline two"}},
 		{name: "stdin text may start with a dash", args: []string{"-"}, stdin: bullets + "\n", want: seen{text: bullets}},
-		{name: "a text flag reads stdin too", args: []string{"T-41", "x", "--why", "-"}, stdin: "the reason\n", want: seen{id: "T-41", text: "x", why: "the reason"}},
-		{name: "stdin is not read unless asked", args: []string{"T-41", "x"}, stdin: "ignored", want: seen{id: "T-41", text: "x"}},
+		{name: "a text flag reads stdin too", args: []string{"x", "--why", "-"}, stdin: "the reason\n", want: seen{text: "x", why: "the reason"}},
+		{name: "stdin is not read unless asked", args: []string{"x"}, stdin: "ignored", want: seen{text: "x"}},
 
-		{name: "an id and no text", args: []string{"T-41"}, wantErr: "missing text", wantHint: "T-41 was read as the id"},
 		{name: "nothing at all", args: nil, wantErr: "missing text"},
-		{name: "an id of another kind", args: []string{"Q-7", "x"}, wantErr: `"Q-7" is not a task id`},
-		{name: "text that was not quoted", args: []string{"T-41", "fixed", "the", "bug"}, wantErr: `unexpected argument "the"`, wantHint: "in quotes"},
-		{name: "a flag with one dash", args: []string{"T-41", "x", "-handoff"}, wantErr: `unexpected argument "-handoff"`, wantHint: "--handoff"},
-		{name: "an unknown flag", args: []string{"T-41", "x", "--hand-off"}, wantErr: "unknown flag --hand-off", wantHint: "--handoff"},
-		{name: "empty text", args: []string{"T-41", "  "}, wantErr: "the text is empty"},
-		{name: "empty stdin", args: []string{"T-41", "-"}, stdin: " \n", wantErr: "stdin is empty"},
+		{name: "text that was not quoted", args: []string{"fixed", "the", "bug"}, wantErr: `unexpected argument "the"`, wantHint: "in quotes"},
+		{name: "a flag with one dash", args: []string{"x", "-handoff"}, wantErr: `unexpected argument "-handoff"`, wantHint: "--handoff"},
+		{name: "an unknown flag", args: []string{"x", "--hand-off"}, wantErr: "unknown flag --hand-off", wantHint: "--handoff"},
+		{name: "empty text", args: []string{"  "}, wantErr: "the text is empty"},
+		{name: "empty stdin", args: []string{"-"}, stdin: " \n", wantErr: "stdin is empty"},
 		{name: "stdin asked for twice", args: []string{"-", "--why", "-"}, stdin: "once", wantErr: "stdin can supply one text only"},
 	}
 	for _, tt := range tests {
@@ -231,30 +219,15 @@ func TestOptionalIDThenText(t *testing.T) {
 	}
 }
 
-// The other positional shapes: `T [TEXT]`, `ID`, `Q TEXT`, a fixed word.
+// The other positional shapes: an optional text, a fixed word, nothing.
 func TestPositionalShapes(t *testing.T) {
 	type read struct{ a, b string }
 	shapes := map[string]func(c *Context) read{
-		"T [TEXT]": func(c *Context) read {
-			a := c.Args()
-			return read{a.ID(api.PrefixTask), a.OptText("reason")}
-		},
-		"ID": func(c *Context) read { return read{a: c.Args().AnyID()} },
-		"Q TEXT": func(c *Context) read {
-			a := c.Args()
-			return read{a.ID(api.PrefixQuestion), a.Text("answer")}
-		},
+		"[TEXT]": func(c *Context) read { return read{a: c.Args().OptText("reason")} },
 		"WORD": func(c *Context) read {
 			return read{a: c.Args().Word("event", "session-start", "session-end")}
 		},
 		"none": func(c *Context) read { return read{} },
-		"T or none": func(c *Context) read {
-			a := c.Args()
-			if !a.More() {
-				return read{}
-			}
-			return read{a: a.ID(api.PrefixTask)}
-		},
 	}
 	tests := []struct {
 		shape   string
@@ -262,27 +235,9 @@ func TestPositionalShapes(t *testing.T) {
 		want    read
 		wantErr string
 	}{
-		{"T [TEXT]", []string{"T-41"}, read{"T-41", ""}, ""},
-		{"T [TEXT]", []string{"41"}, read{"T-41", ""}, ""},
-		{"T [TEXT]", []string{"t41", "came back on CI"}, read{"T-41", "came back on CI"}, ""},
-		{"T [TEXT]", []string{"T-41", "- a\n- b"}, read{"T-41", "- a\n- b"}, ""},
-		{"T [TEXT]", nil, read{}, "missing task id"},
-		{"T [TEXT]", []string{"the", "task"}, read{}, `"the" is not an id`},
-		{"T [TEXT]", []string{"Q-7"}, read{}, `"Q-7" is not a task id`},
-		{"T [TEXT]", []string{"T-0"}, read{}, `"T-0" is not an id`},
-		{"T [TEXT]", []string{"T-41", "a", "b"}, read{}, `unexpected argument "b"`},
-
-		{"ID", []string{"T-41"}, read{a: "T-41"}, ""},
-		{"ID", []string{"q7"}, read{a: "Q-7"}, ""},
-		{"ID", []string{"L3"}, read{a: "L-3"}, ""},
-		{"ID", []string{"41"}, read{}, `"41" is not an id`},
-		{"ID", nil, read{}, "missing id"},
-
-		{"Q TEXT", []string{"Q-7", "keep it"}, read{"Q-7", "keep it"}, ""},
-		{"Q TEXT", []string{"7", "keep it"}, read{"Q-7", "keep it"}, ""},
-		{"Q TEXT", []string{"T-7", "keep it"}, read{}, `"T-7" is not a question id`},
-		{"Q TEXT", []string{"Q-7"}, read{}, "missing answer"},
-		{"Q TEXT", nil, read{}, "missing question id"},
+		{"[TEXT]", nil, read{}, ""},
+		{"[TEXT]", []string{"- a\n- b"}, read{a: "- a\n- b"}, ""},
+		{"[TEXT]", []string{"a", "b"}, read{}, `unexpected argument "b"`},
 
 		{"WORD", []string{"session-end"}, read{a: "session-end"}, ""},
 		{"WORD", []string{"session-stop"}, read{}, `unknown event "session-stop": want session-start or session-end`},
@@ -290,9 +245,6 @@ func TestPositionalShapes(t *testing.T) {
 
 		{"none", nil, read{}, ""},
 		{"none", []string{"extra"}, read{}, `unexpected argument "extra"`},
-
-		{"T or none", nil, read{}, ""},
-		{"T or none", []string{"41"}, read{a: "T-41"}, ""},
 	}
 	for _, tt := range tests {
 		t.Run(tt.shape+" "+strings.Join(tt.args, " "), func(t *testing.T) {
@@ -324,10 +276,7 @@ func TestPositionalShapes(t *testing.T) {
 func TestFlagAccessors(t *testing.T) {
 	type read struct {
 		why      string
-		parent   string
-		blocks   []string
 		labels   []string
-		drops    []int
 		priority int
 		hasPrio  bool
 		limit    int
@@ -341,14 +290,10 @@ func TestFlagAccessors(t *testing.T) {
 		wantErr string
 	}{
 		{name: "defaults", want: read{priority: 2}},
-		{name: "everything", args: []string{"--why", "a, b and c", "--parent", "t12", "--blocks", "60", "--blocks", "T-61",
-			"--label", "ci,flaky", "--label", "auth", "--drop-done-when", "2", "--drop-done-when", "4,5",
-			"--priority", "0", "--limit", "5", "--new", "--since", "3d"},
-			want: read{why: "a, b and c", parent: "T-12", blocks: []string{"T-60", "T-61"}, labels: []string{"ci,flaky", "auth"},
-				drops: []int{2, 4, 5}, priority: 0, hasPrio: true, limit: 5, isNew: true, since: 72 * time.Hour}},
+		{name: "everything", args: []string{"--why", "a, b and c", "--label", "ci,flaky", "--label", "auth", "--priority", "0", "--limit", "5", "--new", "--since", "3d"},
+			want: read{why: "a, b and c", labels: []string{"ci,flaky", "auth"},
+				priority: 0, hasPrio: true, limit: 5, isNew: true, since: 72 * time.Hour}},
 		{name: "a duration in Go syntax", args: []string{"--since", "36h"}, want: read{priority: 2, since: 36 * time.Hour}},
-		{name: "an id flag of the wrong kind", args: []string{"--parent", "Q-1"}, wantErr: `--parent: "Q-1" is not a task id`},
-		{name: "a repeatable id flag with one bad value", args: []string{"--blocks", "T-1", "--blocks", "soon"}, wantErr: `--blocks: "soon" is not an id`},
 		{name: "a number that is not one", args: []string{"--limit", "many"}, wantErr: `--limit takes a whole number, not "many"`},
 		{name: "a negative count", args: []string{"--limit", "-3"}, wantErr: "--limit cannot be negative, got -3"},
 		{name: "a repeatable number that is not one", args: []string{"--drop-done-when", "two"}, wantErr: `--drop-done-when takes`},
@@ -360,8 +305,7 @@ func TestFlagAccessors(t *testing.T) {
 			var got read
 			cmd := &Command{Name: "flags", Help: "usage: {cmd} flags", Flags: sampleFlags, Run: func(c *Context) error {
 				got = read{
-					why: c.Str("why"), parent: c.ID("parent", api.PrefixTask), blocks: c.IDs("blocks", api.PrefixTask),
-					labels: c.Strs("label"), drops: c.Ints("drop-done-when"), priority: c.Int("priority"), hasPrio: c.Has("priority"),
+					why: c.Str("why"), labels: c.Strs("label"), priority: c.Int("priority"), hasPrio: c.Has("priority"),
 					limit: c.Count("limit"), isNew: c.Bool("new"), since: c.Duration("since"),
 				}
 				return c.Err()
@@ -377,29 +321,6 @@ func TestFlagAccessors(t *testing.T) {
 				t.Errorf("exit %d, read %+v\nwant %+v\nstderr: %s", r.Code, got, tt.want, r.Stderr)
 			}
 		})
-	}
-}
-
-// A command cannot run an operation on arguments that did not parse, even if it never
-// looks at Err itself.
-func TestCallRefusesBadArguments(t *testing.T) {
-	careless := &Command{Name: "careless", Help: "usage: {cmd} careless T", Run: func(c *Context) error {
-		id := c.Args().ID(api.PrefixTask)
-		return c.Call(api.OpShow, api.ShowArgs{ID: id}, &api.ShowResult{})
-	}}
-	for _, args := range [][]string{{}, {"not-an-id"}, {"T-1", "left over"}} {
-		x := newTestCLI(t)
-		r := x.runCmd(careless, args...)
-		if r.Code != api.ExitUsage {
-			t.Errorf("%q: exit %d, want usage", args, r.Code)
-		}
-		if len(x.Fake.Calls) != 0 || len(x.Opened) != 0 {
-			t.Errorf("%q: the operation ran, or a client was opened: %+v", args, x.Fake.Calls)
-		}
-	}
-	x := newTestCLI(t)
-	if r := x.runCmd(careless, "41"); r.Code != api.ExitOK || x.Fake.only(t).Args != `{"id":"T-41"}` {
-		t.Errorf("exit %d, calls %+v", r.Code, x.Fake.Calls)
 	}
 }
 
@@ -512,22 +433,15 @@ func TestGuessedNames(t *testing.T) {
 		args []string
 		want string // the first hint
 	}{
-		{[]string{"search", "uploads"}, brand.Cmd("query", "--help")},
-		{[]string{"find", "uploads"}, brand.Cmd("query", "--help")},
-		{[]string{"list"}, brand.Cmd("ready")},
-		{[]string{"LIST"}, brand.Cmd("ready")},
-		{[]string{"task", "list"}, brand.Cmd("ready")},
-		{[]string{"merge", "T-2", "T-1"}, brand.Cmd("cancel", "DUPLICATE", "--dup-of", "SURVIVOR")},
-		{[]string{"close", "T-1"}, brand.Cmd("done", "--help")},
+		{[]string{"list"}, brand.Cmd("sort")},
+		{[]string{"search", "uploads"}, brand.Cmd("sort")},
+		{[]string{"status"}, brand.Cmd("prime", "--overview")},
 		{[]string{"create", "x"}, brand.Cmd("add", "--help")},
-		{[]string{"lessons"}, brand.Cmd("--help")},
+		{[]string{"doctor"}, brand.Cmd("check")},
 		{[]string{"add", "x", "--description", "y"}, "here that is --why"},
-		{[]string{"add", "x", "--acceptance", "y"}, "here that is --done-when"},
-		{[]string{"add", "x", "--criteria", "y"}, "here that is --done-when"},
-		{[]string{"add", "x", "--tag", "ci"}, "here that is --label"},
-		{[]string{"done", "T-1", "--message", "y"}, "here that is --outcome"},
+
 		// A guess for a flag this command does not have is no help here.
-		{[]string{"ready", "--description", "y"}, "if --description is text and not a flag, put it after a bare --, or pass - and send the text on stdin"},
+		{[]string{"prime", "--description", "y"}, "if --description is text and not a flag, put it after a bare --, or pass - and send the text on stdin"},
 		{[]string{"add", "--title", "x"}, "if --title is text and not a flag, put it after a bare --, or pass - and send the text on stdin"},
 	} {
 		x := newTestCLI(t)
@@ -551,15 +465,16 @@ func TestGuessedNames(t *testing.T) {
 
 // An unknown flag on a real command: exit 2, the nearest flag named, the help offered.
 func TestUnknownFlagOnACommand(t *testing.T) {
+	withFetch(t)
 	x := newTestCLI(t)
-	r := x.run("query", "SELECT 1", "--limt", "5")
+	r := x.run("fetch", "SELECT 1", "--limt", "5")
 	if r.Code != api.ExitUsage || r.Stdout != "" {
 		t.Fatalf("exit %d, stdout %q", r.Code, r.Stdout)
 	}
 	want := "error: unknown flag --limt\n" +
 		"  try: the nearest flag is --limit\n" +
 		"  try: if --limt is text and not a flag, put it after a bare --, or pass - and send the text on stdin\n" +
-		"  try: " + brand.Cmd("query", "--help") + "\n"
+		"  try: " + brand.Cmd("fetch", "--help") + "\n"
 	if r.Stderr != want {
 		t.Errorf("stderr:\n%s\nwant:\n%s", r.Stderr, want)
 	}

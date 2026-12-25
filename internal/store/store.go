@@ -15,49 +15,12 @@ import (
 	sqlite3 "modernc.org/sqlite/lib"
 
 	"github.com/ostrenkiy/bycatch/internal/api"
-	"github.com/ostrenkiy/bycatch/internal/brand"
 )
 
 // BusyTimeout is how long a connection waits for a lock held by another process before
 // the operation fails as unavailable. It also bounds the switch to WAL on first open,
 // which SQLite's busy handler does not cover.
 const BusyTimeout = 10 * time.Second
-
-// Path is the one definition of where a project's store lives: the file named after the
-// product, with the extension .db, in a directory of its own under the data directory.
-// Each project has its own directory so that a harness sandbox can be given write access
-// to one project's store, with the files SQLite keeps beside it, and to nothing else.
-// Open creates both directories on first use, for their owner alone.
-//
-// No path is ever built from a name that is not a project name: a caller checks the
-// name with ValidProject first and reports what is wrong with it, and Path panics on a
-// name that got past that, rather than hand back a path outside the data directory.
-func Path(dataDir, project string) string {
-	if !ValidProject(project) {
-		panic(fmt.Sprintf("store.Path: %q is not a project name; check it with store.ValidProject first", project))
-	}
-	dir := filepath.Join(dataDir, project)
-	return brand.Settled(filepath.Join(dir, brand.Name+".db"), filepath.Join(dir, brand.Former+".db"))
-}
-
-// ValidProject reports whether name can name a project: lower-case letters, digits,
-// '.', '_' and '-', at most 64 bytes, starting with a letter or a digit. That is the
-// pattern ^[a-z0-9][a-z0-9._-]{0,63}$ of DESIGN section 2; a name that matches it is one
-// path element and cannot leave the data directory.
-func ValidProject(name string) bool {
-	if len(name) == 0 || len(name) > 64 {
-		return false
-	}
-	for i := 0; i < len(name); i++ {
-		switch c := name[i]; {
-		case c >= 'a' && c <= 'z', c >= '0' && c <= '9':
-		case i > 0 && (c == '.' || c == '_' || c == '-'):
-		default:
-			return false
-		}
-	}
-	return true
-}
 
 // Queryer is the read side of a transaction. It has the same methods as rank.Queryer,
 // so a value of one type can be passed where the other is wanted.
@@ -72,7 +35,7 @@ type Tx interface {
 	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
 }
 
-// Store is one project's SQLite file, opened for reading and writing through a single
+// Store is one SQLite file, opened for reading and writing through a single
 // connection. It is safe for concurrent use: transactions queue on that connection.
 type Store struct {
 	db   *sql.DB
@@ -83,8 +46,8 @@ type Store struct {
 }
 
 // File says which of this program's database files a Store is: the schema of its first
-// version, and the steps from each version to the next. The project's store is one such
-// file (Open); the buffer for leftovers, which lies beside it, is another. Both are opened
+// version, and the steps from each version to the next. The inbox of leftovers is one such
+// file, the accounts of a server are another. All are opened
 // with the same settings: write-ahead logging, the busy timeout, an immediate lock for
 // every write.
 type File struct {
@@ -108,8 +71,8 @@ type File struct {
 	// that was confirmed. Without it the last commits can be gone after one, and the file is whole.
 	Durable bool
 
-	// Noun is what messages call the file ("store"), and Fresh what moving a file that
-	// cannot be used out of the way gives ("to start a new backlog").
+	// Noun is what messages call the file ("inbox"), and Fresh what moving a file that
+	// cannot be used out of the way gives ("to start a new one").
 	Noun  string
 	Fresh string
 }
@@ -118,26 +81,14 @@ type File struct {
 // user_version.
 func (f File) Version() int { return 1 + len(f.Upgrades) }
 
-// backlog is the project's store: the file Open opens.
-var backlog = File{Schema: Schema, Noun: "store", Fresh: "to start a new backlog"}
-
-// Open opens the store at path, creating the file, its directories and the schema when
-// they are missing. Any number of processes may open the same new file at once: exactly
-// one of them creates the schema and the others wait for it. A context that ends while
-// Open waits for another process is an unavailable error.
-func Open(ctx context.Context, path string) (*Store, error) {
-	return OpenFile(ctx, path, backlog)
-}
-
-// OpenFile is Open for a database file of another kind: it creates the file with f's
-// schema when it is missing, and refuses a file that holds anything else.
+// OpenFile opens a database file: it creates the file with f's schema when it is missing, and
+// refuses a file that holds anything else.
 func OpenFile(ctx context.Context, path string, f File) (*Store, error) {
 	abs, err := filepath.Abs(path)
 	if err != nil {
 		return nil, f.openError(path, err)
 	}
-	// The data directory and the project's directory in it (see Path) hold people's task
-	// text; whichever of them is missing is created for its owner alone.
+	// The data directory and the project's directory in it hold what people wrote; whichever of them is missing is created for its owner alone.
 	if err := os.MkdirAll(filepath.Dir(abs), 0o700); err != nil {
 		return nil, f.openError(abs, err)
 	}
@@ -631,15 +582,18 @@ func (e *PragmaDenied) Error() string {
 	return "the pragma " + e.Name + " is not available on the query connection"
 }
 
-// OpenQuery opens the read-only connection. The store file must exist already.
+// queried is what a file opened by OpenQuery is called when it cannot be opened.
+var queried = File{Noun: "file", Fresh: "to go on without it"}
+
+// OpenQuery opens the read-only connection. The file must exist already.
 func OpenQuery(ctx context.Context, path string) (*QueryDB, error) {
 	abs, err := filepath.Abs(path)
 	if err != nil {
-		return nil, backlog.openError(path, err)
+		return nil, queried.openError(path, err)
 	}
 	db, err := sql.Open("sqlite", readOnlyDSN(abs))
 	if err != nil {
-		return nil, backlog.openError(abs, err)
+		return nil, queried.openError(abs, err)
 	}
 	db.SetMaxOpenConns(1)
 	q := &QueryDB{db: db}
@@ -649,7 +603,7 @@ func OpenQuery(ctx context.Context, path string) (*QueryDB, error) {
 		return c.QueryRowContext(ctx, `SELECT count(*) FROM sqlite_master`).Scan(&n)
 	}); err != nil {
 		db.Close()
-		return nil, backlog.wrapOpen(ctx, abs, err)
+		return nil, queried.wrapOpen(ctx, abs, err)
 	}
 	return q, nil
 }
@@ -720,42 +674,6 @@ func (q *QueryDB) Close() error { return q.db.Close() }
 func IsBusy(err error) bool {
 	switch primaryCode(err) {
 	case sqlite3.SQLITE_BUSY, sqlite3.SQLITE_PROTOCOL:
-		return true
-	}
-	return false
-}
-
-// IsReadOnly reports whether err is SQLite refusing a write to a read-only database.
-func IsReadOnly(err error) bool {
-	return primaryCode(err) == sqlite3.SQLITE_READONLY
-}
-
-// IsStatementError reports whether err is SQLite turning a statement down for what it
-// says: a syntax error, a table or column that does not exist, a value too large, a
-// function that is not allowed. Such an error is the fault of whoever wrote the
-// statement, not of the store; the query operation tells its caller so. Like IsBusy, it
-// goes by the primary result code, never by the message.
-func IsStatementError(err error) bool {
-	switch primaryCode(err) {
-	case sqlite3.SQLITE_ERROR, sqlite3.SQLITE_TOOBIG, sqlite3.SQLITE_CONSTRAINT, sqlite3.SQLITE_MISMATCH,
-		sqlite3.SQLITE_AUTH, sqlite3.SQLITE_RANGE:
-		return true
-	}
-	return false
-}
-
-// IsTooBig reports whether err is SQLite refusing a value, a row or a statement larger
-// than the connection's limit (see QueryValueLimit).
-func IsTooBig(err error) bool {
-	return primaryCode(err) == sqlite3.SQLITE_TOOBIG
-}
-
-// IsOutOfSpace reports whether err is SQLite running out of memory or of room for its
-// temporary files while it ran a statement. On the query connection that is the
-// statement asking for more than it may have, not the store failing.
-func IsOutOfSpace(err error) bool {
-	switch primaryCode(err) {
-	case sqlite3.SQLITE_NOMEM, sqlite3.SQLITE_FULL:
 		return true
 	}
 	return false

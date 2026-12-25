@@ -23,11 +23,6 @@ type Command struct {
 	// {env:NAME}, {file}) stand for the names derived from the product name.
 	Help string
 
-	// LoopHelp, when set, is printed in place of Help except where a repository uses the
-	// tracker. It is for a command that does something else on the loop: with Help alone
-	// an agent there reads of flags first that are refused. It is held to the same size.
-	LoopHelp string
-
 	// Flags declares the command's own flags. --json and --help are added by the
 	// framework. Repeatable flags are StringArray, never StringSlice, which would
 	// split a text at its commas.
@@ -38,7 +33,7 @@ type Command struct {
 	Run func(c *Context) error
 
 	// NeverFail makes the process exit 0 whatever happens, with at most one line on
-	// stderr: a harness session must not fail because its backlog is unreachable.
+	// stderr: a harness session must not fail because its inbox is unreachable.
 	NeverFail bool
 
 	// Unlisted leaves the command off the root help, whose screen is full. Its own --help
@@ -50,8 +45,8 @@ type Command struct {
 // session's own loop, the views, the escape hatches. `sort` stands behind `add`, which
 // notes what it sorts.
 var commandOrder = []string{
-	"setup", "check", "init", "prime", "add", "sort", "claim", "show", "note", "update", "done", "reopen", "cancel",
-	"ask", "answer", "ready", "groom", "night", "lookback", "health", "digest", "query", "export", "serve", "login", "logout", "move", "hook", "version",
+	"setup", "check", "init", "prime", "add", "sort",
+	"groom", "night", "lookback", "health", "digest", "serve", "login", "logout", "move", "hook", "version", "export",
 }
 
 var registry = map[string]*Command{}

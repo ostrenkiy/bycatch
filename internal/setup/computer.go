@@ -99,7 +99,7 @@ func InstallComputer(c Computer) (ComputerResult, error) {
 		}
 		if c.Codex != "" && r.owns(c.Codex) {
 			r.planOwned(at(c.Home, ".agents", "skills", brand.SkillName(), "SKILL.md"), computerSkill(r.rules), "")
-			r.planCodexHooks(true)
+			r.planCodexHooks()
 			if !c.NoAllow {
 				r.planOwned(at(c.Codex, "rules", brand.Name+".rules"), computerCodexRules(), "")
 			}
@@ -194,7 +194,7 @@ func (c Computer) each(removing bool, steps func(r *run, at func(...string) stri
 		}
 		r := &run{
 			opts: Options{NoAllow: c.NoAllow}, dir: top, root: root, removing: removing, computer: true,
-			set: map[Harness]bool{Claude: c.Claude != "", Codex: c.Codex != ""}, held: map[string]string{}, loop: true,
+			set: map[Harness]bool{Claude: c.Claude != "", Codex: c.Codex != ""}, held: map[string]string{},
 		}
 		at := func(parts ...string) string {
 			rel, err := filepath.Rel(top, actual(filepath.Join(parts...)))
@@ -345,7 +345,7 @@ func sortRules() []string {
 func computerClaudeEntries(allow, plugin, below bool) entries {
 	var e entries
 	if !plugin {
-		e.hooks = loopHooks(Claude)
+		e.hooks = harnessHooks(Claude)
 		if below {
 			for i := range e.hooks {
 				e.hooks[i].command = belowCommand(e.hooks[i].command)
@@ -365,7 +365,7 @@ func computerClaudeEntries(allow, plugin, below bool) entries {
 // everythingOnComputer is everything, and what only the user's own files get.
 func everythingOnComputer() known {
 	k := everything()
-	for _, hook := range loopHooks(Claude) {
+	for _, hook := range harnessHooks(Claude) {
 		k.commands = append(k.commands, belowCommand(hook.command))
 	}
 	k.lists = append(k.lists, knownList{path: excludedPath, ours: func(s string) bool { return s == excludedCommand() }, spell: []string{excludedCommand()}})
@@ -396,10 +396,10 @@ func computerData(r *rules.Rules) textData {
 	return d
 }
 
-func computerSkill(r *rules.Rules) string { return render("skill-loop.md.tmpl", computerData(r)) }
+func computerSkill(r *rules.Rules) string { return render("skill.md.tmpl", computerData(r)) }
 
 func computerAgentsBlock(r *rules.Rules) string {
-	return strings.TrimRight(render("agents-loop.md.tmpl", computerData(r)), "\n")
+	return strings.TrimRight(render("agents.md.tmpl", computerData(r)), "\n")
 }
 
 func computerCodexRules() string {

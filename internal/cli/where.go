@@ -3,8 +3,6 @@ package cli
 import (
 	"path/filepath"
 
-	"github.com/ostrenkiy/bycatch/internal/api"
-	"github.com/ostrenkiy/bycatch/internal/brand"
 	"github.com/ostrenkiy/bycatch/internal/project"
 	"github.com/ostrenkiy/bycatch/internal/rules"
 )
@@ -15,7 +13,7 @@ import (
 // computer. Both lie in the data directory, so no repository shows them.
 
 // rulesDir returns the directory of the rules file that holds for a configuration, and whether
-// it is a person's own. on is false where there is none: the project uses the tracker.
+// it is a person's own. on is false where there is none: the project has no inbox yet.
 func rulesDir(cfg *project.Config) (dir string, personal, on bool) {
 	switch {
 	case rules.Exists(cfg.Root):
@@ -30,7 +28,7 @@ func rulesDir(cfg *project.Config) (dir string, personal, on bool) {
 	return cfg.DataDir, true, true
 }
 
-// hasRules reports whether a project has an inbox and not the tracker.
+// hasRules reports whether a project has an inbox.
 func hasRules(cfg *project.Config) bool {
 	_, _, on := rulesDir(cfg)
 	return on
@@ -54,12 +52,4 @@ func rulesFileName(r *rules.Rules) string {
 		return flat(r.File)
 	}
 	return filepath.Base(r.File)
-}
-
-// noTracker is the error of a command of the task tracker in a repository that has an inbox and
-// no files of ours.
-func noTracker(cfg *project.Config) error {
-	return api.Errorf(api.CodeNotFound, "this repository has an inbox and no task tracker of %s", brand.Title).
-		Hint("%s lists what is in the inbox", brand.Cmd("sort")).
-		Hint("a repository gets the tracker by itself: `%s` in %s", brand.Cmd("init", "--tracker"), flat(cfg.Root))
 }

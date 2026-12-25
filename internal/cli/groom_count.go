@@ -17,8 +17,6 @@ import (
 // results of a grooming account for all of it.
 func groomCount(c *Context) error {
 	switch {
-	case c.Has("limit") || c.Bool("check"):
-		return usagef("--limit and --check are about the tracker, and do not go with --list and --count")
 	case c.Bool("list") && c.Has("count"):
 		return usagef("--list and --count are 2 steps: list first, then count")
 	case c.Has("only") && !c.Bool("list"):
@@ -268,7 +266,7 @@ func groomCountText(n loop.Counted, applied bool) string {
 
 // groomLater passes a person's "not now" on: the count starts anew without a grooming.
 func groomLater(c *Context) error {
-	for _, other := range []string{"list", "count", "applied", "limit", "check", "scheduled", "prepared", "every", "ask", "show", "yes"} {
+	for _, other := range []string{"list", "count", "applied", "scheduled", "prepared", "every", "ask", "show", "yes"} {
 		if c.Has(other) {
 			return usagef("--later goes alone: it only puts the offer off")
 		}

@@ -6,7 +6,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ostrenkiy/bycatch/internal/api"
 	"github.com/ostrenkiy/bycatch/internal/brand"
 	"github.com/ostrenkiy/bycatch/internal/rules"
 	"github.com/ostrenkiy/bycatch/internal/setup"
@@ -16,7 +15,6 @@ import (
 // order". So groom says how grooming goes, and where this project keeps things.
 func TestGroomOnTheLoopSaysHow(t *testing.T) {
 	x := sortCLI(t)
-	x.Fake.reply(api.OpGroom, api.GroomResult{Findings: []api.Finding{}})
 	out := sortOK(t, x, "groom")
 	said := flat(out)
 	for what, want := range map[string]string{
@@ -54,32 +52,12 @@ func TestGroomOnTheLoopSaysHow(t *testing.T) {
 	}
 
 	var got struct {
-		api.GroomResult
 		Guide string `json:"guide"`
 	}
 	oneJSON(t, sortOK(t, x, "groom", "--json"), &got)
-	if got.Guide != out || got.Findings == nil {
-		t.Errorf("--json has the guide %q beside the result %+v", got.Guide, got.GroomResult)
+	if got.Guide != out {
+		t.Errorf("--json has the guide %q", got.Guide)
 	}
-}
-
-// The findings of a tracker that is still in use come first, as they were.
-func TestGroomOnTheLoopKeepsTheTrackersFindings(t *testing.T) {
-	x := sortCLI(t)
-	x.Fake.reply(api.OpGroom, readFixGroom())
-	if out := sortOK(t, x, "groom"); !strings.HasPrefix(out, expand(readFixGroomText)+"\n") || !strings.Contains(out, "at most seven") {
-		t.Errorf("groom prints:\n%s", out)
-	}
-	if r := x.run("groom", "--check"); r.Code != api.ExitFindings {
-		t.Errorf("--check with findings: exit %d", r.Code)
-	}
-}
-
-// A script that asks whether all is clean gets no yes about places nobody has read.
-func TestGroomCheckOnTheLoopGivesNoAllClear(t *testing.T) {
-	x := sortCLI(t)
-	x.Fake.reply(api.OpGroom, api.GroomResult{Findings: []api.Finding{}})
-	sortFails(t, x, api.ExitConflict, brand.Cmd("groom"), "groom", "--check")
 }
 
 // What becomes of a detail is the project's setting, and the guide follows it.
@@ -98,7 +76,6 @@ func TestGroomGuideFollowsTheSetting(t *testing.T) {
 		if err := os.WriteFile(rules.Path(x.Dir), []byte(text), 0o644); err != nil {
 			t.Fatal(err)
 		}
-		x.Fake.reply(api.OpGroom, api.GroomResult{Findings: []api.Finding{}})
 		if out := flat(sortOK(t, x, "groom")); !strings.Contains(out, tt.want) || strings.Contains(out, tt.not) {
 			t.Errorf("%s: want %q and not %q:\n%s", tt.details, tt.want, tt.not, out)
 		}
@@ -107,7 +84,7 @@ func TestGroomGuideFollowsTheSetting(t *testing.T) {
 
 // A session finds the guide through the skill, by the words a person uses.
 func TestSkillLeadsToGrooming(t *testing.T) {
-	text := setup.LoopSkillText()
+	text := setup.SkillText()
 	head, body, _ := strings.Cut(strings.TrimPrefix(text, "---\n"), "\n---\n")
 	if !strings.Contains(head, "groom") || !strings.Contains(body, "`"+brand.Cmd("groom")+"`") {
 		t.Errorf("the skill does not lead to %s:\n%s", brand.Cmd("groom"), text)

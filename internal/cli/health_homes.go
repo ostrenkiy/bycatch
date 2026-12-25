@@ -14,7 +14,6 @@ import (
 	"github.com/ostrenkiy/bycatch/internal/api"
 	"github.com/ostrenkiy/bycatch/internal/brand"
 	"github.com/ostrenkiy/bycatch/internal/health"
-	"github.com/ostrenkiy/bycatch/internal/health/ownstore"
 	"github.com/ostrenkiy/bycatch/internal/home"
 	"github.com/ostrenkiy/bycatch/internal/project"
 	"github.com/ostrenkiy/bycatch/internal/rules"
@@ -42,17 +41,19 @@ func healthLoad(c *Context, dir, store string) (*healthRead, error) {
 		told = slices.DeleteFunc(told, func(t home.Told) bool { return t.Merge })
 		return &healthRead{Backlog: *health.FromHome("a list", c.Str("from"), told, healthNoEnd)}, nil
 	}
-	adapter, at, err := healthFind(c, dir, store)
+	// What the repository itself says comes first, then a backlog that lies there, then the rules of
+	// the whole computer.
+	cfg, cfgErr := c.ConfigAt(dir)
+	rules := cfgErr == nil && store == "" && hasRules(cfg)
+	if rules && !cfg.Derived {
+		return healthHomes(c, cfg)
+	}
+	adapter, at, err := healthFind(dir, store)
 	if err != nil {
-		// A repository without files of ours can have rules all the same.
-		if cfg, e := c.ConfigAt(dir); e == nil && cfg.Derived && store == "" {
+		if rules {
 			return healthHomes(c, cfg)
 		}
 		return nil, err
-	}
-	// The tracker of a repository on the loop is not where its tasks are. An empty one scored 100.
-	if adapter.Name() == ownstore.Name() && store == "" && rules.Exists(at) {
-		return healthHomes(c, &project.Config{Root: at})
 	}
 	b, err := adapter.Load(c.Context(), at)
 	if err != nil {

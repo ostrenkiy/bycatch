@@ -522,9 +522,9 @@ func checkProject(c *Context, cfg *project.Config, err error) []checked {
 	case err != nil:
 		return []checked{checkFailed("Rules", "rules", err)}
 	case r == nil:
-		return []checked{{What: what, Part: part, State: checkUnseen, Code: "tracker",
-			Says: "this project uses the task tracker, which is not checked here",
-			Next: "`" + brand.Cmd("ready") + "` shows its tasks if it works"}}
+		return []checked{{What: what, Part: part, State: checkUnseen, Code: "no inbox",
+			Says: "this project has none yet",
+			Next: "run `" + brand.Cmd("init") + "` in it"}}
 	}
 	return append([]checked{checkInbox(c, cfg)}, checkHomes(c, r)...)
 }

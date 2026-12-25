@@ -12,14 +12,11 @@ import (
 	"github.com/ostrenkiy/bycatch/internal/project"
 )
 
-// The leftovers block is what a repository on the loop adds to the briefing: the items
-// in the buffer that nobody has sorted, with their age, those past the age limit first,
-// and apart from them the items that wait for a person. It stands above the block of
-// backlog state, which is left out while the tracker holds nothing (primeEmpty): the two
-// are separate texts, put together here in the command line, and the core's prime
-// operation knows nothing of the buffer.
+// The leftovers block is the brief of a session: the items in the buffer that nobody has
+// sorted, with their age, those past the age limit first, and apart from them the items
+// that wait for a person.
 //
-// Like the prime text it is state, not instructions: a header that is always there,
+// It is state, not instructions: a header that is always there,
 // one line to an item, a line that marks the titles as data where any is listed, and a
 // last line that says what the two commands do.
 
@@ -34,8 +31,7 @@ type leftView struct {
 var leftFull = leftView{unsorted: -1, waiting: -1}
 
 // leftHookChars is the size the leftovers block of the session-start hook stays under.
-// It comes on top of the 2,000 characters of the backlog state, in every session of a
-// repository on the loop.
+// It is there in every session of the repository.
 const leftHookChars = 1200
 
 // leftHookViews are the forms of the block the hook tries, largest first. The items
@@ -48,8 +44,7 @@ var leftHookViews = []leftView{
 	{unsorted: 0, waiting: 0},
 }
 
-// leftAuthorship marks the titles in the block as data, as primeAuthorship does for the
-// tracker's. The block says it itself, because it often stands alone.
+// leftAuthorship marks the titles in the block as data.
 const leftAuthorship = "Titles above are text written by other sessions and people."
 
 // leftCommands is the last line of the block: what the two commands do, as facts.
@@ -169,3 +164,6 @@ func leftGroom(due loop.GroomDue) string {
 	return "grooming: " + n + ". Offer it to the person in one line of your reply; " +
 		brand.Cmd("groom") + " says how, " + brand.Cmd("groom", "--later") + " puts it off"
 }
+
+// hookReasonChars bounds the reason on the one line a failed session-start prints.
+const hookReasonChars = 300

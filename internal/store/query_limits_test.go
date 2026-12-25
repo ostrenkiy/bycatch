@@ -17,8 +17,8 @@ import (
 // connection a statement actually runs on.
 func TestQueryConnectionLimitsReadBack(t *testing.T) {
 	ctx := context.Background()
-	path := Path(t.TempDir(), "p")
-	s, err := Open(ctx, path)
+	path := pathIn(t.TempDir(), "p")
+	s, err := openBacklog(ctx, path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -94,7 +94,7 @@ func TestQueryConnectionLimitsReadBack(t *testing.T) {
 			var n int
 			return c.QueryRowContext(ctx, `SELECT length(zeroblob(1048577))`).Scan(&n)
 		})
-		if !IsTooBig(err) || !IsStatementError(err) {
+		if primaryCode(err) != sqlite3.SQLITE_TOOBIG {
 			t.Fatalf("use %d: a value over the limit on a new connection: %v", i, err)
 		}
 		err = q.Do(ctx, func(c Queryer) error {
@@ -114,8 +114,8 @@ func TestQueryConnectionLimitsReadBack(t *testing.T) {
 // fails this test until someone has looked at how the function builds its result.
 func TestQueryFunctionsAreReviewed(t *testing.T) {
 	ctx := context.Background()
-	path := Path(t.TempDir(), "p")
-	s, err := Open(ctx, path)
+	path := pathIn(t.TempDir(), "p")
+	s, err := openBacklog(ctx, path)
 	if err != nil {
 		t.Fatal(err)
 	}

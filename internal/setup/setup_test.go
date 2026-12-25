@@ -79,6 +79,29 @@ const claudeSettingsAfter = `{
         ]
       }
     ],
+    "PostToolUse": [
+      {
+        "matcher": "Read|Edit|Write|NotebookEdit|Bash|PowerShell",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "command -v bycatch >/dev/null 2>&1 && bycatch hook file --harness claude-code || true",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "command -v bycatch >/dev/null 2>&1 && bycatch hook stop --harness claude-code || true",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
     "SessionEnd": [
       {
         "hooks": [
@@ -92,7 +115,7 @@ const claudeSettingsAfter = `{
     ]
   },
   "permissions": {
-    "allow": ["Bash(npm run test:*)", "Read(~/.zshrc)", "Bash(bycatch prime *)", "Bash(bycatch add *)", "Bash(bycatch claim *)", "Bash(bycatch show *)", "Bash(bycatch note *)", "Bash(bycatch update *)", "Bash(bycatch done *)", "Bash(bycatch reopen *)", "Bash(bycatch cancel *)", "Bash(bycatch ask *)", "Bash(bycatch answer *)", "Bash(bycatch ready *)", "Bash(bycatch groom *)", "Bash(bycatch query *)", "Bash(bycatch check *)"],
+    "allow": ["Bash(npm run test:*)", "Read(~/.zshrc)", "Bash(bycatch sort)", "Bash(bycatch sort --help)", "Bash(bycatch sort --show *)", "Bash(bycatch sort --ask *)", "Bash(bycatch sort --done *)", "Bash(bycatch sort --drop *)", "Bash(bycatch prime *)", "Bash(bycatch add *)", "Bash(bycatch groom *)", "Bash(bycatch check *)"],
     "deny": ["Bash(curl *)"]
   },
   "env": { "FOO": "bar" },
@@ -108,7 +131,7 @@ const claudeSettingsAfter = `{
 `
 
 // A new .claude/settings.json for the project repo-3fa9: the hooks exactly as DESIGN
-// section 9 gives them, one allow rule per everyday command, and the directory of this
+// section 9 gives them, one allow rule per everyday command and form of sort that sends nothing, and the directory of this
 // project's store, on macOS and on Linux, as the only paths the sandbox may write.
 const claudeSettingsNew = `{
   "hooks": {
@@ -118,6 +141,29 @@ const claudeSettingsNew = `{
           {
             "type": "command",
             "command": "command -v bycatch >/dev/null 2>&1 && bycatch hook session-start --harness claude-code || true",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Read|Edit|Write|NotebookEdit|Bash|PowerShell",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "command -v bycatch >/dev/null 2>&1 && bycatch hook file --harness claude-code || true",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "command -v bycatch >/dev/null 2>&1 && bycatch hook stop --harness claude-code || true",
             "timeout": 10
           }
         ]
@@ -137,20 +183,15 @@ const claudeSettingsNew = `{
   },
   "permissions": {
     "allow": [
+      "Bash(bycatch sort)",
+      "Bash(bycatch sort --help)",
+      "Bash(bycatch sort --show *)",
+      "Bash(bycatch sort --ask *)",
+      "Bash(bycatch sort --done *)",
+      "Bash(bycatch sort --drop *)",
       "Bash(bycatch prime *)",
       "Bash(bycatch add *)",
-      "Bash(bycatch claim *)",
-      "Bash(bycatch show *)",
-      "Bash(bycatch note *)",
-      "Bash(bycatch update *)",
-      "Bash(bycatch done *)",
-      "Bash(bycatch reopen *)",
-      "Bash(bycatch cancel *)",
-      "Bash(bycatch ask *)",
-      "Bash(bycatch answer *)",
-      "Bash(bycatch ready *)",
       "Bash(bycatch groom *)",
-      "Bash(bycatch query *)",
       "Bash(bycatch check *)"
     ]
   },
@@ -165,24 +206,19 @@ const claudeSettingsNew = `{
 }
 `
 
-// The strings init writes into permissions.allow, spelled out: one rule per everyday
-// command, in the order of DESIGN section 9. These are what a person finds in the
+// The strings init writes into permissions.allow, spelled out: the forms of sort that send
+// nothing, then one rule per everyday command. These are what a person finds in the
 // settings file, and exactly these are what --remove takes for its own.
 var allowRulesWant = []string{
+	"Bash(bycatch sort)",
+	"Bash(bycatch sort --help)",
+	"Bash(bycatch sort --show *)",
+	"Bash(bycatch sort --ask *)",
+	"Bash(bycatch sort --done *)",
+	"Bash(bycatch sort --drop *)",
 	"Bash(bycatch prime *)",
 	"Bash(bycatch add *)",
-	"Bash(bycatch claim *)",
-	"Bash(bycatch show *)",
-	"Bash(bycatch note *)",
-	"Bash(bycatch update *)",
-	"Bash(bycatch done *)",
-	"Bash(bycatch reopen *)",
-	"Bash(bycatch cancel *)",
-	"Bash(bycatch ask *)",
-	"Bash(bycatch answer *)",
-	"Bash(bycatch ready *)",
 	"Bash(bycatch groom *)",
-	"Bash(bycatch query *)",
 	"Bash(bycatch check *)",
 }
 
@@ -191,22 +227,17 @@ var allowRulesWant = []string{
 const codexGuardWant = `host_executable(name="bycatch", paths=[])
 `
 
-// The rules of the Codex rule file: one per everyday command and no other.
+// The rules of the Codex rule file: one per everyday command, the forms of sort that send
+// nothing, and no other.
 const codexRulesWant = `prefix_rule(pattern=["bycatch", "prime"], decision="allow")
 prefix_rule(pattern=["bycatch", "add"], decision="allow")
-prefix_rule(pattern=["bycatch", "claim"], decision="allow")
-prefix_rule(pattern=["bycatch", "show"], decision="allow")
-prefix_rule(pattern=["bycatch", "note"], decision="allow")
-prefix_rule(pattern=["bycatch", "update"], decision="allow")
-prefix_rule(pattern=["bycatch", "done"], decision="allow")
-prefix_rule(pattern=["bycatch", "reopen"], decision="allow")
-prefix_rule(pattern=["bycatch", "cancel"], decision="allow")
-prefix_rule(pattern=["bycatch", "ask"], decision="allow")
-prefix_rule(pattern=["bycatch", "answer"], decision="allow")
-prefix_rule(pattern=["bycatch", "ready"], decision="allow")
 prefix_rule(pattern=["bycatch", "groom"], decision="allow")
-prefix_rule(pattern=["bycatch", "query"], decision="allow")
 prefix_rule(pattern=["bycatch", "check"], decision="allow")
+prefix_rule(pattern=["bycatch", "sort", "--help"], decision="allow")
+prefix_rule(pattern=["bycatch", "sort", "--show"], decision="allow")
+prefix_rule(pattern=["bycatch", "sort", "--ask"], decision="allow")
+prefix_rule(pattern=["bycatch", "sort", "--done"], decision="allow")
+prefix_rule(pattern=["bycatch", "sort", "--drop"], decision="allow")
 `
 
 // A settings file that already grants things of its own, among them strings that look
@@ -248,7 +279,7 @@ const claudeSettingsForeignGrants = `{
 }
 `
 
-// A new .codex/hooks.json: the same two hooks, the session-end timeout Codex allows, and
+// A new .codex/hooks.json: the same four hooks, the session-end timeout Codex allows, and
 // no top-level key besides "hooks".
 const codexHooksNew = `{
   "hooks": {
@@ -258,6 +289,32 @@ const codexHooksNew = `{
           {
             "type": "command",
             "command": "command -v bycatch >/dev/null 2>&1 && bycatch hook session-start --harness codex || true",
+            "commandWindows": "if (Get-Command bycatch -ErrorAction SilentlyContinue) { bycatch hook session-start --harness codex }; exit 0",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "apply_patch",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "command -v bycatch >/dev/null 2>&1 && bycatch hook file --harness codex || true",
+            "commandWindows": "if (Get-Command bycatch -ErrorAction SilentlyContinue) { bycatch hook file --harness codex }; exit 0",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "command -v bycatch >/dev/null 2>&1 && bycatch hook stop --harness codex || true",
+            "commandWindows": "if (Get-Command bycatch -ErrorAction SilentlyContinue) { bycatch hook stop --harness codex }; exit 0",
             "timeout": 10
           }
         ]
@@ -269,6 +326,7 @@ const codexHooksNew = `{
           {
             "type": "command",
             "command": "command -v bycatch >/dev/null 2>&1 && bycatch hook session-end --harness codex || true",
+            "commandWindows": "if (Get-Command bycatch -ErrorAction SilentlyContinue) { bycatch hook session-end --harness codex }; exit 0",
             "timeout": 3
           }
         ]
@@ -317,6 +375,7 @@ var scenarios = []struct {
 		check: func(t *testing.T, dir string, res api.InitResult) {
 			wantActions(t, res,
 				".bycatch.toml=created",
+				".bycatch.rules.toml=created",
 				".claude/skills/bycatch/SKILL.md=created",
 				".claude/settings.json=created",
 				".agents/skills/bycatch/SKILL.md=created",
@@ -333,7 +392,7 @@ var scenarios = []struct {
 			if got := readFile(t, dir, "AGENTS.md"); got != AgentsBlock()+"\n" {
 				t.Errorf("AGENTS.md:\n%s", got)
 			}
-			if got := readFile(t, dir, ".codex/rules/bycatch.rules"); got != rulesText(false) || ruleCode(got) != codexRulesWant+codexGuardWant {
+			if got := readFile(t, dir, ".codex/rules/bycatch.rules"); got != rulesText() || ruleCode(got) != codexRulesWant+codexGuardWant {
 				t.Errorf(".codex/rules/bycatch.rules:\n%s", got)
 			}
 			// The one file that widens what a harness runs unasked is reported as such.
@@ -557,8 +616,8 @@ func TestOnly(t *testing.T) {
 		next  string
 		not   string
 	}{
-		{Claude, []string{".bycatch.toml", ".claude/skills/bycatch/SKILL.md", ".claude/settings.json"}, "Claude Code", "Codex"},
-		{Codex, []string{".bycatch.toml", ".agents/skills/bycatch/SKILL.md", ".codex/hooks.json", ".codex/rules/bycatch.rules", "AGENTS.md"}, "Codex", "Claude Code"},
+		{Claude, []string{".bycatch.toml", ".bycatch.rules.toml", ".claude/skills/bycatch/SKILL.md", ".claude/settings.json"}, "Claude Code", "Codex"},
+		{Codex, []string{".bycatch.toml", ".bycatch.rules.toml", ".agents/skills/bycatch/SKILL.md", ".codex/hooks.json", ".codex/rules/bycatch.rules", "AGENTS.md"}, "Codex", "Claude Code"},
 	}
 	for _, tt := range tests {
 		t.Run(string(tt.only), func(t *testing.T) {
@@ -645,6 +704,7 @@ func TestNoAllow(t *testing.T) {
 	res = install(t, Options{Root: dir})
 	wantActions(t, res,
 		".bycatch.toml=unchanged",
+		".bycatch.rules.toml=unchanged",
 		".claude/skills/bycatch/SKILL.md=unchanged",
 		".claude/settings.json=updated",
 		".agents/skills/bycatch/SKILL.md=unchanged",
@@ -679,6 +739,7 @@ func TestNoAllowOverASetupThatHasTheEntries(t *testing.T) {
 	res := install(t, Options{Root: dir, NoAllow: true})
 	wantActions(t, res,
 		".bycatch.toml=unchanged",
+		".bycatch.rules.toml=unchanged",
 		".claude/skills/bycatch/SKILL.md=unchanged",
 		".claude/settings.json=unchanged",
 		".agents/skills/bycatch/SKILL.md=unchanged",
@@ -688,13 +749,13 @@ func TestNoAllowOverASetupThatHasTheEntries(t *testing.T) {
 	)
 	sameTree(t, "after --no-allow over a full setup", tree(t, dir), installed)
 	settings := action(t, res, ".claude/settings.json").Note
-	for _, want := range []string{"allow entries of an earlier run are still in this file", "the sandbox paths", still + " adds none and takes none out", "`bycatch init --remove` and then `bycatch init --no-allow --project repo-3fa9 --tracker`"} {
+	for _, want := range []string{"allow entries of an earlier run are still in this file", "the sandbox paths", still + " adds none and takes none out", "`bycatch init --remove` and then `bycatch init --no-allow --project repo-3fa9`"} {
 		if !strings.Contains(settings, want) {
 			t.Errorf("the settings file's note does not say %q: %s", want, settings)
 		}
 	}
 	rules := action(t, res, ".codex/rules/bycatch.rules").Note
-	for _, want := range []string{"from an earlier run", "still lets Codex run the everyday `bycatch` commands outside its sandbox without asking", still + " writes no such file and deletes none", "`bycatch init --remove` and then `bycatch init --no-allow --project repo-3fa9 --tracker`"} {
+	for _, want := range []string{"from an earlier run", "still lets Codex run the everyday `bycatch` commands outside its sandbox without asking", still + " writes no such file and deletes none", "`bycatch init --remove` and then `bycatch init --no-allow --project repo-3fa9`"} {
 		if !strings.Contains(rules, want) {
 			t.Errorf("the rule file's note does not say %q: %s", want, rules)
 		}
@@ -704,7 +765,7 @@ func TestNoAllowOverASetupThatHasTheEntries(t *testing.T) {
 		t.Errorf("the next steps do not mention the allow rules that are there:\n%s", next)
 	}
 
-	// What the notes say to do does what they say: the same backlog, no allow entries.
+	// What the notes say to do does what they say: the same inbox, no allow entries.
 	remove(t, Options{Root: dir})
 	res = install(t, Options{Root: dir, NoAllow: true, Project: "repo-3fa9"})
 	if res.Project != "repo-3fa9" {
@@ -728,11 +789,11 @@ func TestNoAllowOverASetupThatHasTheEntries(t *testing.T) {
 		dir := repo(t, nil)
 		install(t, Options{Root: dir, Project: "team-backlog"})
 		res := install(t, Options{Root: dir, NoAllow: true, Harnesses: []Harness{Codex}})
-		if note := action(t, res, ".codex/rules/bycatch.rules").Note; !strings.Contains(note, "`bycatch init --remove --only codex` and then `bycatch init --no-allow --only codex --project team-backlog --tracker`") {
+		if note := action(t, res, ".codex/rules/bycatch.rules").Note; !strings.Contains(note, "`bycatch init --remove --only codex` and then `bycatch init --no-allow --only codex --project team-backlog`") {
 			t.Errorf("the rule file's note: %s", note)
 		}
 		res = install(t, Options{Root: dir, NoAllow: true, Harnesses: []Harness{Claude}})
-		if note := action(t, res, ".claude/settings.json").Note; !strings.Contains(note, "`bycatch init --remove --only claude` and then `bycatch init --no-allow --only claude --project team-backlog --tracker`") {
+		if note := action(t, res, ".claude/settings.json").Note; !strings.Contains(note, "`bycatch init --remove --only claude` and then `bycatch init --no-allow --only claude --project team-backlog`") {
 			t.Errorf("the settings file's note: %s", note)
 		}
 		if _, ok := actions(res)[".codex/rules/bycatch.rules"]; ok {
@@ -758,7 +819,7 @@ func TestNoAllowOverASetupThatHasTheEntries(t *testing.T) {
 			}
 		}
 		// Checked out with the line ends of Windows it is still init's own.
-		dir := repo(t, map[string]string{".codex/rules/bycatch.rules": strings.ReplaceAll(rulesText(false), "\n", "\r\n")})
+		dir := repo(t, map[string]string{".codex/rules/bycatch.rules": strings.ReplaceAll(rulesText(), "\n", "\r\n")})
 		if a := action(t, install(t, Options{Root: dir, NoAllow: true}), ".codex/rules/bycatch.rules"); !strings.Contains(a.Note, "from an earlier run") {
 			t.Errorf("init's own file with other line ends: %+v", a)
 		}
@@ -779,7 +840,7 @@ func TestNoAllowOverASetupThatHasTheEntries(t *testing.T) {
 			t.Error("--no-allow reports a directory on the rule file's path")
 		}
 		dir = repo(t, nil)
-		write(t, dir, "shared/rules/bycatch.rules", rulesText(false), 0o644)
+		write(t, dir, "shared/rules/bycatch.rules", rulesText(), 0o644)
 		link(t, dir, "shared", ".codex")
 		res = install(t, Options{Root: dir, NoAllow: true})
 		if _, ok := actions(res)[".codex/rules/bycatch.rules"]; ok {
@@ -1051,7 +1112,7 @@ func TestRemoveResult(t *testing.T) {
 		"AGENTS.md=removed",
 	)
 	next := strings.Join(res.Next, "\n")
-	for _, want := range []string{"Commit", "not deleted", "`bycatch init --project team-backlog --tracker`"} {
+	for _, want := range []string{"Commit", "not deleted", "`bycatch init --project team-backlog`"} {
 		if !strings.Contains(next, want) {
 			t.Errorf("next steps do not mention %q:\n%s", want, next)
 		}
@@ -1103,7 +1164,7 @@ func TestStoreDirectory(t *testing.T) {
 			if err != nil || !info.IsDir() {
 				t.Fatalf("%s not created: %v", d, err)
 			}
-			// Only the user's own backlog lives here.
+			// Only the user's own inbox lives here.
 			if !permIs(info, 0o700) {
 				t.Errorf("%s has mode %o, want 700", d, info.Mode().Perm())
 			}
@@ -1464,7 +1525,7 @@ func TestRelativeRoot(t *testing.T) {
 
 // DESIGN section 9: init never writes user-level or global files. With the home
 // directory as its root, the paths init writes are the user-level settings, hooks, rules
-// and skills of both harnesses, and a project file there would name the backlog for
+// and skills of both harnesses, and a project file there would name the inbox for
 // every directory below. So such a root is refused, by install and by remove, before
 // anything is read or written.
 func TestUserLevelDirectoryIsNotARepository(t *testing.T) {
@@ -1891,7 +1952,7 @@ func TestInstallAndRemoveOnRandomRepositories(t *testing.T) {
 		{".codex/hooks.json", []string{"{}\n", codexHooksBefore, codexHooksNew, doubled, `{"hooks": {"SessionStart": [], "SessionStart": []}}`, "{", `{"description": "x"}`}},
 		{".codex/config.toml", []string{codexInlineHooksConfig, inlineHooksSnippet(harnessHooks(Codex)), "model = \n", "[shell_environment_policy]\nset = { PATH = \"x\" }\n",
 			"x = " + strings.Repeat("[", 20000) + strings.Repeat("]", 20000) + "\n"}},
-		{".codex/rules/bycatch.rules", []string{rulesText(false), "an older rule file\n"}},
+		{".codex/rules/bycatch.rules", []string{rulesText(), "an older rule file\n"}},
 		{"AGENTS.md", []string{"# Notes\n", "# Notes", block + "\n", "A\n\n" + earlier + "\n\nB\n", earlier + "\n" + earlier, earlier + "\n\n" + block + "\n",
 			"```\n" + earlier + "\n```\n", "<!-- bycatch:begin -->\nx\n", "\xef\xbb\xbf" + block + "\n", "    <!-- bycatch:begin -->\n    x\n    <!-- bycatch:end -->\n",
 			"T\r\n\r\n" + strings.ReplaceAll(earlier, "\n", "\r\n") + "\r\n"}},
@@ -1998,6 +2059,7 @@ func TestRemoveGoesWhereInstallWent(t *testing.T) {
 			}
 			// Nothing of a Codex setup is there, so the project file goes too.
 			wantActions(t, res, ".bycatch.toml=removed", ".claude/skills/bycatch/SKILL.md=removed", ".claude/settings.json=removed")
+			before[brand.RulesFile()] = RulesFileText() // it stays
 			sameTree(t, "after install and remove", tree(t, dir), before)
 		}
 	})
@@ -2015,6 +2077,7 @@ func TestRemoveGoesWhereInstallWent(t *testing.T) {
 		if a := action(t, res, ".codex/rules/bycatch.rules"); a.Action != ActionUnchanged || a.Note != inTheWay {
 			t.Errorf("the rule file's path reported as %+v", a)
 		}
+		before[brand.RulesFile()] = RulesFileText() // it stays
 		sameTree(t, "after install and remove", tree(t, dir), before)
 	})
 

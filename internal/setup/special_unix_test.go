@@ -4,6 +4,7 @@ package setup
 
 import (
 	"io/fs"
+	"os"
 	"path/filepath"
 	"strings"
 	"syscall"
@@ -83,6 +84,9 @@ func TestThingsThatAreNotFiles(t *testing.T) {
 		}
 		if a := action(t, installed, "AGENTS.md"); a.Action != ActionSkipped || !strings.Contains(a.Note, "it leads to pipe.md, which is not a regular file") {
 			t.Errorf("AGENTS.md reported as %+v", a)
+		}
+		if err := os.Remove(filepath.Join(dir, ".bycatch.rules.toml")); err != nil { // it stays
+			t.Error(err)
 		}
 		if a := action(t, removed, "AGENTS.md"); a.Action != ActionSkipped {
 			t.Errorf("remove reports AGENTS.md as %+v", a)

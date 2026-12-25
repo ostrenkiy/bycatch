@@ -54,8 +54,8 @@ type App struct {
 	// Dir is the working directory; empty means the process's own.
 	Dir string
 
-	// Client opens the client a command uses; nil means the real one (the local store,
-	// or the server the configuration names).
+	// Client opens the client a command uses; nil means the real one, for the
+	// server the configuration names.
 	Client ClientFactory
 
 	// Clock is where "now" comes from; nil means the clock the environment selects.
@@ -136,17 +136,6 @@ func (a *App) checkClock() (e *api.Error) {
 	return nil
 }
 
-// nowForErrors is the time used to print an error. Printing an error must not fail, so
-// a clock that breaks at this point gives the zero time instead of a second failure.
-func (a *App) nowForErrors() (now time.Time) {
-	defer func() {
-		if recover() != nil {
-			now = time.Time{}
-		}
-	}()
-	return a.clock().Now().UTC()
-}
-
 func (a *App) host() project.Host {
 	if a.whole != nil {
 		// Whether a person sits at the terminal is a fact about the real streams, not
@@ -172,9 +161,6 @@ func (a *App) line(cfg *project.Config) (client.Client, error) {
 		Server:  cfg.Server,
 		Token:   cfg.Token,
 		People:  cfg.People,
-		DataDir: cfg.DataDir,
-		Clock:   a.clock(),
-		Version: Version,
 	})
 }
 
@@ -183,10 +169,9 @@ func (a *App) newClient(cfg *project.Config) (client.Client, error) {
 	if err != nil || a.Client != nil {
 		return cl, err
 	}
-	// A project is used only from a repository that belongs to it, or by the command that
-	// creates a local one. A client is opened right before its first operation, so this is
-	// the last thing that happens before the store is opened, for every command and for the
-	// hooks. A project that the environment named is held to it inside a git repository and
+	// A project is used only from a repository that belongs to it. A client is opened right before
+	// its first operation, so this is the last thing that happens before that, for every command
+	// and for the hooks. A project that the environment named is held to it inside a git repository and
 	// not outside one. The token of a server does not answer this: it is in the environment
 	// of every session, whichever repository that is in.
 	if err := cfg.Allowed(); err != nil {
@@ -227,7 +212,7 @@ func (a *App) Run(ctx context.Context) (code int) {
 	// The command is found before anything else can fail, so that what it promises its
 	// caller holds for the failures below too: a hook exits 0 even when its working
 	// directory is gone.
-	name, rest, e := a.route()
+	name, rest, e := a.route(ctx)
 	if e != nil {
 		return a.fail(out, stderr, nil, e)
 	}
@@ -252,7 +237,7 @@ func (a *App) Run(ctx context.Context) (code int) {
 }
 
 // route finds the command in the arguments. An empty name means the root help.
-func (a *App) route() (name string, rest []string, e *api.Error) {
+func (a *App) route(ctx context.Context) (name string, rest []string, e *api.Error) {
 	// --json is the one flag that makes sense before the command as well: it is the
 	// same for all of them, and a caller who starts with it means it.
 	args := a.Args
@@ -284,6 +269,9 @@ func (a *App) route() (name string, rest []string, e *api.Error) {
 		}
 	case "--version":
 		first = "version"
+	}
+	if oldCommands[first] != "" {
+		return "", nil, a.oldCommand(ctx, first)
 	}
 	if registry[first] != nil {
 		return first, rest, nil
@@ -335,7 +323,7 @@ func (a *App) runCommand(ctx context.Context, cmd *Command, args []string, out *
 	out.setJSON(p.json)
 	c.JSON = p.json
 	if p.help {
-		return a.help(out, cmd.Name, helpHere(c))
+		return a.help(out, cmd.Name, commandHelp(cmd))
 	}
 	if p.err != nil {
 		return a.fail(out, stderr, cmd, p.err)
@@ -412,7 +400,7 @@ func (a *App) report(out *output, stderr io.Writer, cmd *Command, e *api.Error, 
 			return e.Code.ExitCode()
 		}
 	}
-	writeError(stderr, e, a.nowForErrors())
+	writeError(stderr, e)
 	return e.Code.ExitCode()
 }
 

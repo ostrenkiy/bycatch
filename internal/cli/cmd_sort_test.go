@@ -93,8 +93,8 @@ func TestAddNotesALeftoverOnTheLoop(t *testing.T) {
 
 	sortFails(t, x, api.ExitUsage, "a leftover is noted with its reason", "add", "No reason")
 	sortFails(t, x, api.ExitUsage, "lesson is not a kind of item: it becomes a rule, a fact, or a task to add a test", "add", "A gotcha", "--why", "x", "--kind", "lesson")
-	sortFails(t, x, api.ExitUsage, "--priority describes a task of the tracker", "add", "Urgent", "--why", "x", "--priority", "0")
-	sortFails(t, x, api.ExitUsage, "--dup-of describes a task of the tracker", "add", "Again", "--why", "x", "--dup-of", "T-1")
+	sortFails(t, x, api.ExitUsage, "unknown flag --priority", "add", "Urgent", "--why", "x", "--priority", "0")
+	sortFails(t, x, api.ExitUsage, "unknown flag --dup-of", "add", "Again", "--why", "x", "--dup-of", "T-1")
 	sortFails(t, x, api.ExitUsage, "missing title", "add", "--why", "x")
 	sortFails(t, x, api.ExitUsage, "add takes one argument, the title", "add", "Fix", "login", "--why", "x")
 
@@ -162,40 +162,6 @@ func TestAddHintsThatATitleAsksSomething(t *testing.T) {
 		if out := sortOK(t, own, "add", "Is Go 1.26 still needed?", "--why", "CI time"); out != want {
 			t.Errorf("with the kinds\n%sadd prints %q, want %q", kinds, out, want)
 		}
-	}
-}
-
-// The plan: "Without the file add does what v1 does, to the byte." With a server as well: a
-// repository without a rules file keeps the tracker there.
-func TestAddWithoutTheRulesFileIsTheTrackers(t *testing.T) {
-	reply := api.AddResult{Created: &api.TaskSummary{ID: "T-1", Title: "Fix the flaky login test", State: api.StateReady}}
-
-	plain := newTestCLI(t)
-	plain.Fake.reply(api.OpAdd, reply)
-	want := plain.run("add", "Fix the flaky login test", "--why", "it fails", "--done-when", "50 runs pass")
-	if want.Code != api.ExitOK || want.Stdout != "+ T-1 created, ready\n" || len(plain.Fake.Calls) != 1 {
-		t.Fatalf("add without the rules file: %+v, %+v", want, plain.Fake.Calls)
-	}
-	if _, err := os.Stat(sortBufferFile(plain)); !os.IsNotExist(err) {
-		t.Error("add without the rules file made a buffer")
-	}
-
-	served := newTestCLI(t)
-	served.Env[project.EnvServer] = "https://tracker.example.test"
-	served.Env[project.EnvToken] = "a-token"
-	served.Fake.reply(api.OpAdd, reply)
-	got := served.run("add", "Fix the flaky login test", "--why", "it fails", "--done-when", "50 runs pass")
-	if got != want || len(served.Fake.Calls) != 1 || served.Fake.Calls[0] != plain.Fake.Calls[0] {
-		t.Errorf("add with a server configured: %+v, %+v\nwant %+v, %+v", got, served.Fake.Calls, want, plain.Fake.Calls)
-	}
-	if _, err := os.Stat(sortBufferFile(served)); !os.IsNotExist(err) {
-		t.Error("add with a server configured made a buffer")
-	}
-
-	// --kind belongs to the loop, and says so where there is none.
-	e := sortFails(t, plain, api.ExitUsage, "this repository is not on the loop", "add", "A question", "--kind", "question")
-	if len(plain.Fake.Calls) != 1 {
-		t.Errorf("a refused add reached the tracker: %s", e.Message)
 	}
 }
 
@@ -540,7 +506,7 @@ func TestSortDropsAQuestionOnceThePersonSaidSo(t *testing.T) {
 // Issue 15: "The help of `sort` and the skill say the same." A session reads the one or the
 // other, so what they say of a question they say in the same words.
 func TestHelpAndSkillSayTheSameOfAQuestion(t *testing.T) {
-	for what, text := range map[string]string{"the help of sort": commandHelp(registry["sort"]), "the skill": setup.LoopSkillText()} {
+	for what, text := range map[string]string{"the help of sort": commandHelp(registry["sort"]), "the skill": setup.SkillText()} {
 		for _, same := range []string{
 			"nly their word takes it out",
 			"--answer",
@@ -584,18 +550,18 @@ func TestSortUsage(t *testing.T) {
 // A repository without the rules file has no buffer to sort, and is told how to get one.
 func TestSortWhereTheLoopIsOff(t *testing.T) {
 	x := newTestCLI(t)
-	e := sortFails(t, x, api.ExitNotFound, "this repository is not on the loop: there is no "+brand.RulesFile(), "sort")
-	if !strings.Contains(strings.Join(e.Hints, "\n"), brand.Cmd("init", "--loop")) {
-		t.Errorf("no hint names the way onto the loop: %q", e.Hints)
+	e := sortFails(t, x, api.ExitNotFound, "this project has no inbox: there is no "+brand.RulesFile(), "sort")
+	if !strings.Contains(strings.Join(e.Hints, "\n"), brand.Cmd("init")) {
+		t.Errorf("no hint names the way to an inbox: %q", e.Hints)
 	}
-	sortFails(t, x, api.ExitNotFound, "not on the loop", "sort", "B-1", "--done")
+	sortFails(t, x, api.ExitNotFound, "has no inbox", "sort", "B-1", "--done")
 
 	served := newTestCLI(t)
 	served.Env[project.EnvServer] = "https://tracker.example.test"
 	served.Env[project.EnvToken] = "a-token"
-	sortFails(t, served, api.ExitNotFound, "this repository is not on the loop", "sort")
+	sortFails(t, served, api.ExitNotFound, "this project has no inbox", "sort")
 	if len(x.Fake.Calls)+len(served.Fake.Calls) != 0 {
-		t.Error("sort called the tracker")
+		t.Error("sort asked the server")
 	}
 }
 
@@ -646,31 +612,24 @@ func TestSortStampsTheDayWhereTheSessionRuns(t *testing.T) {
 	}
 }
 
-// `init --loop` through the command: it writes the rules file, and from then on `add`
-// in that repository notes a leftover.
-func TestInitLoopPutsARepositoryOnTheLoop(t *testing.T) {
+// `init` writes the rules file, and from then on `add` in that repository notes a leftover. --loop
+// is what older versions wanted for it, and is still taken.
+func TestInitGivesARepositoryItsInbox(t *testing.T) {
 	x := newTestCLI(t)
 	repo := readFixInitRepo(t, x)
-	readFixInitCore(t, x, api.PrimeResult{})
 	r := x.run("init", "--loop", "--project", "myrepo")
 	if r.Code != api.ExitOK || r.Stderr != "" {
 		t.Fatalf("init --loop: exit %d, stderr %q\n%s", r.Code, r.Stderr, r.Stdout)
 	}
-	if !strings.Contains(r.Stdout, "created    "+brand.RulesFile()+"\n") || !strings.Contains(r.Stdout, "puts this repository on the loop") {
+	if !strings.Contains(r.Stdout, "created    "+brand.RulesFile()+"\n") || !strings.Contains(r.Stdout, "gives this repository its inbox") {
 		t.Errorf("init --loop does not report the rules file:\n%s", r.Stdout)
 	}
 	if got, err := os.ReadFile(filepath.Join(repo, brand.RulesFile())); err != nil || string(got) != rules.Preset() {
 		t.Errorf("the rules file is not the preset (%v)", err)
 	}
-	calls := len(x.Fake.Calls)
 	if out := sortOK(t, x, "add", "Fix the flaky login test", "--why", "it fails about one run in ten"); out != "+ B-1 noted, unsorted\n" {
 		t.Errorf("add after init --loop prints %q", out)
 	}
-	if len(x.Fake.Calls) != calls {
-		t.Errorf("add after init --loop reached the tracker: %+v", x.Fake.Calls[calls:])
-	}
-	// The option means nothing when the setup is taken out.
-	sortFails(t, x, api.ExitUsage, "--loop means nothing with --remove", "init", "--remove", "--loop")
 }
 
 // A detail under a larger item that Bycatch has no way to reach: the agent writes the line and

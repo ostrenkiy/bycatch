@@ -15,7 +15,7 @@ import (
 // archive, a tarball, a copied folder) can carry the `.git` file, a git directory of its
 // own with the way back in it, and a commondir line that names the git directory of a
 // repository next to it. Such a tree keeps its own identity, and a project file in it
-// that names the repository's backlog is refused like any other stranger's.
+// that names the repository's inbox is refused like any other stranger's.
 func TestReviewSecForgedWorktreeTakesTheIdentityOfASiblingRepository(t *testing.T) {
 	for _, tt := range []struct {
 		name  string
@@ -71,18 +71,18 @@ func TestReviewSecForgedWorktreeTakesTheIdentityOfASiblingRepository(t *testing.
 				}
 			}
 
-			// What that means for the backlog: the repository is attached, and the
+			// What that means for the inbox: the repository is attached, and the
 			// archive is not let in.
 			data := filepath.Join(root, "data")
 			if err := Admit(data, "shop", filepath.Join(shopDir, ".bycatch.toml"), shopDir); err != nil {
 				t.Fatalf("the repository's own first command: %v", err)
 			}
 			if err := Admit(data, "shop", filepath.Join(downloadDir, ".bycatch.toml"), downloadDir); err == nil {
-				t.Errorf("the archive is let into backlog shop without anyone attaching it")
+				t.Errorf("the archive is let into inbox shop without anyone attaching it")
 			}
 			// The variable is held to the same identity.
 			if err := AdmitNamed(data, "shop", downloadDir); err == nil {
-				t.Errorf("BYCATCH_PROJECT=shop from the archive is let into backlog shop")
+				t.Errorf("BYCATCH_PROJECT=shop from the archive is let into inbox shop")
 			}
 			if roots, err := Attached(data, "shop"); err != nil || len(roots) != 1 || roots[0] != shop {
 				t.Errorf("the record holds %q (%v), want the repository alone", roots, err)

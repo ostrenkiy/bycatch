@@ -2,7 +2,6 @@ package server
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"io"
 	"log"
@@ -15,9 +14,7 @@ import (
 	"github.com/ostrenkiy/bycatch/internal/api"
 	"github.com/ostrenkiy/bycatch/internal/brand"
 	"github.com/ostrenkiy/bycatch/internal/clock"
-	"github.com/ostrenkiy/bycatch/internal/core"
 	"github.com/ostrenkiy/bycatch/internal/inbox"
-	"github.com/ostrenkiy/bycatch/internal/project"
 )
 
 // DefaultAddr is where the server listens unless told otherwise: loopback only. There
@@ -25,7 +22,7 @@ import (
 const DefaultAddr = "127.0.0.1:7878"
 
 // Limits on a connection. A request is at most 1 MiB and an operation takes
-// milliseconds, so these only have to outlast a busy store (ten seconds) and a slow
+// milliseconds, so these only have to outlast a busy file (ten seconds) and a slow
 // link, and still shed a client that stalls.
 const (
 	readHeaderTimeout = 10 * time.Second
@@ -39,11 +36,11 @@ const (
 // Config is what Run needs to serve one data directory.
 type Config struct {
 	Addr    string      // HOST:PORT; empty means DefaultAddr, port 0 picks a free port
-	DataDir string      // each project's store lives in a directory of its own in here; created if missing
+	DataDir string      // each project's inbox lies in a directory of its own in here; created if missing
 	Tokens  []string    // accepted bearer tokens that open every project
 	Keys    []Key       // accepted keys with a name or for some projects; at least one of either
 	Clock   clock.Clock // nil means the system clock
-	Version string      // the binary's version, handed to the core
+	Version string      // the binary's version
 
 	// Ready is called once, with the server's base URL, when it accepts connections.
 	Ready func(url string)
@@ -51,22 +48,15 @@ type Config struct {
 	// Logf reports failures of the server itself. nil discards.
 	Logf func(format string, args ...any)
 
-	// Dispatcher replaces the core. Tests use it; leave it nil otherwise.
-	Dispatcher Dispatcher
-
-	// AllowQuery lets the query operation run (Options.AllowQuery).
-	AllowQuery bool
-
-	// Inbox shares the inboxes of leftovers in DataDir too. Whoever has a token can then
-	// read and change them.
-	Inbox bool
+	// Inbox takes the place of the inboxes in DataDir. Tests use it; leave it nil otherwise.
+	Inbox Inbox
 
 	// UpdateKey opens /update (Updates), and only that. Empty: there is no such address.
 	UpdateKey string
 }
 
 // Run serves until ctx is done, then stops accepting, lets requests in flight finish
-// and closes the stores. Stores are opened on first use and kept open.
+// and closes the inboxes, which are opened on first use and kept open.
 func Run(ctx context.Context, cfg Config) error {
 	addr := cfg.Addr
 	if addr == "" {
@@ -77,26 +67,20 @@ func Run(ctx context.Context, cfg Config) error {
 		return err
 	}
 
-	var box Inbox
-	d := cfg.Dispatcher
-	if d == nil {
+	box := cfg.Inbox
+	if box == nil {
 		if cfg.DataDir == "" {
 			return api.Errorf(api.CodeUsage, "the server has no data directory").
 				Hint("name one: %s", brand.Cmd("serve", "--data", "DIR"))
 		}
-		// The stores hold every project's history: private to the user who runs the server.
+		// What people wrote is private to the user who runs the server.
 		if err := os.MkdirAll(cfg.DataDir, 0o700); err != nil {
 			return api.Errorf(api.CodeUsage, "cannot create the data directory %s: %v", cfg.DataDir, unwrapPath(err)).
 				Hint("name a directory that can be written: %s", brand.Cmd("serve", "--data", "DIR"))
 		}
-		hub := core.NewHub(core.Options{DataDir: cfg.DataDir, Clock: cfg.Clock, Version: cfg.Version})
+		hub := inbox.NewHub(cfg.DataDir)
 		defer hub.Close()
-		if cfg.Inbox {
-			leftovers := inbox.NewHub(cfg.DataDir)
-			defer leftovers.Close()
-			box = leftovers
-		}
-		d = storeDirs{core: hub, dataDir: cfg.DataDir, logf: cfg.Logf}
+		box = hub
 	}
 
 	ln, loopback, err := listen(addr)
@@ -107,7 +91,7 @@ func Run(ctx context.Context, cfg Config) error {
 	if cfg.UpdateKey != "" {
 		updates = &Updates{Key: cfg.UpdateKey, Version: cfg.Version, DataDir: cfg.DataDir}
 	}
-	h, err := NewHandler(d, Options{Tokens: cfg.Tokens, Keys: cfg.Keys, Loopback: loopback, Logf: cfg.Logf, AllowQuery: cfg.AllowQuery, Inbox: box, Updates: updates, Clock: cfg.Clock})
+	h, err := NewHandler(Options{Tokens: cfg.Tokens, Keys: cfg.Keys, Loopback: loopback, Logf: cfg.Logf, Inbox: box, Updates: updates, Clock: cfg.Clock})
 	if err != nil {
 		ln.Close()
 		return err
@@ -131,7 +115,7 @@ func RunAccounts(ctx context.Context, programsAddr, peopleAddr string, accounts 
 		programs.Close()
 		return err
 	}
-	h, err := NewHandler(nil, Options{Accounts: accounts, More: more, Loopback: loopback, Logf: logf})
+	h, err := NewHandler(Options{Accounts: accounts, More: more, Loopback: loopback, Logf: logf})
 	if err != nil {
 		programs.Close()
 		pages.Close()
@@ -188,35 +172,6 @@ func serve(ctx context.Context, lns []net.Listener, handlers []http.Handler, log
 		<-served
 	}
 	return failed
-}
-
-// storeDirs stands between the handler and the core. A project's store is a file in a
-// directory of its own, <data dir>/<project>, and the server learns which projects there
-// are one request at a time: before the core opens a store, its directory is made,
-// private to the user who runs the server. The local client does the same for its one
-// project.
-type storeDirs struct {
-	core    Dispatcher
-	dataDir string
-	logf    func(format string, args ...any) // nil discards
-}
-
-func (s storeDirs) Dispatch(ctx context.Context, name, op string, meta api.Meta, args json.RawMessage) (json.RawMessage, error) {
-	// Only a name that can be a project's makes a directory. The handler has checked
-	// it already; nothing is created here on the word of a request alone.
-	if project.ValidName(name) {
-		dir := project.StoreDir(s.dataDir, name)
-		if err := os.MkdirAll(dir, 0o700); err != nil {
-			// The path is the operator's business and goes to the log; the caller
-			// learns what failed and whom to tell.
-			if s.logf != nil {
-				s.logf("cannot create the store directory %s: %v", dir, unwrapPath(err))
-			}
-			return nil, api.Errorf(api.CodeInternal, "the server cannot create the directory for the store of %s: %v", name, unwrapPath(err)).
-				Hint("tell whoever runs the server that its data directory cannot be written")
-		}
-	}
-	return s.core.Dispatch(ctx, name, op, meta, args)
 }
 
 // newHTTPServer applies the connection limits.

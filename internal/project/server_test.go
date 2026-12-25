@@ -12,15 +12,15 @@ import (
 
 func TestCleanServerURL(t *testing.T) {
 	good := map[string]string{
-		"http://127.0.0.1:7878":                "http://127.0.0.1:7878",
-		"http://127.0.0.1:7878/":               "http://127.0.0.1:7878",
-		"  https://backlog.example  ":          "https://backlog.example",
-		"https://backlog.example/team/":        "https://backlog.example/team",
-		"https://backlog.example/a/b///":       "https://backlog.example/a/b",
-		"HTTPS://Backlog.Example":              "https://Backlog.Example",
-		"http://[::1]:7878":                    "http://[::1]:7878",
-		"http://backlog.example":               "http://backlog.example", // the form is fine; the token rule is CheckServer's
-		"https://backlog.example:8443/bycatch": "https://backlog.example:8443/bycatch",
+		"http://127.0.0.1:7878":              "http://127.0.0.1:7878",
+		"http://127.0.0.1:7878/":             "http://127.0.0.1:7878",
+		"  https://inbox.example  ":          "https://inbox.example",
+		"https://inbox.example/team/":        "https://inbox.example/team",
+		"https://inbox.example/a/b///":       "https://inbox.example/a/b",
+		"HTTPS://Backlog.Example":            "https://Backlog.Example",
+		"http://[::1]:7878":                  "http://[::1]:7878",
+		"http://inbox.example":               "http://inbox.example", // the form is fine; the token rule is CheckServer's
+		"https://inbox.example:8443/bycatch": "https://inbox.example:8443/bycatch",
 	}
 	for in, want := range good {
 		got, err := CleanServerURL(in, EnvServer)
@@ -33,38 +33,38 @@ func TestCleanServerURL(t *testing.T) {
 		name, in string
 		wantIn   string // in the message
 	}{
-		{"no scheme", "backlog.example", "it has to start with http:// or https://"},
+		{"no scheme", "inbox.example", "it has to start with http:// or https://"},
 		{"a host and a port read as a scheme", "localhost:7878", "it has to start with http:// or https://"},
-		{"another scheme", "ftp://backlog.example", "it has to start with http:// or https://"},
+		{"another scheme", "ftp://inbox.example", "it has to start with http:// or https://"},
 		{"a file", "file:///tmp/x", "it has to start with http:// or https://"},
 		{"a socket", "unix:///tmp/sock", "it has to start with http:// or https://"},
 		{"a script", "javascript:alert(1)", "it has to start with http:// or https://"},
 		{"no host", "http://", "it names no host"},
 		{"a port and no host", "http://:7878", "it names no host"},
-		{"no slashes", "http:backlog.example", "it names no host"},
-		{"a query", "https://backlog.example/?team=a", "may not carry a query, a fragment or credentials"},
-		{"an empty query", "https://backlog.example?", "may not carry a query, a fragment or credentials"},
-		{"a fragment", "https://backlog.example/#x", "may not carry a query, a fragment or credentials"},
-		{"an empty fragment", "https://backlog.example#", "may not carry a query, a fragment or credentials"},
-		{"a user and a password", "https://ana:hunter2@backlog.example", "may not carry a query, a fragment or credentials"},
-		{"a user alone", "https://ana@backlog.example", "may not carry a query, a fragment or credentials"},
-		{"a host dressed as a user", "http://127.0.0.1@backlog.example", "may not carry a query, a fragment or credentials"},
-		{"a control character", "http://backlog.example\x7f", "does not parse as a URL"},
-		{"a space in the host", "http://backlog example", "does not parse as a URL"},
-		{"a backslash in the host", `http://127.0.0.1\@backlog.example`, "does not parse as a URL"},
-		{"a port that is not a number", "http://backlog.example:http", "does not parse as a URL"},
+		{"no slashes", "http:inbox.example", "it names no host"},
+		{"a query", "https://inbox.example/?team=a", "may not carry a query, a fragment or credentials"},
+		{"an empty query", "https://inbox.example?", "may not carry a query, a fragment or credentials"},
+		{"a fragment", "https://inbox.example/#x", "may not carry a query, a fragment or credentials"},
+		{"an empty fragment", "https://inbox.example#", "may not carry a query, a fragment or credentials"},
+		{"a user and a password", "https://ana:hunter2@inbox.example", "may not carry a query, a fragment or credentials"},
+		{"a user alone", "https://ana@inbox.example", "may not carry a query, a fragment or credentials"},
+		{"a host dressed as a user", "http://127.0.0.1@inbox.example", "may not carry a query, a fragment or credentials"},
+		{"a control character", "http://inbox.example\x7f", "does not parse as a URL"},
+		{"a space in the host", "http://inbox example", "does not parse as a URL"},
+		{"a backslash in the host", `http://127.0.0.1\@inbox.example`, "does not parse as a URL"},
+		{"a port that is not a number", "http://inbox.example:http", "does not parse as a URL"},
 		{"an empty port", "http://127.0.0.1:", "the port after the colon is empty"},
-		{"an empty port after a name", "https://backlog.example:", "the port after the colon is empty"},
+		{"an empty port after a name", "https://inbox.example:", "the port after the colon is empty"},
 		{"an empty port after an address in brackets", "http://[::1]:", "the port after the colon is empty"},
 		{"an empty port in front of a path", "http://localhost:/team/", "the port after the colon is empty"},
 		{"a port past the last one", "http://127.0.0.1:65536", "its port is above 65535"},
 		{"a port with a digit too many", "http://127.0.0.1:99999", "its port is above 65535"},
 		{"the default port typed twice", "http://localhost:78780", "its port is above 65535"},
-		{"a port past the last one, over https", "https://backlog.example:443443", "its port is above 65535"},
+		{"a port past the last one, over https", "https://inbox.example:443443", "its port is above 65535"},
 		{"a port past the last one, in front of a path", "http://[::1]:100000/team", "its port is above 65535"},
 		{"a port no number type holds", "http://127.0.0.1:99999999999999999999999999", "its port is above 65535"},
 		{"port 0", "http://127.0.0.1:0", "its port is 0"},
-		{"port 0, however it is written", "https://backlog.example:000", "its port is 0"},
+		{"port 0, however it is written", "https://inbox.example:000", "its port is 0"},
 		{"empty", "   ", "it has to start with http:// or https://"},
 	}
 	for _, tt := range bad {
@@ -94,7 +94,7 @@ func TestCleanServerURL(t *testing.T) {
 		t.Errorf("hints = %q, want the first to point at a variable that is not set", e.Hints)
 	}
 	// A port is a number from 1 to 65535: one that is, is taken as it is written.
-	for _, in := range []string{"http://127.0.0.1:1", "http://127.0.0.1:80", "https://backlog.example:443", "http://127.0.0.1:07878", "http://[::1]:65535", "http://127.0.0.1:065535"} {
+	for _, in := range []string{"http://127.0.0.1:1", "http://127.0.0.1:80", "https://inbox.example:443", "http://127.0.0.1:07878", "http://[::1]:65535", "http://127.0.0.1:065535"} {
 		if got, err := CleanServerURL(in, EnvServer); err != nil || got != in {
 			t.Errorf("CleanServerURL(%q) = %q, %v", in, got, err)
 		}
@@ -114,7 +114,7 @@ func TestCleanServerURL(t *testing.T) {
 // agent takes that as "try again".
 func TestLoadRefusesAPortThatNoMachineHas(t *testing.T) {
 	root := tree(t, map[string]string{brand.ProjectFile(): `project = "p-1"`})
-	for _, server := range []string{"http://127.0.0.1:65536", "http://localhost:78780", "https://backlog.example:443443", "http://[::1]:100000/team", "http://127.0.0.1:0"} {
+	for _, server := range []string{"http://127.0.0.1:65536", "http://localhost:78780", "https://inbox.example:443443", "http://[::1]:100000/team", "http://127.0.0.1:0"} {
 		for _, token := range []string{"", "sesame"} {
 			env := Env{EnvServer: server, EnvToken: token, EnvActor: "ana", EnvActorKind: "person", EnvSession: "s-1", "HOME": abs("/home/u")}
 			cfg, err := Load(env, root, Host{Name: "box"})
@@ -145,13 +145,13 @@ func TestServerErrorsDoNotRepeatSecrets(t *testing.T) {
 		secrets   []string
 		wantShown string
 	}{
-		{"https://ana:hunter2@backlog.example", []string{"hunter2", "ana"}, `"https://…@backlog.example"`},
-		{"ftp://ana:hunter2@backlog.example/x", []string{"hunter2", "ana"}, `"ftp://…@backlog.example/x"`},
-		{"https://backlog.example/?token=hunter2", []string{"hunter2"}, `"https://backlog.example/?…"`},
-		{"https://backlog.example/#hunter2", []string{"hunter2"}, `"https://backlog.example/#…"`},
-		{"http://ana:hun?ter2@backlog example", []string{"hun", "ter2", "ana"}, `"http://…@backlog example"`},
-		{"http://ana:hun/ter2@backlog.example:port", []string{"hun", "ter2", "ana"}, `"http://…@backlog.example:port"`},
-		{"ana:hunter2@backlog.example", []string{"hunter2", "ana"}, `"…@backlog.example"`},
+		{"https://ana:hunter2@inbox.example", []string{"hunter2", "ana"}, `"https://…@inbox.example"`},
+		{"ftp://ana:hunter2@inbox.example/x", []string{"hunter2", "ana"}, `"ftp://…@inbox.example/x"`},
+		{"https://inbox.example/?token=hunter2", []string{"hunter2"}, `"https://inbox.example/?…"`},
+		{"https://inbox.example/#hunter2", []string{"hunter2"}, `"https://inbox.example/#…"`},
+		{"http://ana:hun?ter2@inbox example", []string{"hun", "ter2", "ana"}, `"http://…@inbox example"`},
+		{"http://ana:hun/ter2@inbox.example:port", []string{"hun", "ter2", "ana"}, `"http://…@inbox.example:port"`},
+		{"ana:hunter2@inbox.example", []string{"hunter2", "ana"}, `"…@inbox.example"`},
 	}
 	for _, tt := range tests {
 		_, err := CleanServerURL(tt.in, EnvServer)
@@ -168,7 +168,7 @@ func TestServerErrorsDoNotRepeatSecrets(t *testing.T) {
 	}
 
 	// Credentials get a hint of their own, ahead of the general one: where the token goes.
-	_, err := CleanServerURL("https://ana:hunter2@backlog.example", EnvServer)
+	_, err := CleanServerURL("https://ana:hunter2@inbox.example", EnvServer)
 	e := wantError(t, err, api.CodeUsage)
 	if len(e.Hints) != 2 || !strings.Contains(e.Hints[0], EnvToken) || !strings.Contains(e.Hints[0], "@") {
 		t.Errorf("hints = %q, want the first to send the secret to %s", e.Hints, EnvToken)
@@ -186,7 +186,7 @@ func TestLoopbackHost(t *testing.T) {
 	no := []string{
 		"", ".", "localhost..", "local host", "localhostx", "xlocalhost", "notlocalhost",
 		"app.localhost", "localhost.example", "localhost.localdomain", "ip6-localhost",
-		"backlog.example", "127.0.0.1.example", "127.0.0.1.", "127.1", "127", "0x7f.0.0.1", "0177.0.0.1", "2130706433",
+		"inbox.example", "127.0.0.1.example", "127.0.0.1.", "127.1", "127", "0x7f.0.0.1", "0177.0.0.1", "2130706433",
 		"128.0.0.1", "126.255.255.255", "0.0.0.0", "10.0.0.1", "192.168.1.1", "169.254.0.1",
 		"::", "::2", "::ffff:127.0.0.1", "::127.0.0.1", "fe80::1", "::1%lo0", "[::1]", "1",
 	}
@@ -211,10 +211,10 @@ func TestCheckServerTokenRule(t *testing.T) {
 		refused   bool
 	}{
 		// https carries the token anywhere.
-		{"https://backlog.example", true, false},
-		{"https://backlog.example:8443/team", true, false},
+		{"https://inbox.example", true, false},
+		{"https://inbox.example:8443/team", true, false},
 		{"https://10.0.0.5", true, false},
-		{"HTTPS://backlog.example", true, false},
+		{"HTTPS://inbox.example", true, false},
 		// Plain http carries it to this machine only.
 		{"http://127.0.0.1:7878", true, false},
 		{"http://127.0.0.1", true, false},
@@ -227,9 +227,9 @@ func TestCheckServerTokenRule(t *testing.T) {
 		{"http://[0:0:0:0:0:0:0:1]:7878", true, false},
 		{"http://127.0.0.1:7878/behind/a/proxy", true, false},
 		// And to nothing else, however local it looks.
-		{"http://backlog.example", true, true},
-		{"http://backlog.example:7878", true, true},
-		{"HTTP://backlog.example:7878", true, true},
+		{"http://inbox.example", true, true},
+		{"http://inbox.example:7878", true, true},
+		{"HTTP://inbox.example:7878", true, true},
 		{"http://10.0.0.5:7878", true, true},
 		{"http://192.168.1.20:7878", true, true},
 		{"http://0.0.0.0:7878", true, true},
@@ -243,10 +243,10 @@ func TestCheckServerTokenRule(t *testing.T) {
 		{"http://2130706433:7878", true, true},
 		{"http://my-laptop:7878", true, true},
 		// Without a token there is nothing to protect.
-		{"http://backlog.example:7878", false, false},
+		{"http://inbox.example:7878", false, false},
 		{"http://10.0.0.5:7878", false, false},
 		{"http://127.0.0.1:7878", false, false},
-		{"https://backlog.example", false, false},
+		{"https://inbox.example", false, false},
 	}
 	for _, tt := range tests {
 		err := CheckServer(tt.server, tt.withToken, EnvServer)
@@ -278,15 +278,15 @@ func TestCheckServerTokenRule(t *testing.T) {
 	}
 
 	// The tunnel hint is a command for this very server: its host and its port.
-	e := wantError(t, CheckServer("http://backlog.example:9000/team", true, EnvServer), api.CodeUsage)
-	if !strings.Contains(e.Message, "(http://backlog.example:9000)") {
+	e := wantError(t, CheckServer("http://inbox.example:9000/team", true, EnvServer), api.CodeUsage)
+	if !strings.Contains(e.Message, "(http://inbox.example:9000)") {
 		t.Errorf("message = %q, want the address it is about", e.Message)
 	}
-	if len(e.Hints) != 2 || !strings.Contains(e.Hints[1], "ssh -N -L 7878:127.0.0.1:9000 backlog.example") || !strings.Contains(e.Hints[1], EnvServer+"=http://127.0.0.1:7878") {
+	if len(e.Hints) != 2 || !strings.Contains(e.Hints[1], "ssh -N -L 7878:127.0.0.1:9000 inbox.example") || !strings.Contains(e.Hints[1], EnvServer+"=http://127.0.0.1:7878") {
 		t.Errorf("hints = %q", e.Hints)
 	}
-	e = wantError(t, CheckServer("http://backlog.example", true, EnvServer), api.CodeUsage)
-	if !strings.Contains(e.Hints[1], "ssh -N -L 7878:127.0.0.1:80 backlog.example") {
+	e = wantError(t, CheckServer("http://inbox.example", true, EnvServer), api.CodeUsage)
+	if !strings.Contains(e.Hints[1], "ssh -N -L 7878:127.0.0.1:80 inbox.example") {
 		t.Errorf("tunnel hint without a port = %q", e.Hints[1])
 	}
 
@@ -302,7 +302,7 @@ func TestCheckServerTokenRule(t *testing.T) {
 			t.Errorf("CheckServer(%q): tunnel hint %q", server, e.Hints[2])
 		}
 	}
-	for _, server := range []string{"http://backlog.example:7878", "http://10.0.0.5:7878", "http://localhost.example:7878"} {
+	for _, server := range []string{"http://inbox.example:7878", "http://10.0.0.5:7878", "http://localhost.example:7878"} {
 		if e := wantError(t, CheckServer(server, true, EnvServer), api.CodeUsage); len(e.Hints) != 2 {
 			t.Errorf("CheckServer(%q): hints %q, want the two ways on and nothing else", server, e.Hints)
 		}
@@ -407,18 +407,18 @@ func TestLoadChecksTheToken(t *testing.T) {
 		"sesame\u00a0":  "sesame",
 		" \r\n":         "", // nothing but blank space is no token
 	} {
-		cfg, err := load("https://backlog.example", token)
+		cfg, err := load("https://inbox.example", token)
 		if err != nil || cfg.Token != want {
 			t.Errorf("token %q: Load = %+v, %v; want the token %q", token, cfg, err, want)
 		}
 	}
 	// No token is left to protect, so plain http to another machine is allowed again.
-	if cfg, err := load("http://backlog.example:7878", " \r\n"); err != nil || cfg.Token != "" {
+	if cfg, err := load("http://inbox.example:7878", " \r\n"); err != nil || cfg.Token != "" {
 		t.Errorf("a token of blank space: %+v, %v", cfg, err)
 	}
 
 	for _, token := range []string{"sesame\n0123", "sesame 0123", "sesame\x7f", "\ufeffsesame", "sésame"} {
-		for _, server := range []string{"https://backlog.example", "http://127.0.0.1:7878"} {
+		for _, server := range []string{"https://inbox.example", "http://127.0.0.1:7878"} {
 			cfg, err := load(server, token)
 			e := wantError(t, err, api.CodeUsage)
 			if cfg != nil || !strings.HasPrefix(e.Message, EnvToken+" has ") || strings.Contains(e.Message+strings.Join(e.Hints, " "), "sesame") {
@@ -445,7 +445,7 @@ func TestLoadAppliesTheTokenRule(t *testing.T) {
 		return Load(env, filepath.Join(root), host)
 	}
 
-	if cfg, err := load("http://backlog.example:7878", "secret"); err == nil {
+	if cfg, err := load("http://inbox.example:7878", "secret"); err == nil {
 		t.Errorf("Load accepted a token over plain http to another machine: %+v", cfg)
 	} else {
 		e := wantError(t, err, api.CodeUsage)
@@ -454,8 +454,8 @@ func TestLoadAppliesTheTokenRule(t *testing.T) {
 		}
 	}
 	for _, ok := range [][2]string{
-		{"http://backlog.example:7878", ""},
-		{"https://backlog.example", "secret"},
+		{"http://inbox.example:7878", ""},
+		{"https://inbox.example", "secret"},
 		{"http://127.0.0.1:7878", "secret"},
 		{"http://localhost:7878/", "secret"},
 		{"http://[::1]:7878", "secret"},

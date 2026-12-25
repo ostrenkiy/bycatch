@@ -1,6 +1,6 @@
 // Package rules reads the rules file: the committed file in the repository root that
 // says what the repository does with what sessions leave behind. Its presence switches
-// the repository to the loop; a repository without it uses the tracker as before.
+// the inbox on; a repository without it has none.
 //
 // The file holds the kinds of item, each with its home and its lifetime, the settings
 // of the homes, the buffer's age limit and when a session is asked to sort. None
@@ -693,8 +693,7 @@ func readSmall(p string) ([]byte, error) {
 	return data, nil
 }
 
-// bad is the error of a rules file that cannot be used. While the file is there the
-// repository is on the loop, so nothing falls back to the tracker: the file is fixed.
+// bad is the error of a rules file that cannot be used.
 func bad(shown, format string, args ...any) *api.Error {
 	return api.Errorf(api.CodeUsage, "%s %s", shown, fmt.Sprintf(format, args...))
 }

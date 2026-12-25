@@ -32,7 +32,7 @@ type textData struct {
 	Title     string // the product in a sentence
 	Tagline   string
 	Skill     string // the skill's name and directory
-	RulesFile string // the rules file of the loop
+	RulesFile string // the rules file
 	Example   string // an answer that names a tool in words
 	Details   string // what becomes of a small detail, by the rules file
 	Changes   string // which changes name an item, by the rules file
@@ -90,28 +90,22 @@ func capital(s string) string {
 // phrase renders one of the shared phrases defined in templates/common.tmpl.
 func phrase(name string) string { return render(name, baseData()) }
 
-// SkillText is the skill file of a repository that uses the tracker. Claude Code and
-// Codex get the same bytes: the frontmatter holds only the two keys every reader of the
-// format accepts.
-func SkillText() string { return render("skill.md.tmpl", baseData()) }
-
-// LoopSkillText is the skill file of a repository on the loop, and the plugin's: when
-// to note a leftover, how to choose its kind and how to sort it, on one screen. It has
-// the name of the other skill and takes its place; a repository has one of the two. This is
+// SkillText is the skill file of a repository, and the plugin's: when
+// to note a leftover, how to choose its kind and how to sort it, on one screen. This is
 // the text for the settings of the preset. The plugin has one text for all repositories, and
 // where another setting holds, the commands say so.
-func LoopSkillText() string { return render("skill-loop.md.tmpl", baseData()) }
+func SkillText() string { return render("skill.md.tmpl", baseData()) }
 
 // SetupSkillText is the plugin's second skill, which a person runs once in a repository.
 func SetupSkillText() string { return render("skill-setup.md.tmpl", baseData()) }
 
-// loopSkillFor is the skill file of a repository with rules of its own. With nil, for rules
+// skillFor is the skill file of a repository with rules of its own. With nil, for rules
 // that cannot be read, it is that of a file that leaves every setting out.
-func loopSkillFor(r *rules.Rules) string { return render("skill-loop.md.tmpl", dataFor(r)) }
+func skillFor(r *rules.Rules) string { return render("skill.md.tmpl", dataFor(r)) }
 
-// loopAgentsBlockFor is the block for a repository with rules of its own, as loopSkillFor.
-func loopAgentsBlockFor(r *rules.Rules) string {
-	return strings.TrimRight(render("agents-loop.md.tmpl", dataFor(r)), "\n")
+// agentsBlockFor is the block for a repository with rules of its own, as skillFor.
+func agentsBlockFor(r *rules.Rules) string {
+	return strings.TrimRight(render("agents.md.tmpl", dataFor(r)), "\n")
 }
 
 func dataFor(r *rules.Rules) textData {
@@ -124,31 +118,21 @@ func dataFor(r *rules.Rules) textData {
 	return d
 }
 
-// RulesFileText is the rules file init writes for a repository that goes on the loop.
+// RulesFileText is the rules file init writes for a repository that has none.
 func RulesFileText() string { return rules.Preset() }
 
-// AgentsBlock is the block init keeps in AGENTS.md of a repository that uses the tracker,
-// markers included, without a final newline.
+// AgentsBlock is the block init keeps in AGENTS.md, markers included, without a final
+// newline: what the skill says, in fewer words.
 func AgentsBlock() string {
 	return strings.TrimRight(render("agents.md.tmpl", baseData()), "\n")
 }
 
-// LoopAgentsBlock is the block of a repository on the loop: what the loop's skill says,
-// in fewer words. It stands between the same markers, so that the one takes the place of
-// the other when a repository goes on the loop or leaves it.
-func LoopAgentsBlock() string {
-	return strings.TrimRight(render("agents-loop.md.tmpl", baseData()), "\n")
-}
-
 // rulesText is the Codex rule file: one rule per everyday command, which lets that
-// command run without a prompt and outside the sandbox, and nothing for any other. On the loop
-// the forms of sort that send nothing are among them (sortWays).
-func rulesText(loop bool) string {
+// command run without a prompt and outside the sandbox, and nothing for any other. The forms of sort that send nothing are among them (sortWays).
+func rulesText() string {
 	d := baseData()
 	d.Commands = everydayCommands
-	if loop {
-		d.SortWays = append([]string{"--help"}, sortWays...)
-	}
+	d.SortWays = append([]string{"--help"}, sortWays...)
 	return render("codex.rules.tmpl", d)
 }
 
@@ -160,7 +144,7 @@ func projectFileText(project string) string {
 }
 
 // Hook subcommands, as `hook` takes them, and the events they are registered under.
-// Two belong to the loop: the stop hook asks a session once, at the end of a turn, to sort
+// The stop hook asks a session once, at the end of a turn, to sort
 // what it noted, and the hook on a file hands it the one old note that fits its work.
 const (
 	hookStart = "session-start"
@@ -213,7 +197,7 @@ func inlineHooksSnippet(hooks []hookEntry) string {
 // and fail when a text names a command or a flag that does not exist.
 type Mention struct {
 	Source  string   // one of the Mention constants below
-	Line    string   // the command line with the product name, e.g. "bycatch claim --next"
+	Line    string   // the command line with the product name, e.g. "bycatch sort --show"
 	Command string   // the subcommand; empty when the line is the bare command
 	Flags   []string // the --flags on the line, in order
 }
@@ -221,22 +205,18 @@ type Mention struct {
 // Where a Mention comes from.
 const (
 	MentionSkill      = "skill"
-	MentionLoopSkill  = "loop skill"
 	MentionSetupSkill = "setup skill"
 	MentionAgents     = "agents"
-	MentionLoopAgents = "loop agents"
 	MentionHooks      = "hooks"
 )
 
-// Mentions lists every command line in the two skills, in the two AGENTS.md blocks and
-// in the hook entries, in order of appearance and without repeats.
+// Mentions lists every command line in the two skills, in the AGENTS.md block and in
+// the hook entries, in order of appearance and without repeats.
 func Mentions() []Mention {
 	var out []Mention
 	out = append(out, textMentions(MentionSkill, SkillText())...)
-	out = append(out, textMentions(MentionLoopSkill, LoopSkillText())...)
 	out = append(out, textMentions(MentionSetupSkill, SetupSkillText())...)
 	out = append(out, textMentions(MentionAgents, AgentsBlock())...)
-	out = append(out, textMentions(MentionLoopAgents, LoopAgentsBlock())...)
 	for _, h := range allHarnesses {
 		for _, sub := range []string{hookStart, hookFile, hookStop, hookEnd} {
 			out = append(out, Mention{

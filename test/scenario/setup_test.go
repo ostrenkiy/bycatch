@@ -171,7 +171,7 @@ func TestSetupWithTheIssuesOfEachRepository(t *testing.T) {
 // start of a session, until a person said yes; and after they took that back it reads nothing again.
 func TestAMadeUpAddressReadsNothingFromTheServer(t *testing.T) {
 	const address, secret = "https://github.com/ann/shop.git", "The customer list is on the old disk"
-	w := bintest.NewSharedWorld(t)
+	w := bintest.NewWorld(t, bintest.Served)
 	computer := func(name, session string) *bintest.Actor {
 		a := w.ClaudeCode(session)
 		home := filepath.Join(t.TempDir(), name)
@@ -221,7 +221,7 @@ func TestAMadeUpAddressReadsNothingFromTheServer(t *testing.T) {
 // then its notes wait, and none is lost.
 func TestAnUpdateAsksOnceAndLosesNothing(t *testing.T) {
 	const old, waits = "Noted before the update", "Noted after the update"
-	w := bintest.NewSharedWorld(t)
+	w := bintest.NewWorld(t, bintest.Served)
 	a := w.ClaudeCode("sess-1")
 	home := t.TempDir()
 	a.Env("HOME", home)
@@ -257,7 +257,7 @@ func TestAnInboxThatNobodyHasIsNotFreeToTake(t *testing.T) {
 		a.Env(project.EnvDataDir, filepath.Join(home, "data"))
 		setupRepository(t, a, name, "")
 	}
-	// Both come with their files, as clones do. `init` would make a backlog beside the inbox.
+	// Both come with their files, as clones do. `init` would make an inbox of its own.
 	made := w.ClaudeCode("sess-3")
 	made.Env("HOME", home)
 	made.Env(project.EnvDataDir, filepath.Join(t.TempDir(), "data"))

@@ -1,34 +1,32 @@
 // Package bintest is the harness for tests that drive the built binary: the acceptance
-// scenarios, the concurrency test and the benchmark.
+// scenarios.
 //
-// A World is one backlog with a clock the test controls. Actors are identities with
+// A World is one project and its inbox, with a clock the test controls. Actors are identities with
 // their own working directories, each holding the same project file, as worktrees of
-// one repository would. In Local mode every actor's process opens the store directly;
-// in Served mode a server process owns the store and the actors talk to it. A scenario
+// one repository would. In Local mode every actor's process opens the inbox directly;
+// in Served mode a server process owns the inbox and the actors talk to it. A scenario
 // is written once and run in both:
 //
 //	bintest.EachMode(t, func(t *testing.T, w *bintest.World) {
 //		a := w.Actor("claude-code", "agent", "sess-a")
 //		b := w.Actor("codex", "agent", "sess-b")
-//		a.Run("add", "Fix flaky login test", "--done-when", "passes 50 runs").OK()
-//		var res api.ClaimResult
-//		b.JSON(&res, "claim", "--next").OK()
+//		a.WriteRules("")
+//		b.WriteRules("")
+//		a.Run("add", "The login test fails now and then", "--why", "seen twice").OK()
+//		var res loop.State
+//		b.JSON(&res, "sort").OK()
 //		w.Advance(9 * time.Hour)
 //	})
 //
-// A local store is used only from a repository it is attached to (project.Admit), and
+// A local inbox is used only from a repository it is attached to (project.Admit), and
 // the actors' directories are plain directories, each a repository of its own to that
 // rule. So in Local mode the harness attaches every actor when it makes it: it puts the
-// actor's directory on the record of the world's store, the way `init` does for a
-// clone. That creates the directory of the store, with the record in it, before any
+// actor's directory on the record of the world's project, the way `init` does for a
+// clone. That creates the directory of the inbox, with the record in it, before any
 // command has run; the database is still created by the first command that uses it.
-// The record is written whatever is there already. A store that a test wrote itself has
-// none (internal/seed writes the database alone): the actors can use it all the same,
-// whether they were made before it was written or after. Stranger makes the one kind of
-// actor that is not attached. The variable that names a project is checked the same way
-// inside a git repository and not outside one; the actors' directories are outside any,
-// unless the tests keep their temp directory in a checkout. In Served mode nothing is recorded: the server lets in
-// whoever holds its token.
+// Stranger makes the one kind of actor that is not attached. The variable that names a
+// project is checked the same way. In Served mode nothing of this is on the server: it
+// lets in whoever holds its token.
 //
 // Processes get a small, fixed environment, never the test's own: nothing of the
 // machine's harness variables, home directory or data directory leaks in. An actor made
@@ -63,13 +61,15 @@ import (
 	"github.com/ostrenkiy/bycatch/internal/api"
 	"github.com/ostrenkiy/bycatch/internal/brand"
 	"github.com/ostrenkiy/bycatch/internal/project"
+	"github.com/ostrenkiy/bycatch/internal/rules"
+	"github.com/ostrenkiy/bycatch/internal/rules/rulestest"
 )
 
-// Mode says how actors reach the store.
+// Mode says how actors reach the inbox.
 type Mode int
 
 const (
-	// Local: each process opens the project's SQLite file under the data directory.
+	// Local: each process opens the project's inbox under the data directory.
 	Local Mode = iota
 	// Served: one server process owns the data directory; actors use HTTP.
 	Served
@@ -87,22 +87,22 @@ func (m Mode) String() string {
 var Start = time.Date(2026, 1, 5, 9, 0, 0, 0, time.UTC)
 
 // ProjectName is the project every World's project file names. Worlds do not share
-// stores, so one name serves them all.
+// inboxes, so one name serves them all.
 const ProjectName = "testrepo-0a1b"
 
 // runTimeout bounds one command. Commands take milliseconds; a hang should fail the
 // test that caused it, not the whole run's deadline.
 const runTimeout = 60 * time.Second
 
-// World is one backlog, its clock, and in Served mode its server.
+// World is one inbox, its clock, and in Served mode its server.
 type World struct {
 	Mode    Mode
 	Project string // the name in every actor's project file
 
-	// DataDir holds the stores: the actors' own in Local mode, the server's in Served
+	// DataDir holds the inboxes: the actors' own in Local mode, the server's in Served
 	// mode. It does not exist until the server creates it, or in Local mode until the
-	// first actor is made or a Stranger's command uses the store. The world's one
-	// store is the file StorePath names, in the directory StoreDir names.
+	// first actor is made or a Stranger's command uses the inbox. The world's one
+	// inbox is the file StorePath names, in the directory StoreDir names.
 	DataDir string
 
 	// Server and Token are the server's base URL and bearer token in Served mode;
@@ -122,43 +122,31 @@ type World struct {
 	actors int
 
 	// clientData is the data directory of an actor's process in Served mode, where it
-	// would put a local store. Only the record of attached repositories is there.
+	// would put a local inbox. Only the record of attached repositories is there.
 	clientData string
 }
 
-// StoreDir is the directory of the world's store, <DataDir>/<Project>: the one place a
-// sandbox has to be able to write for this backlog. In Served mode it exists once the
-// server has used the store; in Local mode once an actor has been made (the record of
-// attached repositories is in it) or a command has used the store.
+// StoreDir is the directory of the world's inbox, <DataDir>/<Project>: the one place a
+// sandbox has to be able to write for this project. In Served mode it exists once the
+// server has used the inbox; in Local mode once an actor has been made (the record of
+// attached repositories is in it) or a command has used the inbox.
 func (w *World) StoreDir() string { return project.StoreDir(w.DataDir, w.Project) }
 
-// StorePath is the SQLite file of the world's store, inside StoreDir. The core creates
-// it on first use, never the harness; a test that seeds or inspects a store directly
+// StorePath is the SQLite file of the world's inbox, inside StoreDir. The program
+// creates it on first use, never the harness; a test that inspects an inbox directly
 // finds it here.
-func (w *World) StorePath() string { return project.StorePath(w.DataDir, w.Project) }
+func (w *World) StorePath() string { return filepath.Join(w.StoreDir(), project.InboxFile) }
 
-// AttachedPath is the record of the repositories the world's local store is attached
+// AttachedPath is the record of the repositories the world's local inbox belongs
 // to, inside StoreDir: one line for every actor made with Actor, ClaudeCode or Codex.
 func (w *World) AttachedPath() string { return project.AttachedPath(w.DataDir, w.Project) }
 
-// NewWorld makes a fresh backlog for one test. Everything it creates lives under the
+// NewWorld makes a fresh project for one test. Everything it creates lives under the
 // test's temporary directory, and a server it starts is stopped when the test ends.
+//
+// The actors of a Served world are on one machine until a test gives one a data
+// directory of its own (project.EnvDataDir).
 func NewWorld(t testing.TB, mode Mode) *World {
-	t.Helper()
-	return newWorld(t, mode, true)
-}
-
-// NewSharedWorld is NewWorld in Served mode with a server that shares the inbox of
-// leftovers too (serve --inbox). Its actors are on one machine until a test gives one a
-// data directory of its own (project.EnvDataDir).
-func NewSharedWorld(t testing.TB) *World {
-	t.Helper()
-	return newWorld(t, Served, true, "--inbox")
-}
-
-// newWorld is NewWorld with the choice of whether a served world's server runs query
-// (serve --allow-query). The scenarios use query in both modes, so NewWorld allows it.
-func newWorld(t testing.TB, mode Mode, allowQuery bool, flags ...string) *World {
 	t.Helper()
 	root := t.TempDir()
 	// The temp dir may be reached through a symlink (/var and /private/var on macOS);
@@ -184,7 +172,7 @@ func newWorld(t testing.TB, mode Mode, allowQuery bool, flags ...string) *World 
 	w.writeClock()
 	if mode == Served {
 		w.clientData = filepath.Join(root, "client-data")
-		w.startServer(allowQuery, flags...)
+		w.startServer()
 	}
 	return w
 }
@@ -293,12 +281,12 @@ func (w *World) Codex(session string) *Actor {
 }
 
 // Stranger returns an actor like Actor's, except that it is a repository the world's
-// store is not attached to: a directory with the same project file and a .git directory
+// project is not attached to: a directory with the same project file and a .git directory
 // of its own, which the harness does not record. It is what a clone of somebody else's
-// repository is that carries this backlog's name. In Local mode its commands are refused
-// (exit 5) once the store exists or the world has an attached actor, until `init` is
+// repository is that carries this inbox's name. In Local mode its commands are refused
+// (exit 5) once the inbox exists or the world has an attached actor, until `init` is
 // run in its directory, and naming the project through the environment does not get it
-// past that; in a world with neither, its first command creates the backlog and
+// past that; in a world with neither, its first command creates the inbox and
 // attaches it by doing so. In Served mode its commands are refused in every case.
 func (w *World) Stranger(name, kind, session string) *Actor {
 	w.t.Helper()
@@ -310,7 +298,7 @@ func (w *World) Stranger(name, kind, session string) *Actor {
 }
 
 // newActor makes the directory and the environment of an actor; identity is the part of
-// the environment that says who it is. The actor is attached to the world's store.
+// the environment that says who it is. The actor is attached to the world's project.
 func (w *World) newActor(name string, identity map[string]string) *Actor {
 	w.t.Helper()
 	return w.makeActor(name, identity, true)
@@ -352,7 +340,7 @@ func (w *World) makeActor(name string, identity map[string]string, attach bool) 
 			_, err = project.Attach(data, w.Project, root)
 		}
 		if err != nil {
-			w.t.Fatalf("attaching the actor's directory to the store: %v", err)
+			w.t.Fatalf("attaching the actor's directory to the project: %v", err)
 		}
 	}
 
@@ -368,6 +356,16 @@ func (w *World) makeActor(name string, identity map[string]string, attach bool) 
 		env[project.EnvDataDir] = w.DataDir
 	}
 	return &Actor{Dir: dir, w: w, env: env}
+}
+
+// WriteRules writes the rules file into the actor's directory, as a checkout of a
+// repository that has committed one holds it. more is added at its end. Until then the
+// actor is in a repository that keeps no leftovers.
+func (a *Actor) WriteRules(more string) {
+	a.w.t.Helper()
+	if err := os.WriteFile(rules.Path(a.Dir), []byte(rulestest.ByAgent()+more), 0o644); err != nil {
+		a.w.t.Fatalf("rules file: %v", err)
+	}
 }
 
 // Env sets one variable in the actor's environment for the commands that follow. An

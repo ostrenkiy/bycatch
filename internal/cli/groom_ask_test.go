@@ -77,7 +77,6 @@ func TestCleanUpInTheChat(t *testing.T) {
 	if err != nil || !strings.Contains(string(text), `{"yes":"1,2"}`) || !strings.Contains(string(text), `"was":"B"`) {
 		t.Fatalf("the kept list %q: %v\n%s", kept, err, text)
 	}
-	x.Fake.reply(api.OpGroom, api.GroomResult{Findings: []api.Finding{}})
 	if out := sortOK(t, x, "groom"); !strings.Contains(out, kept) {
 		t.Errorf("the guide does not name %s", kept)
 	}

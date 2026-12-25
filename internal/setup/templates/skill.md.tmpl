@@ -1,40 +1,93 @@
 ---
 name: {{.Skill}}
-description: Explains how this repository's shared task backlog (the {{.Name}} command) is used so that work outlives the session that found or started it. Use when choosing what to work on or resuming unfinished work, when stopping before a task is finished, when something out of scope turns up that is worth a follow-up, when a question needs a person, or when the backlog needs tidying, even if nobody has mentioned the backlog. Not for the step list of the task in hand, which stays in the session's own to-do tool.
+description: {{if .Computer}}Keeps what a session leaves behind from piling up, in any Git repository on this computer.{{else}}Explains how this repository keeps what a session leaves behind from piling up.{{end}} A leftover (a follow-up, a decision, a correction, an idea, a question for a person) is noted with the {{.Name}} command and sorted before the session stops. Use when something worth keeping turns up that has no home yet, when asked at the end of a turn to sort leftovers, when the session brief lists unsorted items, or when deciding what kind of item something is, even if nobody has mentioned leftovers.{{if ne .Details "entry"}} Also use when asked to groom, tidy or clean up a backlog, a document, a topic or everything a project keeps, or when a person asks what waits, what to do next, what was caught this week, for a look back at old sessions, or to do notes tonight.{{end}} When asked whether {{.Title}} works, run `{{.Name}} check` and answer with its first line. Not for the step list of the task in hand, which stays in the session's own to-do tool.
 ---
 
-# {{.Title}}: a backlog that outlives the session
+# {{.Title}}: note a leftover, sort it before stopping
 
-A session ends and its context goes with it. The backlog holds the work that would be lost or stuck at that point, so that the next session, another harness or a person can carry on without this conversation. Every session working in this repository shares it, which is also how parallel sessions avoid doing the same task twice.
+{{if and (eq .Details "entry") (eq .Changes "off")}}A session ends and its context goes with it. What it found and did not finish is
+lost, or piles up in files that later sessions read as truth. So a leftover goes into
+a buffer outside the working tree, and the buffer has to drain: each item is done,
+sent to its home, or dropped. The next session's brief lists what is still unsorted.
 
-A block of backlog state (this session's claims, the top of the ready queue, the open questions) normally arrives at the start of a session; `{{.Name}} prime` prints it when it is missing or stale, and `{{.Name}} --help` lists the commands. The harness is set up to let a `{{.Name}}` command run freely only when it is the whole command line: inside a pipe or a chain it can be held for approval or cut off from its store.
+{{else}}A session ends and its context goes with it. What it found and did not finish goes into a
+buffer outside the working tree, and the buffer has to drain: each item is done, sent to
+its home, or dropped. The next session's brief lists what is still unsorted.
 
-## What belongs in the backlog
+{{end}}## Note it when it turns up
 
-The test is whether something would be lost or stuck if the session ended now. That covers {{template "holds" .}}. {{template "boundary" .}}, because nobody else needs them and every entry in the backlog is read by each later session.
+`{{.Name}} add "TITLE" --why "REASON"` as soon as something worth keeping has no home:
+{{if eq .Changes "off"}}a follow-up, a decision that was made, a correction, an idea, a question only a
+person can settle. The reason is required, because without it nobody can tell later
+whether the item still matters.
+{{template "boundary" .}}.
 
-## A task is a brief for a session with no memory
+{{else}}a follow-up, a decision, a correction, an idea, a question only a person can settle.
+The reason is required, because without it nobody can tell later whether the item still
+matters. {{template "boundary" .}}.
 
-Whoever picks a task up has none of this conversation: not the files read, the decisions made, or the names coined along the way. So `{{.Name}} add` takes the goal as the title, the reason and context as `--why`, and what finished looks like as `--done-when`, repeated once per checkable criterion. A task without a done-when is not handed out, because nobody could tell when to stop.
+{{end}}## Sort before stopping
 
-## Working on a task
+{{if eq .Details "entry"}}The harness asks once, at the end of a turn, about what this session noted
+(`{{.Name}} prime --mine`; in full: `{{.Name}} sort --show ID ID`). Cheapest honest outcome:
 
-`{{.Name}} claim --next` takes the top ready task and prints its brief; the claim is what tells other sessions the task is taken. `{{.Name}} done` closes it with `--outcome`, one line written for a person, and `--evidence`, what proves it.
+- `{{.Name}} sort --done ID` when doing it took less than writing it up.
+- `{{.Name}} sort --drop ID` when no later reader would miss it, as with status notes.
+- `{{.Name}} sort ID --send --kind KIND --owner NAME` when it is worth keeping. The owner
+  is the person who answers for it, usually whoever asked for the work. If the answer says
+  what makes it safe there, do that with the work: until then it can get lost.
 
-When the session stops before the task is done, `{{.Name}} note --handoff` records where things stand, what is left and what was ruled out, and gives the claim back; without it the next session starts the task from nothing. A claim also lapses after hours without a command from its holder, since a session can end without saying so. What the next session would otherwise learn the hard way goes in with `{{.Name}} note --lesson gotcha` (or `decision`, or `howto`) and comes back beside the tasks it matches.
+A send writes the item into its home, or says what to put there with your own tools;
+then `{{.Name}} sort ID --placed PATH --owner NAME` records the address. Where no home is
+chosen yet, the send says what to ask. The person chooses: all later items go there.
+{{- if ne .Changes "off"}}
+An item holds what its reader needs to act, and it and its change name each other. In a
+message to a person, name it by number and title: nobody knows the numbers by heart.
+{{- end}}
 
-## Follow-ups
+{{else}}The harness asks once (`{{.Name}} prime --mine`; in full: `{{.Name}} sort --show ID ID`):
+- `{{.Name}} sort --done ID` when doing it took less than writing it up.
+- `{{.Name}} sort ID --send --kind KIND --owner NAME` if somebody would act or decide
+  differently because of it. The owner is the person who answers for it. First search the
+  project's tools for what it is for, under 2 or 3 names: `{{.Name}} sort --show ID` finds
+  similar words only. Add to what fits, or tie: `{{.Name}} sort ID --send --part-of PLACE`.
+{{- if eq .Details "quiet"}}
+- `{{.Name}} sort ID --under PLACE` if it could only help somebody who works on exactly
+  this, and in doubt. It becomes one line under the larger item: an address or a document.
+- `{{.Name}} sort --drop ID` if its reader meets it elsewhere, or it was only a status.
+{{- else}}
+- `{{.Name}} sort --drop ID` for a smaller detail, what is said elsewhere, or a status.
+{{- end}}
 
-A follow-up is worth filing when a later session would lose real time rediscovering it, or when it will not happen unless it is written down. What the next reader would notice within minutes is noise in the queue. When `{{.Name}} add` finds a likely duplicate it creates nothing and lists the matches; `--dup-of` folds the report into the existing task, so there is one task with two reports instead of two tasks nobody connects.
+Say in your reply what you dropped (`{{.Name}} sort --dropped`). What a person decided or
+asked for, only they lower or drop. Do what an answer asks for. `{{.Name}} sort ID --send`
+says how to make or add to an entry, `{{.Name}} sort ID --placed PATH --owner NAME` where.
+{{- if ne .Changes "off"}}
+An item holds what its reader needs to act, and it and its change name each other. In a
+message to a person, name it by number and title: nobody knows the numbers by heart.
+{{- end}}
 
-## Questions for a person
+{{end}}## Choosing a kind
 
-`{{.Name}} ask` is for what only a person can settle: a decision that is theirs, an approval, or a problem such as access no session has. It parks the task, so other work can go on while the answer is pending. People do not watch the backlog; they read a digest with these questions at the top, so each one needs to stand on its own. Choices of naming and style are the session's to make and note.
+The kind decides the home, by {{if .Computer}}the project's rules or the user's own{{else}}`{{.RulesFile}}`{{end}}, so choose by what the item is for:
+{{- if eq .Details "entry"}}
+{{end}}
+- task: work someone should do, with `{{.Name}} sort ID --send --done-when TEXT`.
+- decision: a choice that was made, with its reason. idea: nobody committed to it yet.
+- fact: what the code does not say. In files, `{{.Name}} sort ID --send --to DOC` names it.
+{{if .Ask}}- question: only a person can settle it. It waits in the buffer; put it to them. Only
+  their word takes it out: `{{.Name}} sort ID --answer TEXT --owner NAME`.
+- `ask_first`: on their word `{{.Name}} sort ID ID --yes --by NAME` files, `--no` drops.
+{{else if eq .Details "entry"}}- question: only a person can settle it. It waits in the buffer; put it to them. Only
+  their word takes it out, "drop it" included: `{{.Name}} sort ID --answer TEXT
+  --owner NAME` makes it a leftover again. The session that noted it can correct its kind
+  until a turn's end lists it, for ten minutes at most: `{{.Name}} sort ID --kind KIND`.
+{{else}}- question: only a person can settle it. It waits in the buffer; put it to them. Only
+  their word takes it out: `{{.Name}} sort ID --answer TEXT --owner NAME`. Its session can
+  fix the kind until a turn lists it, 10 minutes at most: `{{.Name}} sort ID --kind KIND`.
+{{end}}- rule: for every session. procedure: a recurring job. plan: the shape of one change.
 
-## A clean backlog
-
-The backlog is clean when `{{.Name}} groom` reports nothing to fix. Each finding comes with the commands that resolve it; what waits on a person is listed apart and does not count. Canceling or merging a task that a person filed needs that person's word, and the command is refused without it. `{{.Name}} reopen` undoes a cancel or a merge.
-
-## Splitting and delegating
-
-Splitting a task into children with `{{.Name}} add --parent`, or handing a part to another session or a subagent, pays off when the part needs different context, can run in parallel, or will not fit in this session. Otherwise doing it here is cheaper, because every handoff starts cold. When its last child closes, a parent comes up for a completion check by a session that did none of the children, since an author's own check finds less.
+{{if eq .Details "entry"}}A problem, a lesson or a report is not a kind: `{{.Name}}` says what it becomes.
+`{{.Name}} sort` lists the buffer with reasons, and `{{.Name}} prime` prints the brief.{{else}}A problem, a lesson or a report is not a kind: `{{.Name}}` says what it becomes.
+`{{.Name}} groom`: grooming. `{{.Name}} prime --overview`: what waits; `--caught`: the week.
+Only if asked: `{{.Name}} lookback` reads old sessions, `{{.Name}} night` does notes at night.{{end}}

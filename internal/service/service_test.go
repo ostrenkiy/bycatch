@@ -250,8 +250,8 @@ func TestThereIsNoTracker(t *testing.T) {
 	r := start(t, t.TempDir(), Limits{})
 	_, key, _ := r.person("anna")
 	line := client.NewHTTP(r.programs, key, "shop", api.Meta{Actor: "a", Kind: api.KindAgent, Session: "s"})
-	for _, op := range api.Ops {
-		if err := line.Call(t.Context(), op, struct{}{}, &struct{}{}); classOf(err) != api.CodeRefused {
+	for op, want := range map[string]api.Code{"add": api.CodeRefused, "ready": api.CodeRefused, "export": api.CodeRefused, "prime": "", "session_end": ""} {
+		if err := line.Call(t.Context(), op, struct{}{}, &struct{}{}); classOf(err) != want {
 			t.Errorf("%s: %v", op, err)
 		}
 	}

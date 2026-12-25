@@ -2,8 +2,7 @@
 #
 # With this file, `{cmd} add` notes a leftover in a buffer outside the working tree, the
 # Stop hook asks a session once to sort what it noted, and `{cmd} sort` does each item,
-# sends it home, or drops it. Without the file, `{cmd} add` files a task in the tracker
-# of {name} itself.
+# sends it home, or drops it. Without the file, this repository has no inbox.
 #
 # Every value is yours to change. Commit it, so all worktrees agree.
 

@@ -59,45 +59,40 @@ func TestLoadKeys(t *testing.T) {
 	}
 }
 
-// startKeys serves an inbox and a tracker to two people, one of them for one project only.
-func startKeys(t *testing.T) (dial func(key, project string) (buffer.Buffer, *client.HTTP), core *fakeCore) {
+// startKeys serves an inbox to two people, one of them for one project only.
+func startKeys(t *testing.T) (dial func(key, project string) (buffer.Buffer, *client.HTTP)) {
 	hub := inbox.NewHub(filepath.Join(t.TempDir(), "data"))
 	t.Cleanup(func() { hub.Close() })
-	core = &fakeCore{}
-	srv := start(t, core, Options{Tokens: []string{"plain"}, Loopback: true, Inbox: hub,
+	srv := start(t, nil, Options{Tokens: []string{"plain"}, Loopback: true, Inbox: hub,
 		Keys: []Key{{Token: "key-a", Name: "ana"}, {Token: "key-b", Name: "bob", Projects: []string{"site"}}}})
 	return func(key, project string) (buffer.Buffer, *client.HTTP) {
 		hc := client.NewHTTP(srv.URL, key, project, testMeta)
 		t.Cleanup(func() { hc.Close() })
 		return inbox.New(hc), hc
-	}, core
+	}
 }
 
-// A key that names projects opens those and no other, for the inbox and for the tracker.
+// A key that names projects opens those and no other, also for what clients ask an old server.
 func TestAKeyOpensOnlyItsProjects(t *testing.T) {
 	ctx := context.Background()
-	dial, core := startKeys(t)
+	dial := startKeys(t)
 	for _, c := range []struct {
 		key, project string
 		opens        bool
 	}{{"plain", "bycatch", true}, {"key-a", "bycatch", true}, {"key-a", "site", true}, {"key-b", "site", true}, {"key-b", "bycatch", false}, {"key-b", "site-2", false}} {
 		box, hc := dial(c.key, c.project)
 		_, boxErr := box.List(ctx)
-		before := core.count()
-		trackerErr := hc.Call(ctx, api.OpReady, nil, nil)
-		for what, err := range map[string]error{"inbox": boxErr, "tracker": trackerErr} {
+		oldErr := hc.Call(ctx, "prime", nil, nil)
+		for what, err := range map[string]error{"inbox": boxErr, "old brief": oldErr} {
 			if c.opens && err != nil || !c.opens && (err == nil || api.AsError(err).Code != api.CodeUnauthorized || !strings.Contains(err.Error(), "does not open")) {
 				t.Errorf("the %s of %s with %s: %v, want open: %v", what, c.project, c.key, err, c.opens)
 			}
-		}
-		if !c.opens && core.count() != before {
-			t.Errorf("%s reached the tracker of %s", c.key, c.project)
 		}
 	}
 	// Nothing tells a project that is there from one that is not.
 	_, hc := dial("key-b", "bycatch")
 	_, other := dial("key-b", "nowhere")
-	one, two := hc.Call(ctx, api.OpReady, nil, nil).Error(), other.Call(ctx, api.OpReady, nil, nil).Error()
+	one, two := hc.Call(ctx, opRead, nil, nil).Error(), other.Call(ctx, opRead, nil, nil).Error()
 	if strings.ReplaceAll(one, "bycatch", "X") != strings.ReplaceAll(two, "nowhere", "X") {
 		t.Errorf("%q and %q", one, two)
 	}
@@ -107,7 +102,7 @@ func TestAKeyOpensOnlyItsProjects(t *testing.T) {
 // not count.
 func TestTheServerSaysWhoseKeyItWas(t *testing.T) {
 	ctx := context.Background()
-	dial, _ := startKeys(t)
+	dial := startKeys(t)
 	ana, _ := dial("key-a", "site")
 	bob, raw := dial("key-b", "site")
 	plain, _ := dial("plain", "site")

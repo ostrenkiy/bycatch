@@ -16,7 +16,7 @@ import (
 )
 
 // DESIGN section 9, "What is pre-allowed, and what is not". The allow entries are as
-// narrow as using the backlog needs: one rule per everyday command for each harness, and
+// narrow as using the inbox needs: one rule per everyday command for each harness, and
 // write access to this one project's store. These tests pin the strings.
 
 // Claude Code: permissions.allow gets exactly the fifteen rules, sandbox.filesystem.
@@ -110,7 +110,7 @@ func anyList(items []string) []any {
 
 // The sandbox is given the directory of this project's store, as its macOS path and its
 // Linux path, and never a data directory as a whole: a sandboxed command in one
-// repository cannot touch another repository's backlog.
+// repository cannot touch another repository's inbox.
 func TestSandboxPathsNameThisProjectOnly(t *testing.T) {
 	tests := []struct {
 		name    string
@@ -259,39 +259,43 @@ func TestCodexRuleFileWrittenAndRemoved(t *testing.T) {
 	}
 }
 
-// What the two harnesses are told to allow is one list.
+// What the two harnesses are told to allow is one list: the everyday commands, and the forms of
+// sort that send nothing. Claude Code needs one more line for the bare command, which Codex
+// cannot allow without every other form.
 func TestBothHarnessesAllowTheSameCommands(t *testing.T) {
 	dir := repo(t, nil)
 	install(t, Options{Root: dir})
 
-	var claude []string
+	var claude, codex, want []string
 	for _, rule := range strs(t, decode(t, readFile(t, dir, ".claude/settings.json")), "permissions", "allow") {
 		command, ok := strings.CutPrefix(rule, "Bash(bycatch ")
-		command, ok2 := strings.CutSuffix(command, " *)")
-		if !ok || !ok2 || strings.ContainsAny(command, " *") {
+		command, ok2 := strings.CutSuffix(command, ")")
+		command = strings.TrimSuffix(command, " *")
+		if !ok || !ok2 || strings.ContainsAny(command, "*") {
 			t.Fatalf("rule %q does not have the form Bash(bycatch <command> *)", rule)
 		}
-		claude = append(claude, command)
+		if command != "sort" {
+			claude = append(claude, command)
+		}
 	}
-	var codex []string
 	rules, guarded := strings.CutSuffix(ruleCode(readFile(t, dir, ".codex/rules/bycatch.rules")), codexGuardWant)
 	if !guarded {
 		t.Errorf("the rule file does not end with the line that keeps the rules to the command called by its name")
 	}
-	for _, line := range strings.Split(rules, "\n") {
-		if line == "" {
-			continue
-		}
+	for _, line := range strings.Split(strings.TrimSpace(rules), "\n") {
 		command, ok := strings.CutPrefix(line, `prefix_rule(pattern=["bycatch", "`)
 		command, ok2 := strings.CutSuffix(command, `"], decision="allow")`)
 		if !ok || !ok2 {
 			t.Fatalf("line %q is not a rule for one command", line)
 		}
-		codex = append(codex, command)
+		codex = append(codex, strings.ReplaceAll(command, `", "`, " "))
 	}
-	if !reflect.DeepEqual(claude, codex) || !reflect.DeepEqual(claude, everydayCommands) {
-		t.Errorf("Claude Code allows %v\nCodex allows       %v\nwant, for both,    %v", claude, codex, everydayCommands)
+	want = append(want, everydayCommands...)
+	for _, way := range append([]string{"--help"}, sortWays...) {
+		want = append(want, "sort "+way)
 	}
+	sameList(t, "what Claude Code allows", claude, want)
+	sameList(t, "what Codex allows", codex, want)
 }
 
 // A settings file can grant more than init writes now: the rule and the paths of the
@@ -371,7 +375,7 @@ func TestWiderGrantsAreNamed(t *testing.T) {
 // repository the user does not control. The harness files init merges into are committed
 // too, and they can set the environment of every session: the search path, which decides
 // what runs under the command's name, and the command's own variables, which decide
-// where the backlog is kept and sent. init leaves such settings as they are, like every
+// where the inbox is kept and sent. init leaves such settings as they are, like every
 // key that is not its own, and names the variables, so that the hooks and the allow
 // rules are not written beside them without a word.
 func TestSessionEnvironmentIsNamed(t *testing.T) {
@@ -479,7 +483,7 @@ func TestSessionEnvironmentIsNamed(t *testing.T) {
 	})
 }
 
-// DESIGN section 9: --only project writes the project file alone, for people who
+// DESIGN section 9: --only project writes the project file and the rules file alone, for people who
 // installed the plugin and want no project hooks beside it. It creates the store
 // directory too, and --remove with it removes the project file and nothing else.
 func TestOnlyProject(t *testing.T) {
@@ -492,17 +496,17 @@ func TestOnlyProject(t *testing.T) {
 		before := tree(t, dir)
 
 		res := install(t, Options{Root: dir, DataDir: data, Harnesses: only})
-		wantActions(t, res, ".bycatch.toml=created", store+"=created")
+		wantActions(t, res, ".bycatch.toml=created", ".bycatch.rules.toml=created", store+"=created")
 		if res.Project != "repo-3fa9" {
 			t.Errorf("project %q", res.Project)
 		}
-		sameList(t, "files written", changed(before, tree(t, dir)), []string{".bycatch.toml"})
-		sameTree(t, "the repository", tree(t, dir), map[string]string{"README.md": "hello\n", ".bycatch.toml": projectFileText("repo-3fa9")})
+		sameList(t, "files written", changed(before, tree(t, dir)), []string{".bycatch.rules.toml", ".bycatch.toml"})
+		sameTree(t, "the repository", tree(t, dir), map[string]string{"README.md": "hello\n", ".bycatch.toml": projectFileText("repo-3fa9"), ".bycatch.rules.toml": RulesFileText()})
 		if info, err := os.Stat(store); err != nil || !info.IsDir() || !permIs(info, 0o700) {
 			t.Errorf("the store directory: %v, %v", info, err)
 		}
 		next := strings.Join(res.Next, "\n")
-		for _, want := range []string{"Commit", "Only the project file was set up", "plugin", "`bycatch init` without --only"} {
+		for _, want := range []string{"Commit", "Only the project file and the rules file were set up", "plugin", "`bycatch init` without --only"} {
 			if !strings.Contains(next, want) {
 				t.Errorf("next steps do not mention %q:\n%s", want, next)
 			}
@@ -514,12 +518,12 @@ func TestOnlyProject(t *testing.T) {
 		}
 
 		again := install(t, Options{Root: dir, DataDir: data, Harnesses: only})
-		wantActions(t, again, ".bycatch.toml=unchanged", store+"=unchanged")
-		sameTree(t, "after the second install", tree(t, dir), map[string]string{"README.md": "hello\n", ".bycatch.toml": projectFileText("repo-3fa9")})
+		wantActions(t, again, ".bycatch.toml=unchanged", ".bycatch.rules.toml=unchanged", store+"=unchanged")
+		sameTree(t, "after the second install", tree(t, dir), map[string]string{"README.md": "hello\n", ".bycatch.toml": projectFileText("repo-3fa9"), ".bycatch.rules.toml": RulesFileText()})
 
 		res = remove(t, Options{Root: dir, DataDir: data, Harnesses: only})
 		wantActions(t, res, ".bycatch.toml=removed")
-		if res.Project != "repo-3fa9" || !strings.Contains(strings.Join(res.Next, "\n"), "`bycatch init --project repo-3fa9 --tracker`") {
+		if res.Project != "repo-3fa9" || !strings.Contains(strings.Join(res.Next, "\n"), "`bycatch init --project repo-3fa9`") {
 			t.Errorf("remove reports project %q and next steps %q", res.Project, res.Next)
 		}
 		sameTree(t, "after remove", tree(t, dir), before)
@@ -535,7 +539,7 @@ func TestOnlyProject(t *testing.T) {
 		full := tree(t, dir)
 
 		// Installing the project file alone over a full setup changes nothing.
-		wantActions(t, install(t, Options{Root: dir, Harnesses: only}), ".bycatch.toml=unchanged")
+		wantActions(t, install(t, Options{Root: dir, Harnesses: only}), ".bycatch.toml=unchanged", ".bycatch.rules.toml=unchanged")
 		sameTree(t, "after --only project over a full setup", tree(t, dir), full)
 
 		// Removing it alone removes it, as asked, and says what now has no project.
@@ -548,6 +552,7 @@ func TestOnlyProject(t *testing.T) {
 			}
 		}
 		delete(full, ".bycatch.toml")
+		delete(full, ".bycatch.rules.toml") // the helper took it, see remove
 		sameTree(t, "after removing the project file alone", tree(t, dir), full)
 	})
 
