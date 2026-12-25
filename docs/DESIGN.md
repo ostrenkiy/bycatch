@@ -711,7 +711,7 @@ also accepted before it. Every command takes `--json` and `--help`. List command
 | `setup` | `[--home KIND=HOME]… [--tasks HOME] [--decisions HOME] [--ask-first KINDS] [--only claude\|codex] [--no-allow] [--here [--apart]] [--trust ADDRESS]… [--remove [--keep-program]]` |
 | `init` | `[--project NAME] [--only claude\|codex\|project] [--no-allow] [--join] [--loop] [--tracker] [--home KIND=HOME]… [--tasks HOME] [--decisions HOME] [--ask-first KINDS] [--remove]` |
 | `prime` | `[--limit N] [--max-tokens N] [--overview [--from -]]` |
-| `add` | `TITLE [--why TEXT] [--done-when TEXT]… [--priority 0-3] [--parent T] [--blocks T]… [--blocked-by T]… [--label L]… [--path P]… [--keyword K]… [--for PERSON] [--while T] [--new] [--dup-of T] [--related T]… [--kind K]` |
+| `add` | `TITLE [--why TEXT] [--done-when TEXT]… [--priority 0-3] [--parent T] [--blocks T]… [--blocked-by T]… [--label L]… [--path P]… [--keyword K]… [--for PERSON] [--while T] [--new] [--dup-of T] [--related T]… [--kind K] [--noticed DAY [--session ID]]` |
 | `sort` | `[B] [--show \| --done \| --drop \| --send \| --under PLACE \| --placed PATH [--detail] \| --answer TEXT \| --undo] [--dropped] [--kind K] [--owner NAME] [--to DOC] [--part-of PLACE] [--done-when TEXT] [--date DAY]` |
 | `claim` | `T \| --next [--label L]… [--ttl DURATION] [--self-check] [--max-tokens N]` |
 | `show` | `ID [--max-tokens N] [--notes N\|all]` |
@@ -1539,6 +1539,10 @@ files, starts no process, and never fails for it: what cannot be read is left ou
   (`internal/record`) from the end of the record that Claude Code or Codex keeps of the session on this machine; where there is
   none, as in a thread of a Claude project, they are missing. A sort takes the lines away like the
   reason; the copy that can bring an item back has them for up to 14 days.
+- **Noticed earlier.** `--noticed DAY` and `--session ID` are for what was found in an old conversation, as by
+  `lookback`. The item then has that day and that session, and neither the branch nor the last words of now. The
+  day is kept as noon in UTC, so that every reader sees the same one. With `origin = "off"` both are
+  written under the reason instead: whoever names the day wants it kept.
 - **No password or key.** `internal/secret` goes by the look: known forms of keys, a word such as "password" with a
   value behind it, and long runs of mixed letters and digits. A message with such a text is left out whole,
   and so is the code when one stands within eight lines. Files that are there for secrets, such as `.env`, are
@@ -1938,9 +1942,9 @@ is known, not what the agent wrote into it.
 
 ### `bycatch add` and `bycatch sort`
 
-`add` takes a title and `--why`, both needed, and `--kind` and `--done-when`. The flags that
+`add` takes a title and `--why`, both needed, and `--kind`, `--done-when`, `--path`, `--noticed` and `--session`. The flags that
 describe a task of the tracker are a `usage` error, and no duplicate check runs. Off the loop
-`--kind` is refused.
+`--kind`, `--noticed` and `--session` are refused.
 
 A title that ends in a question mark and has no kind gets one hint, as text and as `hints` with
 `--json`: if only a person can settle it, `bycatch sort B-n --kind question` says so. The kind in the
@@ -2106,6 +2110,8 @@ Bycatch, opens no inbox and writes nothing.
   `--until`, and the newest conversation comes first, so what is said meanwhile moves nothing.
 - **The estimate** counts four letters of English for a token, two of another alphabet, and one
   character of Chinese, Japanese or Korean.
+- **What the person keeps** is noted with `add --noticed DAY --session ID`, so that the item says how old it
+  is and where it was said.
 - **Not in the list of commands** that `--help` prints, which is full: `Unlisted` in the registry.
   And not allowed without a question by `init`, because the conversations of every project on the
   computer are behind it.

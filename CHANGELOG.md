@@ -22,7 +22,8 @@ have Bycatch already, update it and run `bycatch setup`.
   called such a task a title and nothing else.
 - **What did you mention last month and never do?** `bycatch lookback` lists the projects that you talked about with
   Claude Code or Codex on this computer, and about how many tokens it takes to read each. Choose one, and your agent
-  reads those conversations and shows you at most ten things that were left lying. You keep or drop each one.
+  reads those conversations and shows you at most ten things that were left lying. You keep or drop each one,
+  and what you keep is noted with its old date and conversation.
   Bycatch sends nothing, and leaves out what looks like a password or key.
 - **The net beside the chat.** With the plugin, Claude Code shows one line above the prompt, such as `◆ 2 in the net · 1
   waits for you`, and "Go through them" brings those up in the chat. Who would rather look and press types `/net`: a
