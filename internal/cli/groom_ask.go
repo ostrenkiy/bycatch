@@ -53,6 +53,7 @@ func groomAskPerson(c *Context) error {
 		if err != nil {
 			return err
 		}
+		cleanupToPerson(c)
 		if c.JSON {
 			return c.PrintJSON(map[string]string{"message": text})
 		}
@@ -81,6 +82,7 @@ func groomAskPerson(c *Context) error {
 		}
 		return Exit(api.ExitFindings)
 	}
+	cleanupToPerson(c)
 	if c.JSON {
 		return c.PrintJSON(map[string]any{"message": plan.Message(), "counted": counted})
 	}

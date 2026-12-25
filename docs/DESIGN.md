@@ -1795,6 +1795,11 @@ A session that noted something for the person is not asked what it only told: it
 about notes that its reply names, which the hook knows by the ◈ above the list, the id, or the words of the title.
 The same holds for a reply that the hook's own question brought.
 
+A turn that put a clean-up to the person ends without any question: the person answers that message, so it has
+to be the last one. `groom --ask`, its `--show`, and `sort ID` of a prepared clean-up leave a mark for it in `shown.log`
+beside the store, which the end of the turn takes away. It counts as the look back at what was only told. What the
+session noted besides is asked about a turn later. The item of a prepared clean-up is never asked about.
+
 Once in 20 hours, on each computer, the brief of a session that starts, not of one that is resumed, also makes a session offer the person to go through what waits.
 Not where `CLAUDE_CODE_REMOTE` is set: every cloud session is a new machine, on which nothing remembers the
 offer. The time stands in `asked.log`.

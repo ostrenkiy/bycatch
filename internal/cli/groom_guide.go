@@ -80,7 +80,8 @@ where things are kept
            what was decided is a decision, one that nobody has asked for yet is an idea
   folded   another item serves the same purpose. What only this one says moves there first
   over     the code, a change or a later decision shows it. Name which
-   An item that nobody can understand stays, and the message asks what it means.
+   An item that nobody can understand stays, and the message asks what it means. So does every item
+   that the note asks about, also where a group seems to cover it: "yes to all" would lose it.
    A new owner is not a result: it leaves the item as open as before.
    For a topic that stands in several places, search under two or three names and propose one main
    place, usually the one that others point to. The rest moves there and leaves a line behind.
