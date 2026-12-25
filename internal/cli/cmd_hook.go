@@ -26,9 +26,10 @@ import (
 
 func init() {
 	register(&Command{
-		Name:    "hook",
-		Summary: "harness hooks: session-start, stop, session-end (JSON on stdin)",
-		Help:    hookHelp,
+		Name:     "hook",
+		Unlisted: true,
+		Summary:  "harness hooks: session-start, stop, session-end (JSON on stdin)",
+		Help:     hookHelp,
 		Flags: func(f *pflag.FlagSet) {
 			f.String("harness", "", "")
 			f.Bool("below", false, "")

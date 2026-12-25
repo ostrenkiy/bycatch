@@ -171,6 +171,12 @@ A server for several computers goes on working with both; how to move it is
 
 ## When something is off
 
+Ask your agent: "Is Bycatch working?" It runs `bycatch check`, and so can you, in the project in question. The
+first line is the answer. Below it stand the program, Claude Code and Codex, the inbox and each place your
+items go to, with one next step wherever something is wrong. It changes nothing. It also names what only you or your
+agent can see, such as Linear, or whether you trusted the hooks in Codex. `bycatch check --report` prints
+a short text for a bug report, without names, paths, addresses or notes.
+
 - **`bycatch` is not found.** Open a new terminal. If that does not help, look at what the installation said
   in its last lines.
 - **`bycatch version` shows an old version.** Another Bycatch stands in front of the new one. `which -a

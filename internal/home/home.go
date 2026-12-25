@@ -102,6 +102,13 @@ const (
 	Later
 )
 
+// Prober is a home that can say beforehand whether it would take an item. Probe makes nothing
+// there. It names the place it reached, and its error is an *Error like that of Send.
+type Prober interface {
+	Home
+	Probe(ctx context.Context) (place string, err error)
+}
+
 // Checker is a home whose items are safe only later, and which can say what became of one.
 type Checker interface {
 	Home

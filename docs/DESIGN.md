@@ -721,6 +721,7 @@ also accepted before it. Every command takes `--json` and `--help`. List command
 | Command | Arguments and flags |
 | --- | --- |
 | `setup` | `[--home KIND=HOME]… [--tasks HOME] [--decisions HOME] [--ask-first KINDS] [--only claude\|codex] [--no-allow] [--here [--apart]] [--trust ADDRESS]… [--remove [--keep-program]]` |
+| `check` | `[--report]` |
 | `init` | `[--project NAME] [--only claude\|codex\|project] [--no-allow] [--join] [--loop] [--tracker] [--home KIND=HOME]… [--tasks HOME] [--decisions HOME] [--ask-first KINDS] [--remove]` |
 | `prime` | `[--limit N] [--max-tokens N] [--overview [--from -]] [--mine [--told]]` |
 | `add` | `TITLE [--why TEXT] [--done-when TEXT]… [--priority 0-3] [--parent T] [--blocks T]… [--blocked-by T]… [--label L]… [--path P]… [--keyword K]… [--for PERSON] [--while T] [--new] [--dup-of T] [--related T]… [--kind K] [--noticed DAY [--session ID]]` |
@@ -750,7 +751,7 @@ also accepted before it. Every command takes `--json` and `--help`. List command
 
 `sort`, `add --kind`, `init --loop` and `hook stop` belong to the loop (section 11). Where the
 repository is on it, `add` notes a leftover and files no task. Without the rules file every
-command does what sections 2 to 10 say. `health` is described in `docs/tracker.md`, "Backlog
+command does what sections 2 to 10 say. `check` says whether the setup, the inbox and the homes work. `health` is described in `docs/tracker.md`, "Backlog
 health check".
 
 Durations accept Go syntax plus `d` for days (`36h`, `3d`). `--because` and `--reason` are
@@ -1072,7 +1073,7 @@ The table is for a repository that is not on the loop; section 11 says what diff
 the backlog without a prompt on every call, and they are as narrow as that purpose:
 
 - Commands: `prime`, `add`, `claim`, `show`, `note`, `update`, `done`, `reopen`, `cancel`,
-  `ask`, `answer`, `ready`, `groom`, `query`. Not `init` (rewrites project configuration),
+  `ask`, `answer`, `ready`, `groom`, `query`, `check`. Not `init` (rewrites project configuration),
   `serve` (opens a port), `digest` (`--push` sends data off the machine), `export` or
   `sort` (`--send` can put an item on GitHub): those are a person's actions and keep
   prompting, unless a person allows one in settings of their own.
