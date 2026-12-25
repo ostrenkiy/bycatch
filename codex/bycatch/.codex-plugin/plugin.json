@@ -1,11 +1,12 @@
 {
   "name": "bycatch",
-  "version": "0.0.0-efc89d073818",
+  "version": "0.0.0-12bb8413d3db",
   "description": "Catches what your coding agent notices and does not finish, has it sorted, and sends each item to where your project keeps such things. Its setup fetches the program once, after you said yes.",
   "author": {
     "name": "the Bycatch authors"
   },
   "license": "Apache-2.0",
+  "onboardingSkill": "./skills/setup/SKILL.md",
   "interface": {
     "displayName": "Bycatch",
     "shortDescription": "an inbox for what coding agent sessions leave behind",

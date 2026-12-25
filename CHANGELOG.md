@@ -36,6 +36,8 @@ Questions still need your answer.
   bycatch@bycatch`. It has the skill and the hooks, and your agent offers to fetch the program if it is not there. Codex
   asks you to trust the hooks first, and says what each one does. The [guide](https://github.com/ostrenkiy/homebrew-tap/blob/main/GETTING-STARTED.md#the-plugin-for-codex) has the steps.
 - Bycatch and the guide now say how to trust its hooks in the Codex app. They named only `/hooks`, which works in a terminal alone.
+- The Codex app offers the setup as the next step when you have installed the plugin.
+- If the install line finds neither Claude Code nor Codex, the command it names for later now works in the terminal you have open.
 - When an agent ends its reply with a question about an older note, nothing comes after it that would hide the question.
 
 ## v0.6.0 (2026-12-25)
