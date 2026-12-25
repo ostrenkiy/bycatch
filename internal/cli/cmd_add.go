@@ -11,6 +11,7 @@ import (
 	"github.com/ostrenkiy/bycatch/internal/home"
 	"github.com/ostrenkiy/bycatch/internal/inbox"
 	"github.com/ostrenkiy/bycatch/internal/loop"
+	"github.com/ostrenkiy/bycatch/internal/project"
 )
 
 func init() {
@@ -207,6 +208,10 @@ func addLeftover(c *Context, l *loop.Loop) error {
 	}
 	e, err := l.Note(c.Context(), args)
 	var waits *inbox.WaitingError
+	var held *inbox.HeldError
+	if errors.As(err, &held) {
+		return addHeld(c, args, held)
+	}
 	if errors.As(err, &waits) {
 		return addWaits(c, args, waits)
 	}
@@ -244,4 +249,31 @@ func addWaits(c *Context, args loop.NoteArgs, waits *inbox.WaitingError) error {
 	c.Printf("  the next %s command here that reaches the server sends it, and it gets its id then\n", brand.Name)
 	c.Printf("  if this machine is thrown away before that, as a cloud session's is, the note goes with it\n")
 	return nil
+}
+
+// addHeld reports a note of a repository that nobody has let into its inbox yet. As with a
+// server that is away, nothing is lost, so the command does not fail.
+func addHeld(c *Context, args loop.NoteArgs, held *inbox.HeldError) error {
+	e := api.AsError(held.Cause)
+	why := readPlain(e.Message)
+	if c.JSON {
+		return c.PrintJSON(struct {
+			Waiting bool   `json:"waiting_here"`
+			Title   string `json:"title"`
+			Reason  string `json:"reason"`
+			LetIn   string `json:"let_in"`
+			Held    int    `json:"held"`
+		}{true, strings.TrimSpace(args.Title), why, project.LetInCommand(), held.Held})
+	}
+	c.Printf("+ noted on this machine only: %s\n", why)
+	c.Hints(e.Hints)
+	c.Printf("  %s for that yes and %s in with it, in order\n", plural(held.Held, "note waits", "notes wait"), one(held.Held, "goes", "go"))
+	return nil
+}
+
+func one(n int, single, several string) string {
+	if n == 1 {
+		return single
+	}
+	return several
 }
