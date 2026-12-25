@@ -373,7 +373,7 @@ This session noted 1 question for a person.
 Put it to the person in your reply, unless you did already.
 What is still unsorted when you stop shows in the next session's brief.
 
-` + askPerson(false, true)
+` + askPerson(false, true) + "\n" + lastMessage()
 	if out := sortOK(t, x, "prime", "--mine"); out != want {
 		t.Errorf("prime --mine:\n%s\nwant:\n%s", out, want)
 	}
