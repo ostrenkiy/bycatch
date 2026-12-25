@@ -8,9 +8,9 @@ While it works, your agent notices things it doesn't finish: a flaky test, a dec
 question for you. Some of it is worth keeping, and is gone when the session ends. The rest lands on a list, sometimes
 twice, until nobody reads the list.
 
-Bycatch catches these things, and has the agent sort them before anything is filed: is it on the list
-already, would anybody miss it? What matters goes to where your project keeps such things. A small detail becomes one line under a larger task.
-The rest is dropped, and can come back for 14 days.
+Bycatch catches these things, and has the agent sort them before anything is filed: is it on the list already, would
+anybody miss it? What matters goes to where your project keeps such things. A small detail becomes one line under a
+larger task. The rest is dropped, and can come back for 14 days.
 
 It helps with the list you already have, too: the agent goes through it and says what can go. Nothing there goes
 without your yes.
