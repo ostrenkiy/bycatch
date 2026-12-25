@@ -106,15 +106,30 @@ func nameOnRecord(dataDir, root string) string {
 	return ""
 }
 
-// otherOn returns the path of another repository that is attached to a project, or "". It counts
-// when it is gone as well: a new clone in its place cannot be told from a made-up address, and the
-// notes are still there.
+// otherOn returns the path of another repository that has the inbox of a project, or "". It counts
+// when it is gone or was taken out as well: a new clone in its place cannot be told from a made-up
+// address, and the notes are still there. The path can be this repository's own, where the other
+// one was at it before.
 func otherOn(dataDir, name, root string) (string, error) {
-	roots, err := Attached(dataDir, name)
-	if err != nil || len(roots) == 0 || onRecord(roots, root) {
+	if in, err := IsAttached(dataDir, name, root); err != nil || in {
 		return "", err
 	}
-	return roots[len(roots)-1], nil
+	roots, err := Attached(dataDir, name)
+	switch {
+	case err != nil:
+		return "", err
+	case onRecord(roots, root):
+		return root, nil
+	case len(roots) > 0:
+		return roots[len(roots)-1], nil
+	}
+	all := keptNames(dataDir)
+	for i := len(all) - 1; i >= 0; i-- {
+		if all[i].name == name {
+			return all[i].root, nil
+		}
+	}
+	return "", nil
 }
 
 // maxSamePath is how many repositories, one after the other, can have had an inbox by one path.
@@ -151,23 +166,28 @@ func NameApart(dataDir, dir string) (name string, err error) {
 
 func (cfg *Config) allowDerived(look bool) error {
 	root, err := cfg.Repository()
+	if err == nil {
+		err = refuseTakenOut(cfg.DataDir, root)
+	}
 	switch {
 	case err != nil:
 		return err
-	case takenOut(cfg.DataDir, root):
-		return api.Errorf(api.CodeRefused, "this repository was taken off its inbox on this computer").
-			Hint("a person lets it in again: `%s` in %s", LetInCommand(), showPath(cfg.Root))
 	case cfg.Copy != "":
-		return cfg.refuseCopy()
+		return cfg.refuseCopy(root)
 	case cfg.Server != "":
 		return cfg.allowOnServer(cfg.Root, root, look)
 	}
 	return nil
 }
 
-func (cfg *Config) refuseCopy() error {
+func (cfg *Config) refuseCopy(root string) error {
+	if sameRoot(cfg.Copy, root) {
+		return api.Errorf(api.CodeRefused, "another repository was at this place before, with the same address and the inbox %s, and nobody has said that this one belongs to it", cfg.Project).
+			Hint("if it is a new copy of that one, a person lets it in, once: `%s` in %s. An agent asks them now, and runs it after their yes", LetInCommand(), showPath(cfg.Root)).
+			Hint("`%s --apart` there gives it an inbox of its own instead", LetInCommand())
+	}
 	return api.Errorf(api.CodeRefused, "this repository has the address of another one, in %s, which has the inbox %s, and nobody has said that they belong together", showPath(Place(cfg.Copy)), cfg.Project).
-		Hint("if this is another copy of it, a person lets it in, once: `%s` in %s", LetInCommand(), showPath(cfg.Root)).
+		Hint("if this is another copy of it, a person lets it in, once: `%s` in %s. An agent asks them now, and runs it after their yes", LetInCommand(), showPath(cfg.Root)).
 		Hint("`%s --apart` there gives it an inbox of its own instead", LetInCommand())
 }
 

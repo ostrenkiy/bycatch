@@ -15,7 +15,8 @@ have Bycatch already, update it and run `bycatch setup`.
 - Repositories that were set up with `bycatch init` keep their files and their choices. Nothing in them has to change.
 - `bycatch setup --remove` takes everything out again, and the program too if the installer put it there. Notes stay.
 - If your inbox is on a server or in an account, each repository still needs your yes once on each computer. Your agent
-  asks. Until then its notes wait on the computer, and it shows nothing from the server.
+  asks. Until then its notes wait on the computer, and it shows nothing from the server. After this update that goes for
+  repositories you already use as well, once.
 - `bycatch setup --here --remove` takes one repository off its inbox, and it stays off until you say otherwise.
 - **Ask your agent "Is Bycatch working?"** The new `bycatch check` looks at the program, Claude Code and Codex, the
   inbox or your server, and each place your items go to. The first line is the answer, every problem has one next

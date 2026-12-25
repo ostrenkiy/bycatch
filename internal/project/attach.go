@@ -64,48 +64,46 @@ func IsAttached(dataDir, name, root string) (bool, error) {
 	return same, err
 }
 
-// firstUseFile names the repositories on the record of a project that no person put there: the
-// first command to use a project here makes it its repository's own (admit). That is enough for a
-// store on this computer, which was empty then. An inbox on a server may hold the notes of
-// others, so there it takes a person's word (allowOnServer), which Attach is.
-const firstUseFile = "first-use"
+// letInFile names the repositories on the record of a project that a person put there. The first
+// command to use a project here makes it its repository's own without one (admit). That is enough
+// for a store on this computer, which was empty then. An inbox on a server may hold the notes of
+// others, so there it takes a person's word (allowOnServer), which Attach is. The versions before
+// this file did not keep who put a repository on the record, so what they let in is asked about.
+const letInFile = "let-in"
 
-func firstUsePath(dataDir, name string) string {
-	return filepath.Join(StoreDir(dataDir, name), firstUseFile)
+func letInPath(dataDir, name string) string {
+	return filepath.Join(StoreDir(dataDir, name), letInFile)
 }
 
 // Attach puts a repository on a project's record, at the word of a person, and reports whether
-// that changed whom the record lists.
+// that changed whom the record lists. The word also ends an earlier one that took it out.
 func Attach(dataDir, name, root string) (added bool, err error) {
-	added, err = attach(dataDir, name, root)
-	if err == nil {
-		_, err = dropLines(firstUsePath(dataDir, name), func(line string) bool { return sameRoot(line, root) })
+	if added, err = attach(dataDir, name, root); err != nil {
+		return added, err
 	}
-	return added, err
+	if in, err := letIn(dataDir, name, root); err != nil {
+		return added, err
+	} else if !in {
+		if err := appendLine(letInPath(dataDir, name), root); err != nil {
+			return added, recordFailure("written", letInPath(dataDir, name), err)
+		}
+	}
+	return added, endTakenOut(dataDir, root)
 }
 
-// firstUse reports whether a repository is on the record only because its own command came first.
-func firstUse(dataDir, name, root string) (bool, error) {
-	roots, _, err := readAttached(firstUsePath(dataDir, name))
+// letIn reports whether a person's word put a repository on the record.
+func letIn(dataDir, name, root string) (bool, error) {
+	roots, _, err := readAttached(letInPath(dataDir, name))
 	return onRecord(roots, root), err
 }
 
 // attachFirst is attach for a repository whose own command came first, and no person's word.
 func attachFirst(dataDir, name, root string) error {
-	if err := checkRoot(root); err != nil {
+	// A word for a repository that was at this path before is none for this one.
+	if _, err := dropLines(letInPath(dataDir, name), func(line string) bool { return sameRoot(line, root) }); err != nil {
 		return err
 	}
-	// Said before it is on the record, so that no moment and no failure leaves it out.
-	path := firstUsePath(dataDir, name)
-	err := os.MkdirAll(filepath.Dir(path), 0o700)
-	if err == nil {
-		err = appendLine(path, root)
-	}
-	if err != nil {
-		return api.Errorf(api.CodeInternal, "cannot write into the directory of the store, %s: %v", filepath.Dir(path), reason(err)).
-			Hint("set %s to a directory that can be written", EnvDataDir)
-	}
-	_, err = attach(dataDir, name, root)
+	_, err := attach(dataDir, name, root)
 	return err
 }
 
@@ -180,7 +178,7 @@ func appendTo(path, line string, whole bool) error {
 func Detach(dataDir, name, root string) (removed bool, err error) {
 	removed, err = dropLines(AttachedPath(dataDir, name), func(line string) bool { return sameRoot(line, root) })
 	if removed {
-		_, _ = dropLines(firstUsePath(dataDir, name), func(line string) bool { return sameRoot(line, root) })
+		_, _ = dropLines(letInPath(dataDir, name), func(line string) bool { return sameRoot(line, root) })
 		// A mark that stays on record lets nobody in without the path.
 		_, _ = dropLines(marksPath(dataDir, name), func(line string) bool {
 			_, at, ok := strings.Cut(line, " ")
@@ -352,6 +350,9 @@ const (
 
 // admit applies the rules to one repository. refuse makes the error.
 func admit(dataDir, name, root string, look bool, refuse func(why refusal) error) error {
+	if err := refuseTakenOut(dataDir, root); err != nil {
+		return err
+	}
 	roots, _, err := readAttached(AttachedPath(dataDir, name))
 	if err != nil {
 		return err

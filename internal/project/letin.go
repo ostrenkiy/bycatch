@@ -272,6 +272,9 @@ func (cfg *Config) allowServer(look bool) error {
 
 // allowOnServer asks about one repository: dir is a directory in it, and root its identity.
 func (cfg *Config) allowOnServer(dir, root string, look bool) error {
+	if err := refuseTakenOut(cfg.DataDir, root); err != nil {
+		return err
+	}
 	if trusted(cfg.DataDir, dir, cfg.Project) {
 		return nil
 	}
@@ -284,7 +287,7 @@ func (cfg *Config) allowOnServer(dir, root string, look bool) error {
 			Hint("set %s to an absolute path outside every repository, then a person runs `%s` in %s", EnvDataDir, LetInCommand(), showPath(dir))
 	}
 	refuse := func(refusal) error {
-		how := fmt.Sprintf("if it is yours, a person lets it in, once: `%s` in %s", LetInCommand(), showPath(dir))
+		how := fmt.Sprintf("if it is yours, a person lets it in, once: `%s` in %s. An agent asks them now, and runs it after their yes", LetInCommand(), showPath(dir))
 		if from := originAddresses(dir); len(from) == 1 && plainAddress(from[0]) {
 			how += fmt.Sprintf(" (for machines in a cloud, their setup script: `%s`)", brand.Cmd("setup", "--trust", from[0]+trustedFor+cfg.Project))
 		}
@@ -299,9 +302,9 @@ func (cfg *Config) allowOnServer(dir, root string, look bool) error {
 	if !onRecord(roots, root) {
 		return refuse(refusedOther)
 	}
-	if first, err := firstUse(cfg.DataDir, cfg.Project, root); err != nil {
+	if in, err := letIn(cfg.DataDir, cfg.Project, root); err != nil {
 		return err
-	} else if first {
+	} else if !in {
 		return refuse(refusedOther)
 	}
 	return admitMarked(cfg.DataDir, cfg.Project, root, look, refuse)
@@ -344,16 +347,13 @@ func (cfg *Config) LetIn() (added bool, err error) {
 			}
 		}
 	}
-	first, err := firstUse(cfg.DataDir, cfg.Project, root)
+	was, err := letIn(cfg.DataDir, cfg.Project, root)
 	if err != nil {
 		return false, err
 	}
 	added, err = Attach(cfg.DataDir, cfg.Project, root)
-	added = added || first
+	added = added || !was
 	if err != nil || !cfg.Derived {
-		return added, err
-	}
-	if _, err := dropLines(filepath.Join(cfg.DataDir, takenOutFile), func(line string) bool { return sameRoot(line, root) }); err != nil {
 		return added, err
 	}
 	return added, keepName(cfg.DataDir, cfg.Project, root)

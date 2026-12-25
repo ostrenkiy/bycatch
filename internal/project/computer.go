@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/ostrenkiy/bycatch/internal/api"
 	"github.com/ostrenkiy/bycatch/internal/brand"
 )
 
@@ -101,31 +102,91 @@ func keepName(dataDir, name, root string) error {
 }
 
 // TakeOut takes the repository of a configuration off its inbox, at the word of a person, and
-// reports whether it was in. One without files of ours would come in again with its next note, so
-// the word is kept until LetIn.
+// reports whether it was in. Its next note would let it in again, so the word is kept until Attach.
 func (cfg *Config) TakeOut() (was bool, err error) {
 	root, err := cfg.Repository()
 	if err != nil || root == "" {
 		return false, err
 	}
-	if cfg.Derived && !takenOut(cfg.DataDir, root) {
-		path := filepath.Join(cfg.DataDir, takenOutFile)
-		if err := appendLine(path, root); err != nil {
-			return false, recordFailure("written", path, err)
+	was = cfg.WouldAllow() == nil
+	path := filepath.Join(cfg.DataDir, takenOutFile)
+	keep := func(mark string) error {
+		if err := appendLine(path, mark+" "+root); err != nil {
+			return recordFailure("written", path, err)
 		}
-		was = cfg.Server == "" && cfg.Copy == "" // it needed no record to be in
+		return nil
+	}
+	if out, err := takenOut(cfg.DataDir, root); err != nil {
+		return false, err
+	} else if !out {
+		if err := keep(noMark); err != nil {
+			return false, err
+		}
 	}
 	gone, err := Detach(cfg.DataDir, cfg.Project, root)
-	return was || gone, err
+	if err != nil {
+		return was, err
+	}
+	// Detach took its mark away. With one the word goes along when the repository is moved.
+	if mark, err := ensureMark(root); err == nil && !takenOutAs(cfg.DataDir, mark) {
+		if err := keep(mark); err != nil {
+			return was || gone, err
+		}
+	}
+	return was || gone, nil
 }
 
-func takenOut(dataDir, root string) bool {
-	roots, _, err := readAttached(filepath.Join(dataDir, takenOutFile))
-	return err != nil || onRecord(roots, root) // what cannot be read may say so
+// noMark stands in takenOutFile for a repository without a mark. Each line there is a mark, a space
+// and the identity of a repository, and either of the two names it.
+const noMark = "-"
+
+func takenOut(dataDir, root string) (bool, error) {
+	lines, _, err := readAttached(filepath.Join(dataDir, takenOutFile))
+	if err != nil {
+		return false, err
+	}
+	mark := readMark(root)
+	for _, line := range lines {
+		if namesTakenOut(line, mark, root) {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+func takenOutAs(dataDir, mark string) bool {
+	lines, _, _ := readAttached(filepath.Join(dataDir, takenOutFile))
+	for _, line := range lines {
+		if strings.HasPrefix(line, mark+" ") {
+			return true
+		}
+	}
+	return false
+}
+
+func namesTakenOut(line, mark, root string) bool {
+	held, at, ok := strings.Cut(line, " ")
+	return ok && (sameRoot(at, root) || mark != "" && held == mark)
+}
+
+// endTakenOut forgets that a repository was taken out.
+func endTakenOut(dataDir, root string) error {
+	mark := readMark(root)
+	_, err := dropLines(filepath.Join(dataDir, takenOutFile), func(line string) bool { return namesTakenOut(line, mark, root) })
+	return err
+}
+
+// refuseTakenOut is the error for a repository that was taken out, and nil for any other.
+func refuseTakenOut(dataDir, root string) error {
+	if out, err := takenOut(dataDir, root); err != nil || !out {
+		return err
+	}
+	return api.Errorf(api.CodeRefused, "this repository was taken off its inbox on this computer").
+		Hint("a person lets it in again: `%s` in %s", LetInCommand(), showPath(Place(root)))
 }
 
 // KeepInbox makes the inbox that a repository without files of ours was found to have its own for
-// good. The first note does that, which is no person's word (firstUseFile).
+// good. The first note does that, which is no person's word (letInFile).
 func (cfg *Config) KeepInbox() error {
 	root, err := cfg.Repository()
 	if err != nil || root == "" || !cfg.Derived {

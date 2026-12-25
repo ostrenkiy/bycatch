@@ -190,3 +190,31 @@ func TestAMadeUpAddressReadsNothingFromTheServer(t *testing.T) {
 	made.Run("setup", "--here", "--remove").OK()
 	nothing("after the yes was taken back")
 }
+
+// What a version before the file let-in had let in by itself is asked about once, with a server. Until
+// then its notes wait, and none is lost.
+func TestAnUpdateAsksOnceAndLosesNothing(t *testing.T) {
+	const old, waits = "Noted before the update", "Noted after the update"
+	w := bintest.NewSharedWorld(t)
+	a := w.ClaudeCode("sess-1")
+	home := t.TempDir()
+	a.Env("HOME", home)
+	a.Env(project.EnvDataDir, filepath.Join(home, "data"))
+	setupRepository(t, a, "shop", "")
+	a.Run("init", "--only", "claude", "--tasks", "files").OK()
+	a.Run("add", old, "--why", "Seen.").OK()
+	word, err := filepath.Glob(filepath.Join(home, "data", "*", "let-in"))
+	if err != nil || len(word) != 1 {
+		t.Fatalf("whom a person let in: %v, %v", word, err)
+	}
+	if err := os.Remove(word[0]); err != nil {
+		t.Fatal(err)
+	}
+	setupSays(t, attachHook(t, a, "session-start", a.Dir).OK(), "An agent asks them now", old)
+	setupSays(t, a.Run("add", waits, "--why", "Seen too.").OK(), "An agent asks them now")
+	setupSays(t, attachHook(t, a, "session-start", a.Dir).OK(), "1 note", old)
+	setupSays(t, a.Run("setup", "--here").OK(), "1 note that waited is in it now")
+	r := attachHook(t, a, "session-start", a.Dir).OK()
+	setupSays(t, r, old, project.LetInCommand())
+	setupSays(t, r, waits)
+}
