@@ -77,6 +77,10 @@ type App struct {
 	// nil means look and ask it.
 	Started func(ctx context.Context) (path, version string, err error)
 
+	// Screen is the width of the terminal that stdout is, or 0 where it is none; nil means
+	// find out.
+	Screen func() int
+
 	// Zone is the time zone a calendar day is taken in, for the date on an item that
 	// is sent home; nil means the machine's own.
 	Zone *time.Location

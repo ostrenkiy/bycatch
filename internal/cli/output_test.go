@@ -44,6 +44,12 @@ func TestJSONContractForEveryCommand(t *testing.T) {
 				}
 				return
 			}
+			if r.Code == api.ExitFindings {
+				if doc["error"] != nil {
+					t.Errorf("findings with an error document: %s", r.Stdout)
+				}
+				return
+			}
 			e := errorDoc(t, r.Stdout)
 			if e.Code == "" || e.Message == "" || len(e.Hints) == 0 {
 				t.Errorf("the error document lacks a class, a message or a hint: %s", r.Stdout)

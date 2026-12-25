@@ -162,6 +162,12 @@ A server for several computers goes on working with both; how to move it is
 
 ## When something is off
 
+Ask your agent: "Is Bycatch working?" It runs `bycatch check`, and so can you, in the project in question. The
+first line is the answer. Below it stand the program, Claude Code and Codex, the inbox and each place your
+items go to, with one next step wherever something is wrong. It changes nothing. It also names what only you or your
+agent can see, such as Linear, or whether you trusted the hooks in Codex. `bycatch check --report` prints
+a short text for a bug report, without names, paths, addresses or notes.
+
 - **`bycatch` is not found.** Open a new terminal. If that does not help, look at what the installation said
   in its last lines.
 - **`bycatch version` shows an old version.** Another Bycatch stands in front of the new one. `which -a
@@ -195,6 +201,31 @@ Until then the plugin does nothing in that repository.
 - **To take it out:** `claude plugin uninstall bycatch@bycatch`. Your notes stay.
 
 If a repository has the hooks of `bycatch init` as well, each hook runs twice. Use one of the two there.
+
+### The net beside the chat
+
+With the plugin, Claude Code shows what your sessions caught, in the terminal, the desktop app and VS Code. Above
+the prompt stands one line, such as `◆ 2 in the net · 1 waits for you`. **Go through them** beside it
+asks Claude to bring up what waits, a few at a time, here in the chat.
+
+If you would rather look and press, type `/net`: a panel beside the chat shows the net and your notes. It never opens by
+itself. One note is open, with its reason and its buttons; press another to open that one.
+
+| Button | What it does |
+| --- | --- |
+| **Yes**, **No** | answers what Claude prepared, as `bycatch sort ID --yes` or `--no` does |
+| **Send home** | sends the note to its home. Where only Claude can write, as in Linear, Claude gets a message to do it |
+| **Do now** | asks Claude to do it now |
+| **Drop** | takes it out. **Undo** brings it back |
+
+A question has a field for your answer. Nothing is sent or dropped until you press, and Claude hears with your next
+message what you settled.
+
+When the net is empty, the line is gone. **Hide the
+net** at the bottom of the panel, or `/net off`, hides both in all your projects, and `/net` brings them back.
+
+**In Codex, and wherever Claude Code cannot draw,** there is no panel. You get the same through the chat: the agent
+puts to you what needs your word, by number and title, and does what you answer. Ask "what waits for me?" to see it all.
 
 ## Without Homebrew or Scoop
 

@@ -2,8 +2,8 @@ package store
 
 import (
 	"context"
+	"errors"
 	"fmt"
-	"io/fs"
 	"os"
 )
 
@@ -16,7 +16,7 @@ func Inspect(ctx context.Context, path string, f File) (int, error) {
 		return 0, nil
 	}
 	if err == nil && !info.Mode().IsRegular() {
-		err = &fs.PathError{Op: "open", Path: path, Err: fs.ErrInvalid}
+		err = errors.New("it is no file")
 	}
 	if err != nil {
 		return 0, f.openError(path, err)

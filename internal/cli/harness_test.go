@@ -66,6 +66,15 @@ type testCLI struct {
 	// Started is the program on PATH; without it the one that runs is there.
 	Started func(context.Context) (path, version string, err error)
 
+	// Screen is the width of the terminal that stdout is; 0 is none.
+	Screen int
+
+	// Probe is what every home answers when it is asked whether it is ready; without it none is.
+	Probe func() (place string, err error)
+
+	// RealClient reaches the server that the environment names.
+	RealClient bool
+
 	// Real sends to the homes of the list and not to the fakes.
 	Real bool
 
@@ -179,17 +188,26 @@ func (x *testCLI) app(args []string, stdout, stderr io.Writer) *App {
 		Dir:    x.Dir,
 		Clock:  clock.Fixed(x.Now),
 		Host:   &host,
+		Screen: func() int { return x.Screen },
 		Client: func(cfg *project.Config) (client.Client, error) {
 			x.Opened = append(x.Opened, cfg)
 			return x.Fake, nil
 		},
 		Homes: func(*rules.Rules) loop.Homes {
-			return func(k rules.Kind) (home.Home, error) { return x.home(k.Home), nil }
+			return func(k rules.Kind) (home.Home, error) {
+				if x.Probe != nil {
+					return probed{x.home(k.Home), x.Probe}, nil
+				}
+				return x.home(k.Home), nil
+			}
 		},
 		Zone:        x.zone(),
 		Has:         func(string) bool { return x.GitHub },
 		Interactive: func() bool { return x.Interactive },
 		Started:     x.Started,
+	}
+	if x.RealClient {
+		app.Client = nil
 	}
 	if x.Real {
 		app.Homes = nil

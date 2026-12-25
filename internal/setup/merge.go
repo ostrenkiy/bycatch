@@ -153,8 +153,8 @@ func pluginHooks(program string) []hookEntry {
 // init tells them how (nextAfterInstall); it writes no such rule for everybody who
 // opens the repository.
 var everydayCommands = []string{
-	"check", "prime", "add", "claim", "show", "note", "update", "done",
-	"reopen", "cancel", "ask", "answer", "ready", "groom", "query",
+	"prime", "add", "claim", "show", "note", "update", "done",
+	"reopen", "cancel", "ask", "answer", "ready", "groom", "query", "check",
 }
 
 // allowRule lets Claude Code run one command without asking each time. The space before

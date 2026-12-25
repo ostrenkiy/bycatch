@@ -29,13 +29,11 @@ import (
 
 func init() {
 	register(&Command{
-		Name: "check",
-		// The root help is full. The setup and its own errors name this one.
-		Unlisted: true,
-		Summary:  "say whether it works here, and what to do where it does not",
-		Help:     checkHelp,
-		Flags:    func(f *pflag.FlagSet) { f.Bool("report", false, "") },
-		Run:      runCheck,
+		Name:    "check",
+		Summary: "say whether it works here, and what to do where it does not",
+		Help:    checkHelp,
+		Flags:   func(f *pflag.FlagSet) { f.Bool("report", false, "") },
+		Run:     runCheck,
 	})
 }
 
@@ -52,7 +50,7 @@ every home that you chose. The first line is the answer. Then each part:
 
 It changes no setting and no note, sends nothing to a home, and never prints a
 key. Run it in the project in question. An agent sees more than a terminal
-does, so ask yours: "Is Bycatch working?"
+does, so ask yours whether it works.
 
   --report    a short text for a bug report instead: versions and what was
               found, without names, paths, addresses or notes
@@ -120,12 +118,19 @@ func runCheck(c *Context) error {
 	wide := placeErr == nil && project.ComputerIsSetUp(place.DataDir)
 
 	res.Checks = append(res.Checks, checkProgram(c, place))
+	var rulesErr error
+	if wide {
+		_, rulesErr = setupRules(place.DataDir)
+	}
 	nowhere := !wide && cfgErr != nil && api.AsError(cfgErr).Code == api.CodeNotFound
-	if nowhere {
+	switch {
+	case rulesErr != nil: // everything else goes by them
+		res.Checks = append(res.Checks, checkFailed("Rules", "rules", rulesErr))
+	case nowhere:
 		res.Checks = append(res.Checks, checked{What: "Setup", Part: "setup", State: checkProblem, Code: "none",
 			Says: "neither this computer nor this folder is set up",
 			Next: "run `" + brand.Cmd("setup") + "`"})
-	} else {
+	default:
 		res.Checks = append(res.Checks, checkHarnesses(c, cfg, place, wide)...)
 		res.Checks = append(res.Checks, checkProject(c, cfg, cfgErr)...)
 	}
@@ -148,7 +153,7 @@ func runCheck(c *Context) error {
 			return err
 		}
 	default:
-		c.Printf("%s", checkText(c, res))
+		checkText(c, res)
 	}
 	if !res.Works {
 		return Exit(api.ExitFindings)
@@ -179,30 +184,46 @@ func checkSummary(checks []checked) string {
 // checkWidth is how wide a line may get.
 const checkWidth = 79
 
-func checkText(c *Context, res checkResult) string {
+// checkText prints the result. A person at a terminal gets the same text, with the answer and what
+// is wrong in bold.
+func checkText(c *Context, res checkResult) {
+	var plain strings.Builder
+	put := func(_, text string) { plain.WriteString(text) }
+	var k *look
+	if me, err := project.Identity(c.Env, "check", c.app.host()); err == nil {
+		k = c.look(me)
+	}
+	if k != nil {
+		put = k.put
+	}
 	wide := 0
 	for _, r := range res.Checks {
 		wide = max(wide, printedLen(r.What))
 	}
-	var b strings.Builder
-	b.WriteString(setupWrap(strings.Fields(res.Summary), checkWidth) + "\n\n")
+	put(styleBold, setupWrap(strings.Fields(res.Summary), checkWidth))
+	put("", "\n\n")
 	left := len(checkUnseen) + 2 + wide + 2
 	hang := "\n" + strings.Repeat(" ", left)
 	for _, r := range res.Checks {
-		says := []string{setupWrap(strings.Fields(r.Says), checkWidth-left)}
+		style := map[string]string{checkOK: styleKelp, checkProblem: styleBold}[r.State]
+		put(style, r.State)
+		put("", strings.Repeat(" ", len(checkUnseen)-len(r.State)+2)+r.What+strings.Repeat(" ", wide-printedLen(r.What)+2))
+		put("", strings.ReplaceAll(setupWrap(strings.Fields(r.Says), checkWidth-left), "\n", hang)+"\n")
 		if r.Next != "" {
-			says = append(says, setupWrap(strings.Fields("Next: "+r.Next), checkWidth-left))
+			put(style, hang[1:]+strings.ReplaceAll(setupWrap(strings.Fields("Next: "+r.Next), checkWidth-left), "\n", hang)+"\n")
 		}
-		fmt.Fprintf(&b, "%-*s  %s%s  %s\n", len(checkUnseen), r.State, r.What, strings.Repeat(" ", wide-printedLen(r.What)),
-			strings.ReplaceAll(strings.Join(says, "\n"), "\n", hang))
 	}
 	if harness, _ := project.SessionOf(c.Env); harness == "" {
-		b.WriteString("\nYour agent can see more than this terminal. Ask it: \"Is " + brand.Title + " working?\"\n")
+		put("", "\nYour agent can see more than this terminal. Ask it: \"Is "+brand.Title+" working?\"\n")
 	}
 	if !res.Works {
-		b.WriteString("\nText for a bug report, without anything private: " + brand.Cmd("check", "--report") + "\n")
+		put("", "\nText for a bug report, without anything private: "+brand.Cmd("check", "--report")+"\n")
 	}
-	return b.String()
+	if k != nil {
+		c.show(k)
+		return
+	}
+	c.Printf("%s", plain.String())
 }
 
 // checkReport is made of our own words alone.
@@ -231,10 +252,15 @@ func checkReport(c *Context, cfg *project.Config, wide bool, checks []checked) s
 
 // checkFailed is the part for an error. The error brings its own next step.
 func checkFailed(what, part string, err error) checked {
-	e := complete(api.AsError(err), nil, false)
+	e := api.AsError(err)
 	r := checked{What: what, Part: part, State: checkProblem, Says: readPlain(e.Message), Code: string(e.Code)}
-	if len(e.Hints) > 0 {
+	switch {
+	case len(e.Hints) > 0:
 		r.Next = readPlain(e.Hints[0])
+	case e.Code == api.CodeUsage:
+		r.Next = "correct what the line above names"
+	default:
+		r.Next = readPlain(complete(e, nil, false).Hints[0])
 	}
 	return r
 }
@@ -388,7 +414,13 @@ func checkHarness(c *Context, cfg *project.Config, place setup.Computer, wide bo
 		ours := strings.HasSuffix(a.Path, "SKILL.md") && a.Action != setup.ActionCreated
 		there = there || ours || a.Action == setup.ActionUnchanged
 		if a.Action == setup.ActionSkipped {
-			barred = append(barred, flat(a.Path)+": "+readPlain(a.Note))
+			why := readPlain(a.Note)
+			for _, line := range strings.Split(a.Note, "\n") { // what else the note says is for the setup
+				if said, _, ok := strings.Cut(line, ", so it was "); ok {
+					why = readPlain(said)
+				}
+			}
+			barred = append(barred, flat(a.Path)+": "+why)
 		} else if a.Action != setup.ActionUnchanged && filepath.Base(a.Path) != brand.RulesFile() {
 			differ = append(differ, flat(a.Path))
 		}
@@ -613,7 +645,9 @@ func checkHomes(c *Context, r *rules.Rules) []checked {
 	}
 	for i := range out {
 		what := strings.Join(out[i].kinds, ", ")
-		out[i].What = cut(strings.ToUpper(what[:1])+what[1:], 20)
+		if out[i].What = cut(strings.ToUpper(what[:1])+what[1:], 16); len(out[i].kinds) > 2 {
+			out[i].What = "Homes"
+		}
 	}
 	return out
 }

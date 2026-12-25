@@ -22,7 +22,7 @@ The harness asks once, at the end of a turn, what to do with its notes (`bycatch
 - `bycatch sort ID --done` when doing it took less than writing it up.
 - `bycatch sort ID --send --kind KIND --owner NAME` if somebody would act or decide
   differently because of it. The owner is the person who answers for it. First search the
-  project's tools for what it is for, under two or three names: `bycatch sort ID` finds
+  project's tools for what it is for, under 2 or 3 names: `bycatch sort ID --show` finds
   similar words only. Add to what fits, or tie: `bycatch sort ID --send --part-of PLACE`.
 - `bycatch sort ID --under PLACE` if it could only help somebody who works on exactly
   this, and in doubt. It becomes one line under the larger item: an address or a document.
@@ -33,6 +33,11 @@ asked for, only they lower or drop. Do what an answer asks for. `bycatch sort ID
 says what to put in an entry you make, `bycatch sort ID --placed PATH --owner NAME` where.
 An item holds what its reader needs to act, and it and its change name each other. In a
 message to a person, name it by number and title: nobody knows the numbers by heart.
+
+## Whether it works
+
+Asked that, or where a command fails for a reason you do not see: `bycatch check`. Answer
+with its first line and what to do next. What it can't tell, look up yourself if you can.
 
 ## Choosing a kind
 

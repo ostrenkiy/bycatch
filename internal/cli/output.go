@@ -107,6 +107,17 @@ func (o *output) flush() error {
 	return err
 }
 
+// look writes the text of a look, which holds colours and was sanitised piece by piece
+// (look.put). It goes to the stream past the sanitizer, behind everything before it.
+func (o *output) look(s string) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	if o.jsonSet || o.w.Flush() != nil {
+		return
+	}
+	io.WriteString(o.clean.w, s)
+}
+
 // sync sends out what was written so far and leaves the output open: for a command
 // that goes on running after it has printed (serve).
 func (o *output) sync() error {

@@ -12,10 +12,22 @@ have Bycatch already, update it and run `bycatch setup`.
 
 - Repositories that were set up with `bycatch init` keep their files and their choices. Nothing in them has to change.
 - `bycatch setup --remove` takes everything out again, and the program too if the installer put it there. Notes stay.
+- **Ask your agent "Is Bycatch working?"** The new `bycatch check` looks at the program, Claude Code and Codex, the
+  inbox or your server, and each place your items go to. The first line is the answer, every problem has one next
+  step, and it says what it can't see. `bycatch check --report` prints a text for a bug report with nothing private in it.
 - `bycatch setup --here --tasks HOME` gives one project another home, kept on your computer.
 - With this setup, tasks and ideas wait for your yes before they leave the computer. `--ask-first none` ends that.
 - Hooks no longer run twice where the plugin, a repository and your own settings all have them.
 - `/bycatch:setup` of the Claude Code plugin sets up the computer too, and asks one question.
+- **The net beside the chat.** With the plugin, Claude Code shows one line above the prompt, such as `◆ 2 in the net · 1
+  waits for you`, and "Go through them" brings those up in the chat. Who would rather look and press types `/net`: a
+  panel shows the net and your notes, each with its buttons. `/net off` hides both. In Codex there is no panel; the same
+  questions come in the chat, as before.
+- **Cleaning up is one short message in the chat.** Ask your agent to clean up the backlog: you get how many items there
+  are before and after, and at most seven numbered changes with the reason and what gets lost. Answer in your own
+  words, such as "yes to all but 3" or "show 3". Only what got a yes happens, and "take back 2" undoes a change later.
+- **The terminal shows you the net.** `bycatch sort` lists what waits for you first, then what was caught, in colour
+  and on one screen. Agents, scripts and `--json` get the same plain text as before. `NO_COLOR=1` turns the colours off.
 - **A note remembers where it came from.** `bycatch sort B-7` shows the branch, the files, and a few lines of the chat
   and the code from the moment it was noted, also when the conversation is long gone. The task or decision it
   becomes says the branch and the files in one line. What looks like a password or a key is left out. With a server of
