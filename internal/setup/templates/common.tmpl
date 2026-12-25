@@ -28,6 +28,14 @@ Prints the brief when a session starts, asks the session once at the end of a tu
 Catches what your coding agent notices and does not finish, has it sorted, and sends each item to where your project keeps such things. Brings the program for macOS, Linux and Windows.
 {{- end}}
 
+{{define "codex-plugin-description" -}}
+Catches what your coding agent notices and does not finish, has it sorted, and sends each item to where your project keeps such things. Its setup fetches the program once, after you said yes.
+{{- end}}
+
+{{define "codex-hooks-description" -}}
+Prints the brief when a session starts, asks the session once at the end of a turn to sort the leftovers it noted, and records the session's end. Each hook starts the {{.Name}} that is installed on the computer.
+{{- end}}
+
 {{define "marketplace-description" -}}
 The Claude Code plugin for {{.Title}}, {{.Tagline}}
 {{- end}}

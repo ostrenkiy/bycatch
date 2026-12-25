@@ -988,6 +988,7 @@ type codexConfig struct {
 	hasOurs bool     // the two hooks that every repository gets are among them
 	hasStop bool     // and so is the stop hook of the loop
 	anyOurs bool     // at least one of our hooks, for any harness, is among them
+	plugin  bool     // our plugin for Codex is installed and on
 	env     []string // the variables it sets for the commands of a session that steer ours, sorted
 	err     error    // it could not be read as TOML
 }
@@ -1004,6 +1005,10 @@ func readCodexConfig(data []byte) codexConfig {
 	events := doc.table("hooks")
 	commands := map[string]bool{}
 	var cfg codexConfig
+	plugins := doc.table("plugins")
+	for _, name := range plugins.names() {
+		cfg.plugin = cfg.plugin || strings.HasPrefix(name, brand.Name+"@") && plugins.table(name).on("enabled")
+	}
 	for _, event := range events.names() {
 		// "state" is where Codex keeps its record of trusted hooks, not an event.
 		if event == "state" {

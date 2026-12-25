@@ -4,8 +4,9 @@
 //
 //	go run ./release -version v0.1.0 -out dist/release
 //	go run ./release -version v0.1.0 -notes      the changelog's section, on stdout
-//	go run ./release -version v0.1.0 -from URL   also the Homebrew formula, the Scoop entry
-//	                                             and the marketplace file for Claude Code,
+//	go run ./release -version v0.1.0 -from URL   also the Homebrew formula, the Scoop entry,
+//	                                             the marketplace file for Claude Code
+//	                                             and the plugin for Codex (for-codex/),
 //	                                             for the address where the archives will be
 //
 // It is a program of its own and no part of bycatch: it starts the go tool, which nothing that
@@ -183,6 +184,15 @@ func release(root, version, out, from string, build builder) error {
 	}
 	if from != "" {
 		sum, name, _ := strings.Cut(strings.TrimSpace(pluginSum), "  ")
+		for _, f := range setup.CodexPluginFiles() {
+			at := filepath.Join(out, "for-codex", filepath.FromSlash(f.Path))
+			if err := os.MkdirAll(filepath.Dir(at), 0o755); err != nil {
+				return err
+			}
+			if err := os.WriteFile(at, []byte(f.Content), 0o644); err != nil {
+				return err
+			}
+		}
 		market := setup.ReleaseMarketplace(strings.TrimRight(from, "/")+"/"+name, sum)
 		if err := os.WriteFile(filepath.Join(out, path.Base(setup.MarketplaceFile)), []byte(market), 0o644); err != nil {
 			return err
@@ -233,8 +243,6 @@ var (
 	getPs1 string
 )
 
-const oneLineAt = "https://raw.githubusercontent.com/ostrenkiy/homebrew-tap/main"
-
 func oneLine(text, version, from string, sums []string) (string, error) {
 	downloads := downloadsFrom(from, sums)
 	t, err := template.New("").Option("missingkey=error").Parse(text)
@@ -246,7 +254,7 @@ func oneLine(text, version, from string, sums []string) (string, error) {
 		"Name":     brand.Name,
 		"Title":    brand.Title,
 		"Version":  version,
-		"At":       oneLineAt,
+		"At":       setup.InstallAt,
 		"Homepage": homepage,
 		"Mac":      downloads["macos"],
 		"Intel":    downloads["linux-amd64"],

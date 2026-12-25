@@ -53,6 +53,8 @@ func (c Computer) ComputerRules() string { return filepath.Join(c.DataDir, brand
 type ComputerResult struct {
 	Actions []api.InitAction `json:"actions"`
 	Plugin  bool             `json:"plugin,omitempty"` // Claude Code gets the hooks and the skill from the plugin
+	// CodexPlugin says the same of Codex.
+	CodexPlugin bool `json:"codex_plugin,omitempty"`
 }
 
 // Changed reports whether the run wrote or deleted anything.
@@ -94,8 +96,19 @@ func InstallComputer(c Computer) (ComputerResult, error) {
 			}
 		}
 		if c.Codex != "" && r.owns(c.Codex) {
-			r.planOwned(at(c.Home, ".agents", "skills", brand.SkillName(), "SKILL.md"), computerSkill(r.rules), "")
-			r.planCodexHooks(true)
+			skill, hooks := at(c.Home, ".agents", "skills", brand.SkillName(), "SKILL.md"), at(c.Codex, "hooks.json")
+			config := r.consult(at(c.Codex, "config.toml"), shared)
+			if res.CodexPlugin = config.exists && readCodexConfig(config.data).plugin; !res.CodexPlugin {
+				r.planOwned(skill, computerSkill(r.rules), "")
+				r.planCodexHooks(true)
+			} else {
+				if r.there(skill) {
+					r.planRemoveOwned(skill)
+				}
+				if r.there(hooks) {
+					r.planRemoveSettings(hooks)
+				}
+			}
 			if !c.NoAllow {
 				r.planOwned(at(c.Codex, "rules", brand.Name+".rules"), computerCodexRules(), "")
 			}

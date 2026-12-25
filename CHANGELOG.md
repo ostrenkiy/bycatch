@@ -10,6 +10,9 @@ repository on the computer has an inbox. No file is added to any repository. The
 [guide](https://github.com/ostrenkiy/homebrew-tap/blob/main/GETTING-STARTED.md#1-set-up-your-computer) has the line for macOS and Linux and the one for Windows. If you
 have Bycatch already, update it and run `bycatch setup`.
 
+- **Bycatch is a plugin for Codex too.** `codex plugin marketplace add ostrenkiy/homebrew-tap`, then `codex plugin add
+  bycatch@bycatch`. It has the skill and the hooks, and your agent offers to fetch the program if it is not there. Codex
+  asks you to trust the hooks first. The [guide](https://github.com/ostrenkiy/homebrew-tap/blob/main/GETTING-STARTED.md#the-plugin-for-codex) has the steps.
 - Repositories that were set up with `bycatch init` keep their files and their choices. Nothing in them has to change.
 - `bycatch setup --remove` takes everything out again, and the program too if the installer put it there. Notes stay.
 - `bycatch setup --here --tasks HOME` gives one project another home, kept on your computer.

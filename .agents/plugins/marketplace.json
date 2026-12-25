@@ -1,0 +1,16 @@
+{
+  "name": "bycatch",
+  "interface": {
+    "displayName": "Bycatch"
+  },
+  "plugins": [
+    {
+      "name": "bycatch",
+      "source": {
+        "source": "local",
+        "path": "./codex/bycatch"
+      },
+      "category": "Productivity"
+    }
+  ]
+}
