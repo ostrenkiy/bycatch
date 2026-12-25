@@ -1,5 +1,0 @@
-blank_issues_enabled: true
-contact_links:
-  - name: A security hole
-    url: https://github.com/ostrenkiy/tq/security
-    about: Please report it in private, not as an issue.

@@ -3,10 +3,12 @@
 Thank you for looking. The most useful thing right now is to **use tq in a project of yours and say what
 went wrong or got in the way**. One person maintains tq, so an answer can take some days.
 
-- **A problem or an idea:** open an [issue](https://github.com/ostrenkiy/tq/issues/new/choose). For a
-  security hole, see [SECURITY.md](SECURITY.md).
+- **A problem, a question or an idea:** start a
+  [discussion](https://github.com/ostrenkiy/tq/discussions/new/choose), under "Q&A" or "Ideas". Issues are
+  the maintainer's own list of work, and only they can open one. For a security hole, see
+  [SECURITY.md](SECURITY.md).
 - **A small fix**, such as a typo or a clear bug: send a pull request.
-- **Anything larger:** open an issue first, so that you don't build something that doesn't fit. tq stays an
+- **Anything larger:** start a discussion first, so that you don't build something that doesn't fit. tq stays an
   inbox in front of the tools people already use; it does not become another tracker or knowledge base.
 
 ## Build and test
