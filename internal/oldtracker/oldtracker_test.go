@@ -77,3 +77,26 @@ func TestReadsAFileOfAnOlderVersionAndLeavesItAlone(t *testing.T) {
 		t.Error("a file that is not there was read")
 	}
 }
+
+// Where the folder may only be read, a copy is, with what stands in the second file of SQLite.
+func TestTheCopyHasWhatWasWrittenLast(t *testing.T) {
+	data := t.TempDir()
+	file := oldtrackertest.Put(t, data, "shop")
+	if err := os.WriteFile(file+"-wal", []byte("written last"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	copied, remove, err := readableCopy(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, end := range []string{"", "-wal"} {
+		want, _ := os.ReadFile(file + end)
+		if got, err := os.ReadFile(copied + end); err != nil || !bytes.Equal(got, want) {
+			t.Errorf("the copy of %q differs (%v)", end, err)
+		}
+	}
+	remove()
+	if _, err := os.Stat(filepath.Dir(copied)); !os.IsNotExist(err) {
+		t.Errorf("the copy is still there: %v", err)
+	}
+}

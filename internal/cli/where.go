@@ -10,7 +10,9 @@ import (
 // Which rules hold for a project. A rules file in the repository comes first: it is committed,
 // so everybody who works there has the same. On a computer that is set up as a whole, a
 // repository without files of ours has the rules its user gave it alone, else those of the
-// computer. Both lie in the data directory, so no repository shows them.
+// computer. Both lie in the data directory, so no repository shows them. A repository with a project
+// file and no rules is one that used the old task tracker: there it is the same, under the name in
+// that file, and whether the repository may use that name is asked as ever (project.Allowed).
 
 // rulesDir returns the directory of the rules file that holds for a configuration, and whether
 // it is a person's own. on is false where there is none: the project has no inbox yet.
@@ -18,7 +20,7 @@ func rulesDir(cfg *project.Config) (dir string, personal, on bool) {
 	switch {
 	case rules.Exists(cfg.Root):
 		return cfg.Root, false, true
-	case !cfg.Derived:
+	case !cfg.Derived && !(cfg.File != "" && project.ComputerIsSetUp(cfg.DataDir)):
 		return "", false, false
 	}
 	own := project.StoreDir(cfg.DataDir, cfg.Project)

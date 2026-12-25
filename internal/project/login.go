@@ -134,7 +134,7 @@ func RemoveLogin(dataDir string) error {
 // variable that is set to nothing switches it off. It is for the inbox alone: a project without
 // a rules file has none, unless this computer was set up as a whole (derive.go).
 func (cfg *Config) login(env Env) error {
-	if _, set := env[EnvServer]; set || cfg.DataDir == "" || !cfg.Derived && !hasInbox(cfg.Root) {
+	if _, set := env[EnvServer]; set || cfg.DataDir == "" || !cfg.Derived && !hasInbox(cfg.Root) && !ComputerIsSetUp(cfg.DataDir) {
 		return nil
 	}
 	l, err := ReadLogin(cfg.DataDir)

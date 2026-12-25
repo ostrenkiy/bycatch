@@ -27,8 +27,9 @@ something it must not use. And it was about a third of the code.
 - **A server always shares its inboxes.** `--inbox` was there because the tracker was the main thing. Now a server without it would
   have nothing to do.
 - **A repository without a rules file has no inbox, and says so.** `bycatch add` there fails with the way to `bycatch init`. It does not
-  make an inbox by itself, because a person decides that. A computer set up as a whole (`bycatch setup`) gives each repository one, as
-  before.
+  make an inbox by itself, because a person decides that. A computer set up as a whole (`bycatch setup`) gives each repository one, and now also
+  one that has only the project file of the old tracker: `setup` says "every Git repository", and the tracker was the reason for the
+  exception.
 - **The messages say "inbox" for what a project has.** They said "backlog", which is now only the list that `health` and
   a clean-up look at.
 - **`bycatch health` no longer reads the tracker's file.** Its rules, and the ranker for likely duplicates, stay.

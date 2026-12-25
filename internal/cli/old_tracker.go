@@ -3,6 +3,7 @@ package cli
 import (
 	"context"
 	"fmt"
+	"io"
 	"os"
 	"strings"
 
@@ -33,7 +34,8 @@ var oldCommands = map[string]string{
 }
 
 var (
-	oldTake   = "go on with what you were asked to do. " + brand.Cmd("prime", "--overview") + " says what waits and what is next"
+	oldTake   = "go on with what you were asked to do"
+	oldNext   = brand.Cmd("prime", "--overview") + " says what waits and what is next"
 	oldChange = "tasks are changed where the project keeps them, such as its tracker or a file. A note of the inbox: " + brand.Cmd("sort", "ID", "--done") + ", or --drop"
 )
 
@@ -46,6 +48,9 @@ func (a *App) oldCommand(ctx context.Context, name string, args ...string) *api.
 		dir, _ = os.Getwd()
 	}
 	if cfg, err := project.Load(a.Env, dir, a.host()); err == nil {
+		if oldCommands[name] == oldTake && hasRules(cfg) {
+			e.Hint("%s", oldNext)
+		}
 		if left, there := oldLeft(ctx, cfg); there {
 			e.Hint("%s", oldHolds(left, hasRules(cfg)))
 		} else if !hasRules(cfg) {
@@ -164,9 +169,24 @@ func runExport(c *Context) error {
 	if err != nil {
 		return err
 	}
+	if toNowhere(c.out.clean.w) {
+		return nil // nobody has seen it, so the next session still speaks of it
+	}
 	// Where this cannot be remembered the next session says it once more.
 	_ = oldtracker.MarkExported(cfg.DataDir, cfg.Project, c.Now())
 	return nil
+}
+
+// toNowhere reports whether what is written to w is thrown away. A program that is started with its
+// output closed gets the null device there as well.
+func toNowhere(w io.Writer) bool {
+	f, ok := w.(*os.File)
+	if !ok {
+		return false
+	}
+	out, err := f.Stat()
+	null, nullErr := os.Stat(os.DevNull)
+	return err == nil && nullErr == nil && os.SameFile(out, null)
 }
 
 // exportText is a tracker as Markdown.

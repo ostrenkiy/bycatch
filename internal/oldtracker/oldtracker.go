@@ -6,11 +6,13 @@ package oldtracker
 import (
 	"context"
 	"errors"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"time"
 
+	"github.com/ostrenkiy/bycatch/internal/brand"
 	"github.com/ostrenkiy/bycatch/internal/project"
 	"github.com/ostrenkiy/bycatch/internal/store"
 )
@@ -233,8 +235,51 @@ func Read(ctx context.Context, path, name string) (*Everything, error) {
 func read(ctx context.Context, path string, fn func(q store.Queryer) error) error {
 	db, err := store.OpenQuery(ctx, path)
 	if err != nil {
-		return err
+		// To read such a file SQLite makes two small ones beside it, which it cannot where the folder may
+		// only be read, as in a backup. A copy elsewhere is read then.
+		copied, remove, copyErr := readableCopy(path)
+		if copyErr != nil {
+			return err
+		}
+		defer remove()
+		var again error
+		if db, again = store.OpenQuery(ctx, copied); again != nil {
+			return err
+		}
 	}
 	defer db.Close()
 	return db.Do(ctx, fn)
+}
+
+// readableCopy copies a tracker into a folder of its own, with what was written last, which SQLite
+// keeps in a second file until the tracker is closed.
+func readableCopy(path string) (copied string, remove func(), err error) {
+	dir, err := os.MkdirTemp("", brand.Name+"-old-tracker-*") // for this user alone
+	if err != nil {
+		return "", nil, err
+	}
+	remove = func() { os.RemoveAll(dir) }
+	copied = filepath.Join(dir, filepath.Base(path))
+	for _, end := range []string{"", "-wal"} {
+		err := copyFile(copied+end, path+end)
+		if err != nil && !(end != "" && errors.Is(err, fs.ErrNotExist)) {
+			remove()
+			return "", nil, err
+		}
+	}
+	return copied, remove, nil
+}
+
+func copyFile(to, from string) error {
+	in, err := os.Open(from)
+	if err != nil {
+		return err
+	}
+	defer in.Close()
+	out, err := os.OpenFile(to, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		return err
+	}
+	_, err = io.Copy(out, in)
+	return errors.Join(err, out.Close())
 }
