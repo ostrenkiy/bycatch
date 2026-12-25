@@ -5,6 +5,8 @@ its notes from here: the section has to be there before the version is tagged.
 
 ## Unreleased
 
+- A server of your own refuses an address that sends more than 6,000 requests or 30 wrong keys in ten minutes. A note
+  that is refused waits on the computer and is sent later.
 - A server of your own can wait for your yes before it installs a new version: `bycatch-update --install --approve`,
   and then `bycatch-update --to VERSION SHA256` for exactly the download that you looked at.
 - **You settle your notes in the chat, in your own words.** Your agent now brings up at most three at a time, numbered,
