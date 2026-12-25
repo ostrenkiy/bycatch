@@ -113,7 +113,7 @@ func hookSeveral(ctx context.Context, c *Context, below []*project.Config, event
 			Below []belowLeft `json:"below"`
 		}{all})
 	case event == hookStop && len(reasons) > 0:
-		if err := hookGoOn(c, harness, strings.Join(reasons, "\n")); err != nil {
+		if err := hookGoOn(c, harness, in, strings.Join(reasons, "\n")); err != nil {
 			return err
 		}
 	case event == hookStart && len(rows) > 0:

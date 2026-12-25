@@ -35,6 +35,8 @@ Questions still need your answer.
 - **Bycatch is a plugin for Codex too.** `codex plugin marketplace add ostrenkiy/homebrew-tap`, then `codex plugin add
   bycatch@bycatch`. It has the skill and the hooks, and your agent offers to fetch the program if it is not there. Codex
   asks you to trust the hooks first, and says what each one does. The [guide](https://github.com/ostrenkiy/homebrew-tap/blob/main/GETTING-STARTED.md#the-plugin-for-codex) has the steps.
+- In a thread of a Claude project, the question about unsorted notes no longer gets lost when your agent ends a turn without
+  writing to you. It reads the question at the start of its next turn.
 - When an agent ends its reply with a question about an older note, nothing comes after it that would hide the question.
 
 ## v0.6.0 (2026-12-25)

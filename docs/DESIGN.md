@@ -1625,7 +1625,9 @@ All three start with the JSON on stdin as in section 9 and exit 0 always.
   their kinds go by the rules file. An item that a person answered meanwhile is named as answered, and the
   command prints the answer with who gave it. That command only reads, so it is one of those that run without
   asking the person. In Claude Code the line goes out as `hookSpecificOutput.additionalContext`, which is
-  shown as a word from the hook (from 2.1.163 on; an older one shows nothing and does not go on). Codex
+  shown as a word from the hook (from 2.1.163 on; an older one shows nothing and does not go on). When a turn
+  ends without a reply, as in a thread of a Claude project where a tool call can end it, Claude Code loses that
+  field, so the line goes out as a `block` there, and the session reads it at the start of its next turn. Codex
   knows only `{"decision":"block","reason":…}`. Where a kind has no home yet, `--mine` says what to ask the
   person, and the hook asks once in a session for each such subject: a later item of that kind is
   then not asked about, and the brief lists it. A question and a prepared item are named once too, to be

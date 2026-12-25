@@ -410,7 +410,7 @@ func hookStopRun(ctx context.Context, c *Context, cfg, below *project.Config, ha
 	if !res.Asked {
 		return nil
 	}
-	return hookGoOn(c, harness, res.Reason)
+	return hookGoOn(c, harness, in, res.Reason)
 }
 
 // hookAsk works out what a session is to be asked at the end of a turn. Where it noted
@@ -524,12 +524,17 @@ func hookAsk(ctx context.Context, c *Context, cfg *project.Config, harness strin
 // hookGoOn prints what a harness reads from a stop hook that has something to say: one JSON
 // document that makes the session go on. Claude Code has a field for this that it shows as a word
 // from the hook. With "decision": "block", the only way in Codex, it would show an error.
-func hookGoOn(c *Context, harness, text string) error {
+//
+// A turn that ends without a reply is the exception: in a thread of a Claude project a tool call can
+// be the last thing the session does, and nothing goes on after it. Claude Code then loses the text of
+// the field, and the items are marked as asked already. The reason of a "block" it keeps for the next
+// turn (issue 292).
+func hookGoOn(c *Context, harness string, in hookInput, text string) error {
 	var answer any = struct {
 		Decision string `json:"decision"`
 		Reason   string `json:"reason"`
 	}{"block", text}
-	if harness == project.ActorClaudeCode {
+	if harness == project.ActorClaudeCode && in.LastMessage != "" {
 		type says struct {
 			Event   string `json:"hookEventName"`
 			Context string `json:"additionalContext"`
