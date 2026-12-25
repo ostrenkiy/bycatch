@@ -70,7 +70,7 @@ func findDerived(dataDir, dir string, loc *Location, found error) (*derived, err
 	}
 	if address := repoAddress(dir); address != "" {
 		d.name = slug(path.Base(address)) + "-" + digest(address)
-		if !trusted(dataDir, dir) {
+		if !trusted(dataDir, dir, d.name) {
 			d.copyOf, err = livingOther(dataDir, d.name, root)
 		}
 		return d, err

@@ -53,6 +53,7 @@ func groomAskPerson(c *Context) error {
 		if err != nil {
 			return err
 		}
+		cleanupPrinted(c, text, false)
 		if c.JSON {
 			return c.PrintJSON(map[string]string{"message": text})
 		}
@@ -81,6 +82,7 @@ func groomAskPerson(c *Context) error {
 		}
 		return Exit(api.ExitFindings)
 	}
+	cleanupPrinted(c, plan.Message(), true)
 	if c.JSON {
 		return c.PrintJSON(map[string]any{"message": plan.Message(), "counted": counted})
 	}
@@ -152,6 +154,7 @@ func groomAnswered(c *Context, l *loop.Loop, list groomList) error {
 		}
 	}
 	plan = plan.Answered(yes)
+	cleanupAnswered(c)
 	held, err := l.Held(c.Context(), list.only...)
 	if err != nil {
 		return err
