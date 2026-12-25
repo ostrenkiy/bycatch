@@ -9,6 +9,9 @@ its notes from here: the section has to be there before the version is tagged.
   waits for you`, and "Go through them" brings those up in the chat. Who would rather look and press types `/net`: a
   panel shows the net and your notes, each with its buttons. `/net off` hides both. In Codex there is no panel; the same
   questions come in the chat, as before.
+- **Cleaning up is one short message in the chat.** Ask your agent to clean up the backlog: you get how many items there
+  are before and after, and at most seven numbered changes with the reason and what gets lost. Answer in your own
+  words, such as "yes to all but 3" or "show 3". Only what got a yes happens, and "take back 2" undoes a change later.
 - **The terminal shows you the net.** `bycatch sort` lists what waits for you first, then what was caught, in colour
   and on one screen. Agents, scripts and `--json` get the same plain text as before. `NO_COLOR=1` turns the colours off.
 - **A note remembers where it came from.** `bycatch sort B-7` shows the branch, the files, and a few lines of the chat

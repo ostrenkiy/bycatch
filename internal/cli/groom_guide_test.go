@@ -2,6 +2,7 @@ package cli
 
 import (
 	"os"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -26,13 +27,16 @@ func TestGroomOnTheLoopSaysHow(t *testing.T) {
 		"no change before a yes":          "Change nothing before the person says yes",
 		"to read before asking":           "Ask the person only what they do not say",
 		"what a sandbox needs":            "command on its own, not joined with others",
-		"the proof after the change":      "End with the line that --applied printed",
-		"the proof of the count":          "Without that line the proposal is not ready",
-		"few decisions":                   "At most seven",
+		"the proof after the change":      "again with --applied, until it says \"Done\"",
+		"one message and nothing else":    "nothing before or after it",
+		"what a free answer means":        "is a yes to every other number",
+		"that a doubt is no yes":          "is no yes to it",
+		"how to take one back":            "undo each item of 2",
+		"few decisions":                   "at most seven changes",
 		"a new owner is no result":        "A new owner is not a result",
 		"that a decision keeps its words": "keeps its words and its reason",
-		"that every item is accounted":    "--count FILE until it adds up",
-		"evidence":                        "what you did not check",
+		"that every item is accounted":    "--ask FILE until it prints a message",
+		"evidence":                        "you did not check",
 		"what is of another kind":         "what was decided is a decision",
 		"a topic in many places":          "one main place",
 	} {
@@ -40,7 +44,7 @@ func TestGroomOnTheLoopSaysHow(t *testing.T) {
 			t.Errorf("the guide does not say %s (%q):\n%s", what, want, out)
 		}
 	}
-	if strings.ContainsAny(out, "{}") {
+	if regexp.MustCompile(`\{[a-z]+\}`).MatchString(out) {
 		t.Errorf("a placeholder was not filled in:\n%s", out)
 	}
 	for i, line := range strings.Split(out, "\n") {
@@ -63,7 +67,7 @@ func TestGroomOnTheLoopSaysHow(t *testing.T) {
 func TestGroomOnTheLoopKeepsTheTrackersFindings(t *testing.T) {
 	x := sortCLI(t)
 	x.Fake.reply(api.OpGroom, readFixGroom())
-	if out := sortOK(t, x, "groom"); !strings.HasPrefix(out, expand(readFixGroomText)+"\n") || !strings.Contains(out, "most seven") {
+	if out := sortOK(t, x, "groom"); !strings.HasPrefix(out, expand(readFixGroomText)+"\n") || !strings.Contains(out, "at most seven") {
 		t.Errorf("groom prints:\n%s", out)
 	}
 	if r := x.run("groom", "--check"); r.Code != api.ExitFindings {
