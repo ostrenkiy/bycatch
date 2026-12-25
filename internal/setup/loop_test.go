@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"unicode/utf8"
@@ -731,6 +732,10 @@ func TestAllowsSort(t *testing.T) {
 		"Bash( bycatch sort * )":        true,
 		"Bash(bycatch sort)":            false, // the bare list: one command line, read before it was allowed
 		"Bash(bycatch sort B-3 --done)": false,
+		"PowerShell(bycatch sort *)":    true,
+		"PowerShell(Bycatch Sort:*)":    true,
+		"PowerShell(bycatch sort)":      false,
+		"PowerShell(bycatch *)":         false,
 		"Bash(bycatch *)":               false, // the command as a whole: a wider grant, named as one
 		"Bash(bycatch:*)":               false,
 		"Bash":                          false,
@@ -811,5 +816,54 @@ func TestLoopSkillFollowsTheSettings(t *testing.T) {
 	install(t, Options{Root: dir})
 	if readFile(t, dir, claudeSkillPath()) != loopSkillFor(&rules.Rules{Details: rules.DetailsDrop, Changes: rules.ChangesItem}) {
 		t.Error("init did not follow a changed setting")
+	}
+}
+
+// Claude Code prefers PowerShell on Windows, where a rule for Bash says nothing. What runs without a
+// prompt is the same in both, and so is what asks.
+func TestLoopRulesHoldInBothShells(t *testing.T) {
+	shells := map[string][]string{}
+	for _, rule := range loopRules() {
+		shell, command, _ := strings.Cut(rule, "(")
+		shells[shell] = append(shells[shell], command)
+	}
+	if len(shells) != 2 || len(shells["Bash"]) != len(everydayCommands)+len(sortWays)+2 || !slices.Equal(shells["Bash"], shells["PowerShell"]) {
+		t.Fatalf("the rules differ: %v", shells)
+	}
+	for _, command := range shells["PowerShell"] {
+		if strings.Contains(command, "--send") || command == brand.Cmd("sort")+" *)" {
+			t.Errorf("a send runs without a prompt: %s", command)
+		}
+	}
+
+	before := "{\n  \"permissions\": {\"allow\": [\"PowerShell(git status)\"]}\n}\n"
+	dir := repo(t, map[string]string{brand.RulesFile(): rulestest.Chosen(), claudeSettingsPath: before})
+	install(t, Options{Root: dir, Harnesses: []Harness{Claude}})
+	allow := strs(t, decode(t, readFile(t, dir, claudeSettingsPath)), "permissions", "allow")
+	if !slices.Equal(allow, append([]string{"PowerShell(git status)"}, loopRules()...)) {
+		t.Errorf("init wrote %v", allow)
+	}
+	remove(t, Options{Root: dir})
+	if got := readFile(t, dir, claudeSettingsPath); got != before {
+		t.Errorf("--remove left %s", got)
+	}
+}
+
+// A person who forbids something in Bash has the PowerShell tool switched off by Claude Code on
+// Windows. A deny rule for PowerShell in a settings file switches it on again, an allow rule does not
+// (tried with 2.1.358). So nothing that Bycatch writes may be a rule of another kind.
+func TestOnlyAllowRulesAreWritten(t *testing.T) {
+	for name, e := range map[string]entries{
+		"init":            claudeEntries(true, "mine-0001"),
+		"init, loop":      claudeEntries(true, "mine-0001").onLoop(Claude),
+		"setup":           computerClaudeEntries(true, false, false),
+		"setup, a plugin": computerClaudeEntries(true, true, true),
+	} {
+		for _, l := range e.lists {
+			rule := strings.HasPrefix(l.value, "Bash") || strings.HasPrefix(l.value, "PowerShell")
+			if rule && !slices.Equal(l.path, allowPath) || l.path[0] == "permissions" && l.path[1] != "allow" {
+				t.Errorf("%s writes %s into %v", name, l.value, l.path)
+			}
+		}
 	}
 }

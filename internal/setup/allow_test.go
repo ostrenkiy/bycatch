@@ -820,7 +820,7 @@ func TestWiderGrantsSpeltAnotherWay(t *testing.T) {
 	note := func(t *testing.T, grant, project string) string {
 		t.Helper()
 		key := `"sandbox": {"filesystem": {"allowWrite": [` + quoteJSON(grant) + `]}}`
-		if strings.HasPrefix(grant, "Bash") {
+		if strings.HasPrefix(grant, "Bash") || strings.HasPrefix(grant, "PowerShell") {
 			key = `"permissions": {"allow": [` + quoteJSON(grant) + `]}`
 		}
 		files := map[string]string{".claude/settings.json": "{" + key + "}\n"}
@@ -841,6 +841,7 @@ func TestWiderGrantsSpeltAnotherWay(t *testing.T) {
 		"~/Library/Application Support", "~/Library", home, home + "/", home + "/.local/share/bycatch", "/", "//",
 		// Every command.
 		"Bash(bycatch *)", "Bash(bycatch:*)", "Bash(bycatch*)", "Bash(bycatch **)", "Bash( bycatch * )", "Bash(b*)", "Bash(*)", "Bash",
+		"PowerShell(bycatch *)", "PowerShell(Bycatch:*)", "PowerShell(*)", "PowerShell", "PowerShell(bycatch se*)",
 		// Some commands, and among them one that is a person's to allow, which the pattern does not spell out.
 		"Bash(bycatch s*)", "Bash(bycatch se*)", "Bash(bycatch serv*)", "Bash(bycatch i*)", "Bash(bycatch d*)", "Bash(bycatch ex*)", "Bash(bycatch h*)", "Bash(bycatch se*:*)", "Bash(bycatch * --json)",
 	} {
@@ -856,7 +857,7 @@ func TestWiderGrantsSpeltAnotherWay(t *testing.T) {
 		"~/.local/share/bycatchx/other-1234", "~/.local/share/bycatchx", "~/.local/share/bycatchx/*", "~/.cache/*", "/tmp/build", "./build", "~/.local/share/bycatch/_cache",
 		// Rules for one command, whichever, and for other programs.
 		"Bash(bycatch prime *)", "Bash(bycatch prime:*)", "Bash(bycatch prime*)", "Bash(bycatch serve *)", "Bash(bycatch export:*)", "Bash(bycatch serve*)", "Bash(bycatch pr*)", "Bash(bycatch so*)", "Bash(bycatch se)", "Bash(bycatch)", "Bash(bycatch prime)",
-		"Bash(bycatchx *)", "Bash(bycatchx:*)", "Bash(npm run test:*)", "Read(bycatch *)", "Bash(echo bycatch *)",
+		"Bash(bycatchx *)", "Bash(bycatchx:*)", "Bash(npm run test:*)", "PowerShell(Get-Content *)", "PowerShell(bycatch serve *)", "Read(bycatch *)", "Bash(echo bycatch *)",
 	} {
 		if got := note(t, grant, "mine-0001"); strings.Contains(got, "grants more") {
 			t.Errorf("%q is named as a wider grant: %s", grant, got)

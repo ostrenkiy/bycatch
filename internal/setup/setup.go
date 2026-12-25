@@ -1732,8 +1732,8 @@ func (r *run) nextAfterInstall() []string {
 		step := fmt.Sprintf("`%s` asks before it runs: sending an item home can put it where others read it, such as on GitHub, so init does not allow it for everyone who opens this repository. What sends nothing runs without a prompt.",
 			brand.Cmd("sort", "ID", "--send"))
 		if r.set[Claude] {
-			step += fmt.Sprintf(" To let your own Claude Code sessions sort without a prompt, add %q to permissions.allow in settings of your own (.claude/settings.local.json here, or your user settings).",
-				allowRule("sort"))
+			step += fmt.Sprintf(" To let your own Claude Code sessions sort without a prompt, add %q, and on Windows %q too, to permissions.allow in settings of your own (.claude/settings.local.json here, or your user settings).",
+				allowRule("sort"), powerShellRules([]string{allowRule("sort")})[0])
 		}
 		next = append(next, step)
 	}

@@ -214,7 +214,8 @@ Until then the plugin does nothing in that repository.
 - **The program is there for Claude, not in your own terminal.** For that, and for Codex, install Bycatch as in
   [step 1](#1-install-bycatch). Both can be there; keep them at the same version.
 - **Claude Code asks before each `bycatch` command,** because a plugin cannot bring permissions. To stop that for
-  noting, add `"Bash(bycatch add *)"` to `permissions.allow` in `~/.claude/settings.json`.
+  noting, add `"Bash(bycatch add *)"` to `permissions.allow` in `~/.claude/settings.json`, and on Windows
+  `"PowerShell(bycatch add *)"` too.
 - **A new version** comes with `claude plugin marketplace update bycatch`, then
   `claude plugin update bycatch@bycatch`. To get it by itself, type `/plugin`, open **Marketplaces**, choose
   `bycatch` and turn auto-update on.

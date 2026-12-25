@@ -1007,7 +1007,7 @@ docs through v2.1.341; Codex source at rust-v0.175.0), each cross-checked by a s
 | project hooks file | `.claude/settings.json` (`hooks` key), read only from the directory the session starts in | `.codex/hooks.json`; needs a trusted project and each hook reviewed in `/hooks` |
 | project skill | `.claude/skills/bycatch/SKILL.md` | `.agents/skills/bycatch/SKILL.md` (loads without trust) |
 | instructions file | reads `AGENTS.md` only when the repo has no `CLAUDE.md` | `AGENTS.md` |
-| letting `bycatch` run without a prompt | `permissions.allow` with one `Bash(bycatch <command> *)` rule per everyday command; with the Bash sandbox on, `sandbox.filesystem.allowWrite` for this project's store directory | the default sandbox cannot write outside the workspace or reach localhost: `.codex/rules/bycatch.rules` with one `prefix_rule` per everyday command, `decision="allow"` |
+| letting `bycatch` run without a prompt | `permissions.allow` with one `Bash(bycatch <command> *)` rule per everyday command, and on the loop the same for `PowerShell`, which Claude Code prefers on Windows; with the Bash sandbox on, `sandbox.filesystem.allowWrite` for this project's store directory | the default sandbox cannot write outside the workspace or reach localhost: `.codex/rules/bycatch.rules` with one `prefix_rule` per everyday command, `decision="allow"` |
 | where hooks find the binary | the PATH of the Claude Code process | the PATH of the Codex process (a non-login shell) |
 
 Neither end hook runs on a crash or a kill, and a session id can change without one

@@ -355,7 +355,7 @@ func computerClaudeEntries(allow, plugin, below bool) entries {
 	if !allow {
 		return e
 	}
-	for _, rule := range append(allowRules(), sortRules()...) {
+	for _, rule := range loopRules() {
 		e.lists = append(e.lists, listEntry{allowPath, rule})
 	}
 	e.lists = append(e.lists, listEntry{excludedPath, excludedCommand()})

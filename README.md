@@ -149,7 +149,7 @@ person can change them. What makes a home fit is in
 2. **Once per repository.** At its top run `bycatch init`, choose where things go, and commit. Then start
    Claude Code there and accept the prompt to trust the folder.
 3. **If you want no prompt for each sort**, add `"Bash(bycatch sort *)"` to `permissions.allow` in
-   `.claude/settings.local.json`. `init` leaves that to you, because a sort can put
+   `.claude/settings.local.json`, and on Windows `"PowerShell(bycatch sort *)"` too. `init` leaves that to you, because a sort can put
    an item where others read it, such as on GitHub.
 
 To take Bycatch out of a repository, sort what is in the inbox, since nothing shows it afterwards; then run

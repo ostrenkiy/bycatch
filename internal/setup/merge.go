@@ -188,6 +188,24 @@ var everydayCommands = []string{
 // the star keeps the rule to that command: without it, a longer word would match too.
 func allowRule(command string) string { return "Bash(" + brand.Cmd(command) + " *)" }
 
+// powerShellRules are rules for the PowerShell tool of Claude Code, which it prefers on Windows. A
+// rule for Bash says nothing there. The shape is the same, and so are the commands.
+func powerShellRules(rules []string) []string {
+	out := make([]string, len(rules))
+	for i, rule := range rules {
+		out[i] = "PowerShell" + strings.TrimPrefix(rule, "Bash")
+	}
+	return out
+}
+
+// loopRules is what runs without a prompt where the loop is: the everyday commands and the forms of
+// sort that send nothing, in both shells. The settings of a repository are for everybody who opens
+// it, so they name both on every system.
+func loopRules() []string {
+	rules := append(allowRules(), sortRules()...)
+	return append(rules, powerShellRules(rules)...)
+}
+
 // allowRules is one rule per everyday command.
 func allowRules() []string {
 	rules := make([]string, len(everydayCommands))
@@ -279,16 +297,21 @@ func claudeEntries(allow bool, project string) entries {
 }
 
 // onLoop is the entries of a repository on the loop: the same, with its own two hooks
-// among them, and in Claude Code with the forms of sort that send nothing. Without those the end of
-// a turn brought up a prompt.
+// among them, and in Claude Code with the rules of the loop (loopRules). Without the forms of sort
+// among those the end of a turn brought up a prompt.
 func (e entries) onLoop(h Harness) entries {
 	e.hooks = loopHooks(h)
 	if h == Claude && len(e.lists) > 0 {
-		lists := make([]listEntry, 0, len(e.lists)+len(sortRules()))
-		for _, rule := range sortRules() {
+		var lists []listEntry
+		for _, rule := range loopRules() {
 			lists = append(lists, listEntry{allowPath, rule})
 		}
-		e.lists = append(lists, e.lists...)
+		for _, l := range e.lists {
+			if !slices.Equal(l.path, allowPath) {
+				lists = append(lists, l)
+			}
+		}
+		e.lists = lists
 	}
 	return e
 }
@@ -315,8 +338,8 @@ func everything() known {
 		stores = append(stores, root+"/")
 	}
 	return known{commands: commands, lists: []knownList{
-		{path: allowPath, ours: func(s string) bool { return isAllowRule(s) || isFormerAllowRule(s) || slices.Contains(sortRules(), s) },
-			spell: slices.Concat(allowRules(), sortRules(), formerEntries(true).lists[0].spell)},
+		{path: allowPath, ours: func(s string) bool { return isAllowRule(s) || isFormerAllowRule(s) || slices.Contains(loopRules(), s) },
+			spell: slices.Concat(loopRules(), formerEntries(true).lists[0].spell)},
 		{path: allowWritePath, ours: isStoreDir, spell: stores},
 	}}
 }
@@ -369,10 +392,10 @@ func widerGrants(settings []byte, project string) []string {
 // `Bash(bycatch:*)`, without the space, and the rules that cover every command there is. A
 // rule for one subcommand is not meant, whichever it is: a person wrote it for that one.
 func wholeCommand(rule string) bool {
-	if rule == "Bash" {
+	if rule == "Bash" || rule == "PowerShell" {
 		return true
 	}
-	pattern, ok := bashPattern(rule)
+	pattern, ok := shellPattern(rule)
 	if !ok {
 		return false
 	}
@@ -394,7 +417,7 @@ var personCommands = []string{"init", "setup", "serve", "digest", "export", "hoo
 // without spelling it out: `Bash(bycatch se*)`, or `Bash(bycatch * --json)`. Like allowsSort it
 // judges a pattern by what stands before its first star.
 func coversPersonCommand(rule string) bool {
-	pattern, ok := bashPattern(rule)
+	pattern, ok := shellPattern(rule)
 	if !ok {
 		return false
 	}
@@ -411,10 +434,15 @@ func coversPersonCommand(rule string) bool {
 	return false
 }
 
-// bashPattern is the command pattern of a Bash allow rule, with the older spelling
+// shellPattern is the command pattern of an allow rule for Bash or PowerShell, with the older spelling
 // `name:*` written as `name *`.
-func bashPattern(rule string) (pattern string, ok bool) {
+func shellPattern(rule string) (pattern string, ok bool) {
 	pattern, ok = strings.CutPrefix(rule, "Bash(")
+	if !ok {
+		// PowerShell takes no notice of case.
+		pattern, ok = strings.CutPrefix(rule, "PowerShell(")
+		pattern = strings.ToLower(pattern)
+	}
 	if !ok || !strings.HasSuffix(pattern, ")") {
 		return "", false
 	}
@@ -441,7 +469,7 @@ func allowsSort(rule string) bool {
 	if wholeCommand(rule) {
 		return false
 	}
-	pattern, ok := bashPattern(rule)
+	pattern, ok := shellPattern(rule)
 	if !ok {
 		return false
 	}
@@ -469,7 +497,7 @@ func sortGrants(settings []byte) []string {
 			continue
 		}
 		for _, item := range list.kids {
-			if item.kind == jsonString && allowsSort(item.text) && !slices.Contains(sortRules(), item.text) {
+			if item.kind == jsonString && allowsSort(item.text) && !slices.Contains(loopRules(), item.text) {
 				grants = append(grants, item.text)
 			}
 		}
