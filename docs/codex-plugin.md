@@ -28,10 +28,11 @@ Seen with Codex 0.180.0 on Linux on 2026-12-25, with a stand-in for the model, u
 - **Trust.** Hooks of a plugin do not run until a person trusted them, and the trust covers the content of every file in the
   plugin. After a change they show as failed and do not run until they are trusted again. In a terminal Codex asks by
   itself at the start: "Hooks need review", with "Trust all and continue" as one of the answers.
+- **Names.** Where a person reviews the hooks, Codex calls each one by its `statusMessage`, or "Unnamed hook" without.
 - **Updates.** `codex plugin marketplace upgrade` fetches the repository and updates the installed plugin.
 - **Hooks** of a plugin run in the terminal as well as in the app. `command` goes through a shell and `commandWindows`
   through PowerShell. Both find `PLUGIN_ROOT`, the folder of the plugin, and `PLUGIN_DATA`, a folder that outlives updates.
-  On Windows the hook after a changed file takes about 0.45 s, most of it the start of PowerShell (tried by hand, without Codex).
+  On Windows the hook after a changed file takes about 0.45 s by itself, most of it the start of PowerShell.
 - **The PATH.** A `bin/` folder in a plugin is not on the PATH of the agent's commands.
 - **Rules and `AGENTS.md`.** A plugin can bring neither. The setup writes both: without the rule, the sandbox keeps
   `bycatch` from reaching the inbox.
@@ -39,7 +40,18 @@ Seen with Codex 0.180.0 on Linux on 2026-12-25, with a stand-in for the model, u
   shows comes in the chat instead. Whether the Codex app shows pages that an MCP server brings was not tried (issue 164).
 - **The public directory.** By OpenAI's pages, read on 2026-12-22, a plugin with hooks cannot be listed there.
 
-## Not seen yet
+## Tried with a real model
 
-The plugin has not run in a Codex that is signed in, with a real model, nor in the Codex app or on a Mac. Issue 173 stays open for it,
-and the plugin goes to the repository of the downloads after that. The texts themselves were tried with Codex on Windows.
+On Windows on 2026-12-25 with Codex 0.167.0-alpha.4.1 and gpt-5.6-sol at low effort, each case once:
+
+- **Without the program** the agent did the task, then said "Want me to set up Bycatch? It takes one question and about a minute."
+  After a no, the next session of the day said nothing.
+- **With hooks in the repository as well** a session was asked once and got one list. Codex asks to trust both sets.
+- **A changed file** brought up the older note about it in one sentence. The question at the end of the turn then followed, and its
+  answer pushed that sentence out of the last message.
+- **With the program and no setup** the plugin said nothing at all. It offers the setup now.
+- **The sandbox** refused `bycatch sort B-1 --ask`: the rule for Codex allows the words in the order `bycatch sort --ask B-1` only.
+- No window appeared. The hook after a change took about 0.7 s, with three others running.
+
+Not seen yet: the Codex app, a Mac, the install line, an update through GitHub, and the offer where nothing is set up with a real model.
+Issue 173 stays open for them.

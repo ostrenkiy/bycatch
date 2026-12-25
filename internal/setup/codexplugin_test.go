@@ -60,6 +60,9 @@ func TestCodexPluginFiles(t *testing.T) {
 	}
 	hooks := decode(t, files[CodexPluginDir+"/hooks/hooks.json"])
 	for event, sub := range map[string]string{"SessionStart": "session-start", "PostToolUse": "file", "Stop": "stop", "SessionEnd": "session-end"} {
+		if says, _ := dig(t, hooks, "hooks", event, 0, "hooks", 0, "statusMessage").(string); !strings.HasPrefix(says, brand.Title+": ") || len(says) < 20 {
+			t.Errorf("a person who reviews %s reads %q", event, says)
+		}
 		for _, key := range []string{"command", "commandWindows"} {
 			line, _ := dig(t, hooks, "hooks", event, 0, "hooks", 0, key).(string)
 			if !strings.Contains(line, " "+sub) || !strings.Contains(line, "PLUGIN_ROOT") {

@@ -92,8 +92,17 @@ func codexPluginHooks() []hookEntry {
 		sub := hookSub(hooks[i].event)
 		hooks[i].command = `sh "$PLUGIN_ROOT/hooks/run.sh" ` + sub
 		hooks[i].windows = `& ([scriptblock]::Create((Get-Content -Raw -LiteralPath (Join-Path $env:PLUGIN_ROOT 'hooks\run.ps1')))) ` + sub + `; exit 0`
+		hooks[i].says = brand.Title + ": " + codexSays[hooks[i].event]
 	}
 	return hooks
+}
+
+// codexSays names each hook for the person who is asked to trust it.
+var codexSays = map[string]string{
+	eventStart: "show what is still open",
+	eventFile:  "look for an older note about the changed file",
+	eventStop:  "ask about notes that have no home yet",
+	eventEnd:   "record the end of the session",
 }
 
 // hookSub is how the program calls the hook of an event.

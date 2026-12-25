@@ -57,6 +57,10 @@ type hookEntry struct {
 	// a line for sh, does nothing and says nothing. Claude Code uses Git Bash.
 	windows string
 
+	// says is what Codex calls the hook where a person reviews it, and shows while it runs.
+	// Without it the review lists an "Unnamed hook".
+	says string
+
 	// args, when set, makes the handler start command as a program with these
 	// arguments and no shell in between. The plugin's hooks are written this way; the
 	// entries init merges into settings files are command lines, which is the form its
@@ -70,6 +74,9 @@ func (h hookEntry) group() jsonFields {
 	handler := jsonFields{{"type", "command"}, {"command", h.command}}
 	if h.windows != "" {
 		handler = append(handler, jsonField{"commandWindows", h.windows})
+	}
+	if h.says != "" {
+		handler = append(handler, jsonField{"statusMessage", h.says})
 	}
 	if h.args != nil {
 		list := make([]any, len(h.args))
