@@ -23,6 +23,8 @@ question. To look for a deny first is not enough: it can come later, or lie in s
 - **Bycatch writes no rule for PowerShell, neither allow nor deny.** A test guards that, and no text advises one.
 - **The brief at the start of a session says to use the Bash tool** where there is one, on Windows and in Claude
   Code only. Without Git for Windows there is no Bash tool, and each command asks.
+  Not shown yet is whether it helps: in eight sessions there (Sonnet 5.6) the agent used Bash with the line and
+  without it. So issue 197 stays open until a session that would choose PowerShell shows a difference.
 - **The hook on a file runs after PowerShell commands too.** That is a hook and no permission rule.
 - **Later, perhaps:** a hook that allows exactly our harmless commands. Whether it leaves the tool switched off has
   to be tried first.
