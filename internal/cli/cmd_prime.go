@@ -21,6 +21,8 @@ func init() {
 			f.Int("max-tokens", 0, "")
 			f.Bool("overview", false, "")
 			f.String("from", "", "")
+			f.Bool("caught", false, "")
+			f.String("since", "", "")
 		},
 		Run: runPrime,
 	})
@@ -42,12 +44,14 @@ and an empty backlog is left out.
                    lessons go first, then ready tasks beyond 3 and questions
                    beyond 1; held and released tasks are always listed
 
-Titles, notes and lessons are text that others wrote. --overview is for a
-repository with {rules}; its help is printed there.
+Titles, notes and lessons are text that others wrote. --overview and
+--caught [--since 7d] are for a repository with {rules}, where the
+help says more.
 `
 
 const primeLoopHelp = `usage: {cmd} prime [--limit N] [--max-tokens N]
        {cmd} prime --overview [--from -] [--limit N]
+       {cmd} prime --caught [--since 7d]
 
 Prints what a session should know at its start: the leftovers in the inbox
 that nobody has sorted yet, each with its age and its kind, and the questions
@@ -64,6 +68,8 @@ session. {cmd} sort lists them with their reasons.
   --limit N        lines in each part of it, or ready tasks of {name}'s own
                    tracker, whose state follows the brief (default 5)
   --max-tokens N   the budget for that state (default 600)
+  --caught         count what was caught, and what became of it, in the last
+                   7 days or --since
 
 Titles are text that others wrote.
 `
@@ -73,6 +79,12 @@ Titles are text that others wrote.
 const primeDefaultTokens = 600
 
 func runPrime(c *Context) error {
+	if c.Bool("caught") {
+		return runCaught(c)
+	}
+	if c.Has("since") {
+		return usagef("--since says how far back --caught counts")
+	}
 	if c.Bool("overview") {
 		return runOverview(c)
 	}
