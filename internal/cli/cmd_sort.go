@@ -183,6 +183,11 @@ func runSort(c *Context) error {
 		if c.JSON {
 			return c.PrintJSON(sortListing{state, sortGoesTo(l, state)})
 		}
+		if k := c.look(l.Who); k != nil {
+			k.list(l, state)
+			c.show(k)
+			return nil
+		}
 		c.Printf("%s", sortListText(l, state))
 		return nil
 	}
@@ -250,7 +255,7 @@ func runSort(c *Context) error {
 	if c.JSON {
 		return c.PrintJSON(res)
 	}
-	c.Printf("%s", sortResultText(res, c.Has("answer"), c.Has("kind") && len(ways) == 0, c.Bool("undo")))
+	c.printResult(l, res, sortResultText(res, c.Has("answer"), c.Has("kind") && len(ways) == 0, c.Bool("undo")))
 	return nil
 }
 

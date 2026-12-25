@@ -1,0 +1,137 @@
+{{define "top"}}<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>{{.}} · {{title}}</title>
+<link rel="icon" href="/icon.svg">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+{{end}}
+
+{{define "bar"}}<header>
+<a class="brand" href="/"><img src="/icon.svg" alt="" width="32" height="32">{{title}}</a>
+{{if .}}<form method="post" action="/signout"><span>{{.}}</span><button class="quiet">Sign out</button></form>{{end}}
+</header>
+{{end}}
+
+{{define "say"}}{{template "top" .Title}}{{template "bar" ""}}
+<main class="one">
+<h1>{{.Title}}</h1>
+<p>{{.Text}}</p>
+<p><a class="button" href="/">Go to the start</a></p>
+</main></body></html>
+{{end}}
+
+{{define "signin"}}{{template "top" "Sign in"}}{{template "bar" ""}}
+<main class="one">
+{{if .Computer}}<h1>Sign in to connect {{.Computer}}</h1>
+<p>Then you say yes, and this computer shares your inbox.</p>
+{{else}}<h1>One inbox on every computer</h1>
+<p>Sign in, and what your agents leave behind is there wherever you work.</p>
+{{end}}
+<p><a class="button" href="{{.Start}}">Sign in with GitHub</a></p>
+<ul class="small">
+<li>You need an invitation. This server is not open to everybody.</li>
+<li>GitHub tells us your user name and nothing private. We get no access to your repositories.</li>
+<li>Whoever runs this server can read your notes.</li>
+</ul>
+</main></body></html>
+{{end}}
+
+{{define "stranger"}}{{template "top" "No invitation"}}{{template "bar" ""}}
+<main class="one">
+<h1>There is no invitation for {{.Name}}</h1>
+<p>Ask the person who told you about this server to invite this GitHub name. We kept nothing about you.</p>
+<p>{{title}} also works without this server, on one computer or with a server of your own.</p>
+<p><a class="button" href="/">Go to the start</a></p>
+</main></body></html>
+{{end}}
+
+{{define "connect"}}{{template "top" "Connect a computer"}}{{template "bar" .Account.Name}}
+<main class="one">
+<h1>Connect {{.Name}}?</h1>
+<p>This computer can then read and change all notes in your inbox.</p>
+<p><strong>Say yes only if you just typed <code>{{cmd "login"}}</code> on it yourself.</strong></p>
+<form method="post" action="/connect" class="row">
+<input type="hidden" name="port" value="{{.Port}}">
+<input type="hidden" name="state" value="{{.State}}">
+<input type="hidden" name="challenge" value="{{.Challenge}}">
+<input type="hidden" name="name" value="{{.Name}}">
+<button name="answer" value="yes">Yes, connect it</button>
+<button name="answer" value="no" class="second">No</button>
+</form>
+</main></body></html>
+{{end}}
+
+{{define "key"}}{{template "top" "Your new key"}}{{template "bar" .Account.Name}}
+<main>
+<h1>Copy the key now</h1>
+<p>You can’t see it again after you leave this page. If you lose it, take it back and make a new one.</p>
+<dl class="copy">
+<dt>Key for {{.Name}}, <code>{{env "TOKEN"}}</code></dt><dd><code>{{.Key}}</code></dd>
+<dt>Address, <code>{{env "SERVER"}}</code></dt><dd><code>{{.Server}}</code></dd>
+</dl>
+<p>Save both in the settings of your cloud environment, the key as a secret. Don’t paste the key into a chat: whoever has it can read and change your notes.</p>
+<p><a class="button" href="/">I have saved it</a></p>
+</main></body></html>
+{{end}}
+
+{{define "closing"}}{{template "top" "Not everything is deleted"}}{{template "bar" .Name}}
+<main class="one">
+<h1>Not everything is deleted yet</h1>
+<p>Your keys don’t work any more, but some of your notes are still here. The mistake is on our side.</p>
+<form method="post" action="/delete"><input type="hidden" name="name" value="{{.Name}}"><button class="danger">Delete the rest</button></form>
+</main></body></html>
+{{end}}
+
+{{define "account"}}{{template "top" "Your account"}}{{template "bar" .Account.Name}}
+<main>
+{{with .Wrong}}<p class="wrong" role="alert">{{.}}</p>{{end}}
+<h1>{{if .Keys}}Your computers and keys{{else}}Connect your first computer{{end}}</h1>
+{{if .Keys}}<ul class="keys">
+{{range .Keys}}<li><div><strong>{{.Name}}</strong><span>{{kind .Kind}} since {{.Since}}, {{.Last}}</span></div>
+<form method="post" action="/keys/{{.ID}}/remove"><button class="second" aria-label="Take back the key of {{.Name}}">Take back</button></form></li>
+{{end}}</ul>
+<p class="small">A key that you take back stops at once. The others go on working.</p>
+{{end}}
+<div class="two">
+<section>
+<h2>{{if .Keys}}Connect another computer{{else}}On that computer{{end}}</h2>
+<p>Type this there, and say yes in the browser:</p>
+<p><code class="line">{{cmd "login"}}</code></p>
+</section>
+<section>
+<h2>Cloud sessions</h2>
+<p>They have no browser, so they need a key that you copy once.</p>
+<form method="post" action="/keys" class="row">
+<label for="key-name">Name of the key</label>
+<input id="key-name" name="name" required maxlength="60" autocomplete="off" placeholder="Cloud">
+<button>Make a key</button>
+</form>
+</section>
+</div>
+<section class="notes">
+<h2>Your notes on this server</h2>
+<p>{{if .Usage.Notes}}{{count .Usage.Notes "note" "notes"}} in {{count .Usage.Projects "project" "projects"}}, {{size .Usage.Bytes}}.{{else}}None yet.{{end}}
+<strong>Whoever runs this server can read them.</strong> Keep passwords and keys out of notes.</p>
+<form method="post" action="/export"><button class="second">Download everything</button></form>
+</section>
+<details>
+<summary>Lost a computer?</summary>
+<p>Take back its key above. If you were signed in on this page there, sign out everywhere as well.</p>
+<form method="post" action="/signout/all"><button class="second">Sign out everywhere</button></form>
+</details>
+<details>
+<summary>Delete the account</summary>
+<p>This deletes your account, all keys and all notes on this server, and nobody can bring them back. Notes on your computers and in your own tools stay.</p>
+<form method="post" action="/delete" class="row">
+<label for="delete-name">Type {{.Account.Name}} to confirm</label>
+<input id="delete-name" name="name" required autocomplete="off" autocapitalize="none" spellcheck="false">
+<button class="danger">Delete everything</button>
+</form>
+</details>
+</main></body></html>
+{{end}}

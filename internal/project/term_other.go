@@ -6,3 +6,5 @@ package project
 // Windows; on any other system a caller is taken for an agent unless the environment
 // says who it is.
 func isTerminal(fd uintptr) bool { return false }
+
+func screen(fd uintptr) int { return 0 }
