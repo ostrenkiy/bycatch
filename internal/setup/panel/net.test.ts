@@ -268,6 +268,13 @@ test('without a screen /net says the count in plain words', async ($, on) => {
   expect((await $.command.run({ command: 'net', args: '' })).text).toBe('4 in the net · 2 wait for you.')
 })
 
+test('what sleeps is counted and not drawn', async ($, on) => {
+  const w = world(on, { ...full(), asleep: 280 })
+  w.surfaces = []
+  await start($, w)
+  expect((await $.command.run({ command: 'net', args: '' })).text).toBe('284 in the net · 2 wait for you · 280 asleep.')
+})
+
 test('where nobody set Bycatch up it stays silent, and /net says how to start', async ($, on) => {
   const w = world(on, { error: { code: 'not_found', message: 'no backlog here' } })
   await start($, w)

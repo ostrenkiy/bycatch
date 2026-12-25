@@ -114,9 +114,10 @@ func (t Tally) Read() (out Tallied) {
 
 // GroomDue is why a grooming is worth offering.
 type GroomDue struct {
-	Items int       `json:"items"`           // went home from this machine, or stand at Place
-	Since time.Time `json:"since,omitzero"`  // zero where nothing was groomed yet
-	Place string    `json:"place,omitempty"` // a place on this machine that holds them and was never groomed
+	Items  int       `json:"items"`            // went home from this machine, or stand at Place
+	Since  time.Time `json:"since,omitzero"`   // zero where nothing was groomed yet
+	Asleep int       `json:"asleep,omitempty"` // so many notes sleep in the inbox; nothing else is set then
+	Place  string    `json:"place,omitempty"`  // a place on this machine that holds them and was never groomed
 
 	// Look is a place that only the agent can read, such as a tracker, and that was never groomed.
 	// How much stands there is not known, so the agent counts first: From is how many are worth it.
@@ -131,12 +132,16 @@ const lookMost = 3
 // GroomDue says whether a grooming is worth offering. It counts what went home from this machine,
 // whatever the home. Where nothing was groomed yet it also looks at the places in files here,
 // because a project can come with a long list; for tasks in a tool that only the agent reads, it
-// asks the agent to count. Nothing goes over the network from here.
-func (l *Loop) GroomDue(ctx context.Context, t Tallied) *GroomDue {
+// asks the agent to count. Notes that sleep in the inbox come first: nothing else speaks for them.
+// asleep is how many do. Nothing goes over the network from here.
+func (l *Loop) GroomDue(ctx context.Context, t Tallied, asleep int) *GroomDue {
 	// Where a scheduled run comes by, nobody needs to offer it. When it has not come for twice
 	// its period, the schedule is gone or its machine is off, and the offer is back.
 	if l.Rules.Every > 0 && l.Now.Sub(t.Ran) < 2*l.Rules.Every {
 		return nil
+	}
+	if l.asleepDue(ctx, t, asleep) {
+		return &GroomDue{Asleep: asleep}
 	}
 	due := l.groomDue(ctx, t, l.Rules.OfferAfter)
 	if due != nil && due.Look != "" && t.Offers >= lookMost {
@@ -217,6 +222,14 @@ func (l *Loop) Skip(ctx context.Context, t Tallied) (string, error) {
 		most = scheduledAfter
 	}
 	if l.groomDue(ctx, t, most) == nil {
+		// What sleeps is a reason too. The run has nobody to nag: it prepares one proposal.
+		s, err := l.State(ctx)
+		if err != nil {
+			return "", err
+		}
+		if l.InView(s).Asleep >= most {
+			return "", nil
+		}
 		return "fewer than " + strconv.Itoa(most) + " items came in since the last one", nil
 	}
 	return "", nil

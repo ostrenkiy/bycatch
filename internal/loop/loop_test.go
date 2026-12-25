@@ -146,10 +146,10 @@ func TestNote(t *testing.T) {
 	}
 }
 
-// Scenario 6 of the handoff: "An item left unsorted past the age limit is flagged at the
-// top of the brief." And the plan's open point, settled: a question is not unsorted and
+// Scenario 6 of the handoff: "An item left unsorted past the age limit is flagged." It stood on top
+// until an inbox that nobody answers showed only its oldest notes (view.go). And the plan's open point, settled: a question is not unsorted and
 // is never flagged.
-func TestStatePutsStaleFirstAndKeepsQuestionsApart(t *testing.T) {
+func TestStatePutsTheNewestFirstAndKeepsQuestionsApart(t *testing.T) {
 	w := newWorld(t)
 	w.note(w.agent(), "old one")
 	w.note(w.agent(), "old question", "question")
@@ -166,17 +166,17 @@ func TestStatePutsStaleFirstAndKeepsQuestionsApart(t *testing.T) {
 	for _, e := range s.Unsorted {
 		got = append(got, e.Title)
 	}
-	if strings.Join(got, ", ") != "old one, newer, newest" || !s.Unsorted[0].Stale || s.Unsorted[1].Stale || s.Stale != 1 {
+	if strings.Join(got, ", ") != "newest, newer, old one" || !s.Unsorted[2].Stale || s.Unsorted[1].Stale || s.Stale != 1 {
 		t.Errorf("unsorted: %v, stale %d", got, s.Stale)
 	}
 	if len(s.Waiting) != 1 || s.Waiting[0].Title != "old question" || s.Waiting[0].Stale {
 		t.Errorf("waiting: %+v", s.Waiting)
 	}
-	if s.AgeLimit() != 3*24*time.Hour || s.Unsorted[0].Age() != 3*24*time.Hour+time.Minute {
-		t.Errorf("age limit %v, age of the oldest %v", s.AgeLimit(), s.Unsorted[0].Age())
+	if s.AgeLimit() != 3*24*time.Hour || s.Unsorted[2].Age() != 3*24*time.Hour+time.Minute {
+		t.Errorf("age limit %v, age of the oldest %v", s.AgeLimit(), s.Unsorted[2].Age())
 	}
 
-	// A stale item that lies behind a fresh one still comes first.
+	// One item alone is flagged too.
 	w2 := newWorld(t)
 	w2.now = testNow
 	w2.note(w2.agent(), "a")

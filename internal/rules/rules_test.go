@@ -48,7 +48,7 @@ func TestPresetIsTheEightKinds(t *testing.T) {
 			t.Errorf("%s: a kind the agent places says where, and no other does: %+v", k.Name, k)
 		}
 	}
-	if r.AgeLimit != 3*24*time.Hour || r.AskAfter != 1 {
+	if r.AgeLimit != 3*24*time.Hour || r.InView != 20 || r.AskAfter != 1 {
 		t.Errorf("age limit %v, ask after %d; want three days and 1", r.AgeLimit, r.AskAfter)
 	}
 	if !r.AskTold {
@@ -124,6 +124,7 @@ func TestAFileOfItsOwn(t *testing.T) {
 	r, err := Parse(`
 [buffer]
 age_limit = "12h"
+in_view = 0
 ask_after = 3
 
 [kinds.decision]
@@ -144,7 +145,7 @@ Wish = "a task"
 	if got := strings.Join(r.KindNames(), " "); got != "decision task" {
 		t.Errorf("kinds %q, want them in the order of the file", got)
 	}
-	if r.AgeLimit != 12*time.Hour || r.AskAfter != 3 {
+	if r.AgeLimit != 12*time.Hour || r.InView != 0 || r.AskAfter != 3 {
 		t.Errorf("age limit %v, ask after %d", r.AgeLimit, r.AskAfter)
 	}
 	task, _ := r.Kind("task")
@@ -160,7 +161,7 @@ Wish = "a task"
 
 	// Without [buffer] the defaults hold.
 	r, err = Parse("[kinds.task]\nhome = \"agent\"\n", "f")
-	if err != nil || r.AgeLimit != DefaultAgeLimit || r.AskAfter != DefaultAskAfter || r.AskTold {
+	if err != nil || r.AgeLimit != DefaultAgeLimit || r.InView != DefaultInView || r.AskAfter != DefaultAskAfter || r.AskTold {
 		t.Errorf("defaults: %+v, %v", r, err)
 	}
 }
@@ -231,6 +232,7 @@ func TestAFileThatCannotBeUsed(t *testing.T) {
 		"a kind in capitals":    {"[kinds.Task]\nhome = \"agent\"\n", "a kind is a lower-case word"},
 		"an age that is none":   {"[buffer]\nage_limit = \"soon\"\n[kinds.task]\nhome = \"agent\"\n", "age_limit is \"soon\""},
 		"an age of seconds":     {"[buffer]\nage_limit = \"5s\"\n[kinds.task]\nhome = \"agent\"\n", "a minute or more"},
+		"fewer than none":       {"[buffer]\nin_view = -1\n[kinds.task]\nhome = \"agent\"\n", "in_view is -1"},
 		"asking after nothing":  {"[buffer]\nask_after = 0\n[kinds.task]\nhome = \"agent\"\n", "ask_after is 0"},
 		"a kind that is not":    {"[kinds.task]\nhome = \"agent\"\n[instead]\ntask = \"a task\"\n", "both as a kind and under [instead]"},
 		"a wrong type":          {"[kinds.task]\nhome = 7\n", "is not valid TOML"},

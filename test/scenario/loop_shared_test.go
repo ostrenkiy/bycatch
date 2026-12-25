@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/ostrenkiy/bycatch/internal/api"
 	"github.com/ostrenkiy/bycatch/internal/bintest"
@@ -266,5 +267,36 @@ func TestASessionAboveItsRepositoryUsesTheSharedInbox(t *testing.T) {
 	}
 	if s := loopState(t, desk); len(s.Unsorted) != 3 {
 		t.Errorf("the inbox after the yes: %+v", s.Unsorted)
+	}
+}
+
+// The offer to clean up what sleeps is remembered by the inbox: a session in the cloud is a new
+// machine each time, and it is not to hear it again and again.
+func TestTheOfferToCleanUpIsMadeOnceForAllMachines(t *testing.T) {
+	w := bintest.NewSharedWorld(t)
+	r := newRoad(t, w.Server)
+	first := machine(t, w, r, "first", "sess-a")
+	for i := range 41 {
+		loopNote(t, first, "Leftover "+strconv.Itoa(i))
+	}
+	const offer = "21 older notes sleep in the inbox"
+	for i, want := range []bool{true, false, false} {
+		session := "cloud-" + strconv.Itoa(i)
+		cloud := machine(t, w, r, session, session)
+		cloud.Env("CLAUDE_CODE_REMOTE", "true")
+		if brief := loopStart(t, cloud, session, "startup"); strings.Contains(brief, offer) != want {
+			t.Errorf("new machine %d: offered %v, want %v:\n%s", i, !want, want, brief)
+		}
+	}
+	w.Advance(24 * time.Hour)
+	next := machine(t, w, r, "next-day", "sess-n")
+	if brief := loopStart(t, next, "sess-n", "startup"); !strings.Contains(brief, offer) {
+		t.Errorf("the second day:\n%s", brief)
+	}
+	w.Advance(15 * 24 * time.Hour)
+	next.Run("groom", "--later").OK()
+	last := machine(t, w, r, "last", "sess-l")
+	if brief := loopStart(t, last, "sess-l", "startup"); strings.Contains(brief, offer) {
+		t.Errorf("a later that was said on another machine:\n%s", brief)
 	}
 }
