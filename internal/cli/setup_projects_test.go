@@ -1,0 +1,249 @@
+package cli
+
+import (
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"reflect"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/ostrenkiy/bycatch/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/project"
+)
+
+// What a person types, and which of four repositories that lets in. A word that was not meant as a
+// yes, or can be read in two ways, lets none in.
+func TestSetupPicked(t *testing.T) {
+	for typed, want := range map[string][]int{
+		"":                         {},
+		"no":                       {},
+		"none":                     {},
+		"yes":                      {1, 2, 3, 4},
+		"All.":                     {1, 2, 3, 4},
+		"yes to all":               {1, 2, 3, 4},
+		"yes to all but 3":         {1, 2, 4},
+		"Yes, to all except 1, 4.": {2, 3},
+		"all but 2 and 3":          {1, 4},
+		"1 2":                      {1, 2},
+		"yes to 3":                 {3},
+		"4":                        {4},
+
+		"5": nil, "0": nil, "-1": nil, "1-3": nil, "maybe": nil, "all 3": nil, "yes to all but": nil,
+		"but 3": nil, "yes but no": nil, "1 but 2": nil, "all but mine": nil, "not 3": nil, "no 3": nil, "to": nil,
+		"yes to all but no": nil, "1 all but 2": nil,
+	} {
+		picked, ok := setupPicked(typed, 4)
+		if ok != (want != nil) {
+			t.Errorf("%q: understood %v", typed, ok)
+			continue
+		}
+		got := []int{}
+		for i := 1; i <= 4; i++ {
+			if picked[i] {
+				got = append(got, i)
+			}
+		}
+		if ok && !slices.Equal(got, want) {
+			t.Errorf("%q lets in %v, want %v", typed, got, want)
+		}
+	}
+}
+
+// desk is a computer with a server, whose person trusts some repositories in their agents.
+type desk struct {
+	*testCLI
+	home string
+}
+
+func newDesk(t *testing.T, repositories ...string) desk {
+	x, home := newSetupCLI(t)
+	x.OnPath = true
+	d := desk{x, home}
+	trusted := map[string]any{home: map[string]any{"hasTrustDialogAccepted": true}}
+	codex := ""
+	for i, name := range repositories {
+		dir := d.repository(name)
+		if i%2 == 0 {
+			trusted[filepath.ToSlash(dir)] = map[string]any{"hasTrustDialogAccepted": true}
+		} else {
+			codex += fmt.Sprintf("[projects.%q]\ntrust_level = \"trusted\"\n", dir)
+		}
+	}
+	trusted[filepath.ToSlash(d.repository("opened-once"))] = map[string]any{"hasTrustDialogAccepted": false}
+	trusted[filepath.Join(home, "gone")] = map[string]any{"hasTrustDialogAccepted": true}
+	data, err := json.Marshal(map[string]any{"projects": trusted})
+	if err != nil {
+		t.Fatal(err)
+	}
+	d.write(filepath.Join(home, ".claude.json"), string(data))
+	d.write(filepath.Join(home, ".codex", "config.toml"), codex)
+	if r := x.run("setup", "--ask-first", "none"); r.Code != 0 {
+		t.Fatalf("%+v", r)
+	}
+	x.Env[project.EnvServer], x.Env[project.EnvToken] = "https://inbox.example", "secret"
+	return d
+}
+
+func (d desk) write(path, text string) {
+	d.t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		d.t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
+		d.t.Fatal(err)
+	}
+}
+
+func (d desk) path(name string) string { return filepath.Join(d.home, "dev", name) }
+
+func (d desk) repository(name string) string {
+	d.write(filepath.Join(d.path(name), ".git", "HEAD"), "ref: refs/heads/main\n")
+	d.write(filepath.Join(d.path(name), ".git", "config"), "[remote \"origin\"]\n\turl = git@github.com:ann/"+name+".git\n")
+	return d.path(name)
+}
+
+// waiting is what the list has, by the names of the folders.
+func (d desk) waiting() []string {
+	d.t.Helper()
+	r := d.run("setup", "--projects", "--json")
+	var got struct {
+		Server   string
+		Projects []waitingProject
+	}
+	if err := json.Unmarshal([]byte(r.Stdout), &got); err != nil || r.Code != 0 || got.Projects == nil {
+		d.t.Fatalf("%v: %+v", err, r)
+	}
+	names := []string{}
+	for _, p := range got.Projects {
+		names = append(names, filepath.Base(p.Path))
+		if p.Address != "github.com/ann/"+filepath.Base(p.Path) || got.Server != "https://inbox.example" {
+			d.t.Errorf("%+v on %s", p, got.Server)
+		}
+	}
+	slices.Sort(names)
+	return names
+}
+
+func (d desk) waits(want ...string) {
+	d.t.Helper()
+	if got := d.waiting(); !reflect.DeepEqual(got, append([]string{}, want...)) {
+		d.t.Errorf("%q wait, want %q", got, want)
+	}
+}
+
+func TestSetupProjectsAtATerminal(t *testing.T) {
+	d := newDesk(t, "app", "blog", "shop")
+	d.waits("app", "blog", "shop")
+	d.waits("app", "blog", "shop") // looking lets nothing in
+
+	d.Stdin = "\n"
+	if r := d.run("setup", "--projects"); r.Code != 0 || !strings.Contains(r.Stdout, "No repository was let in") ||
+		!strings.Contains(r.Stderr, "~/dev/app") || !strings.Contains(r.Stderr, "github.com/ann/app") || strings.Contains(r.Stderr, "opened-once") {
+		t.Errorf("%+v", r)
+	}
+	d.waits("app", "blog", "shop")
+
+	d.Stdin = "sure\nyes to all but 2\n"
+	r := d.run("setup", "--projects")
+	if r.Code != 0 || !strings.Contains(r.Stdout, "2 repositories use their inbox now") || !strings.Contains(r.Stderr, "Type \"yes\"") {
+		t.Errorf("%+v", r)
+	}
+	d.waits("blog")
+
+	// A person's no is not asked about again. Their yes by name ends it.
+	d.Dir = d.path("blog")
+	if r := d.run("setup", "--here", "--remove"); r.Code != 0 {
+		t.Fatalf("%+v", r)
+	}
+	d.waits()
+	if r := d.run("setup", "--let-in", "~/dev/blog"); r.Code != 0 || !strings.Contains(r.Stdout, "1 repository uses its inbox now") {
+		t.Errorf("%+v", r)
+	}
+	if r := d.run("sort"); r.Code != 0 {
+		t.Errorf("%+v", r)
+	}
+	if r := d.run("setup", "--projects"); !strings.Contains(r.Stdout, "No repository waits") {
+		t.Errorf("%+v", r)
+	}
+}
+
+// An agent gets the list and the command, and is asked nothing. It names paths, so a list that has
+// changed since the person saw it lets nothing else in.
+func TestSetupProjectsByAnAgent(t *testing.T) {
+	d := newDesk(t, "app", "blog")
+	d.Interactive, d.Host.Terminal = false, false
+	r := d.run("setup", "--projects")
+	if r.Code != 0 || r.Stderr != "" || !strings.Contains(r.Stdout, "--let-in") || !strings.Contains(r.Stdout, "~/dev/blog") {
+		t.Errorf("%+v", r)
+	}
+	d.waits("app", "blog")
+
+	r = d.run("setup", "--let-in", d.path("app"), "--let-in", d.path("nowhere"))
+	if r.Code != api.ExitNotFound || !strings.Contains(r.Stderr, "nowhere") {
+		t.Errorf("%+v", r)
+	}
+	d.waits("app", "blog") // a path that is wrong stops it before anything
+	if r := d.run("setup", "--let-in", d.path("app"), "--json"); r.Code != 0 || !strings.Contains(r.Stdout, `"let_in"`) {
+		t.Errorf("%+v", r)
+	}
+	d.waits("blog")
+}
+
+// A repository of somebody else that names the project of another one is shown as what it is.
+func TestSetupProjectsShowsWhoSharesAnInbox(t *testing.T) {
+	d := newDesk(t, "app", "stranger")
+	for _, name := range []string{"app", "stranger"} {
+		d.write(filepath.Join(d.path(name), ".bycatch.toml"), "project = \"app\"\n")
+	}
+	d.Dir = d.path("app")
+	if r := d.run("setup", "--here"); r.Code != 0 {
+		t.Fatalf("%+v", r)
+	}
+	d.Stdin = "\n"
+	if r := d.run("setup", "--projects"); !strings.Contains(r.Stderr, "the same inbox as ~/dev/app") || !strings.Contains(r.Stderr, "somebody else") {
+		t.Errorf("%+v", r)
+	}
+}
+
+// Where the session names a project itself, that is not taken for the others.
+func TestSetupProjectsPassesOverTheProjectOfTheSession(t *testing.T) {
+	d := newDesk(t, "app", "blog")
+	d.Env[project.EnvProject] = "demo"
+	d.Stdin = "yes\n"
+	if r := d.run("setup", "--projects"); r.Code != 0 || strings.Contains(r.Stdout+r.Stderr, "demo") {
+		t.Errorf("%+v", r)
+	}
+	d.waits()
+}
+
+func TestSetupProjectsWithoutAServer(t *testing.T) {
+	d := newDesk(t, "app")
+	d.Env[project.EnvServer] = ""
+	if r := d.run("setup", "--projects"); r.Code != 0 || !strings.Contains(r.Stdout, "no repository has to be let in") {
+		t.Errorf("%+v", r)
+	}
+}
+
+// The setup at a terminal asks where tasks go, and then this, on the same input.
+func TestSetupAndLoginAskForTheRepositories(t *testing.T) {
+	d := newDesk(t, "app", "blog")
+	d.Stdin = "\nyes to all but 1\n"
+	r := d.run("setup")
+	if r.Code != 0 || !strings.Contains(r.Stdout, "1 repository uses its inbox now") {
+		t.Errorf("%+v", r)
+	}
+	if left := d.waiting(); len(left) != 1 {
+		t.Errorf("%q wait", left)
+	}
+
+	p := newPeople(t)
+	delete(d.Env, project.EnvServer)
+	delete(d.Env, project.EnvToken)
+	d.Browse, d.Stdin = yes(t), "yes\n"
+	if r := d.run("login", p.URL); r.Code != 0 || !strings.Contains(r.Stdout, "1 repository uses its inbox now") {
+		t.Errorf("%+v", r)
+	}
+}

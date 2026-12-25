@@ -180,7 +180,8 @@ every session, so it says who the person is and not which repository may use the
 
 - No command attaches the first repository by itself, because a name this machine never saw can be one the
   server knows. A person runs `bycatch setup --here` in the repository, or `bycatch init`. No harness is set up
-  to run either unasked. A repository inside another one needs the outer one to be in first.
+  to run either unasked. `setup --projects` puts the question for all repositories at once, and `setup --let-in PATH` lets each in by itself.
+  Candidates come from the folders trusted in Claude Code (`.claude.json`) and Codex (`config.toml`) and from our own records. A repository inside another one needs the outer one to be in first.
 - On a machine that is new for each session its setup script names the repositories instead: `bycatch setup
   --trust ADDRESS` keeps a list in `<data dir>/.trusted-repositories`. A repository counts as listed by the remote
   `origin` in its git configuration, and every address of that remote has to be on the list. Addresses are

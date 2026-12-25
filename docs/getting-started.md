@@ -76,7 +76,7 @@ You can skip this.
   carry your address. `bycatch setup --here` lets it use the same inbox, and with `--apart` it gets one of its own. A
   worktree needs neither.
 - **With an inbox on a server or in an account** each repository needs your yes once on each computer. Your agent asks, and
-  the notes wait until then. After an update from v0.5.1 or older it asks once for the repositories you use already.
+  the notes wait until then. `bycatch setup --projects` takes one answer for all of them. After an update from v0.5.1 or older it asks once for the repositories you use already.
 
 ## 3. Your first session
 

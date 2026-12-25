@@ -132,7 +132,7 @@ func runLogin(c *Context) error {
 		return c.PrintJSON(res)
 	}
 	c.Printf("This computer is connected to %s as %q.\n", flat(l.People), flat(l.Name))
-	c.Printf("Each repository is asked about once on this computer before it uses your account. Your agent asks you, or run `%s` in it.\n", project.LetInCommand())
+	c.Printf("Each repository is asked about once on this computer before it uses your account. Your agent asks you, or run `%s` in it. All at once: `%s`.\n", project.LetInCommand(), brand.Cmd("setup", "--projects"))
 	if hasLocalNotes(dataDir) {
 		c.Printf("Notes that were on this computer before are still here. `%s` counts them, and sends them to your account when you say so.\n", brand.Cmd("move"))
 	}
@@ -140,7 +140,10 @@ func runLogin(c *Context) error {
 		c.Printf("The key it had before could not be taken back: remove %q at %s.\n", flat(left), flat(was.People))
 	}
 	loginOverruled(c)
-	return nil
+	if _, set := c.Env[project.EnvServer]; set {
+		return nil // the list would be about another server
+	}
+	return setupAskWaiting(c)
 }
 
 // cut60 holds a name to what the server takes.

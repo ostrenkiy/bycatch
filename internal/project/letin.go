@@ -293,6 +293,7 @@ func (cfg *Config) allowOnServer(dir, root string, look bool) error {
 		}
 		return api.Errorf(api.CodeRefused, "nobody has let this repository use the project %s on this computer yet", cfg.Project).
 			Hint("%s", how).
+			Hint("`%s` asks about all repositories of this computer at once", brand.Cmd("setup", "--projects")).
 			Hint("it is asked because a repository that somebody else wrote can carry the name of your project")
 	}
 	roots, err := Attached(cfg.DataDir, cfg.Project)

@@ -36,6 +36,8 @@ func init() {
 			f.Bool("no-allow", false, "")
 			f.Bool("here", false, "")
 			f.Bool("apart", false, "")
+			f.Bool("projects", false, "")
+			f.StringArray("let-in", nil, "")
 			f.StringArray("trust", nil, "")
 			f.Bool("remove", false, "")
 			f.Bool("keep-program", false, "")
@@ -47,12 +49,11 @@ func init() {
 const setupHelp = `usage: {cmd} setup [--tasks HOME] [--decisions HOME] [--home KIND=HOME]...
        [--ask-first KINDS] [--only claude|codex] [--no-allow]
        {cmd} setup --here [--apart] [the same choices]
-       {cmd} setup --trust ADDRESS...    each of these also with --remove
+       {cmd} setup --projects, or --let-in PATH..., or --trust ADDRESS...
 
 Sets this computer up once: every Git repository then has an inbox, and no file
 is written into any. Hooks, permissions and the skill go into your own settings
 of Claude Code and Codex. A repository with a {file} keeps what it uses.
-At a terminal it asks where tasks go; run it again to change that.
 
   --tasks HOME      where tasks and ideas go; --decisions: decisions and facts
   --home KIND=HOME  {homes}
@@ -60,10 +61,12 @@ At a terminal it asks where tasks go; run it again to change that.
   --only WHAT       claude or codex alone; --no-allow: no permission entries
   --here            the repository you are in: let it use its inbox, or give it
                     homes of its own; --apart: a second copy gets its own inbox
+  --projects        one yes for all repositories here that wait for it
   --trust ADDRESS   for a new machine in a cloud: what is cloned from there may
                     use its inbox. HOST/ann/site=PROJECT, or HOST/ann/* for all
-  --remove          take it out, the program too if the installer put it there
-                    (--keep-program leaves it). Your notes stay
+  --remove          take it out, with the program if the installer put it there
+                    (or --keep-program). Your notes stay. Also for one: --here
+                    --remove, --trust ADDRESS --remove
 `
 
 func runSetup(c *Context) error {
@@ -78,6 +81,8 @@ func runSetup(c *Context) error {
 		return err
 	}
 	here, remove, trust := c.Bool("here"), c.Bool("remove"), c.Has("trust")
+	list, letIn := c.Bool("projects"), c.Has("let-in")
+	others := []string{"home", "tasks", "decisions", "ask-first", "only", "no-allow", "here", "apart", "trust", "remove", "keep-program"}
 	not := func(why string, names ...string) error {
 		for _, name := range names {
 			if c.Has(name) {
@@ -87,6 +92,10 @@ func runSetup(c *Context) error {
 		return nil
 	}
 	switch {
+	case list:
+		err = not("with --projects", append(others, "let-in")...)
+	case letIn:
+		err = not("with --let-in", others...)
 	case trust:
 		err = not("with --trust", "here", "home", "tasks", "decisions", "ask-first", "only", "no-allow", "apart", "keep-program")
 	case remove:
@@ -105,6 +114,10 @@ func runSetup(c *Context) error {
 	switch {
 	case err != nil:
 		return err
+	case list:
+		return setupProjects(c)
+	case letIn:
+		return setupLetIn(c, c.Strs("let-in"))
 	case trust:
 		return setupTrust(c, remove)
 	case here && remove:
@@ -243,7 +256,7 @@ func setupComputer(c *Context, choices []rules.Choice) error {
 		return c.PrintJSON(res)
 	}
 	c.Printf("%s", setupText(place, res))
-	return nil
+	return setupAskWaiting(c)
 }
 
 func setupDataFailure(dir string, err error) error {
@@ -346,7 +359,7 @@ func setupQuestion(c *Context, place setup.Computer, r *rules.Rules) ([]rules.Ch
 		}
 	}
 	say("  or type the tool you use, such as \"%s\"\n", homes.Example)
-	in := newInitLines(c.Context(), c.Stdin)
+	in := c.lines()
 	for try := 0; try < initTries; try++ {
 		say("> ")
 		line, err := in.next()
@@ -488,7 +501,7 @@ func setupNext(c *Context, place setup.Computer, res setupResult, choices []rule
 		next = append(next, "In a project, say to your agent: \"Test my "+brand.Title+" homes.\" It shows whether notes arrive.")
 	}
 	if setupHasServer(c, place.DataDir) {
-		next = append(next, "Each repository needs your yes once before it uses your inbox on the server: your agent asks, or run "+project.LetInCommand()+" in it.")
+		next = append(next, "Each repository needs your yes once before it uses your inbox on the server: your agent asks, or run "+project.LetInCommand()+" in it. All at once: "+brand.Cmd("setup", "--projects")+".")
 	}
 	if slices.Contains(res.Undecided, rules.Topics[0].Kinds[0]) && !setupPerson(c) {
 		next = append(next, "Ask the person where tasks and ideas go, then: "+brand.Cmd("setup", "--tasks", "HOME")+". Or leave it open until the first one comes up.")
