@@ -180,6 +180,24 @@ test('an item says where it came from, and a locked one only its title', async (
   expect(await ui.find({ key: 'drop-B-2' })).toBeUndefined()
 })
 
+test('all of an item can be read before a press', async ($, on) => {
+  const long = 'word '.repeat(60) + 'and the end'
+  const w = world(on, {
+    unsorted: [item('B-1', 'Long one', { why: long })],
+    proposed: [item('B-2', 'Prepared', { why: long, done_when: 'the test passes', part_of: '#12', owner: 'Ana Lopez' })],
+    waiting: [],
+    goes_to: { task: 'GitHub' },
+  })
+  await start($, w)
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  expect(await ui.find({ type: 'Text', text: 'B-2 · ' + long })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: 'done when: the test passes' })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: 'goes to GitHub, part of #12' })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: 'B-1 · ' + long })).toBeUndefined()
+  await ui.press({ key: 'read-B-1' })
+  expect(await ui.find({ type: 'Text', text: 'B-1 · ' + long })).toBeDefined()
+})
+
 test('without a screen /net says the count in plain words', async ($, on) => {
   const w = world(on, full())
   w.surfaces = []

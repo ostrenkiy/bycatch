@@ -12,6 +12,7 @@ const CAUGHT = '#ff6b35' // only ever for what was caught
 const HOME = '#7fb5a8'
 const CORD = '#2f6f6c'
 const SHORT = 5 // items of a list before "more"
+const LONG = 160 // letters of a reason before "Read all"
 
 let program = '' // the bycatch to start: the plugin's own, or the one on the PATH
 let state = null // what `sort --json` said last; null: nothing to show here
@@ -22,6 +23,7 @@ let isShut = false // they closed the panel, so it no longer opens by itself
 let hasOpened = false // it opened by itself in this session
 let isOpen = false
 let all = false // every item is listed, not the first few
+const whole = new Set() // the items whose reason is shown to the end
 let note = null // what came of the last press: { text, undo }
 let busy = '' // the item a command runs for
 let falling = null // the catch that drops into the net: { id, step }
@@ -260,12 +262,20 @@ function drawItem($, ui, it, group) {
   if (it.sealed) return Box({ key: 'item-' + it.id, flexDirection: 'column', marginBottom: 1, children: [...rows, Text({ dimColor: true, children: [it.id + ' · locked on this computer'] })] })
   // Where it came from, once the program says so. The lines of the chat stay out: others may be looking.
   const from = [it.from, it.origin && it.origin.files && it.origin.files[0]].filter(Boolean).join(' · ')
+  // A yes covers all of a prepared item, so all of it is there to read.
+  const why = it.why || ''
+  const isCut = group !== 'proposed' && why.length > LONG && !whole.has(it.id)
   rows.push(
-    Text({ dimColor: true, children: [it.id + (it.why ? ' · ' + cut(it.why, 160) : '')] }),
+    Text({ dimColor: true, children: [it.id + (why ? ' · ' + (isCut ? cut(why, LONG) : why) : '')] }),
+    ...(isCut ? [Button({ key: 'read-' + it.id, label: 'Read all', plain: true, onPress: () => { whole.add(it.id); redraw($) } })] : []),
     ...(from ? [Text({ dimColor: true, children: ['from ' + from] })] : []),
   )
   if (it.answer) rows.push(Text({ children: ['Answer: ' + it.answer] }))
-  if (group === 'proposed' && place) rows.push(Text({ dimColor: true, children: ['goes to ' + place] }))
+  if (group === 'proposed') {
+    if (it.done_when) rows.push(Text({ dimColor: true, children: ['done when: ' + it.done_when] }))
+    if (place) rows.push(Text({ dimColor: true, children: ['goes to ' + place + (it.to ? ', ' + it.to : '') + (it.part_of ? ', part of ' + it.part_of : '')] }))
+    if (it.owner) rows.push(Text({ dimColor: true, children: ['owner: ' + it.owner] }))
+  }
   if (isBusy) rows.push(Text({ dimColor: true, children: ['…'] }))
   else if (group === 'proposed') rows.push(Box({ key: 'do-' + it.id, flexDirection: 'row', columnGap: 1, children: [button('Yes', 'yes', { variant: 'primary' }), button('No', 'no')] }))
   else if (group === 'waiting') {
