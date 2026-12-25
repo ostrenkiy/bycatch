@@ -41,8 +41,8 @@ The kind decides the home, by `.bycatch.rules.toml`, so choose by what the item 
 - decision: a choice that was made, with its reason. idea: nobody committed to it yet.
 - fact: what the code does not say. In files, `bycatch sort ID --send --to DOC` names it.
 - question: only a person can settle it. It waits in the buffer; put it to them. Only
-  their word takes it out: `bycatch sort ID --answer TEXT --owner NAME`. A wrong kind is
-  corrected at once, before a turn's end lists it: `bycatch sort ID --kind KIND`.
+  their word takes it out: `bycatch sort ID --answer TEXT --owner NAME`. Its session can
+  fix the kind until a turn lists it, 10 minutes at most: `bycatch sort ID --kind KIND`.
 - rule: for every session. procedure: a recurring job. plan: the shape of one change.
 
 A problem, a lesson or a report is not a kind: `bycatch` says what it becomes.

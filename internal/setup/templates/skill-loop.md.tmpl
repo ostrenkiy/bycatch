@@ -83,8 +83,8 @@ The kind decides the home, by {{if .Computer}}the project's rules or the user's 
   --owner NAME` makes it a leftover again. The session that noted it can correct its kind
   until a turn's end lists it, for ten minutes at most: `{{.Name}} sort ID --kind KIND`.
 {{else}}- question: only a person can settle it. It waits in the buffer; put it to them. Only
-  their word takes it out: `{{.Name}} sort ID --answer TEXT --owner NAME`. A wrong kind is
-  corrected at once, before a turn's end lists it: `{{.Name}} sort ID --kind KIND`.
+  their word takes it out: `{{.Name}} sort ID --answer TEXT --owner NAME`. Its session can
+  fix the kind until a turn lists it, 10 minutes at most: `{{.Name}} sort ID --kind KIND`.
 {{end}}- rule: for every session. procedure: a recurring job. plan: the shape of one change.
 
 {{if eq .Details "entry"}}A problem, a lesson or a report is not a kind: `{{.Name}}` says what it becomes.
