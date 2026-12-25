@@ -140,14 +140,18 @@ Bycatch has no account, no server of its own and no usage statistics, and it mak
 The inbox is a file on your computer. An item leaves it only when it is sorted into a place you
 chose, such as a GitHub issue. Only if you set up a server of your
 own does the inbox lie there instead, together with what a note keeps of the
-[moment it was noted](shared-inbox.md#before-you-start-who-can-read-what). As with everything an agent reads, the items it works with are
-part of its conversation with Claude or Codex.
+[moment it was noted](https://github.com/ostrenkiy/bycatch/blob/main/docs/shared-inbox.md#before-you-start-who-can-read-what).
+As with everything an agent reads, the items it works with are part of its conversation with Claude or Codex.
 
 ## Update
 
 Run the line of [step 1](#1-set-up-your-computer) again. With Homebrew it is `brew upgrade bycatch`, with Scoop
 `scoop update` and then `scoop update bycatch`. Your inbox and your choices stay. The release notes say what is new. Update Bycatch on every computer where you work on the same
 repository.
+
+Then, in each repository that you set up with `bycatch init`, run `bycatch init` once more, commit what it changes,
+and restart Claude Code. Until then `bycatch check` says that files are from another version. A computer that you
+set up with `bycatch setup` needs nothing more.
 
 A new version can change how the inbox is stored, and an older one cannot open it after that. You need not copy
 anything: before Bycatch changes an inbox it copies it, checks that the copy is whole, and says in one line where
