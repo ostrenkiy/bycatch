@@ -76,6 +76,7 @@ var importsNetworkFiles = []string{
 	"internal/account/web/pages.go",  // the same, its pages
 	"internal/account/web/web.go",    // the same
 	"internal/cli/cmd_digest.go",     // `digest --push` posts to the webhook
+	"internal/client/connect.go",     // `login` and `logout`
 	"internal/client/http.go",        // the client side of `serve`
 	"internal/service/service.go",    // `serve --accounts`, which leads a key to its space
 	"internal/server/run.go",         // `serve`

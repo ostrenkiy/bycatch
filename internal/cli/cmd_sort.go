@@ -548,6 +548,7 @@ func sortItemText(l *loop.Loop, it buffer.Item) string {
 			line("text kept", "until "+it.KeptUntil.Format(time.DateOnly)+" at the latest")
 		}
 		line("noticed", sortNoticed(it))
+		line("before", sortFormer(it))
 		return b.String()
 	}
 	state := "unsorted"
@@ -569,6 +570,7 @@ func sortItemText(l *loop.Loop, it buffer.Item) string {
 	line("to", flat(it.To))
 	line("part of", flat(it.PartOf))
 	line("noticed", sortNoticed(it))
+	line("before", sortFormer(it))
 	if it.Approved != "" {
 		yes := "by " + readPlain(it.Approved)
 		if it.AnswerBy != "" && it.Answer == "" {
@@ -588,6 +590,14 @@ func sortItemText(l *loop.Loop, it buffer.Item) string {
 	}
 	line("around it", it.Origin.Lines)
 	return b.String()
+}
+
+// sortFormer is the number that commits and issues may still call an item by.
+func sortFormer(it buffer.Item) string {
+	if it.Former == "" {
+		return ""
+	}
+	return "it was " + readPlain(it.Former) + " in the inbox it was moved from"
 }
 
 // sortNoticed is where an item was noticed: the work and the files, and the day and the session
@@ -660,7 +670,6 @@ func sortListText(l *loop.Loop, s loop.State) string {
 	if len(s.Proposed) > 0 {
 		b.WriteString("prepared, waiting for a person's yes\n")
 		group(s.Proposed)
-		b.WriteString("  ask the person, by number and title, and pass their word on: " + sayYes("ID", "ID") + "\n")
 	}
 
 	unkinded := false
@@ -690,6 +699,9 @@ func sortListText(l *loop.Loop, s loop.State) string {
 		ways = append(ways, "--under PLACE makes it a line under a larger item")
 	}
 	b.WriteString(facts(append(ways, "--placed ADDRESS --owner NAME, for work with --done-when TEXT, records where you put it: a path or a web address, and no number such as ABC-12")...) + "\n")
+	if len(s.Waiting)+len(s.Proposed) > 0 && l.Who.Kind != api.KindPerson {
+		b.WriteString(askPerson(len(s.Proposed) > 0, len(s.Waiting) > 0))
+	}
 	return b.String()
 }
 

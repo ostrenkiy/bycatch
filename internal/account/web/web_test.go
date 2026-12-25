@@ -378,7 +378,7 @@ func TestConnectAComputer(t *testing.T) {
 	if code != 200 {
 		t.Fatal(code)
 	}
-	has(t, page, "Connect Anna’s MacBook?", `value="45678"`, "Say yes only if you just typed")
+	has(t, page, "Connect Anna’s MacBook?", `value="45678"`, "Say yes only if you, or an agent you asked, just ran")
 
 	back := b.connect(c, "yes")
 	if back.Get("state") != c.State || back.Get("code") == "" {

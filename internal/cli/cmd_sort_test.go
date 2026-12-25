@@ -250,7 +250,7 @@ you make the entry yourself for rule, in: the instruction file
   before you make it or add to one that is there: ` + brand.Cmd("sort", "ID", "--send", "--owner", "NAME") + `, for work with --done-when TEXT, prints all that it has to contain. --placed records nothing for an item that skipped this
 ` + brand.Cmd("sort", "ID", "ID") + ` shows as many as you name in full
 ` + brand.Cmd("sort", "ID", "--done") + ` records it as done · --drop drops it · --send --owner NAME sends it home · --under PLACE makes it a line under a larger item · --placed ADDRESS --owner NAME, for work with --done-when TEXT, records where you put it: a path or a web address, and no number such as ABC-12
-`
+` + askPerson(false, true)
 	if out := sortOK(t, x, "sort"); out != want {
 		t.Errorf("the list:\n%s\nwant:\n%s", out, want)
 	}
@@ -454,7 +454,7 @@ func sortAs(x *testCLI, person string) {
 }
 
 // sortEndTurn runs the stop hook at the end of a turn that left something behind, and returns
-// what it prints.
+// what the session is told when it follows the hook's line.
 func sortEndTurn(t *testing.T, x *testCLI) string {
 	t.Helper()
 	x.Stdin = leftHookInput(t, x, map[string]any{"hook_event_name": "Stop", "stop_hook_active": false})
@@ -462,7 +462,8 @@ func sortEndTurn(t *testing.T, x *testCLI) string {
 	if out == "" {
 		t.Fatal("the end of the turn lists nothing")
 	}
-	return out
+	x.Stdin = ""
+	return sortOK(t, x, "prime", "--mine")
 }
 
 // Issue 15: "bycatch sort B-1 --drop and --done work on a question that nobody has answered",

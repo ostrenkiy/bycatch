@@ -87,7 +87,9 @@ func Checkouts(common string) []string {
 		}
 		gitDir := filepath.Join(common, "worktrees", e.Name())
 		if back, ok := readGitLine(filepath.Join(gitDir, "gitdir")); ok && back != "" {
-			tops = append(tops, filepath.Dir(from(gitDir, back)))
+			if at := from(gitDir, back); at != "" {
+				tops = append(tops, filepath.Dir(at))
+			}
 		}
 	}
 	return tops

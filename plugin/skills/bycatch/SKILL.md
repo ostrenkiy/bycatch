@@ -18,7 +18,7 @@ matters. The steps of the task in hand stay in the session's own to-do tool.
 
 ## Sort before stopping
 
-The harness asks for this once (`bycatch sort`; notes in full: `bycatch sort ID ID`):
+The harness asks for this once (`bycatch prime --mine`; in full: `bycatch sort ID ID`):
 - `bycatch sort ID --done` when doing it took less than writing it up.
 - `bycatch sort ID --send --kind KIND --owner NAME` if somebody would act or decide
   differently because of it. The owner is the person who answers for it. First search the
@@ -47,4 +47,4 @@ The kind decides the home, by `.bycatch.rules.toml`, so choose by what the item 
 - rule: for every session. procedure: a recurring job. plan: the shape of one change.
 
 A problem, a lesson or a report is not a kind: `bycatch` says what it becomes.
-`bycatch groom` says how to groom, `bycatch prime --overview` what comes now.
+`bycatch groom` says how to groom, `bycatch prime --overview` what waits and how to ask.

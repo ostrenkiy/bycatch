@@ -247,9 +247,21 @@ result is `unavailable` and nothing is written.
 
 **Server.** When `BYCATCH_SERVER` is set in the environment, the CLI uses the HTTP client with
 the bearer token from `BYCATCH_TOKEN` (blank space around it is dropped). Otherwise it uses the
-local client. Both come from the environment only: the project file is committed and may
-come from a repository the user does not control, so it can name the backlog but never
-where requests and credentials go. The claim TTL is resolved by the client (`--ttl`,
+local client, unless this computer is connected to an account. Never does the project file say
+it: it is committed and may come from a repository the user does not control, so it can name the backlog but
+never where requests and credentials go.
+
+`bycatch login ADDRESS` connects a computer to an account on a server for several people: the program listens
+on 127.0.0.1, the person says yes in the browser, and the key arrives without being shown
+(`internal/client/connect.go`). The connection is `<data dir>/.login.json`, which only the user can read: the
+server, the key and the address of the account are one thing there, so no setting can send the key elsewhere.
+It holds where `BYCATCH_SERVER` is not set at all (set to nothing, it switches the connection off), and only
+for a repository with a rules file: the tracker stays on the computer. Like the list of trusted repositories
+it is not believed in a data directory inside a repository. A connection that cannot be read is an error,
+never the local inbox. `bycatch logout` has the server take the key back, and so does a new `login` with the
+key before it.
+
+The claim TTL is resolved by the client (`--ttl`,
 `BYCATCH_CLAIM_TTL`, `claim_ttl`, else 8 h; at least one second, whole seconds) and sent with
 the claim.
 
@@ -709,7 +721,7 @@ also accepted before it. Every command takes `--json` and `--help`. List command
 | --- | --- |
 | `init` | `[--project NAME] [--only claude\|codex\|project] [--no-allow] [--join] [--loop] [--tracker] [--home KIND=HOME]… [--tasks HOME] [--decisions HOME] [--ask-first KINDS] [--remove]` |
 | `setup` | `--here \| --trust ADDRESS… [--remove]` |
-| `prime` | `[--limit N] [--max-tokens N] [--overview [--from -]]` |
+| `prime` | `[--limit N] [--max-tokens N] [--overview [--from -]] [--mine [--told]]` |
 | `add` | `TITLE [--why TEXT] [--done-when TEXT]… [--priority 0-3] [--parent T] [--blocks T]… [--blocked-by T]… [--label L]… [--path P]… [--keyword K]… [--for PERSON] [--while T] [--new] [--dup-of T] [--related T]… [--kind K] [--noticed DAY [--session ID]]` |
 | `sort` | `[B...] [--done \| --drop \| --send \| --under PLACE \| --placed PATH [--detail] \| --answer TEXT \| --undo] [--dropped] [--kind K] [--owner NAME] [--to DOC] [--part-of PLACE] [--done-when TEXT] [--date DAY]` |
 | `claim` | `T \| --next [--label L]… [--ttl DURATION] [--self-check] [--max-tokens N]` |
@@ -729,6 +741,9 @@ also accepted before it. Every command takes `--json` and `--help`. List command
 | `query` | `SQL [--limit N]` |
 | `export` | (no arguments) |
 | `serve` | `[--addr HOST:PORT] [--token-file FILE] [--data DIR] [--allow-query]` |
+| `login` | `[ADDRESS] [--name NAME] [--no-browser]` |
+| `logout` | (no arguments) |
+| `move` | `[PROJECT]… [--from PLACE] [--to PLACE] [--yes]` |
 | `hook` | `session-start \| stop \| session-end --harness NAME` (hook JSON on stdin) |
 | `version` | |
 
@@ -925,11 +940,11 @@ an error is reported as not coming from a Bycatch server. An unreachable server 
   reverse proxy in front of a loopback server must therefore send the `Host` of the address
   it forwards to; the refusal's hints say so.
 - **The inbox of leftovers** (section 11) is shared only by `bycatch serve --inbox`, from the same data
-  directory: one operation for each call of the buffer contract, `inbox_add` to `inbox_ends`
+  directory: one operation for each call of the buffer contract, `inbox_add` to `inbox_put`
   (`internal/inbox`). Without the flag they are `refused`. An error of the contract, such as "sorted before", is
   a 200 with a `problem` and the item, so nothing of it is lost on the way. An argument that the
   server does not know is refused, because an old server must not pass over a newer guard. Texts
-  and times are bounded, and a reservation to an hour. Only `inbox_add` makes a directory. The
+  and times are bounded, and a reservation to an hour. Only `inbox_add` and `inbox_put` make a directory. The
   client asks once more when the answer to a note, a reservation or a sort was lost. The server
   sends no item home, and does not check who may settle a question: that is the loop's, on the
   caller's side.
@@ -950,7 +965,8 @@ an error is reported as not coming from a Bycatch server. An unreachable server 
   on each note and on each answer (`by`, `answer_by`), whatever the sender says, and `bycatch sort ID` shows
   it. The tracker's events carry only what the sender says. The server keeps no record of attached
   repositories: the machine that sends does (section 2).
-- The client sends the token only to the server named by `BYCATCH_SERVER`, and refuses to send
+- The client sends the token only to the server named by `BYCATCH_SERVER`, and the key of a `login` only to the server it
+  came from, and refuses to send
   it over plain `http://` unless the host is a loopback address (`localhost` in any case,
   `127.0.0.0/8`, `::1`, decided without a lookup): a remote server is reached through
   `https://` (a reverse proxy) or through a tunnel to localhost. The refusal is a `usage`
@@ -1470,6 +1486,9 @@ at version 1.
   characters, the reason 4,000.
 - **An item has a key**, random and for life. Its number is only good in one buffer; `former` is the number it
   had in another one.
+- **`Put` takes whole items from another buffer** (`buffer.All`): key, texts, answers, how each was sorted, and the copy that is
+  kept, but no trace. An item whose key is there stays as it is there, so all of it can be repeated. A number that is
+  free is kept. `bycatch move` uses it between computers, servers and folders; a server marks the names of keys that came along.
 - **An item has room for a locked text** (`sealed`), for issue 125. Nothing locks a note yet. The title of a locked item
   gives nothing away, and whatever else could stands inside the locked text. A Bycatch that cannot open it
   refuses to send, place or answer it, and lets it be done or dropped.
@@ -1764,6 +1783,22 @@ in the rules file and prints what to set in the app. Nothing is scheduled before
 - A grooming by hand works at any time, and the next period counts from it.
 - While the run comes by, the brief offers nothing. When it stays away for twice its period, the offer is back.
 
+### Notes in the chat
+
+People settle their notes in the chat and in their own words, and mostly open no list for it. So whatever
+makes an agent put notes to a person prints the same few lines about how (`askPerson` in
+`internal/cli/ask_person.go`): three at most, numbered, each with a recommendation and its reason, at the end
+of the reply; then the person's words are carried out, and one line says what became of each. `sort`,
+`prime --mine` and `prime --overview` print them, to an agent and not to a person.
+
+A session that noted something for the person is not asked what it only told: it has looked back. Nor is it asked
+about notes that its reply names, which the hook knows by the ◈ above the list, the id, or the words of the title.
+The same holds for a reply that the hook's own question brought.
+
+Once in 20 hours, on each computer, the brief of a session that starts, not of one that is resumed, also makes a session offer the person to go through what waits.
+Not where `CLAUDE_CODE_REMOTE` is set: every cloud session is a new machine, on which nothing remembers the
+offer. The time stands in `asked.log`.
+
 ### The overview
 
 Whoever hands out the work asks "what now?". `bycatch prime --overview` answers it (issue 35): what waits for a
@@ -2010,14 +2045,19 @@ All three start with the JSON on stdin as in section 9 and exit 0 always.
   the line that says so is printed as without the loop.
 - **`stop`** runs at the end of every turn. When the session has noted at least `ask_after`
   items it was not asked about, it marks them as asked, in the transaction that reads them, and
-  prints `{"decision":"block","reason":…}`, which makes the session go on. The reason names the
-  items, the ways out, and where their kinds go by the rules file. Where a kind has no home yet it
-  says what to ask the person, once in a session for each such subject: a later item of that kind is
-  then not asked about, and the brief lists it. A question is named once too, to be put to the person. The hook says
+  says one line, which makes the session go on. The person sees that line too, so it is short and in
+  plain words, and names `bycatch prime --mine`, which prints the rest: the items, the ways out, and where
+  their kinds go by the rules file. That command only reads, so it is one of those that run without
+  asking the person. In Claude Code the line goes out as `hookSpecificOutput.additionalContext`, which is
+  shown as a word from the hook (from 2.1.163 on; an older one shows nothing and does not go on). Codex
+  knows only `{"decision":"block","reason":…}`. Where a kind has no home yet, `--mine` says what to ask the
+  person, and the hook asks once in a session for each such subject: a later item of that kind is
+  then not asked about, and the brief lists it. A question and a prepared item are named once too, to be
+  put to the person, unless the last message has their id or title: then the person has them. The hook says
   nothing when `stop_hook_active` is true, when there is no buffer, and off the loop. It gives
   itself 4 s.
   With `ask_told` it also asks what was only told, once in a session and again after four hours, in
-  the same answer.
+  the same line. `prime --mine --told` then says how to look back.
 - **`session-end`** writes the record of the session where a buffer exists, beside releasing
   the claims. It asks nothing: a closing session can no longer act.
 
