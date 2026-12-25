@@ -12,6 +12,7 @@ import (
 
 	"github.com/ostrenkiy/bycatch/internal/api"
 	"github.com/ostrenkiy/bycatch/internal/project"
+	"github.com/ostrenkiy/bycatch/internal/setup"
 )
 
 // What a person types, and which of four repositories that lets in. A word that was not meant as a
@@ -245,5 +246,22 @@ func TestSetupAndLoginAskForTheRepositories(t *testing.T) {
 	d.Browse, d.Stdin = yes(t), "yes\n"
 	if r := d.run("login", p.URL); r.Code != 0 || !strings.Contains(r.Stdout, "1 repository uses its inbox now") {
 		t.Errorf("%+v", r)
+	}
+}
+
+// On macOS the folder for temporary files is reached through a link, and a home directory can be too.
+func TestSetupShortFollowsALinkToTheHome(t *testing.T) {
+	real, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(t.TempDir(), "home")
+	if err := os.Symlink(real, link); err != nil {
+		t.Skip(err) // Windows asks for a right of its own
+	}
+	for _, p := range []string{filepath.Join(real, "dev", "app"), filepath.Join(link, "dev", "app")} {
+		if got := setupShort(setup.Computer{Home: link}, p); got != "~/dev/app" {
+			t.Errorf("%s: %s", p, got)
+		}
 	}
 }

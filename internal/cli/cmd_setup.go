@@ -550,10 +550,17 @@ func setupHasServer(c *Context, dataDir string) bool {
 	return err != nil || l != nil
 }
 
-// setupShort spells a path from the home directory.
+// setupShort spells a path from the home directory. The path of a repository has its links followed,
+// and a home directory can be reached through one.
 func setupShort(place setup.Computer, p string) string {
-	if rel, err := filepath.Rel(place.Home, p); err == nil && filepath.IsLocal(rel) && rel != "." {
-		return "~/" + filepath.ToSlash(rel)
+	homes := []string{place.Home}
+	if real, err := filepath.EvalSymlinks(place.Home); err == nil && real != place.Home {
+		homes = append(homes, real)
+	}
+	for _, home := range homes {
+		if rel, err := filepath.Rel(home, p); err == nil && filepath.IsLocal(rel) && rel != "." {
+			return "~/" + filepath.ToSlash(rel)
+		}
 	}
 	return flat(p)
 }
