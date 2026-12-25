@@ -113,3 +113,45 @@ func TestNoOfferWithoutTheSetting(t *testing.T) {
 		t.Errorf("prime offers it:\n%s", out)
 	}
 }
+
+// Issue 228: tasks in a tool that only the agent reads are counted by the agent, on a few days at
+// most, and "not now" ends it. Other kinds in such a tool are no reason to ask.
+func TestBriefAsksTheAgentToLook(t *testing.T) {
+	x := healthOnLoop(t, rules.Choice{Kind: "task", Home: "agent", Value: "Linear, team Web"})
+	l := offers(t, x, "s-10")
+	for _, want := range []string{"what is in Linear, team Web", "only count", "With 20 or more", "groom --later"} {
+		if !strings.Contains(l, want) {
+			t.Errorf("the brief does not say %q: %q", want, l)
+		}
+	}
+	if l := offers(t, x, "s-11"); l != "" {
+		t.Errorf("twice on one day: %s", l)
+	}
+	days := 1
+	for i := range 5 {
+		x.Now = x.Now.Add(24 * time.Hour)
+		if offers(t, x, fmt.Sprintf("s-2%d", i)) != "" {
+			days++
+		}
+	}
+	if days != 3 {
+		t.Errorf("asked on %d days", days)
+	}
+
+	x = healthOnLoop(t, rules.Choice{Kind: "task", Home: "agent", Value: "Linear, team Web"})
+	offers(t, x, "s-10")
+	sortOK(t, x, "groom", "--later")
+	x.Now = x.Now.Add(24 * time.Hour)
+	if l := offers(t, x, "s-12"); l != "" {
+		t.Errorf("after it was put off: %s", l)
+	}
+	x = healthOnLoop(t, rules.Choice{Kind: "task", Home: "agent", Value: "Linear, team Web"})
+	x.Env[envCloud] = "true"
+	if l := offers(t, x, "s-10"); l != "" {
+		t.Errorf("in the cloud, where every session would look again: %s", l)
+	}
+	x = healthOnLoop(t, rules.Choice{Kind: "decision", Home: "agent", Value: "Notion, page Decisions"})
+	if l := offers(t, x, "s-10"); l != "" {
+		t.Errorf("for decisions: %s", l)
+	}
+}

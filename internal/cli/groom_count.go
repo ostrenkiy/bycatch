@@ -127,6 +127,7 @@ type groomList struct {
 	proposal   string
 	changes    []loop.Change
 	undo, note string
+	yes        string // in a list that was kept: the changes that got a yes
 }
 
 // cleanup is the list as a person is asked about it.
@@ -153,6 +154,14 @@ func groomOnly(c *Context) []string {
 // Every line has to be one of these, and no error repeats what a line says. A session can run this
 // without asking, so a file that is something else, such as a key, must not end up in the inbox.
 func groomRead(c *Context, name string) (out groomList, err error) {
+	if out, err = groomParse(c, name); err == nil && c.Has("prepared") && out.proposal == "" && len(out.results) > 0 {
+		err = out.propose()
+	}
+	return out, err
+}
+
+// groomParse reads the lines and does nothing else.
+func groomParse(c *Context, name string) (out groomList, err error) {
 	text, err := listText(c, name, "list of results", brand.Cmd("groom", "--list")+" > FILE writes one to fill in")
 	if err != nil {
 		return out, err
@@ -166,9 +175,6 @@ func groomRead(c *Context, name string) (out groomList, err error) {
 			return groomList{}, usagef("line %d is no item: each line is JSON with place, title, result, to and why", i+1).
 				Hint(`a change is {"change":1,"title":"...","why":"...","lost":"..."}; the last line is {"undo":"...","note":"..."}`)
 		}
-	}
-	if c.Has("prepared") && out.proposal == "" && len(out.results) > 0 {
-		return out, out.propose()
 	}
 	return out, nil
 }
@@ -211,6 +217,7 @@ func (g *groomList) take(line string) bool {
 		g.undo, g.note = l.Undo, l.Note
 		return ok
 	case l.Yes != "":
+		g.yes = l.Yes
 		return true
 	case item.Place == "":
 		c := loop.Change{No: item.Change, Title: item.Title, Why: item.Why, Lost: l.Lost, Proof: l.Proof}

@@ -410,6 +410,7 @@ func TestLoopBriefAndTheTracker(t *testing.T) {
 	}
 
 	a.Run("cancel", filed.Created.ID, "--because", "it was the network").OK()
+	a.Run("groom", "--later").OK() // or it asks to count what stands in the tracker of the tasks
 	for what, brief := range briefs() {
 		if !strings.HasPrefix(brief, brand.Title+" leftovers · ") || strings.Contains(brief, "backlog") || strings.Count(brief, "\n") != 2 {
 			t.Errorf("%s with nothing in the tracker:\n%s", what, brief)

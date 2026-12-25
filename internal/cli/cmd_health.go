@@ -1,12 +1,14 @@
 package cli
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -42,10 +44,10 @@ func init() {
 const healthHelp = `usage: {cmd} health [DIR] [--from FILE] [--store NAME] [--as-of DATE]
                 [--limit N] [--explain]
 
-A linter for backlogs that coding agents write to. Changes nothing, and prints a
-score from 0 to 100 with the findings that matter most: likely duplicates, no
-criteria, vague, untouched for 30 days, stalled for 14, broken links, too many
-at the top priority. They are likely, not certain.
+A linter for backlogs that coding agents write to. Changes nothing, and says
+in a sentence what ails the list, then the findings that matter most: likely
+duplicates, no criteria, vague, untouched for 30 days, stalled for 14, broken
+links, too many at the top priority. They are likely, not certain.
 Reads the tasks where {rules} says they are, else the Backlog.md
 folder, Beads export or {name} store in DIR (default: here) or above it.
 
@@ -228,9 +230,51 @@ func healthLabel(kind string) string {
 	return kind // vague, untouched, stalled, priority-pile-up
 }
 
+// healthSays is the report in one sentence, for a person: the two kinds of finding that cost most,
+// with how many open items they touch. A score alone says neither what is wrong nor what to do, and
+// it does not rise when half of a list goes, because it is made of shares (issue 228).
+func healthSays(rep *health.Report) string {
+	if rep.Open == 0 {
+		return "No open items, so there is nothing to check."
+	}
+	kinds := slices.DeleteFunc(slices.Clone(rep.Kinds), func(k health.KindResult) bool { return !k.Checked || k.Affected == 0 })
+	slices.SortStableFunc(kinds, func(a, b health.KindResult) int { return cmp.Compare(b.Lost, a.Lost) })
+	of := plural(rep.Open, "open item", "open items")
+	if len(kinds) == 0 {
+		return of + ", and the checks found nothing wrong."
+	}
+	var parts []string
+	for _, k := range kinds[:min(len(kinds), 2)] {
+		parts = append(parts, healthTouches(k))
+	}
+	return "Of " + of + ", " + strings.Join(parts, " and ") + "."
+}
+
+// healthTouches says how many open items a kind of finding touches: "24 were not touched for 30 days".
+func healthTouches(k health.KindResult) string {
+	one, many := healthLabel(k.Kind), healthLabel(k.Kind)
+	switch k.Kind {
+	case health.KindDuplicates:
+		one, many = "looks like the same work as another", "look like the same work as another"
+	case health.KindNoCriteria:
+		one, many = "does not say when it is done", "do not say when they are done"
+	case health.KindVague:
+		one, many = "says too little to act on", "say too little to act on"
+	case health.KindUntouched:
+		one, many = "was not touched for 30 days", "were not touched for 30 days"
+	case health.KindStalled:
+		one, many = "was started and then left for 14 days", "were started and then left for 14 days"
+	case health.KindBrokenLink:
+		one, many = "points to something closed or missing", "point to something closed or missing"
+	case health.KindPileUp:
+		one, many = "has the top priority", "have the top priority"
+	}
+	return plural(k.Affected, one, many)
+}
+
 // healthText renders a report:
 //
-//	backlog health 72 / 100
+//	Of 61 open items, 24 were not touched for 30 days and 9 do not say when they are done.
 //	backlog.md · backlog · 184 items, 61 open · as of 2026-12-14 · health-1
 //
 //	                   findings   open items   points lost
@@ -243,7 +287,7 @@ func healthLabel(kind string) string {
 //	                    fix: close one as a duplicate, or link them if they overlap
 func healthText(rep *health.Report) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "backlog health %d / 100\n", rep.Score)
+	b.WriteString(healthSays(rep) + "\n")
 	fmt.Fprintf(&b, "%s\n\n", facts(rep.Store, flat(rep.Path),
 		fmt.Sprintf("%s, %d open", plural(rep.Items, "item", "items"), rep.Open),
 		"as of "+rep.AsOf, rep.Version))
@@ -292,6 +336,9 @@ func healthText(rep *health.Report) string {
 	b.WriteString("\n")
 	if rest := len(rep.Findings) - len(rep.Top); rest > 0 {
 		fmt.Fprintf(&b, "%d more: %s\n", rest, brand.Cmd("health", "--json"))
+	}
+	if rep.Open > 0 {
+		fmt.Fprintf(&b, "score %d of 100, from shares and not from counts: a list that got shorter can score lower\n", rep.Score)
 	}
 	b.WriteString("how the score is made: " + brand.Cmd("health", "--explain") + "\n")
 	return b.String()

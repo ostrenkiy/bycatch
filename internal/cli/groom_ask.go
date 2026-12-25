@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/ostrenkiy/bycatch/internal/api"
 	"github.com/ostrenkiy/bycatch/internal/brand"
@@ -177,7 +178,8 @@ func groomAnswered(c *Context, l *loop.Loop, list groomList) error {
 	kept := ""
 	if cfg, err := c.Config(); err == nil {
 		loopTally(cfg).Groomed(c.Now())
-		if len(yes) > 0 && name != "-" {
+		// Without a yes there is nothing to keep, except where that takes an earlier clean-up back.
+		if name != "-" && (len(yes) > 0 || strings.HasSuffix(name, groomKeptEnd)) {
 			if kept, err = groomKeep(c, cfg, list, yes); err != nil {
 				return err
 			}
@@ -258,6 +260,9 @@ func groomDues(c *Context, plan loop.Cleanup, dues []loop.Due, yes, no []int) er
 // for an answer lies beside it without that end.
 const groomKeptEnd = "-done.jsonl"
 
+// groomKeptTime is the time in front of it, in UTC.
+const groomKeptTime = "2006-01-02-150405"
+
 func groomDir(cfg *project.Config) string {
 	return filepath.Join(project.StoreDir(cfg.DataDir, cfg.Project), "groom")
 }
@@ -292,9 +297,13 @@ func groomKeep(c *Context, cfg *project.Config, list groomList, yes []int) (stri
 		err = add(map[string]string{"undo": list.undo, "note": list.note})
 	}
 	if err == nil {
-		err = add(map[string]string{"yes": strings.ReplaceAll(numbers(yes), " ", "")})
+		word := "none"
+		if len(yes) > 0 {
+			word = strings.ReplaceAll(numbers(yes), " ", "")
+		}
+		err = add(map[string]string{"yes": word})
 	}
-	to := filepath.Join(groomDir(cfg), c.Now().UTC().Format("2006-01-02-150405")+groomKeptEnd)
+	to := filepath.Join(groomDir(cfg), c.Now().UTC().Format(groomKeptTime)+groomKeptEnd)
 	if err == nil {
 		err = os.MkdirAll(filepath.Dir(to), 0o700)
 	}
@@ -305,6 +314,47 @@ func groomKeep(c *Context, cfg *project.Config, list groomList, yes []int) (stri
 		return "", api.Errorf(api.CodeUnavailable, "the clean-up is fine, but its list cannot be kept: %v", err)
 	}
 	return to, nil
+}
+
+// groomCleaned are the clean-ups carried out from this computer since then, read from the lists that
+// were kept. Taking a change back keeps the same list anew, and then the later one counts.
+func groomCleaned(c *Context, since time.Time) []loop.Cleaned {
+	cfg, err := c.Config()
+	if err != nil || cfg.DataDir == "" {
+		return nil
+	}
+	found, _ := filepath.Glob(filepath.Join(groomDir(cfg), "*"+groomKeptEnd))
+	slices.Sort(found)
+	var out []loop.Cleaned
+	var keys []string
+	for _, file := range found {
+		at, err := time.Parse(groomKeptTime, strings.TrimSuffix(filepath.Base(file), groomKeptEnd))
+		if err != nil || at.Before(since) {
+			continue
+		}
+		list, err := groomParse(c, file)
+		if err != nil {
+			continue
+		}
+		plan := list.cleanup()
+		yes, err := plan.Yes(list.yes)
+		if err != nil {
+			continue
+		}
+		one := loop.Cleaned{At: at, Only: list.only}
+		one.Before, one.After, one.Moved = plan.Answered(yes).Sizes()
+		var key strings.Builder
+		for _, g := range list.results {
+			fmt.Fprintf(&key, "%q %q\n", g.Place, g.Title)
+		}
+		if i := slices.Index(keys, key.String()); i >= 0 {
+			out, keys = slices.Delete(out, i, i+1), slices.Delete(keys, i, i+1)
+		}
+		if len(yes) > 0 {
+			out, keys = append(out, one), append(keys, key.String())
+		}
+	}
+	return out
 }
 
 // groomKept is the list of the last clean-up that was carried out from this computer, or "".
