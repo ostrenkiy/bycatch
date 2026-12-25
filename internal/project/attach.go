@@ -249,6 +249,12 @@ func dropLines(path string, drop func(line string) bool) (dropped bool, err erro
 //
 // It runs before the store is opened and opens nothing itself.
 func Admit(dataDir, name, file, from string) error {
+	return admitFile(dataDir, name, file, from, false)
+}
+
+// admitFile is Admit. With look it writes nothing: a repository that would go on the record is
+// let in and stays off it.
+func admitFile(dataDir, name, file, from string, look bool) error {
 	dir := filepath.Dir(file)
 	root, err := RepoRoot(dir)
 	if err != nil {
@@ -270,7 +276,7 @@ func Admit(dataDir, name, file, from string) error {
 	}
 	init := "`" + brand.Cmd("init") + "` in " + showPath(dir)
 	own := fmt.Sprintf("to give this repository a backlog of its own instead, change the project line in %s by hand to a new name, then run %s", showPath(file), init)
-	return admit(dataDir, name, root, func(why refusal) error {
+	return admit(dataDir, name, root, look, func(why refusal) error {
 		switch why {
 		case refusedReplaced:
 			return api.Errorf(api.CodeRefused, "the repository at this path is not the one that was attached to backlog %s on this machine", name).
@@ -311,11 +317,15 @@ func Nested(file, dir string) (inner string, nested bool, err error) {
 // well as in its project file. The repository the command runs in is therefore held to
 // the record of the backlog the variable names, by the same rules.
 func AdmitNamed(dataDir, name, dir string) error {
+	return admitNamed(dataDir, name, dir, false)
+}
+
+func admitNamed(dataDir, name, dir string, look bool) error {
 	root, inside, err := RepoAbove(dir)
 	if err != nil || !inside {
 		return err
 	}
-	return admit(dataDir, name, root, func(why refusal) error {
+	return admit(dataDir, name, root, look, func(why refusal) error {
 		if why == refusedNoRecord {
 			return api.Errorf(api.CodeRefused, "backlog %s on this machine, which %s names, has no record of its repositories yet, so this repository is not attached to it", name, EnvProject).
 				Hint("a person attaches the backlog's repository by running `%s` once there, with %s unset", brand.Cmd("init"), EnvProject).
@@ -341,19 +351,22 @@ const (
 )
 
 // admit applies the rules to one repository. refuse makes the error.
-func admit(dataDir, name, root string, refuse func(why refusal) error) error {
+func admit(dataDir, name, root string, look bool, refuse func(why refusal) error) error {
 	roots, _, err := readAttached(AttachedPath(dataDir, name))
 	if err != nil {
 		return err
 	}
 	if onRecord(roots, root) {
-		return admitMarked(dataDir, name, root, refuse)
+		return admitMarked(dataDir, name, root, look, refuse)
 	}
 	if len(roots) > 0 {
 		return refuse(refusedOther)
 	}
 	admitBetween()
 	if _, err := os.Lstat(StorePath(dataDir, name)); errors.Is(err, fs.ErrNotExist) {
+		if look {
+			return nil
+		}
 		return attachFirst(dataDir, name, root)
 	}
 	// The store is there and the record named nobody. Another first command may have made
@@ -363,7 +376,7 @@ func admit(dataDir, name, root string, refuse func(why refusal) error) error {
 		return err
 	}
 	if onRecord(roots, root) {
-		return admitMarked(dataDir, name, root, refuse)
+		return admitMarked(dataDir, name, root, look, refuse)
 	}
 	if len(roots) > 0 {
 		return refuse(refusedOther)
@@ -372,14 +385,14 @@ func admit(dataDir, name, root string, refuse func(why refusal) error) error {
 }
 
 // admitMarked is admit for a repository whose path is on the record.
-func admitMarked(dataDir, name, root string, refuse func(why refusal) error) error {
+func admitMarked(dataDir, name, root string, look bool, refuse func(why refusal) error) error {
 	same, marked, err := holdsMark(dataDir, name, root)
 	switch {
 	case err != nil:
 		return err
 	case !same:
 		return refuse(refusedReplaced)
-	case !marked:
+	case !marked && !look:
 		// Attached by an older version, or where no mark could be written. If this command
 		// cannot write one either, the next one tries again.
 		_ = recordMark(dataDir, name, root)
