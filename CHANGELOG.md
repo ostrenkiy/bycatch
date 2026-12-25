@@ -17,6 +17,9 @@ have Bycatch already, update it and run `bycatch setup`.
 - If your inbox is on a server or in an account, each repository still needs your yes once on each computer. Your agent
   asks. Until then its notes wait on the computer, and it shows nothing from the server.
 - `bycatch setup --here --remove` takes one repository off its inbox, and it stays off until you say otherwise.
+- **Ask your agent "Is Bycatch working?"** The new `bycatch check` looks at the program, Claude Code and Codex, the
+  inbox or your server, and each place your items go to. The first line is the answer, every problem has one next
+  step, and it says what it can't see. `bycatch check --report` prints a text for a bug report with nothing private in it.
 - `bycatch setup --here --tasks HOME` gives one project another home, kept on your computer.
 - With this setup, tasks and ideas wait for your yes before they leave the computer. `--ask-first none` ends that.
 - Hooks no longer run twice where the plugin, a repository and your own settings all have them.
@@ -75,6 +78,8 @@ have Bycatch already, update it and run `bycatch setup`.
 - An inbox server that you update by hand no longer keeps its test copy running afterwards. If you did that with
   v0.4.0, moving the server to the new name could stop half way; the
   [guide](https://github.com/ostrenkiy/bycatch/blob/main/docs/shared-inbox.md#a-server-that-still-runs-tq) now ends that process first and says how to go back.
+- **An answer finds the session that asked.** With one inbox on a server, answer a question on any computer. The
+  session that asked it hears your answer at the end of its next turn. Before, only the next session did.
 
 ## v0.5.1 (2026-12-25)
 

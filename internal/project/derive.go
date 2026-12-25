@@ -149,7 +149,7 @@ func NameApart(dataDir, dir string) (name string, err error) {
 	return nameByPath(dataDir, root, filepath.Dir(at))
 }
 
-func (cfg *Config) allowDerived() error {
+func (cfg *Config) allowDerived(look bool) error {
 	root, err := cfg.Repository()
 	switch {
 	case err != nil:
@@ -160,7 +160,7 @@ func (cfg *Config) allowDerived() error {
 	case cfg.Copy != "":
 		return cfg.refuseCopy()
 	case cfg.Server != "":
-		return cfg.allowOnServer(cfg.Root, root)
+		return cfg.allowOnServer(cfg.Root, root, look)
 	}
 	return nil
 }

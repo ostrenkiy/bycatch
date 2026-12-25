@@ -2,6 +2,7 @@ package cli
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 	"unicode"
 
@@ -29,7 +30,9 @@ func hookStopLine(ask loop.Ask, told bool, below string) string {
 			left = append(left, fmt.Sprintf("%d notes %s", n, several))
 		}
 	}
-	part(ask.Sort, "has no home yet", "have no home yet")
+	answered, unsorted := splitAnswered(ask.Sort)
+	part(answered, "has an answer", "have an answer")
+	part(unsorted, "has no home yet", "have no home yet")
 	part(append(append([]loop.Entry{}, ask.Waiting...), ask.Proposed...), "waits for a person", "wait for a person")
 	args, where := []string{"prime", "--mine"}, ""
 	if told {
@@ -46,6 +49,18 @@ func hookStopLine(ask loop.Ask, told bool, below string) string {
 		text += "."
 	}
 	return brand.Title + ": " + text + " Before you stop, run `" + brand.Cmd(args...) + "`" + where + " and do what it says."
+}
+
+// splitAnswered parts the items that a person answered from the others.
+func splitAnswered(entries []loop.Entry) (answered, others []loop.Entry) {
+	for _, e := range entries {
+		if e.Answer != "" {
+			answered = append(answered, e)
+		} else {
+			others = append(others, e)
+		}
+	}
+	return answered, others
 }
 
 // notSaid leaves out the items that a reply names already, by id, by title, or in other words that
@@ -145,6 +160,9 @@ func mineText(r *rules.Rules, ask loop.Ask) string {
 				kind = loopKindName(e.Kind) + " "
 			}
 			b.WriteString("  " + e.Ref + "  " + kind + title(e.Title) + "\n")
+			if e.Answer != "" {
+				b.WriteString("      " + mineAnswer(e) + "\n")
+			}
 		}
 		if more := len(entries) - mineItems; more > 0 {
 			b.WriteString(fmt.Sprintf("  +%d more\n", more))
@@ -165,6 +183,9 @@ func mineText(r *rules.Rules, ask loop.Ask) string {
 		// What sends nothing is allowed by how the command begins (setup.sortRules).
 		free := func(when, way string) { b.WriteString(when + ": " + brand.Cmd("sort", way, ref)) }
 		b.WriteString(fmt.Sprintf("This session noted %s that %s not sorted yet. ", plural(n, "leftover", "leftovers"), one(n, "is", "are")))
+		if answered, _ := splitAnswered(ask.Sort); len(answered) > 0 {
+			b.WriteString("What a person answered may change what you do next: go by it, then sort the item. ")
+		}
 		if r.Details == rules.DetailsEntry {
 			b.WriteString("Sort each before you stop: do it, send it home, or drop it.\n")
 			items(ask.Sort)
@@ -212,6 +233,19 @@ func mineText(r *rules.Rules, ask loop.Ask) string {
 		b.WriteString("What is still unsorted when you stop shows in the next session's brief.\n")
 	}
 	return b.String()
+}
+
+// mineAnswerChars bounds an answer in the list; the item has it whole.
+const mineAnswerChars = 300
+
+// mineAnswer is what a person answered to an item. The session may not know it yet: they can have
+// said it in another session, or on another computer.
+func mineAnswer(e loop.Entry) string {
+	who := cut(readPlain(e.Owner), 40)
+	if who == "" {
+		who = "a person"
+	}
+	return who + " answered: " + strconv.Quote(cut(readPlain(e.Answer), mineAnswerChars))
 }
 
 // mineNeeds names the kinds that a send has to say more about.
