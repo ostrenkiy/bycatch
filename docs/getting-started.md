@@ -140,8 +140,8 @@ Bycatch has no account, no server of its own and no usage statistics, and it mak
 The inbox is a file on your computer. An item leaves it only when it is sorted into a place you
 chose, such as a GitHub issue. Only if you set up a server of your
 own does the inbox lie there instead, together with what a note keeps of the
-[moment it was noted](shared-inbox.md#before-you-start-who-can-read-what). As with everything an agent reads, the items it works with are
-part of its conversation with Claude or Codex.
+[moment it was noted](https://github.com/ostrenkiy/bycatch/blob/main/docs/shared-inbox.md#before-you-start-who-can-read-what).
+As with everything an agent reads, the items it works with are part of its conversation with Claude or Codex.
 
 ## Update
 
