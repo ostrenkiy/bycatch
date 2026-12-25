@@ -206,7 +206,7 @@ needed there.
 
 **Connection.**
 
-- `busy_timeout` 10 s, `foreign_keys` on, `synchronous` NORMAL, one connection per process,
+- `busy_timeout` 10 s, `foreign_keys` on, `synchronous` NORMAL (FULL for the buffer, below), one connection per process,
   write transactions begin IMMEDIATE (`_txlock=immediate`). The connection string is a
   `file:` URI, so a data directory with spaces or unusual characters works.
 - `Open` first reads the schema version and the table list in one read snapshot and refuses
@@ -216,6 +216,14 @@ needed there.
   not cover that pragma), and fail if the mode still is not `wal`.
 - Schema creation and migration run inside one immediate transaction keyed on
   `PRAGMA user_version`, so twenty processes opening a fresh store at once converge.
+- **The buffer outlasts a power failure.** In WAL mode NORMAL can lose the last answers when the power goes, so
+  `buffer.db` has `synchronous` FULL and, for macOS, `fullfsync`: `add` answers when the note is on the disk. A
+  note that waits for the server is synced before it gets its name.
+- **A buffer is copied before a step changes its format.** `VACUUM INTO` writes the copy while the transaction of the
+  migration holds the write lock, so the copy has exactly what the steps start from. It is opened again, has to pass
+  `integrity_check` and to have the same version and the same number of rows in each table, and is synced. It lies in
+  `<data dir>/<project>/copies/buffer-format-<version>-<UTC time>.db`; the newest three stay. No copy, no migration. A
+  person hears of it once: on stderr after a command, or at the start of a session. It is there on a server too.
 - No planner statistics, ever: no `PRAGMA optimize`, no `ANALYZE`, and `Open` drops
   `sqlite_stat1` to `sqlite_stat4` when a file has them, then reconnects. Statistics taken
   from a one-task store gave stale plans that made `add` take seconds. Every hot statement

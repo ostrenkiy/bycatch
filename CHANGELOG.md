@@ -10,8 +10,11 @@ its notes from here: the section has to be there before the version is tagged.
   becomes says the branch and the files in one line. What looks like a password or a key is left out. With a server of
   your own, the lines go there too. New projects have it. For others, add `origin = "lines"` under `[buffer]` in
   `.bycatch.rules.toml`, after Bycatch is updated on every computer; `origin = "facts"` leaves the lines out.
-- **This version changes how the inbox is stored.** Copy it before you update, and update a server of your own first:
-  the [guide](https://github.com/ostrenkiy/homebrew-tap/blob/main/GETTING-STARTED.md#update) says how. Older versions go on working with a newer server.
+- **This version changes how the inbox is stored, and copies it by itself before.** You no longer copy anything by hand.
+  Bycatch checks that the copy is whole and says where it is; the
+  [guide](https://github.com/ostrenkiy/homebrew-tap/blob/main/GETTING-STARTED.md#update) says how to go back. Update a server of your own first. Older versions go
+  on working with a newer server.
+- **A note that Bycatch confirmed is on the disk,** also when the power fails a moment later.
 - An inbox server that you update by hand no longer keeps its test copy running afterwards. If you did that with
   v0.4.0, moving the server to the new name could stop half way; the
   [guide](https://github.com/ostrenkiy/bycatch/blob/main/docs/shared-inbox.md#a-server-that-still-runs-tq) now ends that process first and says how to go back.
