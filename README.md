@@ -1,3 +1,5 @@
+![Bycatch: a net sways in dark water and catches what sinks into it](brand/header.webp)
+
 # Bycatch
 
 Your coding agent notices things it doesn't finish: a flaky test, a decision made along the way, an
@@ -28,6 +30,21 @@ $ bycatch sort B-2 --send --owner ana
 + B-2 sent to docs/decisions/2026-12-25-prices-are-stored-in-cents.md
 ```
 
+You can look into the net at any time, in colour:
+
+```
+$ bycatch sort
+◆ 2 in the net   ◈ 1 waits for you
+
+  ◈ B-4  May the export hold e-mail addresses?
+         question · 1d · The new export would show them
+  ◆ B-1  Retry the payment webhook
+         task · 1d · A failed payment is never tried again
+
+Answer       bycatch sort B-4 --answer TEXT
+Your agent is asked to sort the rest before it stops.
+```
+
 Whatever is still unsorted, the next session sees at its start:
 
 ```
@@ -38,7 +55,7 @@ Bycatch leftovers · 1 unsorted · 0 waiting for a person
 Once in a session, and again when it goes on for hours, the agent is also asked what it only told you, such
 as an idea in a reply or on a page. That then waits in Bycatch for your yes or no, with the agent's advice.
 
-You type none of this yourself. You see the results where you look anyway: in your tracker, in your
+You do not have to type any of this. You see the results where you look anyway: in your tracker, in your
 documents, or as a question in the chat.
 
 ## What it does not do
@@ -90,6 +107,9 @@ person can change them. What makes a home fit is in
    the PATH that Claude Code or Codex starts with. On Windows, where there is no `make`, run
    `go build -o bycatch.exe ./cmd/bycatch`; the hooks need Git Bash there. `gh`, signed in, is needed only if a
    kind is to go to GitHub Issues.
+   **Only Claude Code, and no installing?** `claude plugin install bycatch --marketplace ostrenkiy/homebrew-tap`
+   brings everything, the program included. Then run `/bycatch:setup` in each repository instead of step 2.
+   The program is there for Claude; for your own terminal and for Codex, install it as above.
 2. **Once per repository.** At its top run `bycatch init`, choose where things go, and commit. Then start
    Claude Code there and accept the prompt to trust the folder.
 3. **If you want no prompt for each sort**, add `"Bash(bycatch sort *)"` to `permissions.allow` in

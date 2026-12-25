@@ -54,13 +54,17 @@ func exists(path string) bool {
 }
 
 // MayUseBelow reports whether a hook may use the project of a repository that Below found.
-// With a local store the repository has to be attached already. Admit would attach the first
-// one that comes with a new name, which is right for a command somebody ran in it, and wrong
-// for a repository that merely lies there. A server keeps no such record, and a new machine in
-// a cloud has none: there --below is the whole consent, so a hook for every folder of a
-// person's own computer is not to have it.
+// The repository has to be let in already. Admit would attach the first one that comes with a
+// new name, which is right for a command somebody ran in it, and wrong for a repository that
+// merely lies there. A new machine in a cloud has no record: there the script that makes it
+// says by their addresses which repositories are the person's own (Trust). With a server the
+// error says what a person can do.
 func MayUseBelow(cfg *Config) (bool, error) {
 	if cfg.Server != "" {
+		err := cfg.Allowed()
+		return err == nil, err
+	}
+	if trusted(cfg.DataDir, cfg.Dir) {
 		return true, nil
 	}
 	root, err := RepoRoot(cfg.Root)

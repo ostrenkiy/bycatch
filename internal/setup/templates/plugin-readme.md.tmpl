@@ -1,0 +1,19 @@
+# {{.Title}}
+
+Your coding agent notices things it doesn't finish: a flaky test, a decision made along the way, an
+idea, a question for you. {{.Title}} catches them before the session ends, makes the agent sort them,
+and sends each one to where your project already keeps such things.
+
+This plugin brings everything Claude Code needs, the program included:
+
+- **three hooks:** a brief when a session starts, one question at the end of a turn to sort what was
+  noted, and a record of the session's end;
+- **the skill `{{.Skill}}`:** how the agent notes and sorts;
+- **`/{{.Name}}:setup`:** run it once in each repository. Until then the plugin does nothing there;
+- **the program** for macOS, Linux and Windows. Claude can run it. In a terminal of your own you have it
+  only if you install it as well.
+
+The notes are kept in a file on your computer. {{.Title}} has no account and no usage statistics, and it
+calls no model.
+
+{{.Title}} is under the Apache License 2.0, see LICENSE. THIRD_PARTY.md names what it is built with.

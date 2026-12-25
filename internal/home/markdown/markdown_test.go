@@ -34,6 +34,7 @@ func fact() home.Item {
 	return home.Item{
 		Kind: "fact", Title: "The token is cached at start-up", Why: "A rotated token needs a restart.",
 		Owner: "ana", Date: hometest.Day, To: "docs/auth.md",
+		Noticed: "Noticed 2026-12-21 on branch `fix/login` (1a2b3c4), in `a/form.go:4`",
 	}
 }
 
@@ -226,7 +227,7 @@ func TestAnEntryUnderAHeading(t *testing.T) {
 	// heading of its own level; every byte around it is as it was, the stray LF ending
 	// of the later lines included. A heading inside a code block is no heading.
 	want := "# Problems\r\n\r\n## Not verified\r\n\r\nOne machine only.\r\n\r\n### Windows\r\n\r\n- a gap\r\n" +
-		"- **2026-12-22 · The token is cached at start-up**\r\n  A rotated token needs a restart.\r\n  Owner: ana\r\n\r\n" +
+		"- **2026-12-22 · The token is cached at start-up**\r\n  A rotated token needs a restart.\r\n  Owner: ana\r\n  Noticed 2026-12-21 on branch `fix/login` (1a2b3c4), in `a/form.go:4`\r\n\r\n" +
 		"## Known limits\n\nThe check is lexical.\n\n```\n## Not verified\n```\n"
 	if got := get(t, root, "PROBLEMS.md"); got != want {
 		t.Errorf("the file:\n%q\nwant\n%q", got, want)
@@ -241,7 +242,7 @@ func TestAnEntryUnderAHeading(t *testing.T) {
 	if _, err := (&Home{Root: root}).Send(ctx, it); err != nil {
 		t.Fatal(err)
 	}
-	if got := get(t, root, "PROBLEMS.md"); !strings.HasSuffix(got, "```\n## Not verified\n```\n\r\n- **2026-12-22 · The token is cached at start-up**\r\n  A rotated token needs a restart.\r\n  Owner: ana\r\n") {
+	if got := get(t, root, "PROBLEMS.md"); !strings.HasSuffix(got, "```\n## Not verified\n```\n\r\n- **2026-12-22 · The token is cached at start-up**\r\n  A rotated token needs a restart.\r\n  Owner: ana\r\n  Noticed 2026-12-21 on branch `fix/login` (1a2b3c4), in `a/form.go:4`\r\n") {
 		t.Errorf("an entry under the last heading:\n%q", got)
 	}
 

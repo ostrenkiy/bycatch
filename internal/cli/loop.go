@@ -43,10 +43,9 @@ func (c *Context) Loop() (*loop.Loop, error) {
 // LoopAt is Loop for a configuration of the caller's own making: the harness hook, which
 // is told its directory and its session on stdin.
 //
-// The buffer is a local file of the project like the store, and the same rule lets a
-// repository use it (admit). On a server the token is what lets a command in, as it is for
-// the tracker. Nothing is opened yet: the buffer opens its file when a
-// call first needs it, and only a note creates it.
+// The same rule lets a repository use the inbox as the store, here and on a server
+// (project.Allowed). Where nobody has let it in, a note still finds a place to wait. Nothing is
+// opened yet: the buffer opens its file when a call first needs it, and only a note creates it.
 func (c *Context) LoopAt(cfg *project.Config) (*loop.Loop, error) {
 	if cfg == nil || cfg.Server == "" && cfg.DataDir == "" || !rules.Exists(cfg.Root) {
 		return nil, nil
@@ -56,6 +55,11 @@ func (c *Context) LoopAt(cfg *project.Config) (*loop.Loop, error) {
 		return nil, err
 	}
 	buf, err := c.loopBuffer(cfg)
+	if refused(err) && c.Cmd.Name == "add" {
+		if dir, dirErr := heldDir(cfg); dirErr == nil && dir != "" {
+			buf, err = inbox.Held(dir, err), nil
+		}
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -70,7 +74,7 @@ const inboxTimeout = 15 * time.Second
 // loopBuffer is the buffer that a configuration names: on a server, or in a file here.
 func (c *Context) loopBuffer(cfg *project.Config) (buffer.Buffer, error) {
 	if cfg.Server == "" {
-		if err := admit(cfg); err != nil {
+		if err := cfg.Allowed(); err != nil {
 			return nil, api.AsError(err)
 		}
 		return buffer.Open(loopBufferPath(cfg)), nil
@@ -110,6 +114,7 @@ func loopAsked(cfg *project.Config) loop.Asked {
 
 // closeBuffers releases every buffer the command opened.
 func (c *Context) closeBuffers() {
+	fmt.Fprint(c.Stderr, c.loopCopied())
 	for _, b := range c.buffers {
 		b.Close()
 	}
@@ -295,6 +300,20 @@ func loopIndent(block, prefix string) string {
 	}
 	lines := strings.Split(strings.TrimRight(block, "\n"), "\n")
 	return prefix + strings.Join(lines, "\n"+prefix) + "\n"
+}
+
+// loopCopied says, once, where the inbox lies as it was before this command changed how it is
+// stored. It goes to stderr when the command ends, but for a hook, of which only the text is read.
+func (c *Context) loopCopied() string {
+	text := ""
+	for _, b := range c.buffers {
+		if b, ok := b.(interface{ Copied() string }); ok {
+			if at := b.Copied(); at != "" {
+				text += "this version of " + brand.Title + " stores the inbox in a new way; a copy from before is in " + readPlain(at) + "\n"
+			}
+		}
+	}
+	return text
 }
 
 // loopUnsent says that notes of this machine are not in the list, or nothing. A server that

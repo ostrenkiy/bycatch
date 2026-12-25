@@ -181,7 +181,12 @@ func runSort(c *Context) error {
 			return err
 		}
 		if c.JSON {
-			return c.PrintJSON(state)
+			return c.PrintJSON(sortListing{state, sortGoesTo(l, state)})
+		}
+		if k := c.look(l.Who); k != nil {
+			k.list(l, state)
+			c.show(k)
+			return nil
 		}
 		c.Printf("%s", sortListText(l, state))
 		return nil
@@ -250,7 +255,7 @@ func runSort(c *Context) error {
 	if c.JSON {
 		return c.PrintJSON(res)
 	}
-	c.Printf("%s", sortResultText(res, c.Has("answer"), c.Has("kind") && len(ways) == 0, c.Bool("undo")))
+	c.printResult(l, res, sortResultText(res, c.Has("answer"), c.Has("kind") && len(ways) == 0, c.Bool("undo")))
 	return nil
 }
 
@@ -402,7 +407,7 @@ func sortHandoffText(it buffer.Item, h loop.Handoff) string {
 	}
 	b.WriteString(it.Ref + " goes to: " + flat(h.Place) + "\n")
 	b.WriteString("Put it there with your own tools, with all of this in the entry itself, the reason word for word:\n")
-	for _, f := range [][2]string{{"title", flat(it.Title)}, {"why", it.Why}, {"answer", it.Answer}, {"done when", it.DoneWhen}, {"owner", flat(it.Owner)}, {"part of", flat(h.PartOf)}} {
+	for _, f := range [][2]string{{"title", flat(it.Title)}, {"why", it.Why}, {"answer", it.Answer}, {"done when", it.DoneWhen}, {"owner", flat(it.Owner)}, {"part of", flat(h.PartOf)}, {"noticed", strings.TrimPrefix(flat(h.Noticed), "Noticed ")}} {
 		if f[1] != "" {
 			b.WriteString("  " + field(width, f[0], f[1]) + "\n")
 		}
@@ -470,6 +475,7 @@ func sortItemText(l *loop.Loop, it buffer.Item) string {
 		if !it.KeptUntil.IsZero() {
 			line("text kept", "until "+it.KeptUntil.Format(time.DateOnly)+" at the latest")
 		}
+		line("noticed", sortNoticed(it))
 		return b.String()
 	}
 	state := "unsorted"
@@ -490,6 +496,7 @@ func sortItemText(l *loop.Loop, it buffer.Item) string {
 	line("owner", flat(it.Owner))
 	line("to", flat(it.To))
 	line("part of", flat(it.PartOf))
+	line("noticed", sortNoticed(it))
 	if it.Approved != "" {
 		yes := "by " + readPlain(it.Approved)
 		if it.AnswerBy != "" && it.Answer == "" {
@@ -507,7 +514,22 @@ func sortItemText(l *loop.Loop, it buffer.Item) string {
 	if it.Failure != "" {
 		line("send failed", readPlain(it.Failure)+" ("+ago(l.Now, it.FailedAt)+")")
 	}
+	line("around it", it.Origin.Lines)
 	return b.String()
+}
+
+// sortNoticed is where an item was noticed: the work and the files, and the day and the session
+// where those are not the ones of the note.
+func sortNoticed(it buffer.Item) string {
+	o := it.Origin
+	where := loop.Where(o, flat)
+	if o.Session != "" {
+		where = facts(where, "session "+shortSession(o.Session))
+	}
+	if !o.At.IsZero() {
+		where = strings.TrimSpace(o.At.UTC().Format(time.DateOnly) + " " + where)
+	}
+	return where
 }
 
 // sortWhyChars is how much of an item's reason a list shows under its line.
@@ -588,7 +610,7 @@ func sortListText(l *loop.Loop, s loop.State) string {
 		b.WriteString("\n")
 	}
 	if len(s.ByAgent) > 0 {
-		b.WriteString("  before you make it: " + brand.Cmd("sort", "ID", "--send", "--owner", "NAME") + ", for work with --done-when TEXT, prints all that it has to contain\n")
+		b.WriteString("  before you make it: " + brand.Cmd("sort", "ID", "--send", "--owner", "NAME") + ", for work with --done-when TEXT, prints all that it has to contain. An item that you skip this for needs the same two with --placed\n")
 	}
 	ways := []string{brand.Cmd("sort", "ID", "--done") + " records it as done", "--drop drops it", "--send --owner NAME sends it home"}
 	if l.Rules.Details == rules.DetailsQuiet {
@@ -596,4 +618,24 @@ func sortListText(l *loop.Loop, s loop.State) string {
 	}
 	b.WriteString(facts(append(ways, "--placed PATH --owner NAME records where you put it")...) + "\n")
 	return b.String()
+}
+
+// sortListing is the buffer with the home of each kind it has items of, in the words of the
+// text output. Whoever shows an item with a button to send it, as the panel of the Claude Code
+// plugin does, can say where it would go before anybody presses.
+type sortListing struct {
+	loop.State
+	GoesTo map[string]string `json:"goes_to,omitempty"`
+}
+
+func sortGoesTo(l *loop.Loop, s loop.State) map[string]string {
+	out := map[string]string{}
+	for _, list := range [][]loop.Entry{s.Unsorted, s.Waiting, s.Proposed} {
+		for _, it := range list {
+			if k, ok := l.Rules.Kind(it.Kind); ok {
+				out[it.Kind] = loopGoes(k)
+			}
+		}
+	}
+	return out
 }

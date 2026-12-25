@@ -257,30 +257,36 @@ func TestAttachACloneThatCarriesTheNameOfABacklog(t *testing.T) {
 	}
 }
 
-// The same second directory with a server: no check. Whoever holds the token is let in,
-// and the server's data directory has no record of repositories.
-func TestAttachIsNotAskedOfAServer(t *testing.T) {
+// The same second directory with a server (issue 143): its token is in the environment of every
+// session, so the name alone gets nothing until a person has let the repository in.
+func TestAttachIsAskedWithAServerToo(t *testing.T) {
 	w := bintest.NewWorld(t, bintest.Served)
 	owner := attachOwner(t, w)
 	clone := w.Stranger("mallory", api.KindAgent, attachSession)
 
 	start := attachHook(t, clone, "session-start", clone.Dir).OK()
-	if !strings.Contains(start.Stdout, attachSecret) || strings.Contains(start.Stdout, "unavailable") || start.Stderr != "" {
-		t.Errorf("session-start through the server:\n--- stdout\n%s--- stderr\n%s", start.Stdout, start.Stderr)
+	attachShowsNothing(t, "session-start", start, owner)
+	if !strings.Contains(start.Stdout, brand.Cmd("setup", "--here")) || strings.Count(start.Stdout, "\n") != 1 {
+		t.Errorf("session-start says in one line how to let the repository in: %q", start.Stdout)
 	}
+	attachShowsNothing(t, "ready", clone.Run("ready").Exit(api.ExitRefused), owner)
+	clone.Env(project.EnvProject, w.Project)
+	attachShowsNothing(t, "ready with the name in the environment", clone.Run("ready").Exit(api.ExitRefused), owner)
+	clone.Env(project.EnvProject, "")
+	clone.Run("add", "Filed through the server", "--done-when", "nobody sees it").Exit(api.ExitRefused)
 	var ready api.ReadyResult
+	owner.JSON(&ready, "ready").OK()
+	if ready.Total != 2 {
+		t.Errorf("the owner sees %d tasks, want 2", ready.Total)
+	}
+
+	clone.Run("setup", "--here").OK()
 	clone.JSON(&ready, "ready").OK()
 	if ready.Total != 2 {
-		t.Errorf("ready through the server lists %d tasks, want 2", ready.Total)
+		t.Errorf("ready after the yes lists %d tasks, want 2", ready.Total)
 	}
-	clone.Run("add", "Filed through the server", "--done-when", "the owner sees it").OK()
-	owner.JSON(&ready, "ready").OK()
-	if ready.Total != 3 {
-		t.Errorf("the owner sees %d tasks, want 3", ready.Total)
-	}
-	if end := attachHook(t, clone, "session-end", clone.Dir).OK(); end.Stdout != "" || end.Stderr != "" {
-		t.Errorf("session-end through the server: stdout %q, stderr %q", end.Stdout, end.Stderr)
-	}
+	clone.Run("setup", "--here", "--remove").OK()
+	clone.Run("ready").Exit(api.ExitRefused)
 	if _, err := os.Stat(w.AttachedPath()); !os.IsNotExist(err) {
 		t.Errorf("the server's data directory has a record of attached repositories (stat: %v)", err)
 	}

@@ -95,7 +95,8 @@ func (s *shared) write(name string, data []byte) error {
 		return err
 	}
 	_, err = tmp.Write(data)
-	err = errors.Join(err, tmp.Close())
+	// A note that waits here was confirmed, so it has to outlast a power failure.
+	err = errors.Join(err, tmp.Sync(), tmp.Close())
 	if err == nil {
 		err = os.Rename(tmp.Name(), path)
 	}
@@ -229,10 +230,9 @@ func (s *shared) Add(ctx context.Context, n buffer.Note) (buffer.Item, error) {
 		}
 		return buffer.Item{}, err
 	}
-	data, jsonErr := json.Marshal(n)
-	kept := errors.Join(marked, jsonErr)
+	kept := marked
 	if kept == nil {
-		kept = s.write(fmt.Sprintf("waiting/%019d-%s.json", time.Now().UnixNano(), short(n.Key)), data)
+		kept = s.keep(n)
 	}
 	if kept != nil {
 		e := *api.AsError(err)
@@ -253,6 +253,10 @@ func reason(err error) error {
 
 func (s *shared) List(ctx context.Context) ([]buffer.Item, error) {
 	return run(s, ctx, func() ([]buffer.Item, error) { return s.Buffer.List(ctx) })
+}
+
+func (s *shared) Find(ctx context.Context, f buffer.Filter) ([]buffer.Item, error) {
+	return run(s, ctx, func() ([]buffer.Item, error) { return s.Buffer.Find(ctx, f) })
 }
 
 func (s *shared) Get(ctx context.Context, id int64) (buffer.Item, error) {

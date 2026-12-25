@@ -13,11 +13,19 @@ The steps of the task in hand stay in the session's own to-do tool
 {{- end}}
 
 {{define "plugin-description" -}}
-Keeps what agent sessions leave behind from piling up: the brief at session start, one question at the end of a turn to sort what the session noted, and the skill for the {{.Name}} command
+Keeps what agent sessions leave behind from piling up: the brief at session start, one question at the end of a turn to sort what the session noted, and the skill for the {{.Name}} command. Needs {{.Name}} installed on the computer
 {{- end}}
 
 {{define "hooks-description" -}}
 Prints the brief when a session starts, asks the session once at the end of a turn to sort the leftovers it noted, and records the session's end. Each hook starts the {{.Name}} command directly, so it has to be on PATH.
+{{- end}}
+
+{{define "full-hooks-description" -}}
+Prints the brief when a session starts, asks the session once at the end of a turn to sort the leftovers it noted, and records the session's end. Each hook starts the {{.Name}} that comes with the plugin.
+{{- end}}
+
+{{define "full-plugin-description" -}}
+Catches what your coding agent notices and does not finish, has it sorted, and sends each item to where your project keeps such things. Brings the program for macOS, Linux and Windows.
 {{- end}}
 
 {{define "marketplace-description" -}}

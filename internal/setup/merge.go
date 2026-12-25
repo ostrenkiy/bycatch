@@ -127,10 +127,11 @@ func loopHooks(h Harness) []hookEntry {
 
 // pluginHooks are the hooks of the Claude Code plugin: the three events of the loop,
 // each started as the program itself with its arguments, so that no shell is needed and
-// nothing depends on which shell a machine has.
-func pluginHooks() []hookEntry {
+// nothing depends on which shell a machine has. program is the command name, or the path
+// of the program that the plugin brings.
+func pluginHooks(program string) []hookEntry {
 	direct := func(event, sub string, timeout int) hookEntry {
-		return hookEntry{event: event, command: brand.Name, args: []string{"hook", sub, "--harness", Claude.hookName()}, timeout: timeout}
+		return hookEntry{event: event, command: program, args: []string{"hook", sub, "--harness", Claude.hookName()}, timeout: timeout}
 	}
 	return []hookEntry{
 		direct(eventStart, hookStart, startTimeout),
@@ -351,7 +352,7 @@ func wholeCommand(rule string) bool {
 // personCommands are the commands besides `sort` that init leaves out of the allow rules
 // because of what they do (everydayCommands says what that is). `sort` has a remark of its
 // own (allowsSort).
-var personCommands = []string{"init", "serve", "digest", "export", "hook"}
+var personCommands = []string{"init", "setup", "serve", "digest", "export", "hook"}
 
 // coversPersonCommand reports whether an allow rule lets one of the personCommands run
 // without spelling it out: `Bash(bycatch se*)`, or `Bash(bycatch * --json)`. Like allowsSort it

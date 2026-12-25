@@ -73,6 +73,10 @@ type App struct {
 	Has         func(program string) bool
 	Interactive func() bool
 
+	// Screen is the width of the terminal that stdout is, or 0 where it is none; nil means
+	// find out.
+	Screen func() int
+
 	// Zone is the time zone a calendar day is taken in, for the date on an item that
 	// is sent home; nil means the machine's own.
 	Zone *time.Location
@@ -161,31 +165,17 @@ func (a *App) newClient(cfg *project.Config) (client.Client, error) {
 	if err != nil {
 		return nil, err
 	}
-	// A local store is used only from a repository the backlog is attached to, or by
-	// the command that creates it. A client is opened right before its first operation,
-	// so this is the last thing that happens before the store is opened, for every
-	// command and for the hooks. A project that the environment named is held to it
-	// inside a git repository and not outside one. A server is not asked: its token is
-	// the gate.
-	if cfg.Server == "" {
-		if err := admit(cfg); err != nil {
-			cl.Close()
-			return nil, err
-		}
+	// A project is used only from a repository that belongs to it, or by the command that
+	// creates a local one. A client is opened right before its first operation, so this is
+	// the last thing that happens before the store is opened, for every command and for the
+	// hooks. A project that the environment named is held to it inside a git repository and
+	// not outside one. The token of a server does not answer this: it is in the environment
+	// of every session, whichever repository that is in.
+	if err := cfg.Allowed(); err != nil {
+		cl.Close()
+		return nil, err
 	}
 	return cl, nil
-}
-
-// admit asks whether the repository a command runs in may use the project's local
-// files: the store, and the buffer beside it (project.Admit, project.AdmitNamed).
-func admit(cfg *project.Config) error {
-	switch {
-	case cfg.FromEnv && cfg.Dir != "":
-		return project.AdmitNamed(cfg.DataDir, cfg.Project, cfg.Dir)
-	case !cfg.FromEnv && cfg.File != "":
-		return project.Admit(cfg.DataDir, cfg.Project, cfg.File, cfg.Dir)
-	}
-	return nil
 }
 
 // Run executes the command line and returns the exit code.

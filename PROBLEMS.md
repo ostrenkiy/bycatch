@@ -85,10 +85,11 @@ reference describes. The three to be run by hand were run in this repository on
 
 Not verified:
 
-- The plugin's hooks in a Claude Code session; those that ran are `init`'s. The plugin's name
-  the program as a bare `bycatch` with an `args` list; the hooks reference (read on 2026-12-22)
+- The light plugin's hooks in a Claude Code session on Windows. They name the program as a
+  bare `bycatch` with an `args` list; the hooks reference (read on 2026-12-22)
   says such a hook is started directly with no shell and, on Windows, needs a real `.exe`,
-  and does not say whether a bare name is looked up on PATH there.
+  and does not say whether a bare name is looked up on PATH there. The plugin of a release
+  names the path of its own program instead.
 - Whether sessions that are asked by the Stop hook sort, as a rule. Two were asked. One sorted
   what it could do by itself and left two items until the owner answered; the other left its
   one item, as its instructions had it. With no answer both would have left something in the

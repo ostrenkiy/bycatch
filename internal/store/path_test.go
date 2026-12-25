@@ -268,8 +268,8 @@ func TestURIPath(t *testing.T) {
 // one a file can be opened at.
 func TestDSNHasNoAuthority(t *testing.T) {
 	abs := filepath.Join(t.TempDir(), "with space", "bycatch.db")
-	for _, readOnly := range []bool{false, true} {
-		u, err := url.Parse(dsn(abs, readOnly))
+	for readOnly, address := range map[bool]string{false: dsn(abs, File{Durable: true}), true: readOnlyDSN(abs)} {
+		u, err := url.Parse(address)
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -144,8 +144,9 @@
 //     \u202e, \xff), the zero-width joiner of an emoji sequence included. So does a
 //     variation selector that does not stand directly behind a character it can
 //     select a form of: an emoji and a keycap keep theirs, and a run of them, which
-//     is how a text is hidden behind a visible one, is spelt out. A command has no
-//     other way to the process's streams, and a test fails if a file of this package
+//     is how a text is hidden behind a visible one, is spelt out. The colours of
+//     look.go are the one thing that goes past it, and look.put cleans each text in them.
+//     A command has no other way to the process's streams, and a test fails if a file of this package
 //     names os.Stdout, calls fmt.Print or uses the standard logger, under whatever
 //     name it imports the package.
 //   - c.PrintJSON escapes the same characters as \uXXXX inside the strings of the
