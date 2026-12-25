@@ -9,6 +9,8 @@ has to be there before the version is tagged.
   tq asks the agent what it told you and did not note. Such ideas then wait for your yes or no, with the agent's
   advice, "keep" or "leave out". New projects have it. For others, add `ask_told = true` under `[buffer]` in
   `.tq.rules.toml`, after tq is updated on every computer: an older one refuses a file with this line.
+- A server that updates itself no longer writes into the inbox with the rights of root when it takes a version back.
+  It gets this with the update; nothing is to be done. On a server, a project can no longer be called `update-asked`.
 - "What now?" gets better answers: your agent looks at a task before it suggests it, adds what waits for you in
   other conversations, and says how many tasks are put off.
 

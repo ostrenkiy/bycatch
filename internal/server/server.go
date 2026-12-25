@@ -263,6 +263,13 @@ func (h *handler) operation(w http.ResponseWriter, r *http.Request) {
 			Hint("use 1 to 64 of a-z, 0-9, dot, dash and underscore, starting with a letter or digit"))
 		return
 	}
+	// The file that asks for an update lies beside the folders of the projects. Reserved on every
+	// server, so that switching updates on never finds a project in its place.
+	if name == UpdateAskedFile {
+		writeError(w, http.StatusBadRequest, api.Errorf(api.CodeUsage, "the server uses the name %s itself", name).
+			Hint("give the project another name"))
+		return
+	}
 	// Before anything that depends on the project or the operation, and in the same words
 	// for a project that is not there.
 	if !key.opens(name) {
