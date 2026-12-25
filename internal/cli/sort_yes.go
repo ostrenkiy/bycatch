@@ -134,12 +134,13 @@ func sortTally(c *Context, l *loop.Loop, res loop.Result) {
 // sayYes is the pair of commands that pass a person's word on. refs are the items, or a
 // stand-in for them.
 func sayYes(refs ...string) string {
-	return brand.Cmd(append(append([]string{"sort"}, refs...), "--yes", "--by", "NAME")...) + ", or --no"
+	return brand.Cmd(append(append([]string{"sort"}, refs...), "--yes", "--by", "NAME")...) + ", or the same with --no"
 }
 
 // sortProposedText is the answer to a send that waits for a person's yes.
 func sortProposedText(it buffer.Item) string {
 	return "+ " + it.Ref + " is prepared and waits for a person's yes; nothing was sent\n" +
-		"  put it to them in your reply, by number and title, with where it goes\n" +
+		"  put it to them once, at the end of your reply, with all others in one list under a line **" + waitMark + " N wait for you**:\n" +
+		"  numbered, by title, why it matters and what a \"yes\" does; no owner, no kind\n" +
 		"  pass their word on: " + sayYes(it.Ref) + ". Several ids can stand in one command\n"
 }

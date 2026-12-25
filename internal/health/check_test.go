@@ -94,9 +94,39 @@ func TestNoCriteria(t *testing.T) {
 	}
 }
 
+// Issue 192. A clear title needs no text beside it, whatever the language, and many words can say
+// nothing. The examples are made up after open issues of many projects, on which the rule was
+// measured: docs/decisions/2026-12-25-a-clear-title-is-not-vague.md.
+func TestTelling(t *testing.T) {
+	for _, tt := range []struct {
+		title, body string
+		vague       bool
+	}{
+		{"Order mails end up in spam at GMX", "No SPF record is set.", false},
+		{"Save the orders of a month as CSV", "", false},
+		{"Ajouter l'export CSV", "", false},
+		{"Регистрация без письма с кодом", "", false},
+		{"Suche nach Straße findet nichts", "", false},
+		{"パスワードを忘れた時の対応を追加", "", false},
+		{"登录页面在手机上无法滚动", "", false},
+		{"검색 결과를 날짜순으로 정렬", "", false},
+		{"Fix the thing with the footer", "", true},
+		{"Fix the thing with the footer", "Please fix the thing with the footer.", true},
+		{"Some other stuff", "to do here", true},
+		{"Update README", "", true},
+		{"修复", "", true},
+		{"TODO", "- [ ] ...", true},
+		{"Check mail", "Codes for a discount can be used after they expired.", false},
+	} {
+		if got := telling(tt.title, tt.body) < VagueWords; got != tt.vague {
+			t.Errorf("%q, %q: vague is %v, with %d telling words", tt.title, tt.body, got, telling(tt.title, tt.body))
+		}
+	}
+}
+
 func TestVague(t *testing.T) {
 	titleOnly := Item{ID: "task-1", Title: "Fix login", Status: Open, Created: ago(1)}
-	short := Item{ID: "task-2", Title: "Fix the importer", Status: Active, Created: ago(1), Body: "It is broken again."}
+	short := Item{ID: "task-2", Title: "Fix the importer thing", Status: Active, Created: ago(1), Body: "It is broken."}
 	byCriteria := Item{ID: "task-3", Title: "Importer skips rows", Status: Open, Created: ago(1),
 		Criteria: []string{"a file with a blank line in the middle imports every row after it"}}
 	markup := Item{ID: "task-4", Title: "Clean up", Status: Open, Created: ago(1), Body: "## --- ***\n\n- [ ]"}
@@ -107,7 +137,7 @@ func TestVague(t *testing.T) {
 		t.Fatalf("vague: got %v, want %v", got, want)
 	}
 	for _, f := range rep.Findings {
-		if f.Kind == KindVague && f.IDs[0] == "task-1" && f.Reason != "a title and nothing else" {
+		if f.Kind == KindVague && f.IDs[0] == "task-1" && f.Reason != "a short title and nothing else" {
 			t.Fatalf("reason of a bare title: %q", f.Reason)
 		}
 	}

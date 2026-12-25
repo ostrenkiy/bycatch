@@ -55,11 +55,6 @@ func belowWhere(cfg *project.Config) string {
 	return fmt.Sprintf("Below this directory, in %s (%s commands run there):\n", belowName(cfg), brand.Name)
 }
 
-// belowWhereStop is belowWhere for the question at the end of a turn.
-func belowWhereStop(cfg *project.Config) string {
-	return fmt.Sprintf("In %s, below this directory (%s commands run there):\n", belowName(cfg), brand.Name)
-}
-
 // belowLeft is what a hook has on one of several repositories, for --json.
 type belowLeft struct {
 	Dir   string          `json:"dir"`
@@ -80,10 +75,10 @@ func hookSeveral(ctx context.Context, c *Context, below []*project.Config, event
 		var err error
 		if event == hookStop {
 			var res hookStopResult
-			if res, err = hookAsk(ctx, c, cfg, harness, in, false); err == nil {
+			if res, err = hookAsk(ctx, c, cfg, harness, in, belowName(cfg)); err == nil {
 				one.Stop = &res
 				if res.Asked {
-					reasons = append(reasons, belowWhereStop(cfg)+res.Reason)
+					reasons = append(reasons, res.Reason)
 				}
 			}
 		} else {
@@ -114,7 +109,7 @@ func hookSeveral(ctx context.Context, c *Context, below []*project.Config, event
 			Below []belowLeft `json:"below"`
 		}{all})
 	case event == hookStop && len(reasons) > 0:
-		if err := hookBlock(c, strings.Join(reasons, "\n\n")); err != nil {
+		if err := hookGoOn(c, harness, strings.Join(reasons, "\n")); err != nil {
 			return err
 		}
 	case event == hookStart && len(rows) > 0:

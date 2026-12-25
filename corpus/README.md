@@ -34,6 +34,9 @@ go run ./corpus/run -list corpus/local/repos.tsv -out corpus/local/run-1
   across the repositories that are large enough to count (by default at least 20 items
   and 10 open ones).
 
+The report was measured with the rules `health-3`. Since `health-4` "vague" is judged by the title too, so a new run
+gives other numbers for it and for the score: name the version beside every number.
+
 ## The duplicate benchmark
 
 - **Sides.** The split is by repository: the repositories used to build and tune the
