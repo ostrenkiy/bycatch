@@ -1772,6 +1772,11 @@ short and its numbers are right.
 - `--ask FILE` counts first and then prints the message: how many before and after, the changes with their size,
   reason and loss, how to take one back, how to answer. Exit 7 and no message while something is missing.
   `--show 3` lists the items behind a change, `--show all` everything.
+- The message names the items that are over, cut to 30 characters, up to 20 of them. What moves or is joined
+  with another item is counted, and `--show` lists it. A change with
+  `"proof":"code"`, whose items the code shows to be done, has their number alone. An agent does not see its own
+  doubtful cases: in four tries of six it closed one without a word, although the guide asked for them.
+- A list whose `note` asks about an item that goes is held back: a "yes to all" would answer the question.
 - `--count FILE --yes 1,2,4` turns the answer into the items that may change now; the others count as staying.
   With `--applied` it finds what was changed without a yes too. A list with changes is not taken without `--yes`.
 - **Taking back.** An item that is put right says in `was` what stood there. After the change Bycatch keeps the
@@ -1840,6 +1845,13 @@ of the reply; then the person's words are carried out, and one line says what be
 A session that noted something for the person is not asked what it only told: it has looked back. Nor is it asked
 about notes that its reply names, which the hook knows by the ◈ above the list, the id, or the words of the title.
 The same holds for a reply that the hook's own question brought.
+
+A turn that put a clean-up to the person ends without any question: the person answers that message, so it has
+to be the last one. `groom --ask`, its `--show`, and `sort ID` of a prepared clean-up leave a mark for it in `shown.log`
+beside the store, which the end of the turn takes away. It counts as the look back at what was only told. What the
+session noted besides is asked about a turn later. The item of a prepared clean-up is never asked about.
+The mark says how many list lines the message has. After `--ask`, a last message with fewer of them, and none that
+went out through a tool, does not have the proposal in it: the agent is asked for it once.
 
 Once in 20 hours, on each computer, the brief of a session that starts, not of one that is resumed, also makes a session offer the person to go through what waits.
 Not where `CLAUDE_CODE_REMOTE` is set: every cloud session is a new machine, on which nothing remembers the
