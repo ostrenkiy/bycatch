@@ -128,6 +128,69 @@ var operations = map[string]func(args json.RawMessage) (operation, error){
 		ends, err := b.Ends(ctx)
 		return Reply{Ends: ends}, err
 	}, nil),
+	opPut: on(func(ctx context.Context, b buffer.Buffer, a *putArgs) (Reply, error) {
+		for i := range a.Items {
+			a.Items[i] = brought(a.Items[i], keyName(ctx))
+		}
+		items, added, err := b.Put(ctx, a.Items)
+		if errors.Is(err, buffer.ErrWhole) {
+			return Reply{}, api.Errorf(api.CodeUsage, "%v", err)
+		}
+		return Reply{Items: items, Added: added}, err
+	}, func(a *putArgs) error {
+		for _, w := range a.Items {
+			if err := whole(w); err != nil {
+				e := *api.AsError(err)
+				e.Message = "a note that is moved (" + strings.Join(strings.Fields(cut(w.Item.Ref, 20)), " ") + "): " + e.Message
+				return &e
+			}
+		}
+		return nil
+	}),
+}
+
+// brought says by whose key an item came here. The names it had elsewhere are what the sender
+// says, and they stay, marked as such: nobody can write an answer in the name of another key.
+func brought(w buffer.Whole, key string) buffer.Whole {
+	if key == "" {
+		return w
+	}
+	via := func(name string) string {
+		if name == "" || name == key {
+			return key
+		}
+		return cut(name, maxName-len(key)-len(" via ")) + " via " + key
+	}
+	it := &w.Item
+	it.By = via(it.By)
+	if it.AnswerBy != "" || it.Answer != "" || it.Approved != "" || w.Copy != nil && w.Copy.Item.Answer != "" {
+		it.AnswerBy = via(it.AnswerBy)
+	}
+	return w
+}
+
+func cut(s string, limit int) string {
+	if r := []rune(s); len(r) > limit {
+		return string(r[:max(limit, 0)])
+	}
+	return s
+}
+
+// whole checks an item that comes from another inbox.
+func whole(w buffer.Whole) error {
+	check := func(it buffer.Item) error {
+		return first(line("title", it.Title, loop.MaxTitle), text("why", it.Why), line("kind", it.Kind, maxKind), line("owner", it.Owner, maxName),
+			text("done_when", it.DoneWhen), line("to", it.To, maxPlace), line("part_of", it.PartOf, maxPlace), line("approved", it.Approved, maxName),
+			text("answer", it.Answer), line("actor", it.Actor, maxName), line("session", it.Session, maxName), moment("noted_at", it.NotedAt),
+			ifSet("asked_at", it.AskedAt), text("failure", it.Failure), ifSet("failed_at", it.FailedAt), line("pointer", it.Pointer, maxPlace),
+			ifSet("sorted_at", it.SortedAt), line("by", it.By, maxName), line("answer_by", it.AnswerBy, maxName), ifSet("answered_at", it.AnsweredAt),
+			origin(it.Origin), line("key", it.Key, maxName), line("former", it.Former, maxName), line("id", it.Ref, maxName),
+			within("sealed", it.Sealed, maxSealed))
+	}
+	if err := check(w.Item); err != nil || w.Copy == nil {
+		return err
+	}
+	return first(check(w.Copy.Item), ifSet("until", w.Copy.Until), ifSet("missed", w.Copy.Missed), text("back", w.Copy.Back))
 }
 
 func one(it buffer.Item, err error) (Reply, error) { return Reply{Item: &it}, err }
@@ -257,7 +320,7 @@ func (h *Hub) Dispatch(ctx context.Context, name, op string, _ api.Meta, args js
 	if err != nil {
 		return nil, err
 	}
-	b, done, err := h.buffer(name, op == opAdd)
+	b, done, err := h.buffer(name, Adds(op))
 	if err != nil {
 		return nil, err
 	}

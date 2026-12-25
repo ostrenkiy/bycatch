@@ -48,6 +48,7 @@ const maxReplyBody = 64 << 20
 type HTTP struct {
 	server  string
 	token   string
+	people  string // Config.People
 	project string
 	meta    api.Meta
 	hc      *http.Client
@@ -55,6 +56,18 @@ type HTTP struct {
 
 // NewHTTP returns a client for one project on the server at the given base URL.
 func NewHTTP(server, token, project string, meta api.Meta) *HTTP {
+	return &HTTP{
+		// Trimmed the way the address is checked, so that the text that is checked
+		// and the text that is called are one and the same.
+		server:  strings.TrimRight(strings.TrimSpace(server), "/"),
+		token:   token,
+		project: project,
+		meta:    meta,
+		hc:      newHTTPClient(DefaultTimeout),
+	}
+}
+
+func newHTTPClient(timeout time.Duration) *http.Client {
 	// A transport of its own, so that Close can drop this client's connections without
 	// touching anyone else's. Proxy settings come from the environment as usual, except
 	// for requests to this machine.
@@ -68,20 +81,12 @@ func NewHTTP(server, token, project string, meta api.Meta) *HTTP {
 		dial = (&net.Dialer{Timeout: 30 * time.Second, KeepAlive: 30 * time.Second}).DialContext
 	}
 	transport.DialContext = localhostIsLoopback(dial)
-	return &HTTP{
-		// Trimmed the way the address is checked, so that the text that is checked
-		// and the text that is called are one and the same.
-		server:  strings.TrimRight(strings.TrimSpace(server), "/"),
-		token:   token,
-		project: project,
-		meta:    meta,
-		hc: &http.Client{
-			Transport: transport,
-			Timeout:   DefaultTimeout,
-			// A redirected POST arrives as a GET, or at a host that should not see the
-			// token. Report the new address instead of following it.
-			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
-		},
+	return &http.Client{
+		Transport: transport,
+		Timeout:   timeout,
+		// A redirected POST arrives as a GET, or at a host that should not see the
+		// token. Report the new address instead of following it.
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}
 }
 
@@ -258,10 +263,28 @@ func (h *HTTP) fromServer(e *api.Error, status int) error {
 }
 
 func (h *HTTP) tokenHint() string {
+	if h.people != "" {
+		return "this computer is not connected any more: a person connects it again with `" + project.LoginCommand(h.people) + "`"
+	}
 	if h.token == "" {
 		return "set " + project.EnvToken + " to a token the server at " + h.server + " accepts"
 	}
 	return "the server at " + h.server + " does not accept the token in " + project.EnvToken + ": set it to one that server was started with"
+}
+
+// check says what to look at when the address may be wrong.
+func (h *HTTP) check() string {
+	if h.people != "" {
+		return "this computer was connected there with `" + project.LoginCommand(h.people) + "`"
+	}
+	return "check " + project.EnvServer
+}
+
+func (h *HTTP) running() string {
+	if h.people != "" {
+		return "check that this computer is online, and try again in a moment"
+	}
+	return "check that a server is running at " + h.server + " (" + brand.Cmd("serve") + " starts one)"
 }
 
 // fromStatus explains a reply that carries no error envelope: something between this
@@ -274,6 +297,9 @@ func (h *HTTP) fromStatus(resp *http.Response) error {
 		// Nothing was sent to the new address, the token least of all: whether to trust
 		// it is the user's decision, made by changing the variable.
 		e := api.Errorf(api.CodeUsage, "the server address %s redirects (%s); the redirect was not followed", h.server, status)
+		if h.people != "" {
+			return e.Hint("%s", h.check())
+		}
 		if loc := resp.Header.Get("Location"); loc != "" {
 			e.Hint("it points to %s: if that is the server you mean, set %s to its base address", loc, project.EnvServer)
 		}
@@ -287,7 +313,7 @@ func (h *HTTP) fromStatus(resp *http.Response) error {
 		// it has rules of its own.
 		return api.Errorf(api.CodeUnauthorized, "the request to %s was refused (%s), in a reply that is not a %s server's", h.server, status, brand.Title).
 			Hint("look at what stands in front of the server at %s, a proxy, a gateway or a firewall: it turned the request away", h.server).
-			Hint("check %s; a server answers %s/healthz with ok", project.EnvServer, h.server)
+			Hint("%s; a server answers %s/healthz with ok", h.check(), h.server)
 	case code == http.StatusBadGateway || code == http.StatusServiceUnavailable || code == http.StatusGatewayTimeout:
 		return api.Errorf(api.CodeUnavailable, "the server at %s is not available (%s)", h.server, status).
 			Hint("try again in a moment").
@@ -299,7 +325,7 @@ func (h *HTTP) fromStatus(resp *http.Response) error {
 
 func (h *HTTP) notOurs(what string) error {
 	return api.Errorf(api.CodeInternal, "%s does not look like a %s server: %s", h.server, brand.Title, what).
-		Hint("check %s; a server answers %s/healthz with ok", project.EnvServer, h.server)
+		Hint("%s; a server answers %s/healthz with ok", h.check(), h.server)
 }
 
 // unreachable turns a transport failure into the retryable class, naming the address so
@@ -324,8 +350,8 @@ func (h *HTTP) unreachable(ctx context.Context, err error) error {
 		}
 	}
 	return api.Errorf(api.CodeUnavailable, "cannot reach the server at %s: %s", h.server, why).
-		Hint("check that a server is running at %s (%s starts one)", h.server, brand.Cmd("serve")).
-		Hint("the address is what %s is set to: check it", project.EnvServer)
+		Hint("%s", h.running()).
+		Hint("%s", h.check())
 }
 
 // isTransport reports whether a failure while reading a reply came from the connection

@@ -54,7 +54,7 @@
 <main class="one">
 <h1>Connect {{.Name}}?</h1>
 <p>This computer can then read and change all notes in your inbox.</p>
-<p><strong>Say yes only if you just typed <code>{{cmd "login"}}</code> on it yourself.</strong></p>
+<p><strong>Say yes only if you, or an agent you asked, just ran <code>{{cmd "login"}}</code> on it.</strong></p>
 <form method="post" action="/connect" class="row">
 <input type="hidden" name="port" value="{{.Port}}">
 <input type="hidden" name="state" value="{{.State}}">
@@ -100,8 +100,8 @@
 <div class="two">
 <section>
 <h2>{{if .Keys}}Connect another computer{{else}}On that computer{{end}}</h2>
-<p>Type this there, and say yes in the browser:</p>
-<p><code class="line">{{cmd "login"}}</code></p>
+<p>Type this there, or ask your agent to run it, and say yes in the browser:</p>
+<p><code class="line">{{.Login}}</code></p>
 </section>
 <section>
 <h2>Cloud sessions</h2>
