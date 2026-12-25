@@ -452,7 +452,7 @@ func checkHarness(c *Context, cfg *project.Config, place setup.Computer, wide bo
 	case h.Harness == setup.Codex:
 		r.State, r.Code = checkUnseen, "hooks need trust"
 		r.Says = "set up. Only you can see whether you trusted its hooks, and it runs none before"
-		r.Next = "type /hooks in Codex and trust those of " + brand.Title
+		r.Next = "trust the hooks of " + brand.Title + ". " + setup.CodexTrust
 	default:
 		r.State, r.Says = checkOK, "set up"
 	}

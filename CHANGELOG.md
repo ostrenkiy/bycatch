@@ -35,6 +35,7 @@ Questions still need your answer.
 - **Bycatch is a plugin for Codex too.** `codex plugin marketplace add ostrenkiy/homebrew-tap`, then `codex plugin add
   bycatch@bycatch`. It has the skill and the hooks, and your agent offers to fetch the program if it is not there. Codex
   asks you to trust the hooks first, and says what each one does. The [guide](https://github.com/ostrenkiy/homebrew-tap/blob/main/GETTING-STARTED.md#the-plugin-for-codex) has the steps.
+- Bycatch and the guide now say how to trust its hooks in the Codex app. They named only `/hooks`, which works in a terminal alone.
 - When an agent ends its reply with a question about an older note, nothing comes after it that would hide the question.
 
 ## v0.6.0 (2026-12-25)
@@ -51,7 +52,8 @@ Before you update:
    answer, new notes wait on the computer, and nothing from the server is shown. For Claude's cloud, name each
    repository with its project in the line `trust=` of the setup script, such as
    `github.com/you/site=site-300e`.
-4. **Codex asks you to trust its hooks again,** because there is a new one: type `/hooks` there.
+4. **Codex asks you to trust its hooks again,** because there is a new one. In the app: Settings, Hooks,
+   "Trust all". In a terminal it asks when it starts: "Trust all and continue".
 5. **In each repository that you set up with `bycatch init`, run it once more and commit what it changes.** Do it
    when Bycatch is updated on every computer that works there, then restart Claude Code. Your choices stay.
    Until then `bycatch check` says that files are from another version.
@@ -167,7 +169,7 @@ beside the old one, so `brew upgrade` does not bring it. The
 1. Install Bycatch on each computer and uninstall tq.
 2. Run `bycatch init` in each repository and commit what it changes. Everybody who works on that repository
    needs Bycatch from then on.
-3. In Codex, trust the hooks again under `/hooks`.
+3. In Codex, trust the hooks again: in the app under Settings, Hooks; in a terminal it asks when it starts.
 
 The inbox is stored as in v0.4.0. A server of your own goes on working with both. It gets new versions again after
 [one move by hand](https://github.com/ostrenkiy/bycatch/blob/main/docs/shared-inbox.md#a-server-that-still-runs-tq). Variables that begin with `TQ_` still count.

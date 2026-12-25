@@ -1636,6 +1636,10 @@ func (r *run) storeDirFailure(dir string, err error) *api.Error {
 // changed reports whether the run wrote or deleted anything in the repository.
 func (r *run) changed() bool { return len(r.changes) > 0 }
 
+// CodexTrust is how a person lets Codex run hooks. The app and the terminal have a way each:
+// typed in the app, "/hooks" goes to the agent as a message.
+const CodexTrust = `In the Codex app: Settings, Hooks, "Trust all". In a terminal: start codex and choose "Trust all and continue", or type /hooks.`
+
 // nextAfterInstall is what a person still has to do. Whether a folder is trusted and a
 // hook reviewed is recorded per user by each harness, where init neither reads nor
 // writes, so the steps are stated every time.
@@ -1661,8 +1665,8 @@ func (r *run) nextAfterInstall() []string {
 	}
 	if r.set[Codex] {
 		next = append(next, fmt.Sprintf(
-			"Codex: trust the project, then review the four hooks with /hooks. Until then they do not run, and the block in %s asks a session to run `%s` itself.",
-			agentsPath, brand.Cmd("prime")))
+			"Codex: trust the project, then its four hooks. %s Until then they do not run, and the block in %s asks a session to run `%s` itself.",
+			CodexTrust, agentsPath, brand.Cmd("prime")))
 	}
 	switch {
 	case r.sortAllowed:
