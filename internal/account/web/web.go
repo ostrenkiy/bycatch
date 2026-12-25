@@ -144,6 +144,10 @@ func New(o Options) (*Site, error) {
 	s := &Site{Options: o, origin: u.Scheme + "://" + u.Host, secure: u.Scheme == "https", limits: newLimiter(o.Clock)}
 
 	mux := http.NewServeMux()
+	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		_, _ = io.WriteString(w, "ok\n")
+	})
 	mux.HandleFunc("GET /{$}", s.home)
 	mux.HandleFunc("GET /style.css", asset("text/css; charset=utf-8", styleCSS))
 	mux.HandleFunc("GET /icon.svg", asset("image/svg+xml", iconSVG))
@@ -238,6 +242,9 @@ func (s *Site) Key(r *http.Request) (account.Key, error) {
 	}
 	k, err := s.Accounts.Key(r.Context(), token)
 	if err == nil {
+		if !s.allowAccount(r, limitRequests, k.Space) {
+			return account.Key{}, api.Errorf(api.CodeUnavailable, "your programs asked this server too often").Hint("wait ten minutes")
+		}
 		return k, nil
 	}
 	if e := api.AsError(err); e.Code != api.CodeUnauthorized {
@@ -641,6 +648,8 @@ func (s *Site) export(w http.ResponseWriter, r *http.Request, acc account.Accoun
 		s.fail(w, r, acc.ID, err)
 		return
 	}
+	// A slow line may take longer than a page may.
+	_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(15 * time.Minute))
 	w.Header().Set("Content-Type", "application/zip")
 	w.Header().Set("Content-Disposition", `attachment; filename="`+exportName+`"`)
 	z := zip.NewWriter(w)

@@ -35,6 +35,11 @@ const (
 	opEnds       = "inbox_ends"
 )
 
+// Adds reports whether an operation makes a new item, and Grows whether it leaves anything new at
+// all behind. A server that shares its disk among people checks their limits before these.
+func Adds(op string) bool  { return op == opAdd }
+func Grows(op string) bool { return op == opAdd || op == opEndSession }
+
 // What each operation takes. The server refuses a field it does not know: an older server
 // that passed over a newer guard would do what the caller wanted to rule out. The facts about
 // where a note came from are the exception (buffer.Origin).
