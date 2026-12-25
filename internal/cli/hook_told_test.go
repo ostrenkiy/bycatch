@@ -9,6 +9,7 @@ import (
 
 	"github.com/ostrenkiy/bycatch/internal/api"
 	"github.com/ostrenkiy/bycatch/internal/brand"
+	"github.com/ostrenkiy/bycatch/internal/home/github"
 	"github.com/ostrenkiy/bycatch/internal/rules"
 )
 
@@ -248,5 +249,10 @@ func TestAdviceStandsBesideWhatWaits(t *testing.T) {
 		if strings.Count(text, "advice: keep") != 1 || strings.Count(text, "advice: leave out") != 1 {
 			t.Errorf("%s:\n%s", name, text)
 		}
+	}
+	// It is for the person who decides, so the entry begins with the reason itself.
+	sortOK(t, x, "sort", "B-1", "--yes", "--by", "Dana")
+	if sent := x.home(github.Adapter.Key).Sent(); len(sent) != 1 || !strings.HasPrefix(sent[0].Why, "two buyers can get the last one") {
+		t.Errorf("sent home: %+v", sent)
 	}
 }

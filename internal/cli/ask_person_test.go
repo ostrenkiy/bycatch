@@ -169,6 +169,7 @@ func TestStopAsksNotWhatWasToldAfterANoteForThePerson(t *testing.T) {
 func TestAYesToDroppingDrops(t *testing.T) {
 	files, drops := brand.Cmd("sort", "ID", "ID", "--yes", "--by", "NAME"), brand.Cmd("sort", "ID", "ID", "--no", "--by", "NAME")
 	contains(t, "how to put notes", askPerson(true, false), "I'd drop it", "on the list: "+files, "drop it: "+drops+`, also when they said "yes" to your advice to drop it`)
+	contains(t, "what ends the list", askPerson(true, true), "Ask nothing below it")
 	contains(t, "the pair of commands", sayYes("ID"), "--yes --by NAME", "files", "--no drops")
 
 	x := sortCLI(t)
