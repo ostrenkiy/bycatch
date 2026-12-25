@@ -56,6 +56,10 @@ The server holds the items and nothing else. It sends nothing to GitHub or any o
 no access to your code. What a session reads from it was written by others: Bycatch marks it as text, and
 an agent can still be misled by what it reads.
 
+**One address cannot keep it busy.** After 6,000 requests or 30 wrong keys in ten minutes the server refuses more from that address for the
+rest of the ten minutes. A right key goes on working when somebody else tries wrong ones from the same address. This needs a proxy that says who
+calls in `X-Forwarded-For`, as Caddy does. A flood from many addresses has to be stopped at the provider of the machine.
+
 **Open the code of strangers without the key.** That is a repository you don't know, or the branch of a pull
 request from somebody you don't know. Its files can talk to your agent, and an agent that has the key can read
 your notes and write into them. So use another cloud environment for it, one without `BYCATCH_SERVER` and without

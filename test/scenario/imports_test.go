@@ -74,12 +74,12 @@ const importsDriver = "modernc.org/sqlite"
 var importsNetworkFiles = []string{
 	"corpus/embed/embed.go",          // research only: the binary links nothing under corpus/
 	"internal/account/web/github.go", // sign-in for a server with accounts: asks GitHub who it is
-	"internal/account/web/limit.go",  // the same, how often an address may try
 	"internal/account/web/pages.go",  // the same, its pages
 	"internal/account/web/web.go",    // the same
 	"internal/cli/cmd_digest.go",     // `digest --push` posts to the webhook
 	"internal/client/connect.go",     // `login` and `logout`
 	"internal/client/http.go",        // the client side of `serve`
+	"internal/limit/limit.go",        // which address a request to a server comes from
 	"internal/service/service.go",    // `serve --accounts`, which leads a key to its space
 	"internal/server/run.go",         // `serve`
 	"internal/server/server.go",      // `serve`
