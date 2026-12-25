@@ -9,6 +9,8 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"slices"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -478,6 +480,9 @@ func hookStopReason(r *rules.Rules, ask loop.Ask) string {
 				kind = loopKindName(e.Kind) + " "
 			}
 			b.WriteString("  " + e.Ref + "  " + kind + title(e.Title) + "\n")
+			if e.Answer != "" {
+				b.WriteString("      " + hookAnswer(e) + "\n")
+			}
 		}
 		if more := len(entries) - hookStopItems; more > 0 {
 			b.WriteString(fmt.Sprintf("  +%d more\n", more))
@@ -496,6 +501,9 @@ func hookStopReason(r *rules.Rules, ask loop.Ask) string {
 			b.WriteString(when + ": " + brand.Cmd(append([]string{"sort", ref}, args...)...))
 		}
 		b.WriteString(fmt.Sprintf("This session noted %s that %s not sorted yet. ", plural(n, "leftover", "leftovers"), one(n, "is", "are")))
+		if slices.ContainsFunc(ask.Sort, func(e loop.Entry) bool { return e.Answer != "" }) {
+			b.WriteString("What a person answered may change what you do next: go by it, then sort the item. ")
+		}
 		if r.Details == rules.DetailsEntry {
 			b.WriteString("Sort each before you stop: do it, send it home, or drop it.\n")
 			items(ask.Sort)
@@ -541,6 +549,19 @@ func hookStopReason(r *rules.Rules, ask loop.Ask) string {
 	}
 	b.WriteString("You are asked about these items once. What is still unsorted shows in the next session's brief.")
 	return b.String()
+}
+
+// hookAnswerChars bounds an answer in the question; the item has it whole.
+const hookAnswerChars = 300
+
+// hookAnswer is what a person answered to an item. The session may not know it yet: they can have
+// said it in another session, or on another computer.
+func hookAnswer(e loop.Entry) string {
+	who := cut(readPlain(e.Owner), 40)
+	if who == "" {
+		who = "a person"
+	}
+	return who + " answered: " + strconv.Quote(cut(readPlain(e.Answer), hookAnswerChars))
 }
 
 // hookNeeds names the kinds that a send has to say more about.

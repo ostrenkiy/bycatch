@@ -1539,13 +1539,19 @@ that was started with `bycatch serve --inbox`. The server only holds the items: 
 them home itself. A server that does not share the inbox, or is too old for it, is an error, and
 nothing falls back to the tracker or to the file of this machine.
 
-Three things lie on the machine, in `<data dir>/<project>/shared/<hash of the address>`:
+Four things lie on the machine, in `<data dir>/<project>/shared/<hash of the address>`:
 
 - **Notes that did not reach the server.** `add` tries for up to 15 seconds, then keeps the note,
   says so and exits 0. The next command that gets through sends it first. Its key keeps it one item.
   A note that the server refuses is an error at once.
 - **Which sessions noted something they were not asked about.** The end of a turn contacts the
-  server only for those.
+  server for those.
+- **Which items of a session wait for a person** (`internal/inbox/waits.go`), an empty file for each. A person
+  can answer on another computer, and the server calls nobody. So while there is one, the end of a turn asks the
+  server too, with two short requests: for news of the session, and for the state of one of the items, so
+  that one that was sent home or dropped elsewhere ends the looking. A session with nothing there, and nothing
+  noted since, asks nothing. A server that could not be reached is left alone for two minutes. A session is
+  forgotten after 60 days.
 - **What is remembered of an entry in a file**, for 60 days. The server gets a random mark in place
   of it. Only the machine that wrote the entry can judge it: on another one the file is missing,
   and the item would come back as lost. It also says which files to open, and that must not come
