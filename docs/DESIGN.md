@@ -732,7 +732,7 @@ also accepted before it. Every command takes `--json` and `--help`. List command
 | `init` | `[--project NAME] [--only claude\|codex\|project] [--no-allow] [--join] [--loop] [--tracker] [--home KIND=HOME]… [--tasks HOME] [--decisions HOME] [--ask-first KINDS] [--remove]` |
 | `prime` | `[--limit N] [--max-tokens N] [--overview [--from -]] [--mine [--told]] [--caught [--since DURATION]]` |
 | `add` | `TITLE [--why TEXT] [--done-when TEXT]… [--priority 0-3] [--parent T] [--blocks T]… [--blocked-by T]… [--label L]… [--path P]… [--keyword K]… [--for PERSON] [--while T] [--new] [--dup-of T] [--related T]… [--kind K] [--noticed DAY [--session ID]]` |
-| `sort` | `[B] [--show \| --done \| --drop \| --send \| --under PLACE \| --placed PATH [--detail] \| --answer TEXT \| --undo] [--dropped] [--kind K] [--owner NAME] [--to DOC] [--part-of PLACE] [--done-when TEXT] [--date DAY]` |
+| `sort` | `[B...] [--show \| --done \| --drop \| --send \| --under PLACE \| --placed PATH [--detail] \| --answer TEXT \| --undo] [--dropped] [--kind K] [--owner NAME] [--to DOC] [--part-of PLACE] [--done-when TEXT] [--date DAY]` |
 | `claim` | `T \| --next [--label L]… [--ttl DURATION] [--self-check] [--max-tokens N]` |
 | `show` | `ID [--max-tokens N] [--notes N\|all]` |
 | `note` | `[T] TEXT [--progress \| --handoff \| --decision \| --problem \| --lesson decision\|gotcha\|howto] [--keyword K]… [--label L]… [--path P]… [--supersedes L]` |
@@ -1366,7 +1366,7 @@ waits in the buffer, and `rule`, `procedure` and `plan` are placed by the agent.
 | --- | --- |
 | `github-issues` | makes an issue |
 | `markdown` | makes a file for the entry in the folder `path` (`docs/decisions/`), or adds the entry to the file `path`; without a `path`, to the doc or folder named with `--to` |
-| `agent` | prints where the item goes (`place`, in words) and all that belongs in it, what to do when a call fails or its answer is lost, and the `--placed` command that records the address. The item stays in the buffer until then. A list of the buffer and a look at one item name this command first, because an agent that makes the entry before it has asked leaves things out (issue 82). The `--placed` command shows the owner and the done-when once more, because it is taken as the pattern for the next item (issue 149) |
+| `agent` | prints where the item goes (`place`, in words) and all that belongs in it, what to do when a call fails or its answer is lost, and the `--placed` command that records the address. The item stays in the buffer until then. A list of the buffer and a look at one item name this command first, because an agent that makes the entry before it has asked leaves things out (issue 82). The `--placed` command shows the owner and the done-when once more, because it is taken as the pattern for the next item (issue 149). For tasks, ideas, decisions and facts it also says how the entry looks: how an idea is marked, that the owner stands in the text and nobody is assigned, and the one line to add to an entry for the same work, whose text stays (issue 150). The words of `place` win over this |
 | `buffer` | keeps it in the buffer until a person answers |
 | `undecided` | keeps it in the buffer, which is no failed send, and prints what to ask the person and the command that records the answer |
 
@@ -2107,7 +2107,7 @@ shows that item. One flag says how the item leaves:
 | `--send` | sends it to the home of its kind; takes `--kind`, `--owner`, `--done-when`, `--to`, `--part-of`, `--date` |
 | `--under PLACE` | makes it a detail of a larger item; takes `--date` |
 | `--placed ADDRESS --detail` | records where the agent wrote the line of a detail |
-| `--placed PATH` | records where the agent put it, whatever its kind but a question; takes `--kind`, `--owner`, `--done-when`, `--part-of`, `--date`; the owner is needed, and a done-when where the kind needs one; a path that looks like a file of the repository has to exist, and the bare number of an entry (`BYC-3`, `#12`) is refused with the request for its web address. For a kind of `agent` and an address of the web, an owner or a done-when that is first said here is named again: the entry was made without it |
+| `--placed PATH` | records where the agent put it, whatever its kind but a question; takes `--kind`, `--owner`, `--done-when`, `--part-of`, `--date`; the owner is needed, and a done-when where the kind needs one; a path that looks like a file of the repository has to exist, and the bare number of an entry (`BYC-3`, `#12`) is refused with the request for its web address. For a task, an idea, a decision or a fact of `agent`, an agent whose session has not read what `--send` prints gets that first, and nothing is recorded until it repeats the call (issue 150). A person who first says an owner or a done-when here is told that the entry may lack it |
 | `--answer TEXT` | a person's answer to a question; an agent adds `--owner NAME`. The item is a leftover again, with the answer on it and no kind, and is asked about once more |
 | `--ask` | prepares it like `--send` and leaves it to a person ("A person's yes", below); takes the same flags |
 | `--yes`, `--no` | a person's word on one or several prepared items; an agent adds `--by NAME` |
