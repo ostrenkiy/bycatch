@@ -13,8 +13,6 @@ import (
 	"testing"
 
 	"github.com/ostrenkiy/bycatch/internal/api"
-	"github.com/ostrenkiy/bycatch/internal/home"
-	"github.com/ostrenkiy/bycatch/internal/home/hometest"
 	"github.com/ostrenkiy/bycatch/internal/project"
 )
 
@@ -207,10 +205,6 @@ func TestCheckFindsWhatIsBroken(t *testing.T) {
 		{"address of a server", "Inbox", "", "", func(t *testing.T, x *testCLI, home string) {
 			x.Env[project.EnvServer] = "nonsense"
 		}},
-		{"a home that is not ready", "Task, idea", "not signed in", "gh auth login", func(t *testing.T, x *testCLI, home string) {
-			x.run("setup", "--tasks", "github", "--ask-first", "none")
-			x.Probe = func() (string, error) { return "", homeError("gh is not signed in", "run `gh auth login`") }
-		}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			x, home := checkCLI(t)
@@ -229,7 +223,15 @@ func TestCheckFindsWhatIsBroken(t *testing.T) {
 	}
 }
 
-func homeError(message, hint string) error { return home.Unreached("%s", message).Hint("%s", hint) }
+// GitHub is a place like Linear: only the agent can say whether it reaches it.
+func TestCheckLeavesGitHubToTheAgent(t *testing.T) {
+	x, _ := checkCLI(t)
+	x.run("setup", "--tasks", "github", "--ask-first", "none")
+	res := x.check(t)
+	if got := res.part(t, "Task, idea"); !res.Works || got.State != checkUnseen || !strings.Contains(got.Says, "GitHub Issues") || !strings.Contains(got.Next, "ask your agent") {
+		t.Errorf("%+v", got)
+	}
+}
 
 func TestCheckWhereNothingIsSetUp(t *testing.T) {
 	x, _ := newSetupCLI(t)
@@ -344,11 +346,3 @@ func TestCheckTheAccount(t *testing.T) {
 		t.Errorf("a damaged connection: %+v", got)
 	}
 }
-
-// probed is a home that says beforehand whether it is ready.
-type probed struct {
-	*hometest.Fake
-	probe func() (string, error)
-}
-
-func (p probed) Probe(context.Context) (string, error) { return p.probe() }

@@ -44,7 +44,7 @@ func TestBriefOffersAGrooming(t *testing.T) {
 	send := func(title string) {
 		t.Helper()
 		sortOK(t, x, "add", title, "--why", "x", "--kind", "idea")
-		ref := "B-" + fmt.Sprint(len(x.home("markdown").Sent())+len(x.home("github-issues").Sent())+1)
+		ref := "B-" + fmt.Sprint(len(x.home("markdown").Sent())+len(x.home("tracker").Sent())+1)
 		sortOK(t, x, "sort", ref, "--send", "--owner", "ana")
 	}
 	send("One")

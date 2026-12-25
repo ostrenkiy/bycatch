@@ -13,7 +13,6 @@ import (
 	"github.com/ostrenkiy/bycatch/internal/buffer"
 	"github.com/ostrenkiy/bycatch/internal/buffer/buffertest"
 	"github.com/ostrenkiy/bycatch/internal/home"
-	"github.com/ostrenkiy/bycatch/internal/home/github"
 	"github.com/ostrenkiy/bycatch/internal/home/hometest"
 	"github.com/ostrenkiy/bycatch/internal/home/markdown"
 	"github.com/ostrenkiy/bycatch/internal/rules"
@@ -241,7 +240,7 @@ func TestSendSaysWhatIsMissing(t *testing.T) {
 	if err != nil {
 		t.Fatalf("with everything said over three calls: %v", err)
 	}
-	if len(w.homes[github.Adapter.Key].Sent()) != 1 {
+	if len(w.homes[rulestest.Tracker.Key].Sent()) != 1 {
 		t.Error("nothing was sent")
 	}
 	for _, name := range []string{markdown.Adapter.Key} {
@@ -265,7 +264,7 @@ func TestSendGoesToTheHomeOfTheKind(t *testing.T) {
 	if r.Already || r.Item.Outcome != buffer.Sent || r.Item.Pointer != "fake://items/1" || r.Item.Kind != "task" || r.Item.Owner != "ana" || r.Item.Title != "" {
 		t.Errorf("the sent item: %+v", r.Item)
 	}
-	sent := w.homes[github.Adapter.Key].Sent()
+	sent := w.homes[rulestest.Tracker.Key].Sent()
 	want := home.Item{
 		Kind: "task", Title: "Fix the flaky login test", Why: "it came up while fixing the login test", Owner: "ana",
 		Noted: testNow, Date: testNow, DoneWhen: "50 runs pass", NeedsDoneWhen: true,
@@ -287,7 +286,7 @@ func TestSendGoesToTheHomeOfTheKind(t *testing.T) {
 	if r, err := l.Send(ctx, task.ID, SendArgs{}); err != nil || !r.Already || r.Item.Pointer != "fake://items/1" {
 		t.Errorf("a second send: %+v, %v", r, err)
 	}
-	if n := len(w.homes[github.Adapter.Key].Sent()); n != 1 {
+	if n := len(w.homes[rulestest.Tracker.Key].Sent()); n != 1 {
 		t.Errorf("a second send made %d entries", n)
 	}
 	_, err = l.Drop(ctx, task.ID)
@@ -303,7 +302,7 @@ func TestSendToAHomeThatCannotBeReached(t *testing.T) {
 	w := newWorld(t)
 	l := w.agent()
 	it := w.note(l, "Fix the flaky login test")
-	w.homes[github.Adapter.Key] = &hometest.Fake{Fail: home.Unreached("gh could not connect to api.github.com").Hint("check the network")}
+	w.homes[rulestest.Tracker.Key] = &hometest.Fake{Fail: home.Unreached("gh could not connect to api.github.com").Hint("check the network")}
 
 	_, err := l.Send(ctx, it.ID, SendArgs{Kind: "task", Owner: "ana", DoneWhen: "50 runs pass"})
 	e := fails(t, err, api.CodeUnavailable, "the home of a task could not be reached", "gh could not connect to api.github.com",
@@ -324,11 +323,11 @@ func TestSendToAHomeThatCannotBeReached(t *testing.T) {
 	}
 
 	// The home is back: the send is repeated with nothing said again.
-	w.homes[github.Adapter.Key] = &hometest.Fake{}
+	w.homes[rulestest.Tracker.Key] = &hometest.Fake{}
 	if r, err := l.Send(ctx, it.ID, SendArgs{}); err != nil || r.Item.Outcome != buffer.Sent {
 		t.Errorf("the repeated send: %+v, %v", r, err)
 	}
-	if sent := w.homes[github.Adapter.Key].Sent(); len(sent) != 1 || sent[0].Owner != "ana" || sent[0].DoneWhen != "50 runs pass" {
+	if sent := w.homes[rulestest.Tracker.Key].Sent(); len(sent) != 1 || sent[0].Owner != "ana" || sent[0].DoneWhen != "50 runs pass" {
 		t.Errorf("the tracker got %+v", sent)
 	}
 }
@@ -662,7 +661,7 @@ func TestAQuestionThatIsOpenedAgainIsNoSlip(t *testing.T) {
 func TestAQuestionWaitsWhateverTheRulesSayNow(t *testing.T) {
 	w := newWorld(t)
 	q := w.listed("May we drop Windows 10?")
-	r, err := rules.Parse("[kinds.question]\nhome = \"github-issues\"\n", "the rules file")
+	r, err := rules.Parse("[kinds.question]\nhome = \"tracker\"\n", "the rules file")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -680,7 +679,7 @@ func TestAQuestionWaitsWhateverTheRulesSayNow(t *testing.T) {
 // kinds, and one that waits for a person may give way to another that does.
 func TestAQuestionMayBecomeAnotherKindThatWaits(t *testing.T) {
 	w := newWorld(t)
-	r, err := rules.Parse("[kinds.ask]\nhome = \"buffer\"\n[kinds.approval]\nhome = \"buffer\"\n[kinds.task]\nhome = \"github-issues\"\n", "the rules file")
+	r, err := rules.Parse("[kinds.ask]\nhome = \"buffer\"\n[kinds.approval]\nhome = \"buffer\"\n[kinds.task]\nhome = \"tracker\"\n", "the rules file")
 	if err != nil {
 		t.Fatal(err)
 	}

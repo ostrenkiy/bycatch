@@ -32,13 +32,16 @@ import (
 // preset.
 func loopOn(t *testing.T, a *bintest.Actor, more string) {
 	t.Helper()
-	if err := os.WriteFile(rules.Path(a.Dir), []byte(rulestest.Chosen()+more), 0o644); err != nil {
+	if err := os.WriteFile(rules.Path(a.Dir), []byte(rulestest.ByAgent()+more), 0o644); err != nil {
 		t.Fatal(err)
 	}
 }
 
 // loopWhy is the reason of every leftover that loopNote notes.
 const loopWhy = "it came up while fixing the login test"
+
+// loopIssue is an issue that an agent made, as far as Bycatch is told.
+const loopIssue = "https://github.com/example/repo/issues/12"
 
 // loopNote notes a leftover and returns its id.
 func loopNote(t *testing.T, a *bintest.Actor, title string, more ...string) string {

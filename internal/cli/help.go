@@ -46,6 +46,9 @@ func helpHomes() string {
 	const indent = 20
 	text := `HOME is a tool in words ("` + homes.Example + `"), `
 	var forms []string
+	for _, h := range homes.Formers() {
+		text += h.Former.Answers[0] + ", "
+	}
 	for _, a := range homes.Adapters() {
 		text += a.Answers[0] + ", "
 		if a.Form != "" {

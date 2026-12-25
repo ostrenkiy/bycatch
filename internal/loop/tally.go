@@ -139,9 +139,6 @@ func (l *Loop) groomDue(ctx context.Context, t Tallied, most int) *GroomDue {
 		return nil
 	}
 	for _, k := range l.adapters() {
-		if a := k.Adapter(); a.Program != nil || a.Network {
-			continue
-		}
 		h, err := l.Homes(k)
 		if err != nil {
 			continue
