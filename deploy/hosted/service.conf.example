@@ -1,0 +1,12 @@
+# The settings of the one hosted service (setup.sh). Everybody may read this file: no secret in it.
+
+api_name=api.example.com          # for programs
+app_name=app.example.com          # for people
+version=v0.0.0                    # what is installed first; later ones come through bycatch-update
+checksum=                         # of the download for this machine, from checksums.txt of the release
+
+# Where the copies go: any storage that speaks S3, at another company than the machine.
+copy_to=https://s3.region.example.com/BUCKET
+copy_region=region
+# Who can open them: the public key that age-keygen prints. The secret one is never on this machine.
+copy_for=age1...
