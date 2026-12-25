@@ -34,7 +34,8 @@ import (
 //go:embed schema.sql
 var schema string
 
-var file = store.File{Schema: schema, Noun: "list of accounts", Fresh: "to start without any account"}
+var file = store.File{Schema: schema, Noun: "list of accounts", Fresh: "to start without any account",
+	Copies: 3, Durable: true}
 
 // FileName is the name of the database in the data directory. The name could be a project's too,
 // so the folders of the projects do not belong beside it but in a folder for each account.
@@ -554,4 +555,41 @@ func (a *Accounts) Unfinished(ctx context.Context) ([]string, error) {
 		return rows.Err()
 	})
 	return ids, err
+}
+
+// Try reads every account with its keys and writes once, and returns the ids of the accounts. It is
+// for a copy that is opened with a new version before the real file is.
+func (a *Accounts) Try(ctx context.Context) ([]string, error) {
+	var ids []string
+	err := a.db.Read(ctx, func(q store.Queryer) error {
+		rows, err := q.QueryContext(ctx, `SELECT id FROM accounts ORDER BY rowid`)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var id string
+			if err := rows.Scan(&id); err != nil {
+				return err
+			}
+			ids = append(ids, id)
+		}
+		return rows.Err()
+	})
+	if err != nil {
+		return nil, err
+	}
+	for _, id := range ids {
+		if err := a.db.Read(ctx, func(q store.Queryer) error { _, err := readAccount(ctx, q, id); return err }); err != nil {
+			return nil, err
+		}
+		if _, err := a.Keys(ctx, id); err != nil {
+			return nil, err
+		}
+	}
+	const service, name = "trial", "trial"
+	if err := a.Invite(ctx, service, name); err != nil {
+		return nil, err
+	}
+	return ids, a.Uninvite(ctx, service, name)
 }

@@ -16,6 +16,10 @@ have Bycatch already, update it and run `bycatch setup`.
 - With this setup, tasks and ideas wait for your yes before they leave the computer. `--ask-first none` ends that.
 - Hooks no longer run twice where the plugin, a repository and your own settings all have them.
 - `/bycatch:setup` of the Claude Code plugin sets up the computer too, and asks one question.
+- **What did you mention last month and never do?** `bycatch lookback` lists the projects that you talked about with
+  Claude Code or Codex on this computer, and about how many tokens it takes to read each. Choose one, and your agent
+  reads those conversations and shows you at most ten things that were left lying. You keep or drop each one.
+  Bycatch sends nothing, and leaves out what looks like a password or key.
 - **The net beside the chat.** With the plugin, Claude Code shows one line above the prompt, such as `◆ 2 in the net · 1
   waits for you`, and "Go through them" brings those up in the chat. Who would rather look and press types `/net`: a
   panel shows the net and your notes, each with its buttons. `/net off` hides both. In Codex there is no panel; the same

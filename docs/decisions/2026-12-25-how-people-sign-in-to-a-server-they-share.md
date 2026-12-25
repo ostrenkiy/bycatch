@@ -3,8 +3,7 @@
 2026-12-25 · Owner: ostrenkiy
 
 The owner chose sign-in for invited people (issue 132) and one service with separate accounts for everybody. This is
-its first part: `internal/account` and `internal/account/web`. No command serves them yet, so nothing
-changes for anybody. The agent that built it chose the following.
+how it is built: `internal/account`, `internal/account/web` and `internal/service`. The agent that built it chose the following.
 
 **Who gets in**
 
@@ -41,5 +40,16 @@ changes for anybody. The agent that built it chose the following.
   the person can go on.
 - The pages and the programs' address can be two host names. The cookie belongs to the pages' host alone.
 
-Left for the second part: serving it, the folder of each space, limits on notes and storage, `bycatch login`, and the
-command that invites. An app that signs in, such as Claude, gets a kind of key of its own (issue 134).
+**The server** (second part)
+
+- **Its settings are one file,** because the secret of the GitHub app must not stand on a command line, and the help of
+  `serve` has no room for six more flags. `--invite` and `--try` are flags of `serve`, since only who runs the server needs them.
+- **A request gets the inboxes of its space and nothing to choose another by.** So a mistake in a check further on
+  cannot lead to somebody else's notes.
+- **Limits stop new notes only.** Whoever reaches one can still read, answer and sort.
+- **An export is a folder of the same SQLite files,** which `bycatch serve --inbox --data` opens.
+- **A deletion waits for requests that began before it,** and one that a restart cut off is ended at the next start,
+  before anybody gets in.
+
+Left: `bycatch login`, moving whole notes between servers, and a review of the finished service. An app that signs
+in, such as Claude, gets a kind of key of its own (issue 134).
