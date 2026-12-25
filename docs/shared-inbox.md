@@ -274,7 +274,8 @@ session can use the key without Bycatch. So give the cloud a key that opens only
    counts for new sessions and threads.
 
 A new session then opens with what lies in the inbox, and at the end of a turn the agent is asked once
-about what it noted. This works in the threads of a project too, although they
+about what it noted. A question can be answered on any computer: the session that asked hears the answer at
+the end of its next turn. This works in the threads of a project too, although they
 [do not run the hooks of a repository](https://code.claude.com/docs/en/claude-projects).
 
 To use a newer Bycatch, change the version and the checksum at the top of the script. To undo all this, choose
