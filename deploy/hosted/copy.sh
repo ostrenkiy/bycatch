@@ -27,9 +27,11 @@ flock -w 600 9 || fail "the copy before is still running"
 # First, so that what is asked for while this one runs is asked for again.
 # The dot keeps its name apart from every project and space.
 if [ -e "$data/.copy-asked" ]; then
+	# Remembered until it is done: when this run fails, the next one makes the copy all the same.
+	: >"$state/asked"
 	rm -f "$data/.copy-asked" || fail "$data/.copy-asked cannot be removed"
-	copy_now=yes
 fi
+[ ! -e "$state/asked" ] || copy_now=yes
 [ -n "$copy_for" ] || fail "copy_for is not set, so there are no copies"
 
 rm -rf "$state"/work.*
@@ -76,8 +78,13 @@ age -r "$copy_for" -o "$work/copy.age" "$work/copy.tar.gz" || fail "the copy cou
 # The name says when, and has a part nobody can guess, so that no copy takes the place of another.
 name=$now-$(od -An -N4 -tx1 /dev/urandom | tr -d ' \n').age
 # Written there and not moved there, so that it belongs to the group of the sender.
-cp "$work/copy.age" "$out/.$name" && chmod 640 "$out/.$name" && mv "$out/.$name" "$out/$name"
+rm -f "$out"/.2*.age # left by a run that was cut off
+cp "$work/copy.age" "$out/.$name" && chmod 640 "$out/.$name" && mv "$out/.$name" "$out/$name" || {
+	rm -f "$out/.$name"
+	fail "the copy could not be put where the sender takes it"
+}
 echo "$what $(date +%s)" >"$state/last"
+rm -f "$state/asked"
 # While the storage does not answer they wait, and the newest are the ones that count.
 find "$out" -maxdepth 1 -name '2*.age' | sort | head -n -20 | while IFS= read -r old; do rm -f "$old"; done
 say "$(wc -l <"$work/sums") files, $name"
