@@ -71,3 +71,29 @@ func TestTellReadsFilesOfPeople(t *testing.T) {
 		t.Errorf("%+v", g)
 	}
 }
+
+// Issue 179: a person writes the text of a task behind the owner, on the same line. It was thrown
+// away with the owner, and the health check called the task a title and nothing else.
+func TestTellKeepsTheTextBehindAnOwner(t *testing.T) {
+	root := t.TempDir()
+	if err := os.WriteFile(filepath.Join(root, "t.md"), []byte("# Tasks\n\n"+
+		"- **2026-10-01 · Backups**\n  Owner: jonas. Nobody has restored one since spring. Urgent.\n"+
+		"- **2026-10-02 · Footer**\n  Owner: jonas.\n"+
+		"- **2026-10-03 · Initials**\n  Owner: J. R. Smith\n"+
+		"- **2026-10-04 · Address**\n  Owner: ana@example.com. Ask her.\n"+
+		"- **2026-10-05 · Ours**\n  Owner: ana · sorted 2026-12-24 · kind: task\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	got, _, err := (&Home{Root: root, Path: "t.md"}).Tell(ctx)
+	if err != nil || len(got) != 5 {
+		t.Fatalf("%+v, %v", got, err)
+	}
+	for i, want := range []string{"Nobody has restored one since spring. Urgent.", "", "", "Ask her.", ""} {
+		if got[i].Text != want {
+			t.Errorf("%s: %q, want %q", got[i].Title, got[i].Text, want)
+		}
+	}
+	if got[4].Kind != "task" {
+		t.Errorf("the kind is %q", got[4].Kind)
+	}
+}

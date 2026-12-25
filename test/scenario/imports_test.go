@@ -55,6 +55,8 @@ var importsCore = []string{
 	// The list of homes with its adapters. One that works through a program is handed the
 	// means to run it, and has none of its own.
 	"internal/homes", "internal/home/github",
+	// The look back reads the records of sessions on this computer, and what it reads is private.
+	"internal/record", "internal/secret", "internal/lookback",
 	// The accounts of a server for several people. The pages on top of them serve http.
 	"internal/account",
 	// The picture of a week: made on the computer, and sent nowhere.
@@ -77,6 +79,7 @@ var importsNetworkFiles = []string{
 	"internal/account/web/web.go",    // the same
 	"internal/cli/cmd_digest.go",     // `digest --push` posts to the webhook
 	"internal/client/http.go",        // the client side of `serve`
+	"internal/service/service.go",    // `serve --accounts`, which leads a key to its space
 	"internal/server/run.go",         // `serve`
 	"internal/server/server.go",      // `serve`
 	"internal/server/update.go",      // `serve`, the address by which a release asks for an update

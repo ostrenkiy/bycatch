@@ -98,7 +98,7 @@ func helpHere(c *Context) string {
 // rootHelp lists the commands with their one-line summaries, on one screen. The screen is
 // full: two lines of its own and one for each of the 22 commands that are listed. The usage
 // line therefore says in its second half what a closing line said before `sort` came. A
-// further command is Unlisted, as setup is, which the texts that ask for it name.
+// further command is Unlisted, as setup and lookback are, which the texts that ask for it name.
 func rootHelp() string {
 	var b strings.Builder
 	b.WriteString(brand.Title + ": " + brand.Tagline + "\n")

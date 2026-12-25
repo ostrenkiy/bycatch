@@ -1,10 +1,13 @@
 package cli
 
 import (
+	"bytes"
+	"encoding/binary"
 	"encoding/json"
 	"os"
 	"slices"
 	"strings"
+	"unicode/utf16"
 
 	"github.com/ostrenkiy/bycatch/internal/api"
 	"github.com/ostrenkiy/bycatch/internal/brand"
@@ -170,7 +173,26 @@ func listText(c *Context, name, what, hint string) (string, error) {
 	if err != nil {
 		return "", usagef("%s cannot be read: %v", quote(name), err)
 	}
-	return strings.TrimPrefix(string(b), "\ufeff"), nil
+	return strings.TrimPrefix(utf8Text(b), "\ufeff"), nil
+}
+
+// utf8Text reads UTF-16 too, by the mark at its start: that is what > writes in the PowerShell
+// that comes with Windows.
+func utf8Text(b []byte) string {
+	var order binary.ByteOrder
+	switch {
+	case bytes.HasPrefix(b, []byte{0xff, 0xfe}):
+		order = binary.LittleEndian
+	case bytes.HasPrefix(b, []byte{0xfe, 0xff}):
+		order = binary.BigEndian
+	default:
+		return string(b)
+	}
+	units := make([]uint16, len(b)/2)
+	for i := range units {
+		units[i] = order.Uint16(b[2*i:])
+	}
+	return string(utf16.Decode(units))
 }
 
 // listFileMost is the largest list that is read: about 40,000 items.

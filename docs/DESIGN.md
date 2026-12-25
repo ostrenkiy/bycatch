@@ -23,7 +23,8 @@ internal/core     the operations and the eight rules; Hub.Dispatch(ctx, project,
 internal/client   Client interface; Local (in-process core) and HTTP implementations
 internal/server   `bycatch serve`: bearer auth, routing to Hub.Dispatch
 internal/account  who may use a server with several people: accounts, invitations, keys, one SQLite file;
-                  web below it is the sign-in and the account page. No command serves it yet (issue 132)
+                  web below it is the sign-in and the account page
+internal/service  `bycatch serve --accounts`: a space of inboxes for each account, its limits, the trial of an update
 internal/project  .bycatch.toml discovery, configuration and environment, data directory, identity,
                   the record of attached repositories
 internal/setup    `bycatch init` / `--remove`: embedded skills, hooks and AGENTS.md templates
@@ -62,18 +63,27 @@ Dependency rules (tests enforce each):
   `health`, `account`, `buffer`, `rules`, `loop`, `picture`, `advise`, `homes`, `home`, `home/markdown` and
   `home/github` imports `net`, `net/http` or `os/exec`, and `net/http` is in none of their
   import closures. The SQLite driver links `net` and `os/exec` into `store` (and so into what
-  uses it) through its C runtime; that is the driver's own code. Only `server`, `account/web`, `client` (HTTP)
+  uses it) through its C runtime; that is the driver's own code. Only `server`, `service`, `account/web`, `client` (HTTP)
   and the digest push in `cli` touch the network. One package of the binary starts a process,
   `home/run`, and only `cli` imports it. It hands an adapter a runner for the one program that
   its entry in the list declares (`gh`). Outside the binary `bintest` and the corpus runner
   start processes.
 - `core` imports `api`, `store`, `rank`, `clock`, `brand`. `cli` imports `api`, `client`,
+<<<<<<< HEAD
   `project`, `setup`, `server` (for `serve`), `clock`, `brand`, and for the loop and the health
   check `loop`, `buffer`, `rules`, `homes`, `advise`, `home` with `run` and `watch`, `picture`, and `health`; it never imports `core`
   or `store`: the local client owns those, and gives `version` the schema version.
 - Third-party modules: `modernc.org/sqlite` (driver), `github.com/spf13/pflag` (flags after
   positional arguments), `golang.org/x/image` (shapes and letters of `picture`), `github.com/BurntSushi/toml` (`.bycatch.toml`, read by `project` under a
   4 KiB cap, and `.bycatch.rules.toml`, read by `rules` under one of 8 KiB), and `golang.org/x/sys`
+=======
+  `project`, `setup`, `server` and `service` (for `serve`), `clock`, `brand`, and for the loop and the health
+  check `loop`, `buffer`, `rules`, `homes`, `advise`, `home` with `run` and `watch`, and `health`; it never imports `core`
+  or `store`: the local client owns those, and gives `version` the schema version.
+- Third-party modules: `modernc.org/sqlite` (driver), `github.com/spf13/pflag` (flags after
+  positional arguments), `github.com/BurntSushi/toml` (`.bycatch.toml`, read by `project` under a
+  4 KiB cap, and `.bycatch.rules.toml`, read by `rules` under one of 8 KiB, and the settings of `service`), and `golang.org/x/sys`
+>>>>>>> origin/main
   (terminal detection). `setup` reads TOML with a linear reader of its own and uses the
   library only in its tests, because the library's cost grows faster than the input on hostile
   files. Nothing else without a line in `DECISIONS.md`.
@@ -722,6 +732,7 @@ also accepted before it. Every command takes `--json` and `--help`. List command
 | `answer` | `Q TEXT [--for PERSON] [--withdraw]` |
 | `ready` | `[--limit N] [--label L]…` |
 | `groom` | `[--list [--only KINDS]] [--ask FILE [--show N]] [--count FILE [--yes N,N]] [--applied] [--later] [--every PERIOD] [--scheduled] [--prepared FILE] [--limit N] [--check]` |
+| `lookback` | `[PROJECT [--part N] [--until TIME]] [--days N] [--all]` |
 | `health` | `[DIR] [--online] [--from FILE] [--store NAME] [--as-of DATE] [--limit N] [--explain]` |
 | `digest` | `[--since DURATION] [--limit N] [--push]`; on the loop `[--since DURATION] [--picture FILE [--caption TEXT]]` |
 | `query` | `SQL [--limit N]` |
@@ -939,6 +950,11 @@ an error is reported as not coming from a Bycatch server. An unreachable server 
   is there or not. A token alone has no name and opens everything. The same token twice is an error
   where one of the two has a name. In the variable either all keys have a name or none: a comma in
   place of a blank between two projects would otherwise make a key of the second.
+- **`bycatch serve --accounts FILE` is a server for several people** ([service.md](service.md)). It takes no
+  tokens of its own: `server.Accounts` finds the key of a request in `accounts.db` and hands back the inboxes
+  of its space, `DATA/SPACE/PROJECT/buffer.db`, so a request has no way to name another space. The tracker's
+  operations are `refused`. The pages for people are at a second address, which takes the cookie of a browser and no
+  key; the first takes keys and no cookie. A space that nobody used for five minutes is closed.
 - Identity in `meta` is self-declared, as in local mode. In the inbox the server writes the name of the key
   on each note and on each answer (`by`, `answer_by`), whatever the sender says, and `bycatch sort ID` shows
   it. The tracker's events carry only what the sender says. The server keeps no record of attached
@@ -1131,6 +1147,15 @@ release, so that a release that changes only the program reaches people. Both ca
 `setup`, which a person runs once in a repository. Installing both the
 plugin and the project hooks would run every hook twice; `docs/tracker.md` says to pick one,
 and init notes it when the settings file enables the plugin.
+
+Both also carry `hooks/register.js`, the net beside the chat, which Claude Code loads as a module and draws
+in the terminal, the desktop app and VS Code. The line above the prompt leads into the chat; the panel opens
+only with `/net`. `hooks/living-net.js` computes its moving picture, one SVG with the movement written in, under
+the 131,072 characters that a panel takes. It reads `bycatch sort --json` when a session starts, after each
+command of Claude that names `bycatch`, and after each turn. Its buttons run `bycatch sort ID` with the flag
+of the same name, as a person (`BYCATCH_ACTOR_KIND`). A handoff, or a send that lacks a field, goes to Claude as a
+message that names the item by number only. The source is `internal/setup/panel/`, with its tests, which
+`release/try-panel.sh` runs with Claude Code's test kit.
 
 ### The skill
 
@@ -2048,6 +2073,27 @@ for it.
   above several would get it once for each.
 - **It ends on a reply that stands on its own,** because a program that reads only the last message
   of `codex exec` or `claude -p` would otherwise get an empty one.
+
+#### Looking back
+
+A new inbox is empty, and what was lost before stands in the records that the harnesses keep of their
+sessions. `lookback` prepares them for the person's own agent (issue 128). It needs no project of
+Bycatch, opens no inbox and writes nothing.
+
+- **Three steps.** Without an argument it lists the projects with their size, so that the person can
+  choose. With a project it prints the guide for the agent. With `--part N` it prints text to read.
+- **`internal/record`** knows where the records are and what in them the two sides said. Subagents,
+  output of tools, summaries and what a harness writes in the person's name are left out.
+- **`internal/lookback`** sorts by repository, takes out repeats, hides secrets (`internal/secret`),
+  shortens long code and pasted text with a line that says so, and cuts the rest into parts of at
+  most 24,000 characters and 34,000 bytes, so that no harness cuts a part once more.
+- **The same parts each time.** Nothing is stored between two calls. The commands that it prints carry
+  `--until`, and the newest conversation comes first, so what is said meanwhile moves nothing.
+- **The estimate** counts four letters of English for a token, two of another alphabet, and one
+  character of Chinese, Japanese or Korean.
+- **Not in the list of commands** that `--help` prints, which is full: `Unlisted` in the registry.
+  And not allowed without a question by `init`, because the conversations of every project on the
+  computer are behind it.
 
 ### Tests
 
