@@ -168,12 +168,9 @@ Last: make a new master key in the web pages of Backblaze. That ends the one you
 }
 
 func (s setup) write(name, text string) error {
-	f, err := os.OpenFile(filepath.Join(s.out, name), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	f, err := createForMe(filepath.Join(s.out, name))
 	if err != nil {
 		return err
-	}
-	if err := onlyMe(f.Name()); err != nil { // before there is something to read in it
-		return errors.Join(fmt.Errorf("%s could be read by others, so nothing was written into it: %w", f.Name(), err), f.Close(), os.Remove(f.Name()))
 	}
 	_, err = f.WriteString(text)
 	return errors.Join(err, f.Sync(), f.Close())

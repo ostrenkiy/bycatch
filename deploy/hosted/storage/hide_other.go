@@ -7,8 +7,10 @@ import (
 	"os/exec"
 )
 
-// onlyMe has nothing to do here: the mode of the file says it.
-func onlyMe(string) error { return nil }
+// createForMe makes a new file that nobody else can read.
+func createForMe(path string) (*os.File, error) {
+	return os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+}
 
 // hide keeps a terminal from showing what is typed, until show is called.
 func hide(in *os.File) (show func(), err error) {

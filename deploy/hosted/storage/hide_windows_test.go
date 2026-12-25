@@ -12,11 +12,15 @@ import (
 // The mode of a file says nothing on Windows, so its list of who may read it is looked at.
 func TestAFileIsForThisUserOnly(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "x")
-	if err := os.WriteFile(path, nil, 0o600); err != nil {
+	f, err := createForMe(path)
+	if err != nil {
 		t.Fatal(err)
 	}
-	if err := onlyMe(path); err != nil {
+	if err := f.Close(); err != nil {
 		t.Fatal(err)
+	}
+	if _, err := createForMe(path); !os.IsExist(err) {
+		t.Errorf("a file that is there: %v", err)
 	}
 	sd, err := windows.GetNamedSecurityInfo(path, windows.SE_FILE_OBJECT, windows.DACL_SECURITY_INFORMATION)
 	if err != nil {
