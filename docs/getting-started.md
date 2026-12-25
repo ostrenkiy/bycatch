@@ -116,8 +116,9 @@ Say "clean up our task list". Your agent reads it and sends one message: how man
 at most seven numbered changes with the reason and what gets lost. Answer as you like: "yes to all but 3", "show 2",
 "yes, but keep the one about French". Nothing changes before your yes, and "take back 1" undoes a change later.
 
-Bycatch offers this by itself after 20 new entries. "Clean up this project every week" has the message prepared for
-you; `bycatch groom --help` says how.
+Bycatch offers this by itself after 20 new entries. If your list is long from the start, a session offers it right away. For
+a list in GitHub, Linear or another tool your agent counts the open tasks itself, once, and speaks up from 20. "Clean up this
+project every week" has the message prepared for you; `bycatch groom --help` says how.
 
 ## If Bycatch made your GitHub issues until now
 

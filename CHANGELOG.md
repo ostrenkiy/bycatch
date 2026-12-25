@@ -17,6 +17,14 @@ GitHub, nothing in your files has to change, but Claude Code or Codex may ask be
 --online` is gone: ask your agent for the check, and it brings the open issues. The
 [guide](https://github.com/ostrenkiy/homebrew-tap/blob/main/GETTING-STARTED.md#if-bycatch-made-your-github-issues-until-now) says what else is different.
 
+**A long backlog is offered a clean-up on the first day, in any tool.** Until now that worked for lists in files only. If your
+tasks are in GitHub, Linear or another tool, your agent counts the open ones once, and with 20 or more it offers to clean
+up. Say no, and it does not ask again before 20 new entries. Not in Claude's cloud sessions.
+
+- **"What did I catch this week?" also says what was cleaned up,** such as 40 items before and 23 after. It knows the clean-ups
+  that were carried out from the same computer.
+- **`bycatch health` starts with a sentence** such as "Of 61 open items, 24 were not touched for 30 days", and the score comes
+  last. A good clean-up can lower the score, because it counts shares. `--json` is as before.
 - Repositories that were set up with `bycatch init` keep their files and their choices. Nothing in them has to change.
 - `bycatch setup --remove` takes everything out again, and the program too if the installer put it there. Notes stay.
 - If your inbox is on a server or in an account, each repository still needs your yes once on each computer. Your agent

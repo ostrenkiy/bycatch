@@ -411,6 +411,7 @@ func TestLoopBriefAndTheTracker(t *testing.T) {
 	}
 
 	a.Run("cancel", filed.Created.ID, "--because", "it was the network").OK()
+	a.Run("groom", "--later").OK() // or it asks to count what stands in the tracker of the tasks
 	for what, brief := range briefs() {
 		// On Windows the hook has a last line of its own, which names the shell to use.
 		if rest, _, found := strings.Cut(brief, "Run "+brand.Name+" with the Bash tool"); found && runtime.GOOS == "windows" {

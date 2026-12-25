@@ -29,6 +29,19 @@ type Caught struct {
 	Open   int `json:"in_the_net"`
 	Waits  int `json:"waiting"`          // of these, for a person
 	Unsent int `json:"unsent,omitempty"` // notes that wait on this machine for a server, counted nowhere else
+
+	// Cleaned are the clean-ups that were carried out from this machine in this time, oldest first.
+	// The lists that they kept say it, so the inbox knows nothing of them.
+	Cleaned []Cleaned `json:"cleaned,omitempty"`
+}
+
+// Cleaned is what a clean-up made of the places it was about.
+type Cleaned struct {
+	At     time.Time `json:"at"`
+	Only   []string  `json:"only,omitempty"` // the kinds it was about, when it was not about all
+	Before int       `json:"before"`
+	After  int       `json:"after"`
+	Moved  int       `json:"moved,omitempty"` // of those that went, how many stand on another list now
 }
 
 // Fate counts items by what became of them.

@@ -37,6 +37,7 @@ type Tallied struct {
 	Items   int       // went home since the last grooming, or since it was put off
 	Since   time.Time // zero where neither has happened
 	Offered time.Time
+	Offers  int // on how many days it was offered since
 
 	Ran      time.Time
 	Prepared time.Time // the last proposal, and the item that asks a person about it
@@ -98,9 +99,10 @@ func (t Tally) Read() (out Tallied) {
 		case tallyHome:
 			out.Items++
 		case tallyGroomed, tallyLater:
-			out.Items, out.Since, out.Offered = 0, at, time.Time{}
+			out.Items, out.Since, out.Offered, out.Offers = 0, at, time.Time{}, 0
 		case tallyOffered:
 			out.Offered = at
+			out.Offers++
 		case tallyRan:
 			out.Ran = at
 		case tallyPrepared:
@@ -115,18 +117,32 @@ type GroomDue struct {
 	Items int       `json:"items"`           // went home from this machine, or stand at Place
 	Since time.Time `json:"since,omitzero"`  // zero where nothing was groomed yet
 	Place string    `json:"place,omitempty"` // a place on this machine that holds them and was never groomed
+
+	// Look is a place that only the agent can read, such as a tracker, and that was never groomed.
+	// How much stands there is not known, so the agent counts first: From is how many are worth it.
+	Look string `json:"look,omitempty"`
+	From int    `json:"from,omitempty"`
 }
+
+// lookMost is on how many days a session is asked to count what stands in a place that only an
+// agent can read. Where it cannot, or does not do it, more asking does not help.
+const lookMost = 3
 
 // GroomDue says whether a grooming is worth offering. It counts what went home from this machine,
 // whatever the home. Where nothing was groomed yet it also looks at the places in files here,
-// because a project can come with a long list. Nothing goes over the network.
+// because a project can come with a long list; for tasks in a tool that only the agent reads, it
+// asks the agent to count. Nothing goes over the network from here.
 func (l *Loop) GroomDue(ctx context.Context, t Tallied) *GroomDue {
 	// Where a scheduled run comes by, nobody needs to offer it. When it has not come for twice
 	// its period, the schedule is gone or its machine is off, and the offer is back.
 	if l.Rules.Every > 0 && l.Now.Sub(t.Ran) < 2*l.Rules.Every {
 		return nil
 	}
-	return l.groomDue(ctx, t, l.Rules.OfferAfter)
+	due := l.groomDue(ctx, t, l.Rules.OfferAfter)
+	if due != nil && due.Look != "" && t.Offers >= lookMost {
+		return nil
+	}
+	return due
 }
 
 func (l *Loop) groomDue(ctx context.Context, t Tallied, most int) *GroomDue {
@@ -153,6 +169,13 @@ func (l *Loop) groomDue(ctx context.Context, t Tallied, most int) *GroomDue {
 				set[key] = rules.Shown(v)
 			}
 			return &GroomDue{Items: len(entries), Place: flat(k.Adapter().Goes(set))}
+		}
+	}
+	// The tasks of most teams stand in a tracker. Only they are asked about: a long list of
+	// decisions is no sign that something is to be cleaned up.
+	for _, k := range l.Rules.Kinds {
+		if k.NeedsDoneWhen() && k.Home == rules.HomeAgent && k.Place != "" {
+			return &GroomDue{Look: flat(k.Place), From: most}
 		}
 	}
 	return nil

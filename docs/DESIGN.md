@@ -1801,6 +1801,13 @@ short and its numbers are right.
   network. Another computer has a count of its own.
 - Where nothing was groomed yet it also looks at the files and folders on this machine, because a project can
   come with a long list.
+- A tracker that only the agent reaches cannot be counted by Bycatch. So while nothing was groomed there, the brief asks
+  the agent to count the open tasks with its own tools, and to offer the clean-up from `offer_after` on. This is asked on
+  three days at most, for the home of the tasks only, and `--later` or a clean-up ends it. Not where
+  `CLAUDE_CODE_REMOTE` is set: nothing on a cloud machine remembers that a session has looked.
+- `prime --mine` tells a session to repeat an open offer in its last message. It is a statement above the notes, so that
+  a "yes" to the notes is not taken for a yes to the clean-up. In a trial with real sessions three of four
+  offered it, then looked back at their notes, and wrote a last message without it.
 - The count is `groom.log` beside the store: a line for each event, without a title or an address. It only
   grows, so sessions side by side lose nothing, and a grooming starts it anew: `--count FILE --applied` when it
   adds up. `--later` does the same when a person says "not now".
@@ -1869,7 +1876,8 @@ hands out the items and keeps what came of them.
 
 `bycatch prime --caught` answers "what did I catch this week?" (issue 138), and `bycatch digest` says the same on the loop.
 It asks the inbox for the items that were noted or sorted since then, and counts: how many were noted and what became
-of them, which adds up; what left in this time and was older; where home was; what is in the net now. Text of a sorted
+of them, which adds up; what left in this time and was older; where home was; what is in the net now. A clean-up in this time gets a line of its own, how many items there were before and after: it is read from the lists
+that the clean-ups of this computer keep beside the store, and one that was taken back whole is left out. Text of a sorted
 item is gone, so there is none to show. What an entry came to at its home is not asked, and the answer says so.
 
 `digest --picture FILE` draws the net with a mesh filled for each catch, up to 240, and the numbers (`internal/picture`). The package gets
