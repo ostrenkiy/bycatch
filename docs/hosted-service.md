@@ -1,0 +1,115 @@
+# The hosted service: its machine
+
+For whoever runs the one service that everybody shares
+([why it is built like this](decisions/2026-12-25-one-service-for-everybody-with-a-space-for-each-person.md)). For a
+server of your own you need none of this: [One inbox for several computers](shared-inbox.md).
+
+**State on 25 December 2026:** the scripts are rehearsed on throwaway machines, and no machine is rented. Accounts
+are not served yet (issue 132). Until then the scripts run today's `bycatch serve --inbox`, and the address for
+people has nothing behind it.
+
+## What runs where
+
+| Where | What |
+| --- | --- |
+| The machine | Caddy with two names. The one for programs leads to `127.0.0.1:7878`, the one for people to `127.0.0.1:7879` |
+| A storage at another company | A locked copy every 15 minutes, kept for 30 days |
+| A watcher at a third company | Waits for a word from the machine every 5 minutes, looks at both addresses itself, and has the status page |
+| The owner's computer or password manager, and nowhere else | The key that opens the copies, a login that reads the storage, the key that approves updates |
+
+On the machine: settings and secrets in `/etc/bycatch`, data in `/var/lib/bycatch`, the last three copies from before an
+update in `/var/lib/bycatch-update/copies`.
+
+## Set it up
+
+1. Rent a machine with Ubuntu 24.04 and daily backups. Point both names to it (records of type `A`, and `AAAA` if it has
+   such an address).
+2. **The storage**, with Backblaze B2 as the example. Any storage with the S3 protocol works if it can do the three things in
+   bold.
+   - Make a private bucket. It **keeps old versions** of a file from the start.
+   - Rule for all files: hide after 30 days, delete 30 days after hiding. So **it deletes by itself**.
+   - Make an application key for this bucket with the capability `writeFiles` only, with the command line or the API. **It can add and not
+     read, list or delete.** It can put a new version over a copy, and the old version stays.
+   - Make a second key that can list and read. It stays off the machine.
+3. **The key for the copies:** `age-keygen -o bycatch-copies.key` on the owner's computer. The file goes into the password
+   manager. The line `Public key:` goes into the settings. Without that file no copy can be opened by anybody.
+4. **The watcher**, with Better Stack as the example: a heartbeat every 5 minutes with 10 minutes of grace, a monitor for
+   `/healthz` at each of the two addresses, and a status page.
+5. Copy `deploy` to the machine, make `service.conf` from `deploy/hosted/service.conf.example`, and run
+
+   ```sh
+   sh deploy/hosted/setup.sh service.conf
+   ```
+
+   It can be run again at any time, for a changed setting or a new version of these scripts. It never replaces the
+   program: updates do that.
+6. Put the secrets into their files in `/etc/bycatch`, one line each, and never into a conversation:
+
+   | File | What |
+   | --- | --- |
+   | `copy-login` | `KEYID:KEY` of the key that can only add |
+   | `watch-key` | the key of the test account, for a project named `watch` |
+   | `heartbeat` | the address of the heartbeat |
+
+7. Look: `systemctl start bycatch-copy bycatch-watch`, then `journalctl -u bycatch-copy -u bycatch-watch`. Then stop the
+   service for ten minutes and see that the watcher writes to you.
+
+## Install a new version
+
+Publishing does not change this machine. Somebody says yes to one version and the checksum of its download, which is in
+`checksums.txt` of the release:
+
+```sh
+ssh -i APPROVAL-KEY root@MACHINE v1.2.3 SHA256
+```
+
+That key can do nothing else, and GitHub does not have it. In `/root/.ssh/authorized_keys`:
+
+```
+restrict,command="/usr/local/sbin/bycatch-approve" ssh-ed25519 AAAA...
+```
+
+Without a version it says which one is published and waits. The new version is then tried on a copy, installed, watched, and taken
+back if it fails, as on a server of your own. If the published download is another one than you approved, nothing happens.
+
+**Before the first account:** the trial on a copy speaks to the program with one key and cannot look into spaces. The
+command that does comes with the sign-in (issue 132), and the updater has to use it.
+
+## When the machine is gone
+
+Practise this before the first friend, and then every three months. Write down how long it took.
+
+1. Rent a new machine and run steps 5 and 6 there. Set `version` and `checksum` to the version that ran last. Leave
+   `copy-login` empty until the restore is done.
+2. Download the newest copy from the storage. If somebody else was on the old machine, take one from before that: with the
+   login there one can add false copies, though not change the true ones.
+3. Bring it and `bycatch-copies.key` to the machine:
+
+   ```sh
+   sh deploy/hosted/restore.sh COPY.age bycatch-copies.key && rm bycatch-copies.key
+   ```
+
+   It checks everything first and changes nothing if the copy is damaged, the key is wrong or the program is too old. What was there
+   is set aside.
+4. Point both names to the new machine. They keep their addresses, so nothing changes for anybody.
+
+What was written after the last copy is lost: 15 minutes at most. A key that was taken back and an account that was deleted
+stay so, because the server asks for a copy at once.
+
+## What was rehearsed
+
+On 25 December 2026, on three throwaway Ubuntu 24.04 machines on one computer, with 3,000 notes in 300 inboxes. The storage was a
+[Versity S3 Gateway](https://github.com/versity/versitygw), and the watcher a small program.
+
+- **From an empty machine to a running service:** 38 seconds.
+- **A copy** of all 300 inboxes took 4 seconds and 0.45 MB; real notes take more, because these repeated one text. Unchanged data is not sent again, except once a day.
+- **The machine's own login** was refused when it tried to read, list or delete a copy or to switch off versions. Overwriting a copy
+  left the old version there.
+- **The watcher** reported a stopped service, stopped pages, a stopped proxy, a copy that was too old, an inbox that could not be opened and
+  a certificate that ends soon.
+- **An update:** a published version alone changed nothing. A yes with another checksum was refused, and so was everything that is no
+  version. With the right one it went from v0.5.0 to a made-up later version in 20 seconds.
+- **A restore** on another empty machine: 38 seconds with the setup, and every inbox had the same content as before.
+
+**Not tried:** a rented machine, real certificates for two names, Backblaze and Better Stack themselves, a full disk, ARM, a restart of
+the machine for security updates, and everything with accounts. A rented machine is slower than this one.

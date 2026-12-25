@@ -5,6 +5,8 @@ its notes from here: the section has to be there before the version is tagged.
 
 ## Unreleased
 
+- A server of your own can wait for your yes before it installs a new version: `bycatch-update --install --approve`,
+  and then `bycatch-update --to VERSION SHA256` for exactly the download that you looked at.
 - **What did you mention last month and never do?** `bycatch lookback` lists the projects that you talked about with
   Claude Code or Codex on this computer, and about how many tokens it takes to read each. Choose one, and your agent
   reads those conversations and shows you at most ten things that were left lying. You keep or drop each one.
