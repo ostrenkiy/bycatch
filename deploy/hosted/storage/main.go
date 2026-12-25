@@ -29,14 +29,16 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/ostrenkiy/bycatch/internal/brand"
 )
 
 const days = 30 // a copy is hidden after so many days, and deleted after as many again
 
 func main() {
 	home, _ := os.UserHomeDir()
-	bucket := flag.String("bucket", "", "the name of the bucket, which nobody else at Backblaze may have (default: bycatch-copies- and a random part)")
-	out := flag.String("out", filepath.Join(home, ".config", "bycatch-service"), "the folder for the files it makes")
+	bucket := flag.String("bucket", "", "the name of the bucket, which nobody else at Backblaze may have (default: "+brand.Name+"-copies- and a random part)")
+	out := flag.String("out", filepath.Join(home, ".config", brand.Name+"-service"), "the folder for the files it makes")
 	flag.Parse()
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
@@ -91,15 +93,15 @@ var bucketName = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{4,61}[a-z0-9]$`)
 
 // The files it makes.
 const (
-	fileCopies = "bycatch-copies.key" // opens the copies; nothing else does
-	fileAdd    = "copy-login"         // goes to the machine
-	fileRead   = "storage-read"       // stays here
-	fileConf   = "service.conf-part"  // no secret
+	fileCopies = brand.Name + "-copies.key" // opens the copies; nothing else does
+	fileAdd    = "copy-login"               // goes to the machine
+	fileRead   = "storage-read"             // stays here
+	fileConf   = "service.conf-part"        // no secret
 )
 
 func (s setup) run(ctx context.Context, id, key string) error {
 	if s.bucket == "" {
-		s.bucket = "bycatch-copies-" + random(4)
+		s.bucket = brand.Name + "-copies-" + random(4)
 	}
 	if !bucketName.MatchString(s.bucket) {
 		return fmt.Errorf("a bucket cannot be called %q: 6 to 63 small letters, digits and dashes", s.bucket)
@@ -122,7 +124,7 @@ func (s setup) run(ctx context.Context, id, key string) error {
 	if err != nil {
 		return err
 	}
-	if err := s.write(fileCopies, "# Opens the copies of the hosted Bycatch. If this is lost, nobody can open them.\n# public key: "+public+"\n"+secret+"\n"); err != nil {
+	if err := s.write(fileCopies, "# Opens the copies of the hosted "+brand.Title+". If this is lost, nobody can open them.\n# public key: "+public+"\n"+secret+"\n"); err != nil {
 		return err
 	}
 
@@ -131,14 +133,14 @@ func (s setup) run(ctx context.Context, id, key string) error {
 		return err
 	}
 	fmt.Fprintf(s.say, "made the private bucket %s, which deletes copies by itself\n", s.bucket)
-	add, err := s.createKey(ctx, a, b, "bycatch-add", "writeFiles")
+	add, err := s.createKey(ctx, a, b, brand.Name+"-add", "writeFiles")
 	if err != nil {
 		return err
 	}
 	if err := s.write(fileAdd, add.ID+":"+add.Key+"\n"); err != nil {
 		return err
 	}
-	read, err := s.createKey(ctx, a, b, "bycatch-read", "listBuckets", "listFiles", "readFiles")
+	read, err := s.createKey(ctx, a, b, brand.Name+"-read", "listBuckets", "listFiles", "readFiles")
 	if err != nil {
 		return err
 	}
@@ -159,12 +161,12 @@ func (s setup) run(ctx context.Context, id, key string) error {
 
 In %s:
   %s  put it into your password manager now, and never on the machine
-  %s          goes to the machine, as /etc/bycatch/%s
+  %s          goes to the machine, as /etc/%s/%s
   %s        stays here, for a restore
   %s   these lines go into service.conf; there is no secret in them
 
 Last: make a new master key in the web pages of Backblaze. That ends the one you pasted here.
-`, s.out, fileCopies, fileAdd, fileAdd, fileRead, fileConf)
+`, s.out, fileCopies, fileAdd, brand.Name, fileAdd, fileRead, fileConf)
 	return nil
 }
 
