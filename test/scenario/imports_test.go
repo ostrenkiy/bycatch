@@ -57,6 +57,8 @@ var importsCore = []string{
 	"internal/homes", "internal/home/github",
 	// The look back reads the records of sessions on this computer, and what it reads is private.
 	"internal/record", "internal/secret", "internal/lookback",
+	// The accounts of a server for several people. The pages on top of them serve http.
+	"internal/account",
 }
 
 // importsDriver is the SQLite driver. DESIGN section 1: "Third-party modules:
@@ -64,16 +66,20 @@ var importsCore = []string{
 const importsDriver = "modernc.org/sqlite"
 
 // importsNetworkFiles are the only files of this module, tests aside, that import net or
-// net/http: the server, the HTTP client, and the digest command for its push; and, no
+// net/http: the server, the sign-in for one with accounts, the HTTP client, and the digest command for its push; and, no
 // part of the binary, the embeddings ranker of the corpus tools, which asks a local
 // model server for vectors when the duplicate benchmark compares rankers.
 var importsNetworkFiles = []string{
-	"corpus/embed/embed.go",      // research only: the binary links nothing under corpus/
-	"internal/cli/cmd_digest.go", // `digest --push` posts to the webhook
-	"internal/client/http.go",    // the client side of `serve`
-	"internal/server/run.go",     // `serve`
-	"internal/server/server.go",  // `serve`
-	"internal/server/update.go",  // `serve`, the address by which a release asks for an update
+	"corpus/embed/embed.go",          // research only: the binary links nothing under corpus/
+	"internal/account/web/github.go", // sign-in for a server with accounts: asks GitHub who it is
+	"internal/account/web/limit.go",  // the same, how often an address may try
+	"internal/account/web/pages.go",  // the same, its pages
+	"internal/account/web/web.go",    // the same
+	"internal/cli/cmd_digest.go",     // `digest --push` posts to the webhook
+	"internal/client/http.go",        // the client side of `serve`
+	"internal/server/run.go",         // `serve`
+	"internal/server/server.go",      // `serve`
+	"internal/server/update.go",      // `serve`, the address by which a release asks for an update
 }
 
 // importsProcessDirs are the only directories of this module with files, tests aside,
