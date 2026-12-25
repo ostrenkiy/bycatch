@@ -279,7 +279,8 @@ func (h *homesRun) text(res homesResult, open bool) string {
 			}
 			b.WriteString("Then ask the person in one short message: what you found, and for each kind the home you\n" +
 				"suggest and why. They answer in their own words, such as \"yes, but ideas to another tool\".\n" +
-				"Name the place inside a tool as well, as in \"" + homes.Example + "\".\n")
+				"Name the place inside a tool as well, as in \"" + homes.Example + "\". Say too that you then try\n" +
+				"each home with one test note and delete it again: some tools delete only with their yes.\n")
 		}
 		b.WriteString("All as suggested:  " + res.Accept + "\n")
 	}

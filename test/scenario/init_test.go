@@ -953,7 +953,7 @@ func TestInitPreAllowsTheEverydayCommandsOnly(t *testing.T) {
 	helper := bintest.NewWorld(t, bintest.Local).Actor("ana", "person", "ana-terminal")
 	commands := convCommands(t, helper)
 	for _, name := range initEveryday {
-		if _, unlisted := convUnlisted[name]; !unlisted && !slices.Contains(commands, name) {
+		if !slices.Contains(convUnlisted, name) && !slices.Contains(commands, name) {
 			t.Fatalf("DESIGN section 9 pre-allows %q, and the root help lists no such command", name)
 		}
 	}
