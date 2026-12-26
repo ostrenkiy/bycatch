@@ -57,6 +57,8 @@ Before you update:
 - **`bycatch check` names the plugin for Codex.** It says that the plugin is there and whether you trusted its hooks, also where nothing
   is set up yet. Where a repository has hooks of its own that you did not trust, it says that the plugin does their work.
 - `bycatch serve --watcher-key`, for a service with accounts, gives the watcher of the machine an account of its own.
+  If you run that service with its scripts: take the old key of the watcher back on the account page and run `sh deploy/hosted/watch-key.sh`
+  once as root. A server of your own without accounts needs nothing.
 
 **Fixed**
 
