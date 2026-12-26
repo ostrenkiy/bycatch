@@ -13,6 +13,9 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 mkdir "$work/home" "$work/data" "$work/project"
 export HOME="$work/home" BYCATCH_DATA_DIR="$work/data" TQ_DATA_DIR="$work/data" BYCATCH_SERVER= TQ_SERVER= GIT_CONFIG_NOSYSTEM=1
+mkdir "$work/codex"
+export CODEX_HOME="$work/codex"
+case "$(uname -s)" in MINGW* | MSYS*) export CODEX_HOME="$(cygpath -w "$CODEX_HOME")" ;; esac
 unset BYCATCH_PROJECT TQ_PROJECT BYCATCH_SESSION TQ_SESSION 2>/dev/null || true
 
 fail() {

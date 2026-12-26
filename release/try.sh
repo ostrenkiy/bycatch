@@ -17,7 +17,9 @@ Linux) case "$(uname -m)" in aarch64 | arm64) name=linux-arm64 ;; *) name=linux-
 esac
 
 export HOME="$work/home"
-mkdir -p "$HOME"
+mkdir -p "$HOME/.codex"
+# Codex on Windows finds its folder without HOME and USERPROFILE, so the setup would ask the real one.
+export CODEX_HOME="$HOME/.codex"
 unset BYCATCH_DATA_DIR BYCATCH_PROJECT BYCATCH_SERVER TQ_DATA_DIR TQ_PROJECT TQ_SERVER XDG_DATA_HOME 2>/dev/null || true
 export GIT_CONFIG_NOSYSTEM=1
 bin="$HOME/.local/bin"
@@ -35,6 +37,7 @@ run() { "$@" >"$work/out" 2>&1 </dev/null || fail "exit $? from: $*"; }
 cd "$work"
 if [ "$name" = windows-amd64 ]; then
 	export USERPROFILE="$(cygpath -w "$HOME")"
+	export CODEX_HOME="$(cygpath -w "$HOME/.codex")"
 	unzip -q "$downloads/bycatch-$version-$name.zip"
 	install() {
 		run powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$(cygpath -w "$1/install.ps1")" -Dir "$(cygpath -w "$bin")" -NoPath
@@ -78,13 +81,19 @@ echo "ok  installed, and installed again"
 if [ -f "$downloads/install.sh" ]; then
 	(
 		export HOME="$work/one line"
-		unset BYCATCH_INSTALL_DIR XDG_CONFIG_HOME CLAUDE_CONFIG_DIR CODEX_HOME 2>/dev/null || true
+		unset BYCATCH_INSTALL_DIR XDG_CONFIG_HOME CLAUDE_CONFIG_DIR 2>/dev/null || true
+		export CODEX_HOME="$HOME/.codex"
 		mkdir -p "$HOME/.claude" "$HOME/.codex"
 		printf '{"model": "opus"}\n' >"$HOME/.claude/settings.json"
 		cp "$HOME/.claude/settings.json" "$work/settings-before"
-		PATH=$(printf %s "$PATH" | sed "s|^[^:]*:||") # without the program of the steps above
+		# Without the program of the steps above, and without one that Homebrew or Scoop looks after: the
+		# line rightly leaves that alone, and here it is to install its own.
+		PATH=$(printf %s "$PATH" | tr : '\n' | while IFS= read -r dir; do
+			[ -e "$dir/bycatch" ] || [ -e "$dir/bycatch.exe" ] || printf '%s:' "$dir"
+		done)
+		PATH=${PATH%:}
 		if [ "$name" = windows-amd64 ]; then
-			export USERPROFILE="$(cygpath -w "$HOME")"
+			export USERPROFILE="$(cygpath -w "$HOME")" CODEX_HOME="$(cygpath -w "$HOME/.codex")"
 			get() { run powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "Get-Content -Raw '$(cygpath -w "$downloads/install.ps1")' | iex"; }
 		else
 			get() { sh -s -- --tasks files <"$downloads/install.sh" >"$work/out" 2>&1 || fail "the one-line install"; }
@@ -104,7 +113,16 @@ if [ -f "$downloads/install.sh" ]; then
 			! grep -qF "$(cygpath -wl "$HOME")" "$work/out" || fail "the PATH of the user still has its folder"
 		fi
 		cmp "$HOME/.claude/settings.json" "$work/settings-before" || fail "the settings are not what they were"
-		[ -z "$(find "$HOME" -type f ! -path "$HOME/.claude/settings.json" ! -path "*/PowerShell/*" ! -path "*/Microsoft/*")" ] || fail "something was left: $(find "$HOME" -type f)"
+		# The setup asks a Codex that is installed about its hooks, and Codex then makes files of its own there.
+		# In that case only what the setup writes for Codex has to be gone.
+		codex=
+		if [ -e "$HOME/.codex/installation_id" ]; then
+			codex="$HOME/.codex/*"
+			for ours in hooks.json AGENTS.md rules/bycatch.rules; do
+				[ ! -e "$HOME/.codex/$ours" ] || fail "something was left: .codex/$ours"
+			done
+		fi
+		[ -z "$(find "$HOME" -type f ! -path "$HOME/.claude/settings.json" ! -path "$codex" ! -path "*/PowerShell/*" ! -path "*/Microsoft/*")" ] || fail "something was left: $(find "$HOME" -type f)"
 		echo "ok  the one line: installed, set up, and all of it taken out"
 	)
 fi
