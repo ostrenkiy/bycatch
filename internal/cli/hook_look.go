@@ -88,6 +88,10 @@ func primeLook(c *Context) error {
 	if c.JSON {
 		return c.PrintJSON(change)
 	}
+	if l.Who.Actor == project.ActorCodex && !change.Main && !plainBranch(change.Onto) {
+		return api.Errorf(api.CodeRefused, "the name of the branch that this change goes into has characters that do not fit into a command, so there is none for the review").
+			Hint("start no review; tell the person in one line, and leave it at that")
+	}
 	c.Printf("%s", lookText(change, l.Who.Actor))
 	if cfg, err := c.Config(); err == nil && l.Who.Kind != api.KindPerson && l.Who.Session != "" && cfg.DataDir != "" {
 		loopLooked(cfg).Add(lookKey(change, l.Who.Session), int64(change.Lines), c.Now())
@@ -95,6 +99,12 @@ func primeLook(c *Context) error {
 	return nil
 }
 
+// branchName is a name of a branch that stands in a command as it is, in every shell. Git allows more.
+var branchName = regexp.MustCompile(`^[A-Za-z0-9._/][A-Za-z0-9._/-]*$`)
+
+func plainBranch(name string) bool { return branchName.MatchString(name) }
+
+// lookText names only what is plain: the range is two names of commits, and a branch goes through plainBranch.
 func lookText(change secondlook.Change, harness string) string {
 	claude := fmt.Sprintf("the skill code-review with the arguments `medium --include-pre-existing %s`", change.Range)
 	base := "--base " + change.Onto
@@ -103,6 +113,9 @@ func lookText(change secondlook.Change, harness string) string {
 	}
 	codex := fmt.Sprintf("`codex review %s` in the shell", base)
 	start := "Start the review of your own tool: in Claude Code " + claude + ", in Codex " + codex + "."
+	if !change.Main && !plainBranch(change.Onto) {
+		start = "Start the review of your own tool: in Claude Code " + claude + ". For Codex there is no command here."
+	}
 	switch harness {
 	case project.ActorClaudeCode:
 		start = "Start " + claude + "."

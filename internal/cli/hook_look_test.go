@@ -9,7 +9,9 @@ import (
 
 	"github.com/ostrenkiy/bycatch/internal/api"
 	"github.com/ostrenkiy/bycatch/internal/brand"
+	"github.com/ostrenkiy/bycatch/internal/project"
 	"github.com/ostrenkiy/bycatch/internal/rules"
+	"github.com/ostrenkiy/bycatch/internal/secondlook"
 )
 
 // reviewCLI is a repository on the loop with a remote, on a branch with a pushed change of so many lines.
@@ -142,4 +144,37 @@ func TestLookTextNamesTheReviewOfTheTool(t *testing.T) {
 	contains(t, "both", l, "code-review", "codex review --base origin/main")
 	git("checkout", "-q", "main")
 	sortFails(t, x, api.ExitNotFound, "commit the work first", "prime", "--look")
+}
+
+func TestOnlyAPlainBranchNameStandsInACommand(t *testing.T) {
+	for name, plain := range map[string]bool{
+		"main": true, "origin/main": true, "release/1.2_x-y": true,
+		"": false, "-x": false, "x;id": false, "origin/x;id": false, "x$(id)": false, "x`id`": false, "x&y": false, "x|y": false,
+		"x y": false, "x\ny": false, "x\n": false, "x'y": false, "é": false,
+	} {
+		if plainBranch(name) != plain {
+			t.Errorf("plainBranch(%q) = %v", name, !plain)
+		}
+	}
+	change := secondlook.Change{Branch: "work", Range: "aaa111..bbb222", Onto: "origin/x;id", Lines: 40}
+	for _, harness := range []string{"", project.ActorClaudeCode} {
+		if got := lookText(change, harness); strings.Contains(got, "x;id") || strings.Contains(got, "codex review") || !strings.Contains(got, change.Range) {
+			t.Errorf("%q: %s", harness, got)
+		}
+	}
+}
+
+func TestPrimeLookGivesNoCommandForAnUnusualBranchName(t *testing.T) {
+	x, git := reviewCLI(t, false, 30)
+	git("update-ref", "refs/remotes/origin/x;id", "refs/remotes/origin/main")
+	git("symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/x;id")
+	r := x.run("prime", "--look")
+	if r.Code != 0 || !strings.Contains(r.Stdout, "code-review") || strings.Contains(r.Stdout, "x;id") {
+		t.Fatalf("exit %d\n%s%s", r.Code, r.Stdout, r.Stderr)
+	}
+	x.Env[brand.Env("ACTOR")] = project.ActorCodex
+	r = x.run("prime", "--look")
+	if r.Code == 0 || strings.Contains(r.Stdout+r.Stderr, "codex review") || strings.Contains(r.Stdout+r.Stderr, "x;id") {
+		t.Fatalf("in Codex: exit %d\n%s%s", r.Code, r.Stdout, r.Stderr)
+	}
 }

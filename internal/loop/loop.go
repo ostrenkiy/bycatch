@@ -192,7 +192,7 @@ func (l *Loop) Note(ctx context.Context, a NoteArgs) (Noted, error) {
 	}
 	if why == "" {
 		return Noted{}, api.Errorf(api.CodeUsage, "a leftover is noted with its reason: without it nobody can tell later whether it is worth keeping").
-			Hint("%s", brand.Cmd("add", shellQuote(title), "--why", `"..."`))
+			Hint("%s", brand.Cmd("add", inCommand(title, "TITLE"), "--why", `"..."`))
 	}
 	doneWhen, err := text("done-when", a.DoneWhen, MaxDoneWhen)
 	if err != nil {
@@ -642,7 +642,7 @@ func (l *Loop) Send(ctx context.Context, id int64, a SendArgs) (Result, error) {
 		// The home has the item and the buffer does not know it. Saying so is all that
 		// is left: a second send would make a second entry.
 		return Result{}, api.Errorf(api.CodeInternal, "%s went to %s, and the buffer could not record that: %v", it.Ref, pointer, err).
-			Hint("do not send it again: record where it went with %s", brand.Cmd("sort", it.Ref, "--placed", string(pointer)))
+			Hint("do not send it again: record where it went with %s", brand.Cmd("sort", it.Ref, "--placed", inCommand(string(pointer), "ADDRESS")))
 	}
 	return Result{Item: sorted, Next: next, Link: l.link(sorted), Back: l.back(ctx, partOf, out.Title, sorted.Pointer, a.Date)}, nil
 }
@@ -984,6 +984,21 @@ func quote(s string) string { return fmt.Sprintf("%q", s) }
 func shellQuote(s string) string {
 	return `"` + strings.NewReplacer(`\`, `\\`, `"`, `\"`, "`", "\\`", "$", `\$`).Replace(s) + `"`
 }
+
+// inCommand spells a value as an argument of a command line that an agent or a person runs. One that
+// some shell would read differently is left out, and the word instead stands for it.
+func inCommand(s, instead string) string {
+	switch {
+	case plainWord.MatchString(s):
+		return s
+	case sameInEveryShell(s):
+		return shellQuote(s)
+	}
+	return instead
+}
+
+// plainWord is a value that needs no quotes in any shell.
+var plainWord = regexp.MustCompile(`^[A-Za-z0-9_./#:][A-Za-z0-9_./#:-]*$`)
 
 // list joins words into a phrase: "a", "a and b", "a, b and c".
 func list(words []string) string {

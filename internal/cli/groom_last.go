@@ -103,10 +103,8 @@ func groomWithout(file string, yes []int, no int) string {
 	if rest := slices.DeleteFunc(slices.Clone(yes), func(n int) bool { return n == no }); len(rest) > 0 {
 		word = strings.ReplaceAll(numbers(rest), " ", "")
 	}
-	if strings.Contains(file, " ") { // as in "Application Support" on a Mac
-		file = `"` + file + `"`
-	}
-	return brand.Cmd("groom", "--count", file, "--applied", "--yes", word)
+	return brand.Cmd("groom", "--count", shellQuote(file), // with a space, as in "Application Support" on a Mac
+		"--applied", "--yes", word)
 }
 
 func groomKeptAt(file string) (time.Time, error) {
