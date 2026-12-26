@@ -17,6 +17,9 @@ beyond the task still needs your yes.
 **One last message, not two.** Your agent looks back and sorts its notes before it writes to you. Only where it forgot does the question at the end of the turn come.
 A task it told you about is not brought up again only because nobody has chosen yet where tasks go.
 
+**Tidying looks into the code first.** When your agent sorts notes, cleans up or checks the health of your tasks, it is told to open the code and see whether the work
+is done already. A comment or an old date is no proof. `bycatch health` names what its rules can't see, and the clean-up guide can't be missed any more.
+
 **A reminder in long sessions.** After hours of work the agent hears again, in two sentences, what is worth a note. You don't see it. `ask_told = false` turns it off.
 
 ## v0.7.0 (2026-12-26)
