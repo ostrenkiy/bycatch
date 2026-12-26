@@ -116,6 +116,9 @@ func TestSetupAsksOneQuestion(t *testing.T) {
 			if !strings.Contains(r.Stdout, tt.want) || tt.not != "" && strings.Contains(r.Stdout, tt.not) {
 				t.Errorf("want %q and not %q:\n%s", tt.want, tt.not, r.Stdout)
 			}
+			if !strings.Contains(strings.Join(strings.Fields(r.Stdout), " "), "Look back at my old sessions with Bycatch") {
+				t.Errorf("nothing says that there is a look back:\n%s", r.Stdout)
+			}
 			if n := strings.Count(strings.TrimSpace(r.Stdout), "\n") + 1; n > 24 {
 				t.Errorf("%d lines:\n%s", n, r.Stdout)
 			}

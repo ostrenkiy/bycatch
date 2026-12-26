@@ -11,6 +11,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/BurntSushi/toml"
 
@@ -35,6 +36,7 @@ type waitingProject struct {
 
 	short  string   // the path as a person is shown it
 	shares []string // and those of Shares
+	days   int      // since Git was last used in it
 	cfg    *project.Config
 }
 
@@ -125,7 +127,11 @@ func setupLetInAll(c *Context, list []*waitingProject) error {
 		if n > 0 {
 			more = plural(n, "note that waited is in", "notes that waited are in")
 		}
-		t.add(p.short, "inbox "+flat(p.Project), more)
+		cells := []string{p.short}
+		if p.cfg.Server != "" { // there the name says with whom the notes are shared
+			cells = append(cells, "inbox "+flat(p.Project))
+		}
+		t.add(append(cells, more)...)
 	}
 	if c.JSON && failed == nil {
 		return c.PrintJSON(map[string]any{"let_in": in})
@@ -210,6 +216,7 @@ func setupWaiting(c *Context, place setup.Computer) (list []*waitingProject, ser
 		}
 		p := &waitingProject{Project: cfg.Project, Path: setupPath(c, cfg, root), Held: heldNotes(cfg), cfg: cfg}
 		p.Address, p.short = project.Origin(cfg.Dir), setupShort(place, p.Path)
+		p.days = setupIdle(root, c.Now())
 		others, _ := project.Attached(cfg.DataDir, cfg.Project)
 		for _, other := range others {
 			if !project.OnRecord([]string{root}, other) {
@@ -232,9 +239,24 @@ func setupWaiting(c *Context, place setup.Computer) (list []*waitingProject, ser
 	}
 	sort.SliceStable(list, func(i, j int) bool {
 		a, b := list[i], list[j]
+		if a.days != b.days { // whoever has forty projects finds the ones in use at the top
+			return a.days < b.days
+		}
 		return a.Project < b.Project || a.Project == b.Project && a.Path < b.Path
 	})
 	return list, server
+}
+
+// setupIdle is for how many whole days Git was not used in a repository, by the files that it writes
+// when somebody commits, switches or stages. It says so for every agent, and reads no conversation.
+func setupIdle(root string, now time.Time) int {
+	var last time.Time
+	for _, name := range []string{"index", "HEAD", "logs/HEAD"} {
+		if info, err := os.Stat(filepath.Join(root, filepath.FromSlash(name))); err == nil && info.ModTime().After(last) {
+			last = info.ModTime()
+		}
+	}
+	return max(0, int(now.Sub(last)/(24*time.Hour)))
 }
 
 // setupPath is the path a repository is listed under: the one a person knows it by, or the folder it
@@ -248,8 +270,9 @@ func setupPath(c *Context, cfg *project.Config, root string) string {
 }
 
 // setupAskWaiting follows a setup or a login: a person at a terminal answers for all repositories
-// there and then. Nobody else is asked, and what to run stands in the text above.
-func setupAskWaiting(c *Context) error {
+// there and then. Nobody else is asked, and what to run stands in the text beside it. before is what
+// they are told first.
+func setupAskWaiting(c *Context, before string) error {
 	if c.JSON || !setupPerson(c) {
 		return nil
 	}
@@ -262,6 +285,9 @@ func setupAskWaiting(c *Context) error {
 		return nil
 	}
 	fmt.Fprintln(c.Stderr)
+	if before != "" {
+		fmt.Fprintln(c.Stderr, before)
+	}
 	return setupAskProjects(c, place, list, server)
 }
 

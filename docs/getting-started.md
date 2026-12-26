@@ -42,7 +42,7 @@ First: where should tasks and ideas go once they are sorted?
   or type the tool you use, such as "Linear, team Web"
 ```
 
-None of your settings is changed before you answer. At the end it lists every file it wrote and what is left to do: restart Claude
+None of your settings is changed before you answer that. At the end it lists every file it wrote and what is left to do: restart Claude
 Code and Codex, and trust the hooks of Bycatch in Codex, because it runs none before that:
 
 - **In the Codex app:** open Settings, then Hooks, and choose "Trust all". A button "Review hooks" at the message field leads there too.
@@ -118,6 +118,15 @@ what the agent would do and why:
 
 Answer as you like: "yes", "yes to 1, drop 2", "1 later, and tell me more about 2". Ask "what waits for me?" to go
 through the rest. Once a day a session offers that by itself.
+
+**Then look back at your old chats.** Claude Code and Codex keep them on your computer, Claude Code for 30 days unless you changed that. Say:
+
+> Look back at my old sessions with Bycatch.
+
+- You see your projects and about how much there is to read, and choose one. Until then nothing of what was said is shown to a model.
+- Your agent reads the old chats of that project, checks each find against the code, and shows at most ten things that came up and
+  were never done. For a month of work that takes some minutes and uses your plan.
+- You say "keep 1, 2 and 5". Only those are noted.
 
 After that there is nothing to remember: work as usual. To look yourself, run `bycatch sort` for the list
 with its reasons.

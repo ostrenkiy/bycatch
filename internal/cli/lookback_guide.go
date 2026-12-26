@@ -74,7 +74,8 @@ If your app asks the person before each command, tell them that they can allow t
    {cmd} add "TITLE" --why "REASON" --noticed YYYY-MM-DD --session ID
    The day and the session are those of the old conversation, so that the note says how old it is.
    Name the file in the reason if you saw one.
-   If the project has no inbox, say so and leave the list in the chat. What they drop is gone.
+   If {name} is not switched on in the project, ask whether they want it there, so that these are
+   kept: {cmd} setup --here. Without a yes the list stays in the chat. What they drop is gone.
    Then say in one line how many are in the net now. Only if they want something to show:
    {cmd} digest --picture ../FILE.png draws the net with them, without any text.
 
