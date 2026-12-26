@@ -30,7 +30,8 @@ that a session may close by itself what is solved or written down. The rest was 
   Where the repository has a project file, the session gives the name in it too, and that name counts, as on a computer. The first real session found this missing: the notes of this repository
   lie under the name in its file. A computer asks for a yes before a repository gets an inbox on a server by such a name. Here nobody is asked: a session with the connector can read all notes of the
   account anyway, so a foreign repository gains nothing by naming one. It is not shown the names of the others.
-- **The hooks are a shell script that writes nothing but one empty file.** The start says which tool to call, because hooks cannot call a connector when a session starts. The end asks once, and only where the connector
-  said that the repository has an inbox. In a thread of a Claude project that question cannot come, because the hook is given no record of the session there (issue 306).
-  So the start also names what to do before the last message. On a person's own computer the script is silent, and so it is where the program and the address of its server are on the machine. The key is no sign: a proxy can hold it.
+- **One hook, at the start, and none at the end of a turn.** It is a shell script that writes nothing. It says which tool to call, because hooks cannot call a connector when a session starts, and what to do before the last message.
+  A question at the end was built and taken out on the same day. In the first real session it told the agent to look back and to end without a word if there was nothing. The agent did,
+  Claude Code asked it for a visible answer, and it wrote the whole answer again. In a thread of a Claude project the question never came (issue 306).
+  The price: a long session that forgets to look back is not reminded. On a person's own computer the script is silent, and so it is where the program and the address of its server are on the machine. The key is no sign: a proxy can hold it.
 - **The plugin is listed nowhere while the service is by invitation.** It is made for an address (`gen cloud`), and the address is not in the repository's files for it.

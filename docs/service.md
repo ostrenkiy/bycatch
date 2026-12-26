@@ -94,8 +94,13 @@ Zip what is in DIR, add it at [claude.ai/customize/plugins](https://claude.ai/cu
 From then on a new session looks whether the repository has an inbox in the account. If not, it says nothing. "Use Bycatch here" gives it one.
 
 What such a session may do is in [this decision](decisions/2026-12-26-a-cloud-session-proposes-and-the-person-decides.md). On a machine that has the program and the address of its server,
-the hooks of the plugin are silent. **Tried so far:** that a plugin from claude.ai reaches a thread of a project with its hook at the start, its skill and its connector
-(26 December 2026). The real plugin was not tried there yet.
+the hook of the plugin is silent.
+
+Claude asks for permission when a session uses a tool of the connector. A plugin can't give that permission. The person can: at
+[claude.ai/customize/connectors](https://claude.ai/customize/connectors) they open the connector and choose "Always allow" for the read-only tools. The tools that change something can go on asking.
+
+**Tried so far** (26 December 2026): the plugin in a new cloud session. It spoke at the start and showed the notes of the repository, and
+"drop the one about the try" took a note out. Writing a new note and filing one were not tried there.
 
 ## Moving notes
 

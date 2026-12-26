@@ -8,7 +8,6 @@ import (
 	"github.com/ostrenkiy/bycatch/internal/buffer"
 	"github.com/ostrenkiy/bycatch/internal/loop"
 	"github.com/ostrenkiy/bycatch/internal/project"
-	"github.com/ostrenkiy/bycatch/internal/setup"
 )
 
 // making is a space that gets a new inbox by its first note, as the service has it.
@@ -175,13 +174,6 @@ func TestARepositoryNobodyChose(t *testing.T) {
 		t.Errorf("%+v", n)
 	}
 	a.good("note_idea", map[string]any{"title": "x", "why": "y", "repository": shop})
-}
-
-// The hook of the cloud plugin looks for the word that the connector says.
-func TestTheHookKnowsTheWord(t *testing.T) {
-	if setup.CloudIsUsed != isUsed {
-		t.Errorf("%q, %q", setup.CloudIsUsed, isUsed)
-	}
 }
 
 // The project file of a repository goes before its address, as on a computer.
