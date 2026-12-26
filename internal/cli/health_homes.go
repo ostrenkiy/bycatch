@@ -39,7 +39,7 @@ func healthLoad(c *Context, dir, store string) (*healthRead, error) {
 		// A change that is ready to merge is no item of the backlog: the list is the one that the
 		// overview takes too.
 		told = slices.DeleteFunc(told, func(t home.Told) bool { return t.Merge })
-		return &healthRead{Backlog: *health.FromHome("a list", c.Str("from"), told, healthNoEnd)}, nil
+		return &healthRead{Backlog: *health.FromHome(healthList, c.Str("from"), told, healthNoEnd)}, nil
 	}
 	// What the repository itself says comes first, then a backlog that lies there, then the rules of
 	// the whole computer.
@@ -61,6 +61,9 @@ func healthLoad(c *Context, dir, store string) (*healthRead, error) {
 	}
 	return &healthRead{Backlog: *b}, nil
 }
+
+// healthList is what a report calls the store of a list that was brought.
+const healthList = "a list"
 
 // healthNoEnd reports whether an item of a list is one that is not asked when it is done: an idea,
 // by its kind or by what the tool calls it.

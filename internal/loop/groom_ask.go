@@ -305,7 +305,7 @@ func (p Cleanup) Message() string {
 	names := p.names()
 	for _, c := range p.Changes {
 		fmt.Fprintf(&b, "%d. **%s** (%s): %s", c.No, flat(c.Title), count(len(p.of(c.No))), sentence(c.Why))
-		if mark := marks[c.Proof]; mark != "" {
+		if mark := marks[c.Proof]; mark != "" && p.closes(c.No) {
 			b.WriteString(" **" + mark + "**")
 		}
 		if len(names[c.No]) > 0 {
@@ -419,7 +419,7 @@ func (p Cleanup) Show(no int) (string, error) {
 			b.WriteString("\n")
 		}
 		fmt.Fprintf(&b, "**%d. %s** (%s)\n\n", c.No, flat(c.Title), count(len(items)))
-		if mark := marks[c.Proof]; mark != "" {
+		if mark := marks[c.Proof]; mark != "" && p.closes(c.No) {
 			b.WriteString(mark + "\n\n")
 		}
 		for _, g := range items {

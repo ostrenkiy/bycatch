@@ -107,6 +107,11 @@ func TestAllLeavesOutWhatNothingProves(t *testing.T) {
 	if got := p.Message(); !strings.Contains(got, "**Nothing proves that it is over.** Closes: Cart limit.") {
 		t.Errorf("no mark:\n%s", got)
 	}
+	// What only moves is still there, so nothing has to be proven.
+	p.Changes[1].Proof = ProofNone
+	if got := p.Message(); strings.Count(got, "Nothing proves") != 1 || !slices.Equal(p.Unproven(), []int{1}) {
+		t.Errorf("a move is marked as a closing:\n%s", got)
+	}
 	// Asked about alone, a yes is about this one.
 	p.Items, p.Changes = p.Items[:2], p.Changes[:1]
 	if got, err := p.Yes("all"); err != nil || len(got) != 1 || strings.Contains(p.Message(), "leaves out") {
