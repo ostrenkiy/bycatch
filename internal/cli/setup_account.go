@@ -13,6 +13,9 @@ import (
 // signInAt is the page where people sign in to the service that everybody shares. While it is empty
 // there is none yet, and the setup does not ask about an account. `setup --login ADDRESS` works with
 // any server that has accounts.
+//
+// The service is online since 26 December 2026. This stays empty until a copy of it was restored once and the
+// owner wants to invite people: with the address in it, everybody who sets up the next release is asked.
 var signInAt = ""
 
 // setupAskAccount asks whether this computer shares an inbox with others, and returns where to sign in
@@ -23,6 +26,7 @@ func setupAskAccount(c *Context, place setup.Computer) (string, error) {
 	}
 	fmt.Fprintf(c.Stderr, "\nDo you use more than one computer, or Claude or Codex in the cloud?\n"+
 		"Sign in, and they share one inbox. Your notes then lie on a server (%s).\n"+
+		"For now it takes people who were invited.\n"+
 		"Type \"yes\" to sign in in your browser, or press Enter to keep them on this computer.\n", flat(signInAt))
 	in := c.lines()
 	for try := 0; try < initTries; try++ {

@@ -54,7 +54,7 @@ said yes to it on that computer: the agent asks, or `bycatch setup --here` in it
 `bycatch login` alone says where a computer is connected, and `bycatch logout` disconnects it. A session in a cloud has no
 browser: make a key on the account page and set `BYCATCH_SERVER` and `BYCATCH_TOKEN` there.
 
-When the service is online, `signInAt` in `internal/cli/setup_account.go` gets the address of the page for people. From that release on
+When people are invited to the service, `signInAt` in `internal/cli/setup_account.go` gets the address of the page for people. From that release on
 `bycatch setup` asks about an account by itself.
 
 ## Connecting the Claude app or ChatGPT
