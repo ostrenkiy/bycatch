@@ -27,6 +27,9 @@ compare it with older ones.
 **A clean-up says what it only has from a comment.** If a change closes tasks because somebody wrote "solved" and nobody checked the code, the
 message says "Only a comment says so."
 
+**The clean-up guide says when to look for doubles.** Your agent now also gets the command for a list it brought from another tool. In a test
+only one of four clean-ups looked up the closest tasks.
+
 When 20 or more notes sleep, your agent tells you once in a while that you can say "clean up".
 
 **You are no longer asked about what is solved already.** An agent may close a note that waits for your yes, if it names what solved it: a commit, a file or
