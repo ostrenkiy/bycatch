@@ -90,7 +90,7 @@ func TestTheOneNoteThatFits(t *testing.T) {
 		if err := os.MkdirAll(filepath.Join(top, "clean-home", ".claude"), 0o755); err != nil {
 			t.Fatal(err)
 		}
-		a.Run("setup", "--tasks", "files").OK()
+		a.Run("setup", "--everywhere", "on", "--tasks", "files").OK()
 		setupRepository(t, a, "site", "")
 		files(a)
 		a.Run("add", "Something about copy.go", "--why", "seen in db/copy.go").OK()

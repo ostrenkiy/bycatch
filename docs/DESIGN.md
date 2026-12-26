@@ -297,7 +297,7 @@ also accepted before it. Every command takes `--json` and `--help`. `bycatch`, `
 
 | Command | Arguments and flags |
 | --- | --- |
-| `setup` | `[--home KIND=HOME]… [--tasks HOME] [--decisions HOME] [--ask-first KINDS] [--only claude\|codex] [--no-allow] [--here [--apart]] [--trust ADDRESS]… [--remove [--keep-program]]` |
+| `setup` | `[--home KIND=HOME]… [--tasks HOME] [--decisions HOME] [--ask-first KINDS] [--only claude\|codex] [--no-allow] [--login ADDRESS] [--everywhere on\|off] [--here [--apart]] [--projects] [--let-in PATH]… [--trust ADDRESS]… [--remove [--keep-program]]` |
 | `check` | `[--report]` |
 | `init` | `[--project NAME] [--only claude\|codex\|project] [--no-allow] [--join] [--home KIND=HOME]… [--tasks HOME] [--decisions HOME] [--ask-first KINDS] [--remove]` |
 | `prime` | `[--limit N] [--overview [--from -]] [--mine [--told]] [--caught [--since DURATION]]` |
@@ -721,7 +721,10 @@ section 9, all files or none are changed, a linked file stays a link, and `--rem
 - **The computer has an inbox for each repository while the data directory holds a rules file.** It is the preset with the
   homes the person chose. A repository with a project file keeps what it says: `.bycatch.rules.toml` beside it counts, and a
   project file alone means that it has no inbox. A data directory inside a repository is not believed, because a repository can set variables for a session.
-- **A repository without our files gets its inbox by itself** (`internal/project/derive.go`). The record of names comes first,
+- **A person chooses the repositories.** With `.only-chosen` in the data directory a repository without our files has an inbox only where it is
+  on record or on the list of trusted addresses (`Config.Off`); in others the hooks print nothing and commands refuse. A first `setup` writes the
+  file. A computer without it was set up by v0.7.0 or older, and there every repository has an inbox, until `setup --everywhere off`.
+- **A repository without our files finds its inbox by itself** (`internal/project/derive.go`). The record of names comes first,
   so the name stays when the repository moves or changes its address; a new repository at an old path does not get
   it. Then the address of `origin` makes the name, so that copies on several computers meet on a server. Then the path, with
   a random text of this computer in it. A folder without Git has no inbox and the hooks are silent there.
@@ -742,8 +745,8 @@ section 9, all files or none are changed, a linked file stays a link, and `--rem
   leave the command alone, and not to open the data directory, where the record of repositories lies.
 - **`setup --remove` leaves nothing of ours but the notes.** Settings that held an empty object before keep it. On Windows the
   folder of the program leaves the user's PATH when it is empty afterwards; with other programs in it, it stays.
-- **One question.** At a terminal, and with no home on the command line, `setup` says what it will add and asks where tasks and
-  ideas go. An agent, a script and `--json` are asked nothing; the text tells an agent what to ask. The result fits 24 lines.
+- **Two questions.** At a terminal, and with no home on the command line, `setup` says what it will add and asks where tasks and
+  ideas go, and at the end in which repositories it works. An agent, a script and `--json` are asked nothing; the text tells an agent what to ask. The result fits 24 lines.
 
 The one-line install (`release/get.sh.tmpl`, `release/get.ps1.tmpl`) is written with each release, with the archives and their
 checksums in it. It runs the installer of the archive and then `setup`, with the terminal as input. A program that Homebrew or Scoop
@@ -1676,6 +1679,8 @@ the person who decided.
   record is looked through for a text of 200 characters that went out through such a tool
   (`mcp__…` with send, post, reply, message or comment in its name). That is Claude Code's format;
   a record in another one holds none, so there a short session of that kind is not asked.
+- **Not after a list.** A reply that puts notes to the person (`◈`) would only be sent a second time, so the look back
+  waits for the end of a later turn (issue 281). It also rests for five minutes in the session that ran `setup --here`.
 - **Again after four hours,** counted from the last question, in a session that goes on. Only what
   came since then counts: the last message, or as much more in the record, or a new reply in it.
 - **`asked.log`** beside the inbox has a line for each question, with the time, the size of the

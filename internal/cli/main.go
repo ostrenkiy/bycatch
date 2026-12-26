@@ -330,7 +330,11 @@ func (a *App) runCommand(ctx context.Context, cmd *Command, args []string, out *
 	out.setJSON(p.json)
 	c.JSON = p.json
 	if p.help {
-		return a.help(out, cmd.Name, commandHelp(cmd))
+		text := commandHelp(cmd)
+		if cmd.HelpAlso != nil && !p.json {
+			text += cmd.HelpAlso(c)
+		}
+		return a.help(out, cmd.Name, text)
 	}
 	if p.err != nil {
 		return a.fail(out, stderr, cmd, p.err)

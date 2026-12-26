@@ -5,6 +5,14 @@ its notes from here: the section has to be there before the version is tagged.
 
 ## Unreleased
 
+**You choose the projects Bycatch works in.** `bycatch setup` asks: only in projects you pick, or in all, later ones too. You can start with a pet project. In those you did
+not pick it is silent, with no list, no question and no note. If you picked one, your agent asks a single time there, after three
+notes went where they belong, whether you want it in your other projects too. "Use Bycatch here" to your agent switches it on in one more. `bycatch setup` still writes no file into any project; only
+`bycatch init`, for teams, does. Is your computer set up already? Then nothing changes: it goes on working everywhere until you run
+`bycatch setup --everywhere off`, and projects that have notes stay on then too.
+
+**A project you took out is left in peace.** After `bycatch setup --here --remove` the sessions there no longer say how to come back.
+
 **Your agent hears from the start what is worth a note.** The first lines of a session now say it: a bug, a risk, a follow-up, a decision or a wish of yours
 that is not part of the task. Before, many agents thought of notes only when they were asked at the end of a turn.
 
@@ -15,7 +23,11 @@ other branch. They are now shown it, with the branch it is on, until their own f
 beyond the task still needs your yes.
 
 **One last message, not two.** Your agent looks back and sorts its notes before it writes to you. Only where it forgot does the question at the end of the turn come.
-A task it told you about is not brought up again only because nobody has chosen yet where tasks go.
+A task it told you about is not brought up again only because nobody has chosen yet where tasks go. A list of what waits for you no longer comes a
+second time at the end of the same turn, and after "Use Bycatch here" you get one answer.
+
+**Tidying looks into the code first.** When your agent sorts notes, cleans up or checks the health of your tasks, it is told to open the code and see whether the work
+is done already. A comment or an old date is no proof. `bycatch health` names what its rules can't see, and the clean-up guide can't be missed any more.
 
 **A reminder in long sessions.** After hours of work the agent hears again, in two sentences, what is worth a note. You don't see it. `ask_told = false` turns it off.
 

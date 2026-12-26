@@ -81,7 +81,7 @@ func newDesk(t *testing.T, repositories ...string) desk {
 	}
 	d.write(filepath.Join(home, ".claude.json"), string(data))
 	d.write(filepath.Join(home, ".codex", "config.toml"), codex)
-	if r := x.run("setup", "--ask-first", "none"); r.Code != 0 {
+	if r := x.run("setup", "--everywhere", "on", "--ask-first", "none"); r.Code != 0 {
 		t.Fatalf("%+v", r)
 	}
 	x.Env[project.EnvServer], x.Env[project.EnvToken] = "https://inbox.example", "secret"
@@ -120,7 +120,7 @@ func (d desk) waiting() []string {
 	names := []string{}
 	for _, p := range got.Projects {
 		names = append(names, filepath.Base(p.Path))
-		if p.Address != "github.com/ann/"+filepath.Base(p.Path) || got.Server != "https://inbox.example" {
+		if p.Address != "github.com/ann/"+filepath.Base(p.Path) || got.Server != d.Env[project.EnvServer] {
 			d.t.Errorf("%+v on %s", p, got.Server)
 		}
 	}
@@ -280,7 +280,44 @@ func TestSessionStartNamesTheList(t *testing.T) {
 			t.Errorf("no %q in %s", want, line)
 		}
 	}
-	if r := d.run("setup", "--help"); !strings.Contains(r.Stdout, "lets none in without it") {
+	if r := d.run("setup", "--help"); !strings.Contains(r.Stdout, "lets none in without your yes") {
 		t.Errorf("%s", r.Stdout)
+	}
+}
+
+// The first setup at a terminal: where tasks go, then in which projects it works, with those that Claude Code
+// and Codex know.
+func TestSetupAsksInWhichProjectsItWorks(t *testing.T) {
+	d := newDesk(t, "app", "blog", "work")
+	d.Env[project.EnvServer], d.Env[project.EnvToken] = "", ""
+	if r := d.run("setup", "--remove", "--keep-program"); r.Code != 0 {
+		t.Fatalf("%+v", r)
+	}
+	d.Dir, d.Stdin = d.home, "\n\nall but 3\n"
+	r := d.run("setup")
+	if r.Code != 0 || !strings.Contains(r.Stderr, "It is off in these 3:") || !strings.Contains(r.Stderr, "~/dev/work") || strings.Contains(r.Stderr, "server") {
+		t.Fatalf("%+v", r)
+	}
+	if r := d.run("setup", "--json"); !strings.Contains(r.Stdout, `"only_chosen":true`) || !strings.Contains(r.Stdout, "blog") || strings.Contains(r.Stdout, "work") {
+		t.Errorf("chosen: %+v", r)
+	}
+	if left := d.waiting(); len(left) != 1 || !strings.HasPrefix(left[0], "work") {
+		t.Errorf("not chosen: %q", left)
+	}
+	block, err := os.ReadFile(filepath.Join(d.home, ".codex", "AGENTS.md"))
+	if err != nil || !strings.Contains(string(block), "do not mention it") || strings.Contains(string(block), "every Git repository") {
+		t.Errorf("what Codex reads in every project: %v\n%s", err, block)
+	}
+	// The other answer, on a computer that starts anew. Nothing is asked about single projects then.
+	d.run("setup", "--remove", "--keep-program")
+	d.Stdin = "\nyes\n2\n"
+	if r := d.run("setup"); r.Code != 0 || !strings.Contains(r.Stderr, "Type 1 or 2.") || !strings.Contains(r.Stdout, "Every Git repository on it has an inbox.") || strings.Contains(r.Stderr, "~/dev/work") {
+		t.Errorf("everywhere: %+v", r)
+	}
+	if r := d.run("setup"); strings.Contains(r.Stderr, "Where should") {
+		t.Errorf("asked a second time: %+v", r)
+	}
+	if r := d.run("setup", "--everywhere", "maybe"); r.Code != api.ExitUsage {
+		t.Errorf("%+v", r)
 	}
 }

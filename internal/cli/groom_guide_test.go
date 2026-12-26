@@ -92,3 +92,35 @@ func TestSkillLeadsToGrooming(t *testing.T) {
 		t.Errorf("the skill does not lead to %s:\n%s", brand.Cmd("groom"), text)
 	}
 }
+
+// Agents that were asked for a clean-up opened the help page and never the guide. So the page
+// brings it, to an agent in a repository on the loop, and nobody else has to scroll past it.
+func TestGroomHelpBringsTheGuideToAnAgent(t *testing.T) {
+	x := sortCLI(t)
+	guide := sortOK(t, x, "groom")
+	help := sortOK(t, x, "groom", "--help")
+	if !strings.HasPrefix(help, commandHelp(registry["groom"])) || !strings.HasSuffix(help, guide) {
+		t.Errorf("the help page does not end with the guide:\n%s", help)
+	}
+	for _, want := range []string{"Look into the code for every task", "Neither is age"} {
+		if !strings.Contains(guide, want) {
+			t.Errorf("the guide does not say %q", want)
+		}
+	}
+}
+
+func TestGroomHelpAloneWithoutTheLoop(t *testing.T) {
+	x := newTestCLI(t)
+	if r := x.run("groom", "--help"); r.Code != 0 || r.Stdout != commandHelp(registry["groom"]) {
+		t.Errorf("exit %d:\n%s", r.Code, r.Stdout)
+	}
+}
+
+// The rules of the check see words and dates. What they cannot see is said where the agent reads.
+func TestHealthSaysWhatItCannotSee(t *testing.T) {
+	for _, want := range []string{"open the code", brand.Cmd("health", "--closest", "all"), "began and left", "--from FILE"} {
+		if !strings.Contains(healthUnseen(), want) {
+			t.Errorf("the check does not say %q:\n%s", want, healthUnseen())
+		}
+	}
+}

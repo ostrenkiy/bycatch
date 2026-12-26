@@ -86,9 +86,11 @@ where things are kept
    A new owner is not a result: it leaves the item as open as before.
    For a topic that stands in several places, search under two or three names and propose one main
    place, usually the one that others point to. The rest moves there and leaves a line behind.
-4. Check before you claim. Open the code or the decision for everything that is folded, over or
-   urgent, and say what you did not check. A comment that says "solved" is no proof: look for the
-   change. Then look for doubles, also when you read every item: {cmd} health --closest all
+4. Look into the code for every task: is it done already? Then check before you claim. Open the
+   code or the decision for everything that is folded, over or urgent, and say what you did not
+   check. A comment that says "solved" is no proof: look for the change. Neither is age: an old
+   task that nothing shows to be over stays, and the note may ask about it.
+   Then look for doubles, also when you read every item: {cmd} health --closest all
    names for each task the five worded most like it, and {cmd} health --from FILE --closest all
    does it for a list you brought. Read those five and fold what serves one purpose: words that
    look alike are no proof either.

@@ -87,8 +87,8 @@ func TestSetupOnACleanComputer(t *testing.T) {
 		t.Errorf("setup --here before the setup: exit %d", r.Code)
 	}
 
-	setupSays(t, a.Run("setup", "--tasks", "Linear, team Web").OK(), "This computer is set up.")
-	setupSays(t, a.Run("setup", "--tasks", "Linear, team Web").OK(), "nothing had to change")
+	setupSays(t, a.Run("setup", "--everywhere", "on", "--tasks", "Linear, team Web").OK(), "This computer is set up.")
+	setupSays(t, a.Run("setup", "--everywhere", "on", "--tasks", "Linear, team Web").OK(), "nothing had to change")
 
 	// The first catch.
 	setupSays(t, a.Run("add", "Fix the login test", "--why", "Fails 1 in 10.", "--kind", "task").OK(), "noted")
@@ -136,7 +136,7 @@ func TestSetupOnACleanComputer(t *testing.T) {
 	if r := attachHook(t, a, "session-start", a.Dir).OK(); r.Stdout != "" {
 		t.Errorf("the hook speaks after --remove: %s", r.Stdout)
 	}
-	a.Run("setup", "--tasks", "files").OK()
+	a.Run("setup", "--everywhere", "on", "--tasks", "files").OK()
 	setupSays(t, attachHook(t, a, "session-start", a.Dir).OK(), "Use UTC")
 }
 
@@ -153,7 +153,7 @@ func TestSetupWithTheIssuesOfEachRepository(t *testing.T) {
 	}
 	const look = "Only if the person may change this repository."
 	setupRepository(t, a, "site", "https://github.com/somebody/site.git")
-	setupSays(t, a.Run("setup", "--tasks", "github").OK(), "GitHub Issues of each repository")
+	setupSays(t, a.Run("setup", "--everywhere", "on", "--tasks", "github").OK(), "GitHub Issues of each repository")
 	a.Run("add", "Fix the login test", "--why", "Fails 1 in 10.", "--kind", "task").OK()
 	setupSays(t, a.Run("sort", "B-1", "--send", "--owner", "ann", "--done-when", "it passes").OK(), "B-1", look)
 	setupSays(t, a.Run("sort", "B-1", "--yes", "--by", "ann").OK(), "goes to: GitHub Issues of this repository\n"+look)
@@ -181,7 +181,7 @@ func TestAMadeUpAddressReadsNothingFromTheServer(t *testing.T) {
 		a.Env("HOME", home)
 		a.Env(project.EnvDataDir, filepath.Join(home, "data"))
 		setupRepository(t, a, name, address)
-		setupSays(t, a.Run("setup", "--tasks", "Linear, team Web").OK(), "needs your yes once")
+		setupSays(t, a.Run("setup", "--everywhere", "on", "--tasks", "Linear, team Web").OK(), "needs your yes once")
 		return a
 	}
 	first := computer("shop", "sess-1")
@@ -189,18 +189,27 @@ func TestAMadeUpAddressReadsNothingFromTheServer(t *testing.T) {
 	first.Run("add", secret, "--why", "Seen today.").OK()
 
 	made := computer("unpacked", "sess-2")
-	nothing := func(when string) {
+	nothing := func(when string, asked bool) {
 		t.Helper()
 		start := attachHook(t, made, "session-start", made.Dir).OK()
-		if !strings.Contains(start.Stdout, project.LetInCommand()) {
+		if !asked {
+			// They have answered already, and a no is not asked about again.
+			if out := start.Stdout + attachHook(t, made, "stop", made.Dir).Stdout; out != "" {
+				t.Errorf("%s: the hooks speak:\n%s", when, out)
+			}
+		} else if !strings.Contains(start.Stdout, project.LetInCommand()) {
 			t.Errorf("%s: the start of a session does not say what a person can do:\n%s", when, start.Stdout)
 		}
 		runs := []bintest.Result{start, attachHook(t, made, "stop", made.Dir), attachHook(t, made, "session-end", made.Dir)}
 		for _, line := range []string{"sort", "sort --json", "sort --show B-1", "sort --mine", "sort --done B-1", "sort --drop B-1", "prime", "prime --overview", "prime --caught", "prime --mine", "groom", "health", "lookback"} {
 			runs = append(runs, made.Run(strings.Fields(line)...))
 		}
-		// Its own note waits, and is no yes.
-		runs = append(runs, made.Run("add", "A note of its own", "--why", "It comes first.").OK(), made.Run("sort"))
+		// Its own note waits, and is no yes. After a no there is none.
+		note := made.Run("add", "A note of its own", "--why", "It comes first.")
+		if asked != (note.Code == 0) {
+			t.Errorf("%s: add: exit %d\n%s", when, note.Code, note.Stderr)
+		}
+		runs = append(runs, note, made.Run("sort"))
 		for _, r := range runs {
 			if strings.Contains(r.Stdout+r.Stderr, secret) {
 				t.Errorf("%s: a repository that nobody let in reads the inbox:\n%s%s", when, r.Stdout, r.Stderr)
@@ -208,13 +217,13 @@ func TestAMadeUpAddressReadsNothingFromTheServer(t *testing.T) {
 		}
 		setupSays(t, first.Run("sort").OK(), secret, "A note of its own")
 	}
-	nothing("before the yes")
+	nothing("before the yes", true)
 	setupSays(t, made.Run("setup", "--here").OK(), "1 note that waited is in it now")
 	setupSays(t, attachHook(t, made, "session-start", made.Dir).OK(), secret)
 
 	first.Run("sort", "--done", "B-2").OK()
 	made.Run("setup", "--here", "--remove").OK()
-	nothing("after the yes was taken back")
+	nothing("after the yes was taken back", false)
 }
 
 // What a version before the file let-in had let in by itself is asked about once, with a server. Until
@@ -290,4 +299,105 @@ func TestAnInboxThatNobodyHasIsNotFreeToTake(t *testing.T) {
 	}
 	first.Run("setup", "--here").OK()
 	setupSays(t, first.Run("sort").OK(), secret)
+}
+
+// Somebody tries it in one project. In every other one there is not a word of it and no note, until
+// they choose that one too; and without a file in any.
+func TestAPersonChoosesTheProjects(t *testing.T) {
+	for _, mode := range []bintest.Mode{bintest.Local, bintest.Served} {
+		w := bintest.NewWorld(t, mode)
+		a := w.ClaudeCode(attachSession)
+		home := t.TempDir()
+		data := filepath.Join(home, "data")
+		a.Env("HOME", home)
+		a.Env(project.EnvDataDir, data)
+		if err := os.MkdirAll(filepath.Join(home, ".claude"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		setupRepository(t, a, "work", "https://github.com/firm/work.git")
+		setupSays(t, a.Run("setup", "--tasks", "files").OK(), "works only in projects you choose", "Every Git repository")
+		silent := func(when string) {
+			t.Helper()
+			for _, event := range []string{"session-start", "file", "stop", "session-end"} {
+				if r := attachHook(t, a, event, a.Dir).OK(); r.Stdout+r.Stderr != "" {
+					t.Errorf("%s: %s speaks:\n%s%s", when, event, r.Stdout, r.Stderr)
+				}
+			}
+			r := a.Run("add", "A leftover", "--why", "The skill is there in every project.")
+			if r.Code == 0 || !strings.Contains(r.Stderr, "notes nothing here and does not bring it up") {
+				t.Errorf("%s: add: exit %d\n%s", when, r.Code, r.Stderr)
+			}
+			setupSays(t, a.Run("check"), "you have not chosen this project")
+			setupUntouched(t, a)
+		}
+		silent("before any choice")
+
+		setupRepository(t, a, "pet", "https://github.com/ann/pet.git")
+		setupSays(t, a.Run("setup", "--here").OK(), "No file was written into it.")
+		a.Run("add", "Fix the login test", "--why", "Fails 1 in 10.").OK()
+		setupSays(t, attachHook(t, a, "session-start", a.Dir).OK(), "Fix the login test")
+		setupUntouched(t, a)
+		setupSays(t, a.Run("setup", "--tasks", "files").OK(), "works in 1 project you chose")
+
+		setupRepository(t, a, "work", "https://github.com/firm/work.git")
+		silent("with another one chosen")
+		a.Run("setup", "--here").OK()
+		setupSays(t, attachHook(t, a, "session-start", a.Dir).OK(), "0 unsorted", "that waited")
+		a.Run("setup", "--here", "--remove").OK()
+		silent("after a no")
+
+		// Where all are on, turning back keeps those in use.
+		a.Run("setup", "--everywhere", "on").OK()
+		setupRepository(t, a, "third", "https://github.com/ann/third.git")
+		if r := attachHook(t, a, "session-start", a.Dir).OK(); r.Stdout == "" {
+			t.Error("everywhere: silent")
+		}
+		a.Run("setup", "--everywhere", "off").OK()
+		silent("turned back")
+		setupRepository(t, a, "pet", "https://github.com/ann/pet.git")
+		setupSays(t, attachHook(t, a, "session-start", a.Dir).OK(), "Fix the login test")
+	}
+}
+
+// A computer that was set up before one could choose has no word on it. There an update takes nothing
+// from anybody: every repository goes on having its inbox, also after the setup ran again.
+func TestAnUpdateSilencesNoRepository(t *testing.T) {
+	w := bintest.NewWorld(t, bintest.Local)
+	a := w.ClaudeCode(attachSession)
+	home := t.TempDir()
+	data := filepath.Join(home, "data")
+	a.Env("HOME", home)
+	a.Env(project.EnvDataDir, data)
+	if err := os.MkdirAll(filepath.Join(home, ".claude"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	setupRepository(t, a, "site", "")
+	a.Run("setup", "--tasks", "files").OK()
+	if err := os.Remove(filepath.Join(data, ".only-chosen")); err != nil { // as v0.7.0 left it
+		t.Fatal(err)
+	}
+	setupSays(t, attachHook(t, a, "session-start", a.Dir).OK(), "0 unsorted")
+	setupSays(t, a.Run("setup").OK(), "Every Git repository")
+	setupSays(t, attachHook(t, a, "session-start", a.Dir).OK(), "0 unsorted")
+	a.Run("add", "A leftover", "--why", "Seen.").OK()
+}
+
+// A machine in a cloud is new for each session. Its script names the repositories, and that is the choice.
+func TestTheListOfACloudIsAChoice(t *testing.T) {
+	w := bintest.NewWorld(t, bintest.Local)
+	a := w.ClaudeCode(attachSession)
+	home := t.TempDir()
+	a.Env("HOME", home)
+	a.Env(project.EnvDataDir, filepath.Join(home, "data"))
+	if err := os.MkdirAll(filepath.Join(home, ".claude"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	a.Run("setup", "--trust", "https://github.com/ann/shop.git").OK()
+	a.Run("setup", "--tasks", "files").OK()
+	setupRepository(t, a, "shop", "https://github.com/ann/shop.git")
+	setupSays(t, attachHook(t, a, "session-start", a.Dir).OK(), "0 unsorted")
+	setupRepository(t, a, "other", "https://github.com/ann/other.git")
+	if r := attachHook(t, a, "session-start", a.Dir).OK(); r.Stdout != "" {
+		t.Errorf("another one speaks:\n%s", r.Stdout)
+	}
 }

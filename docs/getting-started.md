@@ -32,10 +32,10 @@ irm https://raw.githubusercontent.com/ostrenkiy/homebrew-tap/main/install.ps1 | 
 ```
 
 It downloads one program, checks it, and puts it into `~/.local/bin`, on Windows `.local\bin` in your user folder. No
-administrator is needed. Then it says what it will change and asks one question:
+administrator is needed. Then it says what it will change and asks where your tasks go:
 
 ```
-One question: where should tasks and ideas go once they are sorted?
+First: where should tasks and ideas go once they are sorted?
   1  ask me in each project, when the first one comes up (press Enter)
   2  GitHub Issues, each project in its own
   3  files in the repository, each project in its own, decisions and facts too
@@ -49,8 +49,18 @@ Code and Codex, and trust the hooks of Bycatch in Codex, because it runs none be
 - **In a terminal:** start `codex`. It says "Hooks need review": choose "Trust all and continue". Later, `/hooks` opens the list.
   In the app `/hooks` does nothing: it goes to the agent as a message.
 
-**From then on every Git repository on this computer has an inbox of its own,** and none of them gets a file. A second
-project needs nothing. What you noted in one project is not shown in another.
+**Then you choose where it works:** only in projects you pick, or in all of them, later ones too. You can start with one,
+such as a pet project. If you pick, the setup lists the projects that Claude Code or Codex knows, and you answer "1", "1 2" or "all". In every project you did not pick Bycatch is silent: no list, no question, no note. No project gets a
+file, so nobody who works there with you sees that you use it.
+
+- **To switch it on in another project,** say "Use Bycatch here" to your agent in it, or run `bycatch setup --here`.
+  `bycatch setup --projects` lists all that you have not chosen, and `bycatch setup --here --remove` switches it off again.
+- **To have it everywhere,** in later projects too: `bycatch setup --everywhere on`. That is how it was up to v0.7.0. If you set up
+  your computer with one of those versions, it stays that way until you run `bycatch setup --everywhere off`.
+- **What stays the same for all projects:** the skill and the permissions lie in your own settings, so your agent can know in any project
+  that Bycatch exists. It is told to leave it alone where you have not chosen it.
+
+Each project has an inbox of its own. What you noted in one is not shown in another.
 
 - **To change the answer,** run `bycatch setup` again, or say it at once: `bycatch setup --tasks "Linear, team Web"
   --decisions files`.
@@ -287,7 +297,7 @@ codex plugin add bycatch@bycatch
 1. **Trust its hooks.** Codex leaves that step to you. In a terminal it asks "Hooks need review" at the next start: choose
    "Trust all and continue", or look at them first, each says what it does. In the app: Settings, Hooks, "Trust all". Nothing of Bycatch runs before that.
 2. **Say yes to the setup.** The plugin is small and does not hold the program. If Bycatch is not on this computer, your
-   agent says so in the next session and offers to fetch it. It asks you one question, where tasks and ideas should go. If the program is there and was never
+   agent says so in the next session and offers to fetch it. It asks you where tasks and ideas should go, and in which projects Bycatch should work. If the program is there and was never
    set up, the agent offers that too, once a week at most.
 
 After that, a session notes what it leaves behind and asks you once, as in Claude Code.
@@ -363,7 +373,9 @@ tar xzf bycatch-VERSION-linux-amd64.tar.gz && sh bycatch-VERSION-linux-amd64/ins
   tell the person and offer to [update](#update) it.
 - **Install with the line of step 1.** It asks nothing where no person is at the terminal, and ends with what to ask.
   If the person uses Homebrew or Scoop, use that instead, then run `bycatch setup`.
-- **Where things go is the person's choice.** Ask them that one question, then run `bycatch setup --tasks HOME`. If they
+- **Which projects is the person's choice too.** Ask, and suggest the one you are in. `bycatch setup --here` switches it on there,
+  `bycatch setup --projects` lists others. Take `bycatch setup --everywhere on` only if they say so.
+- **Where things go is the person's choice.** Ask them, then run `bycatch setup --tasks HOME`. If they
   are not there, leave it open: items wait in the inbox until somebody chooses.
 - **The setup writes into the person's own settings,** and lets the everyday commands of Bycatch run without a prompt.
   Tell them so. Sending an item somewhere is not among them, on purpose: it can put text where others read it. Do not

@@ -40,6 +40,7 @@ type textData struct {
 	Codex     bool   // in the plugin of Codex, which brings no program
 	Behind    bool   // a comment on a change names what it left behind
 	Computer  bool   // for every repository on a computer, and not for one
+	Chosen    bool   // of those, only the repositories that the person chose
 	Ask       bool   // a person is asked before items of some kind go home
 	Begin     string // markers of the AGENTS.md block
 	End       string

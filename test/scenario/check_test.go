@@ -36,7 +36,7 @@ func TestCheckOnACleanComputer(t *testing.T) {
 		setupSays(t, r, want, not...)
 	}
 	check(api.ExitFindings, "Next: run `bycatch setup`")
-	if r := a.Run("setup", "--only", "claude", "--decisions", "files"); r.Code != 0 {
+	if r := a.Run("setup", "--everywhere", "on", "--only", "claude", "--decisions", "files"); r.Code != 0 {
 		t.Fatal(r.Stderr)
 	}
 	check(0, "Bycatch works here.\n", "ran when this session started")

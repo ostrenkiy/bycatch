@@ -209,7 +209,7 @@ func hookFileProject(c *Context, dir string, files []string) (cfg *project.Confi
 // hookFileOn reports whether the rules of a project want this hook.
 func hookFileOn(cfg *project.Config) bool {
 	r, err := rulesFor(cfg)
-	return err == nil && r != nil && r.ShowFit
+	return err == nil && r != nil && r.ShowFit && !cfg.Off()
 }
 
 // hookInRoot returns those of the files that are in the repository, as paths from its root.

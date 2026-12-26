@@ -31,8 +31,8 @@ irm https://raw.githubusercontent.com/ostrenkiy/homebrew-tap/main/install.ps1 | 
 ```
 
 The first line is for macOS and Linux, the second for Windows. It installs one program, says what it will change,
-and asks one question: where tasks should go. Then every Git repository on the computer has an inbox, with no file
-added to any. `bycatch setup --remove` takes everything out again.
+and asks two questions: where tasks should go, and where it should work: only in projects you pick, and silent in
+all others, or in all of them. No file is added to any project. `bycatch setup --remove` takes everything out again.
 
 ## What it looks like
 

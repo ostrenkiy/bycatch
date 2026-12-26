@@ -63,7 +63,7 @@ func newerCLI(t *testing.T) (x *testCLI, asked *int, start func() string) {
 	t.Cleanup(func() { Version = was })
 	x, home := newSetupCLI(t)
 	x.OnPath = true
-	if r := x.run("setup"); r.Code != 0 {
+	if r := x.run("setup", "--everywhere", "on"); r.Code != 0 {
 		t.Fatalf("%+v", r)
 	}
 	x.Interactive, x.Host.Terminal = false, false

@@ -226,6 +226,10 @@ func runHook(c *Context) error {
 		}
 	}
 
+	if err == nil && !c.JSON && cfg.Off() {
+		return nil // nobody chose this repository, or a person said no to it: not a word
+	}
+
 	// Once for each event, however many of our hooks a session has. With --json somebody asks for
 	// one document, and gets it.
 	if err == nil && !c.JSON && (hookFormerActs(c, cfg, harness) || !hookFirst(cfg, event, harness, in)) {
@@ -524,7 +528,9 @@ func hookAsk(ctx context.Context, c *Context, cfg *project.Config, harness strin
 	if in.StopHookActive {
 		return res, nil
 	}
-	if below == "" && hookToldDue(c, cfg, l.Rules, harness, session, in, !res.Asked) {
+	// A reply that ends with notes put to the person would only be sent a second time (issue 281). The look
+	// back comes at the end of a later turn.
+	if below == "" && (!put || res.Asked) && !hereJustNow(c, cfg, session) && hookToldDue(c, cfg, l.Rules, harness, session, in, !res.Asked) {
 		res.Asked, res.Told = true, true
 	}
 	if res.Told || !res.Ask.Empty() {

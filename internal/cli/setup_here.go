@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/ostrenkiy/bycatch/internal/api"
 	"github.com/ostrenkiy/bycatch/internal/brand"
@@ -37,7 +38,7 @@ func setupHereConfig(c *Context) (*project.Config, error) {
 				Hint("run it in a repository, or make one here with `git init`")
 		}
 		return nil, api.Errorf(api.CodeNotFound, "this computer is not set up yet, and this repository has no %s", brand.ProjectFile()).
-			Hint("%s sets up the whole computer", brand.Cmd("setup")).
+			Hint("%s sets it up, and then you choose the projects", brand.Cmd("setup")).
 			Hint("%s sets up this repository alone, with files that you commit", brand.Cmd("init"))
 	}
 	if err != nil {
@@ -100,6 +101,9 @@ func setupHere(c *Context, choices []rules.Choice) error {
 		return err
 	}
 	cfg.Copy = "" // it is in now
+	if res.LetIn && cfg.Meta.Session != "" {
+		loopAsked(cfg).Add(hereKey+cfg.Meta.Session, 0, c.Now())
+	}
 	l, err := c.LoopAt(cfg)
 	if err != nil {
 		return err
@@ -116,6 +120,23 @@ func setupHere(c *Context, choices []rules.Choice) error {
 	}
 	c.Printf("%s", setupHereText(c, cfg, l != nil && l.Rules.Personal, res))
 	return nil
+}
+
+const (
+	// hereKey stands, with the session after it, for "switched on here" in the list of what was asked.
+	hereKey = "here:"
+	// hereRests is how long the look back rests in the session that did it. The answer to "Use Bycatch here" is
+	// about nothing else, and asked at once the agent only said it a second time.
+	hereRests = 5 * time.Minute
+)
+
+// hereJustNow reports whether the session has just switched this repository on.
+func hereJustNow(c *Context, cfg *project.Config, session string) bool {
+	if cfg.DataDir == "" {
+		return false
+	}
+	at, _, ok := loopAsked(cfg).Last(hereKey + session)
+	return ok && !at.IsZero() && c.Now().Sub(at) < hereRests
 }
 
 // setupHereRules writes the rules of one project that its user keeps to themselves. They start
@@ -177,7 +198,11 @@ func setupHereText(c *Context, cfg *project.Config, personal bool, res setupHere
 	if len(res.Others) > 0 {
 		b.WriteString(", together with " + initOwners(res.Others))
 	}
-	b.WriteString(".\n")
+	b.WriteString(".")
+	if cfg.Derived {
+		b.WriteString(" No file was written into it.")
+	}
+	b.WriteString("\n")
 	if res.Released > 0 {
 		b.WriteString(plural(res.Released, "note that waited is", "notes that waited are") + " in it now.\n")
 	}

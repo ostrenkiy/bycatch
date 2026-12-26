@@ -320,7 +320,21 @@ func healthText(rep *health.Report) string {
 		fmt.Fprintf(&b, "score %d of 100, from shares and not from counts: a list that got shorter can score lower\n", rep.Score)
 	}
 	b.WriteString("how the score is made: " + brand.Cmd("health", "--explain") + "\n")
+	if rep.Open > 0 {
+		b.WriteString("\n" + healthUnseen())
+	}
 	return b.String()
+}
+
+// healthUnseen says what no rule here can find. Agents that were asked how healthy a backlog is
+// answered from its wording alone, so the check names what is left to read, and where.
+func healthUnseen() string {
+	return "These rules read words and dates only. Before you say how healthy the list is, read it, and look for\n" +
+		"  work that the code has done already: open the code, a comment or an age is no proof\n" +
+		"  the same work in other words: " + brand.Cmd("health", "--closest", "all") + " names the five to read for each\n" +
+		"  work that somebody began and left, also where no status says so\n" +
+		"  tasks that nobody could act on, such as a form that was never filled in\n" +
+		"A list from another tool comes with --from FILE: " + brand.Cmd("health", "--help") + "\n"
 }
 
 // healthPlace is what looks like the place of an item and not like a title.
