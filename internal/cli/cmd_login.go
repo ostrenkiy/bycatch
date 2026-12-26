@@ -76,6 +76,9 @@ func resultOf(l *project.Login) loginResult {
 	return loginResult{Connected: true, Server: l.Server, Account: l.People, Name: l.Name}
 }
 
+// whatGoes says what a server gets of a note, before the first one goes there.
+const whatGoes = "A note goes there with its reason, the branch, the commit and the names of its files. The words of your chat stay here."
+
 func runLogin(c *Context) error {
 	address := ""
 	if c.Args().More() {
@@ -103,6 +106,7 @@ func runLogin(c *Context) error {
 		return c.PrintJSON(res)
 	}
 	c.Printf("This computer is connected to %s as %q.\n", flat(l.People), flat(l.Name))
+	c.Printf("%s\n", whatGoes)
 	c.Printf("Each repository is asked about once on this computer before it uses your account. Your agent asks you, or run `%s` in it. `%s` lists all that wait, for one answer.\n", project.LetInCommand(), brand.Cmd("setup", "--projects"))
 	if hasLocalNotes(dataDir) {
 		c.Printf("Notes that were on this computer before are still here. `%s` counts them, and sends them to your account when you say so.\n", brand.Cmd("move"))

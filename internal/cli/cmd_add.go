@@ -217,7 +217,10 @@ func addOrigin(c *Context, l *loop.Loop, args loop.NoteArgs, named []string, ear
 		return buffer.Origin{}, nil
 	}
 	m := origin.Moment{Now: c.Now(), Root: l.Rules.Root, Dir: c.Dir, Named: named, Text: args.Title + "\n" + args.Why}
-	if l.Rules.Origin == rules.OriginLines {
+	// Words of a chat stay off a server until somebody says otherwise. Where it is not known
+	// which inbox this is, they stay out too.
+	cfg, err := c.Config()
+	if l.Rules.Origin == rules.OriginLines && err == nil && (cfg.Server == "" || l.Rules.LinesOut) {
 		m.Lines = true
 		if !earlier {
 			m.Record = record.Find(c.Env, l.Who.Session, c.Now())

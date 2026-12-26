@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/ostrenkiy/bycatch/internal/api"
 	"github.com/ostrenkiy/bycatch/internal/buffer"
@@ -43,6 +44,41 @@ func openIn(t *testing.T, dir, name string) buffer.Buffer {
 	b := buffer.Open(buffer.Path(project.StoreDir(dir, name)))
 	t.Cleanup(func() { b.Close() })
 	return b
+}
+
+// Words of a chat stay on this computer, also those in the copy that can bring a sorted note back.
+func TestMoveLeavesTheWordsOfAChatHere(t *testing.T) {
+	x := newTestCLI(t)
+	data, there := x.Env[project.EnvDataDir], t.TempDir()
+	url := inboxServer(t, there, "laptop", "the-key")
+	if err := project.WriteLogin(data, project.Login{Server: url, People: "https://app.example", Key: "the-key", Name: "laptop"}); err != nil {
+		t.Fatal(err)
+	}
+	here := openIn(t, data, "shop")
+	from := buffer.Origin{Branch: "fix/login", Lines: "asked: a word of the chat"}
+	for _, title := range []string{"one", "two"} {
+		if _, err := here.Add(t.Context(), buffer.Note{Title: title, Why: "x", Actor: "a", At: testNow, Origin: from}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := here.Sort(t.Context(), 1, buffer.Sorting{Outcome: buffer.Dropped, At: testNow, Keep: testNow.Add(time.Hour)}); err != nil {
+		t.Fatal(err)
+	}
+	if r := x.run("move", "--yes"); r.Code != 0 {
+		t.Fatalf("%+v", r)
+	}
+	got, err := buffer.All(t.Context(), openIn(t, there, "shop"))
+	if err != nil || len(got) != 2 || got[0].Copy == nil {
+		t.Fatalf("%+v, %v", got, err)
+	}
+	for _, o := range []buffer.Origin{got[0].Copy.Item.Origin, got[1].Item.Origin} {
+		if o.Lines != "" || o.Branch != "fix/login" {
+			t.Errorf("%+v", o)
+		}
+	}
+	if it, err := here.Get(t.Context(), 2); err != nil || it.Origin.Lines == "" {
+		t.Errorf("here: %+v, %v", it, err)
+	}
 }
 
 func TestMoveFromThisComputerToTheAccount(t *testing.T) {

@@ -51,6 +51,10 @@ bycatch login app.example
 The browser opens and asks for a yes. From then on a repository uses the inbox of the account once a person
 said yes to it on that computer: the agent asks, or `bycatch setup --here` in it says so.
 `bycatch setup --projects` takes one yes for all of them. A new computer does everything in one run with `bycatch setup --login ADDRESS`.
+
+A note goes there with its reason, the branch, the commit and the names of its files, and without the words of the chat
+([what a note takes along](shared-inbox.md#before-you-start-who-can-read-what)). `bycatch login` says so when it connects.
+
 `bycatch login` alone says where a computer is connected, and `bycatch logout` disconnects it. A session in a cloud has no
 browser: make a key on the account page and set `BYCATCH_SERVER` and `BYCATCH_TOKEN` there.
 

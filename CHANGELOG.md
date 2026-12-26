@@ -35,6 +35,10 @@ is done already. A comment or an old date is no proof. `bycatch health` names wh
 before, about something else. Now your last request and the agent's last sentence go with a note only if they belong to the work
 going on right then. Otherwise they are left out.
 
+**The words of your chat stay off a server.** With a shared inbox, what you asked, what the agent said last and five lines of code used to go
+along with a note. Now only its reason, the branch, the commit and the names of its files do, and `bycatch login` says so. To have the words there as well, write
+`lines_on_server = true` under `[buffer]`, once Bycatch is updated on every computer: an older version refuses the file. `bycatch move` leaves the words here.
+
 ## v0.7.0 (2026-12-26)
 
 **A full inbox stays readable, one yes lets in all your projects, and Bycatch is a plugin for Codex too.**
