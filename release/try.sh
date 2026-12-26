@@ -88,7 +88,7 @@ if [ -f "$downloads/install.sh" ]; then
 		cp "$HOME/.claude/settings.json" "$work/settings-before"
 		# Without the program of the steps above, and without one that Homebrew or Scoop looks after: the
 		# line rightly leaves that alone, and here it is to install its own.
-		PATH=$(printf %s "$PATH" | tr : '\n' | while IFS= read -r dir; do
+		PATH=$(printf '%s\n' "$PATH" | tr : '\n' | while IFS= read -r dir; do
 			[ -e "$dir/bycatch" ] || [ -e "$dir/bycatch.exe" ] || printf '%s:' "$dir"
 		done)
 		PATH=${PATH%:}
