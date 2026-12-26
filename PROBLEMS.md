@@ -172,64 +172,12 @@ documented. According to the documentation, a plugin's session-end hook cannot r
 shared 1.5-second budget the way the project settings file can. A session whose end hook does
 not run lacks only its line in the record of sessions. To close: one session ended by closing the terminal.
 
-## Health check: open
+## The report draft on public backlogs
 
-The work on the check and on its score is [issue 22](https://github.com/ostrenkiy/bycatch/issues/22).
-Here stands what is known not to work.
-
-**Beads is read from its committed file, not through `bd`.** The brief asks for an adapter
-"if it can read through the `bd` command line". Checked against Beads 1.4.0 on 2026-12-14
-(sources, not a run): the data lives in a Dolt database under `.beads/embeddeddolt/`, which
-git ignores, so a clone has no database; `bd` then answers "Database not initialized", and
-`bd bootstrap` writes into the clone and may fetch from the network. `bd` is not installed
-on the build machine either, and installing it needs the owner's word. So `health` reads
-`.beads/issues.jsonl` as a file and runs nothing. For the Rust port (`br`) and for `bd`
-before 0.50 that file is the data itself. For `bd` today it is an export the project opts
-into: it can lag the database indefinitely (it is refreshed only on some writes and
-commits), and by default it leaves out wisps, templates, memories and the machinery's own
-records (agents, roles, messages), which the adapter would leave out anyway. Assumed: a
-report on a `bd` repository is a report on its last export. To close: read through
-`bd list --json --all --limit 0 --readonly` where a database exists, once `bd` may be
-installed.
-
-**The duplicate labels were made by models, and the owner accepted that.** All 2,266
-labels were made by model labelers and settled by a third reader where two disagreed
-(`DECISIONS.md`, "Duplicate benchmark" and "The second batch"). The brief asked that the
-owner confirm a part before any number is published; on 2026-12-15 the owner said labeling
-by models is acceptable and can be automated this way, so no person checked individual
-pairs. Two things limit them. The labels are as good as the models' reading of two task
-texts. And the 760 of the second batch were read by Opus labelers only, at the owner's
-word to keep the labeling lean: the stronger model that reviewed the 159 decisive pairs
-of the first batch, and changed 27 of them, mostly overlap that was different work, did
-not read these. To tighten it: the owner works through the `review.md` sheets under
-`corpus/local/bench*`, or a part of them, and the corrections are merged with
-`corpus/bench/merge.py` of v0.6.0 before the report leaves draft.
-
-**Criteria are known by English headings.** A section of completion criteria is
-recognized by its heading ("Acceptance Criteria", "Done when" and the like). At least two
-Backlog.md backlogs of the second batch are written in other languages and have every
-open item counted under "no criteria". Not fixed: a list of headings per language would
-never end. To close: read the tool's own markers where a file has them, and say in the
-output that no criteria section was recognized in any item.
-
-**Beads: what is not read.** 29 qualifying repositories keep one file per issue in
-`.beads/issues/` and no `issues.jsonl`; they are not read. A repository whose Backlog.md folder has a name of its own
-choosing is found by `bycatch health` but not by the corpus runner, whose sparse checkout takes
-only `backlog/` and `.backlog/`.
-
-**The benchmark behind the duplicate numbers of the report draft is no longer in the repository.** It was removed with the
-old ranker on 2026-12-25; v0.6.0 has both. The labels and runs still lie under `corpus/local/` on the build machine, and so
-do Ollama and its model (about 600 MB), which nothing here uses any more.
-
-**A Backlog.md reader of the working tree sees one branch.** The Backlog.md tool, by
-default, also shows tasks that exist only on other recent branches. `health` reads the
-files that are checked out, so it can see fewer tasks than `backlog task list`. A workspace
-configuration (`projects:` with several child projects) is read as one project, the one in
-the directory itself.
-
-**"Unchanged" is what the store's dates say.** Backlog.md writes `updated_date` only when
-its own tool changes a task; an edit by hand or by an agent writing the file directly
-leaves the date alone, and such a task can be reported untouched though it was edited.
+`corpus/report/` holds a draft on 765 public backlogs, measured with `bycatch health`, which is
+[gone](docs/decisions/2026-12-26-the-health-check-is-removed.md). v0.8.0 has the tool and, in this file, what was known not to work in it.
+Two things to know before the draft is used: its duplicate labels were made by models and checked by no person, which the owner accepted on
+2026-12-15, and "unchanged" is what each store's own dates say.
 
 ## Known limits
 

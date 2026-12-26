@@ -39,7 +39,7 @@ func TestStopIsSilentAfterACleanUp(t *testing.T) {
 // A list that is not ready is no message, so the turn ends as any other.
 func TestStopAsksAfterACleanUpThatIsNotReady(t *testing.T) {
 	x := askedShop(t)
-	healthWrite(t, x, "half.jsonl", strings.SplitN(askedList, "\n", 2)[0]+"\n"+askedChanges)
+	writeIn(t, x, "half.jsonl", strings.SplitN(askedList, "\n", 2)[0]+"\n"+askedChanges)
 	if r := x.run("groom", "--ask", "half.jsonl"); r.Code != api.ExitFindings {
 		t.Fatalf("exit %d\n%s", r.Code, r.Stdout)
 	}

@@ -73,7 +73,7 @@ func TestTellReadsFilesOfPeople(t *testing.T) {
 }
 
 // Issue 179: a person writes the text of a task behind the owner, on the same line. It was thrown
-// away with the owner, and the health check called the task a title and nothing else.
+// away with the owner, and the task looked like a title and nothing else.
 func TestTellKeepsTheTextBehindAnOwner(t *testing.T) {
 	root := t.TempDir()
 	if err := os.WriteFile(filepath.Join(root, "t.md"), []byte("# Tasks\n\n"+

@@ -283,6 +283,9 @@ func (a *App) route(ctx context.Context) (name string, rest []string, e *api.Err
 	if oldCommands[first] != "" {
 		return "", nil, a.oldCommand(ctx, first)
 	}
+	if first == "health" {
+		return "", nil, healthGone()
+	}
 	if strings.HasPrefix(first, "-") {
 		// A flag in front of the command: say what comes first rather than guess.
 		for _, arg := range rest {

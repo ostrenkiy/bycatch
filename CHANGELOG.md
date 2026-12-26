@@ -5,6 +5,12 @@ its notes from here: the section has to be there before the version is tagged.
 
 ## Unreleased
 
+**The health check is gone, and the clean-up stays.** `bycatch health`, its score, and its reading of Backlog.md and Beads files are removed.
+Your agent reads your tasks and your code itself, so ask it "How healthy is my backlog?" as before. A script or schedule that runs `bycatch health` gets an error that says so. Your tasks and notes are not touched.
+
+**A clean-up remembers your no.** When you say no to a change, your agent writes on the task that it stays, with the day and your reason, and the
+next clean-up does not ask again. The guide that the agent reads is about a quarter shorter; what you see and answer is the same.
+
 **An inbox belongs to one person.** The guide to a server of your own told each person to take a key. It now says to share an inbox only
 between your own computers and cloud sessions: a colleague with a key would read your notes before you have looked at them. If you have
 given somebody a key, take it back, or move to the server where each person signs in. Nothing in the program changes.
@@ -26,8 +32,7 @@ A question about your notes, such as "What comes first?", is answered once.
 **What you say about a project is noted in Bycatch too.** Some agents kept a wish or a decision only in a memory of their own, where no other computer and nobody else
 sees it. What is only about you or your computer stays there.
 
-**"Clean up the backlog" reaches Bycatch's guide more often.** The list at the start of a session now names `bycatch groom` and
-`bycatch health`. Before, only the skill did, and an agent that did not open it worked without the guide.
+**"Clean up the backlog" reaches Bycatch's guide more often.** The list at the start of a session now names `bycatch groom`. Before, only the skill did, and an agent that did not open it worked without the guide.
 
 **A second look at finished work, if you want it.** Say "have a second look", and your agent starts the review that Claude Code or Codex already has, repairs what
 the change broke, and notes older faults in Bycatch. To have it once for every branch that is pushed, write this into `.bycatch.rules.toml`. It is off

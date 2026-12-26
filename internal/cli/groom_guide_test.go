@@ -7,7 +7,6 @@ import (
 	"testing"
 
 	"github.com/ostrenkiy/bycatch/internal/brand"
-	"github.com/ostrenkiy/bycatch/internal/health"
 	"github.com/ostrenkiy/bycatch/internal/rules"
 	"github.com/ostrenkiy/bycatch/internal/setup"
 )
@@ -24,7 +23,7 @@ func TestGroomOnTheLoopSaysHow(t *testing.T) {
 		"where decisions go":              "docs/decisions.md",
 		"the world before the items":      "what changed around the project",
 		"no change before a yes":          "Change nothing before the person says yes",
-		"to read before asking":           "Ask the person only what they do not say",
+		"to read before asking":           "Ask the person only what the documents do not say",
 		"what a sandbox needs":            "command on its own, not joined with others",
 		"the proof after the change":      "again with --applied, until it says \"Done\"",
 		"one message and nothing else":    "nothing before or after it",
@@ -36,10 +35,10 @@ func TestGroomOnTheLoopSaysHow(t *testing.T) {
 		"that a decision keeps its words": "keeps its words and its reason",
 		"that every item is accounted":    "--ask FILE until it prints a message",
 		"evidence":                        "you did not check",
-		"what is of another kind":         "what was decided is a decision",
-		"a topic in many places":          "one main place",
+		"what is of another kind":         "goes to the place of that kind",
 		"to look for doubles anyway":      "look for doubles, also when you read every item",
-		"the closest of a brought list":   "health --from FILE --closest all",
+		"to keep a no":                    "Write a clear no on the item",
+		"to read the earlier no":          "What the person kept in an earlier clean-up stays",
 	} {
 		if !strings.Contains(said, want) {
 			t.Errorf("the guide does not say %s (%q):\n%s", what, want, out)
@@ -103,7 +102,7 @@ func TestGroomHelpBringsTheGuideToAnAgent(t *testing.T) {
 	if !strings.HasPrefix(help, commandHelp(registry["groom"])) || !strings.HasSuffix(help, guide) {
 		t.Errorf("the help page does not end with the guide:\n%s", help)
 	}
-	for _, want := range []string{"Look into the code for every task", "Neither is age"} {
+	for _, want := range []string{"Open the code for every task", "neither is age"} {
 		if !strings.Contains(guide, want) {
 			t.Errorf("the guide does not say %q", want)
 		}
@@ -114,21 +113,5 @@ func TestGroomHelpAloneWithoutTheLoop(t *testing.T) {
 	x := newTestCLI(t)
 	if r := x.run("groom", "--help"); r.Code != 0 || r.Stdout != commandHelp(registry["groom"]) {
 		t.Errorf("exit %d:\n%s", r.Code, r.Stdout)
-	}
-}
-
-// The rules of the check see words and dates. What they cannot see is said where the agent reads.
-func TestHealthSaysWhatItCannotSee(t *testing.T) {
-	said := healthUnseen(&health.Report{Store: healthList})
-	for _, want := range []string{"Open the code", brand.Cmd("health", "--from", "FILE", "--closest", "all"), "begin and leave", "comes with --from FILE"} {
-		if !strings.Contains(said, want) {
-			t.Errorf("the check does not say %q:\n%s", want, said)
-		}
-	}
-	said = healthUnseen(&health.Report{Store: "markdown", Alike: make([][2]health.Named, 1)})
-	for _, want := range []string{"each pair above", brand.Cmd("health", "--closest", "all")} {
-		if !strings.Contains(said, want) {
-			t.Errorf("with pairs the check does not say %q:\n%s", want, said)
-		}
 	}
 }

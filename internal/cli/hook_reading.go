@@ -22,15 +22,14 @@ import (
 // (docs/decisions/2026-12-26-a-question-about-the-notes-is-answered-once.md).
 
 // readingCommands only show something.
-var readingCommands = []string{"check", "show", "prime", "ready", "digest", "health", "version", "help"}
+var readingCommands = []string{"check", "show", "prime", "ready", "digest", "version", "help"}
 
-// listingOptions are what may follow a command that lists what Bycatch holds, or says how the tasks are. nil
+// listingOptions are what may follow a command that lists what Bycatch holds. nil
 // allows anything, and a list needs one of its words unless it has the empty one. A plain prime is left out:
 // some projects have every session run it first.
 var listingOptions = map[string][]string{
 	"sort":   {"", "--all", "--json"},
 	"prime":  {"--overview", "--caught"},
-	"health": nil,
 	"digest": nil,
 	"ready":  nil,
 }
