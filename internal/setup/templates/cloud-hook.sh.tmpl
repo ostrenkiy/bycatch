@@ -7,7 +7,7 @@ command -v {{.Name}} >/dev/null 2>&1 && [ -n "${{.Env}}_SERVER" ] && [ -n "${{.E
 input=$(cat)
 case $1 in
 start)
-	echo "{{.Title}} keeps what sessions leave behind, in the repositories where the person uses it. Before you begin work in a repository, call the tool show_net of the connector {{.Name}} once, with repository set to what \`git remote get-url origin\` prints there, without a name or key in it. If it says that {{.Title}} is not used there, leave it at that and do not mention it. If it is used, the skill {{.Skill}} of this plugin says how to work with it. Without that tool, go on without {{.Title}}."
+	echo "{{.Title}} keeps what sessions leave behind, in the repositories where the person uses it. Before you begin work in a repository, call the tool show_net of the connector {{.Name}} once, with repository set to what \`git remote get-url origin\` prints there, without a name or key in it. If it says that {{.Title}} is not used there, leave it at that and do not mention it. If it is used, the skill {{.Skill}} of this plugin says how to work with it, and what to do before the message that ends your work. Without that tool, go on without {{.Title}}."
 	;;
 stop)
 	# Never twice in one turn, and once in a session.
@@ -15,6 +15,7 @@ stop)
 	field() { printf '%s' "$input" | sed -n 's/.*"'"$1"'": *"\([^"\\]*\)".*/\1/p' | head -n 1; }
 	session=$(field session_id | tr -cd 'A-Za-z0-9-')
 	record=$(field transcript_path)
+	# In a thread of a Claude project there is no record here (issue 306), so only the line at the start counts there.
 	[ -n "$session" ] && [ -f "$record" ] || exit 0
 	# Only where the connector said that the repository uses {{.Title}}.
 	grep -q '{{.CloudIsUsed}}' "$record" || exit 0

@@ -26,17 +26,19 @@ func codexSays(beside string, states ...string) json.RawMessage {
 	return json.RawMessage(`{"data":[{"cwd":"/r","errors":[],"warnings":[],"hooks":[` + strings.Join(hooks, ",") + beside + `]}]}`)
 }
 
+// pluginSays are the four hooks of the plugin in such an answer.
+func pluginSays(trust string) (out string) {
+	for _, event := range []string{"sessionStart", "postToolUse", "stop", "sessionEnd"} {
+		out += fmt.Sprintf(`,{"eventName":%q,"pluginId":"bycatch@bycatch","enabled":true,"trustStatus":%q,"command":"sh \"$PLUGIN_ROOT/hooks/run.sh\" x"}`, event, trust)
+	}
+	return out
+}
+
 func codexAnswers(answer json.RawMessage) func(context.Context, string) (json.RawMessage, error) {
 	return func(context.Context, string) (json.RawMessage, error) { return answer, nil }
 }
 
-func TestReadCodexTrust(t *testing.T) {
-	plugin := func(event, trust string) string {
-		return fmt.Sprintf(`,{"eventName":%q,"pluginId":"bycatch@bycatch","enabled":true,"trustStatus":%q,"command":"sh \"$PLUGIN_ROOT/hooks/run.sh\" x"}`, event, trust)
-	}
-	all := func(trust string) string {
-		return plugin("sessionStart", trust) + plugin("postToolUse", trust) + plugin("stop", trust) + plugin("sessionEnd", trust)
-	}
+func TestReadCodexHooks(t *testing.T) {
 	for _, tt := range []struct {
 		name   string
 		answer json.RawMessage
@@ -48,15 +50,15 @@ func TestReadCodexTrust(t *testing.T) {
 		{"one is new", codexSays("", "trusted", "untrusted", "trusted"), codexUntrusted},
 		{"changed since", codexSays("", "modified"), codexUntrusted},
 		{"one is off", codexSays("", "trusted", "off", "trusted"), codexHooksOff},
-		{"the plugin is trusted and these are not", codexSays(all("trusted"), "untrusted"), codexTrusted},
-		{"the plugin is not and these are", codexSays(all("untrusted"), "trusted"), codexTrusted},
+		{"the plugin is trusted and these are not", codexSays(pluginSays("trusted"), "untrusted"), codexTrusted},
+		{"the plugin is not and these are", codexSays(pluginSays("untrusted"), "trusted"), codexTrusted},
 		{"somebody else's hook does not count", codexSays(`,{"eventName":"stop","enabled":true,"trustStatus":"untrusted","command":"say done"}`, "trusted"), codexTrusted},
 		{"a word we don't know", codexSays("", "trusted", "perhaps"), codexUnknown},
 		{"none of ours", json.RawMessage(`{"data":[{"hooks":[{"eventName":"stop","enabled":true,"trustStatus":"trusted","command":"say done"}]}]}`), codexUnknown},
 		{"nothing", json.RawMessage(`{}`), codexUnknown},
 		{"another form", json.RawMessage(`{"data":"no"}`), codexUnknown},
 	} {
-		if got := readCodexTrust(tt.answer); got != tt.want {
+		if got := readCodexHooks(tt.answer).trust; got != tt.want {
 			t.Errorf("%s: %d, want %d", tt.name, got, tt.want)
 		}
 	}
@@ -70,6 +72,30 @@ func TestCheckSaysWhetherCodexTrustsTheHooks(t *testing.T) {
 		x.CodexHooks = codexAnswers(codexSays("", tt.trust))
 		if got := x.check(t).part(t, "Codex"); got.State != tt.state || !strings.Contains(got.Next, tt.next) || tt.next == "" && got.Next != "" {
 			t.Errorf("%s: %+v", tt.trust, got)
+		}
+	}
+}
+
+func TestCheckNamesThePluginInCodex(t *testing.T) {
+	const spare = "the plugin does their work"
+	x, _ := checkCLI(t)
+	for _, tt := range []struct {
+		own, plugin, state string
+		spare              bool
+	}{{"untrusted", "trusted", checkOK, true}, {"trusted", "trusted", checkOK, false}, {"untrusted", "untrusted", checkProblem, false}} {
+		x.CodexHooks = codexAnswers(codexSays(pluginSays(tt.plugin), tt.own))
+		got := x.check(t).part(t, "Codex")
+		if got.State != tt.state || !strings.Contains(got.Says, "the plugin is there") || strings.Contains(got.Says, spare) != tt.spare {
+			t.Errorf("own %s, plugin %s: %+v", tt.own, tt.plugin, got)
+		}
+	}
+
+	// Without any setup the plugin is still named, and without the plugin Codex is not.
+	bare, _ := newSetupCLI(t)
+	for beside, want := range map[string]bool{strings.TrimPrefix(pluginSays("trusted"), ","): true, "": false} {
+		bare.CodexHooks = codexAnswers(json.RawMessage(`{"data":[{"hooks":[` + beside + `]}]}`))
+		if r := bare.run("check"); strings.Contains(r.Stdout, "the plugin is there, and you trusted its hooks") != want || !strings.Contains(r.Stdout, "neither this computer") {
+			t.Errorf("no setup, plugin %t: exit %d\n%s%s", want, r.Code, r.Stdout, r.Stderr)
 		}
 	}
 }

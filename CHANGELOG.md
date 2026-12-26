@@ -36,6 +36,9 @@ use them: they see the notes of their repository, note, and ask for your yes. It
 
 **An app finds a project by its short name again.** "shop" is enough for a project whose inbox has letters and digits behind the name.
 
+**`bycatch check` names the plugin for Codex.** It says that the plugin is there and whether you trusted its hooks, also where nothing is set up yet. Where
+a repository has hooks of its own that you did not trust, it says that the plugin does their work.
+
 ## v0.7.0 (2026-12-26)
 
 **A full inbox stays readable, one yes lets in all your projects, and Bycatch is a plugin for Codex too.**

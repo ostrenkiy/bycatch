@@ -4,7 +4,8 @@
 
 The owner chose one plugin and one connector for Claude in the cloud, instead of a script, an address and a key (issue 303). A trial on this day
 showed that a plugin added at claude.ai reaches a thread of a project with its hook at the start, its skill and its connector. So the connector gets three
-more tools. This widens [an app gets three things](2026-12-25-an-app-gets-three-things-and-a-yes-to-what-was-shown.md). The agent that built it chose the following.
+more tools. This widens [an app gets three things](2026-12-25-an-app-gets-three-things-and-a-yes-to-what-was-shown.md). The owner chose on the same day
+that a session may close by itself what is solved or written down. The rest was chosen by the agent that built it.
 
 **What a session may do without the person's yes**
 
@@ -27,5 +28,6 @@ more tools. This widens [an app gets three things](2026-12-25-an-app-gets-three-
 - **One address for chats and sessions.** A connector belongs to the whole Claude account, so a second address would not keep the wider tools away from a chat. They say that they are for a session in a repository.
 - **The session names the repository by the address of its remote,** and the server makes the same name of it as the program does. So notes from a computer and from the cloud meet. A repository without a remote has no inbox there.
 - **The hooks are a shell script that writes nothing but one empty file.** The start says which tool to call, because hooks cannot call a connector when a session starts. The end asks once, and only where the connector
-  said that the repository has an inbox. On a person's own computer the script is silent, and so it is where the program and its key are on the machine.
+  said that the repository has an inbox. In a thread of a Claude project that question cannot come, because the hook is given no record of the session there (issue 306).
+  So the start also names what to do before the last message. On a person's own computer the script is silent, and so it is where the program and its key are on the machine.
 - **The plugin is listed nowhere while the service is by invitation.** It is made for an address (`gen cloud`), and the address is not in the repository's files for it.
