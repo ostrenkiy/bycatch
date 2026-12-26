@@ -12,7 +12,8 @@ its notes from here: the section has to be there before the version is tagged.
 Before you update:
 
 1. **Nothing falls silent.** If you ran `bycatch setup` before, Bycatch goes on working in every project. If you never did, the projects
-   with files from `bycatch init` go on as before.
+   with files from `bycatch init` go on as before, and the install line renews only the program: it no longer writes hooks into your
+   settings.
 2. **The inbox is stored as in v0.7.0,** so nothing is converted, and v0.7.0 can still read it.
 3. **With a server the order does not matter.** v0.7.0 and v0.8.0 work with each other's servers. The words of your chat stay off the server
    from the moment a computer has v0.8.0: a computer that still has v0.7.0 goes on sending them.
