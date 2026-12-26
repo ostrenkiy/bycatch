@@ -360,7 +360,7 @@ func sortRules() []string {
 // opens one, `lookback PROJECT`, is not among them: that is where the person is asked. Only a person's
 // own settings get them, because the names of all their projects are nothing for a repository to allow.
 func lookbackRules() []string {
-	return []string{"Bash(" + brand.Cmd("lookback") + ")", "Bash(" + brand.Cmd("lookback", "--all") + ")", "Bash(" + brand.Cmd("lookback", "--part") + " *)"}
+	return []string{"Bash(" + brand.Cmd("lookback") + ")", "Bash(" + brand.Cmd("lookback", "--help") + ")", "Bash(" + brand.Cmd("lookback", "--all") + ")", "Bash(" + brand.Cmd("lookback", "--part") + " *)"}
 }
 
 // computerClaudeEntries is what the user's own settings of Claude Code get. The sandbox would

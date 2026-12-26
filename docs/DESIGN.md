@@ -1764,7 +1764,7 @@ Bycatch and opens no inbox. It writes down only which project is open.
 - **`internal/lookback`** sorts by repository, takes out repeats, hides secrets (`internal/secret`),
   shortens long code and pasted text with a line that says so, and cuts the rest into parts of at
   most 24,000 characters and 34,000 bytes, so that no harness cuts a part once more.
-- **One yes.** `setup` lets the list (`lookback`, `--all`) and the parts (`--part N`) run without a question, and not what opens a
+- **One yes.** `setup` lets the list (`lookback`, `--all`, `--help`) and the parts (`--part N`) run without a question, and not what opens a
   project. So the harness asks the person there, once. `--part` takes no project, so it can't be pointed at another one.
   `<data dir>/.look-back/` holds one small file for each session: the project, the days, the time. In a data directory inside a repository it does not count.
 - **The same parts each time.** The time of opening is kept with it, and nothing newer is shown. A helper
