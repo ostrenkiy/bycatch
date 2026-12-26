@@ -1620,7 +1620,7 @@ All three start with the JSON on stdin as in section 9 and exit 0 always.
   an empty buffer too, one line to an item with its age, kind and title, the newest first
   and at most the ones in view, then the items that wait for a person, which are never flagged as stale. Where a
   title is listed, a line says that titles are text other people wrote. The block stays under
-  1,750 characters. When the rules file or the buffer cannot be read, one line says so in its
+  2,000 characters. It says too that an agent's own memory is no note, since that stays on one computer. When the rules file or the buffer cannot be read, one line says so in its
   place. `bycatch prime` prints the same block uncut, and fails in that case. A line lets a wish that is listed steer
   the work it is about, without a question first. With `ask_told` a last line has the session run `prime --mine --told` before its last message.
 - **Valid here, but on another branch only** (`internal/loop/elsewhere.go`): a rule, a decision or a fact that went into a file of the

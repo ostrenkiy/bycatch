@@ -30,3 +30,11 @@ func TestStopAsksWhereNobodyRead(t *testing.T) {
 		t.Errorf("the question: %q", q)
 	}
 }
+
+// Issue 105: agents put wishes of the person into a memory of their own and noted nothing. The start
+// of a session and the look back both say that this is no note.
+func TestAnOwnMemoryIsNoNote(t *testing.T) {
+	x := sortCLI(t)
+	contains(t, "the brief", sortOK(t, x, "prime"), leftMemory)
+	contains(t, "the look back", sortOK(t, x, "prime", "--mine", "--told"), "stands only in a memory of your own is not noted yet")
+}

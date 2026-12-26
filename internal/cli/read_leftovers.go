@@ -34,7 +34,7 @@ var leftFull = leftView{unsorted: -1, waiting: -1, branches: -1}
 
 // leftHookChars is the size the leftovers block of the session-start hook stays under.
 // It is there in every session of the repository.
-const leftHookChars = 1750
+const leftHookChars = 2000
 
 // leftHookViews are the forms of the block the hook tries, largest first. The newest
 // items come first in the list, so they are the last to go.
@@ -63,7 +63,12 @@ func leftCommands() string {
 // (docs/decisions/2026-12-26-the-brief-says-what-is-worth-a-note.md).
 const leftNotice = "When you notice something worth doing or remembering that is not part of your task (a bug, a risk, a follow-up, " +
 	"a decision or a wish of the person), don't act on it: note it right then, one note for each, with where it is, what it is and why it matters. " +
-	"Leave out what is listed already and what nobody would miss."
+	"Leave out what is listed already and what nobody would miss. " + leftMemory
+
+// leftMemory parts the memory that some agents have from the inbox (issue 105). They put a wish or a
+// decision into the first and noted nothing, and no other computer, person or agent saw it.
+const leftMemory = "If you have a memory of your own, note what the person says about this project here all the same, because that memory stays on this computer. " +
+	"What is only about the person or this computer belongs there and not here."
 
 // leftLook has a session look back before its last message. The hook at the end of a turn can only ask
 // afterwards, and the person then reads two messages that say much the same (issue 318).

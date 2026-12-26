@@ -104,7 +104,8 @@ func TestLoopSkillCovers(t *testing.T) {
 		"how their word is passed on":    "`" + n + " sort ID --answer TEXT --owner NAME`",
 		"how a wrong kind is corrected":  "`" + n + " sort ID --kind KIND`",
 		"what is not a kind":             "is not a kind",
-		"why the buffer has to drain":    "the buffer has to drain",
+		"why the buffer has to drain":    "has to drain",
+		"what an own memory is not for":  "What the person says about the project goes here, not only into your own memory",
 		"what the next session sees":     "The next session's brief lists what is still unsorted",
 		"the boundary to the to-do tool": phrase("boundary"),
 	} {
