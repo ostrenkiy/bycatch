@@ -2,6 +2,7 @@ package rank
 
 import (
 	"cmp"
+	"maps"
 	"math"
 	"slices"
 	"unicode/utf8"
@@ -78,6 +79,37 @@ func NewClosest(list []Text) *Closest {
 // To returns the places in the list of the entries closest to t, the closest first and most of
 // them at most. One that shares no word with t is not close. self is the place of t, or -1.
 func (c *Closest) To(t Text, self, most int) []int {
+	score := c.score(t, self)
+	out := make([]int, 0, len(score))
+	for i := range score {
+		out = append(out, i)
+	}
+	slices.SortFunc(out, func(a, b int) int {
+		return cmp.Or(cmp.Compare(score[b], score[a]), cmp.Compare(a, b))
+	})
+	return out[:min(len(out), most)]
+}
+
+// Pairs returns the pairs of the list that are worded most alike, the closest first and most of
+// them at most. list is what the Closest was made of. A pair is as close as the closer of its two
+// directions.
+func (c *Closest) Pairs(list []Text, most int) [][2]int {
+	near := map[[2]int]float64{}
+	for i, t := range list {
+		for j, s := range c.score(t, i) {
+			pair := [2]int{min(i, j), max(i, j)}
+			near[pair] = max(near[pair], s)
+		}
+	}
+	out := slices.Collect(maps.Keys(near))
+	slices.SortFunc(out, func(a, b [2]int) int {
+		return cmp.Or(cmp.Compare(near[b], near[a]), cmp.Compare(a[0], b[0]), cmp.Compare(a[1], b[1]))
+	})
+	return out[:min(len(out), most)]
+}
+
+// score says how close each entry is to t, for those that share a word with it. self is left out.
+func (c *Closest) score(t Text, self int) map[int]float64 {
 	asked := map[string]float64{}
 	var words []string
 	add := func(from []string, counts float64) {
@@ -114,12 +146,5 @@ func (c *Closest) To(t Text, self, most int) []int {
 			}
 		}
 	}
-	out := make([]int, 0, len(score))
-	for i := range score {
-		out = append(out, i)
-	}
-	slices.SortFunc(out, func(a, b int) int {
-		return cmp.Or(cmp.Compare(score[b], score[a]), cmp.Compare(a, b))
-	})
-	return out[:min(len(out), most)]
+	return score
 }

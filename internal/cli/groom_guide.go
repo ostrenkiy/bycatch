@@ -82,7 +82,8 @@ where things are kept
   folded   another item serves the same purpose. What only this one says moves there first
   over     the code, a change or a later decision shows it. Name which
    An item that nobody can understand stays, and the message asks what it means. Never ask about
-   one that goes: "yes to all" would lose it.
+   one that goes: "yes to all" would lose it. A request for help that nobody answered, and a wish
+   that you would not build, are not over: they stay, or the person is asked about them in step 6.
    A new owner is not a result: it leaves the item as open as before.
    For a topic that stands in several places, search under two or three names and propose one main
    place, usually the one that others point to. The rest moves there and leaves a line behind.
@@ -112,8 +113,9 @@ where things are kept
    urgent, what you did not check and what only the person can say. With none of it, leave it out.
    A change that closes items says in "proof" what shows that they are over: "code" only where you
    opened the code or a merged change for every one, "decision" for a document or the person's own
-   word, "comment" where only a comment says it. Give the last ones a change of their own: the
-   message marks it.
+   word, "comment" where only a comment says it, "none" where nothing shows it and you find that
+   nobody needs them. Never put the last two into a change with proven ones: the message marks them,
+   and "yes to all" leaves them out, so that the person answers each by its number.
 `
 
 // groomAsk ends the guide where a person is there to answer.
@@ -122,7 +124,8 @@ const groomAsk = `7. Run {cmd} groom --ask FILE until it prints a message, and s
    Then wait. To "show 3" or "show all" answer with {cmd} groom --ask FILE --show 3, or all.
 
 Change nothing before the person says yes, and then only what got a yes. No answer is no.
-8. The person answers in their own words. "Yes to all but 3" is a yes to every other number.
+8. The person answers in their own words. "Yes to all but 3" is a yes to every other number that is
+   proven: --yes "all but 3" in step 9, or --yes all, leaves out the others. Ask about those alone.
    "Later", a doubt or a question about a number is no yes to it. "Yes, but keep the login one": set
    that item to stays in FILE. Another wish for an item goes into FILE too. If you cannot tell what
    a number got, ask about that number alone, and go on with the others. "Clean up" while the

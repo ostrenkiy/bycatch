@@ -1198,8 +1198,10 @@ short and its numbers are right.
   with another item is counted, and `--show` lists it. A change with
   `"proof":"code"`, whose items the code shows to be done, has their number alone. An agent does not see its own
   doubtful cases: in four tries of six it closed one without a word, although the guide asked for them.
-- A change that closes items has to say what it rests on: `code`, `decision` or `comment`. With `comment` the message
-  marks it, "Only a comment says so." (issue 270). Bycatch cannot check the word, only that the agent gave one.
+- A change that closes items has to say what it rests on: `code`, `decision`, `comment` or `none`. With the last two the
+  message marks it, such as "Only a comment says so." (issue 270). Bycatch cannot check the word, only that the agent gave one.
+- **"Yes to all" leaves the marked closings out** (issue 347). The message names their numbers, and each needs a yes of its own.
+  `--yes all` and `--yes "all but 3"` do that by themselves. A clean-up with a single change leaves nothing out.
 - A list whose `note` asks about an item that goes is held back: a "yes to all" would answer the question.
 - `--count FILE --yes 1,2,4` turns the answer into the items that may change now; the others count as staying.
   With `--applied` it finds what was changed without a yes too. A list with changes is not taken without `--yes`.
@@ -1369,7 +1371,7 @@ home tells, so no check knows which home it was.
 | --- | --- |
 | a home that Bycatch reads on this machine, such as a file | checks them |
 | a home that only the agent reaches | no score, exit 6. The agent brings the list with its own tools: `--from FILE`, a line of JSON for each open item (`home.Told`) |
-| no home chosen | no score, exit 6 |
+| no home chosen | no score, exit 6, and how to bring the list with `--from FILE` |
 
 - Only kinds that need a done-when are read. A decision that is two years old is no untouched work. An item of
   another kind that lies in the same place, such as an idea, is not asked when it is done.

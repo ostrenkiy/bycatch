@@ -60,7 +60,7 @@ Answer in your own words, such as "yes to 1" or "show 2", which lists its items.
 // behind it, and an answer to an older message is still taken.
 func TestAMessageMarksWhatOnlyACommentSays(t *testing.T) {
 	const mark = "Only a comment says so."
-	for _, proof := range Proofs {
+	for _, proof := range []string{ProofCode, ProofDecision, ProofComment} {
 		p := asked()
 		p.Changes[0].Proof = proof
 		if got := p.Problems(false); len(got) > 0 {
@@ -86,6 +86,46 @@ func TestAMessageMarksWhatOnlyACommentSays(t *testing.T) {
 	}
 }
 
+// "Yes to all" closes only what the code or a decision proves. The rest is answered by its number.
+func TestAllLeavesOutWhatNothingProves(t *testing.T) {
+	const says = `"All" leaves out 1: it needs its own yes.`
+	for proof, want := range map[string][]int{ProofCode: {1, 2}, ProofDecision: {1, 2}, ProofComment: {2}, ProofNone: {2}, "": {1, 2}} {
+		p := asked()
+		p.Changes[0].Proof = proof
+		if got, err := p.Yes("all"); err != nil || !slices.Equal(got, want) {
+			t.Errorf("%q: all is %v, %v", proof, got, err)
+		}
+		if got := p.Message(); strings.Contains(got, says) != (len(want) == 1) {
+			t.Errorf("%q: the message:\n%s", proof, got)
+		}
+		if got, err := p.Yes("1,2"); err != nil || len(got) != 2 {
+			t.Errorf("%q: named by its number: %v, %v", proof, got, err)
+		}
+	}
+	p := asked()
+	p.Changes[0].Proof = ProofNone
+	if got := p.Message(); !strings.Contains(got, "**Nothing proves that it is over.** Closes: Cart limit.") {
+		t.Errorf("no mark:\n%s", got)
+	}
+	// What only moves is still there, so nothing has to be proven.
+	p.Changes[1].Proof = ProofNone
+	if got := p.Message(); strings.Count(got, "Nothing proves") != 1 || !slices.Equal(p.Unproven(), []int{1}) {
+		t.Errorf("a move is marked as a closing:\n%s", got)
+	}
+	// Asked about alone, a yes is about this one.
+	p.Items, p.Changes = p.Items[:2], p.Changes[:1]
+	if got, err := p.Yes("all"); err != nil || len(got) != 1 || strings.Contains(p.Message(), "leaves out") {
+		t.Errorf("the only change: %v, %v\n%s", got, err, p.Message())
+	}
+	p = asked()
+	p.Changes = append(p.Changes, Change{No: 3, Proof: ProofComment})
+	p.Changes[0].Proof = ProofNone
+	p.Items = append(p.Items, Groomed{Title: "x", Result: GroomOver, Change: 3})
+	if got := p.Message(); !strings.Contains(got, `"All" leaves out 1 and 3: each needs its own yes.`) {
+		t.Errorf("two of them:\n%s", got)
+	}
+}
+
 // With every text as long as it may be, the message still fits two and a half screens of a phone: about 32
 // lines of 45 characters each. Two of the changes rest on a comment, though the guide asks for one: with all
 // seven it would be five lines more.
@@ -105,7 +145,7 @@ func TestTheLongestMessageFitsAPhone(t *testing.T) {
 	for _, l := range strings.Split(strings.TrimSpace(p.Message()), "\n") {
 		lines += 1 + utf8.RuneCountInString(l)/45
 	}
-	if lines > 80 {
+	if lines > 81 { // one more than that for what "all" leaves out
 		t.Errorf("the message has %d lines on a phone", lines)
 	}
 }
@@ -163,12 +203,12 @@ func TestCleanupProblems(t *testing.T) {
 // Only what got a yes happens.
 func TestAnswered(t *testing.T) {
 	p := asked()
-	for word, want := range map[string][]int{"all": {1, 2}, "none": {}, " 2, 1,2": {1, 2}, "2": {2}} {
+	for word, want := range map[string][]int{"all": {1, 2}, "none": {}, "All but 1": {2}, "all but 1,2": {}, " 2, 1,2": {1, 2}, "2": {2}} {
 		if got, err := p.Yes(word); err != nil || !slices.Equal(got, want) {
 			t.Errorf("%q: %v, %v", word, got, err)
 		}
 	}
-	for _, word := range []string{"", "3", "0", "1 2", "all but 1", "1,"} {
+	for _, word := range []string{"", "3", "0", "1 2", "all but", "all but 3", "all 1", "1,"} {
 		if got, err := p.Yes(word); err == nil {
 			t.Errorf("%q is taken as %v", word, got)
 		}

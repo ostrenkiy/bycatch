@@ -5,6 +5,10 @@ its notes from here: the section has to be there before the version is tagged.
 
 ## Unreleased
 
+**The setup ends with what to do next, and names the look back.** The last question, which projects you pick, now comes before the summary and not after it.
+The summary tells everybody that the agent can look back at old chats; in v0.8.0 whoever set up a new computer was not told. The projects you used last
+stand first in the list. If a look back finds something in a project where Bycatch is off, your agent asks whether to switch it on, so that what you keep is noted.
+
 **Fewer second messages.** When your agent has just looked through its notes, Bycatch no longer asks about the same notes at the end of the turn.
 A question about your notes, such as "What comes first?", is answered once.
 
@@ -22,6 +26,13 @@ without it, because a review uses up some of your limits, and an older Bycatch r
 [review]
 second_look = "finished"
 ```
+
+**"Yes to all" closes only what is proven.** In a clean-up, a closing that neither the code nor a decision proves now waits for a yes to its
+own number. The message says which numbers "all" leaves out.
+
+**The health check leads to the faults that matter.** What most tasks lack, such as a line that says when they are done, is one finding and no
+longer hides the rest. For lists of up to 200 tasks it names the pairs worded most alike, to read. Where Bycatch cannot read your tasks, it
+says how your agent brings them. The rules are now called `health-6`; the score is made as before.
 
 ## v0.8.0 (2026-12-26)
 

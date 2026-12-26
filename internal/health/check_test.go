@@ -416,7 +416,7 @@ func TestEveryPointLostTracesToAKind(t *testing.T) {
 
 func TestTopShowsWhatCostsMostAndMoreThanOneKind(t *testing.T) {
 	var items []Item
-	for i := range 12 {
+	for i := range HabitMin - 1 {
 		it := good(fmt.Sprintf("task-%d", i+1), fmt.Sprintf("%s item %d", []string{"Rotate", "Paginate", "Cache"}[i%3], i))
 		it.Criteria = nil // every item: the kind that costs most here
 		if i < 2 {
@@ -486,6 +486,45 @@ func TestExplainNamesEveryKindAndWeight(t *testing.T) {
 	for _, line := range strings.Split(text, "\n") {
 		if len([]rune(line)) > 80 {
 			t.Errorf("wider than 80 columns: %q", line)
+		}
+	}
+}
+
+// Where most items say nothing of their end, one finding says so, and the few that are about one
+// item come into sight.
+func TestAHabitIsOneFinding(t *testing.T) {
+	for _, tt := range []struct{ without, with, findings int }{{HabitMin, HabitMin - 1, 1}, {HabitMin, HabitMin, HabitMin}, {HabitMin - 1, 0, HabitMin - 1}} {
+		var items []Item
+		for i := range tt.without + tt.with {
+			it := good(fmt.Sprintf("task-%d", i+1), fmt.Sprintf("Rotate the log of machine %d", i))
+			if i < tt.without {
+				it.Criteria = nil
+			}
+			items = append(items, it)
+		}
+		k := kind(check(t, items...), KindNoCriteria)
+		if k.Findings != tt.findings || k.Affected != tt.without {
+			t.Errorf("%d without and %d with: %+v", tt.without, tt.with, k)
+		}
+	}
+}
+
+func TestAlikeNamesPairsOfAListThatCanBeRead(t *testing.T) {
+	list := func(n int) []Item {
+		var items []Item
+		for i := range n {
+			items = append(items, good(fmt.Sprintf("t-%03d", i), fmt.Sprintf("Topic%d subject%d", i, i)))
+		}
+		items[1].Title, items[n-1].Title = "Login fails on Safari", "Safari: login fails"
+		return items
+	}
+	rep := check(t, list(PairsFrom)...)
+	if len(rep.Alike) != PairsFrom/pairsShare || rep.Alike[0][0].ID != "t-001" || rep.Alike[0][1].ID != "t-009" {
+		t.Errorf("pairs: %+v", rep.Alike)
+	}
+	for n, want := range map[int]int{PairsFrom - 1: 0, PairsUpTo: pairsMost, PairsUpTo + 1: 0} {
+		if got := len(check(t, list(n)...).Alike); got != want {
+			t.Errorf("%d items: %d pairs, want %d", n, got, want)
 		}
 	}
 }

@@ -70,6 +70,30 @@ func (l *Lookup) All() []Close {
 	return out
 }
 
+// A report names the pairs worded most alike of a list that a reader can still go through: a pair for
+// every five items. In lists of about 100 tasks of real projects these pairs held more than half of
+// the known doubles. In lists of many hundreds they held few, so there none is named.
+const (
+	PairsFrom  = 10
+	PairsUpTo  = 200
+	pairsShare = 5
+	pairsMost  = 20
+)
+
+// Pairs names the pairs of live items that are worded most alike, the closest first. Like the rest
+// here they are places to read.
+func (l *Lookup) Pairs() [][2]Named {
+	out := [][2]Named{}
+	if n := len(l.items); n < PairsFrom || n > PairsUpTo {
+		return out
+	}
+	named := func(i int) Named { return Named{l.items[i].ID, l.items[i].Title} }
+	for _, p := range l.close.Pairs(l.texts, min(len(l.items)/pairsShare, pairsMost)) {
+		out = append(out, [2]Named{named(p[0]), named(p[1])})
+	}
+	return out
+}
+
 func (l *Lookup) to(t rank.Text, self int) []Named {
 	out := []Named{}
 	for _, i := range l.close.To(t, self, ClosestMost) {

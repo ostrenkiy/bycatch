@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/ostrenkiy/bycatch/internal/brand"
+	"github.com/ostrenkiy/bycatch/internal/health"
 	"github.com/ostrenkiy/bycatch/internal/rules"
 	"github.com/ostrenkiy/bycatch/internal/setup"
 )
@@ -118,9 +119,16 @@ func TestGroomHelpAloneWithoutTheLoop(t *testing.T) {
 
 // The rules of the check see words and dates. What they cannot see is said where the agent reads.
 func TestHealthSaysWhatItCannotSee(t *testing.T) {
-	for _, want := range []string{"open the code", brand.Cmd("health", "--closest", "all"), "began and left", "--from FILE"} {
-		if !strings.Contains(healthUnseen(), want) {
-			t.Errorf("the check does not say %q:\n%s", want, healthUnseen())
+	said := healthUnseen(&health.Report{Store: healthList})
+	for _, want := range []string{"Open the code", brand.Cmd("health", "--from", "FILE", "--closest", "all"), "begin and leave", "comes with --from FILE"} {
+		if !strings.Contains(said, want) {
+			t.Errorf("the check does not say %q:\n%s", want, said)
+		}
+	}
+	said = healthUnseen(&health.Report{Store: "markdown", Alike: make([][2]health.Named, 1)})
+	for _, want := range []string{"each pair above", brand.Cmd("health", "--closest", "all")} {
+		if !strings.Contains(said, want) {
+			t.Errorf("with pairs the check does not say %q:\n%s", want, said)
 		}
 	}
 }

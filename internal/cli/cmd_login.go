@@ -118,7 +118,7 @@ func runLogin(c *Context) error {
 	if _, set := c.Env[project.EnvServer]; set {
 		return nil // the list would be about another server
 	}
-	return setupAskWaiting(c)
+	return setupAskWaiting(c, "")
 }
 
 // loginConnect asks for the yes in the browser and keeps the connection in place of the one before.
