@@ -34,6 +34,13 @@ The first line is for macOS and Linux, the second for Windows. It installs one p
 and asks two questions: where tasks should go, and where it should work: only in projects you pick, and silent in
 all others, or in all of them. No file is added to any project. `bycatch setup --remove` takes everything out again.
 
+**Try this first.** Restart your agent and, in a project you picked, say:
+
+> Look back at my old sessions with Bycatch.
+
+It reads your chats of the last 30 days about one project, checks what it finds against the code, and shows at most ten things that
+came up and were never done. You say which to keep. Nothing is read before you choose the project.
+
 ## What it looks like
 
 While it works, the agent notes what it will not finish:

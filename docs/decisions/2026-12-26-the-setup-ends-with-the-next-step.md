@@ -10,5 +10,8 @@ is repaired was chosen by Claude and can be changed:
 - **The question for the projects comes before the summary.** What is left to do was above it, and scrolled away on a small terminal.
 - **The list begins with the projects in use.** The times of Git's own files say which those are. They hold for every agent, and no conversation is read for it.
   Days are compared, not minutes, so the list stays the same while somebody answers.
-- **A look back can switch a project on.** Its last step gave up where Bycatch is off, and the finds were lost with the chat. Now the agent asks once. That
+- **The website and the README name the look back as the first thing to try.** ostrenkiy chose that on 2026-12-26. It shows people something about their own
+  work, where noting one thing only shows that notes arrive. The older try stays below it, for a project without old chats.
+- **A look back can switch a project on.** Where Bycatch is off, the guide told the agent to leave the list in the chat, where it is lost. In a trial the agent
+  offered to switch it on all the same. Now the guide says so, and does not leave it to chance. That
   is no breach of the silence in projects nobody chose: the person asked for the look back there.
