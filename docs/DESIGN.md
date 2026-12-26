@@ -22,7 +22,7 @@ internal/server   `bycatch serve`: bearer auth, and the way to the inbox of a pr
 internal/limit    how often an address or an account may ask, for both servers; nothing is kept on the disk
 internal/account  who may use a server with several people: accounts, invitations, keys, one SQLite file;
                   web below it is the sign-in, the account page, and OAuth for chat apps
-internal/connector  the three tools of a chat app over MCP, at /mcp of that server (section 8)
+internal/connector  the tools of a chat app and of a cloud session over MCP, at /mcp of that server (section 8)
 internal/service  `bycatch serve --accounts`: a space of inboxes for each account, its limits, the trial of an update
 internal/project  .bycatch.toml discovery, configuration and environment, data directory, identity,
                   the record of attached repositories
@@ -433,7 +433,7 @@ an error is reported as not coming from a Bycatch server. An unreachable server 
   of its space, `DATA/SPACE/PROJECT/buffer.db`, so a request has no way to name another space. The pages for people are at a second address, which takes the cookie of a browser and no
   key; the first takes keys and no cookie. A space that nobody used for five minutes is closed.
 - **A chat app reaches the same inboxes at `/mcp`** of the first address, with a token that opens nothing else.
-  `connector` speaks MCP, in JSON and without state, and has three tools: `show_net`, `note_idea` and `answer_note`. It goes
+  `connector` speaks MCP, in JSON and without state, and has three tools for a chat, `show_net`, `note_idea` and `answer_note`, and three for a session in a repository, `prepare_note`, `settle_note` and `use_here`. It goes
   through the buffer contract, so limits and names of keys hold ("the app Claude"). A note's id there holds a fingerprint of
   what was shown, and an answer to an older text is a `conflict`. The app signs in at the second address
   ([why so](decisions/2026-12-25-an-app-gets-three-things-and-a-yes-to-what-was-shown.md)).

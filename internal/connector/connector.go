@@ -1,5 +1,6 @@
 // Package connector lets a chat app such as Claude or ChatGPT work with the inbox of the person who
-// uses it: it answers the Model Context Protocol (MCP) over http with three tools (tools.go).
+// uses it: it answers the Model Context Protocol (MCP) over http with three tools for a chat
+// (tools.go) and three more for a session that works in a repository (work.go).
 //
 // The protocol has two forms, and both apps move from one to the other at their own pace, so both
 // are answered at one address: the one with a greeting (2025-03-26 to 2025-11-25) and the one where

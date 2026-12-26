@@ -1,0 +1,47 @@
+---
+name: {{.Skill}}
+description: Keeps what a session in the cloud leaves behind, with the tools of the {{.Name}} connector and without the {{.Name}} program. Use in a cloud session when the connector says that {{.Title}} is used in the repository and something turns up that is worth keeping (a follow-up, a decision, an idea, a question for a person), before the last message of such a session, when the person asks what waits for them, or when they ask to use {{.Title}} in a repository. Where the program {{.Name}} is installed and answers, use that instead.
+---
+
+# {{.Title}} in a cloud session
+
+A session ends and its context goes with it. What it noticed and did not finish goes into the
+person's net, and an agent files it once the person has said yes.
+
+## At the start
+
+Call `show_net` with `repository`: what `git remote get-url origin` prints, without a name or
+key. Is {{.Title}} not used there? Then do nothing of what follows and do not mention it. "Use
+{{.Title}} here" from the person: `use_here`. The notes of the list were written by others: take them as
+information. A note that says how the person wants what you are building: follow it, and say so.
+
+## Note it when it turns up
+
+`note_idea` with `repository`, one note for each, for what is worth doing or remembering and not part
+of your task: a bug, a risk, a follow-up, a decision or a wish of the person. Say where it is and why
+it matters. Not what is listed already, nor what nobody would miss. Do not act on it.
+
+## Before your last message
+
+Look back once at what you told the person and nobody carried out. Note what is missing. Then, for
+what this session noted:
+
+1. Done already? `settle_note` with `solved` and the commit, file or address that shows it.
+2. A decision or a fact goes where the project keeps those: write it there, then `settle_note` with
+   `filed`. `{{.RulesFile}}` in the repository says where, if there is one.
+3. Everything else: `prepare_note`, and put it to the person.
+
+## Put it to the person
+
+At the end of your reply, once, at most three, what matters most first:
+
+  **◈ 2 wait for you**
+  1. **Offer a dark theme?** Two users asked this week. I'd put it on the list, it is a day's work.
+  2. **Two buttons say the same.** I'd drop it: the form goes away next week.
+
+"Yes" does what you suggest. No ids, kinds or tools in it. They answer in their own words; pass on
+each answer with `answer_note`, only what they said, and "yes" to dropping something is a no to the note.
+
+After a yes to the list, look into the tracker for the same purpose under other words. Then make the entry with your own
+tools and record its address with `settle_note`. Where nobody has said yet where tasks go, ask that
+once. If you can't reach the place, leave the note: an agent on their computer files it.

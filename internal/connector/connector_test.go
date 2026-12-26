@@ -33,6 +33,13 @@ type app struct {
 	refus error
 }
 
+func withNotes(n Notes) http.Handler {
+	return New(Options{Now: func() time.Time { return now },
+		Open: func(*http.Request) (Visit, func(), error) {
+			return Visit{App: "Claude", Person: "anna", Notes: n}, func() {}, nil
+		}})
+}
+
 func newApp(t *testing.T, projects ...string) *app {
 	a := &app{t: t, notes: boxes{}}
 	for _, p := range projects {
@@ -227,7 +234,8 @@ func TestSomebodyUnknownIsSentToTheSignIn(t *testing.T) {
 }
 
 func TestEachToolSaysWhatItDoes(t *testing.T) {
-	want := map[string][2]any{"show_net": {true, nil}, "note_idea": {false, false}, "answer_note": {false, true}}
+	want := map[string][2]any{"show_net": {true, nil}, "note_idea": {false, false}, "answer_note": {false, true},
+		"prepare_note": {false, false}, "settle_note": {false, true}, "use_here": {false, false}}
 	if len(tools) != len(want) || len(calls) != len(want) {
 		t.Fatal("another number of tools")
 	}

@@ -28,22 +28,24 @@ var templates = sync.OnceValue(func() *template.Template {
 // textData is everything a template may refer to. One struct for all of them keeps a
 // misspelt field a failure at render time instead of an empty string in a written file.
 type textData struct {
-	Name      string // the command
-	Title     string // the product in a sentence
-	Tagline   string
-	Skill     string // the skill's name and directory
-	RulesFile string // the rules file
-	Example   string // an answer that names a tool in words
-	Details   string // what becomes of a small detail, by the rules file
-	Changes   string // which changes name an item, by the rules file
-	InstallAt string // where the install scripts of a release lie
-	Codex     bool   // in the plugin of Codex, which brings no program
-	Behind    bool   // a comment on a change names what it left behind
-	Computer  bool   // for every repository on a computer, and not for one
-	Chosen    bool   // of those, only the repositories that the person chose
-	Ask       bool   // a person is asked before items of some kind go home
-	Begin     string // markers of the AGENTS.md block
-	End       string
+	CloudIsUsed string // what the connector says of a repository with an inbox
+	Env         string // how the names of our environment variables begin
+	Name        string // the command
+	Title       string // the product in a sentence
+	Tagline     string
+	Skill       string // the skill's name and directory
+	RulesFile   string // the rules file
+	Example     string // an answer that names a tool in words
+	Details     string // what becomes of a small detail, by the rules file
+	Changes     string // which changes name an item, by the rules file
+	InstallAt   string // where the install scripts of a release lie
+	Codex       bool   // in the plugin of Codex, which brings no program
+	Behind      bool   // a comment on a change names what it left behind
+	Computer    bool   // for every repository on a computer, and not for one
+	Chosen      bool   // of those, only the repositories that the person chose
+	Ask         bool   // a person is asked before items of some kind go home
+	Begin       string // markers of the AGENTS.md block
+	End         string
 
 	Project string // project file
 
@@ -61,17 +63,19 @@ const InstallAt = "https://raw.githubusercontent.com/ostrenkiy/homebrew-tap/main
 
 func baseData() textData {
 	return textData{
-		Name:      brand.Name,
-		Example:   homes.Example,
-		Title:     brand.Title,
-		Tagline:   brand.Tagline,
-		Skill:     brand.SkillName(),
-		RulesFile: brand.RulesFile(),
-		InstallAt: InstallAt,
-		Details:   rules.DetailsQuiet,
-		Changes:   rules.ChangesItem,
-		Begin:     brand.MarkerBegin(),
-		End:       brand.MarkerEnd(),
+		Name:        brand.Name,
+		Example:     homes.Example,
+		Title:       brand.Title,
+		Tagline:     brand.Tagline,
+		Skill:       brand.SkillName(),
+		RulesFile:   brand.RulesFile(),
+		InstallAt:   InstallAt,
+		CloudIsUsed: CloudIsUsed,
+		Env:         strings.ToUpper(brand.Name),
+		Details:     rules.DetailsQuiet,
+		Changes:     rules.ChangesItem,
+		Begin:       brand.MarkerBegin(),
+		End:         brand.MarkerEnd(),
 	}
 }
 

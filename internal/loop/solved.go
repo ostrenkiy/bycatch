@@ -25,6 +25,9 @@ import (
 // solved begins the pointer of an item that was closed with a proof.
 const solved = "solved: "
 
+// SolvedBy is how an item is sorted that was closed with a proof.
+func SolvedBy(proof string) (outcome, pointer string) { return buffer.Done, solved + proof }
+
 // maxProof is how long a proof can be.
 const maxProof = 300
 
