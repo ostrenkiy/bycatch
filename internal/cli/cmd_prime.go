@@ -20,6 +20,7 @@ func init() {
 			f.Bool("mine", false, "")
 			f.Bool("told", false, "")
 			f.Bool("change", false, "")
+			f.Bool("look", false, "")
 			f.String("from", "", "")
 			f.Bool("caught", false, "")
 			f.String("since", "", "")
@@ -30,7 +31,8 @@ func init() {
 
 const primeHelp = `usage: {cmd} prime
        {cmd} prime --overview [--from -] [--limit N]
-       {cmd} prime --mine [--told] | --change | --caught [--since 7d]
+       {cmd} prime --mine [--told] | --change | --look |
+             --caught [--since 7d]
 
 Prints what a session should know at its start: the leftovers in the inbox
 that nobody has sorted yet, each with its age and its kind, and the questions
@@ -41,6 +43,7 @@ them with their reasons.
   --mine           what your own session noted, and how to sort it. --told adds
                    how to look back at what you only told the person
   --change         what to tell the reviewers of this branch that it left behind
+  --look           how to have a finished change read once by a fresh agent
   --from -         take the open tasks of a tracker or any other tool from
                    stdin: a line of JSON for each with place, title, text and
                    updated, and where it holds "next", "active" or "waits":
@@ -66,6 +69,12 @@ func runPrime(c *Context) error {
 			return usagef("--change is a list of its own: give it alone")
 		}
 		return primeChange(c)
+	}
+	if c.Bool("look") {
+		if c.Bool("mine") || c.Bool("overview") || c.Has("from") {
+			return usagef("--look is about the change alone: give it alone")
+		}
+		return primeLook(c)
 	}
 	if c.Bool("mine") {
 		if c.Bool("overview") {
