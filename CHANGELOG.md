@@ -50,6 +50,7 @@ Before you update:
 - **`bycatch health` shows how old your tasks are,** in four steps, and names the five oldest. Before, it listed nearly every task. Don't
   compare the score with older ones.
 - **A clean-up says "Only a comment says so"** where it closes tasks because somebody wrote "solved" and nobody checked the code.
+- **A clean-up looks for doubles in a list from another tool too:** your agent now gets the command for it.
 - **"Take back 1" from a clean-up works in a new chat too.** `bycatch groom --last` shows how to undo each change.
 - **`bycatch check` sees whether Codex trusts the hooks.** If you have not trusted them, your agent in Codex tells you, once a day at
   most, and says how to do it in the app and in a terminal.
