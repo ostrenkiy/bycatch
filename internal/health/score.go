@@ -112,6 +112,7 @@ func Explain() string {
 	}
 	b.WriteString("\nrules\n")
 	fmt.Fprintf(&b, "  %-18s an open item with no completion criteria and no open child\n", KindNoCriteria)
+	fmt.Fprintf(&b, "  %-18s item; one finding for all where most have none\n", "")
 	fmt.Fprintf(&b, "  %-18s title, body and criteria together have fewer than %d\n", KindVague, VagueWords)
 	fmt.Fprintf(&b, "  %-18s different words that say something\n", "")
 	fmt.Fprintf(&b, "  %-18s open and unchanged for %d days or more; one finding\n", KindUntouched, UntouchedDays)

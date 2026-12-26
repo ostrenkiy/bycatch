@@ -135,13 +135,30 @@ const (
 	ProofCode     = "code"     // the code, or a merged change, was opened and shows it for every item
 	ProofDecision = "decision" // a decision or a document of the project, or the person's own word
 	ProofComment  = "comment"  // only what somebody wrote on an item: nothing else was found, or looked for
+	ProofNone     = "none"     // nothing shows it: the agent finds that nobody needs them, such as a request for help
 )
 
 // Proofs lists them.
-var Proofs = []string{ProofCode, ProofDecision, ProofComment}
+var Proofs = []string{ProofCode, ProofDecision, ProofComment, ProofNone}
 
-// onlyComment marks a change in the message for which only a comment speaks.
-const onlyComment = "Only a comment says so."
+// marks are what the message says of a change that closes items without a proof.
+var marks = map[string]string{
+	ProofComment: "Only a comment says so.",
+	ProofNone:    "Nothing proves that it is over.",
+}
+
+// Unproven lists the changes that close items although neither the code nor a decision shows that
+// they are over. The person answers each of them by its number: "yes to all" is no yes to them. A
+// change that is the only one is asked about alone already.
+func (p Cleanup) Unproven() []int {
+	var out []int
+	for _, c := range p.Changes {
+		if len(p.Changes) > 1 && marks[c.Proof] != "" && p.closes(c.No) {
+			out = append(out, c.No)
+		}
+	}
+	return out
+}
 
 // closes reports whether a change closes an item as over. What moves or is joined is still there.
 func (p Cleanup) closes(no int) bool {
@@ -288,8 +305,8 @@ func (p Cleanup) Message() string {
 	names := p.names()
 	for _, c := range p.Changes {
 		fmt.Fprintf(&b, "%d. **%s** (%s): %s", c.No, flat(c.Title), count(len(p.of(c.No))), sentence(c.Why))
-		if c.Proof == ProofComment {
-			b.WriteString(" **" + onlyComment + "**")
+		if mark := marks[c.Proof]; mark != "" && p.closes(c.No) {
+			b.WriteString(" **" + mark + "**")
 		}
 		if len(names[c.No]) > 0 {
 			b.WriteString(" Closes: " + sentence(strings.Join(names[c.No], "; ")))
@@ -311,10 +328,33 @@ func (p Cleanup) Message() string {
 		b.WriteString(`Answer in your own words, such as "yes" or "show 1", which lists the items.`)
 	case last == 2:
 		b.WriteString(`Answer in your own words, such as "yes to 1" or "show 2", which lists its items.`)
+	case len(p.Unproven()) > 0:
+		b.WriteString(`Answer in your own words, such as "yes to all" or "show 3", which lists its items.`)
 	default:
 		b.WriteString(`Answer in your own words, such as "yes to all but 3" or "show 3", which lists its items.`)
 	}
+	switch open := p.Unproven(); {
+	case len(open) == 1:
+		fmt.Fprintf(&b, " \"All\" leaves out %d: it needs its own yes.", open[0])
+	case len(open) > 1:
+		fmt.Fprintf(&b, " \"All\" leaves out %s: each needs its own yes.", joined(open))
+	}
 	b.WriteString(" Without a yes nothing changes.\n")
+	return b.String()
+}
+
+// joined writes numbers as "2, 4 and 5".
+func joined(ns []int) string {
+	var b strings.Builder
+	for i, n := range ns {
+		switch {
+		case i > 0 && i == len(ns)-1:
+			b.WriteString(" and ")
+		case i > 0:
+			b.WriteString(", ")
+		}
+		b.WriteString(strconv.Itoa(n))
+	}
 	return b.String()
 }
 
@@ -379,8 +419,8 @@ func (p Cleanup) Show(no int) (string, error) {
 			b.WriteString("\n")
 		}
 		fmt.Fprintf(&b, "**%d. %s** (%s)\n\n", c.No, flat(c.Title), count(len(items)))
-		if c.Proof == ProofComment {
-			b.WriteString(onlyComment + "\n\n")
+		if mark := marks[c.Proof]; mark != "" && p.closes(c.No) {
+			b.WriteString(mark + "\n\n")
 		}
 		for _, g := range items {
 			fmt.Fprintf(&b, "- %s %s %s\n", linked(g), sentence(becomes(g)), sentence(plainMark.Replace(flat(g.Why))))
@@ -404,23 +444,44 @@ func (p Cleanup) Show(no int) (string, error) {
 	return b.String(), nil
 }
 
-// Yes reads the numbers that got a yes: "1,2,4", "all" or "none".
+// Yes reads the numbers that got a yes: "1,2,4", "all", "all but 3" or "none". "All" is no yes to
+// a change that Unproven lists.
 func (p Cleanup) Yes(word string) ([]int, error) {
 	yes := []int{}
-	switch strings.ToLower(strings.TrimSpace(word)) {
-	case "all":
-		for _, c := range p.Changes {
-			yes = append(yes, c.No)
-		}
-		return yes, nil
-	case "none":
+	word = strings.ToLower(strings.TrimSpace(word))
+	if word == "none" {
 		return yes, nil
 	}
+	if rest, all := strings.CutPrefix(word, "all"); all {
+		but, excepted := strings.CutPrefix(strings.TrimSpace(rest), "but ")
+		var no []int
+		if excepted {
+			var err error
+			if no, err = p.numbers(but); err != nil {
+				return nil, err
+			}
+		}
+		if excepted || rest == "" {
+			no = append(no, p.Unproven()...)
+			for _, c := range p.Changes {
+				if !slices.Contains(no, c.No) {
+					yes = append(yes, c.No)
+				}
+			}
+			return yes, nil
+		}
+	}
+	return p.numbers(word)
+}
+
+// numbers reads the numbers of changes, such as "2,1,2", in their order and each once.
+func (p Cleanup) numbers(word string) ([]int, error) {
+	var yes []int
 	for _, w := range strings.Split(word, ",") {
 		n, err := strconv.Atoi(strings.TrimSpace(w))
 		if err != nil || n < 1 || n > len(p.Changes) {
 			return nil, api.Errorf(api.CodeUsage, "%s is no number of a change", quote(strings.TrimSpace(w))).
-				Hint("name each change that got a yes, such as 1,2,4, from 1 to %d; or all, or none", len(p.Changes))
+				Hint("name each change that got a yes, such as 1,2,4, from 1 to %d; or all, all but 3, or none", len(p.Changes))
 		}
 		if !slices.Contains(yes, n) {
 			yes = append(yes, n)

@@ -13,7 +13,7 @@ follows is about the stores on this machine.
 ```
 $ bycatch health
 Of 6 open items, 1 was started and then left for 14 days and 1 says too little to act on.
-backlog.md · backlog · 8 items, 6 open · as of 2026-12-14 · health-5
+backlog.md · backlog · 8 items, 6 open · as of 2026-12-14 · health-6
 
                     findings   open items   points lost
 no criteria                1      1   17%     8.3 of 25
@@ -58,7 +58,7 @@ With both in one repository, `--store backlog.md` or `--store beads` picks one.
 
 | Finding | Rule |
 | --- | --- |
-| no criteria | an open item with no completion criteria. An item with an open child is not asked for its own: it is done when its children are. |
+| no criteria | an open item with no completion criteria. An item with an open child is not asked for its own: it is done when its children are. From 10 such items on, if they are more than half of the open ones, it is one finding for all of them |
 | vague | title, body and criteria together have fewer than 4 different words that say something: English words such as "the", "thing" and "stuff" are not counted, and in scripts without spaces two characters count as a word |
 | untouched | open, and unchanged for a year or more by the store's own dates. One finding for all of them, which names the five oldest as the place to begin |
 | stalled | in progress, and unchanged for 14 days or more |
@@ -99,6 +99,11 @@ other projects:
 The reading was done by one Claude on 60 tasks, half of them duplicates, and no person checked it. In a real list
 duplicates are rarer, so more of what it names will be wrong.
 
+**The pairs worded most alike** stand at the end of the report, for a list of 10 to 200 open items: one pair for every five
+items, 20 at most. They too are places to read and no findings, and do not count in the score. In twelve lists of 80 to 100 tasks from six public
+projects 35 of 54 known duplicates were among them, and about five of six pairs were other work. The number of pairs was chosen
+on these same lists, so expect less elsewhere.
+
 **The score** (`bycatch health --explain` prints this with the numbers in use):
 
 ```
@@ -123,7 +128,7 @@ leads with a sentence that counts, and the score is for comparing the same list 
 is one kind's share of the open items, shown on its line of the output. A kind that could
 not be checked, because the store records no dates, is left out of both sums and the
 output says so. A backlog with nothing open scores 100. The weights are a judgement of
-what each mess costs the next session that picks up work; they are named `health-5` and
+what each mess costs the next session that picks up work; they are named `health-6` and
 any change to a rule, a threshold or a weight changes that name.
 
 `--json` prints everything: every finding with its ids, reason and fix, each kind's rate

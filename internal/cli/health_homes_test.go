@@ -95,6 +95,9 @@ func TestHealthGivesNoScoreForWhatItCannotRead(t *testing.T) {
 	healthWrite(t, x, brand.RulesFile(), rules.Preset())
 	healthWrite(t, x, brand.ProjectFile(), "project = \""+testProject+"\"\n")
 	sortFails(t, x, api.ExitConflict, brand.Cmd("init"), "health")
+	for _, says := range []string{brand.Cmd("health", "--from", "FILE"), `{"place":"#12"`, "does not need it"} {
+		sortFails(t, x, api.ExitConflict, says, "health")
+	}
 }
 
 // Any other tool: the agent brings the list.

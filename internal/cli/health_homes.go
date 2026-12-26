@@ -39,7 +39,7 @@ func healthLoad(c *Context, dir, store string) (*healthRead, error) {
 		// A change that is ready to merge is no item of the backlog: the list is the one that the
 		// overview takes too.
 		told = slices.DeleteFunc(told, func(t home.Told) bool { return t.Merge })
-		return &healthRead{Backlog: *health.FromHome("a list", c.Str("from"), told, healthNoEnd)}, nil
+		return &healthRead{Backlog: *health.FromHome(healthList, c.Str("from"), told, healthNoEnd)}, nil
 	}
 	// What the repository itself says comes first, then a backlog that lies there, then the rules of
 	// the whole computer.
@@ -61,6 +61,9 @@ func healthLoad(c *Context, dir, store string) (*healthRead, error) {
 	}
 	return &healthRead{Backlog: *b}, nil
 }
+
+// healthList is what a report calls the store of a list that was brought.
+const healthList = "a list"
 
 // healthNoEnd reports whether an item of a list is one that is not asked when it is done: an idea,
 // by its kind or by what the tool calls it.
@@ -84,7 +87,6 @@ func healthHomes(c *Context, cfg *project.Config) (*healthRead, error) {
 		}
 		return false
 	}
-	bring := brand.Cmd("health", "--from", "FILE") + " checks a list that you bring with your own tools; " + brand.Cmd("health", "--help") + " shows its form"
 	var told []home.Told
 	var stores, places, notes, seen []string
 	for _, k := range r.Kinds {
@@ -98,9 +100,9 @@ func healthHomes(c *Context, cfg *project.Config) (*healthRead, error) {
 		if a == nil {
 			e := api.Errorf(api.CodeConflict, "no score: %s cannot read where a %s goes (%s)", brand.Title, k.Name, goes)
 			if k.Home == rules.HomeUndecided {
-				return nil, e.Hint("%s says how to choose a place", brand.Cmd("init"))
+				return nil, healthBring(e).Hint("%s says how to choose a place for good; the check does not need it", brand.Cmd("init"))
 			}
-			return nil, e.Hint("%s", bring)
+			return nil, healthBring(e)
 		}
 		h, err := c.app.homes(r)(k)
 		if err != nil {
@@ -108,7 +110,7 @@ func healthHomes(c *Context, cfg *project.Config) (*healthRead, error) {
 		}
 		t, ok := h.(home.Teller)
 		if !ok {
-			return nil, api.Errorf(api.CodeConflict, "no score: %s cannot read %s back", brand.Title, goes).Hint("%s", bring)
+			return nil, healthBring(api.Errorf(api.CodeConflict, "no score: %s cannot read %s back", brand.Title, goes))
 		}
 		items, more, err := t.Tell(c.Context())
 		if err != nil {
@@ -117,18 +119,25 @@ func healthHomes(c *Context, cfg *project.Config) (*healthRead, error) {
 			for _, hint := range e.Hints {
 				out = out.Hint("%s", hint)
 			}
-			return nil, out.Hint("%s", bring)
+			return nil, healthBring(out)
 		}
 		told, notes = append(told, items...), append(notes, more...)
 		stores, places = append(stores, k.Home), append(places, goes)
 	}
 	if len(stores) == 0 {
-		return nil, api.Errorf(api.CodeConflict, "no score: no kind in %s is asked when it is done, so there are no tasks to check", brand.RulesFile()).Hint("%s", bring)
+		return nil, healthBring(api.Errorf(api.CodeConflict, "no score: no kind in %s is asked when it is done, so there are no tasks to check", brand.RulesFile()))
 	}
 	if len(told) == 0 {
 		notes = append(notes, "no open item was found there, so the score says nothing")
 	}
 	return &healthRead{*health.FromHome(strings.Join(stores, ", "), strings.Join(places, ", "), told, noEnd), notes}, nil
+}
+
+// healthBring says how to get a result where Bycatch cannot read the tasks itself. Sessions that saw
+// only the error gave the check up, though they had the list at hand.
+func healthBring(e *api.Error) *api.Error {
+	return e.Hint("bring the list that you can read, and run %s: a line of JSON for each open item, such as", brand.Cmd("health", "--from", "FILE")).
+		Hint(`  {"place":"#12","title":"…","text":"…","created":"2026-01-31","updated":"2026-02-14","active":true}`)
 }
 
 // healthBrought reads a list of open items, a line of JSON for each, as `groom --list` prints them

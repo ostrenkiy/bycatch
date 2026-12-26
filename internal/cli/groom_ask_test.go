@@ -3,6 +3,7 @@ package cli
 import (
 	"encoding/binary"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -99,6 +100,32 @@ func TestCleanUpInTheChat(t *testing.T) {
 	sortOK(t, x, "groom", "--count", kept, "--applied", "--yes", "none")
 	if out := sortOK(t, x, "prime", "--caught"); strings.Contains(out, "cleaned up from") {
 		t.Errorf("taken back, and still told:\n%s", out)
+	}
+}
+
+// Issue 347: "all" goes to the command as the person said it, and leaves out what nothing proves.
+func TestAllIsNoYesToWhatNothingProves(t *testing.T) {
+	x := askedShop(t)
+	b, err := os.ReadFile(filepath.Join(x.Dir, "g.jsonl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	i := strings.LastIndex(string(b), `"proof":"decision"`)
+	if i < 0 {
+		t.Fatalf("no such change in the list:\n%s", b)
+	}
+	healthWrite(t, x, "g.jsonl", string(b[:i])+`"proof":"none"`+string(b[i+len(`"proof":"decision"`):]))
+	out := sortOK(t, x, "groom", "--count", "g.jsonl", "--yes", "all")
+	for _, want := range []string{"yes to 1, 2; no to 3.", `"all" is no yes to 3:`, "--applied --yes 1,2"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("all: no %q:\n%s", want, out)
+		}
+	}
+	if out := sortOK(t, x, "groom", "--count", "g.jsonl", "--yes", "all but 2"); !strings.Contains(out, "yes to 1; no to 2, 3.") {
+		t.Errorf("all but 2:\n%s", out)
+	}
+	if out := sortOK(t, x, "groom", "--count", "g.jsonl", "--yes", "1,2,3"); !strings.Contains(out, "yes to 1, 2, 3.") || strings.Contains(out, "is no yes") {
+		t.Errorf("named by its number:\n%s", out)
 	}
 }
 
