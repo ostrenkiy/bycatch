@@ -18,6 +18,11 @@ A build that you try must not write into a real inbox. Set `BYCATCH_DATA_DIR` to
 settings of Claude Code, so look there before a trial that starts a real session. The test suite does all
 this by itself. Never print `BYCATCH_TOKEN`.
 
+A trial with Codex on macOS needs more, because Codex can load the values again from a shell profile. Point `ZDOTDIR` at
+an empty folder, start Codex with `--disable shell_snapshot` and `--no-daemon`, and unset the variables of Claude Code,
+or the notes are credited to the wrong session. Before the first session, have a shell inside Codex say whether
+`BYCATCH_SERVER` is empty, without printing any value. Codex also writes each folder it trusts into its `config.toml`: take those entries out afterwards.
+
 A build that changes the format of the inbox goes on a server first and then on the computers that use it;
 say so in the pull request. A server that updates itself (`deploy/server-update.sh`) tries a new version
 with the requests `inbox_add` and `inbox_list` as an older Bycatch sends them, and the script of up to v0.6 also

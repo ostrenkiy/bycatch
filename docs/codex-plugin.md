@@ -53,5 +53,19 @@ On Windows on 2026-12-25 with Codex 0.167.0-alpha.4.1 and gpt-5.6-sol at low eff
 - **The sandbox** refused `bycatch sort B-1 --ask`: the rule for Codex allows the words in the order `bycatch sort --ask B-1` only.
 - No window appeared. The hook after a change took about 0.7 s, with three others running.
 
-Not seen yet: the Codex app, a Mac, the install line, an update through GitHub, and the offer where nothing is set up with a real model.
+On a Mac on 2026-12-26 with Bycatch v0.7.0, from the public address, Codex 0.180.0-alpha.5.1 in a terminal, nine sessions at low effort:
+
+- **Both install lines** worked at the first try. Codex asked to trust the four hooks, all of `bycatch@bycatch`.
+- **With the program and no setup** the agent did the task, then asked "Would you like to set up Bycatch? It takes one question."
+  After a no, the next session said nothing.
+- **A leftover** was noted, asked about once, and listed once in the next session. The sandbox refused no `bycatch` command.
+- **An older note about the changed file** was in the last message in all three sessions where it belonged to the work. Once, where
+  the agent had noted something itself, it asked about the older note twice in the turn (issue 281).
+- **A decision said in passing** was missed at the look back, once in one try.
+- **With hooks in the repository as well** the skill is listed twice and Codex asks to trust four more hooks. Those were left
+  untrusted, so both sets together were run by hand only: one list, one question.
+- **`codex plugin remove`** leaves the four trust entries in `config.toml` and the plugin's data folder.
+- `codex plugin list` never finished there, without our plugin too.
+
+Not seen yet: the Codex app, an update through GitHub, and both sets of hooks trusted in one real session with a model on macOS.
 Issue 173 stays open for them.
