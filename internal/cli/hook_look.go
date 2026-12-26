@@ -113,7 +113,7 @@ func lookText(change secondlook.Change, harness string) string {
 		"1. " + start + " Do not review the change yourself. If the review can't be started here, say so in one line and leave it at that.\n" +
 		"2. When it answers, check each finding in the code before you believe it.\n" +
 		"3. What this change broke or got wrong is part of your task: repair it now, test it, and send it the way the change went. If a repair would change what the person asked for, ask them instead.\n" +
-		fmt.Sprintf("4. What was wrong before this change, do not repair. Compare it with `%s` and note what is missing there, the worst first and at most %d: %s. Leave out style and taste.\n",
-			brand.Cmd("sort", "--all"), lookOlder, brand.Cmd("add", "TITLE", "--why", "WHAT HAPPENS, AND WITH WHICH INPUT")) +
-		"5. Tell the person in a few lines what you repaired and what you noted. If nothing is left, one line is enough. Then this change is done: it gets no second review, after a repair neither.\n"
+		fmt.Sprintf("4. What was wrong before this change, do not repair. Compare it with `%s` and note what is missing there, the worst first and at most %d: %s. REASON says what happens, and with which input. Leave out style and taste.\n",
+			brand.Cmd("sort", "--all"), lookOlder, "`"+brand.Cmd("add", "TITLE", "--why", "REASON")+"`") +
+		"5. Tell the person in a few lines what you repaired and what you noted. If nothing is left, one line is enough. Then this change is done: it gets no second review, not even after a repair.\n"
 }
