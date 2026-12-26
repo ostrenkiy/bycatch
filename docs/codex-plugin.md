@@ -67,5 +67,14 @@ On a Mac on 2026-12-26 with Bycatch v0.7.0, from the public address, Codex 0.180
 - **`codex plugin remove`** leaves the four trust entries in `config.toml` and the plugin's data folder.
 - `codex plugin list` never finished there, without our plugin too.
 
-Not seen yet: the Codex app, an update through GitHub, and both sets of hooks trusted in one real session with a model on macOS.
+An update and a first setup with Bycatch v0.8.0, on Linux on 2026-12-26 from the public address, Codex 0.180.0 with a stand-in for the model:
+
+- **The update.** A Codex with the plugin of v0.7.0 got the new one with `codex plugin marketplace upgrade`. All four hooks then counted
+  as modified, Codex asked "Hooks need review" at the next start, and after "Trust all and continue" that session showed the list. An
+  older program (v0.7.0) worked with the newer plugin, and its `bycatch check` said that the hooks waited for trust.
+- **The first setup.** Without the program a session offered it. The line of the setup skill then fetched v0.8.0 from the internet, and after
+  `bycatch setup --here` a leftover was asked about once and listed once in the next session. In another project the hooks said nothing.
+
+Not seen yet: the Codex app, an update in the middle of real work with a model, and both sets of hooks trusted in one real session with a
+model on macOS.
 Issue 173 stays open for them.
