@@ -73,8 +73,8 @@ https://api.example/mcp
 The app opens a page of this server, where you sign in and say yes. In Claude, connectors are added at
 [claude.ai/customize/connectors](https://claude.ai/customize/connectors) and then work on the phone too. ChatGPT takes them on the web, with developer mode on, and its plan has to allow that.
 
-**Tried so far:** Claude Code as a client, and a test that signs in as the Claude app does. Neither the Claude app nor ChatGPT itself was tried, with any
-plan, because they need an address that they can reach.
+**Tried so far:** Claude, with the connector added there: it signed in and showed the net, in a cloud session. Noting and answering
+were tried only with Claude Code and in tests, and ChatGPT not at all.
 
 A yes or a no is saved here. An agent files the note when it next works on that project on a computer. The note says
 that the answer came with "the key of the app Claude". Other apps, and programs on a computer that want to sign in this way, are turned

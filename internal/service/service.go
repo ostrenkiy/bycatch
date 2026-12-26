@@ -250,6 +250,17 @@ func Invite(ctx context.Context, dataDir, name string) error {
 	return a.Invite(ctx, web.ServiceGitHub, name)
 }
 
+// WatcherKey returns a new key for the watcher of the machine, which writes a note every few
+// minutes. It has an account of its own, so that this is in nobody's inbox.
+func WatcherKey(ctx context.Context, dataDir string) (string, error) {
+	a, err := account.Open(ctx, dataDir, nil)
+	if err != nil {
+		return "", err
+	}
+	defer a.Close()
+	return a.MachineKey(ctx, "watcher")
+}
+
 // Tried is what Try went through.
 type Tried struct {
 	Accounts int `json:"accounts"`

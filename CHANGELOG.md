@@ -34,6 +34,8 @@ is done already. A comment or an old date is no proof. `bycatch health` names wh
 **`bycatch check` names the plugin for Codex.** It says that the plugin is there and whether you trusted its hooks, also where nothing is set up yet. Where
 a repository has hooks of its own that you did not trust, it says that the plugin does their work.
 
+- `bycatch move --json` without `--yes` no longer says `"new": 0`, as if there were nothing to move.
+
 **A note no longer takes along an old sentence.** After a session had gone into a worktree, a note could get words that the agent had written days
 before, about something else. Now your last request and the agent's last sentence go with a note only if they belong to the work
 going on right then. Otherwise they are left out.
