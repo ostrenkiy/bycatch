@@ -35,7 +35,11 @@ func TestLoopS7Compaction(t *testing.T) {
 	want := brand.Title + " leftovers · 1 unsorted · 0 waiting for a person\n" +
 		"  " + flaky + "  40m  no kind yet  \"Fix the flaky login test\"\n"
 	brief := loopStart(t, a, "sess-a", "compact")
-	if !strings.HasPrefix(brief, want) || !strings.Contains(brief, brand.Cmd("add", "TITLE")) || strings.Contains(brief, "backlog") {
+	// The one line that may name a backlog says how to clean one up.
+	_, tidy, _ := strings.Cut(brief, "Asked to clean up a backlog")
+	tidy, _, _ = strings.Cut(tidy, "\n")
+	rest := strings.Replace(brief, "Asked to clean up a backlog"+tidy, "", 1)
+	if tidy == "" || !strings.HasPrefix(brief, want) || !strings.Contains(brief, brand.Cmd("add", "TITLE")) || strings.Contains(rest, "backlog") {
 		t.Errorf("the brief after the compaction:\n%s\nwant it to open with:\n%s", brief, want)
 	}
 }
