@@ -19,7 +19,7 @@ import (
 )
 
 // This file reads whole records, for the look back: every message of the two sides with its time
-// and place. LastWords needs only the end of one, and reads it from there.
+// and place. LastAsked and Around need only the end of one, and read it from there.
 
 // The harnesses whose records are known, by the names their sessions act under.
 const (

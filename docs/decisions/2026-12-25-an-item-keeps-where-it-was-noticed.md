@@ -13,6 +13,8 @@ Chosen by Claude while building it, not yet confirmed:
   about 5 January 2027.
 - **The lines go to the server as well,** where the inbox is on one. They are for whoever picks the item up on another
   computer. The guide to the shared inbox says so, next to the switch.
+- **Which lines count** was made stricter a day later:
+  [only where their place is certain](2026-12-26-words-of-a-chat-only-where-the-place-is-certain.md).
 - **The lines never go into a home.** An issue can be public. It gets the branch, the commit and the files.
 - **The program finds all of it by itself.** The skill does not mention it, because it is full. The agent already names
   files in its reason, and `--path FILE:LINE` is there for the rest.

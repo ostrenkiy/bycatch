@@ -41,6 +41,10 @@ a repository has hooks of its own that you did not trust, it says that the plugi
 
 - `bycatch move --json` without `--yes` no longer says `"new": 0`, as if there were nothing to move.
 
+**A note no longer takes along an old sentence.** After a session had gone into a worktree, a note could get words that the agent had written days
+before, about something else. Now your last request and the agent's last sentence go with a note only if they belong to the work
+going on right then. Otherwise they are left out.
+
 ## v0.7.0 (2026-12-26)
 
 **A full inbox stays readable, one yes lets in all your projects, and Bycatch is a plugin for Codex too.**

@@ -96,7 +96,7 @@ func hookFileNote(ctx context.Context, c *Context, harness string, in hookInput)
 	if tree, ok := project.CheckoutOf(cfg.Root); ok {
 		touch.Branch = strings.TrimPrefix(tree.Branch, "refs/heads/")
 	}
-	touch.Asked, _ = record.LastWords(in.Transcript)
+	touch.Asked = record.LastAsked(in.Transcript)
 
 	fits := loop.Fitting(items, touch)
 	if len(fits) == 0 {

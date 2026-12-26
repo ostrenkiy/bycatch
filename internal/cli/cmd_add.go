@@ -216,11 +216,11 @@ func addOrigin(c *Context, l *loop.Loop, args loop.NoteArgs, named []string, ear
 		}
 		return buffer.Origin{}, nil
 	}
-	m := origin.Moment{Root: l.Rules.Root, Dir: c.Dir, Named: named, Text: args.Title + "\n" + args.Why}
+	m := origin.Moment{Now: c.Now(), Root: l.Rules.Root, Dir: c.Dir, Named: named, Text: args.Title + "\n" + args.Why}
 	if l.Rules.Origin == rules.OriginLines {
 		m.Lines = true
 		if !earlier {
-			m.Record = record.Find(c.Env, l.Who.Session)
+			m.Record = record.Find(c.Env, l.Who.Session, c.Now())
 		}
 	}
 	o, unknown := origin.Read(m)
