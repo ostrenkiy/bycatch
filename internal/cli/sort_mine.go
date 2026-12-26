@@ -164,6 +164,11 @@ func primeMine(c *Context, told bool) error {
 		offer = othersLine(c, cfg) // one offer at a time
 	}
 	c.Printf("%s", strings.Join(append(parts, lastMessage()+offer), "\n"))
+	if agent && !ask.Empty() {
+		// The hook would name the same notes again, and the person would read a second message about them
+		// (issue 318). If this fails, for want of the server, the hook asks as before.
+		_ = l.Shown(c.Context())
+	}
 	if told && agent {
 		// It looks back now, so the end of the turn does not ask for it again, and the person gets one
 		// last message instead of two. How large the record of the session is, only a hook knows.
