@@ -5,6 +5,10 @@ its notes from here: the section has to be there before the version is tagged.
 
 ## Unreleased
 
+**A look back at a busy month says what it leaves out.** It still shows at most ten things per project, and now says how many more it found and that
+you can see them. Where helpers share the reading, each also reports what was finished or taken back, so that an old wish you dropped later does
+not come back as open. Several projects are done one after the other, with numbers that go on.
+
 **An inbox belongs to one person.** The guide to a server of your own told each person to take a key. It now says to share an inbox only
 between your own computers and cloud sessions: a colleague with a key would read your notes before you have looked at them. If you have
 given somebody a key, take it back, or move to the server where each person signs in. Nothing in the program changes.
