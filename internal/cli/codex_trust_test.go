@@ -100,6 +100,25 @@ func TestCheckNamesThePluginInCodex(t *testing.T) {
 	}
 }
 
+// The app of Codex can be there and never have been used. A check must not start it: it would make its
+// folder, and the next check would miss our files in it.
+func TestCheckStartsNoCodexThatWasNeverUsed(t *testing.T) {
+	x, home := newSetupCLI(t)
+	folder := filepath.Join(home, ".codex")
+	if err := os.Remove(folder); err != nil {
+		t.Fatal(err)
+	}
+	x.CodexHooks = func(context.Context, string) (json.RawMessage, error) {
+		return nil, os.MkdirAll(folder, 0o755)
+	}
+	if r := x.run("check"); !strings.Contains(r.Stdout, "neither this computer") {
+		t.Errorf("exit %d\n%s%s", r.Code, r.Stdout, r.Stderr)
+	}
+	if _, err := os.Stat(folder); err == nil {
+		t.Error("the check started Codex, which made its folder")
+	}
+}
+
 // The step is left out where the hooks are trusted already. The question is about the person's own hooks
 // alone, not about those of the repository that the setup is run in.
 func TestSetupLeavesOutTheTrustThatIsThere(t *testing.T) {

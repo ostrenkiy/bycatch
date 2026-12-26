@@ -3,8 +3,8 @@
 # It holds no key. Whatever goes wrong here, the session starts all the same.
 # The version of Bycatch and the checksum of its download for Linux (amd64), both from
 # https://github.com/ostrenkiy/homebrew-tap/releases
-v=v0.7.0
-sum=82e5fba738db6642107355a55df15f0568ff87e7f38f3674eb5c4b528967a031
+v=v0.8.0
+sum=828acffbe470d3d33c5389738f54cf23bb6c64b4c716f35d90e087e49d6a03c5
 
 # Your repositories that may use the inbox, separated by blanks, each with its project, as .bycatch.toml
 # names it: github.com/you/site=site-300e. What is cloned from anywhere else gets nothing from it.
