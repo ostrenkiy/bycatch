@@ -28,8 +28,11 @@ details = "quiet"
 changes = "item"
 left_behind = "off"  # "repository": one comment on a change says what it left
 
-# What a project keeps grows, so the brief offers a grooming, once a day, after this many items
-# went home from a computer. 0 for never. `{cmd} groom` says how it goes, at any time.
+# [review]
+# second_look = "finished"  # a fresh agent reads each finished change once
+
+# The brief offers a grooming, once a day, after this many items went home from a computer. 0 for
+# never. `{cmd} groom` says how it goes.
 [groom]
 offer_after = 20
 # How often a scheduled run prepares a proposal, or "off". `{cmd} groom --every 7d` sets it.
