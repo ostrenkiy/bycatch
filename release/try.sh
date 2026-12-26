@@ -105,7 +105,11 @@ if [ -f "$downloads/install.sh" ]; then
 		line
 		has "was never set up, so nothing else was changed"
 		cmp "$HOME/.claude/settings.json" "$work/settings-before" || fail "an update wrote into the settings"
-		[ -z "$(find "$HOME/.codex" "$HOME/.claude" -type f ! -name settings.json ! -path "$HOME/.codex/installation_id")" ] || fail "an update wrote files: $(find "$HOME" -type f)"
+		# A Codex that is installed is asked about the plugin, and makes files of its own in its folder.
+		for ours in hooks.json AGENTS.md rules/bycatch.rules; do
+			[ ! -e "$HOME/.codex/$ours" ] || fail "an update wrote .codex/$ours"
+		done
+		[ -z "$(find "$HOME/.claude" "$HOME/.agents" -type f ! -path "$HOME/.claude/settings.json" 2>/dev/null)" ] || fail "an update wrote files: $(find "$HOME/.claude" "$HOME/.agents" -type f 2>/dev/null)"
 		echo "ok  the one line: only the program where nobody set up"
 		rm "$HOME"/.local/bin/bycatch*
 		get
