@@ -5,6 +5,9 @@ its notes from here: the section has to be there before the version is tagged.
 
 ## Unreleased
 
+**Claude in the cloud finds the notes of a repository with a `.bycatch.toml`.** Such a file names the inbox, and the cloud plugin looked only at the address of the
+repository, so it said that Bycatch is not used there. The plugin is also silent now where the program is set up and a proxy holds its key.
+
 **The health check is gone, and the clean-up stays.** `bycatch health`, its score, and its reading of Backlog.md and Beads files are removed.
 Your agent reads your tasks and your code itself, so ask it "How healthy is my backlog?" as before. A script or schedule that runs
 `bycatch health` gets an error that says so. Your tasks and notes are not touched. The guide that your agent reads for a clean-up is about a quarter shorter; what you see

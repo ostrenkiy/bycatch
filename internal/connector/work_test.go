@@ -183,3 +183,22 @@ func TestTheHookKnowsTheWord(t *testing.T) {
 		t.Errorf("%q, %q", setup.CloudIsUsed, isUsed)
 	}
 }
+
+// The project file of a repository goes before its address, as on a computer.
+func TestTheProjectFileOfARepositoryNamesItsInbox(t *testing.T) {
+	a := newApp(t, "web-1f2c", shopName)
+	in := map[string]any{"repository": shop, "project": "web-1f2c"}
+	a.good("note_idea", map[string]any{"title": "x", "why": "y", "repository": shop, "project": "web-1f2c"})
+	if n := a.net(in); n.Here != isUsed || len(n.Others) != 1 || n.Others[0].Project != "web-1f2c" || len(n.Projects) != 1 {
+		t.Errorf("%+v", n)
+	}
+	for _, other := range []string{"web", "none-1f2c"} {
+		if s := a.good("show_net", map[string]any{"repository": shop, "project": other}); s != notUsed {
+			t.Errorf("%s: %s", other, s)
+		}
+	}
+	a.bad("no name of a project", "use_here", map[string]any{"repository": shop, "project": "../x"})
+	if s := a.good("use_here", in); !strings.Contains(s, "web-1f2c") {
+		t.Error(s)
+	}
+}

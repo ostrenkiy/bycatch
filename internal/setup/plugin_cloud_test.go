@@ -120,10 +120,10 @@ func TestTheHooksOfTheCloudPlugin(t *testing.T) {
 		t.Errorf("a turn without a reply: %v: %s", err, out)
 	}
 
-	// With the program and its key on the machine, the program speaks.
+	// With the program and its server on the machine, the program speaks, also where a proxy holds the key.
 	write(filepath.Join(dir, "bycatch"), "#!/bin/sh\n")
 	os.Chmod(filepath.Join(dir, "bycatch"), 0o700)
-	if out := run("start", nil, "PATH="+dir+":/usr/bin:/bin", "BYCATCH_SERVER=https://x", "BYCATCH_TOKEN=x"); out != "" {
+	if out := run("start", nil, "PATH="+dir+":/usr/bin:/bin", "BYCATCH_SERVER=https://x"); out != "" {
 		t.Errorf("both speak: %s", out)
 	}
 }

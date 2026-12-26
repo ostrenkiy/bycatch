@@ -1,13 +1,14 @@
 # The hooks of the {{.Title}} plugin for sessions in a cloud. They write nothing but one empty file in the
 # temporary folder, send nothing anywhere, and say nothing on a person's own computer.
 [ "$CLAUDE_CODE_REMOTE" = true ] || exit 0
-# A machine that has the program and its key says all this itself.
-command -v {{.Name}} >/dev/null 2>&1 && [ -n "${{.Env}}_SERVER" ] && [ -n "${{.Env}}_TOKEN" ] && exit 0
+# Where the program is set up for a server, it says all this itself. Its key does not have to be in the
+# environment: a proxy around the machine can add it to the requests.
+command -v {{.Name}} >/dev/null 2>&1 && [ -n "${{.Env}}_SERVER" ] && exit 0
 
 input=$(cat)
 case $1 in
 start)
-	echo "{{.Title}} keeps what sessions leave behind, in the repositories where the person uses it. Before you begin work in a repository, call the tool show_net of the connector {{.Name}} once, with repository set to what \`git remote get-url origin\` prints there, without a name or key in it. If it says that {{.Title}} is not used there, leave it at that and do not mention it. If it is used, the skill {{.Skill}} of this plugin says how to work with it, and what to do before the message that ends your work. Without that tool, go on without {{.Title}}."
+	echo "{{.Title}} keeps what sessions leave behind, in the repositories where the person uses it. Before you begin work in a repository, call the tool show_net of the connector {{.Name}} once, with repository set to what \`git remote get-url origin\` prints there, without a name or key in it, and, if the repository has a file {{.Project}}, with project set to the name in that file. If it says that {{.Title}} is not used there, or that there is no such project, leave it at that and do not mention it. If it is used, the skill {{.Skill}} of this plugin says how to work with it, and what to do before the message that ends your work. Without that tool, go on without {{.Title}}."
 	;;
 stop)
 	# Never twice in one turn, and once in a session.
