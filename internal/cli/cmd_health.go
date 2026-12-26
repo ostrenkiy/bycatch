@@ -333,6 +333,7 @@ func healthUnseen() string {
 		"  work that the code has done already: open the code, a comment or an age is no proof\n" +
 		"  the same work in other words: " + brand.Cmd("health", "--closest", "all") + " names the five to read for each\n" +
 		"  work that somebody began and left, also where no status says so\n" +
+		"  tasks that nobody could act on, such as a form that was never filled in\n" +
 		"A list from another tool comes with --from FILE: " + brand.Cmd("health", "--help") + "\n"
 }
 
