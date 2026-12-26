@@ -1679,6 +1679,8 @@ the person who decided.
   record is looked through for a text of 200 characters that went out through such a tool
   (`mcp__…` with send, post, reply, message or comment in its name). That is Claude Code's format;
   a record in another one holds none, so there a short session of that kind is not asked.
+- **Not after a list.** A reply that puts notes to the person (`◈`) would only be sent a second time, so the look back
+  waits for the end of a later turn (issue 281). It also rests for five minutes in the session that ran `setup --here`.
 - **Again after four hours,** counted from the last question, in a session that goes on. Only what
   came since then counts: the last message, or as much more in the record, or a new reply in it.
 - **`asked.log`** beside the inbox has a line for each question, with the time, the size of the

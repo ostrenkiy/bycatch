@@ -279,11 +279,7 @@ func runHook(c *Context) error {
 	text += oldStart(ctx, cfg)
 	// One offer at a time: the next session makes this one.
 	if left.on && left.err == nil && !left.offer && left.state != nil && left.state.Groom == nil && offerFits(in.Source) {
-		if line := newerLine(ctx, c, cfg); line != "" {
-			text += line
-		} else {
-			text += othersLine(c, cfg)
-		}
+		text += newerLine(ctx, c, cfg)
 	}
 	if below != nil && text != "" {
 		text = belowWhere(below) + text
@@ -532,7 +528,9 @@ func hookAsk(ctx context.Context, c *Context, cfg *project.Config, harness strin
 	if in.StopHookActive {
 		return res, nil
 	}
-	if below == "" && hookToldDue(c, cfg, l.Rules, harness, session, in, !res.Asked) {
+	// A reply that ends with notes put to the person would only be sent a second time (issue 281). The look
+	// back comes at the end of a later turn.
+	if below == "" && (!put || res.Asked) && !hereJustNow(c, cfg, session) && hookToldDue(c, cfg, l.Rules, harness, session, in, !res.Asked) {
 		res.Asked, res.Told = true, true
 	}
 	if res.Told || !res.Ask.Empty() {

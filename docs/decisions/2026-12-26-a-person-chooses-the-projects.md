@@ -12,7 +12,9 @@ How it is done was chosen by Claude and can be changed:
 - **Enter means "only in projects I pick".** That is the smaller step, and going further takes one answer.
 - **One question later, a single time.** Silence has a price: people forget to add their second project. So the first project asks whether they want
   it in the others too, after three notes went home from there. Three is a guess. Whoever picked a second project already is not
-  asked, and neither is a machine in a cloud. It counts as asked when the agent was told to ask, so it can get lost, but never comes twice.
+  asked, and neither is a machine in a cloud. It counts as asked when the agent was told to ask, so it can get lost, but the agent is told only once. It
+  is told with the text for its last message. Told at the start of a session, it put the question twice in one of two chats on a Mac: in its answer, and
+  in the message after the look back.
 - **One rule with and without a server.** The yes for each repository, which a server already asked for, is the choice. There is no
   second list.
 - **In a repository nobody chose the hooks say nothing,** and `bycatch add` refuses and keeps nothing. It tells an agent to leave it at that. A

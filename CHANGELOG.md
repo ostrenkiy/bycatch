@@ -23,7 +23,8 @@ other branch. They are now shown it, with the branch it is on, until their own f
 beyond the task still needs your yes.
 
 **One last message, not two.** Your agent looks back and sorts its notes before it writes to you. Only where it forgot does the question at the end of the turn come.
-A task it told you about is not brought up again only because nobody has chosen yet where tasks go.
+A task it told you about is not brought up again only because nobody has chosen yet where tasks go. A list of what waits for you no longer comes a
+second time at the end of the same turn, and after "Use Bycatch here" you get one answer.
 
 **Tidying looks into the code first.** When your agent sorts notes, cleans up or checks the health of your tasks, it is told to open the code and see whether the work
 is done already. A comment or an old date is no proof. `bycatch health` names what its rules can't see, and the clean-up guide can't be missed any more.

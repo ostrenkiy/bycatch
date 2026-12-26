@@ -157,8 +157,14 @@ func primeMine(c *Context, told bool) error {
 	if told || len(ask.Waiting)+len(ask.Proposed)+len(ask.Undecided) > 0 || mineAsksFirst(l.Rules, ask) != "" {
 		parts = append(parts, askPerson(told || len(ask.Proposed) > 0 || mineAsksFirst(l.Rules, ask) != "", len(ask.Waiting) > 0))
 	}
-	c.Printf("%s", strings.Join(append(parts, lastMessage()+groomSayAgain(c)), "\n"))
-	if cfg, err := c.Config(); told && err == nil && l.Who.Kind != api.KindPerson && l.Who.Session != "" && cfg.DataDir != "" {
+	cfg, err := c.Config()
+	agent := err == nil && l.Who.Kind != api.KindPerson && l.Who.Session != "" && cfg.DataDir != ""
+	offer := groomSayAgain(c)
+	if offer == "" && agent {
+		offer = othersLine(c, cfg) // one offer at a time
+	}
+	c.Printf("%s", strings.Join(append(parts, lastMessage()+offer), "\n"))
+	if told && agent {
 		// It looks back now, so the end of the turn does not ask for it again, and the person gets one
 		// last message instead of two. How large the record of the session is, only a hook knows.
 		loopAsked(cfg).Add(l.Who.Session, 0, c.Now())
@@ -188,7 +194,7 @@ func groomSayAgain(c *Context) string {
 func lastMessage() string {
 	return "Then write the message that ends this turn. Many people read only that one, on a phone or in a notification, so it has to stand without the ones before it:\n" +
 		"- It begins with what they asked for, not with the notes: the answer itself, with its numbers, names and links and with what they have to decide. \"It is ready\" and \"as I said above\" are no answers. " +
-		"If you sent the answer already, only what it comes to, in at most five lines, and never the same text again. If it ends with a question to them, say before it what they need in order to answer, such as the main figures of a table. A question that you asked them before and that is still open stands in it again, also one about an older note.\n" +
+		"If you sent the answer already, only what it comes to, in at most five lines, and never the same text again. If it ends with a question to them, say before it what they need in order to answer, such as the main figures of a table. A question that you asked them before and that is still open stands in it again, also one about an older note. An offer to update " + brand.Title + " does not.\n" +
 		"- Then what became of the notes, in a sentence, and what waits for them. With nothing to say there, say nothing.\n" +
 		"- No word about this command, about sorting or about looking back.\n"
 }
