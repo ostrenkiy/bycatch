@@ -38,8 +38,6 @@ import (
 // reach the network or start a process.
 var importsCore = []string{
 	"internal/store", "internal/rank", "internal/setup", "internal/project", "internal/api",
-	// The health check: "The check itself makes no model calls and no network calls."
-	"internal/health", "internal/health/backlogmd", "internal/health/beads",
 	// What the old task tracker left on a computer: read, never sent anywhere.
 	"internal/oldtracker",
 	// The loop: the buffer of leftovers, the rules file, the operations, the contract
@@ -83,12 +81,10 @@ var importsNetworkFiles = []string{
 }
 
 // importsProcessDirs are the only directories of this module with files, tests aside,
-// that import os/exec: the test harness, which builds the binary and runs it; the
-// corpus runner, a program of its own that clones public repositories with git and is
-// no part of the binary; and the one package of the binary that starts a process, which opens
+// that import os/exec: the test harness, which builds the binary and runs it; and the one package of the binary that starts a process, which opens
 // the person's browser. `release` packs the
 // downloads: it starts the go tool and is no part of the binary either.
-var importsProcessDirs = []string{"corpus/run", "deploy/hosted/storage", "internal/home/run", "internal/bintest", "release"}
+var importsProcessDirs = []string{"deploy/hosted/storage", "internal/home/run", "internal/bintest", "release"}
 
 // importsProcessShipped is the one of them that is part of the binary.
 const importsProcessShipped = "internal/home/run"
@@ -349,14 +345,6 @@ func TestImportsOnlyServersAndTheirClientTouchTheNetwork(t *testing.T) {
 	for _, dep := range strings.Fields(importsGo(t, root, nil, "list", "-deps", "./cmd/"+filepath.Base(module))) {
 		if dep == module+"/internal/bintest" || dep == module+"/internal/rules/rulestest" {
 			t.Errorf("the binary depends on %s, which is for tests", dep)
-		}
-	}
-
-	// The corpus runner may start git because it does not ship:
-	// the binary depends on nothing there.
-	for _, dep := range strings.Fields(importsGo(t, root, nil, "list", "-deps", "./cmd/bycatch")) {
-		if strings.HasPrefix(dep, module+"/corpus/") {
-			t.Errorf("the binary depends on %s; nothing under corpus/ may ship", dep)
 		}
 	}
 }

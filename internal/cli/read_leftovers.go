@@ -62,7 +62,7 @@ func leftCommands() string {
 // backlog had the skill in its list, did not open it, and worked without the guide
 // (docs/decisions/2026-12-26-the-brief-names-the-way-to-tidy.md).
 func leftTidy() string {
-	return "Asked to clean up a backlog or anything else the project keeps, run " + brand.Cmd("groom") + " first: it says how. Asked how healthy a backlog is, run " + brand.Cmd("health") + " first."
+	return "Asked to clean up a backlog or anything else the project keeps, run " + brand.Cmd("groom") + " first: it says how."
 }
 
 // leftNotice says what is worth a note, before the work begins. Without it a session learns that

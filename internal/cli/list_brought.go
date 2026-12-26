@@ -1,0 +1,123 @@
+package cli
+
+import (
+	"bytes"
+	"encoding/binary"
+	"encoding/json"
+	"os"
+	"strings"
+	"time"
+	"unicode/utf16"
+	"unicode/utf8"
+
+	"github.com/ostrenkiy/bycatch/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/brand"
+	"github.com/ostrenkiy/bycatch/internal/home"
+)
+
+// listBrought reads a list of open items, a line of JSON for each, as `groom --list` prints them
+// and with more about each where the tool it comes from knows it.
+func listBrought(c *Context, name string) ([]home.Told, error) {
+	text, err := listText(c, name, "list", "a line of JSON for each item: "+brand.Cmd("prime", "--help"))
+	if err != nil {
+		return nil, err
+	}
+	out := []home.Told{}
+	seen := map[home.Pointer]bool{}
+	for i, line := range strings.Split(text, "\n") {
+		if line = strings.TrimSpace(line); line == "" || line[0] == '#' {
+			continue
+		}
+		var t struct {
+			home.Told
+			Place   home.Pointer `json:"place"`
+			LookOn  listTime     `json:"look_on"`
+			Created listTime     `json:"created"`
+			Updated listTime     `json:"updated"`
+		}
+		if err := json.Unmarshal([]byte(line), &t); err != nil {
+			return nil, usagef("line %d is no item: %v", i+1, err).Hint("a date is written as 2026-12-24 or 2026-12-24T09:30:00Z; the form is in %s", brand.Cmd("prime", "--help"))
+		}
+		if t.Place != "" {
+			t.Pointer = t.Place
+		}
+		if t.Pointer == "" || strings.TrimSpace(t.Title) == "" {
+			return nil, usagef("line %d has no place or no title", i+1)
+		}
+		if seen[t.Pointer] {
+			return nil, usagef("line %d has the place of an earlier line, %s", i+1, quote(string(t.Pointer)))
+		}
+		seen[t.Pointer] = true
+		t.Told.LookOn, t.Told.Created, t.Told.Updated = t.LookOn.Time, t.Created.Time, t.Updated.Time
+		out = append(out, t.Told)
+	}
+	return out, nil
+}
+
+// listTime is a time in a list that an agent brings. Trackers write a day alone where a person set
+// only that.
+type listTime struct{ time.Time }
+
+func (t *listTime) UnmarshalJSON(b []byte) error {
+	if day, err := time.Parse(`"`+time.DateOnly+`"`, string(b)); err == nil {
+		t.Time = day
+		return nil
+	}
+	return t.Time.UnmarshalJSON(b)
+}
+
+// listText reads a file that an agent wrote, or stdin.
+func listText(c *Context, name, what, hint string) (string, error) {
+	if name == "-" {
+		text := c.stdinText(what)
+		return text, c.Err()
+	}
+	info, err := os.Stat(c.Path(name))
+	switch {
+	case os.IsNotExist(err):
+		return "", api.Errorf(api.CodeNotFound, "there is no file %s", quote(name)).Hint("%s", hint)
+	case err != nil || !info.Mode().IsRegular() || info.Size() > listFileMost:
+		return "", usagef("%s is no file that can be read as a %s", quote(name), what)
+	}
+	b, err := os.ReadFile(c.Path(name))
+	if err != nil {
+		return "", usagef("%s cannot be read: %v", quote(name), err)
+	}
+	text := strings.TrimPrefix(utf8Text(b), "\ufeff")
+	if !utf8.ValidString(text) {
+		// Set-Content of Windows PowerShell 5.1 writes the old code page of Windows, and a person
+		// would read "Gr\ufffdner".
+		at := 1
+		for _, line := range strings.Split(text, "\n") {
+			if !utf8.ValidString(line) {
+				break
+			}
+			at++
+		}
+		return "", usagef("%s is not UTF-8 text: line %d has letters in another encoding", quote(name), at).
+			Hint("write the file again as UTF-8; in PowerShell with -Encoding utf8, such as Set-Content -Encoding utf8 FILE")
+	}
+	return text, nil
+}
+
+// utf8Text reads UTF-16 too, by the mark at its start: that is what > writes in the PowerShell
+// that comes with Windows.
+func utf8Text(b []byte) string {
+	var order binary.ByteOrder
+	switch {
+	case bytes.HasPrefix(b, []byte{0xff, 0xfe}):
+		order = binary.LittleEndian
+	case bytes.HasPrefix(b, []byte{0xfe, 0xff}):
+		order = binary.BigEndian
+	default:
+		return string(b)
+	}
+	units := make([]uint16, len(b)/2)
+	for i := range units {
+		units[i] = order.Uint16(b[2*i:])
+	}
+	return string(utf16.Decode(units))
+}
+
+// listFileMost is the largest list that is read: about 40,000 items.
+const listFileMost = 16 << 20

@@ -42,7 +42,6 @@ import (
 	"github.com/ostrenkiy/bycatch/internal/api"
 	"github.com/ostrenkiy/bycatch/internal/bintest"
 	"github.com/ostrenkiy/bycatch/internal/brand"
-	"github.com/ostrenkiy/bycatch/internal/health"
 	"github.com/ostrenkiy/bycatch/internal/loop"
 	"github.com/ostrenkiy/bycatch/internal/oldtracker"
 	"github.com/ostrenkiy/bycatch/internal/oldtracker/oldtrackertest"
@@ -888,23 +887,6 @@ var convRows = []convRow{
 				return nil
 			},
 			fail: convBy(s.b, "groom", "--every", "sometimes"), class: api.CodeUsage,
-		}
-	}},
-	{"health", func(s *convStage) convPair {
-		// It reads a folder of task files and never an inbox,
-		// so the same run succeeds in both modes.
-		repo := filepath.Join(s.t.TempDir(), "repo")
-		healthRepo(s.t, repo)
-		var res health.Report
-		return convPair{
-			ok: convBy(s.a, "health", repo), into: &res,
-			seen: func() error {
-				if res.Store != "backlog.md" || res.Items != 8 || len(res.Top) == 0 {
-					return fmt.Errorf("want the report of the folder's eight items, got %+v", res)
-				}
-				return nil
-			},
-			fail: convBy(s.a, "health", repo, "--limit", "-1"), class: api.CodeUsage,
 		}
 	}},
 	{"digest", func(s *convStage) convPair {

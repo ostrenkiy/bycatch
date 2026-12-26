@@ -266,7 +266,7 @@ func TestAdviceStandsBesideWhatWaits(t *testing.T) {
 // Where the agent makes the entry it gets a line to add to one that is there already. The advice is
 // for the person here too.
 func TestLineForAnExistingEntryHasNoAdvice(t *testing.T) {
-	x := healthOnLoop(t, rules.Choice{Kind: "task", Home: "agent", Value: "Linear, team Web"})
+	x := onLoopWith(t, rules.Choice{Kind: "task", Home: "agent", Value: "Linear, team Web"})
 	sortOK(t, x, "add", "Fix the refund", "--why", "Keep: it pays twice", "--kind", "task")
 	out := sortOK(t, x, "sort", "B-1", "--send", "--owner", "Dana", "--done-when", "it pays once")
 	if !strings.Contains(out, "it pays twice Done when: it pays once.") || strings.Contains(out, "Keep:") {

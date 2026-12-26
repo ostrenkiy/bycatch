@@ -31,7 +31,7 @@ func overviewSays(t *testing.T, out string, wants ...string) {
 // Issue 35: what waits for a person comes first, whatever it is; then what they marked as next; and
 // what is in progress is a number, except for what stands still.
 func TestOverviewShowsWhatWaitsFirst(t *testing.T) {
-	x := healthOnLoop(t)
+	x := onLoopWith(t)
 	day := x.Now.UTC().Truncate(24 * time.Hour)
 	tracker := x.home("tracker")
 	tracker.Told = []home.Told{
@@ -81,7 +81,7 @@ func TestOverviewShowsWhatWaitsFirst(t *testing.T) {
 // The owner, 2026-12-25: no mark of Bycatch's own. If nothing is marked, the agent suggests one, and for
 // that it gets the reasons.
 func TestOverviewGivesReasonsWhereNothingIsMarked(t *testing.T) {
-	x := healthOnLoop(t)
+	x := onLoopWith(t)
 	x.home("tracker").Told = []home.Told{billTold}
 	out := sortOK(t, x, "prime", "--overview")
 	overviewSays(t, out, "waits for a person: nothing\n", "next: nothing is marked, 1 open\n", "why: The bill of the last quarter", "in progress: 0\n", "knows the inbox and the tasks only", "suggest one of the open tasks")
@@ -89,7 +89,7 @@ func TestOverviewGivesReasonsWhereNothingIsMarked(t *testing.T) {
 
 // A tracker that cannot be read hides nothing of the inbox, and is not taken for an empty one.
 func TestOverviewSaysWhatItCouldNotRead(t *testing.T) {
-	x := healthOnLoop(t)
+	x := onLoopWith(t)
 	x.home("tracker").Fail = home.Unreached("it did not answer")
 	sortOK(t, x, "add", "Which colour?", "--why", "x", "--kind", "question")
 	out := sortOK(t, x, "prime", "--overview")
@@ -101,7 +101,7 @@ func TestOverviewSaysWhatItCouldNotRead(t *testing.T) {
 
 // Any other tool: the agent brings the list, with the marks it has there.
 func TestOverviewTakesAList(t *testing.T) {
-	x := healthOnLoop(t, rules.Choice{Kind: "task", Home: "agent", Value: "Linear"})
+	x := onLoopWith(t, rules.Choice{Kind: "task", Home: "agent", Value: "Linear"})
 	overviewSays(t, sortOK(t, x, "prime", "--overview"), "not read: Linear: ", "prime --overview --from -")
 	day := x.Now.UTC().Format(time.DateOnly)
 	x.Stdin = `{"place":"SHOP-9","title":"New basket","merge":true}` + "\n" + `{"place":"SHOP-3","title":"Old idea","look_on":"` + day + `","updated":"2026-01-02T03:04:05Z"}` + "\n" + `{"place":"SHOP-1","title":"Costs","next":true}` + "\n" + `{"place":"SHOP-2","title":"Basket","waits":true}` + "\n"
@@ -120,8 +120,8 @@ func TestOverviewTakesAList(t *testing.T) {
 // A project that Bycatch read GitHub for up to v0.5.1 (issue 208): its rules file stays as it is, and
 // the agent learns what to bring, with the marks that the file names.
 func TestOverviewOfAProjectThatUsedGitHub(t *testing.T) {
-	x := healthOnLoop(t)
-	healthWrite(t, x, brand.RulesFile(), "[kinds.task]\nhome = \"github-issues\"\nneeds = [\"done-when\"]\ntype = \"Task\"\nwaits_label = \"needs-decision\"\n[kinds.idea]\nhome = \"github-issues\"\nlook_again = \"30d\"\n[kinds.question]\nhome = \"buffer\"\n")
+	x := onLoopWith(t)
+	writeIn(t, x, brand.RulesFile(), "[kinds.task]\nhome = \"github-issues\"\nneeds = [\"done-when\"]\ntype = \"Task\"\nwaits_label = \"needs-decision\"\n[kinds.idea]\nhome = \"github-issues\"\nlook_again = \"30d\"\n[kinds.question]\nhome = \"buffer\"\n")
 	overviewSays(t, sortOK(t, x, "prime", "--overview"), "not read: GitHub Issues of this repository: yours to read",
 		"changes that are ready for a merge", `There "waits": true for the label "needs-decision", "look_on" from the date field "Look again on"`)
 	if len(x.Homes) != 0 {
@@ -132,8 +132,8 @@ func TestOverviewOfAProjectThatUsedGitHub(t *testing.T) {
 // What the rules file asks of an issue comes with a way to set it, and with the wish to hear when it failed: in
 // a trial every agent left the type out, and one gave a wrong reason.
 func TestSortSaysHowToSetATypeOnGitHub(t *testing.T) {
-	x := healthOnLoop(t)
-	healthWrite(t, x, brand.RulesFile(), "[kinds.idea]\nhome = \"github-issues\"\ntype = \"Idea\"\n[kinds.question]\nhome = \"buffer\"\n")
+	x := onLoopWith(t)
+	writeIn(t, x, brand.RulesFile(), "[kinds.idea]\nhome = \"github-issues\"\ntype = \"Idea\"\n[kinds.question]\nhome = \"buffer\"\n")
 	sortOK(t, x, "add", "A dark theme", "--why", "Two users asked.", "--kind", "idea")
 	out := sortOK(t, x, "sort", "B-1", "--send", "--owner", "ana")
 	overviewSays(t, out, "with       the type \"Idea\"\n",

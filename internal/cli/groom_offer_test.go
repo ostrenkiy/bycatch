@@ -33,13 +33,13 @@ func offerSetting(t *testing.T, x *testCLI, n int) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	healthWrite(t, x, ".bycatch.rules.toml", strings.Replace(string(b), "offer_after = 20", fmt.Sprintf("offer_after = %d", n), 1))
+	writeIn(t, x, ".bycatch.rules.toml", strings.Replace(string(b), "offer_after = 20", fmt.Sprintf("offer_after = %d", n), 1))
 }
 
 // Issue 43, step 2: the brief offers a grooming when enough went home, once a day, whatever the
 // home, and a person can put it off.
 func TestBriefOffersAGrooming(t *testing.T) {
-	x := healthOnLoop(t)
+	x := onLoopWith(t)
 	offerSetting(t, x, 2)
 	send := func(title string) {
 		t.Helper()
@@ -79,14 +79,14 @@ func TestBriefOffersAGrooming(t *testing.T) {
 // A project that comes with a long list is offered one at once, and a grooming that adds up
 // ends the offer.
 func TestBriefOffersTheFirstGrooming(t *testing.T) {
-	x := healthOnLoop(t, rules.Choice{Kind: "task", Home: "markdown", Value: "docs/tasks.md"})
+	x := onLoopWith(t, rules.Choice{Kind: "task", Home: "markdown", Value: "docs/tasks.md"})
 	x.Real = true
 	offerSetting(t, x, 2)
-	healthWrite(t, x, "docs/tasks.md", "- **2026-09-02 · A**\n- **2026-09-03 · B**\n")
+	writeIn(t, x, "docs/tasks.md", "- **2026-09-02 · A**\n- **2026-09-03 · B**\n")
 	if l := offers(t, x, "s-10"); !strings.Contains(l, "2 stand at one place") || !strings.Contains(l, "docs/tasks.md") {
 		t.Errorf("the offer: %q", l)
 	}
-	healthWrite(t, x, "g.jsonl", `{"place":"docs/tasks.md:1","title":"A","result":"stays"}`+"\n"+`{"place":"docs/tasks.md:2","title":"B","result":"stays"}`+"\n")
+	writeIn(t, x, "g.jsonl", `{"place":"docs/tasks.md:1","title":"A","result":"stays"}`+"\n"+`{"place":"docs/tasks.md:2","title":"B","result":"stays"}`+"\n")
 	sortOK(t, x, "groom", "--count", "g.jsonl", "--applied")
 	x.Now = x.Now.Add(48 * time.Hour)
 	if l := offers(t, x, "s-11"); l != "" {
@@ -96,7 +96,7 @@ func TestBriefOffersTheFirstGrooming(t *testing.T) {
 
 // A rules file from before says nothing of it, and nothing changes there.
 func TestNoOfferWithoutTheSetting(t *testing.T) {
-	x := healthOnLoop(t, rules.Choice{Kind: "task", Home: "markdown", Value: "docs/tasks.md"})
+	x := onLoopWith(t, rules.Choice{Kind: "task", Home: "markdown", Value: "docs/tasks.md"})
 	x.Real = true
 	b, err := os.ReadFile(rules.Path(x.Dir))
 	if err != nil {
@@ -104,8 +104,8 @@ func TestNoOfferWithoutTheSetting(t *testing.T) {
 	}
 	text, rest, _ := strings.Cut(string(b), "[groom]\n")
 	_, rest, _ = strings.Cut(rest, "every = \"off\"\n")
-	healthWrite(t, x, ".bycatch.rules.toml", text+rest)
-	healthWrite(t, x, "docs/tasks.md", strings.Repeat("- **2026-09-02 · A**\n", 40))
+	writeIn(t, x, ".bycatch.rules.toml", text+rest)
+	writeIn(t, x, "docs/tasks.md", strings.Repeat("- **2026-09-02 · A**\n", 40))
 	if l := offers(t, x, "s-10"); l != "" {
 		t.Errorf("offered: %s", l)
 	}
@@ -117,7 +117,7 @@ func TestNoOfferWithoutTheSetting(t *testing.T) {
 // Issue 228: tasks in a tool that only the agent reads are counted by the agent, on a few days at
 // most, and "not now" ends it. Other kinds in such a tool are no reason to ask.
 func TestBriefAsksTheAgentToLook(t *testing.T) {
-	x := healthOnLoop(t, rules.Choice{Kind: "task", Home: "agent", Value: "Linear, team Web"})
+	x := onLoopWith(t, rules.Choice{Kind: "task", Home: "agent", Value: "Linear, team Web"})
 	l := offers(t, x, "s-10")
 	for _, want := range []string{"what is in Linear, team Web", "only count", "With 20 or more", "groom --later"} {
 		if !strings.Contains(l, want) {
@@ -138,7 +138,7 @@ func TestBriefAsksTheAgentToLook(t *testing.T) {
 		t.Errorf("asked on %d days", days)
 	}
 
-	x = healthOnLoop(t, rules.Choice{Kind: "task", Home: "agent", Value: "Linear, team Web"})
+	x = onLoopWith(t, rules.Choice{Kind: "task", Home: "agent", Value: "Linear, team Web"})
 	offers(t, x, "s-10")
 	const again = "say it again in one line before the notes"
 	if out := sortOK(t, x, "prime", "--mine", "--told"); !strings.Contains(out, again) {
@@ -152,12 +152,12 @@ func TestBriefAsksTheAgentToLook(t *testing.T) {
 	if l := offers(t, x, "s-12"); l != "" {
 		t.Errorf("after it was put off: %s", l)
 	}
-	x = healthOnLoop(t, rules.Choice{Kind: "task", Home: "agent", Value: "Linear, team Web"})
+	x = onLoopWith(t, rules.Choice{Kind: "task", Home: "agent", Value: "Linear, team Web"})
 	x.Env[envCloud] = "true"
 	if l := offers(t, x, "s-10"); l != "" {
 		t.Errorf("in the cloud, where every session would look again: %s", l)
 	}
-	x = healthOnLoop(t, rules.Choice{Kind: "decision", Home: "agent", Value: "Notion, page Decisions"})
+	x = onLoopWith(t, rules.Choice{Kind: "decision", Home: "agent", Value: "Notion, page Decisions"})
 	if l := offers(t, x, "s-10"); l != "" {
 		t.Errorf("for decisions: %s", l)
 	}

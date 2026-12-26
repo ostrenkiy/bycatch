@@ -1,6 +1,6 @@
 // Package cli is the command line: it reads arguments, hands them to the package that knows the
 // rules (internal/loop for what happens to a leftover, internal/setup for what is written into a
-// repository, internal/health for the checks), and renders the typed result as text or JSON.
+// repository), and renders the typed result as text or JSON.
 //
 // # One command, one file
 //

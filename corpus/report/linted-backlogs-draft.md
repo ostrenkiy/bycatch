@@ -1,6 +1,6 @@
 # We linted 765 backlogs written by coding agents
 
-**Draft.** Numbers are from one run on 15 December 2026 with
+**Draft.** `bycatch health` was removed after v0.8.0, so the texts about the tool have to change before this is used. Numbers are from one run on 15 December 2026 with
 `bycatch health`, rules and detector version `health-3` (frozen in commit `acf9788`, run at
 commit `9ebad2b`). The duplicate labels behind the error rates were made by model
 labelers and settled by model readers. No person checked individual pairs: the owner

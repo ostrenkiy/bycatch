@@ -36,7 +36,6 @@ internal/home     the loop: the contract for homes; markdown below it is the ada
 internal/loop     the loop: what happens to a leftover, behind the command line
 internal/homes    the loop: the one list of homes, with what each offers and its adapter
 internal/advise   the loop: what a kind needs, what a project uses, and the advice of `init`
-internal/health   `bycatch health`: the rules and the score; an adapter for each store below it
 internal/cli      argument parsing, help, the sanitising writer, text and JSON rendering, exit codes
 internal/oldtracker  reads what the task tracker of up to v0.6 left on a computer, and changes nothing
 internal/bintest  test harness: build the binary once, run it as an actor, both modes, fake clock
@@ -50,7 +49,7 @@ the working directory or the wall clock.
 Dependency rules (tests enforce each):
 
 - No package of this module among `api`, `store`, `rank`, `oldtracker`, `setup`, `project`,
-  `health`, `account`, `buffer`, `rules`, `loop`, `picture`, `advise`, `homes`, `home` and
+  `account`, `buffer`, `rules`, `loop`, `picture`, `advise`, `homes`, `home` and
   `home/markdown` imports `net`, `net/http` or `os/exec`, and `net/http` is in none of their
   import closures. The SQLite driver links `net` and `os/exec` into `store` (and so into what
   uses it) through its C runtime; that is the driver's own code. Only `server`, `service`, `account/web`, `connector`, `limit` and
@@ -308,7 +307,6 @@ also accepted before it. Every command takes `--json` and `--help`. `bycatch`, `
 | `homes` | `[--with TOOL]… \| --test [KIND]… \| --seen ADDRESS --read TITLE --site NAME [--left WORDS]` |
 | `night` | `[B… [--owner NAME] [--done-when TEXT] [--not]] [--on [--items N] [--minutes N]] [--off] [--next] [--draft PLACE B [--says TEXT]] [--failed WHY B]` |
 | `lookback` | `[PROJECT [--until TIME]] [--days N] [--all]`, `--part N` |
-| `health` | `[DIR] [--from FILE] [--store NAME] [--as-of DATE] [--limit N] [--explain]` |
 | `digest` | `[--since DURATION] [--picture FILE [--caption TEXT]]` |
 | `export` | (no arguments; writes out what is in the old task tracker) |
 | `serve` | `[--addr HOST:PORT] [--token-file FILE] [--data DIR]` |
@@ -318,8 +316,8 @@ also accepted before it. Every command takes `--json` and `--help`. `bycatch`, `
 | `hook` | `session-start \| file \| stop \| session-end --harness NAME` (hook JSON on stdin) |
 | `version` | `--latest`, `--notice on\|off` |
 
-`check` says whether the setup, the inbox and the homes work. `health` is described in
-[health.md](health.md). A command of the old task tracker (`claim`, `ready`, `note`, `update`, `done`, `reopen`,
+`check` says whether the setup, the inbox and the homes work. `health`, which checked a task list up to v0.8, is a `usage` error that says
+what to do instead. A command of the old task tracker (`claim`, `ready`, `note`, `update`, `done`, `reopen`,
 `cancel`, `ask`, `answer`, `query`, and `show` with an id such as T-41) is a `usage` error whose first hint says what to run now and whose next says what is
 left in the old file: skills and notes that an older version wrote still name them. `serve` takes `--inbox` and
 `--allow-query` of that time and does nothing with them, so that a server that was set up with them starts.
@@ -1117,7 +1115,7 @@ its places, and adds the line. A detail that is there already is not added twice
 first, from the home of its kind, or from all while it has none: the entries of the Markdown files. They are places
 to read: most are other work, and nothing says that two are the same (`rank.Closest`, issue 267). It never
 stops a send. Homes that Bycatch cannot read are named, for the agent to search; with a list of a tracker it can
-ask `bycatch health --from FILE --closest "TITLE"`. The same work can have no word in common. So the
+read the titles. The same work can have no word in common. So the
 answer, the skill and the end of a turn all say to search the homes for other words as well.
 
 **One purpose, one place.** Before an entry of its own, the session searches the project's tools for what
@@ -1361,28 +1359,11 @@ of a session stays offline and short.
 A chat without a repository and without Bycatch, such as the one of a Claude project, asks a thread that has
 both.
 
-### Checks of the tasks in their homes
+### What a home tells of its tasks
 
-`bycatch health` checks the tasks where the rules file says they are (issue 22). The checks and the score are in
-[health.md](health.md), and they know items only: `health.FromHome` makes them of what a
-home tells, so no check knows which home it was.
-
-| Where the tasks are | What `bycatch health` does |
-| --- | --- |
-| a home that Bycatch reads on this machine, such as a file | checks them |
-| a home that only the agent reaches | no score, exit 6. The agent brings the list with its own tools: `--from FILE`, a line of JSON for each open item (`home.Told`) |
-| no home chosen | no score, exit 6, and how to bring the list with `--from FILE` |
-
-- Only kinds that need a done-when are read. A decision that is two years old is no untouched work. An item of
-  another kind that lies in the same place, such as an idea, is not asked when it is done.
-- **What was not read is "not checked", with the reason,** and stays out of the score: links and priorities
-  everywhere, and stalled where no item says when it changed. A score of a part would read as one of all, so
-  one place that cannot be read means no score.
-- `home.Teller` is what a home implements to be checked. Its notes say what a reader has to know: that
-  comments and bots renew the date of an issue, that ages in a file count from the day in the title, that the
-  list was cut off. In a folder every file is an item, and its age counts from the day in it or in its name.
-- The titles come from the tracker, where strangers may write. They are printed on one line and cut, as
-  everywhere.
+The overview asks a home for its open items. `home.Teller` is what a home implements for that. Its notes say what a reader has to know, such
+as that the list was cut off. In a folder every file is an item, and its age counts from the day in it or in its name. The titles come from
+the tracker, where strangers may write. They are printed on one line and cut, as everywhere.
 
 ### An item and its change
 
@@ -1707,7 +1688,7 @@ the person who decided.
 - **Not after a list.** A reply that puts notes to the person (`◈`) would only be sent a second time, so the look back
   waits for the end of a later turn (issue 281). It also rests for five minutes in the session that ran `setup --here`.
 - **Not after a question to Bycatch.** A turn that only read through it, or that began with the list of the notes (`sort`,
-  `prime --overview`, `health`, `digest`) and edited no file, was one, such as "What comes first?". The look back waits then too
+  `prime --overview`, `digest`) and edited no file, was one, such as "What comes first?". The look back waits then too
   (issue 318). This is read in the records of Claude Code and Codex, whose formats nobody promises: in one that is not known it comes all the same.
 - **Again after four hours,** counted from the last question, in a session that goes on. Only what
   came since then counts: the last message, or as much more in the record, or a new reply in it.

@@ -87,7 +87,7 @@ func runOverview(c *Context) error {
 		if c.Str("from") != "-" {
 			return usagef("--from takes the list from stdin: write --from -")
 		}
-		if told, err = healthBrought(c, "-"); err != nil {
+		if told, err = listBrought(c, "-"); err != nil {
 			return err
 		}
 	}

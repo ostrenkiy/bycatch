@@ -28,10 +28,10 @@ const askedChanges = `{"change":1,"title":"Close what is built","why":"The code 
 
 func askedShop(t *testing.T) *testCLI {
 	t.Helper()
-	x := healthOnLoop(t, rules.Choice{Kind: "task", Home: "markdown", Value: "docs/tasks.md"})
+	x := onLoopWith(t, rules.Choice{Kind: "task", Home: "markdown", Value: "docs/tasks.md"})
 	x.Real = true
-	healthWrite(t, x, "docs/tasks.md", "- **2026-09-02 · A**\n- **2026-09-03 · B**\n- **2026-09-04 · C**\n- **2026-09-05 · D**\n")
-	healthWrite(t, x, "g.jsonl", askedList+askedChanges)
+	writeIn(t, x, "docs/tasks.md", "- **2026-09-02 · A**\n- **2026-09-03 · B**\n- **2026-09-04 · C**\n- **2026-09-05 · D**\n")
+	writeIn(t, x, "g.jsonl", askedList+askedChanges)
 	return x
 }
 
@@ -62,11 +62,11 @@ func TestCleanUpInTheChat(t *testing.T) {
 		t.Errorf("before the change: exit %d\n%s", r.Code, r.Stdout)
 	}
 	// Whoever changes more than got a yes is told.
-	healthWrite(t, x, "docs/tasks.md", "- **2026-09-03 · B2**\n- **2026-09-05 · D**\n")
+	writeIn(t, x, "docs/tasks.md", "- **2026-09-03 · B2**\n- **2026-09-05 · D**\n")
 	if r := x.run("groom", "--count", "g.jsonl", "--applied", "--yes", "1,2"); r.Code != api.ExitFindings || !strings.Contains(r.Stdout, `"C"`) {
 		t.Errorf("C is gone without a yes: exit %d\n%s", r.Code, r.Stdout)
 	}
-	healthWrite(t, x, "docs/tasks.md", "- **2026-09-03 · B2**\n- **2026-09-04 · C**\n- **2026-09-05 · D**\n")
+	writeIn(t, x, "docs/tasks.md", "- **2026-09-03 · B2**\n- **2026-09-04 · C**\n- **2026-09-05 · D**\n")
 	sortFails(t, x, api.ExitUsage, "which got a yes", "groom", "--count", "g.jsonl", "--applied")
 	done := sortOK(t, x, "groom", "--count", "g.jsonl", "--applied", "--yes", "1,2")
 	if !strings.HasPrefix(done, "Done: 4 before, 3 after. Changed: 1, 2. Left as it was: 3. To undo one, say \"take back 1\".\nwhat stays is there") {
@@ -85,7 +85,7 @@ func TestCleanUpInTheChat(t *testing.T) {
 	if r := x.run("groom", "--count", kept, "--applied", "--yes", "1"); r.Code != api.ExitFindings {
 		t.Errorf("2 is not taken back yet: exit %d\n%s", r.Code, r.Stdout)
 	}
-	healthWrite(t, x, "docs/tasks.md", "- **2026-09-03 · B**\n- **2026-09-04 · C**\n- **2026-09-05 · D**\n")
+	writeIn(t, x, "docs/tasks.md", "- **2026-09-03 · B**\n- **2026-09-04 · C**\n- **2026-09-05 · D**\n")
 	if out := sortOK(t, x, "prime", "--caught"); !strings.Contains(out, "cleaned up from this computer: 4 items before, 3 after (on ") || !strings.Contains(out, "a fourth line") {
 		t.Errorf("the week does not say what was cleaned:\n%s", out)
 	}
@@ -95,7 +95,7 @@ func TestCleanUpInTheChat(t *testing.T) {
 	if out := sortOK(t, x, "prime", "--caught"); strings.Count(out, "cleaned up from") != 1 {
 		t.Errorf("one clean-up, told twice:\n%s", out)
 	}
-	healthWrite(t, x, "docs/tasks.md", "- **2026-09-02 · A**\n- **2026-09-03 · B**\n- **2026-09-04 · C**\n- **2026-09-05 · D**\n")
+	writeIn(t, x, "docs/tasks.md", "- **2026-09-02 · A**\n- **2026-09-03 · B**\n- **2026-09-04 · C**\n- **2026-09-05 · D**\n")
 	x.Now = x.Now.Add(time.Minute)
 	sortOK(t, x, "groom", "--count", kept, "--applied", "--yes", "none")
 	if out := sortOK(t, x, "prime", "--caught"); strings.Contains(out, "cleaned up from") {
@@ -114,7 +114,7 @@ func TestAllIsNoYesToWhatNothingProves(t *testing.T) {
 	if i < 0 {
 		t.Fatalf("no such change in the list:\n%s", b)
 	}
-	healthWrite(t, x, "g.jsonl", string(b[:i])+`"proof":"none"`+string(b[i+len(`"proof":"decision"`):]))
+	writeIn(t, x, "g.jsonl", string(b[:i])+`"proof":"none"`+string(b[i+len(`"proof":"decision"`):]))
 	out := sortOK(t, x, "groom", "--count", "g.jsonl", "--yes", "all")
 	for _, want := range []string{"yes to 1, 2; no to 3.", `"all" is no yes to 3:`, "--applied --yes 1,2"} {
 		if !strings.Contains(out, want) {
@@ -139,7 +139,7 @@ func TestTakeBackInANewSession(t *testing.T) {
 	if out := sortOK(t, x, "sort"); strings.Contains(out, "--last") {
 		t.Errorf("the inbox speaks of a clean-up that never was:\n%s", out)
 	}
-	healthWrite(t, x, "docs/tasks.md", "- **2026-09-03 · B2**\n- **2026-09-04 · C**\n- **2026-09-05 · D**\n")
+	writeIn(t, x, "docs/tasks.md", "- **2026-09-03 · B2**\n- **2026-09-04 · C**\n- **2026-09-05 · D**\n")
 	sortOK(t, x, "groom", "--count", "g.jsonl", "--applied", "--yes", "1,2")
 
 	// The inbox is empty, and that alone must not be the answer.
@@ -168,12 +168,12 @@ func TestTakeBackInANewSession(t *testing.T) {
 		x.Now = x.Now.Add(time.Minute)
 		sortOK(t, x, strings.Fields(line)...)
 	}
-	healthWrite(t, x, "docs/tasks.md", "- **2026-09-02 · A**\n- **2026-09-03 · B2**\n- **2026-09-04 · C**\n- **2026-09-05 · D**\n")
+	writeIn(t, x, "docs/tasks.md", "- **2026-09-02 · A**\n- **2026-09-03 · B2**\n- **2026-09-04 · C**\n- **2026-09-05 · D**\n")
 	next("1")
 	if out := last(); strings.Contains(out, "Close what is built") || !strings.Contains(out, "Say B clearly") {
 		t.Errorf("1 was taken back, 2 was not:\n%s", out)
 	}
-	healthWrite(t, x, "docs/tasks.md", "- **2026-09-02 · A**\n- **2026-09-03 · B**\n- **2026-09-04 · C**\n- **2026-09-05 · D**\n")
+	writeIn(t, x, "docs/tasks.md", "- **2026-09-02 · A**\n- **2026-09-03 · B**\n- **2026-09-04 · C**\n- **2026-09-05 · D**\n")
 	next("2")
 	if out := last(); !strings.Contains(out, "was taken back already") {
 		t.Errorf("all taken back:\n%s", out)
@@ -194,7 +194,7 @@ func TestAskReadsUTF16(t *testing.T) {
 		for _, u := range utf16.Encode([]rune("\ufeff" + strings.ReplaceAll(text, "\n", "\r\n"))) {
 			b = order.AppendUint16(b, u)
 		}
-		healthWrite(t, x, "u.jsonl", string(b))
+		writeIn(t, x, "u.jsonl", string(b))
 		if got := sortOK(t, x, "groom", "--ask", "u.jsonl"); got != want {
 			t.Errorf("%s:\n%s", name, got)
 		}
@@ -207,7 +207,7 @@ func TestAskReadsUTF16(t *testing.T) {
 // Set-Content of Windows PowerShell 5.1 writes the old code page.
 func TestAskRefusesAnotherEncoding(t *testing.T) {
 	x := askedShop(t)
-	healthWrite(t, x, "old.jsonl", askedList+strings.Replace(askedChanges, "The code has it.", "Gr\xfcner Tee ist da.", 1))
+	writeIn(t, x, "old.jsonl", askedList+strings.Replace(askedChanges, "The code has it.", "Gr\xfcner Tee ist da.", 1))
 	sortFails(t, x, api.ExitUsage, "line 5 has letters in another encoding", "groom", "--ask", "old.jsonl")
 	sortFails(t, x, api.ExitUsage, "-Encoding utf8", "groom", "--prepared", "old.jsonl")
 }
@@ -221,7 +221,7 @@ func TestAskIsHeldBack(t *testing.T) {
 		"characters, and 130 fit":   askedList + strings.Replace(askedChanges, "It is switched off.", strings.Repeat("long ", 30), 1),
 		"change 3: no item has its": strings.Replace(askedList, `"over","why":"the app is gone","change":3`, `"stays"`, 1) + askedChanges,
 	} {
-		healthWrite(t, x, "f.jsonl", text)
+		writeIn(t, x, "f.jsonl", text)
 		if r := x.run("groom", "--ask", "f.jsonl"); r.Code != api.ExitFindings || !strings.Contains(r.Stdout, says) || strings.Contains(r.Stdout, "Answer in") {
 			t.Errorf("%s: exit %d\n%s%s", says, r.Code, r.Stdout, r.Stderr)
 		}
@@ -241,11 +241,11 @@ func TestAskIsHeldBack(t *testing.T) {
 // The scheduled run leaves the same message in the inbox.
 func TestPreparedLeavesTheMessage(t *testing.T) {
 	x := askedShop(t)
-	healthWrite(t, x, "bad.jsonl", askedList+strings.Replace(askedChanges, `"lost":"the idea of C"`, `"lost":""`, 1))
+	writeIn(t, x, "bad.jsonl", askedList+strings.Replace(askedChanges, `"lost":"the idea of C"`, `"lost":""`, 1))
 	if r := x.run("groom", "--prepared", "bad.jsonl"); r.Code != api.ExitFindings || !strings.Contains(r.Stdout, "`lost` is missing") {
 		t.Errorf("a change without its loss: exit %d\n%s", r.Code, r.Stdout)
 	}
-	healthWrite(t, x, "same.jsonl", strings.ReplaceAll(strings.ReplaceAll(askedList, `"over"`, `"stays"`), `"changes"`, `"stays"`))
+	writeIn(t, x, "same.jsonl", strings.ReplaceAll(strings.ReplaceAll(askedList, `"over"`, `"stays"`), `"changes"`, `"stays"`))
 	sortFails(t, x, api.ExitUsage, "nothing to ask", "groom", "--prepared", "same.jsonl")
 
 	msg := sortOK(t, x, "groom", "--ask", "g.jsonl")
