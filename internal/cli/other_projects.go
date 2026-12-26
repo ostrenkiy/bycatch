@@ -30,8 +30,7 @@ func othersLine(c *Context, cfg *project.Config) string {
 	if _, err := os.Lstat(said); !os.IsNotExist(err) {
 		return ""
 	}
-	n := loopTally(cfg).Read().Items
-	if n < othersAfter {
+	if loopTally(cfg).Read().Items < othersAfter {
 		return ""
 	}
 	place, err := setupPlaces(c)
@@ -45,8 +44,9 @@ func othersLine(c *Context, cfg *project.Config) string {
 	if os.WriteFile(said, nil, 0o600) != nil {
 		return ""
 	}
-	return fmt.Sprintf("- One question more, for this message alone: %[1]s works only in this project so far, and %[2]d notes have gone from here to where they belong. Ask the person in one line "+
-		"whether they want it in their other projects too. It is the last number of the list, or the last line where nothing else waits. If they say yes, %[3]s lists the projects to pick from, and %[4]s takes all, later ones too. "+
+	return fmt.Sprintf("- One question more, for this message alone: %[1]s works only in this project so far. Ask the person in one line and in your own words "+
+		"whether they want it in their other projects too, and say what it does for them: it keeps what a session notices and nobody has done yet. It is the last number of the list and counts in the number above it, or it is the last line where nothing else waits. "+
+		"If they say yes, %[2]s lists the projects to pick from, and %[3]s takes all, later ones too. "+
 		"If they say no or nothing, leave it. This is no leftover: do not note it.\n",
-		brand.Title, n, brand.Cmd("setup", "--projects"), brand.Cmd("setup", "--everywhere", "on"))
+		brand.Title, brand.Cmd("setup", "--projects"), brand.Cmd("setup", "--everywhere", "on"))
 }

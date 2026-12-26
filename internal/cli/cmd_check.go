@@ -133,6 +133,11 @@ func runCheck(c *Context) error {
 		res.Checks = append(res.Checks, checked{What: "Setup", Part: "setup", State: checkProblem, Code: "none",
 			Says: "neither this computer nor this folder is set up",
 			Next: "run `" + brand.Cmd("setup") + "`"})
+		if seen := askCodexHooks(c, c.Dir, checkTimeout); seen.plugin {
+			r := checked{What: "Codex", Part: project.ActorCodex}
+			r.sayCodex(seen)
+			res.Checks = append(res.Checks, r)
+		}
 	default:
 		res.Checks = append(res.Checks, checkHarnesses(c, cfg, place, wide)...)
 		res.Checks = append(res.Checks, checkProject(c, cfg, cfgErr)...)
@@ -459,28 +464,37 @@ func checkHarness(c *Context, cfg *project.Config, place setup.Computer, wide bo
 		r.State, r.Code = checkOK, "ran"
 		r.Says = "set up, and its hooks ran when this session started"
 	case h.Harness == setup.Codex:
-		switch askCodexTrust(c, c.Dir, checkTimeout) {
-		case codexTrusted:
-			r.State, r.Code, r.Says = checkOK, "trusted", "set up, and you trusted its hooks"
-			return r, there
-		case codexUntrusted:
-			r.State, r.Code = checkProblem, "hooks not trusted"
-			r.Says = "set up, but it runs no hook before you trust it, so nothing reminds you"
-			r.Next = "trust the hooks of " + brand.Title + ". " + setup.CodexTrust
-			return r, there
-		case codexHooksOff:
-			r.State, r.Code = checkProblem, "hooks off"
-			r.Says = "a hook of " + brand.Title + " is switched off in Codex, so not everything works"
-			r.Next = "switch it on again: in the Codex app under Settings, Hooks; in a terminal type /hooks in Codex"
-			return r, there
-		}
-		r.State, r.Code = checkUnseen, "hooks need trust"
-		r.Says = "set up. Only you can see whether you trusted its hooks, and it runs none before"
-		r.Next = "trust the hooks of " + brand.Title + ". " + setup.CodexTrust
+		r.sayCodex(askCodexHooks(c, c.Dir, checkTimeout))
 	default:
 		r.State, r.Says = checkOK, "set up"
 	}
 	return r, there
+}
+
+// sayCodex puts into words what Codex says about our hooks, and names the plugin where it brings them.
+func (r *checked) sayCodex(seen codexSeen) {
+	have := "set up"
+	if seen.plugin {
+		have = "the plugin is there"
+	}
+	trust := "trust the hooks of " + brand.Title + ". " + setup.CodexTrust
+	switch seen.trust {
+	case codexTrusted:
+		r.State, r.Code, r.Says = checkOK, "trusted", have+", and you trusted its hooks"
+		if seen.spare {
+			r.Says += ". Other hooks of " + brand.Title + " are here too and not trusted, which is fine: the plugin does their work"
+		}
+	case codexUntrusted:
+		r.State, r.Code = checkProblem, "hooks not trusted"
+		r.Says, r.Next = have+", but it runs no hook before you trust it, so nothing reminds you", trust
+	case codexHooksOff:
+		r.State, r.Code = checkProblem, "hooks off"
+		r.Says = "a hook of " + brand.Title + " is switched off in Codex, so not everything works"
+		r.Next = "switch it on again: in the Codex app under Settings, Hooks; in a terminal type /hooks in Codex"
+	default:
+		r.State, r.Code = checkUnseen, "hooks need trust"
+		r.Says, r.Next = have+". Only you can see whether you trusted its hooks, and it runs none before", trust
+	}
 }
 
 // checkHooksOff reports whether a settings file of Claude Code turns off every hook.
