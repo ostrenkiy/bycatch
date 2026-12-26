@@ -117,7 +117,7 @@ func hookToldDue(c *Context, cfg *project.Config, r *rules.Rules, harness, sessi
 	if alone && !again && hookFileAsks(cfg, harness, session, in.LastMessage) && shown.PutOff(who) {
 		return false
 	}
-	return !onlyReadHere(in.Transcript) && asked.Add(session, record, c.Now())
+	return !onlyAskedHere(in.Transcript) && asked.Add(session, record, c.Now())
 }
 
 // hookToldSettled notes that a session looked back by itself, as if it had been asked now.

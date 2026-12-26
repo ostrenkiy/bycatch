@@ -16,9 +16,27 @@ import (
 // told made the agent say it twice, and once note "Repair the setup" as an item. So a turn in which
 // the agent did nothing but read through Bycatch ends without that question. It comes at the end of
 // a later turn instead.
+//
+// "What comes first?" is such a question too. The agent looks into the code and runs the tests before it
+// answers, so there the first command of the turn tells: work never began with the list of the notes
+// (docs/decisions/2026-12-26-a-question-about-the-notes-is-answered-once.md).
 
 // readingCommands only show something.
 var readingCommands = []string{"check", "show", "prime", "ready", "digest", "health", "version", "help"}
+
+// listingOptions are what may follow a command that lists what Bycatch holds, or says how the tasks are. nil
+// allows anything, and a list needs one of its words unless it has the empty one. A plain prime is left out:
+// some projects have every session run it first.
+var listingOptions = map[string][]string{
+	"sort":   {"", "--all", "--json"},
+	"prime":  {"--overview", "--caught"},
+	"health": nil,
+	"digest": nil,
+	"ready":  nil,
+}
+
+// editingTools change a file.
+var editingTools = []string{"Edit", "MultiEdit", "Write", "NotebookEdit"}
 
 // readingAround is what may stand beside such a command in one line: a folder to go to before it, and a
 // shorter output after it.
@@ -36,9 +54,10 @@ type recordPart struct {
 	} `json:"input"`
 }
 
-// onlyReadHere reports whether the last turn in a session's record has a command that reads through
-// Bycatch and no other work. The format is Claude Code's; a record in another one is none.
-func onlyReadHere(file string) bool {
+// onlyAskedHere reports whether the last turn in a session's record was a question to Bycatch: it has a
+// command that reads through Bycatch and no other work, or it began with the list of what Bycatch holds and
+// edited no file. What a shell did to a file is not seen. The format is Claude Code's; a record in another one is none.
+func onlyAskedHere(file string) bool {
 	if file == "" {
 		return false
 	}
@@ -56,6 +75,7 @@ func onlyReadHere(file string) bool {
 	}
 	// Only a turn that is there from its start counts.
 	began, reads, other := false, false, false
+	first, lists, edits := true, false, false
 	lines := bufio.NewScanner(f)
 	lines.Buffer(nil, cleanupTail+1)
 	for lines.Scan() {
@@ -77,11 +97,18 @@ func onlyReadHere(file string) bool {
 			// What a tool answered is in a message of the user as well.
 			if plain || !slices.ContainsFunc(parts, func(p recordPart) bool { return p.Type == "tool_result" }) {
 				began, reads, other = true, false, false
+				first, lists, edits = true, false, false
 			}
 		case "assistant":
 			for _, p := range parts {
+				if p.Type != "tool_use" || p.Name == "Skill" {
+					continue
+				}
+				if first {
+					first, lists = false, listsHere(p.Input.Command)
+				}
+				edits = edits || slices.Contains(editingTools, p.Name)
 				switch {
-				case p.Type != "tool_use" || p.Name == "Skill":
 				case readsHere(p.Input.Command):
 					reads = true
 				default:
@@ -90,7 +117,7 @@ func onlyReadHere(file string) bool {
 			}
 		}
 	}
-	return lines.Err() == nil && began && reads && !other
+	return lines.Err() == nil && began && (reads && !other || lists && !edits)
 }
 
 // readsHere reports whether a line of a shell runs a reading command of Bycatch and nothing else that matters.
@@ -109,4 +136,27 @@ func readsHere(line string) bool {
 		}
 	}
 	return found
+}
+
+// listsHere reports whether a line of a shell begins with a command that lists what Bycatch holds, after
+// going to a folder at most.
+func listsHere(line string) bool {
+	for _, one := range readingLine.Split(strings.TrimSpace(strings.ReplaceAll(line, "2>&1", "")), -1) {
+		words := strings.Fields(one)
+		if len(words) == 0 || words[0] == "cd" {
+			continue
+		}
+		if len(words) < 2 || words[0] != brand.Name {
+			return false
+		}
+		options, ok := listingOptions[words[1]]
+		if !ok || options == nil {
+			return ok
+		}
+		if len(words) == 2 {
+			return slices.Contains(options, "")
+		}
+		return slices.Contains(options, words[2])
+	}
+	return false
 }
