@@ -56,7 +56,8 @@ type recordPart struct {
 
 // onlyAskedHere reports whether the last turn in a session's record was a question to Bycatch: it has a
 // command that reads through Bycatch and no other work, or it began with the list of what Bycatch holds and
-// edited no file. What a shell did to a file is not seen. The format is Claude Code's; a record in another one is none.
+// edited no file. What a shell did to a file is not seen. It reads the formats of Claude Code and of Codex
+// (hook_reading_codex.go); a record in another one is none.
 func onlyAskedHere(file string) bool {
 	if file == "" {
 		return false
@@ -73,9 +74,7 @@ func onlyAskedHere(file string) bool {
 			return false
 		}
 	}
-	// Only a turn that is there from its start counts.
-	began, reads, other := false, false, false
-	first, lists, edits := true, false, false
+	var turn askedTurn
 	lines := bufio.NewScanner(f)
 	lines.Buffer(nil, cleanupTail+1)
 	for lines.Scan() {
@@ -86,6 +85,7 @@ func onlyAskedHere(file string) bool {
 			Message struct {
 				Content json.RawMessage `json:"content"`
 			} `json:"message"`
+			Payload json.RawMessage `json:"payload"`
 		}
 		if json.Unmarshal(lines.Bytes(), &line) != nil || line.Side || line.Meta {
 			continue
@@ -96,28 +96,49 @@ func onlyAskedHere(file string) bool {
 		case "user":
 			// What a tool answered is in a message of the user as well.
 			if plain || !slices.ContainsFunc(parts, func(p recordPart) bool { return p.Type == "tool_result" }) {
-				began, reads, other = true, false, false
-				first, lists, edits = true, false, false
+				turn = askedTurn{began: true}
 			}
 		case "assistant":
 			for _, p := range parts {
-				if p.Type != "tool_use" || p.Name == "Skill" {
-					continue
+				if p.Type == "tool_use" && p.Name != "Skill" {
+					turn.did(p.Input.Command, slices.Contains(editingTools, p.Name))
 				}
-				if first {
-					first, lists = false, listsHere(p.Input.Command)
-				}
-				edits = edits || slices.Contains(editingTools, p.Name)
-				switch {
-				case readsHere(p.Input.Command):
-					reads = true
-				default:
-					other = true
-				}
+			}
+		case "event_msg", "response_item":
+			asks, steps := codexLine(line.Payload)
+			if asks {
+				turn = askedTurn{began: true}
+			}
+			for _, s := range steps {
+				turn.did(s.command, s.edits)
 			}
 		}
 	}
-	return lines.Err() == nil && began && (reads && !other || lists && !edits)
+	return lines.Err() == nil && turn.askedHere()
+}
+
+// askedTurn is what a turn in a record did so far. Only one that is there from its start counts.
+type askedTurn struct {
+	began, going        bool // the start is there, and a tool was used
+	reads, other        bool // a command that reads through Bycatch, and anything else
+	listedFirst, edited bool
+}
+
+// did takes in the use of a tool: the command of a shell, or "" for any other tool.
+func (t *askedTurn) did(command string, edits bool) {
+	if !t.going {
+		t.going, t.listedFirst = true, listsHere(command)
+	}
+	t.edited = t.edited || edits
+	if readsHere(command) {
+		t.reads = true
+	} else {
+		t.other = true
+	}
+}
+
+func (t *askedTurn) askedHere() bool {
+	return t.began && (t.reads && !t.other || t.listedFirst && !t.edited)
 }
 
 // readsHere reports whether a line of a shell runs a reading command of Bycatch and nothing else that matters.
