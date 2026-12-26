@@ -1634,7 +1634,8 @@ All three start with the JSON on stdin as in section 9 and exit 0 always.
   knows only `{"decision":"block","reason":…}`. Where a kind has no home yet, `--mine` says what to ask the
   person, and the hook asks once in a session for each such subject: a later item of that kind is
   then not asked about, and the brief lists it. A question and a prepared item are named once too, to be
-  put to the person, unless the last message has their id or title: then the person has them. The hook says
+  put to the person, unless the last message has their id or title: then the person has them. The same
+  goes for an item that has a kind and no home for it yet: the session can do no more for it. The hook says
   nothing when `stop_hook_active` is true, when there is no buffer, and without a rules file. It gives
   itself 4 s.
   With `ask_told` it also asks what was only told, once in a session and again after four hours, in

@@ -64,6 +64,20 @@ func splitAnswered(entries []loop.Entry) (answered, others []loop.Entry) {
 	return answered, others
 }
 
+// splitHomeless parts the items whose kind has no home yet from the others. The session gave them a
+// kind and can do no more: like a question, they wait for a person, who chooses where such items go.
+func splitHomeless(r *rules.Rules, entries []loop.Entry) (homeless, others []loop.Entry) {
+	others = []loop.Entry{}
+	for _, e := range entries {
+		if k, ok := r.Kind(e.Kind); ok && k.Home == rules.HomeUndecided && e.Answer == "" {
+			homeless = append(homeless, e)
+		} else {
+			others = append(others, e)
+		}
+	}
+	return homeless, others
+}
+
 // notSaid leaves out the items that a reply names already, by id, by title, or in other words that
 // share at least half of the title's: the person has them.
 func notSaid(entries []loop.Entry, reply string) []loop.Entry {

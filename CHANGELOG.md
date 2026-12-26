@@ -15,6 +15,7 @@ other branch. They are now shown it, with the branch it is on, until their own f
 beyond the task still needs your yes.
 
 **One last message, not two.** Your agent looks back and sorts its notes before it writes to you. Only where it forgot does the question at the end of the turn come.
+A task it told you about is not brought up again only because nobody has chosen yet where tasks go.
 
 **A reminder in long sessions.** After hours of work the agent hears again, in two sentences, what is worth a note. You don't see it. `ask_told = false` turns it off.
 
