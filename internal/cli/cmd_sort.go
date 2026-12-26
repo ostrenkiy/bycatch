@@ -769,7 +769,7 @@ func sortListText(l *loop.Loop, s loop.State) string {
 		b.WriteString("  before you make it or add to one that is there: " + brand.Cmd("sort", "ID", "--send", "--owner", "NAME") + ", for work with --done-when TEXT, prints all that it has to contain. --placed records nothing for an item that skipped this\n")
 	}
 	b.WriteString(brand.Cmd("sort", "--show", "ID", "ID") + " shows as many as you name in full\n")
-	ways := []string{brand.Cmd("sort", "--done", "ID") + " records it as done: its work is finished, not only noted", "--drop drops it", "--send --owner NAME sends it home"}
+	ways := []string{brand.Cmd("sort", "--done", "ID") + " records it as done: its work is finished, not only noted. Look into the code whether an older one is", "--drop drops it", "--send --owner NAME sends it home"}
 	if l.Rules.Details == rules.DetailsQuiet {
 		ways = append(ways, "--under PLACE makes it a line under a larger item")
 	}

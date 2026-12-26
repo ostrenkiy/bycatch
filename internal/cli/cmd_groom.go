@@ -3,14 +3,16 @@ package cli
 import (
 	"github.com/spf13/pflag"
 
+	"github.com/ostrenkiy/bycatch/internal/api"
 	"github.com/ostrenkiy/bycatch/internal/brand"
 )
 
 func init() {
 	register(&Command{
-		Name:    "groom",
-		Summary: "clean up where a project keeps tasks and notes, or take that back",
-		Help:    groomHelp,
+		Name:     "groom",
+		Summary:  "clean up where a project keeps tasks and notes, or take that back",
+		Help:     groomHelp,
+		HelpAlso: groomHelpAlso,
 		Flags: func(f *pflag.FlagSet) {
 			f.Bool("list", false, "")
 			f.String("count", "", "")
@@ -33,7 +35,7 @@ const groomHelp = `usage: {cmd} groom [--list [--only KINDS] | --ask FILE [--sho
                       --count FILE [--yes N,N [--applied]] | --later | --last]
        {cmd} groom [--every PERIOD | --scheduled | --prepared FILE]
 How to groom the places where a project keeps tasks and notes, for the agent
-that does it. {name} changes none of them.
+that does it. {name} changes none of them. Without an option: the guide
   --list         what they and the inbox hold, a line of JSON for each item.
                  Asks a tracker that {name} can read. --only task,idea: a part
   --count FILE   whether every item has one result; FILE is that list, filled in
@@ -47,6 +49,16 @@ that does it. {name} changes none of them.
   --scheduled    what such a run does now, if there is anything to do
   --prepared FILE  leaves its message in the inbox, for a person to answer
 `
+
+// groomHelpAlso gives an agent the guide with the help. Asked for a clean-up, agents opened the
+// help page, took the list of options for all there is, and went on without the guide.
+func groomHelpAlso(c *Context) string {
+	l, err := c.Loop()
+	if err != nil || l == nil || l.Who.Kind == api.KindPerson {
+		return ""
+	}
+	return "\nThe guide, as " + brand.Cmd("groom") + " prints it:\n\n" + groomGuide(l.Rules)
+}
 
 func runGroom(c *Context) error {
 	if c.Bool("last") {
