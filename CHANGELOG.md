@@ -31,6 +31,9 @@ is done already. A comment or an old date is no proof. `bycatch health` names wh
 
 **A reminder in long sessions.** After hours of work the agent hears again, in two sentences, what is worth a note. You don't see it. `ask_told = false` turns it off.
 
+**`bycatch check` names the plugin for Codex.** It says that the plugin is there and whether you trusted its hooks, also where nothing is set up yet. Where
+a repository has hooks of its own that you did not trust, it says that the plugin does their work.
+
 ## v0.7.0 (2026-12-26)
 
 **A full inbox stays readable, one yes lets in all your projects, and Bycatch is a plugin for Codex too.**

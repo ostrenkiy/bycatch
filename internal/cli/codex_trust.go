@@ -30,8 +30,19 @@ const (
 // codexEvents are the hooks of ours that Codex runs, by its name for the event.
 var codexEvents = map[string]string{"sessionStart": hookStart, "postToolUse": hookFile, "stop": hookStop, "sessionEnd": hookEnd}
 
-// askCodexTrust asks Codex about our hooks in a directory. Those of a repository count there alone.
+// codexSeen is what Codex says about our hooks in a directory.
+type codexSeen struct {
+	trust  codexTrust // of the hooks together
+	plugin bool       // the plugin brings some of them
+	spare  bool       // others, beside those of the plugin, wait for a trust they don't need
+}
+
+// askCodexTrust asks Codex whether our hooks run in a directory. Those of a repository count there alone.
 func askCodexTrust(c *Context, dir string, wait time.Duration) codexTrust {
+	return askCodexHooks(c, dir, wait).trust
+}
+
+func askCodexHooks(c *Context, dir string, wait time.Duration) codexSeen {
 	ask := c.app.CodexHooks
 	if ask == nil {
 		ask = run.CodexHooks
@@ -40,14 +51,14 @@ func askCodexTrust(c *Context, dir string, wait time.Duration) codexTrust {
 	defer cancel()
 	answer, err := ask(ctx, dir)
 	if err != nil {
-		return codexUnknown
+		return codexSeen{}
 	}
-	return readCodexTrust(answer)
+	return readCodexHooks(answer)
 }
 
-// readCodexTrust reads the answer to hooks/list. Our hooks can be there more than once, in the
+// readCodexHooks reads the answer to hooks/list. Our hooks can be there more than once, in the
 // person's settings, in the repository and in the plugin, and one of each event is enough.
-func readCodexTrust(answer []byte) codexTrust {
+func readCodexHooks(answer []byte) codexSeen {
 	var list struct {
 		Data []struct {
 			Hooks []struct {
@@ -60,14 +71,17 @@ func readCodexTrust(answer []byte) codexTrust {
 		} `json:"data"`
 	}
 	if json.Unmarshal(answer, &list) != nil {
-		return codexUnknown
+		return codexSeen{}
 	}
+	var seen codexSeen
+	others := false // hooks beside those of the plugin that are not trusted
 	best := map[string]codexTrust{}
 	better := map[codexTrust]int{codexUntrusted: 1, codexHooksOff: 2, codexTrusted: 3}
 	for _, place := range list.Data {
 		for _, h := range place.Hooks {
 			event, known := codexEvents[h.Event]
-			ours := strings.HasPrefix(h.Plugin, brand.Name+"@") || strings.Contains(h.Command, brand.Cmd("hook", event, "--harness", "codex"))
+			plugin := strings.HasPrefix(h.Plugin, brand.Name+"@")
+			ours := plugin || strings.Contains(h.Command, brand.Cmd("hook", event, "--harness", "codex"))
 			if !known || !ours {
 				continue
 			}
@@ -80,21 +94,24 @@ func readCodexTrust(answer []byte) codexTrust {
 			case h.Trust == "trusted" || h.Trust == "managed":
 				state = codexHooksOff
 			}
-			if before, seen := best[event]; !seen || better[state] > better[before] {
+			seen.plugin = seen.plugin || plugin
+			others = others || !plugin && state == codexUntrusted
+			if before, known := best[event]; !known || better[state] > better[before] {
 				best[event] = state
 			}
 		}
 	}
-	whole := codexUnknown
 	for _, state := range best {
 		if state == codexUnknown {
-			return codexUnknown
+			seen.trust = codexUnknown
+			break
 		}
-		if whole == codexUnknown || better[state] < better[whole] {
-			whole = state
+		if seen.trust == codexUnknown || better[state] < better[seen.trust] {
+			seen.trust = state
 		}
 	}
-	return whole
+	seen.spare = seen.plugin && others && seen.trust == codexTrusted
+	return seen
 }
 
 const (
