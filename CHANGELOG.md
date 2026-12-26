@@ -5,6 +5,12 @@ its notes from here: the section has to be there before the version is tagged.
 
 ## Unreleased
 
+**"Note this for later" is answered once.** When you ask your agent to note a sentence of yours and it says that it did, Bycatch no longer asks about that note at the end of the
+turn, so the answer does not come a second time. The next session sorts it.
+
+**`bycatch check` accepts that you left an agent out.** After `bycatch setup --only claude` it called Codex a problem, and the other way round. It now says "not set up" and still
+that Bycatch works. It also starts Codex only where something of Bycatch is in it.
+
 **Claude in the cloud finds the notes of a repository with a `.bycatch.toml`.** Such a file names the inbox, and the cloud plugin looked only at the address of the
 repository, so it said that Bycatch is not used there. The plugin is also silent now where the program is set up and a proxy holds its key.
 

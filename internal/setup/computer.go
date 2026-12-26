@@ -133,6 +133,12 @@ func InstallComputer(c Computer) (ComputerResult, error) {
 	return res, err
 }
 
+// CodexHasPlugin reports whether the settings in the folder of Codex have our plugin switched on.
+func CodexHasPlugin(dir string) bool {
+	data, err := os.ReadFile(filepath.Join(dir, "config.toml"))
+	return err == nil && readCodexConfig(data).plugin
+}
+
 // settings are the files that both setups share with their owner.
 func (c Computer) settings() (out []string) {
 	if c.Claude != "" {

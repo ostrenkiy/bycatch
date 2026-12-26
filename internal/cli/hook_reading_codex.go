@@ -19,12 +19,13 @@ var codexCommand = regexp.MustCompile("\\bcmd[\"']?\\s*:\\s*(\"(?:[^\"\\\\]|\\\\
 // codexSkill matches a command that does nothing but open a skill, which Codex does with its shell.
 var codexSkill = regexp.MustCompile(`^(cat|sed|head|Get-Content)\b[^;&|\n]*\bSKILL\.md\S*$`)
 
-// codexLine reads what a line of Codex's record holds: whether the person asks something there, and which tools
+// codexLine reads what a line of Codex's record holds: whether the person says something there and what, and which tools
 // the agent uses. Codex promises no format; what is not known counts as a tool that is no command.
-func codexLine(payload json.RawMessage) (asks bool, steps []codexStep) {
+func codexLine(payload json.RawMessage) (asks bool, said string, steps []codexStep) {
 	var p struct {
 		Type      string `json:"type"`
 		Name      string `json:"name"`
+		Message   string `json:"message"`
 		Arguments string `json:"arguments"`
 		Input     string `json:"input"`
 		Action    struct {
@@ -32,7 +33,7 @@ func codexLine(payload json.RawMessage) (asks bool, steps []codexStep) {
 		} `json:"action"`
 	}
 	if json.Unmarshal(payload, &p) != nil {
-		return false, nil
+		return false, "", nil
 	}
 	step := func(command string, edits bool) {
 		if !codexSkill.MatchString(strings.TrimSpace(command)) {
@@ -41,10 +42,10 @@ func codexLine(payload json.RawMessage) (asks bool, steps []codexStep) {
 	}
 	switch p.Type {
 	case "user_message":
-		return true, nil
+		return true, p.Message, nil
 	case "function_call":
 		if p.Name == "update_plan" || p.Name == "write_stdin" || p.Name == "wait" {
-			return false, nil // nothing new is done with these
+			return false, "", nil // nothing new is done with these
 		}
 		var in struct {
 			Cmd     json.RawMessage `json:"cmd"`
@@ -69,7 +70,7 @@ func codexLine(payload json.RawMessage) (asks bool, steps []codexStep) {
 	case "web_search_call", "tool_search_call", "image_generation_call":
 		step("", false)
 	}
-	return false, steps
+	return false, "", steps
 }
 
 // codexShell is a command as Codex keeps it: a text, or a list such as ["bash", "-lc", "bycatch sort"].
