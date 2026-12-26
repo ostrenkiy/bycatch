@@ -11,8 +11,8 @@ If it works in other projects already and the person wants it in this one too, o
    - Where should tasks and ideas go once they are sorted? Offer what you see in use here: an issue
      tracker or a wiki that you reach with a connector, the issues of the site that hosts the
      repositories, files in each project. Offer "ask me in each project" too.
-   - In which projects should Bycatch work? Suggest only this one to begin with. Others can follow, or all.
-     Say that it stays silent everywhere else, and that nothing is written into a repository.
+   - Where should Bycatch work: only in projects they pick, such as this one, and silent in all others? Or
+     in all their projects, later ones too? Say that nothing is written into a repository either way.
 2. Look if the program is here: `bycatch version`, or the file `.local/bin/bycatch` in the person's
    home folder. If not, fetch it with the line below. Say first what it does: it downloads Bycatch, checks
    it, puts it into `.local/bin` and writes hooks and permissions into their settings. It needs the
@@ -23,8 +23,8 @@ If it works in other projects already and the person wants it in this one too, o
    "Linear, team Web", in quotes. For "ask me in each project" leave `--tasks HOME` out. If they also said where
    decisions go, run `bycatch setup --decisions HOME` too. Record nothing that the person did not say.
 3. Switch it on where they said, and nowhere else: `bycatch setup --here` in this project. For others
-   `bycatch setup --projects` lists them, and `bycatch setup --let-in PATH` takes those they named. Only if
-   they want it in every project, later ones too: `bycatch setup --everywhere on`.
+   `bycatch setup --projects` lists them, and `bycatch setup --let-in PATH` takes those they named. If they
+   want it in all: `bycatch setup --everywhere on`.
 4. If they named a home, try it at once in a repository: `bycatch homes --test` says how.
 5. Tell them in three lines at most: in which projects it works from the next session on, and that "Use
    Bycatch here" switches it on in another; tasks and ideas wait for their yes before they leave the computer, and `bycatch setup --remove` takes

@@ -32,6 +32,9 @@ const (
 	repositoriesFile = ".repositories"
 	takenOutFile     = ".taken-out"
 	onlyChosenFile   = ".only-chosen"
+
+	// AskedOthers is there once the person was asked whether they want it in their other projects too.
+	AskedOthers = ".asked-other-projects"
 )
 
 // ComputerRules returns where the rules file of a computer is, whether or not it is there.
@@ -126,6 +129,7 @@ func UnsetComputer(dataDir string) error {
 		return err
 	}
 	os.Remove(filepath.Join(dataDir, onlyChosenFile))
+	os.Remove(filepath.Join(dataDir, AskedOthers))
 	os.Remove(filepath.Join(dataDir, ".new-version")) // what the word about a new version remembers
 	// The names of projects are made with the id, so it stays as long as there are notes.
 	if entries, err := os.ReadDir(dataDir); err == nil && len(entries) == 1 && entries[0].Name() == computerIDFile {

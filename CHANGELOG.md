@@ -6,7 +6,8 @@ its notes from here: the section has to be there before the version is tagged.
 ## Unreleased
 
 **You choose the projects Bycatch works in.** `bycatch setup` asks: only in projects you pick, or in all, later ones too. You can start with a pet project. In those you did
-not pick it is silent, with no list, no question and no note. "Use Bycatch here" to your agent switches it on in one more. `bycatch setup` still writes no file into any project; only
+not pick it is silent, with no list, no question and no note. If you picked one, your agent asks a single time there, after three
+notes went where they belong, whether you want it in your other projects too. "Use Bycatch here" to your agent switches it on in one more. `bycatch setup` still writes no file into any project; only
 `bycatch init`, for teams, does. Is your computer set up already? Then nothing changes: it goes on working everywhere until you run
 `bycatch setup --everywhere off`, and projects that have notes stay on then too.
 

@@ -297,7 +297,7 @@ codex plugin add bycatch@bycatch
 1. **Trust its hooks.** Codex leaves that step to you. In a terminal it asks "Hooks need review" at the next start: choose
    "Trust all and continue", or look at them first, each says what it does. In the app: Settings, Hooks, "Trust all". Nothing of Bycatch runs before that.
 2. **Say yes to the setup.** The plugin is small and does not hold the program. If Bycatch is not on this computer, your
-   agent says so in the next session and offers to fetch it. It asks you one question, where tasks and ideas should go. If the program is there and was never
+   agent says so in the next session and offers to fetch it. It asks you where tasks and ideas should go, and in which projects Bycatch should work. If the program is there and was never
    set up, the agent offers that too, once a week at most.
 
 After that, a session notes what it leaves behind and asks you once, as in Claude Code.
@@ -373,7 +373,7 @@ tar xzf bycatch-VERSION-linux-amd64.tar.gz && sh bycatch-VERSION-linux-amd64/ins
   If the person uses Homebrew or Scoop, use that instead, then run `bycatch setup`.
 - **Which projects is the person's choice too.** Ask, and suggest the one you are in. `bycatch setup --here` switches it on there,
   `bycatch setup --projects` lists others. Take `bycatch setup --everywhere on` only if they say so.
-- **Where things go is the person's choice.** Ask them that one question, then run `bycatch setup --tasks HOME`. If they
+- **Where things go is the person's choice.** Ask them, then run `bycatch setup --tasks HOME`. If they
   are not there, leave it open: items wait in the inbox until somebody chooses.
 - **The setup writes into the person's own settings,** and lets the everyday commands of Bycatch run without a prompt.
   Tell them so. Sending an item somewhere is not among them, on purpose: it can put text where others read it. Do not

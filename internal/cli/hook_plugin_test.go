@@ -48,4 +48,14 @@ func TestThePluginOffersTheSetup(t *testing.T) {
 	if got := hook("session-start"); strings.Contains(got, "bycatch:setup") {
 		t.Errorf("after the setup: %q", got)
 	}
+	// It works only in the projects they pick now. In no other one, and in no folder without Git, the
+	// plugin offers anything again.
+	x.Now = x.Now.Add(pluginAgain + time.Minute)
+	if got := hook("session-start"); got != "" {
+		t.Errorf("in a project they did not pick: %q", got)
+	}
+	x.Dir = t.TempDir()
+	if got := hook("session-start"); got != "" {
+		t.Errorf("in a folder without Git: %q", got)
+	}
 }

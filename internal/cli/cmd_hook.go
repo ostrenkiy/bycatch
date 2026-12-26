@@ -279,7 +279,11 @@ func runHook(c *Context) error {
 	text += oldStart(ctx, cfg)
 	// One offer at a time: the next session makes this one.
 	if left.on && left.err == nil && !left.offer && left.state != nil && left.state.Groom == nil && offerFits(in.Source) {
-		text += newerLine(ctx, c, cfg)
+		if line := newerLine(ctx, c, cfg); line != "" {
+			text += line
+		} else {
+			text += othersLine(c, cfg)
+		}
 	}
 	if below != nil && text != "" {
 		text = belowWhere(below) + text

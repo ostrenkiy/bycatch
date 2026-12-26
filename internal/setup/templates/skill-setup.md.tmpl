@@ -12,8 +12,8 @@ If it works in other projects already and the person wants it in this one too, o
    - Where should tasks and ideas go once they are sorted? Offer what you see in use here: an issue
      tracker or a wiki that you reach with a connector, the issues of the site that hosts the
      repositories, files in each project. Offer "ask me in each project" too.
-   - In which projects should {{.Title}} work? Suggest only this one to begin with. Others can follow, or all.
-     Say that it stays silent everywhere else, and that nothing is written into a repository.
+   - Where should {{.Title}} work: only in projects they pick, such as this one, and silent in all others? Or
+     in all their projects, later ones too? Say that nothing is written into a repository either way.
 {{if .Codex}}2. Look if the program is here: `{{.Name}} version`, or the file `.local/bin/{{.Name}}` in the person's
    home folder. If not, fetch it with the line below. Say first what it does: it downloads {{.Title}}, checks
    it, puts it into `.local/bin` and writes hooks and permissions into their settings. It needs the
@@ -27,8 +27,8 @@ If it works in other projects already and the person wants it in this one too, o
    said where decisions go, run `{{.Name}} setup --decisions HOME` too. For "ask me in each project"
    it is `{{.Name}} setup` alone. Record nothing that the person did not say.
 {{end}}3. Switch it on where they said, and nowhere else: `{{.Name}} setup --here` in this project. For others
-   `{{.Name}} setup --projects` lists them, and `{{.Name}} setup --let-in PATH` takes those they named. Only if
-   they want it in every project, later ones too: `{{.Name}} setup --everywhere on`.
+   `{{.Name}} setup --projects` lists them, and `{{.Name}} setup --let-in PATH` takes those they named. If they
+   want it in all: `{{.Name}} setup --everywhere on`.
 4. If they named a home, try it at once in a repository: `{{.Name}} homes --test` says how.
 5. Tell them in three lines at most: in which projects it works from the next session on, and that "Use
    {{.Title}} here" switches it on in another; tasks and ideas wait for their yes before they leave the computer, and `{{.Name}} setup --remove` takes

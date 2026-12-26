@@ -399,7 +399,7 @@ func inRepository(home string) bool {
 	return rules.Kind{Home: home}.Adapter() != nil
 }
 
-// setupQuestion is the one question of the setup. What it is about to do stands above it, so that
+// setupQuestion is the first question of the setup. What it is about to do stands above it, so that
 // a person knows before anything is written.
 func setupQuestion(c *Context, place setup.Computer, r *rules.Rules) ([]rules.Choice, error) {
 	say := func(format string, args ...any) { fmt.Fprintf(c.Stderr, format, args...) }
