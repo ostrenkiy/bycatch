@@ -607,7 +607,7 @@ func setupNext(c *Context, place setup.Computer, res setupResult, choices []rule
 	}
 	if place.Chosen {
 		if !setupPerson(c) {
-			next = append(next, "Ask the person in which projects "+brand.Title+" should work: "+brand.Cmd("setup", "--projects")+" lists them.")
+			next = append(next, "Ask the person for the projects: "+brand.Cmd("setup", "--projects")+" lists them.")
 		} else if waits, _ := setupWaiting(c, place); len(res.Projects) == 0 && len(waits) == 0 { // else the question follows
 			next = append(next, "Choose a project: say \"Use "+brand.Title+" here\" to your agent in it.")
 		}

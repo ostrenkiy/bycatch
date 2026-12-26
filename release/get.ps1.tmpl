@@ -4,6 +4,7 @@
 #
 # It downloads one archive, checks it against the checksum below, copies the program to .local\bin in
 # your user folder and runs `{{.Name}} setup`, which says what it will change and asks two questions.
+# A program that is here already on a computer that was never set up is only updated.
 # To take everything out: {{.Name}} setup --remove
 # Written by `go run ./release` in the repository of {{.Title}}. Do not edit it here.
 #
@@ -45,6 +46,7 @@
         $install = Join-Path $work ($name -replace '\.zip$', '')
         $dir = Join-Path $env:USERPROFILE '.local\bin'
         if ($env:BYCATCH_INSTALL_DIR) { $dir = $env:BYCATCH_INSTALL_DIR }
+        $had = Test-Path -LiteralPath (Join-Path $dir '{{.Name}}.exe')
         $env:BYCATCH_INSTALL_PART = '1'
         try {
             # A process of its own: its "exit" ends only that, and the policy counts only there.
@@ -56,5 +58,17 @@
     finally { Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue }
 
     if (-not (($env:Path -split ';') -contains $dir)) { $env:Path = "$dir;$env:Path" }
+    # An update writes no hooks for somebody who never ran the setup, such as a person who has only
+    # repositories with files from `{{.Name}} init`. Options say that a setup is wanted. The program says
+    # whether it is so, asked outside of any repository. Without a clear answer the setup runs.
+    if ($had -and $args.Count -eq 0) {
+        Push-Location -LiteralPath ([IO.Path]::GetTempPath())
+        try { $state = (& (Join-Path $dir '{{.Name}}.exe') check --json) -join '' }
+        finally { Pop-Location }
+        if ($state -like '*"part":"setup","code":"none"*') {
+            Write-Host "This computer was never set up, so nothing else was changed. To set it up: {{.Name}} setup"
+            return
+        }
+    }
     & (Join-Path $dir '{{.Name}}.exe') setup @args
 } @args

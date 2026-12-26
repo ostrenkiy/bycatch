@@ -133,6 +133,11 @@ func runCheck(c *Context) error {
 		res.Checks = append(res.Checks, checked{What: "Setup", Part: "setup", State: checkProblem, Code: "none",
 			Says: "neither this computer nor this folder is set up",
 			Next: "run `" + brand.Cmd("setup") + "`"})
+		// The plugin lies in the folder of Codex. Asking a Codex that has none would make it, and a later
+		// check would take it for one that is in use.
+		if info, err := os.Stat(place.Codex); err != nil || !info.IsDir() {
+			break
+		}
 		if seen := askCodexHooks(c, c.Dir, checkTimeout); seen.plugin {
 			r := checked{What: "Codex", Part: project.ActorCodex}
 			r.sayCodex(seen)

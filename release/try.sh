@@ -88,7 +88,7 @@ if [ -f "$downloads/install.sh" ]; then
 		cp "$HOME/.claude/settings.json" "$work/settings-before"
 		# Without the program of the steps above, and without one that Homebrew or Scoop looks after: the
 		# line rightly leaves that alone, and here it is to install its own.
-		PATH=$(printf %s "$PATH" | tr : '\n' | while IFS= read -r dir; do
+		PATH=$(printf '%s\n' "$PATH" | tr : '\n' | while IFS= read -r dir; do
 			[ -e "$dir/bycatch" ] || [ -e "$dir/bycatch.exe" ] || printf '%s:' "$dir"
 		done)
 		PATH=${PATH%:}
@@ -98,11 +98,27 @@ if [ -f "$downloads/install.sh" ]; then
 		else
 			get() { sh -s -- --tasks files <"$downloads/install.sh" >"$work/out" 2>&1 || fail "the one-line install"; }
 		fi
+		# A program that is here on a computer that nobody ever set up is only updated.
+		line() { if [ "$name" = windows-amd64 ]; then get; else run sh "$downloads/install.sh"; fi; }
+		mkdir -p "$HOME/.local/bin"
+		cp "$bin"/bycatch* "$HOME/.local/bin/"
+		line
+		has "was never set up, so nothing else was changed"
+		cmp "$HOME/.claude/settings.json" "$work/settings-before" || fail "an update wrote into the settings"
+		# A Codex that is installed is asked about the plugin, and makes files of its own in its folder.
+		for ours in hooks.json AGENTS.md rules/bycatch.rules; do
+			[ ! -e "$HOME/.codex/$ours" ] || fail "an update wrote .codex/$ours"
+		done
+		[ -z "$(find "$HOME/.claude" "$HOME/.agents" -type f ! -path "$HOME/.claude/settings.json" 2>/dev/null)" ] || fail "an update wrote files: $(find "$HOME/.claude" "$HOME/.agents" -type f 2>/dev/null)"
+		echo "ok  the one line: only the program where nobody set up"
+		rm "$HOME"/.local/bin/bycatch*
 		get
 		has "This computer is set up."
 		[ "$(sed -n '/^This computer/,$p' "$work/out" | wc -l)" -le 24 ] || fail "the result is longer than a screen"
 		grep -q "hook session-start" "$HOME/.claude/settings.json" || fail "Claude Code has no hook"
 		get
+		has "nothing had to change"
+		line
 		has "nothing had to change"
 		program=$(ls "$HOME"/.local/bin/bycatch*)
 		run "$program" setup --remove
