@@ -133,15 +133,6 @@ const (
 // LeftBehinds lists them.
 var LeftBehinds = []string{LeftBehindOff, LeftBehindRepository, LeftBehindAll}
 
-// When a fresh agent reads a change, as `second_look` of [review] says it.
-const (
-	LookOff      = "off"      // only when a person asks for it
-	LookFinished = "finished" // once, when the change is finished: pushed, or on the main branch
-)
-
-// Looks lists them.
-var Looks = []string{LookOff, LookFinished}
-
 // Defaults for a file that leaves a setting out. A file from before `details`, `changes`
 // and `origin` goes on as it was: the preset, which a new repository starts from, says "quiet",
 // "item" and "lines".
@@ -153,7 +144,6 @@ const (
 	DefaultChanges  = ChangesOff
 	DefaultLeft     = LeftBehindOff
 	DefaultOrigin   = OriginOff
-	DefaultLook     = LookOff
 )
 
 // MaxFileBytes is the largest rules file that is read. The preset is about 4 KiB. The
@@ -262,8 +252,6 @@ type Rules struct {
 
 	LeftBehind string // which entries the comment on a change names: one of LeftBehinds
 
-	SecondLook string // when a fresh agent reads a change: one of Looks
-
 	// OfferAfter is after how many items that went home a grooming is offered; 0 for never, as
 	// in a file that does not say it.
 	OfferAfter int
@@ -315,9 +303,6 @@ type file struct {
 		Changes    string `toml:"changes"`
 		LeftBehind string `toml:"left_behind"`
 	} `toml:"links"`
-	Review struct {
-		SecondLook string `toml:"second_look"`
-	} `toml:"review"`
 	Groom struct {
 		OfferAfter int    `toml:"offer_after"`
 		Every      string `toml:"every"`
@@ -456,10 +441,10 @@ func Parse(text, name string) (*Rules, error) {
 			keys = append(keys[:5], fmt.Sprintf("%d more", n-5))
 		}
 		return nil, bad(shown, "has %s it does not know: %s", plural(n, "a key", "keys"), strings.Join(keys, ", ")).
-			Hint("a kind takes is, home, %s, needs, ask_first and lifetime; [buffer] takes age_limit, in_view, ask_after, ask_told, origin, lines_on_server and show_fitting; [weight] takes details; [links] takes changes and left_behind; [review] takes second_look; [groom] takes offer_after and every; [night] takes items and minutes", strings.Join(takes, ", "))
+			Hint("a kind takes is, home, %s, needs, ask_first and lifetime; [buffer] takes age_limit, in_view, ask_after, ask_told, origin, lines_on_server and show_fitting; [weight] takes details; [links] takes changes and left_behind; [groom] takes offer_after and every; [night] takes items and minutes", strings.Join(takes, ", "))
 	}
 
-	r := &Rules{File: name, AgeLimit: DefaultAgeLimit, InView: DefaultInView, AskAfter: DefaultAskAfter, AskTold: f.Buffer.AskTold, ShowFit: f.Buffer.ShowFit, LinesOut: f.Buffer.OnServer, Origin: DefaultOrigin, Details: DefaultDetails, Changes: DefaultChanges, LeftBehind: DefaultLeft, SecondLook: DefaultLook, instead: map[string]string{}}
+	r := &Rules{File: name, AgeLimit: DefaultAgeLimit, InView: DefaultInView, AskAfter: DefaultAskAfter, AskTold: f.Buffer.AskTold, ShowFit: f.Buffer.ShowFit, LinesOut: f.Buffer.OnServer, Origin: DefaultOrigin, Details: DefaultDetails, Changes: DefaultChanges, LeftBehind: DefaultLeft, instead: map[string]string{}}
 	if s := strings.TrimSpace(f.Buffer.AgeLimit); s != "" {
 		d, err := project.ParseDuration(s)
 		if err != nil || d < time.Minute {
@@ -492,7 +477,6 @@ func Parse(text, name string) (*Rules, error) {
 		{"weight", "details", f.Weight.Details, DetailsQuiet, Details, &r.Details},
 		{"links", "changes", f.Links.Changes, ChangesItem, Changes, &r.Changes},
 		{"links", "left_behind", f.Links.LeftBehind, LeftBehindRepository, LeftBehinds, &r.LeftBehind},
-		{"review", "second_look", f.Review.SecondLook, LookFinished, Looks, &r.SecondLook},
 	} {
 		if !md.IsDefined(one.table, one.key) {
 			continue

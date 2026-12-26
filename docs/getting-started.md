@@ -137,6 +137,18 @@ Bycatch offers this by itself after 20 new entries. If your list is long from th
 a list in GitHub, Linear or another tool your agent counts the open tasks itself, once, and speaks up from 20. "Clean up this
 project every week" has the message prepared for you; `bycatch groom --help` says how.
 
+## Have finished work read once more
+
+Whoever has just written a change overlooks what a fresh reader sees. Claude Code has a review for that, `/code-review`, and one line
+in your own `CLAUDE.md` starts it each time. Bycatch isn't needed for it. A review uses up some of your limits.
+
+```markdown
+- When you have committed and pushed a finished change, run `/code-review medium --include-pre-existing` on its commits once,
+  without asking me: repair what the change got wrong, test it and push again, and note older faults that it finds.
+```
+
+Where Bycatch is on, the older faults land in your inbox like everything else your agent notes.
+
 ## If Bycatch made your GitHub issues until now
 
 Up to v0.5.1 Bycatch made them itself, through `gh`. After the update your agent makes them, as it does in Linear or Jira. You

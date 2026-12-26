@@ -1,6 +1,6 @@
 // Package run is the one package of the binary that starts a process, and only the command line
 // imports it. It starts the person's browser (Browse), another copy of this program to ask for its
-// version (Version), Codex to ask which hooks a person trusts (CodexHooks), and git to ask what a change holds (Git). Nothing that ships calls a
+// version (Version), and Codex to ask which hooks a person trusts (CodexHooks). Nothing that ships calls a
 // model or a tool that items go to.
 package run
 
@@ -32,17 +32,6 @@ func Version(ctx context.Context, path string) ([]byte, error) {
 	cmd := exec.CommandContext(ctx, path, "version", "--json")
 	cmd.WaitDelay = 2 * time.Second
 	return cmd.Output()
-}
-
-// Git asks git in dir and returns its answer. The repository can be somebody else's, so git starts no
-// program that its settings name, as far as that can be said for every command, and it fetches nothing.
-func Git(ctx context.Context, dir string, args ...string) (string, error) {
-	cmd := exec.CommandContext(ctx, "git", append([]string{"--no-pager", "-c", "core.fsmonitor=false", "-c", "log.showSignature=false"}, args...)...)
-	cmd.Dir = dir
-	cmd.Env = append(os.Environ(), "GIT_OPTIONAL_LOCKS=0", "GIT_NO_LAZY_FETCH=1", "GIT_TERMINAL_PROMPT=0")
-	cmd.WaitDelay = time.Second
-	out, err := cmd.Output()
-	return string(out), err
 }
 
 // CodexHooks asks Codex for the hooks it knows in dir and whether a person trusted them, and returns
