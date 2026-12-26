@@ -1,8 +1,8 @@
 # A server for several people who sign in
 
 `bycatch serve --accounts FILE` is one server for many people. Each signs in, has a space of their own, and
-connects their computers without copying a key. If only you use the server, or a team shares every note, the simpler
-[server with keys](shared-inbox.md) is enough.
+connects their computers without copying a key. If only you use the server, the simpler [server with keys](shared-inbox.md) is
+enough. For a team it is not: there [everybody with a key reads every note](shared-inbox.md#one-inbox-for-one-person).
 
 **Reviewed for security on 26 December 2026,** the code of v0.6.0 and a running service, by the agents that build it and by nobody
 from outside ([what was tried](hosted-service.md#what-was-attacked)). No friend uses it yet.

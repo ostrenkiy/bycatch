@@ -5,6 +5,10 @@ its notes from here: the section has to be there before the version is tagged.
 
 ## Unreleased
 
+**An inbox belongs to one person.** The guide to a server of your own told each person to take a key. It now says to share an inbox only
+between your own computers and cloud sessions: a colleague with a key would read your notes before you have looked at them. If you have
+given somebody a key, take it back, or move to the server where each person signs in. Nothing in the program changes.
+
 **The setup asks only about your projects.** Where tasks and ideas go, your agent asks when the first one comes up, and you can answer for one project or for all.
 Whoever knows it already says it at once: `bycatch setup --tasks "Linear, team Web"`.
 
