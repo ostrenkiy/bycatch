@@ -5,6 +5,10 @@ its notes from here: the section has to be there before the version is tagged.
 
 ## Unreleased
 
+**A look back asks you once.** Your yes to a project covers all reading in it, for this chat and four hours. Before, your app could ask again for every part.
+The list of projects comes without a question. Run `bycatch setup` once more after the update. A look back also ends with one message, and no longer
+says the same thing twice. `bycatch lookback PROJECT --part N` is now `bycatch lookback PROJECT`, then `bycatch lookback --part N`.
+
 **The setup ends with what to do next, and names the look back.** The last question, which projects you pick, now comes before the summary and not after it.
 The summary tells everybody that the agent can look back at old chats; in v0.8.0 whoever set up a new computer was not told. The projects you used last
 stand first in the list. If a look back finds something in a project where Bycatch is off, your agent asks whether to switch it on, so that what you keep is noted.
