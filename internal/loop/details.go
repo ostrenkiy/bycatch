@@ -131,7 +131,7 @@ func (l *Loop) Under(ctx context.Context, id int64, under string, date time.Time
 	})
 	if err != nil {
 		return Result{}, api.Errorf(api.CodeInternal, "%s is in %s, and the buffer could not record that: %v", it.Ref, added.Pointer, err).
-			Hint("record it: %s", brand.Cmd("sort", it.Ref, "--placed", string(added.Pointer), "--detail"))
+			Hint("record it: %s", brand.Cmd("sort", it.Ref, "--placed", inCommand(string(added.Pointer), "ADDRESS"), "--detail"))
 	}
 	return Result{Item: sorted, Next: added.Next, Detail: true, Under: added.Under}, nil
 }
