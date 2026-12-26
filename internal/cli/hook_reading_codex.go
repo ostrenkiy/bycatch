@@ -31,6 +31,10 @@ func codexLine(payload json.RawMessage) (asks bool, said string, steps []codexSt
 		Action    struct {
 			Command json.RawMessage `json:"command"`
 		} `json:"action"`
+		Item struct {
+			Type    string       `json:"type"`
+			Content []recordPart `json:"content"`
+		} `json:"item"`
 	}
 	if json.Unmarshal(payload, &p) != nil {
 		return false, "", nil
@@ -43,6 +47,12 @@ func codexLine(payload json.RawMessage) (asks bool, said string, steps []codexSt
 	switch p.Type {
 	case "user_message":
 		return true, p.Message, nil
+	case "item_completed":
+		// The Codex app and newer versions keep what the person said like this, and write no user_message. The tools stand
+		// in lines of their own there too.
+		if p.Item.Type == "UserMessage" {
+			return true, recordText(nil, p.Item.Content), nil
+		}
 	case "function_call":
 		if p.Name == "update_plan" || p.Name == "write_stdin" || p.Name == "wait" {
 			return false, "", nil // nothing new is done with these
