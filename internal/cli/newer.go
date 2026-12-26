@@ -145,17 +145,25 @@ func newerCommand(c *Context) string {
 	if err != nil {
 		return ""
 	}
-	return updateCommand(filepath.ToSlash(real), filepath.ToSlash(place.Home), filepath.ToSlash(place.Claude), cmp.Or(c.app.System, runtime.GOOS))
+	return updateCommand(filepath.ToSlash(real), filepath.ToSlash(place.Home), filepath.ToSlash(place.Claude), cmp.Or(c.app.System, runtime.GOOS), project.ComputerIsSetUp(place.DataDir))
 }
 
-// updateCommand goes by where the program lies. Paths have forward slashes.
-func updateCommand(program, home, claude, system string) string {
+// updateCommand goes by where the program lies. Paths have forward slashes. Homebrew and Scoop
+// renew the program alone, so on a computer that is set up the setup follows, which renews the skill
+// and the hooks and keeps every choice. The install line runs it by itself.
+func updateCommand(program, home, claude, system string, isSetUp bool) string {
 	lower := strings.ToLower(program)
+	then := func(sep string) string {
+		if !isSetUp {
+			return ""
+		}
+		return sep + brand.Cmd("setup")
+	}
 	switch {
 	case strings.Contains(program, "/Cellar/"):
-		return "brew upgrade " + brand.Name
+		return "brew upgrade " + brand.Name + then(" && ")
 	case strings.Contains(lower, "/scoop/"):
-		return "scoop update; scoop update " + brand.Name
+		return "scoop update; scoop update " + brand.Name + then("; ")
 	case strings.HasPrefix(lower, strings.ToLower(claude)+"/plugins/"):
 		return fmt.Sprintf("claude plugin marketplace update %[1]s; claude plugin update %[1]s@%[1]s", brand.Name)
 	case !strings.HasPrefix(lower, strings.ToLower(home)+"/.local/bin/"):

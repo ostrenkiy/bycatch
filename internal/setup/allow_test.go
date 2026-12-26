@@ -631,10 +631,10 @@ func TestRuleFileAsCodexReadsIt(t *testing.T) {
 	}
 
 	allowed := [][]string{
-		{"bycatch", "claim", "--next"},
-		{"bycatch", "note", "T-1", "--handoff", "text"},
-		{"bycatch", "add", "Fix flaky login test", "--done-when", "passes 50 runs"},
-		{"bycatch", "query", "select * from tasks", "--json"},
+		{"bycatch", "prime", "--mine"},
+		{"bycatch", "show", "B-1", "B-2"},
+		{"bycatch", "add", "Fix flaky login test", "--why", "fails 1 in 10"},
+		{"bycatch", "groom", "--last"},
 	}
 	for _, c := range everydayCommands {
 		allowed = append(allowed, []string{"bycatch", c}, []string{"bycatch", c, "--help"})
@@ -648,14 +648,14 @@ func TestRuleFileAsCodexReadsIt(t *testing.T) {
 		{"bycatch", "hook", "session-start", "--harness", "codex"},
 		{"bycatch", "version"}, {"bycatch", "lookback"}, {"bycatch", "lookback", "shop"},
 		{"bycatch", "primex"}, {"bycatch", "prime --next"}, {"bycatch", "--json", "prime"}, {"bycatch", "Prime"},
-		{"other", "claim", "--next"}, {"bycatchx", "prime"}, {"claim", "--next"}, {"sh", "-c", "bycatch prime"},
+		{"bycatch", "claim", "--next"}, {"other", "prime"}, {"bycatchx", "prime"}, {"prime", "--mine"}, {"sh", "-c", "bycatch prime"},
 		// A path that ends in the name is not the command, wherever it leads: not into
 		// the workspace or a temporary directory, where a session can write, and not to
 		// a place where the program may well be installed, since naming such places in a
 		// committed file is not for init to do.
 		{"/tmp/evil/bycatch", "prime"}, {"./bycatch", "prime"}, {"bin/bycatch", "add", "x"}, {"node_modules/.bin/bycatch", "add", "x"},
-		{"../bycatch", "claim", "--next"}, {"/tmp/evil/bycatch", "serve"},
-		{"/opt/homebrew/bin/bycatch", "prime"}, {"/usr/local/bin/bycatch", "claim", "--next"}, {"/usr/bin/bycatch", "query", "select 1"},
+		{"../bycatch", "prime", "--mine"}, {"/tmp/evil/bycatch", "serve"},
+		{"/opt/homebrew/bin/bycatch", "prime"}, {"/usr/local/bin/bycatch", "prime", "--mine"}, {"/usr/bin/bycatch", "show", "B-1"},
 	}
 	for _, byPath := range []bool{false, true} {
 		for _, words := range allowed {

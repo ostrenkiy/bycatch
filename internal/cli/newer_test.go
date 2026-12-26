@@ -36,13 +36,22 @@ func TestUpdateCommand(t *testing.T) {
 		"/Users/ann/go/bin/bycatch":                                          "",
 		"/usr/local/bin/bycatch":                                             "",
 	} {
-		got := updateCommand(program, "/Users/ann", "/Users/ann/.claude", "darwin")
+		got := updateCommand(program, "/Users/ann", "/Users/ann/.claude", "darwin", false)
 		if want == "" && got != "" || !strings.Contains(got, want) {
 			t.Errorf("%s: %q, want %q", program, got, want)
 		}
 	}
-	if got := updateCommand("C:/Users/ann/.local/bin/bycatch.exe", "C:/Users/Ann", "C:/Users/Ann/.claude", "windows"); !strings.Contains(got, "install.ps1") {
+	if got := updateCommand("C:/Users/ann/.local/bin/bycatch.exe", "C:/Users/Ann", "C:/Users/Ann/.claude", "windows", true); !strings.Contains(got, "install.ps1") {
 		t.Errorf("Windows: %q", got)
+	}
+	// Homebrew and Scoop renew the program alone, and the skill and hooks of the setup would stay old.
+	for program, want := range map[string]string{
+		"/opt/homebrew/Cellar/bycatch/0.6.0/bin/bycatch":    "brew upgrade bycatch && bycatch setup",
+		"C:/Users/ann/scoop/apps/bycatch/0.6.0/bycatch.exe": "scoop update; scoop update bycatch; bycatch setup",
+	} {
+		if got := updateCommand(program, "/Users/ann", "/Users/ann/.claude", "", true); got != want {
+			t.Errorf("%s on a computer that is set up: %q, want %q", program, got, want)
+		}
 	}
 }
 

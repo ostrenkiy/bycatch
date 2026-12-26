@@ -5,68 +5,72 @@ its notes from here: the section has to be there before the version is tagged.
 
 ## Unreleased
 
-**The old task tracker is gone.** Before Bycatch was an inbox, it was a task tracker of its own, with commands such as
-`claim`, `ready` and `done`. If your repository has the file `.bycatch.rules.toml`, you have the inbox already, and nothing changes.
-If you still have tasks in the tracker, none is lost: your agent says once how many are left, and `bycatch export` writes all of them out, so
-that it can put what still matters where your tasks live now. `bycatch init` then gives the repository the inbox.
-
 **Your agent hears from the start what is worth a note.** The first lines of a session now say it: a bug, a risk, a follow-up, a decision or a wish of yours
 that is not part of the task. Before, many agents thought of notes only when they were asked at the end of a turn.
 
-**A full inbox stays readable.** The brief, `bycatch sort` and the overview show the 20 notes that were noted last, the newest first. Older ones
-sleep: they ask for nothing, nothing is deleted, `bycatch sort --all` lists them, and one that fits the file your agent works on is still brought up. What you
-answered or approved stays in view. `in_view = 40` under `[buffer]` in the rules file changes the number, and 0 shows all. `bycatch sort --json` shows
-the same notes and counts the others as `asleep`; add `--all` for every one.
+## v0.7.0 (2026-12-26)
 
-**Your agent reads the closest tasks instead of being told about doubles.** `bycatch health` no longer names "likely duplicates": on real
-projects four of five were different work. Before a note becomes a task, and in a clean-up, your agent now gets the five tasks worded
-most like it, reads them and decides. In a test on ten public projects the right one was among the five in 81% of 206 cases.
-`bycatch health --closest "TITLE"` shows them for any list. Two open tasks with exactly one title are still reported.
+**A full inbox stays readable, one yes lets in all your projects, and Bycatch is a plugin for Codex too.**
 
-**`bycatch health` shows how old your tasks are,** in four steps from under a month to over three years, and names the five oldest to begin
-with. Before, it listed every task that was untouched for 30 days, which was nearly all of them. The score is now `health-5`: don't
-compare it with older ones.
+Before you update:
 
-**A clean-up says what it only has from a comment.** If a change closes tasks because somebody wrote "solved" and nobody checked the code, the
-message says "Only a comment says so."
+1. **The inbox is stored as in v0.6.0,** so nothing is converted, and v0.6.0 can still read it.
+2. **A server of your own first, then the computers.** v0.6.0 goes on working with a newer server. The other way round only
+   joining two notes is refused, and both stay.
+3. **No new questions.** Repositories you let in stay in, and Codex does not ask about the hooks again.
+4. **Run `bycatch setup` once more after `brew upgrade` or `scoop update`,** if you set the computer up with it. The install line
+   does that by itself. In a repository with files from `bycatch init`, run that again and commit what it changes. Your choices
+   stay. Then restart Claude Code and Codex.
+5. **The new setting `in_view` comes last,** once Bycatch is updated on every computer: an older version refuses a file that has it.
+6. **You have v0.5.1 or older?** Updating is recommended for safety. Read the steps of
+   [v0.6.0](https://github.com/ostrenkiy/bycatch/blob/main/CHANGELOG.md#v060-2026-12-25) first.
 
-**The clean-up guide says when to look for doubles.** Your agent now also gets the command for a list it brought from another tool. In a test
-only one of four clean-ups looked up the closest tasks.
+**New**
 
-When 20 or more notes sleep, your agent tells you once in a while that you can say "clean up".
-
-**You are no longer asked about what is solved already.** An agent may close a note that waits for your yes, if it names what solved it: a commit, a file or
-an address. It names each one to you, "what waits for me?" lists what was closed this way in the last seven days, and `bycatch sort ID --undo` brings one back.
-Questions still need your answer.
-
-**"What comes first?" looks at every note,** also at the sleeping ones, so that the most serious one is not missed.
-
-**The same thing is not noted twice as often.** `bycatch add` shows your agent the older notes about the same file. If one is the same matter,
-`bycatch sort NEW --same OLDER` joins the two, and the older one keeps every detail.
-
-**One yes for all your projects.** With an inbox on a server or in an account, each repository needs your yes once on each computer. Now
-`bycatch setup --projects` lists all that wait, and you answer once: "yes", or "yes to all but 3". `bycatch setup` and `bycatch login` ask it at a terminal.
-
-**You hear of a new version.** A session says in one line when there is one, and your agent updates it after your yes. Once a week at most for the same
-version. Without a server this asks the public download page once a day; `bycatch version --notice off` ends that. It works from the version after this one on.
-
-- A server always shares its inboxes. `--inbox` and `--allow-query` are no longer needed, and do no harm.
-- Allow rules for the old commands are taken out of a repository the next time `bycatch init` runs there.
-- "Take back 1" from a clean-up now works in a new chat too: `bycatch groom --last` shows the last clean-up and how to
-  undo each change of it, and the inbox points there for two weeks.
-- A note you asked for is not called "done" only because it was written down. Agents that work without the Bycatch skill did that.
-- When Bycatch does not know a repository, its messages say "inbox" where they said "backlog".
+- **A full inbox stays readable.** You see the 20 newest notes. Older ones sleep: nothing is deleted, `bycatch sort --all` lists
+  them, and one that fits the file your agent works on is still brought up. What you answered or approved stays in view. When 20 or
+  more sleep, your agent tells you once in a while that you can say "clean up". `in_view = 40` under `[buffer]` in the rules file
+  changes the number, and 0 shows all.
+- **"What comes first?" looks at every note,** also at the sleeping ones, so that the most serious one is not missed.
+- **You are no longer asked about what is solved already.** Your agent may close a note that waits for your yes if it names what solved
+  it: a commit, a file or an address. It tells you which, "what waits for me?" lists them for seven days, and `bycatch sort ID
+  --undo` brings one back. Questions still need your answer.
+- **The same thing is noted twice less often.** `bycatch add` shows your agent the older notes about the same file. If one is the same
+  matter, it joins the two, and every detail stays.
+- **One yes for all your projects.** With a server, each repository needs your yes once on each computer. `bycatch setup --projects`
+  lists all that wait, and you answer once: "yes", or "yes to all but 3".
 - **Bycatch is a plugin for Codex too.** `codex plugin marketplace add ostrenkiy/homebrew-tap`, then `codex plugin add
-  bycatch@bycatch`. It has the skill and the hooks, and your agent offers to fetch the program if it is not there. Codex
-  asks you to trust the hooks first, and says what each one does. The [guide](https://github.com/ostrenkiy/homebrew-tap/blob/main/GETTING-STARTED.md#the-plugin-for-codex) has the steps.
-- **`bycatch check` sees whether Codex trusts the hooks.** It asks Codex itself, and `bycatch setup` leaves the step out where nothing is
-  left to do. If no hook runs because you have not trusted them yet, your agent in Codex tells you, once a day at most.
-- In a thread of a Claude project, the question about unsorted notes no longer gets lost when your agent ends a turn without
-  writing to you. It reads the question at the start of its next turn.
-- Bycatch and the guide now say how to trust its hooks in the Codex app. They named only `/hooks`, which works in a terminal alone.
-- The Codex app offers the setup as the next step when you have installed the plugin.
-- If the install line finds neither Claude Code nor Codex, the command it names for later now works in the terminal you have open.
+  bycatch@bycatch`. Codex asks you to trust its hooks, and your agent offers to fetch the program if it is not there. The
+  [guide](https://github.com/ostrenkiy/homebrew-tap/blob/main/GETTING-STARTED.md#the-plugin-for-codex) has the steps. If Bycatch
+  works in your Codex already, you need nothing.
+- **You hear of a new version,** from the one after this on. A session says it in one line, once a week at most, and your agent updates
+  after your yes. Without a server this asks the public download page once a day; `bycatch version --notice off` ends that.
+
+**Changed**
+
+- **Your agent reads the closest tasks instead of being told about doubles.** `bycatch health` no longer names "likely duplicates",
+  because on real projects four of five were different work. Now your agent gets the five tasks worded most like a new one, reads
+  them and decides. In a test on ten public projects the right one was among the five in 81% of 206 cases. Two open tasks with
+  exactly one title are still reported.
+- **`bycatch health` shows how old your tasks are,** in four steps, and names the five oldest. Before, it listed nearly every task. Don't
+  compare the score with older ones.
+- **A clean-up says "Only a comment says so"** where it closes tasks because somebody wrote "solved" and nobody checked the code.
+- **A clean-up looks for doubles in a list from another tool too:** your agent now gets the command for it.
+- **"Take back 1" from a clean-up works in a new chat too.** `bycatch groom --last` shows how to undo each change.
+- **`bycatch check` sees whether Codex trusts the hooks.** If you have not trusted them, your agent in Codex tells you, once a day at
+  most, and says how to do it in the app and in a terminal.
+- **The old task tracker is gone,** with commands such as `claim`, `ready` and `done`. If you still have tasks in it, none is lost: your
+  agent says once how many are left, and `bycatch export` writes them out. If you have the file `.bycatch.rules.toml`, nothing changes.
+- `bycatch sort --json` shows the notes in view and counts the others as `asleep`; add `--all` for every one.
+- A server always shares its inboxes. `--inbox` and `--allow-query` are no longer needed, and do no harm.
+
+**Fixed**
+
+- In a thread of a Claude project, the question about unsorted notes no longer gets lost when your agent ends a turn without writing
+  to you.
 - When an agent ends its reply with a question about an older note, nothing comes after it that would hide the question.
+- A note you asked for is not called "done" only because it was written down.
+- If the install line finds neither Claude Code nor Codex, the command it names for later works in the terminal you have open.
 
 ## v0.6.0 (2026-12-25)
 
