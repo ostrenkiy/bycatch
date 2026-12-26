@@ -18,11 +18,11 @@ const scheduledChange = `{"change":1,"title":"Close A","why":"It is built.","los
 
 func scheduledShop(t *testing.T) *testCLI {
 	t.Helper()
-	x := healthOnLoop(t, rules.Choice{Kind: "task", Home: "markdown", Value: "docs/tasks.md"})
+	x := onLoopWith(t, rules.Choice{Kind: "task", Home: "markdown", Value: "docs/tasks.md"})
 	x.Real = true
 	offerSetting(t, x, 2)
-	healthWrite(t, x, "docs/tasks.md", "- **2026-09-02 · A**\n- **2026-09-03 · B**\n")
-	healthWrite(t, x, "g.jsonl", `{"place":"docs/tasks.md:1","title":"A","result":"over","why":"built","change":1}`+"\n"+`{"place":"docs/tasks.md:2","title":"B","result":"stays"}`+"\n"+scheduledChange)
+	writeIn(t, x, "docs/tasks.md", "- **2026-09-02 · A**\n- **2026-09-03 · B**\n")
+	writeIn(t, x, "g.jsonl", `{"place":"docs/tasks.md:1","title":"A","result":"over","why":"built","change":1}`+"\n"+`{"place":"docs/tasks.md:2","title":"B","result":"stays"}`+"\n"+scheduledChange)
 	return x
 }
 
@@ -60,7 +60,7 @@ func TestScheduledGroomingFromEndToEnd(t *testing.T) {
 	}
 
 	// A list that forgot something is not put to a person.
-	healthWrite(t, x, "half.jsonl", `{"place":"docs/tasks.md:2","title":"B","result":"stays"}`+"\n"+scheduledChange)
+	writeIn(t, x, "half.jsonl", `{"place":"docs/tasks.md:2","title":"B","result":"stays"}`+"\n"+scheduledChange)
 	if r := x.run("groom", "--prepared", "half.jsonl"); r.Code != api.ExitFindings || !strings.Contains(r.Stdout, "missing from the results") {
 		t.Errorf("a list that forgot an item: exit %d\n%s", r.Code, r.Stdout)
 	}
@@ -82,7 +82,7 @@ func TestScheduledGroomingFromEndToEnd(t *testing.T) {
 	sortOK(t, x, "sort", "B-1", "--answer", "yes to 1", "--owner", "ana")
 	skips("answered, and not applied", "not settled yet")
 
-	healthWrite(t, x, "docs/tasks.md", "- **2026-09-03 · B**\n")
+	writeIn(t, x, "docs/tasks.md", "- **2026-09-03 · B**\n")
 	sortOK(t, x, "groom", "--count", kept, "--applied", "--yes", "1")
 	sortOK(t, x, "sort", "B-1", "--done")
 	skips("right after a grooming", "the next is due on")
@@ -141,7 +141,7 @@ func TestEveryChangesOneLine(t *testing.T) {
 		"Windows line endings": strings.ReplaceAll(strings.Replace(was, "every = \"off\"\n", "", 1), "\n", "\r\n"),
 		"no table":             was[:strings.Index(was, "[groom]")] + was[strings.Index(was, "every = \"off\"\n")+len("every = \"off\"\n"):],
 	} {
-		healthWrite(t, x, ".bycatch.rules.toml", text)
+		writeIn(t, x, ".bycatch.rules.toml", text)
 		sortOK(t, x, "groom", "--every", "7d")
 		got := read()
 		if !strings.Contains(got, `every = "7d"`) || strings.Count(got, "\n") < strings.Count(text, "\n") || strings.Count(got, "\r\n") != 0 && strings.Count(got, "\r\n") != strings.Count(got, "\n") {
@@ -172,15 +172,15 @@ func TestPreparedTakesNoOtherFile(t *testing.T) {
 		"a list without a text":    list,
 		"a list with a blank text": list + `{"proposal":" "}`,
 	} {
-		healthWrite(t, x, "f", text)
+		writeIn(t, x, "f", text)
 		r := x.run("groom", "--prepared", "f")
 		if r.Code != api.ExitUsage && r.Code != api.ExitFindings || strings.Contains(r.Stdout+r.Stderr, "secret-words") {
 			t.Errorf("%s: exit %d\n%s%s", name, r.Code, r.Stdout, r.Stderr)
 		}
 	}
 	// A list that a scheduled run of v0.5 left can still be carried out.
-	healthWrite(t, x, "f", list+`{"proposal":"1. Close A."}`)
-	healthWrite(t, x, "docs/tasks.md", "- **2026-09-03 · B**\n")
+	writeIn(t, x, "f", list+`{"proposal":"1. Close A."}`)
+	writeIn(t, x, "docs/tasks.md", "- **2026-09-03 · B**\n")
 	sortOK(t, x, "groom", "--count", "f", "--applied")
 	if out := sortOK(t, x, "sort"); !strings.Contains(out, "0 waiting for a person") {
 		t.Errorf("something got into the inbox:\n%s", out)

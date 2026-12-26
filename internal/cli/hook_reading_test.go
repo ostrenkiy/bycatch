@@ -92,7 +92,6 @@ func TestStopIsSilentAfterAQuestionAboutTheNotes(t *testing.T) {
 		"bycatch sort; echo ---; git log --stat -8; git status --short",
 		`cd "C:/work/shop" && bycatch sort; git log`,
 		"bycatch prime --overview --limit 9",
-		"bycatch health",
 	} {
 		if q := turn(asks, skill, result, loaded, runs(first), result, reads, result, runs("python -m unittest"), result, says); q != "" {
 			t.Errorf("%s: asked %q", first, q)

@@ -2,7 +2,6 @@ package rank
 
 import (
 	"cmp"
-	"maps"
 	"math"
 	"slices"
 	"unicode/utf8"
@@ -86,24 +85,6 @@ func (c *Closest) To(t Text, self, most int) []int {
 	}
 	slices.SortFunc(out, func(a, b int) int {
 		return cmp.Or(cmp.Compare(score[b], score[a]), cmp.Compare(a, b))
-	})
-	return out[:min(len(out), most)]
-}
-
-// Pairs returns the pairs of the list that are worded most alike, the closest first and most of
-// them at most. list is what the Closest was made of. A pair is as close as the closer of its two
-// directions.
-func (c *Closest) Pairs(list []Text, most int) [][2]int {
-	near := map[[2]int]float64{}
-	for i, t := range list {
-		for j, s := range c.score(t, i) {
-			pair := [2]int{min(i, j), max(i, j)}
-			near[pair] = max(near[pair], s)
-		}
-	}
-	out := slices.Collect(maps.Keys(near))
-	slices.SortFunc(out, func(a, b [2]int) int {
-		return cmp.Or(cmp.Compare(near[b], near[a]), cmp.Compare(a[0], b[0]), cmp.Compare(a[1], b[1]))
 	})
 	return out[:min(len(out), most)]
 }

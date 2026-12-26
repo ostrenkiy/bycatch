@@ -60,85 +60,65 @@ the person decides. {name} has not read these places, so this is no sign that th
 
 where things are kept
 {kinds}
-1. Take what was asked for: a document, a topic, or everything. Read all of it, with your own tools.
-   An earlier proposal can still wait for an answer: {cmd} sort lists it. Then show its message
-   as it is, pass the answer on with {cmd} sort ID --answer TEXT --owner NAME, go on with step 7
-   and the list it names, and end with {cmd} sort --done ID. Where
-   {name} can read the tasks, {cmd} health says how old they are and names vague ones: places to
-   look first, and no verdicts. Otherwise bring it the list with
-   {cmd} health --from FILE: {cmd} health --help shows its form.
-2. Then look for what changed around the project: a plan put off, a user gone, a part replaced. One
-   such change can settle many items. The project's own documents often say it. Ask the person only
-   what they do not say, and together with the proposal.
-3. Give every item one of these results. There is no other, such as "dropped":
-  stays    somebody should act on it, or it is still true and needed. Name the urgent ones
+1. Take what was asked for: a document, a topic, or everything, and read all of it. If an earlier
+   proposal still waits ({cmd} sort lists it), show its message as it is, pass the answer on with
+   {cmd} sort ID --answer TEXT --owner NAME, go on with step 6 and the list it names, and end with
+   {cmd} sort --done ID.
+2. Look for what changed around the project: a plan put off, a part replaced. One such change can
+   settle many items. Ask the person only what the documents do not say, with the proposal.
+3. Give every item one of these results:
+  stays    somebody should act on it, or it is still true and needed
   changes  it stays, but its title, text, type or status is wrong. "to" says what is put right,
            and "was" what stands there now
-  sleeps   it waits for something that can be looked up: a date, a release, another item. "to" says
-           which, and it is written down there. If it says so already, or it is over, it stays
+  sleeps   it waits for a date, a release or another item. "to" says which, and it is written down
+           there. If it says so already, or it is over, it stays
 {detail}
-  moves    it is of another kind and goes to the place of that kind: a task that only records
-           what was decided is a decision, one that nobody has asked for yet is an idea
+  moves    it is of another kind and goes to the place of that kind
   folded   another item serves the same purpose. What only this one says moves there first
   over     the code, a change or a later decision shows it. Name which
-   An item that nobody can understand stays, and the message asks what it means. Never ask about
-   one that goes: "yes to all" would lose it. A request for help that nobody answered, and a wish
-   that you would not build, are not over: they stay, or the person is asked about them in step 6.
-   A new owner is not a result: it leaves the item as open as before.
-   For a topic that stands in several places, search under two or three names and propose one main
-   place, usually the one that others point to. The rest moves there and leaves a line behind.
-4. Look into the code for every task: is it done already? Then check before you claim. Open the
-   code or the decision for everything that is folded, over or urgent, and say what you did not
-   check. A comment that says "solved" is no proof: look for the change. Neither is age: an old
-   task that nothing shows to be over stays, and the note may ask about it.
-   Then look for doubles, also when you read every item: {cmd} health --closest all
-   names for each task the five worded most like it, and {cmd} health --from FILE --closest all
-   does it for a list you brought. Read those five and fold what serves one purpose: words that
-   look alike are no proof either.
-5. Let {name} count. {cmd} groom --list > FILE writes what it can read, outside the repository.
-   For a part add --only task, or other kinds of the table above, or inbox: never call "stays"
-   what you have not read. Fill in "result", "to" and "why" on every line, and add such a line for
-   each item from a place it did not read, with its address as "place"; the "# not read"
-   lines name those. Run each {cmd} command on its own, not joined with others: a sandbox can let
-   it through only then.
-6. Join all that does not stay into at most seven changes, the most useful first: items that go for
-   one reason. What a person decided or asked for is no part of a group: it gets a number of its
-   own. Every item says in "change" which number it belongs to.
-   At the end of FILE stands a line for each change, in plain words, in the person's language, and
-   short, because it is read on a phone:
+   Open the code for every task: is it done already? A comment that says "solved" is no proof, and
+   neither is age. Then look for doubles, also when you read every item: the same work can stand
+   there in other words.
+   What nobody can understand, a request for help without an answer and a wish that you would not
+   build stay too, and the message asks about them. A new owner is not a result.
+4. Let {name} count. {cmd} groom --list > FILE writes what it can read, outside the repository.
+   For a part add --only task, or other kinds of the table, or inbox. Fill in "result", "to" and
+   "why" on every line, and add a line for each item of the "# not read" places, with its address
+   as "place". Run each {cmd} command on its own, not joined with others: a sandbox may stop it.
+   Join all that does not stay into at most seven changes, the most useful first: items that go for
+   one reason. What a person decided or asked for gets a number of its own. Every such item says in
+   "change" which number it belongs to. Then add a line for each change, in plain words and in the
+   person's language, short because it is read on a phone:
   {"change":1,"title":"Close what is built","why":"Such as #12.","lost":"nothing","proof":"code"}
   {"undo":"closed tasks can be opened again.","note":"Urgent and staying: refunds run twice (#31)."}
    "title" has 50 characters at most, "why" 130, "lost" 60, "undo" 90, "note" 220. "lost" is what
-   nobody can find afterwards. "undo" says how it goes at the places above. "note" is for what is
-   urgent, what you did not check and what only the person can say. With none of it, leave it out.
-   A change that closes items says in "proof" what shows that they are over: "code" only where you
-   opened the code or a merged change for every one, "decision" for a document or the person's own
-   word, "comment" where only a comment says it, "none" where nothing shows it and you find that
-   nobody needs them. Never put the last two into a change with proven ones: the message marks them,
-   and "yes to all" leaves them out, so that the person answers each by its number.
+   nobody can find afterwards. "note" is for what is urgent, what you did not check and what only
+   the person can say; leave it out if there is nothing.
+   "proof" says what shows that closed items are over: "code" only where you opened it for every
+   one, "decision" for a document or the person's word, "comment" where only a comment says it,
+   "none" where nothing does. Keep the last two apart from proven ones: "yes to all" skips them.
 `
 
 // groomAsk ends the guide where a person is there to answer.
-const groomAsk = `7. Run {cmd} groom --ask FILE until it prints a message, and send the person that message as it
+const groomAsk = `5. Run {cmd} groom --ask FILE until it prints a message, and send the person that message as it
    is, with nothing before or after it. Only its fixed words may be put into another language.
    Then wait. To "show 3" or "show all" answer with {cmd} groom --ask FILE --show 3, or all.
 
 Change nothing before the person says yes, and then only what got a yes. No answer is no.
-8. The person answers in their own words. "Yes to all but 3" is a yes to every other number that is
-   proven: --yes "all but 3" in step 9, or --yes all, leaves out the others. Ask about those alone.
-   "Later", a doubt or a question about a number is no yes to it. "Yes, but keep the login one": set
-   that item to stays in FILE. Another wish for an item goes into FILE too. If you cannot tell what
-   a number got, ask about that number alone, and go on with the others. "Clean up" while the
-   message waits is no yes to anything: say in a line that it waits for their numbers.
-9. {cmd} groom --count FILE --yes 1,2,4 says what may change now. Change that and nothing else.
-- Before you change an item, look at it again. If it changed since you read it, leave it and say so.
-- Edit in small steps and do not rewrite a document. Files you leave changed for the
-  person to look at: no branch and no commit, unless they ask for one or the project's rules do.
+6. "Yes to all but 3" is a yes to every other number that is proven: --yes "all but 3" below, or
+   --yes all, leaves out the others, and you ask about those alone. "Later", a doubt or a question
+   is no yes to it. "Yes, but keep the login one": set that item to stays in FILE. If you cannot
+   tell what a number got, ask about it and go on with the others. "Clean up" while the message
+   waits is no yes to anything: say that it waits for their numbers.
+7. {cmd} groom --count FILE --yes 1,2,4 says what may change now. Change that and nothing else.
+- Look at each item again first. If it changed since you read it, leave it and say so.
+- Files stay changed for the person to look at: no branch and no commit, unless they ask for one or
+  the project's rules do. Edit in small steps.
 - In a tracker, close and do not delete, and write on the item where it went and why.
 - Before you change a text that nothing keeps an old version of, put all of it into "was".
 - A decision keeps its words and its reason. Only a newer decision replaces it.
-- Look for places that name what you closed or moved, and correct them.
-10. Run it again with --applied, until it says "Done". Send the person that line, where a change
+- Correct the places that name what you closed or moved.
+8. Run it again with --applied, until it says "Done". Send the person that line, where a change
    for review is, and what is still open. Without it nobody knows whether something got lost.
 To "take back 2", also in a later session: {cmd} groom --last shows how everything stood and what
 to run once 2 is undone.
@@ -146,7 +126,7 @@ To have one prepared from time to time: {cmd} groom --every 7d, any other period
 `
 
 // groomLeave ends it for a scheduled run.
-const groomLeave = `7. Nobody is there to answer, so change nothing, ask nothing, and leave the message in the inbox:
+const groomLeave = `5. Nobody is there to answer, so change nothing, ask nothing, and leave the message in the inbox:
    run {cmd} groom --prepared FILE until it takes the list. If everything stays, there is nothing to
    ask: run {cmd} groom --count FILE --applied.
 Then stop. The next session shows the person the message, and applies what gets a yes.

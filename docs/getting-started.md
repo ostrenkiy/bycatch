@@ -144,8 +144,7 @@ need not change anything: your `.bycatch.rules.toml` stays as it is, also for pe
 
 - **Claude Code or Codex may ask you before it writes to GitHub**, because it is now the agent that does. It needs a GitHub connector, or
   `gh` signed in.
-- **"What waits for me?" and `bycatch health` no longer read GitHub themselves.** Ask your agent: it brings the
-  open issues, and Bycatch says how. `bycatch health --online` is gone.
+- **"What waits for me?" no longer reads GitHub itself.** Ask your agent: it brings the open issues, and Bycatch says how.
 - **Types, labels and the day to look again still apply.** Bycatch tells the agent to set them.
 - **Details under an issue** are added by the agent too. Bycatch no longer looks for issues that are worded alike, so the agent
   searches before it files.

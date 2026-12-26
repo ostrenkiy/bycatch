@@ -10,7 +10,7 @@ Where tq v1 departs from its spec (`docs/SPEC.md` up to v0.6), where the spec le
 was made. `docs/DESIGN.md` describes the result in full; this file is the list of choices.
 Known limits that remain are kept in `PROBLEMS.md`.
 Where an entry from before 2026-12-22 names the README, the text it means is now in
-`docs/health.md`, `docs/security.md` and `docs/development.md`.
+`docs/health.md` (up to v0.8.0), `docs/security.md` and `docs/development.md`.
 
 ## Answers to the spec's open questions
 

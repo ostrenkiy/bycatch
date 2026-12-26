@@ -395,12 +395,10 @@ func TestEverydayCommands(t *testing.T) {
 			others = append(others, c)
 		}
 	}
-	// health is not pre-allowed either: it takes a directory, and what a session may
-	// read outside its repository is the person's call, not the installer's. Nor is
-	// sort, the loop's own command: `sort --send` can put an item on GitHub, and what
+	// sort, the loop's own command, is not pre-allowed: `sort --send` can put an item on GitHub, and what
 	// leaves the machine unasked is the person's call too (the owner, 2026-12-22).
 	// And where the notes of a computer go is for a person to say: login, logout and move.
-	sameList(t, "commands without an allow rule", others, []string{"setup", "init", "night", "lookback", "login", "logout", "move", "serve", "digest", "export", "hook", "version", "health", "sort"})
+	sameList(t, "commands without an allow rule", others, []string{"setup", "init", "night", "lookback", "login", "logout", "move", "serve", "digest", "export", "hook", "version", "sort"})
 
 	// Claude Code: Bash(<name> <command> *), one per command, in that order.
 	var rules []string
@@ -443,11 +441,6 @@ func TestEverydayCommands(t *testing.T) {
 		// Two more only on a person's word, and then a prompt is right: old conversations are
 		// private, and what is let to the night shift is done with nobody there.
 		if mention.Source == MentionSkill && (mention.Command == "lookback" || mention.Command == "night") {
-			continue
-		}
-		// The check of the tasks can be pointed at any folder, so it stays with the person's own rules
-		// (see everydayCommands). They have just asked how healthy the tasks are when it runs.
-		if mention.Source == MentionSkill && mention.Command == "health" {
 			continue
 		}
 		// The plugin's setup skill is there to run setup, and allows it for that turn itself. What it

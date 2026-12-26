@@ -103,9 +103,6 @@ You answer "yes to all but 3", or "show 1" to see what is in it. Only what got y
 undoes a change later. It works with any place your agent can read. Bycatch offers it by itself after 20 new entries,
 or has one prepared every week if you ask for that.
 
-`bycatch health` checks a task list for what usually goes wrong: started and left, vague, or with no word on when it is
-done. It says how old the tasks are and where to begin, and `--closest` names the five tasks to read before you call one new.
-
 ## What it does not do
 
 - **It replaces none of your tools.** GitHub Issues, Linear, Jira, Notion or plain files stay the place
@@ -179,7 +176,6 @@ the inbox with `bycatch init`, and `bycatch export` writes out what is left in t
 - [CONTRIBUTING.md](CONTRIBUTING.md): how to report a problem, build Bycatch and change it.
   [SECURITY.md](SECURITY.md): how to report a security hole in private.
 - [docs/security.md](docs/security.md): what Bycatch may do, where your notes lie, and how to take it out.
-- [docs/health.md](docs/health.md): what `bycatch health` checks, and how the score is made.
   [docs/development.md](docs/development.md): building and testing.
 - [docs/shared-inbox.md](docs/shared-inbox.md): one inbox for several computers and Claude's cloud
   sessions, on a server of your own.

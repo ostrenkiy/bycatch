@@ -157,7 +157,6 @@ func TestLoopSkillMentions(t *testing.T) {
 		{MentionSkill, n + " prime --mine", "prime", []string{"--mine"}},
 		{MentionSkill, n + " prime --overview", "prime", []string{"--overview"}},
 		{MentionSkill, n + " groom", "groom", nil},
-		{MentionSkill, n + " health", "health", nil},
 		{MentionAgents, n + " add", "add", nil},
 		{MentionAgents, n + " add --why", "add", []string{"--why"}},
 		{MentionAgents, n + " sort", "sort", nil},
