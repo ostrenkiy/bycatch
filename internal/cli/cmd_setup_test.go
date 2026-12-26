@@ -138,7 +138,7 @@ func TestSetupByAnAgent(t *testing.T) {
 	x.Interactive, x.Host.Terminal = false, false
 	r := x.run("setup")
 	if r.Code != 0 || r.Stderr != "" || !strings.Contains(r.Stdout, "Ask the person where tasks and ideas go") ||
-		!strings.Contains(r.Stdout, "Ask the person in which projects") {
+		!strings.Contains(r.Stdout, "Ask the person for the projects") {
 		t.Errorf("exit %d\n%s%s", r.Code, r.Stdout, r.Stderr)
 	}
 	if r := x.run("setup", "--tasks", "Linear, team Web"); r.Code != 0 || strings.Contains(r.Stdout, "Ask the person where") || !strings.Contains(r.Stdout, "after a person's yes") {
