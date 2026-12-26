@@ -6,6 +6,7 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/ostrenkiy/bycatch/internal/api"
 	"github.com/ostrenkiy/bycatch/internal/brand"
 	"github.com/ostrenkiy/bycatch/internal/loop"
 	"github.com/ostrenkiy/bycatch/internal/rules"
@@ -143,6 +144,11 @@ func primeMine(c *Context, told bool) error {
 		parts = append(parts, askPerson(told || len(ask.Proposed) > 0 || mineAsksFirst(l.Rules, ask) != "", len(ask.Waiting) > 0))
 	}
 	c.Printf("%s", strings.Join(append(parts, lastMessage()+groomSayAgain(c)), "\n"))
+	if cfg, err := c.Config(); told && err == nil && l.Who.Kind != api.KindPerson && l.Who.Session != "" && cfg.DataDir != "" {
+		// It looks back now, so the end of the turn does not ask for it again, and the person gets one
+		// last message instead of two. How large the record of the session is, only a hook knows.
+		loopAsked(cfg).Add(l.Who.Session, 0, c.Now())
+	}
 	return nil
 }
 

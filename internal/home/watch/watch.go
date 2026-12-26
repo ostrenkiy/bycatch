@@ -208,32 +208,38 @@ func (l *looker) in(dir, file, mark string) found {
 	return c.state
 }
 
-// read reads a file through its root, so that no name leads out of it. On Windows a file
-// opened that way does not keep others from deleting it, or the working tree around it.
+// read is readText for a mark to be looked for.
 func read(dir, file string) content {
+	state, text := readText(dir, file)
+	return content{state: state, text: fold(string(text))}
+}
+
+// readText reads a file through its root, so that no name leads out of it. On Windows a file
+// opened that way does not keep others from deleting it, or the working tree around it.
+func readText(dir, file string) (found, []byte) {
 	root, err := os.OpenRoot(dir)
 	if err != nil {
-		return content{state: missing(err)}
+		return missing(err), nil
 	}
 	defer root.Close()
 	name := filepath.FromSlash(file)
 	info, err := root.Stat(name)
 	if err != nil {
-		return content{state: missing(err)}
+		return missing(err), nil
 	}
 	if !info.Mode().IsRegular() || info.Size() > maxFileBytes {
-		return content{}
+		return unreadable, nil
 	}
 	f, err := root.Open(name)
 	if err != nil {
-		return content{state: missing(err)}
+		return missing(err), nil
 	}
 	defer f.Close()
 	data, err := io.ReadAll(io.LimitReader(f, maxFileBytes+1))
 	if err != nil || len(data) > maxFileBytes {
-		return content{}
+		return unreadable, nil
 	}
-	return content{state: present, text: fold(string(data))}
+	return present, data
 }
 
 // missing says what an error means: that there is no such file, or that nobody can tell.

@@ -8,6 +8,16 @@ its notes from here: the section has to be there before the version is tagged.
 **Your agent hears from the start what is worth a note.** The first lines of a session now say it: a bug, a risk, a follow-up, a decision or a wish of yours
 that is not part of the task. Before, many agents thought of notes only when they were asked at the end of a turn.
 
+**A rule stays in view until its branch is merged.** A wish or a rule that went into a file such as `CLAUDE.md` on one branch was unknown to sessions on every
+other branch. They are now shown it, with the branch it is on, until their own files have it or 14 days have passed.
+
+**Your agent follows a noted wish that fits its task, and tells you.** Before, it could see the wish, build the thing the other way and ask afterwards. Anything
+beyond the task still needs your yes.
+
+**One last message, not two.** Your agent looks back and sorts its notes before it writes to you. Only where it forgot does the question at the end of the turn come.
+
+**A reminder in long sessions.** After hours of work the agent hears again, in two sentences, what is worth a note. You don't see it. `ask_told = false` turns it off.
+
 ## v0.7.0 (2026-12-26)
 
 **A full inbox stays readable, one yes lets in all your projects, and Bycatch is a plugin for Codex too.**

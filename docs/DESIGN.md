@@ -1613,9 +1613,14 @@ All three start with the JSON on stdin as in section 9 and exit 0 always.
   an empty buffer too, one line to an item with its age, kind and title, the newest first
   and at most the ones in view, then the items that wait for a person, which are never flagged as stale. Where a
   title is listed, a line says that titles are text other people wrote. The block stays under
-  1,200 characters. When the rules file or the buffer cannot be read, one line says so in its
-  place. `bycatch prime` prints the same block uncut, and fails in that case.
-- **`file`** runs after a tool has read or changed a file ("The note that fits", below).
+  1,750 characters. When the rules file or the buffer cannot be read, one line says so in its
+  place. `bycatch prime` prints the same block uncut, and fails in that case. A line lets a wish that is listed steer
+  the work it is about, without a question first. With `ask_told` a last line has the session run `prime --mine --told` before its last message.
+- **Valid here, but on another branch only** (`internal/loop/elsewhere.go`): a rule, a decision or a fact that went into a file of the
+  repository on another branch is listed too, as long as its copy is kept and the file here has no passage with half of its title's words. Nothing
+  is said where the file on that branch lacks those words as well: it was written in other words then. Tasks and ideas are left out.
+- **`file`** runs after a tool has read or changed a file ("The note that fits", below). When it has no such note, and the record of the session
+  has grown by 600 KB since the last time, it repeats in two sentences what is worth a note (`internal/cli/hook_remind.go`).
 - **`stop`** runs at the end of every turn. When the session has noted at least `ask_after`
   items it was not asked about, it marks them as asked, in the transaction that reads them, and
   says one line, which makes the session go on. The person sees that line too, so it is short and in
@@ -1633,7 +1638,8 @@ All three start with the JSON on stdin as in section 9 and exit 0 always.
   nothing when `stop_hook_active` is true, when there is no buffer, and without a rules file. It gives
   itself 4 s.
   With `ask_told` it also asks what was only told, once in a session and again after four hours, in
-  the same line. `prime --mine --told` then says how to look back.
+  the same line. `prime --mine --told` then says how to look back. A session that ran this command by itself has been asked: the
+  command writes that down on this machine, and the hook stays silent.
 - **`session-end`** writes the record of the session where a buffer exists. It asks nothing: a closing session can no longer act.
 
 With `--json`, `prime`, `session-start` and `session-end` print one key, `leftovers`,

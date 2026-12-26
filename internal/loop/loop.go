@@ -93,6 +93,10 @@ type State struct {
 	Stale           int   `json:"stale"`             // how many of Unsorted are past the age limit
 	AgeLimitSeconds int64 `json:"age_limit_seconds"` // the limit
 
+	// Elsewhere are rules and the like that went into a file and are not on the caller's branch
+	// yet (elsewhere.go).
+	Elsewhere []Elsewhere `json:"elsewhere,omitempty"`
+
 	// Undecided are the kinds without a home that Unsorted has items of (homes.go).
 	Undecided []Undecided `json:"undecided,omitempty"`
 
@@ -109,12 +113,13 @@ func (s State) AgeLimit() time.Duration { return time.Duration(s.AgeLimitSeconds
 
 // State reads the buffer, once it was seen to that what got lost is in it again.
 func (l *Loop) State(ctx context.Context) (State, error) {
-	l.settle(ctx, 0)
+	copies := l.settle(ctx, 0)
 	items, err := l.Buffer.List(ctx)
 	if err != nil {
 		return State{}, err
 	}
 	st := l.state(items)
+	st.Elsewhere = l.elsewhere(copies, items)
 	if b, ok := l.Buffer.(interface{ Unsent() int }); ok {
 		st.Unsent = b.Unsent()
 	}

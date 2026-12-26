@@ -299,6 +299,7 @@ func shellHint(system, harness string) string {
 type hookLeft struct {
 	on    bool        // the repository is on the loop
 	state *loop.State // session-start: what the buffer holds
+	told  bool        // session-start: the session is to look back before its last message
 	offer bool        // session-start: the session offers the person to go through what waits
 	end   *buffer.End // session-end: the record that was written, if any
 	held  int         // how many notes wait until somebody lets the repository in
@@ -351,7 +352,7 @@ func hookLeftovers(ctx context.Context, c *Context, cfg *project.Config, event, 
 		}
 		// One offer at a time: the next session makes the other.
 		left.offer = !(state.Groom != nil && state.Groom.Asleep > 0) && offerFits(in.Source) && offerDue(c, cfg, state)
-		left.state = &state
+		left.state, left.told = &state, l.Rules.AskTold
 		return left
 	}
 	end, err := l.SessionEnd(ctx, in.Reason)
@@ -373,10 +374,14 @@ func (l hookLeft) text() string {
 	case l.err != nil:
 		return leftUnavailable(l.err, l.held)
 	case l.state != nil:
-		if l.offer {
-			return leftHookText(*l.state) + waitsLine(*l.state)
+		text := leftHookText(*l.state)
+		if l.told {
+			text += leftLook + "\n"
 		}
-		return leftHookText(*l.state)
+		if l.offer {
+			text += waitsLine(*l.state)
+		}
+		return text
 	}
 	return ""
 }

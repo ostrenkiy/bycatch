@@ -107,6 +107,11 @@ func loopAsked(cfg *project.Config) loop.Asked {
 	return loop.Asked{File: filepath.Join(project.StoreDir(cfg.DataDir, cfg.Project), "asked.log")}
 }
 
+// loopReminded remembers how large the record of a session was when it was reminded last (hook_remind.go).
+func loopReminded(cfg *project.Config) loop.Asked {
+	return loop.Asked{File: filepath.Join(project.StoreDir(cfg.DataDir, cfg.Project), "reminded.log")}
+}
+
 // closeBuffers releases every buffer the command opened.
 func (c *Context) closeBuffers() {
 	fmt.Fprint(c.Stderr, c.loopCopied())
