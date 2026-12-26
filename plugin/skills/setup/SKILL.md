@@ -1,21 +1,28 @@
 ---
 name: setup
-description: Sets Bycatch up on this computer, so that what sessions leave behind is kept and sorted in every repository. Use when a person runs /bycatch:setup, or asks to set up, switch on or start using Bycatch where its plugin is installed.
+description: Sets Bycatch up on this computer, so that what sessions leave behind is kept and sorted in the projects they choose. Use when a person runs /bycatch:setup, or asks to set up, switch on or start using Bycatch where its plugin is installed.
 allowed-tools: Bash(bycatch setup), Bash(bycatch setup --tasks *), Bash(bycatch setup --decisions *), Bash(bycatch homes *)
 ---
 
 # Set Bycatch up on this computer
 
-1. Ask the person **one** question: where should tasks and ideas go once they are sorted? Offer what
-   you see in use here: an issue tracker or a wiki that you reach with a connector, the issues of
-   the site that hosts the repositories, files in each project. Offer "ask me in each project" too. Say with it
-   that the setup writes into their own settings and into no repository.
+If it works in other projects already and the person wants it in this one too, only step 3 is left.
+
+1. Ask the person two things in one message:
+   - Where should tasks and ideas go once they are sorted? Offer what you see in use here: an issue
+     tracker or a wiki that you reach with a connector, the issues of the site that hosts the
+     repositories, files in each project. Offer "ask me in each project" too.
+   - Where should Bycatch work: only in projects they pick, such as this one, and silent in all others? Or
+     in all their projects, later ones too? Say that nothing is written into a repository either way.
 2. Run `bycatch setup --tasks HOME` with the answer, such as "Linear, team Web". If they also
    said where decisions go, run `bycatch setup --decisions HOME` too. For "ask me in each project"
    it is `bycatch setup` alone. Record nothing that the person did not say.
-3. If they named a home, try it at once in a repository: `bycatch homes --test` says how.
-4. Tell them in three lines at most: it works in every Git repository from the next session on, tasks
-   and ideas wait for their yes before they leave the computer, and `bycatch setup --remove` takes
+3. Switch it on where they said, and nowhere else: `bycatch setup --here` in this project. For others
+   `bycatch setup --projects` lists them, and `bycatch setup --let-in PATH` takes those they named. If they
+   want it in all: `bycatch setup --everywhere on`.
+4. If they named a home, try it at once in a repository: `bycatch homes --test` says how.
+5. Tell them in three lines at most: in which projects it works from the next session on, and that "Use
+   Bycatch here" switches it on in another; tasks and ideas wait for their yes before they leave the computer, and `bycatch setup --remove` takes
    everything out. If a home was tried, say whether it works and which site it reached.
 
 A repository that has a file `.bycatch.rules.toml` keeps its own homes. If the person wants homes for one

@@ -37,7 +37,7 @@ func setupHereConfig(c *Context) (*project.Config, error) {
 				Hint("run it in a repository, or make one here with `git init`")
 		}
 		return nil, api.Errorf(api.CodeNotFound, "this computer is not set up yet, and this repository has no %s", brand.ProjectFile()).
-			Hint("%s sets up the whole computer", brand.Cmd("setup")).
+			Hint("%s sets it up, and then you choose the projects", brand.Cmd("setup")).
 			Hint("%s sets up this repository alone, with files that you commit", brand.Cmd("init"))
 	}
 	if err != nil {
@@ -177,7 +177,11 @@ func setupHereText(c *Context, cfg *project.Config, personal bool, res setupHere
 	if len(res.Others) > 0 {
 		b.WriteString(", together with " + initOwners(res.Others))
 	}
-	b.WriteString(".\n")
+	b.WriteString(".")
+	if cfg.Derived {
+		b.WriteString(" No file was written into it.")
+	}
+	b.WriteString("\n")
 	if res.Released > 0 {
 		b.WriteString(plural(res.Released, "note that waited is", "notes that waited are") + " in it now.\n")
 	}

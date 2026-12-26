@@ -39,6 +39,6 @@ func hookPluginAlone(c *Context) string {
 	}
 	_ = os.Chtimes(said, c.Now(), c.Now())
 	return "The " + brand.Title + " plugin and its program are here, but neither this computer nor this folder is set up, so nothing is kept so far.\n" +
-		"Do first what the person asked for. Then offer once, in one line, to set " + brand.Title + " up: it takes one question. " +
+		"Do first what the person asked for. Then offer once, in one line, to set " + brand.Title + " up: it takes two questions, where tasks go and in which projects it works. " +
 		"If they say yes, the skill " + brand.Name + ":setup says how. If they say no, leave it.\n"
 }

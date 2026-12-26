@@ -36,6 +36,10 @@ type Computer struct {
 	AskFirst []string       // the kinds a person says yes to first; nil leaves them as they are
 	NoAllow  bool           // as in Options
 
+	// Chosen says that only repositories the person chose have an inbox, so what each session reads
+	// must not speak for every one.
+	Chosen bool
+
 	// Below lets the hooks use the repositories directly in the directory a session starts in,
 	// for a machine in a cloud, where a session starts above them.
 	Below bool
@@ -116,7 +120,7 @@ func InstallComputer(c Computer) (ComputerResult, error) {
 			if !c.NoAllow {
 				r.planOwned(at(c.Codex, "rules", brand.Name+".rules"), computerCodexRules(), "")
 			}
-			r.planAgents(computerAgentsBlock(r.rules))
+			r.planAgents(computerAgentsBlock(r.rules, c.Chosen))
 		}
 		if c.Profile != "" && r.owns(c.Profile) {
 			r.planProfile(at(c.Profile), c.PathDir)
@@ -411,8 +415,10 @@ func computerData(r *rules.Rules) textData {
 
 func computerSkill(r *rules.Rules) string { return render("skill.md.tmpl", computerData(r)) }
 
-func computerAgentsBlock(r *rules.Rules) string {
-	return strings.TrimRight(render("agents.md.tmpl", computerData(r)), "\n")
+func computerAgentsBlock(r *rules.Rules, chosen bool) string {
+	d := computerData(r)
+	d.Chosen = chosen
+	return strings.TrimRight(render("agents.md.tmpl", d), "\n")
 }
 
 func computerCodexRules() string {

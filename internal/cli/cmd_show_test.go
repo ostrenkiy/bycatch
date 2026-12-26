@@ -43,7 +43,7 @@ func TestShowLeftover(t *testing.T) {
 func TestShowLeftoverWithoutAFileInTheRepository(t *testing.T) {
 	x, _ := newSetupCLI(t)
 	x.Interactive, x.Host.Terminal = false, false
-	sortOK(t, x, "setup", "--tasks", "Linear, team Web")
+	sortOK(t, x, "setup", "--everywhere", "on", "--tasks", "Linear, team Web")
 	readFixInitRepo(t, x)
 	sortOK(t, x, "add", "Refunds can pay twice", "--why", "refund() never looks", "--kind", "task")
 	if got := sortOK(t, x, "show", "B-1"); got != sortOK(t, x, "sort", "B-1") {

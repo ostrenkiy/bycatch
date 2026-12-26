@@ -51,7 +51,7 @@ func (c *Context) LoopAt(cfg *project.Config) (*loop.Loop, error) {
 		return nil, err
 	}
 	buf, err := c.loopBuffer(cfg)
-	if refused(err) && c.Cmd.Name == "add" {
+	if refused(err) && c.Cmd.Name == "add" && !cfg.Off() {
 		if dir, dirErr := heldDir(cfg); dirErr == nil && dir != "" {
 			buf, err = inbox.Held(dir, err), nil
 		}

@@ -66,6 +66,9 @@ const (
 	checkOpen    = "open"
 )
 
+// checkOff is the code of a project where the person does not use us. That is no problem.
+const checkOff = "off"
+
 // checked is what was found about one part.
 type checked struct {
 	What  string `json:"what"`
@@ -175,6 +178,8 @@ func checkSummary(checks []checked) string {
 	switch {
 	case len(problems) > 0:
 		return fmt.Sprintf("%s has %s here: %s.", brand.Title, plural(len(problems), "problem", "problems"), checkAnd(problems))
+	case slices.ContainsFunc(checks, func(r checked) bool { return r.Code == checkOff }):
+		return brand.Title + " is not switched on in this project."
 	case len(unseen) > 0:
 		return fmt.Sprintf("%s works here, as far as can be seen. Not seen: %s.", brand.Title, checkAnd(unseen))
 	}
@@ -535,6 +540,11 @@ func checkProject(c *Context, cfg *project.Config, err error) []checked {
 			Next: "run `" + brand.Cmd("check") + "` in a project"}}
 	case err != nil:
 		return []checked{checkFailed(what, part, err)}
+	}
+	if cfg.Off() {
+		return []checked{{What: what, Part: part, State: checkOpen, Code: checkOff,
+			Says: "you have not chosen this project, so nothing is noted or shown here",
+			Next: "if you want it here, run `" + project.LetInCommand() + "`"}}
 	}
 	r, err := rulesFor(cfg)
 	switch {

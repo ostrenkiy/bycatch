@@ -21,7 +21,8 @@ import (
 //   - the rules file: with it, the computer is set up;
 //   - computerIDFile: a random text that tells this computer from others;
 //   - repositoriesFile: which inbox a repository without files of ours has;
-//   - takenOutFile: which of those a person took off their inbox.
+//   - takenOutFile: which of those a person took off their inbox;
+//   - onlyChosenFile: where it is, only repositories that a person chose have an inbox.
 //
 // Neither the rules nor the names are believed when the data directory lies inside a repository: a repository can
 // set variables for a session through the settings it commits, and could so bring a data
@@ -30,6 +31,10 @@ const (
 	computerIDFile   = ".computer-id"
 	repositoriesFile = ".repositories"
 	takenOutFile     = ".taken-out"
+	onlyChosenFile   = ".only-chosen"
+
+	// AskedOthers is there once the person was asked whether they want it in their other projects too.
+	AskedOthers = ".asked-other-projects"
 )
 
 // ComputerRules returns where the rules file of a computer is, whether or not it is there.
@@ -42,6 +47,58 @@ func rulesIn(dir string) string {
 // ComputerIsSetUp reports whether repositories without files of ours have an inbox here.
 func ComputerIsSetUp(dataDir string) bool {
 	return dataDir != "" && exists(ComputerRules(dataDir)) && OwnDataDir(dataDir)
+}
+
+// OnlyChosen reports whether a repository without files of ours has an inbox here only where a person
+// chose it. Computers set up by v0.7.0 or older do not have the file: there every repository has one,
+// and an update takes it from none (docs/decisions/2026-12-26-a-person-chooses-the-projects.md).
+func OnlyChosen(dataDir string) bool {
+	return dataDir != "" && exists(filepath.Join(dataDir, onlyChosenFile)) && OwnDataDir(dataDir)
+}
+
+// SetOnlyChosen keeps which of the two holds. Repositories that have an inbox keep it either way.
+func SetOnlyChosen(dataDir string, on bool) error {
+	path := filepath.Join(dataDir, onlyChosenFile)
+	if on {
+		return writeOnce(path, "")
+	}
+	if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	return nil
+}
+
+// Off reports whether Bycatch has nothing to do or to say in a repository: a person took it out, or
+// chooses the repositories and has not chosen this one. One that is on record counts as chosen: it
+// was in use before only chosen ones were, and its notes must not fall silent.
+func (cfg *Config) Off() bool {
+	if cfg.DataDir == "" {
+		return false
+	}
+	root, err := cfg.Repository()
+	if err != nil || root == "" {
+		return false
+	}
+	return WasTakenOut(cfg.DataDir, root) || cfg.notChosen(root)
+}
+
+func (cfg *Config) notChosen(root string) bool {
+	if !cfg.Derived || !OnlyChosen(cfg.DataDir) || trusted(cfg.DataDir, cfg.Root, cfg.Project) {
+		return false
+	}
+	in, err := IsAttached(cfg.DataDir, cfg.Project, root)
+	return err == nil && !in
+}
+
+// leaveIt is for an agent that got here without being asked to.
+const leaveIt = "an agent leaves it at that: it notes nothing here and does not bring it up"
+
+// refuseNotChosen is what a command says there. Hooks say nothing. An agent can come here by its skill,
+// which is the same for the whole computer.
+func refuseNotChosen(dir string) error {
+	return api.Errorf(api.CodeRefused, "%s is not switched on in this repository, because nobody has chosen it", brand.Title).
+		Hint("%s", leaveIt).
+		Hint("if the person asks for it: `%s` in %s", LetInCommand(), showPath(dir))
 }
 
 // MarkComputer gives the computer the text that tells it from others, unless it has one.
@@ -71,6 +128,8 @@ func UnsetComputer(dataDir string) error {
 	if err := os.Remove(TrustedPath(dataDir)); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return err
 	}
+	os.Remove(filepath.Join(dataDir, onlyChosenFile))
+	os.Remove(filepath.Join(dataDir, AskedOthers))
 	os.Remove(filepath.Join(dataDir, ".new-version")) // what the word about a new version remembers
 	// The names of projects are made with the id, so it stays as long as there are notes.
 	if entries, err := os.ReadDir(dataDir); err == nil && len(entries) == 1 && entries[0].Name() == computerIDFile {
@@ -219,6 +278,7 @@ func refuseTakenOut(dataDir, root string) error {
 		return err
 	}
 	return api.Errorf(api.CodeRefused, "this repository was taken off its inbox on this computer").
+		Hint("%s", leaveIt).
 		Hint("a person lets it in again: `%s` in %s", LetInCommand(), showPath(Place(root)))
 }
 

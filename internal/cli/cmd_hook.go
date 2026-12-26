@@ -226,6 +226,10 @@ func runHook(c *Context) error {
 		}
 	}
 
+	if err == nil && !c.JSON && cfg.Off() {
+		return nil // nobody chose this repository, or a person said no to it: not a word
+	}
+
 	// Once for each event, however many of our hooks a session has. With --json somebody asks for
 	// one document, and gets it.
 	if err == nil && !c.JSON && (hookFormerActs(c, cfg, harness) || !hookFirst(cfg, event, harness, in)) {
@@ -275,7 +279,11 @@ func runHook(c *Context) error {
 	text += oldStart(ctx, cfg)
 	// One offer at a time: the next session makes this one.
 	if left.on && left.err == nil && !left.offer && left.state != nil && left.state.Groom == nil && offerFits(in.Source) {
-		text += newerLine(ctx, c, cfg)
+		if line := newerLine(ctx, c, cfg); line != "" {
+			text += line
+		} else {
+			text += othersLine(c, cfg)
+		}
 	}
 	if below != nil && text != "" {
 		text = belowWhere(below) + text

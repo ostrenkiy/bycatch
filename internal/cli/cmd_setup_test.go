@@ -110,7 +110,7 @@ func TestSetupAsksOneQuestion(t *testing.T) {
 			if r.Code != 0 {
 				t.Fatalf("exit %d\n%s", r.Code, r.Stderr)
 			}
-			if n := strings.Count(r.Stderr, "One question: "); n != 1 {
+			if n := strings.Count(r.Stderr, "First: "); n != 1 {
 				t.Errorf("%d questions:\n%s", n, r.Stderr)
 			}
 			if !strings.Contains(r.Stdout, tt.want) || tt.not != "" && strings.Contains(r.Stdout, tt.not) {
@@ -137,10 +137,11 @@ func TestSetupByAnAgent(t *testing.T) {
 	x, _ := newSetupCLI(t)
 	x.Interactive, x.Host.Terminal = false, false
 	r := x.run("setup")
-	if r.Code != 0 || r.Stderr != "" || !strings.Contains(r.Stdout, "Ask the person where tasks and ideas go") {
+	if r.Code != 0 || r.Stderr != "" || !strings.Contains(r.Stdout, "Ask the person where tasks and ideas go") ||
+		!strings.Contains(r.Stdout, "Ask the person in which projects") {
 		t.Errorf("exit %d\n%s%s", r.Code, r.Stdout, r.Stderr)
 	}
-	if r := x.run("setup", "--tasks", "Linear, team Web"); r.Code != 0 || strings.Contains(r.Stdout, "Ask the person") || !strings.Contains(r.Stdout, "after a person's yes") {
+	if r := x.run("setup", "--tasks", "Linear, team Web"); r.Code != 0 || strings.Contains(r.Stdout, "Ask the person where") || !strings.Contains(r.Stdout, "after a person's yes") {
 		t.Errorf("with an answer: exit %d\n%s%s", r.Code, r.Stdout, r.Stderr)
 	}
 	r = x.run("setup", "--remove", "--keep-program")

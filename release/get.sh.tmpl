@@ -4,7 +4,7 @@
 #   curl -fsSL {{.At}}/install.sh | sh
 #
 # It downloads one archive, checks it against the checksum below, copies the program to
-# ~/.local/bin and runs `{{.Name}} setup`, which says what it will change and asks one question.
+# ~/.local/bin and runs `{{.Name}} setup`, which says what it will change and asks two questions.
 # Options after "sh -s --" go to `{{.Name}} setup`. To take everything out: {{.Name}} setup --remove
 # Written by `go run ./release` in the repository of {{.Title}}. Do not edit it here.
 set -eu
