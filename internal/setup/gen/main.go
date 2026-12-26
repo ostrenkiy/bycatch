@@ -18,11 +18,21 @@ import (
 
 func main() {
 	root := flag.String("root", "", "repository root (default: the nearest directory at or above this one that holds go.mod)")
+	connector := flag.String("connector", "", "cloud: the address of the connector, such as https://api.example/mcp")
+	out := flag.String("out", "", "cloud: an empty directory for the plugin")
+	version := flag.String("version", "0.0.0", "cloud: the version of the plugin")
 	flag.Usage = func() {
-		fmt.Fprintln(os.Stderr, "usage: gen [-root DIR] plugin")
+		fmt.Fprintln(os.Stderr, "usage: gen [-root DIR] plugin\n       gen -connector ADDRESS -out DIR [-version V] cloud")
 		flag.PrintDefaults()
 	}
 	flag.Parse()
+	if flag.NArg() == 1 && flag.Arg(0) == "cloud" && *connector != "" && *out != "" {
+		if err := writeCloud(*out, setup.CloudPlugin(*version, *connector)); err != nil {
+			fmt.Fprintln(os.Stderr, "gen:", err)
+			os.Exit(1)
+		}
+		return
+	}
 	if flag.NArg() != 1 || flag.Arg(0) != "plugin" {
 		flag.Usage()
 		os.Exit(2)
@@ -39,6 +49,24 @@ func main() {
 		fmt.Fprintln(os.Stderr, "gen:", err)
 		os.Exit(1)
 	}
+}
+
+// writeCloud writes the plugin for cloud sessions. It is no part of the repository, because it names the
+// service that it leads to.
+func writeCloud(dir string, files []setup.File) error {
+	if old, err := os.ReadDir(dir); err == nil && len(old) > 0 {
+		return fmt.Errorf("%s is not empty", dir)
+	}
+	for _, f := range files {
+		path := filepath.Join(dir, filepath.FromSlash(f.Path))
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			return err
+		}
+		if err := os.WriteFile(path, []byte(f.Content), 0o644); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // moduleRoot finds the repository from wherever the tool was started.

@@ -59,7 +59,8 @@ When people are invited to the service, `signInAt` in `internal/cli/setup_accoun
 
 ## Connecting the Claude app or ChatGPT
 
-An app gets three things: show what is in the net, note something, and pass on an answer. Add a connector of your own
+A chat gets three things: show what is in the net, note something, and pass on an answer. Three more tools are for a session that works in
+a repository ([Claude in the cloud](#claude-in-the-cloud)). Add a connector of your own
 there, with this address and no client id or secret:
 
 ```text
@@ -75,6 +76,22 @@ plan, because they need an address that they can reach.
 A yes or a no is saved here. An agent files the note when it next works on that project on a computer. The note says
 that the answer came with "the key of the app Claude". Other apps, and programs on a computer that want to sign in this way, are turned
 away ([why](decisions/2026-12-25-an-app-gets-three-things-and-a-yes-to-what-was-shown.md)).
+
+## Claude in the cloud
+
+A cloud session of Claude Code, and a thread of a Claude project, can work with the notes of its repository without a setup script, a key or the program.
+It takes one plugin on the Claude account. It is not listed anywhere yet. Whoever runs a service makes it for their own address:
+
+```sh
+go run ./internal/setup/gen -connector https://api.example/mcp -out DIR -version 0.1.0 cloud
+```
+
+Zip what is in DIR, add it at [claude.ai/customize/plugins](https://claude.ai/customize/plugins/yours) with "Upload plugin", open it there and connect it under Connectors.
+From then on a new session looks whether the repository has an inbox in the account. If not, it says nothing. "Use Bycatch here" gives it one.
+
+What such a session may do is in [this decision](decisions/2026-12-26-a-cloud-session-proposes-and-the-person-decides.md). On a machine that has the program and its key,
+the hooks of the plugin are silent. **Tried so far:** that a plugin from claude.ai reaches a thread of a project with its hook at the start, its skill and its connector
+(26 December 2026). The real plugin was not tried there yet.
 
 ## Moving notes
 

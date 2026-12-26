@@ -31,6 +31,11 @@ is done already. A comment or an old date is no proof. `bycatch health` names wh
 
 **A reminder in long sessions.** After hours of work the agent hears again, in two sentences, what is worth a note. You don't see it. `ask_told = false` turns it off.
 
+**Claude in the cloud without a script and a key (for a service with accounts).** The connector has three more tools, and a small plugin on the Claude account makes cloud sessions
+use them: they see the notes of their repository, note, and ask for your yes. It says nothing in repositories without an inbox. The service is by invitation, so the plugin is not listed yet.
+
+**An app finds a project by its short name again.** "shop" is enough for a project whose inbox has letters and digits behind the name.
+
 ## v0.7.0 (2026-12-26)
 
 **A full inbox stays readable, one yes lets in all your projects, and Bycatch is a plugin for Codex too.**

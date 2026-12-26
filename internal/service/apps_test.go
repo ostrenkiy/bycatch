@@ -221,3 +221,51 @@ func TestACopiedRefreshTokenDisconnectsTheApp(t *testing.T) {
 		t.Errorf("the app comes back: %d %v", status, out)
 	}
 }
+
+// The tools for a session in a repository keep to the space of the account and within its limits.
+func TestASessionKeepsToItsAccount(t *testing.T) {
+	limits := DefaultLimits
+	limits.Projects = 2
+	r := start(t, t.TempDir(), limits)
+	ann, annKey, _ := r.person("ann")
+	ben, _, _ := r.person("ben")
+	_, annApp := r.app(ann)
+	_, benApp := r.app(ben)
+	in := func(repository string) map[string]any {
+		return map[string]any{"title": "a secret of ann", "why": "y", "repository": repository}
+	}
+	here := map[string]any{"repository": "https://github.com/ann/shop"}
+	if _, s := r.use(annApp, "use_here", here); !strings.Contains(s, "is used in this repository") {
+		t.Fatal(s)
+	}
+	_, s := r.use(annApp, "note_idea", in("https://github.com/ann/shop"))
+	var note string
+	for _, w := range strings.Fields(s) {
+		if strings.Contains(w, "/B-") {
+			note = strings.TrimSuffix(w, ".")
+		}
+	}
+	if note == "" {
+		t.Fatal(s)
+	}
+	// The same repository is another inbox for somebody else.
+	if _, s := r.use(benApp, "show_net", here); !strings.Contains(s, "not used in this repository") {
+		t.Error(s)
+	}
+	for tool, args := range map[string]map[string]any{
+		"prepare_note": {"note": note, "kind": "idea", "owner": "ben"},
+		"settle_note":  {"note": note, "how": "solved", "where": "commit 1a2b3c4"},
+		"answer_note":  {"note": note, "answer": "no"},
+	} {
+		if _, s := r.use(benApp, tool, args); !strings.Contains(s, "no such note") {
+			t.Errorf("%s: %s", tool, s)
+		}
+	}
+	if items, err := r.inbox(annKey, strings.Split(note, "/")[0]).List(t.Context()); err != nil || len(items) != 1 || items[0].By != "the app Claude" || items[0].Waits {
+		t.Errorf("%+v, %v", items, err)
+	}
+	r.use(annApp, "use_here", map[string]any{"repository": "github.com/ann/blog"})
+	if _, s := r.use(annApp, "use_here", map[string]any{"repository": "github.com/ann/third"}); !strings.Contains(s, "the most it can have") {
+		t.Errorf("over the limit: %s", s)
+	}
+}

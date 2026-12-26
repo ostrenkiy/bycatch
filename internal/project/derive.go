@@ -69,7 +69,7 @@ func findDerived(dataDir, dir string, loc *Location, found error) (*derived, err
 		return d, nil
 	}
 	if address := repoAddress(dir); address != "" {
-		d.name = slug(path.Base(address)) + "-" + digest(address)
+		d.name = nameByAddress(address)
 		if !trusted(dataDir, dir, d.name) {
 			d.copyOf, err = otherOn(dataDir, d.name, root)
 		}
@@ -77,6 +77,22 @@ func findDerived(dataDir, dir string, loc *Location, found error) (*derived, err
 	}
 	d.name, err = nameByPath(dataDir, root, d.top)
 	return d, err
+}
+
+func nameByAddress(address string) string { return slug(path.Base(address)) + "-" + digest(address) }
+
+// NameByRemote is the name that the inbox of a repository has by the address of its remote, or "" where
+// the address says nothing. It is for a caller without the repository, such as the service.
+func NameByRemote(remote string) string {
+	remote = strings.TrimSpace(remote)
+	if !strings.Contains(remote, ":") {
+		remote = "https://" + remote // github.com/acme/web
+	}
+	address := CleanAddress(remote)
+	if address == "" {
+		return ""
+	}
+	return nameByAddress(address)
 }
 
 // nameOnRecord is the name of the inbox that a repository is known to have.

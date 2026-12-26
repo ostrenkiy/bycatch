@@ -42,7 +42,7 @@ var appMakers = map[string]string{
 const appPath = "/oauth/"
 
 const (
-	// Scope is the one right an app can have: the three things of the connector.
+	// Scope is the one right an app can have: the tools of the connector.
 	Scope = "notes"
 
 	// ConnectorPath is where the connector is, at the address for programs.
