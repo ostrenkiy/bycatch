@@ -307,7 +307,7 @@ also accepted before it. Every command takes `--json` and `--help`. `bycatch`, `
 | `groom` | `[--list [--only KINDS]] [--ask FILE [--show N]] [--count FILE [--yes N,N]] [--applied] [--later] [--last] [--every PERIOD] [--scheduled] [--prepared FILE]` |
 | `homes` | `[--with TOOL]… \| --test [KIND]… \| --seen ADDRESS --read TITLE --site NAME [--left WORDS]` |
 | `night` | `[B… [--owner NAME] [--done-when TEXT] [--not]] [--on [--items N] [--minutes N]] [--off] [--next] [--draft PLACE B [--says TEXT]] [--failed WHY B]` |
-| `lookback` | `[PROJECT [--part N] [--until TIME]] [--days N] [--all]` |
+| `lookback` | `[PROJECT [--until TIME]] [--days N] [--all]`, `--part N` |
 | `health` | `[DIR] [--from FILE] [--store NAME] [--as-of DATE] [--limit N] [--explain]` |
 | `digest` | `[--since DURATION] [--picture FILE [--caption TEXT]]` |
 | `export` | (no arguments; writes out what is in the old task tracker) |
@@ -1736,24 +1736,28 @@ text beside the result of the tool, where the agent reads it and the person does
 
 A new inbox is empty, and what was lost before stands in the records that the harnesses keep of their
 sessions. `lookback` prepares them for the person's own agent (issue 128). It needs no project of
-Bycatch, opens no inbox and writes nothing.
+Bycatch and opens no inbox. It writes down only which project is open.
 
 - **Three steps.** Without an argument it lists the projects with their size, so that the person can
-  choose. With a project it prints the guide for the agent. With `--part N` it prints text to read.
+  choose. With a project it prints the guide for the agent, and opens that project to this session for four
+  hours. With `--part N` it prints text to read, of the open project.
 - **`internal/record`** knows where the records are and what in them the two sides said. Subagents,
   output of tools, summaries and what a harness writes in the person's name are left out.
 - **`internal/lookback`** sorts by repository, takes out repeats, hides secrets (`internal/secret`),
   shortens long code and pasted text with a line that says so, and cuts the rest into parts of at
   most 24,000 characters and 34,000 bytes, so that no harness cuts a part once more.
-- **The same parts each time.** Nothing is stored between two calls. The commands that it prints carry
-  `--until`, and the newest conversation comes first, so what is said meanwhile moves nothing.
+- **One yes.** `setup` lets the list (`lookback`, `--all`) and the parts (`--part N`) run without a question, and not what opens a
+  project. So the harness asks the person there, once. `--part` takes no project, so it can't be pointed at another one.
+  `<data dir>/.look-back/` holds one small file for each session: the project, the days, the time. In a data directory inside a repository it does not count.
+- **The same parts each time.** The time of opening is kept with it, and nothing newer is shown. A helper
+  with a session of its own opens the same parts with `--until`.
 - **The estimate** counts four letters of English for a token, two of another alphabet, and one
   character of Chinese, Japanese or Korean.
 - **What the person keeps** is noted with `add --noticed DAY --session ID`, so that the item says how old it
   is and where it was said.
 - **Not in the list of commands** that `--help` prints, which is full: `Unlisted` in the registry.
-  And not allowed without a question by `init`, because the conversations of every project on the
-  computer are behind it.
+  `init` allows none of it in the files of a repository: the names of a person's projects are nothing for
+  a repository to allow.
 
 ### Tests
 

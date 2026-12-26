@@ -20,7 +20,9 @@ func lookbackGuide(r lookbackRun, p *lookback.Project) string {
 	share := ""
 	if p.Tokens > lookbackHelpers {
 		share = `   This is more than one session holds. If you can start helpers, give each a few parts with steps
-   1 and 2, and let it return only its list. If not, keep your list in your answers as you read.
+   1 and 2, and let it return only its list. One that is told that no project is open runs this first:
+   {open}
+   If you can't start any, keep your list in your answers as you read.
 `
 	}
 	return strings.NewReplacer(
@@ -30,7 +32,8 @@ func lookbackGuide(r lookbackRun, p *lookback.Project) string {
 		"{size}", fmt.Sprintf("%s from %s to %s, %s tokens in %s", plural(p.Sessions, "conversation", "conversations"),
 			r.day(p.From), r.day(p.To), lookbackTokens(p.Tokens), plural(len(p.Parts), "part", "parts")),
 		"{left}", lookbackLeftOut(p),
-		"{first}", r.partCmd(p, "1"),
+		"{first}", r.partCmd(1),
+		"{open}", r.openCmd(p),
 		"{list}", r.cmd("lookback"),
 		"{cmd}", brand.Name,
 		"{name}", brand.Title,
@@ -43,7 +46,7 @@ mentioned and never done. {name} only prepared the text. It has judged nothing.
 
 First: has the person chosen this project and seen what it takes? If not, show them what
 {list} prints, and ask.
-If your app asks the person before each command, tell them that they can allow this one.
+This command opened {project} to this session, and only it, for 4 hours. The parts need no other yes.
 
 1. Read all parts, one after the other, the newest first. Each ends with the command for the next:
    {first}
@@ -76,9 +79,9 @@ If your app asks the person before each command, tell them that they can allow t
    Name the file in the reason if you saw one.
    If {name} is not switched on in the project, ask whether they want it there, so that these are
    kept: {cmd} setup --here. Without a yes the list stays in the chat. What they drop is gone.
-   Before the message that ends it, run {cmd} prime --mine --told once and do what it says: then
-   the person gets one message, and not the same one twice.
-   Then say in one line how many are in the net now. Only if they want something to show:
+   Then run {cmd} prime --mine --told and do what it says, before you write the last message.
+   Otherwise you are asked at the end of the turn, and the person gets the same message twice.
+   In that message say in one line how many are in the net now. Only if they want something to show:
    {cmd} digest --picture ../FILE.png draws the net with them, without any text.
 
 The person can stop at any time. Then show what you have by then, checked, and say up to which day
