@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -8,6 +9,7 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"runtime"
 	"runtime/debug"
 	"strings"
 	"syscall"
@@ -395,7 +397,7 @@ func (a *App) fail(out *output, stderr io.Writer, cmd *Command, e *api.Error) in
 // report is fail with the choice of whether a usage error points at the command's help.
 func (a *App) report(out *output, stderr io.Writer, cmd *Command, e *api.Error, helpful bool) int {
 	if e.Code == api.CodeInternal && project.InCodexSandbox(a.Env) {
-		e = sandboxed(e, cmd)
+		e = sandboxed(e, cmd, cmp.Or(a.System, runtime.GOOS))
 	}
 	e = complete(e, cmd, helpful)
 	if cmd != nil && cmd.NeverFail {
@@ -422,7 +424,11 @@ func (a *App) report(out *output, stderr io.Writer, cmd *Command, e *api.Error, 
 // is, in place of hints that lead a session to look for a fault in its paths. A command
 // that is joined with another one is named, because the rules that let the everyday
 // commands out hold only for a command that stands alone.
-func sandboxed(e *api.Error, cmd *Command) *api.Error {
+//
+// On Windows Codex reads a command by a small grammar of its own, and holds one back that it can't
+// read, whatever the rules say. A value that begins with a digit, such as a day, is one of these.
+// See docs/decisions/2026-12-26-values-stand-in-quotes.md.
+func sandboxed(e *api.Error, cmd *Command, system string) *api.Error {
 	name := "COMMAND"
 	if cmd != nil {
 		name = cmd.Name
@@ -430,6 +436,9 @@ func sandboxed(e *api.Error, cmd *Command) *api.Error {
 	out := *e
 	out.Hints = []string{fmt.Sprintf("Codex ran this inside its sandbox, which keeps %s from the inbox: ask for approval to run `%s` outside the sandbox, as a command of its own and not joined with others",
 		brand.Title, brand.Cmd(name, "..."))}
+	if system == "windows" {
+		out.Hints = append([]string{"write it in the plain form that Codex lets run without asking: every value in quotes, a day and an id too, and in the values no $, no backtick, and only the plain signs ' and - for quotes and dashes"}, out.Hints...)
+	}
 	return &out
 }
 

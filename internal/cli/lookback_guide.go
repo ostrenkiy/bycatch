@@ -79,7 +79,7 @@ numbers. Opening another one closes this one, for helpers too.
    they can see them too. Ask which they keep. An answer in the chat is enough: "keep 1, 2 and 5",
    all, none.
 6. Note only what they keep, one command for each, in the folder of the project:
-   {cmd} add "TITLE" --why "REASON" --noticed YYYY-MM-DD --session ID
+   {cmd} add "TITLE" --why "REASON" --noticed "YYYY-MM-DD" --session "ID"
    The day and the session are those of the old conversation, so that the note says how old it is.
    Name the file in the reason if you saw one.
    If {name} is not switched on in the project, ask whether they want it there, so that these are
