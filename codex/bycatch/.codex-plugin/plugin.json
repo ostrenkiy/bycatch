@@ -1,6 +1,6 @@
 {
   "name": "bycatch",
-  "version": "0.0.0-a2dc61d38871",
+  "version": "0.0.0-d74a1ad71c16",
   "description": "Catches what your coding agent notices and does not finish, has it sorted, and sends each item to where your project keeps such things. Its setup fetches the program once, after you said yes.",
   "author": {
     "name": "the Bycatch authors"

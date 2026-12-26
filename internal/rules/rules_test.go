@@ -409,28 +409,6 @@ func TestTheCommentOnAChangeIsOffUntilSwitchedOn(t *testing.T) {
 	}
 }
 
-// A review uses up what the person pays for, so it is off until the file says so (issue 352).
-func TestASecondLookIsOffUntilSwitchedOn(t *testing.T) {
-	const kind = "[kinds.task]\nhome = \"agent\"\n"
-	for text, want := range map[string]string{
-		kind:     LookOff,
-		Preset(): LookOff,
-		"[review]\nsecond_look = \"off\"\n" + kind:      LookOff,
-		"[review]\nsecond_look = \"finished\"\n" + kind: LookFinished,
-		// The preset has it as a comment, for whoever takes the marks away.
-		strings.NewReplacer("# [review]", "[review]", "# second_look", "second_look").Replace(Preset()): LookFinished,
-	} {
-		if r, err := Parse(text, "rules"); err != nil || r.SecondLook != want {
-			t.Errorf("%q: %+v, %v", text[:min(len(text), 40)], r, err)
-		}
-	}
-	for _, bad := range []string{`"on"`, `""`, "true"} {
-		if _, err := Parse("[review]\nsecond_look = "+bad+"\n"+kind, "rules"); err == nil {
-			t.Errorf("second_look = %s was taken", bad)
-		}
-	}
-}
-
 // Others read the changes of a project, so a file of a person's own does not switch the comment on.
 func TestNoPersonSwitchesTheCommentOnForAProject(t *testing.T) {
 	own, root := t.TempDir(), t.TempDir()

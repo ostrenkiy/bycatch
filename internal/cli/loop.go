@@ -112,11 +112,6 @@ func loopReminded(cfg *project.Config) loop.Asked {
 	return loop.Asked{File: filepath.Join(project.StoreDir(cfg.DataDir, cfg.Project), "reminded.log")}
 }
 
-// loopLooked remembers which changes had their second look (hook_look.go).
-func loopLooked(cfg *project.Config) loop.Asked {
-	return loop.Asked{File: filepath.Join(project.StoreDir(cfg.DataDir, cfg.Project), "looked.log")}
-}
-
 // closeBuffers releases every buffer the command opened.
 func (c *Context) closeBuffers() {
 	fmt.Fprint(c.Stderr, c.loopCopied())

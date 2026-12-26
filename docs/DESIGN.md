@@ -56,7 +56,7 @@ Dependency rules (tests enforce each):
   `client` touch the network. One package of the binary starts a process,
   `home/run`, and only `cli` imports it: it opens the browser when a person signs in to a
   server, `check` asks another installed copy of Bycatch for its version, and `check`, `setup` and `prime` ask Codex
-  which hooks a person trusted ([decision](decisions/2026-12-25-codex-is-asked-whether-it-trusts-the-hooks.md)). For a second look at a change it asks `git`. No adapter gets a
+  which hooks a person trusted ([decision](decisions/2026-12-25-codex-is-asked-whether-it-trusts-the-hooks.md)). No adapter gets a
   program or the network. Outside the binary `bintest` and the corpus runner
   start processes.
 - `cli` never imports `store`: `buffer` and `account` own their files, and give `version` the format.
@@ -299,7 +299,7 @@ also accepted before it. Every command takes `--json` and `--help`. `bycatch`, `
 | `setup` | `[--home KIND=HOME]… [--tasks HOME] [--decisions HOME] [--ask-first KINDS] [--only claude\|codex] [--no-allow] [--login ADDRESS] [--everywhere on\|off] [--here [--apart]] [--projects] [--let-in PATH]… [--trust ADDRESS]… [--remove [--keep-program]]` |
 | `check` | `[--report]` |
 | `init` | `[--project NAME] [--only claude\|codex\|project] [--no-allow] [--join] [--home KIND=HOME]… [--tasks HOME] [--decisions HOME] [--ask-first KINDS] [--remove]` |
-| `prime` | `[--limit N] [--overview [--from -]] [--mine [--told]] [--change] [--look] [--caught [--since DURATION]]` |
+| `prime` | `[--limit N] [--overview [--from -]] [--mine [--told]] [--caught [--since DURATION]]` |
 | `add` | `TITLE --why TEXT [--kind K] [--done-when TEXT]… [--path P]… [--noticed DAY [--session ID]]` |
 | `sort` | `[B...] [--show \| --done \| --drop \| --send \| --under PLACE \| --same B \| --placed PATH [--detail] \| --answer TEXT \| --undo] [--dropped] [--kind K] [--owner NAME] [--to DOC] [--part-of PLACE] [--done-when TEXT] [--date DAY]` |
 | `show` | `B...`, the same as `sort B...` |
@@ -788,8 +788,6 @@ waits in the buffer, and `rule`, `procedure` and `plan` are placed by the agent.
   reason as with `details`. The skill and the block in `AGENTS.md` are worded by it. `left_behind` switches on the
   comment that tells the readers of a change what it left behind ("What a change left behind", below): `off`, `repository` or
   `all`. The preset says `off`, and a Bycatch from before the key refuses a file that has it.
-- **`[review]`** has `second_look`: `off`, or `finished` to have each finished change read once by a fresh agent ("A second look",
-  below). The preset has it as a comment, a file without it means `off`, and a Bycatch from before the key refuses a file that has it.
 - **`[instead]`** maps words that are not kinds (problem, lesson, status, report and others) to
   what they become. `--kind` with such a word is refused with that text.
 
@@ -1651,22 +1649,6 @@ the program: its hooks go through `hooks/run.sh`, on Windows `hooks/run.ps1`, wh
 where the installers put it. Where there is none, the start of a session says so once a day, and nothing else happens.
 Codex finds the plugin through `.agents/plugins/marketplace.json`; the release tool writes a copy of both under
 `for-codex/` for the repository of the downloads. `docs/codex-plugin.md` says what Codex allows.
-
-#### A second look
-
-Who has just written a change overlooks what a fresh reader sees. Claude Code (`/code-review`) and Codex (`codex review`) can review, but
-only when somebody asks, and what they find stays in the chat. With `second_look = "finished"` under `[review]` the `stop` hook asks for
-that review once, and Bycatch keeps what is left over. It does not review by itself (issue 352).
-
-- **When.** At the end of a turn that ran `git push` and whose branch now has its last commit on a remote. On the main branch the same
-  holds, and where there is no remote a `git commit` there is enough. Below 20 changed lines of code nothing is said, and texts, lock files
-  and binary files don't count. The commands are read in the record of the session, the rest is asked of git on this machine (`internal/secondlook`).
-- **Once.** A branch is known by its name and by when its first commit was written, so a rebase or a merge of the main branch changes nothing,
-  and a later branch of the same name counts as new. The main branch gets one look for each session. `looked.log` beside the inbox remembers it for 60
-  days on this machine; a cloud session starts without it.
-- **What the agent does** is said by `prime --look`: start the review, check each finding, repair what the change broke, note what was wrong
-  before (five at most, without what is noted already), and tell the person in a few lines. A person can ask for it at any time, also where the setting is off.
-- **Not asked:** when the session goes on at a stop hook's word, in a turn that puts a clean-up to the person, and in repositories below the session's directory.
 
 #### What was only told
 

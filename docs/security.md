@@ -61,8 +61,7 @@ Bycatch never updates itself: your agent offers it, and runs the update after yo
 A few commands start a program. Signing in to a server opens your browser. `bycatch check` asks the installed
 Bycatch for its version. `bycatch check`, `bycatch setup` and, once a day in Codex, `bycatch prime` ask Codex whether you trusted
 the hooks. That starts no session, and Bycatch never gives that trust itself. Codex reaches OpenAI and
-GitHub then and writes its usual files into its own folder (databases, a log, its skills), as it does whenever it starts; Bycatch passes it nothing but its own name and the folder. For a second look at a
-finished change, `bycatch prime --look` asks `git` which commits it has and how large it is, and so does the end of a turn that pushed, where the project switched that on. Git fetches nothing for it. Nothing else in Bycatch starts a process, and a test checks it.
+GitHub then and writes its usual files into its own folder (databases, a log, its skills), as it does whenever it starts; Bycatch passes it nothing but its own name and the folder. Nothing else in Bycatch starts a process, and a test checks it.
 
 The rules file is committed and may come from a repository you do not control: it is read strictly, and a path in it
 cannot leave the repository. **The server address and the token come from the environment** (`BYCATCH_SERVER`,
