@@ -124,7 +124,7 @@ func TestNoSecondLookWithoutTheSettingOrForLittle(t *testing.T) {
 func TestPrimeLookSaysWhatToDo(t *testing.T) {
 	x, _ := reviewCLI(t, true, 40)
 	said := sortOK(t, x, "prime", "--look")
-	contains(t, "prime --look", said, "40 lines of code", "repair it now", brand.Cmd("sort", "--all"), "at most 5")
+	contains(t, "prime --look", said, "40 lines of code", "repair it now", brand.Cmd("sort", "--all"), "at most 5", brand.Cmd("prime", "--mine"), "do not repeat your last message")
 	// Who ran it has been asked.
 	if q := toldStop(t, x, lookTurn(t, lookPushed)); q != "" {
 		t.Errorf("asked although the look has begun:\n%s", q)
