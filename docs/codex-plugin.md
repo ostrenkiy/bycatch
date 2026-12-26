@@ -75,6 +75,11 @@ An update and a first setup with Bycatch v0.8.0, on Linux on 2026-12-26 from the
 - **The first setup.** Without the program a session offered it. The line of the setup skill then fetched v0.8.0 from the internet, and after
   `bycatch setup --here` a leftover was asked about once and listed once in the next session. In another project the hooks said nothing.
 
-Not seen yet: the Codex app, an update in the middle of real work with a model, and both sets of hooks trusted in one real session with a
-model on macOS.
-Issue 173 stays open for them.
+In the Codex app on Windows on 2026-12-26, app 26.1218.6710.0, one chat in a folder without Bycatch, with the plugin of v0.8.0 and the program v0.7.0:
+
+- **The hooks** stand under Settings, Hooks, all four with their names, such as "Bycatch: show what is still open". A person trusted them there.
+- **The chat** did its task, then ended with "Want me to set up Bycatch? It takes one question." The end of the turn added nothing.
+- The plugin had been added in a terminal while the app was running.
+
+Not seen yet: a leftover noted and asked about in the app, an update in the middle of real work with a model, and both sets of hooks
+trusted in one real session with a model on macOS.

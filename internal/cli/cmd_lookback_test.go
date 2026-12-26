@@ -166,6 +166,8 @@ func TestLookbackGuide(t *testing.T) {
 		"to check":                "Check each one before you show it",
 		"that it may not know":    "can't tell",
 		"the most":                "at most ten",
+		"more than the most":      "say how many",
+		"several projects":        "If they chose several projects",
 		"that none is fine":       "none is an answer too",
 		"what was not read":       "say which parts you read and what you did not",
 		"that a person can stop":  "can stop at any time",
@@ -192,6 +194,13 @@ func TestLookbackGuide(t *testing.T) {
 	big := lookbackGuide(lookbackRun{c: &Context{}, days: lookbackDays, zone: time.UTC}, &lookback.Project{Name: "shop", Tokens: 240_000})
 	if !strings.Contains(big, "start helpers") || !strings.Contains(big, "about 240,000 tokens") {
 		t.Errorf("a large one is not:\n%s", big)
+	}
+	if strings.ContainsAny(big, "{}") || !strings.Contains(big, brand.Cmd("lookback", "shop", "--until")) {
+		t.Errorf("a helper is not told how to open the project:\n%s", big)
+	}
+	// What an old part asks for can be taken back in a newer one, which another helper reads.
+	if !strings.Contains(big, "taken\n   back") {
+		t.Errorf("a helper does not say what was settled:\n%s", big)
 	}
 }
 

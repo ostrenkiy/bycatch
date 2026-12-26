@@ -8,8 +8,8 @@ import (
 	"github.com/ostrenkiy/bycatch/internal/lookback"
 )
 
-// lookbackHelpers is from how many tokens on reading is better shared out: a session that reads
-// more than that loses the beginning before it comes to the end.
+// lookbackHelpers is from how many tokens on reading is better shared out. The number is a guess: a
+// session can hold more, but it is summarized at some point, and that is not the same everywhere.
 const lookbackHelpers = 100_000
 
 // lookbackGuide says how to look back at one project. The person's own agent does it, because it
@@ -19,14 +19,16 @@ const lookbackHelpers = 100_000
 func lookbackGuide(r lookbackRun, p *lookback.Project) string {
 	share := ""
 	if p.Tokens > lookbackHelpers {
-		share = `   This is more than one session holds. If you can start helpers, give each a few parts with steps
-   1 and 2, and let it return only its list. One that is told that no project is open runs this first:
+		share = `   This is a lot for one session. If you can start helpers, give each a few parts with steps 1 and 2.
+   Each returns two lists with days: what might be open, and what was finished, turned down or taken
+   back. Hold them against each other: what one part asks for, a newer one often settles.
+   A helper that is told that no project is open runs this first:
    {open}
-   If you can't start any, keep your list in your answers as you read.
+   If you can't start any, keep both lists in your answers as you read.
 `
 	}
+	// The share goes in first: a replacer doesn't look into what it has put in, and share has places too.
 	return strings.NewReplacer(
-		"{share}", share,
 		"{project}", readPlain(p.Name),
 		"{dir}", readPlain(p.Dir),
 		"{size}", fmt.Sprintf("%s from %s to %s, %s tokens in %s", plural(p.Sessions, "conversation", "conversations"),
@@ -37,7 +39,7 @@ func lookbackGuide(r lookbackRun, p *lookback.Project) string {
 		"{list}", r.cmd("lookback"),
 		"{cmd}", brand.Name,
 		"{name}", brand.Title,
-	).Replace(lookbackSteps)
+	).Replace(strings.Replace(lookbackSteps, "{share}", share, 1))
 }
 
 const lookbackSteps = `Look back at {project}: {size}.
@@ -47,6 +49,8 @@ mentioned and never done. {name} only prepared the text. It has judged nothing.
 First: has the person chosen this project and seen what it takes? If not, show them what
 {list} prints, and ask.
 This command opened {project} to this session, and only it, for 4 hours. The parts need no other yes.
+If they chose several projects, do steps 1 to 5 for one, then open the next and count on with the
+numbers. Opening another one closes this one, for helpers too.
 
 1. Read all parts, one after the other, the newest first. Each ends with the command for the next:
    {first}
@@ -65,14 +69,15 @@ This command opened {project} to this session, and only it, for 4 hours. The par
    can't tell    say so, and what you looked at
 4. Choose at most ten, the best first: what the person would be glad to be reminded of. What they
    said themselves counts more than what an agent said. Put together what is the same. Five good
-   ones are better than ten, and none is an answer too.
+   ones are better than ten, and none is an answer too. Put the rest aside if there are more.
 5. Show them in the chat like this, in the person's language, in words that need no old context:
      1. The export drops the last row
         3 Dec, {project}. You saw it in the March report and said "later". Still there: src/export.go:88
    Never show a password or key. {name} hides what has the form of one, and a word that a sentence
    calls a password. A plain word that nothing around it gives away gets through.
-   Then say which parts you read and what you did not, and ask which they keep. An answer in the
-   chat is enough: "keep 1, 2 and 5", all, none.
+   Then say which parts you read and what you did not. If you put some aside, say how many, and that
+   they can see them too. Ask which they keep. An answer in the chat is enough: "keep 1, 2 and 5",
+   all, none.
 6. Note only what they keep, one command for each, in the folder of the project:
    {cmd} add "TITLE" --why "REASON" --noticed YYYY-MM-DD --session ID
    The day and the session are those of the old conversation, so that the note says how old it is.
