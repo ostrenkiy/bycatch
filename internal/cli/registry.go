@@ -23,6 +23,10 @@ type Command struct {
 	// {env:NAME}, {file}) stand for the names derived from the product name.
 	Help string
 
+	// HelpAlso, if set, is printed below Help: what an agent needs that opened the help page
+	// in place of the command. It returns nothing where it does not apply.
+	HelpAlso func(c *Context) string
+
 	// Flags declares the command's own flags. --json and --help are added by the
 	// framework. Repeatable flags are StringArray, never StringSlice, which would
 	// split a text at its commas.

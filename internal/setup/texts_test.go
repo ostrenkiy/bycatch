@@ -445,6 +445,11 @@ func TestEverydayCommands(t *testing.T) {
 		if mention.Source == MentionSkill && (mention.Command == "lookback" || mention.Command == "night") {
 			continue
 		}
+		// The check of the tasks can be pointed at any folder, so it stays with the person's own rules
+		// (see everydayCommands). They have just asked how healthy the tasks are when it runs.
+		if mention.Source == MentionSkill && mention.Command == "health" {
+			continue
+		}
 		// The plugin's setup skill is there to run setup, and allows it for that turn itself. What it
 		// only tells of is init and the other uses of setup.
 		if mention.Source == MentionSetupSkill && (mention.Command == "init" || mention.Command == "setup") {
