@@ -128,7 +128,7 @@ func groomAnswered(c *Context, l *loop.Loop, list groomList) error {
 	name := c.Str("count")
 	if !c.Has("yes") {
 		return usagef("the list has numbered changes: say which got a yes").
-			Hint("%s, or all, or none", brand.Cmd("groom", "--count", "FILE", "--applied", "--yes", "1,2"))
+			Hint("%s, or all, \"all but 3\", or none", brand.Cmd("groom", "--count", "FILE", "--applied", "--yes", "1,2"))
 	}
 	plan := list.cleanup()
 	if len(plan.Changes) == 0 {
@@ -147,6 +147,10 @@ func groomAnswered(c *Context, l *loop.Loop, list groomList) error {
 			no = append(no, ch.No)
 		}
 	}
+	var open []int // "all" was no yes to these
+	if strings.HasPrefix(strings.ToLower(strings.TrimSpace(c.Str("yes"))), "all") {
+		open = plan.Unproven()
+	}
 	plan = plan.Answered(yes)
 	cleanupAnswered(c)
 	held, err := l.Held(c.Context(), list.only...)
@@ -154,7 +158,7 @@ func groomAnswered(c *Context, l *loop.Loop, list groomList) error {
 		return err
 	}
 	if !c.Bool("applied") {
-		return groomDues(c, plan, plan.Dues(held), yes, no)
+		return groomDues(c, plan, plan.Dues(held), yes, no, open)
 	}
 
 	counted := loop.CountGroomed(held, plan.Items, true)
@@ -216,9 +220,9 @@ func groomDone(plan loop.Cleanup, yes, no []int) string {
 }
 
 // groomDues tells the agent what it may change now.
-func groomDues(c *Context, plan loop.Cleanup, dues []loop.Due, yes, no []int) error {
+func groomDues(c *Context, plan loop.Cleanup, dues []loop.Due, yes, no, open []int) error {
 	if c.JSON {
-		return c.PrintJSON(map[string]any{"yes": yes, "no": append([]int{}, no...), "items": dues})
+		return c.PrintJSON(map[string]any{"yes": yes, "no": append([]int{}, no...), "unproven": append([]int{}, open...), "items": dues})
 	}
 	word := "none"
 	if len(yes) > 0 {
@@ -230,6 +234,9 @@ func groomDues(c *Context, plan loop.Cleanup, dues []loop.Due, yes, no []int) er
 		c.Printf(". %s\nchange these %s and nothing else:\n", plan.Size(), plural(len(dues), "item", "items"))
 	} else {
 		c.Printf("no to all: change nothing\n")
+	}
+	if len(open) > 0 {
+		c.Printf("\"all\" is no yes to %s: neither the code nor a decision shows that it is over. Unless the person answered it by its number, ask about it\n", numbers(open))
 	}
 	at := 0
 	for _, d := range dues {

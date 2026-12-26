@@ -19,13 +19,14 @@ const (
 
 // Version names the rules, the thresholds and the score formula together. A change to
 // any of them changes it, so that two numbers are compared only when it is the same.
-const Version = "health-5"
+const Version = "health-6"
 
 // The thresholds of the rules.
 const (
 	UntouchedDays = 365 // unchanged for this long (ages.go says why a year)
 	StalledDays   = 14  // in progress and unchanged for this long
 	VagueWords    = 4   // title, body and criteria together have fewer telling words than this (telling.go)
+	HabitMin      = 10  // items without criteria, and more than half of the list, are one finding
 	PileUpMin     = 10  // live items with a priority before a pile-up is looked for
 	// PileUpShare is the share of prioritized live items the top priority may hold: a
 	// third, written as a fraction so the arithmetic stays in whole numbers.
@@ -34,7 +35,8 @@ const (
 
 // Finding is one thing wrong with the backlog: about one item, a pair of items (one title
 // twice) or the backlog as a whole (priority pile-up, which lists the items at the top
-// priority, and untouched, which lists the oldest to begin with).
+// priority, untouched, which lists the oldest to begin with, and no criteria where most items
+// have none).
 type Finding struct {
 	Kind   string   `json:"kind"`
 	IDs    []string `json:"ids"`
@@ -64,9 +66,11 @@ type Report struct {
 	Top      []Finding    `json:"top"`
 	Findings []Finding    `json:"findings"`
 	// Ages is missing where no open item carries a date.
-	Ages    *Ages     `json:"ages,omitempty"`
-	Skipped []Skipped `json:"skipped"`
-	Notes   []string  `json:"notes"`
+	Ages *Ages `json:"ages,omitempty"`
+	// Alike are the pairs worded most alike: places to read, and no findings.
+	Alike   [][2]Named `json:"alike"`
+	Skipped []Skipped  `json:"skipped"`
+	Notes   []string   `json:"notes"`
 }
 
 // TopLimit is how many findings a report puts first when the caller does not say.
@@ -102,6 +106,7 @@ func Check(b *Backlog, opt Options) *Report {
 
 	c := &checker{items: items, ids: ids, live: live, now: now, suggest: b.Suggest}
 	rep.Ages = c.ages()
+	rep.Alike = NewLookup(b).Pairs()
 
 	found := map[string][]Finding{
 		KindSameTitle:  c.sameTitles(),
@@ -180,14 +185,23 @@ func (c *checker) containers() map[int]bool {
 
 func (c *checker) noCriteria() []Finding {
 	out := []Finding{}
+	var ids []string
 	parents := c.containers()
 	for _, i := range c.live {
 		it := c.items[i]
 		if len(it.Criteria) > 0 || parents[i] || it.NoEnd {
 			continue
 		}
+		ids = append(ids, it.ID)
 		out = append(out, c.finding(KindNoCriteria, []string{it.ID}, "nothing checkable says when it is done",
 			"add what must be true when it is done"))
+	}
+	// Where most items lack it, that is how the project writes its tasks. A finding for each would
+	// bury the few that are about one task.
+	if len(ids) >= HabitMin && 2*len(ids) > len(c.live) {
+		return []Finding{c.finding(KindNoCriteria, ids,
+			fmt.Sprintf("%d of %d open items do not say when they are done", len(ids), len(c.live)),
+			"a habit of the project and no fault of each: agree on it for new items")}
 	}
 	return out
 }

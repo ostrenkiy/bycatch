@@ -14,6 +14,13 @@ sees it. What is only about you or your computer stays there.
 **"Clean up the backlog" reaches Bycatch's guide more often.** The list at the start of a session now names `bycatch groom` and
 `bycatch health`. Before, only the skill did, and an agent that did not open it worked without the guide.
 
+**"Yes to all" closes only what is proven.** In a clean-up, a closing that neither the code nor a decision proves now waits for a yes to its
+own number. The message says which numbers "all" leaves out.
+
+**The health check leads to the faults that matter.** What most tasks lack, such as a line that says when they are done, is one finding and no
+longer hides the rest. For lists of up to 200 tasks it names the pairs worded most alike, to read. Where Bycatch cannot read your tasks, it
+says how your agent brings them. The rules are now called `health-6`; the score is made as before.
+
 ## v0.8.0 (2026-12-26)
 
 **You choose the projects Bycatch works in, and the words of your chat stay off a server.**

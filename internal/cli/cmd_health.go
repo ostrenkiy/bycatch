@@ -233,7 +233,7 @@ func healthTouches(k health.KindResult) string {
 // healthText renders a report:
 //
 //	Of 61 open items, 24 were not touched for over a year and 9 do not say when they are done.
-//	backlog.md · backlog · 184 items, 61 open · as of 2026-12-14 · health-5
+//	backlog.md · backlog · 184 items, 61 open · as of 2026-12-14 · health-6
 //
 //	                   findings   open items   points lost
 //	untouched                 1   24    39%    11.8 of 15
@@ -294,6 +294,10 @@ func healthText(rep *health.Report) string {
 			ids = strings.Join(f.IDs, " ~ ")
 		case health.KindPileUp:
 			ids = fmt.Sprintf("%d items", len(f.IDs))
+		case health.KindNoCriteria:
+			if len(f.IDs) > 1 {
+				ids, f.Title = fmt.Sprintf("%d items", len(f.IDs)), ""
+			}
 		case health.KindUntouched:
 			ids = "the oldest, above"
 		}
@@ -320,6 +324,13 @@ func healthText(rep *health.Report) string {
 		fmt.Fprintf(&b, "score %d of 100, from shares and not from counts: a list that got shorter can score lower\n", rep.Score)
 	}
 	b.WriteString("how the score is made: " + brand.Cmd("health", "--explain") + "\n")
+	if len(rep.Alike) > 0 {
+		b.WriteString("\nworded most alike: read each pair, some may be the same work and most are not\n")
+		for _, p := range rep.Alike {
+			fmt.Fprintf(&b, "  %s %s ~ %s %s\n", flat(p[0].ID), quote(cutToFit(oneLine(p[0].Title), 40, titleLen)),
+				flat(p[1].ID), quote(cutToFit(oneLine(p[1].Title), 40, titleLen)))
+		}
+	}
 	if rep.Open > 0 {
 		b.WriteString("\n" + healthUnseen())
 	}
@@ -330,10 +341,13 @@ func healthText(rep *health.Report) string {
 // answered from its wording alone, so the check names what is left to read, and where.
 func healthUnseen() string {
 	return "These rules read words and dates only. Before you say how healthy the list is, read it, and look for\n" +
-		"  work that the code has done already: open the code, a comment or an age is no proof\n" +
+		"  work that the code has done already: open the code, and search the changelog and the\n" +
+		"  messages of the commits for the number. A comment or an age is no proof\n" +
 		"  the same work in other words: " + brand.Cmd("health", "--closest", "all") + " names the five to read for each\n" +
 		"  work that somebody began and left, also where no status says so\n" +
-		"  tasks that nobody could act on, such as a form that was never filled in\n" +
+		"  tasks that nobody could act on, such as a form that was never filled in, or a text that only\n" +
+		"  points to a talk\n" +
+		"In your answer name the items by their place under each fault, and say what you did not read.\n" +
 		"A list from another tool comes with --from FILE: " + brand.Cmd("health", "--help") + "\n"
 }
 
