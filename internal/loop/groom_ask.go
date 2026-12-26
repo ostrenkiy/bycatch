@@ -328,6 +328,8 @@ func (p Cleanup) Message() string {
 		b.WriteString(`Answer in your own words, such as "yes" or "show 1", which lists the items.`)
 	case last == 2:
 		b.WriteString(`Answer in your own words, such as "yes to 1" or "show 2", which lists its items.`)
+	case len(p.Unproven()) > 0:
+		b.WriteString(`Answer in your own words, such as "yes to all" or "show 3", which lists its items.`)
 	default:
 		b.WriteString(`Answer in your own words, such as "yes to all but 3" or "show 3", which lists its items.`)
 	}
