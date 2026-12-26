@@ -7,10 +7,8 @@ its notes from here: the section has to be there before the version is tagged.
 
 **The health check is gone, and the clean-up stays.** `bycatch health`, its score, and its reading of Backlog.md and Beads files are removed.
 Your agent reads your tasks and your code itself, so ask it "How healthy is my backlog?" as before. A script or schedule that runs
-`bycatch health` gets an error that says so. Your tasks and notes are not touched.
-
-**A clean-up remembers your no.** When you say no to a change, your agent writes on the task that it stays, with the day and your reason, and the
-next clean-up does not ask again. The guide that the agent reads is about a quarter shorter; what you see and answer is the same.
+`bycatch health` gets an error that says so. Your tasks and notes are not touched. The guide that your agent reads for a clean-up is about a quarter shorter; what you see
+and answer is the same.
 
 **A look back at a busy month says what it leaves out.** It still shows at most ten things per project, and now says how many more it found and that
 you can see them. Where helpers share the reading, each also reports what was finished or taken back, so that an old wish you dropped later does

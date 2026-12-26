@@ -12,8 +12,8 @@ Chosen by Claude, can be changed later:
 - **The five closest entries below a note stay** (`sort B-n`): that search is the same code, and sorting uses it.
 - **`bycatch health` answers that it is gone** and says what to do instead, because skills of older versions still name it.
 - **The clean-up keeps its promises:** one message, nothing without a yes, unproven closings answered one by one, "take back 2".
-- **A no is written on the item, by the agent.** Bycatch kept it only in a file on one computer, and the next clean-up asked again. On the item everybody
-  sees it, with any tool. It is written after the changes, so that the count is not disturbed. "Later" is no no.
+- **A no is still not remembered:** the next clean-up can propose the same again. To write it on the task was tried and left out, because a
+  tracker is read by others, and what a person says in the chat is not meant for them.
 - **The guide is about a quarter shorter.** No session has tried the shorter text yet.
 
 This replaces [the health check leads to the few real faults](2026-12-26-the-health-check-leads-to-the-few-real-faults.md) and

@@ -79,7 +79,6 @@ where things are kept
    Open the code for every task: is it done already? A comment that says "solved" is no proof, and
    neither is age. Then look for doubles, also when you read every item: the same work can stand
    there in other words.
-   What the person kept in an earlier clean-up stays, unless the reason written there is gone.
    What nobody can understand, a request for help without an answer and a wish that you would not
    build stay too, and the message asks about them. A new owner is not a result.
 4. Let {name} count. {cmd} groom --list > FILE writes what it can read, outside the repository.
@@ -121,8 +120,6 @@ Change nothing before the person says yes, and then only what got a yes. No answ
 - Correct the places that name what you closed or moved.
 8. Run it again with --applied, until it says "Done". Send the person that line, where a change
    for review is, and what is still open. Without it nobody knows whether something got lost.
-9. Write a clear no on the item, with the reason if they gave one: "Kept on 2026-12-26: a customer
-   uses it." The next clean-up then does not ask again. "Later" and no answer are not written down.
 To "take back 2", also in a later session: {cmd} groom --last shows how everything stood and what
 to run once 2 is undone.
 To have one prepared from time to time: {cmd} groom --every 7d, any other period, or off.

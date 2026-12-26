@@ -37,8 +37,6 @@ func TestGroomOnTheLoopSaysHow(t *testing.T) {
 		"evidence":                        "you did not check",
 		"what is of another kind":         "goes to the place of that kind",
 		"to look for doubles anyway":      "look for doubles, also when you read every item",
-		"to keep a no":                    "Write a clear no on the item",
-		"to read the earlier no":          "What the person kept in an earlier clean-up stays",
 	} {
 		if !strings.Contains(said, want) {
 			t.Errorf("the guide does not say %s (%q):\n%s", what, want, out)
