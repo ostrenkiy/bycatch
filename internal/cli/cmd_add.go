@@ -48,7 +48,7 @@ such as a follow-up, a decision, a correction, an idea or a question.
   --path FILE:LINE   a file it is about, with or without a line (repeatable). A
                      file that TITLE or --why names is found without this
   --noticed DAY      for what an old conversation mentioned: its day, such as
-                     2026-12-03. --session ID says which conversation
+                     "2026-12-03". --session "ID" says which conversation
 
 Nothing else is needed now. {cmd} sort sends the item home, and says then
 what is still missing. TITLE and every TEXT may be - to read it from stdin.

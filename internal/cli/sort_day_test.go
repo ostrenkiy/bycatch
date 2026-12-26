@@ -31,7 +31,7 @@ func TestADecisionThatNamesAnotherDayIsAskedAbout(t *testing.T) {
 	add("Try a dark theme", "Asked for on 2026-12-20.", "idea")
 
 	e := sortFails(t, x, api.ExitUsage, "B-1 names 2026-12-22, and would be kept as decided today, 2026-12-25", "sort", "B-1", "--send", "--owner", "ana")
-	for _, want := range []string{brand.Cmd("sort", "B-1", "--send", "--date", "2026-12-22"), "--date 2026-12-25"} {
+	for _, want := range []string{brand.Cmd("sort", "B-1", "--send", "--date", `"2026-12-22"`), `--date "2026-12-25"`} {
 		if !strings.Contains(strings.Join(e.Hints, "\n"), want) {
 			t.Errorf("no way out %q:\n%s", want, e.Hints)
 		}

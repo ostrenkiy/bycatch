@@ -2,6 +2,10 @@ package cli
 
 import (
 	"encoding/json"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -33,8 +37,17 @@ func TestAnErrorInCodexsSandboxSaysHowToGetOut(t *testing.T) {
 		}
 	}
 
-	// Outside the sandbox, and for an error that has nothing to do with it, the hints stay.
+	// On Windows there is a way that needs no approval, and it comes first.
 	x := served(t)
+	x.System, x.Env["CODEX_SANDBOX_NETWORK_DISABLED"] = "windows", "1"
+	x.Fake.Answer = broken(internal)
+	if r := x.run("prime"); strings.Count(r.Stderr, "try: ") != 2 || strings.Index(r.Stderr, "every value in quotes") > strings.Index(r.Stderr, "ask for approval") ||
+		!strings.Contains(r.Stderr, "every value in quotes") {
+		t.Errorf("on Windows:\n%s", r.Stderr)
+	}
+
+	// Outside the sandbox, and for an error that has nothing to do with it, the hints stay.
+	x = served(t)
 	x.Fake.Answer = broken(internal)
 	if r := x.run("prime"); !strings.Contains(r.Stderr, "check that the directory can be read") || strings.Contains(r.Stderr, "sandbox") {
 		t.Errorf("without a sandbox:\n%s", r.Stderr)
@@ -47,5 +60,35 @@ func TestAnErrorInCodexsSandboxSaysHowToGetOut(t *testing.T) {
 	}
 	if len(internal.Hints) != 1 {
 		t.Error("the error that was raised has been changed")
+	}
+}
+
+// Codex on Windows holds back a command with a bare value that begins with a digit. What Bycatch shows an agent to
+// type has such values in quotes.
+func TestValuesThatCanBeginWithADigitAreShownInQuotes(t *testing.T) {
+	bare := regexp.MustCompile(`--(noticed|session|date|proof) +(\d|YYYY|ID\b|COMMIT)`)
+	seen := false
+	err := filepath.WalkDir("..", func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() && d.Name() == "testdata" {
+			return fs.SkipDir
+		}
+		if d.IsDir() || strings.HasSuffix(path, "_test.go") || !strings.HasSuffix(path, ".go") && !strings.HasSuffix(path, ".tmpl") {
+			return nil
+		}
+		text, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		seen = seen || strings.Contains(string(text), `--noticed "YYYY-MM-DD" --session "ID"`)
+		for _, found := range bare.FindAllString(string(text), -1) {
+			t.Errorf("%s: %s stands without quotes", path, found)
+		}
+		return nil
+	})
+	if err != nil || !seen {
+		t.Errorf("the guide of the look back was not read: %v", err)
 	}
 }

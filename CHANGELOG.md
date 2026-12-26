@@ -11,6 +11,9 @@ turn, so the answer does not come a second time. The next session sorts it.
 **In Codex too, a question about your notes is answered once.** Bycatch did not recognize your message in the records that newer versions of Codex write, so there the
 answer to "What comes first?" could still come twice.
 
+**What you keep from a look back is noted in Codex on Windows too.** Codex there held the command back because of the bare date in it, so the first try failed
+and you could be asked for permission. The date and the id now stand in quotes. Where Codex holds a command back for its spelling, Bycatch tells your agent how to write it.
+
 **`bycatch check` accepts that you left an agent out.** After `bycatch setup --only claude` it called Codex a problem, and the other way round. It now says "not set up" and still
 that Bycatch works. It also starts Codex only where something of Bycatch is in it.
 

@@ -116,6 +116,6 @@ func (l *Loop) dayOf(date time.Time) time.Time {
 func (l *Loop) whichDay(it buffer.Item, days []string, a SendArgs) *api.Error {
 	today := l.dayOf(a.Date).Format(time.DateOnly)
 	e := api.Errorf(api.CodeUsage, "%s names %s, and would be kept as decided today, %s", it.Ref, list(days), today)
-	return e.Hint("send it again with the day it was decided: %s", brand.Cmd("sort", it.Ref, "--send", "--date", days[0])).
-		Hint("if it was decided today: --date %s", today)
+	return e.Hint("send it again with the day it was decided: %s", brand.Cmd("sort", it.Ref, "--send", "--date", `"`+days[0]+`"`)).
+		Hint("if it was decided today: --date \"%s\"", today)
 }
