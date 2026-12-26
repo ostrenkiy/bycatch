@@ -5,6 +5,9 @@ its notes from here: the section has to be there before the version is tagged.
 
 ## Unreleased
 
+**The cloud plugin no longer makes Claude answer twice.** It asked Claude at the end of a turn to look back, and Claude then wrote its whole answer again. Now it says at the start of
+a session what to do before the last message, and nothing at the end.
+
 **"Note this for later" is answered once.** When you ask your agent to note a sentence of yours and it says that it did, Bycatch no longer asks about that note at the end of the
 turn, so the answer does not come a second time. The next session sorts it.
 
