@@ -219,7 +219,7 @@ func setupHereText(c *Context, cfg *project.Config, personal bool, res setupHere
 	}
 	b.WriteString(loopIndent(t.String(), "  "))
 	if len(res.Undecided) > 0 {
-		b.WriteString("\n" + brand.Cmd("homes") + " says what would suit them, with reasons.\n")
+		b.WriteString("\nThat needs no answer now: the first of them that is sent home asks. If the person wants to choose already, " + brand.Cmd("homes") + " says what would suit.\n")
 	}
 	if len(res.Homes) > 0 {
 		b.WriteString("\n" + brand.Cmd("homes", "--test") + " tries each with a test note.\n")

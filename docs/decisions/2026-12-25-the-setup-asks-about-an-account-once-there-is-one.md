@@ -11,6 +11,9 @@ says that the notes lie on a server then, because that is what a person agrees t
 filling it in switches the question on. A question that leads nowhere would be worse than none. `bycatch setup --login ADDRESS` works from now on with
 any server that has accounts.
 
+**It stays empty after the service went online on 26 December 2026,** until a copy was restored once and the owner wants to invite people. The question
+says that an invitation is needed, so that nobody signs in with GitHub only to be turned away.
+
 **The files are written first, and the sign-in comes after.** If the browser is closed or the server is away, the computer is set up all the same,
 and the message names the command that goes on.
 

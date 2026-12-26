@@ -20,7 +20,7 @@ func TestSetupSignsIn(t *testing.T) {
 	d.Browse = yes(t)
 
 	d.Stdin = "\n\n" // no account
-	if r := d.run("setup"); r.Code != 0 || !strings.Contains(r.Stderr, "more than one computer") || strings.Contains(r.Stdout, "Signed in") || len(p.keys) != 0 {
+	if r := d.run("setup"); r.Code != 0 || !strings.Contains(r.Stderr, "more than one computer") || !strings.Contains(r.Stderr, "invited") || strings.Contains(r.Stdout, "Signed in") || len(p.keys) != 0 {
 		t.Errorf("%+v", r)
 	}
 	d.Stdin = "\nperhaps\nyes\nyes\n"
