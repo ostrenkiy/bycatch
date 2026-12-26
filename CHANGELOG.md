@@ -10,6 +10,9 @@ its notes from here: the section has to be there before the version is tagged.
 If you still have tasks in the tracker, none is lost: your agent says once how many are left, and `bycatch export` writes all of them out, so
 that it can put what still matters where your tasks live now. `bycatch init` then gives the repository the inbox.
 
+**Your agent hears from the start what is worth a note.** The first lines of a session now say it: a bug, a risk, a follow-up, a decision or a wish of yours
+that is not part of the task. Before, many agents thought of notes only when they were asked at the end of a turn.
+
 **A full inbox stays readable.** The brief, `bycatch sort` and the overview show the 20 notes that were noted last, the newest first. Older ones
 sleep: they ask for nothing, nothing is deleted, `bycatch sort --all` lists them, and one that fits the file your agent works on is still brought up. What you
 answered or approved stays in view. `in_view = 40` under `[buffer]` in the rules file changes the number, and 0 shows all. `bycatch sort --json` shows
