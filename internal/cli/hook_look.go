@@ -39,7 +39,7 @@ func hookLookDue(ctx context.Context, c *Context, cfg *project.Config, r *rules.
 		return false
 	}
 	pushed, committed := false, false
-	read := eachStep(in.Transcript, func() { pushed, committed = false, false }, func(command string, _ bool) {
+	read := eachStep(in.Transcript, func(string) { pushed, committed = false, false }, func(command string, _ bool) {
 		pushed = pushed || lookPush.MatchString(command)
 		committed = committed || lookCommit.MatchString(command)
 	})

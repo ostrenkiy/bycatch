@@ -432,7 +432,7 @@ func hookStopRun(ctx context.Context, c *Context, cfg, below *project.Config, ha
 // once. Once in a session it also asks what the session told the person and did not note
 // (hook_told.go), and again after some hours. It asks about no item twice, and never when the session is already going on at
 // a stop hook's word. A question or a prepared item that the reply names already is not asked about:
-// the person has it. The same holds for an item with a kind whose home nobody has chosen yet. What the session closed as solved without a yes, and its reply does not name, comes first (hook_closed.go),
+// the person has it. What they asked to have noted in this turn is not asked about either, once the reply says that it is (sort_mine.go). The same holds for an item with a kind whose home nobody has chosen yet. What the session closed as solved without a yes, and its reply does not name, comes first (hook_closed.go),
 // also where the session is going on already. A turn that put a clean-up to the person ends without a question, and one that lost it is asked for it (hook_cleanup.go).
 // Where the rules switch it on, a turn that finished a change is asked to have it read (hook_look.go).
 // A session that noted something for the person is not asked what it only told. below names a
@@ -508,6 +508,11 @@ func hookAsk(ctx context.Context, c *Context, cfg *project.Config, harness strin
 		}
 		// A session that noted something for the person has looked back already. Asked again it would
 		// send the same list twice, so this counts as the question about what was only told.
+		if len(found.Sort) > 0 && in.LastMessage != "" {
+			if said := saidLast(in.Transcript); said != "" {
+				found.Sort = notTheirs(found.Sort, said, in.LastMessage)
+			}
+		}
 		homeless, unsorted := splitHomeless(l.Rules, found.Sort)
 		if below == "" && len(found.Waiting)+len(found.Proposed)+len(homeless) > 0 {
 			hookToldSettled(c, cfg, l.Rules, session, in)

@@ -346,3 +346,33 @@ func TestCheckTheAccount(t *testing.T) {
 		t.Errorf("a damaged connection: %+v", got)
 	}
 }
+
+// Who left an agent out of the setup did so on purpose, and it is not started to be asked (issue 367).
+func TestCheckLetsAnAgentBeLeftOut(t *testing.T) {
+	for only, left := range map[string]string{"claude": "Codex", "codex": "Claude Code"} {
+		x, _ := checkCLI(t, "--only", only)
+		x.CodexHooks = func(ctx context.Context, dir string) (json.RawMessage, error) {
+			if only == "claude" {
+				t.Error("Codex was started")
+			}
+			return codexAnswers(codexSays("", "trusted"))(ctx, dir)
+		}
+		res := x.check(t)
+		if got := res.part(t, left); !res.Works || got.State != checkOpen || got.Code != "not set up" || got.Next == "" {
+			t.Errorf("--only %s: %s\n%+v", only, res.Summary, got)
+		}
+	}
+}
+
+// Codex writes into its folder when it is asked.
+func TestCheckDoesNotStartACodexWithoutOurPlugin(t *testing.T) {
+	x, home := newSetupCLI(t)
+	if err := os.MkdirAll(filepath.Join(home, ".codex"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	x.CodexHooks = func(context.Context, string) (json.RawMessage, error) {
+		t.Error("Codex was started")
+		return nil, nil
+	}
+	x.run("check")
+}

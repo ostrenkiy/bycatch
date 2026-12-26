@@ -91,7 +91,11 @@ func TestCheckNamesThePluginInCodex(t *testing.T) {
 	}
 
 	// Without any setup the plugin is still named, and without the plugin Codex is not.
-	bare, _ := newSetupCLI(t)
+	bare, home := newSetupCLI(t)
+	plugin := filepath.Join(home, ".codex", "config.toml")
+	if err := os.WriteFile(plugin, []byte("[plugins.\"bycatch@bycatch\"]\nenabled = true\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	for beside, want := range map[string]bool{strings.TrimPrefix(pluginSays("trusted"), ","): true, "": false} {
 		bare.CodexHooks = codexAnswers(json.RawMessage(`{"data":[{"hooks":[` + beside + `]}]}`))
 		if r := bare.run("check"); strings.Contains(r.Stdout, "the plugin is there, and you trusted its hooks") != want || !strings.Contains(r.Stdout, "neither this computer") {

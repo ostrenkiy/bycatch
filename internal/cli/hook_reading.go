@@ -22,7 +22,8 @@ import (
 // (docs/decisions/2026-12-26-a-question-about-the-notes-is-answered-once.md).
 
 // readingCommands only show something.
-var readingCommands = []string{"check", "show", "prime", "ready", "digest", "version", "help"}
+// add is beside them: "Note this" is a wish that the turn has carried out.
+var readingCommands = []string{"check", "show", "prime", "ready", "digest", "version", "help", "add"}
 
 // listingOptions are what may follow a command that lists what Bycatch holds. nil
 // allows anything, and a list needs one of its words unless it has the empty one. A plain prime is left out:
@@ -47,6 +48,7 @@ var readingLine = regexp.MustCompile(`\s*(?:&&|\|\||[;|\n])\s*`)
 // recordPart is a part of a message in the record.
 type recordPart struct {
 	Type  string `json:"type"`
+	Text  string `json:"text"`
 	Name  string `json:"name"`
 	Input struct {
 		Command string `json:"command"`
@@ -58,14 +60,14 @@ type recordPart struct {
 // edited no file. What a shell did to a file is not seen.
 func onlyAskedHere(file string) bool {
 	var turn askedTurn
-	read := eachStep(file, func() { turn = askedTurn{began: true} }, func(command string, edits bool) { turn.did(command, edits) })
+	read := eachStep(file, func(string) { turn = askedTurn{began: true} }, func(command string, edits bool) { turn.did(command, edits) })
 	return read && turn.askedHere()
 }
 
-// eachStep goes through the end of a session's record. It calls began where the person asks something, and
+// eachStep goes through the end of a session's record. It calls began with what the person says, and
 // did for each tool that the agent uses: with the command of a shell, or "" for any other tool. It reads the
 // formats of Claude Code and of Codex (hook_reading_codex.go); a record in another one has none of both.
-func eachStep(file string, began func(), did func(command string, edits bool)) bool {
+func eachStep(file string, began func(said string), did func(command string, edits bool)) bool {
 	if file == "" {
 		return false
 	}
@@ -102,7 +104,7 @@ func eachStep(file string, began func(), did func(command string, edits bool)) b
 		case "user":
 			// What a tool answered is in a message of the user as well.
 			if plain || !slices.ContainsFunc(parts, func(p recordPart) bool { return p.Type == "tool_result" }) {
-				began()
+				began(recordText(line.Message.Content, parts))
 			}
 		case "assistant":
 			for _, p := range parts {
@@ -111,9 +113,9 @@ func eachStep(file string, began func(), did func(command string, edits bool)) b
 				}
 			}
 		case "event_msg", "response_item":
-			asks, steps := codexLine(line.Payload)
+			asks, said, steps := codexLine(line.Payload)
 			if asks {
-				began()
+				began(said)
 			}
 			for _, s := range steps {
 				did(s.command, s.edits)
@@ -121,6 +123,29 @@ func eachStep(file string, began func(), did func(command string, edits bool)) b
 		}
 	}
 	return lines.Err() == nil
+}
+
+// recordText is the text of a message, which is one text or parts.
+func recordText(content json.RawMessage, parts []recordPart) string {
+	var text string
+	if json.Unmarshal(content, &text) == nil {
+		return text
+	}
+	var all []string
+	for _, p := range parts {
+		if p.Type == "text" {
+			all = append(all, p.Text)
+		}
+	}
+	return strings.Join(all, "\n")
+}
+
+// saidLast is what the person said at the start of the last turn in a session's record.
+func saidLast(file string) (said string) {
+	if !eachStep(file, func(text string) { said = text }, func(string, bool) {}) {
+		return ""
+	}
+	return said
 }
 
 // askedTurn is what a turn in a record did so far. Only one that is there from its start counts.

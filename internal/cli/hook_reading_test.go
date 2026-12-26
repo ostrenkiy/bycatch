@@ -117,3 +117,55 @@ func TestStopIsSilentAfterAQuestionAboutTheNotes(t *testing.T) {
 		t.Errorf("the turn after it: %q", q)
 	}
 }
+
+// The try in a cloud session: "note this for later" was done and said, and then the answer came once more.
+func TestStopIsSilentAboutWhatThePersonAskedToNote(t *testing.T) {
+	const (
+		theirs = "The try of the cloud plugin on 26 December worked."
+		noted  = "Noted: \"The try of the cloud plugin on 26 December worked.\" It stays in your notes. "
+	)
+	long := strings.Repeat("Two notes wait for you. ", 12)
+	wish := "What waits for me here? Then note this for later: \"" + theirs + "\" Change nothing."
+	claude := func(said string) string {
+		return readFixHookJSON(t, map[string]any{"type": "user", "message": map[string]any{"role": "user", "content": []any{map[string]any{"type": "text", "text": said}}}})
+	}
+	codex := func(said string) string {
+		return readFixHookJSON(t, map[string]any{"type": "event_msg", "payload": map[string]any{"type": "user_message", "message": said}})
+	}
+	runs := func(command string) string {
+		return readFixHookJSON(t, map[string]any{"type": "assistant", "message": map[string]any{"content": []any{
+			map[string]any{"type": "tool_use", "name": "Bash", "input": map[string]any{"command": command}}}}})
+	}
+	add := runs("bycatch add \"" + theirs + "\" --why \"They asked for it\"")
+	for name, tt := range map[string]struct {
+		title, reply string
+		record       []string
+		asks         bool
+	}{
+		"their words":              {theirs, noted + long, []string{claude(wish), runs("bycatch sort"), add}, false},
+		"only noting":              {theirs, noted + long, []string{claude(wish), add}, false},
+		"their words, shorter":     {"The try of the cloud plugin worked", noted + long, []string{claude(wish), add}, false},
+		"in Codex":                 {theirs, noted + long, []string{codex(wish), add}, false},
+		"the reply says nothing":   {theirs, "All is well.", []string{claude(wish), add}, true},
+		"found by the agent":       {"The upload has no limit", "I noted that the upload has no limit.", []string{claude(wish), add}, true},
+		"close to what was asked":  {"The try of the cloud plugin needs another account", "The try of the cloud plugin needs another account.", []string{claude(wish), add}, true},
+		"said in an earlier turn":  {theirs, noted, []string{claude(wish), add, claude("Go on.")}, true},
+		"no record of the session": {theirs, noted, nil, true},
+	} {
+		x := sortCLI(t)
+		sortOK(t, x, "add", tt.title, "--why", "They asked for it")
+		file := filepath.Join(t.TempDir(), "session.jsonl")
+		if tt.record != nil {
+			if err := os.WriteFile(file, []byte(strings.Join(tt.record, "\n")+"\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		q := toldStop(t, x, map[string]any{"last_assistant_message": tt.reply, "transcript_path": file})
+		if (q != "") != tt.asks {
+			t.Errorf("%s: %q", name, q)
+		}
+		if left := sortOK(t, x, "sort"); !strings.Contains(left, tt.title) {
+			t.Errorf("%s: the note is gone:\n%s", name, left)
+		}
+	}
+}

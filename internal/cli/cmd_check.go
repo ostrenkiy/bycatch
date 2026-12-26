@@ -133,9 +133,9 @@ func runCheck(c *Context) error {
 		res.Checks = append(res.Checks, checked{What: "Setup", Part: "setup", State: checkProblem, Code: "none",
 			Says: "neither this computer nor this folder is set up",
 			Next: "run `" + brand.Cmd("setup") + "`"})
-		// The plugin lies in the folder of Codex. Asking a Codex that has none would make it, and a later
-		// check would take it for one that is in use.
-		if info, err := os.Stat(place.Codex); err != nil || !info.IsDir() {
+		// A Codex that is asked writes files of its own into its folder. So it is asked only where its settings
+		// name the plugin.
+		if !setup.CodexHasPlugin(place.Codex) {
 			break
 		}
 		if seen := askCodexHooks(c, c.Dir, checkTimeout); seen.plugin {
@@ -413,7 +413,9 @@ func checkHarness(c *Context, cfg *project.Config, place setup.Computer, wide bo
 		if err != nil {
 			return checkFailed(h.title, h.hooks, err), true
 		}
-		actions = res.Actions
+		// The rules file belongs to the computer. It says nothing about an agent that the person left out.
+		actions = slices.DeleteFunc(res.Actions, func(a api.InitAction) bool { return filepath.Base(a.Path) == brand.RulesFile() })
+		there = res.Plugin || res.CodexPlugin
 	} else if cfg != nil && cfg.File != "" {
 		again = brand.Cmd("init")
 		look := setup.Options{Root: filepath.Dir(cfg.File), DataDir: cfg.DataDir, NoAllow: true, Look: true, Harnesses: []setup.Harness{setup.ProjectOnly}}
@@ -445,7 +447,7 @@ func checkHarness(c *Context, cfg *project.Config, place setup.Computer, wide bo
 				}
 			}
 			barred = append(barred, flat(a.Path)+": "+why)
-		} else if a.Action != setup.ActionUnchanged && filepath.Base(a.Path) != brand.RulesFile() {
+		} else if a.Action != setup.ActionUnchanged {
 			differ = append(differ, flat(a.Path))
 		}
 	}

@@ -92,6 +92,40 @@ func notSaid(entries []loop.Entry, reply string) []loop.Entry {
 	return out
 }
 
+// notTheirs leaves out what the person asked to have noted in the turn that ends, where the reply says that it
+// is: they would read a second message about their own words. It stays unsorted, and the next session
+// sees it. Their words are those where every longer word of the title is in what they said.
+func notTheirs(entries []loop.Entry, said, reply string) []loop.Entry {
+	named := func(e loop.Entry) bool { return len(notSaid([]loop.Entry{e}, reply)) == 0 }
+	out := []loop.Entry{}
+	for _, e := range entries {
+		if e.Answer != "" || !named(e) || !theirWords(e.Title, said) {
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
+// theirWords reports whether a title is made of what a person said: all its longer words, and three at least.
+func theirWords(title, said string) bool {
+	words := func(s string) map[string]bool {
+		out := map[string]bool{}
+		for _, w := range strings.FieldsFunc(strings.ToLower(s), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) }) {
+			if len([]rune(w)) >= 4 {
+				out[w] = true
+			}
+		}
+		return out
+	}
+	of, in := words(title), words(said)
+	for w := range of {
+		if !in[w] {
+			return false
+		}
+	}
+	return len(of) >= 3
+}
+
 // reworded reports whether text holds at least half of the longer words of a title, and two at
 // least. Only the start of a word counts, so that "order" is found in "orders" and "escape" in "unescaped".
 func reworded(text, title string) bool {
