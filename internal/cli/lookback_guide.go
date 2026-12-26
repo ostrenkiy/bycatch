@@ -76,6 +76,8 @@ If your app asks the person before each command, tell them that they can allow t
    Name the file in the reason if you saw one.
    If {name} is not switched on in the project, ask whether they want it there, so that these are
    kept: {cmd} setup --here. Without a yes the list stays in the chat. What they drop is gone.
+   Before the message that ends it, run {cmd} prime --mine --told once and do what it says: then
+   the person gets one message, and not the same one twice.
    Then say in one line how many are in the net now. Only if they want something to show:
    {cmd} digest --picture ../FILE.png draws the net with them, without any text.
 
