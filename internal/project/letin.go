@@ -238,6 +238,12 @@ func (cfg *Config) allowed(look bool) error {
 // run it without asking.
 func LetInCommand() string { return brand.Cmd("setup", "--here") }
 
+// WaitingHint names the list of all repositories that wait. It says that looking is safe: agents took
+// the command for the yes itself, and did not dare to run it (issue 307).
+func WaitingHint() string {
+	return fmt.Sprintf("`%s` lists all repositories that wait. Run by an agent it lets none in, so look first, and the person answers for all at once", brand.Cmd("setup", "--projects"))
+}
+
 func (cfg *Config) allowServer(look bool) error {
 	switch {
 	case cfg.FromEnv:
@@ -293,7 +299,7 @@ func (cfg *Config) allowOnServer(dir, root string, look bool) error {
 		}
 		return api.Errorf(api.CodeRefused, "nobody has let this repository use the project %s on this computer yet", cfg.Project).
 			Hint("%s", how).
-			Hint("`%s` asks about all repositories of this computer at once", brand.Cmd("setup", "--projects")).
+			Hint("%s", WaitingHint()).
 			Hint("it is asked because a repository that somebody else wrote can carry the name of your project")
 	}
 	roots, err := Attached(cfg.DataDir, cfg.Project)

@@ -105,6 +105,17 @@ func TestNewerWithoutAServer(t *testing.T) {
 	}
 }
 
+// The agent of a trial noted the offer as well, and the person was asked twice (issue 307).
+func TestNewerIsNoLeftover(t *testing.T) {
+	_, _, start := newerCLI(t)
+	if out := start(); !strings.Contains(out, newerWord) || !strings.Contains(out, "do not note it") {
+		t.Errorf("%s", out)
+	}
+	if !strings.Contains(toldText(), "not the offer to update") {
+		t.Error("the look back takes the offer for a leftover")
+	}
+}
+
 func TestNewerIsSilent(t *testing.T) {
 	for name, change := range map[string]func(*testCLI){
 		"in a cloud":        func(x *testCLI) { x.Env[envCloud] = "true" },

@@ -2,6 +2,7 @@ package cli
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -122,6 +123,9 @@ func leftUnavailable(err error, held int) string {
 	line := fmt.Sprintf("%s leftovers unavailable: %s", brand.Title, cut(readPlain(e.Message), hookReasonChars))
 	if refused(err) && len(e.Hints) > 0 {
 		line += ": " + hookStep(e.Hints[0])
+		if slices.Contains(e.Hints, project.WaitingHint()) {
+			line += ". " + project.WaitingHint()
+		}
 		if held > 0 {
 			line += fmt.Sprintf(". Until then %s on this machine", plural(held, "note waits", "notes wait"))
 		}

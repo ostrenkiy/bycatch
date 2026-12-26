@@ -63,7 +63,7 @@ of Claude Code and Codex. A repository with a {file} keeps what it uses.
   --login ADDRESS   sign in there as well: one inbox for all your computers
   --here            the repository you are in: let it use its inbox, or give it
                     homes of its own; --apart: a second copy gets its own inbox
-  --projects        one yes for all repositories here that wait for it
+  --projects        lists what waits for your yes, and lets none in without it
   --trust ADDRESS   for a new machine in a cloud: what is cloned from there may
                     use its inbox. HOST/ann/site=PROJECT, or HOST/ann/* for all
   --remove          with --here or --trust: that one. Alone: all but your notes,
@@ -530,7 +530,7 @@ func setupNext(c *Context, place setup.Computer, res setupResult, choices []rule
 		next = append(next, "In a project, say to your agent: \"Test my "+brand.Title+" homes.\" It shows whether notes arrive.")
 	}
 	if setupHasServer(c, place.DataDir) {
-		next = append(next, "Each repository needs your yes once before it uses your inbox on the server: your agent asks, or run "+project.LetInCommand()+" in it. All at once: "+brand.Cmd("setup", "--projects")+".")
+		next = append(next, "Each repository needs your yes once before it uses your inbox on the server: your agent asks, or run "+project.LetInCommand()+" in it. "+brand.Cmd("setup", "--projects")+" lists all that wait, for one answer.")
 	}
 	if slices.Contains(res.Undecided, rules.Topics[0].Kinds[0]) && !setupPerson(c) {
 		next = append(next, "Ask the person where tasks and ideas go, then: "+brand.Cmd("setup", "--tasks", "HOME")+". Or leave it open until the first one comes up.")
