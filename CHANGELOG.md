@@ -5,6 +5,11 @@ its notes from here: the section has to be there before the version is tagged.
 
 ## Unreleased
 
+**Better**
+
+- **"Clean up the backlog" reaches Bycatch's guide more often.** The list at the start of a session now names `bycatch groom` and
+  `bycatch health`. Before, only the skill did, and an agent that did not open it worked without the guide.
+
 ## v0.8.0 (2026-12-26)
 
 **You choose the projects Bycatch works in, and the words of your chat stay off a server.**

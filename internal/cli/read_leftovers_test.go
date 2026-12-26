@@ -40,7 +40,7 @@ func TestPrimeOpensWithTheLeftovers(t *testing.T) {
 waiting for a person
   B-2  2h  question  "Keep the v1 API, or may it break?"
 ` + leftAuthorship + " " + leftFollow + "\n" + leftNotice + "\n" + brand.Cmd("add", "TITLE", "--why", "TEXT") + ` notes a leftover · ` + brand.Cmd("sort") + ` lists them with their reasons · ` + brand.Cmd("sort", "--done", "ID") + `, --drop or --send --owner NAME sorts one
-`
+` + leftTidy() + "\n"
 	got := sortOK(t, x, "prime")
 	if got != want {
 		t.Errorf("prime:\n%s\nwant:\n%s", got, want)
@@ -72,7 +72,7 @@ func TestPrimeWithAnEmptyBuffer(t *testing.T) {
 	x := sortCLI(t)
 	got := sortOK(t, x, "prime")
 	// Two lines and no more: no title is listed, so nothing is said about titles.
-	if got != brand.Title+" leftovers · 0 unsorted · 0 waiting for a person\n"+leftNotice+"\n"+leftCommands()+"\n" {
+	if got != brand.Title+" leftovers · 0 unsorted · 0 waiting for a person\n"+leftNotice+"\n"+leftCommands()+"\n"+leftTidy()+"\n" {
 		t.Errorf("the brief of an empty buffer:\n%s", got)
 	}
 	if _, err := os.Stat(sortBufferFile(x)); !os.IsNotExist(err) {
@@ -110,7 +110,7 @@ func TestHookSessionStartListsWhatAnotherSessionLeft(t *testing.T) {
 		want := brand.Title + ` leftovers · 2 unsorted · 0 waiting for a person
   B-2  1d  no kind yet  "Tune the cache size"
   B-1  1d  no kind yet  "Fix the flaky login test"
-` + leftAuthorship + " " + leftFollow + "\n" + leftNotice + "\n" + leftCommands() + "\n" + leftLook + "\n"
+` + leftAuthorship + " " + leftFollow + "\n" + leftNotice + "\n" + leftCommands() + "\n" + leftTidy() + "\n" + leftLook + "\n"
 		if got != want {
 			t.Errorf("source %s: the hook prints:\n%s\nwant:\n%s", source, got, want)
 		}

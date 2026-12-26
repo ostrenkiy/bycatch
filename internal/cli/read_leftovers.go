@@ -58,6 +58,13 @@ func leftCommands() string {
 	)
 }
 
+// leftTidy names the way in for a person's own request to tidy. An agent that was asked to clean up a
+// backlog had the skill in its list, did not open it, and worked without the guide
+// (docs/decisions/2026-12-26-the-brief-names-the-way-to-tidy.md).
+func leftTidy() string {
+	return "Asked to clean up a backlog or anything else the project keeps, run " + brand.Cmd("groom") + " first: it says how. Asked how healthy a backlog is, run " + brand.Cmd("health") + " first."
+}
+
 // leftNotice says what is worth a note, before the work begins. Without it a session learns that
 // only from the question at its end, or from a skill that it may not open
 // (docs/decisions/2026-12-26-the-brief-says-what-is-worth-a-note.md).
@@ -144,7 +151,7 @@ func leftText(s loop.State, v leftView) string {
 		b.WriteString(leftAuthorship + " " + leftFollow + "\n")
 	}
 	b.WriteString(loopUnsent(s))
-	b.WriteString(leftNotice + "\n" + leftCommands() + "\n")
+	b.WriteString(leftNotice + "\n" + leftCommands() + "\n" + leftTidy() + "\n")
 	return b.String()
 }
 
