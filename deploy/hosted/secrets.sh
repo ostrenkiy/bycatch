@@ -56,8 +56,6 @@ ask "GitHub, Client secret" '[A-Za-z0-9_-]{20,200}'
 sign_in github_secret "$answer"
 ask "Better Stack, address of the heartbeat" 'https://[A-Za-z0-9./_-]{10,200}'
 secret heartbeat "$answer"
-ask "Key for the watcher, from your account page (later is fine)" 'bycatch_[A-Za-z0-9_-]{43}'
-secret watch-key "$answer"
 answer=''
 
 if grep -Eq '^github_(id|secret) = ""' "$dir/service.toml"; then

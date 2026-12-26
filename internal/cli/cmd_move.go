@@ -79,7 +79,7 @@ type (
 		Project  string     `json:"project"`
 		Notes    int        `json:"notes"`
 		Unsorted int        `json:"unsorted"`
-		New      int        `json:"new"` // how many were not there yet, once they are moved
+		New      *int       `json:"new,omitempty"` // how many were not there yet; only once they are moved
 		Error    *api.Error `json:"error,omitempty"`
 	}
 )
@@ -162,14 +162,18 @@ func moveOne(c *Context, from, to place, name string) (moveCount, error) {
 		return n, err
 	}
 	defer dst.Close()
-	n.New, err = buffer.PutAll(c.Context(), all, dst)
+	fresh, err := buffer.PutAll(c.Context(), all, dst)
+	n.New = &fresh
 	return n, err
 }
 
 func moveSay(c *Context, res moveResult, looked int) {
 	notes, unsorted, fresh, failed := 0, 0, 0, 0
 	for _, n := range res.Projects {
-		notes, unsorted, fresh = notes+n.Notes, unsorted+n.Unsorted, fresh+n.New
+		notes, unsorted = notes+n.Notes, unsorted+n.Unsorted
+		if n.New != nil {
+			fresh += *n.New
+		}
 		if n.Error != nil {
 			failed++
 		}

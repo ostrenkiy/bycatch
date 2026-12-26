@@ -62,6 +62,8 @@ for _ in $(seq 30); do
 done
 curl -fsS --max-time 2 -o /dev/null http://127.0.0.1:7878/healthz ||
 	fail "the data is back, and the service does not answer: journalctl -u bycatch. What was there before is in $aside"
+# The key of the watcher on this machine is none of the accounts that came back.
+sh "$(dirname "$0")/watch-key.sh" || say "the watcher needs a key: put one into /etc/bycatch/watch-key"
 systemctl start bycatch-copy.timer bycatch-copy.path bycatch-watch.timer
 say "$(wc -l <"$work/list") files are back, and the service answers, after $(($(date +%s) - start)) seconds"
 say "what was there before is in $aside"

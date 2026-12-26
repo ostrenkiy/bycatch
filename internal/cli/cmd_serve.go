@@ -29,6 +29,7 @@ func init() {
 			}
 			f.String("accounts", "", "")
 			f.String("invite", "", "")
+			f.Bool("watcher-key", false, "")
 			f.Bool("try", false, "")
 		},
 		Run: runServe,
@@ -36,7 +37,7 @@ func init() {
 }
 
 const serveHelp = `usage: {cmd} serve [--addr HOST:PORT] [--token-file FILE] [--data DIR]
-       | --accounts FILE | --invite NAME | --try
+       | --accounts FILE | --invite NAME | --watcher-key | --try
 
 Shares the inbox of every project over HTTP until interrupted.
 Clients set {env:SERVER} and {env:TOKEN}; {file} names none.
@@ -47,6 +48,8 @@ Clients set {env:SERVER} and {env:TOKEN}; {file} names none.
   --accounts FILE    a service for several people who sign in, with the settings
                      in FILE; --invite NAME lets somebody in, and --try tests a
                      new version on a COPY of DIR (docs/service.md)
+  --watcher-key      print a new key for the watcher of that service, which has
+                     an account of its own; the one before stops
 
 A key is TOKEN, or NAME: TOKEN [PROJECT ...] to say whose it is and which
 projects it opens (default: all). Keys also come from {env:SERVE_TOKENS},
@@ -80,6 +83,8 @@ func runServe(c *Context) error {
 		return serveTry(c, dataDir)
 	case c.Str("invite") != "":
 		return serveInvite(c, dataDir, c.Str("invite"))
+	case c.Bool("watcher-key"):
+		return serveWatcherKey(c, dataDir)
 	case c.Str("accounts") != "":
 		return serveAccounts(c, dataDir)
 	}
@@ -188,6 +193,20 @@ func serveInvite(c *Context, dataDir, name string) error {
 		}{name})
 	}
 	c.Printf("%s can sign in within 30 days\n", name)
+	return nil
+}
+
+func serveWatcherKey(c *Context, dataDir string) error {
+	key, err := service.WatcherKey(c.Context(), dataDir)
+	if err != nil {
+		return api.AsError(err)
+	}
+	if c.JSON {
+		return c.PrintJSON(struct {
+			Key string `json:"key"`
+		}{key})
+	}
+	c.Printf("%s\n", key)
 	return nil
 }
 
