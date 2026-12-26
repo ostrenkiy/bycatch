@@ -289,6 +289,12 @@ else
 		fail "the service does not answer: journalctl -u bycatch"
 fi
 
+# The watcher has an account of its own, in nobody's inbox. An older program
+# cannot make it: there the key comes from an account page.
+if [ ! -s /etc/bycatch/watch-key ]; then
+	sh "$here/watch-key.sh" || say "the watcher has no key yet"
+fi
+
 # Publishing a version must not be enough to reach everybody's agents.
 sh "$here/../server-update.sh" --install --approve >/dev/null || fail "updates could not be set up"
 say "done. Still empty: $(find /etc/bycatch -maxdepth 1 -type f -empty -printf '%f ' | sed 's/^$/nothing/')"

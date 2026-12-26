@@ -87,11 +87,15 @@ func TestMoveFromThisComputerToTheAccount(t *testing.T) {
 	back := t.TempDir()
 	r = x.run("move", "shop", "--from", "account", "--to", back, "--yes", "--json")
 	var res moveResult
-	if err := json.Unmarshal([]byte(r.Stdout), &res); err != nil || !res.Moved || len(res.Projects) != 1 || res.Projects[0].New != 2 {
+	if err := json.Unmarshal([]byte(r.Stdout), &res); err != nil || !res.Moved || len(res.Projects) != 1 || res.Projects[0].New == nil || *res.Projects[0].New != 2 {
 		t.Errorf("%+v, %v", r, err)
 	}
 	if again, err := buffer.All(t.Context(), openIn(t, back, "shop")); err != nil || len(again) != 2 || again[1].Item != got[1].Item {
 		t.Errorf("%+v, %v", again, err)
+	}
+	// Only counted, nothing is said to be new or not.
+	if r := x.run("move", "--from", "account", "--to", "here", "--json"); r.Code != 0 || strings.Contains(r.Stdout, `"new"`) {
+		t.Errorf("%+v", r)
 	}
 	// A note whose number is taken here says which one it had.
 	put(t, x.Env[project.EnvDataDir], testProject, "taken")

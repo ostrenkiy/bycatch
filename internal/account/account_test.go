@@ -303,6 +303,32 @@ func TestDeleteTakesEverythingAndCanGoOn(t *testing.T) {
 	}
 }
 
+func TestTheMachineHasAnAccountThatNobodySignsInTo(t *testing.T) {
+	a, _, _ := open(t)
+	first, err := a.MachineKey(t.Context(), "watcher")
+	if err != nil {
+		t.Fatal(err)
+	}
+	k, err := a.Key(t.Context(), first)
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := a.MachineKey(t.Context(), "watcher")
+	if err != nil {
+		t.Fatal(err)
+	}
+	again, err := a.Key(t.Context(), second)
+	if err != nil || again.Account != k.Account || again.Space != k.Space {
+		t.Errorf("%+v and %+v, %v", k, again, err)
+	}
+	if _, err := a.Key(t.Context(), first); err == nil {
+		t.Error("the key before still works")
+	}
+	if _, _, err := a.SignIn(t.Context(), Identity{Service: "github", Subject: "watcher", Name: "watcher"}); !errors.Is(err, ErrNotInvited) {
+		t.Errorf("somebody of that name: %v", err)
+	}
+}
+
 func TestNoSecretIsStored(t *testing.T) {
 	a, _, dir := open(t)
 	ctx := t.Context()

@@ -4,8 +4,8 @@ For whoever runs the one service that everybody shares
 ([why it is built like this](decisions/2026-12-25-one-service-for-everybody-with-a-space-for-each-person.md)). For a
 server of your own you need none of this: [One inbox for several computers](shared-inbox.md).
 
-**State on 26 December 2026:** the scripts are rehearsed on throwaway machines, with accounts and the published v0.6.0, and no
-machine is rented. How the service itself works, from inviting somebody to its limits: [service.md](service.md).
+**State on 26 December 2026:** the machine is rented and runs v0.7.0, for its owner only. Copies arrive at the storage, one of them was
+restored on an empty machine, and the watcher raised an alarm when it had to. How the service itself works, from inviting somebody to its limits: [service.md](service.md).
 
 ## What runs where
 
@@ -62,7 +62,7 @@ that sends them runs as another user, `bycatch-send`, and cannot read a note.
    | --- | --- |
    | `service.toml` | `github_id` and `github_secret` of the sign-in ([service.md](service.md)). The addresses are there already. Until both are in, the service does not start |
    | `copy-login` | the file of this name that step 2 made: `KEYID:KEY` of the key that can only add |
-   | `watch-key` | a key for the watcher, made on the account page like one for a cloud session. It writes one note into a project named `watch`. The account of whoever runs the machine will do: root there can read every note anyway |
+   | `watch-key` | nothing to do: `setup.sh` makes it, for an account that no person has and nobody can sign in to. On a machine from before that, take the old key back on the account page and run `sh deploy/hosted/watch-key.sh` |
    | `heartbeat` | the address of the heartbeat |
 
 7. Look: `systemctl start bycatch-copy bycatch-watch`, then
@@ -155,5 +155,9 @@ Two things were changed. Caddy's address for changing settings is off, because e
 note that waits for a yes is shown to an app in full, since a yes is to the whole text; v0.6.0 still cuts a reason after 700
 characters.
 
-**Not tried:** a rented machine, real certificates for two names, Backblaze and Better Stack themselves, a full disk, ARM, a restart of
-the machine for security updates, and signing in with the real GitHub. A rented machine is slower than this one.
+**On the rented machine,** the same day: `/healthz` at both addresses with real certificates, the sign-in with GitHub, a computer that
+connected, noted, listed and disconnected, and Claude, which showed the net through `/mcp`. From outside only the ports 22, 80 and 443 are
+open, and what a stranger can ask was refused. The newest copy from Backblaze ran on an empty machine after 8 seconds, with the account, the
+note and a key that still worked. Better Stack wrote while the watcher had no key.
+
+**Not tried:** a full disk, ARM, a restart of the machine for security updates, an approved update on the rented machine, and ChatGPT.
