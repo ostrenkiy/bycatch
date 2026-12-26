@@ -5,6 +5,10 @@ its notes from here: the section has to be there before the version is tagged.
 
 ## Unreleased
 
+**An inbox belongs to one person.** The guide to a server of your own told each person to take a key. It now says to share an inbox only
+between your own computers and cloud sessions: a colleague with a key would read your notes before you have looked at them. If you have
+given somebody a key, take it back, or move to the server where each person signs in. Nothing in the program changes.
+
 **The setup ends with what to do next, and names the look back.** The last question, which projects you pick, now comes before the summary and not after it.
 The summary tells everybody that the agent can look back at old chats; in v0.8.0 whoever set up a new computer was not told. The projects you used last
 stand first in the list. If a look back finds something in a project where Bycatch is off, your agent asks whether to switch it on, so that what you keep is noted.

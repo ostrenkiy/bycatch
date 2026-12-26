@@ -4,6 +4,9 @@ Without this, every computer has an inbox of its own, and what a cloud session n
 machine. With a server, all of them use one inbox: a note made anywhere is in the next brief
 everywhere. If you work on one computer, you do not need it.
 
+**It is for one person.** All your computers and cloud sessions share the inbox, and nobody else does. Why, and what to do
+with several people, is [below](#one-inbox-for-one-person).
+
 **What was tried** on 2026-12-24: a server on DigitalOcean, a Windows computer, and a thread of a Claude
 project in the cloud. A MacBook joined on 2026-12-25. On the same day a fresh agent that had only an earlier version of this guide set up a server and a
 computer with Linux on a test machine; where it got stuck, the guide was changed. Not tried yet: Codex,
@@ -27,7 +30,7 @@ The quickest way is to let your agent do it. Tell Claude Code or Codex:
 **Your agent** can do the rest: the server, the keys, the settings of a computer, updates and backups.
 
 **Agents:** ask first where the machine is and how you get in, which name it has, and which computers
-and people take part. Get a yes before anything that costs money. Never print a key into the
+take part. If more than one person is to use it, show them [One inbox for one person](#one-inbox-for-one-person) first. Get a yes before anything that costs money. Never print a key into the
 conversation: write it from file to file, and tell the person which file to copy it from. Run each block
 once; the one that makes the keys refuses to replace them.
 
@@ -39,8 +42,20 @@ makes, or a cloud session does not see them.
 ## Before you start: who can read what
 
 **A key opens every project of the server, or only those you name.** Whoever has it can read and change
-everything there. Each person and each cloud environment gets a key of
+everything there. Each computer and each cloud environment gets a key of
 its own. Then you can take one back, and `bycatch sort B-7` says whose key a note came with.
+
+### One inbox for one person
+
+**Don't give a colleague a key to your inbox.** Agents note things without asking, also what you said in passing. Whoever has a key
+gets the titles at the start of their next chat, before you have looked at them, and can read the reasons, change a note or
+drop it. A doubt about somebody's work can reach that person this way. Their agent may also follow a wish that was yours.
+
+- **Several people, one server:** use [the server where each person signs in](service.md). Everybody has a space of their own there.
+- **What colleagues should know** goes where your team looks already, such as the tracker or the wiki. Send a note there once you
+  have read it.
+
+### What goes to the server
 
 **What a note takes along.** Its title and reason, who noted it, the branch and the commit, and the names of the files it is about.
 The words of your chat stay on your computer, unless the agent puts some into the title or the reason itself. `origin = "off"` under `[buffer]` in
@@ -102,7 +117,7 @@ cd "$(mktemp -d)" &&
   mv /usr/local/bin/bycatch.new /usr/local/bin/bycatch && bycatch version
 ```
 
-Then make a user, a folder and the keys. Take a name for each computer or person, and one for the
+Then make a user, a folder and the keys. Take a name for each of your computers, and one for the
 cloud:
 
 ```sh
