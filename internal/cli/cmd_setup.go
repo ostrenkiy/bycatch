@@ -297,6 +297,11 @@ func setupComputer(c *Context, choices []rules.Choice) error {
 	if place.Codex != "" {
 		res.Agents = append(res.Agents, "Codex")
 	}
+	// The last question comes before the result, so that what is left to do stands at the very end.
+	var askErr error
+	if accountErr == nil {
+		askErr = setupAskWaiting(c, "Almost done. One question is left.")
+	}
 	if place.Chosen {
 		res.Projects = setupChosen(c, place)
 	}
@@ -311,7 +316,7 @@ func setupComputer(c *Context, choices []rules.Choice) error {
 	if accountErr != nil {
 		return accountErr
 	}
-	return setupAskWaiting(c)
+	return askErr
 }
 
 // setupChosen lists the repositories without files of ours that a person chose, by path.
@@ -603,13 +608,11 @@ func setupNext(c *Context, place setup.Computer, res setupResult, choices []rule
 		}
 	}
 	if slices.ContainsFunc(choices, func(choice rules.Choice) bool { return choice.Home == rules.HomeAgent }) {
-		next = append(next, "In a project, say to your agent: \"Test my "+brand.Title+" homes.\" It shows whether notes arrive.")
+		next = append(next, "Say \"Test my "+brand.Title+" homes\" in a project, to see whether notes arrive.")
 	}
 	if place.Chosen {
 		if !setupPerson(c) {
 			next = append(next, "Ask the person for the projects: "+brand.Cmd("setup", "--projects")+" lists them.")
-		} else if waits, _ := setupWaiting(c, place); len(res.Projects) == 0 && len(waits) == 0 { // else the question follows
-			next = append(next, "Choose a project: say \"Use "+brand.Title+" here\" to your agent in it.")
 		}
 	} else if setupHasServer(c, place.DataDir) {
 		next = append(next, "Each repository needs your yes once before it uses your inbox on the server: your agent asks, or run "+project.LetInCommand()+" in it. "+brand.Cmd("setup", "--projects")+" lists all that wait, for one answer.")
@@ -617,8 +620,19 @@ func setupNext(c *Context, place setup.Computer, res setupResult, choices []rule
 	if slices.Contains(res.Undecided, rules.Topics[0].Kinds[0]) && !setupPerson(c) {
 		next = append(next, "Ask the person where tasks and ideas go, then: "+brand.Cmd("setup", "--tasks", "HOME")+". Or leave it open until the first one comes up.")
 	}
-	if res.Changed() && !(place.Chosen && len(res.Projects) == 0) {
-		next = append(next, "If you like, tell your agent: look back at my old sessions with "+brand.Title+".")
+	if res.Changed() {
+		say := "Tell your agent "
+		if !setupPerson(c) {
+			say = "Tell the person that they can ask you: "
+		} else if place.Chosen && len(res.Projects) == 0 {
+			say = "In a project, tell your agent \"Use " + brand.Title + " here\", then "
+		}
+		next = append(next, say+"\"Look back at my old sessions with "+brand.Title+"\". It shows what came up and was never done.")
+	} else {
+		if place.Chosen && len(res.Projects) == 0 {
+			next = append(next, "Choose a project: say \"Use "+brand.Title+" here\" to your agent in it.")
+		}
+		next = append(next, "Work as usual. The first catch shows at the end of a turn.")
 	}
 	return next
 }
@@ -689,8 +703,11 @@ func setupText(place setup.Computer, res setupResult) string {
 	for i, step := range res.Next {
 		b.WriteString(fmt.Sprintf("  %d. %s\n", i+1, strings.ReplaceAll(setupWrap(strings.Fields(step), 74), "\n", "\n     ")))
 	}
-	b.WriteString(fmt.Sprintf("  %d. Work as usual. The first catch shows at the end of a turn.\n", len(res.Next)+1))
-	b.WriteString("\nSee whether it works: " + brand.Cmd("check") + "\nTake it all out again: " + brand.Cmd("setup", "--remove") + "\n")
+	check := "See whether it works: "
+	if place.Profile != "" { // the terminal that is open does not find the program
+		check = "See whether it works, in a new terminal: "
+	}
+	b.WriteString("\n" + check + brand.Cmd("check") + "\nTake it all out again: " + brand.Cmd("setup", "--remove") + "\n")
 	return b.String()
 }
 

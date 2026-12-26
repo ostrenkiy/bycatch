@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/ostrenkiy/bycatch/internal/api"
 	"github.com/ostrenkiy/bycatch/internal/project"
@@ -298,6 +299,11 @@ func TestSetupAsksInWhichProjectsItWorks(t *testing.T) {
 	if r.Code != 0 || !strings.Contains(r.Stderr, "It is off in these 3:") || !strings.Contains(r.Stderr, "~/dev/work") || strings.Contains(r.Stderr, "server") {
 		t.Fatalf("%+v", r)
 	}
+	// What is left to do comes after the last answer, and counts it.
+	if in, next := strings.Index(r.Stdout, "works in 2 more projects"), strings.Index(r.Stdout, "\nNext\n"); in < 0 || next < in ||
+		!strings.Contains(r.Stdout, "works in 2 projects you chose") || strings.Contains(r.Stdout, "inbox app") {
+		t.Errorf("the end of the setup:\n%s", r.Stdout)
+	}
 	if r := d.run("setup", "--json"); !strings.Contains(r.Stdout, `"only_chosen":true`) || !strings.Contains(r.Stdout, "blog") || strings.Contains(r.Stdout, "work") {
 		t.Errorf("chosen: %+v", r)
 	}
@@ -319,5 +325,23 @@ func TestSetupAsksInWhichProjectsItWorks(t *testing.T) {
 	}
 	if r := d.run("setup", "--everywhere", "maybe"); r.Code != api.ExitUsage {
 		t.Errorf("%+v", r)
+	}
+}
+
+// Of many projects the ones in use come first. Git's own files say so, whatever agent somebody has.
+func TestSetupListsTheProjectsInUseFirst(t *testing.T) {
+	d := newDesk(t, "app", "blog", "shop")
+	d.Now = time.Now()
+	for name, days := range map[string]int{"app": 40, "blog": 3} {
+		at := d.Now.Add(-time.Duration(days) * 24 * time.Hour)
+		if err := os.Chtimes(filepath.Join(d.path(name), ".git", "HEAD"), at, at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	d.Stdin = "\n"
+	r := d.run("setup", "--projects")
+	shop, blog, app := strings.Index(r.Stderr, "~/dev/shop"), strings.Index(r.Stderr, "~/dev/blog"), strings.Index(r.Stderr, "~/dev/app")
+	if shop < 0 || blog < shop || app < blog {
+		t.Errorf("%s", r.Stderr)
 	}
 }
