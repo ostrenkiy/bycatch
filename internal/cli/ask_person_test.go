@@ -95,8 +95,11 @@ func TestStartOffersToGoThroughWhatWaits(t *testing.T) {
 func TestStopIsSettledByAReplyWithTheList(t *testing.T) {
 	x := sortCLI(t)
 	list := map[string]any{"last_assistant_message": strings.Repeat("What I did. ", 30) + "\n**" + waitMark + " 1 waits for you**\n1. **Frankfurt or Paris?**"}
-	if q := toldStop(t, x, list); !strings.HasPrefix(q, toldStart) {
-		t.Errorf("a list of others' notes settles nothing: %q", q)
+	if q := toldStop(t, x, list); q != "" {
+		t.Errorf("the person would read the same list twice: %q", q)
+	}
+	if q := toldStop(t, x, toldLong); !strings.HasPrefix(q, toldStart) {
+		t.Errorf("a list of others' notes settles nothing, the look back only waits: %q", q)
 	}
 	sortOK(t, x, "add", "Which region for the backups?", "--why", "the rule on data", "--kind", "question")
 	list["stop_hook_active"] = true

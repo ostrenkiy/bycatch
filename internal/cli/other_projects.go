@@ -20,7 +20,8 @@ const (
 	othersAfter = 3
 )
 
-// othersLine is the question at the start of a session, or nothing.
+// othersLine is the question, or nothing. It stands in the text that an agent reads right before the message that
+// ends its turn. Given at the start of a session it was asked twice: in the answer, and in the message after the look back.
 func othersLine(c *Context, cfg *project.Config) string {
 	if !project.OnlyChosen(cfg.DataDir) || c.Env.Get(envCloud) != "" || c.Env.Get("CI") != "" {
 		return ""
@@ -44,8 +45,8 @@ func othersLine(c *Context, cfg *project.Config) string {
 	if os.WriteFile(said, nil, 0o600) != nil {
 		return ""
 	}
-	return fmt.Sprintf("%[1]s works only in this project so far, and %[2]d notes have gone from here to where they belong. Ask the person in one line, after what they asked for, "+
-		"whether they want it in their other projects too. It is asked this one time. If they say yes, %[3]s lists the projects to pick from, and %[4]s takes all, later ones too. "+
+	return fmt.Sprintf("- One question more, for this message alone: %[1]s works only in this project so far, and %[2]d notes have gone from here to where they belong. Ask the person in one line "+
+		"whether they want it in their other projects too. It is the last number of the list, or the last line where nothing else waits. If they say yes, %[3]s lists the projects to pick from, and %[4]s takes all, later ones too. "+
 		"If they say no or nothing, leave it. This is no leftover: do not note it.\n",
 		brand.Title, n, brand.Cmd("setup", "--projects"), brand.Cmd("setup", "--everywhere", "on"))
 }
