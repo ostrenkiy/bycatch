@@ -5,6 +5,9 @@ its notes from here: the section has to be there before the version is tagged.
 
 ## Unreleased
 
+**Claude in the cloud finds the notes of a repository with a `.bycatch.toml`.** Such a file names the inbox, and the cloud plugin looked only at the address of the
+repository, so it said that Bycatch is not used there. The plugin is also silent now where the program is set up and a proxy holds its key.
+
 **A look back at a busy month says what it leaves out.** It still shows at most ten things per project, and now says how many more it found and that
 you can see them. Where helpers share the reading, each also reports what was finished or taken back, so that an old wish you dropped later does
 not come back as open. Several projects are done one after the other, with numbers that go on.

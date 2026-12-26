@@ -29,6 +29,8 @@ import (
 
 var aboutRepository = text("Only for a session that works in a repository: its address, as `git remote get-url origin` prints it, without a name or key in it.")
 
+var aboutFile = text("Only if the repository has a file " + brand.ProjectFile() + ": the name after project = in it.")
+
 const (
 	// isUsed stands in the answer about a repository with an inbox. The hook of the cloud plugin looks for it.
 	isUsed = brand.Name + "-is-on"
@@ -65,14 +67,16 @@ var settleTool = tool("settle_note", "Settle a note", "Records that a note was f
 	})
 
 var useTool = tool("use_here", "Use "+brand.Title+" in this repository", "Gives a repository an inbox in the person's net. Only when the person asked for "+brand.Title+" in this repository, in this chat.",
-	object{"readOnlyHint": false, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false}, []string{"repository"}, object{"repository": aboutRepository})
+	object{"readOnlyHint": false, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false}, []string{"repository"}, object{"repository": aboutRepository, "project": aboutFile})
 
-// find is pick for a caller that may name a repository instead.
+// find is pick for a caller that may name a repository instead, and the project that a file in the repository
+// names. As on a computer, the file goes before the address. A name from a file is taken as it is: a part of one, or a list of
+// the person's projects, is for a chat.
 func find(names []string, want, repository string) (string, error) {
-	if want != "" || repository == "" {
+	if repository == "" {
 		return pick(names, want)
 	}
-	name, err := named(repository)
+	name, err := named(repository, want)
 	if err != nil {
 		return "", err
 	}
@@ -82,7 +86,13 @@ func find(names []string, want, repository string) (string, error) {
 	return name, nil
 }
 
-func named(repository string) (string, error) {
+func named(repository, inFile string) (string, error) {
+	if inFile = strings.TrimSpace(inFile); inFile != "" {
+		if !project.ValidName(inFile) {
+			return "", api.Errorf(api.CodeUsage, "this is no name of a project").Hint("Give the name after project = in %s, as it stands there", brand.ProjectFile())
+		}
+		return inFile, nil
+	}
 	name := project.NameByRemote(repository)
 	if name == "" || !project.ValidName(name) {
 		return "", api.Errorf(api.CodeUsage, "this is no address of a repository on a server").Hint("Give what `git remote get-url origin` prints. A repository without one has no inbox here")
@@ -273,8 +283,9 @@ func inRepository(s string) bool {
 // settled at once.
 func (c call) use(a struct {
 	Repository string `json:"repository"`
+	Project    string `json:"project"`
 }) (string, error) {
-	name, err := named(a.Repository)
+	name, err := named(a.Repository, a.Project)
 	if err != nil {
 		return "", err
 	}

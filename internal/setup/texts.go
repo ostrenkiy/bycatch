@@ -73,6 +73,7 @@ func baseData() textData {
 		InstallAt:   InstallAt,
 		CloudIsUsed: CloudIsUsed,
 		Env:         strings.ToUpper(brand.Name),
+		Project:     brand.ProjectFile(),
 		Details:     rules.DetailsQuiet,
 		Changes:     rules.ChangesItem,
 		Begin:       brand.MarkerBegin(),

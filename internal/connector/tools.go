@@ -49,7 +49,7 @@ var tools = []object{
 	tool("show_net", "What is in my net", "Shows the notes that the person's coding agents left: those that wait for the person's yes or answer and, with everything, the others too. "+
 		"Use it when they ask what is in their net, what waits for them, or about their notes in "+brand.Title+". It changes nothing.",
 		object{"readOnlyHint": true, "openWorldHint": false}, nil, object{
-			"project":    text("Only this project. Leave it out for all of them."),
+			"project":    text("Only this project. Leave it out for all of them. With repository: only the name after project = in its file " + brand.ProjectFile() + ", if there is one."),
 			"repository": aboutRepository,
 			"everything": object{"type": "boolean", "description": "Also show the notes that wait for an agent and not for the person."},
 		}),
@@ -57,7 +57,7 @@ var tools = []object{
 		object{"readOnlyHint": false, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false}, []string{"title", "why"}, object{
 			"title":      text("What it is, in one line that is clear without this chat."),
 			"why":        text("Why it matters and what an agent has to know, in the person's sense. No passwords or keys."),
-			"project":    text("Which project it belongs to. Leave it out if you do not know: with several, the answer names them."),
+			"project":    text("Which project it belongs to. Leave it out if you do not know: with several, the answer names them. With repository: only the name after project = in its file " + brand.ProjectFile() + ", if there is one."),
 			"repository": aboutRepository,
 		}),
 	tool("answer_note", "Answer a note", "Passes on what the person said to one note that waits for them. Use it only for an answer that the person gave in this chat, and once for each note. "+
@@ -156,7 +156,7 @@ func (c call) show(a struct {
 		}
 		names = []string{name}
 		if a.Repository != "" {
-			out.Here, a.Everything = isUsed, true
+			out.Here, out.Projects, a.Everything = isUsed, names, true
 		}
 	}
 	type found struct {

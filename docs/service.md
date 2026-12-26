@@ -93,7 +93,7 @@ go run ./internal/setup/gen -connector https://api.example/mcp -out DIR -version
 Zip what is in DIR, add it at [claude.ai/customize/plugins](https://claude.ai/customize/plugins/yours) with "Upload plugin", open it there and connect it under Connectors.
 From then on a new session looks whether the repository has an inbox in the account. If not, it says nothing. "Use Bycatch here" gives it one.
 
-What such a session may do is in [this decision](decisions/2026-12-26-a-cloud-session-proposes-and-the-person-decides.md). On a machine that has the program and its key,
+What such a session may do is in [this decision](decisions/2026-12-26-a-cloud-session-proposes-and-the-person-decides.md). On a machine that has the program and the address of its server,
 the hooks of the plugin are silent. **Tried so far:** that a plugin from claude.ai reaches a thread of a project with its hook at the start, its skill and its connector
 (26 December 2026). The real plugin was not tried there yet.
 
