@@ -127,6 +127,12 @@ type Files interface {
 	// Look answers as Checker.Look does. What the agent wrote is not known, so at most it
 	// says that the file stands.
 	Look(ctx context.Context, traces []string) []Standing
+
+	// Away reports whether a text that was put into a file is on another branch only, and which.
+	// file is its path in the repository, and says tells whether the text of a file has it. trace
+	// is what Trace or a Checker gave, or empty where the text was put there on another machine;
+	// noted is then the branch to go by. Where nobody can tell, it is not away.
+	Away(trace, file, noted string, says func(text string) bool) (branch string, away bool)
 }
 
 // Detail is a leftover that is worth keeping and too small for an entry of its own: one line

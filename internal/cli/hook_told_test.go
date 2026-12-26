@@ -301,3 +301,19 @@ func TestStopLeavesTheQuestionAboutAnOlderNoteInSight(t *testing.T) {
 		t.Errorf("asked a second time: %q", q)
 	}
 }
+
+// A session that looks back by itself before its last message is not asked afterwards, and the person
+// reads one message (issue 318).
+func TestASessionThatLookedBackIsNotAsked(t *testing.T) {
+	x := sortCLI(t)
+	x.Stdin = leftHookInput(t, x, map[string]any{"source": "startup"})
+	contains(t, "the brief", sortOK(t, x, "hook", "session-start", "--harness", "claude-code"), leftLook)
+	sortOK(t, x, "prime", "--mine")
+	sortOK(t, x, "prime", "--mine", "--told")
+	if q := toldStop(t, x, toldLong); q != "" {
+		t.Errorf("asked all the same: %s", q)
+	}
+	if q := toldStop(t, x, map[string]any{"session_id": "another", "last_assistant_message": toldLong["last_assistant_message"]}); q == "" {
+		t.Error("another session is not asked")
+	}
+}

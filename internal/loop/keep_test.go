@@ -20,9 +20,15 @@ import (
 // safe. None is a file or a tracker, and the loop is not told which is which.
 
 // shelf stands in for the files of the repository that an agent writes into by hand.
-type shelf struct{ now map[string]home.Standing }
+type shelf struct {
+	now  map[string]home.Standing
+	text map[string]string // what the files on the caller's branch say
+}
 
 func (s *shelf) Trace(file string) string { return "file " + file }
+func (s *shelf) Away(_, file, noted string, says func(string) bool) (string, bool) {
+	return noted, noted != "" && !says(s.text[file])
+}
 func (s *shelf) Look(_ context.Context, traces []string) []home.Standing {
 	out := make([]home.Standing, len(traces))
 	for i, trace := range traces {

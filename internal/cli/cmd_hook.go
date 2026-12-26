@@ -299,6 +299,7 @@ func shellHint(system, harness string) string {
 type hookLeft struct {
 	on    bool        // the repository is on the loop
 	state *loop.State // session-start: what the buffer holds
+	told  bool        // session-start: the session is to look back before its last message
 	offer bool        // session-start: the session offers the person to go through what waits
 	end   *buffer.End // session-end: the record that was written, if any
 	held  int         // how many notes wait until somebody lets the repository in
@@ -351,7 +352,7 @@ func hookLeftovers(ctx context.Context, c *Context, cfg *project.Config, event, 
 		}
 		// One offer at a time: the next session makes the other.
 		left.offer = !(state.Groom != nil && state.Groom.Asleep > 0) && offerFits(in.Source) && offerDue(c, cfg, state)
-		left.state = &state
+		left.state, left.told = &state, l.Rules.AskTold
 		return left
 	}
 	end, err := l.SessionEnd(ctx, in.Reason)
@@ -373,10 +374,14 @@ func (l hookLeft) text() string {
 	case l.err != nil:
 		return leftUnavailable(l.err, l.held)
 	case l.state != nil:
-		if l.offer {
-			return leftHookText(*l.state) + waitsLine(*l.state)
+		text := leftHookText(*l.state)
+		if l.told {
+			text += leftLook + "\n"
 		}
-		return leftHookText(*l.state)
+		if l.offer {
+			text += waitsLine(*l.state)
+		}
+		return text
 	}
 	return ""
 }
@@ -422,7 +427,7 @@ func hookStopRun(ctx context.Context, c *Context, cfg, below *project.Config, ha
 // once. Once in a session it also asks what the session told the person and did not note
 // (hook_told.go), and again after some hours. It asks about no item twice, and never when the session is already going on at
 // a stop hook's word. A question or a prepared item that the reply names already is not asked about:
-// the person has it. What the session closed as solved without a yes, and its reply does not name, comes first (hook_closed.go),
+// the person has it. The same holds for an item with a kind whose home nobody has chosen yet. What the session closed as solved without a yes, and its reply does not name, comes first (hook_closed.go),
 // also where the session is going on already. A turn that put a clean-up to the person ends without a question, and one that lost it is asked for it (hook_cleanup.go).
 // A session that noted something for the person is not asked what it only told. below names a
 // project that lies below the session's directory, which is not
@@ -497,7 +502,8 @@ func hookAsk(ctx context.Context, c *Context, cfg *project.Config, harness strin
 		}
 		// A session that noted something for the person has looked back already. Asked again it would
 		// send the same list twice, so this counts as the question about what was only told.
-		if below == "" && len(found.Waiting)+len(found.Proposed) > 0 {
+		homeless, unsorted := splitHomeless(l.Rules, found.Sort)
+		if below == "" && len(found.Waiting)+len(found.Proposed)+len(homeless) > 0 {
 			hookToldSettled(c, cfg, l.Rules, session, in)
 		}
 		found.Waiting = notProposal(found.Waiting, loopTally(cfg).Read().Proposal)
@@ -505,9 +511,12 @@ func hookAsk(ctx context.Context, c *Context, cfg *project.Config, harness strin
 			return res, nil
 		}
 		if put {
-			found.Waiting, found.Proposed = nil, nil
+			found.Waiting, found.Proposed, homeless = nil, nil, nil
 		}
 		found.Waiting, found.Proposed = notSaid(found.Waiting, in.LastMessage), notSaid(found.Proposed, in.LastMessage)
+		if homeless = notSaid(homeless, in.LastMessage); len(homeless) == 0 {
+			found.Sort, found.Undecided = unsorted, nil
+		}
 		if !found.Empty() {
 			res.Asked, res.Ask = true, found
 		}

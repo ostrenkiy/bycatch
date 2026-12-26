@@ -6,6 +6,7 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/ostrenkiy/bycatch/internal/api"
 	"github.com/ostrenkiy/bycatch/internal/brand"
 	"github.com/ostrenkiy/bycatch/internal/loop"
 	"github.com/ostrenkiy/bycatch/internal/rules"
@@ -61,6 +62,20 @@ func splitAnswered(entries []loop.Entry) (answered, others []loop.Entry) {
 		}
 	}
 	return answered, others
+}
+
+// splitHomeless parts the items whose kind has no home yet from the others. The session gave them a
+// kind and can do no more: like a question, they wait for a person, who chooses where such items go.
+func splitHomeless(r *rules.Rules, entries []loop.Entry) (homeless, others []loop.Entry) {
+	others = []loop.Entry{}
+	for _, e := range entries {
+		if k, ok := r.Kind(e.Kind); ok && k.Home == rules.HomeUndecided && e.Answer == "" {
+			homeless = append(homeless, e)
+		} else {
+			others = append(others, e)
+		}
+	}
+	return homeless, others
 }
 
 // notSaid leaves out the items that a reply names already, by id, by title, or in other words that
@@ -143,6 +158,11 @@ func primeMine(c *Context, told bool) error {
 		parts = append(parts, askPerson(told || len(ask.Proposed) > 0 || mineAsksFirst(l.Rules, ask) != "", len(ask.Waiting) > 0))
 	}
 	c.Printf("%s", strings.Join(append(parts, lastMessage()+groomSayAgain(c)), "\n"))
+	if cfg, err := c.Config(); told && err == nil && l.Who.Kind != api.KindPerson && l.Who.Session != "" && cfg.DataDir != "" {
+		// It looks back now, so the end of the turn does not ask for it again, and the person gets one
+		// last message instead of two. How large the record of the session is, only a hook knows.
+		loopAsked(cfg).Add(l.Who.Session, 0, c.Now())
+	}
 	return nil
 }
 

@@ -56,10 +56,12 @@ func (l *Loop) tracePlaced(where string) string {
 //
 // It is done as well as it can be and reports nothing. What it leaves undone is done the next
 // time, and the brief or the command that it stands in front of must not fail for it.
-func (l *Loop) settle(ctx context.Context, id int64) {
+//
+// It returns the copies that it read, without those of items that are safe.
+func (l *Loop) settle(ctx context.Context, id int64) (left []buffer.Kept) {
 	copies, err := l.Buffer.Kept(ctx)
 	if err != nil {
-		return
+		return nil
 	}
 	if id != 0 {
 		var one []buffer.Kept
@@ -72,7 +74,10 @@ func (l *Loop) settle(ctx context.Context, id int64) {
 	}
 	for i, standing := range l.look(ctx, copies) {
 		if ctx.Err() != nil {
-			return
+			return nil
+		}
+		if standing != home.Safe {
+			left = append(left, copies[i])
 		}
 		if copies[i].Back != "" {
 			l.settleBack(ctx, copies[i], standing)
@@ -80,6 +85,7 @@ func (l *Loop) settle(ctx context.Context, id int64) {
 			l.settleKept(ctx, copies[i], standing)
 		}
 	}
+	return left
 }
 
 // settleKept is settle for a copy of an item that is out of the buffer.

@@ -711,7 +711,7 @@ func sortListText(l *loop.Loop, s loop.State) string {
 	var b strings.Builder
 	b.WriteString(loopHeader(s) + "\n" + loopAmongAll(s.Asleep) + loopUnsent(s))
 	if len(s.Unsorted)+len(s.Waiting)+len(s.Proposed) == 0 {
-		b.WriteString("the buffer is empty\n")
+		b.WriteString("the buffer is empty\n" + leftElsewhere(s.Elsewhere, -1, 0))
 		return b.String()
 	}
 	group := func(entries []loop.Entry) {
@@ -744,6 +744,8 @@ func sortListText(l *loop.Loop, s loop.State) string {
 		b.WriteString("prepared, waiting for a person's yes\n")
 		group(s.Proposed)
 	}
+
+	b.WriteString(leftElsewhere(s.Elsewhere, -1, 0))
 
 	unkinded := false
 	for _, e := range s.Unsorted {

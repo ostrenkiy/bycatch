@@ -26,22 +26,23 @@ type leftView struct {
 	unsorted int // most unsorted items listed; negative means all
 	waiting  int // most items listed that wait for an answer, and as many for a yes; negative means all
 	title    int // most characters of a title; 0 means the usual 80
+	branches int // most items listed that are on another branch only; negative means all
 }
 
 // leftFull shows every item.
-var leftFull = leftView{unsorted: -1, waiting: -1}
+var leftFull = leftView{unsorted: -1, waiting: -1, branches: -1}
 
 // leftHookChars is the size the leftovers block of the session-start hook stays under.
 // It is there in every session of the repository.
-const leftHookChars = 1550
+const leftHookChars = 1750
 
 // leftHookViews are the forms of the block the hook tries, largest first. The newest
 // items come first in the list, so they are the last to go.
 var leftHookViews = []leftView{
-	{unsorted: 10, waiting: 5},
-	{unsorted: 6, waiting: 3, title: 60},
-	{unsorted: 3, waiting: 1, title: 40},
-	{unsorted: 1, waiting: 0, title: 40},
+	{unsorted: 10, waiting: 5, branches: 3},
+	{unsorted: 6, waiting: 3, title: 60, branches: 3},
+	{unsorted: 3, waiting: 1, title: 40, branches: 2},
+	{unsorted: 1, waiting: 0, title: 40, branches: 1},
 	{unsorted: 0, waiting: 0},
 }
 
@@ -63,6 +64,43 @@ func leftCommands() string {
 const leftNotice = "When you notice something worth doing or remembering that is not part of your task (a bug, a risk, a follow-up, " +
 	"a decision or a wish of the person), don't act on it: note it right then, one note for each, with where it is, what it is and why it matters. " +
 	"Leave out what is listed already and what nobody would miss."
+
+// leftLook has a session look back before its last message. The hook at the end of a turn can only ask
+// afterwards, and the person then reads two messages that say much the same (issue 318).
+var leftLook = "When your work is done, and before the message that ends it, run " + brand.Cmd("prime", "--mine", "--told") + " once and do what it says: " +
+	"then the person gets one message, and not a second one about the notes. A short answer needs none of this."
+
+// leftFollow lets a note about how the person wants something steer the work it is about. Agents saw
+// such a wish, built the thing the other way, and asked only afterwards
+// (docs/decisions/2026-12-26-a-wish-stays-in-view-until-its-branch-is-merged.md).
+const leftFollow = "If one of them says how the person wants what you are asked to build or change, follow it without asking, and say in your reply that you did. " +
+	"Work beyond your task still needs their yes."
+
+// leftElsewhere lists the rules and the like that are on another branch only, with their reasons
+// where all are listed. Nothing else shows those: the item is sorted, and its text is gone from it.
+func leftElsewhere(items []loop.Elsewhere, most, chars int) string {
+	if len(items) == 0 {
+		return ""
+	}
+	shown := items
+	if most >= 0 && len(items) > most {
+		shown = items[:most]
+	}
+	text := "valid here too, but written down on another branch only\n"
+	for _, e := range shown {
+		if chars > 0 {
+			e.Title = cut(oneLine(e.Title), chars)
+		}
+		text += "  " + e.Ref + "  " + loopKind(e.Item) + "  " + title(e.Title) + "  " + cut(flat(e.File), 60) + " on " + quote(cut(flat(e.On), 40)) + "\n"
+		if why := readPlain(e.Why); most < 0 && why != "" {
+			text += "      why: " + cut(why, sortWhyChars) + "\n"
+		}
+	}
+	if left := len(items) - len(shown); left > 0 {
+		text += fmt.Sprintf("  +%d more (%s)\n", left, brand.Cmd("sort"))
+	}
+	return text
+}
 
 // leftText renders the block.
 func leftText(s loop.State, v leftView) string {
@@ -93,6 +131,8 @@ func leftText(s loop.State, v leftView) string {
 		b.WriteString("prepared, waiting for a person's yes: " + sayYes("ID", "ID") + "\n")
 		rows(s.Proposed, v.waiting)
 	}
+	b.WriteString(leftElsewhere(s.Elsewhere, v.branches, v.title))
+	titles += len(s.Elsewhere)
 	for _, u := range s.Undecided {
 		b.WriteString("no home chosen yet for " + u.Words + ": " + u.Record + " records where a person wants them\n")
 	}
@@ -101,7 +141,7 @@ func leftText(s loop.State, v leftView) string {
 		b.WriteString(leftGroom(*s.Groom) + "\n")
 	}
 	if titles > 0 {
-		b.WriteString(leftAuthorship + "\n")
+		b.WriteString(leftAuthorship + " " + leftFollow + "\n")
 	}
 	b.WriteString(loopUnsent(s))
 	b.WriteString(leftNotice + "\n" + leftCommands() + "\n")
