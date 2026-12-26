@@ -986,11 +986,14 @@ files, starts no process, and never fails for it: what cannot be read is left ou
 - **The facts**: the branch, the commit, and up to 10 files, each with or without a line. The files are those
   named with `--path`, and up to 5 that the title or the reason names and that are there. They are paths
   in the repository, so they say nothing about the computer. The facts outlive the sort.
-- **The lines**, with `origin = "lines"`: what the person asked last and what the agent said last, each cut to 160
-  characters, and five lines of code around the first file that has a line. The two messages are read
-  (`internal/record`) from the end of the record that Claude Code or Codex keeps of the session on this machine; where there is
-  none, as in a thread of a Claude project, they are missing. A sort takes the lines away like the
-  reason; the copy that can bring an item back has them for up to 14 days.
+- **The lines**, with `origin = "lines"`: what the person asked, in the message the agent is working on, what the agent
+  said last on the way, each cut to 160 characters, and five lines of code around the first file that has a
+  line. The two messages are read (`internal/record`) from the end of the record that Claude Code or Codex keeps of the
+  session on this machine. **Where the place in the record is not certain, there is no message**: nothing from before
+  a summary, nothing from before a message that a program wrote or wrapped, nothing the agent said more than ten
+  minutes ago, and nothing at all where two records have the session's name and both were written to just now.
+  A session that went into a worktree has one in each folder; the one in use is read. So a thread of a Claude project mostly has none. A sort
+  takes the lines away like the reason; the copy that can bring an item back has them for up to 14 days.
 - **Noticed earlier.** `--noticed DAY` and `--session ID` are for what was found in an old conversation, as by
   `lookback`. The item then has that day and that session, and neither the branch nor the last words of now. The
   day is kept as noon in UTC, so that every reader sees the same one. With `origin = "off"` both are

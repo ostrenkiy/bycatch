@@ -15,6 +15,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/ostrenkiy/bycatch/internal/buffer"
@@ -45,6 +46,7 @@ type Moment struct {
 	// Lines says to take lines too, and Record is the record of the session, if there is one.
 	Lines  bool
 	Record string
+	Now    time.Time
 }
 
 // Read returns where the item is being noticed, and those of the named files that are not in the
@@ -95,7 +97,7 @@ func Read(m Moment) (o buffer.Origin, unknown []string) {
 	}
 
 	var parts []string
-	asked, said := record.LastWords(m.Record)
+	asked, said := record.Around(m.Record, m.Now)
 	for _, one := range [][2]string{{"asked: ", asked}, {"said: ", said}} {
 		if one[1] != "" && !secret.Likely(one[1]) {
 			parts = append(parts, one[0]+cut(strings.Join(strings.Fields(one[1]), " "), saidChars))

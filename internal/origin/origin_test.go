@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 const tip = "1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d"
@@ -150,18 +151,18 @@ func TestWithoutARepository(t *testing.T) {
 	}
 }
 
-const claude = `{"type":"user","message":{"role":"user","content":"An older request that is long enough"}}
-{"type":"user","message":{"role":"user","content":"Keep what somebody typed in the form"}}
-{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"The form tries three\ntimes."},{"type":"tool_use","name":"Bash"}]}}
-{"type":"user","message":{"role":"user","content":"yes"}}
-{"type":"user","message":{"role":"user","content":[{"type":"tool_result","content":"no person said this"}]}}
-{"type":"user","isMeta":true,"message":{"role":"user","content":"no person said this, the program did"}}
-{"type":"user","isSidechain":true,"message":{"role":"user","content":"no person said this, an agent did"}}
-{"type":"user","isCompactSummary":true,"message":{"role":"user","content":"no person said this, it is a summary"}}
-{"type":"user","message":{"role":"user","content":"This session is being continued from a previous conversation"}}
-{"type":"user","message":{"role":"user","content":"[Request interrupted by user]"}}
-{"type":"user","message":{"role":"user","content":"<command-name>/clear</command-name>"}}
-{"type":"assistant","message":{"role":"assistant","model":"<synthetic>","content":[{"type":"text","text":"API Error"}]}}
+// now is when everything in these records was said.
+var now = time.Date(2026, 12, 25, 10, 1, 0, 0, time.UTC)
+
+const when = `"timestamp":"2026-12-25T10:00:00Z",`
+
+const claude = `{"type":"user",` + when + `"message":{"role":"user","content":"An older request that is long enough"}}
+{"type":"user",` + when + `"message":{"role":"user","content":"Keep what somebody typed in the form"}}
+{"type":"assistant",` + when + `"message":{"role":"assistant","content":[{"type":"text","text":"The form tries three\ntimes."},{"type":"tool_use","name":"Bash"}]}}
+{"type":"user",` + when + `"message":{"role":"user","content":[{"type":"tool_result","content":"no person said this"}]}}
+{"type":"user",` + when + `"isMeta":true,"message":{"role":"user","content":"no person said this, the program did"}}
+{"type":"user",` + when + `"isSidechain":true,"message":{"role":"user","content":"no person said this, an agent did"}}
+{"type":"assistant",` + when + `"message":{"role":"assistant","model":"<synthetic>","content":[{"type":"text","text":"API Error"}]}}
 not json
 `
 
@@ -169,7 +170,7 @@ func TestTheLines(t *testing.T) {
 	root := repository(t)
 	read := func(t *testing.T, record string, named ...string) string {
 		t.Helper()
-		m := Moment{Root: root, Dir: root, Named: named, Lines: true}
+		m := Moment{Root: root, Dir: root, Named: named, Lines: true, Now: now}
 		if record != "" {
 			m.Record = write(t, t.TempDir(), "s.jsonl", record)
 		}
@@ -177,7 +178,7 @@ func TestTheLines(t *testing.T) {
 		return o.Lines
 	}
 	user := func(text string) string {
-		return `{"type":"user","message":{"role":"user","content":"` + text + `"}}` + "\n"
+		return `{"type":"user",` + when + `"message":{"role":"user","content":"` + text + `"}}` + "\n"
 	}
 	for _, c := range []struct{ name, record, want string }{
 		{"no record", "", ""},
@@ -185,13 +186,13 @@ func TestTheLines(t *testing.T) {
 		{"only a short word", user("go on"), "asked: go on"},
 		{"what the app adds is taken out", user(`<artifact-view-context a='1'>x</artifact-view-context>Keep what was typed<system-reminder>y</system-reminder>`), "asked: Keep what was typed"},
 		{"a paste is not what they said", user(`Look at this error please <pasted_content id='1'>secret things</pasted_content>`), "asked: Look at this error please"},
-		{"Codex, for the screen", `{"type":"event_msg","payload":{"type":"user_message","message":"Keep what somebody typed"}}
-{"type":"event_msg","payload":{"type":"agent_message","message":"It tries three times."}}
+		{"Codex, for the screen", `{` + when + `"type":"event_msg","payload":{` + when + `"type":"user_message","message":"Keep what somebody typed"}}
+{` + when + `"type":"event_msg","payload":{` + when + `"type":"agent_message","message":"It tries three times."}}
 `, "asked: Keep what somebody typed\nsaid: It tries three times."},
-		{"Codex, for the model", `{"type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"Keep what somebody typed"}]}}
-{"type":"response_item","payload":{"type":"message","role":"assistant","content":[{"type":"output_text","text":"It tries three times."}]}}
-{"type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"<environment_context>x</environment_context>"}]}}
-{"type":"response_item","payload":{"type":"message","role":"developer","content":[{"type":"input_text","text":"Follow the rules"}]}}
+		{"Codex, for the model", `{` + when + `"type":"response_item","payload":{` + when + `"type":"message","role":"user","content":[{"type":"input_text","text":"Keep what somebody typed"}]}}
+{` + when + `"type":"response_item","payload":{` + when + `"type":"message","role":"assistant","content":[{"type":"output_text","text":"It tries three times."}]}}
+{` + when + `"type":"response_item","payload":{` + when + `"type":"message","role":"user","content":[{"type":"input_text","text":"<environment_context>x</environment_context>"}]}}
+{` + when + `"type":"response_item","payload":{` + when + `"type":"message","role":"developer","content":[{"type":"input_text","text":"Follow the rules"}]}}
 `, "asked: Keep what somebody typed\nsaid: It tries three times."},
 		{"a long one is cut", user(strings.Repeat("word ", 100)), "asked: " + strings.TrimSpace(strings.Repeat("word ", 32)) + "…"},
 	} {
@@ -229,7 +230,7 @@ func TestTheLines(t *testing.T) {
 		}
 		for i, s := range secrets {
 			record := user("Please connect to the server, "+s+" and try again") +
-				`{"type":"assistant","message":{"content":[{"type":"text","text":"I use ` + s + ` for it now"}]}}` + "\n"
+				`{"type":"assistant",` + when + `"message":{"content":[{"type":"text","text":"I use ` + s + ` for it now"}]}}` + "\n"
 			if got := read(t, record); got != "" {
 				t.Errorf("%q was copied: %q", s, got)
 			}

@@ -24,7 +24,7 @@ func originCLI(t *testing.T, setting string) *testCLI {
 		filepath.Join(x.Dir, ".git", "HEAD"):                                         "ref: refs/heads/fix/login\n",
 		filepath.Join(x.Dir, ".git", "refs", "heads", "fix", "login"):                "1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d\n",
 		filepath.Join(x.Dir, "a", "form.go"):                                         "package a\n\nfunc Form() {\n\ttry()\n}\n",
-		filepath.Join(x.Env["CLAUDE_CONFIG_DIR"], "projects", "p", session+".jsonl"): `{"type":"user","message":{"role":"user","content":"Keep what somebody typed in the form"}}` + "\n",
+		filepath.Join(x.Env["CLAUDE_CONFIG_DIR"], "projects", "p", session+".jsonl"): `{"type":"user","timestamp":"` + x.Now.Format(time.RFC3339) + `","message":{"role":"user","content":"Keep what somebody typed in the form"}}` + "\n",
 	} {
 		if err := os.MkdirAll(filepath.Dir(name), 0o755); err != nil {
 			t.Fatal(err)
@@ -81,6 +81,39 @@ func TestSortSaysWhereAnItemWasNoticed(t *testing.T) {
 				t.Errorf("sorted:\n%s", out)
 			}
 		})
+	}
+}
+
+// A session that went into a worktree and back has a record in both folders. The old one sorts last.
+func TestAddTakesNoWordsFromAnOldRecord(t *testing.T) {
+	x := originCLI(t, `origin = "lines"`)
+	projects := filepath.Join(x.Env["CLAUDE_CONFIG_DIR"], "projects")
+	name := x.Env[brand.Env("SESSION")] + ".jsonl"
+	say := func(folder string, at time.Time, text string) {
+		file := filepath.Join(projects, folder, name)
+		line := `{"type":"assistant","timestamp":"` + at.Format(time.RFC3339) + `","message":{"role":"assistant","content":[{"type":"text","text":"` + text + `"}]}}` + "\n"
+		if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		f, err := os.OpenFile(file, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer f.Close()
+		if _, err := f.WriteString(line); err != nil {
+			t.Fatal(err)
+		}
+		f.Close()
+		if err := os.Chtimes(file, at, at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	say("p", x.Now, "The form tries three times.")
+	say("p-worktree", x.Now.Add(-48*time.Hour), "The invoices are sorted by year.")
+	sortOK(t, x, "add", "One", "--why", "x", "--kind", "task")
+	out := sortOK(t, x, "sort", "B-1")
+	if strings.Contains(out, "invoices") || !strings.Contains(out, "said: The form tries three times.") {
+		t.Errorf("%s", out)
 	}
 }
 
