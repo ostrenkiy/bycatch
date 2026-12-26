@@ -49,9 +49,8 @@ Before you update:
   or a wish of yours that is not part of the task. Before, many agents thought of notes only when they were asked at the end of a turn.
 - **Your agent follows a noted wish that fits its task, and tells you.** Before, it could see the wish, build the thing the other way and ask
   afterwards. Anything beyond the task still needs your yes.
-- **After a piece of work, one last message instead of two.** Your agent looks back and sorts its notes before it writes to you. Only where
-  it forgot does the question at the end of the turn come. After a mere question, such as "What comes first?", it can still answer you
-  twice. A task it told you about is not brought up again only because nobody has chosen yet where tasks go. A list of
+- **Fewer second messages.** Your agent is told to look back and sort its notes before it writes to you. Where it did not, the question at
+  the end of the turn still comes, and it can write to you twice. A task it told you about is not brought up again only because nobody has chosen yet where tasks go. A list of
   what waits for you no longer comes a second time at the end of the same turn.
 - **Tidying looks into the code first.** When your agent sorts notes, cleans up or checks the health of your tasks, it is told to open the
   code and see whether the work is done already. A comment or an old date is no proof. `bycatch health` names what its rules can't see.
