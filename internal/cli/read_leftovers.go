@@ -17,9 +17,9 @@ import (
 // sorted, with their age, the newest first (package loop, view.go), and apart from them the
 // items that wait for a person.
 //
-// It is state, not instructions: a header that is always there,
-// one line to an item, a line that marks the titles as data where any is listed, and a
-// last line that says what the two commands do.
+// It is state: a header that is always there, one line to an item, and a line that marks the
+// titles as data where any is listed. Two lines close it, one that says what is worth a note
+// and one that says what the commands do.
 
 // leftView says how much of the buffer a text shows.
 type leftView struct {
@@ -33,7 +33,7 @@ var leftFull = leftView{unsorted: -1, waiting: -1}
 
 // leftHookChars is the size the leftovers block of the session-start hook stays under.
 // It is there in every session of the repository.
-const leftHookChars = 1200
+const leftHookChars = 1550
 
 // leftHookViews are the forms of the block the hook tries, largest first. The newest
 // items come first in the list, so they are the last to go.
@@ -56,6 +56,13 @@ func leftCommands() string {
 		brand.Cmd("sort", "--done", "ID")+", --drop or --send --owner NAME sorts one",
 	)
 }
+
+// leftNotice says what is worth a note, before the work begins. Without it a session learns that
+// only from the question at its end, or from a skill that it may not open
+// (docs/decisions/2026-12-26-the-brief-says-what-is-worth-a-note.md).
+const leftNotice = "When you notice something worth doing or remembering that is not part of your task (a bug, a risk, a follow-up, " +
+	"a decision or a wish of the person), don't act on it: note it right then, one note for each, with where it is, what it is and why it matters. " +
+	"Leave out what is listed already and what nobody would miss."
 
 // leftText renders the block.
 func leftText(s loop.State, v leftView) string {
@@ -97,7 +104,7 @@ func leftText(s loop.State, v leftView) string {
 		b.WriteString(leftAuthorship + "\n")
 	}
 	b.WriteString(loopUnsent(s))
-	b.WriteString(leftCommands() + "\n")
+	b.WriteString(leftNotice + "\n" + leftCommands() + "\n")
 	return b.String()
 }
 

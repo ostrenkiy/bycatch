@@ -123,7 +123,7 @@ func hookSeveral(ctx context.Context, c *Context, below []*project.Config, event
 		}
 		hookPrint(c, "Repositories below this directory that use "+brand.Title+", with their leftovers:\n"+
 			"  "+strings.Join(rows, "\n  ")+"\n"+more+
-			facts(brand.Name+" commands run in one of them", brand.Cmd("prime")+" there lists its leftovers")+"\n")
+			leftNotice+"\n"+facts(brand.Name+" commands run in one of them", brand.Cmd("prime")+" there lists its leftovers")+"\n")
 	}
 	return first
 }
