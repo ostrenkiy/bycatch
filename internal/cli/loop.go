@@ -303,9 +303,17 @@ func loopFirst(k rules.Kind) string {
 // the answer.
 func loopAsk(u loop.Undecided) string {
 	return "Ask the person: " + u.Question + "\n" +
-		"Record the answer: " + u.Record + "\n" +
+		"Record the answer: " + u.Record + "\n" + loopForAll(u) +
 		"  " + rules.HomeWords() + "\n" +
 		"  " + u.Look + " says what would suit, with reasons. Afterwards " + u.Look + " --test tries the choice\n"
+}
+
+// loopForAll is what records the answer for all projects at once, so that nobody is asked in each.
+func loopForAll(u loop.Undecided) string {
+	if u.All == "" {
+		return ""
+	}
+	return "If they want it so in all their projects, ones without a choice of their own: " + u.All + "\n"
 }
 
 // loopKinds is the table of kinds: the name, then what it is and where it goes.

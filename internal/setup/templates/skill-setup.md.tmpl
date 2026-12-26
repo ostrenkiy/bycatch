@@ -8,24 +8,21 @@ description: Sets {{.Title}} up on this computer, so that what sessions leave be
 
 If it works in other projects already and the person wants it in this one too, only step 3 is left.
 
-1. Ask the person two things in one message:
-   - Where should tasks and ideas go once they are sorted? Offer what you see in use here: an issue
-     tracker or a wiki that you reach with a connector, the issues of the site that hosts the
-     repositories, files in each project. Offer "ask me in each project" too.
-   - Where should {{.Title}} work: only in projects they pick, such as this one, and silent in all others? Or
-     in all their projects, later ones too? Say that nothing is written into a repository either way.
+1. Ask the person one thing: where should {{.Title}} work? Only in projects they pick, such as this one, and
+   silent in all others? Or in all their projects, later ones too? Say that nothing is written into a
+   repository either way. Don't ask where tasks and ideas go: that comes up with the first one.
 {{if .Codex}}2. Look if the program is here: `{{.Name}} version`, or the file `.local/bin/{{.Name}}` in the person's
    home folder. If not, fetch it with the line below. Say first what it does: it downloads {{.Title}}, checks
    it, puts it into `.local/bin` and writes hooks and permissions into their settings. It needs the
    network and writes outside this folder, so ask to run it outside the sandbox.
-   - macOS, Linux: `curl -fsSL {{.InstallAt}}/install.sh | sh -s -- --tasks HOME`
-   - Windows: `& ([scriptblock]::Create((irm {{.InstallAt}}/install.ps1))) --tasks HOME`
-   If the program is here, `{{.Name}} setup --tasks HOME` is enough. HOME is the answer, such as
-   "{{.Example}}", in quotes. For "ask me in each project" leave `--tasks HOME` out. If they also said where
-   decisions go, run `{{.Name}} setup --decisions HOME` too. Record nothing that the person did not say.
-{{else}}2. Run `{{.Name}} setup --tasks HOME` with the answer, such as "{{.Example}}". If they also
-   said where decisions go, run `{{.Name}} setup --decisions HOME` too. For "ask me in each project"
-   it is `{{.Name}} setup` alone. Record nothing that the person did not say.
+   - macOS, Linux: `curl -fsSL {{.InstallAt}}/install.sh | sh`
+   - Windows: `irm {{.InstallAt}}/install.ps1 | iex`
+   If the program is here, `{{.Name}} setup` is enough. If they said by themselves where tasks or
+   decisions go, record it with `{{.Name}} setup --tasks HOME` or `--decisions HOME`, such as
+   "{{.Example}}", in quotes. Record nothing that they did not say.
+{{else}}2. Run `{{.Name}} setup`. If they said by themselves where tasks or decisions go, record it with
+   `{{.Name}} setup --tasks HOME` or `--decisions HOME`, such as "{{.Example}}". Record nothing
+   that they did not say.
 {{end}}3. Switch it on where they said, and nowhere else: `{{.Name}} setup --here` in this project. For others
    `{{.Name}} setup --projects` lists them, and `{{.Name}} setup --let-in PATH` takes those they named. If they
    want it in all: `{{.Name}} setup --everywhere on`.

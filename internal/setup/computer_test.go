@@ -136,12 +136,12 @@ func TestALookBackAsksOnce(t *testing.T) {
 	installAll(t, c)
 	tree := homeTree(t, c.Home)
 	claude, codex := tree[".claude/settings.json"], tree[".codex/rules/"+brand.Name+".rules"]
-	for _, rule := range []string{`"Bash(bycatch lookback)"`, `"Bash(bycatch lookback --all)"`, `"Bash(bycatch lookback --part *)"`} {
+	for _, rule := range []string{`"Bash(bycatch lookback)"`, `"Bash(bycatch lookback --help)"`, `"Bash(bycatch lookback --all)"`, `"Bash(bycatch lookback --part *)"`} {
 		if !strings.Contains(claude, rule) {
 			t.Errorf("no rule %s:\n%s", rule, claude)
 		}
 	}
-	if n := strings.Count(claude, "lookback"); n != 3 {
+	if n := strings.Count(claude, "lookback"); n != 4 {
 		t.Errorf("%d rules for the look back:\n%s", n, claude)
 	}
 	if !strings.Contains(codex, `"lookback", "--part"]`) || strings.Contains(codex, `"lookback"]`) {

@@ -204,6 +204,8 @@ func TestUndecidedInTheLists(t *testing.T) {
 	want := "B-1 stays in the buffer: nobody has chosen yet where tasks and ideas go\nAsk the person: "
 	if out := sortOK(t, x, "sort", "B-1", "--send", "--owner", "ana", "--done-when", "50 runs pass"); !strings.HasPrefix(out, want) || !strings.HasSuffix(out, "Then send it: "+brand.Cmd("sort", "B-1", "--send")+"\n") {
 		t.Errorf("the send:\n%s", out)
+	} else if strings.Contains(out, "all their projects") {
+		t.Errorf("a repository's own file says nothing about other projects:\n%s", out)
 	}
 	if out := sortOK(t, x, "sort"); strings.Contains(out, "send failed") {
 		t.Errorf("a missing home is no failed send:\n%s", out)

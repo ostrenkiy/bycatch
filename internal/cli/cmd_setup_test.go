@@ -87,21 +87,13 @@ func TestSetupWithoutAnAgentNamesACommandThatWorks(t *testing.T) {
 	}
 }
 
-// The question, the answers people type, and where things then go. What comes back fits on one
-// screen of 24 lines and 80 columns.
+// The one question is where it works, and what will be changed stands above it. Where tasks go waits for
+// the first one. What comes back fits on one screen of 24 lines and 80 columns.
 func TestSetupAsksOneQuestion(t *testing.T) {
-	const undecided = "task, idea, decision, fact"
-	for _, tt := range []struct {
-		name, typed string
-		want, not   string
-	}{
-		{"Enter", "\n", undecided, ""},
-		{"the first", "1\n", undecided, ""},
-		{"no answer", "", undecided, ""},
-		{"the issues of each project", "2\n", "task, idea      GitHub Issues of each repository", undecided},
-		{"files", "3\n", "a file of its own in docs/tasks/", undecided},
-		{"a tool", "Linear, team Web\n", "Linear, team Web", undecided},
-		{"a slip first", "yes\n9\n2.\n", "task, idea      GitHub Issues of each repository", undecided},
+	for _, tt := range []struct{ name, typed, want string }{
+		{"Enter", "\n", "only in projects"},
+		{"no answer", "", "only in projects"},
+		{"everywhere, after a slip", "yes\n2.\n", "Every Git repository on it has an inbox"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			x, home := newSetupCLI(t)
@@ -110,11 +102,14 @@ func TestSetupAsksOneQuestion(t *testing.T) {
 			if r.Code != 0 {
 				t.Fatalf("exit %d\n%s", r.Code, r.Stderr)
 			}
-			if n := strings.Count(r.Stderr, "First: "); n != 1 {
+			if n := strings.Count(r.Stderr, "?"); n != 1 || !strings.Contains(r.Stderr, "Where should") {
 				t.Errorf("%d questions:\n%s", n, r.Stderr)
 			}
-			if !strings.Contains(r.Stdout, tt.want) || tt.not != "" && strings.Contains(r.Stdout, tt.not) {
-				t.Errorf("want %q and not %q:\n%s", tt.want, tt.not, r.Stdout)
+			if will, asks := strings.Index(r.Stderr, "will add its hooks"), strings.Index(r.Stderr, "Where should"); will < 0 || asks < will {
+				t.Errorf("what is changed does not come first:\n%s", r.Stderr)
+			}
+			if !strings.Contains(r.Stdout, tt.want) || !strings.Contains(r.Stdout, "you are asked when the first one comes up") {
+				t.Errorf("want %q:\n%s", tt.want, r.Stdout)
 			}
 			if !strings.Contains(strings.Join(strings.Fields(r.Stdout), " "), "Look back at my old sessions with Bycatch") {
 				t.Errorf("nothing says that there is a look back:\n%s", r.Stdout)
@@ -135,12 +130,41 @@ func TestSetupAsksOneQuestion(t *testing.T) {
 	}
 }
 
+// Where tasks go is asked with the first one, and one answer can hold for every project.
+func TestTheFirstTaskAsksWhereTasksGo(t *testing.T) {
+	x, home := newSetupCLI(t)
+	x.Interactive, x.Host.Terminal = false, false
+	sortOK(t, x, "setup")
+	places := []string{filepath.Join(home, "app"), filepath.Join(home, "blog")}
+	for _, dir := range places {
+		if err := os.MkdirAll(filepath.Join(dir, ".git"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		x.Dir = dir
+		sortOK(t, x, "setup", "--here")
+	}
+	sortOK(t, x, "add", "Fix the login", "--why", "it fails", "--kind", "task")
+	out := sortOK(t, x, "sort", "B-1", "--send", "--owner", "ana", "--done-when", "50 runs pass")
+	for _, want := range []string{brand.Cmd("setup", "--here", "--tasks", "HOME") + "\n", "all their projects", ": " + brand.Cmd("setup", "--tasks", "HOME") + "\n"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("no %q:\n%s", want, out)
+		}
+	}
+	sortOK(t, x, "setup", "--tasks", "Linear, team Web")
+	for _, dir := range places {
+		x.Dir = dir
+		if out := sortOK(t, x, "homes"); !strings.Contains(out, "Linear, team Web") {
+			t.Errorf("%s:\n%s", dir, out)
+		}
+	}
+}
+
 // An agent runs it as well. It is asked nothing, waits for nothing, and is told what to ask.
 func TestSetupByAnAgent(t *testing.T) {
 	x, _ := newSetupCLI(t)
 	x.Interactive, x.Host.Terminal = false, false
 	r := x.run("setup")
-	if r.Code != 0 || r.Stderr != "" || !strings.Contains(r.Stdout, "Ask the person where tasks and ideas go") ||
+	if r.Code != 0 || r.Stderr != "" || strings.Contains(r.Stdout, "where tasks and ideas go") ||
 		!strings.Contains(r.Stdout, "Ask the person for the projects") {
 		t.Errorf("exit %d\n%s%s", r.Code, r.Stdout, r.Stderr)
 	}

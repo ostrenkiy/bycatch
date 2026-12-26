@@ -31,8 +31,7 @@ irm https://raw.githubusercontent.com/ostrenkiy/homebrew-tap/main/install.ps1 | 
 ```
 
 The first line is for macOS and Linux, the second for Windows. It installs one program, says what it will change,
-and asks two questions: where tasks should go, and where it should work: only in projects you pick, and silent in
-all others, or in all of them. No file is added to any project. `bycatch setup --remove` takes everything out again.
+and asks where it should work: only in projects you pick, and silent in all others, or in all of them. No file is added to any project. `bycatch setup --remove` takes everything out again.
 
 **Try this first.** Restart your agent and, in a project you picked, say:
 
@@ -130,8 +129,8 @@ Every item has a kind, and every kind has a **home** that a person chose:
 | question | only a person can settle it | it stays in the inbox until they answer |
 | rule, procedure, plan | for every session; for a recurring job; for one change | the instruction file, a skill, the change |
 
-`bycatch setup` asks this once for the computer. You can leave it open: then such items wait in the inbox, and the
-agent asks at the first sort. `bycatch init` asks it for one repository and writes the answer into files that a team
+Your agent asks where when the first one comes up, for this project or for all of yours. `bycatch setup --tasks HOME`
+says it before. `bycatch init` asks it for one repository and writes the answer into files that a team
 shares; it also looks at what the project uses already (its Git remote, its files of decisions, the connectors
 named in its settings) and advises a home for each kind. Nothing is chosen silently. A home is one of these:
 

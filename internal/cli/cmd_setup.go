@@ -8,7 +8,6 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/spf13/pflag"
@@ -16,7 +15,6 @@ import (
 	"github.com/ostrenkiy/bycatch/internal/api"
 	"github.com/ostrenkiy/bycatch/internal/brand"
 	"github.com/ostrenkiy/bycatch/internal/client"
-	"github.com/ostrenkiy/bycatch/internal/homes"
 	"github.com/ostrenkiy/bycatch/internal/project"
 	"github.com/ostrenkiy/bycatch/internal/rules"
 	"github.com/ostrenkiy/bycatch/internal/setup"
@@ -247,12 +245,8 @@ func setupComputer(c *Context, choices []rules.Choice) error {
 		}
 	}
 	if len(choices) == 0 && !c.Has("ask-first") && !c.JSON && setupPerson(c) {
-		if choices, err = setupQuestion(c, place, r); err != nil {
-			return err
-		}
-		if place.AskFirst, err = setupAskFirst(c, r, choices); err != nil {
-			return err
-		}
+		// Where tasks and ideas go is not asked here: a person can say that better when the first one is
+		// there, and then the agent asks (docs/decisions/2026-12-26-the-setup-asks-about-projects-only.md).
 		if account == "" {
 			if account, err = setupAskAccount(c, place); err != nil {
 				return err
@@ -260,6 +254,7 @@ func setupComputer(c *Context, choices []rules.Choice) error {
 		}
 	}
 	if fresh && !c.Has("everywhere") && !c.JSON && setupPerson(c) {
+		fmt.Fprint(c.Stderr, setupWill(place))
 		if place.Chosen, err = setupAskWhere(c); err != nil {
 			return err
 		}
@@ -404,10 +399,9 @@ func inRepository(home string) bool {
 	return rules.Kind{Home: home}.Adapter() != nil
 }
 
-// setupQuestion is the first question of the setup. What it is about to do stands above it, so that
-// a person knows before anything is written.
-func setupQuestion(c *Context, place setup.Computer, r *rules.Rules) ([]rules.Choice, error) {
-	say := func(format string, args ...any) { fmt.Fprintf(c.Stderr, format, args...) }
+// setupWill says what the setup is about to do. It stands above the first question, so that a person
+// knows before anything is written.
+func setupWill(place setup.Computer) string {
 	var into []string
 	if place.Claude != "" {
 		into = append(into, "Claude Code ("+setupShort(place, place.Claude)+")")
@@ -415,66 +409,8 @@ func setupQuestion(c *Context, place setup.Computer, r *rules.Rules) ([]rules.Ch
 	if place.Codex != "" {
 		into = append(into, "Codex ("+setupShort(place, place.Codex)+")")
 	}
-	keep := "ask me in each project, when the first one comes up"
-	if homes, _ := setupHomes(r, "each repository"); len(homes) > 0 {
-		keep = "leave it as it is now: " + cut(homes[0].Home, 50)
-	}
-	first := "One question"
-	if place.Chosen {
-		first = "First" // the projects come after it
-	}
-	say("%s\n"+
-		"No file in your projects is changed, and one command takes it all out again.\n\n"+
-		"%s: where should tasks and ideas go once they are sorted?\n"+
-		"  1  %s (press Enter)\n", setupWrap(strings.Fields(brand.Title+" will add its hooks, permissions and skill to "+strings.Join(into, " and ")+"."), 78), first, keep)
-	var own []homes.Home // those that need no words about which one it is
-	for _, h := range homes.All() {
-		if h.Adapter != nil || h.Former != nil {
-			own = append(own, h)
-			also := ""
-			if h.Adapter != nil {
-				also = ", decisions and facts too"
-			}
-			say("  %d  %s, each project in its own%s\n", len(own)+1, h.Name, also)
-		}
-	}
-	say("  or type the tool you use, such as \"%s\"\n", homes.Example)
-	in := c.lines()
-	for try := 0; try < initTries; try++ {
-		say("> ")
-		line, err := in.next()
-		if err == errNoAnswer {
-			say("\n")
-			return nil, nil
-		} else if err != nil {
-			return nil, err
-		}
-		tasks := rules.Topics[0]
-		answer := strings.ToLower(strings.TrimRight(line, ".) "))
-		switch answer {
-		case "", "1", "l", "later":
-			return nil, nil
-		case "y", "yes", "n", "no", "q", "quit", "?", "help":
-			say("Type a number, or the name of a tool. Enter decides later.\n")
-			continue
-		}
-		if n, err := strconv.Atoi(answer); err == nil {
-			if n < 1 || n > len(own)+1 {
-				say("Type a number from 1 to %d, or the name of a tool.\n", len(own)+1)
-				continue
-			}
-			return setupOwn(own[n-2])
-		}
-		choices, bad := tasks.Choices(line)
-		if bad == nil {
-			return choices, nil
-		}
-		say("%s\n", bad.Message)
-		for _, hint := range bad.Hints {
-			say("  %s\n", hint)
-		}
-	}
-	return nil, nil
+	return setupWrap(strings.Fields(brand.Title+" will add its hooks, permissions and skill to "+strings.Join(into, " and ")+"."), 78) + "\n" +
+		"No file in your projects is changed, and one command takes it all out again.\n"
 }
 
 // setupAskWhere asks whether it works only in the projects a person picks. Without an answer it does: that is
@@ -503,26 +439,6 @@ func setupAskWhere(c *Context) (chosen bool, err error) {
 		say("Type 1 or 2.\n")
 	}
 	return true, nil
-}
-
-// setupOwn is the choice of a home that every project has one of. Files take decisions as well: whoever
-// keeps tasks there keeps those there too.
-func setupOwn(h homes.Home) ([]rules.Choice, error) {
-	topics, answer := rules.Topics, ""
-	if h.Adapter != nil {
-		answer = h.Adapter.Answers[0]
-	} else {
-		topics, answer = rules.Topics[:1], h.Former.Answers[0]
-	}
-	var out []rules.Choice
-	for _, t := range topics {
-		choices, bad := t.Choices(answer)
-		if bad != nil {
-			return nil, bad
-		}
-		out = append(out, choices...)
-	}
-	return out, nil
 }
 
 // setupGoes is where a kind goes, for rules that hold in many repositories. The agent is not named:
@@ -616,9 +532,6 @@ func setupNext(c *Context, place setup.Computer, res setupResult, choices []rule
 		}
 	} else if setupHasServer(c, place.DataDir) {
 		next = append(next, "Each repository needs your yes once before it uses your inbox on the server: your agent asks, or run "+project.LetInCommand()+" in it. "+brand.Cmd("setup", "--projects")+" lists all that wait, for one answer.")
-	}
-	if slices.Contains(res.Undecided, rules.Topics[0].Kinds[0]) && !setupPerson(c) {
-		next = append(next, "Ask the person where tasks and ideas go, then: "+brand.Cmd("setup", "--tasks", "HOME")+". Or leave it open until the first one comes up.")
 	}
 	if res.Changed() {
 		say := "Tell your agent "

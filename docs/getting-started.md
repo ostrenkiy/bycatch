@@ -31,15 +31,12 @@ curl -fsSL https://raw.githubusercontent.com/ostrenkiy/homebrew-tap/main/install
 irm https://raw.githubusercontent.com/ostrenkiy/homebrew-tap/main/install.ps1 | iex
 ```
 
-It downloads one program, checks it, and puts it into `~/.local/bin`, on Windows `.local\bin` in your user folder. No
-administrator is needed. Then it says what it will change and asks where your tasks go:
+It downloads one program, checks it, and puts it into `~/.local/bin`, on Windows `.local\bin` in your user folder. administrator is needed. Then it says what it will change and asks where it should work:
 
 ```
-First: where should tasks and ideas go once they are sorted?
-  1  ask me in each project, when the first one comes up (press Enter)
-  2  GitHub Issues, each project in its own
-  3  files in the repository, each project in its own, decisions and facts too
-  or type the tool you use, such as "Linear, team Web"
+Where should Bycatch work?
+  1  only in projects I pick, silent in all others (press Enter)
+  2  in all my projects, later ones too
 ```
 
 None of your settings is changed before you answer that. At the end it lists every file it wrote and what is left to do: restart Claude
@@ -49,8 +46,7 @@ Code and Codex, and trust the hooks of Bycatch in Codex, because it runs none be
 - **In a terminal:** start `codex`. It says "Hooks need review": choose "Trust all and continue". Later, `/hooks` opens the list.
   In the app `/hooks` does nothing: it goes to the agent as a message.
 
-**Then you choose where it works:** only in projects you pick, or in all of them, later ones too. You can start with one,
-such as a pet project. If you pick, the setup lists the projects that Claude Code or Codex knows, and you answer "1", "1 2" or "all". In every project you did not pick Bycatch is silent: no list, no question, no note. No project gets a
+**You can start with one project,** such as a pet project. If you pick, the setup lists the projects that Claude Code or Codex knows, and you answer "1", "1 2" or "all". In every project you did not pick Bycatch is silent: no list, no question, no note. No project gets a
 file, so nobody who works there with you sees that you use it.
 
 - **To switch it on in another project,** say "Use Bycatch here" to your agent in it, or run `bycatch setup --here`.
@@ -62,8 +58,8 @@ file, so nobody who works there with you sees that you use it.
 
 Each project has an inbox of its own. What you noted in one is not shown in another.
 
-- **To change the answer,** run `bycatch setup` again, or say it at once: `bycatch setup --tasks "Linear, team Web"
-  --decisions files`.
+- **Where tasks and ideas go** you are asked when the first one comes up, for that project or for all. To say it now:
+  `bycatch setup --tasks "Linear, team Web" --decisions files`. The same command changes it later.
 - **To choose with your agent,** say "Choose the homes with me". It suggests a place for each kind of note, you answer in
   your own words, and a test note shows whether each place works. It is deleted again.
 - **Tasks and ideas wait for your yes** before they leave the computer. `bycatch setup --ask-first none` ends that.
@@ -306,7 +302,7 @@ codex plugin add bycatch@bycatch
 1. **Trust its hooks.** Codex leaves that step to you. In a terminal it asks "Hooks need review" at the next start: choose
    "Trust all and continue", or look at them first, each says what it does. In the app: Settings, Hooks, "Trust all". Nothing of Bycatch runs before that.
 2. **Say yes to the setup.** The plugin is small and does not hold the program. If Bycatch is not on this computer, your
-   agent says so in the next session and offers to fetch it. It asks you where tasks and ideas should go, and in which projects Bycatch should work. If the program is there and was never
+   agent says so in the next session and offers to fetch it. It asks you in which projects Bycatch should work. If the program is there and was never
    set up, the agent offers that too, once a week at most.
 
 After that, a session notes what it leaves behind and asks you once, as in Claude Code.

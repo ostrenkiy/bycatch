@@ -229,10 +229,10 @@ func TestSetupProjectsWithoutAServer(t *testing.T) {
 	}
 }
 
-// The setup at a terminal asks where tasks go, and then this, on the same input.
+// The setup at a terminal asks this too.
 func TestSetupAndLoginAskForTheRepositories(t *testing.T) {
 	d := newDesk(t, "app", "blog")
-	d.Stdin = "\nyes to all but 1\n"
+	d.Stdin = "yes to all but 1\n"
 	r := d.run("setup")
 	if r.Code != 0 || !strings.Contains(r.Stdout, "1 repository uses its inbox now") {
 		t.Errorf("%+v", r)
@@ -294,7 +294,7 @@ func TestSetupAsksInWhichProjectsItWorks(t *testing.T) {
 	if r := d.run("setup", "--remove", "--keep-program"); r.Code != 0 {
 		t.Fatalf("%+v", r)
 	}
-	d.Dir, d.Stdin = d.home, "\n\nall but 3\n"
+	d.Dir, d.Stdin = d.home, "\nall but 3\n"
 	r := d.run("setup")
 	if r.Code != 0 || !strings.Contains(r.Stderr, "It is off in these 3:") || !strings.Contains(r.Stderr, "~/dev/work") || strings.Contains(r.Stderr, "server") {
 		t.Fatalf("%+v", r)
@@ -316,7 +316,7 @@ func TestSetupAsksInWhichProjectsItWorks(t *testing.T) {
 	}
 	// The other answer, on a computer that starts anew. Nothing is asked about single projects then.
 	d.run("setup", "--remove", "--keep-program")
-	d.Stdin = "\nyes\n2\n"
+	d.Stdin = "yes\n2\n"
 	if r := d.run("setup"); r.Code != 0 || !strings.Contains(r.Stderr, "Type 1 or 2.") || !strings.Contains(r.Stdout, "Every Git repository on it has an inbox.") || strings.Contains(r.Stderr, "~/dev/work") {
 		t.Errorf("everywhere: %+v", r)
 	}
