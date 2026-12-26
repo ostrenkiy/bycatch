@@ -356,6 +356,13 @@ func sortRules() []string {
 	return out
 }
 
+// lookbackRules let the agent list the projects with their size, and read the one that is open. What
+// opens one, `lookback PROJECT`, is not among them: that is where the person is asked. Only a person's
+// own settings get them, because the names of all their projects are nothing for a repository to allow.
+func lookbackRules() []string {
+	return []string{"Bash(" + brand.Cmd("lookback") + ")", "Bash(" + brand.Cmd("lookback", "--help") + ")", "Bash(" + brand.Cmd("lookback", "--all") + ")", "Bash(" + brand.Cmd("lookback", "--part") + " *)"}
+}
+
 // computerClaudeEntries is what the user's own settings of Claude Code get. The sandbox would
 // keep the command from the inbox. It is told to leave it alone, rather than to open the data
 // directory to every command: what says which repository is let in lies there as well.
@@ -372,7 +379,7 @@ func computerClaudeEntries(allow, plugin, below bool) entries {
 	if !allow {
 		return e
 	}
-	for _, rule := range append(allowRules(), sortRules()...) {
+	for _, rule := range slices.Concat(allowRules(), sortRules(), lookbackRules()) {
 		e.lists = append(e.lists, listEntry{allowPath, rule})
 	}
 	e.lists = append(e.lists, listEntry{excludedPath, excludedCommand()})
@@ -382,6 +389,12 @@ func computerClaudeEntries(allow, plugin, below bool) entries {
 // everythingOnComputer is everything, and what only the user's own files get.
 func everythingOnComputer() known {
 	k := everything()
+	for i, list := range k.lists {
+		if slices.Equal(list.path, allowPath) {
+			rules := append(list.spell, lookbackRules()...)
+			k.lists[i].ours, k.lists[i].spell = func(s string) bool { return slices.Contains(rules, s) }, rules
+		}
+	}
 	for _, hook := range harnessHooks(Claude) {
 		k.commands = append(k.commands, belowCommand(hook.command))
 	}
@@ -423,6 +436,7 @@ func computerAgentsBlock(r *rules.Rules, chosen bool) string {
 
 func computerCodexRules() string {
 	d := computerData(nil)
+	d.LookBack = true
 	d.Commands, d.SortWays = everydayCommands, append([]string{"--help"}, sortWays...)
 	return render("codex.rules.tmpl", d)
 }

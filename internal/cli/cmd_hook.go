@@ -397,6 +397,7 @@ type hookStopResult struct {
 	Reason string   `json:"reason,omitempty"` // what the session is told
 	Ask    loop.Ask `json:"ask"`
 	Told   bool     `json:"told,omitempty"` // asked what it told the person and did not note
+	Look   bool     `json:"look,omitempty"` // asked to have the finished change read by a fresh agent
 	// Cleanup says that it is asked to send the message of a clean-up, which its reply lacks.
 	Cleanup bool `json:"cleanup,omitempty"`
 	// Closed is what it closed as solved without a person's yes, and did not tell them.
@@ -433,6 +434,7 @@ func hookStopRun(ctx context.Context, c *Context, cfg, below *project.Config, ha
 // a stop hook's word. A question or a prepared item that the reply names already is not asked about:
 // the person has it. The same holds for an item with a kind whose home nobody has chosen yet. What the session closed as solved without a yes, and its reply does not name, comes first (hook_closed.go),
 // also where the session is going on already. A turn that put a clean-up to the person ends without a question, and one that lost it is asked for it (hook_cleanup.go).
+// Where the rules switch it on, a turn that finished a change is asked to have it read (hook_look.go).
 // A session that noted something for the person is not asked what it only told. below names a
 // project that lies below the session's directory, which is not
 // asked what was told: a session above several would get that question once for each.
@@ -536,6 +538,10 @@ func hookAsk(ctx context.Context, c *Context, cfg *project.Config, harness strin
 	if res.Told || !res.Ask.Empty() {
 		res.Asked = true
 		res.Reason = strings.TrimSpace(res.Reason + " " + hookStopLine(res.Ask, res.Told, below))
+	}
+	if below == "" && hookLookDue(ctx, c, cfg, l.Rules, session, in) {
+		res.Asked, res.Look = true, true
+		res.Reason = strings.TrimSpace(res.Reason + " " + lookLine())
 	}
 	return res, nil
 }

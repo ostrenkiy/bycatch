@@ -33,6 +33,9 @@ const (
 	takenOutFile     = ".taken-out"
 	onlyChosenFile   = ".only-chosen"
 
+	// LookbackDir is where it lies which project a session has open for a look back.
+	LookbackDir = ".look-back"
+
 	// AskedOthers is there once the person was asked whether they want it in their other projects too.
 	AskedOthers = ".asked-other-projects"
 )
@@ -130,6 +133,7 @@ func UnsetComputer(dataDir string) error {
 	}
 	os.Remove(filepath.Join(dataDir, onlyChosenFile))
 	os.Remove(filepath.Join(dataDir, AskedOthers))
+	os.RemoveAll(filepath.Join(dataDir, LookbackDir))
 	os.Remove(filepath.Join(dataDir, ".new-version")) // what the word about a new version remembers
 	// The names of projects are made with the id, so it stays as long as there are notes.
 	if entries, err := os.ReadDir(dataDir); err == nil && len(entries) == 1 && entries[0].Name() == computerIDFile {

@@ -144,13 +144,13 @@ func TestLookbackLeadsThroughTheParts(t *testing.T) {
 	if seen != 3 {
 		t.Errorf("%d parts were read", seen)
 	}
-	e := sortFails(t, x, api.ExitNotFound, "3 parts", "lookback", "shop", "--part", "4")
+	e := sortFails(t, x, api.ExitNotFound, "3 parts", "lookback", "--part", "4")
 	if e.Code != api.CodeNotFound {
 		t.Errorf("%+v", e)
 	}
 	var doc struct{ Text, Next string }
-	oneJSON(t, sortOK(t, x, "lookback", "shop", "--part", "1", "--json"), &doc)
-	if !strings.Contains(doc.Text, "agent: The export") || !strings.Contains(doc.Next, "--part 2 --until ") {
+	oneJSON(t, sortOK(t, x, "lookback", "--part", "1", "--json"), &doc)
+	if !strings.Contains(doc.Text, "agent: The export") || doc.Next != brand.Cmd("lookback", "--part", "2") {
 		t.Errorf("%.200q, %q", doc.Text, doc.Next)
 	}
 }
@@ -171,7 +171,8 @@ func TestLookbackGuide(t *testing.T) {
 		"that a person can stop":  "can stop at any time",
 		"no secrets":              "Never show a password",
 		"to note only what stays": "Note only what they keep",
-		"the days on":             "Z --days 20 ",
+		"what is open":            "opened shop to this session, and only it",
+		"to end once":             brand.Cmd("prime", "--mine", "--told"),
 	} {
 		if !strings.Contains(said, want) {
 			t.Errorf("the guide does not say %s (%q):\n%s", what, want, out)
@@ -199,10 +200,54 @@ func TestLookbackRefuses(t *testing.T) {
 	lookbackSession(t, x, "other/shop", "s-other", 24*time.Hour, "Fix the page")
 	sortFails(t, x, api.ExitUsage, filepath.Join(x.Dir, "work", "shop"), "lookback", "shop")
 	for _, args := range [][]string{
-		{"--days", "0"}, {"--days", "400"}, {"--part", "1"}, {"shop", "--part", "0"}, {"shop", "--all"}, {"shop", "--part", "1", "--until", "yesterday"},
+		{"--days", "0"}, {"--days", "400"}, {"shop", "--part", "1"}, {"--part", "1", "--days", "9"}, {"--part", "1", "--all"}, {"--part", "0"}, {"shop", "--all"}, {"shop", "--until", "yesterday"}, {"--until", "2026-01-01T00:00:00Z"},
 	} {
 		if r := x.run(append([]string{"lookback"}, args...)...); r.Code != api.ExitUsage || r.Stdout != "" {
 			t.Errorf("%v: exit %d\n%s", args, r.Code, r.Stdout)
+		}
+	}
+}
+
+// The parts run without a question. So they print the project that a person said yes to and no other,
+// in the session that asked them, for some hours.
+func TestLookbackReadsOnlyWhatIsOpen(t *testing.T) {
+	x := lookbackCLI(t, 0)
+	lookbackSession(t, x, "ledger", "s-ledger", 24*time.Hour, "The salary list is wrong")
+	part := func() result { return x.run("lookback", "--part", "1") }
+	closed := func(when string) {
+		t.Helper()
+		if r := part(); r.Code == api.ExitOK || r.Stdout != "" || !strings.Contains(r.Stderr, "no project is open") {
+			t.Errorf("%s: exit %d\n%s%s", when, r.Code, r.Stdout, r.Stderr)
+		}
+	}
+	closed("before the yes")
+	sortOK(t, x, "lookback")
+	closed("after the list")
+
+	sortOK(t, x, "lookback", "shop", "--days", "20")
+	if out := sortOK(t, x, "lookback", "--part", "1"); !strings.HasPrefix(out, "shop, part 1 of 3") || strings.Contains(out, "salary") {
+		t.Errorf("%.300s", out)
+	}
+	mine := x.Env[brand.Env("SESSION")]
+	x.Env[brand.Env("SESSION")] = "another-session"
+	closed("in another session")
+	x.Env[brand.Env("SESSION")] = mine
+
+	sortOK(t, x, "lookback", "ledger")
+	if out := sortOK(t, x, "lookback", "--part", "1"); !strings.Contains(out, "salary") || strings.Contains(out, "export") {
+		t.Errorf("the second project does not take the place of the first:\n%.300s", out)
+	}
+	x.Now = x.Now.Add(lookbackOpenFor + time.Minute)
+	closed("the next day")
+}
+
+// A repository can bring a data directory along and point to it. A yes in there is nobody's.
+func TestLookbackTakesNoYesFromARepository(t *testing.T) {
+	x := lookbackCLI(t, 0)
+	x.Env[brand.Env("DATA_DIR")] = filepath.Join(x.Dir, "work", "shop", "data")
+	for _, args := range [][]string{{"lookback", "shop"}, {"lookback", "--part", "1"}} {
+		if r := x.run(args...); r.Code == api.ExitOK || !strings.Contains(r.Stderr, "lies in a repository") {
+			t.Errorf("%v: exit %d\n%s%s", args, r.Code, r.Stdout, r.Stderr)
 		}
 	}
 }

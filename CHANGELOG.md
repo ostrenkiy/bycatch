@@ -9,6 +9,13 @@ its notes from here: the section has to be there before the version is tagged.
 between your own computers and cloud sessions: a colleague with a key would read your notes before you have looked at them. If you have
 given somebody a key, take it back, or move to the server where each person signs in. Nothing in the program changes.
 
+**The setup asks only about your projects.** Where tasks and ideas go, your agent asks when the first one comes up, and you can answer for one project or for all.
+Whoever knows it already says it at once: `bycatch setup --tasks "Linear, team Web"`.
+
+**A look back asks you once.** Your yes to a project covers all reading in it, for this chat and four hours. Before, your app could ask again for every part.
+The list of projects comes without a question. Run `bycatch setup` once more after the update. A look back also ends with one message, and no longer
+says the same thing twice. `bycatch lookback PROJECT --part N` is now `bycatch lookback PROJECT`, then `bycatch lookback --part N`.
+
 **The setup ends with what to do next, and names the look back.** The last question, which projects you pick, now comes before the summary and not after it.
 The summary tells everybody that the agent can look back at old chats; in v0.8.0 whoever set up a new computer was not told. The projects you used last
 stand first in the list. If a look back finds something in a project where Bycatch is off, your agent asks whether to switch it on, so that what you keep is noted.
@@ -21,6 +28,15 @@ sees it. What is only about you or your computer stays there.
 
 **"Clean up the backlog" reaches Bycatch's guide more often.** The list at the start of a session now names `bycatch groom` and
 `bycatch health`. Before, only the skill did, and an agent that did not open it worked without the guide.
+
+**A second look at finished work, if you want it.** Say "have a second look", and your agent starts the review that Claude Code or Codex already has, repairs what
+the change broke, and notes older faults in Bycatch. To have it once for every branch that is pushed, write this into `.bycatch.rules.toml`. It is off
+without it, because a review uses up some of your limits, and an older Bycatch refuses a file with these lines.
+
+```toml
+[review]
+second_look = "finished"
+```
 
 **"Yes to all" closes only what is proven.** In a clean-up, a closing that neither the code nor a decision proves now waits for a yes to its
 own number. The message says which numbers "all" leaves out.

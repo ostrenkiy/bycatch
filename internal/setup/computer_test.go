@@ -129,6 +129,29 @@ func TestAComputerIsAsItWasAfterRemove(t *testing.T) {
 	}
 }
 
+// The parts of a look back need no question on a person's own computer. What opens a project asks, and
+// a repository gets no rule for either.
+func TestALookBackAsksOnce(t *testing.T) {
+	c := newComputer(t, nil)
+	installAll(t, c)
+	tree := homeTree(t, c.Home)
+	claude, codex := tree[".claude/settings.json"], tree[".codex/rules/"+brand.Name+".rules"]
+	for _, rule := range []string{`"Bash(bycatch lookback)"`, `"Bash(bycatch lookback --help)"`, `"Bash(bycatch lookback --all)"`, `"Bash(bycatch lookback --part *)"`} {
+		if !strings.Contains(claude, rule) {
+			t.Errorf("no rule %s:\n%s", rule, claude)
+		}
+	}
+	if n := strings.Count(claude, "lookback"); n != 4 {
+		t.Errorf("%d rules for the look back:\n%s", n, claude)
+	}
+	if !strings.Contains(codex, `"lookback", "--part"]`) || strings.Contains(codex, `"lookback"]`) {
+		t.Errorf("the rules of Codex:\n%s", codex)
+	}
+	if strings.Contains(rulesText(), "lookback") {
+		t.Error("a repository allows the look back")
+	}
+}
+
 // Many people keep these files in a folder of dotfiles and link to them.
 func TestAComputerWithLinkedSettings(t *testing.T) {
 	c := newComputer(t, map[string]string{"dotfiles/settings.json": "{\"model\": \"opus\"}\n"})

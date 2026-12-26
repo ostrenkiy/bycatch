@@ -7,6 +7,11 @@ prefix_rule(pattern=["{{$.Name}}", "{{.}}"], decision="allow")
 {{range .SortWays -}}
 prefix_rule(pattern=["{{$.Name}}", "sort", "{{.}}"], decision="allow")
 {{end -}}
+{{if .LookBack -}}
+prefix_rule(pattern=["{{.Name}}", "lookback", "--part"], decision="allow")
+prefix_rule(pattern=["{{.Name}}", "lookback", "--all"], decision="allow")
+prefix_rule(pattern=["{{.Name}}", "lookback", "--help"], decision="allow")
+{{end -}}
 # The rules are for the command called by its name. The line below keeps Codex from applying them as
 # well to any file named {{.Name}} that is called by a path, such as one a session wrote into the workspace.
 host_executable(name="{{.Name}}", paths=[])

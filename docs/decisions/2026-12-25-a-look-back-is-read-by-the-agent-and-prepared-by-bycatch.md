@@ -17,6 +17,7 @@ Chosen by Claude while building it, not yet confirmed:
 - **The command is `bycatch lookback`.** It is not on the main help screen, which is full.
 - **It is not allowed without a question** in Claude Code and Codex, unlike the everyday commands, because it opens the
   conversations of every project on the computer. The guide tells the agent to say that the person can allow it.
+  Changed on 2026-12-26: [one yes opens one project](2026-12-26-one-yes-opens-one-project.md).
 - **The newest conversation comes first.** Whoever stops early has read what is freshest, and has seen what was done
   before reading that somebody wanted it.
 - **The session that asks is left out.** Its words are in front of the agent already.
