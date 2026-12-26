@@ -132,6 +132,10 @@ func TestStopIsSilentAboutWhatThePersonAskedToNote(t *testing.T) {
 	codex := func(said string) string {
 		return readFixHookJSON(t, map[string]any{"type": "event_msg", "payload": map[string]any{"type": "user_message", "message": said}})
 	}
+	newerCodex := func(said string) string {
+		return readFixHookJSON(t, map[string]any{"type": "event_msg", "payload": map[string]any{"type": "item_completed", "item": map[string]any{
+			"type": "UserMessage", "content": []any{map[string]any{"type": "text", "text": said, "text_elements": []any{}}}}}})
+	}
 	runs := func(command string) string {
 		return readFixHookJSON(t, map[string]any{"type": "assistant", "message": map[string]any{"content": []any{
 			map[string]any{"type": "tool_use", "name": "Bash", "input": map[string]any{"command": command}}}}})
@@ -146,6 +150,7 @@ func TestStopIsSilentAboutWhatThePersonAskedToNote(t *testing.T) {
 		"only noting":              {theirs, noted + long, []string{claude(wish), add}, false},
 		"their words, shorter":     {"The try of the cloud plugin worked", noted + long, []string{claude(wish), add}, false},
 		"in Codex":                 {theirs, noted + long, []string{codex(wish), add}, false},
+		"in a newer Codex":         {theirs, noted + long, []string{newerCodex(wish), add}, false},
 		"the reply says nothing":   {theirs, "All is well.", []string{claude(wish), add}, true},
 		"found by the agent":       {"The upload has no limit", "I noted that the upload has no limit.", []string{claude(wish), add}, true},
 		"close to what was asked":  {"The try of the cloud plugin needs another account", "The try of the cloud plugin needs another account.", []string{claude(wish), add}, true},

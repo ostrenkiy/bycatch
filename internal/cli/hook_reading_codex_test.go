@@ -21,6 +21,10 @@ func TestStopIsSilentAfterAQuestionInCodex(t *testing.T) {
 		return string(b)
 	}
 	asks := line("event_msg", map[string]any{"type": "user_message", "message": "What comes first?"})
+	// Since Codex 0.180 at the latest, in the terminal and in the app
+	newer := line("event_msg", map[string]any{"type": "item_completed", "item": map[string]any{"type": "UserMessage", "id": "1",
+		"content": []map[string]any{{"type": "text", "text": "What comes first?", "text_elements": []string{}}}}})
+	ran := line("event_msg", map[string]any{"type": "item_completed", "item": map[string]any{"type": "CommandExecution", "command": []string{"bash", "-c", "bycatch sort"}}})
 	exec := func(cmd string) string {
 		return line("response_item", map[string]any{"type": "function_call", "name": "exec_command", "arguments": args(map[string]any{"cmd": cmd})})
 	}
@@ -54,6 +58,8 @@ func TestStopIsSilentAfterAQuestionInCodex(t *testing.T) {
 		{asks, code(`const r = await tools.exec_command({cmd: "bycatch sort", workdir: "/a/b"}); text(r.output)`), output, code(`text(await tools.exec_command({"cmd": 'cat cart.py'}))`), output, says},
 		{asks, code("const [a, b] = await Promise.all([tools.exec_command({cmd: `bycatch sort`}), tools.exec_command({cmd: \"cat \\\"a b.py\\\"\"})])"), output, says},
 		{asks, exec("bycatch check"), output, says},
+		{newer, exec("bycatch sort"), ran, output, exec("cat cart.py"), output, says},
+		{newer, exec("cat cart.py"), output, says, newer, exec("bycatch check"), output, says},
 	} {
 		if q := turn(lines...); q != "" {
 			t.Errorf("asked %q after %s", q, lines)
@@ -67,6 +73,7 @@ func TestStopIsSilentAfterAQuestionInCodex(t *testing.T) {
 		{asks, exec("bycatch sort"), output, exec("apply_patch <<'E'\n*** Begin Patch\nE"), output, says},
 		{asks, code(`const c = "bycatch " + "sort"; await tools.exec_command({cmd: c})`), output, says},
 		{asks, exec("bycatch sort"), output, says, asks, exec("cat cart.py"), output, says},
+		{newer, exec("bycatch sort"), ran, output, says, newer, exec("cat cart.py"), output, says},
 		{exec("bycatch sort"), output, says}, // the start of the turn is not there
 	} {
 		x = sortCLI(t)
