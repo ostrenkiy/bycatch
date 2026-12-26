@@ -5,49 +5,66 @@ its notes from here: the section has to be there before the version is tagged.
 
 ## Unreleased
 
-**You choose the projects Bycatch works in.** `bycatch setup` asks: only in projects you pick, or in all, later ones too. You can start with a pet project. In those you did
-not pick it is silent, with no list, no question and no note. If you picked one, your agent asks a single time there, after three
-notes went where they belong, whether you want it in your other projects too. "Use Bycatch here" to your agent switches it on in one more. `bycatch setup` still writes no file into any project; only
-`bycatch init`, for teams, does. Is your computer set up already? Then nothing changes: it goes on working everywhere until you run
-`bycatch setup --everywhere off`, and projects that have notes stay on then too.
+## v0.8.0 (2026-12-26)
 
-**A project you took out is left in peace.** After `bycatch setup --here --remove` the sessions there no longer say how to come back.
+**You choose the projects Bycatch works in, and the words of your chat stay off a server.**
 
-**Your agent hears from the start what is worth a note.** The first lines of a session now say it: a bug, a risk, a follow-up, a decision or a wish of yours
-that is not part of the task. Before, many agents thought of notes only when they were asked at the end of a turn.
+Before you update:
 
-**A rule stays in view until its branch is merged.** A wish or a rule that went into a file such as `CLAUDE.md` on one branch was unknown to sessions on every
-other branch. They are now shown it, with the branch it is on, until their own files have it or 14 days have passed.
+1. **Nothing falls silent.** If you ran `bycatch setup` before, Bycatch goes on working in every project. If you never did, the projects
+   with files from `bycatch init` go on as before.
+2. **The inbox is stored as in v0.7.0,** so nothing is converted, and v0.7.0 can still read it.
+3. **With a server the order does not matter.** v0.7.0 and v0.8.0 work with each other's servers. The words of your chat stay off the server
+   from the moment a computer has v0.8.0: a computer that still has v0.7.0 goes on sending them.
+4. **Run `bycatch setup` once more after `brew upgrade` or `scoop update`,** if you set the computer up with it. The install line
+   does that by itself. In a repository with files from `bycatch init`, run that again and commit what it changes. Your choices
+   stay. Then restart Claude Code and Codex.
+5. **Codex does not ask about the hooks again,** unless you have the plugin for Codex and update that too: its files changed.
+6. **The new setting `lines_on_server` comes last,** once Bycatch is updated on every computer: an older version refuses a file that has it.
 
-**Your agent follows a noted wish that fits its task, and tells you.** Before, it could see the wish, build the thing the other way and ask afterwards. Anything
-beyond the task still needs your yes.
+**New**
 
-**One last message, not two.** Your agent looks back and sorts its notes before it writes to you. Only where it forgot does the question at the end of the turn come.
-A task it told you about is not brought up again only because nobody has chosen yet where tasks go. A list of what waits for you no longer comes a
-second time at the end of the same turn, and after "Use Bycatch here" you get one answer.
+- **You choose the projects.** `bycatch setup` asks: only in projects you pick, or in all, later ones too. You can start with a pet
+  project. In those you did not pick it is silent, with no list, no question and no note. "Use Bycatch here" to your agent switches it on
+  in one more. If you picked one, your agent asks a single time there, after three notes went where they belong, whether you want it in
+  your other projects too. The setup still writes no file into any project; only `bycatch init`, for teams, does.
+- **On a computer that is set up already** you can choose too: `bycatch setup --everywhere off`. Projects that have notes stay on.
+- **A rule stays in view until its branch is merged.** A wish or a rule that went into a file such as `CLAUDE.md` on one branch was
+  unknown to sessions on every other branch. They are now shown it, with the branch it is on, until their own files have it or 14 days
+  have passed.
+- **A reminder in long sessions.** After hours of work the agent hears again, in two sentences, what is worth a note. You don't see it.
+  `ask_told = false` turns it off.
+- **Claude in the cloud without a script and a key,** for a service with accounts. The connector has three more tools, and a small plugin on
+  the Claude account makes cloud sessions use them: they see the notes of their repository, note, and ask for your yes. It says nothing in
+  repositories without an inbox. The service is by invitation, so the plugin is not listed yet.
 
-**Tidying looks into the code first.** When your agent sorts notes, cleans up or checks the health of your tasks, it is told to open the code and see whether the work
-is done already. A comment or an old date is no proof. `bycatch health` names what its rules can't see, and the clean-up guide can't be missed any more.
+**Changed**
 
-**A reminder in long sessions.** After hours of work the agent hears again, in two sentences, what is worth a note. You don't see it. `ask_told = false` turns it off.
+- **The words of your chat stay off a server.** With a shared inbox, what you asked, what the agent said last and five lines of code used
+  to go along with a note. Now only its reason, the branch, the commit and the names of its files do, and `bycatch login` says so. To have
+  the words there as well, write `lines_on_server = true` under `[buffer]`. `bycatch move` always leaves the words here. What an older
+  version sent stays on the server until the note is sorted.
+- **Your agent hears from the start what is worth a note.** The first lines of a session now say it: a bug, a risk, a follow-up, a decision
+  or a wish of yours that is not part of the task. Before, many agents thought of notes only when they were asked at the end of a turn.
+- **Your agent follows a noted wish that fits its task, and tells you.** Before, it could see the wish, build the thing the other way and ask
+  afterwards. Anything beyond the task still needs your yes.
+- **One last message, not two.** Your agent looks back and sorts its notes before it writes to you. Only where it forgot does the question at
+  the end of the turn come. A task it told you about is not brought up again only because nobody has chosen yet where tasks go. A list of
+  what waits for you no longer comes a second time at the end of the same turn.
+- **Tidying looks into the code first.** When your agent sorts notes, cleans up or checks the health of your tasks, it is told to open the
+  code and see whether the work is done already. A comment or an old date is no proof. `bycatch health` names what its rules can't see.
+- **A project you took out is left in peace.** After `bycatch setup --here --remove` the sessions there no longer say how to come back.
+- **`bycatch check` names the plugin for Codex.** It says that the plugin is there and whether you trusted its hooks, also where nothing
+  is set up yet. Where a repository has hooks of its own that you did not trust, it says that the plugin does their work.
+- `bycatch serve --watcher-key`, for a service with accounts, gives the watcher of the machine an account of its own.
 
-**Claude in the cloud without a script and a key (for a service with accounts).** The connector has three more tools, and a small plugin on the Claude account makes cloud sessions
-use them: they see the notes of their repository, note, and ask for your yes. It says nothing in repositories without an inbox. The service is by invitation, so the plugin is not listed yet.
+**Fixed**
 
-**An app finds a project by its short name again.** "shop" is enough for a project whose inbox has letters and digits behind the name.
-
-**`bycatch check` names the plugin for Codex.** It says that the plugin is there and whether you trusted its hooks, also where nothing is set up yet. Where
-a repository has hooks of its own that you did not trust, it says that the plugin does their work.
-
+- **A note no longer takes along an old sentence.** After a session had gone into a worktree, a note could get words that the agent had
+  written days before, about something else. Now your last request and the agent's last sentence go with a note only if they belong to the
+  work going on right then. Otherwise they are left out.
+- An app finds a project by its short name again. "shop" is enough for a project whose inbox has letters and digits behind the name.
 - `bycatch move --json` without `--yes` no longer says `"new": 0`, as if there were nothing to move.
-
-**A note no longer takes along an old sentence.** After a session had gone into a worktree, a note could get words that the agent had written days
-before, about something else. Now your last request and the agent's last sentence go with a note only if they belong to the work
-going on right then. Otherwise they are left out.
-
-**The words of your chat stay off a server.** With a shared inbox, what you asked, what the agent said last and five lines of code used to go
-along with a note. Now only its reason, the branch, the commit and the names of its files do, and `bycatch login` says so. To have the words there as well, write
-`lines_on_server = true` under `[buffer]`, once Bycatch is updated on every computer: an older version refuses the file. `bycatch move` leaves the words here.
 
 ## v0.7.0 (2026-12-26)
 
