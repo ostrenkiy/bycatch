@@ -8,15 +8,12 @@ allowed-tools: Bash(bycatch setup), Bash(bycatch setup --tasks *), Bash(bycatch 
 
 If it works in other projects already and the person wants it in this one too, only step 3 is left.
 
-1. Ask the person two things in one message:
-   - Where should tasks and ideas go once they are sorted? Offer what you see in use here: an issue
-     tracker or a wiki that you reach with a connector, the issues of the site that hosts the
-     repositories, files in each project. Offer "ask me in each project" too.
-   - Where should Bycatch work: only in projects they pick, such as this one, and silent in all others? Or
-     in all their projects, later ones too? Say that nothing is written into a repository either way.
-2. Run `bycatch setup --tasks HOME` with the answer, such as "Linear, team Web". If they also
-   said where decisions go, run `bycatch setup --decisions HOME` too. For "ask me in each project"
-   it is `bycatch setup` alone. Record nothing that the person did not say.
+1. Ask the person one thing: where should Bycatch work? Only in projects they pick, such as this one, and
+   silent in all others? Or in all their projects, later ones too? Say that nothing is written into a
+   repository either way. Don't ask where tasks and ideas go: that comes up with the first one.
+2. Run `bycatch setup`. If they said by themselves where tasks or decisions go, record it with
+   `bycatch setup --tasks HOME` or `--decisions HOME`, such as "Linear, team Web". Record nothing
+   that they did not say.
 3. Switch it on where they said, and nowhere else: `bycatch setup --here` in this project. For others
    `bycatch setup --projects` lists them, and `bycatch setup --let-in PATH` takes those they named. If they
    want it in all: `bycatch setup --everywhere on`.

@@ -72,6 +72,15 @@ func (r *Rules) Record(t Topic) string {
 	return brand.Cmd(append(r.Command(), "--"+t.Flag, "HOME")...)
 }
 
+// RecordForAll is the command that records it for all projects on a person's computer, where the rules
+// are the person's own. A repository's file is about that repository alone.
+func (r *Rules) RecordForAll(t Topic) string {
+	if !r.Personal || t.Flag == "" {
+		return ""
+	}
+	return brand.Cmd("setup", "--"+t.Flag, "HOME")
+}
+
 // Command is what changes these rules: init in a repository that has the file, and setup for
 // rules that are a person's own.
 func (r *Rules) Command() []string {
