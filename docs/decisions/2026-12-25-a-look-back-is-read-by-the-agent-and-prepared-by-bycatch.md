@@ -30,6 +30,10 @@ Chosen by Claude while building it, not yet confirmed:
 - **A kept finding is noted with its old day and conversation,** by `add --noticed DAY --session ID`, and without the
   branch of now, which is not where it was noticed. In a project that keeps no such facts, both go under the reason.
 - **Up to 100,000 tokens one session reads alone.** For more, the guide advises helpers. The number is a guess.
+  Added on 2026-12-26, after a made-up month of 88 conversations and 460,000 tokens was prepared (no agent has read it yet): each helper also returns what was finished,
+  turned down or taken back, because one helper reads the old wish and another the later "leave it". Several projects are
+  done one after the other, because opening one closes the one before, for helpers too. What is found beyond ten is
+  counted and offered, not dropped in silence.
 
 Read from the source of Codex and not seen in a real record: that a subagent's session names its parent as its source.
 Known from use and not seen in a real record either: how Claude Code writes down what a person types while it works.
