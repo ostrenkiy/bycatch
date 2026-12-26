@@ -372,7 +372,7 @@ func setupAskProjects(c *Context, place setup.Computer, list []*waitingProject, 
 	say := func(format string, args ...any) { fmt.Fprintf(c.Stderr, format, args...) }
 	question := "Which may use it? \"yes\" is all of them, or \"yes to all but 3\", or \"1 2\". Enter leaves them for later."
 	if place.Chosen {
-		question = "Where should it work? \"1\", \"1 2\", \"all\", or \"all but 3\". Enter chooses later.\n" +
+		question = "Which ones do you pick? \"1\", \"1 2\", \"all\", or \"all but 3\". Enter chooses later.\n" +
 			"For every project, later ones too: " + brand.Cmd("setup", "--everywhere", "on")
 	}
 	say("%s\n%s\n", setupWaitingText(place, list, server), question)

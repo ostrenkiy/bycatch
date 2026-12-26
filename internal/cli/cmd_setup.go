@@ -214,7 +214,8 @@ func setupComputer(c *Context, choices []rules.Choice) error {
 		return err
 	}
 	// A computer that was set up before keeps what holds there: nothing may fall silent by an update.
-	place.Chosen = place.Chosen || !project.ComputerIsSetUp(place.DataDir)
+	fresh := !project.ComputerIsSetUp(place.DataDir)
+	place.Chosen = place.Chosen || fresh
 	if c.Has("everywhere") {
 		switch strings.TrimSpace(c.Str("everywhere")) {
 		case "on":
@@ -256,6 +257,11 @@ func setupComputer(c *Context, choices []rules.Choice) error {
 			if account, err = setupAskAccount(c, place); err != nil {
 				return err
 			}
+		}
+	}
+	if fresh && !c.Has("everywhere") && !c.JSON && setupPerson(c) {
+		if place.Chosen, err = setupAskWhere(c); err != nil {
+			return err
 		}
 	}
 	place.Homes, place.NoAllow, place.Below = choices, c.Bool("no-allow"), len(project.Trusted(place.DataDir)) > 0
@@ -464,6 +470,34 @@ func setupQuestion(c *Context, place setup.Computer, r *rules.Rules) ([]rules.Ch
 		}
 	}
 	return nil, nil
+}
+
+// setupAskWhere asks whether it works only in the projects a person picks. Without an answer it does: that is
+// the smaller step, and one word takes it further.
+func setupAskWhere(c *Context) (chosen bool, err error) {
+	say := func(format string, args ...any) { fmt.Fprintf(c.Stderr, format, args...) }
+	say("\nWhere should %s work?\n"+
+		"  1  only in projects I pick, silent in all others (press Enter)\n"+
+		"  2  in all my projects, later ones too\n", brand.Title)
+	in := c.lines()
+	for try := 0; try < initTries; try++ {
+		say("> ")
+		line, err := in.next()
+		if err == errNoAnswer {
+			say("\n")
+			return true, nil
+		} else if err != nil {
+			return true, err
+		}
+		switch strings.ToLower(strings.TrimRight(line, ".) ")) {
+		case "", "1", "pick":
+			return true, nil
+		case "2", "all", "everywhere":
+			return false, nil
+		}
+		say("Type 1 or 2.\n")
+	}
+	return true, nil
 }
 
 // setupOwn is the choice of a home that every project has one of. Files take decisions as well: whoever

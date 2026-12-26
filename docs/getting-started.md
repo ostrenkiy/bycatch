@@ -49,8 +49,8 @@ Code and Codex, and trust the hooks of Bycatch in Codex, because it runs none be
 - **In a terminal:** start `codex`. It says "Hooks need review": choose "Trust all and continue". Later, `/hooks` opens the list.
   In the app `/hooks` does nothing: it goes to the agent as a message.
 
-**Then you choose the projects.** Start with one, such as a pet project. The setup lists those that Claude Code or Codex
-knows, and you answer "1", "1 2" or "all". In every other project Bycatch is silent: no list, no question, no note. No project gets a
+**Then you choose where it works:** only in projects you pick, or in all of them, later ones too. You can start with one,
+such as a pet project. If you pick, the setup lists the projects that Claude Code or Codex knows, and you answer "1", "1 2" or "all". In every project you did not pick Bycatch is silent: no list, no question, no note. No project gets a
 file, so nobody who works there with you sees that you use it.
 
 - **To switch it on in another project,** say "Use Bycatch here" to your agent in it, or run `bycatch setup --here`.

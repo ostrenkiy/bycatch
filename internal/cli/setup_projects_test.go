@@ -293,7 +293,7 @@ func TestSetupAsksInWhichProjectsItWorks(t *testing.T) {
 	if r := d.run("setup", "--remove", "--keep-program"); r.Code != 0 {
 		t.Fatalf("%+v", r)
 	}
-	d.Dir, d.Stdin = d.home, "\nall but 3\n"
+	d.Dir, d.Stdin = d.home, "\n\nall but 3\n"
 	r := d.run("setup")
 	if r.Code != 0 || !strings.Contains(r.Stderr, "It is off in these 3:") || !strings.Contains(r.Stderr, "~/dev/work") || strings.Contains(r.Stderr, "server") {
 		t.Fatalf("%+v", r)
@@ -307,6 +307,15 @@ func TestSetupAsksInWhichProjectsItWorks(t *testing.T) {
 	block, err := os.ReadFile(filepath.Join(d.home, ".codex", "AGENTS.md"))
 	if err != nil || !strings.Contains(string(block), "do not mention it") || strings.Contains(string(block), "every Git repository") {
 		t.Errorf("what Codex reads in every project: %v\n%s", err, block)
+	}
+	// The other answer, on a computer that starts anew. Nothing is asked about single projects then.
+	d.run("setup", "--remove", "--keep-program")
+	d.Stdin = "\nyes\n2\n"
+	if r := d.run("setup"); r.Code != 0 || !strings.Contains(r.Stderr, "Type 1 or 2.") || !strings.Contains(r.Stdout, "Every Git repository on it has an inbox.") || strings.Contains(r.Stderr, "~/dev/work") {
+		t.Errorf("everywhere: %+v", r)
+	}
+	if r := d.run("setup"); strings.Contains(r.Stderr, "Where should") {
+		t.Errorf("asked a second time: %+v", r)
 	}
 	if r := d.run("setup", "--everywhere", "maybe"); r.Code != api.ExitUsage {
 		t.Errorf("%+v", r)

@@ -3,11 +3,13 @@
 2026-12-26 · Owner: ostrenkiy
 
 `bycatch setup` switched Bycatch on in every Git repository of a computer. The owner asked for a choice of projects: people try it on a pet
-project first and take it to work later. This replaces "every repository" in
+project first and take it to work later. They agreed that the setup asks once where it works, only in projects I pick or in all, and that no
+project is asked about by itself. This replaces "every repository" in
 [one setup for a whole computer](2026-12-25-one-setup-for-a-whole-computer.md).
 
 How it is done was chosen by Claude and can be changed:
 
+- **Enter means "only in projects I pick".** That is the smaller step, and going further takes one answer.
 - **One rule with and without a server.** The yes for each repository, which a server already asked for, is the choice. There is no
   second list.
 - **In a repository nobody chose the hooks say nothing,** and `bycatch add` refuses and keeps nothing. It tells an agent to leave it at that. A
