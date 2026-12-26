@@ -205,16 +205,7 @@ func (a *Accounts) SignIn(ctx context.Context, who Identity) (acc Account, brows
 			} else if n == 0 {
 				return ErrNotInvited
 			}
-			space := newID()
-			id = newID()
-			if _, err := tx.ExecContext(ctx, `INSERT INTO spaces (id, created_at) VALUES (?, ?)`, space, now); err != nil {
-				return err
-			}
-			if _, err := tx.ExecContext(ctx, `INSERT INTO accounts (id, space, created_at) VALUES (?, ?, ?)`, id, space, now); err != nil {
-				return err
-			}
-			if _, err := tx.ExecContext(ctx, `INSERT INTO identities (service, subject, account, name) VALUES (?, ?, ?, ?)`,
-				who.Service, who.Subject, id, who.Name); err != nil {
+			if id, err = newAccount(ctx, tx, who, now); err != nil {
 				return err
 			}
 		case err != nil:
@@ -240,6 +231,49 @@ func (a *Accounts) SignIn(ctx context.Context, who Identity) (acc Account, brows
 		return Account{}, "", err
 	}
 	return acc, browser, nil
+}
+
+func newAccount(ctx context.Context, tx store.Tx, who Identity, now int64) (id string, err error) {
+	id = newID()
+	space := newID()
+	if _, err := tx.ExecContext(ctx, `INSERT INTO spaces (id, created_at) VALUES (?, ?)`, space, now); err != nil {
+		return "", err
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO accounts (id, space, created_at) VALUES (?, ?, ?)`, id, space, now); err != nil {
+		return "", err
+	}
+	_, err = tx.ExecContext(ctx, `INSERT INTO identities (service, subject, account, name) VALUES (?, ?, ?, ?)`,
+		who.Service, who.Subject, id, who.Name)
+	return id, err
+}
+
+// serviceMachine marks an account that no person has: no sign-in service has this name, so nobody
+// can sign in to it.
+const serviceMachine = "machine"
+
+// MachineKey returns a new key for a part of the machine itself, such as its watcher, in an account
+// of its own, which it makes the first time. The key before stops.
+func (a *Accounts) MachineKey(ctx context.Context, name string) (string, error) {
+	var key string
+	err := a.db.Write(ctx, func(tx store.Tx) error {
+		var id string
+		err := tx.QueryRowContext(ctx, `SELECT account FROM identities WHERE service = ? AND subject = ?`, serviceMachine, name).Scan(&id)
+		if errors.Is(err, sql.ErrNoRows) {
+			id, err = newAccount(ctx, tx, Identity{Service: serviceMachine, Subject: name, Name: name}, a.now())
+		}
+		if err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `DELETE FROM keys WHERE account = ?`, id); err != nil {
+			return err
+		}
+		_, key, err = a.addKey(ctx, tx, id, KindComputer, name, "")
+		return err
+	})
+	if err != nil {
+		return "", err
+	}
+	return key, nil
 }
 
 // sweep removes what has run out.
