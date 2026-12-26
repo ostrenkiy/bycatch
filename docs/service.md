@@ -99,7 +99,8 @@ the hook of the plugin is silent.
 Claude asks for permission when a session uses a tool of the connector. A plugin can't give that permission. The person can: at
 [claude.ai/customize/connectors](https://claude.ai/customize/connectors) they open the connector and choose "Always allow" for the read-only tools. The tools that change something can go on asking.
 
-**Tried so far** (26 December 2026): the plugin in a new cloud session. It spoke at the start and showed the notes of the repository. Noting, answering and settling a note were not tried there.
+**Tried so far** (26 December 2026): the plugin in a new cloud session. It spoke at the start and showed the notes of the repository, and
+"drop the one about the try" took a note out. Writing a new note and filing one were not tried there.
 
 ## Moving notes
 
