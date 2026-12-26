@@ -105,6 +105,8 @@ type testCLI struct {
 	// Opened lists the configurations clients were opened with, in order: the way to
 	// check which project and identity a command acted as.
 	Opened []*project.Config
+	// Client opens a client in place of the fake one, for a test with a server of its own.
+	Client func(*project.Config) (client.Client, error)
 
 	// StopAfterLine ends the invocation's context once the command has written a full
 	// line to stdout. It is how a test stops a command that runs until interrupted
@@ -274,6 +276,9 @@ func (x *testCLI) app(args []string, stdout, stderr io.Writer) *App {
 		Screen: func() int { return x.Screen },
 		Client: func(cfg *project.Config) (client.Client, error) {
 			x.Opened = append(x.Opened, cfg)
+			if x.Client != nil {
+				return x.Client(cfg)
+			}
 			return x.Fake, nil
 		},
 		Homes: func(*rules.Rules) loop.Homes {

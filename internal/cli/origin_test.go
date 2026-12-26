@@ -9,6 +9,8 @@ import (
 
 	"github.com/ostrenkiy/bycatch/internal/api"
 	"github.com/ostrenkiy/bycatch/internal/brand"
+	"github.com/ostrenkiy/bycatch/internal/client"
+	"github.com/ostrenkiy/bycatch/internal/project"
 	"github.com/ostrenkiy/bycatch/internal/rules"
 )
 
@@ -114,6 +116,31 @@ func TestAddTakesNoWordsFromAnOldRecord(t *testing.T) {
 	out := sortOK(t, x, "sort", "B-1")
 	if strings.Contains(out, "invoices") || !strings.Contains(out, "said: The form tries three times.") {
 		t.Errorf("%s", out)
+	}
+}
+
+// With the inbox on a server the words and the code stay out until the project says otherwise.
+func TestAddKeepsTheWordsOffAServer(t *testing.T) {
+	for setting, words := range map[string]bool{
+		`origin = "lines"`: false,
+		"origin = \"lines\"\nlines_on_server = false": false,
+		"origin = \"lines\"\nlines_on_server = true":  true,
+		"origin = \"facts\"\nlines_on_server = true":  false,
+	} {
+		x := originCLI(t, setting)
+		x.Env[project.EnvServer] = inboxServer(t, t.TempDir(), "laptop", "the-key")
+		x.Env[project.EnvToken] = "the-key"
+		x.Client = func(cfg *project.Config) (client.Client, error) {
+			return client.New(client.Config{Project: cfg.Project, Meta: cfg.Meta, Server: cfg.Server, Token: cfg.Token})
+		}
+		sortOK(t, x, "add", "One", "--why", "a/form.go:4 has no wait", "--kind", "task")
+		out := sortOK(t, x, "sort", "B-1")
+		if !strings.Contains(out, "on branch fix/login (1a2b3c4), in a/form.go:4") {
+			t.Errorf("%s: the facts are missing:\n%s", setting, out)
+		}
+		if strings.Contains(out, "asked: Keep") != words || strings.Contains(out, "func Form()") != words {
+			t.Errorf("%s: words %v wanted:\n%s", setting, words, out)
+		}
 	}
 }
 

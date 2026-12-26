@@ -65,6 +65,9 @@ func TestLoginAndLogout(t *testing.T) {
 	if r.Code != 0 || !strings.Contains(r.Stdout, `is connected to `+p.URL+` as "laptop"`) || !strings.Contains(r.Stderr, p.URL+"/connect?") {
 		t.Fatalf("%+v", r)
 	}
+	if !strings.Contains(r.Stdout, whatGoes) {
+		t.Errorf("it does not say what goes there: %s", r.Stdout)
+	}
 	if strings.Contains(r.Stdout+r.Stderr, "bycatch_k") {
 		t.Errorf("the key was shown: %+v", r)
 	}

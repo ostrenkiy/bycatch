@@ -11,7 +11,7 @@ Chosen by Claude while building it, not yet confirmed:
 - **`origin` under `[buffer]`: `lines`, `facts` or `off`.** On with the lines in the preset, off in a file without the
   key. So nothing changes in a project until somebody adds it, this repository included, whose trial ends
   about 5 January 2027.
-- **The lines go to the server as well,** where the inbox is on one. They are for whoever picks the item up on another
+- *(Replaced on 2026-12-26: [they stay off a server](2026-12-26-words-of-a-chat-stay-off-a-server.md).)* **The lines go to the server as well,** where the inbox is on one. They are for whoever picks the item up on another
   computer. The guide to the shared inbox says so, next to the switch.
 - **Which lines count** was made stricter a day later:
   [only where their place is certain](2026-12-26-words-of-a-chat-only-where-the-place-is-certain.md).

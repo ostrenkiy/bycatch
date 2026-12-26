@@ -1006,8 +1006,9 @@ files, starts no process, and never fails for it: what cannot be read is left ou
   line, "Noticed 2026-12-25 on branch `fix/login` (1a2b3c4), in `a/form.go:4`", and never the lines around it: it can
   have other readers. In JSON an item has `origin` and, in a list, `from`: at most 60 characters such as
   "fix/login, 25 Dec". Both are left out where nothing is known.
-- **On a server** the facts and the lines go there with the note, and whoever has a key for the project can read
-  them. A server from before version 6 refuses what it does not know, so the client sends the note
+- **On a server** the facts go there with the note, and the lines only with `lines_on_server = true` under `[buffer]`. The
+  preset does not set it, and an older Bycatch refuses the key. `bycatch move` never takes lines to a server. Whoever has a key for the project can read
+  what goes there. A server from before version 6 refuses what it does not know, so the client sends the note
   again without them. A server passes over a fact that is newer than itself.
 
 ### An inbox on a server

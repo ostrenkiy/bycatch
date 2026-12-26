@@ -25,7 +25,8 @@ func setupAskAccount(c *Context, place setup.Computer) (string, error) {
 		return "", nil
 	}
 	fmt.Fprintf(c.Stderr, "\nDo you use more than one computer, or Claude or Codex in the cloud?\n"+
-		"Sign in, and they share one inbox. Your notes then lie on a server (%s).\n"+
+		"Sign in, and they share one inbox. Your notes then lie on a server (%s),\n"+
+		"each with its reason, the branch, the commit and the names of its files. The words of your chat stay here.\n"+
 		"For now it takes people who were invited.\n"+
 		"Type \"yes\" to sign in in your browser, or press Enter to keep them on this computer.\n", flat(signInAt))
 	in := c.lines()
@@ -60,6 +61,7 @@ func setupAccount(c *Context, place setup.Computer, address string) (said string
 		return "", out.Hint("sign in later: `%s`", project.LoginCommand(address))
 	}
 	said = fmt.Sprintf("Signed in at %s. This computer is called %q there.", flat(l.People), flat(l.Name))
+	said += "\n" + whatGoes
 	if hasLocalNotes(place.DataDir) {
 		said += "\nNotes that were here before stay here until `" + brand.Cmd("move") + "` sends them."
 	}

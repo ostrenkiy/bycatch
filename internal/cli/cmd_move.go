@@ -57,7 +57,8 @@ PLACE is one of these:
 Without PROJECT it takes every project that this computer or the folder has.
 Nothing is deleted: the notes stay where they were as well. Run it again
 at any time, and only what is new goes over. A note whose number is taken gets
-another one and says which it had.
+another one and says which it had. The words of a chat that a note has here
+do not go to an account or a server.
 `
 
 // place is somewhere that has inboxes, one for each project.
@@ -66,6 +67,8 @@ type place struct {
 	name  string // as it is said to a person
 	names func() ([]string, error)
 	open  func(project string) (buffer.Buffer, error)
+	// server says that it is on a server, where words of a chat don't go.
+	server bool
 }
 
 type (
@@ -156,6 +159,14 @@ func moveOne(c *Context, from, to place, name string) (moveCount, error) {
 	}
 	if !c.Bool("yes") || len(all) == 0 {
 		return n, nil
+	}
+	if to.server {
+		for i := range all {
+			all[i].Item.Origin.Lines = ""
+			if all[i].Copy != nil {
+				all[i].Copy.Item.Origin.Lines = ""
+			}
+		}
 	}
 	dst, err := to.open(name)
 	if err != nil {
@@ -277,7 +288,7 @@ func (c *Context) serverPlace(dataDir, name, server, key, people string) (place,
 	if err != nil {
 		return place{}, err
 	}
-	return place{key: server, name: name,
+	return place{key: server, name: name, server: true,
 		names: func() ([]string, error) { return projectsIn(dataDir, func(string) bool { return true }) },
 		open: func(name string) (buffer.Buffer, error) {
 			cl, err := client.New(client.Config{Project: name, Meta: meta, Server: server, Token: key, People: people})

@@ -42,11 +42,14 @@ makes, or a cloud session does not see them.
 everything there. Each person and each cloud environment gets a key of
 its own. Then you can take one back, and `bycatch sort B-7` says whose key a note came with.
 
-**What a note takes along.** Its title and reason, who noted it, the branch, and the files it is about. In a new
-project also a few lines from around it: the last thing you asked, the last thing the agent said, and five
-lines of code. What looks like a password or a key is left out, which cannot catch everything. To keep the
-lines on your computer, write `origin = "facts"` under `[buffer]` in `.bycatch.rules.toml`; `origin = "off"`
-sends neither.
+**What a note takes along.** Its title and reason, who noted it, the branch and the commit, and the names of the files it is about.
+The words of your chat stay on your computer, unless the agent puts some into the title or the reason itself. `origin = "off"` under `[buffer]` in
+`.bycatch.rules.toml` leaves out the branch, the commit and the files too.
+
+If you want a few lines from around it as well, write `lines_on_server = true` there, beside `origin = "lines"`: what you asked, what the
+agent said last, and five lines of code. Whoever has a key for the project can read them. What looks like a password or a key is left out,
+which cannot catch everything. Update Bycatch on every computer first: up to v0.7.0 it refuses a file with this line, and
+it sends the lines along without it.
 
 **A repository gets in once you say so, on each computer.** Which project it belongs to is in a file that
 everybody can read, so Bycatch asks before it uses the inbox of that name. How is said below, for a
