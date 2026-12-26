@@ -47,6 +47,6 @@ The kind decides the home, by `.bycatch.rules.toml`, so choose by what the item 
 - rule: for every session. procedure: a recurring job. plan: the shape of one change.
 
 A problem or lesson is not a kind: `bycatch` says what it becomes. Homes: `bycatch homes`.
-`bycatch groom` prints the guide for a clean-up; "take back 1": `--last`. How healthy the
-tasks are: `bycatch health`, then the code. Only if asked: `bycatch night`,
-`bycatch lookback`. `bycatch prime --overview`: what waits; `--caught`: the week.
+`bycatch groom` prints a guide for a clean-up; "take back 1": `--last`. How healthy tasks
+are: `bycatch health`, then the code. Only if asked: `bycatch night`, `bycatch lookback`.
+`bycatch prime --overview`: what waits; `--caught`: the week; `--look`: a second look.

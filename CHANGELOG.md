@@ -22,6 +22,15 @@ sees it. What is only about you or your computer stays there.
 **"Clean up the backlog" reaches Bycatch's guide more often.** The list at the start of a session now names `bycatch groom` and
 `bycatch health`. Before, only the skill did, and an agent that did not open it worked without the guide.
 
+**A second look at finished work, if you want it.** Say "have a second look", and your agent starts the review that Claude Code or Codex already has, repairs what
+the change broke, and notes older faults in Bycatch. To have it once for every branch that is pushed, write this into `.bycatch.rules.toml`. It is off
+without it, because a review uses up some of your limits, and an older Bycatch refuses a file with these lines.
+
+```toml
+[review]
+second_look = "finished"
+```
+
 **"Yes to all" closes only what is proven.** In a clean-up, a closing that neither the code nor a decision proves now waits for a yes to its
 own number. The message says which numbers "all" leaves out.
 
