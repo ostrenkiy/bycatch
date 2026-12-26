@@ -113,7 +113,7 @@ func TestHooksAboveSeveralRepositories(t *testing.T) {
 	want := "Repositories below this directory that use " + brand.Title + ", with their leftovers:\n" +
 		"  shop  2 unsorted · 0 waiting for a person\n" +
 		"  site  1 unsorted · 0 waiting for a person\n" +
-		brand.Name + " commands run in one of them · " + brand.Cmd("prime") + " there lists its leftovers\n"
+		leftNotice + "\n" + brand.Name + " commands run in one of them · " + brand.Cmd("prime") + " there lists its leftovers\n"
 	if r := b.at(t, hookStart, b.top); r.Stdout != want || r.Stderr != "" {
 		t.Errorf("session-start:\n%s%s\nwant:\n%s", r.Stdout, r.Stderr, want)
 	}
