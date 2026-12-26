@@ -32,7 +32,7 @@ var aboutRepository = text("Only for a session that works in a repository: its a
 var aboutFile = text("Only if the repository has a file " + brand.ProjectFile() + ": the name after project = in it.")
 
 const (
-	// isUsed stands in the answer about a repository with an inbox. The hook of the cloud plugin looks for it.
+	// isUsed stands in the answer about a repository with an inbox.
 	isUsed = brand.Name + "-is-on"
 	// notUsed is the answer about any other one.
 	notUsed = brand.Title + " is not used in this repository. Leave it at that: note nothing and do not mention it. Only if the person asks for " + brand.Title + " here, call use_here."
