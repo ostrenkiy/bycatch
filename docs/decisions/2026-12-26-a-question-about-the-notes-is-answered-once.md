@@ -15,4 +15,6 @@ Chosen by Claude while building it, not yet confirmed:
   saw on the way and only told is not asked about. A review that begins with the list of the notes is the case where that costs something.
 - **What the session noted in that turn is still asked about.** Only the look back at what it told waits.
 - **A plain `prime` does not count,** because some projects have every session run it first.
-- **An edit through the shell is not seen,** and neither is anything in Codex, whose record has another format.
+- **An edit through the shell is not seen.**
+- **In Codex the same rule reads the record of Codex.** Its versions write the use of a tool in different ways. What is not recognised brings the question as
+  before. The forms come from the source of Codex, and no real session there has been tried yet.

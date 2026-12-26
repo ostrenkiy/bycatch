@@ -10,7 +10,7 @@ The summary tells everybody that the agent can look back at old chats; in v0.8.0
 stand first in the list. If a look back finds something in a project where Bycatch is off, your agent asks whether to switch it on, so that what you keep is noted.
 
 **Fewer second messages.** When your agent has just looked through its notes, Bycatch no longer asks about the same notes at the end of the turn.
-A question about your notes, such as "What comes first?", is answered once. In Codex that second part does not work yet.
+A question about your notes, such as "What comes first?", is answered once.
 
 **What you say about a project is noted in Bycatch too.** Some agents kept a wish or a decision only in a memory of their own, where no other computer and nobody else
 sees it. What is only about you or your computer stays there.
