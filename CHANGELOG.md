@@ -5,6 +5,13 @@ its notes from here: the section has to be there before the version is tagged.
 
 ## Unreleased
 
+**You choose the projects Bycatch works in.** Start with a pet project: `bycatch setup` lists your projects and asks. In all others it is silent, with no list, no
+question and no note. "Use Bycatch here" to your agent switches it on in one more. `bycatch setup` still writes no file into any project; only
+`bycatch init`, for teams, does. Is your computer set up already? Then nothing changes: it goes on working everywhere until you run
+`bycatch setup --everywhere off`, and projects that have notes stay on then too.
+
+**A project you took out is left in peace.** After `bycatch setup --here --remove` the sessions there no longer say how to come back.
+
 **Your agent hears from the start what is worth a note.** The first lines of a session now say it: a bug, a risk, a follow-up, a decision or a wish of yours
 that is not part of the task. Before, many agents thought of notes only when they were asked at the end of a turn.
 

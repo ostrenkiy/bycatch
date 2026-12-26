@@ -226,6 +226,10 @@ func runHook(c *Context) error {
 		}
 	}
 
+	if err == nil && !c.JSON && cfg.Off() {
+		return nil // nobody chose this repository, or a person said no to it: not a word
+	}
+
 	// Once for each event, however many of our hooks a session has. With --json somebody asks for
 	// one document, and gets it.
 	if err == nil && !c.JSON && (hookFormerActs(c, cfg, harness) || !hookFirst(cfg, event, harness, in)) {

@@ -25,7 +25,7 @@ import (
 func init() {
 	register(&Command{
 		Name:    "setup",
-		Summary: "set this computer up, for every repository, without a file in any",
+		Summary: "set this computer up, without a file in any repository",
 		Help:    setupHelp,
 		Flags: func(f *pflag.FlagSet) {
 			f.StringArray("home", nil, "")
@@ -37,6 +37,7 @@ func init() {
 			f.Bool("here", false, "")
 			f.Bool("apart", false, "")
 			f.String("login", "", "")
+			f.String("everywhere", "", "")
 			f.Bool("projects", false, "")
 			f.StringArray("let-in", nil, "")
 			f.StringArray("trust", nil, "")
@@ -52,18 +53,18 @@ const setupHelp = `usage: {cmd} setup [--tasks HOME] [--decisions HOME] [--home 
        {cmd} setup --here [--apart] [the same choices]
        {cmd} setup --projects, or --let-in PATH..., or --trust ADDRESS...
 
-Sets this computer up once: every Git repository then has an inbox, and no file
-is written into any. Hooks, permissions and the skill go into your own settings
-of Claude Code and Codex. A repository with a {file} keeps what it uses.
+Sets this computer up. It works in the projects you choose and is silent in all
+others. No file goes into a repository; one with a {file} keeps its own.
 
   --tasks HOME      where tasks and ideas go; --decisions: decisions and facts
   --home KIND=HOME  {homes}
   --ask-first KINDS you say yes before these are filed: task,idea; all; none
   --only WHAT       claude or codex alone; --no-allow: no permission entries
   --login ADDRESS   sign in there as well: one inbox for all your computers
-  --here            the repository you are in: let it use its inbox, or give it
-                    homes of its own; --apart: a second copy gets its own inbox
-  --projects        lists what waits for your yes, and lets none in without it
+  --here            switch it on in this repository, or give it its own homes;
+                    --apart: a second copy gets its own inbox
+  --projects        lists projects to choose, and lets none in without your yes
+  --everywhere on   all repositories, later ones too; off: only those you choose
   --trust ADDRESS   for a new machine in a cloud: what is cloned from there may
                     use its inbox. HOST/ann/site=PROJECT, or HOST/ann/* for all
   --remove          with --here or --trust: that one. Alone: all but your notes,
@@ -83,7 +84,7 @@ func runSetup(c *Context) error {
 	}
 	here, remove, trust := c.Bool("here"), c.Bool("remove"), c.Has("trust")
 	list, letIn := c.Bool("projects"), c.Has("let-in")
-	others := []string{"login", "home", "tasks", "decisions", "ask-first", "only", "no-allow", "here", "apart", "trust", "remove", "keep-program"}
+	others := []string{"login", "home", "tasks", "decisions", "ask-first", "only", "no-allow", "everywhere", "here", "apart", "trust", "remove", "keep-program"}
 	not := func(why string, names ...string) error {
 		for _, name := range names {
 			if c.Has(name) {
@@ -98,14 +99,14 @@ func runSetup(c *Context) error {
 	case letIn:
 		err = not("with --let-in", others...)
 	case trust:
-		err = not("with --trust", "login", "here", "home", "tasks", "decisions", "ask-first", "only", "no-allow", "apart", "keep-program")
+		err = not("with --trust", "login", "here", "home", "tasks", "decisions", "ask-first", "only", "no-allow", "everywhere", "apart", "keep-program")
 	case remove:
-		err = not("with --remove", "login", "home", "tasks", "decisions", "ask-first", "only", "no-allow", "apart")
+		err = not("with --remove", "login", "home", "tasks", "decisions", "ask-first", "only", "no-allow", "everywhere", "apart")
 		if err == nil && here {
 			err = not("with --here", "keep-program")
 		}
 	case here:
-		err = not("with --here", "login", "only", "no-allow", "keep-program")
+		err = not("with --here", "login", "only", "no-allow", "everywhere", "keep-program")
 	default:
 		err = not("without --here", "apart")
 		if err == nil {
@@ -145,7 +146,7 @@ func setupPlaces(c *Context) (setup.Computer, error) {
 	if !project.OwnDataDir(dataDir) {
 		return setup.Computer{}, setupNoPlace(dataDir)
 	}
-	place := setup.Computer{Home: home, DataDir: dataDir, Claude: filepath.Join(home, ".claude"), Codex: filepath.Join(home, ".codex")}
+	place := setup.Computer{Home: home, DataDir: dataDir, Claude: filepath.Join(home, ".claude"), Codex: filepath.Join(home, ".codex"), Chosen: project.OnlyChosen(dataDir)}
 	if dir := c.Env.Get("CLAUDE_CONFIG_DIR"); filepath.IsAbs(dir) {
 		place.Claude = filepath.Clean(dir)
 	}
@@ -198,8 +199,10 @@ type setupResult struct {
 	Homes     []api.InitHome `json:"homes,omitempty"`
 	Undecided []string       `json:"undecided,omitempty"`
 	Next      []string       `json:"next,omitempty"`
-	Program   string         `json:"program,omitempty"` // with --remove: what became of the program
-	Account   string         `json:"account,omitempty"` // the connection to an account, and with --remove what became of it
+	Program   string         `json:"program,omitempty"`  // with --remove: what became of the program
+	Chosen    bool           `json:"only_chosen"`        // it works only in the projects that were chosen
+	Projects  []string       `json:"projects,omitempty"` // and these are chosen
+	Account   string         `json:"account,omitempty"`  // the connection to an account, and with --remove what became of it
 }
 
 func setupComputer(c *Context, choices []rules.Choice) error {
@@ -209,6 +212,18 @@ func setupComputer(c *Context, choices []rules.Choice) error {
 	}
 	if err := setupAgents(c, &place); err != nil {
 		return err
+	}
+	// A computer that was set up before keeps what holds there: nothing may fall silent by an update.
+	place.Chosen = place.Chosen || !project.ComputerIsSetUp(place.DataDir)
+	if c.Has("everywhere") {
+		switch strings.TrimSpace(c.Str("everywhere")) {
+		case "on":
+			place.Chosen = false
+		case "off":
+			place.Chosen = true
+		default:
+			return usagef("--everywhere takes on or off, not %s", quote(c.Str("everywhere")))
+		}
 	}
 	r, err := setupRules(place.DataDir)
 	if err != nil {
@@ -250,7 +265,11 @@ func setupComputer(c *Context, choices []rules.Choice) error {
 		place.Profile = setup.ShellProfile(place.Home, c.Env.Get("SHELL"), c.Env.Get("ZDOTDIR"))
 	}
 
-	res := setupResult{DataDir: place.DataDir}
+	res := setupResult{DataDir: place.DataDir, Chosen: place.Chosen}
+	// Before the rules file, which switches the computer on.
+	if err := project.SetOnlyChosen(place.DataDir, place.Chosen); err != nil {
+		return setupDataFailure(place.DataDir, err)
+	}
 	if res.ComputerResult, err = setup.InstallComputer(place); err != nil {
 		return err
 	}
@@ -272,6 +291,9 @@ func setupComputer(c *Context, choices []rules.Choice) error {
 	if place.Codex != "" {
 		res.Agents = append(res.Agents, "Codex")
 	}
+	if place.Chosen {
+		res.Projects = setupChosen(c, place)
+	}
 	res.Next = setupNext(c, place, res, choices, onPath, dir)
 	if c.JSON {
 		if accountErr != nil {
@@ -284,6 +306,22 @@ func setupComputer(c *Context, choices []rules.Choice) error {
 		return accountErr
 	}
 	return setupAskWaiting(c)
+}
+
+// setupChosen lists the repositories without files of ours that a person chose, by path.
+func setupChosen(c *Context, place setup.Computer) []string {
+	out := []string{}
+	for _, root := range project.Known(place.DataDir) {
+		cfg, err := setupProjectAt(c, project.Place(root))
+		if err != nil || cfg == nil || cfg.Off() {
+			continue
+		}
+		if path := setupPath(c, cfg, root); !slices.Contains(out, path) {
+			out = append(out, path)
+		}
+	}
+	slices.Sort(out)
+	return out
 }
 
 func setupDataFailure(dir string, err error) error {
@@ -370,10 +408,14 @@ func setupQuestion(c *Context, place setup.Computer, r *rules.Rules) ([]rules.Ch
 	if homes, _ := setupHomes(r, "each repository"); len(homes) > 0 {
 		keep = "leave it as it is now: " + cut(homes[0].Home, 50)
 	}
+	first := "One question"
+	if place.Chosen {
+		first = "First" // the projects come after it
+	}
 	say("%s\n"+
 		"No file in your projects is changed, and one command takes it all out again.\n\n"+
-		"One question: where should tasks and ideas go once they are sorted?\n"+
-		"  1  %s (press Enter)\n", setupWrap(strings.Fields(brand.Title+" will add its hooks, permissions and skill to "+strings.Join(into, " and ")+"."), 78), keep)
+		"%s: where should tasks and ideas go once they are sorted?\n"+
+		"  1  %s (press Enter)\n", setupWrap(strings.Fields(brand.Title+" will add its hooks, permissions and skill to "+strings.Join(into, " and ")+"."), 78), first, keep)
 	var own []homes.Home // those that need no words about which one it is
 	for _, h := range homes.All() {
 		if h.Adapter != nil || h.Former != nil {
@@ -529,13 +571,19 @@ func setupNext(c *Context, place setup.Computer, res setupResult, choices []rule
 	if slices.ContainsFunc(choices, func(choice rules.Choice) bool { return choice.Home == rules.HomeAgent }) {
 		next = append(next, "In a project, say to your agent: \"Test my "+brand.Title+" homes.\" It shows whether notes arrive.")
 	}
-	if setupHasServer(c, place.DataDir) {
+	if place.Chosen {
+		if !setupPerson(c) {
+			next = append(next, "Ask the person in which projects "+brand.Title+" should work: "+brand.Cmd("setup", "--projects")+" lists them.")
+		} else if waits, _ := setupWaiting(c, place); len(res.Projects) == 0 && len(waits) == 0 { // else the question follows
+			next = append(next, "Choose a project: say \"Use "+brand.Title+" here\" to your agent in it.")
+		}
+	} else if setupHasServer(c, place.DataDir) {
 		next = append(next, "Each repository needs your yes once before it uses your inbox on the server: your agent asks, or run "+project.LetInCommand()+" in it. "+brand.Cmd("setup", "--projects")+" lists all that wait, for one answer.")
 	}
 	if slices.Contains(res.Undecided, rules.Topics[0].Kinds[0]) && !setupPerson(c) {
 		next = append(next, "Ask the person where tasks and ideas go, then: "+brand.Cmd("setup", "--tasks", "HOME")+". Or leave it open until the first one comes up.")
 	}
-	if res.Changed() {
+	if res.Changed() && !(place.Chosen && len(res.Projects) == 0) {
 		next = append(next, "If you like, tell your agent: look back at my old sessions with "+brand.Title+".")
 	}
 	return next
@@ -569,11 +617,16 @@ func setupShort(place setup.Computer, p string) string {
 // how to go back.
 func setupText(place setup.Computer, res setupResult) string {
 	var b strings.Builder
-	switch {
-	case res.Changed():
-		b.WriteString("\nThis computer is set up. Every Git repository on it has an inbox now.\n\n")
-	default:
-		b.WriteString("\nThis computer is set up already, and nothing had to change.\n\n")
+	where := "Every Git repository on it has an inbox."
+	if n := len(res.Projects); n > 0 {
+		where = brand.Title + " works in " + plural(n, "project", "projects") + " you chose."
+	} else if res.Chosen {
+		where = brand.Title + " works only in projects you choose."
+	}
+	if res.Changed() {
+		b.WriteString("\nThis computer is set up. " + where + "\n\n")
+	} else {
+		b.WriteString("\nThis computer is set up already, and nothing had to change.\n" + where + "\n\n")
 	}
 	var t table
 	for _, h := range res.Homes {

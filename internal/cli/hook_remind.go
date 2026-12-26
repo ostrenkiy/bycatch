@@ -29,7 +29,7 @@ func hookRemind(c *Context, in hookInput) string {
 		dir = c.Dir
 	}
 	cfg, err := c.ConfigAt(c.Path(dir))
-	if err != nil || cfg.DataDir == "" {
+	if err != nil || cfg.DataDir == "" || cfg.Off() {
 		return ""
 	}
 	r, err := rulesFor(cfg)

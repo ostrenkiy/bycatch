@@ -1,11 +1,13 @@
 {{.Begin}}
 ## Leftovers ({{.Title}})
 
-A session ends and its context goes with it, so {{if .Computer}}every Git repository on this computer has an inbox for leftovers{{else}}this repository keeps a buffer for leftovers{{end}} behind the `{{.Name}}` command: what is worth keeping and has no home yet, such as a follow-up, a decision, an idea, or a question for a person. {{template "boundary" .}}.
+{{if .Chosen}}The person uses {{.Title}} in some of their Git repositories and not in others. A session in one of those starts with a list of its leftovers from {{.Title}}. Without that list, this section is not about the work in hand: run nothing of {{.Title}}, note nothing and do not mention it, unless the person asks for it.
+
+A session ends and its context goes with it, so such a repository has an inbox for leftovers{{else}}A session ends and its context goes with it, so {{end}}{{if .Chosen}}{{else if .Computer}}every Git repository on this computer has an inbox for leftovers{{else}}this repository keeps a buffer for leftovers{{end}} behind the `{{.Name}}` command: what is worth keeping and has no home yet, such as a follow-up, a decision, an idea, or a question for a person. {{template "boundary" .}}.
 
 A leftover is noted with `{{.Name}} add` when it turns up, and `--why` takes the reason, because without it nobody can tell later whether the item still matters. Before the session stops, it sorts what it noted: `{{.Name}} sort` lists the items, and each is done, sent to its home, or dropped. Done means its work is finished, not only noted.
 
-If no brief of unsorted leftovers is in context yet, run `{{.Name}} prime`: without it no session sees what earlier ones left. The `{{.Skill}}` skill explains the kinds and sorting.
+{{if not .Chosen}}If no brief of unsorted leftovers is in context yet, run `{{.Name}} prime`: without it no session sees what earlier ones left. {{end}}The `{{.Skill}}` skill explains the kinds and sorting.
 {{- if ne .Changes "off"}}
 
 {{if eq .Changes "always"}}Every change has an item; where the work has none, make one first.{{else}}When the work has an item, the change and the item name each other. A change without one is fine.{{end}} Commit message and pull or merge request name it in the form its tool knows (`Closes #12`, `Fixes ENG-12`), or by address. If the item does not show the change by itself, add the address of the change there.

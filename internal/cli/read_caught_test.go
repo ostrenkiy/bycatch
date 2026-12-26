@@ -94,7 +94,7 @@ Picture     bycatch digest --picture FILE.png
 func TestDigestWithoutAFileInTheRepository(t *testing.T) {
 	x, _ := newSetupCLI(t)
 	x.Interactive, x.Host.Terminal = false, false
-	sortOK(t, x, "setup", "--tasks", "Linear, team Web")
+	sortOK(t, x, "setup", "--everywhere", "on", "--tasks", "Linear, team Web")
 	repo := readFixInitRepo(t, x)
 	x.Dir = repo
 	sortOK(t, x, "add", "Secret one", "--why", "x", "--kind", "task")

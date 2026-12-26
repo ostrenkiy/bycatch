@@ -27,7 +27,7 @@ func checkCLI(t *testing.T, args ...string) (x *testCLI, home string) {
 		t.Fatal(err)
 	}
 	x.Started = func(context.Context) (string, string, error) { return "/usr/bin/x", Version, nil }
-	if r := x.run(append([]string{"setup", "--ask-first", "none"}, args...)...); r.Code != 0 {
+	if r := x.run(append([]string{"setup", "--everywhere", "on", "--ask-first", "none"}, args...)...); r.Code != 0 {
 		t.Fatalf("setup: exit %d\n%s", r.Code, r.Stderr)
 	}
 	return x, home

@@ -172,6 +172,8 @@ func (cfg *Config) allowDerived(look bool) error {
 	switch {
 	case err != nil:
 		return err
+	case cfg.notChosen(root):
+		return refuseNotChosen(cfg.Root)
 	case cfg.Copy != "":
 		return cfg.refuseCopy(root)
 	case cfg.Server != "":

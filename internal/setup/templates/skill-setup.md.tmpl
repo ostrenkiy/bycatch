@@ -1,15 +1,19 @@
 ---
 name: setup
-description: Sets {{.Title}} up on this computer, so that what sessions leave behind is kept and sorted in every repository. Use when a person {{if .Codex}}picks this skill{{else}}runs /{{.Name}}:setup{{end}}, or asks to set up, switch on or start using {{.Title}} where its plugin is installed.
+description: Sets {{.Title}} up on this computer, so that what sessions leave behind is kept and sorted in the projects they choose. Use when a person {{if .Codex}}picks this skill{{else}}runs /{{.Name}}:setup{{end}}, or asks to set up, switch on or start using {{.Title}} where its plugin is installed.
 {{if not .Codex}}allowed-tools: Bash({{.Name}} setup), Bash({{.Name}} setup --tasks *), Bash({{.Name}} setup --decisions *), Bash({{.Name}} homes *)
 {{end}}---
 
 # Set {{.Title}} up on this computer
 
-1. Ask the person **one** question: where should tasks and ideas go once they are sorted? Offer what
-   you see in use here: an issue tracker or a wiki that you reach with a connector, the issues of
-   the site that hosts the repositories, files in each project. Offer "ask me in each project" too. Say with it
-   that the setup writes into their own settings and into no repository.
+If it works in other projects already and the person wants it in this one too, only step 3 is left.
+
+1. Ask the person two things in one message:
+   - Where should tasks and ideas go once they are sorted? Offer what you see in use here: an issue
+     tracker or a wiki that you reach with a connector, the issues of the site that hosts the
+     repositories, files in each project. Offer "ask me in each project" too.
+   - In which projects should {{.Title}} work? Suggest only this one to begin with. Others can follow, or all.
+     Say that it stays silent everywhere else, and that nothing is written into a repository.
 {{if .Codex}}2. Look if the program is here: `{{.Name}} version`, or the file `.local/bin/{{.Name}}` in the person's
    home folder. If not, fetch it with the line below. Say first what it does: it downloads {{.Title}}, checks
    it, puts it into `.local/bin` and writes hooks and permissions into their settings. It needs the
@@ -22,9 +26,12 @@ description: Sets {{.Title}} up on this computer, so that what sessions leave be
 {{else}}2. Run `{{.Name}} setup --tasks HOME` with the answer, such as "{{.Example}}". If they also
    said where decisions go, run `{{.Name}} setup --decisions HOME` too. For "ask me in each project"
    it is `{{.Name}} setup` alone. Record nothing that the person did not say.
-{{end}}3. If they named a home, try it at once in a repository: `{{.Name}} homes --test` says how.
-4. Tell them in three lines at most: it works in every Git repository from the next session on, tasks
-   and ideas wait for their yes before they leave the computer, and `{{.Name}} setup --remove` takes
+{{end}}3. Switch it on where they said, and nowhere else: `{{.Name}} setup --here` in this project. For others
+   `{{.Name}} setup --projects` lists them, and `{{.Name}} setup --let-in PATH` takes those they named. Only if
+   they want it in every project, later ones too: `{{.Name}} setup --everywhere on`.
+4. If they named a home, try it at once in a repository: `{{.Name}} homes --test` says how.
+5. Tell them in three lines at most: in which projects it works from the next session on, and that "Use
+   {{.Title}} here" switches it on in another; tasks and ideas wait for their yes before they leave the computer, and `{{.Name}} setup --remove` takes
    everything out. If a home was tried, say whether it works and which site it reached.{{if .Codex}} Codex runs no hook of
    {{.Title}} before they trust it: in the Codex app under Settings, Hooks, "Trust all"; in a terminal Codex asks when it starts.{{end}}
 

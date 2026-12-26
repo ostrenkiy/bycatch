@@ -37,7 +37,7 @@ func hookBelow(c *Context, dir string) (found []*project.Config, asked []string)
 		switch {
 		case err == nil && may:
 			found = append(found, cfg)
-		case refused(err) && hasRules(cfg):
+		case refused(err) && hasRules(cfg) && !cfg.Off():
 			asked = append(asked, "In "+belowName(cfg)+", below this directory: "+leftUnavailable(err, heldNotes(cfg)))
 		}
 	}

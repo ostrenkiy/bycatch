@@ -52,16 +52,20 @@ func setupProjects(c *Context) error {
 		}{server, append([]*waitingProject{}, list...)})
 	}
 	switch {
-	case !setupHasServer(c, place.DataDir):
+	case !place.Chosen && !setupHasServer(c, place.DataDir):
 		c.Printf("The inboxes of this computer are on the computer itself, so no repository has to be let in.\n")
 		return nil
 	case len(list) == 0:
+		if place.Chosen {
+			c.Printf("There is no other project to choose here that Claude Code or Codex knows. In one, `%s` switches %s on.\n", project.LetInCommand(), brand.Title)
+			return nil
+		}
 		c.Printf("No repository waits for a yes here. One that you open for the first time is asked about then.\n")
 		return nil
 	case setupPerson(c):
-		return setupAskProjects(c, list, server)
+		return setupAskProjects(c, place, list, server)
 	}
-	c.Printf("%s\n", setupWaitingText(list, server))
+	c.Printf("%s\n", setupWaitingText(place, list, server))
 	c.Printf("Show the person this list and ask once for all, such as \"yes to all but 3\". Then let in what they said yes to, and nothing else:\n  %s\n",
 		brand.Cmd("setup", "--let-in", "PATH", "--let-in", "PATH"))
 	return nil
@@ -127,7 +131,11 @@ func setupLetInAll(c *Context, list []*waitingProject) error {
 		return c.PrintJSON(map[string]any{"let_in": in})
 	}
 	if len(in) > 0 && !c.JSON {
-		c.Printf("%s now:\n", plural(len(in), "repository uses its inbox", "repositories use their inbox"))
+		now := plural(len(in), "repository uses its inbox", "repositories use their inbox") + " now"
+		if project.OnlyChosen(list[0].cfg.DataDir) {
+			now = brand.Title + " works in " + plural(len(in), "more project", "more projects") + " from the next session on"
+		}
+		c.Printf("%s:\n", now)
 		c.Printf("%sTake one back: %s in it\n", loopIndent(t.String(), "  "), brand.Cmd("setup", "--here", "--remove"))
 	}
 	return failed
@@ -176,17 +184,20 @@ func setupProjectAt(c *Context, path string) (*project.Config, error) {
 // the names of their projects, and the server they would use. One that cannot be read is left out: it
 // is asked about by itself when somebody works in it.
 func setupWaiting(c *Context, place setup.Computer) (list []*waitingProject, server string) {
-	if !setupHasServer(c, place.DataDir) {
+	if !setupHasServer(c, place.DataDir) && !place.Chosen {
 		return nil, ""
 	}
 	seen := map[[2]string]bool{}
-	for _, dir := range setupFolders(c, place) {
+	folders := setupFolders(c, place)
+	if place.Chosen { // whoever chooses stands in the first one as a rule, and may not have opened it yet
+		folders = append(folders, c.Dir)
+	}
+	for _, dir := range folders {
 		cfg, err := setupProjectAt(c, dir)
-		if err != nil || cfg == nil || cfg.Server == "" {
+		if err != nil || cfg == nil || cfg.Server == "" && !cfg.Off() {
 			continue
 		}
-		server = cfg.Server
-		if cfg.People != "" {
+		if server = cfg.Server; cfg.People != "" {
 			server = cfg.People
 		}
 		root, err := cfg.Repository()
@@ -251,7 +262,7 @@ func setupAskWaiting(c *Context) error {
 		return nil
 	}
 	fmt.Fprintln(c.Stderr)
-	return setupAskProjects(c, list, server)
+	return setupAskProjects(c, place, list, server)
 }
 
 // maxSettingsBytes bounds what is read of the records of Claude Code and Codex.
@@ -318,13 +329,21 @@ func setupRead(path string) []byte {
 	return data
 }
 
-func setupWaitingText(list []*waitingProject, server string) string {
+func setupWaitingText(place setup.Computer, list []*waitingProject, server string) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "%s for your yes before %s the inbox at %s:\n",
-		plural(len(list), "repository waits", "repositories wait"), map[bool]string{true: "it uses", false: "they use"}[len(list) == 1], flat(server))
+	if place.Chosen {
+		fmt.Fprintf(&b, "%s works only in the projects you choose. It is off in %s:\n", brand.Title, map[bool]string{true: "this one", false: fmt.Sprintf("these %d", len(list))}[len(list) == 1])
+	} else {
+		fmt.Fprintf(&b, "%s for your yes before %s the inbox at %s:\n",
+			plural(len(list), "repository waits", "repositories wait"), map[bool]string{true: "it uses", false: "they use"}[len(list) == 1], flat(server))
+	}
 	var t table
 	for i, p := range list {
-		t.add(strconv.Itoa(i+1), p.short, flat(p.Address), "inbox "+flat(p.Project))
+		cells := []string{strconv.Itoa(i + 1), p.short, flat(p.Address)}
+		if server != "" { // there it says with whom the notes are shared
+			cells = append(cells, "inbox "+flat(p.Project))
+		}
+		t.add(cells...)
 	}
 	rows := strings.SplitAfter(t.String(), "\n") // a cell holds no line end
 	for i, p := range list {
@@ -340,14 +359,23 @@ func setupWaitingText(list []*waitingProject, server string) string {
 			b.WriteString("       " + strings.Join(more, ", ") + "\n")
 		}
 	}
+	if server == "" {
+		b.WriteString("No file is written into them.\n")
+		return b.String()
+	}
 	b.WriteString("Say yes only to what is yours: a repository of somebody else can carry the name of your project.\n")
 	return b.String()
 }
 
 // setupAskProjects puts the list to a person at a terminal. Enter lets none in.
-func setupAskProjects(c *Context, list []*waitingProject, server string) error {
+func setupAskProjects(c *Context, place setup.Computer, list []*waitingProject, server string) error {
 	say := func(format string, args ...any) { fmt.Fprintf(c.Stderr, format, args...) }
-	say("%s\nWhich may use it? \"yes\" is all of them, or \"yes to all but 3\", or \"1 2\". Enter leaves them for later.\n", setupWaitingText(list, server))
+	question := "Which may use it? \"yes\" is all of them, or \"yes to all but 3\", or \"1 2\". Enter leaves them for later."
+	if place.Chosen {
+		question = "Where should it work? \"1\", \"1 2\", \"all\", or \"all but 3\". Enter chooses later.\n" +
+			"For every project, later ones too: " + brand.Cmd("setup", "--everywhere", "on")
+	}
+	say("%s\n%s\n", setupWaitingText(place, list, server), question)
 	in := c.lines()
 	for try := 0; try < initTries; try++ {
 		say("> ")
@@ -370,6 +398,10 @@ func setupAskProjects(c *Context, list []*waitingProject, server string) error {
 			break
 		}
 		return setupLetInAll(c, yes)
+	}
+	if place.Chosen {
+		c.Printf("No project was chosen. `%s` asks again; in a project, tell your agent: \"Use %s here.\"\n", brand.Cmd("setup", "--projects"), brand.Title)
+		return nil
 	}
 	c.Printf("No repository was let in. `%s` asks again.\n", brand.Cmd("setup", "--projects"))
 	return nil
