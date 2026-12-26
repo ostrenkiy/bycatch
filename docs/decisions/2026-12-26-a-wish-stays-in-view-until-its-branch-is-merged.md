@@ -20,5 +20,7 @@ The details were chosen by Claude and can be changed later:
   person reads one message.
 - **A task without a chosen home counts as put to the person once the reply names it.** Before, the hook asked for it again at the end of the turn, and the person
   read the same list twice. What nobody named is still asked about.
+- **A note that the session has just read in `prime --mine` is not asked about again.** Agents looked back, left a note unsorted because no home was chosen, and
+  were asked about the same note after their message. The price: an agent that reads the list and does nothing is not reminded in that session. The next session sees the note.
 - **A reminder in long sessions:** about 70 tokens each time the record of a session has grown by 600 KB, beside the result of a tool. It goes by `ask_told` and has
   no setting of its own.

@@ -5,10 +5,13 @@ its notes from here: the section has to be there before the version is tagged.
 
 ## Unreleased
 
-**Better**
+**Fewer second messages.** When your agent has just looked through its notes, Bycatch no longer asks about the same notes at the end of the turn.
 
-- **"Clean up the backlog" reaches Bycatch's guide more often.** The list at the start of a session now names `bycatch groom` and
-  `bycatch health`. Before, only the skill did, and an agent that did not open it worked without the guide.
+**What you say about a project is noted in Bycatch too.** Some agents kept a wish or a decision only in a memory of their own, where no other computer and nobody else
+sees it. What is only about you or your computer stays there.
+
+**"Clean up the backlog" reaches Bycatch's guide more often.** The list at the start of a session now names `bycatch groom` and
+`bycatch health`. Before, only the skill did, and an agent that did not open it worked without the guide.
 
 ## v0.8.0 (2026-12-26)
 
