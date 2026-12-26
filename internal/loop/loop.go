@@ -913,6 +913,13 @@ func (l *Loop) Stop(ctx context.Context) (Ask, error) {
 	return ask, nil
 }
 
+// Shown marks what the caller's session noted as asked about, because the session has just read the
+// list by itself. The end of the turn has nothing new to say of it then.
+func (l *Loop) Shown(ctx context.Context) error {
+	_, err := l.Buffer.Ask(ctx, l.Who.Session, 1, l.Now)
+	return err
+}
+
 // Mine is what the caller's session noted and what is still there, whether or not it was asked
 // about it. It marks nothing.
 func (l *Loop) Mine(ctx context.Context) (Ask, error) {
