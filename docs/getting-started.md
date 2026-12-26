@@ -296,7 +296,9 @@ After that, a session notes what it leaves behind and asks you once, as in Claud
   nothing runs twice.
 - **Updates.** The program is updated as before, and the plugin needs nothing for that. When the plugin itself changes,
   get it with `codex plugin marketplace upgrade`. Codex then asks you to trust the hooks once more.
-- **Take it out:** `codex plugin remove bycatch@bycatch`. The program stays; `bycatch setup --remove` takes that out.
+- **Take it out:** `codex plugin remove bycatch@bycatch`. The program stays; `bycatch setup --remove` takes out what the setup wrote.
+  Codex itself may keep a little: the record that you trusted the four hooks, under `hooks.state` in its `config.toml`, and an empty folder
+  or two. Nothing runs from them.
 
 ## With Homebrew or Scoop
 
