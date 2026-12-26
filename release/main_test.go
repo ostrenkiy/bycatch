@@ -13,6 +13,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -392,6 +393,20 @@ func TestNotesAreTheVersionsOwnSection(t *testing.T) {
 	for _, v := range []string{"v0.3.0", "v0.2", "v0.1.00"} {
 		if _, err := notes(log, v); err == nil {
 			t.Errorf("%s has no section, and was taken", v)
+		}
+	}
+}
+
+// The guide is read in three places: here, in every download, and at the top of the repository with the
+// entries for Homebrew. A link to a file beside it leads nowhere in the last two.
+func TestTheGuideLinksWorkEverywhere(t *testing.T) {
+	text, err := os.ReadFile(filepath.Join("..", "docs", "getting-started.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, link := range regexp.MustCompile(`\]\(([^)]*)\)`).FindAllStringSubmatch(string(text), -1) {
+		if !strings.HasPrefix(link[1], "https://") && !strings.HasPrefix(link[1], "#") {
+			t.Errorf("the link to %s is neither a full address nor inside the guide", link[1])
 		}
 	}
 }

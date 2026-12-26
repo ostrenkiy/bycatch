@@ -89,7 +89,7 @@ apt update && apt install -y caddy
 Install Bycatch. The same block updates it later; it stops when the download is not the published one:
 
 ```sh
-v=v0.6.0                                      # the newest is at the address below
+v=v0.7.0                                      # the newest is at the address below
 a=$(dpkg --print-architecture)                # amd64 or arm64
 at=https://github.com/ostrenkiy/homebrew-tap/releases/download/$v
 cd "$(mktemp -d)" &&
